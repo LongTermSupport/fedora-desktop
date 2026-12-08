@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // batch is one run of the selected entries: the capture directory every unit's output is
@@ -158,11 +158,14 @@ func (b *batch) planFolder(ctx context.Context, e Entry) {
 	deploy := filepath.Join(e.Path, "deploy.bash")
 	acceptance := filepath.Join(e.Path, "acceptance.bash")
 
-	if executable(triage) {
+	// Each script is looked at just before its step, so one an earlier step makes is seen.
+	hasTriage := b.executable(triage)
+	if hasTriage {
 		b.triage(ctx, name, triage, e.Words, "before", "does not gate the deploy")
 	}
 	deployOK := true
-	if executable(deploy) {
+	hasDeploy := b.executable(deploy)
+	if hasDeploy {
 		b.say(fmt.Sprintf("\n===> %s / deploy.bash\n", name))
 		status := b.exec(ctx, deploy, nil, name+"-deploy.log")
 		if status == 0 {
@@ -174,10 +177,10 @@ func (b *batch) planFolder(ctx context.Context, e Entry) {
 		}
 	}
 	// Before acceptance: the gates that want a pair read it from triage's own run logs.
-	if executable(triage) && executable(deploy) && deployOK {
+	if hasTriage && hasDeploy && deployOK {
 		b.triage(ctx, name, triage, e.Words, "after", "does not gate acceptance")
 	}
-	if !executable(acceptance) {
+	if !b.executable(acceptance) {
 		return
 	}
 	if !deployOK {
@@ -188,6 +191,16 @@ func (b *batch) planFolder(ctx context.Context, e Entry) {
 	}
 	b.say(fmt.Sprintf("\n===> %s / acceptance.bash\n", name))
 	b.verdict(name+"/acceptance.bash", b.exec(ctx, acceptance, nil, name+"-acceptance.log"))
+}
+
+// executable is whether path can be run; a path that cannot be looked at is recorded as the
+// batch's fault, which fails it, and is not run.
+func (b *batch) executable(path string) bool {
+	ok, err := executable(path)
+	if err != nil {
+		b.fault = errors.Join(b.fault, err)
+	}
+	return ok
 }
 
 func (b *batch) triage(ctx context.Context, name, script string, words []string, when, why string) {

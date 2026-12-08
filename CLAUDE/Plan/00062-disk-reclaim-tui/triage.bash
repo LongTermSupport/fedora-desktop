@@ -137,10 +137,10 @@ echo
 # are the out-of-map ones. List id, owner UID, mtime, and whether a completion
 # marker / diff exists — so each can be classified (incomplete vs complete)
 # WITHOUT descending into sub-UID-owned content.
-echo "### orphaned layer dirs (owner UID != host user $(id -u)) — id · owner · mtime · has-diff"
+echo "### orphaned layer dirs (owner UID or GID != host user $(id -u):$(id -g)) — id · owner · mtime · has-diff"
 if [ -d "$_ovl" ]; then
-    if _orphans="$(find "$_ovl" -mindepth 1 -maxdepth 1 -type d ! -uid "$(id -u)" \
-                    -printf '%f  uid=%U  %TY-%Tm-%Td\n' | sort)"; then
+    if _orphans="$(find "$_ovl" -mindepth 1 -maxdepth 1 -type d \( ! -uid "$(id -u)" -o ! -gid "$(id -g)" \) \
+                    -printf '%f  uid=%U gid=%G  %TY-%Tm-%Td\n' | sort)"; then
         if [ -n "$_orphans" ]; then
             printf '%s\n' "$_orphans"
         else
@@ -172,10 +172,10 @@ else
 fi
 echo
 
-echo "### out-of-map volumes (owner UID != host user $(id -u)) — volume-dir · owner · mtime"
+echo "### out-of-map volumes (owner UID or GID != host user $(id -u):$(id -g)) — volume-dir · owner · mtime"
 if [ -d "$_vol" ]; then
-    if _vorphans="$(find "$_vol" -mindepth 2 -maxdepth 2 -name _data ! -uid "$(id -u)" \
-                    -printf '%h  uid=%U  %TY-%Tm-%Td\n' | sort)"; then
+    if _vorphans="$(find "$_vol" -mindepth 2 -maxdepth 2 -name _data \( ! -uid "$(id -u)" -o ! -gid "$(id -g)" \) \
+                    -printf '%h  uid=%U gid=%G  %TY-%Tm-%Td\n' | sort)"; then
         if [ -n "$_vorphans" ]; then
             printf '%s\n' "$_vorphans"
         else

@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/freeze"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/freeze/cli"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // The target flags this tool accepts, as the command line spells them.

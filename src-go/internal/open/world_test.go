@@ -7,16 +7,17 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ttyecho"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ttyecho"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // world is one machine for a test: a temporary home with XDG directories, the programs on
@@ -27,13 +28,16 @@ type world struct {
 	dataDirs   string // the system applications parent: <dataDirs>/applications
 	env        map[string]string
 	installed  map[string]bool
+	lookFails  map[string]bool // programs whose PATH lookup fails for another reason
 	unreadable map[string]bool
 	runner     *fakeRunner
 	picker     *fakePicker
 	stdout     bytes.Buffer
 	stderr     bytes.Buffer
-	tty        string // what the controlling terminal answers; "" with noTTY means none
-	signals    chan os.Signal
+	// launchOut and launchErr are the files a desktop app's launcher is given.
+	launchOut, launchErr *os.File
+	tty                  string // what the controlling terminal answers; "" with noTTY means none
+	signals              chan os.Signal
 	// echo is the hold on the terminal's echo, nil for none.
 	echo     *ttyecho.Hold
 	terminal bool // stderr is a terminal
@@ -55,6 +59,18 @@ func newWorld(t *testing.T) *world {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
+	}
+	for _, f := range []**os.File{&w.launchOut, &w.launchErr} {
+		file, err := os.CreateTemp(root, "launch")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := file.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+		*f = file
 	}
 	w.runner.On([]string{"tput", "cols"}, execx.Result{Stdout: []byte("100\n")})
 	return w
@@ -111,12 +127,16 @@ func (w *world) app() App {
 	return App{Env: Env{
 		Runner: w.runner, Picker: w.picker,
 		Stdin: strings.NewReader(""), Stdout: &w.stdout, Stderr: &w.stderr,
+		LaunchOut: w.launchOut, LaunchErr: w.launchErr,
 		Getenv: func(k string) string { return w.env[k] },
 		LookPath: func(p string) (string, error) {
 			if w.installed[p] {
 				return "/usr/bin/" + p, nil
 			}
-			return "", errors.New("not found")
+			if w.lookFails[p] {
+				return "", errors.New("permission denied")
+			}
+			return "", exec.ErrNotFound
 		},
 		Readable: func(p string) error {
 			if w.unreadable[p] {

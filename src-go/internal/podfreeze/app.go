@@ -8,7 +8,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/freeze"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/freeze/app"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/freeze/cli"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // usageText is what --help prints to stdout: the text of the bash tool's usage(), byte for byte

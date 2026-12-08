@@ -1,0 +1,3 @@
+## 17:07 · action · —
+
+Task 1.2, checkout-reading tests, (c) case `internal/teamchat/member/keeper`: B14's import walk (`TestNoNetwork`) named the module as a fixed path and found each package by a path relative to the test's directory (`../../../..`), so it could not run in the teamchat repository. It now reads the module path from the test binary's build information (`debug.ReadBuildInfo().Main.Path`) and finds each package by its import path through `go/build`'s module lookup (`Import`, which asks the go command and so reads `vendor/` as the build does). Its own proof is kept: the guest check's walk must still find an HTTP client. No production code changes.

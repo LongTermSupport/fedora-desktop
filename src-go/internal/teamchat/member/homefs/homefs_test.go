@@ -12,8 +12,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reexec"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/testfiles"
+	"github.com/LongTermSupport/lts-agentic-go-kit/reexec"
 )
 
 // otherUID is a uid the caller is not, so a path an Owner gives it is another user's. A test

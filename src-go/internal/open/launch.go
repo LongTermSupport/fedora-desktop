@@ -11,9 +11,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/shellword"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // launch is E21-E27 and E31: the chosen candidate, or what it would run.
@@ -48,7 +48,7 @@ func (r *run) dryRun(c candidate, target, mime string) {
 	if r.opts.setDefault {
 		r.out.Print(r.env.Stdout, shellLine(registerCmd(c, mime))+"\n")
 	}
-	r.out.Print(r.env.Stdout, shellLine(launchCmd(c, target))+"\n")
+	r.out.Print(r.env.Stdout, shellLine(launchCmd(c, target, nil, nil))+"\n")
 }
 
 func shellLine(c execx.Cmd) string { return shellword.Join(append([]string{c.Name}, c.Args...)) }
@@ -58,9 +58,10 @@ func registerCmd(c candidate, mime string) execx.Cmd {
 	return execx.Cmd{Name: gioProg, Args: []string{"mime", mime, c.id}}
 }
 
-// launchCmd starts c's application on target; its stdin is /dev/null (E23).
-func launchCmd(c candidate, target string) execx.Cmd {
-	return execx.Cmd{Name: gioProg, Args: []string{"launch", c.desktopFile, target}}
+// launchCmd starts c's application on target with the streams out and err; its stdin is
+// /dev/null (E23). gio returns while the application runs on with them, so they are files.
+func launchCmd(c candidate, target string, out, err *os.File) execx.Cmd {
+	return execx.Cmd{Name: gioProg, Args: []string{"launch", c.desktopFile, target}, Stdout: out, Stderr: err}
 }
 
 // launchDesktop is E23: the default registered first when asked, then gio launch.
@@ -76,8 +77,7 @@ func (r *run) launchDesktop(ctx context.Context, c candidate, target, mime strin
 		}
 		r.note(fmt.Sprintf("  Registered %s as the default for %s.", c.id, mime))
 	}
-	launch := launchCmd(c, target)
-	launch.Stdout, launch.Stderr = r.env.Stdout, r.env.Stderr
+	launch := launchCmd(c, target, r.env.LaunchOut, r.env.LaunchErr)
 	if _, err := r.env.Runner.Run(ctx, launch); err != nil {
 		// A failure the person's interrupt caused is a cancel; a launch that succeeded leaves
 		// the interrupt for the next step (E31).

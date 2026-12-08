@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fifotest"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/fifotest"
 )
 
 // The fake machine: a runtime directory holding the lock files, and a /proc of fake processes.

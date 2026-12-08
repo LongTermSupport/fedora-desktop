@@ -191,9 +191,13 @@ var goMentionsOnly = map[[2]string]string{
 	{"qa/cmd/qa-stdin-wait", "helpers/stdin_text/stdin_text.py"}:                 "written into a scratch tree by the test",
 	{"qa/cmd/qa-boot-hold", "files/bad.service"}:                                 "written into a scratch tree by the test",
 	{"qa/cmd/qa-boot-hold", "files/good.service"}:                                "written into a scratch tree by the test",
+	{"qa/cmd/qa-notice-stack", "files/bad.service"}:                              "written into a scratch tree by the test",
+	{"qa/cmd/qa-notice-stack", "files/good.service"}:                             "written into a scratch tree by the test",
 	{"qa/internal/semgrepreport", "helpers/pingbus/cli.py"}:                      "an exclude-glob sample",
 	{"qa/internal/semgrepreport", "helpers/stdin_text/stdin_text.py"}:            "an exclude-glob sample",
 	{"qa/internal/semgrepreport", "helpers/stdin_text/sub/deeper.py"}:            "an exclude-glob sample",
+	{"qa/ciscope", ".github/workflows/qa.yml"}:                                   "a sample path matched against the full-paths list and a faked git diff",
+	{"qa/cmd/qa-ci-scope", "scripts/qa-ci-full-paths.txt"}:                       "written into a scratch repository by the test",
 }
 
 // A row that sends a file outside src-go/ to the go check names the packages whose tests read the
@@ -416,6 +420,8 @@ var semgrepReaders = map[string]string{
 	".semgrep/temp-exclusive.py":          "check:temp-exclusive",
 	".semgrep/prompt-git.yml":             "check:prompt-git",
 	".semgrep/prompt-git.fixture":         "check:prompt-git",
+	".semgrep/notice-stack.yml":           "check:notice-stack",
+	".semgrep/notice-stack.fixture":       "check:notice-stack",
 	".semgrep/walk-open.yml":              "check:walk-open",
 	".semgrep/walk-open.py":               "check:walk-open",
 	".semgrep/stdin-wait.yml":             "check:stdin-wait",

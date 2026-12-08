@@ -3,7 +3,7 @@ package vmtest
 import (
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // E69: --ram-mib sets the member's memory, from 768 MiB up to the base's, in the boot and in the

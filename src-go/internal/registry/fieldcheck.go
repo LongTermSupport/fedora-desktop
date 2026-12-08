@@ -65,7 +65,7 @@ func RecordedToken(args []string) (string, bool) {
 	}
 	token, found := "", false
 	for i, word := range own {
-		if word == "--token" && i+1 < len(own) {
+		if word == flagToken && i+1 < len(own) {
 			token, found = own[i+1], true
 		}
 	}

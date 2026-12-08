@@ -12,10 +12,10 @@ words only), F14 (R39, minimum model per seat), F15 and F16 (R15 tab title from 
 `set-titles-string`; R35 the spaces-rail key `[shell] spacesRailVisible`, from Lightning's
 upstream source, since the laptop's secret guard forbids reading the Flatpak's data).
 
-F18/F19 (the owner: the Ballicom coordinator's session also becomes worker seat 7 on lts-ops;
+F18/F19 (the owner: project B's coordinator session also becomes worker seat 7 on team C;
 multi-team is a no-degrade requirement). A delegated code reading, spot-checked here: multi-team
 works at the F44 tip from the code path; `say --to-coordinator` counts the session itself as one
 team's coordinator (R42); and no host verb adds a team to a running v2 session, though v1's
 `ccy-teams session add` did (R41, a regression). Both go to U10, next after batch 3. The interim
-keeps the conversation: read the id with `ccy-teams seats conversation 1@ballicom`, `/exit`, then
-`ccy --resume <id> --teams 1@ballicom,7@lts-ops`.
+keeps the conversation: read the id with `ccy-teams seats conversation 1@<team-B>`, `/exit`, then
+`ccy --resume <id> --teams 1@<team-B>,7@<team-C>`.

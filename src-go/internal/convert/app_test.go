@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // world is one run's surroundings: a temporary directory for the files, a fake runner whose
@@ -163,6 +163,17 @@ func TestOutputIsPrintedAsGivenRelativeToTheInvocation(t *testing.T) { // E13
 	// The engine is given the input as an absolute path, so no name reads as an option.
 	if args := w.fake.Calls()[0].Args; !filepath.IsAbs(args[len(args)-1]) {
 		t.Fatalf("input %q", args[len(args)-1])
+	}
+}
+
+// An output name that cannot be looked at (here, one name too long for the file system) is
+// refused saying so; it is not taken for an output that is not there.
+func TestAnOutputThatCannotBeLookedAtIsRefused(t *testing.T) { // E9
+	w := newWorld(t)
+	in := w.file(strings.Repeat("a", 252)+".md", "# A")
+	w.expect(w.run(in, "--to", "docx"), term.ExitFailure, "cannot look at '")
+	if len(w.fake.Calls()) != 0 {
+		t.Fatalf("ran %v", w.fake.Calls())
 	}
 }
 

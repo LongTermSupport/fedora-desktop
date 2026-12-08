@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccylaunch"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // The launch argv the declare tests give: a token, a key (in the checkout, which declareHost
@@ -107,6 +107,60 @@ cat "$(ccy_registry_dir)/$name"`, declaredLaunch...)
 	h.errOut.Reset()
 	exitCodeIs(t, h.run("restore", "--dry-run"), 0, h)
 	contains(t, "dry run", h.stderr(), "would start ccy-proj fresh in "+dir+" (no conversation to resume).")
+}
+
+// lts-agentic-ccy#118: a cc- name declares a cc record, byte for byte the one cc's own launch
+// writes (the cc launcher, prefix cc, the words through cc's replay filter); restore --check
+// calls it RESTORABLE, and the restore starts it with its --token and --teams, so cc starts on
+// that token with no chooser.
+func TestDeclareMakesACCRecordTheRestoreStarts(t *testing.T) {
+	h := newHarness(t)
+	dir := declareHost(h)
+	launch := []string{"--token", "fine", "--teams", "1@alpha", "first message"}
+	exitCodeIs(t, h.run(append([]string{"declare", "--name", "cc-proj", "--fresh-if-no-conversation", dir, "--"}, launch...)...), 0, h)
+	if h.stdout() != "cc-proj DECLARED\n" {
+		t.Fatalf("stdout %q; stderr %q", h.stdout(), h.stderr())
+	}
+	theirs := launcherBash(t, dir, t.TempDir(), `mapfile -t launch < <(ccy_registry_launch_args "$@")
+mapfile -t replay < <(ccy_registry_replay_args cc "${launch[@]}")
+ccy_registry_write --fresh yes cc-proj "$PWD" /var/local/claude-code/cc cc yes "${replay[@]}"
+cat "$(ccy_registry_dir)/cc-proj"`, launch...)
+	regdir, err := registry.Dir(h.app.Getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Clean(filepath.Join(regdir, "cc-proj")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != theirs {
+		t.Fatalf("declared record:\n%s\ncc's record:\n%s", got, theirs)
+	}
+
+	h.out.Reset()
+	exitCodeIs(t, h.run("restore", "--check"), 0, h)
+	if h.stdout() != "cc-proj RESTORABLE\n" {
+		t.Fatalf("check stdout %q; stderr %q", h.stdout(), h.stderr())
+	}
+	exitCodeIs(t, h.run("restore"), 0, h)
+	calls := startedSessions(h)
+	if len(calls) != 1 || !strings.Contains(calls[0].Line(), "--token fine --teams 1@alpha") || strings.Contains(calls[0].Line(), "first message") {
+		t.Fatalf("started %v", h.ran())
+	}
+}
+
+// A cc record is refused what a cc launch would not record or a restore not start: --no-restore,
+// and a word cc would pass to claude.
+func TestDeclareRefusesACCRecordTheRestoreCouldNotStart(t *testing.T) {
+	for _, launch := range [][]string{{"--no-restore"}, {"--settings", "/tmp/s.json"}, {"--token", "gone"}} {
+		h := newHarness(t)
+		dir := declareHost(h)
+		h.tokens.missing = map[string]bool{"gone": true}
+		exitCodeIs(t, h.run(append([]string{"declare", "--name", "cc-proj", dir, "--"}, launch...)...), 1, h)
+		if h.stdout() != "" {
+			t.Errorf("%q: stdout %q", launch, h.stdout())
+		}
+	}
 }
 
 func TestDeclaringTheSameRecordAgainChangesNothingEvenWhileItRuns(t *testing.T) {
@@ -211,7 +265,7 @@ func TestTheNameCanBeGivenAndIsAccountedForInTheCheck(t *testing.T) {
 	if h.stdout() != "ccy-dev-box DECLARED\n" {
 		t.Fatalf("stdout %q", h.stdout())
 	}
-	for _, bad := range []string{"dev-box", "ccy-", "ccy-a/b", "ccy-a.b", "cc-dev"} {
+	for _, bad := range []string{"dev-box", "ccy-", "ccy-a/b", "ccy-a.b", "cc-", "cc-a.b", "ccx-dev"} {
 		h.out.Reset()
 		exitCodeIs(t, h.run("declare", "--name", bad, "--fresh-if-no-conversation", dir), 64, h)
 	}
@@ -317,6 +371,38 @@ func TestDeclareRefusesADirectoryTheRestoreCouldNotStartIn(t *testing.T) {
 	} {
 		h.errOut.Reset()
 		exitCodeIs(t, h.run("declare", "--fresh-if-no-conversation", c.dir), c.code, h)
+	}
+}
+
+func TestDeclareSaysADirectoryItCouldNotLookAtIsNotAbsent(t *testing.T) {
+	h := newHarness(t)
+	declareHost(h)
+	exitCodeIs(t, h.run("declare", "--fresh-if-no-conversation", loopAt(t, h, "loop")), 1, h)
+	contains(t, "cause", h.stderr(), "could not be looked at")
+	if strings.Contains(h.stderr(), "is not a directory") {
+		t.Fatalf("a directory that could not be looked at is not a non-directory: %s", h.stderr())
+	}
+}
+
+// A restore unit whose enabled state cannot be looked at (a loop above the wants link) is said, but
+// the record is already written, so the verdict line is still printed: the failure never hides it.
+func TestDeclareStillPrintsTheVerdictWhenTheRestoreUnitCannotBeLookedAt(t *testing.T) {
+	h := newHarness(t)
+	dir := declareHost(h)
+	wants := filepath.Join(h.env["HOME"], ".config", "systemd", "user", "default.target.wants")
+	if err := os.RemoveAll(wants); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Base(wants), wants); err != nil {
+		t.Fatal(err)
+	}
+	exitCodeIs(t, h.run(declare("--fresh-if-no-conversation", dir, "--")...), 1, h)
+	if h.stdout() != "ccy-proj DECLARED\n" {
+		t.Fatalf("the verdict was lost: stdout %q", h.stdout())
+	}
+	contains(t, "cause", h.stderr(), "cannot tell whether session restore is enabled")
+	if recordBytes(t, h) == "" {
+		t.Fatal("record not written")
 	}
 }
 

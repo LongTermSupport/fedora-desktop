@@ -14,7 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/sweep"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const testClaim = "00112233aabbccdd"
@@ -303,29 +303,6 @@ func TestUnitsPrintIsTheDesignsText(t *testing.T) {
 				t.Errorf("%s lacks %q:\n%s", name, want, w.out.String())
 			}
 		}
-	}
-}
-
-// The service runs ccy-teams where play-claude-yolo.yml installs it, and that play writes what
-// `seats units` prints and runs the timer.
-func TestThePlayInstallsWhatTheUnitsName(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "playbooks", "imports", "play-claude-yolo.yml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	play := string(data)
-	for _, want := range []string{
-		`go_command_dest: "/home/{{ user_login }}/.local/bin/ccy-teams"`,
-		`argv: ["/home/{{ user_login }}/.local/bin/ccy-teams", seats, units, list]`,
-		`argv: ["/home/{{ user_login }}/.local/bin/ccy-teams", seats, units, print,`,
-		"name: " + TimerName + "\n        scope: user\n        enabled: true\n        state: started\n",
-	} {
-		if !strings.Contains(play, want) {
-			t.Errorf("play-claude-yolo.yml lacks %q", want)
-		}
-	}
-	if !strings.Contains(service, "ExecStart=%h/.local/bin/ccy-teams ") {
-		t.Fatal("the service does not run the ccy-teams the play installs")
 	}
 }
 

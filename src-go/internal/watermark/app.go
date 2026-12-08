@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,8 +18,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 //go:embed usage.txt
@@ -183,16 +183,26 @@ func (r *run) preflight(s Settings) (string, error) {
 // tools is M6.
 func (r *run) tools() error {
 	if _, err := r.env.LookPath(magickBin); err != nil {
-		return fail(exitMagick, "missing tool: magick (ImageMagick 7) — see Plan 00037")
+		if errors.Is(err, exec.ErrNotFound) {
+			return fail(exitMagick, "missing tool: magick (ImageMagick 7) — see Plan 00037")
+		}
+		return fail(exitMagick, "could not look for magick: %v", err)
 	}
 	if _, err := r.env.LookPath(exiftoolBin); err != nil {
-		return fail(exitExiftool, "missing tool: exiftool (perl-Image-ExifTool)")
+		if errors.Is(err, exec.ErrNotFound) {
+			return fail(exitExiftool, "missing tool: exiftool (perl-Image-ExifTool)")
+		}
+		return fail(exitExiftool, "could not look for exiftool: %v", err)
 	}
 	r.exifCfg = r.env.Getenv("WATERMARK_EXIFTOOL_CONFIG")
 	if r.exifCfg == "" {
 		r.exifCfg = defaultExiftoolConfig
 	}
-	if !isRegular(r.exifCfg) {
+	regular, err := isRegular(r.exifCfg)
+	if err != nil {
+		return fail(exitExiftool, "%v", err)
+	}
+	if !regular {
 		return fail(exitExiftool, "missing exiftool config: %s (deploy via play-image-watermarking.yml)", r.exifCfg)
 	}
 	return nil
@@ -218,7 +228,11 @@ func (r *run) mark(ctx context.Context, s Settings, input string) error {
 	if outputReal == inputReal {
 		return fail(exitUsage, "--output resolves to the same path as input (%s); refusing to overwrite source", inputReal)
 	}
-	if _, err := os.Stat(output); err == nil {
+	_, statErr := os.Stat(output)
+	if statErr != nil && !fsx.Absent(statErr) {
+		return fail(exitUsage, "cannot look at %s: %v", output, statErr)
+	}
+	if statErr == nil {
 		if !r.opts.force {
 			return fail(exitUsage, "output already exists: %s (pass --force to overwrite)", output)
 		}
@@ -237,7 +251,7 @@ func (r *run) mark(ctx context.Context, s Settings, input string) error {
 	r.verbose("write metadata (EXIF/IPTC/XMP + XMP-wm sentinel)")
 	if err := r.tool(ctx, execx.Cmd{Name: exiftoolBin, Args: exif[1:]}); err != nil {
 		// The visible mark without the sentinel would be marked again by the next run (B26).
-		if rmErr := os.Remove(output); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+		if rmErr := os.Remove(output); rmErr != nil && !fsx.Absent(rmErr) {
 			r.say("could not remove the unmarked output: " + rmErr.Error())
 		}
 		return fail(exitExiftool, "exiftool failed (metadata write): %v", err)
@@ -306,7 +320,11 @@ func (r *run) settings() (Settings, error) {
 		layers = append(layers, struct{ path, required string }{c, "--config file not found: " + c})
 	}
 	for _, l := range layers {
-		if !isRegular(l.path) {
+		regular, err := isRegular(l.path)
+		if err != nil {
+			return s, fail(exitUsage, "%v", err)
+		}
+		if !regular {
 			if l.required != "" {
 				return s, fail(exitUsage, "%s", l.required)
 			}
@@ -362,7 +380,15 @@ func (s *Settings) checkRequired() error {
 	return nil
 }
 
-func isRegular(path string) bool {
+// isRegular is whether path is a regular file. A path that is not there is false; one that
+// cannot be looked at is an error, never "not there".
+func isRegular(path string) (bool, error) {
 	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular()
+	if fsx.Absent(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("cannot look at %s: %w", path, err)
+	}
+	return info.Mode().IsRegular(), nil
 }

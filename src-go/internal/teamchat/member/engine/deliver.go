@@ -28,13 +28,18 @@ type SessionFacts struct {
 	Socket, Token, Transcript string
 	// Idle is always taken.
 	Idle bool
+	// Seq numbers the link's facts, in the order its hooks told them: facts numbered below the
+	// last taken are dropped, so a late retry never undoes newer facts (issue 73). 0 is always
+	// taken.
+	Seq int64
 }
 
 // sessionFacts are the session's facts on the state goroutine; gone is a connect that said
-// the socket is gone, until a hook tells a socket again.
+// the socket is gone, until a hook tells a socket again; seq is the highest Seq taken.
 type sessionFacts struct {
 	socket, token, transcript string
 	idle, gone                bool
+	seq                       int64
 }
 
 // stall is B 2.7.3's stall: failing since the first failed write after the last full one,
@@ -353,22 +358,31 @@ func (e *Engine) Live() bool {
 	return live
 }
 
-// SetSession takes the session's facts (the link calls it on every accepted hook op and token
-// message) and pokes the delivery loop. A socket told clears gone.
+// SetSession takes the session's facts (the link hands it every accepted hook op's facts and
+// the keeper's token, on its run context) and pokes the delivery loop. A socket told clears
+// gone; facts numbered below the last taken are dropped.
 func (e *Engine) SetSession(ctx context.Context, f SessionFacts) error {
-	return e.do(ctx, func() {
-		if f.Socket != "" {
-			e.sess.socket, e.sess.gone = f.Socket, false
-		}
-		if f.Token != "" {
-			e.sess.token = f.Token
-		}
-		if f.Transcript != "" {
-			e.sess.transcript = f.Transcript
-		}
-		e.setIdle(f.Idle)
-		e.poke()
-	})
+	return e.do(ctx, func() { e.takeSession(f) })
+}
+
+// takeSession is SetSession on the state goroutine.
+func (e *Engine) takeSession(f SessionFacts) {
+	if f.Seq != 0 && f.Seq < e.sess.seq {
+		return
+	}
+	e.sess.seq = max(e.sess.seq, f.Seq)
+	if f.Socket != "" {
+		e.sess.socket, e.sess.gone = f.Socket, false
+	}
+	if f.Token != "" {
+		e.sess.token = f.Token
+	}
+	if f.Transcript != "" {
+		e.sess.transcript = f.Transcript
+	}
+	e.setIdle(f.Idle)
+	e.poke()
+	e.publish()
 }
 
 // poke wakes the delivery loop's idle wait; pokes while it works are one. It is the poke's

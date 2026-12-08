@@ -16,8 +16,8 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // F12, the in-repo prelude: what the bash launcher does in the checkout before it answers any
@@ -141,7 +141,11 @@ func (f Front) inRepoShape() string {
 	if home := f.getenv("HOME"); !filepath.IsAbs(home) || filepath.Clean(home) != home {
 		return "HOME is not a clean absolute path"
 	}
-	if !isDir(f.at(".git")) {
+	gitDir, err := isDir(f.at(".git"))
+	if err != nil {
+		return err.Error()
+	}
+	if !gitDir {
 		return "not at the root of a repository"
 	}
 	for _, rel := range []string{".claude", ccyDir} {

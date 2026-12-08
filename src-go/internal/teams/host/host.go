@@ -18,17 +18,18 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/agentbus"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccyenv"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostcheckout"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sudo"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/config"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamsystemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ttyecho"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ttyecho"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // ErrCheckoutGone is NeedCheckout's refusal: it has already said why.
@@ -63,7 +64,7 @@ type Host struct {
 
 	Term    *term.Term
 	Sudo    *sudo.Sudo
-	Systemd *systemd.Systemd
+	Systemd *teamsystemd.Systemd
 	Tmux    *tmuxccy.Tmux
 	Git     *gitx.Git
 	// Checkouts says which checkout a folder is in, and whether a host or podman session may run
@@ -198,10 +199,17 @@ func (h *Host) CcyInstalled() bool {
 	return msg == ""
 }
 
-// NeedCheckout refuses when the checkout ccy-teams was built from has moved or gone.
+// NeedCheckout refuses when the checkout ccy-teams was built from has moved or gone, and when
+// it cannot be looked at, which is not the same.
 func (h *Host) NeedCheckout() error {
-	if _, err := os.Stat(filepath.Join(h.RootDir, "helpers", "agent_bus", "declare.py")); err == nil {
+	declarePy := filepath.Join(h.RootDir, "helpers", "agent_bus", "declare.py")
+	_, err := os.Stat(declarePy)
+	if err == nil {
 		return nil
+	}
+	if !fsx.Absent(err) {
+		h.Print(h.Stderr, "ERROR: "+declarePy+" could not be looked at: "+err.Error()+"\n")
+		return fmt.Errorf("looking at the fedora-desktop checkout: %w", err)
 	}
 	h.Print(h.Stderr, "ERROR: the fedora-desktop checkout ccy-teams was deployed from ("+h.RootDir+
 		") has gone; re-run playbooks/imports/play-claude-yolo.yml from where it is now.\n")
@@ -217,7 +225,7 @@ func (h *Host) wireTools() {
 		}
 	}
 	if h.Systemd == nil {
-		h.Systemd = &systemd.Systemd{Runner: h.Runner}
+		h.Systemd = teamsystemd.New(h.Runner)
 	}
 	if h.Tmux == nil {
 		h.Tmux = &tmuxccy.Tmux{Runner: h.Runner, Term: h.Term, Stdin: h.Stdin, Stdout: h.Stdout, Stderr: h.Stderr}

@@ -245,22 +245,25 @@ func (j Judge) Judge(raw Value) Verdict {
 	case v.Class == SenderNone:
 		return drop(v, ReasonSender)
 	case j.Purpose == PurposeReports:
-		return j.reports(v)
+		v.Outcome = Fault
+		return v
+	case j.Purpose == PurposeMeta:
+		return j.meta(v)
 	case j.Purpose == PurposeQuestions:
 		return j.questions(v)
 	}
 	return j.main(v)
 }
 
-// reports is rule 05 in the reports room, which no member reads: every event is a fault. A
-// coordinator's or worker's receipt (A 7.8) is decoded onto its fault for the sender's own
-// reading, and a receipt that does not decode is dropped with its reason, never receipted.
-func (j Judge) reports(v Verdict) Verdict {
+// meta is rule 05 in the meta room, which no member syncs, as in the reports room: every event
+// is a fault. A coordinator's or worker's receipt (A 7.8) is decoded onto its fault for the
+// receipt reader, and a receipt that does not decode is dropped with its reason, never receipted.
+func (j Judge) meta(v Verdict) Verdict {
 	v.Outcome = Fault
 	if _, receipt := v.Event.Content.Get(KeyReceipt); !receipt || v.Class != SenderCoordinator && v.Class != SenderWorker {
 		return v
 	}
-	c, reason := DecodeContent(v.Event.Content, ReportKeys)
+	c, reason := DecodeContent(v.Event.Content, MetaKeys)
 	if reason != "" {
 		return drop(v, reason)
 	}

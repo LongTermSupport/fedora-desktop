@@ -30,6 +30,9 @@
 //     prompts off, run through the ctrl+z guard.
 //   - C8. After the session, a changed folder is committed as "ccc session <start>"; a failed
 //     commit is exit 1. Otherwise the exit status is the session's.
+//   - C9. The session's auto-compact window is compactwindow's decision for ~/CCC
+//     (lts-agentic-ccy issue 119): the folder's own autoCompactWindow, else the ccy default.
+//     Settings that cannot be read are exit 1 before the session.
 package ccc
 
 import (
@@ -44,12 +47,14 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccylimits"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/compactwindow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/engine"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tokens"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // Play builds ccc and the image it runs.
@@ -167,13 +172,21 @@ func (a *App) run(ctx context.Context, args []string) (term.ExitCode, error) {
 	if err != nil {
 		return term.ExitFailure, err
 	}
+	// C9: ccc forwards nothing from the host's environment, so only the folder's settings and
+	// the default decide.
+	window, err := compactwindow.Decide(func(string) string { return "" }, func(rel string) ([]byte, bool, error) {
+		return checkoutpin.ReadFile(folder, rel)
+	})
+	if err != nil {
+		return term.ExitFailure, err
+	}
 	started := a.Now()
 	exit, err := a.Guard.Run(execx.Cmd{
 		Name: podmanProgram,
 		Args: sessionArgs(session{
 			Agent: o.Agent, Folder: folder, State: state, Continue: o.Continue,
 			Name:     "ccc-" + o.Agent.Name + "-" + strconv.Itoa(a.Pid),
-			TimeZone: a.TimeZone, Term: a.Term, Limits: a.Limits,
+			TimeZone: a.TimeZone, Term: a.Term, Limits: a.Limits, Window: window.Env(),
 		}),
 		Secrets: []execx.Secret{secret},
 	})

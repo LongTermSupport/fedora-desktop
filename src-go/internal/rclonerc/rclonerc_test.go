@@ -2,14 +2,16 @@ package rclonerc
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/fstest"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 const testAddr = "localhost:5573"
@@ -88,6 +90,34 @@ func TestCredentialMissingFileNamesThePlay(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "rclone RC credential file not found: ") ||
 		!strings.Contains(err.Error(), "play-rclone.yml") || !strings.Contains(err.Error(), "Do NOT create it by hand.") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// A credential file that cannot be read (a link loop above it) is not a missing one: it is said as
+// a failure with its cause, and Ask's reason does not claim the credential is missing.
+func TestCredentialFileThatCannotBeReadIsAFailureNotAbsence(t *testing.T) {
+	c := client(t, &execx.Fake{}, "", nil)
+	loop := filepath.Join(t.TempDir(), "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	c.Getenv = func(k string) string {
+		if k == "RCLONE_RC_AUTH_FILE" {
+			return filepath.Join(loop, "auth.env")
+		}
+		return ""
+	}
+	_, _, err := c.Credential()
+	if err == nil || strings.Contains(err.Error(), "not found") || !strings.Contains(err.Error(), "could not read") || !errors.Is(err, syscall.ELOOP) {
+		t.Fatalf("got %v", err)
+	}
+	if errors.Is(err, ErrCredentialMissing) {
+		t.Errorf("an unreadable file is not a missing credential: %v", err)
+	}
+	_, err = c.Ask(context.Background(), testAddr, "core/stats")
+	var rcErr *RCError
+	if !errors.As(err, &rcErr) || strings.Contains(rcErr.Reason, "missing") || !strings.Contains(rcErr.Detail, "could not read") {
+		t.Fatalf("Ask said %#v", err)
 	}
 }
 

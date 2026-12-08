@@ -8,14 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os/exec"
 	"slices"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccyenv"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ghlogin"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostcheckout"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/playlock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
@@ -23,8 +21,11 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/login"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/ops"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ghlogin"
+	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // The two ways a team's trust is scoped, in the words the person chooses between.
@@ -260,6 +261,9 @@ func (c *Wizard) parseFlags(args []string) (createOpts, error) {
 // needTool is a hard dependency: missing is a failure naming the play that installs it.
 func (c *Wizard) needTool(name, play string) error {
 	if _, err := c.LookPath(name); err != nil {
+		if !errors.Is(err, exec.ErrNotFound) {
+			return c.failed(fmt.Sprintf("could not look for %s: %v", name, err))
+		}
 		return c.failed(name + " is not installed, and ccy-teams needs it here. " + play + " installs it; run that play and try again.")
 	}
 	return nil

@@ -2,6 +2,10 @@
 // (Plan 00209 SPEC-n2e.md SR1-SR5, DESIGN-v2-C-host.md 3.11.3, DC4): its strict schema, its
 // atomic write through teamchat/state, the seq rule every writer follows, and the bounded read
 // ccy-teams' board uses, which never shows an expired record as current.
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package status
 
 import (
@@ -18,11 +22,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/duty"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/state"
+	"github.com/LongTermSupport/lts-agentic-go-kit/systemd"
 )
 
 // ErrInvalid is a record that breaks SR1.
@@ -56,7 +60,7 @@ const (
 var (
 	unitStates  = []string{systemd.ActiveStateActive, "reloading", "inactive", "failed", "activating", "deactivating", "maintenance", "refreshing"}
 	memberships = []string{"join", "invite", "leave", "ban", "knock"}
-	purposes    = []string{proto.PurposeMain, proto.PurposeReports, proto.PurposeQuestions}
+	purposes    = proto.Purposes()
 	roles       = []string{proto.RoleCoordinator, proto.RoleWorker, proto.RoleProbe}
 	memberState = []string{rosterEnrolled, "parked", "retired", "lost", "claimed"}
 	humanState  = []string{rosterEnrolled, "removed"}

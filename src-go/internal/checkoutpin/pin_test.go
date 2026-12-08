@@ -74,7 +74,7 @@ func TestVerifyRefusesWhatNoPersonApproved(t *testing.T) {
 			t.Errorf("refusal %q lacks %q", err, want)
 		}
 	}
-	if err := s.Record(dir, KindMounts, digestA, testAt); err != nil {
+	if err := s.Record(dir, KindMounts, digestA, nil, testAt); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Verify(dir, KindMounts, digestA); err != nil {
@@ -96,7 +96,7 @@ func TestVerifyRefusesWhatNoPersonApproved(t *testing.T) {
 // one this package wrote, or names another checkout, is an error, never a pass.
 func TestRecordIsPrivateAndReadStrictly(t *testing.T) {
 	s, dir := store(t), checkout(t)
-	if err := s.Record(dir, KindCompose, digestC, testAt); err != nil {
+	if err := s.Record(dir, KindCompose, digestC, nil, testAt); err != nil {
 		t.Fatal(err)
 	}
 	path := s.path(dir, KindCompose)

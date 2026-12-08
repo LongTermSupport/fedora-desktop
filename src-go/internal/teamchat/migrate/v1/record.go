@@ -191,8 +191,10 @@ func writeRecord(d Deps, teamName, stamp string, files []recordFile) (rec string
 // exist. Each directory it makes is 0700; each made or found must be root's and not a symlink.
 func recordParent(d Deps, teamName string) (string, error) {
 	base := d.Root + paths.AdminStateRoot
-	if info, err := os.Lstat(base); err != nil {
+	if info, err := os.Lstat(base); errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("teamchat-admin's state root %s is missing (v2's play makes it): %w", base, err)
+	} else if err != nil {
+		return "", fmt.Errorf("teamchat-admin's state root %s could not be looked at: %w", base, err)
 	} else if !info.IsDir() {
 		return "", fmt.Errorf("teamchat-admin's state root %s is not a directory", base)
 	}

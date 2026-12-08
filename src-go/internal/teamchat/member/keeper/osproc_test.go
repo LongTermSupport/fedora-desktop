@@ -10,8 +10,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/leakcheck"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reexec"
+	"github.com/LongTermSupport/lts-agentic-go-kit/reexec"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/leakcheck"
 )
 
 var helpers = reexec.Helpers{
@@ -86,6 +86,36 @@ func TestPidfdSeesTheExit(t *testing.T) {
 	mustDo(t, fd.Close())
 	if _, err := (osPidfds{}).Open(-1); err == nil {
 		t.Fatal("a pidfd on pid -1")
+	}
+}
+
+// A poll a signal interrupted (EINTR; the runtime preempts goroutines with SIGURG) says nothing
+// of the link's end and is asked again; read as the end, it would take a live link for gone.
+func TestAnInterruptedPollIsNotTheProcessEnd(t *testing.T) {
+	for name, c := range map[string]struct {
+		answers []error
+		ready   int
+		want    bool
+	}{
+		"interrupted, then running": {[]error{unix.EINTR, unix.EINTR, nil}, 0, false},
+		"interrupted, then ended":   {[]error{unix.EINTR, nil}, 1, true},
+		"a poll that fails":         {[]error{unix.EBADF}, 0, true},
+	} {
+		calls := 0
+		poll := func(_ []unix.PollFd, timeout int) (int, error) {
+			if timeout != 0 {
+				t.Fatalf("%s: timeout %d, want 0", name, timeout)
+			}
+			err := c.answers[calls]
+			calls++
+			if err != nil {
+				return -1, err
+			}
+			return c.ready, nil
+		}
+		if got := pollReadable(poll, 3); got != c.want || calls != len(c.answers) {
+			t.Errorf("%s: readable %v after %d polls, want %v after %d", name, got, calls, c.want, len(c.answers))
+		}
 	}
 }
 

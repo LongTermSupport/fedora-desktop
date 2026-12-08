@@ -4,18 +4,19 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/extractedtrees"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
 )
@@ -164,6 +165,9 @@ func replay(t *testing.T, world map[string]string, sc goldenScenario) goldenReco
 	writeFile(t, root, "scripts/qa-gates.tsv", goldenGates)
 	writeFile(t, root, "scripts/qa-routing.tsv", readReal(t, "qa-routing.tsv"))
 	writeFile(t, root, "scripts/qa-trees.tsv", readReal(t, "qa-trees.tsv"))
+	// The freeze gate's table postdates the recording, so the world's lists no tree, whatever
+	// trees the shipped table freezes.
+	writeFile(t, root, extractedtrees.TablePath, "# no tree is frozen in the recorded world\n")
 	initFixture(t, root)
 	gitIn(t, root, "add", "-A")
 	gitIn(t, root, "commit", "-q", "-m", "base")
@@ -183,7 +187,7 @@ func replay(t *testing.T, world map[string]string, sc goldenScenario) goldenReco
 		Runner: runner,
 		LookPath: func(tool string) error {
 			if slices.Contains(sc.Missing, tool) {
-				return errors.New("missing")
+				return &exec.Error{Name: tool, Err: exec.ErrNotFound}
 			}
 			return nil
 		},

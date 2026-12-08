@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fifotest"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/fifotest"
 )
 
 const day = 24 * time.Hour
@@ -138,8 +138,8 @@ func TestWhatIsNotARegularFileIsNeverOpened(t *testing.T) {
 		t.Errorf("a run lock that is a pipe: %v", err)
 	}
 	fileOpened := fifotest.Plant(t, k.path("runs/p/base.qcow2"))
-	if readable(k.path("runs/p/base.qcow2")) {
-		t.Error("a pipe is readable")
+	if have, herr := haveFile(k.path("runs/p/base.qcow2")); have || herr == nil {
+		t.Errorf("a pipe is not a readable file, and is not an absent one: %v, %v", have, herr)
 	}
 	if _, err := fileSHA256(k.path("runs/p/base.qcow2")); err == nil || !strings.Contains(err.Error(), "not a regular file") {
 		t.Errorf("hashing a pipe: %v", err)

@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/bundle"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
@@ -22,6 +21,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
 )
 
 // The backoff of SY8: 1 s doubling to 30 s, a quarter of it at most taken off as jitter, and
@@ -124,16 +124,14 @@ type Team struct {
 	recoveredPair *bundle.Pair
 	pendingSaid   map[string]bool
 	unheard       *bounded[struct{}]
-	// faulted are the reports events a fault line was said for (RP2); reports is the reports
-	// room's state under mu, reportsKick asks the reports loop to try the join (RP1) and
-	// reportsTry is held by the try in progress.
-	faulted     *bounded[struct{}]
-	reports     reportsState
-	reportsKick chan struct{}
-	reportsTry  chan struct{}
-	flood       proto.Window
-	spent       spentChecks
-	freeze      freezeDetector
+	// faulted are the side rooms' events a fault line was said for (RP2); reports and meta are
+	// the side rooms (RP1).
+	faulted *bounded[struct{}]
+	reports *sideRoom
+	meta    *sideRoom
+	flood   proto.Window
+	spent   spentChecks
+	freeze  freezeDetector
 	// budget is B 2.7.3's delivery budget, per (team, sender); factsNote the colour note said
 	// last.
 	budget    proto.Window
@@ -161,11 +159,11 @@ type Team struct {
 	onWait  func(time.Duration)
 	// onReceiptWait is told each receipt backoff.
 	onReceiptWait func(time.Duration)
-	// onReports is told each state the reports room is put in (RP1, RP4).
-	onReports func(team.ReportsRoom)
-	readPair  func(*homefs.Root, paths.Seat) (bundle.Pair, error)
-	judge     func(proto.Judge, proto.Value) proto.Verdict
-	pages     pageBound
+	// onSideRoom is told each state a side room is put in (RP1, RP4).
+	onSideRoom func(purpose string, r team.ReportsRoom)
+	readPair   func(*homefs.Root, paths.Seat) (bundle.Pair, error)
+	judge      func(proto.Judge, proto.Value) proto.Verdict
+	pages      pageBound
 	// windowPages bounds a history window's backward read, in pages of pages.size.
 	windowPages int
 
@@ -213,10 +211,10 @@ func New(cfg Config) (*Team, error) {
 	return &Team{
 		cfg: cfg, log: l, res: newResolver(l), wake: make(chan struct{}, 1), qmoved: make(chan struct{}, 1), qres: newResolver(l),
 		pendingSaid: map[string]bool{}, markerSaid: map[string]bool{}, unheard: newBounded[struct{}](memorySize), faulted: newBounded[struct{}](memorySize),
-		reportsKick: make(chan struct{}, 1), reportsTry: make(chan struct{}, 1),
+		reports: newSideRoom(proto.PurposeReports), meta: newSideRoom(proto.PurposeMeta),
 		flood: proto.Window{Times: map[string][]int64{}}, freeze: freezeDetector{clk: cfg.Clock},
 		onPoll: func(string) {}, onFilter: func(json.RawMessage) {}, onWait: func(time.Duration) {}, onReceiptWait: func(time.Duration) {},
-		onReports: func(team.ReportsRoom) {}, readPair: bundle.ReadPair,
+		onSideRoom: func(string, team.ReportsRoom) {}, readPair: bundle.ReadPair,
 		judging: make(chan struct{}, 1), onBuildEnd: func() {}, onBuildWait: func(time.Duration) {},
 		judge: func(j proto.Judge, v proto.Value) proto.Verdict { return j.Judge(v) },
 		pages: pageBound{size: pageSize, max: maxPages}, windowPages: maxWindowPages,
@@ -249,7 +247,9 @@ func (t *Team) Run(ctx context.Context) error {
 	if t.cfg.Watcher != nil {
 		wg.Go(func() { t.forward(ctx) })
 	}
-	wg.Go(func() { t.reportsLoop(ctx) })
+	for _, sr := range t.sideRooms() {
+		wg.Go(func() { t.sideLoop(ctx, sr) })
+	}
 	for {
 		err := t.session(ctx, &wg)
 		switch code, stop := stopCode(err); {

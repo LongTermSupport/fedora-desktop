@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // SudoersRule is the one sudoers line the serving host's own IaC declares so that SSHIssuer can
-// issue (Plan 00269 D1, SPEC-seat-add S18): exactly the command sshServeArgv runs under sudo -n.
+// issue (Plan 00269 D1, SPEC-seat-add S18): exactly the command ServeArgv runs under sudo -n.
 // With no wildcard sudo matches the arguments whole, so `member serve` and nothing more is
 // allowed; `""` is not added, as it means "no arguments" only as the whole argument list. This
 // repository installs no sudoers rule.
@@ -38,8 +38,8 @@ type SSHIssuer struct {
 	ready bool
 }
 
-// sshServeArgv is S13's argv for route.
-func sshServeArgv(route string) []string {
+// ServeArgv is S13's argv for route; the docs quote it, and a test of the repository holds them to it.
+func ServeArgv(route string) []string {
 	return []string{"ssh", "-T", route, "sudo", "-n", paths.AdminBinaryPath, "member", "serve"}
 }
 
@@ -100,7 +100,7 @@ func (s *SSHIssuer) serve(ctx context.Context, of seatsOf, request any, what str
 	if err != nil {
 		return nil, fmt.Errorf("the request: %w", err)
 	}
-	argv := sshServeArgv(s.Route)
+	argv := ServeArgv(s.Route)
 	res, err := s.ssh(ctx, req, argv[1:]...)
 	if err != nil {
 		cause := fmt.Sprintf("member serve's %s on %s failed (%s): %s", what, s.Route, exitOf(err), lastLine(err))

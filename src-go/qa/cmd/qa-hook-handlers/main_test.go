@@ -23,8 +23,16 @@ func TestIsDirAsksTheFileSystem(t *testing.T) {
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !isDir(dir) || isDir(file) || isDir(filepath.Join(dir, "missing")) {
-		t.Fatalf("isDir(%s)=%v isDir(file)=%v", dir, isDir(dir), isDir(file))
+	for path, want := range map[string]bool{dir: true, file: false, filepath.Join(dir, "missing"): false, filepath.Join(file, "x"): false} {
+		if got, err := isDir(path); err != nil || got != want {
+			t.Errorf("isDir(%s) = %v, %v; want %v", path, got, err, want)
+		}
+	}
+	if err := os.Symlink("loop", filepath.Join(dir, "loop")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := isDir(filepath.Join(dir, "loop", "x")); err == nil || got {
+		t.Errorf("a path below a symlink loop: isDir = %v, %v; want an error", got, err)
 	}
 }
 

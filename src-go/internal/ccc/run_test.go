@@ -20,6 +20,7 @@ func TestSessionArgsMountOnlyTheFolderAndTheState(t *testing.T) {
 	got := sessionArgs(session{
 		Agent: Claude, Folder: "/srv/u/CCC", State: "/srv/u/.local/share/ccc/claude",
 		Name: "ccc-claude-42", TimeZone: "Europe/London", Term: "xterm-256color", Limits: testLimits,
+		Window: []string{"CLAUDE_CODE_AUTO_COMPACT_WINDOW=600000"},
 	})
 	want := slices.Concat(limitRun, []string{
 		"--interactive", "--tty",

@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix/fakehs"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/homefs"
@@ -22,6 +21,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/rooms"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
 )
 
 type noWait struct{}
@@ -33,13 +33,8 @@ type recorder struct{ ids proto.RoomIDs }
 func (*recorder) Intent(string) error { return nil }
 
 func (r *recorder) Record(purpose, id string) error {
-	switch purpose {
-	case proto.PurposeMain:
-		r.ids.Main = id
-	case proto.PurposeReports:
-		r.ids.Reports = id
-	case proto.PurposeQuestions:
-		r.ids.Questions = id
+	if slot := r.ids.Slot(purpose); slot != nil {
+		*slot = id
 	}
 	return nil
 }

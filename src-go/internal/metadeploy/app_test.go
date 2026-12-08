@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 type run struct {
@@ -205,6 +205,23 @@ func TestPlanFolderBracketsTheDeployWithTriage(t *testing.T) {
 	}
 }
 
+// Each script is looked at just before its step, so a triage that makes the deploy script (a plan
+// that generates its own scripts) still has it run.
+func TestAScriptTheTriageMakesIsStillRun(t *testing.T) {
+	tr := newTree(t)
+	tri := tr.script("CLAUDE/Plan/00005-gen/triage.bash")
+	dep := filepath.Join(filepath.Dir(tri), "deploy.bash")
+	tr.list("00005-gen\n")
+	fake := &execx.Fake{}
+	fake.OnFunc([]string{tri}, func(execx.Cmd) (execx.Result, error) {
+		return execx.Result{}, os.WriteFile(dep, []byte("#!/usr/bin/env bash\n"), 0o755)
+	})
+	r := tr.exec(fake)
+	if !fake.Called(dep) {
+		t.Fatalf("the deploy the triage made was not run:\n%s", r.out)
+	}
+}
+
 func TestAcceptanceIsSkippedWhenDeployFailed(t *testing.T) {
 	tr := newTree(t)
 	dep := tr.script("CLAUDE/Plan/00001-demo/deploy.bash")
@@ -385,7 +402,39 @@ func TestListShowsTheNameOnlyTakes(t *testing.T) {
 	tr.script("playbooks/demo.yml")
 	tr.list("playbooks/demo.yml --tags sometag\n")
 	r := tr.exec(&execx.Fake{}, "--list")
-	mustContain(t, "stdout", r.out, "demo.yml --tags sometag", "--only playbooks/demo.yml")
+	mustContain(t, "stdout", r.out, "demo.yml --tags sometag", "(--only 'playbooks/demo.yml --tags sometag')")
+}
+
+// The line the incident needed: a whole entry line, quoted, through the command, runs that one
+// entry with its own arguments and not the other entry sharing its path.
+func TestOnlyTakesAWholeLineThroughTheCommand(t *testing.T) {
+	tr := newTree(t)
+	play := tr.script("playbooks/demo.yml")
+	tr.list("playbooks/demo.yml --tags one\nplaybooks/demo.yml   --tags two\n")
+	fake := &execx.Fake{}
+	fake.On([]string{play}, execx.Result{})
+	r := tr.exec(fake, "--only", "playbooks/demo.yml --tags two")
+	if r.code != term.ExitOK {
+		t.Fatalf("exit %d: %s", r.code, r.errOut)
+	}
+	calls := fake.Calls()
+	if len(calls) != 1 || strings.Join(calls[0].Args, " ") != "--tags two" {
+		t.Fatalf("calls = %v; want the one entry tagged two", calls)
+	}
+}
+
+// The same line typed without quotes reaches the command as several arguments; the refusal says
+// to quote it.
+func TestUnquotedOnlyLineIsExplained(t *testing.T) {
+	tr := newTree(t)
+	tr.script("playbooks/demo.yml")
+	tr.list("playbooks/demo.yml --tags two\n")
+	fake := &execx.Fake{}
+	r := tr.exec(fake, "--only", "playbooks/demo.yml", "--tags", "two")
+	if r.code != term.ExitUsage || len(fake.Calls()) != 0 {
+		t.Fatalf("exit %d, calls %v", r.code, fake.Calls())
+	}
+	mustContain(t, "stderr", r.errOut, "unknown argument: --tags", "in quotes after --only")
 }
 
 func TestUnitThatCannotStartFailsTheBatch(t *testing.T) {

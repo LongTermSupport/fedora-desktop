@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // The help detector's class (internal/helpcheck): every verb with --help or -h prints the usage

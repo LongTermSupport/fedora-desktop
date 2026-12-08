@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix/fakehs"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 var errKernel = errors.New("not in this kernel")
@@ -428,5 +428,28 @@ func TestLinuxKernel(t *testing.T) {
 	}
 	if err := k.Inotify(filepath.Join(t.TempDir(), "absent")); err == nil {
 		t.Error("a watch on nothing")
+	}
+}
+
+// loopDir is a directory in dir holding a link that points at itself, so a path below it cannot
+// be looked at (ELOOP) though nothing says it is absent.
+func loopDir(t *testing.T, dir string) string {
+	t.Helper()
+	loop := filepath.Join(dir, "loop")
+	if err := os.Symlink("loop", loop); err != nil {
+		t.Fatal(err)
+	}
+	return loop
+}
+
+// A PATH directory that cannot be looked at is a failure to look, not a program that is absent
+// from it: the check refuses and says so, though a later directory holds the program.
+func TestCheckRefusesAPathDirectoryItCannotLookAt(t *testing.T) {
+	w := newGuestWorld(t)
+	w.system[0] = filepath.Join(loopDir(t, w.home), "bin")
+	err := w.check(t, w.stdin())
+	wantCode(t, err, 78, exits.CodeGh)
+	if !strings.Contains(err.Error(), "could not be looked at") {
+		t.Errorf("err = %v, want it to say the path could not be looked at", err)
 	}
 }

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // F15, ccy-token-usable: whether a launch may start on a token, read with --token-usage's own
@@ -134,7 +134,7 @@ func (f Front) TokenUsability(ctx context.Context, file string, fetch bool) Usab
 	if abs, err := filepath.Abs(file); err == nil {
 		file = abs
 	}
-	if !r.s.off && !f.found(usageCurl) {
+	if !r.s.off && f.curlProblem() != "" {
 		u.State, u.Reason = UsageFault, r.err
 		return u
 	}
@@ -203,7 +203,7 @@ func usedUp(label, pct, reset string, now time.Time) (UsedUpLimit, bool) {
 // cachedRow is the cache's figures for the name, read with its launch file, however old.
 func (r *usageReport) cachedRow(n usageName) usageRow {
 	row := usageRow{status: "unavailable"}
-	lines, why := r.entry(n.name)
+	lines, _, why := r.entry(n.name)
 	switch {
 	case why != "":
 		row.reason = why

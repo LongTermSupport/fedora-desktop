@@ -3,12 +3,15 @@ package board
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"sync"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/agentbus"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // parallel is how many agent-bus calls a pass runs at once unless Parallel says otherwise. Each
@@ -81,7 +84,13 @@ func (c *Collector) readSeats(ctx context.Context, p *pool, s *Snapshot, into ma
 	var asked []folder
 	for _, dir := range s.Checkouts {
 		info, err := os.Stat(seatDir(dir))
-		if err != nil || !info.IsDir() {
+		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				into[dir] = &seatRead{err: fmt.Errorf("the seat directory of %s could not be looked at: %w", dir, err)}
+			}
+			continue
+		}
+		if !info.IsDir() {
 			continue
 		}
 		var shared *seatRead

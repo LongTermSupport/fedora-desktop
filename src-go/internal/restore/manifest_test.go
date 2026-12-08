@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // newStore is a Store in a temporary state directory with a boot id file holding boot-one.
@@ -520,6 +520,20 @@ func TestSetGoingRunningCannotOpenTheLock(t *testing.T) {
 	}
 	if _, err := s.SetGoingRunning(); err == nil || !strings.Contains(err.Error(), "could not open set-going's lock") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// A manifest that cannot be looked at (a symbolic-link loop above it) is an error, not "this boot
+// holds none": a merge over it would replace what it could not see.
+func TestHeldThisBootRefusesAManifestItCannotLookAt(t *testing.T) {
+	s := newStore(t)
+	dir := t.TempDir()
+	if err := os.Symlink("loop", filepath.Join(dir, "loop")); err != nil {
+		t.Fatal(err)
+	}
+	s.Path = filepath.Join(dir, "loop", "last-restore")
+	if _, err := s.heldThisBoot(nil); err == nil || !strings.Contains(err.Error(), "symbolic links") {
+		t.Fatalf("heldThisBoot error = %v; want the failure to look", err)
 	}
 }
 

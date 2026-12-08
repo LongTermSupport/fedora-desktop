@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -26,8 +27,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 const (
@@ -178,6 +180,13 @@ func (hs Server) Signal(sig syscall.Signal) error {
 	return unix.Kill(found[0], sig)
 }
 
+// notTheServer is whether err, from looking at a process's environ, says the process is gone or
+// is another user's (hidepid refuses EACCES or EPERM): such a process is not the server this
+// test user started, so the walk passes over it. Any other error is a failure to look.
+func notTheServer(err error) bool {
+	return fsx.Absent(err) || errors.Is(err, syscall.ESRCH) || errors.Is(err, fs.ErrPermission)
+}
+
 // processes is the pid of every process under proc whose environment holds the entry want.
 func processes(proc string, want []byte) ([]int, error) {
 	entries, err := os.ReadDir(proc)
@@ -191,7 +200,14 @@ func processes(proc string, want []byte) ([]int, error) {
 			continue
 		}
 		path := filepath.Join(proc, e.Name(), "environ")
-		if info, serr := os.Lstat(path); serr != nil || !info.Mode().IsRegular() {
+		info, serr := os.Lstat(path)
+		if serr != nil {
+			if notTheServer(serr) {
+				continue
+			}
+			return nil, fmt.Errorf("tuwunel: looking at %s: %w", path, serr)
+		}
+		if !info.Mode().IsRegular() {
 			continue
 		}
 		env, rerr := os.ReadFile(filepath.Clean(path))
@@ -330,7 +346,7 @@ type Clock struct{}
 // Now is the wall clock's time.
 func (Clock) Now() time.Time { return time.Now() }
 
-// Sleep waits d, or until ctx ends, on the real clock teamchat/clock owns.
+// Sleep waits d, or until ctx ends, on the real clock internal/clock owns.
 func (Clock) Sleep(ctx context.Context, d time.Duration) error {
 	return clock.System().Sleep(ctx, d)
 }

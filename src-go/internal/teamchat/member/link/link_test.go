@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/leakcheck"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/engine"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
@@ -27,7 +26,8 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/testconn"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/leakcheck"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/testconn"
 )
 
 const mainRoom = "!mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
@@ -111,7 +111,9 @@ func (*fakeTeam) FlushOwed(context.Context, []state.Owed) error { return nil }
 func (*fakeTeam) FloorRaised(state.Floor)                       {}
 func (*fakeTeam) VerifyReports(context.Context) error           { return nil }
 func (*fakeTeam) ReportsRoom() team.ReportsRoom                 { return team.ReportsRoom{State: team.ReportsJoined} }
-func (*fakeTeam) Kits() map[string]int64                        { return nil }
+
+func (*fakeTeam) MetaRoom() team.ReportsRoom { return team.ReportsRoom{State: team.ReportsJoined} }
+func (*fakeTeam) Kits() map[string]int64     { return nil }
 
 func (*fakeTeam) ReadReceipts(context.Context, int64) ([]state.Heard, error) { return nil, nil }
 

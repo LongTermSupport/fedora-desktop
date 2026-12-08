@@ -17,7 +17,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/duty"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // Register R51: every host reader of a running session's membership finds it through one lookup,
@@ -477,5 +477,19 @@ func guardV2Readers(t *testing.T) {
 	}
 	if _, statErr := os.Stat(r.dir()); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("a v1 membership was written: %v", statErr)
+	}
+}
+
+// A membership directory that cannot be looked at (a loop above it) is an error naming the v1
+// membership, not a session with no membership.
+func TestTheLookupSaysAMembershipDirectoryItCannotLookAt(t *testing.T) {
+	r := newRig(t, membership.Seat{Team: "alpha", Seat: "3"})
+	rec, err := r.store.Get(session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := r.x.Lookup().Running(loopRuntime(t), membership.KindCcy, rec)
+	if err == nil || run.Bus != BusV1 || !strings.Contains(err.Error(), "too many levels of symbolic links") {
+		t.Fatalf("Running = %+v, %v", run, err)
 	}
 }

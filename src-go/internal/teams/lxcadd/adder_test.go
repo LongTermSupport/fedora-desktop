@@ -3,6 +3,8 @@ package lxcadd
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -10,13 +12,13 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/agentbus"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/coordinator"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/ops"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const (
@@ -843,9 +845,20 @@ func TestWithoutATerminalItAsksNothingAndSaysSo(t *testing.T) {
 	}
 }
 
+func TestAFailedLookupOfGumIsNotSaidToBeAMissingTool(t *testing.T) {
+	r := newRig(t)
+	r.a.LookPath = func(string) (string, error) { return "", fs.ErrPermission }
+	if code := r.run("alpha"); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	if !strings.Contains(r.ErrOut.String(), "could not look for gum") || strings.Contains(r.ErrOut.String(), "is not installed") {
+		t.Fatalf("stderr %s", r.ErrOut.String())
+	}
+}
+
 func TestWithoutGumItNamesThePlayThatInstallsIt(t *testing.T) {
 	r := newRig(t)
-	r.a.LookPath = func(string) (string, error) { return "", errors.New("not found") }
+	r.a.LookPath = func(name string) (string, error) { return "", &exec.Error{Name: name, Err: exec.ErrNotFound} }
 	if code := r.run("alpha"); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
 	}
@@ -1001,7 +1014,7 @@ func TestAnApplyThatFailsAfterATakeoverSaysTheOldCoordinatorIsAWorker(t *testing
 	if code := r.run("alpha"); code != term.ExitFailure {
 		t.Fatalf("exit %d: %s", code, r.ErrOut.String())
 	}
-	if want := "proj.1+local.podman is a worker now, so alpha has no coordinator until ccy-teams apply alpha succeeds."; !strings.Contains(r.ErrOut.String(), want) {
+	if want := "proj.1+local.podman is a worker now, so alpha stays without a coordinator until ccy-teams apply alpha succeeds."; !strings.Contains(r.ErrOut.String(), want) {
 		t.Fatalf("stderr lacks %q:\n%s", want, r.ErrOut.String())
 	}
 }

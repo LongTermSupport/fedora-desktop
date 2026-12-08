@@ -28,7 +28,6 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/agentbus"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessprobe"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/choose"
@@ -37,8 +36,9 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/roles"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // The exits a command uses beside ExitOK, ExitFailure and ExitUsage (H17).
@@ -529,7 +529,12 @@ func (x *Hot) locate(ctx context.Context, t *target) (term.ExitCode, bool) {
 		t.container = id
 		return term.ExitOK, true
 	}
-	if isCC(t.runtime, t.session) {
+	cc, err := isCC(t.runtime, t.session)
+	if err != nil {
+		x.mark(markFailed, "session "+t.session+": "+err.Error())
+		return term.ExitFailure, false
+	}
+	if cc {
 		return x.locateCC(ctx, t)
 	}
 	pane, err := x.ccOnTeamchat(ctx, t.session)

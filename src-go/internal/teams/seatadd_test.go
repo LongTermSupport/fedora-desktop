@@ -18,7 +18,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatadd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // `ccy-teams seats add` is dispatched to the seat add verb, wired with every seam.

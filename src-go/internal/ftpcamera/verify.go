@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // verdict is what the completeness check says of a received file. vsftpd's OK UPLOAD only
@@ -37,7 +37,7 @@ var truncationWords = regexp.MustCompile(`(?i)truncat|premature|unexpected end|m
 // completeness checks one file (E13-E16). onPath says whether a program is installed. The
 // error is why a file that could not be read is truncated, or why a check that should have
 // judged it failed (unverifiable).
-func completeness(ctx context.Context, r execx.Runner, onPath func(string) bool, path string) (verdict, error) {
+func completeness(ctx context.Context, r execx.Runner, onPath func(string) (bool, error), path string) (verdict, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return truncated, err
@@ -49,7 +49,11 @@ func completeness(ctx context.Context, r execx.Runner, onPath func(string) bool,
 	case extJPG, extJPEG:
 		return jpegComplete(path, info.Size()), nil
 	case extARW, "mp4", "mov":
-		if !onPath(exiftoolBin) {
+		found, lookErr := onPath(exiftoolBin)
+		if lookErr != nil {
+			return unverifiable, lookErr
+		}
+		if !found {
 			return unverifiable, nil
 		}
 		return exifComplete(ctx, r, path)

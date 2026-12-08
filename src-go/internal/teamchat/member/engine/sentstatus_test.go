@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
@@ -115,19 +116,19 @@ func TestAllOpenShowsTheOpenSends(t *testing.T) {
 	}
 }
 
-// A reports room not joined yet is not-ready: no receipt can be read, and the refusal names the
-// next step.
-func TestStatusOfASendWithNoReportsRoomIsNotReady(t *testing.T) {
+// A meta room not joined yet is not-ready: no receipt can be read, and the refusal names the
+// next step. The reports room has no say in it: receipts are not posted there.
+func TestStatusOfASendWithNoMetaRoomIsNotReady(t *testing.T) {
 	w := newWorld(t, state.DeliverySocket)
 	ops := tid(t, "ops")
 	f := w.sending(ops)
 	id := posted(t, w.say(&ops, "hello", "repo.2"))
 	f.mu.Lock()
-	f.reports = team.ReportsRoom{State: team.ReportsJoining}
+	f.meta = team.ReportsRoom{State: team.ReportsJoining}
 	f.mu.Unlock()
 	a := w.sentStatus(wire.SentArgs{ID: &id})
-	if a.d.Error == nil || a.d.Error.Code != exits.CodeNotReady {
-		t.Fatalf("status with the reports room not joined = %+v", a.d)
+	if a.d.Error == nil || a.d.Error.Code != exits.CodeNotReady || !strings.Contains(a.d.Error.Message, "meta room") {
+		t.Fatalf("status with the meta room not joined = %+v", a.d)
 	}
 }
 

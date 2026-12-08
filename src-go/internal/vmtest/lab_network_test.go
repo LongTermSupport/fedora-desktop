@@ -3,7 +3,7 @@ package vmtest
 import (
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // E74: lab-network prints the subnet the lab play wrote for a name into lab.env, so a scenario

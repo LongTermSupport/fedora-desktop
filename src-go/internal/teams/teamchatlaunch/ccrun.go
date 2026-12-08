@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,15 +14,15 @@ import (
 	"syscall"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatmodel"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // CC is what a host cc launch (`internal cc-run`, Plan 00209 Task 5.1) reads and names: the
@@ -103,7 +104,11 @@ func (v *Verbs) ccRun(ctx context.Context, args []string) (term.ExitCode, error)
 // needFiles refuses the launch unless each file is a regular file, naming the plays.
 func needFiles(plays string, files ...string) error {
 	for _, f := range files {
-		if info, err := os.Stat(f); err != nil || !info.Mode().IsRegular() {
+		info, err := os.Stat(f)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%w: --teams and --bus need %s, and it could not be looked at (%w): run %s", ErrHostKit, f, err, plays)
+		}
+		if err != nil || !info.Mode().IsRegular() {
 			return fmt.Errorf("%w: --teams and --bus need %s, and it is missing: run %s", ErrHostKit, f, plays)
 		}
 	}
@@ -277,7 +282,7 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 	if err != nil {
 		return 0, err
 	}
-	claude, said, err := v.hostConversation(l)
+	claude, said, daemonHost, err := v.hostSession(l)
 	if err != nil {
 		return 0, err
 	}
@@ -287,10 +292,8 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 	if err != nil {
 		return 0, err
 	}
-	if said != "" {
-		if err := v.note(said); err != nil {
-			return 0, errors.Join(err, v.ccEnd(ctx, state, key, name, "1"))
-		}
+	if err := v.seated(l, said); err != nil {
+		return 0, errors.Join(err, v.ccEnd(ctx, state, key, name, "1"))
 	}
 	if err := v.retireV1(membership.KindCC, l.session); err != nil {
 		return 0, errors.Join(err, v.ccEnd(ctx, state, key, name, "1"))
@@ -307,7 +310,7 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 		"run", "--claude", "--kind", "host", "--state", store.Session(name), "--desired", store.Control(name),
 		"--extra-settings", extra, "--", v.CC.CCClaude, "--", "claude", "--append-system-prompt", TeamchatPrompt,
 	}, l.claude...)
-	exit, err := v.Foreground.Foreground(execx.Cmd{Name: teamchatProgram, Args: run, Env: env})
+	exit, err := v.Foreground.Foreground(execx.Cmd{Name: teamchatProgram, Args: run, Env: append(env, daemonHost...)})
 	if err != nil {
 		return 0, errors.Join(err, v.ccEnd(ctx, state, key, name, "1"))
 	}
@@ -329,6 +332,19 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 		}
 	}
 	return term.FromChild(exit.Code), nil
+}
+
+// seated is what follows the seats' take: the seats go into the session's record (issue
+// lts-agentic-ccy#117: cc wrote it before its chooser picked, so a bare --teams would stay and
+// the next boot could not restore the session), then what the conversation choice said.
+func (v *Verbs) seated(l ccLaunch, said string) error {
+	if err := v.RecordSeats(l.session, l.seats); err != nil {
+		return fmt.Errorf("the seats %s could not be put in session %s's record, so the next boot could not restore it: %w", l.seats, l.session, err)
+	}
+	if said == "" {
+		return nil
+	}
+	return v.note(said)
 }
 
 // hostConversation is claude's arguments for the conversation a host launch runs (issue 444, as

@@ -16,7 +16,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reissue"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // guestWorld is a guest home the identity seam opens, and the member layout set-aside
@@ -55,7 +55,7 @@ func (g *guestWorld) runIn(stdin string, args ...string) term.ExitCode {
 }
 
 // testKey is the seat key the guest verbs' tests name.
-const testKey = "0123456789abcdef"
+const testKey = "0a0a0a0a0a0a0a0a"
 
 func desiredFor(t *testing.T, session string) string {
 	t.Helper()
@@ -282,7 +282,7 @@ func TestGuestSeatOpsNeedTheirKey(t *testing.T) {
 		{"guest", "membership", "--user", "dev"},
 		{"guest", "remove", "--user", "dev", "--team", "alpha"},
 	} {
-		for _, key := range [][]string{nil, {"--key", ""}, {"--key", "0123456789ABCDEF"}, {"--key", testKey + "0"}} {
+		for _, key := range [][]string{nil, {"--key", ""}, {"--key", "0A0A0A0A0A0A0A0A"}, {"--key", testKey + "0"}} {
 			g.err.Reset()
 			args := append(slices.Clone(op), key...)
 			if got := g.runIn("", args...); got != exits.ExitUsage || g.out.Len() != 0 {

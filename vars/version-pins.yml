@@ -57,6 +57,15 @@ version_pins:
         resolved; declared rather than omitted so the gap is counted, not invisible.
 
   - playbook: playbooks/imports/optional/common/play-qobuz.yml
+    var: hifiRsVersion
+    github: iamdb/hifi.rs
+    installed:
+      kind: untracked
+      why: >-
+        The play reads `hifi-rs --version` at install time and reinstalls on a mismatch, so
+        the installed version is the pin; a host-side resolver would repeat that check.
+
+  - playbook: playbooks/imports/optional/common/play-qobuz.yml
     var: rescrobbledVersion
     github: InputUsername/rescrobbled
     installed:
@@ -188,6 +197,19 @@ version_pins:
         tracked non-DKMS pin is compared on every host, servers included, and only a bus
         server host has the binary; whether to hold every host to it is a decision for the
         play, not taken here.
+
+  # Not a playbook: playbooks/imports/play-teamchat.yml installs the teamchat release this file
+  # pins (Plan 00270 Task 3.3), in the same `var: value` line form. A bump changes the source
+  # digest and the four sha256 lines with it (the pin file's header says where each comes from).
+  - playbook: files/usr/local/share/teamchat/teamchat-release.pin
+    var: teamchat_version
+    github: LongTermSupport/lts-agentic-teamchat
+    installed:
+      kind: untracked
+      why: >-
+        `teamchat --version` names the installed release, but only a bus server host has it,
+        and a tracked non-DKMS pin is compared on every host; whether to hold every host to it
+        is a decision for the play, not taken here.
 
   # Not a playbook: tasks/install-fzf.yml and the ccy image build both read the fzf release
   # from this file, in the same `var: value` line form. Its per-architecture sha256 lines

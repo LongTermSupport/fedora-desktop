@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // remoteConfig is the configured rclone remote, after the checks every remote mode makes (E23).
@@ -41,8 +41,8 @@ func (c *cli) remoteConfig() (string, error) {
 			return "", errFailed
 		}
 	}
-	if !c.onPath("rclone") {
-		return "", c.failErr("rclone not found — run play-rclone.yml first")
+	if err := c.needOnPath("rclone", "rclone not found — run play-rclone.yml first"); err != nil {
+		return "", err
 	}
 	return remote, nil
 }
@@ -136,8 +136,8 @@ func (c *cli) push(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !isDir(c.upload) {
-		return c.failErr("Upload directory not found: %s", c.upload)
+	if err := c.needUpload(); err != nil {
+		return err
 	}
 	o := c.out
 	o.f("%sPushing sorted uploads:%s\n", o.b, o.n)
@@ -181,13 +181,17 @@ func (c *cli) preflight(ctx context.Context) (copyTarget, error) {
 		return t, err
 	}
 	t.remote = remote
-	if !isDir(c.upload) {
-		return t, c.failErr("Upload directory not found: %s", c.upload)
+	if err = c.needUpload(); err != nil {
+		return t, err
 	}
 	if t.dest, err = c.mountPath(ctx, remote); err != nil {
 		return t, c.failErr("%v", err)
 	}
-	if !isDir(t.dest) {
+	destThere, err := isDir(t.dest)
+	if err != nil {
+		return t, c.failErr("%v", err)
+	}
+	if !destThere {
 		c.err.f("ERROR: Mount destination not found: %s\n  Is the rclone mount active?\n", t.dest)
 		return t, errFailed
 	}
@@ -205,7 +209,7 @@ func (c *cli) preflight(ctx context.Context) (copyTarget, error) {
 		e.f("ERROR: rclone remote control did not answer at %s\n", t.addr)
 		e.f("  Confirm the mount is running and was started with --rc:\n")
 		e.f("    systemctl --user status rclone-<remote> --no-pager -l\n")
-		e.f("  If --rc is missing from its ExecStart, or the call was refused\n")
+		e.f("  If its ExecStart lacks --rc, or the call was refused\n")
 		e.f("  with HTTP 401, re-run play-rclone.yml — it writes both the unit\n")
 		e.f("  and the RC credential file.\n")
 		return t, errFailed

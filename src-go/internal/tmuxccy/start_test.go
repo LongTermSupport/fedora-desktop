@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 func startSpec() tmuxccy.StartSpec {
@@ -99,6 +99,27 @@ func TestStartDetachedPreconditions(t *testing.T) {
 		}
 		if len(f.Calls()) != 0 {
 			t.Errorf("%s: nothing is run when a tool is missing: %v", c.tool, f.Calls())
+		}
+	}
+}
+
+func TestStartDetachedSaysALookupFailureIsNotAMissingTool(t *testing.T) {
+	broken := errors.New("lookup broke")
+	for _, tool := range []string{"tmux", "systemd-run"} {
+		f := &execx.Fake{}
+		tm := startRig(f)
+		tm.LookPath = func(name string) (string, error) {
+			if name == tool {
+				return "", broken
+			}
+			return "/usr/bin/" + name, nil
+		}
+		err := tm.StartDetached(context.Background(), startSpec())
+		if err == nil || !errors.Is(err, broken) || !strings.Contains(err.Error(), "could not look for "+tool) {
+			t.Errorf("%s: got %v", tool, err)
+		}
+		if err != nil && (strings.Contains(err.Error(), "is not installed") || strings.Contains(err.Error(), "is not available")) {
+			t.Errorf("%s: a failed lookup must not be said as a missing tool: %v", tool, err)
 		}
 	}
 }

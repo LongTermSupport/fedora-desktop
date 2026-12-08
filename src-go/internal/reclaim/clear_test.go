@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // B6: a du that could read only part of what it sized names the entry it was refused.
@@ -56,6 +56,24 @@ func TestFailedListingStopsTheClear(t *testing.T) {
 	if len(entries(t, filepath.Join(w.home, ".local/share/Trash/files"))) != 1 {
 		t.Error("emptied after a failed listing")
 	}
+}
+
+// A path that cannot be looked at is said with its failure and refused, never taken for a
+// directory that is not a link.
+func TestClearRefusesAPathItCannotLookAt(t *testing.T) {
+	w := newWorld(t)
+	share := filepath.Join(w.home, ".local/share")
+	if err := os.MkdirAll(filepath.Dir(share), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(share, share); err != nil {
+		t.Fatal(err)
+	}
+	w.typed("9", "y", "q")
+	wantCode(t, w.run(), term.ExitFailure)
+	w.wantErr("~/.local/share/Trash could not be looked at")
+	w.wantErr("too many levels of symbolic links")
+	w.wantNoErr("Empty ~/.local/share/Trash now?")
 }
 
 // B13: ~/.cache, the trash or its files and info directories as a symlink are refused, naming

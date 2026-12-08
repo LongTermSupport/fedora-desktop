@@ -31,8 +31,9 @@
 //     holds a NUL or is not UTF-8, or it has no CCY_VERSION or CCY_LIBS line; lib/ holds no
 //     .bash file; an override of lib/host-paths.bash is one ccy_host_dir refuses; or
 //     lib/container-limits.bash refuses the limits (limits.go: CCY_PIDS_LIMIT or CCY_MEMORY_MAX
-//     refused, a machine too small for the default memory cap, the agents slice not installed),
-//     which the bash refuses before it answers any flag.
+//     refused, a slice with no MemoryMax, the agents slice not installed), which the bash
+//     refuses before it answers any flag, or warns of (a memory cap under the floor or over the
+//     RAM, Limits.Warning), which the bash prints before it answers.
 //   - F5. Where the bash would answer, the front does: either engine, an empty variable, an
 //     override the library accepts.
 //   - F6. A front whose version is not the bash launcher's CCY_VERSION is half of two
@@ -149,7 +150,7 @@
 //     exit 1 with its cause, never "no containers"; a stop or removal that failed is "already
 //     gone" (F22: exit 5) only when the engine's store no longer has the object, else exit 1
 //     with the engine's words. Answered under CCY_LEGACY too: the bash asks them.
-//   - F23. `--stop SESSION... [--no-compact]` (stop.go, Plan 00191 Task 4.12) closes each named
+//   - F23. `--stop SESSION... [--no-compact] [--retire]` (stop.go, Plan 00191 Task 4.12) closes each named
 //     session on ccy's tmux server as a person would, through sessclose: /compact, its
 //     completion waited for, then /exit (only /exit with --no-compact). A turn is never
 //     interrupted: one seen running is given up to sessclose's turn bound (300 s) from the start
@@ -169,6 +170,8 @@
 //     flows pipe a token through it.
 //   - F25 and F26 (checkoutfiles.go, checkoutop.go): the checkout files the bash reads, writes,
 //     binds and removes, each through an os.Root of the checkout.
+//   - F27 (compactwindow.go): `--compact-window CHECKOUT`, the auto-compact window entry the
+//     bash passes into the container, or none when the project's own setting is to apply.
 //
 // Intended divergences from the bash, where it only replicated incidental behaviour that the
 // goldens (C locale, UTC, a pinned clock) do not exercise; each goes when the bash retires:
@@ -215,8 +218,10 @@ import (
 	"bytes"
 	"context"
 	_ "embed" // the help text
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -228,10 +233,10 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccylimits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/engine"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessclose"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/stdinread"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // BashName is the bash launcher's name beside the front.
@@ -402,6 +407,7 @@ var bashQuestions = map[string]func(Front, context.Context) term.ExitCode{
 	envLocalCopyFlag:   func(f Front, _ context.Context) term.ExitCode { return f.envLocalCopy() },
 	checkoutFilesFlag:  func(f Front, _ context.Context) term.ExitCode { return f.checkoutFiles() },
 	checkoutFileFlag:   func(f Front, _ context.Context) term.ExitCode { return f.checkoutFile() },
+	compactWindowFlag:  func(f Front, _ context.Context) term.ExitCode { return f.compactWindow() },
 }
 
 // flagKind is the run the front answers itself, or flagNone.
@@ -491,13 +497,20 @@ func (f Front) plan(bash string) (engine.Kind, launcher, flagKind, string) {
 		return "", launcher{}, flag, why
 	}
 	for _, d := range hostDirs {
-		if !hostDirOK(f.getenv(d.env), d.def, d.absentOK) {
+		ok, err := hostDirOK(f.getenv(d.env), d.def, d.absentOK)
+		if err != nil {
+			return "", launcher{}, flag, d.env + " could not be checked: " + err.Error()
+		}
+		if !ok {
 			return "", launcher{}, flag, d.env + " is refused by the library"
 		}
 	}
 	limits, why := f.limits()
 	if why != "" {
 		return "", launcher{}, flag, "the library refuses the limits: " + why
+	}
+	if limits.Warning != "" {
+		return "", launcher{}, flag, "the library warns of the limits, which the bash prints: " + limits.Warning
 	}
 	l, why := readLauncher(bash)
 	l.limits = limits
@@ -566,7 +579,11 @@ func readLauncher(bash string) (launcher, string) {
 	}
 	libDir := filepath.Join(filepath.Dir(bash), "lib")
 	for _, lib := range slices.Concat(strings.Fields(string(libs[1])), extraLibs) {
-		if info, statErr := os.Stat(filepath.Join(libDir, lib+".bash")); statErr != nil || !info.Mode().IsRegular() {
+		info, statErr := os.Stat(filepath.Join(libDir, lib+".bash"))
+		if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
+			return launcher{}, "library " + lib + " cannot be looked at: " + statErr.Error()
+		}
+		if statErr != nil || !info.Mode().IsRegular() {
 			return launcher{}, "library " + lib + " is missing"
 		}
 	}

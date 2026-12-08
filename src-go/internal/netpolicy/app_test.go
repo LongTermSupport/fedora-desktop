@@ -10,15 +10,16 @@ import (
 	"maps"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fifotest"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/fifotest"
 )
 
 // fakeNft is the container namespace's nft as far as the policy uses it: it takes a whole
@@ -121,8 +122,10 @@ type world struct {
 	ifaces  []Iface
 	names   map[string][]netip.Addr
 	noNft   bool
-	inspect map[string]any
-	exit    int
+	// nftLookFails is a PATH lookup of nft that failed for another reason.
+	nftLookFails bool
+	inspect      map[string]any
+	exit         int
 	// started is the state directory's files as they were while the session ran.
 	started map[string][]byte
 	tokens  map[string]string // the environment's tokens, for TakeSecret
@@ -258,7 +261,10 @@ func (w *world) app(args ...string) App {
 		},
 		LookPath: func(p string) (string, error) {
 			if p == "nft" && w.noNft {
-				return "", errors.New("not found")
+				return "", exec.ErrNotFound
+			}
+			if p == "nft" && w.nftLookFails {
+				return "", errors.New("permission denied")
 			}
 			return "/usr/bin/" + p, nil
 		},
@@ -457,6 +463,16 @@ func TestLaunchUnavailableWarnsAndRuns(t *testing.T) {
 				t.Errorf("stderr: %s", w.stderr.String())
 			}
 		})
+	}
+}
+
+func TestLaunchFailedNftLookupIsNotSaidAsNotInstalled(t *testing.T) {
+	w := newWorld(t)
+	w.nftLookFails = true
+	w.run(0, launchArgs("podman", nil, "claude")...)
+	if !strings.Contains(w.stderr.String(), "could not look for nft: permission denied") ||
+		strings.Contains(w.stderr.String(), "nft is not installed") {
+		t.Errorf("stderr: %s", w.stderr.String())
 	}
 }
 

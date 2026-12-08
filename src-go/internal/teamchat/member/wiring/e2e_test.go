@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
 )
 
 // The member end to end, every process real: the keeper (`run`), its link, its CMD and the

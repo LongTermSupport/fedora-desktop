@@ -129,10 +129,12 @@ entry below), is, at every commit, exactly what needs running **now**:
   it on the plan's line.
 - **It has run and is done: remove it,** in the commit that records the result.
 - **A small urgent entry need not wait behind the queue:** `meta-deploy.bash --only <entry>`
-  (repeatable; the entry's first word as written in the list) runs just the named entries, in
-  list order, with the same summary, capture and owner steps, and leaves the rest queued. An
-  unknown name is refused with the queued entries listed. When asking a host agent for such a
-  run, hand over the exact `--only` line; the full run stays the default (#488).
+  (repeatable; the entry's path, or its whole line as listed, quoted) runs just the named
+  entries, in list order, with the same summary, capture and owner steps, and leaves the rest
+  queued. An unknown name is refused with the queued entries listed. The path alone is refused
+  when two entries share it, unless one entry's whole line is that bare path, which then runs.
+  `--list` prints the quoted `--only` line beside each entry that needs one. When asking a host
+  agent for such a run, hand over the exact `--only` line; the full run stays the default (#488).
 - **Prune after every run, as the first thing done with its results.** The run's verdict
   is `untracked/plan-runs/_meta-deploy/<newest>/summary.txt`. As soon as the owner says a
   run has finished, read it, take every unit that PASSed out of the list, and commit that
@@ -405,7 +407,7 @@ SHA-blind cherry-picks) on a prior plan branch.
 
 ### A protected branch moves only to a commit signed by a trusted key
 
-F44, F43 and F44-arm move only to a commit signed by a trusted SSH key: a fast-forward to
+F44 and F43 move only to a commit signed by a trusted SSH key: a fast-forward to
 the PR's signed head, or a local signed `git merge --no-ff` pushed to the branch. Never
 GitHub's merge button, `gh pr merge` or a merge queue. **Why:** a merge made on GitHub is
 signed by GitHub's own key, and the signature gate of the machines that pin this repository

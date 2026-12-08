@@ -49,7 +49,7 @@ func keptAtAdvising(file, advice string) string {
 // launchRefusal is why the restore, or the record's launch, would stop before the session
 // starts, judged from files alone: the SSH key passphrase file the restore is given (it starts
 // nothing when that cannot be used); for ccy, the checkout's allowed-hostnames rule and each
-// recorded --ssh-key; for cc, a token pool whose every token has expired.
+// recorded --ssh-key; for cc with no --token NAME, a token pool whose every token has expired.
 func (a *App) launchRefusal(rec registry.Record, file string) restorePlan {
 	if problem := a.restorePassphraseProblem(); problem != "" {
 		return restorePlan{why: whyPassphraseUnusable, sentence: problem + " The restore starts nothing while it cannot be used" + keptAt(file)}
@@ -64,6 +64,10 @@ func (a *App) launchRefusal(rec registry.Record, file string) restorePlan {
 		key.note = host.note
 		return key
 	case prefixCC:
+		// A cc record with --token NAME starts on that token with no chooser; tokenRefusal judges it.
+		if _, named := registry.RecordedToken(rec.Args); named {
+			return restorePlan{}
+		}
 		return a.tokenPoolRefusal(file)
 	}
 	return restorePlan{}
@@ -72,18 +76,30 @@ func (a *App) launchRefusal(rec registry.Record, file string) restorePlan {
 // prefixCC is a cc session's launcher prefix.
 const prefixCC = "cc"
 
-// restorePassphraseProblem is why the passphrase file the restore would be given cannot be
-// used, or "": the variable when it is set (as under the restore unit), else the file the
-// unit's ssh-unlock drop-in names, %h being HOME. With neither there is no file to check.
+// restorePassphraseProblem is why the passphrase file the restore would be given
+// (restorePassphrase) cannot be used, or "".
 func (a *App) restorePassphraseProblem() string {
+	_, problem := a.restorePassphrase()
+	return problem
+}
+
+// restorePassphrase is the SSH key passphrase file a restore gives its ccy sessions, and why it
+// cannot be used: the variable when it is set (as under the restore unit), else the file the
+// unit's ssh-unlock drop-in names, %h being HOME, so a restore run by hand unlocks as the boot's
+// does (lts-agentic-ccy#116). With neither there is no file. The restore and restore --check
+// both read it here, so they cannot judge different files.
+func (a *App) restorePassphrase() (string, string) {
 	file := a.cfg.PassphraseFile
 	if file == "" {
 		var problem string
 		if file, problem = a.dropInPassphraseFile(); problem != "" || file == "" {
-			return problem
+			return "", problem
 		}
 	}
-	return a.passphraseProblem(file)
+	if problem := a.passphraseProblem(file); problem != "" {
+		return "", problem
+	}
+	return file, ""
 }
 
 // dropInPassphraseFile is the passphrase file the restore unit's drop-in names, "" when there
@@ -157,7 +173,12 @@ func sshKeyRefusal(rec registry.Record, file string) restorePlan {
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(rec.Dir, path)
 		}
-		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		info, err := os.Stat(path)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return restorePlan{why: whySSHKeyMissing, sentence: "its --ssh-key " + key + " could not be looked at: " +
+				err.Error() + ", so its launch would stop at once" + keptAt(file)}
+		}
+		if err != nil || !info.Mode().IsRegular() {
 			return restorePlan{why: whySSHKeyMissing, sentence: "its --ssh-key " + key +
 				" is not a file, so its launch would stop at once. Declare it with a key that exists" + keptAt(file)}
 		}

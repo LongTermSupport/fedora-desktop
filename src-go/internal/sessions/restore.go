@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,8 +16,9 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/restore"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // unlockFileEnv names the file holding the SSH key passphrase on a headless server.
@@ -34,14 +36,17 @@ const endOfOptions = "--"
 // The words a record that cannot be restored is reported by: the manifest's detail for a
 // not-started entry, and what `restore --check` prints after UNRESTORABLE.
 const (
-	whyDirectoryGone    = "directory-gone"
-	whyNoConversation   = "no-conversation"
-	whyNoComposeAnswer  = "no-compose-answer"
-	whyArgumentsUnknown = "arguments-unworkable"
-	whyStartFailed      = "start-failed"
-	whyRecordUnreadable = "record-unreadable"
-	whyLauncherUnknown  = "launcher-unknown"
-	whyArgumentsRefused = "arguments-refused"
+	whyDirectoryGone = "directory-gone"
+	// whyDirectoryUnreadable is a record's directory that could not be looked at: not the same
+	// as gone, and not a reason to remove the record.
+	whyDirectoryUnreadable = "directory-unreadable"
+	whyNoConversation      = "no-conversation"
+	whyNoComposeAnswer     = "no-compose-answer"
+	whyArgumentsUnknown    = "arguments-unworkable"
+	whyStartFailed         = "start-failed"
+	whyRecordUnreadable    = "record-unreadable"
+	whyLauncherUnknown     = "launcher-unknown"
+	whyArgumentsRefused    = "arguments-refused"
 	// whyCheckoutRefused and whyTokenNotAName are a record whose directory is not a checkout a
 	// session may start in, or whose --token is not a pool name (recordRefusal).
 	whyCheckoutRefused    = "checkout-refused"
@@ -166,7 +171,12 @@ type restorePlan struct {
 // with arguments that can be worked out). `restore`, `restore --check` and `declare` all ask
 // this, so the check cannot pass a record the restore would refuse.
 func (a *App) planRestore(rec registry.Record, file string) restorePlan {
-	if info, statErr := os.Stat(rec.Dir); statErr != nil || !info.IsDir() {
+	info, statErr := os.Stat(rec.Dir)
+	if statErr != nil && !fsx.Absent(statErr) {
+		return restorePlan{why: whyDirectoryUnreadable, sentence: "its directory could not be looked at: " + statErr.Error() +
+			keptAt(file)}
+	}
+	if statErr != nil || !info.IsDir() {
 		return restorePlan{why: whyDirectoryGone, sentence: "its directory no longer exists: " + rec.Dir +
 			keptAtAdvising(file, "; remove it if the project is gone")}
 	}
@@ -258,7 +268,11 @@ func composeUnanswered(rec registry.Record, file string) string {
 	}
 	var found []string
 	for _, name := range checkoutpin.ComposeFiles {
-		if info, err := os.Stat(filepath.Join(rec.Dir, name)); err == nil && info.Mode().IsRegular() {
+		info, err := os.Stat(filepath.Join(rec.Dir, name))
+		if err != nil && !fsx.Absent(err) {
+			return "its project " + rec.Dir + " cannot be looked at for compose files, so its first restore might stop at the compose question: " + err.Error() + keptAt(file)
+		}
+		if err == nil && info.Mode().IsRegular() {
 			found = append(found, name)
 		}
 	}
@@ -288,10 +302,18 @@ func ownArgs(args []string) []string {
 }
 
 // restoreEnabled says whether this user's restore unit is enabled (the wants-symlink the play
-// manages). A link that points at nothing pulls in nothing at boot, so it counts as off.
-func (a *App) restoreEnabled() bool {
-	_, err := os.Stat(a.Getenv("HOME") + "/.config/systemd/user/default.target.wants/ccy-sessions-restore.service")
-	return err == nil
+// manages). A link that points at nothing pulls in nothing at boot, so it counts as off; a link
+// that cannot be looked at is an error, not an answer.
+func (a *App) restoreEnabled() (bool, error) {
+	path := a.Getenv("HOME") + "/.config/systemd/user/default.target.wants/ccy-sessions-restore.service"
+	_, err := os.Stat(path)
+	switch {
+	case err == nil:
+		return true, nil
+	case fsx.Absent(err):
+		return false, nil
+	}
+	return false, fmt.Errorf("cannot tell whether session restore is enabled: %w", err)
 }
 
 // checkRestore judges every record the next boot's restore would start, live sessions included
@@ -301,7 +323,12 @@ func (a *App) restoreEnabled() bool {
 // nothing, so there is nothing to judge. The self-update cycle asks this before it warns anyone of
 // a reboot (fedora-desktop#108).
 func (a *App) checkRestore(ctx context.Context) term.ExitCode {
-	if !a.restoreEnabled() {
+	enabled, err := a.restoreEnabled()
+	if err != nil {
+		a.failErr(err)
+		return term.ExitFailure
+	}
+	if !enabled {
 		a.sayf("session restore is off for this user (ccy-sessions-restore.service is not enabled), so the next boot restores no session; nothing to check.\n")
 		return term.ExitOK
 	}
@@ -403,7 +430,8 @@ type restoreRun struct {
 // rest still ask, in the pane, and `verify-restore` names them from the manifest written at the
 // end. This returns as soon as the sessions exist, because a boot's user manager waits for it.
 //
-// On a headless server the unit's drop-in also sets CCY_RESTORE_SSH_PASSPHRASE_FILE. It is
+// On a headless server the unit's drop-in also sets CCY_RESTORE_SSH_PASSPHRASE_FILE; a restore
+// run by hand takes the file the drop-in names (restorePassphrase). It is
 // checked before anything starts, and a bad one starts nothing: every ccy session would only
 // stop at a passphrase prompt. It is then dropped from the environment, so tmux's server, whose
 // environment every later pane inherits, never holds it. Each ccy session is given its path on
@@ -413,17 +441,15 @@ type restoreRun struct {
 // so a record the caller is not restoring cannot fail its restore; a name with no record is a
 // noRecordError, and nothing is started.
 func (a *App) restoreSessions(ctx context.Context, dryRun bool, names []string) error {
-	passphrase := a.cfg.PassphraseFile
+	passphrase, problem := a.restorePassphrase()
 	if err := a.Unsetenv(unlockFileEnv); err != nil {
 		a.failErr(err)
 		return errReported
 	}
-	if passphrase != "" {
-		if problem := a.passphraseProblem(passphrase); problem != "" {
-			a.fail(problem)
-			a.fail("nothing is restored: every ccy session would stop at its SSH key passphrase prompt.")
-			return errReported
-		}
+	if problem != "" {
+		a.fail(problem)
+		a.fail("nothing is restored: every ccy session would stop at its SSH key passphrase prompt.")
+		return errReported
 	}
 	regdir, err := registry.Dir(a.Getenv)
 	if err != nil {
@@ -671,6 +697,9 @@ func teamsValue(args []string) string {
 // Its contents are never read into this process.
 func (a *App) passphraseProblem(file string) string {
 	info, err := os.Stat(file)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "the SSH key passphrase file for session restore could not be looked at: " + err.Error() + ". " + unlockFileFix
+	}
 	if err != nil || !info.Mode().IsRegular() {
 		return "the SSH key passphrase file for session restore is missing: " + file + ". " + unlockFileFix
 	}

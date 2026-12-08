@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	statusTeam = `{"team":"alpha","role":"coordinator","duty":"coordinator","down":false,"failed":null,"delivery":"socket","pending":0,"missing":0,` +
+	statusTeam = `{"team":"alpha","role":"coordinator","duty":"coordinator","down":false,"failed":null,"delivery":"socket","live":true,"pending":0,"missing":0,` +
 		`"member":"repo.1","handle":"repo.1+site.podman","colour":"#2dd4bf","stalled":false}`
 	statusDoc = `{"v":1,"run":"` + sampleRun + `","written_ms":1760000000000,"desired":"applied","unusable_hook_stdin":0,` +
 		`"unusable_hook_last":null,"teams":[` + statusTeam + `]}`
@@ -48,7 +48,8 @@ func TestDecodeStatus(t *testing.T) {
 		edit(t, statusDoc, `"member":"repo.1"`, `"member":null`),
 		edit(t, statusDoc, `"member":"repo.1","handle":"repo.1+site.podman"`, `"member":"my_repo-x.bob","handle":"my_repo-x.bob+site.podman"`),
 		edit(t, statusDoc, `"member":"repo.1"`, `"member":null`),
-		edit(t, statusDoc, `"stalled":false`, `"stalled":true`))
+		edit(t, statusDoc, `"stalled":false`, `"stalled":true`),
+		edit(t, edit(t, statusDoc, `"live":true`, `"live":false`), `"delivery":"socket"`, `"delivery":"wait"`))
 	for _, why := range []string{FailedUnauthorized, FailedForbidden, FailedTrust, FailedBundle} {
 		accepts(t, DecodeStatus, edit(t, statusDoc, `"failed":null`, `"failed":"`+why+`"`))
 	}
@@ -73,6 +74,9 @@ func TestDecodeStatus(t *testing.T) {
 		{`"down":false`, `"down":null`, CodeSchema},
 		{`"failed":null`, `"failed":"SECRET"`, CodeSchema},
 		{`"delivery":"socket"`, `"delivery":"SECRET"`, CodeSchema},
+		{`"delivery":"socket"`, `"delivery":"wait"`, CodeSchema},
+		{`"live":true`, `"live":null`, CodeSchema},
+		{`"live":true,`, ``, CodeSchema},
 		{`"pending":0`, `"pending":-1`, CodeSchema},
 		{`"pending":0`, `"pending":2049`, CodeSchema},
 		{`"missing":0`, `"missing":-1`, CodeSchema},
@@ -96,7 +100,7 @@ func TestDecodeStatus(t *testing.T) {
 // TestStatusCap holds the largest status.json within its cap: every team at the longest id and
 // the widest values, the longest member name among them.
 func TestStatusCap(t *testing.T) {
-	team := `{"team":"%s","role":"coordinator","duty":"coordinator","down":false,"failed":"unauthorized","delivery":"socket","pending":2048,"missing":16,` +
+	team := `{"team":"%s","role":"coordinator","duty":"coordinator","down":false,"failed":"unauthorized","delivery":"socket","live":true,"pending":2048,"missing":16,` +
 		`"member":"` + strings.Repeat("r", 48) + `.` + strings.Repeat("s", 12) + `","handle":"` + strings.Repeat("r", 48) + `.` +
 		strings.Repeat("s", 12) + `+` + strings.Repeat("t", 63) + `.podman","colour":"#2dd4bf","stalled":true}`
 	doc := edit(t, statusDoc, `[`+statusTeam+`]`, `[`+teamsJSON(maxTeams, team)+`]`)

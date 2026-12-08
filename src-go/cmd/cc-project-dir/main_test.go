@@ -1,19 +1,21 @@
 package main
 
 import (
+	"errors"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 func TestRunDispatchesThroughTheApp(t *testing.T) {
-	if code := run([]string{"--help"}, "/checkout"); code != term.ExitOK {
+	recorded := func() (string, error) { return "/checkout", nil }
+	if code := run([]string{"--help"}, recorded); code != term.ExitOK {
 		t.Fatalf("--help: exit %d", code)
 	}
-	if code := run([]string{"--nope"}, "/checkout"); code != term.ExitUsage {
+	if code := run([]string{"--nope"}, recorded); code != term.ExitUsage {
 		t.Fatalf("--nope: exit %d", code)
 	}
-	if code := run(nil, ""); code != term.ExitFailure {
-		t.Fatalf("no RootDir: exit %d", code)
+	if code := run(nil, func() (string, error) { return "", errors.New("not recorded") }); code != term.ExitFailure {
+		t.Fatalf("no recorded checkout: exit %d", code)
 	}
 }

@@ -126,13 +126,13 @@ func testGit(dir, stdin string, args ...string) (string, error) {
 // entry.
 func TestAnotherLineAheadOnAPlanIsReported(t *testing.T) {
 	root, git := fixture(t)
-	buildOnLine(t, root, git, "F44-arm")
+	buildOnLine(t, root, git, "F43")
 	got := run(t, root)
 	if got.code != ExitDrift {
 		t.Fatalf("%+v", got)
 	}
 	for _, want := range []string{
-		"git show origin/F44-arm:CLAUDE/Plan/00007-thing/PLAN.md",
+		"git show origin/F43:CLAUDE/Plan/00007-thing/PLAN.md",
 		"1 new journal entry",
 		"ticked there, open here: Task 2.1; an unlabelled task",
 		"newest there 2026-12-02 09:00Z, here 2026-12-01 10:00Z",
@@ -151,7 +151,7 @@ func TestAnotherLineAheadOnAPlanIsReported(t *testing.T) {
 // Green: once this tree holds the line's copy, nothing is printed.
 func TestAgreeingLinesAreSilent(t *testing.T) {
 	root, git := fixture(t)
-	tip := buildOnLine(t, root, git, "F44-arm")
+	tip := buildOnLine(t, root, git, "F43")
 	git("merge", "-q", "--ff-only", tip)
 	if got := run(t, root); got.code != ExitOK || got.out != "" || !strings.Contains(got.errOut, "PLAN-DRIFT-OK: 2 plan(s) compared with 2 line(s)") {
 		t.Fatalf("%+v", got)
@@ -237,8 +237,8 @@ func TestAPlanOnOneSideOnlyAndARepeatedLine(t *testing.T) {
 	if got := run(t, root, "--line", "origin/newplan"); got.code != ExitOK || got.out != "" {
 		t.Fatalf("one side only: %+v", got)
 	}
-	buildOnLine(t, root, git, "F44-arm")
-	got := run(t, root, "--line", "origin/F44-arm", "--line", "origin/F44-arm")
+	buildOnLine(t, root, git, "F43")
+	got := run(t, root, "--line", "origin/F43", "--line", "origin/F43")
 	if got.code != ExitDrift || strings.Count(got.out, "00007-thing") != 1 {
 		t.Fatalf("repeated line: %+v", got)
 	}
@@ -263,7 +263,7 @@ func TestNothingToCompareIsNotAPass(t *testing.T) {
 // The work tree is what is read: an uncommitted tick and entry count as this tree's.
 func TestTheWorkTreeIsTheLocalCopy(t *testing.T) {
 	root, git := fixture(t)
-	buildOnLine(t, root, git, "F44-arm")
+	buildOnLine(t, root, git, "F43")
 	write(t, root, planDir+"/PLAN.md", planTicked)
 	write(t, root, planDir+"/JOURNAL/2026-12-02/090000Z-action-bbbbbb.md", "entry two\n")
 	if got := run(t, root); got.code != ExitOK || got.out != "" {
@@ -306,12 +306,12 @@ func TestAPlanMovedToCompletedIsTheSamePlan(t *testing.T) {
 // --line replaces the default list; a line that does not resolve is a failure, not a pass.
 func TestExplicitLines(t *testing.T) {
 	root, git := fixture(t)
-	buildOnLine(t, root, git, "F44-arm")
+	buildOnLine(t, root, git, "F43")
 	if got := run(t, root, "--line", "origin/F44"); got.code != ExitOK || got.out != "" {
 		t.Fatalf("only origin/F44: %+v", got)
 	}
-	if got := run(t, root, "--line", "origin/F44-arm"); got.code != ExitDrift || !strings.Contains(got.out, "origin/F44-arm") {
-		t.Fatalf("origin/F44-arm: %+v", got)
+	if got := run(t, root, "--line", "origin/F43"); got.code != ExitDrift || !strings.Contains(got.out, "origin/F43") {
+		t.Fatalf("origin/F43: %+v", got)
 	}
 	if got := run(t, root, "--line", "origin/nope"); got.code != ExitCannotRun || !strings.Contains(got.errOut, "origin/nope") {
 		t.Fatalf("missing line: %+v", got)
@@ -330,10 +330,31 @@ func TestGitErrorsAreLoud(t *testing.T) {
 	}
 }
 
+// A git that fails to resolve origin/HEAD's target is said as a failure with its cause, never as
+// a branch that does not exist (project_error_folded_to_absence).
+func TestAFailedResolveOfTheDefaultIsNotAbsence(t *testing.T) {
+	root, git := fixture(t)
+	if def := strings.TrimSpace(git("symbolic-ref", "refs/remotes/origin/HEAD")); def != "refs/remotes/origin/F44" {
+		t.Fatalf("fixture's origin/HEAD is %q", def)
+	}
+	var out, errOut bytes.Buffer
+	failing := func(dir, stdin string, args ...string) (string, error) {
+		if args[0] == "rev-parse" {
+			return "", errors.New("git rev-parse exited 128: fatal: object store unreadable")
+		}
+		return testGit(dir, stdin, args...)
+	}
+	code := Main([]string{"--no-fetch"}, Env{Stdout: &out, Stderr: &errOut, Cwd: root, Git: failing})
+	msg := errOut.String()
+	if code != ExitCannotRun || strings.Contains(msg, "does not exist") || !strings.Contains(msg, "object store unreadable") {
+		t.Fatalf("exit %d, stderr %q", code, msg)
+	}
+}
+
 // An answer git gives that cannot be read is a failure too: each one ends the run with exit 2.
 func TestUnreadableGitAnswersAreLoud(t *testing.T) {
 	root, git := fixture(t)
-	buildOnLine(t, root, git, "F44-arm")
+	buildOnLine(t, root, git, "F43")
 	for verb, answer := range map[string]string{
 		"ls-tree":      "garbage with no tab\x00",
 		"cat-file":     "deadbeef missing\n",
@@ -359,7 +380,7 @@ func TestUnreadableGitAnswersAreLoud(t *testing.T) {
 // --scripts names the root by its scripts directory, as the wrapper passes it.
 func TestScriptsDirectoryNamesTheRoot(t *testing.T) {
 	root, git := fixture(t)
-	buildOnLine(t, root, git, "F44-arm")
+	buildOnLine(t, root, git, "F43")
 	if got := run(t, t.TempDir(), "--scripts", filepath.Join(root, "scripts")); got.code != ExitDrift {
 		t.Fatalf("%+v", got)
 	}
@@ -381,11 +402,11 @@ func TestTheLinesAreFetchedFirst(t *testing.T) {
 	git("init", "-q", "--bare", origin)
 	git("remote", "add", "origin", origin)
 	git("push", "-q", "origin", "work:refs/heads/F44")
-	tip := buildOnLine(t, root, git, "F44-arm")
-	git("push", "-q", "origin", tip+":refs/heads/F44-arm")
-	git("update-ref", "-d", "refs/remotes/origin/F44-arm")
+	tip := buildOnLine(t, root, git, "F43")
+	git("push", "-q", "origin", tip+":refs/heads/F43")
+	git("update-ref", "-d", "refs/remotes/origin/F43")
 	got := runFetching(t, root)
-	if got.code != ExitDrift || !strings.Contains(got.out, "origin/F44-arm") {
+	if got.code != ExitDrift || !strings.Contains(got.out, "origin/F43") {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -466,10 +487,10 @@ func TestManyBranchesAreOneEntryPerPlanAndCapped(t *testing.T) {
 // counted with the others.
 func TestTheBranchWithTheNewestEntryIsNamed(t *testing.T) {
 	root, git := fixture(t)
-	commitOnLine(t, root, git, "F44-old", map[string]string{planDir + "/JOURNAL/2026-12-02/080000Z-a-cccccc.md": "x\n"})
-	buildOnLine(t, root, git, "F44-arm")
-	got := run(t, root, "--line", "origin/F44-old", "--line", "origin/F44-arm")
-	if got.code != ExitDrift || !strings.Contains(got.out, "git show origin/F44-arm:") ||
+	commitOnLine(t, root, git, "older", map[string]string{planDir + "/JOURNAL/2026-12-02/080000Z-a-cccccc.md": "x\n"})
+	buildOnLine(t, root, git, "newer")
+	got := run(t, root, "--line", "origin/older", "--line", "origin/newer")
+	if got.code != ExitDrift || !strings.Contains(got.out, "git show origin/newer:") ||
 		!strings.Contains(got.out, "; and 1 other branch\n") || strings.Count(got.out, "  git show ") != 1 {
 		t.Fatalf("%+v", got)
 	}

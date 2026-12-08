@@ -7,7 +7,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 // A host-only scenario puts a REAL GitHub PAT and SSH passphrase into a guest (Plan 00121).
@@ -78,14 +79,17 @@ func (c *cli) hostOnlyPreflight(l *lab, id string, cr credentials) error {
 // secretFileOK is a readable, non-empty regular file only its owner can read (E30, B7).
 func secretFileOK(path string) error {
 	info, err := os.Stat(path)
-	if err != nil {
+	if fsx.Absent(err) {
 		return failf("secret file %s is not readable", path)
+	}
+	if err != nil {
+		return failf("secret file %s cannot be looked at: %v", path, err)
 	}
 	if !info.Mode().IsRegular() {
 		return failf("secret file %s is not a regular file", path)
 	}
-	if !readable(path) {
-		return failf("secret file %s is not readable", path)
+	if err := readableErr(path); err != nil {
+		return failf("secret file %s is not readable: %v", path, err)
 	}
 	if info.Size() == 0 {
 		return failf("secret file %s is empty; an empty secret cannot be redacted from the transcript afterwards, nor verified absent from it", path)
@@ -139,12 +143,15 @@ func (g *guest) pushNeedles(ctx context.Context, cr credentials) error {
 func (c *cli) scrub(ctx context.Context, l *lab, cr credentials, runDir, transcript, console string) error {
 	front := l.at(scrubFront)
 	for _, f := range []string{front, l.at(scrubLibrary)} {
-		if !readable(f) {
-			return failf("no %s: this run handled a real credential and its artefacts cannot be checked for residue; re-run %s on the host", f, playName)
+		if err := requireFile(f, "no "+f+": this run handled a real credential and its artefacts cannot be checked for residue; re-run "+playName+" on the host"); err != nil {
+			return err
 		}
 	}
 	for _, artefact := range []string{transcript, console} {
 		if _, err := os.Stat(artefact); err != nil {
+			if !fsx.Absent(err) {
+				return failf("%s cannot be looked at: %v; the run's artefacts cannot be checked for residue", artefact, err)
+			}
 			if artefact == transcript {
 				return failf("the transcript %s is missing; the run's artefacts cannot be checked for residue", transcript)
 			}

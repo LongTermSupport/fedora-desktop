@@ -81,14 +81,22 @@ launch does not start.
    instance starts with the spaces rail hidden, so one sidebar instead of two (a portrait
    window); tick *Show spaces rail* in Lightning's settings (Ctrl+, opens them in every layout)
    to bring it back, and that choice is kept. An instance made before this preset keeps its
-   rail until you untick it there. A lightning team's entry may also set `lightning_diagnostics: true`: its instance
-   then logs its memory and its slow events to `<team>/cache/lightning-diagnostic.log`, and the
+   rail until you untick it there. A new instance also keeps running in the system tray when its
+   window is closed (Quit from the tray icon ends it); an instance made before this preset keeps
+   its own setting, changed in Lightning's settings. Every lightning team is traced by default
+   (`lightning_diagnostics`, which its entry may set false): its instance
+   logs its memory and its slow events to `<team>/cache/lightning-diagnostic.log`, and the
    user service `agent-bus-lightning-watch` records the instance's threads once if that log
-   falls silent while memory climbs (Plan 00268; the key is in `localhost.yml.dist`). Such a
-   traced team may also set `lightning_tripwire: {trip: 3G, max: 4G}`: the watch limits its
+   falls silent while memory climbs (Plan 00268; the key is in `localhost.yml.dist`). With
+   `kernel.yama.ptrace_scope=1`, which `play-basic-configs.yml` sets on every install, gdb and
+   eu-stack cannot attach to an instance the watchdog did not start, so that record has the
+   per-thread lines and the scope, not backtraces; take a backtrace with sudo. A
+   traced team also gets a memory tripwire by default, `lightning_tripwire: {trip: 3G, max: 4G}`,
+   which its entry may change or set false: the watch limits its
    instance there and, at the trip line, captures its memory, open files, threads and log tail
    into `<team>/cache/lightning-tripwire-<time>-<pid>/`, stops that one instance with a core
-   dump, and raises a desktop notification (Plan 00268 Task 1.8). A
+   dump, and raises a desktop notification (Plan 00268 Task 1.8, issue 541). An instance runs
+   traced only once it is reopened from its launcher after the play. A
    lightning team's `lightning_look_from: <team>` gives its new instance that team's look
    (theme, fonts, layout, the spaces rail, the Enter key; Plan 00276, the key is in
    `localhost.yml.dist`). A new lightning team's Enter inserts a newline in the composer
@@ -171,8 +179,8 @@ launch does not start.
    the play entry to queue in `CLAUDE/Plan/meta-deploy.list` and the host agent to ask to run
    `./CLAUDE/Plan/meta-deploy.bash` (which runs the whole queue), and, for people, networks, trust,
    a new team or LXC members, the separate approval. None writes `teamchat_approve_teams` or
-   changes a coordinator (an open owner decision). A full run of `play-agent-bus.yml` (the main playbook)
-   does apply an `absent` entry, as declared.
+   changes a coordinator (an open owner decision). A full run of `play-agent-bus.yml` does
+   apply an `absent` entry, as declared.
    Every v1 ccy-teams change that runs a play (apply, Save and apply, a description, create,
    lxc-add, remove) first takes the host's play lock, the one every play run shares. If another
    play run holds it (a `meta-deploy.bash` unit, say), ccy-teams names it and how long it has
@@ -204,8 +212,8 @@ gets the same in its `agent-bus-claude` tmux session in the container, through `
 fail the run, with the text to give them by hand. The ccy supervisor types at the same idle
 moments, so its line and the wind-down's can interleave. Once a session has answered (it is
 idle again), it is typed `/compact` with a wind-down instruction if its context is at or above
-the compact floor (`ccy_restore_compact_floor_tokens`, 150,000 by default, read from
-`ccy-sessions-set-going.service`'s environment), so its resume reloads a small conversation into a
+the compact floor (150,000 by default; `ccy_restore_compact_floor_tokens` in host_vars sets
+another, which the play writes into `ccy-sessions-set-going.service`'s environment), so its resume reloads a small conversation into a
 cold cache. An LXC member's transcript is in its container, so it is compacted whatever its
 size, and its compaction's end is read from its pane. Compactions run one at a time, the
 coordinator first, and the whole wind-down is bounded by a 15-minute window: a session still
@@ -230,9 +238,13 @@ nothing to compact since its last compaction gets `/exit` alone, and so does eve
 with `--no-compact`. A compaction not complete within 600 s fails that session, which is left
 running and named (attach it with `ccy-sessions`); it is never killed. When Claude Code
 answers "Background work is running", it chooses **Exit and stop tasks**. A session still
-running 60 s after `/exit` is stopped as ccy-sessions' End stops it; each seat must then be
-free. The same close is `ccy --stop SESSION...` and a session's **Close it** in
-`ccy-sessions`: one package, `src-go/internal/sessclose`. An LXC member whose container runs is
+running 60 s after `/exit` is stopped, its tmux session killed. Each session's record is kept
+however it ended ("record kept"), with its conversation, so `ccy-sessions restore` resumes it
+(see [ccy.md](ccy.md#sessions-survive-a-reboot)); with `--retire` it is removed instead, as
+End removes it ("record removed (retired)"). Either way each seat must then be free: a seat is
+released by its session's end, not by its record. The same close is `ccy --stop SESSION...`
+(which takes `--retire` too) and a session's **Close it** in `ccy-sessions`: one package,
+`src-go/internal/sessclose`. An LXC member whose container runs is
 closed the same way in its session there, through `sudo lxc-attach` as its user: its
 compaction's end is read from its pane, and it is never stopped, nor its container or unit (one
 that does not end after `/exit` is left running and fails as "exit refused"; one still in a turn
@@ -515,8 +527,8 @@ WireGuard.
 
 ## Installing a homeserver host
 
-On a desktop built from this repository, `play-agent-bus.yml` (part of the main playbook)
-does it all: it installs the software on every run, puts the bus address on `agentbus0`
+On a desktop built from this repository, `play-agent-bus.yml` (no longer part of the main
+playbook, which runs the v2 `play-teamchat.yml` in its place: Plan 00282) does it all: it installs the software on every run, puts the bus address on `agentbus0`
 when `agent_bus_address` is set (`ccy-teams create` asks for it the first time and
 declares it with the team), and installs or removes each team in `agent_bus_teams`
 (see [playbooks.md](playbooks.md)).
@@ -817,7 +829,7 @@ stopped or failed.
   sets again on each run: give the entry `role: coordinator` for an LXC member to stay one.
 - `sudo agent-bus park-member <team> <handle>` revokes a member's token and keeps its
   account, role and room membership; `add-member --seat=<seat>` with the same handle
-  parts brings it back with a new token. `agent-bus seat remove` (above) parks a ccy seat this way.
+  parts brings it back with a new token. The `seat remove` command above parks a ccy seat this way.
 - `sudo agent-bus remove-member <team> <handle>` removes a member for good; its handle is
   never reused.
 - `sudo agent-bus rotate-token <team> <handle> --out=<bundle-dir>` logs the member out and
@@ -869,7 +881,7 @@ your `gh` must be logged in.
 **On a teamchat (v2) team** a cc session joins as a ccy session does: its seat is a pool seat of
 the checkout, added by `ccy-teams seats add <team> --host` in the checkout, which a bare `cc --teams <team>` with no free host seat runs for you. On the homeserver's own machine it issues
 there; for a team declared `served_by` it issues on the serving host over ssh and places the
-seat here, asking no password ([A member on another machine](agent-bus-cross-network.md#a-member-on-another-machine)). The launch offers and takes host seats only (a podman seat is `ccy`'s, and is refused naming it); the chooser lists the checkout's teamchat teams and the consent names the pool seat's
+seat here, asking no password ([A member on another machine](agent-bus-cross-network.md#a-member-on-another-machine)). The launch offers and takes host seats only (a podman seat is `ccy`'s, and is refused naming it); the chooser lists every teamchat team the seat store holds a seat of, in any checkout, marking one whose homeserver runs on another machine (a team with no seat in this checkout takes the new-seat way), and the consent names the pool seat's
 handle. `ccy-teams internal cc-run` runs the session under `teamchat run --kind host` with the
 seat store's directories for that session, so `ccy --stop`, `ccy-sessions` restore and a team
 restart read its conversation from the seat store, and its end releases the seats (a killed
@@ -880,6 +892,15 @@ outside ccy's tmux: cc then moves itself into a tmux session ccy manages, which 
 session and writes its session record. A cc started with no terminal, or inside ccy's tmux in a
 session no record names, has no record, and its take is refused (78), because the seat sweep releases the seat of a session
 with no record. A list on both systems, and `cc --bus`, stay agent-bus only.
+
+**The hooks daemon's name for a teamchat (v2) host seat.** cc-run gives the session
+`HOOKS_DAEMON_HOSTNAME=<short hostname>-host`, made from the machine's hostname when the session
+starts, so a `persistent_crons` job whose `hosts:` names the machine binds the ccy containers on
+it (they report the machine's name as `CCY_HOST_HOSTNAME`) and not the host seat; scope a job to
+the host seat with `<short hostname>-host`. A `HOOKS_DAEMON_HOSTNAME` exported before `cc` is
+kept. A hostname with no DNS label before its first dot stops the launch before any seat is
+taken. It is read when a session starts, so a running session keeps the name it started with. An
+agent-bus (v1) host seat gets none: there the variable is the install's bus role.
 
 **The model a teamchat (v2) seat starts on.** `ccy-teams seats model <team> <model>` sets the
 model a team's seats start on; a script may set one seat's own (in the working directory's

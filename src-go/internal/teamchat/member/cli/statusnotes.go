@@ -28,8 +28,8 @@ func statusNotes() string {
 		"      left: questions, this member left or was kicked while the roster still names it",
 		"      building: questions, joined and verified, its index not yet read to the head",
 		"      ready: questions, joined, verified and its index at the head",
-		"      joining: reports, the join is not answered yet",
-		"      refused: reports, the join was refused",
+		"      joining: reports or meta, the join is not answered yet",
+		"      refused: reports or meta, the join was refused",
 		"      untrusted: the room fails its check, or (questions) an invite still absent after 300 s",
 		"    each member record's presence, the homeserver's Matrix presence of its account (display, not proof of liveness):",
 		"      online: its link's sync is running, whether its session is busy or waiting",
@@ -37,7 +37,7 @@ func statusNotes() string {
 		"      offline: its link ended cleanly, or was unavailable for a minute",
 		"      unknown: none recorded, or the read failed",
 		"      present: true for online alone",
-		"    status <event-id> prints a receipt record per addressee of a send of this member's; --all-open every send not yet delivered, bounced or recorded. Its state:",
+		"    status <event-id> prints a receipt record per addressee of a send of this member's, read from the meta room, which only the team's agents are in (reports holds reports only, for the humans); --all-open every send not yet delivered, bounced or recorded. Its state:",
 		"      delivered: the addressee's session read it (proven in its transcript, or by recv)",
 		"      held: it waits at the addressee, reason absent, missing, rate, budget, full or a forge check",
 		"      bounced: the addressee dropped it, with the reason; its teamchat dropped lists it",
@@ -58,6 +58,15 @@ func questionsNotes() string {
 		"      a part refused after others were posted ends the verb with its refusal, after the sent records of those posted",
 	}
 	return strings.Join(lines, "\n") + "\n"
+}
+
+// runNotes is help run's account of --resume-recorded (issue 533): resume happens only with it.
+func runNotes() string {
+	return "    --resume-recorded: resume the conversation the seat recorded last (claude --resume <id>). " +
+		"Without it every launch starts a fresh conversation: run never resumes on its own. " +
+		"A launcher that should behave as the session unit does (which passes it) must pass it too. " +
+		"When no usable record or transcript is found the session still starts, fresh, " +
+		"and one line on stderr says so and why (keeper.log has the same reason)\n"
 }
 
 // recvNotes is help recv's and help wait's definition of the receipt records they print (Plan

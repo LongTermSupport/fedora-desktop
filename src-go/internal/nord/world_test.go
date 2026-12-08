@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // The account's credentials in a test.
@@ -47,6 +48,8 @@ type world struct {
 	t         *testing.T
 	home      string
 	installed map[string]bool
+	// lookFails names programs whose PATH lookup fails for another reason.
+	lookFails map[string]bool
 	profiles  []*profile
 	nextUUID  int
 	// fail answers an nmcli verb (import, modify, up, down, delete, show) with a failure.
@@ -377,7 +380,10 @@ func (w *world) envFor() Env {
 			if w.installed[p] {
 				return "/usr/bin/" + p, nil
 			}
-			return "", errors.New("not found")
+			if w.lookFails[p] {
+				return "", errors.New("permission denied")
+			}
+			return "", exec.ErrNotFound
 		},
 		IsTerminal: func(v any) bool { return v == "stdin" && w.stdinTTY },
 		OpenTTY: func() (io.ReadCloser, error) {

@@ -13,10 +13,13 @@
 //	M2  An empty queue prints that there is nothing to run and exits 0.
 //	M3  --only <entry> (repeatable, also --only=<entry>) runs just the entries carrying that
 //	    name, in list order, and leaves the queue file as it was. The name is the entry's
-//	    first word as written in the list; --list shows it beside each entry whose file name
-//	    differs.
+//	    first word as written in the list, or its whole line (whitespace collapsed); --list
+//	    shows the whole line, quoted, beside each entry with words or whose file name differs.
 //	M4  An --only name no entry carries is refused with exit 64, before anything runs, naming it
-//	    and listing the queued entries; an --only without a name is exit 64 too.
+//	    and listing the queued entries; the path alone is refused when two entries share it,
+//	    unless one entry's whole line is that bare path, which then runs; both refusals are
+//	    reported together. An --only without a name is exit 64 too, and an unknown argument
+//	    after an --only value says to quote an entry's line with arguments.
 //	M5  Every unit runs with stdin from /dev/null, PLAN_ASSUME_YES, RUN_BASH_OFFER_ISSUE=0 and
 //	    RUN_BASH_HEADLESS=0, the owner-steps directory, and without the wrapper's GOFLAGS,
 //	    GOTOOLCHAIN and META_DEPLOY_PLAN_ROOT.
@@ -37,6 +40,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 var (
@@ -54,6 +59,9 @@ type Entry struct {
 	Name  string
 	Words []string
 	Path  string
+	// Line is the entry's whole line as listed, its words joined by one space; --only takes it
+	// as well as Name.
+	Line string
 	// dir is true when Path is a plan folder.
 	dir bool
 }
@@ -97,7 +105,7 @@ func parseEntry(line, planRoot, repoRoot string) (Entry, error) {
 	if bad {
 		return Entry{}, fmt.Errorf("is not an entry: %s (an entry is a plan folder named as it sits in CLAUDE/Plan/, without CLAUDE/Plan/ in front, with optional triage words, a playbooks/ path with optional ansible-playbook arguments such as --tags, <plan folder>/<script>.bash or changed-plays alone; a comment is a whole line starting with #)", line)
 	}
-	e := Entry{Name: name, Words: rest, Path: filepath.Join(planRoot, name)}
+	e := Entry{Name: name, Words: rest, Path: filepath.Join(planRoot, name), Line: strings.Join(words, " ")}
 	switch {
 	case strings.HasPrefix(name, "playbooks/"):
 		e.Path = filepath.Join(repoRoot, name)
@@ -107,24 +115,59 @@ func parseEntry(line, planRoot, repoRoot string) (Entry, error) {
 		e.Path = filepath.Join(repoRoot, "run.bash")
 		e.Words = []string{"--changed", "--yes"}
 	}
-	if info, err := os.Stat(e.Path); err == nil && info.IsDir() {
-		e.dir = true
+	info, found, err := lookAt(e.Path)
+	if err != nil {
+		return Entry{}, err
 	}
+	e.dir = found && info.IsDir()
 	return e, nil
 }
 
-func executable(path string) bool {
+// lookAt is the file at path and true, or false when nothing is there (or a name above it is a
+// file); a path that cannot be looked at (a loop, no permission above it) is an error, never
+// absence.
+func lookAt(path string) (os.FileInfo, bool, error) {
 	info, err := os.Stat(path)
-	return err == nil && info.Mode()&0o111 != 0
+	if err != nil {
+		if fsx.Absent(err) {
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("cannot look at %s: %w", path, err)
+	}
+	return info, true, nil
+}
+
+// present is whether anything is at path; see lookAt for a path that cannot be looked at.
+func present(path string) (bool, error) {
+	_, found, err := lookAt(path)
+	return found, err
+}
+
+// executable is whether path is a file with an execute bit; see lookAt for a path that cannot be
+// looked at.
+func executable(path string) (bool, error) {
+	info, found, err := lookAt(path)
+	if err != nil || !found {
+		return false, err
+	}
+	return info.Mode()&0o111 != 0, nil
 }
 
 func (e Entry) runnable() error {
-	if !executable(e.Path) {
+	ok, err := executable(e.Path)
+	if err != nil {
+		return err
+	}
+	if !ok {
 		return errors.New(e.nothingRunnable())
 	}
 	if e.dir {
 		for _, s := range []string{"deploy.bash", "acceptance.bash", "triage.bash"} {
-			if executable(filepath.Join(e.Path, s)) {
+			ok, err := executable(filepath.Join(e.Path, s))
+			if err != nil {
+				return err
+			}
+			if ok {
 				return nil
 			}
 		}
@@ -137,38 +180,56 @@ func (e Entry) nothingRunnable() string {
 	return fmt.Sprintf("nothing runnable at %s: a plan folder needs an executable triage.bash, deploy.bash or acceptance.bash (it may have been archived into Completed/ or renamed), an entry may also be an executable playbook or plan script", e.Path)
 }
 
-// Select is the entries named by only, in list order; with no names it is every entry. A name
+// Select is the entries named by only, in list order; with no names it is every entry. A name is
+// an entry's path, or its whole line as listed (whitespace collapsed); a whole line wins. A name
 // no entry carries is refused, listing the queued entries, so a typo never reads as a run that
-// did less than asked.
+// did less than asked; so is a path alone that two entries share, unless one entry's whole line
+// is that bare path, which then runs.
 func Select(entries []Entry, only []string) ([]Entry, error) {
 	if len(only) == 0 {
 		return entries, nil
 	}
-	queued := map[string]bool{}
-	var names []string
+	linesOf := map[string][]string{}
+	isLine := map[string]bool{}
+	var lines []string
 	for _, e := range entries {
-		if !queued[e.Name] {
-			names = append(names, e.Name)
+		if !isLine[e.Line] {
+			lines = append(lines, e.Line)
+			linesOf[e.Name] = append(linesOf[e.Name], e.Line)
 		}
-		queued[e.Name] = true
+		isLine[e.Line] = true
 	}
-	var unknown []string
+	var unknown, shared []string
 	want := map[string]bool{}
 	for _, n := range only {
-		want[n] = true
-		if !queued[n] {
+		n = strings.Join(strings.Fields(n), " ")
+		switch {
+		case isLine[n]:
+			want[n] = true
+		case len(linesOf[n]) == 1:
+			want[linesOf[n][0]] = true
+		case len(linesOf[n]) > 1:
+			shared = append(shared, fmt.Sprintf("%s is the path of more than one entry; name one by its whole line:\n  %s", n, strings.Join(linesOf[n], "\n  ")))
+		default:
 			unknown = append(unknown, n)
 		}
 	}
+	if len(unknown) > 0 && len(lines) == 0 {
+		return nil, fmt.Errorf("--only %s: the queue is empty, so there is no entry to run", strings.Join(unknown, ", "))
+	}
+	var refusals []string
 	if len(unknown) > 0 {
-		if len(names) == 0 {
-			return nil, fmt.Errorf("--only %s: the queue is empty, so there is no entry to run", strings.Join(unknown, ", "))
-		}
-		return nil, fmt.Errorf("--only names no queued entry: %s. The queued entries are:\n  %s", strings.Join(unknown, ", "), strings.Join(names, "\n  "))
+		refusals = append(refusals, fmt.Sprintf("--only names no queued entry: %s. A name is an entry's path, optionally followed by its arguments (a plan folder's triage words) exactly as listed. The queued entries are:\n  %s", strings.Join(unknown, ", "), strings.Join(lines, "\n  ")))
+	}
+	for _, s := range shared {
+		refusals = append(refusals, "--only "+s)
+	}
+	if len(refusals) > 0 {
+		return nil, errors.New(strings.Join(refusals, "\n"))
 	}
 	var picked []Entry
 	for _, e := range entries {
-		if want[e.Name] {
+		if want[e.Line] {
 			picked = append(picked, e)
 		}
 	}

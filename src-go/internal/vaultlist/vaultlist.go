@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -38,11 +39,11 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccyenv"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostvars"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ttyecho"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/hostvars"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ttyecho"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 const (
@@ -187,13 +188,22 @@ func (r *run) failf(format string, args ...any) error {
 	return errReported
 }
 
+// lookFailure is ": <reason>" for a stat that failed for a reason other than the path being
+// absent, else nothing, so a refusal says when a path could not be looked at.
+func lookFailure(err error) string {
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	return ": " + err.Error()
+}
+
 func (r *run) main(ctx context.Context) error {
 	if r.env.InContainer() {
 		return r.failf("vault-list runs on the host, not in a CCY container (the vault password is not here)")
 	}
 	r.root = r.env.Getenv(rootEnv)
 	if fi, err := os.Stat(r.root); r.root == "" || !filepath.IsAbs(r.root) || err != nil || !fi.IsDir() {
-		return r.failf("%s is not this checkout's directory; run scripts/vault-list.bash, which sets it", rootEnv)
+		return r.failf("%s is not this checkout's directory%s; run scripts/vault-list.bash, which sets it", rootEnv, lookFailure(err))
 	}
 	r.vars = filepath.Join(r.root, hostVarsPath)
 	text, err := r.env.ReadFile(r.vars)

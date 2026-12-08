@@ -1,0 +1,33 @@
+# What judges everything (issue #552). A push to a protected line runs qa-changed in diff mode
+# against the head before the push, unless it changes a file one of these patterns names: then it
+# runs the full qa-all, because a change here can alter the verdict on files the diff never
+# touches. Read by src-go/qa/ciscope (the base job of .github/workflows/qa.yml), one GitHub filter
+# glob a line, the way the workflow's own path filter is read (src-go/qa/pushgate CompileGlob).
+# No ! patterns. CLAUDE/QA.md#push-without-qa-verdict says why.
+
+# This list, and the workflows that run QA.
+scripts/qa-ci-full-paths.txt
+.github/**
+
+# The QA tools and their data.
+scripts/qa-*.bash
+scripts/qa-*.tsv
+scripts/ci-*.bash
+scripts/lib/go-tool.bash
+scripts/branch-policy.toml
+scripts/bash-limits.allowlist
+scripts/shellcheck-disable.allowlist
+src-go/qa/**
+ruff.toml
+.semgrep/**
+src-go/.golangci.yml
+extensions/.eslintrc.json
+
+# Toolchain and dependency pins.
+.qa-versions
+src-go/go.mod
+src-go/go.sum
+vars/*-pin.yml
+requirements.yml
+extensions/package.json
+extensions/package-lock.json

@@ -16,7 +16,7 @@ const (
 func policy() branchhygiene.Policy {
 	return branchhygiene.Policy{
 		Cap: 10, WarnDays: 3, FailDays: 7,
-		Exempt: []string{"F44", "F42", "F43", "F44-arm", "keep-me"},
+		Exempt: []string{"F44", "F42", "F43", "keep-me"},
 		Parked: []branchhygiene.Parked{{Branch: "feat/waiting", Reason: "owner to choose", Until: "2030-01-31"}},
 	}
 }
@@ -25,7 +25,7 @@ func remote() Remote {
 	return Remote{
 		Default: "F44",
 		Heads: map[string]string{
-			"F44": tipA, "F42": tipA, "F43": tipA, "F44-arm": tipA, "F45": tipA, "keep-me": tipA,
+			"F44": tipA, "F42": tipA, "F43": tipA, "F45": tipA, "keep-me": tipA,
 			"feat/waiting": tipA, "feat/done": tipA, "fix/old": tipB, "main": tipA,
 			"feat/unarchived": tipA, "feat/moved": tipB,
 		},

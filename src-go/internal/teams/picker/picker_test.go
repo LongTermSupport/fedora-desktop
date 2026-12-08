@@ -2,15 +2,15 @@ package picker
 
 import (
 	"context"
-	"errors"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 type runnerFunc func(context.Context, execx.Cmd) (execx.Result, error)
@@ -243,7 +243,7 @@ func TestPickerMissingGumIsRefusedWhereItIsNeeded(t *testing.T) {
 	h := newRig(t)
 	h.WriteHostVars(t, "")
 	h.On("systemctl list-units", "", 0)
-	h.p.Kit.LookPath = func(name string) (string, error) { return "", errors.New("not found: " + name) }
+	h.p.Kit.LookPath = func(name string) (string, error) { return "", &exec.Error{Name: name, Err: exec.ErrNotFound} }
 	if code := h.run(); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
 	}
@@ -256,7 +256,7 @@ func TestPickerWithoutFzfSaysWhatInstallsIt(t *testing.T) {
 	h := newRig(t)
 	h.p.Kit.LookPath = func(name string) (string, error) {
 		if name == "fzf" {
-			return "", errors.New("not found")
+			return "", &exec.Error{Name: name, Err: exec.ErrNotFound}
 		}
 		return "/usr/bin/" + name, nil
 	}

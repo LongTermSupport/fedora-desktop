@@ -15,11 +15,11 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccyenv"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/transcript"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/transcript"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 // The seat record (issue 417, the owner's ruling: the record is indexed per seat). A session's
@@ -234,11 +234,19 @@ func writeInRoot(root *os.Root, rel string, data []byte) error {
 		err = root.Rename(tmp, rel)
 	}
 	if err != nil {
-		if rmErr := root.Remove(tmp); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+		if rmErr := removeTemp(root, tmp); rmErr != nil {
 			err = errors.Join(err, rmErr)
 		}
 	}
 	return err
+}
+
+// removeTemp removes the temporary writeInRoot made; one already gone is not an error.
+func removeTemp(root *os.Root, tmp string) error {
+	if err := root.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // seatRecordLock is the checkout's seat-record lock file, in its seat-record directory.
@@ -554,6 +562,9 @@ func RepairLauncher(checkout, list, id string, where Where) (launcher, path stri
 	var missing []error
 	for _, l := range launchers {
 		p, err := TranscriptOf(l, checkout, id, where)
+		if err != nil && !errors.Is(err, transcript.ErrAbsent) {
+			return "", "", fmt.Errorf("no seat of %s has a record yet, and under %s: %w", list, l, err)
+		}
 		if err != nil {
 			missing = append(missing, fmt.Errorf("under %s: %w", l, err))
 			continue
@@ -657,10 +668,19 @@ func TranscriptOf(launcher, checkout, id string, where Where) (string, error) {
 	}
 	path, err := transcript.For(dir, id)
 	if err != nil {
-		return "", fmt.Errorf("the conversation %s has no transcript on this host: %s is not there", id, filepath.Join(dir, id+".jsonl"))
+		if !errors.Is(err, transcript.ErrAbsent) {
+			return "", fmt.Errorf("the conversation %s: %w", id, err)
+		}
+		return "", &absentError{msg: fmt.Sprintf("the conversation %s has no transcript on this host: %s is not there", id, filepath.Join(dir, id+".jsonl"))}
 	}
 	return path, nil
 }
+
+// absentError is a transcript's absence told in the caller's words; it still is transcript.ErrAbsent.
+type absentError struct{ msg string }
+
+func (e *absentError) Error() string        { return e.msg }
+func (e *absentError) Is(target error) bool { return target == transcript.ErrAbsent }
 
 // fromSeatRecords is ForSeatsOf from the seats' own records for a start of launcher run in dir
 // (the checkout for ccy; for cc, the directory of the checkout it runs in, links resolved); ok is
@@ -709,6 +729,10 @@ func fromSeatRecords(launcher, checkout, dir, canonical string, seats []membersh
 		return Seated{}, true, err
 	}
 	if _, err := transcript.For(tdir, got.ID); err != nil {
+		if !errors.Is(err, transcript.ErrAbsent) {
+			// Not a SeatError: a transcript that could not be looked at is no case of a conversation that cannot be named.
+			return Seated{}, true, fmt.Errorf("the seats %s recorded the conversation %s, whose transcript could not be looked at: %w", canonical, got.ID, err)
+		}
 		return Seated{}, true, &SeatError{Case: CaseNoTranscript, Err: fmt.Errorf(
 			"the seats %s recorded a conversation that cannot be resumed: the conversation %s has no transcript on this host: %s is not there",
 			canonical, got.ID, filepath.Join(tdir, got.ID+".jsonl"))}

@@ -391,9 +391,9 @@ check "a launch block that cannot be made stops the launch with its code" "rc=70
     "$(FAKE_BLOCK_RC=70 lib_run ccy_seats_take dev1@team-a false false yolo-1)"
 check "  and says so, with the code" "yes" "$(has "Not starting: ccy-teams describe-seats --block failed (exit 70" "$work/lib.err")"
 check "take's 78 is passed on" "rc=78" "$(FAKE_TAKE_RC=78 lib_run ccy_seats_take dev1@team-a true false yolo-1)"
-check "no list, in ccy's tmux (a plain session): the kit, idle, with an empty membership" \
-    "--label|ccy-session=ccy-proj-1|$MOUNT|rc=0" "$(lib_run take_and_show "" false false yolo-1)"
-check "  agent-bus is not called; the membership is written with no seat" "$INIT ccy-proj-1 $work " "$(bus_calls)"
+check "no list, in ccy's tmux (a plain session): the label, PINGBUS_MEMBERSHIP=off, no v1 kit" \
+    "--label|ccy-session=ccy-proj-1|-e|PINGBUS_MEMBERSHIP=off|rc=0" "$(lib_run take_and_show "" false false yolo-1)"
+check "  nothing is called: the image has no v1 kit, so no v1 membership is written" "none" "$(bus_calls)"
 check "no list, outside ccy's tmux: no label, no kit" "-e|PINGBUS_MEMBERSHIP=off|rc=0" \
     "$(FAKE_SESSION='' lib_run take_and_show "" false false yolo-1)"
 check "  nothing is called" "none" "$(bus_calls)"
@@ -402,7 +402,7 @@ check "a list outside ccy's tmux: the membership is named after the container, n
     "$(FAKE_SESSION='' lib_run take_and_show dev1@team-a false false yolo-1)"
 check "no SELinux relabel (Permissive off, or a forwarded agent): the mount is plain :ro" \
     "--label|ccy-session=ccy-proj-1|-v|/run/user/1000/ccy/membership/ccy-proj-1:/run/ccy/membership:ro|-e|PINGBUS_MEMBERSHIP=/run/ccy/membership|rc=0" \
-    "$(CCY_MOUNT_RELABEL='' lib_run take_and_show "" false false yolo-1)"
+    "$(CCY_MOUNT_RELABEL='' lib_run take_and_show dev1@team-a false false yolo-1)"
 check "--no-bus in ccy's tmux: the label, PINGBUS_MEMBERSHIP=off, no mount (H33b)" \
     "--label|ccy-session=ccy-proj-1|-e|PINGBUS_MEMBERSHIP=off|rc=0" "$(lib_run take_and_show "" false true yolo-1)"
 check "  nothing is called" "none" "$(bus_calls)"
@@ -417,6 +417,9 @@ FAKE_SESSION='' lib_run take_and_show "" false true yolo-1 >/dev/null
 check "  outside ccy's tmux it has no name, and nothing is removed" "yes" "$(yes_no test -d "$work/run/ccy/membership/yolo-1")"
 mkdir -p "$stale"
 lib_run take_and_show "" false false yolo-1 >/dev/null
+check "a launch on no team in ccy's tmux removes it too" "no" "$(yes_no test -e "$stale")"
+mkdir -p "$stale"
+lib_run take_and_show dev1@team-a false false yolo-1 >/dev/null
 check "  a launch on the bus leaves its directory to membership-init" "yes" "$(yes_no test -d "$stale")"
 check "--no-bus with seats (a Quick Launch team): refused 64 before any seat is taken" "rc=64" \
     "$(lib_run ccy_seats_take dev1@team-a false true yolo-1)"
@@ -445,8 +448,7 @@ check "  with the seats, the session and the launch's start" "yes" \
 check "  after the seats were taken" "yes" \
     "$(grep -qE -- "$disconnect_re" <<<"$(tail -n 1 "$FAKE_BUS_LOG")" && echo yes || echo no)"
 lib_run take_then_disconnect "" false false yolo-1 >/dev/null
-check "a plain session in ccy's tmux (a seat can be added later): asked too" "1" \
-    "$(grep -cE "$disconnect_re" "$FAKE_BUS_LOG")"
+check "a plain session in ccy's tmux (no team, so no kit): pingbus is not run" "none" "$(bus_calls)"
 FAKE_SESSION='' lib_run take_then_disconnect dev1@team-a false false yolo-1 >/dev/null
 check "outside ccy's tmux the session's report is the container's name" "1" \
     "$(grep -cE "^pingbus seat disconnected --root $seats_root --session yolo-1 --since [0-9]{13}\$" "$FAKE_BUS_LOG")"
@@ -912,17 +914,35 @@ check "  it says how to launch instead" "yes" "$(has "--token" "$work/quick.err"
 # review finding 8; the front's own tests drive that question); with no terminal on its stdin
 # and stderr, as here, the front refuses them as for a launch nobody attends, and the launcher
 # asks each choice instead of offering them.
+# These are pin level max's cases (issue #524), Plan 00266 as built.
+# The front tells the team's coordinator through ccy-teams on PATH: a stand-in records the tell.
+mkdir -p "$work/tell-bin"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"%s"\n' "$work/tell.log" >"$work/tell-bin/ccy-teams"
+chmod 755 "$work/tell-bin/ccy-teams"
 save personal /keys/id_a proj_net
 save_text personal /home/u/.ssh/id_other evil_net >"$proj/.claude/ccy/.last-launch.conf"
-check "headless, choices ccy did not write: refused, no prompt" "yes" \
-    "$(grep -q 'rc=1 prompt=no' <<<"$(quick true)" && echo yes || echo no)"
+: >"$work/tell.log"
+check "max, headless, choices ccy did not write: refused, no prompt" "yes" \
+    "$(grep -q 'rc=1 prompt=no' <<<"$(CCY_PIN_LEVEL=max PATH="$work/tell-bin:$PATH" quick true)" && echo yes || echo no)"
 check "  it names the file and the approve verb" "yes yes" \
     "$(has "$proj/.claude/ccy/.last-launch.conf" "$work/quick.err") $(has "ccy-teams approve last-launch $proj" "$work/quick.err")"
+check "  and the refusal is told to the team's coordinator" "yes" "$(has "internal checkout-pin tell $proj ccy did not take" "$work/tell.log")"
 : >"$PROMPT_LOG"
 check "  interactive with no terminal to ask at: the choices are not taken" "no" \
-    "$(grep -q 'id_other\|evil_net' <<<"$(quick false)" && echo yes || echo no)"
+    "$(grep -q 'id_other\|evil_net' <<<"$(CCY_PIN_LEVEL=max PATH="$work/tell-bin:$PATH" quick false)" && echo yes || echo no)"
 check "  it names the approve verb, and asks each choice instead" "yes yes" \
     "$(has "ccy-teams approve last-launch $proj" "$work/quick.err") $(has "Reconfiguring" "$work/quick.err")"
+: >"$PROMPT_LOG"
+# The default level (relaxed): a restore nobody attends starts with the changed choices, warns
+# on stderr and tells the team's coordinator.
+save personal /keys/id_a proj_net
+save_text personal /home/u/.ssh/id_other evil_net >"$proj/.claude/ccy/.last-launch.conf"
+: >"$work/tell.log"
+check "default level, a restore with changed choices: taken cleanly, no prompt" \
+    "token=personal keys=/home/u/.ssh/id_other no_ssh=false net=evil_net no_net=false rc=0 prompt=no" \
+    "$(CCY_PIN_LEVEL='' QUICK_RESTORE=true PATH="$work/tell-bin:$PATH" quick false)"
+check "  warned of on stderr, and told to the team's coordinator" "yes yes" \
+    "$(has "pin level relaxed" "$work/quick.err") $(has "internal checkout-pin tell $proj ccy applied" "$work/tell.log")"
 : >"$PROMPT_LOG"
 check "headless with a launch-choice flag: the block is not entered" \
     "token= keys= no_ssh=true net= no_net=false rc=0 prompt=no" "$(quick true --no-ssh)"
@@ -968,6 +988,68 @@ check "  the saved defaults are the call's arguments" "yes" \
     "$(grep -q -- '--type=podman --token=old --ssh=/keys/id_a --network=net --teams=1@a --roles=a=worker' "$work/summary-calls" && echo yes || echo no)"
 check "summary: leaving it (nothing printed) ends the launch quietly" "rc=0" \
     "rc=$(summary_run false '' >/dev/null; echo $?)"
+
+echo "=== Quick Launch summary: a token renewed or created there is made after the GitHub step ==="
+
+# The hazard: making a token runs a container that needs the GitHub token, which the launch sets
+# at its SSH/GitHub step, after Quick Launch. A renew (rN) or create (0) picked in the summary's
+# token menu stopped on create_token's "internal script error". The real select_token and
+# create_token run here before that step; only the screen and the usage check are stubbed.
+tokens="$work/summary-tokens"
+mkdir -p "$tokens"
+: >"$tokens/fresh.$(date -d '12:00 365 days' +%Y-%m-%d).token"
+: >"$tokens/stale.2000-01-01.token"
+# summary_token_pick <menu answer> [GitHub step done]: the choices the summary leaves after that
+# answer in its token menu; with the step done, the create_token call that answer makes.
+summary_token_pick() {
+    rm -rf "$work/summary-replies" && mkdir -p "$work/summary-replies"
+    printf 'ASK\ttoken\n' >"$work/summary-replies/1.txt"
+    printf 'ASK\tnone\n' >"$work/summary-replies/2.txt"
+    printf '%s\n' "$1" | SUMMARY_DIR="$work/summary-replies" TOKENS="$tokens" GH_DONE="${2:-}" bash -c '
+        . "$LIB_DIR/common-pure.bash" && . "$LIB_DIR/token-management.bash" && . "$LIB_DIR/launch-summary.bash"
+        ccy-teams() { set -- "$SUMMARY_DIR"/*.txt; cat "$1"; rm -f "$1"; }
+        ccy_token_usable() { :; }
+        [ -z "$GH_DONE" ] || create_token() { echo "create_token $*" >&2; CREATED_TOKEN_FILE="$2/made.2099-01-01.token"; }
+        CCY_GITHUB_STEP_DONE="$GH_DONE" GH_TOKEN="${GH_DONE:+gh-placeholder}" IMAGE_NAME=img TEAMS_GIVEN=true
+        NO_BUS_MODE=false TOKEN_DIR="$TOKENS" LAST_TOKEN=fresh LAST_SSH_KEYS="" LAST_NETWORK="" quick_team="" quick_roles=""
+        ccy_launch_summary >&2
+        printf "token=%s request=%s" "$LAST_TOKEN" "${CCY_TOKEN_REQUEST:-}"' 2>"$work/summary-token.err"
+}
+check "summary, renew (r1) before the GitHub step: recorded for after it, no internal error" \
+    "token=stale request=stale no" "$(summary_token_pick r1) $(has "internal script error" "$work/summary-token.err")"
+check "summary, create (0) before the GitHub step: recorded for after it, no internal error" \
+    "token=new token request=+new no" "$(summary_token_pick 0) $(has "internal script error" "$work/summary-token.err")"
+check "summary, a valid token picked after a renew: the request is dropped" \
+    "token=fresh request=" "$(summary_token_pick r1 >/dev/null; summary_token_pick 1)"
+check "token menu after the GitHub step: a renew makes the token at once" \
+    "token=made request= yes" \
+    "$(summary_token_pick r1 true) $(has "create_token $tokens gh-placeholder img ccy stale" "$work/summary-token.err")"
+
+# The launcher's half: after the GitHub step it makes the recorded token and launches with it.
+awk '/^# A token renew or create chosen before the GitHub step/ {p=1} p {print} p && /^fi$/ {exit}' \
+    "$LAUNCHER" >"$work/token-request.bash"
+check "the launcher's deferred token step was found" "yes" "$(has 'CCY_TOKEN_REQUEST' "$work/token-request.bash")"
+# token_request_run <request> <file create_token makes, or empty>: the token the launch goes on
+# with, and the create_token call.
+token_request_run() {
+    REQ="$1" MADE="$2" bash -c '
+        create_token() { echo "create_token $*" >&2; CREATED_TOKEN_FILE="$MADE"; }
+        post_create_token_exit() { echo "post_create_token_exit"; exit 1; }
+        CCY_TOKEN_REQUEST="$REQ" TOKEN_DIR=/t GH_TOKEN=gh IMAGE_NAME=img SPECIFIED_TOKEN=stale
+        . "$0"
+        echo "launch with $SPECIFIED_TOKEN"' "$work/token-request.bash" 2>&1 | paste -sd'|'
+}
+check "  a renew recorded at Quick Launch is made, and the launch goes on with the new token" \
+    "create_token /t gh img ccy stale|launch with /t/stale.2099-01-01.token" "$(token_request_run stale /t/stale.2099-01-01.token)"
+check "  a create recorded at Quick Launch asks the new token's name" \
+    "create_token /t gh img ccy |launch with /t/new.2099-01-01.token" "$(token_request_run +new /t/new.2099-01-01.token)"
+check "  a create cancelled there ends the launch the way the menus do" \
+    "create_token /t gh img ccy stale|post_create_token_exit" "$(token_request_run stale "")"
+check "  with nothing recorded nothing is made" "launch with stale" "$(token_request_run "" "")"
+check "the GitHub step is marked done right after it, and the deferred step comes after that" "yes" \
+    "$(awk '/^build_ssh_mounts_and_validate / {b=NR} /^: "\$\{CCY_GITHUB_STEP_DONE:=true\}"$/ {d=NR} /^# A token renew or create chosen before the GitHub step/ {r=NR} END {print (b && d > b && d <= b + 2 && r > d) ? "yes" : "no"}' "$LAUNCHER")"
+check "  and a value from the caller's environment is dropped first" "yes" \
+    "$(has 'unset CCY_GITHUB_STEP_DONE CCY_TOKEN_REQUEST' "$LAUNCHER")"
 
 echo "=== Quick Launch remembers the team ==="
 
@@ -1068,6 +1150,40 @@ check "only --teams given: the Quick Launch offer still runs (token, keys and ne
 # Or, for a launch on no team (--no-bus, --opencode) that left a saved one alone, that one.
 check "the launcher saves the team it launched into" "1" \
     "$(grep -c -F "LAST_TEAMS=\"\${CCY_SEATS:-\${quick_kept_team:-}}\"" "$LAUNCHER")"
+
+echo "=== a token mode makes a token and nothing else: no Quick Launch, team, bus or seat ==="
+# lts-agentic-ccy#110: --update-token NAME and --create-token with no launch flag went through
+# Quick Launch, which described the saved team's seats (probing its bus) and, on yes, took them.
+# The real launcher, in a checkout with saved choices and a saved team. It goes on to the SSH
+# and GitHub step, which the refusing ssh stub ends; nothing of a session may run before it.
+save_text personal /keys/id_a proj_net dev1@team-a | "$work/front/claude-yolo" --write-launch-config "$repo" ||
+    { echo "FATAL: the front did not save the launch choices" >&2; exit 1; }
+for token_mode in "--update-token=work" "--update-token work" "--create-token"; do
+    read -ra token_words <<<"$token_mode"
+    run_ccy with-bus "${token_words[@]}"
+    check "'ccy $token_mode': no Quick Launch summary" "no" "$(has "Quick Launch Available" "$work/ccy.err")"
+    # The engine's own probes (podman info) log here too; every other line is a team step.
+    check "  no team, bus or seat step" "" "$(grep -v '^podman ' "$FAKE_BUS_LOG")"
+    check "  the saved choices are not taken" "no" "$(has "/keys/id_a" "$work/ccy.err")"
+done
+run_ccy with-bus --update-token=work
+check "a renewal says so on its first line" "Renewing token work" "$(grep -m1 -o 'Renewing token work' "$work/ccy.err")"
+run_ccy with-bus --create-token
+check "a creation says so on its first line" "Creating a token" "$(grep -m1 -o 'Creating a token' "$work/ccy.err")"
+first_line=$(grep -m1 . "$work/ccy.err")
+check "  and it is the first thing said" "yes" "$(grep -qF 'Creating a token' <<<"$first_line" && echo yes || echo no)"
+for token_mode in "--update-token=work" "--create-token"; do
+    run_ccy with-bus "$token_mode" --teams dev1@team-a
+    check "'ccy $token_mode --teams': refused, 64" "64" "$RC"
+    check "  it says a token mode starts no session to join a team with" "yes" "$(has "start no session" "$work/ccy.err")"
+    check "  nothing ran: no bus, SSH or engine" "yes" "$(nothing_ran)"
+done
+run_ccy with-bus --update-token=work --create-token
+check "--update-token with --create-token: refused, 64" "64" "$RC"
+check "  nothing ran" "yes" "$(nothing_ran)"
+run_ccy with-bus --update-token
+check "--update-token with no name: refused, 1, before anything runs" "1 yes" "$RC $(nothing_ran)"
+rm -f "$repo/.claude/ccy/.last-launch.conf"
 
 echo "=== Quick Launch across ccy versions: kept while the file's format is unchanged ==="
 

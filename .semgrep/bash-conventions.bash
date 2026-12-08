@@ -999,3 +999,319 @@ fixture_compose_files_pinned_elsewhere() {
         return 0
     fi
 }
+
+# --- ccy-compact-window-fixed ---
+
+fixture_compact_window() {
+    local ccy_window
+    # ruleid: ccy-compact-window-fixed
+    podman run --rm "${CCY_LIMIT_ARGS[@]}" -e "CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-600000}" -e "X=1" "$IMAGE"
+    # ruleid: ccy-compact-window-fixed
+    export CLAUDE_CODE_AUTO_COMPACT_WINDOW=600000
+    # ruleid: ccy-compact-window-fixed
+    CLAUDE_CODE_AUTO_COMPACT_WINDOW="480000" claude
+    # ruleid: ccy-compact-window-fixed
+    podman run "${CCY_LIMIT_ARGS[@]}" -e CLAUDE_CODE_AUTO_COMPACT_WINDOW='600000' "$IMAGE"
+    # ruleid: ccy-compact-window-fixed
+    : "${CLAUDE_CODE_AUTO_COMPACT_WINDOW:=600000}" && podman run "${CCY_LIMIT_ARGS[@]}" -e "CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CLAUDE_CODE_AUTO_COMPACT_WINDOW:=600000}" "$IMAGE"
+    # ok: ccy-compact-window-fixed
+    ccy_window=$("$SCRIPT_DIR/claude-yolo" --compact-window "$PWD") || exit 1
+    # ok: ccy-compact-window-fixed
+    podman run --rm "${CCY_LIMIT_ARGS[@]}" ${ccy_window:+-e "$ccy_window"} "$IMAGE"
+    # ok: ccy-compact-window-fixed
+    # -e "CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-600000}" in a comment
+    # ok: ccy-compact-window-fixed
+    printf '%s\n' "$CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+# --- loop-stdin-swallowed-by-ssh (Plan 00268) ---
+# The wrapper form matches from the function's definition, and semgrep's matches do not
+# overlap, so each wrapper below is defined just before the one loop that proves it.
+guest() {
+    "${VMTEST}" member-ssh "${MEMBER}" "$@"
+}
+
+# The defect (Plan 00268's fetch): the wrapper swallows every name after the first.
+fixture_loop_stdin_wrapper() {
+    local name names
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        [[ -n "${name}" ]] || continue
+        guest "cat repro/evidence/${name}" > "out/${name}"
+    done <<< "${names}"
+}
+
+# The wrapper behind an environment word.
+guest_env() {
+    ssh -o BatchMode=yes h "$@"
+}
+fixture_loop_stdin_wrapper_env() {
+    local name names
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        TIMEOUT=5 guest_env "cat ${name}"
+    done <<< "${names}"
+}
+
+# The wrapper after `&&`.
+guest_cond() {
+    ssh h "$@"
+}
+fixture_loop_stdin_wrapper_cond() {
+    local name names
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        [[ -n "${name}" ]] && guest_cond "test -e ${name}"
+    done <<< "${names}"
+}
+
+# The wrapper's name in a message is not a call; the fixed call after it is cleared.
+guest_msg() {
+    ssh h "$@"
+}
+fixture_loop_stdin_wrapper_msg() {
+    local name names
+    # ok: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        printf 'guest_msg named %q\n' "${name}" >&2
+        guest_msg "cat ${name}" < /dev/null
+    done <<< "${names}"
+}
+
+# Fixed: the names read on their own descriptor.
+guest_fd() {
+    ssh h "$@"
+}
+fixture_loop_stdin_wrapper_fd() {
+    local name list
+    # ok: loop-stdin-swallowed-by-ssh
+    while IFS= read -r -u 3 name; do
+        guest_fd "cat ${name}"
+    done 3< "${list}"
+}
+
+# The wrapper as an `if` condition.
+guest_if() {
+    ssh h "$@"
+}
+fixture_loop_stdin_wrapper_if() {
+    local name names
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        if guest_if "test -e ${name}"; then
+            printf '%s\n' "${name}"
+        fi
+    done <<< "${names}"
+}
+
+# A wrapper that is never called in a loop.
+guest_unused() {
+    ssh h "$@"
+}
+
+# Known false negative: a wrapper of a wrapper.
+guest_inner() {
+    ssh h "$@"
+}
+guest_outer() {
+    guest_inner "$@"
+}
+fixture_loop_stdin_wrapper_of_wrapper() {
+    local name names
+    # todoruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        guest_outer "cat ${name}"
+    done <<< "${names}"
+}
+
+# Known false negatives: a wrapper from a sourced file (none is defined here), ssh through a
+# variable, and lxc-attach, which reads stdin the same way.
+fixture_loop_stdin_unseen() {
+    local name names
+    # todoruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        sourced_guest "cat ${name}"
+    done <<< "${names}"
+    # todoruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        "${SSH}" h "cat ${name}"
+    done <<< "${names}"
+    # todoruleid: loop-stdin-swallowed-by-ssh
+    printf '%s\n' a b | while IFS= read -r name; do
+        sudo -n lxc-attach -n "${name}" -- true
+    done
+}
+
+fixture_loop_stdin_swallowed() {
+    local name names list hosts host m h k keys line x url dest
+    # ssh named directly, fed by a pipe.
+    # ruleid: loop-stdin-swallowed-by-ssh
+    printf '%s\n' a b | while read -r host; do
+        ssh "${host}" uptime
+    done
+    # vmtest member-ssh named directly.
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r m; do
+        "${VMTEST}" member-ssh "${m}" true
+    done <<< "${list}"
+    # One line.
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while read -r h; do ssh "$h" true; done <<< "${hosts}"
+    # Fixed: stdin from /dev/null.
+    # ok: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        ssh h "cat repro/evidence/${name}" < /dev/null > "out/${name}"
+    done <<< "${names}"
+    # Fixed: ssh -n, alone, after an option with its value, or in a cluster.
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh -n "${host}" uptime
+    done <<< "${hosts}"
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh -o BatchMode=yes -n "${host}" uptime
+    done <<< "${hosts}"
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh -nT "${host}" uptime
+    done <<< "${hosts}"
+    # Not fixed: the -n is the remote sudo's, or grep's, never ssh's.
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh "${host}" sudo -n systemctl restart x
+    done <<< "${hosts}"
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh -o BatchMode=yes "${host}" cat log | grep -n x
+    done <<< "${hosts}"
+    # Known false positive: ssh named in a message.
+    # todook: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        printf 'cannot ssh to %s\n' "${host}" >&2
+    done <<< "${hosts}"
+    # Fixed: read from fd 3.
+    # ok: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name <&3; do
+        ssh h "cat ${name}"
+    done 3< "${list}"
+    # Not ssh: ssh-keygen, and a path that names ssh.
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r k; do
+        ssh-keygen -lf "$k"
+        cat "$HOME/.ssh/$k"
+    done <<< "${keys}"
+    # ssh in the producer is outside the body.
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r line; do
+        printf '%s\n' "$line"
+    done <<< "$(ssh h ls)"
+    # ssh after the loop is not in its body.
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r line; do
+        printf '%s\n' "$line"
+    done <<< "${x}"
+    ssh h true
+    # ssh only in a command string assigned to a variable: git runs it on its own pipes.
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r url dest; do
+        GIT_SSH_COMMAND="ssh -i key" run_clone "$url" "$dest"
+    done <<< "${x}"
+    # A for loop does not read stdin.
+    # ok: loop-stdin-swallowed-by-ssh
+    for h in a b; do
+        ssh "$h" true
+    done
+}
+
+# --- bash-either-or-expansion ---
+
+either_or_expansion() {
+    # ruleid: bash-either-or-expansion
+    echo "${3:+Renewing token $3}${3:-Creating a token}: no session starts" >&2
+    # ruleid: bash-either-or-expansion
+    printf '%s\n' "${name:+named $name} ${name:-unnamed}"
+    # ok: bash-either-or-expansion
+    echo "${3:+Renewing token $3}${3:+}: two :+ forms" >&2
+    # ok: bash-either-or-expansion
+    echo "${a:+x}${b:-y}: different parameters" >&2
+    # ok: bash-either-or-expansion
+    # echo "${3:+A}${3:-B} in a comment"
+    local what="Creating a token"
+    [ -z "$3" ] || what="Renewing token $3"
+    echo "$what" >&2
+}
+
+# --- prompt-loop-read-unchecked ---
+
+prompt_loop_unchecked() {
+    # ruleid: prompt-loop-read-unchecked
+    while true; do
+        read -r -p "Name: " name
+        [ -n "$name" ] && break
+    done
+    # ruleid: prompt-loop-read-unchecked
+    while :; do
+        echo "Pick one" >&2
+        read -rp "> " pick
+        [ "$pick" = 1 ] && break
+    done
+}
+prompt_loop_checked() {
+    # ok: prompt-loop-read-unchecked
+    while true; do
+        read -r -p "Name: " name || { echo "input closed" >&2; exit 1; }
+        [ -n "$name" ] && break
+    done
+    # ok: prompt-loop-read-unchecked
+    while true; do
+        if ! read -r -p "Name: " name; then
+            return 1
+        fi
+        [ -n "$name" ] && break
+    done
+    # ok: prompt-loop-read-unchecked
+    while true; do
+        ccy_read name "Name: "
+        [ -n "$name" ] && break
+    done
+    # ok: prompt-loop-read-unchecked
+    while read -r line; do
+        echo "$line"
+    done <<<"$1"
+    # ok: prompt-loop-read-unchecked
+    while true; do
+        read -r a b <<<"$1"
+        [ -n "$a$b" ] && break
+    done
+}
+
+# --- ccy-token-made-before-github-step ---
+# Last in this file: the launcher's marked GitHub step clears every call after it.
+
+token_menu_unguarded() {
+    # ruleid: ccy-token-made-before-github-step
+    create_token "$token_dir" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$renew_name"
+}
+token_menu_guarded() {
+    if [ "${CCY_GITHUB_STEP_DONE:-}" != true ]; then
+        CCY_TOKEN_REQUEST="${renew_name:-+new}"
+        return 0
+    fi
+    # ok: ccy-token-made-before-github-step
+    CCY_TOKEN_REQUEST="" && create_token "$token_dir" "${GH_TOKEN:-}" "${IMAGE_NAME:-}" "ccy" "$renew_name"
+}
+token_menu_guard_in_another_function() {
+    # ruleid: ccy-token-made-before-github-step
+    create_token "$token_dir" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
+}
+# ok: ccy-token-made-before-github-step
+create_token() {
+    : "a definition, not a call"
+}
+# ok: ccy-token-made-before-github-step
+# create_token "$TOKEN_DIR" "$GH_TOKEN" (a comment)
+# ruleid: ccy-token-made-before-github-step
+create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
+build_ssh_mounts_and_validate "ccy" || exit 1
+# GH_TOKEN is set from here on.
+: "${CCY_GITHUB_STEP_DONE:=true}"
+# ok: ccy-token-made-before-github-step
+create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$UPDATE_TOKEN_NAME"

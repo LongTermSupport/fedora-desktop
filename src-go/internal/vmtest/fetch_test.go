@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const (
@@ -148,6 +148,23 @@ func TestE14FetchRefusals(t *testing.T) {
 	k.wantCode(k.run("fetch", "server-fast"), term.ExitFailure)
 	k.wantErr("ERROR: the probe listed no artefact for server-fast-44")
 	assertNoProbeFiles(t, k)
+}
+
+// E14: a CHECKSUM that cannot be read is a failure to read, not a CHECKSUM with no entry.
+func TestE14UnreadableChecksumIsNotAMissingEntry(t *testing.T) {
+	k := fetchKit(t)
+	k.fake.OnFunc([]string{"gpg2"}, func(c execx.Cmd) (execx.Result, error) {
+		if slices.Contains(c.Args, "--verify") {
+			sumFile := k.path("images/" + checksumName)
+			if err := os.Remove(sumFile); err != nil {
+				return execx.Result{}, err
+			}
+			return execx.Result{}, os.Mkdir(sumFile, 0o700)
+		}
+		return execx.Result{}, nil
+	})
+	k.wantCode(k.run("fetch", "server-fast"), term.ExitFailure)
+	k.wantErr("ERROR: cannot read " + k.path("images/"+checksumName))
 }
 
 // privatePartial is whether line is the curl of the image writing its partial download inside a

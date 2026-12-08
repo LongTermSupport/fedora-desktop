@@ -2,13 +2,14 @@ package ccylaunch
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // repoRoot is the checkout this package is in.
@@ -89,9 +90,26 @@ func TestHostDirOK(t *testing.T) {
 		{ctx + "/../ctx", "/opt/claude-yolo", false, true},
 	}
 	for _, c := range cases {
-		if got := hostDirOK(c.value, c.def, c.absentOK); got != c.want {
+		if got, err := hostDirOK(c.value, c.def, c.absentOK); err != nil || got != c.want {
 			t.Errorf("hostDirOK(%q, %q, %v) = %v, want %v", c.value, c.def, c.absentOK, got, c.want)
 		}
+	}
+}
+
+// A directory the front cannot look at is not one it can say is absent: hostDirOK names the
+// failure, and the front's hand-over says why.
+func TestHostDirOKNamesAFailureToLook(t *testing.T) {
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	loop := filepath.Join(tmp, "loop")
+	if err := os.Symlink("loop", loop); err != nil {
+		t.Fatal(err)
+	}
+	ok, err := hostDirOK(filepath.Join(loop, "x"), "/opt/claude-yolo", false)
+	if ok || err == nil || !errors.Is(err, errLinkLoop) {
+		t.Fatalf("hostDirOK under a link loop = %v, %v; want false and the loop", ok, err)
 	}
 }
 

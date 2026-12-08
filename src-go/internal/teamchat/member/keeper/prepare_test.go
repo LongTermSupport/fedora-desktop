@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/agent"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const otherDigest = "fedcba9876543210fedcba9876543210"
@@ -34,11 +34,21 @@ func (w *world) refused(code string) {
 	}
 }
 
+// refusedMissing is refused that also holds whether the refusal says something is missing: a
+// path that is there but cannot be used is not said to be absent.
+func (w *world) refusedMissing(code string, says bool) {
+	w.t.Helper()
+	w.refused(code)
+	if got := strings.Contains(w.stderr.String(), "missing"); got != says {
+		w.t.Errorf("says missing = %v, want %v: %s", got, says, w.stderr.String())
+	}
+}
+
 // RN1: a runtime parent that is not the user's own, mode 0700, is 78 runtime.
 func TestRuntimeParentMustBePrivate(t *testing.T) {
 	w := newWorld(t, plainLaunch...)
 	mustDo(t, os.Chmod(w.rt, 0o755))
-	w.refused(exits.CodeRuntime)
+	w.refusedMissing(exits.CodeRuntime, false)
 }
 
 // ccy's run root is made without a parent, and must still be the user's own, mode 0700.
@@ -299,22 +309,40 @@ func TestExtraSettingsMergedUnderTheKits(t *testing.T) {
 func TestDesiredAtLaunch(t *testing.T) {
 	t.Run("missing", func(t *testing.T) {
 		w := newWorld(t, claudeLaunch...)
-		w.refused(exits.CodeMembership)
+		w.refusedMissing(exits.CodeMembership, true)
 		if len(w.watch.dirs) != 1 || w.watch.dirs[0] != w.desired {
 			t.Fatalf("watched %v", w.watch.dirs)
 		}
 	})
+	t.Run("missing keeps its exact text", func(t *testing.T) {
+		w := newWorld(t, claudeLaunch...)
+		w.refused(exits.CodeMembership)
+		if !strings.Contains(w.stderr.String(), "the desired membership "+w.desired+"/desired.json is missing or cannot be read") {
+			t.Fatalf("stderr %s", w.stderr.String())
+		}
+	})
+	t.Run("below a file is missing", func(t *testing.T) {
+		w := newWorld(t, claudeLaunch...)
+		mustDo(t, os.RemoveAll(w.desired))
+		mustDo(t, os.WriteFile(w.desired, []byte("x"), 0o600))
+		w.refusedMissing(exits.CodeMembership, true)
+	})
 	t.Run("undecodable", func(t *testing.T) {
 		w := newWorld(t, claudeLaunch...)
 		w.writeDesired(`{"v":1}`)
-		w.refused(exits.CodeMembership)
+		w.refusedMissing(exits.CodeMembership, false)
+	})
+	t.Run("unreadable", func(t *testing.T) {
+		w := newWorld(t, claudeLaunch...)
+		mustDo(t, os.Symlink("elsewhere", w.desired+"/desired.json"))
+		w.refusedMissing(exits.CodeMembership, false)
 	})
 	t.Run("watch fails", func(t *testing.T) {
 		w := newWorld(t, claudeLaunch...)
 		w.watch.fail(errors.New("no inotify"))
 		w.refused(exits.CodeRuntime)
 	})
-	for kind, extra := range map[string][]string{"ccy": nil, "lxc": {"--key", "0123456789abcdef"}} {
+	for kind, extra := range map[string][]string{"ccy": nil, "lxc": {"--key", "0a0a0a0a0a0a0a0a"}} {
 		t.Run(kind+" without desired", func(t *testing.T) {
 			args := append([]string{"--plain", "--kind", kind}, extra...)
 			w := newWorld(t, append(args, "--", "sleep", "1")...)

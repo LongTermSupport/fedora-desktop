@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ttyecho"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ttyecho"
 )
 
 // pruneTree is a library with two orphans (one in a dated tree with a JPEG/ sibling) and two
@@ -142,4 +142,27 @@ func TestPruneRemovalFailureGoesOn(t *testing.T) {
 	k.wantCode(k.run("--prune"), term.ExitOK)
 	k.wantErr("  failed  photos/2026/10/14/RAW/B.ARW  (sudo exited 1)\n")
 	k.wantOut("Prune complete: 1 of 2 files removed")
+}
+
+// A JPG folder that cannot be looked in is not a folder with no JPG in it: the RAW beside it is
+// not an orphan, and the scan refuses, so nothing is offered for removal as root.
+func TestPruneDoesNotCallARawAnOrphanWhenItsJpgFolderCannotBeLookedIn(t *testing.T) {
+	k := newKit(t)
+	k.realRoot()
+	k.put("photos/2026/10/14/RAW/A.ARW", make([]byte, 1000), testStart)
+	loop := filepath.Join(k.upload, "photos/2026/10/14/JPG")
+	if err := os.Symlink(loop, loop); err != nil { // JPG -> itself: a read of it is ELOOP
+		t.Fatal(err)
+	}
+	k.stdin = "y\n"
+	k.stdinTTY = true
+	k.wantCode(k.run("--prune"), term.ExitFailure)
+	k.wantErr("could not scan ")
+	if strings.Contains(k.out.String(), "orphan RAW file(s)") {
+		t.Fatalf("a RAW was offered as an orphan: %q", k.out.String())
+	}
+	k.wantNotRan("sudo -n rm")
+	if !exists(t, filepath.Join(k.upload, "photos/2026/10/14/RAW/A.ARW")) {
+		t.Fatal("the RAW was removed")
+	}
 }

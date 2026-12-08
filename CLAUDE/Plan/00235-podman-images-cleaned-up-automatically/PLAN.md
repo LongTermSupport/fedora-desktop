@@ -106,6 +106,29 @@ Detail of every task: [PHASE-4.md](PHASE-4.md).
   - [x] ✅ **4.7e** (FIX): a decided item the store no longer has is done, not a failure
   - [x] ✅ **4.7f** (FIX): one removal path (`removeItem`, P6b); the first prune finishes before
     the timer starts
+  - [x] ✅ **4.7g** (FIX, issue #562, DBF): the triage offers only what `plan` accepts (one rule,
+    `refusal`; test `TestTriageOffersExactlyWhatThePlannerAccepts`): an item owned outside both
+    ranges is LEAVE; held items are offered leave only; used items, and images with a child
+    that may not be removed, are no longer offered remove (they keep reown)
+  - [x] ✅ **4.7h** (FIX, issue #563, DBF): a path is old-range when its uid OR its gid is
+    unmapped (one judge, `Owners.foreign`, for scan, reown, move and the triage); a shared base
+    layer under a running container's image is reported HELD; the ownership probe tests gids
+    too. Detectors `TestEveryOwnerJudgeAgreesOnTheUidAndTheGid` and the probe test's gid case.
+    Review fixes: the subgid range is read by login or uid, as subgid(5) keys it
+    (`TestScanReadsTheSubgidRangeByLoginOrUid`); a scan of the old format is refused; the UniFi
+    play's orphan check and Plan 00062's triage test the gid side too
+  - [ ] 🚫 **4.7h-ccy** (issue #563, DBF, open, the owner's call): the same class outside this
+    plan's code. ccy's relabel preflight (`relabel_foreign_owner_args` in
+    `files/var/local/claude-yolo/lib/common-pure.bash`, `engine.ForeignOwnerArgs` in
+    `src-go/internal/engine/relabel.go`) reads the uid map only, so a workspace entry with a
+    mapped uid but an unmapped gid still blocks the `:z` relabel. Its fix and the blocking
+    semgrep rule `find-owner-uid-only` are on branch `fix563` at e9bfa717c (red, not landed):
+    the hooks-daemon secret guard denies every path under the procfs self link, so the gid map
+    cannot be named in code
+    ([hooks-daemon issue 450](https://github.com/Edmonds-Commerce-Limited/claude-code-hooks-daemon/issues/450)).
+    Until then the class has no blocking detector and this instance stays open.
+  - [ ] ⬜ **4.7i** (issue #563): a host-side check that the scan and `podman system check`
+    name the same layers (needs the check's output format from the reporter's evidence)
 - [x] ✅ **Task 4.8**: `tasks/podman-store-ownership-probe.yml` holds the timer off while
   old-range files remain; its regexes fixed
 - [x] ✅ **Task 4.8a** (issue #152, DBF): the probe no longer reports a file deleted mid-walk;

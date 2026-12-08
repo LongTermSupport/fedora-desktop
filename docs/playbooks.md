@@ -192,6 +192,11 @@ These playbooks are executed automatically by `playbook-main.yml` during initial
   current directory's commands first, with up-arrow kept to the current terminal — see
   [configuration.md](configuration.md#bash-environment)
 - Copies SSH keys to root user
+- Sets `kernel.yama.ptrace_scope=1` (`/etc/sysctl.d/60-fedora-desktop-ptrace.conf`, which
+  overrides Fedora's default of 0), applies it and reads it back: a process can attach to
+  another only if it started it, so nothing running as you can read a password out of a
+  running sudo, Ansible or ssh. As your user you can no longer `gdb -p` or `strace -p` a
+  process you did not start; run the tool as the parent (`strace <cmd>`), or use sudo
 - Installs YQ binary
 - Optimizes DNF with parallel downloads
 - Configures hardware settings
@@ -500,7 +505,7 @@ open across a font upgrade can draw the wrong emoji (Plan 00185, issue #60).
 **Purpose**: Go toolchain, imported by `play-python.yml`, `play-claude-yolo.yml` and `play-podman.yml` (not optional)
 
 - Golang compiler and standard tools from DNF repositories
-- Fails below `golang_min_version`, which `vars/golang.yml` holds (`play-teamchat.yml` checks its controller against the same value)
+- Fails below `golang_min_version`, which `vars/golang.yml` holds
 - The toolchain only: no QA tooling, because `play-claude-yolo.yml` imports this play and runs unattended on self-update
 - `golangci-lint` and `gcc` (for `go test -race`) are installed by `play-python.yml`, the QA toolchain play, which also imports this one so its toolchain check finds `go`
 
@@ -849,6 +854,20 @@ nmcli connection down vpn-name
   00177\)
 - A thin caller: the installer does the work and decides what changed, so the same host
   can be built from another project's IaC. Placeholders are in `localhost.yml.dist`.
+
+### play-teamchat.yml
+
+**Purpose**: Agent team bus v2 host (teamchat), imported by `playbook-main.yml` only for a host
+that declares `teamchat_teams` or `teamchat_owner_group`\
+**Actions**:
+
+- Installs the signed teamchat release that `files/usr/local/share/teamchat/teamchat-release.pin`
+  names: each binary for the target's architecture is downloaded and refused unless its sha256
+  is the pinned one; nothing is built
+- Installs the pinned Tuwunel homeserver, the units teamchat-admin prints, and applies each team
+  declared in `teamchat_teams`
+- Runs against any inventory host (`teamchat_hosts`); each part runs alone with `--tags`. The
+  play's header comment is the full reference
 
 ### play-gsettings.yml
 
@@ -1634,10 +1653,8 @@ everything it installed.
   the settings the plays will get and refuses to run if any search path is still in
   your home. The plays still run as you, so the
   files they write as you (such as `~/.ansible/tmp`) are not protected from you.
-- It sets `kernel.yama.ptrace_scope=1`. As your user you can no longer attach
-  `gdb -p` or `strace -p` to a process you did not start. Run the tool as the parent
-  (`strace <cmd>`), or use sudo. Turning the play off removes the drop-in but leaves
-  the live value alone until the next boot.
+- It refuses to install the cycle unless `kernel.yama.ptrace_scope` is 1, which
+  [play-basic-configs.yml](#play-basic-configsyml) sets on every install.
 - Inputs, and the desktop-side signing keys: [configuration.md](configuration.md#unattended-server-self-update).
 
 #### play-speech-to-text.yml

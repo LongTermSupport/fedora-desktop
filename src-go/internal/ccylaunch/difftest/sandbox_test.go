@@ -24,8 +24,8 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccylaunch"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/shellword"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
 )
 
 const (
@@ -82,6 +82,9 @@ type fileSpec struct {
 	// Pinned records the file as approved, as the launcher's own write of its saved launch
 	// configuration does (checkoutpin K5); only that file can be pinned.
 	Pinned bool `json:"pinned"`
+	// Approved, when set, is other content recorded as the approved one, so the file planted is
+	// a change since the approval (issue #524); only the same file can carry it.
+	Approved string `json:"approved"`
 }
 
 // world is a reusable part of a scenario: files, environment and answers.
@@ -398,16 +401,17 @@ func (s sandbox) place(t *testing.T, f fileSpec) {
 			t.Fatal(err)
 		}
 	}
-	if f.Pinned {
-		s.pin(t, f.Path)
+	if f.Pinned || f.Approved != "" {
+		s.pin(t, f.Path, f.Approved)
 	}
 }
 
 // pinnedAt is when a planted approval says it was given.
 var pinnedAt = time.Date(2030, 1, 10, 9, 0, 0, 0, time.UTC)
 
-// pin records the checkout's saved launch configuration, planted at rel, as approved.
-func (s sandbox) pin(t *testing.T, rel string) {
+// pin records the checkout's saved launch configuration, planted at rel, as approved; with
+// approved set, that other content is recorded instead.
+func (s sandbox) pin(t *testing.T, rel, approved string) {
 	t.Helper()
 	if rel != cwdProject+"/"+checkoutpin.LastLaunch {
 		t.Fatalf("%s: only %s/%s can be pinned", rel, cwdProject, checkoutpin.LastLaunch)
@@ -422,8 +426,12 @@ func (s sandbox) pin(t *testing.T, rel string) {
 	if err != nil || !present {
 		t.Fatalf("%s cannot be pinned: %v", rel, err)
 	}
+	if approved != "" {
+		sum := sha256.Sum256([]byte(approved))
+		digest = hex.EncodeToString(sum[:])
+	}
 	// A fixed time: a scenario's machine clock is not always pinned, and the record is golden.
-	if err := store.Record(checkout, checkoutpin.KindLastLaunch, digest, pinnedAt); err != nil {
+	if err := store.Record(checkout, checkoutpin.KindLastLaunch, digest, nil, pinnedAt); err != nil {
 		t.Fatal(err)
 	}
 }

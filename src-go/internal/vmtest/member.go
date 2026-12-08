@@ -11,8 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // A member is booted from a server base on an overlay under members/<name>/, on the same passt
@@ -278,7 +279,11 @@ func (c *cli) checkMemberFree(ctx context.Context, name, dir string, nics []memb
 	if err != nil {
 		return err
 	}
-	if _, serr := os.Lstat(dir); serr == nil || listed {
+	onDisk, err := present(dir)
+	if err != nil {
+		return failf("%v", err)
+	}
+	if onDisk || listed {
 		return failf("member %s already exists (%s or guest %s); remove it with: vmtest member-down %s", name, dir, domain, name)
 	}
 	return c.planNICs(name, nics)
@@ -302,7 +307,11 @@ func (c *cli) memberUp(ctx context.Context, l *lab, got memberUpArgs, nics []mem
 		b.RAMMiB = got.ramMiB
 	}
 	baseDir, dir, domain := l.at(basesDir, b.Name), l.at(membersDir, name), memberDomain(name)
-	if !readable(filepath.Join(baseDir, "base.qcow2")) || !readable(filepath.Join(baseDir, "base.json")) {
+	built, err := haveFiles(filepath.Join(baseDir, "base.qcow2"), filepath.Join(baseDir, "base.json"))
+	if err != nil {
+		return failf("%v", err)
+	}
+	if !built {
 		return failf("base %s is absent; build it with: vmtest ensure-base %s", b.Name, key)
 	}
 	if err = c.checkMemberFree(ctx, name, dir, nics); err != nil {
@@ -393,16 +402,19 @@ type memberEndpoint struct {
 func (c *cli) endpointOf(name string) (memberEndpoint, error) {
 	portFile := c.paths.at(membersDir, name, memberPortFile)
 	body, err := os.ReadFile(portFile)
-	if err != nil {
+	if fsx.Absent(err) {
 		return memberEndpoint{}, failf("no member %s is up (no %s); start one with: vmtest member-up %s <base-key>", name, portFile, name)
+	}
+	if err != nil {
+		return memberEndpoint{}, failf("cannot read %s: %v", portFile, err)
 	}
 	port, err := strconv.Atoi(strings.TrimSpace(string(body)))
 	if err != nil || port <= 0 {
 		return memberEndpoint{}, failf("%s does not hold a port", portFile)
 	}
 	key := c.paths.at(sshKeyFile)
-	if !readable(key) {
-		return memberEndpoint{}, failf("no lab SSH key at %s; deploy the lab first", key)
+	if err := requireFile(key, "no lab SSH key at "+key+"; deploy the lab first"); err != nil {
+		return memberEndpoint{}, err
 	}
 	return memberEndpoint{port: port, key: key}, nil
 }
@@ -498,7 +510,11 @@ func (c *cli) cmdMemberDown(ctx context.Context, args []string) error {
 		return err
 	}
 	dir := c.paths.at(membersDir, name)
-	if _, err := os.Lstat(dir); err == nil {
+	exists, err := present(dir)
+	if err != nil {
+		return failf("%v", err)
+	}
+	if exists {
 		if err := os.RemoveAll(dir); err != nil {
 			return failf("cannot remove %s: %v", dir, err)
 		}

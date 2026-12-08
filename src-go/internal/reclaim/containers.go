@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // engine is one container engine's half of E22: how its storage is read and pruned, and
@@ -112,7 +112,11 @@ func (r *run) sweepContainers(ctx context.Context) bool {
 func (r *run) pruneContainers(ctx context.Context, everything bool) bool {
 	var engines []engine
 	for _, e := range []engine{podmanEngine, dockerEngine} {
-		if r.have(e.name) {
+		found, ok := r.have(e.name)
+		if !ok {
+			return false
+		}
+		if found {
 			engines = append(engines, e)
 		}
 	}

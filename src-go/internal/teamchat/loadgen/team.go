@@ -13,10 +13,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/rooms"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
 )
 
 const (
@@ -52,11 +52,12 @@ type Account struct {
 	Token  string `json:"token"`
 }
 
-// Rooms are the team's three rooms.
+// Rooms are the team's four rooms: the three human rooms and the agents' meta room.
 type Rooms struct {
 	Main      string `json:"main"`
 	Reports   string `json:"reports"`
 	Questions string `json:"questions"`
+	Meta      string `json:"meta"`
 }
 
 // Team is the team file (LG2): where the lab server is, the rooms, every account's token and
@@ -79,8 +80,8 @@ func (t Team) check() error {
 		return fmt.Errorf("the team file's version is %d, want %d", t.V, TeamFileVersion)
 	case len(t.Agents) < MinAgents || len(t.Agents) > MaxAgents:
 		return fmt.Errorf("the team file holds %d agents, want %d to %d", len(t.Agents), MinAgents, MaxAgents)
-	case t.Rooms.Main == "" || t.Rooms.Reports == "" || t.Rooms.Questions == "":
-		return errors.New("the team file does not name all three rooms")
+	case t.Rooms.Main == "" || t.Rooms.Reports == "" || t.Rooms.Questions == "" || t.Rooms.Meta == "":
+		return errors.New("the team file does not name all four rooms; a file made before the meta room is made again by setup")
 	}
 	return CheckTarget(t.Homeserver, t.ServerName)
 }
@@ -212,6 +213,8 @@ func (r *recorder) Record(purpose, id string) error {
 		r.ids.Reports = id
 	case proto.PurposeQuestions:
 		r.ids.Questions = id
+	case proto.PurposeMeta:
+		r.ids.Meta = id
 	default:
 		return fmt.Errorf("the rooms engine recorded a room %q this team does not have", purpose)
 	}
@@ -230,7 +233,8 @@ func converge(ctx context.Context, adm *matrix.Admin, team Team) (Rooms, error) 
 	return rec.ids, nil
 }
 
-// join gives every account a token and joins it to the three rooms.
+// join gives every account a token and joins it to the three human rooms, and each agent to the
+// meta room too, which is agents only.
 func join(ctx context.Context, adm *matrix.Admin, team *Team, c Clock) error {
 	accounts := append([]*Account{&team.Human}, pointers(team.Agents)...)
 	for _, a := range accounts {
@@ -243,7 +247,11 @@ func join(ctx context.Context, adm *matrix.Admin, team *Team, c Clock) error {
 		if err != nil {
 			return err
 		}
-		for _, room := range []string{team.Rooms.Main, team.Rooms.Reports, team.Rooms.Questions} {
+		rooms := []string{team.Rooms.Main, team.Rooms.Reports, team.Rooms.Questions}
+		if a != &team.Human {
+			rooms = append(rooms, team.Rooms.Meta)
+		}
+		for _, room := range rooms {
 			if _, err := cl.Join(ctx, room); err != nil {
 				cl.Close()
 				return fmt.Errorf("%s joins %s: %w", a.UserID, room, err)

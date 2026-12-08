@@ -11,13 +11,14 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/unitfiles"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // The v2 path (Plan 00282 Task 1.2): the command teamchat-lightning, run by the teamchat
 // Lightning play. Its names are all formed from paths.Product, so none starts with v1's family and
 // the v1 removal's globs never match one. Its list on stdin is a teamchat_element_teams entry's
-// own keys, client, lightning_diagnostics, lightning_look_from and team; a team's url and server
+// own keys, client, lightning_diagnostics, lightning_look_from, lightning_tripwire (as v1's,
+// L20) and team; a team's url and server
 // name are its approved record's, never declared, and the CA is the play's. Its user check is v2's
 // recorded consent, which v1's refusal of pingbus bundles does not replace on the v1 path.
 const (
@@ -74,15 +75,34 @@ func (a App) unit() term.ExitCode {
 	return term.ExitOK
 }
 
+// v2Verb runs a verb only the v2 path has (unit, close, reopen); ok is false for any other verb
+// or on the v1 path.
+func (a App) v2Verb(verb string) (term.ExitCode, bool) {
+	if a.V2 == nil {
+		return 0, false
+	}
+	switch verb {
+	case verbUnit:
+		return a.unit(), true
+	case verbClose, verbReopen:
+		return a.restart(verb), true
+	}
+	return 0, false
+}
+
 // verbUnit is the v2 verb `unit <name>`.
 const verbUnit = "unit"
 
-// V2HelpVerbs is each verb teamchat-lightning takes: HelpVerbs and unit.
-func V2HelpVerbs() [][]string { return append(HelpVerbs(), []string{verbUnit}) }
+// V2HelpVerbs is each verb teamchat-lightning takes: HelpVerbs, unit, close and reopen.
+func V2HelpVerbs() [][]string {
+	return append(HelpVerbs(), []string{verbUnit}, []string{verbClose}, []string{verbReopen})
+}
 
 func (a App) usage() string {
 	if a.V2 != nil {
-		return strings.ReplaceAll(usage, v1Family+"-lightning", CommandName) + "; or " + CommandName + " " + verbUnit + " <name>"
+		return strings.ReplaceAll(usage, v1Family+"-lightning", CommandName) + "; or " + CommandName + " " + verbUnit + " <name>" +
+			"; or " + CommandName + " " + verbClose + "|" + verbReopen + " --record <absolute file>" +
+			"; " + verbReopen + " also takes " + flagCommit + " <repository commit>"
 	}
 	return usage
 }
@@ -92,6 +112,14 @@ func (a App) prefix() string {
 		return CommandName + ": "
 	}
 	return prefix
+}
+
+// otherFamily is the launcher family of the path this tree is not: v2's for v1, v1's for v2.
+func (t tree) otherFamily() string {
+	if t.ownFamily() == v1Family {
+		return paths.Product
+	}
+	return v1Family
 }
 
 func (a App) family() string {
@@ -120,7 +148,7 @@ func (a App) checkUser(list matrixclients.List, home string) error {
 	return nil
 }
 
-var v2Keys = []string{keyClient, keyDiagnostics, keyLookFrom, keyTeam}
+var v2Keys = []string{keyClient, keyDiagnostics, keyLookFrom, keyTripwire, keyTeam}
 
 // parseV2 reads the list as teamchat_element_teams entries, resolving each Lightning team's url
 // from its approved record.
@@ -177,7 +205,11 @@ func (a App) parseV2Entry(position int, v pycompat.Value) (entry, error) {
 	if why != "" {
 		return entry{}, refuseKey(keyLookFrom, why)
 	}
-	e := entry{team: team, client: client, diagnostics: diagnostics, lookFrom: lookFrom}
+	tripwire, why := checkTripwire(d, diagnostics)
+	if why != "" {
+		return entry{}, refuseKey(keyTripwire, why)
+	}
+	e := entry{team: team, client: client, diagnostics: diagnostics, lookFrom: lookFrom, tripwire: tripwire}
 	if client != clientLightning {
 		return e, nil
 	}

@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // E1 through the command: help is exit 0, an argument a usage error.

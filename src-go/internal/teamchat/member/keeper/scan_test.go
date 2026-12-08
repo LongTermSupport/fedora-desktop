@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
@@ -15,11 +16,16 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
 )
 
-const (
-	module     = "github.com/LongTermSupport/fedora-desktop/src-go"
-	moduleRoot = "../../../.."
-	cliPath    = module + "/internal/teamchat/member/cli"
-)
+// modulePath is the path of the module this test is built in, read from the test binary's build
+// information, so the import walk follows the module wherever it lives and whatever it is called.
+func modulePath(t *testing.T) string {
+	t.Helper()
+	bi, ok := debug.ReadBuildInfo()
+	if !ok || bi.Main.Path == "" {
+		t.Fatal("the test binary carries no main module path")
+	}
+	return bi.Main.Path
+}
 
 // sources are the keeper's own non-test files, parsed.
 func sources(t *testing.T) map[string]*ast.File {
@@ -64,17 +70,18 @@ func selected(f ast.Node, x string) []string {
 // import, reaches an HTTP or TLS client; cli is the exception, since it pulls in the attach's
 // guest check, and the keeper uses its types alone: it calls no cli function.
 func TestNoNetwork(t *testing.T) {
+	w := importWalk{module: modulePath(t)}
+	w.cli = w.module + "/internal/teamchat/member/cli"
 	for _, tags := range [][]string{nil, {"tuwunel", "busfailpoints"}} {
 		seen := map[string]bool{}
-		for _, bad := range forbiddenImports(t, tags, seen, module+"/internal/teamchat/member/keeper", ".") {
+		for _, bad := range w.forbiddenImports(t, tags, seen, w.module+"/internal/teamchat/member/keeper") {
 			t.Errorf("tags %v: %s", tags, bad)
 		}
-		if !seen[module+"/internal/teamchat/member/wire"] {
+		if !seen[w.module+"/internal/teamchat/member/wire"] {
 			t.Fatal("the import walk missed the wire package")
 		}
 	}
-	guest := module + "/internal/teamchat/member/guest"
-	if len(forbiddenImports(t, nil, map[string]bool{}, guest, moduleRoot+"/internal/teamchat/member/guest")) == 0 {
+	if len(w.forbiddenImports(t, nil, map[string]bool{}, w.module+"/internal/teamchat/member/guest")) == 0 {
 		t.Fatal("the walk cannot see the guest check's client, so it proves nothing")
 	}
 	for name, f := range sources(t) {
@@ -84,9 +91,16 @@ func TestNoNetwork(t *testing.T) {
 	}
 }
 
+// importWalk follows the imports of module's packages, each found by its import path through
+// the go command's module lookup (never a path relative to this directory), the cli package
+// apart.
+type importWalk struct {
+	module, cli string
+}
+
 // forbiddenImports is each HTTP or TLS client import of path, or of a module package it
 // imports (cli apart), built with tags.
-func forbiddenImports(t *testing.T, tags []string, seen map[string]bool, path, dir string) []string {
+func (w importWalk) forbiddenImports(t *testing.T, tags []string, seen map[string]bool, path string) []string {
 	t.Helper()
 	if seen[path] {
 		return nil
@@ -94,15 +108,15 @@ func forbiddenImports(t *testing.T, tags []string, seen map[string]bool, path, d
 	seen[path] = true
 	ctx := build.Default
 	ctx.BuildTags = tags
-	pkg, err := ctx.ImportDir(dir, 0)
+	pkg, err := ctx.Import(path, ".", 0)
 	mustDo(t, err)
 	var out []string
 	for _, imp := range pkg.Imports {
 		if slices.ContainsFunc(forbidden, func(f string) bool { return imp == f || strings.HasPrefix(imp, f+"/") }) {
 			out = append(out, path+" imports "+imp)
 		}
-		if rest, ok := strings.CutPrefix(imp, module+"/"); ok && imp != cliPath {
-			out = append(out, forbiddenImports(t, tags, seen, imp, moduleRoot+"/"+rest)...)
+		if strings.HasPrefix(imp, w.module+"/") && imp != w.cli {
+			out = append(out, w.forbiddenImports(t, tags, seen, imp)...)
 		}
 	}
 	return out
@@ -197,7 +211,7 @@ func (k *keeper) leak() { k.logf("%v", k.token) }`, 0)
 	if len(tokenWrites(bad)) != 1 {
 		t.Fatal("the scan misses a logged token")
 	}
-	const secret = "tok-0123456789abcdef"
+	const secret = "tok-SECRET-fake-0000"
 	m := wire.Msg{Kind: wire.KindToken, Token: &wire.Token{Token: secret}}
 	if strings.Contains(fmt.Sprint(m), secret) || strings.Contains(fmt.Sprintf("%+v", m), secret) {
 		t.Fatal("a token message prints its token")

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // findWorld is a guest whose user `agent` has bash as its login shell in passwd, and claude and
@@ -152,6 +152,14 @@ func TestFindRefusals(t *testing.T) {
 			}
 			w.answer(shellAnswer(dir, ""))
 		}, "executable file"},
+		"a claude that cannot be looked at": {func(t *testing.T, w *findWorld) {
+			t.Helper()
+			w.answer(shellAnswer(filepath.Join(loopDir(t, w.home), "claude"), ""))
+		}, "could not be looked at"},
+		"a login shell that cannot be looked at": {func(t *testing.T, w *findWorld) {
+			t.Helper()
+			w.writePasswd(t, filepath.Join(loopDir(t, w.home), "bash"))
+		}, "could not be looked at"},
 		"no markers": {func(t *testing.T, w *findWorld) {
 			t.Helper()
 			w.answer("bash: no job control\n")

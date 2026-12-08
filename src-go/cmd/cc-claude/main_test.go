@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccclaude"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 func TestRunDispatchesThroughTheApp(t *testing.T) {
@@ -13,6 +13,7 @@ func TestRunDispatchesThroughTheApp(t *testing.T) {
 	app := ccclaude.NewApp()
 	app.Execer = fake
 	app.Getenv = func(string) string { return "" }
+	app.Interactive = func() bool { return false }
 	if code := run(app, []string{"--resume", "x"}); code != term.ExitOK {
 		t.Fatalf("exit %d", code)
 	}

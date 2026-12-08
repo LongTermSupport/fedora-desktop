@@ -215,10 +215,49 @@ func TestMembershipAndRecovery(t *testing.T) {
 	}
 }
 
+// Issue 74: the open work is a head, a line per row up to the cap, oldest first, with each
+// clause the row has, an overdue mark from now, and a tail naming how many more and where.
+func TestWorkLines(t *testing.T) {
+	a := team(t, "alpha")
+	past, future := int64(1764590400000), int64(1764597600000) // 12:00 and 14:00 UTC, 1 Dec 2025
+	now := int64(1764594000000)
+	rows := []WorkRow{
+		{ID: "W1", Status: state.WorkWaiting, What: "land the ledger", Owner: "repo.2+desk.podman", WaitsOn: "CI", NextCheckMS: &past},
+		{ID: "W2", Status: state.WorkOpen, What: strings.Repeat("y", 200), NextCheckMS: &future},
+		{ID: "W3", Status: state.WorkBlocked, What: "third"},
+	}
+	got := Work(a, rows, now, 2)
+	want := []string{
+		"teamchat: team alpha: your open work (3), from teamchat work list --team alpha; it outlives compaction, so trust it over any summary, and keep it current with its add, update and done:",
+		"- W1 [waiting] land the ledger; owner repo.2+desk.podman; waits on CI; next check 2025-12-01T12:00Z, overdue",
+		"- W2 [open] " + strings.Repeat("y", maxWorkShown) + "...; next check 2025-12-01T14:00Z",
+		"1 more: teamchat work list --team alpha",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if Work(a, nil, now, 2) != nil {
+		t.Fatal("an empty ledger has lines")
+	}
+	if l := Work(a, rows[2:], now, 2); len(l) != 2 || l[1] != "- W3 [blocked] third" {
+		t.Fatalf("one row: %q", l)
+	}
+	bad := []WorkRow{{ID: "SECRET", Status: "SECRET", What: "a\nb", Owner: "\x1b[31m"}}
+	if l := strings.Join(Work(a, bad, now, 2), "\n"); strings.Contains(l, "SECRET") || strings.Contains(l, "\x1b") || strings.Count(l, "\n") != 1 {
+		t.Fatalf("a row out of its grammar is shown: %q", l)
+	}
+	if got := WorkUnread(a, "schema"); got != "teamchat: team alpha: your work ledger could not be read (schema); run teamchat work list --team alpha and tell a human" {
+		t.Fatalf("WorkUnread = %q", got)
+	}
+	if got := WorkUnread(a, "SECRET VALUE"); strings.Contains(got, "SECRET") {
+		t.Fatalf("WorkUnread quotes its code: %q", got)
+	}
+}
+
 // Every output is lines with no control character, and every teamchat command a text names
 // is one the CLI parses (B 2.8: hook texts name commands in B's form).
 func TestAllIsClean(t *testing.T) {
-	commandRE := regexp.MustCompile(`teamchat (recv|wait|status|ask-human|questions|report)( --team [a-z0-9-]+)?`)
+	commandRE := regexp.MustCompile(`teamchat (recv|wait|status|ask-human|questions|report|work list)( --team [a-z0-9-]+)?`)
 	for _, text := range All() {
 		if text == "" {
 			t.Fatal("an empty sample")
@@ -248,7 +287,7 @@ func TestAllCoversEveryTemplate(t *testing.T) {
 			}
 		}
 	}
-	if len(templates) != 24 || len(All()) != 20 {
+	if len(templates) != 32 || len(All()) != 22 {
 		t.Fatalf("%d templates, %d samples", len(templates), len(All()))
 	}
 }

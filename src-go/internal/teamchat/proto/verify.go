@@ -50,11 +50,9 @@ func VerifySide(purpose, roomID string, state []StateEvent, r Roster, a Anchors)
 	fail := func(check string) error { return &TrustError{Purpose: purpose, Check: check} }
 	join := Obj(M("join_rule", Str("invite")))
 	switch purpose {
-	case PurposeReports:
-		join = Obj(M("join_rule", Str("restricted")), M("allow", Arr(Obj(
-			M("type", Str("m.room_membership")), M("room_id", Str(a.MainRoom)),
-		))))
-		if r.Rooms.Reports != roomID {
+	case PurposeReports, PurposeMeta:
+		join = throughMain(a.MainRoom)
+		if r.Rooms.ID(purpose) != roomID {
 			return fail("roster")
 		}
 	case PurposeQuestions:
@@ -192,7 +190,7 @@ func Invite(roomID, inviter, createSender string, a Anchors, roster *Roster) Inv
 			return InviteAccept
 		}
 		return InviteReject
-	case roomID == roster.Rooms.Reports:
+	case roomID == roster.Rooms.Reports || roomID == roster.Rooms.Meta && roster.Rooms.Meta != "":
 		return InviteReject
 	}
 	return InvitePending

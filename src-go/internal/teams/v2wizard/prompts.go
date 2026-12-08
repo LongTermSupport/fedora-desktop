@@ -5,7 +5,7 @@ import (
 	"strconv"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // KitPrompts asks through the ccy-teams kit: gum for a line and a yes or no, the picker for a

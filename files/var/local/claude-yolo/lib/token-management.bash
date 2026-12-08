@@ -67,6 +67,10 @@
 #                  BSH-09 (tokens passed by env NAME, never in container argv),
 #                  CCY-06 (byte-range message matches the 90-120 accepted range)
 
+# ccy_read, the launcher's one prompt read: it ends the launch at the end of input.
+# shellcheck source-path=SCRIPTDIR source=prompt-read.bash
+source "$(dirname "${BASH_SOURCE[0]}")/prompt-read.bash"
+
 # Returns expiry_date string wrapped in ANSI color based on days remaining
 # Args: $1 = expiry_date (YYYY-MM-DD)
 # Outputs: colored string (or plain if terminal doesn't support colors)
@@ -756,16 +760,11 @@ create_token() {
         echo "Renewing token: $token_name"
     else
         while true; do
-            read -r -p "Enter a name for this token (e.g., 'personal', 'work', 'default'): " token_name
+            ccy_read token_name "Enter a name for this token (e.g., 'personal', 'work', 'default'): "
 
-            if [ -z "$token_name" ]; then
-                print_error "Token name cannot be empty"
-                continue
-            fi
-
-            # Validate token name (alphanumeric, dash, underscore only)
+            # Validate token name (alphanumeric, dash, underscore only; never empty)
             if ! [[ "$token_name" =~ ^[a-zA-Z0-9_-]+$ ]]; then
-                print_error "Token name must contain only letters, numbers, dashes, and underscores"
+                print_error "Token name must not be empty, and must contain only letters, numbers, dashes, and underscores"
                 continue
             fi
 
@@ -1025,7 +1024,8 @@ create_token() {
 # Args: $1 = token_dir
 #       $2 = mode: "container" (default, ccy) or "host" (cc)
 # Sets: SELECTED_TOKEN global variable
-#       - container mode: path to chosen token file (or "" if create/renew picked)
+#       - container mode: path to the token chosen or made by a create/renew ("" if that was
+#         cancelled, or only recorded in CCY_TOKEN_REQUEST because CCY_GITHUB_STEP_DONE is unset)
 #       - host mode: path to chosen token file, OR "" if Desktop fallback picked
 # Returns: 0 on selection (or container-mode create/renew), and in host mode
 #            when a genuinely empty pool short-circuits to Desktop
@@ -1282,46 +1282,40 @@ select_token() {
             return 0
         fi
 
-        # Container mode: renew selections (r1, r2, etc.)
+        # Container mode: renew an expired token (r1, r2, etc.) or create one (0)
+        local renew_name=""
         if [ "$mode" = "container" ] && [[ "$selection" =~ ^r([0-9]+)$ ]]; then
             local renew_idx="${BASH_REMATCH[1]}"
-            if [ "$renew_idx" -ge 1 ] && [ "$renew_idx" -le ${#expired_names[@]} ] 2>/dev/null; then
-                local renew_name="${expired_names[$((renew_idx-1))]}"
-                echo "Renewing expired token: $renew_name"
-                echo ""
-                # shellcheck disable=SC2153
-                create_token "$token_dir" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$renew_name"
-                # BSH-05: hand the freshly created token back to the caller so the
-                # launch continues seamlessly. Empty when the user cancelled the
-                # renew — the caller detects that and exits with guidance.
-                SELECTED_TOKEN="$CREATED_TOKEN_FILE"
-                # Usage is per account: a renewed token of a used-up account stops here.
-                [ -z "$SELECTED_TOKEN" ] || ccy_token_usable -- "$SELECTED_TOKEN" || exit 1
-                # shellcheck disable=SC2317
-                return 0
-            else
-                echo "Invalid renew selection: $selection"
-                echo ""
+            if ! [ "$renew_idx" -ge 1 ] || ! [ "$renew_idx" -le ${#expired_names[@]} ]; then
+                printf 'Invalid renew selection: %s\n\n' "$selection"
                 invalid_attempts=$((invalid_attempts + 1))
                 continue
             fi
+            renew_name="${expired_names[$((renew_idx-1))]}"
+            printf 'Renewing expired token: %s\n\n' "$renew_name"
         fi
-
-        # Container mode: create new token
-        if [ "$mode" = "container" ] && [ "$selection" = "0" ]; then
-            # shellcheck disable=SC2153
-            create_token "$token_dir" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
-            # BSH-05: see the renew branch above — propagate the new token path
-            # (or empty on cancel) so the caller can launch or exit cleanly.
+        if [ "$mode" = "container" ] && { [ -n "$renew_name" ] || [ "$selection" = "0" ]; }; then
+            # Making a token runs a container that needs the GitHub token, set at the launch's
+            # SSH/GitHub step. A menu shown before that step (Quick Launch's summary) records
+            # the request in CCY_TOKEN_REQUEST (the name to renew, or +new) and returns with no
+            # token; the launcher makes it after that step and launches with it.
+            if [ "${CCY_GITHUB_STEP_DONE:-}" != true ]; then
+                SELECTED_TOKEN="" CCY_TOKEN_REQUEST="${renew_name:-+new}"
+                echo "Token ${CCY_TOKEN_REQUEST/#+new/new}: made after the SSH and GitHub step, and the launch goes on with it."
+                return 0
+            fi
+            # BSH-05: the new token goes back to the caller, so the launch goes on with it;
+            # empty when the person cancelled, and the caller exits with guidance.
+            create_token "$token_dir" "${GH_TOKEN:-}" "${IMAGE_NAME:-}" "ccy" "$renew_name"
             SELECTED_TOKEN="$CREATED_TOKEN_FILE"
+            # Usage is per account: a new token of a used-up account stops here.
             [ -z "$SELECTED_TOKEN" ] || ccy_token_usable -- "$SELECTED_TOKEN" || exit 1
-            # shellcheck disable=SC2317
             return 0
         fi
 
         # Numeric selection: pick a valid token
         if [ "$selection" -ge 1 ] && [ "$selection" -le ${#valid_tokens[@]} ] 2>/dev/null; then
-            SELECTED_TOKEN="${valid_tokens[$((selection-1))]}"
+            SELECTED_TOKEN="${valid_tokens[$((selection-1))]}" CCY_TOKEN_REQUEST=""
             # ccy only (cc's host mode is not gated): a token with no usage left is refused,
             # said why, and the menu redrawn with its mark (lib/token-usable.bash).
             if [ "$mode" = container ] && ! ccy_token_usable -- "$SELECTED_TOKEN"; then
@@ -1554,7 +1548,7 @@ export_tokens_interactive() {
 
     local selections
     while true; do
-        read -r -p "Select tokens to export [1-${#valid_tokens[@]}, space-separated, or a]: " selections
+        ccy_read selections "Select tokens to export [1-${#valid_tokens[@]}, space-separated, or a]: "
         echo "" >&2
 
         if [ -z "$selections" ]; then

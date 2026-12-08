@@ -12,13 +12,13 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // fakeHolder is the seat store the exit is given: its holdings, and every call made of it.
@@ -64,8 +64,12 @@ type verbsWorld struct {
 	systems  map[string]string
 	initArgs []string
 	forgot   []string
-	synced   []string
-	syncedBy []string
+	// recorded is each host session's record given its seats ("<session> <seats>"); recordErr
+	// is the fake RecordSeats' failure.
+	recorded  []string
+	recordErr error
+	synced    []string
+	syncedBy  []string
 	// forgotBeforeSync is how many records were forgotten when the seats were last synced.
 	forgotBeforeSync int
 	// runDir is where a host session ran (cc-run's working directory): the checkout unless set.
@@ -148,6 +152,10 @@ func newVerbs(t *testing.T) *verbsWorld {
 			return nil
 		},
 		SyncSeats: w.syncSeats,
+		RecordSeats: func(session, seats string) error {
+			w.recorded = append(w.recorded, session+" "+seats)
+			return w.recordErr
+		},
 	}
 	w.runDir = checkout
 	w.verbs.SyncHostSeats = w.syncHostSeats(t, checkout)

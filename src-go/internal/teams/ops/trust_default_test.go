@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/config"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // A play runs under Ansible with the user's sudo, so a path the environment supplies must not

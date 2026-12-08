@@ -13,13 +13,13 @@ import (
 	"syscall"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/agentbus"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/matrixclients"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // exitConfig is the launcher's code for a state that stops the launch (agent-bus's own 78).
@@ -73,7 +73,12 @@ func (c *Chooser) consent(ctx context.Context, memberType string, refs []string)
 			"start cc --teams once from a terminal, and no seat has been made.")
 		return exitConfig
 	}
-	if _, lookErr := c.Host.LookPath("gum"); lookErr != nil {
+	haveGum, lookErr := c.hasTool("gum")
+	if lookErr != nil {
+		c.say("ccy-teams: " + lookErr.Error())
+		return exitConfig
+	}
+	if !haveGum {
 		c.say("ccy-teams: gum is needed to ask you this, and it is not installed: run play-claude-yolo.yml.")
 		return exitConfig
 	}

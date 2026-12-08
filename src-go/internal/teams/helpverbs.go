@@ -11,7 +11,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatmodel"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatsweep"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/sessionname"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // topVerbs is every subcommand run accepts besides the picker, --list, --graph and --help: the
@@ -62,7 +62,7 @@ func (a *App) internalRoutes() []route {
 		}},
 		{"claim-container-name", func(ctx context.Context, rest []string) term.ExitCode { return a.ContainerName.Run(ctx, rest) }},
 		{"go-cache", func(ctx context.Context, rest []string) term.ExitCode { return a.GoCache.Run(ctx, rest) }},
-		{"project-mounts", func(_ context.Context, rest []string) term.ExitCode { return a.Pin.ProjectMounts(rest) }},
+		{"project-mounts", func(ctx context.Context, rest []string) term.ExitCode { return a.Pin.ProjectMounts(ctx, rest) }},
 		{verbCheckoutPin, a.checkoutPin},
 		{"session-name", func(ctx context.Context, rest []string) term.ExitCode {
 			return sessionname.Command{
@@ -82,6 +82,7 @@ func (a *App) checkoutPinRoutes() []route {
 	return []route{
 		{string(checkoutpin.KindCompose), func(ctx context.Context, rest []string) term.ExitCode { return a.Pin.Compose(ctx, rest) }},
 		{"compose-files", func(_ context.Context, rest []string) term.ExitCode { return a.Pin.ComposeFiles(rest) }},
+		{"tell", a.Pin.TellVerb},
 	}
 }
 

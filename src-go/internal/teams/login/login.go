@@ -18,16 +18,16 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/agentbus"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/playlock"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/ops"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamsystemd"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // Login is the Matrix client and password flows. Every dependency is a field so a test stands in for
@@ -37,7 +37,7 @@ type Login struct {
 	Board   *board.Collector
 	Ops     *ops.Ops
 	Bus     *agentbus.Client
-	Systemd *systemd.Systemd
+	Systemd *teamsystemd.Systemd
 	Declare *declare.Client
 	Runner  execx.Runner // wl-copy, wl-paste
 	Getenv  func(string) string
@@ -190,10 +190,10 @@ func (l *Login) LaunchTeam(ctx context.Context, team string, c ops.Client) error
 // launch is LaunchTeam for the launcher desktop names.
 func (l *Login) launch(ctx context.Context, team string, c ops.Client, desktop string) error {
 	log := filepath.Join(l.StateDir, c.Key+"-"+team+".log")
-	err := l.Systemd.LaunchClient(ctx, systemd.Launch{
+	err := l.Systemd.LaunchClient(ctx, teamsystemd.Launch{
 		Team: team, Client: c.Name, Desktop: desktop, PID: os.Getpid(), Log: log,
 	})
-	if launchErr, ok := errors.AsType[*systemd.LaunchError](err); ok {
+	if launchErr, ok := errors.AsType[*teamsystemd.LaunchError](err); ok {
 		l.Kit.Term.PrintError(c.Name + " did not start; its messages are in " + l.Kit.Abbrev(launchErr.Log) + ":")
 		if launchErr.Tail != "" {
 			l.Kit.Tell(launchErr.Tail)
@@ -694,14 +694,8 @@ func (l *Login) offerCopy(ctx context.Context, h ui.Heading, name, password stri
 	if l.Getenv("WAYLAND_DISPLAY") == "" {
 		return nil
 	}
-	if !l.Kit.HasTool("wl-copy") {
-		l.Kit.Term.PrintError("wl-copy is not installed, so the password cannot be put on the clipboard; copy it from above. " +
-			"playbooks/imports/play-claude-yolo.yml installs wl-clipboard.")
-		return nil
-	}
-	if !l.Kit.HasTool("wl-paste") {
-		l.Kit.Term.PrintError("wl-paste is not installed, so a copied password could not be cleared from the clipboard; copy it from above. " +
-			"playbooks/imports/play-claude-yolo.yml installs wl-clipboard.")
+	if problem := l.clipboardToolProblem(); problem != "" {
+		l.Kit.Term.PrintError(problem)
 		return nil
 	}
 	kept, keptErr := l.clipboardHistory(ctx)
@@ -731,6 +725,28 @@ func (l *Login) offerCopy(ctx context.Context, h ui.Heading, name, password stri
 	l.copied = password
 	l.Kit.Tell("The password is on the clipboard.")
 	return nil
+}
+
+// clipboardToolProblem is why the password cannot be offered for the clipboard for want of a
+// tool (wl-copy to put it there, wl-paste to read it back and clear it), or "" when both are
+// there. A tool that could not be looked for is said so, never as not installed.
+func (l *Login) clipboardToolProblem() string {
+	const install = "playbooks/imports/play-claude-yolo.yml installs wl-clipboard."
+	have, err := l.Kit.HasTool("wl-copy")
+	if err != nil {
+		return err.Error() + ", so the password is not offered for the clipboard; copy it from above."
+	}
+	if !have {
+		return "wl-copy is not installed, so the password cannot be put on the clipboard; copy it from above. " + install
+	}
+	have, err = l.Kit.HasTool("wl-paste")
+	if err != nil {
+		return err.Error() + ", so the password is not offered for the clipboard; copy it from above."
+	}
+	if !have {
+		return "wl-paste is not installed, so a copied password could not be cleared from the clipboard; copy it from above. " + install
+	}
+	return ""
 }
 
 // pasteWait is how long SettleClipboard waits for the Enter that says the password was pasted;
@@ -775,9 +791,14 @@ const (
 )
 
 // clipboardHistory is whether GNOME Shell's enabled extensions include Clipboard Indicator,
-// and, when that could not be read, why. With no gsettings there is no GNOME Shell, so it is off.
+// and, when that could not be read, why. With no gsettings there is no GNOME Shell, so it is off;
+// a failed look for gsettings is unknown.
 func (l *Login) clipboardHistory(ctx context.Context) (history, error) {
-	if !l.Kit.HasTool("gsettings") {
+	haveSettings, lookErr := l.Kit.HasTool("gsettings")
+	if lookErr != nil {
+		return historyUnknown, lookErr
+	}
+	if !haveSettings {
 		return historyOff, nil
 	}
 	res, err := l.Runner.Run(ctx, execx.Cmd{

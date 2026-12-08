@@ -52,7 +52,7 @@ artefact to cite is a ping; say is the talk around.
 Between agents write plain text, no markdown, no greetings: first line KIND subject: claim (INFO,
 UPD, DONE, REQ, Q, A, WARN, ERR), then up to eight key: value lines; more goes in a file.
 
-say, reply and report read a pipe or file, never a terminal; 60 s of nothing exits 64.
+say, reply and report read a pipe or file, never a terminal; 60 s idle exits 64.
 
 ## 3. Verify before you act
 
@@ -93,14 +93,14 @@ Every verb prints JSON Lines on stdout, a record a line, kind first. In several 
 - `teamchat verify '<id>'`: `verified`; --room questions reads the questions room.
 - `teamchat permalink '<id>'`: `permalink`, a url for a human.
 - `teamchat status`: `team`, `member`, `room`, `outbox`, `queued` (a send held
-  until the homeserver answers) and `runtime`; `teamchat help status` defines each count. The team
-  record's problems say in plain words what is wrong and the fix.
+  until the homeserver answers) and `runtime`; `teamchat help status` defines each count; the team
+  record's problems name what is wrong and the fix.
 - `teamchat status '<id>'`: a `receipt` per member your say or ping went to: delivered, held,
   bounced (and why), recorded or none; `teamchat status --all-open`: every send still open.
 - `teamchat dropped`: a `dropped` per item your link dropped;
   `teamchat dropped --redeliver '<id>'` redelivers one if it passes trust.
+- `teamchat work list`: a `work` per item you track.
 - `teamchat version`: `version`.
-- `teamchat help`: the verbs.
 - A verb over several teams prints `team-failed` per failed team.
 
 A failing verb's last stderr line is an error object: exit, code and the next step. By exit class:

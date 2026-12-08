@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // cmdVerify checks a bridge response's signature under the host-only key: the only place one
@@ -29,8 +29,8 @@ func (c *cli) cmdVerify(ctx context.Context, args []string) error {
 		return ctxErr(ctx, failf("systemd-escape could not name %s: %v", checkout, err))
 	}
 	key := filepath.Join(c.env.Home, ".config", "vmtest-bridge", slug, "response.key")
-	if !readable(key) {
-		return failf("no bridge signing key at %s; re-run %s", key, playName)
+	if err := requireFile(key, "no bridge signing key at "+key+"; re-run "+playName); err != nil {
+		return err
 	}
 	_, err = c.helper(ctx, helperCall{
 		module: "verify_response", stdout: c.env.Stdout,

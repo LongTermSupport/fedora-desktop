@@ -85,18 +85,32 @@ func wantBase(t *testing.T, dir, want string) {
 	}
 }
 
-// The real git: outside a merge the base is HEAD; F44 merged into the work branch, and the work
-// branch merged onto F44, are both judged against F44's tip.
+// The real git (issue #570): outside a merge the base is the commit the branch shares with F44, the
+// tip once the branch holds it; F44 merged into the work branch, and the work branch merged onto
+// F44, are both judged against F44's tip.
 func TestRealGitNamesTheProtectedParent(t *testing.T) {
 	w := newWorld(t)
 	git(t, w.repo, "switch", "-q", "work")
-	wantBase(t, w.repo, "HEAD")
+	wantBase(t, w.repo, git(t, w.repo, "merge-base", "work", "origin/F44"))
 	git(t, w.repo, "merge", "--no-commit", "--no-ff", "-q", "origin/F44")
 	wantBase(t, w.repo, w.f44)
 	git(t, w.repo, "merge", "--abort")
 	git(t, w.repo, "switch", "-q", "--detach", "origin/F44")
 	git(t, w.repo, "merge", "--no-commit", "--no-ff", "-q", w.work)
 	wantBase(t, w.repo, w.f44)
+}
+
+// A second commit on a branch built on F44's tip is still judged against that tip, not against the
+// branch's own first commit; a branch with no commit in common with F44 has only HEAD.
+func TestRealGitABranchOnTheTipIsJudgedAgainstTheTip(t *testing.T) {
+	w := newWorld(t)
+	git(t, w.repo, "switch", "-q", "-c", "topic", "origin/F44")
+	commit(t, w.repo, "first")
+	commit(t, w.repo, "second")
+	wantBase(t, w.repo, w.f44)
+	git(t, w.repo, "switch", "-q", "--orphan", "stranger")
+	commit(t, w.repo, "unrelated")
+	wantBase(t, w.repo, "HEAD")
 }
 
 // Two work branches merged: no parent is on F44, so no base is owed.

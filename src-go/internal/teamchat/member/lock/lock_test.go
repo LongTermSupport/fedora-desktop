@@ -14,8 +14,8 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/homefs"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reexec"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/testfiles"
+	"github.com/LongTermSupport/lts-agentic-go-kit/reexec"
 )
 
 var helpers = reexec.Helpers{
@@ -165,6 +165,32 @@ func acquirers(w *world) map[string]struct {
 			}
 			return h.Release, nil
 		}},
+		"work": {w.seat.WorkLock(), func(t *testing.T) (func() error, error) {
+			t.Helper()
+			l, err := TakeWork(t.Context(), w.clock, w.root, w.seat)
+			if err != nil {
+				return nil, err
+			}
+			return l.Release, nil
+		}},
+	}
+}
+
+// Issue 74: the work lock is the seat's own, beside its seat lock, so a run of teamchat work
+// takes it while the session's link holds the seat; a second take is busy, and a release frees it.
+func TestTheWorkLockIsHeldBesideTheSeat(t *testing.T) {
+	w := newWorld(t)
+	s, err := w.keeper(t).TakeSeat(t.Context(), w.root, w.seat)
+	check(t, err)
+	defer func() { check(t, s.Close()) }()
+	l, err := TakeWork(t.Context(), w.clock, w.root, w.seat)
+	check(t, err)
+	if _, err = TakeWork(t.Context(), w.clock, w.root, w.seat); !errors.Is(err, ErrBusy) {
+		t.Fatalf("a second work lock: %v", err)
+	}
+	check(t, l.Release())
+	if err = l.Release(); !errors.Is(err, ErrReleased) {
+		t.Errorf("released twice: %v", err)
 	}
 }
 
