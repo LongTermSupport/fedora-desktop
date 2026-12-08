@@ -2,7 +2,7 @@
 // top-level teamchat_teams, teamchat_lxc_members and teamchat_element_teams blocks (the last only
 // so a team taken down can lose its entry), edited as entries (one added,
 // changed or removed) and put back into the file's text (Plan 00282 Task 2.6, DESIGN-v2-C-host.md
-// 3.8). It owns no YAML text editor: internal/hostvars gives the block replace, the other keys'
+// 3.8). It owns no YAML text editor: the kit's hostvars gives the block replace, the other keys'
 // comparison and the atomic write that keeps the file's mode, the same discipline vault-list and
 // setup-rclone use.
 //

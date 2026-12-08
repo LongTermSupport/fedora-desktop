@@ -21,7 +21,7 @@ import (
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
-// Sudo is the part of internal/sudo the verbs use: the credential made ready on the terminal, then
+// Sudo is the part of the kit's sudo the verbs use: the credential made ready on the terminal, then
 // one root command whose streams come back unprinted.
 type Sudo interface {
 	Ready(ctx context.Context, why string) error

@@ -100,7 +100,7 @@ type Issuer interface {
 	List(ctx context.Context, team paths.TeamID, pre proto.Prefix) ([]byte, error)
 }
 
-// Sudo is the part of internal/sudo SudoIssuer uses: the credential made ready on the terminal,
+// Sudo is the part of the kit's sudo SudoIssuer uses: the credential made ready on the terminal,
 // then one root command whose streams come back unprinted.
 type Sudo interface {
 	Ready(ctx context.Context, why string) error

@@ -11,7 +11,7 @@
 #   ./vault.bash get name            (vault.bash pipes into this)
 #   gh auth token | scripts/secret-screen.bash
 #
-# The Go twin is term.SecretScreen (src-go/internal/term); ccy, deployed without this checkout,
+# The Go twin is term.SecretScreen (the Go kit's term package); ccy, deployed without this checkout,
 # uses `claude-yolo --secret-screen`, and Python the show_secret of helpers/alt_screen.py.
 
 set -euo pipefail

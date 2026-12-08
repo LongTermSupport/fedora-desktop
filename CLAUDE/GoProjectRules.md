@@ -182,7 +182,9 @@ assignment to `.Name`; test files are exempt, a test spells out the argv it expe
   `lxc-*` tools by `internal/lxcfreeze` (`lxc-ls`, `lxc-info` and `lxc-attach` also by
   `internal/teamchat/host/lxc/lxccmd`, teamchat-admin's as root, which may not link
   lxcfreeze's TUI or sudo), and `nmcli` by `internal/lxcfreeze` (inside a
-  container) and `internal/ftpcamera` (the hotspot). Any other program (`wl-copy`, `gh`, `id`, `tput`, `systemd-escape`,
+  container) and `internal/ftpcamera` (the hotspot). An owner that is a kit unit (`sudo`, `ui`,
+  `systemd`, `gitx`, ...) lives in lts-agentic-go-kit now; the table keeps its `internal/<pkg>`
+  name and the rule matches it at its kit home (`kitHomes` in `qa/rules/table.go`). Any other program (`wl-copy`, `gh`, `id`, `tput`, `systemd-escape`,
   `python3`, ...) is unowned and free. The owner's own program is trusted: what the owner puts
   after it is not examined here, except behind `lxc-attach`, a wrapper that stays judged even for
   its owner (`lxc-attach -n X -- prog` is judged as `prog`, so `nmcli` is lxcfreeze's and `git`
@@ -237,7 +239,7 @@ assignment to `.Name`; test files are exempt, a test spells out the argv it expe
   interface; the flags and arguments an owner uses (below).
 
 What the owners do with their program is held by their own tests, not by this rule: `sudo -n` is
-asserted in `internal/sudo`'s tests (`TestAsRootRunsSudoN`, `TestRunAfterReadyUsesSudoN`; the
+asserted in the tests of the kit's `sudo` (lts-agentic-go-kit) (`TestAsRootRunsSudoN`, `TestRunAfterReadyUsesSudoN`; the
 `Ready` probe is `-n -v`, and only its prompt, `-v`, omits `-n`, deliberately). No analyzer checks it, and the tmux argument forms by `project_tmux_targets`.
 
 ### project_tmux_targets
@@ -484,7 +486,7 @@ a stop missed on one path leaks it for the life of the process with what it hold
   test's writer awaited.
 - Not caught: an end signalled and never awaited, or awaited on only some of the owner's paths;
   `time.AfterFunc` and `context.AfterFunc` callbacks. The run-time half answers for the
-  goroutines the tests run: `internal/leakcheck` (`Tests` in a TestMain, `Check` in a
+  goroutines the tests run: the kit's `testkit/leakcheck` (`Tests` in a TestMain, `Check` in a
   test) fails a test or a binary that leaves a goroutine running.
 - Next wider rule, not built: every goroutine's end awaited on every path of its owner. Which
   function owns a goroutine, and whether each of its paths reaches the wait, is a question of
@@ -2231,8 +2233,8 @@ a change to `internal/teamchat/reexec`. Both passed every `qa-all`.
 `os.Args[0]` or `testfiles.Executable`: a comparison with `==` or `!=` of `""` with an expression
 whose last selector is `Stderr`, or `string(...)` of one.
 
-**How to fix a violation.** Read the stderr through `testchild.Stderr` (`src-go/internal/testchild`;
-the QA module's twin is `qa/internal/testchild`), which takes out that whole line and nothing
+**How to fix a violation.** Read the stderr through `testchild.Stderr` (the kit module's
+`testkit/testchild`, `github.com/LongTermSupport/lts-agentic-go-kit`; the QA module's twin is `qa/internal/testchild`), which takes out that whole line and nothing
 else.
 
 - Red, fixtures: `testdata/src/fix/internal/selfchild` (`os.Executable`; a field, `string(...)`
@@ -5459,6 +5461,12 @@ A known edge is excused only by its row in `repoBoundaryEdges` (same file), nami
 task that cuts it. `TestRepoBoundaryRatchetIsLive` fails a row whose edge is gone (no file of the
 package, of any build tag, imports it) or that the rule would not report, so the ratchet only
 shrinks; `TestRepoGroupRowsExist` fails a row naming no directory.
+
+**Once a group has left.** Kit left in Task 2.6: its trees are gone, so it has no rows, and an
+import of the kit module is outside src-go and never judged. Nothing is lost: kit is the bottom
+of the order, so any group may import it, and a kit package cannot import a fedora-desktop one,
+because every package src-go can be imported by is `internal/`, which Go refuses to another
+module. The `groupKit` value stays, for the rule's fixtures.
 
 **Not caught.** A coupling that is not an import: a path into this repository's tree, a play run
 from the checkout, a value a play owns, a build flag (INVENTORY.md lists
