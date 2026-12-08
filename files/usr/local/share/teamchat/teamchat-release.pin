@@ -1,6 +1,6 @@
 # teamchat, the agent team bus v2's programs (Plan 00270 Task 3.3): the release
 # play-teamchat.yml installs, teamchat and teamchat-admin for each architecture.
-# @see https://github.com/LongTermSupport/lts-agentic-teamchat/releases/tag/v0.1.2
+# @see https://github.com/LongTermSupport/lts-agentic-teamchat/releases/tag/v0.1.3
 #
 # The play downloads each binary for the target's architecture and refuses it unless its sha256
 # is the one below; these reviewed pins are the integrity proof, so nothing about trust is read
@@ -10,10 +10,10 @@
 # commit's tree, which names their files and the member kit's directory on the host). A version
 # bump changes every line below. The play reads this file as YAML on the controller.
 # Tracked by scripts/check-pinned-versions.bash through vars/version-pins.yml.
-teamchat_version: v0.1.2
-teamchat_source_digest: 53f512cffbaa0d91d9c1d62de1a3cc1e4188a303
+teamchat_version: v0.1.3
+teamchat_source_digest: 40b2c25cd4f5b78c161286b2f480a5d12e9c7cb3
 teamchat_sha256:
-  teamchat-admin-linux-amd64: d4cbc5894042a4d370437cd0d7c44db9b3822adb79cd54599f89731ab0417277
-  teamchat-admin-linux-arm64: dc6ec2cdce9f2192d5ecbaaad039f0a4a1c42f37997c5c32adbedbb553f5e7e6
-  teamchat-linux-amd64: 79fb24f83ecff27cc5184f311853026afa2bc29bdc78c2046ab7dbccfa9afc3b
-  teamchat-linux-arm64: 503afeb9a6db6486bf8b01d2a2829cbca8b4f0ab85129f5b61f0d9f11bf621e7
+  teamchat-admin-linux-amd64: 82aa6ca7fd3563bfd07471b0992f9fb1ada92e28a9dd8f7125aae489cc02643b
+  teamchat-admin-linux-arm64: b23c313e37ed7c0c584b5faed8fc91fc56738f2cd89c9549132e7a411e25899e
+  teamchat-linux-amd64: e195eb48a615fc0b7ad71fbf6ee0c6d0ea24fd02a97a7fc4ee7a3fea2ea3294d
+  teamchat-linux-arm64: 8dec4136cabceb8d1371cb1dc613871a54d584e51deefdaf1b05034329b16279
