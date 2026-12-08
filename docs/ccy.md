@@ -652,16 +652,19 @@ run only ccy, and their daemon has no venv on the host. A project with only `cc`
 is reached on the host. The signal is a file in the project's own tree, so one delivery
 reaches every `ccy` session of that project.
 
-**A `cc` session is shown the warning only if it is a team seat.** The ccy supervisor is
-what reads the signal and puts the text in front of the agent, and `cc` runs `claude` on
-the host with no supervisor; a `claude` started outside `cc` is not on CCY's tmux server at
-all. A `cc --teams` session is a team seat, so the helper also writes the signal into the
-seat's control directory, and its teamchat link delivers it into the session as an
-OPERATOR SIGNAL, the withdrawal too (since CCY 3.124.511); stderr names it "told by
-teamchat". Its project is still signalled through its hooks daemon, so a seat in a turn may
-see the warning twice. Every other `cc` session is named on stderr as one it is not shown
-in, so finish or hand off in those yourself before the countdown ends. A `cc` session never
-stops a reboot or shutdown, on either profile, including an unattended server self-update.
+**The helper counts a `cc` session as warned only if it is a team seat.** The ccy
+supervisor is what reads the signal and puts the text in front of the agent. `cc` runs the
+same supervisor on the host when its checkout ships one (see [The supervisor](#the-supervisor)),
+but the helper cannot tell from outside whether a given `cc` session has it (an opt-out, or a
+checkout without one), so it does not count on it. A `claude` started outside `cc` is not
+on CCY's tmux server at all. A `cc --teams` session is a team seat, so the helper also
+writes the signal into the seat's control directory, and its teamchat link delivers it into
+the session as an OPERATOR SIGNAL, the withdrawal too (since CCY 3.124.511); stderr names it
+"told by teamchat". Its project is still signalled through its hooks daemon, so a seat in a
+turn may see the warning twice. Every other `cc` session is named on stderr as one it may
+not be shown in, so finish or hand off in those yourself before the countdown ends. A `cc`
+session never stops a reboot or shutdown, on either profile, including an unattended server
+self-update.
 
 Before it warns anyone, the helper checks everything that would stop the reboot, and
 reports all of it at once (since CCY 3.82.0):
@@ -998,6 +1001,11 @@ ccy --update-token=work      # replace one (e.g. invalidated before expiry)
 ccy --export-token           # interactive: pick token(s) to export
 ccy --export-token work      # export a specific token
 ```
+
+`--create-token` and `--update-token` only make a token and start no session: they skip
+Quick Launch and any team, ask at most for the SSH key the GitHub setup needs, and end by
+naming the token and how to launch with it (`ccy --token NAME`). Neither
+takes `--teams`, and only one of them is given at a time.
 
 Named tokens let you keep separate Claude accounts for separate contexts — a personal
 account and a work account, say — and pick per project or per session.
@@ -1863,6 +1871,18 @@ ccy --no-supervise   # or: CCY_NO_SUPERVISOR=1 ccy
 This runs `claude` unwrapped — no auto-compaction **and no ctrl+z guard**, so ctrl+z can
 freeze the session. It also sets aside a wrapper the project's `ccy.env` or `ccy.env.local`
 arms (since CCY 3.86.1), and says so at launch. See [ctrl+z and the supervisor](#ctrlz-and-the-supervisor).
+
+**Host `cc` sessions run it too.** `cc` starts an interactive session under the checkout's
+supervisor, armed: `.claude/ccy/claude-supervise --arm --` (or `python3 .claude/ccy/claude-supervise.py --arm --` where the daemon's launcher is not there), so a
+`cc` session compacts on the hooks daemon's signal and guards ctrl+z as a `ccy` session
+does. It is always armed: the host never reads a project's `ccy.env`, so a project's
+`--dry-run` choice applies to `ccy` only. The supervisor is the checkout's own code running
+on the host before claude's trust prompt, so `cc` runs it only in a folder Claude Code has
+already been told to trust; in a new checkout the first `cc` says so and runs unsupervised,
+and the next one, after the prompt is accepted, is supervised. A supervisor that does not
+parse fails the launch, as it does for `ccy`. The same `CCY_NO_SUPERVISOR=1 cc` opts out,
+and a checkout with no supervisor gets the same one-line notice. A `claude` that `cc-claude`
+runs without a terminal (a captured `claude -p`) is never wrapped.
 
 **If the supervisor is missing or broken.** A project with no
 `.claude/ccy/claude-supervise.py` gets a one-line notice at launch saying ctrl+z is

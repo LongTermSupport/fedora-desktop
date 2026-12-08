@@ -25,7 +25,7 @@ name: QA
 
 on:
   push:
-    # Only where the verdict is used (issue #306): the protected lines (F44, F43, F44-arm, ...),
+    # Only where the verdict is used (issue #306): the protected lines (F44, F43, ...),
     # the ci/<topic> gate and the release workflow's release-<version> branches. A work branch
     # push is a backup and costs no runner (src-go/qa/toolchain/qatrigger_test.go holds this).
     branches: ["F[0-9]*", "ci/**", "release-*"]
@@ -56,8 +56,8 @@ on:
 permissions:
   contents: read
 
-# A newer push cancels the older run of a branch, but never a run on a protected line (F44, F43,
-# F44-arm: every branch the F[0-9]* filter above starts): such a push is judged against the
+# A newer push cancels the older run of a branch, but never a run on a protected line (F44, F43:
+# every branch the F[0-9]* filter above starts): such a push is judged against the
 # commit before it, in diff mode and by the bash-limits ratchet, and a cancelled run would leave
 # a range in history that no run ever judged, for the next push to inherit as its base.
 concurrency:
@@ -70,7 +70,7 @@ jobs:
   # (github.event.before), in full when that head cannot be had (a new branch, a force-push) or
   # the push changes a file scripts/qa-ci-full-paths.txt names. A work branch must contain the tip of
   # one protected line (the default branch first, else the one other line it is built on, such as
-  # F43 or F44-arm): one that contains none is failed here in seconds, because a diff against a
+  # F43): one that contains none is failed here in seconds, because a diff against a
   # stale base would judge changes the line already has. A release-<version> branch of the release
   # workflow runs the full suite and is not judged for its base: it is cut from the commit that
   # started the run, and the release's tag job needs this run to pass
@@ -123,28 +123,55 @@ jobs:
   # qa-all and qa-changed refuse a name they do not know, and
   # src-go/qa/toolchain's TestTheQAPartsRunEveryGateOnce holds the lists to that partition.
   # The `qa` job below is the one verdict: it passes only when every part ran and passed.
+  #
+  # arm64 (issue #426): an aarch64 home server is a primary host, and a QA that only ever runs on
+  # amd64 ships an arm64-only break unseen (the Go gate's pinned tools once had amd64 archives
+  # only). The parts that run compiled code or install per-architecture binaries, go and helpers,
+  # run again on an arm64 runner with the same lists; the "Install QA tooling" step and its
+  # qa-toolchain check run there too, so every per-architecture QA tool pin is proven on arm64.
+  # The rest part is not repeated: its gates judge text (lint, docs, patterns, scans) or run bash
+  # suites over bash, which the architecture does not change. The arm64 legs add no gate to the
+  # partition: each repeats an amd64 part. An entry marked `arm64: true` is an arm64 leg; an
+  # unmarked entry is an amd64 part. TestTheQAHasAnArm64Leg (src-go/qa/toolchain) fails when an
+  # arm64 leg is dropped.
   qa-part:
     # No gate count in this name. It said "(8 gates)" while qa-all.bash ran
     # thirteen, because a number here is a second place to state a fact that
     # lives in one place already — and nothing checks it. qa-all.bash and
     # qa-changed.bash print their own gates and checks, one pass line each.
-    name: QA (${{ needs.base.outputs.mode }}, ${{ matrix.part }})
+    # An amd64 part keeps its name; an arm64 leg says so.
+    name: QA (${{ needs.base.outputs.mode }}, ${{ matrix.part }}${{ matrix.arm64 && ', arm64' || '' }})
     needs: base
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       # Every part runs to its end, so one run names every failure.
       fail-fast: false
       matrix:
         include:
           - part: go
+            runner: ubuntu-latest
+            select: --only
+            full: go
+            diff: go
+          - part: go
+            arm64: true
+            runner: ubuntu-24.04-arm
             select: --only
             full: go
             diff: go
           - part: helpers
+            runner: ubuntu-latest
+            select: --only
+            full: helper-tests
+            diff: unit-tests
+          - part: helpers
+            arm64: true
+            runner: ubuntu-24.04-arm
             select: --only
             full: helper-tests
             diff: unit-tests
           - part: rest
+            runner: ubuntu-latest
             select: --except
             full: go,helper-tests
             diff: go,unit-tests
@@ -218,9 +245,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/golangci-lint
-          key: golangci-lint-${{ runner.os }}-${{ hashFiles('src-go/go.sum', 'src-go/qa/go.sum', 'src-go/.golangci.yml', 'src-go/qa/.golangci.yml') }}
+          key: golangci-lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src-go/go.sum', 'src-go/qa/go.sum', 'src-go/.golangci.yml', 'src-go/qa/.golangci.yml') }}
           restore-keys: |
-            golangci-lint-${{ runner.os }}-
+            golangci-lint-${{ runner.os }}-${{ runner.arch }}-
 
       # Every QA tool is pinned from the single source of truth (.qa-versions),
       # the same file the host playbook and the CCY image read. A gate's verdict
@@ -242,12 +269,12 @@ jobs:
             "ruff==${RUFF}" \
             "semgrep==${SEMGREP}" \
             ansible
-          # The runner's architecture picks each asset, in each upstream's own spelling. The
-          # digests of the ShellCheck archives belong to the SHELLCHECK pin in .qa-versions:
-          # bump them with it.
+          # The runner's architecture picks each asset, in each upstream's own spelling, and its
+          # sha256 (the release API's digest for that asset). The digests belong to the
+          # SHELLCHECK and GOLANGCI_LINT pins in .qa-versions: bump them with it.
           case "$(uname -m)" in
-            x86_64) sc_arch=x86_64; sc_sha=8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198; go_arch=amd64 ;;
-            aarch64) sc_arch=aarch64; sc_sha=12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588; go_arch=arm64 ;;
+            x86_64) sc_arch=x86_64; sc_sha=8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198; go_arch=amd64; gl_sha=ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab ;;
+            aarch64) sc_arch=aarch64; sc_sha=12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588; go_arch=arm64; gl_sha=ee7ec5f3453d15ddf106fae5a4d6c71737712348a979d1fe9cd52ec7ea299bae ;;
             *) echo "Install QA tooling: no shellcheck, golangci-lint or fzf build pinned for $(uname -m)" >&2; exit 1 ;;
           esac
           curl -fsSL -o /tmp/shellcheck.tar.xz \
@@ -255,19 +282,16 @@ jobs:
           echo "${sc_sha}  /tmp/shellcheck.tar.xz" | sha256sum -c -
           tar -xJf /tmp/shellcheck.tar.xz -C /tmp
           sudo install -m 0755 "/tmp/shellcheck-v${SHELLCHECK}/shellcheck" /usr/local/bin/shellcheck
-          # golangci-lint: the archive is verified against the release's own checksums
-          # file before it is unpacked.
+          # golangci-lint: the archive is verified against its pinned digest before it is unpacked.
           GL_NAME="golangci-lint-${GOLANGCI_LINT}-linux-${go_arch}"
-          GL="${GL_NAME}.tar.gz"
-          GL_URL="https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT}"
           mkdir -p /tmp/golangci-lint
-          curl -fsSL -o "/tmp/golangci-lint/${GL}" "${GL_URL}/${GL}"
-          curl -fsSL -o /tmp/golangci-lint/checksums.txt "${GL_URL}/golangci-lint-${GOLANGCI_LINT}-checksums.txt"
-          (cd /tmp/golangci-lint && grep " ${GL}\$" checksums.txt | sha256sum -c -)
-          tar -xzf "/tmp/golangci-lint/${GL}" -C /tmp/golangci-lint
+          curl -fsSL -o /tmp/golangci-lint/gl.tar.gz \
+            "https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT}/${GL_NAME}.tar.gz"
+          echo "${gl_sha}  /tmp/golangci-lint/gl.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/golangci-lint/gl.tar.gz -C /tmp/golangci-lint
           sudo install -m 0755 "/tmp/golangci-lint/${GL_NAME}/golangci-lint" /usr/local/bin/golangci-lint
           # gitleaks: the secret scan qa-all and qa-changed run (scripts/qa-gitleaks.bash),
-          # verified against the release's own checksums file before it is unpacked.
+          # verified against its pinned digest before it is unpacked.
           scripts/ci-install-gitleaks.bash "${GITLEAKS}"
           # fzf: scripts/test-bash-history-search.bash drives the real picker. The release and
           # its sha256 are the ones every host and the ccy image install (vars/fzf-pin.yml),
@@ -346,7 +370,7 @@ jobs:
       # (scripts/qa-ccy-merge-commits.bash); merges buried under it are not (owner, issue #472).
       # The tip is: in diff mode the scope's base (a protected line's head before the push; a
       # pull request's own merge commit being HEAD); on a full-mode push of a protected line (F43
-      # and F44-arm as well as F44), the tip before the push; else, a new ref with no tip before
+      # as well as F44), the tip before the push; else, a new ref with no tip before
       # it or a manual run, the base found above. The rest part judges it; the
       # run's verdict needs that part. A full run (no qa-changed, whose
       # ccy-version-bump check judges a diff-mode range) also judges the whole range from that tip
@@ -412,7 +436,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: qa-results-${{ matrix.part }}
+          name: qa-results-${{ matrix.part }}${{ matrix.arm64 && '-arm64' || '' }}
           path: /tmp/qa-results.json
           if-no-files-found: ignore
 

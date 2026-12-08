@@ -193,6 +193,11 @@ var dynamicNames = []allowance{
 		reason: "the ccy session's own command as the container was started with it, behind the bus claim or teamchat run and the supervisor wrapper: the entrypoint's final exec (Plan 00209 Task 4.2)",
 	},
 	{
+		pkg:    "internal/ccclaude",
+		fn:     "App.Run",
+		reason: "host cc's session: claude, or the checkout's supervisor launcher (or python3 on its script) around claude, as ccy-start-claude wraps it in the container (lts-agentic-ccy issue 120)",
+	},
+	{
 		pkg:    "internal/teams/teamchatlaunch",
 		fn:     "Verbs.busDisconnected",
 		reason: "the host pingbus the ccy launcher names (its CCY_PINGBUS_COMMAND, the agent-bus kit's or CCY_TEAMS_PINGBUS), exec'd with the launcher's own arguments for an agent-bus session's exit (Plan 00209 Task 4.2)",

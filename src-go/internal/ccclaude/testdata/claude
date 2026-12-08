@@ -1,0 +1,38 @@
+#!/bin/sh
+# The stand-in claude of TestTheSupervisorCompactsOnTheDaemonSignal. What reaches its terminal
+# is recorded. Its session id is given, as Claude Code gives it, only to a child (a tool shell),
+# never to its own environment. The session's context sidecar is written red each second, as
+# the hooks daemon writes it when the context needs compacting; it is written in place, because
+# the supervisor skips a sidecar it cannot parse and reads it again on its next poll.
+# Exit 0 once /compact has been typed, 1 when it has not been within the bound.
+#
+# A background command's stdin is /dev/null unless it is redirected, so the terminal is
+# handed to the reader explicitly.
+exec 3<&0
+cat <&3 >"$STAND_IN_TYPED" &
+reader=$!
+CLAUDE_CODE_SESSION_ID="$STAND_IN_SESSION" sleep 120 &
+tool=$!
+echo "stand-in claude ready"
+tries=0
+while [ "$tries" -lt 60 ]; do
+    printf '{"session_id":"%s","ts":%s,"seq":%s,"writer_pid":%s,"red":true,"critical":true,"compact_urgent":true,"tier":"red","pct":95,"window_size":1000000}\n' \
+        "$STAND_IN_SESSION" "$(date +%s)" "$tries" "$$" >"$STAND_IN_SIDECAR"
+    alive=1
+    for child in "$reader" "$tool"; do
+        if ! kill -0 "$child" 2>/dev/null; then alive=0; fi
+    done
+    if grep -q /compact "$STAND_IN_TYPED"; then
+        kill "$reader" "$tool"
+        exit 0
+    fi
+    if [ "$alive" -eq 0 ]; then
+        echo "stand-in claude: the reader or the tool shell exited before /compact was typed" >&2
+        kill "$reader" "$tool" 2>/dev/null
+        exit 1
+    fi
+    sleep 1
+    tries=$((tries + 1))
+done
+kill "$reader" "$tool"
+exit 1

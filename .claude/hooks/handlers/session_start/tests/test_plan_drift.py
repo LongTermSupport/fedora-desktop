@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from plan_drift import Decision, PlanDriftHandler, advice
 
-REPORT = "PLAN DRIFT: another line holds a newer copy of 1 plan(s).\n  Plan 00007 (00007-thing): origin/F44-arm: ..."
+REPORT = "PLAN DRIFT: another line holds a newer copy of 1 plan(s).\n  Plan 00007 (00007-thing): origin/F43: ..."
 
 
 def _script(tmp_path: Path, body: str) -> list[str]:
@@ -30,7 +30,7 @@ def test_no_drift_says_nothing(tmp_path: Path) -> None:
 def test_drift_is_shown_with_what_to_do(tmp_path: Path) -> None:
     lines = advice(_script(tmp_path, f"printf '%s\\n' '{REPORT}'; exit 1"), tmp_path)
     text = "\n".join(lines)
-    assert "Plan 00007 (00007-thing): origin/F44-arm" in text
+    assert "Plan 00007 (00007-thing): origin/F43" in text
     assert "before dispatching" in text
     assert "./scripts/plan-drift.bash" in text
 

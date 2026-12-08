@@ -236,7 +236,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   matched owners by the `/internal/<pkg>` suffix only; the ccy image's `image-source-paths`
   regenerated, with the CCY and container versions bumped. Done when CI is green on it.
 - [ ] ⬜ **Task 2.6**: Once the carve-out is proven (fedora-desktop builds from the new
-  repository, no capability is lost, CI is green on F44 and F44-arm), one plain deletion commit
+  repository, no capability is lost, CI is green on F44, the aarch64 lane included), one plain
+  deletion commit
   removes the moved tree from fedora-desktop, and the freeze gate's row (Task 2.1) goes in with
   it. Never a force-push or a history rewrite.
   - Acceptance: the Phase 1 checks again, `go list -deps ./...` naming the kit module at the
@@ -263,8 +264,15 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     here so gitleaks' default rules do not fire on them (low entropy, or joined from parts),
     fedora-desktop's 5 teamchat allowlists are gone, and the script scans with no configuration
     and refuses one in the tree.
-  - The import waits on Phase 2 landing on F44: its rewrite of the teamchat trees' kit imports
-    and the freeze gate must be at the source commit, which must be on F44.
+  - Imported from `9dd09a206` (on F44) into lts-agentic-teamchat; on its main at `927b22e`
+    (fast-forwarded, signed, CI green on amd64 and arm64, teamchat PR 82 included): the import
+    commit, the import rewrite with kit `v0.1.0` at this repository's dependency versions, the
+    tests that read this layout moved to that one, HANDOVER.md, this repository's golangci
+    configuration carried, and the 26 project rules re-scoped to the new layout behind a
+    detector (they had judged nothing: teamchat issue
+    [79](https://github.com/LongTermSupport/lts-agentic-teamchat/issues/79)). The 45 freeze rows
+    are in `src-go/extracted-trees.tsv`, so the teamchat trees here take deletions only. Detail:
+    [subagent-reports/261207-phase3c-teamchat.md](subagent-reports/261207-phase3c-teamchat.md).
 - [ ] 🔄 **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
   signed ([CI.md](CI.md)). The release workflow is on the teamchat repository's `main`
   (`d40455a`, CI green); it signs with an SSH release key, the route of fedora-desktop's
@@ -272,13 +280,25 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   - External dependency: the environment `release` and its secret `RELEASE_SIGNING_KEY` on the
     teamchat repository are made by the team that owns the organisation's release keys, through
     the coordinator; this plan makes no key and no secret.
-- [ ] ⬜ **Task 3.3**: fedora-desktop consumes it (Q5, settled by agents): `play-teamchat.yml`
+- [x] ✅ **Task 3.3**: fedora-desktop consumes it (Q5, settled by agents): `play-teamchat.yml`
   and the member kit install the signed release binaries, with the version and sha256 pinned in
   a reviewed fedora-desktop commit. `teamchat/installplay`'s tests stay here and test the play
   against the pinned release.
   - Acceptance: the play's tests pass, `teamchat-cross-build` passes for both architectures,
     and a `meta-deploy.list` entry is queued (not this weekend). After deploy, the running
     team's seats answer `teamchat` verbs at the new version.
+  - Status: `files/usr/local/share/teamchat/teamchat-release.pin` pins v0.1.1 (version, source
+    digest and the sha256 of each of the four binaries). The play installs it on the target: each
+    binary downloaded against its pinned sha256, and both programs' version output checked,
+    before anything is linked. The reviewed per-asset sha256 pins are the integrity proof, so no
+    signature is checked at install time; the release's `sha256sums.txt` signature was verified
+    by hand with the release key when the pins were taken (the report). Nothing is built, so the
+    controller needs no Go and `tasks/teamchat-build-go-commands.yml` is gone. installplay's
+    tests hold the pin's shape and the play to it. The host run is queued in `meta-deploy.list`; the seats' check at the new version is
+    that run's report. The ccy image's member kit stays built from src-go until the ccy release
+    payload (Task 4.3). Open: four comments under `src-go/qa/` still name the controller
+    build; the report lists them for the next change there. Detail:
+    [subagent-reports/261208-p270t33.md](subagent-reports/261208-p270t33.md).
 
 ### Phase 4: extract ccy
 
@@ -319,9 +339,12 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     - `docs/ccy-changelog.md`'s per-version entries become the release notes of each tag.
 - [ ] ⬜ **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
+  - The image's teamchat and teamchat-admin come from the pinned teamchat release there, with
+    the same per-asset sha256 pins as `play-teamchat.yml` (Task 3.3), not from the image's builder
+    stage.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and
-    the network policy pass the same checks as before the move, on both lines (F44 and
-    F44-arm). The old checkout path is removed only after that, by Task 2.6's plain deletion
+    the network policy pass the same checks as before the move, on both architectures (x86_64
+    and aarch64, both on F44). The old checkout path is removed only after that, by Task 2.6's plain deletion
     commit.
   - The pin is the only ccy version fedora-desktop holds. Moving the pin is the one bump.
     `scripts/qa-ccy-version-bump.bash` and `qa-ccy-version-base.bash` go with Task 2.6's
@@ -396,8 +419,8 @@ Each question, its recommendation and the owner's verbatim answer are in
 - [ ] Each new repository has the full hooks-daemon and planning setup, a first plan with
   `HANDOVER.md`, and no v1 bus code.
 - [ ] fedora-desktop holds each moved tree's plain deletion commit, with no history rewritten.
-- [ ] fedora-desktop builds every command from pinned versions, and `qa-all.bash` is green on
-  F44 and F44-arm.
+- [ ] fedora-desktop builds every command from pinned versions, and `qa-all.bash` and the
+  aarch64 install lane are green on F44.
 - [ ] Nothing in INVENTORY.md's "stays" group or any play lost a capability.
 - [ ] An LXC seat runs ccy in contained mode, and a plain host refuses contained mode with the
   reason.

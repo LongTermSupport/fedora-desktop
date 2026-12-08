@@ -355,7 +355,7 @@
     # lightning_diagnostics true, and is stopped and disabled otherwise. The unit is always
     # placed, so the disable below has a unit to act on. Its backtrace tools are gdb, else eu-stack
     # (elfutils); the command never installs anything itself. With kernel.yama.ptrace_scope above
-    # 0 (play-self-update.yml sets 1) they may not attach to Lightning; the record then says so,
+    # 0 (play-basic-configs.yml sets 1) they may not attach to Lightning; the record then says so,
     # and the per-thread lines remain.
     - name: Install the Lightning watchdog's backtrace tools while a team is traced
       become: true

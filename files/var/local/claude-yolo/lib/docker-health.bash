@@ -158,7 +158,7 @@ show_zombie_container_tui() {
     printf '%s\n' "  [a] Stop ALL orphaned containers (recommended)" "  [s] Select specific containers to stop" \
         "  [i] Ignore and continue (containers will keep running)" "  [q] Quit without starting new session" ""
 
-    local attempts=0
+    local attempts=0 selections
     while true; do
         if ! read -rp "$CCY_PROMPT_ZOMBIE_MENU " choice; then
             echo "No answer: the input closed. Not starting a session." >&2
@@ -176,7 +176,7 @@ show_zombie_container_tui() {
                 ;;
             s|S)
                 echo "Enter container numbers to stop (space-separated, e.g., '1 3 4'):"
-                read -rp "> " selections
+                ccy_read selections "> "
 
                 local chosen=()
                 for sel in $selections; do
@@ -318,7 +318,7 @@ show_container_top() {
     clean_stale_containers_startup "$suffix" || return 1
 
     # Get all containers matching the suffix; a listing that failed ends --top with its cause.
-    local containers=() found
+    local containers=() found action
     found=$("$SCRIPT_DIR/claude-yolo" --list-containers "$CONTAINER_ENGINE" "name=_${suffix}") || return 1
     while IFS= read -r line; do
         [[ -n "$line" ]] && containers+=("$line")
@@ -380,7 +380,7 @@ show_container_top() {
         "  [r]       Refresh stats" "  [q]       Quit" ""
 
     while true; do
-        read -rp "Action: " action
+        ccy_read action "Action: "
         echo ""
 
         case "$action" in
@@ -504,7 +504,7 @@ check_project_containers_startup() {
     echo "  [q] Quit"
     echo ""
 
-    local attempts=0
+    local attempts=0 selections
     while true; do
         if ! read -rp "$CCY_PROMPT_EXISTING_CONTAINERS " choice; then
             echo "No answer: the input closed. Not starting a session." >&2
@@ -525,7 +525,7 @@ check_project_containers_startup() {
                 ;;
             m|M)
                 echo "Enter container numbers to stop (space-separated), or 'b' to go back:"
-                read -rp "> " selections
+                ccy_read selections "> "
 
                 if [ "$selections" = "b" ] || [ "$selections" = "B" ]; then
                     continue
