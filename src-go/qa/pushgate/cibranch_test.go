@@ -12,7 +12,7 @@ import (
 const (
 	f44Tip   = "4444444444444444444444444444444444444444"
 	f43Tip   = "5555555555555555555555555555555555555555"
-	tipsKey  = "git for-each-ref --format=%(refname) %(objectname) refs/remotes/origin/F44 refs/remotes/origin/F43 refs/remotes/origin/F44-arm"
+	tipsKey  = "git for-each-ref --format=%(refname) %(objectname) refs/remotes/origin/F44 refs/remotes/origin/F43 refs/remotes/origin/F45"
 	createCI = "refs/heads/topic " + tip + " refs/heads/ci/topic " + prepush.ZeroID + "\n"
 )
 

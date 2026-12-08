@@ -146,11 +146,12 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && rm -rf /var/lib/apt/lists/*
 
 # Install yq (YAML processor) - used extensively in playbooks
-# Pinned to a specific release; bump the version and both checksums together. yq names its
-# builds as dpkg does (amd64, arm64).
-ARG YQ_VERSION=4.53.3
-ARG YQ_SHA256_AMD64=fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4
-ARG YQ_SHA256_ARM64=578648e463a11c1b6db6010cbf41eafed6bee79466fcffa1bb446672cf7945ea
+# Pinned to a specific release; bump the version and both checksums together, here, in
+# files/var/local/claude-yolo/Dockerfile and in play-basic-configs.yml. yq names its builds as
+# dpkg does (amd64, arm64).
+ARG YQ_VERSION=4.54.3
+ARG YQ_SHA256_AMD64=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
+ARG YQ_SHA256_ARM64=89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67
 RUN arch="$(dpkg --print-architecture)" \
     && case "${arch}" in \
         amd64) yq_sha="${YQ_SHA256_AMD64}" ;; \

@@ -17,10 +17,13 @@
         owner: root
       - home: "/home/{{ user_login }}"
         owner: "{{ user_login }}"
-    # yq names its builds amd64/arm64; the map is keyed by the arch as Fedora names it.
-    yq_arch_names:
-      x86_64: amd64
-      aarch64: arm64
+    # yq names its builds amd64/arm64; the map is keyed by the arch as Fedora names it. The
+    # version and both digests are the ones the ccy images pin (.claude/ccy/Dockerfile,
+    # files/var/local/claude-yolo/Dockerfile): bump all three places together.
+    yq_version_pin: "4.54.3"
+    yq_builds:
+      x86_64: {asset: yq_linux_amd64, sha256: 129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973}
+      aarch64: {asset: yq_linux_arm64, sha256: 89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67}
   tasks:
     # Priority 0: PS1_Colour given as an extra-var. run.bash passes RUN_BASH_PS1_COLOUR this way
     # on a headless run, where nobody can answer the prompt below; an extra-var outranks every
@@ -599,24 +602,27 @@
         group: "{{ user_login }}"
         mode: "0755"
 
-    - name: Fail on an architecture yq publishes no build for
+    - name: Fail on an architecture with no pinned yq build
       ansible.builtin.assert:
-        that: ansible_facts['architecture'] in yq_arch_names
-        fail_msg: "yq: no build for {{ ansible_facts['architecture'] }} (published: {{ yq_arch_names | list | join(', ') }})"
+        that: ansible_facts['architecture'] in yq_builds
+        fail_msg: "yq: no build pinned for {{ ansible_facts['architecture'] }} (pinned: {{ yq_builds | list | join(', ') }})"
       tags: yq
 
+    # get_url compares the digest with the file already at the path, so a host carrying another
+    # yq, or a truncated download, is replaced by the pinned build on the next run.
     - name: Install YQ
       become: true
-      ansible.builtin.shell: |
-        set -euo pipefail
-        wget -qO /usr/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_{{ yq_arch_names[ansible_facts['architecture']] }} && chmod 0755 /usr/bin/yq
-      args:
-        executable: /bin/bash
-        creates: /usr/bin/yq
+      ansible.builtin.get_url:
+        url: "https://github.com/mikefarah/yq/releases/download/v{{ yq_version_pin }}/{{ yq_builds[ansible_facts['architecture']].asset }}"
+        dest: /usr/bin/yq
+        checksum: "sha256:{{ yq_builds[ansible_facts['architecture']].sha256 }}"
+        owner: root
+        group: root
+        mode: "0755"
       tags: yq
 
-    # Every user runs yq. An install made under a restrictive umask left it root-only, and the
-    # creates: guard above never runs the install again (CLAUDE/QA.md#root-umask).
+    # Every user runs yq. An install made under a restrictive umask left it root-only, and a
+    # matching digest never runs the install again (CLAUDE/QA.md#root-umask).
     - name: Make yq runnable by every user
       become: true
       ansible.builtin.file:
@@ -642,17 +648,10 @@
 
     # The pinned `lts.vault-scripts` role needs yq **v4** — `dumpSecretsInFiles` and
     # `rekeyVaultFile` use v4 syntax, and its `assertYqInstalled` refuses anything
-    # else. The task above cannot guarantee that on its own, in two ways that both
-    # end with the host looking provisioned:
-    #
-    # `creates:` skips the download whenever /usr/bin/yq exists, so a host carrying
-    # v3 from an older run keeps v3 for ever. And a `wget` that dies partway leaves
-    # a truncated file at that path, which `creates:` then skips on every future
-    # run — a failed install that never retries.
-    #
-    # Asserted here so both surface at provision time, naming the fix, instead of
-    # inside a vault script at the moment someone needs a secret. `yq --version` is
-    # also the probe for the truncated case: a broken binary cannot answer it.
+    # else. The pinned digest above already replaces any other yq at that path, so this
+    # holds the outcome rather than the action: a yq that is on PATH but cannot answer,
+    # or answers as something else, surfaces at provision time, naming the fix, instead
+    # of inside a vault script at the moment someone needs a secret.
     #
     # `check_mode: false` because this reads and changes nothing. Without it the
     # command module is skipped under `--check` and still registers `stdout=''`, which
@@ -671,9 +670,8 @@
 
     # v4 OR NEWER, matching the role's own `assertYqInstalled`, which extracts the
     # major and rejects `< 4`. Pinning to exactly v4 would be stricter than the thing
-    # this assert exists to protect, and the install above fetches `latest` — so the
-    # day yq v5 ships, a stricter check here would fail provisioning on a host whose
-    # vault scripts would have run perfectly.
+    # this assert exists to protect: the day the pin moves to yq v5, a stricter check
+    # here would fail provisioning on a host whose vault scripts would run perfectly.
     #
     # The regex is the role's: mikefarah v3 prints `yq version 3.4.1`, v4 prints
     # `... version v4.53.3`, and the unrelated python (kislyuk) yq prints `yq 3.2.3`,
@@ -691,13 +689,12 @@
           yq reports: {{ yq_version.stdout | default('nothing', true) }}
 
           The vault scripts require mikefarah yq v4 or newer — every yq call in them
-          is v4 syntax. This host has something else: most likely v3 left by an
-          earlier run, or a truncated download sitting at /usr/bin/yq.
-
-          The install task above will not replace it: `creates:` treats "the file
-          exists" as "nothing to do", so every future run skips it too. The fix
-          belongs in that task — gating the install on this probe rather than on the
-          file's existence — so every host self-heals rather than just this one.
+          is v4 syntax. On a real run the install task above has just put the pinned
+          build (v{{ yq_version_pin }}) at /usr/bin/yq, so another yq is answering: one
+          earlier on PATH than /usr/bin, or a pin moved to a release the vault scripts
+          cannot use; fix the pin or the PATH in this play. Under --check the install
+          only reports what it would do, so this is the yq still in place, which a
+          real run replaces with the pinned build.
         success_msg: "yq is v{{ yq_major }}, which the vault scripts support (v4+)"
       vars:
         yq_major: "{{ yq_version.stdout | default('nothing', true) | regex_replace('^.*version v?([0-9]+)[.].*$', '\\1') }}"

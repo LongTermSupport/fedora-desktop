@@ -29,10 +29,11 @@
 # (`ccy --rebuild`) or every container keeps asserting the old value and fails.
 # SHELLCHECK, GOLANGCI_LINT and GITLEAKS also have one sha256 per architecture pinned in
 # .claude/ccy/Dockerfile (SHELLCHECK_SHA256_AMD64/ARM64, GOLANGCI_LINT_SHA256_AMD64/ARM64,
-# GITLEAKS_SHA256_AMD64/ARM64), and SHELLCHECK in .github/workflows/qa.yml (the `uname -m`
-# case in "Install QA tooling"): bump those with the version, or the image build and CI fail
-# their checksum checks. golangci-lint and gitleaks are checked against each release's own
-# checksums file in CI (scripts/ci-install-gitleaks.bash) and in the host play.
+# GITLEAKS_SHA256_AMD64/ARM64), in .github/workflows/qa.yml (SHELLCHECK and GOLANGCI_LINT: the
+# `uname -m` case in "Install QA tooling"), in scripts/ci-install-gitleaks.bash (GITLEAKS) and
+# in playbooks/imports/play-python.yml (shellcheck_builds, golangci_lint_builds,
+# gitleaks_builds): bump those with the version, or the image build, CI and the play fail
+# their checksum checks.
 
 RUFF=0.16.8
 SEMGREP=1.177.0

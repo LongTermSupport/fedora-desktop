@@ -51,6 +51,14 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
+# Plan 00243 (no plan script, sudo, no prompt): yq on the host is pinned to 4.54.3 with a sha256
+# per architecture (it was `releases/latest`, unchecked, installed once and never replaced).
+# /usr/bin/yq is replaced by the pinned build for this host's architecture unless it already
+# matches the digest; a download that does not match fails the task. Only the yq-tagged tasks
+# run; the last one asserts yq answers as v4 or newer. Report its PLAY RECAP line and the
+# "yq is v4" assert line. changed-plays below still runs the play in full.
+playbooks/imports/play-basic-configs.yml --tags yq
+
 # Plan 00276, the build cycle (no sudo, no prompt): builds the tip of lts in the private
 # LongTermSupport/lightning-lts, fetched over your own ssh setup for that account, and stops
 # first if lts lacks the latest upstream main (the Lightning seat merges it there) or if
@@ -104,4 +112,7 @@
 # The ptrace move also makes play-basic-configs.yml changed (run in full here; its ptrace tasks
 # find the drop-in the tagged entry above wrote) and, where they run, play-self-update.yml
 # (now only reads ptrace back) and the two element plays (comments only).
+# Plan 00243 also rides on this entry: play-python.yml (developer installs) checks shellcheck,
+# golangci-lint and gitleaks against a pinned sha256 per architecture; the binaries already at
+# the .qa-versions pins are left alone, so expected: no change.
 changed-plays
