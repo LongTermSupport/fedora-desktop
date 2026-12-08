@@ -623,6 +623,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/conversation", group: groupCcy},
 	{unit: "internal/convert", group: groupStays},
 	{unit: "internal/declare", group: groupStaysV1},
+	{unit: "internal/desktopenv", group: groupCcy},
 	{unit: "internal/duration", group: groupKit},
 	{unit: "internal/engine", group: groupCcy},
 	{unit: "internal/execx", group: groupKit},

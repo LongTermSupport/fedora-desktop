@@ -64,27 +64,34 @@ func judgeDesktopLaunchEnv(pass *analysis.Pass, body *ast.BlockStmt) {
 		return true
 	})
 	ast.Inspect(body, func(n ast.Node) bool {
-		lit, ok := n.(*ast.CompositeLit)
-		if !ok || !isExecxCmd(pass.TypesInfo.TypeOf(lit)) {
-			return true
+		if lit, ok := n.(*ast.CompositeLit); ok {
+			judgeDesktopLaunchLit(pass, lit, cleaned[litVar[lit]])
 		}
-		fields := map[string]ast.Expr{}
-		for _, elt := range lit.Elts {
-			if kv, isKV := elt.(*ast.KeyValueExpr); isKV {
-				if key, isIdent := kv.Key.(*ast.Ident); isIdent {
-					fields[key.Name] = kv.Value
-				}
-			}
-		}
-		if !startsDesktopApp(launcherWords(pass, fields)) {
-			return true
-		}
-		if isConstTrue(pass, fields["CleanEnv"]) || cleaned[litVar[lit]] {
-			return true
-		}
-		pass.Reportf(lit.Pos(), "desktop application launched with the caller's environment%s", desktopLaunchEnvFix)
 		return true
 	})
+}
+
+// judgeDesktopLaunchLit reports lit when it is an execx.Cmd that starts a desktop application
+// and neither sets CleanEnv to the constant true nor is cleaned by a later assignment.
+func judgeDesktopLaunchLit(pass *analysis.Pass, lit *ast.CompositeLit, cleanedLater bool) {
+	if !isExecxCmd(pass.TypesInfo.TypeOf(lit)) {
+		return
+	}
+	fields := map[string]ast.Expr{}
+	for _, elt := range lit.Elts {
+		if kv, isKV := elt.(*ast.KeyValueExpr); isKV {
+			if key, isIdent := kv.Key.(*ast.Ident); isIdent {
+				fields[key.Name] = kv.Value
+			}
+		}
+	}
+	if !startsDesktopApp(launcherWords(pass, fields)) {
+		return
+	}
+	if isConstTrue(pass, fields["CleanEnv"]) || cleanedLater {
+		return
+	}
+	pass.Reportf(lit.Pos(), "desktop application launched with the caller's environment%s", desktopLaunchEnvFix)
 }
 
 // recordCleanEnvAssign notes a Cmd literal assigned to a variable, and the constant true

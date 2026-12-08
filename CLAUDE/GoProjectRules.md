@@ -5600,7 +5600,7 @@ a `Cmd` built field by field, `CleanEnv` set in another function.
 
 **How to fix a violation.** `Env` from `desktopenv.Read` (`src-go/internal/desktopenv`: the
 environment the user's systemd manager gives a transient service, which the desktop session
-imports its variables into, read with `systemd-run --user --pipe -- env -0`; refused with no
+imports its variables into, read with `systemd-run --user --pipe -- printenv -0`; refused with no
 graphical session or with an agent's variable in it) and `CleanEnv: true`.
 
 - Red, fixture: `testdata/desktoplaunchenv` (the reopen's scope-wrapped `gio launch`, `Env`
