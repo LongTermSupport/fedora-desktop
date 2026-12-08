@@ -5,7 +5,7 @@
 # a file Lightning can read. Only keys a session has never stored are taken from it.
 #
 #   - name: Place the Lightning team settings preset
-#     ansible.builtin.import_tasks: "{{ root_dir }}/tasks/lightning-team-preset.yml"
+#     ansible.builtin.import_tasks: "{{ root_dir }}/tasks/teamchat-lightning-preset.yml"
 #
 # The importing play defines root_dir and user_login, and runs this before the per-team command
 # writes the launchers that name the file. It resolves the home itself, so it does not depend on

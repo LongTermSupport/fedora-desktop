@@ -284,7 +284,7 @@
 
     # Before the per-team command, so every launcher's LIGHTNING_SETTINGS_PRESET names a file.
     - name: Place the Lightning team settings preset
-      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/lightning-team-preset.yml"
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/teamchat-lightning-preset.yml"
       tags: [agent-bus-lightning]
 
     # After the CA proof, so a team's launcher is written only once its CA is trusted.

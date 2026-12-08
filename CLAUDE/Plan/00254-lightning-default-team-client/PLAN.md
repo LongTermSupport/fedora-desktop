@@ -215,7 +215,7 @@ The source research behind every mechanism is [RESEARCH-integration.md](RESEARCH
   the lightning-lts team preset and notification groups (its `docs/team-preset.md`). Each
   launcher's Exec line sets `LIGHTNING_NOTIFICATION_DESKTOP_ENTRY` (the launcher's own id),
   `LIGHTNING_NOTIFICATION_APP_NAME` (the team) and `LIGHTNING_SETTINGS_PRESET` (L8 in
-  `src-go/internal/lightning`); `tasks/lightning-team-preset.yml`, imported by both client plays
+  `src-go/internal/lightning`); `tasks/teamchat-lightning-preset.yml`, imported by both client plays
   before the per-team command, places the vendored
   `files/home/.var/app/org.lightning_matrix.Lightning/lightning-team-preset.ini` in Lightning's
   data root. A window picks it up when next opened; a build without the variables ignores them.

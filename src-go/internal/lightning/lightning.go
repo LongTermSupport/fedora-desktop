@@ -194,7 +194,7 @@ const (
 	clientName = "Lightning" // the list's name for the client
 	teamsDir   = "teams"
 	caDir      = "teamchat-ca" // where tasks/lightning-team-ca.yml puts each https team's CA
-	// The file in the app's data tasks/lightning-team-preset.yml puts the preset in.
+	// The file in the app's data tasks/teamchat-lightning-preset.yml puts the preset in.
 	presetFile = "lightning-team-preset.ini"
 	runtimeCA  = "/etc/ssl/certs/ca-certificates.crt"
 	command    = "lightning-matrix"
