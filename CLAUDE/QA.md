@@ -3924,9 +3924,12 @@ That sets `GOTOOLCHAIN` to the toolchain line (`go1.26.11`) for that run only. g
 release from the module proxy and checks it against the checksum database: a pinned, verified
 fetch, with one pin. A `src-go/go.mod` with no toolchain line is exit 2. On CI and on a host
 already at that Go, nothing is fetched. `TestTheGoGateRunsOnSrcGosToolchainLine`
-(`src-go/qa/cmd/qa-lock`) holds the wrapper to it. A bare `go test` typed in the container still
-runs on the image's Go. This selection goes away, with the 1.26 pin, when the frozen trees are
-deleted.
+(`src-go/qa/cmd/qa-lock`) holds the wrapper to it.
+
+A direct `go test` of `internal/teamchat/proto` or `internal/bus/pycompat`, typed in the
+container outside QA, runs on the image's Go 1.27 and fails on Unicode 17. That is accepted:
+QA is the gate, and those trees are deleted soon. The selection goes away, with the 1.26 pin,
+when they are.
 
 ### matrix-client-unlisted
 
