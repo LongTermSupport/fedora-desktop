@@ -30,11 +30,14 @@
         - systemd
         - linger
 
+    # Developer installs only: a consumer box is a desktop someone logs in to, so its user
+    # manager exists already and nothing here has to outlive the session (Plan 00242).
     - name: Enable linger so user services survive logout and start at boot
       become: true
       ansible.builtin.command:
         cmd: loginctl enable-linger {{ user_login }}
         creates: /var/lib/systemd/linger/{{ user_login }}
+      when: install_audience == 'developer'
       tags:
         - always
         - systemd
@@ -45,6 +48,7 @@
       ansible.builtin.systemd:
         name: "user@{{ ansible_facts['getent_passwd'][user_login][1] }}.service"
         state: started
+      when: install_audience == 'developer'
       tags:
         - always
         - systemd
