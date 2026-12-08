@@ -60,8 +60,8 @@
 //	   Lightning keeps it in, named from the user ID as Lightning names it, is a directory.
 //	   ccy-teams asks it for a team that opens in Lightning (Plan 00254 Task 7.1's gap).
 //	L16 A team with lightning_diagnostics true launches with LIGHTNING_SCROLL_MEMORY_TRACE=1,
-//	   LIGHTNING_SYNC_TRACE=100, LIGHTNING_GUI_STALL_TRACE=1000 and LIGHTNING_GUI_STALL_DUMP=6
-//	   (Task 2.6), and lightning-matrix --log-file
+//	   LIGHTNING_SYNC_TRACE=100 and LIGHTNING_GUI_STALL_TRACE=1000 (Task 2.6), never
+//	   LIGHTNING_GUI_STALL_DUMP (it interrupts the app's JavaScript), and lightning-matrix --log-file
 //	   <team>/cache/lightning-diagnostic.log (Plan 00268 Task 1.4); turning it on or off rewrites
 //	   the launcher (L8), and either launcher is this command's (L9). Lightning writes the log;
 //	   this command never does.
@@ -204,16 +204,15 @@ const diagnosticLogName = "lightning-diagnostic.log"
 // diagnosticEnv is what a team with diagnostics on launches with (L16; Plan 00268 RESEARCH.md
 // 7.1 and Task 2.6): a memory line every 5 s; a line for each event that takes 100 ms or more
 // from the homeserver to the screen (the lowest threshold Lightning takes; the Flathub build
-// compiles the line for every event out); a line for each GUI-thread stall of 1 s or more; and
-// the stall dump, which after 6 s of a silent GUI thread logs the stall and interrupts any
-// running JavaScript (6 s is a judgement under the 7 s the window went unresponsive before the 4
-// Dec kill; the stall lines are there to tune it). None of them logs message content, keys or
-// tokens. A build without a variable ignores it.
+// compiles the line for every event out); and a line for each GUI-thread stall of 1 s or more.
+// LIGHTNING_GUI_STALL_DUMP is never set: its tracer calls QJSEngine::setInterrupted(true) on a
+// long stall, every JavaScript evaluation aborts while that holds, and the window is left broken
+// or dead (Plan 00268 PLAN.md, Task 2.6). None of them logs message content, keys or tokens. A
+// build without a variable ignores it.
 var diagnosticEnv = []string{
 	"LIGHTNING_SCROLL_MEMORY_TRACE=1",
 	"LIGHTNING_SYNC_TRACE=100",
 	"LIGHTNING_GUI_STALL_TRACE=1000",
-	"LIGHTNING_GUI_STALL_DUMP=6",
 }
 
 // v1Family is the name family of the v1 path's launchers, the one a tree with no family of its

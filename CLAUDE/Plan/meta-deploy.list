@@ -59,6 +59,16 @@
 # "yq is v4" assert line. changed-plays below still runs the play in full.
 playbooks/imports/play-basic-configs.yml --tags yq
 
+# Plan 00268 Task 2.6 (no sudo, no prompt): the Lightning launchers of a diagnostics team stop
+# setting LIGHTNING_GUI_STALL_DUMP. Its interrupt aborts every JavaScript evaluation while it
+# holds, so a long GUI stall left a wrecked or dead window; the stall trace
+# (LIGHTNING_GUI_STALL_TRACE=1000), the other traces and the log file stay. Only the
+# agent-bus-lightning tasks run: agent-bus-lightning is rebuilt from this checkout and rewrites
+# each Lightning team's launcher. A running window keeps the old environment until it is
+# closed and opened again from its launcher. Report the PLAY RECAP line and the CHANGED lines
+# naming the launchers. changed-plays below still runs the play in full.
+playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-lightning
+
 # Plan 00276, the build cycle (no sudo, no prompt): builds the tip of lts in the private
 # LongTermSupport/lightning-lts, fetched over your own ssh setup for that account, and stops
 # first if lts lacks the latest upstream main (the Lightning seat merges it there) or if
@@ -113,8 +123,8 @@ playbooks/imports/play-teamchat.yml
 # change (issue #563) makes changed-plays pick up play-unifi-controller.yml where it is
 # installed: its orphan check now tests gids too. Expected: no change on a store with no orphan.
 # Plan 00268 Task 2.6 also rides on this entry: the Lightning launchers (play-teamchat-element.yml,
-# play-agent-bus-element.yml) give a diagnostics team the GUI stall trace and dump variables.
-# Expected: the launchers rebuilt; a Lightning build without the watchdog ignores the variables.
+# play-agent-bus-element.yml) give a diagnostics team the GUI stall trace, never the stall dump.
+# Expected: the launchers rebuilt; a Lightning build without the watchdog ignores the variable.
 # Issue #565 also rides on this entry, through play-speech-to-text.yml: the new
 # stt-watch-failed.service keeps ONE speech-to-text failure notice current (each failure replaces
 # the last instead of stacking a new critical notice every hour) and says when the failure was the
