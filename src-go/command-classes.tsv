@@ -55,11 +55,13 @@ image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, 
 ~/.local/bin/_git-account-helper	MACHINE	git	-	-
 #
 # Forwarding shims (the plan's Q4): an old name whose callers a play run cannot refresh (open
-# shells, the loaded GNOME extension) execs the new one until the next release removes it.
+# shells, the loaded GNOME extension, the session's keybindings) execs the new one until the
+# next release removes it.
 /usr/local/bin/gh-print-auth-url	MACHINE	gh	a forwarding shim to _gh-print-auth-url for shells opened before the rename	-
 /usr/local/bin/git-fetch-age	MACHINE	git	a forwarding shim to _git-fetch-age for the PS1 of shells opened before the rename	-
 /usr/local/bin/git-prompt-fetch	MACHINE	git	a forwarding shim to _git-prompt-fetch for shells opened before the rename	-
 ~/.local/bin/bash-history-rank	MACHINE	bash	a forwarding shim to _bash-history-rank for shells opened before the rename	-
+~/.local/bin/clean-paste	MACHINE	fd	a forwarding shim to _fd-clean-paste for the Ctrl+Alt+V keybinding of the GNOME session logged in before the rename	-
 ~/.local/bin/git-account-helper	MACHINE	git	a forwarding shim to _git-account-helper for shells opened before the rename	-
 ~/.local/bin/wsi-article-window	MACHINE	wsi	a forwarding shim to _wsi-article-window for the GNOME extension loaded before the rename	-
 ~/.local/bin/wsi-lower-media-volume	MACHINE	wsi	a forwarding shim to _wsi-lower-media-volume for the GNOME extension loaded before the rename	-

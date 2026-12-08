@@ -110,9 +110,10 @@ playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-li
 # _git-account-helper; each old name becomes a two-line shim that execs the new one. Where
 # they have run here, play-lxc-install-config.yml, play-prevent-ssh-suspend.yml,
 # play-advanced-kernel-management.yml, play-clean-paste.yml and play-vm-test-lab.yml move their
-# helpers to _fd- (_vmtest-bridge-watcher) names and remove the old ones; the units and the
-# Ctrl+Alt+V keybinding are rewritten to the new paths in the same run.
+# helpers to _fd- (_vmtest-bridge-watcher) names and remove the old ones (clean-paste stays a
+# shim until the next login); the units and the Ctrl+Alt+V keybinding's own slot are rewritten
+# to the new paths in the same run.
 # Report the PLAY RECAP lines. Expected: `ccy-<Tab>` no longer offers ccy-token-usable, a
-# new ccy session starts (the image rebuilds at its first launch), and a new terminal's prompt
-# and Ctrl+R work as before.
+# new ccy session starts (the image rebuilds at its first launch), a new terminal's prompt
+# and Ctrl+R work as before, and Ctrl+Alt+V still cleans and pastes.
 changed-plays

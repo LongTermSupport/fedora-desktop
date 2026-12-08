@@ -266,8 +266,13 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` through this pl
   `ssh-suspend-guard`, `clean-paste` (if MACHINE).
   Done: `_vmtest-bridge-watcher`, and `_fd-` for the other five. Every caller (a unit, the
   keybinding, the play itself) is rewritten by the run that installs the new name, so each old
-  name is removed in that run (an absent-state task), with no shim. Unit names, syslog tags and
-  the `clean-paste` lib directory keep their names.
+  name but `clean-paste` is removed in that run (an absent-state task), with no shim. Unit names, syslog tags and
+  the `clean-paste` lib directory keep their names. Corrected after review: `clean-paste` keeps
+  a one-release forwarding shim after all, because the registrar writes the keybinding through
+  a private D-Bus session and the logged-in GNOME session runs the old command until the next
+  login; and the registrar now also finds its slot by the former path (`CP_FORMER_BINARY`),
+  where it had added a second Ctrl+Alt+V slot beside the old one (a test of `main()` was red on
+  the old registrar, which added `custom1`, and is green on the fix).
 - [x] ✅ **Task 2.5**: BOTH splits, as Q3 decides (first `ccy-network-policy where`).
   Done: `where` moved to `ccy --network-policy-file` (F28, answered by the launcher's Go front;
   the bash refuses it and its help names it), and the rest is `_ccy-network-policy` (`launch`,

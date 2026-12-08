@@ -23,6 +23,8 @@
     scope: gnome   # general | gnome | server — see CLAUDE/AnsibleStyle.md
     audience: developer   # all | developer — see CLAUDE/AnsibleStyle.md
     clean_paste_binary: "/home/{{ user_login }}/.local/bin/_fd-clean-paste"
+    # The helper's name before Plan 00286: its keybinding slot is found by this path too.
+    clean_paste_former_binary: "/home/{{ user_login }}/.local/bin/clean-paste"
     clean_paste_lib_dir: "/home/{{ user_login }}/.local/lib/clean-paste"
     clean_paste_registrar: "/home/{{ user_login }}/.local/lib/clean-paste/register-shortcut.py"
     clean_paste_shortcut_name: "Clean Paste"
@@ -90,12 +92,19 @@
       tags:
         - clean-paste
 
-    # The name before Plan 00286. Its one caller, the keybinding, is re-registered with the new
-    # path by this same run, so no forwarding shim is kept (the plan's Q4).
-    - name: Remove the clean-paste Command Renamed to _fd-clean-paste
-      ansible.builtin.file:
-        path: "/home/{{ user_login }}/.local/bin/clean-paste"
-        state: absent
+    # The name before Plan 00286. The registrar below rewrites the keybinding through a
+    # private D-Bus session, so the logged-in GNOME session keeps running the old command until
+    # the next login; the old name forwards to the new one until the next release removes it
+    # (the plan's Q4).
+    - name: Forward the Old clean-paste Name to _fd-clean-paste
+      ansible.builtin.copy:
+        dest: "{{ clean_paste_former_binary }}"
+        content: |
+          #!/bin/bash
+          exec "$HOME/.local/bin/_fd-clean-paste" "$@"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: '0755'
       tags:
         - clean-paste
 
@@ -127,6 +136,7 @@
       become_user: "{{ user_login }}"
       environment:
         CP_BINARY: "{{ clean_paste_binary }}"
+        CP_FORMER_BINARY: "{{ clean_paste_former_binary }}"
         CP_NAME: "{{ clean_paste_shortcut_name }}"
         CP_BINDING: "{{ clean_paste_shortcut_binding }}"
         CP_SCHEMA: "{{ media_keys_schema }}"
