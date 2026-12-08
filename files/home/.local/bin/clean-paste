@@ -37,8 +37,9 @@ fi
 # ── Read clipboard ────────────────────────────────────────────────────────────
 # `wl-paste --no-newline` strips the trailing newline wl-paste otherwise appends.
 # We tolerate an empty clipboard: bail out quietly so the keybind is a no-op
-# rather than an error popup.
-clipboard_content="$(wl-paste --no-newline 2>/dev/null || true)"
+# rather than an error popup. wl-paste exits 1 for an empty clipboard, so that
+# status is the answer "nothing to paste", handled by the empty check below.
+clipboard_content="$(wl-paste --no-newline 2>/dev/null)" || clipboard_content=""
 
 if [[ -z "${clipboard_content}" ]]; then
     exit 0

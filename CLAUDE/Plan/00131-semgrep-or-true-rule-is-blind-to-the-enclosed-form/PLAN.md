@@ -62,23 +62,26 @@ repo. That is the whole reason this is its own plan: the risk, not the size.
 Recorded by Plan 00122 so nobody pays to rediscover them; re-measure rather than trust
 the list, since the files have moved since.
 
-- [ ] ⬜ **Task 2.1**: `files/home/.local/bin/clean-paste` (41). (`watermark` is gone from
+- [x] ✅ **Task 2.1**: `files/home/.local/bin/clean-paste` (41). (`watermark` is gone from
   this task: Plan 00192 ported it to Go, `src-go/internal/watermark`, with no shell left to
   fix.)
 - ~~**Task 2.2**~~ (removed, not done): `files/home/.local/bin/nord` is gone; Plan 00192
   ported it to Go, `src-go/internal/nord`, with no shell left to fix.
-- [ ] ⬜ **Task 2.3**: `rclone-cache-warm` (71, 103). (`rclone-cache-status` and `rclone-tail`
+- [x] ✅ **Task 2.3**: `rclone-cache-warm` (71, 103). (`rclone-cache-status` and `rclone-tail`
   are gone from this task: Plan 00192 ported them to Go, `src-go/internal/rclonecache` and
   `src-go/internal/rclonetail`, with no shell left to fix.) Mostly `grep … || true`, where
   no-match is an ANSWER and needs the `grep_rc` treatment, not suppression.
   It also carries its own copy of the mount cmdline walk that Plan 00099's
   `rclone_rc_addr_for_mount` now owns; converting it is not this plan's job.
-- [ ] ⬜ **Task 2.5**: `scripts/test-ccy-teams.bash` (1306), a `grep -c` count that
+- [x] ✅ **Task 2.5**: `scripts/test-ccy-teams.bash` (1306), a `grep -c` count that
   arrived after this plan was written. A test suite is exempt from the bash size limits,
-  not from this rule.
-- [ ] ⬜ **Task 2.4**: Each fixed site gets its behaviour on the failing path checked,
+  not from this rule. The status of a substitution in an argument is not read, so the
+  count `0` on no-match needs no suppression.
+- [x] ✅ **Task 2.4**: Each fixed site gets its behaviour on the failing path checked,
   not just its lint status. `grep` exiting 1 on no-match and exiting 2 on a real error
-  are different facts and the fix has to keep them apart.
+  are different facts and the fix has to keep them apart. (Checked under
+  `set -euo pipefail`: the `|| var=""` form continues on the no-match status; the count
+  in argument position prints `0` and continues.)
 
 ### Phase 3: The secret-scanning hooks — separately, and last
 
