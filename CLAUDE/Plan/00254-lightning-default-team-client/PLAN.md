@@ -211,6 +211,14 @@ The source research behind every mechanism is [RESEARCH-integration.md](RESEARCH
   `meta-deploy.list` after the play's entry; exits 2 while no team opens in Lightning): Deploy through `meta-deploy.bash`; `acceptance.bash` checks each declared
   team's launcher, directories and config, and the CA handshake; the windows and the login are
   NOT ESTABLISHABLE and listed for the owner.
+- [ ] 🔄 **Task 5.6** (done in code, queued in `meta-deploy.list`, not established on a host):
+  the lightning-lts team preset and notification groups (its `docs/team-preset.md`). Each
+  launcher's Exec line sets `LIGHTNING_NOTIFICATION_DESKTOP_ENTRY` (the launcher's own id),
+  `LIGHTNING_NOTIFICATION_APP_NAME` (the team) and `LIGHTNING_SETTINGS_PRESET` (L8 in
+  `src-go/internal/lightning`); `tasks/lightning-team-preset.yml`, imported by both client plays
+  before the per-team command, places the vendored
+  `files/home/.var/app/org.lightning_matrix.Lightning/lightning-team-preset.ini` in Lightning's
+  data root. A window picks it up when next opened; a build without the variables ignores them.
 
 ### Phase 6: ccy-teams opens a team in Lightning
 

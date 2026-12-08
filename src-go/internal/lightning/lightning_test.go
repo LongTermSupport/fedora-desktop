@@ -440,7 +440,9 @@ func (w *world) checkLauncher() {
 		"Exec=flatpak run --command=env " + appID +
 		" XDG_DATA_HOME=" + root + "/teams/team-a/data XDG_CONFIG_HOME=" + root + "/teams/team-a/config" +
 		" XDG_CACHE_HOME=" + root + "/teams/team-a/cache" +
-		" SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt SSL_CERT_DIR=" + root + "/teamchat-ca lightning-matrix\n" +
+		" SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt SSL_CERT_DIR=" + root + "/teamchat-ca" +
+		" LIGHTNING_NOTIFICATION_DESKTOP_ENTRY=agent-bus-team-a-lightning LIGHTNING_NOTIFICATION_APP_NAME=team-a" +
+		" LIGHTNING_SETTINGS_PRESET=" + root + "/lightning-team-preset.ini lightning-matrix\n" +
 		"Icon=" + appID + "\nTerminal=false\nCategories=Network;InstantMessaging;\n"
 	if got := w.read(w.launcher("team-a")); got != want {
 		w.t.Errorf("launcher\n%s\nwant\n%s", got, want)
@@ -462,8 +464,9 @@ func diagnosticTeam(team string) string {
 func TestL16DiagnosticsAddTheTracesAndALogFile(t *testing.T) {
 	w := newWorld(t)
 	root := w.root()
-	plain := " SSL_CERT_DIR=" + root + "/teamchat-ca lightning-matrix\n"
-	traced := " SSL_CERT_DIR=" + root + "/teamchat-ca" +
+	preset := " LIGHTNING_SETTINGS_PRESET=" + root + "/lightning-team-preset.ini"
+	plain := preset + " lightning-matrix\n"
+	traced := preset +
 		" LIGHTNING_SCROLL_MEMORY_TRACE=1 LIGHTNING_SYNC_TRACE=100" +
 		" LIGHTNING_GUI_STALL_TRACE=1000" +
 		" lightning-matrix --log-file " + root + "/teams/team-a/cache/lightning-diagnostic.log\n"
@@ -635,6 +638,31 @@ func TestL9AStaleDiagnosticLauncherIsRemoved(t *testing.T) {
 	r := w.apply(list(elementTeam("team-a")))
 	if r.code != term.ExitOK || !strings.Contains(r.out, "CHANGED\t"+w.launcher("team-a")+"\n") || exists(w.launcher("team-a")) {
 		t.Fatalf("%+v", r)
+	}
+}
+
+// TestL9ALauncherFromBeforeThePresetIsRemoved holds that a launcher written before the
+// notification group and the preset were added (its Exec line without them) is still known as
+// this command's when its team moves to Element, with diagnostics off or on.
+func TestL9ALauncherFromBeforeThePresetIsRemoved(t *testing.T) {
+	for _, diagnostics := range []bool{false, true} {
+		w := newWorld(t)
+		root := w.root()
+		exec := "Exec=flatpak run --command=env " + appID +
+			" XDG_DATA_HOME=" + root + "/teams/team-a/data XDG_CONFIG_HOME=" + root + "/teams/team-a/config" +
+			" XDG_CACHE_HOME=" + root + "/teams/team-a/cache" +
+			" SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt SSL_CERT_DIR=" + root + "/teamchat-ca"
+		if diagnostics {
+			exec += " LIGHTNING_SCROLL_MEMORY_TRACE=1 LIGHTNING_SYNC_TRACE=100 LIGHTNING_GUI_STALL_TRACE=1000" +
+				" lightning-matrix --log-file " + root + "/teams/team-a/cache/lightning-diagnostic.log\n"
+		} else {
+			exec += " lightning-matrix\n"
+		}
+		w.write(w.launcher("team-a"), "[Desktop Entry]\n"+exec)
+		r := w.apply(list(elementTeam("team-a")))
+		if r.code != term.ExitOK || !strings.Contains(r.out, "CHANGED\t"+w.launcher("team-a")+"\n") || exists(w.launcher("team-a")) {
+			t.Fatalf("diagnostics %v: %+v", diagnostics, r)
+		}
 	}
 }
 

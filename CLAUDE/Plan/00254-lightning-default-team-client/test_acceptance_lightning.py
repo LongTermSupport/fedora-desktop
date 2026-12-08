@@ -192,7 +192,9 @@ class CheckTest(Fixture):
             al.exec_line(self.home, "alpha"),
             f"Exec=flatpak run --command=env {APP} XDG_DATA_HOME={root}/teams/alpha/data "
             f"XDG_CONFIG_HOME={root}/teams/alpha/config XDG_CACHE_HOME={root}/teams/alpha/cache "
-            f"SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt SSL_CERT_DIR={root}/teamchat-ca lightning-matrix")
+            f"SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt SSL_CERT_DIR={root}/teamchat-ca "
+            "LIGHTNING_NOTIFICATION_DESKTOP_ENTRY=agent-bus-alpha-lightning LIGHTNING_NOTIFICATION_APP_NAME=alpha "
+            f"LIGHTNING_SETTINGS_PRESET={root}/lightning-team-preset.ini lightning-matrix")
 
     def test_a_written_http_team_passes(self) -> None:
         self.write_team("alpha", "http://192.0.2.1:6167")

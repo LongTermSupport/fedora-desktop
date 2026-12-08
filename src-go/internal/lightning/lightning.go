@@ -9,6 +9,7 @@
 // `flatpak run --command=env` (RESEARCH-integration.md section 1). The launcher also sets
 // SSL_CERT_FILE to the runtime's public bundle and SSL_CERT_DIR to the folder of team CAs
 // tasks/lightning-team-ca.yml fills, for every team, http ones too: the two can only add trust.
+// It sets the team's notification group and settings preset as well (L8).
 //
 // Expectations (each has a test whose name starts with its number):
 //
@@ -42,9 +43,14 @@
 //	   source's own values win for its look keys (L18), and closeToTray is not one. It is written only when absent, mode 0600: Lightning
 //	   rewrites and owns it afterwards. Anything there that is not a regular file is refused.
 //	L8 The launcher ~/.local/share/applications/agent-bus-<team>-lightning.desktop is rewritten
-//	   when its content or mode (0644) differs; a non-regular file there is refused.
+//	   when its content or mode (0644) differs; a non-regular file there is refused. Its Exec
+//	   line also sets LIGHTNING_NOTIFICATION_DESKTOP_ENTRY to the launcher's own id and
+//	   LIGHTNING_NOTIFICATION_APP_NAME to the team, so each team's notifications group apart, and
+//	   LIGHTNING_SETTINGS_PRESET to lightning-team-preset.ini in the app's data, the defaults the
+//	   play places there (lightning-lts docs/team-preset.md; a build without them ignores them).
 //	L9 A launcher of that name for a valid team not declared for Lightning is removed only when
-//	   it is a regular file holding the Exec line this command writes for that team; anything
+//	   it is a regular file holding the Exec line this command writes for that team (or wrote
+//	   before L8's notification group and preset); anything
 //	   else, a link or a pipe included, is left alone and never opened.
 //	L10 No team's instance is ever removed (only this command's tripwire file in it, L20): a team declared for Element keeps its instance, and
 //	   one the list does not declare keeps it and is named on a "KEPT<TAB><path>" line each run.
@@ -188,6 +194,8 @@ const (
 	clientName = "Lightning" // the list's name for the client
 	teamsDir   = "teams"
 	caDir      = "teamchat-ca" // where tasks/lightning-team-ca.yml puts each https team's CA
+	// The file in the app's data tasks/lightning-team-preset.yml puts the preset in.
+	presetFile = "lightning-team-preset.ini"
 	runtimeCA  = "/etc/ssl/certs/ca-certificates.crt"
 	command    = "lightning-matrix"
 	appsDir    = ".local/share/applications"
@@ -588,13 +596,37 @@ func HoldsAccount(home, team, userID string) (bool, error) {
 // execLine is the launcher's Exec line for a team, every path absolute (flatpak expands none);
 // with diagnostics, the traces and the log file of L16.
 func (t tree) execLine(team string, diagnostics bool) string {
+	return t.execLineOf(team, diagnostics, true)
+}
+
+// isOurs is whether a launcher's text holds an Exec line this command writes, or wrote before
+// the notification group and the preset (L9), for team.
+func (t tree) isOurs(text, team string) bool {
+	for _, diagnostics := range []bool{false, true} {
+		for _, preset := range []bool{false, true} {
+			if strings.Contains(text, t.execLineOf(team, diagnostics, preset)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// execLineOf is execLine, with the notification group and preset of L8 only when preset is set.
+func (t tree) execLineOf(team string, diagnostics, preset bool) string {
 	dir := t.team(team)
-	words := make([]string, 0, 4+len(instanceDirs)+2+len(diagnosticEnv)+3)
+	words := make([]string, 0, 4+len(instanceDirs)+5+len(diagnosticEnv)+3)
 	words = append(words, "Exec=flatpak", "run", "--command=env", t.appID)
 	for _, name := range instanceDirs {
 		words = append(words, "XDG_"+strings.ToUpper(name)+"_HOME="+filepath.Join(dir, name))
 	}
 	words = append(words, "SSL_CERT_FILE="+runtimeCA, "SSL_CERT_DIR="+filepath.Join(t.root, caDir))
+	if preset {
+		words = append(words,
+			"LIGHTNING_NOTIFICATION_DESKTOP_ENTRY="+strings.TrimSuffix(filepath.Base(t.launcher(team)), ".desktop"),
+			"LIGHTNING_NOTIFICATION_APP_NAME="+team,
+			"LIGHTNING_SETTINGS_PRESET="+filepath.Join(t.root, presetFile))
+	}
 	if diagnostics {
 		words = append(words, diagnosticEnv...)
 	}
@@ -753,9 +785,7 @@ func (t tree) prune(w *writer, mine []string) error {
 		if err != nil {
 			return fmt.Errorf("reading %s: %w", path, err)
 		}
-		ours := strings.Contains(string(data), t.execLine(m[1], false)) ||
-			strings.Contains(string(data), t.execLine(m[1], true))
-		if !ours {
+		if !t.isOurs(string(data), m[1]) {
 			continue
 		}
 		if err := os.Remove(path); err != nil {

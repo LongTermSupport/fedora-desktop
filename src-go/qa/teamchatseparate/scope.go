@@ -65,6 +65,8 @@ var SharedFiles = map[string]string{
 	"tasks/https-team-ca.yml": "the https teams and their CAs, read the same for every client from v2's roots",
 	"tasks/lightning-team-ca.yml": "the team CA placed where Lightning reads it: client-neutral, reads v2's roots, " +
 		"and the v1 Element play imports it too until v1 goes (Plan 00282 Task 1.2)",
+	"tasks/lightning-team-preset.yml": "the lightning-lts team settings preset every Lightning launcher names: client-neutral, " +
+		"and the v1 Element play imports it too until v1 goes (Plan 00254 Task 5.6)",
 }
 
 // reference is a tasks/, files/ or vars/ path from the repository root, at the start of a value,
