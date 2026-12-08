@@ -245,7 +245,7 @@ func TestOpeningElementFromTheMenuStartsItApartAndKeepsTheBoard(t *testing.T) {
 	if code := h.run(); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, h.ErrOut.String())
 	}
-	if !h.Fake.Called("systemd-run") {
+	if !h.Fake.Called(teamtest.ClientLaunch) {
 		t.Fatal("Element was not started")
 	}
 	if len(h.Script.Rows) != 3 {

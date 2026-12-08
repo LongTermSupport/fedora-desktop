@@ -49,7 +49,7 @@ func TestElementOpensTheProfileInItsOwnScopeAndReturnsToTheList(t *testing.T) {
 	}
 	var run execx.Cmd
 	for _, c := range h.Fake.Calls() {
-		if c.Name == "systemd-run" {
+		if strings.HasPrefix(c.Line(), teamtest.ClientLaunch) {
 			run = c
 		}
 	}
@@ -206,7 +206,7 @@ func TestElementOpensBeforeTheCopiedPasswordIsCleared(t *testing.T) {
 	if _, err := h.l.OpenTeam(context.Background(), snap, "alpha"); err != nil {
 		t.Fatalf("%v", err)
 	}
-	launched, read, cleared := h.callIndex("systemd-run"), h.callIndex("wl-paste"), h.callIndex("wl-copy --clear")
+	launched, read, cleared := h.callIndex(teamtest.ClientLaunch), h.callIndex("wl-paste"), h.callIndex("wl-copy --clear")
 	if launched < 0 || read < launched || cleared < read {
 		t.Fatalf("calls %v: Element starts, then the clipboard is read back and cleared", h.Fake.Calls())
 	}
@@ -225,7 +225,7 @@ func TestElementNeverSignedInDeclinedStillOpens(t *testing.T) {
 	if _, err := h.l.OpenTeam(context.Background(), snap, "alpha"); err != nil {
 		t.Fatalf("%v", err)
 	}
-	if h.Fake.Called(teamtest.SudoBus+"human password") || !h.Fake.Called("systemd-run") {
+	if h.Fake.Called(teamtest.SudoBus+"human password") || !h.Fake.Called(teamtest.ClientLaunch) {
 		t.Fatalf("calls %v", h.Fake.Calls())
 	}
 	if strings.Contains(h.ErrOut.String(), "password shown above") {
@@ -362,7 +362,7 @@ func TestOpenEveryTeamLaunchesEachTeamWithAProfileInItsOwnWindow(t *testing.T) {
 	}
 	var launched []string
 	for _, c := range h.Fake.Calls() {
-		if c.Name == "systemd-run" {
+		if strings.HasPrefix(c.Line(), teamtest.ClientLaunch) {
 			launched = append(launched, c.Line())
 		}
 	}
@@ -389,7 +389,7 @@ func TestOpenEveryTeamWithNoProfileSaysSoAndLaunchesNothing(t *testing.T) {
 	if err != nil || res != flow.Done {
 		t.Fatalf("%v %v: %s", res, err, h.ErrOut.String())
 	}
-	if h.Fake.Called("systemd-run") {
+	if h.Fake.Called(teamtest.ClientLaunch) {
 		t.Fatal("Element was started with no profile")
 	}
 	if want := "alpha has no Element profile on this desktop yet: Open alpha in Element (on its row's menu) sets one up.\n"; !strings.Contains(h.ErrOut.String(), want) {

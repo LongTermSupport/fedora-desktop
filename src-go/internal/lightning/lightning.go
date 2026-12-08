@@ -133,6 +133,12 @@
 //	   commit, and on another commit fails by name ("already running, not launched again").
 //	L27 close and reopen read a /proc file only when it is a regular file (a named pipe would
 //	   block the read for ever); anything else fails the run (1), naming the file.
+//	L28 reopen launches with the desktop session's environment alone (desktopenv.Read, the user
+//	   manager's, read once before the first launch), never its caller's: a deploy runs it from
+//	   an agent's shell (issue #587). With no session environment to read it launches nothing
+//	   and fails, keeping the record. A launched team that is back running with an agent's
+//	   variable (CLAUDE_CODE_*, BASH_FUNC_*) fails the run (1), naming the team and the
+//	   variable, never its value, and stays in the record.
 package lightning
 
 import (

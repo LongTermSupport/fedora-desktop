@@ -29,6 +29,7 @@ type restartWorld struct {
 	hangs   map[string]bool
 	run     *execx.Fake
 	env     map[string]string
+	session []string // the user manager's environment
 	steps   int
 	// gio launch of a team's launcher starts that team's instance as the next pid, on the
 	// repository commit launchCommit, unless the team is in stayDown.
@@ -74,22 +75,45 @@ func newRestartWorld(t *testing.T) *restartWorld {
 		world: newWorld(t), proc: fstest.MapFS{}, hangs: map[string]bool{}, run: &execx.Fake{},
 		env:    map[string]string{"WAYLAND_DISPLAY": "wayland-0", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus"},
 		teamOf: map[string]string{}, stayDown: map[string]bool{}, launchCommit: installed, nextPid: 5000,
+		session: userSession,
 	}
+	r.run.OnFunc(desktopProbe, func(execx.Cmd) (execx.Result, error) {
+		return execx.Result{Stdout: []byte(strings.Join(r.session, "\x00") + "\x00")}, nil
+	})
 	r.run.OnFunc([]string{"systemd-cat"}, func(c execx.Cmd) (execx.Result, error) {
 		team := r.teamOf[c.Args[len(c.Args)-1]]
 		if team != "" && !r.stayDown[team] {
 			pid := itoa(r.nextPid)
 			r.nextPid++
-			r.instance(pid, team, r.launchCommit)
+			r.instance(pid, team, r.launchCommit, launchedEnv(c)...)
 		}
 		return execx.Result{}, nil
 	})
 	return r
 }
 
-// instance is team's Lightning running as pid in a sandbox of the repository commit commit.
-func (r *restartWorld) instance(pid, team, commit string) {
-	r.lightning(pid, euid, "HOME="+r.home, "XDG_CONFIG_HOME="+filepath.Join(r.team(team), "config"))
+// desktopProbe is how reopen reads the user manager's environment (desktopenv.Read).
+var desktopProbe = []string{"systemd-run", "--user", "--pipe"}
+
+// userSession is what the user manager of a desktop session hands a unit.
+var userSession = []string{
+	"XDG_RUNTIME_DIR=/run/user/1000", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus", "WAYLAND_DISPLAY=wayland-0",
+	"QT_IM_MODULE=ibus", "QT_IM_MODULES=wayland;ibus", "XMODIFIERS=@im=ibus", "XDG_SESSION_TYPE=wayland", "DESKTOP_SESSION=gnome",
+}
+
+// launchedEnv is the environment a launched instance gets: the command's own with CleanEnv, else
+// the caller's (an agent's, as a deploy's shell is) with the command's added.
+func launchedEnv(c execx.Cmd) []string {
+	if c.CleanEnv {
+		return c.Env
+	}
+	return append([]string{"CLAUDE_CODE_MESSAGING_TOKEN=caller-token", "BASH_FUNC_tok%%=() { :; }"}, c.Env...)
+}
+
+// instance is team's Lightning running as pid in a sandbox of the repository commit commit,
+// with env beside its own variables.
+func (r *restartWorld) instance(pid, team, commit string, env ...string) {
+	r.lightning(pid, euid, append([]string{"HOME=" + r.home, "XDG_CONFIG_HOME=" + filepath.Join(r.team(team), "config")}, env...)...)
 	r.proc[pid+"/root/.flatpak-info"] = &fstest.MapFile{Data: []byte("[Application]\nname=org.lightning_matrix.Lightning\n\n" +
 		"[Instance]\ninstance-id=123\nbranch=lts-local\napp-commit=" + commit + "\nruntime-commit=abc\n")}
 }
@@ -161,7 +185,9 @@ func (r *restartWorld) verb(verb string, extra ...string) result {
 func (r *restartWorld) launches() []string {
 	var out []string
 	for _, c := range r.run.Calls() {
-		out = append(out, c.Line())
+		if c.Name == "systemd-cat" {
+			out = append(out, c.Line())
+		}
 	}
 	return out
 }
@@ -322,6 +348,76 @@ func TestL24ReopenLaunchesWithNoCapturedOutput(t *testing.T) {
 	}
 	if launches != 2 {
 		t.Fatalf("%d launches, want 2", launches)
+	}
+}
+
+// L28 A team is reopened with the desktop session's environment, as the desktop starts it, and
+// nothing of the caller's: a deploy runs reopen from an agent's shell, and an instance that
+// inherited it carried the agent's messaging token and lacked the session's input method and
+// session variables (issue #587). The launch is given the user manager's environment alone
+// (CleanEnv), read once for the run.
+func TestL28ReopenStartsTeamsWithTheSessionsEnvironmentOnly(t *testing.T) {
+	r := newRestartWorld(t)
+	r.closeTwo()
+	if res := r.verb("reopen", "--commit", installed); res.code != term.ExitOK {
+		t.Fatalf("%+v", res)
+	}
+	probes := 0
+	for _, c := range r.run.Calls() {
+		switch c.Name {
+		case "systemd-run":
+			probes++
+		case "systemd-cat":
+			if !c.CleanEnv || strings.Join(c.Env, "\n") != strings.Join(userSession, "\n") {
+				t.Errorf("%s: CleanEnv %v, Env %q; want the user manager's environment alone", c.Line(), c.CleanEnv, c.Env)
+			}
+		}
+	}
+	if probes != 1 {
+		t.Errorf("the user manager's environment was read %d times, want once", probes)
+	}
+	for _, pid := range []string{"5000", "5001"} {
+		environ := string(r.proc[pid+"/environ"].Data)
+		for _, want := range []string{"QT_IM_MODULE=ibus", "QT_IM_MODULES=wayland;ibus", "XMODIFIERS=@im=ibus", "XDG_SESSION_TYPE=wayland"} {
+			if !strings.Contains(environ, want) {
+				t.Errorf("pid %s lacks %s", pid, want)
+			}
+		}
+		if strings.Contains(environ, "CLAUDE_CODE_") || strings.Contains(environ, "BASH_FUNC_") {
+			t.Errorf("pid %s carries the caller's environment: %q", pid, environ)
+		}
+	}
+}
+
+// L28 A user manager that cannot give a desktop session's environment launches nothing: the run
+// fails naming why and keeps the record.
+func TestL28NoSessionEnvironmentLaunchesNothing(t *testing.T) {
+	r := newRestartWorld(t)
+	r.closeTwo()
+	r.session = []string{"XDG_RUNTIME_DIR=/run/user/1000", "DBUS_SESSION_BUS_ADDRESS=unix:path=/x"}
+	res := r.verb("reopen")
+	if res.code == term.ExitOK || !strings.Contains(res.errOut, "WAYLAND_DISPLAY or DISPLAY") || len(r.launches()) != 0 || !exists(r.record()) {
+		t.Fatalf("%+v launches %q", res, r.launches())
+	}
+}
+
+// L28 A team that came back carrying an agent's variable fails by name: the check of the
+// instance itself, whatever started it.
+func TestL28ATeamBackWithTheCallersEnvironmentFailsByName(t *testing.T) {
+	r := newRestartWorld(t)
+	r.closeTwo()
+	r.run.OnFunc([]string{"systemd-cat"}, func(c execx.Cmd) (execx.Result, error) {
+		pid := itoa(r.nextPid)
+		r.nextPid++
+		r.instance(pid, r.teamOf[c.Args[len(c.Args)-1]], installed, "CLAUDE_CODE_SESSION_ID=leaked")
+		return execx.Result{}, nil
+	})
+	res := r.verb("reopen", "--commit", installed)
+	if res.code != term.ExitFailure || !strings.Contains(res.errOut, "team team-a (runs with an agent's variable CLAUDE_CODE_SESSION_ID") {
+		t.Fatalf("%+v", res)
+	}
+	if strings.Contains(res.errOut, "leaked") {
+		t.Errorf("the variable's value was printed: %q", res.errOut)
 	}
 }
 

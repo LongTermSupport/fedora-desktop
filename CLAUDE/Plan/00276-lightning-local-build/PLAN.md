@@ -377,6 +377,12 @@ made for the test, and a flatpak stub that plays the repository by its object an
   built it again: the build legs now stop when it is installed, so a rerun runs only the
   reopen, the tag and the prune (`test_a_rerun_with_the_build_installed_builds_nothing`, seen
   red: it built).
+- [x] ✅ **Task 3.13**: Issue #587: a reopened team inherited the deploy's shell, an agent's
+  (its `CLAUDE_CODE_*` token and `BASH_FUNC_*` helpers in, the session's `QT_IM_MODULE`,
+  `XMODIFIERS` and `XDG_SESSION_*` out). reopen now launches with the user manager's
+  environment alone (`desktopenv.Read`, `CleanEnv`; L28) and fails a team back with an agent's
+  variable. Class rule `project_desktop_launch_caller_env` (GoProjectRules.md); its sweep also
+  fixed ccy-teams' client launch and open's `gio launch`.
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the
   kept builds; `rollback.bash` then lists them on the host.
 

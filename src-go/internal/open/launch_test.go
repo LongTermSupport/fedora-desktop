@@ -103,6 +103,28 @@ func TestSetDefaultRegistersThenLaunches(t *testing.T) {
 	}
 }
 
+// E23a: the app gets the desktop session's environment alone (the user manager's), never this
+// process's, which may be an agent's (issue #587); with no session to read nothing is launched.
+func TestLaunchHasTheSessionsEnvironmentOnly(t *testing.T) {
+	w, p := pngWorld(t, gioWithDefault)
+	if code := w.run(p); code != term.ExitOK {
+		t.Fatalf("exit %d: %s", code, w.stderr.String())
+	}
+	c := w.cmd("gio launch " + w.dataDirs + "/applications/org.gnome.Loupe.desktop " + p)
+	if !c.CleanEnv || strings.Join(c.Env, "\n") != strings.Join(userSession, "\n") {
+		t.Fatalf("CleanEnv %v, Env %q; want the session's environment alone", c.CleanEnv, c.Env)
+	}
+
+	w, p = pngWorld(t, gioWithDefault)
+	w.runner.On(strings.Fields(sessionProbe), execx.Result{Stdout: []byte("XDG_RUNTIME_DIR=/r\x00")})
+	if code := w.run(p); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	if w.runner.Called("gio launch") || !strings.Contains(w.stderr.String(), "no graphical session") {
+		t.Fatalf("ran %q, stderr %q", w.ran(), w.stderr.String())
+	}
+}
+
 // E23: a failed registration starts nothing; a failed launch is exit 1.
 func TestGioFailures(t *testing.T) {
 	w, p := pngWorld(t, gioWithDefault)
