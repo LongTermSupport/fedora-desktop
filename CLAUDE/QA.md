@@ -13,10 +13,12 @@
 list of `scripts/branch-policy.toml`). **QA proves that the changes are safe** (the owner's
 rule, issues #245 and #552): what a push did not change is not tested again, and the full suite
 runs only where it matters. Work is pushed to a `ci/<topic>` branch, CI runs `qa-changed.bash`
-in diff mode there against the tip of the protected line the branch is built on, and when it is
+in diff mode there against the tip of the protected line the branch is built on (the full
+`qa-all.bash` when the change is to what judges everything), and when it is
 green that exact commit is pushed to the protected branch; the pre-push hook refuses any other
 move ([push-without-qa-verdict](#push-without-qa-verdict)). The push to the protected branch
-then runs `qa-changed.bash` in CI again, in diff mode against the head before the push; a red
+then runs `qa-changed.bash` in CI again, in diff mode against the head before the push (again
+the full `qa-all.bash` for a change to what judges everything); a red
 run there is fixed forward, by the same route. No local `qa-all.bash` is required before a push:
 
 ```bash
@@ -27,25 +29,32 @@ git push origin <sha>:F44                    # 3. the same commit, once CI is gr
 git push origin --delete ci/<topic>          # 4. the branch is merged now, so it may go
 ```
 
-What CI runs is decided per run by `scripts/qa-ci-scope.bash` (Go: `src-go/qa/ciscope`, C1-C13),
-the workflow's first job:
+What CI runs is decided per run by the workflow's first job, the scope gate of actions-qa-ci
+(rule `actionsqaci.scopedRun`). It takes the diff base from `scripts/qa-ci-scope.bash` (Go:
+`src-go/qa/ciscope`, C1-C13): the head before the push for a push to a protected branch; for a
+push to any other branch, the tip of the protected line it contains (the default branch when it
+contains it, otherwise the one other line, so F43 work is judged against its own line); for a
+pull request, its base branch's tip; and no base for a tag, a `release-<version>` branch, the
+release pull request, a manual run, or a protected push whose head before cannot be had (a new
+branch, a force-push). A work branch that contains no line's tip is refused. Then
+`actions-qa scope` reads the files changed since that base and decides the scope:
 
-- **the full `qa-all.bash`** on the release flow (a `release-<version>` branch, the release pull
-  request from it, a release tag) and a manual run (`workflow_dispatch`); and on a push to a
-  protected branch that changes **what judges everything**, or, as a fallback, whose head before
-  the push cannot be had (a new branch, a force-push). What judges everything is a file
-  `scripts/qa-ci-full-paths.txt` names (the workflows, the QA scripts and their data,
-  `src-go/qa/`, the linter configurations and the toolchain and dependency pins). A change
-  there can alter the verdict on files the diff never touches, so only the whole suite proves
-  it. That list is the one place this is decided; the reason line of the base job names the
-  file that sent a push to the full suite;
-- **`qa-changed.bash --base <head before the push>`** on any other push to a protected branch;
-- **`qa-changed.bash --base <tip>`** on a push to any other branch, against the tip of the
-  protected line it contains (the default branch when it contains it, otherwise the one other
-  line, so F43 work is judged against its own line);
-- diff mode against the base branch for any other pull request.
+- **`full`, the whole `qa-all.bash`**, only on a full-run trigger `.github/actions-qa-ci.yml`
+  declares (`fullRun`): a change to **what judges everything** (`judge-change`: `.github/**`,
+  any `qa/` directory such as `src-go/qa/`, `.golangci.*`, `go.mod`, `go.sum` and the lock files,
+  and the record's `judgePaths`: the QA scripts and their data, the linter configurations and the
+  toolchain and dependency pins), the release flow (`release-branch`, `release-pr`), a manual
+  run (`manual`, `workflow_dispatch`), and no base to compare with (`unknown-change`: a tag, a
+  new branch, a force-push). A change to what judges everything can alter the verdict on files
+  the diff never touches, so only the whole suite proves it. The record is the one place this
+  is decided, and the scope step prints the trigger that fired;
+- **`changed`, `qa-changed.bash --base <base>`**, for any other change;
+- **`docs`**, a documentation-only change (as `actionsqaci.docsOnlyPush` defines it, less the
+  record's `docsOnly.inputs`): the QA parts are skipped. A push of one never starts the workflow
+  (its push filter), and the pre-push gate judges it locally instead; a pull request does start
+  it, and its QA check passes on the skip.
 
-Every branch other than a protected one is judged in diff mode, not only `ci/`: one rule is
+Every branch other than a protected one is judged the same way, not only `ci/`: one rule is
 simpler than a list. A run on a protected line is never cancelled by a newer push (qa.yml's
 `concurrency`), because the next push is judged from the head this one moved the line to. A
 full run on demand is `gh workflow run qa.yml --ref F44`.
@@ -57,8 +66,12 @@ gate) instead of the sum. qa.yml's `qa-part` job is a matrix: the `go` part runs
 diff mode. One list given to `--only` and `--except` runs each gate (or check and suite) exactly
 once; both tools refuse a name they do not know (exit 2), a subset `qa-all` writes no verdict
 record, and `TestTheQAPartsRunEveryGateOnce` (`src-go/qa/toolchain`) holds the lists to a
-partition of the table. The job `qa`, named `QA (<mode>)`, is the one verdict: it needs every
-part and fails unless each ran and passed. The push gate and the release read the workflow run's
+partition of the table. The job `qa`, named `QA` in every scope, is the one verdict and the one
+QA check a protected line's ruleset requires: it needs every part and fails unless each ran and
+passed, or the scope was `docs` and the parts were skipped (anything else skipped, cancelled or
+failed fails it; `TestTheQAVerdictPassesOnlyAJudgedScope` in `src-go/qa/toolchain` runs its
+script). A check named for one scope would never report in another, and the protected line
+would wait for it for ever. The push gate and the release read the workflow run's
 conclusion, which is failure when any job fails, so no part can pass a commit alone. The Go part
 alone restores and saves the Go build and module cache (`actions/setup-go`, keyed on
 `src-go/go.sum` and `src-go/qa/go.sum`): go-qa's main test pass runs with `-count=1`, so the cache
@@ -66,7 +79,7 @@ saves compiling and vetting, not that test run. Locally both tools run whole; th
 
 **The go and helpers parts run on arm64 too** (issue #426: an aarch64 home server is a primary
 host, and a QA run only on amd64 ships an arm64-only break unseen). Each has a second leg on
-`ubuntu-24.04-arm` with the same lists, named `QA (<mode>, <part>, arm64)`; its "Install QA
+`ubuntu-24.04-arm` with the same lists, named `QA (<scope>, <part>, arm64)`; its "Install QA
 tooling" step proves every per-architecture tool pin there. The amd64 parts keep their names and
 alone make the partition. The rest part has no arm64 leg: its gates judge text or run bash suites
 over bash, which the architecture does not change. `TestTheQAHasAnArm64Leg`
@@ -3618,8 +3631,9 @@ and keeps the push runs of the new tip; it stops at the first page holding a pas
 is never asked to filter: it answers a filtered listing from an index that can lag by hours
 (rule [github-runs-filtered-lookup](#github-runs-filtered-lookup)). That run is the diff
 gate when the commit was pushed to a work branch (`qa-changed.bash` against the line's tip) and
-the protected branch's own push run (diff mode against the head before it, or the full suite
-when it changed what judges everything); either counts. The commit passes when
+the protected branch's own push run (against the head before it, the full suite when it changed
+what judges everything); either counts. The gate reads each run's conclusion, never a check by
+name. The commit passes when
 any of those runs completed with success; otherwise the push is refused (exit 1) with the newest
 run's state (queued, in progress, failed, cancelled) and its URL, or "no QA run" when there is
 none. Only push runs count: a pull request's run judges a merge of the commit, not the commit.
@@ -3652,7 +3666,8 @@ runs on the protected branch after the move, where a red run is fixed forward. R
 whole suite again on a commit CI had just judged was busywork, so the owner then ruled that QA
 proves the changes safe and nothing more (issue #552): the protected branch's push runs diff
 mode against the head before it, and the full suite runs on a release, a tag, a manual run, or a
-push that changes what judges everything (`scripts/qa-ci-full-paths.txt`). The hooks-daemon
+push that changes what judges everything (the full-run triggers of `.github/actions-qa-ci.yml`,
+decided by actions-qa-ci's scope gate since the owner adopted its standard). The hooks-daemon
 handler tests (which CI exempts with `QA_HOOK_HANDLERS_EXEMPT`) and `qa-deployed-drift` (which
 reads the host) are covered by `qa-changed.bash` before each commit.
 
@@ -3802,7 +3817,7 @@ the token the exemptions see.
 
 **What it is.** A systemd sandbox that binds a file (`BindPaths=` or `BindReadOnlyPaths=`,
 `source[:dest]`) onto a destination inside a `TemporaryFileSystem=` path, or binds a source
-nobody can say is a directory there. The rule is `internal/unitsandbox` (`unitsandbox.Check`,
+nobody can say is a directory there. The rule is the kit's `testkit/unitsandbox`, vendored (`unitsandbox.Check`,
 over unit text: a unit file, a drop-in, a YAML block, and a transient unit's properties written
 as string literals in code or as `systemd-run --property=` arguments), run by the Go gate's
 tests: `TestNoShippedUnitBindsAFileInsideATmpfs` (in `internal/checkoutguards`) sweeps every file but Markdown outside
@@ -3883,8 +3898,66 @@ comment says to move with the pin.
 
 **How to fix a finding.** Keep the `go` directive at or below `golang_min_version`. To run CI
 or the images ahead of Fedora for a security release, raise `src-go/go.mod`'s `toolchain` line
-(which CI's `setup-go` installs, and the ccy image's builder stage matches); never a `go` line.
-Raise `golang_min_version` only once Fedora ships that Go.
+(which CI's `setup-go` installs and the ccy image's builder stage matches, with the image's
+`GO_VERSION` at or above it, [ccy-image-go-behind](#ccy-image-go-behind)); never a `go` line. Raise `golang_min_version` only
+once Fedora ships that Go.
+
+### ccy-image-go-behind
+
+**What it is.** A ccy image whose Go is older than a Go module the team works on from ccy
+demands. The image's Go is `ARG GO_VERSION` in `files/var/local/claude-yolo/Dockerfile`, set up
+with `GOTOOLCHAIN=local`. The rule finds: a `GO_VERSION` older than `ccy_image_go_floor` in
+`vars/golang.yml` (the newest `go` directive among the repositories the team works in, including
+those Plan 00270 split out) or than the `go` directive of any `go.mod` here outside `vendor/`,
+`testdata/` and the unpublished trees, or than `src-go/go.mod`'s `toolchain` line; a
+`src-go/go.mod` with no `toolchain` line; a `ccy-builder` stage not `FROM golang:` that
+toolchain line's release, so the image's own commands and CI would be built with two Gos; and
+either architecture's `GO_SHA256_*` missing or not the sum the download's `RUN` selects, or no
+`sha256sum -c` of the selected sum. The
+image's Go may run ahead of the toolchain line: the toolchain line is fedora-desktop's own Go,
+and a newer local Go builds a module whose `go` directive it meets. The rule is
+`TestTheCCYImageGoIsNotBehind` in `src-go/qa/toolchain`, run by the Go gate; its fixtures are
+the `CCYImageGoRule` tests beside it. `qa-changed` runs it for a change to the Dockerfile,
+`vars/golang.yml` or either module (`scripts/qa-routing.tsv`). Run it alone with
+`go -C src-go/qa test ./toolchain -run CCYImageGo`.
+
+**Why it exists.** The image's Go was 1.26 under `GOTOOLCHAIN=local` while `actions-qa-ci`
+needed `go 1.27`, so in the container its modules could not be built, tested or linted, and the
+edit-time Go lint refused or skipped every write to them (issue #579). Found and defended under
+Defence Before Fix.
+
+**What it does not see.** The other repositories' `go.mod` files: their newest `go` directive
+reaches the rule only through `ccy_image_go_floor`, which is raised by hand when one of them
+raises its directive.
+
+**How to fix a finding.** Move `GO_VERSION` and both `GO_SHA256_*` (the sums go.dev publishes
+for `go<version>.linux-amd64.tar.gz` and `-arm64`) together; move the builder's `FROM golang:`
+tag with `src-go/go.mod`'s `toolchain` line; bump the container version with either
+([ContainerRules.md](ContainerRules.md#ccy-version-bump-requirement)). Never lower the floor to
+pass.
+
+**Why fedora-desktop's own Go stays on 1.26 while the image's is 1.27.** Go 1.27 carries
+Unicode 17. Two frozen trees (`src-go/extracted-trees.tsv`: deletions only here, they live on in
+the repositories Plan 00270 split out) fail under it: teamchat's escaper is reviewed for
+Unicode 15 (`internal/teamchat/proto`, `TestUnicodeVersionIsPinned`), and the bus's Python
+comparison differs where one Unicode edition leaves code points unassigned
+(`internal/bus/pycompat`, `TestPythonUnicodeTables`). The toolchain line and the builder move to
+1.27 once those frozen trees are deleted.
+
+**The Go gate runs on the toolchain line, not the machine's Go.** A `toolchain` line is a
+minimum, so under the image's `GOTOOLCHAIN=local` the container's Go 1.27 would run src-go's
+tests itself, and the two frozen tests would fail locally while CI on 1.26 passed.
+`scripts/qa-go-qa.bash` therefore runs go-qa through `qa-lock --toolchain-of src-go/go.mod`.
+That sets `GOTOOLCHAIN` to the toolchain line (`go1.26.11`) for that run only. go fetches that
+release from the module proxy and checks it against the checksum database: a pinned, verified
+fetch, with one pin. A `src-go/go.mod` with no toolchain line is exit 2. On CI and on a host
+already at that Go, nothing is fetched. `TestTheGoGateRunsOnSrcGosToolchainLine`
+(`src-go/qa/cmd/qa-lock`) holds the wrapper to it.
+
+A direct `go test` of `internal/teamchat/proto` or `internal/bus/pycompat`, typed in the
+container outside QA, runs on the image's Go 1.27 and fails on Unicode 17. That is accepted:
+QA is the gate, and those trees are deleted soon. The selection goes away, with the 1.26 pin,
+when they are.
 
 ### matrix-client-unlisted
 
@@ -4488,7 +4561,9 @@ every origin branch not merged into it (except `ci/*`; `--line REF` names others
 plan where a line, since it and this tree's HEAD split, added or changed a `JOURNAL/` file or
 ticked a task that is open here. Exit 0 says on stderr how many plans it compared with how many
 lines, 1 is a report on stdout (with each side's newest journal entry time), 2 is git failing or
-nothing to compare. It fetches origin first; a failed fetch is exit 2, "drift unknown", never a
+nothing to compare. The report is bounded, since every session start reads it: one line per plan
+naming the line to read and counting the other lines ahead on it, at most 10 plans, then the
+`--all` command that lists every plan and names the other lines. It fetches origin first; a failed fetch is exit 2, "drift unknown", never a
 pass (`--no-fetch` compares the refs as they are). The session-start handler
 `.claude/hooks/handlers/session_start/plan_drift.py` runs it with `--no-fetch`, so no session
 start waits on the network; `qa-hook-handlers` fails a

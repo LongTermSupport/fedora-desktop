@@ -12,7 +12,8 @@ import (
 type repoGroup int
 
 const (
-	// groupKit is the shared leaves, bound for lts-agentic-go-kit.
+	// groupKit is the shared leaves, now in lts-agentic-go-kit; no repoGroups row is kit since
+	// Task 2.6, and the rule's fixtures keep the group's place at the bottom of the order.
 	groupKit repoGroup = iota
 	// groupTeamchat is the v2 agent-team bus, bound for lts-agentic-teamchat.
 	groupTeamchat
@@ -77,6 +78,12 @@ const repoBoundaryDoc = `project_repo_boundary flags an import that crosses a pl
 (teamchat) and lts-agentic-ccy (ccy), with the desktop tools (stays) and the v1 bus (stays-v1)
 left in fedora-desktop. Each package's group is a row of repoGroups in qa/rules/table.go, the
 longest row that is the package's path or a directory above it.
+
+The kit is split already (Task 2.6): its packages are the lts-agentic-go-kit module's, outside
+src-go, so the kit group has no rows and an import of the kit module is never judged. It needs
+no judging: kit is the bottom of the order, so every group may import it, and a kit package
+cannot import a fedora-desktop one, because every importable package here is internal/, which
+Go refuses to another module.
 
 Flagged, in every file of every package of the src-go module (test files and external test
 packages included, the nested qa module not judged):

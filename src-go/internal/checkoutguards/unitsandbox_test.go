@@ -130,13 +130,13 @@ func TestNoShippedUnitSetsPrivatePIDsWithAnIdmappedState(t *testing.T) {
 }
 
 // Every Go file of this module that writes TemporaryFileSystem= or PrivatePIDs= is one whose
-// rendered units a test judges. unitsandbox's own sources define the rule and are judged by its
-// own tests. The guard takes a module's tree, so each repository the module splits into runs it
-// over its own.
+// rendered units a test judges. unitsandbox's own sources, which define the rule, are the kit's
+// and vendored here, and the scan skips vendor/. The guard takes a module's tree, so each
+// repository the module splits into runs it over its own.
 func TestEveryGoRendererIsJudged(t *testing.T) {
 	var files []string
 	for _, path := range trackedFiles(t, repoRoot) {
-		if rel, ok := strings.CutPrefix(path, "src-go/"); ok && !strings.HasPrefix(rel, "internal/unitsandbox/") {
+		if rel, ok := strings.CutPrefix(path, "src-go/"); ok {
 			files = append(files, rel)
 		}
 	}

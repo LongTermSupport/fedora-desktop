@@ -51,8 +51,67 @@ concurrency:
   cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
 jobs:
+  # The scope gate (actionsqaci.scopedRun): actions-qa decides from the changed files whether the
+  # change is documentation only, which installs nothing new, so the install is skipped. The
+  # install has no partial form, so it runs whole for any other scope (fullRun.indivisible in
+  # .github/actions-qa-ci.yml). A pull request is measured from its base, a push to the default
+  # branch from the push before it, any other push from its merge base with the default branch;
+  # with no base to compare (a new branch, a manual run) it is told no files and decides on a
+  # full run.
+  scope:
+    name: picks the scope
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      scope: ${{ steps.gate.outputs.scope }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install actions-qa
+        uses: LongTermSupport/actions-qa-ci@1ad60094b77f0543260fc5ae1360a25b7c7b3e15 # v0.5.0
+        with:
+          args: version
+
+      - name: Decide the scope
+        id: gate
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          base="$PR_BASE"
+          if [ "$EVENT" = push ]; then
+            if [ "$REF" = "refs/heads/$DEFAULT" ]; then
+              base="$BEFORE"
+            elif ! base="$(git merge-base "origin/$DEFAULT" "$GITHUB_SHA")"; then
+              echo "no merge base with origin/$DEFAULT: the scope is decided on no files, a full run" >&2
+              base=""
+            fi
+          fi
+          changed=""
+          if [ -n "$base" ] && git cat-file -e "$base^{commit}"; then
+            changed="$(git diff --name-only --no-renames "$base" "$GITHUB_SHA")"
+          fi
+          printf '%s\n' "$changed" |
+            actions-qa scope --event "$EVENT" --ref "$REF" --head-ref "$HEAD_REF" --title "$TITLE" | tee -a "$GITHUB_OUTPUT"
+
+  # Skipped for a documentation-only change; a gate that failed leaves the scope empty, which runs
+  # the install.
   install:
     name: run.bash headless (server) on aarch64
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.scope != 'docs' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 240
     env:

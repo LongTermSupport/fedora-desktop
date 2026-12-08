@@ -310,6 +310,13 @@ args=()
 while [[ $# -gt 0 && "$1" != "--" ]]; do args+=("$1"); shift; done
 printf 'systemd-run %s\n' "${args[*]}" >>"$TEST_LOG"
 shift
+if [[ " ${args[*]} " == *" --pipe "* ]]; then
+    # The user manager's environment (desktopenv.Read): a desktop session's, never this test's.
+    printf '%s\0' "PATH=$PATH" "HOME=$HOME" "XDG_RUNTIME_DIR=/run/user/1000" \
+        "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus" "WAYLAND_DISPLAY=wayland-0" \
+        "TEST_LOG=$TEST_LOG" "TEST_GIO_FAIL=${TEST_GIO_FAIL:-}"
+    exit 0
+fi
 exec "$@"
 EOF
 cat >"$BIN/wl-copy" <<'EOF'

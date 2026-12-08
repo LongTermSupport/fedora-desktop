@@ -1,5 +1,5 @@
-// Package testchild is the QA module's twin of src-go/internal/testchild, which this module cannot
-// import: a child's stderr read without the line "program not built with -cover", which every
+// Package testchild is the QA module's twin of the kit module's testkit/testchild
+// (github.com/LongTermSupport/lts-agentic-go-kit), which this module does not require: a child's stderr read without the line "program not built with -cover", which every
 // process of a test binary built with -cover and no instrumented package writes as it starts
 // (issue #155, rule project_self_child_stderr in CLAUDE/GoProjectRules.md).
 package testchild

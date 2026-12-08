@@ -163,7 +163,6 @@ func patternList(list *yaml.Node, name string, ignore bool) (pathFilter, error) 
 // [...] one character of the listed alphanumerics and ranges a-z, A-Z, 0-9, and \ the next
 // character as itself. Anything else this gate cannot be sure GitHub reads the same way (a
 // leading / or ./, ***, a quantifier with nothing to repeat, a mid-pattern !, braces) is an error.
-// src-go/qa/ciscope reads its full-suite path list with it too, so both read a glob one way.
 func CompileGlob(pattern string) (*regexp.Regexp, error) {
 	refuse := func(why string) (*regexp.Regexp, error) {
 		return nil, fmt.Errorf("the pattern %q is outside what this gate reads: %s", pattern, why)

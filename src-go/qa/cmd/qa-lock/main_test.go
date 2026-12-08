@@ -109,14 +109,15 @@ func TestACommandThatCannotStartOrIsKilledIsExitTwo(t *testing.T) {
 
 func TestTheCommandLineIsStrict(t *testing.T) {
 	cases := map[string][]string{
-		"no command":     {"--name", "n", "--root", "/r", "--"},
-		"no separator":   {"--name", "n", "--root", "/r", "true"},
-		"no name":        {"--root", "/r", "--", "true"},
-		"no root":        {"--name", "n", "--", "true"},
-		"unknown flag":   {"--nope", "--name", "n", "--root", "/r", "--", "true"},
-		"missing value":  {"--name"},
-		"flag as value":  {"--name", "--root", "/r", "--", "true"},
-		"empty argument": {},
+		"no command":                  {"--name", "n", "--root", "/r", "--"},
+		"no separator":                {"--name", "n", "--root", "/r", "true"},
+		"no name":                     {"--root", "/r", "--", "true"},
+		"no root":                     {"--name", "n", "--", "true"},
+		"unknown flag":                {"--nope", "--name", "n", "--root", "/r", "--", "true"},
+		"missing value":               {"--name"},
+		"flag as value":               {"--name", "--root", "/r", "--", "true"},
+		"toolchain-of without a file": {"--name", "n", "--root", "/r", "--toolchain-of", "--", "true"},
+		"empty argument":              {},
 	}
 	for name, args := range cases {
 		r := &recordingTaker{}
@@ -134,6 +135,62 @@ func TestTheCommandLineIsStrict(t *testing.T) {
 	var out, errOut strings.Builder
 	if code := run(context.Background(), []string{"--help"}, testDeps(&recordingTaker{}, &out, &errOut)); code != 0 || !strings.HasPrefix(out.String(), "usage: qa-lock") {
 		t.Fatalf("--help: exit %d out %q", code, out.String())
+	}
+}
+
+// goMod writes a go.mod with the given body and returns its path.
+func goMod(t *testing.T, body string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "go.mod")
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// The Go gate runs on the Go CI runs on: the toolchain line, whatever GOTOOLCHAIN the machine
+// (the ccy image's is local, on a newer Go) sets.
+func TestToolchainOfRunsTheCommandOnTheToolchainLine(t *testing.T) {
+	t.Setenv("GOTOOLCHAIN", "local")
+	r := &recordingTaker{}
+	var out, errOut strings.Builder
+	mod := goMod(t, "module m\n\ngo 1.26.0\n\ntoolchain go1.26.11\n")
+	code := run(context.Background(), []string{"--name", "qa-go-qa", "--root", "/repo", "--toolchain-of", mod, "--", "sh", "-c", `echo "$GOTOOLCHAIN"`}, testDeps(r, &out, &errOut))
+	if code != 0 || out.String() != "go1.26.11\n" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+	}
+}
+
+func TestToolchainOfRefusesAGoModWithNoToolchainLine(t *testing.T) {
+	for name, mod := range map[string]string{
+		"no toolchain line": goMod(t, "module m\n\ngo 1.26.0\n"),
+		"no file":           filepath.Join(t.TempDir(), "go.mod"),
+		"not a go.mod":      goMod(t, "this is not a go.mod\n"),
+	} {
+		r := &recordingTaker{}
+		var out, errOut strings.Builder
+		marker := filepath.Join(t.TempDir(), "ran")
+		code := run(context.Background(), []string{"--name", "qa-go-qa", "--root", "/repo", "--toolchain-of", mod, "--", "touch", marker}, testDeps(r, &out, &errOut))
+		if code != exitCannotRun || r.taken != 0 {
+			t.Errorf("%s: exit %d, taker %+v", name, code, r)
+		}
+		if _, err := os.Stat(marker); err == nil {
+			t.Errorf("%s: the command ran", name)
+		}
+		if !strings.Contains(errOut.String(), "ERROR: qa-go-qa: ") {
+			t.Errorf("%s: stderr %q", name, errOut.String())
+		}
+	}
+}
+
+// The Go gate's wrapper hands qa-lock src-go's go.mod, so go-qa runs on its toolchain line.
+func TestTheGoGateRunsOnSrcGosToolchainLine(t *testing.T) {
+	script, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "scripts", "qa-go-qa.bash"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(script), `--toolchain-of "$ROOT/src-go/go.mod"`) {
+		t.Fatal(`scripts/qa-go-qa.bash runs go-qa without --toolchain-of "$ROOT/src-go/go.mod", so a local run judges with whatever Go the machine has`)
 	}
 }
 

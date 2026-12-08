@@ -84,3 +84,46 @@
       ansible.builtin.command: update-desktop-database "/home/{{ user_login }}/.local/share/applications"
       when: text_editor_override is changed
       changed_when: text_editor_override is changed
+
+    # Super+Tab is a window picker over every workspace; Alt+Tab stays the app switcher.
+    - name: Window switcher lists windows on all workspaces
+      become: true
+      become_user: "{{ user_login }}"
+      community.general.dconf:
+        key: /org/gnome/shell/window-switcher/current-workspace-only
+        value: "false"
+        state: present
+
+    - name: Bind Super+Tab to switch windows
+      become: true
+      become_user: "{{ user_login }}"
+      community.general.dconf:
+        key: /org/gnome/desktop/wm/keybindings/switch-windows
+        value: "['<Super>Tab']"
+        state: present
+
+    - name: Bind Shift+Super+Tab to switch windows backward
+      become: true
+      become_user: "{{ user_login }}"
+      community.general.dconf:
+        key: /org/gnome/desktop/wm/keybindings/switch-windows-backward
+        value: "['<Shift><Super>Tab']"
+        state: present
+
+    # The default also holds Super+Tab, which would clash with the window picker above.
+    - name: Bind only Alt+Tab to switch applications
+      become: true
+      become_user: "{{ user_login }}"
+      community.general.dconf:
+        key: /org/gnome/desktop/wm/keybindings/switch-applications
+        value: "['<Alt>Tab']"
+        state: present
+
+    # The default also holds Shift+Super+Tab, which would clash with the window picker above.
+    - name: Bind only Shift+Alt+Tab to switch applications backward
+      become: true
+      become_user: "{{ user_login }}"
+      community.general.dconf:
+        key: /org/gnome/desktop/wm/keybindings/switch-applications-backward
+        value: "['<Shift><Alt>Tab']"
+        state: present

@@ -60,8 +60,8 @@
 //	   Lightning keeps it in, named from the user ID as Lightning names it, is a directory.
 //	   ccy-teams asks it for a team that opens in Lightning (Plan 00254 Task 7.1's gap).
 //	L16 A team with lightning_diagnostics true launches with LIGHTNING_SCROLL_MEMORY_TRACE=1,
-//	   LIGHTNING_SYNC_TRACE=100, LIGHTNING_GUI_STALL_TRACE=1000 and LIGHTNING_GUI_STALL_DUMP=6
-//	   (Task 2.6), and lightning-matrix --log-file
+//	   LIGHTNING_SYNC_TRACE=100 and LIGHTNING_GUI_STALL_TRACE=1000 (Task 2.6), never
+//	   LIGHTNING_GUI_STALL_DUMP (it interrupts the app's JavaScript), and lightning-matrix --log-file
 //	   <team>/cache/lightning-diagnostic.log (Plan 00268 Task 1.4); turning it on or off rewrites
 //	   the launcher (L8), and either launcher is this command's (L9). Lightning writes the log;
 //	   this command never does.
@@ -133,6 +133,12 @@
 //	   commit, and on another commit fails by name ("already running, not launched again").
 //	L27 close and reopen read a /proc file only when it is a regular file (a named pipe would
 //	   block the read for ever); anything else fails the run (1), naming the file.
+//	L28 reopen launches with the desktop session's environment alone (desktopenv.Read, the user
+//	   manager's, read once before the first launch), never its caller's: a deploy runs it from
+//	   an agent's shell (issue #587). With no session environment to read it launches nothing
+//	   and fails, keeping the record. A launched team that is back running with an agent's
+//	   variable (CLAUDE_CODE_*, BASH_FUNC_*) fails the run (1), naming the team and the
+//	   variable, never its value, and stays in the record.
 package lightning
 
 import (
@@ -204,16 +210,15 @@ const diagnosticLogName = "lightning-diagnostic.log"
 // diagnosticEnv is what a team with diagnostics on launches with (L16; Plan 00268 RESEARCH.md
 // 7.1 and Task 2.6): a memory line every 5 s; a line for each event that takes 100 ms or more
 // from the homeserver to the screen (the lowest threshold Lightning takes; the Flathub build
-// compiles the line for every event out); a line for each GUI-thread stall of 1 s or more; and
-// the stall dump, which after 6 s of a silent GUI thread logs the stall and interrupts any
-// running JavaScript (6 s is a judgement under the 7 s the window went unresponsive before the 4
-// Dec kill; the stall lines are there to tune it). None of them logs message content, keys or
-// tokens. A build without a variable ignores it.
+// compiles the line for every event out); and a line for each GUI-thread stall of 1 s or more.
+// LIGHTNING_GUI_STALL_DUMP is never set: its tracer calls QJSEngine::setInterrupted(true) on a
+// long stall, every JavaScript evaluation aborts while that holds, and the window is left broken
+// or dead (Plan 00268 PLAN.md, Task 2.6). None of them logs message content, keys or tokens. A
+// build without a variable ignores it.
 var diagnosticEnv = []string{
 	"LIGHTNING_SCROLL_MEMORY_TRACE=1",
 	"LIGHTNING_SYNC_TRACE=100",
 	"LIGHTNING_GUI_STALL_TRACE=1000",
-	"LIGHTNING_GUI_STALL_DUMP=6",
 }
 
 // v1Family is the name family of the v1 path's launchers, the one a tree with no family of its

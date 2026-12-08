@@ -3,6 +3,7 @@ package plandrift
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -131,10 +132,10 @@ func TestAnotherLineAheadOnAPlanIsReported(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	for _, want := range []string{
-		"Plan 00007 (00007-thing)", "origin/F43",
-		"1 journal entry this tree lacks", "JOURNAL/2026-12-02/090000Z-action-bbbbbb.md",
+		"git show origin/F43:CLAUDE/Plan/00007-thing/PLAN.md",
+		"1 new journal entry",
 		"ticked there, open here: Task 2.1; an unlabelled task",
-		"newest journal entry there 2026-12-02 09:00:00Z, here 2026-12-01 10:00:00Z",
+		"newest there 2026-12-02 09:00Z, here 2026-12-01 10:00Z",
 	} {
 		if !strings.Contains(got.out, want) {
 			t.Errorf("report lacks %q:\n%s", want, got.out)
@@ -197,7 +198,7 @@ func TestADayFileAppendedOnTheLineIsReported(t *testing.T) {
 	git("commit", "-q", "-m", "day file")
 	commitOnLine(t, root, git, "appender", map[string]string{day: "first\nsecond\n"})
 	got := run(t, root, "--line", "origin/appender")
-	if got.code != ExitDrift || !strings.Contains(got.out, "1 journal file changed there since the lines split (JOURNAL/2026-11-30.md)") {
+	if got.code != ExitDrift || !strings.Contains(got.out, "1 journal file changed there (JOURNAL/2026-11-30.md)") {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -238,7 +239,7 @@ func TestAPlanOnOneSideOnlyAndARepeatedLine(t *testing.T) {
 	}
 	buildOnLine(t, root, git, "F43")
 	got := run(t, root, "--line", "origin/F43", "--line", "origin/F43")
-	if got.code != ExitDrift || strings.Count(got.out, "Plan 00007") != 1 {
+	if got.code != ExitDrift || strings.Count(got.out, "00007-thing") != 1 {
 		t.Fatalf("repeated line: %+v", got)
 	}
 }
@@ -297,7 +298,7 @@ func TestAPlanMovedToCompletedIsTheSamePlan(t *testing.T) {
 	git("update-ref", "refs/remotes/origin/lightning", "HEAD")
 	git("checkout", "-q", "work")
 	got := run(t, root)
-	if got.code != ExitDrift || !strings.Contains(got.out, "origin/lightning") || !strings.Contains(got.out, "090000Z-action-cccccc.md") {
+	if got.code != ExitDrift || !strings.Contains(got.out, "origin/lightning") || !strings.Contains(got.out, "there 2026-12-02 09:00Z") {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -417,6 +418,91 @@ func TestAFailedFetchIsDriftUnknown(t *testing.T) {
 	got := runFetching(t, root)
 	if got.code != ExitCannotRun || got.out != "" || !strings.Contains(got.errOut, "could not fetch origin, so drift is unknown") {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// manyBranches is the session-start incident: the default line moved on 12 plans, and 12 work
+// branches built on it carry exactly its entries. It returns the root.
+func manyBranches(t *testing.T) string {
+	t.Helper()
+	root, git := fixture(t)
+	plans := make([]string, 12)
+	for i := range plans {
+		// Names as long as the repository's own, so the size bound is not met by short names.
+		plans[i] = fmt.Sprintf("CLAUDE/Plan/%05d-a-plan-named-like-real-ones-%02d", 10+i, i)
+		write(t, root, plans[i]+"/PLAN.md", planOpen)
+		write(t, root, plans[i]+"/JOURNAL/2026-12-01/100000Z-action-aaaaaa.md", "one\n")
+	}
+	git("add", "-A")
+	git("commit", "-q", "-m", "plans")
+	git("checkout", "-q", "-b", "default")
+	for _, p := range plans {
+		write(t, root, p+"/JOURNAL/2026-12-05/120000Z-action-bbbbbb.md", "two\n")
+	}
+	git("add", "-A")
+	git("commit", "-q", "-m", "default moves on")
+	git("update-ref", "refs/remotes/origin/F44", "HEAD")
+	for i := range 12 {
+		git("commit", "-q", "--allow-empty", "-m", fmt.Sprintf("work %d", i))
+		git("update-ref", fmt.Sprintf("refs/remotes/origin/work-%02d", i), "HEAD")
+		git("reset", "-q", "--soft", "refs/remotes/origin/F44")
+	}
+	git("checkout", "-q", "work")
+	return root
+}
+
+// Unbounded advice at session start, red: one block per (plan, branch) made 137 blocks and 51 KB.
+// The report is one entry per plan, capped at maxPlans, with the command that lists the rest.
+func TestManyBranchesAreOneEntryPerPlanAndCapped(t *testing.T) {
+	root := manyBranches(t)
+	got := run(t, root)
+	t.Logf("report: %d bytes", len(got.out))
+	if got.code != ExitDrift {
+		t.Fatalf("%+v", got)
+	}
+	if len(got.out) >= 2048 {
+		t.Errorf("report is %d bytes, want under 2048:\n%s", len(got.out), got.out)
+	}
+	if n := strings.Count(got.out, "  git show "); n != maxPlans {
+		t.Errorf("%d entries, want %d:\n%s", n, maxPlans, got.out)
+	}
+	for _, want := range []string{
+		"git show origin/F44:CLAUDE/Plan/00010-a-plan-named-like-real-ones-00/PLAN.md", "and 12 other branches",
+		"and 2 more plans: ./scripts/plan-drift.bash --all",
+	} {
+		if !strings.Contains(got.out, want) {
+			t.Errorf("report lacks %q:\n%s", want, got.out)
+		}
+	}
+	if strings.Contains(got.out, "origin/work-") {
+		t.Errorf("a branch that only carries the default line is named:\n%s", got.out)
+	}
+	all := run(t, root, "--all")
+	if n := strings.Count(all.out, "  git show "); all.code != ExitDrift || n != 12 || strings.Contains(all.out, "more plans") {
+		t.Errorf("--all: %d entries:\n%s", n, all.out)
+	}
+}
+
+// A branch with newer entries than the default line is the one named, and the default line is
+// counted with the others.
+func TestTheBranchWithTheNewestEntryIsNamed(t *testing.T) {
+	root, git := fixture(t)
+	commitOnLine(t, root, git, "older", map[string]string{planDir + "/JOURNAL/2026-12-02/080000Z-a-cccccc.md": "x\n"})
+	buildOnLine(t, root, git, "newer")
+	got := run(t, root, "--line", "origin/older", "--line", "origin/newer")
+	if got.code != ExitDrift || !strings.Contains(got.out, "git show origin/newer:") ||
+		!strings.Contains(got.out, "; and 1 other branch\n") || strings.Count(got.out, "  git show ") != 1 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// A long list of ticked tasks or changed files is cut, so one entry stays one short line.
+func TestListsInAnEntryAreBounded(t *testing.T) {
+	if got := listed([]string{"a", "b", "c", "d", "e"}, "; "); got != "a; b; c; and 2 more" {
+		t.Fatalf("%q", got)
+	}
+	if got := listed([]string{"a", "b"}, ", "); got != "a, b" {
+		t.Fatalf("%q", got)
 	}
 }
 

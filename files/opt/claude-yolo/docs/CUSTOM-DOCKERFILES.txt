@@ -49,7 +49,8 @@ Two Base Images Available
 
 claude-yolo:latest pre-installed tools:
   • System: Debian slim, git, gh CLI, SSH, ripgrep, jq, yq, vim, tini
-  • Languages: Node.js 20, npm, Python 3 (system version)
+  • Languages: Node.js 20, npm, Python 3 (system version),
+               Go 1.27 or newer (/usr/local/go, GOTOOLCHAIN=local: go never downloads a toolchain)
   • Claude Code: Latest version, auto-updated
   • LSP servers: TypeScript/JS, Python (pyright), Bash, PHP (intelephense)
   • Browser: agent-browser-headed / agent-browser-headless (Chromium, Wayland/X11)
@@ -272,13 +273,7 @@ Put rarely-changing items at top, frequently-changing at bottom:
 
 4. Verify Installations
 ------------------------
-  # Install Go (dpkg names the arch as Go does: amd64, arm64)
-  RUN wget -qO- "https://go.dev/dl/go1.21.5.linux-$(dpkg --print-architecture).tar.gz" | \
-      tar -C /usr/local -xzf -
-
-  ENV PATH="/usr/local/go/bin:${PATH}"
-
-  # Verify installation
+  # Go is in the base image already; verify the tools you rely on
   RUN go version && \
       go env GOPATH
 
@@ -338,11 +333,8 @@ Example 2: Go Project with AWS CLI
 -----------------------------------
   FROM claude-yolo:latest
 
-  # Install Go 1.21
-  RUN wget -qO- "https://go.dev/dl/go1.21.5.linux-$(dpkg --print-architecture).tar.gz" | \
-      tar -C /usr/local -xzf -
-
-  ENV PATH="/usr/local/go/bin:/root/go/bin:${PATH}" \
+  # Go comes from the base image (never unpack another Go over /usr/local/go)
+  ENV PATH="/root/go/bin:${PATH}" \
       GOPATH="/root/go"
 
   # Install Go development tools
@@ -418,7 +410,7 @@ Problem: Installed a tool but it's not in PATH
 
 Solutions:
   # Add to PATH
-  ENV PATH="/usr/local/go/bin:${PATH}"
+  ENV PATH="/opt/tool/bin:${PATH}"
 
   # Check where it was installed
   RUN which tool || find /usr -name tool 2>/dev/null

@@ -44,7 +44,8 @@ def _descriptor(stream: IO[AnyStr]) -> int | None:
 def notice(*, terminal: bool, give_up_s: float | None) -> str:
     """The waiting notice's words (Plan 00265 R83): only a terminal is told how to end the input;
     a pipe or file, whose producer may only be slow, is told when the read refuses or that it
-    waits for the end. The same words as src-go/internal/stdinread's."""
+    waits for the end. The same words as the Go kit's stdinread
+    (github.com/LongTermSupport/lts-agentic-go-kit/stdinread)."""
     if terminal:
         return "waiting for input on stdin, which has not ended; type it, or end it (ctrl-D, or < /dev/null for none)"
     if give_up_s is not None:

@@ -98,6 +98,7 @@ func New(t *testing.T) *World {
 	w.Host.Wire()
 	// A run that made sudo ready ends by dropping the credential.
 	w.On("sudo -k", "", 0)
+	w.keepSession(SessionProbe)
 	// Root's LXC configuration, read before a checkout is offered for a session: absent, so
 	// LXC keeps its containers in the default LxcPath.
 	w.Host.Checkouts.ReadFile = func(string) ([]byte, error) { return nil, fs.ErrNotExist }
@@ -146,11 +147,33 @@ func (w *World) Checkout() string { return filepath.Join(w.Root, "proj") }
 // On scripts every command whose argv starts with prefix (space-separated).
 func (w *World) On(prefix, stdout string, code int) {
 	w.Fake.On(scriptable(prefix), execx.Result{Stdout: []byte(stdout), ExitCode: code})
+	w.keepSession(prefix)
 }
 
 // OnErr is On with a stderr text, for commands that fail with a reason.
 func (w *World) OnErr(prefix, stderr string, code int) {
 	w.Fake.On(scriptable(prefix), execx.Result{Stderr: []byte(stderr), ExitCode: code})
+	w.keepSession(prefix)
+}
+
+// ClientLaunch is the start of a client's launch (teamsystemd.LaunchClient), which the
+// session's environment is read before (SessionProbe).
+const ClientLaunch = "systemd-run --user --scope"
+
+// SessionProbe is how a client launch reads the desktop session's environment (desktopenv.Read).
+const SessionProbe = "systemd-run --user --pipe"
+
+// Session is the desktop session's environment the world's user manager answers with.
+var Session = []string{
+	"XDG_RUNTIME_DIR=/run/user/1000", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus",
+	"WAYLAND_DISPLAY=wayland-0", "QT_IM_MODULE=ibus", "XMODIFIERS=@im=ibus", "XDG_SESSION_TYPE=wayland",
+}
+
+// keepSession answers the session probe again after a rule for prefix that would shadow it.
+func (w *World) keepSession(prefix string) {
+	if strings.HasPrefix(SessionProbe, prefix) {
+		w.Fake.On(strings.Fields(SessionProbe), execx.Result{Stdout: []byte(strings.Join(Session, "\x00") + "\x00")})
+	}
 }
 
 // scriptable is prefix's argv; a read ccy-teams answers in-process panics, since no process
