@@ -17,7 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.708 — container 2.84.708
+## 3.124.709 — container 2.84.708
 
 - **The base image carries Go 1.27.4** (issue #579, Plan 00270), with `GOTOOLCHAIN=local` and a
   sha256 per architecture (`amd64`, `arm64`), so every project's container can build, test and

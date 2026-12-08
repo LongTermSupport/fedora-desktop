@@ -123,28 +123,55 @@ jobs:
   # qa-all and qa-changed refuse a name they do not know, and
   # src-go/qa/toolchain's TestTheQAPartsRunEveryGateOnce holds the lists to that partition.
   # The `qa` job below is the one verdict: it passes only when every part ran and passed.
+  #
+  # arm64 (issue #426): an aarch64 home server is a primary host, and a QA that only ever runs on
+  # amd64 ships an arm64-only break unseen (the Go gate's pinned tools once had amd64 archives
+  # only). The parts that run compiled code or install per-architecture binaries, go and helpers,
+  # run again on an arm64 runner with the same lists; the "Install QA tooling" step and its
+  # qa-toolchain check run there too, so every per-architecture QA tool pin is proven on arm64.
+  # The rest part is not repeated: its gates judge text (lint, docs, patterns, scans) or run bash
+  # suites over bash, which the architecture does not change. The arm64 legs add no gate to the
+  # partition: each repeats an amd64 part. An entry marked `arm64: true` is an arm64 leg; an
+  # unmarked entry is an amd64 part. TestTheQAHasAnArm64Leg (src-go/qa/toolchain) fails when an
+  # arm64 leg is dropped.
   qa-part:
     # No gate count in this name. It said "(8 gates)" while qa-all.bash ran
     # thirteen, because a number here is a second place to state a fact that
     # lives in one place already — and nothing checks it. qa-all.bash and
     # qa-changed.bash print their own gates and checks, one pass line each.
-    name: QA (${{ needs.base.outputs.mode }}, ${{ matrix.part }})
+    # An amd64 part keeps its name; an arm64 leg says so.
+    name: QA (${{ needs.base.outputs.mode }}, ${{ matrix.part }}${{ matrix.arm64 && ', arm64' || '' }})
     needs: base
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       # Every part runs to its end, so one run names every failure.
       fail-fast: false
       matrix:
         include:
           - part: go
+            runner: ubuntu-latest
+            select: --only
+            full: go
+            diff: go
+          - part: go
+            arm64: true
+            runner: ubuntu-24.04-arm
             select: --only
             full: go
             diff: go
           - part: helpers
+            runner: ubuntu-latest
+            select: --only
+            full: helper-tests
+            diff: unit-tests
+          - part: helpers
+            arm64: true
+            runner: ubuntu-24.04-arm
             select: --only
             full: helper-tests
             diff: unit-tests
           - part: rest
+            runner: ubuntu-latest
             select: --except
             full: go,helper-tests
             diff: go,unit-tests
@@ -218,9 +245,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/golangci-lint
-          key: golangci-lint-${{ runner.os }}-${{ hashFiles('src-go/go.sum', 'src-go/qa/go.sum', 'src-go/.golangci.yml', 'src-go/qa/.golangci.yml') }}
+          key: golangci-lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src-go/go.sum', 'src-go/qa/go.sum', 'src-go/.golangci.yml', 'src-go/qa/.golangci.yml') }}
           restore-keys: |
-            golangci-lint-${{ runner.os }}-
+            golangci-lint-${{ runner.os }}-${{ runner.arch }}-
 
       # Every QA tool is pinned from the single source of truth (.qa-versions),
       # the same file the host playbook and the CCY image read. A gate's verdict
@@ -409,7 +436,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: qa-results-${{ matrix.part }}
+          name: qa-results-${{ matrix.part }}${{ matrix.arm64 && '-arm64' || '' }}
           path: /tmp/qa-results.json
           if-no-files-found: ignore
 
