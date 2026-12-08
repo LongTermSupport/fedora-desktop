@@ -3,8 +3,8 @@
 # GOTOOLCHAIN=local, so they never download a newer toolchain, and no go.mod go directive may be
 # newer than this (go-minimum-above-provisioned-go, CLAUDE/QA.md). src-go/go.mod's toolchain line,
 # which CI's setup-go installs, and the ccy image's `go` (GO_VERSION and the builder stage in
-# files/var/local/claude-yolo/Dockerfile), which match it, may run ahead of it for a Go release Fedora has not
-# packaged yet; move this up to that line once it has.
+# files/var/local/claude-yolo/Dockerfile), which match it, may run ahead of it for a Go release
+# Fedora has not packaged yet; move this up to that line once it has.
 #
 # Read by play-golang.yml, which installs Go on the desktop and fails below this version.
 golang_min_version: "1.26.10"
