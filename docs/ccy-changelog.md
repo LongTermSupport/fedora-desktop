@@ -24,7 +24,8 @@ Two version numbers move independently — see
   launch, Quick Launch, a restore or a restart, and host `cc --teams`) is refused with exit 78,
   naming the teamchat (v2) route, `ccy-teams create`. `cc --bus` is refused the same
   way. A malformed list is said as such (64).
-- A ccy launch on no team carries no bus kit, in ccy's tmux too: it passes
+- (Shipped in 3.124.693, stated here because the deactivation relies on it.) A ccy launch on no
+  team carries no bus kit, in ccy's tmux too: it passes
   `PINGBUS_MEMBERSHIP=off` and removes any membership an earlier session left under its name.
   Putting a running no-team session in a team later was an agent-bus ability and goes with it.
 - `ccy-teams apply` of a v1 team, `restore`, and `lxc-add` on a v1 team are refused (78); in the
