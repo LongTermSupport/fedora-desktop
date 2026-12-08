@@ -18,10 +18,11 @@ approval:
    merged pull request: `feat:` is a minor, `fix:` a patch, anything else releases nothing, and a
    breaking marker (`feat!:` or a `BREAKING CHANGE:` line) is refused on a major that already has a
    release. Pull requests bound for `F44` therefore carry a conventional title, and the check
-   `pr-title.yml` fails one that does not. Making it a required check is the owner's call, but
-   not as it stands: the release pull request is titled `Release X.Y.Z`, which is no conventional
-   header, and a pull request the workflow opens with its own token starts no `pull_request`
-   runs, so a required title check on it would wait for ever.
+   `pr-title.yml` fails one that does not. Its job `the title is a conventional commit header` is
+   a required check of `F44`. That blocks the release pull request: it is titled
+   `Release X.Y.Z`, which is no conventional header, and a pull request the workflow opens with
+   its own token starts no `pull_request` runs, so the required check on it waits for ever. How
+   the release pull request passes it is the owner's call.
 2. After the first approval the workflow opens a pull request with the signed `Release X.Y.Z`
    commit (the changelog entry).
 3. **Merge that pull request with a merge commit.** That push starts the second run.

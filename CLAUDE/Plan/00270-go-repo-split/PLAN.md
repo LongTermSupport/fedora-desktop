@@ -312,13 +312,25 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   - External dependency: the environment `release` and its secret `RELEASE_SIGNING_KEY` on the
     teamchat repository are made by the team that owns the organisation's release keys, through
     the coordinator; this plan makes no key and no secret.
-- [ ] ⬜ **Task 3.3**: fedora-desktop consumes it (Q5, settled by agents): `play-teamchat.yml`
+- [x] ✅ **Task 3.3**: fedora-desktop consumes it (Q5, settled by agents): `play-teamchat.yml`
   and the member kit install the signed release binaries, with the version and sha256 pinned in
   a reviewed fedora-desktop commit. `teamchat/installplay`'s tests stay here and test the play
   against the pinned release.
   - Acceptance: the play's tests pass, `teamchat-cross-build` passes for both architectures,
     and a `meta-deploy.list` entry is queued (not this weekend). After deploy, the running
     team's seats answer `teamchat` verbs at the new version.
+  - Status: `files/usr/local/share/teamchat/teamchat-release.pin` pins v0.1.1 (version, source
+    digest and the sha256 of each of the four binaries). The play installs it on the target: each
+    binary downloaded against its pinned sha256, and both programs' version output checked,
+    before anything is linked. The reviewed per-asset sha256 pins are the integrity proof, so no
+    signature is checked at install time; the release's `sha256sums.txt` signature was verified
+    by hand with the release key when the pins were taken (the report). Nothing is built, so the
+    controller needs no Go and `tasks/teamchat-build-go-commands.yml` is gone. installplay's
+    tests hold the pin's shape and the play to it. The host run is queued in `meta-deploy.list`; the seats' check at the new version is
+    that run's report. The ccy image's member kit stays built from src-go until the ccy release
+    payload (Task 4.3). Open: four comments under `src-go/qa/` still name the controller
+    build; the report lists them for the next change there. Detail:
+    [subagent-reports/261208-p270t33.md](subagent-reports/261208-p270t33.md).
 
 ### Phase 4: extract ccy
 
@@ -359,6 +371,9 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     - `docs/ccy-changelog.md`'s per-version entries become the release notes of each tag.
 - [ ] ⬜ **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
+  - The image's teamchat and teamchat-admin come from the pinned teamchat release there, with
+    the same per-asset sha256 pins as `play-teamchat.yml` (Task 3.3), not from the image's builder
+    stage.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and
     the network policy pass the same checks as before the move, on both architectures (x86_64
     and aarch64, both on F44). The old checkout path is removed only after that, by a plain

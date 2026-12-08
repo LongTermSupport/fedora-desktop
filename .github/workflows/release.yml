@@ -84,9 +84,40 @@ jobs:
           (cd src-go && GOFLAGS=-mod=vendor go build -trimpath -o "$RUNNER_TEMP/release-plan" ./cmd/release-plan)
           "$RUNNER_TEMP/release-plan" decide --branch "$BRANCH" | tee -a "$GITHUB_OUTPUT"
 
+  # The same decision on arm64 (actionsqaci.arm64Runner): an aarch64 server takes these releases,
+  # so the release tool must build and decide there too. Its answer is not compared with the plan
+  # job's: the two read the branch and its pull requests moments apart, and a push in between
+  # would fail a release that is sound. A release goes ahead only when both legs decided.
+  plan-arm64:
+    name: what this push calls for (arm64)
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: src-go/go.mod
+
+      - name: Decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          (cd src-go && GOFLAGS=-mod=vendor go build -trimpath -o "$RUNNER_TEMP/release-plan" ./cmd/release-plan)
+          "$RUNNER_TEMP/release-plan" decide --branch "$BRANCH"
+
   prepare:
     name: open the release pull request
-    needs: plan
+    needs: [plan, plan-arm64]
     if: needs.plan.outputs.action == 'prepare'
     runs-on: ubuntu-latest
     environment: release
@@ -138,7 +169,7 @@ jobs:
 
   tag:
     name: tag the merged release commit
-    needs: plan
+    needs: [plan, plan-arm64]
     if: needs.plan.outputs.action == 'tag'
     runs-on: ubuntu-latest
     environment: release

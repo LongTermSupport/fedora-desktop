@@ -78,15 +78,16 @@ var releaseWorkflows = []workflowSpec{
 		path:        releaseWorkflow,
 		permissions: map[string]string{"contents": "read"},
 		jobs: map[string]map[string]string{
-			"plan":    {"contents": "read", "pull-requests": "read"},
-			"prepare": {"contents": "read", "pull-requests": "write"},
-			"tag":     {"contents": "write", "actions": "read"},
+			"plan":       {"contents": "read", "pull-requests": "read"},
+			"plan-arm64": {"contents": "read", "pull-requests": "read"},
+			"prepare":    {"contents": "read", "pull-requests": "write"},
+			"tag":        {"contents": "write", "actions": "read"},
 		},
 	},
 	{
 		path:        prTitleWorkflow,
 		permissions: map[string]string{},
-		jobs:        map[string]map[string]string{"title": {}},
+		jobs:        map[string]map[string]string{"title": {}, "title-leg": {}},
 	},
 }
 
