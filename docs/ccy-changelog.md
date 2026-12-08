@@ -27,7 +27,9 @@ Two version numbers move independently — see
   repository: the builder stage downloads `teamchat` v0.1.4 for its architecture and refuses it
   unless its sha256 is the one `teamchat-release.pin` names, takes the kit's plugin and settings
   from the release's tagged commit only when that commit's tree is the pinned digest, and checks
-  the binary prints the pinned version and digest. The pin moves to v0.1.4 for the host too. The
+  the binary prints the pinned version and digest. The image's teamchat and coordinator skill
+  text is therefore v0.1.4's (newer wording, and `teamchat media` listed). The pin moves to
+  v0.1.4 for the host too. The
   play copies the pin into the build context and drops the kit files and the
   `image-source-digest` script it used to stage there.
 

@@ -260,7 +260,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     ([#577](https://github.com/LongTermSupport/fedora-desktop/issues/577)). `go.mod` tidied
     (the Charm modules now indirect), so CCY 3.124.708 and container 2.84.706. Under the
     teamchat freeze the deletion leaves the frozen teamchat trees byte-identical to F44 (landed
-    on F44: `d33ef4a11`, in F44's history at `d7c487b70`), so the
+    on F44: `d33ef4a11`, in F44's history at `d7c487b70`; what is left of this task is only its
+    F44-arm gate, below), so the
     two hollow guards there stay; by the owner's Q76 answer the sweep judges only deleted trees
     and skips files under a frozen tree still present (taken from `extracted-trees.tsv`, so the
     skip ends with the tree), and the fix lands upstream
@@ -356,7 +357,9 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     binary against the pinned sha256, takes the plugin and settings from the tagged commit only
     when its tree is the pinned digest, and checks the binary's version output; nothing of
     teamchat is built from src-go, and `tasks/teamchat-ccy-kit.yml` and `image-source-digest`
-    are gone. CCY 3.124.712, container 2.84.709.
+    are gone. CCY 3.124.712, container 2.84.709. The step was run here with scratch paths, not
+    in an image build: the acceptance is a real image build on both architectures (the queued
+    `changed-plays` runs `play-claude-yolo.yml`, which rebuilds it).
 
 ### Phase 4: extract ccy
 

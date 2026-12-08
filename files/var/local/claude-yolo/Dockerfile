@@ -51,8 +51,8 @@ RUN target="$(uname -m)-unknown-linux-musl" \
 # on the host. teamchat-release.pin (tasks/claude-yolo-image.yml copies it into this context)
 # names the release, the tree of its tagged commit and each binary's sha256. The member binary
 # for this build's architecture is refused unless its sha256 is the pinned one; the plugin and
-# settings (the release repository's plugin/ tree, which its tests hold equal to the kit
-# assembled for /opt/claude-yolo/optional/teamchat) are taken from the tagged commit, refused
+# settings (the release repository's plugin/ tree, which that repository's tests hold equal to
+# what its kit assembles for /opt/claude-yolo/optional/teamchat) are taken from the tagged commit, refused
 # unless that commit's tree is the pinned digest; and the binary must print the pinned version
 # and digest. This step comes before the source commit's ARG, so a new source commit reuses it.
 FROM golang:1.26.11 AS ccy-builder

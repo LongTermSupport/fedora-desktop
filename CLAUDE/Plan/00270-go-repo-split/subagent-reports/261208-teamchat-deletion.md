@@ -69,6 +69,14 @@ in-module entries and the teamchat ratchet rows, `helpcheck`'s three rows, the
 `teamchat-cross-build` and `teamchat-failpoints-*` stages, and the frozen-tree skip of the
 literal sweep ends by itself.
 
+## Review
+
+The qa-reviewer agent, over both commits. Its blocking finding (hook fixes unstaged) was a
+review of the index before they were staged; they are in `bba7b9af9`. Applied: the changelog
+says the image's skill text becomes v0.1.4's, the Dockerfile comment says whose tests hold the
+plugin tree, and PLAN.md says Task 2.6 waits only on its F44-arm gate and that a real image build
+on both architectures is Task 3.1's remaining acceptance (no image was built here).
+
 ## Host run
 
 None new. `play-teamchat.yml` is already queued (it now installs v0.1.4) and `changed-plays`
