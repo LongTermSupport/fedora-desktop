@@ -1,6 +1,6 @@
 # Plan 00173: shutdown with update always goes down
 
-**Status**: Blocked
+**Status**: Blocked (Task 3.2, the host deploy, is queued in CLAUDE/Plan/meta-deploy.list; Task 3.3 waits on an owner decision on showing the warning to cc sessions)
 **Created**: 2026-10-12
 **Owner**: joseph
 **Priority**: High

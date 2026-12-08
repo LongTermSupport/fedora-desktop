@@ -115,6 +115,20 @@ playbooks/imports/play-teamchat.yml
 # PLAY RECAP line; check that Super+Tab shows windows from other workspaces.
 playbooks/imports/play-gnome-shell.yml
 
+# Plan 00173 Task 3.2 (sudo, no prompt beyond its priming): deploy.bash runs play-basic-configs.yml
+# (the shutdown-with-update script, its help text and the provisioning profile file) and
+# play-claude-yolo.yml (ccy-sessions). After it, every warning names each cc session on stderr
+# as one that is not shown the warning. No reboot. It runs both plays in full, so changed-plays
+# below no longer counts them. Report both PLAY RECAP lines.
+00173-shutdown-with-update-always-goes-down
+
+# Plan 00061 Task 3.8 (no sudo of its own, no prompt): acceptance.bash proves the
+# provisioning-profile guard on this host without changing it. Three sample desktop plays
+# forced to the server profile must stop before any real task; one desktop play run with
+# --check must still reach real tasks; profile detection and a typo'd profile are checked
+# read-only. Report the PASS/FAIL lines and the final tally; any FAIL line fails the entry.
+00061-headless-server-provisioning
+
 # AFTER THE REBOOT: changed-plays is expected to pick up play-speech-to-text.yml, and
 # play-claude-yolo.yml in full (the laptop's tagged launchers run of 5 Dec does not settle it;
 # its Go changed). On the
