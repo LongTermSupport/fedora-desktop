@@ -93,20 +93,73 @@ func launchSpec(t *testing.T) Launch {
 	return Launch{Team: "alpha", Client: "Element", Desktop: "/home/u/.local/share/applications/agent-bus-alpha-element.desktop", PID: 42, Log: filepath.Join(t.TempDir(), "state", "element-alpha.log")}
 }
 
+// sessionProbe is how LaunchClient reads the desktop session's environment (desktopenv.Read).
+var sessionProbe = []string{"systemd-run", "--user", "--pipe"}
+
+// session is the user manager's environment the fake answers with.
+var session = []string{
+	"XDG_RUNTIME_DIR=/run/user/1000", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus", "WAYLAND_DISPLAY=wayland-0",
+	"QT_IM_MODULE=ibus", "XMODIFIERS=@im=ibus", "XDG_SESSION_TYPE=wayland",
+}
+
+// withSession makes f answer the session probe; registered last, it wins over a systemd-run rule.
+func withSession(f *execx.Fake) *execx.Fake {
+	f.On(sessionProbe, execx.Result{Stdout: []byte(strings.Join(session, "\x00") + "\x00")})
+	return f
+}
+
+// launchCall is the client's launch among f's calls (the probe is not it).
+func launchCall(t *testing.T, f *execx.Fake) execx.Cmd {
+	t.Helper()
+	for _, c := range f.Calls() {
+		if c.Name == "systemd-run" && len(c.Args) > 1 && c.Args[1] == "--scope" {
+			return c
+		}
+	}
+	t.Fatalf("no launch among %v", f.Calls())
+	return execx.Cmd{}
+}
+
+// Issue #587: the client gets the desktop session's environment alone (the user manager's), never
+// that of the process running ccy-teams, which may be an agent's; with no session to read it is
+// not started.
+func TestLaunchClientStartsWithTheSessionsEnvironmentOnly(t *testing.T) {
+	f := &execx.Fake{}
+	f.On([]string{"systemd-run"}, execx.Result{})
+	withSession(f)
+	if err := New(f).LaunchClient(context.Background(), launchSpec(t)); err != nil {
+		t.Fatal(err)
+	}
+	if c := launchCall(t, f); !c.CleanEnv || strings.Join(c.Env, "\n") != strings.Join(session, "\n") {
+		t.Errorf("CleanEnv %v, Env %q; want the session's environment alone", c.CleanEnv, c.Env)
+	}
+	f = &execx.Fake{}
+	f.On([]string{"systemd-run"}, execx.Result{})
+	f.On(sessionProbe, execx.Result{Stdout: []byte("XDG_RUNTIME_DIR=/r\x00")})
+	if err := New(f).LaunchClient(context.Background(), launchSpec(t)); err == nil || !strings.Contains(err.Error(), "no graphical session") {
+		t.Fatalf("got %v", err)
+	}
+	if len(f.Calls()) != 1 {
+		t.Errorf("launched with no session: %v", f.Calls())
+	}
+}
+
 // Plan 00254 Task 6.1: a Lightning team is started the same way, its scope named for Lightning.
 func TestLaunchClientNamesItsScopeForTheClient(t *testing.T) {
 	f := &execx.Fake{}
 	f.On([]string{"systemd-run"}, execx.Result{})
+	withSession(f)
 	l := Launch{Team: "alpha", Client: "Lightning", Desktop: "/home/u/.local/share/applications/agent-bus-alpha-lightning.desktop", PID: 42, Log: filepath.Join(t.TempDir(), "lightning-alpha.log")}
 	if err := New(f).LaunchClient(context.Background(), l); err != nil {
 		t.Fatal(err)
 	}
 	want := "systemd-run --user --scope --quiet --collect --unit ccy-teams-lightning-alpha-42 " +
 		"--description Lightning for agent team alpha -- setsid -w gio launch " + l.Desktop
-	if got := f.Calls()[0].Line(); got != want {
+	if got := launchCall(t, f).Line(); got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 	f.On([]string{"systemd-run"}, execx.Result{ExitCode: 1})
+	withSession(f)
 	if err := New(f).LaunchClient(context.Background(), l); err == nil || !strings.HasPrefix(err.Error(), "Lightning did not start") {
 		t.Errorf("the failure names the client: %v", err)
 	}
@@ -115,13 +168,14 @@ func TestLaunchClientNamesItsScopeForTheClient(t *testing.T) {
 func TestLaunchClientArgvAndLog(t *testing.T) {
 	f := &execx.Fake{}
 	f.On([]string{"systemd-run"}, execx.Result{Stdout: []byte("electron noise\n")})
+	withSession(f)
 	l := launchSpec(t)
 	if err := New(f).LaunchClient(context.Background(), l); err != nil {
 		t.Fatal(err)
 	}
 	want := "systemd-run --user --scope --quiet --collect --unit ccy-teams-element-alpha-42 " +
 		"--description Element for agent team alpha -- setsid -w gio launch " + l.Desktop
-	c := f.Calls()[0]
+	c := launchCall(t, f)
 	if c.Line() != want {
 		t.Errorf("got  %q\nwant %q", c.Line(), want)
 	}
@@ -137,6 +191,7 @@ func TestLaunchClientArgvAndLog(t *testing.T) {
 func TestLaunchClientFailureReturnsLogTail(t *testing.T) {
 	f := &execx.Fake{}
 	f.On([]string{"systemd-run"}, execx.Result{Stdout: []byte("1\n2\n3\n4\n5\n6\n7\n"), ExitCode: 1})
+	withSession(f)
 	l := launchSpec(t)
 	err := New(f).LaunchClient(context.Background(), l)
 	var le *LaunchError
@@ -154,7 +209,10 @@ func TestLaunchClientFailureReturnsLogTail(t *testing.T) {
 // logSwapper stands in for a launcher that leaves a directory where the log was.
 type logSwapper struct{ log string }
 
-func (s logSwapper) Run(context.Context, execx.Cmd) (execx.Result, error) {
+func (s logSwapper) Run(ctx context.Context, c execx.Cmd) (execx.Result, error) {
+	if c.Name == "systemd-run" && len(c.Args) > 1 && c.Args[1] == "--pipe" {
+		return withSession(&execx.Fake{}).Run(ctx, c)
+	}
 	if err := os.Remove(s.log); err != nil {
 		return execx.Result{}, err
 	}
@@ -182,6 +240,7 @@ func TestLaunchClientUnreadableLogSurfacesTheReason(t *testing.T) {
 func TestLaunchClientAppendsToExistingLog(t *testing.T) {
 	f := &execx.Fake{}
 	f.On([]string{"systemd-run"}, execx.Result{Stdout: []byte("new\n")})
+	withSession(f)
 	l := launchSpec(t)
 	if err := os.MkdirAll(filepath.Dir(l.Log), 0o750); err != nil {
 		t.Fatal(err)
@@ -204,13 +263,14 @@ func TestLaunchClientCannotCreateLogDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := Launch{Team: "alpha", Desktop: "d", PID: 1, Log: filepath.Join(blocker, "sub", "x.log")}
-	if err := New(&execx.Fake{}).LaunchClient(context.Background(), l); err == nil {
-		t.Fatal("expected an error")
+	f := withSession(&execx.Fake{})
+	if err := New(f).LaunchClient(context.Background(), l); err == nil || !strings.Contains(err.Error(), "log directory") {
+		t.Fatalf("got %v", err)
 	}
 }
 
 func TestLaunchClientCouldNotStartSystemdRun(t *testing.T) {
-	err := New(&execx.Fake{}).LaunchClient(context.Background(), launchSpec(t))
+	err := New(withSession(&execx.Fake{})).LaunchClient(context.Background(), launchSpec(t))
 	var le *LaunchError
 	if !errors.As(err, &le) || !errors.Is(err, execx.ErrUnexpected) {
 		t.Fatalf("got %v", err)

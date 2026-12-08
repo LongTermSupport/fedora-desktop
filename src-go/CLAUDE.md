@@ -122,8 +122,10 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   `engine` (the ccy launcher's container engine: selection, the questions it asks podman or
   docker, the rootless and SELinux verdicts, the relabel preflight; E1-E9 in its package doc),
   `tokens` (the token pool ccy and cc share: file names, expiry, the listing, the pool
-  verdict; T1-T8) and `allowedhosts` (the launcher's allowed-hostnames rule and its bash
-  case-pattern match; H1-H6).
+  verdict; T1-T8), `allowedhosts` (the launcher's allowed-hostnames rule and its bash
+  case-pattern match; H1-H6) and `desktopenv` (the environment a desktop application is
+  started with: the user manager's, never the caller's, which may be an agent's; D1-D3,
+  issue #587, rule `project_desktop_launch_caller_env`).
 - `internal/watermark/` — the watermark command (spec `SPEC-wsi-watermark.md`, M1-M14): its
   config files read as `KEY=VALUE` data, the magick and exiftool argv, through `execx`.
 - `internal/wsi/` — the batch speech-to-text recorder the panel starts (same spec, W1-W35):
@@ -213,8 +215,9 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   appearance keys only; `copy-look` copies them into a closed existing instance, Plan 00276).
   The v2 command's `close` and `reopen` verbs (`restart.go`, L21-L26, issue #543) quit every
   running team instance with one SIGTERM through a pidfd, recording each team's launcher, and
-  open the same teams again with `gio launch`, waiting until each runs again on the installed
-  repository commit; Plan 00276's deploy runs them around an install.
+  open the same teams again with `gio launch` in the desktop session's environment (L28,
+  `desktopenv`), waiting until each runs again on the installed repository commit; Plan
+  00276's deploy runs them around an install.
   Its `watch` verb (`internal/lightning/watch`, W1-W22, Plan 00268) is the diagnostics watchdog
   the `agent-bus-lightning-watch` user service runs, over only the teams whose launcher of its
   own path is in place (v1 and v2 share the teams folder; a team with its v2 launcher in place

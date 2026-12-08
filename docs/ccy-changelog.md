@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.708 — container 2.84.705
+
+- **ccy-teams opens a team's Element or Lightning in the desktop session's environment**
+  (issue #587). The client's user scope is forked by `systemd-run`, so it inherited the
+  environment of whatever ran ccy-teams, an agent's included (its `CLAUDE_CODE_*` token in,
+  the session's input method and `XDG_SESSION_*` variables out). It now gets the user
+  manager's environment alone, and is not started when that holds no graphical session.
+
 ## 3.124.707 — container 2.84.705
 
 - **yq is pinned to 4.54.3 with a sha256 per architecture** (Plan 00243, ported from the retired

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/desktopenv"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/systemd"
 )
@@ -100,6 +101,12 @@ func (e *LaunchError) Unwrap() error { return e.Err }
 // deal) appended to the log file, not among the picker's lines. gio returns once the client is
 // started, so a non-zero exit is a failed launch.
 func (s *Systemd) LaunchClient(ctx context.Context, l Launch) error {
+	// The scope is forked by systemd-run, so the client would get this process's environment,
+	// an agent's when an agent runs ccy-teams: it gets the desktop session's alone (issue #587).
+	session, err := desktopenv.Read(ctx, s.Runner)
+	if err != nil {
+		return fmt.Errorf("start %s for team %s: %w", l.Client, l.Team, err)
+	}
 	if err := os.MkdirAll(filepath.Dir(l.Log), 0o750); err != nil {
 		return fmt.Errorf("create the %s log directory: %w", l.Client, err)
 	}
@@ -115,8 +122,10 @@ func (s *Systemd) LaunchClient(ctx context.Context, l Launch) error {
 			"--description", l.Client + " for agent team " + l.Team, "--",
 			"setsid", "-w", "gio", "launch", l.Desktop,
 		},
-		Stdout: logFile,
-		Stderr: logFile,
+		Env:      session,
+		CleanEnv: true,
+		Stdout:   logFile,
+		Stderr:   logFile,
 	})
 	if closeErr := logFile.Close(); closeErr != nil {
 		return fmt.Errorf("close the %s log: %w", l.Client, closeErr)

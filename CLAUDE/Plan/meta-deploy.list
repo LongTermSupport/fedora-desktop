@@ -68,7 +68,9 @@ playbooks/imports/play-basic-configs.yml --tags yq
 # ~/.var/app/org.lightning_matrix.Lightning (without cache/) to ~/lightning-data-backups/; then
 # it tags the commit installed/<YYYYMMDD>-<n> in lightning-lts (signed with your git signing key,
 # and pushed) and keeps the last 3 installed builds for rollback.bash. With Lightning open it
-# closes each team window cleanly, installs, and reopens each from its own launcher. Report its
+# closes each team window cleanly, installs, and reopens each from its own launcher, in the
+# desktop session's environment (the user manager's), never this run's (issue #587: a reopened
+# team carried the agent's token); a team back with an agent's variable fails by name. Report its
 # "==> LIGHTNING" line and any [FAIL] line.
 00276-lightning-local-build
 

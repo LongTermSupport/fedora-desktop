@@ -21,7 +21,7 @@ const adminElement = "/usr/local/sbin/teamchat-admin element apply"
 
 func (h rig) V2Launcher() string { return h.l.V2Launcher(teamtest.V2Team) }
 
-func (h rig) launched() bool { return h.Fake.Called("systemd-run") }
+func (h rig) launched() bool { return h.Fake.Called(teamtest.ClientLaunch) }
 
 func TestAV2TeamWithAnElementLauncherIsOpenedInIt(t *testing.T) {
 	h := newRig(t)
@@ -33,7 +33,7 @@ func TestAV2TeamWithAnElementLauncherIsOpenedInIt(t *testing.T) {
 	}
 	var run execx.Cmd
 	for _, c := range h.Fake.Calls() {
-		if c.Name == "systemd-run" {
+		if strings.HasPrefix(c.Line(), teamtest.ClientLaunch) {
 			run = c
 		}
 	}
@@ -178,7 +178,7 @@ func TestAV2TeamDeclaredForLightningOpensItsV2LightningLauncher(t *testing.T) {
 	}
 	var line string
 	for _, c := range h.Fake.Calls() {
-		if c.Name == "systemd-run" {
+		if strings.HasPrefix(c.Line(), teamtest.ClientLaunch) {
 			line = c.Line()
 		}
 	}
