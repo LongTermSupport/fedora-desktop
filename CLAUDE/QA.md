@@ -310,6 +310,19 @@ after the sweep, and this section is where the wait is recorded.
   stores are a warning count), a local branch with commits no remote holds, a linked work tree
   with old uncommitted changes, any stash. It waits on Plan 00245 Task 2.2, the sweep of
   `untracked/` and of the local branches and work trees.
+- The machine-only command name gate (`scripts/qa-command-class.bash`; Plan 00286; Go in
+  `src-go/qa/commandclass`, data in `src-go/command-classes.tsv`). The convention: a command
+  installed into a PATH directory that only programs call (a launcher, hook, unit,
+  keybinding, the prompt, an extension) is named `_<family>-<name>`, the family being the
+  human command it serves (`_ccy-`, `_wsi-`, `_git-`) or `fd` for none, so tab completion
+  offers only what a person types; a command a person or an agent types from instructions or
+  `--help` keeps its human name. Every install the plays (`go_command_dest`, `copy`,
+  `template`, `get_url`, `unarchive`, file links) or the ccy image's Dockerfile put on PATH
+  must have a row declaring HUMAN, MACHINE or BOTH; a MACHINE row on PATH without its
+  `_<family>-` name fails unless the row records its exemption, and a row with no install
+  found fails unless it names the program that links it at run time. It prints
+  `COVERAGE: n of m`. A new command on PATH takes its row in the same commit. It waits on
+  Plan 00286's Phase 2 sweep, the renames family by family.
 
 **Local only:** a clean checkout has no `untracked/` and no work in progress, so CI cannot run
 this gate; it would also be a no-op there. `--policy FILE` reads the policy from another file,

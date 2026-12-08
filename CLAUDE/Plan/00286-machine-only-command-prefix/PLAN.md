@@ -185,6 +185,7 @@ to run `ccy-network-policy where`.
   "Decided by the coordinator on the plan's recommendation, 8 Dec; the owner was told and may
   reverse any": each question takes its option (a), because it follows from the owner's own
   words.
+
   - Q1 (a): only executables in PATH directories take the prefix.
   - Q2 (a): `_<family>-` (`_ccy-`, `_wsi-`, ...), `_fd-` for helpers with no family.
   - Q3 (a): BOTH commands keep their human names; a lone human diagnostic verb moves to the
@@ -193,15 +194,27 @@ to run `ccy-network-policy where`.
     refresh; every other old name is removed in the same run.
   - Q5 (a): a command an agent types from instructions or `--help` is HUMAN.
 
+  #484 now lives at lts-agentic-ccy#96 (moved with the ccy extraction); the answers are
+  recorded there as a comment.
+
 ### Phase 1: the class table and its detector
 
-- [ ] ⬜ **Task 1.1**: Write the class table from [inventory.md](inventory.md). Settle the
+- [x] ✅ **Task 1.1**: Write the class table from [inventory.md](inventory.md). Settle the
   uncertain rows with evidence: `clean-paste`, `git-account-helper`, `wsi-resolve-model`, and
   `faster-whisper-transcribe`, whose doc tells a person to run it by hand. Add the installs
   the inventory missed: `gnome-shell-extension-installer` and the image's `yq`.
-- [ ] ⬜ **Task 1.2**: Write the gate test first, then prove the gate red on today's tree. The
+  Done: `src-go/command-classes.tsv`, PATH installs only (Q1). Settled: `clean-paste` MACHINE
+  (a keybinding runs it, no doc tells a person to type it), `git-account-helper` MACHINE
+  (generated shell functions call it), `wsi-resolve-model` MACHINE (the docs describe it, none
+  tells a person to run it), `faster-whisper-transcribe` BOTH (docs/features/speech-to-text.md
+  "when you run that script by hand"); its `.py` stays MACHINE. Also added: `ouch`, the three
+  QA tools `play-python.yml` unpacks, and the runtime links `ccy-claude` and the image's
+  `teamchat`. The v1 `pingbus-status-line` image link is already gone (Plan 00282).
+- [x] ✅ **Task 1.2**: Write the gate test first, then prove the gate red on today's tree. The
   convention and the gate's entry go in `CLAUDE/QA.md`, pointed to from the bash-scripts and
   Ansible rules. The gate is not blocking yet.
+  Done: `scripts/qa-command-class.bash` (Go `src-go/qa/commandclass`). Red on the tree before
+  the sweep: 24 findings, every one an unprefixed MACHINE command on PATH, `COVERAGE: 104 of 104`. A dest whose directory is a template is not placed; Task 3.2's triage covers that.
 
 ### Phase 2: the sweep, one family per commit
 

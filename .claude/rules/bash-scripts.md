@@ -19,3 +19,4 @@ stdout is the captured payload and every error is surfaced, never hidden. Strict
 - [CLAUDE/SecurityRules.md](../../CLAUDE/SecurityRules.md) — secrets are never passed in `argv`
 - [CLAUDE/QA.md](../../CLAUDE/QA.md) — `./scripts/qa-changed.bash` before each commit, GitHub CI's `qa-all.bash` before a protected branch moves; suppression directives are banned
 - [CLAUDE/DebugCommands.md](../../CLAUDE/DebugCommands.md) — diagnostic commands you hand the user must be non-interactive
+- [CLAUDE/QA.md, the machine-only command name gate](../../CLAUDE/QA.md#gates-waiting-on-a-sweep-red-until-swept) — a script installed onto PATH that only programs call is named `_<family>-<name>`, with its row in `src-go/command-classes.tsv`
