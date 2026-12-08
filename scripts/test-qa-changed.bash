@@ -169,6 +169,8 @@ mkdir -p "$REPO/.semgrep" "$REPO/scripts" "$REPO/src-go"
 cp "$SCRIPT_DIR"/../.semgrep/*.yml "$REPO/.semgrep/"
 cp "$SCRIPT_DIR/qa-trees.tsv" "$REPO/scripts/"
 cp "$SCRIPT_DIR/../src-go/extracted-trees.tsv" "$REPO/src-go/"
+# The isolation reads the commands installed under `_` names from the class table (Plan 00286).
+cp "$SCRIPT_DIR/../src-go/command-classes.tsv" "$REPO/src-go/"
 printf 'ignored.bash\n' > "$REPO/.gitignore"
 printf '#!/usr/bin/bash\n:\n' > "$REPO/kept.bash"
 printf '#!/usr/bin/bash\n:\n' > "$REPO/gone.bash"

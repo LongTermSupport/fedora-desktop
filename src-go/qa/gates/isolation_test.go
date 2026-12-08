@@ -22,7 +22,10 @@ func shippedTree(t *testing.T) string {
 		"scripts/go-binary-suites.tsv": "# command\tsuites\n\nccy-token-usable\tqa-go\n",
 		"files/home/.local/bin/tool-x": "#!/usr/bin/bash\n",
 		commandclass.TablePath: "~/.local/bin/_ccy-token-usable\tMACHINE\tccy\t-\t-\n" +
-			"image:/usr/local/bin/_ccy-start-claude\tMACHINE\tccy\t-\t-\n",
+			"image:/usr/local/bin/_ccy-start-claude\tMACHINE\tccy\t-\t-\n" +
+			// An upstream program the plays install (fzf) is the machine's tool, which suites
+			// drive for real; only the repository's own machine-only commands are hidden.
+			"/usr/local/bin/fzf\tHUMAN\t-\t-\t-\n",
 	} {
 		full := filepath.Join(root, path)
 		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {

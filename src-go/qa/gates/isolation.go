@@ -127,8 +127,11 @@ func ShippedCommands(root, scripts string) ([]string, error) {
 	return append(names, installed...), nil
 }
 
-// installedNames is the name of every host command of the class table; a row in the image, or
-// one whose name is a template, names no file on this machine.
+// installedNames is the name of every host MACHINE command of the class table: the repository's
+// own helpers, under the `_` names they are installed as. A HUMAN or BOTH row is either this
+// repository's own command, which go-binary-suites.tsv and files/home/.local/bin already name,
+// or an upstream program a play installs (fzf), which the suites drive for real. A row in the
+// image, or one whose name is a template, names no file on this machine.
 func installedNames(root string) ([]string, error) {
 	body, err := os.ReadFile(filepath.Join(root, commandclass.TablePath))
 	if err != nil {
@@ -140,7 +143,7 @@ func installedNames(root string) ([]string, error) {
 	}
 	var names []string
 	for _, r := range rows {
-		if !strings.HasPrefix(r.Path, commandclass.ImagePrefix) && !strings.ContainsAny(r.Name(), "{<$") {
+		if r.Class == commandclass.Machine && !strings.HasPrefix(r.Path, commandclass.ImagePrefix) && !strings.ContainsAny(r.Name(), "{<$") {
 			names = append(names, r.Name())
 		}
 	}
