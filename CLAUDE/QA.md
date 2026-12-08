@@ -64,6 +64,14 @@ alone restores and saves the Go build and module cache (`actions/setup-go`, keye
 `src-go/go.sum` and `src-go/qa/go.sum`): go-qa's main test pass runs with `-count=1`, so the cache
 saves compiling and vetting, not that test run. Locally both tools run whole; the flags are CI's.
 
+**The go and helpers parts run on arm64 too** (issue #426: an aarch64 home server is a primary
+host, and a QA run only on amd64 ships an arm64-only break unseen). Each has a second leg on
+`ubuntu-24.04-arm` with the same lists, named `QA (<mode>, <part>, arm64)`; its "Install QA
+tooling" step proves every per-architecture tool pin there. The amd64 parts keep their names and
+alone make the partition. The rest part has no arm64 leg: its gates judge text or run bash suites
+over bash, which the architecture does not change. `TestTheQAHasAnArm64Leg`
+(`src-go/qa/toolchain`) fails when an arm64 leg is dropped or runs other lists than its amd64 part.
+
 The two checks that need the local machine: the hooks-daemon handler tests run in CI under the
 exemption `QA_HOOK_HANDLERS_EXEMPT` (CI has no daemon), in both modes, and `qa-deployed-drift`
 finds no deployed copies on a runner and reports itself skipped. Both run for real in a local
