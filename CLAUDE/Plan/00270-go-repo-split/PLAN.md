@@ -264,8 +264,15 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     here so gitleaks' default rules do not fire on them (low entropy, or joined from parts),
     fedora-desktop's 5 teamchat allowlists are gone, and the script scans with no configuration
     and refuses one in the tree.
-  - The import waits on Phase 2 landing on F44: its rewrite of the teamchat trees' kit imports
-    and the freeze gate must be at the source commit, which must be on F44.
+  - Imported from `9dd09a206` (on F44) into lts-agentic-teamchat; on its main at `927b22e`
+    (fast-forwarded, signed, CI green on amd64 and arm64, teamchat PR 82 included): the import
+    commit, the import rewrite with kit `v0.1.0` at this repository's dependency versions, the
+    tests that read this layout moved to that one, HANDOVER.md, this repository's golangci
+    configuration carried, and the 26 project rules re-scoped to the new layout behind a
+    detector (they had judged nothing: teamchat issue
+    [79](https://github.com/LongTermSupport/lts-agentic-teamchat/issues/79)). The 45 freeze rows
+    are in `src-go/extracted-trees.tsv`, so the teamchat trees here take deletions only. Detail:
+    [subagent-reports/261207-phase3c-teamchat.md](subagent-reports/261207-phase3c-teamchat.md).
 - [ ] 🔄 **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
   signed ([CI.md](CI.md)). The release workflow is on the teamchat repository's `main`
   (`d40455a`, CI green); it signs with an SSH release key, the route of fedora-desktop's
