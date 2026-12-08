@@ -232,7 +232,9 @@ rules:
   # eliminated in Plan 00049 Phase 6, so the rule now gates them too).
   - id: bash-error-hiding-or-true
     patterns:
-      - pattern-regex: '(?m)^.*\|\|[ \t]*(true|:)[ \t]*(#.*)?$'
+      # The status is discarded wherever it sits: at the end of the line, or enclosed
+      # (`$(cmd || true)`, `cmd || true; next`), so a `)`, `;`, `&` or `|` may follow.
+      - pattern-regex: '(?m)^.*\|\|[ \t]*(true|:)[ \t]*($|[);&|#])'
     message: >
       Error hiding: trailing '|| true' / '|| :' swallows the command's failure.
       Handle it explicitly: 'if ! cmd; then echo "note: ..." >&2; fi' for

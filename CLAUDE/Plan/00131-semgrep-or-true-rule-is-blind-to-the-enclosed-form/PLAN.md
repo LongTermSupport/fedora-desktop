@@ -50,10 +50,10 @@ repo. That is the whole reason this is its own plan: the risk, not the size.
 
 ### Phase 1: The rule, with a fixture that proves the gap
 
-- [ ] ⬜ **Task 1.1**: Add an annotated fixture for the enclosed form to
+- [x] ✅ **Task 1.1**: Add an annotated fixture for the enclosed form to
   `.semgrep/bash-conventions.bash` and confirm the CURRENT rule misses it. A gap
   asserted from a journal entry is not a gap measured today.
-- [ ] ⬜ **Task 1.2**: Widen the pattern. Confirm the fixture now trips it, and that no
+- [x] ✅ **Task 1.2**: Widen the pattern. Confirm the fixture now trips it, and that no
   *correct* line newly trips it — a rule that fires on `|| true` inside a comment or a
   string is worse than the narrow one, because it will be suppressed rather than fixed.
 
