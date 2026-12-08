@@ -934,6 +934,29 @@ func TestADependencyChangeRunsTheDependencyGates(t *testing.T) {
 	}
 }
 
+// A PLAN.md change, and the plan-coherence gate's own files, run the gate whole.
+func TestAPlanMdChangeRunsThePlanCoherenceGate(t *testing.T) {
+	for _, f := range []string{
+		"CLAUDE/Plan/00001-x/PLAN.md",
+		"CLAUDE/Plan/Completed/00002-y/PLAN.md",
+		"scripts/qa-plan-coherence.bash",
+		"src-go/qa/plancoherence/scan.go",
+		"src-go/qa/cmd/qa-plan-coherence/main.go",
+	} {
+		w := newWorld(t)
+		w.touch(f, "x = 1\n")
+		p := w.classify([]string{f})
+		if !p.has("plan-coherence") {
+			t.Errorf("%s does not run plan-coherence: %v", f, keys(p))
+		}
+	}
+	w := newWorld(t)
+	w.touch("CLAUDE/Plan/00001-x/README.md", "x\n")
+	if p := w.classify([]string{"CLAUDE/Plan/00001-x/README.md"}); p.has("plan-coherence") {
+		t.Errorf("a plan README must not run plan-coherence: %v", keys(p))
+	}
+}
+
 // The plan folders' own tests run whole for a change to a plan's Python or shell (the checkers
 // the tests load, and the tests themselves), for a deleted one, and for a change to the gate's
 // script, Go package, command or runner, and for the agent-bus helpers the plan checkers import;

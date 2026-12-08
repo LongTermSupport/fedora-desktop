@@ -101,6 +101,7 @@ var checkDefs = []checkDef{
 	{id: "hidden-bindings", fixed: "whole gate (no action reachable only by a key)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolPython}, run: runHiddenBindings},
 	{id: "lxc-attach-streams", fixed: "whole gate (no command reaching lxc-attach has a standard stream on a file)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runLxcAttachStreams},
 	{id: "plan-script-logging", fixed: "whole gate (no active plan script uses the un-waitable run-log pattern; no plan-local logs/ dir)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runPlanScriptLogging},
+	{id: "plan-coherence", fixed: "whole gate (no PLAN.md task list holds a ticked task with an open child, or an open task saying DEFERRED)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runPlanCoherence},
 	{id: "stt-rules", fixed: "whole gate (no model judged present without its weights, no dropdown label that explains itself, no job end published before its cleanup)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runSttRules},
 	{id: "walk-open", fixed: "walk-opens-non-regular-file rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runWalkOpen},
 	{id: "stdin-wait", fixed: "stdin-read-unbounded rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runStdinWait},
@@ -429,6 +430,10 @@ func runGoVuln(ctx context.Context, s *session, _ *checkPlan) (checkResult, erro
 
 func runHookHandlers(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
 	return s.script(ctx, nil, "qa-hook-handlers.bash")
+}
+
+func runPlanCoherence(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
+	return s.script(ctx, nil, "qa-plan-coherence.bash")
 }
 
 func runPlanTests(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
