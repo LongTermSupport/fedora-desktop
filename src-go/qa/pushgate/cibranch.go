@@ -2,9 +2,11 @@ package pushgate
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/prepush"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
 // CIBranchRuleID is the identifier of a refused ci/ branch start; CLAUDE/QA.md documents it.
@@ -60,6 +62,18 @@ func (g *gate) lineTips(ctx context.Context) ([]lineTip, error) {
 	return tips, nil
 }
 
+// git runs git in the checkout; anything but a clean exit is an error.
+func (g *gate) git(ctx context.Context, args ...string) (string, error) {
+	res, err := g.env.Runner.Run(ctx, proc.Cmd{Argv: append([]string{"git"}, args...), Dir: g.env.Cwd})
+	switch {
+	case err != nil:
+		return "", err
+	case res.Code != 0 || res.TimedOut || res.Leftover:
+		return "", fmt.Errorf("git %s: exit %d: %s", args[0], res.Code, strings.TrimSpace(res.Stderr))
+	}
+	return res.Stdout, nil
+}
+
 type ciStartRefusal struct {
 	ref  prepush.Ref
 	tips []lineTip
@@ -73,8 +87,8 @@ func (g *gate) ciStartRefused(c *ciStartRefusal) {
 	ref := c.ref
 	g.errOut.Line("✗ qa-push-gate [" + CIBranchRuleID + "]: " + ref.RemoteRef + " at " + ref.LocalID[:short] + ": " + c.Error() + ".")
 	g.errOut.Line("  GitHub diffs a new branch against the parent of the deepest commit the push carries; a")
-	g.errOut.Line("  commit the remote already holds carries none, so " + QAWorkflow + "'s push filter sees no")
-	g.errOut.Line("  changed file and there would be no QA run. Start the branch at the tip of the line the")
+	g.errOut.Line("  commit the remote already holds carries none, so the push event lists no changed file and")
+	g.errOut.Line("  there would be no QA run. Start the branch at the tip of the line the")
 	g.errOut.Line("  commit is built on, then push the commit to it:")
 	if len(c.tips) == 0 {
 		g.errOut.Line("    (no protected line's tip is known of " + g.remote + ": git fetch " + g.remote + ", then push again)")

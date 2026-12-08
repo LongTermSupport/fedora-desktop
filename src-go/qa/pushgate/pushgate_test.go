@@ -62,16 +62,23 @@ type rig struct {
 	url      string
 }
 
-// newRig is a push whose range qa.yml runs for (it changes code as well as documentation), so
-// the gate asks CI, as every push did before docs-only ranges.
+// newRig is a push whose verdict is CI's run of the commit, whatever files it changes.
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	r := &rig{
+	return &rig{
 		t: t, env: map[string]string{}, policy: policy, url: remoteURL,
 		runner: &fake{t: t, answers: map[string]proc.Result{}, errs: map[string]error{}},
 	}
-	r.rangeOf(tip, "src-go/main.go", "README.md")
-	return r
+}
+
+// asked is whether any command run began with prefix.
+func (r *rig) asked(prefix string) bool {
+	for _, c := range r.runner.ran {
+		if strings.HasPrefix(c, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // listing is GitHub's answer listing these runs, each given as a JSON object's fields.
@@ -135,6 +142,20 @@ func TestAProtectedBranchMovesToACommitCIPassed(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, r.text())
 	}
 	r.says("refs/heads/F44", tip[:12], "https://example.com/run/1")
+}
+
+// A documentation-only commit is judged by CI's run like any other (issue #362): the gate runs
+// no local check and reads no file list, only the run's conclusion.
+func TestADocsOnlyCommitIsJudgedByItsCIRunAlone(t *testing.T) {
+	r := newRig(t)
+	r.ci(run("completed", "success", "2026-11-11T10:00:00Z", "https://example.com/run/docs"))
+	if code := r.run(pushF44); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	if r.asked("git ") || r.asked("./") || r.asked(cwd) {
+		t.Fatalf("ran a local check: %v", r.runner.ran)
+	}
+	r.says("CI's QA run passed", "https://example.com/run/docs")
 }
 
 // GitHub answers a filtered runs listing (head_sha, event) from an index that lags by hours
@@ -322,7 +343,6 @@ func TestEveryRefIsJudged(t *testing.T) {
 	r := newRig(t)
 	r.ci(run("completed", "success", "2026-11-11T10:00:00Z", "https://example.com/run/1"))
 	other := "5555555555555555555555555555555555555555"
-	r.rangeOf(other, "scripts/qa-all.bash")
 	code := r.run(pushF44 + "refs/heads/x " + other + " refs/heads/F43 " + old + "\n")
 	if code != ExitRefused {
 		t.Fatalf("exit %d: %s", code, r.text())
