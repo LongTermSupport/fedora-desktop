@@ -12,14 +12,17 @@ name: QA
 # in diff mode against the tip of the protected line it is built on, and that
 # pass lets the same commit be pushed to the line. Any other work branch push
 # runs nothing. A push to a protected branch runs diff mode again, against the
-# head before the push; it runs the full ./scripts/qa-all.bash only when that
-# head cannot be had or the push changes what judges everything
-# (scripts/qa-ci-full-paths.txt). A red run there is fixed forward. The release
-# flow (a release-<version> branch, its pull request, a release tag) and a manual
-# run (workflow_dispatch) run the full suite. Any other pull request runs diff
-# mode against its base. The base
-# job decides which (scripts/qa-ci-scope.bash). A gitleaks scan of the tree runs
-# on every event.
+# head before the push. A red run there is fixed forward. A pull request runs
+# diff mode against its base. The base job decides the scope with actions-qa-ci's
+# scope gate (actions-qa scope, rule actionsqaci.scopedRun): docs (documentation
+# only: the QA parts are skipped), changed (qa-changed in diff mode) or full (the
+# full ./scripts/qa-all.bash), full only on a trigger .github/actions-qa-ci.yml
+# declares: a change to what judges everything (judge-change: .github/**, the QA
+# tools and their data, the toolchain and dependency pins), the release flow (a
+# release-<version> branch, its pull request), a manual run (workflow_dispatch),
+# or no diff base to compare with (a tag, a new branch, a force-push). The one
+# required check is the job named QA, in every scope. A gitleaks scan of the tree
+# runs on every event.
 #
 # See CLAUDE/QA.md for what each stage checks.
 
@@ -65,23 +68,25 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/heads/F') }}
 
 jobs:
-  # Decides the QA this run does (src-go/qa/ciscope, C1-C13): mode full or diff, the protected
-  # line, and the diff base. A protected line's push is judged against the head before the push
-  # (github.event.before), in full when that head cannot be had (a new branch, a force-push) or
-  # the push changes a file scripts/qa-ci-full-paths.txt names. A work branch must contain the tip of
-  # one protected line (the default branch first, else the one other line it is built on, such as
-  # F43): one that contains none is failed here in seconds, because a diff against a
-  # stale base would judge changes the line already has. A release-<version> branch of the release
-  # workflow runs the full suite and is not judged for its base: it is cut from the commit that
-  # started the run, and the release's tag job needs this run to pass
-  # (TestQAExemptsTheBranchesTheReleaseWorkflowPushes).
+  # The scope gate. First the diff base (src-go/qa/ciscope, C1-C13): a protected line's push is
+  # judged against the head before the push (github.event.before), a work branch against the tip
+  # of the protected line it contains (the default branch first, else the one other line it is
+  # built on, such as F43; that tip is its merge base with that line), a pull request against its
+  # base's tip. A work branch that contains no line's tip is failed here in seconds, because a
+  # diff against a stale base would judge changes the line already has. A release-<version>
+  # branch of the release workflow, a tag, a manual run and a protected push whose head before
+  # cannot be had have no base (TestQAExemptsTheBranchesTheReleaseWorkflowPushes). Then
+  # actions-qa scope reads the files changed since the base (none with no base: a full run) and
+  # decides docs, changed or full by the record's triggers. A failed gate leaves the scope empty:
+  # the parts are skipped and the QA verdict fails.
   base:
-    name: picks the protected line
+    name: picks the scope
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
-      mode: ${{ steps.scope.outputs.mode }}
-      line: ${{ steps.scope.outputs.line }}
-      base: ${{ steps.scope.outputs.base }}
+      scope: ${{ steps.gate.outputs.scope }}
+      line: ${{ steps.base.outputs.line }}
+      base: ${{ steps.base.outputs.base }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -96,8 +101,13 @@ jobs:
           go-version-file: src-go/go.mod
           cache: false
 
-      - name: Decide the scope
-        id: scope
+      - name: Install actions-qa
+        uses: LongTermSupport/actions-qa-ci@1ad60094b77f0543260fc5ae1360a25b7c7b3e15 # v0.5.0
+        with:
+          args: version
+
+      - name: Decide the diff base
+        id: base
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
@@ -116,13 +126,34 @@ jobs:
           fi
           ./scripts/qa-ci-scope.bash "${args[@]}" | tee -a "$GITHUB_OUTPUT"
 
+      # The changed files are listed with --no-renames, so a file moved into docs/ is also a file
+      # gone from the code. The refs reach the script through env, never written into it.
+      - name: Decide the scope
+        id: gate
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ steps.base.outputs.base }}
+        run: |
+          set -euo pipefail
+          changed=""
+          if [ -n "$BASE" ]; then
+            changed="$(git diff --name-only --no-renames "$BASE" "$GITHUB_SHA")"
+          fi
+          printf 'changed since the base:\n%s\n' "$changed" >&2
+          printf '%s\n' "$changed" |
+            actions-qa scope --event "$EVENT" --ref "$REF" --head-ref "$HEAD_REF" --title "$TITLE" | tee -a "$GITHUB_OUTPUT"
+
   # The QA runs in three parallel parts, so the run takes as long as its slowest part (the Go gate)
   # instead of the sum. Each part runs qa-all (full) or qa-changed (diff) with --only or --except
   # over one list: the go part takes the Go gate, the helpers part the helper unit tests, and the
   # rest part --except both, so the parts run every gate exactly once whatever the table holds.
   # qa-all and qa-changed refuse a name they do not know, and
   # src-go/qa/toolchain's TestTheQAPartsRunEveryGateOnce holds the lists to that partition.
-  # The `qa` job below is the one verdict: it passes only when every part ran and passed.
+  # The `qa` job below is the one verdict: it passes only when every part ran and passed, or the
+  # scope was docs and the parts were skipped. The parts skip a documentation-only change.
   #
   # arm64 (issue #426): an aarch64 home server is a primary host, and a QA that only ever runs on
   # amd64 ships an arm64-only break unseen (the Go gate's pinned tools once had amd64 archives
@@ -140,8 +171,9 @@ jobs:
     # lives in one place already — and nothing checks it. qa-all.bash and
     # qa-changed.bash print their own gates and checks, one pass line each.
     # An amd64 part keeps its name; an arm64 leg says so.
-    name: QA (${{ needs.base.outputs.mode }}, ${{ matrix.part }}${{ matrix.arm64 && ', arm64' || '' }})
+    name: QA (${{ needs.base.outputs.scope }}, ${{ matrix.part }}${{ matrix.arm64 && ', arm64' || '' }})
     needs: base
+    if: ${{ needs.base.outputs.scope != 'docs' }}
     runs-on: ${{ matrix.runner }}
     strategy:
       # Every part runs to its end, so one run names every failure.
@@ -179,18 +211,18 @@ jobs:
       # A scope that is neither would run neither QA step below and pass with nothing run.
       - name: Require a known scope
         env:
-          MODE: ${{ needs.base.outputs.mode }}
+          SCOPE: ${{ needs.base.outputs.scope }}
           BASE: ${{ needs.base.outputs.base }}
         run: |
           set -euo pipefail
-          case "$MODE" in
+          case "$SCOPE" in
             full) ;;
-            diff)
+            changed)
               if [ -z "$BASE" ]; then
-                echo "::error::diff mode with no base commit"
+                echo "::error::scope changed with no base commit"
                 exit 1
               fi ;;
-            *) echo "::error::the base job decided no QA scope (mode '$MODE')"; exit 1 ;;
+            *) echo "::error::the base job decided no QA scope (scope '$SCOPE')"; exit 1 ;;
           esac
 
       - name: Checkout
@@ -329,10 +361,10 @@ jobs:
       # The bash-limits gate and the shellcheck-suppression ratchet (qa-bash) fail on an allowlist
       # entry added or a record raised relative to a base commit (QA_BASH_LIMITS_BASE, read by
       # scripts/qa-bash-limits.bash and the qa-bash tool). The base is a point the
-      # change has not reached, whatever the push granularity: in diff mode the base job's base,
-      # the same commit qa-changed diffs against (for a protected line's push, the head before
-      # the push); otherwise the merge-base of HEAD and the default branch, for a push to any
-      # other branch or a manual run alike. A full-mode push to the default branch has nothing to
+      # change has not reached, whatever the push granularity: in scope changed the base job's
+      # base, the same commit qa-changed diffs against (for a protected line's push, the head
+      # before the push); in a full run the merge-base of HEAD and the default branch, for a push
+      # to any other branch or a manual run alike. A full run's push to the default branch has nothing to
       # branch from, so its base is the head before the push (the whole push, however many
       # commits it carries); that is sound because a run on a protected line is never cancelled
       # (see concurrency above), so the head before it was judged. A default-branch push whose
@@ -345,7 +377,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           PUSH_BEFORE: ${{ github.event.before }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          MODE: ${{ needs.base.outputs.mode }}
+          SCOPE: ${{ needs.base.outputs.scope }}
           SCOPE_BASE: ${{ needs.base.outputs.base }}
         run: |
           set -euo pipefail
@@ -353,7 +385,7 @@ jobs:
             git fetch --no-tags --unshallow origin
           fi
           git fetch --no-tags origin "+refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"
-          if [ "$MODE" = diff ]; then
+          if [ "$SCOPE" = changed ]; then
             git cat-file -e "${SCOPE_BASE}^{commit}"
             base="$SCOPE_BASE"
           elif [ "$EVENT" = push ] && [ "$REF" = "refs/heads/${DEFAULT_BRANCH}" ]; then
@@ -368,8 +400,8 @@ jobs:
       # (issue #311): a local hook can be skipped, this step cannot. HEAD, when it is a merge, is
       # rebuilt and judged with the line's tip as the protected line's
       # (scripts/qa-ccy-merge-commits.bash); merges buried under it are not (owner, issue #472).
-      # The tip is: in diff mode the scope's base (a protected line's head before the push; a
-      # pull request's own merge commit being HEAD); on a full-mode push of a protected line (F43
+      # The tip is: in scope changed the scope's base (a protected line's head before the push; a
+      # pull request's own merge commit being HEAD); on a full run's push of a protected line (F43
       # as well as F44), the tip before the push; else, a new ref with no tip before
       # it or a manual run, the base found above. The rest part judges it; the
       # run's verdict needs that part. A full run (no qa-changed, whose
@@ -379,17 +411,17 @@ jobs:
       - name: Judge merge commits by the ccy version rule
         if: matrix.part == 'rest'
         env:
-          MODE: ${{ needs.base.outputs.mode }}
+          SCOPE: ${{ needs.base.outputs.scope }}
           EVENT: ${{ github.event_name }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           tip="$QA_BASH_LIMITS_BASE"
-          if [ "$MODE" = full ] && [ "$EVENT" = push ] && git rev-parse -q --verify "${PUSH_BEFORE}^{commit}" >/dev/null; then
+          if [ "$SCOPE" = full ] && [ "$EVENT" = push ] && git rev-parse -q --verify "${PUSH_BEFORE}^{commit}" >/dev/null; then
             tip="$PUSH_BEFORE"
           fi
           ./scripts/qa-ccy-merge-commits.bash "$tip" "$tip..HEAD"
-          if [ "$MODE" = full ]; then
+          if [ "$SCOPE" = full ]; then
             ./scripts/qa-ccy-version-bump.bash "$tip" HEAD
           fi
 
@@ -414,7 +446,7 @@ jobs:
       # when = "full" in src-go/qa/go-qa.toml, so only this full run does). A hung test is
       # still stopped at 30 minutes by `go test -timeout`, which names it (scripts/qa-go-qa.bash).
       - name: Run full QA suite (this part)
-        if: needs.base.outputs.mode == 'full'
+        if: needs.base.outputs.scope == 'full'
         env:
           QA_HOOK_HANDLERS_EXEMPT: "CI has no hooks daemon (gitignored); the handler tests run in every local qa-all and qa-changed"
           QA_ALL_TIMEOUT: "120m"
@@ -423,7 +455,7 @@ jobs:
         run: ./scripts/qa-all.bash "$SELECT" "$NAMES"
 
       - name: Run diff-mode QA against the scope's base (this part)
-        if: needs.base.outputs.mode == 'diff'
+        if: needs.base.outputs.scope == 'changed'
         env:
           QA_HOOK_HANDLERS_EXEMPT: "CI has no hooks daemon (gitignored); the handler tests run in every local qa-all and qa-changed"
           QA_CHANGED_TIMEOUT: "120m"
@@ -440,29 +472,40 @@ jobs:
           path: /tmp/qa-results.json
           if-no-files-found: ignore
 
-  # The one QA verdict of the run. It runs whatever happened before it (short of a cancelled run,
-  # which concludes cancelled, never success), and passes only
-  # when the scope was decided and every part ran and passed: a part that failed, was cancelled
-  # or was skipped fails it. The workflow run's conclusion, which the pre-push gate
-  # (src-go/qa/pushgate) and the release read, is failure whenever any job fails; this job makes
-  # the same verdict one named check.
+  # The one QA verdict of the run, and the one required status check of a protected line: its name
+  # is QA in every scope, so the check reports whatever the scope (actionsqaci.scopedRun: a check
+  # named for one mode never reports when the scope is another). It runs whatever happened before
+  # it (short of a cancelled run, which concludes cancelled, never success), and passes only when
+  # the scope was decided and either every part ran and passed (full, changed) or the scope was
+  # docs and the parts were skipped: anything else skipped, cancelled or failed fails it. The
+  # workflow run's conclusion, which the pre-push gate (src-go/qa/pushgate) and the release read,
+  # is failure whenever any job fails; this job makes the same verdict one named check.
+  # TestTheQAVerdictPassesOnlyAJudgedScope (src-go/qa/toolchain) runs this step's script.
   qa:
-    name: QA (${{ needs.base.outputs.mode }})
+    name: QA
     needs: [base, qa-part]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Require every QA part to have passed
         env:
           BASE_RESULT: ${{ needs.base.result }}
+          SCOPE: ${{ needs.base.outputs.scope }}
           PARTS_RESULT: ${{ needs.qa-part.result }}
         run: |
           set -euo pipefail
-          if [ "$BASE_RESULT" != success ] || [ "$PARTS_RESULT" != success ]; then
-            echo "::error::QA did not pass: scope job ${BASE_RESULT}, QA parts ${PARTS_RESULT}"
+          if [ "$BASE_RESULT" != success ]; then
+            echo "::error::QA did not pass: the scope job ${BASE_RESULT}"
             exit 1
           fi
-          echo "every QA part passed"
+          case "${SCOPE}/${PARTS_RESULT}" in
+            full/success | changed/success) echo "every QA part passed (scope ${SCOPE})" ;;
+            docs/skipped) echo "documentation only: the QA parts were skipped by the scope" ;;
+            *)
+              echo "::error::QA did not pass: scope '${SCOPE}', QA parts ${PARTS_RESULT}"
+              exit 1 ;;
+          esac
 
   # NO job of its own for any suite.
   #
