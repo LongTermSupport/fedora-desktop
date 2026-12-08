@@ -3,7 +3,7 @@
 WSI-Article-Window - Two-pane article drafting UI
 ==================================================
 Launched by the GNOME Shell extension via 'Create Article...' in the panel menu.
-Opens a GTK4 window, launches wsi-article as a subprocess, and runs a two-stage
+Opens a GTK4 window, launches _wsi-article as a subprocess, and runs a two-stage
 Claude polish after each 120-second chunk (and on stop):
 
   Stage 1 — Structure:  raw transcript → coherent article  (Structured tab)
@@ -28,9 +28,9 @@ ARTICLE_RAW_FILE = CACHE_DIR / "article-raw.txt"
 ARTICLE_BUFFER_FILE = CACHE_DIR / "article-buffer.txt"
 ARTICLE_TRIGGER_FILE = CACHE_DIR / "article-chunk.trigger"
 ARTICLE_RECORDING_ACTIVE_FILE = CACHE_DIR / "article-recording.active"
-ARTICLE_SCRIPT = Path.home() / ".local/bin/wsi-article"
+ARTICLE_SCRIPT = Path.home() / ".local/bin/_wsi-article"
 
-# Pass through offline mode env vars so wsi-article inherits them
+# Pass through offline mode env vars so _wsi-article inherits them
 _RECORDER_ENV = {
     **os.environ,
     "HF_TOKEN": "",
@@ -41,16 +41,16 @@ _RECORDER_ENV = {
 
 
 def run_claude_stage(cmd):
-    """(text, "") from one wsi-claude-process run, or ("", reason) when it failed."""
+    """(text, "") from one _wsi-claude-process run, or ("", reason) when it failed."""
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=180, check=False)
     except (OSError, subprocess.TimeoutExpired) as e:
-        return "", f"wsi-claude-process could not run: {e}"
+        return "", f"_wsi-claude-process could not run: {e}"
     text = result.stdout.strip()
     if result.returncode == 0 and text:
         return text, ""
     reason = result.stderr.strip() or f"exit {result.returncode}, no output"
-    return "", reason.removeprefix("wsi-claude-process: ")
+    return "", reason.removeprefix("_wsi-claude-process: ")
 
 class ArticleWindow(Gtk.ApplicationWindow):
     def __init__(self, app, args):
@@ -239,7 +239,7 @@ class ArticleWindow(Gtk.ApplicationWindow):
         self.poll_timer_id = GLib.timeout_add(500, self._poll_files)
 
     def _poll_files(self):
-        # ── Check if wsi-article has exited ─────────────────────────────────
+        # ── Check if _wsi-article has exited ─────────────────────────────────
         if self.article_proc is not None and self.article_proc.poll() is not None:
             exit_code = self.article_proc.returncode
             self.article_proc = None
@@ -251,7 +251,7 @@ class ArticleWindow(Gtk.ApplicationWindow):
                 self._on_process_stopped(exit_code)
             return True
 
-        # ── Recording active marker: wsi-article has entered the record loop ─
+        # ── Recording active marker: _wsi-article has entered the record loop ─
         if not self._recording_active_seen and ARTICLE_RECORDING_ACTIVE_FILE.exists():
             self._recording_active_seen = True
             self._set_status("Recording… (speak now — press ■ Stop when done)")
@@ -312,8 +312,8 @@ class ArticleWindow(Gtk.ApplicationWindow):
             self._run_polish(self._read_all_raw())
 
     def _on_process_stopped(self, exit_code=0):
-        """Called when wsi-article exits. Resets panel indicator and polishes."""
-        # IDLE, with this window's session token, so the panel resets even if wsi-article
+        """Called when _wsi-article exits. Resets panel indicator and polishes."""
+        # IDLE, with this window's session token, so the panel resets even if _wsi-article
         # was force-killed and never said so. A panel that already saw this session end,
         # or has started another since, ignores it.
         token = "'" + self.args.session_token.replace("\\", "\\\\").replace("'", "\\'") + "'"
@@ -325,19 +325,19 @@ class ArticleWindow(Gtk.ApplicationWindow):
                 "IDLE", token,
             ], capture_output=True, timeout=1, check=False)
         except (OSError, subprocess.TimeoutExpired) as e:
-            print(f"wsi-article-window: could not tell the panel the recording ended: {e}",
+            print(f"_wsi-article-window: could not tell the panel the recording ended: {e}",
                   file=sys.stderr)
         combined = self._read_all_raw()
         if combined.strip():
             self._set_raw_text(combined)
             if exit_code:
-                self._set_status(f"Dictation FAILED (exit {exit_code}; see the wsi-article "
+                self._set_status(f"Dictation FAILED (exit {exit_code}; see the _wsi-article "
                                  "log) — polishing the text captured before it failed…")
             else:
                 self._set_status("Recording stopped — polishing final article…")
             self._run_polish(combined)
         elif exit_code:
-            self._set_status(f"Dictation FAILED (exit {exit_code}; see the wsi-article log) "
+            self._set_status(f"Dictation FAILED (exit {exit_code}; see the _wsi-article log) "
                              "— no text captured")
         else:
             self._set_status("Recording stopped — no text captured")
@@ -357,7 +357,7 @@ class ArticleWindow(Gtk.ApplicationWindow):
         def polish_thread():
             # ── Stage 1: structure the transcript into an article ────────────
             cmd1 = [
-                "wsi-claude-process",
+                "_wsi-claude-process",
                 "--style", "article",
                 "--model", self.args.model,
             ]
@@ -376,7 +376,7 @@ class ArticleWindow(Gtk.ApplicationWindow):
 
             # ── Stage 2: humanize (remove LLM giveaways) ────────────────────
             cmd2 = [
-                "wsi-claude-process",
+                "_wsi-claude-process",
                 "--style", "humanize",
                 "--model", self.args.model,
             ]
@@ -411,10 +411,10 @@ class ArticleWindow(Gtk.ApplicationWindow):
         return False
 
     def _on_stop(self, _btn):
-        """Ask wsi-article to stop; it drains the server's queued speech, then exits.
+        """Ask _wsi-article to stop; it drains the server's queued speech, then exits.
 
         No kill follows: a SIGKILL after a few seconds would throw away the last words,
-        which the server is still transcribing. wsi-article bounds its own wait.
+        which the server is still transcribing. _wsi-article bounds its own wait.
         """
         proc = self.article_proc
         if proc and proc.poll() is None:
@@ -498,7 +498,7 @@ def main():
     parser.add_argument("--model", type=str, default="sonnet",
                         choices=["sonnet", "opus", "haiku"])
     parser.add_argument("--session-token", type=str, default="",
-                        help="The panel's name for this recording, handed to wsi-article")
+                        help="The panel's name for this recording, handed to _wsi-article")
     parser.parse_args()  # a bad command line fails here, in the process that was given it
 
     # One process holds every article window. A second launch hands its command line to

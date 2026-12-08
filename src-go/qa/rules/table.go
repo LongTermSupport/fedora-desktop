@@ -250,7 +250,7 @@ var dynamicNames = []allowance{
 	{
 		pkg:    "internal/wsi",
 		fn:     "run.sibling",
-		reason: "wsi-stop-grace, wsi-setting or wsi-resolve-model, run from the directory the wsi binary is in",
+		reason: "_wsi-stop-grace, _wsi-setting or _wsi-resolve-model, run from the directory the wsi binary is in",
 	},
 	{
 		pkg:    "internal/ccylaunch",
@@ -265,12 +265,12 @@ var dynamicNames = []allowance{
 	{
 		pkg:    "internal/wsipost",
 		fn:     "App.postProcess",
-		reason: "wsi-claude-process, run from the directory the wsi-postprocess binary is in",
+		reason: "_wsi-claude-process, run from the directory the _wsi-postprocess binary is in",
 	},
 	{
 		pkg:    wsitokenPkg,
 		fn:     "App.setting",
-		reason: "wsi-setting, run from the directory the wsi-claude-token binary is in",
+		reason: "_wsi-setting, run from the directory the _wsi-claude-token binary is in",
 	},
 	{
 		pkg:    wsitokenPkg,
@@ -280,7 +280,7 @@ var dynamicNames = []allowance{
 	{
 		pkg:    sttPkg,
 		fn:     "App.language",
-		reason: "wsi-setting, run from the directory the stt binary is in",
+		reason: "_wsi-setting, run from the directory the stt binary is in",
 	},
 	{
 		pkg:    sttPkg,

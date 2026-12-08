@@ -30,7 +30,7 @@ const (
 const (
 	transcriber = "faster-whisper-transcribe"
 	minFreeKB   = 10240
-	resolverTag = "wsi-resolve-model: "
+	resolverTag = "_wsi-resolve-model: "
 )
 
 var wholeSeconds = regexp.MustCompile(`^[0-9]+$`)
@@ -289,7 +289,7 @@ func (r *run) sibling(ctx context.Context, name string, stderr io.Writer, args .
 
 // readGrace is W13.
 func (r *run) readGrace(ctx context.Context) error {
-	out, path, err := r.sibling(ctx, "wsi-stop-grace", r.env.Stderr)
+	out, path, err := r.sibling(ctx, "_wsi-stop-grace", r.env.Stderr)
 	if err == nil && wholeSeconds.MatchString(out) {
 		r.grace, err = strconv.Atoi(out)
 	}
@@ -325,7 +325,7 @@ func (r *run) chooseModel(ctx context.Context) error {
 		wanted = "auto"
 	}
 	var said bytes.Buffer
-	model, path, err := r.sibling(ctx, "wsi-resolve-model", &said, "--mode", "batch", "--language", r.language, wanted)
+	model, path, err := r.sibling(ctx, "_wsi-resolve-model", &said, "--mode", "batch", "--language", r.language, wanted)
 	reason := strings.TrimRight(said.String(), "\n")
 	if reason != "" {
 		r.log.debug(reason)
@@ -355,7 +355,7 @@ func (r *run) chooseLanguage(ctx context.Context) error {
 		r.language = lang
 		return nil
 	}
-	setting, _, err := r.sibling(ctx, "wsi-setting", r.env.Stderr, "language")
+	setting, _, err := r.sibling(ctx, "_wsi-setting", r.env.Stderr, "language")
 	if err != nil {
 		return r.fail(ctx, "Cannot read the language setting ("+err.Error()+"; reason above)")
 	}

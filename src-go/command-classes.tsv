@@ -61,6 +61,10 @@ image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, 
 /usr/local/bin/git-prompt-fetch	MACHINE	git	a forwarding shim to _git-prompt-fetch for shells opened before the rename	-
 ~/.local/bin/bash-history-rank	MACHINE	bash	a forwarding shim to _bash-history-rank for shells opened before the rename	-
 ~/.local/bin/git-account-helper	MACHINE	git	a forwarding shim to _git-account-helper for shells opened before the rename	-
+~/.local/bin/wsi-article-window	MACHINE	wsi	a forwarding shim to _wsi-article-window for the GNOME extension loaded before the rename	-
+~/.local/bin/wsi-lower-media-volume	MACHINE	wsi	a forwarding shim to _wsi-lower-media-volume for the GNOME extension loaded before the rename	-
+~/.local/bin/wsi-postprocess	MACHINE	wsi	a forwarding shim to _wsi-postprocess for the GNOME extension loaded before the rename	-
+~/.local/bin/wsi-resolve-model	MACHINE	wsi	a forwarding shim to _wsi-resolve-model for the GNOME extension loaded before the rename	-
 ~/.local/bin/histclean	HUMAN	-	-	-
 ~/.local/bin/scp-with-key	HUMAN	ssh	-	-
 ~/.local/bin/scp-with-password	HUMAN	ssh	-	-
@@ -73,23 +77,23 @@ image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, 
 ~/.local/bin/ssh-with-password	HUMAN	ssh	-	-
 #
 # wsi (speech to text)
+~/.local/bin/_wsi-article	MACHINE	wsi	-	-
+~/.local/bin/_wsi-article-window	MACHINE	wsi	-	-
+~/.local/bin/_wsi-claude-process	MACHINE	wsi	-	-
+~/.local/bin/_wsi-claude-token	MACHINE	wsi	-	-
+~/.local/bin/_wsi-faster-whisper-transcribe.py	MACHINE	wsi	-	-
+~/.local/bin/_wsi-lower-media-volume	MACHINE	wsi	-	-
+~/.local/bin/_wsi-postprocess	MACHINE	wsi	-	-
+~/.local/bin/_wsi-resolve-model	MACHINE	wsi	-	-
+~/.local/bin/_wsi-setting	MACHINE	wsi	-	-
+~/.local/bin/_wsi-stop-grace	MACHINE	wsi	-	-
+~/.local/bin/_wsi-stream-server	MACHINE	wsi	-	-
 ~/.local/bin/faster-whisper-transcribe	BOTH	wsi	-	-
-~/.local/bin/faster-whisper-transcribe.py	MACHINE	wsi	-	-
 ~/.local/bin/stt	BOTH	wsi	-	-
 ~/.local/bin/wsi	BOTH	wsi	-	-
-~/.local/bin/wsi-article	MACHINE	wsi	-	-
-~/.local/bin/wsi-article-window	MACHINE	wsi	-	-
-~/.local/bin/wsi-claude-process	MACHINE	wsi	-	-
-~/.local/bin/wsi-claude-token	MACHINE	wsi	-	-
-~/.local/bin/wsi-lower-media-volume	MACHINE	wsi	-	-
 ~/.local/bin/wsi-model-manager	HUMAN	wsi	-	-
-~/.local/bin/wsi-postprocess	MACHINE	wsi	-	-
-~/.local/bin/wsi-resolve-model	MACHINE	wsi	-	-
 ~/.local/bin/wsi-server-manager	HUMAN	wsi	-	-
-~/.local/bin/wsi-setting	MACHINE	wsi	-	-
-~/.local/bin/wsi-stop-grace	MACHINE	wsi	-	-
 ~/.local/bin/wsi-stream	BOTH	wsi	-	-
-~/.local/bin/wsi-stream-server	MACHINE	wsi	-	-
 #
 # rclone
 ~/.local/bin/rclone-cache-status	BOTH	rclone	-	-

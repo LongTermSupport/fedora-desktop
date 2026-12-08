@@ -69,7 +69,7 @@ func TestW21AServerTranscribesWithCurlAndNeedsNoModel(t *testing.T) {
 	}
 	want := "curl -S -s server:9/inference -H Content-Type: multipart/form-data -F file=@" + k.wav() +
 		" -F temperature=0.0 -F temperature_inc=0.2 -F response_format=text"
-	if !slices.Contains(k.calls(), want) || k.called(filepath.Join(k.bin, "wsi-resolve-model")) {
+	if !slices.Contains(k.calls(), want) || k.called(filepath.Join(k.bin, "_wsi-resolve-model")) {
 		t.Fatalf("calls %q", k.calls())
 	}
 	k = newKit(t)
@@ -183,8 +183,8 @@ func TestW1ToW26AWholeDictationWithNoDesktopPrintsTheText(t *testing.T) {
 		t.Fatalf("saved %q %v", saved, err)
 	}
 	for _, want := range []string{
-		filepath.Join(k.bin, "wsi-stop-grace"),
-		filepath.Join(k.bin, "wsi-resolve-model") + " --mode batch --language en auto",
+		filepath.Join(k.bin, "_wsi-stop-grace"),
+		filepath.Join(k.bin, "_wsi-resolve-model") + " --mode batch --language en auto",
 		"soxi -D " + k.wav(),
 		"faster-whisper-transcribe " + k.wav(),
 	} {
@@ -323,11 +323,11 @@ func TestW12AFailedLookupIsNotTakenAsNotInstalled(t *testing.T) {
 
 func TestW23AFailedLookupOfTheClaudeHelperIsNotTakenAsNotInstalled(t *testing.T) {
 	k := newKit(t)
-	k.lookFails = []string{"wsi-claude-process"}
+	k.lookFails = []string{"_wsi-claude-process"}
 	if code := k.exec("--claude-process"); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
-	k.wantStderr("could not look for wsi-claude-process: permission denied")
+	k.wantStderr("could not look for _wsi-claude-process: permission denied")
 	if strings.Contains(k.errb.String(), "not found") {
 		t.Fatalf("a failed lookup was said as not found:\n%s", k.errb.String())
 	}
@@ -338,11 +338,11 @@ func TestW23AFailedLookupOfTheClaudeHelperIsNotTakenAsNotInstalled(t *testing.T)
 func TestW13AGraceOverTheSettingsRangeIsRefused(t *testing.T) {
 	for _, big := range []string{"31", "9223372037"} {
 		k := newKit(t)
-		k.run.On([]string{filepath.Join(k.bin, "wsi-stop-grace")}, execx.Result{Stdout: []byte(big + "\n")})
+		k.run.On([]string{filepath.Join(k.bin, "_wsi-stop-grace")}, execx.Result{Stdout: []byte(big + "\n")})
 		if code := k.exec(); code != 1 {
 			t.Fatalf("%s: exit %d", big, code)
 		}
-		k.wantStderr("[ERROR] The stop grace is " + big + "s, more than the 30s the setting allows (" + filepath.Join(k.bin, "wsi-stop-grace") + "; re-run play-speech-to-text.yml)")
+		k.wantStderr("[ERROR] The stop grace is " + big + "s, more than the 30s the setting allows (" + filepath.Join(k.bin, "_wsi-stop-grace") + "; re-run play-speech-to-text.yml)")
 		if k.rec.started != 0 {
 			t.Fatalf("%s: recorded", big)
 		}
@@ -352,11 +352,11 @@ func TestW13AGraceOverTheSettingsRangeIsRefused(t *testing.T) {
 func TestW13NoGraceNoRecording(t *testing.T) {
 	for _, res := range []execx.Result{{ExitCode: 1}, {Stdout: []byte("uint32 3\n")}} {
 		k := newKit(t)
-		k.run.On([]string{filepath.Join(k.bin, "wsi-stop-grace")}, res)
+		k.run.On([]string{filepath.Join(k.bin, "_wsi-stop-grace")}, res)
 		if code := k.exec(); code != 1 {
 			t.Fatalf("exit %d", code)
 		}
-		k.wantStderr("[ERROR] Cannot read the stop grace (" + filepath.Join(k.bin, "wsi-stop-grace") + " failed; re-run play-speech-to-text.yml)")
+		k.wantStderr("[ERROR] Cannot read the stop grace (" + filepath.Join(k.bin, "_wsi-stop-grace") + " failed; re-run play-speech-to-text.yml)")
 		if k.rec.started != 0 {
 			t.Fatal("recorded")
 		}
@@ -371,26 +371,26 @@ func TestW14TheLanguageAndTheModel(t *testing.T) {
 	if code := k.exec(); code != 0 {
 		t.Fatalf("exit %d: %s", code, k.errb.String())
 	}
-	if !k.called(filepath.Join(k.bin, "wsi-resolve-model") + " --mode batch --language de large-v3") {
+	if !k.called(filepath.Join(k.bin, "_wsi-resolve-model") + " --mode batch --language de large-v3") {
 		t.Fatalf("calls %q", k.calls())
 	}
 
 	k = newKit(t)
 	k.env["WHISPER_LANGUAGE"] = ""
 	k.unset = []string{"WHISPER_MODEL"}
-	if code := k.exec(); code != 0 || k.called(filepath.Join(k.bin, "wsi-setting")) {
+	if code := k.exec(); code != 0 || k.called(filepath.Join(k.bin, "_wsi-setting")) {
 		t.Fatalf("exit %d: an empty WHISPER_LANGUAGE is a language (detection): %q", code, k.calls())
 	}
 
 	k = newKit(t)
-	if code := k.exec("--language", "fr"); code != 0 || !k.called(filepath.Join(k.bin, "wsi-resolve-model")+" --mode batch --language fr auto") {
+	if code := k.exec("--language", "fr"); code != 0 || !k.called(filepath.Join(k.bin, "_wsi-resolve-model")+" --mode batch --language fr auto") {
 		t.Fatalf("exit %d %q", code, k.calls())
 	}
 }
 
 func TestW14ResolverAndSettingFailures(t *testing.T) {
 	k := newKit(t)
-	k.run.On([]string{filepath.Join(k.bin, "wsi-resolve-model")}, execx.Result{ExitCode: 3, Stderr: []byte("note\nwsi-resolve-model: No speech model is downloaded. Open Manage Whisper Models.\n")})
+	k.run.On([]string{filepath.Join(k.bin, "_wsi-resolve-model")}, execx.Result{ExitCode: 3, Stderr: []byte("note\nwsi-resolve-model: No speech model is downloaded. Open Manage Whisper Models.\n")})
 	if code := k.exec(); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
@@ -400,18 +400,18 @@ func TestW14ResolverAndSettingFailures(t *testing.T) {
 	}
 
 	k = newKit(t)
-	k.run.On([]string{filepath.Join(k.bin, "wsi-resolve-model")}, execx.Result{ExitCode: 1, Stderr: []byte("wsi-resolve-model: cannot ask CTranslate2\n")})
+	k.run.On([]string{filepath.Join(k.bin, "_wsi-resolve-model")}, execx.Result{ExitCode: 1, Stderr: []byte("_wsi-resolve-model: cannot ask CTranslate2\n")})
 	if code := k.exec(); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
-	k.wantStderr("Cannot choose the Whisper model (" + filepath.Join(k.bin, "wsi-resolve-model") + " failed: wsi-resolve-model: cannot ask CTranslate2)")
+	k.wantStderr("Cannot choose the Whisper model (" + filepath.Join(k.bin, "_wsi-resolve-model") + " failed: _wsi-resolve-model: cannot ask CTranslate2)")
 
 	k = newKit(t)
-	k.run.On([]string{filepath.Join(k.bin, "wsi-setting")}, execx.Result{ExitCode: 1})
+	k.run.On([]string{filepath.Join(k.bin, "_wsi-setting")}, execx.Result{ExitCode: 1})
 	if code := k.exec(); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
-	k.wantStderr("Cannot read the language setting (" + filepath.Join(k.bin, "wsi-setting") + " exited 1; reason above)")
+	k.wantStderr("Cannot read the language setting (" + filepath.Join(k.bin, "_wsi-setting") + " exited 1; reason above)")
 }
 
 func TestW19AnEmptyRecordingIsAnError(t *testing.T) {
@@ -476,17 +476,17 @@ func TestW21AndW22TranscriberFailureAndNoSpeech(t *testing.T) {
 
 func TestW23ClaudeReplacesTheTextOrLeavesTheRawTextOnTheClipboard(t *testing.T) {
 	k := newKit(t)
-	k.run.On([]string{"wsi-claude-process"}, execx.Result{Stdout: []byte("Polished.\n")})
+	k.run.On([]string{"_wsi-claude-process"}, execx.Result{Stdout: []byte("Polished.\n")})
 	if code := k.exec("--claude-process", "--claude-model", "opus", "-w"); code != 0 {
 		t.Fatalf("exit %d: %s", code, k.errb.String())
 	}
-	if k.out.String() != "Polished.\n" || !k.called("wsi-claude-process --model opus --style corporate Hello world") {
+	if k.out.String() != "Polished.\n" || !k.called("_wsi-claude-process --model opus --style corporate Hello world") {
 		t.Fatalf("stdout %q calls %q", k.out.String(), k.calls())
 	}
 
 	k = newKit(t)
 	k.desktop()
-	k.run.On([]string{"wsi-claude-process"}, execx.Result{ExitCode: 2, Stderr: []byte("wsi-claude-process: the API said no\nretry later\n")})
+	k.run.On([]string{"_wsi-claude-process"}, execx.Result{ExitCode: 2, Stderr: []byte("_wsi-claude-process: the API said no\nretry later\n")})
 	if code := k.exec("--claude-process", "-d"); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
@@ -498,7 +498,7 @@ func TestW23ClaudeReplacesTheTextOrLeavesTheRawTextOnTheClipboard(t *testing.T) 
 	if n[len(n)-1] != "'Claude post-processing failed: the API said no retry later . Nothing was pasted. The raw transcript is on the clipboard: Ctrl+V.'|'dialog-error'|0" {
 		t.Fatalf("notes %q", n)
 	}
-	if !k.called("wsi-claude-process --model sonnet --style corporate --debug Hello world") {
+	if !k.called("_wsi-claude-process --model sonnet --style corporate --debug Hello world") {
 		t.Fatalf("calls %q", k.calls())
 	}
 
@@ -506,7 +506,7 @@ func TestW23ClaudeReplacesTheTextOrLeavesTheRawTextOnTheClipboard(t *testing.T) 
 	// failure must still be seen, or Ctrl+Insert looks as if it did nothing (Plan 00208 Task 3.1)
 	k = newKit(t)
 	k.desktop()
-	k.run.On([]string{"wsi-claude-process"}, execx.Result{ExitCode: 1, Stderr: []byte("wsi-claude-process: Not logged in\n")})
+	k.run.On([]string{"_wsi-claude-process"}, execx.Result{ExitCode: 1, Stderr: []byte("_wsi-claude-process: Not logged in\n")})
 	if code := k.exec("--claude-process", "--no-notify"); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
@@ -515,18 +515,18 @@ func TestW23ClaudeReplacesTheTextOrLeavesTheRawTextOnTheClipboard(t *testing.T) 
 	}
 
 	k = newKit(t)
-	k.missing = []string{"wsi-claude-process"}
+	k.missing = []string{"_wsi-claude-process"}
 	if code := k.exec("--claude-process"); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
-	k.wantStderr("wsi-claude-process not found (re-run play-speech-to-text.yml)")
+	k.wantStderr("_wsi-claude-process not found (re-run play-speech-to-text.yml)")
 }
 
 // Plan 00187 (#100): the panel is told when the transcript is done and Claude is working on
-// it, with the session's token, before wsi-claude-process runs.
+// it, with the session's token, before _wsi-claude-process runs.
 func TestW23ClaudeProcessingIsSignalledBeforeTheClaudeStep(t *testing.T) {
 	k := newKit(t)
-	k.run.On([]string{"wsi-claude-process"}, execx.Result{Stdout: []byte("Polished.\n")})
+	k.run.On([]string{"_wsi-claude-process"}, execx.Result{Stdout: []byte("Polished.\n")})
 	if code := k.exec("--claude-process", "--session-token", "tok-7"); code != 0 {
 		t.Fatalf("exit %d: %s", code, k.errb.String())
 	}
@@ -538,18 +538,18 @@ func TestW23ClaudeProcessingIsSignalledBeforeTheClaudeStep(t *testing.T) {
 		if strings.Contains(line, signalIface+"."+stateChanged+" CLAUDE_PROCESSING 'tok-7'") {
 			signalled = i
 		}
-		if strings.HasPrefix(line, "wsi-claude-process ") {
+		if strings.HasPrefix(line, "_wsi-claude-process ") {
 			claude = i
 		}
 	}
 	if signalled < 0 || claude < 0 || signalled > claude {
-		t.Fatalf("CLAUDE_PROCESSING (call %d, token-tagged) must come before wsi-claude-process (call %d): %q",
+		t.Fatalf("CLAUDE_PROCESSING (call %d, token-tagged) must come before _wsi-claude-process (call %d): %q",
 			signalled, claude, k.calls())
 	}
 
 	k = newKit(t)
 	k.desktop()
-	k.run.On([]string{"wsi-claude-process"}, execx.Result{ExitCode: 1, Stderr: []byte("wsi-claude-process: Not logged in\n")})
+	k.run.On([]string{"_wsi-claude-process"}, execx.Result{ExitCode: 1, Stderr: []byte("_wsi-claude-process: Not logged in\n")})
 	if code := k.exec("--claude-process"); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
@@ -559,12 +559,12 @@ func TestW23ClaudeProcessingIsSignalledBeforeTheClaudeStep(t *testing.T) {
 
 	// No Claude step to run: the panel is never told one runs
 	k = newKit(t)
-	k.missing = []string{"wsi-claude-process"}
+	k.missing = []string{"_wsi-claude-process"}
 	if code := k.exec("--claude-process"); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
 	if slices.Contains(k.states(), "CLAUDE_PROCESSING") {
-		t.Fatalf("CLAUDE_PROCESSING without wsi-claude-process: states %q", k.states())
+		t.Fatalf("CLAUDE_PROCESSING without _wsi-claude-process: states %q", k.states())
 	}
 
 	k = newKit(t)
