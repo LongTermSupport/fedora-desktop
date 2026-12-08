@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bash-history-rank — rank every command in bash history for the directory given, for the
+# _bash-history-rank — rank every command in bash history for the directory given, for the
 # Ctrl+R search in ~/.bashrc-includes/history-search.bash (Plan 00138).
 #
 # Nothing is filtered out. Commands are ordered in three tiers:
@@ -8,7 +8,7 @@
 #   3. everything else, including all history from before the recorder existed
 # Within a tier, commands whose every recorded run failed sink; then most recent first.
 #
-# Usage: bash-history-rank <context-file> <history-file> <directory>
+# Usage: _bash-history-rank <context-file> <history-file> <directory>
 #   context-file  the recorder's NUL-terminated records: epoch TAB exit TAB cwd TAB command
 #   history-file  a bash HISTFILE, with or without #epoch timestamp lines
 #
@@ -19,7 +19,7 @@
 set -euo pipefail
 
 if [[ $# -ne 3 ]]; then
-    printf 'usage: bash-history-rank <context-file> <history-file> <directory>\n' >&2
+    printf 'usage: _bash-history-rank <context-file> <history-file> <directory>\n' >&2
     exit 64
 fi
 context_file="$1"
@@ -27,7 +27,7 @@ history_file="$2"
 directory="$3"
 for f in "${context_file}" "${history_file}"; do
     if [[ ! -r "${f}" ]]; then
-        printf 'bash-history-rank: cannot read %s\n' "${f}" >&2
+        printf '_bash-history-rank: cannot read %s\n' "${f}" >&2
         exit 66
     fi
 done

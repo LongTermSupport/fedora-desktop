@@ -86,6 +86,11 @@ playbooks/imports/play-git-hooks-security.yml
 # play-claude-yolo.yml (ccy 3.124.712, container 2.84.709). The launcher's token check is
 # installed as ~/.local/bin/_ccy-token-usable and the old ~/.local/bin/ccy-token-usable is
 # removed in the same run; the image's start command becomes /usr/local/bin/_ccy-start-claude.
-# Report the PLAY RECAP lines. Expected: `ccy-<Tab>` no longer offers ccy-token-usable, and a
-# new ccy session starts (the image rebuilds at its first launch).
+# It also picks up play-basic-configs.yml, play-git-configure-and-tools.yml and
+# play-github-cli-multi.yml: the prompt's helpers install as /usr/local/bin/_git-fetch-age,
+# _git-prompt-fetch and _gh-print-auth-url, and ~/.local/bin/_bash-history-rank and
+# _git-account-helper; each old name becomes a two-line shim that execs the new one.
+# Report the PLAY RECAP lines. Expected: `ccy-<Tab>` no longer offers ccy-token-usable, a
+# new ccy session starts (the image rebuilds at its first launch), and a new terminal's prompt
+# and Ctrl+R work as before.
 changed-plays

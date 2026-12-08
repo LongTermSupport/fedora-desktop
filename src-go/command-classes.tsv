@@ -47,12 +47,20 @@ image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, 
 /usr/local/sbin/teamchat-admin	BOTH	teamchat	-	-
 #
 # git, ssh and the shell
-/usr/local/bin/gh-print-auth-url	MACHINE	git	-	-
-/usr/local/bin/git-fetch-age	MACHINE	git	-	-
-/usr/local/bin/git-prompt-fetch	MACHINE	git	-	-
+/usr/local/bin/_gh-print-auth-url	MACHINE	gh	-	-
+/usr/local/bin/_git-fetch-age	MACHINE	git	-	-
+/usr/local/bin/_git-prompt-fetch	MACHINE	git	-	-
 /usr/local/bin/github-ssh-443	HUMAN	git	-	-
-~/.local/bin/bash-history-rank	MACHINE	fd	-	-
-~/.local/bin/git-account-helper	MACHINE	git	-	-
+~/.local/bin/_bash-history-rank	MACHINE	bash	-	-
+~/.local/bin/_git-account-helper	MACHINE	git	-	-
+#
+# Forwarding shims (the plan's Q4): an old name whose callers a play run cannot refresh (open
+# shells, the loaded GNOME extension) execs the new one until the next release removes it.
+/usr/local/bin/gh-print-auth-url	MACHINE	gh	a forwarding shim to _gh-print-auth-url for shells opened before the rename	-
+/usr/local/bin/git-fetch-age	MACHINE	git	a forwarding shim to _git-fetch-age for the PS1 of shells opened before the rename	-
+/usr/local/bin/git-prompt-fetch	MACHINE	git	a forwarding shim to _git-prompt-fetch for shells opened before the rename	-
+~/.local/bin/bash-history-rank	MACHINE	bash	a forwarding shim to _bash-history-rank for shells opened before the rename	-
+~/.local/bin/git-account-helper	MACHINE	git	a forwarding shim to _git-account-helper for shells opened before the rename	-
 ~/.local/bin/histclean	HUMAN	-	-	-
 ~/.local/bin/scp-with-key	HUMAN	ssh	-	-
 ~/.local/bin/scp-with-password	HUMAN	ssh	-	-

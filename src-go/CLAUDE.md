@@ -192,11 +192,11 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   package doc; lts-agentic-ccy issue 119), which ccy (through the front's `--compact-window`),
   `cc-claude` and `ccc` ask: the owner's export, else the project's own `autoCompactWindow`
   (nothing exported), else 600000. Rule `project_compact_window_fixed`.
-- `internal/fetchage/` — `git-fetch-age`, the shell prompt's stale-fetch mark (Plan 00183,
+- `internal/fetchage/` — `_git-fetch-age` (source `cmd/git-fetch-age`), the shell prompt's stale-fetch mark (Plan 00183,
   A1-A15 in its package doc): the age of the newest `FETCH_HEAD` of the checkout's repository
   with a record in it (an empty one is a fetch that failed or is running), read from files
   only; it starts no process.
-- `internal/promptfetch/` — `git-prompt-fetch`, bash-git-prompt's background fetch made unable
+- `internal/promptfetch/` — `_git-prompt-fetch` (source `cmd/git-prompt-fetch`), bash-git-prompt's background fetch made unable
   to prompt (Plan 00183, F1-F9 in its package doc): `git fetch` with ssh in BatchMode (added to
   the ssh command git would use), no terminal prompt, no askpass, stdin from `/dev/null`,
   bounded by `FetchBound`; the host's ssh keys reach only the remotes in `/etc/git-trusted-remotes`
@@ -406,11 +406,11 @@ the record the play writes at `/var/local/claude-yolo/checkout` and refuse to ru
 `play-vm-test-lab.yml` for `vmtest`, `play-ftp-camera.yml` for `ftp-camera`,
 `play-image-watermarking.yml` for `watermark`, `play-speech-to-text.yml` for `wsi` and
 `play-cli-tools.yml` for `open`, `convert` and `reclaim`, `play-podman.yml` for `container-images`, `play-nordvpn-openvpn.yml` for `nord`, `play-rclone.yml` for `rclone-cache-status` and `rclone-tail`,
-`play-basic-configs.yml` for `git-fetch-age` and the `ssh-with-key` family, and `play-git-configure-and-tools.yml` for
-`git-prompt-fetch`, and `play-agent-bus.yml` (into the member kit, which LXC members copy) for
+`play-basic-configs.yml` for `_git-fetch-age` and the `ssh-with-key` family, and `play-git-configure-and-tools.yml` for
+`_git-prompt-fetch`, and `play-agent-bus.yml` (into the member kit, which LXC members copy) for
 `pingbus-status-line`, built with `go_command_static: true` (`CGO_ENABLED=0`) because it runs in other distributions
-(each imports `play-golang.yml` too); `watermark`, `git-fetch-age` and
-`git-prompt-fetch` are installed root-owned
+(each imports `play-golang.yml` too); `watermark`, `_git-fetch-age` and
+`_git-prompt-fetch` are installed root-owned
 in `/usr/local/bin` (`go_command_owner: root`; only that copy runs as root). Each binary lands
 at its old path, except that a command only programs call is installed as `_<family>-<name>`
 from a source directory without the `_` (the Go tool skips `_` directories): `ccy-token-usable`

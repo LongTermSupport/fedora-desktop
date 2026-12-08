@@ -1,6 +1,6 @@
 #!/usr/bin/env -S bash -c 'p=$(realpath "$0") && exec "${p%/playbooks/*}/run.bash" "$p" "$@"'
 ---
-# The prompt runs git-fetch-age, a Go binary built here from src-go, so the Go toolchain is
+# The prompt runs _git-fetch-age, a Go binary built here from src-go, so the Go toolchain is
 # installed first. play-golang.yml stays its one source of truth.
 - import_playbook: play-golang.yml
 
@@ -108,7 +108,7 @@
           - multitail
           - figlet
           - p7zip
-          - gawk   # bash-history-rank
+          - gawk   # _bash-history-rank
       tags: packages
 
     # fzf draws the Ctrl+R history search list (history-search.bash).
@@ -165,13 +165,25 @@
 
     # The prompt calls it at every draw, for root and the user alike, so it is installed
     # root-owned on the system PATH before the prompt that names it.
-    - name: Build and Install the git-fetch-age Prompt Command
+    - name: Build and Install the _git-fetch-age Prompt Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
       vars:
         go_command_name: git-fetch-age
-        go_command_dest: /usr/local/bin/git-fetch-age
+        go_command_dest: /usr/local/bin/_git-fetch-age
         go_command_mode: "0755"
         go_command_owner: root
+
+    # The name before Plan 00286. The PS1 of every terminal opened before this run still calls
+    # it, so it forwards to the new name until the next release removes it (the plan's Q4).
+    - name: Forward the Old git-fetch-age Name to _git-fetch-age
+      ansible.builtin.copy:
+        dest: /usr/local/bin/git-fetch-age
+        content: |
+          #!/bin/bash
+          exec /usr/local/bin/_git-fetch-age "$@"
+        owner: root
+        group: root
+        mode: "0755"
 
     - name: Basic Bash Tweaks Prompt File
       ansible.builtin.copy:
@@ -515,8 +527,20 @@
 
     - name: Install the history ranker behind Ctrl+R
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.local/bin/bash-history-rank"
+        src: "{{ root_dir }}/files/home/.local/bin/_bash-history-rank"
+        dest: "/home/{{ user_login }}/.local/bin/_bash-history-rank"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0755"
+
+    # The name before Plan 00286. The Ctrl+R function already defined in open shells still
+    # calls it, so it forwards to the new name until the next release removes it (Q4).
+    - name: Forward the Old bash-history-rank Name to _bash-history-rank
+      ansible.builtin.copy:
         dest: "/home/{{ user_login }}/.local/bin/bash-history-rank"
+        content: |
+          #!/bin/bash
+          exec "$HOME/.local/bin/_bash-history-rank" "$@"
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"

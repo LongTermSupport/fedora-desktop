@@ -68,7 +68,7 @@ shows them until it is closed, or until history -d <number> removes them there.
 `
 
 const (
-	historyTimestampMin = 11 // "#" and at least ten digits, as bash-history-rank reads one
+	historyTimestampMin = 11 // "#" and at least ten digits, as _bash-history-rank reads one
 	maxShown            = 1000
 )
 

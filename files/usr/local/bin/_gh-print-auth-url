@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gh-print-auth-url — GH_BROWSER target that prints the device-code URL
+# _gh-print-auth-url — GH_BROWSER target that prints the device-code URL
 # instead of opening a browser.
 #
 # Why: `gh auth login` / `gh auth refresh` device-code flows invoke

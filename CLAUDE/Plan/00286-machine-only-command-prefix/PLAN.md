@@ -240,8 +240,15 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` through this pl
   their names. No shim: entrypoint and command are in the same image. The host run is the
   `changed-plays` entry of `meta-deploy.list` (play-claude-yolo.yml); the image rebuilds on
   the next ccy launch, as for every container version bump.
-- [ ] ⬜ **Task 2.2**: git and ssh: `git-fetch-age`, `git-prompt-fetch`, `gh-print-auth-url`,
+- [x] ✅ **Task 2.2**: git and ssh: `git-fetch-age`, `git-prompt-fetch`, `gh-print-auth-url`,
   `bash-history-rank`, `git-account-helper` (if MACHINE).
+  Done: `_git-fetch-age`, `_git-prompt-fetch`, `_gh-print-auth-url` (family `gh`, the command
+  it serves), `_bash-history-rank` (family `bash`) and `_git-account-helper`. Every one has a
+  caller in open shells, so each old name is a forwarding shim (a two-line `copy` that execs the
+  new path), listed in the class table with its reason. The shims print nothing: the PS1 runs
+  `git-fetch-age` with the terminal as its stderr, so a notice would print at every prompt.
+  The sweep met two QA faults, fixed first: the bash-limits ratchet read a renamed allowlisted
+  file as a new entry, and `shell-snapshot-dropped-name` took a `_` PATH command for a function.
 - [ ] ⬜ **Task 2.3**: wsi: the wsi helpers, and `faster-whisper-transcribe` if it is MACHINE.
 - [ ] ⬜ **Task 2.4**: other: `vmtest-bridge-watcher`, `abrt-prune-stale.bash`,
   `lxc-docker-user-iptables-reconcile.bash`, `manage-kernel-versions.py`,
@@ -260,6 +267,8 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` through this pl
   (Q4: its one caller is deployed by that run). Still open: the gate goes blocking (a row in
   `scripts/qa-gates.tsv`, routing in `scripts/qa-routing.tsv`, CI) once Tasks 2.2 to 2.4 have
   emptied it; its red/green proof is `TestMainIsRedOnAnUnprefixedMachineCommandAndGreenOnceRenamed`.
+- [ ] ⬜ **Task 3.3**: In the release after the renames, remove each forwarding shim (the class
+  table's "forwarding shim" rows) with an absent-state task, and drop its row.
 - [ ] ⬜ **Task 3.2**: `triage.bash`, run after each deploy, lists the real PATH directories
   on the host and in a fresh ccy container. It diffs them against the table, and proves that
   no old name is left once its window closes.

@@ -241,7 +241,7 @@ class GitAccountHelper:
         """
         if not username:
             print("Error: Username required", file=sys.stderr)
-            print("Usage: git-account-helper email <username>", file=sys.stderr)
+            print("Usage: _git-account-helper email <username>", file=sys.stderr)
             return 1
 
         email = self.get_email_cached(username)
@@ -312,10 +312,10 @@ def main():
         print("Git Account Helper", file=sys.stderr)
         print("", file=sys.stderr)
         print("Usage:", file=sys.stderr)
-        print("  git-account-helper detect [repo-path]", file=sys.stderr)
-        print("  git-account-helper email <username>", file=sys.stderr)
-        print("  git-account-helper info [repo-path]", file=sys.stderr)
-        print("  git-account-helper list", file=sys.stderr)
+        print("  _git-account-helper detect [repo-path]", file=sys.stderr)
+        print("  _git-account-helper email <username>", file=sys.stderr)
+        print("  _git-account-helper info [repo-path]", file=sys.stderr)
+        print("  _git-account-helper list", file=sys.stderr)
         return 1
 
     helper = GitAccountHelper()
@@ -328,7 +328,7 @@ def main():
     elif command == 'email':
         if len(sys.argv) < 3:
             print("Error: Username required", file=sys.stderr)
-            print("Usage: git-account-helper email <username>", file=sys.stderr)
+            print("Usage: _git-account-helper email <username>", file=sys.stderr)
             return 1
         return helper.cmd_email(sys.argv[2])
 
