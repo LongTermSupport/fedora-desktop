@@ -10,13 +10,13 @@ import (
 )
 
 // The member tag's kit is a whole kit (Plan 00209 DESIGN-host-cc-v2.md section 6 step 2): the
-// member program the play copied, checked against the controller's hash, places the kit at the
-// build's digest directory (`teamchat kit assemble --into`: kit.Place assembles it in a sibling
+// member program of the pinned release, checked against its pinned sha256 and version, places the
+// kit at the release's digest directory (`teamchat kit assemble --into`: kit.Place assembles it in a sibling
 // and renames it into place, so the directory holds no kit or a whole one). The play makes no
 // digest directory itself and guards nothing on one file: the program judges the kit whole on
 // every run, and its stdout says whether it assembled. The play then reads every part of the
-// kit, fails unless each is there as its kind, and checks the kit's program against the
-// controller's hash, all before the current link moves.
+// kit, fails unless each is there as its kind, and checks the kit's program against the pinned
+// sha256, all before the current link moves.
 
 const kitDigest = "0123456789abcdef0123456789abcdef01234567"
 
@@ -67,7 +67,11 @@ func TestTheMemberTagAssemblesTheKitIntoItsDigestDirectory(t *testing.T) {
 			t.Errorf("task %q makes the digest directory, which only the rename into place may make", task["name"])
 		}
 	}
-	program := k.field(k.at("Copy the Member Program Beside the Kits"), "ansible.builtin.copy", "dest")
+	placed := k.field(k.at("Place Each Program at Its Digest-Named Home"), "ansible.builtin.copy", "dest")
+	program := rendered(t, "{{ tc_lib_dir }}/teamchat-member-"+releaseDigest, kitDigest, "v")
+	if placed != rendered(t, "{{ tc_lib_dir }}/{{ item.home }}", kitDigest, "v") {
+		t.Errorf("the programs are placed at %s, not at their homes beside the kits", placed)
+	}
 	assemble := k.at("Assemble the Member Kit")
 	args := k.args(assemble, "ansible.builtin.command")
 	var argv []string
@@ -135,13 +139,14 @@ func TestTheKitIsCheckedBeforeTheCurrentLinkMoves(t *testing.T) {
 		t.Errorf("the kit's program read is %s, want %s", got, k.kit.Binary())
 	}
 	order := []int{
-		k.at("Copy the Member Program Beside the Kits"),
-		k.at("Check the Member Program Against the Controller's Hash"),
+		k.at("Place Each Program at Its Digest-Named Home"),
+		k.at("Check the Programs Against the Pinned Checksums"),
+		k.at("Check Both Programs Name the Pinned Release"),
 		k.at("Assemble the Member Kit"),
 		k.at("Read Every Part of the Kit"),
 		k.at("Check the Kit Is Whole"),
 		read,
-		k.at("Check the Kit's Member Program Against the Controller's Hash"),
+		k.at("Check the Kit's Member Program Against the Pinned Checksum"),
 		k.at("Point the Kit's Current Link at This Build"),
 	}
 	if !slices.IsSorted(order) {

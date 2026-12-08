@@ -6,9 +6,7 @@
 # files/var/local/claude-yolo/Dockerfile), which match it, may run ahead of it for a Go release Fedora has not
 # packaged yet; move this up to that line once it has.
 #
-# Read by play-golang.yml, which installs Go on the desktop and fails below this version, and by
-# play-teamchat.yml, which builds on the controller and refuses a controller without Go, or with
-# an older one, before it changes anything.
+# Read by play-golang.yml, which installs Go on the desktop and fails below this version.
 golang_min_version: "1.26.10"
 
 # The oldest the ccy image's newer Go (GO_NEXT_VERSION) may be: the newest go directive among the

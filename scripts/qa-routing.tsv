@@ -301,6 +301,10 @@ also	scripts/qa-plan-script-logging.bash,src-go/qa/planscriptlogging/*,src-go/qa
 also	vars/version-pins.yml	version-pins	covered
 also	files/usr/local/share/agent-bus/tuwunel.pin	version-pins	covered
 also	files/usr/local/share/teamchat/tuwunel.pin	version-pins	covered
+# The teamchat release pin (Plan 00270 Task 3.3): installplay's tests hold its shape and the
+# play to it, so a bump runs them.
+also	files/usr/local/share/teamchat/teamchat-release.pin	version-pins	covered
+also	files/usr/local/share/teamchat/teamchat-release.pin	go	covered	internal/teamchat/installplay
 also	vars/fzf-pin.yml	version-pins	covered
 also	playbooks/*.yml,playbooks/*.yaml	version-pins	-
 # The Python validator of the same manifest is pinned to the gate's shape by a Go test, so a change
