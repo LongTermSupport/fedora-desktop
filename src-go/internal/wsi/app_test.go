@@ -390,7 +390,7 @@ func TestW14TheLanguageAndTheModel(t *testing.T) {
 
 func TestW14ResolverAndSettingFailures(t *testing.T) {
 	k := newKit(t)
-	k.run.On([]string{filepath.Join(k.bin, "_wsi-resolve-model")}, execx.Result{ExitCode: 3, Stderr: []byte("note\nwsi-resolve-model: No speech model is downloaded. Open Manage Whisper Models.\n")})
+	k.run.On([]string{filepath.Join(k.bin, "_wsi-resolve-model")}, execx.Result{ExitCode: 3, Stderr: []byte("note\n_wsi-resolve-model: No speech model is downloaded. Open Manage Whisper Models.\n")})
 	if code := k.exec(); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
