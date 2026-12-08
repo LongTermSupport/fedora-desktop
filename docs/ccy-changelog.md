@@ -30,8 +30,10 @@ Two version numbers move independently — see
   frozen here until their deletion fail under it: teamchat's escaper is reviewed for Unicode 15,
   and the bus's comparison with Python's Unicode tables differs. They move to 1.27 when the frozen
   trees are deleted. In the container, src-go still builds with Go 1.27 under
-  `GOTOOLCHAIN=local` (its `go` directive is 1.26.0), but `go test` of those two packages there
-  fails on the Unicode version.
+  `GOTOOLCHAIN=local`, because its `go` directive is 1.26.0. fedora-desktop's Go gate
+  (`scripts/qa-go-qa.bash`) runs on the toolchain line instead: `qa-lock --toolchain-of` sets
+  `GOTOOLCHAIN=go1.26.11` for that run, and go fetches that release and checks it. Local QA
+  therefore runs on CI's Go.
 - **For other projects' custom Dockerfiles:** `/usr/local/bin/go` comes before `/usr/bin` on
   PATH, so a Debian `golang` package is shadowed, and `GOTOOLCHAIN=local` means a `go.mod`
   needing a Go newer than 1.27.4 fails instead of downloading one. Do not unpack another Go

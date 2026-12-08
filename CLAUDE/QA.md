@@ -3914,9 +3914,19 @@ the repositories Plan 00270 split out) fail under it: teamchat's escaper is revi
 Unicode 15 (`internal/teamchat/proto`, `TestUnicodeVersionIsPinned`), and the bus's Python
 comparison differs where one Unicode edition leaves code points unassigned
 (`internal/bus/pycompat`, `TestPythonUnicodeTables`). The toolchain line and the builder move to
-1.27 once those frozen trees are deleted. Until then, a `go test` of those two packages inside
-the container (Go 1.27, `GOTOOLCHAIN=local`) fails the same way; the gate for them is CI and
-the host.
+1.27 once those frozen trees are deleted.
+
+**The Go gate runs on the toolchain line, not the machine's Go.** A `toolchain` line is a
+minimum, so under the image's `GOTOOLCHAIN=local` the container's Go 1.27 would run src-go's
+tests itself, and the two frozen tests would fail locally while CI on 1.26 passed.
+`scripts/qa-go-qa.bash` therefore runs go-qa through `qa-lock --toolchain-of src-go/go.mod`.
+That sets `GOTOOLCHAIN` to the toolchain line (`go1.26.11`) for that run only. go fetches that
+release from the module proxy and checks it against the checksum database: a pinned, verified
+fetch, with one pin. A `src-go/go.mod` with no toolchain line is exit 2. On CI and on a host
+already at that Go, nothing is fetched. `TestTheGoGateRunsOnSrcGosToolchainLine`
+(`src-go/qa/cmd/qa-lock`) holds the wrapper to it. A bare `go test` typed in the container still
+runs on the image's Go. This selection goes away, with the 1.26 pin, when the frozen trees are
+deleted.
 
 ### matrix-client-unlisted
 
