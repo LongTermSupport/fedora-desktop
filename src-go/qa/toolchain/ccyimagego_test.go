@@ -31,6 +31,7 @@ const (
 	ccyBaseDockerfile = "files/var/local/claude-yolo/Dockerfile"
 	ccyImageGoFloor   = "ccy_image_go_floor"
 	srcGoModFile      = "src-go/go.mod"
+	ccyGoSumCheck     = `echo "${go_sha}  /tmp/go.tgz" | sha256sum -c -`
 )
 
 var (
@@ -64,6 +65,9 @@ func ccyImageGoFindings(fsys fs.FS) ([]string, error) {
 		if !strings.Contains(string(docker), `go_sha="${GO_SHA256_`+arch+`}"`) {
 			finding("%s: no RUN checks the %s download against GO_SHA256_%s", ccyBaseDockerfile, strings.ToLower(arch), arch)
 		}
+	}
+	if !strings.Contains(string(docker), ccyGoSumCheck) {
+		finding("%s: no RUN runs %q, so the selected sum never verifies the download", ccyBaseDockerfile, ccyGoSumCheck)
 	}
 	toolchain, err := srcGoToolchain(fsys)
 	if err != nil {
@@ -193,7 +197,8 @@ const (
 	ccySumSelection = "RUN case \"${arch}\" in \\\n" +
 		"        amd64) go_sha=\"${GO_SHA256_AMD64}\" ;; \\\n" +
 		"        arm64) go_sha=\"${GO_SHA256_ARM64}\" ;; \\\n" +
-		"    esac\n"
+		"    esac \\\n" +
+		"    && " + ccyGoSumCheck + "\n"
 	// The image as it was when issue #579 was found: Go 1.26 under a floor of 1.27.
 	behindCCYDockerfile = "FROM golang:1.26.11 AS ccy-builder\n" +
 		"FROM node:lts-slim AS base\n" +
@@ -282,6 +287,12 @@ func TestCCYImageGoRuleFiresOnAnArchitectureWithNoChecksum(t *testing.T) {
 	ccyImageGoMust(t, ccyImageGoWorld(map[string]string{
 		ccyBaseDockerfile: strings.Replace(goodCCYDockerfile, "3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92", "", 1),
 	}), "GO_SHA256_ARM64 is not a sha256")
+}
+
+func TestCCYImageGoRuleFiresOnASumNeverChecked(t *testing.T) {
+	ccyImageGoMust(t, ccyImageGoWorld(map[string]string{
+		ccyBaseDockerfile: strings.Replace(goodCCYDockerfile, ccyGoSumCheck, "true", 1),
+	}), "so the selected sum never verifies the download")
 }
 
 func TestCCYImageGoRuleFiresOnAChecksumNoRunUses(t *testing.T) {

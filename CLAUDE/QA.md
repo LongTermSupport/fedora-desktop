@@ -3884,7 +3884,8 @@ those Plan 00270 split out) or than the `go` directive of any `go.mod` here outs
 `testdata/` and the unpublished trees, or than `src-go/go.mod`'s `toolchain` line; a
 `src-go/go.mod` with no `toolchain` line; a `ccy-builder` stage not `FROM golang:` that
 toolchain line's release, so the image's own commands and CI would be built with two Gos; and
-either architecture's `GO_SHA256_*` missing or not the sum the download's `RUN` selects. The
+either architecture's `GO_SHA256_*` missing or not the sum the download's `RUN` selects, or no
+`sha256sum -c` of the selected sum. The
 image's Go may run ahead of the toolchain line: the toolchain line is fedora-desktop's own Go,
 and a newer local Go builds a module whose `go` directive it meets. The rule is
 `TestTheCCYImageGoIsNotBehind` in `src-go/qa/toolchain`, run by the Go gate; its fixtures are

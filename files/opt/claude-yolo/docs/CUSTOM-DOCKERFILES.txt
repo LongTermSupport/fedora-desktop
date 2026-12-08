@@ -50,7 +50,7 @@ Two Base Images Available
 claude-yolo:latest pre-installed tools:
   • System: Debian slim, git, gh CLI, SSH, ripgrep, jq, yq, vim, tini
   • Languages: Node.js 20, npm, Python 3 (system version),
-               Go 1.27.4 (/usr/local/go, GOTOOLCHAIN=local: go never downloads a toolchain)
+               Go 1.27 or newer (/usr/local/go, GOTOOLCHAIN=local: go never downloads a toolchain)
   • Claude Code: Latest version, auto-updated
   • LSP servers: TypeScript/JS, Python (pyright), Bash, PHP (intelephense)
   • Browser: agent-browser-headed / agent-browser-headless (Chromium, Wayland/X11)
