@@ -559,13 +559,84 @@ func TestUncoveredFilesWarnWithoutChangingTheStatus(t *testing.T) {
 	}
 }
 
+// protectF44 commits the real branch policy and makes origin/F44 point at HEAD, so the
+// repository is built on that protected line with nothing ahead of it.
+func (w *runWorld) protectF44() {
+	w.t.Helper()
+	writeFile(w.t, w.root, "scripts/branch-policy.toml", readReal(w.t, "branch-policy.toml"))
+	gitIn(w.t, w.root, "add", "-A")
+	gitIn(w.t, w.root, "commit", "-q", "-m", "policy")
+	gitIn(w.t, w.root, "update-ref", "refs/remotes/origin/F44", "HEAD")
+}
+
+// commitWork commits a change, the state an agent is in when it runs qa-changed after committing.
+func (w *runWorld) commitWork() {
+	w.t.Helper()
+	w.changeKept()
+	gitIn(w.t, w.root, "add", "-A")
+	gitIn(w.t, w.root, "commit", "-q", "-m", "work")
+}
+
 func TestNothingChangedIsExitZeroWithTheNoOpLine(t *testing.T) {
 	w := newRunWorld(t)
+	w.protectF44()
 	if code := w.main(); code != ExitOK {
 		t.Fatalf("exit %d", code)
 	}
 	if w.out.String() != "qa-changed: no changed files (vs HEAD, plus untracked) — nothing to check.\n" {
 		t.Fatalf("stdout %q", w.out.String())
+	}
+}
+
+// Issues 561 and 583: a check that judged nothing must not read as a pass. After a commit the
+// default base, HEAD, shows no change, and the work is ahead of the line CI diffs it against.
+func TestNothingChangedWithHeadAheadOfItsLineIsNotAPass(t *testing.T) {
+	w := newRunWorld(t)
+	w.protectF44()
+	w.commitWork()
+	if code := w.main(); code != ExitCannotRun {
+		t.Fatalf("exit %d, want %d; stdout %q", code, ExitCannotRun, w.out.String())
+	}
+	if strings.Contains(w.out.String(), "nothing to check") || w.out.String() != "" {
+		t.Fatalf("stdout %q must not claim a pass", w.out.String())
+	}
+	for _, want := range []string{"nothing was checked", "--base origin/F44"} {
+		if !strings.Contains(w.errOut.String(), want) {
+			t.Errorf("stderr lacks %q:\n%s", want, w.errOut.String())
+		}
+	}
+}
+
+func TestNothingChangedWithHeadBehindItsLineIsStillTheNoOp(t *testing.T) {
+	w := newRunWorld(t)
+	w.protectF44()
+	gitIn(t, w.root, "commit", "-q", "--allow-empty", "-m", "the line moves on")
+	gitIn(t, w.root, "update-ref", "refs/remotes/origin/F44", "HEAD")
+	gitIn(t, w.root, "reset", "-q", "--hard", "HEAD~1")
+	if code := w.main(); code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, w.errOut.String())
+	}
+}
+
+func TestABaseGivenOnPurposeKeepsTheQuietNoOp(t *testing.T) {
+	w := newRunWorld(t)
+	w.protectF44()
+	w.commitWork()
+	if code := w.main("--base", "HEAD"); code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, w.errOut.String())
+	}
+}
+
+func TestNothingChangedWithNoProtectedLineOnOriginIsNotAPass(t *testing.T) {
+	w := newRunWorld(t)
+	writeFile(t, w.root, "scripts/branch-policy.toml", readReal(t, "branch-policy.toml"))
+	gitIn(t, w.root, "add", "-A")
+	gitIn(t, w.root, "commit", "-q", "-m", "policy")
+	if code := w.main(); code != ExitCannotRun {
+		t.Fatalf("exit %d, want %d", code, ExitCannotRun)
+	}
+	if !strings.Contains(w.errOut.String(), "no protected line") {
+		t.Fatalf("stderr %q", w.errOut.String())
 	}
 }
 
