@@ -34,16 +34,21 @@ plan_require_host 'it alters the deployed vmtest checker and runs vmtest' >&2
 readonly checker="${HOME}/.local/share/vmtest/guest-acceptance-server.bash"
 [[ -f "${checker}" ]] || { printf '[FATAL] %s is not deployed: run play-vm-test-lab.yml first\n' "${checker}" >&2; exit 1; }
 backup="$(mktemp)"
-cp -p "${checker}" "${backup}"
-restore() { cp -p "${backup}" "${checker}" && rm -f "${backup}"; }
-trap restore EXIT
-printf '\n# live-break.bash: deliberately altered\n' >> "${checker}"
 out="$(mktemp)"
+cp -p "${checker}" "${backup}"
+restore() { cp -p "${backup}" "${checker}" && rm -f "${backup}" "${out}"; }
+trap restore EXIT
+# The unaltered deployed copy must equal the commit's, or a refusal below proves nothing.
+original="$(sha256sum "${backup}" | cut -d' ' -f1)"
+printf '\n# live-break.bash: deliberately altered\n' >> "${checker}"
+altered="$(sha256sum "${checker}" | cut -d' ' -f1)"
 if vmtest run server-fast-provision > "${out}" 2>&1; then
   cat "${out}" >&2
   printf '[FATAL] the run SUCCEEDED with an altered checker: the gate did not fire\n' >&2
   exit 1
 fi
-grep -q 'stage: harness' "${out}" || { cat "${out}" >&2; printf '[FATAL] the run failed, but not as a harness failure\n' >&2; exit 1; }
-grep 'stage: harness' "${out}"
-printf 'PASS an altered deployed checker is refused as a harness failure; the checker is restored\n'
+# Accept only the gate's own refusal naming the altered copy against the commit's copy.
+grep -q "differs from the commit under test (stage: harness): deployed ${altered}, commit ${original}" "${out}" \
+  || { cat "${out}" >&2; printf '[FATAL] the run failed, but not with the gate refusing the altered checker (a different harness failure, or the deployed copy already differed from the commit)\n' >&2; exit 1; }
+grep 'differs from the commit under test' "${out}"
+printf 'PASS an altered deployed checker is refused as a harness failure, naming the altered and the commit hashes (the checker is restored on exit)\n'

@@ -294,7 +294,7 @@ Use these Unicode icons in plan documents:
 
 - [00134-startup-log-triage-and-status-panel-unavailable](00134-startup-log-triage-and-status-panel-unavailable/) - In Progress (host checks left). False "crash" notices and the status panel's question mark after a reboot.
 
-- [00131-semgrep-or-true-rule-is-blind-to-the-enclosed-form](00131-semgrep-or-true-rule-is-blind-to-the-enclosed-form/) - In Progress. The semgrep `|| true` rule now sees the enclosed forms; one site, `rclone-cache-warm`, waits on the owner (bash-limits ratchet).
+- [00131-semgrep-or-true-rule-is-blind-to-the-enclosed-form](00131-semgrep-or-true-rule-is-blind-to-the-enclosed-form/) - In Progress. The semgrep `|| true` rule now sees the enclosed forms; `rclone-cache-warm` is fixed without growing the script; the host runs of `play-clean-paste.yml` and `play-rclone.yml` remain.
 
 - [00129-semgrep-per-rule-coverage-is-invisible](00129-semgrep-per-rule-coverage-is-invisible/) - Not Started (one owner decision). The pattern gate's file count hides per-rule coverage gaps.
 

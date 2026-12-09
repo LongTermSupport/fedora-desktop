@@ -74,7 +74,10 @@ the list, since the files have moved since.
   mounts" and lets a fault stop the script under `set -e`, with pgrep's own error shown. The
   bash-limits record stays at 108 statements (the gate passes). An independent review found
   this form after rejecting my first proposal (raising the allowlist record), which the
-  allowlist's own header forbids. `scripts/release.bash` already used the same form.
+  allowlist's own header forbids. `scripts/release.bash` already used the same form. Line 71
+  (`findmnt … || MOUNT_LINE=""`) is left as it is: it is the `|| var=""` form this plan's
+  rule does not gate (see the success criteria), and findmnt's exit codes were not checked
+  here. The fixed script reaches the host through the queued `play-rclone.yml` run.
   (`rclone-cache-status` and `rclone-tail`
   are gone from this task: Plan 00192 ported them to Go, `src-go/internal/rclonecache` and
   `src-go/internal/rclonetail`, with no shell left to fix.) Mostly `grep … || true`, where

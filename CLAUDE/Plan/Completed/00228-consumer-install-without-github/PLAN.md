@@ -371,7 +371,6 @@ is untouched apart from the hand-off lines. Headless consumer runs are refused, 
   `--rerun` cases went red, then green; a play ended by a signal or Ctrl-C (exit 99) stops the
   run at once.
 
-
 ## Technical Decisions
 
 ### Owner instruction (overrides the defaults below where they differ)
@@ -440,7 +439,8 @@ consumer: (c) refused; (d) supported with uninstalls.
 learn to remove itself, which is out of scope. (c) is built (`--consumer` refuses on a
 developer box). (a) is not: no developer flag exists, and every plain run on a consumer box
 hands over to the consumer install; it moved to
-[Plan 00242](../../00242-consumer-install-follow-ups/PLAN.md) Task 1.2.
+[Plan 00242](../../00242-consumer-install-follow-ups/PLAN.md) Task 1.2, which decided (b)
+instead: refused, and said so in `docs/installation.md`. A consumer install stays one.
 
 ### Decision 7: Backing up a consumer's `localhost.yml`
 

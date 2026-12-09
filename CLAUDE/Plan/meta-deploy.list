@@ -152,6 +152,10 @@ playbooks/imports/optional/common/play-vm-test-lab.yml
 # Report whether it printed "a Lightning of the start check outlived it": the fix is that it does not.
 00276-lightning-local-build/start-check.bash
 
+# Plan 00131 Task 2.3: deploys the fixed rclone-cache-warm (a pgrep fault now stops it instead of
+# reading as "no mounts"). Report the PLAY RECAP line; `rclone-cache-warm --help` should still run.
+playbooks/imports/optional/common/play-rclone.yml
+
 # Plan 00117 Task 1.4, after the play-vm-test-lab.yml entry above. No prompt. Alters the deployed
 # server checker, runs `vmtest run server-fast-provision` (refused before anything boots, so it
 # takes seconds), demands the refusal is a harness failure, then restores the checker on any exit.

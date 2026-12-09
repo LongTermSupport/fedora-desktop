@@ -55,7 +55,7 @@ that it did not fix. This plan holds them. Each task names where in Plan 00228 i
   `install_audience: consumer` back to the consumer install. Decide: build the route (a flag
   that runs the GitHub steps and moves origin to SSH), or refuse it and say so in
   `docs/installation.md`.
-  - **The owner's decision, in plain words.** A consumer box is a desktop set up from a public
+  - **The decision, in plain words.** A consumer box is a desktop set up from a public
     checkout over HTTPS with no GitHub login, no developer tools and no linger. Plan 00228 said
     such a box can later become a developer one by re-running with a developer flag, but that
     flag was never built, and today every plain re-run sends the box back to the consumer
@@ -90,6 +90,22 @@ that it did not fix. This plan holds them. Each task names where in Plan 00228 i
   there).
 - [ ] ⬜ **Task 2.4** (Plan 00228 Task 6.4): A consumer choice in the kickstart
   (`fedora-install/ks.cfg`).
+  - **The decision, in plain words.** The kickstart installs Fedora and, at the first login,
+    its autostart wrapper runs a plain `./run.bash`, which is the developer install (it asks
+    for a GitHub login). So a person who installs from the kickstart cannot get the everyday
+    (consumer) install: the plain run makes the box a developer one, and a developer box
+    refuses `--consumer` afterwards.
+    - **Option A, ask once in the kickstart.** Add one question (who is this for: developer or
+      everyday use), default developer, saved with the other kickstart answers, and have the
+      first-boot wrapper run `./run.bash --consumer` when everyday is chosen. Cost: one new
+      question in the installer, changes in `ks.cfg` and its two VM variants, and a VM run to
+      prove the first login (a host run).
+    - **Option B, leave the kickstart alone.** The everyday install stays a separate route
+      (the `--consumer` command in `docs/installation.md`); a kickstart install is always a
+      developer machine. Cost: no everyday route for a kickstart install.
+    - **Recommendation: A** with the default staying developer, so nothing changes for anyone
+      who just presses Enter. Not started: it changes what the installer asks, so it waits for
+      the coordinator's word, and the VM run needs the host.
 
 ### Phase 3: The final review's open findings
 
