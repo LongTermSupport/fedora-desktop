@@ -440,7 +440,14 @@ state check gets a falsy value. `accepted` is written **before** the run is
 dispatched and `rejected` for every refusal, so silence is never an outcome;
 `heartbeat_at` is refreshed every minute while running, so a run whose host
 process died is detectable. `failure.stage` names where a non-pass happened:
-`freshness | allowlist | base | clone | boot | ssh | provision | assert | collect | aborted`.
+`freshness | allowlist | base | clone | boot | ssh | provision | assert | collect | harness | aborted`.
+
+`harness` means the lab itself is wrong, not the product: a guest checker or fixture sent into
+the guest is not the copy the commit under test carries (the lab was not redeployed since the
+commit changed it). The run is refused before anything boots when the host can see it, and
+fails before the script runs otherwise; the reason names both hashes. Re-run
+`play-vm-test-lab.yml` on the host. A passing run's `evidence.acceptance_script_sha256` is the
+hash of the checker that judged it.
 
 The signature is an HMAC over the body **and the request nonce**, keyed by
 `~/.config/vmtest-bridge/<slug>/response.key`, which never leaves the host.

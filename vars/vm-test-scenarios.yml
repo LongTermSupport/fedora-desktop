@@ -152,7 +152,7 @@ vm_test_scenarios:
   desktop-consumer-install:
     base: desktop
     description: an attended ./run.bash --consumer with no GitHub credential, picking speech-to-text, then its re-run; no developer tools, HTTPS origin, no NOPASSWD block, plain dictation without post-processing, nothing changed the second time
-    planned: 20   # = PLANNED in files/home/.local/share/vmtest/guest-acceptance-desktop-consumer-install.bash
+    planned: 21   # = PLANNED in files/home/.local/share/vmtest/guest-acceptance-desktop-consumer-install.bash
     max_skipped: 0
     reboot_before_checks: true
     audience: consumer

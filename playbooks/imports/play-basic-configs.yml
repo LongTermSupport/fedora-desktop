@@ -388,6 +388,42 @@
         group: root
         mode: "0644"
 
+    # A consumer updates without a terminal of their own: the app-grid entry opens one that runs
+    # run.bash, which pulls the checkout over HTTPS and offers the apps again (Plan 00242
+    # Task 1.1, Plan 00228 Decision 5). A developer updates from the checkout.
+    - name: Ensure the Applications Directory Exists for the Update Launcher
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/share/applications"
+        state: directory
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0755"
+      when: install_audience == 'consumer'
+
+    - name: Deploy the Update fedora-desktop App Grid Entry
+      ansible.builtin.copy:
+        dest: "/home/{{ user_login }}/.local/share/applications/update-fedora-desktop.desktop"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0644"
+        content: |
+          [Desktop Entry]
+          Type=Application
+          Name=Update fedora-desktop
+          Comment=Fetch the latest fedora-desktop and apply it; you can add apps while it runs
+          Exec={{ root_dir }}/run.bash
+          Icon=system-software-update
+          Terminal=true
+          Categories=System;Settings;
+          Keywords=update;upgrade;fedora-desktop;
+      when: install_audience == 'consumer'
+
+    - name: Remove the Update fedora-desktop App Grid Entry Unless This Is a Consumer Box
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/share/applications/update-fedora-desktop.desktop"
+        state: absent
+      when: install_audience != 'consumer'
+
     - name: Deploy shutdown-with-update script
       ansible.builtin.copy:
         src: "{{ root_dir }}/files/usr/local/bin/shutdown-with-update"

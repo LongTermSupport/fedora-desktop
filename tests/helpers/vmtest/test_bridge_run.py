@@ -399,5 +399,31 @@ class TestOtherVerbs(BridgeRunCase):
                 self.assertFalse((self.state / "in-flight").exists())
 
 
+class HarnessFailureStageTest(unittest.TestCase):
+    """A script the host could not prove is the commit's (Plan 00117) is a harness fault, whether it
+    is caught before anything boots or after provisioning began; it is never reported as the stage
+    the progress lines happened to reach."""
+
+    def test_a_refusal_before_boot_is_a_harness_stage(self):
+        from helpers.vmtest import bridge_run
+
+        stage, reason = bridge_run.infer_failure(
+            "ERROR: the deployed guest-acceptance-x.bash differs from the commit under test (stage: harness): re-run play-vm-test-lab.yml on the host\n"
+        )
+        self.assertEqual(stage, "harness")
+        self.assertIn("differs from the commit under test", reason)
+
+    def test_a_mismatch_after_provisioning_began_is_still_a_harness_stage(self):
+        from helpers.vmtest import bridge_run
+
+        stage, _ = bridge_run.infer_failure(
+            "==> fetching run.bash\n==> provisioning\nERROR: guest-acceptance-x.bash differs from the commit under test (stage: harness): host a, commit b\n"
+        )
+        self.assertEqual(stage, "harness")
+
+    def test_harness_is_a_stage_the_verdict_accepts(self):
+        self.assertIn("harness", verdict.STAGES)
+
+
 if __name__ == "__main__":
     unittest.main()
