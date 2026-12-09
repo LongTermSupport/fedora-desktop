@@ -35,10 +35,13 @@ that it did not fix. This plan holds them. Each task names where in Plan 00228 i
 
 ### Phase 1: Updating and changing audience
 
-- [ ] ⬜ **Task 1.1**: The desktop launcher "Update fedora-desktop" (Plan 00228 Decision 5,
+- [x] ✅ **Task 1.1**: The desktop launcher "Update fedora-desktop" (Plan 00228 Decision 5,
   its default (a): "re-run `run.bash` (or a desktop launcher that runs it), HTTPS pull ... in
-  this plan, with a desktop launcher entry named 'Update fedora-desktop'"). Nothing builds it
-  yet: the name appears only in Plan 00228 and its journal.
+  this plan, with a desktop launcher entry named 'Update fedora-desktop'"). Built:
+  `play-basic-configs.yml` deploys `update-fedora-desktop.desktop` (a terminal running the
+  checkout's `run.bash`) on a consumer box only; the consumer VM checker gained
+  `update-launcher-present` (21 checks); `docs/installation.md` names it. Built, not yet seen
+  working: the live check is the next `desktop-consumer-install` run on the host.
 - [ ] ⬜ **Task 1.2**: A consumer box becoming a developer one (Plan 00228 Decision 6(a)). The
   decision says it is "supported by re-running with the developer flag", but no such flag
   exists, and `run.bash:1283-1298` sends every plain run on a box whose `localhost.yml` holds
