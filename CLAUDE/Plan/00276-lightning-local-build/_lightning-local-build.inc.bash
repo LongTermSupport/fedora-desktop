@@ -622,6 +622,7 @@ llb_install_legs() {
             plan_deploy_leg "keep the last ${llbKeepBuilds} installed builds" llb_keep_builds
             plan_deploy_leg "${llbLtsBranch} is the branch a bare flatpak run starts" llb_lts_current
             plan_deploy_leg "open again the Lightning teams an earlier run closed" llb_reopen_instances
+            plan_deploy_leg "no running team instance is on another build" llb_report_skew
             llb_say "" "==> LIGHTNING: ${llbSha:0:12} is the installed ${llbBranch} (user installation); nothing to install, no data copy taken"
             return 0
             ;;
@@ -644,6 +645,7 @@ llb_install_legs() {
     plan_deploy_leg "open again the Lightning teams closed for the install" llb_reopen_instances
     plan_deploy_leg "tag ${llbSha:0:12} installed in ${llbLtsSlug}" llb_tag_installed
     plan_deploy_leg "keep the last ${llbKeepBuilds} installed builds" llb_keep_builds
+    plan_deploy_leg "no running team instance is on another build" llb_report_skew
     llb_say "" "==> LIGHTNING ${llbSha:0:12} INSTALLED AS ${llbBranch} (user installation), tagged ${llbTag}" \
         "    run it:          flatpak run ${llbAppId}//${llbBranch}" \
         "    the Flathub one: flatpak run --system ${llbAppId}//stable" \
@@ -768,6 +770,36 @@ llb_smoke_start() {
         return 1
     fi
     llb_say "    the new build stayed up ${llbSmokeSeconds} s on a throwaway profile"
+}
+
+# llb_start_check_find: the build the start check runs, found without a build: the installed
+# lts-local's lightning commit (llbSha) and the cached build dir and manifest the last deploy left
+# for it. A cache of another commit, or none, stops the check with the step that makes one.
+llb_start_check_find() {
+    local ref location
+    ref="${llbAppId}/$(uname -m)/${llbBranch}"
+    if ! llb_has_line "$(llb_user_app_refs)" "${ref}"; then
+        llb_fail "[FAIL] ${ref} is not installed (user): run the 00276 deploy first, there is nothing to start-check"
+        return 1
+    fi
+    location="$(flatpak info --user --show-location "${llbAppId}//${llbBranch}")" || return 1
+    llbSha="$("${llbChecker}" lightning-commit "${location}/files/manifest.json")" || return 1
+    llbManifestDir="${llbWorkDir}/manifest-${llbSha}"
+    if [[ ! -e "${llbManifestDir}/${llbManifestName}" ]] || [[ ! -e "${llbBuildDir}/files/manifest.json" ]] \
+        || ! grep -Fq -- "\"${llbSha}\"" "${llbBuildDir}/files/manifest.json"; then
+        llb_fail "[FAIL] the build cache under ${llbWorkDir} is not the installed ${llbSha:0:12}:" \
+            "       run the 00276 deploy (it builds, or finds the build cached) and then this again"
+        return 1
+    fi
+    llb_say "    start check of the installed ${llbSha:0:12}, from its cached build"
+}
+
+# llb_start_check_legs: only the start check (llb_smoke_start) of the installed build, on its
+# throwaway profile. It never closes, signals or opens a team instance and installs nothing, so
+# it is safe with Lightning open (issue #593).
+llb_start_check_legs() {
+    plan_deploy_leg "the installed build and its cached build" llb_start_check_find
+    plan_deploy_leg "the installed build starts, on a throwaway profile, and leaves nothing running" llb_smoke_start
 }
 
 # llb_clock: microseconds since the epoch (EPOCHREALTIME without its locale's decimal mark).
@@ -1281,4 +1313,42 @@ llb_switch_target() {
 # llb_switch_make_current: the chosen branch is the one a bare flatpak run starts.
 llb_switch_make_current() {
     llb_make_current "${llbBranch}"
+}
+
+# llb_report_skew: each running team instance asked whether it runs the installed repository
+# commit (teamchat-lightning skew, L29, issue #542). A skewed one is reported, never restarted:
+# a restart loses a message typed and not sent in an encrypted room, which is the owner's call
+# (restart.bash). Under meta-deploy the step also goes to the owner steps. Never fails the run.
+llb_report_skew() {
+    local step="${PLAN_SCRIPT_DIR}/restart.bash"
+    if [[ -z "${llbRepoCommit}" ]]; then
+        llb_read_repo_commit || return 1
+    fi
+    if llb_teamchat_lightning skew --commit "${llbRepoCommit}"; then
+        llb_say "    every running team instance runs the installed build (repository commit ${llbRepoCommit:0:12})"
+        return 0
+    fi
+    llb_fail "[WARN] a running team instance is not on the installed build (the lines above name it)." \
+        "       NEXT: ${step} closes and opens each again; a message typed and not sent is lost in an encrypted room."
+    if [[ -n "${META_DEPLOY_OWNER_STEPS:-}" ]]; then
+        printf 'Plan 00276: a running Lightning team instance is not on the installed build.\n    NEXT: %s (it closes and opens each skewed instance; an unsent message is lost in an encrypted room).\n' \
+            "${step}" >"${META_DEPLOY_OWNER_STEPS}/00276-lightning-skew.txt" || return 1
+    fi
+}
+
+# llb_restart_legs: every skewed team instance closed and opened again on the installed commit
+# (teamchat-lightning restart, L30). The teams are recorded before the first is signalled and
+# opened again however the run ends.
+llb_restart_commit() {
+    llbRepoCommit="$(flatpak info --show-commit "${llbAppId}")" || return 1
+    if [[ ! "${llbRepoCommit}" =~ ^[0-9a-f]{64}$ ]]; then
+        llb_fail "[FAIL] flatpak gave '${llbRepoCommit}' as the commit of the installed ${llbAppId}"
+        return 1
+    fi
+    llb_say "    the installed ${llbAppId} is repository commit ${llbRepoCommit}"
+}
+
+llb_restart_skewed() {
+    plan_on_cleanup llb_reopen_on_exit || return 1
+    llb_teamchat_lightning restart --record "${llbClosedRecord}" --commit "${llbRepoCommit}"
 }

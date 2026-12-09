@@ -156,8 +156,14 @@ func (r *restartWorld) record() string { return filepath.Join(r.home, "restart-r
 
 func (r *restartWorld) verb(verb string, extra ...string) result {
 	r.t.Helper()
+	return r.args(append([]string{verb, "--record", r.record()}, extra...)...)
+}
+
+// args runs the command with exactly these arguments, in this world.
+func (r *restartWorld) args(args ...string) result {
+	r.t.Helper()
 	var out, errOut bytes.Buffer
-	app := r.app(append([]string{verb, "--record", r.record()}, extra...), "", &out, &errOut)
+	app := r.app(args, "", &out, &errOut)
 	app.V2 = &V2Env{}
 	app.Restart = &RestartEnv{
 		Ctx: context.Background(), Proc: r.proc, Signal: r, Run: r.run,
@@ -740,5 +746,171 @@ func TestL26ATeamAlreadyRunningIsCheckedNeverLaunched(t *testing.T) {
 	res = r.verb("reopen", "--commit", installed)
 	if res.code != term.ExitOK || res.out != "REOPENED\tteam-a\n" || len(r.launches()) != 1 || r.steps != 0 {
 		t.Fatalf("on the commit: %+v launches %q steps %d", res, r.launches(), r.steps)
+	}
+}
+
+// teamOn is team's instance running as pid on the repository commit commit, with a teamchat
+// launcher.
+func (r *restartWorld) teamOn(pid, team, commit string) {
+	r.t.Helper()
+	r.teamProcess(pid, team, "teamchat")
+	r.instance(pid, team, commit)
+}
+
+// previousCommit is a repository commit the installed one has replaced.
+var previousCommit = strings.Repeat("2", 64)
+
+// L29 skew names each running team instance current or skewed against a repository commit, in
+// team order, changes nothing, and fails when any is skewed.
+func TestL29SkewNamesEachInstanceCurrentOrSkewed(t *testing.T) {
+	r := newRestartWorld(t)
+	r.env = map[string]string{} // it needs no desktop session
+	r.teamOn("4200", "team-b", previousCommit)
+	r.teamOn("4100", "team-a", installed)
+	res := r.args("skew", "--commit", installed)
+	want := "CURRENT\tteam-a\nSKEW\tteam-b\trunning repository commit " + previousCommit + ", not " + installed + "\n"
+	if res.code != term.ExitFailure || res.out != want {
+		t.Fatalf("%+v, want stdout %q", res, want)
+	}
+	if !strings.Contains(res.errOut, "1 of 2 team instance(s) do not run repository commit "+installed) ||
+		!strings.Contains(res.errOut, "restart --record <file> --commit "+installed) {
+		t.Errorf("stderr %q does not say how many are skewed and the fix", res.errOut)
+	}
+	if len(r.signals) != 0 || len(r.launches()) != 0 || exists(r.record()) {
+		t.Errorf("skew changed something: signals %q launches %q", r.signals, r.launches())
+	}
+}
+
+// L29 With every instance on the commit, or none running, skew passes.
+func TestL29SkewPassesWhenEveryInstanceIsCurrentOrNoneRuns(t *testing.T) {
+	r := newRestartWorld(t)
+	if res := r.args("skew", "--commit", installed); res.code != term.ExitOK || res.out != "" {
+		t.Fatalf("none running: %+v", res)
+	}
+	r.teamOn("4100", "team-a", installed)
+	if res := r.args("skew", "--commit", installed); res.code != term.ExitOK || res.out != "CURRENT\tteam-a\n" {
+		t.Fatalf("current: %+v", res)
+	}
+}
+
+// L29 An instance whose sandbox cannot be read is skewed, with the reason; it is not passed.
+func TestL29AnInstanceWithNoSandboxInfoIsSkewed(t *testing.T) {
+	r := newRestartWorld(t)
+	r.teamProcess("4100", "team-a", "teamchat")
+	res := r.args("skew", "--commit", installed)
+	if res.code != term.ExitFailure || !strings.HasPrefix(res.out, "SKEW\tteam-a\t") || !strings.Contains(res.out, ".flatpak-info") {
+		t.Fatalf("%+v", res)
+	}
+}
+
+// L29 skew takes --commit and a 64-hex repository commit alone; anything else is a usage error.
+func TestL29SkewTakesACommitAlone(t *testing.T) {
+	r := newRestartWorld(t)
+	for _, args := range [][]string{
+		{"skew"},
+		{"skew", "--commit"},
+		{"skew", "--commit", "abc"},
+		{"skew", "--record", r.record()},
+		{"skew", "--commit", installed, "--record", r.record()},
+	} {
+		if res := r.args(args...); res.code != term.ExitUsage {
+			t.Errorf("%q: %+v", args, res)
+		}
+	}
+}
+
+// L29 A /proc that cannot be listed fails skew, naming /proc.
+func TestL29AProcThatCannotBeListedFailsSkew(t *testing.T) {
+	r := newRestartWorld(t)
+	r.procFS = faultyProc{MapFS: r.proc, listing: syscall.EIO}
+	res := r.args("skew", "--commit", installed)
+	if res.code != term.ExitFailure || !strings.Contains(res.errOut, "/proc") {
+		t.Fatalf("%+v", res)
+	}
+}
+
+// L30 restart closes and opens again only the instances not on the commit, and says which it
+// left alone.
+func TestL30RestartMovesOnlyTheSkewedInstances(t *testing.T) {
+	r := newRestartWorld(t)
+	r.teamOn("4100", "team-a", previousCommit)
+	r.teamOn("4200", "team-b", installed)
+	res := r.verb("restart", "--commit", installed)
+	want := "CURRENT\tteam-b\nCLOSED\tteam-a\nREOPENED\tteam-a\n"
+	if res.code != term.ExitOK || res.out != want {
+		t.Fatalf("%+v, want stdout %q", res, want)
+	}
+	if got := strings.Join(r.signals, ","); got != "4100 774100 terminated" {
+		t.Errorf("signals %q, want the skewed instance alone", got)
+	}
+	if got, wantLaunch := strings.Join(r.launches(), ","), launchLine(launcherIn(r.home, "teamchat", "team-a")); got != wantLaunch {
+		t.Errorf("launches %q, want %q", got, wantLaunch)
+	}
+	if exists(r.record()) {
+		t.Error("the record is still there")
+	}
+	if !strings.Contains(res.errOut, "encrypted") {
+		t.Errorf("no word on drafts before closing: %q", res.errOut)
+	}
+}
+
+// L30 With every instance on the commit restart changes nothing and needs no desktop session.
+func TestL30RestartWithNoSkewChangesNothing(t *testing.T) {
+	r := newRestartWorld(t)
+	r.env = map[string]string{}
+	r.teamOn("4100", "team-a", installed)
+	res := r.verb("restart", "--commit", installed)
+	if res.code != term.ExitOK || res.out != "CURRENT\tteam-a\n" {
+		t.Fatalf("%+v", res)
+	}
+	if len(r.signals) != 0 || len(r.launches()) != 0 || exists(r.record()) {
+		t.Errorf("signals %q launches %q", r.signals, r.launches())
+	}
+}
+
+// L30 A team that does not come back on the commit fails the run by name and stays recorded.
+func TestL30ATeamThatDoesNotComeBackFailsByName(t *testing.T) {
+	r := newRestartWorld(t)
+	r.teamOn("4100", "team-a", previousCommit)
+	r.stayDown["team-a"] = true
+	res := r.verb("restart", "--commit", installed)
+	if res.code != term.ExitFailure || !strings.Contains(res.errOut, "team-a (not running") {
+		t.Fatalf("%+v", res)
+	}
+	if !strings.Contains(r.read(r.record()), "team-a\t") {
+		t.Error("the team that did not come back left the record")
+	}
+}
+
+// L30 With no desktop session a skewed instance is refused before anything is signalled.
+func TestL30RestartWithNoDesktopSessionSignalsNothing(t *testing.T) {
+	r := newRestartWorld(t)
+	r.env = map[string]string{}
+	r.teamOn("4100", "team-a", previousCommit)
+	res := r.verb("restart", "--commit", installed)
+	if res.code != term.ExitConfig || len(r.signals) != 0 || exists(r.record()) {
+		t.Fatalf("%+v signals %q", res, r.signals)
+	}
+}
+
+// L30 restart needs --commit, as a 64-hex repository commit.
+func TestL30RestartNeedsACommit(t *testing.T) {
+	r := newRestartWorld(t)
+	for _, args := range [][]string{{"restart"}, {"restart", "--commit", "abc"}, {"restart", "--commit"}} {
+		if res := r.verb(args[0], args[1:]...); res.code != term.ExitUsage {
+			t.Errorf("%q: %+v", args, res)
+		}
+	}
+}
+
+// L30 A Lightning that is not a team's instance is refused before anything is signalled, as
+// close refuses it.
+func TestL30ALightningThatIsNotATeamsIsRefused(t *testing.T) {
+	r := newRestartWorld(t)
+	r.teamOn("4100", "team-a", previousCommit)
+	r.lightning("4900", euid, "XDG_CONFIG_HOME="+filepath.Join(r.home, ".config"))
+	res := r.verb("restart", "--commit", installed)
+	if res.code != term.ExitConfig || len(r.signals) != 0 || !strings.Contains(res.errOut, "4900") {
+		t.Fatalf("%+v signals %q", res, r.signals)
 	}
 }
