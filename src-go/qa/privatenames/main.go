@@ -70,6 +70,8 @@ type Env struct {
 	EvalSymlinks func(path string) (string, error)
 	// Clock times the wait for the ref lines on Stdin; nil is the real clock.
 	Clock stdinread.Clock
+	// Wait is the pause before the one retry of a busy bus status; nil sleeps for real.
+	Wait func(time.Duration)
 	// Container is whether this is a ccy container, where a list that cannot be built is fatal.
 	Container bool
 	// Context prints each finding's line too, with every term masked: for triage.
@@ -201,7 +203,7 @@ func (a app) git(stdin io.Reader, argv ...string) (string, error) {
 // matcher builds the matcher over the terms that block a commit. ok is false when the run ends
 // here, with code.
 func (a app) matcher(errOut *emit.Emitter) (*Matcher, ExitCode, bool) {
-	terms, code, ok := a.terms(errOut)
+	terms, code, ok := a.terms(errOut, true)
 	if !ok {
 		return nil, code, false
 	}
@@ -218,8 +220,9 @@ func (a app) matcher(errOut *emit.Emitter) (*Matcher, ExitCode, bool) {
 
 // terms are the terms that block a commit: the fresh terms from the bus and host names, joined to
 // the list the last run left, less the public tokens. A non-empty set is written back as the list.
-// ok is false when the run ends here, with code.
-func (a app) terms(errOut *emit.Emitter) ([]Term, ExitCode, bool) {
+// ok is false when the run ends here, with code. A scan (report true) says which list file it read
+// and how many terms it holds; the denylist mode's output stays its own count alone.
+func (a app) terms(errOut *emit.Emitter, report bool) ([]Term, ExitCode, bool) {
 	root, err := a.git(nil, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return nil, fail(errOut, err), false
@@ -269,7 +272,11 @@ func (a app) terms(errOut *emit.Emitter) ([]Term, ExitCode, bool) {
 			return nil, fail(errOut, fmt.Errorf("the term list cannot be written: %w", werr)), false
 		}
 	}
-	return Union(learned, pinned), ExitOK, true
+	all := Union(learned, pinned)
+	if report {
+		errOut.Line("private-names: term list " + listPath + ": " + strconv.Itoa(len(learned)) + " learned, " + strconv.Itoa(len(pinned)) + " pinned, " + strconv.Itoa(len(all)) + " in force")
+	}
+	return all, ExitOK, true
 }
 
 // holdsBusName is whether terms hold a name learned from an agent bus.
@@ -312,6 +319,13 @@ const PinnedName = "private-terms-pinned"
 // teamchatNoRuntimeExit is `teamchat status` outside a member session (exits.ExitNoRuntime).
 const teamchatNoRuntimeExit = 69
 
+// teamchatBusyExit is `teamchat status` while the link is busy: its exit table's "wait and try
+// once more" class (exits.ExitBusy).
+const teamchatBusyExit = 4
+
+// busyRetryWait is the pause before the one retry of a busy status.
+const busyRetryWait = 2 * time.Second
+
 // busNoTeamExit is the status `pingbus status` exits with in a session that is on no team: an
 // ordinary state, since a session need not be launched on one, and it has no team or member name
 // to report.
@@ -343,7 +357,7 @@ func (a app) busStatus() (busReport, error) {
 		{"teamchat", teamchatNoRuntimeExit, teamchatLines},
 	}
 	for _, c := range clients {
-		res, err := a.run(proc.Cmd{Argv: []string{c.name, "status"}, Dir: a.env.Cwd})
+		res, err := a.askStatus(c.name)
 		if errors.Is(err, exec.ErrNotFound) {
 			continue
 		}
@@ -360,11 +374,33 @@ func (a app) busStatus() (busReport, error) {
 			rep.status += lines
 			rep.session = true
 		case c.noTeam:
+		case teamchatBusyExit:
+			if c.name == "teamchat" {
+				return busReport{}, fmt.Errorf("%s status exited %d (busy, and still busy a moment later)", c.name, res.Code)
+			}
+			return busReport{}, fmt.Errorf("%s status exited %d", c.name, res.Code)
 		default:
 			return busReport{}, fmt.Errorf("%s status exited %d", c.name, res.Code)
 		}
 	}
 	return rep, nil
+}
+
+// askStatus runs one bus client's status. teamchat's busy answer (exit 4, its "wait and try once
+// more" class) is asked again once after busyRetryWait; every other answer is final, and still
+// busy then is the caller's failure, closed.
+func (a app) askStatus(name string) (proc.Result, error) {
+	cmd := proc.Cmd{Argv: []string{name, "status"}, Dir: a.env.Cwd}
+	res, err := a.run(cmd)
+	if err != nil || name != "teamchat" || res.Code != teamchatBusyExit {
+		return res, err
+	}
+	if a.env.Wait != nil {
+		a.env.Wait(busyRetryWait)
+	} else {
+		time.Sleep(busyRetryWait)
+	}
+	return a.run(cmd)
 }
 
 // teamchatRecord is the part of a `teamchat status` record that names a team or a member.
@@ -419,10 +455,18 @@ func (a app) stored(path string, errOut *emit.Emitter) ([]Term, error) {
 	if err == nil {
 		return terms, nil
 	}
+	var newer *NewerFormatError
+	var badHeader *HeaderError
+	if errors.As(err, &newer) || errors.As(err, &badHeader) {
+		return nil, err
+	}
 	if !a.refresh {
 		return nil, fmt.Errorf("%w; run %s to rebuild it (it keeps every line that still parses)", err, refreshCommand)
 	}
-	kept, dropped := Salvage(string(data))
+	kept, dropped, salvageErr := Salvage(string(data))
+	if salvageErr != nil {
+		return nil, salvageErr
+	}
 	errOut.Line("private-names: " + err.Error() + "; " + strconv.Itoa(dropped) + " damaged line(s) dropped, " + strconv.Itoa(len(kept)) + " kept; the list is rebuilt")
 	return kept, nil
 }

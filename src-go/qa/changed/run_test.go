@@ -535,11 +535,28 @@ func TestPlanListsSkippedNotesAndUncovered(t *testing.T) {
 	for _, want := range []string{
 		"skipped (excluded tree): untracked/x.js",
 		"note: helpers/a/lonely.py: no mirrored unit test (tests/helpers/a/test_lonely.py)",
-		"⚠ not covered by qa-changed: misc/other.txt",
+		"⚠ no check validates the content of: misc/other.txt",
 	} {
 		if !contains(got, want) {
 			t.Errorf("plan lacks %q:\n%s", want, w.out.String())
 		}
+	}
+}
+
+// A file with checks planned for it but no check of its content must not read as "nothing
+// checks this change" (issue 580): the warning says what is missing.
+func TestUncoveredWarningSaysNoCheckValidatesTheContent(t *testing.T) {
+	w := newRunWorld(t)
+	writeFile(t, w.root, "misc/other.txt", "x\n")
+	if code := w.main("--plan"); code != ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	got := lines(w.out.String())
+	if !contains(got, "⚠ no check validates the content of: misc/other.txt") {
+		t.Errorf("plan lacks the content warning:\n%s", w.out.String())
+	}
+	if strings.Contains(w.out.String(), "not covered by qa-changed:") {
+		t.Errorf("the contradictory wording remains:\n%s", w.out.String())
 	}
 }
 
