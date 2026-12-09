@@ -482,7 +482,9 @@ echo "=== the gate covers exactly the repo files the real play puts into the ima
 # from the repository's files, pinned by checksum, must be able to build the image. So a task
 # that writes into the context anything but a copy of a tracked file (a program the play builds,
 # a copy from a scratch path) is listed in generated-files, and the check below fails on it: the
-# Dockerfile's builder stage builds such a file from the commit it is given.
+# Dockerfile's builder stage builds such a file from the commit it is given. A copy from the pinned
+# ccy release's tree (Plan 00270 Task 4.3) is read as the repository file at the same path: the
+# tree is laid out as files/ is here, and the gate judges this checkout's copy until it is deleted.
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 if ! python3 -B -s - "$REPO_ROOT" "$work/generated-files" >"$work/image-files" 2>"$work/image-files.err" <<'PY'; then
 import json
@@ -525,7 +527,7 @@ def render(text, item):
     elif item is not None:
         text = text.replace("{{ item | basename }}", item.rsplit("/", 1)[-1])
         text = text.replace("{{ item }}", item)
-    return text.replace("{{ root_dir }}/", "")
+    return text.replace("{{ root_dir }}/", "").replace("{{ ccy_release_tree }}/", "")
 
 
 def walk(tasks):
@@ -566,8 +568,12 @@ for task in walk([t for p in play for t in (p.get("pre_tasks") or []) + (p.get("
                     generated.append(f"{dest} (task '{task.get('name')}')")
                 continue
             src, rel = render(copy["src"], item), dest[len(CONTEXT):]
-            if copy.get("remote_src") or not tracked_under(src):
-                generated.append(f"{dest} (task '{task.get('name')}')")
+            # The tree may be named by the src or by the loop item the src takes.
+            release = "{{ ccy_release_tree }}/" in json.dumps([copy["src"], item])
+            if (copy.get("remote_src") and not release) or not tracked_under(src):
+                # A file no COPY takes (the release's source-commit) is not image content.
+                if copied(rel):
+                    generated.append(f"{dest} (task '{task.get('name')}')")
                 continue
             if dest.endswith("/") and not src.endswith("/"):
                 rel += src.rsplit("/", 1)[-1]
@@ -602,7 +608,7 @@ cp -R "$HOOK_DIR/." "$repo/hooks/"
 stand_ins "$repo"
 base_tool "$repo"
 for path in files/var/local/claude-yolo/Dockerfile files/var/local/claude-yolo/claude-yolo \
-    $(cat "$work/image-files" "$work/host-files"); do
+    files/var/local/claude-yolo/image-source-paths $(cat "$work/image-files" "$work/host-files"); do
     mkdir -p "$(dirname "$repo/$path")"
     cp "$REPO_ROOT/$path" "$repo/$path"
 done
@@ -631,8 +637,14 @@ while IFS= read -r path; do
     fi
     probe "$path" "1 yes" "a change to $path without a container bump is rejected"
 done <"$work/image-files"
-check "the real image source list is among the image files" yes \
+# The play stages the release's context, which has no image-source-paths; the checkout's list is
+# still the generator's output, and a change to it by hand is still refused.
+check "the play stages no image source list" no \
     "$(grep -q -x -F files/var/local/claude-yolo/image-source-paths "$work/image-files" && echo yes || echo no)"
+printf 'drift probe\n' >>"$repo/files/var/local/claude-yolo/image-source-paths"
+check "a change by hand to the checkout's image-source-paths is rejected" "1 yes" "$(hook_status) $(has '[CCY-IMAGE-SOURCES]')"
+git -C "$repo" show "HEAD:files/var/local/claude-yolo/image-source-paths" >"$repo/files/var/local/claude-yolo/image-source-paths"
+git -C "$repo" add -A
 while IFS= read -r path; do
     probe "$path" "0 no" "a change to host-only $path needs no container bump"
 done <"$work/host-files"

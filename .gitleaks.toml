@@ -36,6 +36,22 @@ regexes = [
 ]
 regexTarget = "line"
 
+# Release checksums, not values: the ccy release pin's sha256 lines (Plan 00270 Task 4.3) name
+# assets such as cc-token-linux-amd64, and generic-api-key reads "token" beside 64 hex digits as
+# a key. It holds only for that rule, in that file, for a line that is an asset name, the two
+# architectures' suffix and a 64-hex sha256.
+[[allowlists]]
+description = "ccy release pin: sha256 checksums of release assets, not secrets"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+  '''^files/usr/local/share/ccy/ccy-release\.pin$''',
+]
+regexes = [
+  '''^\s*[a-z][a-z-]*-linux-(amd64|arm64): [0-9a-f]{64}\s*$''',
+]
+regexTarget = "line"
+
 # A package path, not a value: the project rules' ownership test names the kit's escape-key
 # package, internal/ui/esckey, beside the word "key". It holds only for that rule, in that file,
 # for that exact path.

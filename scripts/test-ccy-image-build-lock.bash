@@ -629,7 +629,7 @@ for i in "${!play_argv[@]}"; do
     /opt/claude-yolo) play_argv[i]="$CONTEXT" ;;
     "{{ container_engine }}") play_argv[i]=podman ;;
     *"{{ dockerfile_hash.stdout }}"*) play_argv[i]="${play_argv[$i]/"{{ dockerfile_hash.stdout }}"/x}" ;;
-    *"{{ ccy_source_commit.stdout }}"*) play_argv[i]="${play_argv[$i]/"{{ ccy_source_commit.stdout }}"/$SOURCE_COMMIT}" ;;
+    *"{{ ccy_source_commit }}"*) play_argv[i]="${play_argv[$i]/"{{ ccy_source_commit }}"/$SOURCE_COMMIT}" ;;
     *"{{ ccy_version }}"*) play_argv[i]="${play_argv[$i]/"{{ ccy_version }}"/$CCY_VERSION}" ;;
     esac
 done
@@ -639,7 +639,7 @@ check "it succeeds" 0 "$?"
 check "one build" 1 "$(builds)"
 check "the play's build is labelled with the ccy it installs" "$CCY_VERSION" "$(awk '{print $5}' "$TEST_STATE/images/claude-yolo_latest")"
 check "the record is emptied" 0 "$(wc -c <"$LOCK" | tr -d ' ')"
-check "the play's build is given the checkout's commit" "$SOURCE_COMMIT" "$(cat "$TEST_STATE/commits.log")"
+check "the play's build is given the release's commit" "$SOURCE_COMMIT" "$(cat "$TEST_STATE/commits.log")"
 
 echo "== the source commit: the launcher's build clones what the play deployed (issue 235)"
 reset_world
@@ -665,14 +665,19 @@ else
     check "[CCY-IMAGE-SOURCES] lib/ccy-image-source-paths.bash names the builder stage's source" 0 1
 fi
 
-echo "== the source commit is the last change to the image's own source (issue 277)"
-# The play's key command is read from its own task: the list literal of its argv template, with
-# root_dir pointed at a throwaway repository, then the paths of image-source-paths appended. A
-# commit that touches nothing the image is built from must leave the key where it was.
-KEY_TASK="$(awk '/- name: Read the Last Commit That Changed the Image.s Own Source/ { t = 1 } t && /argv:/ { print; exit }' "$PLAY")"
-has_key_task() { [[ "$KEY_TASK" == *"'log', '-1', '--format=%H', 'HEAD', '--'] + ccy_image_source_paths"* ]] && echo yes || echo "no: $KEY_TASK"; }
-check "the play keys the build on git log of the image's source paths" yes "$(has_key_task)"
-check "the paths are read from image-source-paths" 1 "$(grep -c "lookup('ansible.builtin.file', root_dir ~ '/files/var/local/claude-yolo/image-source-paths')" "$PLAY")"
+echo "== the play builds the image from the pinned ccy release's commit (Plan 00270 Task 4.3)"
+# The play stages the release tarball's build context and source-commit, which
+# tasks/ccy-release-tree.yml checks against the pin, and gives the build the pinned commit.
+check "the play stages the release tree" 1 "$(grep -c 'import_tasks: "{{ root_dir }}/tasks/ccy-release-tree.yml"' "$PLAY")"
+check "the play records the release's source-commit" 1 \
+    "$(grep -c 'src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/source-commit"' "$PLAY")"
+check "the play no longer keys the build on this checkout's history" 0 "$(grep -c "'git', '-C', root_dir, 'log'" "$PLAY")"
+check "the play stages no ccy file from this checkout" 0 \
+    "$(grep -c '{{ root_dir }}/files/var/local/claude-yolo/\|{{ root_dir }}/files/opt/claude-yolo/' "$PLAY")"
+
+echo "== the source commit is the last change to the checkout image's own source (issue 277)"
+# The checkout's own Dockerfile and image-source-paths, which stay until the ccy tree leaves this
+# repository: a commit that touches nothing the image is built from must leave the key where it was.
 mapfile -t source_paths <"$REPO_ROOT/files/var/local/claude-yolo/image-source-paths"
 # A file each included pathspec matches: a package's own file, a listed file, a file in a listed
 # directory. The exclusions (test files) are not sources.
@@ -721,11 +726,11 @@ echo "== the image's teamchat member kit is the pinned teamchat release (Plan 00
 # release binary the pin names for its architecture, checks its sha256 against the pin, takes the
 # kit's plugin from the tagged commit only when that commit's tree is the pinned digest, and
 # checks the binary prints the pinned version and digest.
-check "the play copies the teamchat release pin into the build context" 1 \
-    "$(grep -c "src: \"{{ root_dir }}/files/usr/local/share/teamchat/teamchat-release.pin\"" "$PLAY")"
+check "the play no longer copies the teamchat release pin (the release's Dockerfile pins its own)" 0 \
+    "$(grep -c "files/usr/local/share/teamchat/teamchat-release.pin" "$PLAY")"
 check "the play no longer copies an image-source digest script" 0 "$(grep -c "files/var/local/claude-yolo/image-source-digest" "$PLAY")"
-check "the play removes the context's old teamchat kit and digest script" yes \
-    "$(awk '/- name: Remove the Files the Image Now Builds Itself/ { t = 1 } t && /- optional\/teamchat$/ { k = 1 } t && /- image-source-digest$/ { d = 1 } END { print (k && d) ? "yes" : "no" }' "$PLAY")"
+check "the play removes the context's old teamchat kit, digest script, source paths and teamchat pin" yes \
+    "$(awk '/- name: Remove the Files the Image Now Builds Itself/ { t = 1 } t && /- optional\/teamchat$/ { k = 1 } t && /- image-source-digest$/ { d = 1 } t && /- image-source-paths$/ { p = 1 } t && /- teamchat-release.pin$/ { c = 1 } END { print (k && d && p && c) ? "yes" : "no" }' "$PLAY")"
 # The builder stage takes only those paths from the commit, so they must hold everything it
 # builds from: this checkout's src-go and helpers, as a tree, are archived by the list exactly as
 # the stage archives them, and the stage's own go build commands and zipapp build from what came out.

@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# lxc-podman-proof.bash — the host proof of DESIGN-double-containment.md: a throwaway LXC in
+# which an unprivileged user runs rootless podman, with the facts ccy needs checked in order.
+# It makes the container, checks, and destroys it on exit, pass or fail.
+#
+# Checked: podman runs a container; the storage driver is reported; the memory and pids limits
+# are applied; a user namespace can load an nftables table (the network policy's mechanism).
+# NOT checked here: ccy itself and its restore unit, which need a ccy release to install; they
+# are the second half of Plan 00270 Task 5.1.
+#
+# WHERE TO RUN: on the HOST (it needs lxc and sudo). No prompt: meta-deploy.bash primes sudo.
+# Usage: ./CLAUDE/Plan/00270-go-repo-split/lxc-podman-proof.bash [-h|--help]
+set -euo pipefail
+scriptDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+repoRoot="${scriptDir}"
+while [[ "${repoRoot}" != "/" ]] && [[ ! -e "${repoRoot}/ansible.cfg" ]]; do
+  if [[ -e "${repoRoot}/.git" ]]; then
+    printf '[FATAL] no ansible.cfg between %s and the repo root %s\n' "${scriptDir}" "${repoRoot}" >&2
+    exit 1
+  fi
+  repoRoot="$(dirname "${repoRoot}")"
+done
+[[ -e "${repoRoot}/ansible.cfg" ]] || { printf '[FATAL] no ansible.cfg above %s\n' "${scriptDir}" >&2; exit 1; }
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../_planlib.inc.bash
+source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
+plan_init "${BASH_SOURCE[0]}"
+
+PLAN_USAGE="usage: lxc-podman-proof.bash [-h|--help]  (no prompt: running it makes and removes a throwaway LXC)"
+case "${1:-}" in
+  -h | --help) printf '%s\n' "${PLAN_USAGE}"; exit 0 ;;
+  "") ;;
+  *) printf '[FATAL] %s\n' "${PLAN_USAGE}" >&2; exit 1 ;;
+esac
+plan_require_host 'it creates an LXC container' >&2
+
+readonly name="podman-proof-$$"
+readonly agent="agent"
+readonly image="docker.io/library/alpine:latest"
+inbox() { sudo -n lxc-attach -n "${name}" -- "$@"; }
+asAgent() { inbox runuser -u "${agent}" -- env "XDG_RUNTIME_DIR=/run/user/$(inbox id -u "${agent}")" "$@"; }
+cleanup() { sudo -n lxc-destroy -n "${name}" -f >&2; }
+trap cleanup EXIT
+
+printf '[INFO] creating %s\n' "${name}" >&2
+sudo -n lxc-create -n "${name}" -t download -- -d fedora -r 44 -a amd64 >&2
+printf '%s\n' 'lxc.include = /usr/share/lxc/config/nesting.conf' | sudo -n tee -a "/var/lib/lxc/${name}/config" >&2
+sudo -n lxc-start -n "${name}" >&2
+sudo -n lxc-wait -n "${name}" -s RUNNING -t 60 >&2
+for _ in $(seq 1 30); do
+  [[ "$(sudo -n lxc-info -n "${name}" -s -H)" == "RUNNING" ]] || { printf '[FATAL] the container stopped\n' >&2; exit 1; }
+  inbox getent hosts mirrors.fedoraproject.org >&2 && break
+  sleep 2
+done
+inbox getent hosts mirrors.fedoraproject.org >&2 || { printf '[FATAL] the container has no network\n' >&2; exit 1; }
+
+inbox dnf -y install podman nftables shadow-utils util-linux >&2
+inbox useradd -m "${agent}" >&2
+printf '%s\n' "${agent}:100000:65536" | inbox tee -a /etc/subuid /etc/subgid >&2
+inbox loginctl enable-linger "${agent}" >&2
+for _ in $(seq 1 30); do
+  [[ "$(sudo -n lxc-info -n "${name}" -s -H)" == "RUNNING" ]] || { printf '[FATAL] the container stopped\n' >&2; exit 1; }
+  inbox test -d "/run/user/$(inbox id -u "${agent}")" && break
+  sleep 1
+done
+
+asAgent podman run --rm "${image}" true >&2
+printf 'PASS podman runs a container\n'
+printf 'storage driver: %s\n' "$(asAgent podman info --format '{{.Store.GraphDriverName}}')"
+mem="$(asAgent podman run --rm --memory 64m "${image}" cat /sys/fs/cgroup/memory.max)"
+[[ "${mem}" == "67108864" ]] || { printf '[FATAL] memory limit not applied: %s\n' "${mem}" >&2; exit 1; }
+pids="$(asAgent podman run --rm --pids-limit 50 "${image}" cat /sys/fs/cgroup/pids.max)"
+[[ "${pids}" == "50" ]] || { printf '[FATAL] pids limit not applied: %s\n' "${pids}" >&2; exit 1; }
+printf 'PASS memory and pids limits applied\n'
+asAgent podman unshare unshare -n nft add table inet proof >&2
+printf 'PASS a user namespace loads an nftables table\n'
+printf 'host proof passed: rootless podman and the network policy mechanism work in a throwaway LXC\n'

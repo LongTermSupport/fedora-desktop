@@ -51,6 +51,11 @@ const play = `- hosts: desktop
       vars:
         go_command_name: ccy-token-usable
         go_command_dest: "/home/{{ user_login }}/.local/bin/ccy-token-usable"
+    - name: Install a release command
+      ansible.builtin.import_tasks: ../../tasks/ccy-release-command.yml
+      vars:
+        ccy_command_name: ccy-release-tool
+        ccy_command_dest: "/home/{{ user_login }}/.local/bin/ccy-release-tool"
     - name: Copy helpers
       ansible.builtin.copy:
         src: "{{ item }}"
@@ -104,6 +109,13 @@ const sharedTask = `- name: Install it
     dest: "{{ go_command_dest }}"
 `
 
+// releaseTask is the shared release-command task, whose own dest is its caller's ccy_command_dest.
+const releaseTask = `- name: Install it
+  ansible.builtin.copy:
+    src: "{{ scratch }}"
+    dest: "{{ ccy_command_dest }}"
+`
+
 const dockerfile = `FROM x
 RUN tar -xzf /tmp/fzf.tar.gz -C /usr/local/bin fzf \
     && install -m 0755 /tmp/yq /usr/bin/yq
@@ -122,6 +134,7 @@ func repoFS() fstest.MapFS {
 	return fstest.MapFS{
 		"playbooks/imports/play-x.yml":           {Data: []byte(play)},
 		"tasks/build-go-command.yml":             {Data: []byte(sharedTask)},
+		"tasks/ccy-release-command.yml":          {Data: []byte(releaseTask)},
 		"files/var/local/claude-yolo/Dockerfile": {Data: []byte(dockerfile)},
 		"playbooks/imports/README.md":            {Data: []byte("not yaml: [")},
 	}
@@ -151,6 +164,7 @@ func TestDiscoverFindsEveryRouteOntoPath(t *testing.T) {
 		"image:/usr/local/bin/fzf",
 		"image:/usr/local/bin/wl-paste",
 		"{{ kit_dir.path }}/tool",
+		"~/.local/bin/ccy-release-tool",
 		"~/.local/bin/ccy-token-usable",
 		"~/.local/bin/lan-scan",
 		"~/.local/bin/qnap-finder",
