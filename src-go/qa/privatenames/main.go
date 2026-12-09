@@ -70,6 +70,8 @@ type Env struct {
 	EvalSymlinks func(path string) (string, error)
 	// Clock times the wait for the ref lines on Stdin; nil is the real clock.
 	Clock stdinread.Clock
+	// Wait is the pause before the one retry of a busy bus status; nil sleeps for real.
+	Wait func(time.Duration)
 	// Container is whether this is a ccy container, where a list that cannot be built is fatal.
 	Container bool
 	// Context prints each finding's line too, with every term masked: for triage.
@@ -317,6 +319,13 @@ const PinnedName = "private-terms-pinned"
 // teamchatNoRuntimeExit is `teamchat status` outside a member session (exits.ExitNoRuntime).
 const teamchatNoRuntimeExit = 69
 
+// teamchatBusyExit is `teamchat status` while the link is busy: its exit table's "wait and try
+// once more" class (exits.ExitBusy).
+const teamchatBusyExit = 4
+
+// busyRetryWait is the pause before the one retry of a busy status.
+const busyRetryWait = 2 * time.Second
+
 // busNoTeamExit is the status `pingbus status` exits with in a session that is on no team: an
 // ordinary state, since a session need not be launched on one, and it has no team or member name
 // to report.
@@ -348,7 +357,7 @@ func (a app) busStatus() (busReport, error) {
 		{"teamchat", teamchatNoRuntimeExit, teamchatLines},
 	}
 	for _, c := range clients {
-		res, err := a.run(proc.Cmd{Argv: []string{c.name, "status"}, Dir: a.env.Cwd})
+		res, err := a.askStatus(c.name)
 		if errors.Is(err, exec.ErrNotFound) {
 			continue
 		}
@@ -365,11 +374,33 @@ func (a app) busStatus() (busReport, error) {
 			rep.status += lines
 			rep.session = true
 		case c.noTeam:
+		case teamchatBusyExit:
+			if c.name == "teamchat" {
+				return busReport{}, fmt.Errorf("%s status exited %d (busy, and still busy a moment later)", c.name, res.Code)
+			}
+			return busReport{}, fmt.Errorf("%s status exited %d", c.name, res.Code)
 		default:
 			return busReport{}, fmt.Errorf("%s status exited %d", c.name, res.Code)
 		}
 	}
 	return rep, nil
+}
+
+// askStatus runs one bus client's status. teamchat's busy answer (exit 4, its "wait and try once
+// more" class) is asked again once after busyRetryWait; every other answer is final, and still
+// busy then is the caller's failure, closed.
+func (a app) askStatus(name string) (proc.Result, error) {
+	cmd := proc.Cmd{Argv: []string{name, "status"}, Dir: a.env.Cwd}
+	res, err := a.run(cmd)
+	if err != nil || name != "teamchat" || res.Code != teamchatBusyExit {
+		return res, err
+	}
+	if a.env.Wait != nil {
+		a.env.Wait(busyRetryWait)
+	} else {
+		time.Sleep(busyRetryWait)
+	}
+	return a.run(cmd)
 }
 
 // teamchatRecord is the part of a `teamchat status` record that names a team or a member.
