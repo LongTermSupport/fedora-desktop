@@ -64,6 +64,15 @@
 # report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
 
+# Plan 00131 Phase 2 (no prompt beyond the run's one sudo priming): the clean-paste helper
+# changed in the repo and the deployed copy on this host is months old, which qa-deployed-drift
+# reports. The optional clean-paste play installs its dependencies, redeploys the helper and the
+# shortcut registrar to ~/.local, and reconciles the Ctrl+Alt+V GNOME shortcut. It ends itself on
+# a consumer install. changed-plays did not rerun it (a play with no ledger record is named,
+# never run), so it is queued by name. Report the PLAY RECAP line, then re-run
+# qa-deployed-drift on the host: it should exit 0.
+playbooks/imports/optional/common/play-clean-paste.yml
+
 # Plan 00254 Task 5.6 (no prompt beyond the run's one sudo priming). RUN ONLY on a desktop whose
 # host_vars lists teamchat_element_teams (the play fails without one). Only the Lightning part of
 # the teamchat (v2) client play runs. It places the team settings preset (Enter inserts a
