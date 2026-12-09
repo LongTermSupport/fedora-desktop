@@ -60,44 +60,6 @@ says = "every command and verb under cmd/ answers --help with its usage on stdou
 fix = "Make the command or verb named in the failure answer term.AsksHelp first, or list a new cmd/ directory in internal/helpcheck"
 command = ["go", "test", "./internal/helpcheck"]
 
-# teamchat's armed failpoints, and the crash scenarios they drive, exist only in the busfailpoints
-# build (Plan 00209 SPEC-n3 PT1, gap 9); the built-in tools never set the tag, so these stages
-# lint, vet, build and test that build.
-#
-# The five project stages below are `when = "full"`: they run in full runs only (qa-all, on every
-# protected-branch push in CI), never in a --changed run (qa-changed, locally and in CI's diff run).
-# No stage takes {files}, so in a --changed run each ran whole for any src-go change.
-[[stage]]
-name = "teamchat-failpoints-lint"
-phase = "detectors"
-when = "full"
-says = "golangci-lint over internal/teamchat built with -tags busfailpoints"
-fix = "Fix what golangci-lint reports in the busfailpoints build"
-command = ["golangci-lint", "run", "--allow-parallel-runners", "--build-tags", "busfailpoints", "./internal/teamchat/..."]
-
-[[stage]]
-name = "teamchat-failpoints-vet"
-phase = "detectors"
-when = "full"
-says = "go vet over internal/teamchat built with -tags busfailpoints"
-fix = "Fix what go vet reports in the busfailpoints build"
-command = ["go", "vet", "-tags", "busfailpoints", "./internal/teamchat/..."]
-
-[[stage]]
-name = "teamchat-failpoints-test"
-phase = "runners"
-when = "full"
-says = "go test -race over internal/teamchat built with -tags busfailpoints, the failpoint crash scenarios among them"
-fix = "Make the failing busfailpoints test pass"
-# -count=2 is the point of this stage, so it stays and the stage is full-only (go-qa-ci refuses a
-# stage running go test -count without `when = "full"`). It runs every test twice in one process,
-# so a test that adds to package state it does not restore (a registry, a flag, a sync.Once) fails
-# here, the build being a superset of the untagged one. With -count or -shuffle go caches no test
-# result (go help test), so this stage is never a cache hit. Without them it could be a
-# test cache hit in a diff run, but any teamchat change would rerun all of teamchat under -race,
-# the heaviest stage there is, and the untagged teamchat tests already run in diff mode.
-command = ["go", "test", "-race", "-shuffle=on", "-count=2", "-tags", "busfailpoints", "./internal/teamchat/..."]
-
 # The project rules (src-go/qa/rules) run through the analyzers stage over the untagged build only,
 # so a finding in a file that builds only under one of these tags would pass the gate. This stage
 # builds the driver once and runs it as go vet's tool over each (tag, packages) pair; a failing pair
@@ -106,16 +68,13 @@ command = ["go", "test", "-race", "-shuffle=on", "-count=2", "-tags", "busfailpo
 name = "project-rules-tagged"
 phase = "detectors"
 when = "full"
-says = "the project rules (qa/rules) over the busfailpoints, tuwunel, ccyteamstest, difftest and lxchost builds"
+says = "the project rules (qa/rules) over the ccyteamstest and difftest builds"
 fix = "Fix what the project rules report in the tagged build named above the finding"
 command = ["bash", "-c", '''
 set -uo pipefail
 pairs=(
-  "busfailpoints ./internal/teamchat/..."
-  "tuwunel ./internal/teamchat/..."
   "ccyteamstest ./internal/teams/..."
   "difftest ./cmd/claude-yolo/..."
-  "lxchost ./internal/teamchat/host/lxc/seatsoak/..."
 )
 d=$(mktemp -d) || exit 1
 trap 'rm -rf "$d"' EXIT
@@ -129,24 +88,3 @@ done
 exit "$status"
 ''']
 
-# The frozen in-tree teamchat and teamchat-admin, built static for each architecture of
-# vars/teamchat-arch.yml (Plan 00246 INSTALL-PATH.md, "No architecture lock"), while the built-in
-# build judges the host's own architecture alone. Nothing installs these builds: the host and the
-# ccy image take the pinned lts-agentic-teamchat release; this stage goes with the trees (Plan
-# 00270 Task 3.1). The loop's architectures are held equal to that table by
-# internal/teamchat/installplay.
-[[stage]]
-name = "teamchat-cross-build"
-phase = "detectors"
-when = "full"
-says = "teamchat and teamchat-admin built static for every architecture of vars/teamchat-arch.yml"
-fix = "Make the command build for the architecture named above the failure, or take the architecture out of vars/teamchat-arch.yml and this loop together"
-command = ["bash", "-c", '''
-set -euo pipefail
-for arch in amd64 arm64; do
-  for cmd in teamchat teamchat-admin; do
-    echo "cross build: linux/$arch $cmd" >&2
-    CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -buildvcs=false -o /dev/null "./cmd/$cmd"
-  done
-done
-''']

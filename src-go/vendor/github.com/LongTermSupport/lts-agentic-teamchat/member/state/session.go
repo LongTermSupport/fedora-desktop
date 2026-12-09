@@ -3,6 +3,7 @@ package state
 import (
 	"slices"
 
+	teamroles "github.com/LongTermSupport/lts-agentic-teamchat/internal/roles"
 	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 	"github.com/LongTermSupport/lts-agentic-teamchat/proto"
 )
@@ -147,7 +148,7 @@ func (s Session) check(c *rules) {
 	c.need(s.Told.Coordinators != nil, "told.coordinators is not a map")
 	for team, coordinator := range s.Told.Coordinators {
 		_, isHandle := proto.ParseHandle(coordinator)
-		c.need(s.Told.Roles[team] == proto.RoleWorker, "a told coordinator is not for a team told as a worker")
+		c.need(teamroles.IsWorker(s.Told.Roles[team]), "a told coordinator is not for a team told as a worker")
 		c.need(coordinator == "" || isHandle, "a told coordinator is not a handle or empty")
 	}
 	s.Told.checkNotKnown(c)

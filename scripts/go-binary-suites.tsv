@@ -9,7 +9,7 @@
 # A command no play deploys and no one runs by hand (a QA tool) lives under src-go/qa/cmd and has
 # no row. watchlist and go-import-rewrite are run from the checkout with go run and are not
 # deployed. The ccy image's
-# builder stage builds ccy-start-claude, pingbus-status-line and teamchat: a change to their
+# builder stage builds ccy-start-claude and pingbus-status-line (and takes teamchat from its pinned release): a change to their
 # closure runs the build-lock suite, which holds image-source-paths to it (issue 285) and builds
 # them from that list alone; their Go oracles run in the Go gate as for any src-go/ change.
 ccc	qa-go
@@ -55,9 +55,6 @@ ssh-with-key	qa-go
 scp-with-key	qa-go
 ssh-copy-id-with-key	qa-go
 container-images	scripts/test-ccy-image-build-lock.bash
-teamchat-admin	qa-go
-teamchat-loadgen	qa-go
-teamchat	scripts/test-ccy-image-build-lock.bash
 release-plan	qa-go
 tls-trust-check	qa-go
 update-only	qa-go

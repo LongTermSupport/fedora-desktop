@@ -1,0 +1,3 @@
+ok  	github.com/LongTermSupport/fedora-desktop/src-go/internal/ftpcamera	0.262s
+done test=0
+done vet=0

@@ -18,10 +18,10 @@ import (
 const FieldTeam = keyTeam
 
 // gatedFields are the security fields of AG1, in the order AG3 lists their differences.
-var gatedFields = []string{keyHumans, keyCoordinator, keyDuties, keyNetworks, keyURL, keyTrust, keyLXCMembers}
+var gatedFields = []string{keyHumans, keyCoordinator, keyDuties, keyNetworks, keyURL, keyTrust, keyLXCMembers, keyPolicy}
 
-// approvedRequired are the gated fields every `approved.json` holds; `duties` is optional there,
-// so a file written before it existed reads as approving none.
+// approvedRequired are the gated fields every `approved.json` holds; `duties` and `policy` are
+// optional there, so a file written before they existed reads as approving none.
 var approvedRequired = []string{keyHumans, keyCoordinator, keyNetworks, keyURL, keyTrust, keyLXCMembers}
 
 // none is a difference's side that has no value (AG3).
@@ -94,6 +94,8 @@ type Gated struct {
 	Coordinator string
 	// Duties are the declared duty overrides (PROPOSAL-seat-kinds.md OD3), nil for none.
 	Duties map[string]duty.Duty
+	// Policy is the declared policy (Plan 00003), the zero value for none.
+	Policy Policy
 	// Networks are the declared networks (X1), not the effective set.
 	Networks []string
 	// URL is the resolved URL (n2b-D2).
@@ -106,6 +108,7 @@ type Gated struct {
 func (in Input) Gated() Gated {
 	g := Gated{
 		Humans: sorted(in.Team.Humans), Coordinator: in.Team.Coordinator, Duties: maps.Clone(in.Team.Duties),
+		Policy:   in.Team.Policy.clone(),
 		Networks: sorted(in.Team.Networks),
 		URL:      in.Team.URL, Trust: in.Team.Trust,
 	}
@@ -132,6 +135,7 @@ func (g Gated) clone() Gated {
 	g.Humans, g.Networks = slices.Clone(g.Humans), slices.Clone(g.Networks)
 	g.LXC = slices.Clone(g.LXC)
 	g.Duties = maps.Clone(g.Duties)
+	g.Policy = g.Policy.clone()
 	return g
 }
 
@@ -168,6 +172,8 @@ func (g Gated) scalar(field string) string {
 		return g.Coordinator
 	case keyURL:
 		return g.URL
+	case keyPolicy:
+		return g.Policy.text()
 	}
 	return string(g.Trust.Encode().Compact())
 }
@@ -330,6 +336,8 @@ func applyChange(approved *Gated, ch Change) (Gated, error) {
 		g.Coordinator, err = changeCoordinator(g.Coordinator, ch)
 	case keyDuties:
 		g.Duties, err = changeDuties(g.Duties, g.Coordinator, ch)
+	case keyPolicy:
+		g.Policy, err = changePolicy(g.Policy, g.Humans, ch)
 	case keyURL:
 		g.URL, err = changeScalar(g.URL, ch, validURL)
 	case keyTrust:
@@ -458,6 +466,9 @@ func (g Gated) value() proto.Value {
 	if len(g.Duties) > 0 {
 		members = append(members, proto.M(keyDuties, dutiesValue(g.Duties)))
 	}
+	if !g.Policy.IsZero() {
+		members = append(members, proto.M(keyPolicy, g.Policy.value()))
+	}
 	return proto.Obj(append(members,
 		proto.M(keyNetworks, strArray(g.Networks)), proto.M(keyURL, proto.Str(g.URL)), proto.M(keyTrust, g.Trust.Encode()),
 		proto.M(keyLXCMembers, proto.Arr(lxc...)))...)
@@ -508,7 +519,7 @@ func parseApprovedObject(raw string) (Gated, error) {
 
 // readGated reads the `approved` object by the declaration's value rules.
 func readGated(n node) (Gated, error) {
-	f, err := n.object(approvedRequired, keyDuties)
+	f, err := n.object(approvedRequired, keyDuties, keyPolicy)
 	if err != nil {
 		return Gated{}, err
 	}
@@ -528,6 +539,11 @@ func readGated(n node) (Gated, error) {
 	}
 	if err = checkDuties(g.Coordinator, g.Duties, f); err != nil {
 		return Gated{}, err
+	}
+	if f.has(keyPolicy) {
+		if g.Policy, err = f.at(keyPolicy).policy(g.Humans); err != nil {
+			return Gated{}, err
+		}
 	}
 	if g.Networks, err = f.at(keyNetworks).networks(); err != nil {
 		return Gated{}, err
