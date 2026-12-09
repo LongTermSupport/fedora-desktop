@@ -365,6 +365,39 @@ func TestAContainerWithNoBusClientNeedsABusNameOrAPin(t *testing.T) {
 	}
 }
 
+// A container whose checkout has no pinned list scans against the session's own bus names alone,
+// so it says so on every run, naming the file and the play that writes it; nothing else changes
+// (exit status, findings). A pinned list, a run outside a container and refresh stay quiet.
+func TestAContainerWithNoPinnedListWarnsNamingThePlay(t *testing.T) {
+	stagedAnswer := map[string]proc.Result{stagedKey: {Stdout: "+++ b/x\n"}}
+	stored := files{listFile: SourceTeam + "\tquillworks\n"}
+	r := newRig(true, stagedAnswer, stored, "")
+	if code := r.run("staged"); code != ExitOK {
+		t.Fatalf("a warning must not change the verdict: exit %d: %s", code, r.text())
+	}
+	for _, want := range []string{"WARNING", PinnedName, "play-git-hooks-security.yml"} {
+		if !strings.Contains(r.errOut.String(), want) {
+			t.Fatalf("the warning lacks %q: %s", want, r.errOut.String())
+		}
+	}
+	quiet := map[string]*rig{}
+	pinned := newRig(true, stagedAnswer, files{listFile: stored[listFile], pinnedFile: "quillworks\n"}, "")
+	quiet["a pinned list"] = &pinned
+	outside := newRig(false, stagedAnswer, stored, "")
+	quiet["outside a container"] = &outside
+	for name, q := range quiet {
+		q.run("staged")
+		if strings.Contains(q.errOut.String(), "WARNING") {
+			t.Fatalf("%s must not warn: %s", name, q.errOut.String())
+		}
+	}
+	refresh := newRig(true, stagedAnswer, stored, "")
+	refresh.run("refresh")
+	if strings.Contains(refresh.errOut.String(), "WARNING") {
+		t.Fatalf("refresh must not warn: %s", refresh.errOut.String())
+	}
+}
+
 func TestContainerWithAFailingBusIsAHardFailure(t *testing.T) {
 	r := newRig(true, map[string]proc.Result{"pingbus status": {Code: 1}}, files{}, "")
 	if code := r.run("staged"); code != ExitCannotRun || !strings.Contains(r.text(), "pingbus status exited 1") {
