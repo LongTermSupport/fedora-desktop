@@ -1,0 +1,17 @@
+{
+  "doc": "The launcher agent-bus-lightning apply writes for each team (L8, L16), diagnostics off and on. One table read by src-go/internal/lightning/lightning_test.go (TestL16TheLaunchersAreTheSharedTable, which runs apply and compares) and Plan 00254's test_acceptance_lightning.py (which compares the acceptance check's exec_line), so the acceptance cannot re-derive the Exec line by hand and drift from the command. {home} is the desktop user's home; launcher is the launcher's path under it.",
+  "teams": [
+    {
+      "team": "team-a",
+      "diagnostics": false,
+      "launcher": ".local/share/applications/agent-bus-team-a-lightning.desktop",
+      "exec": "Exec=flatpak run --command=env org.lightning_matrix.Lightning XDG_DATA_HOME={home}/.var/app/org.lightning_matrix.Lightning/teams/team-a/data XDG_CONFIG_HOME={home}/.var/app/org.lightning_matrix.Lightning/teams/team-a/config XDG_CACHE_HOME={home}/.var/app/org.lightning_matrix.Lightning/teams/team-a/cache SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt SSL_CERT_DIR={home}/.var/app/org.lightning_matrix.Lightning/teamchat-ca LIGHTNING_NOTIFICATION_DESKTOP_ENTRY=agent-bus-team-a-lightning LIGHTNING_NOTIFICATION_APP_NAME=team-a LIGHTNING_SETTINGS_PRESET={home}/.var/app/org.lightning_matrix.Lightning/lightning-team-preset.ini lightning-matrix"
+    },
+    {
+      "team": "team-b",
+      "diagnostics": true,
+      "launcher": ".local/share/applications/agent-bus-team-b-lightning.desktop",
+      "exec": "Exec=flatpak run --command=env org.lightning_matrix.Lightning XDG_DATA_HOME={home}/.var/app/org.lightning_matrix.Lightning/teams/team-b/data XDG_CONFIG_HOME={home}/.var/app/org.lightning_matrix.Lightning/teams/team-b/config XDG_CACHE_HOME={home}/.var/app/org.lightning_matrix.Lightning/teams/team-b/cache SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt SSL_CERT_DIR={home}/.var/app/org.lightning_matrix.Lightning/teamchat-ca LIGHTNING_NOTIFICATION_DESKTOP_ENTRY=agent-bus-team-b-lightning LIGHTNING_NOTIFICATION_APP_NAME=team-b LIGHTNING_SETTINGS_PRESET={home}/.var/app/org.lightning_matrix.Lightning/lightning-team-preset.ini LIGHTNING_SCROLL_MEMORY_TRACE=1 LIGHTNING_SYNC_TRACE=100 LIGHTNING_GUI_STALL_TRACE=1000 lightning-matrix --log-file {home}/.var/app/org.lightning_matrix.Lightning/teams/team-b/cache/lightning-diagnostic.log"
+    }
+  ]
+}
