@@ -80,6 +80,7 @@ RUN set -eu; \
     git -C /teamchat archive -o /tmp/kit.tar FETCH_HEAD plugin; \
     mkdir -p /out/optional/teamchat/bin; \
     tar -xf /tmp/kit.tar -C /out/optional/teamchat --strip-components=1; \
+    chmod -R u=rwX,go=rX /out/optional/teamchat; \
     install -m 0755 /tmp/teamchat /out/optional/teamchat/bin/teamchat; \
     got="$(/out/optional/teamchat/bin/teamchat --version)"; \
     if [ "${got}" != "${version} ${digest}" ]; then \
@@ -135,7 +136,7 @@ ARG DOCKERFILE_HASH="unknown"
 # ⚠️  THIS VALUE MUST MATCH REQUIRED_CONTAINER_VERSION in claude-yolo script!
 #     If they don't match, users get infinite rebuild loops.
 #     Update BOTH files together: this label AND the script variable.
-LABEL claude-yolo-version="2.84.710"
+LABEL claude-yolo-version="2.84.711"
 LABEL description="Claude Code YOLO Mode - Isolated container for dangerously-skip-permissions"
 # NOTE: the claude-yolo-dockerfile-hash LABEL is set at the END of the final `full` stage
 # (PERF-02) so a Dockerfile edit — which changes DOCKERFILE_HASH — only invalidates that
@@ -637,11 +638,16 @@ COPY skills/browsing/ /opt/claude-yolo/skills/browsing/
 # linked onto PATH here: the launcher links /usr/local/bin/teamchat for a session that is a v2
 # member. The build fails unless the kit's binary runs and prints its source digest.
 # The context's optional/ holds the repository's files; the builder's are copied in beside them.
+# teamchat refuses a group- or other-writable settings.json at seat start (exit 78), and `git
+# archive` leaves its entries 0664/0775, so the builder sets the kit's modes and this RUN fails
+# the build on any group- or other-writable file in a tree a check reads by mode.
 COPY optional/ /opt/claude-yolo/optional/
 COPY --from=ccy-builder /out/optional/ /opt/claude-yolo/optional/
 RUN chmod 755 /opt/claude-yolo/optional/child-claude/bin/ccy-claude \
     && if [ -e /opt/claude-yolo/optional/agent-bus ]; then echo "the build context's optional/ holds the removed v1 kit (agent-bus/): run play-claude-yolo.yml, which removes it" >&2; exit 1; fi \
     && chmod 755 /opt/claude-yolo/optional/teamchat/bin/teamchat \
+    && writable="$(find /opt/claude-yolo/optional -perm /022)" \
+    && if [ -n "${writable}" ]; then printf 'group- or other-writable in the image, which teamchat refuses:\n%s\n' "${writable}" >&2; exit 1; fi \
     && /opt/claude-yolo/optional/teamchat/bin/teamchat version >/dev/null
 
 # Supervisor plugins (hooks-daemon plugin API). Staged here, outside the project bind mount, as
@@ -652,6 +658,8 @@ COPY supervisor-plugins/ /opt/claude-yolo/supervisor-plugins/
 RUN chown -R root:root /opt/claude-yolo/supervisor-plugins \
     && chmod 755 /opt/claude-yolo/supervisor-plugins \
     && chmod 644 /opt/claude-yolo/supervisor-plugins/ccy_lifecycle.py \
+    && writable="$(find /opt/claude-yolo/supervisor-plugins -perm /022)" \
+    && if [ -n "${writable}" ]; then printf 'group- or other-writable in the image, which the supervisor refuses:\n%s\n' "${writable}" >&2; exit 1; fi \
     && python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' \
         /opt/claude-yolo/supervisor-plugins/ccy_lifecycle.py
 
