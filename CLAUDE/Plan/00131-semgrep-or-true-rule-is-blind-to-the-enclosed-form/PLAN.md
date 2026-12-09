@@ -1,6 +1,6 @@
 # Plan 00131: the `|| true` rule is blind to the enclosed form
 
-**Status**: In Progress (the rule and every site it finds are fixed, `rclone-cache-warm:103` included; the host run of `play-clean-paste.yml`, `qa-all` and `qa-reviewer` remain)
+**Status**: In Progress (the rule and every site it finds are fixed, `rclone-cache-warm` included; the host run of `play-clean-paste.yml`, `qa-all` and `qa-reviewer` remain)
 **Created**: 2026-09-16
 **Owner**: joseph
 **Priority**: Medium
@@ -67,7 +67,8 @@ the list, since the files have moved since.
   fix.)
 - ~~**Task 2.2**~~ (removed, not done): `files/home/.local/bin/nord` is gone; Plan 00192
   ported it to Go, `src-go/internal/nord`, with no shell left to fix.
-- [x] ✅ **Task 2.3**: `rclone-cache-warm` (71, 103). Line 103 was `pgrep ... || mount_pids=""`,
+- [x] ✅ **Task 2.3**: `rclone-cache-warm` (lines 71 and 103 when found; 73 and 105 now, after
+  the comment this fix added). Line 103 was `pgrep ... || mount_pids=""`,
   which treated every pgrep failure as "no mounts" (pgrep exit 1 is the answer, exit 2 or more
   is a fault). Fixed with no growth, so no owner decision was needed: it is now
   `mount_pids=$(pgrep -f '[r]clone mount') || [[ $? -eq 1 ]]`, which keeps exit 1 as "no
