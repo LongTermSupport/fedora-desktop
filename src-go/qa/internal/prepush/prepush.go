@@ -10,7 +10,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/stdinread"
+	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
 )
 
 // ZeroID is the all-zero object id: a local one is a deletion, a remote one a ref the remote

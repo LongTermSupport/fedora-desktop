@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/testchild"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/testchild"
 )
 
 func TestOSRunsACommandAndSplitsTheStreams(t *testing.T) {

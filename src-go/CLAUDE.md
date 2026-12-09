@@ -776,7 +776,7 @@ with a protected line's tip; in a merge, its parent on a protected line of
 `--protected-tip` serves `scripts/qa-ccy-merge-commits.bash`, CI's judgement of merge commits). The
 rule is [ContainerRules.md](../CLAUDE/ContainerRules.md#ccy-version-bump-requirement).
 
-The kit's `testkit/testchild` (and its QA-module twin `qa/internal/testchild`) is how a test reads the
+The kit's `testkit/testchild` is how a test reads the
 stderr of a child that is its own test binary: without the `program not built with -cover` line
 a `-cover` build with no instrumented package writes (rule `project_self_child_stderr`).
 

@@ -2124,7 +2124,7 @@ open file's own `Stat()`.
 means there, as [QA.md](QA.md#walk-opens-non-regular-file) says: skip it where a stray entry is
 not this code's business, refuse it naming the path where every entry should have been a file.
 Under `/proc` too: the check costs nothing and the rule cannot tell `/proc` from any other tree.
-A test plants a pipe with `internal/fifotest` (`qa/internal/fifotest` in the `qa` module), whose
+A test plants a pipe with the kit's `testkit/fifotest` (both modules), whose
 writer releases a reader at once, so a regression fails the test instead of hanging it.
 
 - Red, fixture: `testdata/src/fix/internal/badwalk` (`TestWalkOpen`): each walk source and
@@ -2238,7 +2238,7 @@ a change to `internal/teamchat/reexec`. Both passed every `qa-all`.
 whose last selector is `Stderr`, or `string(...)` of one.
 
 **How to fix a violation.** Read the stderr through `testchild.Stderr` (the kit module's
-`testkit/testchild`, `github.com/LongTermSupport/lts-agentic-go-kit`; the QA module's twin is `qa/internal/testchild`), which takes out that whole line and nothing
+`testkit/testchild`, `github.com/LongTermSupport/lts-agentic-go-kit`, required by both modules), which takes out that whole line and nothing
 else.
 
 - Red, fixtures: `testdata/src/fix/internal/selfchild` (`os.Executable`; a field, `string(...)`
@@ -3799,8 +3799,8 @@ function under another name a finding, and the sweep found no read the narrower 
   kind: piped machine input read through `stdinread.Read` with the 60 s bound (teamchat's text
   verbs, guest facts and bundles, `place-issued`, element, the admin requests and declarations,
   lightning, the launcher's `--secret-screen` through `stdinread.Copy`, which streams, and in the
-  `qa` module git's pre-push input and the branch-delete list through the twin
-  `qa/internal/stdinread`); Claude Code's hook and status-line payloads with the notice alone;
+  `qa` module git's pre-push input and the branch-delete list through the same kit
+  `stdinread`); Claude Code's hook and status-line payloads with the notice alone;
   every person's answer through `ui.Lines` (ccc, cc-project-dir, ftp-camera, the Enter that
   clears a secret screen, `--build-lock`); stdin handed on renamed to `stdin` with its callee's
   read through a seam (guest, `placeissued.Place`, `teams/find`, `reexec`); and the ctrl+z
