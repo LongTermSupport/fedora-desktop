@@ -48,9 +48,10 @@ mapped user of a rootless podman container.
 | Rootless networking       | `pasta` (or `slirp4netns`, which also needs `/dev/net/tun`), and `netavark` for named networks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | the session container's network                                                                         |
 | Lingering                 | `loginctl enable-linger` for the agent user, set by the seat's play                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | the user manager, tmux and the restore unit must run with nobody logged in                              |
 
-How our LXC plays would set it (none of this exists yet: `play-lxc-install-config.yml` is the
-only LXC play and it writes no nesting include): the host-side LXC play would write the
-nesting keys and the device rule into the seat's config; the seat's provisioning (the agent-bus install path)
+How our LXC plays would set it (none of this exists yet: three LXC plays exist,
+`play-lxc-install-config.yml`, `play-lxcfreeze.yml` and `play-docker-in-lxc-support.yml`, and
+none writes a nesting include): the host-side LXC config play would write the
+`nesting.conf` include and the device rule into the seat's config; the seat's provisioning (the agent-bus install path)
 creates the subuid and subgid range, installs the inventory, and enables lingering. Every
 step is a play task; none is a manual change in a running container.
 
