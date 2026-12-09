@@ -40,15 +40,15 @@ func (d Declaration) Inputs() []Input {
 }
 
 // RemoteInputs are the present teams served on another machine that hold a Remote LXC member,
-// each with those members, in declaration order. The team carries its id and state alone: this
-// machine installs nothing for it, so it has no install fields and no approval.
+// each with those members, in declaration order. The team carries its id, state, coordinator and
+// duties alone: this machine installs nothing for it, so it has no install fields and no approval.
 func (d Declaration) RemoteInputs() []Input {
 	var out []Input
 	for _, s := range d.Served {
 		if s.State != StatePresent {
 			continue
 		}
-		in := Input{Team: Team{ID: s.ID, State: StatePresent}}
+		in := Input{Team: Team{ID: s.ID, State: StatePresent, Coordinator: s.Coordinator, Duties: s.Duties}}
 		for _, m := range d.LXC {
 			if m.Remote && m.Team == s.ID {
 				in.LXC = append(in.LXC, m)

@@ -52,6 +52,9 @@ func syncFilter(r Roster, a Anchors, limit int64, questionsReady bool) Value {
 	if readsQuestions(r, a.Self) && questionsReady {
 		rooms = append(rooms, Str(r.Rooms.Questions))
 	}
+	if liaison, ok := r.Liaison(); ok && liaison == a.Self && questionsReady {
+		rooms = append(rooms, Str(r.Rooms.Reports))
+	}
 	none := Obj(M("types", Arr()))
 	return Obj(
 		M("account_data", none),

@@ -1,6 +1,6 @@
 # Plan 00270: go repo split
 
-**Status**: In Progress (Phase 1 bar the dormant v1 rows, which move with ccy; Phase 2: the kit's trees are deleted, on F44 at `d7c487b70`; Phase 3: src-go and the ccy image take teamchat from lts-agentic-teamchat `v0.1.12`, and teamchat's in-tree code is deleted from F44 (`9cdb5b413`, #604); Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers)
+**Status**: In Progress (Phase 1 bar the dormant v1 rows, which move with ccy; Phase 2: the kit's trees are deleted, on F44 at `d7c487b70`; Phase 3: src-go and the ccy image take teamchat from lts-agentic-teamchat `v0.1.14`, and teamchat's in-tree code is deleted from F44 (`9cdb5b413`, #604); Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: Medium

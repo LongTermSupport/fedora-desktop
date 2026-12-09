@@ -653,29 +653,31 @@ func decodeSent(content Value, keys []string) (Content, error) {
 // the content goes as it was, its plain body complete, rather than being refused for it.
 func formatted(content Value) Value { return formattedAfter(content, "") }
 
-// pilled is formatted with a pill, the link a Matrix client draws as a mention, at the head of the
-// HTML for each human of the team record among mentioned, so a client highlights the post whatever
-// its text says. An id that is no human of the record gets none, and a post that mentions no
-// human (a note, a close, a report) is as formatted makes it. The plain body is never changed.
+// pilled is formatted with a pill, the link a Matrix client draws as a mention, on a last line of
+// the HTML for each human of the team record among mentioned, so a client highlights the post
+// whatever its text says. It goes last, never first: a client titles a thread by the first line,
+// so a mention up front would title every thread with the human's name (issue 54). An id that is
+// no human of the record gets none, and a post that mentions no human (a note, a close, a
+// report) is as formatted makes it. The plain body is never changed.
 func (c Composer) pilled(content Value, mentioned []string) Value {
-	var lead strings.Builder
+	var tail strings.Builder
 	for _, id := range sortedStrs(mentioned) {
 		name, ok := Localpart(id, c.Server)
 		if !ok || !c.Roster.IsHuman(id) {
 			continue
 		}
-		lead.WriteString(`<a href="https://matrix.to/#/` + html.EscapeString(id) + `">` + html.EscapeString(name) + `</a> `)
+		tail.WriteString(`<br><a href="https://matrix.to/#/` + html.EscapeString(id) + `">` + html.EscapeString(name) + `</a>`)
 	}
-	return formattedAfter(content, lead.String())
+	return formattedAfter(content, tail.String())
 }
 
-// formattedAfter is formatted with lead, HTML, ahead of the body's own.
-func formattedAfter(content Value, lead string) Value {
+// formattedAfter is formatted with tail, HTML, after the body's own.
+func formattedAfter(content Value, tail string) Value {
 	members := make([]Member, 0, len(content.Members())+2)
 	for _, m := range content.Members() {
 		members = append(members, m)
 		if m.Key == "body" {
-			members = append(members, M(keyFormat, Str(richtext.Format)), M(keyFormattedBody, Str(lead+richtext.HTML(m.Val.Str()))))
+			members = append(members, M(keyFormat, Str(richtext.Format)), M(keyFormattedBody, Str(richtext.HTML(m.Val.Str())+tail)))
 		}
 	}
 	if with := Obj(members...); with.Size() <= MaxContent {

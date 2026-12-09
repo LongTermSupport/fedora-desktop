@@ -2,7 +2,7 @@
 # play-teamchat.yml installs, teamchat and teamchat-admin for each architecture, and the release
 # the ccy image's member kit is taken from (its Dockerfile's builder stage reads this file, which
 # tasks/claude-yolo-image.yml copies into the build context, so a change here is an image change).
-# @see https://github.com/LongTermSupport/lts-agentic-teamchat/releases/tag/v0.1.12
+# @see https://github.com/LongTermSupport/lts-agentic-teamchat/releases/tag/v0.1.14
 #
 # The play and the image download each binary for the target's architecture and refuse it unless
 # its sha256 is the one below; these reviewed pins are the integrity proof, so nothing about trust
@@ -14,10 +14,10 @@
 # bump changes every line below. The play reads this file as YAML on the controller; the image
 # reads its `key: value` lines with awk.
 # Tracked by scripts/check-pinned-versions.bash through vars/version-pins.yml.
-teamchat_version: v0.1.12
-teamchat_source_digest: 6962cc1d839519ed28bc071821c713d6e96e96da
+teamchat_version: v0.1.14
+teamchat_source_digest: 936303d351a054d7036c40b61d975c85c133ed19
 teamchat_sha256:
-  teamchat-admin-linux-amd64: c98d9197b80bae48388fd89863c955b379f739448d069e6e13045768b780549a
-  teamchat-admin-linux-arm64: 10e6dfc9de2d75bd643444629565e05d6698264822c331291349646fe8b5d090
-  teamchat-linux-amd64: 80aceaa108d78f6f31895afe12de5fe2875784249d3c3dcea8c7e09fa01cb4d6
-  teamchat-linux-arm64: f315c7fc60fb65dc52e2657861b71e88544db8cf89440406f9e4c72ea93d9346
+  teamchat-admin-linux-amd64: 29de782eb56b88364013c6cbeba716d3e987aa1d54f90e86e6fb8dff2341dc95
+  teamchat-admin-linux-arm64: b9966ef50bd9a1381091d23fdf3c4e674acc18dee6d5abbacfb4beebb1a2dd24
+  teamchat-linux-amd64: c4d259e302172d10207f2883740ef3594846cbf41574a3e6cf26f7ef6894b369
+  teamchat-linux-arm64: 1239f7d497ce83e090060b294c1b82192eaf6d46ca24842e4db25d5e967f4447

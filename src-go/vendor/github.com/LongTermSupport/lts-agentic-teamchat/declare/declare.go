@@ -140,6 +140,10 @@ type ServedTeam struct {
 	ID    paths.TeamID
 	State State
 	Route string
+	// Coordinator and Duties are the team's, as a local entry declares them, so a seat of it
+	// here keeps the duty its own machine gave it; empty and nil when the entry declares none.
+	Coordinator string
+	Duties      map[string]duty.Duty
 }
 
 // LXCMember is one teamchat_lxc_members entry.
@@ -325,15 +329,16 @@ func claimID(item node, id string, ids map[string]bool) error {
 	return nil
 }
 
-// readServed reads an entry with served_by: team, state and the route, nothing else, since this
-// machine installs nothing for it (SPEC-seat-add S9).
+// readServed reads an entry with served_by: team, state and the route, and the optional
+// coordinator and duties its seats' copies carry, as a local entry declares them; nothing else,
+// since this machine installs nothing for it (SPEC-seat-add S9).
 func readServed(n node) (ServedTeam, error) {
 	for _, m := range n.v.Members() {
-		if m.Key != keyTeam && m.Key != keyState && m.Key != keyServedBy {
+		if !slices.Contains(servedKeys, m.Key) {
 			return ServedTeam{}, n.key(m.Key).fail("is an install field, which a team served elsewhere (served_by) does not take")
 		}
 	}
-	f, err := n.object([]string{keyTeam, keyState, keyServedBy})
+	f, err := n.object(servedKeys[:3], keyCoordinator, keyDuties)
 	if err != nil {
 		return ServedTeam{}, err
 	}
@@ -347,8 +352,24 @@ func readServed(n node) (ServedTeam, error) {
 	if s.Route, err = f.at(keyServedBy).checked(ValidRoute, "is not an ssh host alias: 1-64 of [A-Za-z0-9._-], not starting with -"); err != nil {
 		return ServedTeam{}, err
 	}
+	if f.has(keyCoordinator) {
+		if s.Coordinator, err = f.at(keyCoordinator).coordinator(); err != nil {
+			return ServedTeam{}, err
+		}
+	}
+	if f.has(keyDuties) {
+		if s.Duties, err = f.at(keyDuties).duties(); err != nil {
+			return ServedTeam{}, err
+		}
+	}
+	if err := checkDuties(s.Coordinator, s.Duties, f); err != nil {
+		return ServedTeam{}, err
+	}
 	return s, nil
 }
+
+// servedKeys are the keys an entry with served_by may carry.
+var servedKeys = []string{keyTeam, keyState, keyServedBy, keyCoordinator, keyDuties}
 
 // ValidRoute is a served_by value: one ssh host alias token that ssh can never read as an option.
 func ValidRoute(s string) bool {
