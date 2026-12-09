@@ -44,8 +44,8 @@ that it did not fix. This plan holds them. Each task names where in Plan 00228 i
   `Exec` and `Terminal`); `docs/installation.md` names it. Built, not yet seen working: still
   to prove are that GNOME accepts the entry (`desktop-file-validate`), that it launches, and
   whether the terminal stays open after `run.bash` ends (`consumer/app.go` exits with no
-  pause). Also open: the developer guest does not check the entry is absent, and nothing
-  removes it if a box changes audience. The live check is the next `desktop-consumer-install`
+  pause). A non-consumer run now removes the entry (so an audience change
+  cleans up); still open: no developer-guest check proves it is absent. The live check is the next `desktop-consumer-install`
   run on the host.
 - [ ] ⬜ **Task 1.2**: A consumer box becoming a developer one (Plan 00228 Decision 6(a)). The
   decision says it is "supported by re-running with the developer flag", but no such flag

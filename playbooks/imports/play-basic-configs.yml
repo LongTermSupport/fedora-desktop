@@ -405,6 +405,12 @@
           Keywords=update;upgrade;fedora-desktop;
       when: install_audience == 'consumer'
 
+    - name: Remove the Update fedora-desktop App Grid Entry Unless This Is a Consumer Box
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/share/applications/update-fedora-desktop.desktop"
+        state: absent
+      when: install_audience != 'consumer'
+
     - name: Deploy shutdown-with-update script
       ansible.builtin.copy:
         src: "{{ root_dir }}/files/usr/local/bin/shutdown-with-update"
