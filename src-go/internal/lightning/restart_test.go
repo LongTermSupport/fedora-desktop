@@ -807,8 +807,11 @@ func TestL29AnInstanceWithNoSandboxInfoIsSkewed(t *testing.T) {
 func TestL29SkewTakesACommitAlone(t *testing.T) {
 	r := newRestartWorld(t)
 	for _, args := range [][]string{
-		{"skew"}, {"skew", "--commit"}, {"skew", "--commit", "abc"},
-		{"skew", "--record", r.record()}, {"skew", "--commit", installed, "--record", r.record()},
+		{"skew"},
+		{"skew", "--commit"},
+		{"skew", "--commit", "abc"},
+		{"skew", "--record", r.record()},
+		{"skew", "--commit", installed, "--record", r.record()},
 	} {
 		if res := r.args(args...); res.code != term.ExitUsage {
 			t.Errorf("%q: %+v", args, res)
