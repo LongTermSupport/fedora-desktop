@@ -8,6 +8,9 @@ import (
 // timelineLimit is B 2.6 step 03's page size (A 6.10).
 const timelineLimit = 100
 
+// TypingType is the ephemeral event the sync filter asks for: the users typing in a room.
+const TypingType = "m.typing"
+
 var (
 	// StateTypes are the trust types of A 6.5, which the state section keeps (with
 	// `lazy_load_members` off this member's own `m.room.member` always comes), and main's two
@@ -22,7 +25,8 @@ var (
 
 // SyncFilter is this member's sync filter (A 6.10): main for a worker or the probe, main and
 // questions for the non-parked coordinator whose questions room is ready (QS3, n3f G5);
-// presence of the team's humans and members only; no ephemeral or account data.
+// presence of the team's humans and members only; ephemeral m.typing alone (a human typing holds
+// their delivery, Plan 00008); no account data.
 func SyncFilter(r Roster, a Anchors, questionsReady bool) Value {
 	return syncFilter(r, a, timelineLimit, questionsReady)
 }
@@ -47,7 +51,7 @@ func syncFilter(r Roster, a Anchors, limit int64, questionsReady bool) Value {
 			M("rooms", Arr(rooms...)),
 			M("timeline", Obj(M("types", strArray(TimelineTypes)), M("limit", Int(limit)))),
 			M("state", Obj(M("types", strArray(StateTypes)), M("lazy_load_members", Bool(false)))),
-			M("ephemeral", none),
+			M("ephemeral", Obj(M("types", Arr(Str(TypingType))))),
 			M("account_data", none),
 		)),
 	)

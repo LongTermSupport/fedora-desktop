@@ -188,7 +188,7 @@ func (s *Seats) NewSession(ctx context.Context, snap *board.Snapshot, team strin
 		s.Kit.Term.PrintError(err.Error())
 		return flow.Refused, flow.Leave(term.ExitFailure)
 	}
-	if state != systemd.HomeserverUp {
+	if state != systemd.StateUp {
 		return s.Kit.Refuse(ctx, team+"'s homeserver is not up, so no session can join it.")
 	}
 	seats, unreadable, err := s.Bus.SeatList(ctx, top)

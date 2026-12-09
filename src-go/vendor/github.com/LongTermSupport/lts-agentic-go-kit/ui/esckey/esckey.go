@@ -3,7 +3,7 @@
 // after it, and an Esc with the key after it in that wait or in one read (tmux, at its
 // default escape-time, writes both at once) arrives as that key with Alt: Esc then Down is
 // alt+down. A screen that cancels on Esc cancels on these too, or the Esc is lost
-// (project_esc_joined, CLAUDE/GoProjectRules.md).
+// (an Esc followed at once by a letter reaches a terminal as one alt+letter chord).
 package esckey
 
 import tea "charm.land/bubbletea/v2"

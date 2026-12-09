@@ -8,7 +8,7 @@ charm.land/bubbletea/v2
 # charm.land/lipgloss/v2 v2.0.6
 ## explicit; go 1.25.0
 charm.land/lipgloss/v2
-# github.com/LongTermSupport/lts-agentic-go-kit v0.1.0
+# github.com/LongTermSupport/lts-agentic-go-kit v0.4.0
 ## explicit; go 1.26.0
 github.com/LongTermSupport/lts-agentic-go-kit/clock
 github.com/LongTermSupport/lts-agentic-go-kit/duration
@@ -33,7 +33,7 @@ github.com/LongTermSupport/lts-agentic-go-kit/ttyecho
 github.com/LongTermSupport/lts-agentic-go-kit/ui
 github.com/LongTermSupport/lts-agentic-go-kit/ui/esckey
 github.com/LongTermSupport/lts-agentic-go-kit/ui/pathinput
-# github.com/LongTermSupport/lts-agentic-teamchat v0.1.4
+# github.com/LongTermSupport/lts-agentic-teamchat v0.1.10
 ## explicit; go 1.26.0
 github.com/LongTermSupport/lts-agentic-teamchat/declare
 github.com/LongTermSupport/lts-agentic-teamchat/declare/hostvars
@@ -57,9 +57,11 @@ github.com/LongTermSupport/lts-agentic-teamchat/internal/member/lock
 github.com/LongTermSupport/lts-agentic-teamchat/internal/member/records
 github.com/LongTermSupport/lts-agentic-teamchat/internal/member/versiontag
 github.com/LongTermSupport/lts-agentic-teamchat/internal/member/wire
+github.com/LongTermSupport/lts-agentic-teamchat/internal/modelladder
 github.com/LongTermSupport/lts-agentic-teamchat/internal/notice
 github.com/LongTermSupport/lts-agentic-teamchat/internal/pki
 github.com/LongTermSupport/lts-agentic-teamchat/internal/richtext
+github.com/LongTermSupport/lts-agentic-teamchat/internal/roles
 github.com/LongTermSupport/lts-agentic-teamchat/internal/rooms
 github.com/LongTermSupport/lts-agentic-teamchat/internal/teamlock
 github.com/LongTermSupport/lts-agentic-teamchat/internal/tlsterm

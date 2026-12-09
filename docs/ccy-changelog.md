@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.714 — container 2.84.711
+
+- **A Lightning team's diagnostics default on again** (#604). src-go moves to
+  `lts-agentic-teamchat` v0.1.10, whose declaration reader reads a Lightning team with no
+  `lightning_diagnostics` key as on; a test through the vendored reader holds that. The release
+  requires `lts-agentic-go-kit` v0.4.0, so the kit moves with it and the callers follow its
+  rename of `systemd.HomeserverUp` to `systemd.StateUp`. The image's member-kit pin
+  (`teamchat-release.pin`) is unchanged.
+
 ## 3.124.713 — container 2.84.710
 
 - **New and restarted teamchat seats start again.** The image's teamchat kit came out of

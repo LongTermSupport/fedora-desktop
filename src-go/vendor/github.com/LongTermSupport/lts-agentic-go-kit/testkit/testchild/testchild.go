@@ -6,12 +6,8 @@
 // hooks and no meta-data, and every process of it writes "program not built with -cover" on
 // stderr as it starts, whatever it is run as and whether or not GOCOVERDIR is set. qa-changed runs
 // go-qa in diff mode, whose -coverpkg is the changed packages only, so a test that requires such
-// a child's stderr to be empty fails there and passes in every full run (issue #155). The rule
-// project_self_child_stderr (CLAUDE/GoProjectRules.md) flags a test that compares such a stderr
-// with "" as it stands.
-//
-// The QA module (src-go/qa) cannot import this package and has its own twin,
-// qa/internal/testchild.
+// a child's stderr to be empty fails there and passes in every full run. A test that compares such a stderr
+// with "" as it stands is therefore wrong; read it through this package.
 package testchild
 
 import "strings"

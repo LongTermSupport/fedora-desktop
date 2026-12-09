@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/lts-agentic-teamchat/declare"
+	teamroles "github.com/LongTermSupport/lts-agentic-teamchat/internal/roles"
 	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 	"github.com/LongTermSupport/lts-agentic-teamchat/proto"
 	"github.com/LongTermSupport/lts-agentic-teamchat/state"
@@ -681,10 +682,7 @@ func (r *run) deactivate(ctx context.Context, p *Pending) error {
 func (r *run) memberNotice(ctx context.Context, p *Pending) error {
 	switch p.Op {
 	case OpMemberAdd, OpMemberReturn:
-		role := proto.RoleWorker
-		if p.Handle == r.files.roster.Coordinator {
-			role = proto.RoleCoordinator
-		}
+		role := teamroles.ForSeat(p.Handle == r.files.roster.Coordinator)
 		return r.notice(ctx, p, proto.EventAdded, p.Handle, role)
 	case OpMemberPark:
 		return r.notice(ctx, p, proto.EventParked, p.Handle, "")
@@ -782,9 +780,6 @@ func (r *run) finishRole(ctx context.Context, p *Pending) error {
 	if err := r.converge(ctx, p.Step); err != nil {
 		return err
 	}
-	role := proto.RoleWorker
-	if parts[1] == RolePromoted {
-		role = proto.RoleCoordinator
-	}
+	role := teamroles.ForSeat(parts[1] == RolePromoted)
 	return r.notice(ctx, p, proto.EventRole, parts[2], role)
 }
