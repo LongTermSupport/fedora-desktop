@@ -359,7 +359,7 @@
           - wget
           - git
           - openssh-clients
-          # ccy-network-policy holds each session's network policy in an nft table
+          # _ccy-network-policy holds each session's network policy in an nft table
           - nftables
 
     - name: Check if Claude Code is Already Installed
@@ -744,8 +744,9 @@
     # for the token it is about to start on and for each row of its token chooser, and refuses
     # a token whose 5-hour or 7-day usage is used up. A Go binary (the release's cmd/ccy-token-usable)
     # installed like ccy-sessions; it reads usage as `ccy --token-usage` does, so it
-    # needs the curl this play installs. Installed under the name the release's libs call
-    # (the pin's ccy_lib_commands; _ccy-token-usable from v0.1.6).
+    # needs the curl this play installs. Only programs call it, so it is installed under the
+    # name the release's libs call (the pin's ccy_lib_commands; _ccy-token-usable from v0.1.6,
+    # Plan 00286, src-go/command-classes.tsv): ccy-<Tab> offers only what a person types.
     - name: Install the ccy-token-usable Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
       vars:
@@ -761,8 +762,9 @@
     # checkout's policy file allows them, and ccy --connect and --disconnect refresh it. A Go
     # binary (the release's cmd/ccy-network-policy) installed like ccy-sessions; it needs
     # the nftables this play installs, and without nft a session runs unprotected and is told.
-    # Installed under the name the release's libs call (the pin's ccy_lib_commands;
-    # _ccy-network-policy from v0.1.6).
+    # Only programs call it, so it is installed under the name the release's libs call (the
+    # pin's ccy_lib_commands; _ccy-network-policy from v0.1.6, Plan 00286 Task 2.5); the one
+    # question a person asked of it, where the policy file is, is `ccy --network-policy-file`.
     - name: Install the ccy-network-policy Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
       vars:
@@ -774,8 +776,10 @@
         - launchers
 
     # A command the libs call by another name (_ccy-* from v0.1.6) leaves its old copy under the
-    # release name behind; nothing calls it, so it goes in the same run. A command the libs call
-    # by its own name (ccy-sessions, ccy-teams) is not in ccy_lib_commands or maps to itself.
+    # release name behind; its callers are the libs this same run deploys, so no forwarding shim
+    # is kept (Plan 00286 decision Q4) and the old copy goes now. A session running under the old
+    # name keeps running: the binary is already loaded. A command the libs call by its own name
+    # (ccy-sessions, ccy-teams) is not in ccy_lib_commands or maps to itself.
     - name: Remove the Old Name of a ccy Command the Libs Call by Another Name
       ansible.builtin.file:
         path: "/home/{{ user_login }}/.local/bin/{{ item.key }}"

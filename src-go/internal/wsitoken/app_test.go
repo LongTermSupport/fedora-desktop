@@ -57,7 +57,7 @@ func (k *kit) token(file, value string) string {
 }
 
 func (k *kit) setting(key, value string) {
-	k.run.On([]string{filepath.Join(k.bin, "wsi-setting"), key}, execx.Result{Stdout: []byte(value + "\n")})
+	k.run.On([]string{filepath.Join(k.bin, "_wsi-setting"), key}, execx.Result{Stdout: []byte(value + "\n")})
 }
 
 func (k *kit) auto(on bool) {
@@ -148,10 +148,10 @@ func unavailableToken(name, reason string) string {
 
 func TestK1AnUnreadableAutoSettingFailsBeforeAnyTokenIsRead(t *testing.T) {
 	k := newKit(t)
-	k.run.On([]string{filepath.Join(k.bin, "wsi-setting"), "claude-token-auto"}, execx.Result{ExitCode: 1})
+	k.run.On([]string{filepath.Join(k.bin, "_wsi-setting"), "claude-token-auto"}, execx.Result{ExitCode: 1})
 	k.want(k.exec(), term.ExitFailure, "")
-	k.wantStderr("wsi-claude-token: cannot read the claude-token-auto setting (" +
-		filepath.Join(k.bin, "wsi-setting") + " exited 1; re-run play-speech-to-text.yml)")
+	k.wantStderr("_wsi-claude-token: cannot read the claude-token-auto setting (" +
+		filepath.Join(k.bin, "_wsi-setting") + " exited 1; re-run play-speech-to-text.yml)")
 }
 
 func TestK1AnAutoSettingThatIsNotABooleanFails(t *testing.T) {
@@ -174,9 +174,9 @@ func TestK2AnEmptyNamedTokenIsTheDesktopLogin(t *testing.T) {
 func TestK2AnUnreadableNamedTokenSettingFails(t *testing.T) {
 	k := newKit(t)
 	k.auto(false)
-	k.run.On([]string{filepath.Join(k.bin, "wsi-setting"), "claude-token"}, execx.Result{ExitCode: 1})
+	k.run.On([]string{filepath.Join(k.bin, "_wsi-setting"), "claude-token"}, execx.Result{ExitCode: 1})
 	k.want(k.exec(), term.ExitFailure, "")
-	k.wantStderr("cannot read the claude-token setting (" + filepath.Join(k.bin, "wsi-setting") +
+	k.wantStderr("cannot read the claude-token setting (" + filepath.Join(k.bin, "_wsi-setting") +
 		" exited 1; re-run play-speech-to-text.yml)")
 }
 
@@ -397,7 +397,7 @@ func TestK7NoTokenWithRoomFailsNamingEachAndRaisesTheWarning(t *testing.T) {
 		"hour: 5-hour 101.5% (resets Fri 16 Oct 14:00), 7-day 40%",
 		"gone: unavailable (token expired on 2026-10-01; renew: ccy --update-token=gone)",
 	}
-	k.wantStderr("wsi-claude-token: no Claude token has allowance left: " + strings.Join(lines, "; "))
+	k.wantStderr("_wsi-claude-token: no Claude token has allowance left: " + strings.Join(lines, "; "))
 	got, ok := k.warning()
 	if !ok || got != "No Claude token has allowance left\n"+strings.Join(lines, "\n")+"\n" {
 		t.Fatalf("warning file %q (present %v)", got, ok)
@@ -434,8 +434,8 @@ func TestK7NoTokensAtAllSaysWhyCcyGave(t *testing.T) {
 func TestK8AnyArgumentIsAUsageError(t *testing.T) {
 	k := newKit(t)
 	k.want(k.exec("--debug"), term.ExitUsage, "")
-	k.wantStderr("wsi-claude-token: unknown argument: --debug")
-	k.wantStderr("usage: wsi-claude-token")
+	k.wantStderr("_wsi-claude-token: unknown argument: --debug")
+	k.wantStderr("usage: _wsi-claude-token")
 	if len(k.run.Calls()) != 0 {
 		t.Fatalf("ran %v on a usage error", k.run.Calls())
 	}
@@ -443,7 +443,7 @@ func TestK8AnyArgumentIsAUsageError(t *testing.T) {
 
 func TestK8HelpIsTheUsageOnStdout(t *testing.T) {
 	k := newKit(t)
-	if code := k.exec("--help"); code != term.ExitOK || !strings.HasPrefix(k.out.String(), "usage: wsi-claude-token") {
+	if code := k.exec("--help"); code != term.ExitOK || !strings.HasPrefix(k.out.String(), "usage: _wsi-claude-token") {
 		t.Fatalf("exit %d stdout %q", code, k.out.String())
 	}
 }

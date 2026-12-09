@@ -2,6 +2,7 @@ package ansible
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io/fs"
 	"regexp"
@@ -11,6 +12,8 @@ import (
 
 	"go.yaml.in/yaml/v3"
 	"mvdan.cc/sh/v3/syntax"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/commandclass"
 )
 
 // The shell-snapshot-dropped-name rule (CLAUDE/QA.md, "shell-snapshot-dropped-name"). Claude
@@ -27,7 +30,8 @@ import (
 // block, a copy's content, or the file a copy or template names as src under {{ root_dir }},
 // with literal loop items put in place. The text is parsed as bash with each Jinja tag made
 // neutral ({{ ... }} a word, {% ... %} and {# ... #} nothing). In each function whose own name
-// the snapshot keeps, it reports a command named with a single leading underscore, and a read of
+// the snapshot keeps, it reports a command named with a single leading underscore (unless
+// src-go/command-classes.tsv installs a program of that name on the host's PATH), and a read of
 // a variable the include assigns outside every function and does not export, unless the function
 // assigns or declares that name itself. A source that cannot be read or parsed is reported: an
 // include the rule cannot judge is not clean.
@@ -60,7 +64,11 @@ type includeText struct {
 // "<rel>:<line>: <rule>: <why>", in file then line order, each once. A file the YAML library
 // cannot parse is skipped: command-always-changed reports it.
 func snapshotDroppedNames(fsys fs.FS, sources []yamlSource) []string {
+	commands, tableFail := hostCommands(fsys)
 	var findings []string
+	if tableFail != "" {
+		findings = append(findings, tableFail)
+	}
 	var parsed []parsedInclude
 	globals := map[string]bool{}
 	for _, inc := range allIncludes(fsys, sources) {
@@ -75,7 +83,7 @@ func snapshotDroppedNames(fsys fs.FS, sources []yamlSource) []string {
 		parsed = append(parsed, p)
 	}
 	for _, p := range parsed {
-		findings = append(findings, judgeInclude(p, globals)...)
+		findings = append(findings, judgeInclude(p, globals, commands)...)
 	}
 	var out []string
 	seen := map[string]bool{}
@@ -86,6 +94,30 @@ func snapshotDroppedNames(fsys fs.FS, sources []yamlSource) []string {
 		}
 	}
 	return out
+}
+
+// hostCommands is the name of every command the class table installs on the host's PATH:
+// a `_<family>-` program there is found on PATH, not among the snapshot's functions. A tree
+// without the table (a fixture) has none; a table that does not parse is a finding.
+func hostCommands(fsys fs.FS) (map[string]bool, string) {
+	names := map[string]bool{}
+	body, err := fs.ReadFile(fsys, commandclass.TablePath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return names, ""
+	}
+	if err != nil {
+		return names, ruleHead(commandclass.TablePath) + "cannot read the class table: " + err.Error()
+	}
+	rows, err := commandclass.Parse(string(body))
+	if err != nil {
+		return names, ruleHead(commandclass.TablePath) + "cannot parse the class table: " + err.Error()
+	}
+	for _, r := range rows {
+		if !strings.HasPrefix(r.Path, commandclass.ImagePrefix) && commandclass.OnPath(r.Path) {
+			names[r.Name()] = true
+		}
+	}
+	return names, ""
 }
 
 // allIncludes is every shell include the tasks of the files write, in file then task order.
@@ -200,13 +232,13 @@ func parseInclude(inc includeText) (parsedInclude, string) {
 
 // judgeInclude says what in one include fails after the snapshot replays it. globals is every
 // unexported global the includes set, since every include is sourced into the same shell.
-func judgeInclude(p parsedInclude, globals map[string]bool) []string {
+func judgeInclude(p parsedInclude, globals, commands map[string]bool) []string {
 	var found []string
 	for _, fn := range p.funcs {
 		if droppedFunction.MatchString(fn.Name.Value) {
 			continue
 		}
-		for _, d := range droppedUses(fn, globals) {
+		for _, d := range droppedUses(fn, globals, commands) {
 			found = append(found, ruleHead(p.inc.rel+":"+strconv.Itoa(p.inc.first+d.line-1))+d.why)
 		}
 	}
@@ -303,7 +335,7 @@ type droppedUse struct {
 }
 
 // droppedUses is every call of a dropped function and read of a dropped global in a function.
-func droppedUses(fn *syntax.FuncDecl, globals map[string]bool) []droppedUse {
+func droppedUses(fn *syntax.FuncDecl, globals, commands map[string]bool) []droppedUse {
 	own := map[string]bool{}
 	syntax.Walk(fn.Body, func(node syntax.Node) bool {
 		switch n := node.(type) {
@@ -322,7 +354,7 @@ func droppedUses(fn *syntax.FuncDecl, globals map[string]bool) []droppedUse {
 		switch n := node.(type) {
 		case *syntax.CallExpr:
 			if len(n.Args) > 0 {
-				if cmd := n.Args[0].Lit(); droppedFunction.MatchString(cmd) {
+				if cmd := n.Args[0].Lit(); droppedFunction.MatchString(cmd) && !commands[cmd] {
 					uses = append(uses, droppedUse{line: int(n.Args[0].Pos().Line()), why: fmt.Sprintf(
 						"%s calls %s, a single-underscore function, which Claude Code's shell snapshot leaves out, so %s fails "+
 							"there; inline it, or rename it with no leading single underscore (a double underscore is kept)", name, cmd, name)})

@@ -1,5 +1,5 @@
 #!/bin/bash
-# A ccy session's network policy (Plan 00232): the Go command ccy-network-policy holds it
+# A ccy session's network policy (Plan 00232): the Go command _ccy-network-policy holds it
 # (internal/netpolicy, installed by play-claude-yolo.yml into ~/.local/bin). The launch runs the
 # session's container through it (ccy_agent_container, lib/agent-choice.bash), and --connect and
 # --disconnect refresh every live session's allow sets after changing its networks; --connect
@@ -12,11 +12,11 @@
 # ccy_network_policy <args...> — the command, or 1 naming the play when it is not installed (the
 # launch's own 127 would read as the container's).
 ccy_network_policy() {
-    command -v ccy-network-policy >/dev/null || {
-        print_error "ccy-network-policy is not installed, so ccy cannot hold the session's network policy: run play-claude-yolo.yml"
+    command -v _ccy-network-policy >/dev/null || {
+        print_error "_ccy-network-policy is not installed, so ccy cannot hold the session's network policy: run play-claude-yolo.yml"
         return 1
     }
-    ccy-network-policy "$@"
+    _ccy-network-policy "$@"
 }
 
 # ccy_network_policy_launch <engine run args...> — the engine's run under the session's policy;

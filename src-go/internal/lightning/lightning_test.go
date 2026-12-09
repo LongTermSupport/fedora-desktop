@@ -547,6 +547,38 @@ func TestL16TheLaunchersAreTheSharedTable(t *testing.T) {
 	}
 }
 
+// TestL20TheSharedDefaultsAreWhatApplyTakes holds team-defaults.json, the one home of the
+// defaults both plays merge into a Lightning team that names neither key (and Plan 00254's
+// acceptance re-applies): apply takes a bare team with them merged in as a traced team with
+// that tripwire armed, so a default the writer would refuse cannot ship.
+func TestL20TheSharedDefaultsAreWhatApplyTakes(t *testing.T) {
+	data, err := os.ReadFile("team-defaults.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var defaults struct {
+		Diagnostics bool `json:"lightning_diagnostics"`
+		Tripwire    struct {
+			Trip string `json:"trip"`
+			Max  string `json:"max"`
+		} `json:"lightning_tripwire"`
+	}
+	if err = json.Unmarshal(data, &defaults); err != nil {
+		t.Fatal(err)
+	}
+	if !defaults.Diagnostics {
+		t.Fatal("team-defaults.json: diagnostics are on by default (Plan 00268, issue 541)")
+	}
+	w := newWorld(t)
+	file := filepath.Join(w.team("team-a"), watch.TripwireName)
+	if r := w.apply(list(trippedTeam("team-a", defaults.Tripwire.Trip, defaults.Tripwire.Max))); r.code != term.ExitOK {
+		t.Fatalf("%+v", r)
+	}
+	if !exists(file) {
+		t.Fatalf("no tripwire armed at %s", file)
+	}
+}
+
 // trippedTeam is a traced lightning team with a memory tripwire (Plan 00268 Task 1.8).
 func trippedTeam(team, trip, maxSize string) string {
 	return `{"team": "` + team + `", "base_url": "` + baseURL + `", "client": "lightning", "lightning_diagnostics": true, ` +

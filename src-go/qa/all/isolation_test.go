@@ -22,18 +22,18 @@ func lastEnv(env []string, key string) (string, bool) {
 }
 
 // installedCopyWorld is the real table over a machine like the host that found the class: an
-// installed ccy-token-usable on PATH beside a third-party tool. It answers the world and that
+// installed ccy-token-usable, under its old and its installed name, on PATH beside a third-party tool. It answers the world and that
 // PATH directory.
 func installedCopyWorld(t *testing.T) (*world, string) {
 	t.Helper()
 	w := newRealWorld(t)
 	installed := t.TempDir()
-	for _, name := range []string{"ccy-token-usable", "semgrep"} {
+	for _, name := range []string{"ccy-token-usable", "_ccy-token-usable", "semgrep"} {
 		if err := os.WriteFile(filepath.Join(installed, name), []byte("#!/bin/sh\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for path, body := range map[string]string{"scripts/go-binary-suites.tsv": "ccy-token-usable\tqa-go\n", "files/home/.local/bin/tool-x": ""} {
+	for path, body := range map[string]string{"scripts/go-binary-suites.tsv": "ccy-token-usable\tqa-go\n", "files/home/.local/bin/tool-x": "", "src-go/command-classes.tsv": "~/.local/bin/_ccy-token-usable\tMACHINE\tccy\t-\t-\n"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(w.root, path)), 0o750); err != nil {
 			t.Fatal(err)
 		}

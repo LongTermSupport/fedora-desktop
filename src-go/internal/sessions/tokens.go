@@ -18,7 +18,7 @@ import (
 
 // TokenReader is how a ccy record's --token is judged (fedora-desktop#283): the file a launch
 // would start on, found as the launcher finds it, and that file's usage, read with the launch's
-// own reader (ccylaunch.Front.TokenUsability, which ccy-token-usable runs).
+// own reader (ccylaunch.Front.TokenUsability, which _ccy-token-usable runs).
 type TokenReader interface {
 	// LaunchFile is the token file a launch given --token token starts on, and false when there
 	// is none.

@@ -84,6 +84,7 @@ var commands = map[string]command{
 	"teamchat-lightning":     {verbs: lightning.V2HelpVerbs()},
 	"teamchat-loadgen":       {verbs: loadgen.HelpVerbs()},
 	"tls-trust-check":        {},
+	"update-only":            {},
 	"vault-list":             {verbs: vaultlist.HelpVerbs()},
 	"vmtest":                 {verbs: vmtest.HelpVerbs()},
 	"watchlist":              {verbs: watchlist.HelpVerbs()},

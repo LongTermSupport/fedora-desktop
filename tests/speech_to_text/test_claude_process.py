@@ -1,10 +1,10 @@
-"""wsi-claude-process fails loudly, and runs as the token wsi-claude-token names (Plans 00148, 00208).
+"""_wsi-claude-process fails loudly, and runs as the token _wsi-claude-token names (Plans 00148, 00208).
 
 Ctrl+Insert pasted raw transcripts for a whole session: claude answered "Not logged in"
 (cc parks the desktop login while a named-token session runs), and the script printed
 its input as if it were Claude's output and exited 0, so every caller reported success.
 
-The real script is run from a temporary bin directory, beside a stub wsi-claude-token
+The real script is run from a temporary bin directory, beside a stub _wsi-claude-token
 (which chooses the account; its own tests are src-go/internal/wsitoken's) and a stub
 claude (which records the token it was given), with HOME pointing at a temporary tree.
 
@@ -23,7 +23,7 @@ import unittest
 # STT_TEST_BIN points at another copy of the scripts, e.g. an older revision, for a
 # control run that must fail (as in stt_stubs.py)
 SCRIPT = pathlib.Path(os.environ.get(
-    "STT_TEST_BIN", pathlib.Path(__file__).resolve().parents[2] / "files/home/.local/bin")) / "wsi-claude-process"
+    "STT_TEST_BIN", pathlib.Path(__file__).resolve().parents[2] / "files/home/.local/bin")) / "_wsi-claude-process"
 TOKEN = "sk-ant-oat01-" + "x" * 95
 
 # Stands in for cc-claude, which checks the approval of what claude loads from its working
@@ -50,8 +50,8 @@ class ClaudeProcessTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.home)
         self.bin = self.home / "bin"
         self.bin.mkdir()
-        shutil.copy(SCRIPT, self.bin / "wsi-claude-process")
-        (self.bin / "wsi-claude-process").chmod(0o755)
+        shutil.copy(SCRIPT, self.bin / "_wsi-claude-process")
+        (self.bin / "_wsi-claude-process").chmod(0o755)
         # cc-claude is taken from its own folder (WSI_CC_CLAUDE_DIR, /var/local/claude-code on
         # a host), never from PATH, so a host's real one cannot stand in for this stub
         self.cc_dir = self.home / "claude-code"
@@ -66,11 +66,11 @@ class ClaudeProcessTest(unittest.TestCase):
         (self.home / ".local/share/speech-to-text").mkdir(parents=True)
 
     def chooser(self, token_file="", fail="", seconds=0):
-        """The stub wsi-claude-token: takes `seconds`, then prints token_file, or fails
+        """The stub _wsi-claude-token: takes `seconds`, then prints token_file, or fails
         saying `fail`."""
-        stub = self.bin / "wsi-claude-token"
+        stub = self.bin / "_wsi-claude-token"
         if fail:
-            stub.write_text(f"#!/bin/bash\necho 'wsi-claude-token: {fail}' >&2\nexit 1\n")
+            stub.write_text(f"#!/bin/bash\necho '_wsi-claude-token: {fail}' >&2\nexit 1\n")
         else:
             # No sleep at all for 0: the stub answers at once
             pause = f"sleep {seconds}\n" if seconds else ""
@@ -93,7 +93,7 @@ class ClaudeProcessTest(unittest.TestCase):
                "STUB_CLAUDE_MODE": mode, "WSI_CC_CLAUDE_DIR": str(self.cc_dir)}
         if budget is not None:
             env["WSI_CLAUDE_TIMEOUT_SECONDS"] = str(budget)
-        return subprocess.run([str(self.bin / "wsi-claude-process"), *args, "raw words"],
+        return subprocess.run([str(self.bin / "_wsi-claude-process"), *args, "raw words"],
                               capture_output=True, text=True, env=env, timeout=30, check=False)
 
     def saw_token(self):
@@ -160,7 +160,7 @@ class ClaudeProcessTest(unittest.TestCase):
         self.chooser(fail="no Claude token has allowance left: work: 5-hour 3%, 7-day 100%")
         result = self.run_script()
         self.assertEqual((result.returncode, result.stdout), (1, ""))
-        self.assertEqual(result.stderr.strip(), "wsi-claude-process: no Claude token has allowance "
+        self.assertEqual(result.stderr.strip(), "_wsi-claude-process: no Claude token has allowance "
                          "left: work: 5-hour 3%, 7-day 100%")
         self.assertFalse((self.home / "claude-saw-token").exists())
 
@@ -185,7 +185,7 @@ class ClaudeProcessTest(unittest.TestCase):
             with self.subTest(value=value):
                 result = self.run_script(budget=value)
                 self.assertEqual((result.returncode, result.stdout), (1, ""))
-                self.assertEqual(result.stderr.strip(), "wsi-claude-process: WSI_CLAUDE_TIMEOUT_SECONDS "
+                self.assertEqual(result.stderr.strip(), "_wsi-claude-process: WSI_CLAUDE_TIMEOUT_SECONDS "
                                  f"must be a whole number of seconds from 1 to 170, not '{value}'")
                 self.assertFalse((self.home / "claude-saw-token").exists())
 

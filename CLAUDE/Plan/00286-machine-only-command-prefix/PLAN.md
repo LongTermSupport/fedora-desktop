@@ -1,6 +1,6 @@
 # Plan 00286: machine only command prefix
 
-**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/96; a fresh plan is made there
+**Status**: In Progress
 **Created**: 2026-12-03
 **Owner**: dev
 **Priority**: Medium
@@ -83,8 +83,8 @@ to run `ccy-network-policy where`.
   `_`, so `./...`, `go vet`, golangci-lint and `internal/helpcheck` would silently skip a
   `src-go/cmd/_ccy-token-usable`. Plan 00280's failover tool needs the same care. The `_` name
   exists only at install time. It is set by `go_command_dest` in `tasks/build-go-command.yml`,
-  by the `-o` of the image's Go builder (Dockerfile, for `ccy-start-claude`), and by
-  `tasks/teamchat-build-go-commands.yml`. Each rename also sweeps the tests that assert a dest
+  and by the image's Dockerfile `COPY` (for `ccy-start-claude`; the builder's `-o` keeps the
+  source name). Each rename also sweeps the tests that assert a dest
   string or `go_command_name == basename(dest)`, for example `chatclientinfo/hole_test.go`.
 
 - **`--help` test:** `internal/helpcheck` keys on `src-go/cmd` directory names, so a rename
@@ -121,18 +121,22 @@ to run `ccy-network-policy where`.
 - **Hazard:** machine-only commands crowd a person's tab completion, and there is no record of
   who calls what, so a rename or removal breaks a caller that nobody knew about.
 
-- **Detector:** a repository QA gate in `src-go/qa`. It reads one declared table (command,
-  install location, family, class, exemption reason, and for a templated install the play and
-  task) and compares it with the installs it can find:
+- **Detector (as built, Task 1.2):** a repository QA gate in `src-go/qa/commandclass`. It
+  reads one declared table, `src-go/command-classes.tsv` (install path, class, family,
+  exemption reason, runtime linker), and compares it with the installs it can find:
 
-  - `go_command_dest` and the teamchat build task;
-  - `copy`, `template`, `get_url` and `file: state: link` tasks into a PATH directory;
-  - Dockerfile `COPY`, `RUN` redirects and `ln -s` into a PATH directory.
+  - `go_command_dest`;
+  - `copy`, `template`, `get_url`, `unarchive` and `file: state: link` tasks into a PATH
+    directory, with the file's and the task's `vars` and literal loops resolved;
+  - Dockerfile `COPY`, `install`, redirects, `ln -s` and `tar -C` into a PATH directory.
 
-  It fails when an install is missing from the table, and when a MACHINE row installs onto
-  PATH under a name without `_`. A dest built from a variable or a loop item cannot be
-  resolved statically, so it must match a table row that names its play and task, or the gate
-  fails. Names linked at run time by programs (`ccystart`'s `pingbus` and `teamchat` links,
+  It fails when an install is missing from the table, when a row names no install found, and
+  when a MACHINE row installs onto PATH under a name without `_<family>-`. A name it cannot
+  resolve (a loop over a variable, a variable an including play passes) is matched by its
+  template text. A dest whose directory is itself a template cannot be placed: it is counted
+  in the `COVERAGE` line and left to Task 3.2. `shell:` and `command:` tasks are not read
+  (the v1 `agent-bus-install` links that way and goes with Plan 00282); the `COVERAGE` line
+  says so. Names linked at run time by programs (`ccystart`'s `pingbus` and `teamchat` links,
   `entrypoint.sh`'s `ccy-claude`) are rows the gate cannot discover. The table marks them, and
   Task 3.2 checks them. The gate prints `COVERAGE: n of m` rows matched to an install it found.
   Whether a command is "only called by programs" cannot be decided mechanically, so a person
@@ -181,17 +185,40 @@ to run `ccy-network-policy where`.
 
 ### Phase 0: decisions
 
-- [ ] ⬜ **Task 0.1**: Owner answers Q1 to Q5. Record the answers here and in #484.
+- [x] ✅ **Task 0.1**: Owner answers Q1 to Q5. Record the answers here and in #484.
+  "Decided by the coordinator on the plan's recommendation, 8 Dec; the owner was told and may
+  reverse any": each question takes its option (a), because it follows from the owner's own
+  words.
+
+  - Q1 (a): only executables in PATH directories take the prefix.
+  - Q2 (a): `_<family>-` (`_ccy-`, `_wsi-`, ...), `_fd-` for helpers with no family.
+  - Q3 (a): BOTH commands keep their human names; a lone human diagnostic verb moves to the
+    human command later (Task 2.5).
+  - Q4 (a): a forwarding shim for one release only for names whose callers a play run cannot
+    refresh; every other old name is removed in the same run.
+  - Q5 (a): a command an agent types from instructions or `--help` is HUMAN.
+
+  #484 now lives at lts-agentic-ccy#96 (moved with the ccy extraction); the answers are
+  recorded there as a comment.
 
 ### Phase 1: the class table and its detector
 
-- [ ] ⬜ **Task 1.1**: Write the class table from [inventory.md](inventory.md). Settle the
+- [x] ✅ **Task 1.1**: Write the class table from [inventory.md](inventory.md). Settle the
   uncertain rows with evidence: `clean-paste`, `git-account-helper`, `wsi-resolve-model`, and
   `faster-whisper-transcribe`, whose doc tells a person to run it by hand. Add the installs
   the inventory missed: `gnome-shell-extension-installer` and the image's `yq`.
-- [ ] ⬜ **Task 1.2**: Write the gate test first, then prove the gate red on today's tree. The
+  Done: `src-go/command-classes.tsv`, PATH installs only (Q1). Settled: `clean-paste` MACHINE
+  (a keybinding runs it, no doc tells a person to type it), `git-account-helper` MACHINE
+  (generated shell functions call it), `wsi-resolve-model` MACHINE (the docs describe it, none
+  tells a person to run it), `faster-whisper-transcribe` BOTH (docs/features/speech-to-text.md
+  "when you run that script by hand"); its `.py` stays MACHINE. Also added: `ouch`, the three
+  QA tools `play-python.yml` unpacks, and the runtime links `ccy-claude` and the image's
+  `teamchat`. The v1 `pingbus-status-line` image link is already gone (Plan 00282).
+- [x] ✅ **Task 1.2**: Write the gate test first, then prove the gate red on today's tree. The
   convention and the gate's entry go in `CLAUDE/QA.md`, pointed to from the bash-scripts and
   Ansible rules. The gate is not blocking yet.
+  Done: `scripts/qa-command-class.bash` (Go `src-go/qa/commandclass`). Red on the tree before
+  the sweep: 24 findings, every one an unprefixed MACHINE command on PATH, `COVERAGE: 104 of 104`. A dest whose directory is a template is not placed; Task 3.2's triage covers that.
 
 ### Phase 2: the sweep, one family per commit
 
@@ -205,21 +232,69 @@ Each rename covers:
 Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` through this plan's
 `deploy.bash`.
 
-- [ ] ⬜ **Task 2.1**: ccy image: `ccy-start-claude`. This changes the image, so the commit
+- [x] ✅ **Task 2.1**: ccy image: `ccy-start-claude`. This changes the image, so the commit
   takes the ccy and container version bumps.
-- [ ] ⬜ **Task 2.2**: git and ssh: `git-fetch-age`, `git-prompt-fetch`, `gh-print-auth-url`,
+  Done with Task 3.1's rename of `ccy-token-usable` (the ccy family together, ccy 3.124.712,
+  container 2.84.709): the image installs `/usr/local/bin/_ccy-start-claude`, which
+  `entrypoint.sh` execs; the builder's `go build -o` and `src-go/cmd/ccy-start-claude` keep
+  their names. No shim: entrypoint and command are in the same image. The host run is the
+  `changed-plays` entry of `meta-deploy.list` (play-claude-yolo.yml); the image rebuilds on
+  the next ccy launch, as for every container version bump.
+- [x] ✅ **Task 2.2**: git and ssh: `git-fetch-age`, `git-prompt-fetch`, `gh-print-auth-url`,
   `bash-history-rank`, `git-account-helper` (if MACHINE).
-- [ ] ⬜ **Task 2.3**: wsi: the wsi helpers, and `faster-whisper-transcribe` if it is MACHINE.
-- [ ] ⬜ **Task 2.4**: other: `vmtest-bridge-watcher`, `abrt-prune-stale.bash`,
+  Done: `_git-fetch-age`, `_git-prompt-fetch`, `_gh-print-auth-url` (family `gh`, the command
+  it serves), `_bash-history-rank` (family `bash`) and `_git-account-helper`. Every one has a
+  caller in open shells, so each old name is a forwarding shim (a two-line `copy` that execs the
+  new path), listed in the class table with its reason. The shims print nothing: the PS1 runs
+  `git-fetch-age` with the terminal as its stderr, so a notice would print at every prompt.
+  The sweep met two QA faults, fixed first: the bash-limits ratchet read a renamed allowlisted
+  file as a new entry, and `shell-snapshot-dropped-name` took a `_` PATH command for a function.
+- [x] ✅ **Task 2.3**: wsi: the wsi helpers, and `faster-whisper-transcribe` if it is MACHINE.
+  Done: `_wsi-article`, `_wsi-article-window`, `_wsi-claude-process`, `_wsi-claude-token`,
+  `_wsi-lower-media-volume`, `_wsi-postprocess`, `_wsi-resolve-model`, `_wsi-setting`,
+  `_wsi-stop-grace`, `_wsi-stream-server` and `_wsi-faster-whisper-transcribe.py` (the BOTH
+  wrapper `faster-whisper-transcribe` keeps its name and calls it): sources and dests renamed
+  together, every caller (the extension, `wsi`, `wsi-stream`, `stt`, the sibling lookups, the
+  tests, docs and the allowlist row), usage lines and error prefixes. The Go source directories
+  keep their names. The four names the loaded extension calls (`wsi-article-window`,
+  `wsi-lower-media-volume`, `wsi-postprocess`, `wsi-resolve-model`) stay one release as
+  forwarding shims; the other seven old names are removed in the same run, since every caller
+  is deployed by it. The server restart handler still matches the old name, so a server
+  started before the run is stopped.
+- [x] ✅ **Task 2.4**: other: `vmtest-bridge-watcher`, `abrt-prune-stale.bash`,
   `lxc-docker-user-iptables-reconcile.bash`, `manage-kernel-versions.py`,
   `ssh-suspend-guard`, `clean-paste` (if MACHINE).
-- [ ] ⬜ **Task 2.5**: BOTH splits, as Q3 decides (first `ccy-network-policy where`).
+  Done: `_vmtest-bridge-watcher`, and `_fd-` for the other five. Every caller (a unit, the
+  keybinding, the play itself) is rewritten by the run that installs the new name, so each old
+  name but `clean-paste` is removed in that run (an absent-state task), with no shim. Unit names, syslog tags and
+  the `clean-paste` lib directory keep their names. Corrected after review: `clean-paste` keeps
+  a one-release forwarding shim after all, because the registrar writes the keybinding through
+  a private D-Bus session and the logged-in GNOME session runs the old command until the next
+  login; and the registrar now also finds its slot by the former path (`CP_FORMER_BINARY`),
+  where it had added a second Ctrl+Alt+V slot beside the old one (a test of `main()` was red on
+  the old registrar, which added `custom1`, and is green on the fix).
+- [x] ✅ **Task 2.5**: BOTH splits, as Q3 decides (first `ccy-network-policy where`).
+  Done: `where` moved to `ccy --network-policy-file` (F28, answered by the launcher's Go front;
+  the bash refuses it and its help names it), and the rest is `_ccy-network-policy` (`launch`,
+  `refresh`), MACHINE, with its callers (lib/network-policy.bash, the ccy-sessions process probe,
+  the launcher's harness and goldens, the agent-choice suite), docs and ccy 3.125.0. The old name
+  is removed in the same run: both callers are deployed by it. The other 18 BOTH commands keep
+  their names: each has a person's whole use, not one diagnostic verb (JOURNAL, 8 Dec).
 
 ### Phase 3: hold it
 
-- [ ] ⬜ **Task 3.1**: In one commit, rename #484's `ccy-token-usable` (which takes the ccy
+- [ ] 🔄 **Task 3.1**: In one commit, rename #484's `ccy-token-usable` (which takes the ccy
   launcher version bump) and make the gate blocking in `qa-all.bash`, `qa-changed.bash` and
   CI. Proof: a fixture that adds an unprefixed MACHINE install fails the gate.
+  The rename is done (the coordinator asked for the ccy family first, 8 Dec, so it lands
+  before ccy leaves this repository): `~/.local/bin/_ccy-token-usable`, its caller
+  `lib/token-usable.bash`, the usage line, the launcher harness's goldens and the two bash
+  suites' stubs; the play removes the old `~/.local/bin/ccy-token-usable` in the same run
+  (Q4: its one caller is deployed by that run). Still open: the gate goes blocking (a row in
+  `scripts/qa-gates.tsv`, routing in `scripts/qa-routing.tsv`, CI) once Tasks 2.2 to 2.4 have
+  emptied it; its red/green proof is `TestMainIsRedOnAnUnprefixedMachineCommandAndGreenOnceRenamed`.
+- [ ] ⬜ **Task 3.3**: In the release after the renames, remove each forwarding shim (the class
+  table's "forwarding shim" rows) with an absent-state task, and drop its row.
 - [ ] ⬜ **Task 3.2**: `triage.bash`, run after each deploy, lists the real PATH directories
   on the host and in a fresh ccy container. It diffs them against the table, and proves that
   no old name is left once its window closes.

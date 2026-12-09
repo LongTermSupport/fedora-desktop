@@ -110,6 +110,7 @@ llb_teamchat_lightning() { teamchat-lightning "$@"; }
 # clock reads 0 at the smoke start's beginning and STUB_SMOKE_ELAPSED_US at its end.
 llbProc="${STUB_PROC}"
 llbSmokeReapSteps=2
+llbSmokeGraceSteps="${STUB_GRACE_STEPS:-0}"
 llb_kill() {
     printf 'kill %s %s\n' "$1" "$2" >>"${STUB_EVENTS}"
     if [[ "${STUB_SMOKE_HANGS:-0}" != "1" ]]; then rm -rf -- "${STUB_PROC:?}/$2"; fi
@@ -120,6 +121,7 @@ sleep() {
     local waits="${STUB_EVENTS}.waits" n=0
     if [[ -e "${waits}" ]]; then n="$(<"${waits}")"; fi
     printf '%s\n' "$((n + 1))" >"${waits}"
+    if [[ "${STUB_SMOKE_LINGERS:-0}" == "1" && "${n}" == "1" ]]; then rm -rf -- "${STUB_PROC:?}/4242"; fi
     if [[ "${STUB_SMOKE_REUSED:-0}" == "1" && "${n}" == "1" ]]; then
         printf '%s\0' HOME=/h XDG_DATA_HOME=/h/teams/team-b/data >"${STUB_PROC}/4242/environ"
     fi
@@ -345,6 +347,25 @@ class InstallDeferredTest(unittest.TestCase):
         self.assertFalse((self.proc / "4242").exists())
         self.assertTrue((self.proc / "3100").exists(), "a team's Lightning was touched")
         self.assertIn("stayed up 20 s", res.stdout + res.stderr)
+        self.assertEqual(len(self.events_starting("teamchat-lightning close")), 1)
+
+    def test_a_start_check_lightning_still_quitting_is_waited_for_not_signalled(
+        self,
+    ) -> None:
+        # The signal reached the flatpak client and the sandboxed Lightning is a moment behind
+        # it: the check waits for it to be gone, so no "outlived it" warning and no kill.
+        self.installed(OLDER)
+        res = self.run_legs(
+            running=True,
+            STUB_SMOKE_LEAVES="1",
+            STUB_SMOKE_LINGERS="1",
+            STUB_GRACE_STEPS="5",
+        )
+        out = res.stdout + res.stderr
+        self.assertNotIn("outlived", out)
+        self.assertEqual(self.events_starting("kill "), [])
+        self.assertFalse((self.proc / "4242").exists())
+        self.assertIn("stayed up 20 s", out)
         self.assertEqual(len(self.events_starting("teamchat-lightning close")), 1)
 
     def test_a_start_check_lightning_that_cannot_be_stopped_fails_by_pid(

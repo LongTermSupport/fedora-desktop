@@ -73,8 +73,8 @@ class Fixture(unittest.TestCase):
         folder.mkdir()
         (folder / "approved.json").write_text(json.dumps({"approved": {"url": url}}))
 
-    def write_team(self, team: str, url: str, settings_mode: int = 0o600) -> None:
-        """What agent-bus-lightning apply writes for one team."""
+    def write_team(self, team: str, url: str, settings_mode: int = 0o600, diagnostics: bool = True) -> None:
+        """What agent-bus-lightning apply writes for one team (traced, as the play's default is)."""
         for path in (self.root / "teams", self.root / "teams" / team):
             path.mkdir(parents=True, exist_ok=True)
             path.chmod(0o700)
@@ -84,10 +84,14 @@ class Fixture(unittest.TestCase):
         settings.parent.mkdir(mode=0o700)
         settings.write_text(f"[homeserver]\nurl={url}\n")
         settings.chmod(settings_mode)
+        preset = self.root / al.PRESET_FILE
+        preset.parent.mkdir(parents=True, exist_ok=True)
+        preset.write_text("[preset]\n")
+        preset.chmod(0o644)
         apps = self.home / ".local/share/applications"
         apps.mkdir(parents=True, exist_ok=True)
         launcher = apps / f"agent-bus-{team}-lightning.desktop"
-        launcher.write_text("[Desktop Entry]\nType=Application\n" + al.exec_line(self.home, team, diagnostics=False) + "\n")
+        launcher.write_text("[Desktop Entry]\nType=Application\n" + al.exec_line(self.home, team, diagnostics=diagnostics) + "\n")
         launcher.chmod(0o644)
 
     def place_ca(self, team: str, text: str = PEM) -> None:
@@ -172,7 +176,57 @@ class SharedExecLinesTest(Fixture):
         self.assertEqual(code, al.EXIT_OK, (rows, err))
 
 
+_PLAY_SPEC = importlib.util.spec_from_file_location(
+    "test_play_lightning_defaults", al.REPO_ROOT / "tests/helpers/agent_bus/test_play_lightning_defaults.py")
+if _PLAY_SPEC is None or _PLAY_SPEC.loader is None:
+    raise ImportError("cannot load tests/helpers/agent_bus/test_play_lightning_defaults.py")
+play = importlib.util.module_from_spec(_PLAY_SPEC)
+_PLAY_SPEC.loader.exec_module(play)
+
+
+class PlayParityTest(Fixture):
+    """The class behind acceptance run 21's failure: a value the play resolves (a default it
+    merges into each team) that the acceptance re-derives differently. Each case is templated by
+    the real ansible through play-agent-bus-element.yml's own Jinja, and the acceptance must
+    resolve every team to exactly the entry the play hands agent-bus-lightning and element."""
+
+    CASES = {
+        "a bare lightning team": host_vars(entry("alpha", "http://192.0.2.1:6167", client="lightning")),
+        "the home client and an element team": host_vars(
+            entry("alpha", "http://192.0.2.1:6167"), entry("beta", "http://192.0.2.1:6168", client="element"),
+            default="lightning"),
+        "diagnostics off": host_vars(entry("alpha", "http://192.0.2.1:6167", client="lightning", diagnostics=False)),
+        "a team's own tripwire": host_vars(
+            entry("alpha", "http://192.0.2.1:6167", client="lightning")
+            + '    lightning_tripwire: {"trip": "2G", "max": "4G"}\n'),
+        "the tripwire disarmed": host_vars(
+            entry("alpha", "http://192.0.2.1:6167", client="lightning") + "    lightning_tripwire: false\n"),
+        "a team taken down": host_vars(entry("alpha", "http://192.0.2.1:6167", client="lightning"),
+                                       entry("beta", "http://192.0.2.1:6168", client="lightning"),
+                                       absent=("alpha",)),
+    }
+
+    def test_each_team_is_the_entry_the_play_hands_the_writer(self) -> None:
+        for name, text in self.CASES.items():
+            with self.subTest(name):
+                self.assertEqual(al.resolved_entries(text), play.template_play(play.V1, text)["profiles"])
+
+    def test_each_team_is_traced_as_the_play_traces_it(self) -> None:
+        for name, text in self.CASES.items():
+            with self.subTest(name):
+                played = {e["team"]: e.get("lightning_diagnostics") is True
+                          for e in play.template_play(play.V1, text)["profiles"]}
+                self.assertEqual({t.team: t.diagnostics for t in al.resolve(text, self.approved)}, played)
+
+
 class ResolveTest(Fixture):
+    def test_a_lightning_team_naming_no_diagnostics_is_traced_by_default(self) -> None:
+        teams = al.resolve(host_vars(entry("alpha", "http://192.0.2.1:6167", client="lightning")), self.approved)
+        self.assertIs(teams[0].diagnostics, True)
+        teams = al.resolve(host_vars(entry("alpha", "http://192.0.2.1:6167", client="lightning", diagnostics=False)),
+                           self.approved)
+        self.assertIs(teams[0].diagnostics, False)
+
     def test_the_team_client_wins_over_the_home_setting_which_wins_over_element(self) -> None:
         text = host_vars(entry("alpha", "http://192.0.2.1:6167"),
                          entry("beta", "http://192.0.2.1:6168", client="element"), default="lightning")
@@ -247,6 +301,14 @@ class CheckTest(Fixture):
         failed = {r[2] for r in self.fails(rows)}
         self.assertEqual(failed, {str(self.root / "teams/alpha/cache"),
                                   str(self.root / "teams/alpha/config/MatrixClient/matrix-client.conf")})
+
+    def test_a_launcher_whose_preset_file_is_missing_fails(self) -> None:
+        self.write_team("alpha", "http://192.0.2.1:6167")
+        preset = self.root / al.PRESET_FILE
+        preset.unlink()
+        code, rows, _ = self.run_check(host_vars(entry("alpha", "http://192.0.2.1:6167", client="lightning")))
+        self.assertEqual(code, al.EXIT_FAIL)
+        self.assertEqual([(r[1], r[2]) for r in self.fails(rows)], [("alpha", str(preset))])
 
     def test_a_missing_instance_fails(self) -> None:
         code, rows, _ = self.run_check(host_vars(entry("alpha", "http://192.0.2.1:6167", client="lightning")))

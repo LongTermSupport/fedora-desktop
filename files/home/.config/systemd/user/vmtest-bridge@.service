@@ -13,4 +13,4 @@ Type=oneshot
 # a oneshot is still starting while it runs, and systemd ignores RuntimeMaxSec
 # for Type=oneshot.
 TimeoutStartSec=120
-ExecStart=%h/.local/bin/vmtest-bridge-watcher watch %f
+ExecStart=%h/.local/bin/_vmtest-bridge-watcher watch %f

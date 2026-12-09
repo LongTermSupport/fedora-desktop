@@ -250,7 +250,7 @@ var dynamicNames = []allowance{
 	{
 		pkg:    "internal/wsi",
 		fn:     "run.sibling",
-		reason: "wsi-stop-grace, wsi-setting or wsi-resolve-model, run from the directory the wsi binary is in",
+		reason: "_wsi-stop-grace, _wsi-setting or _wsi-resolve-model, run from the directory the wsi binary is in",
 	},
 	{
 		pkg:    "internal/ccylaunch",
@@ -265,12 +265,12 @@ var dynamicNames = []allowance{
 	{
 		pkg:    "internal/wsipost",
 		fn:     "App.postProcess",
-		reason: "wsi-claude-process, run from the directory the wsi-postprocess binary is in",
+		reason: "_wsi-claude-process, run from the directory the _wsi-postprocess binary is in",
 	},
 	{
 		pkg:    wsitokenPkg,
 		fn:     "App.setting",
-		reason: "wsi-setting, run from the directory the wsi-claude-token binary is in",
+		reason: "_wsi-setting, run from the directory the _wsi-claude-token binary is in",
 	},
 	{
 		pkg:    wsitokenPkg,
@@ -280,7 +280,7 @@ var dynamicNames = []allowance{
 	{
 		pkg:    sttPkg,
 		fn:     "App.language",
-		reason: "wsi-setting, run from the directory the stt binary is in",
+		reason: "_wsi-setting, run from the directory the stt binary is in",
 	},
 	{
 		pkg:    sttPkg,
@@ -467,6 +467,7 @@ var realClocks = []allowance{
 	{pkg: "internal/playlock", fn: "sleep", reason: "the real side of Waiter.Sleep, the wait between lock tries; its tests replace Sleep"},
 	{pkg: "internal/conversation", fn: "realLockClock.Sleep", reason: "the real side of lockClock, the seat-record lock's 100 ms poll under its 30 s bound (both constants); its tests replace lockClock whole"},
 	{pkg: sttPkg, fn: "sleep", reason: "the real side of Env.Sleep; its tests replace Sleep"},
+	{pkg: "internal/sysupdate", fn: "sleep", reason: "the real side of Env.Sleep, the akmods wait's five-second poll; its tests replace Sleep"},
 	{pkg: ftpcameraPkg, fn: "sleepContext", reason: "the real side of Env.Sleep; its tests replace Sleep, and NewEnv's test sleeps 0"},
 	{pkg: "internal/vmtest", fn: "sleepContext", reason: "the real side of Env.Sleep; its tests replace Sleep"},
 	{pkg: "internal/vmtest", fn: "newCLI", reason: "the real side of cli.bound, a remote command's deadline (timeout(1) in the bash); its tests replace bound whole (expiredBound)"},
@@ -591,6 +592,7 @@ var repoGroups = []repoUnit{
 	{unit: "cmd/teamchat-lightning", group: groupCcy},
 	{unit: "cmd/teamchat-loadgen", group: groupTeamchat},
 	{unit: "cmd/tls-trust-check", group: groupStays},
+	{unit: "cmd/update-only", group: groupStays},
 	{unit: "cmd/vault-list", group: groupStays},
 	{unit: "cmd/vmtest", group: groupStays},
 	{unit: "cmd/watchlist", group: groupStays},
@@ -665,6 +667,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/setuprclone", group: groupStays},
 	{unit: "internal/sshkey", group: groupStays},
 	{unit: "internal/stt", group: groupStays},
+	{unit: "internal/sysupdate", group: groupStays},
 	{unit: "internal/teamchat", group: groupTeamchat},
 	{unit: "internal/teamchat/installplay", group: groupStays},
 	{unit: "internal/teams", group: groupCcy},

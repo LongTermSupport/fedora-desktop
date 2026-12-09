@@ -69,7 +69,7 @@ The Speech-to-Text extension adds system-wide voice input to Fedora. Press **Ins
 - **NVIDIA GPU** with CUDA support (GTX 10-series or newer), with drivers installed via
   `play-nvidia.yml`
 
-A GPU is not strictly required: `faster-whisper-transcribe.py` catches the CUDA
+A GPU is not strictly required: `_wsi-faster-whisper-transcribe.py` catches the CUDA
 initialisation failure and falls back to CPU (`int8`) automatically. Transcription is
 considerably slower that way, but it works.
 
@@ -117,7 +117,7 @@ cd ~/Projects/fedora-desktop
 - System packages: sox, ydotool, wl-clipboard, zenity, wev
 - Python packages: faster-whisper, RealtimeSTT, nvidia-cublas-cu12, nvidia-cudnn-cu12
 - GNOME extension: `~/.local/share/gnome-shell/extensions/speech-to-text@fedora-desktop/`
-- Scripts: `wsi`, `wsi-stream`, `wsi-claude-process` in `~/.local/bin/`
+- Scripts: `wsi`, `wsi-stream`, `_wsi-claude-process` in `~/.local/bin/`
 - Prompt templates: `~/.config/speech-to-text/claude-prompt-*.txt`
 
 ### Step 3: Enable Extension
@@ -146,7 +146,7 @@ Whisper Models...** downloads them). **The model you dictate with is not downloa
 you**: the model that
 suits one machine does not suit every machine, so download at least one with **Manage
 Whisper Models...** before the first recording. The default, `auto`, is decided at each
-recording by `~/.local/bin/wsi-resolve-model`, and is the one to download unless you
+recording by `~/.local/bin/_wsi-resolve-model`, and is the one to download unless you
 want another. `wsi-model-manager --download-auto` downloads `auto`'s pick for each mode
 (and the live preview models below) without the TUI or any prompt, and fails unless the
 weights are then on disk:
@@ -170,7 +170,7 @@ uses the warm server's model, like streaming server mode.
 The one download the play does make is the **live preview model**: streaming mode's
 standard and pre-buffer startups show the words as you speak with a second, small model
 beside the selected one, `tiny.en` for English and `tiny` for other languages or
-detection (`wsi-resolve-model --realtime`). They are the same on every machine and 75 MB
+detection (`_wsi-resolve-model --realtime`). They are the same on every machine and 75 MB
 each, so play-speech-to-text.yml downloads both (`wsi-model-manager --download-realtime`),
 and fails if it cannot. If one is removed in the manager, streaming says so and does not
 start until it is downloaded again.
@@ -190,7 +190,7 @@ stt_language: en  # Default
 
 The models and notes are `_whisperModels` in
 `extensions/speech-to-text@fedora-desktop/extension.js`; the download sizes are
-`SIZE_MB` in `wsi-resolve-model`, the figures the model manager shows (a test checks
+`SIZE_MB` in `_wsi-resolve-model`, the figures the model manager shows (a test checks
 these tables against it).
 **Multilingual:**
 
@@ -246,7 +246,7 @@ Enable real-time transcription in extension settings:
 
 ### Keeping the Server Warm
 
-In streaming **Server mode** a background server (`wsi-stream-server`) keeps the model
+In streaming **Server mode** a background server (`_wsi-stream-server`) keeps the model
 loaded, so a recording starts at once. The first Insert after the server has stopped
 waits for it to start and load the model. Two settings under **Settings... → Streaming
 Mode** control that:
@@ -385,7 +385,7 @@ gsettings --schemadir ~/.local/share/gnome-shell/extensions/speech-to-text@fedor
     set org.gnome.shell.extensions.speech-to-text stop-grace-seconds 5
 ```
 
-The recorders read it through `~/.local/bin/wsi-stop-grace` and refuse to record if
+The recorders read it through `~/.local/bin/_wsi-stop-grace` and refuse to record if
 it cannot be read; re-run `play-speech-to-text.yml` to fix that. Why the last words
 were lost, per mode: `CLAUDE/Plan/00148-stt-unlimited-dictation-loop-and-buffer/RESEARCH-stop-path.md`.
 
@@ -480,7 +480,7 @@ Click the extension icon in the top bar to access:
   is left, the panel shows an error, since the app may start its next stream at the lowered
   volume. A player whose sound cannot be found (one that is not using the
   PipeWire pulse server under its own process or name) is paused instead and played again.
-  Done by `wsi-lower-media-volume` over MPRIS and `pactl` (Plan 00212). If that command is
+  Done by `_wsi-lower-media-volume` over MPRIS and `pactl` (Plan 00212). If that command is
   killed outright, the volume stays low and the panel shows an error.
 - **Copy Last Transcription**, **View Debug Log...**, **Create Article...**
 - **Post-Process Last Transcription: Corporate** and **: Natural** — run the
@@ -686,7 +686,7 @@ the start of it. Nothing is pasted, since a menu click leaves no window to paste
 sure. The result is also saved to `~/.cache/speech-to-text/last-postprocessed.txt`;
 `last-transcription.txt`, and so Copy Last Transcription, keeps the transcription. No
 transcription yet, or Claude failing, is a notification saying so. The work is done by
-`~/.local/bin/wsi-postprocess --style corporate|natural [--model M]`, which can be run by
+`~/.local/bin/_wsi-postprocess --style corporate|natural [--model M]`, which can be run by
 hand too.
 
 ### Customizing Prompts
@@ -756,7 +756,7 @@ unless read in the last 15 minutes). When no token has any left, post-processing
 the notification lists each token and when its limit resets, and the panel shows an amber
 warning icon with a menu item saying the same; click the item to clear it, or it clears
 itself when a later post-processing finds a token with room. The choice is made by
-`~/.local/bin/wsi-claude-token`; why this measure and not retrying on a limit error is in
+`~/.local/bin/_wsi-claude-token`; why this measure and not retrying on a limit error is in
 Plan 00208's `subagent-reports/261016-stt-token-auto-research.md`.
 
 If post-processing fails for any reason, **nothing is pasted**. The raw transcript goes
@@ -1065,7 +1065,7 @@ wsi -d  # Run with debug flag
 │  ┌──────────────────────────────────────────────────────────┐   │
 │  │  Audio: pw-record → sox resample → wav file             │   │
 │  │  Transcription: faster-whisper (GPU) or whisper.cpp     │   │
-│  │  Post-process: wsi-claude-process (optional)            │   │
+│  │  Post-process: _wsi-claude-process (optional)           │   │
 │  │  Output: ydotool auto-paste or clipboard                │   │
 │  └────────────────┬─────────────────────────────────────────┘   │
 └────────────────────┼─────────────────────────────────────────────┘
@@ -1117,12 +1117,12 @@ Scripts:
   ~/.local/bin/
     ├── wsi                  - Main backend (batch mode)
     ├── wsi-stream           - Streaming mode backend
-    ├── wsi-stream-server    - Warm server for streaming Server mode and stt
+    ├── _wsi-stream-server   - Warm server for streaming Server mode and stt
     ├── stt                  - Recordings into .stt.md sidecars (warm server's model)
-    ├── wsi-setting          - Prints one of the extension's settings
-    ├── wsi-stop-grace       - Prints the stop grace (stop-grace-seconds)
-    ├── wsi-resolve-model    - Prints the model a recording loads (what auto means)
-    ├── wsi-claude-process   - Claude Code integration
+    ├── _wsi-setting         - Prints one of the extension's settings
+    ├── _wsi-stop-grace      - Prints the stop grace (stop-grace-seconds)
+    ├── _wsi-resolve-model   - Prints the model a recording loads (what auto means)
+    ├── _wsi-claude-process  - Claude Code integration
     └── faster-whisper-transcribe - GPU Whisper wrapper
 
 Units:

@@ -225,16 +225,19 @@ rules:
   # error_hiding_blocker hook, which blocks all `|| true` unconditionally.
   # Best-effort teardown belongs in an explicit, reporting if/else block.
   #
-  # Line-anchored: catches the dominant trailing form. The write-time hook
-  # additionally catches mid-line forms (e.g. inside $(...) or before `)`).
+  # Not line-anchored at the end: it catches the trailing form and the enclosed ones
+  # (before `)`, `;`, `&`, `|`, a closing quote, a backtick or a brace).
   #
   # Applies repo-wide, including the CCY wrapper and libs (their occurrences were
   # eliminated in Plan 00049 Phase 6, so the rule now gates them too).
   - id: bash-error-hiding-or-true
     patterns:
       # The status is discarded wherever it sits: at the end of the line, or enclosed
-      # (`$(cmd || true)`, `cmd || true; next`), so a `)`, `;`, `&` or `|` may follow.
-      - pattern-regex: '(?m)^.*\|\|[ \t]*(true|:)[ \t]*($|[);&|#])'
+      # (`$(cmd || true)`, `cmd || true; next`), so a `)`, `;`, `&` or `|` may follow, and
+      # so may a quote, a backtick or a brace that closes the string, backtick substitution
+      # or group it sits in (`ssh host "cmd || true"`).
+      # A whole-line comment that merely names the text is not code.
+      - pattern-regex: '(?m)^(?![ \t]*#).*\|\|[ \t]*(true|:)[ \t]*($|[);&|#"''`}])'
     message: >
       Error hiding: trailing '|| true' / '|| :' swallows the command's failure.
       Handle it explicitly: 'if ! cmd; then echo "note: ..." >&2; fi' for
@@ -995,3 +998,40 @@ rules:
       category: correctness
       confidence: HIGH
       dbf-class: a launcher sets the auto-compact window over the project's own setting
+
+  # Rule: a check that bounds a launcher with timeout waits for what it started to be gone
+  # (issue #593).
+  #
+  # `timeout N flatpak run ...` signals the flatpak client, not the sandboxed program, and the
+  # client can return before that program has quit. A check that carries on then owns a process
+  # it never reaped, and whether the run is clean depends on timing.
+  #
+  # WRONG: timeout 20 flatpak run "$app" --run ...
+  #        rc=$?; cleanup_profile
+  # RIGHT: timeout 20 flatpak run "$app" --run ... || rc=$?
+  #        llb_smoke_wait_gone "$profile"     # polls until nothing of the check is running
+  #
+  # The wait is any call to a name ending _wait_gone within the next eight lines. What it does
+  # not see, and how to fix a finding: CLAUDE/QA.md, "bounded-launch-not-awaited".
+  - id: bounded-launch-not-awaited
+    patterns:
+      - pattern-regex: '(?m)^[ \t]*timeout\b(?=(?:[^\n]*\\\n)*[^\n]*\bflatpak\b)(?:[^\n]*\\\n)*[^\n]*\n(?!(?:(?!\})[^\n]*\n){0,8}?(?!\})[^\n]*\b\w*_wait_gone\b)'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+        - 'helpers/**'
+        - 'CLAUDE/Plan/**'
+      exclude:
+        - 'scripts/test-*.bash'
+    message: >
+      bounded-launch-not-awaited: timeout stops the flatpak client, and the sandboxed program
+      can outlive it. Follow the call with a wait for the program to be gone (a function named
+      *_wait_gone, within eight lines), then reap any straggler. See CLAUDE/QA.md
+      "bounded-launch-not-awaited".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a check bounds a sandboxed launcher with timeout and carries on without waiting for the program to be gone

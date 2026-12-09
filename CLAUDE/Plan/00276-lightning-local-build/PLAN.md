@@ -83,7 +83,8 @@ its own tests.
    (see "Lightning open during a run" below):
    1. **export**: the build goes to the local repository (`flatpak-builder --export-only --repo=`) as one commit;
    2. **start check**, only when Lightning runs: the new build is started for 20 s, offscreen,
-      on a throwaway profile; a build that does not stay up stops the run with no window closed;
+      on a throwaway profile, then waited for until it has quit (up to 10 s; one still there is
+      sent TERM, then KILL); a build that does not stay up stops the run with no window closed;
    3. **close**, only when Lightning runs: each team's instance is closed and the teams
       recorded; when one cannot be closed the run FAILS, "IS BUILT BUT NOT INSTALLED", naming
       the step;
@@ -385,6 +386,16 @@ made for the test, and a flatpak stub that plays the repository by its object an
   fixed ccy-teams' client launch and open's `gio launch`.
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the
   kept builds; `rollback.bash` then lists them on the host.
+
+- [x] ✅ **Task 3.14**: Issue #593: the start check did not wait for its Lightning to quit, so
+  a passing run could print "a Lightning of the start check outlived it" and kill it. Class
+  "a check bounds a sandboxed launcher with timeout and carries on without waiting for the
+  program to be gone": semgrep rule `bounded-launch-not-awaited` (`.semgrep/bash-conventions.yml`,
+  fixture beside it; CLAUDE/QA.md), red on this one call and nowhere else in the repository. The
+  start check now waits (`llb_smoke_wait_gone`, up to `llbSmokeGraceSteps` looks) before the reap,
+  which stays as the backstop. `test_install_deferred.py` changed first and seen red (the
+  "outlived" line and a kill), then green (14/14). The laptop run that must print no such
+  line is queued in `meta-deploy.list`.
 
 ### Phase 2: Host
 

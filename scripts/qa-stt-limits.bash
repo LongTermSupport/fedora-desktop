@@ -10,7 +10,7 @@
 #   - continuous: the GSettings keys max-recording-minutes and silence-autostop-seconds,
 #                 read by wsi-stream and the panel; the server only applies what START says
 # This gate fails if a literal copy of a limit reappears anywhere else in those files.
-# wsi-article's CHUNK_DURATION (120) is a flush interval, not a limit, and is not checked.
+# _wsi-article's CHUNK_DURATION (120) is a flush interval, not a limit, and is not checked.
 #
 # Usage: scripts/qa-stt-limits.bash [REPO_ROOT]   (a root other than this repo is for the
 # gate's own test, which runs it against a copy with a limit planted back in)
@@ -57,9 +57,9 @@ expect "batch: wsi holds 30 once" "$root/src-go/internal/wsi/limit.go" "$(num 30
 expect "…as maxRecordingSeconds" "$root/src-go/internal/wsi/limit.go" '^const maxRecordingSeconds = 30$' 1
 expect "streaming: wsi-stream holds 120 once" "$bin/wsi-stream" "$(num 120)" 1
 expect "…as STREAMING_MAX_SECONDS" "$bin/wsi-stream" '^STREAMING_MAX_SECONDS = 120$' 1
-expect "server: no watchdog" "$bin/wsi-stream-server" 'WATCHDOG' 0
-expect "server: no 125" "$bin/wsi-stream-server" "$(num 125)" 0
-expect "server: no default recording limit" "$bin/wsi-stream-server" \
+expect "server: no watchdog" "$bin/_wsi-stream-server" 'WATCHDOG' 0
+expect "server: no 125" "$bin/_wsi-stream-server" "$(num 125)" 0
+expect "server: no default recording limit" "$bin/_wsi-stream-server" \
     'max_seconds[[:space:]]*=[[:space:]]*[0-9]|"max_seconds",' 0
 expect "panel: no 117" "$ext/extension.js" "$(num 117)" 0
 expect "panel: no 120" "$ext/extension.js" "$(num 120)" 0

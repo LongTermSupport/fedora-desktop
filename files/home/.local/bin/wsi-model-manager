@@ -3,18 +3,18 @@
 
 Usage: wsi-model-manager [--download-auto | --download-realtime]
 
---download-realtime downloads each live preview model (wsi-resolve-model
+--download-realtime downloads each live preview model (_wsi-resolve-model
 --realtime-models) that is not on disk, for play-speech-to-text.yml; one on disk is not
 fetched again. --download-auto downloads the model `auto` picks on this machine for each
 recorder mode, and the live preview models too. Neither starts the TUI or prompts; both
-check with wsi-resolve-model that the weights are on disk. Progress goes to stderr;
+check with _wsi-resolve-model that the weights are on disk. Progress goes to stderr;
 stdout carries one line per model, `WSI-MODEL-DOWNLOADED <model_id> <repo>`, or
 `WSI-MODEL-PRESENT` for a live preview model already on disk, written only once every
 model is verified. Exit 0 when all are on disk, 1 when the resolver cannot choose, a
 download fails or the weights are still missing, 2 on a usage error.
 
 Each row says how much GPU memory the model needs and whether this machine's NVIDIA GPU
-has that much (wsi-resolve-model --fit, the one home of the sizes and the rule), or that
+has that much (_wsi-resolve-model --fit, the one home of the sizes and the rule), or that
 there is no usable NVIDIA GPU and the models run on the CPU. That takes seconds, so the
 window opens saying it is checking and fills in when the answer comes. The cursor starts on the
 most capable English-only model that fits. A model that does not fit is refused with
@@ -70,7 +70,7 @@ except ImportError:
 
 # (model_id, label, hf_repo, english_only, description), smallest to most capable within
 # each language group: the English-only model preselected is the last one that fits.
-# Sizes and GPU memory needs are wsi-resolve-model's (--fit), never kept here.
+# Sizes and GPU memory needs are _wsi-resolve-model's (--fit), never kept here.
 MODELS: list[tuple[str, str, str, bool, str]] = [
     # Multilingual
     ('tiny',            'Tiny',           'Systran/faster-whisper-tiny',            False, 'Fastest, basic accuracy'),
@@ -92,8 +92,8 @@ LABEL_FOR = {model_id: label for model_id, label, *_ in MODELS}
 CACHE_DIR = Path.home() / '.cache' / 'huggingface' / 'hub'
 
 
-RESOLVER = Path(__file__).resolve().parent / 'wsi-resolve-model'
-SETTING_READER = Path(__file__).resolve().parent / 'wsi-setting'
+RESOLVER = Path(__file__).resolve().parent / '_wsi-resolve-model'
+SETTING_READER = Path(__file__).resolve().parent / '_wsi-setting'
 AUTO_MODES = ('batch', 'streaming')
 
 
@@ -113,7 +113,7 @@ def session_language() -> str:
 def auto_suggestions(language: str) -> dict[str, list[str]]:
     """The model `auto` picks on this machine, per recorder mode: {model_id: [modes]}.
 
-    Asked of wsi-resolve-model --suggest, the same choice the recorders make, without
+    Asked of _wsi-resolve-model --suggest, the same choice the recorders make, without
     its check that the model is downloaded. Raises RuntimeError with the resolver's
     reason when it cannot choose.
     """
@@ -132,7 +132,7 @@ def auto_suggestions(language: str) -> dict[str, list[str]]:
 
 
 def machine_fit() -> dict:
-    """wsi-resolve-model --fit: each offered model's size, GPU memory need and whether it
+    """_wsi-resolve-model --fit: each offered model's size, GPU memory need and whether it
     fits this machine. Raises RuntimeError with the resolver's reason when it cannot tell."""
     result = subprocess.run([str(RESOLVER), '--fit'], capture_output=True, text=True,
                             timeout=60, check=False)
@@ -348,7 +348,7 @@ class ModelManagerApp(App):
         self._download_progress: dict[str, str] = {}  # model_id → progress string
         self._suggested: dict[str, list[str]] = {}  # model_id → modes auto picks it for
         self._suggest_error = ''
-        self._fit: dict | None = None  # wsi-resolve-model --fit; None when it cannot tell
+        self._fit: dict | None = None  # _wsi-resolve-model --fit; None when it cannot tell
         self._fit_error = ''
         self._probing = True  # probe_machine has not answered yet
 
@@ -617,7 +617,7 @@ class ModelManagerApp(App):
 # Entry point
 # ---------------------------------------------------------------------------
 
-NOT_DOWNLOADED = 3  # wsi-resolve-model's exit when the weights are not on disk
+NOT_DOWNLOADED = 3  # _wsi-resolve-model's exit when the weights are not on disk
 
 
 def model_on_disk(model_id: str) -> bool:

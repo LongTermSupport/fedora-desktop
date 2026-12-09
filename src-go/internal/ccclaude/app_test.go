@@ -195,7 +195,7 @@ func TestBrokenSettingsStopTheSession(t *testing.T) {
 	}
 }
 
-// C8: a print run's stderr is its caller's (wsi-claude-process keeps it as a failure's reason),
+// C8: a print run's stderr is its caller's (_wsi-claude-process keeps it as a failure's reason),
 // so it gets the window but no line.
 func TestAPrintRunHasNoWindowLine(t *testing.T) {
 	for _, flag := range []string{"-p", "--print"} {

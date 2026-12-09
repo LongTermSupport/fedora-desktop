@@ -17,7 +17,7 @@ import (
 func graceKit(t *testing.T, seconds string) *kit {
 	t.Helper()
 	k := newKit(t)
-	k.run.On([]string{filepath.Join(k.bin, "wsi-stop-grace")}, execx.Result{Stdout: []byte(seconds + "\n")})
+	k.run.On([]string{filepath.Join(k.bin, "_wsi-stop-grace")}, execx.Result{Stdout: []byte(seconds + "\n")})
 	return k
 }
 

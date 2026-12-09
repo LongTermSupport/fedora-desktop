@@ -216,9 +216,9 @@ if ! bash --norc --noprofile -c 'source "$1" || exit 1
     exit 1
 fi
 
-# git-account-helper names the alias in $STUB_DIR/alias, as it does for a github.com-<alias>
+# _git-account-helper names the alias in $STUB_DIR/alias, as it does for a github.com-<alias>
 # remote; git logs each call and answers the few questions the wrappers ask.
-cat >"$work/bin/git-account-helper" <<'STUB'
+cat >"$work/bin/_git-account-helper" <<'STUB'
 #!/usr/bin/env bash
 [ "$1" = detect ] && [ -f "$STUB_DIR/alias" ] || exit 1
 cat "$STUB_DIR/alias"
@@ -235,7 +235,7 @@ case "${words# }" in
     "remote get-url origin") echo "git@github.com:owner/repo.git" ;;
 esac
 STUB
-chmod +x "$work/bin/git-account-helper" "$work/bin/git"
+chmod +x "$work/bin/_git-account-helper" "$work/bin/git"
 mkdir -p "$work/repo"
 # replay.bash <snapshot> <command…> — what the Bash tool does: source the snapshot, then run.
 cat >"$work/replay.bash" <<'REPLAY'

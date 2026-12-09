@@ -104,7 +104,9 @@ in place is what `shred` needs to mean anything, and tmpfs has no place to overw
 `shutdown-with-update` and `reboot-with-update` without a password. A managed host whose
 policy forbids any permanent `NOPASSWD` rule sets `shutdown_with_update_sudoers: false` in
 `environment/localhost/host_vars/localhost.yml`; the next converge removes the rule. The
-scripts still install and ask for the sudo password instead.
+scripts still install and ask for the sudo password instead. `update-only` (the update steps
+with no shutdown or reboot) rides the same rule but never prompts: with the rule removed it
+stops with sudo's own message.
 
 A headless install can declare this before the first play runs: set
 `RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS=0`, and `run.bash` writes the key as `false` into

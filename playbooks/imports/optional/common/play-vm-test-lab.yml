@@ -573,11 +573,18 @@
 
     - name: Deploy the bridge entry-point CLI
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.local/bin/vmtest-bridge-watcher"
-        dest: "/home/{{ user_login }}/.local/bin/vmtest-bridge-watcher"
+        src: "{{ root_dir }}/files/home/.local/bin/_vmtest-bridge-watcher"
+        dest: "/home/{{ user_login }}/.local/bin/_vmtest-bridge-watcher"
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+
+    # The name before Plan 00286. Its callers, the bridge units below, are rewritten and
+    # reloaded by this same run, so no forwarding shim is kept (the plan's Q4).
+    - name: Remove the vmtest-bridge-watcher Command Renamed to _vmtest-bridge-watcher
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/bin/vmtest-bridge-watcher"
+        state: absent
 
     - name: Ensure the user systemd unit directory exists
       ansible.builtin.file:

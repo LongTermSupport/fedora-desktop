@@ -1,4 +1,4 @@
-// Package wsimedia is wsi-lower-media-volume: the media that is playing when a speech-to-text
+// Package wsimedia is _wsi-lower-media-volume: the media that is playing when a speech-to-text
 // recording starts is lowered to a third of its volume for it, and its volume restored when it
 // is over (Plan 00212). The panel starts it beside each recorder and sends it TERM once the
 // microphone has closed. The players are found over MPRIS on the session bus through busctl,
@@ -74,8 +74,8 @@ import (
 )
 
 const (
-	tool        = "wsi-lower-media-volume"
-	usage       = "usage: wsi-lower-media-volume   (lowers the media that is playing to a third of its volume until TERM, then restores it)\n"
+	tool        = "_wsi-lower-media-volume"
+	usage       = "usage: _wsi-lower-media-volume   (lowers the media that is playing to a third of its volume until TERM, then restores it)\n"
 	busctl      = "busctl"
 	pactl       = "pactl"
 	dbusName    = "org.freedesktop.DBus"

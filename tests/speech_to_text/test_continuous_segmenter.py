@@ -2,7 +2,7 @@
 
 The warm server cuts the microphone stream into segments at natural pauses so that every
 segment fits one Whisper window, and commits each segment's text in order. These tests
-drive wsi-stream-server's Segmenter with synthetic 512-sample frames and a speech
+drive _wsi-stream-server's Segmenter with synthetic 512-sample frames and a speech
 probability per frame (the VAD's answer), and its Transcript with results arriving out of
 order. No model, no audio device.
 
@@ -19,7 +19,7 @@ _spec = importlib.util.spec_from_file_location(
 stt_stubs = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(stt_stubs)
 
-server = stt_stubs.load_script("wsi-stream-server", "wsi_stream_server_segmenter")
+server = stt_stubs.load_script("_wsi-stream-server", "wsi_stream_server_segmenter")
 
 FPS = server.SAMPLE_RATE / server.FRAME_SAMPLES  # frames per second
 

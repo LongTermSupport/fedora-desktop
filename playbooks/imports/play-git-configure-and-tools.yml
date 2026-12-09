@@ -1,6 +1,6 @@
 #!/usr/bin/env -S bash -c 'p=$(realpath "$0") && exec "${p%/playbooks/*}/run.bash" "$p" "$@"'
 ---
-# The prompt's background fetch runs git-prompt-fetch, a Go binary built here from src-go, so
+# The prompt's background fetch runs _git-prompt-fetch, a Go binary built here from src-go, so
 # the Go toolchain is installed first. play-golang.yml stays its one source of truth.
 - import_playbook: play-golang.yml
 
@@ -368,13 +368,25 @@
 
     # The prompt's background fetch, run from the bashrc block below, installed root-owned on
     # the system PATH before the block that names it.
-    - name: Build and Install the git-prompt-fetch Command
+    - name: Build and Install the _git-prompt-fetch Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
       vars:
         go_command_name: git-prompt-fetch
-        go_command_dest: /usr/local/bin/git-prompt-fetch
+        go_command_dest: /usr/local/bin/_git-prompt-fetch
         go_command_mode: "0755"
         go_command_owner: root
+
+    # The name before Plan 00286. The prompt hook already sourced into open shells still calls
+    # it, so it forwards to the new name until the next release removes it (the plan's Q4).
+    - name: Forward the Old git-prompt-fetch Name to _git-prompt-fetch
+      ansible.builtin.copy:
+        dest: /usr/local/bin/git-prompt-fetch
+        content: |
+          #!/bin/bash
+          exec /usr/local/bin/_git-prompt-fetch "$@"
+        owner: root
+        group: root
+        mode: "0755"
 
     # Private: the fetch log below names the repository's remote.
     - name: Ensure ~/.cache Exists for the Prompt Fetch Log
@@ -431,7 +443,7 @@
     # bash-git-prompt runs its remote fetch, and nothing else, through async_run, as
     # GIT_TERMINAL_PROMPT=0 git fetch, which still lets ssh ask for a key passphrase on the
     # terminal when the key is not in the agent (#52). The hook sourced after it replaces
-    # async_run with git-prompt-fetch, which can ask for nothing (the assert after the checkout
+    # async_run with _git-prompt-fetch, which can ask for nothing (the assert after the checkout
     # above stops the play if gitprompt.sh uses async_run for anything else), and puts the
     # hardened prompt in setGitPrompt's place. A failed fetch is shown by the prompt mark
     # (git-fetch-age), and its words are kept, the last run only, in ~/.cache/git-prompt-fetch.log.

@@ -21,7 +21,7 @@ import (
 )
 
 // F11, `--token-usage [--json]`: the usage of every token as the token menu's bars or one JSON
-// document (the document wsi-claude-token parses), read from the API's rate-limit headers by
+// document (the document _wsi-claude-token parses), read from the API's rate-limit headers by
 // one small request per account unless the cache (the format the token menu reads too) holds a
 // fresh answer.
 

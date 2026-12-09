@@ -118,7 +118,14 @@ func helperArgv(module string) []string {
 
 func (k *kit) path(rel string) string { return filepath.Join(k.home, rel) }
 
-func (k *kit) write(rel, body string) { k.writeAbs(k.path(rel), body) }
+// write puts a file in the lab. A guest script is deployed from the host's checkout, so the
+// checkout gets the same copy: the lab and its source agree unless a test says they do not.
+func (k *kit) write(rel, body string) {
+	k.writeAbs(k.path(rel), body)
+	if strings.HasPrefix(rel, "guest-acceptance-") || strings.HasPrefix(rel, "guest-prepare-") {
+		k.writeAbs(filepath.Join(filepath.Dir(k.home), guestLabDir, rel), body)
+	}
+}
 
 func (k *kit) writeAbs(path, body string) {
 	k.t.Helper()
