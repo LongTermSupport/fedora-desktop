@@ -421,14 +421,22 @@ check "the host probes for the plugin API major the plugin declares" \
 
 # The launcher sources its libraries from /var/local/claude-yolo/lib/, but these tests source them
 # from the repo tree, so a library the play does not deploy passes here and breaks every launch on
-# the host. Every lib/*.bash is checked, not the launcher's CCY_LIBS: that list omits
-# common-pure.bash, which common.bash sources.
+# the host. The play installs, from the pinned ccy release's tree, each file the pin's ccy_libs
+# names (Plan 00270 Task 4.3). Every lib/*.bash is checked, not the launcher's CCY_LIBS: that list
+# omits common-pure.bash, which common.bash sources.
+RELEASE_PIN="$REPO_ROOT/files/usr/local/share/ccy/ccy-release.pin"
+check "the playbook installs each lib the pin's ccy_libs names, from the release tree" "2" \
+    "$(grep -c -x -F -e '    src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/{{ item }}"' \
+        -e '  loop: "{{ ccy_release_libs }}"' "$REPO_ROOT/tasks/claude-yolo-image.yml")"
+check "ccy_release_libs is the pin's ccy_libs" "1" \
+    "$(grep -c -x -F '    ccy_release_libs: "{{ ccy_release.ccy_libs }}"' "$REPO_ROOT/tasks/ccy-release-tree.yml")"
+pin_libs="$(awk '/^ccy_libs:/ { in_list = 1; next } in_list && /^  - / { print $2; next } in_list { exit }' "$RELEASE_PIN")"
 lib_count=0
 for lib_path in "$LIB_DIR"/*.bash; do
     lib_count=$((lib_count + 1))
     lib=$(basename "$lib_path")
-    check "the playbook deploys lib/$lib" "1" \
-        "$(grep -c -F -- "files/var/local/claude-yolo/lib/$lib\"" "$REPO_ROOT/tasks/claude-yolo-image.yml")"
+    check "the playbook deploys lib/$lib (the pin's ccy_libs names it)" "1" \
+        "$(grep -c -x -F -- "$lib" <<<"$pin_libs")"
 done
 check "the library check found the libraries" "yes" "$([ "$lib_count" -ge 11 ] && echo yes || echo no)"
 

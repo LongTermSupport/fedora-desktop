@@ -211,6 +211,19 @@ version_pins:
         and a tracked non-DKMS pin is compared on every host; whether to hold every host to it
         is a decision for the play, not taken here.
 
+  # Not a playbook: play-claude-yolo.yml and the two freeze plays install the ccy release this file
+  # pins (Plan 00270 Task 4.3), in the same `var: value` line form. A bump changes the source
+  # commit and every sha256 line with it (the pin file's header says where each comes from).
+  - playbook: files/usr/local/share/ccy/ccy-release.pin
+    var: ccy_version
+    github: LongTermSupport/lts-agentic-ccy
+    installed:
+      kind: untracked
+      why: >-
+        `/var/local/claude-yolo/claude-yolo --version` names the installed release, but only a
+        developer-audience host runs play-claude-yolo.yml, and a tracked non-DKMS pin is compared
+        on every host; whether to hold every host to it is a decision for the play, not taken here.
+
   # Not a playbook: tasks/install-fzf.yml and the ccy image build both read the fzf release
   # from this file, in the same `var: value` line form. Its per-architecture sha256 lines
   # change with every bump.

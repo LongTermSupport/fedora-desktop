@@ -1,0 +1,11 @@
+---
+# The architectures the pinned ccy release (files/usr/local/share/ccy/ccy-release.pin) is installed
+# for, keyed by the target's ansible_architecture: the goarch part of each release asset's name,
+# <command>-linux-<this>. A target whose architecture has no row fails at its first download,
+# naming it (tasks/ccy-release-command.yml).
+#
+# Each row stays on its key's line: the arch-pinned-artefact rule (CLAUDE/QA.md) reads an
+# architecture literal as the selection only on the line of the key that selects it.
+ccy_release_goarch:
+  x86_64: amd64
+  aarch64: arm64

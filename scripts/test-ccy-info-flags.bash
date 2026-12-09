@@ -7,10 +7,14 @@
 # engine replaced by a stub on PATH that refuses every call, so no real engine, image or
 # token store is touched.
 #
-# Every case runs against two launchers: the bash launcher as the checkout has it, and the Go
-# front (src-go/cmd/claude-yolo, Plan 00191 Task 4.5) built and laid out as play-claude-yolo.yml
-# installs it, with a copy of the bash launcher beside it as claude-yolo.bash and lib/. The front
-# answers --version and --help itself and hands the rest to that copy, so both must pass alike.
+# Every case runs against three launchers: the bash launcher as the checkout has it, the Go
+# front (src-go/cmd/claude-yolo, Plan 00191 Task 4.5) built from the checkout with a copy of that
+# bash launcher beside it as claude-yolo.bash and lib/, and the pinned ccy release
+# (files/usr/local/share/ccy/ccy-release.pin, Plan 00270 Task 4.3) laid out as play-claude-yolo.yml
+# installs it: the release's front, downloaded and refused unless its sha256 is the pinned one,
+# with the release tarball's launcher and the pin's ccy_libs beside it. A front answers --help itself and hands
+# the rest to its bash, so all must pass alike. --version differs: the checkout's front prints the
+# launcher's version and hash, the release's front prints its tag; -v is the bash's answer in both.
 # Last, the bash launcher by its source path from a scratch repository root, under a timeout and
 # a process ceiling: it refuses at once rather than ask itself (issue #478).
 #
@@ -41,6 +45,24 @@ if [ -z "$WANT_VERSION" ]; then
     exit 1
 fi
 
+RELEASE_PIN="$REPO_ROOT/files/usr/local/share/ccy/ccy-release.pin"
+# pin_value <key> — a `key: value` line of the ccy release pin, at any indent.
+pin_value() { awk -v k="$1:" '$1 == k { print $2 }' "$RELEASE_PIN"; }
+RELEASE_TAG="$(pin_value ccy_version)"
+if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+    echo "FAIL: $RELEASE_PIN gives no ccy_version vX.Y.Z (got '$RELEASE_TAG')" >&2
+    exit 1
+fi
+RELEASE_VERSION="${RELEASE_TAG#v}"
+case "$(uname -m)" in
+x86_64) RELEASE_GOARCH=amd64 ;;
+aarch64) RELEASE_GOARCH=arm64 ;;
+*)
+    echo "FAIL: no ccy release architecture for $(uname -m) (vars/ccy-arch.yml)" >&2
+    exit 1
+    ;;
+esac
+
 if ! command -v go >/dev/null; then
     echo "FAIL: go is not installed (playbooks/imports/play-golang.yml installs it)" >&2
     exit 1
@@ -53,7 +75,9 @@ FAKE_HOME="$SCRATCH/home"
 STUB_BIN="$SCRATCH/bin"
 ENGINE_CALLS="$SCRATCH/engine-calls"
 FRONT_DIR="$SCRATCH/front"
-mkdir -p "$NOT_A_REPO" "$FAKE_HOME" "$STUB_BIN" "$FRONT_DIR"
+RELEASE_DIR="$SCRATCH/release"
+RELEASE_TREE="$SCRATCH/release-tree"
+mkdir -p "$NOT_A_REPO" "$FAKE_HOME" "$STUB_BIN" "$FRONT_DIR" "$RELEASE_DIR" "$RELEASE_TREE"
 ccy_test_limits "$FAKE_HOME" || exit 1
 
 # The front's install: the binary as the play builds it, the bash launcher and lib/ beside it.
@@ -66,6 +90,102 @@ if ! build_out="$(cd "$REPO_ROOT/src-go" && go build -trimpath -buildvcs=false \
     echo "$build_out" >&2
     exit 1
 fi
+
+# The release's install: its front and its tarball, each refused unless its sha256 is the pinned
+# one, the tarball's launcher beside the front as claude-yolo.bash and its lib/, as the play lays
+# them out (tasks/ccy-release-command.yml, tasks/ccy-release-tree.yml).
+RELEASE_URL="https://github.com/LongTermSupport/lts-agentic-ccy/releases/download/$RELEASE_TAG"
+# fetch_pinned <asset> <dest> — the release asset, refused unless its sha256 is the pinned one.
+fetch_pinned() {
+    local sha
+    sha="$(pin_value "$1")"
+    if [[ ! "$sha" =~ ^[0-9a-f]{64}$ ]]; then
+        echo "FAIL: $RELEASE_PIN pins no sha256 for $1" >&2
+        return 1
+    fi
+    if ! curl -fsSL --retry 3 -o "$2" "$RELEASE_URL/$1"; then
+        echo "FAIL: could not download $RELEASE_URL/$1" >&2
+        return 1
+    fi
+    if ! sha256sum --check --quiet <<<"$sha  $2"; then
+        echo "FAIL: $1's sha256 is not the pinned $sha" >&2
+        return 1
+    fi
+}
+fetch_pinned "claude-yolo-linux-$RELEASE_GOARCH" "$RELEASE_DIR/claude-yolo" || exit 1
+fetch_pinned "ccy-$RELEASE_VERSION.tar.gz" "$SCRATCH/release.tar.gz" || exit 1
+if ! tar -xzf "$SCRATCH/release.tar.gz" -C "$RELEASE_TREE"; then
+    echo "FAIL: the pinned ccy release tarball did not unpack" >&2
+    exit 1
+fi
+chmod 755 "$RELEASE_DIR/claude-yolo"
+cp "$RELEASE_TREE/files/var/local/claude-yolo/claude-yolo" "$RELEASE_DIR/claude-yolo.bash"
+chmod 755 "$RELEASE_DIR/claude-yolo.bash"
+# The libs exactly as the play installs them: the pin's ccy_libs list, the one list
+# tasks/claude-yolo-image.yml loops over. A tarball lib the list leaves out fails here, since the
+# play would not install it.
+mapfile -t RELEASE_LIBS < <(awk '/^ccy_libs:/ { in_list = 1; next } in_list && /^  - / { print $2; next } in_list { exit }' "$RELEASE_PIN")
+if [ "${#RELEASE_LIBS[@]}" -eq 0 ]; then
+    echo "FAIL: $RELEASE_PIN gives no ccy_libs" >&2
+    exit 1
+fi
+mkdir -p "$RELEASE_DIR/lib"
+for lib in "${RELEASE_LIBS[@]}"; do
+    if ! cp "$RELEASE_TREE/files/var/local/claude-yolo/lib/$lib" "$RELEASE_DIR/lib/$lib"; then
+        echo "FAIL: the release tarball's lib/ holds no $lib, which ccy_libs names" >&2
+        exit 1
+    fi
+done
+for path in "$RELEASE_TREE/files/var/local/claude-yolo/lib"/*; do
+    [ -f "$path" ] || continue
+    if [ ! -f "$RELEASE_DIR/lib/${path##*/}" ]; then
+        echo "FAIL: the release tarball ships lib/${path##*/}, which $RELEASE_PIN's ccy_libs does not name, so the play would not install it" >&2
+        exit 1
+    fi
+done
+# Every machine-only command (_ccy-*) the installed libs call is installed under that name: the
+# pin's ccy_lib_commands maps the release command to it, and play-claude-yolo.yml installs each
+# entry under its mapped name. The release's assets cannot carry the _ (Go skips such cmd/ dirs).
+CLAUDE_PLAY="$REPO_ROOT/playbooks/imports/play-claude-yolo.yml"
+mapfile -t LIB_COMMANDS < <(awk '/^ccy_lib_commands:/ { in_map = 1; next } in_map && /^  [^ ]+: [^ ]+$/ { sub(":", "", $1); print $1 " " $2; next } in_map { exit }' "$RELEASE_PIN")
+if [ "${#LIB_COMMANDS[@]}" -eq 0 ]; then
+    echo "FAIL: $RELEASE_PIN gives no ccy_lib_commands" >&2
+    exit 1
+fi
+INSTALLED_NAMES=" "
+for entry in "${LIB_COMMANDS[@]}"; do
+    if ! grep -qF "ccy_command_dest: \"/home/{{ user_login }}/.local/bin/{{ ccy_release.ccy_lib_commands['${entry%% *}'] }}\"" "$CLAUDE_PLAY"; then
+        echo "FAIL: $CLAUDE_PLAY does not install ${entry%% *} under its ccy_lib_commands name" >&2
+        exit 1
+    fi
+    INSTALLED_NAMES+="${entry##* } "
+done
+# A renamed command's old copy is removed in the same run: the play's removal task deletes
+# ~/.local/bin/<release name> for every ccy_lib_commands entry mapped to another name.
+REMOVAL_TASK="$(awk '/- name: Remove the Old Name of a ccy Command the Libs Call by Another Name/ { on = 1 } on { print } on && /^$/ { exit }' "$CLAUDE_PLAY")"
+for want in 'path: "/home/{{ user_login }}/.local/bin/{{ item.key }}"' 'state: absent' \
+    'loop: "{{ ccy_release.ccy_lib_commands | dict2items }}"' 'when: item.key != item.value'; do
+    if [[ "$REMOVAL_TASK" != *"$want"* ]]; then
+        echo "FAIL: $CLAUDE_PLAY has no removal of a renamed ccy command's old copy with: $want" >&2
+        exit 1
+    fi
+done
+for entry in "${LIB_COMMANDS[@]}"; do
+    case "${entry##* }" in
+    "${entry%% *}" | "_${entry%% *}") ;;
+    *)
+        echo "FAIL: $RELEASE_PIN maps ${entry%% *} to ${entry##* }: only its own name or _ before it is allowed" >&2
+        exit 1
+        ;;
+    esac
+done
+mapfile -t CALLED < <(grep -ohE '(^|[^A-Za-z0-9_-])_ccy-[a-z-]*[a-z]' "$RELEASE_DIR/lib"/* | grep -oE '_ccy-[a-z-]*[a-z]' | sort -u)
+for name in "${CALLED[@]}"; do
+    if [[ "$INSTALLED_NAMES" != *" $name "* ]]; then
+        echo "FAIL: the release's libs call $name, which no ccy_lib_commands entry of $RELEASE_PIN installs" >&2
+        exit 1
+    fi
+done
 
 # The engine stub: records each call and refuses it, so --help takes its "image not built"
 # branch and nothing ever reaches a real engine.
@@ -111,21 +231,27 @@ dir_untouched() {
     if [ -z "$(find "$NOT_A_REPO" -mindepth 1 -print -quit)" ]; then echo yes; else echo no; fi
 }
 
-# cases <name> — every case, against the launcher RUN names.
+# version_case <name> <flag> <want text> <yes|no: a Hash: line> — one version option.
+version_case() {
+    local name="$1" flag="$2"
+    run_ccy "$flag"
+    check "[$name] ccy $flag exits 0 outside a repository" "0" "$RC"
+    check "[$name] ccy $flag prints $3" "yes" "$(says "$3" "$OUT")"
+    check "[$name] ccy $flag prints the integrity hash: $4" "$4" "$(says "Hash: " "$OUT")"
+    check "[$name] ccy $flag says nothing about a repository" "no" "$(says "Not in a git repository" "$ERR")"
+    check "[$name] ccy $flag writes nothing into the directory" "yes" "$(dir_untouched)"
+}
+
+# cases <name> <version> <--version's text> <yes|no: --version prints the hash> — every case,
+# against the launcher RUN names, whose bash launcher carries CCY_VERSION <version>.
 cases() {
-    local name="$1" flag args label argv
+    local name="$1" version="$2" flag args label argv
     : >"$ENGINE_CALLS"
     echo ""
     echo "=== [$name] informational options work outside a repository ==="
 
-    for flag in --version -v; do
-        run_ccy "$flag"
-        check "[$name] ccy $flag exits 0 outside a repository" "0" "$RC"
-        check "[$name] ccy $flag prints the launcher's own version" "yes" "$(says "ccy version $WANT_VERSION" "$OUT")"
-        check "[$name] ccy $flag prints the integrity hash" "yes" "$(says "Hash: " "$OUT")"
-        check "[$name] ccy $flag says nothing about a repository" "no" "$(says "Not in a git repository" "$ERR")"
-        check "[$name] ccy $flag writes nothing into the directory" "yes" "$(dir_untouched)"
-    done
+    version_case "$name" --version "$3" "$4"
+    version_case "$name" -v "ccy version $version" yes
 
     for flag in --help -h; do
         run_ccy "$flag"
@@ -170,9 +296,32 @@ cases() {
 }
 
 RUN=(bash "$LAUNCHER")
-cases bash
+cases bash "$WANT_VERSION" "ccy version $WANT_VERSION" yes
 RUN=("$FRONT_DIR/claude-yolo")
-cases front
+cases front "$WANT_VERSION" "ccy version $WANT_VERSION" yes
+RUN=("$RELEASE_DIR/claude-yolo")
+cases release "$RELEASE_VERSION" "$RELEASE_TAG" no
+
+echo ""
+echo "=== [release] the pin and the release agree ==="
+check "[release] the tarball's VERSION is the pinned version" "$RELEASE_VERSION" "$(cat "$RELEASE_TREE/VERSION")"
+check "[release] the tarball's launcher carries the pinned version" "$RELEASE_VERSION" \
+    "$(grep -m1 '^CCY_VERSION=' "$RELEASE_TREE/files/var/local/claude-yolo/claude-yolo" | cut -d'"' -f2)"
+check "[release] the tarball's source-commit is the pinned commit" "$(pin_value ccy_source_commit)" \
+    "$(cat "$RELEASE_TREE/files/var/local/claude-yolo/source-commit")"
+# Every command the plays install from the release is pinned for both architectures.
+mapfile -t release_commands < <(cd "$REPO_ROOT" && {
+    awk '$1 == "ccy_command_name:" && $2 !~ /[{]/ { print $2 }' playbooks/imports/play-claude-yolo.yml
+    awk '$1 == "freeze_tool:" { print $2 }' playbooks/imports/optional/common/play-podfreeze.yml \
+        playbooks/imports/optional/common/play-lxcfreeze.yml
+})
+check "[release] the plays install the release's commands" 10 "${#release_commands[@]}"
+for cmd in "${release_commands[@]}"; do
+    for arch in amd64 arm64; do
+        check "[release] $cmd-linux-$arch is pinned" yes \
+            "$([[ "$(pin_value "$cmd-linux-$arch")" =~ ^[0-9a-f]{64}$ ]] && echo yes || echo no)"
+    done
+done
 
 echo ""
 echo "=== [bash] run by its source path in a repository root, the launcher never asks itself ==="
@@ -243,11 +392,20 @@ check "[bash] it writes nothing into the repository" "" "$(cd "$SELF_REPO" && fi
 echo ""
 echo "=== [front] the way back and the failure that is never silent ==="
 
-# CCY_LEGACY sends even --version to the bash launcher beside the front: same answer.
+# CCY_LEGACY sends even --version to the bash launcher beside the front: -v's answer.
 RUN=(env CCY_LEGACY=1 "$FRONT_DIR/claude-yolo")
 run_ccy --version
 check "[front] CCY_LEGACY=1 ccy --version exits 0 (the bash answers)" "0" "$RC"
 check "[front] CCY_LEGACY=1 ccy --version prints the version" "yes" "$(says "ccy version $WANT_VERSION" "$OUT")"
+# The release's --version is its tag, answered before anything else (its version package), so
+# under CCY_LEGACY it is -v that the bash answers.
+RUN=(env CCY_LEGACY=1 "$RELEASE_DIR/claude-yolo")
+run_ccy -v
+check "[release] CCY_LEGACY=1 ccy -v exits 0 (the bash answers)" "0" "$RC"
+check "[release] CCY_LEGACY=1 ccy -v prints the bash's version, not the tag" "yes no" \
+    "$(says "ccy version $RELEASE_VERSION" "$OUT") $(says "$RELEASE_TAG" "$OUT")"
+run_ccy --version
+check "[release] CCY_LEGACY=1 ccy --version still prints the release's tag" "$RELEASE_TAG" "$OUT"
 
 # With the bash launcher gone, a hand-over fails and names the path.
 rm "$FRONT_DIR/claude-yolo.bash"

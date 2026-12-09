@@ -3,16 +3,19 @@
 # Dockerfile, the entrypoint and every file the Dockerfile COPYs), the shared bash libraries
 # (the build lock among them), and the build itself under the lock every ccy launch takes.
 # Imported by play-claude-yolo.yml and by play-claude-code-consumer.yml, which runs the same
-# image as ccc (Plan 00233). Needs root_dir, user_login and container_engine, git, and the Go
+# image as ccc (Plan 00233). Needs root_dir, user_login and container_engine, and the Go
 # toolchain (play-golang.yml) for the container-images build.
 #
-# The build context holds repository files only, copied as they are (issue 235), so a pipeline
-# that stages it from the repository's files can build the image too. What the image needs built
-# from this repository's source (ccy-start-claude) is built by the Dockerfile's builder stage from the commit given as CCY_SOURCE_COMMIT:
-# the last commit that changed the paths image-source-paths lists (issue 277). The teamchat
-# member kit is the pinned teamchat release, which the same stage downloads and checks.
-# scripts/test-ccy-container-version-hook.bash fails on any task here that writes anything else
-# into the context where the Dockerfile copies it.
+# Every ccy file staged here comes from the pinned ccy release's tarball (Plan 00270 Task 4.3,
+# tasks/ccy-release-tree.yml), copied as it is (issue 235), never from this checkout; the fzf pin
+# is this repository's own. What the image needs built (ccy-start-claude) is built by the
+# Dockerfile's builder stage from the release's tagged commit, given as CCY_SOURCE_COMMIT, and the
+# same stage takes the teamchat member kit (the binary, its plugin and settings.json) from the
+# teamchat release the ccy release pins. scripts/test-ccy-container-version-hook.bash fails on
+# any task here that writes anything else into the context where the Dockerfile copies it.
+- name: Unpack the Pinned ccy Release
+  ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-tree.yml"
+
 - name: Create Claude YOLO Base Directory
   become: true
   ansible.builtin.file:
@@ -34,7 +37,8 @@
 - name: Copy Dockerfile
   become: true
   ansible.builtin.copy:
-    src: "{{ root_dir }}/files/var/local/claude-yolo/Dockerfile"
+    src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/Dockerfile"
+    remote_src: true
     dest: /opt/claude-yolo/Dockerfile
     owner: root
     group: root
@@ -46,7 +50,8 @@
 - name: Copy Entrypoint Script
   become: true
   ansible.builtin.copy:
-    src: "{{ root_dir }}/files/var/local/claude-yolo/entrypoint.sh"
+    src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/entrypoint.sh"
+    remote_src: true
     dest: /opt/claude-yolo/entrypoint.sh
     owner: root
     group: root
@@ -67,40 +72,11 @@
     - scripts
     - dockerfile
 
-# The paths the builder stage takes from the commit it clones, and the paths whose last change
-# names that commit (below): one list for both, so the build's key covers all it builds from.
-# The list is git pathspecs generated from the builder stage itself, and the pre-commit hook's
-# container version gate counts image inputs by it too (issue 285, CLAUDE/QA.md#ccy-image-sources).
-- name: Copy the Image's Source Paths into Docker Build Context
-  become: true
-  ansible.builtin.copy:
-    src: "{{ root_dir }}/files/var/local/claude-yolo/image-source-paths"
-    dest: /opt/claude-yolo/image-source-paths
-    owner: root
-    group: root
-    mode: "0644"
-  tags:
-    - scripts
-    - dockerfile
-
-# The pinned teamchat release, the one play-teamchat.yml installs on the host: the builder stage
-# takes the image's member kit from it (Plan 00270 Task 3.1).
-- name: Copy the teamchat Release Pin into Docker Build Context
-  become: true
-  ansible.builtin.copy:
-    src: "{{ root_dir }}/files/usr/local/share/teamchat/teamchat-release.pin"
-    dest: /opt/claude-yolo/teamchat-release.pin
-    owner: root
-    group: root
-    mode: "0644"
-  tags:
-    - scripts
-    - dockerfile
-
 - name: Copy Browser Mode Stub into Docker Build Context
   become: true
   ansible.builtin.copy:
-    src: "{{ root_dir }}/files/var/local/claude-yolo/agent-browser-mode-required"
+    src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/agent-browser-mode-required"
+    remote_src: true
     dest: /opt/claude-yolo/agent-browser-mode-required
     owner: root
     group: root
@@ -111,7 +87,8 @@
 - name: Copy Browser Session Guard into Docker Build Context
   become: true
   ansible.builtin.copy:
-    src: "{{ root_dir }}/files/var/local/claude-yolo/agent-browser-session-guard"
+    src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/agent-browser-session-guard"
+    remote_src: true
     dest: /opt/claude-yolo/agent-browser-session-guard
     owner: root
     group: root
@@ -137,7 +114,8 @@
 - name: Copy Supervisor Plugins into Docker Build Context
   become: true
   ansible.builtin.copy:
-    src: "{{ root_dir }}/files/var/local/claude-yolo/supervisor-plugins/"
+    src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/supervisor-plugins/"
+    remote_src: true
     dest: /opt/claude-yolo/supervisor-plugins/
     owner: root
     group: root
@@ -150,7 +128,8 @@
 - name: Copy PHPantom LSP Plugin into Docker Build Context
   become: true
   ansible.builtin.copy:
-    src: "{{ root_dir }}/files/var/local/claude-yolo/plugins/"
+    src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/plugins/"
+    remote_src: true
     dest: /opt/claude-yolo/plugins/
     owner: root
     group: root
@@ -175,7 +154,8 @@
 - name: Copy CCY Startup Info File
   become: true
   ansible.builtin.copy:
-    src: "{{ root_dir }}/files/opt/claude-yolo/ccy-startup-info.txt"
+    src: "{{ ccy_release_tree }}/files/opt/claude-yolo/ccy-startup-info.txt"
+    remote_src: true
     dest: /opt/claude-yolo/ccy-startup-info.txt
     owner: root
     group: root
@@ -186,16 +166,15 @@
 - name: Copy Documentation into Docker Build Context
   become: true
   ansible.builtin.copy:
-    src: "{{ item.src }}"
-    dest: "{{ item.dest }}"
+    src: "{{ item }}"
+    remote_src: true
+    dest: "/opt/claude-yolo/docs/{{ item | basename }}"
     owner: root
     group: root
     mode: "0644"
   loop:
-    - src: "{{ root_dir }}/files/opt/claude-yolo/docs/CUSTOM-DOCKERFILES.txt"
-      dest: /opt/claude-yolo/docs/CUSTOM-DOCKERFILES.txt
-    - src: "{{ root_dir }}/files/opt/claude-yolo/docs/CCY-GUIDE.txt"
-      dest: /opt/claude-yolo/docs/CCY-GUIDE.txt
+    - "{{ ccy_release_tree }}/files/opt/claude-yolo/docs/CUSTOM-DOCKERFILES.txt"
+    - "{{ ccy_release_tree }}/files/opt/claude-yolo/docs/CCY-GUIDE.txt"
   tags:
     - scripts
     - docs
@@ -216,6 +195,7 @@
   become: true
   ansible.builtin.copy:
     src: "{{ item }}"
+    remote_src: true
     dest: /opt/claude-yolo/skills/browsing/
     owner: root
     group: root
@@ -226,7 +206,7 @@
     # all 97 of their examples used an `agent-browser run "..."` syntax the CLI no
     # longer has. agent-browser ships its own version-matched skills
     # (`agent-browser-headless skills get core --full`), so the skill now points at those.
-    - "{{ root_dir }}/files/opt/claude-yolo/skills/browsing/SKILL.md"
+    - "{{ ccy_release_tree }}/files/opt/claude-yolo/skills/browsing/SKILL.md"
   tags:
     - scripts
     - skills
@@ -259,7 +239,8 @@
 - name: Copy Optional Child-Claude Wrapper into Docker Build Context
   become: true
   ansible.builtin.copy:
-    src: "{{ root_dir }}/files/opt/claude-yolo/optional/child-claude/bin/ccy-claude"
+    src: "{{ ccy_release_tree }}/files/opt/claude-yolo/optional/child-claude/bin/ccy-claude"
+    remote_src: true
     dest: /opt/claude-yolo/optional/child-claude/bin/ccy-claude
     owner: root
     group: root
@@ -271,7 +252,8 @@
 - name: Copy Optional Child-Claude Skill into Docker Build Context
   become: true
   ansible.builtin.copy:
-    src: "{{ root_dir }}/files/opt/claude-yolo/optional/child-claude/skills/child-claude/SKILL.md"
+    src: "{{ ccy_release_tree }}/files/opt/claude-yolo/optional/child-claude/skills/child-claude/SKILL.md"
+    remote_src: true
     dest: /opt/claude-yolo/optional/child-claude/skills/child-claude/SKILL.md
     owner: root
     group: root
@@ -293,10 +275,11 @@
     - skills
 
 # The play used to stage these into the context; the Dockerfile's builder stage makes them now:
-# ccy-start-claude from this repository's source (issue 235), and the teamchat member kit from
-# the pinned teamchat release (Plan 00270 Task 3.1), whose old source digest script went with
-# its build. Removed so no stale copy lies under the context's optional/, which the image COPYs
-# before the builder's copies land over it.
+# ccy-start-claude from the release's commit (issue 235), and the teamchat member kit from the
+# teamchat release the ccy release pins, whose old source digest script went with its build.
+# image-source-paths and teamchat-release.pin fed the builder stage of the Dockerfile this
+# checkout held before the release (Plan 00270 Task 4.3). Removed so no stale copy lies under the
+# context's optional/, which the image COPYs before the builder's copies land over it.
 - name: Remove the Files the Image Now Builds Itself from Docker Build Context
   become: true
   ansible.builtin.file:
@@ -306,6 +289,8 @@
     - ccy-start-claude
     - optional/teamchat
     - image-source-digest
+    - image-source-paths
+    - teamchat-release.pin
   tags:
     - scripts
     - skills
@@ -330,15 +315,16 @@
   become: true
   ansible.builtin.copy:
     src: "{{ item }}"
+    remote_src: true
     dest: "/opt/claude-yolo/custom-dockerfiles/{{ item | basename }}"
     owner: root
     group: root
     mode: "0644"
     force: false # NEVER overwrite - users can customize these
   loop:
-    - "{{ root_dir }}/files/var/local/claude-yolo/Dockerfile.project-template"
-    - "{{ root_dir }}/files/var/local/claude-yolo/Dockerfile.example-ansible"
-    - "{{ root_dir }}/files/var/local/claude-yolo/Dockerfile.example-golang"
+    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/Dockerfile.project-template"
+    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/Dockerfile.example-ansible"
+    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/Dockerfile.example-golang"
   tags:
     - scripts
     - templates
@@ -373,45 +359,19 @@
     - scripts
     - launchers
 
+# The launcher's libraries and its one-key agent (ssh_agent_filter.py, run by path from
+# ssh-handling.bash), named by the pin's ccy_libs, which scripts/test-ccy-info-flags.bash lays out
+# too; the tarball's lib/__pycache__ is not installed.
 - name: Install Shared Helper Libraries
   become: true
   ansible.builtin.copy:
-    src: "{{ item }}"
-    dest: "/var/local/claude-yolo/lib/{{ item | basename }}"
+    src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/{{ item }}"
+    remote_src: true
+    dest: "/var/local/claude-yolo/lib/{{ item }}"
     owner: root
     group: root
     mode: "0755"
-  loop:
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/common-pure.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/common.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/host-paths.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/token-handoff.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/launcher-path.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/ssh-handling.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/token-management.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/prompt-read.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/token-usable.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/unattended-stop.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/network-management.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/dockerfile-custom.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/docker-health.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/docker-network-cleanup.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/tmux-session.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/session-registry.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/restart-request.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/session-lifecycle.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/agent-bus-membership.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/agent-bus-seats.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/image-build-lock.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/image-build-prune.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/image-build.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/network-policy.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/agent-choice.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/launch-summary.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/build-failure-prompt.bash"
-    - "{{ root_dir }}/files/var/local/claude-yolo/lib/container-limits.bash"
-    # ccy's one-key agent, run by path from ssh-handling.bash (stdlib Python, TDD'd in helpers/).
-    - "{{ root_dir }}/helpers/ssh_agent_filter/ssh_agent_filter.py"
+  loop: "{{ ccy_release_libs }}"
   # `launchers` is on the lib and on every script that sources it (ccy, cc,
   # ccy-sessions), with the directories they land in: a tag that deployed one
   # without the others would recreate the new-lib-under-old-cc break.
@@ -419,42 +379,15 @@
     - scripts
     - launchers
 
-# ccy_version: the build below labels :latest with it and the self-prune after it removes the
-# project images an older ccy built.
-- name: Read the Launcher's CCY_VERSION for the Image Label
-  ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-version.yml"
-
-# The commit the image's builder stage clones (Dockerfile, ccy-builder): the last commit up to
-# this checkout's HEAD that changed a path image-source-paths lists, the only paths the stage
-# takes from it. So the image's Go commands are built from the source this play
-# deploys, and the stage, and the image's id, change only when that source does (issue 277): a
-# commit that touches nothing the image is built from keys the build as before. The clone is from
-# GitHub, so HEAD must be pushed or the build fails at the fetch. Written beside the Dockerfile,
-# where no COPY takes it, for the launcher's own rebuilds (lib/common.bash), so the task that
-# writes it reports changed only when the image's source changed.
-- name: Read the Last Commit That Changed the Image's Own Source
-  ansible.builtin.command:
-    argv: "{{ ['git', '-C', root_dir, 'log', '-1', '--format=%H', 'HEAD', '--'] + ccy_image_source_paths }}"
-  vars:
-    ccy_image_source_paths: >-
-      {{ lookup('ansible.builtin.file', root_dir ~ '/files/var/local/claude-yolo/image-source-paths').split() }}
-  become: false
-  changed_when: false
-  register: ccy_source_commit
-
-- name: Refuse a Source Commit That Is Not a Full Commit Id
-  ansible.builtin.assert:
-    that:
-      - ccy_source_commit.stdout is match('^[0-9a-f]{40}$')
-    fail_msg: >-
-      git log -1 HEAD -- (the paths of image-source-paths) answered '{{ ccy_source_commit.stdout }}',
-      not a 40-hex commit id: no commit up to HEAD changed those paths, or a listed path does not exist.
-    quiet: true
-
+# The commit the image's builder stage clones (Dockerfile, ccy-builder): the release's tagged
+# commit, which tasks/ccy-release-tree.yml checked against the pin. Written beside the Dockerfile,
+# where no COPY takes it, for the launcher's own rebuilds (lib/common.bash), so it changes only
+# with a release. The clone is from GitHub.
 - name: Record the Commit the Image Is Built From
   become: true
   ansible.builtin.copy:
-    content: "{{ ccy_source_commit.stdout }}\n"
+    src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/source-commit"
+    remote_src: true
     dest: /opt/claude-yolo/source-commit
     owner: root
     group: root
@@ -493,7 +426,7 @@
       - "{{ container_engine }}"
       - build
       - --build-arg
-      - CCY_SOURCE_COMMIT={{ ccy_source_commit.stdout }}
+      - CCY_SOURCE_COMMIT={{ ccy_source_commit }}
       - --build-arg
       - DOCKERFILE_HASH={{ dockerfile_hash.stdout }}
       - --label
