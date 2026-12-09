@@ -46,13 +46,28 @@ that it did not fix. This plan holds them. Each task names where in Plan 00228 i
   whether the terminal stays open after `run.bash` ends (`consumer/app.go` exits with no
   pause). A non-consumer run now removes the entry (so an audience change
   cleans up); still open: no developer-guest check proves it is absent. The live check is the next `desktop-consumer-install`
-  run on the host.
+  run on the host: `rerun-consumer-install.bash` (this folder) is queued in `meta-deploy.list`.
 - [ ] ⬜ **Task 1.2**: A consumer box becoming a developer one (Plan 00228 Decision 6(a)). The
   decision says it is "supported by re-running with the developer flag", but no such flag
-  exists, and `run.bash:1283-1298` sends every plain run on a box whose `localhost.yml` holds
+  exists, and the `CONSUMER_BOX` branch of `run.bash` sends every plain run on a box whose `localhost.yml` holds
   `install_audience: consumer` back to the consumer install. Decide: build the route (a flag
   that runs the GitHub steps and moves origin to SSH), or refuse it and say so in
   `docs/installation.md`.
+  - **The owner's decision, in plain words.** A consumer box is a desktop set up from a public
+    checkout over HTTPS with no GitHub login, no developer tools and no linger. Plan 00228 said
+    such a box can later become a developer one by re-running with a developer flag, but that
+    flag was never built, and today every plain re-run sends the box back to the consumer
+    install. Two ways out:
+    - **Option A, build the route.** Add one flag (for example `run.bash --developer`) that
+      switches the box's audience to developer, runs the GitHub login and SSH key steps, moves
+      the checkout's origin to SSH and turns the developer parts on. Cost: a new flag with its
+      own tests, a path on a real box that changes the remote, and a second route to keep working.
+    - **Option B, refuse it and say so.** Keep consumer boxes consumer. `docs/installation.md`
+      says that becoming a developer machine means a fresh developer install, and Plan 00228's
+      Decision 6(a) is amended to match. Cost: a consumer who later wants to develop reinstalls.
+    - **Recommendation: B**, because no one has asked for the route and a half-converted box (an
+      HTTPS remote with developer tools) is the failure to avoid; build A when a real need
+      appears. Needs only the owner's word, A or B.
 
 ### Phase 2: Moved from Plan 00228 Phase 6
 

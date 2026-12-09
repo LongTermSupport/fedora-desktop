@@ -88,7 +88,8 @@ Before Fix it is closed by the run-time proof and its tests, written before the 
   scenario, confirm it aborts as a harness failure, then restore. A gate nobody has watched
   fail is a comment. Proven so far on the fake machine only: the tests in `copycheck_test.go`
   were run before the code and a mismatched checker came back `verdict=pass`; they pass after.
-  The live break needs the host and is still owed
+  The live break needs the host: `live-break.bash` (this folder) does it and is queued in
+  `meta-deploy.list`, awaiting the host run
 
 ### Phase 2: Close the container-side hole
 
@@ -110,7 +111,8 @@ Before Fix it is closed by the run-time proof and its tests, written before the 
   Both `20260914T100220Z` (`d307ed28`) and `20260914T110446Z` (`be73d3b0`) used the stale
   checker and both reported `8 of 1` — a prediction made before the second finished, which is
   the cheapest confirmation there was. Neither certifies it. Re-run once the host has
-  redeployed, and record which run finally did
+  redeployed, and record which run finally did. `rerun-desktop.bash` (this folder) runs it and
+  is queued in `meta-deploy.list`, awaiting the host run
 - [ ] ⬜ **Task 3.2**: QA, then `qa-reviewer` over the diff
 
 ## Success Criteria
