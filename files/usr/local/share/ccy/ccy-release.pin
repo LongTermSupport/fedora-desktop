@@ -1,7 +1,7 @@
 # ccy, the container launcher and its host commands (Plan 00270 Task 4.3): the release of
 # LongTermSupport/lts-agentic-ccy that play-claude-yolo.yml, play-podfreeze.yml and
 # play-lxcfreeze.yml install. Nothing of ccy is built here any more.
-# @see https://github.com/LongTermSupport/lts-agentic-ccy/releases/tag/v0.1.14
+# @see https://github.com/LongTermSupport/lts-agentic-ccy/releases/tag/v0.1.17
 #
 #   ccy_version        the release tag. The tarball's VERSION file and its launcher's CCY_VERSION
 #                      carry it without the v; the play refuses a tarball that says otherwise.
@@ -30,30 +30,30 @@
 # of the tagged commit (ssh-keygen -Y verify -I release -n file), and checks the tag is a signed
 # tag on that commit. A version bump changes every line below up to ccy_lib_commands.
 # Tracked by scripts/check-pinned-versions.bash through vars/version-pins.yml.
-ccy_version: v0.1.14
-ccy_source_commit: 19ec10d88c1c3b204de197dfe6c0b0fe868e63c8
+ccy_version: v0.1.17
+ccy_source_commit: b749cfca74460d4bf3af5a00f708910b8efc98e2
 ccy_sha256:
-  cc-claude-linux-amd64: 62f7ee597fbb9f03cc68ab3066e2f5cfa26f09683f0d14566d621960a6b9dcee
-  cc-claude-linux-arm64: 00e10cbe0099cdcde9c49ee6353d94e53c702d7b94307f3923343a403502ea78
-  cc-project-dir-linux-amd64: fc9c502d36459a23f9d522ad48f73cf619de57883706f63c900c18ba111347c2
-  cc-project-dir-linux-arm64: ed8bec13c3351e17dc25266cff32b6374dd82add1ddd9fa70f953417211913da
-  cc-token-linux-amd64: 829a4da496fe759fb4ef454eda5f0957c287900c4ca9408fee26288dbed1256d
-  cc-token-linux-arm64: 741c2fce33154b134b4aa86b88c7d747a3a8c8cdbaeba82e309cafb88018a0bf
-  ccy-0.1.14.tar.gz: 555538b110c0969c1763ac14065e9ce5ea716dd6148a0f601be26e170657be09
-  ccy-network-policy-linux-amd64: 618d86225cc4767680a1bc13661bd1a9dec49629d9818cd2b9924bc4a0f7a23d
-  ccy-network-policy-linux-arm64: 915659b5f20d52fda6b2973965b44a5ec16c10bbe9b21849a90494a8d199c9d6
-  ccy-sessions-linux-amd64: ffd6679a46b123b4275ef505c3272c6a1860509c4a0444c9552464936488f4ef
-  ccy-sessions-linux-arm64: d94da243e4ff3a54d32edd732c5807006b64d9c7370efb45bb03f271741db2e4
-  ccy-teams-linux-amd64: 0449c065223187e2bf501ae56bd1d3dc7dc74ea5adf0cd7ccdd444990eab93d1
-  ccy-teams-linux-arm64: b76777ca1124e85f1b0de093f2cf99f88c20d546e28bf3a16ac534caf8e59855
-  ccy-token-usable-linux-amd64: 2a86f8283425d48f7756eaa24f8eb9bc1da5cf165020bbff2a96ddbdb844d5da
-  ccy-token-usable-linux-arm64: 14ee6daa3ae6cebb21bfcddaaec0bd35ec3476b1d8826c7e0fdd342808296198
-  claude-yolo-linux-amd64: fbe69917ed55e5be06e02d844fb1b24e8b7a9fc00964926f0ff205f17b4e9d32
-  claude-yolo-linux-arm64: 4cc1e7409c09f1f2506e64b0fbddae391d1d1d2e2120eb755594f34246fd62cf
-  lxcfreeze-linux-amd64: d0a7de17f555fce0c0c8e494267c6d21aab2090e70dddf5ebc6805981dc26c80
-  lxcfreeze-linux-arm64: 04b00184000384898b078b6036d8aa6ef5cf70042193ca7c735715fb449f2027
-  podfreeze-linux-amd64: 6fbbfd60741421e3fa111bb53f4ac2a15f88387c9dfda6d35e65ec1dca0c3f0b
-  podfreeze-linux-arm64: 0f6af386d6605d29ea20d948b48e82c592b3fe23b6bb2d27d96f8cc003cbb097
+  cc-claude-linux-amd64: c1d9d4b745d5e67ad6d8e7ab5a17a46fe1295fc3124f6e46216222722fa20dcf
+  cc-claude-linux-arm64: 8900aeca8e79c9adc2f515ff8a96965326ff0daa84653ef227a81a98b6cec93c
+  cc-project-dir-linux-amd64: 397aac2a14e742cdc83e6d8f7ff64099b3c6dddee241f62a3f148244002299da
+  cc-project-dir-linux-arm64: 9eb7e85c98e53bb179043f723d41afaeb4a4fcce71af3491bc55eb0d73d54889
+  cc-token-linux-amd64: 89740c4df8233d6071607092478900fef3e280d190cea56a8f60ba111d30f2a4
+  cc-token-linux-arm64: c74d851e1e42015546159339112714fb00939fdcf7234f92f9d5dfc2e6f80a43
+  ccy-0.1.17.tar.gz: 1437157f7a5862158a0cced94e09af6c7d4653b5b2b05fa94e9494563d1776a3
+  ccy-network-policy-linux-amd64: cc86d918f5aa214926f7cb299f69d30741ffc178064e64106f5725f4dba16c6b
+  ccy-network-policy-linux-arm64: ce9019843b9cc06aa64435812ef87bf4139273125e775698f780fbb841ec4cca
+  ccy-sessions-linux-amd64: 829974a4d938b920276fc6fb06f49579fd811d2d8c913a731dae8f3cc333f178
+  ccy-sessions-linux-arm64: f0963280012756708b6d02f5d06b0974f428462ca106378f6ba651f35f78607b
+  ccy-teams-linux-amd64: 81f616d05915395385602b4cd84ceb7186eb3840fb802532726c6f45ae846d93
+  ccy-teams-linux-arm64: 784b3939d5014b15f24d91a90f8e3939e29472132d60dcc390c1a3f12e35ed47
+  ccy-token-usable-linux-amd64: 66a0a73faff779f0b313917d23c4afc060ce5e79777df7e206b2d88bb05bc75b
+  ccy-token-usable-linux-arm64: 89af60fdeb112e20d73995f05272b7363532e51acc5612a716168e5b12b1c5e3
+  claude-yolo-linux-amd64: 97933ad3e2508c07d0a04fd3ef4018bd3adff4ded949d4ad2d8e115dbd07a1bf
+  claude-yolo-linux-arm64: 01ee5856b6e6e7d8d1688eea68f00a3040a149e0e222415ecc05fe444d726693
+  lxcfreeze-linux-amd64: c4760fa0056cb64e715fb5db6e1b0f99097c77711a12b94ab85047e91917b032
+  lxcfreeze-linux-arm64: 171eb01655abfb2f98b4870973b14fb64053e86442a8c1857f40e11233678f5f
+  podfreeze-linux-amd64: f283a739fb561c42ae6a29e51731c30d28b8a67d2bb1221d1eacca5555a6d294
+  podfreeze-linux-arm64: f674437c1c14f95e7129e1bbb77431f6942d6d59ef736291f1ec1ae0d60848d9
 ccy_lib_commands:
   ccy-network-policy: _ccy-network-policy
   ccy-token-usable: _ccy-token-usable

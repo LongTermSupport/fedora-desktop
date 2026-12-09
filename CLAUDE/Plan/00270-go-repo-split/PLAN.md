@@ -320,14 +320,19 @@ Task detail, status notes and the repository-boundary decision are in
 - [ ] 🔄 **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
   - `v0.1.0` could not be pinned (lts-agentic-ccy issue 156); v0.1.2 closed issue 157 (the
-    tarball gaps), but v0.1.2 and v0.1.3 ship the teamchat kit group-writable. `v0.1.14` (no
+    tarball gaps), but v0.1.2 and v0.1.3 ship the teamchat kit group-writable. `v0.1.17` (no
     group- or other-writable kit file; its build fails on one; its libs call Plan 00286's
     `_ccy-` names; no Go cache mounted since v0.1.12; a team seat with no supervisor refuses to
-    start; the image carries gcc and libc6-dev so `go test -race` runs; container 2.84.711) is pinned in
+    start; the image carries gcc and libc6-dev so `go test -race` runs; git in the container verifies the session's own signed commits;
+    `restore --check` refuses a `--supervise` record whose checkout ships no supervisor;
+    the Dockerfile's builder stage archives `internal/launchpolicy` and `internal/rootfs`, so the
+    image builds again (lts-agentic-ccy issue 161, which broke every tag from v0.1.5 to v0.1.16);
+    a wrapper set in `CCY_CLAUDE_WRAPPER` with no supervisor is refused by that name;
+    container 2.84.720) is pinned in
     `files/usr/local/share/ccy/ccy-release.pin`: the version, the tagged commit and a sha256 per
     installed asset (10 commands for both architectures, and the tarball). The pins were taken
     after `sha256sum --check` and the `release-signers` signature of `sha256sums.txt` passed and
-    the tag verified as a GitHub-verified signed tag on `19ec10d`. Because the release mounts no Go cache, this repository's tracked
+    the tag verified as a GitHub-verified signed tag on `b749cfc`. Because the release mounts no Go cache, this repository's tracked
     `.claude/ccy/ccy.env` exports `GOCACHE`, `GOMODCACHE`, `GOLANGCI_LINT_CACHE` and
     `GOQA_TOOLS_DIR` under `/workspace/untracked/go-cache/` (the recipe in the release's
     `docs/ccy.md`), so the container's `--rm` exit does not delete a cache one file at a time.
@@ -339,7 +344,11 @@ Task detail, status notes and the repository-boundary decision are in
     image's build context come from it, and the image builds from the release's commit.
     `tasks/ccy-version.yml` is gone. Still built here: `chat-client-info` (not in the release),
     `container-images` (`play-podman.yml` builds it too) and `ccc`. `ssh_agent_filter.py` comes
-    from the release's `lib/` (its `__pycache__` is not installed).
+    from the release's `lib/` (its `__pycache__` is not installed). The play lays the bash
+    launcher (`claude-yolo.bash`) down before the image build, so a failed build cannot leave the
+    old launcher under the new front, removes any deployed `lib/` file the pinned release does not
+    carry, and asserts that the release launcher's required container version is the label of the
+    deployed Dockerfile (ccc's build reads the same launcher).
   - `scripts/test-ccy-info-flags.bash` runs every case against the pinned front with the
     tarball's launcher too, and holds the pin to the plays' commands. The host run is queued
     (the `changed-plays` entry in `meta-deploy.list`).
