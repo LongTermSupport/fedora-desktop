@@ -314,6 +314,39 @@ func TestChangedPlaysRunsRunBashAtItsPlaceInTheList(t *testing.T) {
 	mustContain(t, "stdout", r.out, "PASS  run.bash --changed --yes", "00004-order-first.bash")
 }
 
+// A second changed-plays (named for why it runs there) is a unit of its own: its summary row
+// names it, and it never writes over the first one's log.
+func TestSuffixedChangedPlaysKeepsItsOwnLogAndLabel(t *testing.T) {
+	tr := newTree(t)
+	runBash := tr.script("run.bash")
+	tr.list("changed-plays\nchanged-plays-after-pin\n")
+	fake := &execx.Fake{}
+	fake.On([]string{runBash}, execx.Result{})
+	r := tr.exec(fake)
+	mustContain(t, "stdout", r.out, "PASS  run.bash --changed --yes", "PASS  changed-plays-after-pin")
+	for _, log := range []string{"run.bash.log", "changed-plays-after-pin.log"} {
+		if _, err := readRegular(filepath.Join(r.captureDir(), log)); err != nil {
+			t.Errorf("log %s: %v", log, err)
+		}
+	}
+}
+
+// One playbook listed twice with different arguments is two units: the second log does not
+// replace the first.
+func TestRepeatedPlaybookKeepsEachLog(t *testing.T) {
+	tr := newTree(t)
+	play := tr.script("playbooks/demo.yml")
+	tr.list("playbooks/demo.yml --tags one\nplaybooks/demo.yml --tags two\n")
+	fake := &execx.Fake{}
+	fake.On([]string{play}, execx.Result{})
+	r := tr.exec(fake)
+	for _, log := range []string{"demo.yml.log", "demo.yml-2.log"} {
+		if _, err := readRegular(filepath.Join(r.captureDir(), log)); err != nil {
+			t.Errorf("log %s: %v", log, err)
+		}
+	}
+}
+
 func TestOwnerStepsPrintAfterTheSummaryInFileNameOrder(t *testing.T) {
 	tr := newTree(t)
 	a := tr.script("CLAUDE/Plan/00007-steps/deploy.bash")

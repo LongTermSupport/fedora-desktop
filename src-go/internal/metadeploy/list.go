@@ -95,7 +95,7 @@ func ReadList(listFile, planRoot, repoRoot string) ([]Entry, error) {
 			return nil, fmt.Errorf("%s line %d: %w", listFile, i+1, err)
 		}
 		if first, dup := seen[e.Line]; dup {
-			return nil, fmt.Errorf("%s: duplicate entry %s (lines %d and %d): --only could not tell them apart and the unit would run twice; give a repeated changed-plays a suffix (changed-plays-<why>)", listFile, e.Line, first, i+1)
+			return nil, fmt.Errorf("%s: duplicate entry %s (lines %d and %d): --only could not tell them apart and the unit would run twice; delete the repeat, or for a repeated changed-plays give it a suffix (changed-plays-<why>)", listFile, e.Line, first, i+1)
 		}
 		seen[e.Line] = i + 1
 		if err := e.runnable(); err != nil {
