@@ -100,7 +100,7 @@ if [[ "$FAST" == true ]]; then
     # unbracketed form is one `ps | grep` refactor away from counting the caller, and the
     # library and the acceptance gate both bracket it.
     # pgrep exits 1 when no rclone mount runs: that is the answer "no pids", not a failure.
-    mount_pids=$(pgrep -f '[r]clone mount' 2> /dev/null) || mount_pids=""
+    mount_pids=$(pgrep -f '[r]clone mount') || [[ $? -eq 1 ]]
     for pid in $mount_pids; do
         cmdline=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2> /dev/null) || continue
         case "$cmdline" in

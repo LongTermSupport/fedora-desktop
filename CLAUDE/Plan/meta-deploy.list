@@ -170,6 +170,27 @@ playbooks/imports/optional/common/play-vm-test-lab.yml
 # Report whether it printed "a Lightning of the start check outlived it": the fix is that it does not.
 00276-lightning-local-build/start-check.bash
 
+# Plan 00131 Task 2.3: deploys the fixed rclone-cache-warm (a pgrep fault now stops it instead of
+# reading as "no mounts"). Report the PLAY RECAP line; `rclone-cache-warm --help` should still run.
+playbooks/imports/optional/common/play-rclone.yml
+
+# Plan 00117 Task 1.4, after the play-vm-test-lab.yml entry above. No prompt. Alters the deployed
+# server checker, runs `vmtest run server-fast-provision` (refused before anything boots, so it
+# takes seconds), demands the refusal is a harness failure, then restores the checker on any exit.
+# Report the PASS line and the "stage: harness" refusal line, or the [FATAL] line.
+00117-vmtest-acceptance-script-version-gate/live-break.bash
+
+# Plan 00117 Task 3.1, after the entry above. No prompt. A long run: `vmtest run
+# desktop-fresh-install`, whose two earlier runs used a stale checker. Report the verdict line,
+# the run directory, and whether deployed-extensions-active passed.
+00117-vmtest-acceptance-script-version-gate/rerun-desktop.bash
+
+# Plan 00242 Task 1.1, after the play-vm-test-lab.yml entry. No prompt. A long run: `vmtest run
+# desktop-consumer-install` (an attended consumer install and its re-run, 21 checks). Report the
+# verdict line, the run directory and whether update-launcher-present passed. Whether GNOME accepts
+# the launcher and whether its terminal stays open is for a look at a screen, not this run.
+00242-consumer-install-follow-ups/rerun-consumer-install.bash
+
 # Plan 00270 Task 5.1 (issue #441): the host proof for double containment. Makes a throwaway LXC,
 # runs rootless podman in it, checks the storage driver, memory and pids limits and that a user
 # namespace loads an nftables table, then destroys the container. No prompt beyond the sudo

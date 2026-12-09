@@ -1,6 +1,6 @@
 # Plan 00131: the `|| true` rule is blind to the enclosed form
 
-**Status**: In Progress (the rule and every site it finds are fixed except `rclone-cache-warm:103`, which the bash-limits ratchet blocks; waits on the owner, see Task 2.3)
+**Status**: In Progress (the rule and every site it finds are fixed, `rclone-cache-warm:103` included; the host run of `play-clean-paste.yml`, `qa-all` and `qa-reviewer` remain)
 **Created**: 2026-09-16
 **Owner**: joseph
 **Priority**: Medium
@@ -67,11 +67,18 @@ the list, since the files have moved since.
   fix.)
 - ~~**Task 2.2**~~ (removed, not done): `files/home/.local/bin/nord` is gone; Plan 00192
   ported it to Go, `src-go/internal/nord`, with no shell left to fix.
-- [ ] ⬜ **Task 2.3**: `rclone-cache-warm` (71, 103). OPEN at 103: `pgrep ... || mount_pids=""`
-  still treats every pgrep failure as "no mounts" (pgrep exit 1 is the answer, exit 2 or more
-  is a fault). Telling them apart adds 4 statements, and the bash-limits ratchet allows 108,
-  so the script may not grow; the owner decides between raising its allowlist record and
-  porting it to Go. (`rclone-cache-status` and `rclone-tail`
+- [x] ✅ **Task 2.3**: `rclone-cache-warm` (71, 103). Line 103 was `pgrep ... || mount_pids=""`,
+  which treated every pgrep failure as "no mounts" (pgrep exit 1 is the answer, exit 2 or more
+  is a fault). Fixed with no growth, so no owner decision was needed: it is now
+  `mount_pids=$(pgrep -f '[r]clone mount') || [[ $? -eq 1 ]]`, which keeps exit 1 as "no
+  mounts" and lets a fault stop the script under `set -e`, with pgrep's own error shown. The
+  bash-limits record stays at 108 statements (the gate passes). An independent review found
+  this form after rejecting my first proposal (raising the allowlist record), which the
+  allowlist's own header forbids. `scripts/release.bash` already used the same form. Line 71
+  (`findmnt … || MOUNT_LINE=""`) is left as it is: it is the `|| var=""` form this plan's
+  rule does not gate (see the success criteria), and findmnt's exit codes were not checked
+  here. The fixed script reaches the host through the queued `play-rclone.yml` run.
+  (`rclone-cache-status` and `rclone-tail`
   are gone from this task: Plan 00192 ported them to Go, `src-go/internal/rclonecache` and
   `src-go/internal/rclonetail`, with no shell left to fix.) Mostly `grep … || true`, where
   no-match is an ANSWER and needs the `grep_rc` treatment, not suppression.

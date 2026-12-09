@@ -118,7 +118,7 @@ Use these Unicode icons in plan documents:
 
 - [00243-arm64-aarch64-support](00243-arm64-aarch64-support/) - In Progress. Full arm64 support, swept and kept by a QA rule, proven on the example-team aarch64 test bed; F44 is the aarch64 line, `F44-arm` is retired.
 
-- [00242-consumer-install-follow-ups](00242-consumer-install-follow-ups/) - Not Started. What Plan 00228's consumer install decided on but did not build: the "Update fedora-desktop" launcher, a route from a consumer box to a developer one, run.bash as a thin Go wrapper, the mixed plays gated, a consumer `--changed` in Go, the kickstart choice, and the final review's open findings (the re-run's unchecked speech-to-text play, play-rclone's developer closing message).
+- [00242-consumer-install-follow-ups](00242-consumer-install-follow-ups/) - In Progress. What Plan 00228's consumer install decided on but did not build: the "Update fedora-desktop" launcher, a route from a consumer box to a developer one, run.bash as a thin Go wrapper, the mixed plays gated, a consumer `--changed` in Go, the kickstart choice, and the final review's open findings (the re-run's unchecked speech-to-text play, play-rclone's developer closing message).
 
 - [00241-agent-bus-message-style](00241-agent-bus-message-style/) - In Progress (the style is drafted; the owner's review is pending). Agents' messages read well in Element: agents write markdown, and pingbus sends it as Matrix HTML beside the plain body, in one style (STYLE.md) with a fixed headline emoji per kind of message. Two deploys: the receivers accept the formatted shape first, then the senders send it.
 
@@ -294,7 +294,7 @@ Use these Unicode icons in plan documents:
 
 - [00134-startup-log-triage-and-status-panel-unavailable](00134-startup-log-triage-and-status-panel-unavailable/) - In Progress (host checks left). False "crash" notices and the status panel's question mark after a reboot.
 
-- [00131-semgrep-or-true-rule-is-blind-to-the-enclosed-form](00131-semgrep-or-true-rule-is-blind-to-the-enclosed-form/) - In Progress. The semgrep `|| true` rule now sees the enclosed forms; one site, `rclone-cache-warm`, waits on the owner (bash-limits ratchet).
+- [00131-semgrep-or-true-rule-is-blind-to-the-enclosed-form](00131-semgrep-or-true-rule-is-blind-to-the-enclosed-form/) - In Progress. The semgrep `|| true` rule now sees the enclosed forms; `rclone-cache-warm` is fixed without growing the script; the host runs of `play-clean-paste.yml` and `play-rclone.yml` remain.
 
 - [00129-semgrep-per-rule-coverage-is-invisible](00129-semgrep-per-rule-coverage-is-invisible/) - Not Started (one owner decision). The pattern gate's file count hides per-rule coverage gaps.
 
@@ -308,7 +308,7 @@ Use these Unicode icons in plan documents:
 
 - [00118-ccy-selinux-enforcing-host](00118-ccy-selinux-enforcing-host/) - In Progress (an attended launcher run left). ccy works on an SELinux-enforcing host through relabelled mounts.
 
-- [00117-vmtest-acceptance-script-version-gate](00117-vmtest-acceptance-script-version-gate/) - In Progress. An acceptance run records its guest checker's hash and fails a mismatch; built and tested on the fake machine, the live break and Phases 2-3 remain.
+- [00117-vmtest-acceptance-script-version-gate](00117-vmtest-acceptance-script-version-gate/) - In Progress. An acceptance run records its guest checker's hash and fails a mismatch; built and tested on the fake machine, the live break, Task 2.2 and Phase 3 remain.
 
 - [00116-ccy-deploy-keys-and-forwarded-agent](00116-ccy-deploy-keys-and-forwarded-agent/) - In Progress (an attended `--ssh-agent` push left). ccy supports deploy-key remotes and a forwarded agent.
 
