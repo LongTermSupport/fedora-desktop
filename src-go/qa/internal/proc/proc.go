@@ -76,7 +76,7 @@ func (OS) Run(ctx context.Context, c Cmd) (Result, error) {
 		cmd.Env = append(inherited(c.Drop), c.Env...)
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.Cancel = func() error { return reapTree(cmd.Process.Pid) }
 	cmd.WaitDelay = killGrace
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = streamOr(c.StdoutTo, &stdout)
