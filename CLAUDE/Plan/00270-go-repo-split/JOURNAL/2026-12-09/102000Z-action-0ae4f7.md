@@ -1,0 +1,3 @@
+## 10:20 · action · —
+
+The ccy pin moves from v0.1.6 to v0.1.12 (signed tag, tagged commit 112ba00; same image, container 2.84.709). The sums come from the release's sha256sums.txt, whose signature was verified against the tagged commit's release-signers; the tarball's sha256, lib list and command map were checked. v0.1.12 mounts no Go cache, so .claude/ccy/ccy.env exports the four Go cache variables under /workspace/untracked/go-cache/. The branch was rebuilt on the current F44 as one commit plus this bump, because the old branch's F44 merge was refused by the pre-commit secret scan (issue 613).

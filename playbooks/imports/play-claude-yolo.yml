@@ -1,7 +1,10 @@
 #!/usr/bin/env -S bash -c 'p=$(realpath "$0") && exec "${p%/playbooks/*}/run.bash" "$p" "$@"'
 ---
-# ccy-teams, ccy-sessions, cc-project-dir, cc-claude, cc-token and pingbus-status-line are Go binaries built here,
-# so the Go toolchain is installed first. play-golang.yml stays its one source of truth.
+# ccy and its host commands (the Go front, ccy-teams, ccy-sessions, cc-project-dir, cc-claude, cc-token,
+# ccy-token-usable, ccy-network-policy) and its launcher, libs and image sources are the pinned ccy
+# release (files/usr/local/share/ccy/ccy-release.pin, Plan 00270 Task 4.3); nothing of them is
+# built here. chat-client-info and container-images are still Go binaries built from src-go, so
+# the Go toolchain is installed first. play-golang.yml stays its one source of truth.
 - import_playbook: play-golang.yml
 
 - hosts: desktop
@@ -198,12 +201,9 @@
         - github_ssh_passphrase is not defined
 
     # The Go front of the ccy launcher goes in before the libs (in the image tasks below) and
-    # the bash launcher that ask it questions (F16-F22), so a failed build leaves the installed
-    # front, bash and libs unchanged and working together. The front carries CCY_VERSION from
-    # -ldflags and refuses --version and --help when it differs from the bash launcher's, so
-    # it is built with the version read from the file the bash copy below installs.
-    - name: Read the Launcher's CCY_VERSION for the Go Front
-      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-version.yml"
+    # the bash launcher that ask it questions (F16-F22), so a refused download leaves the installed
+    # front, bash and libs unchanged and working together. The front is the release's, which
+    # carries the release's version, and the bash launcher below is the same release's.
 
     - name: Create the ccy Launcher Directory
       become: true
@@ -219,7 +219,7 @@
 
     # The one install-time link between ccy and this checkout (internal/ccycheckout): where
     # ccy-teams finds its plays and cc-project-dir the directory it offers outside a repository.
-    # Written before either is built, and by every run, so a moved checkout is re-recorded.
+    # Written before either is installed, and by every run, so a moved checkout is re-recorded.
     - name: Record the Checkout the ccy Commands Belong To
       become: true
       ansible.builtin.copy:
@@ -232,14 +232,13 @@
         - scripts
         - launchers
 
-    - name: Build and Install the Go Front of the ccy Launcher
-      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+    - name: Install the Go Front of the ccy Launcher
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
       vars:
-        go_command_name: claude-yolo
-        go_command_dest: /var/local/claude-yolo/claude-yolo
-        go_command_mode: "0755"
-        go_command_ldflags: "-X main.Version={{ ccy_version }}"
-        go_command_owner: root
+        ccy_command_name: claude-yolo
+        ccy_command_dest: /var/local/claude-yolo/claude-yolo
+        ccy_command_mode: "0755"
+        ccy_command_owner: root
       tags:
         - scripts
         - launchers
@@ -300,7 +299,7 @@
         - cleanup
 
     # The launcher is two programs (Plan 00191 Task 4.5, the strangler of decision D1): the Go
-    # front (src-go/cmd/claude-yolo) at /var/local/claude-yolo/claude-yolo, which the ccy alias
+    # front (the release's cmd/claude-yolo) at /var/local/claude-yolo/claude-yolo, which the ccy alias
     # runs, and the bash launcher beside it as claude-yolo.bash. The bash names the front, not
     # its own $0, in every session record and every re-run (restores, restarts, the Dockerfile
     # modes), so nothing replayed later skips the front. The front answers --version, --help,
@@ -308,12 +307,13 @@
     # for every other run; CCY_LEGACY=1 sends those to the bash (docs/ccy.md). The bash and the
     # libs it sources ask the front the questions only it answers (F16-F22: the saved launch
     # configuration, the token and network checks, the container listings, stops and network
-    # removal), so the front is built and installed above, before them: a failed build stops
-    # the play with the installed pair unchanged.
+    # removal), so the front is installed above, before them: a refused download stops the play
+    # with the installed pair unchanged.
     - name: Copy the Bash Launcher Beside the Go Front
       become: true
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/var/local/claude-yolo/claude-yolo"
+        src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/claude-yolo"
+        remote_src: true
         dest: /var/local/claude-yolo/claude-yolo.bash
         owner: root
         group: root
@@ -425,43 +425,43 @@
 
     # The directory cc starts its session in (Plan 00167): the top of the git work tree it
     # was typed in, or, outside one, this checkout if the person accepts it. A Go binary
-    # (src-go/cmd/cc-project-dir) that reads the checkout recorded above, because cc
-    # is copied, not templated. Root-owned beside cc, and installed before it, so a failed
-    # build stops the play before a cc that runs it is in place.
-    - name: Build and Install the cc-project-dir Command
-      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+    # (the release's cmd/cc-project-dir) that reads the checkout recorded above, because cc
+    # is copied, not templated. Root-owned beside cc, and installed before it, so a refused
+    # download stops the play before a cc that runs it is in place.
+    - name: Install the cc-project-dir Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
       vars:
-        go_command_name: cc-project-dir
-        go_command_dest: /var/local/claude-code/cc-project-dir
-        go_command_mode: "0755"
-        go_command_owner: root
+        ccy_command_name: cc-project-dir
+        ccy_command_dest: /var/local/claude-code/cc-project-dir
+        ccy_command_mode: "0755"
+        ccy_command_owner: root
       tags:
         - scripts
         - launchers
 
-    # The claude cc starts on both its paths (src-go/cmd/cc-claude): it gives the session
+    # The claude cc starts on both its paths (the release's cmd/cc-claude): it gives the session
     # ccy's auto-compact window, then becomes claude, under the checkout's armed supervisor when
     # interactive, as ccy does. Installed before cc, for the same reason.
-    - name: Build and Install the cc-claude Command
-      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+    - name: Install the cc-claude Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
       vars:
-        go_command_name: cc-claude
-        go_command_dest: /var/local/claude-code/cc-claude
-        go_command_mode: "0755"
-        go_command_owner: root
+        ccy_command_name: cc-claude
+        ccy_command_dest: /var/local/claude-code/cc-claude
+        ccy_command_mode: "0755"
+        ccy_command_owner: root
       tags:
         - scripts
         - launchers
 
-    # cc's named token (src-go/cmd/cc-token): cc --token NAME starts on that pool token with no
+    # cc's named token (the release's cmd/cc-token): cc --token NAME starts on that pool token with no
     # chooser, and checks the chosen file holds a token. Installed before cc, for the same reason.
-    - name: Build and Install the cc-token Command
-      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+    - name: Install the cc-token Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
       vars:
-        go_command_name: cc-token
-        go_command_dest: /var/local/claude-code/cc-token
-        go_command_mode: "0755"
-        go_command_owner: root
+        ccy_command_name: cc-token
+        ccy_command_dest: /var/local/claude-code/cc-token
+        ccy_command_mode: "0755"
+        ccy_command_owner: root
       tags:
         - scripts
         - launchers
@@ -483,7 +483,8 @@
     - name: Install cc Wrapper Script
       become: true
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/var/local/claude-code/cc"
+        src: "{{ ccy_release_tree }}/files/var/local/claude-code/cc"
+        remote_src: true
         dest: /var/local/claude-code/cc
         owner: root
         group: root
@@ -497,7 +498,8 @@
     - name: Install cc Agent Team Bus Files
       become: true
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/var/local/claude-code/{{ item }}"
+        src: "{{ ccy_release_tree }}/files/var/local/claude-code/{{ item }}"
+        remote_src: true
         dest: "/var/local/claude-code/{{ item }}"
         owner: root
         group: root
@@ -709,59 +711,48 @@
 
     # The human way back to a session whose terminal died: lists every CCY tmux session,
     # attaches a detached one, takes one over, ends one on request, warns and reboots, and
-    # restores them at boot. A Go binary (src-go/cmd/ccy-sessions, Plan 00191) built from this
-    # checkout; it needs no checkout path baked in. Built and installed by the shared
-    # tasks/build-go-command.yml (scratch build, checksum-compared install, a failed build stops
-    # the play before anything is installed). The systemd units, shutdown-with-update and the
+    # restores them at boot. A Go binary (the release's cmd/ccy-sessions, Plan 00191); it needs no
+    # checkout path baked in. Installed from the pinned ccy release by the shared
+    # tasks/ccy-release-command.yml (sha256-checked download, checksum-compared install, a refused
+    # download stops the play before the command is replaced). The systemd units, shutdown-with-update and the
     # self-update cycle call it at this path.
-    - name: Build and Install the ccy-sessions Command
-      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+    - name: Install the ccy-sessions Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
       vars:
-        go_command_name: ccy-sessions
-        go_command_dest: "/home/{{ user_login }}/.local/bin/ccy-sessions"
-        go_command_mode: "0755"
+        ccy_command_name: ccy-sessions
+        ccy_command_dest: "/home/{{ user_login }}/.local/bin/ccy-sessions"
+        ccy_command_mode: "0755"
       tags:
         - scripts
         - launchers
 
     # ccy-sessions' counterpart for agent teams (Plan 00161): the teams on this host, their
-    # members and the ccy sessions in their seats. A Go binary (src-go/cmd/ccy-teams, Plan
-    # 00191) built from this checkout, which it reads from the record above because its
-    # host_vars helper (helpers/agent_bus/declare.py) lives there; it calls agent-bus,
-    # which play-agent-bus.yml installs. Built and installed like ccy-sessions.
-    - name: Build and Install the ccy-teams Command
-      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+    # members and the ccy sessions in their seats. A Go binary (the release's cmd/ccy-teams,
+    # Plan 00191) that reads this checkout from the record above, because the plays it runs live
+    # here. Installed like ccy-sessions.
+    - name: Install the ccy-teams Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
       vars:
-        go_command_name: ccy-teams
-        go_command_dest: "/home/{{ user_login }}/.local/bin/ccy-teams"
-        go_command_mode: "0755"
+        ccy_command_name: ccy-teams
+        ccy_command_dest: "/home/{{ user_login }}/.local/bin/ccy-teams"
+        ccy_command_mode: "0755"
       tags:
         - scripts
         - launchers
 
     # Whether a ccy session may start on a token: the launcher (lib/token-usable.bash) runs it
     # for the token it is about to start on and for each row of its token chooser, and refuses
-    # a token whose 5-hour or 7-day usage is used up. A Go binary (src-go/cmd/ccy-token-usable)
-    # built and installed like ccy-sessions; it reads usage as `ccy --token-usage` does, so it
-    # needs the curl this play installs. Only programs call it, so it is installed as
-    # _ccy-token-usable (Plan 00286, src-go/command-classes.tsv): ccy-<Tab> offers only what a
-    # person types.
-    - name: Build and Install the _ccy-token-usable Command
-      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+    # a token whose 5-hour or 7-day usage is used up. A Go binary (the release's cmd/ccy-token-usable)
+    # installed like ccy-sessions; it reads usage as `ccy --token-usage` does, so it
+    # needs the curl this play installs. Only programs call it, so it is installed under the
+    # name the release's libs call (the pin's ccy_lib_commands; _ccy-token-usable from v0.1.6,
+    # Plan 00286, src-go/command-classes.tsv): ccy-<Tab> offers only what a person types.
+    - name: Install the ccy-token-usable Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
       vars:
-        go_command_name: ccy-token-usable
-        go_command_dest: "/home/{{ user_login }}/.local/bin/_ccy-token-usable"
-        go_command_mode: "0755"
-      tags:
-        - scripts
-        - launchers
-
-    # The name before Plan 00286. Its one caller, lib/token-usable.bash, is deployed by this
-    # same run, so no forwarding shim is kept (the plan's decision Q4).
-    - name: Remove the ccy-token-usable Command Renamed to _ccy-token-usable
-      ansible.builtin.file:
-        path: "/home/{{ user_login }}/.local/bin/ccy-token-usable"
-        state: absent
+        ccy_command_name: ccy-token-usable
+        ccy_command_dest: "/home/{{ user_login }}/.local/bin/_ccy-token-usable"
+        ccy_command_mode: "0755"
       tags:
         - scripts
         - launchers
@@ -769,28 +760,32 @@
     # A ccy session's network policy (Plan 00232): the launcher (lib/agent-choice.bash) runs
     # the session's container through it, which blocks private ranges and the host unless the
     # checkout's policy file allows them, and ccy --connect and --disconnect refresh it. A Go
-    # binary (src-go/cmd/ccy-network-policy) built and installed like ccy-sessions; it needs
+    # binary (the release's cmd/ccy-network-policy) installed like ccy-sessions; it needs
     # the nftables this play installs, and without nft a session runs unprotected and is told.
-    # Only programs call it, so it is installed as _ccy-network-policy (Plan 00286 Task 2.5);
-    # the one question a person asked of it, where the policy file is, is
-    # `ccy --network-policy-file`.
-    - name: Build and Install the _ccy-network-policy Command
-      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+    # Only programs call it, so it is installed under the name the release's libs call (the
+    # pin's ccy_lib_commands; _ccy-network-policy from v0.1.6, Plan 00286 Task 2.5); the one
+    # question a person asked of it, where the policy file is, is `ccy --network-policy-file`.
+    - name: Install the ccy-network-policy Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
       vars:
-        go_command_name: ccy-network-policy
-        go_command_dest: "/home/{{ user_login }}/.local/bin/_ccy-network-policy"
-        go_command_mode: "0755"
+        ccy_command_name: ccy-network-policy
+        ccy_command_dest: "/home/{{ user_login }}/.local/bin/_ccy-network-policy"
+        ccy_command_mode: "0755"
       tags:
         - scripts
         - launchers
 
-    # The name before Plan 00286. Its callers, lib/network-policy.bash and the launcher's front,
-    # are deployed by this same run, so no forwarding shim is kept (the plan's decision Q4).
-    # A session running under the old name keeps running: the binary is already loaded.
-    - name: Remove the ccy-network-policy Command Renamed to _ccy-network-policy
+    # A command the libs call by another name (_ccy-* from v0.1.6) leaves its old copy under the
+    # release name behind; its callers are the libs this same run deploys, so no forwarding shim
+    # is kept (Plan 00286 decision Q4) and the old copy goes now. A session running under the old
+    # name keeps running: the binary is already loaded. A command the libs call by its own name
+    # (ccy-sessions, ccy-teams) is not in ccy_lib_commands or maps to itself.
+    - name: Remove the Old Name of a ccy Command the Libs Call by Another Name
       ansible.builtin.file:
-        path: "/home/{{ user_login }}/.local/bin/ccy-network-policy"
+        path: "/home/{{ user_login }}/.local/bin/{{ item.key }}"
         state: absent
+      loop: "{{ ccy_release.ccy_lib_commands | dict2items }}"
+      when: item.key != item.value
       tags:
         - scripts
         - launchers

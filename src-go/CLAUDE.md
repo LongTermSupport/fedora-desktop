@@ -411,11 +411,15 @@ answers are not the bash's, and `TestFrontHandsOver` that every other run reache
 (`go build -trimpath -buildvcs=false` with `GOFLAGS=-mod=vendor`, offline from `vendor/`, as
 the login user, into `~/.cache/ccy-go-build`) and
 installs it with a checksum-compared `copy`; it takes the command name, install path, mode and
-optional ldflags. `playbooks/imports/play-claude-yolo.yml` imports it for both ccy binaries,
-the launcher's front `claude-yolo` (root-owned at `/var/local/claude-yolo/claude-yolo`, with
-`-X main.Version=<CCY_VERSION>` read from the bash launcher), `cc-project-dir`, `cc-claude` and `chat-client-info` (`ccy-teams` and `cc-project-dir` read the checkout from
-the record the play writes at `/var/local/claude-yolo/checkout` and refuse to run without it), and `tasks/deploy-freeze.yml` for the freeze tools, which `play-podfreeze.yml` and
-`play-lxcfreeze.yml` import (both import `play-golang.yml` first for the toolchain), and
+optional ldflags. ccy's commands are not built here: `play-claude-yolo.yml` and
+`tasks/deploy-freeze.yml` (which `play-podfreeze.yml` and `play-lxcfreeze.yml` import) install
+the launcher's front `claude-yolo`, `ccy-teams`, `ccy-sessions`, `cc-project-dir`, `cc-claude`,
+`cc-token`, `ccy-token-usable`, `ccy-network-policy`, `podfreeze` and `lxcfreeze` from the pinned
+`lts-agentic-ccy` release (`tasks/ccy-release-command.yml`, each refused unless its sha256 is
+the one `files/usr/local/share/ccy/ccy-release.pin` gives), so their trees here are not
+deployed. `build-go-command.yml` is imported by `play-claude-yolo.yml` for `chat-client-info`,
+by `play-claude-code-consumer.yml` for `ccc` (its required image version read from the release's
+launcher), and by
 `play-vm-test-lab.yml` for `vmtest`, `play-ftp-camera.yml` for `ftp-camera`,
 `play-image-watermarking.yml` for `watermark`, `play-speech-to-text.yml` for `wsi` and
 `play-cli-tools.yml` for `open`, `convert` and `reclaim`, `play-podman.yml` for `container-images`, `play-nordvpn-openvpn.yml` for `nord`, `play-rclone.yml` for `rclone-cache-status` and `rclone-tail`,
