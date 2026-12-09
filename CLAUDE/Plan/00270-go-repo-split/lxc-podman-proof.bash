@@ -39,12 +39,33 @@ readonly agent="agent"
 readonly image="docker.io/library/alpine:latest"
 inbox() { sudo -n lxc-attach -n "${name}" -- "$@"; }
 asAgent() { inbox runuser -u "${agent}" -- env "XDG_RUNTIME_DIR=/run/user/$(inbox id -u "${agent}")" "$@"; }
-cleanup() { sudo -n lxc-destroy -n "${name}" -f >&2; }
+# A container this script made is removed through lxc, and when lxc cannot (a config it rejects
+# makes every lxc command fail) by deleting its own directory, whose name this script built.
+remove_container() {
+  local victim="$1"
+  [[ "${victim}" == podman-proof-* ]] || { printf '[FATAL] refusing to remove %s\n' "${victim}" >&2; return 1; }
+  sudo -n lxc-destroy -n "${victim}" -f >&2 || sudo -n rm -rf -- "/var/lib/lxc/${victim}" >&2
+}
+cleanup() { remove_container "${name}"; }
 trap cleanup EXIT
+
+# Containers an earlier run of this script left behind (it was killed, or its config was bad).
+for leftover in /var/lib/lxc/podman-proof-*; do
+  [[ -e "${leftover}" && "${leftover##*/}" != "${name}" ]] || continue
+  printf '[INFO] removing leftover %s\n' "${leftover##*/}" >&2
+  remove_container "${leftover##*/}"
+done
 
 printf '[INFO] creating %s\n' "${name}" >&2
 sudo -n lxc-create -n "${name}" -t download -- -d fedora -r 44 -a amd64 >&2
-printf '%s\n' 'lxc.include = /usr/share/lxc/config/nesting.conf' | sudo -n tee -a "/var/lib/lxc/${name}/config" >&2
+# The nesting keys written out, not LXC's nesting.conf: that file sets an AppArmor profile, which
+# an LXC built without AppArmor (Fedora's) refuses to start with. The /dev/fuse pair is for the
+# fuse-overlayfs fallback of rootless podman.
+sudo -n tee -a "/var/lib/lxc/${name}/config" >&2 <<'EOF'
+lxc.mount.auto = proc:rw sys:rw cgroup:rw
+lxc.cgroup2.devices.allow = c 10:229 rwm
+lxc.mount.entry = /dev/fuse dev/fuse none bind,create=file 0 0
+EOF
 sudo -n lxc-start -n "${name}" >&2
 sudo -n lxc-wait -n "${name}" -s RUNNING -t 60 >&2
 for _ in $(seq 1 30); do
