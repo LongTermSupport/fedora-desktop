@@ -14,13 +14,20 @@
 #                      runs or sources, which tasks/claude-yolo-image.yml installs beside it and
 #                      scripts/test-ccy-info-flags.bash lays out (it fails on a tarball lib not
 #                      listed). A bump checks this list against the new tarball's lib/.
+#   ccy_lib_commands   the release commands the libs run by name, each mapped to that name: the
+#                      release's asset is <command>-linux-<goarch>, but from v0.1.6 the libs call
+#                      _ccy-network-policy and _ccy-token-usable (Plan 00286's machine-only
+#                      prefix; Go skips a cmd/ directory starting with _, so the assets keep the
+#                      plain names). play-claude-yolo.yml installs each under the mapped name, and
+#                      scripts/test-ccy-info-flags.bash fails on a _ccy- name the libs call that
+#                      no entry maps to. A bump sets these to what the new tarball's libs call.
 #
 # tasks/ccy-release-command.yml and tasks/ccy-release-tree.yml download each asset on the target
 # and refuse it unless its sha256 is the one below; these reviewed pins are the integrity proof,
 # so nothing about trust is read from the network at install time. A bump takes the sums from the
 # release's sha256sums.txt after verifying that file's signature against the release-signers file
 # of the tagged commit (ssh-keygen -Y verify -I release -n file), and checks the tag is a signed
-# tag on that commit. A version bump changes every line below up to ccy_libs.
+# tag on that commit. A version bump changes every line below up to ccy_lib_commands.
 # Tracked by scripts/check-pinned-versions.bash through vars/version-pins.yml.
 ccy_version: v0.1.4
 ccy_source_commit: 5478b7ffeb1bc9c23d35a17c7decec51569e1d43
@@ -46,6 +53,9 @@ ccy_sha256:
   lxcfreeze-linux-arm64: 7be1ed36e80e6c6664224c86845ed9115d38698df855918fd25a8cce9a6279fc
   podfreeze-linux-amd64: d5d4d38f96acc7414d570b80d2167fa41dffbdc1e992e39d34f85f71a51972fc
   podfreeze-linux-arm64: 5772e4d299e6cc8bd5afc34fd4f0036af19e8f0258958e716e9c693db6983abb
+ccy_lib_commands:
+  ccy-network-policy: ccy-network-policy
+  ccy-token-usable: ccy-token-usable
 ccy_libs:
   - common-pure.bash
   - common.bash

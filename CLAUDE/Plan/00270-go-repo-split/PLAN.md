@@ -426,7 +426,11 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     ccc's required container version is read from the release's launcher, not the checkout's
     (a higher 2.84.x than the release image's label), which made ccc refuse the image. The
     launcher's libs are the pin's `ccy_libs`, the one list the play installs and
-    `test-ccy-info-flags.bash` lays out (it fails on a tarball lib the list leaves out); the qa-ansible rule `ccy-tree-from-checkout` refuses any play that
+    `test-ccy-info-flags.bash` lays out (it fails on a tarball lib the list leaves out). The
+    commands the libs run by name are the pin's `ccy_lib_commands`: from v0.1.6 the libs call
+    `_ccy-network-policy` and `_ccy-token-usable`, whose release assets keep the plain names (Go
+    skips a `cmd/` directory starting with `_`), so the play installs each asset under its mapped
+    name and the same test fails on a `_ccy-` name the libs call that no entry installs; the qa-ansible rule `ccy-tree-from-checkout` refuses any play that
     reads the checkout's ccy tree or `helpers/ssh_agent_filter`.
   - The image's teamchat comes from a pinned teamchat release, sha256-checked per architecture;
     the ccy release payload pins its own (v0.1.8) in its Dockerfile, not `play-teamchat.yml`'s.

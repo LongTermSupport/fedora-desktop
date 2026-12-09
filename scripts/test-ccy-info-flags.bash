@@ -143,6 +143,30 @@ for path in "$RELEASE_TREE/files/var/local/claude-yolo/lib"/*; do
         exit 1
     fi
 done
+# Every machine-only command (_ccy-*) the installed libs call is installed under that name: the
+# pin's ccy_lib_commands maps the release command to it, and play-claude-yolo.yml installs each
+# entry under its mapped name. The release's assets cannot carry the _ (Go skips such cmd/ dirs).
+CLAUDE_PLAY="$REPO_ROOT/playbooks/imports/play-claude-yolo.yml"
+mapfile -t LIB_COMMANDS < <(awk '/^ccy_lib_commands:/ { in_map = 1; next } in_map && /^  [^ ]+: [^ ]+$/ { sub(":", "", $1); print $1 " " $2; next } in_map { exit }' "$RELEASE_PIN")
+if [ "${#LIB_COMMANDS[@]}" -eq 0 ]; then
+    echo "FAIL: $RELEASE_PIN gives no ccy_lib_commands" >&2
+    exit 1
+fi
+INSTALLED_NAMES=" "
+for entry in "${LIB_COMMANDS[@]}"; do
+    if ! grep -qF "ccy_command_dest: \"/home/{{ user_login }}/.local/bin/{{ ccy_release.ccy_lib_commands['${entry%% *}'] }}\"" "$CLAUDE_PLAY"; then
+        echo "FAIL: $CLAUDE_PLAY does not install ${entry%% *} under its ccy_lib_commands name" >&2
+        exit 1
+    fi
+    INSTALLED_NAMES+="${entry##* } "
+done
+mapfile -t CALLED < <(grep -ohE '(^|[^A-Za-z0-9_-])_ccy-[a-z-]*[a-z]' "$RELEASE_DIR/lib"/* | grep -oE '_ccy-[a-z-]*[a-z]' | sort -u)
+for name in "${CALLED[@]}"; do
+    if [[ "$INSTALLED_NAMES" != *" $name "* ]]; then
+        echo "FAIL: the release's libs call $name, which no ccy_lib_commands entry of $RELEASE_PIN installs" >&2
+        exit 1
+    fi
+done
 
 # The engine stub: records each call and refuses it, so --help takes its "image not built"
 # branch and nothing ever reaches a real engine.

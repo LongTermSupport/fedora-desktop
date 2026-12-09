@@ -42,9 +42,12 @@
       - ccy_release.ccy_sha256[ccy_release_tarball] is match('^[0-9a-f]{64}$')
       - ccy_release_libs | length > 0
       - ccy_release_libs | reject('match', '^[A-Za-z0-9_.-]+$') | list | length == 0
+      - ccy_release.ccy_lib_commands is mapping
+      - ccy_release.ccy_lib_commands.values() | reject('match', '^_?ccy-[a-z-]+$') | list | length == 0
     fail_msg: >-
       files/usr/local/share/ccy/ccy-release.pin must give ccy_version (vX.Y.Z), ccy_source_commit
-      (40 hex), the sha256 of {{ ccy_release_tarball }} and ccy_libs (file names of the tarball's lib/).
+      (40 hex), the sha256 of {{ ccy_release_tarball }}, ccy_libs (file names of the tarball's lib/)
+      and ccy_lib_commands (each release command mapped to the name the libs call it by).
     quiet: true
   tags:
     - always
