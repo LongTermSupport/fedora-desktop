@@ -1,7 +1,7 @@
-// Package hostvars is the host_vars file as the tools that edit it see it: YAML read as nodes,
-// so a !vault value is data and nothing is decrypted; a top-level key's block replaced in the
-// text, so every other line stays as written; the edit read back and compared before it is
-// written; and the file replaced whole with its mode kept. setup-rclone and vault-list share it.
+// Package hostvars edits an Ansible host_vars file, with ansible-vault encrypted values: YAML
+// read as nodes, so a !vault value is data and nothing is decrypted; a top-level key's block
+// replaced in the text, so every other line stays as written; the edit read back and compared
+// before it is written; and the file replaced whole with its mode kept.
 package hostvars
 
 import (

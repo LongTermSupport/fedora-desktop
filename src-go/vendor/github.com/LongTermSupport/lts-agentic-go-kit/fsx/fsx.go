@@ -1,4 +1,4 @@
-// Package fsx is the file writes the ccy tools share: a file replaced whole or not at all, and
+// Package fsx is the file writes a command-line tool needs: a file replaced whole or not at all, and
 // a removal that does not mind the file already being gone; and the one open of a name under an
 // untrusted os.Root (OpenRegularIn, OpenDirIn), which neither follows a link nor waits on a FIFO.
 package fsx
@@ -14,7 +14,7 @@ import (
 
 // Absent is whether err says the path cannot be there: nothing is at it, or a name above it is a
 // file. Any other error (a loop, no permission above it, an I/O error) is a failure to look, which
-// is not absence (rule project_stat_error_dropped).
+// is not absence.
 func Absent(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
@@ -22,8 +22,7 @@ func Absent(err error) bool {
 // WriteAtomic stores data at path, written to a temporary beside it and renamed into place so a
 // reader never sees half a file. what names the file in the errors ("session record"). The
 // temporary is path plus ".tmp.<random>", created exclusively (os.CreateTemp), so a link
-// planted at a name another party could predict is never followed (rule
-// project_temp_not_exclusive, issue 417); readers that list a directory skip names containing
+// planted at a name another party could predict is never followed; readers that list a directory skip names containing
 // ".tmp.".
 func WriteAtomic(path, what string, data []byte, mode os.FileMode) error {
 	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp.*")

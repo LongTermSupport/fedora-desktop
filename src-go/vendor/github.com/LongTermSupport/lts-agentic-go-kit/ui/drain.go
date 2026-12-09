@@ -5,13 +5,13 @@ import (
 	"sync"
 )
 
-// Drain says which screens start on no key typed before they drew. internal/ttyecho keeps keys
+// Drain says which screens start on no key typed before they drew. The ttyecho package keeps keys
 // typed between screens for the next screen to read (type-ahead), and that is the rule; these
 // screens discard them instead (execx.Cmd.DrainInput):
 //
 //   - the screen after one the person left: Esc or Ctrl-C on a gum question, a No on a gum
 //     confirm (gum gives Esc the same exit), leaving an fzf screen. A key typed just after Esc
-//     would otherwise act on a screen the person has not seen (Plan 00177 Task 12.3).
+//     would otherwise act on a screen the person has not seen.
 //   - every screen of a destructive flow, from Destructive until the func it returns is called:
 //     a team taken down or its data deleted, a backup restored over it, a session ended.
 //

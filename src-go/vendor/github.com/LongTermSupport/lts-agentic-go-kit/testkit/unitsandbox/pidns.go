@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// PIDNamespaceID is the rule pidns-idmapped-state (CLAUDE/QA.md): no systemd unit sets
+// PIDNamespaceID is the name of the rule pidns-idmapped-state, whose text follows: no systemd unit sets
 // DynamicUser=yes, a StateDirectory= and PrivatePIDs=yes together. Since systemd 257 a dynamic
 // user's state directory is an idmapped mount, and with PrivatePIDs= systemd forks into the new
 // PID namespace before it writes the idmap's uid_map by pid through the host's /proc, which the

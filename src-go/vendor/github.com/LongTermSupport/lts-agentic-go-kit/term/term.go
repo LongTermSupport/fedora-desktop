@@ -1,6 +1,11 @@
-// Package term is the small terminal-output layer the ccy tools share: colour only on a
+// Package term is the small terminal-output layer for command-line tools: colour only on a
 // terminal and never with NO_COLOR, heading and step lines on stderr, the "~" home
 // abbreviation, and the exit codes every tool returns.
+//
+// Output is best effort by design: Printf, Say, PrintError, Step, Answered and Printer.Print do not
+// return a failed write (a closed terminal has nobody to tell). The first failure is kept: Term's
+// WriteFailed and Finish (the exit code a tool returns) and Printer's Err report it, so a tool that
+// must know checks once at the end of its output.
 package term
 
 import (
@@ -19,22 +24,27 @@ import (
 // into the int os.Exit takes.
 type ExitCode int
 
-// Exit codes shared by ccy-teams, ccy-sessions and ccy. ExitBusy, ExitNoPermission and
-// ExitConfig are the sysexits codes (EX_TEMPFAIL, EX_NOPERM, EX_CONFIG) that agent-bus,
-// declare.py and run.bash exit with and ccy-teams hands on; a person's shell does not name
-// them, so Explain says them.
+// Exit codes a tool returns. ExitBusy, ExitNoPermission and ExitConfig are the sysexits codes
+// (EX_TEMPFAIL, EX_NOPERM, EX_CONFIG); a person's shell does not name them, so Explain says them.
 const (
-	ExitOK           ExitCode = 0
-	ExitFailure      ExitCode = 1
-	ExitUsage        ExitCode = 64
-	ExitBusy         ExitCode = 75
+	// ExitOK is success.
+	ExitOK ExitCode = 0
+	// ExitFailure is any failure with no code of its own.
+	ExitFailure ExitCode = 1
+	// ExitUsage is a command line the tool could not accept.
+	ExitUsage ExitCode = 64
+	// ExitBusy is a resource held by another run: trying again later may succeed.
+	ExitBusy ExitCode = 75
+	// ExitNoPermission is a refusal for lack of permission.
 	ExitNoPermission ExitCode = 77
-	ExitConfig       ExitCode = 78
-	ExitCancelled    ExitCode = 130
+	// ExitConfig is something the tool needs that is not set up on this host.
+	ExitConfig ExitCode = 78
+	// ExitCancelled is a run the person ended (the 128 plus SIGINT convention).
+	ExitCancelled ExitCode = 130
 )
 
 // FromChild is the exit code a tool gives for another program that failed with code: a code
-// the tools document is kept, and any other is a failure (the child's own code means what its
+// listed above is kept, and any other is a failure (the child's own code means what its
 // documentation says, which is not the tool's). It is for a child that failed, so 0, or a
 // negative code (killed by a signal), is a failure too.
 func FromChild(code int) ExitCode {
@@ -48,7 +58,7 @@ func FromChild(code int) ExitCode {
 
 // AsksHelp reports whether args ask for help: a --help or -h before any "--". A command or
 // verb answers it with its usage on stdout and ExitOK, before it reads or changes anything, so
-// asking for help is never refused and never acts (the help detector, internal/helpcheck).
+// asking for help is never refused and never acts.
 func AsksHelp(args []string) bool {
 	for _, a := range args {
 		switch a {
@@ -65,9 +75,8 @@ func AsksHelp(args []string) bool {
 const maxExitStatus = 255
 
 // PassThrough is a child's own exit code kept as the tool's, for a command whose spec makes the
-// child's code its own (a wrapper that stands in for that program, as git-prompt-git does for
-// git). Only such commands call it: project_child_exit names them, and FromChild is the rule for
-// every other. A value no process can exit with is a failure.
+// child's code its own (a wrapper that stands in for that program, as a git wrapper does for
+// git). Only such commands call it; FromChild is the rule for every other. A value no process can exit with is a failure.
 func PassThrough(code int) ExitCode {
 	if code < 0 || code > maxExitStatus {
 		return ExitFailure

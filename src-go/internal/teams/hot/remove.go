@@ -31,7 +31,7 @@ func (x *Hot) removeFrom(ctx context.Context, t *target, r request, team string)
 		x.mark(markFailed, "team "+team+": systemctl could not say whether its homeserver is up: "+err.Error())
 		return term.ExitFailure
 	}
-	up := state == systemd.HomeserverUp
+	up := state == systemd.StateUp
 	// The session is on no team once this seat is out: now, or already on an owed-farewell rerun.
 	last := (in && len(t.desired.Seats) == 1) || (!in && len(t.desired.Seats) == 0)
 	if in {

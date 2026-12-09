@@ -328,7 +328,7 @@ func TestStartingASessionInATeamWhoseHomeserverIsNotUpSaysSo(t *testing.T) {
 	h := newRig(t)
 	h.inProject()
 	r := h.run1(t)
-	if r.snap.StateOf("alpha") != systemd.HomeserverUp {
+	if r.snap.StateOf("alpha") != systemd.StateUp {
 		t.Fatalf("alpha starts %q", r.snap.StateOf("alpha"))
 	}
 	for i, row := range r.snap.Rows {
