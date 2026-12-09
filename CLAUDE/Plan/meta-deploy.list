@@ -120,3 +120,10 @@ changed-plays
 # /usr/local/bin/update-only allowed. If any fails, say which: update-only then prints
 # REBOOT-NEEDED: unknown, or the firmware step errors. The entry leaves the list once reported.
 playbooks/imports/play-basic-configs.yml
+
+# Plan 00117 (no prompt beyond the run's one sudo priming). Rebuilds and reinstalls vmtest and
+# the lab's helpers (judge_run among them) so an acceptance run proves, before it runs, that the
+# checker and any fixture it sends into the guest are the commit's own copy, and records the
+# checker's hash as evidence. Redeploys the lab's guest scripts too, which the proof compares.
+# Report the PLAY RECAP line.
+playbooks/imports/optional/common/play-vm-test-lab.yml

@@ -308,7 +308,7 @@ Use these Unicode icons in plan documents:
 
 - [00118-ccy-selinux-enforcing-host](00118-ccy-selinux-enforcing-host/) - In Progress (an attended launcher run left). ccy works on an SELinux-enforcing host through relabelled mounts.
 
-- [00117-vmtest-acceptance-script-version-gate](00117-vmtest-acceptance-script-version-gate/) - Not Started. An acceptance run records its guest checker's version and fails a mismatch.
+- [00117-vmtest-acceptance-script-version-gate](00117-vmtest-acceptance-script-version-gate/) - In Progress. An acceptance run records its guest checker's hash and fails a mismatch; built and tested on the fake machine, the live break and Phases 2-3 remain.
 
 - [00116-ccy-deploy-keys-and-forwarded-agent](00116-ccy-deploy-keys-and-forwarded-agent/) - In Progress (an attended `--ssh-agent` push left). ccy supports deploy-key remotes and a forwarded agent.
 

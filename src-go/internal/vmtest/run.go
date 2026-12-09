@@ -162,6 +162,9 @@ func (c *cli) runScenario(ctx context.Context, l *lab, ra runArgs) (err error) {
 	if err != nil {
 		return err
 	}
+	if err := l.deployedMatchesCheckout(check); err != nil {
+		return err
+	}
 	commit, err := c.resolveCommit(ctx, l, ra.commit)
 	if err != nil {
 		return err
@@ -337,6 +340,11 @@ func (r *running) scrubArtefacts(ctx context.Context) error {
 
 // accept runs the checker in the guest, its output into the transcript (E42).
 func (r *running) accept(ctx context.Context, check string) error {
+	hash, err := r.provenCopy(ctx, check)
+	if err != nil {
+		return err
+	}
+	r.noteCopyEvidence("acceptance_script_sha256", hash)
 	if err := r.g.scp(ctx, check, "/tmp/guest-acceptance.bash"); err != nil {
 		return err
 	}
