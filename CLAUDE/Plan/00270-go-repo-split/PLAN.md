@@ -421,10 +421,12 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     (the `changed-plays` entry in `meta-deploy.list`).
   - No degrade from the checkout build. The release image's teamchat member kit is the whole
     kit (teamchat v0.1.8's binary, plugin and `settings.json`, built by the release's Dockerfile
-    with modes 755/644). `CCY_VERSION` falls from 3.124.712 to 0.1.4, so `container-images stale`
-    counts an image a 3.x ccy built as older than any release below 3. ccc's required container
-    version is read from the release's launcher (2.84.708), not the checkout's (2.84.709), which
-    made ccc refuse the image; the qa-ansible rule `ccy-tree-from-checkout` refuses any play that
+    with modes 755/644). `CCY_VERSION` falls from the checkout's 3.x to the release's 0.1.x, so
+    `container-images stale` counts an image a 3.x ccy built as older than any release below 3.
+    ccc's required container version is read from the release's launcher, not the checkout's
+    (a higher 2.84.x than the release image's label), which made ccc refuse the image. The
+    launcher's libs are the pin's `ccy_libs`, the one list the play installs and
+    `test-ccy-info-flags.bash` lays out (it fails on a tarball lib the list leaves out); the qa-ansible rule `ccy-tree-from-checkout` refuses any play that
     reads the checkout's ccy tree or `helpers/ssh_agent_filter`.
   - The image's teamchat comes from a pinned teamchat release, sha256-checked per architecture;
     the ccy release payload pins its own (v0.1.8) in its Dockerfile, not `play-teamchat.yml`'s.

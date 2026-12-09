@@ -12,7 +12,7 @@
 # bash launcher beside it as claude-yolo.bash and lib/, and the pinned ccy release
 # (files/usr/local/share/ccy/ccy-release.pin, Plan 00270 Task 4.3) laid out as play-claude-yolo.yml
 # installs it: the release's front, downloaded and refused unless its sha256 is the pinned one,
-# with the release tarball's launcher and lib/ beside it. A front answers --help itself and hands
+# with the release tarball's launcher and the pin's ccy_libs beside it. A front answers --help itself and hands
 # the rest to its bash, so all must pass alike. --version differs: the checkout's front prints the
 # launcher's version and hash, the release's front prints its tag; -v is the bash's answer in both.
 # Last, the bash launcher by its source path from a scratch repository root, under a timeout and
@@ -121,7 +121,28 @@ fi
 chmod 755 "$RELEASE_DIR/claude-yolo"
 cp "$RELEASE_TREE/files/var/local/claude-yolo/claude-yolo" "$RELEASE_DIR/claude-yolo.bash"
 chmod 755 "$RELEASE_DIR/claude-yolo.bash"
-cp -r "$RELEASE_TREE/files/var/local/claude-yolo/lib" "$RELEASE_DIR/lib"
+# The libs exactly as the play installs them: the pin's ccy_libs list, the one list
+# tasks/claude-yolo-image.yml loops over. A tarball lib the list leaves out fails here, since the
+# play would not install it.
+mapfile -t RELEASE_LIBS < <(awk '/^ccy_libs:/ { in_list = 1; next } in_list && /^  - / { print $2; next } in_list { exit }' "$RELEASE_PIN")
+if [ "${#RELEASE_LIBS[@]}" -eq 0 ]; then
+    echo "FAIL: $RELEASE_PIN gives no ccy_libs" >&2
+    exit 1
+fi
+mkdir -p "$RELEASE_DIR/lib"
+for lib in "${RELEASE_LIBS[@]}"; do
+    if ! cp "$RELEASE_TREE/files/var/local/claude-yolo/lib/$lib" "$RELEASE_DIR/lib/$lib"; then
+        echo "FAIL: the release tarball's lib/ holds no $lib, which ccy_libs names" >&2
+        exit 1
+    fi
+done
+for path in "$RELEASE_TREE/files/var/local/claude-yolo/lib"/*; do
+    [ -f "$path" ] || continue
+    if [ ! -f "$RELEASE_DIR/lib/${path##*/}" ]; then
+        echo "FAIL: the release tarball ships lib/${path##*/}, which $RELEASE_PIN's ccy_libs does not name, so the play would not install it" >&2
+        exit 1
+    fi
+done
 
 # The engine stub: records each call and refuses it, so --help takes its "image not built"
 # branch and nothing ever reaches a real engine.

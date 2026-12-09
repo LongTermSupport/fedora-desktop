@@ -73,8 +73,8 @@ func staleArgs(args []string) ([]string, bool) {
 }
 
 // checkoutMajor is the major version of every CCY_VERSION that labelled an image while
-// fedora-desktop built ccy from its own checkout (3.103.0, the first to label, to 3.124.712, the
-// last). The lts-agentic-ccy releases that replaced it (Plan 00270 Task 4.3) started again at
+// fedora-desktop built ccy from its own checkout (3.103.0, the first to label, to the last 3.x it
+// built). The lts-agentic-ccy releases that replaced it (Plan 00270 Task 4.3) started again at
 // 0.1.0, so their numbers are lower than those images' though they are newer.
 const checkoutMajor = 3
 

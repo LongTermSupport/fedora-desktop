@@ -359,62 +359,22 @@
     - scripts
     - launchers
 
+# The launcher's libraries and its one-key agent (ssh_agent_filter.py, run by path from
+# ssh-handling.bash), named by the pin's ccy_libs, which scripts/test-ccy-info-flags.bash lays out
+# too; the tarball's lib/__pycache__ is not installed.
 - name: Install Shared Helper Libraries
   become: true
   ansible.builtin.copy:
-    src: "{{ item }}"
+    src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/{{ item }}"
     remote_src: true
-    dest: "/var/local/claude-yolo/lib/{{ item | basename }}"
+    dest: "/var/local/claude-yolo/lib/{{ item }}"
     owner: root
     group: root
     mode: "0755"
-  loop:
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/common-pure.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/common.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/host-paths.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/token-handoff.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/launcher-path.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/ssh-handling.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/token-management.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/prompt-read.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/token-usable.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/unattended-stop.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/network-management.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/dockerfile-custom.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/docker-health.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/docker-network-cleanup.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/tmux-session.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/session-registry.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/restart-request.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/session-lifecycle.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/agent-bus-membership.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/agent-bus-seats.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/image-build-lock.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/image-build-prune.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/image-build.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/network-policy.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/agent-choice.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/launch-summary.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/build-failure-prompt.bash"
-    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/container-limits.bash"
+  loop: "{{ ccy_release_libs }}"
   # `launchers` is on the lib and on every script that sources it (ccy, cc,
   # ccy-sessions), with the directories they land in: a tag that deployed one
   # without the others would recreate the new-lib-under-old-cc break.
-  tags:
-    - scripts
-    - launchers
-
-# ccy's one-key agent, run by path from ssh-handling.bash (stdlib Python), from the release's lib/
-# like the libraries that run it. The tarball's lib/__pycache__ is not installed.
-- name: Install the One-Key SSH Agent Beside the Shared Libraries
-  become: true
-  ansible.builtin.copy:
-    src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/lib/ssh_agent_filter.py"
-    remote_src: true
-    dest: /var/local/claude-yolo/lib/ssh_agent_filter.py
-    owner: root
-    group: root
-    mode: "0755"
   tags:
     - scripts
     - launchers

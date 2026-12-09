@@ -6,12 +6,17 @@
 #   ccy_version         the release's version without its v, which its launcher carries as
 #                       CCY_VERSION: the image's ccy-version label
 #   ccy_source_commit   the release's tagged commit, which the image's builder stage builds from
+#   ccy_release_libs    the pin's ccy_libs: the files of the tree's lib/ installed beside the
+#                       launcher
 # Imported by tasks/claude-yolo-image.yml, so every play that stages the image has it. Needs
 # root_dir and user_login.
 #
 # The tarball is checked and unpacked again on every run (a cached copy whose sha256 is not the
-# pin's is fetched again), so a tree changed in the cache is overwritten before anything is copied
-# from it. Every task here is tagged always: a run limited to one tag still copies from the tree.
+# pin's is fetched again), so every file the tarball holds is overwritten before anything is copied
+# from it. A file added to the cached tree is not removed, but the plays copy only named paths of
+# the tarball, so an extra file is never installed. Each release has its own cache directory and
+# an earlier release's is left in place. Every task here is tagged always: a run limited to one
+# tag still copies from the tree.
 - name: Read the Pinned ccy Release
   ansible.builtin.set_fact:
     ccy_release: "{{ lookup('ansible.builtin.file', root_dir ~ '/files/usr/local/share/ccy/ccy-release.pin') | from_yaml }}"
@@ -22,6 +27,7 @@
   ansible.builtin.set_fact:
     ccy_version: "{{ ccy_release.ccy_version | regex_replace('^v', '') }}"
     ccy_source_commit: "{{ ccy_release.ccy_source_commit }}"
+    ccy_release_libs: "{{ ccy_release.ccy_libs }}"
     ccy_release_tarball: "ccy-{{ ccy_release.ccy_version | regex_replace('^v', '') }}.tar.gz"
     ccy_release_tree: "/home/{{ user_login }}/.cache/ccy-release/{{ ccy_release.ccy_version }}/tree"
   tags:
@@ -34,9 +40,11 @@
       - ccy_source_commit is match('^[0-9a-f]{40}$')
       - ccy_release_tarball in ccy_release.ccy_sha256
       - ccy_release.ccy_sha256[ccy_release_tarball] is match('^[0-9a-f]{64}$')
+      - ccy_release_libs | length > 0
+      - ccy_release_libs | reject('match', '^[A-Za-z0-9_.-]+$') | list | length == 0
     fail_msg: >-
       files/usr/local/share/ccy/ccy-release.pin must give ccy_version (vX.Y.Z), ccy_source_commit
-      (40 hex) and the sha256 of {{ ccy_release_tarball }}.
+      (40 hex), the sha256 of {{ ccy_release_tarball }} and ccy_libs (file names of the tarball's lib/).
     quiet: true
   tags:
     - always

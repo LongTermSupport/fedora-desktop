@@ -2970,7 +2970,11 @@ and does not name `{{ ccy_release_tree }}`. Run by `qa-ansible.bash`;
 proven against `tests/fixtures/ansible-ccy-tree-from-checkout/`.
 
 **Why it exists.** Hosts install ccy from the pinned lts-agentic-ccy release (Plan 00270 Task
-4.3), unpacked as `{{ ccy_release_tree }}`; the checkout's ccy trees are not deployed. A play that
+4.3), unpacked as `{{ ccy_release_tree }}`; the checkout's ccy trees are not deployed, except
+`files/opt/claude-yolo/optional/agent-bus/`, which the bash installer
+`files/usr/local/sbin/agent-bus-install` (run by `play-agent-bus.yml`, which names no ccy tree)
+still installs from the checkout until Plan 00282 removes the old agent bus. That install is
+intended, and this rule reads only YAML, so it neither sees nor flags it. A play that
 reads one mixes two ccys: `play-claude-code-consumer.yml` read `REQUIRED_CONTAINER_VERSION` from
 the checkout's launcher (2.84.709) while the image was built from the release's Dockerfile
 (2.84.708), so ccc refused the image the same run built.
