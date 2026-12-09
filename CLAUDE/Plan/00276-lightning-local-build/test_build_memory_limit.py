@@ -30,7 +30,10 @@ STUBS = {
 set -euo pipefail
 if [[ " $* " == *" org.flatpak.Builder "* ]]; then
     dropin="${XDG_RUNTIME_DIR}/systemd/user/app-flatpak-org.lightning_matrix.Lightning-.scope.d"
-    found="$(cat "${dropin}"/*.conf 2>/dev/null | tr '\n' ' ' || true)"
+    found=""
+    if compgen -G "${dropin}/*.conf" >/dev/null; then
+        found="$(cat "${dropin}"/*.conf | tr '\n' ' ')"
+    fi
     printf 'build dropin=[%s]\n' "${found}" >>"${STUB_EVENTS}"
     printf 'builder %s\n' "$*" >>"${STUB_EVENTS}"
     printf 'Building module lightning\n'

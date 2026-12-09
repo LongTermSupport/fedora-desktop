@@ -79,8 +79,8 @@ some_cmd || :
 # ruleid: bash-error-hiding-or-true
 flush_buffers || true  # a trailing comment does not exempt the line
 
-# The enclosed forms hide the failure just the same: the `|| true` is not at
-# the end of the line, a `)` or `;` follows it.
+# The enclosed forms hide the failure just the same: the or-true is not at
+# the end of the line, a closing bracket or a semicolon follows it.
 # ruleid: bash-error-hiding-or-true
 pasted=$(wl-paste --no-newline 2>/dev/null || true)
 
@@ -92,6 +92,23 @@ make_it || true; echo continuing
 
 # ruleid: bash-error-hiding-or-true
 count=$(grep -c needle haystack || :)
+
+# A quote, a backtick or a brace can end it too: inside a string handed to another
+# shell, a command substitution in backticks, or a `{ ...; }` group.
+# ruleid: bash-error-hiding-or-true
+ssh_run "systemctl stop unit || true"
+
+# ruleid: bash-error-hiding-or-true
+ssh_run 'systemctl stop unit || true'
+
+# ruleid: bash-error-hiding-or-true
+listing=`ls /nowhere || true`
+
+# ruleid: bash-error-hiding-or-true
+{ flush_buffers || true; }
+
+# ok: bash-error-hiding-or-true
+# Explicit branch rather than `|| true`, which hides the failure.
 
 # ok: bash-error-hiding-or-true
 if ! umount /mnt 2>/dev/null; then echo "note: already unmounted" >&2; fi

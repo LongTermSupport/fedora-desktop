@@ -456,6 +456,20 @@ else
     printf 'FAIL: pre-commit refused a clean change (status %s): %s\n' "${hook_rc}" "$(cat "${TMPROOT}/hook.out")"
     FAILED=$((FAILED + 1))
 fi
+assert_commit_msg_verdict() {
+    local want="$1" text="$2" rc=0
+    printf '%s\n' "${text}" >"${HOOK_REPO}/msg-probe.txt"
+    (cd "${HOOK_REPO}" && bash scripts/git-hooks/commit-msg msg-probe.txt) >"${TMPROOT}/hook.out" 2>&1 || rc=$?
+    if { [[ "${want}" == pass && "${rc}" -eq 0 ]] || [[ "${want}" == refuse && "${rc}" -ne 0 ]]; }; then
+        printf 'PASS: commit-msg gives the %s verdict on %s\n' "${want}" "${text}"
+        PASSED=$((PASSED + 1))
+    else
+        printf 'FAIL: commit-msg wanted %s on "%s", status %s: %s\n' "${want}" "${text}" "${rc}" "$(cat "${TMPROOT}/hook.out")"
+        FAILED=$((FAILED + 1))
+    fi
+}
+assert_commit_msg_verdict pass "a clean message about nothing private"
+assert_commit_msg_verdict refuse "a message that names zebrafinch"
 printf '\nhook_scan_text_for_private() { echo "secret-scan: forced failure" >&2; return 1; }\n' \
     >>"${HOOK_REPO}/scripts/git-hooks/lib/secret-scan.bash"
 assert_hook_refuses_failed_scan() {

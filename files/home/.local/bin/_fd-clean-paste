@@ -39,7 +39,13 @@ fi
 # We tolerate an empty clipboard: bail out quietly so the keybind is a no-op
 # rather than an error popup. wl-paste exits 1 for an empty clipboard, so that
 # status is the answer "nothing to paste", handled by the empty check below.
-clipboard_content="$(wl-paste --no-newline 2>/dev/null)" || clipboard_content=""
+clipboard_content=""
+wl_paste_rc=0
+clipboard_content="$(wl-paste --no-newline 2>/dev/null)" || wl_paste_rc=$?
+if ((wl_paste_rc > 1)); then
+    echo "clean-paste: wl-paste failed (exit ${wl_paste_rc}); nothing was pasted" >&2
+    exit 1
+fi
 
 if [[ -z "${clipboard_content}" ]]; then
     exit 0
