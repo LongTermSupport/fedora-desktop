@@ -43,6 +43,9 @@ work_tree() {
 pushed() {
     local dir="$1" localref sha remoteref remotesha n=0 found=0
     while read -r localref sha remoteref remotesha; do
+        # A push git refuses client-side (a non-fast-forward) writes no ref lines, and the hook's
+        # here-string turns that into one blank line: nothing is being pushed, so nothing is scanned.
+        [[ -n "${localref}${sha}${remoteref}${remotesha}" ]] || continue
         [[ -n "${localref}" && -n "${remotesha}" ]] || die "a ref line git did not write: ${localref} ${sha} ${remoteref}"
         [[ "${sha}" =~ ^0+$ ]] && continue
         n=$((n + 1))
