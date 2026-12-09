@@ -13,7 +13,10 @@ reads them, through the existing readers rather than a new YAML parser:
 - Lightning's app id and data folder from the one Matrix client list (helpers.pingbus.config).
 
 The resolution is the play's: a team's client:, else agent_bus_matrix_client, else element; a
-team agent_bus_teams declares absent is left out. A lightning team is an https team when its
+team agent_bus_teams declares absent is left out; a Lightning team gets the defaults of
+src-go/internal/lightning/team-defaults.json (diagnostics on, and then the tripwire), the one home
+the play reads them from too. test_acceptance_lightning.py PlayParityTest templates the play's own
+Jinja with the real ansible and holds every resolved entry equal to the play's. A lightning team is an https team when its
 entry gives a ca_file (its base_url is then the url) or its approved.json under the approved
 root names an https url, as tasks/https-team-ca.yml decides.
 
@@ -116,6 +119,13 @@ SETTINGS_MODE = go_mode(_GO, "settingsMode")
 LAUNCHER_MODE = go_mode(_GO, "launcherMode")
 DIAGNOSTIC_ENV = go_strings(_GO, "diagnosticEnv")
 DIAGNOSTIC_LOG = go_text(_GO, "diagnosticLogName")
+# A Lightning team's defaults, which both plays merge into its entry: their one home.
+DIAGNOSTICS_KEY = "lightning_diagnostics"
+TRIPWIRE_KEY = "lightning_tripwire"
+TEAM_DEFAULTS_JSON = "src-go/internal/lightning/team-defaults.json"
+TEAM_DEFAULTS = json.loads((REPO_ROOT / TEAM_DEFAULTS_JSON).read_text(encoding="utf-8"))
+if set(TEAM_DEFAULTS) != {DIAGNOSTICS_KEY, TRIPWIRE_KEY} or not isinstance(TEAM_DEFAULTS[DIAGNOSTICS_KEY], bool):
+    raise ValueError(f"{TEAM_DEFAULTS_JSON} must hold exactly a boolean {DIAGNOSTICS_KEY} and a {TRIPWIRE_KEY}")
 # Where tasks/lightning-team-ca.yml installs tls-trust-check, in a folder of its own.
 CHECK_DIR = ".local/libexec/tls-trust-check"
 PEM_BEGIN = "-----BEGIN CERTIFICATE-----"
@@ -174,8 +184,23 @@ def _approved_url(approved_root: pathlib.Path, team: str) -> str | None:
     return url
 
 
-def resolve(text: str, approved_root: pathlib.Path) -> list[Team]:
-    """Every present team of agent_bus_element_teams with its client resolved as the play does."""
+def _with_lightning_defaults(e: dict) -> dict:
+    """The play's agent_bus_element_profiles step for one entry, its client already merged: a
+    Lightning team gets the shared defaults its own keys do not override, the tripwire only while
+    diagnostics are on, and a tripwire of false is left out."""
+    if e.get("client") != CLIENT_LIGHTNING:
+        return e
+    e = {DIAGNOSTICS_KEY: TEAM_DEFAULTS[DIAGNOSTICS_KEY], **e}
+    if e[DIAGNOSTICS_KEY] is True:
+        e = {TRIPWIRE_KEY: TEAM_DEFAULTS[TRIPWIRE_KEY], **e}
+    if e.get(TRIPWIRE_KEY) is False:
+        e = {k: v for k, v in e.items() if k != TRIPWIRE_KEY}
+    return e
+
+
+def resolved_entries(text: str) -> list[dict]:
+    """Every present team of agent_bus_element_teams as the play hands it to element and
+    agent-bus-lightning: its client resolved, then the Lightning defaults merged in."""
     try:
         default = home_default(text)
         absent = {t.team for t in declare.parse(text).teams if t.state == "absent"}
@@ -184,14 +209,19 @@ def resolve(text: str, approved_root: pathlib.Path) -> list[Team]:
         raise CouldNotEstablish(f"the host vars: {exc}") from None
     if default not in element.CLIENTS:
         raise Refused(f"{DEFAULT_KEY} must be one of {', '.join(element.CLIENTS)}")
-    present = [{"client": default, **e} for e in entries if e.get("team") not in absent]
+    return [_with_lightning_defaults({"client": default, **e}) for e in entries if e.get("team") not in absent]
+
+
+def resolve(text: str, approved_root: pathlib.Path) -> list[Team]:
+    """Every present team of agent_bus_element_teams, resolved as the play resolves it."""
+    present = resolved_entries(text)
     try:
         profiles = element.parse_profiles(present)
     except element.ElementError as exc:
         raise Refused(str(exc)) from None
     # parse_profiles has checked lightning_diagnostics (true or false, true only for lightning);
     # its Profile does not carry it, so it is read from the same entries.
-    traced = {e.get("team") for e in present if e.get("lightning_diagnostics") is True}
+    traced = {e.get("team") for e in present if e.get(DIAGNOSTICS_KEY) is True}
     teams = []
     for p in profiles:
         https = None
