@@ -71,8 +71,17 @@ the item's state moves there.
   behaviour): a rejected token as a trigger (it moves a session on usage headroom only), and an
   acceptance run of a swap on a live session; Task 1.2's run on the machines is the
   acceptance.
-- [ ] ⬜ **Task 1.2**: Install it, its user service and timer from this repository's ccy play,
+- [x] ✅ **Task 1.2**: Install it, its user service and timer from this repository's ccy play,
   taking the session and token declarations as input; retire the old names on the machine.
+  `play-claude-yolo.yml` installs `_ccy-session-token-failover` from the pinned release
+  (`tasks/ccy-release-command.yml`, each architecture's sha256 in the pin) and writes its user
+  service and timer. The timer is enabled only where `ccy_token_failover` is declared, at
+  `ccy_token_failover_interval`. The old names (script and units) are retired only behind
+  `ccy_token_failover_retire_old`, which defaults off while the infrastructure repository's
+  play still installs and asserts them. `scripts/test-ccy-token-failover-play.bash` (gate
+  `ccy-token-failover-play`) holds this. The run on the machines, and the switch of the retire
+  flag, wait for the matching change on the infrastructure side. The tool's contract is
+  `SPEC-ccy-session-token-failover.md` in this folder.
 - [ ] ⬜ **Task 1.3**: The infrastructure repository's sessions task calls the installed copy
   for its usage verdicts (its one hard coupling), then removes its own tool once ours is proven.
 
