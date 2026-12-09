@@ -145,7 +145,7 @@ func (a app) git(stdin io.Reader, argv ...string) (string, error) {
 func (a app) collect(args []string) ([]addition, string, error) {
 	switch args[0] {
 	case "staged":
-		adds, err := a.rawAdditions("diff", "--cached", "--raw", "--no-abbrev", "--no-renames", "--diff-filter=A")
+		adds, err := a.rawAdditions("diff", "--cached", "--raw", "--no-abbrev", "--no-renames", "--diff-filter=AMT")
 		return adds, "the staged change", err
 	case "range":
 		if len(args) < 2 {
@@ -191,7 +191,7 @@ func (a app) push(rest []string) ([]addition, string, error) {
 // logAdditions reads each selected commit's own additions (a merge shows none, so a branch merged
 // in is judged through its own commits).
 func (a app) logAdditions(sel []string) ([]addition, error) {
-	argv := append([]string{"log", "--raw", "--no-abbrev", "--no-renames", "--diff-filter=A", "--format=%x01%H"}, sel...)
+	argv := append([]string{"log", "--raw", "--no-abbrev", "--no-renames", "--diff-filter=AMT", "--format=%x01%H"}, sel...)
 	text, err := a.git(nil, argv...)
 	if err != nil {
 		return nil, err

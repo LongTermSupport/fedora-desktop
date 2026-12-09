@@ -1,5 +1,5 @@
 {
- "stdout": "plan: 1 changed file(s) vs HEAD\ncheck go\ncheck arch-pin\ncheck argv-leak\ncheck gh-poll\ncheck gitleaks\n",
+ "stdout": "plan: 1 changed file(s) vs HEAD\ncheck go\ncheck arch-pin\ncheck argv-leak\ncheck gh-poll\ncheck gitleaks\ncheck nested-scratch\n",
  "stderr": "",
  "status": 0,
  "log": []

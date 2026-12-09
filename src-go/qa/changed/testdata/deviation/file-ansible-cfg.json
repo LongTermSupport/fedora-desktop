@@ -1,5 +1,5 @@
 {
- "stdout": "plan: 1 changed file(s) vs HEAD\ncheck gitleaks\n⚠ not covered by qa-changed: ansible.cfg\n",
+ "stdout": "plan: 1 changed file(s) vs HEAD\ncheck gitleaks\ncheck nested-scratch\n⚠ not covered by qa-changed: ansible.cfg\n",
  "stderr": "",
  "status": 0,
  "log": []

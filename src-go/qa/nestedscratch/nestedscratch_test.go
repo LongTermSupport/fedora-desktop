@@ -81,7 +81,7 @@ func TestJudge(t *testing.T) {
 }
 
 func logKey(sel string) string {
-	return "git log --raw --no-abbrev --no-renames --diff-filter=A --format=%x01%H " + sel
+	return "git log --raw --no-abbrev --no-renames --diff-filter=AMT --format=%x01%H " + sel
 }
 
 const batchKey = "git cat-file --batch-check=%(objectname) %(objecttype) %(objectsize)"
@@ -121,7 +121,7 @@ func TestCleanRangeIsGreen(t *testing.T) {
 
 func TestStagedJudgesTheStagedAdditions(t *testing.T) {
 	g := &fakeGit{t: t, replies: map[string]proc.Result{
-		"git diff --cached --raw --no-abbrev --no-renames --diff-filter=A": {Stdout: ":000000 100644 " + zero + " " + blobA + " A\tuntracked/.gitignore\n:000000 100644 " + zero + " " + blobB + " A\tx/untracked/y\n"},
+		"git diff --cached --raw --no-abbrev --no-renames --diff-filter=AMT": {Stdout: ":000000 100644 " + zero + " " + blobA + " A\tuntracked/.gitignore\n:000000 100644 " + zero + " " + blobB + " A\tx/untracked/y\n"},
 		batchKey: {Stdout: blobA + " blob 5\n" + blobB + " blob 5\n"},
 	}}
 	r := newRig(t, g, "")
@@ -239,5 +239,28 @@ func TestRealRepositoryAddedThenDeletedFileIsRedInTheRangeAndGreenOtherwise(t *t
 	gitIn(t, root, "add", ".")
 	if code, text := realRun(root, "staged"); code != ExitFindings || !strings.Contains(text, "big/blob.bin") {
 		t.Fatalf("staged oversize file: exit %d: %s", code, text)
+	}
+}
+
+// A small file that grows past the limit in one commit and shrinks again in the next is in no
+// pushed tree, so only the modification in the range holds the oversize blob.
+func TestRealRepositoryFileGrownPastTheLimitThenShrunkIsRedInTheRange(t *testing.T) {
+	root := t.TempDir()
+	gitIn(t, root, "init", "-q", "-b", "main")
+	put(t, root, "data/blob.bin", 3)
+	gitIn(t, root, "add", ".")
+	gitIn(t, root, "commit", "-q", "-m", "base")
+	base := gitIn(t, root, "rev-parse", "HEAD")
+
+	put(t, root, "data/blob.bin", int(SizeLimit)+1)
+	gitIn(t, root, "commit", "-q", "-a", "-m", "grown")
+	put(t, root, "data/blob.bin", 3)
+	gitIn(t, root, "commit", "-q", "-a", "-m", "shrunk")
+
+	if code, text := realRun(root, "tree", "HEAD"); code != ExitOK {
+		t.Fatalf("the pushed tree is clean, exit %d: %s", code, text)
+	}
+	if code, text := realRun(root, "range", base+"..HEAD"); code != ExitFindings || !strings.Contains(text, "data/blob.bin") {
+		t.Fatalf("the range must be red on the grown file: exit %d: %s", code, text)
 	}
 }

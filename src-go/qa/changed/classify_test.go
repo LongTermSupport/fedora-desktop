@@ -176,7 +176,7 @@ func TestPlaybookAndTaskAndVarsYAML(t *testing.T) {
 	}
 	p = w.classify([]string{"untracked/pb.yml"})
 	// B64: an existing file, skipped or not, runs only the gitleaks gate.
-	if !reflect.DeepEqual(p.skipped, []string{"untracked/pb.yml"}) || len(p.uncovered) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path"}) {
+	if !reflect.DeepEqual(p.skipped, []string{"untracked/pb.yml"}) || len(p.uncovered) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path", "nested-scratch"}) {
 		t.Fatalf("an excluded yml: %v", p.skipped)
 	}
 }
@@ -225,7 +225,7 @@ func TestTaskAndVarsYAMLMapToThePlaybooksThatNameThem(t *testing.T) {
 		t.Fatalf("notes: %v", p.notes)
 	}
 	p = w.classify([]string{"other/thing.yml"})
-	if !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path"}) || !reflect.DeepEqual(p.uncovered, []string{"other/thing.yml"}) {
+	if !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path", "nested-scratch"}) || !reflect.DeepEqual(p.uncovered, []string{"other/thing.yml"}) {
 		t.Fatalf("an unmapped yml is named, not dropped: %v %v", keys(p), p.uncovered)
 	}
 }
@@ -571,7 +571,7 @@ func TestASemgrepFileNothingReadsIsUncovered(t *testing.T) {
 	w.touch(".semgrep/unread.py", "# x")
 	for _, f := range []string{".semgrep/unread.yml", ".semgrep/unread.py"} {
 		p := w.classify([]string{f})
-		if !reflect.DeepEqual(p.uncovered, []string{f}) || len(p.skipped) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path"}) {
+		if !reflect.DeepEqual(p.uncovered, []string{f}) || len(p.skipped) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path", "nested-scratch"}) {
 			t.Errorf("%s: uncovered %v skipped %v checks %v", f, p.uncovered, p.skipped, keys(p))
 		}
 	}
@@ -1541,6 +1541,19 @@ func TestTheArgvLeakGateRunsForTheFilesItGuards(t *testing.T) {
 	}
 	if p := w.classify(nil, "playbooks/imports/gone.yml"); !p.has("argv-leak") {
 		t.Errorf("a deleted play must run the gate: %v", keys(p))
+	}
+}
+
+// Any existing changed file, even a doc or the gate's own Go, runs the nested-scratch gate, which
+// judges the tracked tree and not a file; a change of deletions only does not.
+func TestEveryExistingChangedFileRunsTheNestedScratchGateAndADeletionDoesNot(t *testing.T) {
+	w := newWorld(t)
+	w.touch("docs/ccy.md", "x")
+	if p := w.classify([]string{"docs/ccy.md"}); !p.has("nested-scratch") {
+		t.Fatalf("an existing file: checks %v", keys(p))
+	}
+	if p := w.classify(nil, "docs/gone.md"); p.has("nested-scratch") {
+		t.Fatalf("a deletion: checks %v", keys(p))
 	}
 }
 
