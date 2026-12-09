@@ -298,7 +298,7 @@ rules:
   # Another thread reads a job's state (FILE_PROGRESS, STATUS, busy(), an Event wait) to learn
   # it has ended. Cleanup run after that state is set is still pending when the reader acts:
   # the reader sees "done" and the marker that says the job runs, or starts the next job and
-  # has its marker deleted by the old job's late cleanup. wsi-stream-server's file job set
+  # has its marker deleted by the old job's late cleanup. _wsi-stream-server's file job set
   # "done" before deleting its marker, and a test that checked the marker after "done" failed
   # one run in seven.
   #

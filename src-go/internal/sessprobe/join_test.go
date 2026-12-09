@@ -155,7 +155,7 @@ func TestSessionContainersEngineAndNameParsing(t *testing.T) {
 func TestSessionContainersThroughTheNetworkPolicy(t *testing.T) {
 	tree := `100 1 bash -c trampoline
 105 100 /bin/bash /var/local/claude-yolo/claude-yolo.bash --continue
-110 105 ccy-network-policy launch --name a_yolo --image claude-yolo:a -- podman run -it --rm --name a_yolo --label ccy=true img claude
+110 105 _ccy-network-policy launch --name a_yolo --image claude-yolo:a -- podman run -it --rm --name a_yolo --label ccy=true img claude
 111 110 podman start --attach --interactive a_yolo`
 	got := sessprobe.SessionContainers([]tmuxccy.Pane{{Session: "ccy-a", PID: 100}}, procs(t, tree))
 	if want := (sessprobe.Owner{Session: "ccy-a", Engine: "podman", Container: "a_yolo"}); len(got) != 1 || got[0] != want {
@@ -171,15 +171,17 @@ func TestSessionContainersThroughTheNetworkPolicy(t *testing.T) {
 
 func TestSessionContainersLaunchAndStartParsing(t *testing.T) {
 	cases := []struct{ args, engine, container string }{
-		{"ccy-network-policy launch --name x --image i -- podman run --name x i", "podman", "x"},
-		{"/usr/local/bin/ccy-network-policy launch --name=x --image i -- docker run --name x i", "docker", "x"},
-		{"ccy-network-policy launch --image i --name x -- /usr/bin/podman run --name x i", "podman", "x"},
-		{"ccy-network-policy launch --name x --image i -- other run --name x i", "", ""},
-		{"ccy-network-policy launch --name x --image i", "", ""},
-		{"ccy-network-policy launch --name -- podman run i", "", ""},
-		{"ccy-network-policy launch --name= --image i -- podman run i", "", ""},
-		{"ccy-network-policy refresh --name x -- podman run i", "", ""},
-		{"ccy-network-policy", "", ""},
+		{"_ccy-network-policy launch --name x --image i -- podman run --name x i", "podman", "x"},
+		{"/home/u/.local/bin/_ccy-network-policy launch --name=x --image i -- docker run --name x i", "docker", "x"},
+		{"_ccy-network-policy launch --image i --name x -- /usr/bin/podman run --name x i", "podman", "x"},
+		{"_ccy-network-policy launch --name x --image i -- other run --name x i", "", ""},
+		{"_ccy-network-policy launch --name x --image i", "", ""},
+		{"_ccy-network-policy launch --name -- podman run i", "", ""},
+		{"_ccy-network-policy launch --name= --image i -- podman run i", "", ""},
+		{"_ccy-network-policy refresh --name x -- podman run i", "", ""},
+		{"_ccy-network-policy", "", ""},
+		// The name before Plan 00286: such a session is found by its attach (a child) instead.
+		{"ccy-network-policy launch --name x --image i -- podman run --name x i", "", ""},
 		{"podman start x", "podman", "x"},
 		{"docker start -a -i x", "docker", "x"},
 		{"podman start --attach --detach-keys ctrl-q --interactive x", "podman", "x"},

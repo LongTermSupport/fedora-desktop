@@ -1,9 +1,9 @@
 #!/bin/bash
 #
-# wsi-claude-process - Post-process speech-to-text transcriptions with Claude Code
+# _wsi-claude-process - Post-process speech-to-text transcriptions with Claude Code
 #
 # Usage:
-#   wsi-claude-process [OPTIONS] <transcription-text>
+#   _wsi-claude-process [OPTIONS] <transcription-text>
 #
 # Options:
 #   -m, --model MODEL      Claude model (sonnet/opus/haiku, default: sonnet)
@@ -13,7 +13,7 @@
 # Description:
 #   Reads prompt template from ~/.config/speech-to-text/claude-prompt-{style}.txt
 #   Replaces {TRANSCRIPTION} placeholder with actual transcribed text
-#   Calls the Claude Code CLI headless, as the token file wsi-claude-token names
+#   Calls the Claude Code CLI headless, as the token file _wsi-claude-token names
 #   (the token Settings name, or the one with the most allowance left), or the
 #   desktop login when it names none
 #   Prints the reformatted text. On any failure it prints nothing, says why on
@@ -26,7 +26,7 @@ set -euo pipefail
 CONFIG_DIR="${HOME}/.config/speech-to-text"
 LOG_DIR="${HOME}/.local/share/speech-to-text"
 LOG_FILE="${LOG_DIR}/debug.log"
-TOKEN_CHOOSER="$(dirname "$(readlink -f "$0")")/wsi-claude-token"
+TOKEN_CHOOSER="$(dirname "$(readlink -f "$0")")/_wsi-claude-token"
 # The whole run, choosing the token included, stays below the callers' own limits
 # (180 s), so this script reports a timeout itself; claude gets what is left of it. The
 # start is in microseconds: bash's SECONDS counts whole seconds of the clock, so a run
@@ -68,14 +68,14 @@ done
 # Logging function
 log() {
     if [[ "$DEBUG_MODE" == "true" ]]; then
-        echo "[$(date +'%Y-%m-%d %H:%M:%S')] wsi-claude-process: $*" >> "$LOG_FILE"
+        echo "[$(date +'%Y-%m-%d %H:%M:%S')] _wsi-claude-process: $*" >> "$LOG_FILE"
     fi
 }
 
 # Error handling: the reason on stderr (the caller shows it), nothing on stdout
 error_exit() {
     log "ERROR: $1"
-    echo "wsi-claude-process: $1" >&2
+    echo "_wsi-claude-process: $1" >&2
     exit 1
 }
 
@@ -95,11 +95,11 @@ fi
 CLAUDE_ERR=$(mktemp)
 trap 'rm -f "$CLAUDE_ERR"' EXIT
 
-# The account: the token file wsi-claude-token names (it validates it and never prints
+# The account: the token file _wsi-claude-token names (it validates it and never prints
 # the value), or the desktop login, which cc parks aside while a named-token session runs
 if ! TOKEN_FILE=$("$TOKEN_CHOOSER" 2>"$CLAUDE_ERR"); then
     reason=$(tr '\n' ' ' <"$CLAUDE_ERR")
-    error_exit "${reason#wsi-claude-token: }"
+    error_exit "${reason#_wsi-claude-token: }"
 fi
 log "$(tr '\n' ' ' <"$CLAUDE_ERR")"
 ACCOUNT="desktop login"

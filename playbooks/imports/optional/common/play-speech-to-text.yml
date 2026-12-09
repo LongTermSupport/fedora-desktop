@@ -12,7 +12,7 @@
 #
 # Usage: Press Insert key to toggle recording. Text auto-pastes when stopped.
 # Model: chosen in the extension Settings (Whisper Model). Its default, auto, is resolved
-#        per recording by wsi-resolve-model. stt_model in host_vars/localhost.yml
+#        per recording by _wsi-resolve-model. stt_model in host_vars/localhost.yml
 #        (default: small) is only the default of faster-whisper-transcribe run by hand.
 
 # wsi, the batch recorder, is a Go binary built from this checkout (src-go/cmd/wsi), so the
@@ -66,8 +66,8 @@
           - wev  # Wayland event viewer for debugging keybindings
           - foot  # Wayland-native terminal; used by extension for model manager (supports --window-size-chars)
           - xdg-terminal-exec  # XDG default terminal launcher; fallback if foot unavailable
-          - python3-gobject  # gi: wsi-article-window's window, and the fake player wsi-lower-media-volume is tested against
-          # pactl: wsi-lower-media-volume reads and sets the playing streams' volumes through it
+          - python3-gobject  # gi: _wsi-article-window's window, and the fake player _wsi-lower-media-volume is tested against
+          # pactl: _wsi-lower-media-volume reads and sets the playing streams' volumes through it
           - pulseaudio-utils
           # The pulse server pactl talks to (PipeWire's; Fedora Workstation's default)
           - pipewire-pulseaudio
@@ -214,11 +214,11 @@
           # Set CUDA library paths before running Python
           export LD_LIBRARY_PATH="{{ cuda_lib_paths.stdout }}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           {% endif %}
-          exec python3 ~/.local/bin/faster-whisper-transcribe.py "$@"
+          exec python3 ~/.local/bin/_wsi-faster-whisper-transcribe.py "$@"
 
     - name: Create faster-whisper Python Script
       ansible.builtin.copy:
-        dest: "/home/{{ user_login }}/.local/bin/faster-whisper-transcribe.py"
+        dest: "/home/{{ user_login }}/.local/bin/_wsi-faster-whisper-transcribe.py"
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0644'
@@ -340,10 +340,10 @@
         mode: '0755'
       notify: restart wsi-stream-server
 
-    - name: Deploy Streaming Server Script (wsi-stream-server)
+    - name: Deploy Streaming Server Script (_wsi-stream-server)
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.local/bin/wsi-stream-server"
-        dest: "/home/{{ user_login }}/.local/bin/wsi-stream-server"
+        src: "{{ root_dir }}/files/home/.local/bin/_wsi-stream-server"
+        dest: "/home/{{ user_login }}/.local/bin/_wsi-stream-server"
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0755'
@@ -365,18 +365,31 @@
         group: "{{ user_login }}"
         mode: '0755'
 
-    - name: Deploy Article Mode Script (wsi-article)
+    - name: Deploy Article Mode Script (_wsi-article)
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.local/bin/wsi-article"
-        dest: "/home/{{ user_login }}/.local/bin/wsi-article"
+        src: "{{ root_dir }}/files/home/.local/bin/_wsi-article"
+        dest: "/home/{{ user_login }}/.local/bin/_wsi-article"
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0755'
 
-    - name: Deploy Article Mode Window (wsi-article-window)
+    - name: Deploy Article Mode Window (_wsi-article-window)
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.local/bin/wsi-article-window"
+        src: "{{ root_dir }}/files/home/.local/bin/_wsi-article-window"
+        dest: "/home/{{ user_login }}/.local/bin/_wsi-article-window"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: '0755'
+
+    # The name before Plan 00286. The GNOME extension loaded before this run still calls it
+    # until the next login, so it forwards to the new name until the next release removes it
+    # (the plan's Q4).
+    - name: Forward the Old wsi-article-window Name to _wsi-article-window
+      ansible.builtin.copy:
         dest: "/home/{{ user_login }}/.local/bin/wsi-article-window"
+        content: |
+          #!/bin/bash
+          exec "$HOME/.local/bin/_wsi-article-window" "$@"
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0755'
@@ -468,34 +481,60 @@
 
     # The panel menu's Post-Process Last Transcription items (src-go/cmd/wsi-postprocess,
     # Plan 00208): Claude post-processing of the last transcription, after the dictation. It
-    # runs wsi-claude-process (deployed below) from the directory it is installed in.
-    - name: Build and Install the wsi-postprocess Command
+    # runs _wsi-claude-process (deployed below) from the directory it is installed in.
+    - name: Build and Install the _wsi-postprocess Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
       vars:
         go_command_name: wsi-postprocess
-        go_command_dest: "/home/{{ user_login }}/.local/bin/wsi-postprocess"
+        go_command_dest: "/home/{{ user_login }}/.local/bin/_wsi-postprocess"
         go_command_mode: "0755"
+
+    # The name before Plan 00286. The GNOME extension loaded before this run still calls it
+    # until the next login, so it forwards to the new name until the next release removes it
+    # (the plan's Q4).
+    - name: Forward the Old wsi-postprocess Name to _wsi-postprocess
+      ansible.builtin.copy:
+        dest: "/home/{{ user_login }}/.local/bin/wsi-postprocess"
+        content: |
+          #!/bin/bash
+          exec "$HOME/.local/bin/_wsi-postprocess" "$@"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: '0755'
 
     # The one chooser of the Claude account post-processing runs as (src-go/cmd/wsi-claude-token,
     # Plan 00208): the named token, or the one with the most allowance left, read through ccy's
-    # launcher (play-claude-yolo.yml). wsi-claude-process runs it from the directory it is in.
-    - name: Build and Install the wsi-claude-token Command
+    # launcher (play-claude-yolo.yml). _wsi-claude-process runs it from the directory it is in.
+    - name: Build and Install the _wsi-claude-token Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
       vars:
         go_command_name: wsi-claude-token
-        go_command_dest: "/home/{{ user_login }}/.local/bin/wsi-claude-token"
+        go_command_dest: "/home/{{ user_login }}/.local/bin/_wsi-claude-token"
         go_command_mode: "0755"
 
     # The playing media lowered to a third of its volume while a recording runs
     # (src-go/cmd/wsi-lower-media-volume, Plan 00212): the panel starts it beside each recorder
     # when its Lower Media Volume switch is on, and sends it TERM once the microphone has closed,
     # so it restores the volume (and plays again a player it had to pause).
-    - name: Build and Install the wsi-lower-media-volume Command
+    - name: Build and Install the _wsi-lower-media-volume Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
       vars:
         go_command_name: wsi-lower-media-volume
-        go_command_dest: "/home/{{ user_login }}/.local/bin/wsi-lower-media-volume"
+        go_command_dest: "/home/{{ user_login }}/.local/bin/_wsi-lower-media-volume"
         go_command_mode: "0755"
+
+    # The name before Plan 00286. The GNOME extension loaded before this run still calls it
+    # until the next login, so it forwards to the new name until the next release removes it
+    # (the plan's Q4).
+    - name: Forward the Old wsi-lower-media-volume Name to _wsi-lower-media-volume
+      ansible.builtin.copy:
+        dest: "/home/{{ user_login }}/.local/bin/wsi-lower-media-volume"
+        content: |
+          #!/bin/bash
+          exec "$HOME/.local/bin/_wsi-lower-media-volume" "$@"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: '0755'
 
     # Its name before it lowered the volume instead of pausing, so no stale copy stays behind
     - name: Remove the Replaced wsi-pause-media Command
@@ -504,8 +543,8 @@
         state: absent
 
     # File transcription (src-go/cmd/stt, Plan 00179): recordings into .stt.md sidecars through
-    # the warm streaming server (wsi-stream-server, deployed above), so dictation and files
-    # share one model. It runs wsi-stream and wsi-setting from the directory it is installed in.
+    # the warm streaming server (_wsi-stream-server, deployed above), so dictation and files
+    # share one model. It runs wsi-stream and _wsi-setting from the directory it is installed in.
     - name: Build and Install the stt Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
       vars:
@@ -514,32 +553,45 @@
         go_command_mode: "0755"
 
     # The one reader of the extension's GSettings keys for the recorder scripts
-    # (wsi-stop-grace uses it, so it is deployed first).
-    - name: Deploy Settings Reader (wsi-setting)
+    # (_wsi-stop-grace uses it, so it is deployed first).
+    - name: Deploy Settings Reader (_wsi-setting)
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.local/bin/wsi-setting"
-        dest: "/home/{{ user_login }}/.local/bin/wsi-setting"
+        src: "{{ root_dir }}/files/home/.local/bin/_wsi-setting"
+        dest: "/home/{{ user_login }}/.local/bin/_wsi-setting"
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0755'
 
     # What the Whisper Model setting's `auto` means on this machine; wsi and wsi-stream
     # refuse to record without it. A change can alter the warm server's model.
-    - name: Deploy Model Resolver (wsi-resolve-model)
+    - name: Deploy Model Resolver (_wsi-resolve-model)
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.local/bin/wsi-resolve-model"
-        dest: "/home/{{ user_login }}/.local/bin/wsi-resolve-model"
+        src: "{{ root_dir }}/files/home/.local/bin/_wsi-resolve-model"
+        dest: "/home/{{ user_login }}/.local/bin/_wsi-resolve-model"
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0755'
       notify: restart wsi-stream-server
 
+    # The name before Plan 00286. The GNOME extension loaded before this run still calls it
+    # until the next login, so it forwards to the new name until the next release removes it
+    # (the plan's Q4).
+    - name: Forward the Old wsi-resolve-model Name to _wsi-resolve-model
+      ansible.builtin.copy:
+        dest: "/home/{{ user_login }}/.local/bin/wsi-resolve-model"
+        content: |
+          #!/bin/bash
+          exec "$HOME/.local/bin/_wsi-resolve-model" "$@"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: '0755'
+
     # Reads the stop-grace-seconds key from the schema compiled above; wsi and
     # wsi-stream refuse to record if it cannot be read.
-    - name: Deploy Stop Grace Reader (wsi-stop-grace)
+    - name: Deploy Stop Grace Reader (_wsi-stop-grace)
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.local/bin/wsi-stop-grace"
-        dest: "/home/{{ user_login }}/.local/bin/wsi-stop-grace"
+        src: "{{ root_dir }}/files/home/.local/bin/_wsi-stop-grace"
+        dest: "/home/{{ user_login }}/.local/bin/_wsi-stop-grace"
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0755'
@@ -550,7 +602,7 @@
       become: true
       become_user: "{{ user_login }}"
       ansible.builtin.command:
-        cmd: "/home/{{ user_login }}/.local/bin/wsi-stop-grace"
+        cmd: "/home/{{ user_login }}/.local/bin/_wsi-stop-grace"
       environment:
         HOME: "/home/{{ user_login }}"
       register: stop_grace_probe
@@ -565,7 +617,7 @@
       become_user: "{{ user_login }}"
       ansible.builtin.command:
         argv:
-          - "/home/{{ user_login }}/.local/bin/wsi-setting"
+          - "/home/{{ user_login }}/.local/bin/_wsi-setting"
           - server-idle-timeout-minutes
       environment:
         HOME: "/home/{{ user_login }}"
@@ -583,7 +635,7 @@
       become_user: "{{ user_login }}"
       ansible.builtin.command:
         argv:
-          - "/home/{{ user_login }}/.local/bin/wsi-resolve-model"
+          - "/home/{{ user_login }}/.local/bin/_wsi-resolve-model"
           - --gpu-count
       environment:
         HOME: "/home/{{ user_login }}"
@@ -602,7 +654,7 @@
       become_user: "{{ user_login }}"
       ansible.builtin.command:
         argv:
-          - "/home/{{ user_login }}/.local/bin/wsi-resolve-model"
+          - "/home/{{ user_login }}/.local/bin/_wsi-resolve-model"
           - --suggest
           - --mode
           - "{{ item }}"
@@ -624,7 +676,7 @@
     # start without a model on disk and say so.
     #
     # The live preview models are the exception: wsi-stream loads one beside the main model
-    # (tiny.en for English, tiny otherwise; wsi-resolve-model --realtime-models), the same on
+    # (tiny.en for English, tiny otherwise; _wsi-resolve-model --realtime-models), the same on
     # every machine and 75 MiB each, so both are fetched here and a language change never
     # finds its preview model missing. One already on disk is not fetched again.
     - name: Download The Live Preview Models
@@ -835,11 +887,27 @@
 
     - name: Deploy Claude Processing Script
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.local/bin/wsi-claude-process"
-        dest: "/home/{{ user_login }}/.local/bin/wsi-claude-process"
+        src: "{{ root_dir }}/files/home/.local/bin/_wsi-claude-process"
+        dest: "/home/{{ user_login }}/.local/bin/_wsi-claude-process"
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0755'
+
+    # The names before Plan 00286. Every caller of these (wsi, wsi-stream, the _wsi- helpers
+    # and the faster-whisper-transcribe wrapper) is deployed by this same run, so no
+    # forwarding shim is kept (the plan's decision Q4).
+    - name: Remove the wsi Helpers Renamed to _wsi-
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/bin/{{ item }}"
+        state: absent
+      loop:
+        - faster-whisper-transcribe.py
+        - wsi-article
+        - wsi-claude-process
+        - wsi-claude-token
+        - wsi-setting
+        - wsi-stop-grace
+        - wsi-stream-server
 
     - name: Check Existing Claude Prompt Templates
       ansible.builtin.stat:
@@ -944,11 +1012,13 @@
 
   handlers:
     # Stop the warm streaming server so the next dictation cold-starts it with the updated
-    # script. Only fires when a wsi-stream / wsi-stream-server deploy task reported changed.
+    # script. Only fires when a wsi-stream / _wsi-stream-server deploy task reported changed.
     - name: restart wsi-stream-server
       become: true
       become_user: "{{ user_login }}"
       ansible.builtin.shell:
+        # Matches the old wsi-stream-server name too (Plan 00286), so a server started
+        # before the rename is stopped as well.
         cmd: pkill -f wsi-stream-server
       register: pkill_result
       changed_when: pkill_result.rc == 0

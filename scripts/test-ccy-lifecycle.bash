@@ -381,7 +381,7 @@ check "the library never touches it either" "0" \
 # The supervisor wrap and the lifecycle plugin are ccy-start-claude's (src-go/internal/ccystart),
 # whose parity test holds every wrapper line and refusal to the entrypoint bash it replaced.
 check "the entrypoint hands the session's command to ccy-start-claude" "yes" \
-    "$(has 'exec /usr/local/bin/ccy-start-claude "$@"' "$ENTRYPOINT")"
+    "$(has 'exec /usr/local/bin/_ccy-start-claude "$@"' "$ENTRYPOINT")"
 check "…with the lifecycle settings a project's ccy.env may set exported to it" "yes" \
     "$(has 'export CCY_CLAUDE_WRAPPER CCY_SUPERVISOR_PATH CCY_NO_SUPERVISOR CCY_LIFECYCLE_MAX_AGE_SECONDS CCY_LIFECYCLE_DEADLINE_EPOCH' "$ENTRYPOINT")"
 

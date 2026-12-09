@@ -22,7 +22,7 @@ func limitHeaders(u5, u7 string) string {
 		"anthropic-ratelimit-unified-7d-reset: " + reset7d + "\r\n\r\n"
 }
 
-// usableRun is a ccy-token-usable run over a pool holding work and play, with its own TMPDIR,
+// usableRun is a _ccy-token-usable run over a pool holding work and play, with its own TMPDIR,
 // and curl answering code with headers and exiting exit.
 func usableRun(t *testing.T, code, headers string, exit int) *run {
 	t.Helper()
@@ -115,12 +115,12 @@ func TestUsableLocalFaultFails(t *testing.T) {
 	r := usableRun(t, "200", limitHeaders("0", "0"), 0)
 	r.env("CCY_USAGE_TTL=soon")
 	r.front.Args = []string{"--", r.work()}
-	r.usable(t, term.ExitFailure, "", "ccy-token-usable: CCY_USAGE_TTL is not a whole number of seconds\n", 0)
+	r.usable(t, term.ExitFailure, "", "_ccy-token-usable: CCY_USAGE_TTL is not a whole number of seconds\n", 0)
 
 	r = usableRun(t, "200", limitHeaders("0", "0"), 0)
 	r.front.LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 	r.front.Args = []string{"--", r.work()}
-	r.usable(t, term.ExitFailure, "", "ccy-token-usable: needs curl (run play-claude-yolo.yml)\n", 0)
+	r.usable(t, term.ExitFailure, "", "_ccy-token-usable: needs curl (run play-claude-yolo.yml)\n", 0)
 }
 
 // A PATH lookup that fails for a reason other than "not found" is said as a failure to look,
@@ -131,7 +131,7 @@ func TestUsableFailedCurlLookupIsNotMissingCurl(t *testing.T) {
 		return "", &fs.PathError{Op: "stat", Path: "/opt/bin/curl", Err: fs.ErrPermission}
 	}
 	r.front.Args = []string{"--", r.work()}
-	r.usable(t, term.ExitFailure, "", "ccy-token-usable: could not look for curl: stat /opt/bin/curl: permission denied\n", 0)
+	r.usable(t, term.ExitFailure, "", "_ccy-token-usable: could not look for curl: stat /opt/bin/curl: permission denied\n", 0)
 }
 
 // U3: an odd file elsewhere in the pool (one the reader refuses) does not block this token.
@@ -237,7 +237,7 @@ func TestUsableUsage(t *testing.T) {
 	for _, args := range [][]string{nil, {"--"}, {"--mark"}, {"--bogus", "f"}, {"a", "b"}} {
 		r := usableRun(t, "200", "", 0)
 		r.front.Args = args
-		r.usable(t, term.ExitUsage, "", "usage: ccy-token-usable [--mark] [--] TOKEN_FILE\n", 0)
+		r.usable(t, term.ExitUsage, "", "usage: _ccy-token-usable [--mark] [--] TOKEN_FILE\n", 0)
 	}
 }
 
@@ -247,7 +247,7 @@ func TestUsableHelp(t *testing.T) {
 	for _, args := range [][]string{{"--help"}, {"-h"}, {"--mark", "--help"}, {"--help", "f"}} {
 		r := usableRun(t, "200", "", 0)
 		r.front.Args = args
-		r.usable(t, term.ExitOK, "usage: ccy-token-usable [--mark] [--] TOKEN_FILE\n", "", 0)
+		r.usable(t, term.ExitOK, "usage: _ccy-token-usable [--mark] [--] TOKEN_FILE\n", "", 0)
 	}
 }
 

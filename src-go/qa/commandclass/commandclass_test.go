@@ -1,0 +1,275 @@
+package commandclass
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+const header = "# path\tclass\tfamily\texempt\truntime\n"
+
+func TestParseReadsRowsAndRefusesBadOnes(t *testing.T) {
+	rows, err := Parse(header +
+		"~/.local/bin/ccy-sessions\tBOTH\tccy\t-\t-\n" +
+		"image:/usr/local/bin/wl-paste\tMACHINE\tccy\twraps the program of the same name\t-\n" +
+		"image:/usr/local/bin/teamchat\tHUMAN\tteamchat\t-\tsrc-go/internal/ccystart/ccystart.go\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 || rows[1].Exempt == "" || rows[2].Runtime == "" || rows[0].Family != "ccy" || rows[0].Line != 2 {
+		t.Fatalf("rows read as %+v", rows)
+	}
+	for name, bad := range map[string]string{
+		"columns":       "~/.local/bin/x\tHUMAN\tfd\t-\n",
+		"class":         "~/.local/bin/x\tPERSON\tfd\t-\t-\n",
+		"relative":      "bin/x\tHUMAN\tfd\t-\t-\n",
+		"no family":     "~/.local/bin/_fd-x\tMACHINE\t-\t-\t-\n",
+		"bad family":    "~/.local/bin/_fd-x\tMACHINE\tF D\t-\t-\n",
+		"duplicate":     "~/.local/bin/x\tHUMAN\tfd\t-\t-\n~/.local/bin/x\tHUMAN\tfd\t-\t-\n",
+		"empty exempt":  "~/.local/bin/x\tMACHINE\tfd\t\t-\n",
+		"trailing dir":  "~/.local/bin/\tHUMAN\tfd\t-\t-\n",
+		"blank runtime": "~/.local/bin/x\tHUMAN\tfd\t-\t\n",
+	} {
+		if _, err := Parse(header + bad); err == nil {
+			t.Errorf("%s: a bad table parsed", name)
+		}
+	}
+}
+
+// play is a play with each install route the gate reads into a PATH directory, one into a
+// directory off PATH, a removal, a loop it cannot expand and an unpacked archive.
+const play = `- hosts: desktop
+  vars:
+    bin_dir: "/home/{{ user_login }}/.local/bin"
+  tasks:
+    - name: Build a command
+      ansible.builtin.include_tasks: ../../tasks/build-go-command.yml
+      vars:
+        go_command_name: ccy-token-usable
+        go_command_dest: "/home/{{ user_login }}/.local/bin/ccy-token-usable"
+    - name: Copy helpers
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ bin_dir }}/{{ item }}"
+        mode: "0755"
+      loop:
+        - lan-scan
+        - qnap-finder
+    - name: Copy a helper by map item
+      ansible.builtin.template:
+        src: x.j2
+        dest: "/usr/local/bin/{{ item.name }}"
+      loop:
+        - name: from-map
+    - name: Copy into a directory
+      copy:
+        src: files/usr/local/bin/_fd-abrt-prune-stale.bash
+        dest: /usr/local/bin/
+    - name: Link one
+      ansible.builtin.file:
+        src: /usr/local/bin/shutdown-with-update
+        dest: /usr/local/bin/reboot-with-update
+        state: link
+    - name: Remove an old one
+      ansible.builtin.file:
+        path: /usr/local/bin/gone
+        state: absent
+    - name: Off PATH
+      ansible.builtin.copy:
+        src: a
+        dest: /var/local/claude-yolo/a
+    - name: Unknown loop
+      ansible.builtin.copy:
+        src: b
+        dest: "{{ bin_dir }}/{{ item.name }}-push"
+      loop: "{{ mounts }}"
+    - name: Into a templated directory
+      ansible.builtin.copy:
+        src: c
+        dest: "{{ kit_dir.path }}/tool"
+    - name: Unpack
+      ansible.builtin.unarchive:
+        src: /tmp/tool.tgz
+        dest: /usr/local/bin
+`
+
+// sharedTask is the shared Go build task, whose own dest is its caller's go_command_dest.
+const sharedTask = `- name: Install it
+  ansible.builtin.copy:
+    src: "{{ scratch }}"
+    dest: "{{ go_command_dest }}"
+`
+
+const dockerfile = `FROM x
+RUN tar -xzf /tmp/fzf.tar.gz -C /usr/local/bin fzf \
+    && install -m 0755 /tmp/yq /usr/bin/yq
+RUN printf 'x' \
+        > /usr/local/bin/wl-paste \
+    && /usr/bin/chromium --version \
+    && rm -f /usr/local/bin/agent-browser \
+    && for name in a b; do \
+         ln -sf /opt/claude-yolo/refuse "/usr/local/bin/$name"; \
+       done
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY --from=ccy-builder /out/ccy-start-claude /usr/local/bin/_ccy-start-claude
+`
+
+func repoFS() fstest.MapFS {
+	return fstest.MapFS{
+		"playbooks/imports/play-x.yml":           {Data: []byte(play)},
+		"tasks/build-go-command.yml":             {Data: []byte(sharedTask)},
+		"files/var/local/claude-yolo/Dockerfile": {Data: []byte(dockerfile)},
+		"playbooks/imports/README.md":            {Data: []byte("not yaml: [")},
+	}
+}
+
+func TestDiscoverFindsEveryRouteOntoPath(t *testing.T) {
+	installs, err := Discover(repoFS())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, in := range installs {
+		got = append(got, in.Path)
+		if in.Source == "" {
+			t.Errorf("%s has no source", in.Path)
+		}
+	}
+	want := []string{
+		"/usr/local/bin/<unarchive tool.tgz>",
+		"/usr/local/bin/_fd-abrt-prune-stale.bash",
+		"/usr/local/bin/from-map",
+		"/usr/local/bin/reboot-with-update",
+		"image:/usr/bin/yq",
+		"image:/usr/local/bin/$name",
+		"image:/usr/local/bin/_ccy-start-claude",
+		"image:/usr/local/bin/entrypoint.sh",
+		"image:/usr/local/bin/fzf",
+		"image:/usr/local/bin/wl-paste",
+		"{{ kit_dir.path }}/tool",
+		"~/.local/bin/ccy-token-usable",
+		"~/.local/bin/lan-scan",
+		"~/.local/bin/qnap-finder",
+		"~/.local/bin/{{ item.name }}-push",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("installs:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestAnUnreadablePlayIsAnError(t *testing.T) {
+	fsys := repoFS()
+	fsys["playbooks/broken.yml"] = &fstest.MapFile{Data: []byte("- a: [\n")}
+	if _, err := Discover(fsys); err == nil || !strings.Contains(err.Error(), "playbooks/broken.yml") {
+		t.Fatalf("a broken play read as %v", err)
+	}
+}
+
+func TestCheckHoldsEachInstallToItsRow(t *testing.T) {
+	rows, err := Parse(header +
+		"~/.local/bin/ccy-token-usable\tMACHINE\tccy\t-\t-\n" +
+		"~/.local/bin/_wsi-postprocess\tHUMAN\twsi\t-\t-\n" +
+		"image:/usr/local/bin/wl-paste\tMACHINE\tccy\twraps the program of the same name\t-\n" +
+		"image:/usr/local/bin/_ccy-start-claude\tMACHINE\tccy\t-\t-\n" +
+		"image:/usr/local/bin/_wsi-start\tMACHINE\tccy\t-\t-\n" +
+		"image:/usr/local/bin/teamchat\tHUMAN\tteamchat\t-\tsrc-go/internal/ccystart/ccystart.go\n" +
+		"~/.local/bin/gone\tHUMAN\tfd\t-\t-\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	installs := []Install{
+		{Path: "~/.local/bin/ccy-token-usable", Source: "p.yml:1"},
+		{Path: "~/.local/bin/_wsi-postprocess", Source: "p.yml:2"},
+		{Path: "image:/usr/local/bin/wl-paste", Source: "Dockerfile:3"},
+		{Path: "image:/usr/local/bin/_ccy-start-claude", Source: "Dockerfile:4"},
+		{Path: "image:/usr/local/bin/_wsi-start", Source: "Dockerfile:5"},
+		{Path: "~/.local/bin/new-one", Source: "p.yml:6"},
+	}
+	installs = append(installs, Install{Path: "{{ kit_dir.path }}/tool", Source: "p.yml:7", Unplaced: true})
+	res := Check(rows, installs)
+	text := strings.Join(res.Findings, "\n")
+	for _, want := range []string{
+		"~/.local/bin/ccy-token-usable: a MACHINE command on PATH without the _ccy- prefix",
+		"~/.local/bin/_wsi-postprocess: a HUMAN command",
+		"image:/usr/local/bin/_wsi-start: a MACHINE command on PATH without the _ccy- prefix",
+		"~/.local/bin/new-one (p.yml:6): installed onto PATH but not in " + TablePath,
+		"~/.local/bin/gone: no install of it was found",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("findings lack %q:\n%s", want, text)
+		}
+	}
+	if len(res.Findings) != 5 {
+		t.Errorf("want 5 findings, got %d:\n%s", len(res.Findings), text)
+	}
+	if res.Matched != 5 || res.Discoverable != 6 || res.Unplaced != 1 {
+		t.Errorf("coverage %d of %d", res.Matched, res.Discoverable)
+	}
+}
+
+func runIn(t *testing.T, root string, args ...string) (code ExitCode, stdout, stderr string) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	env := Env{Stdout: &out, Stderr: &errOut, Cwd: root, Resolve: filepath.EvalSymlinks, ReadFile: os.ReadFile, DirFS: os.DirFS}
+	return Main(args, env), out.String(), errOut.String()
+}
+
+func write(t *testing.T, root, rel, text string) {
+	t.Helper()
+	p := filepath.Join(root, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The red/green proof: an unprefixed MACHINE install fails; the same tree with it renamed passes.
+func TestMainIsRedOnAnUnprefixedMachineCommandAndGreenOnceRenamed(t *testing.T) {
+	root := t.TempDir()
+	install := "- hosts: x\n  tasks:\n    - ansible.builtin.copy:\n        src: a\n        dest: /usr/local/bin/NAME\n"
+	write(t, root, "playbooks/play.yml", strings.Replace(install, "NAME", "fetch-age", 1))
+	write(t, root, TablePath, header+"/usr/local/bin/fetch-age\tMACHINE\tgit\t-\t-\n")
+	code, out, errText := runIn(t, root)
+	if code != ExitFailed || !strings.Contains(errText, "without the _git- prefix") {
+		t.Fatalf("red: exit %d\n%s%s", code, out, errText)
+	}
+
+	write(t, root, "playbooks/play.yml", strings.Replace(install, "NAME", "_git-fetch-age", 1))
+	write(t, root, TablePath, header+"/usr/local/bin/_git-fetch-age\tMACHINE\tgit\t-\t-\n")
+	code, out, errText = runIn(t, root)
+	if code != ExitOK || !strings.Contains(out, "COMMAND-CLASS-OK") || !strings.Contains(out, "COVERAGE: 1 of 1") {
+		t.Fatalf("green: exit %d\n%s%s", code, out, errText)
+	}
+}
+
+func TestMainUsage(t *testing.T) {
+	code, out, errText := runIn(t, t.TempDir(), "--help")
+	if code != ExitOK || !strings.Contains(out, "usage:") {
+		t.Fatalf("--help: %d %s %s", code, out, errText)
+	}
+	code, out, errText = runIn(t, t.TempDir(), "--nope")
+	if code != ExitCannotRun {
+		t.Fatalf("--nope: %d %s %s", code, out, errText)
+	}
+	code, out, errText = runIn(t, t.TempDir())
+	if code != ExitCannotRun || !strings.Contains(errText, TablePath) {
+		t.Fatalf("no table: %d %s %s", code, out, errText)
+	}
+}
+
+// The repository's own table parses.
+func TestTheRepositoryTableParses(t *testing.T) {
+	body, err := os.ReadFile(filepath.Join("..", "..", "..", TablePath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse(string(body)); err != nil {
+		t.Fatal(err)
+	}
+}

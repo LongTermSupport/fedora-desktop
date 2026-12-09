@@ -137,10 +137,16 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   config files read as `KEY=VALUE` data, the magick and exiftool argv, through `execx`.
 - `internal/wsi/` — the batch speech-to-text recorder the panel starts (same spec, W1-W35):
   one select loop over the stop signals, the timers and the recorder (`pw-record` through
-  `execx` with `Interrupt: SIGINT`); the sibling helpers (`wsi-stop-grace`, `wsi-setting`,
-  `wsi-resolve-model`) stay bash and Python and run from the binary's directory. Its batch
+  `execx` with `Interrupt: SIGINT`); the sibling helpers (`_wsi-stop-grace`, `_wsi-setting`,
+  `_wsi-resolve-model`) stay bash and Python and run from the binary's directory. Its batch
   limit's one home is `limit.go` (`scripts/qa-stt-limits.bash`); `scripts/test-wsi-stop-grace.bash`
   builds and drives the binary end to end.
+- `internal/sysupdate/` — the `update-only` command (issue #600): the update steps of
+  `shutdown-with-update` (firmware, dnf, Flatpak, pipx, rustup, then the akmods wait) as one
+  ordered `Run`, and `Verdict`, whether a reboot is needed (a newer installed kernel, or
+  `dnf needs-restarting -r`). `update-only` prints one `REBOOT-NEEDED` line and never shuts down
+  or reboots; installed root-owned at `/usr/local/bin/update-only` by `play-basic-configs.yml`,
+  and run through the sudoers rule that admits that path with no arguments.
 - `internal/open/` — the `open` command (spec `SPEC-open.md`, E1-E31): a target's type
   (`mimetype`, `xdg-mime`, `file`), the desktop apps `gio mime` names, found in the XDG
   application directories, and the terminal handlers as a table of argv (an optional pager fed
@@ -151,13 +157,13 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   conversion table (input type, output formats, the engine for each pair) is data in
   `table.go`; each engine spells its program in its own `execx.Cmd` (pandoc for Markdown to
   DOCX) and writes a temporary that is renamed into place only on success.
-- `internal/wsipost/` — `wsi-postprocess`, the panel menu's Post-Process Last Transcription
+- `internal/wsipost/` — `_wsi-postprocess`, the panel menu's Post-Process Last Transcription
   items (Plan 00208, P1-P8 in its package doc): Claude post-processing of the last
-  transcription, through the sibling `wsi-claude-process`.
-- `internal/wsitoken/` — `wsi-claude-token`, the one chooser of the Claude account
+  transcription, through the sibling `_wsi-claude-process`.
+- `internal/wsitoken/` — `_wsi-claude-token`, the one chooser of the Claude account
   post-processing runs as (Plan 00208, K1-K8 in its package doc): the named token, or the one
-  with the most allowance left by `ccy --token-usage --json`; `wsi-claude-process` runs it.
-- `internal/wsimedia/` — `wsi-lower-media-volume`, the playing media lowered to a third of its
+  with the most allowance left by `ccy --token-usage --json`; `_wsi-claude-process` runs it.
+- `internal/wsimedia/` — `_wsi-lower-media-volume`, the playing media lowered to a third of its
   volume while a recording runs (Plan 00212, V1-V10 in its package doc): the MPRIS players on
   the session bus through `busctl`, their streams' volumes through `pactl --format=json`, held
   until the panel's TERM or the parent's end; a stream still at the volume it set is restored
@@ -193,11 +199,11 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   package doc; lts-agentic-ccy issue 119), which ccy (through the front's `--compact-window`),
   `cc-claude` and `ccc` ask: the owner's export, else the project's own `autoCompactWindow`
   (nothing exported), else 600000. Rule `project_compact_window_fixed`.
-- `internal/fetchage/` — `git-fetch-age`, the shell prompt's stale-fetch mark (Plan 00183,
+- `internal/fetchage/` — `_git-fetch-age` (source `cmd/git-fetch-age`), the shell prompt's stale-fetch mark (Plan 00183,
   A1-A15 in its package doc): the age of the newest `FETCH_HEAD` of the checkout's repository
   with a record in it (an empty one is a fetch that failed or is running), read from files
   only; it starts no process.
-- `internal/promptfetch/` — `git-prompt-fetch`, bash-git-prompt's background fetch made unable
+- `internal/promptfetch/` — `_git-prompt-fetch` (source `cmd/git-prompt-fetch`), bash-git-prompt's background fetch made unable
   to prompt (Plan 00183, F1-F9 in its package doc): `git fetch` with ssh in BatchMode (added to
   the ssh command git would use), no terminal prompt, no askpass, stdin from `/dev/null`,
   bounded by `FetchBound`; the host's ssh keys reach only the remotes in `/etc/git-trusted-remotes`
@@ -407,13 +413,18 @@ the record the play writes at `/var/local/claude-yolo/checkout` and refuse to ru
 `play-vm-test-lab.yml` for `vmtest`, `play-ftp-camera.yml` for `ftp-camera`,
 `play-image-watermarking.yml` for `watermark`, `play-speech-to-text.yml` for `wsi` and
 `play-cli-tools.yml` for `open`, `convert` and `reclaim`, `play-podman.yml` for `container-images`, `play-nordvpn-openvpn.yml` for `nord`, `play-rclone.yml` for `rclone-cache-status` and `rclone-tail`,
-`play-basic-configs.yml` for `git-fetch-age` and the `ssh-with-key` family, and `play-git-configure-and-tools.yml` for
-`git-prompt-fetch`, and `play-agent-bus.yml` (into the member kit, which LXC members copy) for
+`play-basic-configs.yml` for `_git-fetch-age`, `update-only` (root-owned, the update steps with no shutdown, issue #600) and the `ssh-with-key` family, and `play-git-configure-and-tools.yml` for
+`_git-prompt-fetch`, and `play-agent-bus.yml` (into the member kit, which LXC members copy) for
 `pingbus-status-line`, built with `go_command_static: true` (`CGO_ENABLED=0`) because it runs in other distributions
-(each imports `play-golang.yml` too); `watermark`, `git-fetch-age` and
-`git-prompt-fetch` are installed root-owned
+(each imports `play-golang.yml` too); `watermark`, `_git-fetch-age` and
+`_git-prompt-fetch` are installed root-owned
 in `/usr/local/bin` (`go_command_owner: root`; only that copy runs as root). Each binary lands
-at its old path. A new deployed command takes a row in
+at its old path, except that a command only programs call is installed as `_<family>-<name>`
+from a source directory without the `_` (the Go tool skips `_` directories): `ccy-token-usable`
+and `ccy-network-policy` land as `_ccy-token-usable` and `_ccy-network-policy`, `wsi-postprocess`, `wsi-claude-token` and
+`wsi-lower-media-volume` as `_wsi-postprocess`, `_wsi-claude-token` and
+`_wsi-lower-media-volume`, the image's `ccy-start-claude` as `_ccy-start-claude` (Plan 00286,
+`src-go/command-classes.tsv`). A new deployed command takes a row in
 `scripts/go-binary-suites.tsv`. `gh-account-setup`, `setup-rclone`, `vault-list` and `consumer-install` are not deployed: they run from the
 checkout (before any play, and to edit its `host_vars`), so `scripts/gh-account-setup.bash`,
 `scripts/setup-rclone.bash`, `scripts/vault-list.bash` and `scripts/consumer-install.bash` build them there (`run_go_command` in

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# abrt-prune-stale.bash — remove ABRT problem records older than a retention window.
+# _fd-abrt-prune-stale.bash — remove ABRT problem records older than a retention window.
 #
 # ABRT keeps every crash record until it is reported or the spool hits
 # MaxCrashReportsSize, and abrt-applet re-announces the unreported ones at every
@@ -11,7 +11,7 @@
 #
 # stdout is the payload: one ABRT-PRUNE line the play's changed_when reads.
 #
-# Usage: abrt-prune-stale.bash <retention-days>
+# Usage: _fd-abrt-prune-stale.bash <retention-days>
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then

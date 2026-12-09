@@ -1,6 +1,6 @@
 #!/usr/bin/env -S bash -c 'p=$(realpath "$0") && exec "${p%/playbooks/*}/run.bash" "$p" "$@"'
 ---
-# The prompt runs git-fetch-age, a Go binary built here from src-go, so the Go toolchain is
+# The prompt runs _git-fetch-age, a Go binary built here from src-go, so the Go toolchain is
 # installed first. play-golang.yml stays its one source of truth.
 - import_playbook: play-golang.yml
 
@@ -105,10 +105,11 @@
           - htop
           - btop
           - python3-libdnf5
+          - dnf5-plugins   # dnf needs-restarting, which update-only's reboot verdict asks
           - multitail
           - figlet
           - p7zip
-          - gawk   # bash-history-rank
+          - gawk   # _bash-history-rank
       tags: packages
 
     # fzf draws the Ctrl+R history search list (history-search.bash).
@@ -165,13 +166,25 @@
 
     # The prompt calls it at every draw, for root and the user alike, so it is installed
     # root-owned on the system PATH before the prompt that names it.
-    - name: Build and Install the git-fetch-age Prompt Command
+    - name: Build and Install the _git-fetch-age Prompt Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
       vars:
         go_command_name: git-fetch-age
-        go_command_dest: /usr/local/bin/git-fetch-age
+        go_command_dest: /usr/local/bin/_git-fetch-age
         go_command_mode: "0755"
         go_command_owner: root
+
+    # The name before Plan 00286. The PS1 of every terminal opened before this run still calls
+    # it, so it forwards to the new name until the next release removes it (the plan's Q4).
+    - name: Forward the Old git-fetch-age Name to _git-fetch-age
+      ansible.builtin.copy:
+        dest: /usr/local/bin/git-fetch-age
+        content: |
+          #!/bin/bash
+          exec /usr/local/bin/_git-fetch-age "$@"
+        owner: root
+        group: root
+        mode: "0755"
 
     - name: Basic Bash Tweaks Prompt File
       ansible.builtin.copy:
@@ -394,12 +407,26 @@
         owner: root
         group: root
 
+    # The same update steps with no shutdown or reboot at the end, for a desktop that must stay
+    # up overnight (issue #600): a Go binary (src-go/cmd/update-only) that prints one
+    # REBOOT-NEEDED line. Root-owned, as the script above is, because the sudoers rule below
+    # lets the user run exactly this path as root.
+    - name: Build and Install the update-only Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: update-only
+        go_command_dest: /usr/local/bin/update-only
+        go_command_mode: "0755"
+        go_command_owner: root
+
     # Plan 00231: run bare, the script hands itself to sudo by its installed path. This lets
     # the desktop user, and only that user, through without a password, for the argument
     # lists its parser accepts and nothing else. Every profile and audience by default: on a
     # consumer install it is the one way that account reaches the update and the power action.
     # shutdown_with_update_sudoers: false is for managed VMs whose policy forbids any permanent
     # NOPASSWD rule; the rule is then removed and the script asks for the sudo password.
+    # update-only (issue #600) shares the rule but never prompts: it hands itself to sudo -n,
+    # so with the rule removed it stops with sudo's own message.
     - name: Let the desktop user run shutdown-with-update without a password (a scoped sudoers rule)
       ansible.builtin.template:
         src: "{{ root_dir }}/files/etc/sudoers.d/fedora-desktop-shutdown-with-update.j2"
@@ -515,8 +542,20 @@
 
     - name: Install the history ranker behind Ctrl+R
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.local/bin/bash-history-rank"
+        src: "{{ root_dir }}/files/home/.local/bin/_bash-history-rank"
+        dest: "/home/{{ user_login }}/.local/bin/_bash-history-rank"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0755"
+
+    # The name before Plan 00286. The Ctrl+R function already defined in open shells still
+    # calls it, so it forwards to the new name until the next release removes it (Q4).
+    - name: Forward the Old bash-history-rank Name to _bash-history-rank
+      ansible.builtin.copy:
         dest: "/home/{{ user_login }}/.local/bin/bash-history-rank"
+        content: |
+          #!/bin/bash
+          exec "$HOME/.local/bin/_bash-history-rank" "$@"
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
@@ -760,7 +799,7 @@
           ansible.builtin.dnf:
             name:
               - abrt      # abrt-auto-reporting
-              - abrt-tui  # abrt-cli, used by abrt-prune-stale.bash
+              - abrt-tui  # abrt-cli, used by _fd-abrt-prune-stale.bash
             state: present
 
         - name: Resolve the effective ABRT policy
@@ -798,11 +837,18 @@
 
         - name: Deploy ABRT stale-record prune script
           ansible.builtin.copy:
-            src: "{{ root_dir }}/files/usr/local/bin/abrt-prune-stale.bash"
-            dest: /usr/local/bin/abrt-prune-stale.bash
+            src: "{{ root_dir }}/files/usr/local/bin/_fd-abrt-prune-stale.bash"
+            dest: /usr/local/bin/_fd-abrt-prune-stale.bash
             owner: root
             group: root
             mode: "0755"
+
+        # The name before Plan 00286. Its one caller, the service unit below, is rewritten by this
+        # same run, so no forwarding shim is kept (the plan's Q4).
+        - name: Remove the abrt-prune-stale.bash Command Renamed to _fd-abrt-prune-stale.bash
+          ansible.builtin.file:
+            path: /usr/local/bin/abrt-prune-stale.bash
+            state: absent
 
         - name: Deploy ABRT prune service unit
           ansible.builtin.template:
@@ -833,7 +879,7 @@
         - name: Prune stale ABRT records now
           ansible.builtin.command:
             argv:
-              - /usr/local/bin/abrt-prune-stale.bash
+              - /usr/local/bin/_fd-abrt-prune-stale.bash
               - "{{ abrt_policy_days }}"
           register: abrt_prune_result
           changed_when: "'ABRT-PRUNE-CHANGED' in abrt_prune_result.stdout"

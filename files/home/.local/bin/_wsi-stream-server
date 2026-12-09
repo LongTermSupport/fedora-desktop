@@ -131,7 +131,7 @@ def log(message, level="INFO"):
         with open(LOG_FILE, "a") as f:
             f.write(log_line + "\n")
     except OSError as e:
-        print(f"wsi-stream-server: cannot write {LOG_FILE}: {e}: {log_line}", file=sys.stderr)
+        print(f"_wsi-stream-server: cannot write {LOG_FILE}: {e}: {log_line}", file=sys.stderr)
 
 
 def update_activity():

@@ -1,6 +1,6 @@
 # Plan 00117: the acceptance lab certifies a commit with a checker from a different one
 
-**Status**: Not Started
+**Status**: In Progress (Phase 1 built and tested on the fake machine; the live break, Phases 2 and 3 remain)
 **Created**: 2026-09-14
 **Owner**: joseph
 **Priority**: High
@@ -17,8 +17,8 @@ VMTEST-CHECK pass deployed-extensions-active COVERAGE: 8 of 1 declared ACTIVE (8
 Nine extensions are declared. The check expected **one**, found eight active, and passed.
 
 The cause is that `vmtest` copies the guest checker from the **host's deployed copy**
-(`~/.local/share/vmtest/guest-acceptance-<profile>.bash`, `files/home/.local/bin/vmtest:869`
-and `:958`), never from the guest's own checkout — even though the guest is provisioned at the
+(`~/.local/share/vmtest/guest-acceptance-<profile>.bash`; `vmtest` is now Go, and the copy is
+`src-go/internal/vmtest/run.go`, `accept`, with the lookup in `checker`), never from the guest's own checkout — even though the guest is provisioned at the
 commit under test and carries that file. The host's copy was last deployed before `d307ed28`.
 That older checker derived its expected count by grepping the **play** for `id: <n>` lines;
 Plan 00112 moved those declarations into `vars/gnome-shell-extensions.yml`, so the grep matched
@@ -31,7 +31,7 @@ cannot fail — reached by a route none of the existing guards cover:
 - `scripts/qa-deployed-drift.bash:204-209` **does** compare that exact glob and would have
   caught it — but it is host-only, skips in the CCY container, and nothing runs it before a
   bridge request.
-- `recipe_digest_now` (`vmtest:163`) hashes the cleanup script, the kickstart and the session
+- The recipe digest (`src-go/internal/vmtest/freshness.go`) hashes the cleanup script, the kickstart and the session
   runner, so a stale one of those invalidates the base. The acceptance checker is not in it,
   and correctly so: that digest is about how a **base** is built. Nothing else covers the gap
   it leaves.
@@ -62,24 +62,38 @@ currently carries the evidence to say so.
 
 ### Phase 1: The gate
 
-- [ ] ⬜ **Task 1.1**: Compare the deployed checker against the guest checkout's copy of the
+The defect class: a script the host sends into the guest to judge or prepare it, sent without
+proof that it is the commit's own copy. Swept: the guest receives the acceptance checker
+(`run.go`, `accept`), the scenario's prepare fixture (`steps.go`, `prepare`), and, while a base is
+built, the session runner and the cleanup script (`build.go`). The last two are in the recipe
+digest, so a stale one rebuilds the base; the first two had no proof and now have one. The
+secrets pushed in the host-only run are data, not scripts.
+
+- [x] ✅ **Task 1.1**: Compare the deployed checker against the guest checkout's copy of the
   same path, before the checker runs. The guest is provisioned at the tested commit and has
   the file, so this needs neither network nor repo access on the host
-- [ ] ⬜ **Task 1.2**: On a mismatch, fail as **harness**, not product — Plan 00110 already
+  (`src-go/internal/vmtest/copycheck.go`, `provenCopy`; the prepare fixture is held to the same proof)
+- [x] ✅ **Task 1.2**: On a mismatch, fail as **harness**, not product — Plan 00110 already
   distinguishes the two, and this is squarely a harness fault. The message names both hashes
   and the remedy: re-run `play-vm-test-lab.yml` on the HOST
-- [ ] ⬜ **Task 1.3**: Record `acceptance_script_sha256` as run evidence unconditionally, so a
+- [x] ✅ **Task 1.3**: Record `acceptance_script_sha256` as run evidence unconditionally, so a
   run can be judged from its archive rather than from an assumption about the host
+  (a `VMTEST-EVIDENCE` line in the transcript, carried by `judge_run` as
+  `evidence.acceptance_script_sha256`, null when none was recorded)
 - [ ] ⬜ **Task 1.4**: Prove the gate can fail — deploy a deliberately altered checker, run a
   scenario, confirm it aborts as a harness failure, then restore. A gate nobody has watched
-  fail is a comment
+  fail is a comment. Proven so far on the fake machine only: the tests in `copycheck_test.go`
+  were run before the code and a mismatched checker came back `verdict=pass`; they pass after.
+  The live break needs the host and is still owed
 
 ### Phase 2: Close the container-side hole
 
-- [ ] ⬜ **Task 2.1**: `scripts/vmtest-request.bash` cannot run `qa-deployed-drift.bash` — it
+- [x] ✅ **Task 2.1**: `scripts/vmtest-request.bash` cannot run `qa-deployed-drift.bash` — it
   has no deployed copies to compare. The host-side bridge responder can, and is the only side
   that can. Refuse a `run-scenario` with a named reason rather than starting an hour-long run
-  whose verdict cannot mean anything
+  whose verdict cannot mean anything. Done in `vmtest run` itself, which the bridge executes:
+  before anything boots, `deployedMatchesCheckout` (`copycheck.go`) refuses a deployed checker
+  that is not the host checkout's copy, naming the play to re-run
 - [ ] ⬜ **Task 2.2**: The `vmtest-manifest` gate runs everywhere. Consider asserting there that
   every `guest-acceptance-*.bash` the lab play deploys exists in the repo, so a rename cannot
   silently orphan one

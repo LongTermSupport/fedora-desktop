@@ -12,17 +12,17 @@ import (
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
-// F15, ccy-token-usable: whether a launch may start on a token, read with --token-usage's own
+// F15, _ccy-token-usable: whether a launch may start on a token, read with --token-usage's own
 // reader (usageReport) from the API's rate-limit headers or the cache.
 
-// ExitUsedUp is ccy-token-usable's exit code for a token with no usage left.
+// ExitUsedUp is _ccy-token-usable's exit code for a token with no usage left.
 const ExitUsedUp term.ExitCode = 3
 
 // usedUpPercent is the utilisation at which a window has no usage left.
 const usedUpPercent = 100
 
 const (
-	usableUsage = "usage: ccy-token-usable [--mark] [--] TOKEN_FILE\n"
+	usableUsage = "usage: _ccy-token-usable [--mark] [--] TOKEN_FILE\n"
 	markFlag    = "--mark"
 	argsEnd     = "--"
 	daysShown   = 6
@@ -228,7 +228,7 @@ func (f Front) alarm(w io.Writer, text string) string {
 	return fill + bannerColour + " " + text + " " + eraseToEnd + colourReset + "\n" + fill
 }
 
-// TokenUsable is F15, the ccy-token-usable command.
+// TokenUsable is F15, the _ccy-token-usable command.
 func (f Front) TokenUsable(ctx context.Context) term.ExitCode {
 	args := f.Args
 	var p term.Printer
@@ -266,7 +266,7 @@ func (f Front) TokenUsable(ctx context.Context) term.ExitCode {
 		p.Print(f.Stderr, f.alarm(f.Stderr, fmt.Sprintf("✗ No usage left on token %s: %s. ccy will not start a session on it.", u.Name, u.Explain(now))))
 		code = ExitUsedUp
 	case u.State == UsageFault:
-		p.Print(f.Stderr, "ccy-token-usable: "+u.Reason+"\n")
+		p.Print(f.Stderr, "_ccy-token-usable: "+u.Reason+"\n")
 		code = term.ExitFailure
 	case u.State == UsageUnknown:
 		p.Print(f.Stderr, fmt.Sprintf("⚠ Could not check the usage left on token %s (%s), so ccy starts on it anyway.\n", u.Name, u.Reason))

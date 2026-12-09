@@ -60,6 +60,7 @@ teamchat-loadgen	qa-go
 teamchat	scripts/test-ccy-image-build-lock.bash
 release-plan	qa-go
 tls-trust-check	qa-go
+update-only	qa-go
 agent-bus-lightning	qa-go
 teamchat-lightning	qa-go
 meta-deploy	scripts/test-meta-deploy.bash

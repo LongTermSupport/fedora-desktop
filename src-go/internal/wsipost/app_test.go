@@ -41,7 +41,7 @@ func (k *kit) last(text string) {
 }
 
 func (k *kit) claudeSays(stdout, stderr string, code int) {
-	k.run.On([]string{filepath.Join(k.bin, "wsi-claude-process")},
+	k.run.On([]string{filepath.Join(k.bin, "_wsi-claude-process")},
 		execx.Result{Stdout: []byte(stdout), Stderr: []byte(stderr), ExitCode: code})
 }
 
@@ -75,7 +75,7 @@ func TestP1TheLastTranscriptionIsPostProcessedSavedApartAndPrinted(t *testing.T)
 	if code := k.exec("--style", "natural", "--model", "opus"); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, k.errb.String())
 	}
-	want := filepath.Join(k.bin, "wsi-claude-process") + " --model opus --style natural Hello world"
+	want := filepath.Join(k.bin, "_wsi-claude-process") + " --model opus --style natural Hello world"
 	if calls := k.run.Calls(); len(calls) != 1 || calls[0].Line() != want {
 		t.Fatalf("calls %v, want %q", calls, want)
 	}
@@ -103,7 +103,7 @@ func TestP2TheModelDefaultsToSonnetAndDebugIsPassedOn(t *testing.T) {
 	if code := k.exec("--style", "corporate", "--debug"); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, k.errb.String())
 	}
-	if !k.run.Called(filepath.Join(k.bin, "wsi-claude-process") + " --model sonnet --style corporate --debug Hello world") {
+	if !k.run.Called(filepath.Join(k.bin, "_wsi-claude-process") + " --model sonnet --style corporate --debug Hello world") {
 		t.Fatalf("calls %v", k.run.Calls())
 	}
 }
@@ -115,7 +115,7 @@ func TestP3TheMarkerWrapIsNotSentToClaude(t *testing.T) {
 	if code := k.exec("--style", "corporate"); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, k.errb.String())
 	}
-	if !k.run.Called(filepath.Join(k.bin, "wsi-claude-process") + " --model sonnet --style corporate Hello world") {
+	if !k.run.Called(filepath.Join(k.bin, "_wsi-claude-process") + " --model sonnet --style corporate Hello world") {
 		t.Fatalf("calls %v", k.run.Calls())
 	}
 }
@@ -125,7 +125,7 @@ func TestP4NoTranscriptionYetIsAFailureThatSaysSo(t *testing.T) {
 	if code := k.exec("--style", "corporate"); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
 	}
-	k.wantStderr("wsi-postprocess: No transcription yet: dictate one first")
+	k.wantStderr("_wsi-postprocess: No transcription yet: dictate one first")
 	k.noResult()
 	if len(k.run.Calls()) != 0 {
 		t.Fatalf("claude ran with nothing to process: %v", k.run.Calls())
@@ -136,18 +136,18 @@ func TestP4NoTranscriptionYetIsAFailureThatSaysSo(t *testing.T) {
 	if code := k.exec("--style", "corporate"); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
 	}
-	k.wantStderr("wsi-postprocess: The last transcription is empty")
+	k.wantStderr("_wsi-postprocess: The last transcription is empty")
 	k.noResult()
 }
 
 func TestP5AClaudeFailureSaysWhyAndSavesNothing(t *testing.T) {
 	k := newKit(t)
 	k.last("Hello world")
-	k.claudeSays("", "wsi-claude-process: claude failed (exit 1): Not logged in\n", 1)
+	k.claudeSays("", "_wsi-claude-process: claude failed (exit 1): Not logged in\n", 1)
 	if code := k.exec("--style", "natural"); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
 	}
-	k.wantStderr("wsi-postprocess: Claude post-processing failed: claude failed (exit 1): Not logged in\n")
+	k.wantStderr("_wsi-postprocess: Claude post-processing failed: claude failed (exit 1): Not logged in\n")
 	k.noResult()
 
 	k = newKit(t)
@@ -171,7 +171,7 @@ func TestP5AClaudeFailureSaysWhyAndSavesNothing(t *testing.T) {
 	// A helper that cannot start has no exit code: its error is the reason.
 	k = newKit(t)
 	k.last("Hello world")
-	k.run.OnError([]string{filepath.Join(k.bin, "wsi-claude-process")}, context.DeadlineExceeded)
+	k.run.OnError([]string{filepath.Join(k.bin, "_wsi-claude-process")}, context.DeadlineExceeded)
 	if code := k.exec("--style", "natural"); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
 	}
@@ -193,8 +193,8 @@ func TestP6AWrongCommandLineIsAUsageErrorThatRunsNothing(t *testing.T) {
 		if code := k.exec(args...); code != term.ExitUsage {
 			t.Fatalf("%v: exit %d", args, code)
 		}
-		k.wantStderr("wsi-postprocess: " + want)
-		k.wantStderr("usage: wsi-postprocess --style corporate|natural")
+		k.wantStderr("_wsi-postprocess: " + want)
+		k.wantStderr("usage: _wsi-postprocess --style corporate|natural")
 		if len(k.run.Calls()) != 0 {
 			t.Fatalf("%v ran %v", args, k.run.Calls())
 		}
@@ -203,7 +203,7 @@ func TestP6AWrongCommandLineIsAUsageErrorThatRunsNothing(t *testing.T) {
 
 func TestP7HelpGoesToStdout(t *testing.T) {
 	k := newKit(t)
-	if code := k.exec("--help"); code != term.ExitOK || !strings.HasPrefix(k.out.String(), "usage: wsi-postprocess") {
+	if code := k.exec("--help"); code != term.ExitOK || !strings.HasPrefix(k.out.String(), "usage: _wsi-postprocess") {
 		t.Fatalf("exit %d stdout %q", code, k.out.String())
 	}
 }
@@ -218,7 +218,7 @@ func TestP8ASaveThatFailsIsAFailureAndPrintsNothing(t *testing.T) {
 	if code := k.exec("--style", "natural"); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
 	}
-	k.wantStderr("wsi-postprocess: Could not save the post-processed text")
+	k.wantStderr("_wsi-postprocess: Could not save the post-processed text")
 	if k.out.Len() != 0 {
 		t.Fatalf("stdout %q", k.out.String())
 	}

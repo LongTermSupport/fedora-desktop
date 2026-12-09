@@ -111,6 +111,9 @@ func buildKit(t *testing.T) *kit {
 				return res, nil
 			}
 		}
+		if res, ok := k.sameCopy(remote); ok {
+			return res, nil
+		}
 		switch {
 		case remote == "sudo dnf --quiet repoinfo updates":
 			return execx.Result{Stdout: []byte(w.repoinfo)}, nil

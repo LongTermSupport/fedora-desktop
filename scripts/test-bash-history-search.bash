@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Unit-test the Ctrl+R history search (Plan 00138): the ranker
-# (files/home/.local/bin/bash-history-rank) and the recorder and key binding
+# (files/home/.local/bin/_bash-history-rank) and the recorder and key binding
 # (files/home/bashrc-includes/history-search.bash).
 #
 # WHAT IS AT STAKE. The recorder runs at every prompt of every terminal, so a defect is
@@ -16,7 +16,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-RANKER="$REPO_ROOT/files/home/.local/bin/bash-history-rank"
+RANKER="$REPO_ROOT/files/home/.local/bin/_bash-history-rank"
 INCLUDE="$REPO_ROOT/files/home/bashrc-includes/history-search.bash"
 
 for f in "$RANKER" "$INCLUDE"; do
@@ -141,7 +141,7 @@ state="$home/.local/state/bash"
 mkdir -p "$state" "$WORK_DIR/start" "$WORK_DIR/A" "$WORK_DIR/B" "$WORK_DIR/bin"
 chmod 0700 "$state"
 # The include calls the ranker by name, as ~/.local/bin puts it on PATH on a host.
-ln -s "$RANKER" "$WORK_DIR/bin/bash-history-rank"
+ln -s "$RANKER" "$WORK_DIR/bin/_bash-history-rank"
 
 # The include does nothing for root, which keeps stock Ctrl+R, and a ccy container runs
 # this gate as root. There the shell runs in a user namespace as uid 1000, which is root
@@ -306,7 +306,7 @@ if ! command -v fzf >/dev/null; then
     exit 1
 fi
 mkdir -p "$WORK_DIR/realbin"
-ln -s "$RANKER" "$WORK_DIR/realbin/bash-history-rank"
+ln -s "$RANKER" "$WORK_DIR/realbin/_bash-history-rank"
 # fzf before 0.63 has no --footer and refuses it; a shim drops that one cosmetic flag so the
 # fzf of an older machine can still be driven. The pinned fzf (vars/fzf-pin.yml) has it.
 if [[ "$(fzf --help)" != *--footer* ]]; then

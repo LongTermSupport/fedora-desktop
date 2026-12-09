@@ -89,7 +89,7 @@ class GetInstalledTest(unittest.TestCase):
 
 
 class CataloguesAgreeTest(unittest.TestCase):
-    """The manager downloads, Settings lists and wsi-resolve-model checks the disk for
+    """The manager downloads, Settings lists and _wsi-resolve-model checks the disk for
     the same repo per name (Plan 00156 Task 2.4). A name that maps to a different repo in
     one of them is downloaded to one place and looked for in another, so the recorder
     would refuse a model the manager shows as installed."""
@@ -98,7 +98,7 @@ class CataloguesAgreeTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.resolver = stt_stubs.load_script("wsi-resolve-model", "wsi_resolve_model_catalogue")
+        cls.resolver = stt_stubs.load_script("_wsi-resolve-model", "wsi_resolve_model_catalogue")
         block = re.search(r"const WHISPER_MODELS = \[(.*?)\n\];", cls.PREFS.read_text(), re.S)
         if block is None:
             raise AssertionError(f"no WHISPER_MODELS list in {cls.PREFS}")
@@ -119,7 +119,7 @@ class CataloguesAgreeTest(unittest.TestCase):
 
 class AutoSuggestionTest(unittest.TestCase):
     """The manager marks the model `auto` picks on this machine, the one to download when
-    none is (Plan 00156 Task 2.4), by asking wsi-resolve-model --suggest for each mode."""
+    none is (Plan 00156 Task 2.4), by asking _wsi-resolve-model --suggest for each mode."""
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -134,11 +134,11 @@ class AutoSuggestionTest(unittest.TestCase):
         return script
 
     def resolver(self, batch, streaming, rc=0):
-        script = self.stub("wsi-resolve-model",
+        script = self.stub("_wsi-resolve-model",
                            f'echo "$*" >> "{self.calls}"\n'
                            f'case "$*" in *"--mode batch"*) echo "{batch}" ;; '
                            f'*) echo "{streaming}" ;; esac\n'
-                           f'[ {rc} -eq 0 ] || {{ echo "wsi-resolve-model: no GPU answer" >&2; exit {rc}; }}\n')
+                           f'[ {rc} -eq 0 ] || {{ echo "_wsi-resolve-model: no GPU answer" >&2; exit {rc}; }}\n')
         patcher = mock.patch.object(manager, "RESOLVER", script)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -168,7 +168,7 @@ class AutoSuggestionTest(unittest.TestCase):
         self.assertIn("no GPU answer", str(raised.exception))
 
     def test_the_language_is_the_setting_and_system_means_lang(self):
-        reader = self.stub("wsi-setting", f'cat "{self.dir}/language"\n')
+        reader = self.stub("_wsi-setting", f'cat "{self.dir}/language"\n')
         with mock.patch.object(manager, "SETTING_READER", reader), \
                 mock.patch.dict(manager.os.environ, {"LANG": "de_DE.UTF-8"}):
             (self.dir / "language").write_text("fr\n")
@@ -203,17 +203,17 @@ class DownloadAutoTest(unittest.TestCase):
         self.downloads.append(kwargs)
 
     def resolver(self, batch, streaming, suggest_rc=0, check_rc=0):
-        script = self.dir / "wsi-resolve-model"
+        script = self.dir / "_wsi-resolve-model"
         script.write_text(
             "#!/bin/sh\n"
             f'echo "$*" >> "{self.calls}"\n'
             'case "$*" in\n'
             '  --realtime-models) echo tiny.en ;;\n'
             f'  *--suggest*) [ {suggest_rc} -eq 0 ] || '
-            f'{{ echo "wsi-resolve-model: no GPU answer" >&2; exit {suggest_rc}; }}\n'
+            f'{{ echo "_wsi-resolve-model: no GPU answer" >&2; exit {suggest_rc}; }}\n'
             f'    case "$*" in *"--mode batch"*) echo "{batch}" ;; *) echo "{streaming}" ;; esac ;;\n'
             f'  *) [ {check_rc} -eq 0 ] || '
-            f'{{ echo "wsi-resolve-model: auto picked x, which is not downloaded" >&2; '
+            f'{{ echo "_wsi-resolve-model: auto picked x, which is not downloaded" >&2; '
             f'exit {check_rc}; }}\n'
             '    echo resolved ;;\n'
             'esac\n')
@@ -320,16 +320,16 @@ class DownloadRealtimeTest(unittest.TestCase):
         self.present.mkdir()
         self.downloads = []
         self.lands = True
-        script = self.dir / "wsi-resolve-model"
+        script = self.dir / "_wsi-resolve-model"
         script.write_text(
             "#!/bin/sh\n"
             'case "$*" in\n'
-            '  --realtime-models) [ -e "$STUB_LIST_FAILS" ] && { echo "wsi-resolve-model: broken" >&2; exit 1; }\n'
+            '  --realtime-models) [ -e "$STUB_LIST_FAILS" ] && { echo "_wsi-resolve-model: broken" >&2; exit 1; }\n'
             '    printf "tiny.en\\ntiny\\n" ;;\n'
             '  *--suggest*) echo small ;;\n'
             '  *) for last in "$@"; do :; done\n'
             f'    [ -e "{self.present}/$last" ] || '
-            '{ echo "wsi-resolve-model: $last is not downloaded" >&2; exit 3; }\n'
+            '{ echo "_wsi-resolve-model: $last is not downloaded" >&2; exit 3; }\n'
             '    echo "$last" ;;\n'
             'esac\n')
         script.chmod(0o755)
@@ -413,12 +413,12 @@ class DownloadRealtimeTest(unittest.TestCase):
 class FitsThisMachineTest(unittest.TestCase):
     """Plan 00234: the manager shows which models fit this machine's GPU, preselects the
     biggest English-only one that does, and refuses to download one that does not. The
-    sizes and the fit rule are wsi-resolve-model's (`--fit`), so these tests build the
+    sizes and the fit rule are _wsi-resolve-model's (`--fit`), so these tests build the
     machine's report with the resolver's own fit_report."""
 
     @classmethod
     def setUpClass(cls):
-        cls.resolver = stt_stubs.load_script("wsi-resolve-model", "wsi_resolve_model_fit")
+        cls.resolver = stt_stubs.load_script("_wsi-resolve-model", "wsi_resolve_model_fit")
 
     def report(self, gpu=("NVIDIA RTX A2000 Laptop GPU", 4096)):
         return self.resolver.fit_report(gpu)
@@ -471,7 +471,7 @@ class FitsThisMachineTest(unittest.TestCase):
 
     def test_the_report_is_asked_of_the_resolver(self):
         with tempfile.TemporaryDirectory() as tmp:
-            script = pathlib.Path(tmp) / "wsi-resolve-model"
+            script = pathlib.Path(tmp) / "_wsi-resolve-model"
             script.write_text(f"#!/bin/sh\necho \"$*\" > {tmp}/args\n"
                               "echo '{\"device\": \"cpu\", \"gpu\": null, "
                               "\"gpu_memory_mb\": null, \"models\": {}}'\n")
@@ -482,9 +482,9 @@ class FitsThisMachineTest(unittest.TestCase):
 
     def test_a_resolver_that_cannot_judge_raises_its_last_stderr_line(self):
         with tempfile.TemporaryDirectory() as tmp:
-            script = pathlib.Path(tmp) / "wsi-resolve-model"
+            script = pathlib.Path(tmp) / "_wsi-resolve-model"
             script.write_text("#!/bin/sh\necho 'detail' >&2\n"
-                              "echo 'wsi-resolve-model: nvidia-smi failed' >&2\nexit 1\n")
+                              "echo '_wsi-resolve-model: nvidia-smi failed' >&2\nexit 1\n")
             script.chmod(0o755)
             with mock.patch.object(manager, "RESOLVER", script), \
                     self.assertRaises(RuntimeError) as raised:

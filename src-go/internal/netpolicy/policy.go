@@ -1,7 +1,7 @@
 // Package netpolicy is a ccy session's network policy (Plan 00232, issue #114): what a session
 // may reach, held as an nftables table in the container's own network namespace, applied from
-// the host before the session's first instruction runs. The ccy-network-policy command is its
-// front; the bash launcher sends its container run through `ccy-network-policy launch`.
+// the host before the session's first instruction runs. The _ccy-network-policy command is its
+// front; the bash launcher sends its container run through `_ccy-network-policy launch`.
 //
 // Intended behaviour, each held by a test:
 //

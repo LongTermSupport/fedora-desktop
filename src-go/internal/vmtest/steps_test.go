@@ -195,9 +195,13 @@ func TestE40GuestPrepare(t *testing.T) {
 // prepareFixture is a server run whose scenario ships a fixture that prints out and exits code.
 func prepareFixture(t *testing.T, out string, code int) (*kit, *running) {
 	t.Helper()
-	k := stepKit(t, func(remote string) execx.Result {
+	var k *kit
+	k = stepKit(t, func(remote string) execx.Result {
 		if remote == "env TERM=dumb bash /tmp/guest-prepare.bash" {
 			return execx.Result{Stdout: []byte(out), ExitCode: code}
+		}
+		if res, ok := k.sameCopy(remote); ok {
+			return res
 		}
 		return execx.Result{}
 	})

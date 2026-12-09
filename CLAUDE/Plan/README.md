@@ -34,7 +34,7 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
-- [00286-machine-only-command-prefix](00286-machine-only-command-prefix/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/96; a fresh plan is made there. Was: Not Started (design and inventory; owner questions Q1-Q5 open). Commands on PATH that only programs call take a `_<family>-` name (the `_ccy-` rule of #484, widened to every family), held by a QA gate that makes every installed command declare HUMAN, MACHINE or BOTH.
+- [00286-machine-only-command-prefix](00286-machine-only-command-prefix/) - In Progress (Q1-Q5 decided on the recommended options). Commands on PATH that only programs call take a `_<family>-` name (the `_ccy-` rule of #484, widened to every family), held by a QA gate that makes every installed command declare HUMAN, MACHINE or BOTH.
 
 - [00285-seat-levels-and-coordinator-failover](00285-seat-levels-and-coordinator-failover/) - Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/18; a fresh plan is made there. Was: Not Started (design written and reviewed; OQ1 and OQ7 asked of the owner and gating Phase 1, OQ3 open for Phase 3, the other six decided by the coordinator; no code).
 
@@ -294,7 +294,7 @@ Use these Unicode icons in plan documents:
 
 - [00134-startup-log-triage-and-status-panel-unavailable](00134-startup-log-triage-and-status-panel-unavailable/) - In Progress (host checks left). False "crash" notices and the status panel's question mark after a reboot.
 
-- [00131-semgrep-or-true-rule-is-blind-to-the-enclosed-form](00131-semgrep-or-true-rule-is-blind-to-the-enclosed-form/) - Not Started. The semgrep `|| true` rule misses the `$( cmd || true )` form; 18 live sites.
+- [00131-semgrep-or-true-rule-is-blind-to-the-enclosed-form](00131-semgrep-or-true-rule-is-blind-to-the-enclosed-form/) - In Progress. The semgrep `|| true` rule now sees the enclosed forms; one site, `rclone-cache-warm`, waits on the owner (bash-limits ratchet).
 
 - [00129-semgrep-per-rule-coverage-is-invisible](00129-semgrep-per-rule-coverage-is-invisible/) - Not Started (one owner decision). The pattern gate's file count hides per-rule coverage gaps.
 
@@ -308,7 +308,7 @@ Use these Unicode icons in plan documents:
 
 - [00118-ccy-selinux-enforcing-host](00118-ccy-selinux-enforcing-host/) - In Progress (an attended launcher run left). ccy works on an SELinux-enforcing host through relabelled mounts.
 
-- [00117-vmtest-acceptance-script-version-gate](00117-vmtest-acceptance-script-version-gate/) - Not Started. An acceptance run records its guest checker's version and fails a mismatch.
+- [00117-vmtest-acceptance-script-version-gate](00117-vmtest-acceptance-script-version-gate/) - In Progress. An acceptance run records its guest checker's hash and fails a mismatch; built and tested on the fake machine, the live break and Phases 2-3 remain.
 
 - [00116-ccy-deploy-keys-and-forwarded-agent](00116-ccy-deploy-keys-and-forwarded-agent/) - In Progress (an attended `--ssh-agent` push left). ccy supports deploy-key remotes and a forwarded agent.
 

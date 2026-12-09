@@ -84,6 +84,10 @@ class Fixture(unittest.TestCase):
         settings.parent.mkdir(mode=0o700)
         settings.write_text(f"[homeserver]\nurl={url}\n")
         settings.chmod(settings_mode)
+        preset = self.root / al.PRESET_FILE
+        preset.parent.mkdir(parents=True, exist_ok=True)
+        preset.write_text("[preset]\n")
+        preset.chmod(0o644)
         apps = self.home / ".local/share/applications"
         apps.mkdir(parents=True, exist_ok=True)
         launcher = apps / f"agent-bus-{team}-lightning.desktop"
@@ -297,6 +301,14 @@ class CheckTest(Fixture):
         failed = {r[2] for r in self.fails(rows)}
         self.assertEqual(failed, {str(self.root / "teams/alpha/cache"),
                                   str(self.root / "teams/alpha/config/MatrixClient/matrix-client.conf")})
+
+    def test_a_launcher_whose_preset_file_is_missing_fails(self) -> None:
+        self.write_team("alpha", "http://192.0.2.1:6167")
+        preset = self.root / al.PRESET_FILE
+        preset.unlink()
+        code, rows, _ = self.run_check(host_vars(entry("alpha", "http://192.0.2.1:6167", client="lightning")))
+        self.assertEqual(code, al.EXIT_FAIL)
+        self.assertEqual([(r[1], r[2]) for r in self.fails(rows)], [("alpha", str(preset))])
 
     def test_a_missing_instance_fails(self) -> None:
         code, rows, _ = self.run_check(host_vars(entry("alpha", "http://192.0.2.1:6167", client="lightning")))

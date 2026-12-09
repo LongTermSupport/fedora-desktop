@@ -186,7 +186,7 @@ These playbooks are executed automatically by `playbook-main.yml` during initial
   the repo does not want (Thunar, whose D-Bus file-manager name clashes with Nautilus)
 - Sets up Vim with Deus colorscheme
 - Configures bash environment and custom PS1 prompt, with its stale-fetch mark
-  (`git-fetch-age`, a Go binary built from `src-go/`, so this play imports `play-golang.yml`)
+  (`_git-fetch-age`, a Go binary built from `src-go/`, so this play imports `play-golang.yml`)
 - Moves bash history (user and root) to a private `~/.local/state/bash/history`, written at
   every prompt and never truncated, and gives the desktop user a Ctrl+R that ranks the
   current directory's commands first, with up-arrow kept to the current terminal — see
@@ -321,7 +321,7 @@ skips the read-back.
 **Actions**:
 
 - Configures git user name and email
-- Installs bash-git-prompt with Solarized theme; its background fetch runs `git-prompt-fetch`
+- Installs bash-git-prompt with Solarized theme; its background fetch runs `_git-prompt-fetch`
   (a Go binary from `src-go/`, so this play imports `play-golang.yml`), which can never ask
   for a passphrase. It is checked out at the commit in `bash_git_prompt_version`, fetched on
   every run; an edit to a tracked file in `~/.bash-git-prompt` stops the play

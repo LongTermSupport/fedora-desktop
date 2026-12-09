@@ -1,0 +1,3 @@
+## 23:41 · decision · —
+
+Landing line ci/plan286-land: the plan's finished line (p286-25) was rebuilt with every commit signed (one unsigned merge, c8c9f29b5, and its 18 descendants; trees identical) and F44 merged in. F44's stalled-plan triage had moved this plan to lts-agentic-ccy issue 96 from a stale view (Not Started); the work it judged stalled is done on this line, so the merge keeps the status In Progress and the index row as the line had them. Whether issue 96 is closed or the plan follows the issue is the owner's call. Both lines had bumped to container 2.84.709 for different image changes, so the merge takes container 2.84.710 and folds the \_ccy- rename into ccy 3.125.0, above F44's 3.124.712.

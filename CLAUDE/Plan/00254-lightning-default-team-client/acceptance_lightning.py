@@ -367,6 +367,15 @@ def _check_https(report: Report, home: pathlib.Path, t: Team) -> None:
         print(f"HANDSHAKE\t{t.team}\t{t.https_url}\t{ca_dir}\t{check.parent}\t{LIGHTNING.app_id}")
 
 
+def _check_preset(report: Report, home: pathlib.Path, t: Team) -> None:
+    """The launcher's Exec line names the preset file, so the file must be there to be read."""
+    path = app_root(home) / PRESET_FILE
+    if path.is_file():
+        report.ok(t.team, path, "the settings preset the launcher names")
+    else:
+        report.fail(t.team, path, "the settings preset the launcher names is not there")
+
+
 def check_team(report: Report, home: pathlib.Path, t: Team) -> None:
     if t.client != CLIENT_LIGHTNING:
         _check_no_launcher(report, home, t.team, CLIENT_LIGHTNING)
@@ -376,6 +385,7 @@ def check_team(report: Report, home: pathlib.Path, t: Team) -> None:
         _check_mode(report, t.team, folder, True, DIR_MODE)
     _check_settings(report, t, teams / t.team / SETTINGS_IN)
     _check_launcher(report, home, t)
+    _check_preset(report, home, t)
     _check_no_launcher(report, home, t.team, element.CLIENT_ELEMENT)
     if t.https_url is not None:
         _check_https(report, home, t)

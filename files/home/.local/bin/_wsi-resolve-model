@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""wsi-resolve-model - print the faster-whisper model a recorder should load.
+"""_wsi-resolve-model - print the faster-whisper model a recorder should load.
 
-    wsi-resolve-model [--suggest] --mode batch|streaming [--language CODE] [MODEL]
-    wsi-resolve-model --realtime [--language CODE]
-    wsi-resolve-model --realtime-models
-    wsi-resolve-model --gpu-count
-    wsi-resolve-model --fit
+    _wsi-resolve-model [--suggest] --mode batch|streaming [--language CODE] [MODEL]
+    _wsi-resolve-model --realtime [--language CODE]
+    _wsi-resolve-model --realtime-models
+    _wsi-resolve-model --gpu-count
+    _wsi-resolve-model --fit
 
 MODEL is the panel's Whisper Model setting (WHISPER_MODEL); empty or `auto` means
 choose. `auto` with a CUDA device picks distil-large-v3.5 for English and
@@ -222,10 +222,10 @@ def checked_gpu_count():
     try:
         return cuda_device_count()
     except GpuNotVisible as e:
-        print(f"wsi-resolve-model: {e}", file=sys.stderr)
+        print(f"_wsi-resolve-model: {e}", file=sys.stderr)
     except Exception as e:
-        print(f"wsi-resolve-model: cannot ask CTranslate2 for CUDA devices: {e}", file=sys.stderr)
-        print("wsi-resolve-model: re-run play-speech-to-text.yml (installs faster-whisper)",
+        print(f"_wsi-resolve-model: cannot ask CTranslate2 for CUDA devices: {e}", file=sys.stderr)
+        print("_wsi-resolve-model: re-run play-speech-to-text.yml (installs faster-whisper)",
               file=sys.stderr)
     return None
 
@@ -279,7 +279,7 @@ def print_fit():
     try:
         gpu = smallest_nvidia_gpu() if gpu_count else None
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
-        print(f"wsi-resolve-model: {e}", file=sys.stderr)
+        print(f"_wsi-resolve-model: {e}", file=sys.stderr)
         return 1
     print(json.dumps(fit_report(gpu)))
     return 0
@@ -287,7 +287,7 @@ def print_fit():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        prog="wsi-resolve-model",
+        prog="_wsi-resolve-model",
         description="Print the faster-whisper model a speech-to-text recorder should load.")
     parser.add_argument("--gpu-count", action="store_true",
                         help="print the CUDA device count CTranslate2 sees, checked against "
@@ -329,7 +329,7 @@ def main(argv=None):
     if args.realtime:
         name = realtime_model(language)
         if not args.suggest and not has_weights(name):
-            print(f"wsi-resolve-model: {realtime_not_downloaded_reason(name)}", file=sys.stderr)
+            print(f"_wsi-resolve-model: {realtime_not_downloaded_reason(name)}", file=sys.stderr)
             return NOT_DOWNLOADED
         print(name)
         return 0
@@ -342,21 +342,21 @@ def main(argv=None):
         if gpu_count is None:
             return 1
         name = choose_auto(args.mode, language, gpu_count)
-        print(f"wsi-resolve-model: auto -> {name} ({'GPU' if gpu_count else 'no GPU'}, "
+        print(f"_wsi-resolve-model: auto -> {name} ({'GPU' if gpu_count else 'no GPU'}, "
               f"{args.mode}, language {language or 'detected'})", file=sys.stderr)
 
     if is_english_only(name) and language not in ("", "en"):
-        print(f"wsi-resolve-model: {name} is English only, but the language is '{language}'. "
+        print(f"_wsi-resolve-model: {name} is English only, but the language is '{language}'. "
               "Choose a multilingual model, or set the language to English.", file=sys.stderr)
         return 1
 
     if name not in HF_REPO and "/" not in name and not os.path.isdir(name):
-        print(f"wsi-resolve-model: '{name}' is not a model faster-whisper knows. Choose one "
+        print(f"_wsi-resolve-model: '{name}' is not a model faster-whisper knows. Choose one "
               "in Settings.", file=sys.stderr)
         return 1
 
     if not args.suggest and not has_weights(name):
-        print(f"wsi-resolve-model: {not_downloaded_reason(name, picked_by_auto)}",
+        print(f"_wsi-resolve-model: {not_downloaded_reason(name, picked_by_auto)}",
               file=sys.stderr)
         return NOT_DOWNLOADED
 

@@ -161,7 +161,7 @@ func TestSetupAllSetsUpEveryAccount(t *testing.T) {
 	if want := "gh auth login --hostname github.com --git-protocol ssh --web --skip-ssh-key --scopes " + fakeRequiredScopes; login.Line() != want {
 		t.Errorf("login %q", login.Line())
 	}
-	if !hasEnv(login, `GH_BROWSER=bash "`+filepath.Join(w.root, "files/usr/local/bin/gh-print-auth-url")+`"`) {
+	if !hasEnv(login, `GH_BROWSER=bash "`+filepath.Join(w.root, "files/usr/local/bin/_gh-print-auth-url")+`"`) {
 		t.Errorf("login env %v", login.Env)
 	}
 
@@ -657,13 +657,13 @@ func TestTheBrowserHelper(t *testing.T) {
 
 	w = newWorld(t)
 	w.config("oss:bob")
-	if err := os.Remove(filepath.Join(w.root, "files/usr/local/bin/gh-print-auth-url")); err != nil {
+	if err := os.Remove(filepath.Join(w.root, "files/usr/local/bin/_gh-print-auth-url")); err != nil {
 		t.Fatal(err)
 	}
 	if code := w.run("--setup-all"); code != term.ExitFailure {
 		t.Fatalf("no helper: exit %d", code)
 	}
-	w.mustContain("stderr", "gh-print-auth-url")
+	w.mustContain("stderr", "_gh-print-auth-url")
 
 	w = newWorld(t)
 	w.config("oss:bob")

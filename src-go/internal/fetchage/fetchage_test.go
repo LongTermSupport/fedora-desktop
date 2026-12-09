@@ -339,7 +339,7 @@ func TestRunReportsAnErrorOnStderr(t *testing.T) {
 	if code := a.Run(nil); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
 	}
-	if out.Len() != 0 || !bytes.HasPrefix(errOut.Bytes(), []byte("git-fetch-age: ")) {
+	if out.Len() != 0 || !bytes.HasPrefix(errOut.Bytes(), []byte("_git-fetch-age: ")) {
 		t.Fatalf("stdout %q stderr %q", out, errOut)
 	}
 }
@@ -359,7 +359,7 @@ func TestRunRefusesArguments(t *testing.T) {
 func TestRunAnswersHelp(t *testing.T) {
 	for _, args := range [][]string{{"--help"}, {"-h"}} {
 		a, out, errOut := app("/nonexistent")
-		if code := a.Run(args); code != term.ExitOK || !strings.HasPrefix(out.String(), "usage: git-fetch-age\n") || errOut.Len() != 0 {
+		if code := a.Run(args); code != term.ExitOK || !strings.HasPrefix(out.String(), "usage: _git-fetch-age\n") || errOut.Len() != 0 {
 			t.Errorf("%q: exit %d stdout %q stderr %q", args, code, out, errOut)
 		}
 	}

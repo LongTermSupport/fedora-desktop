@@ -6,7 +6,7 @@
 # ruleid: host-prompt-git-unhardened
           source ~/.bash-git-prompt/gitprompt.sh
           function async_run() {
-            { git-prompt-fetch > ~/.cache/git-prompt-fetch.log 2>&1; } &
+            { _git-prompt-fetch > ~/.cache/git-prompt-fetch.log 2>&1; } &
           }
 
 # ruleid: host-prompt-git-unhardened
@@ -35,6 +35,6 @@ PS1='\w `git rev-parse --abbrev-ref HEAD` $ '
 # --- a PS1 that runs a git-named program that is not git, and a comment: clean ---
 
 # ok: host-prompt-git-unhardened
-export PS1='$(screenSession)$(yellow "$(git-fetch-age)")\n '
+export PS1='$(screenSession)$(yellow "$(_git-fetch-age)")\n '
 # ok: host-prompt-git-unhardened
 # __git_ps1 is git's prompt helper, which this project does not use

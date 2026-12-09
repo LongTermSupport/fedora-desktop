@@ -15,10 +15,10 @@ func TestParseArgs(t *testing.T) {
 	}{
 		{"none", nil, options{base: "HEAD"}},
 		{"plan", []string{"--plan"}, options{base: "HEAD", planOnly: true}},
-		{"base", []string{"--base", "origin/F44"}, options{base: "origin/F44"}},
+		{"base", []string{"--base", "origin/F44"}, options{base: "origin/F44", baseGiven: true}},
 		{"files", []string{"--files", "a", "b"}, options{base: "HEAD", explicit: true, files: []string{"a", "b"}}},
 		{"flags after files are flags", []string{"--files", "a", "b", "--plan"}, options{base: "HEAD", explicit: true, files: []string{"a", "b"}, planOnly: true}},
-		{"flags before and between", []string{"--plan", "--files", "a", "--base", "X", "b"}, options{base: "X", planOnly: true, explicit: true, files: []string{"a", "b"}}},
+		{"flags before and between", []string{"--plan", "--files", "a", "--base", "X", "b"}, options{base: "X", baseGiven: true, planOnly: true, explicit: true, files: []string{"a", "b"}}},
 		{"double dash ends flags", []string{"--files", "--", "--plan", "-x"}, options{base: "HEAD", explicit: true, files: []string{"--plan", "-x"}}},
 		{"help", []string{"--help"}, options{base: "HEAD", help: true}},
 		{"short help", []string{"-h"}, options{base: "HEAD", help: true}},

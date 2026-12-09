@@ -77,7 +77,7 @@ func TestListChangesNothing(t *testing.T) {
 	if r.code != term.ExitOK {
 		t.Fatalf("exit %d: %s", r.code, r.errOut)
 	}
-	mustContain(t, "stdout", r.out, "1 plan(s):", "00001-demo --flag", "--list changed nothing")
+	mustContain(t, "stdout", r.out, "1 entry:", "00001-demo --flag", "--list changed nothing")
 	if len(r.fake.Calls()) != 0 {
 		t.Errorf("--list ran %v", r.fake.Calls())
 	}
@@ -365,7 +365,7 @@ func TestOnlyRunsJustTheNamedEntriesAndRefusesUnknownOnes(t *testing.T) {
 	if strings.Join(lines, "|") != a+"|"+c {
 		t.Errorf("ran %v, want only the named two in list order", lines)
 	}
-	mustContain(t, "stdout", r.out, "2 plan(s):", "all 2 units passed.")
+	mustContain(t, "stdout", r.out, "2 entries:", "all 2 units passed.")
 
 	fake = &execx.Fake{}
 	r = tr.exec(fake, "--only", "00099-gone")
@@ -376,7 +376,7 @@ func TestOnlyRunsJustTheNamedEntriesAndRefusesUnknownOnes(t *testing.T) {
 
 	fake = &execx.Fake{}
 	r = tr.exec(fake, "--list", "--only", "00008-steps")
-	mustContain(t, "stdout", r.out, "1 plan(s):", "--list changed nothing")
+	mustContain(t, "stdout", r.out, "1 entry:", "--list changed nothing")
 }
 
 // A unit that exited 0 but left a process holding its output is a finished unit: the runner says

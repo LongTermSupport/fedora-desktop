@@ -48,7 +48,7 @@ ccy-teams describe-seats --prefix '  Team:    ' ''
 getenforce
 podman info --format '{{.Host.Security.SELinuxEnabled}}'
 gh auth token
-ccy-token-usable -- '{sandbox}/home/.claude-tokens/ccy/tokens/work.2030-06-01.token'
+_ccy-token-usable -- '{sandbox}/home/.claude-tokens/ccy/tokens/work.2030-06-01.token'
 === files
 dir  home/.claude-tokens 0700
 dir  home/.claude-tokens/ccy 0700

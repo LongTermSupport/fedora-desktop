@@ -1,11 +1,11 @@
 #!/usr/bin/bash
-# vmtest-bridge-watcher — the systemd --user entry points of the container-to-host
+# _vmtest-bridge-watcher — the systemd --user entry points of the container-to-host
 # bridge (Plan 00110, DESIGN.md §6). Deployed by play-vm-test-lab.yml; the units
 # call it with the checkout path that %f unescaped from their instance name.
 #
-#   vmtest-bridge-watcher watch     <checkout>   one activation: drain and answer the spool
-#   vmtest-bridge-watcher heartbeat <checkout>   write the liveness heartbeat once
-#   vmtest-bridge-watcher status    <checkout>   print the off-mount paths and unit names
+#   _vmtest-bridge-watcher watch     <checkout>   one activation: drain and answer the spool
+#   _vmtest-bridge-watcher heartbeat <checkout>   write the liveness heartbeat once
+#   _vmtest-bridge-watcher status    <checkout>   print the off-mount paths and unit names
 #
 # Everything the bridge trusts lives OFF the shared mount: the policy and the
 # signing key under ~/.config/vmtest-bridge/<slug>/, the audit log and the
@@ -23,7 +23,7 @@ die() {
 }
 
 usage() {
-    printf 'usage: vmtest-bridge-watcher watch|heartbeat|status <checkout>\n' >&2
+    printf 'usage: _vmtest-bridge-watcher watch|heartbeat|status <checkout>\n' >&2
     exit 64
 }
 
