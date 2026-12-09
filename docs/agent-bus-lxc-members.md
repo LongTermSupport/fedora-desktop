@@ -1,5 +1,9 @@
 # Agent team bus: LXC containers made by another repository
 
+> **Agent-bus (v1) is deactivated.** `ccy-teams lxc-add` and `ccy-teams apply` are refused (exit
+> 78\) for a v1 team, and nothing here starts or joins one. This page describes the dormant v1
+> behaviour; a teamchat (v2) team is made with `ccy-teams create`.
+
 This page is for a repository that creates and fills LXC containers (its own Ansible, its
 own launcher) and wants the Claude Code agent inside a container to be a member of an
 [agent team](agent-bus.md) hosted on a fedora-desktop host. It says what the provisioner
