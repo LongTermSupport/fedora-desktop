@@ -31,7 +31,7 @@ Option A is explored first. B is the fallback when A cannot meet a requirement b
 ## Option A: rootless podman inside an LXC seat
 
 What changes is the LXC seat's configuration, not ccy. Seats are privileged containers today
-(the agent-bus play refuses an `lxc.idmap`), so the agent user is an ordinary, non-root account
+(`docs/agent-bus-lxc-members.md` documents that a seat with an `lxc.idmap` is refused), so the agent user is an ordinary, non-root account
 in a container whose root is the host's root. The session runs one level further in, as the
 mapped user of a rootless podman container.
 
@@ -48,8 +48,9 @@ mapped user of a rootless podman container.
 | Rootless networking       | `pasta` (or `slirp4netns`, which also needs `/dev/net/tun`), and `netavark` for named networks                                                                                                                                                                                      | the session container's network                                                                         |
 | Lingering                 | `loginctl enable-linger` for the agent user, set by the seat's play                                                                                                                                                                                                                 | the user manager, tmux and the restore unit must run with nobody logged in                              |
 
-How our LXC plays set it: the host-side LXC play writes the `nesting.conf` include and the
-device rule into the seat's config; the seat's provisioning (the agent-bus install path)
+How our LXC plays would set it (none of this exists yet: `play-lxc-install-config.yml` is the
+only LXC play and it writes no nesting include): the host-side LXC play would write the
+`nesting.conf` include and the device rule into the seat's config; the seat's provisioning (the agent-bus install path)
 creates the subuid and subgid range, installs the inventory, and enables lingering. Every
 step is a play task; none is a manual change in a running container.
 
