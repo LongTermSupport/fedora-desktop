@@ -58,8 +58,19 @@ the item's state moves there.
 
 ### Phase 1: the failover tool
 
-- [ ] ⬜ **Task 1.1**: Port the failover tool to a Go command `_ccy-session-token-failover`, its
-  behaviour suite carried over as tests (parity first, then the Go rules).
+- [x] ✅ **Task 1.1**: Port the failover tool to a Go command `_ccy-session-token-failover`, its
+  behaviour suite carried over as tests (parity first, then the Go rules). Done in
+  `lts-agentic-ccy` (its issue 149, since the ccy trees moved there: Plan 00270): the command
+  `ccy-session-token-failover` (logic in `internal/tokenfailover`), installed as
+  `_ccy-session-token-failover`, shipped in release v0.1.7 and every release since. It keeps
+  each declared session, and its restore record, on a token its declaration permits that has
+  usage left, and a session with no such token is exit 1 with a line naming the cause. It
+  never reads a token's value and shares its state directory with the bash tool it replaces.
+  The ccy side confirmed this from the code and its tests, not from a live run. Two cases the
+  tool does not cover, neither in this plan's contract (the port of the bash tool's
+  behaviour): a rejected token as a trigger (it moves a session on usage headroom only), and an
+  acceptance run of a swap on a live session; Task 1.2's run on the machines is the
+  acceptance.
 - [ ] ⬜ **Task 1.2**: Install it, its user service and timer from this repository's ccy play,
   taking the session and token declarations as input; retire the old names on the machine.
 - [ ] ⬜ **Task 1.3**: The infrastructure repository's sessions task calls the installed copy
