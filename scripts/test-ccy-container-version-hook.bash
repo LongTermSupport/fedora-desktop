@@ -497,7 +497,11 @@ import yaml
 root = pathlib.Path(sys.argv[1])
 
 CONTEXT = "/opt/claude-yolo/"
-READERS = {"Calculate Dockerfile Hash for Build", "Build Claude YOLO Container Image with Hash"}
+READERS = {
+    "Calculate Dockerfile Hash for Build",
+    "Build Claude YOLO Container Image with Hash",
+    "Read the Deployed Bash Launcher and Dockerfile",
+}
 INCLUDES = ("ansible.builtin.include_tasks", "ansible.builtin.import_tasks")
 generated = []
 sources = []

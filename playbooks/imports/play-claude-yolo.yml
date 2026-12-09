@@ -243,6 +243,32 @@
         - scripts
         - launchers
 
+    # The launcher is two programs (Plan 00191 Task 4.5, the strangler of decision D1): the Go
+    # front (the release's cmd/claude-yolo) at /var/local/claude-yolo/claude-yolo, which the ccy alias
+    # runs, and the bash launcher beside it as claude-yolo.bash. The bash names the front, not
+    # its own $0, in every session record and every re-run (restores, restarts, the Dockerfile
+    # modes), so nothing replayed later skips the front. The front answers --version, --help,
+    # --list-tokens, --token-usage, --prevent and --export-token NAME itself and execs the bash
+    # for every other run; CCY_LEGACY=1 sends those to the bash (docs/ccy.md). The bash and the
+    # libs it sources ask the front the questions only it answers (F16-F22: the saved launch
+    # configuration, the token and network checks, the container listings, stops and network
+    # removal), so the front is installed above, before them: a refused download stops the play
+    # with the installed pair unchanged. The bash is laid down here, before the image tasks
+    # below, and not after them: a failed image build stops the play, and a bash launcher
+    # copied after the build was left at the old release beneath the new front.
+    - name: Copy the Bash Launcher Beside the Go Front
+      become: true
+      ansible.builtin.copy:
+        src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/claude-yolo"
+        remote_src: true
+        dest: /var/local/claude-yolo/claude-yolo.bash
+        owner: root
+        group: root
+        mode: "0755"
+      tags:
+        - scripts
+        - launchers
+
     - name: Stage and Build the Claude YOLO Container Image
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/claude-yolo-image.yml"
 
@@ -297,30 +323,6 @@
       tags:
         - scripts
         - cleanup
-
-    # The launcher is two programs (Plan 00191 Task 4.5, the strangler of decision D1): the Go
-    # front (the release's cmd/claude-yolo) at /var/local/claude-yolo/claude-yolo, which the ccy alias
-    # runs, and the bash launcher beside it as claude-yolo.bash. The bash names the front, not
-    # its own $0, in every session record and every re-run (restores, restarts, the Dockerfile
-    # modes), so nothing replayed later skips the front. The front answers --version, --help,
-    # --list-tokens, --token-usage, --prevent and --export-token NAME itself and execs the bash
-    # for every other run; CCY_LEGACY=1 sends those to the bash (docs/ccy.md). The bash and the
-    # libs it sources ask the front the questions only it answers (F16-F22: the saved launch
-    # configuration, the token and network checks, the container listings, stops and network
-    # removal), so the front is installed above, before them: a refused download stops the play
-    # with the installed pair unchanged.
-    - name: Copy the Bash Launcher Beside the Go Front
-      become: true
-      ansible.builtin.copy:
-        src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/claude-yolo"
-        remote_src: true
-        dest: /var/local/claude-yolo/claude-yolo.bash
-        owner: root
-        group: root
-        mode: "0755"
-      tags:
-        - scripts
-        - launchers
 
     - name: Deploy Bashrc Include for Root
       become: true
