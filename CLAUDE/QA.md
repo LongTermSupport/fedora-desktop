@@ -3420,9 +3420,18 @@ human name. Every install the plays (`go_command_dest`, `copy`, `template`, `get
 `unarchive`, file links) or the ccy image's Dockerfile put on PATH must have a row declaring
 HUMAN, MACHINE or BOTH; a MACHINE row on PATH without its `_<family>-` name fails unless the
 row records its exemption, and a row with no install found fails unless it names the program
-that links it at run time. It prints `COVERAGE: n of m`. A new command on PATH takes its row
-in the same commit. `qa-changed` runs it whole (the `command-class` check) for a change to a play
-or task file, the ccy image's Dockerfile, the table, or the gate's own files.
+that links it at run time; that runtime column is checked too: the file it names must hold the
+row's path (the `image:` mark dropped, a `~/` row from `/.local/...` on). A Dockerfile `for` loop
+over literal words is expanded, one install per word. A global npm install in the Dockerfile
+(`npm install -g`, `i`, `--global`) is read for its packages, and
+`src-go/command-classes-npm.tsv` declares the commands each package puts on PATH (package, command):
+a package installed with no line there fails, as does a line whose package nothing installs, and
+each declared command is then an install like any other; a word of such an install it cannot
+read (a shell variable, or a flag not known to take no value unless written `--name=value`) is
+refused, never counted as a package. It prints `COVERAGE: n of m`. A new
+command on PATH takes its row in the same commit. `qa-changed` runs it whole (the
+`command-class` check) for a change to a play or task file, the ccy image's Dockerfile, a
+runtime column's linker, the table or npm list, or the gate's own files.
 
 **Why it exists.** Machine-only commands crowded a person's tab completion, and nothing
 recorded who calls what, so a rename or removal could break a caller nobody knew about.
@@ -3433,12 +3442,17 @@ every caller, by Plan 00286's convention (a one-release forwarding shim only whe
 lives in a process the play run does not refresh). Do not loosen the check.
 
 **What it does not see.** `shell:` and `command:` tasks, a dest whose directory is itself a
-template (counted on the `COVERAGE` line), and names programs link at run time (the rows that
-name their linker). Also package-manager installs, which the `COVERAGE` line says it does not
-read: `npm install -g` in the ccy Dockerfile, `community.general.pipx` and `ansible.builtin.pip`
-in the plays. A package line names the package, not the commands it puts on PATH, so reading
-them needs the package's contents; the image alone has 23 such commands no row declares.
-Plan 00286's `triage.bash` diffs the real PATH directories against the table for all of these.
+template (counted on the `COVERAGE` line), and a loop over anything but literal words (its
+variable stays template text). Also `community.general.pipx` and `ansible.builtin.pip` in the
+plays, which the `COVERAGE` line says it does not read. Which commands an npm package puts on
+PATH is npm's answer at build time, which CI cannot ask, so the npm list is declared, not
+derived. Plan 00286's `triage.bash` diffs the real PATH directories against the table for all
+of these, so it is what proves the npm list complete. The image half (the `image:` rows and the
+npm list) reads this tree's `files/var/local/claude-yolo/Dockerfile`, which no longer builds the
+shipped image (F44 installs ccy from the pinned lts-agentic-ccy release, built from that
+repository's Dockerfile), so it can stay green while the shipped image drifts; the check moves
+to, or is mirrored in, the ccy repository after the freeze
+([#615](https://github.com/LongTermSupport/fedora-desktop/issues/615)).
 
 ### fixture-plain-member-bundle
 

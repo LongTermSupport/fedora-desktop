@@ -1,0 +1,18 @@
+# The commands each npm package the ccy image installs globally puts on PATH (Plan 00286).
+# Read by scripts/qa-command-class.bash (src-go/qa/commandclass). npm links each command of a
+# package's bin map into /usr/local/bin at build time; the gate cannot ask npm on CI, so each
+# command is declared here and then needs its row in src-go/command-classes.tsv. The gate fails
+# on a package the Dockerfile installs with no line here, and on a line whose package it no
+# longer installs. The plan's triage on the built image proves the list complete.
+#
+# Columns, tab-separated:
+# package	command
+@anthropic-ai/claude-code	claude
+agent-browser	agent-browser
+typescript	tsc
+typescript	tsserver
+typescript-language-server	typescript-language-server
+pyright	pyright
+pyright	pyright-langserver
+bash-language-server	bash-language-server
+intelephense	intelephense
