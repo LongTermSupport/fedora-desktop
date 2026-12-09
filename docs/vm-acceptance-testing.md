@@ -258,6 +258,23 @@ The response adds the divergences `run-bash-attended-over-ssh-terminal`,
 `checkout-pinned-by-harness` and `lab-sudoers-nopasswd` (the lab user's own passwordless
 sudo, so no password is ever asked).
 
+### The installed-ccy scenario
+
+`desktop-ccy-consistency` (Plan 00287) proves what the install left of ccy, with no Claude
+login and no session. It provisions the desktop base like `desktop-fresh-install` (the main
+playbook includes `play-claude-yolo.yml`, so the guest installs the pinned ccy release and the
+play builds the image), with no reboot. `guest-acceptance-desktop-ccy-consistency.bash` then
+asserts that `/var/local/claude-yolo/claude-yolo` is an executable ELF, `claude-yolo.bash`
+parses, `lib/` and the checkout record are in place, `claude-yolo --version` is the release in
+`files/usr/local/share/ccy/ccy-release.pin` and `--help` runs, that the Dockerfile's
+`claude-yolo-version` label equals the launcher's `REQUIRED_CONTAINER_VERSION`, and that
+`claude-yolo:latest` exists, carries that version, the installed Dockerfile's hash and the
+release's source commit as labels, and runs `/bin/true` with no network. The checkout's own
+ccy tree is not judged: hosts install ccy from the pinned release. The scenario is
+bridge-reachable. It does not cover Lightning's start check (Plan 00276's `start-check.bash`
+runs on the host): the installed Lightning is a Qt and Rust flatpak build that takes hours,
+and a throwaway guest would repeat it every run.
+
 ### The negative scenarios
 
 Three scenarios exist to go red on purpose, so the harness is known to be able
