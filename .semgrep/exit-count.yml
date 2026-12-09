@@ -20,16 +20,70 @@ rules:
   # Matched: a call whose argv list starts with rpm (rpmkeys, rpmquery, rpmverify, or a path to
   # one) and splices in a list (*args), so the subjects are of unknown number, assigned to a
   # name whose .returncode is then compared with a code other than 0 (== 1, in (0, 1), < 2 ...).
-  # `returncode != 0` and `== 0` are the yes/no reading every count allows and are not matched.
+  # The argv may be a variable bound earlier to a list that starts with rpm (`argv = ["rpm",
+  # "-qf"] if ... else [...]; run([*argv, *chunk])`), and the status may be read in another
+  # function of the same file the result is handed to (`check(chunk, done)`, `def check(chunk,
+  # done)`). `returncode != 0`, `== 0` and `< 0` (a signal) are the readings every count allows
+  # and are not matched.
   #
   # Blocking, with no allowlist (scripts/qa-exit-count.bash). Never add an exclude to clear a
   # finding.
   - id: exit-count-read-as-code
     languages: [python]
     patterns:
-      - pattern-inside: |
-          $R = $CALL([$TOOL, ..., *$ARGS, ...], ...)
-          ...
+      # Where the CompletedProcess $R comes from, and where its status is read: in the scope of
+      # the call, or in a function the call's result is handed to (a parameter $R of $F, defined
+      # before or after the caller). The argv either starts with the rpm literal or splices in a
+      # variable bound to a list that does ($ARGV, a conditional expression included).
+      - pattern-either:
+          - pattern-inside: |
+              $R = $CALL([$TOOL, ..., *$ARGS, ...], ...)
+              ...
+          - pattern-inside: |
+              $ARGV = <... [$TOOL, ...] ...>
+              ...
+              $R = $CALL([*$ARGV, ..., *$ARGS, ...], ...)
+              ...
+          - pattern-inside: |
+              def $F(..., $R, ...):
+                ...
+              ...
+              def $G(...):
+                ...
+                $DONE = $CALL([$TOOL, ..., *$ARGS, ...], ...)
+                ...
+                <... $F(..., $DONE, ...) ...>
+          - pattern-inside: |
+              def $F(..., $R, ...):
+                ...
+              ...
+              def $G(...):
+                ...
+                $ARGV = <... [$TOOL, ...] ...>
+                ...
+                $DONE = $CALL([*$ARGV, ..., *$ARGS, ...], ...)
+                ...
+                <... $F(..., $DONE, ...) ...>
+          - pattern-inside: |
+              def $G(...):
+                ...
+                $DONE = $CALL([$TOOL, ..., *$ARGS, ...], ...)
+                ...
+                <... $F(..., $DONE, ...) ...>
+              ...
+              def $F(..., $R, ...):
+                ...
+          - pattern-inside: |
+              def $G(...):
+                ...
+                $ARGV = <... [$TOOL, ...] ...>
+                ...
+                $DONE = $CALL([*$ARGV, ..., *$ARGS, ...], ...)
+                ...
+                <... $F(..., $DONE, ...) ...>
+              ...
+              def $F(..., $R, ...):
+                ...
       - metavariable-regex:
           metavariable: $TOOL
           regex: '^[rbuf]*["''](?:[^"'']*/)?rpm(?:keys|query|verify)?["'']$'
@@ -38,13 +92,17 @@ rules:
       - pattern-either:
           - pattern: $R.returncode in $CODES
           - pattern: $R.returncode not in $CODES
+          # 0 is not a code: `< 0` is the signal check, and `< 1` / `<= 0` read only success.
           - patterns:
-              - pattern-either:
-                  - pattern: $R.returncode < $N
-                  - pattern: $R.returncode <= $N
+              - pattern: $R.returncode < $N
               - metavariable-regex:
                   metavariable: $N
-                  regex: '^\d+$'
+                  regex: '^(?:[2-9]|[1-9]\d+)$'
+          - patterns:
+              - pattern: $R.returncode <= $N
+              - metavariable-regex:
+                  metavariable: $N
+                  regex: '^[1-9]\d*$'
           - patterns:
               - pattern: $R.returncode > $N
               - metavariable-regex:
