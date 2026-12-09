@@ -6,8 +6,8 @@
 # `denylist FILE` (the blocking terms as go-qa-ci's public-safety denylist, written outside the repo),
 # and `pin` (play-git-hooks-security.yml writes <git dir>/private-terms-pinned with it).
 # Findings name a place and a source, never the name. The tool is Go (src-go/qa/privatenames).
-# The list file starts with a `# private-terms format N` line; a list of a newer format than this
-# checkout knows is refused, never rewritten. Every scan prints which list file it used and counts.
+# The list file may start with a `# private-terms format N` line, read here and not yet written; a
+# list of a newer format than this checkout knows, or an unreadable version, is refused, never rewritten. Every scan prints which list file it used and counts.
 #
 # In a ccy container a list that cannot be built is exit 2, never a skip.
 # Exit codes: 0 clean, 1 findings, 2 bad usage or the guard could not judge.

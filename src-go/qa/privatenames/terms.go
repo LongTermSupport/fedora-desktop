@@ -197,16 +197,16 @@ func holdsControl(text string) bool {
 // written to the list).
 var listSources = map[string]bool{SourceTeam: true, SourceMember: true, SourceHostname: true}
 
-// ListFormat is the list file's format this code writes and reads. The file is shared by every
-// checkout of a repository, old ones included, so it names its format in a header line: code that
-// meets a higher number refuses the list and never rewrites it, and code from before the header
-// reads the line as damaged and fails closed instead of rewriting a list it cannot judge.
+// ListFormat is the newest list format this code reads. The file is shared by every checkout of
+// a repository, old ones included, so a list may name its format in a header line: code that
+// meets a higher number refuses the list and never rewrites it. Code from before the header reads
+// the line as damaged: a scan refuses and a refresh drops the line and rewrites the list.
 const ListFormat = 1
 
 // listHeaderPrefix starts the header line, which is `# private-terms format N`.
 const listHeaderPrefix = "# private-terms format "
 
-// ListHeader is the header line this code writes.
+// ListHeader is the header line of the format this code reads.
 const ListHeader = listHeaderPrefix + "1"
 
 // NewerFormatError is a list written in a format newer than this code knows.
@@ -216,34 +216,63 @@ func (e *NewerFormatError) Error() string {
 	return "the private-term list is in format " + strconv.Itoa(e.Version) + ", newer than this checkout's " + strconv.Itoa(ListFormat) + "; update this checkout, it is never rewritten by older code"
 }
 
-// headerVersion is the format a header line names; ok is false for any other line.
-func headerVersion(line string) (int, bool) {
-	rest, found := strings.CutPrefix(strings.TrimSpace(line), listHeaderPrefix)
-	if !found {
-		return 0, false
-	}
-	n, err := strconv.Atoi(rest)
-	return n, err == nil && n > 0
+// HeaderError is a first line that starts the header but names no positive whole number as its
+// version. It is refused like a newer format, never salvaged: the prefix is unambiguous.
+type HeaderError struct{}
+
+func (e *HeaderError) Error() string {
+	return "the private-term list starts with a format header whose version is not a positive whole number; it is never rewritten"
 }
 
-// checkHeader refuses a list whose header names a newer format than this code knows.
-func checkHeader(text string) error {
-	for line := range strings.SplitSeq(text, "\n") {
+// isHeader is whether a line starts the format header, whatever follows.
+func isHeader(line string) bool {
+	return strings.HasPrefix(strings.TrimSpace(line), strings.TrimSpace(listHeaderPrefix))
+}
+
+// headerVersion is the version a header line names, or a HeaderError.
+func headerVersion(line string) (int, error) {
+	rest := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), strings.TrimSpace(listHeaderPrefix)))
+	n, err := strconv.Atoi(rest)
+	if err != nil || n <= 0 || strconv.Itoa(n) != rest {
+		return 0, &HeaderError{}
+	}
+	return n, nil
+}
+
+// bodyLines are the list's lines with their numbers, the blank ones and a first-line header
+// left out. A list whose header names a newer format, or no whole-number version, is an error.
+func bodyLines(text string) ([]numbered, error) {
+	var out []numbered
+	first := true
+	for n, line := range strings.Split(text, "\n") {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
-		if n, ok := headerVersion(line); ok && n > ListFormat {
-			return &NewerFormatError{Version: n}
+		if first && isHeader(line) {
+			v, err := headerVersion(line)
+			if err != nil {
+				return nil, err
+			}
+			if v > ListFormat {
+				return nil, &NewerFormatError{Version: v}
+			}
+		} else {
+			out = append(out, numbered{n + 1, line})
 		}
-		return nil
+		first = false
 	}
-	return nil
+	return out, nil
 }
 
-// Format is the list file's text: the header, then one SOURCE TAB TERM line per term.
+type numbered struct {
+	n    int
+	text string
+}
+
+// Format is the list file's text: one SOURCE TAB TERM line per term, in format 0 (no header),
+// which every checkout reads. Writing the header waits until every checkout reads it.
 func Format(terms []Term) string {
 	var b strings.Builder
-	b.WriteString(ListHeader + "\n")
 	for _, t := range terms {
 		b.WriteString(t.Source + "\t" + t.Text + "\n")
 	}
@@ -269,41 +298,32 @@ func parseLine(line string) (Term, bool) {
 
 // Parse reads the list file. A damaged line is an error: a list read half is not a list.
 func Parse(text string) ([]Term, error) {
-	if err := checkHeader(text); err != nil {
+	lines, err := bodyLines(text)
+	if err != nil {
 		return nil, err
 	}
 	var out []Term
-	for n, line := range strings.Split(text, "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		if _, ok := headerVersion(line); ok {
-			continue
-		}
-		t, ok := parseLine(line)
+	for _, l := range lines {
+		t, ok := parseLine(l.text)
 		if !ok {
-			return nil, &ParseError{Line: n + 1}
+			return nil, &ParseError{Line: l.n}
 		}
 		out = append(out, t)
 	}
 	return out, nil
 }
 
-// Salvage reads a damaged list for refresh: the lines that parse, and how many did not.
+// Salvage reads a damaged list for refresh: the lines that parse, and how many did not. A header
+// that is newer or unreadable is still an error: that list is not rebuilt.
 func Salvage(text string) ([]Term, int, error) {
-	if err := checkHeader(text); err != nil {
+	lines, err := bodyLines(text)
+	if err != nil {
 		return nil, 0, err
 	}
 	var out []Term
 	dropped := 0
-	for line := range strings.SplitSeq(text, "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		if _, ok := headerVersion(line); ok {
-			continue
-		}
-		if t, ok := parseLine(line); ok {
+	for _, l := range lines {
+		if t, ok := parseLine(l.text); ok {
 			out = append(out, t)
 		} else {
 			dropped++

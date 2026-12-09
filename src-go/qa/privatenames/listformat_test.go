@@ -11,14 +11,26 @@ import (
 // The list file is shared by every checkout of a repository, old ones included, so it says which
 // format it is in: code that does not know a newer format refuses it rather than rewriting it.
 
-func TestTheListFileStartsWithItsFormatHeader(t *testing.T) {
-	text := Format([]Term{{SourceTeam, "acme-ops"}})
-	if !strings.HasPrefix(text, ListHeader+"\n") {
-		t.Fatalf("no header first: %q", text)
-	}
-	got, err := Parse(text)
+func TestAListWithItsFormatHeaderIsRead(t *testing.T) {
+	got, err := Parse(ListHeader + "\n" + SourceTeam + "\tacme-ops\n")
 	if err != nil || len(got) != 1 || got[0].Text != "acme-ops" {
 		t.Fatalf("the header is not skipped: %v %v", got, err)
+	}
+}
+
+// The reader lands before the writer: every checkout must read the header before any writes it,
+// so Format still writes the list without one.
+func TestFormatWritesNoHeaderYet(t *testing.T) {
+	text := Format([]Term{{SourceTeam, "acme-ops"}})
+	if strings.Contains(text, "private-terms format") {
+		t.Fatalf("a header was written: %q", text)
+	}
+}
+
+// A header line anywhere but first is a damaged line, not a second header.
+func TestAHeaderLineAfterTheFirstLineIsDamage(t *testing.T) {
+	if _, err := Parse(SourceTeam + "\tacme-ops\n" + ListHeader + "\n"); err == nil {
+		t.Fatal("a header in the middle of the list was skipped")
 	}
 }
 
@@ -37,6 +49,21 @@ func TestAListOfANewerFormatIsRefusedByParseAndSalvage(t *testing.T) {
 	}
 	if _, _, err := Salvage(body); !errors.As(err, &newer) {
 		t.Fatalf("Salvage rebuilt a list it does not understand: %v", err)
+	}
+}
+
+// A first line that starts the header but names no positive integer is refused as a newer list is:
+// the prefix is unambiguous, so it is never salvaged away as a damaged line.
+func TestAHeaderWithoutAPlainIntegerVersionIsRefusedByParseAndSalvage(t *testing.T) {
+	for _, version := range []string{"2.1", "two", "2 beta", "0", "-1", ""} {
+		body := "# private-terms format " + version + "\n" + SourceTeam + "\tacme-ops\n"
+		var bad *HeaderError
+		if _, err := Parse(body); !errors.As(err, &bad) {
+			t.Fatalf("Parse accepted version %q: %v", version, err)
+		}
+		if _, _, err := Salvage(body); !errors.As(err, &bad) {
+			t.Fatalf("Salvage rebuilt a list with version %q: %v", version, err)
+		}
 	}
 }
 
