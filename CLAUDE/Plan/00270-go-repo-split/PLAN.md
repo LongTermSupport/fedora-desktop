@@ -430,7 +430,7 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     commands the libs run by name are the pin's `ccy_lib_commands`: from v0.1.6 the libs call
     `_ccy-network-policy` and `_ccy-token-usable`, whose release assets keep the plain names (Go
     skips a `cmd/` directory starting with `_`), so the play installs each asset under its mapped
-    name and the same test fails on a `_ccy-` name the libs call that no entry installs; the qa-ansible rule `ccy-tree-from-checkout` refuses any play that
+    name, removes the old unprefixed copy in the same run, and the same test fails on a `_ccy-` name the libs call that no entry installs; the qa-ansible rule `ccy-tree-from-checkout` refuses any play that
     reads the checkout's ccy tree or `helpers/ssh_agent_filter`.
   - The image's teamchat comes from a pinned teamchat release, sha256-checked per architecture;
     the ccy release payload pins its own (v0.1.8) in its Dockerfile, not `play-teamchat.yml`'s.

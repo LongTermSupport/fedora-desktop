@@ -773,6 +773,19 @@
         - scripts
         - launchers
 
+    # A command the libs call by another name (_ccy-* from v0.1.6) leaves its old copy under the
+    # release name behind; nothing calls it, so it goes in the same run. A command the libs call
+    # by its own name (ccy-sessions, ccy-teams) is not in ccy_lib_commands or maps to itself.
+    - name: Remove the Old Name of a ccy Command the Libs Call by Another Name
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/bin/{{ item.key }}"
+        state: absent
+      loop: "{{ ccy_release.ccy_lib_commands | dict2items }}"
+      when: item.key != item.value
+      tags:
+        - scripts
+        - launchers
+
     # =========================================================================
     # Restore ccy sessions after a reboot — OPT-IN (Plan 00135, issue #44)
     # =========================================================================

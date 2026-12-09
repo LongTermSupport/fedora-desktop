@@ -18,7 +18,8 @@
 #                      release's asset is <command>-linux-<goarch>, but from v0.1.6 the libs call
 #                      _ccy-network-policy and _ccy-token-usable (Plan 00286's machine-only
 #                      prefix; Go skips a cmd/ directory starting with _, so the assets keep the
-#                      plain names). play-claude-yolo.yml installs each under the mapped name, and
+#                      plain names). play-claude-yolo.yml installs each under the mapped name and
+#                      removes the copy under the release name when the two differ, and
 #                      scripts/test-ccy-info-flags.bash fails on a _ccy- name the libs call that
 #                      no entry maps to. A bump sets these to what the new tarball's libs call.
 #

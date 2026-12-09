@@ -160,6 +160,25 @@ for entry in "${LIB_COMMANDS[@]}"; do
     fi
     INSTALLED_NAMES+="${entry##* } "
 done
+# A renamed command's old copy is removed in the same run: the play's removal task deletes
+# ~/.local/bin/<release name> for every ccy_lib_commands entry mapped to another name.
+REMOVAL_TASK="$(awk '/- name: Remove the Old Name of a ccy Command the Libs Call by Another Name/ { on = 1 } on { print } on && /^$/ { exit }' "$CLAUDE_PLAY")"
+for want in 'path: "/home/{{ user_login }}/.local/bin/{{ item.key }}"' 'state: absent' \
+    'loop: "{{ ccy_release.ccy_lib_commands | dict2items }}"' 'when: item.key != item.value'; do
+    if [[ "$REMOVAL_TASK" != *"$want"* ]]; then
+        echo "FAIL: $CLAUDE_PLAY has no removal of a renamed ccy command's old copy with: $want" >&2
+        exit 1
+    fi
+done
+for entry in "${LIB_COMMANDS[@]}"; do
+    case "${entry##* }" in
+    "${entry%% *}" | "_${entry%% *}") ;;
+    *)
+        echo "FAIL: $RELEASE_PIN maps ${entry%% *} to ${entry##* }: only its own name or _ before it is allowed" >&2
+        exit 1
+        ;;
+    esac
+done
 mapfile -t CALLED < <(grep -ohE '(^|[^A-Za-z0-9_-])_ccy-[a-z-]*[a-z]' "$RELEASE_DIR/lib"/* | grep -oE '_ccy-[a-z-]*[a-z]' | sort -u)
 for name in "${CALLED[@]}"; do
     if [[ "$INSTALLED_NAMES" != *" $name "* ]]; then
