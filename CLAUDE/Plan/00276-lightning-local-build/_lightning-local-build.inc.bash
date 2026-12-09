@@ -770,6 +770,36 @@ llb_smoke_start() {
     llb_say "    the new build stayed up ${llbSmokeSeconds} s on a throwaway profile"
 }
 
+# llb_start_check_find: the build the start check runs, found without a build: the installed
+# lts-local's lightning commit (llbSha) and the cached build dir and manifest the last deploy left
+# for it. A cache of another commit, or none, stops the check with the step that makes one.
+llb_start_check_find() {
+    local ref location
+    ref="${llbAppId}/$(uname -m)/${llbBranch}"
+    if ! llb_has_line "$(llb_user_app_refs)" "${ref}"; then
+        llb_fail "[FAIL] ${ref} is not installed (user): run the 00276 deploy first, there is nothing to start-check"
+        return 1
+    fi
+    location="$(flatpak info --user --show-location "${llbAppId}//${llbBranch}")" || return 1
+    llbSha="$("${llbChecker}" lightning-commit "${location}/files/manifest.json")" || return 1
+    llbManifestDir="${llbWorkDir}/manifest-${llbSha}"
+    if [[ ! -e "${llbManifestDir}/${llbManifestName}" ]] || [[ ! -e "${llbBuildDir}/files/manifest.json" ]] \
+        || ! grep -Fq -- "\"${llbSha}\"" "${llbBuildDir}/files/manifest.json"; then
+        llb_fail "[FAIL] the build cache under ${llbWorkDir} is not the installed ${llbSha:0:12}:" \
+            "       run the 00276 deploy (it builds, or finds the build cached) and then this again"
+        return 1
+    fi
+    llb_say "    start check of the installed ${llbSha:0:12}, from its cached build"
+}
+
+# llb_start_check_legs: only the start check (llb_smoke_start) of the installed build, on its
+# throwaway profile. It never closes, signals or opens a team instance and installs nothing, so
+# it is safe with Lightning open (issue #593).
+llb_start_check_legs() {
+    plan_deploy_leg "the installed build and its cached build" llb_start_check_find
+    plan_deploy_leg "the installed build starts, on a throwaway profile, and leaves nothing running" llb_smoke_start
+}
+
 # llb_clock: microseconds since the epoch (EPOCHREALTIME without its locale's decimal mark).
 llb_clock() {
     printf '%s\n' "${EPOCHREALTIME//[!0-9]/}"
