@@ -48,6 +48,7 @@ printf '%s\n' 'lxc.include = /usr/share/lxc/config/nesting.conf' | sudo -n tee -
 sudo -n lxc-start -n "${name}" >&2
 sudo -n lxc-wait -n "${name}" -s RUNNING -t 60 >&2
 for _ in $(seq 1 30); do
+  [[ "$(sudo -n lxc-info -n "${name}" -s -H)" == "RUNNING" ]] || { printf '[FATAL] the container stopped\n' >&2; exit 1; }
   inbox getent hosts mirrors.fedoraproject.org >&2 && break
   sleep 2
 done
@@ -58,6 +59,7 @@ inbox useradd -m "${agent}" >&2
 printf '%s\n' "${agent}:100000:65536" | inbox tee -a /etc/subuid /etc/subgid >&2
 inbox loginctl enable-linger "${agent}" >&2
 for _ in $(seq 1 30); do
+  [[ "$(sudo -n lxc-info -n "${name}" -s -H)" == "RUNNING" ]] || { printf '[FATAL] the container stopped\n' >&2; exit 1; }
   inbox test -d "/run/user/$(inbox id -u "${agent}")" && break
   sleep 1
 done
