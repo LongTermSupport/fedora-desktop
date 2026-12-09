@@ -1,6 +1,6 @@
 # Plan 00270: go repo split
 
-**Status**: In Progress (Phase 1 bar the v1 rows; Phase 2: the kit's trees are deleted, on F44 at `d7c487b70`; Phase 3: src-go and the ccy image take teamchat from lts-agentic-teamchat `v0.1.4`, and teamchat's in-tree code is deleted from F44 (`9cdb5b413`, #604); Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers)
+**Status**: In Progress (Phase 1 bar the dormant v1 rows, which move with ccy; Phase 2: the kit's trees are deleted, on F44 at `d7c487b70`; Phase 3: src-go and the ccy image take teamchat from lts-agentic-teamchat `v0.1.4`, and teamchat's in-tree code is deleted from F44 (`9cdb5b413`, #604); Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: Medium
@@ -39,8 +39,10 @@ questions and answers are in [OWNER-QUESTIONS.md](OWNER-QUESTIONS.md).
   own module path, tagged releases, the CI in [CI.md](CI.md) and the full hooks-daemon and
   planning setup from its first commits. Its first plan carries a `HANDOVER.md` that says
   where the code came from and how to read its history in fedora-desktop.
-- The new repositories carry the v2 bus only, absolutely clean: no v1 bus code, no v1 parity
-  tests, no v1 compatibility shims (Q4).
+- The new repositories carry the v2 bus only, with no v1 bus code, no v1 parity tests and no v1
+  compatibility shims (Q4), except the dormant, deactivated v1 units that move with ccy and
+  with teamchat's `migrate/v1` and `v1names` (D5; the owner, 7 Dec: skip removal for now and
+  just deactivate). Plan 00282 removes them later, in those repositories.
 - fedora-desktop builds and installs the same commands from pinned versions, and every
   capability it has today still works. Once a carve-out is proven, fedora-desktop gets a plain
   deletion commit of the moved code. Its history is never rewritten or force-pushed.
@@ -121,7 +123,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   derived paths) and `teams/ops`'s check that a play lies under the checkout, take the checkout
   path from a ccy config value set by the play instead (INVENTORY.md's cross-boundary table).
   The v1 rows of the ratchet (35 from `teams` and its subpackages, 2 from `lightning`) are not
-  cut here; they go when v1 is deleted. Done when the ratchet is empty, which is after Plan 00282 has removed v1. Cut: the clock is `internal/clock` (kit), so `stdinread`,
+  cut here; they stay while v1 is dormant (D5) and go out with the trees in Task 4.3's deletion
+  commit, so this task does not wait for Plan 00282's removal. Cut: the clock is `internal/clock` (kit), so `stdinread`,
   `leakcheck` and `ui` no longer import teamchat (three rows gone). The re-exec test helper is
   `internal/reexec` (kit), so `procend`'s test no longer imports teamchat (one row gone). Transcript
   reading is `internal/teamchat/transcript` (it imports only `execx`), so `teamchat/member/guest`
@@ -182,7 +185,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   - Acceptance: Plan 00282 Task 0.4 on F44 (the deactivation), and `extract.bash ccy` carrying
     exactly table.go's `groupStaysV1` rows, refusing any other.
   - Acceptance for Phase 1: `go build ./...`, `./scripts/qa-changed.bash` on each commit,
-    full `qa-all.bash` green on F44, the boundary rule blocking with an empty ratchet, and
+    full `qa-all.bash` green on F44, the boundary rule blocking with only the dormant v1 rows
+    left in the ratchet, and
     every command in `scripts/go-binary-suites.tsv` passing its suite unchanged.
 
 ### Phase 2: extract kit (the leaf)
@@ -347,12 +351,15 @@ plainly relies on the LXC) is the fallback. The name "contained" is dropped ever
 - [ ] ⬜ **Task 6.1**: A throwaway seat, then the five declared seats, then the running one,
   each with its rollback (section 3). Each step is queued in `meta-deploy.list`.
 
-### Phase 7: v1 removal (Plan 00282)
+### Phase 7: v1 removal (handed off to Plan 00282)
 
-- [ ] ⬜ **Task 7.1**: v1 is removed from fedora-desktop by Plan 00282 (v1 agent bus removal),
-  on the owner's ruling (Task 1.5: "V1 should be FULLY REMOVED"). This plan only tracks it: when
-  00282 lands, the `stays-v1` group and its 37 ratchet rows are gone, and the boundary rule
-  drops the group.
+- [ ] ⬜ **Task 7.1**: Handed off, not a gate. v1 stays deactivated and dormant (owner, 7 Dec:
+  "for now we skip removal and just deactivate", which replaced Q44's "fully removed"); this
+  plan does not wait for its removal. Removal is Plan 00282's, later, in the repositories that
+  carry the dormant units; the `stays-v1` rows leave fedora-desktop with the trees in Task
+  4.3's deletion commit, and the boundary rule drops the group then. Ticked when the ccy import
+  carries exactly the dormant units (Task 1.5's acceptance). Amendment reviewed independently
+  (2026-12-09) and kept 00270's intent; see the JOURNAL entry.
 
 ### Phase 8: close
 
@@ -365,8 +372,8 @@ plainly relies on the LXC) is the fallback. The name "contained" is dropped ever
 - Overlaps Plan 00262: this plan owns the split (00262's Phases 2 to 4), with no history (Q2)
   (Q2). 00262 keeps its Phase 1, interim CI wins not covered here.
 - Meets Plan 00266 C.2 (`lxc@<name>.service`) in Task 5.4.
-- Task 1.5 and Phase 7 depend on Plan 00282 (v1 agent bus removal): v1 is deleted there, and
-  ccy-teams' v1 edges go with it.
+- Task 1.5 depends on Plan 00282 Task 0.4 (v1 deactivated, its code on F44). Phase 7 does not
+  gate this plan: v1's removal is Plan 00282's, later.
 - In-flight teamchat plans (00266, 00267, 00269) keep landing in `src-go/internal/teamchat/`
   until Task 3.1's freeze. The freeze waits until they are quiet or finished.
 
@@ -389,7 +396,8 @@ Each question, its recommendation and the owner's verbatim answer are in
   and sha256 pinned in a reviewed fedora-desktop commit (Task 3.3). **Q6** ccy's non-Go payload
   is a release tarball pinned by version and sha256 (Task 4.2).
 - **Superseded** (owner, Q44, 2026-12-04): Q4's "v1 stays here": v1 is fully removed by Plan
-  00282 (Task 1.5, Phase 7).
+  00282\. **Narrowed again** (owner, 7 Dec): "for now we skip removal and just deactivate", so v1
+  is dormant and travels with ccy until Plan 00282 removes it (Tasks 1.5, 7.1).
 - **Recommended answers taken (7 Dec, the owner's standing rule):** Q8 teamchat apart from
   ccy; Q9 ccy first with no behaviour change, then LXC seat support.
 
