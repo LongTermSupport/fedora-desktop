@@ -193,7 +193,7 @@ Task detail, status notes and the repository-boundary decision are in
 - [x] ✅ **Task 2.1**: The freeze gate (`scripts/qa-extracted-trees.bash`), rows for the 21 kit trees.
 - [x] ✅ **Task 2.2**: The kit repository's initial commit, a clean import with no history (Q2).
 - [x] ✅ **Task 2.3**: The kit's module path, CI, hooks-daemon setup and `v0.1.0`.
-- [ ] ⬜ **Task 2.4**: The kit's first plan carries `HANDOVER.md`.
+- [x] ✅ **Task 2.4**: The kit and teamchat `HANDOVER.md` verified by command (journal entry 2026-12-09/113640Z-finding-e9835f); the ccy repository's follows its import (Task 4.1).
 - [x] ✅ **Task 2.5**: fedora-desktop requires the pinned kit tag and imports are rewritten.
 - [ ] 🔄 **Task 2.6**: The plain deletion commit of the moved trees; its F44-arm gate is open.
 
