@@ -88,7 +88,7 @@ func TestThePlayReadsTheLXCMembersAndRefusesTheBusAddress(t *testing.T) {
 	for _, want := range []string{
 		"tc_lxc is sequence and tc_lxc is not string",
 		"tc_lxc | reject('mapping') | list | length == 0",
-		"tc_lxc | map(attribute='team') | difference(tc_present | map(attribute='team') | list) | length == 0",
+		"tc_lxc | map(attribute='team') | difference(tc_present | map(attribute='team') | list + tc_served_present | map(attribute='team') | list) | length == 0",
 	} {
 		if !slices.Contains(that, any(want)) {
 			t.Errorf("the input check lacks %q", want)

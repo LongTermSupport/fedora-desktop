@@ -999,23 +999,22 @@ rules:
       confidence: HIGH
       dbf-class: a launcher sets the auto-compact window over the project's own setting
 
-  # Rule: a check that bounds a launcher with timeout waits for what it started to be gone
-  # (issue #593).
+  # Rule: a sandboxed launch is never bounded with timeout (issue #593).
   #
-  # `timeout N flatpak run ...` signals the flatpak client, not the sandboxed program, and the
-  # client can return before that program has quit. A check that carries on then owns a process
-  # it never reaped, and whether the run is clean depends on timing.
+  # `timeout N flatpak run ...` signals the flatpak client, and the client does not pass the signal
+  # into the sandbox: the program inside keeps running, and `--kill-after` kills only the client.
+  # Waiting for it to quit by itself cannot work either (it never receives anything to quit on),
+  # which a 20 s start check on a desktop proved: its Lightning was ended by the reaper every time.
   #
-  # WRONG: timeout 20 flatpak run "$app" --run ...
-  #        rc=$?; cleanup_profile
-  # RIGHT: timeout 20 flatpak run "$app" --run ... || rc=$?
-  #        llb_smoke_wait_gone "$profile"     # polls until nothing of the check is running
+  # WRONG: timeout 20 flatpak run "$app" --run ... || rc=$?
+  # RIGHT: flatpak run "$app" --run ... & client=$!
+  #        ...stop the program in the sandbox directly (its pid on the host), then wait "$client"
   #
-  # The wait is any call to a name ending _wait_gone within the next eight lines. What it does
-  # not see, and how to fix a finding: CLAUDE/QA.md, "bounded-launch-not-awaited".
+  # Any `timeout` whose command, backslash continuations included, runs flatpak. What it does not
+  # see, and how to fix a finding: CLAUDE/QA.md, "bounded-launch-not-awaited".
   - id: bounded-launch-not-awaited
     patterns:
-      - pattern-regex: '(?m)^[ \t]*timeout\b(?=(?:[^\n]*\\\n)*[^\n]*\bflatpak\b)(?:[^\n]*\\\n)*[^\n]*\n(?!(?:(?!\})[^\n]*\n){0,8}?(?!\})[^\n]*\b\w*_wait_gone\b)'
+      - pattern-regex: '(?m)^[ \t]*timeout\b(?=(?:[^\n]*\\\n)*[^\n]*\bflatpak\b)'
     paths:
       include:
         - 'files/**'
@@ -1025,16 +1024,16 @@ rules:
       exclude:
         - 'scripts/test-*.bash'
     message: >
-      bounded-launch-not-awaited: timeout stops the flatpak client, and the sandboxed program
-      can outlive it. Follow the call with a wait for the program to be gone (a function named
-      *_wait_gone, within eight lines), then reap any straggler. See CLAUDE/QA.md
+      bounded-launch-not-awaited: timeout signals the flatpak client, which does not pass the
+      signal into the sandbox, so the program inside is never stopped by it. Run the client in the
+      background and stop the sandboxed program directly. See CLAUDE/QA.md
       "bounded-launch-not-awaited".
     languages: [generic]
     severity: ERROR
     metadata:
       category: correctness
       confidence: HIGH
-      dbf-class: a check bounds a sandboxed launcher with timeout and carries on without waiting for the program to be gone
+      dbf-class: a stop signal sent to a wrapper (timeout around flatpak run) that does not forward it into the sandbox
 
   # Rule: a deploy does not announce that its work is put off to the next run (issue #543).
   #

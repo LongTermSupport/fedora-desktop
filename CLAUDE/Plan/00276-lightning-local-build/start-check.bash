@@ -53,7 +53,7 @@ if [[ "${PLAN_CHECK}" == "1" ]]; then
     fi
     llb_say "" "==> [--check] the steps a real run takes; none of them ran:" \
         "    1. find the installed ${llbBranch} commit and its cached build under ${llbWorkDir}; stop if there is none" \
-        "    2. start it ${llbSmokeSeconds} s offscreen on a throwaway profile; wait for it to be gone; fail on a QML error," \
+        "    2. start it ${llbSmokeSeconds} s offscreen on a throwaway profile, then stop the Lightning in its sandbox; fail on a QML error," \
         "       an early exit or a Lightning left running. No team instance is closed, signalled or opened"
     plan_finish
 fi

@@ -105,6 +105,7 @@ var checkDefs = []checkDef{
 	{id: "plan-coherence", fixed: "whole gate (no PLAN.md task list holds a ticked task with an open child, or an open task saying DEFERRED)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runPlanCoherence},
 	{id: "stt-rules", fixed: "whole gate (no model judged present without its weights, no dropdown label that explains itself, no job end published before its cleanup)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runSttRules},
 	{id: "walk-open", fixed: "walk-opens-non-regular-file rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runWalkOpen},
+	{id: "exit-count", fixed: "exit-count-read-as-code rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runExitCount},
 	{id: "stdin-wait", fixed: "stdin-read-unbounded rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runStdinWait},
 	{id: "hook-handler-rules", fixed: "whole gate (no code the hooks daemon loads resolves a path against the daemon's working directory, matches text against the raw Bash command line outside the sanctioned judge _raw_command_judge, or reuses a name that judge's exemption trusts)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runHookHandlerRules},
 	{id: "version-pins", fixed: "whole gate (the version-pin manifest is well formed and every pin still resolves to a declared var)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runVersionPins},
@@ -350,6 +351,10 @@ func runPromptGit(ctx context.Context, s *session, _ *checkPlan) (checkResult, e
 
 func runNoticeStack(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
 	return s.semgrepGate(ctx, "qa-notice-stack.bash")
+}
+
+func runExitCount(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
+	return s.script(ctx, nil, "qa-exit-count.bash")
 }
 
 // runReadyWaitFiles runs the ready-wait gate over the changed Python and shell files only.

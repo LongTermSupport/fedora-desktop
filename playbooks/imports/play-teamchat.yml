@@ -63,7 +63,10 @@
 #                            Each listed team must be present and, in a scoped run, in
 #                            teamchat_only_teams; the play refuses any other.
 #   teamchat_lxc_members     optional list, DESIGN-v2-C-host.md 3.8 and 3.9: one seat each, of a
-#                            team declared present; the play checks the shape, teamchat-admin the
+#                            team declared present, or of a team served on another machine (a
+#                            teamchat_teams entry with served_by): that seat is adopted from its
+#                            own record and needs no team run here, and declaring it absent is
+#                            refused; the play checks the shape, teamchat-admin the
 #                            rest. A team with a present member is served on the LXC bridge, and
 #                            its LXC seats are given its bridge address (https), so its url is
 #                            free: a name or any address, for its seats on other machines.
@@ -155,14 +158,20 @@
     # a team for its unit text; it changes no declaration, so it widens no removal.
     # The present phase follows tc_scoped_present, widened like `team apply`.
     tc_lxc_absent_teams: "{{ ((tc_present if teamchat_only_teams is not defined else tc_present | selectattr('team', 'in', teamchat_only_teams) | list) + tc_scoped_absent) | map(attribute='team') | list }}"
-    tc_lxc_present_teams: "{{ tc_scoped_present | map(attribute='team') | list }}"
+    # The teams served on another machine (served_by) that are present, and of those the ones that hold a
+    # present LXC member here: this machine installs nothing for them, but its LXC seats of them are placed
+    # and recorded like any other (teamchat issue 70). A scoped run (teamchat_only_teams) names only teams
+    # this machine serves, so it leaves them out.
+    tc_served_present: "{{ tc_declared_teams | selectattr('served_by', 'defined') | rejectattr('state', 'defined') | list + tc_declared_teams | selectattr('served_by', 'defined') | selectattr('state', 'defined') | selectattr('state', 'eq', 'present') | list }}"
+    tc_lxc_remote_teams: "{{ [] if teamchat_only_teams is defined else tc_served_present | map(attribute='team') | list | intersect(tc_lxc_present_members | map(attribute='team') | list) }}"
+    tc_lxc_present_teams: "{{ tc_scoped_present | map(attribute='team') | list + tc_lxc_remote_teams }}"
     # A present-phase line whose guest check could not reach its team (lxc.WhyReach). A guest is
     # given the team's LXC bridge address, so a running guest that cannot reach it is a fault, never offline.
     tc_reach_re: "\toffline: guest check reach$"
     # A held-back line (SKIPPED or DEFERRED), shown in a task of its own (C 3.9.3).
     tc_held_re: "^(SKIPPED|DEFERRED)\t"
     # `lxc apply`'s stdin: the declaration in host_vars' own keys (declare.Decode).
-    tc_lxc_declaration: "{{ ({'teamchat_teams': tc_teams, 'teamchat_lxc_members': tc_lxc} | combine({'teamchat_site': teamchat_site} if teamchat_site is defined else {})) | to_json }}"
+    tc_lxc_declaration: "{{ ({'teamchat_teams': tc_declared_teams, 'teamchat_lxc_members': tc_lxc} | combine({'teamchat_site': teamchat_site} if teamchat_site is defined else {})) | to_json }}"
     # Matches the CHANGED<TAB><what> marker lines teamchat-admin prints.
     tc_changed_re: "^CHANGED\t"
   vars_files:
@@ -202,7 +211,7 @@
           - tc_lxc | rejectattr('seat', 'defined') | list | length == 0
           - tc_lxc | map(attribute='seat') | reject('integer') | list | length == 0
           - tc_lxc | selectattr('state', 'defined') | map(attribute='state') | difference(['present', 'absent']) | length == 0
-          - tc_lxc | map(attribute='team') | difference(tc_present | map(attribute='team') | list) | length == 0
+          - tc_lxc | map(attribute='team') | difference(tc_present | map(attribute='team') | list + tc_served_present | map(attribute='team') | list) | length == 0
           - tc_lxc | map(attribute='team') | zip(tc_lxc | map(attribute='container'), tc_lxc | map(attribute='checkout'), tc_lxc | map(attribute='seat')) | map('join', '|') | unique | list | length == tc_lxc | length
           - teamchat_restore_drill | default(false) is boolean
           - >-
@@ -218,7 +227,8 @@
           teamchat_owner_group must be a group name; teamchat_carry_max_archive_bytes must be a
           positive whole number of bytes that fits a signed 64-bit integer; teamchat_teams must be a list of mappings with
           a unique team each; teamchat_only_teams and teamchat_approve_teams must be lists;
-          teamchat_lxc_members must be a list of mappings, each with a team declared present, a
+          teamchat_lxc_members must be a list of mappings, each with a team declared present (or served on
+          another machine, served_by, and present), a
           container, a user, a checkout and a whole-number seat, a state of present or absent if it
           has one, and no two with the same team, container, checkout and seat;
           teamchat_address (the teamchat0 bus address) is not built in this play yet and must be
