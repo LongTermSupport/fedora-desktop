@@ -155,30 +155,8 @@ filled in as each cause is known.
   and the lifecycle its section 6 (`:142-161`: open, answer, bump, close, sweep). `close`
   retitles the question's first post (`member/engine/questionsverbs.go:508-530`). Plan 00271
   added "Status digests to the human" (ddbc96b63; F44 7d4e7f16d). Left, small: R44's U5 (the
-  procedure in `whoami --json`); U2 (the declaration naming a project-layer path) wants the
-  owner's word on the path.
-- **U6 (1 Dec):** a session promoted while it runs gets the MEMBERSHIP notice, not a new
-  SessionStart frame, so the notice's coordinator line was the one place it could learn of its
-  procedure, and it named none. **Decided:** the line reads `teamchat: in team <t> you are the coordinator: load the teamchat:coordinator skill, your procedure, now.` The skill's name is one
-  constant, `proto.CoordinatorSkill`, which the frame line now reads too. A 13.3
-  (`DESIGN-v2-A-protocol.md`) says so; the envelope corpus pins the line. Red first:
-  `TestMembershipNotice` and `TestEnvelopeCorpus` (run in a detached worktree, since this
-  checkout's `proto` tests did not compile under another job's unfinished `limits_test.go`).
-  Fixed on v2-smoke (ccy 3.124.160, container 2.84.136); live check owed: promote a running seat
-  and read its notice.
-- **U6's Defence Before Fix:** the class is "a text that names the kit's coordinator skill by a
-  literal of its own", where a rename leaves one text naming a skill that is gone. The hooktext
-  test already holds every frame template to literals and named shared constants, and the
-  envelope corpus pins the notice, so both now go through `proto.CoordinatorSkill`. The kit
-  ships the skill as `paths.CoordinatorSkillName`; `paths` imports `proto` and not the other way,
-  so a `paths` test holds the two equal. A rule over every string literal holding
-  `teamchat:coordinator` would also hit the tests and fixtures that pin the text, so no new
-  rule. Swept: `git grep` over `src-go` and `files` finds the name, outside tests, only in those
-  two constants and a `kit.go` comment.
-- **Found while reading A 13.3 (not fixed):** it says the coordinator's line carries a second
-  sentence on human posts made in questions while the coordinator changed; no code renders it
-  (`git grep 'while the coordinator changed' src-go` is empty). Plan 00209's text or the code is
-  wrong; left for that plan.
+  procedure in `whoami --json`) and U6 (a MEMBERSHIP change to coordinator names the skill);
+  U2 (the declaration naming a project-layer path) wants the owner's word on the path.
 
 ## R9: a human's top-level answer does not attach to its question
 
