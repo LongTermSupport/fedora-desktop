@@ -317,7 +317,9 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` as a `changed-p
   in, the ccy repository after the freeze
   ([#615](https://github.com/LongTermSupport/fedora-desktop/issues/615)).
   Review fixes (`subagent-reports/261209-image-leg-review-fixes.md`): every runtime linker is
-  held routed to the check (`TestEveryRealCommandClassLinkerRunsTheCommandClassCheck`), and an
+  held routed to the check (`TestEveryRealCommandClassLinkerRunsTheCommandClassCheck`; a change
+  to `src-go/command-classes.tsv` alone does not yet rerun that test in diff mode, tracked as
+  [#616](https://github.com/LongTermSupport/fedora-desktop/issues/616)), and an
   npm install's flag value or shell variable is refused, never read as a package.
   Written: `triage.bash` over `path_probe.py` (tests `test_path_probe.py`), queued in
   `meta-deploy.list` after changed-plays. Its image half was tried in a ccy container of the
