@@ -195,7 +195,7 @@ Task detail, status notes and the repository-boundary decision are in
 - [x] ✅ **Task 2.3**: The kit's module path, CI, hooks-daemon setup and `v0.1.0`.
 - [x] ✅ **Task 2.4**: The kit and teamchat `HANDOVER.md` verified by command (journal entry 2026-12-09/113640Z-finding-e9835f); the ccy repository's follows its import (Task 4.1).
 - [x] ✅ **Task 2.5**: fedora-desktop requires the pinned kit tag and imports are rewritten.
-- [ ] 🔄 **Task 2.6**: The plain deletion commit of the moved trees; its F44-arm gate is open.
+- [x] ✅ **Task 2.6**: The plain deletion commit of the moved trees. Its old "F44-arm gate" is retired: there is no `F44-arm` line any more (CLAUDE/QA.md), the aarch64 lane is `arm64-install.yml` on every push to F44, and its runs after the deletion passed (`5a2a8e6539d7`, `b0b902060c2a`).
 
 ### Phase 3: extract teamchat
 
