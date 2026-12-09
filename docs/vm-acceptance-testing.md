@@ -273,7 +273,7 @@ pinned release tag (`ccy-version`), the installed Dockerfile's hash and the rele
 commit as labels, and runs `/bin/true` with no network. The checkout's own
 ccy tree is not judged: hosts install ccy from the pinned release. The scenario is
 bridge-reachable. It does not cover Lightning's start check (Plan 00276's `start-check.bash`
-runs on the host): the installed Lightning is a Qt and Rust flatpak build that takes hours,
+runs on the host): the installed Lightning is a Qt and Rust flatpak build that takes a long time (hundreds of build steps),
 and a throwaway guest would repeat it every run.
 
 ### The negative scenarios

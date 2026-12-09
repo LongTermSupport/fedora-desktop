@@ -25,14 +25,15 @@ offscreen in a guest, is deferred (below).
   there, `claude-yolo --version` is the pinned release, the Dockerfile's version label equals the
   launcher's required container version, and `claude-yolo:latest` exists with the matching
   version, Dockerfile-hash and source-commit labels and starts a trivial command.
-- The scenario is documented in docs/vm-acceptance-testing.md and covered by the manifest tests.
+- The scenario is documented in docs/vm-acceptance-testing.md and judged by
+  `qa-vmtest-manifest.bash` (its `planned` count must equal the checker's).
 
 ## Non-Goals
 
 - A Claude login, or a running ccy session: out of the lab's reach (a login is a human step).
 - Unit B, the Lightning start check in the guest. **Deferred** until a base with the Lightning
   build cached exists: the installed Lightning is a flatpak-builder build of Qt and Rust that
-  runs for hours (Plan 00276), repeated on every throwaway guest, and the host already has Plan
+  runs for a long time (Plan 00276: hundreds of build steps), repeated on every throwaway guest, and the host already has Plan
   00276's start check (`start-check.bash`), which touches no team window. Decided with the
   coordinator, 2026-12-09.
 - Judging the ccy tree in the checkout: hosts install ccy from the pinned release, so the

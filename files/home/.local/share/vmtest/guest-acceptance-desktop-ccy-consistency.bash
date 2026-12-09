@@ -146,7 +146,7 @@ equal image-version-label "image label claude-yolo-version vs the launcher's req
     "$(label claude-yolo-version)" "${required}"
 equal image-release-label "image label ccy-version vs the pin's ccy_version" \
     "$(label ccy-version)" "${pin_version}"
-equal image-source-commit-label"image label ccy-image-source-commit vs the pinned release's commit" \
+equal image-source-commit-label "image label ccy-image-source-commit vs the pinned release's commit" \
     "$(label ccy-image-source-commit)" "${pin_commit}"
 
 dockerfile_hash="$(md5sum "${BUILD_CONTEXT}/Dockerfile" | cut -c1-16)"
