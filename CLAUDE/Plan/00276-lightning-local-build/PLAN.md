@@ -398,6 +398,17 @@ made for the test, and a flatpak stub that plays the repository by its object an
   build, on its throwaway profile, with a team's Lightning open: it never closes, signals or opens a team instance and
   installs nothing (`test_install_deferred.py`, five cases). Queued after the deploy entry; acceptance stays the issue's:
   no "outlived it" line.
+- [x] ✅ **Task 3.19**: Issue #593, second fix (host run, F44 0e55b7088: the proof failed). `timeout` signals the
+  flatpak client, which does not pass the signal into the sandbox, so waiting for the Lightning to quit (Task 3.14)
+  could not work, and each look read every process's environ (1.15 s for ~1,220 processes), so the "10 s" wait was
+  67 s. Class "a stop signal sent to a wrapper that does not forward it into the sandbox": rule
+  `bounded-launch-not-awaited` now flags any `timeout` around `flatpak` (its wait-after exemption was the wrong
+  cure), red on a fixture case that waits; no other instance in the repository. The start check runs the client in
+  the background, waits `llbSmokeSeconds` itself, stops the sandboxed Lightning directly (`llb_smoke_reap ...
+  expected`, no warning for the normal stop) and then the client; `llb_smoke_left` reads a process's environ only
+  when its comm is `lightning-matri*`. `test_install_deferred.py` changed first (client stays up, comm files),
+  18/18; `test_build_cycle.py` 22/22 with `LLB_SMOKE_SECONDS=1`. Host proof is a new start-check run: no
+  "outlived it" line.
 - [x] ✅ **Task 3.10**: Issue #543 review: a reopen counts only once each team runs again on
   the installed repository commit (`reopen --commit`, L26, Go tests first and seen red; the
   build-cycle test pins the `--commit` the include passes). The start check takes timeout's

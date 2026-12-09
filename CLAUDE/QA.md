@@ -2266,19 +2266,21 @@ built from pieces.
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate), under `files/`,
 `scripts/`, `helpers/` and `CLAUDE/Plan/` but not test suites: a `timeout` command (its
-backslash continuations included) that runs `flatpak`, with no call to a function named
-`*_wait_gone` in the next eight lines of the same function.
+backslash continuations included) that runs `flatpak`. Waiting after it does not clear it.
 
-**Why.** Class "a check bounds a sandboxed launcher with timeout and carries on without waiting
-for the program to be gone" (issue #593). `timeout` signals the flatpak client, and the
-sandboxed program can quit after it, so the check owns a process it never reaped and a passing
-run depends on timing. Red on exactly Plan 00276's start check; no other instance in the repository.
+**Why.** Class "a stop signal sent to a wrapper that does not forward it into the sandbox" (issue
+#593). `timeout` signals the flatpak client, and `flatpak run` / `flatpak-builder --run` does not
+pass the signal into the sandbox; `--kill-after` kills only the client. The program inside keeps
+running and never has anything to quit on, so waiting for it to quit by itself (the first fix,
+`*_wait_gone`) did nothing: on a desktop the start check's Lightning was ended by the reaper on
+every run. Red on exactly Plan 00276's start check.
 
-**How to fix.** Follow the call with a wait that polls until nothing the check started is
-running (Plan 00276's `llb_smoke_wait_gone`), then reap what is left.
+**How to fix.** Run the client in the background, wait the time out yourself, stop the program in
+the sandbox directly through its pid on the host (Plan 00276's `llb_smoke_reap ... expected`),
+then wait for the client.
 
-**Not caught.** A launcher other than `flatpak` under `timeout`, a launch put in the background
-with `&`, and a wait placed more than eight lines after the call.
+**Not caught.** A launcher other than `flatpak` under `timeout`, and a wrapper that bounds the
+launch some other way (`systemd-run`, a script that sleeps and signals the client).
 
 ### deploy-defers-and-passes
 

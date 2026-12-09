@@ -1362,18 +1362,18 @@ launch_one_line_and_carried_on() {
     timeout 20 flatpak run "$app" || rc=$?
     rm -rf -- "$profile"
 }
-launch_checked_and_awaited() {
-    # ok: bounded-launch-not-awaited
-    timeout --signal=TERM --kill-after=10 20 \
-        flatpak run --user "$builder" --run "$dir" \
-        >"$log" 2>&1 || rc=$?
-    smoke_wait_gone "$profile"
-    reap_leftovers "$profile"
-}
-launch_one_line_and_awaited() {
-    # ok: bounded-launch-not-awaited
+launch_bounded_then_waited_for() {
+    # A wait after it is no cure: the sandboxed program never got the signal.
+    # ruleid: bounded-launch-not-awaited
     timeout 20 flatpak run "$app" || rc=$?
     smoke_wait_gone "$profile"
+}
+launch_in_background_and_stopped_directly() {
+    # ok: bounded-launch-not-awaited
+    flatpak run --user "$builder" --run "$dir" >"$log" 2>&1 &
+    client=$!
+    stop_sandboxed_program "$profile"
+    wait "$client" || rc=$?
 }
 # ok: bounded-launch-not-awaited
 timeout 20 curl --fail "$url" >"$out"
