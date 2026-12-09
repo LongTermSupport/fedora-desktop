@@ -123,6 +123,44 @@ build cache stay.
 | overrides             | system file copied to user                 | same                                                                |
 | remove                | `--user` uninstall and remote-delete       | same, and checks the ref is gone                                    |
 
+## Two builds side by side: our fork and clean upstream main (issue #474)
+
+The owner's direction: keep using the fork, keep pulling upstream in, and reproduce a fault on a
+clean upstream build before raising anything upstream. So `deploy.bash` has two variants of the
+same build, each its own flatpak branch in the same user installation and the same local repo:
+
+| | `--variant lts` (default) | `--variant upstream` (`deploy-upstream.bash`) |
+|---|---|---|
+| source | `lts` of lightning-lts, or `--ref` | `refs/upstream/main` of the source mirror, no `--ref` |
+| branch | `lts-local` | `upstream-local` |
+| must contain | upstream main and the #111 fix | the #111 fix |
+| tag in lightning-lts | `installed/<date>-<n>`, signed, pushed | none (the commit is upstream's) |
+| running Lightning | smoke start, close, data copy, reopen | untouched: a second branch deploys into its own directory and an install does not write app data |
+| kept for rollback | last 3, `installed-builds.tsv` | last 3, `installed-builds-upstream.tsv` |
+
+Shared: the source mirror, the flatpak-builder state (a re-run with nothing changed builds
+nothing, per variant), the repo and its remote, the memory limit, the app data.
+
+Which one the team launchers start is flatpak's current branch for a bare `flatpak run <app id>`.
+Every deploy ends with lts-local current when both are installed (`llb_lts_current`, which calls
+nothing on a host with only lts-local), read back from `flatpak info --show-ref`, so installing
+upstream never moves the teams. `switch.bash lts|upstream` is the one step that does: it closes
+each team's instance, makes the branch current, reads that back, and opens each team again on
+the chosen build's repository commit, failing and switching nothing if an instance will not close.
+`rollback.bash` and `remove.bash` still act on lts-local only.
+
+**To reproduce a fault on clean upstream before raising it upstream:** `switch.bash upstream`,
+reproduce, `switch.bash lts`. An upstream issue or pull request says it was reproduced on
+`upstream-local` and which commit that was (`flatpak info --user org.lightning_matrix.Lightning//upstream-local`).
+
+**Not proven here (no flatpak in the container):** that `flatpak make-current` is what a bare
+`flatpak run` follows with two branches installed, and what installing the second branch does to
+the current one. The scripts read the resolved ref back and fail naming both branches if it is
+not the one asked for. The stub-based suite (`test_upstream_variant.py`) proves the sequence and
+the refusals; the host proof is a run of `deploy-upstream.bash` (the entry to queue once the
+laptop's host agent has the coordinator's go for a full build), then `switch.bash upstream` and
+`switch.bash lts`.
+
 ## The build's memory limit (issue #463)
 
 The first host run was OOM-killed at build step 48 of 851: `rustc` ran in a scope named
@@ -351,6 +389,9 @@ made for the test, and a flatpak stub that plays the repository by its object an
   red); one it cannot close fails the run, naming the step, on its output and in meta-deploy's
   owner steps. `test_install_deferred.py` and `test_build_cycle.py` changed first and seen red
   (the old pass), then green.
+- [x] ✅ **Task 3.16**: Issue #474: `--variant upstream` / `deploy-upstream.bash` builds clean upstream main as
+  `upstream-local` beside `lts-local`; `switch.bash lts|upstream` moves the teams; `test_upstream_variant.py`
+  (11 cases, all red on the earlier include, then green). Host proof is still to run (above).
 - [x] ✅ **Task 3.10**: Issue #543 review: a reopen counts only once each team runs again on
   the installed repository commit (`reopen --commit`, L26, Go tests first and seen red; the
   build-cycle test pins the `--commit` the include passes). The start check takes timeout's

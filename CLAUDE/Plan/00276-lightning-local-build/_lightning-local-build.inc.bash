@@ -17,7 +17,13 @@
 # the repository is pruned to the last three installs, which rollback.bash lists and installs.
 
 readonly llbAppId="org.lightning_matrix.Lightning"
-readonly llbBranch="lts-local"
+# Two builds, each its own flatpak branch beside the other (issue #474): the variant lts is our
+# fork's lts (upstream main plus our commits) on lts-local, the variant upstream is clean
+# upstream main on upstream-local. llb_set_variant picks one; llbBranch and llbLedger follow it.
+readonly llbLtsBranch="lts-local"
+readonly llbUpstreamBranch="upstream-local"
+llbVariant="lts"
+llbBranch="${llbLtsBranch}"
 readonly llbRemote="lightning-local"
 readonly llbBuilderId="org.flatpak.Builder"
 readonly llbFlathubName="flathub"
@@ -33,6 +39,8 @@ llbFixSha="4189a7b32ba35e99047eaa9784f30001f1f92381"
 readonly llbLtsSlug="LongTermSupport/lightning-lts"
 readonly llbCheckoutSlug="LongTermSupport/fedora-desktop"
 readonly llbDefaultRef="lts"
+# Clean upstream main, as the source mirror holds it (llb_fetch_source).
+readonly llbUpstreamRef="refs/upstream/main"
 readonly llbManifestName="org.lightning_matrix.Lightning.yaml"
 # The manifest names its crate list by this file name, beside the manifest.
 readonly llbCrateListName="cargo-sources.json"
@@ -47,7 +55,9 @@ readonly llbBuildDir="${llbWorkDir}/build-dir"
 readonly llbRepoDir="${llbWorkDir}/repo"
 # The installed builds kept in llbRepoDir, oldest first: date, lightning commit, repository
 # commit, tag. Rewritten after each prune to the ones still in the repository.
-readonly llbLedger="${llbWorkDir}/installed-builds.tsv"
+readonly llbLedgerLts="${llbWorkDir}/installed-builds.tsv"
+readonly llbLedgerUpstream="${llbWorkDir}/installed-builds-upstream.tsv"
+llbLedger="${llbLedgerLts}"
 # The teams whose Lightning a run closed for an install, each with its launcher, until they are
 # opened again (teamchat-lightning close and reopen).
 readonly llbClosedRecord="${llbWorkDir}/closed-lightning-teams.tsv"
@@ -109,6 +119,33 @@ llbBuildMemoryMax=""
 llbInstalledIsBuilt=0
 llbReopenRan=0
 llbInstallState=""
+
+# llb_set_variant <lts|upstream> [ref]: which build this run makes. lts takes the ref given or
+# the tip of lts; upstream is always clean upstream main and takes no ref.
+llb_set_variant() {
+    case "$1" in
+        lts)
+            llbVariant="lts"
+            llbBranch="${llbLtsBranch}"
+            llbLedger="${llbLedgerLts}"
+            llbRef="${2:-${llbDefaultRef}}"
+            ;;
+        upstream)
+            if [[ -n "${2:-}" ]]; then
+                llb_fail "[FAIL] --ref and --variant upstream together: the upstream variant is always upstream main"
+                return 1
+            fi
+            llbVariant="upstream"
+            llbBranch="${llbUpstreamBranch}"
+            llbLedger="${llbLedgerUpstream}"
+            llbRef="${llbUpstreamRef}"
+            ;;
+        *)
+            llb_fail "[FAIL] --variant '$1': it is lts or upstream"
+            return 1
+            ;;
+    esac
+}
 
 # The run report is the payload of a plan script (R13): progress to stdout, failures to stderr.
 llb_say() {
@@ -295,7 +332,7 @@ llb_fetch_source() {
 # Nothing is merged here: the ref must already hold upstream main, and the #111 fix.
 llb_verify_commit() {
     local subject
-    if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${llbUpstreamSha}" "${llbSha}"; then
+    if [[ "${llbVariant}" == "lts" ]] && ! git -C "${llbSrcGit}" merge-base --is-ancestor "${llbUpstreamSha}" "${llbSha}"; then
         llb_fail "[FAIL] ${llbLtsSlug} ${llbRef} (${llbSha}) does not contain the latest upstream main ${llbUpstreamSha}." \
             "       Nothing is built: the Lightning seat merges upstream main into lts in ${llbLtsSlug}, then this runs again."
         return 1
@@ -544,6 +581,11 @@ llb_decide_install() {
         llb_say "    ${llbAppId}//${llbBranch} is already built from ${llbSha}"
         return 0
     fi
+    if [[ "${llbVariant}" == "upstream" ]]; then
+        llbInstallState="install"
+        llb_say "    ${llbSha:0:12} (clean upstream main) is not installed: it goes in beside ${llbLtsBranch}, and no running Lightning is closed"
+        return 0
+    fi
     running="$(flatpak ps --columns=application)" || return 1
     if llb_has_line "${running}" "${llbAppId}"; then
         llbInstallState="restart"
@@ -569,11 +611,16 @@ llb_decide_install() {
 # tag failed is tagged by the next run, which finds it current.
 llb_install_legs() {
     plan_deploy_leg "is ${llbSha:0:12} installed, and is Lightning running" llb_decide_install
+    if [[ "${llbVariant}" == "upstream" ]]; then
+        llb_install_upstream_legs
+        return 0
+    fi
     case "${llbInstallState}" in
         current)
             plan_deploy_leg "the installed build's repository commit" llb_read_repo_commit
             plan_deploy_leg "the installed build is tagged in ${llbLtsSlug}" llb_tag_if_untagged
             plan_deploy_leg "keep the last ${llbKeepBuilds} installed builds" llb_keep_builds
+            plan_deploy_leg "${llbLtsBranch} is the branch a bare flatpak run starts" llb_lts_current
             plan_deploy_leg "open again the Lightning teams an earlier run closed" llb_reopen_instances
             llb_say "" "==> LIGHTNING: ${llbSha:0:12} is the installed ${llbBranch} (user installation); nothing to install, no data copy taken"
             return 0
@@ -593,6 +640,7 @@ llb_install_legs() {
     plan_deploy_leg "the build installed now is kept to roll back to" llb_record_previous
     plan_deploy_leg "install ${llbAppId}//${llbBranch} (user)" llb_install
     plan_deploy_leg "verify the installed commit" llb_verify
+    plan_deploy_leg "${llbLtsBranch} is the branch a bare flatpak run starts" llb_lts_current
     plan_deploy_leg "open again the Lightning teams closed for the install" llb_reopen_instances
     plan_deploy_leg "tag ${llbSha:0:12} installed in ${llbLtsSlug}" llb_tag_installed
     plan_deploy_leg "keep the last ${llbKeepBuilds} installed builds" llb_keep_builds
@@ -604,6 +652,60 @@ llb_install_legs() {
         "    data copy taken before this install: ${llbBackupDir:-none, there was no data yet}" \
         "    roll back to a kept build: CLAUDE/Plan/00276-lightning-local-build/rollback.bash" \
         "    remove it: CLAUDE/Plan/00276-lightning-local-build/remove.bash (through meta-deploy)"
+}
+
+# The upstream variant (issue #474): clean upstream main installed as upstream-local beside
+# lts-local. Nothing running is touched: a second branch deploys into its own directory, the app
+# data is not written by an install, so no instance is closed, no data copy is taken and no
+# smoke start is made, and nothing is tagged (the commit is upstream's). A bare flatpak run keeps
+# starting lts-local (llb_lts_current); switch.bash is the one way to move the teams over.
+llb_install_upstream_legs() {
+    llbTag="-"
+    if [[ "${llbInstallState}" == "current" ]]; then
+        plan_deploy_leg "the installed build's repository commit" llb_read_repo_commit
+        plan_deploy_leg "keep the last ${llbKeepBuilds} installed builds" llb_keep_builds
+        plan_deploy_leg "${llbLtsBranch} is the branch a bare flatpak run starts" llb_lts_current
+        llb_say "" "==> LIGHTNING: ${llbSha:0:12} is the installed ${llbBranch} (user installation); nothing to install"
+        return 0
+    fi
+    plan_deploy_leg "export the build to ${llbRepoDir}" llb_export
+    plan_deploy_leg "the overrides of the app reach ${llbBranch}" llb_sync_overrides
+    plan_deploy_leg "the build installed now is kept to roll back to" llb_record_previous
+    plan_deploy_leg "install ${llbAppId}//${llbBranch} (user)" llb_install
+    plan_deploy_leg "verify the installed commit" llb_verify
+    plan_deploy_leg "${llbLtsBranch} is the branch a bare flatpak run starts" llb_lts_current
+    plan_deploy_leg "keep the last ${llbKeepBuilds} installed builds" llb_keep_builds
+    llb_say "" "==> LIGHTNING ${llbSha:0:12} (clean upstream main) INSTALLED AS ${llbBranch} (user installation), beside ${llbLtsBranch}" \
+        "    run it once:     flatpak run --user ${llbAppId}//${llbBranch}   (quit a running Lightning first: both share ${llbDataDir})" \
+        "    move the teams:  CLAUDE/Plan/00276-lightning-local-build/switch.bash upstream   (and 'lts' to come back)" \
+        "    a bare 'flatpak run ${llbAppId}' (the team launchers) still starts ${llbLtsBranch}" \
+        "    reproduce a fault here before raising it upstream; kept builds: ${llbLedger}"
+}
+
+# llb_lts_current: with upstream-local installed too, lts-local stays the branch a bare flatpak
+# run starts, so a deploy never moves the teams to the other build; only switch.bash does.
+# Nothing is called when upstream-local is not installed.
+llb_lts_current() {
+    local refs
+    refs="$(llb_user_app_refs)" || return 1
+    if ! llb_has_line "${refs}" "${llbAppId}/$(uname -m)/${llbUpstreamBranch}" \
+        || ! llb_has_line "${refs}" "${llbAppId}/$(uname -m)/${llbLtsBranch}"; then
+        return 0
+    fi
+    llb_make_current "${llbLtsBranch}"
+}
+
+# llb_make_current <branch>: that branch is the one a bare flatpak run starts, read back from
+# flatpak, which names the ref a bare app id resolves to.
+llb_make_current() {
+    local ref
+    flatpak make-current --user "${llbAppId}" "$1" || return 1
+    ref="$(flatpak info --user --show-ref "${llbAppId}")" || return 1
+    if [[ "${ref}" != "app/${llbAppId}/$(uname -m)/$1" ]]; then
+        llb_fail "[FAIL] flatpak make-current ${llbAppId} $1 ran, and a bare '${llbAppId}' resolves to '${ref}'"
+        return 1
+    fi
+    llb_say "    a bare 'flatpak run ${llbAppId}' starts $1"
 }
 
 # llb_teamchat_lightning <verb> [args...]: teamchat-lightning built from this checkout, whose
@@ -1138,4 +1240,40 @@ llb_uninstall() {
         return 1
     fi
     llb_say "    ${ref} and the ${llbRemote} remote are gone from the user installation"
+}
+
+# llb_switch_close: every running team instance quit and recorded, to be opened again on the
+# branch chosen. Nothing is installed, so a refusal fails with its own step and changes nothing.
+llb_switch_close() {
+    plan_on_cleanup llb_reopen_on_exit || return 1
+    local running
+    if ! llb_teamchat_lightning close --record "${llbClosedRecord}"; then
+        llb_fail "[FAIL] Lightning could not be closed (the line above says why); nothing was switched." \
+            "       Quit every Lightning window, then run switch.bash again."
+        return 1
+    fi
+    running="$(flatpak ps --columns=application)" || return 1
+    if llb_has_line "${running}" "${llbAppId}"; then
+        llb_fail "[FAIL] a Lightning is still running after the team instances were closed; nothing was switched." \
+            "       Quit every Lightning window, then run switch.bash again."
+        return 1
+    fi
+}
+
+# llb_switch_target: llbBranch is installed (the variant's), and its repository commit is read,
+# so the teams are opened again only once they run it.
+llb_switch_target() {
+    local ref
+    ref="${llbAppId}/$(uname -m)/${llbBranch}"
+    if ! llb_has_line "$(llb_user_app_refs)" "${ref}"; then
+        llb_fail "[FAIL] ${ref} is not installed (user). Install it first:" \
+            "       $([[ "${llbVariant}" == "upstream" ]] && echo "CLAUDE/Plan/00276-lightning-local-build/deploy-upstream.bash" || echo "CLAUDE/Plan/00276-lightning-local-build/deploy.bash") (through meta-deploy)"
+        return 1
+    fi
+    llb_read_repo_commit || return 1
+}
+
+# llb_switch_make_current: the chosen branch is the one a bare flatpak run starts.
+llb_switch_make_current() {
+    llb_make_current "${llbBranch}"
 }
