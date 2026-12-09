@@ -17,7 +17,6 @@ github.com/LongTermSupport/lts-agentic-go-kit/fsx
 github.com/LongTermSupport/lts-agentic-go-kit/ghlogin
 github.com/LongTermSupport/lts-agentic-go-kit/gitx
 github.com/LongTermSupport/lts-agentic-go-kit/hostvars
-github.com/LongTermSupport/lts-agentic-go-kit/reexec
 github.com/LongTermSupport/lts-agentic-go-kit/shellword
 github.com/LongTermSupport/lts-agentic-go-kit/stdinread
 github.com/LongTermSupport/lts-agentic-go-kit/sudo
@@ -26,7 +25,6 @@ github.com/LongTermSupport/lts-agentic-go-kit/term
 github.com/LongTermSupport/lts-agentic-go-kit/testkit/fifotest
 github.com/LongTermSupport/lts-agentic-go-kit/testkit/leakcheck
 github.com/LongTermSupport/lts-agentic-go-kit/testkit/procend
-github.com/LongTermSupport/lts-agentic-go-kit/testkit/testchild
 github.com/LongTermSupport/lts-agentic-go-kit/testkit/testconn
 github.com/LongTermSupport/lts-agentic-go-kit/testkit/unitsandbox
 github.com/LongTermSupport/lts-agentic-go-kit/ttyecho
@@ -121,8 +119,6 @@ github.com/clipperhouse/uax29/v2/graphemes
 # github.com/godbus/dbus/v5 v5.2.4
 ## explicit; go 1.20
 github.com/godbus/dbus/v5
-github.com/godbus/dbus/v5/introspect
-github.com/godbus/dbus/v5/prop
 # github.com/lucasb-eyer/go-colorful v1.4.1
 ## explicit; go 1.12
 github.com/lucasb-eyer/go-colorful

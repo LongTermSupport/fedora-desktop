@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.716 — container 2.84.713
+
+- **src-go no longer holds the teamchat tree** (Plan 00270 Task 3.1). `internal/teamchat` and
+  the `teamchat`, `teamchat-admin` and `teamchat-loadgen` commands are deleted; the ccy image
+  builds `teamchat` from the pinned teamchat release, and src-go builds on the teamchat module's
+  published packages. The install play's tests live in `internal/installplay`.
+
 ## 3.124.715 — container 2.84.712
 
 - **src-go moves on to teamchat v0.1.11**, which exports the API Plan 00270's teamchat-tree
