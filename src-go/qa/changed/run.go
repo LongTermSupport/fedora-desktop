@@ -130,6 +130,10 @@ func (s *session) run(ctx context.Context) ExitCode {
 		return ExitCannotRun
 	}
 	if len(files.existing)+len(files.deleted) == 0 {
+		if err := s.emptyDiffError(ctx); err != nil {
+			s.errf("ERROR: %v\n", err)
+			return ExitCannotRun
+		}
 		s.outf("qa-changed: no changed files (%s) — nothing to check.\n", s.describeSource())
 		return ExitOK
 	}

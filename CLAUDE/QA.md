@@ -3702,13 +3702,15 @@ remote-tracking refs the checkout has of the remote, one per protected line
 start is refused until `git fetch`. Moving an existing `ci/` branch is not judged. A `git` that
 cannot list the tips is exit 2.
 
-**Why it exists.** qa.yml's push trigger has a `paths` filter (see
-[push-without-qa-verdict](#push-without-qa-verdict)). For a new branch, GitHub diffs against
-the parent of the deepest commit the push carries. Work is pushed to its own branch after every
-commit, so a `ci/` branch created at that commit carries no commit. GitHub then sees no changed
-file and starts no QA run, and the commit can never move a protected line. Created at the line's
-tip, the branch takes the commit as a fast-forward, which GitHub diffs against that tip, the
-same base diff-mode QA uses. The creating push carries no commit either, so it starts no run.
+**Why it exists.** The first reason is gone: qa.yml's push trigger once had a `paths` filter, so
+a `ci/` branch created at a commit that carried no change started no run. It has none now, and
+every push to `ci/**` starts one. What still holds is the diff base: `qa-ci-scope` bases a `ci/`
+branch on the tip of the protected line it contains and refuses (C6, exit 1) a branch that
+contains no line's tip, so a branch started at a stale base fails its whole CI run. This rule
+refuses the same start at push time, before the run is spent. Checked by use, not by removal:
+a new `ci/` branch started at a F44 tip that had since moved was refused here, and the branch
+then built on the new tip passed `qa-ci-scope`. It is not dead; the rule stays, and only its
+reason changed. Removing it would move the failure from the push to CI.
 
 **How to fix a refusal.** Start the branch at the tip of the line the commit is built on, then
 push the commit to it. The refusal prints both commands with the known tips:
@@ -4241,7 +4243,11 @@ the files explicitly (flags may follow them; `--` ends the flags), `--only IDS` 
 named checks (comma-separated check ids) and no suite, and `--except IDS` every check but those,
 and the suites (`--only A` and `--except A` together plan each check and suite once: CI's parallel
 diff parts). A name that is no check id is a usage error. A git failure or a bad ref is
-exit `2`, never "nothing to check". Exit `0` pass or nothing changed, `1` a check failed, `2` bad
+exit `2`, never "nothing to check". So is an empty default diff (no `--base`) while HEAD holds
+commits a protected line on origin lacks (a commit leaves the tree equal to HEAD, so the work
+just committed diffs to nothing; the error names `--base origin/<line>`), or while no protected
+line of `scripts/branch-policy.toml` exists on origin; a `--base` given on purpose keeps the
+quiet "nothing to check" (issues #561, #583). Exit `0` pass or nothing changed, `1` a check failed, `2` bad
 usage, a needed tool missing, or a gate that could not run (it exited 2 itself; reported as
 `could not run (exit 2)`, and a failed check outranks it). Every selected check runs, in a fixed
 order and one at a time (as in `qa-all.bash`), so one run names everything broken; each has a
