@@ -227,10 +227,10 @@ also	src-go/internal/teamchat/*,src-go/cmd/teamchat*,files/*teamchat*,tasks/*tea
 # own wrapper, Go package or command; its allowlist is its own data and counts as covered.
 also	src-go/qa/seattext/allowed.tsv	seat-number-text	covered
 # The command-class gate (Plan 00286) runs whole when a file it reads changes (a play or task file,
-# the ccy image's Dockerfile) or its own wrapper, Go package or command; its class table is its own
-# data and counts as covered.
-also	src-go/command-classes.tsv	command-class	covered
-also	playbooks/*,tasks/*,files/var/local/claude-yolo/Dockerfile,scripts/qa-command-class.bash,src-go/qa/commandclass/*,src-go/qa/cmd/qa-command-class/*,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/rootpath/*,src-go/qa/internal/cmdmain/*	command-class	-
+# the ccy image's Dockerfile, a runtime column's linker) or its own wrapper, Go package or command;
+# its class table and npm command list are its own data and count as covered.
+also	src-go/command-classes.tsv,src-go/command-classes-npm.tsv	command-class	covered
+also	playbooks/*,tasks/*,files/var/local/claude-yolo/Dockerfile,files/var/local/claude-yolo/entrypoint.sh,src-go/internal/ccystart/ccystart.go,scripts/qa-command-class.bash,src-go/qa/commandclass/*,src-go/qa/cmd/qa-command-class/*,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/rootpath/*,src-go/qa/internal/cmdmain/*	command-class	-
 also	docs/*.md,src-go/*usage.txt,src-go/*help.txt,files/var/local/claude-yolo/*,files/var/local/claude-code/*,scripts/qa-seat-text.bash,src-go/qa/seattext/*,src-go/qa/cmd/qa-seat-text/*,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/cmdmain/*	seat-number-text	-
 # The ccy-version-bump check (issue #428, SPEC-qa-changed B68) judges the change from the base by
 # the pre-commit hook's ccy version gates, so CI holds them where no hook ran. It runs when a file

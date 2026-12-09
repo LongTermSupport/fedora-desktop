@@ -128,7 +128,10 @@ to run `ccy-network-policy where`.
   - `go_command_dest`;
   - `copy`, `template`, `get_url`, `unarchive` and `file: state: link` tasks into a PATH
     directory, with the file's and the task's `vars` and literal loops resolved;
-  - Dockerfile `COPY`, `install`, redirects, `ln -s` and `tar -C` into a PATH directory.
+  - Dockerfile `COPY`, `install`, redirects, `ln -s` and `tar -C` into a PATH directory, with
+    a `for` loop over literal words expanded;
+  - Dockerfile global npm installs, whose commands `src-go/command-classes-npm.tsv` declares
+    per package (an installed package with no line, or a line nothing installs, fails).
 
   It fails when an install is missing from the table, when a row names no install found, and
   when a MACHINE row installs onto PATH under a name without `_<family>-`. A name it cannot
@@ -137,8 +140,8 @@ to run `ccy-network-policy where`.
   in the `COVERAGE` line and left to Task 3.2. `shell:` and `command:` tasks are not read
   (the v1 `agent-bus-install` links that way and goes with Plan 00282); the `COVERAGE` line
   says so. Names linked at run time by programs (`ccystart`'s `pingbus` and `teamchat` links,
-  `entrypoint.sh`'s `ccy-claude`) are rows the gate cannot discover. The table marks them, and
-  Task 3.2 checks them. The gate prints `COVERAGE: n of m` rows matched to an install it found.
+  `entrypoint.sh`'s `ccy-claude`) are rows the gate cannot discover. The table marks them with
+  the linking file, and the gate checks that file holds the row's path. The gate prints `COVERAGE: n of m` rows matched to an install it found.
   Whether a command is "only called by programs" cannot be decided mechanically, so a person
   declares it. The gate makes that declaration mandatory and holds the name to it.
 
@@ -301,6 +304,12 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` as a `changed-p
 - [ ] 🔄 **Task 3.2**: `triage.bash`, run after each deploy, lists the real PATH directories
   on the host and in a fresh ccy container. It diffs them against the table, and proves that
   no old name is left once its window closes.
+  The image leg's open questions are decided (`subagent-reports/261209-image-leg-policy.md`):
+  npm installs, the agent-browser loop and the runtime rows are now the gate's. The image leg
+  subtracts what the base image shipped unchanged, by a manifest the image build writes
+  (`/opt/claude-yolo/base-path.manifest`), and fails without it. The manifest's RUN is a
+  request to lts-agentic-ccy, which builds the image; until a release writes it, the image
+  leg fails by design.
   Written: `triage.bash` over `path_probe.py` (tests `test_path_probe.py`), queued in
   `meta-deploy.list` after changed-plays. Its image half was tried in a ccy container of the
   image before the rename: it named `/usr/local/bin/ccy-start-claude` as an old name past its

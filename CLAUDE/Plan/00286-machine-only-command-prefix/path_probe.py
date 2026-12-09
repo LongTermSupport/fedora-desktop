@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Plan 00286 Task 3.2: the real PATH directories against src-go/command-classes.tsv.
 
-  path_probe.py list --owner rpm|dpkg [--out FILE] [DIR...]
+  path_probe.py list --owner rpm|dpkg [--base-manifest FILE] [--out FILE] [DIR...]
       every regular file (a link to one included) in each DIR, once per real directory, with
-      whether the system package manager owns it: path<TAB>owned|unowned, one per line.
+      whether the system package manager owns it: path<TAB>owned|unowned, one per line. With
+      --base-manifest, a file the manifest lists and that is unchanged (same sha256, or a link
+      to the same target) is `base` instead; a missing or malformed manifest is exit 2.
   path_probe.py image --engine ENGINE --image IMAGE --out FILE
       the same listing taken in a fresh container of IMAGE (--rm, no network): this file is
-      handed to the container's python3 on stdin, so nothing is mounted.
+      handed to the container's python3 on stdin, so nothing is mounted. The image's own base
+      manifest (BASE_MANIFEST, written by its build before anything is installed) is required.
   path_probe.py judge --side host|image --table FILE [--home DIR] --listing FILE --report FILE
       appends the comparison to the report. Exit 1 when an old (unprefixed) name of a renamed
       MACHINE command is still on PATH and the table holds no forwarding-shim row for it (its
@@ -18,6 +21,7 @@ Exit codes: 0 judged clean, 1 an old name past its window, 2 could not establish
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import subprocess
 import sys
@@ -34,6 +38,7 @@ CHUNK = 400
 class Entry:
     path: str
     owned: bool
+    base: bool = False
 
 
 @dataclass(frozen=True)
@@ -186,17 +191,67 @@ def take_listing(owner: str, dirs: list[str]) -> list[Entry]:
 
 
 def format_listing(entries: list[Entry]) -> str:
-    return "".join(f"{e.path}\t{'owned' if e.owned else 'unowned'}\n" for e in entries)
+    return "".join(f"{e.path}\t{'base' if e.base else 'owned' if e.owned else 'unowned'}\n" for e in entries)
 
 
 def read_listing(text: str) -> list[Entry]:
     entries = []
     for number, line in enumerate(text.splitlines(), 1):
         path, _, state = line.partition("\t")
-        if state not in ("owned", "unowned") or not path.startswith("/"):
+        if state not in ("owned", "unowned", "base") or not path.startswith("/"):
             raise ValueError(f"listing line {number}: {line!r}")
-        entries.append(Entry(path=path, owned=state == "owned"))
+        entries.append(Entry(path=path, owned=state == "owned", base=state == "base"))
     return entries
+
+
+BASE_MANIFEST = "/opt/claude-yolo/base-path.manifest"
+MANIFEST_KINDS = ("file", "link")
+
+
+def read_manifest(text: str) -> dict[str, tuple[str, str]]:
+    """path -> (kind, value): `file` with its sha256, or `link` with its target. # is a comment."""
+    manifest = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line or line.startswith("#"):
+            continue
+        cols = line.split("\t")
+        if len(cols) != 3 or cols[1] not in MANIFEST_KINDS or not cols[0].startswith("/") or not cols[2]:
+            raise ValueError(f"base manifest line {number}: {line!r}")
+        manifest[cols[0]] = (cols[1], cols[2])
+    if not manifest:
+        raise ValueError("the base manifest lists no file")
+    return manifest
+
+
+def load_manifest(path: str) -> dict[str, tuple[str, str]]:
+    try:
+        text = Path(path).read_text()
+    except FileNotFoundError:
+        raise RuntimeError(
+            f"no base-image manifest at {path}: the image's build must write it before it installs "
+            "anything (Plan 00286 Task 3.2, a request to lts-agentic-ccy); rebuild from a ccy release "
+            "that does") from None
+    return read_manifest(text)
+
+
+def unchanged(path: str, kind: str, value: str) -> bool:
+    """Whether `path` is still what the base image shipped: the same link target, or content."""
+    if kind == "link":
+        return os.path.islink(path) and os.readlink(path) == value
+    if os.path.islink(path):
+        return False
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest() == value
+
+
+def mark_base(entries: list[Entry], manifest: dict[str, tuple[str, str]]) -> list[Entry]:
+    """Each entry the base image shipped and nothing since changed, marked `base`."""
+    return [Entry(path=e.path, owned=e.owned, base=True)
+            if e.path in manifest and unchanged(e.path, *manifest[e.path]) else e
+            for e in entries]
 
 
 def render(side: str, result: Result) -> str:
@@ -220,6 +275,7 @@ def main(argv: list[str]) -> int:
     lst = sub.add_parser("list")
     lst.add_argument("--owner", choices=["rpm", "dpkg"], required=True)
     lst.add_argument("--out")
+    lst.add_argument("--base-manifest", help="mark the unchanged files this manifest lists as base")
     lst.add_argument("dirs", nargs="*", help="default: the host's PATH directories")
     img = sub.add_parser("image")
     img.add_argument("--engine", required=True)
@@ -233,7 +289,10 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     try:
         if args.verb == "list":
-            text = format_listing(take_listing(args.owner, args.dirs or HOST_DIRS))
+            entries = take_listing(args.owner, args.dirs or HOST_DIRS)
+            if args.base_manifest:
+                entries = mark_base(entries, load_manifest(args.base_manifest))
+            text = format_listing(entries)
             if args.out:
                 Path(args.out).write_text(text)
             else:
@@ -242,7 +301,7 @@ def main(argv: list[str]) -> int:
         if args.verb == "image":
             done = subprocess.run(
                 [args.engine, "run", "--rm", "-i", "--pull=never", "--network=none", "--entrypoint", "python3",
-                 args.image, "-", "list", "--owner", "dpkg", *IMAGE_DIRS],
+                 args.image, "-", "list", "--owner", "dpkg", "--base-manifest", BASE_MANIFEST, *IMAGE_DIRS],
                 input=Path(__file__).read_text(), capture_output=True, text=True, check=False)
             if done.returncode != 0:
                 print(f"path_probe: {args.engine} run of {args.image} exited {done.returncode}: {done.stderr.strip()}",
@@ -252,9 +311,14 @@ def main(argv: list[str]) -> int:
             Path(args.out).write_text(done.stdout)
             return 0
         rows = parse_table(Path(args.table).read_text(), args.home)
-        result = judge(rows, args.side, read_listing(Path(args.listing).read_text()))
+        entries = read_listing(Path(args.listing).read_text())
+        result = judge(rows, args.side, entries)
+        base = {e.path for e in entries if e.base}
+        result.unclassified = [p for p in result.unclassified if p not in base]
         with Path(args.report).open("a") as report:
             report.write(render(args.side, result))
+            if args.side == "image":
+                report.write(f"\n### shipped by the base image and unchanged (its manifest), subtracted: {len(base)}\n")
         print(f"{args.side}: {len(result.findings)} old name(s) past their window, "
               f"{len(result.unclassified)} unclassified, {len(result.absent)} row(s) absent", file=sys.stderr)
         return 1 if result.findings else 0

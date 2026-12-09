@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -76,7 +77,8 @@ func CheckRuntime(fsys fs.FS, rows []Row) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("the runtime column of %s: %w", r.Path, err)
 		}
-		if linked := runtimeLink(r.Path); !strings.Contains(string(body), linked) {
+		linked := runtimeLink(r.Path)
+		if !regexp.MustCompile(regexp.QuoteMeta(linked) + `(?:[^A-Za-z0-9_.-]|$)`).Match(body) {
 			findings = append(findings, fmt.Sprintf(
 				"%s: the runtime column names %s, which does not link %s; name the program that does, or remove the row (%s line %d)",
 				r.Path, r.Runtime, linked, TablePath, r.Line))
@@ -86,31 +88,33 @@ func CheckRuntime(fsys fs.FS, rows []Row) ([]string, error) {
 }
 
 // runtimeLink is the text a linking program holds for a row: the path without its image: mark,
-// and a home row's path from the home on (/.local/bin/name).
+// and a home row's path from the home on (/.local/bin/name). It must end where a name ends, so
+// /usr/local/bin/x-renamed does not link /usr/local/bin/x.
 func runtimeLink(p string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(p, ImagePrefix), string(homeMark))
 }
 
 // Gate runs every check over the tree at fsys: the installs the plays and the Dockerfile make,
 // the commands the npm table declares for the Dockerfile's global npm installs, and the runtime
-// columns. The npm table is optional only while the Dockerfile installs no npm package.
-func Gate(fsys fs.FS, rows []Row) (Result, int, error) {
+// columns. It returns the verdict and every install it judged. The npm table may be absent only
+// while the Dockerfile installs no npm package (each one is a finding without it).
+func Gate(fsys fs.FS, rows []Row) (Result, []Install, error) {
 	installs, err := Discover(fsys)
 	if err != nil {
-		return Result{}, 0, err
+		return Result{}, nil, err
 	}
 	pkgs, err := DiscoverNpm(fsys)
 	if err != nil {
-		return Result{}, 0, err
+		return Result{}, nil, err
 	}
 	var lines []NpmLine
 	switch body, err := fs.ReadFile(fsys, NpmTablePath); {
 	case errors.Is(err, fs.ErrNotExist):
 	case err != nil:
-		return Result{}, 0, err
+		return Result{}, nil, err
 	default:
 		if lines, err = ParseNpm(string(body)); err != nil {
-			return Result{}, 0, err
+			return Result{}, nil, err
 		}
 	}
 	npmInstalls, findings := CheckNpm(lines, pkgs)
@@ -118,10 +122,10 @@ func Gate(fsys fs.FS, rows []Row) (Result, int, error) {
 	res := Check(rows, installs)
 	runtime, err := CheckRuntime(fsys, rows)
 	if err != nil {
-		return Result{}, 0, err
+		return Result{}, nil, err
 	}
 	res.Findings = append(append(findings, res.Findings...), runtime...)
-	return res, len(installs) - res.Unplaced, nil
+	return res, installs, nil
 }
 
 // mergeInstalls adds the installs of more not already in installs, by path, sorted.

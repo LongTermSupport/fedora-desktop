@@ -83,11 +83,12 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 		errOut.Line("ERROR: qa-command-class: " + err.Error())
 		return ExitCannotRun
 	}
-	res, placed, err := Gate(env.DirFS(root), rows)
+	res, installs, err := Gate(env.DirFS(root), rows)
 	if err != nil {
 		errOut.Line("ERROR: qa-command-class: cannot read the installs: " + err.Error())
 		return ExitCannotRun
 	}
+	placed := len(installs) - res.Unplaced
 	coverage := fmt.Sprintf("COVERAGE: %d of %d rows matched to an install found (%d linked at run time, each checked against its linker); "+
 		"%d dest(s) in a templated directory not judged; shell and command tasks are not read; "+
 		"npm -g packages are read with the commands %s declares; pip and pipx installs are not read",
