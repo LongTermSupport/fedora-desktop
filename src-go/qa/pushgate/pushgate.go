@@ -171,21 +171,8 @@ func judge(ctx context.Context, args []string, env Env, out, errOut *emit.Emitte
 	g := &gate{env: env, errOut: errOut, remote: args[0], url: args[len(args)-1]}
 	judged := 0
 	for _, ref := range refs {
-		if err := g.ciBranchStart(ctx, ref); err != nil {
-			if c, ok := errors.AsType[*ciStartRefusal](err); ok {
-				g.ciStartRefused(c)
-				return ExitRefused
-			}
-			errOut.Line("ERROR: qa-push-gate: " + ref.RemoteRef + ": " + err.Error())
-			return ExitCannotRun
-		}
-		if err := g.unsignedCommits(ctx, ref); err != nil {
-			if u, ok := errors.AsType[*unsignedRefusal](err); ok {
-				g.unsignedRefused(u)
-				return ExitRefused
-			}
-			errOut.Line("ERROR: qa-push-gate: " + ref.RemoteRef + ": " + err.Error())
-			return ExitCannotRun
+		if code, stop := g.judgeShape(ctx, ref); stop {
+			return code
 		}
 		branch, passed, err := g.judgeRef(ctx, ref)
 		if refused, ok := errors.AsType[*refusal](err); ok {
@@ -205,6 +192,29 @@ func judge(ctx context.Context, args []string, env Env, out, errOut *emit.Emitte
 		out.Line("✓ qa-push-gate: no protected branch moves")
 	}
 	return ExitOK
+}
+
+// judgeShape runs the checks that need no CI verdict: where a new ci/ branch starts and whether
+// the commits it takes are signed. stop is true when the push is refused or cannot be judged, and
+// code is then its exit code.
+func (g *gate) judgeShape(ctx context.Context, ref prepush.Ref) (code ExitCode, stop bool) {
+	err := g.ciBranchStart(ctx, ref)
+	if c, ok := errors.AsType[*ciStartRefusal](err); ok {
+		g.ciStartRefused(c)
+		return ExitRefused, true
+	}
+	if err == nil {
+		err = g.unsignedCommits(ctx, ref)
+		if u, ok := errors.AsType[*unsignedRefusal](err); ok {
+			g.unsignedRefused(u)
+			return ExitRefused, true
+		}
+	}
+	if err != nil {
+		g.errOut.Line("ERROR: qa-push-gate: " + ref.RemoteRef + ": " + err.Error())
+		return ExitCannotRun, true
+	}
+	return ExitOK, false
 }
 
 func (g *gate) refused(errOut *emit.Emitter, ref prepush.Ref, branch, msg string) {
