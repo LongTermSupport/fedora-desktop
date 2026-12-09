@@ -105,6 +105,7 @@
           - htop
           - btop
           - python3-libdnf5
+          - dnf5-plugins   # dnf needs-restarting, which update-only's reboot verdict asks
           - multitail
           - figlet
           - p7zip
@@ -406,12 +407,26 @@
         owner: root
         group: root
 
+    # The same update steps with no shutdown or reboot at the end, for a desktop that must stay
+    # up overnight (issue #600): a Go binary (src-go/cmd/update-only) that prints one
+    # REBOOT-NEEDED line. Root-owned, as the script above is, because the sudoers rule below
+    # lets the user run exactly this path as root.
+    - name: Build and Install the update-only Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: update-only
+        go_command_dest: /usr/local/bin/update-only
+        go_command_mode: "0755"
+        go_command_owner: root
+
     # Plan 00231: run bare, the script hands itself to sudo by its installed path. This lets
     # the desktop user, and only that user, through without a password, for the argument
     # lists its parser accepts and nothing else. Every profile and audience by default: on a
     # consumer install it is the one way that account reaches the update and the power action.
     # shutdown_with_update_sudoers: false is for managed VMs whose policy forbids any permanent
     # NOPASSWD rule; the rule is then removed and the script asks for the sudo password.
+    # update-only (issue #600) shares the rule but never prompts: it hands itself to sudo -n,
+    # so with the rule removed it stops with sudo's own message.
     - name: Let the desktop user run shutdown-with-update without a password (a scoped sudoers rule)
       ansible.builtin.template:
         src: "{{ root_dir }}/files/etc/sudoers.d/fedora-desktop-shutdown-with-update.j2"

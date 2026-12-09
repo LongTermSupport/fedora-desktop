@@ -141,6 +141,12 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   `_wsi-resolve-model`) stay bash and Python and run from the binary's directory. Its batch
   limit's one home is `limit.go` (`scripts/qa-stt-limits.bash`); `scripts/test-wsi-stop-grace.bash`
   builds and drives the binary end to end.
+- `internal/sysupdate/` — the `update-only` command (issue #600): the update steps of
+  `shutdown-with-update` (firmware, dnf, Flatpak, pipx, rustup, then the akmods wait) as one
+  ordered `Run`, and `Verdict`, whether a reboot is needed (a newer installed kernel, or
+  `dnf needs-restarting -r`). `update-only` prints one `REBOOT-NEEDED` line and never shuts down
+  or reboots; installed root-owned at `/usr/local/bin/update-only` by `play-basic-configs.yml`,
+  and run through the sudoers rule that admits that path with no arguments.
 - `internal/open/` — the `open` command (spec `SPEC-open.md`, E1-E31): a target's type
   (`mimetype`, `xdg-mime`, `file`), the desktop apps `gio mime` names, found in the XDG
   application directories, and the terminal handlers as a table of argv (an optional pager fed
@@ -407,7 +413,7 @@ the record the play writes at `/var/local/claude-yolo/checkout` and refuse to ru
 `play-vm-test-lab.yml` for `vmtest`, `play-ftp-camera.yml` for `ftp-camera`,
 `play-image-watermarking.yml` for `watermark`, `play-speech-to-text.yml` for `wsi` and
 `play-cli-tools.yml` for `open`, `convert` and `reclaim`, `play-podman.yml` for `container-images`, `play-nordvpn-openvpn.yml` for `nord`, `play-rclone.yml` for `rclone-cache-status` and `rclone-tail`,
-`play-basic-configs.yml` for `_git-fetch-age` and the `ssh-with-key` family, and `play-git-configure-and-tools.yml` for
+`play-basic-configs.yml` for `_git-fetch-age`, `update-only` (root-owned, the update steps with no shutdown, issue #600) and the `ssh-with-key` family, and `play-git-configure-and-tools.yml` for
 `_git-prompt-fetch`, and `play-agent-bus.yml` (into the member kit, which LXC members copy) for
 `pingbus-status-line`, built with `go_command_static: true` (`CGO_ENABLED=0`) because it runs in other distributions
 (each imports `play-golang.yml` too); `watermark`, `_git-fetch-age` and
