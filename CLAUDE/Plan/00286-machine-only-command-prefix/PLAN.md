@@ -323,6 +323,14 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` as a `changed-p
   `meta-deploy.list` after changed-plays. Its image half was tried in a ccy container of the
   image before the rename: it named `/usr/local/bin/ccy-start-claude` as an old name past its
   window, as it should for that image. Done after its first clean host run.
+  First host run (F44 61327f4d5): both host legs failed, `rpm -qf exited 147`, because the
+  probe read rpm's exit status (the count of unowned arguments, capped at 254) as a 0-or-1 code.
+  Fixed under Defence Before Fix: rule `exit-count-read-as-code` (`.semgrep/exit-count.yml`,
+  gate `scripts/qa-exit-count.bash`, blocking), then `path_probe.py` reads ownership from
+  rpm's and dpkg's output in the C locale and accepts the status only as the count that output
+  shows; a row with a run-time linker is reported apart from the absent rows. The image leg's
+  findings and the questions they leave are in `subagent-reports/task-3.2-probe-fix.md`.
+  Waiting on a host rerun through `meta-deploy.bash`.
 - [ ] ⬜ **Task 3.3**: In the release after the renames, remove each forwarding shim (the class
   table's "forwarding shim" rows) with an absent-state task, and drop its row.
 

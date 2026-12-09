@@ -11,11 +11,12 @@ import (
 var ErrNotPlaced = errors.New("proto: the own post cannot be placed in the question index")
 
 // PlacedThread is an own thread post of the coordinator, placed provisionally: a post in
-// question N's thread (Close when it closes it) replying to ReplyTo, or, with N 0, a plain reply
-// to the human post ReplyTo (A 10.3).
+// question N's thread (Close when it closes it, Reopen when it puts it back to open) replying to
+// ReplyTo, or, with N 0, a plain reply to the human post ReplyTo (A 10.3).
 type PlacedThread struct {
 	N       int64
 	Close   bool
+	Reopen  bool
 	ReplyTo string
 }
 
@@ -41,7 +42,7 @@ func (p provisional) echoes(c Content) bool {
 		return c.Key == KeyQuestion && c.Question.N == p.q.N
 	}
 	t := c.Thread
-	return c.Key == KeyThread && t.N == p.thread.N && t.Close == p.thread.Close &&
+	return c.Key == KeyThread && t.N == p.thread.N && t.Close == p.thread.Close && t.Reopen == p.thread.Reopen &&
 		(t.N != 0 || c.Relation.InReplyTo == p.thread.ReplyTo)
 }
 
@@ -128,7 +129,7 @@ func (x *QuestionIndex) overlay(q IndexedQuestion) IndexedQuestion {
 		if p.isQuestion || p.thread.N != q.N {
 			continue
 		}
-		q.Closed = q.Closed || p.thread.Close
+		q.Closed = (q.Closed || p.thread.Close) && !p.thread.Reopen
 		x.answerThrough(&q, p.thread.ReplyTo)
 	}
 	return q

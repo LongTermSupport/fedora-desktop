@@ -27,14 +27,18 @@ import (
 type Hook struct {
 	Event string
 	Arg   string
+	// Matcher is the tools the hook runs for, when the event is one that has them; "" names none.
+	Matcher string
 }
 
-// Hooks are the plugin's hooks (B 2.8), and nothing else.
+// Hooks are the plugin's hooks (B 2.8), and nothing else. PreToolUse is the sub-agent guard
+// (Plan 00005): it runs for the tools that can speak for the seat or start a further sub-agent.
 var Hooks = []Hook{
-	{"SessionStart", "session-start"},
-	{"UserPromptSubmit", "user-prompt-submit"},
-	{"Stop", "stop"},
-	{"SessionEnd", "session-end"},
+	{Event: "SessionStart", Arg: "session-start"},
+	{Event: "UserPromptSubmit", Arg: "user-prompt-submit"},
+	{Event: "Stop", Arg: "stop"},
+	{Event: "SessionEnd", Arg: "session-end"},
+	{Event: "PreToolUse", Arg: "pre-tool-use", Matcher: "Bash|Agent|Task"},
 }
 
 // StatusLineRefresh is the status line's refreshInterval in seconds (B 2.9): below the 30 s
@@ -52,12 +56,19 @@ var skill []byte
 //go:embed coordinator.txt
 var coordinatorSkill []byte
 
+// liaisonSkill is the liaison's procedure, the plugin's third skill; only the SessionStart frame
+// of a liaison seat names it.
+//
+//go:embed liaison.txt
+var liaisonSkill []byte
+
 // skillDir is the skill's directory in the plugin: Claude Code names a plugin's skill
 // <plugin>:<directory>, so this makes it paths.SkillName; coordinatorSkillDir makes
-// paths.CoordinatorSkillName.
+// paths.CoordinatorSkillName; liaisonSkillDir makes paths.LiaisonSkillName.
 const (
 	skillDir            = "skills/" + paths.Product
 	coordinatorSkillDir = "skills/coordinator"
+	liaisonSkillDir     = "skills/liaison"
 )
 
 // Skill is the path of kit's SKILL.md.
@@ -66,6 +77,11 @@ func Skill(kit paths.Kit) string { return kit.PluginDir() + "/" + skillDir + "/S
 // CoordinatorSkill is the path of kit's coordinator SKILL.md.
 func CoordinatorSkill(kit paths.Kit) string {
 	return kit.PluginDir() + "/" + coordinatorSkillDir + "/SKILL.md"
+}
+
+// LiaisonSkill is the path of kit's liaison SKILL.md.
+func LiaisonSkill(kit paths.Kit) string {
+	return kit.PluginDir() + "/" + liaisonSkillDir + "/SKILL.md"
 }
 
 // maxBinary caps the binary read into the kit.
@@ -130,6 +146,8 @@ func entries(kit paths.Kit, binary io.Reader) []entry {
 		{plugin + "/" + skillDir + "/SKILL.md", fileMode, bytes.NewReader(skill), maxDocument},
 		{plugin + "/" + coordinatorSkillDir, dirMode, nil, 0},
 		{plugin + "/" + coordinatorSkillDir + "/SKILL.md", fileMode, bytes.NewReader(coordinatorSkill), maxDocument},
+		{plugin + "/" + liaisonSkillDir, dirMode, nil, 0},
+		{plugin + "/" + liaisonSkillDir + "/SKILL.md", fileMode, bytes.NewReader(liaisonSkill), maxDocument},
 	}
 }
 
@@ -189,7 +207,11 @@ func manifest() proto.Value {
 func hooks(kit paths.Kit) proto.Value {
 	events := make([]proto.Member, len(Hooks))
 	for i, h := range Hooks {
-		events[i] = proto.M(h.Event, proto.Arr(proto.Obj(proto.M("hooks", proto.Arr(command(kit, "hook "+h.Arg))))))
+		entry := []proto.Member{proto.M("hooks", proto.Arr(command(kit, "hook "+h.Arg)))}
+		if h.Matcher != "" {
+			entry = append([]proto.Member{proto.M("matcher", proto.Str(h.Matcher))}, entry...)
+		}
+		events[i] = proto.M(h.Event, proto.Arr(proto.Obj(entry...)))
 	}
 	return proto.Obj(proto.M("hooks", proto.Obj(events...)))
 }

@@ -34,6 +34,9 @@
 #                                  ./run.bash --changed --yes, in playbook-main.yml order,
 #                                  stopping at the first failure; the other plays with no
 #                                  record (NEVER, UNJUDGED) are named and never run
+#   changed-plays-<why>            the same, again, further down: every entry's name must be
+#                                  unique (--only takes the name), so a second changed-plays
+#                                  is named for why it runs there. A repeated line is refused
 #
 # changed-plays runs WHERE IT STANDS in the list, like every other entry, and decides which
 # plays it runs when it starts, so the entries above it have already run (a play an entry
@@ -52,20 +55,21 @@
 # that is not an entry is a fatal error naming its line number.
 
 # Plan 00270 Task 4.3: expected to pick up play-claude-yolo.yml, which moves ccy to the pinned
-# ccy release v0.1.14 (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
+# ccy release v0.1.17 (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
 # ccy-sessions, ccy-teams, _ccy-token-usable and _ccy-network-policy are downloaded against their
 # pinned sha256 instead of built (the old ccy-token-usable and ccy-network-policy copies are removed), and the bash launcher, its libs (the one-key agent
 # ssh_agent_filter.py among them), the cc files and the image's build context come from the
-# release tarball; the image is rebuilt from the release's commit (container 2.84.711), its
+# release tarball, the bash launcher laid down before the image build and any lib/ file the release
+# does not carry removed; the image is rebuilt from the release's commit (container 2.84.720), its
 # teamchat member kit the release's teamchat v0.1.9 binary, plugin and settings.json (modes
 # 755/644, none group- or other-writable).
 # play-claude-code-consumer.yml rebuilds ccc held to the release launcher's required container
-# version, 2.84.711. container-images is rebuilt (play-podman.yml and the image build), and the
-# build's prune then counts project images a 3.x ccy built as older than release 0.1.14: those no
+# version, 2.84.720. container-images is rebuilt (play-podman.yml and the image build), and the
+# build's prune then counts project images a 3.x ccy built as older than release 0.1.17: those no
 # container uses are removed, each named on stderr. It also picks up play-podfreeze.yml and
 # play-lxcfreeze.yml where they have run, which install those two tools from the same release.
 # Report each PLAY RECAP, whether the image build passed, the `removed tag` lines of the prune,
-# what `ccy --version` and `ccy -v` print afterwards (v0.1.14; ccy version 0.1.14 and a Hash), and
+# what `ccy --version` and `ccy -v` print afterwards (v0.1.17; ccy version 0.1.17 and a Hash), and
 # whether `ccc --version` runs.
 changed-plays
 
@@ -102,6 +106,18 @@ playbooks/imports/optional/common/play-clean-paste.yml
 # up when next opened. Report the PLAY RECAP line.
 playbooks/imports/optional/common/play-teamchat-element.yml --tags teamchat-lightning
 
+# Plan 00282 Task 1.2 acceptance (no prompt beyond the run's one sudo priming), its own entry: the
+# whole teamchat (v2) Element and Lightning play, where the entry above runs only the Lightning
+# part. RUN ONLY on a desktop whose host_vars lists teamchat_element_teams (the play fails
+# without one). It trusts each v2 team's CA in Element and in Lightning, installs Element, builds
+# and places the teamchat-lightning command, and installs the watchdog, memory-cap and
+# notification units under their teamchat-* names. Nothing of v1 is touched: the v1 play and its
+# agent-bus-* units stay as they are (the owner's deactivate-not-remove rule). No running window
+# is closed. Report the PLAY RECAP line, then whether a v2 team opens in Element and in Lightning
+# without a certificate warning and whether `systemctl --user status teamchat-lightning-watch`
+# shows the unit loaded.
+playbooks/imports/optional/common/play-teamchat-element.yml
+
 # Plan 00254 Task 5.5 (read-only, no sudo), after the entry above: the acceptance now also checks
 # that the settings preset file every Lightning launcher names is on disk (run 22 passed without
 # that check, so the preset's placement is the one thing it never proved). Checks each lightning
@@ -109,6 +125,17 @@ playbooks/imports/optional/common/play-teamchat-element.yml --tags teamchat-ligh
 # opens in Lightning. Report its verdict line; the window and the one-time sign-in are for the
 # owner to see.
 00254-lightning-default-team-client/acceptance.bash
+
+# Plan 00270 Task 3.3 (sudo, no prompt beyond the run's one sudo priming): the teamchat release
+# pin moves to v0.1.14 (files/usr/local/share/teamchat/teamchat-release.pin; the host runs
+# v0.1.4 today). The member part only: it downloads teamchat and teamchat-admin for this
+# machine's architecture, refuses each unless its sha256 is the pinned one, places them at the
+# homes named by the release's source digest, then swaps /usr/local/sbin/teamchat-admin, the
+# kit's current link and /usr/local/bin/teamchat. It declares no team and applies none (the
+# teams part is not run). RUN ONLY on a host that has teamchat_owner_group in its host_vars (the
+# play fails without it). Report the PLAY RECAP line, then what `teamchat version` prints: its
+# digest should be 936303d351a054d7036c40b61d975c85c133ed19.
+playbooks/imports/play-teamchat.yml --tags member
 
 # Plan 00286 (sudo, no prompt beyond its priming): changed-plays is expected to pick up
 # play-claude-yolo.yml (ccy 3.125.0, container 2.84.711). The launcher's token check and
@@ -128,7 +155,7 @@ playbooks/imports/optional/common/play-teamchat-element.yml --tags teamchat-ligh
 # Report the PLAY RECAP lines. Expected: `ccy-<Tab>` no longer offers ccy-token-usable, a
 # new ccy session starts (the image rebuilds at its first launch), a new terminal's prompt
 # and Ctrl+R work as before, and Ctrl+Alt+V still cleans and pastes.
-changed-plays
+changed-plays-fd-helper-names
 
 # Plan 00286 Task 3.2 (read-only, no sudo, no prompt), after changed-plays: lists the host's
 # PATH directories (rpm ownership) and diffs them against src-go/command-classes.tsv (the host

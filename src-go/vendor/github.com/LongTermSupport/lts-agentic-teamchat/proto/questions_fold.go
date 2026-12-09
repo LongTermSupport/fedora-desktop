@@ -276,6 +276,9 @@ func (x *QuestionIndex) threadPost(v Verdict) foldResult {
 		q.Closed, q.WaitingMs = true, 0
 		x.trim(true, MaxClosedQuestions)
 	}
+	if t.Reopen && q.Closed {
+		q.Closed = false
+	}
 	return counted
 }
 

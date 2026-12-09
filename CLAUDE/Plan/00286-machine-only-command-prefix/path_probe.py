@@ -48,6 +48,7 @@ class Row:
     family: str
     exempt: str
     side: str
+    runtime: str = "-"
 
 
 @dataclass
@@ -58,6 +59,7 @@ class Result:
     unclassified: list[str] = field(default_factory=list)
     absent: list[str] = field(default_factory=list)
     templated: list[str] = field(default_factory=list)
+    runtime: list[str] = field(default_factory=list)
 
 
 def parse_table(text: str, home: str) -> list[Row]:
@@ -68,13 +70,13 @@ def parse_table(text: str, home: str) -> list[Row]:
         cols = line.split("\t")
         if len(cols) != 5:
             raise ValueError(f"table line {number}: {len(cols)} columns, want 5")
-        path, klass, family, exempt, _runtime = cols
+        path, klass, family, exempt, runtime = cols
         side = "host"
         if path.startswith(IMAGE_PREFIX):
             side, path = "image", path[len(IMAGE_PREFIX):]
         elif path.startswith("~/"):
             path = home.rstrip("/") + path[1:]
-        rows.append(Row(path=path, klass=klass, family=family, exempt=exempt, side=side))
+        rows.append(Row(path=path, klass=klass, family=family, exempt=exempt, side=side, runtime=runtime))
     return rows
 
 
@@ -104,13 +106,15 @@ def judge(rows: list[Row], side: str, entries: list[Entry]) -> Result:
             result.templated.append(row.path)
         elif row.path in on_path:
             result.present += 1
+        elif row.runtime != "-":
+            result.runtime.append(row.path)
         else:
             result.absent.append(row.path)
         for old in old_names(row):
             if old in on_path:
                 (result.in_window if old in declared else result.findings).append(old)
     result.unclassified = sorted(e.path for e in entries if not e.owned and e.path not in declared)
-    for name in ("findings", "in_window", "absent", "templated"):
+    for name in ("findings", "in_window", "absent", "templated", "runtime"):
         getattr(result, name).sort()
     return result
 
@@ -134,34 +138,79 @@ def merged_twin(path: str) -> str:
     return ""
 
 
+RPM_UNOWNED = ("file ", " is not owned by any package")
+DPKG_MISS = "dpkg-query: no path found matching pattern "
+RPM_EXIT_CAP = 254
+
+
 def rpm_unowned(stdout: str) -> set[str]:
     unowned = set()
     for line in stdout.splitlines():
         if line.startswith("error:"):
             raise RuntimeError(f"rpm: {line}")
-        if line.startswith("file ") and line.endswith(" is not owned by any package"):
-            unowned.add(line[len("file "):-len(" is not owned by any package")])
+        if line.startswith(RPM_UNOWNED[0]) and line.endswith(RPM_UNOWNED[1]):
+            unowned.add(line[len(RPM_UNOWNED[0]):-len(RPM_UNOWNED[1])])
     return unowned
 
 
 def dpkg_owned(stdout: str) -> set[str]:
-    return {line.rsplit(": ", 1)[1] for line in stdout.splitlines() if ": " in line}
+    return {line.rsplit(": ", 1)[1] for line in stdout.splitlines()
+            if ": " in line and not line.startswith("diversion by ")}
 
 
-def owned_set(owner: str, paths: list[str]) -> set[str]:
+def refuse_signal(tool: str, done: subprocess.CompletedProcess) -> None:
+    if done.returncode < 0:
+        raise RuntimeError(f"{tool} was killed by signal {-done.returncode}")
+
+
+def rpm_owned(chunk: list[str], done: subprocess.CompletedProcess) -> set[str]:
+    """The paths of `chunk` a package owns, from one `rpm -qf` run over them.
+
+    rpm exits with the NUMBER of arguments no package owns, capped at 254 (tools/rpm.cc
+    RETVAL; lib/query.cc counts one per argument that matched nothing), so the status is a
+    count, not a code. Each unowned path is named on stdout; the status is accepted only as
+    the count of those lines. Anything on stderr (an rpmdb error, a path that is not there)
+    or a signal is a run that did not answer.
+    """
+    refuse_signal("rpm -qf", done)
+    if done.stderr.strip():
+        raise RuntimeError(f"rpm -qf exited {done.returncode}: {done.stderr.strip()}")
+    unowned = rpm_unowned(done.stdout)
+    stray = unowned - set(chunk)
+    if stray:
+        raise RuntimeError(f"rpm -qf named a path it was not asked about: {sorted(stray)[0]}")
+    if done.returncode != min(len(unowned), RPM_EXIT_CAP):
+        raise RuntimeError(f"rpm -qf exited {done.returncode}, but its output names {len(unowned)} unowned path(s)")
+    return set(chunk) - unowned
+
+
+def dpkg_answer(chunk: list[str], done: subprocess.CompletedProcess) -> set[str]:
+    """The paths of `chunk` a package owns, from one `dpkg -S` run over them.
+
+    dpkg-query exits 1 when any pattern matched nothing (however many) and 0 when every one
+    did; each miss is named on stderr. Any other stderr text, an exit other than the one the
+    misses imply, or a signal is a run that did not answer.
+    """
+    refuse_signal("dpkg -S", done)
+    misses = set()
+    for line in done.stderr.splitlines():
+        if not line.startswith(DPKG_MISS) or line[len(DPKG_MISS):] not in chunk:
+            raise RuntimeError(f"dpkg -S exited {done.returncode}: {done.stderr.strip()}")
+        misses.add(line[len(DPKG_MISS):])
+    if done.returncode != (1 if misses else 0):
+        raise RuntimeError(f"dpkg -S exited {done.returncode}, but it named {len(misses)} path(s) it found no owner for")
+    return dpkg_owned(done.stdout)
+
+
+def owned_set(owner: str, paths: list[str], run=subprocess.run) -> set[str]:
+    """`run` is the test seam. The C locale, because the answers are read by their English text."""
+    env = {**os.environ, "LC_ALL": "C"}
     owned: set[str] = set()
     for start in range(0, len(paths), CHUNK):
         chunk = paths[start:start + CHUNK]
-        if owner == "rpm":
-            done = subprocess.run(["rpm", "-qf", *chunk], capture_output=True, text=True, check=False)
-            if done.returncode not in (0, 1):
-                raise RuntimeError(f"rpm -qf exited {done.returncode}: {done.stderr.strip()}")
-            owned |= set(chunk) - rpm_unowned(done.stdout)
-        else:
-            done = subprocess.run(["dpkg", "-S", *chunk], capture_output=True, text=True, check=False)
-            if done.returncode not in (0, 1):
-                raise RuntimeError(f"dpkg -S exited {done.returncode}: {done.stderr.strip()}")
-            owned |= dpkg_owned(done.stdout)
+        argv = ["rpm", "-qf"] if owner == "rpm" else ["dpkg", "-S"]
+        done = run([*argv, *chunk], capture_output=True, text=True, check=False, env=env)
+        owned |= rpm_owned(chunk, done) if owner == "rpm" else dpkg_answer(chunk, done)
     return owned
 
 
@@ -185,7 +234,8 @@ def list_dirs(dirs: list[str]) -> list[tuple[str, str]]:
 
 def take_listing(owner: str, dirs: list[str]) -> list[Entry]:
     files = list_dirs([os.path.expanduser(d) for d in dirs])
-    asked = sorted({c for p, r in files for c in candidates(p, r)})
+    # Only spellings that exist: rpm and dpkg report a missing path on stderr, which is an error.
+    asked = sorted({c for p, r in files for c in candidates(p, r) if os.path.lexists(c)})
     owned = owned_set(owner, asked)
     return [Entry(path=p, owned=any(c in owned for c in candidates(p, r))) for p, r in files]
 
@@ -261,7 +311,8 @@ def render(side: str, result: Result) -> str:
         ("FINDING: an old name still on PATH after its window (no forwarding-shim row)", result.findings),
         ("an old name in its window (a forwarding-shim row; Task 3.3 removes it)", result.in_window),
         ("on PATH, owned by no package and in no table row (classify or explain)", result.unclassified),
-        ("a table row not on this PATH (its play has not run here, or a run-time link)", result.absent),
+        ("a table row not on this PATH (its play has not run here)", result.absent),
+        ("a row a program links when it runs (its runtime column), not on this PATH", result.runtime),
         ("a templated table row, not judged here", result.templated),
     ):
         lines.append(f"\n### {title}: {len(items)}\n")
