@@ -52,7 +52,7 @@ func (a app) denylist(args []string, errOut *emit.Emitter) ExitCode {
 	if err != nil {
 		return fail(errOut, err)
 	}
-	terms, code, ok := a.terms(errOut)
+	terms, code, ok := a.terms(errOut, false)
 	if !ok {
 		return code
 	}

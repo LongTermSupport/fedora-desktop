@@ -198,7 +198,7 @@ func (a app) git(stdin io.Reader, argv ...string) (string, error) {
 // matcher builds the matcher over the terms that block a commit. ok is false when the run ends
 // here, with code.
 func (a app) matcher(errOut *emit.Emitter) (*Matcher, ExitCode, bool) {
-	terms, code, ok := a.terms(errOut)
+	terms, code, ok := a.terms(errOut, true)
 	if !ok {
 		return nil, code, false
 	}
@@ -215,8 +215,9 @@ func (a app) matcher(errOut *emit.Emitter) (*Matcher, ExitCode, bool) {
 
 // terms are the terms that block a commit: the fresh terms from the bus and host names, joined to
 // the list the last run left, less the public tokens. A non-empty set is written back as the list.
-// ok is false when the run ends here, with code.
-func (a app) terms(errOut *emit.Emitter) ([]Term, ExitCode, bool) {
+// ok is false when the run ends here, with code. A scan (report true) says which list file it read
+// and how many terms it holds; the denylist mode's output stays its own count alone.
+func (a app) terms(errOut *emit.Emitter, report bool) ([]Term, ExitCode, bool) {
 	root, err := a.git(nil, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return nil, fail(errOut, err), false
@@ -263,7 +264,11 @@ func (a app) terms(errOut *emit.Emitter) ([]Term, ExitCode, bool) {
 			return nil, fail(errOut, fmt.Errorf("the term list cannot be written: %w", werr)), false
 		}
 	}
-	return Union(learned, pinned), ExitOK, true
+	all := Union(learned, pinned)
+	if report {
+		errOut.Line("private-names: term list " + listPath + ": " + strconv.Itoa(len(learned)) + " learned, " + strconv.Itoa(len(pinned)) + " pinned, " + strconv.Itoa(len(all)) + " in force")
+	}
+	return all, ExitOK, true
 }
 
 // holdsBusName is whether terms hold a name learned from an agent bus.
@@ -413,10 +418,17 @@ func (a app) stored(path string, errOut *emit.Emitter) ([]Term, error) {
 	if err == nil {
 		return terms, nil
 	}
+	var newer *NewerFormatError
+	if errors.As(err, &newer) {
+		return nil, err
+	}
 	if !a.refresh {
 		return nil, fmt.Errorf("%w; run %s to rebuild it (it keeps every line that still parses)", err, refreshCommand)
 	}
-	kept, dropped := Salvage(string(data))
+	kept, dropped, salvageErr := Salvage(string(data))
+	if salvageErr != nil {
+		return nil, salvageErr
+	}
 	errOut.Line("private-names: " + err.Error() + "; " + strconv.Itoa(dropped) + " damaged line(s) dropped, " + strconv.Itoa(len(kept)) + " kept; the list is rebuilt")
 	return kept, nil
 }

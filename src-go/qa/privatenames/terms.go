@@ -197,9 +197,53 @@ func holdsControl(text string) bool {
 // written to the list).
 var listSources = map[string]bool{SourceTeam: true, SourceMember: true, SourceHostname: true}
 
-// Format is the list file's text: one SOURCE TAB TERM line per term.
+// ListFormat is the list file's format this code writes and reads. The file is shared by every
+// checkout of a repository, old ones included, so it names its format in a header line: code that
+// meets a higher number refuses the list and never rewrites it, and code from before the header
+// reads the line as damaged and fails closed instead of rewriting a list it cannot judge.
+const ListFormat = 1
+
+// listHeaderPrefix starts the header line, which is `# private-terms format N`.
+const listHeaderPrefix = "# private-terms format "
+
+// ListHeader is the header line this code writes.
+const ListHeader = listHeaderPrefix + "1"
+
+// NewerFormatError is a list written in a format newer than this code knows.
+type NewerFormatError struct{ Version int }
+
+func (e *NewerFormatError) Error() string {
+	return "the private-term list is in format " + strconv.Itoa(e.Version) + ", newer than this checkout's " + strconv.Itoa(ListFormat) + "; update this checkout, it is never rewritten by older code"
+}
+
+// headerVersion is the format a header line names; ok is false for any other line.
+func headerVersion(line string) (int, bool) {
+	rest, found := strings.CutPrefix(strings.TrimSpace(line), listHeaderPrefix)
+	if !found {
+		return 0, false
+	}
+	n, err := strconv.Atoi(rest)
+	return n, err == nil && n > 0
+}
+
+// checkHeader refuses a list whose header names a newer format than this code knows.
+func checkHeader(text string) error {
+	for line := range strings.SplitSeq(text, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if n, ok := headerVersion(line); ok && n > ListFormat {
+			return &NewerFormatError{Version: n}
+		}
+		return nil
+	}
+	return nil
+}
+
+// Format is the list file's text: the header, then one SOURCE TAB TERM line per term.
 func Format(terms []Term) string {
 	var b strings.Builder
+	b.WriteString(ListHeader + "\n")
 	for _, t := range terms {
 		b.WriteString(t.Source + "\t" + t.Text + "\n")
 	}
@@ -225,9 +269,15 @@ func parseLine(line string) (Term, bool) {
 
 // Parse reads the list file. A damaged line is an error: a list read half is not a list.
 func Parse(text string) ([]Term, error) {
+	if err := checkHeader(text); err != nil {
+		return nil, err
+	}
 	var out []Term
 	for n, line := range strings.Split(text, "\n") {
 		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if _, ok := headerVersion(line); ok {
 			continue
 		}
 		t, ok := parseLine(line)
@@ -240,11 +290,17 @@ func Parse(text string) ([]Term, error) {
 }
 
 // Salvage reads a damaged list for refresh: the lines that parse, and how many did not.
-func Salvage(text string) ([]Term, int) {
+func Salvage(text string) ([]Term, int, error) {
+	if err := checkHeader(text); err != nil {
+		return nil, 0, err
+	}
 	var out []Term
 	dropped := 0
 	for line := range strings.SplitSeq(text, "\n") {
 		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if _, ok := headerVersion(line); ok {
 			continue
 		}
 		if t, ok := parseLine(line); ok {
@@ -253,7 +309,7 @@ func Salvage(text string) ([]Term, int) {
 			dropped++
 		}
 	}
-	return out, dropped
+	return out, dropped, nil
 }
 
 // Union merges lists, the first spelling of a term (case-folded) winning.

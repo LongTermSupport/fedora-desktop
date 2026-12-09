@@ -1,0 +1,94 @@
+package privatenames
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+)
+
+// The list file is shared by every checkout of a repository, old ones included, so it says which
+// format it is in: code that does not know a newer format refuses it rather than rewriting it.
+
+func TestTheListFileStartsWithItsFormatHeader(t *testing.T) {
+	text := Format([]Term{{SourceTeam, "acme-ops"}})
+	if !strings.HasPrefix(text, ListHeader+"\n") {
+		t.Fatalf("no header first: %q", text)
+	}
+	got, err := Parse(text)
+	if err != nil || len(got) != 1 || got[0].Text != "acme-ops" {
+		t.Fatalf("the header is not skipped: %v %v", got, err)
+	}
+}
+
+func TestAListWithNoHeaderIsStillRead(t *testing.T) {
+	got, err := Parse(SourceTeam + "\tacme-ops\n")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("a list from before the header was refused: %v %v", got, err)
+	}
+}
+
+func TestAListOfANewerFormatIsRefusedByParseAndSalvage(t *testing.T) {
+	body := "# private-terms format 99\n" + SourceTeam + "\tacme-ops\n"
+	var newer *NewerFormatError
+	if _, err := Parse(body); !errors.As(err, &newer) || newer.Version != 99 {
+		t.Fatalf("Parse: %v", err)
+	}
+	if _, _, err := Salvage(body); !errors.As(err, &newer) {
+		t.Fatalf("Salvage rebuilt a list it does not understand: %v", err)
+	}
+}
+
+// A scan and a refresh both stop at a newer list and leave it as it was: neither rewrites it.
+func TestAScanAndARefreshLeaveAListOfANewerFormatAlone(t *testing.T) {
+	body := "# private-terms format 99\n" + SourceTeam + "\tacme-ops\n"
+	answers := map[string]proc.Result{stagedKey: {Stdout: "+++ b/x\n"}, "pingbus status": {Stdout: status}}
+	for _, cmd := range []string{"staged", "refresh"} {
+		r := newRig(true, answers, files{listFile: body}, "")
+		code := r.run(cmd)
+		if code != ExitCannotRun || !strings.Contains(r.text(), "newer") {
+			t.Fatalf("%s: exit %d: %s", cmd, code, r.text())
+		}
+		if r.files[listFile] != body {
+			t.Fatalf("%s rewrote a list of a newer format", cmd)
+		}
+	}
+}
+
+// A scan says which list file it read and how many terms it holds, never a term.
+func TestAScanNamesTheListFileAndCountsAndNeverATerm(t *testing.T) {
+	r := newRig(true, map[string]proc.Result{stagedKey: {Stdout: "+++ b/x\n"}, "pingbus status": {Stdout: status}}, files{}, "")
+	if code := r.run("staged"); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	if !strings.Contains(r.errOut.String(), "private-names: term list "+listFile+": ") {
+		t.Fatalf("the list file is not named: %s", r.text())
+	}
+	if lower := strings.ToLower(r.text()); strings.Contains(lower, "zebra") || strings.Contains(lower, "acme") {
+		t.Fatalf("a term was printed: %s", r.text())
+	}
+}
+
+// In a linked worktree the toplevel is the worktree and the git directory is its own, but the list
+// is the common directory's: the one file every checkout of the repository shares.
+func TestALinkedWorktreeReadsAndWritesOnlyTheCommonDirList(t *testing.T) {
+	answers := map[string]proc.Result{
+		stagedKey:                       {Stdout: "+++ b/x\n"},
+		"pingbus status":                {Stdout: status},
+		"git rev-parse --show-toplevel": {Stdout: "/work/linked\n"},
+	}
+	fl := files{listFile: Format([]Term{{SourceMember, "quillworks-old"}})}
+	r := newRig(true, answers, fl, "")
+	if code := r.run("staged"); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	for path := range r.files {
+		if strings.HasPrefix(path, "/repo/.git/worktrees/") || strings.HasPrefix(path, "/work/") {
+			t.Fatalf("a file was written outside the common dir: %s", path)
+		}
+	}
+	if !strings.Contains(r.files[listFile], "quillworks-old") {
+		t.Fatal("the common dir's stored term was not kept")
+	}
+}
