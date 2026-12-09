@@ -583,6 +583,11 @@ TEST_BUILD_SLEEP=30 run_launch base.bash >>"$QUIET" 2>&1 &
 pid_a=$!
 wait_for "$pid_a" "$TEST_STATE/builds.log" "build claude-yolo:base"
 victim="$(holder_pid)"
+# The record's readers are plan_image_build (the plan library) and ccy --build-lock: the second field
+# is the build's start epoch, the third the image the lock is keyed by. Neither is pinned anywhere
+# else, so a writer that wrote a process start time or the lock file's name would pass every other
+# test while a reader said "no build" during a build.
+check "the live record is <holder pid> <start epoch> <image>" yes "$(grep -Eq "^${victim} [0-9]{9,} claude-yolo:latest\$" "$LOCK" && echo yes || echo no)"
 TEST_BUILD_SLEEP=0 run_launch base.bash >"$SCRATCH/b.out" 2>"$SCRATCH/b.err" &
 pid_b=$!
 wait_for "$pid_b" "$SCRATCH/b.err" "process $victim to finish building"

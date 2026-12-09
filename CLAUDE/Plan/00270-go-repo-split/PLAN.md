@@ -397,7 +397,9 @@ Task detail, status notes and the repository-boundary decision are in
     `tests/helpers/pingbus/test_statusline.py`, `matrixclientguards/guards_test.go`, plus
     `files/usr/local/sbin/agent-bus-install`); 3 are this repository's own and need no fetch
     helper: the `test-planlib.bash` image-build section holds a fixture lock instead of running
-    the launcher's lib, `chatclientinfo/hole_test.go` splits (its deny-settings half goes to ccy,
+    the launcher's lib (that the lib writes the record the readers parse is pinned by
+    `test-ccy-image-build-lock.bash`, which stays here until the ccy import and must travel
+    with it: pending ccy import), `chatclientinfo/hole_test.go` splits (its deny-settings half goes to ccy,
     the deploy-play half stays), and `qa/toolchain/ccyimagego_test.go`, whose Dockerfile checks
     (sums, builder, per-module floor) ccy's `imagego_test.go` already carries but whose floor
     (`ccy_image_go_floor`) and per-module `go` directives are this repository's policy: it is
