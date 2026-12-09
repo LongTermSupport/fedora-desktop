@@ -103,9 +103,12 @@ the list, since the files have moved since.
 ## Success Criteria
 
 - [x] The widened rule trips on the enclosed-form fixture and the old rule does not
-  (the quote and backtick endings, and `{ cmd || true; }`, were red first, then green; a
-  bare `true}` ending cannot be a fixture because semgrep cannot parse it; a comment naming the
-  text is excluded, with its own fixture case)
+  (the quote and backtick endings, and `{ cmd || true; }`, were red first, then green: the
+  old rule needs `true` to end the line; a bare `true}` ending cannot be a fixture because
+  semgrep cannot parse it, so the `}` in the character class has no proof and is the owner's
+  to keep or drop; a comment naming the text is excluded, with its own fixture case).
+  Not detected by this rule at all: the `|| var=""` form (for example `rclone-cache-warm:71`),
+  so that class stays ungated
 - [ ] `./scripts/qa-all.bash` is green with the widened rule in place
 - [ ] Every one of the 8 remaining sites is fixed or explicitly annotated `# FAIL-FAST-OK:`
 - [x] A planted secret is still caught by both git hooks after Phase 3, and a clean
