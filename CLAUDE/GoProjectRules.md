@@ -127,6 +127,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_writer_seam_in_place`      | a function handed on as a value (a seam) that writes the file it is given in place (truncate, then write), so a concurrent reader or second writer of that file meets a part of it                                                                                                                                        | `qa-private-names`: its `Env.WriteFile` was `os.WriteFile`, and the term list in the shared git directory, rewritten by every work tree's pre-commit, was torn and refused every commit (fedora-desktop#554)                                                                 |
 | `project_interrupted_wait`          | a kernel wait (`poll`, `ppoll`, `select`, `pselect`, `epoll_wait`) whose function never tests `EINTR`, so a signal (the runtime's preemption among them) is read as the wait's answer                                                                                                                                     | `link`: an interrupted poll of a live keeper's pidfd read as its end, the link gone before the launch (lts-agentic-teamchat#55)                                                                                                                                              |
 | `project_launcher_output_captured`  | an `execx.Cmd` of a launcher (`gio launch`, `xdg-open`, `gtk-launch`, `setsid -f`) whose stdout or stderr is not an `*os.File`, so the started program holds a pipe the run waits on and fails                                                                                                                            | teamchat-lightning's reopen: `WaitDelay expired` although every window opened (Plan 00276)                                                                                                                                                                                   |
+| `project_group_kill_seam`           | process-group or session control outside the runner: a `syscall.Kill` of a negated pid, `SysProcAttr`'s `Setpgid`, `Setsid`, `Pgid`, `Setctty` or `Foreground`, `syscall.Setpgid`/`Setsid`, so a command started in a group of its own outlives a timeout that kills one group | none in `src-go`; the runner (`qa/internal/proc`) was the instance: qa-changed's 30-minute timeout left go-qa running because `qa-lock` had started it in a group of its own (issue #610) |
 | `project_desktop_launch_caller_env` | an `execx.Cmd` that starts a desktop application (`gio launch`/`open`, `xdg-open`, `gtk-launch`, `flatpak run`) without `CleanEnv: true`, so the application gets its caller's environment, an agent's when a deploy or an agent starts it                                                                                | teamchat-lightning's reopen: the instance carried the agent's `CLAUDE_CODE_MESSAGING_TOKEN` and lacked the session's `QT_IM_MODULE` and `XDG_SESSION_*` (issue #587)                                                                                                         |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
@@ -5626,3 +5627,43 @@ graphical session or with an agent's variable in it) and `CleanEnv: true`.
   `TestLaunchClientStartsWithTheSessionsEnvironmentOnly`; `TestLaunchHasTheSessionsEnvironmentOnly`).
   The reopen also fails a team that comes back carrying an agent's variable
   (`TestL28ATeamBackWithTheCallersEnvironmentFailsByName`).
+
+### project_group_kill_seam
+
+**What it is about.** A timeout that kills one process group reaches only that group. A command
+the first command started in a group or session of its own is not in it, and a command ended
+by SIGKILL cannot pass the kill on, so what it started outlives the timeout. Process-group and
+session control therefore belongs to the one runner, `qa/internal/proc`, whose reaper ends the
+whole tree: the process group, and every descendant found through `/proc`, whatever group or
+session it is in, held still with SIGSTOP until no new one turns up, then killed, and the run
+reported finished only once they are gone.
+
+**Why it exists.** Issue #610: a diff-mode `qa-changed` on a loaded host hit its 30-minute
+per-check timeout on the `go` check, reported it and moved on, and `go tool go-qa` and its child
+kept running; they were killed by hand. `scripts/qa-go-qa.bash` runs `qa-lock`, and `qa-lock`
+starts go-qa through the same runner, so go-qa had a process group of its own that the outer
+kill never named. Any runner command that itself runs a runner command had the hole.
+
+**What it flags**, outside `qa/internal/proc` and `internal/execx`, tests included: a
+`syscall.Kill` (or `unix.Kill`) whose pid argument is negated, `SysProcAttr`'s `Setpgid`,
+`Setsid`, `Pgid`, `Setctty` or `Foreground`, and calls of `syscall.Setpgid` and
+`syscall.Setsid` (and the `unix` twins). **Not caught**: a negative pid built in a variable, and a
+process started outside the runner (`project_seam_exec`). A descendant whose parent had already
+ended is a child of init and is reached only by the process group it was in; only a cgroup would
+reach it, and QA does not run in one.
+
+**How to fix a violation.** Run the command through the runner; add the capability to
+`qa/internal/proc` if it is missing.
+
+- Red, fixture: `testdata/groupkillseam` (two group kills, `Setpgid`, `Setsid`, `Pgid`,
+  `syscall.Setsid` and `syscall.Setpgid`: 7 findings; the runner itself, a kill of one process
+  and a liveness probe: clean).
+- Red, the defect itself: `TestOSTimeoutEndsACommandStartedInAGroupOrSessionOfItsOwn`
+  (`qa/internal/proc`) failed on the runner as it was for a command in a group of its own, one in
+  a session of its own and a grandchild in a third group (the nested command outlived the
+  timeout, or `Run` returned before it ended).
+- Red, real tree: 0 findings outside the runner (a sweep of `src-go` for `Setpgid`, `Setsid`,
+  `Setctty`, `Pgid` and a negated `Kill` found only `qa/internal/proc`); every QA timeout
+  (`qa-changed`'s per-check, `qa-all`'s gate) runs through that one runner, so the one fix
+  covers them.
+- Green: the same test passes with the reaper; 0 findings.

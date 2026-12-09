@@ -807,7 +807,10 @@ a field (`rootpath.RootVia`). `rootpath.Under` turns a file a gate was named int
 that root, refusing one outside it (`qa-ansible-pause` and `qa-ansible-syntax` use it).
 
 `qa/internal/proc` can stream a command's output to a writer (a report stage's output reaches the
-terminal live and in order). Its `Priority.Ensure` is how a QA command becomes a background job
+terminal live and in order). A timeout or an interrupt ends the command's whole tree, nested
+process groups and sessions included, and `Run` returns once they are gone (issue #610: a
+command started through the runner by a command the runner started is in a group of its own);
+`project_group_kill_seam` keeps every process-group and session call in this one package. Its `Priority.Ensure` is how a QA command becomes a background job
 (nice 19, ionice idle, by re-executing itself from a lowered thread; `QA_FULL_PRIORITY=1` opts
 out), and `qa/internal/qalock` is the one QA lock (flock(2) on a file in the git common
 directory, a wait that names the holder, inherited by nested runs): `qa-all`, `qa-changed` and
