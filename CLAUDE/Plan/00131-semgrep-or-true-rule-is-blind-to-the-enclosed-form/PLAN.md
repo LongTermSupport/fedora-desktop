@@ -103,7 +103,8 @@ the list, since the files have moved since.
 ## Success Criteria
 
 - [x] The widened rule trips on the enclosed-form fixture and the old rule does not
-  (the quote, backtick and brace endings were red first, then green; a comment naming the
+  (the quote and backtick endings, and `{ cmd || true; }`, were red first, then green; a
+  bare `true}` ending cannot be a fixture because semgrep cannot parse it; a comment naming the
   text is excluded, with its own fixture case)
 - [ ] `./scripts/qa-all.bash` is green with the widened rule in place
 - [ ] Every one of the 8 remaining sites is fixed or explicitly annotated `# FAIL-FAST-OK:`
