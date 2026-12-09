@@ -162,7 +162,7 @@ it names its owning plan. Detail and the cited code are in each register entry.
 
 11. R84, R52 (#427): built (`qa-hooks-path` in local `qa-changed` and at session start), swept
     and re-scanned, 1 Dec. Owed: the host run queued with R79, and the owner's call on one
-    journal entry and the history the re-scan found (R84).
+    journal entry and the history the re-scan found (R84, decided 9 Dec: fix forward).
 12. R75: `ccy-teams seats forget` and the own-homeserver rule; the owner's Q17 names the teams.
     `seats forget <team>` built generically on ci/265-medium; the own-homeserver rule (a) and
     which teams to forget (Q17) are open.
@@ -205,9 +205,8 @@ it names its owning plan. Detail and the cited code are in each register entry.
 guard); R79 (the owner's meta-deploy run, which asks for names at the terminal, and the
 redaction route); R22 (the estate's re-pin, L5, which the datacentre's key trust decides, R31);
 R43 (which back-merge the merge-commit gate stops judging: options in the entry, (b) recommended);
-R84 (a 25 Nov journal entry on both lines still holds an owner-pinned name, which the journal
-guard keeps an agent from editing; and the history the re-scan found holds more, which only a
-force-push removes).
+R84 (decided 9 Dec: the owner chose to fix forward, Q7 in the lts-ops questions room, so no
+history rewrite; the tip holds no occurrence, see the 9 Dec journal entry).
 
 **Live proof owed, no code:** R1-R5, R10-R17, R19-R21, R23, R34, R35, R41, R51, R57, R59-R65,
 R68-R72, R76-R78, R80, R82, R92. Most waited on the host deploy, which the laptop ran at F44

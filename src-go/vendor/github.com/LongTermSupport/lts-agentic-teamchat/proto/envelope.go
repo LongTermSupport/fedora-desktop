@@ -318,7 +318,7 @@ func reasons(event string) []string {
 	case EventLeft:
 		return LeftReasons
 	case EventAdded, EventRole:
-		return []string{RoleCoordinator, RoleWorker}
+		return []string{RoleCoordinator, RoleWorker, RoleLiaison}
 	}
 	return nil
 }

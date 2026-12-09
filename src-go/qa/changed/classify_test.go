@@ -1457,6 +1457,30 @@ func TestTheNoticeStackGateRunsForTheFilesItGuards(t *testing.T) {
 	}
 }
 
+// The exit-count-read-as-code gate runs whole for a change to a Python file and for its own rule,
+// fixture (which it covers), wrapper and Go source; not for a document or a shell script.
+func TestTheExitCountGateRunsForTheFilesItGuards(t *testing.T) {
+	w := newWorld(t)
+	for _, f := range []string{
+		"helpers/x/y.py", "CLAUDE/Plan/00001-x/probe.py", ".semgrep/exit-count.yml",
+		".semgrep/exit-count.py", "scripts/qa-exit-count.bash", "src-go/qa/cmd/qa-exit-count/main.go",
+	} {
+		w.touch(f, "#!/usr/bin/bash")
+		if p := w.classify([]string{f}); !p.has("exit-count") {
+			t.Errorf("%s does not run exit-count: %v", f, keys(p))
+		}
+	}
+	for _, f := range []string{".semgrep/exit-count.yml", ".semgrep/exit-count.py"} {
+		if p := w.classify([]string{f}); len(p.uncovered) != 0 {
+			t.Errorf("%s is the gate's own data and covered by it: uncovered %v", f, p.uncovered)
+		}
+	}
+	w.touch("docs/x.md", "# x")
+	if p := w.classify([]string{"docs/x.md"}); p.has("exit-count") {
+		t.Errorf("a document runs exit-count: %v", keys(p))
+	}
+}
+
 // The secret-on-normal-screen gate runs whole for a change to a file that can write a secret to
 // a terminal (a shell script or Python file anywhere, a play, task or vars file, a files/ tool or
 // template, a helper, the vault helper) and for its own rules, fixtures (which it covers), wrapper

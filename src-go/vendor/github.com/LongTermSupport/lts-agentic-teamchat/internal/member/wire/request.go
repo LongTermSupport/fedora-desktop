@@ -51,6 +51,7 @@ const (
 	OpAskHuman  = "ask-human"
 	OpThread    = "thread"
 	OpClose     = "close"
+	OpReopen    = "reopen"
 	OpRetitle   = "retitle"
 	OpBump      = "bump"
 
@@ -78,6 +79,7 @@ var deadlines = map[string]time.Duration{
 	OpReply: 30 * time.Second, OpSay: 30 * time.Second, OpPing: 30 * time.Second, OpVerify: 30 * time.Second,
 	OpReport:   30 * time.Second,
 	OpAskHuman: 30 * time.Second, OpThread: 30 * time.Second, OpClose: 30 * time.Second,
+	OpReopen:  30 * time.Second,
 	OpRetitle: 30 * time.Second, OpBump: 30 * time.Second, OpSentStatus: 30 * time.Second, OpDropped: 30 * time.Second,
 	OpPermalink: 30 * time.Second,
 	OpHistory:   time.Minute, OpQuestions: time.Minute,
@@ -287,6 +289,8 @@ type AskArgs struct {
 	Re           []string      `json:"re"`
 	RemindAfterS *int64        `json:"remind_after_s"`
 	Check        bool          `json:"check"`
+	Handoff      bool          `json:"handoff"`
+	Direct       bool          `json:"direct"`
 }
 
 // ThreadArgs are thread's: the question and --note. The post is the request's stdin.
@@ -300,6 +304,12 @@ type ThreadArgs struct {
 type CloseArgs struct {
 	Team *paths.TeamID `json:"team"`
 	Qs   []string      `json:"qs"`
+}
+
+// ReopenArgs are reopen's: the question. The note, when given, is stdin.
+type ReopenArgs struct {
+	Team *paths.TeamID `json:"team"`
+	Q    string        `json:"q"`
 }
 
 // RetitleArgs are retitle's: the question. The new headline is stdin.

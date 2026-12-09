@@ -37,10 +37,23 @@ func SyncFilterReAdd(r Roster, a Anchors, questionsReady bool) Value {
 	return syncFilter(r, a, 0, questionsReady)
 }
 
+// readsQuestions is whether self syncs the questions room: the non-parked coordinator and the
+// non-parked liaison do, every other member reads an answer by its event ID.
+func readsQuestions(r Roster, self string) bool {
+	if coordinator, ok := r.Coordinator(); ok && coordinator == self {
+		return true
+	}
+	liaison, ok := r.Liaison()
+	return ok && liaison == self
+}
+
 func syncFilter(r Roster, a Anchors, limit int64, questionsReady bool) Value {
 	rooms := []Value{Str(a.MainRoom)}
-	if coordinator, ok := r.Coordinator(); ok && coordinator == a.Self && questionsReady {
+	if readsQuestions(r, a.Self) && questionsReady {
 		rooms = append(rooms, Str(r.Rooms.Questions))
+	}
+	if liaison, ok := r.Liaison(); ok && liaison == a.Self && questionsReady {
+		rooms = append(rooms, Str(r.Rooms.Reports))
 	}
 	none := Obj(M("types", Arr()))
 	return Obj(

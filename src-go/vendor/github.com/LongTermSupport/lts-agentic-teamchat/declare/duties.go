@@ -25,6 +25,9 @@ const dutySep = "="
 
 const (
 	problemHostCoordinator = "is a host member, which is never the coordinator"
+	problemHostLiaison     = "is a host member, which is never the liaison"
+	problemSecondLiaison   = "is a second liaison: a team has one liaison"
+	problemNoCoordinator   = "is the liaison of a team that declares none: set coordinator first"
 	problemNotHandle       = "is not an agent handle"
 )
 
@@ -48,12 +51,32 @@ func dutyProblem(coordinator, handle string, d duty.Duty) string {
 		return problemHostCoordinator
 	case d == duty.Coordinator:
 		return "is given coordinator, which only the team's coordinator holds; name it in coordinator"
+	case d == duty.Liaison && duty.HostHandle(handle):
+		return problemHostLiaison
+	case d == duty.Liaison && coordinator == "":
+		return problemNoCoordinator
 	}
 	return ""
 }
 
+// liaisonProblem is the handle of the team's second liaison and why it is refused, "" when the
+// duties hold at most one (D1).
+func liaisonProblem(duties map[string]duty.Duty) (string, string) {
+	first := ""
+	for _, h := range slices.Sorted(maps.Keys(duties)) {
+		if duties[h] != duty.Liaison {
+			continue
+		}
+		if first != "" {
+			return h, problemSecondLiaison
+		}
+		first = h
+	}
+	return "", ""
+}
+
 // dutiesMsg is an unknown duty's refusal.
-const dutiesMsg = "is not a duty: coordinator, worker or host"
+const dutiesMsg = "is not a duty: coordinator, worker, host or liaison"
 
 // duties reads n as a `duties` object: at most maxDuties agent handles, each to a duty; nil for
 // an empty one. The rules that need the coordinator are checkDuties'.
@@ -96,6 +119,9 @@ func checkDuties(coordinator string, duties map[string]duty.Duty, f fields) erro
 		if p := dutyProblem(coordinator, h, duties[h]); p != "" {
 			return f.at(keyDuties).key(h).fail(p)
 		}
+	}
+	if h, p := liaisonProblem(duties); p != "" {
+		return f.at(keyDuties).key(h).fail(p)
 	}
 	return nil
 }
@@ -145,6 +171,9 @@ func changeDuties(cur map[string]duty.Duty, coordinator string, ch Change) (map[
 		return nil, badOp(ch.Field, "--add, --remove or --set")
 	default:
 		return nil, noChange(ch.Field)
+	}
+	if _, p := liaisonProblem(out); p != "" {
+		return nil, badValue(ch.Field)
 	}
 	if len(out) == 0 {
 		out = nil

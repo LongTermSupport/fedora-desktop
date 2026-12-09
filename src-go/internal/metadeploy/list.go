@@ -47,10 +47,17 @@ import (
 var (
 	blankOrComment = regexp.MustCompile(`^\s*(#.*)?$`)
 	entryName      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$`)
-	unitName       = regexp.MustCompile(`^(playbooks/.+\.yml|[^/]+/[^/]+\.bash|changed-plays)$`)
+	unitName       = regexp.MustCompile(`^(playbooks/.+\.yml|[^/]+/[^/]+\.bash|changed-plays(-[A-Za-z0-9][A-Za-z0-9._-]*)?)$`)
 )
 
 const changedPlays = "changed-plays"
+
+// isChangedPlays is whether name is the changed-plays entry or one of its suffixed copies
+// (changed-plays-after-pin): the list may run the checkout's changed plays more than once, each
+// at its place in the queue, and a name is how --only picks one, so no two may be alike.
+func isChangedPlays(name string) bool {
+	return name == changedPlays || strings.HasPrefix(name, changedPlays+"-")
+}
 
 // Entry is one queued run: its name as written in the list, the words after it, and what it
 // runs. A plan folder runs its triage, deploy and acceptance scripts; any other entry is one
@@ -78,6 +85,7 @@ func ReadList(listFile, planRoot, repoRoot string) ([]Entry, error) {
 		return nil, fmt.Errorf("cannot read the queue %s: %w", listFile, err)
 	}
 	var entries []Entry
+	seen := map[string]int{} // an entry's whole line, to the line it first stood on
 	for i, line := range strings.Split(string(body), "\n") {
 		if blankOrComment.MatchString(line) {
 			continue
@@ -86,6 +94,10 @@ func ReadList(listFile, planRoot, repoRoot string) ([]Entry, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s line %d: %w", listFile, i+1, err)
 		}
+		if first, dup := seen[e.Line]; dup {
+			return nil, fmt.Errorf("%s: duplicate entry %s (lines %d and %d): --only could not tell them apart and the unit would run twice; delete the repeat, or for a repeated changed-plays give it a suffix (changed-plays-<why>)", listFile, e.Line, first, i+1)
+		}
+		seen[e.Line] = i + 1
 		if err := e.runnable(); err != nil {
 			return nil, fmt.Errorf("%w. Fix %s", err, listFile)
 		}
@@ -99,17 +111,17 @@ func parseEntry(line, planRoot, repoRoot string) (Entry, error) {
 	name := words[0]
 	rest := words[1:]
 	bad := !entryName.MatchString(name) || strings.Contains(line, "#")
-	if !bad && (strings.Contains(name, "/") || name == changedPlays) {
+	if !bad && (strings.Contains(name, "/") || isChangedPlays(name)) {
 		bad = !unitName.MatchString(name) || (len(rest) > 0 && !strings.HasPrefix(name, "playbooks/"))
 	}
 	if bad {
-		return Entry{}, fmt.Errorf("is not an entry: %s (an entry is a plan folder named as it sits in CLAUDE/Plan/, without CLAUDE/Plan/ in front, with optional triage words, a playbooks/ path with optional ansible-playbook arguments such as --tags, <plan folder>/<script>.bash or changed-plays alone; a comment is a whole line starting with #)", line)
+		return Entry{}, fmt.Errorf("is not an entry: %s (an entry is a plan folder named as it sits in CLAUDE/Plan/, without CLAUDE/Plan/ in front, with optional triage words, a playbooks/ path with optional ansible-playbook arguments such as --tags, <plan folder>/<script>.bash or changed-plays alone (a repeat is named changed-plays-<why>); a comment is a whole line starting with #)", line)
 	}
 	e := Entry{Name: name, Words: rest, Path: filepath.Join(planRoot, name), Line: strings.Join(words, " ")}
 	switch {
 	case strings.HasPrefix(name, "playbooks/"):
 		e.Path = filepath.Join(repoRoot, name)
-	case name == changedPlays:
+	case isChangedPlays(name):
 		// The checkout's own run.bash, asked for every play changed since it ran here; which
 		// plays is decided when the entry runs, after the entries above it.
 		e.Path = filepath.Join(repoRoot, "run.bash")
