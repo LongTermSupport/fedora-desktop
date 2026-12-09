@@ -166,17 +166,15 @@
 - name: Copy Documentation into Docker Build Context
   become: true
   ansible.builtin.copy:
-    src: "{{ item.src }}"
+    src: "{{ item }}"
     remote_src: true
-    dest: "{{ item.dest }}"
+    dest: "/opt/claude-yolo/docs/{{ item | basename }}"
     owner: root
     group: root
     mode: "0644"
   loop:
-    - src: "{{ ccy_release_tree }}/files/opt/claude-yolo/docs/CUSTOM-DOCKERFILES.txt"
-      dest: /opt/claude-yolo/docs/CUSTOM-DOCKERFILES.txt
-    - src: "{{ ccy_release_tree }}/files/opt/claude-yolo/docs/CCY-GUIDE.txt"
-      dest: /opt/claude-yolo/docs/CCY-GUIDE.txt
+    - "{{ ccy_release_tree }}/files/opt/claude-yolo/docs/CUSTOM-DOCKERFILES.txt"
+    - "{{ ccy_release_tree }}/files/opt/claude-yolo/docs/CCY-GUIDE.txt"
   tags:
     - scripts
     - docs
