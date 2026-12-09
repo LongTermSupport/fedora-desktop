@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/lxcstate"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/lts-agentic-teamchat/declare"
+	"github.com/LongTermSupport/lts-agentic-teamchat/host/lxc/lxcline"
+	"github.com/LongTermSupport/lts-agentic-teamchat/host/lxc/lxcstate"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 )
 
 // The play's tasks that carry LXC members (Plan 00209 Task 3.3, C 3.5.1 steps 10 to 13).
@@ -178,7 +178,7 @@ func TestThePlayOrdersTheLXCPhasesAroundTheTeams(t *testing.T) {
 }
 
 // lxcLine is a line `lxc apply` prints for one seat of a fixture team.
-func lxcLine(t *testing.T, kind lxc.LineKind, why string) string {
+func lxcLine(t *testing.T, kind lxcline.Kind, why string) string {
 	t.Helper()
 	team, err := paths.ParseTeamID("alpha")
 	if err != nil {
@@ -193,7 +193,7 @@ func lxcLine(t *testing.T, kind lxc.LineKind, why string) string {
 		t.Fatal(err)
 	}
 	key := lxcstate.SeatID{Team: team, Checkout: "/srv/checkouts/thing", Seat: 1}.Key()
-	return lxc.Line{Kind: kind, Team: team, User: user, Container: box, Checkout: "/srv/checkouts/thing", Seat: 1, Key: key, Why: why}.String()
+	return lxcline.Line{Kind: kind, Team: team, User: user, Container: box, Checkout: "/srv/checkouts/thing", Seat: 1, Key: key, Why: why}.String()
 }
 
 // stringVar is the play variable name, which must be a string.
@@ -207,17 +207,17 @@ func stringVar(t *testing.T, p play, name string) string {
 }
 
 // X5: an LXC seat is given the team's listen address on the LXC bridge, so a running guest that
-// cannot reach it is a fault: the present phase fails on its line (lxc.WhyReach), and on no other offline line (a
+// cannot reach it is a fault: the present phase fails on its line (lxcline.WhyReach), and on no other offline line (a
 // stopped container never fails a run, n3b-D1). Both phases' held-back lines, and only those,
 // are shown in a task of their own after the present phase (C 3.9.3).
 func TestThePlayFailsOnAnUnreachableTeamAndShowsTheHeldBackLines(t *testing.T) {
 	p := loadPlay(t)
 	reach := regexp.MustCompile(stringVar(t, p, "tc_reach_re"))
-	if !reach.MatchString(lxcLine(t, lxc.Deferred, lxc.WhyReach)) {
-		t.Errorf("tc_reach_re %q misses the reach line %q", reach, lxcLine(t, lxc.Deferred, lxc.WhyReach))
+	if !reach.MatchString(lxcLine(t, lxcline.Deferred, lxcline.WhyReach)) {
+		t.Errorf("tc_reach_re %q misses the reach line %q", reach, lxcLine(t, lxcline.Deferred, lxcline.WhyReach))
 	}
 	for _, why := range []string{"offline: container stopped", "offline: guest check gh", "offline: guest check reachable"} {
-		if line := lxcLine(t, lxc.Skipped, why); reach.MatchString(line) {
+		if line := lxcLine(t, lxcline.Skipped, why); reach.MatchString(line) {
 			t.Errorf("tc_reach_re %q matches the offline line %q", reach, line)
 		}
 	}
@@ -231,7 +231,7 @@ func TestThePlayFailsOnAnUnreachableTeamAndShowsTheHeldBackLines(t *testing.T) {
 		t.Errorf("task %q failed_when = %v, want %q", lxcPresentTask, failedWhen, want)
 	}
 	held := regexp.MustCompile(stringVar(t, p, "tc_held_re"))
-	for kind, want := range map[lxc.LineKind]bool{lxc.Skipped: true, lxc.Deferred: true, lxc.Changed: false} {
+	for kind, want := range map[lxcline.Kind]bool{lxcline.Skipped: true, lxcline.Deferred: true, lxcline.Changed: false} {
 		if got := held.MatchString(lxcLine(t, kind, "why")); got != want {
 			t.Errorf("tc_held_re %q on a %s line: %v, want %v", held, kind, got, want)
 		}

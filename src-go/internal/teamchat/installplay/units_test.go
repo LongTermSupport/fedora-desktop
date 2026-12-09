@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/unitfiles"
+	"github.com/LongTermSupport/lts-agentic-teamchat/host/dropins"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
+	"github.com/LongTermSupport/lts-agentic-teamchat/unitfiles"
 )
 
 // flatten is the tasks of a play in the order they run, a block's children where the block is.
@@ -128,7 +128,7 @@ func unitTexts(t *testing.T) []string {
 	for _, f := range unitfiles.Files() {
 		texts = append(texts, f.Text)
 	}
-	server, terminator := host.DropIns(team, 8448, host.Pin{Version: version, MemoryHigh: "512M", CacheCapacityModifier: "0.5"},
+	server, terminator := dropins.Render(team, 8448, dropins.Pin{Version: version, MemoryHigh: "512M", CacheCapacityModifier: "0.5"},
 		[]netip.Addr{netip.MustParseAddr("192.0.2.10")}, []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}, nil)
 	return append(texts, string(server), string(terminator))
 }

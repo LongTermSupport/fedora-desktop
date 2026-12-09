@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/kit"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/lts-agentic-teamchat/member/kitparts"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 )
 
 // The member tag's kit is a whole kit (Plan 00209 DESIGN-host-cc-v2.md section 6 step 2): the
@@ -105,7 +105,7 @@ func TestThePlayChecksEveryPartOfTheKit(t *testing.T) {
 	if got := k.field(readParts, "ansible.builtin.stat", "path"); got != k.kit.String()+"/{{ item.part }}" {
 		t.Errorf("the parts read are at %s, want below %s", got, k.kit)
 	}
-	dirs := kit.Dirs(k.kit)
+	dirs := kitparts.Dirs(k.kit)
 	var parts []string
 	for _, item := range sequence(k.tasks[readParts]["loop"]) {
 		part, kind := text(mapping(item)["part"]), text(mapping(item)["kind"])
@@ -114,7 +114,7 @@ func TestThePlayChecksEveryPartOfTheKit(t *testing.T) {
 			t.Errorf("part %s is read as %q, want %q", part, kind, want)
 		}
 	}
-	if want := kit.Parts(k.kit); !slices.Equal(parts, want) {
+	if want := kitparts.Parts(k.kit); !slices.Equal(parts, want) {
 		t.Errorf("the play reads the parts %q, want every part of the kit %q", parts, want)
 	}
 	var conditions []string
