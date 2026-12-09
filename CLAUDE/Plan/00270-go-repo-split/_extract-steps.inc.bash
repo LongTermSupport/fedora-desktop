@@ -24,7 +24,11 @@ src_git_dir() {
     printf '%s\n' "${entry}"
   fi
 }
-src_git() { GIT_DIR="$(src_git_dir)" GIT_WORK_TREE="${PLAN_REPO_ROOT}" git "$@"; }
+src_git() {
+  local dir
+  dir="$(src_git_dir)"
+  GIT_DIR="${dir}" GIT_WORK_TREE="${PLAN_REPO_ROOT}" git "$@"
+}
 clone_git() { GIT_DIR="${CLONE}/.git" GIT_WORK_TREE="${CLONE}" git "$@"; }
 
 # table_rows GROUPCONST prints the units table.go at the source commit puts in that group
