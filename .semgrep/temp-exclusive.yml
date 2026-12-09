@@ -25,15 +25,19 @@ rules:
   # built from the process id ($$, ${$}, $BASHPID) and then written by a redirect, or moved into
   # place by mv: the predictable name is the defect, whatever writes it. A fixed suffix is as
   # predictable, so a redirect into one that a nearby mv moves is a finding too.
+  #
+  # In a systemd unit $$ is the escape for a literal $, so `$$tmp`, `$$(mktemp ...)` and
+  # `$${dir}` are not a process id (issue #567): a $$ followed by a name character, ( or { is
+  # not read as one. A $$ that ends a word (`.tmp.$$"`) still is.
   - id: temp-not-exclusive
     pattern-either:
       # A redirect into a pid-named path: `} >"$state.tmp.$$"`.
-      - pattern-regex: '(?m)^(?![ \t]*#)[^\n]*?(?<![<0-9&])>>?[ \t]*"?[^\s;|&<>()]*(?:\$\$|\$\{\$\}|\$\{?BASHPID\b)'
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n]*?(?<![<0-9&])>>?[ \t]*"?[^\s;|&<>()]*(?:\$\$(?![\w({])|\$\{\$\}|\$\{?BASHPID\b)'
       # A pid-named path moved by mv: `mv -f "$state.tmp.$$" "$state"`.
-      - pattern-regex: '(?m)^(?![ \t]*#)[^\n]*?\bmv\b[^\n]*?(?:\$\$|\$\{\$\}|\$\{?BASHPID\b)'
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n]*?\bmv\b[^\n]*?(?:\$\$(?![\w({])|\$\{\$\}|\$\{?BASHPID\b)'
       # A variable holding a pid-named path that a later line moves with mv:
       # `local tmp="$file.tmp.$$"` ... `mv -f -- "$tmp" "$file"`. The finding is the assignment.
-      - pattern-regex: '(?m)^(?![ \t]*#)[^\n]*?(?<![\w$])(\w+)=["'']?[^\s;]*(?:\$\$|\$\{\$\}|\$\{?BASHPID\b)[^\n]*(?=(?:\n[^\n]*){1,40}?\n[^\n#]*\bmv\b[^\n]*\$\{?\1(?!\w))'
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n]*?(?<![\w$])(\w+)=["'']?[^\s;]*(?:\$\$(?![\w({])|\$\{\$\}|\$\{?BASHPID\b)[^\n]*(?=(?:\n[^\n]*){1,40}?\n[^\n#]*\bmv\b[^\n]*\$\{?\1(?!\w))'
       # A temporary under a fixed suffix (.tmp, .new, .part, .temp), written by a redirect and
       # moved by an mv that names the same path on that line or within 40 lines after it:
       # `>"$f.tmp"` ... `mv -f "$f.tmp" "$f"`. The finding is the redirect.

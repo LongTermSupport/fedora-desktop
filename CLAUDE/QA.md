@@ -1330,6 +1330,9 @@ finding; that is the owner's decision.
 **What it does not see.** In shell, a fixed-suffix temporary under another suffix, one written
 by `install` or `cp` straight to a literal path rather than by a redirect, and an `mv` more than
 40 lines after the write. A
+`$$` followed by a name character, `(` or `{` is not read as the process id: in a systemd unit it
+is the escape for a literal `$` (issue #567), so `tmp=$$(mktemp ...)` there is an exclusive
+create, and a bash `$$` fused to a name (`file.$$x`) is therefore not seen. A
 temporary created in one function and moved in another (Python), and the daemon-deployed `.claude/ccy/claude-supervise.py` and
 `.claude/provision.sh`, which every gate leaves to the daemon's own QA.
 
