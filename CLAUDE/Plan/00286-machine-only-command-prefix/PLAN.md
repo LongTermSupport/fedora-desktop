@@ -283,21 +283,30 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` through this pl
 
 ### Phase 3: hold it
 
-- [ ] 🔄 **Task 3.1**: In one commit, rename #484's `ccy-token-usable` (which takes the ccy
+- [x] ✅ **Task 3.1**: In one commit, rename #484's `ccy-token-usable` (which takes the ccy
   launcher version bump) and make the gate blocking in `qa-all.bash`, `qa-changed.bash` and
   CI. Proof: a fixture that adds an unprefixed MACHINE install fails the gate.
   The rename is done (the coordinator asked for the ccy family first, 8 Dec, so it lands
   before ccy leaves this repository): `~/.local/bin/_ccy-token-usable`, its caller
   `lib/token-usable.bash`, the usage line, the launcher harness's goldens and the two bash
   suites' stubs; the play removes the old `~/.local/bin/ccy-token-usable` in the same run
-  (Q4: its one caller is deployed by that run). Still open: the gate goes blocking (a row in
-  `scripts/qa-gates.tsv`, routing in `scripts/qa-routing.tsv`, CI) once Tasks 2.2 to 2.4 have
-  emptied it; its red/green proof is `TestMainIsRedOnAnUnprefixedMachineCommandAndGreenOnceRenamed`.
+  (Q4: its one caller is deployed by that run). The gate is blocking: green on the tree after
+  Tasks 2.1 to 2.5 (`COVERAGE: 117 of 117`), it is the `command-class` row of
+  `scripts/qa-gates.tsv` (so `qa-all.bash` and CI's full runs) and the `command-class` check of
+  `qa-changed.bash` (CI's diff runs), routed from a play or task file, the ccy Dockerfile, the
+  table and its own sources (SPEC-qa-changed B72). Its rule section is QA.md `command-class`.
+  Red/green proof: `TestMainIsRedOnAnUnprefixedMachineCommandAndGreenOnceRenamed`, and
+  `TestTheRepositoryIsGreenAndOneUnprefixedMachineInstallTurnsItRed` (the real tree green, then
+  red on one added unprefixed MACHINE install).
 - [ ] ⬜ **Task 3.3**: In the release after the renames, remove each forwarding shim (the class
   table's "forwarding shim" rows) with an absent-state task, and drop its row.
-- [ ] ⬜ **Task 3.2**: `triage.bash`, run after each deploy, lists the real PATH directories
+- [ ] 🔄 **Task 3.2**: `triage.bash`, run after each deploy, lists the real PATH directories
   on the host and in a fresh ccy container. It diffs them against the table, and proves that
   no old name is left once its window closes.
+  Written: `triage.bash` over `path_probe.py` (tests `test_path_probe.py`), queued in
+  `meta-deploy.list` after changed-plays. Its image half was tried in a ccy container of the
+  image before the rename: it named `/usr/local/bin/ccy-start-claude` as an old name past its
+  window, as it should for that image. Done after its first clean host run.
 
 ## Coordination
 

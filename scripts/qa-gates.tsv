@@ -54,6 +54,7 @@ stage	docs	scripts/qa-docs.bash	ERROR: docs gate could not produce a result (an 
 # Hard gates that are not report stages.
 gate	teamchat-keeps-off-v1	scripts/qa-teamchat-separate.bash	a file v2 of the agent-team bus (teamchat) owns holds a v1 name, or an allowlist row is stale	detail:[0-9]+ v2 file[(]s[)] hold no v1 name
 gate	seat-number-text	scripts/qa-seat-text.bash	a doc, embedded help or launcher message tells a person to type or pick a seat number, or an allowlist row is stale	detail:[0-9]+ file[(]s[)] ask a person for no seat number
+gate	command-class	scripts/qa-command-class.bash	a command installed onto PATH has no class row in src-go/command-classes.tsv, a row names no install, or a MACHINE command lacks its _<family>- name	detail:COMMAND-CLASS-OK: .+
 gate	nokill-containerwatch	scripts/qa-nokill-containerwatch.bash	rejected a process-termination call site in the container-watch watchdog	detail:[0-9]+ container-watch file[(]s[)] clean
 drift	deployed-drift	scripts/qa-deployed-drift.bash	repo-owned scripts differ from their deployed copies
 helpers	helper-tests	scripts/qa-helper-tests.bash	the helper unit suite failed

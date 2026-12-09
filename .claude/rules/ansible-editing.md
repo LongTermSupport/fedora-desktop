@@ -19,4 +19,4 @@ Every play declares a `scope`, anchors `root_dir` on the config lookup, and open
 - [helpers/CLAUDE.md](../../helpers/CLAUDE.md) — complex logic belongs in a TDD'd Python helper, not an inline `shell:`
 - [CLAUDE/AgentNotes.md](../../CLAUDE/AgentNotes.md) — the ansible-core 2.19 parser gotchas in full
 - [CLAUDE/QA.md](../../CLAUDE/QA.md) — `./scripts/qa-changed.bash` before each commit, GitHub CI's `qa-all.bash` before a protected branch moves
-- [CLAUDE/QA.md, the machine-only command name gate](../../CLAUDE/QA.md#gates-waiting-on-a-sweep-red-until-swept) — a command installed onto PATH takes a row in `src-go/command-classes.tsv`; one only programs call is named `_<family>-<name>`
+- [CLAUDE/QA.md, the machine-only command name gate](../../CLAUDE/QA.md#command-class) — a command installed onto PATH takes a row in `src-go/command-classes.tsv`; one only programs call is named `_<family>-<name>`
