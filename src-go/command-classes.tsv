@@ -112,6 +112,7 @@ image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, 
 /usr/local/bin/_fd-manage-kernel-versions.py	MACHINE	fd	-	-
 /usr/local/bin/reboot-with-update	HUMAN	-	-	-
 /usr/local/bin/shutdown-with-update	HUMAN	-	-	-
+/usr/local/bin/update-only	HUMAN	-	-	-
 /usr/local/bin/_fd-ssh-suspend-guard	MACHINE	fd	-	-
 /usr/local/sbin/fedora-desktop-self-update	BOTH	-	-	-
 ~/.local/bin/_fd-clean-paste	MACHINE	fd	-	-
