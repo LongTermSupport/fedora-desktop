@@ -398,12 +398,18 @@ Task detail, status notes and the repository-boundary decision are in
     `files/usr/local/sbin/agent-bus-install`); 3 are this repository's own and need no fetch
     helper: the `test-planlib.bash` image-build section holds a fixture lock instead of running
     the launcher's lib, `chatclientinfo/hole_test.go` splits (its deny-settings half goes to ccy,
-    the deploy-play half stays), and `qa/toolchain/ccyimagego_test.go` with its gate retires with
-    the trees once ccy carries the Dockerfile's Go check.
-  - Retired with the trees: the gates that only guard the in-tree ccy (`ccyversionbase`,
-    `ccytree`, `commandclass` on the Dockerfile, `seattext` on the trees, `deployeddrift`'s kit
-    check), the three commit hooks (`pre-commit`, `ccy-image-source-paths.bash`,
-    `ccy-image-staged.bash`) and the routing rows for the trees.
+    the deploy-play half stays), and `qa/toolchain/ccyimagego_test.go`, whose Dockerfile checks
+    (sums, builder, per-module floor) ccy's `imagego_test.go` already carries but whose floor
+    (`ccy_image_go_floor`) and per-module `go` directives are this repository's policy: it is
+    reduced, not retired, to check one more line of the pin, the image's Go version, against
+    that floor and every `go` directive here, and the pin step reads that line from the signed
+    tag's Dockerfile.
+  - Retired with the trees: the gates and rules that only guard the in-tree ccy (`ccyversionbase`,
+    the play rule `src-go/qa/ansible/ccytree.go`, `commandclass` on the Dockerfile, `seattext` on
+    the trees), the commit hook `pre-commit`'s ccy checks and the libraries `ccy-image-source-paths.bash`,
+    `ccy-image-staged.bash`, `ccy-image-copied-changed.bash` and `ccy-staged.bash` under
+    `scripts/git-hooks/lib/`, and the routing rows for the trees. `deployeddrift`'s kit check
+    reads the v1 agent-bus kit and retires with Plan 00282, not with the trees.
 
 ### Phase 5: ccy in an LXC seat (#441), double containment
 
