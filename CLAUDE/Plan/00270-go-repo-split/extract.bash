@@ -60,9 +60,27 @@ done
 source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
 
-PLAN_USAGE="usage: extract.bash kit|teamchat|ccy <fedora-desktop-commit> [--check] [-h|--help]  (--check: a dry run, nothing cloned or committed; -y is accepted and changes nothing, there is no prompt)"
+PLAN_USAGE="usage: extract.bash kit|teamchat|ccy <fedora-desktop-commit> [--base <repo-commit>] [--check] [-h|--help]  (--base: a re-import, the branch starts at that commit of the repository and the unit directories are replaced; --check: a dry run, nothing cloned or committed; -y is accepted and changes nothing, there is no prompt)"
 plan_mode deploy
-plan_parse_common_flags "$@"
+# --base <commit> makes a re-import: the branch starts at that commit of the repository (the
+# earlier raw import) and the unit directories are replaced by the new extract, so the diff from
+# the base is exactly the source's change since the base's import.
+BASE_COMMIT=""
+ARGS=()
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == "--base" ]]; then
+    if [[ $# -lt 2 ]]; then
+      printf '[FATAL] --base needs a commit\n' >&2
+      exit 1
+    fi
+    BASE_COMMIT="$2"
+    shift 2
+  else
+    ARGS+=("$1")
+    shift
+  fi
+done
+plan_parse_common_flags "${ARGS[@]}"
 if [[ "${#PLAN_REMAINING_ARGS[@]}" -ne 2 ]]; then
   printf '[FATAL] %s\n' "${PLAN_USAGE}" >&2
   exit 1
