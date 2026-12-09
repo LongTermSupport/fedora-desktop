@@ -1,6 +1,6 @@
 # Plan 00270: go repo split
 
-**Status**: In Progress (Phase 1 bar the v1 rows; Phase 2: the kit's trees are deleted, on F44 at `d7c487b70`; Phase 3: src-go and the ccy image take teamchat from lts-agentic-teamchat `v0.1.4`, and teamchat's in-tree code is deleted from F44 (`9cdb5b413`, #604); Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers)
+**Status**: In Progress (Phase 1 bar the dormant v1 rows, which move with ccy; Phase 2: the kit's trees are deleted, on F44 at `d7c487b70`; Phase 3: src-go and the ccy image take teamchat from lts-agentic-teamchat `v0.1.4`, and teamchat's in-tree code is deleted from F44 (`9cdb5b413`, #604); Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: Medium
@@ -39,8 +39,10 @@ questions and answers are in [OWNER-QUESTIONS.md](OWNER-QUESTIONS.md).
   own module path, tagged releases, the CI in [CI.md](CI.md) and the full hooks-daemon and
   planning setup from its first commits. Its first plan carries a `HANDOVER.md` that says
   where the code came from and how to read its history in fedora-desktop.
-- The new repositories carry the v2 bus only, absolutely clean: no v1 bus code, no v1 parity
-  tests, no v1 compatibility shims (Q4).
+- The new repositories carry the v2 bus only, with no v1 bus code, no v1 parity tests and no v1
+  compatibility shims (Q4), except the dormant, deactivated v1 units that move with ccy and
+  with teamchat's `migrate/v1` and `v1names` (D5; the owner, 7 Dec: skip removal for now and
+  just deactivate). Plan 00282 removes them later, in those repositories.
 - fedora-desktop builds and installs the same commands from pinned versions, and every
   capability it has today still works. Once a carve-out is proven, fedora-desktop gets a plain
   deletion commit of the moved code. Its history is never rewritten or force-pushed.
@@ -121,7 +123,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   derived paths) and `teams/ops`'s check that a play lies under the checkout, take the checkout
   path from a ccy config value set by the play instead (INVENTORY.md's cross-boundary table).
   The v1 rows of the ratchet (35 from `teams` and its subpackages, 2 from `lightning`) are not
-  cut here; they go when v1 is deleted. Done when the ratchet is empty, which is after Plan 00282 has removed v1. Cut: the clock is `internal/clock` (kit), so `stdinread`,
+  cut here; they stay while v1 is dormant (D5) and go out with the trees in Task 4.3's deletion
+  commit, so this task does not wait for Plan 00282's removal. Cut: the clock is `internal/clock` (kit), so `stdinread`,
   `leakcheck` and `ui` no longer import teamchat (three rows gone). The re-exec test helper is
   `internal/reexec` (kit), so `procend`'s test no longer imports teamchat (one row gone). Transcript
   reading is `internal/teamchat/transcript` (it imports only `execx`), so `teamchat/member/guest`
@@ -182,7 +185,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   - Acceptance: Plan 00282 Task 0.4 on F44 (the deactivation), and `extract.bash ccy` carrying
     exactly table.go's `groupStaysV1` rows, refusing any other.
   - Acceptance for Phase 1: `go build ./...`, `./scripts/qa-changed.bash` on each commit,
-    full `qa-all.bash` green on F44, the boundary rule blocking with an empty ratchet, and
+    full `qa-all.bash` green on F44, the boundary rule blocking with only the dormant v1 rows
+    left in the ratchet, and
     every command in `scripts/go-binary-suites.tsv` passing its suite unchanged.
 
 ### Phase 2: extract kit (the leaf)
@@ -195,7 +199,7 @@ Task detail, status notes and the repository-boundary decision are in
 - [x] ✅ **Task 2.3**: The kit's module path, CI, hooks-daemon setup and `v0.1.0`.
 - [x] ✅ **Task 2.4**: The kit and teamchat `HANDOVER.md` verified by command (journal entry 2026-12-09/113640Z-finding-e9835f); the ccy repository's follows its import (Task 4.1).
 - [x] ✅ **Task 2.5**: fedora-desktop requires the pinned kit tag and imports are rewritten.
-- [ ] 🔄 **Task 2.6**: The plain deletion commit of the moved trees; its F44-arm gate is open.
+- [x] ✅ **Task 2.6**: The plain deletion commit of the moved trees. Its old "F44-arm gate" is retired: there is no `F44-arm` line any more (CLAUDE/QA.md), the aarch64 lane is `arm64-install.yml` on every push to F44, and its runs after the deletion passed (`5a2a8e6539d7`, `b0b902060c2a`).
 
 ### Phase 3: extract teamchat
 
@@ -238,13 +242,15 @@ Task detail, status notes and the repository-boundary decision are in
     packages from it (go-import-rewrite, each frozen tree skipped). The project rules match an API
     owner at its home in the module (`teamchatHome` in `qa/rules/table.go`, beside `kitHomes`).
     The ccy image's member kit is the pinned release (below, Task 3.3).
-- [ ] 🔄 **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
+- [x] ✅ **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
   signed ([CI.md](CI.md)). The release workflow is on the teamchat repository's `main`
   (`d40455a`, CI green); it signs with an SSH release key, the route of fedora-desktop's
   `release.yml`.
-  - External dependency: the environment `release` and its secret `RELEASE_SIGNING_KEY` on the
-    teamchat repository are made by the team that owns the organisation's release keys, through
-    the coordinator; this plan makes no key and no secret.
+  - The key exists: lts-infra Plan 00219 Tasks 2.2-2.5 (done) made teamchat its own key as the
+    `release` environment secret `RELEASE_SIGNING_KEY` (tag policy `v*`), and the signers file
+    was checked against the vaulted public half (lts-infra `f4da5b85c`). Checked here on
+    2026-12-09: `ssh-keygen -Y verify` (namespace `file`, principal `release`, the repository's
+    `release-signers`) accepts `sha256sums.txt.sig` of teamchat `v0.1.12`.
 - [x] ✅ **Task 3.3**: fedora-desktop consumes it (Q5, settled by agents): `play-teamchat.yml`
   and the member kit install the signed release binaries, with the version and sha256 pinned in
   a reviewed fedora-desktop commit. `teamchat/installplay`'s tests stay here and test the play
@@ -287,14 +293,17 @@ Task detail, status notes and the repository-boundary decision are in
   `go-import-rewrite` takes. The repository requires kit and teamchat. Its freeze rows follow
   the import (the rule in `src-go/extracted-trees.tsv`), with `git diff <source>..` over the
   trees empty in that commit.
-- [ ] 🔄 **Task 4.2**: Release payload (Q6, settled: a release tarball pinned by version and
+- [x] ✅ **Task 4.2**: Release payload (Q6, settled: a release tarball pinned by version and
   sha256): the binaries for both architectures plus a
   `ccy-<version>.tar.gz` of the image sources, bash launcher and plugins, signed and
   checksummed. `CCY_VERSION` becomes the release tag.
-  - The release workflow is on ccy's `main` (`6a4d45c`), with CI green. It runs on a tag push
-    only. The owner has to set its repository secret `RELEASE_SIGNING_KEY` (one owner run of
-    `ccy-release-key.bash`, in this folder). The tagged stages and the dry run wait for the
-    import ([report](subagent-reports/261207-phase4b-ccy.md)).
+  - The release workflow is on ccy's `main`; it runs on a tag push only
+    ([report](subagent-reports/261207-phase4b-ccy.md)). The key exists: ccy has its own
+    dedicated repository secret `RELEASE_SIGNING_KEY` (lts-infra Plan 00219 Tasks 2.2-2.5,
+    signers checked against the vaulted public half, lts-infra `f4da5b85c`), so
+    `ccy-release-key.bash` is no longer needed. Checked here on 2026-12-09 for `v0.1.16`:
+    `ssh-keygen -Y verify` accepts `sha256sums.txt.sig`, and `ccy-0.1.16.tar.gz` matches its
+    sha256 line and holds a `VERSION` file reading `0.1.16`.
   - **The version is the release tag; nothing is bumped per commit** (owner, through the
     coordinator: lts-agentic-ccy issue 98). The per-commit bump gate does not cross
     (`extract.bash` leaves out `ccyversionbase`, `qa-ccy-version-base` and `branchhygiene`).
@@ -379,12 +388,15 @@ plainly relies on the LXC) is the fallback. The name "contained" is dropped ever
 - [ ] ⬜ **Task 6.1**: A throwaway seat, then the five declared seats, then the running one,
   each with its rollback (section 3). Each step is queued in `meta-deploy.list`.
 
-### Phase 7: v1 removal (Plan 00282)
+### Phase 7: v1 removal (handed off to Plan 00282)
 
-- [ ] ⬜ **Task 7.1**: v1 is removed from fedora-desktop by Plan 00282 (v1 agent bus removal),
-  on the owner's ruling (Task 1.5: "V1 should be FULLY REMOVED"). This plan only tracks it: when
-  00282 lands, the `stays-v1` group and its 37 ratchet rows are gone, and the boundary rule
-  drops the group.
+- [ ] ⬜ **Task 7.1**: Handed off, not a gate. v1 stays deactivated and dormant (owner, 7 Dec:
+  "for now we skip removal and just deactivate", which replaced Q44's "fully removed"); this
+  plan does not wait for its removal. Removal is Plan 00282's, later, in the repositories that
+  carry the dormant units; the `stays-v1` rows leave fedora-desktop with the trees in Task
+  4.3's deletion commit, and the boundary rule drops the group then. Ticked when the ccy import
+  carries exactly the dormant units (Task 1.5's acceptance). Amendment reviewed independently
+  (2026-12-09) and kept 00270's intent; see the JOURNAL entry.
 
 ### Phase 8: close
 
@@ -397,8 +409,8 @@ plainly relies on the LXC) is the fallback. The name "contained" is dropped ever
 - Overlaps Plan 00262: this plan owns the split (00262's Phases 2 to 4), with no history (Q2)
   (Q2). 00262 keeps its Phase 1, interim CI wins not covered here.
 - Meets Plan 00266 C.2 (`lxc@<name>.service`) in Task 5.4.
-- Task 1.5 and Phase 7 depend on Plan 00282 (v1 agent bus removal): v1 is deleted there, and
-  ccy-teams' v1 edges go with it.
+- Task 1.5 depends on Plan 00282 Task 0.4 (v1 deactivated, its code on F44). Phase 7 does not
+  gate this plan: v1's removal is Plan 00282's, later.
 - In-flight teamchat plans (00266, 00267, 00269) keep landing in `src-go/internal/teamchat/`
   until Task 3.1's freeze. The freeze waits until they are quiet or finished.
 
@@ -421,7 +433,8 @@ Each question, its recommendation and the owner's verbatim answer are in
   and sha256 pinned in a reviewed fedora-desktop commit (Task 3.3). **Q6** ccy's non-Go payload
   is a release tarball pinned by version and sha256 (Task 4.2).
 - **Superseded** (owner, Q44, 2026-12-04): Q4's "v1 stays here": v1 is fully removed by Plan
-  00282 (Task 1.5, Phase 7).
+  00282\. **Narrowed again** (owner, 7 Dec): "for now we skip removal and just deactivate", so v1
+  is dormant and travels with ccy until Plan 00282 removes it (Tasks 1.5, 7.1).
 - **Recommended answers taken (7 Dec, the owner's standing rule):** Q8 teamchat apart from
   ccy; Q9 ccy first with no behaviour change, then LXC seat support.
 
