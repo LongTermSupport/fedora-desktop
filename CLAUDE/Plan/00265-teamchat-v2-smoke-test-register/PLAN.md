@@ -205,7 +205,7 @@ it names its owning plan. Detail and the cited code are in each register entry.
 guard); R79 (the owner's meta-deploy run, which asks for names at the terminal, and the
 redaction route); R22 (the estate's re-pin, L5, which the datacentre's key trust decides, R31);
 R43 (which back-merge the merge-commit gate stops judging: options in the entry, (b) recommended);
-R84 (decided 9 Dec: the owner chose to fix forward, Q7 in the lts-ops questions room, so no
+R84 (decided 9 Dec: the owner chose to fix forward, Q7 in the ops questions room, so no
 history rewrite; the tip holds no occurrence, see the 9 Dec journal entry).
 
 **Live proof owed, no code:** R1-R5, R10-R17, R19-R21, R23, R34, R35, R41, R51, R57, R59-R65,

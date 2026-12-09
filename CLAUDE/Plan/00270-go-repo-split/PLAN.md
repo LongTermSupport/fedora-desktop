@@ -246,9 +246,9 @@ Task detail, status notes and the repository-boundary decision are in
   signed ([CI.md](CI.md)). The release workflow is on the teamchat repository's `main`
   (`d40455a`, CI green); it signs with an SSH release key, the route of fedora-desktop's
   `release.yml`.
-  - The key exists: lts-infra Plan 00219 Tasks 2.2-2.5 (done) made teamchat its own key as the
+  - The key exists: the infra repository's Plan 00219 Tasks 2.2-2.5 (done) made teamchat its own key as the
     `release` environment secret `RELEASE_SIGNING_KEY` (tag policy `v*`), and the signers file
-    was checked against the vaulted public half (lts-infra `f4da5b85c`). Checked here on
+    was checked against the vaulted public half (infra repository `f4da5b85c`). Checked here on
     2026-12-09: `ssh-keygen -Y verify` (namespace `file`, principal `release`, the repository's
     `release-signers`) accepts `sha256sums.txt.sig` of teamchat `v0.1.12`.
 - [x] ✅ **Task 3.3**: fedora-desktop consumes it (Q5, settled by agents): `play-teamchat.yml`
@@ -299,8 +299,8 @@ Task detail, status notes and the repository-boundary decision are in
   checksummed. `CCY_VERSION` becomes the release tag.
   - The release workflow is on ccy's `main`; it runs on a tag push only
     ([report](subagent-reports/261207-phase4b-ccy.md)). The key exists: ccy has its own
-    dedicated repository secret `RELEASE_SIGNING_KEY` (lts-infra Plan 00219 Tasks 2.2-2.5,
-    signers checked against the vaulted public half, lts-infra `f4da5b85c`), so
+    dedicated repository secret `RELEASE_SIGNING_KEY` (the infra repository's Plan 00219 Tasks 2.2-2.5,
+    signers checked against the vaulted public half, infra repository `f4da5b85c`), so
     `ccy-release-key.bash` is no longer needed. Checked here on 2026-12-09 for `v0.1.16`:
     `ssh-keygen -Y verify` accepts `sha256sums.txt.sig`, and `ccy-0.1.16.tar.gz` matches its
     sha256 line and holds a `VERSION` file reading `0.1.16`.
