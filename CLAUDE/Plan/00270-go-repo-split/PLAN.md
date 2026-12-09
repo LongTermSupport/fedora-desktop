@@ -384,6 +384,26 @@ Task detail, status notes and the repository-boundary decision are in
   - The pin is the only ccy version fedora-desktop holds. Moving the pin is the one bump.
     `scripts/qa-ccy-version-bump.bash` and `qa-ccy-version-base.bash` go with that deletion,
     because the trees they judge leave this repository then.
+  - What reads the trees, and where each reader goes (the coordinator's direction: a test that
+    ccy's repository already carries goes out with the trees, never repointed). Of the tests
+    the first sort found reading a tree at test time (the QA self-tests `test-qa-ccy-*.bash` and
+    `test-qa-changed.bash` and the `qa/changed` and `qa/seattext` Go tests were counted as
+    fixtures only and are still to be checked), against the ccy `HANDOVER.md`: 13 Go tests are
+    imported (delete with the trees); 46 test ccy and are not imported (42 `test-ccy-*.bash`,
+    `test-cc-teams.bash`, `test-agent-browser-session-guard.bash`,
+    `tests/helpers/ccy_lifecycle/test_plugin.py`, `tests/helpers/agent_bus/test_chooser_texts.py`),
+    so ccy's worker adds each to the ccy repository and this repository deletes it after;
+    3 belong to the v1 agent bus and retire with Plan 00282 (`test-agent-bus-install.bash`,
+    `tests/helpers/pingbus/test_statusline.py`, `matrixclientguards/guards_test.go`, plus
+    `files/usr/local/sbin/agent-bus-install`); 3 are this repository's own and need no fetch
+    helper: the `test-planlib.bash` image-build section holds a fixture lock instead of running
+    the launcher's lib, `chatclientinfo/hole_test.go` splits (its deny-settings half goes to ccy,
+    the deploy-play half stays), and `qa/toolchain/ccyimagego_test.go` with its gate retires with
+    the trees once ccy carries the Dockerfile's Go check.
+  - Retired with the trees: the gates that only guard the in-tree ccy (`ccyversionbase`,
+    `ccytree`, `commandclass` on the Dockerfile, `seattext` on the trees, `deployeddrift`'s kit
+    check), the three commit hooks (`pre-commit`, `ccy-image-source-paths.bash`,
+    `ccy-image-staged.bash`) and the routing rows for the trees.
 
 ### Phase 5: ccy in an LXC seat (#441), double containment
 

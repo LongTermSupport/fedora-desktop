@@ -992,15 +992,24 @@ SAVED_XDG="${XDG_RUNTIME_DIR:-}"
 export XDG_RUNTIME_DIR="${TMPROOT}/rt"
 BUILDS="${XDG_RUNTIME_DIR}/ccy/image-builds"
 LOCK="${BUILDS}/claude-yolo_latest.lock"
-CCY_BUILD_LOCK_LIB="${REPO_ROOT}/files/var/local/claude-yolo/lib/image-build-lock.bash"
 FOUND="$(plan_image_build 2>"${CAPTURE_FILE}")"
 RC=$?
 assert_eq "no build lock directory is no build" "3" "${RC}"
-# A real build, as the launcher runs one: its own ccy_image_build_locked takes the lock and
-# writes the record (a check of `false` always builds); the build is a sleep. Its self-prune
-# (lib/image-build-prune.bash) is `true`, which records nothing and removes nothing.
-CCY_CONTAINER_IMAGES=true bash -c 'source "$1" && ccy_image_build_locked claude-yolo:latest false -- sleep 8' _ "${CCY_BUILD_LOCK_LIB}" &
+mkdir -p "${BUILDS}"
+chmod 0700 "${BUILDS}"
+# A build as the launcher's lock records one: the process holds an exclusive flock on the lock
+# file and writes `<pid> <start epoch> <image>` into it; the build is a sleep. That the launcher's
+# lib writes this very record is ccy's own test (its image-build-lock suite), not this one's.
+flock -x "${LOCK}" sleep 8 &
 BUILDER=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if [[ -e "${LOCK}" ]] || ! kill -0 "${BUILDER}" 2>/dev/null; then
+        break
+    fi
+    sleep 0.2
+done
+sleep 0.2
+printf '%s %s claude-yolo:latest\n' "${BUILDER}" "${EPOCHSECONDS}" >"${LOCK}"
 for _ in 1 2 3 4 5 6 7 8 9 10; do
     if [[ -s "${LOCK}" ]] || ! kill -0 "${BUILDER}" 2>/dev/null; then
         break
