@@ -1,6 +1,6 @@
 # Plan 00270: go repo split
 
-**Status**: In Progress (Phase 1 bar the v1 rows; Phase 2: the kit's trees are deleted, on F44 at `d7c487b70`; Phase 3: src-go and the ccy image take teamchat from lts-agentic-teamchat `v0.1.4`, and the deletion of teamchat's trees waits on five test files that need packages the module keeps internal (Task 3.1); Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers)
+**Status**: In Progress (Phase 1 bar the v1 rows; Phase 2: the kit's trees are deleted, on F44 at `d7c487b70`; Phase 3: src-go and the ccy image take teamchat from lts-agentic-teamchat `v0.1.4`, and teamchat's in-tree code is deleted from F44 (`9cdb5b413`, #604); Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: Medium
@@ -156,7 +156,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 - [x] ✅ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
   unexported. Done: `project_repo_boundary` fails an import of a teamchat package from another
-  group unless the package is in `teamchatAPI` (`qa/rules/table.go`), and each of the 24
+  group unless the package is in `teamchatAPI` (`qa/rules/table.go`; empty on F44 now that the
+  in-tree copy is deleted), and each of the 24
   listed packages says in its package doc that it is teamchat's published API (a test holds
   both). Seven ccy imports INVENTORY.md had not listed joined the API, and `teamchat/tripwire`
   (new on F44, imported by `internal/lightning`) joined at the F44 merge; fedora-desktop's own
@@ -198,7 +199,7 @@ Task detail, status notes and the repository-boundary decision are in
 
 ### Phase 3: extract teamchat
 
-- [ ] 🔄 **Task 3.1**: The Phase 2 steps for teamchat. The paths are `src-go/internal/teamchat/`,
+- [x] ✅ **Task 3.1**: The Phase 2 steps for teamchat (done: the in-tree copy is deleted from F44, `9cdb5b413`, #604). The paths are `src-go/internal/teamchat/`,
   the two commands, the plugin and skill, the v2 bus docs, and the teamchat project rules and
   tagged stages. The repository requires kit.
   - Status: `extract.bash teamchat` is written on Phase 2's shape (UNITS pairs, the import map):
@@ -229,23 +230,14 @@ Task detail, status notes and the repository-boundary decision are in
     configuration carried, and the 26 project rules re-scoped to the new layout behind a
     detector (they had judged nothing: teamchat issue
     [79](https://github.com/LongTermSupport/lts-agentic-teamchat/issues/79)). The 45 freeze rows
-    are in `src-go/extracted-trees.tsv`, so the teamchat trees here take deletions only. Detail:
+    went in with the import; the trees are since deleted, and `src-go/extracted-trees.tsv`
+    keeps one teamchat row (`files/opt/claude-yolo/optional/teamchat`). Detail:
     [subagent-reports/261207-phase3c-teamchat.md](subagent-reports/261207-phase3c-teamchat.md).
   - Switched over (Task 2.5's step for teamchat): lts-agentic-teamchat `v0.1.4` is required,
     vendored and allowlisted, and every package outside the frozen trees imports the 24 API
     packages from it (go-import-rewrite, each frozen tree skipped). The project rules match an API
     owner at its home in the module (`teamchatHome` in `qa/rules/table.go`, beside `kitHomes`).
     The ccy image's member kit is the pinned release (below, Task 3.3).
-  - Blocked, the deletion: five test files still import the in-tree copy, because what they read
-    is internal in the module. `installplay`'s `kit_test.go` (`member/kit`: `Dirs`, `Parts`),
-    `lxc_test.go` (`host/lxc`: `Line`, `LineKind`, `Deferred`, `Skipped`, `Changed`,
-    `WhyReach`) and `units_test.go` (`host`: `DropIns`, `Pin`), and `checkoutguards`'
-    `lxcseatdoc_test.go` (`host/lxc/unit`: `Session`, `Render`; `v1names.LXCSeatDoc`) and
-    `lightning_test.go` (`v1names.InaccessiblePaths`). `helpcheck` also imports `admin`,
-    `loadgen` and `member/cli` in-tree, but only for the in-tree commands it builds, so those rows
-    go with the deletion. Each needs the module to export the API, or the test to move to the
-    teamchat repository; no code is copied back here. Then the plain deletion commit of the 45
-    trees, as Task 2.6's. [Report](subagent-reports/261208-teamchat-deletion.md).
 - [ ] 🔄 **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
   signed ([CI.md](CI.md)). The release workflow is on the teamchat repository's `main`
   (`d40455a`, CI green); it signs with an SSH release key, the route of fedora-desktop's
