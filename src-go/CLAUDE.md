@@ -232,7 +232,9 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   open the same teams again with `gio launch` in the desktop session's environment (L28,
   `desktopenv`), waiting until each runs again on the installed repository commit; Plan
   00276's deploy runs them around an install.
-  Its `watch` verb (`internal/lightning/watch`, W1-W22, Plan 00268) is the diagnostics watchdog
+  Its `watch` verb (`internal/lightning/watch`, W1-W23, Plan 00268; W23, issue #541: a guard
+  every second over the armed instances' scopes, between the full looks every 15 s, so a fast climb is
+  captured before the kernel's kill) is the diagnostics watchdog
   the `agent-bus-lightning-watch` user service runs, over only the teams whose launcher of its
   own path is in place (v1 and v2 share the teams folder; a team with its v2 launcher in place
   is the v2 path's alone, and the v1 path neither watches it nor writes or removes its
