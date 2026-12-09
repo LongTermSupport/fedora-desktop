@@ -145,6 +145,19 @@
 //	   and fails, keeping the record. A launched team that is back running with an agent's
 //	   variable (CLAUDE_CODE_*, BASH_FUNC_*) fails the run (1), naming the team and the
 //	   variable, never its value, and stays in the record.
+//	L29 skew --commit <repository commit> (v2 only, issue #542) reads every running team instance
+//	   (a Lightning that is not a team's is no team's) and prints "CURRENT<TAB><team>" for one whose
+//	   sandbox's .flatpak-info [Instance] app-commit is that commit, and "SKEW<TAB><team><TAB><why>"
+//	   for one that is not (the commit it runs, or why it could not be read), teams in name order.
+//	   It signals, records and launches nothing, and needs no desktop session. With every instance
+//	   current, or none running, it passes; with any skewed it fails (1) saying how many, and the
+//	   restart command that fixes it. Any other arguments are a usage error (64).
+//	L30 restart --record <file> --commit <repository commit> (v2 only, issue #542) is close and
+//	   reopen over the instances L29 finds skewed: it prints "CURRENT<TAB><team>" for each one
+//	   already on the commit and leaves it alone, then closes the others (L21-L23, the draft
+//	   warning included), and opens each team again on the commit (L24, L26, L28). With none
+//	   skewed it changes nothing, needs no desktop session and passes. --commit is required; the
+//	   record is a close's record, kept for the teams that did not come back.
 package lightning
 
 import (

@@ -232,6 +232,10 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   open the same teams again with `gio launch` in the desktop session's environment (L28,
   `desktopenv`), waiting until each runs again on the installed repository commit; Plan
   00276's deploy runs them around an install.
+  Its `skew` and `restart` verbs (L29, L30, issue #542) read each running team instance's
+  repository commit from its sandbox and report it CURRENT or SKEW against the installed one
+  (read only), and close and open again only the skewed ones; Plan 00276's `restart.bash` runs
+  them for the owner, and its deploy runs `skew` after an install.
   Its `watch` verb (`internal/lightning/watch`, W1-W22, Plan 00268) is the diagnostics watchdog
   the `agent-bus-lightning-watch` user service runs, over only the teams whose launcher of its
   own path is in place (v1 and v2 share the teams folder; a team with its v2 launcher in place

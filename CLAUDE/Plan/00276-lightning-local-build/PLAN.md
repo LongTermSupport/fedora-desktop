@@ -351,6 +351,11 @@ made for the test, and a flatpak stub that plays the repository by its object an
   red); one it cannot close fails the run, naming the step, on its output and in meta-deploy's
   owner steps. `test_install_deferred.py` and `test_build_cycle.py` changed first and seen red
   (the old pass), then green.
+- [x] ✅ **Task 3.17**: Issue #542: `teamchat-lightning skew --commit C` reports each running team instance CURRENT or SKEW
+  against the installed repository commit (L29, read only); `restart --record F --commit C` closes and opens again only
+  the skewed ones (L30); `restart.bash [--check]` is the owner's command, and the deploy reports skew after an install
+  (a warning and an owner step, never a restart: an unsent message in an encrypted room is lost by one). Go tests
+  through the fakes written with the code; not run here (no Go in the container), CI is the gate.
 - [x] ✅ **Task 3.10**: Issue #543 review: a reopen counts only once each team runs again on
   the installed repository commit (`reopen --commit`, L26, Go tests first and seen red; the
   build-cycle test pins the `--commit` the include passes). The start check takes timeout's
