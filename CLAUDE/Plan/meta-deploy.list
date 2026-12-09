@@ -102,6 +102,18 @@ playbooks/imports/optional/common/play-clean-paste.yml
 # up when next opened. Report the PLAY RECAP line.
 playbooks/imports/optional/common/play-teamchat-element.yml --tags teamchat-lightning
 
+# Plan 00282 Task 1.2 acceptance (no prompt beyond the run's one sudo priming), its own entry: the
+# whole teamchat (v2) Element and Lightning play, where the entry above runs only the Lightning
+# part. RUN ONLY on a desktop whose host_vars lists teamchat_element_teams (the play fails
+# without one). It trusts each v2 team's CA in Element and in Lightning, installs Element, builds
+# and places the teamchat-lightning command, and installs the watchdog, memory-cap and
+# notification units under their teamchat-* names. Nothing of v1 is touched: the v1 play and its
+# agent-bus-* units stay as they are (the owner's deactivate-not-remove rule). No running window
+# is closed. Report the PLAY RECAP line, then whether a v2 team opens in Element and in Lightning
+# without a certificate warning and whether `systemctl --user status teamchat-lightning-watch`
+# shows the unit loaded.
+playbooks/imports/optional/common/play-teamchat-element.yml
+
 # Plan 00254 Task 5.5 (read-only, no sudo), after the entry above: the acceptance now also checks
 # that the settings preset file every Lightning launcher names is on disk (run 22 passed without
 # that check, so the preset's placement is the one thing it never proved). Checks each lightning
