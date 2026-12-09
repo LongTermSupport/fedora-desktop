@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.715 — container 2.84.712
+
+- **src-go moves on to teamchat v0.1.11**, which exports the API Plan 00270's teamchat-tree
+  removal needs. The release's signature and sums are verified; the rest of the 3.124.714 entry
+  below holds.
+
 ## 3.124.714 — container 2.84.711
 
 - **A Lightning team's diagnostics default on again** (#604). src-go moves to

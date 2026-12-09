@@ -33,7 +33,7 @@ github.com/LongTermSupport/lts-agentic-go-kit/ttyecho
 github.com/LongTermSupport/lts-agentic-go-kit/ui
 github.com/LongTermSupport/lts-agentic-go-kit/ui/esckey
 github.com/LongTermSupport/lts-agentic-go-kit/ui/pathinput
-# github.com/LongTermSupport/lts-agentic-teamchat v0.1.10
+# github.com/LongTermSupport/lts-agentic-teamchat v0.1.11
 ## explicit; go 1.26.0
 github.com/LongTermSupport/lts-agentic-teamchat/declare
 github.com/LongTermSupport/lts-agentic-teamchat/declare/hostvars
