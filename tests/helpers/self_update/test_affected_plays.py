@@ -33,6 +33,7 @@ FREEZE_PLAYS = (
     "playbooks/imports/optional/common/play-lxcfreeze.yml",
 )
 KIT_UI = "src-go/vendor/github.com/LongTermSupport/lts-agentic-go-kit/ui"
+CCY_RELEASE_PIN = "files/usr/local/share/ccy/ccy-release.pin"
 
 
 def _go_list_deps(module: str, command: str) -> list[str]:
@@ -1328,12 +1329,20 @@ class TestCli(FixtureCase):
 class TestRealRepo(unittest.TestCase):
     """The mapper against this checkout: the mandatory cases from Plan 00137 Task 1.3."""
 
-    def test_a_ccy_lib_change_runs_the_claude_play(self) -> None:
-        report = ap.decide(REPO_ROOT, ["files/var/local/claude-yolo/lib/tmux-session.bash"])
+    def test_a_ccy_release_pin_change_runs_the_claude_and_freeze_plays(self) -> None:
+        """Plan 00270 Task 4.3: ccy, cc and the freeze tools are the pinned release's."""
+        report = ap.decide(REPO_ROOT, [CCY_RELEASE_PIN])
         self.assertIn(CLAUDE_PLAY, report.run)
+        changed = report.run + report.skipped
+        for play in FREEZE_PLAYS:
+            self.assertIn(play, changed)
 
-    def test_a_cc_wrapper_change_runs_the_claude_play(self) -> None:
-        self.assertIn(CLAUDE_PLAY, ap.decide(REPO_ROOT, ["files/var/local/claude-code/cc"]).run)
+    def test_a_change_to_the_checkouts_ccy_tree_runs_no_ccy_play(self) -> None:
+        """Plan 00270 Task 4.3: the checkout's ccy tree is not deployed."""
+        for path in ("files/var/local/claude-yolo/lib/tmux-session.bash", "files/var/local/claude-code/cc"):
+            report = ap.decide(REPO_ROOT, [path])
+            with self.subTest(path=path):
+                self.assertNotIn(CLAUDE_PLAY, report.run + report.skipped)
 
     def test_a_docs_only_change_runs_and_skips_nothing(self) -> None:
         report = ap.decide(REPO_ROOT, ["docs/ccy.md", "CLAUDE/Plan/README.md"])
@@ -1363,21 +1372,12 @@ class TestRealRepo(unittest.TestCase):
     def test_the_claude_play_has_no_unresolved_reference(self) -> None:
         self.assertEqual(ap.play_inputs(REPO_ROOT, CLAUDE_PLAY).unresolved, [])
 
-    def test_a_shared_go_package_change_runs_both_freeze_plays(self) -> None:
-        """Plan 00192 Task 3.6: the shared ui package changed and neither freeze play ran.
-
-        ui is the kit's (Plan 00270), so the freeze commands build it from vendor/.
-        """
-        report = ap.decide(REPO_ROOT, [f"{KIT_UI}/ui.go"])
-        changed = report.run + report.skipped
+    def test_the_freeze_plays_build_no_go_from_the_checkout(self) -> None:
+        """Plan 00270 Task 4.3: podfreeze and lxcfreeze are the pinned ccy release's binaries,
+        so a change to a Go package they were once built from runs neither play."""
         for play in FREEZE_PLAYS:
-            self.assertIn(play, changed)
-
-    def test_a_shared_go_package_change_names_each_freeze_command(self) -> None:
-        """Plan 00192 Task 3.8: the reason names the package and the command it is built into."""
-        for play, command in zip(FREEZE_PLAYS, ("podfreeze", "lxcfreeze"), strict=True):
             changes = ap.go_changes(ap.play_inputs(REPO_ROOT, play), [f"{KIT_UI}/ui.go"])
-            self.assertEqual(changes, {KIT_UI: {command}}, play)
+            self.assertEqual(changes, {}, play)
 
     def test_every_go_command_counts_the_packages_go_list_names(self) -> None:
         """The oracle is the toolchain: `go list -deps` of each command a play builds."""

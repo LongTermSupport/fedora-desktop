@@ -403,10 +403,47 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
       as stale against a release. Whether a launcher-only release rebuilds the image is
       decided there, from a hash of the image sources, so it never needs a hand bump.
     - `docs/ccy-changelog.md`'s per-version entries become the release notes of each tag.
-- [ ] ⬜ **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
+- [ ] 🔄 **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
-  - The image's teamchat already comes from the pinned teamchat release, with the same per-asset
-    sha256 pins as `play-teamchat.yml` (Task 3.3); the ccy release payload carries that over.
+  - `v0.1.0` could not be pinned (lts-agentic-ccy issue 156); v0.1.2 closed issue 157 (the
+    tarball gaps), but v0.1.2 and v0.1.3 ship the teamchat kit group-writable. `v0.1.14` (no
+    group- or other-writable kit file; its build fails on one; its libs call Plan 00286's
+    `_ccy-` names; no Go cache mounted since v0.1.12; a team seat with no supervisor refuses to
+    start; the image carries gcc and libc6-dev so `go test -race` runs; container 2.84.711) is pinned in
+    `files/usr/local/share/ccy/ccy-release.pin`: the version, the tagged commit and a sha256 per
+    installed asset (10 commands for both architectures, and the tarball). The pins were taken
+    after `sha256sum --check` and the `release-signers` signature of `sha256sums.txt` passed and
+    the tag verified as a GitHub-verified signed tag on `19ec10d`. Because the release mounts no Go cache, this repository's tracked
+    `.claude/ccy/ccy.env` exports `GOCACHE`, `GOMODCACHE`, `GOLANGCI_LINT_CACHE` and
+    `GOQA_TOOLS_DIR` under `/workspace/untracked/go-cache/` (the recipe in the release's
+    `docs/ccy.md`), so the container's `--rm` exit does not delete a cache one file at a time.
+  - `tasks/ccy-release-command.yml` downloads and installs one command against its pin (the
+    front, `cc-project-dir`, `cc-claude`, `cc-token`, `ccy-sessions`, `ccy-teams`,
+    `ccy-token-usable`, `ccy-network-policy`, and `podfreeze` and `lxcfreeze` through
+    `tasks/deploy-freeze.yml`). `tasks/ccy-release-tree.yml` unpacks the tarball and refuses one
+    whose `VERSION` or `source-commit` is not the pin's; the launcher, libs, cc files and the
+    image's build context come from it, and the image builds from the release's commit.
+    `tasks/ccy-version.yml` is gone. Still built here: `chat-client-info` (not in the release),
+    `container-images` (`play-podman.yml` builds it too) and `ccc`. `ssh_agent_filter.py` comes
+    from the release's `lib/` (its `__pycache__` is not installed).
+  - `scripts/test-ccy-info-flags.bash` runs every case against the pinned front with the
+    tarball's launcher too, and holds the pin to the plays' commands. The host run is queued
+    (the `changed-plays` entry in `meta-deploy.list`).
+  - No degrade from the checkout build. The release image's teamchat member kit is the whole
+    kit (teamchat v0.1.9's binary, plugin and `settings.json`, built by the release's Dockerfile
+    with modes 755/644). `CCY_VERSION` falls from the checkout's 3.x to the release's 0.1.x, so
+    `container-images stale` counts an image a 3.x ccy built as older than any release below 3.
+    ccc's required container version is read from the release's launcher, not the checkout's
+    (a higher 2.84.x than the release image's label), which made ccc refuse the image. The
+    launcher's libs are the pin's `ccy_libs`, the one list the play installs and
+    `test-ccy-info-flags.bash` lays out (it fails on a tarball lib the list leaves out). The
+    commands the libs run by name are the pin's `ccy_lib_commands`: from v0.1.6 the libs call
+    `_ccy-network-policy` and `_ccy-token-usable`, whose release assets keep the plain names (Go
+    skips a `cmd/` directory starting with `_`), so the play installs each asset under its mapped
+    name, removes the old unprefixed copy in the same run, and the same test fails on a `_ccy-` name the libs call that no entry installs; the qa-ansible rule `ccy-tree-from-checkout` refuses any play that
+    reads the checkout's ccy tree or `helpers/ssh_agent_filter`.
+  - The image's teamchat comes from a pinned teamchat release, sha256-checked per architecture;
+    the ccy release payload pins its own (v0.1.9) in its Dockerfile, not `play-teamchat.yml`'s.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and
     the network policy pass the same checks as before the move, on both architectures (x86_64
     and aarch64, both on F44). The old checkout path is removed only after that, by a plain
