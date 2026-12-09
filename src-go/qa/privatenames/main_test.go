@@ -187,10 +187,20 @@ type fake struct {
 	answers map[string]proc.Result
 	fails   map[string]error
 	stdins  map[string]string
+	// first holds, per call, answers given before the planned one: each call takes the next.
+	first map[string][]proc.Result
+	calls map[string]int
 }
 
 func (f *fake) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
 	key := strings.Join(c.Argv, " ")
+	if f.calls == nil {
+		f.calls = map[string]int{}
+	}
+	f.calls[key]++
+	if early := f.first[key]; len(early) >= f.calls[key] {
+		return early[f.calls[key]-1], nil
+	}
 	if c.Stdin != nil {
 		buf := new(bytes.Buffer)
 		if _, err := buf.ReadFrom(c.Stdin); err != nil {
@@ -362,6 +372,39 @@ func TestAContainerWithNoBusClientNeedsABusNameOrAPin(t *testing.T) {
 	outside := newRig(false, map[string]proc.Result{stagedKey: {Stdout: "+++ b/x\n"}}, files{}, "")
 	if code := outside.run("staged"); code != ExitOK {
 		t.Fatalf("outside a container: exit %d: %s", code, outside.text())
+	}
+}
+
+// A container whose checkout has no pinned list scans against the session's own bus names alone,
+// so it says so on every run, naming the file and the play that writes it; nothing else changes
+// (exit status, findings). A pinned list, a run outside a container and refresh stay quiet.
+func TestAContainerWithNoPinnedListWarnsNamingThePlay(t *testing.T) {
+	stagedAnswer := map[string]proc.Result{stagedKey: {Stdout: "+++ b/x\n"}}
+	stored := files{listFile: SourceTeam + "\tquillworks\n"}
+	r := newRig(true, stagedAnswer, stored, "")
+	if code := r.run("staged"); code != ExitOK {
+		t.Fatalf("a warning must not change the verdict: exit %d: %s", code, r.text())
+	}
+	for _, want := range []string{"WARNING", PinnedName, "play-git-hooks-security.yml"} {
+		if !strings.Contains(r.errOut.String(), want) {
+			t.Fatalf("the warning lacks %q: %s", want, r.errOut.String())
+		}
+	}
+	quiet := map[string]*rig{}
+	pinned := newRig(true, stagedAnswer, files{listFile: stored[listFile], pinnedFile: "quillworks\n"}, "")
+	quiet["a pinned list"] = &pinned
+	outside := newRig(false, stagedAnswer, stored, "")
+	quiet["outside a container"] = &outside
+	for name, q := range quiet {
+		q.run("staged")
+		if strings.Contains(q.errOut.String(), "WARNING") {
+			t.Fatalf("%s must not warn: %s", name, q.errOut.String())
+		}
+	}
+	refresh := newRig(true, stagedAnswer, stored, "")
+	refresh.run("refresh")
+	if strings.Contains(refresh.errOut.String(), "WARNING") {
+		t.Fatalf("refresh must not warn: %s", refresh.errOut.String())
 	}
 }
 

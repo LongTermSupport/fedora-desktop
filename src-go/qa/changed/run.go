@@ -242,7 +242,7 @@ func (s *session) printPlan() {
 		s.outf("note: %s\n", note)
 	}
 	for _, f := range p.uncovered {
-		s.outf("⚠ not covered by qa-changed: %s\n", f)
+		s.outf("⚠ no check validates the content of: %s\n", f)
 	}
 }
 

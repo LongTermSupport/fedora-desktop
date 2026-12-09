@@ -197,7 +197,7 @@ Task detail, status notes and the repository-boundary decision are in
 - [x] ✅ **Task 2.1**: The freeze gate (`scripts/qa-extracted-trees.bash`), rows for the 21 kit trees.
 - [x] ✅ **Task 2.2**: The kit repository's initial commit, a clean import with no history (Q2).
 - [x] ✅ **Task 2.3**: The kit's module path, CI, hooks-daemon setup and `v0.1.0`.
-- [x] ✅ **Task 2.4**: The kit and teamchat `HANDOVER.md` verified by command (journal entry 2026-12-09/113640Z-finding-e9835f); the ccy repository's follows its import (Task 4.1).
+- [x] ✅ **Task 2.4**: The kit and teamchat `HANDOVER.md` verified by command (journal entry 2026-12-09/113640Z-finding-e9835f). The ccy repository's is verified too: 2265 rows exact against `lts-agentic-ccy` at `1fe7834` (journal entry 2026-12-09/182610Z-finding-07f19a on branch `ci/270-task41-handover-check`, not yet merged here).
 - [x] ✅ **Task 2.5**: fedora-desktop requires the pinned kit tag and imports are rewritten.
 - [x] ✅ **Task 2.6**: The plain deletion commit of the moved trees. Its old "F44-arm gate" is retired: there is no `F44-arm` line any more (CLAUDE/QA.md), the aarch64 lane is `arm64-install.yml` on every push to F44, and its runs after the deletion passed (`5a2a8e6539d7`, `b0b902060c2a`).
 
@@ -293,6 +293,14 @@ Task detail, status notes and the repository-boundary decision are in
   `go-import-rewrite` takes. The repository requires kit and teamchat. Its freeze rows follow
   the import (the rule in `src-go/extracted-trees.tsv`), with `git diff <source>..` over the
   trees empty in that commit.
+  - Done: the ccy `HANDOVER.md` is verified (Task 2.4); the re-import is released as ccy v0.1.19 and then v0.1.20 (commit `8442a25`; the re-import `96ab8a7` is of this repository's
+    `3ef0a1afa`; it dropped `internal/hostgit`, which the ccy repository's `internal/ccygit`
+    replaces). The 69 Go units that are in that release and exist here (cmd, internal and the `qa/` gates) are
+    frozen in `src-go/extracted-trees.tsv`, `git diff 3ef0a1afa..` over them empty. Still open:
+    `internal/hostgit` (here only, to delete when nothing imports it), and the file trees
+    (`files/var/local/claude-yolo/`, `files/var/local/claude-code/`, `files/opt/claude-yolo/`,
+    `docs/ccy*.md`), which hooks, tests and plays here still read, so they are frozen when those
+    read the pinned release instead.
 - [x] ✅ **Task 4.2**: Release payload (Q6, settled: a release tarball pinned by version and
   sha256): the binaries for both architectures plus a
   `ccy-<version>.tar.gz` of the image sources, bash launcher and plugins, signed and
@@ -320,7 +328,7 @@ Task detail, status notes and the repository-boundary decision are in
 - [ ] 🔄 **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
   - `v0.1.0` could not be pinned (lts-agentic-ccy issue 156); v0.1.2 closed issue 157 (the
-    tarball gaps), but v0.1.2 and v0.1.3 ship the teamchat kit group-writable. `v0.1.17` (no
+    tarball gaps), but v0.1.2 and v0.1.3 ship the teamchat kit group-writable. `v0.1.20` (no
     group- or other-writable kit file; its build fails on one; its libs call Plan 00286's
     `_ccy-` names; no Go cache mounted since v0.1.12; a team seat with no supervisor refuses to
     start; the image carries gcc and libc6-dev so `go test -race` runs; git in the container verifies the session's own signed commits;
@@ -328,11 +336,13 @@ Task detail, status notes and the repository-boundary decision are in
     the Dockerfile's builder stage archives `internal/launchpolicy` and `internal/rootfs`, so the
     image builds again (lts-agentic-ccy issue 161, which broke every tag from v0.1.5 to v0.1.16);
     a wrapper set in `CCY_CLAUDE_WRAPPER` with no supervisor is refused by that name;
-    container 2.84.720) is pinned in
+    the re-import of this repository's `3ef0a1afa`, with Lightning team defaults, the
+    stale-image rule for images a 3.x checkout built, and `ccy-sessions wind-down`; the
+    release's container version is 2.84.721) is pinned in
     `files/usr/local/share/ccy/ccy-release.pin`: the version, the tagged commit and a sha256 per
     installed asset (10 commands for both architectures, and the tarball). The pins were taken
     after `sha256sum --check` and the `release-signers` signature of `sha256sums.txt` passed and
-    the tag verified as a GitHub-verified signed tag on `b749cfc`. Because the release mounts no Go cache, this repository's tracked
+    the tag verified as a GitHub-verified signed tag on `8442a25`. Because the release mounts no Go cache, this repository's tracked
     `.claude/ccy/ccy.env` exports `GOCACHE`, `GOMODCACHE`, `GOLANGCI_LINT_CACHE` and
     `GOQA_TOOLS_DIR` under `/workspace/untracked/go-cache/` (the recipe in the release's
     `docs/ccy.md`), so the container's `--rm` exit does not delete a cache one file at a time.
@@ -374,6 +384,34 @@ Task detail, status notes and the repository-boundary decision are in
   - The pin is the only ccy version fedora-desktop holds. Moving the pin is the one bump.
     `scripts/qa-ccy-version-bump.bash` and `qa-ccy-version-base.bash` go with that deletion,
     because the trees they judge leave this repository then.
+  - What reads the trees, and where each reader goes (the coordinator's direction: a test that
+    ccy's repository already carries goes out with the trees, never repointed). Of the tests
+    the first sort found reading a tree at test time (the QA self-tests `test-qa-ccy-*.bash` and
+    `test-qa-changed.bash` and the `qa/changed` and `qa/seattext` Go tests were counted as
+    fixtures only and are still to be checked), against the ccy `HANDOVER.md`: 13 Go tests are
+    imported (delete with the trees); 46 test ccy and are not imported (42 `test-ccy-*.bash`,
+    `test-cc-teams.bash`, `test-agent-browser-session-guard.bash`,
+    `tests/helpers/ccy_lifecycle/test_plugin.py`, `tests/helpers/agent_bus/test_chooser_texts.py`),
+    so ccy's worker adds each to the ccy repository and this repository deletes it after;
+    3 belong to the v1 agent bus and retire with Plan 00282 (`test-agent-bus-install.bash`,
+    `tests/helpers/pingbus/test_statusline.py`, `matrixclientguards/guards_test.go`, plus
+    `files/usr/local/sbin/agent-bus-install`); 3 are this repository's own and need no fetch
+    helper: the `test-planlib.bash` image-build section holds a fixture lock instead of running
+    the launcher's lib (that the lib writes the record the readers parse is pinned by
+    `test-ccy-image-build-lock.bash`, which stays here until the ccy import and must travel
+    with it: pending ccy import), `chatclientinfo/hole_test.go` splits (its deny-settings half goes to ccy,
+    the deploy-play half stays), and `qa/toolchain/ccyimagego_test.go`, whose Dockerfile checks
+    (sums, builder, per-module floor) ccy's `imagego_test.go` already carries but whose floor
+    (`ccy_image_go_floor`) and per-module `go` directives are this repository's policy: it is
+    reduced, not retired, to check one more line of the pin, the image's Go version, against
+    that floor and every `go` directive here, and the pin step reads that line from the signed
+    tag's Dockerfile.
+  - Retired with the trees: the gates and rules that only guard the in-tree ccy (`ccyversionbase`,
+    the play rule `src-go/qa/ansible/ccytree.go`, `commandclass` on the Dockerfile, `seattext` on
+    the trees), the commit hook `pre-commit`'s ccy checks and the libraries `ccy-image-source-paths.bash`,
+    `ccy-image-staged.bash`, `ccy-image-copied-changed.bash` and `ccy-staged.bash` under
+    `scripts/git-hooks/lib/`, and the routing rows for the trees. `deployeddrift`'s kit check
+    reads the v1 agent-bus kit and retires with Plan 00282, not with the trees.
 
 ### Phase 5: ccy in an LXC seat (#441), double containment
 

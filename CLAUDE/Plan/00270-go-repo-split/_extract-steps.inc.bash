@@ -13,7 +13,22 @@
 
 # src_git runs git on this checkout, clone_git on the clone (GIT_DIR rather than git -C: the
 # secret_file_guard cannot place a -C on a variable, hooks-daemon issue 474).
-src_git() { GIT_DIR="${PLAN_REPO_ROOT}/.git" GIT_WORK_TREE="${PLAN_REPO_ROOT}" git "$@"; }
+# In a linked worktree the .git entry is a file naming the git directory, so it is read when it
+# is one: the assumed directory made every step fail with no message there.
+src_git_dir() {
+  local entry="${PLAN_REPO_ROOT}/.git" line
+  if [[ -f "${entry}" ]]; then
+    read -r line <"${entry}"
+    printf '%s\n' "${line#gitdir: }"
+  else
+    printf '%s\n' "${entry}"
+  fi
+}
+src_git() {
+  local dir
+  dir="$(src_git_dir)"
+  GIT_DIR="${dir}" GIT_WORK_TREE="${PLAN_REPO_ROOT}" git "$@"
+}
 clone_git() { GIT_DIR="${CLONE}/.git" GIT_WORK_TREE="${CLONE}" git "$@"; }
 
 # table_rows GROUPCONST prints the units table.go at the source commit puts in that group
@@ -50,7 +65,9 @@ teamchat_api() {
   local table block
   table="$(src_git show "${SOURCE_SHA}:src-go/qa/rules/table.go")"
   block="$(awk '/^var teamchatAPI = /,/^}/' <<<"${table}")"
-  grep -oE '"internal/teamchat[^"]*"' <<<"${block}" | tr -d '"'
+  # awk, not grep: the list is empty once teamchat's code has left this repository (the
+  # extraction of teamchat's tree), and grep's no-match exit status ended the run with no message.
+  awk -F'"' '/"internal\/teamchat/ {print $2}' <<<"${block}"
 }
 
 # same_list NAME LISTED TABLED fails, showing the difference, when the two sorted lists differ.
@@ -139,7 +156,9 @@ ccy_units() {
   done
   api="$(teamchat_api)"
   while IFS= read -r unit; do
-    ALLOW_EXACT+=("src-go/${unit}")
+    if [[ -n "${unit}" ]]; then
+      ALLOW_EXACT+=("src-go/${unit}")
+    fi
   done <<<"${api}"
   for unit in "${CCY_FILE_TREES[@]}"; do
     UNITS+=("${unit} ${unit}")
@@ -281,7 +300,13 @@ prepare_clone() {
     mkdir -p "${SPLIT_DIR}"
     git clone --quiet "${REPO_URL}" "${CLONE}"
   fi
-  clone_git checkout --quiet -b "${IMPORT_BRANCH}" origin/main
+  if [[ -n "${BASE_COMMIT}" ]]; then
+    clone_git rev-parse --verify --quiet "${BASE_COMMIT}^{commit}" >/dev/null
+    clone_git merge-base --is-ancestor "${BASE_COMMIT}" origin/main
+    clone_git checkout --quiet -b "${IMPORT_BRANCH}" "${BASE_COMMIT}"
+  else
+    clone_git checkout --quiet -b "${IMPORT_BRANCH}" origin/main
+  fi
   printf 'clone: %s on a new %s at %s\n' "${CLONE}" "${IMPORT_BRANCH}" "$(clone_git rev-parse HEAD)"
 }
 
@@ -506,8 +531,12 @@ import_into_clone() {
   fi
   for unit in "${UNITS[@]}"; do
     dest="${unit#* }"
-    if [[ -e "${CLONE}/${dest}" ]]; then
-      printf '[FATAL] %s already exists in %s; this script makes the initial import only\n' "${dest}" "${REPO_NAME}" >&2
+    if [[ -n "${BASE_COMMIT}" ]]; then
+      if [[ -e "${CLONE}/${dest}" ]]; then
+        clone_git rm -r --quiet -- "${dest}"
+      fi
+    elif [[ -e "${CLONE}/${dest}" ]]; then
+      printf '[FATAL] %s already exists in %s; without --base this script makes the initial import only\n' "${dest}" "${REPO_NAME}" >&2
       return 1
     fi
   done
