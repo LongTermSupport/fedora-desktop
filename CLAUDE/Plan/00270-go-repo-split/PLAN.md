@@ -401,12 +401,13 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 - [ ] 🔄 **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
   - `v0.1.0` could not be pinned (lts-agentic-ccy issue 156); v0.1.2 closed issue 157 (the
-    tarball gaps), but v0.1.2 and v0.1.3 ship the teamchat kit group-writable. `v0.1.4` (no
-    group- or other-writable kit file; its build fails on one) is pinned in
+    tarball gaps), but v0.1.2 and v0.1.3 ship the teamchat kit group-writable. `v0.1.6` (no
+    group- or other-writable kit file; its build fails on one; its libs call Plan 00286's
+    `_ccy-` names) is pinned in
     `files/usr/local/share/ccy/ccy-release.pin`: the version, the tagged commit and a sha256 per
     installed asset (10 commands for both architectures, and the tarball). The pins were taken
     after `sha256sum --check` and the `release-signers` signature of `sha256sums.txt` passed and
-    the tag verified as a GitHub-verified signed tag on `5478b7f`.
+    the tag verified as a GitHub-verified signed tag on `a74a9b7`.
   - `tasks/ccy-release-command.yml` downloads and installs one command against its pin (the
     front, `cc-project-dir`, `cc-claude`, `cc-token`, `ccy-sessions`, `ccy-teams`,
     `ccy-token-usable`, `ccy-network-policy`, and `podfreeze` and `lxcfreeze` through
@@ -420,7 +421,7 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     tarball's launcher too, and holds the pin to the plays' commands. The host run is queued
     (the `changed-plays` entry in `meta-deploy.list`).
   - No degrade from the checkout build. The release image's teamchat member kit is the whole
-    kit (teamchat v0.1.8's binary, plugin and `settings.json`, built by the release's Dockerfile
+    kit (teamchat v0.1.9's binary, plugin and `settings.json`, built by the release's Dockerfile
     with modes 755/644). `CCY_VERSION` falls from the checkout's 3.x to the release's 0.1.x, so
     `container-images stale` counts an image a 3.x ccy built as older than any release below 3.
     ccc's required container version is read from the release's launcher, not the checkout's
@@ -433,7 +434,7 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     name, removes the old unprefixed copy in the same run, and the same test fails on a `_ccy-` name the libs call that no entry installs; the qa-ansible rule `ccy-tree-from-checkout` refuses any play that
     reads the checkout's ccy tree or `helpers/ssh_agent_filter`.
   - The image's teamchat comes from a pinned teamchat release, sha256-checked per architecture;
-    the ccy release payload pins its own (v0.1.8) in its Dockerfile, not `play-teamchat.yml`'s.
+    the ccy release payload pins its own (v0.1.9) in its Dockerfile, not `play-teamchat.yml`'s.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and
     the network policy pass the same checks as before the move, on both architectures (x86_64
     and aarch64, both on F44). The old checkout path is removed only after that, by a plain
