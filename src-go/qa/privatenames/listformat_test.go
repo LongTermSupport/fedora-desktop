@@ -83,6 +83,69 @@ func TestAScanAndARefreshLeaveAListOfANewerFormatAlone(t *testing.T) {
 	}
 }
 
+// byteOrderMark is the UTF-8 mark a Windows editor puts at the start of a file.
+const byteOrderMark = "\xef\xbb\xbf"
+
+// A byte-order mark in front of the header does not hide it: the list is read as the header says,
+// a newer or malformed one still refused.
+func TestAByteOrderMarkBeforeTheHeaderDoesNotHideIt(t *testing.T) {
+	const bom = byteOrderMark
+	got, err := Parse(bom + ListHeader + "\n" + SourceTeam + "\tacme-ops\n")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("a headed list with a mark was not read: %v %v", got, err)
+	}
+	var newer *NewerFormatError
+	if _, err := Parse(bom + "# private-terms format 2\n"); !errors.As(err, &newer) {
+		t.Fatalf("a newer list behind a mark was not refused as newer: %v", err)
+	}
+	var bad *HeaderError
+	if _, _, err := Salvage(bom + "# private-terms format two\n"); !errors.As(err, &bad) {
+		t.Fatalf("a malformed header behind a mark was salvaged: %v", err)
+	}
+}
+
+// Through the real scan and refresh that write the list, every refused first line leaves the
+// file byte for byte as it was, and a scan's advice never names a refresh that would refuse it too.
+func TestAScanAndARefreshRefuseEachBadHeaderAndLeaveTheListAlone(t *testing.T) {
+	heads := []string{
+		"# private-terms format 2.1", "# private-terms format two", "# private-terms format 2 beta",
+		"# private-terms format 0", "# private-terms format 02", "# private-terms format ",
+		byteOrderMark + "# private-terms format 2", "# private-terms format 99",
+	}
+	answers := map[string]proc.Result{stagedKey: {Stdout: "+++ b/x\n"}, "pingbus status": {Stdout: status}}
+	for _, head := range heads {
+		body := head + "\n" + SourceTeam + "\tacme-ops\n"
+		for _, cmd := range []string{"staged", "refresh"} {
+			r := newRig(true, answers, files{listFile: body}, "")
+			if code := r.run(cmd); code != ExitCannotRun {
+				t.Fatalf("%s over %q: exit %d: %s", cmd, head, code, r.text())
+			}
+			if r.files[listFile] != body {
+				t.Fatalf("%s rewrote a list headed %q", cmd, head)
+			}
+			if strings.Contains(r.text(), refreshCommand) {
+				t.Fatalf("%s over %q advises a refresh that refuses it: %s", cmd, head, r.text())
+			}
+		}
+	}
+}
+
+// The reader lands before the writer: a scan or a refresh over a list that has a header writes
+// the list back without one, which is the promise that makes the split safe.
+func TestAScanAndARefreshOverAHeadedListWriteItBackWithoutTheHeader(t *testing.T) {
+	answers := map[string]proc.Result{stagedKey: {Stdout: "+++ b/x\n"}, "pingbus status": {Stdout: status}}
+	for _, cmd := range []string{"staged", "refresh"} {
+		r := newRig(true, answers, files{listFile: ListHeader + "\n" + SourceMember + "\tquillworks-old\n"}, "")
+		if code := r.run(cmd); code != ExitOK {
+			t.Fatalf("%s: exit %d: %s", cmd, code, r.text())
+		}
+		got := r.files[listFile]
+		if strings.Contains(got, "private-terms format") || !strings.Contains(got, "quillworks-old") {
+			t.Fatalf("%s wrote the list as %q", cmd, got)
+		}
+	}
+}
+
 // A scan says which list file it read and how many terms it holds, never a term.
 func TestAScanNamesTheListFileAndCountsAndNeverATerm(t *testing.T) {
 	r := newRig(true, map[string]proc.Result{stagedKey: {Stdout: "+++ b/x\n"}, "pingbus status": {Stdout: status}}, files{}, "")
