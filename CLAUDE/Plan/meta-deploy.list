@@ -151,3 +151,9 @@ playbooks/imports/optional/common/play-vm-test-lab.yml
 # install path, which closes the owner's windows). It needs the build cache the entry above leaves.
 # Report whether it printed "a Lightning of the start check outlived it": the fix is that it does not.
 00276-lightning-local-build/start-check.bash
+
+# Plan 00270 Task 5.1 (issue #441): the host proof for double containment. Makes a throwaway LXC,
+# runs rootless podman in it, checks the storage driver, memory and pids limits and that a user
+# namespace loads an nftables table, then destroys the container. No prompt beyond the sudo
+# priming. Report every PASS line, the storage driver line, and any [FATAL] line.
+00270-go-repo-split/lxc-podman-proof.bash
