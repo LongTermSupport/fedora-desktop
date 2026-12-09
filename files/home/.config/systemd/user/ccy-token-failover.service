@@ -11,5 +11,8 @@ Type=oneshot
 # token with headroom, 2 a move failed, 4 the usage report is unreadable, 5 an input or the lock
 # is unusable, 6 a move was not confirmed), so a failing run fails the unit.
 ExecStart=%h/.local/bin/_ccy-session-token-failover
+# The user manager's own PATH need not hold ~/.local/bin, where ccy is installed, and the tool
+# runs ccy, podman and tmux by name.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Nice=10
 IOSchedulingClass=idle

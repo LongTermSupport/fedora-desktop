@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Test that play-claude-yolo.yml installs ccy's session-token failover tool from the pinned release
-# and runs it from an opt-in user timer (Plan 00280 Task 1.2).
+# and runs it from an opt-in user timer, never beside the old tool's timer (Plan 00280 Task 1.2).
 #
 # Static: it reads the play, the pin, the two unit files and the command-class table, and runs no
-# play (never Ansible in the container). Each case names the fact it pins.
+# play (never Ansible in the container). Each case names the fact it pins. The rules that keep two
+# failovers from running together are each proved twice: they hold on the real play, and they FAIL
+# on a copy of the play with that rule's task taken out (a mutation), so a deleted gate is caught.
 #
 # `set -e` is deliberately NOT used: every case runs so the summary shows the whole picture, and
 # each result is checked explicitly.
@@ -15,8 +17,19 @@ PLAY="$ROOT/playbooks/imports/play-claude-yolo.yml"
 PIN="$ROOT/files/usr/local/share/ccy/ccy-release.pin"
 UNITS="$ROOT/files/home/.config/systemd/user"
 CLASSES="$ROOT/src-go/command-classes.tsv"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
 PASS=0
 FAIL=0
+
+T_STOP_TIMER="Stop and Disable the Old ccy Token Failover Timer"
+T_WAIT="Wait for a Running Old ccy Token Failover Service to Finish"
+T_STOP_SERVICE="Stop and Disable the Old ccy Token Failover Service"
+T_REMOVE_SCRIPT="Remove the Old ccy Token Failover Script"
+T_NEEDS_NEW="Assert Retiring the Old ccy Token Failover Leaves the New One Declared"
+T_PROBE_OLD_TIMER="Probe the Old ccy Token Failover Timer Before the New One Starts"
+T_ONE_TIMER="Assert No Old ccy Token Failover Timer Runs Beside the New One"
+T_SPAN="Validate the ccy Token Failover Cadence as a systemd Time Span"
 
 check() { # check <description> <command...>; a failing case prints what the command said
     local what="$1" out
@@ -31,17 +44,35 @@ check() { # check <description> <command...>; a failing case prints what the com
     fi
 }
 
-install_task() { # the import of the shared release-command task for the failover tool
-    awk '/- name: Install the ccy-session-token-failover Command/ { on = 1 } on { print } on && /^$/ { exit }' "$PLAY"
+block() { # block <file> <task name>: the task's lines, up to the blank line that ends it
+    awk -v n="- name: $2" '{ l = $0; sub(/^ */, "", l) } l == n { on = 1 } on { print } on && /^$/ { exit }' "$1"
 }
 
-retire_task() {
-    awk '/- name: Retire the Old ccy Token Failover Units/ { on = 1 } on { print } on && /^$/ { exit }' "$PLAY"
+without_task() { # without_task <file> <task name>: a copy of the play with that task removed
+    local out="$WORK/mutant.yml"
+    awk -v n="- name: $2" '{ l = $0; sub(/^ */, "", l) } l == n { skip = 1 } !skip { print } skip && /^$/ { skip = 0 }' "$1" >"$out"
+    echo "$out"
 }
+
+without_line() { # without_line <file> <fixed text>: a copy of the play with every line holding it removed
+    local out="$WORK/mutant-line.yml"
+    grep -vF -- "$2" "$1" >"$out"
+    echo "$out"
+}
+
+fails_on_mutant() { # fails_on_mutant <check function> <mutant file>: the check must refuse the mutant
+    local out
+    if out="$("$1" "$2" 2>&1)"; then
+        echo "the check still passes with its rule removed, so it pins nothing"
+        return 1
+    fi
+}
+
+line_of() { grep -n -F -- "- name: $2" "$1" | head -n 1 | cut -d: -f1; }
 
 install_is_machine_named() {
     local block
-    block="$(install_task)"
+    block="$(block "$PLAY" "Install the ccy-session-token-failover Command")"
     grep -q 'ccy_command_name: ccy-session-token-failover$' <<<"$block" &&
         grep -q 'ccy_command_dest: "/home/{{ user_login }}/.local/bin/_ccy-session-token-failover"' <<<"$block"
 }
@@ -56,10 +87,14 @@ service_runs_the_installed_name() {
         grep -q '^ExecStart=%h/.local/bin/_ccy-session-token-failover$' "$UNITS/ccy-token-failover.service"
 }
 
-timer_is_a_timer_with_an_install_section() {
+service_finds_ccy_and_podman() { # the user manager's own PATH may not hold ~/.local/bin
+    grep -q '^Environment=PATH=%h/.local/bin:' "$UNITS/ccy-token-failover.service"
+}
+
+timer_is_a_timer_with_an_install_section() { # Persistent= only applies to OnCalendar, so it is absent
     grep -q '^\[Timer\]$' "$UNITS/ccy-token-failover.timer.j2" &&
         grep -q '^WantedBy=timers.target$' "$UNITS/ccy-token-failover.timer.j2" &&
-        grep -q '^Persistent=true$' "$UNITS/ccy-token-failover.timer.j2"
+        ! grep -q '^Persistent=' "$UNITS/ccy-token-failover.timer.j2"
 }
 
 timer_is_opt_in() {
@@ -67,11 +102,51 @@ timer_is_opt_in() {
         grep -q 'when: not (ccy_token_failover | default(false) | bool)' "$PLAY"
 }
 
-retire_stops_disables_and_removes() {
-    local block
-    block="$(retire_task)"
-    grep -q 'ccy_token_failover_retired_units' <<<"$block" &&
-        grep -q 'state: absent' <<<"$block"
+retire_is_gated() { # the old units and the old script go only where ccy_token_failover_retire_old is true
+    grep -q "ccy_token_failover_retired_units: .*if (ccy_token_failover_retire_old | default(false) | bool) else \[\]" "${1:-$PLAY}" &&
+        grep -q 'when: ccy_token_failover_retire_old | default(false) | bool' <<<"$(block "${1:-$PLAY}" "$T_REMOVE_SCRIPT")"
+}
+
+retire_is_graceful() { # the old timer first, a bounded wait for a running old service, then the service
+    local f="${1:-$PLAY}" a b c
+    a="$(line_of "$f" "$T_STOP_TIMER")"
+    b="$(line_of "$f" "$T_WAIT")"
+    c="$(line_of "$f" "$T_STOP_SERVICE")"
+    [[ -n "$a" && -n "$b" && -n "$c" && "$a" -lt "$b" && "$b" -lt "$c" ]] &&
+        grep -q 'retries:' <<<"$(block "$f" "$T_WAIT")" &&
+        grep -q 'until:' <<<"$(block "$f" "$T_WAIT")"
+}
+
+one_timer_is_asserted() { # the new timer starts only where the old timer is neither enabled nor active
+    local f="${1:-$PLAY}" assert_line enable_line
+    assert_line="$(line_of "$f" "$T_ONE_TIMER")"
+    enable_line="$(line_of "$f" "Enable the ccy Token Failover Timer")"
+    grep -q 'UnitFileState' <<<"$(block "$f" "$T_PROBE_OLD_TIMER")" &&
+        grep -q 'ansible.builtin.assert' <<<"$(block "$f" "$T_ONE_TIMER")" &&
+        grep -q 'UnitFileState=enabled' <<<"$(block "$f" "$T_ONE_TIMER")" &&
+        grep -q 'ActiveState=active' <<<"$(block "$f" "$T_ONE_TIMER")" &&
+        [[ -n "$assert_line" && -n "$enable_line" && "$assert_line" -lt "$enable_line" ]]
+}
+
+retiring_needs_the_new_timer() { # retire_old without ccy_token_failover would leave no failover at all
+    grep -q 'ccy_token_failover | default(false) | bool' <<<"$(block "${1:-$PLAY}" "$T_NEEDS_NEW")" &&
+        grep -q 'ansible.builtin.assert' <<<"$(block "${1:-$PLAY}" "$T_NEEDS_NEW")"
+}
+
+interval_is_a_time_span() {
+    grep -q 'systemd-analyze' <<<"$(block "${1:-$PLAY}" "$T_SPAN")" &&
+        grep -q 'timespan' <<<"$(block "${1:-$PLAY}" "$T_SPAN")"
+}
+
+probes_run_under_check_mode() { # a read-only probe skipped by --check leaves its result undefined for the next task
+    local f="${1:-$PLAY}" name missing=""
+    while IFS= read -r name; do
+        grep -q 'check_mode: false' <<<"$(block "$f" "$name")" || missing="$missing [$name]"
+    done < <(awk '/^ *- name: (Probe|Read Back|Wait for|Validate)/ && /[Ff]ailover/ { sub(/^ *- name: /, ""); print }' "$f")
+    [[ -z "$missing" ]] || {
+        echo "no check_mode: false on:$missing"
+        return 1
+    }
 }
 
 retire_is_proved_not_found() {
@@ -86,9 +161,19 @@ class_row_is_machine() {
 check "the play installs the failover tool under its machine-only name" install_is_machine_named
 check "the pin names the failover asset for both architectures" pin_names_both_architectures
 check "the service is a oneshot of the installed name" service_runs_the_installed_name
-check "the timer is a persistent timer wanted by timers.target" timer_is_a_timer_with_an_install_section
+check "the service sets a PATH that holds the installed commands" service_finds_ccy_and_podman
+check "the timer is a timer wanted by timers.target, with no Persistent= that does nothing" timer_is_a_timer_with_an_install_section
 check "the timer is enabled only where ccy_token_failover is declared" timer_is_opt_in
-check "the retired units are stopped, disabled and removed from a variable" retire_stops_disables_and_removes
+check "the retirement is gated on ccy_token_failover_retire_old" retire_is_gated
+check "the retirement gate is held: it fails with the gate removed" fails_on_mutant retire_is_gated "$(without_line "$PLAY" "when: ccy_token_failover_retire_old | default(false) | bool")"
+check "the old timer is stopped first, a running old service is waited for, then it is stopped" retire_is_graceful
+check "the graceful order is held: it fails with the wait removed" fails_on_mutant retire_is_graceful "$(without_task "$PLAY" "$T_WAIT")"
+check "the new timer starts only where the old timer is neither enabled nor active" one_timer_is_asserted
+check "the one-timer rule is held: it fails with the assert removed" fails_on_mutant one_timer_is_asserted "$(without_task "$PLAY" "$T_ONE_TIMER")"
+check "retiring the old tool needs the new timer declared" retiring_needs_the_new_timer
+check "that rule is held: it fails with the assert removed" fails_on_mutant retiring_needs_the_new_timer "$(without_task "$PLAY" "$T_NEEDS_NEW")"
+check "the cadence is validated as a systemd time span" interval_is_a_time_span
+check "the read-only probes run under --check" probes_run_under_check_mode
 check "the retirement is proved not-found" retire_is_proved_not_found
 check "the command is declared MACHINE in the class table" class_row_is_machine
 

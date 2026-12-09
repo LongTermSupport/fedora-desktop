@@ -5,8 +5,6 @@ Documentation=https://github.com/LongTermSupport/fedora-desktop
 [Timer]
 OnBootSec={{ ccy_token_failover_interval }}
 OnUnitInactiveSec={{ ccy_token_failover_interval }}
-# A run missed while the machine was off is made up at the next boot.
-Persistent=true
 
 [Install]
 WantedBy=timers.target

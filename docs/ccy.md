@@ -1144,7 +1144,11 @@ user timer that runs it. Three `host_vars` switches:
 | `ccy_token_failover_interval`   | none    | how often it runs (a systemd time span); required when the timer is on           |
 | `ccy_token_failover_retire_old` | off     | `true` stops and removes the old failover script and units from earlier installs |
 
-Leave the retire switch off while another repository's play still installs the old names.
+Never two timers: the play refuses to start the new timer while the old one is enabled or
+running, and `ccy_token_failover_retire_old` needs `ccy_token_failover` too (retiring with no
+replacement would leave no failover). Retiring stops the old timer first and waits for a run in
+progress to finish. Leave the retire switch off while another repository's play still installs
+the old names; then retire the old timer there first.
 
 ### Reading usage without the menu: `ccy --token-usage`
 

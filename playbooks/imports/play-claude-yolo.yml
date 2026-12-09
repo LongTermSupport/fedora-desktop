@@ -124,6 +124,36 @@
           may use (docs/ccy.md, "Container limits").
         quiet: true
 
+    # The failover timer's settings are checked before the play changes anything (Plan 00280 Task 1.2).
+    - name: Assert Retiring the Old ccy Token Failover Leaves the New One Declared
+      ansible.builtin.assert:
+        that:
+          - ccy_token_failover | default(false) | bool
+        fail_msg: >-
+          ccy_token_failover_retire_old: true without ccy_token_failover: true would remove the old
+          failover and start no other, so no session would be moved off a used-up token. Declare
+          ccy_token_failover and ccy_token_failover_interval too.
+        quiet: true
+      when: ccy_token_failover_retire_old | default(false) | bool
+
+    - name: Assert the ccy Token Failover Cadence Is Declared Where the Timer Is
+      ansible.builtin.assert:
+        that:
+          - ccy_token_failover_interval is defined
+          - ccy_token_failover_interval | string | length > 0
+        fail_msg: >-
+          ccy_token_failover: true needs ccy_token_failover_interval (a systemd time span such as
+          10min) in host_vars: the estate's cadence has no default here.
+        quiet: true
+      when: ccy_token_failover | default(false) | bool
+
+    - name: Validate the ccy Token Failover Cadence as a systemd Time Span
+      ansible.builtin.command:
+        argv: [systemd-analyze, timespan, "{{ ccy_token_failover_interval }}"]
+      changed_when: false
+      check_mode: false
+      when: ccy_token_failover | default(false) | bool
+
     - name: Check if Container Engine is Installed
       ansible.builtin.command: which {{ container_engine }}
       register: container_engine_check
@@ -934,8 +964,11 @@
       loop: "{{ ccy_token_failover_retired_units | default([]) }}"
       register: ccy_token_failover_old_load
       changed_when: false
+      check_mode: false
 
-    - name: Stop and Disable the Old ccy Token Failover Units
+    # The timer first, so no new run starts; then a bounded wait for a run already going, which
+    # is never stopped mid-move (it would leave a session half moved); then the service.
+    - name: Stop and Disable the Old ccy Token Failover Timer
       ansible.builtin.systemd:
         name: "{{ item.item }}"
         scope: user
@@ -944,7 +977,35 @@
       environment:
         XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
       loop: "{{ ccy_token_failover_old_load.results }}"
-      when: item.stdout | trim != 'not-found'
+      when:
+        - item.item is search('[.]timer$')
+        - item.stdout | trim != 'not-found'
+
+    - name: Wait for a Running Old ccy Token Failover Service to Finish
+      ansible.builtin.command:
+        argv: [systemctl, --user, show, --property=ActiveState, --value, ccy-session-token-failover.service]
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      register: ccy_token_failover_old_run
+      until: ccy_token_failover_old_run.stdout | trim not in ['active', 'activating', 'deactivating']
+      retries: 30
+      delay: 10
+      changed_when: false
+      check_mode: false
+      when: ccy_token_failover_retire_old | default(false) | bool
+
+    - name: Stop and Disable the Old ccy Token Failover Service
+      ansible.builtin.systemd:
+        name: "{{ item.item }}"
+        scope: user
+        state: stopped
+        enabled: false
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      loop: "{{ ccy_token_failover_old_load.results }}"
+      when:
+        - item.item is search('[.]service$')
+        - item.stdout | trim != 'not-found'
 
     - name: Retire the Old ccy Token Failover Units
       ansible.builtin.file:
@@ -966,14 +1027,27 @@
         group: "{{ user_login }}"
         mode: "0644"
 
-    - name: Assert the ccy Token Failover Cadence Is Declared Where the Timer Is
+    # Never two timers: the old tool's timer, left enabled or running where the old names are
+    # not retired, would run beside the new one over one lock and the loser would fail every cycle.
+    - name: Probe the Old ccy Token Failover Timer Before the New One Starts
+      ansible.builtin.command:
+        argv: [systemctl, --user, show, --property=UnitFileState, --property=ActiveState, ccy-session-token-failover.timer]
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      register: ccy_token_failover_old_timer
+      changed_when: false
+      check_mode: false
+      when: ccy_token_failover | default(false) | bool
+
+    - name: Assert No Old ccy Token Failover Timer Runs Beside the New One
       ansible.builtin.assert:
         that:
-          - ccy_token_failover_interval is defined
-          - ccy_token_failover_interval | string | length > 0
+          - "'UnitFileState=enabled' not in ccy_token_failover_old_timer.stdout"
+          - "'ActiveState=active' not in ccy_token_failover_old_timer.stdout"
         fail_msg: >-
-          ccy_token_failover: true needs ccy_token_failover_interval (a systemd time span such as
-          10min) in host_vars: the estate's cadence has no default here.
+          The old failover timer (ccy-session-token-failover.timer) is still enabled or running, so
+          the new one would run beside it over one lock. Declare ccy_token_failover_retire_old: true
+          to retire the old names in this run, or stop and disable the old timer first.
         quiet: true
       when: ccy_token_failover | default(false) | bool
 
@@ -1012,6 +1086,7 @@
         XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
       register: ccy_token_failover_timer_load
       changed_when: false
+      check_mode: false
       when: not (ccy_token_failover | default(false) | bool)
 
     - name: Stop and Disable the ccy Token Failover Timer Where It Is Not Declared
@@ -1034,6 +1109,7 @@
       loop: "{{ ccy_token_failover_retired_units | default([]) }}"
       register: ccy_token_failover_old_after
       changed_when: false
+      check_mode: false
 
     - name: Assert the Retired ccy Token Failover Units Are Not Found
       ansible.builtin.assert:
