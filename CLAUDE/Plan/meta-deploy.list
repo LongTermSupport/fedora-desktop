@@ -163,11 +163,12 @@ changed-plays-fd-helper-names
 # (the image leg). The host leg's verdict is the one to report: pass, or each FINDING (an old
 # unprefixed name of a renamed command still on PATH with no forwarding-shim row) and the
 # "owned by no package" section, path names only (they are commands, not install-specific names).
-# The image listing leg is expected to exit 2 naming the missing
-# /opt/claude-yolo/base-path.manifest until a ccy release writes that manifest (lts-agentic-ccy
-# issue 162), and the image judging leg then fails for want of its listing, so the run ends
-# non-zero with those two image legs failed; relaunching ccy or rebuilding the image does not
-# change that. Report them as expected, not as a fault; any other failed leg is a fault to report.
+# Both image legs are expected to pass once the host runs ccy v0.1.20 or later, whose image build
+# writes /opt/claude-yolo/base-path.manifest (lts-agentic-ccy issue 162), and the image has been
+# rebuilt on that release (the redeploy that carries the pin does one rebuild). A run that ends
+# non-zero with the image listing leg exiting 2 naming that missing manifest means the image has
+# not been rebuilt since the pin: report it with the ccy version and rebuild state, not as a
+# fault of the gate. Any other failed leg is a fault to report.
 00286-machine-only-command-prefix
 
 # Issue #600 (no prompt beyond the run's one sudo priming): installs dnf5-plugins (which
