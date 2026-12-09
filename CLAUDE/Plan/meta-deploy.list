@@ -130,14 +130,17 @@ playbooks/imports/optional/common/play-teamchat-element.yml --tags teamchat-ligh
 # and Ctrl+R work as before, and Ctrl+Alt+V still cleans and pastes.
 changed-plays
 
-# Plan 00286 Task 3.2 (read-only, no sudo, no prompt), after changed-plays and after one ccy
-# launch has rebuilt the image: lists the host's PATH directories (rpm ownership) and those of a
-# --rm --network=none container of the local claude-yolo:latest (dpkg ownership), and diffs them
-# against src-go/command-classes.tsv. It fails on an old (unprefixed) name of a renamed command
-# still on PATH with no forwarding-shim row; if the only such name is the image's
-# /usr/local/bin/ccy-start-claude, the image was not rebuilt yet: launch ccy and run it again.
-# Report the verdict and the report's FINDING and "owned by no package" sections (path names
-# only; they are commands, not install-specific names).
+# Plan 00286 Task 3.2 (read-only, no sudo, no prompt), after changed-plays: lists the host's
+# PATH directories (rpm ownership) and diffs them against src-go/command-classes.tsv (the host
+# leg), then does the same inside a --rm --network=none container of the local claude-yolo:latest
+# (the image leg). The host leg's verdict is the one to report: pass, or each FINDING (an old
+# unprefixed name of a renamed command still on PATH with no forwarding-shim row) and the
+# "owned by no package" section, path names only (they are commands, not install-specific names).
+# The image listing leg is expected to exit 2 naming the missing
+# /opt/claude-yolo/base-path.manifest until a ccy release writes that manifest (lts-agentic-ccy
+# issue 162), and the image judging leg then fails for want of its listing, so the run ends
+# non-zero with those two image legs failed; relaunching ccy or rebuilding the image does not
+# change that. Report them as expected, not as a fault; any other failed leg is a fault to report.
 00286-machine-only-command-prefix
 
 # Issue #600 (no prompt beyond the run's one sudo priming): installs dnf5-plugins (which

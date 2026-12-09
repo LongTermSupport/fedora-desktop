@@ -205,6 +205,28 @@ func TestDiscoverNpmReadsEachGlobalInstall(t *testing.T) {
 	}
 }
 
+// A word the gate cannot read as a package is refused, never counted as one: a flag that may
+// take its value as the next word (--prefix /x), and a shell variable whose packages are unknown.
+func TestDiscoverNpmRefusesAFlagValueAndAVariable(t *testing.T) {
+	for name, run := range map[string]string{
+		"a flag with a separate value": "RUN npm install -g --prefix /opt/x plain\n",
+		"a short flag":                 "RUN npm install -g -C /opt/x plain\n",
+		"a variable":                   "RUN npm install -g plain $EXTRA\n",
+		"a braced variable":            "RUN npm i --global ${EXTRA}\n",
+	} {
+		fsys := fstest.MapFS{Dockerfile: {Data: []byte(run)}}
+		_, err := DiscoverNpm(fsys)
+		if err == nil || !strings.Contains(err.Error(), Dockerfile+":1") {
+			t.Errorf("%s: read without a refusal naming the line: %v", name, err)
+		}
+	}
+	fsys := fstest.MapFS{Dockerfile: {Data: []byte("RUN npm install -g --no-fund --loglevel=warn plain@1\n")}}
+	pkgs, err := DiscoverNpm(fsys)
+	if err != nil || len(pkgs) != 1 || pkgs[0].Package != "plain" {
+		t.Fatalf("a valueless flag and a --name=value flag: read as %+v, %v", pkgs, err)
+	}
+}
+
 func TestParseNpmRefusesABadLine(t *testing.T) {
 	lines, err := ParseNpm("# package\tcommand\n@scope/pkg\tpkg\nplain\tplain\n")
 	if err != nil || len(lines) != 2 || lines[0].Package != "@scope/pkg" || lines[1].Line != 3 {

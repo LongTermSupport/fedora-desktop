@@ -480,8 +480,9 @@ type NpmInstall struct {
 
 // DiscoverNpm reads each global npm install (`install`, `i` or `add`, with `-g` or `--global`)
 // in the Dockerfile, its backslash continuations joined, and takes every argument that is not a
-// flag as a package, a trailing @version stripped and a leading @scope/ kept. The packages are
-// sorted, each once with its first source.
+// flag as a package, a trailing @version stripped and a leading @scope/ kept; a word it cannot
+// read as a package or a valueless flag is an error naming the line (npmGlobalPackages). The
+// packages are sorted, each once with its first source.
 func DiscoverNpm(fsys fs.FS) ([]NpmInstall, error) {
 	lines, err := dockerfileLines(fsys)
 	if err != nil {
@@ -495,7 +496,11 @@ func DiscoverNpm(fsys fs.FS) ([]NpmInstall, error) {
 			i++
 			joined = strings.TrimSuffix(joined, `\`) + " " + strings.TrimSpace(lines[i])
 		}
-		for _, pkg := range npmGlobalPackages(joined) {
+		pkgs, err := npmGlobalPackages(joined)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", src, err)
+		}
+		for _, pkg := range pkgs {
 			if _, dup := found[pkg]; !dup {
 				found[pkg] = src
 			}
@@ -509,8 +514,15 @@ func DiscoverNpm(fsys fs.FS) ([]NpmInstall, error) {
 	return out, nil
 }
 
-// npmGlobalPackages is the packages of each global npm install in one joined instruction.
-func npmGlobalPackages(instruction string) []string {
+// npmValuelessFlags are the npm install flags known to take no value, so the word after one is
+// read as a package. Any other flag is refused unless written --name=value in one word: it may
+// take the next word as its value (--prefix /x), which would otherwise be counted as a package.
+var npmValuelessFlags = []string{"-g", "--global", "--no-fund", "--no-audit", "--ignore-scripts", "--force"}
+
+// npmGlobalPackages is the packages of each global npm install in one joined instruction. A
+// flag the gate cannot tell takes no value, and a word holding a shell variable (whose packages
+// are not in the text), are refused rather than read.
+func npmGlobalPackages(instruction string) ([]string, error) {
 	var out []string
 	for _, cmd := range shellCommands(instruction) {
 		if len(cmd) < 3 || cmd[0] != "npm" || !slices.Contains([]string{"install", "i", "add"}, cmd[1]) {
@@ -521,12 +533,18 @@ func npmGlobalPackages(instruction string) []string {
 			continue
 		}
 		for _, a := range args {
-			if !strings.HasPrefix(a, "-") {
+			switch {
+			case strings.Contains(a, "$"):
+				return nil, fmt.Errorf("a global npm install names %q, a shell variable whose packages the gate cannot read; list the packages literally", a)
+			case slices.Contains(npmValuelessFlags, a), strings.HasPrefix(a, "--") && strings.Contains(a, "="):
+			case strings.HasPrefix(a, "-"):
+				return nil, fmt.Errorf("a global npm install passes %q, a flag the gate does not know takes no value; write its value as --name=value in one word", a)
+			default:
 				out = append(out, npmPackage(a))
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 // shellCommands splits one joined instruction at the shell's command separators into the

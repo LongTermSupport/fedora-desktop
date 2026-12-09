@@ -308,8 +308,17 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` as a `changed-p
   npm installs, the agent-browser loop and the runtime rows are now the gate's. The image leg
   subtracts what the base image shipped unchanged, by a manifest the image build writes
   (`/opt/claude-yolo/base-path.manifest`), and fails without it. The manifest's RUN is a
-  request to lts-agentic-ccy, which builds the image; until a release writes it, the image
-  leg fails by design.
+  request to lts-agentic-ccy, which builds the image
+  ([lts-agentic-ccy#162](https://github.com/LongTermSupport/lts-agentic-ccy/issues/162)); until
+  a release writes it, the image leg exits 2 by design.
+  The gate's image half (the `image:` rows and the npm list) reads this tree's Dockerfile, which
+  no longer builds the shipped image (F44 installs ccy from the lts-agentic-ccy release), so it
+  can stay green while the shipped image drifts. Follow-up: the check moves to, or is mirrored
+  in, the ccy repository after the freeze
+  ([#615](https://github.com/LongTermSupport/fedora-desktop/issues/615)).
+  Review fixes (`subagent-reports/261209-image-leg-review-fixes.md`): every runtime linker is
+  held routed to the check (`TestEveryRealCommandClassLinkerRunsTheCommandClassCheck`), and an
+  npm install's flag value or shell variable is refused, never read as a package.
   Written: `triage.bash` over `path_probe.py` (tests `test_path_probe.py`), queued in
   `meta-deploy.list` after changed-plays. Its image half was tried in a ccy container of the
   image before the rename: it named `/usr/local/bin/ccy-start-claude` as an old name past its
