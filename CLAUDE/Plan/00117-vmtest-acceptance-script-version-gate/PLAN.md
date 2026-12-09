@@ -67,12 +67,16 @@ proof that it is the commit's own copy. Swept: the guest receives the acceptance
 (`run.go`, `accept`), the scenario's prepare fixture (`steps.go`, `prepare`), and, while a base is
 built, the session runner and the cleanup script (`build.go`). The last two are in the recipe
 digest, so a stale one rebuilds the base; the first two had no proof and now have one. The
-secrets pushed in the host-only run are data, not scripts.
+secrets pushed in the host-only run are data, not scripts. No static detector can express this
+class (it is a run-time property of which bytes are sent against which commit), so by Defence
+Before Fix it is closed by the run-time proof and its tests, written before the code
+(expectations E75 to E81 of `SPEC-vmtest.md`); the red and green runs are in the journal.
 
-- [x] ✅ **Task 1.1**: Compare the deployed checker against the guest checkout's copy of the
-  same path, before the checker runs. The guest is provisioned at the tested commit and has
-  the file, so this needs neither network nor repo access on the host
-  (`src-go/internal/vmtest/copycheck.go`, `provenCopy`; the prepare fixture is held to the same proof)
+- [x] ✅ **Task 1.1**: Compare the deployed checker against the tested commit's copy of the
+  same path, before the checker runs. The copy is read from the commit's raw-file URL by the
+  guest (`curl | sha256sum`), not from the guest's checkout, which `run.bash` clones late and a
+  failed `run.bash` never clones (`src-go/internal/vmtest/copycheck.go`, `provenCopy`; the
+  prepare fixture is held to the same proof; a hash that is not 64 hex digits is no proof)
 - [x] ✅ **Task 1.2**: On a mismatch, fail as **harness**, not product — Plan 00110 already
   distinguishes the two, and this is squarely a harness fault. The message names both hashes
   and the remedy: re-run `play-vm-test-lab.yml` on the HOST
@@ -92,8 +96,10 @@ secrets pushed in the host-only run are data, not scripts.
   has no deployed copies to compare. The host-side bridge responder can, and is the only side
   that can. Refuse a `run-scenario` with a named reason rather than starting an hour-long run
   whose verdict cannot mean anything. Done in `vmtest run` itself, which the bridge executes:
-  before anything boots, `deployedMatchesCheckout` (`copycheck.go`) refuses a deployed checker
-  that is not the host checkout's copy, naming the play to re-run
+  once the commit is resolved and before anything boots, `deployedMatchesCommit`
+  (`copycheck.go`) reads the commit's copy of the checker with `curl` and refuses a deployed
+  checker that differs or that the commit lacks, naming the play to re-run. The bridge reports
+  a `(stage: harness)` failure as the stage `harness`
 - [ ] ⬜ **Task 2.2**: The `vmtest-manifest` gate runs everywhere. Consider asserting there that
   every `guest-acceptance-*.bash` the lab play deploys exists in the repo, so a rename cannot
   silently orphan one

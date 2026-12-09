@@ -8,35 +8,53 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
-// guestLabDir is where the lab's guest scripts live in a checkout, which the guest carries at the
-// commit under test (Plan 00117).
+// guestLabDir is where the lab's guest scripts live in the repository.
 const guestLabDir = "files/home/.local/share/vmtest"
 
-// provenCopy is the hash of a lab script about to be sent into the guest, after the guest's own
-// checkout (at the commit under test) was shown to hold the same bytes. The host's deployed copy
-// stays authoritative on purpose, so a difference is a harness failure and never a choice of
-// side: a checker taken from the tested commit would let a commit weaken its own acceptance test.
-// The class this closes: a script the host sends to judge or prepare the guest, sent without
-// proof that it is the commit's.
-func (r *running) provenCopy(ctx context.Context, local string) (string, error) {
-	name := filepath.Base(local)
+// sha256RE is a hash as sha256sum prints it; anything else is no proof.
+var sha256RE = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// commitCopyURL is where the commit under test holds a lab script, as a raw file.
+func (l *lab) commitCopyURL(commit, name string) string {
+	return rawURL(l.repoURL, commit, guestLabDir+"/"+name)
+}
+
+// fileHash is a local file's name and sha256.
+func fileHash(local string) (name, hash string, err error) {
 	body, err := os.ReadFile(local)
 	if err != nil {
-		return "", failf("cannot read %s to prove it matches the commit: %v", local, err)
+		return "", "", failf("cannot read %s to prove it matches the commit: %v", local, err)
 	}
 	sum := sha256.Sum256(body)
-	host := hex.EncodeToString(sum[:])
+	return filepath.Base(local), hex.EncodeToString(sum[:]), nil
+}
+
+// provenCopy is the hash of a lab script about to be sent into the guest, after the guest read the
+// commit under test's copy of it from the raw-file URL and found the same bytes. The host's
+// deployed copy stays authoritative on purpose, so a difference is a harness failure and never a
+// choice of side: a checker taken from the tested commit would let a commit weaken its own
+// acceptance test. The commit's copy is read by URL, not from the guest's checkout, which run.bash
+// clones late and a failed run.bash never clones. The class this closes: a script the host sends to
+// judge or prepare the guest, sent without proof that it is the commit's.
+func (r *running) provenCopy(ctx context.Context, local string) (string, error) {
+	name, host, err := fileHash(local)
+	if err != nil {
+		return "", err
+	}
 	var out bytes.Buffer
-	rc, err := r.g.stream(ctx, hashLimit, "sha256sum "+consumerCheckout+"/"+guestLabDir+"/"+name, &out)
+	rc, err := r.g.stream(ctx, hashLimit, "set -o pipefail; curl -fsSL '"+r.l.commitCopyURL(r.commit, name)+"' | sha256sum", &out)
 	if err != nil {
 		return "", err
 	}
 	fields := strings.Fields(out.String())
-	if rc != 0 || len(fields) == 0 {
-		return "", failf("%s is not in the guest's checkout of commit %s, so the copy about to run cannot be proven to be that commit's (stage: harness): re-run %s on the host", name, r.commit[:12], playName)
+	if rc != 0 || len(fields) == 0 || !sha256RE.MatchString(fields[0]) {
+		return "", failf("the guest could not read %s at commit %s, so the copy about to run cannot be proven to be that commit's (stage: harness): re-run %s on the host", name, r.commit[:12], playName)
 	}
 	if fields[0] != host {
 		return "", failf("%s differs from the commit under test (stage: harness): host %s, commit %s; re-run %s on the host", name, host, fields[0], playName)
@@ -49,26 +67,22 @@ func (r *running) noteCopyEvidence(key, hash string) {
 	r.note(fmt.Sprintf("VMTEST-EVIDENCE %s=%s\n", key, hash))
 }
 
-// deployedMatchesCheckout refuses a run, before anything boots, whose deployed lab script is
-// not the host checkout's copy: the lab was not redeployed since the checkout changed, and an
-// acceptance run on it could not mean what its verdict says (Plan 00117 Task 2.1). It is the
-// cheap early half of provenCopy, which proves the same against the commit under test.
-func (l *lab) deployedMatchesCheckout(deployed string) error {
-	checkout, err := l.needCheckout()
+// deployedMatchesCommit refuses a run, before anything boots, whose deployed lab script is not the
+// commit under test's copy: the lab was not redeployed since the commit changed, and an acceptance
+// run on it could not mean what its verdict says (Plan 00117 Task 2.1). It is the early half of
+// provenCopy, which proves the same inside the guest.
+func (c *cli) deployedMatchesCommit(ctx context.Context, l *lab, deployed, commit string) error {
+	name, have, err := fileHash(deployed)
 	if err != nil {
 		return err
 	}
-	name := filepath.Base(deployed)
-	have, err := os.ReadFile(deployed)
-	if err != nil {
-		return failf("cannot read %s: %v", deployed, err)
+	var body bytes.Buffer
+	if _, err = c.env.Runner.Run(ctx, execx.Cmd{Name: "curl", Args: []string{"-fsSL", l.commitCopyURL(commit, name)}, Stdout: &body, Stderr: c.env.Stderr}); err != nil {
+		return ctxErr(ctx, failf("commit %s holds no %s to vouch for the deployed copy (stage: harness): %v; re-run %s on the host", commit[:12], name, err, playName))
 	}
-	want, err := os.ReadFile(filepath.Join(checkout, guestLabDir, name))
-	if err != nil {
-		return failf("the checkout %s has no %s to vouch for the deployed copy (stage: harness): %v; re-run %s on the host", checkout, name, err, playName)
-	}
-	if !bytes.Equal(have, want) {
-		return failf("the deployed %s differs from the checkout's (stage: harness); re-run %s on the host", name, playName)
+	sum := sha256.Sum256(body.Bytes())
+	if want := hex.EncodeToString(sum[:]); want != have {
+		return failf("the deployed %s differs from the commit under test (stage: harness): deployed %s, commit %s; re-run %s on the host", name, have, want, playName)
 	}
 	return nil
 }
