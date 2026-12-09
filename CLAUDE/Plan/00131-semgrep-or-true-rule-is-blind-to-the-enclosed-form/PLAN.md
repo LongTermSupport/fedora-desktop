@@ -125,7 +125,7 @@ the list, since the files have moved since.
 - [x] A planted secret is still caught by both git hooks after Phase 3, and a clean
   commit still passes (`scripts/test-secret-scan.bash` now covers `commit-msg` in both
   directions; `pre-commit` was already covered)
-- [ ] `qa-reviewer` returns PASS
+- [x] `qa-reviewer` returns PASS (2026-12-09, on `8a78d5f2f`; its two findings fixed after)
 
 ## Delivery & Milestones
 
