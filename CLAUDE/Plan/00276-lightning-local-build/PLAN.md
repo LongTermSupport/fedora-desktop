@@ -351,6 +351,8 @@ made for the test, and a flatpak stub that plays the repository by its object an
   red); one it cannot close fails the run, naming the step, on its output and in meta-deploy's
   owner steps. `test_install_deferred.py` and `test_build_cycle.py` changed first and seen red
   (the old pass), then green.
+- [x] ✅ **Task 3.15**: Issue #543, Defence Before Fix: semgrep rule `deploy-defers-and-passes` (CLAUDE/QA.md) flags a plan
+  script line that leaves work to the next run on a passing run; fixture red on the old wording, no other instance in the repository.
 - [x] ✅ **Task 3.10**: Issue #543 review: a reopen counts only once each team runs again on
   the installed repository commit (`reopen --commit`, L26, Go tests first and seen red; the
   build-cycle test pins the `--commit` the include passes). The start check takes timeout's
