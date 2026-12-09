@@ -749,11 +749,11 @@ func TestL26ATeamAlreadyRunningIsCheckedNeverLaunched(t *testing.T) {
 	}
 }
 
-// teamOn is team's instance running as pid on the repository commit commit, with a launcher of
-// the given family.
-func (r *restartWorld) teamOn(pid, team, family, commit string) {
+// teamOn is team's instance running as pid on the repository commit commit, with a teamchat
+// launcher.
+func (r *restartWorld) teamOn(pid, team, commit string) {
 	r.t.Helper()
-	r.teamProcess(pid, team, family)
+	r.teamProcess(pid, team, "teamchat")
 	r.instance(pid, team, commit)
 }
 
@@ -765,8 +765,8 @@ var previousCommit = strings.Repeat("2", 64)
 func TestL29SkewNamesEachInstanceCurrentOrSkewed(t *testing.T) {
 	r := newRestartWorld(t)
 	r.env = map[string]string{} // it needs no desktop session
-	r.teamOn("4200", "team-b", "teamchat", previousCommit)
-	r.teamOn("4100", "team-a", "teamchat", installed)
+	r.teamOn("4200", "team-b", previousCommit)
+	r.teamOn("4100", "team-a", installed)
 	res := r.args("skew", "--commit", installed)
 	want := "CURRENT\tteam-a\nSKEW\tteam-b\trunning repository commit " + previousCommit + ", not " + installed + "\n"
 	if res.code != term.ExitFailure || res.out != want {
@@ -787,7 +787,7 @@ func TestL29SkewPassesWhenEveryInstanceIsCurrentOrNoneRuns(t *testing.T) {
 	if res := r.args("skew", "--commit", installed); res.code != term.ExitOK || res.out != "" {
 		t.Fatalf("none running: %+v", res)
 	}
-	r.teamOn("4100", "team-a", "teamchat", installed)
+	r.teamOn("4100", "team-a", installed)
 	if res := r.args("skew", "--commit", installed); res.code != term.ExitOK || res.out != "CURRENT\tteam-a\n" {
 		t.Fatalf("current: %+v", res)
 	}
@@ -830,8 +830,8 @@ func TestL29AProcThatCannotBeListedFailsSkew(t *testing.T) {
 // left alone.
 func TestL30RestartMovesOnlyTheSkewedInstances(t *testing.T) {
 	r := newRestartWorld(t)
-	r.teamOn("4100", "team-a", "teamchat", previousCommit)
-	r.teamOn("4200", "team-b", "teamchat", installed)
+	r.teamOn("4100", "team-a", previousCommit)
+	r.teamOn("4200", "team-b", installed)
 	res := r.verb("restart", "--commit", installed)
 	want := "CURRENT\tteam-b\nCLOSED\tteam-a\nREOPENED\tteam-a\n"
 	if res.code != term.ExitOK || res.out != want {
@@ -840,8 +840,8 @@ func TestL30RestartMovesOnlyTheSkewedInstances(t *testing.T) {
 	if got := strings.Join(r.signals, ","); got != "4100 774100 terminated" {
 		t.Errorf("signals %q, want the skewed instance alone", got)
 	}
-	if got, want := strings.Join(r.launches(), ","), launchLine(launcherIn(r.home, "teamchat", "team-a")); got != want {
-		t.Errorf("launches %q, want %q", got, want)
+	if got, wantLaunch := strings.Join(r.launches(), ","), launchLine(launcherIn(r.home, "teamchat", "team-a")); got != wantLaunch {
+		t.Errorf("launches %q, want %q", got, wantLaunch)
 	}
 	if exists(r.record()) {
 		t.Error("the record is still there")
@@ -855,7 +855,7 @@ func TestL30RestartMovesOnlyTheSkewedInstances(t *testing.T) {
 func TestL30RestartWithNoSkewChangesNothing(t *testing.T) {
 	r := newRestartWorld(t)
 	r.env = map[string]string{}
-	r.teamOn("4100", "team-a", "teamchat", installed)
+	r.teamOn("4100", "team-a", installed)
 	res := r.verb("restart", "--commit", installed)
 	if res.code != term.ExitOK || res.out != "CURRENT\tteam-a\n" {
 		t.Fatalf("%+v", res)
@@ -868,7 +868,7 @@ func TestL30RestartWithNoSkewChangesNothing(t *testing.T) {
 // L30 A team that does not come back on the commit fails the run by name and stays recorded.
 func TestL30ATeamThatDoesNotComeBackFailsByName(t *testing.T) {
 	r := newRestartWorld(t)
-	r.teamOn("4100", "team-a", "teamchat", previousCommit)
+	r.teamOn("4100", "team-a", previousCommit)
 	r.stayDown["team-a"] = true
 	res := r.verb("restart", "--commit", installed)
 	if res.code != term.ExitFailure || !strings.Contains(res.errOut, "team-a (not running") {
@@ -883,7 +883,7 @@ func TestL30ATeamThatDoesNotComeBackFailsByName(t *testing.T) {
 func TestL30RestartWithNoDesktopSessionSignalsNothing(t *testing.T) {
 	r := newRestartWorld(t)
 	r.env = map[string]string{}
-	r.teamOn("4100", "team-a", "teamchat", previousCommit)
+	r.teamOn("4100", "team-a", previousCommit)
 	res := r.verb("restart", "--commit", installed)
 	if res.code != term.ExitConfig || len(r.signals) != 0 || exists(r.record()) {
 		t.Fatalf("%+v signals %q", res, r.signals)
@@ -904,7 +904,7 @@ func TestL30RestartNeedsACommit(t *testing.T) {
 // close refuses it.
 func TestL30ALightningThatIsNotATeamsIsRefused(t *testing.T) {
 	r := newRestartWorld(t)
-	r.teamOn("4100", "team-a", "teamchat", previousCommit)
+	r.teamOn("4100", "team-a", previousCommit)
 	r.lightning("4900", euid, "XDG_CONFIG_HOME="+filepath.Join(r.home, ".config"))
 	res := r.verb("restart", "--commit", installed)
 	if res.code != term.ExitConfig || len(r.signals) != 0 || !strings.Contains(res.errOut, "4900") {
