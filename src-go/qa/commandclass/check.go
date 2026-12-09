@@ -91,7 +91,12 @@ func CheckRuntime(fsys fs.FS, rows []Row) ([]string, error) {
 // and a home row's path from the home on (/.local/bin/name). It must end where a name ends, so
 // /usr/local/bin/x-renamed does not link /usr/local/bin/x.
 func runtimeLink(p string) string {
-	return strings.TrimPrefix(strings.TrimPrefix(p, ImagePrefix), string(homeMark))
+	abs := strings.TrimPrefix(p, ImagePrefix)
+	if abs != "" && abs[0] == homeMark {
+		// The table's home is the desktop user's, never this process's, so it is only stripped.
+		abs = abs[1:]
+	}
+	return abs
 }
 
 // Gate runs every check over the tree at fsys: the installs the plays and the Dockerfile make,
