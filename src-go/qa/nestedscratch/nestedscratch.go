@@ -188,10 +188,11 @@ func (a app) push(rest []string) ([]addition, string, error) {
 	return all, "the pushed commits", nil
 }
 
-// logAdditions reads each selected commit's own additions (a merge shows none, so a branch merged
-// in is judged through its own commits).
+// logAdditions reads each selected commit's own additions. A merge is read as its diff against its
+// first parent, so a file the merge itself adds (a hand-resolved merge) is judged; the commits of
+// the branch merged in are judged through their own entries as well.
 func (a app) logAdditions(sel []string) ([]addition, error) {
-	argv := append([]string{"log", "--raw", "--no-abbrev", "--no-renames", "--diff-filter=AMT", "--format=%x01%H"}, sel...)
+	argv := append([]string{"log", "--raw", "--no-abbrev", "--no-renames", "--diff-merges=first-parent", "--diff-filter=AMT", "--format=%x01%H"}, sel...)
 	text, err := a.git(nil, argv...)
 	if err != nil {
 		return nil, err

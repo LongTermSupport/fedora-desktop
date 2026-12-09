@@ -81,7 +81,7 @@ func TestJudge(t *testing.T) {
 }
 
 func logKey(sel string) string {
-	return "git log --raw --no-abbrev --no-renames --diff-filter=AMT --format=%x01%H " + sel
+	return "git log --raw --no-abbrev --no-renames --diff-merges=first-parent --diff-filter=AMT --format=%x01%H " + sel
 }
 
 const batchKey = "git cat-file --batch-check=%(objectname) %(objecttype) %(objectsize)"
@@ -239,6 +239,37 @@ func TestRealRepositoryAddedThenDeletedFileIsRedInTheRangeAndGreenOtherwise(t *t
 	gitIn(t, root, "add", ".")
 	if code, text := realRun(root, "staged"); code != ExitFindings || !strings.Contains(text, "big/blob.bin") {
 		t.Fatalf("staged oversize file: exit %d: %s", code, text)
+	}
+}
+
+// A merge commit can add a file that neither parent holds (a merge resolved by hand, or a merge of
+// two lines that each hold half): git log shows a merge no diff by default, so only the merge's
+// diff against its first parent holds that file.
+func TestRealRepositoryMergeThatAddsTheScratchItselfIsRedInTheRange(t *testing.T) {
+	root := t.TempDir()
+	gitIn(t, root, "init", "-q", "-b", "main")
+	put(t, root, "README.md", 3)
+	gitIn(t, root, "add", ".")
+	gitIn(t, root, "commit", "-q", "-m", "base")
+	base := gitIn(t, root, "rev-parse", "HEAD")
+
+	gitIn(t, root, "switch", "-q", "-c", "side")
+	put(t, root, "docs/side.md", 3)
+	gitIn(t, root, "add", ".")
+	gitIn(t, root, "commit", "-q", "-m", "side")
+	gitIn(t, root, "switch", "-q", "main")
+	put(t, root, "docs/main.md", 3)
+	gitIn(t, root, "add", ".")
+	gitIn(t, root, "commit", "-q", "-m", "main")
+
+	gitIn(t, root, "merge", "-q", "--no-ff", "--no-commit", "side")
+	put(t, root, "src-go/untracked/scratch/merged.txt", 64)
+	gitIn(t, root, "add", "-f", ".")
+	gitIn(t, root, "commit", "-q", "-m", "merge that carries scratch")
+
+	code, text := realRun(root, "range", base+"..HEAD")
+	if code != ExitFindings || !strings.Contains(text, "src-go/untracked/scratch/merged.txt") {
+		t.Fatalf("the range must be red on a file the merge itself adds: exit %d: %s", code, text)
 	}
 }
 

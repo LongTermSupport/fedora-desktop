@@ -1,8 +1,0 @@
---- FAIL: TestAFailedLookForGumOrFzfIsNotTakenAsNotInstalled (0.01s)
-    --- FAIL: TestAFailedLookForGumOrFzfIsNotTakenAsNotInstalled/gum (0.00s)
-        lookfail_test.go:37: stderr "ERROR: gum is not installed, and ccy-teams needs it here. playbooks/imports/play-claude-yolo.yml installs it; run that play and try again.\n" does not say the look failed and why
-    --- FAIL: TestAFailedLookForGumOrFzfIsNotTakenAsNotInstalled/fzf (0.00s)
-        lookfail_test.go:37: stderr "ERROR: fzf is not installed; playbooks/imports/play-claude-yolo.yml installs it.\n" does not say the look failed and why
-FAIL
-FAIL	github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow	0.031s
-FAIL

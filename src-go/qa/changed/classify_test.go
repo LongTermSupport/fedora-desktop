@@ -175,7 +175,7 @@ func TestPlaybookAndTaskAndVarsYAML(t *testing.T) {
 		t.Fatalf("a playbook: %v", keys(p))
 	}
 	p = w.classify([]string{"untracked/pb.yml"})
-	// B64: an existing file, skipped or not, runs only the gitleaks gate.
+	// B64: an existing file, skipped or not, runs only the whole gates that cover no file (gitleaks, nested-scratch).
 	if !reflect.DeepEqual(p.skipped, []string{"untracked/pb.yml"}) || len(p.uncovered) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path", "nested-scratch"}) {
 		t.Fatalf("an excluded yml: %v", p.skipped)
 	}
