@@ -171,6 +171,8 @@ func (w *wrapper) fill(text string, crumb bool, lead int) {
 		rest := text[len(head):]
 		if at := strings.LastIndex(head, " "); at > lead {
 			head, rest = head[:at], text[at+1:]
+		} else if strings.HasPrefix(rest, " ") && len(head) > lead {
+			rest = rest[1:] // the cut falls on a space: the break is that space
 		}
 		if head == "" { // a cluster wider than the line: it gets a line of its own
 			head = Clusters(text)[0].Text
