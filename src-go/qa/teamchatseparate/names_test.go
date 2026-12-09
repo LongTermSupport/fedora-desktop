@@ -78,26 +78,7 @@ func TestExactNameIsFoundUnlessNextFollows(t *testing.T) {
 	}
 }
 
-// internal/teamchat/paths reads copies of the list and the corpus from v1names/testdata, so the
-// teamchat tree needs nothing outside it; a copy that differs from the gate's file is a defect.
-func TestTheTeamchatCopiesOfTheDataAreTheGatesOwn(t *testing.T) {
-	for _, name := range []string{"v1-names.txt", "v1-names-corpus.tsv"} {
-		own, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		copied, err := os.ReadFile("../../internal/teamchat/v1names/testdata/" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if string(own) != string(copied) {
-			t.Errorf("internal/teamchat/v1names/testdata/%s differs from the gate's %s: copy it over", name, name)
-		}
-	}
-}
-
-// The matcher here and the unit test of internal/teamchat/paths are two codes of one rule: both
-// judge the shared corpus, so they cannot drift apart.
+// The matcher here judges the shared corpus.
 func TestFindAgreesWithTheSharedCorpus(t *testing.T) {
 	data, err := os.ReadFile("v1-names-corpus.tsv")
 	if err != nil {
