@@ -51,15 +51,6 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
-# URGENT, no plan (no prompt beyond the run's one sudo priming): every new or restarted teamchat
-# seat exits 78 because the ccy image ships its teamchat kit group-writable (0664), which
-# teamchat's trusted read refuses. ccy 3.124.713 / container 2.84.710 sets the kit to 0644/0755
-# and fails the build on any group- or other-writable file under the mode-checked trees. The ccy
-# play installs the launcher and always rebuilds the image. Run it alone with
-# --only playbooks/imports/play-claude-yolo.yml. Report the PLAY RECAP line; then a restarted
-# teamchat seat should start (running seats need nothing).
-playbooks/imports/play-claude-yolo.yml
-
 # Plan 00282 Tasks 0.1, 0.2 (read-only, no sudo prompt beyond one priming): asks THIS host whether
 # anything of v1 (the agent bus) is still here or was used: its units and unit files, their
 # journal entries since 2026-11-20 counted per day and unit, the teams ccy-teams lists, the
@@ -83,10 +74,3 @@ playbooks/imports/play-claude-yolo.yml
 # notification grouping). It prompts nothing. No running window is closed: each picks the change
 # up when next opened. Report the PLAY RECAP line.
 playbooks/imports/optional/common/play-teamchat-element.yml --tags teamchat-lightning
-
-# Plan 00254 Task 5.5 (read-only, no sudo): checks each lightning team's folders, settings file,
-# launcher, CA and a sandbox handshake; exits 2 if no team opens in Lightning. Its launcher check
-# now expects the diagnostic traces and log file on a team with lightning_diagnostics: true (the
-# laptop run of 8 Dec failed only there, the check not knowing them). Report its verdict
-# line; the window and the one-time sign-in are for the owner to see.
-00254-lightning-default-team-client/acceptance.bash
