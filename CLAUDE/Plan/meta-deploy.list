@@ -34,6 +34,9 @@
 #                                  ./run.bash --changed --yes, in playbook-main.yml order,
 #                                  stopping at the first failure; the other plays with no
 #                                  record (NEVER, UNJUDGED) are named and never run
+#   changed-plays-<why>            the same, again, further down: every entry's name must be
+#                                  unique (--only takes the name), so a second changed-plays
+#                                  is named for why it runs there. A repeated line is refused
 #
 # changed-plays runs WHERE IT STANDS in the list, like every other entry, and decides which
 # plays it runs when it starts, so the entries above it have already run (a play an entry
@@ -140,7 +143,7 @@ playbooks/imports/optional/common/play-teamchat-element.yml
 # Report the PLAY RECAP lines. Expected: `ccy-<Tab>` no longer offers ccy-token-usable, a
 # new ccy session starts (the image rebuilds at its first launch), a new terminal's prompt
 # and Ctrl+R work as before, and Ctrl+Alt+V still cleans and pastes.
-changed-plays
+changed-plays-fd-helper-names
 
 # Plan 00286 Task 3.2 (read-only, no sudo, no prompt), after changed-plays and after one ccy
 # launch has rebuilt the image: lists the host's PATH directories (rpm ownership) and those of a
