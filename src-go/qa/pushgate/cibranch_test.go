@@ -52,14 +52,15 @@ func TestACIBranchCreatedAtALineTipGoes(t *testing.T) {
 	}
 }
 
-// Once it exists, the branch moves as any work branch: the fast-forward is what CI judges.
-func TestACIBranchMovedOnIsNotJudged(t *testing.T) {
+// Once it exists, the branch moves with no CI verdict asked of GitHub: the fast-forward is what
+// CI judges. Only the commits' signatures are read (unsignedpush_test.go).
+func TestACIBranchMovedOnIsNotJudgedByCI(t *testing.T) {
 	r := newRig(t)
 	if code := r.run("refs/heads/topic " + tip + " refs/heads/ci/topic " + f44Tip + "\n"); code != ExitOK {
 		t.Fatalf("exit %d: %s", code, r.text())
 	}
-	if len(r.runner.ran) != 0 {
-		t.Fatalf("asked %v", r.runner.ran)
+	if r.asked("gh ") {
+		t.Fatalf("asked GitHub: %v", r.runner.ran)
 	}
 }
 

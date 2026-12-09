@@ -179,6 +179,14 @@ func judge(ctx context.Context, args []string, env Env, out, errOut *emit.Emitte
 			errOut.Line("ERROR: qa-push-gate: " + ref.RemoteRef + ": " + err.Error())
 			return ExitCannotRun
 		}
+		if err := g.unsignedCommits(ctx, ref); err != nil {
+			if u, ok := errors.AsType[*unsignedRefusal](err); ok {
+				g.unsignedRefused(u)
+				return ExitRefused
+			}
+			errOut.Line("ERROR: qa-push-gate: " + ref.RemoteRef + ": " + err.Error())
+			return ExitCannotRun
+		}
 		branch, passed, err := g.judgeRef(ctx, ref)
 		if refused, ok := errors.AsType[*refusal](err); ok {
 			g.refused(errOut, ref, branch, refused.msg)

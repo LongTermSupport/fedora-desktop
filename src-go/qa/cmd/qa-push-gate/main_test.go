@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -25,9 +26,28 @@ var gitEnv = []string{
 	"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com",
 }
 
+// signingEnv makes git sign every commit with a throwaway SSH key, as F44's rule requires of every
+// commit a push adds (rule unsigned-commit-at-push): a test's commits must pass that check to
+// reach the verdicts these tests are about.
+func signingEnv(t *testing.T) []string {
+	t.Helper()
+	key := filepath.Join(t.TempDir(), "key")
+	res, err := proc.OS{}.Run(context.Background(), proc.Cmd{Argv: []string{"ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key}})
+	if err != nil || res.Code != 0 {
+		t.Fatalf("ssh-keygen: %v %d\n%s", err, res.Code, res.Stderr)
+	}
+	return []string{
+		"GIT_CONFIG_COUNT=3",
+		"GIT_CONFIG_KEY_0=commit.gpgsign", "GIT_CONFIG_VALUE_0=true",
+		"GIT_CONFIG_KEY_1=gpg.format", "GIT_CONFIG_VALUE_1=ssh",
+		"GIT_CONFIG_KEY_2=user.signingkey", "GIT_CONFIG_VALUE_2=" + key,
+	}
+}
+
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	res, err := proc.OS{}.Run(context.Background(), proc.Cmd{Argv: append([]string{"git", "-C", dir}, args...), Env: gitEnv})
+	env := append(slices.Clone(gitEnv), signingEnv(t)...)
+	res, err := proc.OS{}.Run(context.Background(), proc.Cmd{Argv: append([]string{"git", "-C", dir}, args...), Env: env})
 	if err != nil || res.Code != 0 {
 		t.Fatalf("git %v: %v %d\n%s", args, err, res.Code, res.Stderr)
 	}
@@ -39,6 +59,9 @@ func git(t *testing.T, dir string, args ...string) string {
 type noRuns struct{ asked []string }
 
 func (n *noRuns) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
+	if len(c.Argv) > 1 && c.Argv[0] == "git" && (c.Argv[1] == "for-each-ref" || c.Argv[1] == "rev-list") {
+		return proc.Result{}, nil // no line tip known, and no commit without a signature
+	}
 	if c.Argv[0] != "gh" {
 		return proc.Result{Code: 128, Stderr: "fatal: not a git repository"}, nil
 	}
