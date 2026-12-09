@@ -125,3 +125,10 @@ playbooks/imports/optional/common/play-vm-test-lab.yml
 # coordinator's go) must print no "a Lightning of the start check outlived it" line. Report
 # whether it did.
 00276-lightning-local-build
+# Plan 00276 Task 3.14, issue #593, after the entry above: the start check of the INSTALLED build on
+# its own. It starts the installed lts-local's cached build offscreen for 20 s on a throwaway
+# profile and waits for it to be gone; it installs nothing and never closes, signals or opens a
+# team's Lightning, so it runs with Lightning open (the deploy's start check runs only on the
+# install path, which closes the owner's windows). It needs the build cache the entry above leaves.
+# Report whether it printed "a Lightning of the start check outlived it": the fix is that it does not.
+00276-lightning-local-build/start-check.bash

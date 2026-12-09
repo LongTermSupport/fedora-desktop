@@ -351,6 +351,10 @@ made for the test, and a flatpak stub that plays the repository by its object an
   red); one it cannot close fails the run, naming the step, on its output and in meta-deploy's
   owner steps. `test_install_deferred.py` and `test_build_cycle.py` changed first and seen red
   (the old pass), then green.
+- [x] ✅ **Task 3.18**: Issue #593 proof: `start-check.bash` runs only the start check on the installed build's cached
+  build, on its throwaway profile, with a team's Lightning open: it never closes, signals or opens a team instance and
+  installs nothing (`test_install_deferred.py`, five cases). Queued after the deploy entry; acceptance stays the issue's:
+  no "outlived it" line.
 - [x] ✅ **Task 3.10**: Issue #543 review: a reopen counts only once each team runs again on
   the installed repository commit (`reopen --commit`, L26, Go tests first and seen red; the
   build-cycle test pins the `--commit` the include passes). The start check takes timeout's

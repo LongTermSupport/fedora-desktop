@@ -150,7 +150,10 @@ llb_clock() {
 plan_start_log "${RUN_LOG}"
 llbSha="${STUB_BUILT}"
 mkdir -p "${llbWorkDir}"
-llb_install_legs
+case "${STUB_LEGS:-install}" in
+    start-check) llb_start_check_legs ;;
+    *) llb_install_legs ;;
+esac
 llb_say "AFTER THE INSTALL LEGS"
 plan_finish
 """
@@ -167,6 +170,7 @@ class InstallDeferredTest(unittest.TestCase):
         (self.repo / "ansible.cfg").write_text("[defaults]\n")
         shutil.copy(REPO / "CLAUDE/Plan/_planlib.inc.bash", self.repo / "CLAUDE/Plan/")
         shutil.copy(PLAN_DIR / "_lightning-local-build.inc.bash", plan)
+        shutil.copy(PLAN_DIR / "_lightning-local-build-manifest-check.py", plan)
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
         stub = self.bin / "flatpak"
@@ -428,6 +432,74 @@ class InstallDeferredTest(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertIn(STEP, res.stdout + res.stderr)
         self.assertEqual(list(self.steps_dir.iterdir()), [])
+
+    # The start check on its own (issue #593): start-check.bash runs llb_start_check_legs.
+
+    def installed_build(self, sha: str, cached: str | None = "") -> None:
+        """The installed deploy as flatpak-builder writes it, and the cached build of cached
+        (the same commit when it is "", none when None)."""
+        (self.deploy / "files").mkdir(parents=True)
+        (self.deploy / "files/manifest.json").write_text(
+            '{"modules": [{"name": "lightning", "sources": '
+            f'[{{"type": "git", "url": "u", "commit": "{sha}"}}]}}]}}\n'
+        )
+        if cached is None:
+            return
+        work = self.repo / "untracked/lightning-local-build"
+        built = cached or sha
+        (work / "build-dir/files").mkdir(parents=True)
+        (work / "build-dir/files/manifest.json").write_text(f'{{"commit": "{built}"}}\n')
+        (work / f"manifest-{sha}").mkdir(parents=True)
+        (work / f"manifest-{sha}/org.lightning_matrix.Lightning.yaml").write_text("x\n")
+
+    def test_the_start_check_alone_never_touches_a_team_instance(self) -> None:
+        self.installed_build(BUILT)
+        res = self.run_legs(running=True, STUB_LEGS="start-check")
+        out = res.stdout + res.stderr
+        self.assertEqual(res.returncode, 0, out)
+        self.assertIn("stayed up 20 s", out)
+        self.assertNotIn("outlived it", out)
+        self.assertEqual(len(self.events_starting("flatpak run --user org.flatpak.Builder --run")), 1)
+        for never in ("teamchat-lightning", "flatpak install", "flatpak ps", "kill "):
+            self.assertEqual(self.events_starting(never), [], never)
+        self.assertFalse(self.backups.exists(), "a data copy was taken")
+        self.assertFalse(self.record().exists(), "a team was recorded")
+
+    def test_the_start_check_alone_stops_a_leftover_and_says_so(self) -> None:
+        self.installed_build(BUILT)
+        res = self.run_legs(running=True, STUB_LEGS="start-check", STUB_SMOKE_LEAVES="1")
+        out = res.stdout + res.stderr
+        self.assertEqual(res.returncode, 0, out)
+        self.assertIn("outlived it", out)
+        self.assertEqual(self.events_starting("kill "), ["kill TERM 4242"])
+        self.assertEqual(self.events_starting("teamchat-lightning"), [])
+
+    def test_the_start_check_alone_fails_on_a_build_that_does_not_start(self) -> None:
+        self.installed_build(BUILT)
+        res = self.run_legs(running=True, STUB_LEGS="start-check", STUB_SMOKE_RC="1")
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("did not stay up", res.stdout + res.stderr)
+        self.assertEqual(self.events_starting("teamchat-lightning"), [])
+
+    def test_the_start_check_alone_needs_an_installed_build(self) -> None:
+        res = self.run_legs(running=True, STUB_LEGS="start-check")
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("is not installed", res.stdout + res.stderr)
+        self.assertEqual(self.events_starting("flatpak run"), [])
+
+    def test_the_start_check_alone_needs_the_cached_build_of_the_installed_commit(
+        self,
+    ) -> None:
+        for cached in (None, OLDER):
+            with self.subTest(cached=cached):
+                if self.deploy.exists():
+                    shutil.rmtree(self.deploy)
+                    shutil.rmtree(self.repo / "untracked", ignore_errors=True)
+                self.installed_build(BUILT, cached)
+                res = self.run_legs(running=True, STUB_LEGS="start-check")
+                self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+                self.assertIn("is not the installed", res.stdout + res.stderr)
+                self.assertEqual(self.events_starting("flatpak run"), [])
 
 
 if __name__ == "__main__":
