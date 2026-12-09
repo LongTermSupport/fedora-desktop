@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.3 — container 2.84.714
+
+- **teamchat v0.1.12** (Plan 00270). The image's member kit (`teamchat-release.pin`) and the
+  `lts-agentic-teamchat` module src-go builds on both move from the older release to v0.1.12.
+  The release's `sha256sums.txt` signature, its signed tag and its binaries' sums were checked;
+  the pin's source digest is the tagged commit's tree. src-go's `golang.org/x/sys` moves to
+  v0.50.0 with it, as the module requires.
+
 ## 3.125.2 — container 2.84.713
 
 - **A Lightning team's diagnostics default on again** (#604). src-go moves to

@@ -88,7 +88,8 @@ type Declaration struct {
 	// Teams are the teams this machine installs (or removes): never one served elsewhere.
 	Teams []Team
 	// Served are the teams declared served on another machine (served_by, Plan 00269 D2): this
-	// machine installs nothing for them, and no LXC or Element entry may name one.
+	// machine installs nothing for them, no Element entry may name one, and an LXC entry that does
+	// is a Remote member.
 	Served  []ServedTeam
 	LXC     []LXCMember
 	Element []ElementTeam
@@ -152,6 +153,9 @@ type LXCMember struct {
 	HumanText bool
 	Service   bool
 	State     State
+	// Remote is a member of a team served on another machine (served_by): the seat is adopted
+	// from its own record, never enrolled on a roster this machine does not run (issue 70).
+	Remote bool
 }
 
 // The Matrix clients a team may open in; an entry naming none is an Element team.
@@ -226,7 +230,7 @@ func FromValue(v proto.Value) (Declaration, error) {
 	if d.Teams, d.Served, err = readTeams(f, paths.HostVarTeams, d.Address); err != nil {
 		return Declaration{}, err
 	}
-	if d.LXC, err = readLXC(f, paths.HostVarLXCMembers, d.presentTeams()); err != nil {
+	if d.LXC, err = readLXC(f, paths.HostVarLXCMembers, d.presentTeams(), d.presentServed()); err != nil {
 		return Declaration{}, err
 	}
 	for i := range d.LXC {
@@ -248,6 +252,17 @@ func (d Declaration) presentTeams() map[string]bool {
 		}
 	}
 	return present
+}
+
+// presentServed is the teams declared present and served on another machine (served_by).
+func (d Declaration) presentServed() map[string]bool {
+	served := map[string]bool{}
+	for _, t := range d.Served {
+		if t.State == StatePresent {
+			served[t.ID.String()] = true
+		}
+	}
+	return served
 }
 
 // optList is k's list, empty when k is absent.
@@ -520,7 +535,7 @@ func port(n node) (int, error) {
 var lxcOptional = []string{keySite, keyHumanText, keyService, keyState}
 
 // readLXC reads the LXC entries (DR4); each names a present team.
-func readLXC(f fields, key string, present map[string]bool) ([]LXCMember, error) {
+func readLXC(f fields, key string, present, served map[string]bool) ([]LXCMember, error) {
 	items, err := f.optList(key)
 	if err != nil {
 		return nil, err
@@ -528,7 +543,7 @@ func readLXC(f fields, key string, present map[string]bool) ([]LXCMember, error)
 	out := make([]LXCMember, 0, len(items))
 	seen := map[string]bool{}
 	for _, item := range items {
-		m, err := readLXCMember(item, present)
+		m, err := readLXCMember(item, present, served)
 		if err != nil {
 			return nil, err
 		}
@@ -542,7 +557,7 @@ func readLXC(f fields, key string, present map[string]bool) ([]LXCMember, error)
 	return out, nil
 }
 
-func readLXCMember(n node, present map[string]bool) (LXCMember, error) {
+func readLXCMember(n node, present, served map[string]bool) (LXCMember, error) {
 	f, err := n.object([]string{keyTeam, keyContainer, keyUser, keyCheckout, keySeat}, lxcOptional...)
 	if err != nil {
 		return LXCMember{}, err
@@ -551,7 +566,8 @@ func readLXCMember(n node, present map[string]bool) (LXCMember, error) {
 	if m.Team, err = teamID(f.at(keyTeam)); err != nil {
 		return LXCMember{}, err
 	}
-	if !present[m.Team.String()] {
+	m.Remote = !present[m.Team.String()] && served[m.Team.String()]
+	if !present[m.Team.String()] && !m.Remote {
 		return LXCMember{}, f.at(keyTeam).fail("is not a team declared present")
 	}
 	if m.Container, err = f.at(keyContainer).checked(validContainer, "is not a container name"); err != nil {

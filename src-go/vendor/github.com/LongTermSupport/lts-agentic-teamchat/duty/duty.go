@@ -4,7 +4,7 @@
 // derives it from the team's applied `coordinator` and `duties` and hands it to the session in
 // the desired membership (OD2 (a)).
 //
-// The set is closed: coordinator, worker and host (OD4). The team's coordinator handle is
+// The set is closed: coordinator, worker, host and, declared only, liaison (OD4, Plan 00004). The team's coordinator handle is
 // coordinator, a host member (`+<site>.host`) is host, every other member is worker; an entry of
 // the team's `duties` overrides that default, and a host member is never the coordinator (OD1).
 //
@@ -27,10 +27,13 @@ const (
 	Coordinator Duty = "coordinator"
 	Worker      Duty = "worker"
 	Host        Duty = "host"
+	// Liaison carries the coordinator's questions to the human who talks to it. It is only ever
+	// declared: Of never derives it.
+	Liaison Duty = "liaison"
 )
 
 // All is the closed set, in the order a message lists it.
-var All = []Duty{Coordinator, Worker, Host}
+var All = []Duty{Coordinator, Worker, Host, Liaison}
 
 // hostType is the handle type of a member on a host (A 2.3).
 const hostType = "host"

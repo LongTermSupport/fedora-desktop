@@ -92,6 +92,17 @@ playbooks/imports/optional/common/play-teamchat-element.yml --tags teamchat-ligh
 # owner to see.
 00254-lightning-default-team-client/acceptance.bash
 
+# Plan 00270 Task 3.3 (sudo, no prompt beyond the run's one sudo priming): the teamchat release
+# pin moves to v0.1.12 (files/usr/local/share/teamchat/teamchat-release.pin; the host runs
+# v0.1.4 today). The member part only: it downloads teamchat and teamchat-admin for this
+# machine's architecture, refuses each unless its sha256 is the pinned one, places them at the
+# homes named by the release's source digest, then swaps /usr/local/sbin/teamchat-admin, the
+# kit's current link and /usr/local/bin/teamchat. It declares no team and applies none (the
+# teams part is not run). RUN ONLY on a host that has teamchat_owner_group in its host_vars (the
+# play fails without it). Report the PLAY RECAP line, then what `teamchat version` prints: its
+# digest should be 6962cc1d839519ed28bc071821c713d6e96e96da.
+playbooks/imports/play-teamchat.yml --tags member
+
 # Plan 00286 (sudo, no prompt beyond its priming): changed-plays is expected to pick up
 # play-claude-yolo.yml (ccy 3.125.0, container 2.84.711). The launcher's token check and
 # network policy are installed as ~/.local/bin/_ccy-token-usable and _ccy-network-policy, and

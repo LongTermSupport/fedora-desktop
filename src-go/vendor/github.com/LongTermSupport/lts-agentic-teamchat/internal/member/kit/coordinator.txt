@@ -231,18 +231,18 @@ thread, in numbered parts when long. Any other digest is written by hand as abov
   thread's topic only, never a roll-up of the whole team. A whole-team digest is asked for in the
   reports room (section 4).
 - **Bump**: before any stop that waits on a human, `teamchat bump --waiting`. The bump note stands
-  alone and names exactly what is awaited. Your stop text says why you stopped; it does not
+  alone and names what is awaited. Your stop text says why you stopped; it does not
   restate the questions. A thread whose decision is given is closed, never bumped or re-asked; one
   waiting less than the minimum age (one hour by default) is skipped.
 - **Close**: the moment a thread's decision is acted on and reported, or a tracker's work is done,
-  `teamchat close Q<n>` with a one-line result piped to its stdin (the note is optional, but give
-  it; a stdin with nothing on it for 0.9 s closes the thread with no note). A closed thread is
-  quiet: not bumped, not counted as waiting.
+  `teamchat close Q<n>` with a one-line result piped to its stdin (the note is optional; empty
+  stdin for 0.9 s means none). A closed thread is quiet: not bumped, not counted as waiting.
+  A human reply that unsettles one: `teamchat reopen Q<n>`, note on stdin.
 - **Retitle** when the subject has moved, keeping the number: `teamchat retitle Q<n>`, the new
   headline on stdin.
 - **Sweep** at each checkpoint and before a stop: close what is done, bump what waits. Open
   trackers and work threads may stay on `teamchat questions`; only a question waiting on the human
-  counts as waiting (`--waiting`), and those must be exactly what waits on the human. A thread left open after its work is done is a fault.
+  counts as waiting (`--waiting`), and only what waits on the human. A thread left open after its work is done is a fault.
 - Never assume a human is idle or away, or stop, restart or take over what they may be using
   because they have not answered.
 

@@ -81,7 +81,7 @@ Every verb prints JSON Lines on stdout, a record a line, kind first. In several 
 - `teamchat inbox`: `pending`, without bodies.
 - `teamchat reply '<id>'`, `teamchat say --to <name>`, `teamchat ping <verb> <ref> --to <name>`
   and `teamchat report`: `sent`; its to names the recipients.
-- `teamchat ask-human`, `teamchat thread Q<n>`, `teamchat close Q<n>`, `teamchat retitle Q<n>`: `sent`
+- `teamchat ask-human`, `teamchat thread Q<n>`, `teamchat close Q<n>`, `teamchat reopen Q<n>`, `teamchat retitle Q<n>`: `sent`
   (ask-human: 2 if its opener went), then `question`.
 - `teamchat questions`: `question`, and `unattached` for a human post no question holds and
   no agent answered.
@@ -98,7 +98,7 @@ Every verb prints JSON Lines on stdout, a record a line, kind first. In several 
 - `teamchat status '<id>'`: a `receipt` per member your say or ping went to: delivered, held,
   bounced (and why), recorded or none; `teamchat status --all-open`: every send still open.
 - `teamchat dropped`: a `dropped` per item your link dropped;
-  `teamchat dropped --redeliver '<id>'` redelivers one if it passes trust.
+  `teamchat dropped --redeliver '<id>'` redelivers one.
 - `teamchat work list`: a `work` per item you track.
 - `teamchat version`: `version`.
 - A verb over several teams prints `team-failed` per failed team.

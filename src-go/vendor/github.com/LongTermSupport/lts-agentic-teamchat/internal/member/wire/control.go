@@ -343,7 +343,7 @@ func (a *Add) check() string {
 		return "removed_user_ids is not a list"
 	}
 	if a.Duty != "" && !a.Duty.Valid() {
-		return "duty is not coordinator, worker or host"
+		return "duty is not coordinator, worker, host or liaison"
 	}
 	for _, id := range a.RemovedUserIDs {
 		if !agentOf(a.Team, id) {

@@ -112,6 +112,8 @@ type member struct {
 	complete bool
 	// heldSeat is a place-bundle 75: the seat is left out of its desired membership.
 	heldSeat bool
+	// remote is a seat of a team served on another machine: adopted, never enrolled.
+	remote bool
 }
 
 // needsReissue is a recorded handle whose bundle was never placed (n3-D23), or holds a CA a
@@ -214,6 +216,8 @@ type run struct {
 	teams   []declare.Team
 	inputs  map[paths.TeamID]declare.Input // each acted team's input, whose effective networks the source check judges
 	origins map[paths.TeamID]string
+	// remote is the acted teams served on another machine: no roster, no approval, no check.
+	remote  map[paths.TeamID]bool
 	records map[paths.TeamID]lxcstate.Record
 	members []*member
 	boxes   []*guestBox
@@ -251,15 +255,15 @@ func validate(ctx context.Context, d Deps, req Request) (*run, error) {
 		return nil, fmt.Errorf("lxc apply: phase %q is not absent or present", req.Phase)
 	}
 	r := &run{
-		d: d, req: req, inputs: map[paths.TeamID]declare.Input{}, origins: map[paths.TeamID]string{},
+		d: d, req: req, inputs: map[paths.TeamID]declare.Input{}, origins: map[paths.TeamID]string{}, remote: map[paths.TeamID]bool{},
 		records: map[paths.TeamID]lxcstate.Record{},
 		changed: map[paths.TeamID]bool{}, reach: map[paths.TeamID][]byte{}, checked: map[checkKey]error{},
 	}
 	inputs, leaving := req.Decl.Inputs(), r.leavingTeams()
-	if err := r.scope(inputs, leaving); err != nil {
+	targets := map[Target]bool{}
+	if err := r.scopeAndRemote(inputs, leaving, targets); err != nil {
 		return nil, err
 	}
-	targets := map[Target]bool{}
 	for _, in := range inputs {
 		if req.OnlyTeams != nil && !slices.Contains(req.OnlyTeams, in.ID()) {
 			continue
@@ -378,6 +382,65 @@ func (r *run) team(ctx context.Context, in declare.Input, targets map[Target]boo
 	r.teams = append(r.teams, in.Team)
 	r.inputs[id] = in
 	r.origins[id] = origin
+	return r.addMembers(in, rec, targets, false)
+}
+
+// scopeAndRemote is the scope check over the teams this host runs and the teams served on another
+// machine, and the second kind added as members. A team served elsewhere has members only in the
+// present phase: this host runs nothing for it, so the absent phase has nothing to take off.
+func (r *run) scopeAndRemote(inputs []declare.Input, leaving []declare.Team, targets map[Target]bool) error {
+	if err := refuseRemoteAbsent(r.req.Decl); err != nil {
+		return err
+	}
+	var remote []declare.Input
+	if r.req.Phase == PhasePresent {
+		remote = r.req.Decl.RemoteInputs()
+	}
+	if err := r.scope(append(slices.Clone(inputs), remote...), leaving); err != nil {
+		return err
+	}
+	return r.remoteTeams(remote, targets)
+}
+
+// refuseRemoteAbsent refuses a member of a team served on another machine declared absent, by
+// name: taking a seat off a team this host does not run is not built, and it must not be dropped.
+func refuseRemoteAbsent(decl declare.Declaration) error {
+	for _, m := range decl.LXC {
+		if m.Remote && m.State != declare.StatePresent {
+			return invalid(fmt.Errorf("the member of team %s in %s is declared absent, and its team is served on another machine: lxc apply takes no seat off a team this host does not run", m.Team, m.Container))
+		}
+	}
+	return nil
+}
+
+// remoteTeams adds each team served on another machine that --only-teams leaves in scope.
+func (r *run) remoteTeams(remote []declare.Input, targets map[Target]bool) error {
+	for _, in := range remote {
+		if r.req.OnlyTeams != nil && !slices.Contains(r.req.OnlyTeams, in.ID()) {
+			continue
+		}
+		if err := r.remoteTeam(in, targets); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// remoteTeam is one present team served on another machine, in scope: its members are adopted from
+// their own records, so it has no install stamp, bridge url or approval to check (issue 70).
+func (r *run) remoteTeam(in declare.Input, targets map[Target]bool) error {
+	rec, err := r.record(in.ID())
+	if err != nil {
+		return err
+	}
+	r.teams = append(r.teams, in.Team)
+	r.remote[in.ID()] = true
+	return r.addMembers(in, rec, targets, true)
+}
+
+// addMembers adds the input's seats as members of the phase, in scope of --member.
+func (r *run) addMembers(in declare.Input, rec lxcstate.Record, targets map[Target]bool, remote bool) error {
+	id := in.ID()
 	for _, m := range in.LXC {
 		c, err := paths.ParseContainerName(m.Container)
 		if err != nil {
@@ -395,7 +458,7 @@ func (r *run) team(ctx context.Context, in declare.Input, targets map[Target]boo
 		if r.req.Members != nil && !slices.Contains(r.req.Members, t) {
 			continue
 		}
-		mem := &member{decl: m, team: in.Team, box: c, id: sid, key: t.Key, target: r.req.Members != nil}
+		mem := &member{decl: m, team: in.Team, box: c, id: sid, key: t.Key, target: r.req.Members != nil, remote: remote}
 		if prior, found := rec.Find(c, m.Checkout, m.Seat); found {
 			mem.prior, mem.handle, mem.recorded = prior, prior.Handle, true
 		}
@@ -863,6 +926,10 @@ func (r *run) facts(g *guestBox, m *member, passwd []byte, addrs []netip.Addr) e
 			return err
 		}
 	}
+	if m.remote {
+		// This host does not run the team, so it holds no networks to judge the guest against.
+		return nil
+	}
 	effective, err := r.inputs[m.team.ID].EffectiveNetworks(r.d.BridgeNet)
 	if err != nil {
 		return fmt.Errorf("the team's effective networks: %w", err)
@@ -1006,6 +1073,9 @@ func (r *run) attach(m *member) lxccmd.Attach {
 // check is step 05, `guest check`, once per (user, team) in a container however many seats
 // share it: gh or reach failing is offline for every such seat, any other error object fails it.
 func (r *run) check(ctx context.Context, g *guestBox, m *member) {
+	if m.remote {
+		return // its reach is the remote team's, which this host holds no certificate for
+	}
 	k := checkKey{box: m.box, user: m.decl.User, team: m.team.ID}
 	err, ran := r.checked[k]
 	if !ran {
@@ -1061,6 +1131,10 @@ func (r *run) joins(ctx context.Context, team paths.TeamID) error {
 	if len(live) == 0 {
 		return nil
 	}
+	if r.remote[team] {
+		r.adopt(live)
+		return nil
+	}
 	lock, err := teamlock.Take(ctx, r.d.LockDir, team, lockVerb, host.PlayWait, r.d.Clock, r.d.Guard)
 	if err != nil {
 		return &host.Error{Verb: verb, Step: host.StepLock, Err: err}
@@ -1089,6 +1163,20 @@ func (r *run) joins(ctx context.Context, team paths.TeamID) error {
 		r.place(ctx, m)
 	}
 	return nil
+}
+
+// adopt settles each live seat of a team served on another machine: its handle is the one its
+// checkout and seat derive, and its bundle is the one placed there, so nothing is enrolled, issued
+// or placed. The record, membership copy and unit steps follow as for any seat.
+func (r *run) adopt(live []*member) {
+	for _, m := range live {
+		if m.needsReissue() {
+			r.refuse(m, "bundle", fmt.Errorf("its record says the bundle is not placed (%s), and only the machine that runs team %s can reissue it", m.prior.Why, m.team.ID))
+			continue
+		}
+		m.handle = cmp.Or(m.handle, m.want)
+		m.settled = true
+	}
 }
 
 // join is one seat's join; true is a join made.

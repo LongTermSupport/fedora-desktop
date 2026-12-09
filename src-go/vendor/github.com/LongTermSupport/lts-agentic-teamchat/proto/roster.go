@@ -412,6 +412,7 @@ const (
 	SenderCoordinator
 	SenderWorker
 	SenderProbe
+	SenderLiaison
 )
 
 // Sender is the class of a sender: the admin, a listed human, or a non-parked member by its
@@ -434,6 +435,8 @@ func (r Roster) Sender(id, server string) SenderClass {
 		return SenderWorker
 	case RoleProbe:
 		return SenderProbe
+	case RoleLiaison:
+		return SenderLiaison
 	}
 	return SenderNone
 }
@@ -457,6 +460,16 @@ func (r Roster) HumanText(id string) bool {
 func (r Roster) Coordinator() (string, bool) {
 	for id, m := range r.Members {
 		if m.Role == RoleCoordinator && !m.Parked {
+			return id, true
+		}
+	}
+	return "", false
+}
+
+// Liaison is the non-parked liaison, if any.
+func (r Roster) Liaison() (string, bool) {
+	for id, m := range r.Members {
+		if m.Role == RoleLiaison && !m.Parked {
 			return id, true
 		}
 	}

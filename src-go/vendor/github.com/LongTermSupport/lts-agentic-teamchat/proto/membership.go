@@ -29,6 +29,10 @@ var farewellText = map[string]string{
 // names it to a session that became one while running (R8 U6).
 const CoordinatorSkill = "teamchat:coordinator"
 
+// LiaisonSkill is the kit's skill that holds a liaison's procedure: the SessionStart frame names
+// it to a liaison at every launch.
+const LiaisonSkill = "teamchat:liaison"
+
 // slotCoordinator is the coordinator slot's name in a refusal.
 const slotCoordinator = "coordinator"
 

@@ -61,7 +61,7 @@ var (
 	unitStates  = []string{systemd.ActiveStateActive, "reloading", "inactive", "failed", "activating", "deactivating", "maintenance", "refreshing"}
 	memberships = []string{"join", "invite", "leave", "ban", "knock"}
 	purposes    = proto.Purposes()
-	roles       = []string{proto.RoleCoordinator, proto.RoleWorker, proto.RoleProbe}
+	roles       = []string{proto.RoleCoordinator, proto.RoleWorker, proto.RoleLiaison, proto.RoleProbe}
 	memberState = []string{rosterEnrolled, "parked", "retired", "lost", "claimed"}
 	humanState  = []string{rosterEnrolled, "removed"}
 	kindRe      = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
@@ -361,7 +361,7 @@ func (r Record) checkMembers() error {
 			return invalid("member %s", m.Handle)
 		}
 		if m.Duty != nil && (!m.Duty.Valid() || m.Role == proto.RoleProbe) {
-			return invalid("member %s: a duty is coordinator, worker or host, and the probe has none", m.Handle)
+			return invalid("member %s: a duty is coordinator, worker, host or liaison, and the probe has none", m.Handle)
 		}
 		if m.LastActiveMS != nil && *m.LastActiveMS <= 0 {
 			return invalid("member %s: last_active_ms is above zero", m.Handle)
