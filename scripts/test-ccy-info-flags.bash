@@ -315,7 +315,7 @@ mapfile -t release_commands < <(cd "$REPO_ROOT" && {
     awk '$1 == "freeze_tool:" { print $2 }' playbooks/imports/optional/common/play-podfreeze.yml \
         playbooks/imports/optional/common/play-lxcfreeze.yml
 })
-check "[release] the plays install the release's commands" 10 "${#release_commands[@]}"
+check "[release] the plays install the release's commands" 11 "${#release_commands[@]}"
 for cmd in "${release_commands[@]}"; do
     for arch in amd64 arm64; do
         check "[release] $cmd-linux-$arch is pinned" yes \
