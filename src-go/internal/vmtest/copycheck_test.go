@@ -106,3 +106,30 @@ func TestE48PrepareFixtureDifferingFromTheCommitIsAHarnessFailure(t *testing.T) 
 		t.Fatal("the mismatched fixture ran")
 	}
 }
+
+// Task 2.1: a lab whose deployed checker is not the host checkout's copy is refused before
+// anything boots, so no hour-long run starts whose verdict could not mean anything.
+func TestE49StaleDeployedCheckerIsRefusedBeforeBooting(t *testing.T) {
+	k := runKit(t, "pass")
+	k.writeAbs(filepath.Join(filepath.Dir(k.home), guestLabDir, "guest-acceptance-server.bash"), "a newer checker\n")
+	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
+	for _, want := range []string{"guest-acceptance-server.bash", "differs from the checkout", "re-run " + playName + " on the host"} {
+		k.wantErr(want)
+	}
+	if k.count("virt-install") != 0 || k.count("qemu-img") != 0 {
+		t.Fatal("a stale lab booted a guest")
+	}
+}
+
+// A checkout that lacks the checker cannot vouch for the deployed one: refused the same way.
+func TestE49CheckoutWithoutTheCheckerIsRefused(t *testing.T) {
+	k := runKit(t, "pass")
+	if err := os.Remove(filepath.Join(filepath.Dir(k.home), guestLabDir, "guest-acceptance-server.bash")); err != nil {
+		t.Fatal(err)
+	}
+	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
+	k.wantErr("guest-acceptance-server.bash")
+	if k.count("virt-install") != 0 {
+		t.Fatal("an unvouched lab booted a guest")
+	}
+}

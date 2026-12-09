@@ -88,10 +88,12 @@ secrets pushed in the host-only run are data, not scripts.
 
 ### Phase 2: Close the container-side hole
 
-- [ ] ⬜ **Task 2.1**: `scripts/vmtest-request.bash` cannot run `qa-deployed-drift.bash` — it
+- [x] ✅ **Task 2.1**: `scripts/vmtest-request.bash` cannot run `qa-deployed-drift.bash` — it
   has no deployed copies to compare. The host-side bridge responder can, and is the only side
   that can. Refuse a `run-scenario` with a named reason rather than starting an hour-long run
-  whose verdict cannot mean anything
+  whose verdict cannot mean anything. Done in `vmtest run` itself, which the bridge executes:
+  before anything boots, `deployedMatchesCheckout` (`copycheck.go`) refuses a deployed checker
+  that is not the host checkout's copy, naming the play to re-run
 - [ ] ⬜ **Task 2.2**: The `vmtest-manifest` gate runs everywhere. Consider asserting there that
   every `guest-acceptance-*.bash` the lab play deploys exists in the repo, so a rename cannot
   silently orphan one

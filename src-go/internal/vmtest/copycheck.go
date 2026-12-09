@@ -48,3 +48,27 @@ func (r *running) provenCopy(ctx context.Context, local string) (string, error) 
 func (r *running) noteCopyEvidence(key, hash string) {
 	r.note(fmt.Sprintf("VMTEST-EVIDENCE %s=%s\n", key, hash))
 }
+
+// deployedMatchesCheckout refuses a run, before anything boots, whose deployed lab script is
+// not the host checkout's copy: the lab was not redeployed since the checkout changed, and an
+// acceptance run on it could not mean what its verdict says (Plan 00117 Task 2.1). It is the
+// cheap early half of provenCopy, which proves the same against the commit under test.
+func (l *lab) deployedMatchesCheckout(deployed string) error {
+	checkout, err := l.needCheckout()
+	if err != nil {
+		return err
+	}
+	name := filepath.Base(deployed)
+	have, err := os.ReadFile(deployed)
+	if err != nil {
+		return failf("cannot read %s: %v", deployed, err)
+	}
+	want, err := os.ReadFile(filepath.Join(checkout, guestLabDir, name))
+	if err != nil {
+		return failf("the checkout %s has no %s to vouch for the deployed copy (stage: harness): %v; re-run %s on the host", checkout, name, err, playName)
+	}
+	if !bytes.Equal(have, want) {
+		return failf("the deployed %s differs from the checkout's (stage: harness); re-run %s on the host", name, playName)
+	}
+	return nil
+}
