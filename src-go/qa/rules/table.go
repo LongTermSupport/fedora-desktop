@@ -630,7 +630,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/helpcheck", group: groupStays},
 	{unit: "internal/histclean", group: groupStays},
 	{unit: "internal/hostcheckout", group: groupCcy},
-	{unit: "internal/hostgit", group: groupCcy},
+	{unit: "internal/hostgit", group: groupStays}, // desktop-owned: 11 desktop packages use it; the ccy repository's own is internal/ccygit on the kit's gitx
 	{unit: "internal/importrewrite", group: groupStays},
 	{unit: "internal/keyrelay", group: groupCcy},
 	{unit: "internal/lightning", group: groupCcy},
