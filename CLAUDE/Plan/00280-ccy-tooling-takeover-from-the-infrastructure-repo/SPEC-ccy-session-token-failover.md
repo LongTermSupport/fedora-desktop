@@ -19,7 +19,7 @@ operator reference; this spec is the contract its tests hold.
   infrastructure repository's sessions play; the registry `~/.local/state/ccy/sessions/`; the
   token pool `~/.claude-tokens/ccy/tokens/`; each project's hooks-daemon `usage-snapshot.json` and
   `stop-failures.json`.
-- C3. `--usage-verdicts` output (the sessions play parses it): `table <line>`, then `token <name> <ok|over|unread> <0|1> <reset epoch|-> <highest %|-> <detail>`, or `unusable <why>` and exit 4.
+- C3. `--usage-verdicts` output (the sessions play parses it): `table <line>`, then `token <name> <ok|over|unread|rejected> <0|1> <reset epoch|-> <highest %|-> <detail>`, or `unusable <why>` and exit 4. `rejected` (ccy 0.1.26, its issue 164; the ccy changelog's 0.1.26 entry has the wording) is a token the usage report answers with HTTP 401: its detail says to replace the token, a session on it is moved like one at its limit, a stopped session's record is retargeted, and it is never a move target, not even as the last resort an `unread` token can be. A 403 or no answer stays `unread`. E4 prints the same lines.
 - C4. Run output: `token-usage READ ...` or `token-usage UNREADABLE <why>`, then one
   `<session> <STATE> <detail>` line per declared session, in the lists file's order.
 
