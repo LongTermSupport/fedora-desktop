@@ -1518,7 +1518,24 @@ before the move to v2. Filled in as causes are found.
   members publish no presence text, so showing it there needs a new member-published fact (a
   protocol decision). The build plan, shaped by the launcher's bash-limits ratchet, is in
   `subagent-reports/261201-medium-fixes.md`.
-- **Severity:** medium. **Issue:** TBF. **State:** decided, not built.
+- **Built (1 Dec, ccy 3.124.164):** the diagnostic prompt is `ccy_build_failure_prompt LOG TEAMS`
+  in `lib/build-failure-prompt.bash`, which the launcher calls with `TEAMS_LIST` (the launcher
+  shrinks by its old inline block). With teams, it adds: the seat runs on ccy's base image
+  without this project's tools, and tells its coordinator before it takes any work
+  (`teamchat say --to-coordinator`): that the image failed to build, why, and what it cannot
+  do. Without teams nothing changes. A log it cannot read is refused (the launch stops) instead
+  of a prompt with no evidence. Suite: `scripts/test-ccy-build-failure-prompt.bash` (gate
+  `ccy-build-failure-prompt`), red first (no library), then green.
+- **Defence Before Fix:** the class is a launch on a degraded image that does not say so to the
+  people relying on the seat. No detector can express it: whether a fallback is announced is a
+  property of what the prompt says, not a text pattern; the suite pins it. The sweep of the
+  launcher's image choice found one other instance: `--disable-custom-docker` in a checkout
+  that has a project Dockerfile also starts on the base image. It is fixed the same way: with
+  teams and no `--prompt`, the first prompt is the same paragraph with that reason
+  (`ccy_base_image_team_note`). A checkout with no project Dockerfile is not degraded.
+- **Live proof owed:** a team seat whose project Dockerfile fails to build tells its
+  coordinator first (`meta-deploy.list`, R25 note).
+- **Severity:** medium. **Issue:** TBF. **State:** built on v2-smoke; live check owed.
 
 ## R69: a host `cc` seat gets no PEER message, only pings
 
@@ -2107,8 +2124,29 @@ before the move to v2. Filled in as causes are found.
 - **Fix:** to find out (unchecked): why the live session had no sidecar, or why the signal
   looked for one where it was not. Then the signal reaches every live session, and a session it
   cannot reach is named as not warned, never a bare exit 1.
-- **Severity:** high (a live seat not warned before a shutdown). **Issue:** TBF. **State:** open;
-  no plan cites it (1 Dec).
+- **Cause (read in code, 1 Dec):** the daemon's `signal --all-sessions` finds a session only by
+  the `<session>.json` its `context_sidecar` status-line handler writes on each render
+  (`operator_signal.py`, `discover_session_ids`), and that handler is opt-in (off by default).
+  A project that has not turned it on, or whose status line is not the daemon's, has no
+  sidecar, so its daemon finds no session; the supervisor reads the signal only beside a
+  sidecar, so no warning could have reached that seat either way. Not checked live which of
+  the two that project was.
+- **Built (1 Dec, ccy-sessions):** the preflight now asks each project with a daemon CLI
+  whether a session has written a sidecar (`hasSidecar`: a regular, unhidden `*.json` in the
+  daemon's `untracked/context-sidecar`, or the project's own `untracked/context-sidecar` for the
+  daemon's own checkout). A ccy project with none is refused before anything is signalled, its
+  sessions named, with the fix (turn on `context_sidecar` and restart its daemon), like a
+  missing or broken CLI. A cc-only project with none, and any project with none for a
+  withdrawal, is said ("Not signalled: ...") and left out, not sent a signal that would exit
+  1. A sidecar directory that cannot be read refuses. Tests: `sessions/sidecar_test.go` (six,
+     red first: they did not build), and the reboot suite's projects now carry a sidecar.
+- **Defence Before Fix:** the class is two programs that decide "live" differently, the caller
+  sending to a target the receiver cannot find. Not a pattern a semgrep or `go/analysis` rule
+  can see: it is agreement between this Go and the daemon's Python. The sweep found no other
+  caller of `--all-sessions` (only `deliverSignal`); the daemon side is upstream (its refusal
+  could name the handler to turn on), to log with `issue-report`.
+- **Severity:** high (a live seat not warned before a shutdown). **Issue:** TBF. **State:** built
+  on v2-smoke; live check owed (a shutdown warning with a project lacking a sidecar names it).
 
 ## R86: a stale ccy session record shows as live at shutdown
 
@@ -2118,7 +2156,16 @@ before the move to v2. Filled in as causes are found.
   state from the operator and from `ccy-sessions restore`.
 - **Fix:** such a session either should not exist (cleaned up when its container ended) or shows
   as stopped. To decide which owner (ccy-sessions or the ccy launcher) and why the record stayed.
-- **Severity:** low. **Issue:** TBF. **State:** open.
+- **Built (1 Dec, ccy-sessions):** the warning's "left out" list is two: a ccy session with no
+  container whose process tree still runs the launcher (`claude-yolo` or `claude-yolo.bash`,
+  `sessprobe.SessionLaunchers`) is "at ccy's startup prompts"; one with neither is "stopped",
+  with how to end it (`ccy-sessions`, Ctrl-X). Why the laptop's record stayed is not settled
+  here (it needs that machine's look); whoever ends it, it now shows as stopped. Tests:
+  `sessprobe/launcher_test.go`, `routes_test.go`'s starting-and-stopped case.
+- **Defence Before Fix:** the class is a session shown as live from its tmux session alone. No
+  text rule expresses it. The sweep of the other places that list ccy sessions: the picker's
+  network word already names a session with no container apart (`sessprobe.NetworkWord`).
+- **Severity:** low. **Issue:** TBF. **State:** built on v2-smoke; live check owed.
 
 ## R87: a host cc session cannot be shown an operator signal
 

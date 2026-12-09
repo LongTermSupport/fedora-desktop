@@ -83,7 +83,7 @@ func TestACountdownNamesEachLeftOutAndNotShownSessionOnce(t *testing.T) {
 	h.sessions("cc-a 1 "+h.p.a, "cc-b 0 "+h.p.b, "ccy-s 0 "+idle)
 	exitCodeIs(t, h.run("reboot", "--in", "3"), 0, h)
 	errs := h.stderr()
-	for _, once := range []string{"Left out: ", "Not shown the warning: ", "  ccy-s  in " + idle, "  not shown: cc-a  in " + h.p.a} {
+	for _, once := range []string{"Left out, stopped: ", "Not shown the warning: ", "  ccy-s  in " + idle, "  not shown: cc-a  in " + h.p.a} {
 		if n := strings.Count(errs, once); n != 1 {
 			t.Errorf("%q said %d times, want once: %q", once, n, errs)
 		}

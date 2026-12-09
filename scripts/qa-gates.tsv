@@ -137,6 +137,7 @@ gate	ccy-restore-askpass	scripts/test-ccy-restore-askpass.bash	ccy restore-askpa
 gate	ccy-token-handoff	scripts/test-ccy-token-handoff.bash	ccy GitHub token hand-off unit tests failed	count
 gate	ccy-agent-choice	scripts/test-ccy-agent-choice.bash	ccy --opencode unit tests failed	count
 gate	ccy-container-limits	scripts/test-ccy-container-limits.bash	ccy container limits (CCY_PIDS_LIMIT) unit tests failed	count
+gate	ccy-build-failure-prompt	scripts/test-ccy-build-failure-prompt.bash	ccy build-failure prompt unit tests failed	count
 gate	vmtest-kernel-selection	scripts/test-vmtest-kernel-selection.bash	vmtest kernel selection unit tests failed	count
 gate	vmtest-prepare-record	scripts/test-vmtest-prepare-record.bash	vmtest prepare-record contract tests failed	count
 gate	panel-sections	scripts/test-panel-sections.bash	panel section unit tests failed	count

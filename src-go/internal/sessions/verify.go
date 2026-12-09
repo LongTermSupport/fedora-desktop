@@ -199,7 +199,7 @@ func (a *App) hostView(ctx context.Context) (hostView, error) {
 	for _, s := range sessions {
 		v.live[s.Name] = true
 	}
-	owners, err := a.sessionContainers(ctx)
+	owners, _, err := a.sessionContainers(ctx)
 	if err != nil {
 		return hostView{}, err
 	}

@@ -166,10 +166,13 @@ it names its owning plan. Detail and the cited code are in each register entry.
 12. R75: `ccy-teams seats forget` and the own-homeserver rule; the owner's Q17 names the teams.
 13. R90 residue (#444): a host seat's conversation is found.
 14. R89 residue: why the session records were missing.
-15. R25: a seat on the fallback image says so.
+15. R25: a seat on the fallback image says so. Built on v2-smoke (ccy 3.124.164): a team seat's
+    diagnostic first prompt tells it to tell its coordinator before taking work; live check owed.
 16. R81: a coordinator's room read by time window, paged, with a body-free mode.
 17. R85, R86: the shutdown warning reaches every live session or names it; a stale record shows
-    stopped.
+    stopped. Built on v2-smoke: a ccy project whose daemon has no session sidecar is named and
+    refused before any signal; a ccy session with no container and no launcher shows as
+    stopped. Live checks owed.
 18. R26, R53 (#426): go-qa runs on arm64.
 19. R29: each tooling fault filed with its owner.
 
