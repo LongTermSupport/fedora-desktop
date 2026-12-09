@@ -7,6 +7,10 @@
 #                      carry it without the v; the play refuses a tarball that says otherwise.
 #   ccy_source_commit  the tagged commit, which the tarball's source-commit file names: the image's
 #                      builder stage builds ccy-start-claude from it.
+#   ccy_image_go       the Go the release's image is built with (GOTOOLCHAIN=local), the ARG
+#                      GO_VERSION of the tarball's Dockerfile; no release asset states it. A bump
+#                      sets it from the new tarball, and the ccy-image-go-behind gate holds it to
+#                      vars/golang.yml's ccy_image_go_floor and every go directive here.
 #   ccy_sha256         one line per release asset installed: <command>-linux-<goarch> for each
 #                      architecture, and ccy-<version without v>.tar.gz (the launcher, its libs,
 #                      the cc files and the image's build context).
@@ -32,6 +36,7 @@
 # Tracked by scripts/check-pinned-versions.bash through vars/version-pins.yml.
 ccy_version: v0.1.24
 ccy_source_commit: d7d8817d28c4673615e294485957b7df60b9963e
+ccy_image_go: "1.27.4"
 ccy_sha256:
   cc-claude-linux-amd64: 7070a23a50c69b9219b6684bb13885567213926a6089e0b63940f4409a0348db
   cc-claude-linux-arm64: b25f34a3551ad98ecb9c3951092a577f653647f3839e47075212abcc2e97b927
