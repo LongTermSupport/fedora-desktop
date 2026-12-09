@@ -81,3 +81,13 @@ playbooks/imports/optional/common/play-teamchat-element.yml --tags teamchat-ligh
 # laptop run of 8 Dec failed only there, the check not knowing them). Report its verdict
 # line; the window and the one-time sign-in are for the owner to see.
 00254-lightning-default-team-client/acceptance.bash
+
+# Issue #600 (no prompt beyond the run's one sudo priming): installs dnf5-plugins (which
+# provides dnf needs-restarting), builds and installs /usr/local/bin/update-only, and extends
+# the shutdown-with-update sudoers rule to cover it. Nothing is updated and nothing restarts.
+# Report the PLAY RECAP line, then, from a terminal on the host, three read-only facts that
+# the container cannot establish: (1) `dnf needs-restarting -r; echo $?` exists under dnf5 and
+# exits 0 or 1; (2) `fwupdmgr update --help` lists --no-reboot-check; (3) `sudo -n -l` shows
+# /usr/local/bin/update-only allowed. If any fails, say which: update-only then prints
+# REBOOT-NEEDED: unknown, or the firmware step errors. The entry leaves the list once reported.
+playbooks/imports/play-basic-configs.yml
