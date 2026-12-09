@@ -112,7 +112,7 @@ func exists(path string) bool {
 }
 
 func lightningTeam(team string) string {
-	return `{"team": "` + team + `", "base_url": "` + baseURL + `", "client": "lightning"}`
+	return `{"team": "` + team + `", "base_url": "` + baseURL + `", "client": "lightning", "lightning_diagnostics": false}`
 }
 
 func elementTeam(team string) string {
@@ -209,7 +209,7 @@ func TestL3AnInvalidListIsRefused(t *testing.T) {
 		"diagnostics a number":   {entry(`, "client": "lightning", "lightning_diagnostics": 1`), "team team-a: lightning_diagnostics must be true or false"},
 		"diagnostics on element": {entry(`, "lightning_diagnostics": true`), "team team-a: lightning_diagnostics is only for a team whose client is lightning"},
 		"tripwire on element":    {entry(`, "lightning_tripwire": {"trip": "3G", "max": "4G"}`), "team team-a: lightning_tripwire is only for a team whose lightning_diagnostics is true"},
-		"tripwire untraced":      {entry(`, "client": "lightning", "lightning_tripwire": {"trip": "3G", "max": "4G"}`), "team team-a: lightning_tripwire is only for a team whose lightning_diagnostics is true"},
+		"tripwire untraced":      {entry(`, "client": "lightning", "lightning_diagnostics": false, "lightning_tripwire": {"trip": "3G", "max": "4G"}`), "team team-a: lightning_tripwire is only for a team whose lightning_diagnostics is true"},
 		"tripwire a string":      {traced(`"3G"`), "team team-a: lightning_tripwire must be an object of exactly trip and max"},
 		"tripwire no max":        {traced(`{"trip": "3G"}`), "team team-a: lightning_tripwire must be an object of exactly trip and max"},
 		"tripwire another key":   {traced(`{"trip": "3G", "max": "4G", "kill": "now"}`), "team team-a: lightning_tripwire must be an object of exactly trip and max"},
@@ -576,6 +576,37 @@ func TestL20TheSharedDefaultsAreWhatApplyTakes(t *testing.T) {
 	}
 	if !exists(file) {
 		t.Fatalf("no tripwire armed at %s", file)
+	}
+}
+
+// A lightning team that names no lightning_diagnostics reads as the shared default's value, true
+// (issue 604): the meaning the plays and the declaration reader give it. An explicit false stays
+// false, and an element team has none.
+func TestAnAbsentDiagnosticsKeyReadsAsTheSharedDefault(t *testing.T) {
+	bare := `{"team": "team-a", "base_url": "` + baseURL + `", "client": "lightning"}`
+	entries, err := parseEntries(list(bare))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || !entries[0].diagnostics {
+		t.Fatalf("a lightning team with no lightning_diagnostics must read as on: %+v", entries)
+	}
+	off := `{"team": "team-a", "base_url": "` + baseURL + `", "client": "lightning", "lightning_diagnostics": false}`
+	if entries, err = parseEntries(list(off)); err != nil || entries[0].diagnostics {
+		t.Fatalf("an explicit false must stay false: %+v %v", entries, err)
+	}
+	element := `{"team": "team-a", "base_url": "` + baseURL + `"}`
+	if entries, err = parseEntries(list(element)); err != nil || entries[0].diagnostics {
+		t.Fatalf("an element team has no diagnostics: %+v %v", entries, err)
+	}
+}
+
+// A tripwire on a bare lightning team (which needs diagnostics on) is accepted exactly because
+// the shared default is true.
+func TestABareLightningTeamMayNameATripwire(t *testing.T) {
+	bare := `{"team": "team-a", "base_url": "` + baseURL + `", "client": "lightning", "lightning_tripwire": {"trip": "3G", "max": "4G"}}`
+	if _, err := parseEntries(list(bare)); err != nil {
+		t.Fatalf("a bare lightning team with a tripwire: %v", err)
 	}
 }
 
