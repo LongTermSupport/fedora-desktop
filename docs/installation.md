@@ -127,13 +127,16 @@ server it stops before changing anything.
   press Enter for none. Restart the computer when it says it has finished.
 - **To update, or add apps later:** run `~/Projects/fedora-desktop/run.bash` again (add
   `--optional-only` to go straight to the apps). The computer remembers it is this kind of
-  install, so the flag is not needed again.
+  install, so the flag is not needed again. The app grid also has an "Update fedora-desktop"
+  entry that opens a terminal and runs the same thing (the window may close when it ends).
 - **Settings live only on this computer** (`environment/localhost/host_vars/localhost.yml`
   and the vault password beside it in `~/Projects/fedora-desktop`). Nothing is backed up
   anywhere else.
 
-On a computer already set up as a developer install, `--consumer` refuses before it changes
-anything; the design is in [Plan 00228](../CLAUDE/Plan/Completed/00228-consumer-install-without-github/PLAN.md).
+A consumer install stays a consumer install: running `run.bash` again never turns it into
+a developer one, and there is no flag for that. To get a developer machine, start from a
+fresh Fedora install and use the developer instructions above. On a computer already set up
+as a developer install, `--consumer` refuses before it changes anything; the design is in [Plan 00228](../CLAUDE/Plan/Completed/00228-consumer-install-without-github/PLAN.md).
 
 ## Manual Installation
 

@@ -32,7 +32,8 @@ rules:
     message: >
       Error hiding: '|| echo' swallows the command's failure and substitutes a
       value the code then trusts. Use 'if ! cmd; then echo "ERROR: ..." >&2;
-      exit 1; fi', or 'var=$(cmd) || var=""' for an explicit fallback.
+      exit 1; fi', or, where the command's own exit 1 means "nothing found",
+      'var=$(cmd) || [[ $? -eq 1 ]]' (any other status still stops the script).
     # Repo-owned trees only — `.claude/init.sh` and `.claude/skills/` are
     # upstream hooks-daemon files, replaced wholesale on every upgrade, so a fix
     # there would be overwritten. Their findings are reported upstream instead.
@@ -207,7 +208,8 @@ rules:
       discarded, so a failure becomes DATA the code then trusts. If the command
       fails and writes an error to stdout, that error becomes the value.
       Use 'if ! var=$(cmd 2>&1); then ...; fi' to handle the failure, or
-      'var=$(cmd 2>/dev/null) || var=""' for an explicit fallback.
+      'var=$(cmd) || [[ $? -eq 1 ]]' where the command's exit 1 means "nothing
+      found" (any other status stops the script, with its own message).
     languages: [bash]
     severity: ERROR
     metadata:
@@ -241,7 +243,8 @@ rules:
     message: >
       Error hiding: trailing '|| true' / '|| :' swallows the command's failure.
       Handle it explicitly: 'if ! cmd; then echo "note: ..." >&2; fi' for
-      best-effort steps, or 'var=$(cmd) || var=""' for capture-with-fallback.
+      best-effort steps, or, where the command's exit 1 means "nothing found",
+      'var=$(cmd) || [[ $? -eq 1 ]]' (any other status still stops the script).
       For arithmetic, use 'n=$(( n + 1 ))' instead of '(( n++ )) || true'.
     languages: [bash]
     severity: ERROR
