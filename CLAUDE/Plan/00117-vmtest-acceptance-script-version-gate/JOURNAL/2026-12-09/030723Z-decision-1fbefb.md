@@ -1,0 +1,3 @@
+## 03:07 · decision · —
+
+Red then green for the script proof (Plan 00117, E75 to E81 of SPEC-vmtest.md). Red: before the proof existed, the tests of a checker that differed from the commit's copy ran the checker and reported verdict=pass (recorded in the session scratch as p117-red). Green: after it, the full vmtest package passes, and the bridge and verdict Python tests pass. The proof first compared the guest checkout; the qa-reviewer found that checkout is cloned late by run.bash and that the pre-boot check used the working files, so both now read the commit raw-file URL. Not yet done: the live deliberate break (Task 1.4) and the re-run after redeploy (Task 3.1), which need the host.
