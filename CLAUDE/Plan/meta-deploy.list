@@ -127,3 +127,9 @@ playbooks/imports/play-basic-configs.yml
 # checker's hash as evidence. Redeploys the lab's guest scripts too, which the proof compares.
 # Report the PLAY RECAP line.
 playbooks/imports/optional/common/play-vm-test-lab.yml
+
+# Plan 00276 Task 3.14 (issue #593): the start check now waits for its Lightning to quit before it
+# reports. The laptop run (a full Lightning build; the laptop's host agent runs it with the
+# coordinator's go) must print no "a Lightning of the start check outlived it" line. Report
+# whether it did.
+00276-lightning-local-build
