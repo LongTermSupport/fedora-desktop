@@ -55,21 +55,21 @@
 # that is not an entry is a fatal error naming its line number.
 
 # Plan 00270 Task 4.3: expected to pick up play-claude-yolo.yml, which moves ccy to the pinned
-# ccy release v0.1.17 (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
+# ccy release v0.1.20 (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
 # ccy-sessions, ccy-teams, _ccy-token-usable and _ccy-network-policy are downloaded against their
 # pinned sha256 instead of built (the old ccy-token-usable and ccy-network-policy copies are removed), and the bash launcher, its libs (the one-key agent
 # ssh_agent_filter.py among them), the cc files and the image's build context come from the
 # release tarball, the bash launcher laid down before the image build and any lib/ file the release
-# does not carry removed; the image is rebuilt from the release's commit (container 2.84.720), its
+# does not carry removed; the image is rebuilt from the release's commit (container 2.84.721), its
 # teamchat member kit the release's teamchat v0.1.9 binary, plugin and settings.json (modes
 # 755/644, none group- or other-writable).
 # play-claude-code-consumer.yml rebuilds ccc held to the release launcher's required container
-# version, 2.84.720. container-images is rebuilt (play-podman.yml and the image build), and the
-# build's prune then counts project images a 3.x ccy built as older than release 0.1.17: those no
+# version, 2.84.721. container-images is rebuilt (play-podman.yml and the image build), and the
+# build's prune then counts project images a 3.x ccy built as older than release 0.1.20: those no
 # container uses are removed, each named on stderr. It also picks up play-podfreeze.yml and
 # play-lxcfreeze.yml where they have run, which install those two tools from the same release.
 # Report each PLAY RECAP, whether the image build passed, the `removed tag` lines of the prune,
-# what `ccy --version` and `ccy -v` print afterwards (v0.1.17; ccy version 0.1.17 and a Hash), and
+# what `ccy --version` and `ccy -v` print afterwards (v0.1.20; ccy version 0.1.20 and a Hash), the Dockerfile's version and hash labels (2.84.721), and
 # whether `ccc --version` runs.
 changed-plays
 
@@ -128,14 +128,24 @@ playbooks/imports/optional/common/play-teamchat-element.yml
 
 # Plan 00270 Task 3.3 (sudo, no prompt beyond the run's one sudo priming): the teamchat release
 # pin moves to v0.1.14 (files/usr/local/share/teamchat/teamchat-release.pin; the host runs
-# v0.1.4 today). The member part only: it downloads teamchat and teamchat-admin for this
-# machine's architecture, refuses each unless its sha256 is the pinned one, places them at the
-# homes named by the release's source digest, then swaps /usr/local/sbin/teamchat-admin, the
-# kit's current link and /usr/local/bin/teamchat. It declares no team and applies none (the
-# teams part is not run). RUN ONLY on a host that has teamchat_owner_group in its host_vars (the
-# play fails without it). Report the PLAY RECAP line, then what `teamchat version` prints: its
-# digest should be 936303d351a054d7036c40b61d975c85c133ed19.
-playbooks/imports/play-teamchat.yml --tags member
+# v0.1.4 today). The admin and member parts only: it downloads teamchat and teamchat-admin for
+# this machine's architecture, refuses each unless its sha256 is the pinned one, places them at
+# the homes named by the release's source digest, then swaps /usr/local/sbin/teamchat-admin (the
+# admin tag: the member tag alone leaves that link at the old release), the kit's current link
+# and /usr/local/bin/teamchat. It declares no team and applies none (the teams part is not
+# run). RUN ONLY on a host that has teamchat_owner_group in its host_vars (the play fails
+# without it). Report the PLAY RECAP line, then what `teamchat version` and
+# `teamchat-admin version` print: the digest should be 936303d351a054d7036c40b61d975c85c133ed19.
+playbooks/imports/play-teamchat.yml --tags admin,member
+
+# The private-name guard's pinned list is absent in this checkout (`scripts/qa-private-names.bash
+# pinned-state` prints absent), so a ccy container scans commits against the names its own
+# session's bus teaches and nothing else: names of other machines' installs reach the public
+# repository. This play's pin step writes the list (the inventory's names and the owner's vault
+# private_name_terms, only a count printed) into the checkout's git directory, which every
+# worktree and the container read; it also reinstalls the git hooks. Report the PLAY RECAP line
+# and the count its pin step prints.
+playbooks/imports/play-git-hooks-security.yml
 
 # Plan 00286 (sudo, no prompt beyond its priming): changed-plays is expected to pick up
 # play-claude-yolo.yml (ccy 3.125.0, container 2.84.711). The launcher's token check and

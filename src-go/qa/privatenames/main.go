@@ -149,7 +149,7 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
-	a := app{env: env, run: func(c proc.Cmd) (proc.Result, error) { return env.Run.Run(ctx, c) }, refresh: args[0] == "refresh"}
+	a := app{env: env, run: func(c proc.Cmd) (proc.Result, error) { return env.Run.Run(ctx, c) }, refresh: args[0] == "refresh", atCommit: args[0] == "staged" || args[0] == "message" || args[0] == "push"}
 	switch args[0] {
 	case "denylist":
 		return a.denylist(args[1:], errOut)
@@ -175,6 +175,9 @@ type app struct {
 	// refresh is the refresh command: it asks GitHub again for the public repository names
 	// instead of reading the kept ones.
 	refresh bool
+	// atCommit is a command a git hook runs as a commit or push is made: the one place a missing
+	// pinned list is worth saying on every run.
+	atCommit bool
 }
 
 // result is what one command looked at and found.
@@ -258,6 +261,9 @@ func (a app) terms(errOut *emit.Emitter, report bool) ([]Term, ExitCode, bool) {
 	}
 	if a.env.Container && bus.session && !holdsBusName(learned) && len(pinned) == 0 {
 		return nil, fail(errOut, errors.New("in a ccy container the agent bus reported a session but taught the private-name guard no team or member name, so the session's own team is unguarded; on the host, declare the team in host_vars (or its name as a vault-encrypted private_name_terms item) and run play-git-hooks-security.yml, which writes <git dir>/"+PinnedName)), false
+	}
+	if a.env.Container && len(pinned) == 0 && a.atCommit {
+		errOut.Line("WARNING private-names: no pinned list (" + PinnedName + ") in this checkout, so only the names this session's bus teaches are guarded, not other installs' or the owner's. On the host that owns this checkout, run play-git-hooks-security.yml (queue it in CLAUDE/Plan/meta-deploy.list), which writes <git dir>/" + PinnedName + ".")
 	}
 	if len(learned) > 0 {
 		if werr := a.env.ReplaceFile(listPath, []byte(Format(learned))); werr != nil {
