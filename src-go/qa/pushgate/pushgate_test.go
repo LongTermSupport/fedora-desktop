@@ -46,6 +46,9 @@ func (f *fake) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
 		return proc.Result{}, err
 	}
 	res, ok := f.answers[key]
+	if !ok && strings.HasPrefix(key, "git rev-list --format=raw ") {
+		return proc.Result{}, nil // by default the push adds only signed commits (unsignedpush_test.go)
+	}
 	if !ok {
 		f.t.Errorf("unexpected command %q", key)
 		return proc.Result{Code: 1, Stderr: "unexpected"}, nil
@@ -71,6 +74,7 @@ func newRig(t *testing.T) *rig {
 		runner: &fake{t: t, answers: map[string]proc.Result{}, errs: map[string]error{}},
 	}
 	r.rangeOf(tip, "src-go/main.go", "README.md")
+	r.lineTips(knownTips)
 	return r
 }
 

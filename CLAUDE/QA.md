@@ -3759,6 +3759,40 @@ git push origin origin/F44:refs/heads/ci/<topic>
 git push origin HEAD:refs/heads/ci/<topic>
 ```
 
+### unsigned-commit-at-push
+
+**What it is.** A push to a `ci/` branch or a protected line that adds a commit with no signature
+(no `gpgsig` header). Run by the same `pre-push` gate (`src-go/qa/pushgate/unsignedpush.go`,
+over `src-go/qa/unsigned`) and by CI's base job for a push of a `ci/` branch
+(`scripts/qa-unsigned-commits.bash --head <commit> --base <base>`, Go: `src-go/qa/cmd/qa-unsigned-commits`), for a
+push made from a clone with no hook; a failed base job fails the `QA` verdict. The commits judged are those the pushed commit has beyond the
+protected lines' tips, the range F44's repository rule judges (with no tip known, beyond the
+branch's own old tip). A merge commit counts like any other. A work branch is a backup and is not
+judged. The refusal names each commit and says how to redo the range signed
+(`git rebase --rebase-merges -S <tip>`); every commit rebuilt takes a new id, so a branch built
+on them is rebuilt on the new ones. Whether GitHub can verify a signature is GitHub's to say: a
+commit with no signature header can never be verified, so it is the certain fault and the only
+one judged. `QA_PUSH_GATE_EXEMPT` passes the pre-push gate as for the other rules; CI has no
+exemption.
+
+**Why it exists.** F44's repository rule requires every new commit to carry a verified
+signature, and nothing checked that before the push to F44 itself. A `ci/` branch with one
+unsigned commit passed a full CI run (an hour or more) and was refused only at the last push; on
+8 December a branch was refused for one unsigned merge commit deep in its history, every branch
+built on it carried the same commit, and the whole line was rebuilt with new commit ids and run
+through CI again (issue #601). The class is a protected-branch rule that the local gates do not
+mirror.
+
+**How to fix a refusal.** Rebuild the range signed, from the tip it names, then push again:
+
+```bash
+git rebase --rebase-merges -S <the line's tip>
+git push origin HEAD:refs/heads/ci/<topic>
+```
+
+Set `commit.gpgsign` (and the signing key) in the clone's git configuration so a commit is signed
+as it is made.
+
 ### summary-count-omits-failure-source
 
 **What it is.** A summary count that leaves out some of the failure sources it summarises, so a
