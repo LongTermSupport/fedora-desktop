@@ -275,6 +275,13 @@ handlers:
           # ignores it, so this entry is the durable record, not an injected authorisation.
           - id: watchlist-issue-filing
             enabled: true
+          # The owner's answer to Q95 ("May agents clean up expired scratch files in
+          # fedora-desktop on their own?"), 9 Dec: "agents MUST be able to do their own
+          # housekeeping. Uncontrolled scratch is not acceptable at all and must be fixed.
+          # Normal housekeeping and clean up MUST NOT be a human task". Lets an agent run
+          # the expired-scratch sweep, which archives restorably; nothing else.
+          - id: scratch-expired-cleanup
+            enabled: true
     idle_housekeeping_advisory: {enabled: true}  # Report-first housekeeping after repeated no-op recovery ticks
 
   # SessionStart - Initialise environment
