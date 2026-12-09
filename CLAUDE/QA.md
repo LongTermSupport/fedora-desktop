@@ -3377,8 +3377,11 @@ lives in a process the play run does not refresh). Do not loosen the check.
 
 **What it does not see.** `shell:` and `command:` tasks, a dest whose directory is itself a
 template (counted on the `COVERAGE` line), and names programs link at run time (the rows that
-name their linker). Plan 00286's `triage.bash` diffs the real PATH directories against the
-table for those.
+name their linker). Also package-manager installs, which the `COVERAGE` line says it does not
+read: `npm install -g` in the ccy Dockerfile, `community.general.pipx` and `ansible.builtin.pip`
+in the plays. A package line names the package, not the commands it puts on PATH, so reading
+them needs the package's contents; the image alone has 23 such commands no row declares.
+Plan 00286's `triage.bash` diffs the real PATH directories against the table for all of these.
 
 ### fixture-plain-member-bundle
 

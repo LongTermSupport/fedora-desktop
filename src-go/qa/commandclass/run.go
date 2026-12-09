@@ -90,7 +90,8 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 	res := Check(rows, installs)
 	placed := len(installs) - res.Unplaced
 	coverage := fmt.Sprintf("COVERAGE: %d of %d rows matched to an install found (%d linked at run time, not discoverable); "+
-		"%d dest(s) in a templated directory not judged; shell and command tasks are not read",
+		"%d dest(s) in a templated directory not judged; shell and command tasks are not read; "+
+		"package-manager installs (npm, pip, pipx) are not read",
 		res.Matched, res.Discoverable, len(rows)-res.Discoverable, res.Unplaced)
 	if len(res.Findings) > 0 {
 		for _, f := range res.Findings {

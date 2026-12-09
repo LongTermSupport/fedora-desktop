@@ -229,8 +229,8 @@ Each rename covers:
 - every caller, tests that assert the dest, the usage line, docs, and the bash-limits
   allowlist row.
 
-Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` through this plan's
-`deploy.bash`.
+Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` as a `changed-plays` entry
+(this plan has no `deploy.bash`).
 
 - [x] ✅ **Task 2.1**: ccy image: `ccy-start-claude`. This changes the image, so the commit
   takes the ccy and container version bumps.
@@ -298,8 +298,6 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` through this pl
   Red/green proof: `TestMainIsRedOnAnUnprefixedMachineCommandAndGreenOnceRenamed`, and
   `TestTheRepositoryIsGreenAndOneUnprefixedMachineInstallTurnsItRed` (the real tree green, then
   red on one added unprefixed MACHINE install).
-- [ ] ⬜ **Task 3.3**: In the release after the renames, remove each forwarding shim (the class
-  table's "forwarding shim" rows) with an absent-state task, and drop its row.
 - [ ] 🔄 **Task 3.2**: `triage.bash`, run after each deploy, lists the real PATH directories
   on the host and in a fresh ccy container. It diffs them against the table, and proves that
   no old name is left once its window closes.
@@ -307,6 +305,8 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` through this pl
   `meta-deploy.list` after changed-plays. Its image half was tried in a ccy container of the
   image before the rename: it named `/usr/local/bin/ccy-start-claude` as an old name past its
   window, as it should for that image. Done after its first clean host run.
+- [ ] ⬜ **Task 3.3**: In the release after the renames, remove each forwarding shim (the class
+  table's "forwarding shim" rows) with an absent-state task, and drop its row.
 
 ## Coordination
 

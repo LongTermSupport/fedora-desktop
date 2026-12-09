@@ -246,6 +246,9 @@ func TestMainIsRedOnAnUnprefixedMachineCommandAndGreenOnceRenamed(t *testing.T) 
 	if code != ExitOK || !strings.Contains(out, "COMMAND-CLASS-OK") || !strings.Contains(out, "COVERAGE: 1 of 1") {
 		t.Fatalf("green: exit %d\n%s%s", code, out, errText)
 	}
+	if !strings.Contains(out, "package-manager installs (npm, pip, pipx) are not read") {
+		t.Errorf("the COVERAGE line must say what the gate does not read:\n%s", out)
+	}
 }
 
 func TestMainUsage(t *testing.T) {
