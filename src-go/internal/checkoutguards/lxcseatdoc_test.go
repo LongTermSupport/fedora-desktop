@@ -5,13 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/unit"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/v1names"
+	"github.com/LongTermSupport/lts-agentic-teamchat/host/lxc/lxcunit"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 )
 
 // seatDoc is the LXC seat document, from src-go/internal/checkoutguards.
-const seatDoc = "../../../" + v1names.LXCSeatDoc
+const seatDoc = "../../../" + lxcunit.SeatDoc
 
 // keyWord is the shell variable the documented maintenance command holds the seat key in.
 const keyWord = "$k"
@@ -28,7 +27,7 @@ const daemonCommand = ".claude/hooks-daemon/bin/hooks-daemon"
 var daemonPathVars = []string{"CLAUDE_HOOKS_SOCKET_PATH", "CLAUDE_HOOKS_PID_PATH", "CLAUDE_HOOKS_LOG_PATH"}
 
 // lxcSession is the session the document's command is held to.
-func lxcSession(t *testing.T) unit.Session {
+func lxcSession(t *testing.T) lxcunit.Session {
 	t.Helper()
 	u, err := paths.ParseGuestUser("agent1")
 	if err != nil {
@@ -38,7 +37,7 @@ func lxcSession(t *testing.T) unit.Session {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return unit.Session{User: u, Group: "agents", Home: "/srv/agent1", Checkout: "/srv/agent1/src/repo.1", Team: team, Seat: 2}
+	return lxcunit.Session{User: u, Group: "agents", Home: "/srv/agent1", Checkout: "/srv/agent1/src/repo.1", Team: team, Seat: 2}
 }
 
 // The class (issue #531): a session unit sets runtime environment that the documented
@@ -51,7 +50,7 @@ func lxcSession(t *testing.T) unit.Session {
 // when the unit does.
 func TestMaintenanceCommandHasTheSessionsEnvironment(t *testing.T) {
 	s := lxcSession(t)
-	text, err := unit.Render(s)
+	text, err := lxcunit.Render(s)
 	if err != nil {
 		t.Fatal(err)
 	}

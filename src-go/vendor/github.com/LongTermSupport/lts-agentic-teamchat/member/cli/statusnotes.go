@@ -16,6 +16,8 @@ func statusNotes() string {
 		"      seen_twice: items recv had shown that a missing delivery found again",
 		"      unsent: queued sends the current roster refused when they were posted",
 		"      human_over_limit: a team human's posts delivered past the per-sender rate (a human is never held back)",
+		"      deliveries: deliveries that woke the session, each one model turn; a delivery of facts alone is not counted",
+		"      delivered_items: the items those deliveries carried; delivered_items over deliveries is the messages one turn answers",
 		"    the team record's trust:",
 		"      trusted: main is verified and its roster is held",
 		"      untrusted: main was refused: it failed its check",

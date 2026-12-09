@@ -304,6 +304,11 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     here so gitleaks' default rules do not fire on them (low entropy, or joined from parts),
     fedora-desktop's 5 teamchat allowlists are gone, and the script scans with no configuration
     and refuses one in the tree.
+  - Deleted here, on `ci/604-teamchat-v0110` (CCY 3.124.716, container 2.84.713): the five tests
+    read the module's exports, then `src-go/internal/teamchat`, the `teamchat`, `teamchat-admin`
+    and `teamchat-loadgen` commands and their freeze-gate rows are gone. `installplay` stays,
+    as `src-go/internal/installplay`. The teamchat project rules, tagged stages and
+    `teamchatAPI` rows went with the tree.
   - Imported from `9dd09a206` (on F44) into lts-agentic-teamchat; on its main at `927b22e`
     (fast-forwarded, signed, CI green on amd64 and arm64, teamchat PR 82 included): the import
     commit, the import rewrite with kit `v0.1.0` at this repository's dependency versions, the

@@ -19,9 +19,6 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/reclaim"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/release"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessions"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/admin"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/loadgen"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/cli"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/vaultlist"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/vmtest"
@@ -79,10 +76,7 @@ var commands = map[string]command{
 	"ssh-copy-id-with-key":   {},
 	"ssh-with-key":           {},
 	"stt":                    {},
-	"teamchat":               {verbs: cli.HelpVerbs()},
-	"teamchat-admin":         {verbs: admin.HelpVerbs()},
 	"teamchat-lightning":     {verbs: lightning.V2HelpVerbs()},
-	"teamchat-loadgen":       {verbs: loadgen.HelpVerbs()},
 	"tls-trust-check":        {},
 	"update-only":            {},
 	"vault-list":             {verbs: vaultlist.HelpVerbs()},
