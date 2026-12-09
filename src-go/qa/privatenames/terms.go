@@ -269,10 +269,10 @@ type numbered struct {
 	text string
 }
 
-// Format is the list file's text: one SOURCE TAB TERM line per term, in format 0 (no header),
-// which every checkout reads. Writing the header waits until every checkout reads it.
+// Format is the list file's text: the header, then one SOURCE TAB TERM line per term.
 func Format(terms []Term) string {
 	var b strings.Builder
+	b.WriteString(ListHeader + "\n")
 	for _, t := range terms {
 		b.WriteString(t.Source + "\t" + t.Text + "\n")
 	}

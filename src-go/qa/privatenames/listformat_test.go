@@ -18,12 +18,15 @@ func TestAListWithItsFormatHeaderIsRead(t *testing.T) {
 	}
 }
 
-// The reader lands before the writer: every checkout must read the header before any writes it,
-// so Format still writes the list without one.
-func TestFormatWritesNoHeaderYet(t *testing.T) {
+// The writer lands after the reader, once every live checkout reads the header.
+func TestTheListFileStartsWithItsFormatHeader(t *testing.T) {
 	text := Format([]Term{{SourceTeam, "acme-ops"}})
-	if strings.Contains(text, "private-terms format") {
-		t.Fatalf("a header was written: %q", text)
+	if !strings.HasPrefix(text, ListHeader+"\n") {
+		t.Fatalf("no header first: %q", text)
+	}
+	got, err := Parse(text)
+	if err != nil || len(got) != 1 || got[0].Text != "acme-ops" {
+		t.Fatalf("the written list is not read back: %v %v", got, err)
 	}
 }
 
