@@ -12,7 +12,8 @@
 #
 # Paths: ~/ is the desktop user's home; image: is inside the ccy image. A name the gate cannot
 # resolve is written as the play writes it. runtime names the program that links the command
-# when it runs, which no play or Dockerfile line shows.
+# when it runs, which no play or Dockerfile line shows; the gate checks that file holds the path.
+# A global npm package's commands are declared in src-go/command-classes-npm.tsv, then rowed here.
 #
 # Columns, tab-separated, - for none:
 # path	class	family	exempt	runtime
@@ -20,19 +21,30 @@
 # The ccy image
 image:/usr/bin/yq	HUMAN	-	-	-
 image:/usr/local/bin/_ccy-start-claude	MACHINE	ccy	-	-
-image:/usr/local/bin/$name	HUMAN	-	-	-
+image:/usr/local/bin/agent-browser	HUMAN	-	-	-
 image:/usr/local/bin/agent-browser-headed	HUMAN	-	-	-
 image:/usr/local/bin/agent-browser-headless	HUMAN	-	-	-
+image:/usr/local/bin/agent-browser-lite	HUMAN	-	-	-
+image:/usr/local/bin/agent-browser-lite-headed	HUMAN	-	-	-
 image:/usr/local/bin/agent-browser-lite-headless	HUMAN	-	-	-
+image:/usr/local/bin/agentbrowser	HUMAN	-	-	-
+image:/usr/local/bin/bash-language-server	MACHINE	ccy	an upstream program under its upstream name	-
 image:/usr/local/bin/ccy-claude	HUMAN	ccy	-	files/var/local/claude-yolo/entrypoint.sh
+image:/usr/local/bin/claude	BOTH	-	-	-
 image:/usr/local/bin/entrypoint.sh	MACHINE	ccy	the container ENTRYPOINT, run by the engine; images projects build FROM claude-yolo:base name it	-
 image:/usr/local/bin/fzf	HUMAN	-	-	-
 image:/usr/local/bin/go	HUMAN	-	-	-
 image:/usr/local/bin/gofmt	HUMAN	-	-	-
+image:/usr/local/bin/intelephense	MACHINE	ccy	an upstream program under its upstream name	-
 image:/usr/local/bin/lightpanda	MACHINE	ccy	an upstream program under its upstream name	-
 image:/usr/local/bin/opencode	HUMAN	-	-	-
 image:/usr/local/bin/phpantom_lsp	MACHINE	ccy	an upstream program under its upstream name	-
+image:/usr/local/bin/pyright	HUMAN	-	-	-
+image:/usr/local/bin/pyright-langserver	MACHINE	ccy	an upstream program under its upstream name	-
 image:/usr/local/bin/teamchat	BOTH	teamchat	-	src-go/internal/ccystart/ccystart.go
+image:/usr/local/bin/tsc	HUMAN	-	-	-
+image:/usr/local/bin/tsserver	MACHINE	ccy	an upstream program under its upstream name	-
+image:/usr/local/bin/typescript-language-server	MACHINE	ccy	an upstream program under its upstream name	-
 image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, which Claude Code calls by that name	-
 #
 # ccy on the host
