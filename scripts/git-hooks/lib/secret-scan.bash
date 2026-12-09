@@ -65,9 +65,11 @@ hook_keep_unwhitelisted() {
             continue
         fi
         # Bracketed placeholders need their surrounding context to be
-        # recognisable, so they are masked before tokens are extracted.
+        # recognisable, so they are masked before tokens are extracted. An ssh remote right
+        # after a string escape (`\ngit@host:repo`) is split from the escape's letter, so its
+        # token is `git@host` for the exemptions to judge, not `ngit@host` (issue #613).
         masked=$(printf '%s' "$line" \
-            | awk '{ gsub(/<[^>]*@[^>]*>/, "<PH>");
+            | awk '{ while (match($0, /\\[A-Za-z]git@[A-Za-z0-9.-]+:/)) $0 = substr($0, 1, RSTART + 1) " " substr($0, RSTART + 2); gsub(/<[^>]*@[^>]*>/, "<PH>");
                      gsub(/\{\{[^}]*@[^}]*\}\}/, "{{PH}}"); gsub(/(^|[ \t])--vault-id[= ][^ \t]+/, " --vault-id VID"); print }')
         if ! tokens=$(printf '%s' "$masked" | grep -oE -- "$token_re"); then
             continue

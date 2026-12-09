@@ -278,11 +278,11 @@ for FILE in "${STAGED_FILE_LIST[@]}"; do
     numstat=$(git diff --cached --numstat -- "$FILE")
     [[ "$numstat" == -* ]] && continue
 
-    # Get the staged content
-    # Every listed file is in the index (the list is --diff-filter=ACMRT), so a git failure
+    # Get the staged content; in a merge, only the lines neither parent holds (the library says
+    # why). Every listed file is in the index (the list is --diff-filter=ACMRT), so a git failure
     # here is real: stop the hook (git's own message says why) rather than treat the file as
     # empty and skip its scan.
-    STAGED_CONTENT=$(git show ":$FILE") || exit 1
+    STAGED_CONTENT=$("${HOOK_LIB%/*}/staged-scan-content.bash" "$FILE") || exit 1
     [ -n "$STAGED_CONTENT" ] || continue
 
     # Check each pattern
@@ -389,7 +389,7 @@ else
             if [[ "$numstat" == -* ]]; then
                 continue
             fi
-            if ! FILE_CONTENT=$(git show ":$FILE"); then
+            if ! FILE_CONTENT=$("${HOOK_LIB%/*}/staged-scan-content.bash" "$FILE"); then
                 echo -e "${RED}ERROR: cannot read staged content of $FILE${NC}" >&2
                 exit 1
             fi
