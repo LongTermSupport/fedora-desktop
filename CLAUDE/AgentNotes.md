@@ -535,8 +535,10 @@ be opened) and `bash-loop-procsub-unchecked` (a process substitution whose comma
 
 - Put the call in a **condition** — `if ! out=$(cmd 2>&1); then …; fi`. That both
   preserves the status and suspends `errexit`, fixing faces 1 and 4 at once.
-- For an intentional fallback, be explicit and separate: `var=$(cmd) || var=""`.
-  Never bury the default inside the substitution.
+- For an intentional fallback, be explicit and separate: `var=$(cmd) || var=""`, but only
+  where every failure of the command truly means "empty". Where the command's own exit 1 means
+  "nothing found" (`pgrep`, `findmnt`), tolerate that status alone, `var=$(cmd) || [[ $? -eq 1 ]]`,
+  so a real fault (status 2) still stops the script. Never bury the default inside the substitution.
 - Capture `$?` where it is **produced** (`else rc=$?`), never after a terminator.
 - A function returning a meaningful non-zero status must **say so at its
   definition**, and every call site must be in a condition or read the status.

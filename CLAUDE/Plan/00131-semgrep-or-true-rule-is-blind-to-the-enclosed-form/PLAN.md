@@ -75,9 +75,13 @@ the list, since the files have moved since.
   bash-limits record stays at 108 statements (the gate passes). An independent review found
   this form after rejecting my first proposal (raising the allowlist record), which the
   allowlist's own header forbids. `scripts/release.bash` already used the same form. Line 71
-  (`findmnt … || MOUNT_LINE=""`) is left as it is: it is the `|| var=""` form this plan's
-  rule does not gate (see the success criteria), and findmnt's exit codes were not checked
-  here. The fixed script reaches the host through the queued `play-rclone.yml` run.
+  (`findmnt … 2>/dev/null || MOUNT_LINE=""`, which reported a findmnt fault as "not under an
+  rclone mount" and threw its message away) is fixed the same way after the final review
+  flagged it: `MOUNT_LINE=$(findmnt …) || [[ $? -eq 1 ]]`. findmnt exits 1 for "no match" (run
+  here against a real and an absent target: status 1, empty output), so only a real fault
+  stops the script. The rule's own advice (three semgrep messages and AgentNotes) now names
+  this form, not `|| var=""`, for a command whose exit 1 means "nothing found". The fixed
+  script reaches the host through the queued `play-rclone.yml` run.
   (`rclone-cache-status` and `rclone-tail`
   are gone from this task: Plan 00192 ported them to Go, `src-go/internal/rclonecache` and
   `src-go/internal/rclonetail`, with no shell left to fix.) Mostly `grep … || true`, where
