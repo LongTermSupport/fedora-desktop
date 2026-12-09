@@ -755,7 +755,7 @@ llb_smoke_start() {
     client=$!
     if llb_smoke_client_up "${client}" "${started}"; then
         up=1
-        if ! llb_smoke_reap "${profile}" expected; then
+        if ! llb_smoke_reap "${profile}" expected "${client}"; then
             llb_smoke_client_end "${client}"
             return 1
         fi
@@ -887,10 +887,11 @@ llb_smoke_client_end() {
     fi
 }
 
-# llb_smoke_reap <profile> [expected]: no process of the start check left running: each is sent
+# llb_smoke_reap <profile> [expected [client]]: no process of the start check left running: each is sent
 # TERM, then KILL (it holds only the throwaway profile), and one still there after both fails the
 # run by pid, before any window is closed. With "expected" the first signal is the normal end of
-# the check, so it warns of nothing; a process still there after it is warned of as always. Each pid's environment is read again just before its signal,
+# the check, so it warns of nothing; a process still there after it is warned of as always. The
+# flatpak client's pid, when given, ends a wait early: the client ends once its sandbox is empty. Each pid's environment is read again just before its signal,
 # so a pid the kernel gave to another process since the last look (a team's window) is skipped.
 llb_smoke_reap() {
     local left sig pid step held
@@ -916,6 +917,9 @@ llb_smoke_reap() {
             left="$(llb_smoke_left "$1")" || return 1
             if [[ -z "${left}" ]]; then
                 return 0
+            fi
+            if [[ -n "${3:-}" ]] && ! kill -0 "$3" 2>/dev/null; then
+                return 0 # the client is gone, so its sandbox is: the look after the wait judges what is left
             fi
             sleep 0.2
         done

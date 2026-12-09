@@ -61,6 +61,7 @@ case "$*" in
             printf '%s\0' HOME=/h "${BASH_REMATCH[1]}" QT_QPA_PLATFORM=offscreen >"${STUB_PROC}/4242/environ"
             printf 'lightning-matri\n' >"${STUB_PROC}/4242/comm"
         fi
+        : >"${STUB_EVENTS}.smoke-up"
         if [[ -n "${STUB_SMOKE_RC:-}" ]]; then exit "${STUB_SMOKE_RC}"; fi
         while :; do command sleep 0.05; done ;;
     install*)
@@ -150,10 +151,10 @@ llb_clock() {
     # A client that exits at once is judged early, one that stays up is judged at the deadline.
     local elapsed="${STUB_SMOKE_ELAPSED_US:-20000000}"
     if [[ -n "${STUB_SMOKE_RC:-}" && -z "${STUB_SMOKE_ELAPSED_US:-}" ]]; then elapsed=3000000; fi
-    # The sandbox's Lightning appears a moment after the client starts: the deadline is not
-    # reached before it is there.
-    if [[ "${STUB_SMOKE_LEAVES:-0}" == "1" && -e "${clock}" ]]; then
-        for _ in $(seq 100); do [[ -e "${STUB_PROC}/4242/comm" ]] && break; command sleep 0.05; done
+    # The client starts a moment after the check backgrounds it, and its Lightning appears with
+    # it: the deadline is not reached before the stub has logged its start and made its process.
+    if [[ -e "${clock}" ]]; then
+        for _ in $(seq 400); do [[ -e "${STUB_EVENTS}.smoke-up" ]] && break; command sleep 0.05; done
     fi
     printf '%s\n' "${elapsed}" >"${clock}"
     printf '%s\n' "${now}"
