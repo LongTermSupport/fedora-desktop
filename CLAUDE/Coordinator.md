@@ -208,7 +208,11 @@ commit: git push origin HEAD:refs/heads/ci/<topic>. Never push F44. Commit messa
 Journal only with ./CLAUDE/Plan/mkplan.bash --journal <plan> <category> <body-file>, the body
 under untracked/scratch/. Full report to <plan>/subagent-reports/<yymmdd>-<name>.md,
 committed; reply in under 1500 characters with the commit, the QA and review verdicts.
-Leave the worktree in place; the coordinator reaps it.
+When your branch is pushed (or merged) and your work is committed, remove your worktree
+(git worktree remove <path>) instead of leaving it; anything in its untracked/scratch/ you
+still need is filed in the repository first. Make scratch only with `hooks-daemon scratch
+new`, never loose files in a scratch root. Never save a whole CI log (`gh run view --log`)
+into scratch: use `--log-failed`, or grep the log into a small file.
 The moment you run out of work, tell the coordinator "idle, ready".
 ```
 
