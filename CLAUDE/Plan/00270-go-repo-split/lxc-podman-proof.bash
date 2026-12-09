@@ -42,9 +42,22 @@ asAgent() { inbox runuser -u "${agent}" -- env "XDG_RUNTIME_DIR=/run/user/$(inbo
 # A container this script made is removed through lxc, and when lxc cannot (a config it rejects
 # makes every lxc command fail) by deleting its own directory, whose name this script built.
 remove_container() {
-  local victim="$1"
+  local victim="$1" state
   [[ "${victim}" == podman-proof-* ]] || { printf '[FATAL] refusing to remove %s\n' "${victim}" >&2; return 1; }
-  sudo -n lxc-destroy -n "${victim}" -f >&2 || sudo -n rm -rf -- "/var/lib/lxc/${victim}" >&2
+  if sudo -n lxc-destroy -n "${victim}" -f >&2; then
+    return 0
+  fi
+  # lxc could not. The directory goes only when nothing of the container can be running: lxc
+  # itself says it is not RUNNING (or cannot read its config at all), and no lxc monitor holds it.
+  if state="$(sudo -n lxc-info -n "${victim}" -s -H)" && [[ "${state}" != "STOPPED" ]]; then
+    printf '[FATAL] %s is %s and lxc-destroy failed: left in place\n' "${victim}" "${state}" >&2
+    return 1
+  fi
+  if pgrep -f "[l]xc monitor /var/lib/lxc ${victim}" >&2; then
+    printf '[FATAL] an lxc monitor still holds %s: left in place\n' "${victim}" >&2
+    return 1
+  fi
+  sudo -n rm -rf -- "/var/lib/lxc/${victim}" >&2
 }
 cleanup() { remove_container "${name}"; }
 trap cleanup EXIT
@@ -52,6 +65,8 @@ trap cleanup EXIT
 # Containers an earlier run of this script left behind (it was killed, or its config was bad).
 for leftover in /var/lib/lxc/podman-proof-*; do
   [[ -e "${leftover}" && "${leftover##*/}" != "${name}" ]] || continue
+  # The suffix is the pid of the run that made it: a run still alive owns its container.
+  [[ -d "/proc/${leftover##*-}" ]] && continue
   printf '[INFO] removing leftover %s\n' "${leftover##*/}" >&2
   remove_container "${leftover##*/}"
 done
