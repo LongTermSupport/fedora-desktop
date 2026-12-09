@@ -2,25 +2,43 @@ package proc
 
 import "testing"
 
-// parentOf reads the parent pid from a /proc/PID/stat line, whose command name is in
-// parentheses and may hold spaces and parentheses of its own.
-func TestParentOfReadsThePidAfterTheLastParenthesis(t *testing.T) {
+// readStatus reads what the reaper needs from a /proc/PID/status text: the parent, the state and
+// the thread count.
+func TestReadStatusReadsTheParentStateAndThreads(t *testing.T) {
 	for _, tc := range []struct {
-		stat string
-		want int
-		ok   bool
+		name, status string
+		want         procStatus
+		ok           bool
 	}{
-		{"1234 (sleep) S 99 1234 1234 0 -1 4194304", 99, true},
-		{"1234 (my (odd) name) R 7 1 1 0", 7, true},
-		{"1234 (a b) Z 1 1 1 0", 1, true},
-		{"1234 (sleep)", 0, false},
-		{"1234 sleep S 99", 0, false},
-		{"", 0, false},
-		{"1234 (x) S notanumber 1", 0, false},
+		{"sleeping", "Name:\tsleep\nState:\tS (sleeping)\nPid:\t1234\nPPid:\t99\nThreads:\t1\n", procStatus{ppid: 99, state: "S", threads: 1}, true},
+		{"zombie leader with threads left", "Name:\ta b (c)\nState:\tZ (zombie)\nPPid:\t7\nThreads:\t3\n", procStatus{ppid: 7, state: "Z", threads: 3}, true},
+		{"stopped", "State:\tT (stopped)\nPPid:\t1\nThreads:\t1\n", procStatus{ppid: 1, state: "T", threads: 1}, true},
+		{"no state", "PPid:\t1\nThreads:\t1\n", procStatus{}, false},
+		{"no parent", "State:\tS (sleeping)\nThreads:\t1\n", procStatus{}, false},
+		{"parent not a number", "State:\tS (sleeping)\nPPid:\tx\nThreads:\t1\n", procStatus{}, false},
+		{"empty", "", procStatus{}, false},
 	} {
-		got, ok := parentOf(tc.stat)
+		got, ok := readStatus(tc.status)
 		if got != tc.want || ok != tc.ok {
-			t.Errorf("parentOf(%q) = %d, %v; want %d, %v", tc.stat, got, ok, tc.want, tc.ok)
+			t.Errorf("%s: readStatus = %+v, %v; want %+v, %v", tc.name, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+// A zombie is the thread-group leader's state, and its other threads outlive it while they
+// still hold its files: only a zombie with no thread left has ended.
+func TestOnlyAZombieWithNoThreadLeftHasEnded(t *testing.T) {
+	for _, tc := range []struct {
+		st    procStatus
+		ended bool
+	}{
+		{procStatus{state: "Z", threads: 1}, true},
+		{procStatus{state: "Z", threads: 2}, false},
+		{procStatus{state: "S", threads: 1}, false},
+		{procStatus{state: "T", threads: 1}, false},
+	} {
+		if got := tc.st.ended(); got != tc.ended {
+			t.Errorf("%+v ended = %v, want %v", tc.st, got, tc.ended)
 		}
 	}
 }

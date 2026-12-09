@@ -26,7 +26,9 @@ func reapTree(root int) error {
 	errs := []error{signal(root, syscall.SIGSTOP)} // a stopped root forks no more
 	for range maxRounds {
 		fresh := false
-		for _, p := range descendants(root) {
+		kids, err := descendants(root)
+		errs = append(errs, err)
+		for _, p := range kids {
 			if !found[p] {
 				found[p] = true
 				fresh = true
@@ -76,39 +78,55 @@ func waitGone(pids map[int]bool) {
 	}
 }
 
-// running is whether pid is a process that has not ended: a zombie, waiting only to be reaped by
-// its parent, is not.
+// running is whether pid is a process that has not ended. A zombie waits only to be reaped by its
+// parent, but "Z" is the state of the thread-group leader, which its other threads outlive while
+// they still hold its files, so only a zombie with no thread left has ended (project_zombie_exit).
 func running(pid int) bool {
-	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/status")
 	if err != nil {
 		return !errors.Is(err, os.ErrNotExist) // unread is not gone
 	}
-	stat := string(data)
-	i := strings.LastIndexByte(stat, ')')
-	return i < 0 || !strings.HasPrefix(strings.TrimSpace(stat[i+1:]), "Z")
+	st, ok := readStatus(string(data))
+	return !ok || !st.ended()
 }
 
-// descendants is the pids below root, at every depth, read from /proc.
-func descendants(root int) []int {
+// descendants is the pids below root, at every depth, read from /proc. A process that ended
+// since the listing is skipped; any other failure to read one is returned with what was found.
+func descendants(root int) ([]int, error) {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	parents := make(map[int]int, len(entries))
+	var errs []error
 	for _, e := range entries {
 		pid, err := strconv.Atoi(e.Name())
-		if err != nil {
+		if err != nil || !e.IsDir() {
 			continue
 		}
-		data, err := os.ReadFile("/proc/" + e.Name() + "/stat")
+		path := "/proc/" + e.Name() + "/status"
+		info, err := os.Stat(path)
 		if err != nil {
-			continue // ended since the listing
+			if !errors.Is(err, os.ErrNotExist) {
+				errs = append(errs, err)
+			}
+			continue
 		}
-		if ppid, ok := parentOf(string(data)); ok {
-			parents[pid] = ppid
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				errs = append(errs, err)
+			}
+			continue
+		}
+		if st, ok := readStatus(string(data)); ok {
+			parents[pid] = st.ppid
 		}
 	}
-	return descendantsIn(parents, root)
+	return descendantsIn(parents, root), errors.Join(errs...)
 }
 
 // descendantsIn is the pids below root in a table of each pid's parent.
@@ -128,18 +146,47 @@ func descendantsIn(parents map[int]int, root int) []int {
 	return out
 }
 
-// parentOf is the parent pid in a /proc/PID/stat line: the second field after the command name,
-// which is in parentheses and may itself hold spaces and parentheses, so it is read after the
-// last closing one.
-func parentOf(stat string) (int, bool) {
-	i := strings.LastIndexByte(stat, ')')
-	if i < 0 {
-		return 0, false
+// procStatus is what the reaper reads of a /proc/PID/status: the parent, the state letter and the
+// number of threads.
+type procStatus struct {
+	ppid    int
+	state   string
+	threads int
+}
+
+// ended is whether the process has ended: gone to a zombie with no thread left.
+func (s procStatus) ended() bool { return s.state == "Z" && s.threads == 1 }
+
+// readStatus reads a /proc/PID/status text; it is not ok when the parent or the state is missing
+// or unreadable. A missing thread count is read as one thread.
+func readStatus(text string) (procStatus, bool) {
+	st := procStatus{threads: 1}
+	var haveParent, haveState bool
+	for line := range strings.Lines(text) {
+		key, value, found := strings.Cut(strings.TrimSpace(line), ":")
+		value = strings.TrimSpace(value)
+		if !found {
+			continue
+		}
+		switch key {
+		case "PPid":
+			n, err := strconv.Atoi(value)
+			if err != nil {
+				return procStatus{}, false
+			}
+			st.ppid, haveParent = n, true
+		case "State":
+			if value != "" {
+				st.state, haveState = value[:1], true
+			}
+		case "Threads":
+			if n, err := strconv.Atoi(value); err == nil {
+				st.threads = n
+			}
+		}
 	}
-	fields := strings.Fields(stat[i+1:])
-	if len(fields) < 2 {
-		return 0, false
+	if !haveParent || !haveState {
+		return procStatus{}, false
 	}
-	ppid, err := strconv.Atoi(fields[1])
-	return ppid, err == nil
+	return st, true
 }
