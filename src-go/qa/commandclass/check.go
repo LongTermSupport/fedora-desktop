@@ -1,7 +1,10 @@
 package commandclass
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"slices"
 	"strings"
 )
 
@@ -52,6 +55,89 @@ func Check(rows []Row, installs []Install) Result {
 		}
 	}
 	return res
+}
+
+// CheckRuntime proves each runtime column true: the file it names is in the tree and holds the
+// row's path literally (an image row's path without its image: mark, a home row's from the
+// home on), so a row cannot be marked as linked at run time by a program that does not link it,
+// and a renamed link leaves its row reported.
+func CheckRuntime(fsys fs.FS, rows []Row) ([]string, error) {
+	var findings []string
+	for _, r := range rows {
+		if r.Runtime == "" {
+			continue
+		}
+		body, err := fs.ReadFile(fsys, r.Runtime)
+		if errors.Is(err, fs.ErrNotExist) {
+			findings = append(findings, fmt.Sprintf("%s: the runtime column names %s, which does not exist (%s line %d)",
+				r.Path, r.Runtime, TablePath, r.Line))
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("the runtime column of %s: %w", r.Path, err)
+		}
+		if linked := runtimeLink(r.Path); !strings.Contains(string(body), linked) {
+			findings = append(findings, fmt.Sprintf(
+				"%s: the runtime column names %s, which does not link %s; name the program that does, or remove the row (%s line %d)",
+				r.Path, r.Runtime, linked, TablePath, r.Line))
+		}
+	}
+	return findings, nil
+}
+
+// runtimeLink is the text a linking program holds for a row: the path without its image: mark,
+// and a home row's path from the home on (/.local/bin/name).
+func runtimeLink(p string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(p, ImagePrefix), string(homeMark))
+}
+
+// Gate runs every check over the tree at fsys: the installs the plays and the Dockerfile make,
+// the commands the npm table declares for the Dockerfile's global npm installs, and the runtime
+// columns. The npm table is optional only while the Dockerfile installs no npm package.
+func Gate(fsys fs.FS, rows []Row) (Result, int, error) {
+	installs, err := Discover(fsys)
+	if err != nil {
+		return Result{}, 0, err
+	}
+	pkgs, err := DiscoverNpm(fsys)
+	if err != nil {
+		return Result{}, 0, err
+	}
+	var lines []NpmLine
+	switch body, err := fs.ReadFile(fsys, NpmTablePath); {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return Result{}, 0, err
+	default:
+		if lines, err = ParseNpm(string(body)); err != nil {
+			return Result{}, 0, err
+		}
+	}
+	npmInstalls, findings := CheckNpm(lines, pkgs)
+	installs = mergeInstalls(installs, npmInstalls)
+	res := Check(rows, installs)
+	runtime, err := CheckRuntime(fsys, rows)
+	if err != nil {
+		return Result{}, 0, err
+	}
+	res.Findings = append(append(findings, res.Findings...), runtime...)
+	return res, len(installs) - res.Unplaced, nil
+}
+
+// mergeInstalls adds the installs of more not already in installs, by path, sorted.
+func mergeInstalls(installs, more []Install) []Install {
+	seen := make(map[string]bool, len(installs))
+	for _, in := range installs {
+		seen[in.Path] = true
+	}
+	for _, in := range more {
+		if !seen[in.Path] {
+			seen[in.Path] = true
+			installs = append(installs, in)
+		}
+	}
+	slices.SortFunc(installs, func(a, b Install) int { return strings.Compare(a.Path, b.Path) })
+	return installs
 }
 
 func nameProblem(r Row) string {

@@ -38,7 +38,8 @@ const usageText = `usage: qa-command-class [--root DIR | --scripts DIR]
 
 The machine-only command name gate (Plan 00286): every command the plays or the ccy image
 install into a PATH directory declares HUMAN, MACHINE or BOTH in src-go/command-classes.tsv,
-and a MACHINE command on PATH is named _<family>-<name> unless its row records why not.
+and a MACHINE command on PATH is named _<family>-<name> unless its row records why not. The
+commands of the image's global npm packages are declared in src-go/command-classes-npm.tsv.
 
   --root DIR      the repository root (default: the current directory)
   --scripts DIR   the scripts directory; the root is its parent
@@ -82,17 +83,15 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 		errOut.Line("ERROR: qa-command-class: " + err.Error())
 		return ExitCannotRun
 	}
-	installs, err := Discover(env.DirFS(root))
+	res, placed, err := Gate(env.DirFS(root), rows)
 	if err != nil {
 		errOut.Line("ERROR: qa-command-class: cannot read the installs: " + err.Error())
 		return ExitCannotRun
 	}
-	res := Check(rows, installs)
-	placed := len(installs) - res.Unplaced
-	coverage := fmt.Sprintf("COVERAGE: %d of %d rows matched to an install found (%d linked at run time, not discoverable); "+
+	coverage := fmt.Sprintf("COVERAGE: %d of %d rows matched to an install found (%d linked at run time, each checked against its linker); "+
 		"%d dest(s) in a templated directory not judged; shell and command tasks are not read; "+
-		"package-manager installs (npm, pip, pipx) are not read",
-		res.Matched, res.Discoverable, len(rows)-res.Discoverable, res.Unplaced)
+		"npm -g packages are read with the commands %s declares; pip and pipx installs are not read",
+		res.Matched, res.Discoverable, len(rows)-res.Discoverable, res.Unplaced, NpmTablePath)
 	if len(res.Findings) > 0 {
 		for _, f := range res.Findings {
 			errOut.Line("✗ " + f)

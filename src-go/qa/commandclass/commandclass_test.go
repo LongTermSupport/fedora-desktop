@@ -126,6 +126,13 @@ RUN printf 'x' \
     && for name in a b; do \
          ln -sf /opt/claude-yolo/refuse "/usr/local/bin/$name"; \
        done
+RUN for tool in $TOOLS; do \
+      ln -s /opt/x "/usr/local/bin/$tool"; \
+    done
+RUN for t in c; do ln -s /opt/x /usr/local/bin/${t}-tool; done
+COPY y /usr/local/bin/$name-after
+RUN npm install -g @scope/pkg@1.2 plain \
+    && npm i --global other@^2 && npm install local-only
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY --from=ccy-builder /out/ccy-start-claude /usr/local/bin/_ccy-start-claude
 `
@@ -158,8 +165,12 @@ func TestDiscoverFindsEveryRouteOntoPath(t *testing.T) {
 		"/usr/local/bin/from-map",
 		"/usr/local/bin/reboot-with-update",
 		"image:/usr/bin/yq",
-		"image:/usr/local/bin/$name",
+		"image:/usr/local/bin/$name-after",
+		"image:/usr/local/bin/$tool",
 		"image:/usr/local/bin/_ccy-start-claude",
+		"image:/usr/local/bin/a",
+		"image:/usr/local/bin/b",
+		"image:/usr/local/bin/c-tool",
 		"image:/usr/local/bin/entrypoint.sh",
 		"image:/usr/local/bin/fzf",
 		"image:/usr/local/bin/wl-paste",
@@ -260,7 +271,7 @@ func TestMainIsRedOnAnUnprefixedMachineCommandAndGreenOnceRenamed(t *testing.T) 
 	if code != ExitOK || !strings.Contains(out, "COMMAND-CLASS-OK") || !strings.Contains(out, "COVERAGE: 1 of 1") {
 		t.Fatalf("green: exit %d\n%s%s", code, out, errText)
 	}
-	if !strings.Contains(out, "package-manager installs (npm, pip, pipx) are not read") {
+	if !strings.Contains(out, "pip and pipx installs are not read") {
 		t.Errorf("the COVERAGE line must say what the gate does not read:\n%s", out)
 	}
 }
@@ -292,18 +303,22 @@ func TestTheRepositoryIsGreenAndOneUnprefixedMachineInstallTurnsItRed(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	installs, err := Discover(os.DirFS(repo))
+	res, _, err := Gate(os.DirFS(repo), rows)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res := Check(rows, installs); len(res.Findings) != 0 {
+	if len(res.Findings) != 0 {
 		t.Fatalf("the repository is red:\n%s", strings.Join(res.Findings, "\n"))
+	}
+	installs, err := Discover(os.DirFS(repo))
+	if err != nil {
+		t.Fatal(err)
 	}
 	added, err := Parse(string(body) + "~/.local/bin/fd-added-helper\tMACHINE\tfd\t-\t-\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	res := Check(added, append(installs, Install{Path: "~/.local/bin/fd-added-helper", Source: "playbooks/imports/play-added.yml:1"}))
+	res = Check(added, append(installs, Install{Path: "~/.local/bin/fd-added-helper", Source: "playbooks/imports/play-added.yml:1"}))
 	if len(res.Findings) != 1 || !strings.Contains(res.Findings[0], "~/.local/bin/fd-added-helper: a MACHINE command on PATH without the _fd- prefix") {
 		t.Fatalf("the added install read as:\n%s", strings.Join(res.Findings, "\n"))
 	}
