@@ -1035,3 +1035,37 @@ rules:
       category: correctness
       confidence: HIGH
       dbf-class: a check bounds a sandboxed launcher with timeout and carries on without waiting for the program to be gone
+
+  # Rule: a deploy does not announce that its work is put off to the next run (issue #543).
+  #
+  # Plan 00276's deploy built the fork, found a Lightning window open, printed "installs on the
+  # next run with Lightning closed" and PASSED, so meta-deploy counted the install as done and the
+  # owner ran upstream for a day believing it was the fork. A step the run could not do is a
+  # failure that names the step, never a message on a passing run.
+  #
+  # WRONG: printf '==> built %s; installs on the next run with Lightning closed\n' "$sha"
+  # RIGHT: printf '[FAIL] not installed: quit every window and run again\n' >&2; exit 1
+  #
+  # A line that carries [FAIL], [WARN], [FATAL] or [ABORT] is a failure message and is not read.
+  # What it does not see: CLAUDE/QA.md, "deploy-defers-and-passes".
+  - id: deploy-defers-and-passes
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)(?![^\n]*\[(?:FAIL|WARN|FATAL|ABORT)\])[^\n]*(?:\b(?:installs?|applies|applied|runs?|happens?|finish(?:es)?|completes?)[ \t]+(?:on|at|in|with|until)[ \t]+the[ \t]+next[ \t]+(?:run|deploy|meta-deploy)\b|\bnext[ \t]+run[ \t]+with\b[^\n]*\b(?:closed|quit|stopped)\b)'
+    paths:
+      include:
+        - 'CLAUDE/Plan/**'
+      exclude:
+        - 'CLAUDE/Plan/**/test_*'
+        - 'CLAUDE/Plan/**/JOURNAL/**'
+        - 'CLAUDE/Plan/**/subagent-reports/**'
+        - 'CLAUDE/Plan/Completed/**'
+    message: >
+      deploy-defers-and-passes: this line says work is left for the next run. A step the run could
+      not do is a failure that names the step ([FAIL] and a non-zero exit), not a message on a
+      passing run. See CLAUDE/QA.md "deploy-defers-and-passes".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a deploy puts a step off to the next run and passes, so the run is counted as done

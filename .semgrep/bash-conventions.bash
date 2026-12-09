@@ -1377,3 +1377,24 @@ launch_one_line_and_awaited() {
 }
 # ok: bounded-launch-not-awaited
 timeout 20 curl --fail "$url" >"$out"
+
+# --- deploy-defers-and-passes ---
+
+deferred_and_passed() {
+    # ruleid: deploy-defers-and-passes
+    printf '==> built %s; installs on the next run with Lightning closed\n' "$sha"
+    # ruleid: deploy-defers-and-passes
+    say "    the data copy happens at the next deploy"
+    # ruleid: deploy-defers-and-passes
+    say "    Lightning is open: try again on the next run with every window quit"
+}
+deferred_and_failed() {
+    # ok: deploy-defers-and-passes
+    printf '[FAIL] not installed; quit every window and run again, the next run with Lightning closed installs\n' >&2
+    # ok: deploy-defers-and-passes
+    say "[WARN] the tag is pushed on the next run"
+    # ok: deploy-defers-and-passes
+    # a comment may say it installs on the next run
+    # ok: deploy-defers-and-passes
+    say "    tagged; nothing left for the next run"
+}

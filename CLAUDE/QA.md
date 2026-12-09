@@ -2289,6 +2289,28 @@ running (Plan 00276's `llb_smoke_wait_gone`), then reap what is left.
 **Not caught.** A launcher other than `flatpak` under `timeout`, a launch put in the background
 with `&`, and a wait placed more than eight lines after the call.
 
+### deploy-defers-and-passes
+
+**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against
+`.semgrep/bash-conventions.bash`), under `CLAUDE/Plan/` (not test suites, journals, subagent
+reports or `Completed/`): a line that says work is left for the next run, in either of two
+wordings: "installs / applies / runs / happens / finishes / completes" followed by "on / at / in /
+with / until the next run, deploy or meta-deploy", or "next run with ... closed / quit / stopped".
+A line carrying `[FAIL]`, `[WARN]`, `[FATAL]` or `[ABORT]`, and a comment, are not read.
+
+**Why.** Class "a control that reports success without doing its job: a deferred step counted as
+passed" (issue #543). Plan 00276's deploy built the fork, found a window open, printed "installs on
+the next run with Lightning closed" and passed, so meta-deploy counted the install as done. Red on
+exactly that wording; no other instance in the repository (swept 2026-12-09).
+
+**How to fix.** A step the run could not do ends the run as a failure that names the step, in a
+`[FAIL]` line on stderr and a non-zero exit (Plan 00276 now closes each Lightning instance, installs
+and opens them again, and fails naming the step when it cannot).
+
+**Not caught.** A deferral worded some other way, a deferral with no message at all (a branch that
+returns success and says nothing), and a play in `playbooks/`. No regex can see the second; the
+tests of the plan's legs (`test_install_deferred.py`) are what pin "not installed is a failure".
+
 ### loop-stdin-swallowed-by-ssh
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against
