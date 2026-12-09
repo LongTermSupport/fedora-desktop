@@ -995,3 +995,40 @@ rules:
       category: correctness
       confidence: HIGH
       dbf-class: a launcher sets the auto-compact window over the project's own setting
+
+  # Rule: a check that bounds a launcher with timeout waits for what it started to be gone
+  # (issue #593).
+  #
+  # `timeout N flatpak run ...` signals the flatpak client, not the sandboxed program, and the
+  # client can return before that program has quit. A check that carries on then owns a process
+  # it never reaped, and whether the run is clean depends on timing.
+  #
+  # WRONG: timeout 20 flatpak run "$app" --run ...
+  #        rc=$?; cleanup_profile
+  # RIGHT: timeout 20 flatpak run "$app" --run ... || rc=$?
+  #        llb_smoke_wait_gone "$profile"     # polls until nothing of the check is running
+  #
+  # The wait is any call to a name ending _wait_gone within the next eight lines. What it does
+  # not see, and how to fix a finding: CLAUDE/QA.md, "bounded-launch-not-awaited".
+  - id: bounded-launch-not-awaited
+    patterns:
+      - pattern-regex: '(?m)^[ \t]*timeout\b(?=(?:[^\n]*\\\n)*[^\n]*\bflatpak\b)(?:[^\n]*\\\n)*[^\n]*\n(?!(?:(?!\})[^\n]*\n){0,8}?(?!\})[^\n]*\b\w*_wait_gone\b)'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+        - 'helpers/**'
+        - 'CLAUDE/Plan/**'
+      exclude:
+        - 'scripts/test-*.bash'
+    message: >
+      bounded-launch-not-awaited: timeout stops the flatpak client, and the sandboxed program
+      can outlive it. Follow the call with a wait for the program to be gone (a function named
+      *_wait_gone, within eight lines), then reap any straggler. See CLAUDE/QA.md
+      "bounded-launch-not-awaited".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a check bounds a sandboxed launcher with timeout and carries on without waiting for the program to be gone

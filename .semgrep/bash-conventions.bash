@@ -1329,3 +1329,34 @@ build_ssh_mounts_and_validate "ccy" || exit 1
 : "${CCY_GITHUB_STEP_DONE:=true}"
 # ok: ccy-token-made-before-github-step
 create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$UPDATE_TOKEN_NAME"
+
+# --- bounded-launch-not-awaited ---
+
+launch_checked_and_carried_on() {
+    # ruleid: bounded-launch-not-awaited
+    timeout --signal=TERM --kill-after=10 20 \
+        flatpak run --user "$builder" --run "$dir" \
+        >"$log" 2>&1 || rc=$?
+    ended="$(clock)"
+    reap_leftovers "$profile"
+}
+launch_one_line_and_carried_on() {
+    # ruleid: bounded-launch-not-awaited
+    timeout 20 flatpak run "$app" || rc=$?
+    rm -rf -- "$profile"
+}
+launch_checked_and_awaited() {
+    # ok: bounded-launch-not-awaited
+    timeout --signal=TERM --kill-after=10 20 \
+        flatpak run --user "$builder" --run "$dir" \
+        >"$log" 2>&1 || rc=$?
+    smoke_wait_gone "$profile"
+    reap_leftovers "$profile"
+}
+launch_one_line_and_awaited() {
+    # ok: bounded-launch-not-awaited
+    timeout 20 flatpak run "$app" || rc=$?
+    smoke_wait_gone "$profile"
+}
+# ok: bounded-launch-not-awaited
+timeout 20 curl --fail "$url" >"$out"

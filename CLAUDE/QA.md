@@ -2258,6 +2258,24 @@ Go rule was red on `cc-claude` and `ccc`.
 **Not caught.** A value held in another variable (`CLAUDE_CODE_AUTO_COMPACT_WINDOW=$w`) or a name
 built from pieces.
 
+### bounded-launch-not-awaited
+
+**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate), under `files/`,
+`scripts/`, `helpers/` and `CLAUDE/Plan/` but not test suites: a `timeout` command (its
+backslash continuations included) that runs `flatpak`, with no call to a function named
+`*_wait_gone` in the next eight lines of the same function.
+
+**Why.** Class "a check bounds a sandboxed launcher with timeout and carries on without waiting
+for the program to be gone" (issue #593). `timeout` signals the flatpak client, and the
+sandboxed program can quit after it, so the check owns a process it never reaped and a passing
+run depends on timing. Red on exactly Plan 00276's start check; no other instance in the repository.
+
+**How to fix.** Follow the call with a wait that polls until nothing the check started is
+running (Plan 00276's `llb_smoke_wait_gone`), then reap what is left.
+
+**Not caught.** A launcher other than `flatpak` under `timeout`, a launch put in the background
+with `&`, and a wait placed more than eight lines after the call.
+
 ### loop-stdin-swallowed-by-ssh
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against

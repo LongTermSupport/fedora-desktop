@@ -90,3 +90,9 @@ playbooks/imports/optional/common/play-teamchat-element.yml --tags teamchat-ligh
 # laptop run of 8 Dec failed only there, the check not knowing them). Report its verdict
 # line; the window and the one-time sign-in are for the owner to see.
 00254-lightning-default-team-client/acceptance.bash
+
+# Plan 00276 Task 3.14 (issue #593): the start check now waits for its Lightning to quit before it
+# reports. The laptop run (a full Lightning build; the laptop's host agent runs it with the
+# coordinator's go) must print no "a Lightning of the start check outlived it" line. Report
+# whether it did.
+00276-lightning-local-build

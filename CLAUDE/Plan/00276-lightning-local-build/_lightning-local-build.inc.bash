@@ -64,6 +64,9 @@ llbSmokeLog=""
 # KILL, each followed by up to llbSmokeReapSteps looks 0.2 s apart. llbProc is where processes
 # are read.
 llbSmokeReapSteps=25
+# The start check waits up to llbSmokeGraceSteps looks 0.2 s apart for its Lightning to quit
+# after the signal, before anything is sent to it.
+llbSmokeGraceSteps=50
 llbProc="/proc"
 readonly llbKeepBuilds=3
 readonly llbChecker="${PLAN_SCRIPT_DIR}/_lightning-local-build-manifest-check.py"
@@ -643,6 +646,7 @@ llb_smoke_start() {
         lightning-matrix --log-file "${profile}/cache/${llbSmokeLogName}" \
         >"${llbSmokeLog}" 2>&1 || rc=$?
     ended="$(llb_clock)" || return 1
+    llb_smoke_wait_gone "${profile}" || return 1
     llb_smoke_reap "${profile}" || return 1
     if [[ -e "${profile}/cache/${llbSmokeLogName}" ]]; then
         cat -- "${profile}/cache/${llbSmokeLogName}" >>"${llbSmokeLog}" || return 1
@@ -705,6 +709,20 @@ llb_smoke_holds() {
     esac
     llb_fail "[FAIL] the environment of pid $1 could not be read (exit ${found}): ${err}"
     return 2
+}
+
+# llb_smoke_wait_gone <profile>: waits, quietly, for the start check's Lightning to quit by
+# itself. timeout's signal reaches the flatpak client, and the sandboxed Lightning can be a moment
+# behind it. One still there after llbSmokeGraceSteps looks is left to llb_smoke_reap.
+llb_smoke_wait_gone() {
+    local step left
+    for ((step = 0; step < llbSmokeGraceSteps; step++)); do
+        left="$(llb_smoke_left "$1")" || return 1
+        if [[ -z "${left}" ]]; then
+            return 0
+        fi
+        sleep 0.2
+    done
 }
 
 # llb_smoke_reap <profile>: no process of the start check left running: each is sent TERM, then
