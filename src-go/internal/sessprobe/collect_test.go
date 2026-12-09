@@ -87,7 +87,7 @@ func TestDetailRowsThroughTheNetworkPolicy(t *testing.T) {
 	table := `1 0 systemd
 100 1 bash -c trampoline
 105 100 /bin/bash /var/local/claude-yolo/claude-yolo.bash --continue
-110 105 ccy-network-policy launch --name a_yolo --image claude-yolo:a -- podman run -it --rm --name a_yolo --label ccy=true img claude
+110 105 _ccy-network-policy launch --name a_yolo --image claude-yolo:a -- podman run -it --rm --name a_yolo --label ccy=true img claude
 111 110 podman start --attach --interactive a_yolo
 650 1 conmon
 700 650 /entrypoint.sh

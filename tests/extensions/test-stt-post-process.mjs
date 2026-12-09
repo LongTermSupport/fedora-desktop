@@ -7,7 +7,7 @@
  * Ctrl+Insert and Alt+Insert choose Claude post-processing only at the start of a
  * recording, and only by key. The menu now offers each style as an item of its own, on
  * the last transcription, after the fact (the owner's rule: keys are fine, never the only
- * way). The work is wsi-postprocess's; the panel runs it, puts Claude's text on the
+ * way). The work is _wsi-postprocess's; the panel runs it, puts Claude's text on the
  * clipboard and says what happened, every time: a run that fails or has nothing to work
  * on is a notification, never a silent no-op.
  *
@@ -51,11 +51,11 @@ test('each post-processing style is a menu item of its own, named with the key t
     assert.deepEqual(POST_PROCESS_STYLES.map(s => s.key), ['Ctrl+Insert', 'Alt+Insert']);
 });
 
-test('the argv is wsi-postprocess with the style and model, and --debug only when debugging', () => {
+test('the argv is _wsi-postprocess with the style and model, and --debug only when debugging', () => {
     assert.deepEqual(postProcessArgv(BIN, 'natural', 'opus', false),
-        [`${BIN}wsi-postprocess`, '--style', 'natural', '--model', 'opus']);
+        [`${BIN}_wsi-postprocess`, '--style', 'natural', '--model', 'opus']);
     assert.deepEqual(postProcessArgv(BIN, 'corporate', 'sonnet', true),
-        [`${BIN}wsi-postprocess`, '--style', 'corporate', '--model', 'sonnet', '--debug']);
+        [`${BIN}_wsi-postprocess`, '--style', 'corporate', '--model', 'sonnet', '--debug']);
 });
 
 test('a run says it started, and its text goes to the clipboard with a notification', () => {
@@ -70,10 +70,10 @@ test('a run says it started, and its text goes to the clipboard with a notificat
     assert.equal(f.processor.busy, false);
 });
 
-test('a failure says why, from wsi-postprocess, and touches nothing on the clipboard', () => {
+test('a failure says why, from _wsi-postprocess, and touches nothing on the clipboard', () => {
     const f = processor();
     f.processor.start('natural', 'sonnet', false);
-    f.runs[0].done(1, '', 'wsi-postprocess: Claude post-processing failed: Not logged in\n');
+    f.runs[0].done(1, '', '_wsi-postprocess: Claude post-processing failed: Not logged in\n');
     assert.deepEqual(f.clipboard, []);
     assert.equal(f.notes.at(-1), 'Post-processing (Natural) failed: Claude post-processing failed: Not logged in');
     assert.equal(f.processor.busy, false);
@@ -82,7 +82,7 @@ test('a failure says why, from wsi-postprocess, and touches nothing on the clipb
 test('no last transcription is a notification that says so, not a silent no-op', () => {
     const f = processor();
     f.processor.start('natural', 'sonnet', false);
-    f.runs[0].done(1, '', 'wsi-postprocess: No transcription yet: dictate one first\n');
+    f.runs[0].done(1, '', '_wsi-postprocess: No transcription yet: dictate one first\n');
     assert.equal(f.notes.at(-1), 'Post-processing (Natural) failed: No transcription yet: dictate one first');
 });
 
@@ -90,17 +90,17 @@ test('a run that fails without a word, or succeeds with no text, is still report
     let f = processor();
     f.processor.start('natural', 'sonnet', false);
     f.runs[0].done(127, '', '');
-    assert.equal(f.notes.at(-1), 'Post-processing (Natural) failed: wsi-postprocess ended with exit status 127 ' +
+    assert.equal(f.notes.at(-1), 'Post-processing (Natural) failed: _wsi-postprocess ended with exit status 127 ' +
         'and said nothing (re-run play-speech-to-text.yml if it is not installed)');
     f = processor();
     f.processor.start('natural', 'sonnet', false);
     f.runs[0].done(0, '\n', '');
     assert.deepEqual(f.clipboard, []);
-    assert.match(f.notes.at(-1), /failed: wsi-postprocess printed no text/);
+    assert.match(f.notes.at(-1), /failed: _wsi-postprocess printed no text/);
     f = processor();
     f.processor.start('natural', 'sonnet', false);
     f.runs[0].done('signal 9', '', '');
-    assert.match(f.notes.at(-1), /failed: wsi-postprocess ended with signal 9 and said nothing/);
+    assert.match(f.notes.at(-1), /failed: _wsi-postprocess ended with signal 9 and said nothing/);
     f = processor();
     f.processor.start('natural', 'sonnet', false);
     f.runs[0].done(null, '', '', 'the pipe broke');

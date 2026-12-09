@@ -544,7 +544,8 @@ func TestUsage(t *testing.T) {
 		{"launch", "--name", name, "--image", image, "--", "podman", "run", "-it"},
 		{"launch", "--name", name, "--", "podman", "run", image},
 		{"refresh", "extra"},
-		{"where", "x"},
+		// The person's verb moved to ccy --network-policy-file (Plan 00286 Task 2.5).
+		{"where"},
 		{"launch", "--bogus", "x", "--", "podman", "run", image},
 	} {
 		w := newWorld(t)
@@ -565,7 +566,7 @@ func TestHelpIsAnsweredFirst(t *testing.T) {
 	for _, args := range asks {
 		w := newWorld(t)
 		w.run(term.ExitOK, args...)
-		if !strings.HasPrefix(w.stdout.String(), "usage: ccy-network-policy launch") || w.stderr.Len() != 0 ||
+		if !strings.HasPrefix(w.stdout.String(), "usage: _ccy-network-policy launch") || w.stderr.Len() != 0 ||
 			len(w.lines()) != 0 || len(w.taken) != 0 {
 			t.Errorf("%q: stdout %q stderr %q ran %q taken %v", args, w.stdout.String(), w.stderr.String(), w.lines(), w.taken)
 		}
@@ -578,16 +579,8 @@ func TestHelpVerbsAreTheDispatchedVerbs(t *testing.T) {
 	for _, v := range HelpVerbs() {
 		got = append(got, strings.Join(v, " "))
 	}
-	if want := []string{"launch", "refresh", "where"}; !slices.Equal(got, want) {
+	if want := []string{"launch", "refresh"}; !slices.Equal(got, want) {
 		t.Fatalf("HelpVerbs %q, want %q", got, want)
-	}
-}
-
-func TestWhere(t *testing.T) {
-	w := newWorld(t)
-	w.run(0, "where")
-	if got := w.stdout.String(); got != HostFile(w.home, w.dir)+"\n" {
-		t.Errorf("stdout %q", got)
 	}
 }
 

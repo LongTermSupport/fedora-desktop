@@ -90,3 +90,23 @@ playbooks/imports/optional/common/play-teamchat-element.yml --tags teamchat-ligh
 # laptop run of 8 Dec failed only there, the check not knowing them). Report its verdict
 # line; the window and the one-time sign-in are for the owner to see.
 00254-lightning-default-team-client/acceptance.bash
+
+# Plan 00286 (sudo, no prompt beyond its priming): changed-plays is expected to pick up
+# play-claude-yolo.yml (ccy 3.125.0, container 2.84.711). The launcher's token check and
+# network policy are installed as ~/.local/bin/_ccy-token-usable and _ccy-network-policy, and
+# the old ccy-token-usable and ccy-network-policy are removed in the same run (the policy
+# file is now shown by `ccy --network-policy-file`); the image's start command becomes
+# /usr/local/bin/_ccy-start-claude.
+# It also picks up play-basic-configs.yml, play-git-configure-and-tools.yml and
+# play-github-cli-multi.yml: the prompt's helpers install as /usr/local/bin/_git-fetch-age,
+# _git-prompt-fetch and _gh-print-auth-url, and ~/.local/bin/_bash-history-rank and
+# _git-account-helper; each old name becomes a two-line shim that execs the new one. Where
+# they have run here, play-lxc-install-config.yml, play-prevent-ssh-suspend.yml,
+# play-advanced-kernel-management.yml, play-clean-paste.yml and play-vm-test-lab.yml move their
+# helpers to _fd- (_vmtest-bridge-watcher) names and remove the old ones (clean-paste stays a
+# shim until the next login); the units and the Ctrl+Alt+V keybinding's own slot are rewritten
+# to the new paths in the same run.
+# Report the PLAY RECAP lines. Expected: `ccy-<Tab>` no longer offers ccy-token-usable, a
+# new ccy session starts (the image rebuilds at its first launch), a new terminal's prompt
+# and Ctrl+R work as before, and Ctrl+Alt+V still cleans and pastes.
+changed-plays

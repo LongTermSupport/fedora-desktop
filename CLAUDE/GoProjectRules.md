@@ -1003,7 +1003,7 @@ package (a usage error or a failure naming the largest value taken), or build th
 - Red, real tree (`./scripts/qa-changed.bash` at the rule's commit): 6 findings, all in `src-go`,
   none in the nested `qa` module: `sessions` `seconds` (six environment knobs in seconds, as a
   float), `parseVerify` (`verify-restore --wait`), `secondWarning` (`reboot --in` minutes times
-  the configured minute), `wsi` `stopRequested` (the stop grace read from `wsi-stop-grace`),
+  the configured minute), `wsi` `stopRequested` (the stop grace read from `_wsi-stop-grace`),
   `vmtest` `cmdMemberSSH` (`VMTEST_MEMBER_SSH_TIMEOUT`) and `planPrune` (the originating cutoff,
   by then bounded by `maxPruneDays` in `parsePruneArgs`, on another function's local, which the
   rule cannot see). The independent search, made before the rule, found the same six (the sixth as bounded

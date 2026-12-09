@@ -350,6 +350,32 @@ func Remeasure(old Allowlist, scan Scan) (Allowlist, []Finding) {
 	return Seed(scan.Measured), dropProblems(old, scan)
 }
 
+// goneEntries is each base record whose entry cur dropped and whose file no longer exists:
+// a file renamed in the same change, whose entry an added one may take over.
+func goneEntries(base, cur File, scan Scan) map[string]Measurement {
+	gone := map[string]Measurement{}
+	for p, rec := range base.Records {
+		_, kept := cur.Records[p]
+		_, measured := scan.Measured[p]
+		if !kept && !measured && !scan.Present[p] && !scan.Exempt[p] && !scan.DaemonOwned[p] {
+			gone[p] = rec
+		}
+	}
+	return gone
+}
+
+// takeRenamed reports whether a gone entry, the first in path order that m does not exceed,
+// covers an added entry measuring m, and removes it so it covers no other.
+func takeRenamed(gone map[string]Measurement, m Measurement) bool {
+	for _, p := range slices.Sorted(maps.Keys(gone)) {
+		if grewPast(m, gone[p]) == "" {
+			delete(gone, p)
+			return true
+		}
+	}
+	return false
+}
+
 // CompareBase finds what cur gained over base, the same file at the base ref. Within one
 // measurer an entry base lacks, or a record higher than base's, is a finding; across a newer
 // measurer the records are rewritten at the new measure, so neither is. Either way an entry
@@ -361,9 +387,11 @@ func CompareBase(base, cur File, scan Scan) []Finding {
 	case cur.Version < base.Version:
 		out = append(out, Finding{"", KindMeasure, fmt.Sprintf("allowlist measurer version %d is older than the base's %d", cur.Version, base.Version)})
 	case cur.Version == base.Version:
+		gone := goneEntries(base, cur, scan)
 		for _, p := range slices.Sorted(maps.Keys(cur.Records)) {
 			old, had := base.Records[p]
 			switch {
+			case !had && takeRenamed(gone, cur.Records[p]):
 			case !had:
 				out = append(out, Finding{p, KindAdded, p + ": a new allowlist entry; the allowlist only shrinks, so write the file in Go or bring it within the limits (src-go/CLAUDE.md)"})
 			case grewPast(cur.Records[p], old) != "":

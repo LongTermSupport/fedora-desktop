@@ -56,7 +56,7 @@
 //     --version and --help).
 //   - F11. `--token-usage` first, with nothing after it but `--json`, prints every token's usage
 //     (tokenusage.go): the token menu's coloured bars, or one JSON document (the one
-//     wsi-claude-token parses); exit 0 when any token's usage was read, 1 when none was, 64 for
+//     _wsi-claude-token parses); exit 0 when any token's usage was read, 1 when none was, 64 for
 //     another option. It is the front's own flag, as F14 is: only CCY_LEGACY hands it over (and
 //     the bash refuses it). A token a launch could use is asked of the API once, by curl with the
 //     token fed on its stdin (execx.Feed), unless the cache holds a fresh answer from that very
@@ -99,10 +99,10 @@
 //     to stop). On yes ([y/N] on stderr, through ui.Lines) the holder and every process under
 //     it get SIGTERM, holder first; still held after 10 s, SIGKILL; still held after 5 s more,
 //     exit 1 naming it. No live build, or a no, is exit 0; the input ending, exit 130.
-//   - F15. ccy-token-usable (usable.go; its own command, which the bash launcher runs for the
+//   - F15. _ccy-token-usable (usable.go; its own command, which the bash launcher runs for the
 //     token it is about to launch on and for each row of its token chooser) answers whether a
 //     session may start on a token: TokenUsability, the one function a launch screen asks.
-//     `ccy-token-usable [--] FILE` reads the token's usage with --token-usage's reader (the
+//     `_ccy-token-usable [--] FILE` reads the token's usage with --token-usage's reader (the
 //     cache when it holds a fresh answer from that very file, else one small API call, the cost
 //     F11 states), and a 5-hour or 7-day utilisation at or past 100% whose reset is still ahead
 //     is used up: exit 3, one stderr line naming the token by its name (never its value), each
@@ -172,6 +172,10 @@
 //     binds and removes, each through an os.Root of the checkout.
 //   - F27 (compactwindow.go): `--compact-window CHECKOUT`, the auto-compact window entry the
 //     bash passes into the container, or none when the project's own setting is to apply.
+//   - F28 (networkpolicyfile.go): `--network-policy-file` alone prints this checkout's network
+//     policy file on the host (netpolicy.HostFile of HOME and the directory the run starts
+//     in), exit 0; another argument is exit 64, no HOME exit 1. It is the front's own flag:
+//     only CCY_LEGACY hands it over (and the bash refuses it).
 //
 // Intended divergences from the bash, where it only replicated incidental behaviour that the
 // goldens (C locale, UTC, a pinned clock) do not exercise; each goes when the bash retires:
@@ -388,6 +392,8 @@ func (f Front) ownFlag(ctx context.Context) (term.ExitCode, bool) {
 		return f.tokenUsage(ctx), true
 	case stopFlag:
 		return f.stopSessions(ctx), true
+	case networkPolicyFileFlag:
+		return f.networkPolicyFile(), true
 	}
 	return term.ExitOK, false
 }

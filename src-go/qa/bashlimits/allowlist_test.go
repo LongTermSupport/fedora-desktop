@@ -281,6 +281,23 @@ func TestCompareBase(t *testing.T) {
 		"raise:"+KindRaised, "funcs:"+KindRaised, "flag:"+KindRaised, "added:"+KindAdded, "moved:"+KindDropped)
 }
 
+// A renamed file (Plan 00286 renames commands) moves its entry: an added entry takes over an
+// entry whose file is gone, if it is no higher. Each gone entry is taken once, by the first
+// added path in order; a raised or a second taker is still a finding.
+func TestCompareBaseLetsARenamedFileKeepItsRecord(t *testing.T) {
+	rec := Measurement{Code: 100, Funcs: 6, Stmts: 100}
+	base := fileOf(MeasurerVersion, Allowlist{"bin/old": rec, "bin/gone": rec, "bin/still": rec})
+	cur := fileOf(MeasurerVersion, Allowlist{
+		"bin/_old":   {Code: 99, Funcs: 6, Stmts: 100},
+		"bin/_raise": {Code: 101, Funcs: 6, Stmts: 100},
+		"bin/_twice": rec,
+		"bin/_x":     rec,
+		"bin/still":  rec,
+	})
+	scan := scanOf(map[string]Measurement{"bin/still": rec, "bin/_old": rec, "bin/_raise": rec, "bin/_twice": rec, "bin/_x": rec})
+	wantKinds(t, "renamed", CompareBase(base, cur, scan), "bin/_raise:"+KindAdded, "bin/_x:"+KindAdded)
+}
+
 func TestCompareBaseAllowsRaisesOnlyAcrossANewerMeasurer(t *testing.T) {
 	old := fileOf(MeasurerVersion-1, Allowlist{"a": {}, "b": {}})
 	cur := fileOf(MeasurerVersion, Allowlist{"a": {Code: 900, Stmts: 900}, "new": {Code: 70}})

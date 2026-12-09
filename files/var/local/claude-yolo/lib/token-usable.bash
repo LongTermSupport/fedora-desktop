@@ -1,7 +1,7 @@
 #!/bin/bash
 # The token a ccy launch starts on, or makes instead of starting one.
 #
-# Whether a ccy session may start on a token: the Go command ccy-token-usable answers it
+# Whether a ccy session may start on a token: the Go command _ccy-token-usable answers it
 # (internal/ccylaunch F15, installed by play-claude-yolo.yml into ~/.local/bin), from the
 # token's 5-hour and 7-day usage. Used by the launch (claude-yolo, for the token it is about to
 # start on) and by select_token (token-management.bash, for the token picked and for each row's
@@ -18,7 +18,7 @@
 # could not run. With --mark, the chooser's mark on stdout and 0.
 ccy_token_usable() {
     local rc=0
-    ccy-token-usable "$@" || rc=$?
+    _ccy-token-usable "$@" || rc=$?
     case "$rc" in
     0) return 0 ;;
     3)
@@ -28,8 +28,8 @@ ccy_token_usable() {
         fi
         return 3
         ;;
-    127) print_error "ccy-token-usable is not installed, so ccy cannot check a token's usage: run play-claude-yolo.yml" ;;
-    *) print_error "ccy-token-usable failed (exit $rc), so the token's usage was not checked" ;;
+    127) print_error "_ccy-token-usable is not installed, so ccy cannot check a token's usage: run play-claude-yolo.yml" ;;
+    *) print_error "_ccy-token-usable failed (exit $rc), so the token's usage was not checked" ;;
     esac
     exit 1
 }

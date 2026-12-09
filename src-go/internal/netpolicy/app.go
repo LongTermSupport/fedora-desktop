@@ -18,16 +18,17 @@ import (
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
-const usage = `usage: ccy-network-policy launch --name NAME --image IMAGE -- ENGINE run [OPTION...] IMAGE [COMMAND...]
-       ccy-network-policy refresh
-       ccy-network-policy where
+const usage = `usage: _ccy-network-policy launch --name NAME --image IMAGE -- ENGINE run [OPTION...] IMAGE [COMMAND...]
+       _ccy-network-policy refresh
 
 launch   runs a ccy session's container under its network policy (the bash launcher calls it)
 refresh  re-reads every live session's networks and replaces its allow sets (ccy --connect)
-where    prints this checkout's policy file on the host
+
+Only ccy calls this command. A person asks where this checkout's policy file is with
+ccy --network-policy-file.
 `
 
-// App is one run of the ccy-network-policy command.
+// App is one run of the _ccy-network-policy command.
 type App struct {
 	Args   []string
 	Getenv func(string) string
@@ -69,7 +70,7 @@ type state struct {
 var errUsage = errors.New("usage")
 
 // verbs is every subcommand Run takes.
-var verbs = []string{"launch", "refresh", "where"}
+var verbs = []string{"launch", "refresh"}
 
 // HelpVerbs is each subcommand Run takes, as the words that name it, so the help detector
 // (internal/helpcheck) asks each one for --help.
@@ -103,10 +104,6 @@ func (a App) Run(ctx context.Context) term.ExitCode {
 	case "refresh":
 		if len(a.Args) == 1 {
 			return a.refresh(ctx)
-		}
-	case "where":
-		if len(a.Args) == 1 {
-			return a.print(a.Stdout, HostFile(a.Getenv("HOME"), a.Dir)+"\n")
 		}
 	}
 	return a.usage()

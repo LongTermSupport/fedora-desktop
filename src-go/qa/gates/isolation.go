@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/commandclass"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -84,9 +85,11 @@ func (i Isolation) Apply(c proc.Cmd) proc.Cmd {
 }
 
 // ShippedCommands are the names of the commands this repository installs on a machine: every
-// command of go-binary-suites.tsv in the scripts directory (each deployed Go command has a row)
-// and every file of the root's files/home/.local/bin. A table with no command, or either
-// missing, is an error: an empty list would hide nothing and pass.
+// command of go-binary-suites.tsv in the scripts directory (each deployed Go command has a row),
+// every file of the root's files/home/.local/bin, and every host command of the class table
+// (commandclass.TablePath), which names a command by the name it is installed under
+// (_ccy-token-usable, built from src-go/cmd/ccy-token-usable). A table with no command, or any
+// of the three missing, is an error: an empty list would hide nothing and pass.
 func ShippedCommands(root, scripts string) ([]string, error) {
 	tablePath := filepath.Join(scripts, "go-binary-suites.tsv")
 	f, err := os.Open(tablePath)
@@ -115,6 +118,33 @@ func ShippedCommands(root, scripts string) ([]string, error) {
 	for _, e := range entries {
 		if !e.IsDir() {
 			names = append(names, e.Name())
+		}
+	}
+	installed, err := installedNames(root)
+	if err != nil {
+		return nil, err
+	}
+	return append(names, installed...), nil
+}
+
+// installedNames is the name of every host MACHINE command of the class table: the repository's
+// own helpers, under the `_` names they are installed as. A HUMAN or BOTH row is either this
+// repository's own command, which go-binary-suites.tsv and files/home/.local/bin already name,
+// or an upstream program a play installs (fzf), which the suites drive for real. A row in the
+// image, or one whose name is a template, names no file on this machine.
+func installedNames(root string) ([]string, error) {
+	body, err := os.ReadFile(filepath.Join(root, commandclass.TablePath))
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the shipped commands: %w", err)
+	}
+	rows, err := commandclass.Parse(string(body))
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the shipped commands: %w", err)
+	}
+	var names []string
+	for _, r := range rows {
+		if r.Class == commandclass.Machine && !strings.HasPrefix(r.Path, commandclass.ImagePrefix) && !strings.ContainsAny(r.Name(), "{<$") {
+			names = append(names, r.Name())
 		}
 	}
 	return names, nil

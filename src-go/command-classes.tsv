@@ -1,0 +1,156 @@
+# Who calls each command this repository installs into a PATH directory (Plan 00286).
+# Read by scripts/qa-command-class.bash (src-go/qa/commandclass, whose package doc is the rule).
+#
+# HUMAN    a person types it, or an agent from its instructions or --help
+# MACHINE  only programs call it (a launcher, hook, unit, keybinding, prompt, extension)
+# BOTH     a person types it and programs call it
+#
+# A MACHINE command on PATH is named _<family>-<name>: the family is the human command it
+# serves (ccy, wsi, git), fd when it serves none. An exemption is named here, row by row, with
+# its reason: a wrapper that impersonates another program, a container ENTRYPOINT, an upstream
+# program under its upstream name, or a sourced library (mode 0644, not a command).
+#
+# Paths: ~/ is the desktop user's home; image: is inside the ccy image. A name the gate cannot
+# resolve is written as the play writes it. runtime names the program that links the command
+# when it runs, which no play or Dockerfile line shows.
+#
+# Columns, tab-separated, - for none:
+# path	class	family	exempt	runtime
+#
+# The ccy image
+image:/usr/bin/yq	HUMAN	-	-	-
+image:/usr/local/bin/_ccy-start-claude	MACHINE	ccy	-	-
+image:/usr/local/bin/$name	HUMAN	-	-	-
+image:/usr/local/bin/agent-browser-headed	HUMAN	-	-	-
+image:/usr/local/bin/agent-browser-headless	HUMAN	-	-	-
+image:/usr/local/bin/agent-browser-lite-headless	HUMAN	-	-	-
+image:/usr/local/bin/ccy-claude	HUMAN	ccy	-	files/var/local/claude-yolo/entrypoint.sh
+image:/usr/local/bin/entrypoint.sh	MACHINE	ccy	the container ENTRYPOINT, run by the engine; images projects build FROM claude-yolo:base name it	-
+image:/usr/local/bin/fzf	HUMAN	-	-	-
+image:/usr/local/bin/go	HUMAN	-	-	-
+image:/usr/local/bin/gofmt	HUMAN	-	-	-
+image:/usr/local/bin/lightpanda	MACHINE	ccy	an upstream program under its upstream name	-
+image:/usr/local/bin/opencode	HUMAN	-	-	-
+image:/usr/local/bin/phpantom_lsp	MACHINE	ccy	an upstream program under its upstream name	-
+image:/usr/local/bin/teamchat	BOTH	teamchat	-	src-go/internal/ccystart/ccystart.go
+image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, which Claude Code calls by that name	-
+#
+# ccy on the host
+~/.local/bin/_ccy-network-policy	MACHINE	ccy	-	-
+~/.local/bin/_ccy-token-usable	MACHINE	ccy	-	-
+~/.local/bin/ccc	HUMAN	ccc	-	-
+~/.local/bin/ccy-sessions	BOTH	ccy	-	-
+~/.local/bin/ccy-teams	BOTH	ccy	-	-
+#
+# teamchat
+/usr/local/bin/teamchat	BOTH	teamchat	-	-
+/usr/local/sbin/teamchat-admin	BOTH	teamchat	-	-
+#
+# git, ssh and the shell
+/usr/local/bin/_gh-print-auth-url	MACHINE	gh	-	-
+/usr/local/bin/_git-fetch-age	MACHINE	git	-	-
+/usr/local/bin/_git-prompt-fetch	MACHINE	git	-	-
+/usr/local/bin/github-ssh-443	HUMAN	git	-	-
+~/.local/bin/_bash-history-rank	MACHINE	bash	-	-
+~/.local/bin/_git-account-helper	MACHINE	git	-	-
+#
+# Forwarding shims (the plan's Q4): an old name whose callers a play run cannot refresh (open
+# shells, the loaded GNOME extension, the session's keybindings) execs the new one until the
+# next release removes it.
+/usr/local/bin/gh-print-auth-url	MACHINE	gh	a forwarding shim to _gh-print-auth-url for shells opened before the rename	-
+/usr/local/bin/git-fetch-age	MACHINE	git	a forwarding shim to _git-fetch-age for the PS1 of shells opened before the rename	-
+/usr/local/bin/git-prompt-fetch	MACHINE	git	a forwarding shim to _git-prompt-fetch for shells opened before the rename	-
+~/.local/bin/bash-history-rank	MACHINE	bash	a forwarding shim to _bash-history-rank for shells opened before the rename	-
+~/.local/bin/clean-paste	MACHINE	fd	a forwarding shim to _fd-clean-paste for the Ctrl+Alt+V keybinding of the GNOME session logged in before the rename	-
+~/.local/bin/git-account-helper	MACHINE	git	a forwarding shim to _git-account-helper for shells opened before the rename	-
+~/.local/bin/wsi-article-window	MACHINE	wsi	a forwarding shim to _wsi-article-window for the GNOME extension loaded before the rename	-
+~/.local/bin/wsi-lower-media-volume	MACHINE	wsi	a forwarding shim to _wsi-lower-media-volume for the GNOME extension loaded before the rename	-
+~/.local/bin/wsi-postprocess	MACHINE	wsi	a forwarding shim to _wsi-postprocess for the GNOME extension loaded before the rename	-
+~/.local/bin/wsi-resolve-model	MACHINE	wsi	a forwarding shim to _wsi-resolve-model for the GNOME extension loaded before the rename	-
+~/.local/bin/histclean	HUMAN	-	-	-
+~/.local/bin/scp-with-key	HUMAN	ssh	-	-
+~/.local/bin/scp-with-password	HUMAN	ssh	-	-
+~/.local/bin/ssh-agent-start	BOTH	ssh	-	-
+~/.local/bin/ssh-copy-id-with-key	HUMAN	ssh	-	-
+~/.local/bin/ssh-copy-id-with-password	HUMAN	ssh	-	-
+~/.local/bin/ssh-keys-rekey	HUMAN	ssh	-	-
+~/.local/bin/ssh-with-agent.bash	MACHINE	ssh	a sourced library (mode 0644), not a command	-
+~/.local/bin/ssh-with-key	HUMAN	ssh	-	-
+~/.local/bin/ssh-with-password	HUMAN	ssh	-	-
+#
+# wsi (speech to text)
+~/.local/bin/_wsi-article	MACHINE	wsi	-	-
+~/.local/bin/_wsi-article-window	MACHINE	wsi	-	-
+~/.local/bin/_wsi-claude-process	MACHINE	wsi	-	-
+~/.local/bin/_wsi-claude-token	MACHINE	wsi	-	-
+~/.local/bin/_wsi-faster-whisper-transcribe.py	MACHINE	wsi	-	-
+~/.local/bin/_wsi-lower-media-volume	MACHINE	wsi	-	-
+~/.local/bin/_wsi-postprocess	MACHINE	wsi	-	-
+~/.local/bin/_wsi-resolve-model	MACHINE	wsi	-	-
+~/.local/bin/_wsi-setting	MACHINE	wsi	-	-
+~/.local/bin/_wsi-stop-grace	MACHINE	wsi	-	-
+~/.local/bin/_wsi-stream-server	MACHINE	wsi	-	-
+~/.local/bin/faster-whisper-transcribe	BOTH	wsi	-	-
+~/.local/bin/stt	BOTH	wsi	-	-
+~/.local/bin/wsi	BOTH	wsi	-	-
+~/.local/bin/wsi-model-manager	HUMAN	wsi	-	-
+~/.local/bin/wsi-server-manager	HUMAN	wsi	-	-
+~/.local/bin/wsi-stream	BOTH	wsi	-	-
+#
+# rclone
+~/.local/bin/rclone-cache-status	BOTH	rclone	-	-
+~/.local/bin/rclone-cache-warm	HUMAN	rclone	-	-
+~/.local/bin/rclone-rc-auth.bash	MACHINE	rclone	a sourced library (mode 0644), not a command	-
+~/.local/bin/rclone-tail	BOTH	rclone	-	-
+~/.local/bin/{{ item.name }}-push	HUMAN	rclone	-	-
+#
+# System services and other helpers
+/usr/bin/gnome-shell-extension-installer	MACHINE	fd	an upstream program under its upstream name	-
+/usr/bin/yq	HUMAN	-	-	-
+/usr/local/bin/_fd-abrt-prune-stale.bash	MACHINE	fd	-	-
+/usr/local/bin/_fd-lxc-docker-user-iptables-reconcile.bash	MACHINE	fd	-	-
+/usr/local/bin/_fd-manage-kernel-versions.py	MACHINE	fd	-	-
+/usr/local/bin/reboot-with-update	HUMAN	-	-	-
+/usr/local/bin/shutdown-with-update	HUMAN	-	-	-
+/usr/local/bin/_fd-ssh-suspend-guard	MACHINE	fd	-	-
+/usr/local/sbin/fedora-desktop-self-update	BOTH	-	-	-
+~/.local/bin/_fd-clean-paste	MACHINE	fd	-	-
+~/.local/bin/container-images	BOTH	-	-	-
+~/.local/bin/container-watch	BOTH	-	-	-
+~/.local/bin/fedora-desktop-health	BOTH	-	-	-
+~/.local/bin/rdt	BOTH	-	-	-
+~/.local/bin/unifi-controller	BOTH	-	-	-
+~/.local/bin/vmtest	HUMAN	vmtest	-	-
+~/.local/bin/_vmtest-bridge-watcher	MACHINE	vmtest	-	-
+~/.local/bin/{{ freeze_tool }}	HUMAN	-	-	-
+#
+# Tools a person runs
+/usr/local/bin/<unarchive gitleaks_{{ qa_versions.GITLEAKS }}_linux_{{ gitleaks_build.arch }}.tar.gz>	HUMAN	-	-	-
+/usr/local/bin/<unarchive golangci-lint-{{ qa_versions.GOLANGCI_LINT }}-linux-{{ golangci_lint_build.arch }}.tar.gz>	HUMAN	-	-	-
+/usr/local/bin/<unarchive shellcheck-v{{ qa_versions.SHELLCHECK }}.linux.{{ shellcheck_build.arch }}.tar.xz>	HUMAN	-	-	-
+/usr/local/bin/ART	HUMAN	-	-	-
+/usr/local/bin/RapidRAW	HUMAN	-	-	-
+/usr/local/bin/compress	HUMAN	-	-	-
+/usr/local/bin/docker-in-lxc	HUMAN	-	-	-
+/usr/local/bin/fzf	HUMAN	-	-	-
+/usr/local/bin/ouch	HUMAN	-	-	-
+/usr/local/bin/speedtest	HUMAN	-	-	-
+/usr/local/bin/uncompress	HUMAN	-	-	-
+/usr/local/bin/watermark	HUMAN	-	-	-
+~/.local/bin/clip-scan	HUMAN	-	-	-
+~/.local/bin/convert	HUMAN	-	-	-
+~/.local/bin/ftp-camera	HUMAN	-	-	-
+~/.local/bin/gshell-nested	HUMAN	-	-	-
+~/.local/bin/gyrc	HUMAN	-	-	-
+~/.local/bin/imgpaste	HUMAN	-	-	-
+~/.local/bin/lan-scan	HUMAN	-	-	-
+~/.local/bin/md-viewer	HUMAN	-	-	-
+~/.local/bin/nord	HUMAN	-	-	-
+~/.local/bin/open	HUMAN	-	-	-
+~/.local/bin/qnap-finder	HUMAN	-	-	-
+~/.local/bin/randfile	HUMAN	-	-	-
+~/.local/bin/raw-prune	HUMAN	-	-	-
+~/.local/bin/reclaim	HUMAN	-	-	-
+~/.local/bin/speedtest-isp	HUMAN	-	-	-
+~/.local/bin/tmate-full	HUMAN	-	-	-
+~/.local/bin/tmate-share	HUMAN	-	-	-

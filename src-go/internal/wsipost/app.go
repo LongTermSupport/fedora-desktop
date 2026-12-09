@@ -1,5 +1,5 @@
-// Package wsipost is wsi-postprocess: the speech-to-text panel's "Post-Process Last
-// Transcription" items. It runs Claude post-processing (wsi-claude-process, the helper
+// Package wsipost is _wsi-postprocess: the speech-to-text panel's "Post-Process Last
+// Transcription" items. It runs Claude post-processing (_wsi-claude-process, the helper
 // Ctrl+Insert and Alt+Insert use while recording) on the last transcription, on demand, after
 // the dictation has ended (Plan 00208 Phase 3).
 //
@@ -7,7 +7,7 @@
 //
 //   - P1. The last transcription is ~/.cache/speech-to-text/last-transcription.txt, the file
 //     every recorder saves and Copy Last Transcription reads. Its text, less trailing white
-//     space, is run through `<dir>/wsi-claude-process --model <m> --style <s> [--debug] <text>`
+//     space, is run through `<dir>/_wsi-claude-process --model <m> --style <s> [--debug] <text>`
 //     (dir: this binary's), within 180 s. Claude's text is saved, with a newline, to
 //     ~/.cache/speech-to-text/last-postprocessed.txt (0600; the raw file is not touched) and
 //     printed on stdout, exit 0. The panel puts it on the clipboard.
@@ -15,8 +15,8 @@
 //   - P3. A `speech-to-text:"<text>"` wrap (the Wrap with Marker setting) is removed first.
 //   - P4. No file: `No transcription yet: dictate one first`; only white space: `The last
 //     transcription is empty`. Exit 1, nothing run.
-//   - P5. wsi-claude-process failing, or exiting 0 with no output: `Claude post-processing
-//     failed: <its stderr, newlines as spaces, less "wsi-claude-process: ">` (empty: `exit
+//   - P5. _wsi-claude-process failing, or exiting 0 with no output: `Claude post-processing
+//     failed: <its stderr, newlines as spaces, less "_wsi-claude-process: ">` (empty: `exit
 //     <n>, no output`). Exit 1, nothing saved or printed.
 //   - P6. A command line it cannot run (--style not corporate or natural, or missing; --model
 //     not sonnet, opus or haiku; a value missing; an unknown option): the reason and the usage
@@ -25,7 +25,7 @@
 //   - P8. A result that cannot be saved: `Could not save the post-processed text: <why>`,
 //     exit 1, nothing printed.
 //
-// Every message goes to stderr as `wsi-postprocess: <message>`; stdout is only Claude's text.
+// Every message goes to stderr as `_wsi-postprocess: <message>`; stdout is only Claude's text.
 package wsipost
 
 import (
@@ -46,9 +46,9 @@ import (
 )
 
 const (
-	usage         = "usage: wsi-postprocess --style corporate|natural [--model sonnet|opus|haiku] [--debug]\n"
-	claudeHelper  = "wsi-claude-process"
-	claudeTimeout = 180 * time.Second // wsi-claude-process gives up on claude itself at 170 s
+	usage         = "usage: _wsi-postprocess --style corporate|natural [--model sonnet|opus|haiku] [--debug]\n"
+	claudeHelper  = "_wsi-claude-process"
+	claudeTimeout = 180 * time.Second // _wsi-claude-process gives up on claude itself at 170 s
 	marker        = `speech-to-text:"`
 	cacheDir      = ".cache/speech-to-text"
 	optStyle      = "--style"
@@ -66,7 +66,7 @@ type Env struct {
 	Stdout io.Writer
 	Stderr io.Writer
 	Home   string
-	// BinDir holds wsi-claude-process, beside this binary.
+	// BinDir holds _wsi-claude-process, beside this binary.
 	BinDir string
 }
 
@@ -83,7 +83,7 @@ func NewEnv() (Env, error) {
 	return Env{Runner: execx.OS{}, Stdout: os.Stdout, Stderr: os.Stderr, Home: home, BinDir: filepath.Dir(self)}, nil
 }
 
-// App is one wsi-postprocess invocation.
+// App is one _wsi-postprocess invocation.
 type App struct {
 	Env Env
 }
@@ -219,7 +219,7 @@ func (a App) lastTranscription() (string, error) {
 }
 
 func (a App) say(message string) {
-	if _, err := fmt.Fprintf(a.Env.Stderr, "wsi-postprocess: %s\n", message); err != nil {
+	if _, err := fmt.Fprintf(a.Env.Stderr, "_wsi-postprocess: %s\n", message); err != nil {
 		return // stderr itself is gone: nowhere left to say it, and the exit code still does
 	}
 }

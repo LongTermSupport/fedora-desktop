@@ -5,7 +5,7 @@ WSI-Article - Article Mode on the server's continuous dictation
 Records for as long as the user wants, through the warm server's continuous dictation
 session (the same one Insert uses): the server cuts the speech at pauses, transcribes each
 segment in order and journals it. This client keeps the session alive, follows the
-journal, and gives wsi-article-window what it reads:
+journal, and gives _wsi-article-window what it reads:
 
   article-buffer.txt          the phrases of the current chunk, as they commit
   article-raw.txt             flushed chunks, one paragraph each
@@ -77,7 +77,7 @@ def log(message, level="INFO"):
 def fail(message):
     """A failure the user must see: stderr, the log, a notification that stays, ERROR state."""
     log(message, "ERROR")
-    print(f"wsi-article: {message}", file=sys.stderr)
+    print(f"_wsi-article: {message}", file=sys.stderr)
     stream.emit_dbus_signal("StateChanged", "ERROR")
     stream.desktop_notification(message, 0)  # 0: stays until dismissed
 
@@ -163,7 +163,7 @@ def run_article_mode(args):
     stream.no_notify = args.no_notify
     stream.session_token = args.session_token  # every signal carries the panel's token
     stop_requested = False
-    print(f"wsi-article v{SCRIPT_VERSION} starting (pid={os.getpid()})", file=sys.stderr)
+    print(f"_wsi-article v{SCRIPT_VERSION} starting (pid={os.getpid()})", file=sys.stderr)
 
     try:
         max_seconds, silence_seconds = stream.continuous_limits()
