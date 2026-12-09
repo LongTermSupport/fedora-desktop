@@ -74,3 +74,11 @@
 # notification grouping). It prompts nothing. No running window is closed: each picks the change
 # up when next opened. Report the PLAY RECAP line.
 playbooks/imports/optional/common/play-teamchat-element.yml --tags teamchat-lightning
+
+# Plan 00254 Task 5.5 (read-only, no sudo), after the entry above: the acceptance now also checks
+# that the settings preset file every Lightning launcher names is on disk (run 22 passed without
+# that check, so the preset's placement is the one thing it never proved). Checks each lightning
+# team's folders, settings file, launcher, preset, CA and a sandbox handshake; exits 2 if no team
+# opens in Lightning. Report its verdict line; the window and the one-time sign-in are for the
+# owner to see.
+00254-lightning-default-team-client/acceptance.bash
