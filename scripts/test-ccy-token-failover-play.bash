@@ -92,5 +92,6 @@ check "the retired units are stopped, disabled and removed from a variable" reti
 check "the retirement is proved not-found" retire_is_proved_not_found
 check "the command is declared MACHINE in the class table" class_row_is_machine
 
-echo "Results: $PASS passed, $FAIL failed"
+echo ""
+printf 'passed: %s   failed: %s\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]
