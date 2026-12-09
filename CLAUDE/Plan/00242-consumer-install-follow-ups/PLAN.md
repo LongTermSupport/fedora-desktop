@@ -1,6 +1,6 @@
 # Plan 00242: consumer install follow ups
 
-**Status**: In Progress (Tasks 2.2, 3.1, 3.2, 3.3 done; Task 1.1 built, awaiting a host run; Task 1.2 waits on the owner; the rest need a host or VM run)
+**Status**: In Progress (Tasks 1.2, 2.2, 3.1, 3.2, 3.3 done; Task 1.1 built, awaiting a host run; the rest need a host or VM run, or a design decision)
 **Created**: 2026-10-30
 **Owner**: joseph
 **Priority**: Medium
@@ -45,9 +45,11 @@ that it did not fix. This plan holds them. Each task names where in Plan 00228 i
   to prove are that GNOME accepts the entry (`desktop-file-validate`), that it launches, and
   whether the terminal stays open after `run.bash` ends (`consumer/app.go` exits with no
   pause). A non-consumer run now removes the entry (so an audience change
-  cleans up); still open: no developer-guest check proves it is absent. The live check is the next `desktop-consumer-install`
+  cleans up); the developer desktop checker now proves it absent (`update-launcher-absent`, 17 checks). The live check is the next `desktop-consumer-install`
   run on the host: `rerun-consumer-install.bash` (this folder) is queued in `meta-deploy.list`.
-- [ ] ⬜ **Task 1.2**: A consumer box becoming a developer one (Plan 00228 Decision 6(a)). The
+- [x] ✅ **Task 1.2**: DECIDED B, refuse and document, as a reversible decision (the owner may
+  reverse it; journal entry in this plan's JOURNAL). `docs/installation.md` now says a consumer
+  install stays one. A consumer box becoming a developer one (Plan 00228 Decision 6(a)). The
   decision says it is "supported by re-running with the developer flag", but no such flag
   exists, and the `CONSUMER_BOX` branch of `run.bash` sends every plain run on a box whose `localhost.yml` holds
   `install_audience: consumer` back to the consumer install. Decide: build the route (a flag
@@ -67,7 +69,10 @@ that it did not fix. This plan holds them. Each task names where in Plan 00228 i
       Decision 6(a) is amended to match. Cost: a consumer who later wants to develop reinstalls.
     - **Recommendation: B**, because no one has asked for the route and a half-converted box (an
       HTTPS remote with developer tools) is the failure to avoid; build A when a real need
-      appears. Needs only the owner's word, A or B.
+      appears. Taken as B on the coordinator's direction (an engineering trade-off), after an
+      independent review agreed; the one correction it made is in the docs wording: a fresh
+      developer install on the same computer would still find the consumer marker, so the docs
+      say to start from a fresh Fedora install.
 
 ### Phase 2: Moved from Plan 00228 Phase 6
 

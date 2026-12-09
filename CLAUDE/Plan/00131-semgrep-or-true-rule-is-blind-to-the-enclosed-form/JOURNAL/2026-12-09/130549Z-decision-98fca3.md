@@ -1,0 +1,3 @@
+## 13:05 · decision · — — Task 2.3 fixed without growth, reversible
+
+Task 2.3 fixed with no owner decision. My proposal (raise the rclone-cache-warm allowlist record by four statements) was wrong: the allowlist header forbids raising a record and the gate reports one. An independent Opus review found a replacement for line 103 that measures the same 108 statements: mount_pids=$(pgrep -f '[r]clone mount') || \[[ $? -eq 1 ]\]. Exit 1 stays "no mounts"; exit 2 or more stops the script. scripts/release.bash already uses the form, and the widened semgrep rule does not flag it. Reversible by reverting the one line; the bash-limits gate passes.

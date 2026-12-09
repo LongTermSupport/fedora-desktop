@@ -133,8 +133,10 @@ server it stops before changing anything.
   and the vault password beside it in `~/Projects/fedora-desktop`). Nothing is backed up
   anywhere else.
 
-On a computer already set up as a developer install, `--consumer` refuses before it changes
-anything; the design is in [Plan 00228](../CLAUDE/Plan/Completed/00228-consumer-install-without-github/PLAN.md).
+A consumer install stays a consumer install: running `run.bash` again never turns it into
+a developer one, and there is no flag for that. To get a developer machine, start from a
+fresh Fedora install and use the developer instructions above. On a computer already set up
+as a developer install, `--consumer` refuses before it changes anything; the design is in [Plan 00228](../CLAUDE/Plan/Completed/00228-consumer-install-without-github/PLAN.md).
 
 ## Manual Installation
 

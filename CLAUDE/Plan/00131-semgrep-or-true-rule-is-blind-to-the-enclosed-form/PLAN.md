@@ -1,6 +1,6 @@
 # Plan 00131: the `|| true` rule is blind to the enclosed form
 
-**Status**: In Progress (the rule and every site it finds are fixed except `rclone-cache-warm:103`, which the bash-limits ratchet blocks; waits on the owner, see Task 2.3)
+**Status**: In Progress (the rule and every site it finds are fixed, `rclone-cache-warm:103` included; the host run of `play-clean-paste.yml`, `qa-all` and `qa-reviewer` remain)
 **Created**: 2026-09-16
 **Owner**: joseph
 **Priority**: Medium
@@ -67,29 +67,20 @@ the list, since the files have moved since.
   fix.)
 - ~~**Task 2.2**~~ (removed, not done): `files/home/.local/bin/nord` is gone; Plan 00192
   ported it to Go, `src-go/internal/nord`, with no shell left to fix.
-- [ ] ⬜ **Task 2.3**: `rclone-cache-warm` (71, 103). OPEN at 103: `pgrep ... || mount_pids=""`
-  still treats every pgrep failure as "no mounts" (pgrep exit 1 is the answer, exit 2 or more
-  is a fault). Telling them apart adds 4 statements, and the bash-limits ratchet allows 108,
-  so the script may not grow; the owner decides between raising its allowlist record and
-  porting it to Go.
-  - **The owner's decision, in plain words.** One line in the `rclone-cache-warm` script still
-    hides a real fault: when it asks for the running rclone mounts and the lookup itself breaks
-    (not merely finds nothing), the script carries on as if there were no mounts. Fixing that
-    needs four more statements, and the size ratchet for this script allows no growth. Two ways:
-    - **Option A, raise its size allowance** by four statements and fix the line now. Cost: the
-      ratchet is the owner's rule that bash only shrinks, so this is a deliberate exception.
-    - **Option B, port the script to Go** (as Plan 00192 did for its siblings). Cost: more work,
-      and the fix waits for it; the line stays as it is until then.
-    - **Recommendation: A**, as a narrow exception recorded in the allowlist, because the fault
-      is small and the port is already owed by the "tooling is Go" rule whenever the script is
-      next reworked. Needs only the owner's word, A or B. Until then this plan stays open, and
-      so do its `qa-all` and `qa-reviewer` boxes, because both would judge a site known to be
-      wrong. (`rclone-cache-status` and `rclone-tail`
-      are gone from this task: Plan 00192 ported them to Go, `src-go/internal/rclonecache` and
-      `src-go/internal/rclonetail`, with no shell left to fix.) Mostly `grep … || true`, where
-      no-match is an ANSWER and needs the `grep_rc` treatment, not suppression.
-      It also carries its own copy of the mount cmdline walk that Plan 00099's
-      `rclone_rc_addr_for_mount` now owns; converting it is not this plan's job.
+- [x] ✅ **Task 2.3**: `rclone-cache-warm` (71, 103). Line 103 was `pgrep ... || mount_pids=""`,
+  which treated every pgrep failure as "no mounts" (pgrep exit 1 is the answer, exit 2 or more
+  is a fault). Fixed with no growth, so no owner decision was needed: it is now
+  `mount_pids=$(pgrep -f '[r]clone mount') || [[ $? -eq 1 ]]`, which keeps exit 1 as "no
+  mounts" and lets a fault stop the script under `set -e`, with pgrep's own error shown. The
+  bash-limits record stays at 108 statements (the gate passes). An independent review found
+  this form after rejecting my first proposal (raising the allowlist record), which the
+  allowlist's own header forbids. `scripts/release.bash` already used the same form.
+  (`rclone-cache-status` and `rclone-tail`
+  are gone from this task: Plan 00192 ported them to Go, `src-go/internal/rclonecache` and
+  `src-go/internal/rclonetail`, with no shell left to fix.) Mostly `grep … || true`, where
+  no-match is an ANSWER and needs the `grep_rc` treatment, not suppression.
+  It also carries its own copy of the mount cmdline walk that Plan 00099's
+  `rclone_rc_addr_for_mount` now owns; converting it is not this plan's job.
 - [x] ✅ **Task 2.5**: `scripts/test-ccy-teams.bash` (1306), a `grep -c` count that
   arrived after this plan was written. A test suite is exempt from the bash size limits,
   not from this rule. The status of a substitution in an argument is not read, so the
