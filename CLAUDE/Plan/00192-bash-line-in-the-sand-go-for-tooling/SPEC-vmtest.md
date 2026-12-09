@@ -521,7 +521,7 @@ libvirt `udp` sub-options) are not verified in this container and are proven by 
 - E57, extended: a member-up that does not finish also removes `members/<name>/links`, so a
   failed member never holds a link end.
 
-#### Scripts the host sends into the guest are proven to be the commit's (Plan 00117, E75 to E81)
+#### Scripts the host sends into the guest are proven to be the commit's (Plan 00117, E75 to E82)
 
 The lab's deployed copy of a guest checker or fixture is authoritative on purpose, so a
 difference from the commit under test is made loud, never resolved by picking a side. The
@@ -543,6 +543,8 @@ names the remedy, re-running the lab play on the host, and reports no product ve
   the deployed checker with `curl` and refuses the run when it differs: no overlay, no virt-install.
 - E81. A commit that holds no such checker is refused the same way: it cannot vouch for the
   deployed one.
+- E82. A scenario that reboots is also sent a fixture, and the host gives that fixture the E80
+  proof before anything boots, so a stale fixture is refused without the provisioning behind it.
 
 ### verify
 

@@ -1,6 +1,6 @@
 # Plan 00117: the acceptance lab certifies a commit with a checker from a different one
 
-**Status**: In Progress (Phase 1 built and tested on the fake machine; the live break, Phases 2 and 3 remain)
+**Status**: In Progress (Phases 1 and 2.1 built and tested on the fake machine; the live break, Task 2.2 and Phase 3 remain)
 **Created**: 2026-09-14
 **Owner**: joseph
 **Priority**: High

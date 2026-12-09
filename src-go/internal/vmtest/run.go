@@ -169,6 +169,11 @@ func (c *cli) runScenario(ctx context.Context, l *lab, ra runArgs) (err error) {
 	if err = c.deployedMatchesCommit(ctx, l, check, commit); err != nil {
 		return err
 	}
+	if s.Reboot {
+		if err = c.fixtureMatchesCommit(ctx, l, s, commit); err != nil {
+			return err
+		}
+	}
 	p, err := c.probeUpstream(ctx, l)
 	if err != nil {
 		return err

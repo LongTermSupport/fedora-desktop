@@ -62,6 +62,20 @@ func (r *running) provenCopy(ctx context.Context, local string) (string, error) 
 	return host, nil
 }
 
+// fixtureMatchesCommit gives the scenario's fixture, when it ships one, the same pre-boot proof
+// as the checker, so a stale fixture is refused before the hour-long provisioning and not after.
+func (c *cli) fixtureMatchesCommit(ctx context.Context, l *lab, s scenarioFacts, commit string) error {
+	script := l.at("guest-prepare-" + s.ID + ".bash")
+	have, err := haveFile(script)
+	if err != nil {
+		return failf("%v", err)
+	}
+	if !have {
+		return nil
+	}
+	return c.deployedMatchesCommit(ctx, l, script, commit)
+}
+
 // noteCopyEvidence records a proven script's hash where the judge reads evidence from.
 func (r *running) noteCopyEvidence(key, hash string) {
 	r.note(fmt.Sprintf("VMTEST-EVIDENCE %s=%s\n", key, hash))

@@ -167,6 +167,39 @@ func TestE80StaleDeployedCheckerIsRefusedBeforeBooting(t *testing.T) {
 	}
 }
 
+// E82: a scenario that reboots is sent a fixture too, and a stale one is refused before anything
+// boots, not after the provisioning it would have followed.
+func TestE82StaleFixtureIsRefusedBeforeBooting(t *testing.T) {
+	k := runKit(t, "pass")
+	k.scenario("server-fast-provision", map[string]string{"reboot_before_checks": "true"})
+	k.write("guest-prepare-server-fast-provision.bash", "#!/usr/bin/bash\n")
+	k.commitCopies = map[string]string{"guest-prepare-server-fast-provision.bash": "a newer fixture\n"}
+	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
+	for _, want := range []string{"guest-prepare-server-fast-provision.bash", "differs from the commit under test", "(stage: harness)"} {
+		k.wantErr(want)
+	}
+	if k.count("virt-install") != 0 || k.count("qemu-img") != 0 {
+		t.Fatal("a stale fixture booted a guest")
+	}
+}
+
+// E76: a guest whose curl fails proves nothing, whatever hash its pipe printed.
+func TestE76GuestCurlFailureIsNoProof(t *testing.T) {
+	k := runKit(t, "pass")
+	k.gw.remote = func(remote string) (execx.Result, bool) {
+		if strings.HasPrefix(remote, guestProofPrefix) {
+			return execx.Result{Stdout: []byte(sum("checker\n") + "  -\n"), ExitCode: 22}, true
+		}
+		return execx.Result{}, false
+	}
+	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
+	k.wantErr("could not read guest-acceptance-server.bash")
+	k.wantErr("(stage: harness)")
+	if k.count("bash /tmp/guest-acceptance.bash") != 0 {
+		t.Fatal("an unproven checker ran")
+	}
+}
+
 // E81: a commit that lacks the checker cannot vouch for the deployed one: refused the same way.
 func TestE81CommitWithoutTheCheckerIsRefused(t *testing.T) {
 	k := runKit(t, "pass")
