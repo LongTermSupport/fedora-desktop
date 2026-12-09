@@ -34,6 +34,8 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
+- [00287-vm-lab-ccy-scenarios](00287-vm-lab-ccy-scenarios/) - In Progress. A VM-lab scenario that judges the installed ccy (front, launcher, libs, image labels) with no Claude login; the Lightning start check is deferred.
+
 - [00286-machine-only-command-prefix](00286-machine-only-command-prefix/) - In Progress (Q1-Q5 decided on the recommended options). Commands on PATH that only programs call take a `_<family>-` name (the `_ccy-` rule of #484, widened to every family), held by a QA gate that makes every installed command declare HUMAN, MACHINE or BOTH.
 
 - [00285-seat-levels-and-coordinator-failover](00285-seat-levels-and-coordinator-failover/) - Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/18; a fresh plan is made there. Was: Not Started (design written and reviewed; OQ1 and OQ7 asked of the owner and gating Phase 1, OQ3 open for Phase 3, the other six decided by the coordinator; no code).

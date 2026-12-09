@@ -42,7 +42,7 @@ offscreen in a guest, is deferred (below).
 
 ### Phase 1: Unit A, the ccy consistency scenario
 
-- [ ] ⬜ **Task 1.1**: The checker `files/home/.local/share/vmtest/guest-acceptance-desktop-ccy-consistency.bash`
+- [x] ✅ **Task 1.1**: The checker `files/home/.local/share/vmtest/guest-acceptance-desktop-ccy-consistency.bash`
   (the contract of the other checkers: `VMTEST-CHECK-PLANNED`, `VMTEST-CHECK`, evidence, done line),
   the manifest entry in `vars/vm-test-scenarios.yml` with its `planned` count, and the row and
   section in docs/vm-acceptance-testing.md.

@@ -77,7 +77,6 @@ label() {
 printf 'VMTEST-CHECK-PLANNED %d\n' "${PLANNED}"
 
 pin_version="$(awk -F': *' '$1 == "ccy_version" {print $2}' "${PIN}")"
-pin_version="${pin_version#v}"
 pin_commit="$(awk -F': *' '$1 == "ccy_source_commit" {print $2}' "${PIN}")"
 evidence pin-version "${pin_version}"
 evidence pin-source-commit "${pin_commit}"
@@ -99,25 +98,26 @@ else
     check fail ccy-bash-launcher-parses "${launcher}: ${launcher_error}"
 fi
 
+# The libs the pin names (ccy_libs), every one of them: the play installs exactly that list.
+pin_libs="$(awk '/^ccy_libs:/ {in_list = 1; next} in_list && /^[^ ]/ {exit} in_list && $1 == "-" {print $2}' "${PIN}")"
 missing=""
-for lib in common.bash image-build-lock.bash terminal-detection.bash ui-helpers.bash; do
+lib_count=0
+for lib in ${pin_libs}; do
+    lib_count=$((lib_count + 1))
     [[ -r "${CCY_DIR}/lib/${lib}" ]] || missing+="${lib} "
 done
-if [[ -z "${missing}" ]]; then
-    check pass ccy-libs-present
+if [[ "${lib_count}" -gt 0 && -z "${missing}" ]]; then
+    check pass ccy-libs-present "${lib_count} libs of the pin"
 else
-    check fail ccy-libs-present "missing under ${CCY_DIR}/lib: ${missing}"
+    check fail ccy-libs-present "${lib_count} libs in the pin; missing under ${CCY_DIR}/lib: ${missing:-none listed}"
 fi
 
 equal ccy-checkout-record "${CCY_DIR}/checkout" "$(cat "${CCY_DIR}/checkout")" "${REPO}"
 
+# The release front answers --version itself with the tag alone (v0.1.14), as the pin spells it.
 version_output="$("${front}" --version 2>&1)"
 evidence front-version "${version_output}"
-if [[ -n "${pin_version}" && "${version_output}" == *"ccy version ${pin_version}"* ]]; then
-    check pass ccy-front-reports-pinned-release "${pin_version}"
-else
-    check fail ccy-front-reports-pinned-release "pin says '${pin_version}', front printed: ${version_output}"
-fi
+equal ccy-front-reports-pinned-release "claude-yolo --version vs the pin's ccy_version" "${version_output}" "${pin_version}"
 
 help_status=0
 help_output="$("${front}" --help 2>&1)" || help_status=$?
@@ -144,7 +144,9 @@ fi
 
 equal image-version-label "image label claude-yolo-version vs the launcher's required version" \
     "$(label claude-yolo-version)" "${required}"
-equal image-source-commit-label "image label ccy-image-source-commit vs the pinned release's commit" \
+equal image-release-label "image label ccy-version vs the pin's ccy_version" \
+    "$(label ccy-version)" "${pin_version}"
+equal image-source-commit-label"image label ccy-image-source-commit vs the pinned release's commit" \
     "$(label ccy-image-source-commit)" "${pin_commit}"
 
 dockerfile_hash="$(md5sum "${BUILD_CONTEXT}/Dockerfile" | cut -c1-16)"
