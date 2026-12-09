@@ -1,0 +1,3 @@
+Kept-Reason: worktree is in use by the go127b agent on fix/go127-ccy (Plan 00270 Go 1.27 fix); clear when that lands
+Kept-By: dev
+Kept-At: 2026-12-08T05:02:09Z
