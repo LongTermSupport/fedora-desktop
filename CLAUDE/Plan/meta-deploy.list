@@ -52,20 +52,20 @@
 # that is not an entry is a fatal error naming its line number.
 
 # Plan 00270 Task 4.3: expected to pick up play-claude-yolo.yml, which moves ccy to the pinned
-# ccy release v0.1.13 (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
+# ccy release v0.1.14 (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
 # ccy-sessions, ccy-teams, _ccy-token-usable and _ccy-network-policy are downloaded against their
 # pinned sha256 instead of built (the old ccy-token-usable and ccy-network-policy copies are removed), and the bash launcher, its libs (the one-key agent
 # ssh_agent_filter.py among them), the cc files and the image's build context come from the
-# release tarball; the image is rebuilt from the release's commit (container 2.84.710), its
+# release tarball; the image is rebuilt from the release's commit (container 2.84.711), its
 # teamchat member kit the release's teamchat v0.1.9 binary, plugin and settings.json (modes
 # 755/644, none group- or other-writable).
 # play-claude-code-consumer.yml rebuilds ccc held to the release launcher's required container
-# version, 2.84.710. container-images is rebuilt (play-podman.yml and the image build), and the
-# build's prune then counts project images a 3.x ccy built as older than release 0.1.13: those no
+# version, 2.84.711. container-images is rebuilt (play-podman.yml and the image build), and the
+# build's prune then counts project images a 3.x ccy built as older than release 0.1.14: those no
 # container uses are removed, each named on stderr. It also picks up play-podfreeze.yml and
 # play-lxcfreeze.yml where they have run, which install those two tools from the same release.
 # Report each PLAY RECAP, whether the image build passed, the `removed tag` lines of the prune,
-# what `ccy --version` and `ccy -v` print afterwards (v0.1.13; ccy version 0.1.13 and a Hash), and
+# what `ccy --version` and `ccy -v` print afterwards (v0.1.14; ccy version 0.1.14 and a Hash), and
 # whether `ccc --version` runs.
 changed-plays
 

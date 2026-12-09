@@ -406,14 +406,14 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 - [ ] 🔄 **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
   - `v0.1.0` could not be pinned (lts-agentic-ccy issue 156); v0.1.2 closed issue 157 (the
-    tarball gaps), but v0.1.2 and v0.1.3 ship the teamchat kit group-writable. `v0.1.13` (no
+    tarball gaps), but v0.1.2 and v0.1.3 ship the teamchat kit group-writable. `v0.1.14` (no
     group- or other-writable kit file; its build fails on one; its libs call Plan 00286's
     `_ccy-` names; no Go cache mounted since v0.1.12; a team seat with no supervisor refuses to
-    start; container 2.84.710) is pinned in
+    start; the image carries gcc and libc6-dev so `go test -race` runs; container 2.84.711) is pinned in
     `files/usr/local/share/ccy/ccy-release.pin`: the version, the tagged commit and a sha256 per
     installed asset (10 commands for both architectures, and the tarball). The pins were taken
     after `sha256sum --check` and the `release-signers` signature of `sha256sums.txt` passed and
-    the tag verified as a GitHub-verified signed tag on `de28d4e`. Because the release mounts no Go cache, this repository's tracked
+    the tag verified as a GitHub-verified signed tag on `19ec10d`. Because the release mounts no Go cache, this repository's tracked
     `.claude/ccy/ccy.env` exports `GOCACHE`, `GOMODCACHE`, `GOLANGCI_LINT_CACHE` and
     `GOQA_TOOLS_DIR` under `/workspace/untracked/go-cache/` (the recipe in the release's
     `docs/ccy.md`), so the container's `--rm` exit does not delete a cache one file at a time.
