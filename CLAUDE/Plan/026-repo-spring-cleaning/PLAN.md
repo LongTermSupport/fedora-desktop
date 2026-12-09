@@ -79,7 +79,7 @@ Fix issues in non-CCY bash scripts. All changes are to deployed files — requir
 - [ ] ⬜ **3.1: Add `set -e` to status scripts**
 
   - [x] ✅ `scripts/nvidia-status.bash` — already `set -euo pipefail` (and ported to Go, `src-go/cmd/nvidia-status`)
-  - [ ] ⬜ `scripts/check-displaylink-status.sh` — add `set -e` after shebang (still missing on F44, checked 2026-12-09)
+  - [ ] ⬜ `scripts/check-displaylink-status.sh` — add `set -e` after shebang (still missing on F44, checked 2026-12-09). **Decision for the owner, not done:** the script is a status reporter whose probes are meant to find nothing (`rpm -qa | grep`, `lsmod | grep`, `pgrep`, `dkms status | grep evdi`), and `set -e` would end it at the first absent component instead of reporting it. Doing this item means rewriting each probe as an explicit exit-code check (as its `systemctl is-active` lines already are, with `FAIL-FAST-OK`), a rewrite, not a one-line add. Better as a Go port or a rewrite when the script is next reworked.
   - [ ] ⬜ Verify scripts still work with fail-fast (some status checks may need `if/else` refactoring)
 
 - [x] ✅ **3.2: Remove dead code from status scripts**
