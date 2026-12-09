@@ -354,6 +354,30 @@ assert_filter "exempt-token-shields-glued-address: a git remote is still exempt"
 assert_filter "exempt-token-shields-glued-address: a git remote with a host alias is still exempt" \
     "" "${REPO_ROOT}" "1: url = ${GIT_AT}github.com-work:org/repo.git"
 
+# ── ssh-remote-after-escape-read-as-email (fedora-desktop#613) ────────────────────────────
+#
+# An ssh remote written in a string literal right after an escape (`"...\ngit@host:repo.git"`)
+# took the escape's letter into the token (`ngit@host`), so the `git@` remote exemption did not
+# see it. A backslash and one letter before `git@<host>:` end the token there; an address after
+# an escape, or `git@` with no `:` path, is still judged as before.
+assert_filter "ssh-remote-after-escape-read-as-email: a remote after \\n is not an email" \
+    "" "${REPO_ROOT}" "1: []byte(\"local\\x00remote.origin.url\\n${GIT_AT}github.com:\" + repo + \".git\")"
+assert_filter "ssh-remote-after-escape-read-as-email: a remote after \\t is not an email" \
+    "" "${REPO_ROOT}" "1: \"origin\\t${GIT_AT}github.com:org/repo.git\""
+assert_filter "ssh-remote-after-escape-read-as-email: an address after \\n is still flagged" \
+    "1: \"to:\\n${REAL_ADDRESS}\"" "${REPO_ROOT}" "1: \"to:\\n${REAL_ADDRESS}\""
+assert_filter "ssh-remote-after-escape-read-as-email: an address after \\n ending in : is still flagged" \
+    "1: \"to:\\n${REAL_ADDRESS}: hi\"" "${REPO_ROOT}" "1: \"to:\\n${REAL_ADDRESS}: hi\""
+assert_filter "ssh-remote-after-escape-read-as-email: an escaped git@ with no : path is still flagged" \
+    "1: \"\\n${GIT_AT}corp.${RESERVED_TLD}\"" "${REPO_ROOT}" "1: \"\\n${GIT_AT}corp.${RESERVED_TLD}\""
+assert_filter "ssh-remote-after-escape-read-as-email: a letter-glued git@ remote is still flagged" \
+    "1: x${GIT_AT}corp.${RESERVED_TLD}:repo.git" "${REPO_ROOT}" "1: x${GIT_AT}corp.${RESERVED_TLD}:repo.git"
+assert_filter "ssh-remote-after-escape-read-as-email: a remote does not shield an address on its line" \
+    "1: \"\\n${GIT_AT}github.com:o/r.git\" ${REAL_ADDRESS}" "${REPO_ROOT}" \
+    "1: \"\\n${GIT_AT}github.com:o/r.git\" ${REAL_ADDRESS}"
+assert_filter "ssh-remote-after-escape-read-as-email: a reserved example address is still exempt" \
+    "" "${REPO_ROOT}" "1: \"\\nname@example.com\""
+
 # ── a denylist that is there but cannot be read fails the scan (fedora-desktop#293) ───────
 #
 # The scan used to read the denylist with `done < file`, so a file it could not open ran the
@@ -456,6 +480,65 @@ else
     printf 'FAIL: pre-commit refused a clean change (status %s): %s\n' "${hook_rc}" "$(cat "${TMPROOT}/hook.out")"
     FAILED=$((FAILED + 1))
 fi
+
+# ── merge-scan-rescans-parent-content (fedora-desktop#613) ────────────────────────────────
+#
+# A conflicted merge is committed through pre-commit, whose list holds every path the other
+# parent changed, so content a parent already holds was judged again (a clean merge, through
+# pre-merge-commit, is not scanned at all). A merge's scan covers the lines of each staged file
+# that are in neither parent's copy of it: the resolutions. Run in the same scratch repository
+# (its synthetic host file feeds the private-identifier half); the merge is concluded and a
+# change staged again afterwards, for the cases below.
+mgit() {
+    GIT_DIR="${HOOK_REPO}/.git" GIT_WORK_TREE="${HOOK_REPO}" \
+        git -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.com "$@"
+}
+printf 'base\n' >"${HOOK_REPO}/clash.txt"
+mgit add clash.txt && mgit commit -q -m base
+mgit checkout -q -b work-b
+printf 'side\n' >"${HOOK_REPO}/clash.txt"
+printf 'contact %s\nowner zebrafinch\n' "${REAL_ADDRESS}" >"${HOOK_REPO}/landed.txt"
+mgit add clash.txt landed.txt && mgit commit -q -m side
+mgit checkout -q -
+printf 'main\n' >"${HOOK_REPO}/clash.txt"
+mgit commit -q -am main
+merge_rc=0
+mgit merge -q work-b >"${TMPROOT}/merge-start.out" 2>&1 || merge_rc=$?
+MERGE_HOOK="${HOOK_REPO}/scripts/git-hooks/pre-commit"
+MERGE_OUT="${TMPROOT}/merge.out"
+# assert_merge_verdict <label> <pass|refuse> <resolution of clash.txt>
+assert_merge_verdict() {
+    local label="$1" want="$2" rc=0 ok=""
+    printf '%s\n' "$3" >"${HOOK_REPO}/clash.txt"
+    mgit add clash.txt
+    GIT_DIR="${HOOK_REPO}/.git" GIT_WORK_TREE="${HOOK_REPO}" bash "${MERGE_HOOK}" >"${MERGE_OUT}" 2>&1 || rc=$?
+    if [[ "${want}" == pass && "${rc}" -eq 0 ]]; then
+        ok=1
+    elif [[ "${want}" == refuse && "${rc}" -eq 1 ]] && ! grep -q 'landed.txt' "${MERGE_OUT}"; then
+        ok=1
+    fi
+    if [[ -n "${ok}" ]]; then
+        printf 'PASS: merge-scan-rescans-parent-content: %s\n' "${label}"
+        PASSED=$((PASSED + 1))
+    else
+        printf 'FAIL: merge-scan-rescans-parent-content: %s (status %s): %s\n' "${label}" "${rc}" "$(cat "${MERGE_OUT}")"
+        FAILED=$((FAILED + 1))
+    fi
+}
+if [[ "${merge_rc}" -eq 1 ]] && mgit rev-parse -q --verify MERGE_HEAD >"${TMPROOT}/merge-head.out"; then
+    assert_merge_verdict "content a parent holds is not judged again" pass "resolved"
+    assert_merge_verdict "a resolution that adds an address is refused" refuse "resolved ${REAL_ADDRESS}"
+    assert_merge_verdict "a resolution that adds a private identifier is refused" refuse "resolved by zebrafinch"
+    assert_merge_verdict "a parent's line kept in the resolution is not judged again" pass "main"
+else
+    printf 'FAIL: merge-scan-rescans-parent-content: the scratch merge did not stop on its conflict (status %s): %s\n' \
+        "${merge_rc}" "$(cat "${TMPROOT}/merge-start.out")"
+    FAILED=$((FAILED + 1))
+fi
+mgit commit -q --no-edit
+printf 'hello again\n' >>"${HOOK_REPO}/note.txt"
+mgit add note.txt
+
 assert_commit_msg_verdict() {
     local want="$1" text="$2" rc=0
     printf '%s\n' "${text}" >"${HOOK_REPO}/msg-probe.txt"

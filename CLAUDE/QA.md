@@ -3916,6 +3916,44 @@ before. The detector is a test, for the reason the parent entry gives.
 **How to fix a finding.** Anchor every exemption at both ends of the token, and never shorten
 the token the exemptions see.
 
+### ssh-remote-after-escape-read-as-email
+
+**What it is.** An ssh remote written in a string literal right after an escape
+(`"...\ngit@host:repo.git"`) gave the email pattern the token `ngit@host`, since the escape's
+letter is a valid local-part character, so the anchored `git@host` exemption never saw it and the
+remote was refused as an address. Run by `scripts/test-secret-scan.bash` (gate
+`secret-scan-tests`), whose cases carry this identifier: a remote after `\n` or `\t` passes, and
+an address after an escape, an escaped `git@` with no `:` path, a letter-glued `git@` remote and
+an address beside an escaped remote are all still flagged.
+
+**Why it exists.** A Go test feeding a fake `git config` output holds such a string, and a
+conflicted merge that re-scanned it was refused (issue #613). The filter now splits a backslash
+and one letter from a following `git@<host>:`, so the token is `git@host` and the same anchored
+exemption judges it; nothing else about the token changes. The detector is a test, for the
+reason [unit-name-with-suffix-read-as-email](#unit-name-with-suffix-read-as-email) gives.
+
+**How to fix a finding.** Recognise a non-address only in a shape no address takes (here the
+remote's `:` path after the host), and add a case that the nearest real address is still refused.
+
+### merge-scan-rescans-parent-content
+
+**What it is.** A merge commit's secret scan judging content a parent already holds. A merge
+with conflicts is committed through `pre-commit`, whose list holds every path the other parent
+changed, so a string that passed (or was exempted) when it landed was judged again, while the
+same merge without a conflict goes through `pre-merge-commit` and is not scanned. Run by
+`scripts/test-secret-scan.bash` (gate `secret-scan-tests`), whose cases carry this identifier,
+in a scratch repository with a real conflicted merge.
+
+**Why it exists.** Concluding a merge of F44 into a work branch was refused for a test string
+F44 already held (issue #613). In a merge (`MERGE_HEAD` present) the static patterns and the
+private-identifier denylist now read each staged file through
+`scripts/git-hooks/lib/staged-scan-content.bash`: a line that is also a line of the same path in
+HEAD or in a `MERGE_HEAD` parent is blanked, so only the lines in neither parent (the
+resolutions) are judged, at their own line numbers. A path neither parent has is judged whole.
+
+**How to fix a finding.** Judge a merge by what it adds over its parents, never by the paths it
+touches; a resolution that adds a flagged string must still be refused.
+
 ### tmpfs-file-bind
 
 **What it is.** A systemd sandbox that binds a file (`BindPaths=` or `BindReadOnlyPaths=`,
