@@ -84,10 +84,13 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
   and question types (command 1), sudo's log of `agent-bus` verbs (command 2) and the humans'
   shell history for `ccy-teams`, `agent-bus`, `pingbus` (command 3). Verdict line: v1 live or
   not, with a coverage line.
+
   - Acceptance: the script runs on a host with no v1 and on the host that held v1 data, and
     names any v1 unit active, any team applied, any v1 declaration.
+
 - [ ] 🔄 **Task 0.2** (queued in `meta-deploy.list`; the laptop has reported, v1 live): Queue the triage in `CLAUDE/Plan/meta-deploy.list` and have it run on every
   host that ran v1. Record each host's verdict, anonymised, in `JOURNAL/`.
+
   - Acceptance: every host reports no v1 unit running and no v1 team declared or applied. A host
     that reports v1 live stops Phase 1's host run until the owner says otherwise.
   - Laptop (3 Dec): v1 installed and running, 4 v1 teams (services, backup and health timers
@@ -101,11 +104,36 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
     not be required and it should only be possible to create a v2 team". Then 17:49Z, verbatim:
     "i said for now we skip removal and just "deactivate"". So D5 stands: v1 is deactivated
     (Task 0.4), not removed, for now; the removal phases wait. Plain `create` makes a v2 team.
+
 - [x] ✅ **Task 0.3**: Plan 00178 Task 2.2 (the owner reads one `history.md`) is answered, or the
   owner waives it in writing. This gates the purge of v1 state (Task 1.3's purge leg) only, not
   the code deletion.
+
   - Waived: the owner cancelled Plan 00178 Task 2.2 on 2 Dec ("drop it lets just wrap this up -
     time to move on"); the exports stay on the host, verified.
+
+- [ ] 🔄 **Task 0.4** (built; owner decision D5): Deactivate v1 before the ccy extraction, its code
+  left dormant. Every route that would create, start, join or apply a v1 team refuses through
+  `internal/teams/deactivated`, naming `ccy-teams create` (a command exits 78; a picker line
+  prints the refusal and returns to the list): the launch verbs
+  (`launch-args`, `seat-check`, `seat-take`, `cc-run`, so `ccy --teams`, Quick Launch, restore,
+  restart and `cc --teams`/`--bus`), `apply` and `lxc-add` of a v1 team, `restore`, `session add`/`move` on a v1 session, the chooser's scope widening,
+  and the picker's start, LXC, update, restart and settings lines on a v1 row (saving settings
+  applies the team); `ccy-teams apply` with no argument is a usage error (exit 64); its v1
+  start-up offers are
+  not asked. `ccy-teams create` (with or without `--teamchat`), the picker's create offers and
+  the chooser's create row and unknown-team offer all run the v2 wizard (Task 2.6 (c)); the v1
+  create wizard stays in the tree, unreached. A ccy launch on no team carries no v1 kit
+  (CCY 3.124.693). `ccy-teams remove` and `backup` still take a v1 team down. Both v1 plays are
+  unedited, so `changed-plays` does not rerun them.
+
+  The ccy trees here are frozen (Plan 00270), so the code half was ported into
+  `lts-agentic-ccy` and released as ccy 0.1.22 (`*_deactivated_test.go` files and the help
+  goldens are its tests); this repository carries only the plan, the docs and the pin.
+
+  - Acceptance: once the F44 release pin names ccy 0.1.22 (its own commit, with its host run in
+    `meta-deploy.list`), the laptop's triage (Task 0.2) runs clean of new v1 use, and the
+    laptop's four v1 teams come down through `ccy-teams remove`.
 
 ### Phase 1: Removal blockers
 
@@ -428,8 +456,13 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     `ccy-teams settings <team>` and the v2 team row's Edit settings (display name, description,
     people, networks, owner, repositories keeping their branches, exclusions, path limit; port,
     listen, server name, forge API and removed people are not offered: v2 has no field or fixes
-    them; the coordinator is a named refusal); (c) `create --teamchat` (v1 `create` stays the
-    default until v1 goes) and `rename`; (d) `lxc-add <team>` for a declared v2 team and the row's
+    them; the coordinator is a named refusal); (c) `create` and `rename`: plain `create` is the
+    v2 wizard (the owner, 7 Dec: "it should only be possible to create a v2 team"),
+    `create --teamchat` is the same, any other argument a usage error; the picker's two create
+    offers and `ccy --teams`' create row and unknown-team offer (choose-teams, X offered as the
+    id) run it too, start nothing for the new team and come back to the list or question; the v1
+    wizard (`teams/create`) stays dormant under D5 (Task 0.4), unreached, and the bash suite
+    drives the v2 wizard instead; (d) `lxc-add <team>` for a declared v2 team and the row's
     Add an LXC agent; (e) `remove <team>` and the row's Take down, in two writes because the
     declaration refuses LXC entries of a team not present: members declared absent, the play,
     then the team absent (purge asked apart) with its LXC and Element entries dropped. Each ends
@@ -519,6 +552,8 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
   `picker`, `board`, `hot`, `chooser`, `choose`, `shutdown`, `lxcsession`, `teamchatlaunch`,
   `restart`, `winddown`, `system`, `forgetteam`, `app.go`'s `newSystem` and `newLaunch`,
   `usage.txt`, `picker/help.txt`. Each v2 row keeps what it has today; ports are Phase 2.
+  The chooser's create (its create row and an unknown team's offer) is already v2 only (Task
+  2.6 (c)); its v1 reads of the list remain.
 - [ ] ⬜ **Task 3.2**: Cut every `src-go/internal/teams` import of `internal/agentbus`,
   `internal/declare`, `internal/lightning`, `internal/pingbus/pyjson` and `internal/bus/*`.
   `membership`, `lxcrecord`, `seatcheckouts` keep only what v2 uses. `internal/conversation`
@@ -639,6 +674,11 @@ None blocks the removal (review section 5).
   approval (`teamchat_approve_teams`) stays the owner's, and `ccy-teams` never writes it. Not
   built yet: the coordinator verbs stay the named refusal until Task 2.6 builds the writer's
   coordinator change.
+- **D5**: **Decided (owner, 7 Dec):** v1 is not removed before the ccy extraction; it is
+  deactivated (off the user-facing surface, code dormant) and its code cleaned up later. Under
+  the owner's rule the coordinator took the recommended option: `ccy-teams remove` (and backup)
+  keep working for v1 teams so the running ones can be taken down; everything that starts,
+  joins or creates a v1 team is refused (Task 0.4).
 
 ## Dependencies
 
