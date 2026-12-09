@@ -127,4 +127,5 @@ var ruleScopes = map[string]ruleScope{
 	"project_interrupted_wait":          scopeGeneric,
 	"project_launcher_output_captured":  scopeGeneric,
 	"project_desktop_launch_caller_env": scopeGeneric,
+	"project_group_kill_seam":           scopeGeneric,
 }
