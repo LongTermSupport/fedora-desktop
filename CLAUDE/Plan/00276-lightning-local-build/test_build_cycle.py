@@ -54,8 +54,10 @@ case "$*" in
     "info --user --show-commit org.lightning_matrix.Lightning//lts-local") cat "${STUB_DEPLOY}/commit" ;;
     "info --user org.lightning_matrix.Lightning//lts-local") printf 'Ref: lts-local\n' ;;
     "run --user org.flatpak.Builder --run "*)
-        # The smoke start: 124 is timeout's status for a build still up at the end.
-        exit "${STUB_SMOKE_RC:-124}" ;;
+        # The smoke start: with STUB_SMOKE_RC the client exits with it at once; otherwise it
+        # stays up, as a build that started does, until it is signalled.
+        if [[ -n "${STUB_SMOKE_RC:-}" ]]; then exit "${STUB_SMOKE_RC}"; fi
+        while :; do command sleep 0.05; done ;;
     "run --user org.flatpak.Builder"*"--export-only"*)
         [[ "$*" =~ --repo=([^[:space:]]+) ]]
         repo="${BASH_REMATCH[1]}"
@@ -246,6 +248,7 @@ class BuildCycleTest(unittest.TestCase):
             "STUB_FIX_SHA": self.fix,
             "STUB_BUILT": self.lts_tip,
             "STUB_STEP": step,
+            "LLB_SMOKE_SECONDS": "1",
             **env,
         }
         return subprocess.run(
