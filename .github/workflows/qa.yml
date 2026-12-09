@@ -126,6 +126,18 @@ jobs:
           fi
           ./scripts/qa-ci-scope.bash "${args[@]}" | tee -a "$GITHUB_OUTPUT"
 
+      # F44's repository rule refuses a commit with no signature, but only at the push to F44,
+      # after this run (rule unsigned-commit-at-push, issue 601). The pre-push hook refuses it
+      # first; this is the check for a push made where the hook is missing. The failed job fails
+      # the QA verdict.
+      - name: Refuse an unsigned commit on a ci branch
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ci/') }}
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: |
+          set -euo pipefail
+          ./scripts/qa-unsigned-commits.bash --head "$GITHUB_SHA" --base "$BASE"
+
       # The changed files are listed with --no-renames, so a file moved into docs/ is also a file
       # gone from the code. The refs reach the script through env, never written into it.
       - name: Decide the scope
