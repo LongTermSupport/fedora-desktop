@@ -406,10 +406,11 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 - [ ] 🔄 **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
   - `v0.1.0` could not be pinned (lts-agentic-ccy issue 156); v0.1.2 closed issue 157 (the
-    tarball gaps), but v0.1.2 and v0.1.3 ship the teamchat kit group-writable. `v0.1.15` (no
+    tarball gaps), but v0.1.2 and v0.1.3 ship the teamchat kit group-writable. `v0.1.16` (no
     group- or other-writable kit file; its build fails on one; its libs call Plan 00286's
     `_ccy-` names; no Go cache mounted since v0.1.12; a team seat with no supervisor refuses to
     start; the image carries gcc and libc6-dev so `go test -race` runs; git in the container verifies the session's own signed commits;
+    `restore --check` refuses a `--supervise` record whose checkout ships no supervisor;
     container 2.84.712) is pinned in
     `files/usr/local/share/ccy/ccy-release.pin`: the version, the tagged commit and a sha256 per
     installed asset (10 commands for both architectures, and the tarball). The pins were taken
