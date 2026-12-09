@@ -1,0 +1,15 @@
+[Unit]
+Description=Keep every declared ccy session on a token with usage left (_ccy-session-token-failover)
+Documentation=https://github.com/LongTermSupport/fedora-desktop
+
+[Service]
+Type=oneshot
+# One run: it reads the session declarations and token lists the estate's sessions play writes
+# under ~/.local/state/ccy, asks `ccy --token-usage --json` for usage, and moves a session whose
+# token is used up to the next token its declaration permits. It never reads a token's value. Exit
+# 0 is every session where it should be; any other status is the tool's own (1 a session has no
+# token with headroom, 2 a move failed, 4 the usage report is unreadable, 5 an input or the lock
+# is unusable, 6 a move was not confirmed), so a failing run fails the unit.
+ExecStart=%h/.local/bin/_ccy-session-token-failover
+Nice=10
+IOSchedulingClass=idle

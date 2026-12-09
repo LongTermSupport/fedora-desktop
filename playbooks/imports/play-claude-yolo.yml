@@ -37,6 +37,12 @@
     # rest of this file already avoids this trap (lines below use
     # /home/{{ user_login }}/... directly); do the same here.
     claude_state_dir: "/home/{{ user_login }}/.claude"
+    # The bash session-token failover this repository's Go tool replaces (Plan 00280 Task 1.2): its
+    # user units, which another repository's play still installs and asserts, so they are retired
+    # only where `ccy_token_failover_retire_old: true` is declared (default off). The tool's
+    # script is ~/.local/bin/ccy-session-token-failover, no underscore; the Go tool's names all
+    # differ from these (_ccy-session-token-failover, ccy-token-failover.service and .timer).
+    ccy_token_failover_retired_units: "{{ ['ccy-session-token-failover.timer', 'ccy-session-token-failover.service'] if (ccy_token_failover_retire_old | default(false) | bool) else [] }}"
     # Claude Code's account and project state lives in this file, beside the
     # directory rather than inside it, so the find tasks over claude_state_dir
     # never reach it. Its backups under claude_state_dir copy its mode.
@@ -775,6 +781,20 @@
         - scripts
         - launchers
 
+    # Keeps every declared ccy session on a token with usage left (Plan 00280 Task 1.2): the Go
+    # command in the release's cmd/ccy-session-token-failover, from release v0.1.7. Only the
+    # timer below runs it, so it is installed as _ccy-session-token-failover (Plan 00286,
+    # src-go/command-classes.tsv). The pin lists its asset per architecture like every command's.
+    - name: Install the ccy-session-token-failover Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
+      vars:
+        ccy_command_name: ccy-session-token-failover
+        ccy_command_dest: "/home/{{ user_login }}/.local/bin/_ccy-session-token-failover"
+        ccy_command_mode: "0755"
+      tags:
+        - scripts
+        - launchers
+
     # =========================================================================
     # Restore ccy sessions after a reboot — OPT-IN (Plan 00135, issue #44)
     # =========================================================================
@@ -892,6 +912,139 @@
         path: "/home/{{ user_login }}/.config/systemd/user/default.target.wants/ccy-sessions-restore.service"
         state: absent
       when: not (ccy_restore_sessions | default(false) | bool)
+
+    # =========================================================================
+    # The session-token failover timer — OPT-IN (Plan 00280 Task 1.2)
+    # =========================================================================
+    # The command above moves a declared session off a token that is used up. It reads the
+    # declarations and token lists the estate's sessions play writes under ~/.local/state/ccy,
+    # so this play only runs it: the service is always deployed, the timer only where
+    # `ccy_token_failover: true` and `ccy_token_failover_interval` (a systemd time span, no
+    # default: the cadence is the estate's) are in host_vars. Two failovers must not run
+    # together (they share one lock, and the second finds it held), so where
+    # `ccy_token_failover_retire_old: true` (default off, because another repository's play
+    # installs and asserts the old tool until the two change in step) the old tool's units
+    # (the play's ccy_token_failover_retired_units) are stopped, disabled and removed, its
+    # script goes, and each unit is read back from the live manager as not-found.
+    - name: Probe the Old ccy Token Failover Units
+      ansible.builtin.command:
+        argv: [systemctl, --user, show, --property=LoadState, --value, "{{ item }}"]
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      loop: "{{ ccy_token_failover_retired_units | default([]) }}"
+      register: ccy_token_failover_old_load
+      changed_when: false
+
+    - name: Stop and Disable the Old ccy Token Failover Units
+      ansible.builtin.systemd:
+        name: "{{ item.item }}"
+        scope: user
+        state: stopped
+        enabled: false
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      loop: "{{ ccy_token_failover_old_load.results }}"
+      when: item.stdout | trim != 'not-found'
+
+    - name: Retire the Old ccy Token Failover Units
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.config/systemd/user/{{ item }}"
+        state: absent
+      loop: "{{ ccy_token_failover_retired_units | default([]) }}"
+
+    - name: Remove the Old ccy Token Failover Script
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/bin/ccy-session-token-failover"
+        state: absent
+      when: ccy_token_failover_retire_old | default(false) | bool
+
+    - name: Deploy the ccy Token Failover Service
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/home/.config/systemd/user/ccy-token-failover.service"
+        dest: "/home/{{ user_login }}/.config/systemd/user/ccy-token-failover.service"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0644"
+
+    - name: Assert the ccy Token Failover Cadence Is Declared Where the Timer Is
+      ansible.builtin.assert:
+        that:
+          - ccy_token_failover_interval is defined
+          - ccy_token_failover_interval | string | length > 0
+        fail_msg: >-
+          ccy_token_failover: true needs ccy_token_failover_interval (a systemd time span such as
+          10min) in host_vars: the estate's cadence has no default here.
+        quiet: true
+      when: ccy_token_failover | default(false) | bool
+
+    - name: Deploy the ccy Token Failover Timer
+      ansible.builtin.template:
+        src: "{{ root_dir }}/files/home/.config/systemd/user/ccy-token-failover.timer.j2"
+        dest: "/home/{{ user_login }}/.config/systemd/user/ccy-token-failover.timer"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0644"
+      when: ccy_token_failover | default(false) | bool
+
+    # As the restore unit: the reload is its own task, after every unit file is in place and
+    # every old one is gone.
+    - name: Reload the User systemd Manager for the ccy Token Failover Units
+      ansible.builtin.systemd:
+        scope: user
+        daemon_reload: true
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+
+    - name: Enable the ccy Token Failover Timer
+      ansible.builtin.systemd:
+        name: ccy-token-failover.timer
+        scope: user
+        enabled: true
+        state: started
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      when: ccy_token_failover | default(false) | bool
+
+    - name: Probe the ccy Token Failover Timer Where It Is Not Declared
+      ansible.builtin.command:
+        argv: [systemctl, --user, show, --property=LoadState, --value, ccy-token-failover.timer]
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      register: ccy_token_failover_timer_load
+      changed_when: false
+      when: not (ccy_token_failover | default(false) | bool)
+
+    - name: Stop and Disable the ccy Token Failover Timer Where It Is Not Declared
+      ansible.builtin.systemd:
+        name: ccy-token-failover.timer
+        scope: user
+        enabled: false
+        state: stopped
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      when:
+        - not (ccy_token_failover | default(false) | bool)
+        - ccy_token_failover_timer_load.stdout | trim != 'not-found'
+
+    - name: Read Back the Old ccy Token Failover Units From the Live Manager
+      ansible.builtin.command:
+        argv: [systemctl, --user, show, --property=LoadState, --value, "{{ item }}"]
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      loop: "{{ ccy_token_failover_retired_units | default([]) }}"
+      register: ccy_token_failover_old_after
+      changed_when: false
+
+    - name: Assert the Retired ccy Token Failover Units Are Not Found
+      ansible.builtin.assert:
+        that:
+          - item.stdout | trim == 'not-found'
+        fail_msg: >-
+          The retired unit {{ item.item }} is still loaded in the user manager ({{ item.stdout | trim }}),
+          so the old failover and the new could run together over one lock. Stop it and remove its
+          unit file, then run this play again; the live manager's answer must be not-found.
+        quiet: true
+      loop: "{{ ccy_token_failover_old_after.results }}"
 
     # Unattended unlock on a server (see ccy_restore_ssh_unlock in vars). The drop-in names
     # the passphrase file to the restore. The file is written first and removed last, so a
