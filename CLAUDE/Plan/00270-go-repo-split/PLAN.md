@@ -338,8 +338,8 @@ Task detail, status notes and the repository-boundary decision are in
     from the release's `lib/` (its `__pycache__` is not installed). The play lays the bash
     launcher (`claude-yolo.bash`) down before the image build, so a failed build cannot leave the
     old launcher under the new front, removes any deployed `lib/` file the pinned release does not
-    carry, and asserts that the deployed launcher, the deployed Dockerfile's label and the
-    release launcher name one container version.
+    carry, and asserts that the release launcher's required container version is the label of the
+    deployed Dockerfile (ccc's build reads the same launcher).
   - `scripts/test-ccy-info-flags.bash` runs every case against the pinned front with the
     tarball's launcher too, and holds the pin to the plays' commands. The host run is queued
     (the `changed-plays` entry in `meta-deploy.list`).

@@ -404,33 +404,38 @@
     - scripts
     - launchers
 
-# The launcher's required container version, the Dockerfile's label and the pinned release's
-# own two must all be one number, or a launch refuses the image the build just made (or builds
-# again for ever). Read from the files as deployed, so a copy that did not land fails here.
-- name: Read the Deployed Bash Launcher and Dockerfile
+# The release launcher's required container version and the deployed Dockerfile's label must be
+# one number, or a launch refuses the image the build just made (or builds again for ever). The
+# Dockerfile is read as deployed, so a copy that did not land fails here; the launcher is the
+# release's, the file the play copies beside the front (and the one ccc reads).
+- name: Read the Release Launcher and the Deployed Dockerfile
   ansible.builtin.slurp:
     src: "{{ item }}"
   loop:
-    - /var/local/claude-yolo/claude-yolo.bash
+    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/claude-yolo"
     - /opt/claude-yolo/Dockerfile
-  register: deployed_ccy_versions
+  register: ccy_container_versions
   tags:
     - scripts
     - launchers
 
-- name: Assert the Launcher, the Dockerfile and the Pinned Release Agree on the Container Version
+- name: Assert the Launcher and the Dockerfile Agree on the Container Version
   ansible.builtin.assert:
     that:
+      - launcher_required_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
       - launcher_required_version == dockerfile_label_version
-      - launcher_required_version == release_launcher_version
     fail_msg: >-
-      container version mismatch: the deployed claude-yolo.bash requires {{ launcher_required_version }},
-      the deployed Dockerfile is labelled {{ dockerfile_label_version }} and the pinned release
-      launcher requires {{ release_launcher_version }}
+      container version mismatch: the release launcher requires '{{ launcher_required_version }}'
+      and the deployed Dockerfile is labelled '{{ dockerfile_label_version }}'
   vars:
-    launcher_required_version: "{{ (deployed_ccy_versions.results[0].content | b64decode) | regex_search('(?m)^REQUIRED_CONTAINER_VERSION=\"([0-9.]+)\"', '\\1') | first }}"
-    dockerfile_label_version: "{{ (deployed_ccy_versions.results[1].content | b64decode) | regex_search('(?m)^LABEL claude-yolo-version=\"([0-9.]+)\"', '\\1') | first }}"
-    release_launcher_version: "{{ lookup('ansible.builtin.file', ccy_release_tree ~ '/files/var/local/claude-yolo/claude-yolo') | regex_search('(?m)^REQUIRED_CONTAINER_VERSION=\"([0-9.]+)\"', '\\1') | first }}"
+    launcher_required_version: >-
+      {{ ccy_container_versions.results[0].content | b64decode
+      | regex_search('^REQUIRED_CONTAINER_VERSION="([0-9][0-9.]*)"', '\1', multiline=True)
+      | default([], true) | first | default('') }}
+    dockerfile_label_version: >-
+      {{ ccy_container_versions.results[1].content | b64decode
+      | regex_search('^LABEL claude-yolo-version="([0-9][0-9.]*)"', '\1', multiline=True)
+      | default([], true) | first | default('') }}
   tags:
     - scripts
     - launchers

@@ -256,6 +256,9 @@
     # with the installed pair unchanged. The bash is laid down here, before the image tasks
     # below, and not after them: a failed image build stops the play, and a bash launcher
     # copied after the build was left at the old release beneath the new front.
+    - name: Unpack the Pinned ccy Release for the Bash Launcher
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-tree.yml"
+
     - name: Copy the Bash Launcher Beside the Go Front
       become: true
       ansible.builtin.copy:
@@ -271,17 +274,6 @@
 
     - name: Stage and Build the Claude YOLO Container Image
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/claude-yolo-image.yml"
-
-    # Clean up the per-host install of the obsolete terminal-detection.bash
-    # lib (Plan 00047 pre-flight, removed in the pivot away from Path C+).
-    - name: Remove Obsolete terminal-detection.bash Lib From Host
-      become: true
-      ansible.builtin.file:
-        path: /var/local/claude-yolo/lib/terminal-detection.bash
-        state: absent
-      tags:
-        - scripts
-        - cleanup
 
     # Drop the usage cache on every deploy. Entries written by CCY 3.32.0's
     # /api/oauth/usage reader (Plan 00100) hold a different summary format to the
@@ -310,15 +302,6 @@
       become: true
       ansible.builtin.file:
         path: /usr/local/bin/claude-yolo
-        state: absent
-      tags:
-        - scripts
-        - cleanup
-
-    - name: Remove Dead ui-helpers.bash Library
-      become: true
-      ansible.builtin.file:
-        path: /var/local/claude-yolo/lib/ui-helpers.bash
         state: absent
       tags:
         - scripts
