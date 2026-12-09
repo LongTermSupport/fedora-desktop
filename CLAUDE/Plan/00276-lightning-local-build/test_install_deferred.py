@@ -49,17 +49,21 @@ case "$*" in
         printf '%s\n' "${STUB_DEPLOY}" ;;
     "info --user org.lightning_matrix.Lightning//lts-local") printf 'Ref: lts-local\n' ;;
     "run --user org.flatpak.Builder --run "*)
-        # The smoke start: 124 is timeout's status for a build still up at the end; it writes
-        # STUB_SMOKE_LOG into Lightning's --log-file. With STUB_SMOKE_LEAVES=1 its Lightning
-        # outlives it: pid 4242 in the fake /proc, with the throwaway profile's XDG_DATA_HOME.
+        # The smoke start: it writes STUB_SMOKE_LOG into Lightning's --log-file. With
+        # STUB_SMOKE_LEAVES=1 a Lightning runs in the sandbox: pid 4242 in the fake /proc, with
+        # the throwaway profile's XDG_DATA_HOME. With STUB_SMOKE_RC set the client exits with it
+        # at once; otherwise it stays up, as a build that started does, until it is signalled.
         [[ "$*" =~ --log-file\ ([^[:space:]]+) ]]
         printf '%s\n' "${STUB_SMOKE_LOG:-started}" >"${BASH_REMATCH[1]}"
         if [[ "${STUB_SMOKE_LEAVES:-0}" == "1" ]]; then
             [[ "$*" =~ (XDG_DATA_HOME=[^[:space:]]+) ]]
             mkdir -p "${STUB_PROC}/4242"
             printf '%s\0' HOME=/h "${BASH_REMATCH[1]}" QT_QPA_PLATFORM=offscreen >"${STUB_PROC}/4242/environ"
+            printf 'lightning-matri\n' >"${STUB_PROC}/4242/comm"
         fi
-        exit "${STUB_SMOKE_RC:-124}" ;;
+        : >"${STUB_EVENTS}.smoke-up"
+        if [[ -n "${STUB_SMOKE_RC:-}" ]]; then exit "${STUB_SMOKE_RC}"; fi
+        while :; do command sleep 0.05; done ;;
     install*)
         backups="$(find "${HOME}/lightning-data-backups" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l)"
         printf 'install backups=%s\n' "${backups}" >>"${STUB_EVENTS}"
@@ -144,7 +148,15 @@ grep() {
 llb_clock() {
     local clock="${STUB_EVENTS}.clock" now=0
     if [[ -e "${clock}" ]]; then now="$(<"${clock}")"; fi
-    printf '%s\n' "${STUB_SMOKE_ELAPSED_US:-20000000}" >"${clock}"
+    # A client that exits at once is judged early, one that stays up is judged at the deadline.
+    local elapsed="${STUB_SMOKE_ELAPSED_US:-20000000}"
+    if [[ -n "${STUB_SMOKE_RC:-}" && -z "${STUB_SMOKE_ELAPSED_US:-}" ]]; then elapsed=3000000; fi
+    # The client starts a moment after the check backgrounds it, and its Lightning appears with
+    # it: the deadline is not reached before the stub has logged its start and made its process.
+    if [[ -e "${clock}" ]]; then
+        for _ in $(seq 400); do [[ -e "${STUB_EVENTS}.smoke-up" ]] && break; command sleep 0.05; done
+    fi
+    printf '%s\n' "${elapsed}" >"${clock}"
     printf '%s\n' "${now}"
 }
 plan_start_log "${RUN_LOG}"
@@ -199,9 +211,14 @@ class InstallDeferredTest(unittest.TestCase):
         (team / "environ").write_bytes(
             f"XDG_DATA_HOME={data}/teams/team-a/data\0".encode()
         )
+        (team / "comm").write_text("lightning-matri\n")
 
     def tearDown(self) -> None:
         self._dir.cleanup()
+
+    def fake_lightning(self, pid: str) -> None:
+        (self.proc / pid).mkdir()
+        (self.proc / pid / "comm").write_text("lightning-matri\n")
 
     def installed(self, sha: str) -> None:
         (self.deploy / "files").mkdir(parents=True)
@@ -323,15 +340,17 @@ class InstallDeferredTest(unittest.TestCase):
         self.assertEqual(self.events_starting("teamchat-lightning"), [])
         self.assertEqual(self.installs(), [])
 
-    def test_a_build_up_to_the_end_and_slow_to_quit_passes_the_start_check(
+    def test_a_build_that_stays_up_passes_without_any_signal_to_the_client(
         self,
     ) -> None:
-        # timeout's KILL after --kill-after exits 137, not 124: the build was still up.
+        # The flatpak client is never signalled for the Lightning inside: a signal sent to it
+        # does not reach the sandbox (issue #593). Nothing is left to stop, so nothing is killed.
         self.installed(OLDER)
-        res = self.run_legs(
-            running=True, STUB_SMOKE_RC="137", STUB_SMOKE_ELAPSED_US="30000000"
-        )
-        self.assertIn("stayed up 20 s", res.stdout + res.stderr)
+        res = self.run_legs(running=True)
+        out = res.stdout + res.stderr
+        self.assertIn("stayed up 20 s", out)
+        self.assertNotIn("outlived", out)
+        self.assertEqual(self.events_starting("kill "), [])
         self.assertEqual(len(self.events_starting("teamchat-lightning close")), 1)
 
     def test_a_build_killed_before_the_end_fails_the_start_check(self) -> None:
@@ -344,32 +363,17 @@ class InstallDeferredTest(unittest.TestCase):
         self.assertIn("did not stay up", res.stdout + res.stderr)
         self.assertEqual(self.events_starting("teamchat-lightning"), [])
 
-    def test_a_start_check_lightning_left_running_is_stopped(self) -> None:
+    def test_the_sandboxed_lightning_is_sent_the_stop_itself_and_nothing_is_warned(
+        self,
+    ) -> None:
         self.installed(OLDER)
         res = self.run_legs(running=True, STUB_SMOKE_LEAVES="1")
+        out = res.stdout + res.stderr
         self.assertEqual(self.events_starting("kill "), ["kill TERM 4242"])
         self.assertFalse((self.proc / "4242").exists())
         self.assertTrue((self.proc / "3100").exists(), "a team's Lightning was touched")
-        self.assertIn("stayed up 20 s", res.stdout + res.stderr)
-        self.assertEqual(len(self.events_starting("teamchat-lightning close")), 1)
-
-    def test_a_start_check_lightning_still_quitting_is_waited_for_not_signalled(
-        self,
-    ) -> None:
-        # The signal reached the flatpak client and the sandboxed Lightning is a moment behind
-        # it: the check waits for it to be gone, so no "outlived it" warning and no kill.
-        self.installed(OLDER)
-        res = self.run_legs(
-            running=True,
-            STUB_SMOKE_LEAVES="1",
-            STUB_SMOKE_LINGERS="1",
-            STUB_GRACE_STEPS="5",
-        )
-        out = res.stdout + res.stderr
-        self.assertNotIn("outlived", out)
-        self.assertEqual(self.events_starting("kill "), [])
-        self.assertFalse((self.proc / "4242").exists())
         self.assertIn("stayed up 20 s", out)
+        self.assertNotIn("outlived", out)
         self.assertEqual(len(self.events_starting("teamchat-lightning close")), 1)
 
     def test_a_start_check_lightning_that_cannot_be_stopped_fails_by_pid(
@@ -384,6 +388,7 @@ class InstallDeferredTest(unittest.TestCase):
         self.assertEqual(
             self.events_starting("kill "), ["kill TERM 4242", "kill KILL 4242"]
         )
+        self.assertEqual(out.count("outlived it"), 1, "only the KILL is a warning")
         self.assertEqual(self.events_starting("teamchat-lightning"), [])
         self.assertEqual(self.installs(), [])
 
@@ -406,7 +411,7 @@ class InstallDeferredTest(unittest.TestCase):
         # The 7 Dec run printed a "Permission denied" or "No such process" line for each pid it
         # could not read: such a pid is not the start check's, and is skipped without a word.
         for pid in ("3200", "3300", "3400"):
-            (self.proc / pid).mkdir()
+            self.fake_lightning(pid)
         self.installed(OLDER)
         res = self.run_legs(running=True, STUB_SMOKE_LEAVES="1", STUB_GREP_FAULTS="1")
         out = res.stdout + res.stderr
@@ -417,7 +422,7 @@ class InstallDeferredTest(unittest.TestCase):
             self.assertNotIn(said, out)
 
     def test_any_other_environ_read_failure_fails_by_pid(self) -> None:
-        (self.proc / "3500").mkdir()
+        self.fake_lightning("3500")
         self.installed(OLDER)
         res = self.run_legs(running=True, STUB_SMOKE_LEAVES="1", STUB_GREP_FAULTS="1")
         out = res.stdout + res.stderr
@@ -465,12 +470,12 @@ class InstallDeferredTest(unittest.TestCase):
         self.assertFalse(self.backups.exists(), "a data copy was taken")
         self.assertFalse(self.record().exists(), "a team was recorded")
 
-    def test_the_start_check_alone_stops_a_leftover_and_says_so(self) -> None:
+    def test_the_start_check_alone_stops_the_sandboxed_lightning_itself(self) -> None:
         self.installed_build(BUILT)
         res = self.run_legs(running=True, STUB_LEGS="start-check", STUB_SMOKE_LEAVES="1")
         out = res.stdout + res.stderr
         self.assertEqual(res.returncode, 0, out)
-        self.assertIn("outlived it", out)
+        self.assertNotIn("outlived it", out)
         self.assertEqual(self.events_starting("kill "), ["kill TERM 4242"])
         self.assertEqual(self.events_starting("teamchat-lightning"), [])
 
