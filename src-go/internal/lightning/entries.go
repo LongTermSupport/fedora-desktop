@@ -1,9 +1,6 @@
 package lightning
 
 import (
-	_ "embed"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -226,41 +223,13 @@ func checkLookFrom(d *pycompat.Dict, team, client string) (string, string) {
 	return string(from), ""
 }
 
-// teamDefaults is team-defaults.json, the one home of the defaults the plays merge into a
-// Lightning team that names neither key and this validator applies to the same team (issue 604).
-//
-//go:embed team-defaults.json
-var teamDefaults []byte
-
-// defaultDiagnostics is the shared default for a Lightning team that names no lightning_diagnostics.
-func defaultDiagnostics() (bool, error) {
-	var defaults struct {
-		Diagnostics *bool `json:"lightning_diagnostics"`
-	}
-	if err := json.Unmarshal(teamDefaults, &defaults); err != nil {
-		return false, fmt.Errorf("team-defaults.json: %w", err)
-	}
-	if defaults.Diagnostics == nil {
-		return false, errors.New("team-defaults.json: no lightning_diagnostics")
-	}
-	return *defaults.Diagnostics, nil
-}
-
-// checkDiagnostics is element.py _check_diagnostics: lightning_diagnostics is true or false, and
-// true only for a lightning team; absent, it is the shared default (team-defaults.json) for a
-// lightning team and false for an element team. It is the value and the refusal, "" when there is
-// none.
+// checkDiagnostics is element.py _check_diagnostics: lightning_diagnostics, false when absent, is
+// true or false, and true only for a lightning team. It is the value and the refusal, "" when
+// there is none.
 func checkDiagnostics(d *pycompat.Dict, client string) (bool, string) {
 	found, ok := d.Get(keyDiagnostics)
 	if !ok {
-		if client != clientLightning {
-			return false, ""
-		}
-		on, err := defaultDiagnostics()
-		if err != nil {
-			return false, "cannot take its default: " + err.Error()
-		}
-		return on, ""
+		return false, ""
 	}
 	on, isBool := found.(pycompat.Bool)
 	switch {

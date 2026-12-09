@@ -158,7 +158,7 @@ func TestV2EntriesAreHeldToTheDeclarationsRules(t *testing.T) {
 		"look from unlisted":  {list(v2Team("team-a", `, "lightning_look_from": "team-b"`)), "team team-a: lightning_look_from must name a team listed for lightning"},
 		"twice":               {list(v2Team("team-a", ""), v2Team("team-a", "")), "a team is listed more than once"},
 		"tripwire untraced": {
-			list(v2Team("team-a", `, "lightning_diagnostics": false, "lightning_tripwire": {"trip": "3G", "max": "4G"}`)),
+			list(v2Team("team-a", `, "lightning_tripwire": {"trip": "3G", "max": "4G"}`)),
 			"team team-a: lightning_tripwire is only for a team whose lightning_diagnostics is true",
 		},
 		"tripwire margin": {
