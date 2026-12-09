@@ -128,7 +128,7 @@ server it stops before changing anything.
 - **To update, or add apps later:** run `~/Projects/fedora-desktop/run.bash` again (add
   `--optional-only` to go straight to the apps). The computer remembers it is this kind of
   install, so the flag is not needed again. The app grid also has an "Update fedora-desktop"
-  entry that opens a terminal and runs the same thing.
+  entry that opens a terminal and runs the same thing (the window may close when it ends).
 - **Settings live only on this computer** (`environment/localhost/host_vars/localhost.yml`
   and the vault password beside it in `~/Projects/fedora-desktop`). Nothing is backed up
   anywhere else.

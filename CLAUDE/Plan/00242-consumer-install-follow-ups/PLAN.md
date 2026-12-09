@@ -1,6 +1,6 @@
 # Plan 00242: consumer install follow ups
 
-**Status**: In Progress (Tasks 2.2, 3.1, 3.2, 3.3 done; Task 1.2 waits on the owner; the rest need a host or VM run)
+**Status**: In Progress (Tasks 2.2, 3.1, 3.2, 3.3 done; Task 1.1 built, awaiting a host run; Task 1.2 waits on the owner; the rest need a host or VM run)
 **Created**: 2026-10-30
 **Owner**: joseph
 **Priority**: Medium
@@ -35,13 +35,18 @@ that it did not fix. This plan holds them. Each task names where in Plan 00228 i
 
 ### Phase 1: Updating and changing audience
 
-- [x] ✅ **Task 1.1**: The desktop launcher "Update fedora-desktop" (Plan 00228 Decision 5,
+- [ ] 🔄 **Task 1.1**: The desktop launcher "Update fedora-desktop" (Plan 00228 Decision 5,
   its default (a): "re-run `run.bash` (or a desktop launcher that runs it), HTTPS pull ... in
   this plan, with a desktop launcher entry named 'Update fedora-desktop'"). Built:
   `play-basic-configs.yml` deploys `update-fedora-desktop.desktop` (a terminal running the
   checkout's `run.bash`) on a consumer box only; the consumer VM checker gained
-  `update-launcher-present` (21 checks); `docs/installation.md` names it. Built, not yet seen
-  working: the live check is the next `desktop-consumer-install` run on the host.
+  `update-launcher-present` (21 checks, which proves only that the file exists with the right
+  `Exec` and `Terminal`); `docs/installation.md` names it. Built, not yet seen working: still
+  to prove are that GNOME accepts the entry (`desktop-file-validate`), that it launches, and
+  whether the terminal stays open after `run.bash` ends (`consumer/app.go` exits with no
+  pause). Also open: the developer guest does not check the entry is absent, and nothing
+  removes it if a box changes audience. The live check is the next `desktop-consumer-install`
+  run on the host.
 - [ ] ⬜ **Task 1.2**: A consumer box becoming a developer one (Plan 00228 Decision 6(a)). The
   decision says it is "supported by re-running with the developer flag", but no such flag
   exists, and `run.bash:1283-1298` sends every plain run on a box whose `localhost.yml` holds
