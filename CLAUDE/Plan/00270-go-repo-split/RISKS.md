@@ -9,4 +9,4 @@ The task numbers are those of [PLAN.md](PLAN.md).
 | v1 bus code reaches a new repository                        | M      | M           | the boundary rule (Tasks 1.1, 1.5) and `extract.bash`'s v1 refusal (Task 4.1)                       |
 | Concurrent teamchat work lands in a tree just extracted     | M      | H           | the freeze gate (Task 2.1) refuses it and names the new repository                                  |
 | A pinned version drifts behind a fix                        | M      | M           | the pins join `scripts/check-pinned-versions.bash` (the update-versions skill)                      |
-| Contained mode turns yolo on for a host                     | H      | L           | three independent checks with no override, and a plain-host refusal test (Task 5.2)                 |
+| An LXC seat mode turns yolo on for a host                   | H      | L           | option A has no such mode (ccy runs as on a host); option B needs its own proof (Task 5.2)          |
