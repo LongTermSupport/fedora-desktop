@@ -2,6 +2,7 @@
 
 import os
 import stat
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,6 +20,7 @@ TABLE = """# header
 /usr/local/bin/update-only\tHUMAN\t-\t-\t-
 image:/usr/local/bin/_ccy-start-claude\tMACHINE\tccy\t-\t-
 image:/usr/local/bin/wl-paste\tMACHINE\tccy\ta wrapper\t-
+image:/usr/local/bin/teamchat\tBOTH\tteamchat\t-\tsrc-go/internal/ccystart/ccystart.go
 """
 
 HOME = "/home/u"
@@ -95,6 +97,14 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(result.findings, ["/usr/local/bin/ccy-start-claude"])
         self.assertEqual(result.present, 2)
 
+    def test_a_row_a_program_links_at_run_time_is_not_absent_from_a_fresh_container(self):
+        result = self.judge("image", listing(("/usr/local/bin/_ccy-start-claude", False)))
+        self.assertNotIn("/usr/local/bin/teamchat", result.absent)
+        self.assertEqual(result.runtime, ["/usr/local/bin/teamchat"])
+        on_path = self.judge("image", listing(("/usr/local/bin/teamchat", False)))
+        self.assertEqual(on_path.runtime, [])
+        self.assertEqual(on_path.present, 1)
+
 
 class OwnershipParseTest(unittest.TestCase):
     def test_rpm_unowned_lines(self):
@@ -109,9 +119,99 @@ class OwnershipParseTest(unittest.TestCase):
         out = "coreutils: /bin/ls\ndiffutils, other: /usr/bin/diff\n"
         self.assertEqual(path_probe.dpkg_owned(out), {"/bin/ls", "/usr/bin/diff"})
 
+    def test_dpkg_diversion_lines_are_not_ownership(self):
+        out = "diversion by x from: /usr/bin/a\ndiversion by x to: /usr/bin/a.distrib\nx: /usr/bin/a\n"
+        self.assertEqual(path_probe.dpkg_owned(out), {"/usr/bin/a"})
+
     def test_candidates_include_the_merged_usr_twin(self):
         self.assertEqual(path_probe.candidates("/usr/bin/ls", "/usr/bin/ls"), ["/usr/bin/ls", "/bin/ls"])
         self.assertEqual(path_probe.candidates("/sbin/x", "/usr/sbin/x"), ["/sbin/x", "/usr/sbin/x"])
+
+
+def done(code, stdout="", stderr=""):
+    return subprocess.CompletedProcess(["tool"], code, stdout, stderr)
+
+
+def unowned_line(path):
+    return f"file {path} is not owned by any package\n"
+
+
+class RpmAnswerTest(unittest.TestCase):
+    """rpm -qf exits with the number of arguments no package owns, capped at 254."""
+
+    CHUNK = ["/usr/bin/a", "/usr/local/bin/b", "/usr/local/bin/c"]
+
+    def test_two_unowned_exit_2_is_an_answer_not_an_error(self):
+        out = "pkg-a-1.0-1.noarch\n" + unowned_line("/usr/local/bin/b") + unowned_line("/usr/local/bin/c")
+        self.assertEqual(path_probe.rpm_owned(self.CHUNK, done(2, out)), {"/usr/bin/a"})
+
+    def test_all_owned_exit_0(self):
+        self.assertEqual(path_probe.rpm_owned(self.CHUNK, done(0, "p\nq\nr\n")), set(self.CHUNK))
+
+    def test_the_count_is_capped_at_254(self):
+        chunk = [f"/usr/local/bin/t{i}" for i in range(300)]
+        out = "".join(unowned_line(p) for p in chunk)
+        self.assertEqual(path_probe.rpm_owned(chunk, done(254, out)), set())
+
+    def test_an_exit_the_output_does_not_explain_is_refused(self):
+        with self.assertRaisesRegex(RuntimeError, "exited 147.*1 unowned"):
+            path_probe.rpm_owned(self.CHUNK, done(147, unowned_line("/usr/local/bin/b")))
+
+    def test_anything_on_stderr_is_refused(self):
+        with self.assertRaisesRegex(RuntimeError, "No such file"):
+            path_probe.rpm_owned(self.CHUNK, done(1, "", "error: file /bin/x: No such file or directory\n"))
+
+    def test_a_signal_is_refused(self):
+        with self.assertRaisesRegex(RuntimeError, "signal 9"):
+            path_probe.rpm_owned(self.CHUNK, done(-9))
+
+    def test_an_unowned_path_it_was_not_asked_about_is_refused(self):
+        with self.assertRaisesRegex(RuntimeError, "not asked"):
+            path_probe.rpm_owned(self.CHUNK, done(1, unowned_line("/elsewhere")))
+
+
+class DpkgAnswerTest(unittest.TestCase):
+    """dpkg -S (dpkg-query) exits 1 for any number of misses, each named on stderr."""
+
+    CHUNK = ["/usr/bin/a", "/usr/local/bin/b", "/usr/local/bin/c"]
+
+    def miss(self, path):
+        return f"dpkg-query: no path found matching pattern {path}\n"
+
+    def test_misses_on_stderr_with_exit_1_are_an_answer(self):
+        err = self.miss("/usr/local/bin/b") + self.miss("/usr/local/bin/c")
+        self.assertEqual(path_probe.dpkg_answer(self.CHUNK, done(1, "x: /usr/bin/a\n", err)), {"/usr/bin/a"})
+
+    def test_all_owned_exit_0(self):
+        out = "x: /usr/bin/a\ny: /usr/local/bin/b\nz: /usr/local/bin/c\n"
+        self.assertEqual(path_probe.dpkg_answer(self.CHUNK, done(0, out)), set(self.CHUNK))
+
+    def test_other_stderr_text_is_refused(self):
+        with self.assertRaisesRegex(RuntimeError, "database"):
+            path_probe.dpkg_answer(self.CHUNK, done(2, "", "dpkg-query: error: database locked\n"))
+
+    def test_an_exit_that_disagrees_with_the_misses_is_refused(self):
+        with self.assertRaises(RuntimeError):
+            path_probe.dpkg_answer(self.CHUNK, done(0, "", self.miss("/usr/local/bin/b")))
+        with self.assertRaises(RuntimeError):
+            path_probe.dpkg_answer(self.CHUNK, done(1, "x: /usr/bin/a\n"))
+
+    def test_a_signal_is_refused(self):
+        with self.assertRaisesRegex(RuntimeError, "signal 15"):
+            path_probe.dpkg_answer(self.CHUNK, done(-15))
+
+
+class OwnedSetTest(unittest.TestCase):
+    def test_rpm_is_asked_in_the_c_locale_and_its_count_read(self):
+        calls = []
+
+        def run(argv, **kwargs):
+            calls.append((argv, kwargs["env"]["LC_ALL"]))
+            return done(1, "p\n" + unowned_line("/usr/local/bin/b"))
+
+        got = path_probe.owned_set("rpm", ["/usr/bin/a", "/usr/local/bin/b"], run=run)
+        self.assertEqual(got, {"/usr/bin/a"})
+        self.assertEqual(calls, [(["rpm", "-qf", "/usr/bin/a", "/usr/local/bin/b"], "C")])
 
 
 class ListDirsTest(unittest.TestCase):
