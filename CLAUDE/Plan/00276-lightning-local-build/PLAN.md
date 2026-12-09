@@ -394,6 +394,11 @@ made for the test, and a flatpak stub that plays the repository by its object an
 - [x] ✅ **Task 3.16**: Issue #474: `--variant upstream` / `deploy-upstream.bash` builds clean upstream main as
   `upstream-local` beside `lts-local`; `switch.bash lts|upstream` moves the teams; `test_upstream_variant.py`
   (11 cases, all red on the earlier include, then green). Host proof is still to run (above).
+- [x] ✅ **Task 3.17**: Issue #542: `teamchat-lightning skew --commit C` reports each running team instance CURRENT or SKEW
+  against the installed repository commit (L29, read only); `restart --record F --commit C` closes and opens again only
+  the skewed ones (L30); `restart.bash [--check]` is the owner's command, and the deploy reports skew after an install
+  (a warning and an owner step, never a restart: an unsent message in an encrypted room is lost by one). Go tests
+  through the fakes written with the code; not run here (no Go in the container), CI is the gate.
 - [x] ✅ **Task 3.10**: Issue #543 review: a reopen counts only once each team runs again on
   the installed repository commit (`reopen --commit`, L26, Go tests first and seen red; the
   build-cycle test pins the `--commit` the include passes). The start check takes timeout's
