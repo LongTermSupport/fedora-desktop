@@ -1,0 +1,63 @@
+# Fixture for system-write-without-become (src-go/qa/ansible/systemwrite.go; CLAUDE/QA.md). Each
+# line ending "# EXPECT-FINDING" must be reported, and no other line.
+- hosts: desktop
+  become: false
+  vars:
+    bin_dir: /usr/local/bin
+  tasks:
+    # Plan 00286's shim as it was: a root-owned command written by a play that never escalates.
+    - name: Forward the Old Name
+      ansible.builtin.copy:  # EXPECT-FINDING
+        dest: /usr/local/bin/old-name
+        content: |
+          #!/bin/bash
+          exec /usr/local/bin/_new-name "$@"
+        owner: root
+        group: root
+        mode: "0755"
+    - name: A system config line
+      ansible.builtin.lineinfile:  # EXPECT-FINDING
+        path: /etc/example.conf
+        line: key=value
+    - name: A destination given as a play variable
+      ansible.builtin.template:  # EXPECT-FINDING
+        src: x.j2
+        dest: "{{ bin_dir }}"
+    - name: Owned by root in the user's home is still a chown only root can make
+      ansible.builtin.file:  # EXPECT-FINDING
+        path: "/home/{{ user_login }}/x"
+        state: directory
+        owner: root
+    - name: Escalated to another user, not root
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.copy:  # EXPECT-FINDING
+        dest: /opt/example/x
+        content: x
+    - name: A block that does not escalate
+      block:
+        - name: Removed from /usr
+          ansible.builtin.file:  # EXPECT-FINDING
+            path: /usr/share/example
+            state: absent
+  handlers:
+    - name: A handler writing /etc
+      ansible.builtin.blockinfile:  # EXPECT-FINDING
+        path: /etc/example.conf
+        block: x
+
+# A play with no become key runs as the connecting user too.
+- hosts: desktop
+  tasks:
+    - name: Downloaded into /opt
+      ansible.builtin.get_url:  # EXPECT-FINDING
+        url: https://example.com/x
+        dest: /opt/x
+        mode: "0644"
+    - name: A become play's task that turns become off
+      become: false
+      community.general.ini_file:  # EXPECT-FINDING
+        path: /etc/example.ini
+        section: s
+        option: o
+        value: v

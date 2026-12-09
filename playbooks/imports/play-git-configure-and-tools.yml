@@ -379,6 +379,7 @@
     # The name before Plan 00286. The prompt hook already sourced into open shells still calls
     # it, so it forwards to the new name until the next release removes it (the plan's Q4).
     - name: Forward the Old git-prompt-fetch Name to _git-prompt-fetch
+      become: true
       ansible.builtin.copy:
         dest: /usr/local/bin/git-prompt-fetch
         content: |
