@@ -51,18 +51,7 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
-# Plan 00270 Tasks 3.1, 3.3 (sudo, no prompt beyond its priming): play-teamchat.yml installs the
-# teamchat release pinned in files/usr/local/share/teamchat/teamchat-release.pin, now v0.1.4:
-# both programs downloaded against their pinned sha256 and placed under the release's digest
-# ff3787138ee0..., a new member kit and current link, and the present teams re-applied for the
-# new member program. Report its PLAY RECAP and what `teamchat --version` prints afterwards.
-playbooks/imports/play-teamchat.yml
-
-# Expected to pick up play-claude-yolo.yml (Plan 00270 Task 3.1, CCY 3.124.712, container
-# 2.84.709): the build context gets the teamchat pin, loses the old kit files and the
-# image-source-digest script, and the image is rebuilt with its teamchat member kit taken from
-# the pinned release instead of built from src-go (the build fails on a sha256, tree or version
-# mismatch). With Plan 00270 Task 4.3 the same run moves ccy to the pinned ccy release v0.1.2
+# Plan 00270 Task 4.3: expected to pick up play-claude-yolo.yml, which moves ccy to the pinned ccy release v0.1.2
 # (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
 # ccy-sessions, ccy-teams, ccy-token-usable and ccy-network-policy are downloaded against their
 # pinned sha256 instead of built, and the bash launcher, its libs (the one-key agent
@@ -92,24 +81,6 @@ changed-plays
 # report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
 
-# Plan 00173 Task 3.2 (sudo, no prompt beyond its priming): deploy.bash runs play-basic-configs.yml
-# (the shutdown-with-update script, its help text and the provisioning profile file) and
-# play-claude-yolo.yml (ccy-sessions). After it, every warning names each cc session on stderr
-# as one that is not shown the warning. No reboot. Report both PLAY RECAP lines.
-00173-shutdown-with-update-always-goes-down
-
-# Plan 00061 Task 3.8 (no sudo of its own, no prompt): acceptance.bash proves the
-# provisioning-profile guard on this host without changing it. Three sample desktop plays
-# forced to the server profile must stop before any real task; one desktop play run with
-# --check must still reach real tasks; profile detection and a typo'd profile are checked
-# read-only. Report the PASS/FAIL lines and the final tally; any FAIL line fails the entry.
-00061-headless-server-provisioning
-
-# Sets this checkout's git hooks path: no prompt, no reboot, one sudo find task. Points core.hooksPath at
-# scripts/git-hooks and rewrites the private-name guard's pinned list; imports play-golang.yml first.
-# Report the PLAY RECAP line.
-playbooks/imports/play-git-hooks-security.yml
-
 # Plan 00254 Task 5.6 (no prompt beyond the run's one sudo priming). RUN ONLY on a desktop whose
 # host_vars lists teamchat_element_teams (the play fails without one). Only the Lightning part of
 # the teamchat (v2) client play runs. It places the team settings preset (Enter inserts a
@@ -120,17 +91,6 @@ playbooks/imports/play-git-hooks-security.yml
 # notification grouping). It prompts nothing. No running window is closed: each picks the change
 # up when next opened. Report the PLAY RECAP line.
 playbooks/imports/optional/common/play-teamchat-element.yml --tags teamchat-lightning
-
-# Plan 00254, a Lightning window for a team whose homeserver is on another machine (no prompt
-# beyond the run's one sudo priming). RUN ONLY on the desktop whose untracked host_vars
-# localhost.yml already lists that team in agent_bus_element_teams with client: lightning, its
-# https base_url and the ca_file the estate delivered there (localhost.yml.dist shows the shape);
-# a ca_file not on disk fails the run, naming the path. Only the play's Lightning part runs:
-# Lightning installed, each https lightning team's CA placed and a handshake from Lightning's
-# sandbox proved, then each team's instance folders, pre-filled settings and an
-# "<team> team (Lightning)" launcher written, naming the team settings preset placed beside the
-# CA folder (Task 5.6). No signed-in instance is touched.
-playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-lightning
 
 # Plan 00254 Task 5.5 (read-only, no sudo): checks each lightning team's folders, settings file,
 # launcher, CA and a sandbox handshake; exits 2 if no team opens in Lightning. Its launcher check
