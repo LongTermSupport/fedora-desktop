@@ -3949,6 +3949,26 @@ container outside QA, runs on the image's Go 1.27 and fails on Unicode 17. That 
 QA is the gate, and those trees are deleted soon. The selection goes away, with the 1.26 pin,
 when they are.
 
+### ccy-image-writable-kit
+
+**What it is.** A ccy image whose files under a tree a check reads by mode are group- or
+other-writable. teamchat refuses a group- or other-writable `settings.json` at seat start
+(exit 78) and the supervisor refuses such a plugin. The rule finds, in
+`files/var/local/claude-yolo/Dockerfile`: an archive unpacked into the builder's `/out/` (which
+the image copies) not followed in its `RUN` by `chmod -R u=rwX,go=rX <dest>;`, and no
+`find <tree> -perm /022` that fails the build for `/opt/claude-yolo/optional` and
+`/opt/claude-yolo/supervisor-plugins`. The build-time `find` is the check of the built tree
+itself. The rule is `TestTheCCYImageShipsNoWritableKit` in `src-go/qa/toolchain`, run by the Go
+gate; its fixtures are the `CCYKitModeRule` tests beside it.
+
+**Why it exists.** `git archive` writes its entries 0664/0775 and tar run as root keeps them, so
+the pinned teamchat kit reached the image group-writable and every new or restarted teamchat
+seat failed. Found and defended under Defence Before Fix.
+
+**How to fix a finding.** Set the modes after the unpack with the chmod above, and keep the
+`find` gate after every `COPY` into a mode-checked tree. A new such tree is added to
+`ccyModeCheckedTrees` and gated the same way. Never loosen the reader.
+
 ### matrix-client-unlisted
 
 **What it is.** A Matrix desktop client that a play installs and that
