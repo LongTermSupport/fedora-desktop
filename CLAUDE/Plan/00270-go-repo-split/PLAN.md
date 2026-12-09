@@ -238,13 +238,15 @@ Task detail, status notes and the repository-boundary decision are in
     packages from it (go-import-rewrite, each frozen tree skipped). The project rules match an API
     owner at its home in the module (`teamchatHome` in `qa/rules/table.go`, beside `kitHomes`).
     The ccy image's member kit is the pinned release (below, Task 3.3).
-- [ ] 🔄 **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
+- [x] ✅ **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
   signed ([CI.md](CI.md)). The release workflow is on the teamchat repository's `main`
   (`d40455a`, CI green); it signs with an SSH release key, the route of fedora-desktop's
   `release.yml`.
-  - External dependency: the environment `release` and its secret `RELEASE_SIGNING_KEY` on the
-    teamchat repository are made by the team that owns the organisation's release keys, through
-    the coordinator; this plan makes no key and no secret.
+  - The key exists: lts-infra Plan 00219 Tasks 2.2-2.5 (done) made teamchat its own key as the
+    `release` environment secret `RELEASE_SIGNING_KEY` (tag policy `v*`), and the signers file
+    was checked against the vaulted public half (lts-infra `f4da5b85c`). Checked here on
+    2026-12-09: `ssh-keygen -Y verify` (namespace `file`, principal `release`, the repository's
+    `release-signers`) accepts `sha256sums.txt.sig` of teamchat `v0.1.12`.
 - [x] ✅ **Task 3.3**: fedora-desktop consumes it (Q5, settled by agents): `play-teamchat.yml`
   and the member kit install the signed release binaries, with the version and sha256 pinned in
   a reviewed fedora-desktop commit. `teamchat/installplay`'s tests stay here and test the play
@@ -287,14 +289,17 @@ Task detail, status notes and the repository-boundary decision are in
   `go-import-rewrite` takes. The repository requires kit and teamchat. Its freeze rows follow
   the import (the rule in `src-go/extracted-trees.tsv`), with `git diff <source>..` over the
   trees empty in that commit.
-- [ ] 🔄 **Task 4.2**: Release payload (Q6, settled: a release tarball pinned by version and
+- [x] ✅ **Task 4.2**: Release payload (Q6, settled: a release tarball pinned by version and
   sha256): the binaries for both architectures plus a
   `ccy-<version>.tar.gz` of the image sources, bash launcher and plugins, signed and
   checksummed. `CCY_VERSION` becomes the release tag.
-  - The release workflow is on ccy's `main` (`6a4d45c`), with CI green. It runs on a tag push
-    only. The owner has to set its repository secret `RELEASE_SIGNING_KEY` (one owner run of
-    `ccy-release-key.bash`, in this folder). The tagged stages and the dry run wait for the
-    import ([report](subagent-reports/261207-phase4b-ccy.md)).
+  - The release workflow is on ccy's `main`; it runs on a tag push only
+    ([report](subagent-reports/261207-phase4b-ccy.md)). The key exists: ccy has its own
+    dedicated repository secret `RELEASE_SIGNING_KEY` (lts-infra Plan 00219 Tasks 2.2-2.5,
+    signers checked against the vaulted public half, lts-infra `f4da5b85c`), so
+    `ccy-release-key.bash` is no longer needed. Checked here on 2026-12-09 for `v0.1.16`:
+    `ssh-keygen -Y verify` accepts `sha256sums.txt.sig`, and `ccy-0.1.16.tar.gz` matches its
+    sha256 line and holds a `VERSION` file reading `0.1.16`.
   - **The version is the release tag; nothing is bumped per commit** (owner, through the
     coordinator: lts-agentic-ccy issue 98). The per-commit bump gate does not cross
     (`extract.bash` leaves out `ccyversionbase`, `qa-ccy-version-base` and `branchhygiene`).
