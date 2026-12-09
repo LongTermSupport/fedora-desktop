@@ -220,7 +220,7 @@ func (g *gate) judgeShape(ctx context.Context, ref prepush.Ref) (code ExitCode, 
 func (g *gate) refused(errOut *emit.Emitter, ref prepush.Ref, branch, msg string) {
 	errOut.Line("✗ qa-push-gate [" + RuleID + "]: " + ref.RemoteRef + " at " + ref.LocalID[:short] + ": " + msg)
 	errOut.Line("  " + branch + " is protected: it moves only to a commit CI passed on a push. Push the commit")
-	errOut.Line("  to a ci/ branch started at " + branch + "'s tip, wait for CI, then push that same commit to " + branch + ":")
+	errOut.Line("  to a NEW ci/ branch started at " + branch + "'s tip (a ci/ branch that already holds the commit's parent runs no CI for a docs-only follow-up), wait for CI, then push that same commit to " + branch + ":")
 	start := ref.RemoteID
 	if start == prepush.ZeroID {
 		start = "<the line's tip>"
@@ -338,7 +338,9 @@ func (g *gate) ciVerdict(ctx context.Context, repo, sha string) (string, error) 
 		return "", err
 	}
 	if len(runs) == 0 {
-		return "", refuse("no QA run on GitHub for %s among the newest %d runs of %s: CI has not run it on a push of this commit", sha[:short], runsPage*runsPages, QAWorkflow)
+		return "", refuse("no QA run on GitHub for %s among the newest %d runs of %s: CI has not run it on a push of this commit. "+
+			"A docs-only commit pushed on top of a ci/ branch that already ran CI starts no run (the push filter of %s sees only documentation): "+
+			"push the commit to a fresh ci/<topic> branch started at the line's tip, as below", sha[:short], runsPage*runsPages, QAWorkflow, QAWorkflow)
 	}
 	if i := slices.IndexFunc(runs, func(r workflowRun) bool { return r.Status == "completed" && r.Conclusion == "success" }); i >= 0 {
 		return runs[i].HTMLURL, nil

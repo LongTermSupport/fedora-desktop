@@ -16,9 +16,51 @@ const (
 	createCI = "refs/heads/topic " + tip + " refs/heads/ci/topic " + prepush.ZeroID + "\n"
 )
 
-// lineTips makes git answer the protected lines' tips the checkout knows of the remote.
+// lineTips makes git answer the protected lines' tips the checkout knows of the remote, and
+// that the pushed commit is no ancestor of any of them.
 func (r *rig) lineTips(lines string) {
 	r.runner.answers[tipsKey] = proc.Result{Stdout: lines}
+	for _, t := range []string{f44Tip, f43Tip} {
+		r.runner.answers["git merge-base --is-ancestor "+tip+" "+t] = proc.Result{Code: 1}
+	}
+}
+
+// The commit's own push is the second step, valid once the first has made the branch; it is
+// never offered as a flat equal of the first (issue 576).
+func TestTheRefusedPushIsNotOfferedAsTheFirstFix(t *testing.T) {
+	r := newRig(t)
+	r.lineTips(knownTips)
+	if code := r.run(createCI); code != ExitRefused {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	got := r.err.String()
+	refused := "git push origin " + tip + ":refs/heads/ci/topic"
+	i := strings.Index(got, refused)
+	if i < 0 {
+		t.Fatalf("the commit's own push is missing:\n%s", got)
+	}
+	if !strings.Contains(got[:i], "then, only once the branch exists") {
+		t.Errorf("the commit's push is not labelled as the second step:\n%s", got)
+	}
+	if strings.Count(got, refused) != 1 {
+		t.Errorf("the refused push appears more than once:\n%s", got)
+	}
+}
+
+// A push of a commit that was a line's tip earlier is told the line moved on.
+func TestAFormerLineTipIsToldTheLineMoved(t *testing.T) {
+	r := newRig(t)
+	r.lineTips(knownTips)
+	r.runner.answers["git merge-base --is-ancestor "+old+" "+f44Tip] = proc.Result{Code: 0}
+	r.runner.answers["git merge-base --is-ancestor "+old+" "+f43Tip] = proc.Result{Code: 1}
+	stdin := "refs/heads/topic " + old + " refs/heads/ci/topic " + prepush.ZeroID + "\n"
+	if code := r.run(stdin); code != ExitRefused {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	r.says("F44 has moved since "+old[:12], "git fetch origin", "merge origin/F44")
+	if strings.Contains(r.err.String(), "git push origin "+old+":refs/heads/ci/topic") {
+		t.Errorf("the refused push is suggested:\n%s", r.err.String())
+	}
 }
 
 const knownTips = "refs/remotes/origin/F44 " + f44Tip + "\nrefs/remotes/origin/F43 " + f43Tip + "\n"
