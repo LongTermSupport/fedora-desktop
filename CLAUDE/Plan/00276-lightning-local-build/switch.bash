@@ -69,6 +69,10 @@ plan_deploy_leg "close the running Lightning instances" llb_switch_close
 plan_deploy_leg "${llbBranch} is the branch a bare flatpak run starts" llb_switch_make_current
 plan_deploy_leg "open again the Lightning teams closed" llb_reopen_instances
 
+llbOther="lts"
+if [[ "${llbVariant}" == "lts" ]]; then
+    llbOther="upstream"
+fi
 llb_say "" "==> EVERY TEAM'S LIGHTNING NOW RUNS ${llbBranch} (${llbVariant}); app data is shared by both builds" \
-    "    back: CLAUDE/Plan/00276-lightning-local-build/switch.bash $([[ "${llbVariant}" == "lts" ]] && echo upstream || echo lts)"
+    "    back: CLAUDE/Plan/00276-lightning-local-build/switch.bash ${llbOther}"
 plan_finish

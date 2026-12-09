@@ -688,8 +688,10 @@ llb_install_upstream_legs() {
 llb_lts_current() {
     local refs
     refs="$(llb_user_app_refs)" || return 1
-    if ! llb_has_line "${refs}" "${llbAppId}/$(uname -m)/${llbUpstreamBranch}" \
-        || ! llb_has_line "${refs}" "${llbAppId}/$(uname -m)/${llbLtsBranch}"; then
+    if ! llb_has_line "${refs}" "${llbAppId}/$(uname -m)/${llbUpstreamBranch}"; then
+        return 0
+    fi
+    if ! llb_has_line "${refs}" "${llbAppId}/$(uname -m)/${llbLtsBranch}"; then
         return 0
     fi
     llb_make_current "${llbLtsBranch}"
@@ -1263,11 +1265,14 @@ llb_switch_close() {
 # llb_switch_target: llbBranch is installed (the variant's), and its repository commit is read,
 # so the teams are opened again only once they run it.
 llb_switch_target() {
-    local ref
+    local ref script="deploy.bash"
     ref="${llbAppId}/$(uname -m)/${llbBranch}"
+    if [[ "${llbVariant}" == "upstream" ]]; then
+        script="deploy-upstream.bash"
+    fi
     if ! llb_has_line "$(llb_user_app_refs)" "${ref}"; then
         llb_fail "[FAIL] ${ref} is not installed (user). Install it first:" \
-            "       $([[ "${llbVariant}" == "upstream" ]] && echo "CLAUDE/Plan/00276-lightning-local-build/deploy-upstream.bash" || echo "CLAUDE/Plan/00276-lightning-local-build/deploy.bash") (through meta-deploy)"
+            "       CLAUDE/Plan/00276-lightning-local-build/${script} (through meta-deploy)"
         return 1
     fi
     llb_read_repo_commit || return 1
