@@ -459,7 +459,6 @@ var connReadAllowances = []allowance{
 // realClocks are the real side of a clock seam: each is handed its duration by a caller whose
 // tests replace the seam whole, so no test shortens the real one. fn is "func" or "Type.method".
 var realClocks = []allowance{
-	{pkg: "qa/internal/stdinread", fn: "systemClock.Hold", reason: "the real side of stdinread.Clock in the qa module (the twin of internal/stdinread, whose real side is teamchat's system.Hold): the stdin notice and the bound on silence; every test of a wait replaces the clock whole with stdinreadtest's"},
 	{pkg: "qa/internal/qalock", fn: "RealClock.Sleep", reason: "the real side of qalock.Clock, the QA lock's one-second poll; its tests replace the clock whole, and the one that keeps RealClock asserts only that a cancelled context ends it"},
 	{pkg: "internal/tmuxccy", fn: "Tmux.pause", reason: "the real side of Tmux.Sleep, the take-over's wait between client checks; the one test that keeps it runs in a synctest bubble"},
 	{pkg: "internal/ccylaunch", fn: "Front.pause", reason: "the real side of Front.Pause, the build lock's poll; its tests replace Pause"},
@@ -540,7 +539,7 @@ func perPass(run func(*analysis.Pass)) func(*analysis.Pass) (any, error) {
 
 // All is every rule, in the order the driver registers them.
 func All() []*analysis.Analyzer {
-	return []*analysis.Analyzer{SeamExec, SeamCommands, TestClock, HomeAbbrev, TmuxTargets, TmuxCommandWord, WaitDelay, HiddenBindings, PackageTests, RefusalKind, RealTimeBound, EscJoined, DurationOverflow, CommandFailureDropped, SelfErasingClipboard, LivenessWord, LifecycleTurn, KeeperLogBarrier, FakeClockCount, GoroutineEnd, RawConnProbe, LeakcheckOnce, AgentBranch, TransportHome, HostnameRead, ProblemErrorText, TestChown, ListingOrder, TestSpin, TestConnRead, PollPure, FakeRestart, WalkOpen, ZombieExit, ContainerPidsLimit, RowKind, ChildExit, SessionKind, SeatMemberType, RoomDefault, SharedDue, CoordinatorAbsence, IdentityFold, SemgrepTestRunner, SelfChildStderr, UnitNoInstall, SecretScrollback, InboxSocketDir, SubmitUnchecked, ClassWithoutDetail, StartDecision, StdinSeam, ScreenStateCompared, TmuxGoneText, ConversationRecord, FloorByTime, QuestionsItem, LedgerBuilt, DeferAssignLost, SeatHoldUnrecorded, RecordFileByName, WalkEntryType, ForeignStrictParse, SelectorParse, RefusalReasonText, QuestionUnresolved, TempNotExclusive, RootCreateFollowsLink, SeatNumberText, StoreRefusalLost, PendingLossUnsettled, TeamchatRootRead, MemoryAheadOfStore, CheckoutConfigPin, RecordLauncherExec, PinRecordUnconfirmed, GitHarden, CheckoutPathSeam, RootReadBlocks, TrustClassUnproven, MultipartSendUnchecked, TranscriptLauncher, EmptyPageEnd, MessagesLoop, RecordRemovedOffEnd, RepoBoundary, StatErrorDropped, WriterSeamInPlace, InterruptedWait, RequestSetterLogged, CompactWindowFixed, LauncherOutput, DesktopLaunchEnv}
+	return []*analysis.Analyzer{SeamExec, SeamCommands, TestClock, HomeAbbrev, TmuxTargets, TmuxCommandWord, WaitDelay, HiddenBindings, PackageTests, RefusalKind, RealTimeBound, EscJoined, DurationOverflow, CommandFailureDropped, SelfErasingClipboard, LivenessWord, LifecycleTurn, KeeperLogBarrier, FakeClockCount, GoroutineEnd, RawConnProbe, LeakcheckOnce, AgentBranch, TransportHome, HostnameRead, ProblemErrorText, TestChown, ListingOrder, TestSpin, TestConnRead, PollPure, FakeRestart, WalkOpen, ZombieExit, ContainerPidsLimit, RowKind, ChildExit, SessionKind, SeatMemberType, RoomDefault, SharedDue, CoordinatorAbsence, IdentityFold, SemgrepTestRunner, SelfChildStderr, UnitNoInstall, SecretScrollback, InboxSocketDir, SubmitUnchecked, ClassWithoutDetail, StartDecision, StdinSeam, ScreenStateCompared, TmuxGoneText, ConversationRecord, FloorByTime, QuestionsItem, LedgerBuilt, DeferAssignLost, SeatHoldUnrecorded, RecordFileByName, WalkEntryType, ForeignStrictParse, SelectorParse, RefusalReasonText, QuestionUnresolved, TempNotExclusive, RootCreateFollowsLink, SeatNumberText, StoreRefusalLost, PendingLossUnsettled, TeamchatRootRead, MemoryAheadOfStore, CheckoutConfigPin, RecordLauncherExec, PinRecordUnconfirmed, GitHarden, CheckoutPathSeam, RootReadBlocks, TrustClassUnproven, MultipartSendUnchecked, TranscriptLauncher, EmptyPageEnd, MessagesLoop, RecordRemovedOffEnd, RepoBoundary, StatErrorDropped, WriterSeamInPlace, InterruptedWait, RequestSetterLogged, CompactWindowFixed, LauncherOutput, DesktopLaunchEnv, GroupKillSeam}
 }
 
 // repoGroups is each src-go package's group for project_repo_boundary (Plan 00270, INVENTORY.md):
@@ -587,10 +586,7 @@ var repoGroups = []repoUnit{
 	{unit: "cmd/ssh-copy-id-with-key", group: groupStays},
 	{unit: "cmd/ssh-with-key", group: groupStays},
 	{unit: "cmd/stt", group: groupStays},
-	{unit: "cmd/teamchat", group: groupTeamchat},
-	{unit: "cmd/teamchat-admin", group: groupTeamchat},
 	{unit: "cmd/teamchat-lightning", group: groupCcy},
-	{unit: "cmd/teamchat-loadgen", group: groupTeamchat},
 	{unit: "cmd/tls-trust-check", group: groupStays},
 	{unit: "cmd/update-only", group: groupStays},
 	{unit: "cmd/vault-list", group: groupStays},
@@ -668,9 +664,8 @@ var repoGroups = []repoUnit{
 	{unit: "internal/setuprclone", group: groupStays},
 	{unit: "internal/sshkey", group: groupStays},
 	{unit: "internal/stt", group: groupStays},
+	{unit: "internal/installplay", group: groupStays},
 	{unit: "internal/sysupdate", group: groupStays},
-	{unit: "internal/teamchat", group: groupTeamchat},
-	{unit: "internal/teamchat/installplay", group: groupStays},
 	{unit: "internal/teams", group: groupCcy},
 	{unit: "internal/tlstrust", group: groupStays},
 	{unit: "internal/tmuxccy", group: groupCcy},
@@ -685,58 +680,20 @@ var repoGroups = []repoUnit{
 	{unit: "internal/wsitoken", group: groupStays},
 }
 
-// teamchatAPI is teamchat's published API (Plan 00270 Task 1.3, INVENTORY.md): the teamchat
-// packages a package of another group may import. Each says so in its package doc. The rest of
-// teamchat is internal to its repository once split.
-var teamchatAPI = []string{
-	"internal/teamchat/declare",
-	"internal/teamchat/declare/hostvars",
-	"internal/teamchat/duty",
-	"internal/teamchat/element",
-	"internal/teamchat/host/lxc/guestfacts",
-	"internal/teamchat/host/lxc/lxcset",
-	"internal/teamchat/host/lxc/lxcstate",
-	"internal/teamchat/matrix",
-	"internal/teamchat/member/cli",
-	"internal/teamchat/member/client",
-	"internal/teamchat/member/placeissued",
-	"internal/teamchat/member/state",
-	"internal/teamchat/paths",
-	"internal/teamchat/pinnote",
-	"internal/teamchat/proto",
-	"internal/teamchat/seat",
-	"internal/teamchat/seatchoice",
-	"internal/teamchat/state",
-	"internal/teamchat/staterefusal",
-	"internal/teamchat/status",
-	"internal/teamchat/sweep",
-	"internal/teamchat/transcript",
-	"internal/teamchat/tripwire",
-	"internal/teamchat/unitfiles",
-}
+// teamchatAPI is teamchat's published API (Plan 00270 Task 1.3): empty here, because the tree is
+// deleted and teamchat is a module this one imports (Task 3.1). The rule keeps its shape for the
+// fixtures that name a teamchat tree.
+var teamchatAPI = []string{}
 
 // The tasks of Plan 00270 that cut the known edges below.
 const (
 	taskV1 = "Plan 00270 Task 1.5: ccy-teams' and lightning's v1 reads are cut"
-	// taskHelpTables is the help detector split into one table per repository.
-	taskHelpTables = "Plan 00270 Task 1.2: the help detector holds one table per repository"
-	// taskGuards is a fedora-desktop guard that reads teamchat's internals.
-	taskGuards = "Plan 00270 Task 1.2: the checkout guard reads teamchat through its API or moves to teamchat"
-	// taskPlayTest is installplay testing the play against the pinned teamchat release.
-	taskPlayTest = "Plan 00270 Task 3.3: installplay tests the play against the pinned release"
 )
 
 // repoBoundaryEdges is project_repo_boundary's ratchet: the imports against the repository order
 // found when the rule was written, each until the task named cuts it. A row is removed with its
 // edge (the rule's test fails a row whose edge is gone) and never added.
 var repoBoundaryEdges = []repoEdge{
-	{from: "internal/checkoutguards", to: "internal/teamchat/host/lxc/unit", task: taskGuards},
-	{from: "internal/checkoutguards", to: "internal/teamchat/v1names", task: taskGuards},
-	{from: "internal/helpcheck", to: "internal/teamchat/admin", task: taskHelpTables},
-	{from: "internal/helpcheck", to: "internal/teamchat/loadgen", task: taskHelpTables},
-	{from: "internal/teamchat/installplay", to: "internal/teamchat/host", task: taskPlayTest},
-	{from: "internal/teamchat/installplay", to: "internal/teamchat/host/lxc", task: taskPlayTest},
-	{from: "internal/teamchat/installplay", to: "internal/teamchat/member/kit", task: taskPlayTest},
 	{from: "internal/lightning", to: "internal/bus/pycompat", task: taskV1},
 	{from: "internal/lightning", to: "internal/bus/seat", task: taskV1},
 	{from: "internal/teams", to: "internal/declare", task: taskV1},

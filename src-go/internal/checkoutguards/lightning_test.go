@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/v1names"
 	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 	"github.com/LongTermSupport/lts-agentic-teamchat/unitfiles"
 )
@@ -42,8 +41,8 @@ func TestLightningV2NamesEscapeTheV1RemovalFamily(t *testing.T) {
 		}
 	}
 	for _, f := range unitfiles.UserUnits() {
-		// The six v1 paths every unit lists as inaccessible are v1's names by design (v1names).
-		if strings.Contains(strings.ReplaceAll(f.Text, v1names.InaccessiblePaths, ""), family) {
+		// The six v1 paths every unit lists as inaccessible are v1's names by design (unitfiles.InaccessiblePaths).
+		if strings.Contains(strings.ReplaceAll(f.Text, unitfiles.InaccessiblePaths, ""), family) {
 			t.Errorf("%s names the removal family %q", f.Name, family)
 		}
 		if !strings.HasPrefix(f.Name, paths.Product+"-") {

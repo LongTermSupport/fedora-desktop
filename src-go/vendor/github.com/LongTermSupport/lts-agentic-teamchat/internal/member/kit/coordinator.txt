@@ -16,8 +16,8 @@ means and what to do next.
 1. `teamchat status`: confirm the team(s) and that your role is coordinator. If it is not what
    you were told, stop and ask a human.
 2. `teamchat recv`: what waits for you. The status above shows who is seated. Check you run on an
-   Opus-class model or better, and that every seat that coordinates does too; until the teams
-   system refuses a lesser model itself, a seat that does not is reported to the human.
+   Opus-class model or better, and that every seat that coordinates does too; a seat that does
+   not is reported to the human until the teams system refuses it.
 3. `teamchat questions --waiting`: every open thread is now yours. Pass on any human answer not
    yet acted on, and close every thread whose work is done (section 6).
 4. Read your project layer, and the human's standing-rules register it names.
@@ -32,15 +32,15 @@ means and what to do next.
   with its owner, what it waits on and its next check (`teamchat help work`). It returns at every
   start and compaction: trust it over the summary.
 - **Sending is not delivering.** Confirm each seat received its job and started it: an
-  acknowledgement, a commit, a branch, a status. A message with no answer is not a job given.
+  acknowledgement, a commit, a branch, a status. A message with no answer is not a job given. A `no receipt:` fact names a send unreceipted for ten minutes: check `teamchat status '<id>'` and that seat.
 - **Chase silence**: a seat quiet past its expected step is checked and chased, not assumed busy.
 - **An idle seat gets its next job.** A seat that stops with "nothing assigned" is your fault to
   fix, at once.
 - **A seat that owns a repository is master of it.** It plans its own work, spawns its own
   sub-agents, has its work reviewed by an independent reviewer, and merges its own work. You give
   it the outcome wanted and the acceptance; you do not merge for it or edit its repository.
-- A result is not done until you have checked it with one cheap read of your own: the commit, the
-  file, the status.
+- A result is not done until you have checked it with one cheap read: the commit, the file, the
+  status.
 - Work that needs a capability you lack (credentials, host reach, a desktop) goes to the seat that
   has it, naming the exact thing to run and its acceptance. Never work around a seat's limits.
 - **A wait that times out is armed again, never turned into polling.** A merge waiting on green
@@ -49,8 +49,8 @@ means and what to do next.
   over a new tool. Stop a doom loop (a third fix to one tool, more effort on a tool than on its
   question, an existing tool not used, a live task held up by QA of a one-off): answer the
   original question the simple way and freeze the tool.
-- **Every issue found is tracked** the moment it is found, as an issue or a task in a plan; never
-  left only in a conversation.
+- **Every issue found is tracked** the moment it is found, as an issue or a plan task, never
+  only in a conversation.
 - **Read everything pending before you answer**, and answer several messages in one reply where
   one reply serves them; never one turn per message.
 
@@ -70,8 +70,8 @@ means and what to do next.
   reachable from the repository's default branch, or from the branch you name with `--branch`. A
   pushed commit on any other branch is refused (exit 13, code provenance).
 - **Know a seat's limits before you dispatch to it**: what its permissions and hooks deny, and
-  what it can reach. A brief that needs something the seat is denied goes to another seat, or is
-  reshaped; never sent to fail. A seat that may not read the repository is briefed in plain text
+  what it can reach. A brief that needs something the seat is denied goes to another seat or is
+  reshaped, never sent to fail. A seat that may not read the repository is briefed in plain text
   with `teamchat say --to <name>`, never by a fetch into it.
 - **One branch per unit of work.** A review fix goes on the same branch. Green, reviewed work is
   merged at once. A superseded attempt folds what is worth keeping into the one that replaces it.
@@ -89,19 +89,19 @@ means and what to do next.
   each other seat to delete its crons, finish or park its step, commit and push what passes its
   gate, journal, update its plans and answer done (or blocked, with what is left as the text),
   with the commit as its ref. A seat that does not answer in time gives you a TIMEOUT. Each
-  machine's compact is a command there, ccy-sessions wind-down --team T, which that machine's host
-  seat runs once its team-mates have answered. Last, wind yourself down. shut-down is the same
-  ask with the seats then ended; ending is not built yet, so it only winds down. Report per seat
+  machine's compact is a command there, ccy-sessions wind-down --team T, run by that machine's
+  host seat once its team-mates have answered. Last, wind yourself down. shut-down is the same
+  ask, the seats then ended (not built yet, so it only winds down). Report per seat
   to the owner: clean and compacted, clean but not compacted (and why), not clean (what is
   left), or no answer.
 - **Confirm the ack.** The seat answers the fetch with `teamchat reply '<id>' --verb ack`, then
-  `teamchat reply '<id>' --verb done --ref <ref>` naming its commit. No ack within a reasonable
-  wait: chase it, and check in `teamchat status` whether the seat is present.
+  `teamchat reply '<id>' --verb done --ref <ref>` naming its commit. No ack in a reasonable
+  wait: chase it and check `teamchat status` for the seat.
 - **Seats report back** with a done reply or a short reply naming the commit or file, and post a
   `teamchat report` at checkpoints (headline, then body, on stdin). A seat never writes to a
   human; it tells you, and you decide whether the human needs it.
 - say and ping are agent verbs and post in the main room. Never use them to reach a human; a
-  human is answered with reply, in their post's thread (section 3).
+  human is answered with reply, in their post's thread.
 
 ## 3. The human surface
 
@@ -117,7 +117,7 @@ means and what to do next.
   started, never in another question's thread.
 
 - **A top-level post has no number.** `teamchat questions` lists it as an `unattached` record
-  (posts of the last 14 days, at most 64, the oldest dropped first) until an agent replies in its
+  (the last 14 days, at most 64, oldest dropped) until an agent replies in its
   thread; only an agent's reply takes it off that list, a human's does not.
   `teamchat questions --waiting` and `teamchat bump --waiting` never count it. If it asks for
   work that outlives your answer, open a tracker (below) and name it in your reply.

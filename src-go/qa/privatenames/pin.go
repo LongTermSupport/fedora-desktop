@@ -16,7 +16,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/stdinread"
+	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
 )
 
 // PinnedHeader opens the pinned list `pin` writes. A list without it was written by hand, and

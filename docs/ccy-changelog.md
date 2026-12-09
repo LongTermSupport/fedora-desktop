@@ -17,6 +17,17 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.2 — container 2.84.713
+
+- **A Lightning team's diagnostics default on again** (#604). src-go moves to
+  `lts-agentic-teamchat` v0.1.11, whose declaration reader reads a Lightning team with no
+  `lightning_diagnostics` key as on; a test through the vendored reader holds that. The image's
+  member-kit pin (`teamchat-release.pin`) is unchanged.
+- **src-go no longer holds the teamchat tree** (Plan 00270 Task 3.1). `internal/teamchat` and
+  the `teamchat`, `teamchat-admin` and `teamchat-loadgen` commands are deleted; the ccy image
+  builds `teamchat` from the pinned teamchat release, and src-go builds on the teamchat module's
+  published packages. The install play's tests live in `internal/installplay`.
+
 ## 3.125.1 — container 2.84.712
 
 - **src-go builds on lts-agentic-go-kit v0.4.0** (Plan 00270 Phase 5): the kit's `systemd.StateUp`

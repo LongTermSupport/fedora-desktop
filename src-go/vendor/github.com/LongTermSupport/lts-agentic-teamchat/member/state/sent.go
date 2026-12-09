@@ -16,15 +16,18 @@ const (
 
 // Sent is one addressee To of item ID this member sent at AtMS (Plan 00267 C5): the latest
 // receipt its addressee posted, State "" while none was heard, with its reason and time, and
-// whether the session has read it (`teamchat status`, or a delivery's status section).
+// whether the session has read it (`teamchat status`, or a delivery's status section). WarnedMS
+// is when the sender was warned that no receipt came, 0 until it was; a row is warned once, and a
+// later receipt leaves the stamp as it was.
 type Sent struct {
-	ID      string `json:"id"`
-	To      string `json:"to"`
-	AtMS    int64  `json:"at_ms"`
-	State   string `json:"state"`
-	Reason  string `json:"reason"`
-	StateMS int64  `json:"state_ms"`
-	Fetched bool   `json:"fetched"`
+	ID       string `json:"id"`
+	To       string `json:"to"`
+	AtMS     int64  `json:"at_ms"`
+	State    string `json:"state"`
+	Reason   string `json:"reason"`
+	StateMS  int64  `json:"state_ms"`
+	Fetched  bool   `json:"fetched"`
+	WarnedMS int64  `json:"warned_ms,omitempty"`
 }
 
 // Heard is a receipt this member read in the reports room: item Of's addressee From reached
@@ -131,6 +134,17 @@ func (s *Store) Hear(h Heard) bool {
 	return true
 }
 
+// MarkWarned stamps atMS on the row of item id and addressee to when it is still open and not yet
+// warned; whether it did.
+func (s *Store) MarkWarned(id, to string, atMS int64) bool {
+	i := slices.IndexFunc(s.Sent, func(r Sent) bool { return r.ID == id && r.To == to })
+	if i < 0 || !s.Sent[i].Open() || s.Sent[i].WarnedMS != 0 {
+		return false
+	}
+	s.Sent[i].WarnedMS = atMS
+	return true
+}
+
 // MarkFetched marks every row of item id that holds a receipt fetched; whether any changed.
 func (s *Store) MarkFetched(id string) bool {
 	changed := false
@@ -194,7 +208,8 @@ func (s *Store) checkSent(c *rules, server string) {
 	for i, r := range s.Sent {
 		none := r.State == "" && r.Reason == "" && r.StateMS == 0 && !r.Fetched
 		heard := r.State != "" && owedReason(r.State, r.Reason) && validMS(r.StateMS)
-		c.need(proto.ValidEventID(r.ID) && validUser(r.To, server) && validMS(r.AtMS) && (none || heard), "a sent entry is not well formed")
+		warned := r.WarnedMS == 0 || validMS(r.WarnedMS) && r.WarnedMS >= r.AtMS
+		c.need(proto.ValidEventID(r.ID) && validUser(r.To, server) && validMS(r.AtMS) && (none || heard) && warned, "a sent entry is not well formed")
 		c.need(!slices.ContainsFunc(s.Sent[:i], func(x Sent) bool { return x.ID == r.ID && x.To == r.To }), "the sent list holds an addressee of an item twice")
 	}
 }

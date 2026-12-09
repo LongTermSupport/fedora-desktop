@@ -48,7 +48,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/prepush"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/stdinread"
+	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
 )
 
 // ExitCode is the gate's status: git refuses the push on any but ExitOK.

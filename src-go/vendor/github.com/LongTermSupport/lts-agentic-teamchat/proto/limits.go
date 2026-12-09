@@ -19,6 +19,16 @@ type Limits struct {
 	HumanMaxAgeS        int64
 	ReportPerHour       int64
 	DeliverPerSender    int64
+	ReceiptWarnS        int64
+	// The coalesce windows of a delivery (Plan 00008): an agent burst settles CoalesceQuietS after
+	// its last item, at most CoalesceCeilingS after its first; a human's posts settle HumanSettleS
+	// after the last, at most HumanCeilingS after the first, and TypingCapS bounds how long a
+	// human's typing holds them.
+	HumanSettleS     int64
+	HumanCeilingS    int64
+	TypingCapS       int64
+	CoalesceQuietS   int64
+	CoalesceCeilingS int64
 }
 
 // limitKey is one row of A 11.1: its wire key, default, bounds and field.
@@ -38,6 +48,12 @@ var limitKeys = []limitKey{
 	{"human_max_age_s", 86400, 3600, 604800, func(l *Limits) *int64 { return &l.HumanMaxAgeS }},
 	{"report_per_hour", 6, 1, 60, func(l *Limits) *int64 { return &l.ReportPerHour }},
 	{"deliver_per_sender", 10, 1, 60, func(l *Limits) *int64 { return &l.DeliverPerSender }},
+	{"receipt_warn_s", 600, 60, 86400, func(l *Limits) *int64 { return &l.ReceiptWarnS }},
+	{"human_settle_s", 3, 1, 60, func(l *Limits) *int64 { return &l.HumanSettleS }},
+	{"human_ceiling_s", 10, 3, 300, func(l *Limits) *int64 { return &l.HumanCeilingS }},
+	{"typing_cap_s", 60, 10, 600, func(l *Limits) *int64 { return &l.TypingCapS }},
+	{"coalesce_quiet_s", 2, 1, 60, func(l *Limits) *int64 { return &l.CoalesceQuietS }},
+	{"coalesce_ceiling_s", 10, 2, 300, func(l *Limits) *int64 { return &l.CoalesceCeilingS }},
 }
 
 // DefaultLimits are A 11.1's defaults.

@@ -227,6 +227,7 @@ func (w *Watcher) tripwire(ctx context.Context, p process, in *instance, logPath
 	if err := w.keepLimits(ctx, unit, dir, tw); err != nil {
 		return err
 	}
+	in.armed = &armedScope{logPath: logPath, tw: tw}
 	r, over, err := w.tripped(dir, tw)
 	if err != nil || !over {
 		return err

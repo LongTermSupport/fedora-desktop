@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/lts-agentic-teamchat/declare"
+	teamroles "github.com/LongTermSupport/lts-agentic-teamchat/internal/roles"
 	"github.com/LongTermSupport/lts-agentic-teamchat/internal/rooms"
 	"github.com/LongTermSupport/lts-agentic-teamchat/matrix"
 	"github.com/LongTermSupport/lts-agentic-teamchat/proto"
@@ -442,10 +443,7 @@ func DeriveRoster(f RosterFile, team declare.Team) (proto.Roster, error) {
 		if m.State != MemberEnrolled && m.State != MemberParked {
 			continue
 		}
-		role := proto.RoleWorker
-		if handle == f.Coordinator {
-			role = proto.RoleCoordinator
-		}
+		role := teamroles.ForSeat(handle == f.Coordinator)
 		r.Members[proto.UserID(handle, server)] = proto.RosterMember{Role: role, HumanText: m.HumanText, Parked: m.State == MemberParked}
 	}
 	check := r

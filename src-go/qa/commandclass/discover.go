@@ -182,8 +182,10 @@ func (w *walker) task(n *yaml.Node, vars map[string]string, items []item) (map[s
 			items = loopItems(l)
 		}
 	}
-	if d, ok := keys["go_command_dest"]; ok && d.Kind == yaml.ScalarNode {
-		w.install(d.Value, d.Line, vars, items)
+	for _, key := range destParameters {
+		if d, ok := keys[key]; ok && d.Kind == yaml.ScalarNode {
+			w.install(d.Value, d.Line, vars, items)
+		}
 	}
 	for key, v := range keys {
 		w.module(strings.TrimPrefix(key, "ansible.builtin."), v, vars, items)
@@ -263,11 +265,23 @@ var (
 	homeRef = regexp.MustCompile(`^(?:/home/\{\{\s*user_login\s*\}\}|\{\{\s*(?:user_home|ansible_env\.HOME|ansible_user_dir|real_user_home\.stdout|ansible_facts\['getent_passwd'\]\[user_login\]\[4\])\s*\}\})/`)
 )
 
-// parameter is a shared task file's own dest: the caller's go_command_dest, found where it is set.
-const parameter = "{{ go_command_dest }}"
+// destParameters are the keys a caller of a shared install task sets its dest in: the Go build
+// task's go_command_dest and the ccy release task's ccy_command_dest.
+var destParameters = []string{"go_command_dest", "ccy_command_dest"}
+
+// isParameter reports whether dest is a shared task file's own dest: the caller's parameter,
+// found where it is set.
+func isParameter(dest string) bool {
+	for _, key := range destParameters {
+		if strings.TrimSpace(dest) == "{{ "+key+" }}" {
+			return true
+		}
+	}
+	return false
+}
 
 func (w *walker) install(dest string, line int, vars map[string]string, items []item) {
-	if dest == "" || strings.TrimSpace(dest) == parameter {
+	if dest == "" || isParameter(dest) {
 		return
 	}
 	dest = expand(dest, vars)

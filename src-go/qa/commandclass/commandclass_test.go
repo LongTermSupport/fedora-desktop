@@ -51,6 +51,11 @@ const play = `- hosts: desktop
       vars:
         go_command_name: ccy-token-usable
         go_command_dest: "/home/{{ user_login }}/.local/bin/ccy-token-usable"
+    - name: Install a release command
+      ansible.builtin.import_tasks: ../../tasks/ccy-release-command.yml
+      vars:
+        ccy_command_name: ccy-release-tool
+        ccy_command_dest: "/home/{{ user_login }}/.local/bin/ccy-release-tool"
     - name: Copy helpers
       ansible.builtin.copy:
         src: "{{ item }}"
@@ -104,6 +109,13 @@ const sharedTask = `- name: Install it
     dest: "{{ go_command_dest }}"
 `
 
+// releaseTask is the shared release-command task, whose own dest is its caller's ccy_command_dest.
+const releaseTask = `- name: Install it
+  ansible.builtin.copy:
+    src: "{{ scratch }}"
+    dest: "{{ ccy_command_dest }}"
+`
+
 const dockerfile = `FROM x
 RUN tar -xzf /tmp/fzf.tar.gz -C /usr/local/bin fzf \
     && install -m 0755 /tmp/yq /usr/bin/yq
@@ -122,6 +134,7 @@ func repoFS() fstest.MapFS {
 	return fstest.MapFS{
 		"playbooks/imports/play-x.yml":           {Data: []byte(play)},
 		"tasks/build-go-command.yml":             {Data: []byte(sharedTask)},
+		"tasks/ccy-release-command.yml":          {Data: []byte(releaseTask)},
 		"files/var/local/claude-yolo/Dockerfile": {Data: []byte(dockerfile)},
 		"playbooks/imports/README.md":            {Data: []byte("not yaml: [")},
 	}
@@ -151,6 +164,7 @@ func TestDiscoverFindsEveryRouteOntoPath(t *testing.T) {
 		"image:/usr/local/bin/fzf",
 		"image:/usr/local/bin/wl-paste",
 		"{{ kit_dir.path }}/tool",
+		"~/.local/bin/ccy-release-tool",
 		"~/.local/bin/ccy-token-usable",
 		"~/.local/bin/lan-scan",
 		"~/.local/bin/qnap-finder",
@@ -246,6 +260,9 @@ func TestMainIsRedOnAnUnprefixedMachineCommandAndGreenOnceRenamed(t *testing.T) 
 	if code != ExitOK || !strings.Contains(out, "COMMAND-CLASS-OK") || !strings.Contains(out, "COVERAGE: 1 of 1") {
 		t.Fatalf("green: exit %d\n%s%s", code, out, errText)
 	}
+	if !strings.Contains(out, "package-manager installs (npm, pip, pipx) are not read") {
+		t.Errorf("the COVERAGE line must say what the gate does not read:\n%s", out)
+	}
 }
 
 func TestMainUsage(t *testing.T) {
@@ -260,6 +277,35 @@ func TestMainUsage(t *testing.T) {
 	code, out, errText = runIn(t, t.TempDir())
 	if code != ExitCannotRun || !strings.Contains(errText, TablePath) {
 		t.Fatalf("no table: %d %s %s", code, out, errText)
+	}
+}
+
+// The gate is blocking, so the real tree must be green, and the same tree with one unprefixed
+// MACHINE install added (its row declared, as a new command takes) must be red on that one.
+func TestTheRepositoryIsGreenAndOneUnprefixedMachineInstallTurnsItRed(t *testing.T) {
+	repo := filepath.Join("..", "..", "..")
+	body, err := os.ReadFile(filepath.Join(repo, TablePath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := Parse(string(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	installs, err := Discover(os.DirFS(repo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := Check(rows, installs); len(res.Findings) != 0 {
+		t.Fatalf("the repository is red:\n%s", strings.Join(res.Findings, "\n"))
+	}
+	added, err := Parse(string(body) + "~/.local/bin/fd-added-helper\tMACHINE\tfd\t-\t-\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := Check(added, append(installs, Install{Path: "~/.local/bin/fd-added-helper", Source: "playbooks/imports/play-added.yml:1"}))
+	if len(res.Findings) != 1 || !strings.Contains(res.Findings[0], "~/.local/bin/fd-added-helper: a MACHINE command on PATH without the _fd- prefix") {
+		t.Fatalf("the added install read as:\n%s", strings.Join(res.Findings, "\n"))
 	}
 }
 

@@ -154,7 +154,7 @@ if [ "${#LIB_COMMANDS[@]}" -eq 0 ]; then
 fi
 INSTALLED_NAMES=" "
 for entry in "${LIB_COMMANDS[@]}"; do
-    if ! grep -qF "ccy_command_dest: \"/home/{{ user_login }}/.local/bin/{{ ccy_release.ccy_lib_commands['${entry%% *}'] }}\"" "$CLAUDE_PLAY"; then
+    if ! grep -qF "ccy_command_dest: \"/home/{{ user_login }}/.local/bin/${entry##* }\"" "$CLAUDE_PLAY"; then
         echo "FAIL: $CLAUDE_PLAY does not install ${entry%% *} under its ccy_lib_commands name" >&2
         exit 1
     fi

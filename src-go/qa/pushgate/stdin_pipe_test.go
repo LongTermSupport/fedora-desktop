@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/stdinread"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/stdinread/stdinreadtest"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
+	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
 )
 
 // Issue 260: the gate run by hand with an open pipe nothing writes to (an agent's shell's stdin
@@ -25,7 +25,7 @@ func TestTheGateOnAnOpenPipeIsBounded(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	c := stdinreadtest.NewClock()
+	c := clock.NewFake(0, 0)
 	done := make(chan ExitCode, 1)
 	go func() {
 		done <- Main(context.Background(), []string{"origin", r.url}, Env{
@@ -35,11 +35,14 @@ func TestTheGateOnAnOpenPipeIsBounded(t *testing.T) {
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if err := c.Await(ctx, stdinread.NoticeAfter); err != nil {
+	if err := c.AwaitDue(ctx, stdinread.NoticeAfter); err != nil {
 		t.Fatal(err)
 	}
-	c.Fire(stdinread.NoticeAfter)
-	c.Fire(stdinread.PipedGiveUp)
+	c.Advance(stdinread.NoticeAfter)
+	if err := c.AwaitDue(ctx, stdinread.PipedGiveUp-stdinread.NoticeAfter); err != nil {
+		t.Fatal(err)
+	}
+	c.Advance(stdinread.PipedGiveUp - stdinread.NoticeAfter)
 	if code := <-done; code != ExitCannotRun {
 		t.Fatalf("exit %d: %s", code, r.text())
 	}
