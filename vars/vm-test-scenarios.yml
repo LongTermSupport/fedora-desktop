@@ -135,7 +135,7 @@ vm_test_scenarios:
   desktop-fresh-install:
     base: desktop
     description: the repo's own installer shape (netinst + Workstation liveimg, btrfs under LUKS) plus desktop provisioning run inside the autologin GNOME session
-    planned: 16   # = PLANNED in files/home/.local/share/vmtest/guest-acceptance-desktop.bash
+    planned: 17   # = PLANNED in files/home/.local/share/vmtest/guest-acceptance-desktop.bash
     max_skipped: 0
     # Wayland cannot reload the shell, so the extensions this run installs are
     # unknown to the live shell until a new session. Judged after the reboot
