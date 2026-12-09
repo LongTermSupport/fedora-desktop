@@ -275,6 +275,9 @@ func (s *session) applyAlso(ctx context.Context, rel string, deleted bool) error
 			return err
 		}
 		if match && (r.tree == "" || !s.trees.byName(r.tree).excludes(rel)) {
+			if !deleted && r.m.contentBased() {
+				s.kinds[r.m.kind]++
+			}
 			if err := s.apply(ctx, r, rel, deleted); err != nil {
 				return err
 			}

@@ -19,7 +19,7 @@
 # match
 #   comma-separated globs with bash `case` semantics: a star matches any run of characters
 #   including a slash, so *.bash matches at any depth. Or a predicate: @py (.py or a Python
-#   shebang), @pytemplate (a .j2 with a Python shebang), @sh (.sh/.bash or a shell shebang),
+#   shebang), @pytemplate (a .j2 with a Python shebang), @sh (.sh/.bash or a shell shebang; @sh:<glob> only under that glob),
 #   @listed:<file> (a path that begins a line of that file; the file is read relative to the scripts directory).
 # checks
 #   comma-separated check ids, - for none, or @yaml (a first row only): the playbook / task /
@@ -441,6 +441,9 @@ first	*.yml,*.yaml	@yaml	tree:shell
 first	*.j2	-	-
 first	@py	ruff,unit-tests,ready-wait-files,stt-rules-files,hook-handler-rules-files,walk-open-files,stdin-wait-files	covered,tree:python
 first	@sh	bash-syntax,shellcheck,shell-directives,semgrep,ready-wait-files	covered,tree:shell
+# A shell script under src-go/ (a testdata stand-in) is ended by the src-go row above, which
+# routes it to go only; this row gives it the shell checks too (issue 585).
+also	@sh:src-go/*	bash-syntax,shellcheck,shell-directives,semgrep,ready-wait-files	covered,tree:shell
 # An extensionless shell tool is only known to be shell after classification.
 post	any:@sh	bash-limits	-
 post	any:@sh,any:@py	toolchain	-
