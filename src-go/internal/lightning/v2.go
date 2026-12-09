@@ -84,7 +84,7 @@ func (a App) v2Verb(verb string) (term.ExitCode, bool) {
 	switch verb {
 	case verbUnit:
 		return a.unit(), true
-	case verbClose, verbReopen:
+	case verbClose, verbReopen, verbRestart, verbSkew:
 		return a.restart(verb), true
 	}
 	return 0, false
@@ -93,16 +93,18 @@ func (a App) v2Verb(verb string) (term.ExitCode, bool) {
 // verbUnit is the v2 verb `unit <name>`.
 const verbUnit = "unit"
 
-// V2HelpVerbs is each verb teamchat-lightning takes: HelpVerbs, unit, close and reopen.
+// V2HelpVerbs is each verb teamchat-lightning takes: HelpVerbs, unit, close, reopen, restart and skew.
 func V2HelpVerbs() [][]string {
-	return append(HelpVerbs(), []string{verbUnit}, []string{verbClose}, []string{verbReopen})
+	return append(HelpVerbs(), []string{verbUnit}, []string{verbClose}, []string{verbReopen},
+		[]string{verbRestart}, []string{verbSkew})
 }
 
 func (a App) usage() string {
 	if a.V2 != nil {
 		return strings.ReplaceAll(usage, v1Family+"-lightning", CommandName) + "; or " + CommandName + " " + verbUnit + " <name>" +
-			"; or " + CommandName + " " + verbClose + "|" + verbReopen + " --record <absolute file>" +
-			"; " + verbReopen + " also takes " + flagCommit + " <repository commit>"
+			"; or " + CommandName + " " + verbClose + "|" + verbReopen + "|" + verbRestart + " --record <absolute file>" +
+			"; " + verbReopen + " also takes " + flagCommit + " <repository commit>, " + verbRestart + " needs it" +
+			"; or " + CommandName + " " + verbSkew + " " + flagCommit + " <repository commit>"
 	}
 	return usage
 }
