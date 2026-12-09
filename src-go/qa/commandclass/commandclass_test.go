@@ -246,6 +246,9 @@ func TestMainIsRedOnAnUnprefixedMachineCommandAndGreenOnceRenamed(t *testing.T) 
 	if code != ExitOK || !strings.Contains(out, "COMMAND-CLASS-OK") || !strings.Contains(out, "COVERAGE: 1 of 1") {
 		t.Fatalf("green: exit %d\n%s%s", code, out, errText)
 	}
+	if !strings.Contains(out, "package-manager installs (npm, pip, pipx) are not read") {
+		t.Errorf("the COVERAGE line must say what the gate does not read:\n%s", out)
+	}
 }
 
 func TestMainUsage(t *testing.T) {
@@ -260,6 +263,35 @@ func TestMainUsage(t *testing.T) {
 	code, out, errText = runIn(t, t.TempDir())
 	if code != ExitCannotRun || !strings.Contains(errText, TablePath) {
 		t.Fatalf("no table: %d %s %s", code, out, errText)
+	}
+}
+
+// The gate is blocking, so the real tree must be green, and the same tree with one unprefixed
+// MACHINE install added (its row declared, as a new command takes) must be red on that one.
+func TestTheRepositoryIsGreenAndOneUnprefixedMachineInstallTurnsItRed(t *testing.T) {
+	repo := filepath.Join("..", "..", "..")
+	body, err := os.ReadFile(filepath.Join(repo, TablePath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := Parse(string(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	installs, err := Discover(os.DirFS(repo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := Check(rows, installs); len(res.Findings) != 0 {
+		t.Fatalf("the repository is red:\n%s", strings.Join(res.Findings, "\n"))
+	}
+	added, err := Parse(string(body) + "~/.local/bin/fd-added-helper\tMACHINE\tfd\t-\t-\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := Check(added, append(installs, Install{Path: "~/.local/bin/fd-added-helper", Source: "playbooks/imports/play-added.yml:1"}))
+	if len(res.Findings) != 1 || !strings.Contains(res.Findings[0], "~/.local/bin/fd-added-helper: a MACHINE command on PATH without the _fd- prefix") {
+		t.Fatalf("the added install read as:\n%s", strings.Join(res.Findings, "\n"))
 	}
 }
 

@@ -74,6 +74,7 @@ const (
 	msgWaitTimedOut exits.Template = "nothing arrived before wait's deadline"
 	msgStatusBoth   exits.Template = "status takes a send's <event-id> or --all-open, not both; teamchat help status shows its forms"
 	msgSendCut      exits.Template = "the link stopped after it took this send, which may already be made, and is then posted when the link is back; run status (outbox and queued) before sending again"
+	msgSendBusy     exits.Template = "the link took this send but did not answer in time (busy, or the machine is loaded); it may already be posted: run status (outbox and queued), or history, before sending again"
 )
 
 // deps are what a request waits on and connects through.
@@ -302,9 +303,17 @@ func (c conn) serve(req wire.Request, wait time.Duration) term.ExitCode {
 		if !o.gone {
 			return o.code
 		}
-		answer := c.noLink()
-		if o.sent && answer.Code == exits.CodeNoLink && isSend(req.Op) {
-			answer = exits.New(exits.CodeNoLink, c.team, msgSendCut)
+		down := ReadDown(c.run)
+		answer := down.Error(c.team, c.clock.Boot())
+		if o.sent && isSend(req.Op) {
+			switch {
+			case down.State == DownBusy:
+				// The link is up and took the send but did not answer it in time: a wait, never the
+				// exit that tells an agent to stop using teamchat (issue 107).
+				answer = exits.New(exits.CodeUnreachable, c.team, msgSendBusy)
+			case answer.Code == exits.CodeNoLink:
+				answer = exits.New(exits.CodeNoLink, c.team, msgSendCut)
+			}
 		}
 		if wait == 0 || o.copied || answer.Code == exits.CodeLinkFailed {
 			return exits.Write(c.stderr, answer)

@@ -1046,13 +1046,15 @@ type fakeWatch struct {
 	steps  []func()
 	waits  int
 	cancel context.CancelFunc
+	// step is how far the clock moves at each wait: watch.Interval unless a test sets it.
+	step time.Duration
 }
 
 func newFakeWatch(t *testing.T, proc fs.FS, steps []func()) *fakeWatch {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	f := &fakeWatch{now: watchStart, steps: steps, cancel: cancel}
+	f := &fakeWatch{now: watchStart, steps: steps, cancel: cancel, step: watch.Interval}
 	f.env = &WatchEnv{
 		Ctx: ctx, Proc: proc, Run: &execx.Fake{},
 		Now:  func() time.Time { return f.now },
@@ -1068,7 +1070,7 @@ func (f *fakeWatch) wait() <-chan time.Time {
 		f.cancel()
 		return nil
 	}
-	f.now = f.now.Add(watch.Interval)
+	f.now = f.now.Add(f.step)
 	step := f.steps[0]
 	f.steps = f.steps[1:]
 	step()
@@ -1077,13 +1079,13 @@ func (f *fakeWatch) wait() <-chan time.Time {
 	return ready
 }
 
-// TestL17IntervalWaitIsOneInterval holds that the real wait between looks is watch.Interval, on
-// synctest's clock (a bubble starts at midnight UTC, 2000-01-01).
-func TestL17IntervalWaitIsOneInterval(t *testing.T) {
+// TestL17GuardWaitIsOneGuardInterval holds that the real wait between looks is
+// watch.GuardInterval, on synctest's clock (a bubble starts at midnight UTC, 2000-01-01).
+func TestL17GuardWaitIsOneGuardInterval(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
-		if got := <-IntervalWait(); !got.Equal(start.Add(watch.Interval)) {
-			t.Fatalf("the wait ended at %v, want %v", got, start.Add(watch.Interval))
+		if got := <-GuardWait(); !got.Equal(start.Add(watch.GuardInterval)) {
+			t.Fatalf("the wait ended at %v, want %v", got, start.Add(watch.GuardInterval))
 		}
 	})
 }
@@ -1240,6 +1242,100 @@ func TestL17WatchArmsATeamsTripwire(t *testing.T) {
 	}
 	if !run.Called("systemctl --user set-property --runtime app-flatpak-" + appID + "-9.scope MemoryHigh=3758096384 MemoryMax=4294967296") {
 		t.Fatalf("ran %v", run.Calls())
+	}
+}
+
+// countingProc is a /proc that counts how often it is listed: each full look lists it once.
+type countingProc struct {
+	fstest.MapFS
+	lists int
+}
+
+func (c *countingProc) ReadDir(name string) ([]fs.DirEntry, error) {
+	if name == "." {
+		c.lists++
+	}
+	return c.MapFS.ReadDir(name)
+}
+
+// abortSignals records each signal sent to the instance and runs onSignal, what the signal does to
+// the process.
+type abortSignals struct {
+	sent     []syscall.Signal
+	onSignal func()
+}
+
+func (s *abortSignals) Signal(_, _ string, sig syscall.Signal) error {
+	s.sent = append(s.sent, sig)
+	if s.onSignal != nil {
+		s.onSignal()
+	}
+	return nil
+}
+
+// TestL23TheWatchGuardsAnArmedInstanceBetweenFullLooks is issue 541: an instance climbed from
+// 0.6 GB to the 5 GiB cap in under four minutes and the tripwire captured nothing. A full look,
+// which lists /proc and reads every process, is every watch.Interval; the loop waits one
+// watch.GuardInterval, looks fully only when an Interval has passed since its last full look,
+// and between two of them guards the armed instance's scope. The climb here crosses the line at
+// the second second, and is captured at once, ahead of the next full look at 15 s.
+func TestL23TheWatchGuardsAnArmedInstanceBetweenFullLooks(t *testing.T) {
+	w := newWorld(t)
+	log := w.silentLog()
+	w.write(filepath.Join(w.team("team-a"), watch.TripwireName), "trip=3221225472\nmax=4294967296\n")
+	scopeDir := "user.slice/app.slice/app-flatpak-" + appID + "-9.scope"
+	proc := &countingProc{MapFS: fstest.MapFS{}}
+	lightningProcess(proc.MapFS, euid, log, 100_000)
+	proc.MapFS["4242/cgroup"] = &fstest.MapFile{Data: []byte("0::/" + scopeDir + "\n")}
+	// The files a capture reads (watch W17).
+	proc.MapFS["4242/smaps_rollup"] = &fstest.MapFile{Data: []byte("Rss: 3145728 kB\n")}
+	proc.MapFS["4242/maps"] = &fstest.MapFile{Data: []byte("7f00-7f01 rw-p 00000000 00:00 0 [heap]\n")}
+	proc.MapFS["4242/fd/0"] = &fstest.MapFile{Data: []byte("/dev/null"), Mode: fs.ModeSymlink}
+	cgroup := fstest.MapFS{
+		scopeDir + "/memory.current": {Data: []byte("1073741824\n")},
+		scopeDir + "/memory.events":  {Data: []byte("high 0\n")},
+		scopeDir + "/memory.stat":    {Data: []byte("anon 1073741824\nshmem 0\n")},
+		scopeDir + "/memory.high":    {Data: []byte("3758096384\n")},
+		scopeDir + "/memory.max":     {Data: []byte("4294967296\n")},
+	}
+	climb := func() {
+		cgroup[scopeDir+"/memory.stat"] = &fstest.MapFile{Data: []byte("anon 3500000000\nshmem 0\n")}
+		cgroup[scopeDir+"/memory.current"] = &fstest.MapFile{Data: []byte("3500000000\n")}
+	}
+	steps := []func(){func() {}, climb}
+	for len(steps) < 20 {
+		steps = append(steps, func() {})
+	}
+	f := newFakeWatch(t, proc, steps)
+	f.step = watch.GuardInterval
+	f.env.Cgroup = cgroup
+	signals := &abortSignals{}
+	f.env.Signal = signals
+	f.env.Pause = func() <-chan time.Time {
+		ch := make(chan time.Time, 1)
+		ch <- f.now
+		return ch
+	}
+	run := &execx.Fake{}
+	run.OnFunc([]string{"coredumpctl"}, func(execx.Cmd) (execx.Result, error) { return execx.Result{}, nil })
+	run.On([]string{"flatpak", "info", appID + ".Debug"}, execx.Result{ExitCode: 1})
+	run.On([]string{"notify-send"}, execx.Result{})
+	f.env.Run = run
+	// SIGABRT ends the process: it leaves /proc, and the pause that follows sees it gone.
+	signals.onSignal = func() { clear(proc.MapFS) }
+	var out, errOut bytes.Buffer
+	if code := w.watchApp(&out, &errOut, f.env).Run(); code != term.ExitOK {
+		t.Fatalf("exit %d stderr %q", code, errOut.String())
+	}
+	folders, err := filepath.Glob(filepath.Join(filepath.Dir(log), "lightning-tripwire-*"))
+	if err != nil || len(folders) != 1 {
+		t.Fatalf("capture folders %v (%v); stderr %q", folders, err, errOut.String())
+	}
+	if len(signals.sent) == 0 || signals.sent[0] != syscall.SIGABRT {
+		t.Fatalf("signals %v, want SIGABRT after the capture", signals.sent)
+	}
+	if proc.lists > 2 {
+		t.Fatalf("%d full looks over 20 s of guard waits, want two (at the start and after %v)", proc.lists, watch.Interval)
 	}
 }
 

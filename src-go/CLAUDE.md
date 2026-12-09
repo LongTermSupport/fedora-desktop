@@ -232,7 +232,9 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   open the same teams again with `gio launch` in the desktop session's environment (L28,
   `desktopenv`), waiting until each runs again on the installed repository commit; Plan
   00276's deploy runs them around an install.
-  Its `watch` verb (`internal/lightning/watch`, W1-W22, Plan 00268) is the diagnostics watchdog
+  Its `watch` verb (`internal/lightning/watch`, W1-W23, Plan 00268; W23, issue #541: a guard
+  every second over the armed instances' scopes, between the full looks every 15 s, so a fast climb is
+  captured before the kernel's kill) is the diagnostics watchdog
   the `agent-bus-lightning-watch` user service runs, over only the teams whose launcher of its
   own path is in place (v1 and v2 share the teams folder; a team with its v2 launcher in place
   is the v2 path's alone, and the v1 path neither watches it nor writes or removes its
@@ -776,7 +778,7 @@ with a protected line's tip; in a merge, its parent on a protected line of
 `--protected-tip` serves `scripts/qa-ccy-merge-commits.bash`, CI's judgement of merge commits). The
 rule is [ContainerRules.md](../CLAUDE/ContainerRules.md#ccy-version-bump-requirement).
 
-The kit's `testkit/testchild` (and its QA-module twin `qa/internal/testchild`) is how a test reads the
+The kit's `testkit/testchild` is how a test reads the
 stderr of a child that is its own test binary: without the `program not built with -cover` line
 a `-cover` build with no instrumented package writes (rule `project_self_child_stderr`).
 
@@ -807,7 +809,10 @@ a field (`rootpath.RootVia`). `rootpath.Under` turns a file a gate was named int
 that root, refusing one outside it (`qa-ansible-pause` and `qa-ansible-syntax` use it).
 
 `qa/internal/proc` can stream a command's output to a writer (a report stage's output reaches the
-terminal live and in order). Its `Priority.Ensure` is how a QA command becomes a background job
+terminal live and in order). A timeout or an interrupt ends the command's whole tree, nested
+process groups and sessions included, and `Run` returns once they are gone (issue #610: a
+command started through the runner by a command the runner started is in a group of its own);
+`project_group_kill_seam` keeps every process-group and session call in this one package. Its `Priority.Ensure` is how a QA command becomes a background job
 (nice 19, ionice idle, by re-executing itself from a lowered thread; `QA_FULL_PRIORITY=1` opts
 out), and `qa/internal/qalock` is the one QA lock (flock(2) on a file in the git common
 directory, a wait that names the holder, inherited by nested runs): `qa-all`, `qa-changed` and
