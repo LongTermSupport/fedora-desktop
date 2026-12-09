@@ -425,7 +425,8 @@ func (a app) stored(path string, errOut *emit.Emitter) ([]Term, error) {
 		return terms, nil
 	}
 	var newer *NewerFormatError
-	if errors.As(err, &newer) {
+	var badHeader *HeaderError
+	if errors.As(err, &newer) || errors.As(err, &badHeader) {
 		return nil, err
 	}
 	if !a.refresh {

@@ -240,11 +240,12 @@ func headerVersion(line string) (int, error) {
 }
 
 // bodyLines are the list's lines with their numbers, the blank ones and a first-line header
-// left out. A list whose header names a newer format, or no whole-number version, is an error.
+// left out. A list whose header names a newer format, or no whole-number version, is an error. A
+// UTF-8 byte-order mark at the start of the file is not part of the first line.
 func bodyLines(text string) ([]numbered, error) {
 	var out []numbered
 	first := true
-	for n, line := range strings.Split(text, "\n") {
+	for n, line := range strings.Split(strings.TrimPrefix(text, "\xef\xbb\xbf"), "\n") {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
