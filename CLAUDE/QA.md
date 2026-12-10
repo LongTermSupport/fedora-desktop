@@ -12,10 +12,13 @@
 **GitHub CI's verdict is the gate for a protected branch** (F44, F43: the `exempt`
 list of `scripts/branch-policy.toml`). **QA proves that the changes are safe** (the owner's
 rule, issues #245 and #552): what a push did not change is not tested again, and the full suite
-runs only where it matters. Work is pushed to a `ci/<topic>` branch, CI runs `qa-changed.bash`
-in diff mode there against the tip of the protected line the branch is built on (the full
-`qa-all.bash` when the change is to what judges everything), and when it is
-green that exact commit is pushed to the protected branch; the pre-push hook refuses any other
+runs only where it matters. Work lands only as a signed merge commit (`git merge --no-ff -S`)
+whose first parent is the line's tip, never a fast-forward to a topic commit, a rebase merge, a
+squash, a cherry-pick landing or a force push (the owner: "No squashing rebasing or force
+pushign. merge commits"). The merge commit is pushed to a `ci/<topic>` branch, CI runs
+`qa-changed.bash` in diff mode there against the tip of the protected line it is built on (the
+full `qa-all.bash` when the change is to what judges everything), and when it is green that
+exact merge commit is pushed to the protected branch; the pre-push hook refuses any other
 move ([push-without-qa-verdict](#push-without-qa-verdict)). The push to the protected branch
 then runs `qa-changed.bash` in CI again, in diff mode against the head before the push (again
 the full `qa-all.bash` for a change to what judges everything); a red
@@ -24,9 +27,10 @@ run there is fixed forward, by the same route. No local `qa-all.bash` is require
 ```bash
 git fetch origin                             # 1a. so origin/F44 is the line's tip now
 git push origin origin/F44:refs/heads/ci/<topic>   # 1b. start the branch at the line's tip
-git push origin HEAD:refs/heads/ci/<topic>   # 1c. HEAD must contain origin/F44; CI runs qa-changed.bash (diff mode) on it
+git switch --detach origin/F44 && git merge --no-ff -S <topic>   # 1c. the signed merge commit
+git push origin HEAD:refs/heads/ci/<topic>   # 1d. CI runs qa-changed.bash (diff mode) on the merge commit
 gh run watch --interval 60                   # 2. or: gh run list --workflow qa.yml
-git push origin <sha>:F44                    # 3. the same commit, once CI is green; diff mode on F44
+git push origin <merge-sha>:F44              # 3. that merge commit, once CI is green; diff mode on F44
 git push origin --delete ci/<topic>          # 4. the branch is merged now, so it may go
 ```
 
@@ -3848,15 +3852,17 @@ decided by actions-qa-ci's scope gate since the owner adopted its standard). The
 handler tests (which CI exempts with `QA_HOOK_HANDLERS_EXEMPT`) and `qa-deployed-drift` (which
 reads the host) are covered by `qa-changed.bash` before each commit.
 
-**How to fix a refusal.** Push the commit to a `ci/<topic>` branch (CI runs on a push only to
-`ci/**`, the protected lines and release branches; any other work branch push is a backup, issue
-#306), wait for CI, then push that same commit:
+**How to fix a refusal.** Make the signed merge commit that lands the work on the line's tip,
+push it to a `ci/<topic>` branch (CI runs on a push only to `ci/**`, the protected lines and
+release branches; any other work branch push is a backup, issue #306), wait for CI, then push
+that same merge commit:
 
 ```bash
 git push origin origin/F44:refs/heads/ci/<topic>   # the line's tip first (ci-branch-not-at-line-tip)
+git switch --detach origin/F44 && git merge --no-ff -S <topic>
 git push origin HEAD:refs/heads/ci/<topic>
 gh run watch --interval 60         # or: gh run list --workflow qa.yml
-git push origin <sha>:F44
+git push origin <merge-sha>:F44
 git push origin --delete ci/<topic>
 ```
 
@@ -4944,10 +4950,12 @@ vim files/home/.local/bin/wsi-stream
 # 3. Run the diff-scoped QA — now the repo and the host agree
 ./scripts/qa-changed.bash
 
-# 4. Commit, push to a branch for CI, and move F44 once CI passes that commit
+# 4. Commit on the topic branch, land it as a signed merge commit tested on a ci/ branch,
+#    and move F44 to that merge commit once CI passes it
 git add files/home/.local/bin/wsi-stream
 git commit -m "fix: update wsi-stream"
 git push origin origin/F44:refs/heads/ci/wsi-stream
+git switch --detach origin/F44 && git merge --no-ff -S wsi-stream
 git push origin HEAD:refs/heads/ci/wsi-stream
 gh run watch --interval 60
 git push origin "$(git rev-parse HEAD)":F44
