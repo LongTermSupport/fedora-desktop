@@ -22,8 +22,9 @@ the full `qa-all.bash` for a change to what judges everything); a red
 run there is fixed forward, by the same route. No local `qa-all.bash` is required before a push:
 
 ```bash
-git push origin origin/F44:refs/heads/ci/<topic>   # 1a. start the branch at the line's tip
-git push origin HEAD:refs/heads/ci/<topic>   # 1b. CI runs qa-changed.bash (diff mode) on this commit
+git fetch origin                             # 1a. so origin/F44 is the line's tip now
+git push origin origin/F44:refs/heads/ci/<topic>   # 1b. start the branch at the line's tip
+git push origin HEAD:refs/heads/ci/<topic>   # 1c. HEAD must contain origin/F44; CI runs qa-changed.bash (diff mode) on it
 gh run watch --interval 60                   # 2. or: gh run list --workflow qa.yml
 git push origin <sha>:F44                    # 3. the same commit, once CI is green; diff mode on F44
 git push origin --delete ci/<topic>          # 4. the branch is merged now, so it may go
@@ -3859,6 +3860,10 @@ git push origin <sha>:F44
 git push origin --delete ci/<topic>
 ```
 
+A docs-only commit added on top of a `ci/` branch that already ran CI starts no run (the push
+filter leaves documentation out), so F44 refuses it with "no QA run": push the commit to a fresh
+`ci/<topic>` started at the line's tip with the same two pushes.
+
 A failed run is fixed on the branch and pushed again; the protected branch takes only a commit
 CI passed. A red run on the protected branch after the move is fixed forward the same way. `QA_PUSH_GATE_EXEMPT=<reason>` passes the gate with the reason printed. It is set only
 by the owner's tools (`scripts/release.bash`, whose release pull request CI judges, and
@@ -3892,6 +3897,11 @@ push the commit to it. The refusal prints both commands with the known tips:
 git push origin origin/F44:refs/heads/ci/<topic>
 git push origin HEAD:refs/heads/ci/<topic>
 ```
+
+The commit's own push is the second step: it works only once the first has made the branch, and
+the refusal labels it so. When the commit was at or under a line's tip that has since moved, the
+refusal says that line has moved, names `git fetch` and a merge of the line into the commit, and
+does not offer the commit's push.
 
 ### unsigned-commit-at-push
 
