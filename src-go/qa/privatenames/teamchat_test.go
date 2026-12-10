@@ -4,6 +4,7 @@ import (
 	"maps"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
@@ -74,6 +75,44 @@ func TestTeamchatOutsideASessionIsEmptyAndAnyOtherFailureIsFatal(t *testing.T) {
 	bad := newRig(true, map[string]proc.Result{tcKey: {Stdout: "not json\n"}}, files{}, "")
 	if code := bad.run("staged"); code != ExitCannotRun || !strings.Contains(bad.text(), "teamchat status") {
 		t.Fatalf("unreadable output: exit %d: %s", code, bad.text())
+	}
+}
+
+// teamchat exits 4 when it is busy ("wait and try once more", its exit-code table): the guard
+// waits once and asks again, so a push that would pass is not refused for a passing condition
+// (issue #618). Still busy, it fails closed, saying so; no other failure is retried.
+func TestABusyTeamchatStatusIsAskedAgainOnceAndNeverMore(t *testing.T) {
+	line := addedLine("the quillworks team")
+	newBusy := func(early []proc.Result, final proc.Result) (rig, *[]time.Duration) {
+		r := newRig(true, map[string]proc.Result{tcKey: final, stagedKey: {Stdout: line}}, files{}, "")
+		r.fake.first = map[string][]proc.Result{tcKey: early}
+		var waits []time.Duration
+		r.env.Wait = func(d time.Duration) { waits = append(waits, d) }
+		return r, &waits
+	}
+
+	r, waits := newBusy([]proc.Result{{Code: teamchatBusyExit}}, proc.Result{Stdout: tcStatus})
+	if code := r.run("staged"); code != ExitFindings {
+		t.Fatalf("busy then answering: exit %d: %s", code, r.text())
+	}
+	if got := r.fake.calls[tcKey]; got != 2 || len(*waits) != 1 || (*waits)[0] <= 0 {
+		t.Fatalf("busy then answering: %d status calls, waits %v", got, *waits)
+	}
+
+	r, waits = newBusy([]proc.Result{{Code: teamchatBusyExit}}, proc.Result{Code: teamchatBusyExit})
+	if code := r.run("staged"); code != ExitCannotRun || !strings.Contains(r.text(), "teamchat status exited 4") || !strings.Contains(r.text(), "busy") {
+		t.Fatalf("busy twice: exit %d: %s", code, r.text())
+	}
+	if got := r.fake.calls[tcKey]; got != 2 || len(*waits) != 1 {
+		t.Fatalf("busy twice: %d status calls (one retry only), waits %v", got, *waits)
+	}
+
+	r, waits = newBusy(nil, proc.Result{Code: 1})
+	if code := r.run("staged"); code != ExitCannotRun {
+		t.Fatalf("exit 1: exit %d: %s", code, r.text())
+	}
+	if got := r.fake.calls[tcKey]; got != 1 || len(*waits) != 0 {
+		t.Fatalf("exit 1 retried: %d status calls, waits %v", got, *waits)
 	}
 }
 

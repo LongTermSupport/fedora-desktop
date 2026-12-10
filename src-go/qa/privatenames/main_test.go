@@ -187,10 +187,20 @@ type fake struct {
 	answers map[string]proc.Result
 	fails   map[string]error
 	stdins  map[string]string
+	// first holds, per call, answers given before the planned one: each call takes the next.
+	first map[string][]proc.Result
+	calls map[string]int
 }
 
 func (f *fake) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
 	key := strings.Join(c.Argv, " ")
+	if f.calls == nil {
+		f.calls = map[string]int{}
+	}
+	f.calls[key]++
+	if early := f.first[key]; len(early) >= f.calls[key] {
+		return early[f.calls[key]-1], nil
+	}
 	if c.Stdin != nil {
 		buf := new(bytes.Buffer)
 		if _, err := buf.ReadFrom(c.Stdin); err != nil {
