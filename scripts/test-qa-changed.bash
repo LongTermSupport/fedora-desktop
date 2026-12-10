@@ -139,7 +139,7 @@ expect_has "a changed suite runs itself" "$plan" "suite scripts/test-planlib.bas
 # a changed file covers it — which would turn the "uncovered" fixture into a covered one.
 unmapped="LIC""ENSE"
 plan="$(plan_for "$unmapped")"
-expect_has "unmapped file is reported" "$plan" "not covered by qa-changed: $unmapped"
+expect_has "unmapped file is reported" "$plan" "no check validates the content of: $unmapped"
 
 wf_dir=".github/workflows"
 wf_name="qa"
@@ -237,13 +237,13 @@ echo
 echo "== src-go -> the Go gate =="
 plan="$(plan_for src-go/internal/freeze/shared.go src-go/go.mod)"
 expect_has "go: gate planned" "$plan" "check go"
-expect_lacks "go: a Go file is covered" "$plan" "not covered by qa-changed: src-go/internal/freeze/shared.go"
-expect_lacks "go: go.mod is covered" "$plan" "not covered by qa-changed: src-go/go.mod"
+expect_lacks "go: a Go file is covered" "$plan" "no check validates the content of: src-go/internal/freeze/shared.go"
+expect_lacks "go: go.mod is covered" "$plan" "no check validates the content of: src-go/go.mod"
 expect_lacks "go: the Go gate is not also picked as a suite" "$plan" "suite scripts/qa-go-qa.bash"
 
 plan="$(plan_for src-go/qa/rules/seamexec.go src-go/qa/go.mod src-go/qa/rules/testdata/src/fix/internal/badexec/bad.go)"
 expect_has "go: a project-rules file plans the gate" "$plan" "check go"
-expect_lacks "go: the nested rules module is covered" "$plan" "not covered by qa-changed: src-go/qa/"
+expect_lacks "go: the nested rules module is covered" "$plan" "no check validates the content of: src-go/qa/"
 expect_lacks "go: the rules module builds no binary, so picks no ccy suite" "$plan" "suite scripts/test-ccy"
 
 plan="$(plan_for scripts/qa-bash.bash)"
@@ -256,7 +256,7 @@ done
 
 plan="$(plan_for CLAUDE/Watchlist.tsv)"
 expect_has "the watch list: its strict-load test runs the Go gate" "$plan" "check go"
-expect_lacks "the watch list: it is covered" "$plan" "not covered by qa-changed: CLAUDE/Watchlist.tsv"
+expect_lacks "the watch list: it is covered" "$plan" "no check validates the content of: CLAUDE/Watchlist.tsv"
 
 echo
 echo "== bash files, the allowlist and its Go source -> the bash-limits gate =="
@@ -265,7 +265,7 @@ for changed in scripts/qa-bash.bash scripts/bash-limits.allowlist src-go/qa/bash
     expect_has "bash-limits: $changed runs the gate" "$plan" "check bash-limits"
 done
 plan="$(plan_for scripts/bash-limits.allowlist)"
-expect_lacks "bash-limits: the allowlist is covered" "$plan" "not covered by qa-changed: scripts/bash-limits.allowlist"
+expect_lacks "bash-limits: the allowlist is covered" "$plan" "no check validates the content of: scripts/bash-limits.allowlist"
 expect_lacks "bash-limits: the gate script is not also picked as a suite" "$plan" "suite scripts/qa-bash-limits.bash"
 # By content, not name: an extensionless tool that is not on the allowlist (yet) is bash because of
 # its shebang; a file of the same kind with a Python shebang is not.
@@ -390,7 +390,7 @@ expect_lacks "a deleted file is not checked per file" "$OUT" "check shellcheck: 
 
 capture "${TARGET[@]}" --plan --files src-go/.golangci.yml
 expect_has "the Go lint config runs the Go gate" "$OUT" "check go"
-expect_lacks "the Go lint config is covered" "$OUT" "not covered by qa-changed: src-go/.golangci.yml"
+expect_lacks "the Go lint config is covered" "$OUT" "no check validates the content of: src-go/.golangci.yml"
 capture "${TARGET[@]}" --plan --files tasks/build-go-command.yml
 expect_has "a task file runs the patterns gate" "$OUT" "check ansible-patterns"
 expect_has "a task file maps to the playbooks that name it" "$OUT" "check ansible-syntax: "
