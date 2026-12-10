@@ -71,6 +71,26 @@ func TestACommitBehindAMovedLineIsToldToMergeTheLineIn(t *testing.T) {
 	}
 }
 
+// With several lines the commit was built on one of them: only the nearest is told to be merged in.
+func TestOnlyTheNearestMovedLineIsNamed(t *testing.T) {
+	r := newRig(t)
+	r.lineTips(knownTips)
+	for _, tipSha := range []string{f44Tip, f43Tip} {
+		r.runner.answers["git merge-base --is-ancestor "+old+" "+tipSha] = proc.Result{Code: 1}
+		r.runner.answers["git merge-base --is-ancestor "+tipSha+" "+old] = proc.Result{Code: 1}
+	}
+	r.runner.answers["git rev-list --count "+old+" ^"+f44Tip] = proc.Result{Stdout: "2\n"}
+	r.runner.answers["git rev-list --count "+old+" ^"+f43Tip] = proc.Result{Stdout: "9\n"}
+	stdin := "refs/heads/topic " + old + " refs/heads/ci/topic " + prepush.ZeroID + "\n"
+	if code := r.run(stdin); code != ExitRefused {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	r.says("F44 has moved on from " + old[:12])
+	if strings.Contains(r.err.String(), "F43 has moved on") {
+		t.Errorf("a line the commit is far from is named:\n%s", r.err.String())
+	}
+}
+
 // A commit a line already holds is told so, not to merge the line into it: that is a no-op.
 func TestACommitAlreadyInALineIsToldSo(t *testing.T) {
 	r := newRig(t)

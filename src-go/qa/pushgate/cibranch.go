@@ -3,6 +3,7 @@ package pushgate
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/prepush"
@@ -64,7 +65,35 @@ func (g *gate) relateToLines(ctx context.Context, sha string, tips []lineTip) (h
 			moved = append(moved, t)
 		}
 	}
-	return held, moved, nil
+	moved, err = g.nearest(ctx, sha, moved)
+	return held, moved, err
+}
+
+// nearest keeps, of the lines a commit lacks, those it is nearest to: it was built on one of
+// several lines, and naming the others would send it to merge a line it never used.
+func (g *gate) nearest(ctx context.Context, sha string, lines []lineTip) ([]lineTip, error) {
+	if len(lines) < 2 {
+		return lines, nil
+	}
+	var kept []lineTip
+	best := -1
+	for _, t := range lines {
+		out, err := g.git(ctx, "rev-list", "--count", sha, "^"+t.sha)
+		if err != nil {
+			return nil, err
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(out))
+		if err != nil {
+			return nil, fmt.Errorf("git rev-list --count: %q is no count: %w", strings.TrimSpace(out), err)
+		}
+		switch {
+		case best < 0 || n < best:
+			best, kept = n, []lineTip{t}
+		case n == best:
+			kept = append(kept, t)
+		}
+	}
+	return kept, nil
 }
 
 // isAncestor is whether older is an ancestor of newer. Exit 1 of merge-base is "not an ancestor";
