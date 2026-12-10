@@ -22,8 +22,9 @@ the full `qa-all.bash` for a change to what judges everything); a red
 run there is fixed forward, by the same route. No local `qa-all.bash` is required before a push:
 
 ```bash
-git push origin origin/F44:refs/heads/ci/<topic>   # 1a. start the branch at the line's tip
-git push origin HEAD:refs/heads/ci/<topic>   # 1b. CI runs qa-changed.bash (diff mode) on this commit
+git fetch origin                             # 1a. so origin/F44 is the line's tip now
+git push origin origin/F44:refs/heads/ci/<topic>   # 1b. start the branch at the line's tip
+git push origin HEAD:refs/heads/ci/<topic>   # 1c. HEAD must contain origin/F44; CI runs qa-changed.bash (diff mode) on it
 gh run watch --interval 60                   # 2. or: gh run list --workflow qa.yml
 git push origin <sha>:F44                    # 3. the same commit, once CI is green; diff mode on F44
 git push origin --delete ci/<topic>          # 4. the branch is merged now, so it may go
