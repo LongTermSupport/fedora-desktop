@@ -4536,7 +4536,10 @@ files get which checks, which are covered, which honour an excluded tree) and
 `scripts/qa-trees.tsv` (the excluded trees, one list, read by the Go readers in
 `qa/changed`, `qa/patterns` and `qa/discovery`; a table with no `shell` row or no `python`
 row is exit 2 in all of them). All load
-strictly, a malformed row is exit 2 naming the line.
+strictly, a malformed row is exit 2 naming the line. A shell script under `src-go/` (a testdata
+stand-in) is ended by the `first src-go/*` row, so an `also @sh:src-go/*` row (the scoped
+predicate `@sh:<glob>`) gives it the shell checks and the shell-kind post rules as well as `go`
+(issue 585).
 
 **A Python test that reads a changed file** (issue #334). Any changed file, markdown included,
 selects every helper test module (`tests/helpers/**/test_*.py`, by name in `unit-tests`) and runs
