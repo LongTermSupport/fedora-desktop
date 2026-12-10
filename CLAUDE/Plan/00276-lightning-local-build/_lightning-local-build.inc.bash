@@ -348,7 +348,7 @@ llb_marker_value() {
 }
 
 llb_verify_floor() {
-    local marker="docs/last-resync.txt" text floor floorDate floorEpoch mainEpoch behind
+    local marker="docs/last-resync.txt" text floor floorDate floorEpoch floorCommitEpoch floorAuthorEpoch mainEpoch behind
     if ! text="$(git -C "${llbSrcGit}" show "${llbSha}:${marker}" 2>&1)"; then
         llb_fail "[FAIL] ${llbLtsSlug} ${llbRef} (${llbSha}) has no readable ${marker}: ${text}" \
             "       Nothing is built: the Lightning seat writes it (upstream sha and date) in the commit that moves lts."
@@ -374,13 +374,29 @@ llb_verify_floor() {
             "       Nothing is built: the Lightning seat merges upstream main into lts in ${llbLtsSlug}, then this runs again."
         return 1
     fi
-    mainEpoch="$(git -C "${llbSrcGit}" log -1 --format=%ct "${llbUpstreamSha}")" || return 1
-    if ((mainEpoch - floorEpoch > 3 * 86400)); then
-        llb_fail "[FAIL] the floor ${floor} (${floorDate}) is more than 3 days older than live upstream main ${llbUpstreamSha}." \
+    if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${floor}" "${llbUpstreamSha}"; then
+        llb_fail "[FAIL] the floor ${floor} in ${marker} is not a commit of upstream main ${llbUpstreamSha}; nothing is built."
+        return 1
+    fi
+    if ! floorCommitEpoch="$(git -C "${llbSrcGit}" log -1 --format=%ct "${floor}")" ||
+        ! floorAuthorEpoch="$(git -C "${llbSrcGit}" log -1 --format=%at "${floor}")" ||
+        ! mainEpoch="$(git -C "${llbSrcGit}" log -1 --format=%ct "${llbUpstreamSha}")"; then
+        llb_fail "[FAIL] git could not read the commit times of the floor ${floor} and upstream main in the ${llbLtsSlug} mirror; nothing is built."
+        return 1
+    fi
+    if [[ "${floorEpoch}" != "${floorCommitEpoch}" && "${floorEpoch}" != "${floorAuthorEpoch}" ]]; then
+        llb_fail "[FAIL] upstream_date ${floorDate} in ${marker} disagrees with the commit time of the floor ${floor}; nothing is built."
+        return 1
+    fi
+    if ((mainEpoch - floorCommitEpoch > 3 * 86400)); then
+        llb_fail "[FAIL] the floor ${floor} is more than 3 days older than live upstream main ${llbUpstreamSha}." \
             "       Nothing is built: the Lightning seat merges upstream main into lts and moves the floor, then this runs again."
         return 1
     fi
-    behind="$(git -C "${llbSrcGit}" rev-list --count "${llbUpstreamSha}" "^${llbSha}")" || return 1
+    if ! behind="$(git -C "${llbSrcGit}" rev-list --count "${llbUpstreamSha}" "^${llbSha}")"; then
+        llb_fail "[FAIL] git could not count the upstream main commits ${llbLtsSlug} lacks; nothing is built."
+        return 1
+    fi
     if ((behind > 0)); then
         llb_say "    [WARN] lts is ${behind} commits behind live upstream main (floor ${floor}); going on."
     fi

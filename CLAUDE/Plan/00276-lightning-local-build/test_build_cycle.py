@@ -131,12 +131,6 @@ plan_finish
 """
 
 
-def marker(sha: str) -> str:
-    """docs/last-resync.txt as the Lightning seat writes it: two key=value lines."""
-    when = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
-    return f"upstream_sha={sha}\nupstream_date={when}\n"
-
-
 def git(*args: str, cwd: Path, env: dict[str, str]) -> str:
     return subprocess.run(
         ["git", *args],
@@ -213,7 +207,7 @@ class BuildCycleTest(unittest.TestCase):
             env=self.git_env,
         )
         self.lts_tip = self.commit_with_marker(
-            "our commit on lts", marker(self.upstream_tip)
+            "our commit on lts", self.marker(self.upstream_tip)
         )
         git("push", "-q", str(self.lts), "HEAD:lts", cwd=self.clone, env=self.git_env)
 
@@ -231,14 +225,21 @@ class BuildCycleTest(unittest.TestCase):
         git("add", "-A", "docs", cwd=self.clone, env=self.git_env)
         return self.commit(subject)
 
+    def marker(self, sha: str, date: str | None = None) -> str:
+        """docs/last-resync.txt as the Lightning seat writes it: two key=value lines, the date
+        being the floor commit's own committer date unless date says otherwise."""
+        when = date or git("log", "-1", "--format=%cI", sha, cwd=self.clone, env=self.git_env)
+        return f"upstream_sha={sha}\nupstream_date={when}\n"
+
     def move_lts(self, sha: str) -> None:
         """Make sha the tip of lts, so the run builds it."""
         git("push", "-q", "-f", str(self.lts), f"{sha}:lts", cwd=self.clone, env=self.git_env)
 
-    def advance_upstream(self, hours_later: int = 0) -> str:
-        """A new upstream main commit, dated hours_later hours from now."""
-        git("checkout", "-q", "-b", f"up{hours_later}", self.upstream_tip, cwd=self.clone, env=self.git_env)
-        when = time.strftime("%Y-%m-%dT%H:%M:%S +0000", time.gmtime(time.time() + hours_later * 3600))
+    def advance_upstream(self, seconds_after_floor: int = 0) -> str:
+        """A new upstream main commit, dated exactly seconds_after_floor after the floor commit."""
+        floor_time = int(git("log", "-1", "--format=%ct", self.upstream_tip, cwd=self.clone, env=self.git_env))
+        git("checkout", "-q", "-b", f"up{seconds_after_floor}", self.upstream_tip, cwd=self.clone, env=self.git_env)
+        when = f"{floor_time + seconds_after_floor} +0000"
         env = {**self.git_env, "GIT_COMMITTER_DATE": when, "GIT_AUTHOR_DATE": when}
         git("commit", "-q", "--allow-empty", "-m", "newer upstream work", cwd=self.clone, env=env)
         newer = git("rev-parse", "HEAD", cwd=self.clone, env=self.git_env)
@@ -351,7 +352,7 @@ class BuildCycleTest(unittest.TestCase):
     def test_lts_without_the_floor_stops(self) -> None:
         newer = self.advance_upstream()
         git("checkout", "-q", "main", cwd=self.clone, env=self.git_env)
-        marker_sha = self.commit_with_marker("resync marker moves", marker(newer))
+        marker_sha = self.commit_with_marker("resync marker moves", self.marker(newer))
         self.move_lts(marker_sha)
         res = self.run_step("source")
         self.assertNotEqual(res.returncode, 0)
@@ -361,17 +362,42 @@ class BuildCycleTest(unittest.TestCase):
         self.assertNotIn("BUILT=", res.stdout)
 
     def test_a_floor_more_than_three_days_older_than_live_upstream_main_stops(self) -> None:
-        self.advance_upstream(hours_later=120)
+        self.advance_upstream(seconds_after_floor=120 * 3600)
         res = self.run_step("source")
         self.assertNotEqual(res.returncode, 0)
         out = res.stdout + res.stderr
         self.assertIn("more than 3 days older than live upstream main", out)
         self.assertNotIn("BUILT=", res.stdout)
 
-    def test_a_floor_three_days_older_goes_on(self) -> None:
-        self.advance_upstream(hours_later=71)
+    def test_a_floor_exactly_three_days_older_goes_on(self) -> None:
+        self.advance_upstream(seconds_after_floor=72 * 3600)
         res = self.run_step("source")
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_a_floor_one_second_over_three_days_stops(self) -> None:
+        self.advance_upstream(seconds_after_floor=72 * 3600 + 1)
+        res = self.run_step("source")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("more than 3 days older than live upstream main", res.stdout + res.stderr)
+
+    def test_a_fresh_marker_date_over_an_old_floor_stops(self) -> None:
+        self.advance_upstream(seconds_after_floor=5 * 86400)
+        fresh = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(time.time() + 5 * 86400))
+        sha = self.commit_with_marker("marker lies", self.marker(self.upstream_tip, fresh))
+        self.move_lts(sha)
+        res = self.run_step("source")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("disagrees with the commit time of the floor", res.stdout + res.stderr)
+        self.assertNotIn("BUILT=", res.stdout)
+
+    def test_a_floor_that_is_not_an_upstream_commit_stops(self) -> None:
+        lts_only = self.commit("lts only work")
+        sha = self.commit_with_marker("marker names lts work", self.marker(lts_only))
+        self.move_lts(sha)
+        res = self.run_step("source")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("is not a commit of upstream main", res.stdout + res.stderr)
+        self.assertNotIn("BUILT=", res.stdout)
 
     def test_a_missing_marker_stops_closed(self) -> None:
         sha = self.commit_with_marker("marker removed", None)
