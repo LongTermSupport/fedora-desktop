@@ -50,7 +50,8 @@ func run(args []string) int {
 		Locate: func(ctx context.Context, root string) (qaverdict.Target, error) {
 			return qaverdict.Locate(ctx, proc.OS{}, root)
 		},
-		Now: time.Now,
+		Now:  time.Now,
+		Tick: time.Now,
 	}
 	return int(all.Main(ctx, args, env))
 }

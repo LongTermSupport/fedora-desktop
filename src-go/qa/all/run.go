@@ -205,12 +205,40 @@ func (s *session) run(ctx context.Context) ExitCode {
 		s.errf(abortPrefix+"%v\n", err)
 		return ExitCannotRun
 	}
-	for _, g := range s.gates {
-		if code, stop := s.runGate(ctx, g); stop {
+	runStart := s.tick()
+	for _, gate := range s.gates {
+		gateStart := s.tick()
+		code, stop := s.runGate(ctx, gate)
+		s.timed(gate.Name, gateStart)
+		if stop {
 			return code
 		}
 	}
+	if s.env.Tick != nil {
+		s.errf("⏱ qa-all: %s over %d gates\n", gateTime(s.env.Tick().Sub(runStart)), len(s.gates))
+	}
 	return s.finish()
+}
+
+// tick reads the timing clock, or gives the zero time when the run has none.
+func (s *session) tick() time.Time {
+	if s.env.Tick == nil {
+		return time.Time{}
+	}
+	return s.env.Tick()
+}
+
+// timed prints how long one gate took, from start, when the run has a timing clock.
+func (s *session) timed(name string, start time.Time) {
+	if s.env.Tick != nil {
+		s.errf("⏱ %s: %s\n", name, gateTime(s.env.Tick().Sub(start)))
+	}
+}
+
+// gateTime is a gate's time to the second, rounded up from under one: sub-second noise names no
+// hot spot, and a gate that ran is never shown as taking nothing.
+func gateTime(d time.Duration) string {
+	return max(d.Round(time.Second), time.Second).String()
 }
 
 // runGate runs one gate by its kind. It reports whether the run must stop here: a stage that

@@ -60,6 +60,10 @@ type Env struct {
 	Locate func(ctx context.Context, root string) (qaverdict.Target, error)
 	// Now is the clock the verdict's start and end are read from.
 	Now func() time.Time
+	// Tick is the clock each gate's time is read from, printed on stderr after the gate and as
+	// the run's total before the verdict, so a run's log says where its time went. The command
+	// sets it; nil prints no times (the golden replay of the bash, which printed none).
+	Tick func() time.Time
 }
 
 const usageText = `usage: qa-all [--root DIR] [--scripts DIR] [--no-wait] [--only GATES | --except GATES]
