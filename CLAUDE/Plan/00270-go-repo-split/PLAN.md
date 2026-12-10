@@ -297,7 +297,9 @@ Task detail, status notes and the repository-boundary decision are in
     `3ef0a1afa`; it dropped `internal/hostgit`, which the ccy repository's `internal/ccygit`
     replaces). The 69 Go units that are in that release and exist here (cmd, internal and the `qa/` gates) are
     frozen in `src-go/extracted-trees.tsv`, `git diff 3ef0a1afa..` over them empty. Still open:
-    `internal/hostgit` (here only, to delete when nothing imports it), and the file trees
+    `internal/hostgit` (here only; it stays while anything here imports it: five importers in the
+    ccy group (`ccc`, `ccproject`, `ccylaunch`, `sessions`, `teams/host`) go with the trees,
+    and the desktop tools still use it), and the file trees
     (`files/var/local/claude-yolo/`, `files/var/local/claude-code/`, `files/opt/claude-yolo/`,
     `docs/ccy*.md`), which hooks, tests and plays here still read, so they are frozen when those
     read the pinned release instead.
@@ -412,6 +414,9 @@ Task detail, status notes and the repository-boundary decision are in
     `ccy-image-staged.bash`, `ccy-image-copied-changed.bash` and `ccy-staged.bash` under
     `scripts/git-hooks/lib/`, and the routing rows for the trees. `deployeddrift`'s kit check
     reads the v1 agent-bus kit and retires with Plan 00282, not with the trees.
+  - Stays in fedora-desktop: the ssh probe (the ccy repository will not port it), and
+    `internal/hostgit`, which moves to "stays" only once its five ccy-group importers are
+    retired with the trees.
 
 ### Phase 5: ccy in an LXC seat (#441), double containment
 
