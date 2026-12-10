@@ -131,6 +131,12 @@ plan_finish
 """
 
 
+def marker(sha: str) -> str:
+    """docs/last-resync.txt as the Lightning seat writes it: two key=value lines."""
+    when = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+    return f"upstream_sha={sha}\nupstream_date={when}\n"
+
+
 def git(*args: str, cwd: Path, env: dict[str, str]) -> str:
     return subprocess.run(
         ["git", *args],
@@ -207,7 +213,7 @@ class BuildCycleTest(unittest.TestCase):
             env=self.git_env,
         )
         self.lts_tip = self.commit_with_marker(
-            "our commit on lts", f"{self.upstream_tip} {time.strftime('%Y-%m-%d', time.gmtime())}\n"
+            "our commit on lts", marker(self.upstream_tip)
         )
         git("push", "-q", str(self.lts), "HEAD:lts", cwd=self.clone, env=self.git_env)
 
@@ -229,10 +235,10 @@ class BuildCycleTest(unittest.TestCase):
         """Make sha the tip of lts, so the run builds it."""
         git("push", "-q", "-f", str(self.lts), f"{sha}:lts", cwd=self.clone, env=self.git_env)
 
-    def advance_upstream(self, days_later: int = 0) -> str:
-        """A new upstream main commit, dated days_later days from now."""
-        git("checkout", "-q", "-b", f"up{days_later}", self.upstream_tip, cwd=self.clone, env=self.git_env)
-        when = time.strftime("%Y-%m-%dT%H:%M:%S +0000", time.gmtime(time.time() + days_later * 86400))
+    def advance_upstream(self, hours_later: int = 0) -> str:
+        """A new upstream main commit, dated hours_later hours from now."""
+        git("checkout", "-q", "-b", f"up{hours_later}", self.upstream_tip, cwd=self.clone, env=self.git_env)
+        when = time.strftime("%Y-%m-%dT%H:%M:%S +0000", time.gmtime(time.time() + hours_later * 3600))
         env = {**self.git_env, "GIT_COMMITTER_DATE": when, "GIT_AUTHOR_DATE": when}
         git("commit", "-q", "--allow-empty", "-m", "newer upstream work", cwd=self.clone, env=env)
         newer = git("rev-parse", "HEAD", cwd=self.clone, env=self.git_env)
@@ -345,7 +351,7 @@ class BuildCycleTest(unittest.TestCase):
     def test_lts_without_the_floor_stops(self) -> None:
         newer = self.advance_upstream()
         git("checkout", "-q", "main", cwd=self.clone, env=self.git_env)
-        marker_sha = self.commit_with_marker("resync marker moves", f"{newer} {time.strftime('%Y-%m-%d', time.gmtime())}\n")
+        marker_sha = self.commit_with_marker("resync marker moves", marker(newer))
         self.move_lts(marker_sha)
         res = self.run_step("source")
         self.assertNotEqual(res.returncode, 0)
@@ -355,7 +361,7 @@ class BuildCycleTest(unittest.TestCase):
         self.assertNotIn("BUILT=", res.stdout)
 
     def test_a_floor_more_than_three_days_older_than_live_upstream_main_stops(self) -> None:
-        self.advance_upstream(days_later=5)
+        self.advance_upstream(hours_later=120)
         res = self.run_step("source")
         self.assertNotEqual(res.returncode, 0)
         out = res.stdout + res.stderr
@@ -363,7 +369,7 @@ class BuildCycleTest(unittest.TestCase):
         self.assertNotIn("BUILT=", res.stdout)
 
     def test_a_floor_three_days_older_goes_on(self) -> None:
-        self.advance_upstream(days_later=3)
+        self.advance_upstream(hours_later=71)
         res = self.run_step("source")
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
@@ -376,7 +382,15 @@ class BuildCycleTest(unittest.TestCase):
         self.assertNotIn("BUILT=", res.stdout)
 
     def test_a_marker_naming_no_sha_or_no_date_stops_closed(self) -> None:
-        for text in ("", "no floor here\n", f"{self.upstream_tip}\n", "2026-01-01\n"):
+        for text in (
+            "",
+            "no floor here\n",
+            f"upstream_sha={self.upstream_tip}\n",
+            "upstream_date=2026-01-01T00:00:00+00:00\n",
+            f"{self.upstream_tip} 2026-12-10\n",
+            "upstream_sha=zz\nupstream_date=2026-01-01T00:00:00+00:00\n",
+            f"upstream_sha={self.upstream_tip}\nupstream_date=yesterday\n",
+        ):
             with self.subTest(text=text):
                 sha = self.commit_with_marker("marker garbled", text)
                 self.move_lts(sha)

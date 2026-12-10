@@ -332,27 +332,39 @@ llb_fetch_source() {
 
 # Nothing is merged here: the ref must already hold upstream main, and the #111 fix.
 # The upstream gate of the lts variant. lts must hold the floor its own docs/last-resync.txt
-# records (an upstream sha and a date, written in the commit that moves lts), and that floor may
+# records (the lines upstream_sha=<40 hex> and upstream_date=<ISO 8601 with offset>, written in
+# the commit that moves lts), and that floor may
 # not be more than three days older than live upstream main; live main being ahead of the floor is
 # a warning, never a stop. A marker that is missing, unreadable or names no sha or no date stops
 # the run: the gate fails closed.
+llb_marker_value() {
+    local key="$1" line
+    while IFS= read -r line; do
+        if [[ "${line}" == "${key}="* ]]; then
+            printf '%s\n' "${line#"${key}="}"
+            return 0
+        fi
+    done <<<"$2"
+}
+
 llb_verify_floor() {
-    local marker="docs/last-resync.txt" text floor floorDate floorDay mainDay behind
+    local marker="docs/last-resync.txt" text floor floorDate floorEpoch mainEpoch behind
     if ! text="$(git -C "${llbSrcGit}" show "${llbSha}:${marker}" 2>&1)"; then
         llb_fail "[FAIL] ${llbLtsSlug} ${llbRef} (${llbSha}) has no readable ${marker}: ${text}" \
             "       Nothing is built: the Lightning seat writes it (upstream sha and date) in the commit that moves lts."
         return 1
     fi
-    if [[ ! "${text}" =~ (^|[^0-9a-f])([0-9a-f]{40})($|[^0-9a-f]) ]]; then
-        llb_fail "[FAIL] ${marker} at ${llbSha} names no upstream sha (40 hex digits); nothing is built."
+    floor="$(llb_marker_value upstream_sha "${text}")"
+    floorDate="$(llb_marker_value upstream_date "${text}")"
+    if [[ ! "${floor}" =~ ^[0-9a-f]{40}$ ]]; then
+        llb_fail "[FAIL] ${marker} at ${llbSha} has no upstream_sha=<40 hex digits> line; nothing is built."
         return 1
     fi
-    floor="${BASH_REMATCH[2]}"
-    if [[ ! "${text}" =~ ([0-9]{4}-[0-9]{2}-[0-9]{2}) ]]; then
-        llb_fail "[FAIL] ${marker} at ${llbSha} names no date (YYYY-MM-DD); nothing is built."
+    if [[ ! "${floorDate}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$ ]] ||
+        ! floorEpoch="$(date -u -d "${floorDate}" +%s 2>/dev/null)"; then
+        llb_fail "[FAIL] ${marker} at ${llbSha} has no upstream_date=<ISO 8601 commit date with offset> line; nothing is built."
         return 1
     fi
-    floorDate="${BASH_REMATCH[1]}"
     if ! git -C "${llbSrcGit}" cat-file -e "${floor}^{commit}" 2>/dev/null; then
         llb_fail "[FAIL] the floor ${floor} in ${marker} is not a commit of the ${llbLtsSlug} mirror; nothing is built."
         return 1
@@ -362,11 +374,8 @@ llb_verify_floor() {
             "       Nothing is built: the Lightning seat merges upstream main into lts in ${llbLtsSlug}, then this runs again."
         return 1
     fi
-    floorDay="$(date -u -d "${floorDate}" +%s)" || return 1
-    mainDay="$(git -C "${llbSrcGit}" log -1 --format=%ct "${llbUpstreamSha}")" || return 1
-    mainDay="$(date -u -d "@${mainDay}" +%F)" || return 1
-    mainDay="$(date -u -d "${mainDay}" +%s)" || return 1
-    if ((mainDay - floorDay > 3 * 86400)); then
+    mainEpoch="$(git -C "${llbSrcGit}" log -1 --format=%ct "${llbUpstreamSha}")" || return 1
+    if ((mainEpoch - floorEpoch > 3 * 86400)); then
         llb_fail "[FAIL] the floor ${floor} (${floorDate}) is more than 3 days older than live upstream main ${llbUpstreamSha}." \
             "       Nothing is built: the Lightning seat merges upstream main into lts and moves the floor, then this runs again."
         return 1
