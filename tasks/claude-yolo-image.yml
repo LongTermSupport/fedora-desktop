@@ -119,7 +119,7 @@
     dest: /opt/claude-yolo/supervisor-plugins/
     owner: root
     group: root
-    mode: "0644"
+    mode: "u=rwX,go=rX"
     directory_mode: "0755"
   tags:
     - scripts
@@ -133,7 +133,7 @@
     dest: /opt/claude-yolo/plugins/
     owner: root
     group: root
-    mode: "0644"
+    mode: "u=rwX,go=rX"
     directory_mode: "0755"
   tags:
     - scripts
