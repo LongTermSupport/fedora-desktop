@@ -4155,20 +4155,21 @@ once Fedora ships that Go.
 ### ccy-image-go-behind
 
 **What it is.** A ccy image whose Go is older than a Go module the team works on from ccy
-demands. The image's Go is `ARG GO_VERSION` in `files/var/local/claude-yolo/Dockerfile`, set up
-with `GOTOOLCHAIN=local`. The rule finds: a `GO_VERSION` older than `ccy_image_go_floor` in
+demands. The image's Go is the `ccy_image_go` line of `files/usr/local/share/ccy/ccy-release.pin`
+(the `ARG GO_VERSION` of the pinned release's Dockerfile, which a bump copies; no release asset
+states it), set up in the image with `GOTOOLCHAIN=local`. This tree's own Dockerfile is frozen and
+is not read. The rule finds: a `ccy_image_go` older than `ccy_image_go_floor` in
 `vars/golang.yml` (the newest `go` directive among the repositories the team works in, including
 those Plan 00270 split out) or than the `go` directive of any `go.mod` here outside `vendor/`,
 `testdata/` and the unpublished trees, or than `src-go/go.mod`'s `toolchain` line; a
-`src-go/go.mod` with no `toolchain` line; a `ccy-builder` stage not `FROM golang:` that
-toolchain line's release, so the image's own commands and CI would be built with two Gos; and
-either architecture's `GO_SHA256_*` missing or not the sum the download's `RUN` selects, or no
-`sha256sum -c` of the selected sum. The
+`src-go/go.mod` with no `toolchain` line; and a pin with no `ccy_image_go` or one that is no Go
+version (the gate cannot judge, so it fails). The Go download's checksum and the builder stage are
+the ccy repository's to check. The
 image's Go may run ahead of the toolchain line: the toolchain line is fedora-desktop's own Go,
 and a newer local Go builds a module whose `go` directive it meets. The rule is
 `TestTheCCYImageGoIsNotBehind` in `src-go/qa/toolchain`, run by the Go gate; its fixtures are
 the `CCYImageGoRule` tests beside it. `qa-changed` runs it for a change to the Dockerfile,
-`vars/golang.yml` or either module (`scripts/qa-routing.tsv`). Run it alone with
+`vars/golang.yml`, the ccy release pin or either module (`scripts/qa-routing.tsv`). Run it alone with
 `go -C src-go/qa test ./toolchain -run CCYImageGo`.
 
 **Why it exists.** The image's Go was 1.26 under `GOTOOLCHAIN=local` while `actions-qa-ci`
@@ -4180,11 +4181,10 @@ Defence Before Fix.
 reaches the rule only through `ccy_image_go_floor`, which is raised by hand when one of them
 raises its directive.
 
-**How to fix a finding.** Move `GO_VERSION` and both `GO_SHA256_*` (the sums go.dev publishes
-for `go<version>.linux-amd64.tar.gz` and `-arm64`) together; move the builder's `FROM golang:`
-tag with `src-go/go.mod`'s `toolchain` line; bump the container version with either
-([ContainerRules.md](ContainerRules.md#ccy-version-bump-requirement)). Never lower the floor to
-pass.
+**How to fix a finding.** A pin behind the floor or a directive means the image needs a newer Go:
+that is a ccy release (its Dockerfile's `GO_VERSION`), then a pin bump that sets `ccy_image_go`
+from the new tarball. A `src-go/go.mod` toolchain line above the pin waits for that release too.
+Never lower the floor to pass.
 
 **Why fedora-desktop's own Go stays on 1.26 while the image's is 1.27.** Go 1.27 carries
 Unicode 17. Two frozen trees (`src-go/extracted-trees.tsv`: deletions only here, they live on in
@@ -4273,10 +4273,12 @@ every native folder (and each `-<profile>` folder), plus `Bash(*<app id>*)` and
 hold the Secret Service denies. The launcher's `MATRIX_PROFILE_PATHS` and
 `MATRIX_PROFILE_PREFIXES` arrays, each on one line, must be the list's paths and prefixes in
 order. Run it alone with `go -C src-go test ./internal/matrixclientguards -run Cover`.
-`src-go/internal/chatclientinfo`'s `hole_test.go` holds the one hole in those deny rules
-(`chat-client-info`, Plan 00265 R82): the app-id and data-path denies are still there, a
+The one hole in those deny rules (`chat-client-info`, Plan 00265 R82) is held by the ccy
+repository's tests from release v0.1.25: the app-id and data-path denies are still there, a
 `flatpak run --command`, `flatpak enter`, `flatpak info` or data-path read naming a client is
-still refused, and the command's own path passes every Bash deny.
+still refused, and the command's own path passes every Bash deny. `src-go/internal/chatclientinfo`'s
+`hole_test.go` keeps the half that is this repository's: the play installs the command where the
+docs say.
 
 **Why it exists.** These guards spell out the clients by hand, so a client added to the list
 would reach every guard that reads the list but none of these (issue #251).

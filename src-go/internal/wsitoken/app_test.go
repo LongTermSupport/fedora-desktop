@@ -335,6 +335,39 @@ func TestK6TheTokenWithTheMostRoomIsChosenAndTheWarningCleared(t *testing.T) {
 	k.noTokenValueSeen()
 }
 
+// rejectedToken is a token ccy reports with a status this program does not name (ccy v0.1.26
+// adds the usage verdict "rejected"), carrying figures that would rank it first.
+func rejectedToken(name string) string {
+	return `{"name": "` + name + `", "file": "` + name + `.2099-01-01.token", "expires": "2099-01-01", "status": "rejected", ` +
+		`"reason": "the API refused this token", "five_hour_pct": 0, "seven_day_pct": 0, "resets": {"five_hour": null, "seven_day": null}, ` +
+		`"binding_limit": null, "http_status": 401, "fetched_at": null, "warnings": [], "shadowed": []}`
+}
+
+func TestK6ARejectedTokenIsNeverChosenWhateverItsFigures(t *testing.T) {
+	k := newKit(t)
+	k.auto(true)
+	k.token("refused.2099-01-01.token", tokenA)
+	want := k.token("worn.2099-02-01.token", tokenB)
+	k.usage(usageJSON(
+		rejectedToken("refused"),
+		okToken("worn", "worn.2099-02-01.token", "80", "70", "null", "null"),
+	), 0)
+	k.want(k.exec(), term.ExitOK, want+"\n")
+	k.wantStderr("using token 'worn'")
+}
+
+func TestK7ARejectedTokenAloneIsNoRoomAndIsNamedAsUnavailable(t *testing.T) {
+	k := newKit(t)
+	k.auto(true)
+	k.token("refused.2099-01-01.token", tokenA)
+	k.usage(usageJSON(rejectedToken("refused")), 0)
+	k.want(k.exec(), term.ExitFailure, "")
+	k.wantStderr("refused: unavailable (the API refused this token)")
+	if _, ok := k.warning(); !ok {
+		t.Fatal("no warning was raised though the only token was rejected")
+	}
+}
+
 func TestK6ATieGoesToTheLowerWeeklyFigureThenTheName(t *testing.T) {
 	k := newKit(t)
 	k.auto(true)
