@@ -114,6 +114,13 @@ func Read(repo fs.FS, name string) (map[string]Row, error) {
 	if err != nil {
 		return nil, err
 	}
+	info, err := fs.Stat(repo, path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
 	text, err := fs.ReadFile(repo, path)
 	if err != nil {
 		return nil, err

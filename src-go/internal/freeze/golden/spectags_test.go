@@ -28,6 +28,13 @@ func freezeBugs(repo fs.FS) (map[int]string, error) {
 	if len(found) != 1 {
 		return nil, fmt.Errorf("want one SPEC-freeze.md in a plan folder, found %v", found)
 	}
+	info, err := fs.Stat(repo, found[0])
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", found[0])
+	}
 	text, err := fs.ReadFile(repo, found[0])
 	if err != nil {
 		return nil, err
