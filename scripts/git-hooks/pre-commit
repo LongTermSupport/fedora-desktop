@@ -115,7 +115,8 @@ fi
 
 # Install-specific names (teams, seats, containers, hosts, client projects) in the added lines;
 # the term list comes from the agent bus, not localhost.yml (Plan 00245 Phase 3).
-"${HOOK_LIB%/*}/../../qa-private-names.bash" staged >&2
+# Tool scratch under a nested untracked/ and files over 5 MiB never enter a commit (the same call).
+"${HOOK_LIB%/*}/staged-name-gates.bash"
 
 # ============================================================================
 # CCY Version Bump Validation

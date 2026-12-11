@@ -1,5 +1,5 @@
 {
- "stdout": "plan: 1 changed file(s) vs HEAD\ncheck gitleaks\nsuite scripts/test-alpha.bash: names pkg1/main.go\n",
+ "stdout": "plan: 1 changed file(s) vs HEAD\ncheck gitleaks\ncheck nested-scratch\nsuite scripts/test-alpha.bash: names pkg1/main.go\n",
  "stderr": "",
  "status": 0,
  "log": []

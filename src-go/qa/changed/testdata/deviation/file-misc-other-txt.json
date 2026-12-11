@@ -1,5 +1,5 @@
 {
- "stdout": "plan: 1 changed file(s) vs HEAD\ncheck gitleaks\n⚠ no check validates the content of: misc/other.txt\n",
+ "stdout": "plan: 1 changed file(s) vs HEAD\ncheck gitleaks\ncheck nested-scratch\n⚠ no check validates the content of: misc/other.txt\n",
  "stderr": "",
  "status": 0,
  "log": []
