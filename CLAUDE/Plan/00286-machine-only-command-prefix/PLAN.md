@@ -301,7 +301,7 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` as a `changed-p
   Red/green proof: `TestMainIsRedOnAnUnprefixedMachineCommandAndGreenOnceRenamed`, and
   `TestTheRepositoryIsGreenAndOneUnprefixedMachineInstallTurnsItRed` (the real tree green, then
   red on one added unprefixed MACHINE install).
-- [ ] 🔄 **Task 3.2**: `triage.bash`, run after each deploy, lists the real PATH directories
+- [x] ✅ **Task 3.2**: `triage.bash`, run after each deploy, lists the real PATH directories
   on the host and in a fresh ccy container. It diffs them against the table, and proves that
   no old name is left once its window closes.
   The image leg's open questions are decided (`subagent-reports/261209-image-leg-policy.md`):
@@ -332,7 +332,16 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` as a `changed-p
   rpm's and dpkg's output in the C locale and accepts the status only as the count that output
   shows; a row with a run-time linker is reported apart from the absent rows. The image leg's
   findings and the questions they leave are in `subagent-reports/task-3.2-probe-fix.md`.
-  Waiting on a host rerun through `meta-deploy.bash`.
+  Done: its first clean host run was on 10 Dec, through `meta-deploy.bash`.
+- [x] ✅ **Task 3.4**: Clear the unclassified names of the first clean host triage. Done
+  (`subagent-reports/261211-task-3.4.md`): `path_probe.py` expands the templated rows from the
+  repository (`expand_rows`: `freeze_tool`'s values in the plays, `*-push` for the rclone loop
+  over host data, each `<unarchive …>` row's `include:` names), and exits 2 on a template with
+  no rule. Commands installed by routes the gate cannot read (pipx, pip, shell downloads) are
+  classified in the probe's `UNREAD_INSTALLS`, in the table's format, since the gate refuses a
+  row with no install it found. Dependency entry points (DEP), names with no install here (OUT)
+  and the v1 leftovers are listed once, with their reasons, in `KNOWN_UNCLASSIFIED`. The v1
+  leftovers on PATH (`agent-bus`, `agent-bus-claude`, `pingbus`) are handed to Plan 00282.
 - [ ] ⬜ **Task 3.3**: In the release after the renames, remove each forwarding shim (the class
   table's "forwarding shim" rows) with an absent-state task, and drop its row.
 

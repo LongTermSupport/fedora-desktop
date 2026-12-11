@@ -113,49 +113,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   `teams/declwrite` → `hostvars`.
 - [ ] 🔄 **Task 1.2**: Cut each edge of the ratchet (and INVENTORY.md's "Cross-boundary
   edges" that are not imports), one commit per edge with its tests, each removing its rows. The
-  clock moves to kit. `systemd` and `sudo` are split. `matrixclients`, `compactfloor` and
-  `hostcheckout` take their values from config. Checkout-reading tests move to `testdata/`.
-  There is no provisioner hook: `main.RootDir`'s v1 use (the v1 seat install through
-  `declare.py` and `play-agent-bus.yml`, read in `teams/host` and `teams/board`) goes with v1
-  (Task 1.5). `RootDir` is a build flag today (`-X main.RootDir`, set by
-  `play-claude-yolo.yml` for `cc-project-dir` and `ccy-teams`); its v2 users,
-  `cc-project-dir` (`internal/ccproject`), `ccy-teams` itself, `teams/config` (the root of its
-  derived paths) and `teams/ops`'s check that a play lies under the checkout, take the checkout
-  path from a ccy config value set by the play instead (INVENTORY.md's cross-boundary table).
-  The v1 rows of the ratchet (35 from `teams` and its subpackages, 2 from `lightning`) are not
-  cut here; they stay while v1 is dormant (D5) and go out with the trees in Task 4.3's deletion
-  commit, so this task does not wait for Plan 00282's removal. Cut: the clock is `internal/clock` (kit), so `stdinread`,
-  `leakcheck` and `ui` no longer import teamchat (three rows gone). The re-exec test helper is
-  `internal/reexec` (kit), so `procend`'s test no longer imports teamchat (one row gone). Transcript
-  reading is `internal/teamchat/transcript` (it imports only `execx`), so `teamchat/member/guest`
-  no longer imports ccy for it (one row gone). The seat choice is `internal/teamchat/seatchoice`
-  (the rows, the order and the kinds), and `WaysOn`, the one part that names tmux's attach line,
-  is ccy's `internal/teams/seatways`, so the guest no longer imports ccy for it (one row gone).
-  The reader of `member add`'s state refusal is `internal/teamchat/staterefusal` (it imports only
-  `proto`), which ccy's `seatadd` reads through and `teamchat/admin`'s contract test pins, so that
-  test no longer imports ccy (one row gone). `hostvars` is a generic `host_vars` editor that
-  imports only `fsx` of this module's packages (and the YAML library), so its group is kit rather than stays: ccy's `teams/declwrite` and the
-  desktop's `setuprclone` and `vaultlist` all use it from there (the last non-v1 import row gone).
-  `sudo` is the generic wrapper alone: the two root paths of the v1 bus (`AgentBus`,
-  `InstallTool`) are `internal/agentbus`'s `wrapperPath` and `installerPath`, the one package that
-  names them, and `sudo`'s tests use paths of their own.
-  `systemd` is the generic view alone (`systemctl` and `busctl`, plus `ListServices` for any
-  glob); the agent-bus homeserver units and the Element and Lightning scope launch are ccy's
-  `internal/teams/teamsystemd`, built over it.
-  `matrixclients` already embeds its list (`clients.json`), so ccy owns the data; the tests that
-  scan this repository's plays, settings and launcher against it are `internal/matrixclientguards`
-  (this repository's, test only), and `matrixclients` itself reads no checkout path.
-  `compactfloor` owns the default (`DefaultTokens`); the play writes
-  `ccy_restore_compact_floor_tokens` into the set-going unit only when host_vars gives it, and a
-  unit with none means the default.
-  `hostcheckout` needs no change: its LXC path is root's `/etc/lxc/lxc.conf` read through an
-  injected reader, else LXC's own default, which is ccy's knowledge of LXC and no path of this
-  repository, so no config value is added.
-  `RootDir` is gone as a build flag: `play-claude-yolo.yml` writes the checkout to
-  `/var/local/claude-yolo/checkout` (root-owned, world-readable, in ccy's own install tree) and
-  `internal/ccycheckout` reads it for `ccy-teams` and `cc-project-dir`. That file is the one
-  install-time link to the checkout, so the ccy repo can drop it later. The parity suites build
-  with the `ccyteamstest` tag, which reads a stand-in named by `CCY_TEST_CHECKOUT_FILE`.
+  v1 rows stay until Task 4.3's deletion commit. The decisions and the edges cut so far are in
+  [TASK-DETAIL.md](TASK-DETAIL.md#task-12-cut-each-edge-of-the-ratchet).
 - [x] ✅ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
   unexported. Done: `project_repo_boundary` fails an import of a teamchat package from another
@@ -206,42 +165,8 @@ Task detail, status notes and the repository-boundary decision are in
 - [x] ✅ **Task 3.1**: The Phase 2 steps for teamchat (done: the in-tree copy is deleted from F44, `9cdb5b413`, #604). The paths are `src-go/internal/teamchat/`,
   the two commands, the plugin and skill, the v2 bus docs, and the teamchat project rules and
   tagged stages. The repository requires kit.
-  - Status: `extract.bash teamchat` is written on Phase 2's shape (UNITS pairs, the import map):
-    every Go package of the four `groupTeamchat` units, the plugin tree, and each
-    `docs/teamchat-TOPIC.md` (none until Plan 00282 Task 4.4), laid out as the teamchat
-    repository's LAYOUT.md says (`teamchatAPI` at the module root, the rest under `internal/`,
-    `installplay` left here); it writes the import map, with the kit units, and the freeze-gate
-    rows to land with the import.
-  - v1, decided: the dormant v1 code moves as it is, the way ccy carries its `stays-v1` group
-    (D5): `migrate/v1`, `v1names` (with its Tuwunel fixtures) and the v1 fakehs test arrive in
-    the teamchat repository and are removed there later. The owner, verbatim: "for now we skip
-    removal and just "deactivate"". So the script has no v1 refusal, and no v1 code is deleted in
-    this phase.
-  - gitleaks: the teamchat repository's required secret scan (go-qa-ci's `secret-scan.sh`)
-    refuses any `.gitleaks.toml` or `.gitleaksignore`, so the 13 fake test values are written
-    here so gitleaks' default rules do not fire on them (low entropy, or joined from parts),
-    fedora-desktop's 5 teamchat allowlists are gone, and the script scans with no configuration
-    and refuses one in the tree.
-  - Deleted here, on `ci/604-teamchat-v0110` (CCY 3.124.716, container 2.84.713): the five tests
-    read the module's exports, then `src-go/internal/teamchat`, the `teamchat`, `teamchat-admin`
-    and `teamchat-loadgen` commands and their freeze-gate rows are gone. `installplay` stays,
-    as `src-go/internal/installplay`. The teamchat project rules, tagged stages and
-    `teamchatAPI` rows went with the tree.
-  - Imported from `9dd09a206` (on F44) into lts-agentic-teamchat; on its main at `927b22e`
-    (fast-forwarded, signed, CI green on amd64 and arm64, teamchat PR 82 included): the import
-    commit, the import rewrite with kit `v0.1.0` at this repository's dependency versions, the
-    tests that read this layout moved to that one, HANDOVER.md, this repository's golangci
-    configuration carried, and the 26 project rules re-scoped to the new layout behind a
-    detector (they had judged nothing: teamchat issue
-    [79](https://github.com/LongTermSupport/lts-agentic-teamchat/issues/79)). The 45 freeze rows
-    went in with the import; the trees are since deleted, and `src-go/extracted-trees.tsv`
-    keeps one teamchat row (`files/opt/claude-yolo/optional/teamchat`). Detail:
-    [subagent-reports/261207-phase3c-teamchat.md](subagent-reports/261207-phase3c-teamchat.md).
-  - Switched over (Task 2.5's step for teamchat): lts-agentic-teamchat `v0.1.4` is required,
-    vendored and allowlisted, and every package outside the frozen trees imports the 24 API
-    packages from it (go-import-rewrite, each frozen tree skipped). The project rules match an API
-    owner at its home in the module (`teamchatHome` in `qa/rules/table.go`, beside `kitHomes`).
-    The ccy image's member kit is the pinned release (below, Task 3.3).
+  - The status, the v1 decision, gitleaks, and what was deleted, imported and switched over:
+    [TASK-DETAIL.md](TASK-DETAIL.md#task-31-the-phase-2-steps-for-teamchat).
 - [x] ✅ **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
   signed ([CI.md](CI.md)). The release workflow is on the teamchat repository's `main`
   (`d40455a`, CI green); it signs with an SSH release key, the route of fedora-desktop's
@@ -255,27 +180,8 @@ Task detail, status notes and the repository-boundary decision are in
   and the member kit install the signed release binaries, with the version and sha256 pinned in
   a reviewed fedora-desktop commit. `teamchat/installplay`'s tests stay here and test the play
   against the pinned release.
-  - Acceptance: the play's tests pass, `teamchat-cross-build` passes for both architectures,
-    and a `meta-deploy.list` entry is queued (not this weekend). After deploy, the running
-    team's seats answer `teamchat` verbs at the new version.
-  - Status: `files/usr/local/share/teamchat/teamchat-release.pin` pins v0.1.1 (version, source
-    digest and the sha256 of each of the four binaries). The play installs it on the target: each
-    binary downloaded against its pinned sha256, and both programs' version output checked,
-    before anything is linked. The reviewed per-asset sha256 pins are the integrity proof, so no
-    signature is checked at install time; the release's `sha256sums.txt` signature was verified
-    by hand with the release key when the pins were taken (the report). Nothing is built, so the
-    controller needs no Go and `tasks/teamchat-build-go-commands.yml` is gone. installplay's
-    tests hold the pin's shape and the play to it. The host run is queued in `meta-deploy.list`; the seats' check at the new version is
-    that run's report. Detail:
-    [subagent-reports/261208-p270t33.md](subagent-reports/261208-p270t33.md).
-  - The pin is at `v0.1.4` (its `sha256sums.txt` signature verified with the release key). The
-    ccy image's member kit comes from it too: the Dockerfile's builder stage downloads the member
-    binary against the pinned sha256, takes the plugin and settings from the tagged commit only
-    when its tree is the pinned digest, and checks the binary's version output; nothing of
-    teamchat is built from src-go, and `tasks/teamchat-ccy-kit.yml` and `image-source-digest`
-    are gone. CCY 3.124.712, container 2.84.709. The step was run here with scratch paths, not
-    in an image build: the acceptance is a real image build on both architectures (the queued
-    `changed-plays` runs `play-claude-yolo.yml`, which rebuilds it).
+  - The acceptance, the pin (now `v0.1.4`) and the ccy image's member kit:
+    [TASK-DETAIL.md](TASK-DETAIL.md#task-33-fedora-desktop-consumes-the-teamchat-release).
 
 ### Phase 4: extract ccy
 
@@ -329,6 +235,10 @@ Task detail, status notes and the repository-boundary decision are in
     - `docs/ccy-changelog.md`'s per-version entries become the release notes of each tag.
 - [ ] 🔄 **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
+  - The commit that deletes `files/var/local/claude-yolo` also retires
+    `scripts/test-ccy-{container-name,host-hostname,gpu-device,allowed-hostnames}.bash` and
+    their wiring (`scripts/qa-gates.tsv`, `go-binary-suites.tsv`, the `CLAUDE/QA.md` rows, the
+    `src-go/qa/all` goldens). They test that undeployed copy, and ccy's own CI covers the code.
   - `v0.1.0` could not be pinned (lts-agentic-ccy issue 156); v0.1.2 closed issue 157 (the
     tarball gaps), but v0.1.2 and v0.1.3 ship the teamchat kit group-writable. `v0.1.20` (no
     group- or other-writable kit file; its build fails on one; its libs call Plan 00286's
@@ -455,6 +365,12 @@ plainly relies on the LXC) is the fallback. The name "contained" is dropped ever
 
 - [ ] ⬜ **Task 8.1**: The `qa-reviewer` agent over the whole of fedora-desktop's diff, and
   over each new repository's first release.
+- [ ] ⬜ **Task 8.2**: Lower the open-branch cap from 20 back to 10. The owner raised
+  `branches.wip.cap` in `.claude/hooks-daemon.yaml` to 20 for the extraction; its comment says
+  the cap returns to 10 when this plan is done, matching `scripts/branch-policy.toml`. First run
+  `hooks-daemon branch-preflight` and bring the open branches to 10 or fewer (finish, park or
+  remove), so the change does not block every seat at once. Then set the cap, drop the comment
+  and restart the daemon. This is the plan's last task, after Task 8.1.
 
 ## Dependencies
 
