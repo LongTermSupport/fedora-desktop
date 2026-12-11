@@ -373,6 +373,8 @@ func (j Judge) main(v Verdict) Verdict {
 	switch {
 	case v.Class == SenderAdmin:
 		return j.admin(v)
+	case v.Class == SenderLiaison:
+		return drop(v, ReasonSender)
 	case v.Class != SenderHuman:
 		return j.agent(v)
 	case !j.Roster.HumanText(j.Self):

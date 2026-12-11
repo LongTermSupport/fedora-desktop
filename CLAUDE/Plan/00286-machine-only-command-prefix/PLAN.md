@@ -128,7 +128,10 @@ to run `ccy-network-policy where`.
   - `go_command_dest`;
   - `copy`, `template`, `get_url`, `unarchive` and `file: state: link` tasks into a PATH
     directory, with the file's and the task's `vars` and literal loops resolved;
-  - Dockerfile `COPY`, `install`, redirects, `ln -s` and `tar -C` into a PATH directory.
+  - Dockerfile `COPY`, `install`, redirects, `ln -s` and `tar -C` into a PATH directory, with
+    a `for` loop over literal words expanded;
+  - Dockerfile global npm installs, whose commands `src-go/command-classes-npm.tsv` declares
+    per package (an installed package with no line, or a line nothing installs, fails).
 
   It fails when an install is missing from the table, when a row names no install found, and
   when a MACHINE row installs onto PATH under a name without `_<family>-`. A name it cannot
@@ -137,8 +140,8 @@ to run `ccy-network-policy where`.
   in the `COVERAGE` line and left to Task 3.2. `shell:` and `command:` tasks are not read
   (the v1 `agent-bus-install` links that way and goes with Plan 00282); the `COVERAGE` line
   says so. Names linked at run time by programs (`ccystart`'s `pingbus` and `teamchat` links,
-  `entrypoint.sh`'s `ccy-claude`) are rows the gate cannot discover. The table marks them, and
-  Task 3.2 checks them. The gate prints `COVERAGE: n of m` rows matched to an install it found.
+  `entrypoint.sh`'s `ccy-claude`) are rows the gate cannot discover. The table marks them with
+  the linking file, and the gate checks that file holds the row's path. The gate prints `COVERAGE: n of m` rows matched to an install it found.
   Whether a command is "only called by programs" cannot be decided mechanically, so a person
   declares it. The gate makes that declaration mandatory and holds the name to it.
 
@@ -298,13 +301,47 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` as a `changed-p
   Red/green proof: `TestMainIsRedOnAnUnprefixedMachineCommandAndGreenOnceRenamed`, and
   `TestTheRepositoryIsGreenAndOneUnprefixedMachineInstallTurnsItRed` (the real tree green, then
   red on one added unprefixed MACHINE install).
-- [ ] 🔄 **Task 3.2**: `triage.bash`, run after each deploy, lists the real PATH directories
+- [x] ✅ **Task 3.2**: `triage.bash`, run after each deploy, lists the real PATH directories
   on the host and in a fresh ccy container. It diffs them against the table, and proves that
   no old name is left once its window closes.
+  The image leg's open questions are decided (`subagent-reports/261209-image-leg-policy.md`):
+  npm installs, the agent-browser loop and the runtime rows are now the gate's. The image leg
+  subtracts what the base image shipped unchanged, by a manifest the image build writes
+  (`/opt/claude-yolo/base-path.manifest`), and fails without it. The manifest's RUN is a
+  request to lts-agentic-ccy, which builds the image
+  ([lts-agentic-ccy#162](https://github.com/LongTermSupport/lts-agentic-ccy/issues/162)); until
+  a release writes it, the image leg exits 2 by design.
+  The gate's image half (the `image:` rows and the npm list) reads this tree's Dockerfile, which
+  no longer builds the shipped image (F44 installs ccy from the lts-agentic-ccy release), so it
+  can stay green while the shipped image drifts. Follow-up: the check moves to, or is mirrored
+  in, the ccy repository after the freeze
+  ([#615](https://github.com/LongTermSupport/fedora-desktop/issues/615)).
+  Review fixes (`subagent-reports/261209-image-leg-review-fixes.md`): every runtime linker is
+  held routed to the check (`TestEveryRealCommandClassLinkerRunsTheCommandClassCheck`; a change
+  to `src-go/command-classes.tsv` alone does not yet rerun that test in diff mode, tracked as
+  [#616](https://github.com/LongTermSupport/fedora-desktop/issues/616)), and an
+  npm install's flag value or shell variable is refused, never read as a package.
   Written: `triage.bash` over `path_probe.py` (tests `test_path_probe.py`), queued in
   `meta-deploy.list` after changed-plays. Its image half was tried in a ccy container of the
   image before the rename: it named `/usr/local/bin/ccy-start-claude` as an old name past its
   window, as it should for that image. Done after its first clean host run.
+  First host run (F44 61327f4d5): both host legs failed, `rpm -qf exited 147`, because the
+  probe read rpm's exit status (the count of unowned arguments, capped at 254) as a 0-or-1 code.
+  Fixed under Defence Before Fix: rule `exit-count-read-as-code` (`.semgrep/exit-count.yml`,
+  gate `scripts/qa-exit-count.bash`, blocking), then `path_probe.py` reads ownership from
+  rpm's and dpkg's output in the C locale and accepts the status only as the count that output
+  shows; a row with a run-time linker is reported apart from the absent rows. The image leg's
+  findings and the questions they leave are in `subagent-reports/task-3.2-probe-fix.md`.
+  Done: its first clean host run was on 10 Dec, through `meta-deploy.bash`.
+- [x] ✅ **Task 3.4**: Clear the unclassified names of the first clean host triage. Done
+  (`subagent-reports/261211-task-3.4.md`): `path_probe.py` expands the templated rows from the
+  repository (`expand_rows`: `freeze_tool`'s values in the plays, `*-push` for the rclone loop
+  over host data, each `<unarchive …>` row's `include:` names), and exits 2 on a template with
+  no rule. Commands installed by routes the gate cannot read (pipx, pip, shell downloads) are
+  classified in the probe's `UNREAD_INSTALLS`, in the table's format, since the gate refuses a
+  row with no install it found. Dependency entry points (DEP), names with no install here (OUT)
+  and the v1 leftovers are listed once, with their reasons, in `KNOWN_UNCLASSIFIED`. The v1
+  leftovers on PATH (`agent-bus`, `agent-bus-claude`, `pingbus`) are handed to Plan 00282.
 - [ ] ⬜ **Task 3.3**: In the release after the renames, remove each forwarding shim (the class
   table's "forwarding shim" rows) with an absent-state task, and drop its row.
 

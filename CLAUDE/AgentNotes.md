@@ -373,12 +373,13 @@ retroactively redact the original — prevention beats cure.
   public handle and the public org/owner that owns the repo. Other aliases
   default to private.
 
-### Never squash-merge PRs
+### Land only as a merge commit: never squash, rebase, cherry-pick or fast-forward
 
-Never use squash-merge when landing PRs in this repo. Use a **merge commit**
-(preserves branch shape) or **rebase merge** (linear, still per-commit). When
-merging a branch directly without a PR, use `git merge --no-ff` or a
-fast-forward — never hand-recreate a "squashed equivalent" commit.
+Work lands in this repository only as a signed **merge commit** (`git merge --no-ff -S`),
+which keeps the branch's shape. Never a squash merge, a rebase merge, a cherry-picked copy, a
+fast-forward of the line to a topic commit, or a force push, and never a hand-recreated
+"squashed equivalent" commit. Linear history is banned, not wanted (Owner, 10 Dec: "No
+squashing rebasing or force pushign. merge commits"; "we need to BAN linear history").
 
 **Why:** Squash-merge rewrites the whole feature branch into one new commit with
 a different SHA. Git then cannot recognise the feature branch as "merged":
@@ -391,14 +392,15 @@ SHA-blind cherry-picks) on a prior plan branch.
 
 - A PR into a protected branch is never merged in GitHub at all (next section).
 
-- Merging locally: `git merge --no-ff <branch>` so the branch structure stays
-  visible (fast-forward is fine for a branch only a few commits ahead).
+- Merging locally: `git merge --no-ff -S <branch>` so the branch structure stays
+  visible, even for a branch only one commit ahead.
 
-- Repo-level enforcement removes the footgun entirely:
+- Repo-level enforcement removes the footgun entirely: merge commits only, in the repository
+  settings and in the protected line's ruleset (its pull-request rule's merge methods):
 
   ```bash
   gh api -X PATCH repos/<owner>/<repo> \
-    -F allow_squash_merge=false \
+    -F allow_merge_commit=true -F allow_squash_merge=false -F allow_rebase_merge=false \
     -F delete_branch_on_merge=true
   ```
 
@@ -407,8 +409,8 @@ SHA-blind cherry-picks) on a prior plan branch.
 
 ### A protected branch moves only to a commit signed by a trusted key
 
-F44 and F43 move only to a commit signed by a trusted SSH key: a fast-forward to
-the PR's signed head, or a local signed `git merge --no-ff` pushed to the branch. Never
+F44 and F43 move only to a commit signed by a trusted SSH key: a local signed
+`git merge --no-ff` made on the branch's tip, tested on a `ci/` branch, then pushed. Never
 GitHub's merge button, `gh pr merge` or a merge queue. **Why:** a merge made on GitHub is
 signed by GitHub's own key, and the signature gate of the machines that pin this repository
 accepts SSH signatures only, so such a commit can never be pinned; the pin has to fall back

@@ -11,8 +11,14 @@
 //   - a row names no install the gate found and is not marked as linked at run time (a stale
 //     row, such as a command renamed without its row);
 //   - a MACHINE row on PATH is not named `_<family>-` and carries no exemption;
-//   - a HUMAN or BOTH row is named with a leading `_`.
+//   - a HUMAN or BOTH row is named with a leading `_`;
+//   - a package a global npm install in the Dockerfile installs has no line in NpmTablePath,
+//     which declares the commands each package puts on PATH, or a line names a package no
+//     global npm install installs (each declared command is then an install like any other);
+//   - a row's runtime column names a file that does not exist or does not hold the row's path,
+//     so a row is marked as linked at run time only by a program that links it.
 //
+// A Dockerfile `for` loop over literal words is expanded, as a literal Ansible loop is.
 // A dest in a PATH directory whose name the gate cannot resolve (a loop over a variable, a
 // variable passed in by an including play) is matched by its normalised text, so its row names
 // the template. A dest whose directory is a template is not placed; the plan's triage on the

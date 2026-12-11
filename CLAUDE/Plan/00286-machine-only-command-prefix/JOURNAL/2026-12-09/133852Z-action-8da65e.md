@@ -1,0 +1,5 @@
+## 13:38 · action · — — The gate reads npm installs, literal loops and runtime links
+
+Task 3.2, the image leg's decisions (subagent-reports/261209-image-leg-policy.md). The command-class gate now reads the ccy Dockerfile's global npm installs, with each package's commands declared in src-go/command-classes-npm.tsv: an installed package with no line, or a line nothing installs, is a finding. It also expands a Dockerfile for loop over literal words, so the $name row became the four agent-browser stub rows, and it checks each runtime column: the named file must hold the row's path. Red/green: TestCheckNpmIsRedOnAnUndeclaredPackageAndAStaleLine, TestCheckRuntimeIsRedOnALinkerThatDoesNotLinkTheRow and TestGateJoinsTheNpmDeclarationAndTheRuntimeCheck. The real tree was red on the eight new npm rows before the list existed, and is green after it (COVERAGE: 128 of 128).
+
+The base-image manifest (decision 3) is not built. F44 now installs ccy from the lts-agentic-ccy release, so this tree's Dockerfile does not build the image the triage probes. The Dockerfile step belongs in that repository, and the probe side comes after it.

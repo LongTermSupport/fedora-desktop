@@ -1,0 +1,5 @@
+## 14:19 · decision · — — Plan 00282 owner; Task 1.2 queue step
+
+Plan 00282 has a new owner: the coordinator assigned this seat the plan on 2026-12-09, fd.7 having none of it and no objection to this seat's taking Tasks 1.2 (queue step), 0.4 and 7.1. The owner's standing rule stands: deactivate, do not remove, so Task 1.3 (a removal play) and Phases 3-4 are not built now.
+
+Task 1.2's queue step. On F44 the v2 play `play-teamchat-element.yml`, the `teamchat-lightning` command and the v2 units are already in, and Plan 00254 queues the play with `--tags teamchat-lightning` only. The v1 entry (`play-agent-bus-element.yml --tags agent-bus-lightning`) is no longer in the list. What Task 1.2's acceptance still lacked was a run of the whole play (the CA trust in Element and in Lightning), so it is queued as its own entry beside the tagged one. The coordinator allowed the host run, as its own entry, and the host seat runs no full queue until the ccy v0.1.17 pin lands. The old v1-named units are not removed: that is Task 1.3's removal, held back by the deactivate rule. Task 1.2 stays open until the host reports.

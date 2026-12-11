@@ -283,16 +283,20 @@ type Question struct {
 	AskedBy, Re  []string
 	RemindAfterS int64
 	Why          string
+	// Handoff is the liaison the question was handed to, "" when it was not.
+	Handoff string
 }
 
 // Thread is `teamchat.thread` (A 10.3); N 0 is the reply to an unattached human post. Wait is a
 // post that waits on a human; Link is a link-back's thread answer, the post it names replied
-// to at the top level.
+// to at the top level. Reopen puts a closed question back to open, and is the only flag its post
+// carries.
 type Thread struct {
-	N     int64
-	Close bool
-	Wait  bool
-	Link  string
+	N      int64
+	Close  bool
+	Reopen bool
+	Wait   bool
+	Link   string
 }
 
 // Carried is `teamchat.carried` (A 7.7); Verb and Ref only for kind `ping`.
@@ -422,11 +426,11 @@ func relationAllowed(c Content) bool {
 		t := c.Thread
 		switch {
 		case t.N > 0 && t.Link != "":
-			return c.Relation.Kind == RelReply && !t.Close && !t.Wait
+			return c.Relation.Kind == RelReply && !t.Close && !t.Wait && !t.Reopen
 		case t.N > 0:
-			return c.Relation.Kind == RelThread && (!t.Close || !t.Wait)
+			return c.Relation.Kind == RelThread && (!t.Close || !t.Wait) && (!t.Reopen || !t.Close && !t.Wait)
 		}
-		return c.Relation.Kind == RelThread && !t.Close && !t.Wait && t.Link == ""
+		return c.Relation.Kind == RelThread && !t.Close && !t.Wait && !t.Reopen && t.Link == ""
 	}
 	return c.Relation.Kind == RelNone
 }
@@ -513,7 +517,7 @@ func decodeNoticeObject(c *Content, obj Value) string {
 		}
 	case EventAdded, EventRole:
 		n.Role = f.str("role", true, ReasonSchema)
-		if n.Role != RoleCoordinator && n.Role != RoleWorker {
+		if !slices.Contains([]string{RoleCoordinator, RoleWorker, RoleLiaison}, n.Role) {
 			return ReasonSchema
 		}
 	}
@@ -532,9 +536,12 @@ func decodeQuestionObject(c *Content, obj Value) string {
 		Re:           f.strs("re", false, ReasonSchema),
 		RemindAfterS: f.integer("remind_after_s", false, 0, ReasonSchema),
 		Why:          f.str("why", false, ReasonSchema),
+		Handoff:      f.str("handoff", false, ReasonSchema),
 	}
 	switch {
 	case f.has("why") && !slices.Contains(WhyWords, q.Why):
+		return ReasonSchema
+	case f.has("handoff") && q.Handoff == "":
 		return ReasonSchema
 	case f.rule != "" || q.N < 1 || q.N > MaxQuestionN || !strings.HasPrefix(c.Body, QuestionName(int(q.N))+" "):
 		return ReasonSchema
@@ -552,8 +559,11 @@ func decodeQuestionObject(c *Content, obj Value) string {
 func decodeThreadObject(c *Content, obj Value) string {
 	f := readFields(obj, ReasonSchema)
 	c.Thread = Thread{
-		N: f.integer("n", false, 0, ReasonSchema), Close: f.boolean("close", false, ReasonSchema),
-		Wait: f.boolean("wait", false, ReasonSchema), Link: f.str("link", false, ReasonSchema),
+		N:      f.integer("n", false, 0, ReasonSchema),
+		Close:  f.boolean("close", false, ReasonSchema),
+		Reopen: f.boolean("reopen", false, ReasonSchema),
+		Wait:   f.boolean("wait", false, ReasonSchema),
+		Link:   f.str("link", false, ReasonSchema),
 	}
 	switch {
 	case f.rule != "" || f.has("n") && (c.Thread.N < 1 || c.Thread.N > MaxQuestionN):

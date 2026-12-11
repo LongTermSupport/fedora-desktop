@@ -42,10 +42,11 @@ where.
   (Owner, 5 Dec: "merges do not wait for me, nor releases if I pre auth (which I do - get all
   this stuff done - dont wait for my go)"). A pull request whose checks pass and whose review is
   done is merged by the seat that owns the repository (a merge commit, never squash or rebase),
-  and a protected main is moved to a green, signed head, without asking. A release or tag goes
+  and a protected main is moved to a green, signed merge commit, without asking. A release or tag goes
   ahead when the owner has pre-authorised it. In the extraction repositories (go-kit, teamchat,
-  ccy, go-qa-ci, the Lightning fork) the seat that owns the repository also fast-forwards its
-  main to a CI-green, reviewed commit and tags its own releases, without asking (Owner, 7 Dec:
+  ccy, go-qa-ci, the Lightning fork) the seat that owns the repository also lands work on its
+  main as a signed `--no-ff` merge commit that CI passed on a `ci/` branch (never a fast-forward
+  to a topic commit, a rebase, a squash or a cherry-pick) and tags its own releases, without asking (Owner, 7 Dec:
   "Release tags must not be human gated. This is all highly AI driven stuff - human gating on
   this stuff is not useful or desirable"). Loosening a seat's own guards (its hooks-daemon
   configuration, a write-protected file) still needs the owner's explicit word, with one route
@@ -208,7 +209,11 @@ commit: git push origin HEAD:refs/heads/ci/<topic>. Never push F44. Commit messa
 Journal only with ./CLAUDE/Plan/mkplan.bash --journal <plan> <category> <body-file>, the body
 under untracked/scratch/. Full report to <plan>/subagent-reports/<yymmdd>-<name>.md,
 committed; reply in under 1500 characters with the commit, the QA and review verdicts.
-Leave the worktree in place; the coordinator reaps it.
+When your branch is pushed (or merged) and your work is committed, remove your worktree
+(git worktree remove <path>) instead of leaving it; anything in its untracked/scratch/ you
+still need is filed in the repository first. Make scratch only with `hooks-daemon scratch
+new`, never loose files in a scratch root. Never save a whole CI log (`gh run view --log`)
+into scratch: use `--log-failed`, or grep the log into a small file.
 The moment you run out of work, tell the coordinator "idle, ready".
 ```
 

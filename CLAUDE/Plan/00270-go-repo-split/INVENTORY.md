@@ -17,9 +17,9 @@ own table of them):
 - **ccy**: bound for `lts-agentic-ccy`. The launcher, its sessions, conversation record, teams and the container tools.
 - **stays**: desktop tools that belong to this host build. They stay in fedora-desktop and
   import kit (and, for a few, ccy) as a pinned module.
-- **stays-v1**: the v1 bus. It stays in fedora-desktop, because the new repositories carry v2
-  only, absolutely clean (PLAN.md Q4). No moving package may import it (PLAN.md Task 1.5).
-  Its removal from fedora-desktop is gated and not approved (PLAN.md Phase 7).
+- **stays-v1**: the v1 bus, deactivated and dormant (owner, 7 Dec: skip removal for now). Its
+  units move with ccy (PLAN.md Task 1.5, D5), and no other moving package may import it. Its
+  removal is Plan 00282's, later; this plan does not wait for it (PLAN.md Phase 7).
 
 Regenerate the graph with the two `go list` commands above. Take the import lists as the
 source of truth and this table as a reading of them on the day it was written.

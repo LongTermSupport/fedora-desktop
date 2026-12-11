@@ -443,7 +443,7 @@ func DeriveRoster(f RosterFile, team declare.Team) (proto.Roster, error) {
 		if m.State != MemberEnrolled && m.State != MemberParked {
 			continue
 		}
-		role := teamroles.ForSeat(handle == f.Coordinator)
+		role := teamroles.ForDuty(handle == f.Coordinator, team.DutyOf(handle))
 		r.Members[proto.UserID(handle, server)] = proto.RosterMember{Role: role, HumanText: m.HumanText, Parked: m.State == MemberParked}
 	}
 	check := r

@@ -682,7 +682,7 @@ func (r *run) deactivate(ctx context.Context, p *Pending) error {
 func (r *run) memberNotice(ctx context.Context, p *Pending) error {
 	switch p.Op {
 	case OpMemberAdd, OpMemberReturn:
-		role := teamroles.ForSeat(p.Handle == r.files.roster.Coordinator)
+		role := teamroles.ForDuty(p.Handle == r.files.roster.Coordinator, r.team.DutyOf(p.Handle))
 		return r.notice(ctx, p, proto.EventAdded, p.Handle, role)
 	case OpMemberPark:
 		return r.notice(ctx, p, proto.EventParked, p.Handle, "")

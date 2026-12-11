@@ -120,7 +120,7 @@ func request(e cli.Env, inv cli.Invocation, op string, clk clock.Clock) (wire.Re
 		timeout time.Duration
 	)
 	switch op {
-	case wire.OpReply, wire.OpSay, wire.OpPing, wire.OpReport, wire.OpAskHuman, wire.OpThread, wire.OpClose, wire.OpRetitle, wire.OpBump:
+	case wire.OpReply, wire.OpSay, wire.OpPing, wire.OpReport, wire.OpAskHuman, wire.OpThread, wire.OpClose, wire.OpReopen, wire.OpRetitle, wire.OpBump:
 		var err error
 		if args, stdin, err = sendArgs(e, inv, op, clk); err != nil {
 			return wire.Request{}, 0, err
@@ -361,7 +361,7 @@ func (c conn) once(req wire.Request, deadline time.Duration) outcome {
 // hears afterwards (B-m3).
 func isSend(op string) bool {
 	switch op {
-	case wire.OpReply, wire.OpSay, wire.OpPing, wire.OpReport, wire.OpAskHuman, wire.OpThread, wire.OpClose, wire.OpRetitle, wire.OpBump:
+	case wire.OpReply, wire.OpSay, wire.OpPing, wire.OpReport, wire.OpAskHuman, wire.OpThread, wire.OpClose, wire.OpReopen, wire.OpRetitle, wire.OpBump:
 		return true
 	}
 	return false

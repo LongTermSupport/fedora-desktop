@@ -24,6 +24,8 @@ type batch struct {
 	captureDir string
 	stepsDir   string
 	results    []string
+	// logNames counts the single units that took each log name (see uniqueLog).
+	logNames map[string]int
 	// failed, skipped and unset (could not establish) count the units that fail the batch;
 	// nongating counts failed triage runs, which do not fail the batch but are never reported
 	// as a pass. Each result row is exactly one of a pass or one of these, and counting cannot
@@ -134,11 +136,28 @@ func (b *batch) singleUnit(ctx context.Context, e Entry) {
 		name = filepath.Base(filepath.Dir(e.Path)) + "-" + name
 	}
 	unit := name
-	if len(e.Words) > 0 {
+	switch {
+	case isChangedPlays(e.Name) && e.Name != changedPlays:
+		// A repeated changed-plays is told apart by the name its entry was given.
+		name, unit = e.Name, e.Name
+	case len(e.Words) > 0:
 		unit += " " + strings.Join(e.Words, " ")
 	}
 	b.say(fmt.Sprintf("\n===> %s\n", unit))
-	b.verdict(unit, b.exec(ctx, e.Path, e.Words, name+".log"))
+	b.verdict(unit, b.exec(ctx, e.Path, e.Words, b.uniqueLog(name)+".log"))
+}
+
+// uniqueLog is name, or name-2, name-3 for a unit whose log name an earlier unit already took
+// (one playbook listed twice with different arguments), so no unit's log replaces another's.
+func (b *batch) uniqueLog(name string) string {
+	if b.logNames == nil {
+		b.logNames = map[string]int{}
+	}
+	b.logNames[name]++
+	if n := b.logNames[name]; n > 1 {
+		return fmt.Sprintf("%s-%d", name, n)
+	}
+	return name
 }
 
 // planFolder runs a plan's triage, deploy, triage again and acceptance.

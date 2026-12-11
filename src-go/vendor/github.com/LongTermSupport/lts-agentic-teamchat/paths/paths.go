@@ -73,6 +73,7 @@ const (
 	PluginName           = Product
 	SkillName            = PluginName + ":" + Product
 	CoordinatorSkillName = PluginName + ":coordinator"
+	LiaisonSkillName     = PluginName + ":liaison"
 	TmuxSocket           = Product
 	TmuxSession          = Product
 )

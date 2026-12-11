@@ -811,7 +811,8 @@ func repositoryVars(fsys fs.FS) (map[string]bool, error) {
 
 // scanPlayUX runs the six rules, command-always-changed, changed-when-on-success,
 // install-guard-trusts-record,
-// filter-list-unchecked, pipx-name-not-canonical, system-write-without-become and checkout-by-home-path over each YAML file under dirs
+// filter-list-unchecked, pipx-name-not-canonical, system-write-without-become,
+// remote-dir-copy-numeric-mode and checkout-by-home-path over each YAML file under dirs
 // (roles/vendor skipped), then duplicate-managed-block, scratch-always-changed and
 // image-build-arg-volatile over all of them together.
 func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
@@ -845,6 +846,7 @@ func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 				found = append(found, filterListUnchecked(rel, data, repoVars)...)
 				found = append(found, pipxNameNotCanonical(rel, data)...)
 				found = append(found, systemWriteWithoutBecome(rel, data)...)
+				found = append(found, remoteDirCopyNumericMode(rel, data)...)
 			}
 			reportPlayUX(found, f)
 		}

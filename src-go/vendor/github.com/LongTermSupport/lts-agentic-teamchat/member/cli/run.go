@@ -59,7 +59,7 @@ var runs = map[string]RunFunc{
 var outside = []string{
 	verbHook, verbStatusLine, verbWhoami,
 	verbRun, "link", "recv", "wait", "inbox", "status", "verify", "history", "seat disconnected", "reach",
-	"tls", "reply", "say", "ping", verbReport, verbAsk, "thread", "close", "retitle", "bump", verbQuestions, verbDropped,
+	"tls", "reply", "say", "ping", verbReport, verbAsk, "thread", "close", "reopen", "retitle", "bump", verbQuestions, verbDropped,
 	verbPermalink, verbWork, "media",
 }
 

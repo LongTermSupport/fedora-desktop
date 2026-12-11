@@ -70,6 +70,8 @@ type Env struct {
 	EvalSymlinks func(path string) (string, error)
 	// Clock times the wait for the ref lines on Stdin; nil is the real clock.
 	Clock stdinread.Clock
+	// Wait is the pause before the one retry of a busy bus status; nil sleeps for real.
+	Wait func(time.Duration)
 	// Container is whether this is a ccy container, where a list that cannot be built is fatal.
 	Container bool
 	// Context prints each finding's line too, with every term masked: for triage.
@@ -149,7 +151,7 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
-	a := app{env: env, run: func(c proc.Cmd) (proc.Result, error) { return env.Run.Run(ctx, c) }, refresh: args[0] == "refresh"}
+	a := app{env: env, run: func(c proc.Cmd) (proc.Result, error) { return env.Run.Run(ctx, c) }, refresh: args[0] == "refresh", atCommit: args[0] == "staged" || args[0] == "message" || args[0] == "push"}
 	switch args[0] {
 	case "denylist":
 		return a.denylist(args[1:], errOut)
@@ -175,6 +177,9 @@ type app struct {
 	// refresh is the refresh command: it asks GitHub again for the public repository names
 	// instead of reading the kept ones.
 	refresh bool
+	// atCommit is a command a git hook runs as a commit or push is made: the one place a missing
+	// pinned list is worth saying on every run.
+	atCommit bool
 }
 
 // result is what one command looked at and found.
@@ -198,7 +203,7 @@ func (a app) git(stdin io.Reader, argv ...string) (string, error) {
 // matcher builds the matcher over the terms that block a commit. ok is false when the run ends
 // here, with code.
 func (a app) matcher(errOut *emit.Emitter) (*Matcher, ExitCode, bool) {
-	terms, code, ok := a.terms(errOut)
+	terms, code, ok := a.terms(errOut, true)
 	if !ok {
 		return nil, code, false
 	}
@@ -215,8 +220,9 @@ func (a app) matcher(errOut *emit.Emitter) (*Matcher, ExitCode, bool) {
 
 // terms are the terms that block a commit: the fresh terms from the bus and host names, joined to
 // the list the last run left, less the public tokens. A non-empty set is written back as the list.
-// ok is false when the run ends here, with code.
-func (a app) terms(errOut *emit.Emitter) ([]Term, ExitCode, bool) {
+// ok is false when the run ends here, with code. A scan (report true) says which list file it read
+// and how many terms it holds; the denylist mode's output stays its own count alone.
+func (a app) terms(errOut *emit.Emitter, report bool) ([]Term, ExitCode, bool) {
 	root, err := a.git(nil, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return nil, fail(errOut, err), false
@@ -258,12 +264,19 @@ func (a app) terms(errOut *emit.Emitter) ([]Term, ExitCode, bool) {
 	if a.env.Container && bus.session && !holdsBusName(learned) && len(pinned) == 0 {
 		return nil, fail(errOut, errors.New("in a ccy container the agent bus reported a session but taught the private-name guard no team or member name, so the session's own team is unguarded; on the host, declare the team in host_vars (or its name as a vault-encrypted private_name_terms item) and run play-git-hooks-security.yml, which writes <git dir>/"+PinnedName)), false
 	}
+	if a.env.Container && len(pinned) == 0 && a.atCommit {
+		errOut.Line("WARNING private-names: no pinned list (" + PinnedName + ") in this checkout, so only the names this session's bus teaches are guarded, not other installs' or the owner's. On the host that owns this checkout, run play-git-hooks-security.yml (queue it in CLAUDE/Plan/meta-deploy.list), which writes <git dir>/" + PinnedName + ".")
+	}
 	if len(learned) > 0 {
 		if werr := a.env.ReplaceFile(listPath, []byte(Format(learned))); werr != nil {
 			return nil, fail(errOut, fmt.Errorf("the term list cannot be written: %w", werr)), false
 		}
 	}
-	return Union(learned, pinned), ExitOK, true
+	all := Union(learned, pinned)
+	if report {
+		errOut.Line("private-names: term list " + listPath + ": " + strconv.Itoa(len(learned)) + " learned, " + strconv.Itoa(len(pinned)) + " pinned, " + strconv.Itoa(len(all)) + " in force")
+	}
+	return all, ExitOK, true
 }
 
 // holdsBusName is whether terms hold a name learned from an agent bus.
@@ -306,6 +319,13 @@ const PinnedName = "private-terms-pinned"
 // teamchatNoRuntimeExit is `teamchat status` outside a member session (exits.ExitNoRuntime).
 const teamchatNoRuntimeExit = 69
 
+// teamchatBusyExit is `teamchat status` while the link is busy: its exit table's "wait and try
+// once more" class (exits.ExitBusy).
+const teamchatBusyExit = 4
+
+// busyRetryWait is the pause before the one retry of a busy status.
+const busyRetryWait = 2 * time.Second
+
 // busNoTeamExit is the status `pingbus status` exits with in a session that is on no team: an
 // ordinary state, since a session need not be launched on one, and it has no team or member name
 // to report.
@@ -337,7 +357,7 @@ func (a app) busStatus() (busReport, error) {
 		{"teamchat", teamchatNoRuntimeExit, teamchatLines},
 	}
 	for _, c := range clients {
-		res, err := a.run(proc.Cmd{Argv: []string{c.name, "status"}, Dir: a.env.Cwd})
+		res, err := a.askStatus(c.name)
 		if errors.Is(err, exec.ErrNotFound) {
 			continue
 		}
@@ -355,10 +375,56 @@ func (a app) busStatus() (busReport, error) {
 			rep.session = true
 		case c.noTeam:
 		default:
-			return busReport{}, fmt.Errorf("%s status exited %d", c.name, res.Code)
+			return busReport{}, statusFailure(c.name, c.noTeam, res)
 		}
 	}
 	return rep, nil
+}
+
+// statusStderrMax bounds the child's stderr quoted in a refusal.
+const statusStderrMax = 400
+
+// statusFailure is a bus client's refusal to answer, said so a person can act on it: the code,
+// the first line of what the client printed on stderr (the scan's terms are not yet known, so the
+// text cannot be masked as findings are: one trimmed, bounded line only), what the codes this
+// scan accepts are, and the next step. teamchat's exit 4 reaches here only after the one retry
+// (askStatus), so it is busy twice.
+func statusFailure(name string, noTeam int, res proc.Result) error {
+	cause := strings.TrimSpace(strings.SplitN(strings.TrimSpace(res.Stderr), "\n", 2)[0])
+	if cause == "" {
+		cause = "it printed nothing on stderr"
+	} else if r := []rune(cause); len(r) > statusStderrMax {
+		cause = string(r[:statusStderrMax]) + "..."
+	}
+	var meaning string
+	switch {
+	case name == "teamchat" && res.Code == teamchatBusyExit:
+		meaning = fmt.Sprintf("busy: asked twice, %s apart, and it was busy both times", busyRetryWait)
+	case name == "teamchat":
+		meaning = fmt.Sprintf("none of the answers this scan accepts (0 answered, %d not a member session)", noTeam)
+	default:
+		meaning = fmt.Sprintf("none of the answers this scan accepts (0 answered, %d on no team)", noTeam)
+	}
+	return fmt.Errorf("%s status exited %d: %s. First line it said: %s. The scan cannot learn this session's names, "+
+		"so it refuses rather than pass on a half-known list. Run `%s status` by hand to see the cause, then push again",
+		name, res.Code, meaning, cause, name)
+}
+
+// askStatus runs one bus client's status. teamchat's busy answer (exit 4, its "wait and try once
+// more" class) is asked again once after busyRetryWait; every other answer is final, and still
+// busy then is the caller's failure, closed.
+func (a app) askStatus(name string) (proc.Result, error) {
+	cmd := proc.Cmd{Argv: []string{name, "status"}, Dir: a.env.Cwd}
+	res, err := a.run(cmd)
+	if err != nil || name != "teamchat" || res.Code != teamchatBusyExit {
+		return res, err
+	}
+	if a.env.Wait != nil {
+		a.env.Wait(busyRetryWait)
+	} else {
+		time.Sleep(busyRetryWait)
+	}
+	return a.run(cmd)
 }
 
 // teamchatRecord is the part of a `teamchat status` record that names a team or a member.
@@ -413,10 +479,18 @@ func (a app) stored(path string, errOut *emit.Emitter) ([]Term, error) {
 	if err == nil {
 		return terms, nil
 	}
+	var newer *NewerFormatError
+	var badHeader *HeaderError
+	if errors.As(err, &newer) || errors.As(err, &badHeader) {
+		return nil, err
+	}
 	if !a.refresh {
 		return nil, fmt.Errorf("%w; run %s to rebuild it (it keeps every line that still parses)", err, refreshCommand)
 	}
-	kept, dropped := Salvage(string(data))
+	kept, dropped, salvageErr := Salvage(string(data))
+	if salvageErr != nil {
+		return nil, salvageErr
+	}
 	errOut.Line("private-names: " + err.Error() + "; " + strconv.Itoa(dropped) + " damaged line(s) dropped, " + strconv.Itoa(len(kept)) + " kept; the list is rebuilt")
 	return kept, nil
 }

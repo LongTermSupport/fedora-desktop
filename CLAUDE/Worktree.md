@@ -54,9 +54,9 @@ Never meet the cap by exempting branches or raising it. Fix the cause.
   Paused work is parked with `hooks-daemon branch-park <name> --reason ...`, never left to go
   dormant.
 - **PRs left open for review rounds.** A PR gets one review and one round of fixes. What is left
-  goes to the owner or an issue. It lands when its CI is green, by a fast-forward of F44 to the
-  PR's signed head, or by a local signed `git merge --no-ff` pushed to F44 (with a passing full
-  QA run when its CI is stale against F44). Never by GitHub's merge button or `gh pr merge`: see
+  goes to the owner or an issue. It lands only as a local signed `git merge --no-ff` on F44's
+  tip, tested on a `ci/` branch and pushed to F44 once its CI is green; never a fast-forward of
+  F44 to the PR's head, a rebase, a squash or a cherry-pick. Never by GitHub's merge button or `gh pr merge`: see
   [AgentNotes.md](AgentNotes.md#a-protected-branch-moves-only-to-a-commit-signed-by-a-trusted-key).
 
 The daemon commands, in order: `branch-sweep` (report), `worktree-reap`, `branch-sweep --clean`

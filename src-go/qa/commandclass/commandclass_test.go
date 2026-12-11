@@ -126,6 +126,13 @@ RUN printf 'x' \
     && for name in a b; do \
          ln -sf /opt/claude-yolo/refuse "/usr/local/bin/$name"; \
        done
+RUN for tool in $TOOLS; do \
+      ln -s /opt/x "/usr/local/bin/$tool"; \
+    done
+RUN for t in c; do ln -s /opt/x /usr/local/bin/${t}-tool; done
+COPY y /usr/local/bin/$name-after
+RUN npm install -g @scope/pkg@1.2 plain \
+    && npm i --global other@^2 && npm install local-only
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY --from=ccy-builder /out/ccy-start-claude /usr/local/bin/_ccy-start-claude
 `
@@ -158,8 +165,12 @@ func TestDiscoverFindsEveryRouteOntoPath(t *testing.T) {
 		"/usr/local/bin/from-map",
 		"/usr/local/bin/reboot-with-update",
 		"image:/usr/bin/yq",
-		"image:/usr/local/bin/$name",
+		"image:/usr/local/bin/$name-after",
+		"image:/usr/local/bin/$tool",
 		"image:/usr/local/bin/_ccy-start-claude",
+		"image:/usr/local/bin/a",
+		"image:/usr/local/bin/b",
+		"image:/usr/local/bin/c-tool",
 		"image:/usr/local/bin/entrypoint.sh",
 		"image:/usr/local/bin/fzf",
 		"image:/usr/local/bin/wl-paste",
@@ -172,6 +183,154 @@ func TestDiscoverFindsEveryRouteOntoPath(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("installs:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestDiscoverNpmReadsEachGlobalInstall(t *testing.T) {
+	pkgs, err := DiscoverNpm(repoFS())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range pkgs {
+		got = append(got, p.Package+"@"+p.Source)
+	}
+	want := []string{
+		"@scope/pkg@" + Dockerfile + ":16",
+		"other@" + Dockerfile + ":16",
+		"plain@" + Dockerfile + ":16",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("npm packages:\n got %q\nwant %q", got, want)
+	}
+}
+
+// A word the gate cannot read as a package is refused, never counted as one: a flag that may
+// take its value as the next word (--prefix /x), and a shell variable whose packages are unknown.
+func TestDiscoverNpmRefusesAFlagValueAndAVariable(t *testing.T) {
+	for name, run := range map[string]string{
+		"a flag with a separate value": "RUN npm install -g --prefix /opt/x plain\n",
+		"a short flag":                 "RUN npm install -g -C /opt/x plain\n",
+		"a variable":                   "RUN npm install -g plain $EXTRA\n",
+		"a braced variable":            "RUN npm i --global ${EXTRA}\n",
+	} {
+		fsys := fstest.MapFS{Dockerfile: {Data: []byte(run)}}
+		_, err := DiscoverNpm(fsys)
+		if err == nil || !strings.Contains(err.Error(), Dockerfile+":1") {
+			t.Errorf("%s: read without a refusal naming the line: %v", name, err)
+		}
+	}
+	fsys := fstest.MapFS{Dockerfile: {Data: []byte("RUN npm install -g --no-fund --loglevel=warn plain@1\n")}}
+	pkgs, err := DiscoverNpm(fsys)
+	if err != nil || len(pkgs) != 1 || pkgs[0].Package != "plain" {
+		t.Fatalf("a valueless flag and a --name=value flag: read as %+v, %v", pkgs, err)
+	}
+}
+
+func TestParseNpmRefusesABadLine(t *testing.T) {
+	lines, err := ParseNpm("# package\tcommand\n@scope/pkg\tpkg\nplain\tplain\n")
+	if err != nil || len(lines) != 2 || lines[0].Package != "@scope/pkg" || lines[1].Line != 3 {
+		t.Fatalf("read as %+v, %v", lines, err)
+	}
+	for name, bad := range map[string]string{
+		"one column":   "plain\n",
+		"three":        "plain\tplain\tx\n",
+		"upper case":   "Plain\tplain\n",
+		"dup command":  "a\tx\nb\tx\n",
+		"spaced name":  "a\tx y\n",
+		"empty column": "\tx\n",
+	} {
+		if _, err := ParseNpm(bad); err == nil {
+			t.Errorf("%s: a bad npm table parsed", name)
+		}
+	}
+}
+
+// The red/green proof of the npm declaration: an installed package with no line, and a line
+// whose package is no longer installed, are each a finding; declared, the commands are installs.
+func TestCheckNpmIsRedOnAnUndeclaredPackageAndAStaleLine(t *testing.T) {
+	pkgs := []NpmInstall{{Package: "@scope/pkg", Source: "Dockerfile:1"}, {Package: "plain", Source: "Dockerfile:2"}}
+	lines, err := ParseNpm("@scope/pkg\tpkg\n@scope/pkg\tpkg-server\ngone\tgone\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	installs, findings := CheckNpm(lines, pkgs)
+	text := strings.Join(findings, "\n")
+	if len(findings) != 2 ||
+		!strings.Contains(text, NpmTablePath+" line 3: no global npm install in "+Dockerfile+" installs the package gone") ||
+		!strings.Contains(text, "Dockerfile:2: npm installs the package plain globally and "+NpmTablePath+" declares none") {
+		t.Fatalf("red: findings\n%s", text)
+	}
+	if len(installs) != 2 || installs[0].Path != "image:/usr/local/bin/pkg" || installs[1].Source != "Dockerfile:1 (npm @scope/pkg)" {
+		t.Fatalf("installs %+v", installs)
+	}
+
+	lines, err = ParseNpm("@scope/pkg\tpkg\nplain\tplain\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, findings = CheckNpm(lines, pkgs); len(findings) != 0 {
+		t.Fatalf("green: findings %q", findings)
+	}
+}
+
+// The red/green proof of the runtime column: a row naming a file that does not link its path, or
+// a file that is not there, is a finding; the file holding the path is green.
+func TestCheckRuntimeIsRedOnALinkerThatDoesNotLinkTheRow(t *testing.T) {
+	rows, err := Parse(header +
+		"image:/usr/local/bin/teamchat\tBOTH\tteamchat\t-\tsrc/start.go\n" +
+		"~/.local/bin/linked\tHUMAN\tfd\t-\tsrc/home.sh\n" +
+		"image:/usr/local/bin/ghost\tHUMAN\tfd\t-\tsrc/gone.sh\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsys := fstest.MapFS{
+		"src/start.go": {Data: []byte(`Link: "/usr/local/bin/teamchat-renamed",`)},
+		"src/home.sh":  {Data: []byte(`ln -s x "$HOME/.local/bin/linked"`)},
+	}
+	findings, err := CheckRuntime(fsys, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(findings, "\n")
+	if len(findings) != 2 ||
+		!strings.Contains(text, "image:/usr/local/bin/teamchat: the runtime column names src/start.go, which does not link /usr/local/bin/teamchat;") ||
+		!strings.Contains(text, "image:/usr/local/bin/ghost: the runtime column names src/gone.sh, which does not exist") {
+		t.Fatalf("red: findings\n%s", text)
+	}
+	fsys["src/start.go"] = &fstest.MapFile{Data: []byte(`Link: "/usr/local/bin/teamchat",`)}
+	fsys["src/gone.sh"] = &fstest.MapFile{Data: []byte(`ln -s x /usr/local/bin/ghost`)}
+	if findings, err = CheckRuntime(fsys, rows); err != nil || len(findings) != 0 {
+		t.Fatalf("green: %q, %v", findings, err)
+	}
+}
+
+// Gate joins the three readings: the npm table's commands are installs matched to rows, and a
+// table with an npm package undeclared is red before the rows are even judged.
+func TestGateJoinsTheNpmDeclarationAndTheRuntimeCheck(t *testing.T) {
+	fsys := fstest.MapFS{
+		Dockerfile: {Data: []byte("FROM x\nRUN npm install -g plain\n")},
+	}
+	rows, err := Parse(header + "image:/usr/local/bin/plain\tHUMAN\t-\t-\t-\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, _, err := Gate(fsys, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(res.Findings, "\n")
+	if !strings.Contains(text, "npm installs the package plain globally") || !strings.Contains(text, "image:/usr/local/bin/plain: no install of it was found") {
+		t.Fatalf("red without the npm table:\n%s", text)
+	}
+	fsys[NpmTablePath] = &fstest.MapFile{Data: []byte("plain\tplain\n")}
+	res, installs, err := Gate(fsys, rows)
+	if err != nil || len(res.Findings) != 0 || len(installs) != 1 || res.Matched != 1 {
+		t.Fatalf("green: %q installs %+v matched %d, %v", res.Findings, installs, res.Matched, err)
+	}
+	fsys[NpmTablePath] = &fstest.MapFile{Data: []byte("plain\n")}
+	if _, _, err := Gate(fsys, rows); err == nil {
+		t.Fatal("a malformed npm table was read")
 	}
 }
 
@@ -260,7 +419,7 @@ func TestMainIsRedOnAnUnprefixedMachineCommandAndGreenOnceRenamed(t *testing.T) 
 	if code != ExitOK || !strings.Contains(out, "COMMAND-CLASS-OK") || !strings.Contains(out, "COVERAGE: 1 of 1") {
 		t.Fatalf("green: exit %d\n%s%s", code, out, errText)
 	}
-	if !strings.Contains(out, "package-manager installs (npm, pip, pipx) are not read") {
+	if !strings.Contains(out, "pip and pipx installs are not read") {
 		t.Errorf("the COVERAGE line must say what the gate does not read:\n%s", out)
 	}
 }
@@ -292,18 +451,18 @@ func TestTheRepositoryIsGreenAndOneUnprefixedMachineInstallTurnsItRed(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	installs, err := Discover(os.DirFS(repo))
+	res, installs, err := Gate(os.DirFS(repo), rows)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res := Check(rows, installs); len(res.Findings) != 0 {
+	if len(res.Findings) != 0 {
 		t.Fatalf("the repository is red:\n%s", strings.Join(res.Findings, "\n"))
 	}
 	added, err := Parse(string(body) + "~/.local/bin/fd-added-helper\tMACHINE\tfd\t-\t-\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	res := Check(added, append(installs, Install{Path: "~/.local/bin/fd-added-helper", Source: "playbooks/imports/play-added.yml:1"}))
+	res = Check(added, append(installs, Install{Path: "~/.local/bin/fd-added-helper", Source: "playbooks/imports/play-added.yml:1"}))
 	if len(res.Findings) != 1 || !strings.Contains(res.Findings[0], "~/.local/bin/fd-added-helper: a MACHINE command on PATH without the _fd- prefix") {
 		t.Fatalf("the added install read as:\n%s", strings.Join(res.Findings, "\n"))
 	}
