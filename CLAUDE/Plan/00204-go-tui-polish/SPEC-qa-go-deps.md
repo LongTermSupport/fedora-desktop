@@ -92,7 +92,12 @@ second statement of a version would drift.
   machine's own Go answers a different question (issue #626: a container Go newer or older
   than the pin failed the gate on CVEs the pin had already fixed). go fetches the pinned
   toolchain through G10's proxy and checksum database. A `go.mod` that cannot be read or parsed,
-  or has no toolchain line, is exit 2 with govulncheck not run. govulncheck keeps no database
+  or has no toolchain line, is exit 2 with govulncheck not run. A toolchain line go cannot fetch
+  makes go exit before govulncheck runs: exit 2 by V2, with go's message. govulncheck runs from
+  the QA module, so the QA module's `go` line must stay at or below `src-go`'s toolchain line;
+  past it go refuses to start and the gate is exit 2 until the two are realigned. qa-go-deps
+  stays on `GOTOOLCHAIN=local`: its verdict is about the module graph, not the standard library,
+  and must not wait on fetching a compiler. govulncheck keeps no database
   cache, so every run fetches `vuln.go.dev`; offline it is exit 2 by V2.
 
 ## Both

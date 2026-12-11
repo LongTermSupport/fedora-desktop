@@ -346,6 +346,14 @@ func TestVulnRunsOnTheToolchainGoModPins(t *testing.T) {
 	if !strings.Contains(r.out.String(), "under go1.30.7 ") {
 		t.Fatalf("stdout = %q", r.out.String())
 	}
+	if !r.goFake.calls[0].Merge {
+		t.Error("govulncheck's stderr is not merged into its output, so its report would lose its order")
+	}
+	// The pinned toolchain is this run's alone: G10's environment, which qa-go-deps and every
+	// later go command read, still names the installed toolchain.
+	if !slices.Contains(goEnv, "GOTOOLCHAIN=local") {
+		t.Fatalf("goEnv changed by the vuln run: %v", goEnv)
+	}
 }
 
 // V3: with no toolchain line there is no pinned Go to judge, and with no readable go.mod nothing
