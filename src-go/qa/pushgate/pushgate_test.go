@@ -198,6 +198,21 @@ func TestTheListingIsReadPageByPage(t *testing.T) {
 	r.says("https://example.com/run/1")
 }
 
+// A docs-only follow-up on a ci/ branch that already ran CI starts no run (qa.yml's push filter),
+// so the refusal names that case and the way out: a fresh ci/ branch at the line's tip (issue 564).
+func TestNoRunForACommitNamesTheDocsOnlyFollowUpCase(t *testing.T) {
+	r := newRig(t)
+	r.ci()
+	if code := r.run(pushF44); code != ExitRefused {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	r.says("no QA run on GitHub for "+tip[:12],
+		"A docs-only commit pushed on top of a ci/ branch that already ran CI starts no run",
+		"fresh ci/<topic> branch started at the line's tip",
+		"a NEW ci/ branch",
+		"git push origin "+old+":refs/heads/ci/<topic>")
+}
+
 func TestTheSearchStopsAtItsBound(t *testing.T) {
 	r := newRig(t)
 	for n := 1; n <= runsPages; n++ {

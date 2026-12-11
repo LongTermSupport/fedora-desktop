@@ -331,12 +331,81 @@ llb_fetch_source() {
 }
 
 # Nothing is merged here: the ref must already hold upstream main, and the #111 fix.
-llb_verify_commit() {
-    local subject
-    if [[ "${llbVariant}" == "lts" ]] && ! git -C "${llbSrcGit}" merge-base --is-ancestor "${llbUpstreamSha}" "${llbSha}"; then
-        llb_fail "[FAIL] ${llbLtsSlug} ${llbRef} (${llbSha}) does not contain the latest upstream main ${llbUpstreamSha}." \
+# The upstream gate of the lts variant. lts must hold the floor its own docs/last-resync.txt
+# records (the lines upstream_sha=<40 hex> and upstream_date=<ISO 8601 with offset>, written in
+# the commit that moves lts), and that floor may
+# not be more than three days older than live upstream main; live main being ahead of the floor is
+# a warning, never a stop. A marker that is missing, unreadable or names no sha or no date stops
+# the run: the gate fails closed.
+llb_marker_value() {
+    local key="$1" line
+    while IFS= read -r line; do
+        if [[ "${line}" == "${key}="* ]]; then
+            printf '%s\n' "${line#"${key}="}"
+            return 0
+        fi
+    done <<<"$2"
+}
+
+llb_verify_floor() {
+    local marker="docs/last-resync.txt" text floor floorDate floorEpoch floorCommitEpoch floorAuthorEpoch mainEpoch behind
+    if ! text="$(git -C "${llbSrcGit}" show "${llbSha}:${marker}" 2>&1)"; then
+        llb_fail "[FAIL] ${llbLtsSlug} ${llbRef} (${llbSha}) has no readable ${marker}: ${text}" \
+            "       Nothing is built: the Lightning seat writes it (upstream sha and date) in the commit that moves lts."
+        return 1
+    fi
+    floor="$(llb_marker_value upstream_sha "${text}")"
+    floorDate="$(llb_marker_value upstream_date "${text}")"
+    if [[ ! "${floor}" =~ ^[0-9a-f]{40}$ ]]; then
+        llb_fail "[FAIL] ${marker} at ${llbSha} has no upstream_sha=<40 hex digits> line; nothing is built."
+        return 1
+    fi
+    if [[ ! "${floorDate}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$ ]] ||
+        ! floorEpoch="$(date -u -d "${floorDate}" +%s 2>/dev/null)"; then
+        llb_fail "[FAIL] ${marker} at ${llbSha} has no upstream_date=<ISO 8601 commit date with offset> line; nothing is built."
+        return 1
+    fi
+    if ! git -C "${llbSrcGit}" cat-file -e "${floor}^{commit}" 2>/dev/null; then
+        llb_fail "[FAIL] the floor ${floor} in ${marker} is not a commit of the ${llbLtsSlug} mirror; nothing is built."
+        return 1
+    fi
+    if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${floor}" "${llbSha}"; then
+        llb_fail "[FAIL] ${llbLtsSlug} ${llbRef} (${llbSha}) does not contain the floor ${floor} (${marker})." \
             "       Nothing is built: the Lightning seat merges upstream main into lts in ${llbLtsSlug}, then this runs again."
         return 1
+    fi
+    if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${floor}" "${llbUpstreamSha}"; then
+        llb_fail "[FAIL] the floor ${floor} in ${marker} is not a commit of upstream main ${llbUpstreamSha}; nothing is built."
+        return 1
+    fi
+    if ! floorCommitEpoch="$(git -C "${llbSrcGit}" log -1 --format=%ct "${floor}")" ||
+        ! floorAuthorEpoch="$(git -C "${llbSrcGit}" log -1 --format=%at "${floor}")" ||
+        ! mainEpoch="$(git -C "${llbSrcGit}" log -1 --format=%ct "${llbUpstreamSha}")"; then
+        llb_fail "[FAIL] git could not read the commit times of the floor ${floor} and upstream main in the ${llbLtsSlug} mirror; nothing is built."
+        return 1
+    fi
+    if [[ "${floorEpoch}" != "${floorCommitEpoch}" && "${floorEpoch}" != "${floorAuthorEpoch}" ]]; then
+        llb_fail "[FAIL] upstream_date ${floorDate} in ${marker} disagrees with the commit time of the floor ${floor}; nothing is built."
+        return 1
+    fi
+    if ((mainEpoch - floorCommitEpoch > 3 * 86400)); then
+        llb_fail "[FAIL] the floor ${floor} is more than 3 days older than live upstream main ${llbUpstreamSha}." \
+            "       Nothing is built: the Lightning seat merges upstream main into lts and moves the floor, then this runs again."
+        return 1
+    fi
+    if ! behind="$(git -C "${llbSrcGit}" rev-list --count "${llbUpstreamSha}" "^${llbSha}")"; then
+        llb_fail "[FAIL] git could not count the upstream main commits ${llbLtsSlug} lacks; nothing is built."
+        return 1
+    fi
+    if ((behind > 0)); then
+        llb_say "    [WARN] lts is ${behind} commits behind live upstream main (floor ${floor}); going on."
+    fi
+}
+
+llb_verify_commit() {
+    local subject
+    if [[ "${llbVariant}" == "lts" ]]; then
+        llb_verify_floor || return 1
     fi
     if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${llbFixSha}" "${llbSha}"; then
         llb_fail "[FAIL] ${llbSha} lacks the #111 fix ${llbFixSha}; it would freeze the same way"

@@ -374,16 +374,40 @@ func (a app) busStatus() (busReport, error) {
 			rep.status += lines
 			rep.session = true
 		case c.noTeam:
-		case teamchatBusyExit:
-			if c.name == "teamchat" {
-				return busReport{}, fmt.Errorf("%s status exited %d (busy, and still busy a moment later)", c.name, res.Code)
-			}
-			return busReport{}, fmt.Errorf("%s status exited %d", c.name, res.Code)
 		default:
-			return busReport{}, fmt.Errorf("%s status exited %d", c.name, res.Code)
+			return busReport{}, statusFailure(c.name, c.noTeam, res)
 		}
 	}
 	return rep, nil
+}
+
+// statusStderrMax bounds the child's stderr quoted in a refusal.
+const statusStderrMax = 400
+
+// statusFailure is a bus client's refusal to answer, said so a person can act on it: the code,
+// the first line of what the client printed on stderr (the scan's terms are not yet known, so the
+// text cannot be masked as findings are: one trimmed, bounded line only), what the codes this
+// scan accepts are, and the next step. teamchat's exit 4 reaches here only after the one retry
+// (askStatus), so it is busy twice.
+func statusFailure(name string, noTeam int, res proc.Result) error {
+	cause := strings.TrimSpace(strings.SplitN(strings.TrimSpace(res.Stderr), "\n", 2)[0])
+	if cause == "" {
+		cause = "it printed nothing on stderr"
+	} else if r := []rune(cause); len(r) > statusStderrMax {
+		cause = string(r[:statusStderrMax]) + "..."
+	}
+	var meaning string
+	switch {
+	case name == "teamchat" && res.Code == teamchatBusyExit:
+		meaning = fmt.Sprintf("busy: asked twice, %s apart, and it was busy both times", busyRetryWait)
+	case name == "teamchat":
+		meaning = fmt.Sprintf("none of the answers this scan accepts (0 answered, %d not a member session)", noTeam)
+	default:
+		meaning = fmt.Sprintf("none of the answers this scan accepts (0 answered, %d on no team)", noTeam)
+	}
+	return fmt.Errorf("%s status exited %d: %s. First line it said: %s. The scan cannot learn this session's names, "+
+		"so it refuses rather than pass on a half-known list. Run `%s status` by hand to see the cause, then push again",
+		name, res.Code, meaning, cause, name)
 }
 
 // askStatus runs one bus client's status. teamchat's busy answer (exit 4, its "wait and try once
