@@ -438,6 +438,14 @@ jobs:
             ./scripts/qa-ccy-version-bump.bash "$tip" HEAD
           fi
 
+      # No commit of the change may add tool scratch under an untracked/ segment or a file over
+      # 5 MiB (scripts/qa-nested-scratch.bash). It reads each commit's own additions from the
+      # base found above, in both modes, so a file added and deleted again inside the push is
+      # still found; the tree gate in qa-all judges only what is left.
+      - name: Refuse nested untracked/ scratch and oversize files in the new commits
+        if: matrix.part == 'rest'
+        run: ./scripts/qa-nested-scratch.bash range "${QA_BASH_LIMITS_BASE}..HEAD"
+
       # The ONE exemption, and it is made here, in the open, not by the gate. The hook-handlers
       # gate (scripts/qa-hook-handlers.bash) runs the project's hooks-daemon handler tests under
       # the daemon's own venv, and this checkout has no daemon: .claude/hooks-daemon/ is

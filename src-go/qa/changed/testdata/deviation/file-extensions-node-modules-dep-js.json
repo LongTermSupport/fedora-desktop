@@ -1,5 +1,5 @@
 {
- "stdout": "plan: 1 changed file(s) vs HEAD\ncheck gitleaks\nskipped (excluded tree): extensions/node_modules/dep.js\n",
+ "stdout": "plan: 1 changed file(s) vs HEAD\ncheck gitleaks\ncheck nested-scratch\nskipped (excluded tree): extensions/node_modules/dep.js\n",
  "stderr": "",
  "status": 0,
  "log": []

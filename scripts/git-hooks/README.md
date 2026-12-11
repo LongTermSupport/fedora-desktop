@@ -37,6 +37,10 @@ terms of teams that left the bus.
   (git's `#` lines are skipped). A name there is refused while it is still one edit away.
 - `pre-push` runs `qa-private-names.bash push`: for each ref, the commits the remote lacks, their
   messages and their added lines. It catches what `--no-verify` or another clone let through.
+- `pre-commit` and `pre-push` also run `qa-nested-scratch.bash` (`staged`, `push`): a commit may
+  not introduce a path with an `untracked/` segment (only the top-level `untracked/.gitignore` is
+  tracked) nor a file over 5 MiB. `pre-push` reads each pushed commit's own changes, so a file
+  that a later commit of the same push deletes is still refused.
 - **In a ccy container** (the checkout is under `/workspace`) a list that cannot be built (no
   names learned at all, a `pingbus status` that fails, an unreadable or damaged list) is exit 2:
   the hook fails, never skips. Elsewhere, with no agent bus and no list, the scan says `SKIPPED`
