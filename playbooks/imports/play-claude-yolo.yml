@@ -148,8 +148,10 @@
       when: ccy_token_failover | default(false) | bool
 
     - name: Validate the ccy Token Failover Cadence as a systemd Time Span
+      vars:
+        failover_cadence: "{{ ccy_token_failover_interval }}"
       ansible.builtin.command:
-        argv: [systemd-analyze, timespan, "{{ ccy_token_failover_interval }}"]
+        argv: [systemd-analyze, timespan, "{{ failover_cadence }}"]
       changed_when: false
       check_mode: false
       when: ccy_token_failover | default(false) | bool

@@ -40,7 +40,9 @@ check() { # check <description> <command...>; a failing case prints what the com
     else
         FAIL=$((FAIL + 1))
         echo "FAIL $what"
-        [[ -z "$out" ]] || echo "     $out"
+        if [[ -n "$out" ]]; then
+            echo "     $out"
+        fi
     fi
 }
 
