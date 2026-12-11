@@ -55,7 +55,7 @@ RUN target="$(uname -m)-unknown-linux-musl" \
 # what its kit assembles for /opt/claude-yolo/optional/teamchat) are taken from the tagged commit, refused
 # unless that commit's tree is the pinned digest; and the binary must print the pinned version
 # and digest. This step comes before the source commit's ARG, so a new source commit reuses it.
-FROM golang:1.26.11 AS ccy-builder
+FROM golang:1.26.12 AS ccy-builder
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 COPY teamchat-release.pin /teamchat-release.pin
@@ -136,7 +136,7 @@ ARG DOCKERFILE_HASH="unknown"
 # ⚠️  THIS VALUE MUST MATCH REQUIRED_CONTAINER_VERSION in claude-yolo script!
 #     If they don't match, users get infinite rebuild loops.
 #     Update BOTH files together: this label AND the script variable.
-LABEL claude-yolo-version="2.84.715"
+LABEL claude-yolo-version="2.84.716"
 LABEL description="Claude Code YOLO Mode - Isolated container for dangerously-skip-permissions"
 # NOTE: the claude-yolo-dockerfile-hash LABEL is set at the END of the final `full` stage
 # (PERF-02) so a Dockerfile edit — which changes DOCKERFILE_HASH — only invalidates that
