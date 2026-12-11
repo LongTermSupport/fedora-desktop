@@ -101,6 +101,11 @@ type session struct {
 	playbooks       []string
 	playbooksLoaded bool
 
+	// readers are the Python tests and what each reads, kept when a caller that routes many files
+	// through one tree has loaded them once (issue 625); a run loads them once, as it always did.
+	readers       []testReader
+	readersLoaded bool
+
 	temps    []string
 	writeErr error
 	iso      *gates.Isolation
