@@ -1,6 +1,8 @@
 # Plan 00270: task detail
 
 The detail of these tasks moved here from [PLAN.md](PLAN.md) to keep it under the plan size limit.
+It was reworded and broken into lists on the way, with no fact added or dropped; the text as it
+was is in git history (PLAN.md before commit `da344a42b`).
 Each task's status, and the work still open, stays in PLAN.md.
 
 ## Task 1.2: cut each edge of the ratchet
@@ -82,7 +84,7 @@ repository and are removed there later. The owner, verbatim: "for now we skip re
 **gitleaks:** the teamchat repository's required secret scan (go-qa-ci's `secret-scan.sh`) refuses
 any `.gitleaks.toml` or `.gitleaksignore`. So:
 
-- the 13 fake test values are written so that gitleaks' default rules don't fire on them (low
+- the 13 fake test values are written here so that gitleaks' default rules don't fire on them (low
   entropy, or joined from parts);
 - fedora-desktop's 5 teamchat allowlists are gone;
 - the script scans with no configuration, and refuses a configuration file in the tree.
@@ -127,7 +129,7 @@ Detail: [subagent-reports/261207-phase3c-teamchat.md](subagent-reports/261207-ph
 
 - The play's tests pass.
 - `teamchat-cross-build` passes for both architectures.
-- A `meta-deploy.list` entry is queued.
+- A `meta-deploy.list` entry is queued (not this weekend).
 - After the deploy, the running team's seats answer `teamchat` verbs at the new version.
 
 **The pin, first at v0.1.1.** `files/usr/local/share/teamchat/teamchat-release.pin` pins the

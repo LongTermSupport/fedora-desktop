@@ -233,6 +233,10 @@ Task detail, status notes and the repository-boundary decision are in
     - `docs/ccy-changelog.md`'s per-version entries become the release notes of each tag.
 - [ ] 🔄 **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
+  - The commit that deletes `files/var/local/claude-yolo` also retires
+    `scripts/test-ccy-{container-name,host-hostname,gpu-device,allowed-hostnames}.bash` and
+    their wiring (`scripts/qa-gates.tsv`, `go-binary-suites.tsv`, the `CLAUDE/QA.md` rows, the
+    `src-go/qa/all` goldens). They test that undeployed copy, and ccy's own CI covers the code.
   - `v0.1.0` could not be pinned (lts-agentic-ccy issue 156); v0.1.2 closed issue 157 (the
     tarball gaps), but v0.1.2 and v0.1.3 ship the teamchat kit group-writable. `v0.1.20` (no
     group- or other-writable kit file; its build fails on one; its libs call Plan 00286's
