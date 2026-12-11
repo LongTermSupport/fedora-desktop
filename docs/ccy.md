@@ -1133,6 +1133,23 @@ not run the check. `cc --token NAME` starts on that pool token with no menu, as
 keeps `--token NAME`, so a restore asks nothing, and `ccy-sessions declare --name cc-NAME` writes
 such a record.
 
+### Moving sessions off a used-up token: the failover timer
+
+`play-claude-yolo.yml` installs `_ccy-session-token-failover` (from the pinned release) and a
+user timer that runs it. Three `host_vars` switches:
+
+| Variable                        | Default | Effect                                                                           |
+| ------------------------------- | ------- | -------------------------------------------------------------------------------- |
+| `ccy_token_failover`            | off     | `true` enables and starts the timer; off stops and disables it                   |
+| `ccy_token_failover_interval`   | none    | how often it runs (a systemd time span); required when the timer is on           |
+| `ccy_token_failover_retire_old` | off     | `true` stops and removes the old failover script and units from earlier installs |
+
+Never two timers: the play refuses to start the new timer while the old one is enabled or
+running, and `ccy_token_failover_retire_old` needs `ccy_token_failover` too (retiring with no
+replacement would leave no failover). Retiring stops the old timer first and waits for a run in
+progress to finish. Leave the retire switch off while another repository's play still installs
+the old names; then retire the old timer there first.
+
 ### Reading usage without the menu: `ccy --token-usage`
 
 The same figures, for a script or a quick look, with no menu, terminal, repository or

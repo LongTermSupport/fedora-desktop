@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the ccy session-token failover every {{ ccy_token_failover_interval }}
+Documentation=https://github.com/LongTermSupport/fedora-desktop
+
+[Timer]
+OnBootSec={{ ccy_token_failover_interval }}
+OnUnitInactiveSec={{ ccy_token_failover_interval }}
+
+[Install]
+WantedBy=timers.target

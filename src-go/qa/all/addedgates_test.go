@@ -68,6 +68,7 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"teamchat-play-jinja", "Plan 00209 Task 3.3: play-teamchat.yml's LXC Jinja rendered by the real ansible over good and bad inputs"},
 	{"kickstart-sudo", "Q15: the kickstart's first-boot sudo lasts for first boot only, and passwordless sudo is the host's declared choice, set by the last play"},
 	{"ccy-launch-args-capture", "issue #322: cc and ccy_tmux_insulate keep every argument their builders print, an empty last one included, and a failing builder still stops the launch"},
+	{"ccy-token-failover-play", "Plan 00280 Task 1.2: the play installs the release's failover command with its timer, and retires the old names only behind a switch that defaults off"},
 }
 
 func isAddedAfterPort(name string) bool {

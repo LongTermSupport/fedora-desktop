@@ -49,6 +49,7 @@ image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, 
 #
 # ccy on the host
 ~/.local/bin/_ccy-network-policy	MACHINE	ccy	-	-
+~/.local/bin/_ccy-session-token-failover	MACHINE	ccy	-	-
 ~/.local/bin/_ccy-token-usable	MACHINE	ccy	-	-
 ~/.local/bin/ccc	HUMAN	ccc	-	-
 ~/.local/bin/ccy-sessions	BOTH	ccy	-	-
