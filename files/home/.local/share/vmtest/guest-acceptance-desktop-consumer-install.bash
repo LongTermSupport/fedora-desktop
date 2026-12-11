@@ -20,7 +20,7 @@
 #   VMTEST_COMMIT       the 40-hex commit the guest was told to provision from
 set -uo pipefail
 
-PLANNED=20
+PLANNED=21
 readonly PLANNED
 REPO="${HOME}/Projects/fedora-desktop"
 readonly REPO
@@ -149,6 +149,16 @@ if [[ -e "${HOME}/.local/state/fedora-desktop-setup-complete" ]]; then
     check pass setup-complete-marker
 else
     check fail setup-complete-marker "${HOME}/.local/state/fedora-desktop-setup-complete is missing"
+fi
+
+# A consumer updates from the app grid: the entry opens a terminal that runs the checkout's
+# run.bash (Plan 00242 Task 1.1).
+launcher="${HOME}/.local/share/applications/update-fedora-desktop.desktop"
+if [[ -f "${launcher}" ]] && grep -qx "Exec=${REPO}/run.bash" "${launcher}" \
+    && grep -qx 'Terminal=true' "${launcher}"; then
+    check pass update-launcher-present "${launcher}"
+else
+    check fail update-launcher-present "${launcher} is missing, or does not run ${REPO}/run.bash in a terminal"
 fi
 
 # ── speech-to-text, the optional app the scenario picks (optional_plays) ──────────────

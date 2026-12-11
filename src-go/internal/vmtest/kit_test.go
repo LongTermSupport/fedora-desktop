@@ -39,6 +39,9 @@ type kit struct {
 	// served is the fake web server: URL to the body curl gets; a missing URL fails.
 	served map[string]string
 	gw     *guestWorld // the fake guest, when a test installs one
+	// commitCopies is what the commit under test holds for a lab script, by file name, where it
+	// is not the lab's own copy; the value lacking means the commit has no such file.
+	commitCopies map[string]string
 	// faultAt, when positive, makes the faultAt'th command the CLI runs exit 1 (fault_test.go).
 	faultAt int
 	// free is the space the lab's filesystem has, and freeErr what reading it fails with.
@@ -118,13 +121,10 @@ func helperArgv(module string) []string {
 
 func (k *kit) path(rel string) string { return filepath.Join(k.home, rel) }
 
-// write puts a file in the lab. A guest script is deployed from the host's checkout, so the
-// checkout gets the same copy: the lab and its source agree unless a test says they do not.
+// write puts a file in the lab. A guest script's copy at the commit under test is the lab's own
+// unless a test sets commitCopies: the lab and the commit agree unless a test says they do not.
 func (k *kit) write(rel, body string) {
 	k.writeAbs(k.path(rel), body)
-	if strings.HasPrefix(rel, "guest-acceptance-") || strings.HasPrefix(rel, "guest-prepare-") {
-		k.writeAbs(filepath.Join(filepath.Dir(k.home), guestLabDir, rel), body)
-	}
 }
 
 func (k *kit) writeAbs(path, body string) {

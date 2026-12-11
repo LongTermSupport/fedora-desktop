@@ -55,6 +55,8 @@ STAGE_MARKERS = (
     (re.compile(r"^RUN-BASH-EXIT "), "assert"),
     (re.compile(r"^==> verdict:"), "collect"),
 )
+# A failure the CLI itself names a harness fault, wherever the progress lines had reached.
+HARNESS_STAGE_RE = re.compile(r"\(stage: harness\)")
 DIE_STAGES = (
     (re.compile(r"not in the deployed allowlist|is not runnable"), "allowlist"),
     (re.compile(r"\(stage: base\)|freshness:|unknown provenance"), "base"),
@@ -193,6 +195,8 @@ def infer_failure(log_text: str) -> tuple[str, str]:
                 stage = name
     errors = [line for line in lines if line.startswith("ERROR:")]
     reason = errors[-1] if errors else (lines[-1] if lines else "vmtest printed nothing")
+    if HARNESS_STAGE_RE.search(reason):
+        return "harness", reason
     if not any(pattern.search(line) for line in lines for pattern, _ in STAGE_MARKERS):
         for pattern, name in DIE_STAGES:
             if pattern.search(reason):
