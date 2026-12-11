@@ -4,6 +4,11 @@
 // names the bugs it fixes. Nothing else ties the two: a tag naming no row, or a row the spec
 // keeps (reproduced, so never a deviation), would leave the replay green.
 //
+// What it does not catch: a tag moved from one fixed row to another (B76 relabelled B75, both
+// fixes). Telling them apart would mean matching a deviation's reason to a row's defect, which is
+// not mechanical, and tags are not unique (one bug is fixed by many deviations), so a tag claimed
+// twice is no signal either.
+//
 // It is a test helper: the golden tests of qa/changed and qa/all read their spec through it.
 package specbugs
 

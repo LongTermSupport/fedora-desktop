@@ -21,6 +21,9 @@ const spec = `# SPEC
 | B2  | there | b | **Keep**: z |
 | B3  | there | c with a \| pipe | |
 | B10 | there | d | Keep |
+| B11 | there | g | **Keep**: its reason holds a \| pipe |
+| xB12 | a prefixed id is not a bug number | e | **Fix** |
+| B13x | nor a suffixed one | f | **Fix** |
 
 ## 11. After
 
@@ -32,7 +35,9 @@ func TestTableReadsOnlySectionTen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]Row{"B1": {}, "B2": {Kept: true}, "B3": {}, "B10": {Kept: true}}
+	// B11's escaped pipe is inside its disposition: split on it, the cell would end at " pipe" and
+	// the row would lose its Keep.
+	want := map[string]Row{"B1": {}, "B2": {Kept: true}, "B3": {}, "B10": {Kept: true}, "B11": {Kept: true}}
 	if len(rows) != len(want) {
 		t.Fatalf("rows %v, want %v", rows, want)
 	}
@@ -96,7 +101,7 @@ func TestFindLooksInActiveAndCompletedPlans(t *testing.T) {
 	if err != nil || got != "CLAUDE/Plan/Completed/00001-a/SPEC-x.md" {
 		t.Errorf("completed plan: %q %v", got, err)
 	}
-	if rows, err := Read(repo, "SPEC-x.md"); err != nil || len(rows) != 4 {
+	if rows, err := Read(repo, "SPEC-x.md"); err != nil || len(rows) != 5 {
 		t.Errorf("read: %v %v", rows, err)
 	}
 	write("CLAUDE/Plan/00002-b/SPEC-x.md")
