@@ -206,7 +206,11 @@ func (a app) logAdditions(sel []string) ([]addition, error) {
 			commit = rest
 			continue
 		}
-		if add, ok := parseRaw(line, commit); ok {
+		add, ok, err := parseRaw(line, commit)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
 			adds = append(adds, add)
 		}
 	}
@@ -220,7 +224,11 @@ func (a app) rawAdditions(argv ...string) ([]addition, error) {
 	}
 	var adds []addition
 	for line := range strings.SplitSeq(text, "\n") {
-		if add, ok := parseRaw(line, "staged"); ok {
+		add, ok, err := parseRaw(line, "staged")
+		if err != nil {
+			return nil, err
+		}
+		if ok {
 			adds = append(adds, add)
 		}
 	}
@@ -230,21 +238,24 @@ func (a app) rawAdditions(argv ...string) ([]addition, error) {
 // parseRaw reads ":MODE MODE OLD NEW A<TAB>PATH", or a merge's combined form with one colon per
 // parent ("::P1 P2 RESULT H1 H2 RESULT AA<TAB>PATH"): the result's mode and blob are the last of
 // each run. A submodule (mode 160000) has no blob to weigh, and a deleted result none to judge.
-func parseRaw(line, where string) (addition, bool) {
-	meta, path, ok := strings.Cut(line, "\t")
-	parents := len(meta) - len(strings.TrimLeft(meta, ":"))
-	if !ok || parents == 0 {
-		return addition{}, false
+// A line that is not a raw entry (a blank, a commit marker) is not an addition; one that starts
+// as a raw entry and does not parse is an error, so a change in git's format stops the gate
+// instead of passing what it could not read (#631).
+func parseRaw(line, where string) (addition, bool, error) {
+	parents := len(line) - len(strings.TrimLeft(line, ":"))
+	if parents == 0 {
+		return addition{}, false, nil
 	}
+	meta, path, ok := strings.Cut(line, "\t")
 	f := strings.Fields(meta[parents:])
-	if len(f) != 2*(parents+1)+1 {
-		return addition{}, false
+	if !ok || path == "" || len(f) != 2*(parents+1)+1 {
+		return addition{}, false, fmt.Errorf("%s: unreadable raw diff line from git: %q", where, line)
 	}
 	mode, blob := f[parents], f[2*parents+1]
 	if mode == "160000" || mode == "000000" {
-		return addition{}, false
+		return addition{}, false, nil
 	}
-	return addition{where: where, path: path, blob: blob}, true
+	return addition{where: where, path: path, blob: blob}, true, nil
 }
 
 // withSizes weighs every blob through one `git cat-file --batch-check`.
