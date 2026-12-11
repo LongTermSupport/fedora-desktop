@@ -21,7 +21,7 @@ type lineTip struct{ line, sha string }
 // ciBranchStart refuses a push that creates a ci/ branch anywhere but a protected line's tip.
 // GitHub diffs a new branch against the parent of the deepest commit the push carries, so a
 // ci/ branch created at a commit the remote already holds (the work branch was pushed first)
-// has no changed file, and qa.yml's push filter starts no run. Started at a line's tip, the
+// has no changed file in its push event. Started at a line's tip, the
 // branch then moves to the commit as a fast-forward, which GitHub diffs against that tip.
 func (g *gate) ciBranchStart(ctx context.Context, ref prepush.Ref) error {
 	if ref.RemoteID != prepush.ZeroID || ref.Deletes() || !strings.HasPrefix(ref.RemoteRef, ciPrefix) {

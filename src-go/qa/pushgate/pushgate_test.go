@@ -231,16 +231,18 @@ func TestTheListingIsReadPageByPage(t *testing.T) {
 	r.says("https://example.com/run/1")
 }
 
-// A docs-only follow-up on a ci/ branch that already ran CI starts no run (qa.yml's push filter),
-// so the refusal names that case and the way out: a fresh ci/ branch at the line's tip (issue 564).
-func TestNoRunForACommitNamesTheDocsOnlyFollowUpCase(t *testing.T) {
+// A commit CI never ran is refused with the way out: a fresh ci/ branch at the line's tip
+// (issue 564). Every push runs QA since #362, so the refusal blames no push filter.
+func TestNoRunForACommitNamesTheWayOut(t *testing.T) {
 	r := newRig(t)
 	r.ci()
 	if code := r.run(pushF44); code != ExitRefused {
 		t.Fatalf("exit %d: %s", code, r.text())
 	}
+	if strings.Contains(r.text(), "push filter") {
+		t.Fatalf("the refusal blames a push filter qa.yml no longer has: %s", r.text())
+	}
 	r.says("no QA run on GitHub for "+tip[:12],
-		"A docs-only commit pushed on top of a ci/ branch that already ran CI starts no run",
 		"fresh ci/<topic> branch started at the line's tip",
 		"a NEW ci/ branch",
 		"git push origin "+old+":refs/heads/ci/<topic>")
