@@ -180,6 +180,8 @@ func TestAnUnreadableRawLineIsExitTwoNotASilentPass(t *testing.T) {
 		"too few fields":      ":000000 100644 " + zero + " A\tsrc-go/untracked/x",
 		"combined miscounted": "::100644 100644 " + zero + " " + blobA + " AA\tsrc-go/untracked/x",
 		"no path":             ":000000 100644 " + zero + " " + blobA + " A",
+		"empty path":          ":000000 100644 " + zero + " " + blobA + " A\t",
+		"too many fields":     ":000000 100644 " + zero + " " + blobA + " A extra\tsrc-go/untracked/x",
 	} {
 		g := &fakeGit{t: t, replies: map[string]proc.Result{
 			logKey("base..tip"): {Stdout: "\x01c1\n" + line + "\n"},
@@ -191,6 +193,20 @@ func TestAnUnreadableRawLineIsExitTwoNotASilentPass(t *testing.T) {
 		if !strings.Contains(r.err.String(), "raw") {
 			t.Errorf("%s: the refusal does not name the unreadable raw line: %q", name, &r.err)
 		}
+	}
+}
+
+// The staged route (the pre-commit hook) refuses an unreadable raw line as the range route does.
+func TestAnUnreadableStagedLineIsExitTwo(t *testing.T) {
+	g := &fakeGit{t: t, replies: map[string]proc.Result{
+		"git diff --cached --raw --no-abbrev --no-renames --diff-filter=AMT": {Stdout: ":000000 100644 " + zero + " A\tsrc-go/untracked/x\n"},
+	}}
+	r := newRig(t, g, "")
+	if code := Main([]string{"staged"}, r.env); code != ExitCannotRun {
+		t.Fatalf("exit %d, want %d; err %q", code, ExitCannotRun, &r.err)
+	}
+	if !strings.Contains(r.err.String(), "staged: unreadable raw") {
+		t.Errorf("the refusal does not name the staged line: %q", &r.err)
 	}
 }
 
