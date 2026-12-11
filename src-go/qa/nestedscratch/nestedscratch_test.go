@@ -81,7 +81,7 @@ func TestJudge(t *testing.T) {
 }
 
 func logKey(sel string) string {
-	return "git log --raw --no-abbrev --no-renames --diff-merges=first-parent --diff-filter=AMT --format=%x01%H " + sel
+	return "git log --raw --no-abbrev --no-renames --diff-merges=combined --diff-filter=AMT --format=%x01%H " + sel
 }
 
 const batchKey = "git cat-file --batch-check=%(objectname) %(objecttype) %(objectsize)"
@@ -270,6 +270,36 @@ func TestRealRepositoryMergeThatAddsTheScratchItselfIsRedInTheRange(t *testing.T
 	code, text := realRun(root, "range", base+"..HEAD")
 	if code != ExitFindings || !strings.Contains(text, "src-go/untracked/scratch/merged.txt") {
 		t.Fatalf("the range must be red on a file the merge itself adds: exit %d: %s", code, text)
+	}
+}
+
+// The CI incident: the line already held tracked scratch (removed later by its sweep), and a topic
+// merged the line in. The merge takes that file from its second parent unchanged; it adds nothing
+// of its own, and the file is already on the base the range starts at, so the range is green.
+func TestRealRepositoryMergeOfTheLineIntoATopicIsNotChargedWithTheLinesFiles(t *testing.T) {
+	root := t.TempDir()
+	gitIn(t, root, "init", "-q", "-b", "main")
+	put(t, root, "README.md", 3)
+	gitIn(t, root, "add", ".")
+	gitIn(t, root, "commit", "-q", "-m", "root")
+
+	gitIn(t, root, "switch", "-q", "-c", "topic")
+	put(t, root, "docs/topic.md", 3)
+	gitIn(t, root, "add", ".")
+	gitIn(t, root, "commit", "-q", "-m", "topic")
+
+	gitIn(t, root, "switch", "-q", "main")
+	put(t, root, "src-go/untracked/scratch/old.txt", 64)
+	put(t, root, "data/big.bin", int(SizeLimit)+1)
+	gitIn(t, root, "add", "-f", ".")
+	gitIn(t, root, "commit", "-q", "-m", "the line's old scratch")
+	line := gitIn(t, root, "rev-parse", "HEAD")
+
+	gitIn(t, root, "switch", "-q", "topic")
+	gitIn(t, root, "merge", "-q", "--no-ff", "-m", "merge the line into topic", "main")
+
+	if code, text := realRun(root, "range", line+"..HEAD"); code != ExitOK {
+		t.Fatalf("a merge taking the line's files unchanged adds none of its own: exit %d: %s", code, text)
 	}
 }
 

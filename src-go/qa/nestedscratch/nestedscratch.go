@@ -188,11 +188,13 @@ func (a app) push(rest []string) ([]addition, string, error) {
 	return all, "the pushed commits", nil
 }
 
-// logAdditions reads each selected commit's own additions. A merge is read as its diff against its
-// first parent, so a file the merge itself adds (a hand-resolved merge) is judged; the commits of
-// the branch merged in are judged through their own entries as well.
+// logAdditions reads each selected commit's own additions. A merge is read as its combined diff,
+// which lists a path only where the merge's result differs from every parent: a file the merge
+// itself adds (a hand-resolved merge) is judged, and a file it takes unchanged from one parent is
+// not, so merging the line into a topic is never charged with the line's own files. The commits of
+// the branch merged in are judged through their own entries.
 func (a app) logAdditions(sel []string) ([]addition, error) {
-	argv := append([]string{"log", "--raw", "--no-abbrev", "--no-renames", "--diff-merges=first-parent", "--diff-filter=AMT", "--format=%x01%H"}, sel...)
+	argv := append([]string{"log", "--raw", "--no-abbrev", "--no-renames", "--diff-merges=combined", "--diff-filter=AMT", "--format=%x01%H"}, sel...)
 	text, err := a.git(nil, argv...)
 	if err != nil {
 		return nil, err
@@ -225,17 +227,24 @@ func (a app) rawAdditions(argv ...string) ([]addition, error) {
 	return a.withSizes(adds)
 }
 
-// parseRaw reads ":MODE MODE OLD NEW A<TAB>PATH"; a submodule (mode 160000) has no blob to weigh.
+// parseRaw reads ":MODE MODE OLD NEW A<TAB>PATH", or a merge's combined form with one colon per
+// parent ("::P1 P2 RESULT H1 H2 RESULT AA<TAB>PATH"): the result's mode and blob are the last of
+// each run. A submodule (mode 160000) has no blob to weigh, and a deleted result none to judge.
 func parseRaw(line, where string) (addition, bool) {
 	meta, path, ok := strings.Cut(line, "\t")
-	if !ok || !strings.HasPrefix(meta, ":") {
+	parents := len(meta) - len(strings.TrimLeft(meta, ":"))
+	if !ok || parents == 0 {
 		return addition{}, false
 	}
-	f := strings.Fields(meta)
-	if len(f) < 5 || f[1] == "160000" {
+	f := strings.Fields(meta[parents:])
+	if len(f) != 2*(parents+1)+1 {
 		return addition{}, false
 	}
-	return addition{where: where, path: path, blob: f[3]}, true
+	mode, blob := f[parents], f[2*parents+1]
+	if mode == "160000" || mode == "000000" {
+		return addition{}, false
+	}
+	return addition{where: where, path: path, blob: blob}, true
 }
 
 // withSizes weighs every blob through one `git cat-file --batch-check`.
