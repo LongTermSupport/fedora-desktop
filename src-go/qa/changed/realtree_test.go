@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/commandclass"
@@ -489,14 +490,30 @@ func TestPublishedUnderSkipsIgnoredFilesButCatchesNewUntrackedOnes(t *testing.T)
 	}
 }
 
+// realTreeReaders are the test readers of the real tree, lexed once for every route check in this
+// package: each check used to lex every Python test module again, 41 times in one test (issue 625).
+var realTreeReaders = sync.OnceValues(func() ([]testReader, error) {
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		return nil, err
+	}
+	return (&session{root: root}).loadTestReaders()
+})
+
 func checkSemgrepRoute(t *testing.T, root, rel, reader string) {
 	t.Helper()
+	readers, err := realTreeReaders()
+	if err != nil {
+		t.Fatal(err)
+	}
 	{
 		s := &session{
-			env:     Env{Getenv: noEnv, Umask: keepUmask, Runner: &scriptedRunner{replies: map[string]proc.Result{}}, Stderr: &strings.Builder{}, Stdout: &strings.Builder{}},
-			root:    root,
-			scripts: filepath.Join(root, "scripts"),
-			opts:    options{base: "HEAD"},
+			env:           Env{Getenv: noEnv, Umask: keepUmask, Runner: &scriptedRunner{replies: map[string]proc.Result{}}, Stderr: &strings.Builder{}, Stdout: &strings.Builder{}},
+			root:          root,
+			scripts:       filepath.Join(root, "scripts"),
+			opts:          options{base: "HEAD"},
+			readers:       readers,
+			readersLoaded: true,
 		}
 		if err := s.load(); err != nil {
 			t.Fatal(err)

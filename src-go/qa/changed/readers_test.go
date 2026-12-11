@@ -133,6 +133,24 @@ func TestARealDocChangeSelectsOnlyTheFewTestsThatReadIt(t *testing.T) {
 	}
 }
 
+// Issue 625: the test readers cost a lex of every Python test module, and a test that routes many
+// files built that for each one. A session given its readers selects from them and walks nothing.
+func TestASessionGivenItsReadersSelectsFromThemAndDoesNotWalkTheTree(t *testing.T) {
+	w := newWorld(t)
+	writeFile(t, w.root, "docs/a.md", "x\n")
+	writeFile(t, w.root, "tests/helpers/ondisk/test_ondisk.py", rootedTest+"X = REPO_ROOT / \"docs\" / \"a.md\"\n")
+	s := w.session()
+	s.readers = []testReader{{rel: "tests/helpers/given/test_given.py", module: "tests.helpers.given.test_given", mentions: map[string]bool{"docs/a.md": true}}}
+	s.readersLoaded = true
+	s.plan.existing = []string{"docs/a.md"}
+	if err := s.selectReaders(); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.plan.items(unitTestsID); !reflect.DeepEqual(got, []string{"tests.helpers.given.test_given"}) {
+		t.Fatalf("unit-tests %v, want only the given reader (the tree was walked)", got)
+	}
+}
+
 // The real tree: issue 334's instances select the modules that read the changed file.
 func TestTheRealTestsThatReadAChangedFileAreSelected(t *testing.T) {
 	root, err := filepath.Abs("../../..")
