@@ -4510,7 +4510,9 @@ usage, a needed tool missing, or a gate that could not run (it exited 2 itself; 
 `could not run (exit 2)`, and a failed check outranks it). Every selected check runs, in a fixed
 order and one at a time (as in `qa-all.bash`), so one run names everything broken; each has a
 time limit (`QA_CHANGED_TIMEOUT`, `30m` by default, `0` disables) and is killed with its
-children when the limit passes. The tools every planned check needs are checked once, before the first
+children when the limit passes. A check cut off at its limit gave no verdict, so it counts as one
+that could not run (exit `2`, outranked by a failure), and its line names `QA_CHANGED_TIMEOUT=0`
+to judge it with no limit (issue #625). The tools every planned check needs are checked once, before the first
 check runs.
 
 | Changed file                                                                                                                                                                                      | Checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |

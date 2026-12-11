@@ -806,6 +806,9 @@ into Timeout errors); the replay drops it from the logged argv (`semgrepArgvAsRe
 
 - **D1** A default per-check timeout of 30 minutes (B14), `QA_CHANGED_TIMEOUT=0` to disable. The
   longest suite and the Go gate should be measured first; the default must exceed them with margin.
+  A check cut off at the limit reached no verdict, so it counts with the checks that could not run
+  (exit 2, outranked by a failure), and its line names `QA_CHANGED_TIMEOUT=0` (issue #625: a
+  toolchain-line change made the Go gate outlive the limit on arm64, and the run called it failed).
 - **D2** Parallel execution: not in this port. Approve an audit of the suites for shared state as a
   separate step after `qa-all`?
 - **D3** Exit status when a check failed and another could not run (B13): this spec says 1.

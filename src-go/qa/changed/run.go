@@ -356,7 +356,9 @@ func (s *session) report(name, summary string, res checkResult, o outcome) {
 	case cannotRun:
 		suffix = fmt.Sprintf(" — could not run (exit %d)", ExitCannotRun)
 	case timedOut:
-		suffix = " — timed out after " + s.timeout.String()
+		// Cut off, the check never reached a verdict: say so, and how to get one (#625).
+		suffix = " — timed out after " + s.timeout.String() +
+			", so it could not judge (not a failure); run again with QA_CHANGED_TIMEOUT=0 for no limit"
 	case passed, failed, interrupted:
 	}
 	s.outf("✗ %s: %s%s\n", name, summary, suffix)
@@ -364,14 +366,15 @@ func (s *session) report(name, summary string, res checkResult, o outcome) {
 }
 
 // execute runs every planned check in order, never stopping at a failure, then the suites,
-// and prints the verdict. A failed check outranks one that could not run.
+// and prints the verdict. A failed check outranks one that could not run or timed out: a check
+// cut off at its limit gave no verdict, so it counts with those that could not run (#625).
 func (s *session) execute(ctx context.Context) ExitCode {
 	var failures, cannot []string
 	record := func(name string, o outcome) {
 		switch o {
-		case failed, timedOut:
+		case failed:
 			failures = append(failures, name)
-		case cannotRun:
+		case cannotRun, timedOut:
 			cannot = append(cannot, name)
 		case passed, interrupted:
 		}
