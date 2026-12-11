@@ -352,7 +352,8 @@ Task detail, status notes and the repository-boundary decision are in
     front, `cc-project-dir`, `cc-claude`, `cc-token`, `ccy-sessions`, `ccy-teams`,
     `ccy-token-usable`, `ccy-network-policy`, and `podfreeze` and `lxcfreeze` through
     `tasks/deploy-freeze.yml`). `tasks/ccy-release-tree.yml` unpacks the tarball and refuses one
-    whose `VERSION` or `source-commit` is not the pin's; the launcher, libs, cc files and the
+    whose `VERSION`, `source-commit` or Dockerfile `ARG GO_VERSION` is not the pin's
+    (`ccy_version`, `ccy_source_commit`, `ccy_image_go`); the launcher, libs, cc files and the
     image's build context come from it, and the image builds from the release's commit.
     `tasks/ccy-version.yml` is gone. Still built here: `chat-client-info` (not in the release),
     `container-images` (`play-podman.yml` builds it too) and `ccc`. `ssh_agent_filter.py` comes
