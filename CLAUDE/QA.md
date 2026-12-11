@@ -4214,7 +4214,7 @@ comparison differs where one Unicode edition leaves code points unassigned
 minimum, so under the image's `GOTOOLCHAIN=local` the container's Go 1.27 would run src-go's
 tests itself, and the two frozen tests would fail locally while CI on 1.26 passed.
 `scripts/qa-go-qa.bash` therefore runs go-qa through `qa-lock --toolchain-of src-go/go.mod`.
-That sets `GOTOOLCHAIN` to the toolchain line (`go1.26.11`) for that run only. go fetches that
+That sets `GOTOOLCHAIN` to `src-go/go.mod`'s toolchain line for that run only. go fetches that
 release from the module proxy and checks it against the checksum database: a pinned, verified
 fetch, with one pin. A `src-go/go.mod` with no toolchain line is exit 2. On CI and on a host
 already at that Go, nothing is fetched. `TestTheGoGateRunsOnSrcGosToolchainLine`
