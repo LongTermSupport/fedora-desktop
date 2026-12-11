@@ -132,7 +132,7 @@ playbooks/imports/optional/common/play-teamchat-element.yml
 00254-lightning-default-team-client/acceptance.bash
 
 # Plan 00270 Task 3.3 (sudo, no prompt beyond the run's one sudo priming): the teamchat release
-# pin moves to v0.1.14 (files/usr/local/share/teamchat/teamchat-release.pin; the host runs
+# pin moves to v0.1.20 (files/usr/local/share/teamchat/teamchat-release.pin; the host runs
 # v0.1.4 today). The admin and member parts only: it downloads teamchat and teamchat-admin for
 # this machine's architecture, refuses each unless its sha256 is the pinned one, places them at
 # the homes named by the release's source digest, then swaps /usr/local/sbin/teamchat-admin (the
@@ -140,7 +140,7 @@ playbooks/imports/optional/common/play-teamchat-element.yml
 # and /usr/local/bin/teamchat. It declares no team and applies none (the teams part is not
 # run). RUN ONLY on a host that has teamchat_owner_group in its host_vars (the play fails
 # without it). Report the PLAY RECAP line, then what `teamchat version` and
-# `teamchat-admin version` print: the digest should be 936303d351a054d7036c40b61d975c85c133ed19.
+# `teamchat-admin version` print: the digest should be 615dbf1552cf028b8bfee36cc682d4c87621b8a7.
 playbooks/imports/play-teamchat.yml --tags admin,member
 
 # The private-name guard's pinned list is absent in this checkout (`scripts/qa-private-names.bash

@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.5 — container 2.84.716
+
+- **teamchat v0.1.20** (Plan 00270). The image's member kit (`teamchat-release.pin`) moves from
+  v0.1.14 to v0.1.20; src-go's `lts-agentic-teamchat` module stays at v0.1.14. The release's
+  `sha256sums.txt` signature, its signed tag and its binaries' sums were checked; the pin's
+  source digest is the tagged commit's tree.
+
 ## 3.125.4 — container 2.84.715
 
 - **Go 1.26.12.** src-go's `toolchain` line and the image's `ccy-builder` stage (which the rule
