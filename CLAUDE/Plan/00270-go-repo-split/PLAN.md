@@ -325,9 +325,7 @@ Task detail, status notes and the repository-boundary decision are in
     `ccy-image-staged.bash`, `ccy-image-copied-changed.bash` and `ccy-staged.bash` under
     `scripts/git-hooks/lib/`, and the routing rows for the trees. `deployeddrift`'s kit check
     reads the v1 agent-bus kit and retires with Plan 00282, not with the trees.
-  - Stays in fedora-desktop: the ssh probe (the ccy repository will not port it), and
-    `internal/hostgit`, which moves to "stays" only once its five ccy-group importers are
-    retired with the trees.
+  - What stays in fedora-desktop: [TASK-DETAIL.md](TASK-DETAIL.md#task-43-what-stays-in-fedora-desktop).
 
 ### Phase 5: ccy in an LXC seat (#441), double containment
 

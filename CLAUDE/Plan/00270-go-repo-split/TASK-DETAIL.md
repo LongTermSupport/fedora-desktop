@@ -160,3 +160,11 @@ Nothing of teamchat is built from src-go, and `tasks/teamchat-ccy-kit.yml` and
 `image-source-digest` are gone (CCY 3.124.712, container 2.84.709). The step was run here with
 scratch paths, not in an image build. The acceptance is a real image build on both architectures:
 the queued `changed-plays` runs `play-claude-yolo.yml`, which rebuilds it.
+
+## Task 4.3: what stays in fedora-desktop
+
+Moved here word for word from PLAN.md, to keep it under the plan size limit:
+
+- Stays in fedora-desktop: the ssh probe (the ccy repository will not port it), and
+  `internal/hostgit`, which moves to "stays" only once its five ccy-group importers are
+  retired with the trees.
