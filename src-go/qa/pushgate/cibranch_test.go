@@ -110,9 +110,9 @@ func TestACommitAlreadyInALineIsToldSo(t *testing.T) {
 
 const knownTips = "refs/remotes/origin/F44 " + f44Tip + "\nrefs/remotes/origin/F43 " + f43Tip + "\n"
 
-// A ci/ branch created at a commit the remote already holds carries no commit, so GitHub's
-// push filter sees no changed file and qa.yml never runs: the branch must start at a protected
-// line's tip, and the commit then reaches it as a fast-forward, diffed against that tip.
+// A ci/ branch created at a commit the remote already holds carries no commit, so its push
+// event lists no changed file: the branch must start at a protected line's tip, and the commit
+// then reaches it as a fast-forward, diffed against that tip.
 func TestACIBranchCreatedAtTheCommitIsRefused(t *testing.T) {
 	r := newRig(t)
 	r.lineTips(knownTips)

@@ -55,9 +55,9 @@ branch, a force-push). A work branch that contains no line's tip is refused. The
   is decided, and the scope step prints the trigger that fired;
 - **`changed`, `qa-changed.bash --base <base>`**, for any other change;
 - **`docs`**, a documentation-only change (as `actionsqaci.docsOnlyPush` defines it, less the
-  record's `docsOnly.inputs`): the QA parts are skipped. A push of one never starts the workflow
-  (its push filter), and the pre-push gate judges it locally instead; a pull request does start
-  it, and its QA check passes on the skip.
+  record's `docsOnly.inputs`): the QA parts are skipped. A push of one starts the workflow like
+  any other (qa.yml's push trigger has no path filter, issue #362), the `QA` job passes on the
+  skip, and that run is the commit's verdict for the pre-push gate; a pull request is the same.
 
 Every branch other than a protected one is judged the same way, not only `ci/`: one rule is
 simpler than a list. A run on a protected line is never cancelled by a newer push (qa.yml's
@@ -3819,19 +3819,10 @@ name. The commit passes when
 any of those runs completed with success; otherwise the push is refused (exit 1) with the newest
 run's state (queued, in progress, failed, cancelled) and its URL, or "no QA run" when there is
 none. Only push runs count: a pull request's run judges a merge of the commit, not the commit.
-**A docs-only range** gets no CI run, because qa.yml's push trigger has a `paths` filter that
-leaves documentation out (`actionsqaci.docsOnlyPush`), so the gate judges it locally. The range
-is the files changed between the protected branch's tip on the remote (the ref line's old id) and
-the pushed commit (a rename counts both paths, a deletion its path). It is docs-only when the push
-filter of qa.yml, read as GitHub reads it (`src-go/qa/pushgate/filter.go`: patterns in order, a
-`!` pattern takes back earlier matches, the last match decides), leaves out every file both at the
-branch's tip on the remote and at the pushed commit, so a push cannot widen the filter to approve
-its own change. Then, from a checkout whose HEAD is that commit with nothing changed or untracked, the
-gate runs `./scripts/qa-changed.bash --base <old tip>` over the range: a pass lets the push go
-(the verdict line says the local docs check stood in for CI), a failure refuses it with this rule
-id. The gate fails closed to requiring CI's run, saying why on stderr, when it cannot know: a new
-branch (no old tip), qa.yml or its filter unreadable at either commit, a pattern outside the
-matcher's syntax, the range not computable, or the checkout elsewhere or dirty.
+**A docs-only commit** is judged like any other: qa.yml's push trigger has no `paths` filter
+(issue #362; `TestAPushToAVerdictBranchIsNeverFilteredByPath` holds it), so a push of one to a
+`ci/<topic>` branch runs the workflow, its scope job decides `docs`, the QA parts are skipped,
+and the run concludes success. The gate has no local route and reads no file list.
 gh failing or not logged in, a remote that names no GitHub repository, or an unreadable policy
 is exit 2. A push to any other ref, a deletion, and a push that leaves a branch's tip where it
 was are not judged. `qa-all.bash` still writes `qa-all-verdict.json` in the git common

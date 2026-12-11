@@ -21,22 +21,7 @@ on:
     branches: ["F44"]
   push:
     branches: ["F44"]
-    # A push that changes only documentation installs nothing new (actionsqaci.docsOnlyPush).
-    # Markdown the install deploys (files/), the extensions, and the instruction Markdown agents
-    # and tools read are code, so they still run it. The list is qa.yml's own, so no change QA
-    # judges skips this lane (src-go/vendor/ is what the Go commands build from).
-    paths:
-      - "**"
-      - "!**.md"
-      - "!docs/**"
-      - "files/**"
-      - "extensions/**"
-      - "**/CLAUDE.md"
-      - "**/AGENTS.md"
-      - ".claude/**"
-      - ".github/**"
-      - "CHANGELOG.md"
-      - "src-go/vendor/**"
+    # No path filter, as in qa.yml (issue #362): no change QA judges skips this lane.
   workflow_dispatch:
 
 permissions:

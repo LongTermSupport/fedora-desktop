@@ -17,17 +17,9 @@
 // counts. Any run of the commit that completed with success passes it; otherwise the newest run
 // is named with its state (queued, in progress, failed, cancelled) and its URL.
 //
-// A docs-only range gets no CI run, because qa.yml's push trigger filters documentation out, so
-// it is judged locally instead. The range is the files changed between the protected branch's
-// tip on the remote (the ref line's old id) and the pushed commit, a rename counting both paths
-// and a deletion its path; it is docs-only when the push filter of qa.yml, read the way GitHub
-// reads it (filter.go), leaves out every one of them both at the branch's tip on the remote and
-// at the pushed commit, so a push cannot widen the filter to approve itself. Then, when the checkout
-// is that commit with nothing changed or untracked, ./scripts/qa-changed.bash --base <old tip>
-// runs over the range: a pass lets the push go, a failure refuses it. Whatever stops the gate
-// knowing (a new branch, qa.yml or its filter unreadable, a pattern outside the matcher, the
-// range not computable, the checkout elsewhere or dirty) fails closed: CI's run is required, as
-// for any other range, and stderr says why.
+// A docs-only commit gets a CI run like any other (qa.yml's push trigger has no path filter,
+// issue #362): its scope job decides "docs" and the QA parts are skipped, and the run's
+// conclusion is the verdict, so the gate has one route for every range.
 package pushgate
 
 import (
@@ -91,7 +83,7 @@ The pre-push gate on CI's QA verdict (rule ` + RuleID + `). A protected branch (
 completed with success on a push. Push the commit to a ci/<topic> branch first (a push to any
 other work branch runs no CI), wait for CI, then push that same commit to the protected branch.
 The ci/ branch starts at the line's tip (rule ` + CIBranchRuleID + `): created at a commit the
-remote already holds, it carries no commit, and qa.yml's push filter would see no changed file:
+remote already holds, it carries no commit, and the push event would list no changed file:
 
   git push origin origin/F44:refs/heads/ci/<topic>
   git push origin HEAD:refs/heads/ci/<topic>
@@ -99,11 +91,8 @@ remote already holds, it carries no commit, and qa.yml's push filter would see n
   git push origin <sha>:F44
   git push origin --delete ci/<topic>
 
-A docs-only range (every file it changes left out by the push filter of ` + QAWorkflow + `,
-both at the branch's tip and at the pushed commit, so CI never runs it) is judged locally instead, from a clean checkout of
-the commit: ./` + docsCheckScript + ` --base <the branch's tip on the remote>. Its pass
-lets the push go; its failure refuses it. When the gate cannot know (a new branch, an unreadable
-filter, a dirty checkout or one elsewhere), CI's run is required and stderr says why.
+A docs-only commit is pushed to a ci/<topic> branch like any other: CI runs it, its scope job
+decides "docs", and the run that concludes success is its verdict.
 
 A push to any other ref, a deletion, or a push that leaves a branch where it was is not judged.
 
@@ -220,7 +209,7 @@ func (g *gate) judgeShape(ctx context.Context, ref prepush.Ref) (code ExitCode, 
 func (g *gate) refused(errOut *emit.Emitter, ref prepush.Ref, branch, msg string) {
 	errOut.Line("✗ qa-push-gate [" + RuleID + "]: " + ref.RemoteRef + " at " + ref.LocalID[:short] + ": " + msg)
 	errOut.Line("  " + branch + " is protected: it moves only to a commit CI passed on a push. Push the commit")
-	errOut.Line("  to a NEW ci/ branch started at " + branch + "'s tip (a ci/ branch that already holds the commit's parent runs no CI for a docs-only follow-up), wait for CI, then push that same commit to " + branch + ":")
+	errOut.Line("  to a NEW ci/ branch started at " + branch + "'s tip, wait for CI, then push that same commit to " + branch + ":")
 	start := ref.RemoteID
 	if start == prepush.ZeroID {
 		start = "<the line's tip>"
@@ -233,8 +222,7 @@ func (g *gate) refused(errOut *emit.Emitter, ref prepush.Ref, branch, msg string
 }
 
 // judgeRef answers the protected branch a ref moves and the verdict that lets it move (CI's
-// passing run of its new tip, or the local docs check of a docs-only range); a ref that moves no
-// protected branch answers "", "".
+// passing run of its new tip); a ref that moves no protected branch answers "", "".
 func (g *gate) judgeRef(ctx context.Context, ref prepush.Ref) (string, string, error) {
 	if ref.Deletes() || ref.LocalID == ref.RemoteID {
 		return "", "", nil
@@ -250,9 +238,6 @@ func (g *gate) judgeRef(ctx context.Context, ref prepush.Ref) (string, string, e
 	repo, err := repoOf(g.url)
 	if err != nil {
 		return branch, "", err
-	}
-	if verdict, ok, err := g.localDocsVerdict(ctx, ref); err != nil || ok {
-		return branch, verdict, err
 	}
 	passed, err := g.ciVerdict(ctx, repo, ref.LocalID)
 	if err != nil {
@@ -339,8 +324,7 @@ func (g *gate) ciVerdict(ctx context.Context, repo, sha string) (string, error) 
 	}
 	if len(runs) == 0 {
 		return "", refuse("no QA run on GitHub for %s among the newest %d runs of %s: CI has not run it on a push of this commit. "+
-			"A docs-only commit pushed on top of a ci/ branch that already ran CI starts no run (the push filter of %s sees only documentation): "+
-			"push the commit to a fresh ci/<topic> branch started at the line's tip, as below", sha[:short], runsPage*runsPages, QAWorkflow, QAWorkflow)
+			"Push the commit to a fresh ci/<topic> branch started at the line's tip, as below, and wait for its run", sha[:short], runsPage*runsPages, QAWorkflow)
 	}
 	if i := slices.IndexFunc(runs, func(r workflowRun) bool { return r.Status == "completed" && r.Conclusion == "success" }); i >= 0 {
 		return runs[i].HTMLURL, nil
