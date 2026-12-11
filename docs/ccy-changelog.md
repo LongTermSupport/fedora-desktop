@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.4 — container 2.84.715
+
+- **Go 1.26.12.** src-go's `toolchain` line and the image's `ccy-builder` stage (which the rule
+  `ccy-image-go-behind` holds equal) move from Go 1.26.11 to 1.26.12. 1.26.12 fixes three
+  net/http standard-library vulnerabilities (GO-2026-7049, GO-2026-7051, GO-2026-7052) that
+  govulncheck found reachable from src-go. This tree is not deployed: hosts install ccy from the
+  pinned release.
+
 ## 3.125.3 — container 2.84.714
 
 - **teamchat v0.1.14** (Plan 00270). The image's member kit (`teamchat-release.pin`) and the
