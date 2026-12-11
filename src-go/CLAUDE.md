@@ -693,7 +693,9 @@ with `x/mod/modfile`; the go commands (`go mod verify`, which checks the module 
 hashes recorded at download, `go mod tidy -diff` and `go mod vendor -o` into a scratch tree
 compared byte for byte, which check `go.sum`, and `go tool govulncheck`) run through
 `qa/internal/proc` with `GOFLAGS` emptied, `GOWORK=off`, `GOTOOLCHAIN=local`, the public proxy and
-checksum database pinned and no module exempted from them. A go command that could not reach the
+checksum database pinned and no module exempted from them; govulncheck alone runs with
+`GOTOOLCHAIN` set to `go.mod`'s toolchain line, because it judges the standard library of the Go
+it runs on and the binaries carry the pinned one's (issue #626; no toolchain line is exit 2). A go command that could not reach the
 proxy (a cold cache offline) could not judge: exit 2, unless a definite finding makes it exit 1. A reachable
 vulnerability is exit 1; a govulncheck that could not judge (no vulnerability database) is exit
 2, never a pass. Plan 00204's `SPEC-qa-go-deps.md` is the specification, proven by unit tests

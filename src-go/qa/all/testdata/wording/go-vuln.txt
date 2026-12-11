@@ -1,1 +1,1 @@
-GO-VULN-OK src-go: govulncheck found no vulnerability the code reaches
+GO-VULN-OK src-go: govulncheck under go1.26.12 found no vulnerability the code reaches
