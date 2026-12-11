@@ -408,6 +408,38 @@ func TestAContainerWithNoPinnedListWarnsNamingThePlay(t *testing.T) {
 	}
 }
 
+// Issue #624: a ci/ ref is public the moment it is pushed, and the pre-push scan is the only scan
+// before that. A container checkout with no pinned list guards only the session's own bus names, so
+// a push from it must not pass: it fails closed, names the file and the play, and prints no term.
+// A commit only warns (the commit is local). A pinned list, or a run outside a container, pushes.
+func TestAContainerPushWithNoPinnedListFailsClosed(t *testing.T) {
+	logKey := "git log -p -U0 --no-color --no-ext-diff --format=" + LogFormat + " "
+	answers := map[string]proc.Result{
+		"pingbus status":                       {Stdout: status},
+		logKey + "dddd --not --remotes=origin": {Stdout: ""},
+	}
+	stdin := "refs/heads/n dddd refs/heads/n " + prepush.ZeroID + "\n"
+	stored := files{listFile: SourceTeam + "\tquillworks\n"}
+	r := newRig(true, answers, stored, stdin)
+	code := r.run("push", "origin", "url")
+	if code != ExitCannotRun {
+		t.Fatalf("a container push with no pinned list: exit %d: %s", code, r.text())
+	}
+	for _, want := range []string{PinnedName, "play-git-hooks-security.yml", "push"} {
+		if !strings.Contains(r.errOut.String(), want) {
+			t.Fatalf("the refusal lacks %q: %s", want, r.errOut.String())
+		}
+	}
+	pinned := newRig(true, answers, files{listFile: stored[listFile], pinnedFile: "quillworks\n"}, stdin)
+	if code := pinned.run("push", "origin", "url"); code != ExitOK {
+		t.Fatalf("a pinned list must push: exit %d: %s", code, pinned.text())
+	}
+	outside := newRig(false, answers, stored, stdin)
+	if code := outside.run("push", "origin", "url"); code != ExitOK {
+		t.Fatalf("outside a container must push: exit %d: %s", code, outside.text())
+	}
+}
+
 func TestContainerWithAFailingBusIsAHardFailure(t *testing.T) {
 	r := newRig(true, map[string]proc.Result{"pingbus status": {Code: 1}}, files{}, "")
 	if code := r.run("staged"); code != ExitCannotRun || !strings.Contains(r.text(), "pingbus status exited 1") {
@@ -638,7 +670,7 @@ func TestPushScansEachNewCommitRange(t *testing.T) {
 		logKey + "dddd --not --remotes=origin":      {Stdout: ""},
 	}
 	stdin := "refs/heads/a cccc refs/heads/a bbbb\nrefs/heads/n dddd refs/heads/n " + prepush.ZeroID + "\nrefs/heads/gone " + prepush.ZeroID + " refs/heads/gone eeee\n"
-	r := newRig(true, answers, files{}, stdin)
+	r := newRig(true, answers, files{pinnedFile: "quillworks\n"}, stdin)
 	if code := r.run("push", "origin", "url"); code != ExitFindings {
 		t.Fatalf("exit %d: %s", code, r.text())
 	}
@@ -659,14 +691,14 @@ func TestPushToAURLScansFromTheRemoteTip(t *testing.T) {
 		logKey + "dddd --not --remotes": {Stdout: ""},
 	}
 	stdin := "refs/heads/a cccc refs/heads/a bbbb\nrefs/heads/n dddd refs/heads/n " + prepush.ZeroID + "\n"
-	r := newRig(true, answers, files{}, stdin)
+	r := newRig(true, answers, files{pinnedFile: "quillworks\n"}, stdin)
 	if code := r.run("push", "git@example.com:org/repo.git", "git@example.com:org/repo.git"); code != ExitFindings {
 		t.Fatalf("exit %d: %s", code, r.text())
 	}
 }
 
 func TestPushRefusesAMalformedRefLine(t *testing.T) {
-	r := newRig(true, map[string]proc.Result{"pingbus status": {Stdout: status}}, files{}, "only three fields\n")
+	r := newRig(true, map[string]proc.Result{"pingbus status": {Stdout: status}}, files{pinnedFile: "quillworks\n"}, "only three fields\n")
 	if code := r.run("push"); code != ExitCannotRun || !strings.Contains(r.text(), "four fields") {
 		t.Fatalf("exit %d: %s", code, r.text())
 	}
@@ -771,7 +803,7 @@ func scanContexts(t *testing.T, line string) map[string]ExitCode {
 	logKey := "git log -p -U0 --no-color --no-ext-diff --format=" + LogFormat + " "
 	log := "\x01aaaaaaaaaaaaaaaa\x1fsubject\n\nclean body\n\x02\n" + added
 	codes["push"] = newRig(true, bus(map[string]proc.Result{logKey + "cccc --not --remotes=origin bbbb": {Stdout: log}}),
-		files{}, "refs/heads/a cccc refs/heads/a bbbb\n").run("push", "origin", "url")
+		files{pinnedFile: "quillworks\n"}, "refs/heads/a cccc refs/heads/a bbbb\n").run("push", "origin", "url")
 	blob := line + "\n"
 	codes["tree"] = newRig(true, bus(map[string]proc.Result{
 		"git ls-tree -r -z --format=%(objectmode) %(path) HEAD": {Stdout: "100644 a.txt\x00"},

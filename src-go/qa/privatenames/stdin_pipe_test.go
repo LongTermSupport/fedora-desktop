@@ -16,7 +16,7 @@ import (
 // Issue 260: push run by hand with an open pipe nothing writes to (an agent's shell's stdin for
 // a command given no input) says it is waiting, then cannot run, naming the bound.
 func TestPushOnAnOpenPipeIsBounded(t *testing.T) {
-	r := newRig(true, map[string]proc.Result{"pingbus status": {Stdout: status}}, files{}, "")
+	r := newRig(true, map[string]proc.Result{"pingbus status": {Stdout: status}}, files{pinnedFile: "quillworks\n"}, "")
 	pr, pw, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)

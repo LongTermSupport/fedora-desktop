@@ -125,8 +125,10 @@ line, by the owner's decision) are left out of it and still blocked here.
 In a ccy container a list that cannot be built is exit 2, never a skip. A session on no team
 (pingbus status exits 78, teamchat status 69) has no team names to learn and judges against the
 machine's names; the list is unbuilt when no name at all was learned, or when a bus reported a
-session but taught no team or member name and nothing is pinned. Elsewhere, with no agent bus and
-no list, the scan says so and passes. Exit codes: 0 clean, 1 findings, 2 cannot judge.
+session but taught no team or member name and nothing is pinned. A push (pre-push) from a
+container with no pinned list is exit 2 as well, since a pushed ref is public at once; a commit
+only warns. Elsewhere, with no agent bus and no list, the scan says so and passes. Exit codes: 0
+clean, 1 findings, 2 cannot judge.
 `
 
 // Main runs the command and returns the exit status.
@@ -151,7 +153,7 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
-	a := app{env: env, run: func(c proc.Cmd) (proc.Result, error) { return env.Run.Run(ctx, c) }, refresh: args[0] == "refresh", atCommit: args[0] == "staged" || args[0] == "message" || args[0] == "push"}
+	a := app{env: env, run: func(c proc.Cmd) (proc.Result, error) { return env.Run.Run(ctx, c) }, refresh: args[0] == "refresh", atCommit: args[0] == "staged" || args[0] == "message" || args[0] == "push", atPush: args[0] == "push"}
 	switch args[0] {
 	case "denylist":
 		return a.denylist(args[1:], errOut)
@@ -180,6 +182,9 @@ type app struct {
 	// atCommit is a command a git hook runs as a commit or push is made: the one place a missing
 	// pinned list is worth saying on every run.
 	atCommit bool
+	// atPush is the pre-push command: a ref pushed is public at once, so with no pinned list in a
+	// container it is refused, where a commit (still local) only warns (issue #624).
+	atPush bool
 }
 
 // result is what one command looked at and found.
@@ -264,8 +269,8 @@ func (a app) terms(errOut *emit.Emitter, report bool) ([]Term, ExitCode, bool) {
 	if a.env.Container && bus.session && !holdsBusName(learned) && len(pinned) == 0 {
 		return nil, fail(errOut, errors.New("in a ccy container the agent bus reported a session but taught the private-name guard no team or member name, so the session's own team is unguarded; on the host, declare the team in host_vars (or its name as a vault-encrypted private_name_terms item) and run play-git-hooks-security.yml, which writes <git dir>/"+PinnedName)), false
 	}
-	if a.env.Container && len(pinned) == 0 && a.atCommit {
-		errOut.Line("WARNING private-names: no pinned list (" + PinnedName + ") in this checkout, so only the names this session's bus teaches are guarded, not other installs' or the owner's. On the host that owns this checkout, run play-git-hooks-security.yml (queue it in CLAUDE/Plan/meta-deploy.list), which writes <git dir>/" + PinnedName + ".")
+	if code, ok := a.pinnedListAbsent(errOut, len(pinned)); !ok {
+		return nil, code, false
 	}
 	if len(learned) > 0 {
 		if werr := a.env.ReplaceFile(listPath, []byte(Format(learned))); werr != nil {
@@ -277,6 +282,22 @@ func (a app) terms(errOut *emit.Emitter, report bool) ([]Term, ExitCode, bool) {
 		errOut.Line("private-names: term list " + listPath + ": " + strconv.Itoa(len(learned)) + " learned, " + strconv.Itoa(len(pinned)) + " pinned, " + strconv.Itoa(len(all)) + " in force")
 	}
 	return all, ExitOK, true
+}
+
+// pinnedListAbsent judges a container checkout that has no pinned list: a push is refused, since
+// the ref is public at once and the session's bus names alone are all that guard it (issue #624);
+// a commit, still local, only warns. Anywhere else, or with a pinned list, it says nothing.
+func (a app) pinnedListAbsent(errOut *emit.Emitter, pinned int) (ExitCode, bool) {
+	if !a.env.Container || pinned > 0 {
+		return ExitOK, true
+	}
+	if a.atPush {
+		return fail(errOut, errors.New("in a ccy container with no pinned list ("+PinnedName+") the push guard knows only this session's bus names, not other installs' or the owner's, and a pushed ref is public at once; it has not passed. The host's pinned list must reach this checkout: on the host that owns it, run play-git-hooks-security.yml (queue it in CLAUDE/Plan/meta-deploy.list), which writes <git dir>/"+PinnedName)), false
+	}
+	if a.atCommit {
+		errOut.Line("WARNING private-names: no pinned list (" + PinnedName + ") in this checkout, so only the names this session's bus teaches are guarded, not other installs' or the owner's. On the host that owns this checkout, run play-git-hooks-security.yml (queue it in CLAUDE/Plan/meta-deploy.list), which writes <git dir>/" + PinnedName + ".")
+	}
+	return ExitOK, true
 }
 
 // holdsBusName is whether terms hold a name learned from an agent bus.
