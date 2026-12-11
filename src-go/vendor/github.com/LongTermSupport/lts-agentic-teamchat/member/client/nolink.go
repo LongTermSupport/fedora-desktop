@@ -102,8 +102,3 @@ func (d Down) Error(team *paths.TeamID, boot time.Duration) *exits.Error {
 	}
 	return exits.New(exits.CodeLinkFailed, team, msgStopped)
 }
-
-// noLink is LN3's answer when no link answered.
-func (c conn) noLink() *exits.Error {
-	return ReadDown(c.run).Error(c.team, c.clock.Boot())
-}

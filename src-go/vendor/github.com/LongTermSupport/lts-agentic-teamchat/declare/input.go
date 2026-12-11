@@ -39,6 +39,28 @@ func (d Declaration) Inputs() []Input {
 	return out
 }
 
+// RemoteInputs are the present teams served on another machine that hold a Remote LXC member,
+// each with those members, in declaration order. The team carries its id, state, coordinator and
+// duties alone: this machine installs nothing for it, so it has no install fields and no approval.
+func (d Declaration) RemoteInputs() []Input {
+	var out []Input
+	for _, s := range d.Served {
+		if s.State != StatePresent {
+			continue
+		}
+		in := Input{Team: Team{ID: s.ID, State: StatePresent, Coordinator: s.Coordinator, Duties: s.Duties}}
+		for _, m := range d.LXC {
+			if m.Remote && m.Team == s.ID {
+				in.LXC = append(in.LXC, m)
+			}
+		}
+		if len(in.LXC) > 0 {
+			out = append(out, in)
+		}
+	}
+	return out
+}
+
 // Encode is the input as JSON, every default written out.
 func (in Input) Encode() []byte {
 	lxc := make([]proto.Value, 0, len(in.LXC))
@@ -93,7 +115,7 @@ func DecodeInput(raw []byte) (Input, error) {
 	if in.Team.State != StatePresent {
 		return Input{}, f.at(keyTeam).key(keyState).fail("must be present")
 	}
-	in.LXC, err = readLXC(f, keyLXCMembers, map[string]bool{in.Team.ID.String(): true})
+	in.LXC, err = readLXC(f, keyLXCMembers, map[string]bool{in.Team.ID.String(): true}, nil)
 	return in, err
 }
 
@@ -111,6 +133,12 @@ func (t Team) members() []proto.Member {
 	}
 	if len(t.Duties) > 0 {
 		members = append(members, proto.M(keyDuties, dutiesValue(t.Duties)))
+	}
+	if !t.Policy.IsZero() {
+		members = append(members, proto.M(keyPolicy, t.Policy.value()))
+	}
+	if len(t.Models) > 0 {
+		members = append(members, proto.M(keyModels, modelsValue(t.Models)))
 	}
 	members = append(members, proto.M(keyTrust, t.Trust.Encode()))
 	if t.Colour != "" {
@@ -162,7 +190,7 @@ func DecodeTeamFile(raw []byte) (Team, error) {
 	if err = fileVersion(n); err != nil {
 		return Team{}, err
 	}
-	f, err := n.object(teamFileKeys, keyCoordinator, keyDuties, keyColour, keyCarriedFrom)
+	f, err := n.object(teamFileKeys, keyCoordinator, keyDuties, keyPolicy, keyModels, keyColour, keyCarriedFrom)
 	if err != nil {
 		return Team{}, err
 	}

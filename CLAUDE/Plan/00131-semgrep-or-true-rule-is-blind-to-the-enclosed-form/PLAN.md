@@ -1,6 +1,6 @@
 # Plan 00131: the `|| true` rule is blind to the enclosed form
 
-**Status**: Not Started
+**Status**: In Progress (the rule and every site it finds are fixed except `rclone-cache-warm:103`, which the bash-limits ratchet blocks; waits on the owner, see Task 2.3)
 **Created**: 2026-09-16
 **Owner**: joseph
 **Priority**: Medium
@@ -67,7 +67,11 @@ the list, since the files have moved since.
   fix.)
 - ~~**Task 2.2**~~ (removed, not done): `files/home/.local/bin/nord` is gone; Plan 00192
   ported it to Go, `src-go/internal/nord`, with no shell left to fix.
-- [x] ✅ **Task 2.3**: `rclone-cache-warm` (71, 103). (`rclone-cache-status` and `rclone-tail`
+- [ ] ⬜ **Task 2.3**: `rclone-cache-warm` (71, 103). OPEN at 103: `pgrep ... || mount_pids=""`
+  still treats every pgrep failure as "no mounts" (pgrep exit 1 is the answer, exit 2 or more
+  is a fault). Telling them apart adds 4 statements, and the bash-limits ratchet allows 108,
+  so the script may not grow; the owner decides between raising its allowlist record and
+  porting it to Go. (`rclone-cache-status` and `rclone-tail`
   are gone from this task: Plan 00192 ported them to Go, `src-go/internal/rclonecache` and
   `src-go/internal/rclonetail`, with no shell left to fix.) Mostly `grep … || true`, where
   no-match is an ANSWER and needs the `grep_rc` treatment, not suppression.
@@ -98,11 +102,18 @@ the list, since the files have moved since.
 
 ## Success Criteria
 
-- [ ] The widened rule trips on the enclosed-form fixture and the old rule does not
+- [x] The widened rule trips on the enclosed-form fixture and the old rule does not
+  (the quote and backtick endings, and `{ cmd || true; }`, were red first, then green: the
+  old rule needs `true` to end the line; a bare `true}` ending cannot be a fixture because
+  semgrep cannot parse it, so the `}` in the character class has no proof and is the owner's
+  to keep or drop; a comment naming the text is excluded, with its own fixture case).
+  Not detected by this rule at all: the `|| var=""` form (for example `rclone-cache-warm:71`),
+  so that class stays ungated
 - [ ] `./scripts/qa-all.bash` is green with the widened rule in place
 - [ ] Every one of the 8 remaining sites is fixed or explicitly annotated `# FAIL-FAST-OK:`
-- [ ] A planted secret is still caught by both git hooks after Phase 3, and a clean
-  commit still passes
+- [x] A planted secret is still caught by both git hooks after Phase 3, and a clean
+  commit still passes (`scripts/test-secret-scan.bash` now covers `commit-msg` in both
+  directions; `pre-commit` was already covered)
 - [ ] `qa-reviewer` returns PASS
 
 ## Delivery & Milestones

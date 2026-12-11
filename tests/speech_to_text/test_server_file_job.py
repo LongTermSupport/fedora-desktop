@@ -1,4 +1,4 @@
-"""wsi-stream-server: audio files transcribed with the warm model (Plan 00179).
+"""_wsi-stream-server: audio files transcribed with the warm model (Plan 00179).
 
 FILE_START hands the server one recording's audio files, in order. They are joined into
 one stream and transcribed on a thread of their own by the same model dictation uses, so
@@ -26,7 +26,7 @@ _spec = importlib.util.spec_from_file_location(
 stt_stubs = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(stt_stubs)
 
-server = stt_stubs.load_script("wsi-stream-server", "wsi_stream_server_file_job")
+server = stt_stubs.load_script("_wsi-stream-server", "wsi_stream_server_file_job")
 
 
 class Segment:

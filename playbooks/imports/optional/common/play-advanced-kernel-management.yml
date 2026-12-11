@@ -45,11 +45,21 @@
 
     - name: Deploy Kernel Version Management Script
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/usr/local/bin/manage-kernel-versions.py"
-        dest: /usr/local/bin/manage-kernel-versions.py
+        src: "{{ root_dir }}/files/usr/local/bin/_fd-manage-kernel-versions.py"
+        dest: /usr/local/bin/_fd-manage-kernel-versions.py
         owner: root
         group: root
         mode: "0755"
+      tags:
+        - scripts
+        - kernel-mgmt
+
+    # The name before Plan 00286. Its callers, this play and the unit it deploys, are rewritten
+    # by this same run, so no forwarding shim is kept (the plan's Q4).
+    - name: Remove the manage-kernel-versions.py Command Renamed to _fd-manage-kernel-versions.py
+      ansible.builtin.file:
+        path: /usr/local/bin/manage-kernel-versions.py
+        state: absent
       tags:
         - scripts
         - kernel-mgmt
@@ -89,7 +99,7 @@
         - kernel-mgmt
 
     - name: Run Initial Kernel Version Analysis
-      ansible.builtin.command: /usr/bin/python3 /usr/local/bin/manage-kernel-versions.py
+      ansible.builtin.command: /usr/bin/python3 /usr/local/bin/_fd-manage-kernel-versions.py
       register: kernel_mgmt_output
       changed_when: false
       tags:

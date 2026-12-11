@@ -240,7 +240,7 @@ def not_a_stream(path, helper):
 
 
 class FileJobMarkerLast:
-    # The originating instance in wsi-stream-server: FILE_PROGRESS reads _state, so a poller
+    # The originating instance in _wsi-stream-server: FILE_PROGRESS reads _state, so a poller
     # told "done" can still find the marker that says the job runs, and the late unlink can
     # delete the marker of a job started in the gap.
     def _run(self, marker, update_activity):
@@ -307,7 +307,7 @@ class OtherAttribute:
         self.path.unlink(missing_ok=True)
 
 
-# The originating instance in wsi-stream-server: read as raw s16 PCM, it was an AU stream.
+# The originating instance in _wsi-stream-server: read as raw s16 PCM, it was an AU stream.
 # ruleid: pw-record-stdout-not-raw
 CAPTURE_CMD = ["pw-record", "--rate", "16000", "--channels", "1", "--format", "s16", "-"]
 
@@ -357,7 +357,7 @@ def shell_capture_alone():
 
 
 def mic_close_message(log):
-    # A message, not a command: the dash is prose (wsi-stream-server's stop path).
+    # A message, not a command: the dash is prose (_wsi-stream-server's stop path).
     # ok: pw-record-stdout-not-raw
     log("pw-record did not close its output in 3 s - killing it", "WARN")
 

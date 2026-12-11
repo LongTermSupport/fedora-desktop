@@ -137,10 +137,16 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   config files read as `KEY=VALUE` data, the magick and exiftool argv, through `execx`.
 - `internal/wsi/` — the batch speech-to-text recorder the panel starts (same spec, W1-W35):
   one select loop over the stop signals, the timers and the recorder (`pw-record` through
-  `execx` with `Interrupt: SIGINT`); the sibling helpers (`wsi-stop-grace`, `wsi-setting`,
-  `wsi-resolve-model`) stay bash and Python and run from the binary's directory. Its batch
+  `execx` with `Interrupt: SIGINT`); the sibling helpers (`_wsi-stop-grace`, `_wsi-setting`,
+  `_wsi-resolve-model`) stay bash and Python and run from the binary's directory. Its batch
   limit's one home is `limit.go` (`scripts/qa-stt-limits.bash`); `scripts/test-wsi-stop-grace.bash`
   builds and drives the binary end to end.
+- `internal/sysupdate/` — the `update-only` command (issue #600): the update steps of
+  `shutdown-with-update` (firmware, dnf, Flatpak, pipx, rustup, then the akmods wait) as one
+  ordered `Run`, and `Verdict`, whether a reboot is needed (a newer installed kernel, or
+  `dnf needs-restarting -r`). `update-only` prints one `REBOOT-NEEDED` line and never shuts down
+  or reboots; installed root-owned at `/usr/local/bin/update-only` by `play-basic-configs.yml`,
+  and run through the sudoers rule that admits that path with no arguments.
 - `internal/open/` — the `open` command (spec `SPEC-open.md`, E1-E31): a target's type
   (`mimetype`, `xdg-mime`, `file`), the desktop apps `gio mime` names, found in the XDG
   application directories, and the terminal handlers as a table of argv (an optional pager fed
@@ -151,13 +157,13 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   conversion table (input type, output formats, the engine for each pair) is data in
   `table.go`; each engine spells its program in its own `execx.Cmd` (pandoc for Markdown to
   DOCX) and writes a temporary that is renamed into place only on success.
-- `internal/wsipost/` — `wsi-postprocess`, the panel menu's Post-Process Last Transcription
+- `internal/wsipost/` — `_wsi-postprocess`, the panel menu's Post-Process Last Transcription
   items (Plan 00208, P1-P8 in its package doc): Claude post-processing of the last
-  transcription, through the sibling `wsi-claude-process`.
-- `internal/wsitoken/` — `wsi-claude-token`, the one chooser of the Claude account
+  transcription, through the sibling `_wsi-claude-process`.
+- `internal/wsitoken/` — `_wsi-claude-token`, the one chooser of the Claude account
   post-processing runs as (Plan 00208, K1-K8 in its package doc): the named token, or the one
-  with the most allowance left by `ccy --token-usage --json`; `wsi-claude-process` runs it.
-- `internal/wsimedia/` — `wsi-lower-media-volume`, the playing media lowered to a third of its
+  with the most allowance left by `ccy --token-usage --json`; `_wsi-claude-process` runs it.
+- `internal/wsimedia/` — `_wsi-lower-media-volume`, the playing media lowered to a third of its
   volume while a recording runs (Plan 00212, V1-V10 in its package doc): the MPRIS players on
   the session bus through `busctl`, their streams' volumes through `pactl --format=json`, held
   until the panel's TERM or the parent's end; a stream still at the volume it set is restored
@@ -193,11 +199,11 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   package doc; lts-agentic-ccy issue 119), which ccy (through the front's `--compact-window`),
   `cc-claude` and `ccc` ask: the owner's export, else the project's own `autoCompactWindow`
   (nothing exported), else 600000. Rule `project_compact_window_fixed`.
-- `internal/fetchage/` — `git-fetch-age`, the shell prompt's stale-fetch mark (Plan 00183,
+- `internal/fetchage/` — `_git-fetch-age` (source `cmd/git-fetch-age`), the shell prompt's stale-fetch mark (Plan 00183,
   A1-A15 in its package doc): the age of the newest `FETCH_HEAD` of the checkout's repository
   with a record in it (an empty one is a fetch that failed or is running), read from files
   only; it starts no process.
-- `internal/promptfetch/` — `git-prompt-fetch`, bash-git-prompt's background fetch made unable
+- `internal/promptfetch/` — `_git-prompt-fetch` (source `cmd/git-prompt-fetch`), bash-git-prompt's background fetch made unable
   to prompt (Plan 00183, F1-F9 in its package doc): `git fetch` with ssh in BatchMode (added to
   the ssh command git would use), no terminal prompt, no askpass, stdin from `/dev/null`,
   bounded by `FetchBound`; the host's ssh keys reach only the remotes in `/etc/git-trusted-remotes`
@@ -226,7 +232,13 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   open the same teams again with `gio launch` in the desktop session's environment (L28,
   `desktopenv`), waiting until each runs again on the installed repository commit; Plan
   00276's deploy runs them around an install.
-  Its `watch` verb (`internal/lightning/watch`, W1-W22, Plan 00268) is the diagnostics watchdog
+  Its `skew` and `restart` verbs (L29, L30, issue #542) read each running team instance's
+  repository commit from its sandbox and report it CURRENT or SKEW against the installed one
+  (read only), and close and open again only the skewed ones; Plan 00276's `restart.bash` runs
+  them for the owner, and its deploy runs `skew` after an install.
+  Its `watch` verb (`internal/lightning/watch`, W1-W23, Plan 00268; W23, issue #541: a guard
+  every second over the armed instances' scopes, between the full looks every 15 s, so a fast climb is
+  captured before the kernel's kill) is the diagnostics watchdog
   the `agent-bus-lightning-watch` user service runs, over only the teams whose launcher of its
   own path is in place (v1 and v2 share the teams folder; a team with its v2 launcher in place
   is the v2 path's alone, and the v1 path neither watches it nor writes or removes its
@@ -399,21 +411,30 @@ answers are not the bash's, and `TestFrontHandsOver` that every other run reache
 (`go build -trimpath -buildvcs=false` with `GOFLAGS=-mod=vendor`, offline from `vendor/`, as
 the login user, into `~/.cache/ccy-go-build`) and
 installs it with a checksum-compared `copy`; it takes the command name, install path, mode and
-optional ldflags. `playbooks/imports/play-claude-yolo.yml` imports it for both ccy binaries,
-the launcher's front `claude-yolo` (root-owned at `/var/local/claude-yolo/claude-yolo`, with
-`-X main.Version=<CCY_VERSION>` read from the bash launcher), `cc-project-dir`, `cc-claude` and `chat-client-info` (`ccy-teams` and `cc-project-dir` read the checkout from
-the record the play writes at `/var/local/claude-yolo/checkout` and refuse to run without it), and `tasks/deploy-freeze.yml` for the freeze tools, which `play-podfreeze.yml` and
-`play-lxcfreeze.yml` import (both import `play-golang.yml` first for the toolchain), and
+optional ldflags. ccy's commands are not built here: `play-claude-yolo.yml` and
+`tasks/deploy-freeze.yml` (which `play-podfreeze.yml` and `play-lxcfreeze.yml` import) install
+the launcher's front `claude-yolo`, `ccy-teams`, `ccy-sessions`, `cc-project-dir`, `cc-claude`,
+`cc-token`, `ccy-token-usable`, `ccy-network-policy`, `podfreeze` and `lxcfreeze` from the pinned
+`lts-agentic-ccy` release (`tasks/ccy-release-command.yml`, each refused unless its sha256 is
+the one `files/usr/local/share/ccy/ccy-release.pin` gives), so their trees here are not
+deployed. `build-go-command.yml` is imported by `play-claude-yolo.yml` for `chat-client-info`,
+by `play-claude-code-consumer.yml` for `ccc` (its required image version read from the release's
+launcher), and by
 `play-vm-test-lab.yml` for `vmtest`, `play-ftp-camera.yml` for `ftp-camera`,
 `play-image-watermarking.yml` for `watermark`, `play-speech-to-text.yml` for `wsi` and
 `play-cli-tools.yml` for `open`, `convert` and `reclaim`, `play-podman.yml` for `container-images`, `play-nordvpn-openvpn.yml` for `nord`, `play-rclone.yml` for `rclone-cache-status` and `rclone-tail`,
-`play-basic-configs.yml` for `git-fetch-age` and the `ssh-with-key` family, and `play-git-configure-and-tools.yml` for
-`git-prompt-fetch`, and `play-agent-bus.yml` (into the member kit, which LXC members copy) for
+`play-basic-configs.yml` for `_git-fetch-age`, `update-only` (root-owned, the update steps with no shutdown, issue #600) and the `ssh-with-key` family, and `play-git-configure-and-tools.yml` for
+`_git-prompt-fetch`, and `play-agent-bus.yml` (into the member kit, which LXC members copy) for
 `pingbus-status-line`, built with `go_command_static: true` (`CGO_ENABLED=0`) because it runs in other distributions
-(each imports `play-golang.yml` too); `watermark`, `git-fetch-age` and
-`git-prompt-fetch` are installed root-owned
+(each imports `play-golang.yml` too); `watermark`, `_git-fetch-age` and
+`_git-prompt-fetch` are installed root-owned
 in `/usr/local/bin` (`go_command_owner: root`; only that copy runs as root). Each binary lands
-at its old path. A new deployed command takes a row in
+at its old path, except that a command only programs call is installed as `_<family>-<name>`
+from a source directory without the `_` (the Go tool skips `_` directories): `ccy-token-usable`
+and `ccy-network-policy` land as `_ccy-token-usable` and `_ccy-network-policy`, `wsi-postprocess`, `wsi-claude-token` and
+`wsi-lower-media-volume` as `_wsi-postprocess`, `_wsi-claude-token` and
+`_wsi-lower-media-volume`, the image's `ccy-start-claude` as `_ccy-start-claude` (Plan 00286,
+`src-go/command-classes.tsv`). A new deployed command takes a row in
 `scripts/go-binary-suites.tsv`. `gh-account-setup`, `setup-rclone`, `vault-list` and `consumer-install` are not deployed: they run from the
 checkout (before any play, and to edit its `host_vars`), so `scripts/gh-account-setup.bash`,
 `scripts/setup-rclone.bash`, `scripts/vault-list.bash` and `scripts/consumer-install.bash` build them there (`run_go_command` in
@@ -685,7 +706,10 @@ are in the command package. Given its `WalkOpen` spec it is `qa/cmd/qa-walk-open
 `scripts/qa-walk-open.bash`, the gate for `.semgrep/walk-open.yml` (`walk-opens-non-regular-file`,
 issue #191; Python only, proven against `.semgrep/walk-open.py`). Given its `StdinWait` spec it is
 `qa/cmd/qa-stdin-wait` and `scripts/qa-stdin-wait.bash`, the gate for `.semgrep/stdin-wait.yml`
-(`stdin-read-unbounded`, issue #260; Python only, proven against `.semgrep/stdin-wait.py`). A
+(`stdin-read-unbounded`, issue #260; Python only, proven against `.semgrep/stdin-wait.py`). Given
+its `ExitCount` spec it is `qa/cmd/qa-exit-count` and `scripts/qa-exit-count.bash`, the gate for
+`.semgrep/exit-count.yml` (`exit-count-read-as-code`, Plan 00286; Python only, proven against
+`.semgrep/exit-count.py`). A
 file every rule of its language excludes by `paths.exclude` is never handed to semgrep (S10a);
 the glob matcher is `semgrepreport.CompileExcludes`, shared with the ghscopes engine.
 
@@ -765,7 +789,7 @@ with a protected line's tip; in a merge, its parent on a protected line of
 `--protected-tip` serves `scripts/qa-ccy-merge-commits.bash`, CI's judgement of merge commits). The
 rule is [ContainerRules.md](../CLAUDE/ContainerRules.md#ccy-version-bump-requirement).
 
-The kit's `testkit/testchild` (and its QA-module twin `qa/internal/testchild`) is how a test reads the
+The kit's `testkit/testchild` is how a test reads the
 stderr of a child that is its own test binary: without the `program not built with -cover` line
 a `-cover` build with no instrumented package writes (rule `project_self_child_stderr`).
 
@@ -796,7 +820,10 @@ a field (`rootpath.RootVia`). `rootpath.Under` turns a file a gate was named int
 that root, refusing one outside it (`qa-ansible-pause` and `qa-ansible-syntax` use it).
 
 `qa/internal/proc` can stream a command's output to a writer (a report stage's output reaches the
-terminal live and in order). Its `Priority.Ensure` is how a QA command becomes a background job
+terminal live and in order). A timeout or an interrupt ends the command's whole tree, nested
+process groups and sessions included, and `Run` returns once they are gone (issue #610: a
+command started through the runner by a command the runner started is in a group of its own);
+`project_group_kill_seam` keeps every process-group and session call in this one package. Its `Priority.Ensure` is how a QA command becomes a background job
 (nice 19, ionice idle, by re-executing itself from a lowered thread; `QA_FULL_PRIORITY=1` opts
 out), and `qa/internal/qalock` is the one QA lock (flock(2) on a file in the git common
 directory, a wait that names the holder, inherited by nested runs): `qa-all`, `qa-changed` and

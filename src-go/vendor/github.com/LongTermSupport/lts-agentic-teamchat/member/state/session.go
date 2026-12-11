@@ -3,6 +3,7 @@ package state
 import (
 	"slices"
 
+	teamroles "github.com/LongTermSupport/lts-agentic-teamchat/internal/roles"
 	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 	"github.com/LongTermSupport/lts-agentic-teamchat/proto"
 )
@@ -14,7 +15,7 @@ const MaxSession = 20 << 10
 
 const sessionFile = "session.json"
 
-var roles = []string{proto.RoleCoordinator, proto.RoleWorker, proto.RoleProbe}
+var roles = []string{proto.RoleCoordinator, proto.RoleWorker, proto.RoleLiaison, proto.RoleProbe}
 
 // Session is B 2.3.3's session.json, the link's one home of the session's facts. Until the
 // first SessionStart the session's id, source, transcript, socket and Claude Code process are
@@ -142,12 +143,12 @@ func (s Session) check(c *rules) {
 	c.need(s.Told.Generation >= 0, "told.generation is negative")
 	c.need(s.Told.Roles != nil && len(s.Told.Roles) <= maxTeams, "told.roles is not a map of at most 64 teams")
 	for _, role := range s.Told.Roles {
-		c.need(slices.Contains(roles, role), "a told role is not coordinator, worker or probe")
+		c.need(slices.Contains(roles, role), "a told role is not coordinator, worker, liaison or probe")
 	}
 	c.need(s.Told.Coordinators != nil, "told.coordinators is not a map")
 	for team, coordinator := range s.Told.Coordinators {
 		_, isHandle := proto.ParseHandle(coordinator)
-		c.need(s.Told.Roles[team] == proto.RoleWorker, "a told coordinator is not for a team told as a worker")
+		c.need(teamroles.IsWorker(s.Told.Roles[team]), "a told coordinator is not for a team told as a worker")
 		c.need(coordinator == "" || isHandle, "a told coordinator is not a handle or empty")
 	}
 	s.Told.checkNotKnown(c)

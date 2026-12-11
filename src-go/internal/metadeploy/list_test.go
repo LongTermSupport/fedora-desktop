@@ -68,6 +68,11 @@ func TestReadList(t *testing.T) {
 		{name: "words after a script entry are malformed", list: "00001-demo/deploy.bash extra\n", wantErr: "line 1"},
 		{name: "words after changed-plays are malformed", list: "changed-plays --all\n", wantErr: "line 1"},
 		{name: "plan folder without a script is fatal", list: "00009-empty\n", wantErr: "nothing runnable"},
+		{name: "a suffixed changed-plays is a second, distinct entry", list: "changed-plays\nchanged-plays-after-pin\n", want: []string{"changed-plays", "changed-plays-after-pin"}},
+		{name: "words after a suffixed changed-plays are malformed", list: "changed-plays-after-pin --all\n", wantErr: "line 1"},
+		{name: "changed-plays twice is a duplicate", list: "changed-plays\n# later\nchanged-plays\n", wantErr: "duplicate entry changed-plays (lines 1 and 3)"},
+		{name: "the same plan folder twice is a duplicate", list: "00001-demo\n00001-demo\n", wantErr: "duplicate entry"},
+		{name: "the same playbook with other arguments is not a duplicate", list: "playbooks/demo.yml --tags a\nplaybooks/demo.yml --tags b\n", want: []string{"playbooks/demo.yml", "playbooks/demo.yml"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -76,6 +81,7 @@ func TestReadList(t *testing.T) {
 				t.Fatal(err)
 			}
 			tr.file("run.bash", "#!/usr/bin/env bash\n", 0o755)
+			tr.file("playbooks/demo.yml", "#!/usr/bin/env bash\n", 0o755)
 			tr.list(c.list)
 			got, err := tr.read()
 			checkRead(t, got, err, c.want, c.wantErr)

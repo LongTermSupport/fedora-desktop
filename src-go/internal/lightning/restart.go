@@ -26,8 +26,10 @@ import (
 // team instance before it installs a new Lightning build, and opens the same teams again after,
 // so a run never leaves the owner on the old build.
 const (
-	verbClose  = "close"
-	verbReopen = "reopen"
+	verbClose   = "close"
+	verbReopen  = "reopen"
+	verbRestart = "restart"
+	verbSkew    = "skew"
 
 	// CloseBound is how long close waits for the instances to quit after their one SIGTERM
 	// (Lightning's first SIGTERM is an orderly quit that writes its settings; a second one
@@ -70,16 +72,28 @@ type running struct {
 	pid, start, team, launcher string
 }
 
-// restartArgs is the --record file of a close or reopen run and reopen's --commit (L25, L26);
-// ok is false when the arguments are wrong.
+// skewArgs is skew's --commit (L29); ok is false when the arguments are wrong.
+func skewArgs(args []string) (record, commit string, ok bool) {
+	if len(args) == 3 && args[1] == flagCommit && repoCommit.MatchString(args[2]) {
+		return "", args[2], true
+	}
+	return "", "", false
+}
+
+// restartArgs is the --record file of a close, reopen or restart run and the --commit of
+// reopen and restart (L25, L26, L30), or skew's --commit alone (L29); ok is false when the
+// arguments are wrong.
 func restartArgs(args []string) (record, commit string, ok bool) {
+	if len(args) > 0 && args[0] == verbSkew {
+		return skewArgs(args)
+	}
 	if len(args) < 3 || args[1] != flagRecord || !filepath.IsAbs(args[2]) || filepath.Clean(args[2]) != args[2] {
 		return "", "", false
 	}
 	switch {
-	case len(args) == 3:
+	case len(args) == 3 && args[0] != verbRestart:
 		return args[2], "", true
-	case len(args) == 5 && args[0] == verbReopen && args[3] == flagCommit && repoCommit.MatchString(args[4]):
+	case len(args) == 5 && (args[0] == verbReopen || args[0] == verbRestart) && args[3] == flagCommit && repoCommit.MatchString(args[4]):
 		return args[2], args[4], true
 	}
 	return "", "", false
@@ -107,8 +121,13 @@ func (a App) restart(verb string) term.ExitCode {
 		return a.fail(term.ExitFailure, err.Error())
 	}
 	teams := filepath.Join(home, client.FlatpakDir(), teamsDir)
-	if verb == verbReopen {
+	switch verb {
+	case verbReopen:
 		return a.reopen(teams, record, commit)
+	case verbRestart:
+		return a.restartSkewed(home, teams, record, commit)
+	case verbSkew:
+		return a.skew(teams, commit)
 	}
 	return a.closeAll(home, teams, record)
 }
@@ -129,6 +148,62 @@ func (a App) closeAll(home, teams, record string) term.ExitCode {
 	if err != nil {
 		return a.report(err)
 	}
+	return a.closeThese(found, record)
+}
+
+// restartSkewed is the restart verb (L30): each running team instance not on commit is closed
+// and opened again on it, and an instance already on it is left alone.
+func (a App) restartSkewed(home, teams, record, commit string) term.ExitCode {
+	found, err := a.findRunning(home, teams)
+	if err != nil {
+		return a.report(err)
+	}
+	var stale []running
+	for _, r := range found {
+		if a.notBackWhy([]string{r.pid}, commit) != "" {
+			stale = append(stale, r)
+			continue
+		}
+		if err := writeAll(a.Stdout, "CURRENT\t"+r.team+"\n"); err != nil {
+			return a.fail(term.ExitFailure, "writing the current teams: "+err.Error())
+		}
+	}
+	if len(stale) == 0 {
+		return term.ExitOK
+	}
+	if code := a.closeThese(stale, record); code != term.ExitOK {
+		return code
+	}
+	return a.reopen(teams, record, commit)
+}
+
+// skew is the skew verb (L29): one line per running team instance, CURRENT when it runs commit
+// and SKEW with why not when it does not; it only reads, and fails when any instance is skewed.
+func (a App) skew(teams, commit string) term.ExitCode {
+	running, err := a.teamsRunning(teams)
+	if err != nil {
+		return a.report(err)
+	}
+	skewed := 0
+	for _, team := range slices.Sorted(maps.Keys(running)) {
+		line := "CURRENT\t" + team + "\n"
+		if why := a.notBackWhy(running[team], commit); why != "" {
+			line = "SKEW\t" + team + "\t" + why + "\n"
+			skewed++
+		}
+		if err := writeAll(a.Stdout, line); err != nil {
+			return a.fail(term.ExitFailure, "writing the skew report: "+err.Error())
+		}
+	}
+	if skewed > 0 {
+		return a.fail(term.ExitFailure, fmt.Sprintf("%d of %d team instance(s) do not run repository commit %s: "+
+			"%s %s <file> %s %s closes and opens each again", skewed, len(running), commit, verbRestart, flagRecord, flagCommit, commit))
+	}
+	return term.ExitOK
+}
+
+// closeThese closes the instances found: the part of close after they are found.
+func (a App) closeThese(found []running, record string) term.ExitCode {
 	if len(found) == 0 {
 		return term.ExitOK
 	}

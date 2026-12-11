@@ -1,15 +1,14 @@
-// Package clock is the member's clocks (Plan 00209 SPEC-n3 CK1): CLOCK_BOOTTIME for every
-// deadline, backoff and request deadline_ms (B 2.4.4), CLOCK_MONOTONIC only to read a suspend
-// as boot minus mono (SY12), and the wall clock only for what is compared with a server's
-// origin_server_ts. Its waits (Sleep, AfterFunc, Hold) run on the runtime's timers, which do
-// not advance while the machine is suspended. System is the one home of teamchat's real
-// timers: every other package's real Sleep, AfterFunc and Hold is System's.
+// Package clock is the one seam for reading and waiting on time. It offers three readings:
+// boot time (CLOCK_BOOTTIME, which counts time the machine spends suspended) for deadlines
+// and backoff, monotonic time (CLOCK_MONOTONIC, which does not count suspended time) which
+// together with boot time reveals how long a suspend lasted, and wall time in milliseconds for
+// anything compared with another party's timestamp. Its waits (Sleep, AfterFunc, Hold) run on
+// the runtime's timers, which do not advance while the machine is suspended. System is the
+// real clock; code that takes a Clock is driven by Fake in tests.
 //
-// Clock meets lock.Clock and matrix.Clock structurally, so this package imports neither; its
-// AfterFunc and Hold have the shapes of matrix.Timers and fakehs's Hold, which the sync engine's
-// tests assert. Fake is the clock every test drives: it moves only when told,
-// and a test waits on the waiter it means, by when it is due (AwaitDue), never on time and
-// never on a count of waiters.
+// Clock's methods have the shapes of the standard library's timers, so a caller's own narrower
+// interface is met structurally. Fake moves only when told, and a test waits on the waiter it
+// means, by when it is due (AwaitDue), never on time and never on a count of waiters.
 package clock
 
 import (
@@ -19,13 +18,14 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Clock is what the keeper, the link and their clients read and wait on.
+// Clock is what a program reads and waits on.
 type Clock interface {
-	// Boot is CLOCK_BOOTTIME since boot: deadlines, backoff and deadline_ms (LN2).
+	// Boot is CLOCK_BOOTTIME since boot, counting suspended time: deadlines and backoff.
 	Boot() time.Duration
-	// Mono is CLOCK_MONOTONIC: only for SY12's boot-minus-mono reading.
+	// Mono is CLOCK_MONOTONIC, which stops while the machine is suspended: boot minus mono is
+	// how long it has been suspended.
 	Mono() time.Duration
-	// WallMS is the wall clock in milliseconds: anything compared with origin_server_ts.
+	// WallMS is the wall clock in milliseconds: anything compared with another party's timestamp.
 	WallMS() int64
 	// Sleep waits d, or returns the context's error when it ends first.
 	Sleep(ctx context.Context, d time.Duration) error

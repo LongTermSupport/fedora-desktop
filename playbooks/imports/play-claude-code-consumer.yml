@@ -49,11 +49,17 @@
     - name: Stage and Build the Claude YOLO Container Image
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/claude-yolo-image.yml"
 
-    # ccc holds the image to the version the launcher requires, read from the same file.
+    # ccc holds the image to the version the launcher requires: the launcher of the pinned ccy
+    # release the image above was built from (tasks/ccy-release-tree.yml), never the checkout's.
+    - name: Read the ccy Release's Launcher for the ccc Build
+      ansible.builtin.slurp:
+        src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/claude-yolo"
+      register: ccc_release_launcher
+
     - name: Read REQUIRED_CONTAINER_VERSION for the ccc Build
       ansible.builtin.set_fact:
         ccc_required_version: >-
-          {{ lookup('ansible.builtin.file', root_dir ~ '/files/var/local/claude-yolo/claude-yolo')
+          {{ ccc_release_launcher.content | b64decode
           | regex_search('^REQUIRED_CONTAINER_VERSION="([0-9][0-9.]*)"', '\1', multiline=True)
           | default([], true) | first | default('') }}
 
@@ -62,8 +68,8 @@
         that:
           - ccc_required_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
         fail_msg: >-
-          No REQUIRED_CONTAINER_VERSION="x.y.z" line was found in
-          files/var/local/claude-yolo/claude-yolo; ccc cannot be built without it.
+          No REQUIRED_CONTAINER_VERSION="x.y.z" line was found in the launcher of ccy
+          {{ ccy_version }} ({{ ccy_release_tree }}); ccc cannot be built without it.
 
     - name: Ensure the User Bin Directory Exists
       ansible.builtin.file:

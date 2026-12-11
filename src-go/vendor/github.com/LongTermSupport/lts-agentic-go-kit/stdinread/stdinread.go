@@ -1,5 +1,5 @@
 // Package stdinread is the one reader of a process's stdin for a command that reads input from
-// it (issue #260; project_stdin_seam holds every other read of stdin to it). A read of stdin
+// it. A read of stdin
 // returns at end of input, and an open pipe that nothing writes to and nothing closes, which is
 // what an agent's shell gives a command run with no input, never ends: the command waits for ever
 // and says nothing. This reader says on stderr, once nothing has arrived for NoticeAfter, that
@@ -7,8 +7,6 @@
 // (GiveUpAfter), after which a read nothing has arrived on is refused; and a caller whose input
 // is never typed refuses a terminal before reading (RefuseTerminal). The bound is on silence: once
 // input has started it is read to its end, however slowly it comes.
-//
-// The pattern is the Python reader's, helpers/stdin_text, which pingbus and the helpers use.
 package stdinread
 
 import (
@@ -29,11 +27,11 @@ import (
 const NoticeAfter = time.Second
 
 // PipedGiveUp is the bound on silence of input a command must not wait for ever on: a verb's
-// text, and each piped answer to a prompt (internal/ui).
+// text, and each piped answer to a prompt.
 const PipedGiveUp = time.Minute
 
 // Clock is the one clock call the reader needs: a channel that receives once d has passed, and
-// its stop. internal/clock's clocks are one, and System is its real one.
+// its stop. clock.Clock meets it, and clock.System() is the real one.
 type Clock interface {
 	Hold(d time.Duration) (<-chan time.Time, func() bool)
 }
@@ -50,7 +48,7 @@ func (e *NoInputError) Error() string {
 
 // Options is one read. Only Prog is usually set; the zero values are the defaults.
 type Options struct {
-	// Prog names the command in the notice ("teamchat say").
+	// Prog names the command in the notice ("mytool say").
 	Prog string
 	// Err is where the notice goes; nil is os.Stderr.
 	Err io.Writer
@@ -62,7 +60,7 @@ type Options struct {
 	GiveUpAfter time.Duration
 	// RefuseTerminal refuses a terminal before any read: for input that is never typed.
 	RefuseTerminal bool
-	// Clock times the notice and the give-up; nil is System().
+	// Clock times the notice and the give-up; nil is clock.System().
 	Clock Clock
 	// IsTerminal is the terminal test; nil is term.FileIsTerminal.
 	IsTerminal func(any) bool
@@ -70,7 +68,7 @@ type Options struct {
 	// onStart is called once the first byte, or the end, has arrived (the package's tests).
 	onStart func()
 	// terminal is stdin found to be a terminal, set by the readers that hold it: only a person
-	// at a terminal is told to end the input with ctrl-D (Plan 00265 R83). Await on its own (the
+	// at a terminal is told to end the input with ctrl-D. Await on its own (the
 	// prompt seam's piped answers) is a pipe's.
 	terminal bool
 }
@@ -197,8 +195,8 @@ func (o Options) wait(w *watched, done <-chan result) ([]byte, error) {
 // ErrStopped is an Await its stop channel ended.
 var ErrStopped = errors.New("stopped waiting for input on stdin")
 
-// Await is the one wait for input on stdin, shared by Read and the prompt seam (internal/ui,
-// whose piped answers it bounds a line at a time): what arrived first returned as it came. Once
+// Await is the one wait for input on stdin, shared by Read and the prompt seam
+// (whose piped answers it bounds a line at a time): what arrived first returned as it came. Once
 // nothing has arrived for NoticeAfter it says on o.Err that it is waiting and how to end the
 // input; with o.GiveUpAfter it refuses once nothing has arrived for that long (*NoInputError);
 // a receive from stop (nil: never) ends it with ErrStopped.
@@ -255,7 +253,7 @@ func (o Options) say() {
 	}
 }
 
-// notice is the waiting notice's words (Plan 00265 R83): a terminal is a person, told how to end
+// notice is the waiting notice's words: a terminal is a person, told how to end
 // the input; a pipe or file is a producer that may only be slow, told when the read refuses (or
 // that it waits for the end), with no advice it cannot take.
 func notice(terminal bool, giveUpAfter time.Duration) string {
@@ -276,7 +274,7 @@ func (o Options) withDefaults() Options {
 		o.Err = os.Stderr
 	}
 	if o.Clock == nil {
-		o.Clock = System()
+		o.Clock = clock.System()
 	}
 	if o.IsTerminal == nil {
 		o.IsTerminal = term.FileIsTerminal
@@ -311,6 +309,3 @@ func (w *watched) readAll(done chan<- result) {
 	data, err := io.ReadAll(w)
 	done <- result{data, err}
 }
-
-// System is the real clock: teamchat's, whose Hold is the one real timer.
-func System() Clock { return clock.System() }

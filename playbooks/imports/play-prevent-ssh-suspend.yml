@@ -14,12 +14,19 @@
 
     - name: Deploy ssh-suspend-guard script
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/usr/local/bin/ssh-suspend-guard"
-        dest: /usr/local/bin/ssh-suspend-guard
+        src: "{{ root_dir }}/files/usr/local/bin/_fd-ssh-suspend-guard"
+        dest: /usr/local/bin/_fd-ssh-suspend-guard
         owner: root
         group: root
         mode: "0755"
       notify: Restart ssh-suspend-guard
+
+    # The name before Plan 00286. Its one caller, the service unit below, is rewritten and
+    # restarted by this same run, so no forwarding shim is kept (the plan's Q4).
+    - name: Remove the ssh-suspend-guard Command Renamed to _fd-ssh-suspend-guard
+      ansible.builtin.file:
+        path: /usr/local/bin/ssh-suspend-guard
+        state: absent
 
     - name: Deploy ssh-suspend-guard systemd service
       ansible.builtin.copy:
@@ -35,7 +42,7 @@
 
           [Service]
           Type=simple
-          ExecStart=/usr/local/bin/ssh-suspend-guard
+          ExecStart=/usr/local/bin/_fd-ssh-suspend-guard
           Restart=always
           RestartSec=5
 

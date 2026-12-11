@@ -4,7 +4,7 @@
 # WHY THIS TEST EXISTS. Pressing Insert sends the recorder SIGTERM, and every recorder
 # stopped capturing at once, cutting off the words still being spoken. The first TERM
 # now keeps recording for a grace read from the extension's GSettings key (via
-# wsi-stop-grace); a second TERM stops at once; 0 means no grace.
+# _wsi-stop-grace); a second TERM stops at once; 0 means no grace.
 #
 # This drives the REAL batch recorder (the Go wsi, built from src-go/cmd/wsi; spec
 # CLAUDE/Plan/00192-.../SPEC-wsi-watermark.md, its unit tests in src-go/internal/wsi) end to end with stub
@@ -15,16 +15,16 @@
 # end to end with a stub RealtimeSTT and fake pw-record. Standard streaming is NOT run
 # end to end.
 #
-# Continuous dictation (Plan 00148 Phase 2): wsi-stream-server's segmenter and ordered
+# Continuous dictation (Plan 00148 Phase 2): _wsi-stream-server's segmenter and ordered
 # commit as pure units; its dictation session run for real with a fake pw-record, a
 # stub VAD and a stub transcriber (STOP drains the microphone to EOF and transcribes
 # the last audio; every failure and safety stop); and wsi-stream's server-mode client
-# loop against a stub server, and wsi-article (article mode) against the same kind of stub
+# loop against a stub server, and _wsi-article (article mode) against the same kind of stub
 # plus a real journal file. The real Silero VAD and Whisper model are not loaded here
 # (they need the host's packages); the plan's triage.bash runs them on the host.
 #
 # It also covers what shares those scripts (Plan 00148 Tasks 7.4 and 8.x): the
-# settings reader wsi-setting, the model wsi picks for `auto` (wsi-resolve-model, with
+# settings reader _wsi-setting, the model wsi picks for `auto` (_wsi-resolve-model, with
 # a stub ctranslate2 answering the GPU question), the keep-warm keys in the schema,
 # that the play deploys every helper and the start-at-login unit, and as unit tests the
 # resolver, the server's idle timeout and PID-file lock, and wsi-stream's start at login.
@@ -79,7 +79,7 @@ events="$work/events"
 mkdir -p "$stubs" "$events" "$work/home" "$work/pids"
 
 # The wsi under test is the Go binary, built into a directory of its own beside links to the
-# sibling helpers it runs from there (wsi-stop-grace, wsi-setting, wsi-resolve-model).
+# sibling helpers it runs from there (_wsi-stop-grace, _wsi-setting, _wsi-resolve-model).
 tool_dir="$work/bin"
 TOOL="$tool_dir/wsi"
 mkdir -p "$tool_dir"
@@ -88,7 +88,7 @@ if ! build_out=$(cd "$REPO_ROOT/src-go" && go build -trimpath -buildvcs=false -o
     printf 'passed: %s  failed: %s\n' 0 1
     exit 1
 fi
-for helper in wsi-stop-grace wsi-setting wsi-resolve-model; do
+for helper in _wsi-stop-grace _wsi-setting _wsi-resolve-model; do
     ln -s "$BIN/$helper" "$tool_dir/$helper"
 done
 
@@ -112,7 +112,7 @@ else
 fi
 EOF
 
-# ctranslate2: the one call wsi-resolve-model makes, answered from $STUB_CUDA_DEVICES
+# ctranslate2: the one call _wsi-resolve-model makes, answered from $STUB_CUDA_DEVICES
 mkdir -p "$stubs/python"
 cat > "$stubs/python/ctranslate2.py" <<'EOF'
 import os
@@ -193,7 +193,7 @@ EOF
 chmod 755 "$stubs"/*
 
 # The models the cases transcribe with, "downloaded" into the stand-in HOME's Hugging Face
-# cache: wsi-resolve-model names a model only when its model.bin is on disk (Plan 00156).
+# cache: _wsi-resolve-model names a model only when its model.bin is on disk (Plan 00156).
 python3 - "$work/home/.cache/huggingface/hub" <<'EOF'
 import pathlib, sys
 for repo in ("Systran/faster-whisper-small", "Systran/faster-whisper-base",
@@ -275,50 +275,50 @@ start_wsi() {
 }
 
 #----------------------------------------------------------------------------
-echo "=== wsi-stop-grace (the one reader) ==="
+echo "=== _wsi-stop-grace (the one reader) ==="
 #----------------------------------------------------------------------------
 reset_events
-got=$("${run_env[@]}" STUB_GRACE=3 bash "$BIN/wsi-stop-grace"); rc=$?
+got=$("${run_env[@]}" STUB_GRACE=3 bash "$BIN/_wsi-stop-grace"); rc=$?
 check "prints the key's value" "3" "$got"
 check "…and exits 0" "0" "$rc"
 check "reads the extension schema from the extension's own schema dir" \
     "--schemadir $work/home/.local/share/gnome-shell/extensions/speech-to-text@fedora-desktop/schemas get org.gnome.shell.extensions.speech-to-text stop-grace-seconds" \
     "$(cat "$events/gsettings.argv")"
 
-got=$("${run_env[@]}" STUB_GSETTINGS_FAIL=1 bash "$BIN/wsi-stop-grace" 2> "$work/err"); rc=$?
+got=$("${run_env[@]}" STUB_GSETTINGS_FAIL=1 bash "$BIN/_wsi-stop-grace" 2> "$work/err"); rc=$?
 check "an unreadable key fails" "1" "$rc"
 check "…with nothing on stdout" "" "$got"
 check "…and names the play to re-run" "1" "$(grep -c 'play-speech-to-text.yml' "$work/err")"
 
-got=$("${run_env[@]}" "STUB_GRACE=uint32 3" bash "$BIN/wsi-stop-grace" 2>/dev/null); rc=$?
+got=$("${run_env[@]}" "STUB_GRACE=uint32 3" bash "$BIN/_wsi-stop-grace" 2>/dev/null); rc=$?
 check "a value that is not a whole number fails" "1" "$rc"
 
-"${run_env[@]}" STUB_GRACE=3 bash "$BIN/wsi-stop-grace" extra 2>/dev/null; rc=$?
+"${run_env[@]}" STUB_GRACE=3 bash "$BIN/_wsi-stop-grace" extra 2>/dev/null; rc=$?
 check "arguments are refused" "2" "$rc"
 
 #----------------------------------------------------------------------------
-echo "=== wsi-setting (the settings reader) ==="
+echo "=== _wsi-setting (the settings reader) ==="
 #----------------------------------------------------------------------------
 reset_events
 printf "'server'\n" > "$settings/streaming-startup-mode"
-got=$("${run_env[@]}" STUB_GRACE=3 bash "$BIN/wsi-setting" streaming-startup-mode); rc=$?
+got=$("${run_env[@]}" STUB_GRACE=3 bash "$BIN/_wsi-setting" streaming-startup-mode); rc=$?
 check "prints a string value without its GVariant quotes" "server" "$got"
 check "…and exits 0" "0" "$rc"
 check "reads the extension schema from the extension's own schema dir" \
     "--schemadir $work/home/.local/share/gnome-shell/extensions/speech-to-text@fedora-desktop/schemas get org.gnome.shell.extensions.speech-to-text streaming-startup-mode" \
     "$(cat "$events/gsettings.argv")"
 printf '20\n' > "$settings/server-idle-timeout-minutes"
-got=$("${run_env[@]}" STUB_GRACE=3 bash "$BIN/wsi-setting" server-idle-timeout-minutes); rc=$?
+got=$("${run_env[@]}" STUB_GRACE=3 bash "$BIN/_wsi-setting" server-idle-timeout-minutes); rc=$?
 check "prints a number as it is" "20" "$got"
 
-got=$("${run_env[@]}" STUB_GRACE=3 bash "$BIN/wsi-setting" no-such-key 2> "$work/err"); rc=$?
+got=$("${run_env[@]}" STUB_GRACE=3 bash "$BIN/_wsi-setting" no-such-key 2> "$work/err"); rc=$?
 check "an unreadable key fails" "1" "$rc"
 check "…with nothing on stdout" "" "$got"
 check "…and names the play to re-run" "1" "$(grep -c 'play-speech-to-text.yml' "$work/err")"
 
-"${run_env[@]}" STUB_GRACE=3 bash "$BIN/wsi-setting" 2>/dev/null; rc=$?
+"${run_env[@]}" STUB_GRACE=3 bash "$BIN/_wsi-setting" 2>/dev/null; rc=$?
 check "no key is a usage error" "2" "$rc"
-"${run_env[@]}" STUB_GRACE=3 bash "$BIN/wsi-setting" 'bad key;' 2>/dev/null; rc=$?
+"${run_env[@]}" STUB_GRACE=3 bash "$BIN/_wsi-setting" 'bad key;' 2>/dev/null; rc=$?
 check "a key that is not a GSettings key name is refused" "2" "$rc"
 
 #----------------------------------------------------------------------------
@@ -346,7 +346,7 @@ check "silence-autostop-seconds: int, default 120, range 0..3600" "i 120 0 3600"
     "$(schema_key silence-autostop-seconds)"
 
 PLAY="$REPO_ROOT/playbooks/imports/optional/common/play-speech-to-text.yml"
-for helper in wsi-stop-grace wsi-setting wsi-resolve-model wsi-stream wsi-stream-server; do
+for helper in _wsi-stop-grace _wsi-setting _wsi-resolve-model wsi-stream _wsi-stream-server; do
     check "the play deploys $helper" "1" \
         "$(grep -c "files/home/.local/bin/$helper\"" "$PLAY")"
 done
@@ -702,7 +702,7 @@ echo "=== qa-stt-limits.bash: a limit planted back in is caught ==="
 limits_root="$work/limits"
 mkdir -p "$limits_root/files/home/.local/bin" "$limits_root/extensions/speech-to-text@fedora-desktop" \
     "$limits_root/src-go/internal/wsi"
-cp "$BIN/wsi-stream" "$BIN/wsi-stream-server" "$limits_root/files/home/.local/bin/"
+cp "$BIN/wsi-stream" "$BIN/_wsi-stream-server" "$limits_root/files/home/.local/bin/"
 cp "$REPO_ROOT/src-go/internal/wsi/limit.go" "$limits_root/src-go/internal/wsi/"
 cp "$REPO_ROOT/extensions/speech-to-text@fedora-desktop/extension.js" \
     "$REPO_ROOT/extensions/speech-to-text@fedora-desktop/prefs.js" \
@@ -716,7 +716,7 @@ check "…and fails once the panel holds a copy of the streaming limit" "1" "$rc
 check "…naming the rule" "1" "$(grep -c 'FAIL: panel: no 120' "$work/limits.out")"
 
 #----------------------------------------------------------------------------
-echo "=== wsi-stream, wsi-stream-server, wsi-resolve-model, wsi-model-manager: unit tests (tests/speech_to_text) ==="
+echo "=== wsi-stream, _wsi-stream-server, _wsi-resolve-model, wsi-model-manager: unit tests (tests/speech_to_text) ==="
 #----------------------------------------------------------------------------
 if (cd "$REPO_ROOT" && python3 -m unittest \
         tests/speech_to_text/test_stop_grace.py \

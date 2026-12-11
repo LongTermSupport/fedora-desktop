@@ -8,17 +8,24 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/commandclass"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
-// shippedTree is a repository root that ships ccy-token-usable as a Go command and tool-x as a
-// file of files/home/.local/bin.
+// shippedTree is a repository root that ships ccy-token-usable as a Go command, tool-x as a
+// file of files/home/.local/bin, and the Go command's installed name _ccy-token-usable (and an
+// image command, which no machine PATH holds) in the class table.
 func shippedTree(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	for path, body := range map[string]string{
 		"scripts/go-binary-suites.tsv": "# command\tsuites\n\nccy-token-usable\tqa-go\n",
 		"files/home/.local/bin/tool-x": "#!/usr/bin/bash\n",
+		commandclass.TablePath: "~/.local/bin/_ccy-token-usable\tMACHINE\tccy\t-\t-\n" +
+			"image:/usr/local/bin/_ccy-start-claude\tMACHINE\tccy\t-\t-\n" +
+			// An upstream program the plays install (fzf) is the machine's tool, which suites
+			// drive for real; only the repository's own machine-only commands are hidden.
+			"/usr/local/bin/fzf\tHUMAN\t-\t-\t-\n",
 	} {
 		full := filepath.Join(root, path)
 		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
@@ -72,7 +79,7 @@ func TestShippedCommandsAreTheGoCommandsAndTheUserBinFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(names, []string{"ccy-token-usable", "tool-x"}) {
+	if !slices.Equal(names, []string{"ccy-token-usable", "tool-x", "_ccy-token-usable"}) {
 		t.Fatalf("got %v", names)
 	}
 }
@@ -83,7 +90,7 @@ func TestShippedCommandsOfTheRealTreeHoldTheLeakedOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"ccy-token-usable", "claude-yolo", "ccy-sessions", "wsi-setting"} {
+	for _, want := range []string{"ccy-token-usable", "_ccy-token-usable", "claude-yolo", "ccy-sessions", "_wsi-setting"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("the real tree's shipped commands lack %s: %v", want, names)
 		}
@@ -107,6 +114,13 @@ func TestShippedCommandsRefusesATreeItCannotRead(t *testing.T) {
 	}
 	if _, err := ShippedCommands(root, scriptsOf(root)); err == nil {
 		t.Fatal("a tree without files/home/.local/bin must be refused")
+	}
+	root = shippedTree(t)
+	if err := os.Remove(filepath.Join(root, commandclass.TablePath)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ShippedCommands(root, scriptsOf(root)); err == nil {
+		t.Fatal("a tree without the class table must be refused")
 	}
 }
 

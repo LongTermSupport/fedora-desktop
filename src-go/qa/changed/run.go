@@ -130,6 +130,10 @@ func (s *session) run(ctx context.Context) ExitCode {
 		return ExitCannotRun
 	}
 	if len(files.existing)+len(files.deleted) == 0 {
+		if err := s.emptyDiffError(ctx); err != nil {
+			s.errf("ERROR: %v\n", err)
+			return ExitCannotRun
+		}
 		s.outf("qa-changed: no changed files (%s) — nothing to check.\n", s.describeSource())
 		return ExitOK
 	}
@@ -238,7 +242,7 @@ func (s *session) printPlan() {
 		s.outf("note: %s\n", note)
 	}
 	for _, f := range p.uncovered {
-		s.outf("⚠ not covered by qa-changed: %s\n", f)
+		s.outf("⚠ no check validates the content of: %s\n", f)
 	}
 }
 

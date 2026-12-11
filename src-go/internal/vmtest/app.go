@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
@@ -286,7 +287,7 @@ type cli struct {
 }
 
 func newCLI(env Env) *cli {
-	c := &cli{env: env, paths: newPaths(env), git: gitx.New(env.Runner), bound: context.WithTimeout, sshWait: sshWaitDefault}
+	c := &cli{env: env, paths: newPaths(env), git: hostgit.New(env.Runner), bound: context.WithTimeout, sshWait: sshWaitDefault}
 	c.build = c.buildBase
 	return c
 }

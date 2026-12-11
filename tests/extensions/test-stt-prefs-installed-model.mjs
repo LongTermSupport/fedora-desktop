@@ -61,7 +61,7 @@ function suggestion({language = 'en', streaming = true, stdout = '', successful 
 
 test('the resolver is asked for the suggestion, without its disk check', () => {
     const {argv} = suggestion({language: 'de', streaming: false, stdout: 'large-v3-turbo\n'});
-    assert.deepEqual(argv, ['/stub/home/.local/bin/wsi-resolve-model', '--suggest',
+    assert.deepEqual(argv, ['/stub/home/.local/bin/_wsi-resolve-model', '--suggest',
         '--mode', 'batch', '--language', 'de', 'auto']);
 });
 
@@ -72,6 +72,6 @@ test('the row names the model Auto picks, by its label', () => {
 
 test('a resolver that cannot choose is shown with its reason', () => {
     const {row} = suggestion({successful: false,
-        stderr: 'wsi-resolve-model: this machine has NVIDIA GPUs but CTranslate2 counts 0\n'});
+        stderr: '_wsi-resolve-model: this machine has NVIDIA GPUs but CTranslate2 counts 0\n'});
     assert.match(row.subtitle, /^Auto cannot choose a model here: .*counts 0\. BASE$/);
 });

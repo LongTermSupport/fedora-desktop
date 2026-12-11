@@ -165,7 +165,7 @@ func TestConfigLookupFailureFetchesNothing(t *testing.T) {
 	w := newWorld(nil)
 	w.fake.On(configGet, execx.Result{ExitCode: 128, Stderr: []byte("fatal: bad config\n")})
 	code, errOut := w.run(t, nil)
-	if code != term.ExitFailure || !strings.HasPrefix(errOut, "git-prompt-fetch: ") {
+	if code != term.ExitFailure || !strings.HasPrefix(errOut, "_git-prompt-fetch: ") {
 		t.Fatalf("exit %d stderr %q", code, errOut)
 	}
 	if w.fake.Called("git -c") {
@@ -190,7 +190,7 @@ func TestARepositoryProgramFetchesNothing(t *testing.T) {
 		w := newWorld(nil)
 		w.fake.On(configGet, listing)
 		code, errOut := w.run(t, nil)
-		if code != term.ExitFailure || !strings.HasPrefix(errOut, "git-prompt-fetch: ") {
+		if code != term.ExitFailure || !strings.HasPrefix(errOut, "_git-prompt-fetch: ") {
 			t.Errorf("%s: exit %d stderr %q", name, code, errOut)
 		}
 		if w.fake.Called("git -c") {
@@ -232,7 +232,7 @@ func TestHelpRunsNothing(t *testing.T) {
 		var out, errOut bytes.Buffer
 		app := App{Dir: "/work/repo", Getenv: func(string) string { return "" }, Runner: w.fake, Stdout: &out, Stderr: &errOut}
 		if code := app.Run(context.Background(), args); code != term.ExitOK ||
-			!strings.HasPrefix(out.String(), "usage: git-prompt-fetch\n") || errOut.Len() != 0 || len(w.fake.Calls()) != 0 {
+			!strings.HasPrefix(out.String(), "usage: _git-prompt-fetch\n") || errOut.Len() != 0 || len(w.fake.Calls()) != 0 {
 			t.Errorf("%q: exit %d stdout %q stderr %q ran %v", args, code, out.String(), errOut.String(), w.fake.Calls())
 		}
 	}

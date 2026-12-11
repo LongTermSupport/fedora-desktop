@@ -3,7 +3,7 @@
  *
  *     node --test tests/extensions/test-stt-media-hold.mjs
  *
- * With "Lower media volume while recording" on, each recording starts wsi-lower-media-volume,
+ * With "Lower media volume while recording" on, each recording starts _wsi-lower-media-volume,
  * which lowers what is playing and restores it when it is sent TERM. The release is sent once, and
  * never to a hold that has already exited (its PID may belong to another process by then). A
  * hold that cannot start, or ends badly, is reported, never only logged; the recording goes
@@ -34,7 +34,7 @@ function settingsWith(user) {
     return s;
 }
 
-const ARGV = ['/home/u/.local/bin/wsi-lower-media-volume'];
+const ARGV = ['/home/u/.local/bin/_wsi-lower-media-volume'];
 
 function world({enabled = true, spawnError = null} = {}) {
     const w = {spawned: [], kills: [], errors: [], logs: []};
@@ -89,7 +89,7 @@ test('the switch off is no hold and starts nothing', () => {
     assert.equal(w.spawned.length, 0);
 });
 
-test('on: wsi-lower-media-volume is started, and the release sends it TERM once', () => {
+test('on: _wsi-lower-media-volume is started, and the release sends it TERM once', () => {
     const w = world();
     assert.deepEqual(w.spawned.map(s => s.argv), [ARGV]);
     w.hold.release();

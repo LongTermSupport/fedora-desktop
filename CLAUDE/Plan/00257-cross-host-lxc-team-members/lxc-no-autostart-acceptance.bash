@@ -111,6 +111,14 @@ running() {
     return 1
 }
 
+# stateWord is the remote command that prints a systemctl state word (is-enabled, is-active,
+# is-system-running). These exit non-zero for every state but the good one, so the word is the
+# answer; both branches print it, and an empty word (systemctl gave none) is "did not answer",
+# which ask turns into a failure.
+stateWord() {
+    printf "if w=\$(systemctl %s %s); then echo \"\$w\"; else echo \"\$w\"; fi" "$1" "$2"
+}
+
 # checkUnit judges one unit in a container: present, not enabled, no wants link. unitFound
 # says whether the unit was found (so judged), for the coverage count.
 checkUnit() {
@@ -127,7 +135,7 @@ checkUnit() {
     evidence "${container}: ${unit} present"
     unitFound=1
     # is-enabled exits non-zero for every state but enabled; its word is the answer.
-    if ! said="$(ask "${container}" "systemctl is-enabled '${unit}' || true")"; then
+    if ! said="$(ask "${container}" "$(stateWord is-enabled "'${unit}'")")"; then
         unsure "${container}: systemctl is-enabled ${unit} did not answer"
     elif [[ "${said}" == enabled* ]]; then
         bad "${container}: ${unit} is ${said}"
@@ -147,7 +155,7 @@ checkUnit() {
 # booted is whether container's systemd has finished booting (running or degraded).
 booted() {
     local said=""
-    said="$(ask "$1" "systemctl is-system-running || true")" || return 1
+    said="$(ask "$1" "$(stateWord is-system-running "")")" || return 1
     [[ "${said}" == running || "${said}" == degraded ]]
 }
 
@@ -181,7 +189,7 @@ askReboot() {
 afterBoot() {
     local container="$1" users="$2" user="" unit="" said="" found="" rc=0
     for unit in ${unitsOf["${container}"]:-}; do
-        if ! said="$(ask "${container}" "systemctl is-active '${unit}' || true")"; then
+        if ! said="$(ask "${container}" "$(stateWord is-active "'${unit}'")")"; then
             unsure "${container}: systemctl is-active ${unit} did not answer after boot"
         elif [[ "${said}" == inactive ]]; then
             evidence "${container}: ${unit} is inactive after boot"

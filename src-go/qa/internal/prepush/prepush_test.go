@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/stdinread"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/stdinread/stdinreadtest"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
+	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
 )
 
 const (
@@ -70,7 +70,7 @@ func TestReadStdinOnAnOpenPipeIsBounded(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	c := stdinreadtest.NewClock()
+	c := clock.NewFake(0, 0)
 	var errs strings.Builder
 	got := make(chan error, 1)
 	go func() {
@@ -79,11 +79,14 @@ func TestReadStdinOnAnOpenPipeIsBounded(t *testing.T) {
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if err := c.Await(ctx, stdinread.NoticeAfter); err != nil {
+	if err := c.AwaitDue(ctx, stdinread.NoticeAfter); err != nil {
 		t.Fatal(err)
 	}
-	c.Fire(stdinread.NoticeAfter)
-	c.Fire(stdinread.PipedGiveUp)
+	c.Advance(stdinread.NoticeAfter)
+	if err := c.AwaitDue(ctx, stdinread.PipedGiveUp-stdinread.NoticeAfter); err != nil {
+		t.Fatal(err)
+	}
+	c.Advance(stdinread.PipedGiveUp - stdinread.NoticeAfter)
 	if err := <-got; err == nil || !strings.Contains(err.Error(), "within 60 s") {
 		t.Fatalf("%v", err)
 	}
@@ -93,7 +96,7 @@ func TestReadStdinOnAnOpenPipeIsBounded(t *testing.T) {
 }
 
 func TestReadStdinParsesTheRefLinesAndRefusesNoStdin(t *testing.T) {
-	refs, err := ReadStdin(strings.NewReader("refs/heads/F44 "+a+" refs/heads/F44 "+b+"\n"), stdinread.Options{Clock: stdinreadtest.NewClock()})
+	refs, err := ReadStdin(strings.NewReader("refs/heads/F44 "+a+" refs/heads/F44 "+b+"\n"), stdinread.Options{Clock: clock.NewFake(0, 0)})
 	if err != nil || len(refs) != 1 || refs[0].RemoteID != b {
 		t.Fatalf("%v %v", refs, err)
 	}

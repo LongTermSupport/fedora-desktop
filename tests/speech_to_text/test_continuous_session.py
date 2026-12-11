@@ -1,4 +1,4 @@
-"""wsi-stream-server's dictation session, run for real with stubs (Plan 00148 Tasks 2.2, 2.3).
+"""_wsi-stream-server's dictation session, run for real with stubs (Plan 00148 Tasks 2.2, 2.3).
 
 A DictationSession is driven with a fake pw-record (stt_stubs), a stub VAD (any non-zero
 sample is speech) and a stub transcriber, so the whole loop runs: capture, segmenting,
@@ -32,7 +32,7 @@ _spec = importlib.util.spec_from_file_location(
 stt_stubs = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(stt_stubs)
 
-server = stt_stubs.load_script("wsi-stream-server", "wsi_stream_server_session")
+server = stt_stubs.load_script("_wsi-stream-server", "wsi_stream_server_session")
 
 FINISHED = ("done", "failed", "aborted")
 

@@ -44,7 +44,7 @@ run_case() {
     check "$1" "$2" "$3" "${status}" "${out}"
 }
 
-run_case "comments and blank lines are ignored" 0 "1 plan(s):" $'# why\n\n00001-demo\n# more\n'
+run_case "comments and blank lines are ignored" 0 "1 entry:" $'# why\n\n00001-demo\n# more\n'
 run_case "words after a plan folder are shown" 0 "00001-demo --flag" $'00001-demo --flag\n'
 run_case "empty queue is reported plainly" 0 "queue is empty" $'# nothing pending\n\n'
 run_case "missing plan folder is fatal" 1 "nothing runnable" $'00001-demo\n00002-gone\n'

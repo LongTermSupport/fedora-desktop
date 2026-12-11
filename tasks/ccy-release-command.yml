@@ -1,0 +1,73 @@
+---
+# Install one command of the pinned ccy release (files/usr/local/share/ccy/ccy-release.pin, Plan
+# 00270 Task 4.3): its asset for the target's architecture is downloaded into the login user's
+# cache, refused unless its sha256 is the pinned one, and copied into place. Nothing is built.
+#
+#   - name: Install the foo Command
+#     ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
+#     vars:
+#       ccy_command_name: foo
+#       ccy_command_dest: "/home/{{ user_login }}/.local/bin/foo"
+#       ccy_command_mode: "0755"
+#       ccy_command_owner: root                                # optional
+#
+# import_tasks, not include_tasks: the tags on the import reach every task below.
+#
+# The download is checked on every run (get_url compares a cached file's sha256 with the pin and
+# fetches again when it differs), and the copy compares checksums, so an unchanged release reports
+# ok. A refused download stops the play before the command is replaced. The cache and the download
+# are the login user's (become: false); only the install of a command another account owns
+# (ccy_command_owner, e.g. root) becomes root, as tasks/build-go-command.yml did.
+#
+# Inputs
+#   ccy_command_name   required; the release asset's command part, <name>-linux-<goarch>
+#   ccy_command_dest   required; where the command is installed
+#   ccy_command_mode   required; the installed file's mode
+#   ccy_command_owner  optional; the installed file's owner and group, the login user when unset
+- name: Install the {{ ccy_command_name }} Command From the Pinned ccy Release
+  vars:
+    ccy_pin: "{{ lookup('ansible.builtin.file', root_dir ~ '/files/usr/local/share/ccy/ccy-release.pin') | from_yaml }}"
+    ccy_goarch: "{{ (lookup('ansible.builtin.file', root_dir ~ '/vars/ccy-arch.yml') | from_yaml).ccy_release_goarch }}"
+    ccy_asset: "{{ ccy_command_name }}-linux-{{ ccy_goarch[ansible_facts['architecture']] | default('') }}"
+    ccy_cache: "/home/{{ user_login }}/.cache/ccy-release/{{ ccy_pin.ccy_version }}"
+  block:
+    - name: Assert the ccy Release Pins {{ ccy_command_name }} for This Architecture
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['architecture'] in ccy_goarch
+          - ccy_asset in ccy_pin.ccy_sha256
+          - ccy_pin.ccy_sha256[ccy_asset] is match('^[0-9a-f]{64}$')
+        fail_msg: >-
+          The pinned ccy release ({{ ccy_pin.ccy_version }}) has no sha256 for {{ ccy_asset }}:
+          vars/ccy-arch.yml names no release architecture for '{{ ansible_facts['architecture'] }}',
+          or files/usr/local/share/ccy/ccy-release.pin does not pin that asset.
+        quiet: true
+
+    - name: Ensure the ccy Release Download Directory Exists
+      ansible.builtin.file:
+        path: "{{ ccy_cache }}"
+        state: directory
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0700"
+      become: false
+
+    - name: Download {{ ccy_command_name }} and Refuse It Unless Its sha256 Is the Pinned One
+      ansible.builtin.get_url:
+        url: "https://github.com/LongTermSupport/lts-agentic-ccy/releases/download/{{ ccy_pin.ccy_version }}/{{ ccy_asset }}"
+        dest: "{{ ccy_cache }}/{{ ccy_asset }}"
+        checksum: "sha256:{{ ccy_pin.ccy_sha256[ccy_asset] }}"
+        mode: "0600"
+        timeout: 600
+      become: false
+      changed_when: false # a download into the cache changes nothing installed; the copy below reports the change
+
+    - name: Install the {{ ccy_command_name }} Command
+      ansible.builtin.copy:
+        src: "{{ ccy_cache }}/{{ ccy_asset }}"
+        remote_src: true
+        dest: "{{ ccy_command_dest }}"
+        owner: "{{ ccy_command_owner | default(user_login) }}"
+        group: "{{ ccy_command_owner | default(user_login) }}"
+        mode: "{{ ccy_command_mode }}"
+      become: "{{ (ccy_command_owner | default(user_login)) != user_login }}"

@@ -140,7 +140,7 @@ func oneOf(words ...string) func(string) bool {
 }
 
 // HookEvents are the hook events of B 2.8, as the kit's hooks.json names them.
-var HookEvents = []string{"session-start", "user-prompt-submit", "stop", "session-end"}
+var HookEvents = []string{"session-start", "user-prompt-submit", "stop", "session-end", "pre-tool-use"}
 
 // The history rooms.
 var historyRooms = []string{"main", roomQuestions}
@@ -165,7 +165,7 @@ var (
 	checkEvent     = &checker{proto.ValidEventID, "<{}> is an event id: $ and 43 characters"}
 	checkEventFlag = &checker{proto.ValidEventID, "--{} takes an event id: $ and 43 characters"}
 	checkQ         = &checker{proto.ValidQuestion, "<{}> is a question as Q<n>, such as Q4"}
-	checkHook      = &checker{oneOf(HookEvents...), "<{}> is one of session-start, user-prompt-submit, stop, session-end"}
+	checkHook      = &checker{oneOf(HookEvents...), "<{}> is one of session-start, user-prompt-submit, stop, session-end, pre-tool-use"}
 )
 
 // The verbs' names that the code names.
@@ -291,9 +291,11 @@ var table = []Verb{
 			{Name: "re", Value: "ID,...", check: checkList},
 			{Name: "remind-after", Value: "S", check: checkCount},
 			{Name: "check"},
+			{Name: "handoff"},
+			{Name: "direct"},
 			{Name: "skeleton"},
 		},
-		Does: "the coordinator asks the team's humans a numbered question, notifying them, and opens its thread with a quiet first post; text on stdin. --check sends nothing; --skeleton prints the form; the questions room renders markdown",
+		Does: "the coordinator asks the team's humans a numbered question, notifying them, and opens its thread with a quiet first post; text on stdin. --check sends nothing; --handoff hands the question to the team's active liaison, who carries it to the humans (a team with a liaison does this by default; --direct asks the humans without it, once a question has waited 1800 s unanswered); --skeleton prints the form; the questions room renders markdown",
 	},
 	{
 		Name: "thread", Team: TeamOne, Agent: true, Args: []Arg{qArg}, Flags: []Flag{{Name: "note"}},
@@ -302,6 +304,10 @@ var table = []Verb{
 	{
 		Name: "close", Team: TeamOne, Agent: true, Args: []Arg{qsArg},
 		Does: "the coordinator closes questions with a quiet thread post (a note on stdin, if given; a stdin silent for 0.9 s is none) and retitles its own",
+	},
+	{
+		Name: "reopen", Team: TeamOne, Agent: true, Args: []Arg{qArg},
+		Does: "the coordinator reopens a closed question with a quiet thread post (a note on stdin, if given; a stdin silent for 0.9 s is none) and retitles its own back",
 	},
 	{Name: "retitle", Team: TeamOne, Agent: true, Args: []Arg{qArg}, Does: "the coordinator edits its own question's headline; the new headline on stdin"},
 	{

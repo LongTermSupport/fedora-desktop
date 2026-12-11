@@ -82,7 +82,7 @@ func newWorld(t *testing.T) *world {
 	}
 	w.yml = filepath.Join(w.root, "environment/localhost/host_vars/localhost.yml")
 	w.helper = filepath.Join(base, "system-gh-print-auth-url")
-	w.write(filepath.Join(w.root, "files/usr/local/bin/gh-print-auth-url"), "#!/bin/bash\n")
+	w.write(filepath.Join(w.root, "files/usr/local/bin/_gh-print-auth-url"), "#!/bin/bash\n")
 	w.env = map[string]string{"GH_ACCOUNT_SETUP_ROOT": w.root, "HOME": w.home}
 	w.script()
 	return w

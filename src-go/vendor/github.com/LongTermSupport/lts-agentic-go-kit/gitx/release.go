@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// The release questions (Plan 00153 Task 5.3): which release tags exist, what was merged since
+// The release questions: which release tags exist, what was merged since
 // the last one, which commits are release commits, and whether a release branch is already on
 // the remote. Each asks git and reads its answer strictly: a git that cannot answer is an
 // error, never "none", so a release is not decided on a listing that failed.

@@ -2,7 +2,7 @@
 """
 WSI Stream Server Manager
 ==========================
-Diagnose and control the wsi-stream-server and related processes.
+Diagnose and control the _wsi-stream-server and related processes.
 
 Usage:
   wsi-server-manager            Interactive TUI

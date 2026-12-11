@@ -1,4 +1,4 @@
-// Package promptfetch is the git-prompt-fetch command (Plan 00183, #52): the background fetch
+// Package promptfetch is the _git-prompt-fetch command (Plan 00183, #52): the background fetch
 // bash-git-prompt starts from the shell prompt, made unable to ask for anything. Upstream runs
 // `GIT_TERMINAL_PROMPT=0 git fetch`, which still lets ssh ask for a key's passphrase on the
 // terminal when the key is not in the agent; the prompt hook in ~/.bashrc runs this instead.
@@ -39,6 +39,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
@@ -64,7 +65,7 @@ type App struct {
 }
 
 // usage is the answer to --help, the one argument the command takes.
-const usage = "usage: git-prompt-fetch\n\n" +
+const usage = "usage: _git-prompt-fetch\n\n" +
 	"Fetches the remotes of the checkout in the working directory for the shell prompt, with no\n" +
 	"way to ask for a passphrase, a password or a host key: what would ask fails instead.\n"
 
@@ -77,11 +78,11 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 		return term.ExitOK
 	}
 	if len(args) > 0 {
-		return a.fail(term.ExitUsage, "takes no arguments; usage: git-prompt-fetch")
+		return a.fail(term.ExitUsage, "takes no arguments; usage: _git-prompt-fetch")
 	}
 	ctx, cancel := context.WithTimeout(ctx, FetchBound)
 	defer cancel()
-	git := gitx.New(a.Runner)
+	git := hostgit.New(a.Runner)
 	ssh, err := a.sshCommand(ctx, git)
 	if err != nil {
 		return a.fail(term.ExitFailure, err.Error())
@@ -111,7 +112,7 @@ func (a App) sshCommand(ctx context.Context, git *gitx.Git) (string, error) {
 }
 
 func (a App) fail(code term.ExitCode, msg string) term.ExitCode {
-	if _, err := fmt.Fprintf(a.Stderr, "git-prompt-fetch: %s\n", msg); err != nil {
+	if _, err := fmt.Fprintf(a.Stderr, "_git-prompt-fetch: %s\n", msg); err != nil {
 		return term.ExitFailure
 	}
 	return code

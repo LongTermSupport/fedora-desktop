@@ -1,6 +1,6 @@
 // Package systemd is the tools' generic view of systemd: systemctl and busctl asked about units
 // by name or glob, whatever the units are. The names of a product's units and clients belong to
-// that product's own package (ccy-teams': internal/teams/teamsystemd).
+// that product's own package, not here.
 package systemd
 
 import (
@@ -14,9 +14,9 @@ import (
 
 const systemctlBin = "systemctl"
 
-// HomeserverUp is UnitState's answer for a unit that is running; any other answer is
+// StateUp is UnitState's answer for a unit that is running; any other answer is
 // "down (<systemd's word>)".
-const HomeserverUp = "up"
+const StateUp = "up"
 
 // ActiveStateActive is the ActiveState systemd gives a started unit: what is-active prints, the
 // ACTIVE column of list-units, and the ActiveState property of a unit on D-Bus.
@@ -97,7 +97,7 @@ func (s *Systemd) UnitState(ctx context.Context, unit string) (string, error) {
 func StateWord(active string) string {
 	switch active {
 	case ActiveStateActive:
-		return HomeserverUp
+		return StateUp
 	case "":
 		return "down (unknown)"
 	}

@@ -569,4 +569,4 @@ unset _ccy_bus_before _ccy_bus_after _ccy_bus_changed
 unset -f _ccy_bus_snapshot
 # <<< AGENT-BUS
 export CCY_CLAUDE_WRAPPER CCY_SUPERVISOR_PATH CCY_NO_SUPERVISOR CCY_LIFECYCLE_MAX_AGE_SECONDS CCY_LIFECYCLE_DEADLINE_EPOCH
-exec /usr/local/bin/ccy-start-claude "$@"
+exec /usr/local/bin/_ccy-start-claude "$@"

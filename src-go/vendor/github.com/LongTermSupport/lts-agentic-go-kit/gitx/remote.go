@@ -11,7 +11,7 @@ import (
 // A checkout's config names the remotes a fetch in it reaches (remote.<name>.url, a URL rewrite
 // url.<base>.insteadOf, branch.<name>.remote), and a container that mounts the checkout writes
 // that config. A local path or file:// URL there made the host's git copy another of the host's
-// repositories into the checkout's objects, which the container reads (Plan 00266 review 5, B2).
+// repositories into the checkout's objects, which the container reads.
 // So every git that reaches a remote is built after checkedRemote, which refuses every remote it
 // would reach that is not https or ssh, and git itself is told the same in the command scope
 // (hardening: protocol.file.allow and protocol.http.allow never), which no read made first can
@@ -123,7 +123,7 @@ func (g *Git) checkedRemote(ctx context.Context, r repo, targets ...string) (tru
 				ErrRemoteTransport, r.dir, e.key, e.scope, e.scope, e.key)
 		}
 	}
-	t.remotes = loadTrusted(g.trustedFile)
+	t.remotes = loadTrusted(g.trustedFile, g.own)
 	t.helpers = scopedHelpers(hostHelpers(t.config), t.remotes)
 	if g.localRemotes {
 		t.localRemotes = true

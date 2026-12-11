@@ -278,7 +278,7 @@ echo "=== the command line ==="
 check "plain cc starts the same cc-claude, so both paths get the window" "yes" \
     "$(yes_no grep -qxF '    /var/local/claude-code/cc-claude "$@"' <(grep -xF -A1 'else' "$REPO_ROOT/files/var/local/claude-code/cc"))"
 check "the play installs cc-claude where cc runs it" "yes" \
-    "$(yes_no grep -qF 'go_command_dest: /var/local/claude-code/cc-claude' "$PLAY")"
+    "$(yes_no grep -qF 'ccy_command_dest: /var/local/claude-code/cc-claude' "$PLAY")"
 
 echo "=== the session records its teams for the status line ==="
 

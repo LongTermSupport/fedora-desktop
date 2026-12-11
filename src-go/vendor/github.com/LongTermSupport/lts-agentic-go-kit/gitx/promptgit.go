@@ -13,9 +13,9 @@ import (
 
 // The shell prompt (bash-git-prompt, ~/.bashrc) runs git in whatever directory the person is in,
 // a checkout a container mounts included, every time it draws. Its git is this package's
-// command, through git-prompt-git (Plan 00266 review 4): the hardening, the repository found by
-// within and pinned, and a status (the one prompt verb that can reach a filter) refused first
-// when the checkout's own config names a program. Only the verbs and flags the prompt uses run.
+// command: the hardening, the repository found by within and pinned, and a status (the one
+// prompt verb that can reach a filter) refused first when the checkout's own config names a
+// program. Only the verbs and flags the prompt uses run.
 
 // ErrPromptVerb is a git the prompt never runs; errors.Is matches every such refusal.
 var ErrPromptVerb = errors.New("not a git the shell prompt runs")
@@ -26,7 +26,7 @@ const noOptionalLocks = "--no-optional-locks"
 // ignoreSubmodulesDirty is passed to every status the prompt runs, whatever it asked for: without
 // it status starts a child git in each populated submodule, which reads the submodule's own
 // config (no check saw it, no pin reaches it), so a filter that config names ran on the host
-// (Plan 00266 review 5, B1). bash-git-prompt passes --ignore-submodules only when
+// bash-git-prompt passes --ignore-submodules only when
 // GIT_PROMPT_IGNORE_SUBMODULES=1, which the checkout's own .bash-git-rc can set back to 0.
 const ignoreSubmodulesDirty = "--ignore-submodules=dirty"
 
@@ -41,8 +41,8 @@ var promptUntracked = []string{"no", "normal", "all"}
 const untrackedFlag = "--untracked-files="
 
 // revParseOperand is a word asked of rev-parse. In rev-parse --git-dir the word is a query, where
-// before the verb it would choose another repository; project_git_unhardened lets an option word
-// of this type stand, and lets its value reach git only after a constant rev-parse (issue #471).
+// before the verb it would choose another repository; the check lets an option word of this type
+// stand, and lets its value reach git only after a constant rev-parse.
 type revParseOperand string
 
 // promptRevParse are the rev-parse queries the prompt makes, each one word; --short HEAD and
@@ -87,8 +87,7 @@ func (g *Git) PromptGit(ctx context.Context, dir, walked string, args []string) 
 }
 
 // promptRepositoryPaths are the rev-parse queries for the repository's own directories, which
-// PromptGit answers from the repository it found and pinned instead of passing them to git (Plan
-// 00266 review 5): git, given the pins, would echo them back with the pin's trailing "/.".
+// PromptGit answers from the repository it found and pinned instead of passing them to git: git, given the pins, would echo them back with the pin's trailing "/.".
 var promptRepositoryPaths = []revParseOperand{"--git-dir", "--git-common-dir"}
 
 // promptRepositoryPath is the git directory (or common directory) of r, as git finding the
@@ -111,10 +110,9 @@ type promptCallShape struct {
 	gitPath       bool
 }
 
-// promptCall is the git args ask for, once it is one the prompt runs (bash-git-prompt at the
-// play's pin: gitprompt.sh and gitstatus.sh); any other is ErrPromptVerb. config --get
-// remote.origin.url is not one: bash-git-prompt asks it only to put the URL in PS1, which the
-// hook keeps off (review 5, N2).
+// promptCall is the git args ask for, once it is one the prompt runs (bash-git-prompt:
+// gitprompt.sh and gitstatus.sh); any other is ErrPromptVerb. config --get remote.origin.url is
+// not one: bash-git-prompt asks it only to put the URL in PS1, which is kept off.
 func promptCall(args []string) (promptCallShape, error) {
 	words := args
 	if len(words) > 0 && words[0] == noOptionalLocks {

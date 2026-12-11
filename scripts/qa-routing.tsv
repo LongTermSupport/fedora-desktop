@@ -19,7 +19,7 @@
 # match
 #   comma-separated globs with bash `case` semantics: a star matches any run of characters
 #   including a slash, so *.bash matches at any depth. Or a predicate: @py (.py or a Python
-#   shebang), @pytemplate (a .j2 with a Python shebang), @sh (.sh/.bash or a shell shebang),
+#   shebang), @pytemplate (a .j2 with a Python shebang), @sh (.sh/.bash or a shell shebang; @sh:<glob> only under that glob),
 #   @listed:<file> (a path that begins a line of that file; the file is read relative to the scripts directory).
 # checks
 #   comma-separated check ids, - for none, or @yaml (a first row only): the playbook / task /
@@ -50,9 +50,9 @@
 # lib/common-pure.bash and lib/session-registry.bash are sourced by Go tests, and the launcher's
 # differential harness (src-go/internal/ccylaunch/difftest, which builds the path from pieces)
 # runs the launcher, every library and the Dockerfile whose label and hash it reports, against
-# its goldens. ccy-image-go-behind (src-go/qa/toolchain) reads the Dockerfile's Go and builder
-# stage.
-also	files/var/local/claude-yolo/claude-yolo,files/var/local/claude-yolo/lib/*.bash,files/var/local/claude-yolo/Dockerfile	go	-	internal/ccylaunch/...,internal/ccclaude,internal/ccylimits,internal/registry,internal/restore,internal/screen,internal/sessions,internal/teamchat/transcript,internal/ccyguards,qa/toolchain
+# its goldens. ccy-image-writable-kit (src-go/qa/toolchain) reads the Dockerfile's archive
+# unpacking and mode checks.
+also	files/var/local/claude-yolo/claude-yolo,files/var/local/claude-yolo/lib/*.bash,files/var/local/claude-yolo/Dockerfile	go	-	internal/ccylaunch/...,internal/ccclaude,internal/ccylimits,internal/registry,internal/restore,internal/screen,internal/sessions,internal/ccyguards,qa/toolchain,qa/commandclass
 # The Go tests run the Python bus as their oracle, and it imports across these trees: declare.py's
 # parity (internal/bus/declare, internal/declare, internal/teams/lxcadd), the seat parity over
 # cli.py (internal/bus/seat), the status line's writer test and golden bundle
@@ -63,7 +63,6 @@ also	helpers/pingbus/*.py,helpers/agent_bus/*.py,helpers/agent_bus_lxc/*.py,help
 # The play lock's parity test (internal/checkoutguards) runs lock.py as a module, so it is named here.
 also	helpers/play_lock/*.py	go	-	internal/checkoutguards
 # The fake homeserver replays the recorded real-Tuwunel captures.
-also	tests/helpers/pingbus/fixtures/tuwunel/*	go	covered	internal/teamchat/matrix/fakehs
 # The Matrix client rules (internal/matrixclientguards, CLAUDE/QA.md matrix-client-*) read the list,
 # the Matrix clients play and what it imports, and the guards that cannot read the list.
 also	helpers/pingbus/matrix_clients.json,playbooks/imports/optional/common/play-matrix-clients.yml,tasks/element-desktop.yml,tasks/flatpak-install.yml,files/var/local/claude-code/cc-teams-settings.json,files/opt/claude-yolo/optional/agent-bus/agent-bus-claude	go	-	internal/matrixclients,internal/matrixclientguards,internal/chatclientinfo,internal/teams/teamchatlaunch,qa/teamchatseparate
@@ -165,6 +164,11 @@ also	*.service,*.service.j2,*/systemd/*	notice-stack	-
 also	.semgrep/notice-stack.*	notice-stack	covered
 also	src-go/qa/ghscopes/*,src-go/qa/cmd/qa-notice-stack/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/cmdmain/*	notice-stack	-
 also	scripts/qa-notice-stack.bash,scripts/lib/go-tool.bash	notice-stack	-
+# The exit-count-read-as-code gate (check exit-count) runs whole (one semgrep pass, seconds) for
+# a change to a Python file anywhere, by the post row below, and when its rule, fixture, wrapper
+# or tool change; the rule and fixture are its own data and count as covered.
+also	.semgrep/exit-count.*	exit-count	covered
+also	scripts/qa-exit-count.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-exit-count/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv,src-go/qa/internal/cmdmain/*	exit-count	-
 # Every semgrep rule gate still reads this project's own config inside .claude/ccy, a tree
 # scripts/qa-trees.tsv keeps out of every gate (ghscopes' ccyProjectFiles, issue #412), so a
 # change to one of those files runs each gate whole.
@@ -227,6 +231,11 @@ also	src-go/internal/teamchat/*,src-go/cmd/teamchat*,files/*teamchat*,tasks/*tea
 # The seat-number-text gate (Plan 00265 R90) runs whole when a file in its scope changes, or its
 # own wrapper, Go package or command; its allowlist is its own data and counts as covered.
 also	src-go/qa/seattext/allowed.tsv	seat-number-text	covered
+# The command-class gate (Plan 00286) runs whole when a file it reads changes (a play or task file,
+# the ccy image's Dockerfile, a runtime column's linker) or its own wrapper, Go package or command;
+# its class table and npm command list are its own data and count as covered.
+also	src-go/command-classes.tsv,src-go/command-classes-npm.tsv	command-class	covered
+also	playbooks/*,tasks/*,files/var/local/claude-yolo/Dockerfile,files/var/local/claude-yolo/entrypoint.sh,src-go/internal/ccystart/ccystart.go,scripts/qa-command-class.bash,src-go/qa/commandclass/*,src-go/qa/cmd/qa-command-class/*,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/rootpath/*,src-go/qa/internal/cmdmain/*	command-class	-
 also	docs/*.md,src-go/*usage.txt,src-go/*help.txt,files/var/local/claude-yolo/*,files/var/local/claude-code/*,scripts/qa-seat-text.bash,src-go/qa/seattext/*,src-go/qa/cmd/qa-seat-text/*,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/cmdmain/*	seat-number-text	-
 # The ccy-version-bump check (issue #428, SPEC-qa-changed B68) judges the change from the base by
 # the pre-commit hook's ccy version gates, so CI holds them where no hook ran. It runs when a file
@@ -249,8 +258,9 @@ also	.github/workflows/*.yml,.github/workflows/*.yaml,.github/actions/*/action.y
 # go-minimum-above-provisioned-go (src-go/qa/toolchain) judges every go directive and playbook
 # *_go_min against golang_min_version, so a change to that floor or to a play holding a minimum
 # runs the go check. ccy-image-go-behind (same package) judges the ccy image's Go against
-# ccy_image_go_floor in the same file; the Dockerfile's row above runs it for the image.
-also	vars/golang.yml,playbooks/imports/optional/common/play-md-viewer.yml	go	-	qa/toolchain
+# ccy_image_go_floor in the same file, and reads the image's Go from the ccy release pin's
+# ccy_image_go line, so a pin change runs it too.
+also	vars/golang.yml,files/usr/local/share/ccy/ccy-release.pin,playbooks/imports/optional/common/play-md-viewer.yml	go	-	qa/toolchain
 # The toolchain gate judges the installed tools against .qa-versions (which it covers) and the Go
 # floor of src-go/go.mod and src-go/qa/go.mod; it runs whole when one, its wrapper, its Go package or command, or the
 # wrapper library change. It also runs after any changed shell or Python file (the post row below).
@@ -307,8 +317,11 @@ also	files/usr/local/share/teamchat/tuwunel.pin	version-pins	covered
 # The teamchat release pin (Plan 00270 Task 3.3): installplay's tests hold its shape and the
 # play to it, so a bump runs them.
 also	files/usr/local/share/teamchat/teamchat-release.pin	version-pins	covered
-also	files/usr/local/share/teamchat/teamchat-release.pin	go	covered	internal/teamchat/installplay
+also	files/usr/local/share/teamchat/teamchat-release.pin	go	covered	internal/installplay
 also	vars/fzf-pin.yml	version-pins	covered
+# The ccy release pin (Plan 00270 Task 4.3): scripts/test-ccy-info-flags.bash names it, so a bump
+# runs that test, which holds the pin's shape and runs the pinned front.
+also	files/usr/local/share/ccy/ccy-release.pin	version-pins	covered
 also	playbooks/*.yml,playbooks/*.yaml	version-pins	-
 # The Python validator of the same manifest is pinned to the gate's shape by a Go test, so a change
 # to it runs the go check.
@@ -391,8 +404,9 @@ also	playbooks/playbook-main.yml	unit-tests:tests.helpers.play_ledger.test_chang
 also	vars/fedora-version.yml	unit-tests:tests.helpers.self_update.test_update	-
 also	files/etc/systemd/system/fedora-desktop-self-update-verify.service.j2,src-go/internal/sessions/app.go	unit-tests:tests.helpers.self_update.test_cycle	-
 also	vars/fzf-pin.yml	unit-tests:tests.helpers.version_pins.test_check_pins	-
+also	src-go/internal/lightning/team-defaults.json,playbooks/imports/optional/common/play-agent-bus-element.yml,playbooks/imports/optional/common/play-teamchat-element.yml	unit-tests:tests.helpers.agent_bus.test_play_lightning_defaults	-
 # The plan checkers beside the plan tests read these product files at run time.
-also	files/usr/local/sbin/agent-bus-install,files/usr/local/share/agent-bus/tuwunel.pin,files/var/local/claude-yolo/lib/token-management.bash,files/opt/claude-yolo/optional/agent-bus/settings.json,src-go/internal/teams/chooser/consent.go,src-go/internal/lightning/lightning.go,src-go/internal/pingbus/statusline/statusline.go,src-go/internal/pingbus/statusline/golden/testdata/golden/*,src-go/internal/teams/board/table.go,src-go/internal/teams/choose/choose.go,src-go/internal/teams/hot/*.go,src-go/internal/teams/membership/*.go	plan-tests	-
+also	files/usr/local/sbin/agent-bus-install,files/usr/local/share/agent-bus/tuwunel.pin,files/var/local/claude-yolo/lib/token-management.bash,files/opt/claude-yolo/optional/agent-bus/settings.json,src-go/internal/teams/chooser/consent.go,src-go/internal/lightning/lightning.go,src-go/internal/lightning/team-defaults.json,playbooks/imports/optional/common/play-agent-bus-element.yml,tests/helpers/agent_bus/test_play_lightning_defaults.py,src-go/internal/pingbus/statusline/statusline.go,src-go/internal/pingbus/statusline/golden/testdata/golden/*,src-go/internal/teams/board/table.go,src-go/internal/teams/choose/choose.go,src-go/internal/teams/hot/*.go,src-go/internal/teams/membership/*.go	plan-tests	-
 also	scripts/qa-plan-tests.bash,src-go/qa/plantests/*,src-go/qa/cmd/qa-plan-tests/*,src-go/qa/discovery/*,helpers/qa_environment/unittest_counts.py,helpers/qa_environment/session_env.py,scripts/lib/go-tool.bash,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/cmdmain/*	plan-tests	-
 also	src-go/qa/ansible/*,src-go/qa/cmd/qa-ansible/*,src-go/qa/internal/cmdmain/*,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*	ansible-patterns	-
 # The regex-backref-escape fixtures of qa-ansible are read only by the Go tests of the rule.
@@ -405,6 +419,10 @@ also	tests/fixtures/ansible-root-umask/*	go	covered	qa/ansible
 also	tests/fixtures/ansible-sudoers/*	go	covered	qa/ansible
 # The checkout-by-home-path fixtures of qa-ansible are read only by the Go tests of the rule.
 also	tests/fixtures/ansible-checkout-by-home-path/*	go	covered	qa/ansible
+# The ccy-tree-from-checkout fixtures of qa-ansible are read only by the Go tests of the rule.
+also	tests/fixtures/ansible-ccy-tree-from-checkout/*	go	covered	qa/ansible
+# The system-write-without-become fixtures of qa-ansible are read only by the Go tests of the rule.
+also	tests/fixtures/ansible-system-write-without-become/*	go	covered	qa/ansible
 # The sudoers-rule check of qa-ansible reads the sudoers sources the plays install and the root
 # installers' put_file lines, so a change to one runs the gate.
 also	files/etc/sudoers.d/*,files/usr/local/sbin/*	ansible-patterns	-
@@ -413,7 +431,7 @@ also	files/etc/sudoers.d/*,files/usr/local/sbin/*	ansible-patterns	-
 # with no check and no cover: the patterns row above, or the suite that names the file in
 # scripts/qa-gates.tsv (selected by name), covers it.
 first	.semgrep/bash-conventions.yml,.semgrep/bash-conventions.bash	-	-
-first	.semgrep/gh-scopes.*,.semgrep/find-race.*,.semgrep/arch-pin.*,.semgrep/argv-leak.*,.semgrep/place-issued-token.*,.semgrep/boot-hold.*,.semgrep/gh-poll.*,.semgrep/secret-screen.*,.semgrep/temp-exclusive.*,.semgrep/prompt-git.*,.semgrep/notice-stack.*,.semgrep/ready-wait.*,.semgrep/speech-to-text.*,.semgrep/hook-handlers.*,.semgrep/walk-open.*,.semgrep/stdin-wait.*,.semgrep/lxc-attach-streams.bash	-	-
+first	.semgrep/gh-scopes.*,.semgrep/find-race.*,.semgrep/arch-pin.*,.semgrep/argv-leak.*,.semgrep/place-issued-token.*,.semgrep/boot-hold.*,.semgrep/gh-poll.*,.semgrep/secret-screen.*,.semgrep/temp-exclusive.*,.semgrep/prompt-git.*,.semgrep/notice-stack.*,.semgrep/exit-count.*,.semgrep/ready-wait.*,.semgrep/speech-to-text.*,.semgrep/hook-handlers.*,.semgrep/walk-open.*,.semgrep/stdin-wait.*,.semgrep/lxc-attach-streams.bash	-	-
 # Any other .semgrep/ file is read by nothing: it ends here uncovered, never called covered.
 first	.semgrep/*	-	-
 first	*.md	docs	covered
@@ -424,6 +442,9 @@ first	*.yml,*.yaml	@yaml	tree:shell
 first	*.j2	-	-
 first	@py	ruff,unit-tests,ready-wait-files,stt-rules-files,hook-handler-rules-files,walk-open-files,stdin-wait-files	covered,tree:python
 first	@sh	bash-syntax,shellcheck,shell-directives,semgrep,ready-wait-files	covered,tree:shell
+# A shell script under src-go/ (a testdata stand-in) is ended by the src-go row above, which
+# routes it to go only; this row gives it the shell checks too (issue 585).
+also	@sh:src-go/*	bash-syntax,shellcheck,shell-directives,semgrep,ready-wait-files	covered,tree:shell
 # An extensionless shell tool is only known to be shell after classification.
 post	any:@sh	bash-limits	-
 post	any:@sh,any:@py	toolchain	-
@@ -438,4 +459,5 @@ post	any:@sh	prompt-git	-
 # file, and a change of deletions only carries no new text to scan.
 post	any:@file	gitleaks	-
 post	any:@sh,any:@py	gh-poll	-
-perfile-gate	qa-bash qa-python qa-patterns qa-ansible qa-ansible-syntax qa-js qa-docs qa-go-qa qa-bash-limits qa-toolchain qa-deployed-drift qa-helper-tests qa-nokill-containerwatch qa-teamchat-separate qa-seat-text qa-ansible-pause qa-gh-scopes qa-find-race qa-arch-pin qa-argv-leak qa-place-issued-token qa-boot-hold qa-gh-poll qa-secret-screen qa-temp-exclusive qa-prompt-git qa-notice-stack qa-ready-wait-rules qa-plan-script-logging qa-plan-coherence qa-version-pins qa-speech-to-text-rules qa-hook-handler-rules qa-walk-open qa-stdin-wait qa-vmtest-manifest qa-go-deps qa-go-vuln qa-hidden-bindings qa-hook-handlers qa-plan-tests qa-lxc-attach-streams qa-gitleaks qa-extracted-trees
+post	any:@py	exit-count	-
+perfile-gate	qa-bash qa-python qa-patterns qa-ansible qa-ansible-syntax qa-js qa-docs qa-go-qa qa-bash-limits qa-toolchain qa-deployed-drift qa-helper-tests qa-nokill-containerwatch qa-teamchat-separate qa-seat-text qa-command-class qa-ansible-pause qa-gh-scopes qa-find-race qa-arch-pin qa-argv-leak qa-place-issued-token qa-boot-hold qa-gh-poll qa-secret-screen qa-temp-exclusive qa-prompt-git qa-notice-stack qa-exit-count qa-ready-wait-rules qa-plan-script-logging qa-plan-coherence qa-version-pins qa-speech-to-text-rules qa-hook-handler-rules qa-walk-open qa-stdin-wait qa-vmtest-manifest qa-go-deps qa-go-vuln qa-hidden-bindings qa-hook-handlers qa-plan-tests qa-lxc-attach-streams qa-gitleaks qa-extracted-trees

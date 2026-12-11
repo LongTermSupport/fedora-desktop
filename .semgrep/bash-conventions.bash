@@ -79,8 +79,8 @@ some_cmd || :
 # ruleid: bash-error-hiding-or-true
 flush_buffers || true  # a trailing comment does not exempt the line
 
-# The enclosed forms hide the failure just the same: the `|| true` is not at
-# the end of the line, a `)` or `;` follows it.
+# The enclosed forms hide the failure just the same: the or-true is not at
+# the end of the line, a closing bracket or a semicolon follows it.
 # ruleid: bash-error-hiding-or-true
 pasted=$(wl-paste --no-newline 2>/dev/null || true)
 
@@ -92,6 +92,23 @@ make_it || true; echo continuing
 
 # ruleid: bash-error-hiding-or-true
 count=$(grep -c needle haystack || :)
+
+# A quote, a backtick or a brace can end it too: inside a string handed to another
+# shell, a command substitution in backticks, or a `{ ...; }` group.
+# ruleid: bash-error-hiding-or-true
+ssh_run "systemctl stop unit || true"
+
+# ruleid: bash-error-hiding-or-true
+ssh_run 'systemctl stop unit || true'
+
+# ruleid: bash-error-hiding-or-true
+listing=`ls /nowhere || true`
+
+# ruleid: bash-error-hiding-or-true
+{ flush_buffers || true; }
+
+# ok: bash-error-hiding-or-true
+# Explicit branch rather than `|| true`, which hides the failure.
 
 # ok: bash-error-hiding-or-true
 if ! umount /mnt 2>/dev/null; then echo "note: already unmounted" >&2; fi
@@ -1329,3 +1346,55 @@ build_ssh_mounts_and_validate "ccy" || exit 1
 : "${CCY_GITHUB_STEP_DONE:=true}"
 # ok: ccy-token-made-before-github-step
 create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$UPDATE_TOKEN_NAME"
+
+# --- bounded-launch-not-awaited ---
+
+launch_checked_and_carried_on() {
+    # ruleid: bounded-launch-not-awaited
+    timeout --signal=TERM --kill-after=10 20 \
+        flatpak run --user "$builder" --run "$dir" \
+        >"$log" 2>&1 || rc=$?
+    ended="$(clock)"
+    reap_leftovers "$profile"
+}
+launch_one_line_and_carried_on() {
+    # ruleid: bounded-launch-not-awaited
+    timeout 20 flatpak run "$app" || rc=$?
+    rm -rf -- "$profile"
+}
+launch_bounded_then_waited_for() {
+    # A wait after it is no cure: the sandboxed program never got the signal.
+    # ruleid: bounded-launch-not-awaited
+    timeout 20 flatpak run "$app" || rc=$?
+    smoke_wait_gone "$profile"
+}
+launch_in_background_and_stopped_directly() {
+    # ok: bounded-launch-not-awaited
+    flatpak run --user "$builder" --run "$dir" >"$log" 2>&1 &
+    client=$!
+    stop_sandboxed_program "$profile"
+    wait "$client" || rc=$?
+}
+# ok: bounded-launch-not-awaited
+timeout 20 curl --fail "$url" >"$out"
+
+# --- deploy-defers-and-passes ---
+
+deferred_and_passed() {
+    # ruleid: deploy-defers-and-passes
+    printf '==> built %s; installs on the next run with Lightning closed\n' "$sha"
+    # ruleid: deploy-defers-and-passes
+    say "    the data copy happens at the next deploy"
+    # ruleid: deploy-defers-and-passes
+    say "    Lightning is open: try again on the next run with every window quit"
+}
+deferred_and_failed() {
+    # ok: deploy-defers-and-passes
+    printf '[FAIL] not installed; quit every window and run again, the next run with Lightning closed installs\n' >&2
+    # ok: deploy-defers-and-passes
+    say "[WARN] the tag is pushed on the next run"
+    # ok: deploy-defers-and-passes
+    # a comment may say it installs on the next run
+    # ok: deploy-defers-and-passes
+    say "    tagged; nothing left for the next run"
+}

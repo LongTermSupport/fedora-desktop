@@ -1,4 +1,4 @@
-// Command wsi-claude-token prints the Claude token file speech-to-text post-processing runs
+// Command _wsi-claude-token prints the Claude token file speech-to-text post-processing runs
 // as: the token Settings name, or the one with the most allowance left.
 package main
 
@@ -18,7 +18,7 @@ func main() {
 func run(args []string) term.ExitCode {
 	env, err := wsitoken.NewEnv()
 	if err != nil {
-		if _, werr := fmt.Fprintf(os.Stderr, "wsi-claude-token: %v\n", err); werr != nil {
+		if _, werr := fmt.Fprintf(os.Stderr, "_wsi-claude-token: %v\n", err); werr != nil {
 			return term.ExitFailure
 		}
 		return term.ExitFailure

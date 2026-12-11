@@ -40,7 +40,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/prepush"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/stdinread"
+	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
 )
 
 // ExitCode is the gate's status: git refuses the push on any but ExitOK.
@@ -160,13 +160,8 @@ func judge(ctx context.Context, args []string, env Env, out, errOut *emit.Emitte
 	g := &gate{env: env, errOut: errOut, remote: args[0], url: args[len(args)-1]}
 	judged := 0
 	for _, ref := range refs {
-		if err := g.ciBranchStart(ctx, ref); err != nil {
-			if c, ok := errors.AsType[*ciStartRefusal](err); ok {
-				g.ciStartRefused(c)
-				return ExitRefused
-			}
-			errOut.Line("ERROR: qa-push-gate: " + ref.RemoteRef + ": " + err.Error())
-			return ExitCannotRun
+		if code, stop := g.judgeShape(ctx, ref); stop {
+			return code
 		}
 		branch, passed, err := g.judgeRef(ctx, ref)
 		if refused, ok := errors.AsType[*refusal](err); ok {
@@ -188,10 +183,33 @@ func judge(ctx context.Context, args []string, env Env, out, errOut *emit.Emitte
 	return ExitOK
 }
 
+// judgeShape runs the checks that need no CI verdict: where a new ci/ branch starts and whether
+// the commits it takes are signed. stop is true when the push is refused or cannot be judged, and
+// code is then its exit code.
+func (g *gate) judgeShape(ctx context.Context, ref prepush.Ref) (code ExitCode, stop bool) {
+	err := g.ciBranchStart(ctx, ref)
+	if c, ok := errors.AsType[*ciStartRefusal](err); ok {
+		g.ciStartRefused(c)
+		return ExitRefused, true
+	}
+	if err == nil {
+		err = g.unsignedCommits(ctx, ref)
+		if u, ok := errors.AsType[*unsignedRefusal](err); ok {
+			g.unsignedRefused(u)
+			return ExitRefused, true
+		}
+	}
+	if err != nil {
+		g.errOut.Line("ERROR: qa-push-gate: " + ref.RemoteRef + ": " + err.Error())
+		return ExitCannotRun, true
+	}
+	return ExitOK, false
+}
+
 func (g *gate) refused(errOut *emit.Emitter, ref prepush.Ref, branch, msg string) {
 	errOut.Line("✗ qa-push-gate [" + RuleID + "]: " + ref.RemoteRef + " at " + ref.LocalID[:short] + ": " + msg)
 	errOut.Line("  " + branch + " is protected: it moves only to a commit CI passed on a push. Push the commit")
-	errOut.Line("  to a ci/ branch started at " + branch + "'s tip, wait for CI, then push that same commit to " + branch + ":")
+	errOut.Line("  to a NEW ci/ branch started at " + branch + "'s tip (a ci/ branch that already holds the commit's parent runs no CI for a docs-only follow-up), wait for CI, then push that same commit to " + branch + ":")
 	start := ref.RemoteID
 	if start == prepush.ZeroID {
 		start = "<the line's tip>"
@@ -305,7 +323,9 @@ func (g *gate) ciVerdict(ctx context.Context, repo, sha string) (string, error) 
 		return "", err
 	}
 	if len(runs) == 0 {
-		return "", refuse("no QA run on GitHub for %s among the newest %d runs of %s: CI has not run it on a push of this commit", sha[:short], runsPage*runsPages, QAWorkflow)
+		return "", refuse("no QA run on GitHub for %s among the newest %d runs of %s: CI has not run it on a push of this commit. "+
+			"A docs-only commit pushed on top of a ci/ branch that already ran CI starts no run (the push filter of %s sees only documentation): "+
+			"push the commit to a fresh ci/<topic> branch started at the line's tip, as below", sha[:short], runsPage*runsPages, QAWorkflow, QAWorkflow)
 	}
 	if i := slices.IndexFunc(runs, func(r workflowRun) bool { return r.Status == "completed" && r.Conclusion == "success" }); i >= 0 {
 		return runs[i].HTMLURL, nil

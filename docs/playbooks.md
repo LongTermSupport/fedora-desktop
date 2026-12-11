@@ -186,7 +186,7 @@ These playbooks are executed automatically by `playbook-main.yml` during initial
   the repo does not want (Thunar, whose D-Bus file-manager name clashes with Nautilus)
 - Sets up Vim with Deus colorscheme
 - Configures bash environment and custom PS1 prompt, with its stale-fetch mark
-  (`git-fetch-age`, a Go binary built from `src-go/`, so this play imports `play-golang.yml`)
+  (`_git-fetch-age`, a Go binary built from `src-go/`, so this play imports `play-golang.yml`)
 - Moves bash history (user and root) to a private `~/.local/state/bash/history`, written at
   every prompt and never truncated, and gives the desktop user a Ctrl+R that ranks the
   current directory's commands first, with up-arrow kept to the current terminal — see
@@ -321,7 +321,7 @@ skips the read-back.
 **Actions**:
 
 - Configures git user name and email
-- Installs bash-git-prompt with Solarized theme; its background fetch runs `git-prompt-fetch`
+- Installs bash-git-prompt with Solarized theme; its background fetch runs `_git-prompt-fetch`
   (a Go binary from `src-go/`, so this play imports `play-golang.yml`), which can never ask
   for a passphrase. It is checked out at the commit in `bash_git_prompt_version`, fetched on
   every run; an edit to a tracked file in `~/.bash-git-prompt` stops the play
@@ -560,8 +560,14 @@ pipx install ruff
   deploys the `cc` wrapper, which shares CCY's token pool and lib
 - Tightens the host `~/.claude` session store and the `~/.claude.json` state file beside it to
   owner-only permissions
-- Installs Go through the `play-golang.yml` it imports, then builds and installs the
-  `ccy-teams` and `ccy-sessions` Go binaries from the checkout
+- Installs ccy from the pinned release of `lts-agentic-ccy`
+  (`files/usr/local/share/ccy/ccy-release.pin`): each command (`claude-yolo`, `ccy-teams`,
+  `ccy-sessions`, `cc-claude` and the rest) is downloaded and refused unless its sha256 is the
+  pinned one, and the launcher, its libs and the image's build context come from the release's
+  tarball, checked the same way. The image is built from the release's commit. The checkout's
+  own ccy tree (`files/var/local/claude-yolo/` and its siblings) is not deployed
+- Installs Go through the `play-golang.yml` it imports, for the commands still built from the
+  checkout (`chat-client-info`, `container-images`)
 - **CCY (YOLO Mode)**: General-purpose development container with browser automation built in
 - Unified token management
 - Custom Dockerfile support per project
@@ -1412,9 +1418,9 @@ NordVPN OpenVPN manager:
 `lxcfreeze` — freeze and thaw LXC containers. The LXC counterpart to `podfreeze`
 below:
 
-- Builds `~/.local/bin/lxcfreeze` from this checkout (a Go binary, `src-go/cmd/lxcfreeze`;
-  the play imports `play-golang.yml` first for the toolchain) and installs it with
-  the shared `tasks/deploy-freeze.yml`. It also removes the old bash tool's
+- Installs `~/.local/bin/lxcfreeze` from the pinned `lts-agentic-ccy` release (a Go
+  binary, downloaded and refused unless its sha256 is the one
+  `files/usr/local/share/ccy/ccy-release.pin` gives) with the shared `tasks/deploy-freeze.yml`. It also removes the old bash tool's
   `~/.local/lib/freeze` library, which nothing reads now. No LXC packages: every
   `lxc-*` binary it calls comes from `play-lxc-install-config.yml`, a core play.
   `fzf` comes with the tool, so either play alone gives both the same picker (it is
@@ -1461,9 +1467,10 @@ below:
 `podfreeze` — freeze (pause) and thaw (unpause) Podman containers. The LXC
 counterpart is `play-lxcfreeze.yml` above:
 
-- Builds `~/.local/bin/podfreeze` from this checkout (a Go binary,
-  `src-go/cmd/podfreeze`; the play imports `play-golang.yml` first for the toolchain)
-  and installs it with the shared `tasks/deploy-freeze.yml`, which also removes the old
+- Installs `~/.local/bin/podfreeze` from the pinned `lts-agentic-ccy` release (a Go
+  binary, downloaded and refused unless its sha256 is the one
+  `files/usr/local/share/ccy/ccy-release.pin` gives) with the shared
+  `tasks/deploy-freeze.yml`, which also removes the old
   bash tool's `~/.local/lib/freeze` library. `fzf` comes with the tool, so either
   play alone gives both tools the same picker (it is optional — a plain numbered
   menu is used without it)

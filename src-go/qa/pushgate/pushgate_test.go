@@ -46,6 +46,9 @@ func (f *fake) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
 		return proc.Result{}, err
 	}
 	res, ok := f.answers[key]
+	if !ok && strings.HasPrefix(key, "git rev-list --format=raw ") {
+		return proc.Result{}, nil // by default the push adds only signed commits (unsignedpush_test.go)
+	}
 	if !ok {
 		f.t.Errorf("unexpected command %q", key)
 		return proc.Result{Code: 1, Stderr: "unexpected"}, nil
@@ -65,10 +68,22 @@ type rig struct {
 // newRig is a push whose verdict is CI's run of the commit, whatever files it changes.
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	return &rig{
+	r := &rig{
 		t: t, env: map[string]string{}, policy: policy, url: remoteURL,
 		runner: &fake{t: t, answers: map[string]proc.Result{}, errs: map[string]error{}},
 	}
+	r.lineTips(knownTips)
+	return r
+}
+
+// ranMentioning is whether any command run holds s anywhere in its argv.
+func (r *rig) ranMentioning(s string) bool {
+	for _, c := range r.runner.ran {
+		if strings.Contains(c, s) {
+			return true
+		}
+	}
+	return false
 }
 
 // asked is whether any command run began with prefix.
@@ -152,7 +167,8 @@ func TestADocsOnlyCommitIsJudgedByItsCIRunAlone(t *testing.T) {
 	if code := r.run(pushF44); code != ExitOK {
 		t.Fatalf("exit %d: %s", code, r.text())
 	}
-	if r.asked("git ") || r.asked("./") || r.asked(cwd) {
+	// git is asked for the protected lines' tips (the ci/-branch rule); no local QA check runs.
+	if r.asked("./") || r.asked(cwd) || r.ranMentioning("qa-changed") {
 		t.Fatalf("ran a local check: %v", r.runner.ran)
 	}
 	r.says("CI's QA run passed", "https://example.com/run/docs")
@@ -213,6 +229,21 @@ func TestTheListingIsReadPageByPage(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, r.text())
 	}
 	r.says("https://example.com/run/1")
+}
+
+// A docs-only follow-up on a ci/ branch that already ran CI starts no run (qa.yml's push filter),
+// so the refusal names that case and the way out: a fresh ci/ branch at the line's tip (issue 564).
+func TestNoRunForACommitNamesTheDocsOnlyFollowUpCase(t *testing.T) {
+	r := newRig(t)
+	r.ci()
+	if code := r.run(pushF44); code != ExitRefused {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	r.says("no QA run on GitHub for "+tip[:12],
+		"A docs-only commit pushed on top of a ci/ branch that already ran CI starts no run",
+		"fresh ci/<topic> branch started at the line's tip",
+		"a NEW ci/ branch",
+		"git push origin "+old+":refs/heads/ci/<topic>")
 }
 
 func TestTheSearchStopsAtItsBound(t *testing.T) {

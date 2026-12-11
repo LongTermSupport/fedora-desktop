@@ -213,11 +213,20 @@ func questionsSpec(server string, r Roster, id, mainID string, full bool) RoomSp
 	topic := closedTopic
 	power := powerLevels(r.Humans, humanMainLevel, agentMainLevel, mainRoomMentionLvl, closedLevel)
 	if coordinator, open := r.Coordinator(); open {
+		posters := []string{coordinator}
+		liaison, hasLiaison := r.Liaison()
+		if hasLiaison {
+			posters = append(posters, liaison)
+		}
 		if handle, ok := Localpart(coordinator, server); ok {
 			topic = "Questions the coordinator " + handle +
 				" could not answer itself. Answer here; the coordinator reads every message in this room."
+			if liaisonHandle, named := Localpart(liaison, server); hasLiaison && named {
+				topic = "Questions the coordinator " + handle + " could not answer itself. Answer here; the liaison " +
+					liaisonHandle + " carries them to the human, and the coordinator reads every message in this room."
+			}
 		}
-		power = powerLevels(sortedUnion(r.Humans, []string{coordinator}), humanMainLevel, agentMainLevel, mainRoomMentionLvl, humanMainLevel)
+		power = powerLevels(sortedUnion(r.Humans, posters), humanMainLevel, agentMainLevel, mainRoomMentionLvl, humanMainLevel)
 	}
 	var readers []string
 	for member, m := range r.Members {

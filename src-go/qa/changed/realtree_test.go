@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/commandclass"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/gates"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
@@ -193,6 +194,8 @@ var goMentionsOnly = map[[2]string]string{
 	{"qa/cmd/qa-boot-hold", "files/good.service"}:                                "written into a scratch tree by the test",
 	{"qa/cmd/qa-notice-stack", "files/bad.service"}:                              "written into a scratch tree by the test",
 	{"qa/cmd/qa-notice-stack", "files/good.service"}:                             "written into a scratch tree by the test",
+	{"qa/cmd/qa-exit-count", "tools/bad.py"}:                                     "written into a scratch tree by the test",
+	{"qa/cmd/qa-exit-count", "tools/good.py"}:                                    "written into a scratch tree by the test",
 	{"qa/internal/semgrepreport", "helpers/pingbus/cli.py"}:                      "an exclude-glob sample",
 	{"qa/internal/semgrepreport", "helpers/stdin_text/stdin_text.py"}:            "an exclude-glob sample",
 	{"qa/internal/semgrepreport", "helpers/stdin_text/sub/deeper.py"}:            "an exclude-glob sample",
@@ -420,6 +423,8 @@ var semgrepReaders = map[string]string{
 	".semgrep/prompt-git.fixture":         "check:prompt-git",
 	".semgrep/notice-stack.yml":           "check:notice-stack",
 	".semgrep/notice-stack.fixture":       "check:notice-stack",
+	".semgrep/exit-count.yml":             "check:exit-count",
+	".semgrep/exit-count.py":              "check:exit-count",
 	".semgrep/walk-open.yml":              "check:walk-open",
 	".semgrep/walk-open.py":               "check:walk-open",
 	".semgrep/stdin-wait.yml":             "check:stdin-wait",
@@ -593,6 +598,52 @@ func TestEveryRealDocsGateInputRunsTheDocsCheck(t *testing.T) {
 		}
 		if !s.plan.has("docs") {
 			t.Errorf("%s does not run the docs check: %v", rel, keys(s.plan))
+		}
+	}
+}
+
+// Every linker a command-class row names in its runtime column is a file the gate reads, so a
+// change to it must run the command-class check: otherwise a diff-mode run that changes only the
+// linker (one that stops linking the row's path) never judges the row (Plan 00286). The linkers
+// are read from the live table, so a row added later is held without a change here.
+func TestEveryRealCommandClassLinkerRunsTheCommandClassCheck(t *testing.T) {
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := os.ReadFile(filepath.Join(root, commandclass.TablePath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := commandclass.Parse(string(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var linkers []string
+	for _, row := range rows {
+		if row.Runtime != "" && !slices.Contains(linkers, row.Runtime) {
+			linkers = append(linkers, row.Runtime)
+		}
+	}
+	if len(linkers) == 0 {
+		t.Fatal("the class table names no runtime linker; the table read matched nothing")
+	}
+	s := &session{
+		env:     Env{Getenv: noEnv, Umask: keepUmask, Runner: &scriptedRunner{replies: map[string]proc.Result{}}, Stderr: &strings.Builder{}, Stdout: &strings.Builder{}},
+		root:    root,
+		scripts: filepath.Join(root, "scripts"),
+		opts:    options{base: "HEAD"},
+	}
+	if err := s.load(); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range linkers {
+		s.plan = &plan{checks: map[string]*checkPlan{}, covered: map[string]bool{}}
+		if err := s.classify(context.Background(), collected{existing: []string{rel}}); err != nil {
+			t.Fatal(err)
+		}
+		if !s.plan.has("command-class") {
+			t.Errorf("%s links a command-class row at run time but a change to it does not run the command-class check: add it to a command-class row of scripts/qa-routing.tsv", rel)
 		}
 	}
 }

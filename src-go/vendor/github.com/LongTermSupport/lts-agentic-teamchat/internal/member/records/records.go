@@ -500,6 +500,11 @@ type TeamCounts struct {
 	// HumanOverLimit are a team human's posts delivered past recv_per_sender_minute (A 11.1): a
 	// human is not flood-limited, and the link log names each one.
 	HumanOverLimit int64 `json:"human_over_limit"`
+	// Deliveries are the deliveries that woke this member's session (each is one model turn),
+	// and DeliveredItems the items they carried: items over deliveries is how many messages a
+	// turn answers (Plan 00008 D5). A delivery of facts alone is not counted.
+	Deliveries     int64 `json:"deliveries"`
+	DeliveredItems int64 `json:"delivered_items"`
 }
 
 // MarshalJSON writes the counts with `dropped_by` an object, empty for no drop.

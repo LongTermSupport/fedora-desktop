@@ -18,12 +18,12 @@ _git_prompt_refused=78
 _git_prompt_mark='(git refused) '
 
 # bash-git-prompt runs its remote fetch, and nothing else, through async_run (the play asserts
-# it), from inside the prompt; git-prompt-fetch is itself hardened, and finds the real git
+# it), from inside the prompt; _git-prompt-fetch is itself hardened, and finds the real git
 # with the prompt's directory taken off PATH again. Defined by a function, so each draw can
 # define it again (_git_prompt_reharden).
 function _git_prompt_harden_async_run() {
   function async_run() {
-    { PATH="${PATH#"$GIT_PROMPT_HARDENED_DIR":}" git-prompt-fetch > ~/.cache/git-prompt-fetch.log 2>&1; } 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- &
+    { PATH="${PATH#"$GIT_PROMPT_HARDENED_DIR":}" _git-prompt-fetch > ~/.cache/git-prompt-fetch.log 2>&1; } 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- &
   }
 }
 _git_prompt_harden_async_run

@@ -153,6 +153,11 @@ def with_(**changes):
     return entry
 
 
+def served_teams(state):
+    """The fixture's teams and one more, far, served on another machine in state."""
+    return fixture["teams"] + [{"team": "far", "state": state, "served_by": "host-a"}]
+
+
 # name: (lxc members, extra vars). A bad case's expected failing condition is checked by bash.
 cases = {
     "good": ([seat, with_(seat=2), with_(container="box-2", user="other")], {}),
@@ -170,6 +175,11 @@ cases = {
     "undeclared-team": ([with_(team="delta")], {}),
     "duplicate": ([seat, dict(seat)], {}),
     "duplicate-other-user": ([seat, with_(user="other")], {}),
+    # A team served on another machine (served_by) holds seats here too (teamchat issue 70).
+    "good-remote": ([seat, with_(team="far", container="box-2")], {"teamchat_teams": served_teams("present")}),
+    "good-remote-scoped": ([seat, with_(team="far", container="box-2")],
+                           {"teamchat_teams": served_teams("present"), "teamchat_only_teams": ["alpha"]}),
+    "remote-absent-team": ([with_(team="far", container="box-2")], {"teamchat_teams": served_teams("absent")}),
 }
 lines = fixture["lines"]
 blocks = []
@@ -308,7 +318,7 @@ field() {
 }
 
 echo "=== the input check's LXC conditions ==="
-for name in good good-scoped-alpha good-scoped-beta-site good-none; do
+for name in good good-scoped-alpha good-scoped-beta-site good-none good-remote good-remote-scoped; do
     check "$name: passes" "false" "$(field "$name" 'r["failed"]')"
 done
 # bad <case> <the text of the condition it must fail at>
@@ -323,8 +333,10 @@ bad no-checkout "tc_lxc | rejectattr('checkout', 'defined') | list | length == 0
 bad string-seat "tc_lxc | map(attribute='seat') | reject('integer') | list | length == 0"
 bad boolean-seat "tc_lxc | map(attribute='seat') | reject('integer') | list | length == 0"
 bad bad-state "tc_lxc | selectattr('state', 'defined') | map(attribute='state') | difference(['present', 'absent']) | length == 0"
-bad absent-team "tc_lxc | map(attribute='team') | difference(tc_present | map(attribute='team') | list) | length == 0"
-bad undeclared-team "tc_lxc | map(attribute='team') | difference(tc_present | map(attribute='team') | list) | length == 0"
+known_teams="tc_lxc | map(attribute='team') | difference(tc_present | map(attribute='team') | list + tc_served_present | map(attribute='team') | list) | length == 0"
+bad absent-team "$known_teams"
+bad undeclared-team "$known_teams"
+bad remote-absent-team "$known_teams"
 uniqueness="tc_lxc | map(attribute='team') | zip(tc_lxc | map(attribute='container'), tc_lxc | map(attribute='checkout'), tc_lxc | map(attribute='seat')) | map('join', '|') | unique | list | length == tc_lxc | length"
 bad duplicate "$uniqueness"
 bad duplicate-other-user "$uniqueness"
@@ -335,6 +347,10 @@ check "unscoped: the present phase acts on the present teams" '["alpha", "gamma"
 check "scoped to alpha: the absent phase acts on alpha alone" '["alpha"]' "$(field good-scoped-alpha 'r["absent_teams"]')"
 check "scoped to absent beta: the absent phase acts on beta, the team leaving" '["beta"]' "$(field good-scoped-beta-site 'r["absent_teams"]')"
 check "scoped to absent beta: the present phase acts on no team" '[]' "$(field good-scoped-beta-site 'r["present_teams"]')"
+check "a served team holding a member: the present phase acts on it too" '["alpha", "gamma", "far"]' "$(field good-remote 'r["present_teams"]')"
+check "a scoped run leaves the served team out" '["alpha"]' "$(field good-remote-scoped 'r["present_teams"]')"
+check "the declaration carries the served team's entry" 'true' \
+    "$(field good-remote 'len(r["declaration"]["teamchat_teams"]) == 4 and any(t.get("served_by") for t in r["declaration"]["teamchat_teams"])')"
 check "the declaration holds host_vars' keys, no site when none is set" '["teamchat_lxc_members", "teamchat_teams"]' "$(field good 'sorted(r["declaration"])')"
 check "the declaration carries every member and team as given" 'true' \
     "$(field good 'len(r["declaration"]["teamchat_lxc_members"]) == 3 and len(r["declaration"]["teamchat_teams"]) == 3')"

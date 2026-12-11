@@ -9,8 +9,8 @@ import (
 	"os"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutgate"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
-	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
@@ -19,5 +19,5 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) term.ExitCode {
-	return checkoutgate.App{Git: gitx.New(execx.OS{}), Stdout: stdout, Stderr: stderr}.Run(context.Background(), args)
+	return checkoutgate.App{Git: hostgit.New(execx.OS{}), Stdout: stdout, Stderr: stderr}.Run(context.Background(), args)
 }

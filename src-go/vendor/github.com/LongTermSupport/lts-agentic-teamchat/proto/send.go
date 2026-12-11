@@ -3,6 +3,7 @@ package proto
 import (
 	"html"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/LongTermSupport/lts-agentic-teamchat/internal/richtext"
@@ -36,6 +37,8 @@ type QuestionPost struct {
 	Text         string
 	AskedBy, Re  []string
 	RemindAfterS int64
+	// Handoff hands the question to the team's active liaison; the post names it.
+	Handoff bool
 }
 
 // ThreadPost is a coordinator's post in questions (A 10.3). With N it goes in Q<N>'s thread,
@@ -46,11 +49,13 @@ type QuestionPost struct {
 // Root is the thread an unattached post is in ("" for a top-level post, which becomes a new
 // thread's root): a reply without N stays in the human's thread, never a plain reply in the
 // room. With N and no Answers, Root is Q<N>'s event, which the question's own send answered:
-// it lets a post open Q<N>'s thread before the index has folded the question's echo.
+// it lets a post open Q<N>'s thread before the index has folded the question's echo. Reopen
+// puts a closed Q<N> back to open, quietly, and is refused on a question that is not closed.
 type ThreadPost struct {
 	N                 int64
 	Text              string
 	Close, Note       bool
+	Reopen            bool
 	Answers, To, Root string
 }
 
@@ -266,6 +271,13 @@ func (c Composer) Question(q QuestionPost) (Outgoing, error) {
 	if q.RemindAfterS != 0 {
 		obj = append(obj, M("remind_after_s", Int(q.RemindAfterS)))
 	}
+	if q.Handoff {
+		liaison, ok := c.Roster.Liaison()
+		if !ok {
+			return Outgoing{}, refused(ReasonTarget, "the team has no active liaison to hand the question to")
+		}
+		obj = append(obj, M("handoff", Str(liaison)))
+	}
 	content := c.pilled(agentContent(MsgText, body, c.Roster.Humans, Relation{}, KeyQuestion, kitted(obj)), c.Roster.Humans)
 	if _, err := decodeSent(content, QuestionKeys); err != nil {
 		return Outgoing{}, err
@@ -292,11 +304,16 @@ func (c Composer) Thread(t ThreadPost) (Outgoing, error) {
 	if class, err := c.agent(); err != nil || class != SenderCoordinator {
 		return Outgoing{}, questionsRole(err)
 	}
+	if t.Reopen {
+		if err := c.checkReopen(t); err != nil {
+			return Outgoing{}, err
+		}
+	}
 	rel, err := c.threadRelation(t)
 	if err != nil {
 		return Outgoing{}, err
 	}
-	body, err := ThreadBody(t.N, t.Text, t.Close)
+	body, err := threadText(t)
 	if err != nil {
 		return Outgoing{}, err
 	}
@@ -307,6 +324,9 @@ func (c Composer) Thread(t ThreadPost) (Outgoing, error) {
 	if t.Close {
 		obj = append(obj, M("close", Bool(true)))
 	}
+	if t.Reopen {
+		obj = append(obj, M("reopen", Bool(true)))
+	}
 	msgtype, mentioned := MsgNotice, []string(nil)
 	switch {
 	case t.Answers != "" && t.To != "":
@@ -314,7 +334,7 @@ func (c Composer) Thread(t ThreadPost) (Outgoing, error) {
 			return Outgoing{}, refused(ReasonTarget, "a reply mentions the human it answers")
 		}
 		msgtype, mentioned = MsgText, []string{t.To}
-	case t.Answers == "" && t.N > 0 && !t.Note && !t.Close:
+	case t.Answers == "" && t.N > 0 && !t.Note && !t.Close && !t.Reopen:
 		msgtype, mentioned = MsgText, c.Roster.Humans
 		obj = append(obj, M("wait", Bool(true)))
 	}
@@ -327,6 +347,33 @@ func (c Composer) Thread(t ThreadPost) (Outgoing, error) {
 	}
 	key := DuplicateKey(KeyThread, "", rel.InReplyTo, nil, body)
 	return Outgoing{Purpose: PurposeQuestions, Content: content, dupKey: key, dedupe: true}, nil
+}
+
+// threadText is a thread post's body: its text, or for a blank reopen `Q<n> reopened.`.
+func threadText(t ThreadPost) (string, error) {
+	if t.Reopen && strings.TrimSpace(t.Text) == "" {
+		return QuestionName(int(t.N)) + " reopened.", nil
+	}
+	return ThreadBody(t.N, t.Text, t.Close)
+}
+
+// checkReopen refuses a reopen that is not one: it names a question and nothing else (no close,
+// no answered post), the question is kept and closed, and reopening it keeps the open questions
+// within MaxOpenQuestions.
+func (c Composer) checkReopen(t ThreadPost) error {
+	if t.N == 0 || t.Close || t.Answers != "" {
+		return refused(ReasonSchema, "a reopen names a question and neither closes nor answers a post")
+	}
+	q, ok := c.Questions.Question(t.N)
+	switch {
+	case !ok || q.Redacted():
+		return refused(ReasonTarget, QuestionName(int(t.N))+" is not a question")
+	case !q.Closed:
+		return refused(ReasonTarget, QuestionName(int(t.N))+" is not closed")
+	case c.Questions.Open() >= MaxOpenQuestions:
+		return refused(ReasonTarget, "the team has "+strconv.Itoa(MaxOpenQuestions)+" open questions; close one before reopening "+QuestionName(int(t.N)))
+	}
+	return nil
 }
 
 // LinkBack composes the link-back (A 10.3): after the coordinator answered, in Q<N>'s thread,
@@ -431,7 +478,7 @@ func (c Composer) agent() (SenderClass, error) {
 	switch class := c.class(); class {
 	case SenderCoordinator, SenderWorker, SenderProbe:
 		return class, nil
-	case SenderNone, SenderAdmin, SenderHuman:
+	case SenderNone, SenderAdmin, SenderHuman, SenderLiaison:
 	}
 	return SenderNone, refused(ReasonSender, "not an active agent member of the team")
 }
@@ -606,29 +653,31 @@ func decodeSent(content Value, keys []string) (Content, error) {
 // the content goes as it was, its plain body complete, rather than being refused for it.
 func formatted(content Value) Value { return formattedAfter(content, "") }
 
-// pilled is formatted with a pill, the link a Matrix client draws as a mention, at the head of the
-// HTML for each human of the team record among mentioned, so a client highlights the post whatever
-// its text says. An id that is no human of the record gets none, and a post that mentions no
-// human (a note, a close, a report) is as formatted makes it. The plain body is never changed.
+// pilled is formatted with a pill, the link a Matrix client draws as a mention, on a last line of
+// the HTML for each human of the team record among mentioned, so a client highlights the post
+// whatever its text says. It goes last, never first: a client titles a thread by the first line,
+// so a mention up front would title every thread with the human's name (issue 54). An id that is
+// no human of the record gets none, and a post that mentions no human (a note, a close, a
+// report) is as formatted makes it. The plain body is never changed.
 func (c Composer) pilled(content Value, mentioned []string) Value {
-	var lead strings.Builder
+	var tail strings.Builder
 	for _, id := range sortedStrs(mentioned) {
 		name, ok := Localpart(id, c.Server)
 		if !ok || !c.Roster.IsHuman(id) {
 			continue
 		}
-		lead.WriteString(`<a href="https://matrix.to/#/` + html.EscapeString(id) + `">` + html.EscapeString(name) + `</a> `)
+		tail.WriteString(`<br><a href="https://matrix.to/#/` + html.EscapeString(id) + `">` + html.EscapeString(name) + `</a>`)
 	}
-	return formattedAfter(content, lead.String())
+	return formattedAfter(content, tail.String())
 }
 
-// formattedAfter is formatted with lead, HTML, ahead of the body's own.
-func formattedAfter(content Value, lead string) Value {
+// formattedAfter is formatted with tail, HTML, after the body's own.
+func formattedAfter(content Value, tail string) Value {
 	members := make([]Member, 0, len(content.Members())+2)
 	for _, m := range content.Members() {
 		members = append(members, m)
 		if m.Key == "body" {
-			members = append(members, M(keyFormat, Str(richtext.Format)), M(keyFormattedBody, Str(lead+richtext.HTML(m.Val.Str()))))
+			members = append(members, M(keyFormat, Str(richtext.Format)), M(keyFormattedBody, Str(richtext.HTML(m.Val.Str())+tail)))
 		}
 	}
 	if with := Obj(members...); with.Size() <= MaxContent {

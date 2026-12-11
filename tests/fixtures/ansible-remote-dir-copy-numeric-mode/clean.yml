@@ -1,0 +1,63 @@
+---
+# Fixture for the remote-dir-copy-numeric-mode rule of src-go/qa/ansible: nothing here may be
+# reported. Each task either copies a single file, copies from the controller (no remote_src),
+# gives a mode the directories can be entered with, or gives a mode the rule cannot read.
+
+- hosts: localhost
+  tasks:
+    - name: The fix, a symbolic mode with X (execute on directories only)
+      ansible.builtin.copy:
+        src: /srv/release/plugins/
+        remote_src: true
+        dest: /opt/tool/plugins/
+        mode: "u=rwX,go=rX"
+        directory_mode: "0755"
+
+    - name: A single file on the managed host
+      ansible.builtin.copy:
+        src: /srv/release/bin/tool
+        remote_src: true
+        dest: /opt/tool/bin/tool
+        mode: "0644"
+
+    - name: A tree copied from the controller, where mode reaches only files
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/extensions/demo/"
+        dest: /home/user/.local/share/demo/
+        mode: "0644"
+        directory_mode: "0755"
+
+    - name: remote_src false
+      ansible.builtin.copy:
+        src: /srv/release/docs/
+        remote_src: false
+        dest: /opt/tool/docs/
+        mode: "0644"
+
+    - name: A numeric mode with the owner execute bit
+      ansible.builtin.copy:
+        src: /srv/release/scripts/
+        remote_src: true
+        dest: /opt/tool/scripts/
+        mode: "0755"
+
+    - name: A templated mode is not judged
+      ansible.builtin.copy:
+        src: /srv/release/conf/
+        remote_src: true
+        dest: /opt/tool/conf/
+        mode: "{{ conf_mode }}"
+
+    - name: preserve keeps the source's own modes
+      ansible.builtin.copy:
+        src: /srv/release/data/
+        remote_src: true
+        dest: /opt/tool/data/
+        mode: preserve
+
+    - name: Another module with the same options
+      ansible.builtin.unarchive:
+        src: /srv/release/bundle.tar.gz
+        remote_src: true
+        dest: /opt/tool/
+        mode: "0644"

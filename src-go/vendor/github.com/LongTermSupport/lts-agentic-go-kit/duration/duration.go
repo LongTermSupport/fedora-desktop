@@ -1,5 +1,5 @@
 // Package duration multiplies a time.Duration by a number and refuses a product that leaves
-// int64 nanoseconds, where Go's arithmetic would wrap it negative (project_duration_overflow).
+// int64 nanoseconds, where Go's arithmetic would wrap it negative.
 package duration
 
 import (

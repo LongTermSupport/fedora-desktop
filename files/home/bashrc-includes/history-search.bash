@@ -3,7 +3,7 @@
 # directory (Plan 00138). play-basic-configs.yml deploys it for the desktop user only;
 # root keeps stock Ctrl+R.
 #
-# Ctrl+R: bash-history-rank orders all history — this directory first, then this git
+# Ctrl+R: _bash-history-rank orders all history — this directory first, then this git
 # repository, then everything — and fzf draws it. The pick replaces the line for review;
 # it is never run straight away. The recorder that feeds it is history-record.bash.
 
@@ -34,7 +34,7 @@ __history_search() {
     # bound commands with.
     [[ -r "${context}" ]] || context=/dev/null
     moved="$(mktemp -d)"
-    picked="$(bash-history-rank "${context}" "${HISTFILE}" "${PWD}" |
+    picked="$(_bash-history-rank "${context}" "${HISTFILE}" "${PWD}" |
         __history_search_query="${READLINE_LINE}" __history_search_moved="${moved}/m" SHELL=/bin/bash fzf --read0 --print-query --scheme=history --tiebreak=index \
             --height=40% --layout=reverse --prompt='history [Enter: this match]> ' --footer='nohist=1 CMD: run unrecorded (any case) · histclean TEXT: remove from history' --bind=ctrl-r:toggle-sort --bind='alt-up:abort,alt-down:abort,alt-left:abort,alt-right:abort,alt-enter:abort,alt-space:abort,alt-a:abort,alt-c:abort,alt-e:abort,alt-g:abort,alt-h:abort,alt-i:abort,alt-j:abort,alt-k:abort,alt-l:abort,alt-m:abort,alt-n:abort,alt-o:abort,alt-p:abort,alt-q:abort,alt-r:abort,alt-s:abort,alt-t:abort,alt-u:abort,alt-v:abort,alt-w:abort,alt-x:abort,alt-y:abort,alt-z:abort,ctrl-alt-a:abort,ctrl-alt-b:abort,ctrl-alt-c:abort,ctrl-alt-d:abort,ctrl-alt-e:abort,ctrl-alt-f:abort,ctrl-alt-g:abort,ctrl-alt-h:abort,ctrl-alt-i:abort,ctrl-alt-j:abort,ctrl-alt-k:abort,ctrl-alt-l:abort,ctrl-alt-m:abort,ctrl-alt-n:abort,ctrl-alt-o:abort,ctrl-alt-p:abort,ctrl-alt-q:abort,ctrl-alt-r:abort,ctrl-alt-s:abort,ctrl-alt-t:abort,ctrl-alt-u:abort,ctrl-alt-v:abort,ctrl-alt-w:abort,ctrl-alt-x:abort,ctrl-alt-y:abort,ctrl-alt-z:abort,alt-0:abort,alt-1:abort,alt-2:abort,alt-3:abort,alt-4:abort,alt-5:abort,alt-6:abort,alt-7:abort,alt-8:abort,alt-9:abort' \
             --bind="change:transform:rm -f \"\${__history_search_moved}\"; if [ -n \"\${FZF_QUERY}\" ]; then echo 'change-prompt(history [Enter: as typed]> )'; else echo 'change-prompt(history [Enter: this match]> )'; fi" \

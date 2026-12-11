@@ -202,6 +202,11 @@ func tmpfilesText() string {
 	return out.String()
 }
 
+// InaccessiblePaths is the line every system unit carries, which makes the places v1 keeps its
+// state unreachable to a v2 unit. It is v1names' own value, exported so a consumer that strips it
+// from a unit's text before judging the rest holds no copy of it.
+const InaccessiblePaths = v1names.InaccessiblePaths
+
 // NoContainerStartFlag is `units print`'s one flag: the file as a host whose own IaC starts its
 // LXC containers installs it (paths.HostVarLXCStartsContainers false, Plan 00266 C.2).
 const NoContainerStartFlag = "--no-container-start"

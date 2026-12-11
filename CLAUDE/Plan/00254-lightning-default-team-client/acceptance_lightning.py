@@ -13,7 +13,10 @@ reads them, through the existing readers rather than a new YAML parser:
 - Lightning's app id and data folder from the one Matrix client list (helpers.pingbus.config).
 
 The resolution is the play's: a team's client:, else agent_bus_matrix_client, else element; a
-team agent_bus_teams declares absent is left out. A lightning team is an https team when its
+team agent_bus_teams declares absent is left out; a Lightning team gets the defaults of
+src-go/internal/lightning/team-defaults.json (diagnostics on, and then the tripwire), the one home
+the play reads them from too. test_acceptance_lightning.py PlayParityTest templates the play's own
+Jinja with the real ansible and holds every resolved entry equal to the play's. A lightning team is an https team when its
 entry gives a ca_file (its base_url is then the url) or its approved.json under the approved
 root names an https url, as tasks/https-team-ca.yml decides.
 
@@ -114,6 +117,15 @@ SETTINGS_IN = go_text(_GO, "settingsIn")
 DIR_MODE = go_mode(_GO, "dirMode")
 SETTINGS_MODE = go_mode(_GO, "settingsMode")
 LAUNCHER_MODE = go_mode(_GO, "launcherMode")
+DIAGNOSTIC_ENV = go_strings(_GO, "diagnosticEnv")
+DIAGNOSTIC_LOG = go_text(_GO, "diagnosticLogName")
+# A Lightning team's defaults, which both plays merge into its entry: their one home.
+DIAGNOSTICS_KEY = "lightning_diagnostics"
+TRIPWIRE_KEY = "lightning_tripwire"
+TEAM_DEFAULTS_JSON = "src-go/internal/lightning/team-defaults.json"
+TEAM_DEFAULTS = json.loads((REPO_ROOT / TEAM_DEFAULTS_JSON).read_text(encoding="utf-8"))
+if set(TEAM_DEFAULTS) != {DIAGNOSTICS_KEY, TRIPWIRE_KEY} or not isinstance(TEAM_DEFAULTS[DIAGNOSTICS_KEY], bool):
+    raise ValueError(f"{TEAM_DEFAULTS_JSON} must hold exactly a boolean {DIAGNOSTICS_KEY} and a {TRIPWIRE_KEY}")
 # Where tasks/lightning-team-ca.yml installs tls-trust-check, in a folder of its own.
 CHECK_DIR = ".local/libexec/tls-trust-check"
 PEM_BEGIN = "-----BEGIN CERTIFICATE-----"
@@ -135,6 +147,7 @@ class Team:
     client: str
     base_url: str
     https_url: str | None
+    diagnostics: bool = False
 
 
 def _scalar(rest: str) -> str:
@@ -171,8 +184,23 @@ def _approved_url(approved_root: pathlib.Path, team: str) -> str | None:
     return url
 
 
-def resolve(text: str, approved_root: pathlib.Path) -> list[Team]:
-    """Every present team of agent_bus_element_teams with its client resolved as the play does."""
+def _with_lightning_defaults(e: dict) -> dict:
+    """The play's agent_bus_element_profiles step for one entry, its client already merged: a
+    Lightning team gets the shared defaults its own keys do not override, the tripwire only while
+    diagnostics are on, and a tripwire of false is left out."""
+    if e.get("client") != CLIENT_LIGHTNING:
+        return e
+    e = {DIAGNOSTICS_KEY: TEAM_DEFAULTS[DIAGNOSTICS_KEY], **e}
+    if e[DIAGNOSTICS_KEY] is True:
+        e = {TRIPWIRE_KEY: TEAM_DEFAULTS[TRIPWIRE_KEY], **e}
+    if e.get(TRIPWIRE_KEY) is False:
+        e = {k: v for k, v in e.items() if k != TRIPWIRE_KEY}
+    return e
+
+
+def resolved_entries(text: str) -> list[dict]:
+    """Every present team of agent_bus_element_teams as the play hands it to element and
+    agent-bus-lightning: its client resolved, then the Lightning defaults merged in."""
     try:
         default = home_default(text)
         absent = {t.team for t in declare.parse(text).teams if t.state == "absent"}
@@ -181,11 +209,19 @@ def resolve(text: str, approved_root: pathlib.Path) -> list[Team]:
         raise CouldNotEstablish(f"the host vars: {exc}") from None
     if default not in element.CLIENTS:
         raise Refused(f"{DEFAULT_KEY} must be one of {', '.join(element.CLIENTS)}")
-    present = [{"client": default, **e} for e in entries if e.get("team") not in absent]
+    return [_with_lightning_defaults({"client": default, **e}) for e in entries if e.get("team") not in absent]
+
+
+def resolve(text: str, approved_root: pathlib.Path) -> list[Team]:
+    """Every present team of agent_bus_element_teams, resolved as the play resolves it."""
+    present = resolved_entries(text)
     try:
         profiles = element.parse_profiles(present)
     except element.ElementError as exc:
         raise Refused(str(exc)) from None
+    # parse_profiles has checked lightning_diagnostics (true or false, true only for lightning);
+    # its Profile does not carry it, so it is read from the same entries.
+    traced = {e.get("team") for e in present if e.get(DIAGNOSTICS_KEY) is True}
     teams = []
     for p in profiles:
         https = None
@@ -193,7 +229,7 @@ def resolve(text: str, approved_root: pathlib.Path) -> list[Team]:
             https = p.base_url if p.ca_file is not None else _approved_url(approved_root, p.team)
             if https is not None and not https.startswith("https://"):
                 https = None
-        teams.append(Team(p.team, p.client, p.base_url, https))
+        teams.append(Team(p.team, p.client, p.base_url, https, p.team in traced))
     return teams
 
 
@@ -205,14 +241,20 @@ def launcher(home: pathlib.Path, team: str, client: str) -> pathlib.Path:
     return home / APPS_DIR / f"agent-bus-{team}-{client}.desktop"
 
 
-def exec_line(home: pathlib.Path, team: str) -> str:
-    """lightning.go execLine, without its newline."""
+def exec_line(home: pathlib.Path, team: str, *, diagnostics: bool) -> str:
+    """lightning.go execLine, without its newline; with diagnostics, L16's traces and log file.
+    The shared table src-go/internal/lightning/testdata/exec-lines.json holds it to the Go."""
     root = app_root(home)
     words = ["Exec=flatpak", "run", "--command=env", LIGHTNING.app_id]
     words += [f"XDG_{name.upper()}_HOME={root / TEAMS_DIR / team / name}" for name in INSTANCE_DIRS]
     words += [f"SSL_CERT_FILE={RUNTIME_CA}", f"SSL_CERT_DIR={root / CA_DIR}"]
     words += [f"LIGHTNING_NOTIFICATION_DESKTOP_ENTRY={launcher(home, team, CLIENT_LIGHTNING).stem}"]
-    words += [f"LIGHTNING_NOTIFICATION_APP_NAME={team}", f"LIGHTNING_SETTINGS_PRESET={root / PRESET_FILE}", COMMAND]
+    words += [f"LIGHTNING_NOTIFICATION_APP_NAME={team}", f"LIGHTNING_SETTINGS_PRESET={root / PRESET_FILE}"]
+    if diagnostics:
+        words += DIAGNOSTIC_ENV
+    words += [COMMAND]
+    if diagnostics:
+        words += ["--log-file", str(root / TEAMS_DIR / team / "cache" / DIAGNOSTIC_LOG)]
     return " ".join(words)
 
 
@@ -284,12 +326,13 @@ def _check_settings(report: Report, t: Team, path: pathlib.Path) -> None:
         report.fail(t.team, path, f"names {url}, not the team's base_url {t.base_url}")
 
 
-def _check_launcher(report: Report, home: pathlib.Path, team: str) -> None:
+def _check_launcher(report: Report, home: pathlib.Path, t: Team) -> None:
+    team = t.team
     path = launcher(home, team, CLIENT_LIGHTNING)
     if not _check_mode(report, team, path, False, LAUNCHER_MODE):
         return
     lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("Exec=")]
-    if lines == [exec_line(home, team)]:
+    if lines == [exec_line(home, team, diagnostics=t.diagnostics)]:
         report.ok(team, path, "its Exec line is the one agent-bus-lightning writes")
     else:
         report.fail(team, path, f"its Exec lines {lines} are not the one agent-bus-lightning writes")
@@ -324,6 +367,15 @@ def _check_https(report: Report, home: pathlib.Path, t: Team) -> None:
         print(f"HANDSHAKE\t{t.team}\t{t.https_url}\t{ca_dir}\t{check.parent}\t{LIGHTNING.app_id}")
 
 
+def _check_preset(report: Report, home: pathlib.Path, t: Team) -> None:
+    """The launcher's Exec line names the preset file, so the file must be there to be read."""
+    path = app_root(home) / PRESET_FILE
+    if path.is_file():
+        report.ok(t.team, path, "the settings preset the launcher names")
+    else:
+        report.fail(t.team, path, "the settings preset the launcher names is not there")
+
+
 def check_team(report: Report, home: pathlib.Path, t: Team) -> None:
     if t.client != CLIENT_LIGHTNING:
         _check_no_launcher(report, home, t.team, CLIENT_LIGHTNING)
@@ -332,7 +384,8 @@ def check_team(report: Report, home: pathlib.Path, t: Team) -> None:
     for folder in (teams, teams / t.team, *(teams / t.team / name for name in INSTANCE_DIRS)):
         _check_mode(report, t.team, folder, True, DIR_MODE)
     _check_settings(report, t, teams / t.team / SETTINGS_IN)
-    _check_launcher(report, home, t.team)
+    _check_launcher(report, home, t)
+    _check_preset(report, home, t)
     _check_no_launcher(report, home, t.team, element.CLIENT_ELEMENT)
     if t.https_url is not None:
         _check_https(report, home, t)

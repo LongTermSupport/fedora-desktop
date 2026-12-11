@@ -2,7 +2,7 @@
 //
 // A goroutine left running after the code that started it has ended is a leak the code's own
 // tests cannot see: it holds what it references (a socket, a channel send) and the next test
-// runs beside it. project_goroutine_end judges production code by reading it; this package is
+// runs beside it. A static check judges production code by reading it; this package is
 // the run-time half, for the goroutines a test proves end.
 //
 // A package's tests declare
@@ -73,8 +73,7 @@ func (t tests) Run() int {
 
 // Check fails tb when a goroutine started during it is still running once it ends. Call it
 // first, and once a test, so it judges after the test's other cleanups have stopped what they
-// own; a second Check judges before the cleanups registered after the first (the rule
-// project_leakcheck_once).
+// own; a second Check judges before the cleanups registered after the first.
 func Check(tb testing.TB) {
 	tb.Helper()
 	check(tb, standard)
@@ -134,8 +133,8 @@ func Idle() bool {
 // Poll yields until cond holds, and fails tb once every other goroutine is blocked (Idle) and cond
 // still does not hold: nothing can change it, so the wait would otherwise spin one CPU to the
 // package's timeout. cond is read again after the Idle reading, which keeps the verdict sound: no
-// goroutine runs between the two but the caller's, so cond must only read (project_poll_pure
-// flags one that moves a fake clock, sends or closes; Drive is the wait that acts). A cond that
+// goroutine runs between the two but the caller's, so cond must only read (one that
+// moves a fake clock, sends or closes is wrong; Drive is the wait that acts). A cond that
 // takes what it finds, a receive, holds once: the read after the idle reading that finds it ends
 // the wait. A world with a goroutine in the network poller (a listener, a connection) is never
 // Idle, so there Poll waits as a bare yield loop does.

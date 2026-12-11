@@ -88,7 +88,8 @@ type Declaration struct {
 	// Teams are the teams this machine installs (or removes): never one served elsewhere.
 	Teams []Team
 	// Served are the teams declared served on another machine (served_by, Plan 00269 D2): this
-	// machine installs nothing for them, and no LXC or Element entry may name one.
+	// machine installs nothing for them, no Element entry may name one, and an LXC entry that does
+	// is a Remote member.
 	Served  []ServedTeam
 	LXC     []LXCMember
 	Element []ElementTeam
@@ -115,6 +116,11 @@ type Team struct {
 	// Duties are the declared duty overrides by member handle, nil when the team declares none
 	// (PROPOSAL-seat-kinds.md); DutyOf is a member's duty.
 	Duties map[string]duty.Duty
+	// Policy is the declared policy (Plan 00003), the zero value when the team declares none.
+	Policy Policy
+	// Models are the model and effort each seat declares it runs, by member handle, nil when the
+	// team declares none (Plan 00003 Task 2.1).
+	Models map[string]SeatModel
 	Trust  proto.Forge
 	// Colour is the colour override as stored hex (n3e-D4), empty when the team declares none.
 	Colour string
@@ -134,6 +140,10 @@ type ServedTeam struct {
 	ID    paths.TeamID
 	State State
 	Route string
+	// Coordinator and Duties are the team's, as a local entry declares them, so a seat of it
+	// here keeps the duty its own machine gave it; empty and nil when the entry declares none.
+	Coordinator string
+	Duties      map[string]duty.Duty
 }
 
 // LXCMember is one teamchat_lxc_members entry.
@@ -147,6 +157,9 @@ type LXCMember struct {
 	HumanText bool
 	Service   bool
 	State     State
+	// Remote is a member of a team served on another machine (served_by): the seat is adopted
+	// from its own record, never enrolled on a roster this machine does not run (issue 70).
+	Remote bool
 }
 
 // The Matrix clients a team may open in; an entry naming none is an Element team.
@@ -221,7 +234,7 @@ func FromValue(v proto.Value) (Declaration, error) {
 	if d.Teams, d.Served, err = readTeams(f, paths.HostVarTeams, d.Address); err != nil {
 		return Declaration{}, err
 	}
-	if d.LXC, err = readLXC(f, paths.HostVarLXCMembers, d.presentTeams()); err != nil {
+	if d.LXC, err = readLXC(f, paths.HostVarLXCMembers, d.presentTeams(), d.presentServed()); err != nil {
 		return Declaration{}, err
 	}
 	for i := range d.LXC {
@@ -243,6 +256,17 @@ func (d Declaration) presentTeams() map[string]bool {
 		}
 	}
 	return present
+}
+
+// presentServed is the teams declared present and served on another machine (served_by).
+func (d Declaration) presentServed() map[string]bool {
+	served := map[string]bool{}
+	for _, t := range d.Served {
+		if t.State == StatePresent {
+			served[t.ID.String()] = true
+		}
+	}
+	return served
 }
 
 // optList is k's list, empty when k is absent.
@@ -305,15 +329,16 @@ func claimID(item node, id string, ids map[string]bool) error {
 	return nil
 }
 
-// readServed reads an entry with served_by: team, state and the route, nothing else, since this
-// machine installs nothing for it (SPEC-seat-add S9).
+// readServed reads an entry with served_by: team, state and the route, and the optional
+// coordinator and duties its seats' copies carry, as a local entry declares them; nothing else,
+// since this machine installs nothing for it (SPEC-seat-add S9).
 func readServed(n node) (ServedTeam, error) {
 	for _, m := range n.v.Members() {
-		if m.Key != keyTeam && m.Key != keyState && m.Key != keyServedBy {
+		if !slices.Contains(servedKeys, m.Key) {
 			return ServedTeam{}, n.key(m.Key).fail("is an install field, which a team served elsewhere (served_by) does not take")
 		}
 	}
-	f, err := n.object([]string{keyTeam, keyState, keyServedBy})
+	f, err := n.object(servedKeys[:3], keyCoordinator, keyDuties)
 	if err != nil {
 		return ServedTeam{}, err
 	}
@@ -327,8 +352,24 @@ func readServed(n node) (ServedTeam, error) {
 	if s.Route, err = f.at(keyServedBy).checked(ValidRoute, "is not an ssh host alias: 1-64 of [A-Za-z0-9._-], not starting with -"); err != nil {
 		return ServedTeam{}, err
 	}
+	if f.has(keyCoordinator) {
+		if s.Coordinator, err = f.at(keyCoordinator).coordinator(); err != nil {
+			return ServedTeam{}, err
+		}
+	}
+	if f.has(keyDuties) {
+		if s.Duties, err = f.at(keyDuties).duties(); err != nil {
+			return ServedTeam{}, err
+		}
+	}
+	if err := checkDuties(s.Coordinator, s.Duties, f); err != nil {
+		return ServedTeam{}, err
+	}
 	return s, nil
 }
+
+// servedKeys are the keys an entry with served_by may carry.
+var servedKeys = []string{keyTeam, keyState, keyServedBy, keyCoordinator, keyDuties}
 
 // ValidRoute is a served_by value: one ssh host alias token that ssh can never read as an option.
 func ValidRoute(s string) bool {
@@ -346,7 +387,7 @@ func ValidRoute(s string) bool {
 
 var teamOptional = []string{
 	keyName, keyPurge, keyPort, keyServerName, keyDescription, keyNetworks, keyURL,
-	keyHumans, keyCoordinator, keyDuties, keyTrust, keyColour, keyCarriedFrom, keyConnectionsPerSource,
+	keyHumans, keyCoordinator, keyDuties, keyPolicy, keyModels, keyTrust, keyColour, keyCarriedFrom, keyConnectionsPerSource,
 }
 
 // readTeam reads one team entry (DR3).
@@ -426,6 +467,8 @@ func readValues(t *Team, f fields, address string) error {
 		{keyHumans, func(n node) error { t.Humans, err = n.humans(); return err }},
 		{keyCoordinator, func(n node) error { t.Coordinator, err = n.coordinator(); return err }},
 		{keyDuties, func(n node) error { t.Duties, err = n.duties(); return err }},
+		{keyPolicy, func(n node) error { t.Policy, err = n.policy(t.Humans); return err }},
+		{keyModels, func(n node) error { t.Models, err = n.models(); return err }},
 		{keyTrust, func(n node) error { t.Trust, err = n.trust(); return err }},
 		{keyColour, func(n node) error { t.Colour, err = n.colour(); return err }},
 		{keyConnectionsPerSource, func(n node) error { t.ConnectionsPerSource, err = connectionsPerSource(n); return err }},
@@ -442,6 +485,9 @@ func readValues(t *Team, f fields, address string) error {
 		}
 	}
 	if err := checkDuties(t.Coordinator, t.Duties, f); err != nil {
+		return err
+	}
+	if err := checkModels(*t, f); err != nil {
 		return err
 	}
 	if t.State != StatePresent {
@@ -510,7 +556,7 @@ func port(n node) (int, error) {
 var lxcOptional = []string{keySite, keyHumanText, keyService, keyState}
 
 // readLXC reads the LXC entries (DR4); each names a present team.
-func readLXC(f fields, key string, present map[string]bool) ([]LXCMember, error) {
+func readLXC(f fields, key string, present, served map[string]bool) ([]LXCMember, error) {
 	items, err := f.optList(key)
 	if err != nil {
 		return nil, err
@@ -518,7 +564,7 @@ func readLXC(f fields, key string, present map[string]bool) ([]LXCMember, error)
 	out := make([]LXCMember, 0, len(items))
 	seen := map[string]bool{}
 	for _, item := range items {
-		m, err := readLXCMember(item, present)
+		m, err := readLXCMember(item, present, served)
 		if err != nil {
 			return nil, err
 		}
@@ -532,7 +578,7 @@ func readLXC(f fields, key string, present map[string]bool) ([]LXCMember, error)
 	return out, nil
 }
 
-func readLXCMember(n node, present map[string]bool) (LXCMember, error) {
+func readLXCMember(n node, present, served map[string]bool) (LXCMember, error) {
 	f, err := n.object([]string{keyTeam, keyContainer, keyUser, keyCheckout, keySeat}, lxcOptional...)
 	if err != nil {
 		return LXCMember{}, err
@@ -541,7 +587,8 @@ func readLXCMember(n node, present map[string]bool) (LXCMember, error) {
 	if m.Team, err = teamID(f.at(keyTeam)); err != nil {
 		return LXCMember{}, err
 	}
-	if !present[m.Team.String()] {
+	m.Remote = !present[m.Team.String()] && served[m.Team.String()]
+	if !present[m.Team.String()] && !m.Remote {
 		return LXCMember{}, f.at(keyTeam).fail("is not a team declared present")
 	}
 	if m.Container, err = f.at(keyContainer).checked(validContainer, "is not a container name"); err != nil {
@@ -631,6 +678,11 @@ func readElement(f fields, present map[string]bool) ([]ElementTeam, error) {
 	return out, checkLookSources(items, out)
 }
 
+// DefaultLightningDiagnostics is what a Lightning team's missing lightning_diagnostics means: on.
+// The reader and any play that deploys the declaration take it from here, so one entry has one
+// meaning. An Element team has no diagnostics (the key is refused there).
+func DefaultLightningDiagnostics() bool { return true }
+
 // elementSettings reads an entry's client and Lightning keys; each Lightning key is only for a
 // team whose client is Lightning.
 func elementSettings(ef fields, id paths.TeamID) (ElementTeam, error) {
@@ -643,7 +695,7 @@ func elementSettings(ef fields, id paths.TeamID) (ElementTeam, error) {
 		return e, ef.at(keyClient).fail("must be " + ClientElement + " or " + ClientLightning)
 	}
 	e.Client = client
-	if e.LightningDiagnostics, err = ef.optBool(keyLightningDiagnostics, false); err != nil {
+	if e.LightningDiagnostics, err = ef.optBool(keyLightningDiagnostics, client == ClientLightning && DefaultLightningDiagnostics()); err != nil {
 		return e, err
 	}
 	if e.LightningDiagnostics && client != ClientLightning {

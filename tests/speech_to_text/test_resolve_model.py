@@ -1,4 +1,4 @@
-"""wsi-resolve-model: what the `auto` model means, and the distil-large-v3.5 name (Plan 00148 Task 7.4).
+"""_wsi-resolve-model: what the `auto` model means, and the distil-large-v3.5 name (Plan 00148 Task 7.4).
 
 `auto` on a machine with a CUDA device picks distil-large-v3.5 for English and
 large-v3-turbo for any other language; without one it keeps the old per-mode defaults
@@ -23,7 +23,7 @@ import unittest
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 _BIN = pathlib.Path(os.environ.get("STT_TEST_BIN", _REPO_ROOT / "files" / "home" / ".local" / "bin"))
-_RESOLVER = _BIN / "wsi-resolve-model"
+_RESOLVER = _BIN / "_wsi-resolve-model"
 
 _STUB_CTRANSLATE2 = '''
 import os
@@ -431,7 +431,7 @@ class FitTest(ResolverRun):
 
 
 class SizesHaveOneHomeTest(ResolverRun):
-    """Plan 00234: a model's size lives only in wsi-resolve-model's SIZE_MB. The panel
+    """Plan 00234: a model's size lives only in _wsi-resolve-model's SIZE_MB. The panel
     keeps no sizes of its own, and the docs' model tables show SIZE_MB's figures."""
 
     _EXTENSION = _REPO_ROOT / "extensions" / "speech-to-text@fedora-desktop"
@@ -454,7 +454,7 @@ class SizesHaveOneHomeTest(ResolverRun):
             self.assertTrue(path.is_file(), f"{path.name} is not a regular file")
             found = self._SIZE_STRING.search(path.read_text())
             self.assertIsNone(found, f"{path.name} keeps a model size ({found and found[0]}); "
-                                     "sizes live in wsi-resolve-model's SIZE_MB")
+                                     "sizes live in _wsi-resolve-model's SIZE_MB")
 
     def test_the_docs_tables_show_the_resolvers_sizes(self):
         text = self._DOCS.read_text()

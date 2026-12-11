@@ -20,7 +20,8 @@ type Exit struct {
 }
 
 // Foregrounder runs a child in the terminal's foreground and waits for it: the container a
-// launch starts (`podman run -it`), whose exit status the launcher reads.
+// launch starts (an interactive container run, as `docker run -it`), whose exit status the
+// launcher reads.
 type Foregrounder interface {
 	Foreground(c Cmd) (Exit, error)
 }
@@ -39,7 +40,7 @@ type Foregrounder interface {
 // Go hands a signal to every channel registered for it, so a SignalContext live around
 // Foreground also sees the SIGINT this process outlives, and its context ends. A caller that
 // reports the child's status must read it from Exit, not from that context's cause, which
-// would make a Ctrl-C the child handled exit 130. With `podman run -it` a raw-mode terminal
+// would make a Ctrl-C the child handled exit 130. With `docker run -it` a raw-mode terminal
 // turns Ctrl-C into a byte, so no SIGINT is sent at all.
 func (OS) Foreground(c Cmd) (Exit, error) {
 	if err := errors.Join(c.check(), c.checkSecrets(), c.refuseFeed()); err != nil {

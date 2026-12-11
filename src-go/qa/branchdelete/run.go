@@ -14,7 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootargs"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootpath"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/stdinread"
+	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
 )
 
 // ExitCode is the status branch-delete-list exits with.

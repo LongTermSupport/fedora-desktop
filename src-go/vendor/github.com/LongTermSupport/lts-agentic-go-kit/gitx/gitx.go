@@ -21,13 +21,36 @@ type Git struct {
 	runner execx.Runner
 	// localRemotes lets a test's repositories reach each other by path; New never sets it.
 	localRemotes bool
-	// trustedFile is the host's trusted-remotes list; "" is TrustedRemotesFile.
+	// trustedFile is the host's trusted-remotes list; "" is no list, an empty one.
 	trustedFile string
+	// own is the repositories (org/name) the host's logins reach over ssh with no list.
+	own []string
 }
 
-// New returns a Git over the given Runner.
-func New(r execx.Runner) *Git {
-	return &Git{runner: r}
+// Option configures a Git made by New.
+type Option func(*Git)
+
+// OwnRepositories names the caller's own repositories, each org/name, whose ssh remote on
+// github.com or on a host that starts with github.com- (one ssh-config convention for a
+// per-account alias, github.com-<alias>) is trusted with no trusted-remotes list.
+func OwnRepositories(repos ...string) Option {
+	return func(g *Git) { g.own = repos }
+}
+
+// TrustedRemotes sets the file holding the host's trusted-remotes list, one remote per line. A
+// missing file is an empty list.
+func TrustedRemotes(path string) Option {
+	return func(g *Git) { g.trustedFile = path }
+}
+
+// New returns a Git over the given Runner. With no TrustedRemotes option no list is read and the
+// host's logins reach only the OwnRepositories.
+func New(r execx.Runner, opts ...Option) *Git {
+	g := &Git{runner: r}
+	for _, opt := range opts {
+		opt(g)
+	}
+	return g
 }
 
 // refused reports whether err is git running and exiting non-zero, as opposed to git

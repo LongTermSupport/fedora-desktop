@@ -1,7 +1,7 @@
 /**
  * The panel's warning that no Claude token has allowance left (Plan 00208 Phase 4).
  *
- * With "Use the token with the most allowance left" on, wsi-claude-token writes this file
+ * With "Use the token with the most allowance left" on, _wsi-claude-token writes this file
  * in ~/.local/share/speech-to-text when every token is out (a heading, then a token's state
  * a line) and removes it when a token has room again. While it is there the panel shows a
  * warning icon and a menu item saying what the file says; clicking the item removes the

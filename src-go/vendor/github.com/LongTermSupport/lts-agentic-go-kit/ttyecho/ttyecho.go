@@ -9,10 +9,10 @@
 // waits settleTime once the hold is taken, for keys still on their way, then discards what is
 // waiting in the input (tcflush) and runs, so it starts on no key typed just before it drew. A
 // key pressed after that wait and before the screen draws (the screen's own start, some 40 ms
-// for gum) still reaches it: the screen reads its input from its first moment. internal/ui decides which screens (ui.Drain): the screen
+// for gum) still reaches it: the screen reads its input from its first moment. The ui package decides which screens (ui.Drain): the screen
 // after one the person left (Esc, Ctrl-C, a No), since a key typed just after Esc would act on a
-// screen not yet seen, and every screen of a destructive flow (a team taken down or deleted, a
-// backup restored over it, a session ended). Every other screen keeps the keys typed ahead.
+// screen not yet seen, and every screen of a destructive flow (something taken down or deleted, a
+// backup restored over it). Every other screen keeps the keys typed ahead.
 //
 // The hold is taken when the first screen runs (an EchoHeld child: ui marks every fzf, gum and
 // tput it runs), so a run that shows no screen (a listing piped to a pager, a job in the

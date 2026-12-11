@@ -1,7 +1,0 @@
-[Unit]
-Description=Say that the Lightning instance in %i was stopped
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/notify-send --urgency=critical --app-name=Lightning "Lightning was stopped" "Its Flatpak scope %i failed, as a kill at its memory cap fails it. Reopen it from its team launcher. Why: journalctl --user -u %i --no-pager"
-InaccessiblePaths=<D 4.2's six v1 paths, each with its "-">

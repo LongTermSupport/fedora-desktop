@@ -71,7 +71,7 @@ check "the AGENT-BUS block is there" "yes" "$(yes_no grep -q '^# <<< AGENT-BUS' 
 check "every image path was redirected" "0" "$(grep -c '/opt/claude-yolo/optional\|/usr/local/bin/pingbus\|/run/ccy/membership\|/tmp/pingbus-home' "$step")"
 # The tail's one exec hands the session's command to ccy-start-claude; a second would be a path
 # that skips it.
-check "the tail ends in the exec of ccy-start-claude" 'exec /usr/local/bin/ccy-start-claude "$@"' \
+check "the tail ends in the exec of ccy-start-claude" 'exec /usr/local/bin/_ccy-start-claude "$@"' \
     "$(grep '^ *exec ' "$step")"
 
 # A function named exec takes precedence over the builtin, so the tail's exec prints what the
@@ -145,7 +145,7 @@ step_with() {
 }
 
 mkdir -p "$work/home"
-START="/usr/local/bin/ccy-start-claude|claude"
+START="/usr/local/bin/_ccy-start-claude|claude"
 PLAIN_ENV="membership=off;teamchat=unset;home=unset;teams=unset;link=none"
 export PINGBUS_MEMBERSHIP=off
 env_files "" ""

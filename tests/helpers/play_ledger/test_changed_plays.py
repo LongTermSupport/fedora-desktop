@@ -1000,7 +1000,7 @@ class TestRealPlayInputs(unittest.TestCase):
     AGENT_BUS = "playbooks/imports/play-agent-bus.yml"
     NETWORK = "playbooks/imports/optional/common/play-network-tools.yml"
     SPEECH = "playbooks/imports/optional/common/play-speech-to-text.yml"
-    WSI = ["files/home/.local/bin/wsi-stream", "files/home/.local/bin/wsi-stream-server"]
+    WSI = ["files/home/.local/bin/wsi-stream", "files/home/.local/bin/_wsi-stream-server"]
     REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
     def _states(self, changed: list[str]) -> dict[str, str]:

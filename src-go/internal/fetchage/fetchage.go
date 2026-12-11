@@ -1,4 +1,4 @@
-// Package fetchage is the git-fetch-age command (Plan 00183, #52): the mark the shell prompt
+// Package fetchage is the _git-fetch-age command (Plan 00183, #52): the mark the shell prompt
 // (files/var/local/ps1-prompt) shows beside the directory when the tracking refs the git
 // status compares against may be stale. The ahead/behind counts are only as fresh as the last
 // fetch, so a clean, up-to-date marker over an old fetch is a lie; the mark makes it visible.
@@ -21,7 +21,7 @@
 //   - A9 a malformed .git file, a gitdir that is not there or a git dir with no config is an
 //     error, never a quiet "fresh".
 //   - A10 the mark and its newline are the whole of stdout.
-//   - A11 an error is one "git-fetch-age: " line on stderr, exit 1, nothing on stdout.
+//   - A11 an error is one "_git-fetch-age: " line on stderr, exit 1, nothing on stdout.
 //   - A12 --help or -h prints the usage on stdout (exit 0); any other argument is a usage error
 //     (exit 64).
 //   - A13 a mark that could not be written is exit 1.
@@ -222,7 +222,7 @@ type App struct {
 }
 
 // usage is the answer to --help, the one argument the command takes.
-const usage = "usage: git-fetch-age\n\n" +
+const usage = "usage: _git-fetch-age\n\n" +
 	"Prints the prompt's mark for the checkout in the working directory when its last fetch is\n" +
 	"old enough that the ahead/behind counts may be stale, and nothing otherwise. It reads a few\n" +
 	"files under the git directory and never fetches.\n"
@@ -236,7 +236,7 @@ func (a App) Run(args []string) term.ExitCode {
 		return term.ExitOK
 	}
 	if len(args) > 0 {
-		return a.fail(term.ExitUsage, "takes no arguments; usage: git-fetch-age")
+		return a.fail(term.ExitUsage, "takes no arguments; usage: _git-fetch-age")
 	}
 	mark, err := Mark(a.Dir, a.Now)
 	if err != nil {
@@ -252,7 +252,7 @@ func (a App) Run(args []string) term.ExitCode {
 }
 
 func (a App) fail(code term.ExitCode, msg string) term.ExitCode {
-	if _, err := fmt.Fprintf(a.Stderr, "git-fetch-age: %s\n", msg); err != nil {
+	if _, err := fmt.Fprintf(a.Stderr, "_git-fetch-age: %s\n", msg); err != nil {
 		return term.ExitFailure
 	}
 	return code

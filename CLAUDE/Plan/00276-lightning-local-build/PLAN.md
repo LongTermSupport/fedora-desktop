@@ -83,7 +83,8 @@ its own tests.
    (see "Lightning open during a run" below):
    1. **export**: the build goes to the local repository (`flatpak-builder --export-only --repo=`) as one commit;
    2. **start check**, only when Lightning runs: the new build is started for 20 s, offscreen,
-      on a throwaway profile; a build that does not stay up stops the run with no window closed;
+      on a throwaway profile, then waited for until it has quit (up to 10 s; one still there is
+      sent TERM, then KILL); a build that does not stay up stops the run with no window closed;
    3. **close**, only when Lightning runs: each team's instance is closed and the teams
       recorded; when one cannot be closed the run FAILS, "IS BUILT BUT NOT INSTALLED", naming
       the step;
@@ -121,6 +122,44 @@ build cache stay.
 | running check         | `flatpak ps`                               | covers both installations; defers the install, never fails the run  |
 | overrides             | system file copied to user                 | same                                                                |
 | remove                | `--user` uninstall and remote-delete       | same, and checks the ref is gone                                    |
+
+## Two builds side by side: our fork and clean upstream main (issue #474)
+
+The owner's direction: keep using the fork, keep pulling upstream in, and reproduce a fault on a
+clean upstream build before raising anything upstream. So `deploy.bash` has two variants of the
+same build, each its own flatpak branch in the same user installation and the same local repo:
+
+| | `--variant lts` (default) | `--variant upstream` (`deploy-upstream.bash`) |
+|---|---|---|
+| source | `lts` of lightning-lts, or `--ref` | `refs/upstream/main` of the source mirror, no `--ref` |
+| branch | `lts-local` | `upstream-local` |
+| must contain | upstream main and the #111 fix | the #111 fix |
+| tag in lightning-lts | `installed/<date>-<n>`, signed, pushed | none (the commit is upstream's) |
+| running Lightning | smoke start, close, data copy, reopen | untouched: a second branch deploys into its own directory and an install does not write app data |
+| kept for rollback | last 3, `installed-builds.tsv` | last 3, `installed-builds-upstream.tsv` |
+
+Shared: the source mirror, the flatpak-builder state (a re-run with nothing changed builds
+nothing, per variant), the repo and its remote, the memory limit, the app data.
+
+Which one the team launchers start is flatpak's current branch for a bare `flatpak run <app id>`.
+Every deploy ends with lts-local current when both are installed (`llb_lts_current`, which calls
+nothing on a host with only lts-local), read back from `flatpak info --show-ref`, so installing
+upstream never moves the teams. `switch.bash lts|upstream` is the one step that does: it closes
+each team's instance, makes the branch current, reads that back, and opens each team again on
+the chosen build's repository commit, failing and switching nothing if an instance will not close.
+`rollback.bash` and `remove.bash` still act on lts-local only.
+
+**To reproduce a fault on clean upstream before raising it upstream:** `switch.bash upstream`,
+reproduce, `switch.bash lts`. An upstream issue or pull request says it was reproduced on
+`upstream-local` and which commit that was (`flatpak info --user org.lightning_matrix.Lightning//upstream-local`).
+
+**Not proven here (no flatpak in the container):** that `flatpak make-current` is what a bare
+`flatpak run` follows with two branches installed, and what installing the second branch does to
+the current one. The scripts read the resolved ref back and fail naming both branches if it is
+not the one asked for. The stub-based suite (`test_upstream_variant.py`) proves the sequence and
+the refusals; the host proof is a run of `deploy-upstream.bash` (the entry to queue once the
+laptop's host agent has the coordinator's go for a full build), then `switch.bash upstream` and
+`switch.bash lts`.
 
 ## The build's memory limit (issue #463)
 
@@ -350,6 +389,31 @@ made for the test, and a flatpak stub that plays the repository by its object an
   red); one it cannot close fails the run, naming the step, on its output and in meta-deploy's
   owner steps. `test_install_deferred.py` and `test_build_cycle.py` changed first and seen red
   (the old pass), then green.
+- [x] ✅ **Task 3.15**: Issue #543, Defence Before Fix: semgrep rule `deploy-defers-and-passes` (CLAUDE/QA.md) flags a plan
+  script line that leaves work to the next run on a passing run; fixture red on the old wording, no other instance in the repository.
+- [x] ✅ **Task 3.16**: Issue #474: `--variant upstream` / `deploy-upstream.bash` builds clean upstream main as
+  `upstream-local` beside `lts-local`; `switch.bash lts|upstream` moves the teams; `test_upstream_variant.py`
+  (11 cases, all red on the earlier include, then green). Host proof is still to run (above).
+- [x] ✅ **Task 3.17**: Issue #542: `teamchat-lightning skew --commit C` reports each running team instance CURRENT or SKEW
+  against the installed repository commit (L29, read only); `restart --record F --commit C` closes and opens again only
+  the skewed ones (L30); `restart.bash [--check]` is the owner's command, and the deploy reports skew after an install
+  (a warning and an owner step, never a restart: an unsent message in an encrypted room is lost by one). Go tests
+  through the fakes written with the code; not run here (no Go in the container), CI is the gate.
+- [x] ✅ **Task 3.18**: Issue #593 proof: `start-check.bash` runs only the start check on the installed build's cached
+  build, on its throwaway profile, with a team's Lightning open: it never closes, signals or opens a team instance and
+  installs nothing (`test_install_deferred.py`, five cases). Queued after the deploy entry; acceptance stays the issue's:
+  no "outlived it" line.
+- [x] ✅ **Task 3.19**: Issue #593, second fix (host run, F44 0e55b7088: the proof failed). `timeout` signals the
+  flatpak client, which does not pass the signal into the sandbox, so waiting for the Lightning to quit (Task 3.14)
+  could not work, and each look read every process's environ (1.15 s for ~1,220 processes), so the "10 s" wait was
+  67 s. Class "a stop signal sent to a wrapper that does not forward it into the sandbox": rule
+  `bounded-launch-not-awaited` now flags any `timeout` around `flatpak` (its wait-after exemption was the wrong
+  cure), red on a fixture case that waits; no other instance in the repository. The start check runs the client in
+  the background, waits `llbSmokeSeconds` itself, stops the sandboxed Lightning directly (`llb_smoke_reap ...
+  expected`, no warning for the normal stop) and then the client; `llb_smoke_left` reads a process's environ only
+  when its comm is `lightning-matri*`. `test_install_deferred.py` changed first (client stays up, comm files),
+  18/18; `test_build_cycle.py` 22/22 with `LLB_SMOKE_SECONDS=1`. Host proof is a new start-check run: no
+  "outlived it" line.
 - [x] ✅ **Task 3.10**: Issue #543 review: a reopen counts only once each team runs again on
   the installed repository commit (`reopen --commit`, L26, Go tests first and seen red; the
   build-cycle test pins the `--commit` the include passes). The start check takes timeout's
@@ -385,6 +449,16 @@ made for the test, and a flatpak stub that plays the repository by its object an
   fixed ccy-teams' client launch and open's `gio launch`.
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the
   kept builds; `rollback.bash` then lists them on the host.
+
+- [x] ✅ **Task 3.14**: Issue #593: the start check did not wait for its Lightning to quit, so
+  a passing run could print "a Lightning of the start check outlived it" and kill it. Class
+  "a check bounds a sandboxed launcher with timeout and carries on without waiting for the
+  program to be gone": semgrep rule `bounded-launch-not-awaited` (`.semgrep/bash-conventions.yml`,
+  fixture beside it; CLAUDE/QA.md), red on this one call and nowhere else in the repository. The
+  start check now waits (`llb_smoke_wait_gone`, up to `llbSmokeGraceSteps` looks) before the reap,
+  which stays as the backstop. `test_install_deferred.py` changed first and seen red (the
+  "outlived" line and a kill), then green (14/14). The laptop run that must print no such
+  line is queued in `meta-deploy.list`.
 
 ### Phase 2: Host
 

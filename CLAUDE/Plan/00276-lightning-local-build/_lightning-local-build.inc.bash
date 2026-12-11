@@ -17,7 +17,13 @@
 # the repository is pruned to the last three installs, which rollback.bash lists and installs.
 
 readonly llbAppId="org.lightning_matrix.Lightning"
-readonly llbBranch="lts-local"
+# Two builds, each its own flatpak branch beside the other (issue #474): the variant lts is our
+# fork's lts (upstream main plus our commits) on lts-local, the variant upstream is clean
+# upstream main on upstream-local. llb_set_variant picks one; llbBranch and llbLedger follow it.
+readonly llbLtsBranch="lts-local"
+readonly llbUpstreamBranch="upstream-local"
+llbVariant="lts"
+llbBranch="${llbLtsBranch}"
 readonly llbRemote="lightning-local"
 readonly llbBuilderId="org.flatpak.Builder"
 readonly llbFlathubName="flathub"
@@ -33,6 +39,8 @@ llbFixSha="4189a7b32ba35e99047eaa9784f30001f1f92381"
 readonly llbLtsSlug="LongTermSupport/lightning-lts"
 readonly llbCheckoutSlug="LongTermSupport/fedora-desktop"
 readonly llbDefaultRef="lts"
+# Clean upstream main, as the source mirror holds it (llb_fetch_source).
+readonly llbUpstreamRef="refs/upstream/main"
 readonly llbManifestName="org.lightning_matrix.Lightning.yaml"
 # The manifest names its crate list by this file name, beside the manifest.
 readonly llbCrateListName="cargo-sources.json"
@@ -47,14 +55,17 @@ readonly llbBuildDir="${llbWorkDir}/build-dir"
 readonly llbRepoDir="${llbWorkDir}/repo"
 # The installed builds kept in llbRepoDir, oldest first: date, lightning commit, repository
 # commit, tag. Rewritten after each prune to the ones still in the repository.
-readonly llbLedger="${llbWorkDir}/installed-builds.tsv"
+readonly llbLedgerLts="${llbWorkDir}/installed-builds.tsv"
+readonly llbLedgerUpstream="${llbWorkDir}/installed-builds-upstream.tsv"
+llbLedger="${llbLedgerLts}"
 # The teams whose Lightning a run closed for an install, each with its launcher, until they are
 # opened again (teamchat-lightning close and reopen).
 readonly llbClosedRecord="${llbWorkDir}/closed-lightning-teams.tsv"
 # The smoke start's throwaway profile, a folder under the app's data (the sandbox sees it at
 # the same path), and how long the new build must stay up there before any window is closed.
 readonly llbSmokeName="smoke-start-profile"
-readonly llbSmokeSeconds=20
+# LLB_SMOKE_SECONDS shortens the wait for the plan's own tests, which run the real legs.
+readonly llbSmokeSeconds="${LLB_SMOKE_SECONDS:-20}"
 # Lightning's own log of the smoke start (--log-file), and the lines in it that fail the check:
 # a QML file that did not load or threw.
 readonly llbSmokeLogName="smoke-start.log"
@@ -64,6 +75,9 @@ llbSmokeLog=""
 # KILL, each followed by up to llbSmokeReapSteps looks 0.2 s apart. llbProc is where processes
 # are read.
 llbSmokeReapSteps=25
+# The start check's flatpak client is given up to llbSmokeGraceSteps looks 0.2 s apart to end
+# once its Lightning has been stopped, before it is sent TERM itself.
+llbSmokeGraceSteps=50
 llbProc="/proc"
 readonly llbKeepBuilds=3
 readonly llbChecker="${PLAN_SCRIPT_DIR}/_lightning-local-build-manifest-check.py"
@@ -106,6 +120,33 @@ llbBuildMemoryMax=""
 llbInstalledIsBuilt=0
 llbReopenRan=0
 llbInstallState=""
+
+# llb_set_variant <lts|upstream> [ref]: which build this run makes. lts takes the ref given or
+# the tip of lts; upstream is always clean upstream main and takes no ref.
+llb_set_variant() {
+    case "$1" in
+        lts)
+            llbVariant="lts"
+            llbBranch="${llbLtsBranch}"
+            llbLedger="${llbLedgerLts}"
+            llbRef="${2:-${llbDefaultRef}}"
+            ;;
+        upstream)
+            if [[ -n "${2:-}" ]]; then
+                llb_fail "[FAIL] --ref and --variant upstream together: the upstream variant is always upstream main"
+                return 1
+            fi
+            llbVariant="upstream"
+            llbBranch="${llbUpstreamBranch}"
+            llbLedger="${llbLedgerUpstream}"
+            llbRef="${llbUpstreamRef}"
+            ;;
+        *)
+            llb_fail "[FAIL] --variant '$1': it is lts or upstream"
+            return 1
+            ;;
+    esac
+}
 
 # The run report is the payload of a plan script (R13): progress to stdout, failures to stderr.
 llb_say() {
@@ -290,12 +331,81 @@ llb_fetch_source() {
 }
 
 # Nothing is merged here: the ref must already hold upstream main, and the #111 fix.
-llb_verify_commit() {
-    local subject
-    if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${llbUpstreamSha}" "${llbSha}"; then
-        llb_fail "[FAIL] ${llbLtsSlug} ${llbRef} (${llbSha}) does not contain the latest upstream main ${llbUpstreamSha}." \
+# The upstream gate of the lts variant. lts must hold the floor its own docs/last-resync.txt
+# records (the lines upstream_sha=<40 hex> and upstream_date=<ISO 8601 with offset>, written in
+# the commit that moves lts), and that floor may
+# not be more than three days older than live upstream main; live main being ahead of the floor is
+# a warning, never a stop. A marker that is missing, unreadable or names no sha or no date stops
+# the run: the gate fails closed.
+llb_marker_value() {
+    local key="$1" line
+    while IFS= read -r line; do
+        if [[ "${line}" == "${key}="* ]]; then
+            printf '%s\n' "${line#"${key}="}"
+            return 0
+        fi
+    done <<<"$2"
+}
+
+llb_verify_floor() {
+    local marker="docs/last-resync.txt" text floor floorDate floorEpoch floorCommitEpoch floorAuthorEpoch mainEpoch behind
+    if ! text="$(git -C "${llbSrcGit}" show "${llbSha}:${marker}" 2>&1)"; then
+        llb_fail "[FAIL] ${llbLtsSlug} ${llbRef} (${llbSha}) has no readable ${marker}: ${text}" \
+            "       Nothing is built: the Lightning seat writes it (upstream sha and date) in the commit that moves lts."
+        return 1
+    fi
+    floor="$(llb_marker_value upstream_sha "${text}")"
+    floorDate="$(llb_marker_value upstream_date "${text}")"
+    if [[ ! "${floor}" =~ ^[0-9a-f]{40}$ ]]; then
+        llb_fail "[FAIL] ${marker} at ${llbSha} has no upstream_sha=<40 hex digits> line; nothing is built."
+        return 1
+    fi
+    if [[ ! "${floorDate}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$ ]] ||
+        ! floorEpoch="$(date -u -d "${floorDate}" +%s 2>/dev/null)"; then
+        llb_fail "[FAIL] ${marker} at ${llbSha} has no upstream_date=<ISO 8601 commit date with offset> line; nothing is built."
+        return 1
+    fi
+    if ! git -C "${llbSrcGit}" cat-file -e "${floor}^{commit}" 2>/dev/null; then
+        llb_fail "[FAIL] the floor ${floor} in ${marker} is not a commit of the ${llbLtsSlug} mirror; nothing is built."
+        return 1
+    fi
+    if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${floor}" "${llbSha}"; then
+        llb_fail "[FAIL] ${llbLtsSlug} ${llbRef} (${llbSha}) does not contain the floor ${floor} (${marker})." \
             "       Nothing is built: the Lightning seat merges upstream main into lts in ${llbLtsSlug}, then this runs again."
         return 1
+    fi
+    if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${floor}" "${llbUpstreamSha}"; then
+        llb_fail "[FAIL] the floor ${floor} in ${marker} is not a commit of upstream main ${llbUpstreamSha}; nothing is built."
+        return 1
+    fi
+    if ! floorCommitEpoch="$(git -C "${llbSrcGit}" log -1 --format=%ct "${floor}")" ||
+        ! floorAuthorEpoch="$(git -C "${llbSrcGit}" log -1 --format=%at "${floor}")" ||
+        ! mainEpoch="$(git -C "${llbSrcGit}" log -1 --format=%ct "${llbUpstreamSha}")"; then
+        llb_fail "[FAIL] git could not read the commit times of the floor ${floor} and upstream main in the ${llbLtsSlug} mirror; nothing is built."
+        return 1
+    fi
+    if [[ "${floorEpoch}" != "${floorCommitEpoch}" && "${floorEpoch}" != "${floorAuthorEpoch}" ]]; then
+        llb_fail "[FAIL] upstream_date ${floorDate} in ${marker} disagrees with the commit time of the floor ${floor}; nothing is built."
+        return 1
+    fi
+    if ((mainEpoch - floorCommitEpoch > 3 * 86400)); then
+        llb_fail "[FAIL] the floor ${floor} is more than 3 days older than live upstream main ${llbUpstreamSha}." \
+            "       Nothing is built: the Lightning seat merges upstream main into lts and moves the floor, then this runs again."
+        return 1
+    fi
+    if ! behind="$(git -C "${llbSrcGit}" rev-list --count "${llbUpstreamSha}" "^${llbSha}")"; then
+        llb_fail "[FAIL] git could not count the upstream main commits ${llbLtsSlug} lacks; nothing is built."
+        return 1
+    fi
+    if ((behind > 0)); then
+        llb_say "    [WARN] lts is ${behind} commits behind live upstream main (floor ${floor}); going on."
+    fi
+}
+
+llb_verify_commit() {
+    local subject
+    if [[ "${llbVariant}" == "lts" ]]; then
+        llb_verify_floor || return 1
     fi
     if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${llbFixSha}" "${llbSha}"; then
         llb_fail "[FAIL] ${llbSha} lacks the #111 fix ${llbFixSha}; it would freeze the same way"
@@ -541,6 +651,11 @@ llb_decide_install() {
         llb_say "    ${llbAppId}//${llbBranch} is already built from ${llbSha}"
         return 0
     fi
+    if [[ "${llbVariant}" == "upstream" ]]; then
+        llbInstallState="install"
+        llb_say "    ${llbSha:0:12} (clean upstream main) is not installed: it goes in beside ${llbLtsBranch}, and no running Lightning is closed"
+        return 0
+    fi
     running="$(flatpak ps --columns=application)" || return 1
     if llb_has_line "${running}" "${llbAppId}"; then
         llbInstallState="restart"
@@ -566,12 +681,18 @@ llb_decide_install() {
 # tag failed is tagged by the next run, which finds it current.
 llb_install_legs() {
     plan_deploy_leg "is ${llbSha:0:12} installed, and is Lightning running" llb_decide_install
+    if [[ "${llbVariant}" == "upstream" ]]; then
+        llb_install_upstream_legs
+        return 0
+    fi
     case "${llbInstallState}" in
         current)
             plan_deploy_leg "the installed build's repository commit" llb_read_repo_commit
             plan_deploy_leg "the installed build is tagged in ${llbLtsSlug}" llb_tag_if_untagged
             plan_deploy_leg "keep the last ${llbKeepBuilds} installed builds" llb_keep_builds
+            plan_deploy_leg "${llbLtsBranch} is the branch a bare flatpak run starts" llb_lts_current
             plan_deploy_leg "open again the Lightning teams an earlier run closed" llb_reopen_instances
+            plan_deploy_leg "no running team instance is on another build" llb_report_skew
             llb_say "" "==> LIGHTNING: ${llbSha:0:12} is the installed ${llbBranch} (user installation); nothing to install, no data copy taken"
             return 0
             ;;
@@ -590,9 +711,11 @@ llb_install_legs() {
     plan_deploy_leg "the build installed now is kept to roll back to" llb_record_previous
     plan_deploy_leg "install ${llbAppId}//${llbBranch} (user)" llb_install
     plan_deploy_leg "verify the installed commit" llb_verify
+    plan_deploy_leg "${llbLtsBranch} is the branch a bare flatpak run starts" llb_lts_current
     plan_deploy_leg "open again the Lightning teams closed for the install" llb_reopen_instances
     plan_deploy_leg "tag ${llbSha:0:12} installed in ${llbLtsSlug}" llb_tag_installed
     plan_deploy_leg "keep the last ${llbKeepBuilds} installed builds" llb_keep_builds
+    plan_deploy_leg "no running team instance is on another build" llb_report_skew
     llb_say "" "==> LIGHTNING ${llbSha:0:12} INSTALLED AS ${llbBranch} (user installation), tagged ${llbTag}" \
         "    run it:          flatpak run ${llbAppId}//${llbBranch}" \
         "    the Flathub one: flatpak run --system ${llbAppId}//stable" \
@@ -601,6 +724,62 @@ llb_install_legs() {
         "    data copy taken before this install: ${llbBackupDir:-none, there was no data yet}" \
         "    roll back to a kept build: CLAUDE/Plan/00276-lightning-local-build/rollback.bash" \
         "    remove it: CLAUDE/Plan/00276-lightning-local-build/remove.bash (through meta-deploy)"
+}
+
+# The upstream variant (issue #474): clean upstream main installed as upstream-local beside
+# lts-local. Nothing running is touched: a second branch deploys into its own directory, the app
+# data is not written by an install, so no instance is closed, no data copy is taken and no
+# smoke start is made, and nothing is tagged (the commit is upstream's). A bare flatpak run keeps
+# starting lts-local (llb_lts_current); switch.bash is the one way to move the teams over.
+llb_install_upstream_legs() {
+    llbTag="-"
+    if [[ "${llbInstallState}" == "current" ]]; then
+        plan_deploy_leg "the installed build's repository commit" llb_read_repo_commit
+        plan_deploy_leg "keep the last ${llbKeepBuilds} installed builds" llb_keep_builds
+        plan_deploy_leg "${llbLtsBranch} is the branch a bare flatpak run starts" llb_lts_current
+        llb_say "" "==> LIGHTNING: ${llbSha:0:12} is the installed ${llbBranch} (user installation); nothing to install"
+        return 0
+    fi
+    plan_deploy_leg "export the build to ${llbRepoDir}" llb_export
+    plan_deploy_leg "the overrides of the app reach ${llbBranch}" llb_sync_overrides
+    plan_deploy_leg "the build installed now is kept to roll back to" llb_record_previous
+    plan_deploy_leg "install ${llbAppId}//${llbBranch} (user)" llb_install
+    plan_deploy_leg "verify the installed commit" llb_verify
+    plan_deploy_leg "${llbLtsBranch} is the branch a bare flatpak run starts" llb_lts_current
+    plan_deploy_leg "keep the last ${llbKeepBuilds} installed builds" llb_keep_builds
+    llb_say "" "==> LIGHTNING ${llbSha:0:12} (clean upstream main) INSTALLED AS ${llbBranch} (user installation), beside ${llbLtsBranch}" \
+        "    run it once:     flatpak run --user ${llbAppId}//${llbBranch}   (quit a running Lightning first: both share ${llbDataDir})" \
+        "    move the teams:  CLAUDE/Plan/00276-lightning-local-build/switch.bash upstream   (and 'lts' to come back)" \
+        "    a bare 'flatpak run ${llbAppId}' (the team launchers) still starts ${llbLtsBranch}" \
+        "    reproduce a fault here before raising it upstream; kept builds: ${llbLedger}"
+}
+
+# llb_lts_current: with upstream-local installed too, lts-local stays the branch a bare flatpak
+# run starts, so a deploy never moves the teams to the other build; only switch.bash does.
+# Nothing is called when upstream-local is not installed.
+llb_lts_current() {
+    local refs
+    refs="$(llb_user_app_refs)" || return 1
+    if ! llb_has_line "${refs}" "${llbAppId}/$(uname -m)/${llbUpstreamBranch}"; then
+        return 0
+    fi
+    if ! llb_has_line "${refs}" "${llbAppId}/$(uname -m)/${llbLtsBranch}"; then
+        return 0
+    fi
+    llb_make_current "${llbLtsBranch}"
+}
+
+# llb_make_current <branch>: that branch is the one a bare flatpak run starts, read back from
+# flatpak, which names the ref a bare app id resolves to.
+llb_make_current() {
+    local ref
+    flatpak make-current --user "${llbAppId}" "$1" || return 1
+    ref="$(flatpak info --user --show-ref "${llbAppId}")" || return 1
+    if [[ "${ref}" != "app/${llbAppId}/$(uname -m)/$1" ]]; then
+        llb_fail "[FAIL] flatpak make-current ${llbAppId} $1 ran, and a bare '${llbAppId}' resolves to '${ref}'"
+        return 1
+    fi
+    llb_say "    a bare 'flatpak run ${llbAppId}' starts $1"
 }
 
 # llb_teamchat_lightning <verb> [args...]: teamchat-lightning built from this checkout, whose
@@ -618,48 +797,84 @@ llb_teamchat_lightning() {
 # install would run it, before it is installed) with its own XDG data, config and cache in a
 # throwaway folder under the app's data (so its single-instance lock and settings are its own;
 # the live profile and every team's instance are never touched), offscreen, for
-# llbSmokeSeconds. Still running at the end with no QML error in its log is a pass: timeout's 124,
-# or its 137 when the build did not quit within --kill-after of the TERM and was killed (a 137
-# before llbSmokeSeconds is a kill from elsewhere, the OOM killer). An exit before it, or a QML
-# error, is a failure, and the run stops with every open Lightning untouched. A start-check
-# Lightning the signal did not reach is stopped after it (llb_smoke_reap): it is offscreen, so
-# nobody could quit it, and teamchat-lightning close would refuse every later run over it.
+# llbSmokeSeconds. The flatpak client runs in the background and is not signalled: a signal sent
+# to it does not reach the sandbox, so the Lightning inside is stopped directly (llb_smoke_reap,
+# expected) once the time is up. Still running then, with no QML error in its log, is a pass; an
+# exit before it, or a QML error, is a failure, and the run stops with every open Lightning
+# untouched. A Lightning still there after that stop is reported and ended (llb_smoke_reap): it
+# is offscreen, so nobody could quit it, and teamchat-lightning close would refuse every later
+# run over it.
 # Lightning has no profile flag: its profile, and its single-instance lock,
 # are keyed on $XDG_DATA_HOME, so a start on the live root would hand off to the open window and
 # prove nothing, and a fresh root is a separate instance. The team launchers set the same
 # variables the same way (env inside the sandbox, which overrides flatpak's own).
 llb_smoke_start() {
-    local profile="${llbDataDir}/${llbSmokeName}" rc=0 lines=() started ended up=0
+    local profile="${llbDataDir}/${llbSmokeName}" rc=0 lines=() started client up=0
     llbSmokeLog="${llbWorkDir}/smoke-start-$(date '+%Y%m%d-%H%M%S').log"
     llb_smoke_reap "${profile}" || return 1
     rm -rf -- "${profile}" || return 1
     mkdir -p -- "${profile}/data" "${profile}/config" "${profile}/cache" || return 1
     started="$(llb_clock)" || return 1
-    timeout --signal=TERM --kill-after=10 "${llbSmokeSeconds}" \
-        flatpak run --user "${llbBuilderId}" --run --state-dir="${llbStateDir}" \
+    flatpak run --user "${llbBuilderId}" --run --state-dir="${llbStateDir}" \
         "${llbBuildDir}" "${llbManifestDir}/${llbManifestName}" \
         env "XDG_DATA_HOME=${profile}/data" "XDG_CONFIG_HOME=${profile}/config" \
         "XDG_CACHE_HOME=${profile}/cache" QT_QPA_PLATFORM=offscreen \
         lightning-matrix --log-file "${profile}/cache/${llbSmokeLogName}" \
-        >"${llbSmokeLog}" 2>&1 || rc=$?
-    ended="$(llb_clock)" || return 1
+        >"${llbSmokeLog}" 2>&1 &
+    client=$!
+    if llb_smoke_client_up "${client}" "${started}"; then
+        up=1
+        if ! llb_smoke_reap "${profile}" expected "${client}"; then
+            llb_smoke_client_end "${client}"
+            return 1
+        fi
+        llb_smoke_client_end "${client}"
+    fi
+    wait "${client}" || rc=$?
     llb_smoke_reap "${profile}" || return 1
     if [[ -e "${profile}/cache/${llbSmokeLogName}" ]]; then
         cat -- "${profile}/cache/${llbSmokeLogName}" >>"${llbSmokeLog}" || return 1
     fi
     rm -rf -- "${profile}" || return 1
     mapfile -t lines <"${llbSmokeLog}"
-    if [[ "${rc}" -eq 124 ]] || { [[ "${rc}" -eq 137 ]] && ((ended - started >= llbSmokeSeconds * 1000000)); }; then
-        up=1
-    fi
     if [[ "${up}" != "1" ]] || grep -Eq -- "${llbSmokeErrors}" "${llbSmokeLog}"; then
-        llb_fail "[FAIL] the new build ${llbSha:0:12} did not stay up ${llbSmokeSeconds} s cleanly (exit ${rc}, 124 or" \
-            "       a 137 after ${llbSmokeSeconds} s is still up; or a QML error in its log); no window was closed and nothing was installed." \
+        llb_fail "[FAIL] the new build ${llbSha:0:12} did not stay up ${llbSmokeSeconds} s cleanly (exit ${rc}" \
+            "       before the time was up, or a QML error in its log); no window was closed and nothing was installed." \
             "       The last lines of ${llbSmokeLog}:"
         llb_last_lines 40 "${lines[@]}"
         return 1
     fi
     llb_say "    the new build stayed up ${llbSmokeSeconds} s on a throwaway profile"
+}
+
+# llb_start_check_find: the build the start check runs, found without a build: the installed
+# lts-local's lightning commit (llbSha) and the cached build dir and manifest the last deploy left
+# for it. A cache of another commit, or none, stops the check with the step that makes one.
+llb_start_check_find() {
+    local ref location
+    ref="${llbAppId}/$(uname -m)/${llbBranch}"
+    if ! llb_has_line "$(llb_user_app_refs)" "${ref}"; then
+        llb_fail "[FAIL] ${ref} is not installed (user): run the 00276 deploy first, there is nothing to start-check"
+        return 1
+    fi
+    location="$(flatpak info --user --show-location "${llbAppId}//${llbBranch}")" || return 1
+    llbSha="$("${llbChecker}" lightning-commit "${location}/files/manifest.json")" || return 1
+    llbManifestDir="${llbWorkDir}/manifest-${llbSha}"
+    if [[ ! -e "${llbManifestDir}/${llbManifestName}" ]] || [[ ! -e "${llbBuildDir}/files/manifest.json" ]] \
+        || ! grep -Fq -- "\"${llbSha}\"" "${llbBuildDir}/files/manifest.json"; then
+        llb_fail "[FAIL] the build cache under ${llbWorkDir} is not the installed ${llbSha:0:12}:" \
+            "       run the 00276 deploy (it builds, or finds the build cached) and then this again"
+        return 1
+    fi
+    llb_say "    start check of the installed ${llbSha:0:12}, from its cached build"
+}
+
+# llb_start_check_legs: only the start check (llb_smoke_start) of the installed build, on its
+# throwaway profile. It never closes, signals or opens a team instance and installs nothing, so
+# it is safe with Lightning open (issue #593).
+llb_start_check_legs() {
+    plan_deploy_leg "the installed build and its cached build" llb_start_check_find
+    plan_deploy_leg "the installed build starts, on a throwaway profile, and leaves nothing running" llb_smoke_start
 }
 
 # llb_clock: microseconds since the epoch (EPOCHREALTIME without its locale's decimal mark).
@@ -675,10 +890,15 @@ llb_kill() {
 # llb_smoke_left <profile>: the pid of each process of this user still running with the start
 # check's XDG_DATA_HOME, one per line. Another user's process (environ unreadable) is not one.
 llb_smoke_left() {
-    local dir held
+    local dir held comm
     for dir in "${llbProc}"/[0-9]*; do
         if [[ ! "${dir##*/}" =~ ^[0-9]+$ ]]; then
             continue
+        fi
+        # comm is a few bytes: only a Lightning's environment is read, not every process's (a
+        # look at all of them took 1.15 s on a desktop with 1,220, and the wait was 50 looks).
+        if ! read -r comm 2>/dev/null <"${dir}/comm" || [[ "${comm}" != lightning-matri* ]]; then
+            continue # not a Lightning, or ended since the listing
         fi
         held=0
         llb_smoke_holds "${dir##*/}" "$1" || held=$?
@@ -707,9 +927,40 @@ llb_smoke_holds() {
     return 2
 }
 
-# llb_smoke_reap <profile>: no process of the start check left running: each is sent TERM, then
-# KILL (it holds only the throwaway profile), and one still there after both fails the run by
-# pid, before any window is closed. Each pid's environment is read again just before its signal,
+# llb_smoke_client_up <pid> <started>: 0 when the flatpak client is still running llbSmokeSeconds
+# after started (the build stayed up), 1 when it ended before.
+llb_smoke_client_up() {
+    local now
+    while kill -0 "$1" 2>/dev/null; do
+        now="$(llb_clock)" || return 1
+        if ((now - $2 >= llbSmokeSeconds * 1000000)); then
+            return 0
+        fi
+        sleep 0.2
+    done
+    return 1
+}
+
+# llb_smoke_client_end <pid>: the flatpak client ends by itself once its sandbox is empty; one
+# still there after llbSmokeGraceSteps looks is the client's own process, ended with TERM.
+llb_smoke_client_end() {
+    local step
+    for ((step = 0; step < llbSmokeGraceSteps; step++)); do
+        if ! kill -0 "$1" 2>/dev/null; then
+            return 0
+        fi
+        sleep 0.2
+    done
+    if kill -0 "$1" 2>/dev/null; then
+        kill -s TERM -- "$1"
+    fi
+}
+
+# llb_smoke_reap <profile> [expected [client]]: no process of the start check left running: each is sent
+# TERM, then KILL (it holds only the throwaway profile), and one still there after both fails the
+# run by pid, before any window is closed. With "expected" the first signal is the normal end of
+# the check, so it warns of nothing; a process still there after it is warned of as always. The
+# flatpak client's pid, when given, ends a wait early: the client ends once its sandbox is empty. Each pid's environment is read again just before its signal,
 # so a pid the kernel gave to another process since the last look (a team's window) is skipped.
 llb_smoke_reap() {
     local left sig pid step held
@@ -718,7 +969,9 @@ llb_smoke_reap() {
         if [[ -z "${left}" ]]; then
             return 0
         fi
-        llb_fail "[WARN] a Lightning of the start check outlived it (pid ${left//$'\n'/, pid }): sending ${sig}"
+        if [[ "${2:-}" != "expected" || "${sig}" == "KILL" ]]; then
+            llb_fail "[WARN] a Lightning of the start check outlived it (pid ${left//$'\n'/, pid }): sending ${sig}"
+        fi
         while IFS= read -r pid; do
             held=0
             llb_smoke_holds "${pid}" "$1" || held=$?
@@ -733,6 +986,9 @@ llb_smoke_reap() {
             left="$(llb_smoke_left "$1")" || return 1
             if [[ -z "${left}" ]]; then
                 return 0
+            fi
+            if [[ -n "${3:-}" ]] && ! kill -0 "$3" 2>/dev/null; then
+                return 0 # the client is gone, so its sandbox is: the look after the wait judges what is left
             fi
             sleep 0.2
         done
@@ -1120,4 +1376,81 @@ llb_uninstall() {
         return 1
     fi
     llb_say "    ${ref} and the ${llbRemote} remote are gone from the user installation"
+}
+
+# llb_switch_close: every running team instance quit and recorded, to be opened again on the
+# branch chosen. Nothing is installed, so a refusal fails with its own step and changes nothing.
+llb_switch_close() {
+    plan_on_cleanup llb_reopen_on_exit || return 1
+    local running
+    if ! llb_teamchat_lightning close --record "${llbClosedRecord}"; then
+        llb_fail "[FAIL] Lightning could not be closed (the line above says why); nothing was switched." \
+            "       Quit every Lightning window, then run switch.bash again."
+        return 1
+    fi
+    running="$(flatpak ps --columns=application)" || return 1
+    if llb_has_line "${running}" "${llbAppId}"; then
+        llb_fail "[FAIL] a Lightning is still running after the team instances were closed; nothing was switched." \
+            "       Quit every Lightning window, then run switch.bash again."
+        return 1
+    fi
+}
+
+# llb_switch_target: llbBranch is installed (the variant's), and its repository commit is read,
+# so the teams are opened again only once they run it.
+llb_switch_target() {
+    local ref script="deploy.bash"
+    ref="${llbAppId}/$(uname -m)/${llbBranch}"
+    if [[ "${llbVariant}" == "upstream" ]]; then
+        script="deploy-upstream.bash"
+    fi
+    if ! llb_has_line "$(llb_user_app_refs)" "${ref}"; then
+        llb_fail "[FAIL] ${ref} is not installed (user). Install it first:" \
+            "       CLAUDE/Plan/00276-lightning-local-build/${script} (through meta-deploy)"
+        return 1
+    fi
+    llb_read_repo_commit || return 1
+}
+
+# llb_switch_make_current: the chosen branch is the one a bare flatpak run starts.
+llb_switch_make_current() {
+    llb_make_current "${llbBranch}"
+}
+
+# llb_report_skew: each running team instance asked whether it runs the installed repository
+# commit (teamchat-lightning skew, L29, issue #542). A skewed one is reported, never restarted:
+# a restart loses a message typed and not sent in an encrypted room, which is the owner's call
+# (restart.bash). Under meta-deploy the step also goes to the owner steps. Never fails the run.
+llb_report_skew() {
+    local step="${PLAN_SCRIPT_DIR}/restart.bash"
+    if [[ -z "${llbRepoCommit}" ]]; then
+        llb_read_repo_commit || return 1
+    fi
+    if llb_teamchat_lightning skew --commit "${llbRepoCommit}"; then
+        llb_say "    every running team instance runs the installed build (repository commit ${llbRepoCommit:0:12})"
+        return 0
+    fi
+    llb_fail "[WARN] a running team instance is not on the installed build (the lines above name it)." \
+        "       NEXT: ${step} closes and opens each again; a message typed and not sent is lost in an encrypted room."
+    if [[ -n "${META_DEPLOY_OWNER_STEPS:-}" ]]; then
+        printf 'Plan 00276: a running Lightning team instance is not on the installed build.\n    NEXT: %s (it closes and opens each skewed instance; an unsent message is lost in an encrypted room).\n' \
+            "${step}" >"${META_DEPLOY_OWNER_STEPS}/00276-lightning-skew.txt" || return 1
+    fi
+}
+
+# llb_restart_legs: every skewed team instance closed and opened again on the installed commit
+# (teamchat-lightning restart, L30). The teams are recorded before the first is signalled and
+# opened again however the run ends.
+llb_restart_commit() {
+    llbRepoCommit="$(flatpak info --show-commit "${llbAppId}")" || return 1
+    if [[ ! "${llbRepoCommit}" =~ ^[0-9a-f]{64}$ ]]; then
+        llb_fail "[FAIL] flatpak gave '${llbRepoCommit}' as the commit of the installed ${llbAppId}"
+        return 1
+    fi
+    llb_say "    the installed ${llbAppId} is repository commit ${llbRepoCommit}"
+}
+
+llb_restart_skewed() {
+    plan_on_cleanup llb_reopen_on_exit || return 1
+    llb_teamchat_lightning restart --record "${llbClosedRecord}" --commit "${llbRepoCommit}"
 }

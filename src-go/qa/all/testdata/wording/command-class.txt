@@ -1,0 +1,2 @@
+COVERAGE: 117 of 117 rows matched to an install found (2 linked at run time, not discoverable); 17 dest(s) in a templated directory not judged; shell and command tasks are not read
+COMMAND-CLASS-OK: 117 install(s) onto PATH, each declared in src-go/command-classes.tsv and named for its class

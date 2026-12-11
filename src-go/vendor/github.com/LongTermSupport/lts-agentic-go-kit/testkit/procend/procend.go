@@ -6,7 +6,7 @@
 // exiting and still hold its files (a flock, a socket, a pipe end), which are let go only when
 // the last of them drops the file table. /proc/<pid>/status counts those threads until each is
 // released, after it dropped the table, so State Z (or X) with Threads 1 holds only once the
-// whole group has ended (issue #182; project_zombie_exit).
+// whole group has ended.
 package procend
 
 import (

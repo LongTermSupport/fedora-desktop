@@ -1,0 +1,18 @@
+--- FAIL: TestAFailedLookForGumIsNotTakenAsNotInstalled (0.01s)
+    choose_test.go:305: stderr "--teams alpha asks which seat to take, and gum is not installed: play-claude-yolo.yml installs it.\n"
+FAIL
+FAIL	github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/choose	0.045s
+--- FAIL: TestAFailedLookForAClipboardToolIsNotTakenAsNotInstalled (0.08s)
+    --- FAIL: TestAFailedLookForAClipboardToolIsNotTakenAsNotInstalled/wl-copy (0.03s)
+        lookfail_test.go:31: stderr "\x1b[?1049h\x1b[H\x1b[2J\nElement sign-in for owner, team alpha\n  Homeserver  http://192.0.2.10:6167\n  Username    owner\n  Matrix ID   @owner:alpha.agent-bus.internal\n  Password    a-new-password\nShown on a screen of its own, which is cleared when you are done with it: it is kept nowhere. The team's Element profile has the homeserver set already.\nA few sign-ins in a row, or a few wrong passwords, and Element says \"Too many login attempts for this account\": wait, it clears by itself within minutes and retrying does not lengthen it (agent-bus health status gives the exact limits).\nERROR: wl-copy is not installed, so the password cannot be put on the clipboard; copy it from above. playbooks/imports/play-claude-yolo.yml installs wl-clipboard.\nOnce you have signed in to Element, press Enter here to clear the password from the screen.\n\x1b[?1049l" does not say the look failed and why
+    --- FAIL: TestAFailedLookForAClipboardToolIsNotTakenAsNotInstalled/wl-paste (0.02s)
+        lookfail_test.go:31: stderr "\x1b[?1049h\x1b[H\x1b[2J\nElement sign-in for owner, team alpha\n  Homeserver  http://192.0.2.10:6167\n  Username    owner\n  Matrix ID   @owner:alpha.agent-bus.internal\n  Password    a-new-password\nShown on a screen of its own, which is cleared when you are done with it: it is kept nowhere. The team's Element profile has the homeserver set already.\nA few sign-ins in a row, or a few wrong passwords, and Element says \"Too many login attempts for this account\": wait, it clears by itself within minutes and retrying does not lengthen it (agent-bus health status gives the exact limits).\nERROR: wl-paste is not installed, so a copied password could not be cleared from the clipboard; copy it from above. playbooks/imports/play-claude-yolo.yml installs wl-clipboard.\nOnce you have signed in to Element, press Enter here to clear the password from the screen.\n\x1b[?1049l" does not say the look failed and why
+    --- FAIL: TestAFailedLookForAClipboardToolIsNotTakenAsNotInstalled/gsettings (0.02s)
+        console.go:149: no fzf answer queued for call 2 (rows ["Yes, open alpha in Element" "Exit"])
+FAIL
+FAIL	github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/login	0.117s
+--- FAIL: TestAFailedLookForFzfIsNotTakenAsNoFzfInTheLockWait (0.01s)
+    lookfail_test.go:21: said "The play lock is held by run.bash playbooks/imports/play-basic-configs.yml (pid 999), held since 11:59:20 UTC, for less than a minute.\nccy-teams waits for it before it can apply beta: up to 30 minutes, until 12:30:05 UTC. Ctrl-C stops waiting, and changes nothing.\nERROR: gave up waiting for the play lock after 30 minutes: it is still held by run.bash playbooks/imports/play-basic-configs.yml (pid 999), held since 11:59:20 UTC, for 30 minutes.\nERROR: nothing was applied: beta. Once the other play run has finished, ccy-teams apply beta applies it.\n" does not say the look failed
+FAIL
+FAIL	github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/ops	0.041s
+FAIL

@@ -67,20 +67,21 @@
     agent_bus_element_present: >-
       {{ agent_bus_element_declared | rejectattr('team', 'in', agent_bus_element_absent) | list }}
     # A Lightning team's defaults (Plan 00268, issue 541): diagnostics on, and, while they are
-    # on, the memory tripwire below; the team's own keys win. lightning_diagnostics: false turns
-    # both off for that team, and lightning_tripwire: false the tripwire alone (the key is then
-    # left out, as the command takes no false). 3G and 4G suit the evidence: normal instances
-    # 0.4-0.65 GB, busy days up to 2.2 GB, 1G of margin under the 5G cap.
-    agent_bus_lightning_diagnostics_default: true
-    agent_bus_lightning_tripwire_default: {trip: 3G, max: 4G}
+    # on, the memory tripwire; the team's own keys win. lightning_diagnostics: false turns both
+    # off for that team, and lightning_tripwire: false the tripwire alone (the key is then left
+    # out, as the command takes no false). The values have one home, team-defaults.json, which
+    # Plan 00254's acceptance and the Go tests read too, so none of them re-derives its own.
+    # 3G and 4G suit the evidence: normal instances 0.4-0.65 GB, busy days up to 2.2 GB.
+    agent_bus_lightning_team_defaults: >-
+      {{ lookup('ansible.builtin.file', root_dir ~ '/src-go/internal/lightning/team-defaults.json') | from_json }}
     agent_bus_element_profiles: >-
       {%- set ns = namespace(profiles=[]) -%}
       {%- for declared in agent_bus_element_present -%}
       {%- set e = {'client': agent_bus_matrix_client_default} | combine(declared) -%}
       {%- if e.client == 'lightning' -%}
-      {%- set e = {'lightning_diagnostics': agent_bus_lightning_diagnostics_default} | combine(e) -%}
+      {%- set e = {'lightning_diagnostics': agent_bus_lightning_team_defaults.lightning_diagnostics} | combine(e) -%}
       {%- if e.lightning_diagnostics is sameas true -%}
-      {%- set e = {'lightning_tripwire': agent_bus_lightning_tripwire_default} | combine(e) -%}
+      {%- set e = {'lightning_tripwire': agent_bus_lightning_team_defaults.lightning_tripwire} | combine(e) -%}
       {%- endif -%}
       {%- if e.lightning_tripwire is defined and e.lightning_tripwire is sameas false -%}
       {%- set e = e | dict2items | rejectattr('key', 'equalto', 'lightning_tripwire') | items2dict -%}

@@ -18,7 +18,7 @@ daemon:
   log_level: INFO
   enable_hello_world_handlers: false
   enforce_single_daemon_process: true  # Auto-enabled (container detected)
-  expected_version: "3.77.1"  # daemon version this project expects; `provision.sh` installs exactly this
+  expected_version: "3.78.0"  # daemon version this project expects; `provision.sh` installs exactly this
 
 # Where the work-DRIVING machinery may run (daemon Plan 00498): declared persistent
 # crons, the failsafe-recovery cron and its advice, goal injection, the goal-ledger
@@ -55,6 +55,13 @@ branches:
   # branches; advise only printed the delete, and nothing ran it (Plan 00250 TRIAGE cause 2).
   cleanup_after_merge:
     mode: act
+
+# Scratch policy (daemon Plan 00627). A loose file made directly in a scratch root, outside a
+# session directory made by `hooks-daemon scratch new`, is refused, so a seat's scratch is owned,
+# expires and is swept; an advisory left loose files piling up across seats and worktrees.
+scratch:
+  sweep:
+    unowned_entry: block
 
 # Plan workflow + QA policy.
 # Made explicit in Plan 00059 (the daemon otherwise synthesises this block from
@@ -274,6 +281,16 @@ handlers:
           # and plans, nothing else. The daemon has no built-in text for this id yet and
           # ignores it, so this entry is the durable record, not an injected authorisation.
           - id: watchlist-issue-filing
+            enabled: true
+          # The owner's answer to Q95 ("May agents clean up expired scratch files in
+          # fedora-desktop on their own?"), 9 Dec: "agents MUST be able to do their own
+          # housekeeping. Uncontrolled scratch is not acceptable at all and must be fixed.
+          # Normal housekeeping and clean up MUST NOT be a human task". Lets an agent run
+          # `hooks-daemon housekeeping --run scratch-sweep-apply`: it archives expired
+          # entries restorably and deletes archives past retention, never a kept, in-TTL
+          # or in-use entry. It does not pack idle in-TTL entries, so scratch over its
+          # block cap but not yet expired stays until those entries expire.
+          - id: scratch-expired-cleanup
             enabled: true
     idle_housekeeping_advisory: {enabled: true}  # Report-first housekeeping after repeated no-op recovery ticks
 

@@ -11,7 +11,7 @@ const (
 )
 
 // SecretScreen is the one way a program writes a secret (a password, a token) to a stream a
-// person may read (rule project_secret_scrollback). On a terminal it is the terminal's
+// person may read. On a terminal it is the terminal's
 // alternate screen: entered for the secret and left, by Close, once the person is done with
 // it, so the secret leaves no copy in the scrollback. A stream that is not a terminal (a pipe,
 // a file) has no screen and no scrollback: the secret is written to it plainly, as the payload

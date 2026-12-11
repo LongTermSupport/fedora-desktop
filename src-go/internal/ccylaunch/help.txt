@@ -39,6 +39,7 @@ Options:
   --disconnect [NETWORK] Disconnect running container from network (picker if no name),
                          and forget that network wherever a later launch reads it: the
                          saved default, Quick Launch, and this project's restore records
+  --network-policy-file  Print this checkout's network policy file (CCY_NETWORK_ALLOW lines)
   --custom               Create/edit custom project Dockerfile interactively
   --custom-docker        AI-guided Dockerfile creation and customization
   --disable-custom-docker  Skip custom Dockerfile build, use base image (for fixing broken Dockerfiles)

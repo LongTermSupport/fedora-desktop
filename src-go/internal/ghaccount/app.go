@@ -44,7 +44,7 @@ type Env struct {
 	LookPath   func(string) (string, error)
 	Hostname   func() (string, error)
 	Executable func() (string, error)
-	// SystemBrowserHelper is the play's copy of gh-print-auth-url (E14).
+	// SystemBrowserHelper is the play's copy of _gh-print-auth-url (E14).
 	SystemBrowserHelper string
 	Stdout, Stderr      io.Writer
 	StdoutIsTerminal    bool
@@ -56,7 +56,7 @@ func NewEnv() Env {
 	return Env{
 		Runner: execx.OS{}, Foreground: execx.OS{}, Getenv: os.Getenv, TakeSecret: execx.TakeSecret,
 		LookPath: exec.LookPath, Hostname: os.Hostname, Executable: os.Executable,
-		SystemBrowserHelper: "/usr/local/bin/gh-print-auth-url",
+		SystemBrowserHelper: "/usr/local/bin/_gh-print-auth-url",
 		Stdout:              os.Stdout, Stderr: os.Stderr,
 		StdoutIsTerminal: term.FileIsTerminal(os.Stdout), StderrIsTerminal: term.FileIsTerminal(os.Stderr),
 	}
@@ -648,9 +648,9 @@ func (r *run) setupAccount(ctx context.Context, a account) error {
 	return stopped(ctx)
 }
 
-// browserHelper is GH_BROWSER's value: the play's gh-print-auth-url, else the checkout's (E14).
+// browserHelper is GH_BROWSER's value: the play's _gh-print-auth-url, else the checkout's (E14).
 func (r *run) browserHelper() (string, error) {
-	inRepo := filepath.Join(r.root, "files/usr/local/bin/gh-print-auth-url")
+	inRepo := filepath.Join(r.root, "files/usr/local/bin/_gh-print-auth-url")
 	for _, path := range []string{r.env.SystemBrowserHelper, inRepo} {
 		fi, err := os.Stat(path)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -664,7 +664,7 @@ func (r *run) browserHelper() (string, error) {
 		}
 		return `bash "` + path + `"`, nil
 	}
-	r.badf(r.err, "gh-print-auth-url helper not found at %s or %s", r.env.SystemBrowserHelper, inRepo)
+	r.badf(r.err, "_gh-print-auth-url helper not found at %s or %s", r.env.SystemBrowserHelper, inRepo)
 	r.advicef(r.err, "Restore %s from git", inRepo)
 	return "", errReported
 }

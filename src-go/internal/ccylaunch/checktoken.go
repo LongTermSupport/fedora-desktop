@@ -19,7 +19,7 @@ import (
 // shell's printf, so no argv in the container holds it either. Three answers:
 //
 //   - exit 0, silent: the API took the token (HTTP 200, or 429: a token it rate-limits is one
-//     it knows; whether its usage is left is ccy-token-usable's question, F15);
+//     it knows; whether its usage is left is _ccy-token-usable's question, F15);
 //   - ExitTokenRejected (3): the API refused it (HTTP 401 or 403), or it is not a token at
 //     all (a character outside the token grammar). This alone is the case for token recovery;
 //   - exit 1: the check could not be made, its cause on stderr: the engine did not start or

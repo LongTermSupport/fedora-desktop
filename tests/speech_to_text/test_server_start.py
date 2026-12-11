@@ -32,7 +32,7 @@ SERVER_LOG = """\
 """
 
 # What a server that finds the lock held appends to the running server's log
-# (wsi-stream-server claim_pid_file): four ERROR lines, none of them the winner's error.
+# (_wsi-stream-server claim_pid_file): four ERROR lines, none of them the winner's error.
 GAVE_WAY = """\
 [2026-01-01T00:00:01] [SERVER] [ERROR] ERROR: Server already running (PID 42)
 [2026-01-01T00:00:01] [SERVER] [ERROR] PID file: /run/user/1000/wsi-stream-server.pid

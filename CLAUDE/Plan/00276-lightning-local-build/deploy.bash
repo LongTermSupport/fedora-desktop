@@ -32,6 +32,12 @@
 #     the reopen once more on the way out); then tags the lightning commit installed/<YYYYMMDD>-<n> (signed) in
 #     lightning-lts and pushes the tag, then prunes the repository to the last 3 installs.
 #     Lightning is closed only for the data copy, the install and its check.
+# --variant upstream (issue #474; deploy-upstream.bash is the one-word form for meta-deploy)
+# builds clean upstream main instead, and installs it as upstream-local beside lts-local: the
+# same build, with no lightning-lts tag and nothing closed, copied or restarted (a second
+# branch deploys into its own directory and an install does not write app data). A bare
+# flatpak run, which the team launchers use, keeps starting lts-local; switch.bash moves the
+# teams between the two, so a fault is reproduced on clean upstream before it is raised there.
 # rollback.bash beside it lists the kept builds and installs one; remove.bash uninstalls the
 # build and its remote; app data is never deleted.
 #
@@ -46,7 +52,7 @@
 # Lightning STARTED during the build runs under the build's limit, not its cap, until it is quit.
 #
 # Usage: ./CLAUDE/Plan/00276-lightning-local-build/deploy.bash
-#            [--ref REF] [--check] [-y|--yes] [-h|--help]
+#            [--variant lts|upstream] [--ref REF] [--check] [-y|--yes] [-h|--help]
 # Idempotent: yes. A re-run reuses the cached build; with the commit installed it copies and
 # installs nothing (and tags it, if an earlier run could not). Each install takes a data copy
 # first.
@@ -66,9 +72,12 @@ done
 source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
 
-PLAN_USAGE="usage: deploy.bash [--ref REF] [--check] [-y|--yes] [-h|--help]
+PLAN_USAGE="usage: deploy.bash [--variant lts|upstream] [--ref REF] [--check] [-y|--yes] [-h|--help]
+  --variant V   lts (the default): our fork's lts as lts-local; upstream: clean upstream main
+                as upstream-local, beside it, closing and tagging nothing
   --ref REF     build this branch, tag or commit of LongTermSupport/lightning-lts instead of
                 the tip of lts; it must contain the latest upstream main and the #111 fix
+                (not with --variant upstream)
   --check       run the read-only probes and print the steps; changes nothing
   -y|--yes      accepted for meta-deploy; this script asks nothing"
 plan_mode deploy
@@ -79,14 +88,24 @@ plan_parse_common_flags "$@"
 source "${PLAN_SCRIPT_DIR}/_lightning-local-build.inc.bash"
 
 set -- ${PLAN_REMAINING_ARGS[@]+"${PLAN_REMAINING_ARGS[@]}"}
+llbVariantArg="lts"
+llbRefArg=""
 while [[ "$#" -gt 0 ]]; do
     case "$1" in
+        --variant)
+            if [[ "$#" -lt 2 ]] || [[ ! "$2" =~ ^(lts|upstream)$ ]]; then
+                printf '[FATAL] --variant is lts or upstream\n%s\n' "${PLAN_USAGE}" >&2
+                exit 2
+            fi
+            llbVariantArg="$2"
+            shift 2
+            ;;
         --ref)
             if [[ "$#" -lt 2 ]] || [[ ! "$2" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]; then
                 printf '[FATAL] --ref needs a branch, tag or commit name\n%s\n' "${PLAN_USAGE}" >&2
                 exit 2
             fi
-            llbRef="$2"
+            llbRefArg="$2"
             shift 2
             ;;
         *)
@@ -95,6 +114,8 @@ while [[ "$#" -gt 0 ]]; do
             ;;
     esac
 done
+
+llb_set_variant "${llbVariantArg}" "${llbRefArg}" || exit 2
 
 plan_require_host "it builds and installs a Flatpak into the desktop user's own installation"
 plan_start_log auto
@@ -108,6 +129,12 @@ if [[ "${PLAN_CHECK}" == "1" ]]; then
             exit 1
         fi
     done
+    if [[ "${llbVariant}" == "upstream" ]]; then
+        llb_say "" "==> [--check] variant upstream: ${llbRef} as ${llbBranch}, beside ${llbLtsBranch}. Steps 1-5 as below; then," \
+            "    if ${llbBranch} is already that commit: keep the builds, stop, passing; else export, install ${llbAppId}//${llbBranch}," \
+            "    check its commit, keep the last ${llbKeepBuilds} builds. Nothing is closed, copied, tagged or restarted;" \
+            "    a bare flatpak run keeps starting ${llbLtsBranch} (switch.bash moves the teams)."
+    fi
     llb_say "" "==> [--check] the steps a real run takes; none of them ran:" \
         "    1. add the ${llbFlathubName} remote to the user installation if missing, enable it, check it" \
         "    2. install ${llbBuilderId} from ${llbFlathubName} (user) if missing" \

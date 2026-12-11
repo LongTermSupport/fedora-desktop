@@ -122,7 +122,7 @@ export default class SpeechToTextExtension extends Extension {
         this._elapsedSeconds = 0;  // Elapsed seconds shown in article mode indicator
 
         // Whisper model definitions (name, label, description, englishOnly). A model's
-        // size lives only in wsi-resolve-model (SIZE_MB), which the model manager shows.
+        // size lives only in _wsi-resolve-model (SIZE_MB), which the model manager shows.
         this._whisperModels = [
             ['auto', 'Auto (optimized per mode)', 'GPU: Distil Large v3.5 (English) or Large v3 Turbo; CPU: base streaming, small batch', false],
             // Multilingual models
@@ -1070,7 +1070,7 @@ export default class SpeechToTextExtension extends Extension {
     _holdMedia() {
         return startMediaHold({
             enabled: this._settings.get_boolean(LOWER_MEDIA_KEY),
-            argv: [GLib.get_home_dir() + '/.local/bin/wsi-lower-media-volume'],
+            argv: [GLib.get_home_dir() + '/.local/bin/_wsi-lower-media-volume'],
             spawn: (argv, onExit) => spawnWatched(argv, {}, onExit),
             kill: pid => this._signalProcess(pid, 'TERM'),
             reportError: message => {
@@ -1101,7 +1101,7 @@ export default class SpeechToTextExtension extends Extension {
         const claudeModel = this._knownOr(this._claudeModel, this._claudeModels.map(m => m[0]));
         const argv = [];
         if (launch.kind === 'article') {
-            argv.push(bin + 'wsi-article-window');
+            argv.push(bin + '_wsi-article-window');
             if (this._debugEnabled) argv.push('--debug');
             if (!this._showNotifications) argv.push('--no-notify');
             argv.push('--language', this._getWhisperLanguage(), '--model', claudeModel,
@@ -1340,7 +1340,7 @@ export default class SpeechToTextExtension extends Extension {
         }
     }
 
-    /** Show the token warning for as long as wsi-claude-token's file is there. */
+    /** Show the token warning for as long as _wsi-claude-token's file is there. */
     _watchTokenWarning() {
         this._tokenWarningFile = Gio.File.new_for_path(`${this._logDir}/${TOKEN_WARNING_FILE}`);
         this._lastTokenWarning = null;

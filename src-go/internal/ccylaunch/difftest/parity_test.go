@@ -389,10 +389,10 @@ func TestOpencodeLaunchHandsKeyOn(t *testing.T) {
 	}
 }
 
-// sessionRun is the session's container run: the engine's run, handed to ccy-network-policy
+// sessionRun is the session's container run: the engine's run, handed to _ccy-network-policy
 // launch, which holds the session's network policy around it (Plan 00232).
 func sessionRun(c call) bool {
-	return c.Tool == "ccy-network-policy" && len(c.Args) > 0 && c.Args[0] == "launch"
+	return c.Tool == "_ccy-network-policy" && len(c.Args) > 0 && c.Args[0] == "launch"
 }
 
 // checkKeyOnlyTo holds the provider key, and both tokens, to calls[idx] by name, and the key to

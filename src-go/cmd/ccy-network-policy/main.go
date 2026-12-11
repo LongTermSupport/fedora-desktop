@@ -1,7 +1,8 @@
-// Command ccy-network-policy holds a ccy session's network policy (internal/netpolicy, Plan
-// 00232): `launch` runs the session's container under it (the bash launcher calls it),
-// `refresh` updates every live session's allow sets (ccy --connect and --disconnect), and
-// `where` prints the checkout's policy file on the host.
+// Command ccy-network-policy, installed as _ccy-network-policy (Plan 00286: only ccy calls it),
+// holds a ccy session's network policy (internal/netpolicy, Plan 00232): `launch` runs the
+// session's container under it (the bash launcher calls it), and `refresh` updates every live
+// session's allow sets (ccy --connect and --disconnect). `ccy --network-policy-file` prints the
+// checkout's policy file on the host.
 package main
 
 import (
@@ -24,7 +25,7 @@ func run(args []string) term.ExitCode {
 	dir, err := os.Getwd()
 	if err != nil {
 		var p term.Printer
-		p.Print(os.Stderr, "ccy-network-policy: the working directory: "+err.Error()+"\n")
+		p.Print(os.Stderr, "_ccy-network-policy: the working directory: "+err.Error()+"\n")
 		return term.ExitFailure
 	}
 	app := netpolicy.App{

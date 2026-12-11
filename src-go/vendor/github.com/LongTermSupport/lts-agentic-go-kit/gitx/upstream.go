@@ -10,7 +10,7 @@ import (
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
-// The upstream questions (Plan 00265 Task 4.1, run.bash's checkout gate): what the work tree
+// The upstream questions: what the work tree
 // holds that no commit does, which branch is checked out, whether it tracks one on a remote,
 // and how far apart the two are after a fetch. Each reads git's answer strictly: a git that
 // cannot answer is an error, never "clean" or "level".

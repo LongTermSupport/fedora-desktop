@@ -26,6 +26,7 @@ const (
 	// bound leaves room for a step that prints a label ending in ':' and then works.
 	promptIdle        = 60 * time.Second
 	prepareLimit      = 1800 * time.Second
+	hashLimit         = 60 * time.Second
 	sessionPoll       = 15 * time.Second
 	sessionReport     = 300 * time.Second
 	rebootSettle      = 10 * time.Second
@@ -205,6 +206,9 @@ func (r *running) prepare(ctx context.Context) error {
 	if !have {
 		r.note(fmt.Sprintf("# harness: no %s under %s; this scenario prepares nothing\n", name, r.l.home))
 		return nil
+	}
+	if _, err := r.provenCopy(ctx, script); err != nil {
+		return err
 	}
 	r.note(fmt.Sprintf("# harness: running the %s fixture in the guest, before the reboot\n", r.s.ID))
 	if err := r.g.scp(ctx, script, "/tmp/guest-prepare.bash"); err != nil {

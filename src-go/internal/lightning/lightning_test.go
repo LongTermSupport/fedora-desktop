@@ -3,6 +3,7 @@ package lightning
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -496,6 +497,88 @@ func TestL16DiagnosticsAddTheTracesAndALogFile(t *testing.T) {
 	}
 }
 
+// execLines is testdata/exec-lines.json, the launchers Plan 00254's acceptance Python is tested
+// on too: its exec_line must give each one, so it cannot drift from what apply writes.
+type execLines struct {
+	Teams []struct {
+		Team        string `json:"team"`
+		Diagnostics bool   `json:"diagnostics"`
+		Launcher    string `json:"launcher"`
+		Exec        string `json:"exec"`
+	} `json:"teams"`
+}
+
+// TestL16TheLaunchersAreTheSharedTable holds that apply writes, for each team of the shared
+// table, diagnostics off and on, the launcher the table names with the Exec line it gives.
+func TestL16TheLaunchersAreTheSharedTable(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "exec-lines.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table execLines
+	if err = json.Unmarshal(data, &table); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[bool]bool{}
+	entries := make([]string, 0, len(table.Teams))
+	for _, c := range table.Teams {
+		seen[c.Diagnostics] = true
+		entries = append(entries, fmt.Sprintf(`{"team": %q, "base_url": %q, "client": "lightning", "lightning_diagnostics": %t}`,
+			c.Team, baseURL, c.Diagnostics))
+	}
+	if !seen[false] || !seen[true] {
+		t.Fatal("testdata/exec-lines.json needs a team with diagnostics off and one with them on")
+	}
+	w := newWorld(t)
+	if r := w.apply(list(entries...)); r.code != term.ExitOK {
+		t.Fatalf("%+v", r)
+	}
+	for _, c := range table.Teams {
+		text := w.read(filepath.Join(w.home, c.Launcher))
+		var got []string
+		for line := range strings.Lines(text) {
+			if strings.HasPrefix(line, "Exec=") {
+				got = append(got, strings.ReplaceAll(strings.TrimSuffix(line, "\n"), w.home, "{home}"))
+			}
+		}
+		if len(got) != 1 || got[0] != c.Exec {
+			t.Errorf("%s (diagnostics %t): Exec lines\n%q\nwant\n%q", c.Team, c.Diagnostics, got, c.Exec)
+		}
+	}
+}
+
+// TestL20TheSharedDefaultsAreWhatApplyTakes holds team-defaults.json, the one home of the
+// defaults both plays merge into a Lightning team that names neither key (and Plan 00254's
+// acceptance re-applies): apply takes a bare team with them merged in as a traced team with
+// that tripwire armed, so a default the writer would refuse cannot ship.
+func TestL20TheSharedDefaultsAreWhatApplyTakes(t *testing.T) {
+	data, err := os.ReadFile("team-defaults.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var defaults struct {
+		Diagnostics bool `json:"lightning_diagnostics"`
+		Tripwire    struct {
+			Trip string `json:"trip"`
+			Max  string `json:"max"`
+		} `json:"lightning_tripwire"`
+	}
+	if err = json.Unmarshal(data, &defaults); err != nil {
+		t.Fatal(err)
+	}
+	if !defaults.Diagnostics {
+		t.Fatal("team-defaults.json: diagnostics are on by default (Plan 00268, issue 541)")
+	}
+	w := newWorld(t)
+	file := filepath.Join(w.team("team-a"), watch.TripwireName)
+	if r := w.apply(list(trippedTeam("team-a", defaults.Tripwire.Trip, defaults.Tripwire.Max))); r.code != term.ExitOK {
+		t.Fatalf("%+v", r)
+	}
+	if !exists(file) {
+		t.Fatalf("no tripwire armed at %s", file)
+	}
+}
+
 // trippedTeam is a traced lightning team with a memory tripwire (Plan 00268 Task 1.8).
 func trippedTeam(team, trip, maxSize string) string {
 	return `{"team": "` + team + `", "base_url": "` + baseURL + `", "client": "lightning", "lightning_diagnostics": true, ` +
@@ -963,13 +1046,15 @@ type fakeWatch struct {
 	steps  []func()
 	waits  int
 	cancel context.CancelFunc
+	// step is how far the clock moves at each wait: watch.Interval unless a test sets it.
+	step time.Duration
 }
 
 func newFakeWatch(t *testing.T, proc fs.FS, steps []func()) *fakeWatch {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	f := &fakeWatch{now: watchStart, steps: steps, cancel: cancel}
+	f := &fakeWatch{now: watchStart, steps: steps, cancel: cancel, step: watch.Interval}
 	f.env = &WatchEnv{
 		Ctx: ctx, Proc: proc, Run: &execx.Fake{},
 		Now:  func() time.Time { return f.now },
@@ -985,7 +1070,7 @@ func (f *fakeWatch) wait() <-chan time.Time {
 		f.cancel()
 		return nil
 	}
-	f.now = f.now.Add(watch.Interval)
+	f.now = f.now.Add(f.step)
 	step := f.steps[0]
 	f.steps = f.steps[1:]
 	step()
@@ -994,13 +1079,13 @@ func (f *fakeWatch) wait() <-chan time.Time {
 	return ready
 }
 
-// TestL17IntervalWaitIsOneInterval holds that the real wait between looks is watch.Interval, on
-// synctest's clock (a bubble starts at midnight UTC, 2000-01-01).
-func TestL17IntervalWaitIsOneInterval(t *testing.T) {
+// TestL17GuardWaitIsOneGuardInterval holds that the real wait between looks is
+// watch.GuardInterval, on synctest's clock (a bubble starts at midnight UTC, 2000-01-01).
+func TestL17GuardWaitIsOneGuardInterval(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
-		if got := <-IntervalWait(); !got.Equal(start.Add(watch.Interval)) {
-			t.Fatalf("the wait ended at %v, want %v", got, start.Add(watch.Interval))
+		if got := <-GuardWait(); !got.Equal(start.Add(watch.GuardInterval)) {
+			t.Fatalf("the wait ended at %v, want %v", got, start.Add(watch.GuardInterval))
 		}
 	})
 }
@@ -1157,6 +1242,100 @@ func TestL17WatchArmsATeamsTripwire(t *testing.T) {
 	}
 	if !run.Called("systemctl --user set-property --runtime app-flatpak-" + appID + "-9.scope MemoryHigh=3758096384 MemoryMax=4294967296") {
 		t.Fatalf("ran %v", run.Calls())
+	}
+}
+
+// countingProc is a /proc that counts how often it is listed: each full look lists it once.
+type countingProc struct {
+	fstest.MapFS
+	lists int
+}
+
+func (c *countingProc) ReadDir(name string) ([]fs.DirEntry, error) {
+	if name == "." {
+		c.lists++
+	}
+	return c.MapFS.ReadDir(name)
+}
+
+// abortSignals records each signal sent to the instance and runs onSignal, what the signal does to
+// the process.
+type abortSignals struct {
+	sent     []syscall.Signal
+	onSignal func()
+}
+
+func (s *abortSignals) Signal(_, _ string, sig syscall.Signal) error {
+	s.sent = append(s.sent, sig)
+	if s.onSignal != nil {
+		s.onSignal()
+	}
+	return nil
+}
+
+// TestL23TheWatchGuardsAnArmedInstanceBetweenFullLooks is issue 541: an instance climbed from
+// 0.6 GB to the 5 GiB cap in under four minutes and the tripwire captured nothing. A full look,
+// which lists /proc and reads every process, is every watch.Interval; the loop waits one
+// watch.GuardInterval, looks fully only when an Interval has passed since its last full look,
+// and between two of them guards the armed instance's scope. The climb here crosses the line at
+// the second second, and is captured at once, ahead of the next full look at 15 s.
+func TestL23TheWatchGuardsAnArmedInstanceBetweenFullLooks(t *testing.T) {
+	w := newWorld(t)
+	log := w.silentLog()
+	w.write(filepath.Join(w.team("team-a"), watch.TripwireName), "trip=3221225472\nmax=4294967296\n")
+	scopeDir := "user.slice/app.slice/app-flatpak-" + appID + "-9.scope"
+	proc := &countingProc{MapFS: fstest.MapFS{}}
+	lightningProcess(proc.MapFS, euid, log, 100_000)
+	proc.MapFS["4242/cgroup"] = &fstest.MapFile{Data: []byte("0::/" + scopeDir + "\n")}
+	// The files a capture reads (watch W17).
+	proc.MapFS["4242/smaps_rollup"] = &fstest.MapFile{Data: []byte("Rss: 3145728 kB\n")}
+	proc.MapFS["4242/maps"] = &fstest.MapFile{Data: []byte("7f00-7f01 rw-p 00000000 00:00 0 [heap]\n")}
+	proc.MapFS["4242/fd/0"] = &fstest.MapFile{Data: []byte("/dev/null"), Mode: fs.ModeSymlink}
+	cgroup := fstest.MapFS{
+		scopeDir + "/memory.current": {Data: []byte("1073741824\n")},
+		scopeDir + "/memory.events":  {Data: []byte("high 0\n")},
+		scopeDir + "/memory.stat":    {Data: []byte("anon 1073741824\nshmem 0\n")},
+		scopeDir + "/memory.high":    {Data: []byte("3758096384\n")},
+		scopeDir + "/memory.max":     {Data: []byte("4294967296\n")},
+	}
+	climb := func() {
+		cgroup[scopeDir+"/memory.stat"] = &fstest.MapFile{Data: []byte("anon 3500000000\nshmem 0\n")}
+		cgroup[scopeDir+"/memory.current"] = &fstest.MapFile{Data: []byte("3500000000\n")}
+	}
+	steps := []func(){func() {}, climb}
+	for len(steps) < 20 {
+		steps = append(steps, func() {})
+	}
+	f := newFakeWatch(t, proc, steps)
+	f.step = watch.GuardInterval
+	f.env.Cgroup = cgroup
+	signals := &abortSignals{}
+	f.env.Signal = signals
+	f.env.Pause = func() <-chan time.Time {
+		ch := make(chan time.Time, 1)
+		ch <- f.now
+		return ch
+	}
+	run := &execx.Fake{}
+	run.OnFunc([]string{"coredumpctl"}, func(execx.Cmd) (execx.Result, error) { return execx.Result{}, nil })
+	run.On([]string{"flatpak", "info", appID + ".Debug"}, execx.Result{ExitCode: 1})
+	run.On([]string{"notify-send"}, execx.Result{})
+	f.env.Run = run
+	// SIGABRT ends the process: it leaves /proc, and the pause that follows sees it gone.
+	signals.onSignal = func() { clear(proc.MapFS) }
+	var out, errOut bytes.Buffer
+	if code := w.watchApp(&out, &errOut, f.env).Run(); code != term.ExitOK {
+		t.Fatalf("exit %d stderr %q", code, errOut.String())
+	}
+	folders, err := filepath.Glob(filepath.Join(filepath.Dir(log), "lightning-tripwire-*"))
+	if err != nil || len(folders) != 1 {
+		t.Fatalf("capture folders %v (%v); stderr %q", folders, err, errOut.String())
+	}
+	if len(signals.sent) == 0 || signals.sent[0] != syscall.SIGABRT {
+		t.Fatalf("signals %v, want SIGABRT after the capture", signals.sent)
+	}
+	if proc.lists > 2 {
+		t.Fatalf("%d full looks over 20 s of guard waits, want two (at the start and after %v)", proc.lists, watch.Interval)
 	}
 }
 

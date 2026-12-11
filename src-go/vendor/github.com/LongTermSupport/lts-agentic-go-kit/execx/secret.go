@@ -16,7 +16,7 @@ var ErrSecretInArgv = errors.New("a secret's value is in the argv")
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // Secret is a value handed to one child in its environment under a name, never in argv: the
-// child reads it by name (`podman run -e NAME`, gh's GH_TOKEN). It prints as its name only, so
+// child reads it by name (`docker run -e NAME`, gh's GH_TOKEN). It prints as its name only, so
 // a log, an error or a %v of a Cmd cannot show it. It is held in memory and in the
 // environment of the child it is given to, and of no other, except that the child's own
 // children inherit it, and a value TakeSecret moved stays readable in this process's
@@ -67,7 +67,7 @@ func (s Secret) Renamed(name string) (Secret, error) { return NewSecret(name, s.
 func (s Secret) Is(v string) bool { return s.value == v }
 
 // WriteFile writes the value alone to a new file of mode 0600, name in dir, for a program that
-// reads a secret from a file it is named (ansible-playbook --become-password-file). The name
+// reads a secret from a file it is named (a --password-file option). The name
 // cannot leave dir, and a file already there is an error, never written over; the caller
 // removes the file.
 func (s Secret) WriteFile(dir, name string) error {

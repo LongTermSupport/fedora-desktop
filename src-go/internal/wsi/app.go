@@ -54,7 +54,7 @@ type Env struct {
 	IsSocket func(path string) (bool, error)
 	// Account is the login name, for a $USER that is unset.
 	Account func() (string, error)
-	// BinDir holds the sibling helpers (wsi-stop-grace, wsi-setting, wsi-resolve-model).
+	// BinDir holds the sibling helpers (_wsi-stop-grace, _wsi-setting, _wsi-resolve-model).
 	BinDir string
 	// TempDir is /dev/shm: the PID file and the recording.
 	TempDir  string

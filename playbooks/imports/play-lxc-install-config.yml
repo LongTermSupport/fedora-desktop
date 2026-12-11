@@ -463,7 +463,7 @@
           docker info printed no Firewall Backend line). The LXC outbound-connectivity
           reconcile edits the iptables DOCKER-USER chain, which only the iptables
           backend creates. Put Docker back on the iptables backend, or rework
-          lxc-docker-user-iptables-reconcile.bash for nftables before re-running.
+          _fd-lxc-docker-user-iptables-reconcile.bash for nftables before re-running.
         quiet: true
       when: docker_daemon_check.stat.exists
       tags: [lxc_iptables]
@@ -483,16 +483,24 @@
     # stops the live-apply path and the persistence path from silently drifting apart.
     - name: Deploy DOCKER-USER iptables reconciliation script
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/usr/local/bin/lxc-docker-user-iptables-reconcile.bash"
-        dest: /usr/local/bin/lxc-docker-user-iptables-reconcile.bash
+        src: "{{ root_dir }}/files/usr/local/bin/_fd-lxc-docker-user-iptables-reconcile.bash"
+        dest: /usr/local/bin/_fd-lxc-docker-user-iptables-reconcile.bash
         owner: root
         group: root
         mode: "0755"
       when: docker_daemon_check.stat.exists
       tags: [lxc_iptables]
 
+    # The name before Plan 00286. Its callers, this play and the unit it deploys, are rewritten
+    # by this same run, so no forwarding shim is kept (the plan's Q4).
+    - name: Remove the lxc-docker-user-iptables-reconcile.bash Command Renamed with the _fd- Prefix
+      ansible.builtin.file:
+        path: /usr/local/bin/lxc-docker-user-iptables-reconcile.bash
+        state: absent
+      tags: [lxc_iptables]
+
     - name: Apply DOCKER-USER iptables rules now (this session)
-      ansible.builtin.command: /usr/local/bin/lxc-docker-user-iptables-reconcile.bash
+      ansible.builtin.command: /usr/local/bin/_fd-lxc-docker-user-iptables-reconcile.bash
       register: _lxc_iptables_reconcile
       changed_when: "'LXC-IPTABLES-RECONCILE-CHANGED' in _lxc_iptables_reconcile.stdout"
       when: docker_daemon_check.stat.exists

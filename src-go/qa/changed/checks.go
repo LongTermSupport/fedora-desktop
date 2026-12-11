@@ -85,6 +85,7 @@ var checkDefs = []checkDef{
 	{id: "nokill-containerwatch", fixed: "whole gate (the container-watch watchdog never signals a process)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runNoKillContainerWatch},
 	{id: "teamchat-keeps-off-v1", fixed: "whole gate (no file v2 of the agent-team bus owns holds a v1 name)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runTeamchatKeepsOffV1},
 	{id: "seat-number-text", fixed: "whole gate (no doc, help or launcher message asks a person for a seat number)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runSeatNumberText},
+	{id: "command-class", fixed: "whole gate (every command installed onto PATH declares its class; a MACHINE one is _<family>- named)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runCommandClass},
 	{id: "ansible-pause", fixed: "whole gate (every pause registers its answer or says why it waits)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runAnsiblePause},
 	{id: "gh-scopes", fixed: "gh-scope-outside-ssot rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runGhScopes},
 	{id: "find-race", fixed: "find-race-negated-stat-test rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runFindRace},
@@ -104,6 +105,7 @@ var checkDefs = []checkDef{
 	{id: "plan-coherence", fixed: "whole gate (no PLAN.md task list holds a ticked task with an open child, or an open task saying DEFERRED)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runPlanCoherence},
 	{id: "stt-rules", fixed: "whole gate (no model judged present without its weights, no dropdown label that explains itself, no job end published before its cleanup)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runSttRules},
 	{id: "walk-open", fixed: "walk-opens-non-regular-file rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runWalkOpen},
+	{id: "exit-count", fixed: "exit-count-read-as-code rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runExitCount},
 	{id: "stdin-wait", fixed: "stdin-read-unbounded rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runStdinWait},
 	{id: "hook-handler-rules", fixed: "whole gate (no code the hooks daemon loads resolves a path against the daemon's working directory, matches text against the raw Bash command line outside the sanctioned judge _raw_command_judge, or reuses a name that judge's exemption trusts)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runHookHandlerRules},
 	{id: "version-pins", fixed: "whole gate (the version-pin manifest is well formed and every pin still resolves to a declared var)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runVersionPins},
@@ -206,6 +208,10 @@ func runTeamchatKeepsOffV1(ctx context.Context, s *session, _ *checkPlan) (check
 
 func runSeatNumberText(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
 	return s.script(ctx, nil, "qa-seat-text.bash")
+}
+
+func runCommandClass(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
+	return s.script(ctx, nil, "qa-command-class.bash")
 }
 
 func runAnsiblePause(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
@@ -345,6 +351,10 @@ func runPromptGit(ctx context.Context, s *session, _ *checkPlan) (checkResult, e
 
 func runNoticeStack(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
 	return s.semgrepGate(ctx, "qa-notice-stack.bash")
+}
+
+func runExitCount(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
+	return s.script(ctx, nil, "qa-exit-count.bash")
 }
 
 // runReadyWaitFiles runs the ready-wait gate over the changed Python and shell files only.

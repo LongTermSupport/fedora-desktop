@@ -93,6 +93,9 @@ func (a *App) picker(ctx context.Context) term.ExitCode {
 		case errors.As(err, &notOffered):
 			a.sayf("%s\n", notOffered.Error())
 			s = tried
+		case errors.Is(err, ui.ErrFzfMissing):
+			a.fail(err.Error() + "; " + fzfInstalledBy)
+			return term.ExitFailure
 		case err != nil:
 			a.failErr(err)
 			return term.ExitFailure
@@ -167,6 +170,9 @@ func (a *App) choose(ctx context.Context, st *pickState, rows []tableRow) (ui.Pi
 	})
 	return picked, err
 }
+
+// fzfInstalledBy is where a missing fzf is fixed: the kit's error says only that it is missing.
+const fzfInstalledBy = "playbooks/imports/play-claude-yolo.yml installs it."
 
 // sessionsCrumb is the first crumb of every ccy-sessions screen.
 const sessionsCrumb = "Sessions"

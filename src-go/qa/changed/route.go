@@ -31,6 +31,8 @@ type matcher struct {
 	kind   string // "glob", "@py", "@sh" or "@listed"
 	globs  []string
 	listed string
+	// under narrows @sh to the paths this glob matches ("@sh:src-go/*").
+	under string
 }
 
 func parseMatcher(field string) (matcher, error) {
@@ -43,6 +45,12 @@ func parseMatcher(field string) (matcher, error) {
 			return matcher{}, fmt.Errorf("%q names no file", field)
 		}
 		return matcher{kind: kindListed, listed: file}, nil
+	case strings.HasPrefix(field, kindSh+":"):
+		glob := strings.TrimPrefix(field, kindSh+":")
+		if glob == "" {
+			return matcher{}, fmt.Errorf("%q names no glob", field)
+		}
+		return matcher{kind: kindSh, under: glob}, nil
 	case strings.HasPrefix(field, "@"):
 		return matcher{}, fmt.Errorf("unknown predicate %q", field)
 	}
@@ -60,6 +68,9 @@ func (m matcher) matches(rel string, probe fileProbe, listed map[string]bool) (b
 	case kindPy:
 		return probe.isPython(rel)
 	case kindSh:
+		if m.under != "" && !globMatch(m.under, rel) {
+			return false, nil
+		}
 		return probe.isShell(rel)
 	case kindPyTpl:
 		return probe.isPythonTemplate(rel)

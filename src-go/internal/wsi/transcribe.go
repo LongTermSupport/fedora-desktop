@@ -178,12 +178,12 @@ func (r *run) speechToText(ctx context.Context) (string, error) {
 
 // claude is W23: Claude's text, or the raw text left on the clipboard and an error.
 func (r *run) claude(ctx context.Context, text string) (string, error) {
-	absent, err := r.missing(ctx, "wsi-claude-process")
+	absent, err := r.missing(ctx, "_wsi-claude-process")
 	if err != nil {
 		return "", err
 	}
 	if absent {
-		return "", r.fail(ctx, "wsi-claude-process not found (re-run play-speech-to-text.yml)")
+		return "", r.fail(ctx, "_wsi-claude-process not found (re-run play-speech-to-text.yml)")
 	}
 	r.log.debug("Post-processing through Claude Code (model: " + r.o.claudeModel + ")")
 	r.panel.notifyState(ctx, stateClaude, "Claude is post-processing...", "")
@@ -193,14 +193,14 @@ func (r *run) claude(ctx context.Context, text string) (string, error) {
 	}
 	var stdout, stderr bytes.Buffer
 	_, err = r.env.Runner.Run(ctx, execx.Cmd{
-		Name: "wsi-claude-process", Args: append(args, text), Stdout: &stdout, Stderr: &stderr,
+		Name: "_wsi-claude-process", Args: append(args, text), Stdout: &stdout, Stderr: &stderr,
 	})
 	processed := strings.TrimRight(stdout.String(), "\n")
 	if err == nil && processed != "" {
 		r.log.debug("Claude processing successful: '" + processed + "'")
 		return processed, nil
 	}
-	reason := strings.TrimPrefix(strings.ReplaceAll(stderr.String(), "\n", " "), "wsi-claude-process: ")
+	reason := strings.TrimPrefix(strings.ReplaceAll(stderr.String(), "\n", " "), "_wsi-claude-process: ")
 	if reason == "" {
 		reason = fmt.Sprintf("exit %d, no output", exitCodeOf(err))
 	}

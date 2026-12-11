@@ -101,7 +101,7 @@
     # the deployed helper available. Both files are deployed unconditionally
     # because they are inert until invoked.
     #
-    # /usr/local/bin/gh-print-auth-url
+    # /usr/local/bin/_gh-print-auth-url
     #   GH_BROWSER target: prints the device-code URL instead of opening a
     #   browser. Used by scripts/gh-account-setup.bash and the shell wrapper
     #   below.
@@ -111,10 +111,23 @@
     #   `gh auth login` / `gh auth refresh`. Sourced by interactive bash
     #   shells via /etc/bashrc → /etc/profile.d/*.sh.
     # =========================================================================
-    - name: Deploy gh-print-auth-url Helper (GH_BROWSER URL Printer)
+    - name: Deploy _gh-print-auth-url Helper (GH_BROWSER URL Printer)
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/usr/local/bin/gh-print-auth-url"
+        src: "{{ root_dir }}/files/usr/local/bin/_gh-print-auth-url"
+        dest: /usr/local/bin/_gh-print-auth-url
+        owner: root
+        group: root
+        mode: "0755"
+      become: true
+
+    # The name before Plan 00286. The gh() function already defined in open shells still names
+    # it, so it forwards to the new name until the next release removes it (the plan's Q4).
+    - name: Forward the Old gh-print-auth-url Name to _gh-print-auth-url
+      ansible.builtin.copy:
         dest: /usr/local/bin/gh-print-auth-url
+        content: |
+          #!/bin/bash
+          exec /usr/local/bin/_gh-print-auth-url "$@"
         owner: root
         group: root
         mode: "0755"
@@ -894,10 +907,22 @@
             group: "{{ user_login }}"
             mode: "0755"
 
-        - name: Deploy git-account-helper from template
+        - name: Deploy _git-account-helper from template
           ansible.builtin.template:
-            src: "{{ root_dir }}/files/home/.local/bin/git-account-helper.j2"
+            src: "{{ root_dir }}/files/home/.local/bin/_git-account-helper.j2"
+            dest: "/home/{{ user_login }}/.local/bin/_git-account-helper"
+            owner: "{{ user_login }}"
+            group: "{{ user_login }}"
+            mode: "0755"
+
+        # The name before Plan 00286. The shell functions already defined in open shells still
+        # call it, so it forwards to the new name until the next release removes it (Q4).
+        - name: Forward the Old git-account-helper Name to _git-account-helper
+          ansible.builtin.copy:
             dest: "/home/{{ user_login }}/.local/bin/git-account-helper"
+            content: |
+              #!/bin/bash
+              exec "$HOME/.local/bin/_git-account-helper" "$@"
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0755"
@@ -1433,12 +1458,12 @@
 
               function git() {
                   # Detect account from repository.
-                  # git-account-helper exits non-zero when no alias matches the current
+                  # _git-account-helper exits non-zero when no alias matches the current
                   # repo — that's the normal "no routing needed" case, not an error.
                   # Handle it explicitly so this wrapper is safe to call from scripts
                   # running under `set -e`.
                   local detected_alias=""
-                  if ! detected_alias=$(git-account-helper detect 2>/dev/null); then
+                  if ! detected_alias=$(_git-account-helper detect 2>/dev/null); then
                       detected_alias=""
                   fi
 
@@ -1524,12 +1549,12 @@
                   echo ""
 
                   local detected_alias
-                  detected_alias=$(git-account-helper detect "$repo_path" 2>&1)
+                  detected_alias=$(_git-account-helper detect "$repo_path" 2>&1)
                   local exit_code=$?
 
                   if [[ $exit_code -eq 0 ]]; then
                       local account_info username email ssh_key
-                      account_info=$(git-account-helper info "$repo_path") || return 1
+                      account_info=$(_git-account-helper info "$repo_path") || return 1
                       username=$(jq -r '.username' <<< "$account_info") || return 1
                       email=$(jq -r '.email' <<< "$account_info") || return 1
                       ssh_key=$(jq -r '.ssh_key' <<< "$account_info") || return 1

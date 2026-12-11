@@ -18,12 +18,11 @@ import (
 // Which repository a git works in is the checkout's to say as much as its config is: core.worktree
 // (a relative value resolves from .git, so ../../.ssh reaches the home folder), core.bare, and a
 // .git that is a link or a gitfile ("gitdir: <anywhere>") each send status, add and commit to
-// another directory, whose files then land in objects the container reads (Plan 00266 review 3,
-// B1). So no git this package starts finds its repository itself: repo is found here, by Lstat,
+// another directory, whose files then land in objects the container reads. So no git this package starts finds its repository itself: repo is found here, by Lstat,
 // and command pins it with GIT_DIR and GIT_WORK_TREE, which git ranks above core.worktree and
 // every .git file, and with core.worktree and core.bare in the command scope.
 //
-// A .git directory redirects as well from inside (Plan 00266 review 4, B1′): a commondir file
+// A .git directory redirects as well from inside: a commondir file
 // (absolute, or relative to .git) sends refs and objects to another repository, so add and
 // commit landed on its branch; refs, objects or HEAD as links into another repository do the
 // same past every pin; and alternates read another repository's objects. So command pins
@@ -89,7 +88,7 @@ func pinned(dir, gitDir, common, workTree, walked string) (repo, error) {
 }
 
 // A shell prompt draw runs about six gits in one directory, and each walked the git directory
-// again, up to gitDirMaxEntries entries (review 5, S1). So the prompt walks once per draw
+// again, up to gitDirMaxEntries entries. So the prompt walks once per draw
 // (PromptWalked) and passes the walked directory's identity to the rest of the draw's gits, which
 // skip the walk when the directory is still the same one (same device and inode, same path). A
 // link planted inside it after the walk is the residual the walk already has (above); the draw
@@ -185,7 +184,7 @@ func within(dir string) (repo, error) {
 
 // withinWalked is within, with walked the identity of a git directory walked earlier in the same
 // shell prompt draw (PromptWalked): that directory, if it is still the same one, is not walked
-// again (Plan 00266 review 5, S1).
+// again.
 func withinWalked(dir, walked string) (repo, error) {
 	start, err := resolved(dir)
 	if err != nil {

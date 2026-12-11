@@ -248,6 +248,53 @@ func TestStaleUsage(t *testing.T) {
 	}
 }
 
+// S2 across the move to the lts-agentic-ccy releases (Plan 00270 Task 4.3): the releases start
+// again at 0.1.0, so an image the checkout's ccy built (3.x) is older than every release, though
+// its number is higher; between two releases the numbers decide.
+func TestAnImageTheCheckoutsCcyBuiltIsOlderThanAnyRelease(t *testing.T) {
+	const release = "0.1.1"
+	w := newWorld(t)
+	w.images = []img{
+		{ID: id("1"), Names: []string{"localhost/claude-yolo:latest"}, Size: 5, Labels: labelled(release), Created: ago(time.Hour)},
+		{ID: id("2"), Names: []string{"localhost/claude-yolo:project-a"}, Size: 5, Labels: labelled("3.124.712"), Created: ago(days(1))},
+		{ID: id("3"), Names: []string{"localhost/claude-yolo:project-b"}, Size: 5, Labels: labelled("0.1.0"), Created: ago(days(1))},
+		{ID: id("4"), Names: []string{"localhost/claude-yolo:project-c"}, Size: 5, Labels: labelled(release), Created: ago(days(1))},
+		{ID: id("5"), Names: []string{"localhost/claude-yolo:project-d"}, Size: 5, Labels: labelled("0.2.0"), Created: ago(days(1))},
+	}
+	if code := w.run("stale", "--yes", release); code != term.ExitOK {
+		t.Fatalf("exit %d: %s", code, w.err.String())
+	}
+	want := []string{"podman image rm localhost/claude-yolo:project-a", "podman image rm localhost/claude-yolo:project-b"}
+	if got := w.removed(); !slices.Equal(got, want) {
+		t.Fatalf("removed %v, want %v", got, want)
+	}
+	say := "container-images: removed tag localhost/claude-yolo:project-a (5 B): built by ccy 3.124.712, " +
+		"which fedora-desktop built from its checkout, older than the installed release 0.1.1, and no container uses it"
+	if !strings.Contains(w.err.String(), say) {
+		t.Errorf("stderr does not say %q:\n%s", say, w.err.String())
+	}
+}
+
+func TestBuiltBefore(t *testing.T) {
+	for _, c := range []struct {
+		built, installed string
+		want             bool
+	}{
+		{"3.124.712", "0.1.1", true},
+		{"3.103.0", "2.9.9", true},
+		{"0.1.0", "0.1.1", true},
+		{"0.1.1", "0.1.1", false},
+		{"0.2.0", "0.1.1", false},
+		{"3.110.0", "3.124.712", true},
+		{"3.124.712", "3.110.0", false},
+		{"4.0.0", "0.1.1", false},
+	} {
+		if got := builtBefore(c.built, c.installed); got != c.want {
+			t.Errorf("builtBefore(%s, %s) = %v, want %v", c.built, c.installed, got, c.want)
+		}
+	}
+}
+
 func TestOlderVersion(t *testing.T) {
 	for _, c := range []struct {
 		a, b string

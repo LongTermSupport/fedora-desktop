@@ -32,13 +32,13 @@ _spec = importlib.util.spec_from_file_location(
 stt_stubs = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(stt_stubs)
 
-server = stt_stubs.load_script("wsi-stream-server", "wsi_stream_server_keep_warm")
+server = stt_stubs.load_script("_wsi-stream-server", "wsi_stream_server_keep_warm")
 wsi_stream = stt_stubs.load_script("wsi-stream", "wsi_stream_keep_warm")
 
 _UNIT = (stt_stubs.REPO_ROOT / "files" / "home" / ".config" / "systemd" / "user"
          / "wsi-stream-server-at-login.service")
 
-# Settings that ask for the server at login, as wsi-setting prints them
+# Settings that ask for the server at login, as _wsi-setting prints them
 _WANTED = {
     "streaming-mode": "true",
     "streaming-startup-mode": "server",
@@ -68,7 +68,7 @@ class ServerIdleTimeoutTest(unittest.TestCase):
         self.assertEqual(server.DEFAULT_IDLE_TIMEOUT, 1200)
 
     def test_help_states_the_real_default_and_zero(self):
-        result = subprocess.run([sys.executable, str(stt_stubs.BIN / "wsi-stream-server"), "--help"],
+        result = subprocess.run([sys.executable, str(stt_stubs.BIN / "_wsi-stream-server"), "--help"],
                                 capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         help_text = " ".join(result.stdout.split())
@@ -77,7 +77,7 @@ class ServerIdleTimeoutTest(unittest.TestCase):
         self.assertNotIn("300", help_text)
 
     def test_a_negative_timeout_is_refused(self):
-        result = subprocess.run([sys.executable, str(stt_stubs.BIN / "wsi-stream-server"),
+        result = subprocess.run([sys.executable, str(stt_stubs.BIN / "_wsi-stream-server"),
                                  "--timeout", "-5"],
                                 capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(result.returncode, 2)
@@ -104,7 +104,7 @@ class ServerPidLockTest(unittest.TestCase):
             "import pathlib, sys, time\n"
             f"sys.path.insert(0, {str(pathlib.Path(__file__).resolve().parent)!r})\n"
             "import stt_stubs\n"
-            "s = stt_stubs.load_script('wsi-stream-server', 'srv')\n"
+            "s = stt_stubs.load_script('_wsi-stream-server', 'srv')\n"
             f"s.PID_FILE = pathlib.Path({str(self.pid_file)!r})\n"
             "s.LOG_DIR = s.PID_FILE.parent; s.LOG_FILE = s.LOG_DIR / 'server.log'\n"
             + body)
@@ -223,7 +223,7 @@ class ServerPidLockTest(unittest.TestCase):
         body = (
             "s.SOCKET_PATH = s.PID_FILE.with_name('test.socket')\n"
             "s.load_models = lambda *a: False\n"
-            "sys.argv = ['wsi-stream-server']\n"
+            "sys.argv = ['_wsi-stream-server']\n"
             "sys.exit(s.main())\n")
         proc = self.server_process(body)
         _out, err = proc.communicate(timeout=30)
@@ -260,7 +260,7 @@ class IdleTimeoutSettingTest(unittest.TestCase):
         with mock.patch.object(wsi_stream, "debug_mode", False):
             cmd = wsi_stream.server_command("large-v3-turbo", "de", 0)
         self.assertEqual(cmd[1:], ["--model", "large-v3-turbo", "--language", "de", "--timeout", "0"])
-        self.assertTrue(cmd[0].endswith("/.local/bin/wsi-stream-server"))
+        self.assertTrue(cmd[0].endswith("/.local/bin/_wsi-stream-server"))
 
 
 class StartServerOnInsertTest(unittest.TestCase):
@@ -272,7 +272,7 @@ class StartServerOnInsertTest(unittest.TestCase):
         for patcher in (
                 mock.patch.multiple(wsi_stream, resolve_model=self.resolve,
                                     read_server_idle_timeout=lambda: 1200, debug_mode=False,
-                                    SERVER_SCRIPT=stt_stubs.BIN / "wsi-stream-server"),
+                                    SERVER_SCRIPT=stt_stubs.BIN / "_wsi-stream-server"),
                 mock.patch.object(wsi_stream.subprocess, "Popen", self.popen),
                 mock.patch.object(wsi_stream.time, "sleep", lambda seconds: None)):
             patcher.start()
@@ -327,7 +327,7 @@ class ServerAtLoginTest(unittest.TestCase):
         self.run_unit()
         path, cmd = self.execv.call_args.args
         self.assertEqual(path, cmd[0])
-        self.assertTrue(cmd[0].endswith("/.local/bin/wsi-stream-server"))
+        self.assertTrue(cmd[0].endswith("/.local/bin/_wsi-stream-server"))
         self.assertEqual(cmd[1:], ["--model", "distil-whisper/distil-large-v3.5-ct2",
                                    "--language", "en", "--timeout", "0"])
         self.resolve.assert_called_once_with("streaming", "en", setting="small")
@@ -360,7 +360,7 @@ class ServerAtLoginTest(unittest.TestCase):
 
     def test_unreadable_settings_fail_loudly(self):
         def broken(key):
-            raise RuntimeError("wsi-setting failed")
+            raise RuntimeError("_wsi-setting failed")
         wsi_stream.read_setting = broken
         with self.assertRaises(RuntimeError):
             self.run_unit()

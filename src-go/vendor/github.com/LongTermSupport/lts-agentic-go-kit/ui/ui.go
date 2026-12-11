@@ -1,5 +1,5 @@
 // Package ui asks the person running a tool: gum for questions (confirm, input, choose,
-// styled text) and fzf for the bordered picker every ccy tool shares. Both run through an
+// styled text) and fzf for the bordered picker. Both run through an
 // execx.Runner, so a flow is tested against a Fake with the exact argv the real tools get.
 package ui
 

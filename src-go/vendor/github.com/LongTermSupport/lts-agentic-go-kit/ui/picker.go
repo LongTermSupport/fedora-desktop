@@ -24,7 +24,7 @@ const pickerColours = "16,fg:-1,bg:-1,fg+:-1:bold,bg+:-1,hl:3,hl+:3:bold,gutter:
 // after an Esc for the rest of an escape sequence, and tmux (at its default escape-time) hands
 // the pane both keys in one write, so Esc then Down arrives as alt-down, Esc then Enter as
 // alt-enter (ctrl-alt-m in fzf 0.38). Unbound, those keys did nothing and the Esc was lost: the
-// person stayed on a screen they meant to leave (project_esc_joined). Every fzf screen gets it.
+// person stayed on a screen they meant to leave. Every fzf screen gets it.
 // alt-b, alt-f, alt-d and alt-bs keep fzf's word editing, so an Esc just before b, f, d or
 // Backspace is still lost, and a query is never thrown away mid-edit.
 const fzfEscJoined = "--bind=" +
@@ -73,7 +73,7 @@ const (
 type fzfMissingError struct{}
 
 func (fzfMissingError) Error() string {
-	return "fzf is not installed; playbooks/imports/play-claude-yolo.yml installs it."
+	return "fzf is not installed"
 }
 
 // ErrFzfMissing is fzf not being installed. It is a failure, not the person leaving.
@@ -166,7 +166,7 @@ var errTagCount = errors.New("picker: tags and rows differ in number")
 // tagDelimiter separates a row from its hidden place in the list.
 const tagDelimiter = "\t"
 
-// Picker runs fzf in the house style shared by ccy, ccy-sessions and ccy-teams.
+// Picker runs fzf in the house style.
 type Picker struct {
 	Runner execx.Runner
 	Stderr io.Writer

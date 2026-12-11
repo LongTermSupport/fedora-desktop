@@ -4,7 +4,7 @@
  *
  *     node --test tests/extensions/test-stt-token-warning.mjs
  *
- * With "Use the token with the most allowance left" on, wsi-claude-token writes
+ * With "Use the token with the most allowance left" on, _wsi-claude-token writes
  * ~/.local/share/speech-to-text/claude-tokens-exhausted when every token is out, naming
  * each token's state, and removes it when a token has room again. The panel shows a
  * warning icon and a menu item for as long as the file is there; the item says what the
@@ -23,7 +23,7 @@ const FILE = 'No Claude token has allowance left\n' +
     'week: 5-hour 12%, 7-day 100% (resets Sun 18 Oct 09:00)\n' +
     'gone: unavailable (could not reach the API)\n';
 
-test('the file is the one wsi-claude-token writes', () => {
+test('the file is the one _wsi-claude-token writes', () => {
     assert.equal(TOKEN_WARNING_FILE, 'claude-tokens-exhausted');
 });
 

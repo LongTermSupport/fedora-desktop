@@ -19,6 +19,11 @@ const (
 	RoleCoordinator = "coordinator"
 	RoleWorker      = "worker"
 	RoleProbe       = "probe"
+	// RoleLiaison is the one seat that carries the coordinator's questions to a human who talks to
+	// it, and the human's answers back. It is a role, not a duty, because the questions room's
+	// power levels and the wake filter read the roster. A reader that does not know it refuses the
+	// roster, so a kit that knows it is released before any team declares one.
+	RoleLiaison = "liaison"
 )
 
 // The bounds of A 5.1 and 11.2.
@@ -407,6 +412,7 @@ const (
 	SenderCoordinator
 	SenderWorker
 	SenderProbe
+	SenderLiaison
 )
 
 // Sender is the class of a sender: the admin, a listed human, or a non-parked member by its
@@ -429,6 +435,8 @@ func (r Roster) Sender(id, server string) SenderClass {
 		return SenderWorker
 	case RoleProbe:
 		return SenderProbe
+	case RoleLiaison:
+		return SenderLiaison
 	}
 	return SenderNone
 }
@@ -458,17 +466,28 @@ func (r Roster) Coordinator() (string, bool) {
 	return "", false
 }
 
+// Liaison is the non-parked liaison, if any.
+func (r Roster) Liaison() (string, bool) {
+	for id, m := range r.Members {
+		if m.Role == RoleLiaison && !m.Parked {
+			return id, true
+		}
+	}
+	return "", false
+}
+
 func (r Roster) validHumans(server string) bool {
 	return distinctList(r.Humans, 1, maxHumans, func(id string) bool { return ClassifyUserID(id, server) == IDHuman })
 }
 
 // validMembers: every key an agent of this server; the probe role exactly on the probe handle,
-// at most one; at most one non-parked coordinator, and no coordinator without human text.
+// at most one; at most one non-parked coordinator and at most one non-parked liaison, neither
+// without human text.
 func (r Roster) validMembers(server string) bool {
 	if len(r.Members) > maxMembers {
 		return false
 	}
-	coordinators, probes := 0, 0
+	coordinators, probes, liaisons := 0, 0, 0
 	for id, m := range r.Members {
 		h, ok := AgentHandle(id, server)
 		if !ok || h.IsProbe() != (m.Role == RoleProbe) {
@@ -482,6 +501,13 @@ func (r Roster) validMembers(server string) bool {
 			if !m.Parked {
 				coordinators++
 			}
+		case RoleLiaison:
+			if !m.HumanText {
+				return false
+			}
+			if !m.Parked {
+				liaisons++
+			}
 		case RoleProbe:
 			probes++
 		case RoleWorker:
@@ -489,5 +515,5 @@ func (r Roster) validMembers(server string) bool {
 			return false
 		}
 	}
-	return coordinators <= 1 && probes <= 1
+	return coordinators <= 1 && probes <= 1 && liaisons <= 1
 }

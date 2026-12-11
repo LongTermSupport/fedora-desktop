@@ -57,6 +57,8 @@ PROBE = textwrap.dedent(
     variables = loader.load(req["host_vars"]) or {}
     for name, value in play["vars"].items():
         variables[name] = trust_as_template(value) if isinstance(value, str) else value
+    # The checkout, as the play's own root_dir (its ansible.cfg) would name it.
+    variables["root_dir"] = req["root_dir"]
     templar = Templar(loader=loader, variables=variables)
 
     def render(name):
@@ -82,6 +84,26 @@ def _ansible_python() -> str:
     return first[2:].split()[0]
 
 
+def template_play(names: dict, host_vars: str) -> dict:
+    """The play's resolved list, whether its watch runs, and its Lightning teams, as the real
+    ansible templates them over host_vars text. Plan 00254's acceptance test calls it too."""
+    result = subprocess.run(
+        [_ansible_python(), "-I", "-c", PROBE],
+        input=json.dumps({**names, "host_vars": host_vars, "root_dir": REPO_ROOT}),
+        capture_output=True,
+        text=True,
+        check=False,
+        # Not the checkout: its ansible.cfg names a vault this test has no password for.
+        cwd=os.path.dirname(__file__),
+        env={k: v for k, v in os.environ.items() if not k.startswith("ANSIBLE_")},
+    )
+    if result.returncode != 0:
+        raise AssertionError(f"the probe could not run under the real ansible interpreter:\n{result.stderr.strip()}")
+    return json.loads(result.stdout)
+
+
+#: The defaults' one home, read by both plays, the Go tests and Plan 00254's acceptance.
+TEAM_DEFAULTS = os.path.join(REPO_ROOT, "src-go", "internal", "lightning", "team-defaults.json")
 DEFAULT_TRIPWIRE = {"trip": "3G", "max": "4G"}
 
 
@@ -105,19 +127,7 @@ class LightningDefaultsCases(unittest.TestCase):
 
     def resolved(self, host_vars: str) -> dict:
         """The play's resolved list, whether its watch runs, and its Lightning teams."""
-        result = subprocess.run(
-            [_ansible_python(), "-I", "-c", PROBE],
-            input=json.dumps({**self.names, "host_vars": host_vars}),
-            capture_output=True,
-            text=True,
-            check=False,
-            # Not the checkout: its ansible.cfg names a vault this test has no password for.
-            cwd=os.path.dirname(__file__),
-            env={k: v for k, v in os.environ.items() if not k.startswith("ANSIBLE_")},
-        )
-        if result.returncode != 0:
-            self.fail(f"the probe could not run under the real ansible interpreter:\n{result.stderr.strip()}")
-        return json.loads(result.stdout)
+        return template_play(self.names, host_vars)
 
     @staticmethod
     def by_team(probed: dict) -> dict:
@@ -130,6 +140,15 @@ class LightningDefaultsCases(unittest.TestCase):
         self.assertEqual(entry["lightning_tripwire"], DEFAULT_TRIPWIRE)
         self.assertIs(probed["watch_on"], True)
         self.assertEqual([e["team"] for e in probed["lightning"]], ["kestrel"])
+
+    def test_the_defaults_are_the_shared_file_s_not_the_play_s_own(self) -> None:
+        with open(TEAM_DEFAULTS, encoding="utf-8") as handle:
+            defaults = json.load(handle)
+        self.assertEqual(defaults, {"lightning_diagnostics": True, "lightning_tripwire": DEFAULT_TRIPWIRE})
+        with open(self.names["play"], encoding="utf-8") as handle:
+            play = handle.read()
+        self.assertIn("/src-go/internal/lightning/team-defaults.json", play)
+        self.assertNotRegex(play, r"(?m)^\s+\w+_(diagnostics|tripwire)_default:", "a default of the play's own")
 
     def test_an_element_team_gets_neither_key(self) -> None:
         probed = self.resolved(self.entries("otter"))

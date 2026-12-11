@@ -82,7 +82,7 @@ func (d Desired) check(c *rules) {
 	teams := map[paths.TeamID]bool{}
 	for _, s := range d.Seats {
 		c.needCode(proto.ValidSeat(s.Seat), CodeSeat, "a seat is not a handle's seat")
-		c.need(s.Duty == "" || s.Duty.Valid(), "a seat's duty is not coordinator, worker or host")
+		c.need(s.Duty == "" || s.Duty.Valid(), "a seat's duty is not coordinator, worker, host or liaison")
 		c.needCode(!teams[s.Team], CodeSeat, "seats holds a team twice")
 		teams[s.Team] = true
 	}

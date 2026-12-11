@@ -244,8 +244,8 @@ func TestAllIsValid(t *testing.T) {
 	if err := analysis.Validate(All()); err != nil {
 		t.Fatal(err)
 	}
-	if got := len(All()); got != 93 {
-		t.Fatalf("want 93 rules, got %d", got)
+	if got := len(All()); got != 94 {
+		t.Fatalf("want 94 rules, got %d", got)
 	}
 }
 
@@ -297,10 +297,10 @@ func TestOwnedBy(t *testing.T) {
 		{kitModule + "/term", "internal/execx", false},
 		{"github.com/other/kit/execx", "internal/execx", false},
 		{kitModule + "/teamchat", "internal/teamchat", false},
-		// A teamchat API owner is also its package at the teamchat module's root (Phase 3).
-		{teamchatModule + "/matrix", "internal/teamchat/matrix", true},
-		{teamchatModule + "/member/cli_test", "internal/teamchat/member/cli", true},
-		{teamchatModule + "/declare/hostvars", "internal/teamchat/declare/hostvars", true},
+		// teamchatAPI is empty (the tree is deleted here), so no owner has a home in the teamchat module.
+		{teamchatModule + "/matrix", "internal/teamchat/matrix", false},
+		{teamchatModule + "/member/cli_test", "internal/teamchat/member/cli", false},
+		{teamchatModule + "/declare/hostvars", "internal/teamchat/declare/hostvars", false},
 		{teamchatModule + "/internal/admin", "internal/teamchat/admin", false},
 		{teamchatModule + "/admin", "internal/teamchat/admin", false},
 		{teamchatModule + "/matrix/sub", "internal/teamchat/matrix", false},
@@ -327,7 +327,7 @@ func TestOwnedByTree(t *testing.T) {
 		{kitModule + "/ui/pathinput [" + kitModule + "/ui/pathinput.test]", "internal/ui", true},
 		{kitModule + "/uix", "internal/ui", false},
 		{kitModule + "/testkit/procend/sub", "internal/procend", true},
-		{teamchatModule + "/declare/hostvars", "internal/teamchat/declare", true},
+		{teamchatModule + "/declare/hostvars", "internal/teamchat/declare", false},
 		{teamchatModule + "/declarex", "internal/teamchat/declare", false},
 		{teamchatModule + "/internal/host/lxc", "internal/teamchat/host/lxc", false},
 	}

@@ -25,7 +25,7 @@ set -uo pipefail
 
 scriptDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 repoRoot="$(dirname "${scriptDir}")"
-GUARD="${repoRoot}/files/usr/local/bin/ssh-suspend-guard"
+GUARD="${repoRoot}/files/usr/local/bin/_fd-ssh-suspend-guard"
 
 case "${1:-}" in
 -h | --help)

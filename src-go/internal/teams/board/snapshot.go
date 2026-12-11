@@ -221,7 +221,7 @@ func (s *Snapshot) livenessUnreported(team string) bool {
 
 // up is whether team's homeserver is installed and running: only then are its members read.
 func (s *Snapshot) up(team string) bool {
-	return s.Loaded[team] && systemd.StateWord(s.Active[team]) == systemd.HomeserverUp
+	return s.Loaded[team] && systemd.StateWord(s.Active[team]) == systemd.StateUp
 }
 
 // aboutTeam is the team row's MEMBER cell: what the team is for, whole.

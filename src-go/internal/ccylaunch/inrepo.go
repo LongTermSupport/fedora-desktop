@@ -16,7 +16,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
-	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
@@ -163,7 +163,7 @@ func (f Front) inRepoShape() string {
 
 // trackedSafely is why git's tracked files under .claude/ccy could make the bash refuse, or "".
 func (f Front) trackedSafely(ctx context.Context) string {
-	tracked, err := gitx.New(f.Runner).TrackedUnder(ctx, f.Dir, ccyDir)
+	tracked, err := hostgit.New(f.Runner).TrackedUnder(ctx, f.Dir, ccyDir)
 	if err != nil {
 		return "git cannot list the tracked files: " + err.Error()
 	}

@@ -17,7 +17,7 @@ func TestThePlayInstallsWhatTheSeatSweepUnitsName(t *testing.T) {
 	}
 	play := string(data)
 	for _, want := range []string{
-		`go_command_dest: "/home/{{ user_login }}/.local/bin/ccy-teams"`,
+		`ccy_command_dest: "/home/{{ user_login }}/.local/bin/ccy-teams"`,
 		`argv: ["/home/{{ user_login }}/.local/bin/ccy-teams", seats, units, list]`,
 		`argv: ["/home/{{ user_login }}/.local/bin/ccy-teams", seats, units, print,`,
 		"name: " + seatsweep.TimerName + "\n        scope: user\n        enabled: true\n        state: started\n",

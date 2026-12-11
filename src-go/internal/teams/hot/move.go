@@ -61,7 +61,7 @@ func (x *Hot) coordinatorSaid(ctx context.Context, t *target, r request) (term.E
 	if err != nil {
 		return unread("whether its homeserver is up", err)
 	}
-	if state != systemd.HomeserverUp {
+	if state != systemd.StateUp {
 		return term.ExitOK, true
 	}
 	_, handle, err := x.seatHeld(ctx, t, r.team, seat)

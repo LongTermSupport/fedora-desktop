@@ -432,7 +432,7 @@ func (c *Chooser) entries(ctx context.Context, repo string) ([]entry, error) {
 		if err != nil {
 			return nil, fmt.Errorf("is %s's homeserver up: %w", choice.Team, err)
 		}
-		entries = append(entries, entry{Choice: choice, down: state != systemd.HomeserverUp})
+		entries = append(entries, entry{Choice: choice, down: state != systemd.StateUp})
 	}
 	slices.SortStableFunc(entries, func(a, b entry) int {
 		return coverRank(a) - coverRank(b)

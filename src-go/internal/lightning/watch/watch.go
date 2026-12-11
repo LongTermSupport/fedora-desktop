@@ -86,6 +86,15 @@
 //	   watch's is not looked at past its argv: no record, no limit, no trip. The v1 and v2 paths
 //	   share Instances, so each watch acts only on its own list's teams and no instance has two
 //	   watches (issue 541). An Owns that cannot answer is the look's error.
+//	W23 A climb can cross the trip line and reach the kernel's limit between two full looks, which
+//	   run every Interval and read every process of the machine (issue 541: 0.6 GB to the 5 GiB
+//	   cap in under four minutes, nothing captured). Guard is the cheap look between them, run
+//	   every GuardInterval: only the instances a full look armed (its limits kept, W15) and that
+//	   have not tripped, and only their own tripwire, read from the file as that look read it, never
+//	   the machine's process list. One that crosses its line is captured and stopped exactly as a
+//	   full look does (W17-W20), and trips once (W21). One that ended since the full look is left
+//	   to it; a scope that cannot be read of a process that still runs is an error. The limits, the
+//	   line and the capture are unchanged: only how soon the line is noticed.
 package watch
 
 import (
@@ -176,7 +185,8 @@ type instance struct {
 	logTime  time.Time // the log's modification time when last read
 	baseline int       // RSS in KiB when the log last moved
 	recorded bool
-	tripped  bool // its tripwire was crossed (W21)
+	tripped  bool        // its tripwire was crossed (W21)
+	armed    *armedScope // set by a full look that kept its tripwire's limits, for the guard (W23)
 }
 
 // Tick looks at every process once, at now.

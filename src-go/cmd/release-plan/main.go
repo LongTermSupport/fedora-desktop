@@ -10,9 +10,9 @@ import (
 	"os"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/release"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
-	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
@@ -32,7 +32,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) te
 	return release.App{
 		Out: stdout,
 		Err: stderr,
-		Git: gitx.New(runner),
+		Git: hostgit.New(runner),
 		Pulls: func(branch string) release.Pulls {
 			return release.GitHubPulls{Runner: runner, Repo: repo, Branch: branch}
 		},

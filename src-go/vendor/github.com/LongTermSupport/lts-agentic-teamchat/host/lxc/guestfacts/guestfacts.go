@@ -257,15 +257,25 @@ func ParseConfig(kv map[string]string) (Config, error) {
 
 const guestSource = "the guest's address"
 
-// Source checks that one of the guest's addresses is inside one of the team's effective
-// networks (declare.Input.EffectiveNetworks, the set the unit's filter and the firewall use),
-// on a link that is the host bridge.
-func Source(addrs []netip.Addr, networks []netip.Prefix, link, bridge string) error {
+// Bridged is Source's part that needs no team: the container's link is the host bridge and it has
+// an address. A seat of a team served on another machine, whose networks this host does not hold,
+// is held to it.
+func Bridged(addrs []netip.Addr, link, bridge string) error {
 	if link != bridge {
 		return refuse(guestSource, "the container's link is not the host bridge %s", bridge)
 	}
 	if len(addrs) == 0 {
 		return refuse(guestSource, "the container has no address")
+	}
+	return nil
+}
+
+// Source checks that one of the guest's addresses is inside one of the team's effective
+// networks (declare.Input.EffectiveNetworks, the set the unit's filter and the firewall use),
+// on a link that is the host bridge.
+func Source(addrs []netip.Addr, networks []netip.Prefix, link, bridge string) error {
+	if err := Bridged(addrs, link, bridge); err != nil {
+		return err
 	}
 	for _, a := range addrs {
 		for _, p := range networks {

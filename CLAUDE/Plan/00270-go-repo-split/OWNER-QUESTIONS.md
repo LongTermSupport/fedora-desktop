@@ -56,7 +56,7 @@ and names the tasks that apply it. [PLAN.md](PLAN.md) keeps the one-line state o
   nothing to do with ccy, and the two release on different cadences. **DECIDED** (coordinator,
   2026-12-07, the recommended answer under the owner's standing rule; the owner created the two
   repositories apart).
-- **Q9. Order of ccy and contained mode.** Recommendation: extract ccy first with no
-  behaviour change (Phase 4), then build contained mode there (Phase 5). That way a fault
+- **Q9. Order of ccy and LXC seat support.** Recommendation: extract ccy first with no
+  behaviour change (Phase 4), then do the LXC seat work (Phase 5). That way a fault
   points to one change. **DECIDED** (coordinator, 2026-12-07, the recommended answer under the
   owner's standing rule).

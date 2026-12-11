@@ -186,7 +186,7 @@ func newWorld(t *testing.T) *world {
 			return done(seg{0, 2.5, "Hello there."}, seg{3, 5, "Same paragraph."}, seg{9, 11, "After a pause."})
 		}},
 	}
-	w.runner.On([]string{binDir + "/wsi-setting", "language"}, execx.Result{Stdout: []byte("en\n")})
+	w.runner.On([]string{binDir + "/_wsi-setting", "language"}, execx.Result{Stdout: []byte("en\n")})
 	w.runner.On([]string{binDir + "/wsi-stream", "--ensure-server"}, execx.Result{})
 	l, err := net.Listen("unix", w.socket)
 	if err != nil {
@@ -749,7 +749,7 @@ func TestTheLanguage(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t)
 			w.lang = tc.lang
-			w.runner.On([]string{binDir + "/wsi-setting", "language"}, execx.Result{Stdout: []byte(tc.setting + "\n")})
+			w.runner.On([]string{binDir + "/_wsi-setting", "language"}, execx.Result{Stdout: []byte(tc.setting + "\n")})
 			w.recording("dictation-1", "COMPLETE", "aaa")
 			wantCode(t, w.run(append(tc.args, w.root)...), term.ExitOK, w)
 			if got := w.starts()[0]["language"]; got != tc.want {

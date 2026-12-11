@@ -73,8 +73,10 @@
 //	   this command never does.
 //	L17 watch is the diagnostics watchdog (internal/lightning/watch, Plan 00268 Task 1.7) over
 //	   the instances under this user's teams folder: it reads no stdin and writes nothing to
-//	   stdout, names the folder on stderr, looks once every watch.Interval until stopped (exit 0),
-//	   and ends with 1 on a look that fails, for systemd to restart it. It watches only this
+//	   stdout, names the folder on stderr, looks fully once every watch.Interval until stopped
+//	   (exit 0), guards the armed instances' memory at each watch.GuardInterval between two full
+//	   looks (watch W23, issue 541), and ends with 1 on a look that fails, for systemd to restart
+//	   it. It watches only this
 //	   user's processes, and reads only /proc and the diagnostic logs' modification times, but
 //	   for a team with a tripwire (L20), whose instance's scope it limits, captures and stops
 //	   (watch W14-W21) through /sys/fs/cgroup, systemctl --user and a pidfd. It acts only on the
@@ -145,6 +147,19 @@
 //	   and fails, keeping the record. A launched team that is back running with an agent's
 //	   variable (CLAUDE_CODE_*, BASH_FUNC_*) fails the run (1), naming the team and the
 //	   variable, never its value, and stays in the record.
+//	L29 skew --commit <repository commit> (v2 only, issue #542) reads every running team instance
+//	   (a Lightning that is not a team's is no team's) and prints "CURRENT<TAB><team>" for one whose
+//	   sandbox's .flatpak-info [Instance] app-commit is that commit, and "SKEW<TAB><team><TAB><why>"
+//	   for one that is not (the commit it runs, or why it could not be read), teams in name order.
+//	   It signals, records and launches nothing, and needs no desktop session. With every instance
+//	   current, or none running, it passes; with any skewed it fails (1) saying how many, and the
+//	   restart command that fixes it. Any other arguments are a usage error (64).
+//	L30 restart --record <file> --commit <repository commit> (v2 only, issue #542) is close and
+//	   reopen over the instances L29 finds skewed: it prints "CURRENT<TAB><team>" for each one
+//	   already on the commit and leaves it alone, then closes the others (L21-L23, the draft
+//	   warning included), and opens each team again on the commit (L24, L26, L28). With none
+//	   skewed it changes nothing, needs no desktop session and passes. --commit is required; the
+//	   record is a close's record, kept for the teams that did not come back.
 package lightning
 
 import (
@@ -271,7 +286,7 @@ type WatchEnv struct {
 	Proc fs.FS           // /proc
 	Run  execx.Runner    // the backtrace tools, systemctl and the tripwire's commands
 	Now  func() time.Time
-	Wait func() <-chan time.Time // one watch.Interval: IntervalWait on the real clock
+	Wait func() <-chan time.Time // one watch.GuardInterval: GuardWait on the real clock
 	// The tripwire's world (watch W14-W21): /sys/fs/cgroup, the signaller (watch.Pidfd) and one
 	// watch.PauseStep (watch.PauseWait on the real clock).
 	Cgroup fs.FS
@@ -279,9 +294,10 @@ type WatchEnv struct {
 	Pause  func() <-chan time.Time
 }
 
-// IntervalWait is WatchEnv.Wait on the real clock. The bound is the constant watch.Interval, so
-// no caller can shorten it into a race.
-func IntervalWait() <-chan time.Time { return time.After(watch.Interval) }
+// GuardWait is WatchEnv.Wait on the real clock. The bound is the constant watch.GuardInterval, so
+// no caller can shorten it into a race. The loop looks fully every watch.Interval of the clock's
+// time, and guards the armed instances at each wait between (watch W23).
+func GuardWait() <-chan time.Time { return time.After(watch.GuardInterval) }
 
 // refusal is a refused run (78), element.py's ElementError.
 type refusal struct{ msg string }
@@ -389,8 +405,14 @@ func (a App) watch(list matrixclients.List, home string) term.ExitCode {
 		Cgroup: env.Cgroup, AppID: client.AppID, Units: &systemd.Systemd{Runner: env.Run},
 		Signal: env.Signal, Pause: env.Pause,
 	}
+	var lastLook time.Time
 	for {
-		if err := w.Tick(env.Ctx, env.Now()); err != nil {
+		now := env.Now()
+		look := w.Guard
+		if lastLook.IsZero() || now.Sub(lastLook) >= watch.Interval {
+			look, lastLook = w.Tick, now
+		}
+		if err := look(env.Ctx, now); err != nil {
 			if env.Ctx.Err() != nil {
 				return term.ExitOK
 			}

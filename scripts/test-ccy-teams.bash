@@ -36,6 +36,7 @@ MEMBERSHIP_LIB="$LIB_DIR/agent-bus-membership.bash"
 # The image's build-context staging and build are in tasks/claude-yolo-image.yml, which
 # play-claude-yolo.yml and play-claude-code-consumer.yml import (Plan 00233).
 PLAY="$REPO_ROOT/tasks/claude-yolo-image.yml"
+RELEASE_PIN="$REPO_ROOT/files/usr/local/share/ccy/ccy-release.pin"
 
 for f in "$LAUNCHER" "$SEATS_LIB" "$MEMBERSHIP_LIB" "$LIB_DIR/common-pure.bash" "$LIB_DIR/session-registry.bash" \
     "$LIB_DIR/restart-request.bash" "$LIB_DIR/ssh-handling.bash"; do
@@ -1274,8 +1275,13 @@ echo "=== the launcher's wiring ==="
 for bus_lib in agent-bus-seats agent-bus-membership; do
     check "$bus_lib is in CCY_LIBS" "1" "$(grep -c -E "^CCY_LIBS=\\(.* $bus_lib( |\\))" "$LAUNCHER")"
     check "the launcher sources $bus_lib" "1" "$(grep -c -F "source \"\$SCRIPT_DIR/lib/$bus_lib.bash\"" "$LAUNCHER")"
-    check "the play installs $bus_lib" "1" "$(grep -c -F "files/var/local/claude-yolo/lib/$bus_lib.bash" "$PLAY")"
+    check "the play installs $bus_lib (the pin's ccy_libs names it)" "1" \
+        "$(awk '/^ccy_libs:/ { in_list = 1; next } in_list && /^  - / { print $2; next } in_list { exit }' "$RELEASE_PIN" |
+            grep -c -x -F "$bus_lib.bash")"
 done
+# The play installs the pin's ccy_libs from the pinned ccy release's tree (Plan 00270 Task 4.3).
+check "the play installs every lib the pin's ccy_libs names" "1" \
+    "$(grep -c -x -F '  loop: "{{ ccy_release_libs }}"' "$PLAY")"
 check "--help documents --no-bus" "1" "$(grep -c -E '^  --no-bus ' "$LAUNCHER")"
 check "the did-you-mean list knows --no-bus" "yes" \
     "$(grep -q -- '--no-bus' <<<"$(awk '/^            ccy_flags=\(/,/^            \)/' "$LAUNCHER")" && echo yes || echo no)"

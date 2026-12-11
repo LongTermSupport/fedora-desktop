@@ -43,7 +43,7 @@ func app(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		Args: args, Stdin: stdin, Stdout: stdout, Stderr: stderr,
 		Euid: os.Geteuid(), UID: os.Getuid(), Home: passwdHome,
 		Watch: &lightning.WatchEnv{
-			Ctx: ctx, Proc: os.DirFS("/proc"), Run: execx.OS{}, Now: time.Now, Wait: lightning.IntervalWait,
+			Ctx: ctx, Proc: os.DirFS("/proc"), Run: execx.OS{}, Now: time.Now, Wait: lightning.GuardWait,
 			Cgroup: os.DirFS("/sys/fs/cgroup"), Signal: watch.Pidfd{}, Pause: watch.PauseWait,
 		},
 		V2: &lightning.V2Env{

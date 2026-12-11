@@ -34,7 +34,7 @@
 //   - S11. A server that refuses the recording (another file is being transcribed), cannot be
 //     reached, reports a failure, or cannot be started, is a failure.
 //   - S12. The language: --language, else the panel's `language` setting through
-//     `<dir>/wsi-setting` ("system" is the locale's, from LANG); "auto" is detection.
+//     `<dir>/_wsi-setting` ("system" is the locale's, from LANG); "auto" is detection.
 //   - S13. Each new segment's time and text go to stderr as they arrive.
 //   - S14. --list prints `done|pending|stale|waiting|short|corrupt<TAB>path[<TAB>reason]` and runs
 //     nothing; it does not read the audio, so a part with a bad checksum shows as pending.
@@ -101,7 +101,7 @@ and so are recordings shorter than --min-seconds (accidental taps).
 	dialTimeout  = 5 * time.Second
 )
 
-// DefaultSocket is where wsi-stream-server listens.
+// DefaultSocket is where _wsi-stream-server listens.
 func DefaultSocket() string {
 	return fmt.Sprintf("/run/user/%d/wsi-stream.socket", os.Getuid())
 }
@@ -111,7 +111,7 @@ type Env struct {
 	Runner execx.Runner
 	Stdout io.Writer
 	Stderr io.Writer
-	// BinDir holds wsi-stream and wsi-setting, beside this binary.
+	// BinDir holds wsi-stream and _wsi-setting, beside this binary.
 	BinDir string
 	// Socket is the warm server's Unix socket.
 	Socket string
@@ -312,7 +312,7 @@ func (a App) language(ctx context.Context, flag string) (string, error) {
 	if lang == "" {
 		var stdout strings.Builder
 		_, err := a.Env.Runner.Run(ctx, execx.Cmd{
-			Name: filepath.Join(a.Env.BinDir, "wsi-setting"),
+			Name: filepath.Join(a.Env.BinDir, "_wsi-setting"),
 			Args: []string{languageKey}, Stdout: &stdout, Stderr: a.Env.Stderr,
 		})
 		if err != nil {

@@ -88,3 +88,20 @@ fixed() {
     # ok: temp-not-exclusive
     tmp=$(mktemp -- "$file.tmp.XXXXXXXXXX") && printf x >"$tmp" && mv -f -- "$tmp" "$file"
 }
+
+# Issue #567: inside a systemd unit, $$ is the escape for a literal $, so bash sees an exclusive
+# mktemp and a rename of it. A $$ followed by a name character, ( or { is that escape; a $$ that
+# ends a word is still bash's process id.
+ExecStart=/usr/bin/bash -c '\
+    # ok: temp-not-exclusive
+    tmp=$$(mktemp -- "$$1.tmp.XXXXXXXXXX"); \
+    echo "$$session $$new_id" >"$$tmp"; \
+    mv -f -- "$$tmp" "$$1"' x %t/notice
+ExecStart=/usr/bin/bash -c '\
+    printf x >"$${dir}/out.tmp.XXXXXX"; \
+    mv -f -- "$${dir}/out.tmp.XXXXXX" "$$1"' x %t/notice
+ExecStop=/usr/bin/bash -c '\
+    # ruleid: temp-not-exclusive
+    printf x >"$$1.tmp.$$"; \
+    # ruleid: temp-not-exclusive
+    mv -f -- "$$1.tmp.$$" "$$1"' x %t/notice

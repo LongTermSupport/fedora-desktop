@@ -173,11 +173,11 @@ fi
 
 whisper=""
 missing_cmds=""
-for cmd in faster-whisper-transcribe wsi stt wsi-setting; do
+for cmd in faster-whisper-transcribe wsi stt _wsi-setting; do
     [[ -x "${HOME}/.local/bin/${cmd}" ]] || missing_cmds="${missing_cmds} ${cmd}"
 done
 # The wrapper runs this with python3, so it is installed readable, not executable.
-[[ -r "${HOME}/.local/bin/faster-whisper-transcribe.py" ]] || missing_cmds="${missing_cmds} faster-whisper-transcribe.py"
+[[ -r "${HOME}/.local/bin/_wsi-faster-whisper-transcribe.py" ]] || missing_cmds="${missing_cmds} _wsi-faster-whisper-transcribe.py"
 if ! whisper="$(python3 -c 'import faster_whisper; print(faster_whisper.__version__)' 2>&1)"; then
     check fail stt-whisper-set-up "faster_whisper does not import: ${whisper}"
 elif [[ -n "${missing_cmds}" ]]; then

@@ -320,7 +320,7 @@ func (x *Hot) teamIsUp(ctx context.Context, team string, cache listCache) (bool,
 		return s.up, s.err
 	}
 	state, err := x.Host.Systemd.HomeserverState(ctx, team)
-	cache.up[team] = upState{up: err == nil && state == systemd.HomeserverUp, err: err}
+	cache.up[team] = upState{up: err == nil && state == systemd.StateUp, err: err}
 	return cache.up[team].up, err
 }
 

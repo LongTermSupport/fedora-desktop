@@ -87,8 +87,14 @@ QA_CHANGED_TIMEOUT is the per-check time limit as a Go duration (30m default, 0 
 QA_LOCK_TIMEOUT is the longest wait for the QA lock (default: as long as it is held).
 QA_FULL_PRIORITY=1 runs at the priority started with; by default the run is nice 19, ionice idle.
 
+Nothing changed against the default HEAD is a pass only while HEAD adds nothing to the protected
+lines on origin. After a commit the working tree equals HEAD, so a run with commits ahead of
+origin/F44 finds nothing; that is exit 2 naming --base origin/F44, never a pass. A --base given
+on purpose keeps the quiet "nothing to check".
+
 Exit codes: 0 pass (or nothing changed), 1 a check failed, 2 bad usage, a missing tool, or a
-check that could not run. stdout is the report; failure detail goes to stderr.
+check that could not run (or a default diff that is empty with HEAD ahead of its line).
+stdout is the report; failure detail goes to stderr.
 `
 
 // options is the parsed command line.
@@ -104,6 +110,9 @@ type options struct {
 	// picked is the check ids of --only or --except; except says which. Empty plans everything.
 	picked []string
 	except bool
+	// baseGiven is whether --base was on the command line: a base named on purpose makes an
+	// empty diff a real answer, the default HEAD does not.
+	baseGiven bool
 }
 
 // subset is whether the run plans only part of what the changed files need.
@@ -199,6 +208,7 @@ func (o *options) apply(arg string, rest []string) ([]string, error) {
 	case "--files":
 		o.explicit = true
 	case "--base":
+		o.baseGiven = true
 		return o.value(rest, &o.base, "--base needs a ref")
 	case "--root":
 		return o.value(rest, &o.root, "--root needs a directory")

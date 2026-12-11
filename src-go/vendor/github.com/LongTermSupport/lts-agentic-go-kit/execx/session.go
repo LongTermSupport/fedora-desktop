@@ -14,8 +14,7 @@ import (
 )
 
 // runSession is Run for a Cmd with NewSession. It has the shape of Python's
-// Popen(start_new_session=True) followed by communicate, which the status line's inner command
-// relies on (Plan 00213, SPEC-status-line.md S9 to S12):
+// Popen(start_new_session=True) followed by communicate:
 //
 //   - The child starts as the leader of a new session, so its pid is its process group id.
 //   - The run lasts until the child has exited and its stdout has reached end of file, so a

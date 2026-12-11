@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -157,10 +158,14 @@ type SyncResponse struct {
 	Leave     map[string]RoomUpdate
 }
 
-// RoomUpdate is a joined or left room's state and timeline.
+// RoomUpdate is a joined or left room's state and timeline. Typing is the users typing in the room
+// now, from its m.typing ephemeral event; TypingKnown is false when the answer holds none, which
+// says nothing about typing (an empty Typing with TypingKnown says nobody is).
 type RoomUpdate struct {
-	State    []json.RawMessage
-	Timeline Timeline
+	State       []json.RawMessage
+	Timeline    Timeline
+	Typing      []string
+	TypingKnown bool
 }
 
 // Timeline is a room's new events; when Limited, events were left out and PrevBatch reads them.
@@ -181,8 +186,9 @@ type wireEvents struct {
 }
 
 type wireRoom struct {
-	State    *wireEvents `json:"state"`
-	Timeline *struct {
+	State     *wireEvents `json:"state"`
+	Ephemeral *wireEvents `json:"ephemeral"`
+	Timeline  *struct {
 		Events    []json.RawMessage `json:"events"`
 		Limited   *bool             `json:"limited"`
 		PrevBatch *string           `json:"prev_batch"`
@@ -288,10 +294,54 @@ func updates(rooms map[string]wireRoom) (map[string]RoomUpdate, bool) {
 	return out, true
 }
 
+// typingUserRE is a user id as a typing list names it.
+var typingUserRE = regexp.MustCompile(`^@[\x21-\x7e]{1,254}$`)
+
+// typingOf is the users an ephemeral list's m.typing event names, and whether it holds one; false
+// for a list with an event that is not an object, or an m.typing without a list of user ids.
+func typingOf(events []json.RawMessage) ([]string, bool, bool) {
+	var (
+		typing []string
+		known  bool
+	)
+	for _, raw := range events {
+		var ev struct {
+			Type    string `json:"type"`
+			Content *struct {
+				UserIDs *[]string `json:"user_ids"`
+			} `json:"content"`
+		}
+		if err := json.Unmarshal(raw, &ev); err != nil {
+			return nil, false, false
+		}
+		if ev.Type != "m.typing" {
+			continue
+		}
+		if ev.Content == nil || ev.Content.UserIDs == nil {
+			return nil, false, false
+		}
+		typing, known = []string{}, true
+		for _, id := range *ev.Content.UserIDs {
+			if !typingUserRE.MatchString(id) {
+				return nil, false, false
+			}
+			typing = append(typing, id)
+		}
+	}
+	return typing, known, true
+}
+
 func (w wireRoom) update() (RoomUpdate, bool) {
 	var out RoomUpdate
 	if w.State != nil {
 		out.State = w.State.Events
+	}
+	if w.Ephemeral != nil {
+		typing, known, ok := typingOf(w.Ephemeral.Events)
+		if !ok {
+			return out, false
+		}
+		out.Typing, out.TypingKnown = typing, known
 	}
 	if tl := w.Timeline; tl != nil {
 		out.Timeline.Events = tl.Events

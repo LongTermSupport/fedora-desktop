@@ -37,6 +37,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
@@ -62,7 +63,7 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	if len(args) == 1 && args[0] == WalkFlag {
 		return a.walk()
 	}
-	res, err := gitx.New(a.Runner).PromptGit(ctx, a.Dir, a.Walked, args)
+	res, err := hostgit.New(a.Runner).PromptGit(ctx, a.Dir, a.Walked, args)
 	if err == nil {
 		if _, werr := a.Stdout.Write(res.Stdout); werr != nil {
 			return term.ExitFailure

@@ -54,8 +54,10 @@ case "$*" in
     "info --user --show-commit org.lightning_matrix.Lightning//lts-local") cat "${STUB_DEPLOY}/commit" ;;
     "info --user org.lightning_matrix.Lightning//lts-local") printf 'Ref: lts-local\n' ;;
     "run --user org.flatpak.Builder --run "*)
-        # The smoke start: 124 is timeout's status for a build still up at the end.
-        exit "${STUB_SMOKE_RC:-124}" ;;
+        # The smoke start: with STUB_SMOKE_RC the client exits with it at once; otherwise it
+        # stays up, as a build that started does, until it is signalled.
+        if [[ -n "${STUB_SMOKE_RC:-}" ]]; then exit "${STUB_SMOKE_RC}"; fi
+        while :; do command sleep 0.05; done ;;
     "run --user org.flatpak.Builder"*"--export-only"*)
         [[ "$*" =~ --repo=([^[:space:]]+) ]]
         repo="${BASH_REMATCH[1]}"
@@ -204,11 +206,45 @@ class BuildCycleTest(unittest.TestCase):
             cwd=self.clone,
             env=self.git_env,
         )
-        self.lts_tip = self.commit("our commit on lts")
+        self.lts_tip = self.commit_with_marker(
+            "our commit on lts", self.marker(self.upstream_tip)
+        )
         git("push", "-q", str(self.lts), "HEAD:lts", cwd=self.clone, env=self.git_env)
 
     def tearDown(self) -> None:
         self._dir.cleanup()
+
+    def commit_with_marker(self, subject: str, text: str | None) -> str:
+        """A commit whose docs/last-resync.txt is text (the file removed when text is None)."""
+        path = self.clone / "docs/last-resync.txt"
+        if text is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(text)
+        git("add", "-A", "docs", cwd=self.clone, env=self.git_env)
+        return self.commit(subject)
+
+    def marker(self, sha: str, date: str | None = None) -> str:
+        """docs/last-resync.txt as the Lightning seat writes it: two key=value lines, the date
+        being the floor commit's own committer date unless date says otherwise."""
+        when = date or git("log", "-1", "--format=%cI", sha, cwd=self.clone, env=self.git_env)
+        return f"upstream_sha={sha}\nupstream_date={when}\n"
+
+    def move_lts(self, sha: str) -> None:
+        """Make sha the tip of lts, so the run builds it."""
+        git("push", "-q", "-f", str(self.lts), f"{sha}:lts", cwd=self.clone, env=self.git_env)
+
+    def advance_upstream(self, seconds_after_floor: int = 0) -> str:
+        """A new upstream main commit, dated exactly seconds_after_floor after the floor commit."""
+        floor_time = int(git("log", "-1", "--format=%ct", self.upstream_tip, cwd=self.clone, env=self.git_env))
+        git("checkout", "-q", "-b", f"up{seconds_after_floor}", self.upstream_tip, cwd=self.clone, env=self.git_env)
+        when = f"{floor_time + seconds_after_floor} +0000"
+        env = {**self.git_env, "GIT_COMMITTER_DATE": when, "GIT_AUTHOR_DATE": when}
+        git("commit", "-q", "--allow-empty", "-m", "newer upstream work", cwd=self.clone, env=env)
+        newer = git("rev-parse", "HEAD", cwd=self.clone, env=self.git_env)
+        git("push", "-q", "-f", str(self.upstream), f"{newer}:main", cwd=self.clone, env=self.git_env)
+        return newer
 
     def commit(self, subject: str) -> str:
         git(
@@ -246,6 +282,7 @@ class BuildCycleTest(unittest.TestCase):
             "STUB_FIX_SHA": self.fix,
             "STUB_BUILT": self.lts_tip,
             "STUB_STEP": step,
+            "LLB_SMOKE_SECONDS": "1",
             **env,
         }
         return subprocess.run(
@@ -295,31 +332,98 @@ class BuildCycleTest(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertIn(f"BUILT={self.lts_tip} ", res.stdout)
 
-    def test_lts_without_the_latest_upstream_main_stops(self) -> None:
-        git(
-            "checkout",
-            "-q",
-            "-b",
-            "up",
-            self.upstream_tip,
-            cwd=self.clone,
-            env=self.git_env,
-        )
-        newer = self.commit("newer upstream work")
-        git(
-            "push",
-            "-q",
-            str(self.upstream),
-            "HEAD:main",
-            cwd=self.clone,
-            env=self.git_env,
-        )
+    # The upstream gate: lts must hold the floor docs/last-resync.txt records (an upstream sha and
+    # a date); live upstream main being ahead of it is a warning, unless the floor is itself
+    # more than three days older than live main.
+
+    def test_lts_behind_live_upstream_main_but_holding_the_floor_goes_on_with_a_warning(self) -> None:
+        self.advance_upstream()
+        res = self.run_step("source")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        out = res.stdout + res.stderr
+        self.assertIn(f"lts is 1 commits behind live upstream main (floor {self.upstream_tip})", out)
+        self.assertIn("BUILT=", res.stdout)
+
+    def test_lts_holding_live_upstream_main_has_no_warning(self) -> None:
+        res = self.run_step("source")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertNotIn("commits behind", res.stdout + res.stderr)
+
+    def test_lts_without_the_floor_stops(self) -> None:
+        newer = self.advance_upstream()
+        git("checkout", "-q", "main", cwd=self.clone, env=self.git_env)
+        marker_sha = self.commit_with_marker("resync marker moves", self.marker(newer))
+        self.move_lts(marker_sha)
         res = self.run_step("source")
         self.assertNotEqual(res.returncode, 0)
         out = res.stdout + res.stderr
-        self.assertIn(f"does not contain the latest upstream main {newer}", out)
+        self.assertIn(f"does not contain the floor {newer}", out)
         self.assertIn("merges upstream", out)
         self.assertNotIn("BUILT=", res.stdout)
+
+    def test_a_floor_more_than_three_days_older_than_live_upstream_main_stops(self) -> None:
+        self.advance_upstream(seconds_after_floor=120 * 3600)
+        res = self.run_step("source")
+        self.assertNotEqual(res.returncode, 0)
+        out = res.stdout + res.stderr
+        self.assertIn("more than 3 days older than live upstream main", out)
+        self.assertNotIn("BUILT=", res.stdout)
+
+    def test_a_floor_exactly_three_days_older_goes_on(self) -> None:
+        self.advance_upstream(seconds_after_floor=72 * 3600)
+        res = self.run_step("source")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_a_floor_one_second_over_three_days_stops(self) -> None:
+        self.advance_upstream(seconds_after_floor=72 * 3600 + 1)
+        res = self.run_step("source")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("more than 3 days older than live upstream main", res.stdout + res.stderr)
+
+    def test_a_fresh_marker_date_over_an_old_floor_stops(self) -> None:
+        self.advance_upstream(seconds_after_floor=5 * 86400)
+        fresh = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(time.time() + 5 * 86400))
+        sha = self.commit_with_marker("marker lies", self.marker(self.upstream_tip, fresh))
+        self.move_lts(sha)
+        res = self.run_step("source")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("disagrees with the commit time of the floor", res.stdout + res.stderr)
+        self.assertNotIn("BUILT=", res.stdout)
+
+    def test_a_floor_that_is_not_an_upstream_commit_stops(self) -> None:
+        lts_only = self.commit("lts only work")
+        sha = self.commit_with_marker("marker names lts work", self.marker(lts_only))
+        self.move_lts(sha)
+        res = self.run_step("source")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("is not a commit of upstream main", res.stdout + res.stderr)
+        self.assertNotIn("BUILT=", res.stdout)
+
+    def test_a_missing_marker_stops_closed(self) -> None:
+        sha = self.commit_with_marker("marker removed", None)
+        self.move_lts(sha)
+        res = self.run_step("source")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("docs/last-resync.txt", res.stdout + res.stderr)
+        self.assertNotIn("BUILT=", res.stdout)
+
+    def test_a_marker_naming_no_sha_or_no_date_stops_closed(self) -> None:
+        for text in (
+            "",
+            "no floor here\n",
+            f"upstream_sha={self.upstream_tip}\n",
+            "upstream_date=2026-01-01T00:00:00+00:00\n",
+            f"{self.upstream_tip} 2026-12-10\n",
+            "upstream_sha=zz\nupstream_date=2026-01-01T00:00:00+00:00\n",
+            f"upstream_sha={self.upstream_tip}\nupstream_date=yesterday\n",
+        ):
+            with self.subTest(text=text):
+                sha = self.commit_with_marker("marker garbled", text)
+                self.move_lts(sha)
+                res = self.run_step("source")
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn("docs/last-resync.txt", res.stdout + res.stderr)
+                self.assertNotIn("BUILT=", res.stdout)
 
     def test_an_unreadable_lightning_lts_fails_naming_it(self) -> None:
         missing = str(self.tmp / "no-such-repo.git")

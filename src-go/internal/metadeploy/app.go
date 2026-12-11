@@ -134,7 +134,7 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 		return term.ExitUsage
 	}
 	b := &batch{env: env, repoRoot: repoRoot}
-	b.say(fmt.Sprintf("%d plan(s):\n", len(entries)))
+	b.say(entryCount(len(entries)) + ":\n")
 	for _, e := range entries {
 		line := fmt.Sprintf("  %s %s", filepath.Base(e.Path), strings.Join(e.Words, " "))
 		if e.Name != filepath.Base(e.Path) || len(e.Words) > 0 {
@@ -150,6 +150,15 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 		return finish(&b.out)
 	}
 	return b.run(ctx, entries)
+}
+
+// entryCount names n queue entries. An entry is a plan folder, a playbook, one plan script
+// or changed-plays, so the count is of entries, never of plans.
+func entryCount(n int) string {
+	if n == 1 {
+		return "1 entry"
+	}
+	return fmt.Sprintf("%d entries", n)
 }
 
 // finish is success, unless what the run printed could not be written.

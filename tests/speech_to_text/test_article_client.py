@@ -1,7 +1,7 @@
-"""wsi-article as a client of the server's dictation session (Plan 00148 Task 5.1).
+"""_wsi-article as a client of the server's dictation session (Plan 00148 Task 5.1).
 
 run_article_mode() is driven for real, in the main thread so its signal handlers work,
-against a stub wsi-stream-server on a temporary Unix socket. The stub answers each command
+against a stub _wsi-stream-server on a temporary Unix socket. The stub answers each command
 from a script and appends segments to a real journal file as the dictation "goes on", the
 way the server does. The desktop (D-Bus, notifications) is replaced by recorders.
 
@@ -32,7 +32,7 @@ _spec = importlib.util.spec_from_file_location(
 stt_stubs = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(stt_stubs)
 
-wsi_article = stt_stubs.load_script("wsi-article", "wsi_article_client")
+wsi_article = stt_stubs.load_script("_wsi-article", "wsi_article_client")
 stream = wsi_article.stream
 
 CONTINUOUS = {"max-recording-minutes": "60", "silence-autostop-seconds": "120"}

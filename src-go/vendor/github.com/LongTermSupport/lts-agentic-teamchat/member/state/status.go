@@ -100,7 +100,7 @@ func (s Status) check(c *rules) {
 	for _, t := range s.Teams {
 		c.need(!seen[t.Team], "teams holds a team twice")
 		seen[t.Team] = true
-		c.need(optionalOf(t.Role, roles), "a team's role is not coordinator, worker, probe or null")
+		c.need(optionalOf(t.Role, roles), "a team's role is not coordinator, worker, liaison, probe or null")
 		c.need(t.Duty == nil || t.Duty.Valid(), "a team's duty is not coordinator, worker, host or null")
 		c.need(optionalOf(t.Failed, failures), "a team's failed is not unauthorized, forbidden, trust, bundle or null")
 		c.need(slices.Contains(deliveries, t.Delivery), "a team's delivery is not socket, wait or none")

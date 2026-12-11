@@ -811,7 +811,8 @@ func repositoryVars(fsys fs.FS) (map[string]bool, error) {
 
 // scanPlayUX runs the six rules, command-always-changed, changed-when-on-success,
 // install-guard-trusts-record,
-// filter-list-unchecked, pipx-name-not-canonical and checkout-by-home-path over each YAML file under dirs
+// filter-list-unchecked, pipx-name-not-canonical, system-write-without-become,
+// remote-dir-copy-numeric-mode and checkout-by-home-path over each YAML file under dirs
 // (roles/vendor skipped), then duplicate-managed-block, scratch-always-changed and
 // image-build-arg-volatile over all of them together.
 func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
@@ -837,12 +838,15 @@ func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 			sources = append(sources, yamlSource{rel: rel, data: data})
 			found := append(playUX(rel, data, repoVars), checkoutByHomePath(rel, data)...)
 			found = append(found, hardeningInOptionalPlay(rel, data, always)...)
+			found = append(found, ccyTreeFromCheckout(rel, data)...)
 			if !slices.ContainsFunc(found, func(v string) bool { return strings.Contains(v, ": cannot be parsed as YAML") }) {
 				found = append(found, commandAlwaysChanged(rel, data)...)
 				found = append(found, changedWhenOnSuccess(rel, data)...)
 				found = append(found, installGuardTrustsRecord(rel, data)...)
 				found = append(found, filterListUnchecked(rel, data, repoVars)...)
 				found = append(found, pipxNameNotCanonical(rel, data)...)
+				found = append(found, systemWriteWithoutBecome(rel, data)...)
+				found = append(found, remoteDirCopyNumericMode(rel, data)...)
 			}
 			reportPlayUX(found, f)
 		}

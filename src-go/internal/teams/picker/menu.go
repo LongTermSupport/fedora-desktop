@@ -229,7 +229,7 @@ func (r *run) everyClient() string {
 // calls unavailable as if it ran.
 func (r *run) startAction(team string) action {
 	why := r.frame.newRefusal
-	if why == "" && r.snap.StateOf(team) != systemd.HomeserverUp {
+	if why == "" && r.snap.StateOf(team) != systemd.StateUp {
 		why = team + "'s homeserver is not up"
 	}
 	if why != "" {

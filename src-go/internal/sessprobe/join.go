@@ -76,9 +76,11 @@ type engineClient struct {
 }
 
 // networkPolicy is the program the ccy launcher starts every container through:
-// `ccy-network-policy launch --name X --image I -- <engine> run ...`, which creates the
-// container and then attaches to it with `podman start --attach --interactive X`.
-const networkPolicy = "ccy-network-policy"
+// `_ccy-network-policy launch --name X --image I -- <engine> run ...`, which creates the
+// container and then attaches to it with `podman start --attach --interactive X`. A session
+// started before the command took its `_` name (Plan 00286) runs under the old name, and is
+// found by that attach, a child of it.
+const networkPolicy = "_ccy-network-policy"
 
 // clientOf reads the engine and container from one command line: the network policy's launch,
 // an engine's `start NAME`, or any other engine command with --name. --name is not an

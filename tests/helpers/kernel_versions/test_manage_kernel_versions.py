@@ -1,4 +1,4 @@
-"""Tests for files/usr/local/bin/manage-kernel-versions.py: the kernel NEVRA names the host's arch.
+"""Tests for files/usr/local/bin/_fd-manage-kernel-versions.py: the kernel NEVRA names the host's arch.
 
 dnf versionlock names a kernel by its full NEVRA, whose last field is the CPU architecture, and
 `uname -r` ends with it too. A lock written as `.x86_64` on an aarch64 host locks nothing, so the
@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from types import ModuleType
 
-SCRIPT = Path(__file__).resolve().parents[3] / "files" / "usr" / "local" / "bin" / "manage-kernel-versions.py"
+SCRIPT = Path(__file__).resolve().parents[3] / "files" / "usr" / "local" / "bin" / "_fd-manage-kernel-versions.py"
 
 
 def load_script() -> ModuleType:

@@ -14,8 +14,7 @@ import (
 )
 
 // A checkout a container mounts is the container's to write, .git/config, .git/info and
-// .git/hooks included, and this package runs git on the host in such checkouts (Plan 00266
-// Phase A, "Git in a mounted checkout"). The container can change the config at any moment,
+// .git/hooks included, and this package runs git on the host in such checkouts. The container can change the config at any moment,
 // between any read of it and git's own, so the defence must not rest on a read made first:
 //
 //   - every git runs under hardening (command-scope configuration through GIT_CONFIG_*, and the
@@ -33,11 +32,10 @@ import (
 // filter (a diff or merge driver is reached by none: no verb prints a diff or merges content),
 // and for those checkedRun reads the config first and refuses one that names such a program.
 // That read is a check, so a container writing the config between it and git's own read is
-// not closed for filters; it is a residual (Plan 00266 review 2, S3). The second is the same
+// not closed for filters; it is a residual. The second is the same
 // race for https: an http.<url>.* key outranks every command-scope value (git ranks the longer
-// URL match first), so checkedRemote's refusal of one (mitmHTTPKey) is a read before git's own
-// (Plan 00266 review 5, owner question 3, open to the owner). Project rule
-// project_git_unhardened holds that every verb able to reach one goes through the check.
+// URL match first), so checkedRemote's refusal of one (mitmHTTPKey) is a read before git's own.
+// Every verb able to reach one goes through the check.
 //
 // The system and global config are the host's own files and are read as they are.
 
@@ -55,7 +53,7 @@ const refusedProgram = "false"
 // (ext::, remote.<name>.vcs, a url rewritten by url.<base>.insteadOf), git:// so core.gitProxy (a
 // program per host pattern) has nothing to run for, and file (a local path or file://) and plain
 // http, which the checkout's config could name to copy another of the host's repositories into
-// it (review 5, B2; remote.go).
+// it (remote.go).
 var hardening = [][2]string{
 	{"core.fsmonitor", "false"},
 	{"core.hooksPath", os.DevNull},
@@ -335,7 +333,7 @@ func trustedSSH(dir string, entries []configEntry) (string, bool, error) {
 				ErrRepositoryProgram, dir, e.key, e.scope, e.scope, e.key)
 		case strings.EqualFold(e.key, "core.sshCommand"):
 			if mine && !perAccountSSH(e.value) {
-				return "", false, fmt.Errorf("%w: %s sets core.sshCommand to %q (its %s config); a repository's own may only be ssh with -F /dev/null, -p, -i and the -o options HostName, Port, User, IdentitiesOnly, AddKeysToAgent and BatchMode (play-github-cli-multi.yml's per-account shape)",
+				return "", false, fmt.Errorf("%w: %s sets core.sshCommand to %q (its %s config); a repository's own may only be ssh with -F /dev/null, -p, -i and the -o options HostName, Port, User, IdentitiesOnly, AddKeysToAgent and BatchMode (the per-account shape)",
 					ErrRepositoryProgram, dir, e.value, e.scope)
 			}
 			ssh, set = e.value, e.value != ""

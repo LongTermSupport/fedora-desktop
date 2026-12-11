@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/stdinread"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/stdinread/stdinreadtest"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
+	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
 )
 
 // Issue 260: the candidate list read from an open pipe nothing writes to (an agent's shell's
@@ -25,7 +25,7 @@ func TestTheCandidateListOnAnOpenPipeIsBounded(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	c := stdinreadtest.NewClock()
+	c := clock.NewFake(0, 0)
 	var out, errOut bytes.Buffer
 	env := Env{
 		Stdin: pr, Stdout: &out, Stderr: &errOut, Cwd: "/work", Clock: c,
@@ -42,11 +42,14 @@ func TestTheCandidateListOnAnOpenPipeIsBounded(t *testing.T) {
 	go func() { done <- Main([]string{"--root", "/repo"}, env) }()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if err := c.Await(ctx, stdinread.NoticeAfter); err != nil {
+	if err := c.AwaitDue(ctx, stdinread.NoticeAfter); err != nil {
 		t.Fatal(err)
 	}
-	c.Fire(stdinread.NoticeAfter)
-	c.Fire(stdinread.PipedGiveUp)
+	c.Advance(stdinread.NoticeAfter)
+	if err := c.AwaitDue(ctx, stdinread.PipedGiveUp-stdinread.NoticeAfter); err != nil {
+		t.Fatal(err)
+	}
+	c.Advance(stdinread.PipedGiveUp - stdinread.NoticeAfter)
 	if code := <-done; code != ExitCannotRun || out.Len() != 0 {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 	}
