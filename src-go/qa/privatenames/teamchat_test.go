@@ -20,6 +20,77 @@ const tcStatus = `{"kind":"team","v":1,"team":"quillworks","name":"quillworks","
 {"kind":"runtime","v":1,"keeper":{},"link":{},"unusable":{}}
 `
 
+// A bus status that fails is refused with the first line of its stderr, what the exit code means
+// and the next step, so a person can tell a scan that refused from a bus briefly unreachable
+// (issue 572). Only one bounded line is quoted: the scan's terms are not yet known, so it cannot
+// be masked as findings are.
+func TestAFailedBusStatusSaysWhyWhatTheCodeMeansAndWhatToDo(t *testing.T) {
+	long := strings.Repeat("x", 900)
+	cases := []struct {
+		name    string
+		key     string
+		result  proc.Result
+		wantAll []string
+		wantNot []string
+	}{
+		{
+			"teamchat busy twice", tcKey,
+			proc.Result{Code: teamchatBusyExit, Stderr: "  link busy: bus unreachable\n"},
+			[]string{"teamchat status exited 4", "link busy: bus unreachable", "busy", "asked twice", "Run `teamchat status` by hand", "push again"},
+			nil,
+		},
+		{
+			"teamchat other", tcKey,
+			proc.Result{Code: 2, Stderr: "usage: bad flag\n"},
+			[]string{"teamchat status exited 2", "usage: bad flag", "none of the answers this scan accepts", "0 answered", "69 not a member session", "Run `teamchat status` by hand"},
+			nil,
+		},
+		{
+			"pingbus other", "pingbus status",
+			proc.Result{Code: 1, Stderr: "no route\n"},
+			[]string{"pingbus status exited 1", "no route", "0 answered", "78 on no team", "Run `pingbus status` by hand"},
+			nil,
+		},
+		{
+			"no stderr", tcKey,
+			proc.Result{Code: 2},
+			[]string{"teamchat status exited 2", "printed nothing on stderr"},
+			nil,
+		},
+		{
+			"multi-line stderr", tcKey,
+			proc.Result{Code: 2, Stderr: "first cause\nsecond line with detail\n"},
+			[]string{"first cause"},
+			[]string{"second line with detail"},
+		},
+		{
+			"long stderr", tcKey,
+			proc.Result{Code: 2, Stderr: long},
+			[]string{strings.Repeat("x", 400) + "..."},
+			[]string{strings.Repeat("x", 401)},
+		},
+	}
+	for _, c := range cases {
+		answers := map[string]proc.Result{c.key: c.result, stagedKey: {Stdout: addedLine("nothing here")}}
+		r := newRig(true, answers, files{}, "")
+		r.env.Wait = func(time.Duration) {}
+		if code := r.run("staged"); code != ExitCannotRun {
+			t.Errorf("%s: exit %d: %s", c.name, code, r.text())
+			continue
+		}
+		for _, want := range c.wantAll {
+			if !strings.Contains(r.text(), want) {
+				t.Errorf("%s: %q missing from:\n%s", c.name, want, r.text())
+			}
+		}
+		for _, not := range c.wantNot {
+			if strings.Contains(r.text(), not) {
+				t.Errorf("%s: %q must not be echoed:\n%s", c.name, not, r.text())
+			}
+		}
+	}
+}
+
 // tcNoTeam is a teamchat session that reports no team record at all.
 const tcNoTeam = `{"kind":"runtime","v":1,"keeper":{},"link":{},"unusable":{}}
 `

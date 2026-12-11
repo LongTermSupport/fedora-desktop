@@ -253,6 +253,44 @@ func TestMarkdownAndJavaScript(t *testing.T) {
 	}
 }
 
+// A shell script under src-go/ (a testdata stand-in) keeps the go check and also gets the shell
+// checks and the shell-kind post rules (issue 585); a Go file or a vendored script does not.
+func TestShellScriptUnderSrcGoGetsTheShellChecksAsWellAsGo(t *testing.T) {
+	w := newWorld(t)
+	w.touch("src-go/internal/ccclaude/testdata/claude", "#!/bin/sh")
+	w.touch("src-go/internal/x/run.bash", "#!/usr/bin/bash")
+	w.touch("src-go/internal/x/x.go", "// x")
+	w.touch("src-go/vendor/m/dep.sh", "#!/bin/sh")
+	p := w.classify([]string{
+		"src-go/internal/ccclaude/testdata/claude", "src-go/internal/x/run.bash", "src-go/internal/x/x.go",
+	})
+	want := []string{"src-go/internal/ccclaude/testdata/claude", "src-go/internal/x/run.bash"}
+	for _, id := range []string{"bash-syntax", "shellcheck", "shell-directives", "semgrep", "ready-wait-files"} {
+		if !reflect.DeepEqual(p.items(id), want) {
+			t.Errorf("%s: %v, want %v", id, p.items(id), want)
+		}
+	}
+	for _, id := range []string{"go", "argv-leak", "gh-poll", "secret-screen"} {
+		if !p.has(id) {
+			t.Errorf("no %s check in %v", id, keys(p))
+		}
+	}
+	if !reflect.DeepEqual(p.items("go"), []string{"src-go/internal/ccclaude/testdata/claude", "src-go/internal/x/run.bash", "src-go/internal/x/x.go"}) {
+		t.Errorf("go items: %v", p.items("go"))
+	}
+	if len(p.uncovered) != 0 {
+		t.Errorf("uncovered: %v", p.uncovered)
+	}
+	p = w.classify([]string{"src-go/vendor/m/dep.sh"})
+	if p.has("shellcheck") {
+		t.Errorf("a vendored script got shellcheck: %v", keys(p))
+	}
+	p = w.classify([]string{"src-go/internal/x/x.go"})
+	if p.has("shellcheck") || p.has("bash-syntax") || p.has("bash-limits") {
+		t.Errorf("a Go file got the shell checks: %v", keys(p))
+	}
+}
+
 func TestSrcGoRoutingIncludingTheLintConfigAndTheNestedModule(t *testing.T) {
 	w := newWorld(t)
 	for _, f := range []string{"src-go/internal/ui/ui.go", "src-go/go.mod", "src-go/.golangci.yml", "src-go/qa/rules/seamexec.go", "src-go/qa/go.mod", "src-go/notes.md"} {
@@ -732,7 +770,11 @@ func TestTheHelperTestsGateInputsRouteToTheChecksThatCoverThem(t *testing.T) {
 	}
 	for _, c := range cases {
 		w := newWorld(t)
-		w.touch(c.file, "#!/usr/bin/env bash\n")
+		body := "#!/usr/bin/env bash\n"
+		if strings.HasSuffix(c.file, ".go") {
+			body = "package x\n"
+		}
+		w.touch(c.file, body)
 		w.touch("tests/helpers/qa_environment/test_unittest_counts.py", "x = 1\n")
 		p := w.classify([]string{c.file})
 		for _, id := range c.want {

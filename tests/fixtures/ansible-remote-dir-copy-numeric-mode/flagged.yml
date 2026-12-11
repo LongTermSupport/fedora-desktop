@@ -1,0 +1,56 @@
+---
+# Fixture for the remote-dir-copy-numeric-mode rule of src-go/qa/ansible: every line marked
+# EXPECT-FINDING must be reported, and nothing else. Each task copies a directory on the managed
+# host (remote_src) with a numeric mode that has no execute bit for the owner. ansible-core
+# before 2.21 applies that mode to the directories as well, so they are left untraversable
+# (issue 619: the claude-yolo build context's plugin directories ended 0644 and the image build
+# failed). The plays are valid for ansible-playbook --syntax-check.
+
+- hosts: localhost
+  tasks:
+    - name: The originating instance, a trailing-slash source and a directory_mode
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/plugins/
+        remote_src: true
+        dest: /opt/tool/plugins/
+        mode: "0644"
+        directory_mode: "0755"
+
+    - name: A trailing-slash source without a directory_mode
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/docs/
+        remote_src: true
+        dest: /opt/tool/docs/
+        mode: "0600"
+
+    - name: A directory_mode names a tree copy whatever the source ends with
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/skills
+        remote_src: yes
+        dest: /opt/tool/
+        mode: '644'
+        directory_mode: '0755'
+
+    - name: The short module name, an unquoted mode
+      copy: # EXPECT-FINDING
+        src: /srv/release/hooks/
+        remote_src: true
+        dest: /opt/tool/hooks/
+        mode: 0640
+
+    - name: The options under args
+      ansible.builtin.copy: # EXPECT-FINDING
+      args:
+        src: /srv/release/lib/
+        remote_src: true
+        dest: /opt/tool/lib/
+        mode: "0444"
+
+    - name: Inside a block
+      block:
+        - name: A tree copy in a block
+          ansible.builtin.copy: # EXPECT-FINDING
+            src: /srv/release/share/
+            remote_src: true
+            dest: /opt/tool/share/
+            mode: "0664"
