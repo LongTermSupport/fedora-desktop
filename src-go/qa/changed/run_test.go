@@ -329,15 +329,36 @@ func TestACheckThatOutlivesItsTimeoutIsKilledAndReported(t *testing.T) {
 	}
 	// In the bubble the 50 ms pass only once every check is blocked, so the toolchain check that
 	// waits on its context is the one that times out, however loaded the host.
+	// A check cut off at its limit did not fail; it could not judge (#625): exit 2, and the line
+	// names the way to judge it, with no limit.
 	synctest.Test(t, func(t *testing.T) {
-		if code := w.main(); code != ExitFailed {
-			t.Fatalf("exit %d", code)
+		if code := w.main(); code != ExitCannotRun {
+			t.Fatalf("exit %d, want %d (could not judge)", code, ExitCannotRun)
 		}
 	})
 	out := w.out.String()
-	if !strings.Contains(out, "✗ toolchain: QA tool versions match .qa-versions — timed out after 50ms\n") || !strings.Contains(out, "✓ shellcheck") {
+	want := "✗ toolchain: QA tool versions match .qa-versions — timed out after 50ms, so it could not judge (not a failure); run again with QA_CHANGED_TIMEOUT=0 for no limit\n"
+	if !strings.Contains(out, want) || !strings.Contains(out, "✓ shellcheck") {
 		t.Fatalf("stdout:\n%s", out)
 	}
+}
+
+// A check that failed outranks one that timed out, as it outranks one that could not run.
+func TestAFailureOutranksATimeout(t *testing.T) {
+	w := newRunWorld(t)
+	w.changeKept()
+	w.env["QA_CHANGED_TIMEOUT"] = "50ms"
+	w.runner.onRun = func(ctx context.Context, c proc.Cmd) {
+		if len(c.Argv) > 1 && strings.HasSuffix(c.Argv[1], "qa-toolchain.bash") {
+			<-ctx.Done()
+		}
+	}
+	w.runner.replies["shellcheck"] = proc.Result{Stdout: "SC2086 bad\n", Code: 1}
+	synctest.Test(t, func(t *testing.T) {
+		if code := w.main(); code != ExitFailed {
+			t.Fatalf("exit %d, want %d (a failure outranks a timeout)", code, ExitFailed)
+		}
+	})
 }
 
 // A semgrep that was killed at the timeout wrote no report; reading the missing report would add
