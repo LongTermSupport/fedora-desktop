@@ -4180,7 +4180,9 @@ those Plan 00270 split out) or than the `go` directive of any `go.mod` here outs
 `testdata/` and the unpublished trees, or than `src-go/go.mod`'s `toolchain` line; a
 `src-go/go.mod` with no `toolchain` line; and a pin with no `ccy_image_go` or one that is no Go
 version (the gate cannot judge, so it fails). The Go download's checksum and the builder stage are
-the ccy repository's to check. The
+the ccy repository's to check. The pin's value is itself held to the release: the play
+(`tasks/ccy-release-tree.yml`) refuses a tarball whose Dockerfile `ARG GO_VERSION` is not
+`ccy_image_go`, so the gate never judges a Go the image does not have. The
 image's Go may run ahead of the toolchain line: the toolchain line is fedora-desktop's own Go,
 and a newer local Go builds a module whose `go` directive it meets. The rule is
 `TestTheCCYImageGoIsNotBehind` in `src-go/qa/toolchain`, run by the Go gate; its fixtures are

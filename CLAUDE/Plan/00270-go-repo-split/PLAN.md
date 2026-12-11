@@ -203,7 +203,9 @@ Task detail, status notes and the repository-boundary decision are in
     `3ef0a1afa`; it dropped `internal/hostgit`, which the ccy repository's `internal/ccygit`
     replaces). The 69 Go units that are in that release and exist here (cmd, internal and the `qa/` gates) are
     frozen in `src-go/extracted-trees.tsv`, `git diff 3ef0a1afa..` over them empty. Still open:
-    `internal/hostgit` (here only, to delete when nothing imports it), and the file trees
+    `internal/hostgit` (here only; it stays while anything here imports it: five importers in the
+    ccy group (`ccc`, `ccproject`, `ccylaunch`, `sessions`, `teams/host`) go with the trees,
+    and the desktop tools still use it), and the file trees
     (`files/var/local/claude-yolo/`, `files/var/local/claude-code/`, `files/opt/claude-yolo/`,
     `docs/ccy*.md`), which hooks, tests and plays here still read, so they are frozen when those
     read the pinned release instead.
@@ -260,7 +262,8 @@ Task detail, status notes and the repository-boundary decision are in
     front, `cc-project-dir`, `cc-claude`, `cc-token`, `ccy-sessions`, `ccy-teams`,
     `ccy-token-usable`, `ccy-network-policy`, and `podfreeze` and `lxcfreeze` through
     `tasks/deploy-freeze.yml`). `tasks/ccy-release-tree.yml` unpacks the tarball and refuses one
-    whose `VERSION` or `source-commit` is not the pin's; the launcher, libs, cc files and the
+    whose `VERSION`, `source-commit` or Dockerfile `ARG GO_VERSION` is not the pin's
+    (`ccy_version`, `ccy_source_commit`, `ccy_image_go`); the launcher, libs, cc files and the
     image's build context come from it, and the image builds from the release's commit.
     `tasks/ccy-version.yml` is gone. Still built here: `chat-client-info` (not in the release),
     `container-images` (`play-podman.yml` builds it too) and `ccc`. `ssh_agent_filter.py` comes
@@ -294,34 +297,14 @@ Task detail, status notes and the repository-boundary decision are in
   - The pin is the only ccy version fedora-desktop holds. Moving the pin is the one bump.
     `scripts/qa-ccy-version-bump.bash` and `qa-ccy-version-base.bash` go with that deletion,
     because the trees they judge leave this repository then.
-  - What reads the trees, and where each reader goes (the coordinator's direction: a test that
-    ccy's repository already carries goes out with the trees, never repointed). Of the tests
-    the first sort found reading a tree at test time (the QA self-tests `test-qa-ccy-*.bash` and
-    `test-qa-changed.bash` and the `qa/changed` and `qa/seattext` Go tests were counted as
-    fixtures only and are still to be checked), against the ccy `HANDOVER.md`: 13 Go tests are
-    imported (delete with the trees); 46 test ccy and are not imported (42 `test-ccy-*.bash`,
-    `test-cc-teams.bash`, `test-agent-browser-session-guard.bash`,
-    `tests/helpers/ccy_lifecycle/test_plugin.py`, `tests/helpers/agent_bus/test_chooser_texts.py`),
-    so ccy's worker adds each to the ccy repository and this repository deletes it after;
-    3 belong to the v1 agent bus and retire with Plan 00282 (`test-agent-bus-install.bash`,
-    `tests/helpers/pingbus/test_statusline.py`, `matrixclientguards/guards_test.go`, plus
-    `files/usr/local/sbin/agent-bus-install`); 3 are this repository's own and need no fetch
-    helper: the `test-planlib.bash` image-build section holds a fixture lock instead of running
-    the launcher's lib (that the lib writes the record the readers parse is pinned by
-    `test-ccy-image-build-lock.bash`, which stays here until the ccy import and must travel
-    with it: pending ccy import), `chatclientinfo/hole_test.go` splits (its deny-settings half goes to ccy,
-    the deploy-play half stays), and `qa/toolchain/ccyimagego_test.go`, whose Dockerfile checks
-    (sums, builder, per-module floor) ccy's `imagego_test.go` already carries but whose floor
-    (`ccy_image_go_floor`) and per-module `go` directives are this repository's policy: it is
-    reduced, not retired, to check one more line of the pin, the image's Go version, against
-    that floor and every `go` directive here, and the pin step reads that line from the signed
-    tag's Dockerfile.
+  - What reads the trees, and where each reader goes: [TASK-DETAIL.md](TASK-DETAIL.md#task-43-what-stays-in-fedora-desktop).
   - Retired with the trees: the gates and rules that only guard the in-tree ccy (`ccyversionbase`,
     the play rule `src-go/qa/ansible/ccytree.go`, `commandclass` on the Dockerfile, `seattext` on
     the trees), the commit hook `pre-commit`'s ccy checks and the libraries `ccy-image-source-paths.bash`,
     `ccy-image-staged.bash`, `ccy-image-copied-changed.bash` and `ccy-staged.bash` under
     `scripts/git-hooks/lib/`, and the routing rows for the trees. `deployeddrift`'s kit check
     reads the v1 agent-bus kit and retires with Plan 00282, not with the trees.
+  - What stays in fedora-desktop: [TASK-DETAIL.md](TASK-DETAIL.md#task-43-what-stays-in-fedora-desktop).
 
 ### Phase 5: ccy in an LXC seat (#441), double containment
 

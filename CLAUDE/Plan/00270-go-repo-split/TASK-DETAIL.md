@@ -160,3 +160,33 @@ Nothing of teamchat is built from src-go, and `tasks/teamchat-ccy-kit.yml` and
 `image-source-digest` are gone (CCY 3.124.712, container 2.84.709). The step was run here with
 scratch paths, not in an image build. The acceptance is a real image build on both architectures:
 the queued `changed-plays` runs `play-claude-yolo.yml`, which rebuilds it.
+
+## Task 4.3: what stays in fedora-desktop
+
+Moved here word for word from PLAN.md, to keep it under the plan size limit:
+
+- What reads the trees, and where each reader goes (the coordinator's direction: a test that
+  ccy's repository already carries goes out with the trees, never repointed). Of the tests
+  the first sort found reading a tree at test time (the QA self-tests `test-qa-ccy-*.bash` and
+  `test-qa-changed.bash` and the `qa/changed` and `qa/seattext` Go tests were counted as
+  fixtures only and are still to be checked), against the ccy `HANDOVER.md`: 13 Go tests are
+  imported (delete with the trees); 46 test ccy and are not imported (42 `test-ccy-*.bash`,
+  `test-cc-teams.bash`, `test-agent-browser-session-guard.bash`,
+  `tests/helpers/ccy_lifecycle/test_plugin.py`, `tests/helpers/agent_bus/test_chooser_texts.py`),
+  so ccy's worker adds each to the ccy repository and this repository deletes it after;
+  3 belong to the v1 agent bus and retire with Plan 00282 (`test-agent-bus-install.bash`,
+  `tests/helpers/pingbus/test_statusline.py`, `matrixclientguards/guards_test.go`, plus
+  `files/usr/local/sbin/agent-bus-install`); 3 are this repository's own and need no fetch
+  helper: the `test-planlib.bash` image-build section holds a fixture lock instead of running
+  the launcher's lib (that the lib writes the record the readers parse is pinned by
+  `test-ccy-image-build-lock.bash`, which stays here until the ccy import and must travel
+  with it: pending ccy import), `chatclientinfo/hole_test.go` splits (its deny-settings half goes to ccy,
+  the deploy-play half stays), and `qa/toolchain/ccyimagego_test.go`, whose Dockerfile checks
+  (sums, builder, per-module floor) ccy's `imagego_test.go` already carries but whose floor
+  (`ccy_image_go_floor`) and per-module `go` directives are this repository's policy: it is
+  reduced, not retired, to check one more line of the pin, the image's Go version, against
+  that floor and every `go` directive here, and the pin step reads that line from the signed
+  tag's Dockerfile.
+- Stays in fedora-desktop: the ssh probe (the ccy repository will not port it), and
+  `internal/hostgit`, which moves to "stays" only once its five ccy-group importers are
+  retired with the trees.

@@ -8,8 +8,10 @@
 #   ccy_source_commit  the tagged commit, which the tarball's source-commit file names: the image's
 #                      builder stage builds ccy-start-claude from it.
 #   ccy_image_go       the Go the release's image is built with (GOTOOLCHAIN=local), the ARG
-#                      GO_VERSION of the tarball's Dockerfile; no release asset states it. A bump
-#                      sets it from the new tarball, and the ccy-image-go-behind gate holds it to
+#                      GO_VERSION of the tarball's Dockerfile; no release asset states it, so
+#                      tasks/ccy-release-tree.yml refuses a tarball whose ARG GO_VERSION is not
+#                      this value. A bump sets it from the new tarball, and the
+#                      ccy-image-go-behind gate holds it to
 #                      vars/golang.yml's ccy_image_go_floor and every go directive here.
 #   ccy_sha256         one line per release asset installed: <command>-linux-<goarch> for each
 #                      architecture, and ccy-<version without v>.tar.gz (the launcher, its libs,

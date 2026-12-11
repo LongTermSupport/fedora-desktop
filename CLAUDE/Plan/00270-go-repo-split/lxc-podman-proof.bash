@@ -75,11 +75,14 @@ printf '[INFO] creating %s\n' "${name}" >&2
 sudo -n lxc-create -n "${name}" -t download -- -d fedora -r 44 -a amd64 >&2
 # The nesting keys written out, not LXC's nesting.conf: that file sets an AppArmor profile, which
 # an LXC built without AppArmor (Fedora's) refuses to start with. The /dev/fuse pair is for the
-# fuse-overlayfs fallback of rootless podman.
+# fuse-overlayfs fallback of rootless podman; the /dev/net/tun pair is for pasta, which rootless
+# podman's networking opens and which fails without it.
 sudo -n tee -a "/var/lib/lxc/${name}/config" >&2 <<'EOF'
 lxc.mount.auto = proc:rw sys:rw cgroup:rw
 lxc.cgroup2.devices.allow = c 10:229 rwm
 lxc.mount.entry = /dev/fuse dev/fuse none bind,create=file 0 0
+lxc.cgroup2.devices.allow = c 10:200 rwm
+lxc.mount.entry = /dev/net/tun dev/net/tun none bind,create=file 0 0
 EOF
 sudo -n lxc-start -n "${name}" >&2
 sudo -n lxc-wait -n "${name}" -s RUNNING -t 60 >&2
