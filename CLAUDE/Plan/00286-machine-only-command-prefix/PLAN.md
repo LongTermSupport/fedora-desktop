@@ -1,6 +1,6 @@
 # Plan 00286: machine only command prefix
 
-**Status**: In Progress
+**Status**: Blocked (Task 3.3 waits for the owner's next 44.x release; nothing else is open)
 **Created**: 2026-12-03
 **Owner**: dev
 **Priority**: Medium
@@ -355,9 +355,16 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` as a `changed-p
 
 ## Success Criteria
 
-- [ ] The class table covers every installed executable. The gate fails on an unclassified
+- [x] The class table covers every installed executable. The gate fails on an unclassified
   install or on an unprefixed MACHINE one on PATH, and `triage.bash` finds nothing on PATH
-  that the table lacks.
+  that the table lacks. Met by the host run of 11 Dec at F44 f5c3a611c, on the laptop through
+  the triage entry: exit 0, every leg OK.
+  - Host leg: 0 old names past their window, 10 forwarding shims in it, 122 rows on PATH.
+  - Image leg: 255 base names, 0 findings.
+  - Its unclassified names are the DEP, OUT and v1 names `KNOWN_UNCLASSIFIED` lists. The v1 ones
+    are Plan 00282's.
+  - Two strays in `/usr/local/bin` that no play installs (`teamchat-admin`, which shadows the
+    managed `/usr/local/sbin` link, and `agent-bus-install`) are issue #632.
 - [ ] No MACHINE command outside the exemption list is on PATH under a name without `_`, on
   the host or in the ccy image, once the compatibility windows close.
 - [ ] Every caller found by the inventory names the new command; no caller of an old name is
