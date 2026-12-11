@@ -2,6 +2,7 @@ package changed
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -497,8 +498,25 @@ var realTreeReaders = sync.OnceValues(func() ([]testReader, error) {
 	if err != nil {
 		return nil, err
 	}
-	return (&session{root: root}).loadTestReaders()
+	return loadRealTreeReaders(root)
 })
+
+// knownRealReaderModule is a helper test module the repository has; the shared readers must hold
+// it, or they were lexed from somewhere that is not the real tree.
+const knownRealReaderModule = "tests.helpers.gitleaks_config.test_config_as_written_rule"
+
+// loadRealTreeReaders is the test readers under root, refused when they lack a module the real
+// tree has, so a wrong root cannot leave every route check green on readers that read nothing.
+func loadRealTreeReaders(root string) ([]testReader, error) {
+	readers, err := (&session{root: root}).loadTestReaders()
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(readers, func(r testReader) bool { return r.module == knownRealReaderModule }) {
+		return nil, fmt.Errorf("the test readers under %s lack %s: this is not the repository", root, knownRealReaderModule)
+	}
+	return readers, nil
+}
 
 func checkSemgrepRoute(t *testing.T, root, rel, reader string) {
 	t.Helper()

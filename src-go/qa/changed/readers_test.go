@@ -151,6 +151,25 @@ func TestASessionGivenItsReadersSelectsFromThemAndDoesNotWalkTheTree(t *testing.
 	}
 }
 
+// The readers the route checks share must be the real tree's: a wrong root would leave every route
+// check green on readers that read nothing (go-qa-ci's mutant on issue 625).
+func TestTheSharedRealTreeReadersAreTheRealTreesAndARootWithoutTheirTestsIsRefused(t *testing.T) {
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readers, err := loadRealTreeReaders(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(readers, func(r testReader) bool { return r.module == knownRealReaderModule }) {
+		t.Fatalf("the real tree's readers lack %s", knownRealReaderModule)
+	}
+	if _, err := loadRealTreeReaders(t.TempDir()); err == nil {
+		t.Fatal("a root with no helper tests was accepted as the real tree")
+	}
+}
+
 // The real tree: issue 334's instances select the modules that read the changed file.
 func TestTheRealTestsThatReadAChangedFileAreSelected(t *testing.T) {
 	root, err := filepath.Abs("../../..")
