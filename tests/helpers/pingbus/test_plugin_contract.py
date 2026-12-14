@@ -702,7 +702,7 @@ class LauncherTest(unittest.TestCase):
                 try:
                     result = self.run_launcher()
                     self.assert_refused(result, EX_CONFIG, name)
-                    self.assertIn("play-agent-bus.yml", result.stderr)
+                    self.assertIn("copy the kit from /usr/local/share/agent-bus/kit", result.stderr)
                 finally:
                     path.write_bytes(saved)
 
