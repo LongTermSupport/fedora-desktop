@@ -1713,7 +1713,7 @@ the plugin (its hooks end in the shell), the status line wrapper and, later, the
 process. A `ccy`
 run in a plain terminal has no session name: without `--teams` it carries no kit, and with
 `--teams` its membership is named after its container and cannot be changed while it runs (on
-a teamchat team it is refused, 78, having no session record). `agent-bus` comes from `play-agent-bus.yml`. Seats, their
+a teamchat team it is refused, 78, having no session record). `agent-bus` came from the v1 play, now removed (Plan 00282). Seats, their
 names and their reuse are in [agent-bus.md](agent-bus.md); the protocol is in
 [agent-bus-protocol.md](agent-bus-protocol.md).
 

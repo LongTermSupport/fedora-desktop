@@ -45,7 +45,7 @@ func TestScopeIsWhatV2Owns(t *testing.T) {
 		"src-go/qa/teamchatseparate/v1-names.txt",
 		"files/var/local/claude-yolo/claude-yolo",
 		"files/opt/claude-yolo/optional/agent-bus/settings.json",
-		"playbooks/imports/play-agent-bus.yml",
+		"playbooks/imports/play-agent-bus-v1-removal.yml",
 		"playbooks/imports/optional/common/play-agent-bus-element.yml",
 		"playbooks/imports/optional/play-teamchat/x.yml",
 		"playbooks/imports/play-teamchat.json",

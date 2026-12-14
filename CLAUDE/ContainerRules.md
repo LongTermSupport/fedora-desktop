@@ -63,9 +63,9 @@ project Dockerfile, not the base image.
 (`files/usr/local/share/ccy/ccy-release.pin`, Plan 00270 Task 4.3), so an edit under
 `files/var/local/claude-yolo/`, `files/var/local/claude-code/`, `files/opt/claude-yolo/` or
 `helpers/ssh_agent_filter/` (the release ships its own copy) reaches no host. Make a ccy change in lts-agentic-ccy and move the pin to its release.
-**One exception:** `files/opt/claude-yolo/optional/agent-bus/` is still installed from the
-checkout, by `files/usr/local/sbin/agent-bus-install` (run by `play-agent-bus.yml`), so it is
-not deleted with the rest until [Plan 00282](Plan/00282-v1-agent-bus-removal/PLAN.md) removes
+**One exception:** `files/opt/claude-yolo/optional/agent-bus/` is what
+`files/usr/local/sbin/agent-bus-install` installs from a checkout it is run in (no play runs it
+any more: the v1 play left with Plan 00270's deletion work), so it is not deleted with the rest until [Plan 00282](Plan/00282-v1-agent-bus-removal/PLAN.md) removes
 the old agent bus. The
 gates below still judge the tree here until it is deleted; a play that reads it fails
 `qa-ansible` ([ccy-tree-from-checkout](QA.md#ccy-tree-from-checkout)).

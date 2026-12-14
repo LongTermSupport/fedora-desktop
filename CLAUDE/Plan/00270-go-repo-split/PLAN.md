@@ -239,6 +239,8 @@ Task detail, status notes and the repository-boundary decision are in
     `scripts/test-ccy-{container-name,host-hostname,gpu-device,allowed-hostnames}.bash` and
     their wiring (`scripts/qa-gates.tsv`, `go-binary-suites.tsv`, the `CLAUDE/QA.md` rows, the
     `src-go/qa/all` goldens). They test that undeployed copy, and ccy's own CI covers the code.
+  - The v1 deploy route's play, `play-agent-bus.yml`, was removed with this deletion work; the
+    installer, its units and test stay until Plan 00282 Task 4.2 (see Plan 00282 Task 4.3).
   - `v0.1.0` could not be pinned (lts-agentic-ccy issue 156); v0.1.2 closed issue 157 (the
     tarball gaps), but v0.1.2 and v0.1.3 ship the teamchat kit group-writable. `v0.1.20` (no
     group- or other-writable kit file; its build fails on one; its libs call Plan 00286's

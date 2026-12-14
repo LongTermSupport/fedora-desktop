@@ -851,7 +851,7 @@ nagged.
 
 **Scope is wider than `files/home/.local/bin/`.** Beyond the user scripts it also
 compares the pairs in the `pairs` table of `src-go/qa/deployeddrift/run.go` — currently the VM
-acceptance lab and the agent bus installer's files (Plans 00110, 00161). The tool is Go
+acceptance lab's files (Plan 00110). The tool is Go
 (`SPEC-qa-deployed-drift.md`, E1-E18); the table is the authority on the current set. A pair
 whose deploying play is missing, or whose glob matches no repo file, is **exit 2**, not a
 silent pass; so is an unreadable file, a git that cannot say whether the checkout is a linked
@@ -3078,9 +3078,9 @@ proven against `tests/fixtures/ansible-ccy-tree-from-checkout/`.
 **Why it exists.** Hosts install ccy from the pinned lts-agentic-ccy release (Plan 00270 Task
 4.3), unpacked as `{{ ccy_release_tree }}`; the checkout's ccy trees are not deployed, except
 `files/opt/claude-yolo/optional/agent-bus/`, which the bash installer
-`files/usr/local/sbin/agent-bus-install` (run by `play-agent-bus.yml`, which names no ccy tree)
-still installs from the checkout until Plan 00282 removes the old agent bus. That install is
-intended, and this rule reads only YAML, so it neither sees nor flags it. A play that
+`files/usr/local/sbin/agent-bus-install` installs from a checkout it is run in, until Plan 00282
+removes the old agent bus. No play runs it any more (the v1 play that did left with Plan 00270's
+deletion work), and this rule reads only YAML, so it neither sees nor flags it. A play that
 reads one mixes two ccys: `play-claude-code-consumer.yml` read `REQUIRED_CONTAINER_VERSION` from
 the checkout's launcher (2.84.709) while the image was built from the release's Dockerfile
 (2.84.708), so ccc refused the image the same run built.
@@ -3644,9 +3644,9 @@ a source of a host path or a runtime variable, the literals of a Go command a pl
 through `__file__`, so `play-github-cli-multi.yml` never ran again when the required scopes
 changed; `scripts/qa-toolchain.bash`, run by `play-python.yml`, builds and runs a Go tool that
 reads `src-go/go.mod`, and neither the library it sources nor the tool was an input (Plan 00192
-Task 3.7). `play-agent-bus.yml` runs `agent-bus-install`, which builds the agent-bus zipapp from
-`helpers/agent_bus` with `python3 -m helpers.pingbus.bundle`, so a change to the bus's code never
-made the play changed and the host kept the old zipapp (Plan 00177). Found and defended under
+Task 3.7). The v1 agent-bus play (since removed) ran `agent-bus-install`, which builds the
+agent-bus zipapp from `helpers/agent_bus` with `python3 -m helpers.pingbus.bundle`, so a change
+to the bus's code never made the play changed and the host kept the old zipapp (Plan 00177). Found and defended under
 Defence Before Fix.
 
 **How to fix a finding.** Teach the mapper the form, so it counts the read or reports it

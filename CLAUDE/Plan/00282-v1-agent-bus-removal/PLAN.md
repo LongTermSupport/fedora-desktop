@@ -259,6 +259,12 @@ and run before anything is deleted (review section 6, item 3).
     acceptance) on a host that held v1.
   - Acceptance: run twice on a host that held v1, it removes every listed object and then changes
     nothing; `remove-v1-acceptance.bash` finds none of them; it refuses on a host with a v1 team.
+  - A team can be left half removed: `ccy-teams remove` declares the team absent and runs the
+    play, but does not declare the team's LXC members absent, so the play fails at its LXC join
+    step (a present member of a team not declared present) after it has already removed the team.
+    The host then holds the team's LXC member entries still present, their bundles, their sessions
+    and seat records. The removal play must find and clear these too, or refuse with what to do.
+    Logged as lts-agentic-ccy issue 190 (remove also has no non-interactive mode).
 - [ ] 🔄 **Task 1.4** (image half built; host libs wait on Phase 3): The ccy image drops the v1 kit: `Dockerfile` (`:27-28,86-91,566-576,586-588`),
   `tasks/claude-yolo-image.yml` (`:11,284-336,435-436,460`), `image-source-paths`, the git-hook
   image libs, `entrypoint.sh`'s `PINGBUS_*` guard, `internal/ccystart`'s v1 branch and its parity
@@ -590,6 +596,16 @@ In the sweep's order (Part D 5), each step one commit with QA green:
   for its v2 half). In the same commit remove their rows from `qa-gates.tsv`, `qa-routing.tsv`,
   `go-binary-suites.tsv`, `bash-limits.allowlist`, `qa/deployeddrift/run.go`,
   `vars/version-pins.yml`, and regenerate the `qa/all` and `qa/changed` testdata.
+  - `play-agent-bus.yml` left with Plan 00270's deletion work (the commit that records this
+    line), with its `qa/deployeddrift` pairs, the tests that named it and the comments that
+    pointed at it. Nothing in the repository ran it standalone (no `meta-deploy.list` entry;
+    `playbook-main.yml` stopped importing it at Task 1.1). `ccy-teams`' frozen tree still names
+    it (`internal/teams/ops`, `config`); it goes with that tree.
+  - Still to do here: `agent-bus-install`, the `agent-bus-*` units, the sudoers template and
+    `test-agent-bus-install.bash` stay until Task 4.2, because `helpers/agent_bus/declare.py`
+    hashes the installer from the checkout for the status `ccy-teams` shows; then `agent-bus`,
+    the v1 kit, `play-agent-bus-element.yml`, the `test-ccy-agent-bus.bash` rename and the
+    remaining rows above.
 - [ ] ⬜ **Task 4.4**: Docs and examples last: move the v2 text of `docs/agent-bus.md`,
   `docs/agent-bus-lxc-members.md` and `docs/agent-bus-cross-network.md` into `docs/teamchat*.md`
   and delete the rest with `docs/agent-bus-protocol.md`; `docs/ccy.md`, `docs/playbooks.md`,
