@@ -78,6 +78,18 @@
 # whether `ccc --version` runs.
 changed-plays
 
+# Plan 00270 Task 4.3's acceptance (read-only, no prompt, no sudo): after the changed-plays entry
+# above has installed the pinned ccy release, it checks, against the pin in this checkout, that
+# every installed ccy command has the release's sha256 for this architecture, that the launcher,
+# its libs and the cc files are byte for byte the release tarball's and none is a symlink into or
+# a copy inside a checkout, and that the verbs answer: ccy --version and -v, ccy-sessions --list
+# and restore --check, ccy-teams --list, the network policy command and its file, and the image's
+# version label. It changes nothing. Run it on one x86_64 host and one aarch64 host; its PASS on
+# both is what lets the ccy trees be deleted from this repository. Report the last line
+# (acceptance-43 PASS <arch> ccy <version>, or FAIL with a count) and every FAIL and NOT-CHECKED
+# line. Restore across a reboot is not in it: that stays a separate owner step.
+00270-go-repo-split/acceptance-43.bash
+
 # Plan 00282 Tasks 0.1, 0.2 (read-only, no sudo prompt beyond one priming): asks THIS host whether
 # anything of v1 (the agent bus) is still here or was used: its units and unit files, their
 # journal entries since 2026-11-20 counted per day and unit, the teams ccy-teams lists, the
