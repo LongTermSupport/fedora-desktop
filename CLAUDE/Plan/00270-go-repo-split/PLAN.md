@@ -321,8 +321,19 @@ Task detail, status notes and the repository-boundary decision are in
     on. 17 suites test it with no port in lts-agentic-ccy; ccy's owning seat marks each one
     covered by a ccy test (drop it) or port it (ported in lts-agentic-ccy after v0.1.31). A suite
     is dropped only when ccy already tests the same behaviour. The trees and their 20 suites are
-    deleted; the docs, Plan 00201's m7 checker test and the `tests/helpers` cases that read them
-    are left: [261214-unit-t.md](subagent-reports/261214-unit-t.md).
+    deleted, with every test case, plan check and doc statement that read them:
+    [261214-unit-t.md](subagent-reports/261214-unit-t.md).
+    - One known loss: the self-update test no longer cross-checks `VERIFY_WAIT_SECONDS` against
+      ccy-sessions' wait times (the set-going wait and the start window), which now live in ccy.
+    - The `ccy-sessions` contract group in `scripts/test-shutdown-with-update.bash` replays every
+      argument list the stand-in recorded against the pinned release's `ccy-sessions`, under two
+      pieces of setup: `CCY_LIB` names a directory holding an empty `tmux-session.bash`, the file
+      by which `ccy-sessions` knows ccy is installed (`notify` reads nothing else of it), so the
+      real binary runs in a container that has no ccy install; and
+      tmux gets a private socket directory (`TMUX_TMPDIR` under `mktemp -d`, as a scratch path
+      passes the 108-byte socket limit), so no real session is seen or touched. Both shape the
+      environment the binary runs in; neither stands in for its parsing of the arguments, which
+      is the real binary's own and is what the group judges (red: a `going-dwn` kind, 15 failed).
     - STAYS, moved: the 8 sessions-reboot case groups to `scripts/test-shutdown-with-update.bash`
       (a stand-in for `ccy-sessions`); the restore play's wiring and drop-in to
       `scripts/test-ccy-restore-unlock-wiring.bash`; the sudoers-template case to
