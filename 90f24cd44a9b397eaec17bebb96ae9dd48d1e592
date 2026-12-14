@@ -6,3 +6,8 @@ Unkept-Reason: go127b (fd.4's sub-agent, Plan 00270 Go 1.27 fix) is finished and
 Unkept-Branch: agent-a06fcbd0e62948ade-bfdc8ad0
 Unkept-By: dev
 Unkept-At: 2026-12-14T17:36:36Z
+
+Unkept-Reason: go127b (fd.4's sub-agent, Plan 00270 Go 1.27 fix) is finished and the worktree is gone; the branch is merged into F44
+Unkept-Branch: agent-a3c2dbc66f199c4a6-d735d431
+Unkept-By: dev
+Unkept-At: 2026-12-14T17:36:51Z
