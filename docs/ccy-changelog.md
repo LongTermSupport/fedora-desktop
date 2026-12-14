@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.7 — container 2.84.718
+
+- **src-go builds on lts-agentic-go-kit v0.4.3** (Plan 00270), from v0.4.0. The release's
+  `sha256sums.txt` signature (against the `release-signers` file of the tagged commit), its
+  signed tag and its tarball's sum were checked. The ccy image builds `ccy-start-claude` from
+  src-go, so this is an image change. v0.4.2's `unitsandbox.Check` compares paths in one cleaned
+  form and may report findings it missed before; this repository's `checkoutguards` test, its
+  one caller, passes. v0.4.1 and v0.4.3 change no exported identifier.
+
 ## 3.125.6 — container 2.84.717
 
 - **ccy v0.1.30** (Plan 00270), from v0.1.26: the release the hosts install
