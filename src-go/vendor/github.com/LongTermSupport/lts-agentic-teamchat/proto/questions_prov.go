@@ -42,8 +42,11 @@ func (p provisional) echoes(c Content) bool {
 		return c.Key == KeyQuestion && c.Question.N == p.q.N
 	}
 	t := c.Thread
-	return c.Key == KeyThread && t.N == p.thread.N && t.Close == p.thread.Close && t.Reopen == p.thread.Reopen &&
-		(t.N != 0 || c.Relation.InReplyTo == p.thread.ReplyTo)
+	sameReply := c.Relation.InReplyTo == p.thread.ReplyTo
+	// A plain reply placed for an answer that names a question the index dropped is echoed by
+	// that numbered post (PlaceThread).
+	sameN := t.N == p.thread.N && (t.N != 0 || sameReply) || p.thread.N == 0 && t.N != 0 && sameReply
+	return c.Key == KeyThread && sameN && t.Close == p.thread.Close && t.Reopen == p.thread.Reopen
 }
 
 func (x *QuestionIndex) placed(txn string) bool {
@@ -74,7 +77,13 @@ func (x *QuestionIndex) PlaceQuestion(txn, sender string, q Question, body strin
 // post out of Unattached.
 func (x *QuestionIndex) PlaceThread(txn, sender string, t PlacedThread) error {
 	if t.N > 0 {
-		if q, held := x.Question(t.N); !held || q.Redacted() {
+		q, held := x.Question(t.N)
+		switch {
+		case !held && t.ReplyTo != "" && !t.Close && !t.Reopen:
+			// An answer to a post of a question the closed window dropped (Composer.Thread):
+			// it places as the plain reply it counts as.
+			t.N = 0
+		case !held || q.Redacted():
 			return fmt.Errorf("%w: a thread post in Q%d, which is not indexed", ErrNotPlaced, t.N)
 		}
 	}

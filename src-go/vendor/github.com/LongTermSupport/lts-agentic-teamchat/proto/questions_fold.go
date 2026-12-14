@@ -257,6 +257,11 @@ func (x *QuestionIndex) threadPost(v Verdict) foldResult {
 		return repeated
 	}
 	q, ok := x.questions[t.N]
+	if !ok && t.Link == "" && v.Content.Relation.Kind == RelThread {
+		// An answer naming a question the closed window dropped counts as the plain reply it
+		// is to an unattached post.
+		return x.plainReply(v.Content.Relation)
+	}
 	if !ok || q.Redacted() {
 		return notCounted
 	}

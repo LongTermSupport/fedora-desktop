@@ -19,6 +19,7 @@ import (
 const (
 	flagToCoordinator = "to-coordinator"
 	flagWaitContact   = "wait-contact"
+	flagQuiet         = "quiet"
 )
 
 const (
@@ -33,15 +34,20 @@ const (
 // rules run here, before anything is sent; every other rule of a send is the link's.
 func sendArgs(e cli.Env, inv cli.Invocation, op string, clk stdinread.Clock) (any, readStdinText, error) {
 	switch op {
+	case wire.OpBatch:
+		a, err := batchArgs(e, inv, clk)
+		return a, readStdinText{}, err
 	case wire.OpSay:
 		text, err := readText(e, inv, clk)
-		a := wire.SayArgs{Team: inv.Team, To: addressees(inv), ToCoordinator: inv.Has(flagToCoordinator), WaitContact: inv.Has(flagWaitContact)}
+		a := wire.SayArgs{Team: inv.Team, To: addressees(inv), ToCoordinator: inv.Has(flagToCoordinator), WaitContact: inv.Has(flagWaitContact), Quiet: inv.Has(flagQuiet)}
 		return a, readStdinText{text: text}, err
 	case wire.OpReport:
 		text, err := readCapped(e, inv, clk, proto.MaxReportBody)
 		return wire.ReportArgs{Team: inv.Team}, text, err
 	case wire.OpAskHuman, wire.OpThread, wire.OpClose, wire.OpReopen, wire.OpRetitle, wire.OpBump:
 		return questionsArgs(e, inv, op, clk)
+	case wire.OpRestart:
+		return wire.RestartArgs{Team: inv.Team, Seat: inv.Args[0]}, readStdinText{}, nil
 	case wire.OpPing:
 		a := wire.PingArgs{
 			Team: inv.Team, Verb: inv.Args[0], To: addressees(inv), ToCoordinator: inv.Has(flagToCoordinator),
@@ -51,7 +57,7 @@ func sendArgs(e cli.Env, inv cli.Invocation, op string, clk stdinread.Clock) (an
 	}
 	a := wire.ReplyArgs{
 		Team: inv.Team, ID: inv.Args[0], Verb: optionalFlag(inv, "verb"), Ref: optionalFlag(inv, "ref"),
-		ToCoordinator: inv.Has(flagToCoordinator),
+		ToCoordinator: inv.Has(flagToCoordinator), Quiet: inv.Has(flagQuiet),
 	}
 	if a.Verb != nil {
 		return a, readStdinText{}, nil

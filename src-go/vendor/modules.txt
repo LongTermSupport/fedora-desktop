@@ -31,7 +31,7 @@ github.com/LongTermSupport/lts-agentic-go-kit/ttyecho
 github.com/LongTermSupport/lts-agentic-go-kit/ui
 github.com/LongTermSupport/lts-agentic-go-kit/ui/esckey
 github.com/LongTermSupport/lts-agentic-go-kit/ui/pathinput
-# github.com/LongTermSupport/lts-agentic-teamchat v0.1.14
+# github.com/LongTermSupport/lts-agentic-teamchat v0.1.21
 ## explicit; go 1.26.0
 github.com/LongTermSupport/lts-agentic-teamchat/declare
 github.com/LongTermSupport/lts-agentic-teamchat/declare/hostvars
@@ -69,6 +69,10 @@ github.com/LongTermSupport/lts-agentic-teamchat/internal/pki
 github.com/LongTermSupport/lts-agentic-teamchat/internal/richtext
 github.com/LongTermSupport/lts-agentic-teamchat/internal/roles
 github.com/LongTermSupport/lts-agentic-teamchat/internal/rooms
+github.com/LongTermSupport/lts-agentic-teamchat/internal/skills
+github.com/LongTermSupport/lts-agentic-teamchat/internal/skills/check
+github.com/LongTermSupport/lts-agentic-teamchat/internal/skills/fetch
+github.com/LongTermSupport/lts-agentic-teamchat/internal/skills/store
 github.com/LongTermSupport/lts-agentic-teamchat/internal/teamlock
 github.com/LongTermSupport/lts-agentic-teamchat/internal/tlsterm
 github.com/LongTermSupport/lts-agentic-teamchat/internal/v1names

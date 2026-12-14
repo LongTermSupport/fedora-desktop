@@ -43,9 +43,12 @@ const (
 	OpVerify  = "verify"
 	OpHistory = "history"
 
-	OpReply     = "reply"
-	OpSay       = "say"
-	OpPing      = "ping"
+	OpReply = "reply"
+	OpSay   = "say"
+	OpPing  = "ping"
+	// OpRestart is `restart` (Plan 00013): the coordinator's request, in the meta room, for a
+	// seat of its team to be started again.
+	OpRestart   = "restart"
 	OpReport    = "report"
 	OpQuestions = "questions"
 	OpAskHuman  = "ask-human"
@@ -54,6 +57,9 @@ const (
 	OpReopen    = "reopen"
 	OpRetitle   = "retitle"
 	OpBump      = "bump"
+	// OpBatch is `batch` (Plan 00008 D4): several sends, each checked with its composer before
+	// the first is sent, then sent in order.
+	OpBatch = "batch"
 
 	// OpSentStatus is `status <event-id>` and `status --all-open` (Plan 00267 C5): the receipts
 	// of this member's own sends.
@@ -69,17 +75,21 @@ const (
 	OpHookPrompt       = "hook.prompt"
 	OpHookStop         = "hook.stop"
 	OpHookSessionEnd   = "hook.session-end"
+	// OpHookPreToolUse asks the link whether this seat's role may use a tool (Plan 00004 Task 4.1).
+	OpHookPreToolUse = "hook.pre-tool-use"
 )
 
 // deadlines is LN2's table, every op's; 0 is wait's, which is its own timeout.
 var deadlines = map[string]time.Duration{
 	OpHookSessionStart: 300 * time.Millisecond, OpHookPrompt: 300 * time.Millisecond,
-	OpHookStop: 300 * time.Millisecond, OpHookSessionEnd: 300 * time.Millisecond,
+	OpHookStop: 300 * time.Millisecond, OpHookSessionEnd: 300 * time.Millisecond, OpHookPreToolUse: 300 * time.Millisecond,
 	OpRecv: 2 * time.Second, OpInbox: 2 * time.Second, OpStatus: 2 * time.Second,
 	OpReply: 30 * time.Second, OpSay: 30 * time.Second, OpPing: 30 * time.Second, OpVerify: 30 * time.Second,
+	OpRestart:  30 * time.Second,
 	OpReport:   30 * time.Second,
 	OpAskHuman: 30 * time.Second, OpThread: 30 * time.Second, OpClose: 30 * time.Second,
 	OpReopen:  30 * time.Second,
+	OpBatch:   time.Minute,
 	OpRetitle: 30 * time.Second, OpBump: 30 * time.Second, OpSentStatus: 30 * time.Second, OpDropped: 30 * time.Second,
 	OpPermalink: 30 * time.Second,
 	OpHistory:   time.Minute, OpQuestions: time.Minute,
@@ -250,9 +260,11 @@ type ReplyArgs struct {
 	Verb          *string       `json:"verb"`
 	Ref           *string       `json:"ref"`
 	ToCoordinator bool          `json:"to_coordinator"`
+	// Quiet is --quiet: the post carries no mention of a human (Plan 00015).
+	Quiet bool `json:"quiet"`
 }
 
-// SayArgs are say's: the addressees' handles, --to-coordinator and --wait-contact.
+// SayArgs are say's: the addressees' handles, --to-coordinator, --wait-contact and --quiet.
 type SayArgs struct {
 	Team          *paths.TeamID `json:"team"`
 	To            []string      `json:"to"`
@@ -260,6 +272,8 @@ type SayArgs struct {
 	// WaitContact is --wait-contact: the link holds the say for its teams' first contact in
 	// the run, for a script's one-shot session (Plan 00246 Task 8.11).
 	WaitContact bool `json:"wait_contact"`
+	// Quiet is --quiet: the post carries no mention of a human (Plan 00015).
+	Quiet bool `json:"quiet"`
 }
 
 // PingArgs are ping's: the verb, --ref, the addressees, --to-coordinator and --branch.
@@ -270,6 +284,30 @@ type PingArgs struct {
 	To            []string      `json:"to"`
 	ToCoordinator bool          `json:"to_coordinator"`
 	Branch        *string       `json:"branch"`
+}
+
+// BatchArgs are batch's: its actions in the order they are sent. Every action of the batch is
+// checked before the first is sent.
+type BatchArgs struct {
+	Actions []BatchAction `json:"actions"`
+}
+
+// BatchAction is one action of a batch: the line it came from, the send op it is, that op's args
+// (its own Args type, decoded as the op decodes them) and its stdin as the op's request carries
+// it.
+type BatchAction struct {
+	Line       int             `json:"line"`
+	Op         string          `json:"op"`
+	Args       json.RawMessage `json:"args"`
+	Stdin      *string         `json:"stdin"`
+	StdinBytes int64           `json:"stdin_bytes"`
+}
+
+// RestartArgs are restart's: the seat's handle as the coordinator typed it, which the link
+// resolves against the team's verified roster.
+type RestartArgs struct {
+	Team *paths.TeamID `json:"team"`
+	Seat string        `json:"seat"`
 }
 
 // ReportArgs are report's: the --team, null for the one active team. The report is the
@@ -293,11 +331,14 @@ type AskArgs struct {
 	Direct       bool          `json:"direct"`
 }
 
-// ThreadArgs are thread's: the question and --note. The post is the request's stdin.
+// ThreadArgs are thread's: the question, --note, --notify and --quiet. The post is the
+// request's stdin.
 type ThreadArgs struct {
-	Team *paths.TeamID `json:"team"`
-	Q    string        `json:"q"`
-	Note bool          `json:"note"`
+	Team   *paths.TeamID `json:"team"`
+	Q      string        `json:"q"`
+	Note   bool          `json:"note"`
+	Notify bool          `json:"notify"`
+	Quiet  bool          `json:"quiet"`
 }
 
 // CloseArgs are close's: the questions, in the order given. The note, when given, is stdin.

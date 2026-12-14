@@ -32,6 +32,9 @@ const (
 	MaxHookWord       = 64
 	MaxHookSocket     = 107
 	MaxHookToken      = maxToken
+	// MaxHookCommand bounds a shell command the pre-tool-use hook sends; a longer one is sent as
+	// absent, which the guard reads as a call it cannot judge. Escaped, it still fits MaxRequest.
+	MaxHookCommand = 8192
 )
 
 // HookArgs are the four hook ops' (B 2.8): the payload fields the link uses, each null when
@@ -53,8 +56,11 @@ type HookArgs struct {
 	StopHookFalse bool `json:"stop_hook_false"`
 	// Reason is session-end's only.
 	Reason *string `json:"reason"`
-	Socket *string `json:"socket"`
-	Token  *string `json:"token"`
+	// Tool and Command are pre-tool-use's only: the tool's name and a shell tool's command.
+	Tool    *string `json:"tool"`
+	Command *string `json:"command"`
+	Socket  *string `json:"socket"`
+	Token   *string `json:"token"`
 }
 
 // DecodeHookArgs decodes op's args strictly and checks their rules; a refusal is exit 10
@@ -72,13 +78,14 @@ func DecodeHookArgs(op string, raw json.RawMessage) (HookArgs, error) {
 
 // checkHookArgs is the first rule a breaks for op, "" for none.
 func checkHookArgs(op string, a HookArgs) string {
-	if op != OpHookSessionStart && op != OpHookPrompt && op != OpHookStop && op != OpHookSessionEnd {
+	if op != OpHookSessionStart && op != OpHookPrompt && op != OpHookStop && op != OpHookSessionEnd && op != OpHookPreToolUse {
 		return "not a hook op"
 	}
 	if rule := checkPayload(a); rule != "" {
 		return rule
 	}
-	if a.Source != nil && op != OpHookSessionStart || a.StopHookFalse && op != OpHookStop || a.Reason != nil && op != OpHookSessionEnd {
+	if a.Source != nil && op != OpHookSessionStart || a.StopHookFalse && op != OpHookStop || a.Reason != nil && op != OpHookSessionEnd ||
+		(a.Tool != nil || a.Command != nil) && op != OpHookPreToolUse {
 		return "a field of another hook"
 	}
 	for _, f := range []struct {
@@ -89,6 +96,8 @@ func checkHookArgs(op string, a HookArgs) string {
 		{a.TranscriptPath, MaxHookTranscript},
 		{a.Source, MaxHookWord},
 		{a.Reason, MaxHookWord},
+		{a.Tool, MaxHookWord},
+		{a.Command, MaxHookCommand},
 		{a.Socket, MaxHookSocket},
 		{a.Token, MaxHookToken},
 	} {
@@ -114,7 +123,7 @@ func checkPayload(a HookArgs) string {
 		return "unusable is not size utf8 or json"
 	case *a.UnusableBytes < 0 || *a.UnusableBytes > MaxHookStdin+1:
 		return "unusable_bytes is not a size the hook can read"
-	case a.SessionID != nil || a.TranscriptPath != nil || a.Source != nil || a.StopHookFalse || a.Reason != nil:
+	case a.SessionID != nil || a.TranscriptPath != nil || a.Source != nil || a.StopHookFalse || a.Reason != nil || a.Tool != nil || a.Command != nil:
 		return "an unusable payload has fields"
 	}
 	return ""

@@ -21,7 +21,7 @@ const (
 	KeyReceipt  = "teamchat.receipt"
 )
 
-var typedKeys = []string{KeyPing, KeyText, KeyNotice, KeyReport, KeyQuestion, KeyThread, KeyCarried, KeyReceipt}
+var typedKeys = []string{KeyPing, KeyText, KeyNotice, KeyReport, KeyQuestion, KeyThread, KeyCarried, KeyReceipt, KeyRestart, KeyRestartReceipt}
 
 // The typed keys a room takes from its senders (A 7.1): an agent's in main, the admin's in main
 // (A 7.6 rule 06), and the side rooms'. The reports room, a human one, takes reports alone; the
@@ -30,7 +30,7 @@ var (
 	MainKeys      = []string{KeyPing, KeyText, KeyNotice}
 	AdminMainKeys = []string{KeyNotice, KeyCarried}
 	ReportKeys    = []string{KeyReport}
-	MetaKeys      = []string{KeyReceipt}
+	MetaKeys      = []string{KeyReceipt, KeyRestart, KeyRestartReceipt}
 	QuestionKeys  = []string{KeyQuestion, KeyThread}
 )
 
@@ -240,6 +240,9 @@ type Content struct {
 	Thread   Thread
 	Carried  Carried
 	Receipt  Receipt
+	Restart  RestartRequest
+	// RestartReceipt is the host's answer to a restart request.
+	RestartReceipt RestartReceipt
 	// Retitles is the question root a coordinator's retitle edit replaces (A 10.4): Body is then
 	// the new body, Question the new content's object.
 	Retitles string
@@ -259,6 +262,9 @@ type Text struct {
 	To    []string
 	Text  string
 	Relay *Relay
+	// Quiet posts without the pill and without a human in m.mentions (Plan 00015); the post is
+	// delivered as any other.
+	Quiet bool
 }
 
 // Relay is a text's `relay` (A 7.3, 10.6): a human post in questions, by event ID, attached to
@@ -316,6 +322,9 @@ var objectDecoders = map[string]func(c *Content, obj Value) string{
 	KeyThread:   decodeThreadObject,
 	KeyCarried:  decodeCarriedObject,
 	KeyReceipt:  decodeReceiptObject,
+
+	KeyRestart:        decodeRestartObject,
+	KeyRestartReceipt: decodeRestartReceiptObject,
 }
 
 // DecodeContent decodes an agent event's content under A 7.1, given the typed keys its room and
@@ -414,14 +423,19 @@ func version(obj Value) string {
 	return ""
 }
 
-// relationAllowed is each key's relation: text none or a reply; a thread post the thread form,
-// or a reply when it has no `n`; a ping by its verb (the verdict's); the rest none.
+// relationAllowed is each key's relation: text none or a reply; a question none or a reply; a
+// thread post the thread form, or a reply when it has no `n`; a ping by its verb (the
+// verdict's); the rest none.
 func relationAllowed(c Content) bool {
 	switch c.Key {
 	case KeyPing:
 		return true
 	case KeyText:
 		return c.Relation.Kind != RelThread && (c.Text.Relay == nil || c.Relation.Kind == RelNone)
+	case KeyQuestion:
+		// A question root answering a human's post is a room-level reply to it (issue 124);
+		// never a thread member.
+		return c.Relation.Kind != RelThread
 	case KeyThread:
 		t := c.Thread
 		switch {
@@ -613,7 +627,10 @@ type Human struct {
 	MentionRoom bool
 	ReplyTo     string
 	ThreadRoot  string
-	Revises     string
+	// FallbackTo is the message a thread reply's client named by `is_falling_back` (the user
+	// chose none); never ReplyTo, which is a message the user chose.
+	FallbackTo string
+	Revises    string
 }
 
 // replyFallbackRe is the reply fallback's first line, `> <@user:server> ...` (P37).
@@ -651,7 +668,7 @@ func DecodeHuman(content Value) (Human, string) {
 	if rel.str("rel_type", false, "") == relThread {
 		h.ThreadRoot = validID(rel.str("event_id", false, ""))
 		if rel.boolean("is_falling_back", false, "") {
-			inReply = ""
+			h.FallbackTo, inReply = validID(inReply), ""
 		}
 	}
 	h.ReplyTo = validID(inReply)

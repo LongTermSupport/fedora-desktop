@@ -234,7 +234,7 @@ func seatLiveNow(ctx context.Context, d Deps, names []string, seat lxcstate.Star
 // the L3 probe reads it, and whether its session unit file is there, as runSeatJob reads it. Its
 // errors are verb's.
 func sessionLive(ctx context.Context, d Deps, verb string, seat lxcstate.StartedSeat) (live, unit bool, err error) {
-	id, user, err := restartSeat(d, verb, seat.Container, seat.Key)
+	id, user, _, err := restartSeat(d, verb, seat.Container, seat.Key)
 	if err != nil {
 		return false, false, err
 	}

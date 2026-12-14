@@ -79,7 +79,7 @@ func questionsArgs(e cli.Env, inv cli.Invocation, op string, clk stdinread.Clock
 		return a, text, err
 	case wire.OpThread:
 		text, err := readCapped(e, inv, clk, proto.MaxThreadBody)
-		return wire.ThreadArgs{Team: inv.Team, Q: inv.Args[0], Note: inv.Has("note")}, text, err
+		return wire.ThreadArgs{Team: inv.Team, Q: inv.Args[0], Note: inv.Has("note"), Notify: inv.Has("notify"), Quiet: inv.Has(flagQuiet)}, text, err
 	case wire.OpRetitle:
 		text, err := readCapped(e, inv, clk, proto.MaxThreadBody)
 		return wire.RetitleArgs{Team: inv.Team, Q: inv.Args[0]}, text, err
