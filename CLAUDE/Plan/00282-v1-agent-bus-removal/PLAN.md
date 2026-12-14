@@ -88,7 +88,7 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
   - Acceptance: the script runs on a host with no v1 and on the host that held v1 data, and
     names any v1 unit active, any team applied, any v1 declaration.
 
-- [ ] 🔄 **Task 0.2** (queued in `meta-deploy.list`; the laptop has reported, v1 live): Queue the triage in `CLAUDE/Plan/meta-deploy.list` and have it run on every
+- [ ] 🔄 **Task 0.2** (queued in `meta-deploy.list`; the laptop reported v1 live on 3 Dec and again on 14 Dec, JOURNAL 2026-12-14 11:05 finding): Queue the triage in `CLAUDE/Plan/meta-deploy.list` and have it run on every
   host that ran v1. Record each host's verdict, anonymised, in `JOURNAL/`.
 
   - Acceptance: every host reports no v1 unit running and no v1 team declared or applied. A host
