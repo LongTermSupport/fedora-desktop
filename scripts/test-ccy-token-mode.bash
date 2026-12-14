@@ -31,8 +31,7 @@
 # run must not read as "all of this code is good".
 #
 # `set -e` is deliberately NOT used: every case must run so the summary reports the
-# full picture, and each result is checked explicitly. (Same reason, same shape as
-# scripts/test-ccy-rootless-guard.bash.)
+# full picture, and each result is checked explicitly.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

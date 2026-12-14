@@ -18,7 +18,6 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"meta-deploy-queue", "Plan 00192, meta-deploy.list: the queue suite gets its own row instead of running inside the planlib suite"},
 	{"hidden-bindings", "Plan 00203, Defence Before Fix: project_hidden_bindings outside Go (shell fzf and Python Textual)"},
 	{"nested-scratch", "Defence Before Fix: tool scratch under a nested untracked/ directory, and files over 5 MiB, never tracked"},
-	{"ccy-container-name", "Plan 00203, the container name race: ccy's name claim (ccy-teams internal claim-container-name) gets its own suite"},
 	{"go-deps", "Plan 00204 D2: src-go may have dependencies, vendored, pinned and allowlisted, and this gate holds them to that"},
 	{"go-vuln", "Plan 00204 D2: govulncheck over src-go's vendored dependencies"},
 	{"teamchat-keeps-off-v1", "Plan 00209 D 4.1: v2 of the agent-team bus touches nothing v1 uses, and no v2 file names v1"},
@@ -38,7 +37,6 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"plan-tests", "the active plan folders' own Python tests, which the helper-tests gate never read, each folder run from itself"},
 	{"lxc-attach-file-stream", "Plan 00211, Defence Before Fix: no command reaching lxc-attach has a standard stream on a file, which lxc-attach hands to root"},
 	{"extracted-trees", "Plan 00270 Task 2.1: the freeze gate, no change to a tree moved to a repository of its own"},
-	{"ccy-agent-choice", "Plan 00215: ccy --opencode runs opencode instead of Claude Code, its provider key handed by name to the container run only, and its own suite proves it"},
 	{"ccy-container-limits", "Defence Before Fix, the ccy pids limit: every container ccy runs is started with a bounded --pids-limit from CCY_PIDS_LIMIT, never the engine's default, and its own suite proves it"},
 	{"git-prompt-hardened", "Plan 00266 review 4: the shell prompt's git runs no program a checkout names, and its own suite proves it"},
 	{"host-prompt-git-unhardened", "Plan 00266 review 4, Defence Before Fix: no shell prompt is given a git that is not hardened"},
@@ -61,7 +59,6 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"podman-store-probe-race", "issue #152: the rootless store ownership probe prints nothing for a file a container deletes during the walk, raced for real"},
 	{"github-poll-too-often", "Defence Before Fix: no script or recipe polls GitHub more often than once a minute, which spent the shared API limit"},
 	{"raw-prune-tests", "raw-prune deletes files and had no suite; the #295 sweep found it deleting a RAW whose JPG sat in a folder find could not read"},
-	{"ccy-allowed-hostnames", "issue #293, Defence Before Fix: an unreadable allowed-hostnames rule file stops the launch instead of looping over nothing, and its own suite proves it"},
 	{"ccy-merge-commits", "issue #311: CI judges every merge commit of a run by the pre-commit ccy version gates, and its own suite proves it"},
 	{"ccy-version-bump", "issue #428: qa-changed judges the change from its base by the pre-commit ccy version gates, and its own suite proves it"},
 	{"gitleaks", "issue #329: CI's gitleaks secret scan, run before the push over a copy of what a commit would carry"},
@@ -127,6 +124,42 @@ var retiredAfterPort = []struct{ row, before, reason string }{
 	{
 		"gate\tvmtest-member\tscripts/test-vmtest-member.bash\tvmtest member lifecycle tests failed\tcount",
 		"vmtest-prepare-record", "Plan 00192, vmtest port: internal/vmtest TestE55* to TestE60* replace it",
+	},
+	{
+		"gate\tccy-rootless-guard\tscripts/test-ccy-rootless-guard.bash\tccy rootless-engine guard unit tests failed\tcount",
+		"ccy-token-mode", "Plan 00270 Task 4.3: ccy's repository carries it (internal/ccylaunch/rootlessverdict_test.go)",
+	},
+	{
+		"gate\tccy-git-signing\tscripts/test-ccy-git-signing.bash\tccy commit-signing unit tests failed\tcount",
+		"git-signing-declared", "Plan 00270 Task 4.3: ccy's repository carries it (internal/ccylaunch/gitsigning_test.go)",
+	},
+	{
+		"gate\tccy-selinux-verdict\tscripts/test-ccy-selinux-verdict.bash\tccy selinux-verdict unit tests failed\tcount",
+		"ccy-relabel-preflight", "Plan 00270 Task 4.3: ccy's repository carries it (the same scripts/test-ccy-selinux-verdict.bash)",
+	},
+	{
+		"gate\tccy-gpu-device\tscripts/test-ccy-gpu-device.bash\tccy gpu-device unit tests failed\tcount",
+		"ccy-container-menus", "Plan 00270 Task 4.3: ccy's repository carries it (internal/ccylaunch/gpudevice_test.go)",
+	},
+	{
+		"gate\tccy-flag-check\tscripts/test-ccy-flag-check.bash\tccy flag check tests failed\tcount",
+		"ccy-restart-request", "Plan 00270 Task 4.3: ccy's repository carries it (the same scripts/test-ccy-flag-check.bash)",
+	},
+	{
+		"gate\tccy-project-env\tscripts/test-ccy-project-env.bash\tccy project env tests failed\tcount",
+		"ccy-git-preflight", "Plan 00270 Task 4.3: ccy's repository carries it (the same scripts/test-ccy-project-env.bash)",
+	},
+	{
+		"gate\tccy-env-local-dist\tscripts/test-ccy-env-local-dist.bash\tccy ccy.env.local.dist tests failed\tcount",
+		"ccy-lifecycle", "Plan 00270 Task 4.3: ccy's repository carries it (internal/ccylaunch/envlocaldist_test.go)",
+	},
+	{
+		"gate\tccy-host-hostname\tscripts/test-ccy-host-hostname.bash\tccy host-hostname unit tests failed\tcount",
+		"ccy-network-disconnect", "Plan 00270 Task 4.3: ccy's repository carries it (internal/ccylaunch/hosthostname_test.go)",
+	},
+	{
+		"gate\tccy-host-time-zone\tscripts/test-ccy-host-time-zone.bash\tccy host time zone unit tests failed\tcount",
+		"ccy-network-disconnect", "Plan 00270 Task 4.3: ccy's repository carries it (internal/ccylaunch/hosttimezone_test.go)",
 	},
 }
 
