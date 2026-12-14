@@ -13,7 +13,7 @@
 # are the second half of Plan 00270 Task 5.1.
 #
 # WHERE TO RUN: on the HOST (it needs lxc and sudo). No prompt: meta-deploy.bash primes sudo.
-# Usage: ./CLAUDE/Plan/00270-go-repo-split/lxc-podman-proof.bash [-h|--help]
+# Usage: [PROOF_KEEP_ON_FAILURE=1] ./CLAUDE/Plan/00270-go-repo-split/lxc-podman-proof.bash [-h|--help]
 set -euo pipefail
 scriptDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 repoRoot="${scriptDir}"
@@ -96,7 +96,7 @@ cleanup() {
     printf '[INFO] the run failed (exit %s); evidence from inside %s:\n' "${status}" "${name}" >&2
     evidence
     if [[ "${PROOF_KEEP_ON_FAILURE:-}" == 1 ]]; then
-      printf '[INFO] PROOF_KEEP_ON_FAILURE=1: %s is left running. Inspect: sudo lxc-attach -n %s -- journalctl --no-pager -b. Remove: sudo lxc-destroy -n %s -f\n' "${name}" "${name}" "${name}" >&2
+      printf '[INFO] PROOF_KEEP_ON_FAILURE=1: %s is kept. Inspect: sudo lxc-attach -n %s -- journalctl --no-pager -b. Remove: sudo lxc-destroy -n %s -f\n' "${name}" "${name}" "${name}" >&2
       return
     fi
   fi
