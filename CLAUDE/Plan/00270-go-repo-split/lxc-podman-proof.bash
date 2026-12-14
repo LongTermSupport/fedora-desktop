@@ -71,8 +71,15 @@ for leftover in /var/lib/lxc/podman-proof-*; do
   remove_container "${leftover##*/}"
 done
 
-printf '[INFO] creating %s\n' "${name}" >&2
-sudo -n lxc-create -n "${name}" -t download -- -d fedora -r 44 -a amd64 >&2
+# The image is the host's own architecture, named as the lxc download index names it.
+case "$(uname -m)" in
+  x86_64) arch=amd64 ;;
+  aarch64) arch=arm64 ;;
+  *) printf '[FATAL] no Fedora LXC image is known for the architecture %s\n' "$(uname -m)" >&2; exit 1 ;;
+esac
+readonly arch
+printf '[INFO] creating %s (%s)\n' "${name}" "${arch}" >&2
+sudo -n lxc-create -n "${name}" -t download -- -d fedora -r 44 -a "${arch}" >&2
 # The nesting keys written out, not LXC's nesting.conf: that file sets an AppArmor profile, which
 # an LXC built without AppArmor (Fedora's) refuses to start with. The /dev/fuse pair is for the
 # fuse-overlayfs fallback of rootless podman; the /dev/net/tun pair is for pasta, which rootless
