@@ -160,6 +160,39 @@ class_row_is_machine() {
     grep -q $'^~/.local/bin/_ccy-session-token-failover\tMACHINE\tccy\t' "$CLASSES"
 }
 
+T_SW_INSTALL="Install the ccy-session-screen-watch Command"
+T_SW_ENABLE="Enable the ccy Session Screen Watch"
+
+screen_watch_is_enabled_by_the_play() { # hosts are IaC: the release's unit is enabled by the play, never by hand
+    local b
+    b="$(block "${1:-$PLAY}" "$T_SW_ENABLE")"
+    grep -q 'ccy-sessions' <<<"$b" &&
+        grep -q 'screen-watch' <<<"$b" &&
+        grep -q 'enable' <<<"$b" &&
+        grep -q 'XDG_RUNTIME_DIR' <<<"$b"
+}
+
+screen_watch_is_on_unless_opted_out() { # default on: the owner wants the detector; ccy_screen_watch: false opts out
+    grep -q 'when: ccy_screen_watch | default(true) | bool' <<<"$(block "${1:-$PLAY}" "$T_SW_ENABLE")"
+}
+
+screen_watch_is_enabled_after_its_command_is_installed() { # enable refuses a unit whose binary is not there
+    local f="${1:-$PLAY}" a b
+    a="$(line_of "$f" "$T_SW_INSTALL")"
+    b="$(line_of "$f" "$T_SW_ENABLE")"
+    [[ -n "$a" && -n "$b" && "$a" -lt "$b" ]]
+}
+
+screen_watch_reports_a_change_only_when_it_wrote_units() { # a second run must report no change
+    grep -q 'changed_when:.*units written' <<<"$(block "${1:-$PLAY}" "$T_SW_ENABLE")"
+}
+
+check "the play enables the screen-watch unit through ccy-sessions" screen_watch_is_enabled_by_the_play
+check "the screen watch is on unless ccy_screen_watch is false" screen_watch_is_on_unless_opted_out
+check "the screen watch is enabled after its command is installed" screen_watch_is_enabled_after_its_command_is_installed
+check "the screen-watch enable reports a change only when it wrote units" screen_watch_reports_a_change_only_when_it_wrote_units
+check "the enabling is held: it fails with the task removed" fails_on_mutant screen_watch_is_enabled_by_the_play "$(without_task "$PLAY" "$T_SW_ENABLE")"
+check "the opt-out is held: it fails with the gate removed" fails_on_mutant screen_watch_is_on_unless_opted_out "$(without_line "$PLAY" "when: ccy_screen_watch | default(true) | bool")"
 check "the play installs the failover tool under its machine-only name" install_is_machine_named
 check "the pin names the failover asset for both architectures" pin_names_both_architectures
 check "the service is a oneshot of the installed name" service_runs_the_installed_name

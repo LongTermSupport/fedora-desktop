@@ -1150,6 +1150,13 @@ replacement would leave no failover). Retiring stops the old timer first and wai
 progress to finish. Leave the retire switch off while another repository's play still installs
 the old names; then retire the old timer there first.
 
+### Telling the coordinator of a stuck screen: the screen watch
+
+`play-claude-yolo.yml` installs `_ccy-session-screen-watch` (from the pinned release) and enables
+its user unit with `ccy-sessions screen-watch enable`, so a team's coordinator is told once when a
+session has sat on a dialog, a prompt or a limit screen. It is on by default; `ccy_screen_watch: false` in `host_vars` leaves it off. A second run of the play changes nothing. The release asks
+for tmux 3.2 or newer on the host.
+
 ### Reading usage without the menu: `ccy --token-usage`
 
 The same figures, for a script or a quick look, with no menu, terminal, repository or

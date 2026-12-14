@@ -841,6 +841,23 @@
         - scripts
         - launchers
 
+    # The detector is ON unless `ccy_screen_watch: false` is declared in host_vars: hosts are
+    # configured only through this play, so the unit it needs is enabled here, never by hand. ccy
+    # owns the unit's text; `enable` writes it where it differs, reloads systemd only then, and
+    # starts the unit, so a second run reports no change. It refuses to write a unit whose command
+    # is missing, which the install above has just put in place.
+    - name: Enable the ccy Session Screen Watch
+      ansible.builtin.command:
+        argv: ["/home/{{ user_login }}/.local/bin/ccy-sessions", screen-watch, enable]
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      register: ccy_screen_watch_enable
+      changed_when: "'units written' in ccy_screen_watch_enable.stdout"
+      when: ccy_screen_watch | default(true) | bool
+      tags:
+        - scripts
+        - launchers
+
     # =========================================================================
     # Restore ccy sessions after a reboot — OPT-IN (Plan 00135, issue #44)
     # =========================================================================
