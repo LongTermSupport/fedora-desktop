@@ -730,6 +730,8 @@
           this host reports "{{ ccy_tmux_version.stdout | default('', true) | trim }}" (exit
           {{ ccy_tmux_version.rc }}). Install a newer tmux first.
         quiet: true
+      # Under --check the package task above installs nothing, so a fresh host has no tmux yet.
+      when: not (ansible_check_mode and ccy_tmux_version.rc != 0)
 
     - name: Install fzf from its upstream release (the ccy pickers use it)
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-fzf.yml"
@@ -854,40 +856,42 @@
         - scripts
         - launchers
 
-    # The detector is ON unless `ccy_screen_watch: false` is declared in host_vars: hosts are
+    # The detector is enabled where `ccy_screen_watch: true` is declared in host_vars: hosts are
     # configured only through this play, so the unit it needs is enabled here, never by hand. ccy
     # owns the unit's text; `enable` writes it where it differs, reloads systemd only then, and
     # starts the unit, so a second run reports no change. It refuses to write a unit whose command
     # is missing, which the install above has just put in place.
     #
-    # ccy's `enable` refuses a host whose teamchat has no `notice` verb (the detector's only way to
-    # tell a coordinator), and the pinned teamchat does not have it yet. Probing it first keeps the
-    # play passing; the skip is said aloud below, and the first run after a teamchat that has the
-    # verb is pinned (and installed, by a play that runs before this one or in an earlier run)
-    # enables the unit with no change here.
+    # The default is OFF for now, and the commit that pins a teamchat with the `notice` verb flips
+    # it to on: ccy's `enable` refuses a host whose teamchat has no such verb (the detector's only
+    # way to tell a coordinator), and the pinned teamchat does not have it yet. Where the screen
+    # watch is wanted and the verb is missing, the play fails with the reason, never skips.
     - name: Probe the teamchat Notice Verb
       ansible.builtin.command:
         argv: [teamchat, help, notice]
       register: ccy_teamchat_notice
       changed_when: false
-      failed_when: false  # FAIL-FAST-OK: probe — the rc is checked by the enable and warn tasks that follow
+      failed_when: false  # FAIL-FAST-OK: probe — the assert that follows fails with the reason
       check_mode: false
-      when: ccy_screen_watch | default(true) | bool
+      when:
+        - ccy_screen_watch | default(false) | bool
       tags:
         - scripts
         - launchers
 
-    - name: Warn the ccy Screen Watch Waits for a teamchat Notice Verb
-      ansible.builtin.debug:
-        msg: >-
-          The ccy stuck-screen detector is NOT enabled on this host: it tells a coordinator through
-          `teamchat notice`, which the teamchat on this host does not have (`teamchat help notice`
-          exited {{ ccy_teamchat_notice.rc }}). It is enabled by the first play run after a teamchat
-          release that has the verb is pinned and installed. Set ccy_screen_watch: false to
-          silence this.
+    - name: Assert the teamchat Has the Notice Verb the ccy Screen Watch Needs
+      ansible.builtin.assert:
+        that:
+          - ccy_teamchat_notice.rc == 0
+        fail_msg: >-
+          ccy_screen_watch: true needs a teamchat with the `notice` verb (the detector tells a
+          coordinator through `teamchat notice`), and `teamchat help notice` exited
+          {{ ccy_teamchat_notice.rc }} on this host. Use a teamchat release built from teamchat's
+          Plan 00019 (the notice verb), or remove ccy_screen_watch from host_vars until one is
+          pinned.
+        quiet: true
       when:
-        - ccy_screen_watch | default(true) | bool
-        - ccy_teamchat_notice.rc != 0
+        - ccy_screen_watch | default(false) | bool
       tags:
         - scripts
         - launchers
@@ -900,8 +904,7 @@
       register: ccy_screen_watch_enable
       changed_when: "'units written' in ccy_screen_watch_enable.stdout"
       when:
-        - ccy_screen_watch | default(true) | bool
-        - ccy_teamchat_notice.rc == 0
+        - ccy_screen_watch | default(false) | bool
       tags:
         - scripts
         - launchers

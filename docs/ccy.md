@@ -1158,14 +1158,16 @@ the old names; then retire the old timer there first.
 
 `play-claude-yolo.yml` installs `_ccy-session-screen-watch` (from the pinned release) and enables
 its user unit with `ccy-sessions screen-watch enable`, so a team's coordinator is told once when a
-session has sat on a dialog, a prompt or a limit screen. It is on by default; `ccy_screen_watch: false` in `host_vars` leaves it off. A second run of the play changes nothing. The release needs
+session has sat on a dialog, a prompt or a limit screen. It is off by default for now:
+`ccy_screen_watch: true` in `host_vars` enables it, and the commit that pins a teamchat with the
+`notice` verb flips the default to on. A second run of the play changes nothing. The release needs
 tmux 3.2 or newer on the host, and the play refuses an older one.
 
 The detector tells a coordinator through `teamchat notice`, so `ccy-sessions screen-watch enable`
-refuses a host whose teamchat has no such verb. The play asks `teamchat help notice` first: where
-it fails, the play passes, prints a warning that names the missing verb, and enables nothing. The
-first play run after a teamchat release with the verb is pinned and installed enables the unit with
-no change to the play (a run before teamchat is installed warns the same way).
+refuses a host whose teamchat has no such verb. Where `ccy_screen_watch` is true, the play asks
+`teamchat help notice` first and fails with the reason (the missing verb and the teamchat release
+needed) when it fails, never skipping the unit. A play run before teamchat is installed fails the
+same way; run it again after.
 
 ### Reading usage without the menu: `ccy --token-usage`
 
