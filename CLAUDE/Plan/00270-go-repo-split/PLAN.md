@@ -313,8 +313,9 @@ The shape waits on the host proof in
 in `meta-deploy.list`). Option A needs no ccy change; option B (plain cc mode, named so it
 plainly relies on the LXC) is the fallback. The name "contained" is dropped everywhere.
 
-- [ ] ⬜ **Task 5.1**: Run the host proof (queued for the host seat) and record the result in
-  the design doc's host-proof section.
+- [ ] 🔄 **Task 5.1**: Run the host proof (queued for the host seat) and record the result in
+  the design doc's host-proof section. The proof takes the host's own architecture (amd64 or
+  arm64), so it can run on the laptop seat as the design names; it is booked there.
 - [ ] ⬜ **Task 5.2**: If the proof passes, the LXC seat configuration for rootless podman
   (nesting, subuid range, fuse or native overlay, cgroup delegation) in this repository's LXC
   play. If it fails, option B in the ccy repository.
@@ -326,7 +327,9 @@ plainly relies on the LXC) is the fallback. The name "contained" is dropped ever
 ### Phase 6: migrate the LXC seats
 
 - [ ] ⬜ **Task 6.1**: A throwaway seat, then the five declared seats, then the running one,
-  each with its rollback (section 3). Each step is queued in `meta-deploy.list`.
+  each with its rollback (section 3). Each step is queued in `meta-deploy.list`. If the
+  machine that holds the seats is not the one the proof of Task 5.1 passed on, the proof runs
+  there first.
 
 ### Phase 7: v1 removal (handed off to Plan 00282)
 
