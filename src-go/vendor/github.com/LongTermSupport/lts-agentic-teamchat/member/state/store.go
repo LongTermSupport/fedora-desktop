@@ -119,6 +119,9 @@ const (
 	SendPing   = "ping"
 	SendNotice = "notice"
 	SendReport = "report"
+	// SendRestart is the coordinator's restart request (Plan 00013), the one send to the meta
+	// room.
+	SendRestart = "restart"
 	// The coordinator's questions posts (A 10.2-10.4): a question, a thread post (a link-back
 	// too) and the retitle edit of its own question.
 	SendQuestion = "question"
@@ -140,7 +143,7 @@ const (
 var (
 	storeRooms  = proto.HumanPurposes
 	storeItems  = []string{records.KindHuman, records.KindPeer, records.KindPing, records.KindNotice, records.KindTimeout}
-	sendKinds   = []string{SendText, SendPing, SendNotice, SendReport, SendQuestion, SendThread, SendRetitle}
+	sendKinds   = []string{SendText, SendPing, SendNotice, SendReport, SendRestart, SendQuestion, SendThread, SendRetitle}
 	endReasons  = []string{"exit", "logout", "other"}
 	noneReasons = []string{ReasonRestart, ReasonLaunchFailed}
 	nonceRe     = regexp.MustCompile(`^[0-9a-f]{8}$`)
@@ -220,6 +223,9 @@ type Pending struct {
 	// checked again before it is delivered, at its slot, until this wall time, then dropped
 	// and bounced; absent for a ping proven or never checked.
 	ForgeUntil int64 `json:"forge_until,omitempty"`
+	// ForgeCause is why that check failed (proto.ForgeCauses); its held receipt and the
+	// addressee's held view name it. Absent when ForgeUntil is.
+	ForgeCause string `json:"forge_cause,omitempty"`
 }
 
 // OfQuestionsSync is whether p is an item of the questions room's own sync, which a member that
@@ -310,6 +316,8 @@ type Dropped struct {
 	SentMS int64  `json:"sent_ms"`
 	AtMS   int64  `json:"at_ms"`
 	Reason string `json:"reason"`
+	// Cause is an unresolved reason's cause (proto.ForgeCauses), "" for none.
+	Cause string `json:"cause,omitempty"`
 }
 
 // Owed is a `teamchat.receipt` this member owes the sender To of item Of (A 7.8): its state,
@@ -319,12 +327,15 @@ type Owed struct {
 	To     string `json:"to"`
 	State  string `json:"state"`
 	Reason string `json:"reason"`
-	AtMS   int64  `json:"at_ms"`
+	// Cause is an unresolved reason's cause (proto.ForgeCauses), "" for none.
+	Cause string `json:"cause,omitempty"`
+	AtMS  int64  `json:"at_ms"`
 }
 
-// same is whether o and x are one receipt: the item, the addressee's sender, state and reason.
+// same is whether o and x are one receipt: the item, the addressee's sender, state, reason and
+// cause.
 func (o Owed) same(x Owed) bool {
-	return o.Of == x.Of && o.To == x.To && o.State == x.State && o.Reason == x.Reason
+	return o.Of == x.Of && o.To == x.To && o.State == x.State && o.Reason == x.Reason && o.Cause == x.Cause
 }
 
 // Outbox is the sends: pings awaiting answers, sends in flight, the send gate, and the event
@@ -566,7 +577,9 @@ func (s *Sending) Fits() error {
 }
 
 func (s *Sending) check(c *rules, server string) {
-	c.need(txnRe.MatchString(s.Txn) && slices.Contains(storeRooms, s.Room) && slices.Contains(sendKinds, s.Kind) &&
+	// The meta room takes the restart request and nothing else, and the restart goes nowhere else.
+	room := slices.Contains(storeRooms, s.Room) && s.Kind != SendRestart || s.Room == proto.PurposeMeta && s.Kind == SendRestart
+	c.need(txnRe.MatchString(s.Txn) && room && slices.Contains(sendKinds, s.Kind) &&
 		validMS(s.SinceMS) && s.Type == proto.MessageType, "a send in flight is not well formed")
 	content, err := proto.Parse(s.Content)
 	c.need(err == nil && content.Kind() == proto.KindObject && content.Size() <= maxSendContent,
@@ -883,6 +896,7 @@ func (s *Store) checkPending(c *rules, server string) {
 		c.need(validMS(p.NotBefore) && (p.NotBefore == 0 || !Reserved(p.Item)), "a pending entry's slot is not a time, or is on a HUMAN or TIMEOUT item")
 		c.need(!p.Late || p.Item != records.KindTimeout && p.Item != records.KindNotice, "a pending TIMEOUT or NOTICE is marked late")
 		c.need(validMS(p.ForgeUntil) && (p.ForgeUntil == 0 || p.Item == records.KindPing), "a pending entry's forge deadline is not a time, or is not on a PING")
+		c.need(p.ForgeCause == "" || p.ForgeUntil != 0 && proto.CauseFits(proto.ReasonUnresolved, p.ForgeCause), "a pending entry's forge cause is not a cause, or is on an entry with no forge deadline")
 		c.need(reminderPlaced(p.ID, p.Room, p.Item), reminderRule)
 		c.need(!seen[p.ID], "pending holds an id twice")
 		seen[p.ID] = true
@@ -917,12 +931,14 @@ func (s *Store) checkBookkeeping(c *rules, server string) {
 	ids := make([]string, 0, len(s.Dropped))
 	for _, d := range s.Dropped {
 		c.need(proto.ValidEventID(d.ID) && slices.Contains(storeRooms, d.Room) && validUser(d.From, server) &&
-			validMS(d.SentMS) && validMS(d.AtMS) && slices.Contains(proto.BounceReasons, d.Reason), "a dropped entry is not well formed")
+			validMS(d.SentMS) && validMS(d.AtMS) && slices.Contains(proto.BounceReasons, d.Reason) &&
+			(d.Cause == "" || proto.CauseFits(d.Reason, d.Cause)), "a dropped entry is not well formed")
 		ids = append(ids, d.ID)
 	}
 	c.need(distinct(ids), "the drop ledger holds an event twice")
 	for i, o := range s.Owed {
-		c.need(proto.ValidEventID(o.Of) && validUser(o.To, server) && validMS(o.AtMS) && owedReason(o.State, o.Reason), "a receipt owed is not well formed")
+		c.need(proto.ValidEventID(o.Of) && validUser(o.To, server) && validMS(o.AtMS) && owedReason(o.State, o.Reason) &&
+			(o.Cause == "" || proto.CauseFits(o.Reason, o.Cause)), "a receipt owed is not well formed")
 		c.need(!slices.ContainsFunc(s.Owed[:i], o.same), "a receipt is owed twice")
 	}
 	s.checkSent(c, server)

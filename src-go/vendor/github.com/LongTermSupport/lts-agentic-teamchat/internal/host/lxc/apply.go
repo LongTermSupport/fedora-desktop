@@ -1555,7 +1555,7 @@ func (r *run) finish(ctx context.Context) {
 func entryOf(m *member, status, why string) lxcstate.Entry {
 	return lxcstate.Entry{
 		Container: m.box, Checkout: m.decl.Checkout, Seat: m.decl.Seat, User: m.decl.User, Handle: m.handle,
-		Status: status, Why: why,
+		Status: status, Why: why, FreshIfNoConversation: m.decl.FreshIfNoConversation,
 	}
 }
 

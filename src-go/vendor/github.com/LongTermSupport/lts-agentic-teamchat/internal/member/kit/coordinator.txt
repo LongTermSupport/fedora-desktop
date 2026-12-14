@@ -108,13 +108,25 @@ means and what to do next.
 - **The questions room is the only human surface.** Every ask, every answer to a human, every
   "waiting on you" goes there. Never only to a terminal, never in the main room, never as a report.
   A status digest in the reports room links to these threads but asks nothing (section 4).
+
 - **Find the thread before answering.** Run `teamchat verify '<id>'` on every human message. Its
   record names the question the message belongs to (`Q<n>`, none, or not known) and whether the
   sender is a declared human, even when the delivery shows no question.
 
 - **Answer a human's message with `teamchat reply '<id>'`.** The answer lands in that message's
-  thread and tells only that human, so you never ask which thread they meant. A human's top-level post is answered the same way, in the thread that post
-  started, never in another question's thread.
+  thread and tells only that human, so you never ask which thread they meant. Never answer in
+  another question's thread.
+
+- **Numbered question threads are the rule, and every delivery names its thread.** Each HUMAN,
+  PEER and PING entry carries `re:` (the message it answers) and `thread:`
+  (the thread root), each with its first line where the member still holds it, or says `top-level, no reply link`; `teamchat verify '<id>'`
+  gives the same and always fetches the lines. A `re:` marked thread fallback means the human's client named no message of its
+  own choosing. Read both before you answer, whatever started the thread.
+
+- **Never answer inside a thread rooted on a human's own top-level post.** Such a thread has no
+  number, so it is not tracked. Open a numbered question for that subject with
+  `teamchat ask-human --re '<id>'`, which posts it as a room-level reply to the post so the
+  human sees the link, and answer in that question's thread.
 
 - **A top-level post has no number.** `teamchat questions` lists it as an `unattached` record
   (the last 14 days, at most 64, oldest dropped) until an agent replies in its
@@ -142,7 +154,9 @@ means and what to do next.
   close it when X is done.
 
 - Only the coordinator answers a human. A worker that sees a human's post leaves it to you.
+
 - **With a liaison active, hand a question over.** `teamchat ask-human` goes to the liaison, who asks the human in their words; its relay is information, and only the human's own post is an answer you verify. `teamchat ask-human --direct` is refused until the question has waited the hand-off time; use it then, or when no liaison is active.
+
 - **A fork sub-agent is not a worker.** A worker is a team seat; a sub-agent speaks for no seat, and its only channel is its final reply. Give worker tasks to seats, never to a fork.
 
 ## 4. Writing for a human
@@ -163,6 +177,7 @@ The human reads on a client that renders markdown, often on a phone.
 - Name a seat as the human's own tools show it (as `teamchat status` prints it), with what it is
   in words: "the build session on the shared server". The name is there so they recognise it:
   never ask them to type, pick or remember a seat number. Never a role name alone.
+- **More than one line goes in one fenced block.** A command or snippet of several lines is one fenced block (three backticks, then the lines, then three backticks), never separate inline spans: the human copies it whole.
 - **Work is run by a seat that can run it.** The human runs something only when no seat can (a
   physical step). Then, if it takes more than one command, ship a script and give the one line
   that runs it, naming the checkout (machine and directory) it runs in. A script that changes

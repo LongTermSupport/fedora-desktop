@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.8 — container 2.84.719
+
+- **teamchat v0.1.21** (Plan 00270), from v0.1.20 for the binaries and the member kit, and from
+  v0.1.14 for the library src-go builds on. The tag is GitHub-verified, `sha256sums.txt` has a
+  valid signature against the `release-signers` file of the tagged commit, and the four binaries
+  match its sums; `teamchat_source_digest` is the tagged commit's tree. The ccy image builds
+  `ccy-start-claude` from src-go and takes the member kit from this pin, so this is an image
+  change. go-kit stays at v0.4.3, which this library version already accepts.
+
 ## 3.125.7 — container 2.84.718
 
 - **src-go builds on lts-agentic-go-kit v0.4.3** (Plan 00270), from v0.4.0. The release's

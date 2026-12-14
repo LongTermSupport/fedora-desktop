@@ -62,8 +62,12 @@ type Launch struct {
 // Conversation reads the conversation record, its error naming the state root or the record.
 // Notef writes one line for the person on the keeper's stderr, before CMD starts (B47).
 type RunFacts struct {
-	Inbound         string
-	ResumeRecorded  bool
+	Inbound        string
+	ResumeRecorded bool
+	// RefuseFresh is whether this seat is never started fresh by accident (an LXC seat): a
+	// --resume-recorded that finds nothing to resume is then refused unless the host's session
+	// environment sets FreshStartEnv to "1" (Plan 00013 D4).
+	RefuseFresh     bool
 	ExtraSettings   string
 	Kit             paths.Kit
 	Run             paths.Run
@@ -84,6 +88,13 @@ type RunFacts struct {
 	Logf         func(format string, args ...any)
 	Notef        func(format string, args ...any)
 }
+
+// FreshStartEnv is the session environment variable the host sets to "1" for a seat that may
+// be started without a conversation to resume (Plan 00013 D4); the host writes it from its
+// own record, never from a request.
+const FreshStartEnv = "TEAMCHAT_FRESH_START"
+
+const msgNoFreshStart exits.Template = "--resume-recorded found no conversation to resume ({}), and this seat is not marked for a fresh start ({} is not 1 in its session environment), so it is not started"
 
 // MaxSettings is the cap on the kit's settings file.
 const MaxSettings = 64 << 10
@@ -184,6 +195,10 @@ func (claude) Prepare(f RunFacts) (Launch, error) {
 	var args []string
 	if f.ResumeRecorded {
 		r, why := resume(f)
+		if why != "" && f.RefuseFresh && f.Getenv(FreshStartEnv) != "1" {
+			f.Logf("no resume: %s", why)
+			return Launch{}, exits.New(exits.CodeRuntime, nil, msgNoFreshStart, exits.Words(why), exits.Name(FreshStartEnv))
+		}
 		if why != "" {
 			f.Logf("no resume: %s", why)
 			f.Notef("teamchat run: --resume-recorded found no conversation to resume, so this session starts fresh: %s", why)

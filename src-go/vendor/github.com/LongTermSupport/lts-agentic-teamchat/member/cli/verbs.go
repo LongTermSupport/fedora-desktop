@@ -200,6 +200,7 @@ const (
 	verbPlaceLXC    = "seat place-lxc"
 	verbSeatHandle  = "seat handle"
 	verbKitAssemble = "kit assemble"
+	verbSkillsCheck = "skills check"
 )
 
 // The flags the code names.
@@ -231,6 +232,9 @@ const (
 )
 
 var teamFlag = Flag{Name: flagTeam, Value: "T", check: checkTeam}
+
+// quietFlag is --quiet (Plan 00015): the post carries no mention of a human.
+var quietFlag = Flag{Name: "quiet"}
 
 func required(f Flag) Flag {
 	f.Required = true
@@ -268,13 +272,17 @@ var table = []Verb{
 	{Name: "inbox", Team: TeamMulti, Agent: true, Does: "lists what is pending without delivering it (no bodies)"},
 	{
 		Name: "reply", Team: TeamOne, Agent: true, Args: []Arg{eventArg},
-		Flags: []Flag{{Name: flagVerb, Value: "V", check: checkAnswer}, {Name: "ref", Value: "R"}, {Name: flagToC}},
-		Does:  "answers one item; text on stdin. --verb answers a ping with a closed verb. " + unnumberedHumanPost,
+		Flags: []Flag{{Name: flagVerb, Value: "V", check: checkAnswer}, {Name: "ref", Value: "R"}, {Name: flagToC}, quietFlag},
+		Does:  "answers one item; text on stdin. --verb answers a ping with a closed verb. A reply to a human notifies them unless --quiet (not with --verb). " + unnumberedHumanPost,
 		Notes: answerNotes,
 	},
 	{
-		Name: "say", Team: TeamOne, Agent: true, Flags: append(slices.Clone(toFlags), Flag{Name: "wait-contact"}),
-		Does: "starts a conversation with named members; text on stdin. --wait-contact holds it up to 10 s for the team's first contact in a session just started (a script's one-shot)",
+		Name: verbBatch, Team: TeamOne, Agent: true,
+		Does: `sends several of reply, say, ping, thread, close, report in one command; JSON Lines on stdin, one {"args":[...],"body":"text"} a line; every line is checked before the first is sent`,
+	},
+	{
+		Name: "say", Team: TeamOne, Agent: true, Flags: append(slices.Clone(toFlags), Flag{Name: "wait-contact"}, quietFlag),
+		Does: "starts a conversation with named members; text on stdin; a say to a human notifies them unless --quiet. --wait-contact holds it up to 10 s for the team's first contact in a session just started (a script's one-shot)",
 	},
 	{
 		Name: "ping", Team: TeamOne, Agent: true,
@@ -282,6 +290,10 @@ var table = []Verb{
 		Flags: append(slices.Clone(toFlags), Flag{Name: "branch", Value: "B", check: checkBranch}),
 		Does:  "sends a closed-verb ping; the verb is required",
 		Notes: pingNotes,
+	},
+	{
+		Name: "restart", Team: TeamOne, Agent: true, Args: []Arg{{Name: "seat-handle"}},
+		Does: "the coordinator asks the host to start a stopped seat of its team again, by posting a restart request in the team's meta room; prints the request's event id, and a later receipt or unanswered note shows in status; a worker, a seat of another team and the coordinator's own seat are refused",
 	},
 	{Name: verbReport, Team: TeamOne, Agent: true, Does: "a quiet report to the reports room; headline then body on stdin"},
 	{
@@ -295,11 +307,11 @@ var table = []Verb{
 			{Name: "direct"},
 			{Name: "skeleton"},
 		},
-		Does: "the coordinator asks the team's humans a numbered question, notifying them, and opens its thread with a quiet first post; text on stdin. --check sends nothing; --handoff hands the question to the team's active liaison, who carries it to the humans (a team with a liaison does this by default; --direct asks the humans without it, once a question has waited 1800 s unanswered); --skeleton prints the form; the questions room renders markdown",
+		Does: "the coordinator asks the team's humans a numbered question, always notifying them (no --quiet), and opens its thread with a quiet first post; text on stdin. --check sends nothing; --handoff hands the question to the team's active liaison, who carries it to the humans (a team with a liaison does this by default; --direct asks the humans without it, once a question has waited 1800 s unanswered); --skeleton prints the form; the questions room renders markdown",
 	},
 	{
-		Name: "thread", Team: TeamOne, Agent: true, Args: []Arg{qArg}, Flags: []Flag{{Name: "note"}},
-		Does: "the coordinator posts in a question's thread, notifying the humans (--note: quietly); text on stdin. " + unnumberedHumanPost,
+		Name: "thread", Team: TeamOne, Agent: true, Args: []Arg{qArg}, Flags: []Flag{{Name: "note"}, {Name: "notify"}, quietFlag},
+		Does: "the coordinator posts in a question's thread, always notifying the humans, who it waits on; --note posts quietly, and --note --notify notifies them without waiting; --quiet is refused on a post that waits (use --note); text on stdin. " + unnumberedHumanPost,
 	},
 	{
 		Name: "close", Team: TeamOne, Agent: true, Args: []Arg{qsArg},
@@ -407,6 +419,16 @@ var table = []Verb{
 		Name:  verbKitAssemble,
 		Flags: []Flag{{Name: "into", Value: valueDir, Required: true, check: checkDir}},
 		Does:  "assembles this build's host kit (program, plugin, hooks, skill, settings) into its own empty digest directory; run by the install play",
+	},
+	{
+		Name: verbSkillsCheck,
+		Flags: []Flag{
+			{Name: flagRepo, Value: "URL|PATH", Required: true},
+			{Name: flagStore, Value: valueDir, Required: true, check: checkDir},
+			{Name: flagSigners, Value: "FILE", Required: true, check: checkFile},
+			{Name: flagInterval, Value: "D"},
+		},
+		Does: "fetches the newest signed stable tag of the skill repository when the interval (1h to 12h, default 6h) has elapsed, verifies it against the pinned signer and keeps it in the store, the last good version kept on any failure; run by the host's timer",
 	},
 	{Name: verbGuestCheck, Flags: []Flag{userFlag, required(teamFlag)}, Does: "checks an LXC guest's user can run a member session; stdin the team's reach facts"},
 	{Name: verbFindClaude, Flags: []Flag{userFlag}, Does: "answers where the user's interactive login shell finds claude and node, for the session's PATH"},

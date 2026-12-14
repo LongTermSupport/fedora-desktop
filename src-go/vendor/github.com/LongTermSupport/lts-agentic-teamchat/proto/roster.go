@@ -61,11 +61,21 @@ type Roster struct {
 }
 
 // RosterMember is one agent's entry: its role, whether it reads human text (default true) and
-// whether it is parked (default false).
+// whether it is parked (default false). ReceiptSender is, for a seat on a host that restarts
+// seats (Plan 00013 D5), the one user ID whose restart receipt for the seat counts: it is no
+// member of the team, and "" when the seat's host declares none.
 type RosterMember struct {
-	Role      string
-	HumanText bool
-	Parked    bool
+	Role          string
+	HumanText     bool
+	Parked        bool
+	ReceiptSender string
+}
+
+// RestartReceiptFrom is whether a restart receipt for target posted by sender counts: sender is
+// the receipt sender the team record names for target's host, and not empty.
+func (r Roster) RestartReceiptFrom(target, sender string) bool {
+	m, ok := r.Members[target]
+	return ok && sender != "" && m.ReceiptSender == sender
 }
 
 // SideRooms are the room IDs of the reports, questions and meta rooms. Meta is optional: a
@@ -135,9 +145,10 @@ func decodeMembers(f *fields, obj Value) map[string]RosterMember {
 	for _, m := range obj.members {
 		mf := readFields(m.Val, "shape")
 		members[m.Key] = RosterMember{
-			Role:      mf.str("role", true, "shape"),
-			HumanText: mf.boolean("human_text", true, "shape"),
-			Parked:    mf.boolean("parked", false, "shape"),
+			Role:          mf.str("role", true, "shape"),
+			HumanText:     mf.boolean("human_text", true, "shape"),
+			Parked:        mf.boolean("parked", false, "shape"),
+			ReceiptSender: mf.str("receipt_sender", false, "shape"),
 		}
 		f.fail(mf.rule)
 	}
@@ -347,6 +358,9 @@ func (r Roster) Encode() Value {
 		if m.Parked {
 			entry = append(entry, M("parked", Bool(true)))
 		}
+		if m.ReceiptSender != "" {
+			entry = append(entry, M("receipt_sender", Str(m.ReceiptSender)))
+		}
 		members = append(members, M(id, Obj(entry...)))
 	}
 	return Obj(
@@ -480,6 +494,24 @@ func (r Roster) validHumans(server string) bool {
 	return distinctList(r.Humans, 1, maxHumans, func(id string) bool { return ClassifyUserID(id, server) == IDHuman })
 }
 
+// liveCount is 1 for a member that is not parked, else 0.
+func liveCount(m RosterMember) int {
+	if m.Parked {
+		return 0
+	}
+	return 1
+}
+
+// validReceiptSender is whether a member's receipt sender is none, or a user ID that is neither
+// a member of the team nor a human of it.
+func (r Roster) validReceiptSender(s string) bool {
+	if s == "" {
+		return true
+	}
+	_, member := r.Members[s]
+	return !member && !slices.Contains(r.Humans, s) && userIDForm(s)
+}
+
 // validMembers: every key an agent of this server; the probe role exactly on the probe handle,
 // at most one; at most one non-parked coordinator and at most one non-parked liaison, neither
 // without human text.
@@ -493,21 +525,20 @@ func (r Roster) validMembers(server string) bool {
 		if !ok || h.IsProbe() != (m.Role == RoleProbe) {
 			return false
 		}
+		if !r.validReceiptSender(m.ReceiptSender) {
+			return false
+		}
 		switch m.Role {
 		case RoleCoordinator:
 			if !m.HumanText {
 				return false
 			}
-			if !m.Parked {
-				coordinators++
-			}
+			coordinators += liveCount(m)
 		case RoleLiaison:
 			if !m.HumanText {
 				return false
 			}
-			if !m.Parked {
-				liaisons++
-			}
+			liaisons += liveCount(m)
 		case RoleProbe:
 			probes++
 		case RoleWorker:

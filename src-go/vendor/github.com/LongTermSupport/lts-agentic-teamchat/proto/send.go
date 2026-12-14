@@ -39,6 +39,8 @@ type QuestionPost struct {
 	RemindAfterS int64
 	// Handoff hands the question to the team's active liaison; the post names it.
 	Handoff bool
+	// Quiet is refused: a question awaits the humans.
+	Quiet bool
 }
 
 // ThreadPost is a coordinator's post in questions (A 10.3). With N it goes in Q<N>'s thread,
@@ -51,20 +53,24 @@ type QuestionPost struct {
 // room. With N and no Answers, Root is Q<N>'s event, which the question's own send answered:
 // it lets a post open Q<N>'s thread before the index has folded the question's echo. Reopen
 // puts a closed Q<N> back to open, quietly, and is refused on a question that is not closed.
+// Quiet drops a reply's mention of To (Plan 00015); it is refused on a post that waits on the
+// humans. Notify makes a Note mention every human, and is refused on any other post.
 type ThreadPost struct {
 	N                 int64
 	Text              string
 	Close, Note       bool
 	Reopen            bool
+	Quiet, Notify     bool
 	Answers, To, Root string
 }
 
 // LinkPost is the link-back (A 10.3): the top-level reply to Post, a human post attached to Q<N>
 // outside its thread, naming Link, the thread answer, by Permalink; it mentions To, Post's
-// sender.
+// sender, unless Quiet.
 type LinkPost struct {
 	N                         int64
 	Post, Link, To, Permalink string
+	Quiet                     bool
 }
 
 // RetitlePost is a coordinator's retitle of its own question Q<N> (A 10.4): Original is the
@@ -144,8 +150,10 @@ func (c Composer) Text(t Text, replyTo, display string) (Outgoing, error) {
 		return Outgoing{}, err
 	}
 	t.To = c.copyCoordinator(class, t.To)
-	msgtype := MsgNotice
-	if slices.ContainsFunc(t.To, c.Roster.IsHuman) {
+	msgtype, mentioned := MsgNotice, t.To
+	if t.Quiet {
+		mentioned = slices.DeleteFunc(slices.Clone(t.To), c.Roster.IsHuman)
+	} else if slices.ContainsFunc(t.To, c.Roster.IsHuman) {
 		msgtype = MsgText
 	}
 	rel := Relation{}
@@ -156,7 +164,7 @@ func (c Composer) Text(t Text, replyTo, display string) (Outgoing, error) {
 	if r := t.Relay; r != nil {
 		members = append(members, M("relay", Obj(M("room", Str(r.Room)), M("id", Str(r.ID)), M("q", Int(r.Q)))))
 	}
-	content := c.pilled(agentContent(msgtype, display, t.To, rel, KeyText, kitted(members)), t.To)
+	content := c.pilled(agentContent(msgtype, display, mentioned, rel, KeyText, kitted(members)), mentioned)
 	if _, err := c.checkMain(class, content); err != nil {
 		return Outgoing{}, err
 	}
@@ -251,6 +259,9 @@ func (c Composer) Report(text string) (Outgoing, error) {
 // numbered by the index and refused `duplicate` when an open question asks the same, the
 // admin's with its own number.
 func (c Composer) Question(q QuestionPost) (Outgoing, error) {
+	if q.Quiet {
+		return Outgoing{}, refused(ReasonSchema, "--quiet contradicts ask-human: a question awaits the humans, so it always notifies them")
+	}
 	n, err := c.questionNumber(q.N)
 	if err != nil {
 		return Outgoing{}, err
@@ -278,7 +289,7 @@ func (c Composer) Question(q QuestionPost) (Outgoing, error) {
 		}
 		obj = append(obj, M("handoff", Str(liaison)))
 	}
-	content := c.pilled(agentContent(MsgText, body, c.Roster.Humans, Relation{}, KeyQuestion, kitted(obj)), c.Roster.Humans)
+	content := c.pilled(agentContent(MsgText, body, c.Roster.Humans, questionRelation(q.Re), KeyQuestion, kitted(obj)), c.Roster.Humans)
 	if _, err := decodeSent(content, QuestionKeys); err != nil {
 		return Outgoing{}, err
 	}
@@ -295,6 +306,16 @@ func (c Composer) Question(q QuestionPost) (Outgoing, error) {
 	}
 	key := DuplicateKey(KeyQuestion, "", "", nil, body)
 	return Outgoing{Purpose: PurposeQuestions, Content: content, dupKey: key, dedupe: true}, nil
+}
+
+// questionRelation is a question root's relation: a room-level reply to the first post it
+// answers (`--re`), so the human sees the link; no thread, which would make the root a member of
+// that post's thread. None when the question answers no post. The `re` array keeps every post.
+func questionRelation(re []string) Relation {
+	if len(re) == 0 {
+		return Relation{}
+	}
+	return ReplyTo(re[0])
 }
 
 // Thread composes the coordinator's post in questions (A 10.3): in a question's thread, its
@@ -327,15 +348,11 @@ func (c Composer) Thread(t ThreadPost) (Outgoing, error) {
 	if t.Reopen {
 		obj = append(obj, M("reopen", Bool(true)))
 	}
-	msgtype, mentioned := MsgNotice, []string(nil)
-	switch {
-	case t.Answers != "" && t.To != "":
-		if !c.Roster.IsHuman(t.To) {
-			return Outgoing{}, refused(ReasonTarget, "a reply mentions the human it answers")
-		}
-		msgtype, mentioned = MsgText, []string{t.To}
-	case t.Answers == "" && t.N > 0 && !t.Note && !t.Close && !t.Reopen:
-		msgtype, mentioned = MsgText, c.Roster.Humans
+	msgtype, mentioned, waits, err := c.threadMention(t)
+	if err != nil {
+		return Outgoing{}, err
+	}
+	if waits {
 		obj = append(obj, M("wait", Bool(true)))
 	}
 	content := c.pilled(agentContent(msgtype, body, mentioned, rel, KeyThread, kitted(obj)), mentioned)
@@ -347,6 +364,42 @@ func (c Composer) Thread(t ThreadPost) (Outgoing, error) {
 	}
 	key := DuplicateKey(KeyThread, "", rel.InReplyTo, nil, body)
 	return Outgoing{Purpose: PurposeQuestions, Content: content, dupKey: key, dedupe: true}, nil
+}
+
+// threadMention is who a thread post mentions and whether it waits on the humans: a reply
+// mentions the human it answers; a post in Q<N>'s thread that answers nothing and is no note,
+// close or reopen waits, mentioning them all; a note mentions them all only when Notify. Quiet
+// leaves a reply with no mention, and is refused on a post that waits (Plan 00015).
+func (c Composer) threadMention(t ThreadPost) (msgtype string, mentioned []string, waits bool, err error) {
+	if err = checkThreadChoice(t); err != nil {
+		return "", nil, false, err
+	}
+	switch {
+	case t.Answers != "" && t.To != "" && !t.Quiet:
+		if !c.Roster.IsHuman(t.To) {
+			return "", nil, false, refused(ReasonTarget, "a reply mentions the human it answers")
+		}
+		return MsgText, []string{t.To}, false, nil
+	case t.Answers == "" && t.N > 0 && t.Note && t.Notify && !t.Close && !t.Reopen:
+		return MsgText, c.Roster.Humans, false, nil
+	case t.Answers == "" && t.N > 0 && !t.Note && !t.Close && !t.Reopen:
+		if t.Quiet {
+			return "", nil, false, refused(ReasonSchema, "--quiet contradicts a thread post that waits on the humans; --note posts without notifying")
+		}
+		return MsgText, c.Roster.Humans, true, nil
+	}
+	return MsgNotice, nil, false, nil
+}
+
+// checkThreadChoice refuses the notify choice where it contradicts the post.
+func checkThreadChoice(t ThreadPost) error {
+	switch {
+	case t.Quiet && t.Notify:
+		return refused(ReasonSchema, "--quiet contradicts --notify")
+	case t.Notify && (!t.Note || t.Close || t.Reopen || t.Answers != ""):
+		return refused(ReasonSchema, "--notify applies to a thread --note only; any other post that answers a human already notifies")
+	}
+	return nil
 }
 
 // threadText is a thread post's body: its text, or for a blank reopen `Q<n> reopened.`.
@@ -394,7 +447,11 @@ func (c Composer) LinkBack(l LinkPost) (Outgoing, error) {
 	}
 	body := QuestionName(int(l.N)) + ": answered in its thread: " + l.Permalink
 	obj := kitted([]Member{M("v", Int(WireMajor)), M("n", Int(l.N)), M("link", Str(l.Link))})
-	content := c.pilled(agentContent(MsgText, body, []string{l.To}, ReplyTo(l.Post), KeyThread, obj), []string{l.To})
+	mentioned, msgtype := []string{l.To}, MsgText
+	if l.Quiet {
+		mentioned, msgtype = nil, MsgNotice
+	}
+	content := c.pilled(agentContent(msgtype, body, mentioned, ReplyTo(l.Post), KeyThread, obj), mentioned)
 	if _, err := decodeSent(content, QuestionKeys); err != nil {
 		return Outgoing{}, err
 	}
@@ -594,6 +651,10 @@ func (c Composer) threadRelation(t ThreadPost) (Relation, error) {
 	}
 	q, ok := c.Questions.Question(t.N)
 	switch {
+	case !ok && t.Answers != "" && t.Root != "" && known && attached == 0 && ValidEventID(t.Root) && t.Root != t.Answers:
+		// The closed window dropped the question, yet the human's post is in the thread rooted
+		// at its event: the answer stays in that thread, naming its number.
+		return InThread(t.Root, t.Answers, false), nil
 	case !ok:
 		return Relation{}, refused(ReasonTarget, QuestionName(int(t.N))+" is not a question")
 	case t.Answers == "" && t.Root != "":

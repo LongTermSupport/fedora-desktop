@@ -60,7 +60,7 @@ const (
 	metaTopic        = "The team's agents' traffic to each other, such as delivery receipts. Agents only; no human is in this room."
 	reportsTopic     = "Reports from the team's agents, for you to read. To reach an agent, write in the main room; " +
 		"answer questions in the questions room."
-	closedTopic   = "This team has no coordinator now, so this room is closed."
+	closedTopic   = "This team has no coordinator now, so only the humans may write in this room."
 	maxTopicRunes = 120
 )
 
@@ -206,12 +206,13 @@ func metaSpec(r Roster, id, mainID string) RoomSpec {
 }
 
 // questionsSpec holds the humans and every non-parked member (A 4.1): the members read answers
-// by event ID, and only the humans and the coordinator post, by power level. It is open, the
-// coordinator at 50 beside the humans and messages at 50, while the roster names a non-parked
-// coordinator, and closed (messages at 100) otherwise (A 4.2, 4.3).
+// by event ID, and only the humans and the coordinator post, by power level. Messages are at 50
+// in every state, so a declared human (at 50) can always post and an agent (at 0) cannot; while
+// the roster names a non-parked coordinator it is listed at 50 beside them, and with none the
+// topic says so and the humans alone post (A 4.2, 4.3).
 func questionsSpec(server string, r Roster, id, mainID string, full bool) RoomSpec {
 	topic := closedTopic
-	power := powerLevels(r.Humans, humanMainLevel, agentMainLevel, mainRoomMentionLvl, closedLevel)
+	power := powerLevels(r.Humans, humanMainLevel, agentMainLevel, mainRoomMentionLvl, humanMainLevel)
 	if coordinator, open := r.Coordinator(); open {
 		posters := []string{coordinator}
 		liaison, hasLiaison := r.Liaison()

@@ -483,6 +483,7 @@
         - {part: bin, kind: dir}
         - {part: bin/teamchat, kind: file}
         - {part: settings.json, kind: file}
+        - {part: skills-version, kind: file}
         - {part: plugin, kind: dir}
         - {part: plugin/teamchat, kind: dir}
         - {part: plugin/teamchat/.claude-plugin, kind: dir}

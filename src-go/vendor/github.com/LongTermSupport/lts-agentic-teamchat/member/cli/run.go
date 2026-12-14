@@ -53,13 +53,14 @@ var runs = map[string]RunFunc{
 	verbPlaceLXC:    runPlaceLXC,
 	verbSeatHandle:  runSeatHandle,
 	verbKitAssemble: runKitAssemble,
+	verbSkillsCheck: runSkillsCheck,
 }
 
 // outside are the verbs built outside this package, which cmd/teamchat passes in Env.Verbs.
 var outside = []string{
 	verbHook, verbStatusLine, verbWhoami,
 	verbRun, "link", "recv", "wait", "inbox", "status", "verify", "history", "seat disconnected", "reach",
-	"tls", "reply", "say", "ping", verbReport, verbAsk, "thread", "close", "reopen", "retitle", "bump", verbQuestions, verbDropped,
+	"tls", "reply", verbBatch, "say", "ping", "restart", verbReport, verbAsk, "thread", "close", "reopen", "retitle", "bump", verbQuestions, verbDropped,
 	verbPermalink, verbWork, "media",
 }
 

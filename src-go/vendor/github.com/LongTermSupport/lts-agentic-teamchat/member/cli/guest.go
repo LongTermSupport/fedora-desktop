@@ -119,7 +119,15 @@ func runGuestCheck(e Env, inv Invocation) term.ExitCode {
 	if err != nil || inv.Team == nil {
 		return guest.Finish(e.Stderr, guest.OpCheck, usage(msgGuestFlags))
 	}
-	return guest.Finish(e.Stderr, guest.OpCheck, guest.NewChecker().Check(context.Background(), u, *inv.Team, input(e)))
+	return guest.Finish(e.Stderr, guest.OpCheck, guestChecker(e).Check(context.Background(), u, *inv.Team, input(e)))
+}
+
+// guestChecker is the real guest's checker with its notices on the run's stderr: stdout is the
+// payload a caller captures, and guest check has none.
+func guestChecker(e Env) guest.Checker {
+	checker := guest.NewChecker()
+	checker.Notice = e.Stderr
+	return checker
 }
 
 // runFindClaude is `guest find-claude --user U` (R77): the identified user's login shell asked
