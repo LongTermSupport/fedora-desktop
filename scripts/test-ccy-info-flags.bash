@@ -32,6 +32,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 LAUNCHER="$REPO_ROOT/files/var/local/claude-yolo/claude-yolo"
 # shellcheck source-path=SCRIPTDIR source=lib/ccy-test-limits.bash
 . "$SCRIPT_DIR/lib/ccy-test-limits.bash" || exit 1
+# shellcheck source-path=SCRIPTDIR source=lib/ccy-test-release-pin.bash
+. "$SCRIPT_DIR/lib/ccy-test-release-pin.bash" || exit 1
 
 if [ ! -f "$LAUNCHER" ]; then
     echo "FAIL: launcher not found at $LAUNCHER" >&2
@@ -45,22 +47,7 @@ if [ -z "$WANT_VERSION" ]; then
 fi
 
 RELEASE_PIN="$REPO_ROOT/files/usr/local/share/ccy/ccy-release.pin"
-# pin_value <key> — a `key: value` line of the ccy release pin, at any indent.
-pin_value() { awk -v k="$1:" '$1 == k { print $2 }' "$RELEASE_PIN"; }
-RELEASE_TAG="$(pin_value ccy_version)"
-if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
-    echo "FAIL: $RELEASE_PIN gives no ccy_version vX.Y.Z (got '$RELEASE_TAG')" >&2
-    exit 1
-fi
-RELEASE_VERSION="${RELEASE_TAG#v}"
-case "$(uname -m)" in
-x86_64) RELEASE_GOARCH=amd64 ;;
-aarch64) RELEASE_GOARCH=arm64 ;;
-*)
-    echo "FAIL: no ccy release architecture for $(uname -m) (vars/ccy-arch.yml)" >&2
-    exit 1
-    ;;
-esac
+ccy_release_init || exit 1
 
 SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
@@ -76,24 +63,6 @@ ccy_test_limits "$FAKE_HOME" || exit 1
 # The release's install: its front and its tarball, each refused unless its sha256 is the pinned
 # one, the tarball's launcher beside the front as claude-yolo.bash and its lib/, as the play lays
 # them out (tasks/ccy-release-command.yml, tasks/ccy-release-tree.yml).
-RELEASE_URL="https://github.com/LongTermSupport/lts-agentic-ccy/releases/download/$RELEASE_TAG"
-# fetch_pinned <asset> <dest> — the release asset, refused unless its sha256 is the pinned one.
-fetch_pinned() {
-    local sha
-    sha="$(pin_value "$1")"
-    if [[ ! "$sha" =~ ^[0-9a-f]{64}$ ]]; then
-        echo "FAIL: $RELEASE_PIN pins no sha256 for $1" >&2
-        return 1
-    fi
-    if ! curl -fsSL --retry 3 -o "$2" "$RELEASE_URL/$1"; then
-        echo "FAIL: could not download $RELEASE_URL/$1" >&2
-        return 1
-    fi
-    if ! sha256sum --check --quiet <<<"$sha  $2"; then
-        echo "FAIL: $1's sha256 is not the pinned $sha" >&2
-        return 1
-    fi
-}
 fetch_pinned "claude-yolo-linux-$RELEASE_GOARCH" "$RELEASE_DIR/claude-yolo" || exit 1
 fetch_pinned "ccy-$RELEASE_VERSION.tar.gz" "$SCRATCH/release.tar.gz" || exit 1
 if ! tar -xzf "$SCRATCH/release.tar.gz" -C "$RELEASE_TREE"; then

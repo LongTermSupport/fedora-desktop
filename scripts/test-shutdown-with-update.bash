@@ -9,8 +9,16 @@
 # machine up, and a warning already sent is withdrawn. None of that can be tried on the
 # machine running the test, so every program that would touch the machine is a recording
 # fake. ccy-sessions is ccy's own command, from the pinned lts-agentic-ccy release, and is
-# tested there: here it is a stand-in that records the notify calls the script makes and
-# fails or hangs on request, so only this repository's script is judged.
+# tested there. Three kinds of case use it here:
+#   - The reaction cases (warn, withdraw, refuse, go ahead) run against a recording stand-in
+#     for ccy-sessions. They need it to fail or hang on demand, which the real command cannot
+#     be made to do, and it records each notify call the script makes.
+#   - The consumer-install cases, the refusals before anything runs, the sudo hand-off and the
+#     sudoers rule need no ccy-sessions at all (the consumer home has none).
+#   - The contract group, last, fetches the real ccy-sessions of the pinned release, refused
+#     unless its sha256 is the pinned one, and runs every argument list the stand-in recorded
+#     against it with no sessions: each must exit 0 and warn nobody. A list the script changes
+#     that the release does not accept fails there, so the stand-in cannot drift from it.
 #
 # `set -e` is deliberately NOT used: every case must run so the summary reports the full
 # picture, and each result is checked explicitly.
@@ -18,6 +26,8 @@
 set -uo pipefail
 
 REPO_ROOT="$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")"
+# shellcheck source-path=SCRIPTDIR source=lib/ccy-test-release-pin.bash
+. "$REPO_ROOT/scripts/lib/ccy-test-release-pin.bash" || exit 1
 WITH_UPDATE="$REPO_ROOT/files/usr/local/bin/shutdown-with-update"
 SUDOERS_RULE="$REPO_ROOT/files/etc/sudoers.d/fedora-desktop-shutdown-with-update.j2"
 
@@ -43,11 +53,17 @@ check() {
 
 mkdir -p "$REPO_ROOT/untracked/scratch"
 SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/shutdown-with-update-test.XXXXXX")"
-cleanup() { rm -rf "$SCRATCH"; }
+# The contract group's tmux socket directory is short-named under the system temp directory: a
+# socket path under the scratch tree can pass the 108 bytes a socket address holds.
+TMUX_SOCKETS="$(mktemp -d)"
+cleanup() { rm -rf "$SCRATCH" "$TMUX_SOCKETS"; }
 trap cleanup EXIT
 
 BIN="$SCRATCH/bin"
 LOG="$SCRATCH/calls.log"
+# Every argument list the script sent the stand-in, over the whole run, for the contract group.
+SESSIONS_SENT="$SCRATCH/sessions-sent"
+: >"$SESSIONS_SENT"
 WU_DIR="$SCRATCH/with-update"
 mkdir -p "$BIN" "$WU_DIR"
 export TEST_LOG="$LOG"
@@ -190,6 +206,7 @@ with_update() {
         WITH_UPDATE_SESSIONS_TIMEOUT_SECONDS="${TEST_SESSIONS_TIMEOUT:-120}" \
         bash "$WU_DIR/$name" "$@" 2>&1)"
     rc=$?
+    awk '/^ccy-sessions / { sub(/^ccy-sessions /, ""); print }' "$LOG" >>"$SESSIONS_SENT"
 }
 # The fakes' lines for the power actions and the package update, matched whole by `lines`;
 # `matching` counts the lines an ERE matches.
@@ -418,6 +435,36 @@ for name in shutdown-with-update reboot-with-update; do
 done
 check "the rule is granted to the desktop user alone" "1 1" \
     "$(grep -c '^{{ user_login }} ALL=(root) NOPASSWD: SHUTDOWN_WITH_UPDATE$' "$SUDOERS_RULE") $(grep -c 'NOPASSWD' "$SUDOERS_RULE")"
+
+echo ""
+echo "=== contract: the pinned ccy-sessions accepts every argument list the script sent ==="
+# The lists are the ones the cases above recorded from the real script, so a list the script
+# changes is judged here by the release it runs against: with no sessions (an empty HOME and a
+# tmux socket directory of its own, so no live session can be reached) each must exit 0 and warn
+# nobody. CCY_LIB names a directory holding tmux-session.bash, the file by which ccy-sessions
+# knows ccy is installed; nothing else of it is read by notify.
+mapfile -t SENT < <(sort -u "$SESSIONS_SENT")
+check "the cases sent a going-down warning, its --dry-run rehearsal and a withdrawal" "yes yes yes" \
+    "$(grep -qE '^notify going-down --minutes [0-9]+$' "$SESSIONS_SENT" && echo yes || echo no) $(grep -qE '^notify going-down --minutes [0-9]+ --dry-run$' "$SESSIONS_SENT" && echo yes || echo no) $(grep -qxF 'notify reboot-cancelled' "$SESSIONS_SENT" && echo yes || echo no)"
+if ! command -v tmux >/dev/null; then
+    echo "FAIL: tmux not found: the pinned ccy-sessions reads its session list from a real tmux." >&2
+    exit 1
+fi
+RELEASE_PIN="$REPO_ROOT/files/usr/local/share/ccy/ccy-release.pin"
+ccy_release_init || exit 1
+CONTRACT="$SCRATCH/contract"
+mkdir -p "$CONTRACT/home" "$CONTRACT/lib"
+: >"$CONTRACT/lib/tmux-session.bash"
+fetch_pinned "ccy-sessions-linux-$RELEASE_GOARCH" "$CONTRACT/ccy-sessions" || exit 1
+chmod 755 "$CONTRACT/ccy-sessions"
+for args in "${SENT[@]}"; do
+    read -ra argv <<<"$args"
+    said="$(env -i HOME="$CONTRACT/home" CCY_LIB="$CONTRACT/lib" TMUX_TMPDIR="$TMUX_SOCKETS" \
+        PATH=/usr/bin:/bin timeout 30 "$CONTRACT/ccy-sessions" "${argv[@]}" 2>&1)"
+    said_rc=$?
+    check "ccy-sessions $args: exits 0 and warns nobody" \
+        "0 No CCY or cc sessions need warning; nothing to signal." "$said_rc $said"
+done
 
 echo ""
 echo "RESULT: passed: $passed failed: $failed"
