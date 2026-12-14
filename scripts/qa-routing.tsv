@@ -258,8 +258,9 @@ also	.github/workflows/*.yml,.github/workflows/*.yaml,.github/actions/*/action.y
 # runs the go check. ccy-image-go-behind (same package) judges the ccy image's Go against
 # ccy_image_go_floor in the same file, and reads the image's Go from the ccy release pin's
 # ccy_image_go line, so a pin change runs it too. The suites' PATH isolation (src-go/qa/gates)
-# hides every command the pin names, so a pin change runs its tests as well.
-also	vars/golang.yml,files/usr/local/share/ccy/ccy-release.pin,playbooks/imports/optional/common/play-md-viewer.yml	go	-	qa/toolchain,qa/gates
+# hides every command the pin names, and qa-all's isolation tests build a tree holding one, so a
+# pin change runs their tests as well.
+also	vars/golang.yml,files/usr/local/share/ccy/ccy-release.pin,playbooks/imports/optional/common/play-md-viewer.yml	go	-	qa/toolchain,qa/gates,qa/all
 # The toolchain gate judges the installed tools against .qa-versions (which it covers) and the Go
 # floor of src-go/go.mod and src-go/qa/go.mod; it runs whole when one, its wrapper, its Go package or command, or the
 # wrapper library change. It also runs after any changed shell or Python file (the post row below).

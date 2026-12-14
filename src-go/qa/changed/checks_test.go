@@ -521,7 +521,7 @@ func TestTheGoGateRunsGoQaOverTheSameChange(t *testing.T) {
 		{"src-go only: diff mode, nothing added", false, []string{"src-go/internal/ui/ui.go", "src-go/qa/go.mod"}, diff},
 		{"a mapped outside file: diff mode with its packages", false, []string{"files/var/local/claude-yolo/lib/common-pure.bash"}, also(launcher)},
 		{"a mapped outside file beside src-go", false, []string{"src-go/internal/ui/ui.go", "helpers/version_pins/manifest.py"}, also("qa/cmd/qa-version-pins")},
-		{"three mapped rows: their packages once each, sorted", false, []string{"tests/fixtures/ansible-sudoers/x.yml", "vars/golang.yml", ".github/workflows/qa.yml"}, also("qa/ansible,qa/gates,qa/pushgate,qa/toolchain")},
+		{"three mapped rows: their packages once each, sorted", false, []string{"tests/fixtures/ansible-sudoers/x.yml", "vars/golang.yml", ".github/workflows/qa.yml"}, also("qa/all,qa/ansible,qa/gates,qa/pushgate,qa/toolchain")},
 		{"a routing table: the whole gate", false, []string{"src-go/internal/ui/ui.go", "scripts/qa-gates.tsv"}, nil},
 		{"the gate's own pins: the whole gate", false, []string{"vars/golang.yml", ".qa-versions"}, nil},
 		{"the gate's wrapper: the whole gate", false, []string{"scripts/qa-go-qa.bash"}, nil},
