@@ -39,6 +39,11 @@ if [ ! -f "$LAUNCHER" ]; then
     echo "FAIL: launcher not found at $LAUNCHER" >&2
     exit 1
 fi
+# The bash launcher sources the lib/ beside it, so this suite judges every file in that tree.
+if [ ! -d "$REPO_ROOT/files/var/local/claude-yolo/lib" ]; then
+    echo "FAIL: the launcher's lib/ is missing beside $LAUNCHER" >&2
+    exit 1
+fi
 
 WANT_VERSION=$(grep -m1 '^CCY_VERSION=' "$LAUNCHER" | cut -d'"' -f2)
 if [ -z "$WANT_VERSION" ]; then
