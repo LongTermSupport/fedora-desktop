@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # lxc-podman-proof.bash — the host proof of DESIGN-double-containment.md: a throwaway LXC in
 # which an unprivileged user runs rootless podman, with the facts ccy needs checked in order.
-# It makes the container, checks, and destroys it on exit, pass or fail.
+# It makes the container, checks, and destroys it on exit, pass or fail; a failure first prints
+# the evidence from inside it, and PROOF_KEEP_ON_FAILURE=1 keeps a failed one for inspection.
 #
 # Checked: the agent's session bus exists and rootless podman uses the systemd cgroup manager;
 # /dev/net/tun opens in the agent's user and network namespaces (pasta needs it), each layer
-# tried in turn so a denial names its layer; podman runs a container; the storage driver is reported; the memory and pids limits
-# are applied; a user namespace can load an nftables table (the network policy's mechanism).
+# tried in turn so a denial names its layer; podman runs a container; the storage driver is
+# reported; the memory and pids limits are applied; a user namespace can load an nftables table
+# (the network policy's mechanism).
 # NOT checked here: ccy itself and its restore unit, which need a ccy release to install; they
 # are the second half of Plan 00270 Task 5.1.
 #
 # WHERE TO RUN: on the HOST (it needs lxc and sudo). No prompt: meta-deploy.bash primes sudo.
-# Usage: ./CLAUDE/Plan/00270-go-repo-split/lxc-podman-proof.bash [-h|--help]
+# Usage: [PROOF_KEEP_ON_FAILURE=1] ./CLAUDE/Plan/00270-go-repo-split/lxc-podman-proof.bash [-h|--help]
 set -euo pipefail
 scriptDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 repoRoot="${scriptDir}"
@@ -28,7 +30,7 @@ done
 source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
 
-PLAN_USAGE="usage: lxc-podman-proof.bash [-h|--help]  (no prompt: running it makes and removes a throwaway LXC)"
+PLAN_USAGE="usage: [PROOF_KEEP_ON_FAILURE=1] lxc-podman-proof.bash [-h|--help]  (no prompt: running it makes and removes a throwaway LXC)"
 case "${1:-}" in
   -h | --help) printf '%s\n' "${PLAN_USAGE}"; exit 0 ;;
   "") ;;
@@ -68,8 +70,39 @@ remove_container() {
   fi
   sudo -n rm -rf -- "/var/lib/lxc/${victim}" >&2
 }
-cleanup() { remove_container "${name}"; }
-trap cleanup EXIT
+# Read inside the container on a failure, before it is removed: the agent's user manager, its
+# journal, and the boot's warnings. Each is read whatever the one before it did.
+readEvidence() {
+  printf '[INFO] --- %s\n' "$*" >&2
+  if ! inbox "$@" >&2; then
+    printf '[INFO] (%s exited non-zero; its output is above)\n' "$1" >&2
+  fi
+}
+evidence() {
+  # Not "uid": that global is readonly once set, and a local of that name would then fail and
+  # abort this trap before the container is removed.
+  local agentUid
+  if agentUid="$(inbox id -u "${agent}")"; then
+    readEvidence systemctl --no-pager --full status "user@${agentUid}.service"
+    readEvidence journalctl --no-pager -u "user@${agentUid}.service"
+  fi
+  readEvidence journalctl --no-pager -b -p warning
+}
+# A failed run prints that evidence; with PROOF_KEEP_ON_FAILURE=1 it also leaves the container
+# running for inspection and says how to remove it (the next run removes it too).
+proofEnd() {
+  local status=$?
+  if ((status != 0)); then
+    printf '[INFO] the run failed (exit %s); evidence from inside %s:\n' "${status}" "${name}" >&2
+    evidence
+    if [[ "${PROOF_KEEP_ON_FAILURE:-}" == 1 ]]; then
+      printf '[INFO] PROOF_KEEP_ON_FAILURE=1: %s is kept. Inspect: sudo lxc-attach -n %s -- journalctl --no-pager -b. Remove: sudo lxc-destroy -n %s -f\n' "${name}" "${name}" "${name}" >&2
+      return
+    fi
+  fi
+  remove_container "${name}"
+}
+trap proofEnd EXIT
 
 # Containers an earlier run of this script left behind (it was killed, or its config was bad).
 for leftover in /var/lib/lxc/podman-proof-*; do
