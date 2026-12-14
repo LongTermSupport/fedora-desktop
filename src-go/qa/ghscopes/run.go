@@ -76,6 +76,16 @@ type Spec struct {
 	// not keep out, or that git does not publish, is exit 2;
 	// TestTheStillScannedFilesAreTheCCYProjectFiles holds the lists.
 	stillScansFiles []string
+	// ownRules are the further rules of the rule file that have their own class and their own
+	// section in CLAUDE/QA.md: a finding of one is named by its own rule and summed apart. A
+	// finding of any other rule in the file is reported under ruleName, the family it belongs to.
+	ownRules []ownRule
+}
+
+// ownRule is a rule of a gate's rule file that is reported under its own name.
+type ownRule struct {
+	name    string
+	finding string
 }
 
 // semgrepTree is the rule and fixture tree of scripts/qa-trees.tsv, the one row a gate may still
@@ -162,6 +172,8 @@ var BootHold = Spec{
 	finding:         "write a unit whose long start holds the boot target that wants it",
 	usage:           bootHoldUsageText,
 	stillScansFiles: ccyProjectFiles,
+	// fedora-desktop#635.
+	ownRules: []ownRule{{name: "unit-local-bin-off-path", finding: "run a command from ~/.local/bin in a unit whose PATH does not hold that directory"}},
 }
 
 // GHPoll is the github-poll-too-often gate: no script or recipe asks GitHub for a run's state
@@ -174,6 +186,7 @@ var GHPoll = Spec{
 	finding:         "poll GitHub more often than once a minute",
 	usage:           ghPollUsageText,
 	stillScansFiles: ccyProjectFiles,
+	ownRules:        []ownRule{{name: "github-runs-filtered-lookup", finding: "look up a run with a filter GitHub's runs list does not apply"}},
 }
 
 // SecretScreen is the secret-on-normal-screen gate (issues #255 and #261): shell, Python and
@@ -338,8 +351,9 @@ const bootHoldUsageText = `usage: qa-boot-hold [--root DIR] [--scripts DIR] [-- 
 
 Applies the semgrep rule in .semgrep/boot-hold.yml (a systemd unit wanted by a boot target
 whose declared start is longer than 90 s and that is not ordered after that target, so the
-target waits for it) to every file git would publish, after proving the rule against its
-fixture.
+target waits for it), and its second rule, unit-local-bin-off-path (a unit that runs a command
+from ~/.local/bin without that directory on its PATH), to every file git would publish, after
+proving the rules against their fixture.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent

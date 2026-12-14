@@ -12,6 +12,8 @@ Type=oneshot
 # ~/.local/state/fedora-desktop/container-images.log and, through stdout, to the journal; a
 # failed removal fails the unit. `container-images prune` (no --yes) shows what the next run
 # would remove.
+# ~/.local/bin holds the user's commands; a user manager started at boot has none of it.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
 ExecStart=%h/.local/bin/container-images prune --yes
 Nice=10
 IOSchedulingClass=idle
