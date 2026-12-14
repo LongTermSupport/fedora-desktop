@@ -3,7 +3,9 @@
 # which an unprivileged user runs rootless podman, with the facts ccy needs checked in order.
 # It makes the container, checks, and destroys it on exit, pass or fail.
 #
-# Checked: podman runs a container; the storage driver is reported; the memory and pids limits
+# Checked: the agent's session bus exists and rootless podman uses the systemd cgroup manager;
+# /dev/net/tun opens in the agent's user and network namespaces (pasta needs it), each layer
+# tried in turn so a denial names its layer; podman runs a container; the storage driver is reported; the memory and pids limits
 # are applied; a user namespace can load an nftables table (the network policy's mechanism).
 # NOT checked here: ccy itself and its restore unit, which need a ccy release to install; they
 # are the second half of Plan 00270 Task 5.1.
@@ -38,7 +40,14 @@ readonly name="podman-proof-$$"
 readonly agent="agent"
 readonly image="docker.io/library/alpine:latest"
 inbox() { sudo -n lxc-attach -n "${name}" -- "$@"; }
-asAgent() { inbox runuser -u "${agent}" -- env "XDG_RUNTIME_DIR=/run/user/$(inbox id -u "${agent}")" "$@"; }
+# The user's systemd instance (lingering) is reached through its bus: without
+# DBUS_SESSION_BUS_ADDRESS podman falls back to the cgroupfs manager, which cannot apply the
+# memory and pids limits checked below.
+asAgent() {
+  local run
+  run="/run/user/$(inbox id -u "${agent}")"
+  inbox runuser -u "${agent}" -- env "XDG_RUNTIME_DIR=${run}" "DBUS_SESSION_BUS_ADDRESS=unix:path=${run}/bus" "$@"
+}
 # A container this script made is removed through lxc, and when lxc cannot (a config it rejects
 # makes every lxc command fail) by deleting its own directory, whose name this script built.
 remove_container() {
@@ -100,15 +109,43 @@ for _ in $(seq 1 30); do
 done
 inbox getent hosts mirrors.fedoraproject.org >&2 || { printf '[FATAL] the container has no network\n' >&2; exit 1; }
 
-inbox dnf -y install podman nftables shadow-utils util-linux >&2
+inbox dnf -y install podman nftables shadow-utils util-linux dbus-broker >&2
 inbox useradd -m "${agent}" >&2
 printf '%s\n' "${agent}:100000:65536" | inbox tee -a /etc/subuid /etc/subgid >&2
 inbox loginctl enable-linger "${agent}" >&2
-for _ in $(seq 1 30); do
-  [[ "$(sudo -n lxc-info -n "${name}" -s -H)" == "RUNNING" ]] || { printf '[FATAL] the container stopped\n' >&2; exit 1; }
-  inbox test -d "/run/user/$(inbox id -u "${agent}")" && break
-  sleep 1
-done
+uid="$(inbox id -u "${agent}")"
+readonly uid
+# /run/user/<uid> appears before the user's manager and its bus are up; starting the manager
+# (Type=notify) returns only once it is, so podman's first run finds the bus.
+inbox systemctl start "user@${uid}.service" >&2
+inbox test -S "/run/user/${uid}/bus" ||
+  { printf '[FATAL] the agent user has no session bus at /run/user/%s/bus\n' "${uid}" >&2; exit 1; }
+# The cgroup manager decides whether the limits below can be applied at all.
+manager="$(asAgent podman info --format '{{.Host.CgroupManager}}')"
+[[ "${manager}" == "systemd" ]] ||
+  { printf '[FATAL] rootless podman uses the %s cgroup manager, not systemd: the user session is not reachable\n' "${manager}" >&2; exit 1; }
+printf 'PASS rootless podman uses the systemd cgroup manager\n'
+asAgent podman unshare unshare -n true ||
+  { printf '[FATAL] the agent cannot enter its user namespace with a new network namespace (subuid map or unshare)\n' >&2; exit 1; }
+
+# pasta, rootless podman's network, opens /dev/net/tun from the agent's user and network
+# namespaces. Each layer is tried in turn, so that a failure names the layer that denies it
+# instead of surfacing as pasta's own "Permission denied".
+if [[ -r /sys/fs/selinux/enforce ]]; then
+  selinux="SELinux enforce=$(cat /sys/fs/selinux/enforce) on the host"
+else
+  selinux="SELinux not enabled on the host"
+fi
+readonly selinux
+readonly tunOpen='exec 3<>/dev/net/tun'
+inbox ls -l /dev/net/tun >&2
+inbox sh -c "${tunOpen}" ||
+  { printf '[FATAL] root in the LXC cannot open /dev/net/tun: the device cgroup allow or the bind mount (%s)\n' "${selinux}" >&2; exit 1; }
+asAgent sh -c "${tunOpen}" ||
+  { printf '[FATAL] the agent user cannot open /dev/net/tun: its mode inside the LXC (%s)\n' "${selinux}" >&2; exit 1; }
+asAgent podman unshare unshare -n sh -c "${tunOpen}" ||
+  { printf '[FATAL] /dev/net/tun cannot be opened in the agent user namespace with a new network namespace (%s)\n' "${selinux}" >&2; exit 1; }
+printf 'PASS /dev/net/tun opens in the agent user and network namespaces\n'
 
 asAgent podman run --rm "${image}" true >&2
 printf 'PASS podman runs a container\n'
