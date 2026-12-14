@@ -17,6 +17,22 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.10 — container 2.84.721
+
+- **ccy v0.1.31** (Plan 00270), from v0.1.30: the release the hosts install
+  (`ccy-release.pin`). The tag is a GitHub-verified signed tag on the commit the tarball's
+  `source-commit` names, `sha256sums.txt` has a valid signature against the `release-signers`
+  file of that commit, and the tarball and every pinned binary match its sums. `ccy_image_go`
+  stays 1.27.5, and `ccy_libs` (29 files) and `ccy_lib_commands` are unchanged. The release adds
+  a command the play installs, `ccy-session-screen-watch`, as `_ccy-session-screen-watch` (a
+  machine-only command, so a row in `src-go/command-classes.tsv`), which makes the pin list 25
+  assets. `ccy-session-token-name` is built into the image, so no play installs it. The release
+  carries: a coordinator is told once when a team session sits on a dialog, a prompt or a limit
+  screen (`ccy-sessions screen-watch enable|disable|status`), a restored session starts with
+  `~/.local/bin` on its PATH (tmux 3.2 or newer on the host), the user units ccy writes put
+  `~/.local/bin` on their PATH, a session can read the name of its token, and ccy writes and
+  enables the token failover timer itself.
+
 ## 3.125.9 — container 2.84.720
 
 - **The frozen ccy trees leave this checkout** (Plan 00270 Task 4.4, Unit T): `ccy-teams`,

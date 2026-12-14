@@ -827,6 +827,20 @@
         - scripts
         - launchers
 
+    # Tells a team's coordinator when a session has sat on a dialog, a prompt or a limit screen
+    # (release v0.1.31, cmd/ccy-session-screen-watch). Only the detector unit that
+    # `ccy-sessions screen-watch enable` writes runs it, so it is installed as
+    # _ccy-session-screen-watch (Plan 00286, src-go/command-classes.tsv).
+    - name: Install the ccy-session-screen-watch Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
+      vars:
+        ccy_command_name: ccy-session-screen-watch
+        ccy_command_dest: "/home/{{ user_login }}/.local/bin/_ccy-session-screen-watch"
+        ccy_command_mode: "0755"
+      tags:
+        - scripts
+        - launchers
+
     # =========================================================================
     # Restore ccy sessions after a reboot — OPT-IN (Plan 00135, issue #44)
     # =========================================================================
