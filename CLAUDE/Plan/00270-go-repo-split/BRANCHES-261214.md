@@ -84,3 +84,31 @@ worker** is the seat that builds the ccy release pins.
 - **Owners** marked "not recorded" have no seat named in a park note or the earlier inventory.
 - Six agent branches in Claude-owned worktrees, and the merged agent branches kept by a stale note,
   are left to Claude Code and their note's writer.
+
+## Seat handles on this branch
+
+Checked with `git log -S` and `git log --grep` over `origin/F44..p270-delete`, and with
+`git grep` on `origin/F44`, on 14 Dec 2026.
+
+- **Added by this branch:** commit `34e0bae5f` (this file's first version) named two seats by
+  their short handles in the owner column. Commit `82b8d40d3` replaced them with roles. Its
+  message describes this file's first version, not that change; it could not be amended.
+
+- **Removed by this branch:** commit `9edb864a7` deletes three Go files that carried a full seat
+  handle, as part of the frozen-tree deletion.
+
+- **Commit messages on this branch:** none carries a seat handle or a host name.
+
+- **Already on F44:** seat handles or host names appear in seven files and one commit message:
+
+  - full handles in three Plan 00265 documents, the Plan 00288 proposal and the same three Go
+    files;
+  - short handles in a Plan 00270 report and a Plan 00282 journal entry.
+
+  So this branch adds no new kind of leak, only two more instances of one F44 already carries.
+
+- **Decided:** Unit T lands from this branch as it is. Issue #645 scrubs the live files with a
+  normal commit and extends the private-names scan to catch seat handles. Whether history is
+  rewritten (these commits, the one message, and the append-only journal entry) is the owner's
+  decision. The option without a force push was to re-make this branch's commits without the
+  handles and land from a fresh branch; it was not taken.
