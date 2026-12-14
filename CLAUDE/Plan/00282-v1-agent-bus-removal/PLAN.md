@@ -606,6 +606,12 @@ In the sweep's order (Part D 5), each step one commit with QA green:
     hashes the installer from the checkout for the status `ccy-teams` shows; then `agent-bus`,
     the v1 kit, `play-agent-bus-element.yml`, the `test-ccy-agent-bus.bash` rename and the
     remaining rows above.
+  - Issue #639: until a play's file is deleted, `run.bash --changed` (meta-deploy's
+    `changed-plays`) still runs it by path on a host whose ledger records it, though
+    `playbook-main.yml` no longer imports it. On F44 this hits both v1 plays: on a host where the
+    checkout was well behind, a changed-plays run at F44 named both plays, so that host's v1 plays
+    were skipped by running the needed plays one by one. Deleting the plays here ends this
+    instance; the class (a play main dropped is still run from the ledger) stays with #639.
 - [ ] ⬜ **Task 4.4**: Docs and examples last: move the v2 text of `docs/agent-bus.md`,
   `docs/agent-bus-lxc-members.md` and `docs/agent-bus-cross-network.md` into `docs/teamchat*.md`
   and delete the rest with `docs/agent-bus-protocol.md`; `docs/ccy.md`, `docs/playbooks.md`,
