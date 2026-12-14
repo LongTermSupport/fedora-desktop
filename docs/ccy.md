@@ -1135,14 +1135,17 @@ such a record.
 
 ### Moving sessions off a used-up token: the failover timer
 
-`play-claude-yolo.yml` installs `_ccy-session-token-failover` (from the pinned release) and a
-user timer that runs it. Three `host_vars` switches:
+`play-claude-yolo.yml` installs `_ccy-session-token-failover` (from the pinned release) and
+enables the user timer that runs it once a minute with `ccy-sessions failover enable`; ccy owns
+the units' text, so the play deploys no copy. Two `host_vars` switches:
 
 | Variable                        | Default | Effect                                                                           |
 | ------------------------------- | ------- | -------------------------------------------------------------------------------- |
-| `ccy_token_failover`            | off     | `true` enables and starts the timer; off stops and disables it                   |
-| `ccy_token_failover_interval`   | none    | how often it runs (a systemd time span); required when the timer is on           |
+| `ccy_token_failover`            | off     | `true` enables and starts the timer; off stops and removes it                    |
 | `ccy_token_failover_retire_old` | off     | `true` stops and removes the old failover script and units from earlier installs |
+
+`ccy_token_failover_interval` is gone: the play refuses a host that still declares it, since the
+release's timer would ignore it. Remove it from `host_vars`.
 
 Never two timers: the play refuses to start the new timer while the old one is enabled or
 running, and `ccy_token_failover_retire_old` needs `ccy_token_failover` too (retiring with no
