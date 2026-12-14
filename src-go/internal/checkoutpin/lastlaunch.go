@@ -26,6 +26,9 @@ import (
 //     shows the choices and asks, as before, and its own write records them again.
 const LastLaunch = ".claude/ccy/.last-launch.conf"
 
+// LastLaunchPath is LastLaunch in checkout, as a message names it.
+func LastLaunchPath(checkout string) string { return checkout + "/" + LastLaunch }
+
 // KindLastLaunch approves LastLaunch.
 const KindLastLaunch Kind = "last-launch"
 
@@ -129,6 +132,16 @@ func WriteLastLaunch(s Store, checkout string, text []byte, at time.Time) (err e
 	}
 	sum := sha256.Sum256(text)
 	return s.Record(checkout, KindLastLaunch, hex.EncodeToString(sum[:]), LastLaunchReach(settings), at)
+}
+
+// RemoveLastLaunch removes LastLaunch from checkout; one already gone is success.
+func RemoveLastLaunch(checkout string) (err error) {
+	root, err := os.OpenRoot(checkout)
+	if err != nil {
+		return err
+	}
+	defer closeRoot(root, &err)
+	return removeIfThere(root, LastLaunch)
 }
 
 // writeNew creates name exclusively, private, and writes text into it.
