@@ -16,5 +16,7 @@ OnFailure=stt-watch-failed.service
 Type=oneshot
 # No timeout: an hour of audio takes minutes, and the timer does not start a second run
 # while this one is going.
+# ~/.local/bin holds the user's commands; a user manager started at boot has none of it.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
 ExecStart=%h/.local/bin/stt{% for folder in stt_watch_folders | default([]) %} "{{ folder | replace('%', '%%') | replace('$', '$$') }}"{% endfor %}
 
