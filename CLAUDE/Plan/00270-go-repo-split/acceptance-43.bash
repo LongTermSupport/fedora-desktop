@@ -153,16 +153,24 @@ copies="$(
     printf '/var/local/claude-code/%s files/var/local/claude-code/%s\n' "${file}" "${file}"
   done
 )"
+# The tarball's member names, so a "./"-prefixed archive is read as well as a bare one.
+members=""
+((tarballOk == 0)) || members="$(tar -tzf "${tarball}")"
 while read -r path member; do
+  if grep -qxF "./${member}" <<<"${members}"; then
+    member="./${member}"
+  fi
   why="$(placed "${path}")"
   if [[ -n "${why}" ]]; then
     fail "${path}: ${why}"
   elif ((tarballOk == 0)); then
     fail "${path}: not compared, the tarball is not the pinned one"
+  elif ! grep -qxF "${member}" <<<"${members}"; then
+    fail "${path}: the tarball has no member ${member}"
   elif tar -xOzf "${tarball}" "${member}" | cmp - "${path}" >&2; then
     pass "${path} is ${member} of ${version}"
   else
-    fail "${path} differs from ${member} of ${version}, or the tarball has no ${member}"
+    fail "${path} differs from ${member} of ${version}"
   fi
 done <<<"${copies}"
 launcherVersion="(unreadable)"
@@ -191,8 +199,9 @@ verb() {
     pass "${label}"
   fi
 }
-verb "ccy --version answers ${version} (the Go front)" "${version}" "${front}" --version
-verb "ccy -v answers ${plain} (the bash launcher, every lib loaded)" "ccy version ${plain}" "${front}" -v
+# The Go front answers --version and -v itself, as "ccy version <version without v>"; the bash
+# launcher's own version is checked above (CCY_VERSION, and the file against the tarball).
+verb "ccy --version answers ${plain} (the Go front)" "ccy version ${plain}" "${front}" --version
 verb "ccy-sessions --list" "" "${home}/.local/bin/ccy-sessions" --list
 verb "ccy-sessions restore --check (every record restorable, the supervisor among the checks)" "" \
   "${home}/.local/bin/ccy-sessions" restore --check
@@ -200,6 +209,8 @@ verb "ccy-teams --list" "" "${home}/.local/bin/ccy-teams" --list
 policyCommand="$(a43_install_path ccy-network-policy "${home}" "${libmap}")"
 verb "_ccy-network-policy --help (the policy command answers)" "" "${policyCommand}" --help
 verb "ccy --network-policy-file (where this checkout's policy file is)" "" "${front}" --network-policy-file
+# podman: the plays build the image with container_engine, whose default (and the only engine
+# ccy runs on) is podman.
 verb "the claude-yolo:latest image is ccy ${plain}'s (its ccy-version label)" "${plain}" \
   podman image inspect --format '{{ index .Labels "ccy-version" }}' claude-yolo:latest
 
