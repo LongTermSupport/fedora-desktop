@@ -17,6 +17,20 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.6 — container 2.84.717
+
+- **ccy v0.1.30** (Plan 00270), from v0.1.26: the release the hosts install
+  (`ccy-release.pin`). The tag is a GitHub-verified signed tag on the commit the tarball's
+  `source-commit` names, `sha256sums.txt` has a valid signature against the `release-signers`
+  file of that commit, and the tarball matches its sum; the 22 binaries are checked against
+  their pinned sums by the play at install. `ccy_image_go` moves to 1.27.5 (the tarball's
+  `ARG GO_VERSION`). `ccy_libs` (29 files) and `ccy_lib_commands` are unchanged. The one new
+  release asset, `ccy-pin-host-keys`, is built into the image, so no play installs it. The
+  release carries: a rejected token is no longer held out of use for hours, the container
+  start pins GitHub's host keys from a Go helper (container 2.84.725 there), a restore counts a
+  session started only once its launch is seen alive, and a bare `--resume` on a team seat is
+  refused.
+
 ## 3.125.5 — container 2.84.716
 
 - **teamchat v0.1.20** (Plan 00270). The image's member kit (`teamchat-release.pin`) moves from
