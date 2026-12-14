@@ -79,10 +79,12 @@ readEvidence() {
   fi
 }
 evidence() {
-  local uid
-  if uid="$(inbox id -u "${agent}")"; then
-    readEvidence systemctl --no-pager --full status "user@${uid}.service"
-    readEvidence journalctl --no-pager -u "user@${uid}.service"
+  # Not "uid": that global is readonly once set, and a local of that name would then fail and
+  # abort this trap before the container is removed.
+  local agentUid
+  if agentUid="$(inbox id -u "${agent}")"; then
+    readEvidence systemctl --no-pager --full status "user@${agentUid}.service"
+    readEvidence journalctl --no-pager -u "user@${agentUid}.service"
   fi
   readEvidence journalctl --no-pager -b -p warning
 }
