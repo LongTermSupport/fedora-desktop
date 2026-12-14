@@ -144,8 +144,8 @@
           - ccy_token_failover_interval is not defined
         fail_msg: >-
           ccy_token_failover_interval is no longer used: ccy owns the failover timer's units and
-          runs it once a minute. Remove it from host_vars; ccy_token_failover: true still turns
-          the timer on.
+          runs it once a minute. Remove it from host_vars, whether or not ccy_token_failover is
+          set; ccy_token_failover: true still turns the timer on.
         quiet: true
 
     - name: Check if Container Engine is Installed
@@ -717,15 +717,18 @@
         argv: [tmux, -V]
       register: ccy_tmux_version
       changed_when: false
+      failed_when: false  # FAIL-FAST-OK: probe — the assert below fails with the message, also where tmux is missing or prints no number
       check_mode: false
 
     - name: Assert tmux Is 3.2 or Newer
       ansible.builtin.assert:
         that:
-          - (ccy_tmux_version.stdout | regex_search('[0-9]+[.][0-9]+')) is version('3.2', '>=')
+          - ccy_tmux_version.rc == 0
+          - (ccy_tmux_version.stdout | regex_search('[0-9]+[.][0-9]+') | default('0', true)) is version('3.2', '>=')
         fail_msg: >-
           ccy needs tmux 3.2 or newer (a restored session starts with tmux new-session -e), and
-          this host reports "{{ ccy_tmux_version.stdout | trim }}". Install a newer tmux first.
+          this host reports "{{ ccy_tmux_version.stdout | default('', true) | trim }}" (exit
+          {{ ccy_tmux_version.rc }}). Install a newer tmux first.
         quiet: true
 
     - name: Install fzf from its upstream release (the ccy pickers use it)
@@ -856,6 +859,39 @@
     # owns the unit's text; `enable` writes it where it differs, reloads systemd only then, and
     # starts the unit, so a second run reports no change. It refuses to write a unit whose command
     # is missing, which the install above has just put in place.
+    #
+    # ccy's `enable` refuses a host whose teamchat has no `notice` verb (the detector's only way to
+    # tell a coordinator), and the pinned teamchat does not have it yet. Probing it first keeps the
+    # play passing; the skip is said aloud below, and the first run after a teamchat that has the
+    # verb is pinned (and installed, by a play that runs before this one or in an earlier run)
+    # enables the unit with no change here.
+    - name: Probe the teamchat Notice Verb
+      ansible.builtin.command:
+        argv: [teamchat, help, notice]
+      register: ccy_teamchat_notice
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: probe — the rc is checked by the enable and warn tasks that follow
+      check_mode: false
+      when: ccy_screen_watch | default(true) | bool
+      tags:
+        - scripts
+        - launchers
+
+    - name: Warn the ccy Screen Watch Waits for a teamchat Notice Verb
+      ansible.builtin.debug:
+        msg: >-
+          The ccy stuck-screen detector is NOT enabled on this host: it tells a coordinator through
+          `teamchat notice`, which the teamchat on this host does not have (`teamchat help notice`
+          exited {{ ccy_teamchat_notice.rc }}). It is enabled by the first play run after a teamchat
+          release that has the verb is pinned and installed. Set ccy_screen_watch: false to
+          silence this.
+      when:
+        - ccy_screen_watch | default(true) | bool
+        - ccy_teamchat_notice.rc != 0
+      tags:
+        - scripts
+        - launchers
+
     - name: Enable the ccy Session Screen Watch
       ansible.builtin.command:
         argv: ["/home/{{ user_login }}/.local/bin/ccy-sessions", screen-watch, enable]
@@ -863,7 +899,9 @@
         XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
       register: ccy_screen_watch_enable
       changed_when: "'units written' in ccy_screen_watch_enable.stdout"
-      when: ccy_screen_watch | default(true) | bool
+      when:
+        - ccy_screen_watch | default(true) | bool
+        - ccy_teamchat_notice.rc == 0
       tags:
         - scripts
         - launchers

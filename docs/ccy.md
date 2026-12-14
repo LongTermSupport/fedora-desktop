@@ -1144,8 +1144,9 @@ the units' text, so the play deploys no copy. Two `host_vars` switches:
 | `ccy_token_failover`            | off     | `true` enables and starts the timer; off stops and removes it                    |
 | `ccy_token_failover_retire_old` | off     | `true` stops and removes the old failover script and units from earlier installs |
 
-`ccy_token_failover_interval` is gone: the play refuses a host that still declares it, since the
-release's timer would ignore it. Remove it from `host_vars`.
+`ccy_token_failover_interval` is gone: the play refuses a host that still declares it, whether or
+not `ccy_token_failover` is set, since the release's timer would ignore it. Remove it from
+`host_vars`.
 
 Never two timers: the play refuses to start the new timer while the old one is enabled or
 running, and `ccy_token_failover_retire_old` needs `ccy_token_failover` too (retiring with no
@@ -1159,6 +1160,12 @@ the old names; then retire the old timer there first.
 its user unit with `ccy-sessions screen-watch enable`, so a team's coordinator is told once when a
 session has sat on a dialog, a prompt or a limit screen. It is on by default; `ccy_screen_watch: false` in `host_vars` leaves it off. A second run of the play changes nothing. The release needs
 tmux 3.2 or newer on the host, and the play refuses an older one.
+
+The detector tells a coordinator through `teamchat notice`, so `ccy-sessions screen-watch enable`
+refuses a host whose teamchat has no such verb. The play asks `teamchat help notice` first: where
+it fails, the play passes, prints a warning that names the missing verb, and enables nothing. The
+first play run after a teamchat release with the verb is pinned and installed enables the unit with
+no change to the play (a run before teamchat is installed warns the same way).
 
 ### Reading usage without the menu: `ccy --token-usage`
 

@@ -182,7 +182,7 @@ screen_watch_is_enabled_by_the_play() { # hosts are IaC: the release's unit is e
 }
 
 screen_watch_is_on_unless_opted_out() { # default on: the owner wants the detector; ccy_screen_watch: false opts out
-    grep -q 'when: ccy_screen_watch | default(true) | bool' <<<"$(block "${1:-$PLAY}" "$T_SW_ENABLE")"
+    grep -q -- '- ccy_screen_watch | default(true) | bool' <<<"$(block "${1:-$PLAY}" "$T_SW_ENABLE")"
 }
 
 screen_watch_is_enabled_after_its_command_is_installed() { # enable refuses a unit whose binary is not there
@@ -223,6 +223,63 @@ tmux_is_checked_before_the_units_are_enabled() {
     [[ -n "$a" && -n "$b" && "$a" -lt "$b" ]]
 }
 
+T_NOTICE_PROBE="Probe the teamchat Notice Verb"
+T_NOTICE_WARN="Warn the ccy Screen Watch Waits for a teamchat Notice Verb"
+
+notice_verb_is_probed_before_the_screen_watch() { # ccy's enable refuses a teamchat with no notice verb; the play must not fail on it
+    local f="${1:-$PLAY}" b a c
+    b="$(block "$f" "$T_NOTICE_PROBE")"
+    a="$(line_of "$f" "$T_NOTICE_PROBE")"
+    c="$(line_of "$f" "$T_SW_ENABLE")"
+    grep -q 'teamchat, help, notice' <<<"$b" &&
+        grep -q 'check_mode: false' <<<"$b" &&
+        grep -q 'failed_when: false  # FAIL-FAST-OK:' <<<"$b" &&
+        grep -q 'ccy_teamchat_notice.rc == 0' <<<"$(block "$f" "$T_SW_ENABLE")" &&
+        [[ -n "$a" && -n "$c" && "$a" -lt "$c" ]]
+}
+
+missing_notice_verb_is_said_aloud() { # a skipped enabling is never silent: it names the verb and what brings it
+    local b
+    b="$(block "${1:-$PLAY}" "$T_NOTICE_WARN")"
+    grep -q 'teamchat notice' <<<"$b" &&
+        grep -q 'ccy_teamchat_notice.rc != 0' <<<"$b" &&
+        grep -q 'ccy_screen_watch | default(true) | bool' <<<"$b"
+}
+
+units_are_driven_by_the_right_verbs() { # the word alone matched the register name: pin the argv and the change report
+    local s f d
+    s="$(block "${1:-$PLAY}" "$T_SW_ENABLE")"
+    f="$(block "${1:-$PLAY}" "$T_ENABLE_FAILOVER")"
+    d="$(block "${1:-$PLAY}" "$T_DISABLE_FAILOVER")"
+    grep -q 'screen-watch, enable\]' <<<"$s" &&
+        grep -q "changed_when: \"'units written' in ccy_screen_watch_enable.stdout\"" <<<"$s" &&
+        grep -q 'failover, enable\]' <<<"$f" &&
+        grep -q "changed_when: \"'units written' in ccy_token_failover_enable.stdout\"" <<<"$f" &&
+        grep -q 'failover, disable\]' <<<"$d" &&
+        grep -q "changed_when: \"'DISABLED' in ccy_token_failover_disable.stdout\"" <<<"$d"
+}
+
+interval_refusal_has_no_when() { # intended: a host with the timer off but the variable declared is refused too
+    ! grep -q '^      when:' <<<"$(block "${1:-$PLAY}" "$T_INTERVAL_RETIRED")"
+}
+
+tmux_assert_survives_odd_probes() { # no digits in the output, or no tmux at all, reaches the message
+    local p a
+    p="$(block "${1:-$PLAY}" "$T_TMUX_PROBE")"
+    a="$(block "${1:-$PLAY}" "$T_TMUX_ASSERT")"
+    grep -q 'failed_when: false  # FAIL-FAST-OK:' <<<"$p" &&
+        grep -q 'ccy_tmux_version.rc == 0' <<<"$a" &&
+        grep -q "default('0'" <<<"$a"
+}
+
+check "the teamchat notice verb is probed before the screen watch is enabled" notice_verb_is_probed_before_the_screen_watch
+check "that probe is held: it fails with the probe removed" fails_on_mutant notice_verb_is_probed_before_the_screen_watch "$(without_task "$PLAY" "$T_NOTICE_PROBE")"
+check "a missing notice verb is said aloud, never skipped silently" missing_notice_verb_is_said_aloud
+check "that warning is held: it fails with the task removed" fails_on_mutant missing_notice_verb_is_said_aloud "$(without_task "$PLAY" "$T_NOTICE_WARN")"
+check "each unit task runs the right verb and reports a change only on its own line" units_are_driven_by_the_right_verbs
+check "the disable is held: it fails with the task removed" fails_on_mutant failover_is_disabled_through_ccy_where_not_declared "$(without_task "$PLAY" "$T_DISABLE_FAILOVER")"
+check "the interval refusal holds whether or not the timer is declared" interval_refusal_has_no_when
+check "the tmux assert reaches its message on odd probe output" tmux_assert_survives_odd_probes
 check "the play probes the tmux version" tmux_version_is_probed
 check "the play asserts tmux 3.2 or newer with a message" tmux_version_is_asserted
 check "that assert is held: it fails with the assert removed" fails_on_mutant tmux_version_is_asserted "$(without_task "$PLAY" "$T_TMUX_ASSERT")"
@@ -232,7 +289,7 @@ check "the screen watch is on unless ccy_screen_watch is false" screen_watch_is_
 check "the screen watch is enabled after its command is installed" screen_watch_is_enabled_after_its_command_is_installed
 check "the screen-watch enable reports a change only when it wrote units" screen_watch_reports_a_change_only_when_it_wrote_units
 check "the enabling is held: it fails with the task removed" fails_on_mutant screen_watch_is_enabled_by_the_play "$(without_task "$PLAY" "$T_SW_ENABLE")"
-check "the opt-out is held: it fails with the gate removed" fails_on_mutant screen_watch_is_on_unless_opted_out "$(without_line "$PLAY" "when: ccy_screen_watch | default(true) | bool")"
+check "the opt-out is held: it fails with the gate removed" fails_on_mutant screen_watch_is_on_unless_opted_out "$(without_line "$PLAY" "- ccy_screen_watch | default(true) | bool")"
 check "the play installs the failover tool under its machine-only name" install_is_machine_named
 check "the pin names the failover asset for both architectures" pin_names_both_architectures
 check "the release owns the failover units: the play deploys no copy of them" release_owns_the_failover_units
