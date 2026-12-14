@@ -317,7 +317,7 @@ Task detail, status notes and the repository-boundary decision are in
   come back.
   - [x] ✅ Units A, B and C (`files/opt/claude-yolo/optional/teamchat`, `internal/ccyguards`,
     `cc-claude` with `ccclaude`, `cc-token` with `cctoken`): nothing deploys or imports them.
-  - [x] ✅ Unit T (`internal/teams` and what imports it), which fix635's systemd unit rule waits
+  - [ ] 🔄 Unit T (`internal/teams` and what imports it), which fix635's systemd unit rule waits
     on. 17 suites test it with no port in lts-agentic-ccy; ccy's owning seat marks each one
     covered by a ccy test (drop it) or port it (ported in lts-agentic-ccy after v0.1.31). A suite
     is dropped only when ccy already tests the same behaviour. The trees and their 20 suites are

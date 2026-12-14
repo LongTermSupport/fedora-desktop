@@ -172,6 +172,9 @@ cp "$SCRIPT_DIR/qa-trees.tsv" "$REPO/scripts/"
 cp "$SCRIPT_DIR/../src-go/extracted-trees.tsv" "$REPO/src-go/"
 # The isolation reads the commands installed under `_` names from the class table (Plan 00286).
 cp "$SCRIPT_DIR/../src-go/command-classes.tsv" "$REPO/src-go/"
+# It also hides the ccy release's commands, which it reads from the release pin (Plan 00270).
+mkdir -p "$REPO/files/usr/local/share/ccy"
+cp "$SCRIPT_DIR/../files/usr/local/share/ccy/ccy-release.pin" "$REPO/files/usr/local/share/ccy/"
 printf 'ignored.bash\n' > "$REPO/.gitignore"
 printf '#!/usr/bin/bash\n:\n' > "$REPO/kept.bash"
 printf '#!/usr/bin/bash\n:\n' > "$REPO/gone.bash"
