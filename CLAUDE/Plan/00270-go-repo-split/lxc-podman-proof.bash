@@ -90,7 +90,7 @@ evidence() {
 }
 # A failed run prints that evidence; with PROOF_KEEP_ON_FAILURE=1 it also leaves the container
 # running for inspection and says how to remove it (the next run removes it too).
-cleanup() {
+proofEnd() {
   local status=$?
   if ((status != 0)); then
     printf '[INFO] the run failed (exit %s); evidence from inside %s:\n' "${status}" "${name}" >&2
@@ -102,7 +102,7 @@ cleanup() {
   fi
   remove_container "${name}"
 }
-trap cleanup EXIT
+trap proofEnd EXIT
 
 # Containers an earlier run of this script left behind (it was killed, or its config was bad).
 for leftover in /var/lib/lxc/podman-proof-*; do
