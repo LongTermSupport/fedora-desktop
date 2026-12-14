@@ -38,9 +38,7 @@ type command struct {
 // commands names every directory under cmd/: a new command fails the test until it is here.
 var commands = map[string]command{
 	"agent-bus-lightning":    {verbs: lightning.HelpVerbs()},
-	"cc-claude":              {notOurs: "its arguments are claude's own: cc-claude --help is claude's help"},
 	"cc-project-dir":         {},
-	"cc-token":               {},
 	"ccc":                    {notOurs: "turned off (issue #452): every run refuses until it comes back"},
 	"ccy-network-policy":     {verbs: netpolicy.HelpVerbs()},
 	"ccy-sessions":           {verbs: sessions.HelpVerbs()},

@@ -307,6 +307,26 @@ Task detail, status notes and the repository-boundary decision are in
     `scripts/git-hooks/lib/`, and the routing rows for the trees. `deployeddrift`'s kit check
     reads the v1 agent-bus kit and retires with Plan 00282, not with the trees.
   - What stays in fedora-desktop: [TASK-DETAIL.md](TASK-DETAIL.md#task-43-what-stays-in-fedora-desktop).
+- [ ] 🔄 **Task 4.4**: Delete every frozen copy (owner, 2026-12-14: "this is a bodge on a bodge -
+  lets remove these frozen copies, not enshrine them with work arounds"). No gate exemption for a
+  frozen tree; each goes in a deletion unit after which both Go modules still build. The units,
+  what blocks each and the order: [261214-frozen-closure.md](subagent-reports/261214-frozen-closure.md).
+  A deleted tree keeps its row in `src-go/extracted-trees.tsv`, as the kit's did, so it cannot
+  come back.
+  - [x] ✅ Units A, B and C (`files/opt/claude-yolo/optional/teamchat`, `internal/ccyguards`,
+    `cc-claude` with `ccclaude`, `cc-token` with `cctoken`): nothing deploys or imports them.
+  - [ ] ⏳ Unit T (`internal/teams` and what imports it), which fix635's systemd unit rule waits
+    on. 17 suites test it with no port in lts-agentic-ccy; ccy's owning seat marks each one
+    covered by a ccy test (drop it) or port it (ported in lts-agentic-ccy after v0.1.31). A suite
+    is dropped only when ccy already tests the same behaviour.
+  - [ ] ⏳ After T: units D, E, F, G and V1; L and H once ccy ships `ccc` and `container-images`
+    (P1, P2); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
+    ccy module.
+  - [ ] ⏳ Unit Q, this repository's QA plumbing (`qa/internal/{proc,emit,rootargs,rootpath,cmdmain,cmdmaintest}`
+    and `qa/discovery`): its single home is `lts-agentic-go-kit`. It stays frozen until go-kit
+    publishes the packages; then `qa/go.mod` requires them, the imports switch and the copies are
+    deleted. `qa/lxcattach` and `qa/nokill` go with them if identical to ccy's copies, otherwise
+    each repository owns its own. `bashlimits` is exported from go-qa-ci.
 
 ### Phase 5: ccy in an LXC seat (#441), double containment
 
