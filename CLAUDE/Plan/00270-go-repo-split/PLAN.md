@@ -343,6 +343,15 @@ Task detail, status notes and the repository-boundary decision are in
       halves are unchanged.
     - Checks: the report's Checks section has the `qa-changed` results, each environment-only
       failure named with its reason; the full gate is judged by CI on the landing merge.
+    - Open (owner): the four frozen trees `checkoutpin`, `matrixclients`, `pingbus/statusline`
+      and `playlock` stay. `matrixclients` and `playlock` are released public packages of ccy
+      v0.1.30, but every importer a move must edit (`lightning`, `statusline`,
+      `containerimages`) is itself frozen; `checkoutpin` and `statusline` have no release
+      (`internal/` in ccy). Their dead symbols keep go-qa red (deadcode: five; golangci: `darkBackgrounds`). Statusline's test files that
+      read `internal/teams` are deleted whole.
+    - Plans 00194, 00161 (slice M2) and 00203: their host legs that read ccy-teams' session
+      label and membership directories are retired with v1 (Plan 00282 Task 4.6 names the
+      coverage); the pinned release exposes neither value.
   - [ ] ⏳ After T: units D, E, F, G and V1; L and H once ccy ships `ccc` and `container-images`
     (P1, P2); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
     ccy module.

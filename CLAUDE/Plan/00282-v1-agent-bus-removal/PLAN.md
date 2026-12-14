@@ -624,6 +624,22 @@ In the sweep's order (Part D 5), each step one commit with QA green:
   tripwire.
 - [ ] ⬜ **Task 4.6**: Re-scope or close the plans the sweep lists (Part E 2, "Other active plans")
   and close Plan 00209's moot tasks (Part E 3) with a pointer here.
+  - Host acceptance legs retired with Plan 00270 Unit T, which deleted the ccy-teams trees they
+    read (`internal/teams/hot/hot.go`'s `sessionTag`, `internal/teams/membership`'s directories).
+    The pinned ccy release (v0.1.30) exposes neither value: no info or help output, no command
+    names them, and its tarball holds them only as literals inside bash library code. Every
+    retired leg drove v1 (`agent-bus-install`, `agent-bus`, `pingbus`). Coverage dropped:
+    - Plan 00194 `acceptance.bash` host run (G1-G4, C1: the goodbye and disconnected posts of
+      a ccy session ended by Ctrl-C, `podman stop` or a closed tmux window) and
+      `delivery-acceptance.bash` host run (H1-H6, 2.0d, 2.0f, E16, C1: live delivery into an
+      idle ccy session), plus the fake mode's set-up rehearsal leg. Both refuse without
+      `--fake` (64); the fake verdict legs still run. The `gb_`/`dl_` host-leg functions their
+      includes still hold go with Plan 00194's v1 files under this task.
+    - Plan 00161 `acceptance.bash` slice M2 (U20, M2.0-M2.11: ccy sessions seated with
+      `--teams` on a v1 team). M1 and U23 still run; `_acceptance-u20.inc.bash` is unsourced.
+    - Plan 00203 `acceptance.bash` whole host run (M1, M2, M3, M4, M6, R1-R9: the v1 bus kit
+      in ccy sessions, the seat keeper, hot add and remove, role and move, cc sessions,
+      server-side robustness). It refuses (64); the milestone includes are unsourced.
 
 ### Phase 5: Verification
 

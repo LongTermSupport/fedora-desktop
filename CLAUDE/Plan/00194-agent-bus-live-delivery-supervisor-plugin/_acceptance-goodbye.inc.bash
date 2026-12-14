@@ -79,26 +79,10 @@ GB_FIXTURE_CASE=""
 gb_ev() { printf '%s/%s' "${PLAN_RUN_DIR}" "$1"; }
 gb_evidence() { printf -- '- %s\n' "$*" >>"${REPORT}"; }
 
-# gb_paths — where the run's own checkout, its seats (seat.py CHECKOUT_SEATS) and the tmux
-# socket live (the socket under XDG_RUNTIME_DIR: a socket path is
-# limited to 108 bytes), and where ccy-teams keeps a ccy session's membership directories, read
-# from this checkout's Go source (m7_check membership-dirs), never copied; and the container
-# paths Plan 00201's legs read (m7_session_paths), which gb_leftovers' container listing needs
-# first of all; and the label a ccy session's container carries, `<tag><session>` (ccy-teams'
-# hot.go sessionTag, the filter it finds a session's container by).
-gb_paths() {
-    local dirs seats
-    m7_session_paths || return 1
-    dirs="$("${CHECK[@]}" membership-dirs)" || return 1
-    dirs="${dirs%%$'\n'*}"
-    [[ -n "${dirs}" ]] || { printf '[FAIL] m7_check membership-dirs named no directory\n' >&2; return 1; }
-    GB_MEMBERSHIP_DIRS="${XDG_RUNTIME_DIR:?}/${dirs}"
-    GB_CHECKOUT="${PLAN_RUN_DIR}/checkout/accept194"
-    seats="$("${CHECK[@]}" product-value helpers/pingbus/seat.py CHECKOUT_SEATS)" || return 1
-    GB_SEATS_DIR="${GB_CHECKOUT}/${seats}"
-    GB_SOCKET="${XDG_RUNTIME_DIR}/accept194-tmux/ccy"
-    GB_SESSION_TAG="$("${CHECK[@]}" product-value src-go/internal/teams/hot/hot.go sessionTag)" || return 1
-}
+# The host legs' paths (gb_paths: the membership directories and the container label, read from
+# ccy-teams' source) went with ccy-teams' trees (Plan 00270); the host legs are retired with the
+# v1 agent bus (Plan 00282). The gb_ functions the fake mode does not call are those legs' and
+# are deleted with Plan 00194's v1 files (Plan 00282 Task 4.6).
 
 gb_tmux() { env -u TMUX -u TMUX_PANE tmux -S "${GB_SOCKET}" "$@"; }
 

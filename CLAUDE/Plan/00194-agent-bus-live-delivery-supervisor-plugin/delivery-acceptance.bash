@@ -8,10 +8,8 @@
 # made here: it is printed for the host agent, and the run ends COULD NOT ESTABLISH (2) when
 # everything else passed.
 #
-# RUN ON THE HOST, as the desktop user (not root), after play-agent-bus.yml and
-# play-claude-yolo.yml: through CLAUDE/Plan/meta-deploy.bash, or
-#   ./CLAUDE/Plan/00194-agent-bus-live-delivery-supervisor-plugin/delivery-acceptance.bash [--bus-address=<ip>]
-# The one prompt is sudo's, before the log opens (R3); every root step after it uses `sudo -n`.
+# THE HOST RUN IS RETIRED with the v1 agent bus (Plan 00282 records what it covered); without
+# `--fake` the script refuses (64). It passed on the host on 27-10-26.
 # `--fake` runs only the verdict legs, over fixture files it writes, anywhere (the CCY container
 # included); test_delivery_check.py runs it.
 #
@@ -178,7 +176,6 @@ if [[ "${FAKE}" -eq 1 ]]; then
     # shellcheck source=_acceptance-delivery.inc.bash
     source "${PLAN_SCRIPT_DIR}/_acceptance-delivery.inc.bash"
     printf '# Plan 00194 delivery acceptance, fake mode\n\nRun directory: %s\n\n' "${PLAN_RUN_DIR}" >"${REPORT}"
-    check_leg "set-up (rehearsed) the paths are read before the first leg, and each seat take passes agent-bus's parser" dl_fake_rehearse
     reject_leg "set-up (rehearsed) the session's seats and the peer in one take" "${DC[@]}" take-lists "${SEAT_LIST},${PEER_SEAT}@${TEAM_A}"
     plan_deploy_leg "write the fixture transcripts, panes, status and watch logs" dl_fake_files
     check_leg "H1 (fake) the human's entry, closed, from the test human" dl_fake_entry good H1 HUMAN "${HUMAN}"
@@ -203,72 +200,8 @@ if [[ "${FAKE}" -eq 1 ]]; then
     plan_finish
 fi
 
-plan_require_host "it creates homeserver teams, firewalld rules, a ccy session and a tmux server on the host and talks to them"
-if [[ "${EUID}" -eq 0 ]]; then
-    printf '[FATAL] run this as the desktop user, not root: it uses sudo for each root step\n' >&2
-    exit 1
-fi
-
-plan_prime_sudo
-plan_start_log auto
-
-readonly REPORT="${PLAN_RUN_DIR}/delivery-acceptance-report.md"
-readonly HOST_VARS_FILE="${PLAN_RUN_DIR}/host_vars.yml"
-# shellcheck source-path=SCRIPTDIR
-# shellcheck source=../00201-ccy-teams-many-teams-per-session-descriptions-and-a-picker/_acceptance-m7.inc.bash
-source "${P201}/_acceptance-m7.inc.bash"
-# shellcheck source-path=SCRIPTDIR
-# shellcheck source=_acceptance-goodbye.inc.bash
-source "${PLAN_SCRIPT_DIR}/_acceptance-goodbye.inc.bash"
-# shellcheck source-path=SCRIPTDIR
-# shellcheck source=_acceptance-delivery.inc.bash
-source "${PLAN_SCRIPT_DIR}/_acceptance-delivery.inc.bash"
-gb_paths
-dl_paths
-plan_on_cleanup dl_teardown
-plan_on_cleanup gb_teardown
-
-printf '# Plan 00194 delivery acceptance (run %s)\n\nRun directory: %s\n\n' "${RUN_TAG}" "${PLAN_RUN_DIR}" >"${REPORT}"
-
-printf '\n==> [prerequisites] the launcher, agent-bus, tmux and a saved token are here; the owner declares neither team\n'
-prereq_status=0
-gb_prerequisites || prereq_status=$?
-case "${prereq_status}" in
-    0) ;;
-    2)
-        printf 'COULD NOT ESTABLISH: an owner step is missing (above); nothing was changed\n' | tee -a "${REPORT}" >&2
-        exit 2
-        ;;
-    *) exit 1 ;;
-esac
-plan_deploy_leg "remove what an interrupted run left: its tmux server, containers, checkouts and teams" gb_leftovers
-plan_deploy_leg "the bus address" m7_resolve_bus_address
-plan_deploy_leg "write the team files and the run's own host_vars" m7_write_teams
-plan_deploy_leg "agent-bus-install team ${TEAM_A} and ${TEAM_B}" m7_install_teams
-plan_deploy_leg "record each team's firewalld rules, present now" m7_record_rules
-plan_deploy_leg "a password for the test human ${HUMAN} in each team, while sudo is fresh" gb_human_passwords
-plan_deploy_leg "the scratch checkout" gb_make_checkout
-plan_deploy_leg "take ${SEAT_LIST} and the peer ${PEER_SEAT}@${TEAM_A} in the scratch checkout" dl_take_seats
-plan_deploy_leg "log the test human in on each team and join its room" dl_human_logins
-plan_deploy_leg "the run's own tmux server" gb_tmux_start
-plan_deploy_leg "the idle session ${DL_SESSION} on ${SEAT_LIST}" dl_launch
-check_leg "H1 an idle session: the human's envelope in the thread within seconds, no recv" dl_check_h1
-soft_check "H6 the agent's reply: line answer reaches the room under its handle" dl_check_h6
-soft_check "H5 two teams: both arrive, each naming its team" dl_check_h5
-soft_check "H4 a 9 KiB body is cut with the history pointer; eight hostile bodies arrive whole" dl_check_h4
-soft_check "2.0f a typed @room reaches no agent and pingbus status counts it ignored" dl_check_unheard
-soft_check "H3 the human's request is acted on; a peer's same request is not" dl_check_h3
-soft_check "H2 a busy session: the message is shown when the turn ends" dl_check_h2
-soft_check "2.0d the homeserver restarted under the idle session: the watcher syncs again and the next message arrives" dl_check_restart
-soft_check "E16 no delivery of this run is missing" dl_check_none_missing
-dl_manual_h7
-plan_deploy_leg "log the test human out" dl_human_logouts
-plan_deploy_leg "stop the tmux server, park the seats, delete the checkout" gb_cleanup
-plan_deploy_leg "purge ${TEAM_A} and ${TEAM_B}" m7_purge_teams
-check_leg "C1 nothing of the run remains" gb_check_gone
-verdict=0
-dl_verdict || verdict=$?
-if [[ "${verdict}" -ne 0 ]]; then
-    exit "${verdict}"
-fi
-plan_finish
+# The host legs are retired: they ran the v1 agent bus (agent-bus-install, agent-bus, pingbus),
+# which Plan 00282 removes, and read ccy-teams' trees, which Plan 00270 deleted from this
+# repository. Plan 00282's PLAN.md names the coverage this drops.
+printf '[FATAL] the host legs are retired with the v1 agent bus (Plan 00282); only --fake runs\n%s\n' "${PLAN_USAGE}" >&2
+exit 64
