@@ -27,7 +27,6 @@ ConditionPathIsDirectory=` + poolCondition + `
 
 [Service]
 Type=oneshot
-Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
 ExecStart=%h/.local/bin/ccy-teams seats sweep
 TimeoutStartSec=120
 NoNewPrivileges=yes
