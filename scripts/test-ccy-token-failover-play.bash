@@ -196,6 +196,37 @@ screen_watch_reports_a_change_only_when_it_wrote_units() { # a second run must r
     grep -q 'changed_when:.*units written' <<<"$(block "${1:-$PLAY}" "$T_SW_ENABLE")"
 }
 
+T_TMUX_PROBE="Probe the tmux Version"
+T_TMUX_ASSERT="Assert tmux Is 3.2 or Newer"
+
+tmux_version_is_probed() { # a restored session starts with tmux new-session -e (3.2): an older tmux fails it after a reboot
+    local b
+    b="$(block "${1:-$PLAY}" "$T_TMUX_PROBE")"
+    grep -q 'tmux' <<<"$b" &&
+        grep -q -- '-V' <<<"$b" &&
+        grep -q 'check_mode: false' <<<"$b" &&
+        grep -q 'register:' <<<"$b"
+}
+
+tmux_version_is_asserted() {
+    local b
+    b="$(block "${1:-$PLAY}" "$T_TMUX_ASSERT")"
+    grep -q 'ansible.builtin.assert' <<<"$b" &&
+        grep -q "version('3.2', '>=')" <<<"$b" &&
+        grep -q 'fail_msg' <<<"$b"
+}
+
+tmux_is_checked_before_the_units_are_enabled() {
+    local f="${1:-$PLAY}" a b
+    a="$(line_of "$f" "$T_TMUX_ASSERT")"
+    b="$(line_of "$f" "$T_SW_ENABLE")"
+    [[ -n "$a" && -n "$b" && "$a" -lt "$b" ]]
+}
+
+check "the play probes the tmux version" tmux_version_is_probed
+check "the play asserts tmux 3.2 or newer with a message" tmux_version_is_asserted
+check "that assert is held: it fails with the assert removed" fails_on_mutant tmux_version_is_asserted "$(without_task "$PLAY" "$T_TMUX_ASSERT")"
+check "tmux is checked before the ccy units are enabled" tmux_is_checked_before_the_units_are_enabled
 check "the play enables the screen-watch unit through ccy-sessions" screen_watch_is_enabled_by_the_play
 check "the screen watch is on unless ccy_screen_watch is false" screen_watch_is_on_unless_opted_out
 check "the screen watch is enabled after its command is installed" screen_watch_is_enabled_after_its_command_is_installed

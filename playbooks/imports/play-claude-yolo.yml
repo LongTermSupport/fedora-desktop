@@ -710,6 +710,24 @@
           - wl-clipboard
         state: present
 
+    # A restored session starts with `tmux new-session -e` (tmux 3.2), so with an older tmux every
+    # restore after a reboot fails where nobody is looking: the host is refused here instead.
+    - name: Probe the tmux Version
+      ansible.builtin.command:
+        argv: [tmux, -V]
+      register: ccy_tmux_version
+      changed_when: false
+      check_mode: false
+
+    - name: Assert tmux Is 3.2 or Newer
+      ansible.builtin.assert:
+        that:
+          - (ccy_tmux_version.stdout | regex_search('[0-9]+[.][0-9]+')) is version('3.2', '>=')
+        fail_msg: >-
+          ccy needs tmux 3.2 or newer (a restored session starts with tmux new-session -e), and
+          this host reports "{{ ccy_tmux_version.stdout | trim }}". Install a newer tmux first.
+        quiet: true
+
     - name: Install fzf from its upstream release (the ccy pickers use it)
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-fzf.yml"
 

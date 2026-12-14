@@ -1157,8 +1157,8 @@ the old names; then retire the old timer there first.
 
 `play-claude-yolo.yml` installs `_ccy-session-screen-watch` (from the pinned release) and enables
 its user unit with `ccy-sessions screen-watch enable`, so a team's coordinator is told once when a
-session has sat on a dialog, a prompt or a limit screen. It is on by default; `ccy_screen_watch: false` in `host_vars` leaves it off. A second run of the play changes nothing. The release asks
-for tmux 3.2 or newer on the host.
+session has sat on a dialog, a prompt or a limit screen. It is on by default; `ccy_screen_watch: false` in `host_vars` leaves it off. A second run of the play changes nothing. The release needs
+tmux 3.2 or newer on the host, and the play refuses an older one.
 
 ### Reading usage without the menu: `ccy --token-usage`
 
