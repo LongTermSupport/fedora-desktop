@@ -294,6 +294,8 @@ Task detail, status notes and the repository-boundary decision are in
     the network policy pass the same checks as before the move, on both architectures (x86_64
     and aarch64, both on F44). The old checkout path is removed only after that, by a plain
     deletion commit of its own, as Task 2.6's was for the kit.
+    The acceptance is [acceptance-43.bash](acceptance-43.bash), queued in `meta-deploy.list` to
+    run once per architecture; restore across a reboot is a separate owner step.
   - The pin is the only ccy version fedora-desktop holds. Moving the pin is the one bump.
     `scripts/qa-ccy-version-bump.bash` and `qa-ccy-version-base.bash` go with that deletion,
     because the trees they judge leave this repository then.
