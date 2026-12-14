@@ -193,11 +193,6 @@ var dynamicNames = []allowance{
 		reason: "the ccy session's own command as the container was started with it, behind the bus claim or teamchat run and the supervisor wrapper: the entrypoint's final exec (Plan 00209 Task 4.2)",
 	},
 	{
-		pkg:    "internal/ccclaude",
-		fn:     "App.Run",
-		reason: "host cc's session: claude, or the checkout's supervisor launcher (or python3 on its script) around claude, as ccy-start-claude wraps it in the container (lts-agentic-ccy issue 120)",
-	},
-	{
 		pkg:    "internal/teams/teamchatlaunch",
 		fn:     "Verbs.busDisconnected",
 		reason: "the host pingbus the ccy launcher names (its CCY_PINGBUS_COMMAND, the agent-bus kit's or CCY_TEAMS_PINGBUS), exec'd with the launcher's own arguments for an agent-bus session's exit (Plan 00209 Task 4.2)",
@@ -548,9 +543,7 @@ func All() []*analysis.Analyzer {
 // kitModule's now (Task 2.6), outside this module, so the rule never judges an import of one.
 var repoGroups = []repoUnit{
 	{unit: "cmd/agent-bus-lightning", group: groupCcy},
-	{unit: "cmd/cc-claude", group: groupCcy},
 	{unit: "cmd/cc-project-dir", group: groupCcy},
-	{unit: "cmd/cc-token", group: groupCcy},
 	{unit: "cmd/ccc", group: groupCcy},
 	{unit: "cmd/ccy-network-policy", group: groupCcy},
 	{unit: "cmd/ccy-sessions", group: groupCcy},
@@ -602,12 +595,9 @@ var repoGroups = []repoUnit{
 	{unit: "internal/boottime", group: groupCcy},
 	{unit: "internal/bus", group: groupStaysV1},
 	{unit: "internal/ccc", group: groupCcy},
-	{unit: "internal/ccclaude", group: groupCcy},
 	{unit: "internal/ccproject", group: groupCcy},
-	{unit: "internal/cctoken", group: groupCcy},
 	{unit: "internal/ccycheckout", group: groupCcy},
 	{unit: "internal/ccyenv", group: groupCcy},
-	{unit: "internal/ccyguards", group: groupCcy},
 	{unit: "internal/ccylaunch", group: groupCcy},
 	{unit: "internal/ccylimits", group: groupCcy},
 	{unit: "internal/ccystart", group: groupCcy},
