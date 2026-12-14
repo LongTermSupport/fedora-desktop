@@ -317,10 +317,19 @@ Task detail, status notes and the repository-boundary decision are in
   come back.
   - [x] ✅ Units A, B and C (`files/opt/claude-yolo/optional/teamchat`, `internal/ccyguards`,
     `cc-claude` with `ccclaude`, `cc-token` with `cctoken`): nothing deploys or imports them.
-  - [ ] ⏳ Unit T (`internal/teams` and what imports it), which fix635's systemd unit rule waits
+  - [ ] 🔄 Unit T (`internal/teams` and what imports it), which fix635's systemd unit rule waits
     on. 17 suites test it with no port in lts-agentic-ccy; ccy's owning seat marks each one
     covered by a ccy test (drop it) or port it (ported in lts-agentic-ccy after v0.1.31). A suite
-    is dropped only when ccy already tests the same behaviour.
+    is dropped only when ccy already tests the same behaviour. The trees and their 20 suites are
+    deleted; the docs, Plan 00201's m7 checker test and the `tests/helpers` cases that read them
+    are left: [261214-unit-t.md](subagent-reports/261214-unit-t.md).
+    - STAYS, moved: the 8 sessions-reboot case groups to `scripts/test-shutdown-with-update.bash`
+      (a stand-in for `ccy-sessions`); the restore play's wiring and drop-in to
+      `scripts/test-ccy-restore-unlock-wiring.bash`; the sudoers-template case to
+      `scripts/test-agent-bus-install.bash`.
+    - The CCY version gate's Go-front half (`ccy-staged.bash`'s claude-yolo and ccylaunch cases,
+      `go-staged.bash`) is retired with the trees it judged; the launcher, lib, helper and image
+      halves are unchanged.
   - [ ] ⏳ After T: units D, E, F, G and V1; L and H once ccy ships `ccc` and `container-images`
     (P1, P2); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
     ccy module.
