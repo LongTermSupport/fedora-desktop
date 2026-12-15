@@ -987,6 +987,29 @@ class TestVerify(CycleCase):
         self.assertIn("ALERT", err)
         self.assertNotIn(f"reset-failed {cycle.VERIFY_UNIT}", self.host.calls, "a failure is left showing")
 
+    def test_a_session_still_starting_is_not_a_pass_and_the_detail_says_so(self) -> None:
+        """ccy v0.1.32 (#194): verify-restore exits 75 when no session failed but one was still
+        starting when the wait ran out. That is a failure of this check (23, owed, alert), worded
+        as what it is, never as a session that is not running."""
+        self.state.write_owed(boot="boot-0", new=NEW, plays=(PLAY,))
+        self.host.verify_rc = cycle.VERIFY_STILL_STARTING_RC
+        code, _, err = self.verify()
+        self.assertEqual(cycle.VERIFY_STILL_STARTING_RC, 75)
+        self.assertEqual(code, cycle.EXIT_VERIFY_FAILED)
+        self.assertIsNotNone(self.state.read_owed(), "not a pass: the check stays owed")
+        self.assertEqual(self.result()["outcome"], "verify-failed")
+        self.assertIn("still starting", self.result()["detail"])
+        self.assertNotIn("is not running", self.result()["detail"])
+        self.assertIn("ALERT", err)
+        self.assertNotIn(f"reset-failed {cycle.VERIFY_UNIT}", self.host.calls, "a failure is left showing")
+
+    def test_any_other_failing_code_keeps_the_not_running_wording(self) -> None:
+        self.state.write_owed(boot="boot-0", new=NEW, plays=(PLAY,))
+        self.host.verify_rc = 1
+        self.verify()
+        self.assertIn("is not running", self.result()["detail"])
+        self.assertNotIn("still starting", self.result()["detail"])
+
     def test_a_rerun_after_a_failed_check_checks_again_and_its_pass_clears_the_unit(self) -> None:
         self.state.write_owed(boot="boot-0", new=NEW, plays=(PLAY,))
         self.host.verify_rc = 1

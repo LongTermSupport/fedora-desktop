@@ -17,6 +17,20 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.11 — container 2.84.722
+
+- **ccy v0.1.32** (Plan 00270), from v0.1.31: the release the hosts install
+  (`ccy-release.pin`), checked as the earlier pins were: a GitHub-verified signed tag, a valid
+  signature on `sha256sums.txt` against the tagged commit's `release-signers`, and every pinned
+  asset matching its sums. `ccy_libs` (29 files), `ccy_lib_commands`, `ccy_image_go` (1.27.5) and
+  the 25 pinned assets are unchanged. The release adds: `ccy-sessions verify-restore` exits 75
+  for a restored session still starting when its wait runs out (`helpers/self_update/cycle.py`
+  words it as such: still a failed check, 23, owed); `ccy-sessions token-report [--json]`, a
+  read-only daily check of token use; and a restore enables the failover timer only on a host
+  whose play wrote the opt-in marker file `failover-autostart` under ccy's state directory
+  (`$XDG_STATE_HOME/ccy`, else `~/.local/state/ccy`). The play writes that marker only where
+  `ccy_token_failover` is true, before `failover enable`, and removes it before `failover disable`.
+
 ## 3.125.10 — container 2.84.721
 
 - **ccy v0.1.31** (Plan 00270), from v0.1.30: the release the hosts install

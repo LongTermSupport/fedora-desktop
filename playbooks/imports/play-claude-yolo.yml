@@ -1135,7 +1135,39 @@
       environment:
         XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
 
-    # ccy owns both units' text (release v0.1.31, `ccy-sessions failover enable|disable`): enable
+    # The opt-in marker (release v0.1.32): `ccy-sessions restore` enables the failover timer on a
+    # host with token lists only where this empty file exists, so a host that has not declared the
+    # failover keeps its timer off after every restore. The play writes it only where declared,
+    # before the enable below, and removes it before the disable. ccy reads it under
+    # $XDG_STATE_HOME/ccy when that is set to an absolute path, else under ~/.local/state/ccy;
+    # a login session that sets XDG_STATE_HOME elsewhere does not see this file, which leaves the
+    # timer off, the safe side.
+    - name: Ensure the ccy State Directory Exists Where the Failover Is Declared
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/state/ccy"
+        state: directory
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0755"
+      when: ccy_token_failover | default(false) | bool
+
+    - name: Write the ccy Failover Opt-In Marker Where the Failover Is Declared
+      ansible.builtin.copy:
+        content: ""
+        dest: "/home/{{ user_login }}/.local/state/ccy/failover-autostart"
+        force: false
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0644"
+      when: ccy_token_failover | default(false) | bool
+
+    - name: Remove the ccy Failover Opt-In Marker Where the Failover Is Not Declared
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/state/ccy/failover-autostart"
+        state: absent
+      when: not (ccy_token_failover | default(false) | bool)
+
+    # ccy owns both units' text (release v0.1.32, `ccy-sessions failover enable|disable`): enable
     # writes them where they differ and starts the timer, and says "units written" only then;
     # disable stops the timer and removes both, and says "DISABLED" only where it found any.
     - name: Enable the ccy Token Failover Timer

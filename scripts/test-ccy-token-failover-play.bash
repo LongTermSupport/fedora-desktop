@@ -266,6 +266,46 @@ failover_default_turned_on() { # a copy of the play whose failover switch defaul
     echo "$out"
 }
 
+T_STATE_DIR="Ensure the ccy State Directory Exists Where the Failover Is Declared"
+T_MARKER_WRITE="Write the ccy Failover Opt-In Marker Where the Failover Is Declared"
+T_MARKER_REMOVE="Remove the ccy Failover Opt-In Marker Where the Failover Is Not Declared"
+DECLARED_WHEN='when: ccy_token_failover | default(false) | bool'
+
+marker_is_written_only_where_declared_before_the_enable() { # ccy v0.1.32 restore enables the timer only where the marker exists, so only a declaring host may have it
+    local f="${1:-$PLAY}" d w e
+    grep -q 'failover-autostart' <<<"$(block "$f" "$T_MARKER_WRITE")" &&
+        grep -q 'content: ""' <<<"$(block "$f" "$T_MARKER_WRITE")" &&
+        grep -q 'force: false' <<<"$(block "$f" "$T_MARKER_WRITE")" &&
+        grep -q 'owner: "{{ user_login }}"' <<<"$(block "$f" "$T_MARKER_WRITE")" &&
+        grep -q -F "$DECLARED_WHEN" <<<"$(block "$f" "$T_MARKER_WRITE")" &&
+        grep -q -F "$DECLARED_WHEN" <<<"$(block "$f" "$T_STATE_DIR")" || return 1
+    d="$(line_of "$f" "$T_STATE_DIR")"
+    w="$(line_of "$f" "$T_MARKER_WRITE")"
+    e="$(line_of "$f" "$T_ENABLE_FAILOVER")"
+    [[ -n "$d" && -n "$w" && -n "$e" && "$d" -lt "$w" && "$w" -lt "$e" ]]
+}
+
+marker_is_removed_before_the_disable_where_not_declared() {
+    local f="${1:-$PLAY}" r x b
+    b="$(block "$f" "$T_MARKER_REMOVE")"
+    grep -q 'failover-autostart' <<<"$b" &&
+        grep -q 'state: absent' <<<"$b" &&
+        grep -q -F 'when: not (ccy_token_failover | default(false) | bool)' <<<"$b" || return 1
+    r="$(line_of "$f" "$T_MARKER_REMOVE")"
+    x="$(line_of "$f" "$T_DISABLE_FAILOVER")"
+    [[ -n "$r" && -n "$x" && "$r" -lt "$x" ]]
+}
+
+marker_written_unconditionally() { # a copy of the play whose marker is written on every host
+    local out="$WORK/mutant-marker-always.yml"
+    awk -v n="- name: $T_MARKER_WRITE" '
+        { l = $0; sub(/^ */, "", l) }
+        l == n { on = 1 }
+        on && /when: ccy_token_failover/ { on = 0; next }
+        { print }' "$1" >"$out"
+    echo "$out"
+}
+
 swapped_notice_task_names() { # a copy of the play with the probe and the assert exchanging names
     local out="$WORK/mutant-swap.yml"
     awk -v p="$T_NOTICE_PROBE" -v a="$T_NOTICE_ASSERT" '
@@ -352,6 +392,11 @@ check "the interval refusal holds whether or not the timer is declared" interval
 check "the tmux assert reaches its message on odd probe output" tmux_assert_survives_odd_probes
 check "the tmux assert is skipped in check mode where tmux is not installed yet" tmux_assert_is_skipped_in_check_mode_without_tmux
 check "the tmux condition, run through ansible, passes 3.3a and 3.10 and refuses 3.1 and a build with no number" tmux_expression_gives_the_right_answers
+check "the opt-in marker is written only where declared, before the timer is enabled" marker_is_written_only_where_declared_before_the_enable
+check "that is held: it fails with the marker task removed" fails_on_mutant marker_is_written_only_where_declared_before_the_enable "$(without_task "$PLAY" "$T_MARKER_WRITE")"
+check "that is held: it fails with the marker written on every host" fails_on_mutant marker_is_written_only_where_declared_before_the_enable "$(marker_written_unconditionally "$PLAY")"
+check "the marker is removed before the disable where the failover is not declared" marker_is_removed_before_the_disable_where_not_declared
+check "that is held: it fails with the removal task removed" fails_on_mutant marker_is_removed_before_the_disable_where_not_declared "$(without_task "$PLAY" "$T_MARKER_REMOVE")"
 check "the failover timer is off unless ccy_token_failover is declared" failover_timer_is_off_unless_declared
 check "that default is held: a play defaulting it on fails" fails_on_mutant failover_timer_is_off_unless_declared "$(failover_default_turned_on "$PLAY")"
 check "the tmux condition is held: a major-only regex fails the run" fails_on_mutant tmux_expression_gives_the_right_answers "$(major_only_tmux_regex "$PLAY")"
