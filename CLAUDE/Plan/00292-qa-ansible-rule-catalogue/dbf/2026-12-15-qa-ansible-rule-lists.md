@@ -31,7 +31,7 @@ directory (cached `SPEC.md`), read for clauses 3.1, 3.3 and section 4 while writ
 
 ## Rule
 
-Seven tests in `catalogue_test.go`. The checks the scan can report are read from the package's
+Eight tests in `catalogue_test.go`. The checks the scan can report are read from the package's
 source (every string constant named `rule*`, and the label of every literal `"  ERROR (X): "`),
 so a new check is found without anyone listing it.
 
@@ -46,13 +46,19 @@ so a new check is found without anyone listing it.
 6. `TestTheQADocNamesEveryCheckTheScanCanReport`: CLAUDE/QA.md's gate row names every check.
 7. `TestNoGateDocListsSomeOfTheChecks`: the command's `main.go`, the wrapper and src-go/CLAUDE.md's
    paragraph on the gate name every check or none, and count none.
+8. `TestNoDocNamesACheckByNumber` (added after the conformance review, finding 1): no line that
+   names the gate, in the top-level CLAUDE/ topic files, `docs/` or src-go/CLAUDE.md, and no line
+   of the package's source, tests included, names a check by the word check and a number. The
+   gate keeps no numbered list, so such a name is a hand-kept pointer the reader cannot resolve.
 
-Next wider rule considered and not built: the same "every or none" test over every Markdown file
-in the repository that mentions `qa-ansible`. Not built because the other mentions are the
-per-rule sections of CLAUDE/QA.md, plan records and journals; each names one rule or records
-history, and neither is a list of the gate's checks, so the hazard (a reader taking a part list
-as the whole) cannot arise there. Confirmed by `git grep -l qa-ansible -- '*.md'` and reading
-each hit outside `CLAUDE/Plan/`.
+Next wider rule considered and not built: the "every or none" test of test 7 over every Markdown
+file in the repository that mentions `qa-ansible`. Not built because the other mentions are the
+per-rule sections of CLAUDE/QA.md and AnsibleStyle.md, plan records and journals. Each names the
+one rule it is about, or records history, and none is a list of the gate's checks. The hazard of
+test 7 (a reader taking a part list for the whole) cannot arise in a line naming the one rule it
+describes. Confirmed by `git grep -l qa-ansible -- '*.md'` and reading each hit outside
+`CLAUDE/Plan/`. That reading did not first notice that AnsibleStyle.md named its three rules by
+number. The conformance review found it, and test 8 now covers that form.
 
 ## Proof
 
@@ -66,9 +72,15 @@ Red, each as a commit of its own before any instance was fixed:
   named 2 of the checks and the wrapper 6.
 - `6a2eca4fa` (test 7 widened to src-go/CLAUDE.md): red in a detached checkout of that
   commit, on the paragraph's part list.
+- `84577f43b` (test 8, the widening to checks named by number): red on 3 lines of
+  CLAUDE/AnsibleStyle.md and 8 comments of `scenarios_test.go`.
 
-Green: the sweep commit, `go test ./ansible/ ./cmd/qa-ansible/` and golangci-lint clean, and
-`./scripts/qa-ansible.bash` passing over the whole tree with the new pass line.
+The count line's labels (finding B, below) were seen red in `TestSummaryFailCountsEachList` and
+`TestMainReportsEveryCheckInOrder`, before `c7d99f7d5` built them from the rule constants.
+
+Green: at the final commit `99fd1ea81`, all eight tests pass with `go test ./ansible/ ./cmd/qa-ansible/`, golangci-lint is clean, and `./scripts/qa-ansible.bash` passes over the whole
+tree with the new pass line. `qa-changed.bash` passed on that content. Tests 1-7 were first green
+at the sweep commit `cb0cdb552`, where test 8 did not exist yet.
 
 ## Independent search
 
@@ -96,6 +108,7 @@ Each part of the sentence, and whether the rule detects it:
 | a comment that counts the checks        | test 4                      | red at `16bbe7819` (5 comments) |
 | a comment that lists part of the checks | not by test 4 (counts only) | in-class miss, below            |
 | the count line                          | not a list of checks        | outside, below                  |
+| a check named by number in a doc        | test 8 (widened)            | red at `84577f43b`              |
 | CLAUDE/QA.md's gate row                 | test 6                      | red at `8873235cf`              |
 | `main.go` doc and the wrapper header    | test 7                      | red at `8873235cf`              |
 | src-go/CLAUDE.md's paragraph            | test 7 (widened)            | red at `6a2eca4fa`              |
@@ -107,7 +120,10 @@ Every finding of the search file:
   not a list of the checks, so it cannot claim a check ran or did not; each result list has its
   count, which `TestSummaryFailCountsEachList` pins. Confirmed by reading `Summary` and the
   `Findings` fields: one count per field. Its two mislabels (audience inside scope, guessed uid
-  inside fact var) were the report's slices, and are fixed with the slices (D).
+  inside fact var) were the report's slices, and are fixed with the slices (D). Its labels were
+  still written by hand: `scope/guard`, `guessed uid` and `play ux` were not the IDs the pass
+  line uses. That is a naming fault, not a check left out. The qa-reviewer pass found it, and in
+  `c7d99f7d5` each label is built from its rule constant and pinned by the line's two tests.
 - C (`--help`, 3 left out): caught by test 2.
 - D (JSON messages; guessed uid and audience mislabelled; one play-ux message for twenty rules):
   caught by test 5.
@@ -124,6 +140,24 @@ Every finding of the search file:
   tried to parse the file (`play-ux`, or a rule's own label), so no list of checks is wrong for
   leaving it out. Confirmed by search: `grep -n "cannot be parsed as YAML"` gives the five sites,
   each appending to its own check's result list.
+
+Found by the conformance review, not by the search: checks named by a number ("Check" and a
+digit), a numbering from the bash gate that the Go gate does not keep. There were 3 lines in
+CLAUDE/AnsibleStyle.md and 8 comments in `scenarios_test.go`. These are **inside the class**
+(a hand-kept name for a check, apart from the catalogue). Test 8 was added to catch them, and
+committed red at `84577f43b`.
+
+Test 8 does not read plan folders. Sentence: a plan folder is a dated record of the work as it
+stood. Its journals are append-only and its completed plans are history, so a reader takes a
+check named there to be the gate of its date, not of today. Confirmed by search:
+`git grep -nE '[Cc]heck [0-9]' -- 'CLAUDE/Plan/*' | grep -i ansible`, run at `84577f43b`, gives
+30 lines. They are in the active plans 00061 (12), 00065, 00109, 00137, 00153 and 00192 (1 each),
+and in the completed plans 00076 (1), 00077 (10) and 00228 (1), plus 1 in the Completed index.
+Those in 00109, 00137 and 00153 are not the gate's checks: they are acceptance-script checks and
+a test count. The rest are records of the bash gate's numbering. The completed plans are history
+and were left as they are; the first count of this search, before the second review, missed them.
+The one active plan whose text describes the gate as it is today (00065, PLAN.md line 57) was
+fixed regardless.
 
 The in-class miss, a comment listing part of the checks without counting them (scanPlayUX's doc):
 test 4 reads counts, not lists, because a comment that names a few rules is how a function
@@ -160,7 +194,9 @@ spec (`SPEC-qa-ansible.md` E18, E19), which pinned the old pass line and report 
 Instances: 1 pass line, 1 help text, 11 hand-built labels, 6 misnamed report failures (from 3
 causes: a shared fact-var message, audience in the scope slice, one play-ux message), 5 counting
 comments plus 1 part-list comment, 2 code docs (`main.go`, the wrapper), 2 Markdown lists (QA.md,
-src-go/CLAUDE.md), and the spec's E18 and E19.
+src-go/CLAUDE.md), and the spec's E18 and E19. After the conformance review, with test 8:
+3 numbered check names in CLAUDE/AnsibleStyle.md, 8 in `scenarios_test.go`, and 1 in plan
+00065's PLAN.md, which is outside test 8's scope and was fixed by hand.
 
 ## Fixes
 
@@ -180,8 +216,11 @@ individually; none received a fix by pattern alone.
    search found are fixed regardless; what stays with the [Owner] is the [Class] left partly
    undefended." A comment in the package that lists part of the checks without counting them is
    not detected (test 4 reads counts). Fixed: 1 (scanPlayUX's doc). Remaining: 0. What would
-   catch it: "every or none" over each comment, which flags every function doc that names the
-   rules it runs. To try next: an allowlist of the functions that run a named subset.
+   catch it: "every or none" over each comment. That check was measured with a throwaway
+   program over the package's non-test source, run after the conformance review (finding 3).
+   It flags 62 comment groups that name some but not all of the 31 checks, and each one read is
+   the doc of a function, file or field for the one or few checks it implements. To try next: an
+   allowlist of the functions that run a named subset.
 
 ## Permanence
 
@@ -200,4 +239,35 @@ from the catalogue; `TestSummaryPass` and test 1 pin it.
 
 ## Conformance review
 
-Pending.
+Review file: `2026-12-15-qa-ansible-rule-lists-review.md` beside this report. It reviewed the
+work from `16bbe7819` to `cb0cdb552`.
+
+Verdict as returned: conforms, with three non-blocking findings. Red was reproduced at
+`16bbe7819`, `8873235cf` and `6a2eca4fa`, and green at `cb0cdb552`, with all seven tests of that
+commit and `qa-ansible.bash` passing. The reviewer's run of `qa-go-qa.bash` was stopped by its
+own time limit in the test stage, after the earlier stages had passed. The reviewer left it as
+unverified; this session's `qa-changed.bash` runs, which include the go stage, passed.
+
+1. Medium, about the work: numbered check names in CLAUDE/AnsibleStyle.md and
+   `scenarios_test.go`. Resolved by widening the rule (test 8, red at `84577f43b`) and fixing
+   every instance in `99fd1ea81`.
+2. Low, about the report: the next-wider-rule paragraph said no other Markdown mention could
+   carry the hazard. Resolved by revising that paragraph and the Scope decision in this report.
+3. Low, about the work: the referral's claim about false positives was untested. Resolved by
+   measuring it (62 comment groups), recorded in the referral. The rule is unchanged, so this
+   changes no commit of the work.
+
+A finding about the work called for a second review, of the new final commit `99fd1ea81`. It is
+the "Second review" section of the review file.
+
+Second verdict as returned: conforms. Findings 1 to 3 were resolved, and the reviewer found
+nothing new against the work. Red was reproduced at `84577f43b` on exactly the 11 lines, and
+green at `99fd1ea81` (all eight tests, and `qa-ansible.bash`). The full `qa-go-qa.bash` was not
+re-run by the reviewer. The false-positive measurement came out at 61 against this report's 62,
+which the reviewer took as reproduced in size. Two low findings were about the report:
+
+- A. The plan-folder search result left out three completed plans. Resolved by revising that
+  paragraph of the Scope decision.
+- B. The Proof section's green line named no commit. Resolved by naming `99fd1ea81` there.
+
+Both are findings about the report alone, and the commits of the work are unchanged.
