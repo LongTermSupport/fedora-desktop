@@ -1,0 +1,4 @@
+Kept-Reason: merged into F44; its worktree holds untracked/scratch, removed once the scratch sweep archives it
+Kept-Branch: p270-qa-retire
+Kept-By: dev
+Kept-At: 2026-12-15T11:10:42Z
