@@ -516,7 +516,9 @@ func (a app) public(root string) ([]string, error) {
 
 // withoutFirstWords drops a stored term that is only the first word of another stored name (the
 // text before its first hyphen), unless it is freshly learned as a name of its own: a part of a
-// name is never a term alone (#310), and a list kept from an older rule may still hold one.
+// name is never a term alone (#310), and a list kept from an older rule may still hold one. A
+// stored term the rule for a new term would refuse (too short, or only generic words) goes too
+// (issue 645): the list is judged by today's rule, not the one it was written under.
 func withoutFirstWords(stored, fresh []Term) []Term {
 	learned := map[string]bool{}
 	for _, t := range fresh {
@@ -531,7 +533,7 @@ func withoutFirstWords(stored, fresh []Term) []Term {
 	var out []Term
 	for _, t := range stored {
 		k := strings.ToLower(t.Text)
-		if !firstWords[k] || learned[k] {
+		if (!firstWords[k] || learned[k]) && Specific(t.Text) {
 			out = append(out, t)
 		}
 	}
