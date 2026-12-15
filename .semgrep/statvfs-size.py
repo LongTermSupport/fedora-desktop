@@ -127,6 +127,24 @@ def unpacked_size_renamed(path):
     return blocks * size
 
 
+def more_than_one_name(path):
+    # A value followed through more than one name is beyond this rule (the one wider rule Plan
+    # 00290 referred): these lines record what it gets wrong there.
+    _, frsize, blocks, *_ = os.statvfs(path)
+    size = frsize
+    other = size
+    # todook: statvfs-block-size
+    one = blocks * other
+    scaled = frsize * 1
+    # todook: statvfs-block-size
+    two = blocks * scaled
+    count = blocks
+    held = count
+    # todoruleid: statvfs-block-size
+    three = held * 4096
+    return one, two, three
+
+
 def between(path):
     st = os.statvfs(path)
     size = st.f_frsize

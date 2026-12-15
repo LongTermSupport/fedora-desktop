@@ -22,7 +22,8 @@ rules:
   # a literal cannot stand for one).
   #
   # Not seen: a count or size carried across functions, into an attribute or a container, or
-  # through more than one name.
+  # through more than one name: a fragment size copied twice or built by an expression is reported
+  # as unsized, and a count copied twice is missed (todook/todoruleid lines in the fixture).
   #
   # Blocking, with no allowlist (scripts/qa-statvfs-size.bash). Never add an exclude to clear a
   # finding.

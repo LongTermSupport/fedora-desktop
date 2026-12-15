@@ -1360,7 +1360,10 @@ a ratio of two counts, and a product or quotient by an integer literal below 512
 halving), which cannot stand for a fragment size.
 
 **What it does not see.** A count or a size carried across functions, into an attribute or a
-container, or through more than one name; the Go rule `project_statfs_block_size` has the same limit across functions and fields. Following
+container, or through more than one name. That limit cuts both ways: a fragment size copied
+through a second name (`size = frsize; other = size`) or built by an expression (`frsize * 1`)
+is not recognised, so a correct product by it is reported, and a count copied through a second
+name is missed. The fixture keeps each as a `todook`/`todoruleid` line. The Go rule `project_statfs_block_size` has the same limit across functions and fields. Following
 values that far is the one wider rule Plan 00290 referred to the owner.
 
 ### temp-not-exclusive

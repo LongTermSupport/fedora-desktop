@@ -37,17 +37,22 @@ repository, then the fix of every instance, `freeKB` last.
   1 instance (`freeKB`), 3 correct readers
 - [x] ✅ **Task 1.2**: The rule (`project_statfs_block_size`) and its fixtures, committed red: 9
   fixture findings, 1 real (`internal/wsi/app.go:89`)
-- [ ] 🔄 **Task 1.3**: Scope decision against the search; widen where it missed
+- [x] ✅ **Task 1.3**: Scope decision against the search (in the report); widened to decimal
+  units (`b332c30bd`), the cross-function extension referred to the owner
 
 ### Phase 2: Sweep and fix
 
-- [ ] ⬜ **Task 2.1**: Sweep every language the class can occur in, fix every instance
-- [ ] ⬜ **Task 2.2**: Rule green and blocking through `scripts/qa-go-qa.bash`
-- [ ] ⬜ **Task 2.3**: `freeKB` fixed with a reproducing test
+- [x] ✅ **Task 2.1**: Sweep every language the class can occur in, fix every instance: 1
+  instance, Go only
+- [ ] 🔄 **Task 2.2**: Rule green and blocking through `scripts/qa-go-qa.bash`, and the Python
+  rule `statvfs-block-size` through `scripts/qa-statvfs-size.bash` (gate green over the tree;
+  the entry-point run is CI's diff-mode QA on the landing branch)
+- [x] ✅ **Task 2.3**: `freeKB` fixed with a reproducing test (`cf8e283a2`)
 
 ### Phase 3: Review
 
-- [ ] ⬜ **Task 3.1**: DBF conformance review and report (`dbf/`)
+- [x] ✅ **Task 3.1**: DBF conformance review and report (`dbf/`): five passes, the work
+  conforms on `787e3374f`
 - [ ] ⬜ **Task 3.2**: qa-reviewer pass, land on F44
 
 ## Success Criteria
