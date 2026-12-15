@@ -5777,3 +5777,10 @@ dot-separated part of `check_id`; a rule id with a dot in it would be cut there.
   another key, the key in a map literal and in a map write, another key read: clean).
 - Red, real tree: 8 findings in `src-go/qa`, 0 in `src-go`: the 7 sites the search found and the
   shared package's own `report_test.go`, which read the field outside the accessor.
+- Green: `semgrepreport.Result.Rule` added (`TestRuleIsTheRulesOwnIdWhateverTheConfigPath`), every
+  reader moved onto it and `ghscopes` onto `semgrepreport.Result`; the readers' fakes now give a
+  config-qualified `check_id` (red before the move: `patterns`
+  `TestP15FindingsFailTheirFilesInOrderAndReachTheReport`, `readywait`
+  `TestFindingsFromBothHalvesAreSortedAndSummarised`, `sttrules`
+  `TestFindingsAreSortedByPathThenNumericLineWithoutDuplicates`, `changed`
+  `TestSemgrepMirrorsFilesWithABashExtensionAndReadsItsJSON`); 0 findings over both modules.
