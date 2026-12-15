@@ -102,6 +102,22 @@ readonly llbBuildDropInName="zz-lightning-local-build-memory.conf"
 readonly llbBuildDropInDir="${XDG_RUNTIME_DIR:-}/systemd/user/app-flatpak-${llbAppId}-.scope.d"
 readonly llbBuildDropIn="${llbBuildDropInDir}/${llbBuildDropInName}"
 readonly llbBuildMemoryFile="${llbWorkDir}/build-memory-max"
+# The build's free disk. flatpak build-export and flatpak install write through ostree, which
+# refuses to leave its filesystem under min-free-space-percent (ostree's default 3%, which these
+# repositories keep; the check assumes it), so a build that fits but leaves less fails at the
+# export, after the whole build. The run stops first unless the work dir's filesystem holds that
+# floor plus the space the build needs (host_vars; a build's peak, its module trees, is gone by
+# the time it ends, so it is declared, not measured), plus the installed app when the user
+# installation shares that filesystem; on a filesystem of its own, the installation needs the
+# floor plus the app.
+readonly llbBuildDiskVar="agent_bus_lightning_build_disk_free"
+readonly llbBuildDiskDefault="40G"
+readonly llbBuildDiskFile="${llbWorkDir}/build-disk-free"
+readonly llbMinFreePercent=3
+readonly llbAppDisk="4G"
+readonly llbUserFlatpakDir="${XDG_DATA_HOME:-${HOME}/.local/share}/flatpak"
+# Each build writes a log of its full output; the newest llbKeepBuildLogs are kept.
+readonly llbKeepBuildLogs=5
 # systemd's SD_MESSAGE_UNIT_OUT_OF_MEMORY: a unit's processes were killed by the kernel OOM killer.
 readonly llbOomMessageId="fe6faa94e7774663a0da52717891d8ef"
 
@@ -484,7 +500,108 @@ llb_build_legs() {
     plan_on_cleanup llb_build_limit_remove
     plan_deploy_leg "the build's memory limit (${llbBuildMemoryVar})" llb_read_build_memory_max
     plan_deploy_leg "that much memory is free" llb_check_free_memory
+    plan_deploy_leg "the build's free disk (${llbBuildDiskVar})" llb_read_build_disk_free
+    plan_deploy_leg "that much disk is free" llb_check_free_disk
     plan_deploy_leg "build ${llbSha:0:12} (long the first time)" llb_build
+}
+
+# A K, M or G size (powers of 1024) in KiB, printed; the caller has checked its form.
+llb_size_kib() {
+    local number="${1%[KMG]}" factor
+    case "${1: -1}" in
+        K) factor=1 ;;
+        M) factor=1024 ;;
+        G) factor=$((1024 * 1024)) ;;
+        *) llb_fail "[FAIL] unexpected unit in the size ${1}"; return 1 ;;
+    esac
+    printf '%s\n' "$((10#${number} * factor))"
+}
+
+llb_read_build_disk_free() {
+    mkdir -p "${llbWorkDir}" || return 1
+    rm -f "${llbBuildDiskFile}" || return 1
+    plan_ansible_adhoc localhost -m ansible.builtin.copy \
+        -a "content='{{ ${llbBuildDiskVar} | default(\"${llbBuildDiskDefault}\") }}' dest=${llbBuildDiskFile} mode=0644" \
+        || return 1
+    llbBuildDiskFree="$(<"${llbBuildDiskFile}")" || return 1
+    if [[ ! "${llbBuildDiskFree}" =~ ^[1-9][0-9]*[KMG]$ ]]; then
+        llb_fail "[FAIL] ${llbBuildDiskVar} in host_vars is '${llbBuildDiskFree}': it must be a whole number and K, M or G" \
+            "       (${llbBuildDiskDefault} is the default; see localhost.yml.dist)"
+        return 1
+    fi
+    llb_say "    the build needs ${llbBuildDiskFree} free above ostree's ${llbMinFreePercent}% floor (${llbBuildDiskVar})"
+}
+
+# The nearest existing directory at or above $1, printed: df needs a path that exists, and the
+# user installation does not before its first install.
+llb_existing_parent() {
+    local path="$1"
+    while [[ ! -d "${path}" ]]; do
+        path="$(dirname "${path}")"
+    done
+    printf '%s\n' "${path}"
+}
+
+# "device total avail mount" for df -Pk on $1 (KiB, POSIX format). The device says which
+# filesystem it is: btrfs subvolumes (Fedora's / and /home) share one device and its free space
+# under different mount points. The mount point is last, so read keeps one with a space in it.
+llb_df_row() {
+    local out device="" total="" avail="" mount=""
+    out="$(df -Pk "$1")" || {
+        llb_fail "[FAIL] df could not read the filesystem of ${1}, so the free disk cannot be checked before the build"
+        return 1
+    }
+    # The header line, then: filesystem, size, used, available, capacity, mount point.
+    { read -r _ && read -r device total _ avail _ mount; } <<<"${out}"
+    if [[ -z "${device}" || ! "${total}" =~ ^[0-9]+$ || ! "${avail}" =~ ^[0-9]+$ || -z "${mount}" ]]; then
+        llb_fail "[FAIL] df printed no size for the filesystem of ${1}, so the free disk cannot be checked"
+        return 1
+    fi
+    printf '%s %s %s %s\n' "${device}" "${total}" "${avail}" "${mount}"
+}
+
+# The work dir's filesystem needs the floor plus the build's need; the user installation's, the
+# floor plus the app. One filesystem holding both needs both.
+llb_check_free_disk() {
+    local buildKib appKib workRow flatpakRow device mount total avail needKib floorKib what
+    buildKib="$(llb_size_kib "${llbBuildDiskFree}")" || return 1
+    appKib="$(llb_size_kib "${llbAppDisk}")" || return 1
+    workRow="$(llb_df_row "$(llb_existing_parent "${llbWorkDir}")")" || return 1
+    flatpakRow="$(llb_df_row "$(llb_existing_parent "${llbUserFlatpakDir}")")" || return 1
+    if [[ "${workRow%% *}" == "${flatpakRow%% *}" ]]; then
+        set -- "${workRow}" "$((buildKib + appKib))" "${llbBuildDiskFree} (${buildKib} kB) for the build and ${llbAppDisk} (${appKib} kB) for the installed app"
+    else
+        set -- "${workRow}" "${buildKib}" "${llbBuildDiskFree} (${buildKib} kB) for the build" \
+            "${flatpakRow}" "${appKib}" "${llbAppDisk} (${appKib} kB) for the installed app"
+    fi
+    while (($# > 0)); do
+        read -r device total avail mount <<<"$1"
+        needKib="$2"
+        what="$3"
+        shift 3
+        floorKib=$(((total * llbMinFreePercent + 99) / 100))
+        if ((avail < floorKib + needKib)); then
+            llb_fail "[FAIL] not enough free disk for the build on the filesystem mounted on ${mount}: ${avail} kB free," \
+                "       below the ${llbMinFreePercent}% floor (${floorKib} kB), ostree's min-free-space-percent, plus ${what}." \
+                "       flatpak would refuse the export or the install after the whole build. Free space there and run" \
+                "       again, or lower ${llbBuildDiskVar} in host_vars (environment/localhost/host_vars/localhost.yml)."
+            return 1
+        fi
+        llb_say "    ${mount}: ${avail} kB free covers the ${llbMinFreePercent}% floor (${floorKib} kB) and ${what}"
+    done
+}
+
+# Each run's build log is kept for reading after it; only the newest llbKeepBuildLogs stay.
+# The names carry their date and time, so their sorted order is their age.
+llb_prune_build_logs() {
+    local logs=()
+    shopt -s nullglob
+    logs=("${llbWorkDir}"/build-*.log)
+    shopt -u nullglob
+    while ((${#logs[@]} > llbKeepBuildLogs)); do
+        rm -f -- "${logs[0]}" || return 1
+        logs=("${logs[@]:1}")
+    done
 }
 
 # The build's limit must be free now, plus a margin for the desktop, or the build would push the
@@ -609,6 +726,7 @@ llb_build() {
         | awk '/^(Downloading|Fetching|Installing|Updating|Building module|Starting build|Running|Committing|Exporting|Pruning|Cleaning up|Finishing|Cache hit|Error|error:)/ { print; fflush() }' \
         || rc=$?
     llb_build_limit_remove || return 1
+    llb_prune_build_logs || return 1
     if [[ "${rc}" -ne 0 ]]; then
         mapfile -t lines <"${llbBuildLog}"
         llb_fail "[FAIL] flatpak-builder exited ${rc}; the last lines of ${llbBuildLog}:"

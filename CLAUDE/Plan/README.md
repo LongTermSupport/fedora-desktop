@@ -34,6 +34,8 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
+- [00289-shutdown-cleans-regenerable-data](00289-shutdown-cleans-regenerable-data/) - Proposed (awaiting the coordinator's go). Regenerable data that fills a disk: podman images and lts-verify trees already have owners that prune them, so this adds a journald size cap and a one-time removal of the retired ccy Go caches, both from plays; a shutdown step is the set-out alternative.
+
 - [00288-ctrl-r-picker-proposal](00288-ctrl-r-picker-proposal/) - Blocked (owner decision on the hidden-bindings rule). Ctrl+R: the typed query as the starting row so one Down selects the first match, a per-directory scope, and names-only descriptions for cc and ccy entries.
 
 - [00286-machine-only-command-prefix](00286-machine-only-command-prefix/) - In Progress (Q1-Q5 decided on the recommended options). Commands on PATH that only programs call take a `_<family>-` name (the `_ccy-` rule of #484, widened to every family), held by a QA gate that makes every installed command declare HUMAN, MACHINE or BOTH.

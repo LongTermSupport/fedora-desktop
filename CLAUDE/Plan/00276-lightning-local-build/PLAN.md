@@ -72,7 +72,10 @@ its own tests.
    the commit in that mirror (`file://`), and checks the rewrite twice (awk replaced one source;
    `--show-manifest` shows exactly that source), then runs the commit's own crate-list check.
 6. Reads `agent_bus_lightning_build_memory_max` from host_vars (32G by default), stops unless
-   `MemAvailable` covers it plus 4G, places the build's runtime drop-in with that `MemoryMax`
+   `MemAvailable` covers it plus 4G, reads `agent_bus_lightning_build_disk_free` (40G by
+   default) and stops unless the build's filesystem has that free above ostree's 3% floor
+   (`min-free-space-percent`) and the user installation's filesystem the floor plus 4G (Task
+   3.20), places the build's runtime drop-in with that `MemoryMax`
    (see "The build's memory limit" below), then builds with `flatpak-builder --user --install-deps-from=flathub` and no `--repo`, so the KDE SDK and its extensions go into the
    user installation from the user remote and the build is finished but exported nowhere. The
    drop-in is removed when the build ends, and by a cleanup on every other way out of the run.
@@ -129,14 +132,14 @@ The owner's direction: keep using the fork, keep pulling upstream in, and reprod
 clean upstream build before raising anything upstream. So `deploy.bash` has two variants of the
 same build, each its own flatpak branch in the same user installation and the same local repo:
 
-| | `--variant lts` (default) | `--variant upstream` (`deploy-upstream.bash`) |
-|---|---|---|
-| source | `lts` of lightning-lts, or `--ref` | `refs/upstream/main` of the source mirror, no `--ref` |
-| branch | `lts-local` | `upstream-local` |
-| must contain | upstream main and the #111 fix | the #111 fix |
-| tag in lightning-lts | `installed/<date>-<n>`, signed, pushed | none (the commit is upstream's) |
-| running Lightning | smoke start, close, data copy, reopen | untouched: a second branch deploys into its own directory and an install does not write app data |
-| kept for rollback | last 3, `installed-builds.tsv` | last 3, `installed-builds-upstream.tsv` |
+|                      | `--variant lts` (default)              | `--variant upstream` (`deploy-upstream.bash`)                                                    |
+| -------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| source               | `lts` of lightning-lts, or `--ref`     | `refs/upstream/main` of the source mirror, no `--ref`                                            |
+| branch               | `lts-local`                            | `upstream-local`                                                                                 |
+| must contain         | upstream main and the #111 fix         | the #111 fix                                                                                     |
+| tag in lightning-lts | `installed/<date>-<n>`, signed, pushed | none (the commit is upstream's)                                                                  |
+| running Lightning    | smoke start, close, data copy, reopen  | untouched: a second branch deploys into its own directory and an install does not write app data |
+| kept for rollback    | last 3, `installed-builds.tsv`         | last 3, `installed-builds-upstream.tsv`                                                          |
 
 Shared: the source mirror, the flatpak-builder state (a re-run with nothing changed builds
 nothing, per variant), the repo and its remote, the memory limit, the app data.
@@ -372,53 +375,66 @@ made for the test, and a flatpak stub that plays the repository by its object an
 - [x] ✅ **Task 3.1**: The source is a lightning-lts ref (`lts` by default, `--ref`), fetched
   through this checkout's origin host; an unreadable repository, an unknown ref, or a ref
   without the latest upstream `main` stops the run, naming why.
+
 - [x] ✅ **Task 3.2**: The build's limit defaults to 32G and the run stops unless `MemAvailable`
   covers it plus 4G (both numbers and the variable in the message).
+
 - [x] ✅ **Task 3.3**: The build exports nothing; an install first exports one repository
   commit; a run that cannot close Lightning installs and tags nothing, and leaves one exported,
   uninstalled commit that the next prune bounds.
+
 - [x] ✅ **Task 3.4**: A signed `installed/<YYYYMMDD>-<n>` tag on the installed commit, pushed,
   only after the install verifies; a commit already installed and untagged is tagged once.
+
 - [x] ✅ **Task 3.5**: The repository is pruned to the last three installs and the ledger cut
   to match; the build installed before the cycle is kept.
+
 - [x] ✅ **Task 3.6**: `rollback.bash` lists the kept builds and installs the one named.
+
 - [x] ✅ **Task 3.7**: Docs (this plan, `localhost.yml.dist`) and the meta-deploy entry.
+
 - [x] ✅ **Task 3.9**: Issue #543: a run never passes with the fork built and not installed.
   With Lightning open it closes each team's instance, installs, and opens the same teams again
   (`teamchat-lightning close` and `reopen`, internal/lightning L21-L25, Go tests first and seen
   red); one it cannot close fails the run, naming the step, on its output and in meta-deploy's
   owner steps. `test_install_deferred.py` and `test_build_cycle.py` changed first and seen red
   (the old pass), then green.
+
 - [x] ✅ **Task 3.15**: Issue #543, Defence Before Fix: semgrep rule `deploy-defers-and-passes` (CLAUDE/QA.md) flags a plan
   script line that leaves work to the next run on a passing run; fixture red on the old wording, no other instance in the repository.
+
 - [x] ✅ **Task 3.16**: Issue #474: `--variant upstream` / `deploy-upstream.bash` builds clean upstream main as
   `upstream-local` beside `lts-local`; `switch.bash lts|upstream` moves the teams; `test_upstream_variant.py`
   (11 cases, all red on the earlier include, then green). Host proof is still to run (above).
+
 - [x] ✅ **Task 3.17**: Issue #542: `teamchat-lightning skew --commit C` reports each running team instance CURRENT or SKEW
   against the installed repository commit (L29, read only); `restart --record F --commit C` closes and opens again only
   the skewed ones (L30); `restart.bash [--check]` is the owner's command, and the deploy reports skew after an install
   (a warning and an owner step, never a restart: an unsent message in an encrypted room is lost by one). Go tests
   through the fakes written with the code; not run here (no Go in the container), CI is the gate.
+
 - [x] ✅ **Task 3.18**: Issue #593 proof: `start-check.bash` runs only the start check on the installed build's cached
   build, on its throwaway profile, with a team's Lightning open: it never closes, signals or opens a team instance and
   installs nothing (`test_install_deferred.py`, five cases). Queued after the deploy entry; acceptance stays the issue's:
   no "outlived it" line.
+
 - [x] ✅ **Task 3.19**: Issue #593, second fix (host run, F44 0e55b7088: the proof failed). `timeout` signals the
   flatpak client, which does not pass the signal into the sandbox, so waiting for the Lightning to quit (Task 3.14)
   could not work, and each look read every process's environ (1.15 s for ~1,220 processes), so the "10 s" wait was
   67 s. Class "a stop signal sent to a wrapper that does not forward it into the sandbox": rule
   `bounded-launch-not-awaited` now flags any `timeout` around `flatpak` (its wait-after exemption was the wrong
   cure), red on a fixture case that waits; no other instance in the repository. The start check runs the client in
-  the background, waits `llbSmokeSeconds` itself, stops the sandboxed Lightning directly (`llb_smoke_reap ...
-  expected`, no warning for the normal stop) and then the client; `llb_smoke_left` reads a process's environ only
+  the background, waits `llbSmokeSeconds` itself, stops the sandboxed Lightning directly (`llb_smoke_reap ... expected`, no warning for the normal stop) and then the client; `llb_smoke_left` reads a process's environ only
   when its comm is `lightning-matri*`. `test_install_deferred.py` changed first (client stays up, comm files),
   18/18; `test_build_cycle.py` 22/22 with `LLB_SMOKE_SECONDS=1`. Host proof is a new start-check run: no
   "outlived it" line.
+
 - [x] ✅ **Task 3.10**: Issue #543 review: a reopen counts only once each team runs again on
   the installed repository commit (`reopen --commit`, L26, Go tests first and seen red; the
   build-cycle test pins the `--commit` the include passes). The start check takes timeout's
   137 after its 20 s as still up, and leaves no start-check Lightning running (TERM, KILL, then
   a failure by pid); `test_install_deferred.py` changed first and seen red, then green.
+
 - [x] ✅ **Task 3.11**: Issue #543 review round 3: a cancelled reopen wait fails with the
   cancel, not "not running" (Go test first, seen red); the close and reopen error paths are
   tested (internal/lightning back over the 90% floor). reopen never launches a team already
@@ -428,6 +444,7 @@ made for the test, and a flatpak stub that plays the repository by its object an
   seen red: no retry). The start
   check reads each pid's environment again just before TERM and KILL
   (`test_a_start_check_pid_given_to_another_process_is_never_killed`, seen red: a KILL sent).
+
 - [x] ✅ **Task 3.12**: The 7 Dec laptop run installed, then stopped before its tag and prune.
   (1) reopen ran `gio launch` with its output captured: the instance held the pipe, the run
   failed on `WaitDelay expired` although every window opened, and the instances were left
@@ -441,12 +458,27 @@ made for the test, and a flatpak stub that plays the repository by its object an
   built it again: the build legs now stop when it is installed, so a rerun runs only the
   reopen, the tag and the prune (`test_a_rerun_with_the_build_installed_builds_nothing`, seen
   red: it built).
+
 - [x] ✅ **Task 3.13**: Issue #587: a reopened team inherited the deploy's shell, an agent's
   (its `CLAUDE_CODE_*` token and `BASH_FUNC_*` helpers in, the session's `QT_IM_MODULE`,
   `XMODIFIERS` and `XDG_SESSION_*` out). reopen now launches with the user manager's
   environment alone (`desktopenv.Read`, `CleanEnv`; L28) and fails a team back with an agent's
   variable. Class rule `project_desktop_launch_caller_env` (GoProjectRules.md); its sweep also
   fixed ccy-teams' client launch and open's `gio launch`.
+
+- [x] ✅ **Task 3.20**: A laptop run built for its whole length, then failed at the export on
+  ostree's 3% `min-free-space-percent` floor. The run now stops before the build unless the work
+  dir's filesystem holds that floor plus `agent_bus_lightning_build_disk_free` (host_vars, 40G by
+  default; declared, because a build's peak, its module trees, is gone when it ends), plus 4G for
+  the app when the user installation is on the same filesystem (judged by device, so btrfs
+  subvolumes count as one: floor + 44G by default), or the floor plus 4G on the installation's own
+  filesystem; the failure names the mount, the free space, the floor and the variable. A first
+  install of the KDE SDK into the user installation is not counted; it fails at its own install
+  step, before the build. Build logs are pruned to the newest 5. Tests first
+  (`test_build_disk_space.py`: 10 of 11 red, then green; after review, 3 more for btrfs, the
+  rounded floor and the work dir alone short). The 136 GB of verify build trees that
+  filled that disk are lts-verify's, not this script's: it keeps one build dir and three installs.
+
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the
   kept builds; `rollback.bash` then lists them on the host.
 
