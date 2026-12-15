@@ -141,6 +141,7 @@ to narrow or retire them is the owner's call (Plan 00270 Task 4.4).
 | `project_group_kill_seam`           | process-group or session control outside the runner: a `syscall.Kill` of a negated pid, `SysProcAttr`'s `Setpgid`, `Setsid`, `Pgid`, `Setctty` or `Foreground`, `syscall.Setpgid`/`Setsid`, so a command started in a group of its own outlives a timeout that kills one group                                            | none in `src-go`; the runner (`qa/internal/proc`) was the instance: qa-changed's 30-minute timeout left go-qa running because `qa-lock` had started it in a group of its own (issue #610)                                                                                    |
 | `project_desktop_launch_caller_env` | an `execx.Cmd` that starts a desktop application (`gio launch`/`open`, `xdg-open`, `gtk-launch`, `flatpak run`) without `CleanEnv: true`, so the application gets its caller's environment, an agent's when a deploy or an agent starts it                                                                                | teamchat-lightning's reopen: the instance carried the agent's `CLAUDE_CODE_MESSAGING_TOKEN` and lacked the session's `QT_IM_MODULE` and `XDG_SESSION_*` (issue #587)                                                                                                         |
 | `project_statfs_block_size`         | a statfs block count (`Blocks`, `Bfree`, `Bavail` of a `Statfs_t`) multiplied, divided or shifted by something other than the fragment size `Frsize` (`Bsize`, a block-size constant, a size passed in), so a byte count is wrong wherever `f_bsize` and `f_frsize` differ                                                | the speech-to-text recorder's `freeKB` multiplied `Bavail` by `Bsize` for its 10 MiB free-space check (issue #657)                                                                                                                                                           |
+| `project_semgrep_check_id`          | semgrep's raw `check_id` read anywhere but `semgrepreport.Result.Rule`, so a finding's rule is named by the dotted directory of the `--config` path as well (a checkout path, different on every machine and invocation)                                                                                                  | `qa-changed`'s semgrep check printed `home.runner.work.fedora-desktop.fedora-desktop..semgrep.<rule>` in CI (issue #646), and six more readers in `src-go/qa`                                                                                                                |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
 `go vet -vettool=<driver> help ...` does not reach it) says what it does and
@@ -5729,3 +5730,50 @@ multiply by `uint64(st.Frsize)` after that refusal. Read `Bsize` only to size an
 - Green: `freeKB` reads through `diskspace.FromStatfs`; `TestFreeKBCountsFragmentsNotTheIOSize`
   (Bsize 4096, Frsize 1024) reported 40960 KiB for 10240 before and passes after; 0 findings over
   both modules.
+
+### project_semgrep_check_id
+
+**What it is about.** semgrep's JSON report names a finding's rule by `check_id`, which semgrep
+qualifies with the dotted directory of the `--config` path, relative to the working directory
+or absolute when the config is outside it, unless `--no-rewrite-rule-ids` is passed. A config at
+`cfg/sub/one.yml` gives `cfg.sub.<id>`, one beside the working directory gives `<id>`, and an
+absolute one elsewhere gives every directory of its path. The raw value names one rule
+differently on every machine and invocation form, shows a person a checkout path in place of the
+rule, and a comparison of it with a rule's id holds only for the invocation it was written
+against.
+
+**Why it exists.** Issue #646: `qa-changed`'s semgrep check (`semgrepFindings`) printed
+`r.CheckID`, and CI showed
+`home.runner.work.fedora-desktop.fedora-desktop..semgrep.pipe-into-grep-q-under-pipefail` as
+the rule. Six more readers in `src-go/qa` read the field: `ghscopes` with a second decoder and a
+normaliser of its own, and `patterns`, `readywait`, `sttrules` and the rule self-test, each bare
+only by its invocation (a config placed beside the mirror, or the flag in its argv).
+
+**What it flags**, in every package, tests included: a selector of a struct field that
+`encoding/json` fills from `check_id` (a json tag naming it, with or without options, or a
+tagless field whose name folds onto it, such as `Check_ID`), directly, through a pointer or
+promoted from an embedded struct; the declaration of such a field outside package
+`semgrepreport`; and an index of a string-keyed map by a constant `"check_id"` that is not the
+target of an assignment. Inside `semgrepreport` only `Result.Rule` may read the field. Not
+flagged: building a result (a composite literal naming the field or the key), writing the key
+into a map (a fake's report), and a field of that name decoding another key. **Not caught**: a
+read through reflection, a `json.RawMessage` or a generic JSON walker, a key held in a variable,
+and a report read by a program in another language (no bash, Python or workflow step in this
+repository reads a semgrep report; every `scripts/qa-*.bash` naming semgrep runs a Go tool).
+
+**How to fix a violation.** Decode the report with `semgrepreport.Decode` (or into
+`semgrepreport.Result`) and name the finding's rule with `r.Rule()`, the rule's own id whatever
+`--config` form found it. No rule id in this repository contains a dot, so the id is the last
+dot-separated part of `check_id`; a rule id with a dot in it would be cut there.
+
+- Independent search before the rule (`CLAUDE/DBF/2026-12-15-semgrep-raw-check-id-search.md`:
+  text search for every spelling of the field over every tracked file, and every semgrep
+  invocation in any language followed to the reading of its report): 7 sites in 6 packages, all
+  in `src-go/qa`.
+- Red, fixture: `testdata/semgrepcheckid` (the shared result printed, through a pointer, a second
+  decoder with a tag option and its read, a tagless `Check_ID` and its read, a field promoted from
+  an embedded result, a map index by a literal and by a constant, a read inside the owner outside
+  `Result.Rule`: 10 findings; the accessor, a fake building a result, a field of that name with
+  another key, the key in a map literal and in a map write, another key read: clean).
+- Red, real tree: 8 findings in `src-go/qa`, 0 in `src-go`: the 7 sites the search found and the
+  shared package's own `report_test.go`, which read the field outside the accessor.
