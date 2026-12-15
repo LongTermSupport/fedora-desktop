@@ -139,6 +139,62 @@ func TestAServedByRouteIsPinned(t *testing.T) {
 	assertNoNamePrinted(t, w.rig)
 }
 
+// Plan 00280: ccy's failover lists name the host's tokens and sessions, which are private like a
+// team's name. Every token role is read, reserve included; a session's own name is pinned whole
+// and without its ccy- prefix, and none of its other fields (a directory is a path) is read.
+// A name too short or generic to block is dropped, by the rule every learned name is held to.
+func TestFailoverTokenAndSessionNamesArePinned(t *testing.T) {
+	fl := files{}
+	w := pinRig(`{
+  "ccy_failover_tokens": {"shared": ["meadowlark-pro"], "group": ["ravenstone", "dev"], "reserve": ["thistlecombe"]},
+  "ccy_failover_sessions": [
+    {"name": "ccy-tidewater", "in_group": true, "dir": "/srv/hollyhock-site", "running": true,
+     "fresh_if_no_conversation": false, "args": ["--quarrystone"]},
+    {"name": "ccy-dev", "in_group": false}
+  ]}`, fl)
+	if code := w.run("pin"); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, w.text())
+	}
+	want := "ccy-tidewater,meadowlark-pro,ravenstone,thistlecombe,tidewater"
+	if got := pinnedBody(t, fl[pinnedFile]); strings.Join(got, ",") != want {
+		t.Fatalf("pinned names: %v, want %s", got, want)
+	}
+	lower := strings.ToLower(w.text())
+	for _, n := range []string{"meadowlark", "ravenstone", "thistlecombe", "tidewater", "hollyhock", "quarrystone"} {
+		if strings.Contains(lower, n) {
+			t.Fatalf("a name was printed: %s", w.text())
+		}
+	}
+}
+
+// A failover list of the wrong shape is refused by its field, never quoting the value.
+func TestAFailoverListOfTheWrongShapeIsRefused(t *testing.T) {
+	for name, in := range map[string]string{
+		"roles not a mapping":   `{"ccy_failover_tokens": ["meadowlark-pro"]}`,
+		"sessions not a list":   `{"ccy_failover_sessions": {"name": "ccy-tidewater"}}`,
+		"one role not a list":   `{"ccy_failover_tokens": {"group": "ravenstone"}}`,
+		"a session name number": `{"ccy_failover_sessions": [{"name": 7}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			fl := files{}
+			w := pinRig(in, fl)
+			if code := w.run("pin"); code != ExitCannotRun {
+				t.Fatalf("exit %d, want %d: %s", code, ExitCannotRun, w.text())
+			}
+			if _, ok := fl[pinnedFile]; ok {
+				t.Fatal("a pinned list was written from input of the wrong shape")
+			}
+			if !strings.Contains(w.text(), "where field ccy_failover_") {
+				t.Fatalf("the refusal does not name the failover field of the wrong type: %s", w.text())
+			}
+			lower := strings.ToLower(w.text())
+			if strings.Contains(lower, "meadowlark") || strings.Contains(lower, "ravenstone") || strings.Contains(lower, "tidewater") {
+				t.Fatalf("a name was printed: %s", w.text())
+			}
+		})
+	}
+}
+
 // A team removed from the inventory is gone from the list at the next run: the list is the
 // inventory's, rewritten whole, never added to.
 func TestATeamRemovedFromTheInventoryDropsOut(t *testing.T) {

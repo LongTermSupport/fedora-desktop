@@ -90,7 +90,7 @@
 
     # The private-name guard's pinned list (Plan 00265 R79, src-go/qa/privatenames): a ccy
     # container learns only its own session's teams from the bus, so this machine's inventory
-    # names the rest. `qa-private-names pin` writes <git common dir>/private-terms-pinned (0600,
+    # names the rest, ccy's failover token and session names included (Plan 00280). `qa-private-names pin` writes <git common dir>/private-terms-pinned (0600,
     # this user's, replaced whole), which every worktree and the ccy container mounting this
     # checkout read. Every task that holds a name is no_log; pin prints only a count, and its
     # stderr never holds a name, so the check after it shows that.
@@ -152,6 +152,8 @@
               'agent_bus_element_teams': agent_bus_element_teams | default([]),
               'teamchat_site': teamchat_site | default(''),
               'served_teams': pn_served.stdout_lines | default([]),
+              'ccy_failover_tokens': ccy_failover_tokens | default({}),
+              'ccy_failover_sessions': ccy_failover_sessions | default([]),
               'private_name_terms': private_name_terms | default([])} | to_json }}
       register: pn_pin
       changed_when: pn_pin.stdout is search('pinned list written')

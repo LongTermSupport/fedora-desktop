@@ -44,7 +44,26 @@ type pinInput struct {
 	TeamchatSite         string      `json:"teamchat_site"`
 	ServedTeams          []string    `json:"served_teams"`
 	PrivateNameTerms     []string    `json:"private_name_terms"`
+	// The ccy failover lists (Plan 00280): the host's token names by role, and its sessions.
+	CCYFailoverTokens   failoverTokens    `json:"ccy_failover_tokens"`
+	CCYFailoverSessions []failoverSession `json:"ccy_failover_sessions"`
 }
+
+// failoverTokens is ccy_failover_tokens: each role's token names, the reserve's included.
+type failoverTokens struct {
+	Shared  []string `json:"shared"`
+	Group   []string `json:"group"`
+	Reserve []string `json:"reserve"`
+}
+
+// failoverSession is the part of a ccy_failover_sessions entry that names something: the
+// session's name. Its directory is a path and its arguments are a command line, never read.
+type failoverSession struct {
+	Name string `json:"name"`
+}
+
+// failoverSessionPrefix opens every ccy session's name; the rest is the session's own name.
+const failoverSessionPrefix = "ccy-"
 
 // teamEntry is the part of a team declaration that names something: the id, the display name,
 // the member handles it names (the coordinator, the duties' keys), and the repositories it
@@ -149,8 +168,9 @@ func (a app) readPinInput() (pinInput, error) {
 
 // pinInputKeys are pinInput's JSON keys: the only ones the input may hold.
 var pinInputKeys = []string{
-	"agent_bus_element_teams", "agent_bus_lxc_members", "agent_bus_teams", "private_name_terms",
-	"served_teams", "teamchat_lxc_members", "teamchat_site", "teamchat_teams",
+	"agent_bus_element_teams", "agent_bus_lxc_members", "agent_bus_teams", "ccy_failover_sessions",
+	"ccy_failover_tokens", "private_name_terms", "served_teams", "teamchat_lxc_members",
+	"teamchat_site", "teamchat_teams",
 }
 
 // decodeProblem says what is wrong with the input without quoting it.
@@ -216,6 +236,7 @@ func inventoryTerms(in pinInput, public []string) ([]string, int) {
 		}
 	}
 	d.add(SourceMember, in.TeamchatSite)
+	d.failover(in.CCYFailoverTokens, in.CCYFailoverSessions)
 	for _, s := range in.ServedTeams {
 		if teamIDGrammar.MatchString(s) {
 			teams++
@@ -239,6 +260,26 @@ func (d *deriver) trust(tr trustEntry) {
 		owner, repo, _ := strings.Cut(r.Repo, "/")
 		d.add(SourceTeam, owner)
 		d.add(SourceTeam, repo)
+	}
+}
+
+// failover adds every token name of each role, and each session's name whole and as its own name
+// (without the ccy- prefix). A session whose own name is too short or generic to block adds
+// neither: the prefix alone would make it look specific.
+func (d *deriver) failover(tokens failoverTokens, sessions []failoverSession) {
+	for _, role := range [][]string{tokens.Shared, tokens.Group, tokens.Reserve} {
+		for _, name := range role {
+			d.add(SourceMember, strings.TrimSpace(name))
+		}
+	}
+	for _, s := range sessions {
+		name := strings.TrimSpace(s.Name)
+		own := strings.TrimPrefix(name, failoverSessionPrefix)
+		if !Specific(own) {
+			continue
+		}
+		d.add(SourceMember, name)
+		d.add(SourceMember, own)
 	}
 }
 
