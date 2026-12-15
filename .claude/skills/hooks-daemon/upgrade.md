@@ -113,6 +113,9 @@ Upgrade the Claude Code Hooks Daemon and commit the result atomically.
      read: you hold paths and counts, not the report.
    - A small range (a few chunks of one or two truths each) you may reconcile
      yourself from the chunk files; the rules are the same.
+   - If the parallel dispatch is refused (a full branch pool refuses writer
+     subagents), reconcile the chunks yourself, inline, one chunk file at a
+     time; the rules are the same.
 
    The rules every chunk carries, for **each** entry:
 
