@@ -330,3 +330,44 @@
         recurse: true
         mode: "u=rwX,go=rX"
       delegate_to: buildhost
+
+    - name: A tree copy whose repair may fail unseen
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/stamps/
+        remote_src: true
+        dest: /opt/tool/stamps/
+
+    - name: ignore_errors lets the run go on with the tree unrepaired
+      ansible.builtin.file:
+        path: /opt/tool/stamps
+        recurse: true
+        mode: "u=rwX,go=rX"
+      ignore_errors: true # FAIL-FAST-OK: fixture for the rule remote-dir-copy
+
+    - name: A tree copy whose repair is never failed
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/swatches/
+        remote_src: true
+        dest: /opt/tool/swatches/
+
+    - name: failed_when false hides a repair that did not happen
+      ansible.builtin.file:
+        path: /opt/tool/swatches
+        recurse: true
+        mode: "u=rwX,go=rX"
+      failed_when: false # FAIL-FAST-OK: fixture for the rule remote-dir-copy
+
+    - name: A tree copy whose repair's block ignores its errors
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/glyphs/
+        remote_src: true
+        dest: /opt/tool/glyphs/
+
+    - name: The block's ignore_errors is the repair's too
+      ignore_errors: true # FAIL-FAST-OK: fixture for the rule remote-dir-copy
+      block:
+        - name: The repair, its failure ignored by its block
+          ansible.builtin.file:
+            path: /opt/tool/glyphs
+            recurse: true
+            mode: "u=rwX,go=rX"
