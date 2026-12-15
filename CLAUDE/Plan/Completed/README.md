@@ -10,9 +10,9 @@ Newest first, continuing from [../README.md](../README.md#completed-plans).
 ## Completed Plans
 
 <!-- This heading is load-bearing, not decoration: the plan-QA row/folder bijection check
-     classifies a row by the section it sits under, and without it all sixteen rows below
-     were read as an unrecognised section while their folders were plainly completed —
-     sixteen advisories saying so. -->
+     classifies a row by the section it sits under, and without it every row below
+     was read as an unrecognised section while its folder was plainly completed —
+     one advisory per row saying so. -->
 
 - [00075-fail-signal-discard-sweep-and-gate](00075-fail-signal-discard-sweep-and-gate/) - Sweeps repo-owned bash, Python and playbooks for one defect class — a command's failure silently converted into data and then trusted — and builds a gate that fails the build rather than advising. Closed after re-checking its last task: both hooks-daemon defects it meant to report upstream had since been fixed there.
 
