@@ -225,7 +225,8 @@ func TestASecondRunWaitsNamingTheHolderAndRemindsEveryMinute(t *testing.T) {
 	want := "qa: waiting for the QA run 777 (qa-all, started 2026-10-29 09:30:00 UTC, in /checkout/main)\n" +
 		"qa: still waiting for the QA run 777 (qa-all), 1m so far\n" +
 		"qa: still waiting for the QA run 777 (qa-all), 2m so far\n" +
-		"qa: still waiting for the QA run 777 (qa-all), 3m so far\n"
+		"qa: still waiting for the QA run 777 (qa-all), 3m so far\n" +
+		"qa: took the QA lock after waiting 3m1s\n"
 	if got := w.stderr.String(); got != want {
 		t.Fatalf("stderr:\n%s\nwant:\n%s", got, want)
 	}

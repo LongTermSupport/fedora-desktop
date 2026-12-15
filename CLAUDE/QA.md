@@ -4710,7 +4710,8 @@ qa: waiting for the QA run <pid> (<command>, started <time>, in <worktree>)
 ```
 
 then `qa: still waiting for the QA run <pid> (<command>), <N>m so far` every minute, and starts
-the moment the lock is free. The pid and the worktree are as the holder sees them: a run in a
+the moment the lock is free, saying `qa: took the QA lock after waiting <duration>`. A caller
+that captures a QA run's output must keep its stderr, or the wait reads as silence. The pid and the worktree are as the holder sees them: a run in a
 container names its container's pid and path. A coordinator that starts a second QA run while
 one is going gets a queued run, not an error.
 
