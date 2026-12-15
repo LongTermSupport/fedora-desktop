@@ -257,7 +257,7 @@ example_names_no_real_value() { # the .dist example declares both, commented, wi
     grep -q '^# ccy_failover_sessions:' <<<"$example" &&
         ! grep -q -E '\[[^]]*[A-Za-z0-9][^]]*\]' <<<"$stripped" &&
         grep -q -E '^#  +- name: ccy-$' <<<"$stripped" &&
-        ! grep -E 'name: ' <<<"$stripped" | grep -q -v -E 'name: ccy-$' &&
+        ! awk '/name: / && !/name: ccy-$/ { found = 1 } END { exit !found }' <<<"$stripped" &&
         grep -q -E '^#  +dir: /path/to/' <<<"$stripped"
 }
 
