@@ -29,7 +29,6 @@ T_REMOVE_SCRIPT="Remove the Old ccy Token Failover Script"
 T_NEEDS_NEW="Assert Retiring the Old ccy Token Failover Leaves the New One Declared"
 T_PROBE_OLD_TIMER="Probe the Old ccy Token Failover Timer Before the New One Starts"
 T_ONE_TIMER="Assert No Old ccy Token Failover Timer Runs Beside the New One"
-T_SPAN="Validate the ccy Token Failover Cadence as a systemd Time Span"
 T_INPUTS_TOGETHER="Assert the ccy Failover Inputs Are Declared Together"
 T_RENDER="Render the ccy Failover Inputs From host_vars"
 T_RENDER_FAILED="Fail With the ccy Failover Input Helper's Reason"
@@ -90,24 +89,39 @@ pin_names_both_architectures() {
         grep -q '^  ccy-session-token-failover-linux-arm64: [0-9a-f]\{64\}$' "$PIN"
 }
 
-service_runs_the_installed_name() {
-    grep -q '^Type=oneshot$' "$UNITS/ccy-token-failover.service" &&
-        grep -q '^ExecStart=%h/.local/bin/_ccy-session-token-failover$' "$UNITS/ccy-token-failover.service"
+T_ENABLE_FAILOVER="Enable the ccy Token Failover Timer"
+T_DISABLE_FAILOVER="Disable the ccy Token Failover Timer Where It Is Not Declared"
+T_INTERVAL_RETIRED="Assert the ccy Token Failover Interval Is No Longer Declared"
+
+release_owns_the_failover_units() { # ccy writes the two units; a copy here would be rewritten at every restore
+    [[ ! -e "$UNITS/ccy-token-failover.service" && ! -e "$UNITS/ccy-token-failover.timer.j2" ]] &&
+        ! grep -q 'ccy-token-failover.service"' <(grep -v '^ *#' "$PLAY" | grep -F 'dest:')
 }
 
-service_finds_ccy_and_podman() { # the user manager's own PATH may not hold ~/.local/bin
-    grep -q '^Environment=PATH=%h/.local/bin:' "$UNITS/ccy-token-failover.service"
+failover_is_enabled_through_ccy() {
+    local b
+    b="$(block "${1:-$PLAY}" "$T_ENABLE_FAILOVER")"
+    grep -q 'ccy-sessions' <<<"$b" &&
+        grep -q 'failover' <<<"$b" &&
+        grep -q 'enable' <<<"$b" &&
+        grep -q 'XDG_RUNTIME_DIR' <<<"$b" &&
+        grep -q 'when: ccy_token_failover | default(false) | bool' <<<"$b"
 }
 
-timer_is_a_timer_with_an_install_section() { # Persistent= only applies to OnCalendar, so it is absent
-    grep -q '^\[Timer\]$' "$UNITS/ccy-token-failover.timer.j2" &&
-        grep -q '^WantedBy=timers.target$' "$UNITS/ccy-token-failover.timer.j2" &&
-        ! grep -q '^Persistent=' "$UNITS/ccy-token-failover.timer.j2"
+failover_is_disabled_through_ccy_where_not_declared() {
+    local b
+    b="$(block "${1:-$PLAY}" "$T_DISABLE_FAILOVER")"
+    grep -q 'ccy-sessions' <<<"$b" &&
+        grep -q 'failover' <<<"$b" &&
+        grep -q 'disable' <<<"$b" &&
+        grep -q 'when: not (ccy_token_failover | default(false) | bool)' <<<"$b"
 }
 
-timer_is_opt_in() {
-    grep -q 'when: ccy_token_failover | default(false) | bool' "$PLAY" &&
-        grep -q 'when: not (ccy_token_failover | default(false) | bool)' "$PLAY"
+interval_is_refused() { # the release's timer runs once a minute; a declared cadence would be silently ignored
+    local b
+    b="$(block "${1:-$PLAY}" "$T_INTERVAL_RETIRED")"
+    grep -q 'ansible.builtin.assert' <<<"$b" &&
+        grep -q 'ccy_token_failover_interval is not defined' <<<"$b"
 }
 
 retire_is_gated() { # the old units and the old script go only where ccy_token_failover_retire_old is true
@@ -139,11 +153,6 @@ one_timer_is_asserted() { # the new timer starts only where the old timer is nei
 retiring_needs_the_new_timer() { # retire_old without ccy_token_failover would leave no failover at all
     grep -q 'ccy_token_failover | default(false) | bool' <<<"$(block "${1:-$PLAY}" "$T_NEEDS_NEW")" &&
         grep -q 'ansible.builtin.assert' <<<"$(block "${1:-$PLAY}" "$T_NEEDS_NEW")"
-}
-
-interval_is_a_time_span() {
-    grep -q 'systemd-analyze' <<<"$(block "${1:-$PLAY}" "$T_SPAN")" &&
-        grep -q 'timespan' <<<"$(block "${1:-$PLAY}" "$T_SPAN")"
 }
 
 probes_run_under_check_mode() { # a read-only probe skipped by --check leaves its result undefined for the next task
@@ -265,12 +274,255 @@ class_row_is_machine() {
     grep -q $'^~/.local/bin/_ccy-session-token-failover\tMACHINE\tccy\t' "$CLASSES"
 }
 
+T_SW_INSTALL="Install the ccy-session-screen-watch Command"
+T_SW_ENABLE="Enable the ccy Session Screen Watch"
+
+screen_watch_is_enabled_by_the_play() { # hosts are IaC: the release's unit is enabled by the play, never by hand
+    local b
+    b="$(block "${1:-$PLAY}" "$T_SW_ENABLE")"
+    grep -q 'ccy-sessions' <<<"$b" &&
+        grep -q 'screen-watch' <<<"$b" &&
+        grep -q 'enable' <<<"$b" &&
+        grep -q 'XDG_RUNTIME_DIR' <<<"$b"
+}
+
+screen_watch_is_opt_in_until_teamchat_has_the_verb() { # default off; the commit that pins a teamchat with the notice verb flips it
+    grep -q -- '- ccy_screen_watch | default(false) | bool' <<<"$(block "${1:-$PLAY}" "$T_SW_ENABLE")" &&
+        ! grep -q 'ccy_screen_watch | default(true)' "${1:-$PLAY}"
+}
+
+screen_watch_is_enabled_after_its_command_is_installed() { # enable refuses a unit whose binary is not there
+    local f="${1:-$PLAY}" a b
+    a="$(line_of "$f" "$T_SW_INSTALL")"
+    b="$(line_of "$f" "$T_SW_ENABLE")"
+    [[ -n "$a" && -n "$b" && "$a" -lt "$b" ]]
+}
+
+screen_watch_reports_a_change_only_when_it_wrote_units() { # a second run must report no change
+    grep -q 'changed_when:.*units written' <<<"$(block "${1:-$PLAY}" "$T_SW_ENABLE")"
+}
+
+T_TMUX_PROBE="Probe the tmux Version"
+T_TMUX_ASSERT="Assert tmux Is 3.2 or Newer"
+
+tmux_version_is_probed() { # a restored session starts with tmux new-session -e (3.2): an older tmux fails it after a reboot
+    local b
+    b="$(block "${1:-$PLAY}" "$T_TMUX_PROBE")"
+    grep -q 'tmux' <<<"$b" &&
+        grep -q -- '-V' <<<"$b" &&
+        grep -q 'check_mode: false' <<<"$b" &&
+        grep -q 'register:' <<<"$b"
+}
+
+tmux_version_is_asserted() {
+    local b
+    b="$(block "${1:-$PLAY}" "$T_TMUX_ASSERT")"
+    grep -q 'ansible.builtin.assert' <<<"$b" &&
+        grep -q "version('3.2', '>=')" <<<"$b" &&
+        grep -q 'fail_msg' <<<"$b"
+}
+
+tmux_is_checked_before_the_units_are_enabled() {
+    local f="${1:-$PLAY}" a b
+    a="$(line_of "$f" "$T_TMUX_ASSERT")"
+    b="$(line_of "$f" "$T_SW_ENABLE")"
+    [[ -n "$a" && -n "$b" && "$a" -lt "$b" ]]
+}
+
+major_only_tmux_regex() { # a copy of the play whose tmux condition reads only the major number
+    local out="$WORK/mutant-tmux.yml"
+    awk '/regex_search/ { gsub(/\[0-9\]\+\[\.\]\[0-9\]\+/, "[0-9]+") } { print }' "$1" >"$out"
+    echo "$out"
+}
+
+tmux_assert_is_skipped_in_check_mode_without_tmux() { # --check installs nothing, so a fresh host has no tmux to read
+    grep -q 'when: not (ansible_check_mode and ccy_tmux_version.rc != 0)' <<<"$(block "${1:-$PLAY}" "$T_TMUX_ASSERT")"
+}
+
+tmux_expression_gives_the_right_answers() { # runs the play's own condition through ansible's Jinja, not a copy of it
+    local f="${1:-$PLAY}" expr cfg="$WORK/empty-ansible.cfg" sample want got
+    expr="$(block "$f" "$T_TMUX_ASSERT" | awk '/regex_search/ { sub(/^ *- /, ""); print; exit }')"
+    [[ -n "$expr" ]] || {
+        echo "no tmux version condition found in the assert"
+        return 1
+    }
+    printf '[defaults]\n' >"$cfg"
+    for pair in "tmux 3.3a|true" "tmux 3.10|true" "tmux 3.1|false" "tmux master|false"; do
+        sample="${pair%|*}"
+        want="${pair#*|}"
+        got="$(ANSIBLE_CONFIG="$cfg" ansible localhost -m ansible.builtin.debug \
+            -a "msg={{ $expr }}" -e "{\"ccy_tmux_version\": {\"stdout\": \"$sample\", \"rc\": 0}}" 2>&1 |
+            awk '/"msg"/ { print $NF }')"
+        [[ "$got" == "$want" ]] || {
+            echo "\"$sample\" gave '$got', wanted '$want'"
+            return 1
+        }
+    done
+}
+
+failover_timer_is_off_unless_declared() { # ccy's failover moves a session without compacting first, so no host gets the timer by default
+    ! grep -q 'ccy_token_failover | default(true)' "${1:-$PLAY}" &&
+        grep -q 'ccy_token_failover | default(false) | bool' "${1:-$PLAY}"
+}
+
+failover_default_turned_on() { # a copy of the play whose failover switch defaults to on
+    local out="$WORK/mutant-failover-on.yml"
+    awk '{ gsub(/ccy_token_failover \| default\(false\)/, "ccy_token_failover | default(true)"); print }' "$1" >"$out"
+    echo "$out"
+}
+
+T_STATE_DIR="Ensure the ccy State Directory Exists Where the Failover Is Declared"
+T_MARKER_WRITE="Write the ccy Failover Opt-In Marker Where the Failover Is Declared"
+T_MARKER_REMOVE="Remove the ccy Failover Opt-In Marker Where the Failover Is Not Declared"
+DECLARED_WHEN='when: ccy_token_failover | default(false) | bool'
+
+marker_is_written_only_where_declared_before_the_enable() { # ccy v0.1.32 restore enables the timer only where the marker exists, so only a declaring host may have it
+    local f="${1:-$PLAY}" d w e
+    grep -q 'failover-autostart' <<<"$(block "$f" "$T_MARKER_WRITE")" &&
+        grep -q 'content: ""' <<<"$(block "$f" "$T_MARKER_WRITE")" &&
+        grep -q 'force: false' <<<"$(block "$f" "$T_MARKER_WRITE")" &&
+        grep -q 'owner: "{{ user_login }}"' <<<"$(block "$f" "$T_MARKER_WRITE")" &&
+        grep -q -F "$DECLARED_WHEN" <<<"$(block "$f" "$T_MARKER_WRITE")" &&
+        grep -q -F "$DECLARED_WHEN" <<<"$(block "$f" "$T_STATE_DIR")" || return 1
+    d="$(line_of "$f" "$T_STATE_DIR")"
+    w="$(line_of "$f" "$T_MARKER_WRITE")"
+    e="$(line_of "$f" "$T_ENABLE_FAILOVER")"
+    [[ -n "$d" && -n "$w" && -n "$e" && "$d" -lt "$w" && "$w" -lt "$e" ]]
+}
+
+marker_is_removed_before_the_disable_where_not_declared() {
+    local f="${1:-$PLAY}" r x b
+    b="$(block "$f" "$T_MARKER_REMOVE")"
+    grep -q 'failover-autostart' <<<"$b" &&
+        grep -q 'state: absent' <<<"$b" &&
+        grep -q -F 'when: not (ccy_token_failover | default(false) | bool)' <<<"$b" || return 1
+    r="$(line_of "$f" "$T_MARKER_REMOVE")"
+    x="$(line_of "$f" "$T_DISABLE_FAILOVER")"
+    [[ -n "$r" && -n "$x" && "$r" -lt "$x" ]]
+}
+
+marker_written_unconditionally() { # a copy of the play whose marker is written on every host
+    local out="$WORK/mutant-marker-always.yml"
+    awk -v n="- name: $T_MARKER_WRITE" '
+        { l = $0; sub(/^ */, "", l) }
+        l == n { on = 1 }
+        on && /when: ccy_token_failover/ { on = 0; next }
+        { print }' "$1" >"$out"
+    echo "$out"
+}
+
+swapped_notice_task_names() { # a copy of the play with the probe and the assert exchanging names
+    local out="$WORK/mutant-swap.yml"
+    awk -v p="$T_NOTICE_PROBE" -v a="$T_NOTICE_ASSERT" '
+        $0 == "    - name: " p { print "    - name: " a; next }
+        $0 == "    - name: " a { print "    - name: " p; next }
+        { print }' "$1" >"$out"
+    echo "$out"
+}
+
+reworded_notice_message() { # a copy of the play whose assert no longer says what it needs
+    local out="$WORK/mutant-words.yml"
+    awk '{ gsub(/needs a teamchat with the/, "wants some teamchat"); print }' "$1" >"$out"
+    echo "$out"
+}
+
+T_NOTICE_PROBE="Probe the teamchat Notice Verb"
+T_NOTICE_ASSERT="Assert the teamchat Has the Notice Verb the ccy Screen Watch Needs"
+
+notice_verb_is_probed_before_the_screen_watch() { # ccy's enable refuses a teamchat with no notice verb
+    local f="${1:-$PLAY}" b p a c
+    b="$(block "$f" "$T_NOTICE_PROBE")"
+    p="$(line_of "$f" "$T_NOTICE_PROBE")"
+    a="$(line_of "$f" "$T_NOTICE_ASSERT")"
+    c="$(line_of "$f" "$T_SW_ENABLE")"
+    grep -q 'teamchat, help, notice' <<<"$b" &&
+        grep -q 'check_mode: false' <<<"$b" &&
+        grep -q 'failed_when: false  # FAIL-FAST-OK:' <<<"$b" &&
+        grep -q -- '- ccy_screen_watch | default(false) | bool' <<<"$b" &&
+        [[ -n "$p" && -n "$a" && -n "$c" && "$p" -lt "$a" && "$a" -lt "$c" ]]
+}
+
+missing_notice_verb_fails_the_play() { # fail fast: a wanted detector on a teamchat that cannot feed it is an error, never a skip
+    local b
+    b="$(block "${1:-$PLAY}" "$T_NOTICE_ASSERT")"
+    grep -q 'ansible.builtin.assert' <<<"$b" &&
+        grep -q 'ccy_teamchat_notice.rc == 0' <<<"$b" &&
+        grep -q 'fail_msg' <<<"$b" &&
+        grep -q 'needs a teamchat with the .notice. verb' <<<"$b" &&
+        grep -q 'Plan 00019' <<<"$b" &&
+        grep -q -- '- ccy_screen_watch | default(false) | bool' <<<"$b" &&
+        ! grep -q 'ansible.builtin.debug' <<<"$b"
+}
+
+no_skip_and_warn_is_left_in_the_screen_watch_tasks() {
+    ! grep -q 'Warn the ccy Screen Watch' "${1:-$PLAY}"
+}
+
+units_are_driven_by_the_right_verbs() { # the word alone matched the register name: pin the argv and the change report
+    local s f d
+    s="$(block "${1:-$PLAY}" "$T_SW_ENABLE")"
+    f="$(block "${1:-$PLAY}" "$T_ENABLE_FAILOVER")"
+    d="$(block "${1:-$PLAY}" "$T_DISABLE_FAILOVER")"
+    grep -q 'screen-watch, enable\]' <<<"$s" &&
+        grep -q "changed_when: \"'units written' in ccy_screen_watch_enable.stdout\"" <<<"$s" &&
+        grep -q 'failover, enable\]' <<<"$f" &&
+        grep -q "changed_when: \"'units written' in ccy_token_failover_enable.stdout\"" <<<"$f" &&
+        grep -q 'failover, disable\]' <<<"$d" &&
+        grep -q "changed_when: \"'DISABLED' in ccy_token_failover_disable.stdout\"" <<<"$d"
+}
+
+interval_refusal_has_no_when() { # intended: a host with the timer off but the variable declared is refused too
+    ! grep -q '^      when:' <<<"$(block "${1:-$PLAY}" "$T_INTERVAL_RETIRED")"
+}
+
+tmux_assert_survives_odd_probes() { # no digits in the output, or no tmux at all, reaches the message
+    local p a
+    p="$(block "${1:-$PLAY}" "$T_TMUX_PROBE")"
+    a="$(block "${1:-$PLAY}" "$T_TMUX_ASSERT")"
+    grep -q 'failed_when: false  # FAIL-FAST-OK:' <<<"$p" &&
+        grep -q 'ccy_tmux_version.rc == 0' <<<"$a" &&
+        grep -q "default('0'" <<<"$a"
+}
+
+check "the teamchat notice verb is probed before the screen watch is enabled" notice_verb_is_probed_before_the_screen_watch
+check "that probe is held: it fails with the probe removed" fails_on_mutant notice_verb_is_probed_before_the_screen_watch "$(without_task "$PLAY" "$T_NOTICE_PROBE")"
+check "the probe must come before its assert: swapped names fail" fails_on_mutant notice_verb_is_probed_before_the_screen_watch "$(swapped_notice_task_names "$PLAY")"
+check "the assert's message is pinned: a reworded one fails" fails_on_mutant missing_notice_verb_fails_the_play "$(reworded_notice_message "$PLAY")"
+check "a missing notice verb fails the play with the reason" missing_notice_verb_fails_the_play
+check "that failure is held: it fails with the assert removed" fails_on_mutant missing_notice_verb_fails_the_play "$(without_task "$PLAY" "$T_NOTICE_ASSERT")"
+check "no skip-and-warn task is left for the screen watch" no_skip_and_warn_is_left_in_the_screen_watch_tasks
+check "each unit task runs the right verb and reports a change only on its own line" units_are_driven_by_the_right_verbs
+check "the disable is held: it fails with the task removed" fails_on_mutant failover_is_disabled_through_ccy_where_not_declared "$(without_task "$PLAY" "$T_DISABLE_FAILOVER")"
+check "the interval refusal holds whether or not the timer is declared" interval_refusal_has_no_when
+check "the tmux assert reaches its message on odd probe output" tmux_assert_survives_odd_probes
+check "the tmux assert is skipped in check mode where tmux is not installed yet" tmux_assert_is_skipped_in_check_mode_without_tmux
+check "the tmux condition, run through ansible, passes 3.3a and 3.10 and refuses 3.1 and a build with no number" tmux_expression_gives_the_right_answers
+check "the opt-in marker is written only where declared, before the timer is enabled" marker_is_written_only_where_declared_before_the_enable
+check "that is held: it fails with the marker task removed" fails_on_mutant marker_is_written_only_where_declared_before_the_enable "$(without_task "$PLAY" "$T_MARKER_WRITE")"
+check "that is held: it fails with the marker written on every host" fails_on_mutant marker_is_written_only_where_declared_before_the_enable "$(marker_written_unconditionally "$PLAY")"
+check "the marker is removed before the disable where the failover is not declared" marker_is_removed_before_the_disable_where_not_declared
+check "that is held: it fails with the removal task removed" fails_on_mutant marker_is_removed_before_the_disable_where_not_declared "$(without_task "$PLAY" "$T_MARKER_REMOVE")"
+check "the failover timer is off unless ccy_token_failover is declared" failover_timer_is_off_unless_declared
+check "that default is held: a play defaulting it on fails" fails_on_mutant failover_timer_is_off_unless_declared "$(failover_default_turned_on "$PLAY")"
+check "the tmux condition is held: a major-only regex fails the run" fails_on_mutant tmux_expression_gives_the_right_answers "$(major_only_tmux_regex "$PLAY")"
+check "the play probes the tmux version" tmux_version_is_probed
+check "the play asserts tmux 3.2 or newer with a message" tmux_version_is_asserted
+check "that assert is held: it fails with the assert removed" fails_on_mutant tmux_version_is_asserted "$(without_task "$PLAY" "$T_TMUX_ASSERT")"
+check "tmux is checked before the ccy units are enabled" tmux_is_checked_before_the_units_are_enabled
+check "the play enables the screen-watch unit through ccy-sessions" screen_watch_is_enabled_by_the_play
+check "the screen watch is opt-in (default off) until a teamchat with the notice verb is pinned" screen_watch_is_opt_in_until_teamchat_has_the_verb
+check "the screen watch is enabled after its command is installed" screen_watch_is_enabled_after_its_command_is_installed
+check "the screen-watch enable reports a change only when it wrote units" screen_watch_reports_a_change_only_when_it_wrote_units
+check "the enabling is held: it fails with the task removed" fails_on_mutant screen_watch_is_enabled_by_the_play "$(without_task "$PLAY" "$T_SW_ENABLE")"
+check "the opt-in is held: it fails with the gate removed" fails_on_mutant screen_watch_is_opt_in_until_teamchat_has_the_verb "$(without_line "$PLAY" "- ccy_screen_watch | default(false) | bool")"
 check "the play installs the failover tool under its machine-only name" install_is_machine_named
 check "the pin names the failover asset for both architectures" pin_names_both_architectures
-check "the service is a oneshot of the installed name" service_runs_the_installed_name
-check "the service sets a PATH that holds the installed commands" service_finds_ccy_and_podman
-check "the timer is a timer wanted by timers.target, with no Persistent= that does nothing" timer_is_a_timer_with_an_install_section
-check "the timer is enabled only where ccy_token_failover is declared" timer_is_opt_in
+check "the release owns the failover units: the play deploys no copy of them" release_owns_the_failover_units
+check "the timer is enabled through ccy-sessions where ccy_token_failover is declared" failover_is_enabled_through_ccy
+check "the enabling is held: it fails with the task removed" fails_on_mutant failover_is_enabled_through_ccy "$(without_task "$PLAY" "$T_ENABLE_FAILOVER")"
+check "the timer is disabled through ccy-sessions where it is not declared" failover_is_disabled_through_ccy_where_not_declared
+check "a declared ccy_token_failover_interval is refused, never ignored" interval_is_refused
+check "that refusal is held: it fails with the assert removed" fails_on_mutant interval_is_refused "$(without_task "$PLAY" "$T_INTERVAL_RETIRED")"
 check "the retirement is gated on ccy_token_failover_retire_old" retire_is_gated
 check "the retirement gate is held: it fails with the gate removed" fails_on_mutant retire_is_gated "$(without_line "$PLAY" "when: ccy_token_failover_retire_old | default(false) | bool")"
 check "the old timer is stopped first, a running old service is waited for, then it is stopped" retire_is_graceful
@@ -279,7 +531,6 @@ check "the new timer starts only where the old timer is neither enabled nor acti
 check "the one-timer rule is held: it fails with the assert removed" fails_on_mutant one_timer_is_asserted "$(without_task "$PLAY" "$T_ONE_TIMER")"
 check "retiring the old tool needs the new timer declared" retiring_needs_the_new_timer
 check "that rule is held: it fails with the assert removed" fails_on_mutant retiring_needs_the_new_timer "$(without_task "$PLAY" "$T_NEEDS_NEW")"
-check "the cadence is validated as a systemd time span" interval_is_a_time_span
 check "the read-only probes run under --check" probes_run_under_check_mode
 check "the retirement is proved not-found" retire_is_proved_not_found
 check "the command is declared MACHINE in the class table" class_row_is_machine

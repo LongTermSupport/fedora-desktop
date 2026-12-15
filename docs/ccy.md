@@ -1135,20 +1135,44 @@ such a record.
 
 ### Moving sessions off a used-up token: the failover timer
 
-`play-claude-yolo.yml` installs `_ccy-session-token-failover` (from the pinned release) and a
-user timer that runs it. Three `host_vars` switches:
+`play-claude-yolo.yml` installs `_ccy-session-token-failover` (from the pinned release) and
+enables the user timer that runs it once a minute with `ccy-sessions failover enable`; ccy owns
+the units' text, so the play deploys no copy. Two `host_vars` switches:
 
 | Variable                        | Default | Effect                                                                           |
 | ------------------------------- | ------- | -------------------------------------------------------------------------------- |
-| `ccy_token_failover`            | off     | `true` enables and starts the timer; off stops and disables it                   |
-| `ccy_token_failover_interval`   | none    | how often it runs (a systemd time span); required when the timer is on           |
+| `ccy_token_failover`            | off     | `true` enables and starts the timer; off stops and removes it                    |
 | `ccy_token_failover_retire_old` | off     | `true` stops and removes the old failover script and units from earlier installs |
+
+Do not declare `ccy_token_failover: true` on any host until a pinned ccy release moves a session
+only after compacting it (lts-agentic-ccy#196): the release's failover moves one without. Its
+`ccy-sessions restore` also enables the timer itself on a host that has token lists, so the play's
+off state holds only until the next restore; that is for ccy to gate, not this play.
+
+`ccy_token_failover_interval` is gone: the play refuses a host that still declares it, whether or
+not `ccy_token_failover` is set, since the release's timer would ignore it. Remove it from
+`host_vars`.
 
 Never two timers: the play refuses to start the new timer while the old one is enabled or
 running, and `ccy_token_failover_retire_old` needs `ccy_token_failover` too (retiring with no
 replacement would leave no failover). Retiring stops the old timer first and waits for a run in
 progress to finish. Leave the retire switch off while another repository's play still installs
 the old names; then retire the old timer there first.
+
+### Telling the coordinator of a stuck screen: the screen watch
+
+`play-claude-yolo.yml` installs `_ccy-session-screen-watch` (from the pinned release) and enables
+its user unit with `ccy-sessions screen-watch enable`, so a team's coordinator is told once when a
+session has sat on a dialog, a prompt or a limit screen. It is off by default for now:
+`ccy_screen_watch: true` in `host_vars` enables it, and the commit that pins a teamchat with the
+`notice` verb flips the default to on. A second run of the play changes nothing. The release needs
+tmux 3.2 or newer on the host, and the play refuses an older one.
+
+The detector tells a coordinator through `teamchat notice`, so `ccy-sessions screen-watch enable`
+refuses a host whose teamchat has no such verb. Where `ccy_screen_watch` is true, the play asks
+`teamchat help notice` first and fails with the reason (the missing verb and the teamchat release
+needed) when it fails, never skipping the unit. A play run before teamchat is installed fails the
+same way; run it again after.
 
 ### Reading usage without the menu: `ccy --token-usage`
 

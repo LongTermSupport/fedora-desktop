@@ -498,6 +498,12 @@ check "a failed restore check is recorded" "verify-failed" "$(result_key outcome
 check "a failed restore check is alerted" "yes" "$(says 'ALERT verify-failed' "$ERR")"
 check "the check stays owed after a failure, so a later run checks again (#88)" "yes" "$(has "$STATE/owed-verify")"
 
+FAKE_VERIFY_RC=75 cycle verify
+check "a restored session still starting (75) exits 23, not 0" "23" "$RC"
+check "and is recorded as a failed check" "verify-failed" "$(result_key outcome)"
+check "and says a session was still starting" "yes" "$(says 'still starting' "$STATE/last-result")"
+check "and the check stays owed" "yes" "$(has "$STATE/owed-verify")"
+
 cycle verify
 check "a passed restore check exits 0" "0" "$RC"
 check "and clears the verify unit's failed state (#88)" \

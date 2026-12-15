@@ -17,6 +17,52 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.12 — container 2.84.723
+
+- **ccy v0.1.35** (Plan 00270), from v0.1.32: the release the hosts install (`ccy-release.pin`),
+  checked as the earlier pins were: a GitHub-verified signed tag, a valid signature on
+  `sha256sums.txt` against the tagged commit's `release-signers`, every asset matching its sums.
+  `ccy_libs` (29 files), `ccy_lib_commands`, `ccy_image_go` (1.27.5) and the 25 pinned assets are
+  unchanged. The release adds: a failover move compacts the session first and never kills one it
+  could not compact (v0.1.33); list order is the priority between token tiers, a comma in a
+  session's list joins the tokens of one tier, and only inside a tier does the soonest weekly reset
+  win (v0.1.34, which fixes v0.1.33's ranking across groups); `ccy-sessions token-report` judges
+  a later weekly reset within the session's own tier only (v0.1.35); and a host seat may
+  `podman build`: the release's `cc-teams-settings.json` no longer denies it (the owner's answer
+  that it applies to every host seat). This checkout's frozen copy of that file is removed, and
+  the guard test that holds cc's deny rules to the Matrix client list now reads the release's file
+  (`CCY_RELEASE_TREE`), which `scripts/test-ccy-info-flags.bash` supplies from the pinned tarball.
+
+## 3.125.11 — container 2.84.722
+
+- **ccy v0.1.32** (Plan 00270), from v0.1.31: the release the hosts install
+  (`ccy-release.pin`), checked as the earlier pins were: a GitHub-verified signed tag, a valid
+  signature on `sha256sums.txt` against the tagged commit's `release-signers`, and every pinned
+  asset matching its sums. `ccy_libs` (29 files), `ccy_lib_commands`, `ccy_image_go` (1.27.5) and
+  the 25 pinned assets are unchanged. The release adds: `ccy-sessions verify-restore` exits 75
+  for a restored session still starting when its wait runs out (`helpers/self_update/cycle.py`
+  words it as such: still a failed check, 23, owed); `ccy-sessions token-report [--json]`, a
+  read-only daily check of token use; and a restore enables the failover timer only on a host
+  whose play wrote the opt-in marker file `failover-autostart` under ccy's state directory
+  (`$XDG_STATE_HOME/ccy`, else `~/.local/state/ccy`). The play writes that marker only where
+  `ccy_token_failover` is true, before `failover enable`, and removes it before `failover disable`.
+
+## 3.125.10 — container 2.84.721
+
+- **ccy v0.1.31** (Plan 00270), from v0.1.30: the release the hosts install
+  (`ccy-release.pin`). The tag is a GitHub-verified signed tag on the commit the tarball's
+  `source-commit` names, `sha256sums.txt` has a valid signature against the `release-signers`
+  file of that commit, and the tarball and every pinned binary match its sums. `ccy_image_go`
+  stays 1.27.5, and `ccy_libs` (29 files) and `ccy_lib_commands` are unchanged. The release adds
+  a command the play installs, `ccy-session-screen-watch`, as `_ccy-session-screen-watch` (a
+  machine-only command, so a row in `src-go/command-classes.tsv`), which makes the pin list 25
+  assets. `ccy-session-token-name` is built into the image, so no play installs it. The release
+  carries: a coordinator is told once when a team session sits on a dialog, a prompt or a limit
+  screen (`ccy-sessions screen-watch enable|disable|status`), a restored session starts with
+  `~/.local/bin` on its PATH (tmux 3.2 or newer on the host), the user units ccy writes put
+  `~/.local/bin` on their PATH, a session can read the name of its token, and ccy writes and
+  enables the token failover timer itself.
+
 ## 3.125.9 — container 2.84.720
 
 - **The frozen ccy trees leave this checkout** (Plan 00270 Task 4.4, Unit T): `ccy-teams`,

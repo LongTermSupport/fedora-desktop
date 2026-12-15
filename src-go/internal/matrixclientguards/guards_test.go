@@ -33,11 +33,14 @@ import (
 )
 
 const (
-	repoRoot        = "../../.."
-	pingbusCopy     = "helpers/pingbus/matrix_clients.json"
-	listCopy        = "src-go/internal/matrixclients/clients.json"
-	matrixPlay      = "playbooks/imports/optional/common/play-matrix-clients.yml"
+	repoRoot    = "../../.."
+	pingbusCopy = "helpers/pingbus/matrix_clients.json"
+	listCopy    = "src-go/internal/matrixclients/clients.json"
+	matrixPlay  = "playbooks/imports/optional/common/play-matrix-clients.yml"
+	// denySettings is cc's deny file inside the pinned ccy release's tree: the release owns it, this
+	// checkout holds no copy (Plan 00270). CCY_RELEASE_TREE names the unpacked release.
 	denySettings    = "files/var/local/claude-code/cc-teams-settings.json"
+	releaseTreeEnv  = "CCY_RELEASE_TREE"
 	kitLauncher     = "files/opt/claude-yolo/optional/agent-bus/agent-bus-claude"
 	clientSpecific  = "src-go/internal/matrixclientguards/testdata/client-specific.tsv"
 	ruleUnlisted    = "matrix-client-unlisted"
@@ -314,7 +317,16 @@ func TestTheDenyRulesCoverEveryClient(t *testing.T) {
 			Deny []string `json:"deny"`
 		} `json:"permissions"`
 	}
-	if err := json.Unmarshal(readRepo(t, denySettings), &settings); err != nil {
+	tree := os.Getenv(releaseTreeEnv)
+	if tree == "" {
+		t.Skipf("%s names no unpacked ccy release; scripts/test-ccy-info-flags.bash runs this test with the pinned release's tree "+
+			"and fails unless it passed", releaseTreeEnv)
+	}
+	data, err := os.ReadFile(filepath.Join(tree, filepath.FromSlash(denySettings)))
+	if err != nil {
+		t.Fatalf("%s: %s: %v; see CLAUDE/QA.md %q", ruleUncovered, denySettings, err, ruleUncovered)
+	}
+	if err := json.Unmarshal(data, &settings); err != nil {
 		t.Fatal(err)
 	}
 	for _, rule := range denyRules(repoList(t)) {
@@ -429,7 +441,7 @@ func TestNoGuardNamesAClientByHand(t *testing.T) {
 		}
 	}
 	allowed := readClientSpecific(t)
-	for _, f := range []string{pingbusCopy, listCopy, denySettings, kitLauncher, clientSpecific} {
+	for _, f := range []string{pingbusCopy, listCopy, kitLauncher, clientSpecific} {
 		allowed[f] = true
 	}
 	hits, err := namedByHand(os.DirFS(repoRoot), needles, allowed)
