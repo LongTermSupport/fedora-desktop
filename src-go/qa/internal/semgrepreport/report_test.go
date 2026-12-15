@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -50,6 +51,14 @@ func configRuleIDs(t *testing.T, dir string) map[string][]string {
 		if strings.HasSuffix(path, ".fixture.yml") {
 			continue
 		}
+		info, err := os.Lstat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !info.Mode().IsRegular() {
+			t.Errorf("%s is not a regular file, so no config can be read from it", path)
+			continue
+		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -79,6 +88,7 @@ func dotted(ids map[string][]string) []string {
 			}
 		}
 	}
+	slices.Sort(cut)
 	return cut
 }
 
