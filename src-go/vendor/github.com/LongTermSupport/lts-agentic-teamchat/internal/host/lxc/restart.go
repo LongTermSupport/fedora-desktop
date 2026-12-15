@@ -16,6 +16,7 @@ import (
 	"github.com/LongTermSupport/lts-agentic-teamchat/internal/host/lxc/guestbus"
 	"github.com/LongTermSupport/lts-agentic-teamchat/internal/host/lxc/guestroot"
 	"github.com/LongTermSupport/lts-agentic-teamchat/internal/host/lxc/lxccmd"
+	"github.com/LongTermSupport/lts-agentic-teamchat/internal/member/agent"
 	"github.com/LongTermSupport/lts-agentic-teamchat/internal/member/guest"
 	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 )
@@ -72,7 +73,7 @@ func Start(ctx context.Context, d Deps, container paths.ContainerName, key paths
 
 // runSeatJob finds the seat, pins its container and runs job on its unit alone.
 func runSeatJob(ctx context.Context, d Deps, container paths.ContainerName, key paths.SeatKey, job seatJob) (err error) {
-	id, user, err := restartSeat(d, job.verb, container, key)
+	id, user, fresh, err := restartSeat(d, job.verb, container, key)
 	if err != nil {
 		return err
 	}
@@ -99,7 +100,7 @@ func runSeatJob(ctx context.Context, d Deps, container paths.ContainerName, key 
 		if err := seatDaemonEnv(root, job.verb, seat, id.Checkout, key); err != nil {
 			return err
 		}
-		if err := sessionPath(ctx, d, root, job, container, key, user); err != nil {
+		if err := sessionPath(ctx, d, root, job, container, key, user, fresh); err != nil {
 			return err
 		}
 	}
@@ -121,35 +122,36 @@ func runSeatJob(ctx context.Context, d Deps, container paths.ContainerName, key 
 
 // restartSeat is the seat of key in container from the teams' records under the host root, and
 // its user: the one entry not left whose seat has that key.
-func restartSeat(d Deps, verb string, container paths.ContainerName, key paths.SeatKey) (lxcstate.SeatID, paths.GuestUser, error) {
+func restartSeat(d Deps, verb string, container paths.ContainerName, key paths.SeatKey) (lxcstate.SeatID, paths.GuestUser, bool, error) {
 	teams, err := recordTeams(d.Root)
 	if err != nil {
-		return lxcstate.SeatID{}, paths.GuestUser{}, &host.Error{Verb: verb, Step: stepRecord, Err: err}
+		return lxcstate.SeatID{}, paths.GuestUser{}, false, &host.Error{Verb: verb, Step: stepRecord, Err: err}
 	}
 	var seats []lxcstate.SeatID
 	var users []paths.GuestUser
+	var fresh []bool
 	for _, team := range teams {
 		rec, _, err := lxcstate.ReadRecord(d.Root, team)
 		if err != nil {
-			return lxcstate.SeatID{}, paths.GuestUser{}, &host.Error{Verb: verb, Step: stepRecord, Err: err}
+			return lxcstate.SeatID{}, paths.GuestUser{}, false, &host.Error{Verb: verb, Step: stepRecord, Err: err}
 		}
 		for _, e := range rec.Members {
 			if e.Container == container && e.Status != lxcstate.StatusLeft && rec.SeatOf(e).Key() == key {
-				seats, users = append(seats, rec.SeatOf(e)), append(users, e.User)
+				seats, users, fresh = append(seats, rec.SeatOf(e)), append(users, e.User), append(fresh, e.FreshIfNoConversation)
 			}
 		}
 	}
 	seat := container.String() + "/" + key.String()
 	switch len(seats) {
 	case 1:
-		return seats[0], users[0], nil
+		return seats[0], users[0], fresh[0], nil
 	case 0:
-		return lxcstate.SeatID{}, paths.GuestUser{}, &host.Error{
+		return lxcstate.SeatID{}, paths.GuestUser{}, false, &host.Error{
 			Verb: verb, Step: stepRecord, Drift: true,
 			Err: fmt.Errorf("--member %s names no seat of any team's LXC record; lxc apply places it", seat),
 		}
 	}
-	return lxcstate.SeatID{}, paths.GuestUser{}, &host.Error{
+	return lxcstate.SeatID{}, paths.GuestUser{}, false, &host.Error{
 		Verb: verb, Step: stepRecord, Drift: true,
 		Err: fmt.Errorf("--member %s names a seat key two records hold; lxc apply refuses it", seat),
 	}
@@ -220,8 +222,10 @@ const stepClaude = "claude"
 // sessionPath is R77's lookup for one start: the seat user's login shell asked, through the
 // host kit's own binary (TB3), where claude and node are; their directories go first in the PATH
 // the start writes to the seat's environment file, which the unit names. Nothing found is kept
-// anywhere else, so a node bump is found at the next start.
-func sessionPath(ctx context.Context, d Deps, root Root, job seatJob, container paths.ContainerName, key paths.SeatKey, user paths.GuestUser) error {
+// anywhere else, so a node bump is found at the next start. A seat whose record marks
+// fresh_if_no_conversation (Plan 00013 D4) also has the fact on a line of that file, so the session
+// may start without a conversation; the line is written at every start from the record, never kept.
+func sessionPath(ctx context.Context, d Deps, root Root, job seatJob, container paths.ContainerName, key paths.SeatKey, user paths.GuestUser, fresh bool) error {
 	seat := container.String() + "/" + key.String()
 	passwd, err := readGuest(root, guestPasswd)
 	var acct guestfacts.Account
@@ -250,11 +254,14 @@ func sessionPath(ctx context.Context, d Deps, root Root, job seatJob, container 
 	if err != nil {
 		return &host.Error{Verb: job.verb, Step: stepClaude, Err: fmt.Errorf("%s: %w", seat, err)}
 	}
-	text := []byte("PATH=" + startPath(res.Found, acct.Home) + "\n")
+	text := "PATH=" + startPath(res.Found, acct.Home) + "\n"
+	if fresh {
+		text += agent.FreshStartEnv + "=1\n"
+	}
 	file := paths.GuestSessionEnvFile(key)
 	w := root.Writer()
 	if _, err = w.MkdirAll(path.Dir(file)); err == nil {
-		_, err = w.WriteFile(path.Dir(file), path.Base(file), text, 0o644)
+		_, err = w.WriteFile(path.Dir(file), path.Base(file), []byte(text), 0o644)
 	}
 	if err != nil {
 		return &host.Error{Verb: job.verb, Step: "path", Drift: refused(err), Err: fmt.Errorf("%s: %w", seat, err)}

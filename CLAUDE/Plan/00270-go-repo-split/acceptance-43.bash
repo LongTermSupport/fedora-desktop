@@ -17,8 +17,8 @@
 #      the launcher's CCY_VERSION is the pin's version without the v.
 #   3. none of the installed files is a symlink, or lies in this checkout or in the ccy trees of
 #      any fedora-desktop checkout (files/var/local/claude-yolo, src-go, ...).
-#   4. the verbs answer, each exit code checked and its output on stderr: the front's --version
-#      and the bash launcher's -v (which loads every lib), ccy-sessions --list, ccy-sessions
+#   4. the verbs answer, each exit code checked and its output on stderr: --version (the release
+#      tag) and -v (the front's answer, after it reads the bash launcher), ccy-sessions --list, ccy-sessions
 #      restore --check (every record the next boot restores, a --supervise record whose checkout
 #      ships no supervisor among them), ccy-teams --list, _ccy-network-policy --help, the front's
 #      --network-policy-file (the policy's one read-only question), and the image's ccy-version
@@ -199,9 +199,11 @@ verb() {
     pass "${label}"
   fi
 }
-# The Go front answers --version and -v itself, as "ccy version <version without v>"; the bash
-# launcher's own version is checked above (CCY_VERSION, and the file against the tarball).
-verb "ccy --version answers ${plain} (the Go front)" "ccy version ${plain}" "${front}" --version
+# A release answers --version with its tag before anything else runs (ccy's version package,
+# cmd/claude-yolo/main.go); -v reaches the Go front, which reads the bash launcher beside it and
+# prints "ccy version <version without v>". scripts/test-ccy-info-flags.bash pins both answers.
+verb "ccy --version answers the release tag ${version}" "${version}" "${front}" --version
+verb "ccy -v answers ${plain} (the Go front, with the bash launcher beside it)" "ccy version ${plain}" "${front}" -v
 verb "ccy-sessions --list" "" "${home}/.local/bin/ccy-sessions" --list
 verb "ccy-sessions restore --check (every record restorable, the supervisor among the checks)" "" \
   "${home}/.local/bin/ccy-sessions" restore --check

@@ -160,6 +160,8 @@ type LXCMember struct {
 	// Remote is a member of a team served on another machine (served_by): the seat is adopted
 	// from its own record, never enrolled on a roster this machine does not run (issue 70).
 	Remote bool
+	// FreshIfNoConversation lets the seat start without a conversation to resume (Plan 00013 D4).
+	FreshIfNoConversation bool
 }
 
 // The Matrix clients a team may open in; an entry naming none is an Element team.
@@ -553,7 +555,11 @@ func port(n node) (int, error) {
 	return p.Int(), nil
 }
 
-var lxcOptional = []string{keySite, keyHumanText, keyService, keyState}
+var lxcOptional = []string{keySite, keyHumanText, keyService, keyState, keyFreshIfNoConversation}
+
+// keyFreshIfNoConversation marks a seat that may be started fresh when resuming finds nothing
+// (Plan 00013 D4); false when absent.
+const keyFreshIfNoConversation = "fresh_if_no_conversation"
 
 // readLXC reads the LXC entries (DR4); each names a present team.
 func readLXC(f fields, key string, present, served map[string]bool) ([]LXCMember, error) {
@@ -623,6 +629,9 @@ func readLXCOptional(m *LXCMember, f fields) error {
 		return err
 	}
 	if m.Service, err = f.optBool(keyService, false); err != nil {
+		return err
+	}
+	if m.FreshIfNoConversation, err = f.optBool(keyFreshIfNoConversation, false); err != nil {
 		return err
 	}
 	if f.has(keyState) {

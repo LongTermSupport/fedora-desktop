@@ -19,7 +19,7 @@ github.com/LongTermSupport/lts-agentic-go-kit/testkit/testconn
 github.com/LongTermSupport/lts-agentic-go-kit/testkit/unitsandbox
 github.com/LongTermSupport/lts-agentic-go-kit/ttyecho
 github.com/LongTermSupport/lts-agentic-go-kit/ui
-# github.com/LongTermSupport/lts-agentic-teamchat v0.1.14
+# github.com/LongTermSupport/lts-agentic-teamchat v0.1.21
 ## explicit; go 1.26.0
 github.com/LongTermSupport/lts-agentic-teamchat/declare
 github.com/LongTermSupport/lts-agentic-teamchat/duty
@@ -40,6 +40,7 @@ github.com/LongTermSupport/lts-agentic-teamchat/internal/host/lxc/guestbus
 github.com/LongTermSupport/lts-agentic-teamchat/internal/host/lxc/guestroot
 github.com/LongTermSupport/lts-agentic-teamchat/internal/host/lxc/lxccmd
 github.com/LongTermSupport/lts-agentic-teamchat/internal/host/lxc/unit
+github.com/LongTermSupport/lts-agentic-teamchat/internal/member/agent
 github.com/LongTermSupport/lts-agentic-teamchat/internal/member/exits
 github.com/LongTermSupport/lts-agentic-teamchat/internal/member/guest
 github.com/LongTermSupport/lts-agentic-teamchat/internal/member/homefs
@@ -51,6 +52,7 @@ github.com/LongTermSupport/lts-agentic-teamchat/internal/pki
 github.com/LongTermSupport/lts-agentic-teamchat/internal/richtext
 github.com/LongTermSupport/lts-agentic-teamchat/internal/roles
 github.com/LongTermSupport/lts-agentic-teamchat/internal/rooms
+github.com/LongTermSupport/lts-agentic-teamchat/internal/skills
 github.com/LongTermSupport/lts-agentic-teamchat/internal/teamlock
 github.com/LongTermSupport/lts-agentic-teamchat/internal/tlsterm
 github.com/LongTermSupport/lts-agentic-teamchat/internal/v1names

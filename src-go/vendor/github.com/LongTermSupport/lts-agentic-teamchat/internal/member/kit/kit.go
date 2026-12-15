@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/LongTermSupport/lts-agentic-teamchat/internal/skills"
 	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 	"github.com/LongTermSupport/lts-agentic-teamchat/proto"
 )
@@ -31,14 +32,15 @@ type Hook struct {
 	Matcher string
 }
 
-// Hooks are the plugin's hooks (B 2.8), and nothing else. PreToolUse is the sub-agent guard
-// (Plan 00005): it runs for the tools that can speak for the seat or start a further sub-agent.
+// Hooks are the plugin's hooks (B 2.8), and nothing else. PreToolUse is the tool guard: the
+// sub-agent guard (Plan 00005) and the role's (Plan 00004). It runs for every tool, since a
+// liaison's unclassified tool is refused by name.
 var Hooks = []Hook{
 	{Event: "SessionStart", Arg: "session-start"},
 	{Event: "UserPromptSubmit", Arg: "user-prompt-submit"},
 	{Event: "Stop", Arg: "stop"},
 	{Event: "SessionEnd", Arg: "session-end"},
-	{Event: "PreToolUse", Arg: "pre-tool-use", Matcher: "Bash|Agent|Task"},
+	{Event: "PreToolUse", Arg: "pre-tool-use", Matcher: "*"},
 }
 
 // StatusLineRefresh is the status line's refreshInterval in seconds (B 2.9): below the 30 s
@@ -62,6 +64,16 @@ var coordinatorSkill []byte
 //go:embed liaison.txt
 var liaisonSkill []byte
 
+// Embedded is the skill set the binary carries: the version of last resort for a host that has
+// never fetched one (Plan 00014 D3).
+func Embedded() skills.Skills {
+	return skills.Skills{Version: "embedded", Files: map[string][]byte{
+		skills.Member:      skill,
+		skills.Coordinator: coordinatorSkill,
+		skills.Liaison:     liaisonSkill,
+	}}
+}
+
 // skillDir is the skill's directory in the plugin: Claude Code names a plugin's skill
 // <plugin>:<directory>, so this makes it paths.SkillName; coordinatorSkillDir makes
 // paths.CoordinatorSkillName; liaisonSkillDir makes paths.LiaisonSkillName.
@@ -83,6 +95,11 @@ func CoordinatorSkill(kit paths.Kit) string {
 func LiaisonSkill(kit paths.Kit) string {
 	return kit.PluginDir() + "/" + liaisonSkillDir + "/SKILL.md"
 }
+
+// VersionFile is the kit's file naming the skills version it was assembled with: a kit's
+// identity is its binary and this version (Plan 00014 D4), the directory staying named by the
+// binary's digest.
+const VersionFile = "skills-version"
 
 // maxBinary caps the binary read into the kit.
 var maxBinary int64 = 256 << 20
@@ -107,6 +124,15 @@ var errInto = errors.New("the kit is assembled into an existing, empty directory
 // be this user's and not group- or other-writable. Every directory and the binary are 0755 and
 // every other file 0644, set by fchmod whatever the umask; nothing is opened through a link.
 func Assemble(into string, kit paths.Kit, binary io.Reader) error {
+	return AssembleWith(into, kit, binary, Embedded())
+}
+
+// AssembleWith is Assemble with the skill texts taken from set, which is validated before
+// anything is written.
+func AssembleWith(into string, kit paths.Kit, binary io.Reader, set skills.Skills) error {
+	if err := set.Validate(); err != nil {
+		return err
+	}
 	if !shellSafe(kit.String()) {
 		return errors.New("the kit path must be absolute, clean and hold only A-Z a-z 0-9 / . _ -")
 	}
@@ -117,7 +143,7 @@ func Assemble(into string, kit paths.Kit, binary io.Reader) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(assemble(root, kit, binary), root.close())
+	return errors.Join(assemble(root, kit, binary, set), root.close())
 }
 
 // entry is one file or directory of the kit; a nil content is a directory.
@@ -128,13 +154,19 @@ type entry struct {
 	limit   int64
 }
 
+// entries is the kit's entries with the embedded skill set, which Place judges a kit against.
 func entries(kit paths.Kit, binary io.Reader) []entry {
+	return entriesWith(kit, binary, Embedded())
+}
+
+func entriesWith(kit paths.Kit, binary io.Reader, set skills.Skills) []entry {
 	plugin := "plugin/" + paths.PluginName
 	doc := func(path string, v proto.Value) entry { return entry{path, fileMode, document(v), maxDocument} }
 	return []entry{
 		{"bin", dirMode, nil, 0},
 		{"bin/" + paths.MemberBinary, binMode, binary, maxBinary},
 		doc("settings.json", settings(kit)),
+		{VersionFile, fileMode, bytes.NewReader([]byte(set.Version + "\n")), maxDocument},
 		{"plugin", dirMode, nil, 0},
 		{plugin, dirMode, nil, 0},
 		{plugin + "/.claude-plugin", dirMode, nil, 0},
@@ -143,16 +175,16 @@ func entries(kit paths.Kit, binary io.Reader) []entry {
 		doc(plugin+"/hooks/hooks.json", hooks(kit)),
 		{plugin + "/skills", dirMode, nil, 0},
 		{plugin + "/" + skillDir, dirMode, nil, 0},
-		{plugin + "/" + skillDir + "/SKILL.md", fileMode, bytes.NewReader(skill), maxDocument},
+		{plugin + "/" + skillDir + "/SKILL.md", fileMode, bytes.NewReader(set.Files[skills.Member]), maxDocument},
 		{plugin + "/" + coordinatorSkillDir, dirMode, nil, 0},
-		{plugin + "/" + coordinatorSkillDir + "/SKILL.md", fileMode, bytes.NewReader(coordinatorSkill), maxDocument},
+		{plugin + "/" + coordinatorSkillDir + "/SKILL.md", fileMode, bytes.NewReader(set.Files[skills.Coordinator]), maxDocument},
 		{plugin + "/" + liaisonSkillDir, dirMode, nil, 0},
-		{plugin + "/" + liaisonSkillDir + "/SKILL.md", fileMode, bytes.NewReader(liaisonSkill), maxDocument},
+		{plugin + "/" + liaisonSkillDir + "/SKILL.md", fileMode, bytes.NewReader(set.Files[skills.Liaison]), maxDocument},
 	}
 }
 
-func assemble(root *dir, kit paths.Kit, binary io.Reader) error {
-	return build(root, entries(kit, binary))
+func assemble(root *dir, kit paths.Kit, binary io.Reader, set skills.Skills) error {
+	return build(root, entriesWith(kit, binary, set))
 }
 
 // build makes each entry below its parent, which an earlier entry made; every directory it

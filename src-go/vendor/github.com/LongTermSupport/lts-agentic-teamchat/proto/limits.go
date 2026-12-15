@@ -29,6 +29,9 @@ type Limits struct {
 	TypingCapS       int64
 	CoalesceQuietS   int64
 	CoalesceCeilingS int64
+	// RestartReceiptS is how long a restart request waits for its host's receipt before the
+	// coordinator is told none came (Plan 00013).
+	RestartReceiptS int64
 }
 
 // limitKey is one row of A 11.1: its wire key, default, bounds and field.
@@ -54,6 +57,7 @@ var limitKeys = []limitKey{
 	{"typing_cap_s", 60, 10, 600, func(l *Limits) *int64 { return &l.TypingCapS }},
 	{"coalesce_quiet_s", 2, 1, 60, func(l *Limits) *int64 { return &l.CoalesceQuietS }},
 	{"coalesce_ceiling_s", 10, 2, 300, func(l *Limits) *int64 { return &l.CoalesceCeilingS }},
+	{"restart_receipt_s", 300, 60, 3600, func(l *Limits) *int64 { return &l.RestartReceiptS }},
 }
 
 // DefaultLimits are A 11.1's defaults.
@@ -125,6 +129,48 @@ const (
 // the forge did not answer in time, or a rate limit refused it. Provenance is final.
 func ForgeTransient(reason string) bool {
 	return reason == ReasonUnresolved || reason == ReasonForgeRate
+}
+
+// The causes of an `unresolved` forge check, a closed set: they ride beside the reason (a
+// receipt's `cause`, a verdict's Cause), so the reason sets stay as they were.
+const (
+	// CauseNotFound is a 404 (or a 403): the thing is not there, or the member's forge account
+	// cannot see it, which the forge answers alike for a private repository.
+	CauseNotFound = "not-found"
+	// CauseForgeDown is a forge that did not answer in time, or answered 5xx.
+	CauseForgeDown = "forge-down"
+	// CauseNoLogin is a member with no forge login, or one the forge refused.
+	CauseNoLogin = "no-login"
+)
+
+// ForgeCauses is the closed set of unresolved causes. A rate limit is not among them: it is its
+// own reason, forge-rate.
+var ForgeCauses = []string{CauseNotFound, CauseForgeDown, CauseNoLogin}
+
+// ForgeCauseText is a cause as a person reads it, "" for none or one outside the set.
+func ForgeCauseText(cause string) string {
+	switch cause {
+	case CauseNotFound:
+		return "not found or no access"
+	case CauseForgeDown:
+		return "forge unreachable"
+	case CauseNoLogin:
+		return "no forge login"
+	}
+	return ""
+}
+
+// CauseFits is whether cause may ride beside reason: one of ForgeCauses, and only beside
+// unresolved.
+func CauseFits(reason, cause string) bool {
+	return reason == ReasonUnresolved && slices.Contains(ForgeCauses, cause)
+}
+
+// ForgeHeld is whether verdict v is a forge failure to hold and check again: transient, and not
+// final. A final failure (a cause no retry changes: no forge login, a repository the forge
+// answers 404 or 403) is a drop, bounced at once with its cause.
+func ForgeHeld(v Verdict) bool {
+	return v.Outcome == Drop && ForgeTransient(v.Reason) && !v.Final
 }
 
 // ForgeChecksPerSender is a sender's uncached receive checks per ReceiveWindowMs, past which its

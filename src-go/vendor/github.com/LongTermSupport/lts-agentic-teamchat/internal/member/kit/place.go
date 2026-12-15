@@ -8,10 +8,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-teamchat/internal/skills"
 	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 )
 
@@ -68,8 +70,8 @@ func names(kit paths.Kit) []entry { return entries(kit, bytes.NewReader(nil)) }
 // same is whether every file of the kit at kit's directory holds the bytes this build would
 // write there, the binary's being own: a kit judged by its parts' presence alone keeps a binary
 // another toolchain built from the same source.
-func same(kit paths.Kit, own []byte) bool {
-	for _, e := range entries(kit, bytes.NewReader(own)) {
+func same(kit paths.Kit, own []byte, set skills.Skills) bool {
+	for _, e := range entriesWith(kit, bytes.NewReader(own), set) {
 		if e.content == nil {
 			continue
 		}
@@ -97,6 +99,25 @@ func kindIs(info fs.FileInfo, dir bool) bool {
 // renamed into place, after a kit that is not whole is removed; so the kit's path holds either
 // no kit or a whole one, and a failure at any point is repaired by the next run.
 func Place(kit paths.Kit, binary io.Reader) (placed bool, err error) {
+	return PlaceWith(kit, binary, Embedded())
+}
+
+// Version is the skills version the kit at kit's directory was assembled with.
+func Version(kit paths.Kit) (string, error) {
+	b, err := os.ReadFile(filepath.Join(kit.String(), VersionFile))
+	if err != nil {
+		return "", fmt.Errorf("reading the kit's skills version: %w", err)
+	}
+	return strings.TrimSpace(string(b)), nil
+}
+
+// PlaceWith is Place with the skills taken from set: a kit is whole only if it holds set's
+// version and texts as well as the binary's bytes, so a new skills version with an unchanged
+// binary replaces the kit.
+func PlaceWith(kit paths.Kit, binary io.Reader, set skills.Skills) (placed bool, err error) {
+	if err := set.Validate(); err != nil {
+		return false, err
+	}
 	final := kit.String()
 	own, err := io.ReadAll(io.LimitReader(binary, maxBinary+1))
 	if err != nil {
@@ -111,7 +132,7 @@ func Place(kit paths.Kit, binary io.Reader) (placed bool, err error) {
 		if err != nil {
 			return false, err
 		}
-		if len(missing) == 0 && same(kit, own) {
+		if len(missing) == 0 && same(kit, own, set) {
 			return false, nil
 		}
 	}
@@ -123,7 +144,7 @@ func Place(kit paths.Kit, binary io.Reader) (placed bool, err error) {
 	if err := os.Mkdir(staging, dirMode); err != nil {
 		return false, fmt.Errorf("making the staging %s: %w", staging, err)
 	}
-	if err := Assemble(staging, kit, binary); err != nil {
+	if err := AssembleWith(staging, kit, binary, set); err != nil {
 		return false, err
 	}
 	if err := os.RemoveAll(final); err != nil {

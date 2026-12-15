@@ -86,9 +86,13 @@ func (m LXCMember) encode() proto.Value {
 	if m.Site != "" {
 		members = append(members, proto.M(keySite, proto.Str(m.Site)))
 	}
-	return proto.Obj(append(members,
+	members = append(members,
 		proto.M(keyHumanText, proto.Bool(m.HumanText)), proto.M(keyService, proto.Bool(m.Service)),
-		proto.M(keyState, proto.Str(string(m.State))))...)
+		proto.M(keyState, proto.Str(string(m.State))))
+	if m.FreshIfNoConversation {
+		members = append(members, proto.M(keyFreshIfNoConversation, proto.Bool(true)))
+	}
+	return proto.Obj(members...)
 }
 
 // DecodeInput reads one team's input strictly (DR7): a present team, and LXC entries of that
