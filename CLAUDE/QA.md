@@ -2350,24 +2350,32 @@ tests of the plan's legs (`test_install_deferred.py`) are what pin "not installe
 ### go-build-reads-caller-git
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against
-`.semgrep/bash-conventions.bash`), under `files/`, `scripts/`, `helpers/`, `fedora-install/` and
-`CLAUDE/Plan/`: a `go build` command without `-buildvcs=false` among its words.
+`.semgrep/bash-conventions.bash`), under `files/`, `scripts/`, `helpers/`, `fedora-install/`,
+`extensions/`, `tests/`, `src-go/` and `CLAUDE/Plan/`: a `go build`
+command, bare or after `env`, without `-buildvcs=false` among its words.
 
 **Why.** Class "a build that asks git about its checkout through the caller's git environment"
 (issue #643). `go build` stamps the binary with the VCS state of the module's checkout by running
 git there, and that git reads the environment it inherits. A git hook runs with `GIT_DIR` set for
-the repository being committed, so the QA tool the pre-commit hook builds from this checkout
-(`scripts/lib/go-tool.bash`) asked git about the wrong repository. From a linked worktree that git
-exited 128, the build failed, and `pre-merge-commit` refused every merge git completed on its own;
-from the main checkout the same question happened to resolve. Red on exactly `go-tool.bash`'s
-build line.
+the repository being committed, so when that repository is not the checkout the hook builds its
+QA tool from (`scripts/lib/go-tool.bash`), git is asked about the wrong one. That is the layout of
+`scripts/test-ccy-container-version-hook.bash`, which copies the hooks into a scratch repository:
+run from a linked worktree, git exited 128 ("error obtaining VCS status"), the build failed, and
+`pre-merge-commit` refused the suite's clean merges (2 false failures); from the main checkout the
+same question happened to resolve. A hook run from its own checkout asks about the right
+repository and was not shown to fail. Red on exactly `go-tool.bash`'s build line.
 
 **How to fix.** Pass `-buildvcs=false`. No tool of this repository reads the stamp, and the release
 builds (`tasks/build-go-command.yml`, `run_go_command`) already pass it.
 
 **Not caught.** The flag given another way (`GOFLAGS=-buildvcs=false`, read as a finding: add the
-flag to the command), `go run` and `go test` (they do not stamp), and a build in a workflow's
-`run:` block, which runs in CI's own checkout with no hook's environment.
+flag to the command); a command name built at run time; `go run` and `go test` (they do not stamp);
+Go code that runs `go build` itself (`exec.Command`), which is not bash; shell under `.claude/`
+(daemon-owned or hook code, not scanned); `run.bash` and `vault.bash`, which semgrep parses only
+in part, so the patterns gate would stop on them; the 7 bash files semgrep cannot parse (issue
+#389); none of these holds a `go build` today; and a build in a workflow's `run:` block, which runs in CI's own
+checkout with no hook's environment. CI runs in a main checkout, so this rule, not the suite, is
+what stops the class there.
 
 ### loop-stdin-swallowed-by-ssh
 

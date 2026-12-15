@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Judge the change from BASE to REV by the pre-commit hook's ccy version gates, as one commit
+# Judge the change from BASE to REV by the pre-commit hook's name and ccy version gates, as one commit
 # (issue #428). A local hook can be absent (a checkout with no hooks installed, --no-verify); this
 # check cannot. Without REV the change is the work tree as `git add -A` would commit it, built in a
 # private index, so the real index is untouched. A shared clone is set up with HEAD at BASE and the
@@ -44,7 +44,10 @@ in_git -C "$scratch/repo" update-ref --no-deref HEAD "$base"
 # The private-name guard clears names of public repositories by the list it keeps in the git
 # directory; the clone's origin is a path, which names no owner to list them by (issue #648).
 public_repos="$(in_git rev-parse --path-format=absolute --git-common-dir)/public-repos"
-if [ -f "$public_repos" ]; then cp "$public_repos" "$scratch/repo/.git/public-repos"; fi
+if [ -f "$public_repos" ] && ! cp "$public_repos" "$scratch/repo/.git/public-repos"; then
+    echo "ERROR: qa-ccy-version-bump: cannot give the scratch clone this checkout's public-repos list" >&2
+    exit 2
+fi
 echo "🔍 the change $base..${2:-work tree} by the ccy version gates"
 rc=0
 (cd "$scratch/repo" && bash "$hook" --ccy-version-only) || rc=$?

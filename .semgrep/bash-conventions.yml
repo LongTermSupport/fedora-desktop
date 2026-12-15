@@ -1087,14 +1087,20 @@ rules:
   # What it does not see: CLAUDE/QA.md, "go-build-reads-caller-git".
   - id: go-build-reads-caller-git
     patterns:
-      - pattern: go build ...
+      - pattern-either:
+          - pattern: go build ...
+          - pattern: env ... go build ...
       - pattern-not: go build ... -buildvcs=false ...
+      - pattern-not: env ... go build ... -buildvcs=false ...
     paths:
       include:
         - 'files/**'
         - 'scripts/**'
         - 'helpers/**'
         - 'fedora-install/**'
+        - 'extensions/**'
+        - 'tests/**'
+        - 'src-go/**'
         - 'CLAUDE/Plan/**'
     message: >
       go-build-reads-caller-git: this go build stamps the binary from git, which reads the

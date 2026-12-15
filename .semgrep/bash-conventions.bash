@@ -1410,6 +1410,8 @@ stamped_from_the_caller() {
     if ! go build -o "$bin" ./cmd/widget; then return 2; fi
     # ruleid: go-build-reads-caller-git
     out=$(go build -o "$bin" ./cmd/widget 2>&1)
+    # ruleid: go-build-reads-caller-git
+    env GOFLAGS=-mod=vendor GOTOOLCHAIN=local go build -trimpath -o "$bin" ./cmd/widget
 }
 stamped_from_nothing() {
     # ok: go-build-reads-caller-git

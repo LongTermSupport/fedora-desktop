@@ -112,8 +112,8 @@ tip=$(land "$m" 'widgetlab notes')
 check "a merge naming a public repository passes in the replay as in the hook" "0" \
     "$(PATH="$work/bin:$PATH" judge "$m" "$tip" "$tip..HEAD")"
 tip=$(land "$m" 'widgetlab.1+testsite.podman notes')
-check "a merge naming the bus's private handle is refused, not as a version bump" "1 no" \
-    "$(PATH="$work/bin:$PATH" judge "$m" "$tip" "$tip..HEAD") $(has 'ccy version gates')"
+check "a merge naming the bus's private handle is refused for that name, not as a version bump" "1 yes no" \
+    "$(PATH="$work/bin:$PATH" judge "$m" "$tip" "$tip..HEAD") $(has 'PRIVATE-NAME README.txt') $(has 'CCY version bump required')"
 
 # Two syncs of F44 changing the same library: the second merge's checkout must not trip over the
 # first merge's tree, left staged in the scratch clone.
