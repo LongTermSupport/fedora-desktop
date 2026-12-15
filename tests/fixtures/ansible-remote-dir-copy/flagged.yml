@@ -363,6 +363,32 @@
         remote_src: true
         dest: /opt/tool/glyphs/
 
+    - name: A tree copy whose repair runs on one host only
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/badges/
+        remote_src: true
+        dest: /opt/tool/badges/
+
+    - name: run_once repairs the first host and skips the rest
+      ansible.builtin.file:
+        path: /opt/tool/badges
+        recurse: true
+        mode: "u=rwX,go=rX"
+      run_once: true
+
+    - name: A tree copy whose repair survives a lost host
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/ribbons/
+        remote_src: true
+        dest: /opt/tool/ribbons/
+
+    - name: ignore_unreachable lets the run go on with that host's tree unrepaired
+      ansible.builtin.file:
+        path: /opt/tool/ribbons
+        recurse: true
+        mode: "u=rwX,go=rX"
+      ignore_unreachable: true
+
     - name: The block's ignore_errors is the repair's too
       ignore_errors: true # FAIL-FAST-OK: fixture for the rule remote-dir-copy
       block:
