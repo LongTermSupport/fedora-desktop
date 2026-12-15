@@ -5782,5 +5782,6 @@ dot-separated part of `check_id`; a rule id with a dot in it would be cut there.
   config-qualified `check_id` (red before the move: `patterns`
   `TestP15FindingsFailTheirFilesInOrderAndReachTheReport`, `readywait`
   `TestFindingsFromBothHalvesAreSortedAndSummarised`, `sttrules`
-  `TestFindingsAreSortedByPathThenNumericLineWithoutDuplicates`, `changed`
-  `TestSemgrepMirrorsFilesWithABashExtensionAndReadsItsJSON`); 0 findings over both modules.
+  `TestFindingsAreSortedByPathThenNumericLineWithoutDuplicates`); `changed`
+  `TestSemgrepMirrorsFilesWithABashExtensionAndReadsItsJSON` now asserts the rule's own id and the
+  repository path of an extensionless script; 0 findings over both modules.
