@@ -2,12 +2,17 @@ package gates
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/commandclass"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
@@ -88,8 +93,8 @@ func (i Isolation) Apply(c proc.Cmd) proc.Cmd {
 // command of go-binary-suites.tsv in the scripts directory (each deployed Go command has a row),
 // every file of the root's files/home/.local/bin, and every host command of the class table
 // (commandclass.TablePath), which names a command by the name it is installed under
-// (_ccy-token-usable, built from src-go/cmd/ccy-token-usable). A table with no command, or any
-// of the three missing, is an error: an empty list would hide nothing and pass.
+// (_ccy-token-usable), and every command of the pinned ccy release (releaseNames). A table with
+// no command, or any of the four missing, is an error: an empty list would hide nothing and pass.
 func ShippedCommands(root, scripts string) ([]string, error) {
 	tablePath := filepath.Join(scripts, "go-binary-suites.tsv")
 	f, err := os.Open(tablePath)
@@ -124,7 +129,69 @@ func ShippedCommands(root, scripts string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(names, installed...), nil
+	release, err := releaseNames(root)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(names, installed, release), nil
+}
+
+// ccyReleasePin is the pin of the lts-agentic-ccy release the plays install ccy's commands from.
+const ccyReleasePin = "files/usr/local/share/ccy/ccy-release.pin"
+
+// releasePin is the part of ccyReleasePin that names commands; the other keys are declared so a
+// renamed or new key is refused rather than read past.
+type releasePin struct {
+	Version      string            `yaml:"ccy_version"`
+	SourceCommit string            `yaml:"ccy_source_commit"`
+	ImageGo      string            `yaml:"ccy_image_go"`
+	SHA256       map[string]string `yaml:"ccy_sha256"`
+	LibCommands  map[string]string `yaml:"ccy_lib_commands"`
+	Libs         []string          `yaml:"ccy_libs"`
+}
+
+// releaseArchSuffix matches the architecture suffix of a release command's asset
+// (<command>-linux-<goarch>); the one other asset is the tarball, ccy-<version>.tar.gz.
+var releaseArchSuffix = regexp.MustCompile(`-linux-[a-z0-9]+$`)
+
+// releaseNames are the commands the plays install from the pinned ccy release: each command
+// asset's command, and each name the release's libs call a command by (_ccy-token-usable). Their
+// source left this repository (Plan 00270), but a machine the plays ran on still has them on
+// PATH, so a suite must not find them there. An asset that is neither a command nor the tarball,
+// or a pin naming no command, is an error.
+func releaseNames(root string) ([]string, error) {
+	body, err := os.ReadFile(filepath.Join(root, ccyReleasePin))
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the shipped commands: %w", err)
+	}
+	var pin releasePin
+	dec := yaml.NewDecoder(bytes.NewReader(body))
+	dec.KnownFields(true)
+	if err := dec.Decode(&pin); err != nil {
+		return nil, fmt.Errorf("cannot read %s: %w", ccyReleasePin, err)
+	}
+	var names []string
+	for _, asset := range slices.Sorted(maps.Keys(pin.SHA256)) {
+		if strings.HasPrefix(asset, "ccy-") && strings.HasSuffix(asset, ".tar.gz") {
+			continue
+		}
+		loc := releaseArchSuffix.FindStringIndex(asset)
+		if loc == nil {
+			return nil, fmt.Errorf("%s: asset %s is neither <command>-linux-<goarch> nor the tarball", ccyReleasePin, asset)
+		}
+		if name := asset[:loc[0]]; !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return nil, fmt.Errorf("%s names no release command", ccyReleasePin)
+	}
+	for _, name := range slices.Sorted(maps.Values(pin.LibCommands)) {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names, nil
 }
 
 // installedNames is the name of every host MACHINE command of the class table: the repository's

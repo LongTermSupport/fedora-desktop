@@ -264,7 +264,11 @@ What each slice built and its reviews: [BUILT-n3.md](BUILT-n3.md).
 ### Phase 7: v1 while it runs
 
 - [ ] 🔄 **Task 7.1**: Stage 1 for v1's ccy-teams, in-process reads (`SPEC-view.md`), on
-  `feat/bus-v2-s1-declare`; its open time measured against F44 b18e91f5.
+  `feat/bus-v2-s1-declare`; its open time measured against F44 b18e91f5. Its host check
+  (`acceptance-s1.bash`, its include and `_s1-shim.bash`) is removed under Plan 00270 Unit T:
+  every leg judged ccy-teams itself (old build against new, `--list` bytes, the open's
+  declare runs, a `report_per_hour` row), and ccy-teams' source and tests now live in ccy's
+  repository, so the stage's acceptance belongs there.
 - [ ] ⬜ **Task 7.2**: The branches holding 35acceab (`feat/bus-v2-m1-proto*`, `m1-state*`,
   `m1-matrix`, `m2-hooks*`, `s1-declare`) are not pushed or merged until rebuilt onto e918261b, or
   dropped where v2 supersedes them. s1-declare: a new branch at e918261b, F44 b18e91f5 merged,

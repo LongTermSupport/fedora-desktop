@@ -140,10 +140,8 @@ CCY_LIB_DIR="files/var/local/claude-yolo/lib"
 # (play-claude-yolo.yml) and covered by the runtime hash there (lib/*.py).
 CCY_HELPER_DIR="helpers/ssh_agent_filter"
 
-# The Go front installed as the launcher (src-go/cmd/claude-yolo, internal/ccylaunch: Plan 00191
-# Task 4.5) carries CCY_VERSION too, from -ldflags, so its own sources demand the same bump; its
-# tests and the differential harness under it do not change the program. So does every package
-# the front builds from: lib/ccy-staged.bash asks Go (see it), and a failure ends the commit.
+# lib/ccy-staged.bash judges the launcher, its libraries and the one-key agent. ccy's Go front is
+# not built from this repository (ccy ships it from its own release), so no Go file demands a bump.
 #
 # Both version gates judge a commit against ccy_base: the commit the branch shares with a protected
 # line (issue #570), HEAD when it shares none, and in a merge the parent on a protected line, or

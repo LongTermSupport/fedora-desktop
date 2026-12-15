@@ -33,6 +33,17 @@ and the per-rule pages are not written; this catalogue stands in for them.
 
 ## The rules
 
+The "Found in" column and each rule's "Red, real tree" lines record the tree as it was when the
+rule was proved. Several name ccy's packages (`internal/teams`, `internal/sessions`,
+`internal/sessclose`, `internal/conversation`, `internal/ccylaunch`, `cmd/claude-yolo`,
+`cmd/ccy-teams`, `cmd/ccy-sessions`) and their bash suites (`scripts/test-ccy-teams-command.bash`,
+`scripts/test-ccy-tmux-targets.bash`). Those left this repository under Plan 00270: they are
+built, tested and released from ccy's repository. Ten rules here still name some of those paths
+in their scope (in `qa/rules`: `checkoutpath`, `conversationrecord`, `repoboundary`,
+`livenessword`, `sessionkind`, `startdecision`, `teamchatroot`, `transcriptlauncher`, `rowkind`,
+`secretscrollback`); those parts of their scope now match nothing in this repository. Whether
+to narrow or retire them is the owner's call (Plan 00270 Task 4.4).
+
 | Rule                                | Defect class                                                                                                                                                                                                                                                                                                              | Found in                                                                                                                                                                                                                                                                     |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `project_seam_exec`                 | a process started outside the runner, so no fake sees it                                                                                                                                                                                                                                                                  | `teams`: `syscall.Exec` in the launcher hand-over                                                                                                                                                                                                                            |
@@ -127,7 +138,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_writer_seam_in_place`      | a function handed on as a value (a seam) that writes the file it is given in place (truncate, then write), so a concurrent reader or second writer of that file meets a part of it                                                                                                                                        | `qa-private-names`: its `Env.WriteFile` was `os.WriteFile`, and the term list in the shared git directory, rewritten by every work tree's pre-commit, was torn and refused every commit (fedora-desktop#554)                                                                 |
 | `project_interrupted_wait`          | a kernel wait (`poll`, `ppoll`, `select`, `pselect`, `epoll_wait`) whose function never tests `EINTR`, so a signal (the runtime's preemption among them) is read as the wait's answer                                                                                                                                     | `link`: an interrupted poll of a live keeper's pidfd read as its end, the link gone before the launch (lts-agentic-teamchat#55)                                                                                                                                              |
 | `project_launcher_output_captured`  | an `execx.Cmd` of a launcher (`gio launch`, `xdg-open`, `gtk-launch`, `setsid -f`) whose stdout or stderr is not an `*os.File`, so the started program holds a pipe the run waits on and fails                                                                                                                            | teamchat-lightning's reopen: `WaitDelay expired` although every window opened (Plan 00276)                                                                                                                                                                                   |
-| `project_group_kill_seam`           | process-group or session control outside the runner: a `syscall.Kill` of a negated pid, `SysProcAttr`'s `Setpgid`, `Setsid`, `Pgid`, `Setctty` or `Foreground`, `syscall.Setpgid`/`Setsid`, so a command started in a group of its own outlives a timeout that kills one group | none in `src-go`; the runner (`qa/internal/proc`) was the instance: qa-changed's 30-minute timeout left go-qa running because `qa-lock` had started it in a group of its own (issue #610) |
+| `project_group_kill_seam`           | process-group or session control outside the runner: a `syscall.Kill` of a negated pid, `SysProcAttr`'s `Setpgid`, `Setsid`, `Pgid`, `Setctty` or `Foreground`, `syscall.Setpgid`/`Setsid`, so a command started in a group of its own outlives a timeout that kills one group                                            | none in `src-go`; the runner (`qa/internal/proc`) was the instance: qa-changed's 30-minute timeout left go-qa running because `qa-lock` had started it in a group of its own (issue #610)                                                                                    |
 | `project_desktop_launch_caller_env` | an `execx.Cmd` that starts a desktop application (`gio launch`/`open`, `xdg-open`, `gtk-launch`, `flatpak run`) without `CleanEnv: true`, so the application gets its caller's environment, an agent's when a deploy or an agent starts it                                                                                | teamchat-lightning's reopen: the instance carried the agent's `CLAUDE_CODE_MESSAGING_TOKEN` and lacked the session's `QT_IM_MODULE` and `XDG_SESSION_*` (issue #587)                                                                                                         |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
@@ -148,7 +159,7 @@ hide it. `exec.LookPath` is allowed anywhere.
 - Red, fixture: `testdata/src/fix/internal/badexec` (`bad.go` the direct calls, `evade.go` the
   function value, the `exec.Cmd` literal and `.Run`, `new(exec.Cmd)`, a method value,
   `ForkExec`, `StartProcess`; `LookPath` clean; the owner `execx` clean).
-- Red, real tree: `syscall.Exec outside internal/execx` in the launcher hand-over (now `internal/teams/host`).
+- Red, real tree: `syscall.Exec outside internal/execx` in the launcher hand-over (later `internal/teams/host`, now in ccy's repository).
 - Green: `execLauncher` now hands over through `execx.Execer` (`launcherVia`, tested with the
   fake).
 - Not caught: raw `syscall.Syscall(SYS_EXECVE, ...)`, cgo, and a process started by code in a
@@ -269,7 +280,8 @@ is judged as the word it is given: `commandWord("=" + name)` is a session target
   is `kill-session`, a session command, so `=name` is the correct form.
 - Judged per function: the command words found in the function against the `-t` in the same
   argument list. Not caught: a target built elsewhere and passed in, and an argv assembled from a
-  variable. `scripts/test-ccy-tmux-targets.bash` runs the real forms against a real tmux.
+  variable. The real forms against a real tmux were run by `scripts/test-ccy-tmux-targets.bash`,
+  which moved to ccy's repository with `tmuxccy`'s callers (Plan 00270).
 
 ### project_tmux_command_word
 

@@ -25,8 +25,8 @@ protocol spec, [agent-bus-protocol.md](agent-bus-protocol.md).
 On a desktop built from this repository, `ccy-teams` is where you look after teams: it is
 to teams what `ccy-sessions` is to ccy sessions. It has no team logic of its own; what it
 shows and does comes from `agent-bus`, `agent-bus-install` and `ccy`, described below.
-It is a Go binary (`src-go/cmd/ccy-teams`), built from this checkout and installed by
-`play-claude-yolo.yml`, so a change to its source reaches the desktop on the next run of
+It is a Go binary from ccy's pinned release (its source lives in ccy's repository),
+installed by `play-claude-yolo.yml`, so a new pin reaches the desktop on the next run of
 that play. A No or a Stop you choose at one of its questions (create, lxc-add, remove,
 shutdown, restart, wind-down) changes nothing and exits 0, a choice and not a failure; Esc or
 Ctrl-C exits 130. A No at the end of a create started from `ccy --teams` goes back to its list
@@ -239,8 +239,8 @@ however it ended ("record kept"), with its conversation, so `ccy-sessions restor
 (see [ccy.md](ccy.md#sessions-survive-a-reboot)); with `--retire` it is removed instead, as
 End removes it ("record removed (retired)"). Either way each seat must then be free: a seat is
 released by its session's end, not by its record. The same close is `ccy --stop SESSION...`
-(which takes `--retire` too) and a session's **Close it** in `ccy-sessions`: one package,
-`src-go/internal/sessclose`. An LXC member whose container runs is
+(which takes `--retire` too) and a session's **Close it** in `ccy-sessions`: one package, in ccy's
+repository. An LXC member whose container runs is
 closed the same way in its session there, through `sudo lxc-attach` as its user: its
 compaction's end is read from its pane, and it is never stopped, nor its container or unit (one
 that does not end after `/exit` is left running and fails as "exit refused"; one still in a turn

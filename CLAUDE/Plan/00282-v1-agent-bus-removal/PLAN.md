@@ -88,7 +88,7 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
   - Acceptance: the script runs on a host with no v1 and on the host that held v1 data, and
     names any v1 unit active, any team applied, any v1 declaration.
 
-- [ ] 🔄 **Task 0.2** (queued in `meta-deploy.list`; the laptop has reported, v1 live): Queue the triage in `CLAUDE/Plan/meta-deploy.list` and have it run on every
+- [ ] 🔄 **Task 0.2** (queued in `meta-deploy.list`; the laptop reported v1 live on 3 Dec and again on 14 Dec, JOURNAL 2026-12-14 11:05 finding): Queue the triage in `CLAUDE/Plan/meta-deploy.list` and have it run on every
   host that ran v1. Record each host's verdict, anonymised, in `JOURNAL/`.
 
   - Acceptance: every host reports no v1 unit running and no v1 team declared or applied. A host
@@ -259,6 +259,12 @@ and run before anything is deleted (review section 6, item 3).
     acceptance) on a host that held v1.
   - Acceptance: run twice on a host that held v1, it removes every listed object and then changes
     nothing; `remove-v1-acceptance.bash` finds none of them; it refuses on a host with a v1 team.
+  - A team can be left half removed: `ccy-teams remove` declares the team absent and runs the
+    play, but does not declare the team's LXC members absent, so the play fails at its LXC join
+    step (a present member of a team not declared present) after it has already removed the team.
+    The host then holds the team's LXC member entries still present, their bundles, their sessions
+    and seat records. The removal play must find and clear these too, or refuse with what to do.
+    Logged as lts-agentic-ccy issue 190 (remove also has no non-interactive mode).
 - [ ] 🔄 **Task 1.4** (image half built; host libs wait on Phase 3): The ccy image drops the v1 kit: `Dockerfile` (`:27-28,86-91,566-576,586-588`),
   `tasks/claude-yolo-image.yml` (`:11,284-336,435-436,460`), `image-source-paths`, the git-hook
   image libs, `entrypoint.sh`'s `PINGBUS_*` guard, `internal/ccystart`'s v1 branch and its parity
@@ -590,6 +596,22 @@ In the sweep's order (Part D 5), each step one commit with QA green:
   for its v2 half). In the same commit remove their rows from `qa-gates.tsv`, `qa-routing.tsv`,
   `go-binary-suites.tsv`, `bash-limits.allowlist`, `qa/deployeddrift/run.go`,
   `vars/version-pins.yml`, and regenerate the `qa/all` and `qa/changed` testdata.
+  - `play-agent-bus.yml` left with Plan 00270's deletion work (the commit that records this
+    line), with its `qa/deployeddrift` pairs, the tests that named it and the comments that
+    pointed at it. Nothing in the repository ran it standalone (no `meta-deploy.list` entry;
+    `playbook-main.yml` stopped importing it at Task 1.1). `ccy-teams`' frozen tree still names
+    it (`internal/teams/ops`, `config`); it goes with that tree.
+  - Still to do here: `agent-bus-install`, the `agent-bus-*` units, the sudoers template and
+    `test-agent-bus-install.bash` stay until Task 4.2, because `helpers/agent_bus/declare.py`
+    hashes the installer from the checkout for the status `ccy-teams` shows; then `agent-bus`,
+    the v1 kit, `play-agent-bus-element.yml`, the `test-ccy-agent-bus.bash` rename and the
+    remaining rows above.
+  - Issue #639: until a play's file is deleted, `run.bash --changed` (meta-deploy's
+    `changed-plays`) still runs it by path on a host whose ledger records it, though
+    `playbook-main.yml` no longer imports it. On F44 this hits both v1 plays: on a host where the
+    checkout was well behind, a changed-plays run at F44 named both plays, so that host's v1 plays
+    were skipped by running the needed plays one by one. Deleting the plays here ends this
+    instance; the class (a play main dropped is still run from the ledger) stays with #639.
 - [ ] ⬜ **Task 4.4**: Docs and examples last: move the v2 text of `docs/agent-bus.md`,
   `docs/agent-bus-lxc-members.md` and `docs/agent-bus-cross-network.md` into `docs/teamchat*.md`
   and delete the rest with `docs/agent-bus-protocol.md`; `docs/ccy.md`, `docs/playbooks.md`,
@@ -602,6 +624,22 @@ In the sweep's order (Part D 5), each step one commit with QA green:
   tripwire.
 - [ ] ⬜ **Task 4.6**: Re-scope or close the plans the sweep lists (Part E 2, "Other active plans")
   and close Plan 00209's moot tasks (Part E 3) with a pointer here.
+  - Host acceptance legs retired with Plan 00270 Unit T, which deleted the ccy-teams trees they
+    read (`internal/teams/hot/hot.go`'s `sessionTag`, `internal/teams/membership`'s directories).
+    The pinned ccy release (v0.1.30) exposes neither value: no info or help output, no command
+    names them, and its tarball holds them only as literals inside bash library code. Every
+    retired leg drove v1 (`agent-bus-install`, `agent-bus`, `pingbus`). Coverage dropped:
+    - Plan 00194 `acceptance.bash` host run (G1-G4, C1: the goodbye and disconnected posts of
+      a ccy session ended by Ctrl-C, `podman stop` or a closed tmux window) and
+      `delivery-acceptance.bash` host run (H1-H6, 2.0d, 2.0f, E16, C1: live delivery into an
+      idle ccy session), plus the fake mode's set-up rehearsal leg. Both refuse without
+      `--fake` (64); the fake verdict legs still run. The `gb_`/`dl_` host-leg functions their
+      includes still hold go with Plan 00194's v1 files under this task.
+    - Plan 00161 `acceptance.bash` slice M2 (U20, M2.0-M2.11: ccy sessions seated with
+      `--teams` on a v1 team). M1 and U23 still run; `_acceptance-u20.inc.bash` is unsourced.
+    - Plan 00203 `acceptance.bash` whole host run (M1, M2, M3, M4, M6, R1-R9: the v1 bus kit
+      in ccy sessions, the seat keeper, hot add and remove, role and move, cc sessions,
+      server-side robustness). It refuses (64); the milestone includes are unsourced.
 
 ### Phase 5: Verification
 

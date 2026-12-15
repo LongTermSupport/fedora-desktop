@@ -17,6 +17,50 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.9 — container 2.84.720
+
+- **The frozen ccy trees leave this checkout** (Plan 00270 Task 4.4, Unit T): `ccy-teams`,
+  `ccy-sessions`, the launcher's Go front and `ccy-token-usable`, with the packages only they
+  built from. Hosts already install all four from the pinned lts-agentic-ccy release. The
+  `go mod tidy` that follows drops the Charm TUI modules nothing imports now, and `src-go`'s
+  module files are inputs of the image's builder stage, so this is an image bump; the
+  `ccy-start-claude` it builds imports none of what was removed.
+- **The CCY version gate no longer judges Go.** Its Go-front cases matched only the trees
+  deleted here; it judges the launcher, its libraries and the one-key agent.
+
+## 3.125.8 — container 2.84.719
+
+- **teamchat v0.1.21** (Plan 00270), from v0.1.20 for the binaries and the member kit, and from
+  v0.1.14 for the library src-go builds on. The tag is GitHub-verified, `sha256sums.txt` has a
+  valid signature against the `release-signers` file of the tagged commit, and the four binaries
+  match its sums; `teamchat_source_digest` is the tagged commit's tree. The ccy image builds
+  `ccy-start-claude` from src-go and takes the member kit from this pin, so this is an image
+  change. go-kit stays at v0.4.3, which this library version already accepts.
+
+## 3.125.7 — container 2.84.718
+
+- **src-go builds on lts-agentic-go-kit v0.4.3** (Plan 00270), from v0.4.0. The release's
+  `sha256sums.txt` signature (against the `release-signers` file of the tagged commit), its
+  signed tag and its tarball's sum were checked. The ccy image builds `ccy-start-claude` from
+  src-go, so this is an image change. v0.4.2's `unitsandbox.Check` compares paths in one cleaned
+  form and may report findings it missed before; this repository's `checkoutguards` test, its
+  one caller, passes. v0.4.1 and v0.4.3 change no exported identifier.
+
+## 3.125.6 — container 2.84.717
+
+- **ccy v0.1.30** (Plan 00270), from v0.1.26: the release the hosts install
+  (`ccy-release.pin`). The tag is a GitHub-verified signed tag on the commit `ccy_source_commit`
+  names, `sha256sums.txt` has a valid signature against the `release-signers` file of that
+  commit, and the tarball matches its sum; the 22 binaries are checked against their pinned
+  sums by the play at install. `ccy_image_go` moves to 1.27.5 (the tarball's `ARG GO_VERSION`).
+  `ccy_libs` (29 files) and `ccy_lib_commands` are unchanged. The one new release asset,
+  `ccy-pin-host-keys`, is built into the image, so no play installs it. The host image is
+  staged from the release tarball, whose container version is 2.84.726; the 3.125.6 and
+  2.84.717 here are the counters of the frozen in-tree copy, which the play no longer reads.
+  The release carries: a rejected token is no longer held out of use for hours, the container
+  start pins GitHub's host keys from a Go helper, a restore counts a session started only once
+  its launch is seen alive, and a bare `--resume` on a host seat is refused.
+
 ## 3.125.5 — container 2.84.716
 
 - **teamchat v0.1.20** (Plan 00270). The image's member kit (`teamchat-release.pin`) moves from

@@ -14,19 +14,16 @@ import (
 )
 
 // seatTextTrees are the trees whose text a person reads at a launch, a chooser, a restore or a
-// repair: ccy-teams, ccy-sessions and the launch, and teamchat-admin's operator text with the one
-// text of a seat's renewal that its fixes name.
+// repair: the session registry, and teamchat-admin's operator text with the one text of a seat's
+// renewal that its fixes name. ccy-teams, ccy-sessions and the launch are lts-agentic-ccy's.
 var seatTextTrees = []string{
-	"internal/teams", "internal/sessions", "internal/conversation", "internal/ccylaunch",
-	"internal/registry", "cmd/ccy-teams", "cmd/ccy-sessions",
+	"internal/registry",
 	"internal/teamchat/admin", "internal/teamchat/reissue", "cmd/teamchat-admin",
 	"internal/teamchat/carry", "internal/teamchat/restore",
 }
 
 // seatTextAllowances are the functions project_seat_number_text does not judge.
-var seatTextAllowances = []allowance{
-	{pkg: "internal/teams/shutdown", fn: "v2Label", reason: "names an LXC seat that has no handle yet in the not-reached line of a shutdown, for diagnosis; it is never a choice's row"},
-}
+var seatTextAllowances = []allowance{}
 
 // seatValue stands, in a string's template, for a value the program fills in.
 const seatValue = seattext.Value
@@ -43,8 +40,7 @@ const seatTextFix = " (project_seat_number_text): " + seattext.Fix
 // SeatNumberText keeps a seat number out of the text a person is told to type or pick from.
 var SeatNumberText = &analysis.Analyzer{
 	Name: "project_seat_number_text",
-	Doc: `project_seat_number_text flags, in internal/teams, internal/sessions, internal/conversation,
-internal/ccylaunch, internal/registry, cmd/ccy-teams and cmd/ccy-sessions, and teamchat-admin's
+	Doc: `project_seat_number_text flags, in internal/registry, and teamchat-admin's
 internal/teamchat/admin, internal/teamchat/reissue, cmd/teamchat-admin and its backup and restore
 engines internal/teamchat/carry and internal/teamchat/restore, and below, outside test
 files, a string (a literal, a concatenation, or a printf format with its arguments) that has a

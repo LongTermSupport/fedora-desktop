@@ -1375,7 +1375,7 @@ func TestAV2EditRunsTheKeepsOffV1Gate(t *testing.T) {
 		t.Errorf("a deleted v2 file: %v", keys(p))
 	}
 	for _, f := range []string{
-		"src-go/internal/teams/board/board.go", "playbooks/imports/play-agent-bus.yml",
+		"src-go/internal/teams/board/board.go", "playbooks/imports/play-agent-bus-v1-removal.yml",
 		"playbooks/imports/optional/common/play-agent-bus-element.yml",
 	} {
 		w := newWorld(t)

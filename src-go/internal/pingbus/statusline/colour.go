@@ -37,9 +37,6 @@ var palette = [paletteSize][2]string{
 	{"mint", "#99f6e4"},
 }
 
-// darkBackgrounds is colours.DARK_BACKGROUNDS, the references of C2's contrast test.
-var darkBackgrounds = []string{"#000000", "#1e1e1e", "#242424", "#282c34", "#2e3440"}
-
 var storedColourPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 
 // fnv1a32 is 32-bit FNV-1a of data (C5).

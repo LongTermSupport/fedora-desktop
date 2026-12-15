@@ -79,6 +79,9 @@ type Entry struct {
 	Status    string              `json:"status"`
 	SinceMS   int64               `json:"since_ms"`
 	Why       string              `json:"why"` // status.OneLine, or "" (always for joined)
+	// FreshIfNoConversation is the seat's declared leave to start without a conversation to resume
+	// (Plan 00013 D4); the start path reads it here, and the key is written only when true.
+	FreshIfNoConversation bool `json:"fresh_if_no_conversation,omitempty"`
 }
 
 func (e Entry) at(c paths.ContainerName, checkout string, seat int) bool {

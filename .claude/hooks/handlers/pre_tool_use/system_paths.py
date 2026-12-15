@@ -201,11 +201,11 @@ class SystemPathsHandler(PreToolUseHandlerBase):
     ]
 
     # Deployed files whose source is not the files/ mirror of their path
-    # (play-claude-yolo.yml installs the bash launcher as claude-yolo.bash and builds
-    # the Go front as claude-yolo).
+    # (play-claude-yolo.yml installs the bash launcher as claude-yolo.bash, and the Go
+    # front as claude-yolo from the pinned lts-agentic-ccy release).
     INSTALLED_UNDER_ANOTHER_NAME: ClassVar[dict[str, str]] = {
         "/var/local/claude-yolo/claude-yolo.bash": "files/var/local/claude-yolo/claude-yolo",
-        "/var/local/claude-yolo/claude-yolo": "src-go/cmd/claude-yolo and src-go/internal/ccylaunch (the Go front)",
+        "/var/local/claude-yolo/claude-yolo": "lts-agentic-ccy (the Go front ships from its release; move the pin in files/usr/local/share/ccy/ccy-release.pin)",
     }
 
     def __init__(self) -> None:

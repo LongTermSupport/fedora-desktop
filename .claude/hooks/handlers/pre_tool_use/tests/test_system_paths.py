@@ -491,11 +491,12 @@ class TestSystemPathsHandler:
         assert "Edit the project file in: files/var/local/claude-yolo/claude-yolo\n" in result.reason
 
     def test_handle_maps_deployed_go_front_to_its_source(self, handler):
-        """/var/local/claude-yolo/claude-yolo is the Go front, built from src-go."""
+        """/var/local/claude-yolo/claude-yolo is the Go front, from the pinned lts-agentic-ccy release."""
         result = handler.handle(
             {"tool_name": "Write", "tool_input": {"file_path": "/var/local/claude-yolo/claude-yolo"}}
         )
-        assert "Edit the project file in: src-go/cmd/claude-yolo" in result.reason
+        assert "Edit the project file in: lts-agentic-ccy" in result.reason
+        assert "src-go/cmd/claude-yolo" not in result.reason
         assert "Edit the project file in: files/var/local/claude-yolo/claude-yolo\n" not in result.reason
 
     def test_handle_maps_usr_local_to_files_usr_local(self, handler):

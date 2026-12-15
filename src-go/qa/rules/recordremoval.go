@@ -20,12 +20,9 @@ const recordRemovedFix = "session record removed outside the seams that end a se
 // recordRemovers are the declarations outside internal/registry that may remove a session record
 // (project_record_removed_off_end): each ends a session for good, on a person's word or because
 // its launcher returned. fn is "func" or "Type.method"; a closure is judged by its declaration.
-var recordRemovers = []allowance{
-	{pkg: "internal/sessions", fn: "App.confirmEnd", reason: "End (Ctrl-X): the session is killed and ended for good, on a person's yes"},
-	{pkg: "internal/sessions", fn: "App.forget", reason: "ccy-sessions forget: a person removes a record by name, refused for a live session"},
-	{pkg: "internal/teams", fn: "newLaunch", reason: "bus-disconnected's end of a session whose launcher returned with a status: the trampoline's twin, which removes the record of a run that is over"},
-	{pkg: "internal/sessclose", fn: "Closer.retire", reason: "a close asked to retire the session (Target.Retire): End's removal, said in the close's note"},
-}
+// Empty: the seams that ended a session for good (ccy-sessions' End and forget, the bus's end of a
+// returned launcher, a retiring close) are lts-agentic-ccy's now.
+var recordRemovers = []allowance{}
 
 // RecordRemovedOffEnd holds the removal of a session record to the seams that end a session for
 // good.

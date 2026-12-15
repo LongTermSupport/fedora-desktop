@@ -1,6 +1,7 @@
 package fsx
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -59,19 +60,21 @@ func openIn(root *os.Root, name string, flag int, wanted string, want func(fs.Fi
 	return f, nil
 }
 
+// typeNames is what a refusal calls each file type; a block device has ModeDevice alone and a
+// character device has ModeCharDevice with it.
+var typeNames = map[fs.FileMode]string{
+	0:                                 "regular file",
+	fs.ModeSymlink:                    "link",
+	fs.ModeNamedPipe:                  "FIFO",
+	fs.ModeDir:                        "directory",
+	fs.ModeSocket:                     "socket",
+	fs.ModeDevice:                     "device",
+	fs.ModeDevice | fs.ModeCharDevice: "device",
+}
+
 // typeName is what a refusal calls a file's type.
 func typeName(m fs.FileMode) string {
-	switch {
-	case m&fs.ModeSymlink != 0:
-		return "link"
-	case m&fs.ModeNamedPipe != 0:
-		return "FIFO"
-	case m.IsDir():
-		return "directory"
-	case m.IsRegular():
-		return "regular file"
-	}
-	return "special file (" + m.Type().String() + ")"
+	return cmp.Or(typeNames[m.Type()], "special file ("+m.Type().String()+")")
 }
 
 // ErrTooLarge is a read refused because there was more than its bound.

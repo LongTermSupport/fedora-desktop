@@ -164,26 +164,6 @@ type Waiter struct {
 	Sleep func(ctx context.Context, d time.Duration) error
 }
 
-// New is the Waiter of this process, for its own user.
-func New(getenv func(string) string) *Waiter {
-	uid := os.Getuid()
-	return &Waiter{
-		RuntimeDir: RuntimeDir(getenv, uid), UID: uid, GID: os.Getgid(), PID: os.Getpid(),
-		Now: time.Now, Sleep: sleep,
-	}
-}
-
-func sleep(ctx context.Context, d time.Duration) error {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
-	}
-}
-
 // Lock is the held lock.
 type Lock struct{ f *os.File }
 

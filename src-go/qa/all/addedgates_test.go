@@ -18,7 +18,6 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"meta-deploy-queue", "Plan 00192, meta-deploy.list: the queue suite gets its own row instead of running inside the planlib suite"},
 	{"hidden-bindings", "Plan 00203, Defence Before Fix: project_hidden_bindings outside Go (shell fzf and Python Textual)"},
 	{"nested-scratch", "Defence Before Fix: tool scratch under a nested untracked/ directory, and files over 5 MiB, never tracked"},
-	{"ccy-container-name", "Plan 00203, the container name race: ccy's name claim (ccy-teams internal claim-container-name) gets its own suite"},
 	{"go-deps", "Plan 00204 D2: src-go may have dependencies, vendored, pinned and allowlisted, and this gate holds them to that"},
 	{"go-vuln", "Plan 00204 D2: govulncheck over src-go's vendored dependencies"},
 	{"teamchat-keeps-off-v1", "Plan 00209 D 4.1: v2 of the agent-team bus touches nothing v1 uses, and no v2 file names v1"},
@@ -32,8 +31,6 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"run-bash-upgrade-first", "Plan 00229 Task 2.2: run.bash upgrades every package before any Ansible process starts, and its own suite proves it"},
 	{"run-bash-git-ref", "issue #225, Defence Before Fix: run.bash obtains the checkout only through fd_checkout, which honours RUN_BASH_GIT_REF on every path, and its own suite proves it"},
 	{"ccy-token-handoff", "Plan 00191 Task 4.4b: an exported GH_TOKEN handed to the launcher ccy re-runs inside tmux, by a private file, and its own suite proves it"},
-	{"ccy-image-build-lock", "Plan 00216: one ccy image build at a time, raced for real against a fake podman, and ccy --build-lock"},
-	{"ccy-network-version-probes", "Plan 00191 Task 4.10: ccy's network check and Claude Code version probes say what failed, through the real Go front"},
 	{"plan-coherence", "Plan 00069: no PLAN.md task list holds a ticked task with an open child or an open box saying DEFERRED"},
 	{"plan-tests", "the active plan folders' own Python tests, which the helper-tests gate never read, each folder run from itself"},
 	{"lxc-attach-file-stream", "Plan 00211, Defence Before Fix: no command reaching lxc-attach has a standard stream on a file, which lxc-attach hands to root"},
@@ -61,7 +58,6 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"podman-store-probe-race", "issue #152: the rootless store ownership probe prints nothing for a file a container deletes during the walk, raced for real"},
 	{"github-poll-too-often", "Defence Before Fix: no script or recipe polls GitHub more often than once a minute, which spent the shared API limit"},
 	{"raw-prune-tests", "raw-prune deletes files and had no suite; the #295 sweep found it deleting a RAW whose JPG sat in a folder find could not read"},
-	{"ccy-allowed-hostnames", "issue #293, Defence Before Fix: an unreadable allowed-hostnames rule file stops the launch instead of looping over nothing, and its own suite proves it"},
 	{"ccy-merge-commits", "issue #311: CI judges every merge commit of a run by the pre-commit ccy version gates, and its own suite proves it"},
 	{"ccy-version-bump", "issue #428: qa-changed judges the change from its base by the pre-commit ccy version gates, and its own suite proves it"},
 	{"gitleaks", "issue #329: CI's gitleaks secret scan, run before the push over a copy of what a commit would carry"},
@@ -70,6 +66,8 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"kickstart-sudo", "Q15: the kickstart's first-boot sudo lasts for first boot only, and passwordless sudo is the host's declared choice, set by the last play"},
 	{"ccy-launch-args-capture", "issue #322: cc and ccy_tmux_insulate keep every argument their builders print, an empty last one included, and a failing builder still stops the launch"},
 	{"ccy-token-failover-play", "Plan 00280 Task 1.2: the play installs the release's failover command with its timer, and retires the old names only behind a switch that defaults off"},
+	{"shutdown-with-update", "Plan 00270 Task 4.4: shutdown-with-update's cases, which lived in the retired ccy-sessions-reboot suite, under fakes with a recording ccy-sessions stand-in"},
+	{"ccy-restore-unlock-wiring", "Plan 00270 Task 4.4: the play's restore unlock-file wiring, which lived in the retired ccy-restore-askpass suite"},
 }
 
 func isAddedAfterPort(name string) bool {
@@ -112,6 +110,71 @@ func withoutAddedGates(stdout string) string {
 // are what the bash printed over the table it had, so the replay puts each row back where it
 // stood (before the row named by before, in list order) and answers it as the capture did.
 var retiredAfterPort = []struct{ row, before, reason string }{
+	// The ccy suites below drove code deleted with its trees (Plan 00270 Task 4.4).
+	{
+		"gate\tccy-token-mode\tscripts/test-ccy-token-mode.bash\tccy token-mode unit tests failed\tcount",
+		"ccy-token-usage-output", ccyCovers,
+	},
+	{
+		"gate\tccy-token-usage-command\tscripts/test-ccy-token-usage-command.bash\tccy --token-usage tests failed\tcount",
+		"ccy-token-import-cleanup", ccyCovers,
+	},
+	{
+		"gate\tccy-container-menus\tscripts/test-ccy-container-menus.bash\tccy container menu tests failed\tcount",
+		"ccy-flag-check", ccyCovers,
+	},
+	{
+		"gate\tccy-restart-request\tscripts/test-ccy-restart-request.bash\tccy restart-request unit tests failed\tcount",
+		"ccy-container-version-hook", ccyCovers,
+	},
+	{
+		"gate\tccy-teams\tscripts/test-ccy-teams.bash\tccy --teams launcher tests failed\tcount",
+		"wsi-stop-grace", ccyCovers,
+	},
+	{
+		"gate\tcc-teams\tscripts/test-cc-teams.bash\tcc --teams library tests failed\tcount",
+		"wsi-stop-grace", ccyCovers,
+	},
+	{
+		"gate\tccy-gitignore-safety\tscripts/test-ccy-gitignore-safety.bash\tccy .gitignore guard tests failed\tcount",
+		"wsi-stop-grace", ccyCovers,
+	},
+	{
+		"gate\tccy-env-local-dist\tscripts/test-ccy-env-local-dist.bash\tccy ccy.env.local.dist tests failed\tcount",
+		"wsi-stop-grace", ccyCovers,
+	},
+	{
+		"gate\tccy-lifecycle\tscripts/test-ccy-lifecycle.bash\tccy session-lifecycle unit tests failed\tcount",
+		"wsi-stop-grace", ccyCovers,
+	},
+	{
+		"gate\tccy-network-disconnect\tscripts/test-ccy-network-disconnect.bash\tccy --disconnect unit tests failed\tcount",
+		"ccy-info-flags", ccyCovers,
+	},
+	{
+		"gate\tccy-compose-restore\tscripts/test-ccy-compose-restore.bash\tccy compose-question / unanswerable-prompt unit tests failed\tcount",
+		"ccy-token-handoff", ccyCovers,
+	},
+	{
+		"gate\tccy-sessions-reboot\tscripts/test-ccy-sessions-reboot.bash\tccy-sessions reboot/notify/restore unit tests failed\tcount",
+		"ccy-token-handoff", ccyCovers + "; its shutdown-with-update cases are the shutdown-with-update gate",
+	},
+	{
+		"gate\tccy-sessions-take-over\tscripts/test-ccy-sessions-take-over.bash\tccy-sessions take-over unit tests failed\tcount",
+		"ccy-token-handoff", ccyCovers,
+	},
+	{
+		"gate\tccy-tmux-targets\tscripts/test-ccy-tmux-targets.bash\tccy tmux exact-target tests failed\tcount",
+		"ccy-token-handoff", ccyCovers,
+	},
+	{
+		"gate\tccy-teams-command\tscripts/test-ccy-teams-command.bash\tccy-teams command unit tests failed\tcount",
+		"ccy-token-handoff", ccyCovers + "; its sudoers case is in the agent-bus-install suite",
+	},
+	{
+		"gate\tccy-restore-askpass\tscripts/test-ccy-restore-askpass.bash\tccy restore-askpass unit tests failed\tcount",
+		"ccy-token-handoff", ccyCovers + "; its play wiring cases are the ccy-restore-unlock-wiring gate",
+	},
 	{
 		"gate\tvmtest-host-only-gate\tscripts/test-vmtest-host-only-gate.bash\tvmtest host-only gate unit tests failed\tcount",
 		"vmtest-kernel-selection", "Plan 00192, vmtest port: the bash vmtest is gone; internal/vmtest TestE30* is the gate",
@@ -129,6 +192,9 @@ var retiredAfterPort = []struct{ row, before, reason string }{
 		"vmtest-prepare-record", "Plan 00192, vmtest port: internal/vmtest TestE55* to TestE60* replace it",
 	},
 }
+
+// ccyCovers is why a ccy suite left with the frozen trees it drove.
+const ccyCovers = "Plan 00270 Task 4.4: the trees it drove are lts-agentic-ccy's, which covers or has ported every case (its Plan 00015)"
 
 // replacedAfterPort are the gate rows the table has changed since the bash was recorded: the same
 // gate, in the same place, run by another command. The goldens are what the bash printed over the

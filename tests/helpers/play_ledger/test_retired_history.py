@@ -56,6 +56,9 @@ DELETED_WITHOUT_SUCCESSOR = frozenset(
         "playbooks/imports/optional/play-wireguard.yml",
         "playbooks/imports/optional/untested/play-bluetooth-headphones-fix.yml",
         "playbooks/imports/optional/untested/play-hd-audio.yml",
+        # The v1 agent bus's deploy route, retired by Plan 00282 (commit 2d8dd9567): v2's
+        # teamchat plays replace v1 rather than absorb its tasks.
+        "playbooks/imports/play-agent-bus.yml",
         "playbooks/imports/play-claude-state-hygiene.yml",
         "playbooks/imports/play-docker.yml",
         "playbooks/imports/play-lxc-docker-iptables.yml",

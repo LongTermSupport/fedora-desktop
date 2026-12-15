@@ -13,13 +13,18 @@ import (
 )
 
 // shippedTree is a repository root that ships ccy-token-usable as a Go command, tool-x as a
-// file of files/home/.local/bin, and the Go command's installed name _ccy-token-usable (and an
-// image command, which no machine PATH holds) in the class table.
+// file of files/home/.local/bin, the Go command's installed name _ccy-token-usable (and an
+// image command, which no machine PATH holds) in the class table, and ccy-sessions and
+// _ccy-network-policy from the pinned ccy release (one command, two architectures, the
+// tarball, and the name the libs call it by).
 func shippedTree(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	for path, body := range map[string]string{
 		"scripts/go-binary-suites.tsv": "# command\tsuites\n\nccy-token-usable\tqa-go\n",
+		ccyReleasePin: "# the release\nccy_version: v0.1.0\nccy_sha256:\n" +
+			"  ccy-sessions-linux-amd64: aa\n  ccy-sessions-linux-arm64: bb\n  ccy-0.1.0.tar.gz: cc\n" +
+			"ccy_lib_commands:\n  ccy-network-policy: _ccy-network-policy\n",
 		"files/home/.local/bin/tool-x": "#!/usr/bin/bash\n",
 		commandclass.TablePath: "~/.local/bin/_ccy-token-usable\tMACHINE\tccy\t-\t-\n" +
 			"image:/usr/local/bin/_ccy-start-claude\tMACHINE\tccy\t-\t-\n" +
@@ -79,18 +84,22 @@ func TestShippedCommandsAreTheGoCommandsAndTheUserBinFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(names, []string{"ccy-token-usable", "tool-x", "_ccy-token-usable"}) {
-		t.Fatalf("got %v", names)
+	want := []string{"ccy-token-usable", "tool-x", "_ccy-token-usable", "ccy-sessions", "_ccy-network-policy"}
+	if !slices.Equal(names, want) {
+		t.Fatalf("got %v, want %v", names, want)
 	}
 }
 
+// The commands that once reached a suite from a machine's PATH: ccy's (claude-yolo, ccy-sessions,
+// ccy-token-usable), which the plays install from the pinned ccy release now that their source
+// left this repository, and the repository's own machine helpers (_ccy-token-usable, _wsi-setting).
 func TestShippedCommandsOfTheRealTreeHoldTheLeakedOnes(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	names, err := ShippedCommands(root, scriptsOf(root))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"ccy-token-usable", "_ccy-token-usable", "claude-yolo", "ccy-sessions", "_wsi-setting"} {
+	for _, want := range []string{"ccy-token-usable", "_ccy-token-usable", "claude-yolo", "ccy-sessions", "ccy-teams", "_wsi-setting"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("the real tree's shipped commands lack %s: %v", want, names)
 		}
@@ -121,6 +130,27 @@ func TestShippedCommandsRefusesATreeItCannotRead(t *testing.T) {
 	}
 	if _, err := ShippedCommands(root, scriptsOf(root)); err == nil {
 		t.Fatal("a tree without the class table must be refused")
+	}
+	root = shippedTree(t)
+	if err := os.Remove(filepath.Join(root, ccyReleasePin)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ShippedCommands(root, scriptsOf(root)); err == nil {
+		t.Fatal("a tree without the ccy release pin must be refused")
+	}
+	for _, pin := range []string{
+		"ccy_version: v0.1.0\n",                                   // no release command
+		"ccy_sha256:\n  ccy-sessions-darwin: aa\n",                // an asset that is neither a command nor the tarball
+		"ccy_sha256: [\n",                                         // not YAML
+		"ccy_sha256:\n  ccy-sessions-linux-amd64: aa\nextra: 1\n", // a key the reader does not know
+	} {
+		root = shippedTree(t)
+		if err := os.WriteFile(filepath.Join(root, ccyReleasePin), []byte(pin), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ShippedCommands(root, scriptsOf(root)); err == nil {
+			t.Fatalf("the pin %q must be refused", pin)
+		}
 	}
 }
 

@@ -128,7 +128,11 @@ func walkedAlready(common, walked string) (bool, error) {
 // directory or a regular file (a link to another repository's refs or objects, a FIFO git
 // would wait on), any of redirectFiles, and a directory past gitDirMaxEntries or
 // gitDirMaxDepth. A dir that does not exist passes: git refuses it itself.
-func linkFreeGitDir(dir string) error {
+func linkFreeGitDir(dir string) error { return linkFreeGitDirUpTo(dir, gitDirMaxEntries) }
+
+// linkFreeGitDirUpTo is linkFreeGitDir with the most entries it walks given, so a test can hold the
+// bound without writing half a million files.
+func linkFreeGitDirUpTo(dir string, maxEntries int) error {
 	refuse := func(why string, args ...any) error {
 		return fmt.Errorf("%w: the git directory %s %s; the host's git will not run there (a container that mounts the checkout can write it)",
 			ErrRepositoryRedirect, dir, fmt.Sprintf(why, args...))
@@ -147,8 +151,8 @@ func linkFreeGitDir(dir string) error {
 		}
 		entries++
 		switch {
-		case entries > gitDirMaxEntries:
-			return refuse("holds over %d entries (run git gc there)", gitDirMaxEntries)
+		case entries > maxEntries:
+			return refuse("holds over %d entries (run git gc there)", maxEntries)
 		case rel != "." && strings.Count(rel, string(filepath.Separator)) >= gitDirMaxDepth:
 			return refuse("is deeper than %d levels at %s", gitDirMaxDepth, rel)
 		case !d.IsDir() && !d.Type().IsRegular():
