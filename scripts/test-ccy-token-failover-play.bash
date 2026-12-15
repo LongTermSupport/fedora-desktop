@@ -255,6 +255,17 @@ tmux_expression_gives_the_right_answers() { # runs the play's own condition thro
     done
 }
 
+failover_timer_is_off_unless_declared() { # ccy's failover moves a session without compacting first, so no host gets the timer by default
+    ! grep -q 'ccy_token_failover | default(true)' "${1:-$PLAY}" &&
+        grep -q 'ccy_token_failover | default(false) | bool' "${1:-$PLAY}"
+}
+
+failover_default_turned_on() { # a copy of the play whose failover switch defaults to on
+    local out="$WORK/mutant-failover-on.yml"
+    awk '{ gsub(/ccy_token_failover \| default\(false\)/, "ccy_token_failover | default(true)"); print }' "$1" >"$out"
+    echo "$out"
+}
+
 swapped_notice_task_names() { # a copy of the play with the probe and the assert exchanging names
     local out="$WORK/mutant-swap.yml"
     awk -v p="$T_NOTICE_PROBE" -v a="$T_NOTICE_ASSERT" '
@@ -341,6 +352,8 @@ check "the interval refusal holds whether or not the timer is declared" interval
 check "the tmux assert reaches its message on odd probe output" tmux_assert_survives_odd_probes
 check "the tmux assert is skipped in check mode where tmux is not installed yet" tmux_assert_is_skipped_in_check_mode_without_tmux
 check "the tmux condition, run through ansible, passes 3.3a and 3.10 and refuses 3.1 and a build with no number" tmux_expression_gives_the_right_answers
+check "the failover timer is off unless ccy_token_failover is declared" failover_timer_is_off_unless_declared
+check "that default is held: a play defaulting it on fails" fails_on_mutant failover_timer_is_off_unless_declared "$(failover_default_turned_on "$PLAY")"
 check "the tmux condition is held: a major-only regex fails the run" fails_on_mutant tmux_expression_gives_the_right_answers "$(major_only_tmux_regex "$PLAY")"
 check "the play probes the tmux version" tmux_version_is_probed
 check "the play asserts tmux 3.2 or newer with a message" tmux_version_is_asserted

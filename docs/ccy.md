@@ -1144,6 +1144,11 @@ the units' text, so the play deploys no copy. Two `host_vars` switches:
 | `ccy_token_failover`            | off     | `true` enables and starts the timer; off stops and removes it                    |
 | `ccy_token_failover_retire_old` | off     | `true` stops and removes the old failover script and units from earlier installs |
 
+Do not declare `ccy_token_failover: true` on any host until a pinned ccy release moves a session
+only after compacting it (lts-agentic-ccy#196): the release's failover moves one without. Its
+`ccy-sessions restore` also enables the timer itself on a host that has token lists, so the play's
+off state holds only until the next restore; that is for ccy to gate, not this play.
+
 `ccy_token_failover_interval` is gone: the play refuses a host that still declares it, whether or
 not `ccy_token_failover` is set, since the release's timer would ignore it. Remove it from
 `host_vars`.
