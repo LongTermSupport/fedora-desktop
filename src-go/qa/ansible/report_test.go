@@ -23,7 +23,7 @@ func TestSummaryFailCountsEachList(t *testing.T) {
 	}
 	got := f.Summary("/tmp/x.json")
 	want := []string{
-		"✗ ansible: 11 violation(s) — 1 fail-fast, 2 hygiene, 1 self-ref var, 1 scope/guard, 0 audience, 2 deprecated fact var, 1 guessed uid, 1 regex backref, 1 regex escape, 1 root umask, 0 play ux, 0 sudoers rule",
+		"✗ ansible: 11 violation(s) — 1 fail-fast, 2 hygiene, 1 self-ref var, 1 scope, 0 audience, 2 deprecated fact var, 1 guessed uid in a runtime path, 1 regex-backref-escape, 1 regex-class-escape, 1 root-umask, 0 play-ux, 0 sudoers-rule",
 		"  Hygiene fixer: ./scripts/make-playbooks-executable.bash",
 		"  Details: jq '.failures[]' /tmp/x.json",
 	}

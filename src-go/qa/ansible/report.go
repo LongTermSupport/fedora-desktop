@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 )
 
 // Findings is what a scan found: the stdout lines of the violations in the order they were found,
@@ -42,11 +44,29 @@ func (f Findings) Summary(reportPath string) []string {
 			"(scoped to playbooks/ tasks/ vars/ environment/ roles/ — qa-ansible-syntax counts repo-wide and will be higher)",
 			len(checkCatalogue), checkIDs(), f.Playbooks)}
 	}
+	counts := []struct {
+		id string
+		n  int
+	}{
+		{ruleFailFast, len(f.FailFast)},
+		{ruleHygiene, len(f.Hygiene)},
+		{ruleSelfRef, len(f.SelfRef)},
+		{ruleScope, len(f.Scope)},
+		{ruleAudience, len(f.Audience)},
+		{ruleFactVar, len(f.FactVars)},
+		{ruleGuessedUID, len(f.GuessedUID)},
+		{ruleRegexBackref, len(f.RegexBackref)},
+		{ruleRegexEscape, len(f.RegexEscape)},
+		{ruleRootUmask, len(f.RootUmask)},
+		{groupPlayUX, len(f.PlayUX)},
+		{ruleSudoers, len(f.Sudoers)},
+	}
+	parts := make([]string, 0, len(counts))
+	for _, c := range counts {
+		parts = append(parts, strconv.Itoa(c.n)+" "+c.id)
+	}
 	return []string{
-		fmt.Sprintf("✗ ansible: %d violation(s) — %d fail-fast, %d hygiene, %d self-ref var, %d scope/guard, %d audience, %d deprecated fact var, "+
-			"%d guessed uid, %d regex backref, %d regex escape, %d root umask, %d play ux, %d sudoers rule",
-			f.Errors(), len(f.FailFast), len(f.Hygiene), len(f.SelfRef), len(f.Scope), len(f.Audience), len(f.FactVars), len(f.GuessedUID),
-			len(f.RegexBackref), len(f.RegexEscape), len(f.RootUmask), len(f.PlayUX), len(f.Sudoers)),
+		fmt.Sprintf("✗ ansible: %d violation(s) — %s", f.Errors(), strings.Join(parts, ", ")),
 		"  Hygiene fixer: ./scripts/make-playbooks-executable.bash",
 		"  Details: jq '.failures[]' " + reportPath,
 	}

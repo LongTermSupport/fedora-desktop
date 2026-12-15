@@ -27,6 +27,10 @@ catalogue.
 - One catalogue of the gate's rule IDs, with what each one checks.
 - The pass line and the `--help` rule list are built from the catalogue.
 - A test fails when a rule ID the scan can report is not in the catalogue.
+- The failure count line and the JSON report name each check by its catalogue ID. Each report
+  failure's `error` is `<id>: <what>`, and the audience and guessed-uid findings get report keys
+  of their own (`checks.audience`, `checks.guessedUid`) rather than sharing `scope` and
+  `factVars`. No consumer in the repository reads the old keys.
 
 ## Non-Goals
 

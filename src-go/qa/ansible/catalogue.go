@@ -39,7 +39,8 @@ var checkCatalogue = []check{
 	{ruleHygiene, "a playbook without its shebang or its execute bit"},
 	{ruleSelfRef, "a variable defaulted to itself (an Ansible 2.19 recursive-loop error at runtime)"},
 	{ruleScope, "a playbook without a valid vars.scope or the canonical scope guard"},
-	{ruleAudience, "a playbook without a valid vars.audience"},
+	{ruleAudience, "a playbook without exactly one vars.audience of all or developer, a developer play without its one guard " +
+		"as the first task the play runs, or an all play with a guard"},
 	{ruleFactVar, "a top-level ansible_<fact> variable (removed in ansible-core 2.24)"},
 	{ruleGuessedUID, "a /run/user path with a guessed uid instead of the user's own"},
 	{ruleRegexBackref, "a regex backreference with the wrong backslash count for its YAML style and Jinja context"},
