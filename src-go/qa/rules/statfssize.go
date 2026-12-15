@@ -13,7 +13,8 @@ import (
 // StatfsBlockSize flags a statfs block count sized by anything but the fragment size.
 var StatfsBlockSize = &analysis.Analyzer{
 	Name: "project_statfs_block_size",
-	Doc: `project_statfs_block_size flags a product, quotient or shift (and its compound assignment) of
+	Doc: `project_statfs_block_size flags a product, quotient or shift (its compound assignment, and the
+same arithmetic of math/big's Int and Float and of math/bits' Mul) of
 a statfs block count (the Blocks, Bfree or Bavail of a syscall or golang.org/x/sys/unix
 Statfs_t, read directly or through a variable it was assigned to) whose other side is not the
 fragment size Frsize: Bsize, a size constant (a power of two from 512 up, or a multiple of 1000),
@@ -74,8 +75,41 @@ func (s statfsScope) missizedNode(n ast.Node) bool {
 	case *ast.AssignStmt:
 		op, ok := statfsCompoundOps[n.Tok]
 		return ok && len(n.Lhs) == 1 && len(n.Rhs) == 1 && s.missized(op, n.Lhs[0], n.Rhs[0])
+	case *ast.CallExpr:
+		op, ok := s.wideOp(n)
+		return ok && len(n.Args) == 2 && s.missized(op, n.Args[0], n.Args[1])
 	}
 	return false
+}
+
+// statfsWideOps maps the wide arithmetic of math/big and math/bits to the operator it applies to
+// its two arguments.
+var statfsWideOps = map[string]token.Token{
+	"math/big.Mul":    token.MUL,
+	"math/big.Quo":    token.QUO,
+	"math/big.Div":    token.QUO,
+	"math/big.Lsh":    token.SHL,
+	"math/bits.Mul":   token.MUL,
+	"math/bits.Mul32": token.MUL,
+	"math/bits.Mul64": token.MUL,
+}
+
+// wideOp is the operator call applies, when it is the wide arithmetic of math/big (a method of
+// big.Int or big.Float) or math/bits.
+func (s statfsScope) wideOp(call *ast.CallExpr) (token.Token, bool) {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return token.ILLEGAL, false
+	}
+	fn, ok := s.pass.TypesInfo.Uses[sel.Sel].(*types.Func)
+	if !ok || fn.Pkg() == nil {
+		return token.ILLEGAL, false
+	}
+	if fn.Pkg().Path() == "math/big" && !isBigNumberMethod(fn) {
+		return token.ILLEGAL, false
+	}
+	op, ok := statfsWideOps[fn.Pkg().Path()+"."+fn.Name()]
+	return op, ok
 }
 
 // missized is whether x op y sizes an unsized block count by something other than Frsize.
@@ -159,6 +193,16 @@ func (s statfsScope) variableCarries(id *ast.Ident, field func(string) bool, see
 		}
 	}
 	return false
+}
+
+// isBigNumberMethod is whether fn is a method of math/big's Int or Float.
+func isBigNumberMethod(fn *types.Func) bool {
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok || sig.Recv() == nil {
+		return false
+	}
+	recv := sig.Recv().Type()
+	return receiverIs(recv, "math/big", "Int") || receiverIs(recv, "math/big", "Float")
 }
 
 func isBlockCountField(name string) bool {

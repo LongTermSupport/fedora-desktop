@@ -2,10 +2,25 @@ package goodsize
 
 import (
 	"math"
+	"math/big"
+	"math/bits"
 	"syscall"
 
 	"golang.org/x/sys/unix"
 )
+
+// The wide forms, sized by the fragment size, and a big ratio of two counts.
+func bigFree(st *syscall.Statfs_t) *big.Int {
+	return new(big.Int).Mul(new(big.Int).SetUint64(st.Bavail), big.NewInt(st.Frsize))
+}
+
+func bigShare(st *syscall.Statfs_t) *big.Int {
+	return new(big.Int).Quo(new(big.Int).SetUint64(st.Bavail), new(big.Int).SetUint64(st.Blocks))
+}
+
+func wideFree(st *syscall.Statfs_t) (uint64, uint64) {
+	return bits.Mul64(st.Bavail, uint64(st.Frsize))
+}
 
 // The forms of internal/diskspace and internal/vmtest: sized by the fragment size.
 func free(st *syscall.Statfs_t) (uint64, uint64) {

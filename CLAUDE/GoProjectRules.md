@@ -5691,8 +5691,9 @@ second site, so the rule was built.
 
 **What it flags**, tests included: a product (either side), a quotient (the count on the left)
 or a shift of a `Blocks`, `Bfree` or `Bavail` of a `syscall` or `golang.org/x/sys/unix`
-`Statfs_t`, read directly or through a variable the file assigns it to, and the compound
-assignments `*=`, `/=` and `<<=`, whose other side is not `Frsize`: `Bsize`, a size constant (a
+`Statfs_t`, read directly or through a variable the file assigns it to, the compound
+assignments `*=`, `/=` and `<<=`, and the same arithmetic done wide (`math/big`'s `Int` and
+`Float` `Mul`, `Quo`, `Div` and `Lsh`, `math/bits`' `Mul`, `Mul32` and `Mul64`), whose other side is not `Frsize`: `Bsize`, a size constant (a
 binary block size, a power of two from 512 up, or a decimal unit, a multiple of 1000), a size
 held in a variable or passed in, or nothing at all (a count divided as if it were bytes). Not
 flagged: a side that already carries `Frsize`, a ratio of two counts, a constant that cannot be a
@@ -5721,6 +5722,10 @@ multiply by `uint64(st.Frsize)` after that refusal. Read `Bsize` only to size an
 - Red again, widened at the scope decision: a count times 1000 (a decimal unit) passed as a
   scale; the fixture `decimalUnit` was red (no finding) before the decimal unit joined the sizes,
   and is the tenth finding after.
+- Red again, widened at the conformance review: the same arithmetic done wide, which the review
+  probed with `math/big`; the fixtures `bigProduct`, `bigShift` and `wideProduct` were red (no
+  finding) before `math/big` and `math/bits` joined the operators, and are found after; their
+  `Frsize` forms and a `big` ratio of two counts stay clean.
 - Green: `freeKB` reads through `diskspace.FromStatfs`; `TestFreeKBCountsFragmentsNotTheIOSize`
   (Bsize 4096, Frsize 1024) reported 40960 KiB for 10240 before and passes after; 0 findings over
   both modules.

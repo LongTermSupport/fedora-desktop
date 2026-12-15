@@ -1,10 +1,24 @@
 package badsize
 
 import (
+	"math/big"
+	"math/bits"
 	"syscall"
 
 	"golang.org/x/sys/unix"
 )
+
+func bigProduct(st *syscall.Statfs_t) *big.Int {
+	return new(big.Int).Mul(big.NewInt(int64(st.Bavail)), big.NewInt(st.Bsize)) // want `project_statfs_block_size`
+}
+
+func bigShift(st *syscall.Statfs_t) *big.Int {
+	return new(big.Int).Lsh(new(big.Int).SetUint64(st.Bfree), 12) // want `project_statfs_block_size`
+}
+
+func wideProduct(st *syscall.Statfs_t) (uint64, uint64) {
+	return bits.Mul64(st.Blocks, uint64(st.Bsize)) // want `project_statfs_block_size`
+}
 
 // freeKB is the defect of issue #657, as it stood in internal/wsi.
 func freeKB(dir string) (uint64, error) {
