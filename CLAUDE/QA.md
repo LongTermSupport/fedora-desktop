@@ -3111,7 +3111,7 @@ it reports changed only when the upgrade changed the app's version, pin or injec
 
 **What it is.** An `ansible.builtin.copy` task with `remote_src: true` that copies a directory:
 a `src` ending in `/`, or any `directory_mode`, which only a tree copy applies. Whatever its
-`mode` says, unless a later task of the same file is the fix below. A `src` naming a directory
+`mode` says, unless a later task of the same file is the fix below, as that section limits it. A `src` naming a directory
 with neither cannot be told from a file by reading the task, so the rule cannot see it. Run by
 `qa-ansible.bash`; proven against `tests/fixtures/ansible-remote-dir-copy/`.
 
@@ -3133,6 +3133,25 @@ destination (`path`, `dest` or `name`) with `recurse: true` and the mode, such a
 directory a run before the fix left `0700` is repaired. A copy of each file on its own is not
 the fix: without a `dest` ending in `/` the copy module creates no parent directory and applies
 no `directory_mode`. `tasks/claude-yolo-image.yml` is the example.
+
+The file task counts as the fix only when it leaves the hazard nowhere (issue #653):
+
+- **Its mode opens the tree to others.** Worked out on a file at `0600` and a directory at
+  `0700`, the mode lets others read the file and enter the directory. `0700`, `u=rwX,go=` and
+  `0644` (directories others cannot enter) do not. A templated mode (`"{{ var }}"`) does not
+  either: it may resolve to anything, `preserve` included.
+- **It runs on every run that runs the copy.** Each `when`, `loop`, `delegate_to`, `check_mode`,
+  `run_once` (the first host only) or play `hosts` it has, its own or inherited from a block or play, must be one the copy has
+  too. Its tags, own and inherited, must be exactly the copy's: `--tags` skips a task without
+  the named tag, and `--skip-tags` skips one with it. It must not be in a `rescue`, which runs
+  only when its block fails; an `always` section is fine.
+- **Its failure stops the run.** No `ignore_errors` or `ignore_unreachable` (its own or a
+  block's) and no
+  `failed_when`, which decides failure in place of the module: a repair that failed would leave
+  the tree at its source's modes with the run green.
+
+Put the file task right after the copy, with the copy's tags and conditions, or in the same
+block as the copy.
 
 ### checkout-by-home-path
 

@@ -83,7 +83,7 @@ func runTasks(top *yaml.Node) []uxTask {
 			continue
 		}
 		for _, key := range []string{keyPreTasks, tasksKey, keyPostTasks} {
-			flatten(mappingValue(item, key), false, &tasks)
+			flattenUnder(mappingValue(item, key), item, false, &tasks)
 		}
 	}
 	return tasks

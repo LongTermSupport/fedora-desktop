@@ -90,6 +90,10 @@ type uxTask struct {
 	noLog     bool
 	// rescued is whether the task is in a block whose rescue explains a failure readably.
 	rescued bool
+	// enclosing is the play and blocks the task is in, outermost first: the keywords it inherits.
+	enclosing []*yaml.Node
+	// inRescue is whether the task is in a rescue list, which runs only when its block fails.
+	inRescue bool
 }
 
 // taskKeywords are the keys of a task that are not its module.
@@ -157,12 +161,36 @@ func isFalse(v *yaml.Node) bool {
 
 // flatten lists the tasks of a task list in run order, blocks opened (block, rescue, always).
 func flatten(list *yaml.Node, noLog bool, out *[]uxTask) {
-	flattenIn(list, noLog, false, out)
+	flattenUnder(list, nil, noLog, out)
 }
 
-// flattenIn is flatten inside blocks: rescued is whether an enclosing block's rescue explains
-// a failure of its tasks.
-func flattenIn(list *yaml.Node, noLog, rescued bool, out *[]uxTask) {
+// flattenUnder is flatten for a task list under a play, which its tasks inherit from.
+func flattenUnder(list, play *yaml.Node, noLog bool, out *[]uxTask) {
+	var enclosing []*yaml.Node
+	if play != nil {
+		enclosing = []*yaml.Node{play}
+	}
+	flattenIn(list, flatScope{noLog: noLog, enclosing: enclosing}, out)
+}
+
+// flatScope is what a task list's tasks inherit from the blocks and play around them.
+type flatScope struct {
+	noLog bool
+	// rescued is whether an enclosing block's rescue explains a failure of its tasks.
+	rescued   bool
+	inRescue  bool
+	enclosing []*yaml.Node
+}
+
+// within is the scope of a block's lists: the block's own no_log and keywords added.
+func (s flatScope) within(block *yaml.Node, noLog bool) flatScope {
+	s.noLog = noLog
+	s.enclosing = append(append([]*yaml.Node{}, s.enclosing...), block)
+	return s
+}
+
+// flattenIn is flatten inside blocks.
+func flattenIn(list *yaml.Node, scope flatScope, out *[]uxTask) {
 	if list == nil || list.Kind != yaml.SequenceNode {
 		return
 	}
@@ -170,17 +198,22 @@ func flattenIn(list *yaml.Node, noLog, rescued bool, out *[]uxTask) {
 		if task.Kind != yaml.MappingNode {
 			continue
 		}
-		nl := noLogOf(task, noLog)
+		nl := noLogOf(task, scope.noLog)
 		if block := mappingValue(task, keyBlock); block != nil {
 			if endsPlay(block) {
 				*out = append(*out, uxTask{node: task, module: modEndPlayBlock, moduleKey: blockKey(task)})
 			}
-			flattenIn(block, nl, rescued || readableRescue(mappingValue(task, keyRescue), nl), out)
-			flattenIn(mappingValue(task, keyRescue), nl, rescued, out)
-			flattenIn(mappingValue(task, keyAlways), nl, rescued, out)
+			inner := scope.within(task, nl)
+			body := inner
+			body.rescued = inner.rescued || readableRescue(mappingValue(task, keyRescue), nl)
+			flattenIn(block, body, out)
+			rescue := inner
+			rescue.inRescue = true
+			flattenIn(mappingValue(task, keyRescue), rescue, out)
+			flattenIn(mappingValue(task, keyAlways), inner, out)
 			continue
 		}
-		t := uxTask{node: task, noLog: nl, rescued: rescued}
+		t := uxTask{node: task, noLog: nl, rescued: scope.rescued, enclosing: scope.enclosing, inRescue: scope.inRescue}
 		if key := moduleOf(task); key != nil {
 			t.module, t.moduleKey = shortName(key.Value), key
 		} else {

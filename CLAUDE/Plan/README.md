@@ -416,6 +416,8 @@ Use these Unicode icons in plan documents:
 
 ## Completed Plans
 
+- [00291-remote-dir-copy-cover](Completed/00291-remote-dir-copy-cover/) - Defence Before Fix for issue #653: the qa-ansible rule remote-dir-copy counts a repair as covering a `remote_src` tree copy only if its mode lets others read and enter the tree and it runs on every run that runs the copy; two wider rules referred to the owner
+
 - [00290-statfs-block-size](Completed/00290-statfs-block-size/) - Defence Before Fix for issue #657: statfs block counts sized by the fragment size, never the I/O size, held by the project rule `project_statfs_block_size` and the Python semgrep gate `statvfs-block-size`; the speech-to-text recorder's free-space check fixed last. Landed on F44 15 Dec; the vendored lts-agentic-teamchat instance is that repository's issue #138.
 
 - [00281-coordinator-procedure-from-field-practice](Completed/00281-coordinator-procedure-from-field-practice/) - The shipped `teamchat:coordinator` skill gains the procedures the most mature team's coordinator has proved in the field, made generic and checked by that coordinator, and fedora-desktop gets its own coordinator layer, `CLAUDE/Coordinator.md`, which `CLAUDE.md` points a coordinator at.

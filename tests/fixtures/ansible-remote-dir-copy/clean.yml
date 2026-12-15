@@ -35,6 +35,67 @@
             recurse: true
             mode: "0755"
 
+    - name: A copy and its repair under the same condition and tags
+      ansible.builtin.copy:
+        src: /srv/release/voices/
+        remote_src: true
+        dest: /opt/tool/voices/
+      when: voices_wanted | bool
+      tags: [voices]
+
+    - name: The repair runs on every run that runs the copy
+      ansible.builtin.file:
+        path: /opt/tool/voices
+        recurse: true
+        mode: "0755"
+      when: voices_wanted | bool
+      tags: [voices]
+
+    - name: A conditional, tagged block holding both
+      when: maps_wanted | bool
+      tags: maps
+      block:
+        - name: The tree copied
+          ansible.builtin.copy:
+            src: /srv/release/maps/
+            remote_src: true
+            dest: /opt/tool/maps/
+
+        - name: The repair inherits the same condition and tag
+          ansible.builtin.file:
+            path: /opt/tool/maps
+            recurse: true
+            mode: "a+rX"
+
+    - name: A copy under a condition, its repair under none, so the repair runs more often
+      when: tiles_wanted | bool
+      block:
+        - name: The tree copied under the block's condition
+          ansible.builtin.copy:
+            src: /srv/release/tiles/
+            remote_src: true
+            dest: /opt/tool/tiles/
+
+    - name: The unconditional repair
+      ansible.builtin.file:
+        path: /opt/tool/tiles
+        recurse: true
+        mode: "u=rwX,g=rX,o=rX"
+
+    - name: A repair in the always section of the copy's block
+      block:
+        - name: The tree copied
+          ansible.builtin.copy:
+            src: /srv/release/layouts/
+            remote_src: true
+            dest: /opt/tool/layouts/
+      always:
+        - name: The repair runs whether the block failed or not
+          ansible.builtin.file:
+            path: /opt/tool/layouts
+            recurse: true
+            mode: "u=rwX,go=u-w"
+
     - name: Each file of a found tree copied on its own
       ansible.builtin.copy:
         src: "{{ item.path }}"

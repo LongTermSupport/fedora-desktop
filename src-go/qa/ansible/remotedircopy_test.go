@@ -51,9 +51,51 @@ func TestRemoteDirCopyNamesTheFix(t *testing.T) {
 	want := []string{"tasks/t.yml:2: " + ruleRemoteDirCopy + ": copies a directory on the managed host, so no mode " +
 		"it gives sets the copied files: ansible-core 2.21 and later leave each file at its source's mode (a " +
 		"source unpacked under umask 0077 is 0600), and earlier releases give the files' mode to the " +
-		"directories too; follow it with a file task on its destination with recurse: true and the mode"}
+		"directories too; follow it with a file task on its destination with recurse: true and a mode that " +
+		"lets others read the files and enter the directories, run on every run that runs the copy (no when, " +
+		"loop or tag of its own)"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestAModeCoversOnlyWhenOthersCanReadEveryFileAndEnterEveryDirectory(t *testing.T) {
+	cases := []struct {
+		mode string
+		tag  string
+		want bool
+	}{
+		{"0755", "", true},
+		{"755", "", true},
+		{"0775", "", true},
+		{"02755", "", true},
+		{"0700", "", false},
+		{"0644", "", false},
+		{"0751", "", false},
+		{"0754", "", false},
+		{"493", "!!int", true},  // an unquoted 0755, which YAML decodes as 493
+		{"420", "!!int", false}, // an unquoted 0644
+		{"u=rwX,go=rX", "", true},
+		{"u=rwX,g=rX,o=rX", "", true},
+		{"a+rX", "", true},
+		{"+rX", "", true},
+		{"u=rwX,go=u-w", "", true},
+		{"o=u", "", true},
+		{"u=rwX,go=", "", false},
+		{"u=rwX,go=r", "", false},
+		{"o+r", "", false},
+		{"go-rwx", "", false},
+		{"a+rX,o-x", "", false},
+		{"{{ tree_mode }}", "", false},
+		{"preserve", "", false},
+		{"", "", false},
+		{"u=rwQ", "", false},
+		{"0x755", "", false},
+	}
+	for _, c := range cases {
+		if got := modeOpensTree(c.mode, c.tag); got != c.want {
+			t.Errorf("modeOpensTree(%q, %q) = %v, want %v", c.mode, c.tag, got, c.want)
+		}
 	}
 }
 
