@@ -52,6 +52,8 @@ var generic = map[string]bool{
 	"agents": true, "bus": true, "book": true, "books": true, "recorder": true,
 	"speech": true, "viewer": true, "code": true, "hooks": true, "daemon": true,
 	"reports": true, "questions": true, "workspace": true, "container": true, "session": true,
+	"laptop": true, "workstation": true, "notebook": true, "machine": true, "computer": true,
+	"tablet": true, "mobile": true, "netbook": true,
 }
 
 // Term is one private name and where it was learned.
