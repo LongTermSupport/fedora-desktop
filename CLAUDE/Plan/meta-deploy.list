@@ -209,13 +209,17 @@ changed-plays-fd-helper-names
 # exits 0 or 1; (2) `fwupdmgr update --help` lists --no-reboot-check; (3) `sudo -n -l` shows
 # /usr/local/bin/update-only allowed. If any fails, say which: update-only then prints
 # REBOOT-NEEDED: unknown, or the firmware step errors. The entry leaves the list once reported.
-# Plan 00289 rides on the same run: it writes the journal's size cap
-# (/etc/systemd/journald.conf.d/50-fedora-desktop-size.conf, 500M unless host_vars sets
-# journald_system_max_use) and restarts journald once when the cap changes, and the new
-# shutdown-with-update and update-only run `update-only --tidy` (the journal vacuumed to the
-# cap, free space per filesystem) after the updates at each shutdown. Nothing is
-# vacuumed or pruned by the play itself. Also report `journalctl --disk-usage` after the run.
+# The full play also writes Plan 00289's journal cap (the entry below).
 playbooks/imports/play-basic-configs.yml
+
+# Plan 00289 Task 4.1 (no prompt beyond the run's one sudo priming): only the journal's size cap,
+# so it runs without the rest of the play (firmware, dnf, sudoers). It writes
+# /etc/systemd/journald.conf.d/50-fedora-desktop-size.conf (500M unless host_vars sets
+# journald_system_max_use) and restarts journald once when the cap changes; nothing is vacuumed.
+# shutdown-with-update then runs `update-only --tidy` (the journal vacuumed to the cap, free
+# space per filesystem) after the updates at each shutdown. Report the PLAY RECAP line and
+# `journalctl --disk-usage` after the run.
+playbooks/imports/play-basic-configs.yml --tags journald
 
 # Plan 00117 (no prompt beyond the run's one sudo priming). Rebuilds and reinstalls vmtest and
 # the lab's helpers (judge_run among them) so an acceptance run proves, before it runs, that the

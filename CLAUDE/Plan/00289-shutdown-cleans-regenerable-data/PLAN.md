@@ -106,7 +106,8 @@ call.
 
 ### Phase 4: Host
 
-- [ ] ⬜ **Task 4.1**: The host seat runs the queue; at the next `shutdown-with-update` the
+- [ ] ⬜ **Task 4.1**: The host seat runs the queue (`play-claude-yolo.yml`, and
+  `play-basic-configs.yml --tags journald`, which writes only the cap); at the next `shutdown-with-update` the
   journal shows the tidy step's lines (the vacuum and a free-space line per filesystem); no
   `~/.cache/ccy/*/go` remains.
 

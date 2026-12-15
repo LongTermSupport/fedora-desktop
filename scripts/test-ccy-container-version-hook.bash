@@ -414,6 +414,7 @@ READERS = {
     "Calculate Dockerfile Hash for Build",
     "Build Claude YOLO Container Image with Hash",
     "Read the Release Launcher and the Deployed Dockerfile",
+    "Find the Docker Build Context's Files and Directories",
 }
 INCLUDES = ("ansible.builtin.include_tasks", "ansible.builtin.import_tasks")
 generated = []

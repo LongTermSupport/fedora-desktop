@@ -109,8 +109,11 @@
     - scripts
     - dockerfile
 
-# The Dockerfile COPYs this directory into the image at /opt/claude-yolo/supervisor-plugins/.
-# Without it the build context has no supervisor-plugins/ and the image build fails.
+# The Dockerfile COPYs supervisor-plugins/ and plugins/ into the image; without them the build
+# fails. A remote_src directory copy leaves each file at its source's mode on ansible-core 2.21
+# and later (rule remote-dir-copy, CLAUDE/QA.md); the tree's files were 0600 and rootless podman
+# could not read them. The recursive file task after each copy gives every file and directory
+# under it its mode.
 - name: Copy Supervisor Plugins into Docker Build Context
   become: true
   ansible.builtin.copy:
@@ -119,8 +122,19 @@
     dest: /opt/claude-yolo/supervisor-plugins/
     owner: root
     group: root
+  tags:
+    - scripts
+    - dockerfile
+
+- name: Make the Supervisor Plugins Readable by the Building User
+  become: true
+  ansible.builtin.file:
+    path: /opt/claude-yolo/supervisor-plugins
+    state: directory
+    recurse: true
+    owner: root
+    group: root
     mode: "u=rwX,go=rX"
-    directory_mode: "0755"
   tags:
     - scripts
     - dockerfile
@@ -133,8 +147,19 @@
     dest: /opt/claude-yolo/plugins/
     owner: root
     group: root
+  tags:
+    - scripts
+    - dockerfile
+
+- name: Make the PHPantom LSP Plugin Readable by the Building User
+  become: true
+  ansible.builtin.file:
+    path: /opt/claude-yolo/plugins
+    state: directory
+    recurse: true
+    owner: root
+    group: root
     mode: "u=rwX,go=rX"
-    directory_mode: "0755"
   tags:
     - scripts
     - dockerfile
@@ -453,6 +478,31 @@
     owner: root
     group: root
     mode: "0644"
+
+# Rootless podman builds as the login user, so a context file only root can read fails the build
+# at its COPY with "permission denied" (a supervisor plugin left root 0600 did). Refused here,
+# naming every such path, before the build starts.
+- name: Find the Docker Build Context's Files and Directories
+  become: true
+  ansible.builtin.find:
+    paths: /opt/claude-yolo
+    recurse: true
+    file_type: any
+    hidden: true
+  register: ccy_build_context
+
+- name: Assert Every File of the Docker Build Context Is Readable by the Building User
+  ansible.builtin.assert:
+    that: ccy_context_unreadable | length == 0
+    fail_msg: >-
+      rootless {{ container_engine }} builds as {{ user_login }} and cannot read these build context
+      paths (a file must be readable by others, a directory readable and searchable):
+      {{ ccy_context_unreadable | join(', ') }}
+    quiet: true
+  vars:
+    ccy_context_unreadable: >-
+      {{ (ccy_build_context.files | rejectattr('islnk') | rejectattr('roth') | map(attribute='path') | list)
+      + (ccy_build_context.files | selectattr('isdir') | rejectattr('xoth') | map(attribute='path') | list) }}
 
 - name: Calculate Dockerfile Hash for Build
   ansible.builtin.shell: md5sum /opt/claude-yolo/Dockerfile | cut -d' ' -f1 | cut -c1-16

@@ -80,6 +80,9 @@
     src: "{{ ccy_release_tree | dirname }}/{{ ccy_release_tarball }}"
     remote_src: true
     dest: "{{ ccy_release_tree }}"
+    # The tarball's own modes (0644 files, 0755 directories and programs), not the login user's
+    # umask: under 0077 every file came out 0600. The tree's own directory stays 0700.
+    mode: "u=rwX,go=rX"
   become: false
   changed_when: false # as above
   tags:
