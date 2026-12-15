@@ -100,7 +100,8 @@ call.
 - [x] ✅ **Task 3.2**: `play-claude-yolo.yml` finds `<project>/go` and `<project>/go.lock` one
   level under `~/.cache/ccy`, refuses any that is a link, makes the read-only module cache
   writable, and removes them.
-- [ ] ⬜ **Task 3.3**: Independent review (`qa-reviewer`), land on F44, queue the play runs in
+- [x] ✅ **Task 3.3**: Independent review (`qa-reviewer`, twice; every finding fixed), landed on
+  F44 (merge 68c7f688, CI run 49543325316 green in full scope), the play runs queued in
   `meta-deploy.list`.
 
 ### Phase 4: Host
