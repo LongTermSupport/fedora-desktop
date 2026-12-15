@@ -641,7 +641,7 @@ func readByLaterCheck(t uxTask, later []uxTask) bool {
 	return false
 }
 
-// playUX returns the six rules' findings of one YAML file, "<rel>:<line>: <rule>: <why>", in
+// playUX returns the findings of this file's own rules (ruleSettingLate to ruleRunningKern) in one YAML file, "<rel>:<line>: <rule>: <why>", in
 // document order by rule. A file the YAML library cannot parse is a finding.
 func playUX(rel string, data []byte, repoVars map[string]bool) []string {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -729,7 +729,7 @@ func markBlockVars(list *yaml.Node, known map[string]bool) {
 	}
 }
 
-// judgeTasks runs the six rules over a play's or task list's tasks.
+// judgeTasks runs this file's own rules over a play's or task list's tasks.
 func judgeTasks(rel string, ordered, handlers []uxTask, isPlay bool, known, repoVars map[string]bool) []string {
 	all := append(append([]uxTask{}, ordered...), handlers...)
 	findings := judgeSettingChecks(rel, ordered, isPlay, known, repoVars)
@@ -842,12 +842,8 @@ func repositoryVars(fsys fs.FS) (map[string]bool, error) {
 	return names, nil
 }
 
-// scanPlayUX runs the six rules, command-always-changed, changed-when-on-success,
-// install-guard-trusts-record,
-// filter-list-unchecked, pipx-name-not-canonical, system-write-without-become,
-// remote-dir-copy and checkout-by-home-path over each YAML file under dirs
-// (roles/vendor skipped), then duplicate-managed-block, scratch-always-changed and
-// image-build-arg-volatile over all of them together.
+// scanPlayUX runs the play-UX rules of checkCatalogue: the per-file ones over each YAML file
+// under dirs (roles/vendor skipped), then the ones that compare files over all of them together.
 func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 	repoVars, err := repositoryVars(fsys)
 	if err != nil {
@@ -894,7 +890,7 @@ func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 // reportPlayUX adds play-UX findings to the report, each with its pointer to its rule's section.
 func reportPlayUX(found []string, f *Findings) {
 	for _, v := range found {
-		f.Out = append(f.Out, "  ERROR (play-ux): "+v, playUXAdvice(v))
+		f.Out = append(f.Out, errorLine(groupPlayUX, v), playUXAdvice(v))
 		f.PlayUX = append(f.PlayUX, v)
 	}
 }

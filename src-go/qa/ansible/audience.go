@@ -164,7 +164,7 @@ func audience(playbooks []playbook, root string) found {
 			continue
 		}
 		if p := audienceProblem(scanAudience(pb.lines)); p.message != "" {
-			result.add("  ERROR (audience): "+pb.rel+" — "+p.message, Entry{File: pb.rel, Why: p.short})
+			result.add(errorLine(ruleAudience, pb.rel+" — "+p.message), Entry{File: pb.rel, Why: p.short})
 		}
 	}
 	return result

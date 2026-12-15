@@ -320,7 +320,7 @@ func scanRootUmask(fsys fs.FS, dirs []string, f *Findings) error {
 				return fmt.Errorf("a file could not be read: %w", err)
 			}
 			for _, v := range rootUmask(rel, data) {
-				f.Out = append(f.Out, "  ERROR (root-umask): "+v, rootUmaskAdvice)
+				f.Out = append(f.Out, errorLine(ruleRootUmask, v), rootUmaskAdvice)
 				f.RootUmask = append(f.RootUmask, v)
 			}
 		}

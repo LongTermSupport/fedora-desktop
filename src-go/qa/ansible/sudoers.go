@@ -729,7 +729,7 @@ func scanSudoers(fsys fs.FS, dirs []string, f *Findings) error {
 		return err
 	}
 	for _, v := range findings {
-		f.Out = append(f.Out, "  ERROR (sudoers-rule): "+v, sudoersAdvice)
+		f.Out = append(f.Out, errorLine(ruleSudoers, v), sudoersAdvice)
 		f.Sudoers = append(f.Sudoers, v)
 	}
 	return nil
