@@ -140,6 +140,7 @@ to narrow or retire them is the owner's call (Plan 00270 Task 4.4).
 | `project_launcher_output_captured`  | an `execx.Cmd` of a launcher (`gio launch`, `xdg-open`, `gtk-launch`, `setsid -f`) whose stdout or stderr is not an `*os.File`, so the started program holds a pipe the run waits on and fails                                                                                                                            | teamchat-lightning's reopen: `WaitDelay expired` although every window opened (Plan 00276)                                                                                                                                                                                   |
 | `project_group_kill_seam`           | process-group or session control outside the runner: a `syscall.Kill` of a negated pid, `SysProcAttr`'s `Setpgid`, `Setsid`, `Pgid`, `Setctty` or `Foreground`, `syscall.Setpgid`/`Setsid`, so a command started in a group of its own outlives a timeout that kills one group                                            | none in `src-go`; the runner (`qa/internal/proc`) was the instance: qa-changed's 30-minute timeout left go-qa running because `qa-lock` had started it in a group of its own (issue #610)                                                                                    |
 | `project_desktop_launch_caller_env` | an `execx.Cmd` that starts a desktop application (`gio launch`/`open`, `xdg-open`, `gtk-launch`, `flatpak run`) without `CleanEnv: true`, so the application gets its caller's environment, an agent's when a deploy or an agent starts it                                                                                | teamchat-lightning's reopen: the instance carried the agent's `CLAUDE_CODE_MESSAGING_TOKEN` and lacked the session's `QT_IM_MODULE` and `XDG_SESSION_*` (issue #587)                                                                                                         |
+| `project_statfs_block_size`         | a statfs block count (`Blocks`, `Bfree`, `Bavail` of a `Statfs_t`) multiplied, divided or shifted by something other than the fragment size `Frsize` (`Bsize`, a block-size constant, a size passed in), so a byte count is wrong wherever `f_bsize` and `f_frsize` differ                                                | the speech-to-text recorder's `freeKB` multiplied `Bavail` by `Bsize` for its 10 MiB free-space check (issue #657)                                                                                                                                                           |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
 `go vet -vettool=<driver> help ...` does not reach it) says what it does and
@@ -3286,11 +3287,6 @@ bash they replaced and in the Go during review; each instance is in the audit re
   each probe (and `project_realtime_bound` for a bound a test could shorten), `prune-runs` and
   the disk guard (SPEC-vmtest E61, E64), and ssh-agent's command mode, which ends with the run.
 
-- **Mechanical, but one site** (statfs's free space computed with `Bsize` where POSIX counts
-  `Bavail` in `Frsize` units, vmtest F7). A rule is possible (any `Statfs_t.Bsize` in a product)
-  and would guard one function: `freeOf` is the module's only free-space reading, and
-  `TestFreeOfCountsFragments` (Bsize 4096, Frsize 1024) holds it.
-
 - **A test that reads state a live goroutine of the code under test may still change** (Plan
   00209 n3e: `TestBeginRunReturnsAnEarlierRunsEntries` read the store after `BeginRun` woke a
   delivery loop able to hand the items out; three more in `wiring` and `keeper`, where the test
@@ -5679,3 +5675,57 @@ reach it, and QA does not run in one.
   (`qa-changed`'s per-check, `qa-all`'s gate) runs through that one runner, so the one fix
   covers them.
 - Green: the same test passes with the reaper; 0 findings.
+
+### project_statfs_block_size
+
+**What it is about.** statfs counts a filesystem's blocks (`f_blocks`, `f_bfree`, `f_bavail`)
+in units of `f_frsize`, the fragment size; `f_bsize` is only the preferred I/O size. A byte count
+sized by anything else is wrong by the ratio of the two wherever they differ, so a free-space
+check passes on a full disk or refuses work on an empty one, and a report misstates sizes.
+
+**Why it exists.** Issue #657: the speech-to-text recorder's `freeKB` (`internal/wsi`) returned
+`st.Bavail * uint64(st.Bsize) / 1024` for its 10 MiB free-space check, and guarded `Bsize`, not
+`Frsize`, against zero. The class was catalogued earlier under "Mechanical, but one site" (vmtest
+F7), with no rule because `freeOf` was then the module's only free-space reading; `freeKB` was a
+second site, so the rule was built.
+
+**What it flags**, tests included: a product (either side), a quotient (the count on the left)
+or a shift of a `Blocks`, `Bfree` or `Bavail` of a `syscall` or `golang.org/x/sys/unix`
+`Statfs_t`, read directly or through a variable the file assigns it to, the compound
+assignments `*=`, `/=` and `<<=`, and the same arithmetic done wide (`math/big`'s `Int` and
+`Float` `Mul`, `Quo`, `Div` and `Lsh`, `math/bits`' `Mul`, `Mul32` and `Mul64`), whose other side is not `Frsize`: `Bsize`, a size constant (a
+binary block size, a power of two from 512 up, or a decimal unit, a multiple of 1000), a size
+held in a variable or passed in, or nothing at all (a count divided as if it were bytes). Not
+flagged: a side that already carries `Frsize`, a ratio of two counts, a constant that cannot be a
+size (`100`, `2`: every fragment size is a power of two from 512, and a unit a person means is
+one of those or a multiple of 1000, so any other constant scales a count and yields no byte
+count), `Bsize` read for an I/O buffer, and a file's own `Stat_t.Blocks` (512-byte units). **Not caught**: a count carried into a struct field,
+a function result or another function before it is sized, and a size held in a variable assigned
+outside the file; following a value across those needs a call graph and field flow, which a
+syntax rule over one file does not have.
+
+**How to fix a violation.** Read through `internal/diskspace` (`diskspace.Statfs` returns the
+total and free bytes, sized by `Frsize` after refusing a fragment size of zero or less), or
+multiply by `uint64(st.Frsize)` after that refusal. Read `Bsize` only to size an I/O buffer.
+
+- Independent search before the rule (Plan 00290, `dbf/search-statfs-block-size.md`, text search
+  over every tracked language and a reading of every statfs reader): 1 instance, `freeKB`; 3
+  correct readers (`diskspace.Statfs`, vmtest's `freeOf`, and `prune.go`'s `Stat_t` blocks, a
+  different struct).
+- Red, fixture: `testdata/statfssize` (the defect, reversed operands, the size and the count each
+  in a variable, a block-size constant, a count divided as bytes, a shift, `*=`, a size passed in
+  and x/sys/unix's struct: 9 findings; `Frsize` in place, through a variable and in vmtest's
+  overflow-guarded form, a percentage, a halving, a `Bsize` buffer, a `Stat_t` and x/sys/unix
+  with `Frsize`: clean).
+- Red, real tree: 1 finding over both modules, `internal/wsi/app.go:89` (`freeKB`), the one the
+  search found.
+- Red again, widened at the scope decision: a count times 1000 (a decimal unit) passed as a
+  scale; the fixture `decimalUnit` was red (no finding) before the decimal unit joined the sizes,
+  and is the tenth finding after.
+- Red again, widened at the conformance review: the same arithmetic done wide, which the review
+  probed with `math/big`; the fixtures `bigProduct`, `bigShift` and `wideProduct` were red (no
+  finding) before `math/big` and `math/bits` joined the operators, and are found after; their
+  `Frsize` forms and a `big` ratio of two counts stay clean.
+- Green: `freeKB` reads through `diskspace.FromStatfs`; `TestFreeKBCountsFragmentsNotTheIOSize`
+  (Bsize 4096, Frsize 1024) reported 40960 KiB for 10240 before and passes after; 0 findings over
+  both modules.

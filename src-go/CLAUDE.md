@@ -684,7 +684,9 @@ issue #191; Python only, proven against `.semgrep/walk-open.py`). Given its `Std
 (`stdin-read-unbounded`, issue #260; Python only, proven against `.semgrep/stdin-wait.py`). Given
 its `ExitCount` spec it is `qa/cmd/qa-exit-count` and `scripts/qa-exit-count.bash`, the gate for
 `.semgrep/exit-count.yml` (`exit-count-read-as-code`, Plan 00286; Python only, proven against
-`.semgrep/exit-count.py`). A
+`.semgrep/exit-count.py`). Given its `StatvfsSize` spec it is `qa/cmd/qa-statvfs-size` and
+`scripts/qa-statvfs-size.bash`, the gate for `.semgrep/statvfs-size.yml` (`statvfs-block-size`,
+Plan 00290; Python only, proven against `.semgrep/statvfs-size.py`). A
 file every rule of its language excludes by `paths.exclude` is never handed to semgrep (S10a);
 the glob matcher is `semgrepreport.CompileExcludes`, shared with the ghscopes engine.
 
