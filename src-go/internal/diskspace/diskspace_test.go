@@ -2,6 +2,7 @@ package diskspace
 
 import (
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -51,6 +52,19 @@ func TestStatfsReadsTheMachine(t *testing.T) {
 	}
 	if _, err := Statfs(dir + "/absent"); err == nil {
 		t.Fatal("Statfs of a missing path must fail")
+	}
+}
+
+// statfs counts blocks in fragments; the I/O size (4096 here) must not size them (issue #657).
+func TestFromStatfsCountsFragmentsNotTheIOSize(t *testing.T) {
+	st := syscall.Statfs_t{Bsize: 4096, Frsize: 1024, Blocks: 40960, Bavail: 10240}
+	s, err := FromStatfs("/data", st)
+	if err != nil || s.Total != 40<<20 || s.Free != 10<<20 {
+		t.Fatalf("FromStatfs = %+v, %v; want 40 MiB total, 10 MiB free", s, err)
+	}
+	st.Frsize = 0
+	if _, err := FromStatfs("/data", st); err == nil || !strings.Contains(err.Error(), "fragment size 0") {
+		t.Fatalf("a fragment size of 0 must be refused, got %v", err)
 	}
 }
 

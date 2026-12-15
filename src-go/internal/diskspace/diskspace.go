@@ -47,6 +47,12 @@ func Statfs(path string) (Space, error) {
 	if err := syscall.Statfs(path, &st); err != nil {
 		return Space{}, fmt.Errorf("statfs %s: %w", path, err)
 	}
+	return FromStatfs(path, st)
+}
+
+// FromStatfs is the space st reports for the filesystem holding path, sized by the fragment
+// size, which must be positive.
+func FromStatfs(path string, st syscall.Statfs_t) (Space, error) {
 	if st.Frsize <= 0 {
 		return Space{}, fmt.Errorf("statfs %s: fragment size %d", path, st.Frsize)
 	}

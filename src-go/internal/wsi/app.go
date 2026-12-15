@@ -24,6 +24,8 @@ import (
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/diskspace"
 )
 
 //go:embed usage.txt
@@ -83,10 +85,16 @@ func freeKB(dir string) (uint64, error) {
 	if err := syscall.Statfs(dir, &st); err != nil {
 		return 0, fmt.Errorf("statfs %s: %w", dir, err)
 	}
-	if st.Bsize <= 0 {
-		return 0, fmt.Errorf("statfs %s: block size %d", dir, st.Bsize)
+	return freeKBOf(dir, st)
+}
+
+// freeKBOf is the free space st reports for dir, in KiB, counted in fragments by diskspace.
+func freeKBOf(dir string, st syscall.Statfs_t) (uint64, error) {
+	space, err := diskspace.FromStatfs(dir, st)
+	if err != nil {
+		return 0, err
 	}
-	return st.Bavail * uint64(st.Bsize) / 1024, nil
+	return space.Free / 1024, nil
 }
 
 // writable is access(2) with W_OK, the test [ -w ] makes.
