@@ -1493,6 +1493,65 @@
     # Retired claude-browser artifact cleanup — remove all remnants of the retired claude-browser system
     # =========================================================================
 
+    # Plan 00289: the pinned ccy release no longer binds ~/.cache/ccy/<project>/go into its
+    # containers, so those Go caches (and the go.lock beside each) only grow. Removed once here;
+    # nothing else under ~/.cache/ccy is touched. A link in their place is refused, never followed.
+    - name: Find the Retired ccy Go Caches
+      ansible.builtin.find:
+        paths: "/home/{{ user_login }}/.cache/ccy"
+        patterns: ["go", "go.lock"]
+        file_type: any
+        recurse: true
+        depth: 2
+        follow: false
+      register: ccy_go_cache_candidates
+      tags:
+        - cleanup
+
+    # Only <project>/go and <project>/go.lock, one level under ~/.cache/ccy.
+    - name: Keep Only Each Project's go and go.lock
+      ansible.builtin.set_fact:
+        ccy_retired_go_caches: >-
+          {{ ccy_go_cache_candidates.files
+             | selectattr('path', 'match', '^/home/' ~ user_login ~ '/\.cache/ccy/[^/]+/go(\.lock)?$')
+             | list }}
+      tags:
+        - cleanup
+
+    - name: Assert No Retired ccy Go Cache Is a Link
+      ansible.builtin.assert:
+        that: ccy_retired_go_caches | selectattr('islnk') | list | length == 0
+        fail_msg: >-
+          A link stands where a retired ccy Go cache was:
+          {{ ccy_retired_go_caches | selectattr('islnk') | map(attribute='path') | join(', ') }}.
+          Nothing was removed; look at where it points and remove it by hand if it is yours.
+      tags:
+        - cleanup
+
+    # Go's module cache is read-only, so each tree is made writable before it is removed.
+    - name: Make the Retired ccy Go Caches Writable
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        recurse: true
+        mode: u+w
+        follow: false
+      loop: "{{ ccy_retired_go_caches | selectattr('isdir') | list }}"
+      loop_control:
+        label: "{{ item.path }}"
+      tags:
+        - cleanup
+
+    - name: Remove the Retired ccy Go Caches
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ ccy_retired_go_caches }}"
+      loop_control:
+        label: "{{ item.path }}"
+      tags:
+        - cleanup
+
     - name: Probe for claude-browser:latest Container Image
       ansible.builtin.command: "{{ container_engine }} images -q claude-browser:latest"
       register: claude_browser_image_probe

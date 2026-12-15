@@ -37,8 +37,15 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 			return term.ExitOK
 		}
 	}
-	if len(args) > 0 {
-		p.Print(env.Stderr, fmt.Sprintf("%s: takes no arguments, got %q. See '%s --help'.\n", tool, strings.Join(args, " "), tool))
+	tidy := len(args) == 1 && args[0] == "--tidy"
+	if len(args) > 0 && !tidy {
+		p.Print(env.Stderr, fmt.Sprintf("%s: takes no arguments but --tidy, got %q. See '%s --help'.\n", tool, strings.Join(args, " "), tool))
+		return term.ExitUsage
+	}
+	if tidy && !a.IsRoot {
+		// The sudoers rule admits update-only with no arguments only, so --tidy is never
+		// handed to sudo: shutdown-with-update, already root, is what runs it.
+		p.Print(env.Stderr, fmt.Sprintf("Error: %s --tidy runs as root only; shutdown-with-update runs it after its updates.\n", tool))
 		return term.ExitUsage
 	}
 	if !a.IsRoot {
@@ -48,6 +55,9 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	if user == "" || user == "root" {
 		p.Print(env.Stderr, fmt.Sprintf("Error: run %s as the desktop user whose Flatpaks and tools are to be updated (it hands itself to sudo), not from a root shell.\n", tool))
 		return term.ExitFailure
+	}
+	if tidy {
+		return a.tidy(ctx)
 	}
 	// The steps' own output is progress, not the answer: it goes to stderr with the rest, so
 	// stdout holds the verdict line alone.
@@ -75,6 +85,20 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 		code = term.ExitFailure
 	}
 	return code
+}
+
+// tidy is update-only --tidy: the clean-up alone, with no update and no verdict line; a part
+// that failed makes the exit non-zero, after every part has run.
+func (a App) tidy(ctx context.Context) term.ExitCode {
+	failed := Tidy(ctx, a.Env)
+	if len(failed) == 0 {
+		return term.ExitOK
+	}
+	var p term.Printer
+	summary := "clean-up parts that failed: " + strings.Join(failed, ", ")
+	p.Print(a.Env.Stderr, fmt.Sprintf("Warning: %s (journalctl -t %s)\n", summary, JournalTag))
+	Journal(ctx, a.Env, summary)
+	return term.ExitFailure
 }
 
 // handToSudo runs this same command as root through the sudoers rule that admits it.

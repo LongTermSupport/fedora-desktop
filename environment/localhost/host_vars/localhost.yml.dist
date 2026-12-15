@@ -60,6 +60,11 @@ passwordless_sudo_for_unattended_deploys: false
 # The same for the agent-bus read-only rule ccy-teams reads team members through (default true).
 # agent_bus_read_only_sudoers: false
 
+# Optional: the journal's size cap (journald SystemMaxUse; Plan 00289), 500M by default.
+# shutdown-with-update vacuums the journal to it after its updates. A whole number and K, M, G
+# or T.
+# journald_system_max_use: 1G
+
 # Optional: the SSH key that signs every commit and tag (Plan 00139). Unset, it is
 # ~/.ssh/id, the login key run.bash generates. git signs through the ssh-agent that holds
 # it, so a passphrase is fine. See docs/configuration.md "Commit Signing".

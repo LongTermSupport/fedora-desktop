@@ -198,6 +198,9 @@ These playbooks are executed automatically by `playbook-main.yml` during initial
   running sudo, Ansible or ssh. As your user you can no longer `gdb -p` or `strace -p` a
   process you did not start; run the tool as the parent (`strace <cmd>`), or use sudo
 - Installs YQ binary
+- Caps the journal's size (`/etc/systemd/journald.conf.d/50-fedora-desktop-size.conf`,
+  `journald_system_max_use` in `host_vars`, 500M by default) and restarts journald when the
+  cap changes; `update-only --tidy` vacuums to the same cap at each `shutdown-with-update`
 - Optimizes DNF with parallel downloads
 - Configures hardware settings
 - On the **desktop** profile, installs ABRT, sets the crash-reporting policy
@@ -568,6 +571,8 @@ pipx install ruff
   own ccy tree (`files/var/local/claude-yolo/` and its siblings) is not deployed
 - Installs Go through the `play-golang.yml` it imports, for the commands still built from the
   checkout (`chat-client-info`, `container-images`)
+- Removes the per-container Go caches older launchers kept (`~/.cache/ccy/<container>/go` and
+  its lock); a link there is refused rather than followed
 - **CCY (YOLO Mode)**: General-purpose development container with browser automation built in
 - Unified token management
 - Custom Dockerfile support per project
