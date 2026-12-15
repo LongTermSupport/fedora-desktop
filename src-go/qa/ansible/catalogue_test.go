@@ -300,6 +300,67 @@ func TestNoGateDocListsSomeOfTheChecks(t *testing.T) {
 	}
 }
 
+// numberedCheck is a check named by the word check and a number, with an optional letter: a name
+// the gate does not have, since its checks are named by the IDs of the catalogue.
+var numberedCheck = regexp.MustCompile(`\b[Cc]heck [0-9]+[a-z]?\b`)
+
+// TestNoDocNamesACheckByNumber holds the docs a reader consults for the gate today (the top-level
+// CLAUDE/ topic files, docs/, src-go/CLAUDE.md) and this package's own source, tests included,
+// never to name one of the gate's checks by a number: the gate keeps no numbered list, so the
+// reader cannot find the check a number means. A doc's line counts when it
+// names the gate; the package's every line does.
+func TestNoDocNamesACheckByNumber(t *testing.T) {
+	repo := filepath.Join("..", "..", "..")
+	var docs []string
+	for _, pattern := range []string{
+		filepath.Join(repo, "CLAUDE", "*.md"),
+		filepath.Join(repo, "docs", "*.md"),
+		filepath.Join(repo, "docs", "*", "*.md"),
+		filepath.Join(repo, "src-go", "CLAUDE.md"),
+	} {
+		names, err := filepath.Glob(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		docs = append(docs, names...)
+	}
+	own, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(docs) < 10 || len(own) < 10 {
+		t.Fatalf("found %d docs and %d package files; the reading of the tree is broken", len(docs), len(own))
+	}
+	for _, path := range append(docs, own...) {
+		gateOnly := !slices.Contains(own, path)
+		for i, line := range strings.Split(readRegular(t, path), "\n") {
+			if gateOnly && !strings.Contains(line, "qa-ansible") {
+				continue
+			}
+			if m := numberedCheck.FindString(line); m != "" {
+				t.Errorf("%s:%d names a check by number (%q); name it by its catalogue ID", path, i+1, m)
+			}
+		}
+	}
+}
+
+// readRegular is the text of a regular file.
+func readRegular(t *testing.T, path string) string {
+	t.Helper()
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.Mode().IsRegular() {
+		t.Fatalf("%s is not a regular file", path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
 // TestEachFailureInTheReportNamesItsOwnCheck runs every check over one tree and holds each
 // failure of the machine report to start with the check its stdout line names: a play-UX
 // finding's rule, any other finding's label.
