@@ -489,6 +489,79 @@
       notify: Restart journald so the cap applies now
       tags: journald
 
+    # Issue #654: the always-on disk alert. fd-disk-alert.timer runs _fd-disk-alert hourly in the
+    # user manager; each local writable filesystem at or over disk_alert_threshold_percent used
+    # gets a journal line and, while a graphical session runs, a critical desktop notice (once
+    # per crossing, then every 6 hours while it stays over). src-go/cmd/fd-disk-alert.
+    - name: Assert the disk alert threshold is a whole percent from 1 to 99
+      ansible.builtin.assert:
+        that:
+          - (disk_alert_threshold_percent | default(85) | string) is match('^[0-9]+$')
+          - (disk_alert_threshold_percent | default(85) | int) >= 1
+          - (disk_alert_threshold_percent | default(85) | int) <= 99
+        fail_msg: >-
+          disk_alert_threshold_percent must be a whole percent from 1 to 99
+          (got {{ disk_alert_threshold_percent | default(85) }}); see localhost.yml.dist.
+      tags: disk-alert
+
+    - name: Ensure the User Local Bin and systemd Unit Directories Exist for the Disk Alert
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/{{ item }}"
+        state: directory
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0755"
+      loop:
+        - .local/bin
+        - .config/systemd/user
+      tags: disk-alert
+
+    - name: Build and Install the Disk Alert Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: fd-disk-alert
+        go_command_dest: "/home/{{ user_login }}/.local/bin/_fd-disk-alert"
+        go_command_mode: "0755"
+      tags: disk-alert
+
+    - name: Deploy the Disk Alert Service
+      ansible.builtin.template:
+        src: "{{ root_dir }}/files/home/.config/systemd/user/fd-disk-alert.service.j2"
+        dest: "/home/{{ user_login }}/.config/systemd/user/fd-disk-alert.service"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0644"
+      tags: disk-alert
+
+    - name: Deploy the Disk Alert Timer
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/home/.config/systemd/user/fd-disk-alert.timer"
+        dest: "/home/{{ user_login }}/.config/systemd/user/fd-disk-alert.timer"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0644"
+      tags: disk-alert
+
+    - name: Find the Desktop User's uid for the User Manager
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ user_login }}"
+      tags: disk-alert
+
+    - name: Enable and Start the Disk Alert Timer
+      ansible.builtin.systemd:
+        name: fd-disk-alert.timer
+        scope: user
+        enabled: true
+        state: started
+        daemon_reload: true
+      become: true
+      become_user: "{{ user_login }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}/bus"
+      tags: disk-alert
+
     # Plan 00231: run bare, the script hands itself to sudo by its installed path. This lets
     # the desktop user, and only that user, through without a password, for the argument
     # lists its parser accepts and nothing else. Every profile and audience by default: on a

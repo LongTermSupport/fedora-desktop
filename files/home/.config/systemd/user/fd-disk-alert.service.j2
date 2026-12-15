@@ -1,0 +1,15 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Warn when a local filesystem is {{ disk_alert_threshold_percent | default(85) | int }}% full or more
+Documentation=https://github.com/LongTermSupport/fedora-desktop/issues/654
+
+[Service]
+Type=oneshot
+# Each filesystem at or over the threshold is written to this unit's journal and, while a
+# graphical session runs, announced by a critical desktop notice: once per crossing, then every
+# 6 hours while it stays over. With nobody logged in the notice waits for the first run that has
+# a session. A filesystem that cannot be measured or a notice that does not go fails the unit.
+# The threshold is disk_alert_threshold_percent in host_vars (play-basic-configs.yml).
+ExecStart=%h/.local/bin/_fd-disk-alert --threshold {{ disk_alert_threshold_percent | default(85) | int }}
+Nice=10
+IOSchedulingClass=idle

@@ -117,13 +117,6 @@ func TestAMountTableWithNoLocalWritableFilesystemIsAFailedPart(t *testing.T) {
 	}
 }
 
-func TestAMountPointNamedLikeTheSeparatorIsNotTakenForIt(t *testing.T) {
-	got := localMounts("24 22 259:4 / - rw,relatime shared:3 - ext4 /dev/sda1 rw\n")
-	if strings.Join(got, "|") != "-" {
-		t.Fatalf("got %q", got)
-	}
-}
-
 func TestAFailedVacuumIsListedAndJournalledAndTheReportStillRuns(t *testing.T) {
 	w := newTidyWorld()
 	w.fake.On([]string{"journalctl"}, execx.Result{ExitCode: 1})
@@ -185,27 +178,11 @@ func TestAFilesystemThatCannotBeAskedIsAFailedPartAndTheOthersAreStillJudged(t *
 
 func TestTheRealSeamsReadTheMachine(t *testing.T) {
 	dir := t.TempDir()
-	s, err := statfs(dir)
-	if err != nil || s.Total == 0 || s.Free > s.Total {
-		t.Fatalf("statfs(%s) = %+v, %v", dir, s, err)
-	}
-	if _, err := statfs(dir + "/absent"); err == nil {
-		t.Fatal("statfs of a missing path must fail")
-	}
 	if _, err := readFile(dir + "/absent"); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("readFile of a missing file: %v", err)
 	}
 	if env := OSEnv(); env.ReadFile == nil || env.Statfs == nil {
 		t.Fatal("the real machine must have both seams")
-	}
-}
-
-func TestAMountTableLineThatIsNotAMountIsSkipped(t *testing.T) {
-	if got := localMounts("garbage\n22 1 0:33 / / rw - btrfs\n"); len(got) != 0 {
-		t.Fatalf("got %q", got)
-	}
-	if got := unescapeMount(`/a\040b\0`); got != `/a b\0` {
-		t.Fatalf("got %q", got)
 	}
 }
 

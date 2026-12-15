@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/diskspace"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
 	"github.com/LongTermSupport/lts-agentic-go-kit/systemd"
@@ -54,7 +55,7 @@ func OSEnv() Env {
 	r := execx.OS{}
 	return Env{
 		Runner: r, Sudo: sudo.New(r, term.New()), Stdout: os.Stdout, Stderr: os.Stderr,
-		LookPath: exec.LookPath, Sleep: sleep, Getenv: os.Getenv, ReadFile: readFile, Statfs: statfs,
+		LookPath: exec.LookPath, Sleep: sleep, Getenv: os.Getenv, ReadFile: readFile, Statfs: diskspace.Statfs,
 	}
 }
 

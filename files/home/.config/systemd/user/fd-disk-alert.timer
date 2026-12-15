@@ -1,0 +1,13 @@
+[Unit]
+Description=Check the local filesystems hourly for one nearly full (fd-disk-alert)
+Documentation=https://github.com/LongTermSupport/fedora-desktop/issues/654
+
+[Timer]
+# The user manager starts at boot (linger), so this runs with or without a login: the journal
+# always gets the line, the desktop notice when a session is there.
+OnStartupSec=10min
+OnUnitActiveSec=1h
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

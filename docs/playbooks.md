@@ -201,6 +201,12 @@ These playbooks are executed automatically by `playbook-main.yml` during initial
 - Caps the journal's size (`/etc/systemd/journald.conf.d/50-fedora-desktop-size.conf`,
   `journald_system_max_use` in `host_vars`, 500M by default) and restarts journald when the
   cap changes; `update-only --tidy` vacuums to the same cap at each `shutdown-with-update`
+- Installs the disk alert (tag `disk-alert`): `fd-disk-alert.timer` runs `_fd-disk-alert`
+  hourly in your user manager. A local filesystem at or over `disk_alert_threshold_percent`
+  used (`host_vars`, 85 by default) gets a line in
+  `journalctl --user -u fd-disk-alert.service --no-pager` and, while you are logged in, a
+  critical desktop notice naming `reclaim`: once when it crosses the line, then every 6 hours
+  while it stays over
 - Optimizes DNF with parallel downloads
 - Configures hardware settings
 - On the **desktop** profile, installs ABRT, sets the crash-reporting policy
