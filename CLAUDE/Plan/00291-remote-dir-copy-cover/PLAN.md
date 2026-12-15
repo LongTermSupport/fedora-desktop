@@ -32,18 +32,20 @@ sweeps the repository, and fixes every instance it finds. The record is in `dbf/
 
 ### Phase 1: Defence
 
-- [ ] ⬜ **Task 1.1**: Independent search for the class (`dbf/search-remote-dir-copy-cover.md`)
-- [ ] ⬜ **Task 1.2**: Red fixture cases for each way a repair fails to cover, committed red
-- [ ] ⬜ **Task 1.3**: Rule widened; green on the fixtures; scope decision recorded
+- [x] ✅ **Task 1.1**: Independent search for the class (`dbf/search-remote-dir-copy-cover.md`)
+- [x] ✅ **Task 1.2**: Red fixture cases for each way a repair fails to cover, committed red
+  (4dea3ec77; the search's ignore_errors cases in 5cf659f0f)
+- [x] ✅ **Task 1.3**: Rule widened, green on the fixtures (54a229a59, 1511edbf4); scope decision
+  in `dbf/dbf-report-remote-dir-copy-cover.md`
 
 ### Phase 2: Sweep and fix
 
-- [ ] ⬜ **Task 2.1**: Rule run over the repository; every finding fixed
-- [ ] ⬜ **Task 2.2**: `CLAUDE/QA.md` remote-dir-copy section updated
+- [x] ✅ **Task 2.1**: Rule run over the repository: 0 findings, nothing to fix
+- [x] ✅ **Task 2.2**: `CLAUDE/QA.md` remote-dir-copy section updated
 
 ### Phase 3: Review
 
-- [ ] ⬜ **Task 3.1**: Conformance review, DBF report, qa-reviewer
+- [ ] 🔄 **Task 3.1**: Conformance review, DBF report, qa-reviewer
 
 ## Success Criteria
 
