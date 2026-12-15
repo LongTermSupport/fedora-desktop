@@ -125,6 +125,20 @@ check "an untracked new ccy library counts in the work tree" "1 yes" "$(judge "$
 rm "$m/$CTX/lib/b.bash"
 check "a clean work tree passes" "0" "$(judge "$m" HEAD)"
 
+# The replay judges names as this checkout's own hook does (issue #648): a team named after a public
+# repository, kept in the git directory's public-repos, is no private name in the replay either.
+# The bus is faked on PATH; its member handle stays a private name, so the guard learns one.
+m=$(repo)
+mkdir -p "$work/bin"
+printf '#!/bin/sh\nprintf "TEAM\\twidgetlab\\twidgetlab.1+testsite.podman\\n"\n' >"$work/bin/pingbus"
+printf '#!/bin/sh\nexit 69\n' >"$work/bin/teamchat"
+chmod +x "$work/bin/pingbus" "$work/bin/teamchat"
+echo widgetlab >"$m/.git/public-repos"
+echo 'widgetlab notes' >"$m/README.txt"
+check "a public repository's name passes in the replay as in the hook" "0" "$(PATH="$work/bin:$PATH" judge "$m" HEAD)"
+echo 'widgetlab.1+testsite.podman notes' >"$m/README.txt"
+check "…while the bus's private handle is still refused" "1" "$(PATH="$work/bin:$PATH" judge "$m" HEAD)"
+
 # What it cannot judge, and its usage.
 check "a base that is not a commit cannot be judged" "2" "$(judge "$m" no-such-ref)"
 check "a REV that is not a commit cannot be judged" "2" "$(judge "$m" HEAD no-such-ref)"
