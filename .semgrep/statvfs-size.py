@@ -4,6 +4,7 @@ Each "ruleid" line marks the line below it as the start of a finding; each "ok" 
 line below it as clean.
 """
 
+import operator
 import os
 
 
@@ -72,6 +73,46 @@ def right_spellings(path):
     # ok: statvfs-block-size
     unrelated = sizes[1] * 4096
     return free, named, indexed, share, unrelated
+
+
+def unpacked(path):
+    _, frsize, blocks, *_ = os.statvfs(path)
+    # ruleid: statvfs-block-size
+    wrong = blocks * 4096
+    # ok: statvfs-block-size
+    right = blocks * frsize
+    return wrong, right
+
+
+def unpacked_from_name(path):
+    st = os.statvfs(path)
+    bsize, frsize, blocks, bfree, bavail = st[:5]
+    # ruleid: statvfs-block-size
+    wrong = bavail * bsize
+    # ok: statvfs-block-size
+    right = bavail * frsize
+    # ok: statvfs-block-size
+    share = bavail / blocks
+    return wrong, right, share
+
+
+def walrus(path):
+    st = os.statvfs(path)
+    if (n := st.f_bavail) > 0:
+        # ruleid: statvfs-block-size
+        return n * st.f_bsize
+    return 0
+
+
+def by_function(path):
+    st = os.statvfs(path)
+    # ruleid: statvfs-block-size
+    one = operator.mul(st.f_bavail, st.f_bsize)
+    # ruleid: statvfs-block-size
+    two = st.f_bfree.__mul__(4096)
+    # ok: statvfs-block-size
+    three = operator.mul(st.f_bavail, st.f_frsize)
+    return one, two, three
 
 
 def between(path):

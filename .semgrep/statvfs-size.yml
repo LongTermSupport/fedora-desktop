@@ -12,9 +12,10 @@ rules:
   #        which reports bytes.
   #
   # Matched: a product (either side), a true or floor quotient (the count on the left), a left
-  # shift, and their augmented assignments (*=, /=, //=, <<=), of an f_blocks, f_bfree or
-  # f_bavail read by name, by getattr, or by index of a statvfs result (2, 3, 4), directly or
-  # through a name the same scope assigned it to, whose other side carries no f_frsize. Not
+  # shift, their augmented assignments (*=, /=, //=, <<=) and their operator-module and dunder
+  # calls, of an f_blocks, f_bfree or f_bavail read by name, by getattr, or by index of a statvfs
+  # result (2, 3, 4), directly, through a name the same scope assigned it to (a walrus included),
+  # or through a name unpacked from the result, whose other side carries no f_frsize. Not
   # matched: a side that already carries f_frsize (by name, getattr, index 1, or a name the
   # scope assigned one), a ratio of two counts, and a product or quotient by an integer literal
   # below 512 (a percentage, a halving: every fragment size is a power of two from 512, so such
@@ -42,9 +43,18 @@ rules:
                   - pattern: $C /= $Y
                   - pattern: $C //= $Y
                   - pattern: $C <<= $Y
+                  - pattern: operator.mul($C, $Y)
+                  - pattern: operator.mul($Y, $C)
+                  - pattern: operator.truediv($C, $Y)
+                  - pattern: operator.floordiv($C, $Y)
+                  - pattern: operator.lshift($C, $Y)
+                  - pattern: $C.__mul__($Y)
+                  - pattern: $C.__truediv__($Y)
+                  - pattern: $C.__floordiv__($Y)
+                  - pattern: $C.__lshift__($Y)
               - metavariable-pattern:
                   metavariable: $C
-                  pattern-either:
+                  pattern-either: &count
                     - pattern: $S.f_bavail
                     - pattern: $S.f_bfree
                     - pattern: $S.f_blocks
@@ -92,11 +102,61 @@ rules:
                   metavariable: $I
                   regex: '^[234]$'
               - pattern-either: *ops
+          # A name a walrus bound to a count, used in the statement that binds it or after it.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      if <... ($C := $E) ...>:
+                          ...
+                  - pattern-inside: |
+                      while <... ($C := $E) ...>:
+                          ...
+                  - pattern-inside: |
+                      <... ($C := $E) ...>
+                      ...
+              - metavariable-pattern:
+                  metavariable: $E
+                  pattern-either: *count
+              - pattern-either: *ops
+          # A name unpacked from a statvfs result at a count's place (2, 3 or 4), whose other
+          # side is not a name unpacked at the fragment size's or another count's place.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $LHS = os.statvfs(...)
+                      ...
+                  - pattern-inside: |
+                      $S = os.statvfs(...)
+                      ...
+                      $LHS = $S
+                      ...
+                  - pattern-inside: |
+                      $S = os.statvfs(...)
+                      ...
+                      $LHS = $S[:$N]
+                      ...
+                  - pattern-inside: |
+                      $LHS = os.statvfs(...)[:$N]
+                      ...
+              - pattern-either: *ops
+              - metavariable-pattern:
+                  metavariable: $LHS
+                  patterns:
+                    - pattern-either:
+                        - pattern: ($A0, $A1, $C, ...)
+                        - pattern: ($A0, $A1, $A2, $C, ...)
+                        - pattern: ($A0, $A1, $A2, $A3, $C, ...)
+                    - pattern-not: ($A0, $Y, ...)
+                    - pattern-not: ($A0, $A1, $Y, ...)
+                    - pattern-not: ($A0, $A1, $A2, $Y, ...)
+                    - pattern-not: ($A0, $A1, $A2, $A3, $Y, ...)
       # A product or quotient by a literal below 512 scales a count (a percentage, a halving): it
       # cannot stand for a fragment size. A shift by any amount is a size.
       - pattern-either:
           - pattern: $C << $Y
           - pattern: $C <<= $Y
+          - pattern: operator.lshift($C, $Y)
+          - pattern: $C.__lshift__($Y)
           - patterns:
               - pattern-either:
                   - pattern: $C * $Y
@@ -106,6 +166,13 @@ rules:
                   - pattern: $C *= $Y
                   - pattern: $C /= $Y
                   - pattern: $C //= $Y
+                  - pattern: operator.mul($C, $Y)
+                  - pattern: operator.mul($Y, $C)
+                  - pattern: operator.truediv($C, $Y)
+                  - pattern: operator.floordiv($C, $Y)
+                  - pattern: $C.__mul__($Y)
+                  - pattern: $C.__truediv__($Y)
+                  - pattern: $C.__floordiv__($Y)
               - metavariable-regex:
                   metavariable: $Y
                   regex: '^(?!(?:\d{1,2}|[1-4]\d\d|50\d|51[01])$)'
