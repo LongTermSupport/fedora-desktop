@@ -2347,6 +2347,28 @@ and opens them again, and fails naming the step when it cannot).
 returns success and says nothing), and a play in `playbooks/`. No regex can see the second; the
 tests of the plan's legs (`test_install_deferred.py`) are what pin "not installed is a failure".
 
+### go-build-reads-caller-git
+
+**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against
+`.semgrep/bash-conventions.bash`), under `files/`, `scripts/`, `helpers/`, `fedora-install/` and
+`CLAUDE/Plan/`: a `go build` command without `-buildvcs=false` among its words.
+
+**Why.** Class "a build that asks git about its checkout through the caller's git environment"
+(issue #643). `go build` stamps the binary with the VCS state of the module's checkout by running
+git there, and that git reads the environment it inherits. A git hook runs with `GIT_DIR` set for
+the repository being committed, so the QA tool the pre-commit hook builds from this checkout
+(`scripts/lib/go-tool.bash`) asked git about the wrong repository. From a linked worktree that git
+exited 128, the build failed, and `pre-merge-commit` refused every merge git completed on its own;
+from the main checkout the same question happened to resolve. Red on exactly `go-tool.bash`'s
+build line.
+
+**How to fix.** Pass `-buildvcs=false`. No tool of this repository reads the stamp, and the release
+builds (`tasks/build-go-command.yml`, `run_go_command`) already pass it.
+
+**Not caught.** The flag given another way (`GOFLAGS=-buildvcs=false`, read as a finding: add the
+flag to the command), `go run` and `go test` (they do not stamp), and a build in a workflow's
+`run:` block, which runs in CI's own checkout with no hook's environment.
+
 ### loop-stdin-swallowed-by-ssh
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against

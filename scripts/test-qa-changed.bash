@@ -29,7 +29,7 @@ if [[ -n "${QA_CHANGED_BIN:-}" ]]; then
     fi
 else
     BIN="$SCRATCH/qa-changed"
-    go build -C "$SCRIPT_DIR/../src-go/qa" -o "$BIN" ./cmd/qa-changed
+    go build -C "$SCRIPT_DIR/../src-go/qa" -buildvcs=false -o "$BIN" ./cmd/qa-changed
 fi
 TARGET=("$BIN" --scripts "$SCRIPT_DIR")
 if [[ ! -f "$SCRIPT_DIR/qa-changed.bash" ]]; then

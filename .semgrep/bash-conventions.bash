@@ -1398,3 +1398,26 @@ deferred_and_failed() {
     # ok: deploy-defers-and-passes
     say "    tagged; nothing left for the next run"
 }
+
+# --- go-build-reads-caller-git ---
+
+stamped_from_the_caller() {
+    # ruleid: go-build-reads-caller-git
+    go build "${flags[@]}" -o "$out" "./cmd/$tool"
+    # ruleid: go-build-reads-caller-git
+    GOFLAGS=-mod=vendor go build -trimpath -o "$bin" ./cmd/widget
+    # ruleid: go-build-reads-caller-git
+    if ! go build -o "$bin" ./cmd/widget; then return 2; fi
+    # ruleid: go-build-reads-caller-git
+    out=$(go build -o "$bin" ./cmd/widget 2>&1)
+}
+stamped_from_nothing() {
+    # ok: go-build-reads-caller-git
+    go build -buildvcs=false "${flags[@]}" -o "$out" "./cmd/$tool"
+    # ok: go-build-reads-caller-git
+    env GOFLAGS=-mod=vendor go build -trimpath -buildvcs=false -o "$bin" ./cmd/widget
+    # ok: go-build-reads-caller-git
+    go vet ./...
+    # ok: go-build-reads-caller-git
+    printf '%s\n' "RUN go build -o /out/start ./cmd/start"
+}
