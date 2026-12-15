@@ -94,8 +94,9 @@ the item's state moves there.
   with placeholders is in `localhost.yml.dist`) and writes them 0600. The helper refuses
   anything ccy's reader would refuse, and any listed token the host's pool does not hold. It
   checks only that a token file exists: an expired token passes here, and ccy finds it unusable
-  at run time. The names reach the helper on stdin, never on a command line or in the play's
-  output. The owner's order:
+  at run time. The names reach the helper on stdin, never on a command line. The play's output
+  shows none of them, except that a refusal names the one item that is wrong, on the operator's
+  own console. The owner's order:
 
   - a seat outside the group: the shared token, then the group's tokens;
   - a group seat: the group's tokens only;
