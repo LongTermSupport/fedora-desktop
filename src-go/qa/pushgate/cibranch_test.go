@@ -23,6 +23,7 @@ func (r *rig) lineTips(lines string) {
 	for _, t := range []string{f44Tip, f43Tip} {
 		r.runner.answers["git merge-base --is-ancestor "+tip+" "+t] = proc.Result{Code: 1}
 		r.runner.answers["git merge-base --is-ancestor "+t+" "+tip] = proc.Result{Code: 0}
+		r.runner.answers["git rev-list --count "+tip+" ^"+t] = proc.Result{Stdout: "1\n"}
 	}
 }
 
@@ -58,6 +59,8 @@ func TestACommitBehindAMovedLineIsToldToMergeTheLineIn(t *testing.T) {
 	r.runner.answers["git merge-base --is-ancestor "+f44Tip+" "+old] = proc.Result{Code: 1}
 	r.runner.answers["git merge-base --is-ancestor "+old+" "+f43Tip] = proc.Result{Code: 1}
 	r.runner.answers["git merge-base --is-ancestor "+f43Tip+" "+old] = proc.Result{Code: 0}
+	r.runner.answers["git rev-list --count "+old+" ^"+f44Tip] = proc.Result{Stdout: "1\n"}
+	r.runner.answers["git rev-list --count "+old+" ^"+f43Tip] = proc.Result{Stdout: "6\n"}
 	stdin := "refs/heads/topic " + old + " refs/heads/ci/topic " + prepush.ZeroID + "\n"
 	if code := r.run(stdin); code != ExitRefused {
 		t.Fatalf("exit %d: %s", code, r.text())
@@ -89,6 +92,25 @@ func TestOnlyTheNearestMovedLineIsNamed(t *testing.T) {
 	if strings.Contains(r.err.String(), "F43 has moved on") {
 		t.Errorf("a line the commit is far from is named:\n%s", r.err.String())
 	}
+}
+
+// A commit built on a line's current tip (issue 651) has no line that moved on from it: another
+// line whose tip it lacks is not named, and the commit's own push is given as the second step.
+func TestACommitBuiltOnALineTipIsNotToldAnotherLineMovedOn(t *testing.T) {
+	r := newRig(t)
+	r.lineTips(knownTips)
+	r.runner.answers["git merge-base --is-ancestor "+tip+" "+f43Tip] = proc.Result{Code: 1}
+	r.runner.answers["git merge-base --is-ancestor "+f43Tip+" "+tip] = proc.Result{Code: 1}
+	r.runner.answers["git rev-list --count "+tip+" ^"+f43Tip] = proc.Result{Stdout: "3\n"}
+	r.runner.answers["git rev-list --count "+tip+" ^"+f44Tip] = proc.Result{Stdout: "1\n"}
+	if code := r.run(createCI); code != ExitRefused {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	got := r.err.String()
+	if strings.Contains(got, "has moved on") {
+		t.Errorf("a line is said to have moved on from a commit built on a current tip:\n%s", got)
+	}
+	r.says("then, only once the branch exists", "git push origin "+tip+":refs/heads/ci/topic")
 }
 
 // A commit a line already holds is told so, not to merge the line into it: that is a no-op.

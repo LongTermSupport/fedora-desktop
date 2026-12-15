@@ -46,8 +46,11 @@ func (g *gate) ciBranchStart(ctx context.Context, ref prepush.Ref) error {
 // relateToLines splits the lines that matter to a pushed commit: held are those that already
 // contain it, moved those whose tip the commit lacks (the commit was built on an older tip, so a
 // branch started at the new tip could not be fast-forwarded to it). A line the commit descends
-// from is neither.
+// from is neither. The commit was built on the one line it is nearest to; when that is a line it
+// descends from (a current tip), no line has moved on from it and none is named (issue 651).
 func (g *gate) relateToLines(ctx context.Context, sha string, tips []lineTip) (held, moved []lineTip, err error) {
+	var candidates []lineTip
+	descended := map[string]bool{}
 	for _, t := range tips {
 		contains, err := g.isAncestor(ctx, sha, t.sha)
 		if err != nil {
@@ -61,12 +64,19 @@ func (g *gate) relateToLines(ctx context.Context, sha string, tips []lineTip) (h
 		if err != nil {
 			return nil, nil, err
 		}
-		if !descends {
-			moved = append(moved, t)
+		descended[t.line] = descends
+		candidates = append(candidates, t)
+	}
+	nearest, err := g.nearest(ctx, sha, candidates)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, t := range nearest {
+		if descended[t.line] {
+			return held, nil, nil
 		}
 	}
-	moved, err = g.nearest(ctx, sha, moved)
-	return held, moved, err
+	return held, nearest, nil
 }
 
 // nearest keeps, of the lines a commit lacks, those it is nearest to: it was built on one of
