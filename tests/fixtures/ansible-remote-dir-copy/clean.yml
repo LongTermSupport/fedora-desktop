@@ -1,0 +1,54 @@
+---
+# Fixture for the remote-dir-copy rule of src-go/qa/ansible: nothing here may be reported. Each
+# task copies a single file on the managed host, copies from the controller (no remote_src), or
+# is another module with the same options. The fix for a tree on the managed host is the first
+# two tasks: find its files, then copy each one with its own mode.
+
+- hosts: localhost
+  tasks:
+    - name: The fix, step one, the source tree's files
+      ansible.builtin.find:
+        paths: /srv/release/plugins
+        recurse: true
+        file_type: file
+        hidden: true
+      register: plugin_files
+
+    - name: The fix, step two, each file copied with its own mode
+      ansible.builtin.copy:
+        src: "{{ item.path }}"
+        remote_src: true
+        dest: "/opt/tool/plugins/{{ item.path | relpath('/srv/release/plugins') }}"
+        mode: "u=rwX,go=rX"
+        directory_mode: "0755"
+      loop: "{{ plugin_files.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: A single file on the managed host
+      ansible.builtin.copy:
+        src: /srv/release/bin/tool
+        remote_src: true
+        dest: /opt/tool/bin/tool
+        mode: "0644"
+
+    - name: A tree copied from the controller, where mode reaches the files
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/extensions/demo/"
+        dest: /home/user/.local/share/demo/
+        mode: "0644"
+        directory_mode: "0755"
+
+    - name: remote_src false
+      ansible.builtin.copy:
+        src: /srv/release/docs/
+        remote_src: false
+        dest: /opt/tool/docs/
+        mode: "0644"
+
+    - name: Another module with the same options
+      ansible.builtin.unarchive:
+        src: /srv/release/bundle.tar.gz
+        remote_src: true
+        dest: /opt/tool/
+        mode: "u=rwX,go=rX"

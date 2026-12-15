@@ -1,0 +1,79 @@
+---
+# Fixture for the remote-dir-copy rule of src-go/qa/ansible: every line marked EXPECT-FINDING
+# must be reported, and nothing else. Each task copies a directory on the managed host
+# (remote_src), whatever mode it gives. No version of ansible-core lets the mode set the copied
+# files: before 2.21 it is applied to the directories too (issue 619: plugin directories left
+# 0644, untraversable), and from 2.21 it reaches only the destination directory, so each file
+# keeps its source's mode (a source unpacked under umask 0077 gave a root 0600 file that
+# rootless podman could not read, and the image build failed). The plays are valid for
+# ansible-playbook --syntax-check.
+
+- hosts: localhost
+  tasks:
+    - name: The originating instance, a symbolic mode on a trailing-slash source
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/supervisor-plugins/
+        remote_src: true
+        dest: /opt/tool/supervisor-plugins/
+        mode: "u=rwX,go=rX"
+        directory_mode: "0755"
+
+    - name: A numeric mode with no owner execute bit
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/plugins/
+        remote_src: true
+        dest: /opt/tool/plugins/
+        mode: "0644"
+        directory_mode: "0755"
+
+    - name: A trailing-slash source without a directory_mode
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/docs/
+        remote_src: true
+        dest: /opt/tool/docs/
+        mode: "0600"
+
+    - name: A directory_mode names a tree copy whatever the source ends with
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/skills
+        remote_src: yes
+        dest: /opt/tool/
+        mode: '644'
+        directory_mode: '0755'
+
+    - name: No mode at all
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/scripts/
+        remote_src: true
+        dest: /opt/tool/scripts/
+
+    - name: preserve keeps the source's modes, which is the hazard
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/data/
+        remote_src: true
+        dest: /opt/tool/data/
+        mode: preserve
+
+    - name: The short module name, an unquoted mode
+      copy: # EXPECT-FINDING
+        src: /srv/release/hooks/
+        remote_src: true
+        dest: /opt/tool/hooks/
+        mode: 0640
+
+    - name: The options under args
+      ansible.builtin.copy: # EXPECT-FINDING
+      args:
+        src: /srv/release/lib/
+        remote_src: true
+        dest: /opt/tool/lib/
+        mode: "0444"
+
+    - name: Inside a block
+      block:
+        - name: A tree copy in a block
+          ansible.builtin.copy: # EXPECT-FINDING
+            src: /srv/release/share/
+            remote_src: true
+            dest: /opt/tool/share/
+            mode: "0664"
