@@ -48,6 +48,7 @@ const (
 	KindVersion    = "version"
 	KindReceipt    = "receipt"
 	KindDropped    = "dropped"
+	KindForgeHeld  = "forge-held"
 	KindPermalink  = "permalink"
 	KindWork       = "work"
 	KindMedia      = "media"
@@ -57,7 +58,7 @@ const (
 var Kinds = []string{
 	KindHuman, KindPeer, KindPing, KindTimeout, KindNotice, KindFact, KindOutbox, KindSent,
 	KindQueued, KindPending, KindQuestion, KindBump, KindUnattached, KindHistory, KindShape, KindWindow, KindVerified, KindMore, KindTeam,
-	KindMember, KindRoom, KindRuntime, KindTeamFailed, KindVersion, KindReceipt, KindDropped,
+	KindMember, KindRoom, KindRuntime, KindTeamFailed, KindVersion, KindReceipt, KindDropped, KindForgeHeld,
 	KindPermalink, KindWork, KindMedia,
 }
 
@@ -440,6 +441,16 @@ type Verified struct {
 	Human    bool    `json:"human"`
 	Question *string `json:"question"`
 	Headline *string `json:"headline"`
+	// Link says plainly where the event sits ("top-level, no reply link" for none, never a bare
+	// empty value); Re is the event it answers and Thread the thread root it is in, each null for
+	// none, with the first line of each where this member could read it; Fallback is whether Re
+	// is only the fallback the client named for a thread reply.
+	Link        string  `json:"link"`
+	Re          *string `json:"re"`
+	ReQuote     *string `json:"re_quote"`
+	Thread      *string `json:"thread"`
+	ThreadQuote *string `json:"thread_quote"`
+	Fallback    bool    `json:"fallback"`
 }
 
 // More ends a recv or wait that stopped at the caps; its team is null, as it counts all teams.
@@ -607,15 +618,19 @@ const ReceiptNone = "none"
 // is false only for no receipt from an older kit: the item was accepted, and its delivery
 // cannot be confirmed.
 type Receipt struct {
-	Team        paths.TeamID `json:"team"`
-	ID          string       `json:"id"`
-	To          string       `json:"to"`
-	SentMS      int64        `json:"sent_ms"`
-	State       string       `json:"state"`
-	Reason      *string      `json:"reason"`
-	AtMS        *int64       `json:"at_ms"`
-	Kit         *int64       `json:"kit"`
-	Confirmable bool         `json:"confirmable"`
+	Team   paths.TeamID `json:"team"`
+	ID     string       `json:"id"`
+	To     string       `json:"to"`
+	SentMS int64        `json:"sent_ms"`
+	State  string       `json:"state"`
+	Reason *string      `json:"reason"`
+	// Cause is an unresolved reason's cause (proto.ForgeCauses), absent for any other receipt.
+	Cause *string `json:"cause,omitempty"`
+	// CauseText is Cause as a person reads it (proto.ForgeCauseText), absent with it.
+	CauseText   *string `json:"cause_text,omitempty"`
+	AtMS        *int64  `json:"at_ms"`
+	Kit         *int64  `json:"kit"`
+	Confirmable bool    `json:"confirmable"`
 }
 
 // Dropped is one entry of this member's drop ledger, as `teamchat dropped` lists it (Plan 00267
@@ -630,7 +645,26 @@ type Dropped struct {
 	SentMS int64        `json:"sent_ms"`
 	AtMS   int64        `json:"at_ms"`
 	Reason string       `json:"reason"`
-	Bounce string       `json:"bounce"`
+	// Cause is an unresolved reason's cause (proto.ForgeCauses), absent for any other drop.
+	Cause string `json:"cause,omitempty"`
+	// CauseText is Cause as a person reads it (proto.ForgeCauseText), absent with it.
+	CauseText string `json:"cause_text,omitempty"`
+	Bounce    string `json:"bounce"`
+}
+
+// ForgeHeld is a ping addressed to this member whose forge check did not pass: it is held, not
+// delivered, and checked again until UntilMS, then bounced to its sender (issue 128, ask 2).
+// Ref is the reference it carries, `-` when this link no longer knows it. Cause is the check's
+// cause (proto.ForgeCauses) and CauseText as a person reads it, both absent when the forge gave
+// none.
+type ForgeHeld struct {
+	Team      paths.TeamID `json:"team"`
+	ID        string       `json:"id"`
+	From      string       `json:"from"`
+	Ref       string       `json:"ref"`
+	Cause     string       `json:"cause,omitempty"`
+	CauseText string       `json:"cause_text,omitempty"`
+	UntilMS   int64        `json:"until_ms"`
 }
 
 // Permalink is `teamchat permalink`'s record (Plan 00271 Task 2.6): message ID's matrix.to link,
@@ -758,6 +792,9 @@ func (Receipt) Kind() string { return KindReceipt }
 func (Dropped) Kind() string { return KindDropped }
 
 // Kind is the record kind.
+func (ForgeHeld) Kind() string { return KindForgeHeld }
+
+// Kind is the record kind.
 func (Permalink) Kind() string { return KindPermalink }
 
 // Kind is the record kind.
@@ -792,6 +829,7 @@ func (TeamFailed) record() {}
 func (Version) record()    {}
 func (Receipt) record()    {}
 func (Dropped) record()    {}
+func (ForgeHeld) record()  {}
 func (Permalink) record()  {}
 func (Work) record()       {}
 func (Media) record()      {}

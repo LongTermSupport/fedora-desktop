@@ -11,6 +11,7 @@ package unitsandbox
 
 import (
 	"fmt"
+	"path"
 	"strconv"
 	"strings"
 )
@@ -77,7 +78,7 @@ func parse(text string) sandbox {
 				s.tmpfs = nil
 			}
 			for _, entry := range entries {
-				s.tmpfs = append(s.tmpfs, strings.TrimSuffix(firstPart(entry), "/"))
+				s.tmpfs = append(s.tmpfs, normal(firstPart(entry)))
 			}
 		case "BindPaths", "BindReadOnlyPaths":
 			if len(entries) == 0 {
@@ -151,6 +152,15 @@ func fields(value string) []string {
 	return out
 }
 
+// normal is a path in the one form the check compares by prefix: cleaned, with no trailing slash,
+// so the root is "".
+func normal(p string) string {
+	if p == "" {
+		return ""
+	}
+	return strings.TrimSuffix(path.Clean(p), "/")
+}
+
 // firstPart is s up to its first colon.
 func firstPart(s string) string { return strings.SplitN(s, ":", 2)[0] }
 
@@ -162,5 +172,5 @@ func parseBind(entry string) Bind {
 	if len(entry) > len(src) {
 		dest = firstPart(entry[len(src)+1:])
 	}
-	return Bind{Source: src, Dest: strings.TrimSuffix(dest, "/")}
+	return Bind{Source: src, Dest: normal(dest)}
 }

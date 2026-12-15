@@ -976,6 +976,24 @@ check "  and changes nothing" "" "$(cat "$OUT")"
 run remove --team alpha --purge
 check "--purge removes the data" "no" "$(exists "$ROOT/var/lib/agent-bus/alpha")"
 
+echo "== the read-only sudoers rule play-agent-bus.yml installs"
+# The rule lets a desktop user's team tools read the bus without a password: two read-only
+# agent-bus verbs, each anchored, and nothing else. Read as "<command path><TAB><regex>" lines.
+SUDOERS_TEMPLATE="$REPO_ROOT/files/etc/sudoers.d/agent-bus-read-only.j2"
+python3 -I - "$SUDOERS_TEMPLATE" "$SCRATCH/sudo-rules" <<'PYEOF'
+import re
+import sys
+
+source, dest = sys.argv[1:3]
+text = open(source, encoding="utf-8").read().replace("\\\n", " ")
+rules = re.findall(r"(/\S+) (\^[^$]*\$)", text.split("NOPASSWD:", 1)[1])
+with open(dest, "w", encoding="utf-8") as handle:
+    handle.writelines(f"{path}\t{regex}\n" for path, regex in rules)
+PYEOF
+check "the sudoers template grants exactly two read-only commands" \
+    $'/usr/local/bin/agent-bus\t^list [a-z][a-z0-9-]*$\n/usr/local/bin/agent-bus\t^human devices [a-z][a-z0-9-]* [a-z][a-z0-9_-]*$' \
+    "$(cat "$SCRATCH/sudo-rules")"
+
 echo
 printf 'passed: %d failed: %d\n' "$passed" "$failed"
 [[ $failed -eq 0 ]]

@@ -14,6 +14,7 @@ package leakcheck
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -46,18 +47,29 @@ var standard = settle{tries: 500, pause: 10 * time.Millisecond, clock: clock.Sys
 
 // Tests is m whose Run is 1 when the tests passed and a goroutine they started is still
 // running once they end; the goroutines are written to stderr.
-func Tests(m Runner) Runner { return tests{m: m, out: os.Stderr, settle: standard} }
+func Tests(m Runner) Runner {
+	return tests{m: m, out: os.Stderr, settle: standard, fuzzing: fuzzFlag}
+}
+
+// fuzzFlag is whether the binary runs under go test -fuzz: the fuzz engine starts goroutines of
+// its own (a signal watcher) that no test of the package owns. The flags are parsed by m.Run, so
+// it is asked once the tests have run.
+func fuzzFlag() bool {
+	f := flag.Lookup("test.fuzz")
+	return f != nil && f.Value.String() != ""
+}
 
 type tests struct {
-	m      Runner
-	out    io.Writer
-	settle settle
+	m       Runner
+	out     io.Writer
+	settle  settle
+	fuzzing func() bool
 }
 
 func (t tests) Run() int {
 	before := ids()
 	code := t.m.Run()
-	if code != 0 {
+	if code != 0 || (t.fuzzing != nil && t.fuzzing()) {
 		return code
 	}
 	left := t.settle.leftSince(before)
@@ -230,7 +242,7 @@ func parse(dump string) []goroutine {
 			head = head[:i]
 		}
 		id, err := strconv.Atoi(head)
-		if err != nil {
+		if err != nil || id <= 0 {
 			continue
 		}
 		out = append(out, goroutine{id: id, stack: block})

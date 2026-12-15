@@ -20,30 +20,61 @@ const (
 // is when the sender was warned that no receipt came, 0 until it was; a row is warned once, and a
 // later receipt leaves the stamp as it was.
 type Sent struct {
-	ID       string `json:"id"`
-	To       string `json:"to"`
-	AtMS     int64  `json:"at_ms"`
-	State    string `json:"state"`
-	Reason   string `json:"reason"`
+	ID     string `json:"id"`
+	To     string `json:"to"`
+	AtMS   int64  `json:"at_ms"`
+	State  string `json:"state"`
+	Reason string `json:"reason"`
+	// Cause is the receipt's cause for an unresolved reason (proto.ForgeCauses), "" for none.
+	Cause    string `json:"cause,omitempty"`
 	StateMS  int64  `json:"state_ms"`
 	Fetched  bool   `json:"fetched"`
 	WarnedMS int64  `json:"warned_ms,omitempty"`
+	// Restart marks a restart request (Plan 00013) tracked beside the sends: its row is the seat
+	// the request names, and what closes it is the host's restart receipt, of the outcomes
+	// proto.RestartOutcomes, not a member's.
+	Restart bool `json:"restart,omitempty"`
 }
 
 // Heard is a receipt this member read in the reports room: item Of's addressee From reached
-// State (with Reason) at AtMS.
+// State (with Reason) at AtMS. Restart is a host's receipt for a restart request Of: From is the
+// host's sender, State the outcome; the engine has judged the sender (D5) before it is heard.
 type Heard struct {
 	Of     string
 	From   string
 	State  string
 	Reason string
-	AtMS   int64
+	// Cause is an unresolved reason's cause (proto.ForgeCauses), "" for none.
+	Cause   string
+	AtMS    int64
+	Restart bool
 }
 
 // Terminal is whether a receipt state ends an item for its addressee: delivered, bounced or
 // recorded; held is the interim.
 func Terminal(state string) bool {
-	return state == proto.ReceiptDelivered || state == proto.ReceiptBounced || state == proto.ReceiptRecorded
+	return state == proto.ReceiptDelivered || state == proto.ReceiptBounced || state == proto.ReceiptRecorded ||
+		slices.Contains(proto.RestartOutcomes, state)
+}
+
+// restartOwed is a restart receipt's outcome with the reason it takes: a refusal names a check,
+// the others none.
+func restartOwed(outcome, reason string) bool {
+	switch outcome {
+	case proto.RestartRefused:
+		return proto.RestartReasonForm(reason)
+	case proto.RestartDone, proto.RestartAlreadyRunning:
+		return reason == ""
+	}
+	return false
+}
+
+// rowOwed is a state with its reason, as a row of the kind it is takes it.
+func rowOwed(restart bool, state, reason string) bool {
+	if restart {
+		return restartOwed(state, reason)
+	}
+	return owedReason(state, reason)
 }
 
 // Open is whether the row still waits on a terminal receipt.
@@ -53,12 +84,22 @@ func (r Sent) Open() bool { return !Terminal(r.State) }
 // left as it is. Past the cap whole items go, oldest first, an item every addressee closed
 // before any still open; it is the ids of the open items pushed out.
 func (s *Store) AddSent(id string, to []string, atMS int64) []string {
+	return s.addSent(id, to, atMS, false)
+}
+
+// AddRestart tracks restart request id for the seat to, sent at atMS; as AddSent it is the open
+// items pushed out past the cap.
+func (s *Store) AddRestart(id, to string, atMS int64) []string {
+	return s.addSent(id, []string{to}, atMS, true)
+}
+
+func (s *Store) addSent(id string, to []string, atMS int64, restart bool) []string {
 	if slices.ContainsFunc(s.Sent, func(r Sent) bool { return r.ID == id }) {
 		return nil
 	}
 	for _, t := range to {
 		if !slices.ContainsFunc(s.Sent, func(r Sent) bool { return r.ID == id && r.To == t }) {
-			s.Sent = append(s.Sent, Sent{ID: id, To: t, AtMS: atMS})
+			s.Sent = append(s.Sent, Sent{ID: id, To: t, AtMS: atMS, Restart: restart})
 		}
 	}
 	var out []string
@@ -118,19 +159,22 @@ func (s *Store) OpenSent() []Sent {
 // (on the same time, a terminal state over held); the row is then not yet fetched. A receipt of
 // an item or addressee not tracked, or one malformed, changes nothing. It is whether it did.
 func (s *Store) Hear(h Heard) bool {
-	if !proto.ValidEventID(h.Of) || !validMS(h.AtMS) || !owedReason(h.State, h.Reason) {
+	if !proto.ValidEventID(h.Of) || !validMS(h.AtMS) || !rowOwed(h.Restart, h.State, h.Reason) ||
+		h.Cause != "" && (h.Restart || !proto.CauseFits(h.Reason, h.Cause)) {
 		return false
 	}
-	i := slices.IndexFunc(s.Sent, func(r Sent) bool { return r.ID == h.Of && r.To == h.From })
+	i := slices.IndexFunc(s.Sent, func(r Sent) bool {
+		return r.ID == h.Of && r.Restart == h.Restart && (h.Restart || r.To == h.From)
+	})
 	if i < 0 {
 		return false
 	}
 	r := &s.Sent[i]
 	later := r.State == "" || h.AtMS > r.StateMS || h.AtMS == r.StateMS && Terminal(h.State) && !Terminal(r.State)
-	if !later || r.State == h.State && r.Reason == h.Reason {
+	if !later || r.State == h.State && r.Reason == h.Reason && r.Cause == h.Cause {
 		return false
 	}
-	r.State, r.Reason, r.StateMS, r.Fetched = h.State, h.Reason, h.AtMS, false
+	r.State, r.Reason, r.Cause, r.StateMS, r.Fetched = h.State, h.Reason, h.Cause, h.AtMS, false
 	return true
 }
 
@@ -206,8 +250,9 @@ func checkRows(c *rules, rows []SentKey, server string) {
 // (no reason, time or fetch) or a receipt with the reason its state takes, each pair once.
 func (s *Store) checkSent(c *rules, server string) {
 	for i, r := range s.Sent {
-		none := r.State == "" && r.Reason == "" && r.StateMS == 0 && !r.Fetched
-		heard := r.State != "" && owedReason(r.State, r.Reason) && validMS(r.StateMS)
+		none := r.State == "" && r.Reason == "" && r.Cause == "" && r.StateMS == 0 && !r.Fetched
+		heard := r.State != "" && rowOwed(r.Restart, r.State, r.Reason) && validMS(r.StateMS) &&
+			(r.Cause == "" || !r.Restart && proto.CauseFits(r.Reason, r.Cause))
 		warned := r.WarnedMS == 0 || validMS(r.WarnedMS) && r.WarnedMS >= r.AtMS
 		c.need(proto.ValidEventID(r.ID) && validUser(r.To, server) && validMS(r.AtMS) && (none || heard) && warned, "a sent entry is not well formed")
 		c.need(!slices.ContainsFunc(s.Sent[:i], func(x Sent) bool { return x.ID == r.ID && x.To == r.To }), "the sent list holds an addressee of an item twice")

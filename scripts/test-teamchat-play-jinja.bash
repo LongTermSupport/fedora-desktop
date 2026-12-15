@@ -15,8 +15,8 @@
 #      container or a signed-out gh does not) and the held-back task's msg over both phases' lines;
 #   4. teamchat_lxc_seat_restore_starts_containers (Plan 00266 C.2): its input check, the argv that prints
 #      the boot unit with or without its container start, and when the two restart units are enabled.
-#   5. playbook-main.yml's import of the play (Plan 00282 Task 1.1): it imports this play and not
-#      the v1 play-agent-bus.yml, its `when` is rendered over the four ways a host can declare
+#   5. playbook-main.yml's import of the play (Plan 00282 Task 1.1): it imports this play once,
+#      its `when` is rendered over the four ways a host can declare
 #      teamchat, and the real play is run under that `when` (become off): a host that declares
 #      nothing skips every task, its input checks too; a host that declares teams but no owner
 #      group is refused by the play's input check before anything else runs.
@@ -394,7 +394,7 @@ done
 echo "=== playbook-main.yml's import of the play (Plan 00282 Task 1.1) ==="
 # Builds, from the parsed main playbook: guard.yml, which renders the import's `when` over the
 # four cases, and wrapper.yml, which imports the real play under that same `when`. Prints the
-# number of imports of the play and of the v1 play, and whether the play's import has a `when`.
+# number of imports of the play, and whether the play's import has a `when`.
 if ! main_out=$(python3 - "$work/main.json" "$PLAY_FILE" "$work" <<'PY'
 import json
 import os
@@ -403,9 +403,8 @@ import sys
 main_path, play_file, work = sys.argv[1:]
 entries = [e for e in json.load(open(main_path)) if isinstance(e, dict) and "import_playbook" in e]
 mine = [e for e in entries if os.path.basename(e["import_playbook"]) == "play-teamchat.yml"]
-v1 = [e for e in entries if os.path.basename(e["import_playbook"]) == "play-agent-bus.yml"]
 guarded = len(mine) == 1 and isinstance(mine[0].get("when"), str)
-print(len(mine), len(v1), "guarded" if guarded else "unguarded")
+print(len(mine), "guarded" if guarded else "unguarded")
 if not guarded:
     sys.exit(0)
 guard = mine[0]["when"]
@@ -427,7 +426,7 @@ PY
     printf '%s\n' "$main_out" >&2
     exit 1
 fi
-check "the main playbook imports play-teamchat.yml once under a when, and play-agent-bus.yml never" "1 0 guarded" "$main_out"
+check "the main playbook imports play-teamchat.yml once under a when" "1 guarded" "$main_out"
 if [ -f "$work/guard.yml" ]; then
     if ! guard_out=$(run_ansible ansible-playbook -i "$work/inventory.yml" "$work/guard.yml"); then
         echo "FAIL: ansible could not render the import's when:" >&2

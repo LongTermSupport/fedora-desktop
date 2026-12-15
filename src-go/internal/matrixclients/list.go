@@ -132,15 +132,6 @@ func Words(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
-// AppIDs are the clients' app ids, in order.
-func AppIDs(clients []Client) []string {
-	ids := make([]string, 0, len(clients))
-	for _, c := range clients {
-		ids = append(ids, c.AppID)
-	}
-	return ids
-}
-
 // Found is a client's profile found under a home.
 type Found struct {
 	Client Client

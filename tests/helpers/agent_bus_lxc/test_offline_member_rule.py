@@ -13,13 +13,15 @@ A. Bash that reads the declared LXC members (it names `agent_bus_lxc_members` or
    fails on one; and a file that enters a container (`lxc-attach -n`, or a `${LXC_ATTACH[@]}`
    call) is a finding at its first entry unless its program calls `plan_lxc_online`: the file
    itself, or another file of its plan folder (a plan's scripts are sourced together).
-B. In team-member code (the agent-bus and pingbus helpers, ccy-teams' packages, the agent-bus
+B. In team-member code (the agent-bus and pingbus helpers and Go packages, the agent-bus
    sbin tools, and the member-reading bash of A), a message that makes starting a member the way
    on: "start it, then ...", "restart that session, then ...", "Start container ...", "... with
    the container running".
 C. Go under src-go/internal/teams: a flow that collects its LXC member rows into a list
    (`case row.Kind == kindLxc:` then `p.<list> = append(p.<list>, ...)`) and returns
    `term.ExitFailure` on that list being non-empty, so a stopped container fails the run.
+   ccy-teams' packages, which held such flows, now live in ccy's own repository
+   (lts-agentic-ccy, Plan 00270), so the sweep finds no Go there; the fixtures still prove C.
 
 Fix a finding by asking `plan_lxc_online` or `plan_lxc_online_named` (bash) or the container
 list or member record (Go, Python) which members are online, naming each offline one as offline
@@ -45,8 +47,7 @@ ACTIVE_PLAN = re.compile(r"^\d{5}-")
 #: Where member-reading bash can live (detectors A and B).
 BASH_ROOTS = (PLAN_DIR, "files", "scripts")
 #: Team-member code in every language (detector B).
-MEMBER_CODE_ROOTS = ("helpers/agent_bus", "helpers/agent_bus_lxc", "helpers/pingbus", "src-go/internal/teams",
-                     "src-go/internal/declare", "src-go/internal/agentbus", "src-go/internal/pingbus")
+MEMBER_CODE_ROOTS = ("helpers/agent_bus", "helpers/agent_bus_lxc", "helpers/pingbus", "src-go/internal/declare", "src-go/internal/agentbus", "src-go/internal/pingbus")
 MEMBER_SBIN = "files/usr/local/sbin"
 #: Detector C's scope.
 TEAMS_GO = "src-go/internal/teams"
@@ -369,9 +370,8 @@ class Sweep(unittest.TestCase):
                     "CLAUDE/Plan/00213-agent-bus-performance-go-carve-out/_acceptance.inc.bash"):
             self.assertIn(rel, bash)
         for rel in ("helpers/agent_bus_lxc/members.py", "helpers/agent_bus/admin.py",
-                    "src-go/internal/teams/winddown/winddown.go", "files/usr/local/sbin/agent-bus-install"):
+                    "src-go/internal/declare/lxc.go", "files/usr/local/sbin/agent-bus-install"):
             self.assertIn(rel, code)
-        self.assertIn(f"{TEAMS_GO}/shutdown", teams_packages())
 
     def test_no_finding(self) -> None:
         found = [f"{line}; see CLAUDE/QA.md \"{RULE_ID}\"" for line in sweep()]

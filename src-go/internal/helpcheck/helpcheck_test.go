@@ -18,8 +18,6 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/nord"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/reclaim"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/release"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessions"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/vaultlist"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/vmtest"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/watchlist"
@@ -38,18 +36,12 @@ type command struct {
 // commands names every directory under cmd/: a new command fails the test until it is here.
 var commands = map[string]command{
 	"agent-bus-lightning":    {verbs: lightning.HelpVerbs()},
-	"cc-claude":              {notOurs: "its arguments are claude's own: cc-claude --help is claude's help"},
 	"cc-project-dir":         {},
-	"cc-token":               {},
 	"ccc":                    {notOurs: "turned off (issue #452): every run refuses until it comes back"},
 	"ccy-network-policy":     {verbs: netpolicy.HelpVerbs()},
-	"ccy-sessions":           {verbs: sessions.HelpVerbs()},
 	"ccy-start-claude":       {notOurs: "the ccy container's entrypoint: its arguments are claude's own"},
-	"ccy-teams":              {verbs: teams.HelpVerbs()},
-	"ccy-token-usable":       {},
 	"chat-client-info":       {},
 	"checkout-gate":          {},
-	"claude-yolo":            {notOurs: "its --help needs the bash launcher beside it; ccylaunch's TestFrontAnswersItself holds F8"},
 	"consumer-install":       {},
 	"container-images":       {verbs: containerimages.HelpVerbs()},
 	"convert":                {},

@@ -57,7 +57,16 @@ type Entry struct {
 	Kind, Team, Handle, From, Role, EventID string
 	SentMs                                  int64
 	Re, Revises                             string
-	Question                                *EntryQuestion
+	// Thread is the thread root the entry is in ("" for none), ReQuote and ThreadQuote the first
+	// lines of Re and of Thread where known, and Fallback whether Re is only the fallback the
+	// client named for a thread reply (A 13.2's `re:` and `thread:` lines).
+	Thread, ReQuote, ThreadQuote string
+	Fallback                     bool
+	// ReUnknown and ThreadUnknown say the member holds no first line of Re or of Thread: told as
+	// ` (not known)` after the id, never left blank (issue 129). A target held with no first line
+	// to quote (an empty or blank body) is told the same way.
+	ReUnknown, ThreadUnknown bool
+	Question                 *EntryQuestion
 	// RelayedBy is the coordinator's handle on a relayed HUMAN entry (A 10.6), "" for none.
 	RelayedBy                        string
 	Verb, Ref, Trust, Branch, Silent string
@@ -183,8 +192,7 @@ func (e Entry) Lines() ([]string, error) {
 	l.check("id", ValidEventID(e.EventID))
 	l.add("id: " + e.EventID)
 	if e.Kind != KindNotice && e.Kind != KindTimeout {
-		l.check("re", e.Re == "" || ValidEventID(e.Re))
-		l.add("re: " + dash(e.Re))
+		e.linkLines(l)
 	}
 	e.verbLines(l)
 	e.kindLines(l)
@@ -263,6 +271,72 @@ func (e Entry) questionLines(l *lines) {
 	headline := EscapeASCII(q.Headline)
 	l.check("question", utf8.RuneCountInString(q.Headline) <= MaxHeadline && len(headline) <= MaxHeadlineEscaped)
 	l.add("question: " + name + " " + headline)
+}
+
+// The fixed words of the `re:` and `thread:` lines: a post with no link says so, never a bare
+// empty value.
+const (
+	reTopLevel    = "none (top-level, no reply link)"
+	reNoMessage   = "none (in the thread; no message named)"
+	quoteNotKnown = " (not known)"
+	reFallback    = " (thread fallback: the client named no message; this is where the thread stood when it was sent)"
+	threadNone    = "none (not in a thread)"
+	slotReQuote   = "re quote"
+	slotThread    = "thread"
+	slotThreadQt  = "thread quote"
+)
+
+// quoted is a first line as an ASCII-escaped, quoted JSON string, and whether it fits.
+func quoted(text string) (string, bool) {
+	s := EscapeASCII(text)
+	return s, utf8.RuneCountInString(text) <= MaxHeadline && len(s) <= MaxHeadlineEscaped
+}
+
+// linkLines are `re:` and `thread:`: the message replied to and the thread root, each with its
+// first line where known (Plan 00267 issue 123: a coordinator always knows which thread).
+func (e Entry) linkLines(l *lines) {
+	l.check("re", e.Re == "" || ValidEventID(e.Re))
+	l.check(slotThread, e.Thread == "" || ValidEventID(e.Thread))
+	l.check(slotReQuote, e.ReQuote == "" || e.Re != "")
+	l.check(slotThreadQt, e.ThreadQuote == "" || e.Thread != "")
+	l.check("re", !e.Fallback || e.Re != "" && e.Thread != "")
+	l.add("re: "+e.reText(l), "thread: "+e.threadText(l))
+}
+
+func (e Entry) reText(l *lines) string {
+	switch {
+	case e.Re == "" && e.Thread == "":
+		return reTopLevel
+	case e.Re == "":
+		return reNoMessage
+	}
+	text := e.Re
+	if e.ReQuote != "" {
+		q, ok := quoted(e.ReQuote)
+		l.check(slotReQuote, ok)
+		text += " " + q
+	} else if e.ReUnknown {
+		text += quoteNotKnown
+	}
+	if e.Fallback {
+		text += reFallback
+	}
+	return text
+}
+
+func (e Entry) threadText(l *lines) string {
+	if e.Thread == "" {
+		return threadNone
+	}
+	if e.ThreadQuote == "" {
+		if e.ThreadUnknown {
+			return e.Thread + quoteNotKnown
+		}
+		return e.Thread
+	}
+	q, ok := quoted(e.ThreadQuote)
+	l.check(slotThreadQt, ok)
+	return e.Thread + " " + q
 }
 
 // verbLines are a ping's `verb:` `ref:` `trust:` `branch:`, a ping TIMEOUT's `verb:` `ref:`,

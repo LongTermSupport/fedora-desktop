@@ -1021,12 +1021,6 @@ class TestVerifyCeiling(unittest.TestCase):
         with open(os.path.join(REPO_ROOT, relative), encoding="utf-8") as handle:
             return handle.read()
 
-    def test_the_ceiling_outlasts_set_going_and_its_start_window(self) -> None:
-        tool = self._read("src-go/internal/sessions/app.go")
-        wait = int(re.search(r'\{"CCY_SESSIONS_SET_GOING_WAIT", (\d+) \* time\.Second,', tool).group(1))
-        window = int(re.search(r'\{"CCY_SESSIONS_START_WINDOW", (\d+) \* time\.Second,', tool).group(1))
-        self.assertGreater(cycle.VERIFY_WAIT_SECONDS, wait + window)
-
     def test_the_unit_outlasts_the_ceiling(self) -> None:
         unit = self._read("files/etc/systemd/system/fedora-desktop-self-update-verify.service.j2")
         minutes = int(re.search(r"^RuntimeMaxSec=(\d+)min$", unit, re.M).group(1))

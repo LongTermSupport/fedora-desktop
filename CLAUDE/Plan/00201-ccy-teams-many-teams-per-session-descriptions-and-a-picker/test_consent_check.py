@@ -2,8 +2,8 @@
 ACCEPTANCE-owner.md step 08: cc --teams's Element consent, No then Yes).
 
 Nothing here starts tmux, cc, sudo or a team: every command takes text or a temporary file. The
-product's texts are read from this checkout's own consent.go and token-management.bash, so a
-change of wording there is caught here before a host run waits for words that no longer appear.
+product's texts are read from token-management.bash in this checkout and from consent.go's lines
+pinned below (its tree is lts-agentic-ccy's now), so a change of wording in the bash is caught here.
 
 Run from anywhere:
     python3 CLAUDE/Plan/00201-ccy-teams-many-teams-per-session-descriptions-and-a-picker/test_consent_check.py
@@ -11,6 +11,7 @@ Run from anywhere:
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import io
 import os
@@ -31,9 +32,21 @@ _SPEC.loader.exec_module(cc)
 H1 = "scratch201.1+desk.host"
 H2 = "scratch201.2+desk.host"
 
+#: The three lines of consent.go the checker reads, as they stood when its tree left this
+#: checkout for lts-agentic-ccy (Plan 00270 Task 4.4). The checker's judgements are held to them;
+#: token-management.bash is still read from this checkout.
+CONSENT_GO_PINNED = (
+    "package chooser\n"
+    '\tyes, err := c.Gum.Confirm(ctx, head, "Accept, and start "+who+"?", false)\n'
+    '\t\tc.say("Not started. Nothing was recorded; cc --teams asks again next time.")\n'
+    '\t\topening = strings.Join(handles, ", ") + " join their teams as its own member, and runs as you."\n'
+)
+_read_product_texts = cc.product_texts
+cc.product_texts = functools.partial(_read_product_texts, consent_go=CONSENT_GO_PINNED)
+
 
 def texts() -> dict[str, str]:
-    """The product's texts as the module reads them from this checkout."""
+    """The product's texts as the module reads them: consent.go's pinned, the rest from this checkout."""
     return cc.product_texts()
 
 
@@ -51,7 +64,7 @@ def consent_screen(handles: list[str]) -> str:
 
 
 class ProductTexts(unittest.TestCase):
-    def test_every_text_is_read_from_this_checkout(self) -> None:
+    def test_every_text_is_read_from_its_source(self) -> None:
         t = texts()
         self.assertEqual(t["question"], "Accept, and start ")
         self.assertTrue(t["declined"].startswith("Not started. Nothing was recorded"))

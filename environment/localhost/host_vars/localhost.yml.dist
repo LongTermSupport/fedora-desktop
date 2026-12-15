@@ -147,8 +147,8 @@ passwordless_sudo_for_unattended_deploys: false
 # deploy.bash refuses one that is not).
 # agent_bus_address: <ip>
 
-# Optional (Plan 00161): the agent teams whose homeservers run on this host, applied by
-# play-agent-bus.yml through agent-bus-install. A present entry (state defaults to present)
+# Optional (Plan 00161, v1: deactivated; the play that applied it is removed, Plan 00282): the
+# agent teams whose homeservers run on this host, applied through agent-bus-install. A present entry (state defaults to present)
 # is the team file of CLAUDE/Plan/00161-agent-team-bus-matrix/DESIGN.md section 3.4; to
 # take a team off this host, set state: absent (purge: true also deletes its data). With
 # no teams declared the play still installs the homeserver software.
@@ -181,7 +181,7 @@ passwordless_sudo_for_unattended_deploys: false
 #     purge: false
 
 # Optional (Plan 00161): existing LXC containers whose agent users join a team hosted here,
-# applied by play-agent-bus.yml with README.lxc's steps (docs/agent-bus.md, "Joining a
+# applied by the v1 play (removed, Plan 00282) with README.lxc's steps (docs/agent-bus.md, "Joining a
 # team"). The play never creates the container or the user: both must exist, the container
 # running. The play admits the LXC bridge's subnet (lxcbr0) to
 # every present team itself; allow_from need not list it. A joined member is left alone on later runs; state: absent
