@@ -30,8 +30,9 @@ import (
 // the file and enter the directory. It runs on every run that runs the copy: each of its gates
 // (a when, a loop, delegate_to, check_mode, a play's hosts), its own or inherited from a block
 // or play, is one the copy has too; its tags, own and inherited, are exactly the copy's, since
-// --tags and --skip-tags each skip a task whose tags differ; and it is not in a rescue, which
-// runs only when its block fails.
+// --tags and --skip-tags each skip a task whose tags differ; it is not in a rescue, which runs
+// only when its block fails; and its failure stops the run (no ignore_errors, its own or a
+// block's, and no failed_when).
 
 // ruleRemoteDirCopy is the rule ID, printed with every finding and the anchor of its section.
 const ruleRemoteDirCopy = "remote-dir-copy"
@@ -113,7 +114,7 @@ var gateKeys = map[string]bool{"when": true, "loop": true, "delegate_to": true, 
 // runsWith is whether the repair runs on every run that runs the copy: not in a rescue the copy
 // is not in, every gate of its own one the copy has too, and the same tags.
 func runsWith(repair, copyTask uxTask) bool {
-	if repair.inRescue && !copyTask.inRescue {
+	if repair.inRescue && !copyTask.inRescue || hidesFailure(repair) {
 		return false
 	}
 	copyGates := map[string]bool{}
@@ -126,6 +127,20 @@ func runsWith(repair, copyTask uxTask) bool {
 		}
 	}
 	return slices.Equal(tagsOf(repair), tagsOf(copyTask))
+}
+
+// hidesFailure is whether a run can go on past the task failing: an ignore_errors other than
+// false, its own or a block's, or any failed_when, which decides failure instead of the module.
+func hidesFailure(t uxTask) bool {
+	if mappingValue(t.node, "failed_when") != nil {
+		return true
+	}
+	for _, m := range append(append([]*yaml.Node{}, t.enclosing...), t.node) {
+		if v := mappingValue(m, "ignore_errors"); v != nil && !isFalse(v) {
+			return true
+		}
+	}
+	return false
 }
 
 // gatesOf is a task's gates, its own and those it inherits, each as "keyword: text"; a when

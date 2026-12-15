@@ -3145,6 +3145,9 @@ The file task counts as the fix only when it leaves the hazard nowhere (issue #6
   too. Its tags, own and inherited, must be exactly the copy's: `--tags` skips a task without
   the named tag, and `--skip-tags` skips one with it. It must not be in a `rescue`, which runs
   only when its block fails; an `always` section is fine.
+- **Its failure stops the run.** No `ignore_errors` (its own or a block's) and no
+  `failed_when`, which decides failure in place of the module: a repair that failed would leave
+  the tree at its source's modes with the run green.
 
 Put the file task right after the copy, with the copy's tags and conditions, or in the same
 block as the copy.
