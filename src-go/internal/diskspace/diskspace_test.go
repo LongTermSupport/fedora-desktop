@@ -20,6 +20,13 @@ func TestLocalMountsAreTheWritableDeviceFilesystemsOncePerDevice(t *testing.T) {
 	}
 }
 
+func TestLocalDevicesKeepEveryWritablePointOfADevice(t *testing.T) {
+	got := LocalDevices(sampleMountinfo)
+	if len(got) != 2 || strings.Join(got[0], "|") != "/|/home" || strings.Join(got[1], "|") != "/data disk" {
+		t.Fatalf("want [/ /home] [/data disk], got %q", got)
+	}
+}
+
 func TestAMountPointNamedLikeTheSeparatorIsNotTakenForIt(t *testing.T) {
 	got := LocalMounts("24 22 259:4 / - rw,relatime shared:3 - ext4 /dev/sda1 rw\n")
 	if strings.Join(got, "|") != "-" {

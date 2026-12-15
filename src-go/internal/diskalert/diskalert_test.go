@@ -55,6 +55,13 @@ func newWorld() *world {
 	return w
 }
 
+// notifierQuestion is the whole argv of the one bus question: a wrong destination, path, method
+// or name matches no rule, so the fake refuses it and the run fails.
+var notifierQuestion = []string{
+	"gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
+	"--method", "org.freedesktop.DBus.NameHasOwner", "org.freedesktop.Notifications",
+}
+
 // notifier says whether the session bus has a notification server: GNOME Shell holds the name
 // only while someone is logged in to a desktop.
 func (w *world) notifier(present bool) {
@@ -62,7 +69,7 @@ func (w *world) notifier(present bool) {
 	if present {
 		answer = "(true,)\n"
 	}
-	w.fake.On([]string{"gdbus", "call", "--session"}, execx.Result{Stdout: []byte(answer)})
+	w.fake.On(notifierQuestion, execx.Result{Stdout: []byte(answer)})
 }
 
 // used is a 100 GiB filesystem with pct percent of it used.
@@ -148,12 +155,12 @@ func TestEveryRunJournalsWhatItJudged(t *testing.T) {
 	w := newWorld()
 	w.spaces["/"] = used(90)
 	w.run(t)
-	if !strings.Contains(w.errOut.String(), "2 filesystems judged, 1 at or over 85%") {
+	if !strings.Contains(w.errOut.String(), "2 of 2 filesystems judged, 1 at or over 85%\n") {
 		t.Fatalf("a run says how many it judged: %q", w.errOut.String())
 	}
 	w = newWorld()
 	w.run(t)
-	if !strings.Contains(w.errOut.String(), "2 filesystems judged, 0 at or over 85%") {
+	if !strings.Contains(w.errOut.String(), "2 of 2 filesystems judged, 0 at or over 85%\n") {
 		t.Fatalf("a quiet run still says it ran: %q", w.errOut.String())
 	}
 }
@@ -171,11 +178,46 @@ func TestAFilesystemThisUserCannotReachIsJournalledNotFailed(t *testing.T) {
 	if code := (App{Env: env}).Run(context.Background(), []string{"--threshold", "85"}); code != term.ExitOK {
 		t.Fatalf("another account's mount is not this user's fault: exit %d, %q", code, w.errOut.String())
 	}
-	if !strings.Contains(w.errOut.String(), "/ is not readable by this user") {
-		t.Fatalf("the skip is named: %q", w.errOut.String())
+	if !strings.Contains(w.errOut.String(), "1 of 2 filesystems judged, 1 at or over 85%; not readable by this user, so not judged: /\n") {
+		t.Fatalf("the run's last line names the skip, not full coverage: %q", w.errOut.String())
 	}
 	if got := w.notices(); len(got) != 1 {
 		t.Fatalf("the reachable one is judged: %q", got)
+	}
+}
+
+func TestAnUnreachablePointFallsBackToAnotherPointOfTheSameDevice(t *testing.T) {
+	w := newWorld()
+	w.files[diskspace.MountInfo] = `40 1 0:50 / /srv/locked rw,relatime shared:1 - ext4 /dev/sdb1 rw
+41 1 0:50 / /home/<user>/shared rw,relatime shared:2 - ext4 /dev/sdb1 rw
+`
+	w.spaces = map[string]diskspace.Space{"/home/<user>/shared": used(92)}
+	env := w.env()
+	env.Statfs = func(path string) (diskspace.Space, error) {
+		if path == "/srv/locked" {
+			return diskspace.Space{}, fmt.Errorf("statfs %s: %w", path, syscall.EACCES)
+		}
+		return w.spaces[path], nil
+	}
+	if code := (App{Env: env}).Run(context.Background(), []string{"--threshold", "85"}); code != term.ExitOK {
+		t.Fatalf("exit %d, %q", code, w.errOut.String())
+	}
+	if got := w.notices(); len(got) != 1 || !strings.Contains(got[0], "/home/<user>/shared is 92% full") {
+		t.Fatalf("the device is judged through its reachable point: %q", got)
+	}
+}
+
+func TestAnUnexpectedBusAnswerIsAFailure(t *testing.T) {
+	for _, answer := range []string{"", "(true)", "Error: no such name"} {
+		w := newWorld()
+		w.spaces["/"] = used(90)
+		w.fake.On(notifierQuestion, execx.Result{Stdout: []byte(answer)})
+		if code := w.run(t); code == term.ExitOK {
+			t.Fatalf("answer %q must not pass", answer)
+		}
+		if got := w.notices(); len(got) != 0 {
+			t.Fatalf("answer %q: nothing is sent on an answer not understood: %q", answer, got)
+		}
 	}
 }
 

@@ -5,8 +5,8 @@
 // line leaves the state, so its next crossing notifies at once (a disk hovering at the line is
 // not announced on every small dip). With no notification server on the session bus (nobody
 // logged in to a desktop) the journal line alone is written and the notice waits for the first
-// run that has one. A filesystem this user cannot reach (another account's removable media) is
-// journalled and not judged. A filesystem that cannot be measured otherwise, a notice that does
+// run that has one. A filesystem none of whose mount points this user can reach (another
+// account's removable media) is journalled and named in the run's last line, and not judged. A filesystem that cannot be measured otherwise, a notice that does
 // not go and a state that cannot be read or written each fail the run, after every other
 // filesystem has been judged, so one fault never hides a full disk. Every run ends with a line
 // saying how many filesystems it judged.
@@ -140,14 +140,14 @@ func (a App) judge(ctx context.Context, threshold uint64) bool {
 		a.say("read the mount table: %v", err)
 		return false
 	}
-	mounts := diskspace.LocalMounts(string(table))
-	if len(mounts) == 0 {
+	devices := diskspace.LocalDevices(string(table))
+	if len(devices) == 0 {
 		a.say("%s lists no local writable filesystem to judge", diskspace.MountInfo)
 		return false
 	}
 	r := round{threshold: threshold, now: env.Now(), state: state, next: map[string]time.Time{}, failed: failed}
-	for _, mount := range mounts {
-		a.judgeOne(&r, mount)
+	for _, points := range devices {
+		a.judgeOne(&r, points)
 	}
 	r.failed = append(r.failed, a.announce(ctx, r.due, r.now, r.next)...)
 	if err := writeStateMap(env, path, r.next); err != nil {
@@ -156,7 +156,11 @@ func (a App) judge(ctx context.Context, threshold uint64) bool {
 	for _, err := range r.failed {
 		a.say("failed: %v", err)
 	}
-	a.say("%d filesystems judged, %d at or over %d%%", r.judged, r.over, threshold)
+	summary := fmt.Sprintf("%d of %d filesystems judged, %d at or over %d%%", r.judged, len(devices), r.over, threshold)
+	if len(r.unreadable) > 0 {
+		summary += fmt.Sprintf("; not readable by this user, so not judged: %s", strings.Join(r.unreadable, ", "))
+	}
+	a.say("%s", summary)
 	return len(r.failed) == 0
 }
 
@@ -168,15 +172,35 @@ type round struct {
 	state, next  map[string]time.Time
 	due          []notice
 	failed       []error
+	unreadable   []string
 	judged, over int
 }
 
-// judgeOne measures one filesystem and records its verdict in the round.
-func (a App) judgeOne(r *round, mount string) {
+// measure is the first of a device's mount points this user can reach, and its space. Only a
+// device every point of which is refused with a permission error is unreadable (ok false, no
+// error); any other error ends the search.
+func (a App) measure(points []string) (mount string, s diskspace.Space, ok bool, err error) {
+	for _, point := range points {
+		s, err := a.Env.Statfs(point)
+		if errors.Is(err, fs.ErrPermission) {
+			continue
+		}
+		if err != nil {
+			return point, diskspace.Space{}, false, err
+		}
+		return point, s, true, nil
+	}
+	return points[0], diskspace.Space{}, false, nil
+}
+
+// judgeOne measures one device through the first of its mount points this user can reach and
+// records its verdict in the round.
+func (a App) judgeOne(r *round, points []string) {
+	mount, s, ok, err := a.measure(points)
 	last, seen := r.state[mount]
-	s, err := a.Env.Statfs(mount)
-	if errors.Is(err, fs.ErrPermission) {
-		a.say("%s is not readable by this user (another account's mount): not judged", mount)
+	if err == nil && !ok {
+		a.say("%s is not readable by this user: not judged", strings.Join(points, ", "))
+		r.unreadable = append(r.unreadable, mount)
 		return
 	}
 	if err != nil {

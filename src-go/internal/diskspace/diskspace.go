@@ -58,8 +58,19 @@ func Statfs(path string) (Space, error) {
 // in table order: a device mounted twice (btrfs subvolumes) shares one free space. A read-only
 // filesystem fills from nowhere, and a loop device is an image, so neither is judged.
 func LocalMounts(table string) []string {
-	seen := map[string]bool{}
 	var mounts []string
+	for _, points := range LocalDevices(table) {
+		mounts = append(mounts, points[0])
+	}
+	return mounts
+}
+
+// LocalDevices is every writable mount point of each local device, devices in the order the
+// table first names them and each device's points in table order, for a caller that must fall
+// back to another point of a device when the first cannot be reached.
+func LocalDevices(table string) [][]string {
+	index := map[string]int{}
+	var devices [][]string
 	for line := range strings.Lines(table) {
 		fields := strings.Fields(line)
 		sep := indexOfField(fields, "-", 6)
@@ -68,13 +79,17 @@ func LocalMounts(table string) []string {
 		}
 		device, point, opts, source := fields[2], unescapeMount(fields[4]), fields[5], fields[sep+2]
 		readOnly := opts == "ro" || strings.HasPrefix(opts, "ro,")
-		if readOnly || !strings.HasPrefix(source, "/dev/") || strings.HasPrefix(source, "/dev/loop") || seen[device] {
+		if readOnly || !strings.HasPrefix(source, "/dev/") || strings.HasPrefix(source, "/dev/loop") {
 			continue
 		}
-		seen[device] = true
-		mounts = append(mounts, point)
+		if i, ok := index[device]; ok {
+			devices[i] = append(devices[i], point)
+			continue
+		}
+		index[device] = len(devices)
+		devices = append(devices, []string{point})
 	}
-	return mounts
+	return devices
 }
 
 // indexOfField is the first field equal to want at or after from: the separator follows the
