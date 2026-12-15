@@ -71,6 +71,7 @@ the item's state moves there.
   behaviour): a rejected token as a trigger (it moves a session on usage headroom only), and an
   acceptance run of a swap on a live session; Task 1.2's run on the machines is the
   acceptance.
+
 - [x] ✅ **Task 1.2**: Install it, its user service and timer from this repository's ccy play,
   taking the session and token declarations as input; retire the old names on the machine.
   `play-claude-yolo.yml` installs `_ccy-session-token-failover` from the pinned release
@@ -82,8 +83,27 @@ the item's state moves there.
   `ccy-token-failover-play`) holds this. The run on the machines, and the switch of the retire
   flag, wait for the matching change on the infrastructure side. The tool's contract is
   `SPEC-ccy-session-token-failover.md` in this folder.
+
 - [ ] ⬜ **Task 1.3**: The infrastructure repository's sessions task calls the installed copy
   for its usage verdicts (its one hard coupling), then removes its own tool once ours is proven.
+
+- [ ] 🔄 **Task 1.4**: On a host the infrastructure repository's sessions play does not manage,
+  this repository writes the failover's two inputs (C2), one writer per host.
+  `play-claude-yolo.yml` renders both through the tested helper `helpers/ccy_failover_inputs`
+  from the private host_vars `ccy_failover_tokens` and `ccy_failover_sessions` (an example
+  with placeholders is in `localhost.yml.dist`) and writes them 0600. The helper refuses
+  anything ccy's reader would refuse, and any listed token the host's pool does not hold. The
+  owner's order:
+
+  - a seat outside the group: the shared token, then the group's tokens;
+  - a group seat: the group's tokens only;
+  - the reserve: listed nowhere.
+
+  The host's own seat fills the gitignored host_vars from the order the estate gives, and
+  re-orders the group by hand after each weekly reset, as the estate does. The play only
+  renders. The failover stays off on such a host (no `ccy_token_failover`) until the pinned
+  ccy picks the token whose limit resets soonest and has a reserve token. Left: the host
+  seat's run, and a read-back of both files.
 
 ### Phase 2: the rest of the inventory
 

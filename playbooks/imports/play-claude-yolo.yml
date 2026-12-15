@@ -948,16 +948,73 @@
     # =========================================================================
     # The session-token failover timer — OPT-IN (Plan 00280 Task 1.2)
     # =========================================================================
-    # The command above moves a declared session off a token that is used up. It reads the
-    # declarations and token lists the estate's sessions play writes under ~/.local/state/ccy,
-    # so this play only runs it: the service is always deployed, the timer only where
-    # `ccy_token_failover: true` and `ccy_token_failover_interval` (a systemd time span, no
-    # default: the cadence is the estate's) are in host_vars. Two failovers must not run
+    # The command above moves a declared session off a token that is used up. It reads two
+    # inputs under ~/.local/state/ccy: the session token lists and the session declarations.
+    # Where `ccy_failover_tokens` and `ccy_failover_sessions` are in host_vars, this play is
+    # those files' one writer on the host; the tested helper helpers/ccy_failover_inputs
+    # renders both and refuses anything ccy's reader would refuse. The service is always
+    # deployed, the timer only where `ccy_token_failover: true` and
+    # `ccy_token_failover_interval` (a systemd time span, no default: the cadence is the
+    # estate's) are in host_vars. The inputs are written whether or not the timer runs:
+    # files nothing reads are harmless. Two failovers must not run
     # together (they share one lock, and the second finds it held), so where
     # `ccy_token_failover_retire_old: true` (default off, because another repository's play
     # installs and asserts the old tool until the two change in step) the old tool's units
     # (the play's ccy_token_failover_retired_units) are stopped, disabled and removed, its
     # script goes, and each unit is read back from the live manager as not-found.
+    - name: Assert the ccy Failover Inputs Are Declared Together
+      ansible.builtin.assert:
+        that:
+          - (ccy_failover_tokens is defined) == (ccy_failover_sessions is defined)
+        fail_msg: >-
+          Declare ccy_failover_tokens and ccy_failover_sessions together, or neither: the
+          failover's lists need both. See the example in localhost.yml.dist.
+        quiet: true
+
+    # The private names go to the helper in its environment, never on its command line.
+    - name: Render the ccy Failover Inputs From host_vars
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -m
+          - helpers.ccy_failover_inputs.cli
+          - --pool-dir
+          - "/home/{{ user_login }}/.claude-tokens/ccy/tokens"
+        chdir: "{{ root_dir }}"
+      environment:
+        CCY_FAILOVER_INPUT: "{{ {'tokens': ccy_failover_tokens, 'sessions': ccy_failover_sessions} | to_json }}"
+      register: ccy_failover_inputs_rendered
+      changed_when: false
+      check_mode: false
+      when: ccy_failover_sessions is defined
+
+    - name: Create the ccy State Directory for the Failover Inputs
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/state/ccy"
+        state: directory
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0700"
+      when: ccy_failover_sessions is defined
+
+    - name: Write the ccy Session Token Lists
+      ansible.builtin.copy:
+        content: "{{ (ccy_failover_inputs_rendered.stdout | from_json).lists }}"
+        dest: "/home/{{ user_login }}/.local/state/ccy/session-token-lists"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0600"
+      when: ccy_failover_sessions is defined
+
+    - name: Write the ccy Session Declarations
+      ansible.builtin.copy:
+        content: "{{ (ccy_failover_inputs_rendered.stdout | from_json).declarations }}"
+        dest: "/home/{{ user_login }}/.local/state/ccy/session-declarations.json"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0600"
+      when: ccy_failover_sessions is defined
+
     - name: Probe the Old ccy Token Failover Units
       ansible.builtin.command:
         argv: [systemctl, --user, show, --property=LoadState, --value, "{{ item }}"]

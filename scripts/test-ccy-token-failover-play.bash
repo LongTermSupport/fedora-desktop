@@ -30,6 +30,11 @@ T_NEEDS_NEW="Assert Retiring the Old ccy Token Failover Leaves the New One Decla
 T_PROBE_OLD_TIMER="Probe the Old ccy Token Failover Timer Before the New One Starts"
 T_ONE_TIMER="Assert No Old ccy Token Failover Timer Runs Beside the New One"
 T_SPAN="Validate the ccy Token Failover Cadence as a systemd Time Span"
+T_INPUTS_TOGETHER="Assert the ccy Failover Inputs Are Declared Together"
+T_RENDER="Render the ccy Failover Inputs From host_vars"
+T_WRITE_LISTS="Write the ccy Session Token Lists"
+T_WRITE_DECL="Write the ccy Session Declarations"
+INPUTS_GATE="when: ccy_failover_sessions is defined"
 
 check() { # check <description> <command...>; a failing case prints what the command said
     local what="$1" out
@@ -156,6 +161,71 @@ retire_is_proved_not_found() {
         grep -q 'not-found' "$PLAY"
 }
 
+inputs_are_declared_together() { # a token list with no sessions, or sessions with no tokens, is a typo
+    local b
+    b="$(block "${1:-$PLAY}" "$T_INPUTS_TOGETHER")"
+    grep -q 'ansible.builtin.assert' <<<"$b" &&
+        grep -q 'ccy_failover_tokens is defined' <<<"$b" &&
+        grep -q 'ccy_failover_sessions is defined' <<<"$b"
+}
+
+inputs_are_rendered_by_the_helper() { # the private names travel in the environment, never in argv
+    local b
+    b="$(block "${1:-$PLAY}" "$T_RENDER")"
+    grep -q -- '- helpers.ccy_failover_inputs.cli' <<<"$b" &&
+        grep -q 'CCY_FAILOVER_INPUT: ' <<<"$b" &&
+        grep -q 'chdir: "{{ root_dir }}"' <<<"$b" &&
+        grep -q 'check_mode: false' <<<"$b" &&
+        grep -q 'changed_when: false' <<<"$b" &&
+        ! grep -q -E 'ccy_failover_(tokens|sessions)' <<<"$(awk '/argv:/ { on = 1 } /chdir:/ { on = 0 } on' <<<"$b")"
+}
+
+inputs_are_written_private() { # 0600, owned by the user, from the helper's output
+    local f="${1:-$PLAY}" task out=""
+    for task in "$T_WRITE_LISTS" "$T_WRITE_DECL"; do
+        local b
+        b="$(block "$f" "$task")"
+        grep -q 'mode: "0600"' <<<"$b" &&
+            grep -q 'owner: "{{ user_login }}"' <<<"$b" &&
+            grep -q 'ccy_failover_inputs_rendered.stdout | from_json' <<<"$b" || out="$out [$task]"
+    done
+    [[ -z "$out" ]] || {
+        echo "not written 0600 by the user from the helper's output:$out"
+        return 1
+    }
+}
+
+inputs_are_gated_on_their_var_only() { # written wherever declared, whether or not the failover runs
+    local f="${1:-$PLAY}" task out=""
+    for task in "$T_RENDER" "$T_WRITE_LISTS" "$T_WRITE_DECL"; do
+        local b
+        b="$(block "$f" "$task")"
+        grep -q -F "$INPUTS_GATE" <<<"$b" && ! grep -q 'ccy_token_failover' <<<"$b" || out="$out [$task]"
+    done
+    [[ -z "$out" ]] || {
+        echo "not gated on ccy_failover_sessions alone:$out"
+        return 1
+    }
+}
+
+inputs_are_written_after_rendering() {
+    local f="${1:-$PLAY}" r l d
+    r="$(line_of "$f" "$T_RENDER")"
+    l="$(line_of "$f" "$T_WRITE_LISTS")"
+    d="$(line_of "$f" "$T_WRITE_DECL")"
+    [[ -n "$r" && -n "$l" && -n "$d" && "$r" -lt "$l" && "$r" -lt "$d" ]]
+}
+
+no_other_writer_is_claimed() { # this play is the laptop's one writer of the two files
+    ! grep -q "the estate's sessions play writes" "$PLAY"
+}
+
+example_names_no_real_value() { # the example in the .dist file is placeholders only
+    local dist="$ROOT/environment/localhost/host_vars/localhost.yml.dist"
+    grep -q '^# ccy_failover_tokens:' "$dist" &&
+        grep -q '^# ccy_failover_sessions:' "$dist"
+}
+
 class_row_is_machine() {
     grep -q $'^~/.local/bin/_ccy-session-token-failover\tMACHINE\tccy\t' "$CLASSES"
 }
@@ -178,6 +248,15 @@ check "the cadence is validated as a systemd time span" interval_is_a_time_span
 check "the read-only probes run under --check" probes_run_under_check_mode
 check "the retirement is proved not-found" retire_is_proved_not_found
 check "the command is declared MACHINE in the class table" class_row_is_machine
+check "the two failover inputs are declared together or not at all" inputs_are_declared_together
+check "that rule is held: it fails with the assert removed" fails_on_mutant inputs_are_declared_together "$(without_task "$PLAY" "$T_INPUTS_TOGETHER")"
+check "the inputs are rendered by the tested helper, the names in its environment, never in argv" inputs_are_rendered_by_the_helper
+check "both input files are written 0600, owned by the user, from the helper's output" inputs_are_written_private
+check "the inputs are written wherever declared, whether or not the failover timer runs" inputs_are_gated_on_their_var_only
+check "that gate is held: it fails with the gate removed" fails_on_mutant inputs_are_gated_on_their_var_only "$(without_line "$PLAY" "$INPUTS_GATE")"
+check "the files are written only after the helper has rendered them" inputs_are_written_after_rendering
+check "the play claims no other writer of the two files" no_other_writer_is_claimed
+check "the host_vars example declares both inputs, commented out" example_names_no_real_value
 
 echo ""
 printf 'passed: %s   failed: %s\n' "$PASS" "$FAIL"
