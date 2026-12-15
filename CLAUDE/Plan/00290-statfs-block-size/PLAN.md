@@ -33,9 +33,11 @@ repository, then the fix of every instance, `freeKB` last.
 
 ### Phase 1: Defence
 
-- [ ] 🔄 **Task 1.1**: Independent search before the rule (`dbf/search-statfs-block-size.md`)
-- [ ] ⬜ **Task 1.2**: The rule and its fixtures, committed red
-- [ ] ⬜ **Task 1.3**: Scope decision against the search; widen where it missed
+- [x] ✅ **Task 1.1**: Independent search before the rule (`dbf/search-statfs-block-size.md`):
+  1 instance (`freeKB`), 3 correct readers
+- [x] ✅ **Task 1.2**: The rule (`project_statfs_block_size`) and its fixtures, committed red: 9
+  fixture findings, 1 real (`internal/wsi/app.go:89`)
+- [ ] 🔄 **Task 1.3**: Scope decision against the search; widen where it missed
 
 ### Phase 2: Sweep and fix
 
