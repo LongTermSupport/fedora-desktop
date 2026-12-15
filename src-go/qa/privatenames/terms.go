@@ -160,6 +160,21 @@ func (d *deriver) handle(handle string) {
 	base := before(handle, "+")
 	d.add(SourceMember, base)
 	d.add(SourceMember, before(base, "."))
+	d.addSite(handle)
+}
+
+// addSite adds a handle's site, the machine's name between the "+" and the engine's word
+// (project.seat+site.engine), which is install-specific whatever name the project carries. A
+// generic or short site (local, desk) is dropped by add, as any term is (issue 645).
+func (d *deriver) addSite(handle string) {
+	_, rest, found := strings.Cut(handle, "+")
+	if !found {
+		return
+	}
+	if dot := strings.LastIndex(rest, "."); dot > 0 {
+		rest = rest[:dot]
+	}
+	d.add(SourceMember, rest)
 }
 
 // Specific is whether a term may block a commit: long enough, and not made only of generic words.
