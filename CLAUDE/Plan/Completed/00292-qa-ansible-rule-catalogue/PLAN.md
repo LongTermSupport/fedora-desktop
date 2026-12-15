@@ -1,6 +1,6 @@
 # Plan 00292: qa ansible rule catalogue
 
-**Status**: In Progress
+**Status**: Complete (2026-12-15)
 **Created**: 2026-12-15
 **Owner**: dev
 **Priority**: Medium
@@ -54,14 +54,19 @@ catalogue.
 
 ### Phase 3: Review
 
-- [ ] ⬜ **Task 3.1**: Conformance review, DBF report, qa-reviewer
+- [x] ✅ **Task 3.1**: Conformance review, DBF report, qa-reviewer. The qa-reviewer's findings
+  were fixed in `c7d99f7d5`. The first conformance review's finding about the work widened the
+  defence (test 8, red at `84577f43b`, green at `99fd1ea81`). The second review found the work
+  conforms; its two report findings are resolved in the report (see its "Conformance review"
+  section).
 
 ## Success Criteria
 
-- [ ] The test is red on the hand-written lists and green once they are built from the catalogue
-- [ ] A clean `scripts/qa-ansible.bash` run names every rule ID on its pass line
-- [ ] CI QA green on the merge to F44
+- [x] The test is red on the hand-written lists and green once they are built from the catalogue
+- [x] A clean `scripts/qa-ansible.bash` run names every rule ID on its pass line
+- [x] CI QA green on the merge to F44 (the landing moves F44 only to a merge commit CI passed)
 
 ## Delivery & Milestones
 
-- Not yet delivered
+- Delivered 2026-12-15: the catalogue, the pass line, `--help`, the count line and the report
+  built from it, and the eight-test defence, landed on F44 by a signed merge (issue #659).
