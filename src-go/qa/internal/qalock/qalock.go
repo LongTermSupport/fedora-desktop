@@ -11,7 +11,8 @@
 // however it ends, so a dead holder never blocks a run.
 //
 // The holder writes its record (pid, pid namespace, command, start, worktree) into the lock
-// file; a waiter prints it once and then a short line every minute, both on stderr. The pid and
+// file; a waiter prints it once, then a short line every minute, then the time it waited once it
+// takes the lock, all on stderr. The pid and
 // the worktree are as the holder sees them: a run in a container names its container's pid and
 // path.
 //
@@ -241,7 +242,7 @@ func take(ctx context.Context, env Env, req Request, f *os.File, timeout time.Du
 	for {
 		flockErr := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 		if flockErr == nil {
-			return hold(env, req, f)
+			return w.took(f)
 		}
 		if !errors.Is(flockErr, syscall.EWOULDBLOCK) {
 			return nil, fmt.Errorf("cannot lock %s: %w", req.Path, flockErr)
@@ -293,6 +294,20 @@ func (w *wait) busy() error {
 		return err
 	}
 	return nil
+}
+
+// took holds the lock just taken and, after a wait, says so with the time waited, so the last
+// wait line is never left as the newest word of a run that has moved on.
+func (w *wait) took(f *os.File) (*Lock, error) {
+	l, err := hold(w.env, w.req, f)
+	if err != nil || !w.waited {
+		return l, err
+	}
+	waited := w.env.Clock.Now().Sub(w.start).Round(time.Second)
+	if _, err := fmt.Fprintf(w.env.Stderr, "qa: took the QA lock after waiting %s\n", waited); err != nil {
+		return nil, errors.Join(err, l.Release())
+	}
+	return l, nil
 }
 
 // hold writes this run's record into the locked file, before the run starts anything that
