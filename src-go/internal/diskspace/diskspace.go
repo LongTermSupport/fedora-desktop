@@ -1,11 +1,13 @@
-// Package diskspace is the one reader of which local filesystems a machine has and how full each
-// is: the local writable filesystems of the mount table, once per device, and the size and free
-// space statfs gives. The tidy of shutdown-with-update (internal/sysupdate) and the disk alert
-// (internal/diskalert) both judge the disks through it, so they cannot disagree on what a disk is.
+// Package diskspace says which local filesystems a machine has and how full each is: the local
+// writable filesystems of the mount table, once per device, and the size and free space statfs
+// gives. The tidy of shutdown-with-update (internal/sysupdate) and the disk alert
+// (internal/diskalert) both judge the disks through it, so those two cannot disagree on what a
+// disk is.
 package diskspace
 
 import (
 	"fmt"
+	"math/bits"
 	"strconv"
 	"strings"
 	"syscall"
@@ -17,10 +19,25 @@ const MountInfo = "/proc/self/mountinfo"
 // Space is the size of a filesystem and the space free to an ordinary user, in bytes.
 type Space struct{ Total, Free uint64 }
 
-// UsedPercent is the share of the filesystem an ordinary user can no longer write to, the
-// complement of the whole-percent free share. A filesystem of no size counts as full.
+// UsedPercent is the whole percent of the filesystem an ordinary user cannot write to, rounded
+// down, for a person to read. A filesystem of no size counts as full.
 func (s Space) UsedPercent() uint64 {
-	return 100 - s.Free*100/max(s.Total, 1)
+	if s.Total == 0 {
+		return 100
+	}
+	return (s.Total - min(s.Free, s.Total)) * 100 / s.Total
+}
+
+// AtLeast is whether at least pct percent is used, compared exactly, so a share just under the
+// line is never rounded onto it. A filesystem of no size counts as full.
+func (s Space) AtLeast(pct uint64) bool {
+	if s.Total == 0 {
+		return true
+	}
+	// used*100 >= Total*pct, each product in 128 bits so no size overflows.
+	usedHi, usedLo := bits.Mul64(s.Total-min(s.Free, s.Total), 100)
+	lineHi, lineLo := bits.Mul64(s.Total, pct)
+	return usedHi > lineHi || (usedHi == lineHi && usedLo >= lineLo)
 }
 
 // Statfs measures the filesystem holding path. f_blocks and f_bavail count fragments

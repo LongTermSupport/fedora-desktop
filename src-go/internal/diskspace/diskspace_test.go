@@ -55,6 +55,7 @@ func TestUsedPercentAndGiB(t *testing.T) {
 	}{
 		{Space{Total: 100 * gib, Free: 15 * gib}, 85},
 		{Space{Total: 100 * gib, Free: 16 * gib}, 84},
+		{Space{Total: 10000, Free: 1599}, 84},
 		{Space{Total: 100, Free: 0}, 100},
 		{Space{Total: 0, Free: 0}, 100},
 	} {
@@ -64,5 +65,24 @@ func TestUsedPercentAndGiB(t *testing.T) {
 	}
 	if got := GiB(3 * gib); got != 3 {
 		t.Fatalf("GiB = %v", got)
+	}
+}
+
+// AtLeast compares exactly: 84.01% used is under an 85% line, 85.00% is on it.
+func TestAtLeastComparesTheExactShareNotARoundedOne(t *testing.T) {
+	for _, c := range []struct {
+		s    Space
+		pct  uint64
+		want bool
+	}{
+		{Space{Total: 10000, Free: 1599}, 85, false},
+		{Space{Total: 10000, Free: 1500}, 85, true},
+		{Space{Total: 10000, Free: 1499}, 85, true},
+		{Space{Total: 0, Free: 0}, 99, true},
+		{Space{Total: 1 << 50, Free: 1 << 49}, 50, true},
+	} {
+		if got := c.s.AtLeast(c.pct); got != c.want {
+			t.Fatalf("%+v at least %d%%: %v, want %v", c.s, c.pct, got, c.want)
+		}
 	}
 }

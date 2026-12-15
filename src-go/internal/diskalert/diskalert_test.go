@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -30,7 +32,7 @@ const statePath = home + "/.local/state/fedora-desktop/disk-alert.json"
 var start = time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
 
 // world is the fake machine: the mount table, each filesystem, the state file, the clock and
-// the programs run (systemctl for the session, notify-send for the notice).
+// the programs run (gdbus for the notification server, notify-send for the notice).
 type world struct {
 	fake    *execx.Fake
 	files   map[string]string
@@ -48,9 +50,19 @@ func newWorld() *world {
 		now:     start,
 		written: map[string]string{},
 	}
-	w.fake.On([]string{"systemctl", "--user", "is-active", "--quiet", "graphical-session.target"}, execx.Result{})
+	w.notifier(true)
 	w.fake.On([]string{"notify-send"}, execx.Result{})
 	return w
+}
+
+// notifier says whether the session bus has a notification server: GNOME Shell holds the name
+// only while someone is logged in to a desktop.
+func (w *world) notifier(present bool) {
+	answer := "(false,)\n"
+	if present {
+		answer = "(true,)\n"
+	}
+	w.fake.On([]string{"gdbus", "call", "--session"}, execx.Result{Stdout: []byte(answer)})
 }
 
 // used is a 100 GiB filesystem with pct percent of it used.
@@ -123,6 +135,74 @@ func TestEightyFivePercentNotifiesAndEightyFourDoesNotPerFilesystem(t *testing.T
 	}
 }
 
+func TestAShareJustUnderTheLineDoesNotNotify(t *testing.T) {
+	w := newWorld()
+	w.spaces["/"] = diskspace.Space{Total: 10000 * gib, Free: 1599 * gib}
+	w.run(t)
+	if got := w.notices(); len(got) != 0 {
+		t.Fatalf("84.01%% used is under an 85%% line: %q", got)
+	}
+}
+
+func TestEveryRunJournalsWhatItJudged(t *testing.T) {
+	w := newWorld()
+	w.spaces["/"] = used(90)
+	w.run(t)
+	if !strings.Contains(w.errOut.String(), "2 filesystems judged, 1 at or over 85%") {
+		t.Fatalf("a run says how many it judged: %q", w.errOut.String())
+	}
+	w = newWorld()
+	w.run(t)
+	if !strings.Contains(w.errOut.String(), "2 filesystems judged, 0 at or over 85%") {
+		t.Fatalf("a quiet run still says it ran: %q", w.errOut.String())
+	}
+}
+
+func TestAFilesystemThisUserCannotReachIsJournalledNotFailed(t *testing.T) {
+	w := newWorld()
+	w.spaces["/data disk"] = used(95)
+	env := w.env()
+	env.Statfs = func(path string) (diskspace.Space, error) {
+		if path == "/" {
+			return diskspace.Space{}, fmt.Errorf("statfs /: %w", syscall.EACCES)
+		}
+		return w.spaces[path], nil
+	}
+	if code := (App{Env: env}).Run(context.Background(), []string{"--threshold", "85"}); code != term.ExitOK {
+		t.Fatalf("another account's mount is not this user's fault: exit %d, %q", code, w.errOut.String())
+	}
+	if !strings.Contains(w.errOut.String(), "/ is not readable by this user") {
+		t.Fatalf("the skip is named: %q", w.errOut.String())
+	}
+	if got := w.notices(); len(got) != 1 {
+		t.Fatalf("the reachable one is judged: %q", got)
+	}
+}
+
+func TestADiskHoveringAtTheLineIsNotNotifiedOnEveryCrossing(t *testing.T) {
+	w := newWorld()
+	w.spaces["/"] = used(85)
+	w.run(t)
+	w.now = start.Add(time.Hour)
+	w.spaces["/"] = used(84)
+	w.run(t)
+	w.now = start.Add(2 * time.Hour)
+	w.spaces["/"] = used(85)
+	w.run(t)
+	if got := w.notices(); len(got) != 1 {
+		t.Fatalf("a dip of less than %d points keeps the repeat interval: %q", Rearm, got)
+	}
+	w.now = start.Add(3 * time.Hour)
+	w.spaces["/"] = used(85 - Rearm)
+	w.run(t)
+	w.now = start.Add(4 * time.Hour)
+	w.spaces["/"] = used(85)
+	w.run(t)
+	if got := w.notices(); len(got) != 2 {
+		t.Fatalf("a fall of %d points re-arms it: %q", Rearm, got)
+	}
+}
+
 func TestTheNoticeIsCriticalAndNamesReclaim(t *testing.T) {
 	w := newWorld()
 	w.spaces["/"] = used(90)
@@ -173,7 +253,7 @@ func TestAFilesystemBackUnderTheLineNotifiesAgainOnItsNextCrossing(t *testing.T)
 func TestWithNoGraphicalSessionTheJournalAloneIsWrittenAndTheNoticeWaits(t *testing.T) {
 	w := newWorld()
 	w.spaces["/"] = used(90)
-	w.fake.On([]string{"systemctl", "--user", "is-active", "--quiet", "graphical-session.target"}, execx.Result{ExitCode: 3})
+	w.notifier(false)
 	if code := w.run(t); code != term.ExitOK {
 		t.Fatalf("no session is not a failure: exit %d, stderr %q", code, w.errOut.String())
 	}
@@ -184,7 +264,7 @@ func TestWithNoGraphicalSessionTheJournalAloneIsWrittenAndTheNoticeWaits(t *test
 	if !strings.Contains(out, "/ is 90% full") || !strings.Contains(out, "no graphical session") {
 		t.Fatalf("the journal says what is full and why no notice went: %q", out)
 	}
-	w.fake.On([]string{"systemctl", "--user", "is-active", "--quiet", "graphical-session.target"}, execx.Result{})
+	w.notifier(true)
 	w.now = start.Add(time.Hour)
 	w.run(t)
 	if got := w.notices(); len(got) != 1 {
@@ -332,7 +412,7 @@ func TestTheRealSeams(t *testing.T) {
 func TestASessionQuestionThatFailsToRunIsAFailure(t *testing.T) {
 	w := newWorld()
 	w.spaces["/"] = used(90)
-	w.fake.OnError([]string{"systemctl"}, errors.New("systemctl is not installed"))
+	w.fake.OnError([]string{"gdbus"}, errors.New("gdbus is not installed"))
 	if code := w.run(t); code == term.ExitOK {
 		t.Fatal("not knowing whether anyone is there is a failure, not a quiet skip")
 	}

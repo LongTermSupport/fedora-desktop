@@ -1,14 +1,18 @@
 // Package diskalert is the always-on disk alert (issue #654): each run measures every local
 // writable filesystem and, for one at or over the threshold, writes a journal line and raises a
 // critical desktop notice to the person logged in. A filesystem is notified once per crossing,
-// and again every Repeat while it stays over the line; one back under the line leaves the state,
-// so its next crossing notifies at once. With no graphical session the journal line alone is
-// written and the notice waits for the first run that has one. A filesystem that cannot be
-// measured, a notice that does not go and a state that cannot be read or written each fail the
-// run, after every other filesystem has been judged, so one fault never hides a full disk.
+// and again every Repeat while it stays over the line; one that falls Rearm points below the
+// line leaves the state, so its next crossing notifies at once (a disk hovering at the line is
+// not announced on every small dip). With no notification server on the session bus (nobody
+// logged in to a desktop) the journal line alone is written and the notice waits for the first
+// run that has one. A filesystem this user cannot reach (another account's removable media) is
+// journalled and not judged. A filesystem that cannot be measured otherwise, a notice that does
+// not go and a state that cannot be read or written each fail the run, after every other
+// filesystem has been judged, so one fault never hides a full disk. Every run ends with a line
+// saying how many filesystems it judged.
 //
-// The user unit fd-disk-alert.service runs it hourly (play-basic-configs.yml); its stderr is the
-// journal of that unit.
+// The user unit fd-disk-alert.service runs it hourly (play-systemd-user-tweaks.yml); its stderr
+// is the journal of that unit.
 package diskalert
 
 import (
@@ -21,6 +25,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/diskspace"
@@ -31,6 +36,10 @@ import (
 
 // Repeat is how long a filesystem still over the line stays quiet after its last notice.
 const Repeat = 6 * time.Hour
+
+// Rearm is how many points under the line a notified filesystem must fall before its next
+// crossing is a new one.
+const Rearm = 5
 
 const usage = `Usage: _fd-disk-alert --threshold PERCENT
 
@@ -136,42 +145,75 @@ func (a App) judge(ctx context.Context, threshold uint64) bool {
 		a.say("%s lists no local writable filesystem to judge", diskspace.MountInfo)
 		return false
 	}
-	now := env.Now()
-	next := map[string]time.Time{}
-	var due []notice
+	r := round{threshold: threshold, now: env.Now(), state: state, next: map[string]time.Time{}, failed: failed}
 	for _, mount := range mounts {
-		last, seen := state[mount]
-		s, err := env.Statfs(mount)
-		if err != nil {
-			failed = append(failed, err)
-			if seen {
-				next[mount] = last
-			}
-			continue
-		}
-		pct := s.UsedPercent()
-		if pct < threshold {
-			continue
-		}
-		line := fmt.Sprintf("%s is %d%% full (%.1f GiB free of %.1f GiB)", mount, pct, diskspace.GiB(s.Free), diskspace.GiB(s.Total))
-		if seen {
-			next[mount] = last
-			if now.Sub(last) < Repeat {
-				a.say("%s; notified at %s, again from %s", line, last.Format(time.RFC3339), last.Add(Repeat).Format(time.RFC3339))
-				continue
-			}
-		}
-		a.say("%s", line)
-		due = append(due, notice{mount: mount, line: line})
+		a.judgeOne(&r, mount)
 	}
-	failed = append(failed, a.announce(ctx, due, now, next)...)
-	if err := writeStateMap(env, path, next); err != nil {
-		failed = append(failed, err)
+	r.failed = append(r.failed, a.announce(ctx, r.due, r.now, r.next)...)
+	if err := writeStateMap(env, path, r.next); err != nil {
+		r.failed = append(r.failed, err)
 	}
-	for _, err := range failed {
+	for _, err := range r.failed {
 		a.say("failed: %v", err)
 	}
-	return len(failed) == 0
+	a.say("%d filesystems judged, %d at or over %d%%", r.judged, r.over, threshold)
+	return len(r.failed) == 0
+}
+
+// round is one run's judgement: the state read, the state to write, the notices due, the
+// failures and the counts.
+type round struct {
+	threshold    uint64
+	now          time.Time
+	state, next  map[string]time.Time
+	due          []notice
+	failed       []error
+	judged, over int
+}
+
+// judgeOne measures one filesystem and records its verdict in the round.
+func (a App) judgeOne(r *round, mount string) {
+	last, seen := r.state[mount]
+	s, err := a.Env.Statfs(mount)
+	if errors.Is(err, fs.ErrPermission) {
+		a.say("%s is not readable by this user (another account's mount): not judged", mount)
+		return
+	}
+	if err != nil {
+		r.failed = append(r.failed, err)
+		if seen {
+			r.next[mount] = last
+		}
+		return
+	}
+	r.judged++
+	if !s.AtLeast(r.threshold) {
+		if seen && !rearmed(s, r.threshold) {
+			r.next[mount] = last
+		}
+		return
+	}
+	r.over++
+	line := fmt.Sprintf("%s is %d%% full (%.1f GiB free of %.1f GiB)", mount, s.UsedPercent(), diskspace.GiB(s.Free), diskspace.GiB(s.Total))
+	if seen {
+		r.next[mount] = last
+		if r.now.Sub(last) < Repeat {
+			a.say("%s; notified at %s, again from %s", line, last.Format(time.RFC3339), last.Add(Repeat).Format(time.RFC3339))
+			return
+		}
+	}
+	a.say("%s", line)
+	r.due = append(r.due, notice{mount: mount, line: line})
+}
+
+// rearmed is whether a notified filesystem has fallen Rearm points under the line, so that its
+// next crossing is a new one.
+func rearmed(s diskspace.Space, threshold uint64) bool {
+	line := uint64(1)
+	if threshold > Rearm {
+		line = threshold - Rearm + 1
+	}
+	return !s.AtLeast(line)
 }
 
 // announce raises the notices due, when someone is there to see them, and records each one sent.
@@ -179,12 +221,12 @@ func (a App) announce(ctx context.Context, due []notice, now time.Time, next map
 	if len(due) == 0 {
 		return nil
 	}
-	present, err := a.inGraphicalSession(ctx)
+	present, err := a.notifierPresent(ctx)
 	if err != nil {
 		return []error{err}
 	}
 	if !present {
-		a.say("no graphical session: the notice waits for the first run that has one")
+		a.say("no graphical session (no notification server on the session bus): the notice waits for the first run that has one")
 		return nil
 	}
 	var failed []error
@@ -202,17 +244,25 @@ func (a App) announce(ctx context.Context, due []notice, now time.Time, next map
 	return failed
 }
 
-// inGraphicalSession asks the user manager whether a graphical session is running: the target
-// is active only while one is, so a lingering manager with nobody logged in answers no.
-func (a App) inGraphicalSession(ctx context.Context) (bool, error) {
-	_, err := a.Env.Runner.Run(ctx, execx.Cmd{Name: "systemctl", Args: []string{"--user", "is-active", "--quiet", "graphical-session.target"}})
-	if err == nil {
+// notifierPresent asks the session bus whether anything holds the notification service's name.
+// GNOME Shell holds it only while someone is logged in to a desktop, so a lingering user manager
+// with nobody logged in answers no, and notify-send is never run where it could only fail.
+func (a App) notifierPresent(ctx context.Context) (bool, error) {
+	res, err := a.Env.Runner.Run(ctx, execx.Cmd{Name: "gdbus", Args: []string{
+		"call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
+		"--method", "org.freedesktop.DBus.NameHasOwner", "org.freedesktop.Notifications",
+	}})
+	if err != nil {
+		return false, fmt.Errorf("ask the session bus for a notification server: %w", err)
+	}
+	switch answer := strings.TrimSpace(string(res.Stdout)); answer {
+	case "(true,)":
 		return true, nil
-	}
-	if execx.ExitedNonZero(err) {
+	case "(false,)":
 		return false, nil
+	default:
+		return false, fmt.Errorf("ask the session bus for a notification server: unexpected answer %q", answer)
 	}
-	return false, fmt.Errorf("ask whether a graphical session is running: %w", err)
 }
 
 // stateFile is where the time of each last notice is kept: XDG_STATE_HOME, else ~/.local/state.

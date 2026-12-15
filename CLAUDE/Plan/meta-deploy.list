@@ -221,15 +221,16 @@ playbooks/imports/play-basic-configs.yml
 # `journalctl --disk-usage` after the run.
 playbooks/imports/play-basic-configs.yml --tags journald
 
-# Issue #654 (no prompt beyond the run's one sudo priming): only the disk alert. It builds and
-# installs ~/.local/bin/_fd-disk-alert, writes fd-disk-alert.service (threshold 85 unless
-# host_vars sets disk_alert_threshold_percent) and fd-disk-alert.timer, and enables the timer
-# in the user manager. Report the PLAY RECAP line and, from a terminal on the host,
+# Issue #654 (no prompt beyond the run's one sudo priming): only the disk alert, with the user
+# manager bring-up the play always runs first. It builds and installs
+# ~/.local/bin/_fd-disk-alert, writes fd-disk-alert.service (threshold 85 unless host_vars sets
+# disk_alert_threshold_percent) and fd-disk-alert.timer, enables the timer in the user manager
+# and reads back that it is active. Report the PLAY RECAP line and, from a terminal on the host,
 # `systemctl --user list-timers fd-disk-alert.timer --no-pager` and, after
 # `systemctl --user start fd-disk-alert.service`,
-# `journalctl --user -u fd-disk-alert.service -n 20 --no-pager` (it must exit 0, and name
-# every filesystem at or over the line, or print nothing for a machine under it).
-playbooks/imports/play-basic-configs.yml --tags disk-alert
+# `journalctl --user -u fd-disk-alert.service -n 20 --no-pager`: the run must exit 0 and end
+# with an "N filesystems judged, M at or over 85%" line.
+playbooks/imports/play-systemd-user-tweaks.yml --tags disk-alert
 
 # Plan 00117 (no prompt beyond the run's one sudo priming). Rebuilds and reinstalls vmtest and
 # the lab's helpers (judge_run among them) so an acceptance run proves, before it runs, that the
