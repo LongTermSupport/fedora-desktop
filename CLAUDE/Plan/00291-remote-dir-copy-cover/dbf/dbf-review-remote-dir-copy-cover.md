@@ -61,3 +61,19 @@ Not ready to issue as written. One finding about the work's scope (Medium), two 
 - Sweep scope covers the Ansible directories, exclusions carry no hazard, count 0, nothing
   suppressed or baselined. The rule is in the permanent blocking gate; its identifier resolves to
   CLAUDE/QA.md. Gap #659 is reported, not worked around.
+
+## Confirmation of record findings (revision cebaac512)
+
+Commits 4dea3ec77..1511edbf4 are unchanged, so the reproduction stands. Not re-run.
+
+1. **Finding 1, resolved.** Decision 2 refers the directory-`src` limit to the owner, quotes
+   section 4's last bullet (verbatim, allowing for line wrap), and gives counts (0 fixed, 0
+   remaining), what stopped it and what to try next. The Toolchain-gaps entry no longer cites
+   clause 3.2.
+2. **Finding 2, not resolved, and honestly recorded.** The report states the commit order and that
+   the Scope decision came after the sweep. It cannot be changed now. Stands as a recorded
+   deviation from clauses 3.1 and 3.3.
+3. **Finding 3, resolved.** The `ignore_errors` widening is credited to the reconciliation, not to
+   an instance the search found, with section 4's "where its bounds sit" as basis.
+
+No new claim in the revision goes beyond what the commits show.
