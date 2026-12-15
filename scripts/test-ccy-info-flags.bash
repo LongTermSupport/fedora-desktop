@@ -266,7 +266,10 @@ check "[release] the tarball's source-commit is the pinned commit" "$(pin_value 
 
 # cc's deny rules live in the release, which this checkout holds no copy of: the guard test of the
 # Matrix client list (CLAUDE/QA.md, matrix-client-guard-uncovered) reads them from the unpacked
-# tree it is given, and skips where it is given none, so this is the run that judges them.
+# tree it is given, and skips where it is given none, so this is the run that judges them. Its
+# inputs are named here so that qa-changed picks this suite for a change to either, not only
+# the go check where the guard skips: src-go/internal/matrixclientguards/guards_test.go and
+# helpers/pingbus/matrix_clients.json.
 echo ""
 echo "=== [release] cc's deny rules cover every Matrix client ==="
 deny_guard() { # deny_guard <unpacked release tree>: the guard test's whole output
