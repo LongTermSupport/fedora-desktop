@@ -1,0 +1,93 @@
+rules:
+  # Rule: a statvfs block count is sized only by the fragment size (Defence Before Fix; CLAUDE/QA.md
+  # "statvfs-block-size"; Plan 00290, issue #657; the Go half is project_statfs_block_size).
+  #
+  # statvfs counts f_blocks, f_bfree and f_bavail in units of f_frsize, the fragment size; f_bsize
+  # is only the preferred I/O size. Where the two differ, a byte count sized by f_bsize (or by a
+  # block-size constant) is wrong by their ratio, so a free-space check passes on a full disk or
+  # refuses work on an empty one.
+  #
+  # WRONG: st.f_bavail * st.f_bsize      st.f_bavail * 4096      st.f_bavail // 1024
+  # RIGHT: st.f_bavail * st.f_frsize, after refusing f_frsize <= 0; or shutil.disk_usage(path),
+  #        which reports bytes.
+  #
+  # Matched: a product (either side), a true or floor quotient (the count on the left) or a left
+  # shift of an f_blocks, f_bfree or f_bavail, read directly or through a name the same scope
+  # assigned it to, whose other side carries no f_frsize. Not matched: a side that already
+  # carries f_frsize (or a name assigned one), a ratio of two counts, and an integer literal
+  # below 512 (a percentage, a halving: every fragment size is a power of two from 512, so such
+  # a literal cannot stand for one).
+  #
+  # Blocking, with no allowlist (scripts/qa-statvfs-size.bash). Never add an exclude to clear a
+  # finding.
+  - id: statvfs-block-size
+    languages: [python]
+    patterns:
+      # $C holds a block count: read directly, or a name the scope assigned one to.
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: $C * $Y
+                  - pattern: $Y * $C
+                  - pattern: $C / $Y
+                  - pattern: $C // $Y
+                  - pattern: $C << $Y
+              - metavariable-pattern:
+                  metavariable: $C
+                  pattern-either:
+                    - pattern: $S.f_bavail
+                    - pattern: $S.f_bfree
+                    - pattern: $S.f_blocks
+          - patterns:
+              - pattern-inside: |
+                  $C = <... $S.$F ...>
+                  ...
+              - metavariable-regex:
+                  metavariable: $F
+                  regex: '^f_(?:bavail|bfree|blocks)$'
+              - pattern-either:
+                  - pattern: $C * $Y
+                  - pattern: $Y * $C
+                  - pattern: $C / $Y
+                  - pattern: $C // $Y
+                  - pattern: $C << $Y
+      # A product or quotient by a literal below 512 scales a count (a percentage, a halving): it
+      # cannot stand for a fragment size. A shift by any amount is a size.
+      - pattern-either:
+          - pattern: $C << $Y
+          - patterns:
+              - pattern-either:
+                  - pattern: $C * $Y
+                  - pattern: $Y * $C
+                  - pattern: $C / $Y
+                  - pattern: $C // $Y
+              - metavariable-regex:
+                  metavariable: $Y
+                  regex: '^(?!(?:\d{1,2}|[1-4]\d\d|50\d|51[01])$)'
+      # The count's side is not already sized by the fragment size, and the other side is neither
+      # the fragment size nor another count (a ratio, or a product, of two counts has no size in
+      # it). Judged on each operand's text, which holds every field it reads.
+      - metavariable-regex:
+          metavariable: $C
+          regex: '^(?![\s\S]*\bf_frsize\b)'
+      - metavariable-regex:
+          metavariable: $Y
+          regex: '^(?![\s\S]*\bf_(?:frsize|blocks|bfree|bavail)\b)'
+      - pattern-not-inside: |
+          $SIZE = <... $T.f_frsize ...>
+          ...
+          <... $SIZE ...>
+    paths:
+      exclude:
+        # This rule file and its fixture.
+        - '.semgrep/statvfs-size.*'
+    message: >
+      statvfs-block-size: statvfs counts f_blocks, f_bfree and f_bavail in units of f_frsize, the
+      fragment size; this sizes one by something else (f_bsize is only the preferred I/O size).
+      Multiply by f_frsize after refusing f_frsize <= 0, or use shutil.disk_usage. See
+      CLAUDE/QA.md "statvfs-block-size".
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a statfs block count sized by something other than the fragment size

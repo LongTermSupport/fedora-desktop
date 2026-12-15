@@ -1523,6 +1523,30 @@ func TestTheExitCountGateRunsForTheFilesItGuards(t *testing.T) {
 	}
 }
 
+// The statvfs-block-size gate runs whole for a change to a Python file and for its own rule,
+// fixture (which it covers), wrapper and Go source; not for a document.
+func TestTheStatvfsSizeGateRunsForTheFilesItGuards(t *testing.T) {
+	w := newWorld(t)
+	for _, f := range []string{
+		"helpers/x/y.py", "CLAUDE/Plan/00001-x/probe.py", ".semgrep/statvfs-size.yml",
+		".semgrep/statvfs-size.py", "scripts/qa-statvfs-size.bash", "src-go/qa/cmd/qa-statvfs-size/main.go",
+	} {
+		w.touch(f, "#!/usr/bin/bash")
+		if p := w.classify([]string{f}); !p.has("statvfs-size") {
+			t.Errorf("%s does not run statvfs-size: %v", f, keys(p))
+		}
+	}
+	for _, f := range []string{".semgrep/statvfs-size.yml", ".semgrep/statvfs-size.py"} {
+		if p := w.classify([]string{f}); len(p.uncovered) != 0 {
+			t.Errorf("%s is the gate's own data and covered by it: uncovered %v", f, p.uncovered)
+		}
+	}
+	w.touch("docs/x.md", "# x")
+	if p := w.classify([]string{"docs/x.md"}); p.has("statvfs-size") {
+		t.Errorf("a document runs statvfs-size: %v", keys(p))
+	}
+}
+
 // The secret-on-normal-screen gate runs whole for a change to a file that can write a secret to
 // a terminal (a shell script or Python file anywhere, a play, task or vars file, a files/ tool or
 // template, a helper, the vault helper) and for its own rules, fixtures (which it covers), wrapper

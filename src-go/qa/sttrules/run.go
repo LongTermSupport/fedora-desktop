@@ -5,7 +5,8 @@
 // code the hooks daemon loads resolving a path against the daemon's working directory),
 // .semgrep/walk-open.yml (WalkOpen: a walked directory entry opened unchecked) and
 // .semgrep/stdin-wait.yml (StdinWait: stdin read directly, which can wait silently for ever) and
-// .semgrep/exit-count.yml (ExitCount: rpm's exit status, a count, read as a fixed code). The
+// .semgrep/exit-count.yml (ExitCount: rpm's exit status, a count, read as a fixed code) and
+// .semgrep/statvfs-size.yml (StatvfsSize: a statvfs block count sized by the I/O size). The
 // rules are semgrep data, proven against a fixture per language on every run; this package
 // owns what is scanned, the proof that every rule still matches, and the refusal to pass over a
 // file the analyser did not read. The specification is the plan's SPEC-qa-speech-to-text-rules.md.
@@ -65,6 +66,12 @@ const (
 const (
 	exitCountRuleFile      = ".semgrep/exit-count.yml"
 	exitCountPyFixtureFile = ".semgrep/exit-count.py"
+)
+
+// The statvfs-size rule file and its fixture, relative to the repository root.
+const (
+	statvfsRuleFile      = ".semgrep/statvfs-size.yml"
+	statvfsPyFixtureFile = ".semgrep/statvfs-size.py"
 )
 
 // Spec is one rule file and the gate that runs it: its command, the languages its rules are
@@ -133,6 +140,17 @@ var ExitCount = Spec{
 	languages: []language{langPy},
 	fixtures:  map[language]string{langPy: exitCountPyFixtureFile},
 	usage:     exitCountUsageText,
+}
+
+// StatvfsSize is the gate for the rule in .semgrep/statvfs-size.yml (Plan 00290, issue #657):
+// Python that sizes a statvfs block count by anything but the fragment size f_frsize.
+var StatvfsSize = Spec{
+	command:   "qa-statvfs-size",
+	title:     "statvfs-size rule",
+	ruleFile:  statvfsRuleFile,
+	languages: []language{langPy},
+	fixtures:  map[language]string{langPy: statvfsPyFixtureFile},
+	usage:     statvfsUsageText,
 }
 
 // The options that take a value.
@@ -226,6 +244,21 @@ const exitCountUsageText = `usage: qa-exit-count [--root DIR] [--scripts DIR] [P
 
 The rule in .semgrep/exit-count.yml (Python that hands rpm a list of arguments and compares its
 exit status, the number of them that failed, with a fixed code such as 1 or "0 or 1") over every
+Python file git would publish, after proving the rule against its fixture in .semgrep/.
+
+  --root DIR      the repository root (default: the parent of --scripts, else the current directory)
+  --scripts DIR   the scripts directory; the root is its parent
+  PATH            judge these files only (relative to the root) instead of every one
+  -h, --help      this text
+
+Exit codes: 0 clean, 1 a finding or a rule that failed its fixture, 2 bad usage or the run could
+not complete (semgrep missing or broken, a file handed to it not scanned).
+`
+
+const statvfsUsageText = `usage: qa-statvfs-size [--root DIR] [--scripts DIR] [PATH...]
+
+The rule in .semgrep/statvfs-size.yml (Python that sizes a statvfs block count, f_blocks, f_bfree
+or f_bavail, by anything but the fragment size f_frsize, such as the I/O size f_bsize) over every
 Python file git would publish, after proving the rule against its fixture in .semgrep/.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
