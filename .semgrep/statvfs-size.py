@@ -112,7 +112,19 @@ def by_function(path):
     two = st.f_bfree.__mul__(4096)
     # ok: statvfs-block-size
     three = operator.mul(st.f_bavail, st.f_frsize)
-    return one, two, three
+    count = st.f_bfree
+    # ruleid: statvfs-block-size
+    four = operator.imul(count, 4096)
+    # ruleid: statvfs-block-size
+    five = int.__mul__(count, st.f_bsize)
+    return one, two, three, four, five
+
+
+def unpacked_size_renamed(path):
+    _, frsize, blocks, *_ = os.statvfs(path)
+    size = frsize
+    # ok: statvfs-block-size
+    return blocks * size
 
 
 def between(path):

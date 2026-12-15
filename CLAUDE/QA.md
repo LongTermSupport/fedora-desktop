@@ -1350,7 +1350,8 @@ languages it can occur in (Plan 00290). No Python instance existed when the rule
 
 **What it sees.** A product (either side), a true or floor quotient (the count on the left), a
 left shift, their augmented assignments (`*=`, `/=`, `//=`, `<<=`) and their `operator` and
-dunder calls (`operator.mul`, `__mul__`) of a count read by name (`st.f_bavail`,
+dunder calls (`operator.mul` and `operator.imul` and their division and shift siblings,
+`count.__mul__(n)`, `int.__mul__(count, n)`) of a count read by name (`st.f_bavail`,
 `os.statvfs(p).f_bfree`), by `getattr(st, "f_bavail")` or by index of a statvfs result (`st[4]`,
 `os.statvfs(p)[2]`), directly, through a name the same scope assigned it to (a walrus included),
 or through a name unpacked from the result (`_, frsize, blocks, *_ = os.statvfs(p)`).
