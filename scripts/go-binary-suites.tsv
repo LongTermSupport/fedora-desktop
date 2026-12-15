@@ -52,6 +52,7 @@ container-images	qa-go
 release-plan	qa-go
 tls-trust-check	qa-go
 update-only	qa-go
+fd-disk-alert	qa-go
 agent-bus-lightning	qa-go
 teamchat-lightning	qa-go
 meta-deploy	scripts/test-meta-deploy.bash

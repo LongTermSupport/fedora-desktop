@@ -306,8 +306,16 @@ skips the read-back.
 **Purpose**: Systemd user service tweaks\
 **Actions**:
 
-- Enables lingering for user systemd services (survive logout)
+- On a developer install, enables lingering for user systemd services (survive logout, start
+  at boot)
 - Applies user-level systemd configuration adjustments
+- Installs the disk alert (tag `disk-alert`): `fd-disk-alert.timer` runs `_fd-disk-alert`
+  hourly in your user manager. A local filesystem at or over `disk_alert_threshold_percent`
+  used (`host_vars`, 85 by default) gets a line in
+  `journalctl --user -u fd-disk-alert.service --no-pager` and, while you are logged in to the
+  desktop, a critical notice naming `reclaim`: once when it crosses the line, then every 6
+  hours while it stays over. It runs from boot on a developer install, and while you are logged
+  in on a consumer one
 
 ### play-nvm-install.yml
 

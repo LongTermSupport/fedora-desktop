@@ -65,6 +65,11 @@ passwordless_sudo_for_unattended_deploys: false
 # or T.
 # journald_system_max_use: 1G
 
+# Optional: the disk alert's threshold (issue #654), 85 by default. A local filesystem at or
+# over this percent used gets a journal line and a critical desktop notice. A whole number from
+# 1 to 99.
+# disk_alert_threshold_percent: 90
+
 # Optional: the SSH key that signs every commit and tag (Plan 00139). Unset, it is
 # ~/.ssh/id, the login key run.bash generates. git signs through the ssh-agent that holds
 # it, so a passphrase is fine. See docs/configuration.md "Commit Signing".
