@@ -34,7 +34,7 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
-- [00290-statfs-block-size](00290-statfs-block-size/) - In Progress. Defence Before Fix for issue #657: statfs block counts sized by the fragment size, never the I/O size, held by a project rule in `src-go/qa/rules`; the speech-to-text recorder's free-space check fixed last.
+- [00290-statfs-block-size](00290-statfs-block-size/) - In Progress. Defence Before Fix for issue #657: statfs block counts sized by the fragment size, never the I/O size, held by a project rule in `src-go/qa/rules` and the Python semgrep gate `statvfs-block-size`; the speech-to-text recorder's free-space check fixed last.
 
 - [00289-shutdown-cleans-regenerable-data](00289-shutdown-cleans-regenerable-data/) - In Progress. Regenerable data that fills a disk: a journald size cap and a one-time removal of the retired ccy Go caches, from plays, and `update-only --tidy`, which shutdown-with-update runs after its updates (the journal vacuum, free space per filesystem with a warning under 10%); images stay with their daily timer (Task 2.4 closed, issue #650). Landed on F44; awaiting the host run.
 

@@ -15,8 +15,9 @@ a filesystem where the two differ it misjudges the room left for a recording. Th
 readers in `src-go` use `Frsize` (`internal/diskspace`, `internal/vmtest/prune.go`).
 
 The defect is fixed as a class (Defence Before Fix): a project rule in `src-go/qa/rules` that
-refuses a statfs block count sized by anything but the fragment size, proven red, swept over the
-repository, then the fix of every instance, `freeKB` last.
+refuses a statfs block count sized by anything but the fragment size, and its Python half, the
+semgrep gate `statvfs-block-size` (`scripts/qa-statvfs-size.bash`), each proven red, swept over
+the repository, then the fix of every instance, `freeKB` last.
 
 ## Goals
 
@@ -43,7 +44,8 @@ repository, then the fix of every instance, `freeKB` last.
 ### Phase 2: Sweep and fix
 
 - [x] ✅ **Task 2.1**: Sweep every language the class can occur in, fix every instance: 1
-  instance, Go only
+  instance, Go only; one more in vendored lts-agentic-teamchat (`internal/health/host.go`),
+  filed upstream as lts-agentic-teamchat issue #138 and referred to the owner in the report
 - [ ] 🔄 **Task 2.2**: Rule green and blocking through `scripts/qa-go-qa.bash`, and the Python
   rule `statvfs-block-size` through `scripts/qa-statvfs-size.bash` (gate green over the tree;
   the entry-point run is CI's diff-mode QA on the landing branch)
@@ -57,9 +59,11 @@ repository, then the fix of every instance, `freeKB` last.
 
 ## Success Criteria
 
-- [ ] The rule fails the Go gate on the originating code and passes on the fixed tree
-- [ ] No in-class instance left in the repository
-- [ ] Conformance review returns no unresolved finding about the work
+- [x] The rule fails the Go gate on the originating code and passes on the fixed tree (the
+  `qa/rules` package's own tests green once its scope row and rule count were added)
+- [ ] No in-class instance left in the repository: none in first-party code; the vendored one
+  waits on lts-agentic-teamchat issue #138 and the owner's decision
+- [x] Conformance review returns no unresolved finding about the work
 
 ## Delivery & Milestones
 

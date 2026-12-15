@@ -206,6 +206,15 @@ for Python, which refuses to pass over a file semgrep did not read (`passed: 448
 Count: 1 instance (`internal/wsi/app.go:89`), the same 1 the search found; 0 in Python. No
 narrowing reduced the count.
 
+Outside that scope, the qa-reviewer found one more instance in vendored code this repository
+compiles: `src-go/vendor/github.com/LongTermSupport/lts-agentic-teamchat/internal/health/host.go`
+(`StatfsSpace.Space`, module v0.1.21) sizes `Bavail` and `Blocks` by `Bsize`, through a helper
+`bytesOf(count, size)`. `vendor/` is never edited here (`src-go/CLAUDE.md`, Dependencies), and the
+rule would not report it in place, because the size reaches the count through a parameter: the
+cross-function extension referred below. Filed where it can be fixed:
+LongTermSupport/lts-agentic-teamchat issue #138; the fix reaches this repository with the next
+bump of that module.
+
 ## Fixes
 
 One instance, examined individually. `freeKB` now reads through `internal/diskspace`:
@@ -229,6 +238,11 @@ not hidden: the re-sweep reports 0 findings.
   take, in Go, an analyzer exporting a fact per function result, parameter and struct field that
   carries an unsized count or a size; in Python, the semgrep rule rewritten in taint mode with
   the counts as sources and a multiplication by anything but `f_frsize` as the sink.
+- Section 4 bullet: "Accepting a known [Instance] as unfixed for any reason." What: the vendored instance in
+  lts-agentic-teamchat v0.1.21 (`internal/health/host.go`, under Sweep and count). Count fixed in
+  this repository: 1; remaining: 1, in vendored code. What stopped the fix: vendored source is
+  never edited here, and the fix belongs to that module. Next: upstream issue #138, then bump the
+  vendored module once it is fixed; until then the owner decides whether it waits.
 - The rule is merged at the width built and proven, which no decision here narrows: the referral
   concerns an extension, not a weakening.
 
