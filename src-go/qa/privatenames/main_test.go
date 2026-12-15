@@ -615,6 +615,24 @@ func TestAStoredFirstWordThatIsStillAWholeNameKeepsBlocking(t *testing.T) {
 	}
 }
 
+const genericWordDiff = `diff --git a/docs/c.md b/docs/c.md
+--- a/docs/c.md
++++ b/docs/c.md
+@@ -1,0 +2 @@
++a plain line about one workstation
+`
+
+// A list written before a word became generic still holds it as a term; the rule that judges a
+// new term judges a stored one too, or an everyday word keeps blocking commits until someone
+// deletes the list (issue 645: the site term learned a machine kind's name).
+func TestAStoredTermThatIsNowGenericNoLongerBlocks(t *testing.T) {
+	r := newRig(false, map[string]proc.Result{stagedKey: {Stdout: genericWordDiff}}, files{listFile: "agent-bus member\tworkstation\n"}, "")
+	r.env.Hostnames = nil
+	if code := r.run("staged"); code != ExitOK {
+		t.Fatalf("a stored generic word still blocks: exit %d: %s", code, r.text())
+	}
+}
+
 func TestThePublicAllowlistRemovesAStoredTerm(t *testing.T) {
 	fl := files{listFile: "agent-bus member\tzebra-billing\n", "/repo/" + AllowlistPath: "public_tokens:\n  - Zebra-Billing\n"}
 	r := newRig(false, map[string]proc.Result{stagedKey: {Stdout: diff}}, fl, "")

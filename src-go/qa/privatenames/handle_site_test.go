@@ -1,6 +1,7 @@
 package privatenames
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -45,5 +46,22 @@ func TestADocumentNamingALiveSeatsMachineIsAFinding(t *testing.T) {
 	}
 	if _, ok := m.Find("the seat on riverbank-lab ran the check"); !ok {
 		t.Error("a machine of a live seat passed the scan")
+	}
+}
+
+// A site that is a plain word for a kind of machine is no name of one: a roster that names its
+// seats' sites laptop or workstation must not make those everyday words block every commit that
+// uses them (issue 645, found on the first live roster).
+func TestASiteThatNamesAKindOfMachineIsNeverATerm(t *testing.T) {
+	words := []string{"laptop", "workstation", "notebook", "machine", "computer", "tablet", "mobile", "netbook", "desktop", "server"}
+	var st strings.Builder
+	for i, word := range words {
+		fmt.Fprintf(&st, "MEMBER\tquillworks\tproject%c.%d+%s.podman\tworker\tlistening\n", 'a'+rune(i), i+1, word)
+	}
+	got := termTexts(Derive(Inputs{Status: st.String()}))
+	for _, word := range words {
+		if strings.Contains(got, "|"+word+"|") {
+			t.Errorf("%q names a kind of machine, never a term: %s", word, got)
+		}
 	}
 }
