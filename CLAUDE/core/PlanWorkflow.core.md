@@ -452,7 +452,7 @@ recount.
 ### CLI
 
 ```bash
-.claude/hooks-daemon/bin/hooks-daemon plan-qa --sweep          # whole tree; exit 1 on findings (CI-able)
+.claude/hooks-daemon/bin/hooks-daemon plan-qa --sweep          # whole tree; exit 1 only on block-level findings (CI-able)
 .claude/hooks-daemon/bin/hooks-daemon plan-qa --check-staged   # staged-tree commit-gate checks
 .claude/hooks-daemon/bin/hooks-daemon plan-qa --lint <PLAN.md> # single-file edit-stage checks
 .claude/hooks-daemon/bin/hooks-daemon plan-qa --list-checks    # every check and its stages
