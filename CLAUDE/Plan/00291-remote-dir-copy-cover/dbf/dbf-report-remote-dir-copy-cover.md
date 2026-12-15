@@ -95,9 +95,11 @@ section. Its file is `dbf/search-remote-dir-copy-cover.md`.
 - **Reading alone** found which copies are trees (a `src` ending in `/` and no mode), that the
   repairs match their copies in tags, path and conditions, and that the import sites carry no
   tags or `when`.
-- **What the rule initially missed.** The search counted `ignore_errors` among the ways a repair
-  can miss, and the first widening did not check it. The rule was widened in 5cf659f0f and
-  1511edbf4.
+- **What the rule initially missed.** The search found no instance the rule missed. While
+  reconciling, I compared the rule with the forms the search checked: it read each repair for
+  `ignore_errors`, a form the first widening did not check. A repair whose failure is ignored
+  can leave the hazard on a green run, so the rule was widened in 5cf659f0f (red) and 1511edbf4
+  (green). That widening came from the reconciliation, not from an instance the search found.
 
 ## Scope decision
 
@@ -112,13 +114,12 @@ gets a mode that others can read and enter, on every run that runs the copy."
 
 - **"that copies a directory tree"**: detected when the `src` ends in `/` or the task has a
   `directory_mode`. Not detected for a `src` naming a directory with neither, because reading the
-  task cannot tell such a source from a file. This is an in-class miss. It is a widening no
-  practical detector can express: only the managed host knows whether the path is a directory,
-  and the alternative, flagging every `remote_src` copy, would flag the roughly 30 single-file
-  copies. It is a toolchain gap under clause 3.2, recorded in the project's known-gap record for
-  the rule, the "cannot see it" sentence of `CLAUDE/QA.md#remote-dir-copy`, and the rule is built
-  as far as it can go. The search, by reading, found no such copy today. Each `remote_src` copy
-  without a trailing slash copies one file. The searcher left three unsure:
+  task cannot tell such a source from a file. This is an in-class miss. It could be detected by
+  flagging every `remote_src` copy whose `src` has neither, but that would flag the roughly 30
+  single-file copies, which carry no hazard. The rule is left narrower because the wider check
+  is harder to build without false positives, so the decision is the owner's, referred below as
+  decision 2. The search, by reading, found no such copy today. Each `remote_src` copy without a
+  trailing slash copies one file. The searcher left three unsure:
 
   - `play-teamchat.yml:393` copies a downloaded release asset.
   - `tasks/ccy-release-command.yml:68` copies a downloaded release binary.
@@ -173,9 +174,13 @@ gets a mode that others can read and enter, on every run that runs the copy."
 
 **Clause texts relied on**, quoted from the copy read:
 
-- **For the ignore_errors widening**, clause 3.1: "If an independent search finds [Instances]
-  the [Rule] missed, the [Class] was drawn too narrowly and the [Rule] MUST be widened until it
-  catches them."
+- **For the ignore_errors widening**, section 4: "What [Class] the [Defect] belongs to, and
+  where its bounds sit (clause 3.1)." The search found no instance there, so clause 3.1's
+  widening duty did not apply. The widening is the practitioner's choice of bounds.
+- **For the directory `src` without a slash**, section 4: "Leaving a [Rule] narrower than an
+  independent search under clause 3.1 showed it should be, where the reason is that the wider
+  check is harder to build without [False positives] rather than that the [Hazard] is absent
+  from what it would add."
 - **For each exclusion above**, clause 3.3 Part B: "Can the [Practitioner] write down why the
   [Hazard] cannot arise in the code being excluded? If they can, the exclusion is a
   [Narrowing], it is theirs to make, and they record that sentence."
@@ -212,8 +217,26 @@ left with the hazard.
    - **What it would take.** A rule over the later tasks' paths and modes, with an allowlist of
      private paths.
 
-   The rule as built is merged at full width for the class above. This leaves only the extension
-   to the owner.
+2. **A tree copy whose `src` names a directory with neither a trailing slash nor a
+   `directory_mode` is not detected.** The search found no such copy, so this is a
+   part of the class left undefended, not a known instance left unfixed. It falls under this
+   section 4 bullet: "Leaving a [Rule] narrower than an independent search under clause 3.1
+   showed it should be, where the reason is that the wider check is harder to build without
+   [False positives] rather than that the [Hazard] is absent from what it would add."
+
+   - **What it would add.** Every `remote_src` copy whose `src` has no trailing slash and no
+     `directory_mode`.
+   - **Counts.** 0 fixed and 0 remaining. The search found no such tree copy; each of the
+     roughly 30 copies of that shape copies one file.
+   - **What stopped it.** Reading the task cannot tell a directory from a file. The wide check
+     would flag all 30 single-file copies, so it would need a marker on each one (such as a
+     required trailing-slash convention for tree copies, or an annotation on file copies).
+   - **What to try next.** Require tree copies to be written with a trailing slash (the form
+     the rule sees), and flag a `remote_src` copy whose `src` is a bare variable or ends in a
+     name with no extension, unless the task says it copies one file.
+
+The rule is merged at full width for everything above except these two extensions, which stay
+with the owner.
 
 ## Permanence
 
@@ -228,8 +251,9 @@ left with the hazard.
 
 ## Toolchain and detector gaps
 
-- **A directory `src` with neither a trailing slash nor a `directory_mode`** cannot be seen. This
-  is clause 3.2, recorded in `CLAUDE/QA.md#remote-dir-copy`.
+- **A directory `src` with neither a trailing slash nor a `directory_mode`** is not seen. It is
+  documented in `CLAUDE/QA.md#remote-dir-copy` and referred to the owner as decision 2. It is not
+  a toolchain gap, because a wider detector could be built.
 - **The pass line of `qa-ansible.bash` omits several rules**, `remote-dir-copy` among them, so a
   reader cannot confirm from it that the rule ran. Filed as issue #659.
 
@@ -242,4 +266,32 @@ other tags), red at 4dea3ec77 and green at 54a229a59.
 
 ## Conformance review
 
-Pending.
+The `defence-before-fix:conformance-reviewer` agent reviewed 4dea3ec77 to 1511edbf4. Its file is
+`dbf/dbf-review-remote-dir-copy-cover.md`.
+
+- **What it reproduced.** Red 1 (14 cases unreported), red 2 (lines 335, 348 and 361
+  unreported), and green (`go test ./ansible/ ./cmd/qa-ansible/` ok, and `scripts/qa-ansible.bash`
+  exit 0).
+- **Not run by it.** The throwaway proof tree through the entry point, and the entry-point run at
+  54a229a59.
+
+**Verdict as returned:** "not ready to issue as written". The rule, its proof and the search are
+sound; one finding concerns the work and two concern the report.
+
+1. **Medium (clauses 3.1, 3.2, 4).** The directory `src` without a slash was recorded as a
+   clause 3.2 toolchain gap, but a detector exists, so the reason is false-positive cost, which
+   is the owner's call. *About the report's record of a scope decision; no rule change.*
+   Resolved in this revision: it is referred as decision 2, under section 4's last bullet, with
+   its counts, and the gap entry is corrected.
+2. **Low (clauses 3.1, 3.3).** The report was uncommitted, so the commits could not show that
+   the scope decision came before the sweep. *About the report.* The draft was committed in
+   0973b72c0, after both sweep runs (54a229a59 and 1511edbf4); the order cannot be shown by the
+   commits. Scope reasoning and the second widening came before the second sweep, but the
+   written section came after both. Recorded as not resolved, because it cannot be changed after
+   the fact.
+3. **Low (clause 3.1).** The `ignore_errors` widening was credited to a search instance; it came
+   from reconciling the rule against the forms the search checked. *About the report.* Resolved
+   in this revision: the attribution and its clause quote are corrected.
+
+The reviewer is re-dispatched to confirm the record findings on this revision; the commits it
+reproduced are unchanged.
