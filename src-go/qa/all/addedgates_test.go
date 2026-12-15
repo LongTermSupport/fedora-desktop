@@ -119,10 +119,6 @@ var retiredAfterPort = []struct{ row, before, reason string }{
 		"ccy-token-import-cleanup", ccyCovers,
 	},
 	{
-		"gate\tccy-container-menus\tscripts/test-ccy-container-menus.bash\tccy container menu tests failed\tcount",
-		"ccy-flag-check", ccyCovers,
-	},
-	{
 		"gate\tccy-restart-request\tscripts/test-ccy-restart-request.bash\tccy restart-request unit tests failed\tcount",
 		"ccy-container-version-hook", ccyCovers,
 	},
@@ -202,21 +198,23 @@ var retiredAfterPort = []struct{ row, before, reason string }{
 		"gate\tccy-selinux-verdict\tscripts/test-ccy-selinux-verdict.bash\tccy selinux-verdict unit tests failed\tcount",
 		"ccy-relabel-preflight", "Plan 00270 Task 4.3: ccy's repository carries it (the same scripts/test-ccy-selinux-verdict.bash)",
 	},
-	{
-		"gate\tccy-gpu-device\tscripts/test-ccy-gpu-device.bash\tccy gpu-device unit tests failed\tcount",
-		"ccy-container-menus", "Plan 00270 Task 4.3: ccy's repository carries it (internal/ccylaunch/gpudevice_test.go)",
-	},
+	// Each row goes in before a row already placed: restart-request (above), then flag-check,
+	// container-menus and gpu-device, each standing before the one placed just before it.
 	{
 		"gate\tccy-flag-check\tscripts/test-ccy-flag-check.bash\tccy flag check tests failed\tcount",
 		"ccy-restart-request", "Plan 00270 Task 4.3: ccy's repository carries it (the same scripts/test-ccy-flag-check.bash)",
 	},
 	{
-		"gate\tccy-project-env\tscripts/test-ccy-project-env.bash\tccy project env tests failed\tcount",
-		"ccy-git-preflight", "Plan 00270 Task 4.3: ccy's repository carries it (the same scripts/test-ccy-project-env.bash)",
+		"gate\tccy-container-menus\tscripts/test-ccy-container-menus.bash\tccy container menu tests failed\tcount",
+		"ccy-flag-check", ccyCovers,
 	},
 	{
-		"gate\tccy-env-local-dist\tscripts/test-ccy-env-local-dist.bash\tccy ccy.env.local.dist tests failed\tcount",
-		"ccy-lifecycle", "Plan 00270 Task 4.3: ccy's repository carries it (internal/ccylaunch/envlocaldist_test.go)",
+		"gate\tccy-gpu-device\tscripts/test-ccy-gpu-device.bash\tccy gpu-device unit tests failed\tcount",
+		"ccy-container-menus", "Plan 00270 Task 4.3: ccy's repository carries it (internal/ccylaunch/gpudevice_test.go)",
+	},
+	{
+		"gate\tccy-project-env\tscripts/test-ccy-project-env.bash\tccy project env tests failed\tcount",
+		"ccy-git-preflight", "Plan 00270 Task 4.3: ccy's repository carries it (the same scripts/test-ccy-project-env.bash)",
 	},
 	{
 		"gate\tccy-host-hostname\tscripts/test-ccy-host-hostname.bash\tccy host-hostname unit tests failed\tcount",
