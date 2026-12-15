@@ -58,7 +58,7 @@ func (f *fakeEnv) run(args ...string) ExitCode {
 }
 
 func diffKey(base string) string {
-	return "diff --name-only --no-renames --diff-filter=d -z " + base + " --"
+	return "diff --numstat --no-renames --diff-filter=d -z " + base + " --"
 }
 
 const untrackedKey = "ls-files -z --others --exclude-standard"
@@ -79,7 +79,7 @@ func TestNoRowNoGitAndPasses(t *testing.T) {
 // Red: a change under a listed tree fails, naming the repository the tree now lives in.
 func TestAChangeUnderAFrozenTreeFailsNamingTheRepository(t *testing.T) {
 	f := &fakeEnv{table: oneRow, replies: map[string]string{
-		diffKey("abc123"): "docs/x.md\x00src-go/internal/clock/clock.go\x00",
+		diffKey("abc123"): "4\t0\tdocs/x.md\x001\t2\tsrc-go/internal/clock/clock.go\x00",
 		untrackedKey:      "src-go/internal/clock/new.go\x00",
 	}}
 	if code := f.run("--base", "abc123"); code != ExitFailed {
@@ -99,7 +99,7 @@ func TestAChangeUnderAFrozenTreeFailsNamingTheRepository(t *testing.T) {
 // Green: the same change passes without the row.
 func TestTheSameChangePassesWithoutTheRow(t *testing.T) {
 	f := &fakeEnv{table: "# header\nsrc-go/internal/other\tgithub.com/example/kit\n", replies: map[string]string{
-		diffKey("abc123"): "src-go/internal/clock/clock.go\x00",
+		diffKey("abc123"): "1\t0\tsrc-go/internal/clock/clock.go\x00",
 		untrackedKey:      "",
 	}}
 	if code := f.run("--base", "abc123"); code != ExitOK {
@@ -107,6 +107,51 @@ func TestTheSameChangePassesWithoutTheRow(t *testing.T) {
 	}
 	if !strings.Contains(f.out.String(), "1 changed file(s) judged against 1 extracted tree(s)") {
 		t.Fatalf("stdout %q", f.out.String())
+	}
+}
+
+// Q118: a change to a frozen file that only removes lines passes; the four removal-only edits
+// Unit T makes (13, 9, 3 and 20 lines removed, none added) are the case.
+func TestARemovalOnlyChangeToAFrozenFilePasses(t *testing.T) {
+	f := &fakeEnv{table: oneRow, replies: map[string]string{
+		diffKey("abc123"): "0\t13\tsrc-go/internal/clock/clock.go\x000\t9\tsrc-go/internal/clock/wall.go\x00",
+		untrackedKey:      "",
+	}}
+	if code := f.run("--base", "abc123"); code != ExitOK {
+		t.Fatalf("exit %d, stderr %s", code, f.errOut.String())
+	}
+	if !strings.Contains(f.out.String(), "2 changed file(s)") || !strings.Contains(f.out.String(), "2 only remove lines") {
+		t.Fatalf("stdout %q", f.out.String())
+	}
+}
+
+// Q118: an added line, an added (even empty) file, a mode-only change or a binary change under a
+// frozen tree still fails; only a change that removes lines and adds none passes.
+func TestAnythingButALineRemovalUnderAFrozenTreeFails(t *testing.T) {
+	for name, numstat := range map[string]string{
+		"one line added":   "1\t20\tsrc-go/internal/clock/clock.go\x00",
+		"empty file added": "0\t0\tsrc-go/internal/clock/empty.go\x00",
+		"binary changed":   "-\t-\tsrc-go/internal/clock/blob.bin\x00",
+	} {
+		f := &fakeEnv{table: oneRow, replies: map[string]string{diffKey("abc123"): numstat, untrackedKey: ""}}
+		if code := f.run("--base", "abc123"); code != ExitFailed {
+			t.Errorf("%s: exit %d, stdout %s", name, code, f.out.String())
+		}
+	}
+}
+
+func TestAnUnreadableNumstatCannotRun(t *testing.T) {
+	for name, numstat := range map[string]string{
+		"no tabs":        "src-go/internal/clock/clock.go\x00",
+		"not a number":   "x\t1\tsrc-go/internal/clock/clock.go\x00",
+		"empty path":     "0\t1\t\x00",
+		"half binary":    "-\t1\tsrc-go/internal/clock/clock.go\x00",
+		"negative count": "0\t-1\tsrc-go/internal/clock/clock.go\x00",
+	} {
+		f := &fakeEnv{table: oneRow, replies: map[string]string{diffKey("abc123"): numstat, untrackedKey: ""}}
+		if code := f.run("--base", "abc123"); code != ExitCannotRun {
+			t.Errorf("%s: exit %d, stderr %s", name, code, f.errOut.String())
+		}
 	}
 }
 
