@@ -3140,12 +3140,13 @@ The file task counts as the fix only when it leaves the hazard nowhere (issue #6
   `0700`, the mode lets others read the file and enter the directory. `0700`, `u=rwX,go=` and
   `0644` (directories others cannot enter) do not. A templated mode (`"{{ var }}"`) does not
   either: it may resolve to anything, `preserve` included.
-- **It runs on every run that runs the copy.** Each `when`, `loop`, `delegate_to`, `check_mode`
-  or play `hosts` it has, its own or inherited from a block or play, must be one the copy has
+- **It runs on every run that runs the copy.** Each `when`, `loop`, `delegate_to`, `check_mode`,
+  `run_once` (the first host only) or play `hosts` it has, its own or inherited from a block or play, must be one the copy has
   too. Its tags, own and inherited, must be exactly the copy's: `--tags` skips a task without
   the named tag, and `--skip-tags` skips one with it. It must not be in a `rescue`, which runs
   only when its block fails; an `always` section is fine.
-- **Its failure stops the run.** No `ignore_errors` (its own or a block's) and no
+- **Its failure stops the run.** No `ignore_errors` or `ignore_unreachable` (its own or a
+  block's) and no
   `failed_when`, which decides failure in place of the module: a repair that failed would leave
   the tree at its source's modes with the run green.
 

@@ -28,11 +28,11 @@ import (
 // The fix counts only when it leaves the hazard nowhere (issue #653). Its mode, worked out on a
 // file at 0600 and a directory at 0700 (a source unpacked under umask 0077), lets others read
 // the file and enter the directory. It runs on every run that runs the copy: each of its gates
-// (a when, a loop, delegate_to, check_mode, a play's hosts), its own or inherited from a block
-// or play, is one the copy has too; its tags, own and inherited, are exactly the copy's, since
-// --tags and --skip-tags each skip a task whose tags differ; it is not in a rescue, which runs
-// only when its block fails; and its failure stops the run (no ignore_errors, its own or a
-// block's, and no failed_when).
+// (a when, a loop, delegate_to, check_mode, run_once, a play's hosts), its own or inherited from
+// a block or play, is one the copy has too; its tags, own and inherited, are exactly the copy's,
+// since --tags and --skip-tags each skip a task whose tags differ; it is not in a rescue, which
+// runs only when its block fails; and its failure stops the run (no ignore_errors or
+// ignore_unreachable, its own or a block's, and no failed_when).
 
 // ruleRemoteDirCopy is the rule ID, printed with every finding and the anchor of its section.
 const ruleRemoteDirCopy = "remote-dir-copy"
@@ -107,9 +107,11 @@ func modeSetUnder(later []uxTask, copyTask uxTask) bool {
 }
 
 // gateKeys are the keywords that can stop a task, or run it elsewhere, on a run that runs
-// another: a when, a loop (an empty one runs it no times), delegate_to, check_mode, and a
-// play's hosts.
-var gateKeys = map[string]bool{"when": true, "loop": true, "delegate_to": true, "check_mode": true, "hosts": true}
+// another: a when, a loop (an empty one runs it no times), delegate_to, check_mode, run_once
+// (the first host only), and a play's hosts.
+var gateKeys = map[string]bool{
+	"when": true, "loop": true, "delegate_to": true, "check_mode": true, "run_once": true, "hosts": true,
+}
 
 // runsWith is whether the repair runs on every run that runs the copy: not in a rescue the copy
 // is not in, every gate of its own one the copy has too, and the same tags.
@@ -129,15 +131,18 @@ func runsWith(repair, copyTask uxTask) bool {
 	return slices.Equal(tagsOf(repair), tagsOf(copyTask))
 }
 
-// hidesFailure is whether a run can go on past the task failing: an ignore_errors other than
-// false, its own or a block's, or any failed_when, which decides failure instead of the module.
+// hidesFailure is whether a run can go on past the task failing: an ignore_errors or
+// ignore_unreachable other than false, its own or a block's, or any failed_when, which decides
+// failure instead of the module.
 func hidesFailure(t uxTask) bool {
 	if mappingValue(t.node, "failed_when") != nil {
 		return true
 	}
 	for _, m := range append(append([]*yaml.Node{}, t.enclosing...), t.node) {
-		if v := mappingValue(m, "ignore_errors"); v != nil && !isFalse(v) {
-			return true
+		for _, key := range []string{"ignore_errors", "ignore_unreachable"} {
+			if v := mappingValue(m, key); v != nil && !isFalse(v) {
+				return true
+			}
 		}
 	}
 	return false
@@ -153,7 +158,7 @@ func gatesOf(t uxTask) []string {
 			if !gateKeys[key] && !strings.HasPrefix(key, "with_") {
 				continue
 			}
-			if key == "check_mode" && isFalse(value) {
+			if (key == "check_mode" || key == "run_once") && isFalse(value) {
 				continue
 			}
 			for _, item := range itemsOf(value) {
