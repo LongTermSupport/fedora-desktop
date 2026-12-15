@@ -158,8 +158,8 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 		errOut.Line(fmt.Sprintf("✗ qa-extracted-trees: %d changed file(s) under an extracted tree; the tree is frozen here once it lives in its own repository", len(findings)))
 		return ExitFailed
 	}
-	out.Line(fmt.Sprintf("EXTRACTED-TREES-OK: %d changed file(s) judged against %d extracted tree(s), none touched; %d only remove lines",
-		len(files)+len(removals), len(rows), len(removals)))
+	out.Line(fmt.Sprintf("EXTRACTED-TREES-OK: %d changed file(s) judged against %d extracted tree(s), none touched; %d only remove lines under a frozen tree",
+		len(files)+len(removals), len(rows), len(Touched(rows, removals))))
 	return ExitOK
 }
 

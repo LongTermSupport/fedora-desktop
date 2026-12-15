@@ -114,13 +114,13 @@ func TestTheSameChangePassesWithoutTheRow(t *testing.T) {
 // Unit T makes (13, 9, 3 and 20 lines removed, none added) are the case.
 func TestARemovalOnlyChangeToAFrozenFilePasses(t *testing.T) {
 	f := &fakeEnv{table: oneRow, replies: map[string]string{
-		diffKey("abc123"): "0\t13\tsrc-go/internal/clock/clock.go\x000\t9\tsrc-go/internal/clock/wall.go\x00",
+		diffKey("abc123"): "0\t13\tsrc-go/internal/clock/clock.go\x000\t9\tsrc-go/internal/clock/wall.go\x000\t2\tdocs/x.md\x00",
 		untrackedKey:      "",
 	}}
 	if code := f.run("--base", "abc123"); code != ExitOK {
 		t.Fatalf("exit %d, stderr %s", code, f.errOut.String())
 	}
-	if !strings.Contains(f.out.String(), "2 changed file(s)") || !strings.Contains(f.out.String(), "2 only remove lines") {
+	if !strings.Contains(f.out.String(), "3 changed file(s)") || !strings.Contains(f.out.String(), "2 only remove lines under a frozen tree") {
 		t.Fatalf("stdout %q", f.out.String())
 	}
 }
