@@ -163,10 +163,8 @@ plan_deploy_leg "write the team files and the run's own host_vars" m7_write_team
 plan_deploy_leg "agent-bus-install team ${TEAM_A} and ${TEAM_B}" m7_install_teams
 plan_deploy_leg "record each team's firewalld rules, present now" m7_record_rules
 plan_deploy_leg "add ${M7_PEER_SHORT} to both teams and ${M7_SOLO_SHORT} to ${TEAM_A}" m7_add_members
-check_leg "D1 ccy-teams --list shows each team's description" m7_check_list
 check_leg "D2 each team room's topic is its description" m7_check_topics
 plan_deploy_leg "save the Quick Launch record; ccy --headless --teams ${SEAT_LIST}, one turn" m7_start_multi
-check_leg "M1 the launch block names both teams, seats and descriptions" m7_check_block
 check_leg "D3 the session's pingbus status prints both ABOUT lines" m7_check_about
 check_leg "M2 the per-session record lists both teams" m7_check_record
 check_leg "M3 pingbus status-line shows the session's own line, then 👥 ${TEAM_A}, ${TEAM_B} below it, each with this member and its role in its own colour" m7_check_segment

@@ -16,4 +16,3 @@ files/etc/profile.d/zz_lts-fedora-desktop.bash	1	SC2086
 files/home/.local/bin/rdt	1	SC1090
 files/var/local/claude-yolo/lib/common.bash	1	SC2254
 run.bash	2	SC2001,SC2016
-scripts/test-ccy-teams.bash	1	SC2086

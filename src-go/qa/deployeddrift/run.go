@@ -59,8 +59,8 @@ type Env struct {
 
 const usageText = `usage: qa-deployed-drift [--root DIR] [--scripts DIR]
 
-Compares repo-owned files that a play deploys (files/home/.local/bin and the vm test lab and
-agent bus trees) with their deployed copies, byte for byte. A file with no deployed copy is
+Compares repo-owned files that a play deploys (files/home/.local/bin and the vm test lab's
+trees) with their deployed copies, byte for byte. A file with no deployed copy is
 counted, not compared. Skipped, with the reason printed, in the ccy container, in a linked git
 worktree, and where $HOME/.local/bin does not exist.
 
@@ -172,10 +172,6 @@ type pair struct {
 
 const (
 	vmLab    = "playbooks/imports/optional/common/play-vm-test-lab.yml"
-	agentBus = "playbooks/imports/play-agent-bus.yml"
-	kit      = "files/opt/claude-yolo/optional/agent-bus"
-	plugin   = kit + "/plugin/pingbus"
-	kitDir   = "/usr/local/share/agent-bus/kit"
 	allFiles = "*"
 
 	homeMarker = "{home}"
@@ -186,14 +182,6 @@ var pairs = []pair{
 	{"fedora-install", "ks-vm-*.cfg", homeMarker + "/.local/share/vmtest", vmLab, ""},
 	{"files/home/.config/systemd/user", "vmtest-*", homeMarker + "/.config/systemd/user", vmLab, ""},
 	{"helpers/vmtest", "*.py", "/usr/local/lib/ccy-helpers/helpers/vmtest", vmLab, "request.py"},
-	{"files/usr/local/sbin", "agent-bus-install", "/usr/local/sbin", agentBus, ""},
-	{"files/usr/local/bin", "agent-bus", "/usr/local/bin", agentBus, ""},
-	{"files/usr/local/share/agent-bus", allFiles, "/usr/local/share/agent-bus", agentBus, ""},
-	{"files/etc/systemd/system", "agent-bus-*", "/etc/systemd/system", agentBus, ""},
-	{kit, allFiles, kitDir, agentBus, ""},
-	{plugin + "/.claude-plugin", allFiles, kitDir + "/plugin/pingbus/.claude-plugin", agentBus, ""},
-	{plugin + "/hooks", allFiles, kitDir + "/plugin/pingbus/hooks", agentBus, ""},
-	{plugin + "/skills/pingbus", allFiles, kitDir + "/plugin/pingbus/skills/pingbus", agentBus, ""},
 }
 
 // item is one repo file to compare with its deployed copy.

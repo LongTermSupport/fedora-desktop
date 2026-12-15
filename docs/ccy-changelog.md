@@ -17,6 +17,17 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.9 — container 2.84.720
+
+- **The frozen ccy trees leave this checkout** (Plan 00270 Task 4.4, Unit T): `ccy-teams`,
+  `ccy-sessions`, the launcher's Go front and `ccy-token-usable`, with the packages only they
+  built from. Hosts already install all four from the pinned lts-agentic-ccy release. The
+  `go mod tidy` that follows drops the Charm TUI modules nothing imports now, and `src-go`'s
+  module files are inputs of the image's builder stage, so this is an image bump; the
+  `ccy-start-claude` it builds imports none of what was removed.
+- **The CCY version gate no longer judges Go.** Its Go-front cases matched only the trees
+  deleted here; it judges the launcher, its libraries and the one-key agent.
+
 ## 3.125.8 — container 2.84.719
 
 - **teamchat v0.1.21** (Plan 00270), from v0.1.20 for the binaries and the member kit, and from

@@ -185,7 +185,7 @@ from one terminal only** (`ccy-sessions` can take one over, below). The tmux ser
 enforces it too — a second client attaching to an open session is detached again at once —
 so two terminals can never mirror one `claude`, whoever wins a race.
 
-`ccy-sessions` (a Go binary built from `src-go/cmd/ccy-sessions` by `play-claude-yolo.yml`)
+`ccy-sessions` (a Go binary from ccy's pinned release, installed by `play-claude-yolo.yml`)
 is the view across every project: a picker, headed `Sessions` with how many run and where a
 new one would start (and `Sessions › <name> › End` or `› Take over` on its questions), listing
 each session with its state, its container network and its directory. The network is asked of the container
@@ -228,7 +228,7 @@ runs `ccy` the normal way, with
 every check and prompt it always has. It is how you get back to work after a crash without
 remembering which projects were open.
 
-`ccy-teams` (a Go binary built from `src-go/cmd/ccy-teams` by `play-claude-yolo.yml`) is the same picker for agent teams: each team on this machine, its members,
+`ccy-teams` (a Go binary from ccy's pinned release, installed by `play-claude-yolo.yml`) is the same picker for agent teams: each team on this machine, its members,
 and the `ccy --teams` sessions in its seats, with keys to attach, start a session in a
 seat, keep a session out of the reboot restore, and open the team in its Matrix client
 (Element, or Lightning where the host_vars say so). See
@@ -1713,7 +1713,7 @@ the plugin (its hooks end in the shell), the status line wrapper and, later, the
 process. A `ccy`
 run in a plain terminal has no session name: without `--teams` it carries no kit, and with
 `--teams` its membership is named after its container and cannot be changed while it runs (on
-a teamchat team it is refused, 78, having no session record). `agent-bus` comes from `play-agent-bus.yml`. Seats, their
+a teamchat team it is refused, 78, having no session record). `agent-bus` came from the v1 play, now removed (Plan 00282). Seats, their
 names and their reuse are in [agent-bus.md](agent-bus.md); the protocol is in
 [agent-bus-protocol.md](agent-bus-protocol.md).
 
@@ -2404,7 +2404,7 @@ under `CCY_LEGACY` too, which are not for typing at a prompt: `--read-launch-con
 token: refused, or the check could not be made, with its cause), `--check-network ENGINE NETWORK` (the network probe), `--claude-versions ENGINE IMAGE` (the Claude Code versions in
 the image and on npm), and `--list-containers`, `--stop-containers` and `--remove-network`
 (the container listings, stops and network removals, each saying what failed in the engine's
-words). The package doc of `src-go/internal/ccylaunch` defines each (F16 to F22). It runs the bash launcher,
+words). The package doc of the launcher's front in ccy's repository defines each (F16 to F22). It runs the bash launcher,
 installed beside it as `claude-yolo.bash`, for everything else, with the same arguments and
 environment plus `CCY_LAUNCHER_FRONT`, its own path. The bash launcher reads that once, takes
 it only if it is the `claude-yolo` beside it, and unsets it before it starts tmux, the engine
@@ -2418,7 +2418,7 @@ token file name, a setting outside plain ASCII) or could ask, refuse or warn in 
 (old session directories, an `allowed-hostnames` file, a custom Dockerfile, a tracked file that
 must not be), the Go program hands that run to the bash as well. `ccy --top` and `ccy --export-token` with no name are always the bash's. In display it is its own: the token list is
 in plain byte order, and it and the warnings are coloured only on a terminal (`NO_COLOR` turns
-colour off), whatever the locale; the package doc of `src-go/internal/ccylaunch` lists each such
+colour off), whatever the locale; the package doc of the launcher's front in ccy's repository lists each such
 difference (D1 to D11).
 
 If the Go program misbehaves, run any `ccy` command with **`CCY_LEGACY=1`** (for example

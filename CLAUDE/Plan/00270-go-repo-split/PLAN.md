@@ -239,6 +239,8 @@ Task detail, status notes and the repository-boundary decision are in
     `scripts/test-ccy-{container-name,host-hostname,gpu-device,allowed-hostnames}.bash` and
     their wiring (`scripts/qa-gates.tsv`, `go-binary-suites.tsv`, the `CLAUDE/QA.md` rows, the
     `src-go/qa/all` goldens). They test that undeployed copy, and ccy's own CI covers the code.
+  - The v1 deploy route's play, `play-agent-bus.yml`, was removed with this deletion work; the
+    installer, its units and test stay until Plan 00282 Task 4.2 (see Plan 00282 Task 4.3).
   - `v0.1.0` could not be pinned (lts-agentic-ccy issue 156); v0.1.2 closed issue 157 (the
     tarball gaps), but v0.1.2 and v0.1.3 ship the teamchat kit group-writable. `v0.1.20` (no
     group- or other-writable kit file; its build fails on one; its libs call Plan 00286's
@@ -315,10 +317,41 @@ Task detail, status notes and the repository-boundary decision are in
   come back.
   - [x] ✅ Units A, B and C (`files/opt/claude-yolo/optional/teamchat`, `internal/ccyguards`,
     `cc-claude` with `ccclaude`, `cc-token` with `cctoken`): nothing deploys or imports them.
-  - [ ] ⏳ Unit T (`internal/teams` and what imports it), which fix635's systemd unit rule waits
+  - [ ] 🔄 Unit T (`internal/teams` and what imports it), which fix635's systemd unit rule waits
     on. 17 suites test it with no port in lts-agentic-ccy; ccy's owning seat marks each one
     covered by a ccy test (drop it) or port it (ported in lts-agentic-ccy after v0.1.31). A suite
-    is dropped only when ccy already tests the same behaviour.
+    is dropped only when ccy already tests the same behaviour. The trees and their 20 suites are
+    deleted, with every test case, plan check and doc statement that read them:
+    [261214-unit-t.md](subagent-reports/261214-unit-t.md).
+    - One known loss: the self-update test no longer cross-checks `VERIFY_WAIT_SECONDS` against
+      ccy-sessions' wait times (the set-going wait and the start window), which now live in ccy.
+    - The `ccy-sessions` contract group in `scripts/test-shutdown-with-update.bash` replays every
+      argument list the stand-in recorded against the pinned release's `ccy-sessions`, under two
+      pieces of setup: `CCY_LIB` names a directory holding an empty `tmux-session.bash`, the file
+      by which `ccy-sessions` knows ccy is installed (`notify` reads nothing else of it), so the
+      real binary runs in a container that has no ccy install; and
+      tmux gets a private socket directory (`TMUX_TMPDIR` under `mktemp -d`, as a scratch path
+      passes the 108-byte socket limit), so no real session is seen or touched. Both shape the
+      environment the binary runs in; neither stands in for its parsing of the arguments, which
+      is the real binary's own and is what the group judges (red: a `going-dwn` kind, 15 failed).
+    - STAYS, moved: the 8 sessions-reboot case groups to `scripts/test-shutdown-with-update.bash`
+      (a stand-in for `ccy-sessions`); the restore play's wiring and drop-in to
+      `scripts/test-ccy-restore-unlock-wiring.bash`; the sudoers-template case to
+      `scripts/test-agent-bus-install.bash`.
+    - The CCY version gate's Go-front half (`ccy-staged.bash`'s claude-yolo and ccylaunch cases,
+      `go-staged.bash`) is retired with the trees it judged; the launcher, lib, helper and image
+      halves are unchanged.
+    - Checks: the report's Checks section has the `qa-changed` results, each environment-only
+      failure named with its reason; the full gate is judged by CI on the landing merge.
+    - Open (owner): the four frozen trees `checkoutpin`, `matrixclients`, `pingbus/statusline`
+      and `playlock` stay. `matrixclients` and `playlock` are released public packages of ccy
+      v0.1.30, but every importer a move must edit (`lightning`, `statusline`,
+      `containerimages`) is itself frozen; `checkoutpin` and `statusline` have no release
+      (`internal/` in ccy). Their dead symbols keep go-qa red (deadcode: five; golangci: `darkBackgrounds`). Statusline's test files that
+      read `internal/teams` are deleted whole.
+    - Plans 00194, 00161 (slice M2) and 00203: their host legs that read ccy-teams' session
+      label and membership directories are retired with v1 (Plan 00282 Task 4.6 names the
+      coverage); the pinned release exposes neither value.
   - [ ] ⏳ After T: units D, E, F, G and V1; L and H once ccy ships `ccc` and `container-images`
     (P1, P2); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
     ccy module.

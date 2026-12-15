@@ -63,9 +63,9 @@ project Dockerfile, not the base image.
 (`files/usr/local/share/ccy/ccy-release.pin`, Plan 00270 Task 4.3), so an edit under
 `files/var/local/claude-yolo/`, `files/var/local/claude-code/`, `files/opt/claude-yolo/` or
 `helpers/ssh_agent_filter/` (the release ships its own copy) reaches no host. Make a ccy change in lts-agentic-ccy and move the pin to its release.
-**One exception:** `files/opt/claude-yolo/optional/agent-bus/` is still installed from the
-checkout, by `files/usr/local/sbin/agent-bus-install` (run by `play-agent-bus.yml`), so it is
-not deleted with the rest until [Plan 00282](Plan/00282-v1-agent-bus-removal/PLAN.md) removes
+**One exception:** `files/opt/claude-yolo/optional/agent-bus/` is what
+`files/usr/local/sbin/agent-bus-install` installs from a checkout it is run in (no play runs it
+any more: the v1 play left with Plan 00270's deletion work), so it is not deleted with the rest until [Plan 00282](Plan/00282-v1-agent-bus-removal/PLAN.md) removes
 the old agent bus. The
 gates below still judge the tree here until it is deleted; a play that reads it fails
 `qa-ansible` ([ccy-tree-from-checkout](QA.md#ccy-tree-from-checkout)).
@@ -131,16 +131,9 @@ is history no push can fix, and the range's own bump check judges the end state.
   change must stage the launcher too in order to bump it. Both the `pre-commit`
   gate and `CCY_HASH` derive this set from the directory; do not restate a count
   here, because a count is what went wrong (see 3.49.2).
-- **The launcher's Go front**, `src-go/cmd/claude-yolo/` and `src-go/internal/ccylaunch/`
-  (tests and the `difftest` harness aside): installed as `claude-yolo` with the bash
-  launcher beside it, it is built with `CCY_VERSION` (`-X main.Version`), so the same gate
-  demands the bump. `CCY_HASH` stays the bash launcher's hash; the front refuses
-  `--version` when its version is not the bash's (Plan 00191 Task 4.5). The gate also
-  demands the bump for any non-test file in a package the front builds from (`go list -deps`
-  of `src-go/cmd/claude-yolo`: `execx`, `engine`, `tokens`, `term`, vendored code, ...) and for
-  `src-go/go.mod`/`go.sum`; it asks Go only when such a file is staged, and a Go that cannot
-  answer rejects the commit. A version pin still cannot tell apart two branches that share a
-  `CCY_VERSION`, and `CCY_HASH` does not show the front.
+- **ccy's one-key agent**, `helpers/ssh_agent_filter/*.py`, deployed into `lib/` beside the
+  libraries. The launcher's Go front is not built from this repository (ccy ships it from its
+  own release, Plan 00270), so no `src-go/` file demands a `CCY_VERSION` bump.
 - **`files/var/local/claude-yolo/Dockerfile`** — image content carries its own
   version: bump `LABEL claude-yolo-version` in the Dockerfile **and**
   `REQUIRED_CONTAINER_VERSION` in the launcher, which must match.

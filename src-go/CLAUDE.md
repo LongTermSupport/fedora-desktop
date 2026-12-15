@@ -1,11 +1,13 @@
 # src-go — the Go module
 
 One module, `github.com/LongTermSupport/fedora-desktop/src-go`, for this repository's large
-interactive tools (Plan 00191, Plan 00192). `ccy-teams`, `ccy-sessions`, `podfreeze`,
+interactive tools (Plan 00191, Plan 00192). `podfreeze`,
 `lxcfreeze`, `vmtest`, `ftp-camera`, `watermark`, `wsi`, `open`, `rclone-cache-status`, `rclone-tail`, `gh-account-setup`, `setup-rclone`, `reclaim`, `nord`, `nvidia-status`, the `ssh-with-key` family and `consumer-install` live here; their
 bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.bash` and
 `scripts/nvidia-status.bash` stay, as the wrappers that build and run the Go commands).
-`convert` is new, with no bash original.
+`convert` is new, with no bash original. ccy's own commands (`claude-yolo`, `ccy-teams`,
+`ccy-sessions` and the rest) are built, tested and released in ccy's repository (Plan 00270);
+this checkout installs ccy's pinned release and holds none of their source.
 
 ## Layout
 
@@ -64,12 +66,6 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
 - The kit's `hostvars` (vendored, Plan 00270) — the `host_vars` editing setup-rclone and vault-list share: the file read
   as YAML nodes (a `!vault` value is data), a top-level key's block replaced in the text, the
   edit compared on read-back, and the file replaced whole with its mode kept.
-- `internal/teams/declwrite/` — the writer of a teamchat (v2) declaration (Plan 00282 Task 2.6):
-  `teamchat_teams`, `teamchat_lxc_members` and `teamchat_element_teams` (so a take-down drops its entry) edited as entries (one added, changed or removed) and
-  put back with the kit `hostvars`' block replace; the edited text must pass the declaration's own
-  reader and site check, read back as meant with every other key unchanged, and the file must be
-  what the edit started from, before the atomic write that keeps its mode. The wizards of
-  `ccy-teams` over a v2 team write only through it.
 - `internal/vaultlist/` — the `vault-list` command (Plan 00265 R79, V1-V6 in its package doc):
   values added to a `host_vars` list whose every item is vault-encrypted (`private_name_terms`),
   each asked with the echo off through `ui.Lines.Secret`, encrypted by `./vault.bash encrypt`
@@ -110,10 +106,7 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   (the command runner every external call goes through, and its recording `Fake`), `term`
   (exit codes, error printing), `ui` (gum and fzf prompts), `sudo`, `systemd`, `tmuxccy`,
   `gitx`, `registry`, `agentbus`, `declare`, `marker`, `screen`, `transcript`, `restore`,
-  `sessprobe`, `sessclose` (a session closed as a person would: `/compact`, its end waited
-  for, then `/exit`; ccy-teams shutdown, `ccy --stop` and ccy-sessions' Close; C1-C11, a close keeping the session's record unless asked to retire it; and the
-  same compaction without the `/exit` before a planned reboot, `Compact`/`CompactAll`, which
-  `ccy-sessions wind-down` calls; W1-W6), `fsx` (atomic file writes), `ccyenv` (is CCY installed, is this a container),
+  `sessprobe`, `fsx` (atomic file writes), `ccyenv` (is CCY installed, is this a container),
   `ghlogin` (gh's github.com logins, and each one's own token as GH_TOKEN, so a call acts as one
   login without `gh auth switch`),
   `stdinread` (the one reader of a command's piped stdin: a notice on stderr once nothing has
@@ -168,11 +161,6 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   the session bus through `busctl`, their streams' volumes through `pactl --format=json`, held
   until the panel's TERM or the parent's end; a stream still at the volume it set is restored
   exactly, and a player with no stream found is paused and played again instead.
-- `internal/ccylaunch/` — `claude-yolo`, the ccy launcher's Go front (Plan 00191 Task 4.5,
-  F1-F14 in its package doc): installed as the launcher with the bash launcher beside it as
-  `claude-yolo.bash`, it answers `--version`, `--help` and the standalone flags its package doc
-  lists, and execs the bash for every other run, and for those wherever the bash might answer
-  otherwise; `CCY_LEGACY=1` sends every run to the bash. Its `difftest` package is the launcher's differential harness.
 - `internal/ccystart/` — `ccy-start-claude`, the end of the ccy container's start (Plan 00209
   Task 4.2, `LAUNCH-ccy.md`): the supervisor wrap, the lifecycle and first-join relaunch plugins,
   the v1 bus kit step and the final exec, ported from `entrypoint.sh` (v1 byte for byte, held by
@@ -291,9 +279,7 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
 - **Every screen has a heading.** Each `ui` question and pick takes a `ui.Heading` (crumbs,
   a wizard's step, a context line with the answers so far) as a required argument, and refuses
   to draw without crumbs (`ui.ErrNoHeading`). It is wrapped to the width `tput cols` gives
-  through the runner, never truncated. ccy-teams screens start from `flow.Here`, the
-  `ccy --teams` questions from `flow.LaunchTeam` (rule 15 of the same file). `teamtest`'s
-  `Script.HeadingAt` asserts a screen's heading; `Script.Columns` sets the fake width.
+  through the runner, never truncated.
 
 - **Project rules.** `qa/` is a nested module (so the QA tooling's dependencies stay out of
   this `go.mod` and out of the binaries) of `go/analysis` rules for the defect classes the ports hit: one process seam, owned programs,
@@ -333,8 +319,7 @@ checkout, offline (`-mod=vendor`, Go's default when `vendor/` exists, and set ex
   passes over the staged tree.
 - **Only the kit's `ui` imports the TUI libraries** (Charm: Bubble Tea, Bubbles, Lip Gloss); the
   flows build semantic screens. The kit's `ui/frame` is their first user, and its
-  `ui/pathinput` (a path line with Tab completion, `ccy-teams lxc-add`'s Checkout
-  step) the first a command runs. A project rule will
+  `ui/pathinput` (a path line with Tab completion) the first a command runs. A project rule will
   hold this (`project_seam_imports`, Plan 00204 Task 2.2); until it lands, review holds it.
 
 ## How a port is built: spec first, tests first
@@ -361,12 +346,9 @@ alone.
 The replays below came from earlier ports and stay as regression tests; they are not
 extended. Where one gets in the way, replace it with expectation tests rather than recording again.
 
-The bash suites that tested the bash tools now drive the Go binaries and remain the
-behaviour oracle: `scripts/test-ccy-teams-command.bash` and the four
-`scripts/test-ccy-sessions-*.bash` / `test-ccy-tmux-targets.bash` suites. Some Go tests run
-the real bash libraries and Python helpers and compare results, so a change to those files
-reruns the Go gate. A behaviour change that a suite pins is changed in the suite in the same
-commit, with the reason.
+Some Go tests run the real bash libraries and Python helpers and compare results, so a change
+to those files reruns the Go gate. The bash suites that drove ccy-teams and ccy-sessions left
+with their source for ccy's repository (Plan 00270).
 
 The freeze tools' bash originals and their white-box suites are deleted; their oracle is the
 golden replay, `internal/freeze/golden`. `testdata/golden/<scenario>/` is what the shipped bash
@@ -386,18 +368,6 @@ way. The spec, `SPEC-status-line.md`, comes first. The oracle is
 `golden/` is recorded from the Python zipapp by `go test ./internal/pingbus/statusline/golden -update`. The default run judges the Go `statusline.Run`; `-impl=python` judges the zipapp and
 `-impl=<binary>` any other command.
 
-The ccy launcher's differential harness, `internal/ccylaunch/difftest` (Plan 00191 Task 4.4),
-is a second recorded oracle on purpose: the launcher's main path had no black-box test, and its
-port at the same install path is gated on doing what the bash does. `testdata/scenarios.json`
-builds each scenario's sandbox (a scratch HOME and repository, fakes of podman, docker, tmux,
-gh, curl and the rest, which record argv and the names of the environment variables each
-program reads, so bash's leftover exports are not pinned);
-`testdata/golden/` is recorded from the bash launcher with `-update`. `LAUNCHER=<path>` runs the
-matrix against any other program, and `TestOracleCanFail` proves a one-flag change is caught.
-`TestFrontParity` runs the matrix against the Go front (`internal/ccylaunch`, the test binary
-copied in as `claude-yolo`, the bash launcher beside it), `TestFrontAnswersItself` proves its
-answers are not the bash's, and `TestFrontHandsOver` that every other run reaches the bash.
-
 ## Build and deploy
 
 `tasks/build-go-command.yml` builds a command on the host from the checkout
@@ -409,17 +379,17 @@ optional ldflags. ccy's commands are not built here: `play-claude-yolo.yml` and
 the launcher's front `claude-yolo`, `ccy-teams`, `ccy-sessions`, `cc-project-dir`, `cc-claude`,
 `cc-token`, `ccy-token-usable`, `ccy-network-policy`, `podfreeze` and `lxcfreeze` from the pinned
 `lts-agentic-ccy` release (`tasks/ccy-release-command.yml`, each refused unless its sha256 is
-the one `files/usr/local/share/ccy/ccy-release.pin` gives), so their trees here are not
-deployed. `build-go-command.yml` is imported by `play-claude-yolo.yml` for `chat-client-info`,
+the one `files/usr/local/share/ccy/ccy-release.pin` gives); the trees still here for some of
+them are not deployed, and those of `claude-yolo`, `ccy-teams` and `ccy-sessions` are gone. A
+test here that needs one of them runs the pinned release's binary, fetched and sha256-checked by
+`scripts/lib/ccy-test-release-pin.bash`. `build-go-command.yml` is imported by `play-claude-yolo.yml` for `chat-client-info`,
 by `play-claude-code-consumer.yml` for `ccc` (its required image version read from the release's
 launcher), and by
 `play-vm-test-lab.yml` for `vmtest`, `play-ftp-camera.yml` for `ftp-camera`,
 `play-image-watermarking.yml` for `watermark`, `play-speech-to-text.yml` for `wsi` and
 `play-cli-tools.yml` for `open`, `convert` and `reclaim`, `play-podman.yml` for `container-images`, `play-nordvpn-openvpn.yml` for `nord`, `play-rclone.yml` for `rclone-cache-status` and `rclone-tail`,
 `play-basic-configs.yml` for `_git-fetch-age`, `update-only` (root-owned, the update steps with no shutdown, issue #600) and the `ssh-with-key` family, and `play-git-configure-and-tools.yml` for
-`_git-prompt-fetch`, and `play-agent-bus.yml` (into the member kit, which LXC members copy) for
-`pingbus-status-line`, built with `go_command_static: true` (`CGO_ENABLED=0`) because it runs in other distributions
-(each imports `play-golang.yml` too); `watermark`, `_git-fetch-age` and
+`_git-prompt-fetch` (each imports `play-golang.yml` too); `watermark`, `_git-fetch-age` and
 `_git-prompt-fetch` are installed root-owned
 in `/usr/local/bin` (`go_command_owner: root`; only that copy runs as root). Each binary lands
 at its old path, except that a command only programs call is installed as `_<family>-<name>`
@@ -465,9 +435,8 @@ judges a tagged build sets the tag itself.
   files is also checked by hand with `go test -race -tags tuwunel` and
   `golangci-lint run --build-tags tuwunel` over `./internal/teamchat/...`, with
   `FAKEHS_TUWUNEL_BIN` set.
-- `ccyteamstest` (`internal/teams/host`, `internal/teams/ops`) and `difftest` (`cmd/claude-yolo`):
-  the `project-rules-tagged` stage runs the project rules over those builds too (its pairs
-  of tag and packages are one array in `qa/go-qa.toml`).
+- `ccyteamstest` (`internal/ccycheckout`): the `project-rules-tagged` stage runs the project
+  rules over that build too (its pairs of tag and packages are one array in `qa/go-qa.toml`).
 - `lxchost` (`internal/teamchat/host/lxc/seatsoak`): the host test that an LXC seat's hooks
   daemon stays up (issue #531), against root's real LXC; run by hand on the host (its command is
   in `host_lxchost_test.go`), never by a gate. The `project-rules-tagged` stage judges its build;

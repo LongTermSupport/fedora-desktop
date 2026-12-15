@@ -68,13 +68,12 @@ command = ["go", "test", "./internal/helpcheck"]
 name = "project-rules-tagged"
 phase = "detectors"
 when = "full"
-says = "the project rules (qa/rules) over the ccyteamstest and difftest builds"
+says = "the project rules (qa/rules) over the ccyteamstest build"
 fix = "Fix what the project rules report in the tagged build named above the finding"
 command = ["bash", "-c", '''
 set -uo pipefail
 pairs=(
-  "ccyteamstest ./internal/teams/..."
-  "difftest ./cmd/claude-yolo/..."
+  "ccyteamstest ./internal/ccycheckout/..."
 )
 d=$(mktemp -d) || exit 1
 trap 'rm -rf "$d"' EXIT

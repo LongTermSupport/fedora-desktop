@@ -7,14 +7,13 @@
 # engine replaced by a stub on PATH that refuses every call, so no real engine, image or
 # token store is touched.
 #
-# Every case runs against three launchers: the bash launcher as the checkout has it, the Go
-# front (src-go/cmd/claude-yolo, Plan 00191 Task 4.5) built from the checkout with a copy of that
-# bash launcher beside it as claude-yolo.bash and lib/, and the pinned ccy release
-# (files/usr/local/share/ccy/ccy-release.pin, Plan 00270 Task 4.3) laid out as play-claude-yolo.yml
-# installs it: the release's front, downloaded and refused unless its sha256 is the pinned one,
-# with the release tarball's launcher and the pin's ccy_libs beside it. A front answers --help itself and hands
-# the rest to its bash, so all must pass alike. --version differs: the checkout's front prints the
-# launcher's version and hash, the release's front prints its tag; -v is the bash's answer in both.
+# Every case runs against two launchers: the bash launcher as the checkout has it, and the pinned
+# ccy release (files/usr/local/share/ccy/ccy-release.pin, Plan 00270 Task 4.3) laid out as
+# play-claude-yolo.yml installs it: the release's Go front, downloaded and refused unless its
+# sha256 is the pinned one, with the release tarball's launcher and the pin's ccy_libs beside it.
+# The front answers --help itself and hands the rest to its bash, so both must pass alike.
+# --version differs: the bash prints its version and hash, the release's front prints its tag;
+# -v is the bash's answer in both.
 # Last, the bash launcher by its source path from a scratch repository root, under a timeout and
 # a process ceiling: it refuses at once rather than ask itself (issue #478).
 #
@@ -33,9 +32,16 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 LAUNCHER="$REPO_ROOT/files/var/local/claude-yolo/claude-yolo"
 # shellcheck source-path=SCRIPTDIR source=lib/ccy-test-limits.bash
 . "$SCRIPT_DIR/lib/ccy-test-limits.bash" || exit 1
+# shellcheck source-path=SCRIPTDIR source=lib/ccy-test-release-pin.bash
+. "$SCRIPT_DIR/lib/ccy-test-release-pin.bash" || exit 1
 
 if [ ! -f "$LAUNCHER" ]; then
     echo "FAIL: launcher not found at $LAUNCHER" >&2
+    exit 1
+fi
+# The bash launcher sources the lib/ beside it, so this suite judges every file in that tree.
+if [ ! -d "$REPO_ROOT/files/var/local/claude-yolo/lib" ]; then
+    echo "FAIL: the launcher's lib/ is missing beside $LAUNCHER" >&2
     exit 1
 fi
 
@@ -46,27 +52,7 @@ if [ -z "$WANT_VERSION" ]; then
 fi
 
 RELEASE_PIN="$REPO_ROOT/files/usr/local/share/ccy/ccy-release.pin"
-# pin_value <key> — a `key: value` line of the ccy release pin, at any indent.
-pin_value() { awk -v k="$1:" '$1 == k { print $2 }' "$RELEASE_PIN"; }
-RELEASE_TAG="$(pin_value ccy_version)"
-if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
-    echo "FAIL: $RELEASE_PIN gives no ccy_version vX.Y.Z (got '$RELEASE_TAG')" >&2
-    exit 1
-fi
-RELEASE_VERSION="${RELEASE_TAG#v}"
-case "$(uname -m)" in
-x86_64) RELEASE_GOARCH=amd64 ;;
-aarch64) RELEASE_GOARCH=arm64 ;;
-*)
-    echo "FAIL: no ccy release architecture for $(uname -m) (vars/ccy-arch.yml)" >&2
-    exit 1
-    ;;
-esac
-
-if ! command -v go >/dev/null; then
-    echo "FAIL: go is not installed (playbooks/imports/play-golang.yml installs it)" >&2
-    exit 1
-fi
+ccy_release_init || exit 1
 
 SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
@@ -74,44 +60,14 @@ NOT_A_REPO="$SCRATCH/not-a-repo"
 FAKE_HOME="$SCRATCH/home"
 STUB_BIN="$SCRATCH/bin"
 ENGINE_CALLS="$SCRATCH/engine-calls"
-FRONT_DIR="$SCRATCH/front"
 RELEASE_DIR="$SCRATCH/release"
 RELEASE_TREE="$SCRATCH/release-tree"
-mkdir -p "$NOT_A_REPO" "$FAKE_HOME" "$STUB_BIN" "$FRONT_DIR" "$RELEASE_DIR" "$RELEASE_TREE"
+mkdir -p "$NOT_A_REPO" "$FAKE_HOME" "$STUB_BIN" "$RELEASE_DIR" "$RELEASE_TREE"
 ccy_test_limits "$FAKE_HOME" || exit 1
-
-# The front's install: the binary as the play builds it, the bash launcher and lib/ beside it.
-cp -r "$REPO_ROOT/files/var/local/claude-yolo/lib" "$FRONT_DIR/lib"
-cp "$LAUNCHER" "$FRONT_DIR/claude-yolo.bash"
-chmod 755 "$FRONT_DIR/claude-yolo.bash"
-if ! build_out="$(cd "$REPO_ROOT/src-go" && go build -trimpath -buildvcs=false \
-    -ldflags "-X main.Version=$WANT_VERSION" -o "$FRONT_DIR/claude-yolo" ./cmd/claude-yolo 2>&1)"; then
-    echo "FAIL: the Go front did not build:" >&2
-    echo "$build_out" >&2
-    exit 1
-fi
 
 # The release's install: its front and its tarball, each refused unless its sha256 is the pinned
 # one, the tarball's launcher beside the front as claude-yolo.bash and its lib/, as the play lays
 # them out (tasks/ccy-release-command.yml, tasks/ccy-release-tree.yml).
-RELEASE_URL="https://github.com/LongTermSupport/lts-agentic-ccy/releases/download/$RELEASE_TAG"
-# fetch_pinned <asset> <dest> — the release asset, refused unless its sha256 is the pinned one.
-fetch_pinned() {
-    local sha
-    sha="$(pin_value "$1")"
-    if [[ ! "$sha" =~ ^[0-9a-f]{64}$ ]]; then
-        echo "FAIL: $RELEASE_PIN pins no sha256 for $1" >&2
-        return 1
-    fi
-    if ! curl -fsSL --retry 3 -o "$2" "$RELEASE_URL/$1"; then
-        echo "FAIL: could not download $RELEASE_URL/$1" >&2
-        return 1
-    fi
-    if ! sha256sum --check --quiet <<<"$sha  $2"; then
-        echo "FAIL: $1's sha256 is not the pinned $sha" >&2
-        return 1
-    fi
-}
 fetch_pinned "claude-yolo-linux-$RELEASE_GOARCH" "$RELEASE_DIR/claude-yolo" || exit 1
 fetch_pinned "ccy-$RELEASE_VERSION.tar.gz" "$SCRATCH/release.tar.gz" || exit 1
 if ! tar -xzf "$SCRATCH/release.tar.gz" -C "$RELEASE_TREE"; then
@@ -297,8 +253,6 @@ cases() {
 
 RUN=(bash "$LAUNCHER")
 cases bash "$WANT_VERSION" "ccy version $WANT_VERSION" yes
-RUN=("$FRONT_DIR/claude-yolo")
-cases front "$WANT_VERSION" "ccy version $WANT_VERSION" yes
 RUN=("$RELEASE_DIR/claude-yolo")
 cases release "$RELEASE_VERSION" "$RELEASE_TAG" no
 
@@ -390,13 +344,8 @@ check "[bash] it says how to run ccy instead" "yes" "$(says "Run ccy through the
 check "[bash] it writes nothing into the repository" "" "$(cd "$SELF_REPO" && find . -mindepth 1 -maxdepth 1 ! -name .git)"
 
 echo ""
-echo "=== [front] the way back and the failure that is never silent ==="
+echo "=== [release] the way back ==="
 
-# CCY_LEGACY sends even --version to the bash launcher beside the front: -v's answer.
-RUN=(env CCY_LEGACY=1 "$FRONT_DIR/claude-yolo")
-run_ccy --version
-check "[front] CCY_LEGACY=1 ccy --version exits 0 (the bash answers)" "0" "$RC"
-check "[front] CCY_LEGACY=1 ccy --version prints the version" "yes" "$(says "ccy version $WANT_VERSION" "$OUT")"
 # The release's --version is its tag, answered before anything else (its version package), so
 # under CCY_LEGACY it is -v that the bash answers.
 RUN=(env CCY_LEGACY=1 "$RELEASE_DIR/claude-yolo")
@@ -406,13 +355,6 @@ check "[release] CCY_LEGACY=1 ccy -v prints the bash's version, not the tag" "ye
     "$(says "ccy version $RELEASE_VERSION" "$OUT") $(says "$RELEASE_TAG" "$OUT")"
 run_ccy --version
 check "[release] CCY_LEGACY=1 ccy --version still prints the release's tag" "$RELEASE_TAG" "$OUT"
-
-# With the bash launcher gone, a hand-over fails and names the path.
-rm "$FRONT_DIR/claude-yolo.bash"
-RUN=("$FRONT_DIR/claude-yolo")
-run_ccy --token work
-check "[front] with no bash launcher beside it a launch exits 1" "1" "$RC"
-check "[front] the error names the missing bash launcher" "yes" "$(says "$FRONT_DIR/claude-yolo.bash" "$ERR")"
 
 echo ""
 echo "Summary: $passed passed, $failed failed"

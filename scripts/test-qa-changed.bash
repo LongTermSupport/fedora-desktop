@@ -172,6 +172,9 @@ cp "$SCRIPT_DIR/qa-trees.tsv" "$REPO/scripts/"
 cp "$SCRIPT_DIR/../src-go/extracted-trees.tsv" "$REPO/src-go/"
 # The isolation reads the commands installed under `_` names from the class table (Plan 00286).
 cp "$SCRIPT_DIR/../src-go/command-classes.tsv" "$REPO/src-go/"
+# It also hides the ccy release's commands, which it reads from the release pin (Plan 00270).
+mkdir -p "$REPO/files/usr/local/share/ccy"
+cp "$SCRIPT_DIR/../files/usr/local/share/ccy/ccy-release.pin" "$REPO/files/usr/local/share/ccy/"
 printf 'ignored.bash\n' > "$REPO/.gitignore"
 printf '#!/usr/bin/bash\n:\n' > "$REPO/kept.bash"
 printf '#!/usr/bin/bash\n:\n' > "$REPO/gone.bash"
@@ -290,33 +293,18 @@ plan="$(plan_for CLAUDE/QA.md)"
 expect_lacks "arch-pin: untouched by markdown" "$plan" "check arch-pin"
 
 echo
-echo "== src-go -> the ccy-teams command suite =="
-plan="$(plan_for src-go/internal/teams/app.go)"
-expect_has "teams: the package picks the suite" "$plan" "suite scripts/test-ccy-teams-command.bash: builds from src-go/internal/teams/app.go"
-plan="$(plan_for src-go/cmd/ccy-teams/main.go)"
-expect_has "teams: the command picks the suite" "$plan" "suite scripts/test-ccy-teams-command.bash"
-# ui is the kit's (Plan 00270): ccy-teams builds it from vendor/.
-plan="$(plan_for src-go/vendor/github.com/LongTermSupport/lts-agentic-go-kit/ui/ui.go)"
-expect_has "teams: a shared package it imports picks the suite" "$plan" "suite scripts/test-ccy-teams-command.bash"
+echo "== src-go -> the wsi command suite =="
+plan="$(plan_for src-go/internal/wsi/app.go)"
+expect_has "wsi: the package picks the suite" "$plan" "suite scripts/test-wsi-stop-grace.bash: builds from src-go/internal/wsi/app.go"
+plan="$(plan_for src-go/cmd/wsi/main.go)"
+expect_has "wsi: the command picks the suite" "$plan" "suite scripts/test-wsi-stop-grace.bash"
+# execx is the kit's (Plan 00270): wsi builds it from vendor/.
+plan="$(plan_for src-go/vendor/github.com/LongTermSupport/lts-agentic-go-kit/execx/execx.go)"
+expect_has "wsi: a shared package it imports picks the suite" "$plan" "suite scripts/test-wsi-stop-grace.bash"
 plan="$(plan_for src-go/go.mod)"
-expect_has "teams: go.mod picks the suite" "$plan" "suite scripts/test-ccy-teams-command.bash"
+expect_has "wsi: go.mod picks the suite" "$plan" "suite scripts/test-wsi-stop-grace.bash"
 plan="$(plan_for src-go/internal/ftpcamera/app.go)"
-expect_lacks "teams: a package it does not import leaves the suite out" "$plan" "test-ccy-teams-command.bash"
-
-echo
-echo "== src-go -> the ccy-sessions suites =="
-plan="$(plan_for src-go/internal/sessions/notify.go)"
-expect_has "sessions: the package picks the reboot suite" "$plan" "suite scripts/test-ccy-sessions-reboot.bash: builds from src-go/internal/sessions/notify.go"
-expect_has "sessions: the package picks the take-over suite" "$plan" "suite scripts/test-ccy-sessions-take-over.bash: builds from src-go/internal/sessions/notify.go"
-expect_has "sessions: the package picks the restore-askpass suite" "$plan" "suite scripts/test-ccy-restore-askpass.bash: builds from src-go/internal/sessions/notify.go"
-plan="$(plan_for src-go/cmd/ccy-sessions/main.go)"
-expect_has "sessions: the command picks the suites" "$plan" "suite scripts/test-ccy-sessions-reboot.bash"
-plan="$(plan_for src-go/internal/tmuxccy/panes.go)"
-expect_has "sessions: a package it imports picks the suites" "$plan" "suite scripts/test-ccy-sessions-take-over.bash"
-plan="$(plan_for src-go/go.mod)"
-expect_has "sessions: go.mod picks the suites" "$plan" "suite scripts/test-ccy-sessions-reboot.bash"
-plan="$(plan_for src-go/internal/watermark/app.go)"
-expect_lacks "sessions:a package it does not import leaves the suites out" "$plan" "test-ccy-sessions-reboot.bash"
+expect_lacks "wsi: a package it does not import leaves the suite out" "$plan" "test-wsi-stop-grace.bash"
 
 echo
 echo "== src-go -> every binary has a suite entry =="
