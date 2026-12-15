@@ -16,7 +16,7 @@ both name what the deletion commit (Task 4.3) must carry.
 **`internal/hostgit`.** Moving it to the stays group now would make its five frozen ccy
 importers (ccc, ccproject, ccylaunch, sessions, teams/host) cross the boundary, and they cannot
 be edited. That would need five new rows in `repoBoundaryEdges`, whose rows are only ever
-removed. Decision (fd.4, the lead): no rows are added; `internal/hostgit` stays in `groupCcy`
+removed. Decision (the lead): no rows are added; `internal/hostgit` stays in `groupCcy`
 until the deletion commit, which moves it to `groupStays` in the same change that deletes its
 frozen importers. Its staying importers are then checkout-gate, release-plan, promptfetch,
 promptgit, vmtest and watchlist, and agentbus (stays-v1) remains allowed.
