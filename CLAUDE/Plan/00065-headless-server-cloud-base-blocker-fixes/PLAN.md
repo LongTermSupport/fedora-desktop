@@ -54,7 +54,7 @@ provisioning effort; all citations below are re-verified against this repo at th
 ## Context & Background — the audited findings (all re-verify before editing)
 
 Scope guard mechanism (`CLAUDE/AnsibleStyle.md` "Provisioning Profile Self-Guard"): a
-`general` play runs on server; per-task GUI bits are gated `when: provisioning_profile != 'server'`; `qa-ansible.bash` Check 4 forbids the 2-task scope guard on a `general` play, so
+`general` play runs on server; per-task GUI bits are gated `when: provisioning_profile != 'server'`; `qa-ansible.bash`'s `scope` check forbids the 2-task scope guard on a `general` play, so
 none of these fixes may add that guard.
 
 **BLOCKERS (abort the whole run under `any_errors_fatal`):**
