@@ -16,9 +16,10 @@ var StatfsBlockSize = &analysis.Analyzer{
 	Doc: `project_statfs_block_size flags a product, quotient or shift (and its compound assignment) of
 a statfs block count (the Blocks, Bfree or Bavail of a syscall or golang.org/x/sys/unix
 Statfs_t, read directly or through a variable it was assigned to) whose other side is not the
-fragment size Frsize: Bsize, a block-size constant (a power of two from 512 up), a size passed in,
-or nothing at all (a count divided as if it were bytes). A count already multiplied by Frsize, a
-ratio of two counts and a scale that is not a size (100, 2) are not flagged.
+fragment size Frsize: Bsize, a size constant (a power of two from 512 up, or a multiple of 1000),
+a size passed in, or nothing at all (a count divided as if it were bytes). A count already
+multiplied by Frsize, a ratio of two counts and a scale that cannot be a size (100, 2) are not
+flagged.
 
 statfs counts f_blocks, f_bfree and f_bavail in units of f_frsize, the fragment size; f_bsize is
 only the preferred I/O size. Where the two differ, a byte count sized by f_bsize is wrong by their
@@ -99,14 +100,17 @@ func (s statfsScope) sizes(e ast.Expr) bool {
 	return s.carries(e, isFrsizeField) || s.carries(e, isBlockCountField) || s.isScale(e)
 }
 
-// isScale is whether e is an integer constant that is not a block size (a power of two from 512).
+// isScale is whether e is an integer constant that cannot stand for a size: not a binary block
+// size (a power of two from 512) and not a decimal unit (a multiple of 1000).
 func (s statfsScope) isScale(e ast.Expr) bool {
 	tv, ok := s.pass.TypesInfo.Types[e]
 	if !ok || tv.Value == nil || tv.Value.Kind() != constant.Int {
 		return false
 	}
 	v, exact := constant.Uint64Val(tv.Value)
-	return exact && (v < 512 || bits.OnesCount64(v) != 1)
+	binarySize := v >= 512 && bits.OnesCount64(v) == 1
+	decimalUnit := v >= 1000 && v%1000 == 0
+	return exact && !binarySize && !decimalUnit
 }
 
 // carries is whether e reads a Statfs_t field that field accepts, directly or through a variable

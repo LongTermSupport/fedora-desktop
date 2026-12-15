@@ -29,6 +29,10 @@ func countInVariable(st *syscall.Statfs_t) uint64 {
 	return free * 4096 // want `project_statfs_block_size`
 }
 
+func decimalUnit(st *syscall.Statfs_t) uint64 {
+	return st.Bavail * 1000 // want `project_statfs_block_size`
+}
+
 func countAsBytes(st *syscall.Statfs_t) uint64 {
 	return st.Bavail / 1024 // want `project_statfs_block_size`
 }

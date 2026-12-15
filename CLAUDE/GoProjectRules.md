@@ -5692,11 +5692,13 @@ second site, so the rule was built.
 **What it flags**, tests included: a product (either side), a quotient (the count on the left)
 or a shift of a `Blocks`, `Bfree` or `Bavail` of a `syscall` or `golang.org/x/sys/unix`
 `Statfs_t`, read directly or through a variable the file assigns it to, and the compound
-assignments `*=`, `/=` and `<<=`, whose other side is not `Frsize`: `Bsize`, a block-size
-constant (a power of two from 512 up), a size held in a variable or passed in, or nothing at all
-(a count divided as if it were bytes). Not flagged: a side that already carries `Frsize`, a ratio
-of two counts, a scale that is not a size (`100`, `2`), `Bsize` read for an I/O buffer, and a
-file's own `Stat_t.Blocks` (512-byte units). **Not caught**: a count carried into a struct field,
+assignments `*=`, `/=` and `<<=`, whose other side is not `Frsize`: `Bsize`, a size constant (a
+binary block size, a power of two from 512 up, or a decimal unit, a multiple of 1000), a size
+held in a variable or passed in, or nothing at all (a count divided as if it were bytes). Not
+flagged: a side that already carries `Frsize`, a ratio of two counts, a constant that cannot be a
+size (`100`, `2`: every fragment size is a power of two from 512, and a unit a person means is
+one of those or a multiple of 1000, so any other constant scales a count and yields no byte
+count), `Bsize` read for an I/O buffer, and a file's own `Stat_t.Blocks` (512-byte units). **Not caught**: a count carried into a struct field,
 a function result or another function before it is sized, and a size held in a variable assigned
 outside the file; following a value across those needs a call graph and field flow, which a
 syntax rule over one file does not have.
@@ -5716,3 +5718,9 @@ multiply by `uint64(st.Frsize)` after that refusal. Read `Bsize` only to size an
   with `Frsize`: clean).
 - Red, real tree: 1 finding over both modules, `internal/wsi/app.go:89` (`freeKB`), the one the
   search found.
+- Red again, widened at the scope decision: a count times 1000 (a decimal unit) passed as a
+  scale; the fixture `decimalUnit` was red (no finding) before the decimal unit joined the sizes,
+  and is the tenth finding after.
+- Green: `freeKB` reads through `diskspace.FromStatfs`; `TestFreeKBCountsFragmentsNotTheIOSize`
+  (Bsize 4096, Frsize 1024) reported 40960 KiB for 10240 before and passes after; 0 findings over
+  both modules.
