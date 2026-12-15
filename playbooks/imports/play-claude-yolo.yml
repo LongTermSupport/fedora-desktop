@@ -156,6 +156,45 @@
       check_mode: false
       when: ccy_token_failover | default(false) | bool
 
+    # The failover inputs are rendered here, before the play changes anything, so a bad input
+    # stops it first; the files are written in the failover section below (Plan 00280 Task 1.4).
+    - name: Assert the ccy Failover Inputs Are Declared Together
+      ansible.builtin.assert:
+        that:
+          - (ccy_failover_tokens is defined) == (ccy_failover_sessions is defined)
+        fail_msg: >-
+          Declare ccy_failover_tokens and ccy_failover_sessions together, or neither: the
+          failover's lists need both. See the example in localhost.yml.dist.
+        quiet: true
+
+    # The private names go to the helper on stdin, which travels in the module's arguments.
+    # Never argv, and never `environment:`: Ansible puts a module's environment on the
+    # /bin/sh line it runs, where `ps` shows it. no_log keeps the output (every name) out of
+    # -v, so the next task prints the helper's reason, which names only the item that is wrong.
+    - name: Render the ccy Failover Inputs From host_vars
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -m
+          - helpers.ccy_failover_inputs.cli
+          - --pool-dir
+          - "/home/{{ user_login }}/.claude-tokens/ccy/tokens"
+        chdir: "{{ root_dir }}"
+        stdin: "{{ {'tokens': ccy_failover_tokens, 'sessions': ccy_failover_sessions} | to_json }}"
+      register: ccy_failover_inputs_rendered
+      failed_when: false  # FAIL-FAST-OK: no_log hides the reason; rc is checked by the next task
+      changed_when: false
+      check_mode: false
+      no_log: true
+      when: ccy_failover_sessions is defined
+
+    - name: Fail With the ccy Failover Input Helper's Reason
+      ansible.builtin.fail:
+        msg: "The ccy failover inputs were refused: {{ ccy_failover_inputs_rendered.stderr | trim }}"
+      when:
+        - ccy_failover_sessions is defined
+        - ccy_failover_inputs_rendered.rc != 0
+
     - name: Check if Container Engine is Installed
       ansible.builtin.command: which {{ container_engine }}
       register: container_engine_check
@@ -961,44 +1000,8 @@
     # `ccy_token_failover_retire_old: true` (default off, because another repository's play
     # installs and asserts the old tool until the two change in step) the old tool's units
     # (the play's ccy_token_failover_retired_units) are stopped, disabled and removed, its
-    # script goes, and each unit is read back from the live manager as not-found.
-    - name: Assert the ccy Failover Inputs Are Declared Together
-      ansible.builtin.assert:
-        that:
-          - (ccy_failover_tokens is defined) == (ccy_failover_sessions is defined)
-        fail_msg: >-
-          Declare ccy_failover_tokens and ccy_failover_sessions together, or neither: the
-          failover's lists need both. See the example in localhost.yml.dist.
-        quiet: true
-
-    # The private names go to the helper on stdin, which travels in the module's arguments.
-    # Never argv, and never `environment:`: Ansible puts a module's environment on the
-    # /bin/sh line it runs, where `ps` shows it. no_log keeps the output (every name) out of
-    # -v, so the next task prints the helper's reason, which names only the item that is wrong.
-    - name: Render the ccy Failover Inputs From host_vars
-      ansible.builtin.command:
-        argv:
-          - python3
-          - -m
-          - helpers.ccy_failover_inputs.cli
-          - --pool-dir
-          - "/home/{{ user_login }}/.claude-tokens/ccy/tokens"
-        chdir: "{{ root_dir }}"
-        stdin: "{{ {'tokens': ccy_failover_tokens, 'sessions': ccy_failover_sessions} | to_json }}"
-      register: ccy_failover_inputs_rendered
-      failed_when: false  # FAIL-FAST-OK: no_log hides the reason; rc is checked by the next task
-      changed_when: false
-      check_mode: false
-      no_log: true
-      when: ccy_failover_sessions is defined
-
-    - name: Fail With the ccy Failover Input Helper's Reason
-      ansible.builtin.fail:
-        msg: "The ccy failover inputs were refused: {{ ccy_failover_inputs_rendered.stderr | trim }}"
-      when:
-        - ccy_failover_sessions is defined
-        - ccy_failover_inputs_rendered.rc != 0
-
+    # script goes, and each unit is read back from the live manager as not-found. The two
+    # inputs are rendered and checked at the top of the play, before it changes anything.
     - name: Create the ccy State Directory for the Failover Inputs
       ansible.builtin.file:
         path: "/home/{{ user_login }}/.local/state/ccy"

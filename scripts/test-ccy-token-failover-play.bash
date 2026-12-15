@@ -235,6 +235,17 @@ inputs_are_written_after_rendering() {
     [[ -n "$r" && -n "$l" && -n "$d" && "$r" -lt "$l" && "$r" -lt "$d" ]]
 }
 
+inputs_are_checked_before_any_change() { # a bad input stops the play before its first file task
+    local f="${1:-$PLAY}" first_change fail_line
+    first_change="$(grep -n -E '^ +ansible\.builtin\.(file|copy|template|lineinfile|blockinfile|get_url):' "$f" | head -n 1 | cut -d: -f1)"
+    fail_line="$(line_of "$f" "$T_RENDER_FAILED")"
+    [[ -n "$first_change" && -n "$fail_line" && "$fail_line" -lt "$first_change" &&
+        "$(line_of "$f" "$T_INPUTS_TOGETHER")" -lt "$first_change" ]] || {
+        echo "the inputs are checked at line ${fail_line:-none}, after the first change at line ${first_change:-none}"
+        return 1
+    }
+}
+
 no_other_writer_is_claimed() { # this play is the laptop's one writer of the two files
     ! grep -q "the estate's sessions play writes" "$PLAY"
 }
@@ -283,6 +294,7 @@ check "that rule is held: it fails with the mode removed" fails_on_mutant inputs
 check "the inputs are written wherever declared, whether or not the failover timer runs" inputs_are_gated_on_their_var_only
 check "that gate is held: it fails with the gate removed" fails_on_mutant inputs_are_gated_on_their_var_only "$(without_line "$PLAY" "$INPUTS_GATE")"
 check "the files are written only after the helper has rendered them" inputs_are_written_after_rendering
+check "the inputs are checked before the play changes anything" inputs_are_checked_before_any_change
 check "the play claims no other writer of the two files" no_other_writer_is_claimed
 check "the host_vars example declares both inputs, commented, with placeholders for every name" example_names_no_real_value
 REAL_NAME_DIST="$WORK/real-name.dist"
