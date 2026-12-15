@@ -137,8 +137,8 @@ echo widgetlab >"$m/.git/public-repos"
 echo 'widgetlab notes' >"$m/README.txt"
 check "a public repository's name passes in the replay as in the hook" "0" "$(PATH="$work/bin:$PATH" judge "$m" HEAD)"
 echo 'widgetlab.1+testsite.podman notes' >"$m/README.txt"
-check "…while the bus's private handle is still refused, not as a version bump (#644)" "1 no" \
-    "$(PATH="$work/bin:$PATH" judge "$m" HEAD) $(has 'without the version bump')"
+check "…while the bus's private handle is still refused, for that name and not as a version bump (#644)" "1 yes no no" \
+    "$(PATH="$work/bin:$PATH" judge "$m" HEAD) $(has 'PRIVATE-NAME README.txt') $(has 'CCY version bump required') $(has 'without the version bump')"
 
 # What it cannot judge, and its usage.
 check "a base that is not a commit cannot be judged" "2" "$(judge "$m" no-such-ref)"

@@ -1071,3 +1071,47 @@ rules:
       category: correctness
       confidence: HIGH
       dbf-class: a deploy puts a step off to the next run and passes, so the run is counted as done
+
+  # Rule: a go build run by a script stamps nothing from git (issue #643).
+  #
+  # go build stamps the binary with the VCS state of the module's checkout by running git there,
+  # and that git reads the caller's environment. A git hook runs with GIT_DIR and GIT_INDEX_FILE
+  # set for the repository being committed, so a QA tool the hook builds from this checkout asked
+  # git about the wrong repository; in a linked worktree that git exited 128, the build failed,
+  # and the pre-merge-commit hook refused every merge git completed on its own.
+  #
+  # WRONG: go build -o "$out" ./cmd/tool
+  # RIGHT: go build -buildvcs=false -o "$out" ./cmd/tool
+  #
+  # No tool of this repository reads the stamp; the release builds already pass the flag.
+  # A regex, not a parsed rule: a parsed rule makes semgrep parse every file in its scope, and
+  # the gate refuses the files its bash grammar cannot read (issue #389). The flag counts only on
+  # the go build line itself; a go build inside a quoted string or a comment is not a call.
+  # What it does not see: CLAUDE/QA.md, "go-build-reads-caller-git".
+  - id: go-build-reads-caller-git
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n]*?(?:^|[;&|(!{]|\$\(|\b(?:if|then|do|else|elif|while|until|time|exec)[ \t])[ \t]*(?:env[ \t]+(?:-[^ \t\n]+[ \t]+)*)?(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t\n]*[ \t]+)*go[ \t]+build\b(?![^\n]*-buildvcs=false)'
+      - pattern-not-regex: '(?m)^[^''\n]*(?:''[^''\n]*''[^''\n]*)*''[^''\n]*\bgo[ \t]+build\b[^\n]*$'
+      - pattern-not-regex: '(?m)^[^"\n]*(?:"[^"\n]*"[^"\n]*)*"[^"\n]*\bgo[ \t]+build\b[^\n]*$'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+        - 'helpers/**'
+        - 'fedora-install/**'
+        - 'extensions/**'
+        - 'tests/**'
+        - 'src-go/**'
+        - 'CLAUDE/Plan/**'
+        - 'run.bash'
+        - 'vault.bash'
+    message: >
+      go-build-reads-caller-git: this go build stamps the binary from git, which reads the
+      caller's GIT_DIR (set inside a git hook) and fails or stamps the wrong repository. Pass
+      -buildvcs=false on the go build line. See CLAUDE/QA.md "go-build-reads-caller-git".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a build that asks git about its checkout through the caller's git environment

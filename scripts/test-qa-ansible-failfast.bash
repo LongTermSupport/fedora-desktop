@@ -23,7 +23,7 @@ fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-go build -C "$QA_DIR" -o "$WORK/qa-ansible" ./cmd/qa-ansible
+go build -C "$QA_DIR" -buildvcs=false -o "$WORK/qa-ansible" ./cmd/qa-ansible
 
 # A tree the tool judges clean: one valid general-scope playbook.
 TREE="$WORK/tree"
