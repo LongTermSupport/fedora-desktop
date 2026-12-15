@@ -37,13 +37,16 @@ catalogue.
 
 ### Phase 1: Defence
 
-- [ ] ⬜ **Task 1.1**: Independent search for the class, before the detector exists
-- [ ] ⬜ **Task 1.2**: The catalogue test, committed red against the hand-written lists
+- [x] ✅ **Task 1.1**: Independent search for the class, before the detector exists
+  (`dbf/search-qa-ansible-rule-lists.md`)
+- [x] ✅ **Task 1.2**: The catalogue test, committed red against the hand-written lists
+  (`16bbe7819`; widened to the docs, red at `8873235cf` and `6a2eca4fa`)
 
 ### Phase 2: Fix
 
-- [ ] ⬜ **Task 2.1**: The catalogue, with the pass line and the help built from it (green)
-- [ ] ⬜ **Task 2.2**: Reconcile with the search, settle the scope, sweep
+- [x] ✅ **Task 2.1**: The catalogue, with the pass line and the help built from it (green)
+- [x] ✅ **Task 2.2**: Reconcile with the search, settle the scope, sweep (the Scope decision in
+  `dbf/2026-12-15-qa-ansible-rule-lists.md`)
 
 ### Phase 3: Review
 

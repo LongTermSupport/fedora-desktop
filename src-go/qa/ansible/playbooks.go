@@ -102,7 +102,7 @@ func hygiene(playbooks []playbook) found {
 			continue
 		}
 		why := strings.Join(problems, " + ")
-		result.add("  ERROR (hygiene): "+pb.rel+" — "+why, Entry{File: pb.rel, Why: why})
+		result.add(errorLine(ruleHygiene, pb.rel+" — "+why), Entry{File: pb.rel, Why: why})
 	}
 	return result
 }
@@ -225,7 +225,7 @@ func scope(playbooks []playbook, root string) found {
 			continue
 		}
 		if p := scopeProblem(pb); p.message != "" {
-			result.add("  ERROR (scope): "+pb.rel+" — "+p.message, Entry{File: pb.rel, Why: p.short})
+			result.add(errorLine(ruleScope, pb.rel+" — "+p.message), Entry{File: pb.rel, Why: p.short})
 		}
 	}
 	return result

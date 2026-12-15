@@ -39,6 +39,13 @@ func packageSource(t *testing.T) (*token.FileSet, []*ast.File) {
 		if strings.HasSuffix(name, "_test.go") {
 			continue
 		}
+		info, err := os.Lstat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !info.Mode().IsRegular() {
+			t.Fatalf("%s is not a regular file", name)
+		}
 		src, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)

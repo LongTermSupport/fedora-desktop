@@ -3,14 +3,15 @@ package ansible
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
 
 func TestSummaryPass(t *testing.T) {
 	got := Findings{Playbooks: 3}.Summary("/tmp/x.json")
-	want := []string{"✓ ansible: fail-fast patterns OK; no self-referential vars; no deprecated ansible_<fact> vars; regex backreferences and letter escapes escaped right; system files written as root set umask 022; settings checked first, asked for, Ansible CLIs run from the checkout, no_log failures readable; sudoers rules pinned to root-owned targets, each NOPASSWD one switchable; kernel hardening set only in always-run plays; scope+guard declarations OK; 3 playbook(s) have correct shebang+exec (scoped to playbooks/ tasks/ vars/ environment/ roles/ — qa-ansible-syntax counts repo-wide and will be higher)"}
-	if !slices.Equal(got, want) {
+	want := []string{"✓ ansible: no violation of the " + strconv.Itoa(len(checkCatalogue)) + " checks (" + checkIDs() + "); 3 playbook(s) have correct shebang+exec (scoped to playbooks/ tasks/ vars/ environment/ roles/ — qa-ansible-syntax counts repo-wide and will be higher)"}
+	if !slices.Equal(got, want) || !strings.Contains(got[0], "(fail-fast, hygiene, self-ref var, scope, audience, ") {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -18,11 +19,11 @@ func TestSummaryPass(t *testing.T) {
 func TestSummaryFailCountsEachList(t *testing.T) {
 	f := Findings{
 		FailFast: []string{"a"}, Hygiene: []Entry{{"b", "x"}, {"c", "y"}}, SelfRef: []string{"d"}, Scope: []Entry{{"e", "z"}},
-		FactVars: []string{"f", "g", "h"}, RegexBackref: []string{"i"}, RegexEscape: []string{"k"}, RootUmask: []string{"j"},
+		FactVars: []string{"f", "g"}, GuessedUID: []string{"h"}, RegexBackref: []string{"i"}, RegexEscape: []string{"k"}, RootUmask: []string{"j"},
 	}
 	got := f.Summary("/tmp/x.json")
 	want := []string{
-		"✗ ansible: 11 violation(s) — 1 fail-fast, 2 hygiene, 1 self-ref var, 1 scope/guard, 3 deprecated fact var, 1 regex backref, 1 regex escape, 1 root umask, 0 play ux, 0 sudoers rule",
+		"✗ ansible: 11 violation(s) — 1 fail-fast, 2 hygiene, 1 self-ref var, 1 scope/guard, 0 audience, 2 deprecated fact var, 1 guessed uid, 1 regex backref, 1 regex escape, 1 root umask, 0 play ux, 0 sudoers rule",
 		"  Hygiene fixer: ./scripts/make-playbooks-executable.bash",
 		"  Details: jq '.failures[]' /tmp/x.json",
 	}
@@ -70,13 +71,13 @@ func TestJSONShapeAndTheSplitQuirks(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantErrors := []string{
-		"fail-fast pattern without FAIL-FAST-OK annotation",
+		"fail-fast: an error-hiding directive (failed_when: false, ignore_errors, ...) without a FAIL-FAST-OK annotation",
 		"hygiene: missing shebang + not executable",
-		"self-referential var (Ansible 2.19 recursive-loop error at runtime)",
+		"self-ref var: a variable defaulted to itself (an Ansible 2.19 recursive-loop error at runtime)",
 		"scope: invalid vars.scope: a (b)",
-		"top-level ansible_<fact> var (removed in ansible-core 2.24)",
-		"regex-backref-escape: a backreference with the wrong backslash count for its YAML style and context",
-		"regex-class-escape: a regex letter escape that reaches the regex as a literal backslash or a backspace",
+		"deprecated fact var: a top-level ansible_<fact> variable (removed in ansible-core 2.24)",
+		"regex-backref-escape: a regex backreference with the wrong backslash count for its YAML style and Jinja context",
+		"regex-class-escape: a regex letter escape (\\d, \\s, \\w ...) that reaches the regex as a literal backslash or a backspace",
 		"root-umask: a file users read created as root under the inherited umask",
 	}
 	wantFiles := []string{"tasks/a.yml:1:x", "playbooks/a.yml", "vars/a.yml:2:y", "playbooks/b.yml", "tasks/c.yml:3:<z> & é", "tasks/d.yml:4: w", "tasks/f.yml:6: u", "tasks/e.yml:5: v"}
@@ -95,7 +96,7 @@ func TestJSONOfAPassIsEmptyArrays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "{\n  \"type\": \"ansible\",\n  \"status\": \"pass\",\n  \"summary\": {\n    \"total\": 3,\n    \"passed\": 3,\n    \"failed\": 0\n  },\n  \"failures\": [],\n  \"results\": [],\n  \"checks\": {\n    \"failFast\": [],\n    \"hygiene\": [],\n    \"selfRef\": [],\n    \"scope\": [],\n    \"factVars\": [],\n    \"regexBackref\": [],\n    \"regexEscape\": [],\n    \"rootUmask\": [],\n    \"playUx\": [],\n    \"sudoersRule\": []\n  }\n}\n"
+	want := "{\n  \"type\": \"ansible\",\n  \"status\": \"pass\",\n  \"summary\": {\n    \"total\": 3,\n    \"passed\": 3,\n    \"failed\": 0\n  },\n  \"failures\": [],\n  \"results\": [],\n  \"checks\": {\n    \"failFast\": [],\n    \"hygiene\": [],\n    \"selfRef\": [],\n    \"scope\": [],\n    \"audience\": [],\n    \"factVars\": [],\n    \"guessedUid\": [],\n    \"regexBackref\": [],\n    \"regexEscape\": [],\n    \"rootUmask\": [],\n    \"playUx\": [],\n    \"sudoersRule\": []\n  }\n}\n"
 	if string(body) != want {
 		t.Fatalf("got\n%s", body)
 	}
