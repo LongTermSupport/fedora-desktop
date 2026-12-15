@@ -7,7 +7,7 @@
 # check (qa-changed's ccy-version-bump, qa-ccy-version-bump.bash in a full run) judges the end
 # state of the whole range. The merge is rebuilt in a shared clone: HEAD at its first parent, its
 # own tree checked out and staged, its second parent as MERGE_HEAD. This checkout's hook then runs
-# there as `pre-commit --ccy-version-only --protected-tip TIP` (the gates alone), TIP being the
+# there as `pre-commit --ccy-version-only --protected-tip TIP` (its name and version gates), TIP being the
 # protected line's tip before the merge: after a push the line holds both parents.
 # Usage: qa-ccy-merge-commits.bash TIP RANGE   (run from the repository root)
 # Exit codes: 0 the tip passes or is not a merge, 1 it is refused, 2 cannot judge, 64 usage.
@@ -52,8 +52,8 @@ trap 'rm -rf "$scratch"' EXIT
 git clone -q --shared --no-checkout . "$scratch/repo"
 # The private-name guard clears names of public repositories by the list it keeps in the git
 # directory; the clone's origin is a path, which names no owner to list them by (issues #648, #644).
-public_repos="$(git rev-parse --path-format=absolute --git-common-dir)/public-repos"
-if [ -f "$public_repos" ]; then cp "$public_repos" "$scratch/repo/.git/public-repos"; fi
+common=$(git rev-parse --path-format=absolute --git-common-dir) || exit 2
+[ ! -f "$common/public-repos" ] || cp "$common/public-repos" "$scratch/repo/.git/public-repos" || exit 2
 # Git refuses update-ref on MERGE_HEAD, a pseudo-ref: it is the file a merge in progress writes.
 merge_head=$(git -C "$scratch/repo" rev-parse --path-format=absolute --git-path MERGE_HEAD)
 refused=0

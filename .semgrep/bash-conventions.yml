@@ -1071,3 +1071,44 @@ rules:
       category: correctness
       confidence: HIGH
       dbf-class: a deploy puts a step off to the next run and passes, so the run is counted as done
+
+  # Rule: a go build run by a script stamps nothing from git (issue #643).
+  #
+  # go build stamps the binary with the VCS state of the module's checkout by running git there,
+  # and that git reads the caller's environment. A git hook runs with GIT_DIR and GIT_INDEX_FILE
+  # set for the repository being committed, so a QA tool the hook builds from this checkout asked
+  # git about the wrong repository; in a linked worktree that git exited 128, the build failed,
+  # and the pre-merge-commit hook refused every merge git completed on its own.
+  #
+  # WRONG: go build -o "$out" ./cmd/tool
+  # RIGHT: go build -buildvcs=false -o "$out" ./cmd/tool
+  #
+  # No tool of this repository reads the stamp; the release builds already pass the flag.
+  # What it does not see: CLAUDE/QA.md, "go-build-reads-caller-git".
+  - id: go-build-reads-caller-git
+    patterns:
+      - pattern-either:
+          - pattern: go build ...
+          - pattern: env ... go build ...
+      - pattern-not: go build ... -buildvcs=false ...
+      - pattern-not: env ... go build ... -buildvcs=false ...
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+        - 'helpers/**'
+        - 'fedora-install/**'
+        - 'extensions/**'
+        - 'tests/**'
+        - 'src-go/**'
+        - 'CLAUDE/Plan/**'
+    message: >
+      go-build-reads-caller-git: this go build stamps the binary from git, which reads the
+      caller's GIT_DIR (set inside a git hook) and fails or stamps the wrong repository. Pass
+      -buildvcs=false. See CLAUDE/QA.md "go-build-reads-caller-git".
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a build that asks git about its checkout through the caller's git environment
