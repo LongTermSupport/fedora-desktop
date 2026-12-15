@@ -302,6 +302,9 @@ Task detail, status notes and the repository-boundary decision are in
     `scripts/qa-ccy-version-bump.bash` and `qa-ccy-version-base.bash` go with that deletion,
     because the trees they judge leave this repository then.
   - What reads the trees, and where each reader goes: [TASK-DETAIL.md](TASK-DETAIL.md#task-43-what-stays-in-fedora-desktop).
+    The 46 not-imported tests against ccy v0.1.30: 12 carried there (9 deleted by A1, 3 with
+    Unit T), 17 more deleted with Unit T as ccy-covered, and 17 left: 13 kept until ccy carries
+    them, 4 this repository's own ([A1 report](subagent-reports/261214-a1-tests.md)).
   - Retired with the trees: the gates and rules that only guard the in-tree ccy (`ccyversionbase`,
     the play rule `src-go/qa/ansible/ccytree.go`, `commandclass` on the Dockerfile, `seattext` on
     the trees), the commit hook `pre-commit`'s ccy checks and the libraries `ccy-image-source-paths.bash`,
