@@ -50,6 +50,10 @@ fi
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 git clone -q --shared --no-checkout . "$scratch/repo"
+# The private-name guard clears names of public repositories by the list it keeps in the git
+# directory; the clone's origin is a path, which names no owner to list them by (issues #648, #644).
+public_repos="$(git rev-parse --path-format=absolute --git-common-dir)/public-repos"
+if [ -f "$public_repos" ]; then cp "$public_repos" "$scratch/repo/.git/public-repos"; fi
 # Git refuses update-ref on MERGE_HEAD, a pseudo-ref: it is the file a merge in progress writes.
 merge_head=$(git -C "$scratch/repo" rev-parse --path-format=absolute --git-path MERGE_HEAD)
 refused=0
@@ -70,7 +74,7 @@ for merge in $merges; do
     (cd "$scratch/repo" && bash "$hook" --ccy-version-only --protected-tip "$tip") || rc=$?
     case "$rc" in
     0) ;;
-    1) echo "✗ merge $merge is refused by the ccy version gates (above)" >&2 && refused=1 ;;
+    1) echo "✗ merge $merge is refused by the pre-commit hook (its reason is above)" >&2 && refused=1 ;;
     *) echo "ERROR: qa-ccy-merge-commits: the hook could not judge merge $merge (exit $rc)" >&2 && exit 2 ;;
     esac
     rm "$merge_head"

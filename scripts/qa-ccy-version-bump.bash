@@ -41,13 +41,19 @@ fi
 in_git clone -q --shared --no-checkout . "$scratch/repo"
 in_git -C "$scratch/repo" read-tree --reset -u "$tree"
 in_git -C "$scratch/repo" update-ref --no-deref HEAD "$base"
+# The private-name guard clears names of public repositories by the list it keeps in the git
+# directory; the clone's origin is a path, which names no owner to list them by (issue #648).
+public_repos="$(in_git rev-parse --path-format=absolute --git-common-dir)/public-repos"
+if [ -f "$public_repos" ]; then cp "$public_repos" "$scratch/repo/.git/public-repos"; fi
 echo "🔍 the change $base..${2:-work tree} by the ccy version gates"
 rc=0
 (cd "$scratch/repo" && bash "$hook" --ccy-version-only) || rc=$?
 if [ "$rc" -eq 0 ]; then
     echo "qa-ccy-version-bump: the ccy and container versions move with every ccy change"
 elif [ "$rc" -eq 1 ]; then
-    echo "✗ qa-ccy-version-bump: $base..${2:-work tree} changes ccy without the version bump (above)" >&2
+    # The hook's private-name scan refuses with the same exit as the version gates; its own lines
+    # above name the gate (issue #644).
+    echo "✗ qa-ccy-version-bump: the pre-commit hook refuses $base..${2:-work tree} (its reason is above)" >&2
 else
     echo "ERROR: qa-ccy-version-bump: the hook could not judge the change (exit $rc)" >&2
     exit 2
