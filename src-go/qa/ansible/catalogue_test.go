@@ -246,29 +246,48 @@ func TestTheQADocNamesEveryCheckTheScanCanReport(t *testing.T) {
 	}
 }
 
-// TestNoGateDocListsSomeOfTheChecks holds the command's source and the wrapper, the other places
-// that describe the gate, to name every check or none (pointing at --help), never a part list,
-// and never to count them.
+// moduleDocParagraph is src-go/CLAUDE.md's paragraph on this gate.
+var moduleDocParagraph = regexp.MustCompile("(?m)^`qa/ansible` \\+ `qa/cmd/qa-ansible`[^\n]*(\n[^\n]+)*")
+
+// gateDoc is the text of one place that describes the gate: a file, or src-go/CLAUDE.md's
+// paragraph on it.
+func gateDoc(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(path) != "CLAUDE.md" {
+		return string(data)
+	}
+	paragraph := moduleDocParagraph.FindString(string(data))
+	if paragraph == "" {
+		t.Fatalf("%s has no paragraph on qa/ansible", path)
+	}
+	return paragraph
+}
+
+// TestNoGateDocListsSomeOfTheChecks holds the command's source, the wrapper and src-go/CLAUDE.md's
+// paragraph, the other places that describe the gate, to name every check or none (pointing at
+// --help), never a part list, and never to count them.
 func TestNoGateDocListsSomeOfTheChecks(t *testing.T) {
 	ids := sourceCheckIDs(t)
 	for _, path := range []string{
 		filepath.Join("..", "cmd", "qa-ansible", "main.go"),
 		filepath.Join("..", "..", "..", "scripts", "qa-ansible.bash"),
+		filepath.Join("..", "..", "CLAUDE.md"),
 	} {
-		text, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
+		text := gateDoc(t, path)
 		var named []string
 		for _, id := range ids {
-			if namesCheck(string(text), id) {
+			if namesCheck(text, id) {
 				named = append(named, id)
 			}
 		}
 		if len(named) > 0 && len(named) < len(ids) {
 			t.Errorf("%s names %d of the %d checks (%s); name none and point at qa-ansible --help", path, len(named), len(ids), strings.Join(named, ", "))
 		}
-		if m := countedList.FindString(string(text)); m != "" {
+		if m := countedList.FindString(text); m != "" {
 			t.Errorf("%s counts the checks (%q); point at qa-ansible --help instead", path, m)
 		}
 	}
