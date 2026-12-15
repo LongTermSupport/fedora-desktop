@@ -188,3 +188,37 @@ that red, as the instruction limited reproduction to test 8 and the final state.
 
 Conforms. Findings 1 to 3 are resolved. Two low findings about the report (A, B), none about
 the work, none blocking.
+
+## Record confirmation (report at 9ef958d40)
+
+Dispatched again with the revised report; record findings only, nothing reproduced (the work
+commits are unchanged, final `99fd1ea81`). `9ef958d40` changes only the report and this review
+file.
+
+- A resolved. The Scope decision now lists active plans 00061 (12), 00065, 00109, 00137, 00153
+  and 00192 (1 each), completed plans 00076 (1), 00077 (10) and 00228 (1), and 1 in the
+  Completed index, 30 lines in all. I re-ran the search at `84577f43b` and the per-plan counts
+  and the total of 30 match exactly. The report says the first count missed the completed plans,
+  gives the ground for leaving them (history, clause 3.3 Part B), and the claim that 00109, 00137
+  and 00153 hit acceptance-script checks and a test count holds (the hits are `check 8`,
+  `check 2` and a count of test cases). The 00192 hit is a subagent report that records the bash
+  gate's numbering, so "records of the bash gate's numbering" holds for the rest.
+- B resolved. The Proof section's green line names `99fd1ea81`, eight tests, lint, the wrapper
+  and `qa-changed.bash`, and says tests 1 to 7 were first green at `cb0cdb552` when test 8 did not
+  exist. Both statements match the commit history I read.
+- Claims against the commits: nothing claimed that the commits do not show. The 3 + 8 + 1
+  instance count, the red hashes and counts, the commit that built the count line from the rule
+  constants, and the order stated in "Sweep and count" agree with what the second review
+  reproduced.
+- Conformance review section: it records the first verdict (conforms, three non-blocking findings:
+  medium about the work, low about the report, low about the work) and its limit (the go-qa run
+  stopped by the reviewer's time limit, left unverified), matching the first review. It records
+  the second verdict (conforms, findings 1 to 3 resolved, nothing new against the work, the full
+  go-qa not re-run, 61 against 62 taken as reproduced in size) and findings A and B, matching the
+  second review. It correctly says the two new findings are about the report alone.
+
+One remark, not a finding: the report says the 62 measurement was over the package's non-test
+source, and the second review's 61 is over a source set the review itself says may differ by one;
+the report states both numbers, so the record is truthful.
+
+No new record finding. The report at `9ef958d40` conforms.
