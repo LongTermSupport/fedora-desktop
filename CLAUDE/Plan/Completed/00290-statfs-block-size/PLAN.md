@@ -1,6 +1,6 @@
 # Plan 00290: statfs block size
 
-**Status**: In Progress
+**Status**: Complete (2026-12-15)
 **Created**: 2026-12-15
 **Owner**: dev
 **Priority**: Medium
@@ -46,16 +46,17 @@ the repository, then the fix of every instance, `freeKB` last.
 - [x] ✅ **Task 2.1**: Sweep every language the class can occur in, fix every instance: 1
   instance, Go only; one more in vendored lts-agentic-teamchat (`internal/health/host.go`),
   filed upstream as lts-agentic-teamchat issue #138 and referred to the owner in the report
-- [ ] 🔄 **Task 2.2**: Rule green and blocking through `scripts/qa-go-qa.bash`, and the Python
-  rule `statvfs-block-size` through `scripts/qa-statvfs-size.bash` (gate green over the tree;
-  the entry-point run is CI's diff-mode QA on the landing branch)
+- [x] ✅ **Task 2.2**: Rule green and blocking through `scripts/qa-go-qa.bash`, and the Python
+  rule `statvfs-block-size` through `scripts/qa-statvfs-size.bash`: CI's QA (full scope, every
+  job green) on the merge commit `c443c9041`
 - [x] ✅ **Task 2.3**: `freeKB` fixed with a reproducing test (`cf8e283a2`)
 
 ### Phase 3: Review
 
 - [x] ✅ **Task 3.1**: DBF conformance review and report (`dbf/`): five passes, the work
   conforms on `787e3374f`
-- [ ] ⬜ **Task 3.2**: qa-reviewer pass, land on F44
+- [x] ✅ **Task 3.2**: qa-reviewer pass (its block, the rules package's scope row and count,
+  fixed in `c125d8f05`), landed on F44 as the signed merge `c443c9041`
 
 ## Success Criteria
 
@@ -67,4 +68,7 @@ the repository, then the fix of every instance, `freeKB` last.
 
 ## Delivery & Milestones
 
-- <!-- delivery commit hashes -->
+- F44 merge `c443c9041` (CI run 49612783137, green); work commits `4f07f1388` (rule, red),
+  `cf8e283a2` (fix), `b332c30bd`, `16e8b5897` (Go widenings), `69be37f45` (Python gate),
+  `2f1894dbc`, `a0a0168fc`, `787e3374f` (Python widenings), `2dbb79864` (report),
+  `c125d8f05` (scope row).

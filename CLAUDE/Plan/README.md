@@ -34,8 +34,6 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
-- [00290-statfs-block-size](00290-statfs-block-size/) - In Progress. Defence Before Fix for issue #657: statfs block counts sized by the fragment size, never the I/O size, held by a project rule in `src-go/qa/rules` and the Python semgrep gate `statvfs-block-size`; the speech-to-text recorder's free-space check fixed last.
-
 - [00289-shutdown-cleans-regenerable-data](00289-shutdown-cleans-regenerable-data/) - In Progress. Regenerable data that fills a disk: a journald size cap and a one-time removal of the retired ccy Go caches, from plays, and `update-only --tidy`, which shutdown-with-update runs after its updates (the journal vacuum, free space per filesystem with a warning under 10%); images stay with their daily timer (Task 2.4 closed, issue #650). Landed on F44; awaiting the host run.
 
 - [00288-ctrl-r-picker-proposal](00288-ctrl-r-picker-proposal/) - Blocked (owner decision on the hidden-bindings rule). Ctrl+R: the typed query as the starting row so one Down selects the first match, a per-directory scope, and names-only descriptions for cc and ccy entries.
@@ -417,6 +415,8 @@ Use these Unicode icons in plan documents:
 - [004-comprehensive-feature-documentation](004-comprehensive-feature-documentation/) - Dormant (owner to keep or cancel). User documentation for the major features.
 
 ## Completed Plans
+
+- [00290-statfs-block-size](Completed/00290-statfs-block-size/) - Defence Before Fix for issue #657: statfs block counts sized by the fragment size, never the I/O size, held by the project rule `project_statfs_block_size` and the Python semgrep gate `statvfs-block-size`; the speech-to-text recorder's free-space check fixed last. Landed on F44 15 Dec; the vendored lts-agentic-teamchat instance is that repository's issue #138.
 
 - [00281-coordinator-procedure-from-field-practice](Completed/00281-coordinator-procedure-from-field-practice/) - The shipped `teamchat:coordinator` skill gains the procedures the most mature team's coordinator has proved in the field, made generic and checked by that coordinator, and fedora-desktop gets its own coordinator layer, `CLAUDE/Coordinator.md`, which `CLAUDE.md` points a coordinator at.
 
