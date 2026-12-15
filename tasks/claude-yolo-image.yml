@@ -110,36 +110,56 @@
     - dockerfile
 
 # The Dockerfile COPYs supervisor-plugins/ and plugins/ into the image; without them the build
-# fails. Each file is copied on its own (rule remote-dir-copy, CLAUDE/QA.md): a remote_src copy
-# of a directory leaves every file at its source's mode on ansible-core 2.21 and later, and the
-# tree's files were 0600, so rootless podman could not read the context.
-- name: Find the Plugin Files of the ccy Release
-  ansible.builtin.find:
-    paths:
-      - "{{ ccy_release_tree }}/files/var/local/claude-yolo/supervisor-plugins"
-      - "{{ ccy_release_tree }}/files/var/local/claude-yolo/plugins"
-    recurse: true
-    file_type: file
-    hidden: true
-  become: false
-  register: ccy_release_plugin_files
+# fails. A remote_src directory copy leaves each file at its source's mode on ansible-core 2.21
+# and later (rule remote-dir-copy, CLAUDE/QA.md); the tree's files were 0600 and rootless podman
+# could not read them. The recursive file task after each copy gives every file and directory
+# under it its mode.
+- name: Copy Supervisor Plugins into Docker Build Context
+  become: true
+  ansible.builtin.copy:
+    src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/supervisor-plugins/"
+    remote_src: true
+    dest: /opt/claude-yolo/supervisor-plugins/
+    owner: root
+    group: root
   tags:
     - scripts
     - dockerfile
 
-- name: Copy the Plugins into Docker Build Context
+- name: Make the Supervisor Plugins Readable by the Building User
   become: true
-  ansible.builtin.copy:
-    src: "{{ item.path }}"
-    remote_src: true
-    dest: "/opt/claude-yolo/{{ item.path | relpath(ccy_release_tree ~ '/files/var/local/claude-yolo') }}"
+  ansible.builtin.file:
+    path: /opt/claude-yolo/supervisor-plugins
+    state: directory
+    recurse: true
     owner: root
     group: root
     mode: "u=rwX,go=rX"
-    directory_mode: "0755"
-  loop: "{{ ccy_release_plugin_files.files }}"
-  loop_control:
-    label: "{{ item.path | relpath(ccy_release_tree ~ '/files/var/local/claude-yolo') }}"
+  tags:
+    - scripts
+    - dockerfile
+
+- name: Copy PHPantom LSP Plugin into Docker Build Context
+  become: true
+  ansible.builtin.copy:
+    src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/plugins/"
+    remote_src: true
+    dest: /opt/claude-yolo/plugins/
+    owner: root
+    group: root
+  tags:
+    - scripts
+    - dockerfile
+
+- name: Make the PHPantom LSP Plugin Readable by the Building User
+  become: true
+  ansible.builtin.file:
+    path: /opt/claude-yolo/plugins
+    state: directory
+    recurse: true
+    owner: root
+    group: root
+    mode: "u=rwX,go=rX"
   tags:
     - scripts
     - dockerfile

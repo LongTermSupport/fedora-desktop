@@ -29,7 +29,7 @@ func TestRemoteDirCopyProvesItselfAgainstTheFlaggedFixture(t *testing.T) {
 			want = append(want, i+1)
 		}
 	}
-	if len(want) < 9 {
+	if len(want) < 15 {
 		t.Fatalf("the flagged fixture marks only %d findings; it lost cases", len(want))
 	}
 	findings := remoteDirCopy("flagged.yml", body)
@@ -51,7 +51,7 @@ func TestRemoteDirCopyNamesTheFix(t *testing.T) {
 	want := []string{"tasks/t.yml:2: " + ruleRemoteDirCopy + ": copies a directory on the managed host, so no mode " +
 		"it gives sets the copied files: ansible-core 2.21 and later leave each file at its source's mode (a " +
 		"source unpacked under umask 0077 is 0600), and earlier releases give the files' mode to the " +
-		"directories too; find the source's files and copy each one with its own mode"}
+		"directories too; follow it with a file task on its destination with recurse: true and the mode"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("\n got %q\nwant %q", got, want)
 	}

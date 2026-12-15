@@ -77,3 +77,69 @@
             remote_src: true
             dest: /opt/tool/share/
             mode: "0664"
+
+    - name: A templated source with a directory_mode is a tree copy too
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: "{{ release_dir }}/themes"
+        remote_src: true
+        dest: /opt/tool/
+        directory_mode: "0755"
+
+    - name: A tree copy whose recursive mode is set on another path
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/icons/
+        remote_src: true
+        dest: /opt/tool/icons/
+
+    - name: The recursive mode set on a sibling, not the copy's destination
+      ansible.builtin.file:
+        path: /opt/tool/iconset
+        recurse: true
+        mode: "u=rwX,go=rX"
+
+    - name: A tree copy whose later file task sets no mode
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/fonts/
+        remote_src: true
+        dest: /opt/tool/fonts/
+
+    - name: Ownership only, no mode
+      ansible.builtin.file:
+        path: /opt/tool/fonts
+        recurse: true
+        owner: root
+
+    - name: A tree copy whose later file task does not recurse
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/sounds/
+        remote_src: true
+        dest: /opt/tool/sounds/
+
+    - name: Only the directory itself
+      ansible.builtin.file:
+        path: /opt/tool/sounds
+        mode: "0755"
+
+    - name: The recursive mode set before the copy, which the copy then undoes
+      ansible.builtin.file:
+        path: /opt/tool/cursors
+        recurse: true
+        mode: "u=rwX,go=rX"
+
+    - name: A tree copy after its recursive mode
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/cursors/
+        remote_src: true
+        dest: /opt/tool/cursors/
+
+    - name: A recursive mode that keeps the source's modes
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/locale/
+        remote_src: true
+        dest: /opt/tool/locale/
+
+    - name: preserve is not a mode
+      ansible.builtin.file:
+        path: /opt/tool/locale
+        recurse: true
+        mode: preserve

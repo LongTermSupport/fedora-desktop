@@ -1,29 +1,47 @@
 ---
-# Fixture for the remote-dir-copy rule of src-go/qa/ansible: nothing here may be reported. Each
-# task copies a single file on the managed host, copies from the controller (no remote_src), or
-# is another module with the same options. The fix for a tree on the managed host is the first
-# two tasks: find its files, then copy each one with its own mode.
+# Fixture for the remote-dir-copy rule of src-go/qa/ansible: nothing here may be reported. The
+# fix for a tree copied on the managed host is the first two tasks (and the next two, in a
+# block): the copy, then a recursive file task on its destination that gives every file and
+# directory under it the mode. The rest copy a single file on the managed host, copy from the
+# controller (no remote_src), or are another module with the same options.
 
 - hosts: localhost
   tasks:
-    - name: The fix, step one, the source tree's files
-      ansible.builtin.find:
-        paths: /srv/release/plugins
-        recurse: true
-        file_type: file
-        hidden: true
-      register: plugin_files
+    - name: The fix, step one, the tree copied
+      ansible.builtin.copy:
+        src: /srv/release/plugins/
+        remote_src: true
+        dest: /opt/tool/plugins/
+        mode: "u=rwX,go=rX"
 
-    - name: The fix, step two, each file copied with its own mode
+    - name: The fix, step two, the mode given to everything under it
+      ansible.builtin.file:
+        path: /opt/tool/plugins
+        recurse: true
+        mode: "u=rwX,go=rX"
+
+    - name: The fix in a block, with the destination named by dest
+      block:
+        - name: The tree copied
+          ansible.builtin.copy:
+            src: /srv/release/supervisor-plugins/
+            remote_src: true
+            dest: /opt/tool/supervisor-plugins/
+
+        - name: The mode given to everything under it
+          ansible.builtin.file:
+            dest: /opt/tool/supervisor-plugins/
+            state: directory
+            recurse: true
+            mode: "0755"
+
+    - name: Each file of a found tree copied on its own
       ansible.builtin.copy:
         src: "{{ item.path }}"
         remote_src: true
-        dest: "/opt/tool/plugins/{{ item.path | relpath('/srv/release/plugins') }}"
-        mode: "u=rwX,go=rX"
-        directory_mode: "0755"
-      loop: "{{ plugin_files.files }}"
-      loop_control:
-        label: "{{ item.path }}"
+        dest: "/opt/tool/data/{{ item.path | basename }}"
+        mode: "0644"
+      loop: "{{ data_files.files }}"
 
     - name: A single file on the managed host
       ansible.builtin.copy:

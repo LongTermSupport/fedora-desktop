@@ -3037,8 +3037,10 @@ it reports changed only when the upgrade changed the app's version, pin or injec
 ### remote-dir-copy
 
 **What it is.** An `ansible.builtin.copy` task with `remote_src: true` that copies a directory:
-a `src` ending in `/`, or a `directory_mode` given with a literal `src`. Whatever its `mode`
-says. Run by `qa-ansible.bash`; proven against `tests/fixtures/ansible-remote-dir-copy/`.
+a `src` ending in `/`, or any `directory_mode`, which only a tree copy applies. Whatever its
+`mode` says, unless a later task of the same file is the fix below. A `src` naming a directory
+with neither cannot be told from a file by reading the task, so the rule cannot see it. Run by
+`qa-ansible.bash`; proven against `tests/fixtures/ansible-remote-dir-copy/`.
 
 **Why it exists.** No ansible-core release lets such a task's `mode` set the copied files.
 Before 2.21 the `mode` is applied to the tree's directories as well as its files, and
@@ -3052,12 +3054,12 @@ was unpacked under the login user's umask `0077`, so its files were `0600`. The 
 image build failed again, with the symbolic mode issue #619 recommended. Fedora 44 ships 2.20 and
 the self-update cycle runs the distro's ansible-core, so hosts run both kinds of release.
 
-**How to fix a finding.** Copy the files one by one, so each copy sets its own file's mode on
-every release: an `ansible.builtin.find` of the source's files (`recurse: true`,
-`file_type: file`, `hidden: true`), then one `ansible.builtin.copy` per file, `src` the found
-path and `dest` its path relative to the source (`relpath`) under the destination, with
-`mode: "u=rwX,go=rX"` and `directory_mode: "0755"` for the parent directories it creates.
-`tasks/claude-yolo-image.yml` is the example.
+**How to fix a finding.** Follow the copy with an `ansible.builtin.file` task on its
+destination (`path`, `dest` or `name`) with `recurse: true` and the mode, such as
+`mode: "u=rwX,go=rX"`: every file and directory under it gets that mode on every release, and a
+directory a run before the fix left `0700` is repaired. A copy of each file on its own is not
+the fix: without a `dest` ending in `/` the copy module creates no parent directory and applies
+no `directory_mode`. `tasks/claude-yolo-image.yml` is the example.
 
 ### checkout-by-home-path
 
