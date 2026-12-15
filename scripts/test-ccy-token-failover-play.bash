@@ -255,19 +255,35 @@ tmux_expression_gives_the_right_answers() { # runs the play's own condition thro
     done
 }
 
+swapped_notice_task_names() { # a copy of the play with the probe and the assert exchanging names
+    local out="$WORK/mutant-swap.yml"
+    awk -v p="$T_NOTICE_PROBE" -v a="$T_NOTICE_ASSERT" '
+        $0 == "    - name: " p { print "    - name: " a; next }
+        $0 == "    - name: " a { print "    - name: " p; next }
+        { print }' "$1" >"$out"
+    echo "$out"
+}
+
+reworded_notice_message() { # a copy of the play whose assert no longer says what it needs
+    local out="$WORK/mutant-words.yml"
+    awk '{ gsub(/needs a teamchat with the/, "wants some teamchat"); print }' "$1" >"$out"
+    echo "$out"
+}
+
 T_NOTICE_PROBE="Probe the teamchat Notice Verb"
 T_NOTICE_ASSERT="Assert the teamchat Has the Notice Verb the ccy Screen Watch Needs"
 
 notice_verb_is_probed_before_the_screen_watch() { # ccy's enable refuses a teamchat with no notice verb
-    local f="${1:-$PLAY}" b a c
+    local f="${1:-$PLAY}" b p a c
     b="$(block "$f" "$T_NOTICE_PROBE")"
+    p="$(line_of "$f" "$T_NOTICE_PROBE")"
     a="$(line_of "$f" "$T_NOTICE_ASSERT")"
     c="$(line_of "$f" "$T_SW_ENABLE")"
     grep -q 'teamchat, help, notice' <<<"$b" &&
         grep -q 'check_mode: false' <<<"$b" &&
         grep -q 'failed_when: false  # FAIL-FAST-OK:' <<<"$b" &&
         grep -q -- '- ccy_screen_watch | default(false) | bool' <<<"$b" &&
-        [[ -n "$a" && -n "$c" && "$a" -lt "$c" ]]
+        [[ -n "$p" && -n "$a" && -n "$c" && "$p" -lt "$a" && "$a" -lt "$c" ]]
 }
 
 missing_notice_verb_fails_the_play() { # fail fast: a wanted detector on a teamchat that cannot feed it is an error, never a skip
@@ -275,8 +291,9 @@ missing_notice_verb_fails_the_play() { # fail fast: a wanted detector on a teamc
     b="$(block "${1:-$PLAY}" "$T_NOTICE_ASSERT")"
     grep -q 'ansible.builtin.assert' <<<"$b" &&
         grep -q 'ccy_teamchat_notice.rc == 0' <<<"$b" &&
-        grep -q 'teamchat notice' <<<"$b" &&
         grep -q 'fail_msg' <<<"$b" &&
+        grep -q 'needs a teamchat with the .notice. verb' <<<"$b" &&
+        grep -q 'Plan 00019' <<<"$b" &&
         grep -q -- '- ccy_screen_watch | default(false) | bool' <<<"$b" &&
         ! grep -q 'ansible.builtin.debug' <<<"$b"
 }
@@ -313,6 +330,8 @@ tmux_assert_survives_odd_probes() { # no digits in the output, or no tmux at all
 
 check "the teamchat notice verb is probed before the screen watch is enabled" notice_verb_is_probed_before_the_screen_watch
 check "that probe is held: it fails with the probe removed" fails_on_mutant notice_verb_is_probed_before_the_screen_watch "$(without_task "$PLAY" "$T_NOTICE_PROBE")"
+check "the probe must come before its assert: swapped names fail" fails_on_mutant notice_verb_is_probed_before_the_screen_watch "$(swapped_notice_task_names "$PLAY")"
+check "the assert's message is pinned: a reworded one fails" fails_on_mutant missing_notice_verb_fails_the_play "$(reworded_notice_message "$PLAY")"
 check "a missing notice verb fails the play with the reason" missing_notice_verb_fails_the_play
 check "that failure is held: it fails with the assert removed" fails_on_mutant missing_notice_verb_fails_the_play "$(without_task "$PLAY" "$T_NOTICE_ASSERT")"
 check "no skip-and-warn task is left for the screen watch" no_skip_and_warn_is_left_in_the_screen_watch_tasks
