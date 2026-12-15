@@ -45,6 +45,7 @@ var commands = map[string]command{
 	"consumer-install":       {},
 	"container-images":       {verbs: containerimages.HelpVerbs()},
 	"convert":                {},
+	"fd-disk-alert":          {},
 	"ftp-camera":             {},
 	"gh-account-setup":       {},
 	"git-fetch-age":          {},
