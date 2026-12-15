@@ -1412,6 +1412,13 @@ stamped_from_the_caller() {
     out=$(go build -o "$bin" ./cmd/widget 2>&1)
     # ruleid: go-build-reads-caller-git
     env GOFLAGS=-mod=vendor GOTOOLCHAIN=local go build -trimpath -o "$bin" ./cmd/widget
+    # ruleid: go-build-reads-caller-git
+    cd src-go && go build -o "$bin" ./cmd/widget
+    # ruleid: go-build-reads-caller-git
+    { go build -o "$bin" ./cmd/widget; }
+    # ruleid: go-build-reads-caller-git
+    go build -o "$bin" \
+        -buildvcs=false ./cmd/widget
 }
 stamped_from_nothing() {
     # ok: go-build-reads-caller-git
@@ -1422,4 +1429,10 @@ stamped_from_nothing() {
     go vet ./...
     # ok: go-build-reads-caller-git
     printf '%s\n' "RUN go build -o /out/start ./cmd/start"
+    # ok: go-build-reads-caller-git
+    for form in 'go vet ./cmd/start' 'true || go build ./cmd/start'; do echo "$form"; done
+    # ok: go-build-reads-caller-git
+    # go build here would read the hook's GIT_DIR
+    # ok: go-build-reads-caller-git
+    cd src-go && go build -trimpath -buildvcs=false -o "$bin" ./cmd/widget
 }

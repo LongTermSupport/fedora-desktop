@@ -2351,8 +2351,12 @@ tests of the plan's legs (`test_install_deferred.py`) are what pin "not installe
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against
 `.semgrep/bash-conventions.bash`), under `files/`, `scripts/`, `helpers/`, `fedora-install/`,
-`extensions/`, `tests/`, `src-go/` and `CLAUDE/Plan/`: a `go build`
-command, bare or after `env`, without `-buildvcs=false` among its words.
+`extensions/`, `tests/`, `src-go/`, `CLAUDE/Plan/`, `run.bash` and `vault.bash`: a `go build`
+in command position (line start, after `;`, `&`, `|`, `(`, `!`, `{`, `$(`, `if`, `then`, `do`,
+`else`, `elif`, `while`, `until`, `time`, `exec`, `env` or `VAR=x` words) with no
+`-buildvcs=false` on the same line. A comment line and a `go build` inside a quoted string on its
+line are not judged. A regex rule, as the rest of the file is: a parsed rule makes semgrep parse
+every file in its scope, and the gate refuses the 7 bash files semgrep cannot parse (issue #389).
 
 **Why.** Class "a build that asks git about its checkout through the caller's git environment"
 (issue #643). `go build` stamps the binary with the VCS state of the module's checkout by running
@@ -2365,17 +2369,17 @@ run from a linked worktree, git exited 128 ("error obtaining VCS status"), the b
 same question happened to resolve. A hook run from its own checkout asks about the right
 repository and was not shown to fail. Red on exactly `go-tool.bash`'s build line.
 
-**How to fix.** Pass `-buildvcs=false`. No tool of this repository reads the stamp, and the release
-builds (`tasks/build-go-command.yml`, `run_go_command`) already pass it.
+**How to fix.** Pass `-buildvcs=false` on the `go build` line itself (a flag on a continued line
+is not read, so the finding stands until it moves up). No tool of this repository reads the
+stamp, and the release builds (`tasks/build-go-command.yml`, `run_go_command`) already pass it.
 
-**Not caught.** The flag given another way (`GOFLAGS=-buildvcs=false`, read as a finding: add the
-flag to the command); a command name built at run time; `go run` and `go test` (they do not stamp);
-Go code that runs `go build` itself (`exec.Command`), which is not bash; shell under `.claude/`
-(daemon-owned or hook code, not scanned); `run.bash` and `vault.bash`, which semgrep parses only
-in part, so the patterns gate would stop on them; the 7 bash files semgrep cannot parse (issue
-#389); none of these holds a `go build` today; and a build in a workflow's `run:` block, which runs in CI's own
-checkout with no hook's environment. CI runs in a main checkout, so this rule, not the suite, is
-what stops the class there.
+**Not caught.** A `go build` inside a quoted span on its line, such as `"$(go build ...)"` or
+`sh -c "go build ..."`, read as a string; the flag given another way (`GOFLAGS=-buildvcs=false`,
+read as a finding: add the flag to the command); a command name built at run time; `go run` and
+`go test` (they do not stamp); Go code that runs `go build` itself (`exec.Command`), which is not
+bash; shell under `.claude/` (daemon-owned or hook code, not scanned); and a build in a
+workflow's `run:` block, which runs in CI's own checkout with no hook's environment. CI runs in a
+main checkout, so this rule, not the suite, is what stops the class there.
 
 ### loop-stdin-swallowed-by-ssh
 
