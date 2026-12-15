@@ -34,7 +34,7 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
-- [00289-shutdown-cleans-regenerable-data](00289-shutdown-cleans-regenerable-data/) - Proposed (awaiting the coordinator's go). Regenerable data that fills a disk: podman images and lts-verify trees already have owners that prune them, so this adds a journald size cap and a one-time removal of the retired ccy Go caches, both from plays; a shutdown step is the set-out alternative.
+- [00289-shutdown-cleans-regenerable-data](00289-shutdown-cleans-regenerable-data/) - In Progress. Regenerable data that fills a disk: a journald size cap and a one-time removal of the retired ccy Go caches, from plays, and `update-only --tidy`, which shutdown-with-update runs after its updates (the journal vacuum, free space per filesystem with a warning under 10%); the image prune waits on the kit (Task 2.4). Awaiting landing and the host run.
 
 - [00288-ctrl-r-picker-proposal](00288-ctrl-r-picker-proposal/) - Blocked (owner decision on the hidden-bindings rule). Ctrl+R: the typed query as the starting row so one Down selects the first match, a per-directory scope, and names-only descriptions for cc and ccy entries.
 

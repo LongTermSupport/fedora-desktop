@@ -139,7 +139,10 @@ this checkout installs ccy's pinned release and holds none of their source.
   ordered `Run`, and `Verdict`, whether a reboot is needed (a newer installed kernel, or
   `dnf needs-restarting -r`). `update-only` prints one `REBOOT-NEEDED` line and never shuts down
   or reboots; installed root-owned at `/usr/local/bin/update-only` by `play-basic-configs.yml`,
-  and run through the sudoers rule that admits that path with no arguments.
+  and run through the sudoers rule that admits that path with no arguments. `Tidy`
+  (`update-only --tidy`, Plan 00289) is the clean-up `shutdown-with-update` runs as root after
+  its updates (the journal vacuumed to the play's cap, each filesystem's free space); it is
+  refused to a non-root caller and never handed to sudo.
 - `internal/open/` — the `open` command (spec `SPEC-open.md`, E1-E31): a target's type
   (`mimetype`, `xdg-mime`, `file`), the desktop apps `gio mime` names, found in the XDG
   application directories, and the terminal handlers as a table of argv (an optional pager fed

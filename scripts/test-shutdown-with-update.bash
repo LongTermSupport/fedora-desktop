@@ -158,8 +158,15 @@ cat >"$BIN/pgrep" <<'EOF'
 #!/usr/bin/env bash
 exit 1
 EOF
+# update-only: records the clean-up call, and fails with TEST_TIDY_RC when that is set.
+cat >"$BIN/update-only" <<'EOF'
+#!/usr/bin/env bash
+printf 'update-only %s\n' "$*" >>"$TEST_LOG"
+exit "${TEST_TIDY_RC:-0}"
+EOF
 chmod 755 "$BIN/id" "$BIN/sudo" "$BIN/getent" "$BIN/fwupdmgr" "$BIN/dnf" "$BIN/flatpak" \
-    "$BIN/logger" "$BIN/shutdown" "$BIN/systemd-inhibit" "$BIN/systemctl" "$BIN/pgrep"
+    "$BIN/logger" "$BIN/shutdown" "$BIN/systemd-inhibit" "$BIN/systemctl" "$BIN/pgrep" \
+    "$BIN/update-only"
 
 # The stand-in ccy-sessions: records `ccy-sessions <args>`, fails a call whose arguments are
 # exactly TEST_NOTIFY_FAIL, or whose arguments contain TEST_NOTIFY_FAIL_MATCH, and hangs on
@@ -229,6 +236,13 @@ check "  the warning is rehearsed (--dry-run) before anything is updated" \
 check "  a shutdown that went ahead withdraws nothing" "0" "$(withdrawals)"
 check "  the sessions are warned once" "1" "$(warnings 1)"
 check "  then the machine shuts down" "1" "$(lines "$POWEROFF")"
+check "  the clean-up runs once (Plan 00289)" "1" "$(lines "update-only --tidy")"
+check "  after the updates and before the sessions are warned" "$DNF_UPGRADE|update-only --tidy|ccy-sessions notify going-down --minutes 1" \
+    "$(calls | grep -xF -e "$DNF_UPGRADE" -e "update-only --tidy" -e "ccy-sessions notify going-down --minutes 1" | paste -sd'|')"
+TEST_TIDY_RC=1 with_update shutdown-with-update "$DEV" --in 1
+check "a failed clean-up: the machine still shuts down" "1" "$(lines "$POWEROFF")"
+check "  and it is listed with the steps that failed" "1" \
+    "$(matching 'update steps that failed before the shutdown: [a-z ,-]*regenerable-data clean-up$')"
 with_update shutdown-with-update "$DEV" --in 2
 check "shutdown --in 2: warned at two minutes and again at one" "0 1 1" "$rc $(warnings 2) $(warnings 1)"
 with_update reboot-with-update "$DEV" --in 1

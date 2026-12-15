@@ -1,4 +1,5 @@
 Usage: update-only
+       update-only --tidy   (root only; shutdown-with-update runs it)
 
 Updates firmware, dnf packages, Flatpaks, pipx tools and the Rust toolchain, in the order
 shutdown-with-update does, then stops. It never shuts the machine down or reboots it (firmware
@@ -10,3 +11,8 @@ Progress and the tools' output go to stderr. Stdout carries one line: "REBOOT-NE
 "REBOOT-NEEDED: yes (reason)" when a newer kernel is installed than the one running or dnf
 needs-restarting names something that needs one, or "REBOOT-NEEDED: unknown (see the error above)"
 when that could not be found out. A failed step is listed on stderr and the exit code is 1.
+
+--tidy updates nothing and prints no verdict: it vacuums the journal to the cap the desktop play
+sets, and prints each local filesystem's free space, with a loud warning for any under 10% free.
+A part that fails is listed and journalled, the other part still runs, and the exit code is 1.
+It runs as root only and is never handed to sudo; shutdown-with-update runs it after its updates.

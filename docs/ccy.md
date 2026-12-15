@@ -707,7 +707,8 @@ A plain `systemctl reboot` warns nobody — only the helper does. The restore st
 after one; the sessions simply were not told.
 
 **`reboot-with-update [--in N]`** and **`shutdown-with-update [--in N]`** are the
-patch-cycle versions: the firmware, dnf, Flatpak, pipx and Rust updates, then the warning
+patch-cycle versions: the firmware, dnf, Flatpak, pipx and Rust updates, then the clean-up
+(`update-only --tidy`, below), then the warning
 and countdown above (N defaults to 2), then the reboot or the shutdown — as root, since
 either over SSH is refused to a plain user. Run either as yourself, bare: it hands itself
 to sudo by its installed path, and `/etc/sudoers.d/fedora-desktop-shutdown-with-update`
@@ -751,6 +752,14 @@ overnight. Stdout is one line, `REBOOT-NEEDED: no`, `REBOOT-NEEDED: yes (reason)
 `REBOOT-NEEDED: unknown (...)`; progress goes to stderr and a failed step exits 1. It uses the
 same sudoers rule but never prompts (`sudo -n`), so where that rule is switched off it stops
 with sudo's own message.
+
+`update-only --tidy` is the clean-up the two patch-cycle commands run after their updates
+and before the warning. It runs as root only (they call it already root; the sudoers rule
+does not admit it). It vacuums the journal to the cap `play-basic-configs.yml` sets
+(`journald_system_max_use`, 500M by default), and prints each local writable filesystem's
+free space once, with a loud warning, also journalled, for any under 10% free. A part that
+fails is listed with the failed update steps; neither stops the shutdown or the reboot.
+Container images are pruned by their own daily timer (`play-podman.yml`).
 
 ### Winding the sessions down before a planned reboot
 
