@@ -232,6 +232,43 @@ class BuildDiskSpaceTest(unittest.TestCase):
         res = self.run_legs()
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
+    # Fedora's default: / and /home are btrfs subvolumes of one device, so one free space under
+    # two mount points; the two needs are summed, as for one filesystem.
+    def test_btrfs_subvolumes_on_one_device_need_the_sum(self) -> None:
+        (self.home / ".local/share/flatpak").mkdir(parents=True)
+        for avail in (FLOOR_KIB + 44 * GIB_IN_KIB - 1, FLOOR_KIB + 44 * GIB_IN_KIB):
+            self.filesystems(
+                ("/", "/dev/nvme0n1p3", TOTAL_KIB, avail, "/"),
+                (str(self.home), "/dev/nvme0n1p3", TOTAL_KIB, avail, "/home"),
+            )
+            res = self.run_legs()
+            if avail < FLOOR_KIB + 44 * GIB_IN_KIB:
+                self.assert_stopped_before_the_build(res)
+            else:
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_the_floor_is_rounded_up(self) -> None:
+        total = 100 * GIB_IN_KIB + 1
+        floor = -(-total * 3 // 100)
+        self.assertNotEqual(floor, total * 3 // 100)
+        self.filesystems(("/", "/dev/root", total, floor + 44 * GIB_IN_KIB - 1, "/"))
+        res = self.run_legs()
+        self.assert_stopped_before_the_build(res)
+        self.assertIn(f"3% floor ({floor} kB)", res.stdout + res.stderr)
+
+    def test_the_work_dir_alone_short_on_its_own_filesystem_stops_the_run(self) -> None:
+        (self.home / ".local/share/flatpak").mkdir(parents=True)
+        short = FLOOR_KIB + 40 * GIB_IN_KIB - 1
+        self.filesystems(
+            ("/", "/dev/root", TOTAL_KIB, short, "/"),
+            (str(self.home), "/dev/home", TOTAL_KIB, 500 * GIB_IN_KIB, "/home"),
+        )
+        res = self.run_legs()
+        self.assert_stopped_before_the_build(res)
+        out = res.stdout + res.stderr
+        self.assertIn(f"{short} kB free", out)
+        self.assertIn(f"40G ({40 * GIB_IN_KIB} kB) for the build.", out)
+
     def test_an_absent_flatpak_dir_is_judged_by_its_nearest_existing_parent(self) -> None:
         self.filesystems(
             ("/", "/dev/root", TOTAL_KIB, 500 * GIB_IN_KIB, "/"),

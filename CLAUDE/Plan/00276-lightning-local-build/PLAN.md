@@ -469,10 +469,14 @@ made for the test, and a flatpak stub that plays the repository by its object an
 - [x] ✅ **Task 3.20**: A laptop run built for its whole length, then failed at the export on
   ostree's 3% `min-free-space-percent` floor. The run now stops before the build unless the work
   dir's filesystem holds that floor plus `agent_bus_lightning_build_disk_free` (host_vars, 40G by
-  default; declared, because a build's peak, its module trees, is gone when it ends) and the user
-  installation's, when it is another filesystem, the floor plus 4G; the failure names the mount,
-  the free space, the floor and the variable. Build logs are pruned to the newest 5. Tests first
-  (`test_build_disk_space.py`: 10 of 11 red, then green). The 136 GB of verify build trees that
+  default; declared, because a build's peak, its module trees, is gone when it ends), plus 4G for
+  the app when the user installation is on the same filesystem (judged by device, so btrfs
+  subvolumes count as one: floor + 44G by default), or the floor plus 4G on the installation's own
+  filesystem; the failure names the mount, the free space, the floor and the variable. A first
+  install of the KDE SDK into the user installation is not counted; it fails at its own install
+  step, before the build. Build logs are pruned to the newest 5. Tests first
+  (`test_build_disk_space.py`: 10 of 11 red, then green; after review, 3 more for btrfs, the
+  rounded floor and the work dir alone short). The 136 GB of verify build trees that
   filled that disk are lts-verify's, not this script's: it keeps one build dir and three installs.
 
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the

@@ -325,8 +325,11 @@ passwordless_sudo_for_unattended_deploys: false
 # The free disk that build needs. flatpak's export and install refuse to leave a filesystem
 # under ostree's 3% floor (min-free-space-percent), which would fail the run after the whole
 # build, so deploy.bash stops first unless the build's filesystem has this much free above that
-# floor (and the user Flatpak installation's filesystem the floor plus 4G for the app). A whole
-# number and K, M or G; 40G by default.
+# floor, plus 4G for the installed app when the user Flatpak installation is on the same
+# filesystem (the usual case, btrfs subvolumes included: floor + 44G by default), or the floor
+# plus 4G on the installation's own filesystem otherwise. A first install of the KDE SDK into the
+# user installation needs more than that; it fails at its install step, before the build. A
+# whole number and K, M or G; 40G by default.
 # agent_bus_lightning_build_disk_free: 40G
 #
 # Plan 00277 runs shellscripts/owner-lightning.bash from the team-admin checkout (another

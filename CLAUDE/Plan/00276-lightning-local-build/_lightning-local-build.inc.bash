@@ -103,12 +103,13 @@ readonly llbBuildDropInDir="${XDG_RUNTIME_DIR:-}/systemd/user/app-flatpak-${llbA
 readonly llbBuildDropIn="${llbBuildDropInDir}/${llbBuildDropInName}"
 readonly llbBuildMemoryFile="${llbWorkDir}/build-memory-max"
 # The build's free disk. flatpak build-export and flatpak install write through ostree, which
-# refuses to leave its filesystem under min-free-space-percent (3% unless the repository's config
-# says otherwise), so a build that fits but leaves less fails at the export, after the whole
-# build. The run stops first unless the work dir's filesystem holds that floor plus the space the
-# build needs (host_vars; a build's peak, its module trees, is gone by the time it ends, so it is
-# declared, not measured), and the user installation's, when it is another filesystem, the floor
-# plus the installed app.
+# refuses to leave its filesystem under min-free-space-percent (ostree's default 3%, which these
+# repositories keep; the check assumes it), so a build that fits but leaves less fails at the
+# export, after the whole build. The run stops first unless the work dir's filesystem holds that
+# floor plus the space the build needs (host_vars; a build's peak, its module trees, is gone by
+# the time it ends, so it is declared, not measured), plus the installed app when the user
+# installation shares that filesystem; on a filesystem of its own, the installation needs the
+# floor plus the app.
 readonly llbBuildDiskVar="agent_bus_lightning_build_disk_free"
 readonly llbBuildDiskDefault="40G"
 readonly llbBuildDiskFile="${llbWorkDir}/build-disk-free"
@@ -541,26 +542,28 @@ llb_existing_parent() {
     printf '%s\n' "${path}"
 }
 
-# One line per filesystem, "mount total avail", for df -Pk on $1 (KiB, POSIX format).
+# "device total avail mount" for df -Pk on $1 (KiB, POSIX format). The device says which
+# filesystem it is: btrfs subvolumes (Fedora's / and /home) share one device and its free space
+# under different mount points. The mount point is last, so read keeps one with a space in it.
 llb_df_row() {
-    local out total avail mount
+    local out device="" total="" avail="" mount=""
     out="$(df -Pk "$1")" || {
         llb_fail "[FAIL] df could not read the filesystem of ${1}, so the free disk cannot be checked before the build"
         return 1
     }
     # The header line, then: filesystem, size, used, available, capacity, mount point.
-    { read -r _ && read -r _ total _ avail _ mount; } <<<"${out}" || return 1
-    if [[ ! "${total}" =~ ^[0-9]+$ || ! "${avail}" =~ ^[0-9]+$ || -z "${mount}" ]]; then
+    { read -r _ && read -r device total _ avail _ mount; } <<<"${out}"
+    if [[ -z "${device}" || ! "${total}" =~ ^[0-9]+$ || ! "${avail}" =~ ^[0-9]+$ || -z "${mount}" ]]; then
         llb_fail "[FAIL] df printed no size for the filesystem of ${1}, so the free disk cannot be checked"
         return 1
     fi
-    printf '%s %s %s\n' "${mount}" "${total}" "${avail}"
+    printf '%s %s %s %s\n' "${device}" "${total}" "${avail}" "${mount}"
 }
 
 # The work dir's filesystem needs the floor plus the build's need; the user installation's, the
 # floor plus the app. One filesystem holding both needs both.
 llb_check_free_disk() {
-    local buildKib appKib workRow flatpakRow mount total avail needKib floorKib what
+    local buildKib appKib workRow flatpakRow device mount total avail needKib floorKib what
     buildKib="$(llb_size_kib "${llbBuildDiskFree}")" || return 1
     appKib="$(llb_size_kib "${llbAppDisk}")" || return 1
     workRow="$(llb_df_row "$(llb_existing_parent "${llbWorkDir}")")" || return 1
@@ -572,7 +575,7 @@ llb_check_free_disk() {
             "${flatpakRow}" "${appKib}" "${llbAppDisk} (${appKib} kB) for the installed app"
     fi
     while (($# > 0)); do
-        read -r mount total avail <<<"$1"
+        read -r device total avail mount <<<"$1"
         needKib="$2"
         what="$3"
         shift 3
