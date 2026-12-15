@@ -105,6 +105,9 @@ type session struct {
 	// through one tree has loaded them once (issue 625); a run loads them once, as it always did.
 	readers       []testReader
 	readersLoaded bool
+	// suiteScans are the suites' texts and reaches by population name, kept the same way: nil
+	// means selectSuites reads and scans them itself.
+	suiteScans map[string]suiteScan
 
 	temps    []string
 	writeErr error
