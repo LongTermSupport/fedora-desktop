@@ -142,7 +142,9 @@ if [[ "${PLAN_CHECK}" == "1" ]]; then
         "       contains upstream main and the #111 fix" \
         "    4. write the manifest of the commit with the lightning source set to the mirror; check it and the crate list" \
         "    5. read ${llbBuildMemoryVar} from host_vars (${llbBuildMemoryDefault} by default); stop unless MemAvailable" \
-        "       covers it plus 4G; place ${llbBuildDropIn} with that MemoryMax;" \
+        "       covers it plus 4G; read ${llbBuildDiskVar} (${llbBuildDiskDefault} by default); stop unless the build's" \
+        "       filesystem has it free above ostree's ${llbMinFreePercent}% floor, and the user installation's the floor plus ${llbAppDisk};" \
+        "       place ${llbBuildDropIn} with that MemoryMax;" \
         "       flatpak-builder --user: SDK and extensions from ${llbFlathubName} (user), build; remove the drop-in" \
         "    6. if ${llbBranch} is already that commit: tag it if untagged, prune, stop, passing;" \
         "       export to ${llbRepoDir}; if Lightning runs: start the new build ${llbSmokeSeconds} s on a throwaway" \

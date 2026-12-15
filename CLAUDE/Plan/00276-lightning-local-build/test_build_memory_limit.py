@@ -53,12 +53,21 @@ printf 'systemctl %s\n' "$*" >>"${STUB_EVENTS}"
 printf 'journalctl %s\n' "$*" >>"${STUB_EVENTS}"
 printf '%s' "${STUB_JOURNAL:-}"
 """,
-    # Plays the ad-hoc copy: writes the host_vars value to the dest= it is given.
+    # Plays the ad-hoc copy: writes the host_vars value to the dest= it is given. The build's
+    # free-disk value (test_build_disk_space.py tests it) is a small one, so it never decides.
     "ansible": r"""#!/usr/bin/env bash
 set -euo pipefail
 printf 'ansible %s\n' "$*" >>"${STUB_EVENTS}"
 [[ "$*" =~ dest=([^[:space:]]+) ]]
-printf '%s' "${STUB_BUILD_MEM}" >"${BASH_REMATCH[1]}"
+if [[ "$*" == *agent_bus_lightning_build_disk_free* ]]; then
+    printf '1G' >"${BASH_REMATCH[1]}"
+else
+    printf '%s' "${STUB_BUILD_MEM}" >"${BASH_REMATCH[1]}"
+fi
+""",
+    # A filesystem with room to spare, so the free-disk check never decides here.
+    "df": r"""#!/usr/bin/env bash
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/root 1048576000 0 1048576000 0%% /\n'
 """,
 }
 
@@ -188,7 +197,11 @@ class BuildMemoryLimitTest(unittest.TestCase):
         res = self.run_legs(STUB_BUILD_MEM="24G")
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assert_placed_then_removed("24G")
-        adhoc = [line for line in self.event_lines() if line.startswith("ansible ")]
+        adhoc = [
+            line
+            for line in self.event_lines()
+            if line.startswith("ansible ") and "build_memory_max" in line
+        ]
         self.assertEqual(len(adhoc), 1)
         self.assertIn("agent_bus_lightning_build_memory_max", adhoc[0])
         self.assertIn('default("32G")', adhoc[0])

@@ -322,6 +322,13 @@ passwordless_sudo_for_unattended_deploys: false
 # free memory, or lower this value.
 # agent_bus_lightning_build_memory_max: 32G
 #
+# The free disk that build needs. flatpak's export and install refuse to leave a filesystem
+# under ostree's 3% floor (min-free-space-percent), which would fail the run after the whole
+# build, so deploy.bash stops first unless the build's filesystem has this much free above that
+# floor (and the user Flatpak installation's filesystem the floor plus 4G for the app). A whole
+# number and K, M or G; 40G by default.
+# agent_bus_lightning_build_disk_free: 40G
+#
 # Plan 00277 runs shellscripts/owner-lightning.bash from the team-admin checkout (another
 # repository on this machine) to give the owner a Lightning account for the fedora-desktop team.
 # It finds that checkout as the one directory one or two levels under this checkout's parent
