@@ -18,6 +18,9 @@ Type=oneshot
 # The restore is a translation of records into `tmux new-session` calls and returns as
 # soon as the sessions exist; the sessions themselves are NOT this unit's children.
 # Each is placed in its own scope by systemd-run, so this oneshot ending does not end them.
+# The restored sessions inherit this PATH, and ccy's launcher runs ccy-teams from ~/.local/bin
+# by name; a user manager started at boot has no ~/.local/bin on its own (fedora-desktop#635).
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
 ExecStart=%h/.local/bin/ccy-sessions restore
 
 [Install]
