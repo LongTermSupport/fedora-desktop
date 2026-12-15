@@ -156,7 +156,7 @@ class TestPrivateNameTermsMustBeVaulted(unittest.TestCase):
         failover = textwrap.dedent(
             """\
             ccy_failover_tokens:
-              shared: [meadowlark-pro]
+              shared: [meadowlark_pro]
               group: [ravenstone]
               reserve: [thistlecombe]
             ccy_failover_sessions:
@@ -167,7 +167,7 @@ class TestPrivateNameTermsMustBeVaulted(unittest.TestCase):
         stdin = _probe(self, TEAMS + failover)["stdin"]
         self.assertEqual(
             stdin["ccy_failover_tokens"],
-            {"shared": ["meadowlark-pro"], "group": ["ravenstone"], "reserve": ["thistlecombe"]},
+            {"shared": ["meadowlark_pro"], "group": ["ravenstone"], "reserve": ["thistlecombe"]},
         )
         self.assertEqual(stdin["ccy_failover_sessions"], [{"name": "ccy-tidewater", "in_group": True}])
 

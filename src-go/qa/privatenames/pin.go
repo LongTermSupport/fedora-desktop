@@ -136,6 +136,9 @@ func (a app) pin(rest []string, out, errOut *emit.Emitter) ExitCode {
 	if teams > 0 && len(names) == 0 {
 		return fail(errOut, fmt.Errorf("this machine has %d team(s), but none of their names is specific enough to block (at least %d characters, not only generic words); put the names to guard in private_name_terms, each item vault-encrypted", teams, MinSpecificLength))
 	}
+	if failover := failoverNames(in); failover > 0 && len(names) == 0 {
+		return fail(errOut, fmt.Errorf("this machine's ccy failover lists hold %d failover name(s), but none is specific enough to block (at least %d characters, not only generic words); put the names to guard in private_name_terms, each item vault-encrypted", failover, MinSpecificLength))
+	}
 	return a.writePinned(filepath.Join(strings.TrimSpace(common), PinnedName), names, out, errOut)
 }
 
@@ -159,6 +162,9 @@ func (a app) readPinInput() (pinInput, error) {
 			return pinInput{}, fmt.Errorf("the pin input names %q, an inventory variable pin does not read (it reads %s)", k, strings.Join(pinInputKeys, ", "))
 		}
 	}
+	if err := checkFailoverRoles(top["ccy_failover_tokens"]); err != nil {
+		return pinInput{}, err
+	}
 	var in pinInput
 	if err := json.Unmarshal(data, &in); err != nil {
 		return pinInput{}, fmt.Errorf("the pin input is not the inventory JSON pin reads: %s", decodeProblem(err))
@@ -171,6 +177,33 @@ var pinInputKeys = []string{
 	"agent_bus_element_teams", "agent_bus_lxc_members", "agent_bus_teams", "ccy_failover_sessions",
 	"ccy_failover_tokens", "private_name_terms", "served_teams", "teamchat_lxc_members",
 	"teamchat_site", "teamchat_teams",
+}
+
+// failoverRoles are ccy_failover_tokens' keys: a token listed under any other would go unpinned.
+var failoverRoles = []string{"shared", "group", "reserve"}
+
+// checkFailoverRoles refuses a role other than failoverRoles, never quoting it: a key may be a
+// name pasted in the wrong place. A value that is not a mapping is left to the decode's refusal.
+func checkFailoverRoles(raw json.RawMessage) error {
+	if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
+		return nil
+	}
+	var roles map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &roles); err != nil {
+		return fmt.Errorf("ccy_failover_tokens is not a mapping of roles to token lists: %s", decodeProblem(err))
+	}
+	for role := range roles {
+		if !slices.Contains(failoverRoles, role) {
+			return fmt.Errorf("ccy_failover_tokens names a role other than %s, so its tokens would not be pinned; fix the role's name in host_vars", strings.Join(failoverRoles, ", "))
+		}
+	}
+	return nil
+}
+
+// failoverNames is how many names the failover lists hold: every role's tokens and the sessions.
+func failoverNames(in pinInput) int {
+	t := in.CCYFailoverTokens
+	return len(t.Shared) + len(t.Group) + len(t.Reserve) + len(in.CCYFailoverSessions)
 }
 
 // decodeProblem says what is wrong with the input without quoting it.

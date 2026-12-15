@@ -146,7 +146,7 @@ func TestAServedByRouteIsPinned(t *testing.T) {
 func TestFailoverTokenAndSessionNamesArePinned(t *testing.T) {
 	fl := files{}
 	w := pinRig(`{
-  "ccy_failover_tokens": {"shared": ["meadowlark-pro"], "group": ["ravenstone", "dev"], "reserve": ["thistlecombe"]},
+  "ccy_failover_tokens": {"shared": ["meadowlark_pro"], "group": ["ravenstone", "dev"], "reserve": ["thistlecombe"]},
   "ccy_failover_sessions": [
     {"name": "ccy-tidewater", "in_group": true, "dir": "/srv/hollyhock-site", "running": true,
      "fresh_if_no_conversation": false, "args": ["--quarrystone"]},
@@ -155,7 +155,7 @@ func TestFailoverTokenAndSessionNamesArePinned(t *testing.T) {
 	if code := w.run("pin"); code != ExitOK {
 		t.Fatalf("exit %d: %s", code, w.text())
 	}
-	want := "ccy-tidewater,meadowlark-pro,ravenstone,thistlecombe,tidewater"
+	want := "ccy-tidewater,meadowlark_pro,ravenstone,thistlecombe,tidewater"
 	if got := pinnedBody(t, fl[pinnedFile]); strings.Join(got, ",") != want {
 		t.Fatalf("pinned names: %v, want %s", got, want)
 	}
@@ -170,10 +170,11 @@ func TestFailoverTokenAndSessionNamesArePinned(t *testing.T) {
 // A failover list of the wrong shape is refused by its field, never quoting the value.
 func TestAFailoverListOfTheWrongShapeIsRefused(t *testing.T) {
 	for name, in := range map[string]string{
-		"roles not a mapping":   `{"ccy_failover_tokens": ["meadowlark-pro"]}`,
+		"roles not a mapping":   `{"ccy_failover_tokens": ["meadowlark_pro"]}`,
 		"sessions not a list":   `{"ccy_failover_sessions": {"name": "ccy-tidewater"}}`,
 		"one role not a list":   `{"ccy_failover_tokens": {"group": "ravenstone"}}`,
 		"a session name number": `{"ccy_failover_sessions": [{"name": 7}]}`,
+		"an unknown role":       `{"ccy_failover_tokens": {"spare": ["ravenstone"]}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			fl := files{}
@@ -184,14 +185,33 @@ func TestAFailoverListOfTheWrongShapeIsRefused(t *testing.T) {
 			if _, ok := fl[pinnedFile]; ok {
 				t.Fatal("a pinned list was written from input of the wrong shape")
 			}
-			if !strings.Contains(w.text(), "where field ccy_failover_") {
-				t.Fatalf("the refusal does not name the failover field of the wrong type: %s", w.text())
+			if !strings.Contains(w.text(), "ccy_failover_") {
+				t.Fatalf("the refusal does not name the failover field that is wrong: %s", w.text())
+			}
+			if strings.Contains(w.text(), "inventory variable pin does not read") {
+				t.Fatalf("refused as an unknown variable, not for its shape: %s", w.text())
 			}
 			lower := strings.ToLower(w.text())
 			if strings.Contains(lower, "meadowlark") || strings.Contains(lower, "ravenstone") || strings.Contains(lower, "tidewater") {
 				t.Fatalf("a name was printed: %s", w.text())
 			}
 		})
+	}
+}
+
+// A host whose failover lists name things but none specific enough to block would get a list
+// that guards none of them: refused, never written, as for teams.
+func TestFailoverListsWithNothingPinnableAreRefused(t *testing.T) {
+	fl := files{}
+	w := pinRig(`{"ccy_failover_tokens": {"group": ["kite", "wren"]}, "ccy_failover_sessions": [{"name": "ccy-dev"}]}`, fl)
+	if code := w.run("pin"); code != ExitCannotRun {
+		t.Fatalf("exit %d, want %d: %s", code, ExitCannotRun, w.text())
+	}
+	if _, ok := fl[pinnedFile]; ok {
+		t.Fatal("a pinned list guarding none of the failover names was written")
+	}
+	if !strings.Contains(w.text(), "3 failover name(s)") || strings.Contains(strings.ToLower(w.text()), "wren") {
+		t.Fatalf("the refusal does not count the failover names, or prints one: %s", w.text())
 	}
 }
 
