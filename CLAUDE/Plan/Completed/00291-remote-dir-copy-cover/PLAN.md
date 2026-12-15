@@ -1,6 +1,6 @@
 # Plan 00291: remote dir copy cover
 
-**Status**: In Progress
+**Status**: Complete (2026-12-15)
 **Created**: 2026-12-15
 **Owner**: dev
 **Priority**: Medium
@@ -45,14 +45,17 @@ sweeps the repository, and fixes every instance it finds. The record is in `dbf/
 
 ### Phase 3: Review
 
-- [ ] 🔄 **Task 3.1**: Conformance review, DBF report, qa-reviewer
+- [x] ✅ **Task 3.1**: Conformance review (conforms; one recorded deviation), DBF report,
+  qa-reviewer (PASS; its run_once finding widened the rule: 2ad274bbc red, fe71865c6 green)
 
 ## Success Criteria
 
-- [ ] Every fixture case red on the old rule, and green on the new one
-- [ ] `qa-ansible.bash` passes over the repository with the widened rule
-- [ ] CI QA green on the merge to F44
+- [x] Every fixture case red on the old rule, and green on the new one (three red commits)
+- [x] `qa-ansible.bash` passes over the repository with the widened rule
+- [x] CI QA green on the merge to F44 (the landing merge's run)
 
 ## Delivery & Milestones
 
-- Not yet delivered
+- 4dea3ec77, 5cf659f0f, 2ad274bbc: the red fixtures
+- 54a229a59, 1511edbf4, fe71865c6: the widened rule
+- Owner decisions referred: two wider rules (`dbf/dbf-report-remote-dir-copy-cover.md`)

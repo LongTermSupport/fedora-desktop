@@ -307,4 +307,9 @@ The reviewer confirmed findings 1 and 3 resolved and finding 2 recorded as a dev
 **Later change to the work.** The project's `qa-reviewer` then found `run_once` missing from
 the gates, and `ignore_unreachable` from the hidden failures. Both are in the class, so the rule
 was widened again: red 2ad274bbc, green fe71865c6. The work changed, so the conformance reviewer
-was dispatched again on fe71865c6 to reproduce it. Its second verdict follows below.
+was dispatched again on fe71865c6 to reproduce it.
+
+**Second verdict as returned:** "no new findings. The work conforms apart from the deviation
+already on record." It reproduced red 3 (lines 367 and 380 unreported at the parent rule) and
+green (`go test` ok, `scripts/qa-ansible.bash` exit 0), and found the report's figures match the
+commits. Its earlier finding 2 stays recorded as not resolved.

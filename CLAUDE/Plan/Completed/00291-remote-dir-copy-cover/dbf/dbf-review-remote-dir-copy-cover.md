@@ -77,3 +77,16 @@ Commits 4dea3ec77..1511edbf4 are unchanged, so the reproduction stands. Not re-r
    an instance the search found, with section 4's "where its bounds sit" as basis.
 
 No new claim in the revision goes beyond what the commits show.
+
+## Second review (fe71865c6)
+
+- **Red 3, 2ad274bbc** (fixture against the unchanged rule): reproduced. `go test ./ansible/ -run
+  RemoteDirCopy` fails; got ends `... 348 361`, want ends `... 361 367 380`.
+- **Green, fe71865c6**: reproduced. `go test ./ansible/ ./cmd/qa-ansible/` ok;
+  `scripts/qa-ansible.bash` exits 0 (the pass line still does not name the rule, issue #659).
+- **Report against commits**: red 3 and green 3 figures, the added gates (`run_once`,
+  `ignore_unreachable`) in the Rule width and Scope decision lists, the sweep at fe71865c6, and the
+  "Later change to the work" note all match the commits. The widening is a reconciliation with the
+  qa-reviewer's finding and has its own red before green (clause 3.3 Part A).
+- **Findings**: none new. Earlier finding 2 (Scope decision ordering) stays recorded as not
+  resolved. Verdict: conforms apart from that recorded deviation.
