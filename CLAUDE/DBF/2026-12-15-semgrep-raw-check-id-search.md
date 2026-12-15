@@ -111,5 +111,11 @@ last dot-separated segment of `check_id` is the rule's own id under every invoca
 
 ## Saturation
 
-Technique 2 found no reader site that technique 1 had not already listed; the search is
-saturated at the seven Go sites above (six packages), all in `src-go/qa`.
+Technique 2 found no reader site that technique 1 had not already listed; the search stopped at
+the seven Go sites above (six packages), all in `src-go/qa`.
+
+**Correction, after the conformance review:** it was not saturated. Technique 1 matched
+`src-go/qa/internal/semgrepreport/report_test.go`, filed above as a fake for its line 9, but its
+line 14 reads `r.CheckID`, an eighth site, which the rule caught and this search did not. The
+search under-read test code. The separate independent search
+(`2026-12-15-semgrep-raw-check-id-search-independent.md`) is the one clause 3.1 relies on.

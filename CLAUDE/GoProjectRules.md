@@ -5761,6 +5761,15 @@ read through reflection, a `json.RawMessage` or a generic JSON walker, a key hel
 and a report read by a program in another language (no bash, Python or workflow step in this
 repository reads a semgrep report; every `scripts/qa-*.bash` naming semgrep runs a Go tool).
 
+**Toolchain gap** (Defence Before Fix clause 3.2): the class is "read anywhere", but the first
+three of those forms are undefended. A `go/analysis` rule sees one package's syntax and types;
+the key in those forms is data (a string reached through reflection, a walk of decoded values,
+or a variable), which no rule over the code can follow without flagging every generic JSON
+walk. No bespoke detector is practical for it. No such read exists today (searched at the
+fix: no reflection, raw-message walker or variable key reaches `check_id`; every
+`map[string]any` naming the key writes a fake's report). Leaving that part undefended is the
+owner's decision, referred in `CLAUDE/DBF/2026-12-15-semgrep-raw-check-id.md`.
+
 **How to fix a violation.** Decode the report with `semgrepreport.Decode` (or into
 `semgrepreport.Result`) and name the finding's rule with `r.Rule()`, the rule's own id whatever
 `--config` form found it. No rule id in this repository contains a dot, so the id is the last
@@ -5769,7 +5778,12 @@ dot-separated part of `check_id`; a rule id with a dot in it would be cut there.
 - Independent search before the rule (`CLAUDE/DBF/2026-12-15-semgrep-raw-check-id-search.md`:
   text search for every spelling of the field over every tracked file, and every semgrep
   invocation in any language followed to the reading of its report): 7 sites in 6 packages, all
-  in `src-go/qa`.
+  in `src-go/qa`; it missed the read in `semgrepreport/report_test.go`, which the rule caught. A
+  separate searcher on the pre-fix tree, without sight of the rule
+  (`CLAUDE/DBF/2026-12-15-semgrep-raw-check-id-search-independent.md`), found 5 raw reads and
+  `ghscopes`' own accessor, all caught.
+- Guard on `Result.Rule`'s one assumption: `TestNoSemgrepRuleIDInTheRepositoryHasADot`
+  (`semgrepreport/report_test.go`) decodes every `.semgrep/*.yml` and fails on a dotted rule id.
 - Red, fixture: `testdata/semgrepcheckid` (the shared result printed, through a pointer, a second
   decoder with a tag option and its read, a tagless `Check_ID` and its read, a field promoted from
   an embedded result, a map index by a literal and by a constant, a read inside the owner outside
