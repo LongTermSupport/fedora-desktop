@@ -50,11 +50,12 @@ it, and the build fails.
     the file and enter the directory. The rule evaluates octal modes, unquoted YAML integers and
     symbolic modes. A templated mode never counts.
   - **Gates.** Each of its gates (`when` items, `loop`, `with_*`, `delegate_to`, `check_mode`
-    other than false, a play's `hosts`), its own or inherited from a block or play, is one the
-    copy has too.
+    and `run_once` other than false, a play's `hosts`), its own or inherited from a block or
+    play, is one the copy has too.
   - **Tags.** Its tags, own and inherited, are exactly the copy's.
   - **Rescue.** It is not in a rescue the copy is not in.
-  - **Failure.** It has no `ignore_errors` (its own or a block's) and no `failed_when`.
+  - **Failure.** It has no `ignore_errors` or `ignore_unreachable` (its own or a block's) and
+    no `failed_when`.
 - **Excluded as hazard-free:**
   - A repair with extra conditions the copy also has: the two run together.
   - A repair in the copy's `always` section, which runs whether or not the copy fails.
@@ -75,6 +76,11 @@ it, and the build fails.
   repair, `failed_when: false`, and `ignore_errors` on the repair's block gave
   `got [… 309 322]` against `want [… 309 322 335 348 361]`.
 - **Green 2, 1511edbf4.** `go test ./ansible/ ./cmd/qa-ansible/` is ok.
+- **Red 3, 2ad274bbc** (from the qa-reviewer's finding). The cases `run_once: true` and
+  `ignore_unreachable: true` on the repair gave `got [… 348 361]` against
+  `want [… 348 361 367 380]`.
+- **Green 3, fe71865c6.** `go test ./ansible/ ./cmd/qa-ansible/` is ok, and
+  `scripts/qa-ansible.bash` over the repository exits 0.
 - **Through the entry point.** A throwaway git tree holds one playbook and `tasks/proof.yml`,
   which is a tree copy followed by a repair with `when: voices_fix | bool`. On that tree,
   `scripts/qa-ansible.bash --root <tree>` exits 1 and reports
@@ -140,6 +146,8 @@ gets a mode that others can read and enter, on every run that runs the copy."
   - a rescue;
   - a loop;
   - `check_mode`;
+  - `run_once`;
+  - `ignore_unreachable`;
   - `delegate_to`;
   - `ignore_errors` on the repair, and on its block;
   - `failed_when`.
@@ -193,7 +201,7 @@ gets a mode that others can read and enter, on every run that runs the copy."
   `vars/`, `environment/` and `roles/`. That is all first-party Ansible.
 - **Excluded.** `tests/fixtures/` (the fixtures) and `CLAUDE/Plan/Completed/` (plan records
   that Ansible never loads).
-- **Runs.** `scripts/qa-ansible.bash` exited 0 at 54a229a59 and again at 1511edbf4.
+- **Runs.** `scripts/qa-ansible.bash` exited 0 at 54a229a59, at 1511edbf4 and at fe71865c6.
 - **Count.** 0 instances. Both tree copies in the repository are covered by a repair that meets
   every condition.
 
@@ -293,5 +301,10 @@ sound; one finding concerns the work and two concern the report.
    from reconciling the rule against the forms the search checked. *About the report.* Resolved
    in this revision: the attribution and its clause quote are corrected.
 
-The reviewer is re-dispatched to confirm the record findings on this revision; the commits it
-reproduced are unchanged.
+The reviewer confirmed findings 1 and 3 resolved and finding 2 recorded as a deviation
+(06dccf528).
+
+**Later change to the work.** The project's `qa-reviewer` then found `run_once` missing from
+the gates, and `ignore_unreachable` from the hidden failures. Both are in the class, so the rule
+was widened again: red 2ad274bbc, green fe71865c6. The work changed, so the conformance reviewer
+was dispatched again on fe71865c6 to reproduce it. Its second verdict follows below.
