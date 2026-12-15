@@ -464,6 +464,7 @@
         fail_msg: >-
           journald_system_max_use must be a whole number with an optional K, M, G or T
           (got {{ journald_system_max_use | default('500M') }}); see localhost.yml.dist.
+      tags: journald
 
     - name: Create the journald drop-in directory
       ansible.builtin.file:
@@ -472,6 +473,7 @@
         owner: root
         group: root
         mode: "0755"
+      tags: journald
 
     - name: Cap the journal's size
       ansible.builtin.copy:
@@ -485,6 +487,7 @@
         group: root
         mode: "0644"
       notify: Restart journald so the cap applies now
+      tags: journald
 
     # Plan 00231: run bare, the script hands itself to sudo by its installed path. This lets
     # the desktop user, and only that user, through without a password, for the argument
@@ -1001,3 +1004,4 @@
       ansible.builtin.systemd_service:
         name: systemd-journald
         state: restarted
+      tags: journald
