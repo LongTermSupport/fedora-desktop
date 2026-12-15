@@ -11,56 +11,101 @@ rules:
   # RIGHT: st.f_bavail * st.f_frsize, after refusing f_frsize <= 0; or shutil.disk_usage(path),
   #        which reports bytes.
   #
-  # Matched: a product (either side), a true or floor quotient (the count on the left) or a left
-  # shift of an f_blocks, f_bfree or f_bavail, read directly or through a name the same scope
-  # assigned it to, whose other side carries no f_frsize. Not matched: a side that already
-  # carries f_frsize (or a name assigned one), a ratio of two counts, and an integer literal
+  # Matched: a product (either side), a true or floor quotient (the count on the left), a left
+  # shift, and their augmented assignments (*=, /=, //=, <<=), of an f_blocks, f_bfree or
+  # f_bavail read by name, by getattr, or by index of a statvfs result (2, 3, 4), directly or
+  # through a name the same scope assigned it to, whose other side carries no f_frsize. Not
+  # matched: a side that already carries f_frsize (by name, getattr, index 1, or a name the
+  # scope assigned one), a ratio of two counts, and a product or quotient by an integer literal
   # below 512 (a percentage, a halving: every fragment size is a power of two from 512, so such
   # a literal cannot stand for one).
+  #
+  # Not seen: a count or size carried across functions, into an attribute or a container, or
+  # through more than one name.
   #
   # Blocking, with no allowlist (scripts/qa-statvfs-size.bash). Never add an exclude to clear a
   # finding.
   - id: statvfs-block-size
     languages: [python]
     patterns:
-      # $C holds a block count: read directly, or a name the scope assigned one to.
+      # $C holds a block count: read by its name, by getattr, or by its index in a statvfs result
+      # (2 f_blocks, 3 f_bfree, 4 f_bavail), directly or through a name the scope assigned one to.
       - pattern-either:
           - patterns:
-              - pattern-either:
+              - pattern-either: &ops
                   - pattern: $C * $Y
                   - pattern: $Y * $C
                   - pattern: $C / $Y
                   - pattern: $C // $Y
                   - pattern: $C << $Y
+                  - pattern: $C *= $Y
+                  - pattern: $C /= $Y
+                  - pattern: $C //= $Y
+                  - pattern: $C <<= $Y
               - metavariable-pattern:
                   metavariable: $C
                   pattern-either:
                     - pattern: $S.f_bavail
                     - pattern: $S.f_bfree
                     - pattern: $S.f_blocks
+                    - pattern: getattr($S, "f_bavail")
+                    - pattern: getattr($S, "f_bfree")
+                    - pattern: getattr($S, "f_blocks")
+                    - pattern: os.statvfs(...)[2]
+                    - pattern: os.statvfs(...)[3]
+                    - pattern: os.statvfs(...)[4]
           - patterns:
               - pattern-inside: |
-                  $C = <... $S.$F ...>
+                  $S = os.statvfs(...)
                   ...
+              - pattern-either: *ops
+              - metavariable-pattern:
+                  metavariable: $C
+                  pattern-either:
+                    - pattern: $S[2]
+                    - pattern: $S[3]
+                    - pattern: $S[4]
+              # The other side is the fragment size or another count, by index.
+              - pattern-not: $C * $S[1]
+              - pattern-not: $S[1] * $C
+              - pattern-not: $C / $S[$J]
+              - pattern-not: $C // $S[$J]
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $C = <... $S.$F ...>
+                      ...
+                  - pattern-inside: |
+                      $C = <... getattr($S, "$F") ...>
+                      ...
               - metavariable-regex:
                   metavariable: $F
                   regex: '^f_(?:bavail|bfree|blocks)$'
-              - pattern-either:
-                  - pattern: $C * $Y
-                  - pattern: $Y * $C
-                  - pattern: $C / $Y
-                  - pattern: $C // $Y
-                  - pattern: $C << $Y
+              - pattern-either: *ops
+          - patterns:
+              - pattern-inside: |
+                  $S = os.statvfs(...)
+                  ...
+                  $C = <... $S[$I] ...>
+                  ...
+              - metavariable-regex:
+                  metavariable: $I
+                  regex: '^[234]$'
+              - pattern-either: *ops
       # A product or quotient by a literal below 512 scales a count (a percentage, a halving): it
       # cannot stand for a fragment size. A shift by any amount is a size.
       - pattern-either:
           - pattern: $C << $Y
+          - pattern: $C <<= $Y
           - patterns:
               - pattern-either:
                   - pattern: $C * $Y
                   - pattern: $Y * $C
                   - pattern: $C / $Y
                   - pattern: $C // $Y
+                  - pattern: $C *= $Y
+                  - pattern: $C /= $Y
+                  - pattern: $C //= $Y
               - metavariable-regex:
                   metavariable: $Y
                   regex: '^(?!(?:\d{1,2}|[1-4]\d\d|50\d|51[01])$)'
@@ -73,10 +118,12 @@ rules:
       - metavariable-regex:
           metavariable: $Y
           regex: '^(?![\s\S]*\bf_(?:frsize|blocks|bfree|bavail)\b)'
+      # The other side is a name the scope assigned the fragment size. $Y is the operand itself
+      # (unified with the match), so only that use is excluded, never a wrong line after the
+      # assignment.
       - pattern-not-inside: |
-          $SIZE = <... $T.f_frsize ...>
+          $Y = <... $T.f_frsize ...>
           ...
-          <... $SIZE ...>
     paths:
       exclude:
         # This rule file and its fixture.

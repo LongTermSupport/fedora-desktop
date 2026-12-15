@@ -1348,14 +1348,17 @@ languages it can occur in (Plan 00290). No Python instance existed when the rule
 `shutil.disk_usage(path)`, which reports bytes. Read `f_bsize` only to size an I/O buffer.
 **Never** add an exclude to clear a finding.
 
-**What it sees.** A product (either side), a true or floor quotient (the count on the left) or a
-left shift of a count read directly (`st.f_bavail`, `os.statvfs(p).f_bfree`) or through a name the
-same scope assigned it to. Not matched: a side that carries `f_frsize` (or a name assigned one), a
-ratio of two counts, and a product or quotient by an integer literal below 512 (a percentage, a
+**What it sees.** A product (either side), a true or floor quotient (the count on the left), a
+left shift and their augmented assignments (`*=`, `/=`, `//=`, `<<=`) of a count read by name
+(`st.f_bavail`, `os.statvfs(p).f_bfree`), by `getattr(st, "f_bavail")` or by index of a statvfs
+result (`st[4]`, `os.statvfs(p)[2]`), directly or through a name the same scope assigned it to.
+Not matched: a side that carries `f_frsize` (by name, `getattr`, index 1, or a name assigned one),
+a ratio of two counts, and a product or quotient by an integer literal below 512 (a percentage, a
 halving), which cannot stand for a fragment size.
 
 **What it does not see.** A count or a size carried across functions, into an attribute or a
-container, or through more than one name.
+container, or through more than one name; the Go rule `project_statfs_block_size` has the same limit across functions and fields. Following
+values that far is the one wider rule Plan 00290 referred to the owner.
 
 ### temp-not-exclusive
 

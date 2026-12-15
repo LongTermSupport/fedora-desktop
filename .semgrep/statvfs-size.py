@@ -27,6 +27,63 @@ def wrong(path):
     return free, total, kib, decimal, as_bytes, shifted, held
 
 
+def other_spellings(path):
+    st = os.statvfs(path)
+    free = st.f_bavail
+    # ruleid: statvfs-block-size
+    free *= st.f_bsize
+    total = st.f_blocks
+    # ruleid: statvfs-block-size
+    total <<= 12
+    # ruleid: statvfs-block-size
+    named = getattr(st, "f_bavail") * st.f_bsize
+    # ruleid: statvfs-block-size
+    indexed = st[4] * st[0]
+    # ruleid: statvfs-block-size
+    direct = os.statvfs(path)[2] * 4096
+    return free, total, named, indexed, direct
+
+
+def held_spellings(path):
+    st = os.statvfs(path)
+    by_index = st[4]
+    by_getattr = getattr(st, "f_bfree")
+    # ruleid: statvfs-block-size
+    one = by_index * st.f_bsize
+    # ruleid: statvfs-block-size
+    two = by_getattr * 4096
+    # ok: statvfs-block-size
+    three = by_index * st.f_frsize
+    return one, two, three
+
+
+def right_spellings(path):
+    st = os.statvfs(path)
+    free = st.f_bavail
+    # ok: statvfs-block-size
+    free *= st.f_frsize
+    # ok: statvfs-block-size
+    named = getattr(st, "f_bavail") * getattr(st, "f_frsize")
+    # ok: statvfs-block-size
+    indexed = st[4] * st[1]
+    # ok: statvfs-block-size
+    share = st[4] / st[2]
+    sizes = [512, 4096]
+    # ok: statvfs-block-size
+    unrelated = sizes[1] * 4096
+    return free, named, indexed, share, unrelated
+
+
+def between(path):
+    st = os.statvfs(path)
+    size = st.f_frsize
+    # ruleid: statvfs-block-size
+    wrong = st.f_bfree * st.f_bsize
+    # ok: statvfs-block-size
+    right = st.f_bavail * size
+    return wrong, right
+
+
 def sized_by(st, block_size):
     # ruleid: statvfs-block-size
     return st.f_bavail * block_size
