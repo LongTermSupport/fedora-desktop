@@ -32,6 +32,7 @@ T_ONE_TIMER="Assert No Old ccy Token Failover Timer Runs Beside the New One"
 T_SPAN="Validate the ccy Token Failover Cadence as a systemd Time Span"
 T_INPUTS_TOGETHER="Assert the ccy Failover Inputs Are Declared Together"
 T_RENDER="Render the ccy Failover Inputs From host_vars"
+T_RENDER_FAILED="Fail With the ccy Failover Input Helper's Reason"
 T_WRITE_LISTS="Write the ccy Session Token Lists"
 T_WRITE_DECL="Write the ccy Session Declarations"
 INPUTS_GATE="when: ccy_failover_sessions is defined"
@@ -169,28 +170,46 @@ inputs_are_declared_together() { # a token list with no sessions, or sessions wi
         grep -q 'ccy_failover_sessions is defined' <<<"$b"
 }
 
-inputs_are_rendered_by_the_helper() { # the private names travel in the environment, never in argv
-    local b
-    b="$(block "${1:-$PLAY}" "$T_RENDER")"
+# The private names reach the helper on stdin, which travels in the module's arguments. Neither
+# argv nor `environment:` may carry them: Ansible puts a module's environment on the /bin/sh line
+# it runs, which `ps` shows. no_log keeps the registered output (every name) out of -v; the next
+# task fails with the helper's own reason, which names only the item that is wrong.
+inputs_are_rendered_by_the_helper() {
+    local f="${1:-$PLAY}" b
+    b="$(block "$f" "$T_RENDER")"
     grep -q -- '- helpers.ccy_failover_inputs.cli' <<<"$b" &&
-        grep -q 'CCY_FAILOVER_INPUT: ' <<<"$b" &&
+        grep -q 'stdin: "{{ .*ccy_failover_tokens.*ccy_failover_sessions.* | to_json }}"' <<<"$b" &&
+        ! grep -q -E 'environment:|CCY_FAILOVER_INPUT' <<<"$b" &&
+        ! grep -q -E 'ccy_failover_(tokens|sessions)' <<<"$(awk '/argv:/ { on = 1 } /chdir:/ { on = 0 } on' <<<"$b")" &&
         grep -q 'chdir: "{{ root_dir }}"' <<<"$b" &&
+        grep -q 'no_log: true' <<<"$b" &&
         grep -q 'check_mode: false' <<<"$b" &&
-        grep -q 'changed_when: false' <<<"$b" &&
-        ! grep -q -E 'ccy_failover_(tokens|sessions)' <<<"$(awk '/argv:/ { on = 1 } /chdir:/ { on = 0 } on' <<<"$b")"
+        grep -q 'changed_when: false' <<<"$b"
 }
 
-inputs_are_written_private() { # 0600, owned by the user, from the helper's output
+render_failure_stops_the_play() { # no_log hides a failure's reason, so rc is checked by a task that prints stderr
+    local f="${1:-$PLAY}" r fail_line
+    r="$(block "$f" "$T_RENDER")"
+    fail_line="$(line_of "$f" "$T_RENDER_FAILED")"
+    grep -q 'failed_when: false  # FAIL-FAST-OK:' <<<"$r" &&
+        grep -q 'ansible.builtin.fail' <<<"$(block "$f" "$T_RENDER_FAILED")" &&
+        grep -q 'ccy_failover_inputs_rendered.rc != 0' <<<"$(block "$f" "$T_RENDER_FAILED")" &&
+        grep -q 'ccy_failover_inputs_rendered.stderr' <<<"$(block "$f" "$T_RENDER_FAILED")" &&
+        [[ -n "$fail_line" && "$fail_line" -gt "$(line_of "$f" "$T_RENDER")" && "$fail_line" -lt "$(line_of "$f" "$T_WRITE_LISTS")" ]]
+}
+
+inputs_are_written_private() { # 0600, owned by the user, from the helper's output, never shown as a diff
     local f="${1:-$PLAY}" task out=""
     for task in "$T_WRITE_LISTS" "$T_WRITE_DECL"; do
         local b
         b="$(block "$f" "$task")"
         grep -q 'mode: "0600"' <<<"$b" &&
             grep -q 'owner: "{{ user_login }}"' <<<"$b" &&
+            grep -q 'diff: false' <<<"$b" &&
             grep -q 'ccy_failover_inputs_rendered.stdout | from_json' <<<"$b" || out="$out [$task]"
     done
     [[ -z "$out" ]] || {
-        echo "not written 0600 by the user from the helper's output:$out"
+        echo "not written 0600 by the user from the helper's output, with no diff:$out"
         return 1
     }
 }
@@ -220,10 +239,15 @@ no_other_writer_is_claimed() { # this play is the laptop's one writer of the two
     ! grep -q "the estate's sessions play writes" "$PLAY"
 }
 
-example_names_no_real_value() { # the example in the .dist file is placeholders only
-    local dist="$ROOT/environment/localhost/host_vars/localhost.yml.dist"
-    grep -q '^# ccy_failover_tokens:' "$dist" &&
-        grep -q '^# ccy_failover_sessions:' "$dist"
+example_names_no_real_value() { # the .dist example declares both, commented, with placeholders for every name
+    local dist="${1:-$ROOT/environment/localhost/host_vars/localhost.yml.dist}" example stripped
+    example="$(awk '/^# ccy_failover_tokens:/ { on = 1 } on && !/^#/ { exit } on' "$dist")"
+    stripped="$(awk '{ gsub(/<[a-z]*>/, ""); print }' <<<"$example")"
+    grep -q '^# ccy_failover_sessions:' <<<"$example" &&
+        ! grep -q -E '\[[^]]*[A-Za-z0-9][^]]*\]' <<<"$stripped" &&
+        grep -q -E '^#  +- name: ccy-$' <<<"$stripped" &&
+        ! grep -E 'name: ' <<<"$stripped" | grep -q -v -E 'name: ccy-$' &&
+        grep -q -E '^#  +dir: /path/to/' <<<"$stripped"
 }
 
 class_row_is_machine() {
@@ -250,13 +274,20 @@ check "the retirement is proved not-found" retire_is_proved_not_found
 check "the command is declared MACHINE in the class table" class_row_is_machine
 check "the two failover inputs are declared together or not at all" inputs_are_declared_together
 check "that rule is held: it fails with the assert removed" fails_on_mutant inputs_are_declared_together "$(without_task "$PLAY" "$T_INPUTS_TOGETHER")"
-check "the inputs are rendered by the tested helper, the names in its environment, never in argv" inputs_are_rendered_by_the_helper
-check "both input files are written 0600, owned by the user, from the helper's output" inputs_are_written_private
+check "the inputs are rendered by the tested helper, the names on its stdin, never in argv or its environment" inputs_are_rendered_by_the_helper
+check "that rule is held: it fails with no_log removed" fails_on_mutant inputs_are_rendered_by_the_helper "$(without_line "$PLAY" "no_log: true")"
+check "a render failure stops the play with the helper's reason" render_failure_stops_the_play
+check "that rule is held: it fails with the fail task removed" fails_on_mutant render_failure_stops_the_play "$(without_task "$PLAY" "$T_RENDER_FAILED")"
+check "both input files are written 0600, owned by the user, from the helper's output, with no diff" inputs_are_written_private
+check "that rule is held: it fails with the mode removed" fails_on_mutant inputs_are_written_private "$(without_line "$PLAY" 'mode: "0600"')"
 check "the inputs are written wherever declared, whether or not the failover timer runs" inputs_are_gated_on_their_var_only
 check "that gate is held: it fails with the gate removed" fails_on_mutant inputs_are_gated_on_their_var_only "$(without_line "$PLAY" "$INPUTS_GATE")"
 check "the files are written only after the helper has rendered them" inputs_are_written_after_rendering
 check "the play claims no other writer of the two files" no_other_writer_is_claimed
-check "the host_vars example declares both inputs, commented out" example_names_no_real_value
+check "the host_vars example declares both inputs, commented, with placeholders for every name" example_names_no_real_value
+REAL_NAME_DIST="$WORK/real-name.dist"
+awk '{ sub(/group: \[<token>, <token>\]/, "group: [sometoken, <token>]"); print }' "$ROOT/environment/localhost/host_vars/localhost.yml.dist" >"$REAL_NAME_DIST"
+check "that rule is held: it fails on an example naming a real-looking token" fails_on_mutant example_names_no_real_value "$REAL_NAME_DIST"
 
 echo ""
 printf 'passed: %s   failed: %s\n' "$PASS" "$FAIL"

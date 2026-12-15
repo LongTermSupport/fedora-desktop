@@ -92,8 +92,10 @@ the item's state moves there.
   `play-claude-yolo.yml` renders both through the tested helper `helpers/ccy_failover_inputs`
   from the private host_vars `ccy_failover_tokens` and `ccy_failover_sessions` (an example
   with placeholders is in `localhost.yml.dist`) and writes them 0600. The helper refuses
-  anything ccy's reader would refuse, and any listed token the host's pool does not hold. The
-  owner's order:
+  anything ccy's reader would refuse, and any listed token the host's pool does not hold. It
+  checks only that a token file exists: an expired token passes here, and ccy finds it unusable
+  at run time. The names reach the helper on stdin, never on a command line or in the play's
+  output. The owner's order:
 
   - a seat outside the group: the shared token, then the group's tokens;
   - a group seat: the group's tokens only;

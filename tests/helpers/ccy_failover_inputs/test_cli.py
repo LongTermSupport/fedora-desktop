@@ -34,12 +34,11 @@ CONFIG = {
 }
 
 
-def _run(pool: pathlib.Path, env_value: str | None) -> tuple[int, dict | None, str]:
-    env = {} if env_value is None else {cli.INPUT_VARIABLE: env_value}
+def _run(pool: pathlib.Path, stdin_text: str) -> tuple[int, dict | None, str]:
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
-            code = cli.main(["--pool-dir", str(pool)], env)
+            code = cli.main(["--pool-dir", str(pool)], io.StringIO(stdin_text))
         except SystemExit as exc:
             code = exc.code
     return (
@@ -75,15 +74,22 @@ class TestMain(unittest.TestCase):
         self.assertEqual((code, payload), (2, None))
         self.assertIn("grpa", err)
 
-    def test_no_input_exits_2_naming_the_variable(self):
-        code, payload, err = _run(self.pool, None)
+    def test_empty_input_exits_2_saying_stdin_was_empty(self):
+        code, payload, err = _run(self.pool, "")
         self.assertEqual((code, payload), (2, None))
-        self.assertIn(cli.INPUT_VARIABLE, err)
+        self.assertIn("stdin", err)
 
     def test_input_that_is_not_json_exits_2(self):
         code, payload, err = _run(self.pool, "{not json")
         self.assertEqual((code, payload), (2, None))
-        self.assertIn(cli.INPUT_VARIABLE, err)
+        self.assertIn("not JSON", err)
+
+    def test_a_refusal_names_no_other_input(self):
+        """The play prints the helper's stderr on failure, so it names only what is wrong."""
+        (self.pool / "grpa.2027-02-01.token").unlink()
+        _, _, err = _run(self.pool, json.dumps(CONFIG))
+        self.assertNotIn("shared1", err)
+        self.assertNotIn("ccy-a", err)
 
     def test_input_that_is_not_an_object_exits_2(self):
         code, payload, _ = _run(self.pool, "[]")

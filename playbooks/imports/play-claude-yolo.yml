@@ -971,7 +971,10 @@
           failover's lists need both. See the example in localhost.yml.dist.
         quiet: true
 
-    # The private names go to the helper in its environment, never on its command line.
+    # The private names go to the helper on stdin, which travels in the module's arguments.
+    # Never argv, and never `environment:`: Ansible puts a module's environment on the
+    # /bin/sh line it runs, where `ps` shows it. no_log keeps the output (every name) out of
+    # -v, so the next task prints the helper's reason, which names only the item that is wrong.
     - name: Render the ccy Failover Inputs From host_vars
       ansible.builtin.command:
         argv:
@@ -981,12 +984,20 @@
           - --pool-dir
           - "/home/{{ user_login }}/.claude-tokens/ccy/tokens"
         chdir: "{{ root_dir }}"
-      environment:
-        CCY_FAILOVER_INPUT: "{{ {'tokens': ccy_failover_tokens, 'sessions': ccy_failover_sessions} | to_json }}"
+        stdin: "{{ {'tokens': ccy_failover_tokens, 'sessions': ccy_failover_sessions} | to_json }}"
       register: ccy_failover_inputs_rendered
+      failed_when: false  # FAIL-FAST-OK: no_log hides the reason; rc is checked by the next task
       changed_when: false
       check_mode: false
+      no_log: true
       when: ccy_failover_sessions is defined
+
+    - name: Fail With the ccy Failover Input Helper's Reason
+      ansible.builtin.fail:
+        msg: "The ccy failover inputs were refused: {{ ccy_failover_inputs_rendered.stderr | trim }}"
+      when:
+        - ccy_failover_sessions is defined
+        - ccy_failover_inputs_rendered.rc != 0
 
     - name: Create the ccy State Directory for the Failover Inputs
       ansible.builtin.file:
@@ -1004,6 +1015,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0600"
+      diff: false
       when: ccy_failover_sessions is defined
 
     - name: Write the ccy Session Declarations
@@ -1013,6 +1025,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0600"
+      diff: false
       when: ccy_failover_sessions is defined
 
     - name: Probe the Old ccy Token Failover Units
