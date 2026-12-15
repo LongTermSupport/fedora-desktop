@@ -225,6 +225,55 @@ func TestNoCommentCountsTheChecks(t *testing.T) {
 	}
 }
 
+// gateRow is the qa-ansible row of CLAUDE/QA.md's gate table.
+var gateRow = regexp.MustCompile("(?m)^\\| `qa-ansible\\.bash` .*$")
+
+// TestTheQADocNamesEveryCheckTheScanCanReport holds the gate's row in CLAUDE/QA.md, the list a
+// reader goes to for what the gate checks, to name every check by the ID it reports under.
+func TestTheQADocNamesEveryCheckTheScanCanReport(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join("..", "..", "..", "CLAUDE", "QA.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := gateRow.FindString(string(doc))
+	if row == "" {
+		t.Fatal("CLAUDE/QA.md has no qa-ansible.bash gate row")
+	}
+	for _, id := range sourceCheckIDs(t) {
+		if !namesCheck(row, id) {
+			t.Errorf("CLAUDE/QA.md's qa-ansible.bash row does not name %q", id)
+		}
+	}
+}
+
+// TestNoGateDocListsSomeOfTheChecks holds the command's source and the wrapper, the other places
+// that describe the gate, to name every check or none (pointing at --help), never a part list,
+// and never to count them.
+func TestNoGateDocListsSomeOfTheChecks(t *testing.T) {
+	ids := sourceCheckIDs(t)
+	for _, path := range []string{
+		filepath.Join("..", "cmd", "qa-ansible", "main.go"),
+		filepath.Join("..", "..", "..", "scripts", "qa-ansible.bash"),
+	} {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var named []string
+		for _, id := range ids {
+			if namesCheck(string(text), id) {
+				named = append(named, id)
+			}
+		}
+		if len(named) > 0 && len(named) < len(ids) {
+			t.Errorf("%s names %d of the %d checks (%s); name none and point at qa-ansible --help", path, len(named), len(ids), strings.Join(named, ", "))
+		}
+		if m := countedList.FindString(string(text)); m != "" {
+			t.Errorf("%s counts the checks (%q); point at qa-ansible --help instead", path, m)
+		}
+	}
+}
+
 // TestEachFailureInTheReportNamesItsOwnCheck runs every check over one tree and holds each
 // failure of the machine report to start with the check its stdout line names: a play-UX
 // finding's rule, any other finding's label.
