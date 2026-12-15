@@ -1,0 +1,59 @@
+# Plan 00290: statfs block size
+
+**Status**: In Progress
+**Created**: 2026-12-15
+**Owner**: dev
+**Priority**: Medium
+**Issue**: #657
+
+## Overview
+
+statfs counts a filesystem's blocks (`f_blocks`, `f_bfree`, `f_bavail`) in units of the
+fragment size `f_frsize`; `f_bsize` is only the preferred I/O size. The speech-to-text recorder's
+free-space check (`freeKB` in `src-go/internal/wsi/app.go`) multiplies `Bavail` by `Bsize`, so on
+a filesystem where the two differ it misjudges the room left for a recording. The other statfs
+readers in `src-go` use `Frsize` (`internal/diskspace`, `internal/vmtest/prune.go`).
+
+The defect is fixed as a class (Defence Before Fix): a project rule in `src-go/qa/rules` that
+refuses a statfs block count sized by anything but the fragment size, proven red, swept over the
+repository, then the fix of every instance, `freeKB` last.
+
+## Goals
+
+- A blocking project rule for the class, catalogued in `CLAUDE/GoProjectRules.md`, proven red on
+  a fixture and on `freeKB`.
+- Every instance an independent search or the rule finds, in every language, fixed.
+- `freeKB` reading through `internal/diskspace`, with a test that reproduces the defect.
+
+## Non-Goals
+
+- Changing what the recorder does with the free space it measures.
+
+## Tasks
+
+### Phase 1: Defence
+
+- [ ] 🔄 **Task 1.1**: Independent search before the rule (`dbf/search-statfs-block-size.md`)
+- [ ] ⬜ **Task 1.2**: The rule and its fixtures, committed red
+- [ ] ⬜ **Task 1.3**: Scope decision against the search; widen where it missed
+
+### Phase 2: Sweep and fix
+
+- [ ] ⬜ **Task 2.1**: Sweep every language the class can occur in, fix every instance
+- [ ] ⬜ **Task 2.2**: Rule green and blocking through `scripts/qa-go-qa.bash`
+- [ ] ⬜ **Task 2.3**: `freeKB` fixed with a reproducing test
+
+### Phase 3: Review
+
+- [ ] ⬜ **Task 3.1**: DBF conformance review and report (`dbf/`)
+- [ ] ⬜ **Task 3.2**: qa-reviewer pass, land on F44
+
+## Success Criteria
+
+- [ ] The rule fails the Go gate on the originating code and passes on the fixed tree
+- [ ] No in-class instance left in the repository
+- [ ] Conformance review returns no unresolved finding about the work
+
+## Delivery & Milestones
+
+- <!-- delivery commit hashes -->
