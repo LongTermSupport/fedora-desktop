@@ -51,7 +51,9 @@ rc=0
 if [ "$rc" -eq 0 ]; then
     echo "qa-ccy-version-bump: the ccy and container versions move with every ccy change"
 elif [ "$rc" -eq 1 ]; then
-    echo "✗ qa-ccy-version-bump: $base..${2:-work tree} changes ccy without the version bump (above)" >&2
+    # The hook's private-name scan refuses with the same exit as the version gates; its own lines
+    # above name the gate (issue #644).
+    echo "✗ qa-ccy-version-bump: the pre-commit hook refuses $base..${2:-work tree} (its reason is above)" >&2
 else
     echo "ERROR: qa-ccy-version-bump: the hook could not judge the change (exit $rc)" >&2
     exit 2
