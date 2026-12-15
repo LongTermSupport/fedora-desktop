@@ -263,6 +263,30 @@ check "[release] the tarball's launcher carries the pinned version" "$RELEASE_VE
     "$(grep -m1 '^CCY_VERSION=' "$RELEASE_TREE/files/var/local/claude-yolo/claude-yolo" | cut -d'"' -f2)"
 check "[release] the tarball's source-commit is the pinned commit" "$(pin_value ccy_source_commit)" \
     "$(cat "$RELEASE_TREE/files/var/local/claude-yolo/source-commit")"
+
+# cc's deny rules live in the release, which this checkout holds no copy of: the guard test of the
+# Matrix client list (CLAUDE/QA.md, matrix-client-guard-uncovered) reads them from the unpacked
+# tree it is given, and skips where it is given none, so this is the run that judges them.
+echo ""
+echo "=== [release] cc's deny rules cover every Matrix client ==="
+deny_guard() { # deny_guard <unpacked release tree>: the guard test's whole output
+    CCY_RELEASE_TREE="$1" go -C "$REPO_ROOT/src-go" test ./internal/matrixclientguards \
+        -run '^TestTheDenyRulesCoverEveryClient$' -v -count=1 2>&1
+}
+guard_out="$(deny_guard "$RELEASE_TREE")"
+check "[release] the deny-coverage guard ran on the release's file and passed" yes \
+    "$(says '--- PASS: TestTheDenyRulesCoverEveryClient' "$guard_out")"
+check "[release] the guard was not skipped" no "$(says '--- SKIP' "$guard_out")"
+# The same guard on a copy of the release's file with one rule removed must fail.
+MUTANT_TREE="$SCRATCH/mutant-release-tree"
+mkdir -p "$MUTANT_TREE/files/var/local/claude-code"
+awk '/"Read\(~\// && !done { done = 1; next } { print }' \
+    "$RELEASE_TREE/files/var/local/claude-code/cc-teams-settings.json" \
+    >"$MUTANT_TREE/files/var/local/claude-code/cc-teams-settings.json"
+guard_mutant_out="$(deny_guard "$MUTANT_TREE")"
+check "[release] the guard fails on a release file with a deny rule removed" yes \
+    "$(says '--- FAIL: TestTheDenyRulesCoverEveryClient' "$guard_mutant_out")"
+check "[release] ...and names the rule it is missing" yes "$(says 'matrix-client-guard-uncovered' "$guard_mutant_out")"
 # Every command the plays install from the release is pinned for both architectures.
 mapfile -t release_commands < <(cd "$REPO_ROOT" && {
     awk '$1 == "ccy_command_name:" && $2 !~ /[{]/ { print $2 }' playbooks/imports/play-claude-yolo.yml

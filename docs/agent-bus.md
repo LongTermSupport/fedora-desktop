@@ -1217,7 +1217,7 @@ These are known and documented rather than engineered around:
   ever narrowed.
 - A `cc --teams` session's deny rules also keep the host seat in its lane: it deploys and
   triages, and does not run tests, builds, lint or QA (`go test`, `make`, `scripts/qa-*.bash`,
-  `ansible-playbook` and the rest of `files/var/local/claude-code/cc-teams-settings.json`).
+  `ansible-playbook` and the rest of the ccy release's `cc-teams-settings.json`).
   Those belong in a container seat; `meta-deploy.bash` is how a host seat deploys. The rules
   match the command text only, so they guide rather than contain.
 - Sibling seats in one checkout share their tokens: every seat's bundle is the same user's,

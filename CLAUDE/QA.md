@@ -108,8 +108,9 @@ everything). See
 **NEVER use the individual gate scripts directly** (`qa-bash.bash`, `qa-python.bash`, `qa-patterns.bash`) — use `qa-changed.bash` or `qa-all.bash`.
 
 **A host seat cannot run the heavy QA.** A host `cc --teams` session (on agent-bus or teamchat)
-starts with the deny rules of `files/var/local/claude-code/cc-teams-settings.json`: `go test`,
-`go build`, `go vet`, `golangci-lint`, `make`, `pytest`, `npm test`, `semgrep`, `podman build`,
+starts with the deny rules of the pinned ccy release's `cc-teams-settings.json` (installed at
+`/var/local/claude-code/cc-teams-settings.json`; this checkout holds no copy): `go test`,
+`go build`, `go vet`, `golangci-lint`, `make`, `pytest`, `npm test`, `semgrep`,
 `ansible-playbook`, and the QA scripts that run tests or builds: `qa-all.bash`,
 `qa-changed.bash`, `qa-go-qa.bash`, `qa-go-deps.bash`, `qa-go-vuln.bash`,
 `qa-helper-tests.bash`, `qa-plan-tests.bash` and `qa-hook-handlers.bash`. Why: that work loads
@@ -4256,7 +4257,8 @@ every reader together. A newly listed client is not covered by an owner's earlie
 ### matrix-client-guard-uncovered
 
 **What it is.** A guard that cannot read the Matrix client list at run time, and does not cover
-exactly what the list says. These are cc's deny rules (`files/var/local/claude-code/cc-teams-settings.json`),
+exactly what the list says. These are cc's deny rules (`files/var/local/claude-code/cc-teams-settings.json`
+of the pinned ccy release, read from its unpacked tree through `CCY_RELEASE_TREE`),
 the member kit's launcher `agent-bus-claude` (which runs before pingbus and cannot read JSON),
 which are checked against `src-go/internal/matrixclients/clients.json`. The tests are
 `TestTheDenyRulesCoverEveryClient` and `TestTheKitLauncherCoversEveryClient` in the same package.
@@ -4265,7 +4267,10 @@ every native folder (and each `-<profile>` folder), plus `Bash(*<app id>*)` and
 `Bash(*<parent>/<name>*)`. While any client keeps its session in the keyring they must also
 hold the Secret Service denies. The launcher's `MATRIX_PROFILE_PATHS` and
 `MATRIX_PROFILE_PREFIXES` arrays, each on one line, must be the list's paths and prefixes in
-order. Run it alone with `go -C src-go test ./internal/matrixclientguards -run Cover`.
+order. `TestTheDenyRulesCoverEveryClient` skips where `CCY_RELEASE_TREE` is not set, so a plain
+`go test` does not judge the deny rules: `scripts/test-ccy-info-flags.bash` runs it with the pinned
+release's tree and fails unless it passed (and fails on a tree with a rule removed). Run the
+launcher half alone with `go -C src-go test ./internal/matrixclientguards -run KitLauncher`.
 The one hole in those deny rules (`chat-client-info`, Plan 00265 R82) is held by the ccy
 repository's tests from release v0.1.25: the app-id and data-path denies are still there, a
 `flatpak run --command`, `flatpak enter`, `flatpak info` or data-path read naming a client is

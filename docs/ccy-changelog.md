@@ -17,6 +17,22 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.12 — container 2.84.723
+
+- **ccy v0.1.35** (Plan 00270), from v0.1.32: the release the hosts install (`ccy-release.pin`),
+  checked as the earlier pins were: a GitHub-verified signed tag, a valid signature on
+  `sha256sums.txt` against the tagged commit's `release-signers`, every asset matching its sums.
+  `ccy_libs` (29 files), `ccy_lib_commands`, `ccy_image_go` (1.27.5) and the 25 pinned assets are
+  unchanged. The release adds: a failover move compacts the session first and never kills one it
+  could not compact (v0.1.33); list order is the priority between token tiers, a comma in a
+  session's list joins the tokens of one tier, and only inside a tier does the soonest weekly reset
+  win (v0.1.34, which fixes v0.1.33's ranking across groups); `ccy-sessions token-report` judges
+  a later weekly reset within the session's own tier only (v0.1.35); and a host seat may
+  `podman build`: the release's `cc-teams-settings.json` no longer denies it (the owner's answer
+  that it applies to every host seat). This checkout's frozen copy of that file is removed, and
+  the guard test that holds cc's deny rules to the Matrix client list now reads the release's file
+  (`CCY_RELEASE_TREE`), which `scripts/test-ccy-info-flags.bash` supplies from the pinned tarball.
+
 ## 3.125.11 — container 2.84.722
 
 - **ccy v0.1.32** (Plan 00270), from v0.1.31: the release the hosts install
