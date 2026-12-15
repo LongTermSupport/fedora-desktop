@@ -180,12 +180,18 @@ func (s *session) selectSuites(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	scans := s.suiteScans
+	if scans == nil {
+		if scans, err = scanSuites(s.scripts, population); err != nil {
+			return err
+		}
+	}
 	changed := slices.Concat(s.plan.existing, s.plan.deleted)
 	for _, name := range population {
 		suite := "scripts/" + name
-		text, err := os.ReadFile(filepath.Join(s.scripts, name))
-		if err != nil {
-			return fmt.Errorf("cannot read suite %s: %w", suite, err)
+		scan, ok := scans[name]
+		if !ok {
+			return fmt.Errorf("the suite scans given lack %s, which qa-gates.tsv runs: a partial set would leave its changes unpicked", suite)
 		}
 		var why []string
 		for _, f := range owners[suite] {
@@ -195,7 +201,7 @@ func (s *session) selectSuites(ctx context.Context) error {
 			why = append(why, "the suite itself changed")
 			s.plan.covered[suite] = true
 		}
-		why = append(why, s.namedOrReached(string(text), suite, changed)...)
+		why = append(why, s.namedOrReached(scan, suite, changed)...)
 		if len(why) > 0 {
 			s.plan.suites = append(s.plan.suites, pickedSuite{name: suite, why: why, rows: gateRows[name]})
 		}
@@ -209,22 +215,51 @@ func (s *session) selectSuites(ctx context.Context) error {
 
 // namedOrReached is why the suite's text selects it for the changed files it names or reaches,
 // each of which it covers. A markdown file is neither: it is read, not run.
-func (s *session) namedOrReached(text, suite string, changed []string) []string {
-	reaches := suiteReaches(text, suite)
+func (s *session) namedOrReached(scan suiteScan, suite string, changed []string) []string {
 	var why []string
 	for _, f := range changed {
 		if f == suite || strings.HasSuffix(f, ".md") {
 			continue
 		}
-		if namesFile(text, f) {
+		if namesFile(scan.text, f) {
 			why = append(why, "names "+f)
 			s.plan.covered[f] = true
-		} else if i := slices.IndexFunc(reaches, func(p string) bool { return reached(p, f) }); i >= 0 {
-			why = append(why, "reaches "+f+" through "+reaches[i])
+		} else if i := slices.IndexFunc(scan.reaches, func(p string) bool { return reached(p, f) }); i >= 0 {
+			why = append(why, "reaches "+f+" through "+scan.reaches[i])
 			s.plan.covered[f] = true
 		}
 	}
 	return why
+}
+
+// suiteScan is a suite's text and the repository paths it reaches (suiteReaches), which hold
+// whatever changed: a caller routing many files through one tree scans each suite once (issue 625).
+type suiteScan struct {
+	text    string
+	reaches []string
+}
+
+// loadSuiteScans is the scans of every suite the session's gate table runs.
+func (s *session) loadSuiteScans() (map[string]suiteScan, error) {
+	population, err := loadPopulation(s.scripts, s.routing.perFileGates)
+	if err != nil {
+		return nil, err
+	}
+	return scanSuites(s.scripts, population)
+}
+
+// scanSuites reads and scans each suite of the population, keyed by its name in scripts.
+func scanSuites(scripts string, population []string) (map[string]suiteScan, error) {
+	scans := make(map[string]suiteScan, len(population))
+	for _, name := range population {
+		suite := "scripts/" + name
+		text, err := os.ReadFile(filepath.Join(scripts, name))
+		if err != nil {
+			return nil, fmt.Errorf("cannot read suite %s: %w", suite, err)
+		}
+		scans[name] = suiteScan{text: string(text), reaches: suiteReaches(string(text), suite)}
+	}
+	return scans, nil
 }
 
 // settleUncovered names the changed files no rule, suite or exclusion accounts for.

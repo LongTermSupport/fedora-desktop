@@ -505,6 +505,21 @@ var realTreeReaders = sync.OnceValues(func() ([]testReader, error) {
 	return loadRealTreeReaders(root)
 })
 
+// realTreeSuiteScans are the real tree's suites, read and scanned once for every route check in
+// this package: each check used to scan every suite again, the most of the test's time under
+// -race once the readers were shared (issue 625).
+var realTreeSuiteScans = sync.OnceValues(func() (map[string]suiteScan, error) {
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		return nil, err
+	}
+	s := &session{root: root, scripts: filepath.Join(root, "scripts")}
+	if err := s.load(); err != nil {
+		return nil, err
+	}
+	return s.loadSuiteScans()
+})
+
 // knownRealReaderModule is a helper test module the repository has; the shared readers must hold
 // it, or they were lexed from somewhere that is not the real tree.
 const knownRealReaderModule = "tests.helpers.gitleaks_config.test_config_as_written_rule"
@@ -528,6 +543,10 @@ func checkSemgrepRoute(t *testing.T, root, rel, reader string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	scans, err := realTreeSuiteScans()
+	if err != nil {
+		t.Fatal(err)
+	}
 	{
 		s := &session{
 			env:           Env{Getenv: noEnv, Umask: keepUmask, Runner: &scriptedRunner{replies: map[string]proc.Result{}}, Stderr: &strings.Builder{}, Stdout: &strings.Builder{}},
@@ -536,6 +555,7 @@ func checkSemgrepRoute(t *testing.T, root, rel, reader string) {
 			opts:          options{base: "HEAD"},
 			readers:       readers,
 			readersLoaded: true,
+			suiteScans:    scans,
 		}
 		if err := s.load(); err != nil {
 			t.Fatal(err)
