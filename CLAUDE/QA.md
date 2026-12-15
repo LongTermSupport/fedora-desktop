@@ -1131,7 +1131,7 @@ is the unit's `[Unit]` line. Blocking with no allowlist.
 named by its full path and starts, but whatever it runs by bare name, and every process it
 leaves behind, inherits that PATH. `ccy-sessions-restore.service` restored sessions whose
 launcher ran `ccy-teams` (in `~/.local/bin`) by name: exit 127, and the session never came back
-(fedora-desktop#635). Found and defended under Defence Before Fix; the sweep fixed eleven units.
+(fedora-desktop#635). Found and defended under Defence Before Fix; the sweep fixed ten units.
 
 **How to fix a finding.** Add `Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin` to the
 unit's `[Service]` section. **Never** add an exclude to clear a finding; that is the owner's
