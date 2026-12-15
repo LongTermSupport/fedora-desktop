@@ -337,3 +337,23 @@ passwordless_sudo_for_unattended_deploys: false
 # ccy_agents_slice_extra_reserve_mb: 4096
 # Or the slice's MemoryMax in MiB as given, over the default and the extra reserve:
 # ccy_agents_slice_memory_max_mb: 12288
+#
+# ccy's session-token failover inputs (Plan 00280): play-claude-yolo.yml writes
+# ~/.local/state/ccy/session-token-lists and session-declarations.json from these two, and is
+# their one writer on this host. Token and session names are private: they go here (or the
+# vault), never in a tracked file. This host's seat fills them in from the order the estate
+# gives. Declare both or neither. A seat outside the group gets the shared tokens, then the
+# group's; a group seat gets only the group's, in the order listed; the reserve is listed
+# nowhere. Every shared and group token must have a file in ~/.claude-tokens/ccy/tokens/.
+# Writing the files does not start the failover; ccy_token_failover does that.
+# ccy_failover_tokens:
+#   shared: [<token>]
+#   group: [<token>, <token>]
+#   reserve: [<token>]
+# ccy_failover_sessions:
+#   - name: ccy-<session>
+#     in_group: false
+#     dir: /path/to/the/project
+#     running: true
+#     fresh_if_no_conversation: false
+#     args: []

@@ -148,6 +148,45 @@
           set; ccy_token_failover: true still turns the timer on.
         quiet: true
 
+    # The failover inputs are rendered here, before the play changes anything, so a bad input
+    # stops it first; the files are written in the failover section below (Plan 00280 Task 1.4).
+    - name: Assert the ccy Failover Inputs Are Declared Together
+      ansible.builtin.assert:
+        that:
+          - (ccy_failover_tokens is defined) == (ccy_failover_sessions is defined)
+        fail_msg: >-
+          Declare ccy_failover_tokens and ccy_failover_sessions together, or neither: the
+          failover's lists need both. See the example in localhost.yml.dist.
+        quiet: true
+
+    # The private names go to the helper on stdin, which travels in the module's arguments.
+    # Never argv, and never `environment:`: Ansible puts a module's environment on the
+    # /bin/sh line it runs, where `ps` shows it. no_log keeps the output (every name) out of
+    # -v, so the next task prints the helper's reason, which names only the item that is wrong.
+    - name: Render the ccy Failover Inputs From host_vars
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -m
+          - helpers.ccy_failover_inputs.cli
+          - --pool-dir
+          - "/home/{{ user_login }}/.claude-tokens/ccy/tokens"
+        chdir: "{{ root_dir }}"
+        stdin: "{{ {'tokens': ccy_failover_tokens, 'sessions': ccy_failover_sessions} | to_json }}"
+      register: ccy_failover_inputs_rendered
+      failed_when: false  # FAIL-FAST-OK: no_log hides the reason; rc is checked by the next task
+      changed_when: false
+      check_mode: false
+      no_log: true
+      when: ccy_failover_sessions is defined
+
+    - name: Fail With the ccy Failover Input Helper's Reason
+      ansible.builtin.fail:
+        msg: "The ccy failover inputs were refused: {{ ccy_failover_inputs_rendered.stderr | trim }}"
+      when:
+        - ccy_failover_sessions is defined
+        - ccy_failover_inputs_rendered.rc != 0
+
     - name: Check if Container Engine is Installed
       ansible.builtin.command: which {{ container_engine }}
       register: container_engine_check
@@ -1030,16 +1069,50 @@
     # =========================================================================
     # The session-token failover timer — OPT-IN (Plan 00280 Task 1.2)
     # =========================================================================
-    # The command above moves a declared session off a token that is used up. It reads the
-    # declarations and token lists the estate's sessions play writes under ~/.local/state/ccy,
-    # so this play only runs it: ccy owns the units (`ccy-sessions failover enable`, once a
-    # minute) and the play enables them only where `ccy_token_failover: true` is in host_vars,
-    # and disables them where it is not. Two failovers must not run
+    # The command above moves a declared session off a token that is used up. It reads two
+    # inputs under ~/.local/state/ccy: the session token lists and the session declarations.
+    # Where `ccy_failover_tokens` and `ccy_failover_sessions` are in host_vars, this play is
+    # those files' one writer on the host; the tested helper helpers/ccy_failover_inputs
+    # renders both and refuses anything ccy's reader would refuse. The service is always
+    # deployed, the timer only where `ccy_token_failover: true` and
+    # `ccy_token_failover_interval` (a systemd time span, no default: the cadence is the
+    # estate's) are in host_vars. The inputs are written whether or not the timer runs:
+    # files nothing reads are harmless. Two failovers must not run
     # together (they share one lock, and the second finds it held), so where
     # `ccy_token_failover_retire_old: true` (default off, because another repository's play
     # installs and asserts the old tool until the two change in step) the old tool's units
     # (the play's ccy_token_failover_retired_units) are stopped, disabled and removed, its
-    # script goes, and each unit is read back from the live manager as not-found.
+    # script goes, and each unit is read back from the live manager as not-found. The two
+    # inputs are rendered and checked at the top of the play, before it changes anything.
+    - name: Create the ccy State Directory for the Failover Inputs
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/state/ccy"
+        state: directory
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0700"
+      when: ccy_failover_sessions is defined
+
+    - name: Write the ccy Session Token Lists
+      ansible.builtin.copy:
+        content: "{{ (ccy_failover_inputs_rendered.stdout | from_json).lists }}"
+        dest: "/home/{{ user_login }}/.local/state/ccy/session-token-lists"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0600"
+      diff: false
+      when: ccy_failover_sessions is defined
+
+    - name: Write the ccy Session Declarations
+      ansible.builtin.copy:
+        content: "{{ (ccy_failover_inputs_rendered.stdout | from_json).declarations }}"
+        dest: "/home/{{ user_login }}/.local/state/ccy/session-declarations.json"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0600"
+      diff: false
+      when: ccy_failover_sessions is defined
+
     - name: Probe the Old ccy Token Failover Units
       ansible.builtin.command:
         argv: [systemctl, --user, show, --property=LoadState, --value, "{{ item }}"]
@@ -1148,7 +1221,7 @@
         state: directory
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
-        mode: "0755"
+        mode: "0700"
       when: ccy_token_failover | default(false) | bool
 
     - name: Write the ccy Failover Opt-In Marker Where the Failover Is Declared

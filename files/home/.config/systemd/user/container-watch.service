@@ -18,4 +18,6 @@ Type=oneshot
 # This matters here because `systemctl --user cat` is where an operator looks to
 # answer "did this stop my container?" — so the unit must not claim it cannot.
 # Stops are announced on stderr, which for a user timer is the journal.
+# ~/.local/bin holds the user's commands; a user manager started at boot has none of it.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
 ExecStart=%h/.local/bin/container-watch scan
