@@ -36,6 +36,10 @@ _HOOKS_DAEMON_NOT_INSTALLED=false
 # not one of the two. STATUS_DOWN_TEXT is what the status-line forwarder prints
 # in place of its generic marker.
 _HOOKS_DAEMON_NEEDS_PROVISION=false
+# Set by _detect_needs_provision to the main checkout when NOT_INSTALLED holds in
+# a linked git worktree (GitHub issue #597): no daemon is ever provisioned there,
+# so the advice names the main checkout whose install serves the repository.
+_HOOKS_DAEMON_LINKED_WORKTREE_MAIN=""
 _HOOKS_DAEMON_UNPROVISIONED_MODE="warn"
 _HOOKS_DAEMON_UNPROVISIONED_MODE_NOTE=""
 _HOOKS_DAEMON_STATUS_DOWN_TEXT=""
@@ -1538,6 +1542,22 @@ state does not need, and an install skill older than this clone deletes any
 other environment's venv inside it too.
 
 $_hd_venv_missing_remedy")
+    elif [[ "$_HOOKS_DAEMON_NOT_INSTALLED" == "true" && -n "$_HOOKS_DAEMON_LINKED_WORKTREE_MAIN" ]]; then
+        # NOT INSTALLED in a linked git worktree (GitHub issue #597): provision,
+        # install and upgrade all refuse here, so neither is suggested. The
+        # worktree's hooks come from the main checkout's install.
+        context_msg=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' \
+            "HOOKS DAEMON: Not active in this linked git worktree" \
+            "" \
+            "This checkout is a linked git worktree of the main checkout $_HOOKS_DAEMON_LINKED_WORKTREE_MAIN." \
+            "Checkout: $_hooks_daemon_checkout" \
+            "A worktree's hooks come from the main checkout's install; no daemon is provisioned or installed inside a worktree, and the provision, install and upgrade scripts refuse to run here." \
+            "" \
+            "ALL safety handlers, code quality checks, and workflow enforcement are INACTIVE in this session." \
+            "" \
+            "TO GET PROTECTION - run the Claude session from the main checkout ($_HOOKS_DAEMON_LINKED_WORKTREE_MAIN), whose install serves this repository." \
+            "Otherwise carry on here without the daemon. Do NOT provision or install a daemon in this worktree." \
+            "")
     elif [[ "$_HOOKS_DAEMON_NOT_INSTALLED" == "true" ]]; then
         # NOT INSTALLED: Guide to install guide — project was cloned but daemon never set up
         #
@@ -1705,7 +1725,8 @@ Nothing has been changed: hooks never move the daemon to another version themsel
     # succeed on it. Say what is wrong instead: the version found, the version
     # required, and to upgrade. Only the MESSAGE changes; every flag, and so every
     # event's allow/block decision below, is untouched, so this stays fail-open.
-    if [[ "$_HOOKS_DAEMON_NOT_INSTALLED" == "true" || "$_HOOKS_DAEMON_VENV_MISSING" == "true" ]]; then
+    if [[ ( "$_HOOKS_DAEMON_NOT_INSTALLED" == "true" && -z "$_HOOKS_DAEMON_LINKED_WORKTREE_MAIN" ) \
+        || "$_HOOKS_DAEMON_VENV_MISSING" == "true" ]]; then
         _detect_unsupported_python
         if [[ -n "$_HOOKS_DAEMON_UNSUPPORTED_PYTHON" ]]; then
             context_msg=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' \
@@ -3336,6 +3357,44 @@ _config_unprovisioned_mode() {
     esac
 }
 
+# BEGIN linked-worktree-guard
+# No daemon is provisioned or installed inside a LINKED git worktree (one made
+# by `git worktree add`): its hooks come from the main checkout's install
+# (GitHub issue #597). This block is carried byte-identical in provision.sh,
+# install.sh, scripts/upgrade.sh, the skill's install.sh and init.sh, because
+# each is fetched or deployed standalone and cannot source another;
+# tests/integration/test_linked_worktree_refusal.py pins that.
+
+# _hooks_daemon_linked_worktree_main <dir> - succeeds, printing the main
+# checkout, when <dir> is inside a linked worktree: its git directory differs
+# from the common directory every worktree shares. A plain checkout, the main
+# worktree, a directory outside a repository and a host without git return 1.
+_hooks_daemon_linked_worktree_main() {
+    local _dirs _git_dir _common_dir
+    command -v git > /dev/null || return 1
+    _dirs="$(git -C "$1" rev-parse --path-format=absolute --git-dir --git-common-dir 2>&1)" || return 1
+    { IFS= read -r _git_dir && IFS= read -r _common_dir; } <<< "$_dirs" || return 1
+    [ "${_git_dir:0:1}" = "/" ] || return 1
+    [ "${_common_dir:0:1}" = "/" ] || return 1
+    [ "$_git_dir" != "$_common_dir" ] || return 1
+    dirname "$_common_dir"
+}
+
+# _hooks_daemon_refuse_linked_worktree <what> <dir> - exits 1, naming the main
+# checkout, when <dir> is inside a linked worktree; returns 0 otherwise.
+_hooks_daemon_refuse_linked_worktree() {
+    local _main
+    _main="$(_hooks_daemon_linked_worktree_main "$2")" || return 0
+    printf '%s\n' \
+        "REFUSED: $1 does not run in a linked git worktree." \
+        "  $2 is a worktree of the main checkout $_main." \
+        "  A daemon is never provisioned or installed inside a worktree. This session" \
+        "  should use the main checkout's install (run Claude Code from $_main)," \
+        "  or work here without the daemon. Nothing was changed." >&2
+    exit 1
+}
+# END linked-worktree-guard
+
 #
 # _detect_needs_provision() - Is this a fresh clone that provision can build?
 #
@@ -3350,7 +3409,18 @@ _config_unprovisioned_mode() {
 # Sets _HOOKS_DAEMON_NEEDS_PROVISION and, when true, the expected version
 # (_resolve_expected_version), the mode and the status-line text.
 #
+# A linked git worktree never needs provisioning (GitHub issue #597): every
+# entry point refuses to build a daemon there, so it sets
+# _HOOKS_DAEMON_LINKED_WORKTREE_MAIN and a status-line text naming the main
+# checkout instead, and the unprovisioned mode is never applied.
+#
 _detect_needs_provision() {
+    local _hd_main
+    if _hd_main="$(_hooks_daemon_linked_worktree_main "$PROJECT_PATH")"; then
+        _HOOKS_DAEMON_LINKED_WORKTREE_MAIN="$_hd_main"
+        _HOOKS_DAEMON_STATUS_DOWN_TEXT="⚠️ HOOKS DAEMON INACTIVE IN THIS WORKTREE - hooks come from the main checkout: $_hd_main"
+        return 0
+    fi
     [[ -f "$PROJECT_PATH/.claude/hooks-daemon.yaml" ]] || return 0
     [[ -f "$PROJECT_PATH/.claude/provision.sh" ]] || return 0
     [[ -f "$PROJECT_PATH/src/claude_code_hooks_daemon/version.py" ]] && return 0
@@ -3843,7 +3913,7 @@ send_request_stdin() {
     # constants/timeout.py (pinned equal by tests/unit/constants/test_event_budgets.py).
     local _event_socket_wait
     case "$event_name" in
-        WorktreeCreate) _event_socket_wait=550;;
+        WorktreeCreate) _event_socket_wait=570;;
         WorktreeRemove) _event_socket_wait=180;;
         *) _event_socket_wait=30;;
     esac
@@ -4441,6 +4511,11 @@ def print_worktree(output):
         data = {}
     path = data.get('worktreePath')
     if path:
+        # A warning about how the worktree was made (e.g. seeded from local HEAD)
+        # rides on systemMessage; stdout stays the bare path, so it goes to stderr.
+        notice = data.get('systemMessage')
+        if notice:
+            print(str(notice), file=sys.stderr)
         print(path)
         sys.exit(0)
     # systemMessage carries a crashed handler's exception; reason carries a
@@ -4747,6 +4822,7 @@ export -f _hooks_daemon_event_takes_context
 export _HOOKS_DAEMON_CONTEXT_EVENTS
 export -f _hooks_daemon_emit_needs_provision
 export -f _detect_needs_provision
+export -f _hooks_daemon_linked_worktree_main
 export -f _config_daemon_key_raw
 export -f _config_unprovisioned_mode
 export -f validate_venv

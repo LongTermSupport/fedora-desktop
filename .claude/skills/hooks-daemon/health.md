@@ -40,7 +40,7 @@ Example healthy output:
 
 ```
 ✅ Daemon Status: RUNNING (PID: 12345)
-✅ Socket: /workspace/.claude/hooks-daemon/untracked/daemon-hostname.sock
+✅ Socket: <project>/.claude/hooks-daemon/untracked/daemon-hostname.sock
 ✅ Handlers Loaded: 67 (63 library + 4 project)
 ✅ Configuration: Valid
 ✅ Mode: NORMAL
@@ -51,7 +51,7 @@ Example degraded output:
 
 ```
 ⚠️  Daemon Status: RUNNING (PID: 12345) - DEGRADED MODE
-⚠️  Socket: /workspace/.claude/hooks-daemon/untracked/daemon-hostname.sock
+⚠️  Socket: <project>/.claude/hooks-daemon/untracked/daemon-hostname.sock
 ❌ Handlers Loaded: 65 (63 library + 2 project) - 2 FAILED
 ⚠️  Configuration: Valid with warnings
 ⚠️  Mode: DEGRADED (2 handlers failed to load)

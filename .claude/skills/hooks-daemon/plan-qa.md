@@ -25,7 +25,7 @@ for you:
 Checks index/folder bijection, number collisions, statistics recount, archive
 structure, status-vs-location coherence and staleness across every plan.
 
-**Exit 1 while findings remain**, so this is CI-able.
+**Exit 1 only while a block-level finding remains** (advise-only and clean runs exit 0), so this is CI-able.
 
 ### Lint one plan document
 
