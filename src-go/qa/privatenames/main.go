@@ -103,9 +103,11 @@ knows and the owner's vault-encrypted private_name_terms. It is not edited by ha
                      grep -E -i, on this tool's word boundaries; print only the count
   pin                write <git dir>/private-terms-pinned (mode 0600, replaced whole) from the
                      inventory JSON on stdin (the play's call): the team, member, container,
-                     repository and site names, held to the learned-name rule, the bus host's
-                     served teams, and private_name_terms as written; print only the count.
-                     Refuses a list written by hand and an empty one on a machine with teams
+                     repository and site names and ccy's failover token and session names,
+                     held to the learned-name rule, the bus host's served teams, and
+                     private_name_terms as written; print only the count. Refuses a list
+                     written by hand, a failover role it does not know, and an empty list on
+                     a machine with teams or failover names
   pinned-state       print what the pinned list is, by the test pin uses: absent, generated
                      or hand-written (a list pin would refuse); never its content
   -h, --help         this text

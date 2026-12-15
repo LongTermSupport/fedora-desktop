@@ -105,8 +105,11 @@ the item's state moves there.
   The host's own seat fills the gitignored host_vars from the order the estate gives, and
   re-orders the group by hand after each weekly reset, as the estate does. The play only
   renders. The failover stays off on such a host (no `ccy_token_failover`) until the pinned
-  ccy picks the token whose limit resets soonest and has a reserve token. Left: the host
-  seat's run, and a read-back of both files.
+  ccy picks the token whose limit resets soonest and has a reserve token. The same two
+  host_vars entries feed the private-name guard: `play-git-hooks-security.yml` hands them to
+  `qa-private-names pin`, which pins every token name (reserve included) and each session's
+  name, whole and without its `ccy-` prefix, by the rule every learned name is held to. Left:
+  the host seat's run of both plays, and a read-back of both files.
 
 ### Phase 2: the rest of the inventory
 

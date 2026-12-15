@@ -152,6 +152,30 @@ class TestPrivateNameTermsMustBeVaulted(unittest.TestCase):
         self.assertEqual(probed["stdin"]["private_name_terms"], [])
         self.assertEqual(probed["stdin"]["teamchat_lxc_members"], [])
 
+    def test_the_ccy_failover_lists_reach_pin_as_host_vars_holds_them(self) -> None:
+        failover = textwrap.dedent(
+            """\
+            ccy_failover_tokens:
+              shared: [meadowlark_pro]
+              group: [ravenstone]
+              reserve: [thistlecombe]
+            ccy_failover_sessions:
+              - name: ccy-tidewater
+                in_group: true
+            """
+        )
+        stdin = _probe(self, TEAMS + failover)["stdin"]
+        self.assertEqual(
+            stdin["ccy_failover_tokens"],
+            {"shared": ["meadowlark_pro"], "group": ["ravenstone"], "reserve": ["thistlecombe"]},
+        )
+        self.assertEqual(stdin["ccy_failover_sessions"], [{"name": "ccy-tidewater", "in_group": True}])
+
+    def test_no_ccy_failover_lists_reach_pin_empty(self) -> None:
+        stdin = _probe(self, TEAMS)["stdin"]
+        self.assertEqual(stdin["ccy_failover_tokens"], {})
+        self.assertEqual(stdin["ccy_failover_sessions"], [])
+
 
 class TestNoNameReachesPlayOutput(unittest.TestCase):
     """Every task that holds a name is no_log, and the tasks that print hold none."""
@@ -173,7 +197,14 @@ class TestNoNameReachesPlayOutput(unittest.TestCase):
 
     def test_the_tasks_that_print_name_no_variable_that_holds_a_name(self) -> None:
         tasks = self._tasks()
-        holders = ("private_name_terms }}", "teamchat_teams", "agent_bus", "pn_served.stdout", "pn_served.stderr")
+        holders = (
+            "private_name_terms }}",
+            "teamchat_teams",
+            "agent_bus",
+            "ccy_failover",
+            "pn_served.stdout",
+            "pn_served.stderr",
+        )
         for name in (REFUSE_TASK, CHECK_TASK):
             with self.subTest(task=name):
                 args = tasks[name]["ansible.builtin.assert"]
