@@ -3232,11 +3232,15 @@ default path.
 
 **What it is.** A package task (`dnf`, `dnf5`, `package`, `yum`, in any state but `absent` or
 `removed`) that installs a package whose unit Fedora's vendor preset (`90-default.preset` of
-`fedora-release`) enables at install and that imposes a host-wide policy, in a file with no
-`systemd`, `systemd_service` or `service` task that sets that unit's `enabled` (true or false,
-by name with or without `.service`). The packages and their units: `firewalld` (firewalld),
-`openssh-server` (sshd), `audit` (auditd), `power-profiles-daemon`, `tuned` and `tuned-ppd`. A
-literal name is judged, and one that reads the loop item, once per item of a literal loop list.
+`fedora-release`) enables at install and that changes the host's network exposure or imposes a
+host-wide policy, in a file with no `systemd`, `systemd_service` or `service` task that sets
+that unit's `enabled` or `masked` (true or false, by name with or without `.service`). The units:
+sshd (`openssh-server`), avahi-daemon (`avahi`), pluto (`libreswan`), firewalld, sssd, auditd
+(`audit`), power-profiles-daemon, tuned and tuned-ppd. The packages are each unit's own and
+every Fedora 44 package that requires it (`avahi-tools` and `nss-mdns` pull in avahi, the
+`tuned-*` profiles pull in tuned; the full list is `policyUnitPackages` in
+`src-go/qa/ansible/policyunit.go`). A literal name is judged, and one that reads the loop item,
+once per item of a literal loop list.
 Run by `qa-ansible.bash`; proven against `tests/fixtures/ansible-policy-unit-by-side-effect/`.
 
 **Why it exists.** An install is not a decision about the host's policy, but the preset makes
@@ -3250,12 +3254,15 @@ firewalld, with its SSH lockout guard.
 
 - A unit the preset does not enable (`nftables.service`, from the `nftables` package that
   supplies the `nft` tool): installing it starts nothing at boot.
+- A preset-enabled unit that neither listens beyond the host nor sets a policy (chronyd,
+  `cups.socket` on loopback, abrtd, whose reports stay on the host unless reporting is turned
+  on, `dnf-makecache.timer`): its start changes no one's access to the host.
 - A removal: it imposes no policy.
 - A name held in a variable, or a loop over one: not resolved (none in `playbooks/` or `tasks/`
   names a policy package at the rule's introduction).
-- A package that only pulls a policy package in: no play installs one (Fedora 44's reverse
-  dependencies, at the rule's introduction: the firewalld GUIs, `cephadm`, `lynis`, the
-  `tuned-*` profiles and tools).
+- A package that pulls a policy package in through a chain of more than one dependency, or one
+  added to Fedora after the rule's list was taken: the list is the direct requirers in Fedora
+  44 at the rule's introduction, and a deeper pull is not resolved.
 
 **How to fix a finding.** Do not install the policy package for a narrower need. Act only where
 it is already installed: probe for it, and skip with a message (or fail, where the feature

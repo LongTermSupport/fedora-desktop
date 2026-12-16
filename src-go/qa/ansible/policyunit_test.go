@@ -47,8 +47,8 @@ func TestPolicyUnitBySideEffectIsSilentOnTheCleanFixture(t *testing.T) {
 func TestPolicyUnitBySideEffectNamesThePackageAndUnit(t *testing.T) {
 	list := "- ansible.builtin.dnf:\n    name: [wireguard-tools, firewalld]\n"
 	got := policyUnitBySideEffect("tasks/x.yml", []byte(list))
-	want := []string{"tasks/x.yml:1: " + rulePolicyUnit + ": installs firewalld, whose unit firewalld Fedora's " +
-		"preset enables at boot, and nothing in this file sets that unit's enabled state, so the host's policy " +
+	want := []string{"tasks/x.yml:1: " + rulePolicyUnit + ": installs firewalld, which brings the unit firewalld " +
+		"that Fedora's preset enables at boot, and nothing in this file sets that unit's enabled state, so the host's policy " +
 		"changes at the next boot without anyone deciding it; install it only in the play that owns that policy " +
 		"and sets the unit's enabled state, or act only where it is already installed"}
 	if !slices.Equal(got, want) {

@@ -28,6 +28,15 @@
         name: sshd
         enabled: false
 
+    - name: tuned-ppd installed by a play that masks it
+      ansible.builtin.dnf:
+        name: tuned-ppd
+
+    - name: Masked, which decides its boot state
+      ansible.builtin.systemd:
+        name: tuned-ppd.service
+        masked: true
+
     - name: Removing a policy package imposes no policy
       ansible.builtin.dnf:
         name: tuned

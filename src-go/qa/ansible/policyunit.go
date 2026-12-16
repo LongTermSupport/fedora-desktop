@@ -4,29 +4,67 @@ import "strings"
 
 // The policy-unit-by-side-effect rule (CLAUDE/QA.md, "policy-unit-by-side-effect"). Some packages
 // bring a unit that Fedora's vendor preset (90-default.preset) enables at install, and that unit
-// imposes a host-wide access, audit or power policy from the next boot. A play that installs one
+// changes the host's network exposure (sshd, avahi-daemon, pluto) or imposes a host-wide access,
+// login, audit or power policy (firewalld, sssd, auditd, tuned, power-profiles-daemon) from the
+// next boot. A play that installs one
 // for a narrower need, and never sets the unit's enabled state, changes the host's policy without
 // anyone deciding it: play-vpn installed firewalld for one openvpn rule, so a host that had no
 // firewall booted into firewalld's default zone (issue 641).
 //
 // The rule reports a package task (dnf, dnf5, package, yum; any state but absent or removed)
 // that names one of policyUnitPackages, in a file with no systemd or service task that sets that
-// unit's enabled (true or false: either is a decision). A literal name is judged, and one that
+// unit's enabled or masked (true or false: either is a decision). A literal name is judged, and one that
 // reads the loop item, once per item of a literal loop list; any other template is not resolved.
 // The list is the preset's enabled policy units; a new one is added to it.
 
 // rulePolicyUnit is the rule ID, printed with every finding and the anchor of its section.
 const rulePolicyUnit = "policy-unit-by-side-effect"
 
-// policyUnitPackages maps each package to the policy unit Fedora's preset enables when it is
-// installed.
+// policyUnitPackages maps each package to the unit Fedora's preset enables when it is installed:
+// the package that ships the unit, and each Fedora 44 package that requires it (mdapi's reverse
+// requires, plus nss-mdns's rich dependency on avahi, which that query does not list).
 var policyUnitPackages = map[string]string{
-	"firewalld":             "firewalld",
-	"openssh-server":        "sshd",
-	"audit":                 "auditd",
-	"power-profiles-daemon": "power-profiles-daemon",
-	"tuned":                 "tuned",
-	"tuned-ppd":             "tuned-ppd",
+	"firewalld":                       "firewalld",
+	"openssh-server":                  "sshd",
+	"cephadm":                         "sshd",
+	"audit":                           "auditd",
+	"lynis":                           "auditd",
+	"power-profiles-daemon":           "power-profiles-daemon",
+	"tuned":                           "tuned",
+	"tuned-gtk":                       "tuned",
+	"tuned-switcher":                  "tuned",
+	"tuned-utils":                     "tuned",
+	"tuned-utils-systemtap":           "tuned",
+	"tuned-profiles-atomic":           "tuned",
+	"tuned-profiles-compat":           "tuned",
+	"tuned-profiles-cpu-partitioning": "tuned",
+	"tuned-profiles-mssql":            "tuned",
+	"tuned-profiles-nfv":              "tuned",
+	"tuned-profiles-nfv-guest":        "tuned",
+	"tuned-profiles-nfv-host":         "tuned",
+	"tuned-profiles-openshift":        "tuned",
+	"tuned-profiles-oracle":           "tuned",
+	"tuned-profiles-postgresql":       "tuned",
+	"tuned-profiles-realtime":         "tuned",
+	"tuned-profiles-sap":              "tuned",
+	"tuned-profiles-sap-hana":         "tuned",
+	"tuned-profiles-spectrumscale":    "tuned",
+	"tuned-ppd":                       "tuned-ppd",
+	"avahi":                           "avahi-daemon",
+	"avahi-dnsconfd":                  "avahi-daemon",
+	"avahi-tools":                     "avahi-daemon",
+	"avahi-ui-tools":                  "avahi-daemon",
+	"nss-mdns":                        "avahi-daemon",
+	"cups-filters-driverless":         "avahi-daemon",
+	"cups-ipptool":                    "avahi-daemon",
+	"cups-printerapp":                 "avahi-daemon",
+	"lprint":                          "avahi-daemon",
+	"nvme-stas":                       "avahi-daemon",
+	"shairport-sync":                  "avahi-daemon",
+	"spice-webdavd":                   "avahi-daemon",
+	"systemtap-testsuite":             "avahi-daemon",
+	"libreswan":                       "pluto",
+	"sssd":                            "sssd",
 }
 
 // unitStateModules set a unit's state and its enabled state.
@@ -57,8 +95,8 @@ func policyUnitBySideEffect(rel string, data []byte) []string {
 			if !policy || owned[unit] {
 				continue
 			}
-			findings = append(findings, rel+":"+t.line()+": "+rulePolicyUnit+": installs "+pkg+", whose unit "+unit+
-				" Fedora's preset enables at boot, and nothing in this file sets that unit's enabled state, so the "+
+			findings = append(findings, rel+":"+t.line()+": "+rulePolicyUnit+": installs "+pkg+", which brings the unit "+unit+
+				" that Fedora's preset enables at boot, and nothing in this file sets that unit's enabled state, so the "+
 				"host's policy changes at the next boot without anyone deciding it; install it only in the play that "+
 				"owns that policy and sets the unit's enabled state, or act only where it is already installed")
 			break
@@ -78,7 +116,7 @@ func unitsWithEnabled(tasks []uxTask) map[string]bool {
 		args := managedArgs(t)
 		enabled := false
 		for _, holder := range args {
-			if mappingValue(holder, "enabled") != nil {
+			if mappingValue(holder, "enabled") != nil || mappingValue(holder, "masked") != nil {
 				enabled = true
 			}
 		}

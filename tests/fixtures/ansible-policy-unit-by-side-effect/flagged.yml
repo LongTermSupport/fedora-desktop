@@ -45,6 +45,14 @@
         name: power-profiles-daemon
         state: installed
 
+    - name: A package that pulls the avahi daemon in (avahi-tools requires avahi)
+      ansible.builtin.dnf: # EXPECT-FINDING
+        name:
+          - nmap
+          - avahi-tools
+          - nss-mdns
+        state: present
+
     - name: A state change without enabled decides nothing at boot
       ansible.builtin.systemd:
         name: power-profiles-daemon
