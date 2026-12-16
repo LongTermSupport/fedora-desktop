@@ -180,6 +180,11 @@ cases = {
     "good-remote-scoped": ([seat, with_(team="far", container="box-2")],
                            {"teamchat_teams": served_teams("present"), "teamchat_only_teams": ["alpha"]}),
     "remote-absent-team": ([with_(team="far", container="box-2")], {"teamchat_teams": served_teams("absent")}),
+    # A seat of a served team has no removal route, so declaring it absent is refused, however many other
+    # members the team has (the host's `lxc apply` skips it silently when it is the team's only member).
+    "remote-absent-member": ([with_(team="far", container="box-2", state="absent")],
+                             {"teamchat_teams": served_teams("present")}),
+    "good-local-absent-member": ([with_(state="absent")], {}),
 }
 lines = fixture["lines"]
 blocks = []
@@ -318,7 +323,7 @@ field() {
 }
 
 echo "=== the input check's LXC conditions ==="
-for name in good good-scoped-alpha good-scoped-beta-site good-none good-remote good-remote-scoped; do
+for name in good good-scoped-alpha good-scoped-beta-site good-none good-remote good-remote-scoped good-local-absent-member; do
     check "$name: passes" "false" "$(field "$name" 'r["failed"]')"
 done
 # bad <case> <the text of the condition it must fail at>
@@ -337,6 +342,7 @@ known_teams="tc_lxc | map(attribute='team') | difference(tc_present | map(attrib
 bad absent-team "$known_teams"
 bad undeclared-team "$known_teams"
 bad remote-absent-team "$known_teams"
+bad remote-absent-member "tc_lxc | selectattr('state', 'defined') | selectattr('state', 'eq', 'absent') | map(attribute='team') | list | intersect(tc_declared_teams | selectattr('served_by', 'defined') | map(attribute='team') | list) | length == 0"
 uniqueness="tc_lxc | map(attribute='team') | zip(tc_lxc | map(attribute='container'), tc_lxc | map(attribute='checkout'), tc_lxc | map(attribute='seat')) | map('join', '|') | unique | list | length == tc_lxc | length"
 bad duplicate "$uniqueness"
 bad duplicate-other-user "$uniqueness"
