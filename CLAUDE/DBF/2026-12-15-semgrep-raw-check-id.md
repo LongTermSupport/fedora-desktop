@@ -316,3 +316,10 @@ reported." Each finding, and what resolved it:
 | H. next wider rule referral                                   | no change needed                                                                                                                                             |
 | I. "Pending" statuses, self-run note, "examined individually" | this revision: Independent search, this section, and Fixes (what was examined at each site)                                                                  |
 | J. toolchain gaps recorded                                    | no change needed; the C gap added to the list                                                                                                                |
+
+Second review: `CLAUDE/DBF/2026-12-16-semgrep-raw-check-id-review-2.md`, the same reviewer on the
+final commit `a20a1c424`. It reproduced the guard test green, and red on a throwaway dotted rule
+id, and the rule's analysistest green. Verdict: "conforming, with one residual about history
+(D)". A, B, C and E to J resolved; no new finding. D stays with the owner: the original fix shares
+`a4cdb8fa8` with the sweep, which only a history rewrite could split, and this project forbids
+one. The owner accepts this as a recorded deviation or requires a split.
