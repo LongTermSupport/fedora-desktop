@@ -140,11 +140,13 @@ class _Case(unittest.TestCase):
              diff_error: Exception | None = None, main_order: list[str] | None = None,
              tracked_at=None, retired: dict[str, str] | None = None, list_all: bool = False,
              candidates: list[str] | None = None, deployed: set[str] | None = None,
-             packages: dict[str, str] | None = None):
+             packages: dict[str, str] | None = None, order_at: dict[str, list[str]] | None = None,
+             order_at_error: Exception | None = None):
         """changed: commit -> paths changed from it to the working tree. `candidates` are
         the host plays the checkout has (none by default), `deployed` the host paths that
         exist, as seen by the login LOGIN, and `packages` what rpm says of a deployed path
-        (no package owns one it does not name)."""
+        (no package owns one it does not name). `order_at` is the plays playbook-main.yml
+        imported at a commit; a commit it does not name imported what it imports now."""
         present = set(INPUTS) if present is None else present
         tracked = set(INPUTS) if tracked is None else tracked
         order = MAIN_ORDER if main_order is None else main_order
@@ -158,10 +160,15 @@ class _Case(unittest.TestCase):
                 raise diff_error
             return changed.get(commit, [])
 
+        def main_order_at(root: str, commit: str) -> list[str]:
+            if order_at_error is not None:
+                raise order_at_error
+            return (order_at or {}).get(commit, order)
+
         out, err = io.StringIO(), io.StringIO()
         code = changed_plays.run(
             base=base, repo_root="/repo", stdout=out, stderr=err,
-            changed_since=changed_since,
+            changed_since=changed_since, main_order_at=main_order_at,
             exists_now=lambda root, play: play in present,
             tracked_at=tracked_at,
             inputs_of=lambda root, play: INPUTS[play],
@@ -280,6 +287,80 @@ class TestWhatRuns(_Case):
             for play in (BASIC, YOLO):
                 self.assertIn(f"changed-plays: {play}: it last ran from a checkout with uncommitted "
                               "changes, and the ledger does not name them all\n", err)
+
+
+class TestDroppedPlays(_Case):
+    """A play playbook-main.yml imported when it last ran and no longer imports is not run,
+    however stale or failed (issue 639); an optional play it never imported is."""
+
+    def test_a_play_main_dropped_is_named_and_not_run_though_its_input_changed(self) -> None:
+        with tempfile.TemporaryDirectory() as base:
+            _seed(base, [(YOLO, COMMIT_A, "ok"), (BASIC, COMMIT_A, "ok")])
+            code, out, err = self._run(
+                base, changed={COMMIT_A: [YOLO, BASIC]}, main_order=[BASIC, GIT],
+                order_at={COMMIT_A: [BASIC, YOLO]})
+            self.assertEqual(code, changed_plays.EXIT_OK)
+            self.assertEqual(out, f"RUN {BASIC}\nDROPPED {YOLO}\n")
+            self.assertIn(f"changed-plays: {YOLO}: playbook-main.yml no longer imports it (it did "
+                          f"when it last ran, at {COMMIT_A[:12]}), so it is not run\n", err)
+
+    def test_a_dropped_play_whose_last_run_failed_is_not_run_either(self) -> None:
+        with tempfile.TemporaryDirectory() as base:
+            _seed(base, [(YOLO, COMMIT_A, "failed")])
+            _, out, _ = self._run(base, changed={}, main_order=[BASIC], order_at={COMMIT_A: [YOLO]})
+            self.assertEqual(out, f"DROPPED {YOLO}\n")
+
+    def test_an_optional_play_main_never_imported_still_runs(self) -> None:
+        with tempfile.TemporaryDirectory() as base:
+            _seed(base, [(OPT_A, COMMIT_A, "ok")])
+            _, out, _ = self._run(base, changed={COMMIT_A: [OPT_A]}, order_at={COMMIT_A: [BASIC]})
+            self.assertEqual(out, f"RUN {OPT_A}\n")
+
+    def test_a_play_main_still_imports_runs_as_before(self) -> None:
+        with tempfile.TemporaryDirectory() as base:
+            _seed(base, [(YOLO, COMMIT_A, "ok")])
+            _, out, _ = self._run(base, changed={COMMIT_A: [YOLO]}, order_at={COMMIT_A: [YOLO]})
+            self.assertEqual(out, f"RUN {YOLO}\n")
+
+    def test_a_dropped_play_is_named_in_the_list_of_every_play_not_offered(self) -> None:
+        with tempfile.TemporaryDirectory() as base:
+            _seed(base, [(YOLO, COMMIT_A, "ok"), (BASIC, COMMIT_A, "ok")])
+            _, out, _ = self._run(
+                base, changed={}, list_all=True, main_order=[BASIC],
+                order_at={COMMIT_A: [BASIC, YOLO]})
+            self.assertEqual(out, f"PLAY current {BASIC}\nDROPPED {YOLO}\n")
+
+    def test_main_that_cannot_be_read_at_a_commit_gives_no_answer(self) -> None:
+        with tempfile.TemporaryDirectory() as base:
+            _seed(base, [(YOLO, COMMIT_A, "ok")])
+            code, out, err = self._run(base, changed={}, order_at_error=ValueError("no such commit"))
+            self.assertEqual((code, out), (changed_plays.EXIT_NO_ANSWER, ""))
+            self.assertIn("no such commit", err)
+
+
+class TestMainOrderAt(unittest.TestCase):
+    def test_main_order_at_reads_the_imports_of_that_commit_not_of_the_working_tree(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            _init_repo(root)
+            _write(root, changed_plays.MAIN_PLAYBOOK,
+                   "- import_playbook: imports/play-one.yml\n- import_playbook: imports/play-two.yml\n")
+            _git(root, "add", ".")
+            _git(root, "commit", "-q", "-m", "first")
+            first = _git(root, "rev-parse", "HEAD").strip()
+            _write(root, changed_plays.MAIN_PLAYBOOK, "- import_playbook: imports/play-two.yml\n")
+            with mock.patch.dict(os.environ, _isolated_git_env(), clear=True):
+                self.assertEqual(changed_plays.main_order_at(root, first),
+                                 ["playbooks/imports/play-one.yml", "playbooks/imports/play-two.yml"])
+
+    def test_a_commit_with_no_main_playbook_imported_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            _init_repo(root)
+            _write(root, "a.txt", "x\n")
+            _git(root, "add", ".")
+            _git(root, "commit", "-q", "-m", "first")
+            first = _git(root, "rev-parse", "HEAD").strip()
+            with mock.patch.dict(os.environ, _isolated_git_env(), clear=True):
+                self.assertEqual(changed_plays.main_order_at(root, first), [])
 
 
 def _append_run(base: str, play: str, *, outcome: str, finished: str,
