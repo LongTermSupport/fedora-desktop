@@ -7,4 +7,4 @@
 # stops the rule reporting the unit in that file, so the hazard (a policy turned on without its
 # owner having chosen it) must be shown not to arise there. An agent that needs a row and finds
 # no such record refers it, with its reason, to the owner.
-playbooks/imports/optional/common/play-docker.yml	docker	the owner approved Approach C on 2026-04-21: CLAUDE/Plan/Completed/033-ddev-installation/PLAN.md, Decision 1 (rootful Docker, installed and enabled by this play) and Decision 2 (docker.service and docker.socket both enabled), both marked user approved
+playbooks/imports/optional/common/play-docker.yml	docker	the owner approved Approach C on 2026-04-21 (CLAUDE/Plan/Completed/033-ddev-installation/PLAN.md, line 19): rootful Docker installed and enabled by this play; Decision 1, marked user approved, chose it, and Decision 2, part of that approach, enables docker.service and docker.socket

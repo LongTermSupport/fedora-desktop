@@ -3253,7 +3253,8 @@ text**: a row stops the rule reporting that unit in that file, so it must show t
 a policy turned on without its owner having chosen it, cannot arise there. An agent that needs a
 row and finds no such record refers it, with its reason, to the owner. The table is also the
 listing of every exception the rule makes; its one row, play-docker's, cites the owner's approval
-of rootful Docker with `docker.service` and `docker.socket` enabled (Plan 033, Decisions 1 and 2).
+of rootful Docker installed and enabled by that play (Plan 033's Approach C, approved on
+2026-04-21, with Decision 2 enabling `docker.service` and `docker.socket`).
 The rule reports, in a file not recorded as owning the unit:
 
 - a package task (`dnf`, `dnf5`, `package`, `yum`, in any state but `absent` or `removed`) that
@@ -3267,9 +3268,12 @@ The rule reports, in a file not recorded as owning the unit:
   `Requires=`, `BindsTo=` or `Upholds=` (with the unit), `OnFailure=` or `OnSuccess=` (when it
   ends), a timer's or path unit's `Unit=` (when it fires), or `[Install]`'s `Also=` (when it is
   enabled), with or without spaces around the `=`. It is read from the task's `content`, or from
-  the repository file its `src` names under `{{ root_dir }}/` (a unit file that cannot be read is
-  reported). Such a unit turns the policy unit on whatever that unit's own boot state.
-  `After=`, `PartOf=` and `Requisite=` start nothing.
+  the repository file its `src` names under `{{ root_dir }}/` (any unit type, a `.j2` template
+  of one, or a drop-in at any depth; a unit file that cannot be read is reported). Such a unit
+  turns the policy unit on whatever that unit's own boot state. `After=`, `PartOf=` and
+  `Requisite=` start nothing;
+- a `file` task with `state: link` whose `dest` is in a `.wants/`, `.requires/` or `.upholds/`
+  directory and named for a policy unit: the link `systemctl enable` writes.
 
 It also reports a file recorded as owning a unit whose `enabled` or `masked` no unit task of it
 sets: the owning file decides the boot state. A literal name is judged, and one that reads the

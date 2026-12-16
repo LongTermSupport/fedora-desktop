@@ -93,7 +93,13 @@ var contentWriteModules = map[string]bool{"copy": true, "template": true}
 var unitDependencyKeys = []string{"Wants", "Requires", "BindsTo", "Upholds", "OnFailure", "OnSuccess", "Unit", "Also"}
 
 // unitFileSuffixes are the file names of systemd units, with or without a template's .j2.
-var unitFileSuffixes = []string{".service", ".socket", ".timer", ".path", ".target", ".mount"}
+var unitFileSuffixes = []string{
+	".service", ".socket", ".timer", ".path", ".target", ".mount", ".automount", ".swap", ".slice",
+}
+
+// unitLinkDirs are the directories whose links systemctl enable writes: a link in one pulls its
+// unit in with the target or unit the directory belongs to.
+var unitLinkDirs = []string{".wants/", ".requires/", ".upholds/"}
 
 // mustTable is an embedded table; a malformed one is a defect of this package, which the table
 // tests hold.
@@ -264,6 +270,9 @@ func sideEffect(t uxTask, owned, decided map[string]bool, fsys fs.FS) string {
 	if contentWriteModules[t.module] {
 		return unitFileDependency(args, owned, fsys)
 	}
+	if t.module == "file" {
+		return unitEnableLink(args, owned)
+	}
 	if unitStateModules[t.module] {
 		unit, starts := unitTask(args, decided)
 		if policyUnits[unit] && starts && !owned[unit] {
@@ -377,12 +386,28 @@ func unitFileDependency(args []*yaml.Node, owned map[string]bool, fsys fs.FS) st
 	return ""
 }
 
+// unitEnableLink is why a file task enables a policy unit the file does not own by the link
+// systemctl enable would write (state link, its dest in a .wants/, .requires/ or .upholds/
+// directory and named for the unit), or "".
+func unitEnableLink(args []*yaml.Node, owned map[string]bool) string {
+	dest := firstArg(args, "dest", "path", "name")
+	if scalarArg(args, "state") != "link" || !slices.ContainsFunc(unitLinkDirs, func(dir string) bool {
+		return strings.Contains(dest, dir)
+	}) {
+		return ""
+	}
+	if unit := unitName(dest[strings.LastIndex(dest, "/")+1:]); policyUnits[unit] && !owned[unit] {
+		return "links " + dest + ", which enables the policy unit " + unit + " as systemctl enable would"
+	}
+	return ""
+}
+
 // isUnitFile is whether a path names a systemd unit file, a drop-in of one (a .conf under a
 // unit's .d/ directory), or a template of either.
 func isUnitFile(path string) bool {
 	path = strings.TrimSuffix(path, ".j2")
-	if dir, _, nested := strings.Cut(path, ".d/"); nested && strings.HasSuffix(path, ".conf") {
-		path = dir
+	if at := strings.LastIndex(path, ".d/"); at >= 0 && strings.HasSuffix(path, ".conf") {
+		path = path[:at]
 	}
 	return slices.ContainsFunc(unitFileSuffixes, func(suffix string) bool { return strings.HasSuffix(path, suffix) })
 }
