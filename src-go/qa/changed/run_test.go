@@ -164,13 +164,18 @@ func TestChecksRunInOrderAndEveryOneRunsAfterAFailure(t *testing.T) {
 	if strings.Contains(out, "qa-changed passed") {
 		t.Fatal("a failed run must not print the pass line")
 	}
-	for _, want := range []string{"SC2086 bad\n", "boom\n"} {
-		if !strings.Contains(w.errOut.String(), want) {
-			t.Errorf("stderr lacks the failing check's detail %q: %q", want, w.errOut.String())
+	// A CI log merges stdout and stderr in arrival order, not write order, so a failed check's
+	// detail must share its ✗ line's stream to read directly under it (issue #660).
+	for _, want := range []string{
+		"✗ shellcheck: 1 file(s)\nSC2086 bad\n",
+		"✗ suite test-two.bash: (names kept.bash)\nboom\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout lacks the failed check's detail under its line %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(w.out.String(), "SC2086") {
-		t.Fatal("the failing check's output belongs on stderr")
+	if strings.Contains(w.errOut.String(), "SC2086") || strings.Contains(w.errOut.String(), "boom") {
+		t.Fatalf("a failed check's detail is not split from its line onto stderr: %q", w.errOut.String())
 	}
 	argv := w.runner.argv()
 	if idx(argv, "shellcheck") > idx(argv, "bash "+filepath.Join(w.scripts, "qa-bash-limits.bash")) {
@@ -255,8 +260,8 @@ func TestASuiteThatExitsZeroWithoutACaseCountCouldNotRun(t *testing.T) {
 			t.Errorf("stdout lacks %q:\n%s", want, out)
 		}
 	}
-	if !strings.Contains(w.errOut.String(), "printed no 'passed: <n>' line") || !strings.Contains(w.errOut.String(), "set up, then nothing") {
-		t.Fatalf("stderr must say why and keep the output: %q", w.errOut.String())
+	if !strings.Contains(out, "printed no 'passed: <n>' line") || !strings.Contains(out, "set up, then nothing") {
+		t.Fatalf("stdout must say why and keep the output:\n%s", out)
 	}
 }
 
@@ -272,8 +277,8 @@ func TestASuiteThatCountedZeroCasesCouldNotRun(t *testing.T) {
 	if !strings.Contains(w.out.String(), "✗ suite test-one.bash: (names kept.bash) — could not run (exit 2)\n") {
 		t.Fatalf("stdout:\n%s", w.out.String())
 	}
-	if !strings.Contains(w.errOut.String(), "counted 0 passed cases") {
-		t.Fatalf("stderr must say why: %q", w.errOut.String())
+	if !strings.Contains(w.out.String(), "counted 0 passed cases") {
+		t.Fatalf("stdout must say why:\n%s", w.out.String())
 	}
 }
 
@@ -290,8 +295,8 @@ func TestASuiteWhoseCountLineReportsFailuresFailsDespiteExitZero(t *testing.T) {
 	if !strings.Contains(out, "✗ suite test-one.bash: (names kept.bash)\n") || !strings.Contains(out, "✗ qa-changed FAILED: suite test-one.bash\n") {
 		t.Fatalf("stdout:\n%s", out)
 	}
-	if !strings.Contains(w.errOut.String(), "2 failed") {
-		t.Fatalf("stderr must say why: %q", w.errOut.String())
+	if !strings.Contains(out, "2 failed") {
+		t.Fatalf("stdout must say why:\n%s", out)
 	}
 }
 
@@ -304,8 +309,8 @@ func TestACheckThatLeavesAChildBehindFailsAndKeepsItsOutput(t *testing.T) {
 	if code := w.main(); code != ExitFailed {
 		t.Fatalf("exit %d", code)
 	}
-	if !strings.Contains(w.errOut.String(), "captured\n") || !strings.Contains(w.errOut.String(), "left a process running") {
-		t.Fatalf("stderr: %q", w.errOut.String())
+	if !strings.Contains(w.out.String(), "captured\n") || !strings.Contains(w.out.String(), "left a process running") {
+		t.Fatalf("stdout:\n%s", w.out.String())
 	}
 }
 
@@ -811,8 +816,8 @@ func TestRunnerFailureOfACheckIsReportedAsAFailure(t *testing.T) {
 	if code := Main(context.Background(), []string{"--scripts", w.scripts, "--root", w.root}, env); code != ExitFailed {
 		t.Fatalf("exit %d", code)
 	}
-	if !strings.Contains(w.errOut.String(), "cannot run shellcheck") {
-		t.Fatalf("stderr %q", w.errOut.String())
+	if !strings.Contains(w.out.String(), "cannot run shellcheck") {
+		t.Fatalf("stdout:\n%s", w.out.String())
 	}
 }
 

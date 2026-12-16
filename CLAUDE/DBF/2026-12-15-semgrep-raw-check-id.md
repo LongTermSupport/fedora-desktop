@@ -226,6 +226,24 @@ was suppressed and no allowance row was added.
   whether the class stays partly undefended or the class sentence is redrawn to the rule's
   reach.
 
+### Rulings
+
+The team's coordinator settled all three referrals as engineering calls, in its message of
+2026-12-16T00:53:08Z to the remediating seat:
+
+1. **The next wider rule for non-Go readers.** Ruling: "if any non-Go code reads a semgrep
+   check_id today, file one issue for the wider rule; if none does, record "none found" in the
+   report and stop." None found. On F44 at `1a0565bbe`, `git grep -i 'check_id\|checkid'` outside
+   Go, these records and the rule catalogue finds only documentation, test data, a plan capture
+   script that writes a fake report and reads none, and an unrelated name
+   (`check_idle_timeout`). No issue is filed.
+2. **Reads by reflection, a generic JSON walker, or a key held in a variable.** Ruling: "accept
+   them as a stated gap in the report, with no rule." Accepted. The gap stands as recorded above
+   and in `CLAUDE/GoProjectRules.md` § project_semgrep_check_id. The class sentence is unchanged.
+3. **The original fix shares `a4cdb8fa8` with the sweep** (second review, residual D). Ruling:
+   "The shared commit stays as it is. History is never rewritten for tidiness." It stays, with the
+   reproducing test shown red at `a4cdb8fa8^` (The original defect).
+
 ## Permanence
 
 The rule is in `rules.All()` (96 rules, `TestAllIsValid`), scoped generic (`scope.go`, Plan 00270
