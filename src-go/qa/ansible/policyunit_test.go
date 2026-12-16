@@ -75,6 +75,30 @@ func TestPolicyUnitBySideEffectReadsEverySpellingOfAStart(t *testing.T) {
 	}
 }
 
+func TestPolicyUnitBySideEffectExpandsALiteralLoopForUnits(t *testing.T) {
+	unitFS := fstest.MapFS{
+		"files/units/pull.service": {Data: []byte("[Unit]\nWants=sshd.service\n")},
+		"files/units/mine.service": {Data: []byte("[Unit]\nAfter=sshd.service\n")},
+	}
+	for task, want := range map[string]string{
+		"- ansible.builtin.systemd:\n    name: '{{ item }}'\n    state: started\n  loop: [mine, sshd]\n":                                                    "starts or enables the policy unit sshd",
+		"- ansible.builtin.systemd:\n    name: '{{ item.unit }}'\n    enabled: true\n  loop:\n    - unit: firewalld\n":                                      "the policy unit firewalld",
+		"- ansible.builtin.file:\n    src: /x\n    dest: /etc/systemd/system/multi-user.target.wants/{{ item }}\n    state: link\n  loop: [sshd.service]\n": "enables the policy unit sshd",
+		"- ansible.builtin.copy:\n    src: '{{ root_dir }}/files/units/{{ item }}'\n    dest: /x\n  loop: [mine.service, pull.service]\n":                   "with Wants=sshd.service",
+		"- ansible.builtin.copy:\n    src: '{{ root_dir }}/files/units/{{ item }}'\n    dest: /x\n  loop: [mine.service]\n":                                 "",
+		"- ansible.builtin.systemd:\n    name: '{{ item }}'\n    state: started\n  loop: '{{ units }}'\n":                                                   "",
+		"- ansible.builtin.systemd:\n    name: '{{ item }}'\n    state: stopped\n  loop: [sshd]\n":                                                          "",
+	} {
+		got := policyUnitBySideEffect("t.yml", []byte(task), unitFS)
+		switch {
+		case want == "" && len(got) != 0:
+			t.Errorf("for\n%s\nwant nothing, got %q", task, got)
+		case want != "" && (len(got) != 1 || !strings.Contains(got[0], want)):
+			t.Errorf("for\n%s\nwant one finding with %q, got %q", task, want, got)
+		}
+	}
+}
+
 func readPolicyUnitFixture(t *testing.T, name string) []byte {
 	t.Helper()
 	body, err := os.ReadFile(filepath.Join(policyUnitFixtureDir, name))

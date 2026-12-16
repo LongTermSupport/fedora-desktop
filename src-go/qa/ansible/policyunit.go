@@ -267,16 +267,15 @@ func policyTasks(top *yaml.Node) []uxTask {
 // in decided each unit whose enabled or masked state the task sets.
 func sideEffect(t uxTask, owned, decided map[string]bool, fsys fs.FS) string {
 	args := managedArgs(t)
-	if contentWriteModules[t.module] {
-		return unitFileDependency(args, owned, fsys)
-	}
-	if t.module == "file" {
-		return unitEnableLink(args, owned)
-	}
-	if unitStateModules[t.module] {
-		unit, starts := unitTask(args, decided)
-		if policyUnits[unit] && starts && !owned[unit] {
-			return "starts or enables the policy unit " + unit
+	if contentWriteModules[t.module] || t.module == "file" || unitStateModules[t.module] {
+		items, literal := loopItems(t.node)
+		if !literal {
+			items = []*yaml.Node{nil}
+		}
+		for _, item := range items {
+			if why := unitSideEffect(t.module, argsWithItem(args, item), owned, decided, fsys); why != "" {
+				return why
+			}
 		}
 		return ""
 	}
@@ -294,6 +293,51 @@ func sideEffect(t uxTask, owned, decided map[string]bool, fsys fs.FS) string {
 		}
 	}
 	return ""
+}
+
+// unitSideEffect is sideEffect for a unit, link or unit-file task, with its arguments for one
+// loop item.
+func unitSideEffect(module string, args []*yaml.Node, owned, decided map[string]bool, fsys fs.FS) string {
+	switch {
+	case contentWriteModules[module]:
+		return unitFileDependency(args, owned, fsys)
+	case module == "file":
+		return unitEnableLink(args, owned)
+	}
+	unit, starts := unitTask(args, decided)
+	if policyUnits[unit] && starts && !owned[unit] {
+		return "starts or enables the policy unit " + unit
+	}
+	return ""
+}
+
+// argsWithItem is a task's argument mappings with a loop item's values in place of the
+// references to it in their scalar values (sequence items too); a nil item leaves them as they
+// are.
+func argsWithItem(args []*yaml.Node, item *yaml.Node) []*yaml.Node {
+	if item == nil {
+		return args
+	}
+	out := make([]*yaml.Node, 0, len(args))
+	for _, holder := range args {
+		out = append(out, nodeWithItem(holder, item))
+	}
+	return out
+}
+
+// nodeWithItem is a copy of a node whose scalars have a loop item's values in place of the
+// references to it.
+func nodeWithItem(node, item *yaml.Node) *yaml.Node {
+	copied := *node
+	if node.Kind == yaml.ScalarNode {
+		copied.Value = withItem(node.Value, item)
+		return &copied
+	}
+	copied.Content = make([]*yaml.Node, 0, len(node.Content))
+	for _, child := range node.Content {
+		copied.Content = append(copied.Content, nodeWithItem(child, item))
+	}
+	return &copied
 }
 
 // unitTask is the unit a systemd or service task names and whether the task starts or enables

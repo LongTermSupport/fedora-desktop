@@ -3277,7 +3277,8 @@ The rule reports, in a file not recorded as owning the unit:
 
 It also reports a file recorded as owning a unit whose `enabled` or `masked` no unit task of it
 sets: the owning file decides the boot state. A literal name is judged, and one that reads the
-loop item, once per item of a literal loop list.
+loop item (`{{ item }}` or `{{ item.key }}`), once per item of a literal loop list: a package
+name, a unit task's name, an enable link's `dest` and a unit file's `src` alike.
 Run by `qa-ansible.bash`; proven against `tests/fixtures/ansible-policy-unit-by-side-effect/`.
 
 **Why it exists.** Installing or starting such a unit turns a host-wide policy on, and the
@@ -3357,7 +3358,11 @@ places without the hazard; leaving them undetected is the owner's decision (issu
   `{{ root_dir }}/` `src` (a `lineinfile` or `ini_file` edit, a drop-in assembled from parts, a
   `src` held in a variable, a `src` of a whole directory), a unit pulled in by another unit's
   `[Install]` (`WantedBy=` naming a policy unit's own target), or a socket or D-Bus activation
-  that names a policy unit's service.
+  that names a policy unit's service;
+- known unread spellings, none used in the tree today, tracked to be built in issue #672:
+  free-form module arguments (`systemd: name=sshd state=started`), a unit copied from a `src`
+  whose name is not unit-shaped to a unit or drop-in `dest`, and a templated `state` on an
+  enable link.
 
 **How to fix a finding.** In a play whose purpose is something else, do not install or start
 the policy unit: act only where it is already there, by branching on a probe of it (a `stat` of
