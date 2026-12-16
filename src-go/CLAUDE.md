@@ -18,10 +18,10 @@ handover while the last reader is moved.
 - `src-go/extracted-trees.tsv` lists the moved trees. A deleted tree keeps its row, so it cannot
   come back; `qa-extracted-trees` refuses a file added or modified under a listed tree. It is
   scaffolding, and Plan 00270's last task removes it once no frozen tree is left.
-- Tools are tracked by version: ccy's and teamchat's commands install from their signed release
-  by a pinned version (`files/usr/local/share/ccy/ccy-release.pin`), checked against the
-  release signers. A version range with the same signature check is the direction (issue 666),
-  and the kit module is a vendored tag bump.
+- Versions are tracked: ccy's and teamchat's commands install from their signed release at the
+  pinned version (`files/usr/local/share/ccy/ccy-release.pin`), checked against the release
+  signers, and the kit module is a vendored tag bump. Tracking a version range instead (issue
+  666\) is an open question for the owner, not a rule.
 - What still stays here for now, with its reason, is in
   [Plan 00270 Task 4.4](../CLAUDE/Plan/00270-go-repo-split/PLAN.md): `cmd/ccy-start-claude` and
   `internal/ccystart` leave only with the Dockerfile that builds them, and the trees behind

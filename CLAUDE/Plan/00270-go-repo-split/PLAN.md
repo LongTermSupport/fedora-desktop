@@ -318,7 +318,7 @@ Task detail, status notes and the repository-boundary decision are in
   what blocks each and the order: [261214-frozen-closure.md](subagent-reports/261214-frozen-closure.md).
   A deleted tree keeps its row in `src-go/extracted-trees.tsv`, as the kit's did, so it cannot
   come back. The owner then ended the paradigm itself: moved code is deleted, never frozen, and
-  tools are tracked by version with a signature check (issue 666); `CLAUDE.md` and
+  tools are tracked by version (a range instead of one pin is open: issue 666); `CLAUDE.md` and
   `src-go/CLAUDE.md` carry the rule. Fourteen trees are deleted (`ccproject`, `ccycheckout`,
   `freeze`, `podfreeze`, `lxcfreeze`, `netpolicy`, `sessprobe`, `agentbus`, `declare`, `marker`
   and their commands). `cmd/ccy-start-claude` and `internal/ccystart` stay until the ccy
