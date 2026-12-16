@@ -218,9 +218,26 @@ func TestProbeFailurePermitsJudgesWhatTheGatedTaskDoes(t *testing.T) {
 		{"rmdir /tmp/empty", false},
 		{"grep -q no-reboot /etc/flags", false},
 		{"dnf remove -y web", false},
+		{"set -euo pipefail\nsync\nreboot", true},
+		{"echo done\nshutdown -r +1", true},
+		{"sudo -n reboot", true},
+		{"sudo -u root poweroff", true},
+		{"find /var/lib/web -name '*.db' -delete", true},
+		{"find /var/lib/web -type f -exec rm {} +", true},
+		{"ls /var/lib/web | xargs -r rm -f", true},
+		{"rm -f \"$tmp/key\"", false},
+		{"rm -rf \"${tmpdir}\"", false},
+		{"rm -f /tmp/web.lock /var/tmp/web.out", false},
+		{"rm -rf {{ tmp_dir.path }}/build", false},
+		{"rm -f /tmp/web.lock /var/lib/web/state.db", true},
+		{"git rm --cached secrets.yml", false},
+		{"dnf rm -y web", false},
+		{"printf 'run rm -rf to clear it\\n'", false},
+		{"echo please reboot later", false},
+		{"find /tmp/web-build -delete", false},
 	} {
-		if got := stopsLiveCommand.MatchString(tc.text); got != tc.want {
-			t.Errorf("stopsLiveCommand(%q) = %v, want %v", tc.text, got, tc.want)
+		if got := stopsLiveScript(tc.text); got != tc.want {
+			t.Errorf("stopsLiveScript(%q) = %v, want %v", tc.text, got, tc.want)
 		}
 	}
 }

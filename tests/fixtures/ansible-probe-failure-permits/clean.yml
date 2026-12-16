@@ -80,6 +80,16 @@
       changed_when: true
       when: running.rc in [0] or running.stdout == 'force'
 
+    - name: The play's own temporary files removed, which hold no live state
+      ansible.builtin.shell: rm -rf "${TMPDIR:-/tmp}/web-build" /tmp/web.lock
+      changed_when: true
+      when: running.rc != 0 or running.stdout == ''
+
+    - name: A file dropped from git's index, not from the disk
+      ansible.builtin.command: git rm --cached web.cfg
+      changed_when: true
+      when: running.rc != 0 or running.stdout == ''
+
     - name: A domain started, not destroyed
       community.libvirt.virt:
         name: web-vm

@@ -46,6 +46,12 @@ var stopsLiveCommand = regexp.MustCompile(
 		`\bvirsh\s+(?:destroy|undefine|shutdown|reboot|reset)\b|\blxc\s+(?:stop|delete|restart)\b|` +
 		`\blxc-(?:stop|destroy)\b|(?:^|[;&|(]\s*|\bsudo\s+)(?:reboot|shutdown|poweroff|halt)\b|\brm\s`)
 
+// stopsLiveScript is whether a command or shell task's text stops, removes or resets live
+// state.
+func stopsLiveScript(text string) bool {
+	return stopsLiveCommand.MatchString(text)
+}
+
 // stopModules is each module whose state can stop or remove live work, with those states.
 var stopModules = map[string]map[string]bool{
 	"systemd":           {"stopped": true, "restarted": true},
@@ -276,7 +282,7 @@ func stopsLive(t uxTask) bool {
 				text = commandText(args)
 			}
 		}
-		return stopsLiveCommand.MatchString(text)
+		return stopsLiveScript(text)
 	}
 	if alwaysStops[t.module] {
 		return true
