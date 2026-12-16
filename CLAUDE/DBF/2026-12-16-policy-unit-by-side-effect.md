@@ -90,7 +90,9 @@ It reports, in a file not recorded as owning the unit:
   `links <dest>, which enables the policy unit <unit> as systemctl enable would, in a file ...`.
 
 It also reports a file recorded as owning a unit whose `enabled` or `masked` no unit task of it
-sets. A play's `vars.policy_units` counts for nothing (fixture: avahi installed and enabled under
+sets. A name that reads the loop item is judged once per item of a literal loop list, for a
+package, a unit task's name, an enable link's `dest` and a unit file's `src` alike (red 8). A
+play's `vars.policy_units` counts for nothing (fixture: avahi installed and enabled under
 such a claim, both reported).
 
 Next wider rules considered, not built:
@@ -147,6 +149,11 @@ Next wider rules considered, not built:
   `.d/`): no instance in the tree; its test file run against `9af6810a3`'s rule fails three
   expectations (the `.slice` template, the nested drop-in, the link) and passes at `7ebd0bd1f`;
   `./scripts/qa-ansible.bash` stays exit 0.
+- Red 8, `541f710d6` (after review round 6: a literal loop expanded for unit tasks, enable links
+  and unit-file `src`): ten systemd tasks and six unit copies in the tree loop this way and none
+  names a policy unit, so `./scripts/qa-ansible.bash` stays exit 0; its loop test run against
+  `7ebd0bd1f`'s rule fails four expectations (a unit task by item and by item key, a link, a
+  unit `src`) and passes at `541f710d6`.
 - The fixture test holds every `# EXPECT-FINDING` line of `flagged.yml` (fourteen) reported and
   nothing else, and `clean.yml` silent when the test records it as owning its three units (and
   reported four times when it does not). Unit tests pin each message, one finding per task, a
@@ -362,6 +369,13 @@ is unchanged and already sets docker's boot state. Remaining in the code: 0.
   target, and socket or D-Bus activation of a policy unit's service.** The same section 4 bullet
   as wider rule 2; no instance today (the review-4 search of every unit-file key on a policy unit
   found none beyond the red-5 sites, both fixed).
+- **Three spellings are not read: free-form module arguments, a unit copied from a `src` whose
+  name is not unit-shaped, and a templated `state` on an enable link.** The same section 4 bullet
+  as wider rule 2: "Leaving unbuilt the next wider [Rule] that clause 3.1 required the
+  [Practitioner] to name, where it was rejected because no [Instance] of it exists today rather
+  than because the [Hazard] cannot arise there." No use of any in the tree (review 6's search).
+  The team coordinator scoped them out of this change; QA.md names them, and issue #672 tracks
+  building each.
 - **Hosts keep the state the old plays left.** Hosts that ran the old play-vpn or
   play-lxc-install-config keep firewalld enabled and running; hosts that ran the old
   play-network-tools keep avahi installed and avahi-daemon enabled; hosts where the lab ran keep
@@ -469,4 +483,14 @@ as `CLAUDE/DBF/2026-12-16-policy-unit-by-side-effect-review-5.md`. Resolved:
    `7ebd0bd1f`, quoting the current `policyUnitFix`, with a table row and its evidence for each
    red-6 and red-7 spelling.
 
-Round 6: pending.
+Round 6, on `e56951a5e`: DOES NOT CONFORM (2 findings about the work, 0 about the report), kept
+as `CLAUDE/DBF/2026-12-16-policy-unit-by-side-effect-review-6.md`. The team coordinator scoped
+the rest of this change after it (the harm of issue 641 being fixed and reviewed, the remaining
+findings being spellings with no instance):
+
+1. A loop item in a unit task, an enable link or a unit `src` not judged, though QA.md said it
+   was: red 8 (`541f710d6`) expands the literal loop for them, as for packages.
+2. Free-form arguments, a non-unit-named `src`, a templated link `state`: named in QA.md as known
+   unread spellings and referred above; issue #672 tracks building them.
+
+Round 7: scoped by the coordinator to red 8's diff (the loop expansion and its tests); pending.
