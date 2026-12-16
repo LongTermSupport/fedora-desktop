@@ -194,6 +194,24 @@ New playbooks needing a container engine must use the `container_engine` variabl
 
 **Full role split, coexistence, and FAQ:** [CLAUDE/ContainerEngines.md](CLAUDE/ContainerEngines.md)
 
+### Moved Code Is Deleted, Not Frozen — Tools Are Tracked By Version — HARD RULE
+
+Owner: "we totally stop the whole 'frozen code' paradigm once we get it cleaned up, we
+pragmatically track versions etc."
+
+- **Moved code is deleted.** Once code lives in its own repository (ccy, teamchat, the kit), the
+  copy here goes in the commit that stops using it. A freeze is at most a short handover
+  while the last reader is moved. Never a state a tree rests in: no frozen tree, no "kept until
+  later", no gate exemption for one.
+- **A tool is tracked by version.** fedora-desktop installs a moved tool from its signed
+  release, by a version range and a signature check, never by a copy of its source and never
+  by a pin nobody moves.
+- The gate that holds a moved tree out (`src-go/extracted-trees.tsv`, `qa-extracted-trees`) is
+  scaffolding for the handover. It is removed when the last frozen tree is gone (Plan 00270's
+  final task).
+
+**Full text, what is still frozen and why:** [src-go/CLAUDE.md](src-go/CLAUDE.md#moved-code-is-deleted-not-frozen)
+
 ---
 
 ## Core Design Principles

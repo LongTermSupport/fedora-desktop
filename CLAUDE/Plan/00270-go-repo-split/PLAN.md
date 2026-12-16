@@ -317,7 +317,13 @@ Task detail, status notes and the repository-boundary decision are in
   frozen tree; each goes in a deletion unit after which both Go modules still build. The units,
   what blocks each and the order: [261214-frozen-closure.md](subagent-reports/261214-frozen-closure.md).
   A deleted tree keeps its row in `src-go/extracted-trees.tsv`, as the kit's did, so it cannot
-  come back.
+  come back. The owner then ended the paradigm itself: moved code is deleted, never frozen, and
+  tools are tracked by version with a signature check (issue 666); `CLAUDE.md` and
+  `src-go/CLAUDE.md` carry the rule. Fourteen trees are deleted (`ccproject`, `ccycheckout`,
+  `freeze`, `podfreeze`, `lxcfreeze`, `netpolicy`, `sessprobe`, `agentbus`, `declare`, `marker`
+  and their commands). `cmd/ccy-start-claude` and `internal/ccystart` stay until the ccy
+  Dockerfile that builds them goes; the trees behind the pinned play commands go as each play
+  switches to fetch its command from the signed release.
   - [x] ✅ Units A, B and C (`files/opt/claude-yolo/optional/teamchat`, `internal/ccyguards`,
     `cc-claude` with `ccclaude`, `cc-token` with `cctoken`): nothing deploys or imports them.
   - [ ] 🔄 Unit T (`internal/teams` and what imports it), which fix635's systemd unit rule waits
@@ -416,6 +422,11 @@ plainly relies on the LXC) is the fallback. The name "contained" is dropped ever
   `hooks-daemon branch-preflight` and bring the open branches to 10 or fewer (finish, park or
   remove), so the change does not block every seat at once. Then set the cap, drop the comment
   and restart the daemon. This is the plan's last task, after Task 8.1.
+- [ ] ⬜ **Task 8.3**: Retire the freeze. Once the last frozen tree is deleted, remove the freeze
+  gate: `qa-extracted-trees` and its Go source (`src-go/qa/extractedtrees`, the
+  `qa-extracted-trees` command), its `qa-changed` routing, and `src-go/extracted-trees.tsv`
+  with it, together with every passage of the docs that describes a frozen tree. The strategy
+  stays in `CLAUDE.md`: moved code is deleted, tools are tracked by version.
 
 ## Dependencies
 
