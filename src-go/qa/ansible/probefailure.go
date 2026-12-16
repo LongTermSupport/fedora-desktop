@@ -232,8 +232,9 @@ func factGate(c *yaml.Node, facts map[string]string) string {
 	return ""
 }
 
-// factTerm is a bare variable, or one piped to bool, which a when: reads as true or false.
-var factTerm = regexp.MustCompile(`^\(?([A-Za-z_][A-Za-z0-9_]*)(?:\s*\|\s*bool)?\)?$`)
+// factTerm is a bare variable, or one piped through bool and default (d), which a when: reads
+// as true or false.
+var factTerm = regexp.MustCompile(`^\(?([A-Za-z_][A-Za-z0-9_]*)(?:\s*\|\s*(?:bool|default\([^()]*\)|d\([^()]*\)))*\)?$`)
 
 // stopsLive is whether a task stops, removes or resets live state.
 func stopsLive(t uxTask) bool {

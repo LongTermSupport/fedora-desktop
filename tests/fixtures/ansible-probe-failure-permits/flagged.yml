@@ -75,6 +75,11 @@
       changed_when: true
       when: web_unknown_or_down | bool
 
+    - name: Gated on that fact through default and bool, a stop
+      ansible.builtin.command: podman stop web  # EXPECT-FINDING
+      changed_when: true
+      when: web_unknown_or_down | default(false) | bool
+
     - name: is failure, with a volume made absent
       containers.podman.podman_volume:  # EXPECT-FINDING
         name: web-data
