@@ -55,6 +55,7 @@ func Check(rows []Row, installs []Install) Result {
 			res.Findings = append(res.Findings, fmt.Sprintf("%s: %s (%s line %d)", r.Path, msg, TablePath, r.Line))
 		}
 	}
+	res.Findings = append(res.Findings, shadowFindings(rows)...)
 	return res
 }
 
@@ -147,6 +148,42 @@ func mergeInstalls(installs, more []Install) []Install {
 	}
 	slices.SortFunc(installs, func(a, b Install) int { return strings.Compare(a.Path, b.Path) })
 	return installs
+}
+
+// shadowFindings reports each command name the table declares in two PATH directories of one
+// machine: whichever comes first on a login user's PATH shadows the other (issue #632:
+// /usr/local/bin before /usr/local/sbin). The host and the ccy image are two machines.
+func shadowFindings(rows []Row) []string {
+	type key struct {
+		image bool
+		name  string
+	}
+	dirs := make(map[key][]string)
+	var order []key
+	for _, r := range rows {
+		if !OnPath(r.Path) {
+			continue
+		}
+		k := key{image: strings.HasPrefix(r.Path, ImagePrefix), name: r.Name()}
+		dir := strings.TrimSuffix(r.Path, "/"+k.name)
+		if !slices.Contains(dirs[k], dir) {
+			if len(dirs[k]) == 0 {
+				order = append(order, k)
+			}
+			dirs[k] = append(dirs[k], dir)
+		}
+	}
+	var findings []string
+	for _, k := range order {
+		if len(dirs[k]) < 2 {
+			continue
+		}
+		slices.Sort(dirs[k])
+		findings = append(findings, fmt.Sprintf(
+			"%s is installed in two PATH directories (%s): the one earlier on PATH shadows the other; keep one",
+			k.name, strings.Join(dirs[k], ", ")))
+	}
+	return findings
 }
 
 func nameProblem(r Row) string {

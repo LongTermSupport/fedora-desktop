@@ -3555,7 +3555,9 @@ over literal words is expanded, one install per word. A global npm install in th
 a package installed with no line there fails, as does a line whose package nothing installs, and
 each declared command is then an install like any other; a word of such an install it cannot
 read (a shell variable, or a flag not known to take no value unless written `--name=value`) is
-refused, never counted as a package. It prints `COVERAGE: n of m`. A new
+refused, never counted as a package. A command name the table declares in two PATH directories
+of one machine (the host, or the image) fails: the one earlier on a login user's PATH shadows
+the other (issue #632, `/usr/local/bin` before `/usr/local/sbin`); keep one. It prints `COVERAGE: n of m`. A new
 command on PATH takes its row in the same commit. `qa-changed` runs it whole (the
 `command-class` check) for a change to a play or task file, the ccy image's Dockerfile, a
 runtime column's linker, the table or npm list, or the gate's own files.
