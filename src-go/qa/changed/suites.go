@@ -277,14 +277,45 @@ func namesFile(text, rel string) bool {
 	if strings.Contains(text, rel) {
 		return true
 	}
-	base := filepath.Base(rel)
+	if module := pythonModule(rel); module != "" && namesToken(text, module, isModuleByte) {
+		return true
+	}
+	return namesToken(text, filepath.Base(rel), isNameByte)
+}
+
+// isModuleByte is a byte that continues a dotted module path: a longer path ("helpers.x.y" in
+// "helpers.x.y.z", or inside "other.helpers.x.y") is a different module.
+func isModuleByte(b byte) bool {
+	return b == '.' || isNameByte(b)
+}
+
+// pythonModule is the dotted module path python3 -m runs for a .py file ("helpers/x/y.py" is
+// "helpers.x.y"; a package's __init__.py and __main__.py are the package, "helpers.x"), or ""
+// for any other file: a helper run only as a module holds neither its file path nor its
+// basename in the text that runs it (issue #557).
+func pythonModule(rel string) string {
+	trimmed, ok := strings.CutSuffix(rel, ".py")
+	if !ok {
+		return ""
+	}
+	if pkg, isPackage := strings.CutSuffix(trimmed, "/__init__"); isPackage {
+		trimmed = pkg
+	} else if pkg, isMain := strings.CutSuffix(trimmed, "/__main__"); isMain {
+		trimmed = pkg
+	}
+	return strings.ReplaceAll(trimmed, "/", ".")
+}
+
+// namesToken is whether the text holds tok as a whole token: no byte that continues a name
+// (continues) either side of it.
+func namesToken(text, tok string, continues func(byte) bool) bool {
 	for from := 0; ; {
-		i := strings.Index(text[from:], base)
+		i := strings.Index(text[from:], tok)
 		if i < 0 {
 			return false
 		}
-		start, end := from+i, from+i+len(base)
-		if (start == 0 || !isNameByte(text[start-1])) && (end == len(text) || !isNameByte(text[end])) {
+		start, end := from+i, from+i+len(tok)
+		if (start == 0 || !continues(text[start-1])) && (end == len(text) || !continues(text[end])) {
 			return true
 		}
 		from = start + 1

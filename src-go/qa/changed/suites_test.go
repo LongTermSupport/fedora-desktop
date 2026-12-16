@@ -363,6 +363,33 @@ func TestUncoveredIsWhatNeitherARuleNorASuiteCovers(t *testing.T) {
 	}
 }
 
+// A Python helper run only as a module (python3 -m helpers.x.y) is named by its dotted module
+// path, which holds neither its file path nor, for a package, its basename (issue #557).
+func TestNamesFileMatchesAPythonHelperRunAsAModule(t *testing.T) {
+	for _, c := range []struct{ text, rel string }{
+		{"python3 -m helpers.playlock.lock --check", "helpers/playlock/lock.py"},
+		{"python3 -m helpers.playlock.lock\n", "helpers/playlock/lock.py"},
+		{"python3 -P -m helpers.playlock", "helpers/playlock/__main__.py"},
+		{"python3 -m helpers.playlock", "helpers/playlock/__init__.py"},
+	} {
+		if !namesFile(c.text, c.rel) {
+			t.Errorf("%q runs %s as a module", c.text, c.rel)
+		}
+	}
+	for _, c := range []struct{ text, rel string }{
+		{"python3 -m helpers.playlock.lockfile", "helpers/playlock/lock.py"},
+		{"python3 -m other.playlock.lock", "helpers/playlock/lock.py"},
+		{"python3 -m helpers.playlock_extra", "helpers/playlock/__main__.py"},
+		{"helpers.playlock.lock", "helpers/playlock/lock.txt"},
+		{"python3 -m helpers.playlock.lock", "helpers/playlock/__main__.py"},
+		{"python3 -m extra.helpers.playlock.lock", "helpers/playlock/lock.py"},
+	} {
+		if namesFile(c.text, c.rel) {
+			t.Errorf("%q does not run %s as a module", c.text, c.rel)
+		}
+	}
+}
+
 func TestNamesFileMatchesTheBasenameAsATokenNotInsideAWord(t *testing.T) {
 	const rel = "files/var/local/claude-yolo/cc"
 	for _, text := range []string{"we accept it", "will succeed", "cc_extra", "my-cc", "occ"} {
