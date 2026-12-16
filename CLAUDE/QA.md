@@ -3173,15 +3173,21 @@ deletes or restarts an LXC container (`lxc`, `lxc-stop`, `lxc-destroy`); removes
 distrobox or toolbox container; or has, as the command word of any simple command of its
 script, `reboot`, `shutdown`, `poweroff` or `halt`, or an `rm`, a `find -delete`/`-exec rm` or
 an `xargs rm` of a path that is not the play's own temporary file (under `/tmp/` or `/var/tmp/`,
-or a variable or Jinja expression named `tmp…`, with no `..` segment). The script is parsed as
-bash (`mvdan.cc/sh`), each Jinja tag made a word or a line break first; an `argv` list is judged
-as given, with no shell. Every simple command counts, wherever it sits (a list, pipeline, block,
-loop, condition or substitution); the command word is taken by its base name, after
-assignments, shell keywords and runners (`sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`,
-`flock`, `stdbuf`, `setsid`, `nohup`, `exec`, `command`, `builtin`, `time`, `taskset`, `chrt`,
-`nsenter`, `systemd-run`) with their options; a script handed to a shell's `-c`, `su -c`,
-`flock -c`, `trap`, `eval`, `ssh`, `watch`, or a heredoc a shell reads, is judged as a script. A
-script bash cannot parse is judged live. Handlers are judged as tasks are. A module task: a unit stopped, restarted or masked
+or a variable or Jinja expression named `tmp…`, with no `..` segment, no brace list, and no
+parameter modifier but a default that is itself temporary, as in `${TMPDIR:-/tmp}`). The script
+is parsed as bash (`mvdan.cc/sh`), each Jinja expression made a word and each statement or comment
+tag a space first; an `argv` list is judged as given, with no shell. Every simple command counts,
+wherever it sits (a list, pipeline, block, loop, condition or substitution), and the tool verbs
+above are matched on each simple command from its command word on, so a verb in a comment or a
+quoted argument is not one; the command word is taken by its base name, after assignments, shell
+keywords and runners (`sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`, `flock`, `stdbuf`,
+`setsid`, `nohup`, `exec`, `command`, `builtin`, `time`, `taskset`, `chrt`, `nsenter`,
+`systemd-run`) with their options, grouped short flags included; a script handed to a shell's
+`-c`, `su -c`, `flock -c`, `find -exec sh -c`, `trap`, `eval`, `ssh` or `watch` is judged as a
+script, and so is the heredoc or here-string a shell or `ssh` reads on stdin. A shell reading its
+script from a pipe or anything else the rule cannot see (`curl … | bash`) is live. A script bash
+cannot parse is judged live (none of the 187 scripts in `playbooks/` and `tasks/` at the rule's
+introduction). Handlers are judged as tasks are. A module task: a unit stopped, restarted or masked
 (`systemd`, `systemd_service`, `service`); a container, pod, volume, image, network, kube play,
 compose project or LXC container made absent, stopped, restarted (or killed, or frozen); a
 libvirt domain destroyed, shut down or paused (`virt`); a `file` path made absent; any

@@ -63,8 +63,12 @@ Drawn as wide as the hazard. The rule reports a task in a play's tasks (blocks, 
   break first, and an `argv` list is judged as given, with no shell. Every simple command of the
   syntax tree counts, wherever it sits. The command word is taken by its base name after
   assignments, shell keywords and the runners QA.md lists, with their options. A script handed
-  to a shell's `-c`, `su -c`, `flock -c`, `trap`, `eval`, `ssh`, `watch`, or a heredoc a shell
-  reads, is judged as a script. A script bash cannot parse is judged live. The runner list is
+  to a shell's `-c`, `su -c`, `flock -c`, `find -exec sh -c`, `trap`, `eval`, `ssh`, `watch`, or
+  given as a heredoc or here-string to a shell or `ssh` reading stdin, is judged as a script; a
+  shell fed its script by a pipe is live. Since `801b8802b` the tool verbs are matched per simple
+  command, anchored at its command word, and a Jinja statement tag is a space. A script bash
+  cannot parse is judged live: none of the 187 command and shell scripts in `playbooks/` and
+  `tasks/` is rejected (counted at `801b8802b`, and by the fifth review). The runner list is
   the set this repository's shell and the review found, not every program that runs another; a
   runner not listed hides its command (referred below). Since `7a0537c6f`, handlers are judged as
   tasks are. As modules: a unit stopped, restarted or masked; a container, pod, volume, image, network, kube
@@ -93,9 +97,10 @@ The temporary-file exclusion is a naming convention, not a proof the path is the
 variable named `tmp…` is trusted (an unset `$tmpdir` would make `rm -rf $tmpdir/` remove `/`), and
 a scratch directory under another name (`work="$(mktemp -d)"`, a download in the working
 directory) is judged live. The first is referred to the owner below; the second makes the stop
-side wider than the hazard, and costs nothing while the gate side is not met (the 11 command or
+side wider than the hazard, and costs nothing while the gate side is not met (the 14 command or
 shell tasks, handlers included, the stop side reports in `playbooks/` and `tasks/` are listed in
-the fourth review's record; none is gated on a failed probe).
+the fifth review's record; none is gated on a failed probe). A parameter with a modifier other
+than a temporary default, and a brace list, are not trusted as temporary (since `801b8802b`).
 
 Next wider rules considered:
 
@@ -422,5 +427,30 @@ All 11 are what each says. A first run of the parser version also reported 15 pr
 listings. They came from parsing an argv list as a script, and from cutting `{{ '{{' }}` short.
 Both are fixed in `7a0537c6f`, with a table row and a clean fixture case.
 
-The work changed after this review (`0e12bd080`, `7a0537c6f`), so the reviewer is dispatched a fifth
-time on the new final commit.
+The work changed after this review (`0e12bd080`, `7a0537c6f`), so the reviewer was dispatched a
+fifth time on the new final commit.
+
+Fifth review, of the work up to `1a5e7d9c0`, in
+`CLAUDE/DBF/2026-12-16-probe-failure-permits-review-5.md`: **not yet conforming, narrowly**:
+findings A to H of the fourth review resolved and its count of 11 confirmed; four new findings
+about the work (two of them also about the report), one about the report. None has an instance
+on the real tree. Its findings, and what resolved each:
+
+| #   | Finding                                                                                           | Kind   | Resolved by                                                                                            |
+| --- | ------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------ |
+| 1   | a Jinja block tag in the middle of a command cuts it, hiding its operands                         | work   | `35c955c58` (red) and `801b8802b`: a statement or comment tag is a space                               |
+| 2   | `${tmp%/*}`, `${tmpdir:-/}` and `/tmp/{a,../etc}` trusted as temporary                            | work   | `35c955c58` and `801b8802b`: a modifier (but a temporary default) or a brace list is no temporary path |
+| 3   | a script piped to a shell, a here-string, `ssh` stdin, `sudo -nu root`, `find -exec sh -c`        | both   | `35c955c58` and `801b8802b`: each judged; a shell fed by a pipe is live; Rule and QA.md say so         |
+| 4   | tool verbs matched on the raw text: a comment, quoted string or heredoc written to a file reports | both   | `35c955c58` and `801b8802b`: the verbs matched per simple command, anchored at the command word        |
+| 5   | the count of scripts the parser rejects not recorded                                              | report | Rule and QA.md: none of 187 in `playbooks/` and `tasks/`                                               |
+
+A command named by a variable (`cmd=reboot; $cmd`) is left to the runner-list referral: its
+command word is not known until the script runs.
+
+Every command or shell task the stop side reports in `playbooks/` and `tasks/` at `801b8802b`,
+listed the same way, none gated on a failed probe: the 11 above, and three installers piped into
+a shell, whose script the rule cannot see: `play-nvm-install.yml:29` (nvm), `play-python.yml:344`
+(pyenv) and `play-rust-dev.yml:113` (cargo-binstall).
+
+The work changed after this review (`35c955c58`, `801b8802b`), so the reviewer is dispatched a
+sixth time on the new final commit.
