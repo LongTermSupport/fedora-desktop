@@ -338,6 +338,14 @@ server, in the recorded directory, with the recorded arguments plus `--resume <i
 conversation it was in (and `--supervise` for `ccy`). `ccy-sessions` then lists them as
 detached; `ccy` in the project directory offers them back.
 
+The same play deploys `ccy-sessions-post-boot.service`, enabled with the restore. It runs
+`ccy-sessions restart-vm --post-boot` after the restore, and only once the boot's own
+`ccy-sessions-set-going` unit has ended (both type into the same prompts). The command finishes a
+restart that `ccy-sessions restart-vm` began (restore, set going, verify, and a table of the result). With no
+restart in progress it says so and exits 0. It reboots nothing and reads no declaration file:
+the reboot route, timer windows and LXC guests are the operator's own files, written by hand
+(lts-agentic-ccy `docs/ccy.md`, "Restarting a whole machine unattended").
+
 The id is the one the session's agent team bus hook last recorded, at its start and after
 every `/clear`, resume or compaction (`conversation.json` beside its seat report). A
 restore never uses `--continue`: several sessions in one project share one transcript

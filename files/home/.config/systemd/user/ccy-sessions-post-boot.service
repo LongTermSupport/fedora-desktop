@@ -1,0 +1,35 @@
+[Unit]
+Description=Finish an unattended machine restart: restore, set going and verify the sessions it wound down
+Documentation=https://github.com/LongTermSupport/fedora-desktop
+# `ccy-sessions restart-vm` winds every session down, keeps its state and reboots; this is the
+# half after the boot, which reads that state, restores each session, sets it going and prints
+# a table of whether it is back (lts-agentic-ccy docs/ccy.md, "Restarting a whole machine
+# unattended"). With no restart in progress it says so and exits 0, so it is safe on every boot,
+# and safe to run twice. Nothing here starts a reboot or reads a declaration file: it only
+# finishes one that ccy-sessions restart-vm began.
+# Enabled with the session restore, because a restart is finished by the restore's own
+# machinery: this runs after ccy-sessions-restore.service has started the recorded sessions.
+# After= without Requires=, as the set-going unit does: the restore exits non-zero when one
+# record fails after starting all the others, and this must still run for the rest.
+After=ccy-sessions-restore.service
+# The boot's own set-going unit is pulled in by the restore and types into the same prompts
+# this command's set-going stage does. Being an exec unit it counts as started once it runs,
+# so After= alone does not wait for it to finish: After= puts this unit behind its start (it
+# is running by then, where it is pulled in at all) and the command below waits out its run
+# before it starts. Where it is not pulled in, both are no-ops.
+After=ccy-sessions-set-going.service
+
+[Service]
+# The wait is in the main process, never in ExecStartPre: a start-pre step keeps the unit
+# "activating", and default.target and a desktop login wait for that.
+# exec, not oneshot: the set-going and verify stages wait for prompts to draw, which can take
+# minutes, and default.target and a desktop login must not wait on that. An exec unit counts
+# as started the moment it runs; a session that did not come back shows as exit 1 in the
+# journal and in the table the command prints.
+Type=exec
+# ~/.local/bin holds the user's commands; a user manager started at boot has none of it.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+ExecStart=/usr/bin/bash -c 'while systemctl --user is-active --quiet ccy-sessions-set-going.service; do sleep 5; done; exec %h/.local/bin/ccy-sessions restart-vm --post-boot'
+
+[Install]
+WantedBy=default.target
