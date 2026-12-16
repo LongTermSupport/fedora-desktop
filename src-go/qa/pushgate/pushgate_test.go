@@ -126,6 +126,14 @@ func (r *rig) readFile(path string) ([]byte, error) {
 
 func (r *rig) run(stdin string) ExitCode {
 	r.t.Helper()
+	// By default a pushed commit is a merge on the ref's old tip (mergeonly_test.go).
+	for _, line := range strings.Split(stdin, "\n") {
+		if f := strings.Fields(line); len(f) == 4 {
+			if _, set := r.runner.answers[parentsKey(f[1])]; !set {
+				r.runner.answers[parentsKey(f[1])] = proc.Result{Stdout: f[1] + " " + f[3] + " " + old + "\n"}
+			}
+		}
+	}
 	return Main(context.Background(), []string{"origin", r.url}, Env{
 		Stdin:    strings.NewReader(stdin),
 		Stdout:   &r.out,
