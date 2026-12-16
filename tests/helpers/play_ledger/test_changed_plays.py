@@ -300,15 +300,16 @@ class TestDroppedPlays(_Case):
                 base, changed={COMMIT_A: [YOLO, BASIC]}, main_order=[BASIC, GIT],
                 order_at={COMMIT_A: [BASIC, YOLO]})
             self.assertEqual(code, changed_plays.EXIT_OK)
-            self.assertEqual(out, f"RUN {BASIC}\nDROPPED {YOLO}\n")
+            self.assertEqual(out, f"RUN {BASIC}\n")
             self.assertIn(f"changed-plays: {YOLO}: playbook-main.yml no longer imports it (it did "
                           f"when it last ran, at {COMMIT_A[:12]}), so it is not run\n", err)
 
     def test_a_dropped_play_whose_last_run_failed_is_not_run_either(self) -> None:
         with tempfile.TemporaryDirectory() as base:
             _seed(base, [(YOLO, COMMIT_A, "failed")])
-            _, out, _ = self._run(base, changed={}, main_order=[BASIC], order_at={COMMIT_A: [YOLO]})
-            self.assertEqual(out, f"DROPPED {YOLO}\n")
+            _, out, err = self._run(base, changed={}, main_order=[BASIC], order_at={COMMIT_A: [YOLO]})
+            self.assertEqual(out, "")
+            self.assertIn(f"changed-plays: {YOLO}: playbook-main.yml no longer imports it", err)
 
     def test_an_optional_play_main_never_imported_still_runs(self) -> None:
         with tempfile.TemporaryDirectory() as base:
@@ -322,13 +323,14 @@ class TestDroppedPlays(_Case):
             _, out, _ = self._run(base, changed={COMMIT_A: [YOLO]}, order_at={COMMIT_A: [YOLO]})
             self.assertEqual(out, f"RUN {YOLO}\n")
 
-    def test_a_dropped_play_is_named_in_the_list_of_every_play_not_offered(self) -> None:
+    def test_a_dropped_play_is_named_but_not_offered_in_the_list_of_every_play(self) -> None:
         with tempfile.TemporaryDirectory() as base:
             _seed(base, [(YOLO, COMMIT_A, "ok"), (BASIC, COMMIT_A, "ok")])
-            _, out, _ = self._run(
+            _, out, err = self._run(
                 base, changed={}, list_all=True, main_order=[BASIC],
                 order_at={COMMIT_A: [BASIC, YOLO]})
-            self.assertEqual(out, f"PLAY current {BASIC}\nDROPPED {YOLO}\n")
+            self.assertEqual(out, f"PLAY current {BASIC}\n")
+            self.assertIn(f"changed-plays: {YOLO}: playbook-main.yml no longer imports it", err)
 
     def test_main_that_cannot_be_read_at_a_commit_gives_no_answer(self) -> None:
         with tempfile.TemporaryDirectory() as base:
@@ -654,6 +656,7 @@ class TestReasons(_Case):
                 exists_now=lambda root, play: True,
                 inputs_of=lambda root, play: INPUTS[play],
                 main_order=lambda root: MAIN_ORDER,
+                main_order_at=lambda root, commit: MAIN_ORDER,
                 candidates=lambda root: [],
             )
             self.assertEqual(judgement.states[FREEZE], changed_plays.STATE_STALE)
@@ -701,6 +704,7 @@ class TestGroupVars(unittest.TestCase):
             exists_now=lambda root, play: True,
             inputs_of=lambda root, play: INPUTS[play],
             main_order=lambda root: MAIN_ORDER,
+            main_order_at=lambda root, commit: MAIN_ORDER,
             group_vars_at=group_vars_at,
             group_vars_now=lambda root: new_vars,
             play_text=lambda root, inputs: next(text for play, text in self.TEXTS.items() if INPUTS[play] is inputs),
@@ -1091,7 +1095,7 @@ class TestRealPlayInputs(unittest.TestCase):
         judgement = changed_plays.judge(
             latest, repo_root=self.REPO_ROOT,
             changed_since=lambda root, commit: changed,
-            main_order=lambda root: [],
+            main_order=lambda root: [], main_order_at=lambda root, commit: [],
             candidates=lambda root: [],
         )
         return judgement.states
@@ -1115,6 +1119,7 @@ class TestRealPlayInputs(unittest.TestCase):
         def judged(state: str) -> changed_plays.Judgement:
             return changed_plays.judge(
                 {}, repo_root=self.REPO_ROOT, main_order=lambda root: [],
+                main_order_at=lambda root, commit: [],
                 candidates=lambda root: [ftp], exists=lambda path: path == conf,
                 package_state=lambda path: state, login=lambda: LOGIN,
             )
@@ -1142,6 +1147,7 @@ class TestRealPlayInputs(unittest.TestCase):
             return changed_plays.judge(
                 latest, repo_root=self.REPO_ROOT,
                 changed_since=lambda root, commit: [GROUP_VARS], main_order=lambda root: [],
+                main_order_at=lambda root, commit: [],
                 group_vars_at=lambda root, commit: now, group_vars_now=lambda root: new,
                 candidates=lambda root: [],
             ).states
