@@ -294,6 +294,9 @@ var runners = map[string]runner{
 	"nsenter": {valueOptions: setOf("-t", "--target", "-S", "--setuid", "-G", "--setgid")},
 	"systemd-run": {valueOptions: setOf("-u", "--unit", "-p", "--property", "-E", "--setenv", "-M", "--machine",
 		"--uid", "--gid", "--slice", "--description", "-H", "--host", "--working-directory")},
+	"pkexec":        {valueOptions: setOf("--user")},
+	"runuser":       {valueOptions: setOf("-u", "--user", "-g", "--group", "-G", "--supp-group")},
+	"flatpak-spawn": {valueOptions: setOf("--directory", "--env", "--forward-fd")},
 }
 
 // assignment is a word that assigns a shell variable before a command.
@@ -416,6 +419,12 @@ var haltCommands = map[string]bool{"reboot": true, "shutdown": true, "poweroff":
 // xargsValueOptions is each xargs option whose value is the next word.
 var xargsValueOptions = map[string]bool{"-n": true, "-I": true, "-P": true, "-d": true, "-L": true, "-s": true, "-E": true, "-a": true}
 
+// commandStopsLive is whether one simple command, from its command word on, stops live state: a
+// tool verb stopsLiveCommand names, or what simpleCommandStopsLive judges.
+func commandStopsLive(cmd []string) bool {
+	return stopsLiveCommand.MatchString(strings.Join(cmd, " ")) || simpleCommandStopsLive(cmd)
+}
+
 // simpleCommandStopsLive is whether one simple command, from its command word on, halts the
 // machine or removes a path that is not temporary.
 func simpleCommandStopsLive(words []string) bool {
@@ -436,7 +445,7 @@ func simpleCommandStopsLive(words []string) bool {
 			rest = rest[1:]
 		}
 		cmd := commandWords(rest)
-		return len(cmd) > 0 && cmd[0] == "rm" || simpleCommandStopsLive(cmd)
+		return len(cmd) > 0 && cmd[0] == "rm" || commandStopsLive(cmd)
 	case "trap":
 		return len(words) > 1 && stopsLiveScript(words[1])
 	case "eval":
@@ -453,6 +462,16 @@ func simpleCommandStopsLive(words []string) bool {
 		return shellScript(words[1:])
 	}
 	return haltCommands[words[0]]
+}
+
+// execCommand is the command a find -exec runs: its words up to the ; or + that ends it.
+func execCommand(args []string) []string {
+	for i, a := range args {
+		if a == ";" || a == "+" {
+			return args[:i]
+		}
+	}
+	return args
 }
 
 // operands is the words of a command that are not options.
@@ -483,11 +502,10 @@ func findRemovesLive(args []string) bool {
 	removes := false
 	for i, a := range args {
 		execs := (a == "-exec" || a == "-execdir" || a == "-ok") && i+1 < len(args)
-		if execs && shells[baseName(args[i+1])] && shellScript(args[i+2:]) {
-			return true
-		}
 		if a == "-delete" || execs && baseName(args[i+1]) == "rm" {
 			removes = true
+		} else if execs && commandStopsLive(commandWords(execCommand(args[i+1:]))) {
+			return true
 		}
 	}
 	if !removes {
@@ -526,12 +544,15 @@ func anyLivePath(paths []string) bool {
 	return false
 }
 
+// braceList is a bash brace expansion, a list or a range, which makes one word several paths.
+var braceList = regexp.MustCompile(`\{[^{}]*(?:,|\.\.)[^{}]*\}`)
+
 // isTempPath is whether a path (a Jinja expression's spaces dropped) names a temporary file:
-// under a temporary prefix, and never climbing out of it through a .. segment.
+// under a temporary prefix, never climbing out of it through a .. segment, and not a brace list.
 func isTempPath(p string) bool {
 	p = strings.ToLower(strings.ReplaceAll(strings.Trim(p, `"'`), " ", ""))
 	if p == ".." || strings.HasPrefix(p, "../") || strings.HasSuffix(p, "/..") || strings.Contains(p, "/../") ||
-		strings.ContainsAny(p, "{}") {
+		braceList.MatchString(p) {
 		return false
 	}
 	for _, prefix := range tempPrefixes {
