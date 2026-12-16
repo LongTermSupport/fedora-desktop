@@ -876,6 +876,7 @@ func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 				found = append(found, pipxNameNotCanonical(rel, data)...)
 				found = append(found, systemWriteWithoutBecome(rel, data)...)
 				found = append(found, remoteDirCopy(rel, data)...)
+				found = append(found, probeFailurePermits(rel, data)...)
 			}
 			reportPlayUX(found, f)
 		}

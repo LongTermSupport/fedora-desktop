@@ -1,0 +1,72 @@
+---
+# Fixture for probe-failure-permits: every task marked EXPECT-FINDING stops, removes or
+# resets live state, gated on a when: whose top-level or lets a failed probe through.
+- name: Flagged shapes
+  hosts: localhost
+  tasks:
+    - name: Probe running containers
+      ansible.builtin.command: podman ps --quiet
+      register: running
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: The originating shape, a folded scalar
+      ansible.builtin.command: podman system migrate  # EXPECT-FINDING
+      changed_when: false
+      when: >-
+        running.rc != 0
+        or (running.stdout_lines | length) == 0
+
+    - name: is failed, with a systemd stop
+      ansible.builtin.systemd:  # EXPECT-FINDING
+        name: web.service
+        state: stopped
+      when: running is failed or running.stdout == ''
+
+    - name: A list item holding the disjunction, a shell stop
+      ansible.builtin.shell: podman stop web  # EXPECT-FINDING
+      changed_when: true
+      when:
+        - inventory_hostname == 'localhost'
+        - running.failed or running.stdout == ''
+
+    - name: Probe with ignore_errors
+      ansible.builtin.command: docker ps -q
+      register: dockerps
+      changed_when: false
+      ignore_errors: true  # FAIL-FAST-OK: fixture probe
+
+    - name: rc greater than zero, a docker rm
+      ansible.builtin.command: docker rm -f web  # EXPECT-FINDING
+      changed_when: true
+      when: dockerps.rc > 0 or dockerps.stdout == ''
+
+    - name: not succeeded, a container made absent
+      containers.podman.podman_container:  # EXPECT-FINDING
+        name: web
+        state: absent
+      when: not running is succeeded or running.stdout == ''
+
+    - name: A block whose when lets the failure through
+      when: running is not succeeded or running.stdout == ''
+      block:
+        - name: A data path made absent
+          ansible.builtin.file:  # EXPECT-FINDING
+            path: /var/lib/web
+            state: absent
+
+    - name: In always, the unifi shape
+      block:
+        - name: Start it
+          ansible.builtin.command: podman compose up -d web
+          changed_when: true
+      always:
+        - name: Stop it if this play started it
+          ansible.builtin.command: podman stop web  # EXPECT-FINDING
+          changed_when: true
+          when: running['rc'] != 0 or running.stdout != 'true'
+
+    - name: A recursive rm
+      ansible.builtin.shell: rm -rf /srv/web/data  # EXPECT-FINDING
+      changed_when: true
+      when: "{{ running.rc != 0 or running.stdout == '' }}"

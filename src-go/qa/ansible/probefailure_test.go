@@ -1,0 +1,121 @@
+package ansible
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+// probeFailureFixtureDir is the repository's fixtures for probe-failure-permits.
+var probeFailureFixtureDir = filepath.Join("..", "..", "..", "tests", "fixtures", "ansible-probe-failure-permits")
+
+func readProbeFailureFixture(t *testing.T, name string) []byte {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join(probeFailureFixtureDir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
+func TestProbeFailurePermitsProvesItselfAgainstTheFlaggedFixture(t *testing.T) {
+	body := readProbeFailureFixture(t, "flagged.yml")
+	var want []int
+	for i, line := range strings.Split(string(body), "\n") {
+		if strings.HasSuffix(strings.TrimRight(line, " \r"), "# EXPECT-FINDING") {
+			want = append(want, i+1)
+		}
+	}
+	if len(want) < 8 {
+		t.Fatalf("the flagged fixture marks only %d findings; it lost cases", len(want))
+	}
+	findings := probeFailurePermits("flagged.yml", body)
+	if got := findingLines(t, "flagged.yml", findings); !slices.Equal(got, want) {
+		t.Fatalf("finding lines\n got %v\nwant %v\n%s", got, want, strings.Join(findings, "\n"))
+	}
+}
+
+func TestProbeFailurePermitsIsSilentOnTheCleanFixture(t *testing.T) {
+	findings := probeFailurePermits("clean.yml", readProbeFailureFixture(t, "clean.yml"))
+	if len(findings) != 0 {
+		t.Fatalf("clean fixture reported:\n%s", strings.Join(findings, "\n"))
+	}
+}
+
+func TestProbeFailurePermitsReadsATaskListOutsideAPlay(t *testing.T) {
+	list := "- name: Probe\n  ansible.builtin.command: podman ps -q\n  register: p\n  failed_when: false\n" +
+		"- name: Act\n  ansible.builtin.command: podman system reset --force\n  when: p.rc != 0 or p.stdout == ''\n"
+	got := probeFailurePermits("tasks/x.yml", []byte(list))
+	if len(got) != 1 || !strings.HasPrefix(got[0], "tasks/x.yml:6: "+ruleProbeFailurePermits+": ") ||
+		!strings.Contains(got[0], "probe p failed") {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestTheScanReportsProbeFailurePermitsWithItsPointer(t *testing.T) {
+	fsys := fstest.MapFS{
+		"tasks/a.yml": {Data: []byte("- ansible.builtin.command: podman ps -q\n  register: p\n  changed_when: false\n" +
+			"  failed_when: false  # FAIL-FAST-OK: probe\n" +
+			"- ansible.builtin.systemd:\n    name: web.service\n    state: stopped\n  when: p is failed or p.stdout == ''\n")},
+	}
+	var f Findings
+	if err := scanPlayUX(fsys, []string{"tasks"}, &f); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.PlayUX) != 1 || !strings.Contains(f.PlayUX[0], "tasks/a.yml:5: "+ruleProbeFailurePermits+": ") {
+		t.Fatalf("got %q", f.PlayUX)
+	}
+	if !slices.Contains(f.Out, "    Why and how to fix: CLAUDE/QA.md#"+ruleProbeFailurePermits) {
+		t.Fatalf("no pointer to the rule's documentation: %q", f.Out)
+	}
+}
+
+func TestProbeFailurePermitsKnowsAFailureTestFromOtherSides(t *testing.T) {
+	for _, tc := range []struct {
+		side string
+		want bool
+	}{
+		{"p.rc != 0", true},
+		{"p.rc>0", true},
+		{"p['rc'] != 0", true},
+		{"p is failed", true},
+		{"p.failed", true},
+		{"p is not succeeded", true},
+		{"not p is succeeded", true},
+		{"(p.rc != 0)", true},
+		{"p.rc == 0", false},
+		{"p.stdout == ''", false},
+		{"q.rc != 0", false},
+		{"p.rc != 0 and p.stderr != ''", false},
+	} {
+		if got := failureTestOn(normaliseCondition(tc.side), "p"); got != tc.want {
+			t.Errorf("failureTestOn(%q) = %v, want %v", tc.side, got, tc.want)
+		}
+	}
+}
+
+func TestProbeFailurePermitsJudgesWhatTheGatedTaskDoes(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want bool
+	}{
+		{"podman system migrate", true},
+		{"podman system reset --force", true},
+		{"podman stop unifi-mongodb", true},
+		{"podman compose down", true},
+		{"docker rm -f web", true},
+		{"systemctl --user stop wsi.service", true},
+		{"rm -rf /var/lib/thing", true},
+		{"podman compose up -d mongodb", false},
+		{"podman ps --quiet", false},
+		{"systemctl --user start wsi.service", false},
+		{"rm /tmp/one-file", false},
+	} {
+		if got := stopsLiveCommand.MatchString(tc.text); got != tc.want {
+			t.Errorf("stopsLiveCommand(%q) = %v, want %v", tc.text, got, tc.want)
+		}
+	}
+}
