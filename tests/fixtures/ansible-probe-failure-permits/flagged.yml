@@ -194,10 +194,11 @@
       when: running is failed or running.stdout == ''
 
     - name: A removal after a comment holding an apostrophe
-      ansible.builtin.shell: |  # EXPECT-FINDING
-        set -euo pipefail
-        rm -f /tmp/web.lock  # it's stale
-        rm -rf /var/lib/web
+      ansible.builtin.shell:  # EXPECT-FINDING
+        cmd: |
+          set -euo pipefail
+          rm -f /tmp/web.lock  # it's stale
+          rm -rf /var/lib/web
       changed_when: true
       when: running is failed or running.stdout == ''
 
