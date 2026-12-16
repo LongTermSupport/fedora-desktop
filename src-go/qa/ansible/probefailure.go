@@ -351,6 +351,8 @@ func commandWords(words []string) []string {
 			words = words[1:]
 		case name == "command" && len(words) > 1 && (words[1] == "-v" || words[1] == "-V"):
 			return nil
+		case name == "runuser" && !runuserNamesCommand(words[1:]):
+			return append([]string{"su"}, words[1:]...)
 		case isRunner:
 			words = r.skip(words[1:])
 			if name == "flock" && len(words) > 1 && (words[0] == "-c" || words[0] == "--command") {
@@ -361,6 +363,18 @@ func commandWords(words []string) []string {
 		}
 	}
 	return words
+}
+
+// runuserNamesCommand is whether runuser's arguments name its user with -u or --user, the form
+// that runs the words after it as a command; without either, runuser takes su's arguments (a
+// user, then -c and a script).
+func runuserNamesCommand(args []string) bool {
+	for _, a := range args {
+		if a == "-u" || a == "--user" || strings.HasPrefix(a, "--user=") {
+			return true
+		}
+	}
+	return false
 }
 
 // baseName is a command word without its directory.
