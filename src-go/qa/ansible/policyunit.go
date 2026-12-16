@@ -272,12 +272,14 @@ func sideEffect(t uxTask, owned, decided map[string]bool, fsys fs.FS) string {
 		if !literal {
 			items = []*yaml.Node{nil}
 		}
+		first := ""
 		for _, item := range items {
-			if why := unitSideEffect(t.module, argsWithItem(args, item), owned, decided, fsys); why != "" {
-				return why
+			// Every item is judged, so each one's boot decision is recorded in decided.
+			if why := unitSideEffect(t.module, argsWithItem(args, item), owned, decided, fsys); first == "" {
+				first = why
 			}
 		}
-		return ""
+		return first
 	}
 	if !packageModules[t.module] {
 		return ""

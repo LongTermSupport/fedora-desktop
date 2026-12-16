@@ -3277,8 +3277,9 @@ The rule reports, in a file not recorded as owning the unit:
 
 It also reports a file recorded as owning a unit whose `enabled` or `masked` no unit task of it
 sets: the owning file decides the boot state. A literal name is judged, and one that reads the
-loop item (`{{ item }}` or `{{ item.key }}`), once per item of a literal loop list: a package
-name, a unit task's name, an enable link's `dest` and a unit file's `src` alike.
+loop item (`{{ item }}`, `{{ item.key }}` or `{{ item['key'] }}`), once per item of a literal
+loop list: a package name, a unit task's name, an enable link's `dest` and a unit file's `src`
+or `content` alike; every item's `enabled` or `masked` counts as the file deciding that unit.
 Run by `qa-ansible.bash`; proven against `tests/fixtures/ansible-policy-unit-by-side-effect/`.
 
 **Why it exists.** Installing or starting such a unit turns a host-wide policy on, and the

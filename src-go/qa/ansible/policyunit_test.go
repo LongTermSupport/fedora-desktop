@@ -99,6 +99,14 @@ func TestPolicyUnitBySideEffectExpandsALiteralLoopForUnits(t *testing.T) {
 	}
 }
 
+func TestPolicyUnitBySideEffectRecordsEveryLoopItemsDecision(t *testing.T) {
+	task := []byte("- ansible.builtin.systemd:\n    name: '{{ item }}'\n    enabled: true\n  loop: [sshd, firewalld]\n")
+	got := policyUnitFindings("t.yml", task, []string{"firewalld"}, policyRepoFS)
+	if len(got) != 1 || !strings.Contains(got[0], "starts or enables the policy unit sshd") {
+		t.Errorf("want only the sshd finding, got %q", got)
+	}
+}
+
 func readPolicyUnitFixture(t *testing.T, name string) []byte {
 	t.Helper()
 	body, err := os.ReadFile(filepath.Join(policyUnitFixtureDir, name))
