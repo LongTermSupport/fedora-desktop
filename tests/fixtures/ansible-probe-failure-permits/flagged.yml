@@ -173,6 +173,21 @@
       changed_when: true
       when: running is failed or running.stdout == ''
 
+    - name: A removal inside a script handed to a shell
+      ansible.builtin.command: bash -c 'rm -rf /var/lib/web'  # EXPECT-FINDING
+      changed_when: true
+      when: running is failed or running.stdout == ''
+
+    - name: A removal named by its full path
+      ansible.builtin.command: /usr/bin/rm -rf /var/lib/web  # EXPECT-FINDING
+      changed_when: true
+      when: running is failed or running.stdout == ''
+
+    - name: A distrobox container removed
+      ansible.builtin.command: distrobox rm web --force  # EXPECT-FINDING
+      changed_when: true
+      when: running is failed or running.stdout == ''
+
     - name: A reboot through sudo with a flag
       ansible.builtin.command: sudo -n reboot  # EXPECT-FINDING
       changed_when: true

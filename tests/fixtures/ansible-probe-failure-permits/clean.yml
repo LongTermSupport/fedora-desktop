@@ -85,6 +85,11 @@
       changed_when: true
       when: running.rc != 0 or running.stdout == ''
 
+    - name: A temporary file removed with its errors discarded
+      ansible.builtin.shell: rm -f "$tmp/key" 2>/dev/null
+      changed_when: true
+      when: running.rc != 0 or running.stdout == ''
+
     - name: A file dropped from git's index, not from the disk
       ansible.builtin.command: git rm --cached web.cfg
       changed_when: true
