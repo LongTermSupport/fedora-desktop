@@ -1,6 +1,9 @@
 package proto
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // Need is whether a ping field is required, forbidden or optional for a verb.
 type Need int
@@ -55,6 +58,30 @@ func (v VerbRule) RefForms() []string {
 // SentBy is whether a sender of this class may send the verb.
 func (v VerbRule) SentBy(c SenderClass) bool { return slices.Contains(v.Senders, c) }
 
+// SentByAMember is whether a coordinator or a worker may send the verb.
+func (v VerbRule) SentByAMember() bool {
+	return v.SentBy(SenderCoordinator) || v.SentBy(SenderWorker)
+}
+
+// probeOnly is whether verb is in the table and no coordinator or worker may send it.
+func probeOnly(verb string) bool {
+	rule, known := Verbs[verb]
+	return known && !rule.SentByAMember()
+}
+
+// probeOnlyPrefix starts the Detail of a role refusal for a verb only the probe sends.
+const probeOnlyPrefix = "the probe's verb: "
+
+// ProbeOnlyDetail is the Detail of a role refusal of verb when no member may send it (the probe's
+// `check`), so the refusal's message can say so.
+func ProbeOnlyDetail(verb string) string { return probeOnlyPrefix + verb }
+
+// ProbeOnlyVerb is the verb a role refusal's Detail names as the probe's, and whether it names one.
+func ProbeOnlyVerb(detail string) (string, bool) {
+	verb, ok := strings.CutPrefix(detail, probeOnlyPrefix)
+	return verb, ok && verb != ""
+}
+
 var (
 	coordinatorOnly   = []SenderClass{SenderCoordinator}
 	coordinatorWorker = []SenderClass{SenderCoordinator, SenderWorker}
@@ -71,6 +98,7 @@ var Verbs = map[string]VerbRule{
 	VerbWindDown: {Forbidden, nil, Forbidden, coordinatorOnly, true, false},
 	VerbShutDown: {Forbidden, nil, Forbidden, coordinatorOnly, true, false},
 	VerbCheck:    {Forbidden, nil, Forbidden, []SenderClass{SenderProbe}, true, false},
+	VerbTokens:   {Forbidden, nil, Forbidden, coordinatorOnly, true, false},
 	VerbAck:      {Forbidden, nil, Required, coordinatorWorker, false, false},
 	VerbNack:     {Optional, nil, Required, coordinatorWorker, false, true},
 	VerbDone:     {Required, nil, Optional, coordinatorWorker, false, true},
