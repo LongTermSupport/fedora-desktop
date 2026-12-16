@@ -288,6 +288,22 @@ func TestProbeFailurePermitsJudgesWhatTheGatedTaskDoes(t *testing.T) {
 		{"command -V shutdown", false},
 		{"echo 'unterminated", true},
 		{"podman container inspect --format '{{ '{{' }}.State.Running{{ '}}' }}' web", false},
+		{"rm -rf {% if wipe %}/var/lib/web{% endif %}", true},
+		{"rm {% if force %}-rf{% endif %} /var/lib/web", true},
+		{"rm -rf ${tmp%/*}", true},
+		{"rm -rf ${tmpdir:-/}", true},
+		{"rm -rf /tmp/{a,../etc}", true},
+		{"echo reboot | sh", true},
+		{"bash <<< 'reboot'", true},
+		{"ssh web.example <<'EOF'\nreboot\nEOF", true},
+		{"ssh web.example bash -s <<'EOF'\nreboot\nEOF", true},
+		{"sudo -nu root reboot", true},
+		{"find /var/lib/web -exec sh -c 'rm -rf {}' \\;", true},
+		{"echo hi # podman stop web", false},
+		{"echo \"podman stop web\"", false},
+		{"cat > /etc/web-stop.sh <<'EOF'\npodman stop web\nEOF", false},
+		{"kill -TERM {{ web_pid }}", true},
+		{"bash /usr/local/bin/web-check", false},
 	} {
 		if got := stopsLiveScript(tc.text); got != tc.want {
 			t.Errorf("stopsLiveScript(%q) = %v, want %v", tc.text, got, tc.want)
