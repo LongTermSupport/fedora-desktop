@@ -128,6 +128,11 @@ Next wider rules considered, not built:
   `play-prevent-ssh-suspend.yml:32` (a unit written with `Wants=sshd.service`).
 - Green 5, `e9d142050` (both units fixed; `Requisite=` left out of the keys): exit 0, the rule's
   ID in the pass line.
+- Red 6, `9af6810a3` (after review round 4: `OnFailure=`, `OnSuccess=`, `Unit=`, `Also=`, a
+  spaced key, a `.d/*.conf` drop-in and `sysvinit` read; play-docker's row re-cited): no
+  instance in the tree, so its red is the unit test, which fails on `e9d142050`'s rule for each
+  new spelling and passes at `9af6810a3`; `./scripts/qa-ansible.bash` stays exit 0 with the
+  rule's ID in the pass line.
 - The fixture test holds every `# EXPECT-FINDING` line of `flagged.yml` (fourteen) reported and
   nothing else, and `clean.yml` silent when the test records it as owning its three units (and
   reported four times when it does not). Unit tests pin each message, one finding per task, a
@@ -185,12 +190,20 @@ Findings of the search, each marked:
 - `play-hd-audio.yml`, a handler restarting bluetooth: **inside the class**, caught by red 3.
 - `play-vm-test-lab.yml`, libvirt-daemon-config-network: **inside the class**, caught by red 3.
   The first round excluded "the libvirt sockets" from the preset alone without reading the lab.
-- `play-docker.yml`, docker-ce installed and docker started and enabled: **inside the class as
-  drawn by the detector**, and its purpose is the policy: CLAUDE/ContainerEngines.md records
-  rootful Docker as a deliberate, merged choice and names this play, as does Plan 033's
-  `container-engine-strategy.md`. Its row in `policyowners.tsv` was recorded by the team's
-  coordinator under that choice (not by this agent's judgement), and is shown to the owner, who
-  can reverse it.
+- `play-docker.yml`, docker-ce installed and docker started and enabled: **outside the class; a
+  Narrowing, recorded as the one row of `policyowners.tsv`.** The class is a policy unit turned on
+  by a play whose purpose is not that policy, and the hazard is a host policy turned on without
+  its owner having chosen it. Sentence: the owner approved rootful Docker installed and enabled
+  by this play, with `docker.service` and `docker.socket` both enabled, so the hazard cannot
+  arise here. Confirmed by reading `CLAUDE/Plan/Completed/033-ddev-installation/PLAN.md`: "User
+  approved Approach C on 2026-04-21" (line 19), Decision 1 (rootful Docker, "user approved") and
+  Decision 2 (both units enabled). Clause 3.3 Part B: "If the excluded code **does not carry the
+  [Hazard]**, the exclusion is precision and is required by clause 3.1's upper bound." Its proof
+  runs both ways as that clause asks: red 3 (`163a09708`) reported play-docker at
+  `:104,175,182`; with the row it is silent; and the fixture `clean.yml` is still reported four
+  times when no row owns its units. The row cites the owner's decision, not agent-written text:
+  section 4, "An [Exception] exists only where a human has discussed it, agreed it and documented
+  it for that project."
 - `play-prevent-ssh-suspend.yml`, a unit with `Wants=sshd.service`, enabled (review round 3):
   **inside the class, missed by the rule**, which did not read a unit's dependencies; the round-1
   search judged the play "installs nothing" and was not re-judged when red 3 widened the class to
@@ -280,9 +293,6 @@ Every instance was examined individually; no pattern fix was applied.
 - `play-vm-test-lab.yml` (green 3): no longer installs libvirt-daemon-config-network, and
   excludes it from the transaction so libguestfs's weak dependency does not bring it.
 
-- `play-docker.yml` (red 4): its own declaration is removed (it no longer counts); its row in
-  `policyowners.tsv` cites the owner's recorded decision, and it already sets docker's boot state.
-
 - `play-lxde-install.yml` (green 4): the `@lxde-desktop` task excludes firewall-config, the one
   member that brings firewalld. Not run: this container has no dnf. If dnf5 refuses a group
   whose mandatory member is excluded, the task fails loudly on this experimental play rather
@@ -307,8 +317,10 @@ Every instance was examined individually; no pattern fix was applied.
 
 `docs/playbooks.md` and `docs/vm-acceptance-testing.md` are updated with them.
 
-Fixed: 10 instances in 9 files (the five of red 3, play-vpn, play-lxde-install,
-agent-bus-install, and the two units of red 5). Remaining in the code: 0.
+Fixed in code: 9 instances in 9 files (play-vpn, the four plays of green 3, play-lxde-install,
+agent-bus-install, and the two units of red 5). Not fixed, because it is outside the class:
+play-docker, a Narrowing recorded as its row in `policyowners.tsv` (Scope decision); its play
+is unchanged and already sets docker's boot state. Remaining in the code: 0.
 
 ## Decisions referred to the owner
 
@@ -327,16 +339,12 @@ agent-bus-install, and the two units of red 5). Remaining in the code: 0.
 - **Wider rule 3 (a policy file written outside the play whose purpose is that policy) is not
   built.** The same section 4 bullet. What to try next: owned policy paths in the owner's table,
   as `policyowners.tsv` is for units.
-- **play-docker's row in `policyowners.tsv`.** Section 4: "Nothing an [Agent] concludes on its
-  own creates one [an Exception]." So this agent did not decide it: the team's coordinator
-  recorded the row under the merged design choice of rootful Docker (CLAUDE/ContainerEngines.md
-  line 62, Plan 033's `container-engine-strategy.md`), and set the table's rule to "a reviewed
-  row citing an owner decision or a merged design choice". It goes to the owner in the
-  coordinator's next batch; removing the row turns play-docker's three findings back on.
 - **Wider rule 2 also covers a unit written other than by `copy`/`template` with a literal
-  `content` or a `{{ root_dir }}/` `src`, and a unit `WantedBy=` a policy unit's target.** The same
-  section 4 bullet as wider rule 2; no instance today (the reviewer's search of every unit-file
-  dependency on a policy unit found only the two red-5 sites).
+  `content` or a `{{ root_dir }}/` `src` (a `lineinfile` or `ini_file` edit, a drop-in assembled
+  from parts, a `src` in a variable or of a whole directory), a unit `WantedBy=` a policy unit's
+  target, and socket or D-Bus activation of a policy unit's service.** The same section 4 bullet
+  as wider rule 2; no instance today (the review-4 search of every unit-file key on a policy unit
+  found none beyond the red-5 sites, both fixed).
 - **Hosts keep the state the old plays left.** Hosts that ran the old play-vpn or
   play-lxc-install-config keep firewalld enabled and running; hosts that ran the old
   play-network-tools keep avahi installed and avahi-daemon enabled; hosts where the lab ran keep
@@ -418,4 +426,18 @@ as `CLAUDE/DBF/2026-12-16-policy-unit-by-side-effect-review-3.md`. Resolved:
 6. "boot" in the code's class sentence: removed in red 5.
 7. Red 4's finding line: corrected to `:34` in Proof.
 
-Round 4: pending.
+Round 4, on `61ed2e133`: DOES NOT CONFORM (2 findings about the work, 2 about the report), kept
+as `CLAUDE/DBF/2026-12-16-policy-unit-by-side-effect-review-4.md`. Resolved:
+
+1. play-docker's row cited agent-written text and the table admitted "a merged design choice":
+   red 6 (`9af6810a3`) makes the row cite the owner's approval in Plan 033 (Decisions 1 and 2)
+   and removes that route from the table, the fix text and QA.md; the row is recorded as a
+   Narrowing with its clause 3.3 Part B sentence in the Scope decision, not as a referral.
+2. Other spellings of a start through a unit file: red 6 reads `OnFailure=`, `OnSuccess=`,
+   `Unit=`, `Also=`, a key spaced around `=`, a `.d/*.conf` drop-in by `src`, and the `sysvinit`
+   module; QA.md names the limits left (wider rule 2).
+3. The fix count counted play-docker: Fixes now counts nine in code and play-docker apart.
+4. The bracketed gloss in a quotation, and the play-docker decision without its clause: the
+   Scope decision item now quotes clause 3.3 Part B and section 4 verbatim.
+
+Round 5: pending.
