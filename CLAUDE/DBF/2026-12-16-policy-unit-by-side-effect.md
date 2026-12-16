@@ -59,8 +59,8 @@ files are outside this rule; the next wider rule below names them.
 `policy-unit-by-side-effect`, in `src-go/qa/ansible/policyunit.go` with its tables
 `policyunits.tsv` (packages and the policy units they bring), `policygroups.tsv` (Fedora 44's
 comps groups and environments whose mandatory or default members include such a package) and
-`policyowners.tsv` (the reviewed record of which file owns which unit, each row citing an owner
-decision or a merged design choice), wired into the play-UX
+`policyowners.tsv` (the reviewed record of which file owns which unit, each row citing a
+recorded owner decision, never agent-written text), wired into the play-UX
 scan and the catalogue, and documented in `CLAUDE/QA.md` § policy-unit-by-side-effect and the
 `qa-ansible.bash` row of its gate table.
 
@@ -68,17 +68,26 @@ It reports, in a file not recorded as owning the unit:
 
 - a `dnf`, `dnf5`, `package` or `yum` task (in any state but `absent`/`removed`) naming, by
   `name` or `pkg`, a package of the table, or a `@group`/`@^environment` one of whose members
-  (less the task's `exclude`) is one: `installs <package>, which brings the policy unit <unit> that Fedora's preset enables, in a file not recorded as owning it; <fix>`, the fix ending "a play
-  whose purpose is the policy is recorded as owning it in src-go/qa/ansible/policyowners.tsv, a
-  row citing an owner decision or a merged design choice, never an agent's own judgement";
-- a `systemd`, `systemd_service` or `service` task or handler that starts, restarts, reloads or
-  enables a policy unit, named by `name`, `unit` or `service`, with or without `.service` or
-  `.socket`, a templated `state` or `enabled` counting as starting:
+  (less the task's `exclude`) is one: `installs <package>, which brings the policy unit <unit> that Fedora's preset enables, in a file not recorded as owning it; <fix>`, the fix
+  (`policyUnitFix`, at `9af6810a3` and after) reading "act only where it is already there
+  (branch on a probe of it, or fail where the feature cannot work without it); a play whose
+  purpose is the policy is recorded as owning it in src-go/qa/ansible/policyowners.tsv, a row
+  citing a recorded owner decision, never an agent's judgement; with no such record, refer it to
+  the owner";
+- a `systemd`, `systemd_service`, `service` or `sysvinit` task or handler that starts,
+  restarts, reloads or enables a policy unit, named by `name`, `unit` or `service`, with or
+  without `.service` or `.socket`, a templated `state` or `enabled` counting as starting:
   `starts or enables the policy unit <unit>, in a file ...`;
-- a `copy` or `template` task writing a unit whose `Wants=`, `Requires=`, `BindsTo=` or
-  `Upholds=` names a policy unit, from its `content` or the repository file its `src` names
-  under `{{ root_dir }}/`: `writes a unit with Wants=sshd.service, which starts the policy unit sshd whenever that unit starts, whatever its own boot state, in a file ...`. A unit file
-  that cannot be read is reported. `Requisite=` is left out: it never starts the unit it names.
+- a `copy` or `template` task writing a unit of any type, a `.j2` template of one, or a drop-in
+  (a `.conf` under a `.d/` directory, cut at its last `.d/`), whose `Wants=`, `Requires=`,
+  `BindsTo=`, `Upholds=`, `OnFailure=`, `OnSuccess=`, `Unit=` or `Also=` names a policy unit,
+  spaced or not around the `=`, read from its `content` or from the repository file its `src`
+  names under `{{ root_dir }}/`: `writes a unit with Wants=sshd.service, which starts or enables the policy unit sshd with that unit, whatever its own boot state, in a file ...`. A unit
+  file that cannot be read is reported. `Requisite=` is left out: it never starts the unit it
+  names;
+- a `file` task with `state: link` whose `dest` is in a `.wants/`, `.requires/` or `.upholds/`
+  directory and named for a policy unit, the link `systemctl enable` writes:
+  `links <dest>, which enables the policy unit <unit> as systemctl enable would, in a file ...`.
 
 It also reports a file recorded as owning a unit whose `enabled` or `masked` no unit task of it
 sets. A play's `vars.policy_units` counts for nothing (fixture: avahi installed and enabled under
@@ -133,6 +142,11 @@ Next wider rules considered, not built:
   instance in the tree, so its red is the unit test, which fails on `e9d142050`'s rule for each
   new spelling and passes at `9af6810a3`; `./scripts/qa-ansible.bash` stays exit 0 with the
   rule's ID in the pass line.
+- Red 7, `7ebd0bd1f` (after review round 5: an enable link into a `.wants/`, `.requires/` or
+  `.upholds/` directory, `.slice`, `.automount` and `.swap` units, a drop-in cut at its last
+  `.d/`): no instance in the tree; its test file run against `9af6810a3`'s rule fails three
+  expectations (the `.slice` template, the nested drop-in, the link) and passes at `7ebd0bd1f`;
+  `./scripts/qa-ansible.bash` stays exit 0.
 - The fixture test holds every `# EXPECT-FINDING` line of `flagged.yml` (fourteen) reported and
   nothing else, and `clean.yml` silent when the test records it as owning its three units (and
   reported four times when it does not). Unit tests pin each message, one finding per task, a
@@ -159,20 +173,23 @@ twice: its round-one fix turned avahi on by a task, which the redrawn class cove
 Class sentence, unchanged from above: a policy unit installed, started or enabled by a play whose
 purpose is not that policy.
 
-| Part                                                                       | Detected                        | How shown                                                                  |
-| -------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------- |
-| installed: the unit's own package                                          | yes                             | fixture: firewalld, openssh-server, audit, tuned, tuned-ppd                |
-| installed: a package that requires it                                      | yes                             | fixture: avahi-tools                                                       |
-| installed: through a deeper chain, a weak dependency, or a variable        | no                              | in-class miss, wider rule 1, referred                                      |
-| started or restarted                                                       | yes                             | fixture: firewalld started, sshd.service restarted; test: a handler        |
-| started by `reloaded`, a templated state, or a `unit`/`service` name       | yes                             | fixture: firewalld reloaded by `unit:`; test: each spelling                |
-| started through another unit's `Wants=`/`Requires=`/`BindsTo=`/`Upholds=`  | yes, copy/template only         | fixture: a guard unit wanting sshd; test: content, src, template; red 5    |
-| started through a unit written another way, or `WantedBy=` a policy target | no                              | in-class miss, named in QA.md's limits, referred under wider rule 2        |
-| enabled                                                                    | yes                             | fixture: docker.socket enabled; test: enabled true, a template             |
-| installed: through a comps group or environment                            | yes                             | test: @lxde-desktop, an environment, an exclude; red 4                     |
-| turned on by a `command:`/`shell:` systemctl or dnf, or a script           | no                              | in-class miss, wider rule 2, referred; today's sites judged by hand        |
-| by a play whose purpose is not that policy                                 | yes, through the owner's record | fixture: unrecorded plays flagged, a play's own claim ignored; test: owned |
-| an owned unit whose boot state the file does not decide                    | yes                             | test: an owned sshd installed and never set                                |
+| Part                                                                               | Detected                        | How shown                                                                      |
+| ---------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------ |
+| installed: the unit's own package                                                  | yes                             | fixture: firewalld, openssh-server, audit, tuned, tuned-ppd                    |
+| installed: a package that requires it                                              | yes                             | fixture: avahi-tools                                                           |
+| installed: through a deeper chain, a weak dependency, or a variable                | no                              | in-class miss, wider rule 1, referred                                          |
+| started or restarted                                                               | yes                             | fixture: firewalld started, sshd.service restarted; test: a handler            |
+| started by `reloaded`, a templated state, or a `unit`/`service` name               | yes                             | fixture: firewalld reloaded by `unit:`; test: each spelling                    |
+| started through another unit's `Wants=`/`Requires=`/`BindsTo=`/`Upholds=`          | yes, copy/template only         | fixture: a guard unit wanting sshd; test: content, src, template; red 5        |
+| started through `OnFailure=`/`OnSuccess=`/`Unit=`/`Also=`, a spaced key, a drop-in | yes, copy/template only         | test: each spelling, a nested drop-in, a `.slice` template; red 6, red 7       |
+| started or enabled by the `sysvinit` module                                        | yes                             | test: sysvinit enabling sshd; red 6                                            |
+| enabled by a `file` link into a `.wants/`/`.requires/`/`.upholds/` directory       | yes                             | test: a link reported, a removal and a link to a non-policy unit silent; red 7 |
+| started through a unit written another way, or `WantedBy=` a policy target         | no                              | in-class miss, named in QA.md's limits, referred under wider rule 2            |
+| enabled                                                                            | yes                             | fixture: docker.socket enabled; test: enabled true, a template                 |
+| installed: through a comps group or environment                                    | yes                             | test: @lxde-desktop, an environment, an exclude; red 4                         |
+| turned on by a `command:`/`shell:` systemctl or dnf, or a script                   | no                              | in-class miss, wider rule 2, referred; today's sites judged by hand            |
+| by a play whose purpose is not that policy                                         | yes, through the owner's record | fixture: unrecorded plays flagged, a play's own claim ignored; test: owned     |
+| an owned unit whose boot state the file does not decide                            | yes                             | test: an owned sshd installed and never set                                    |
 
 Findings of the search, each marked:
 
@@ -440,4 +457,16 @@ as `CLAUDE/DBF/2026-12-16-policy-unit-by-side-effect-review-4.md`. Resolved:
 4. The bracketed gloss in a quotation, and the play-docker decision without its clause: the
    Scope decision item now quotes clause 3.3 Part B and section 4 verbatim.
 
-Round 5: pending.
+Round 5, on `6abfbf4e0`: DOES NOT CONFORM (2 findings about the work, 1 about the report), kept
+as `CLAUDE/DBF/2026-12-16-policy-unit-by-side-effect-review-5.md`. Resolved:
+
+1. An enable by link, unit types the reader did not know, and a drop-in under an earlier `.d/`:
+   red 7 (`7ebd0bd1f`) reads all three; QA.md and the Rule section say so.
+2. play-docker's row said Decision 2 was marked user approved: red 7 restates it as Plan 033
+   records it (Approach C approved on 2026-04-21, line 19; Decision 1 marked user approved;
+   Decision 2 part of that approach).
+3. The Rule section and the Scope table described the rule before red 6: both now match
+   `7ebd0bd1f`, quoting the current `policyUnitFix`, with a table row and its evidence for each
+   red-6 and red-7 spelling.
+
+Round 6: pending.
