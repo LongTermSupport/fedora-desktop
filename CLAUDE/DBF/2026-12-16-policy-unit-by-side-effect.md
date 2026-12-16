@@ -493,4 +493,15 @@ findings being spellings with no instance):
 2. Free-form arguments, a non-unit-named `src`, a templated link `state`: named in QA.md as known
    unread spellings and referred above; issue #672 tracks building them.
 
-Round 7: scoped by the coordinator to red 8's diff (the loop expansion and its tests); pending.
+Round 7, scoped by the team coordinator to red 8's diff (the loop expansion and its tests), on
+`6be1c66d3`: DOES NOT CONFORM (1 finding about the work, 0 about the report), kept as
+`CLAUDE/DBF/2026-12-16-policy-unit-by-side-effect-review-7.md`.
+
+1. A loop task stopped judging its items at the first finding, so a later item's `enabled` went
+   unrecorded and an owning file was falsely reported as never deciding that unit, depending on
+   item order: red 9 judges every item and keeps the first reason, with a test of a finding item
+   before an owned item in an owning file (it fails against `541f710d6`'s rule and passes at red
+   9). QA.md's loop sentence now also names `{{ item['key'] }}`, a unit file's `content`, and
+   every item's decision counting, as the review noted.
+
+Round 8: scoped to red 9's diff; pending.
