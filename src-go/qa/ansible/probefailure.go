@@ -22,22 +22,29 @@ import (
 // The rule reports a task, in a play's pre_tasks, tasks and post_tasks (blocks, rescues and
 // always opened) or in a task list outside a play, that stops, removes or resets live state,
 // whose own when: or an enclosing block's has, in a top-level or of one of its conditions, a
-// failure test (rc != 0, rc > 0, is failed, .failed, is not succeeded, not ... is succeeded)
-// on a register that a task of the same file probes with failed_when: false or ignore_errors.
-// Live state: a command or shell running a stop, kill, rm, migrate, reset, prune or down of
-// podman or docker, a stop, kill or disable of systemctl, or a recursive rm; a systemd or
-// service task stopping or restarting a unit; a container module making a container absent or
-// stopped; a file task making a path absent. Not reported: a failure test alone or in an and
-// (a reaction to a known failure, not a failure read as "nothing found"); a gated task that
+// failure test (failureTestPattern) on a register that a task of the same file probes with
+// failed_when: false or ignore_errors, or that only another file registers and probes. Live
+// state: a command or shell that stopsLiveCommand matches; a module whose state stopModules
+// lists, a unit masked, or a reboot. Not reported: a failure test alone or in an and (a
+// reaction to a known failure, not a failure read as "nothing found"); a gated task that
 // installs, starts or reports; a package removal (reinstallable, no live state).
 
 // ruleProbeFailurePermits is the rule ID, printed with every finding and the anchor of its section.
 const ruleProbeFailurePermits = "probe-failure-permits"
 
-// stopsLiveCommand is a command line that stops, removes or resets running work or data.
-var stopsLiveCommand = regexp.MustCompile(`\b(?:podman|docker)(?:\s+compose)?\s+(?:system\s+(?:migrate|reset|prune)|` +
-	`(?:container\s+|pod\s+|volume\s+)?(?:stop|kill|restart|rm|rmi|prune|down))\b|` +
-	`\bsystemctl\s+(?:--user\s+)?(?:stop|kill|restart|disable)\b|\brm\s+-[a-zA-Z]*[rR]`)
+// stopsLiveCommand is a command line that stops, removes or resets running work or data: a
+// container engine's stop, kill, removal, prune or reset of any object; a signal to a process
+// (not kill -0, which only asks); a systemctl verb that stops, masks or reboots, flags allowed
+// before it; a libvirt domain or LXC container stopped or deleted; the machine rebooted or shut
+// down; any rm.
+var stopsLiveCommand = regexp.MustCompile(
+	`\b(?:(?:podman|docker|nerdctl)(?:\s+compose)?|(?:podman|docker)-compose)\s+(?:system\s+(?:migrate|reset|prune)|` +
+		`(?:(?:container|pod|volume|image|network|machine|secret)\s+)?(?:stop|kill|restart|rm|rmi|prune|down|reset))\b|` +
+		`\b(?:pkill|killall)\b|\bkill\s+(?:-s\s+\S+\s+|-[1-9A-Za-z]\S*\s+)*[0-9$%"'{]|` +
+		`\bsystemctl\s+(?:-\S+\s+)*(?:stop|kill|restart|try-restart|reload-or-restart|disable|mask|isolate|` +
+		`reboot|poweroff|halt|kexec)\b|` +
+		`\bvirsh\s+(?:destroy|undefine|shutdown|reboot|reset)\b|\blxc\s+(?:stop|delete|restart)\b|` +
+		`\blxc-(?:stop|destroy)\b|(?:^|[;&|(]\s*|\bsudo\s+)(?:reboot|shutdown|poweroff|halt)\b|\brm\s`)
 
 // stopModules is each module whose state can stop or remove live work, with those states.
 var stopModules = map[string]map[string]bool{
@@ -49,15 +56,36 @@ var stopModules = map[string]map[string]bool{
 	"podman_pod":        {"absent": true, "stopped": true, "killed": true},
 	"podman_volume":     {"absent": true},
 	"docker_volume":     {"absent": true},
+	"podman_image":      {"absent": true},
+	"docker_image":      {"absent": true},
+	"podman_network":    {"absent": true},
+	"docker_network":    {"absent": true},
+	"podman_play":       {"absent": true},
 	"docker_compose_v2": {"absent": true, "stopped": true, "restarted": true},
+	"lxc_container":     {"absent": true, "stopped": true, "restarted": true, "frozen": true},
+	"virt":              {"destroyed": true, "shutdown": true, "paused": true},
 	"file":              {"absent": true},
 }
 
-// failureTestPattern is a failure test on one register, %[1]s being its quoted name: rc
-// compared above zero (rc | int as well), or the failed/failure and succeeded/success tests.
-const failureTestPattern = `^(?:\(?%[1]s%[2]s(?:\s*\|\s*int)?\)?\s*(?:!=\s*0|>\s*0|>=\s*1)|` +
-	`%[1]s\s+is\s+(?:failed|failure)|%[1]s\.failed|%[1]s\s+is\s+not\s+(?:succeeded|success)|` +
-	`not\s+%[1]s\s+is\s+(?:succeeded|success))$`
+// alwaysStops is each module that stops live work whatever its arguments.
+var alwaysStops = map[string]bool{"reboot": true}
+
+// masksUnit is the modules whose masked: true stops a unit from running.
+var masksUnit = map[string]bool{"systemd": true, "systemd_service": true}
+
+// rcFilters is the filters a failure test may pipe a value through without changing what it
+// tests: int, bool, and default (d) with any fallback.
+const rcFilters = `(?:\s*\|\s*(?:int|bool|default\([^()]*\)|d\([^()]*\)))*`
+
+// failureTestPattern is a failure test on one register, %[1]s being its quoted name and %[2]s
+// the rc reference: rc compared above zero or equal to a non-zero code, on either side, rc not
+// in [0], a negated rc == 0, or the failed/failure and succeeded/success/successful tests.
+const failureTestPattern = `^(?:\(?%[1]s%[2]s` + rcFilters + `\)?\s*` +
+	`(?:!=\s*0|>\s*0|>=\s*1|==\s*[1-9][0-9]*|not\s+in\s+\[\s*0\s*\])|` +
+	`(?:0\s*(?:!=|<)|1\s*<=|[1-9][0-9]*\s*==)\s*\(?%[1]s%[2]s` + rcFilters + `\)?|` +
+	`not\s+\(?\s*%[1]s%[2]s` + rcFilters + `\s*==\s*0\s*\)?|` +
+	`%[1]s\s+is\s+(?:failed|failure)|\(?%[1]s\.failed` + rcFilters + `\)?(?:\s*==\s*(?:true|True))?|` +
+	`%[1]s\s+is\s+not\s+(?:succeeded|success|successful)|not\s+%[1]s\s+is\s+(?:succeeded|success|successful))$`
 
 // probeFailurePermits returns the rule's findings of one YAML file, "<rel>:<line>: <rule>:
 // <why>", in document order. elsewhere is the registers other files probe, used for a register
@@ -250,11 +278,16 @@ func stopsLive(t uxTask) bool {
 		}
 		return stopsLiveCommand.MatchString(text)
 	}
-	states, ok := stopModules[t.module]
-	if !ok {
-		return false
+	if alwaysStops[t.module] {
+		return true
 	}
-	return states[scalarValue(moduleArgs(t.node, t.moduleValue()), "state")]
+	args := moduleArgs(t.node, t.moduleValue())
+	if masksUnit[t.module] {
+		if m := mappingValue(args, "masked"); m != nil && constantTrue(m) {
+			return true
+		}
+	}
+	return stopModules[t.module][scalarValue(args, "state")]
 }
 
 // permittedFailure is the probe register whose failure the task's own when, or an enclosing

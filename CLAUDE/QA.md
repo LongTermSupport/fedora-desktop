@@ -3157,16 +3157,24 @@ block as the copy.
 
 **What it is.** A task that stops, removes or resets live state, whose `when:` (its own or an
 enclosing block's, inline or one item of a list) lets a failed probe through: a top-level `or`
-with a failure test on the probe (`r.rc != 0`, `r.rc > 0`, `r.rc >= 1`, the same with
-`r.rc | int`, `r is failed`/`failure`, `r.failed`, `r is not succeeded`/`success`,
-`not r is succeeded`/`success`), or a fact a `set_fact` derived from such an `or`, needed true.
-`r` is a probe: registered by a task with `failed_when: false` or `ignore_errors: true`, in the
-same file or, for a register the file never sets, in any file the scan reads. Live state: a
-command or shell running a stop, kill, restart, rm, migrate, reset, prune or down of podman or
-docker (compose included), a stop, kill, restart or disable of systemctl, or a recursive `rm`; a
-`systemd`/`service` task stopping or restarting a unit; a container, pod or compose module
-making one absent, stopped or restarted; a volume module or a `file` task making one absent. Run
-by `qa-ansible.bash`; proven against `tests/fixtures/ansible-probe-failure-permits/`.
+with a failure test on the probe, or a fact a `set_fact` derived from such an `or`, needed
+true. A failure test: `r.rc` above zero (`!= 0`, `> 0`, `>= 1`), equal to a non-zero code
+(`== 1`), not in `[0]`, any of these with the zero on the left (`0 != r.rc`), `not r.rc == 0`,
+each with `r.rc` piped through `int`, `bool` or `default(n)`; `r is failed`/`failure`;
+`r.failed` (piped to `bool` or compared with `true` as well); `r is not`, or `not r is`,
+`succeeded`/`success`/`successful`. `r` is a probe: registered by a task with
+`failed_when: false` or `ignore_errors: true`, in the same file or, for a register the file
+never sets, in any file the scan reads. Live state: a command or shell that stops, kills,
+restarts, removes, prunes or resets anything of a container engine (podman, docker, nerdctl,
+their compose; containers, pods, volumes, images, networks, machines, secrets; `system migrate`/`reset`/`prune`); signals a process (`pkill`, `killall`, `kill`, not `kill -0`); stops,
+kills, restarts, disables, masks or isolates a unit with `systemctl`, or reboots or powers off
+through it; destroys, undefines, shuts down or resets a libvirt domain (`virsh`); stops,
+deletes or restarts an LXC container (`lxc`, `lxc-stop`, `lxc-destroy`); reboots, shuts down or
+halts the machine; or runs `rm` on anything. A module task: a unit stopped, restarted or masked
+(`systemd`, `systemd_service`, `service`); a container, pod, volume, image, network, kube play,
+compose project or LXC container made absent, stopped, restarted (or killed, or frozen); a
+libvirt domain destroyed, shut down or paused (`virt`); a `file` path made absent; any
+`reboot`. Run by `qa-ansible.bash`; proven against `tests/fixtures/ansible-probe-failure-permits/`.
 
 **Why it exists.** A probe that failed did not answer: the play does not know the state. An
 `or` that puts its failure beside "found nothing" reads that non-answer as the safe one, so the
@@ -3184,6 +3192,9 @@ session on the host (issue #640).
 - A package removal (`pipx`/`dnf` `state: absent`): a reinstallable install, no live state
   (`play-python.yml` removes a QA tool off its pin and installs it again in the next task).
 - A register that is not a probe: its failure already stopped the play.
+- `kill -0`, `systemctl unmask`, `daemon-reload` or `status`, and listings (`podman image ls`,
+  `virsh list`): they ask, or undo a stop, and change nothing that runs.
+- `rmdir`: it removes only an empty directory, which holds no state.
 
 **How to fix a finding.** Fail the play when the probe fails, naming its rc and stderr, and gate
 the task on the probe having succeeded (`r.rc == 0 and ...`). If running the step on an unknown
