@@ -40,22 +40,13 @@
         name:
           - nmap                # Port scanning and host discovery
           - arp-scan            # Fast L2 ARP-based discovery (shows MAC vendors)
-          - avahi-tools         # mDNS/Bonjour browsing (avahi-browse)
-          - nss-mdns            # mDNS hostname resolution (.local domains)
           - net-tools           # ifconfig, netstat, arp (legacy but useful)
           - bind-utils          # dig, nslookup, host
           - jq                  # speedtest-isp reads Ookla's server list
         state: present
-
-    # avahi-tools and nss-mdns require avahi, whose daemon Fedora's preset enables at install.
-    # avahi-browse and .local resolution only work through it, so running the daemon is part of
-    # what this play is for, and the play says so here rather than leaving it to the preset:
-    # the host answers mDNS on its LAN from now on (rule policy-unit-by-side-effect).
-    - name: Run the avahi mDNS daemon that mDNS discovery and .local resolution use
-      ansible.builtin.systemd:
-        name: avahi-daemon
-        enabled: true
-        state: started
+    # Not avahi-tools or nss-mdns: both require avahi, whose daemon Fedora's preset enables, so
+    # the host would answer mDNS on its LAN from then on. lan-scan uses avahi-resolve-address
+    # only where it is already installed (rule policy-unit-by-side-effect, CLAUDE/QA.md).
 
     # ── Ookla Speedtest CLI ────────────────────────────────────────────────────
     # Public test-file servers cap one client far below a multi-gigabit line; Ookla

@@ -32,15 +32,14 @@
     # This play never installs firewalld: Fedora's preset enables it at boot, so installing it
     # here would put a firewall on a host that had none, for one VPN rule (issue 641, rule
     # policy-unit-by-side-effect). A host without firewalld filters nothing, so there is no
-    # rule to add; a genuine branch, as play-lxc-install-config.yml's sshd stat is.
+    # rule to add; a genuine branch, as play-lxc-install-config.yml's firewalld stat is.
     - name: Establish whether firewalld is installed
       ansible.builtin.stat:
         path: /usr/sbin/firewalld
       register: vpn_firewalld_binary
 
-    # offline: this play only records the rule. Starting a firewall is
-    # play-lxc-install-config.yml's job, with its SSH-lockout guard, so run on its own
-    # this play writes the rule and leaves firewalld's run state alone. firewalld requires
+    # offline: this play only records the rule, and leaves firewalld's run state to the host's
+    # own configuration, which decides whether a firewall runs. firewalld requires
     # python3-firewall, the bindings the module uses, so they are present wherever it is.
     - name: Allow OpenVPN Through Firewall
       ansible.posix.firewalld:
