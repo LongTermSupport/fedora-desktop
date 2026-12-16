@@ -94,7 +94,7 @@ on purpose keeps the quiet "nothing to check".
 
 Exit codes: 0 pass (or nothing changed), 1 a check failed, 2 bad usage, a missing tool, or a
 check that could not run (or a default diff that is empty with HEAD ahead of its line).
-stdout is the report; failure detail goes to stderr.
+stdout is the report, a failed check's detail directly under its line; errors go to stderr.
 `
 
 // options is the parsed command line.
