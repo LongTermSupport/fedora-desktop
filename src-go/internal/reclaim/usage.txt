@@ -15,6 +15,8 @@ Menu actions:
   Logs       journal disk usage + vacuum to a target size
   Containers podman (and docker, if present) system prune
   User data  flatpak unused runtimes, clear ~/.cache, empty the trash
+  Rust       cargo build trees under your home, listed by size and age; the ones not built
+             in 14 days removed
   Sweep      run the safe reclaim actions back to back
 
 Destructive actions always show what they will do and default to "No". Package, kernel and

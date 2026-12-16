@@ -53,7 +53,7 @@ owner:
 ### Command line
 
 - E1. `reclaim` opens the menu; `reclaim report` prints the report; `-h`/`--help` prints the
-  usage on stdout and exits 0; `--version` prints `reclaim 2.0.5` on stdout and exits 0.
+  usage on stdout and exits 0; `--version` prints `reclaim 2.1.0` on stdout and exits 0.
 - E2. Any other argument, or a second argument, is `reclaim: unknown argument: <arg> — see 'reclaim --help'.` on stderr, exit 64. Every error line is `reclaim: <text>` on stderr.
 
 ### The report
@@ -109,18 +109,18 @@ owner:
 
 - E9. The menu needs a terminal: stdin a terminal and `/dev/tty` opened. Otherwise
   `reclaim: needs an interactive terminal; run 'reclaim report' for a non-interactive summary.`, exit 1.
-- E10. The header is a heading `reclaim` with the context `<hostname> · v2.0.5`, then the
+- E10. The header is a heading `reclaim` with the context `<hostname> · v2.1.0`, then the
   filesystem lines indented by two spaces, then the journal line. It is drawn when the menu
   opens and again on `r`.
 - E11. The menu lists, under `Analyse`, `Reclaim (destructive — each confirms first)` and
   `Other`: `1) Biggest directories` (noting `ncdu` or `du summary`), `2) Biggest files`,
   `3) dnf autoremove + clean all (sudo)`, `4) Remove old kernels (sudo, keep newest 2)`,
   `5) Vacuum systemd journal (sudo)`, `6) Prune containers` (noting `podman`, `docker`, both or
-  `-`), `7) Flatpak unused runtimes` (noting `flatpak` or `(flatpak absent)`), `8) Clear ~/.cache`, `9) Empty trash`, `10) Safe sweep (run 3,5,6,7,9)`, `r) Refresh report`,
-  `q) Quit`; then `Choose [1-10, r, q]: `.
+  `-`), `7) Flatpak unused runtimes` (noting `flatpak` or `(flatpak absent)`), `8) Clear ~/.cache`, `9) Empty trash`, `10) Safe sweep (run 3,5,6,7,9)`, `11) Rust build trees`
+  (E31), `r) Refresh report`, `q) Quit`; then `Choose [1-11, r, q]: `.
 - E12. A choice runs its action and the menu is shown again. `q`, `Q`, `quit` or `exit` prints
   `Bye.` and ends the run; end of input prints `No more input — exiting.` and ends it. An empty
-  line asks again. Anything else is `  Not a valid choice: '<x>'. Pick 1-10, r, or q.`; three
+  line asks again. Anything else is `  Not a valid choice: '<x>'. Pick 1-11, r, or q.`; three
   invalid choices in a row end the run with `Too many invalid choices — exiting.`, exit 1. A
   valid choice resets the count.
 - E13. The run that ends by `q` or end of input exits 0, or 1 when any action it ran failed
@@ -239,6 +239,26 @@ owner:
   sweep; it counts towards E13.
 - E28. A command's own output (dnf, journalctl, podman, flatpak, trash) goes to stderr as it
   runs; its failure is said in a line naming it.
+- E31. **Rust build trees** (Plan 00293, issue #655; added after the port, so it has no bash
+  counterpart). It walks `$HOME` as E18 does (no symlink followed, no other filesystem
+  entered), never entering `.git`, `node_modules`, `.cache`, `.cargo`, `.rustup` or `.local`,
+  and stops at each build tree it finds. A build tree is a directory named `target` that holds
+  a `CACHEDIR.TAG` whose first line is cargo's `Signature: 8a477f597d28d172789f06886806bc55`,
+  with a `Cargo.toml` beside it; any other `target` is walked into like any directory. A
+  tree's size is the sum of its regular files (E6's IEC form); its last build is the
+  modification time of its `.rustc_info.json`, which cargo rewrites on every build, or, without
+  one, that of its newest top-level entry. Entries the walk could not read are counted as E18
+  counts them. No tree is `  No Rust build trees under <home>.` Else
+  `  Rust build trees under <home> (<n>, <total>):`, then each, largest first (equal sizes by
+  path), `  <size, right-aligned to 8>  built <d>d ago  <path>`, the days whole and rounded
+  down, with ` (stale)` after a tree not built for 14 days or more. No stale tree is
+  `  No build tree is stale (unbuilt for 14 days): nothing to remove.` and no question. Else
+  `  Remove the <n> stale build tree(s), <size>? Each is rebuilt by that project's next cargo build.`, default no (E15); a tree built more recently is never offered. Yes removes each
+  stale tree as the user and says `  Removed <n> build tree(s), <size> freed.`, counting only
+  the trees removed. A tree that could not be removed is named on stderr, the others are still
+  removed, `  Some build trees could not be removed.` is said and the action fails. A cancel
+  stops it before the next tree: `  The build trees are only partly removed: cancelled after <i> of <n>.` (E30). It is not a step of the safe sweep (E27): removing a build tree costs a
+  rebuild, which is the person's call.
 
 ### Interrupts
 
@@ -348,7 +368,7 @@ sweep's steps.
 Proven only on the host, after `play-cli-tools.yml` (tag `disk-reclaim`) has run:
 
 - H1 (host agent). `~/.local/bin/reclaim` is an ELF; `reclaim --version` prints
-  `reclaim 2.0.5`; `reclaim report` prints its four sections with real figures and exits 0, or
+  `reclaim 2.1.0`; `reclaim report` prints its four sections with real figures and exits 0, or
   1 naming on stderr what it could not read.
 - H2 (host agent, tmux). The menu in a tmux pane, driven by `send-keys` and read with
   `capture-pane`: `1` on a small directory opens ncdu and `q` returns to the menu; `2` lists

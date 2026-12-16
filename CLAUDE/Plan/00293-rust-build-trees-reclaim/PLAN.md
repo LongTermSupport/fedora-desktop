@@ -54,15 +54,15 @@ Taken on the evidence in the design note on #655, settled by the team's coordina
 
 ### Phase 1: The reclaim item
 
-- [ ] ⬜ **Task 1.1**: Spec the item as numbered expectations in `SPEC-reclaim.md` (Plan 00192):
+- [x] ✅ **Task 1.1**: Spec the item (E31; E11/E12 for item 11) as numbered expectations in `SPEC-reclaim.md` (Plan 00192):
   what counts as a Rust build tree (a `target/` directory holding cargo's `CACHEDIR.TAG`, beside
   a `Cargo.toml`), where it looks, how age is read, what is listed and what is removed.
-- [ ] ⬜ **Task 1.2**: Tests first, through the package's fakes, seen red.
-- [ ] ⬜ **Task 1.3**: The menu item in `src-go/internal/reclaim`, green, with `qa-changed` passing.
+- [x] ✅ **Task 1.2**: Tests first, through the package's fakes, seen red (`buildtrees_test.go`; the clock is `Env.Now`).
+- [x] ✅ **Task 1.3**: The menu item in `src-go/internal/reclaim` (reclaim 2.1.0), green, with `qa-changed` passing.
 
 ### Phase 2: Measurement
 
-- [ ] ⬜ **Task 2.1**: A plan-local `triage.bash` that sums the build trees under the scanned
+- [x] ✅ **Task 2.1**: A plan-local `triage.bash` that sums the build trees under the scanned
   directories (read-only).
 - [ ] ⬜ **Task 2.2**: Before-and-after totals recorded here, from a run on the machine with the
   worktrees. That run is a laptop step, sent to its seat through the coordinator.

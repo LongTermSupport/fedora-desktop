@@ -60,7 +60,7 @@
     {
       "name": "three-invalid",
       "installed": ["sudo", "du", "df"],
-      "typed": ["x", "11", "zz"],
+      "typed": ["x", "12", "zz"],
       "exit": 1
     },
     {

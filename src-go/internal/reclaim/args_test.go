@@ -35,7 +35,7 @@ func TestHelpAndVersion(t *testing.T) {
 	if got := w.stdout.String(); got != "reclaim "+Version+"\n" {
 		t.Errorf("--version printed %q", got)
 	}
-	if Version != "2.0.5" {
+	if Version != "2.1.0" {
 		t.Errorf("Version is %q", Version)
 	}
 }
