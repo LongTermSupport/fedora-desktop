@@ -506,7 +506,7 @@ func (s *session) interrupted() ExitCode {
 
 func (s *session) verdict(failures, cannot []string) ExitCode {
 	if n := len(s.plan.uncovered); n > 0 {
-		s.outf("⚠ %d changed file(s) not covered by qa-changed — qa-all.bash is the only check\n", n)
+		s.outf("⚠ no check validates the content of %d changed file(s) — qa-all.bash is the only check of it\n", n)
 	}
 	if len(failures)+len(cannot) == 0 {
 		s.outf("✓ qa-changed passed: %d changed file(s). %s\n", len(s.plan.existing)+len(s.plan.deleted), landingHint)
