@@ -1,0 +1,51 @@
+---
+# Fixture for the policy-unit-by-side-effect rule of src-go/qa/ansible: every line marked
+# EXPECT-FINDING must be reported, and nothing else. Each task installs a package whose unit
+# Fedora's vendor preset (90-default.preset) enables at boot and that imposes a host-wide access,
+# audit or power policy, in a file with no task that sets that unit's enabled state. Nobody chose
+# the policy: it takes effect at the next boot because the preset says so (issue 641: play-vpn
+# installed firewalld for one openvpn rule). The plays are valid for ansible-playbook
+# --syntax-check.
+
+- hosts: localhost
+  tasks:
+    - name: The originating instance, firewalld beside the feature packages
+      ansible.builtin.dnf: # EXPECT-FINDING
+        name:
+          - wireguard-tools
+          - NetworkManager-openvpn
+          - firewalld
+          - python3-firewall
+        state: present
+
+    - name: A scalar name, the package module
+      ansible.builtin.package: # EXPECT-FINDING
+        name: openssh-server
+
+    - name: Each item of a literal loop
+      ansible.builtin.dnf: # EXPECT-FINDING
+        name: "{{ item }}"
+        state: present
+      loop:
+        - htop
+        - audit
+
+    - name: The power policy daemons, state latest
+      dnf: # EXPECT-FINDING
+        name: [tuned, tuned-ppd]
+        state: latest
+
+    - name: Another unit's state set does not own this one
+      ansible.builtin.systemd:
+        name: chronyd
+        enabled: true
+
+    - name: power-profiles-daemon, free-form state installed
+      ansible.builtin.dnf: # EXPECT-FINDING
+        name: power-profiles-daemon
+        state: installed
+
+    - name: A state change without enabled decides nothing at boot
+      ansible.builtin.systemd:
+        name: power-profiles-daemon
+        state: started

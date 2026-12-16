@@ -1,0 +1,46 @@
+---
+# Fixture for the policy-unit-by-side-effect rule of src-go/qa/ansible: nothing here may be
+# reported. A policy package is installed in a file that sets its unit's enabled state (the play
+# owns the decision, as play-lxc-install-config.yml owns firewalld), removed, or not a policy
+# unit the vendor preset enables. The plays are valid for ansible-playbook --syntax-check.
+
+- hosts: localhost
+  tasks:
+    - name: firewalld installed by the play that decides its boot state
+      ansible.builtin.dnf:
+        name:
+          - firewalld
+          - python3-firewall
+        state: present
+
+    - name: The decision, made by unit name with its suffix
+      ansible.builtin.systemd_service:
+        name: firewalld.service
+        state: started
+        enabled: true
+
+    - name: openssh-server installed and its boot state decided
+      ansible.builtin.package:
+        name: openssh-server
+
+    - name: Kept off at boot, which is a decision too
+      ansible.builtin.service:
+        name: sshd
+        enabled: false
+
+    - name: Removing a policy package imposes no policy
+      ansible.builtin.dnf:
+        name: tuned
+        state: absent
+
+    - name: The nft tool; nftables.service is not preset-enabled
+      ansible.builtin.dnf:
+        name:
+          - nftables
+          - wireguard-tools
+        state: present
+
+    - name: A name held in a variable is not resolved
+      ansible.builtin.dnf:
+        name: "{{ vpn_packages }}"
+        state: present

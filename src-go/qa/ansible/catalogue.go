@@ -68,6 +68,8 @@ var checkCatalogue = []check{
 	{ruleSnapshotDropped, "a shell include function that leans on a name Claude Code's shell snapshot drops"},
 	{ruleSudoers, "a sudoers rule whose target its user can modify or steer, or a NOPASSWD rule no host variable can turn off"},
 	{ruleProbeFailurePermits, "a task that stops, removes or resets live state, run when a probe failed as one side of an or"},
+	{rulePolicyUnit, "a package install whose preset-enabled policy unit (firewalld, sshd, auditd, tuned ...) " +
+		"no task of the file sets the enabled state of"},
 }
 
 // errorLine is a violation's stdout line under its check's (or group's) label.

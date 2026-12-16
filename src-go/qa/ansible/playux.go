@@ -881,6 +881,7 @@ func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 				found = append(found, systemWriteWithoutBecome(rel, data)...)
 				found = append(found, remoteDirCopy(rel, data)...)
 				found = append(found, probeFailurePermits(rel, data, probesElsewhere(probes, rel))...)
+				found = append(found, policyUnitBySideEffect(rel, data)...)
 			}
 			reportPlayUX(found, f)
 		}
