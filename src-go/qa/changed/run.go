@@ -343,7 +343,9 @@ func (s *session) timed(ctx context.Context, gate bool, fn func(context.Context)
 	return res, passed
 }
 
-// report prints one check's line, and a failure's captured output on stderr.
+// report prints one check's line and, under a failure's line, its captured output. Both go to
+// stdout: a CI log merges the two streams in arrival order, so detail on stderr could land
+// above its own line, under another check's (issue #660).
 func (s *session) report(name, summary string, res checkResult, o outcome) {
 	if o == passed {
 		s.outf("✓ %s: %s\n", name, summary)
@@ -362,7 +364,7 @@ func (s *session) report(name, summary string, res checkResult, o outcome) {
 	case passed, failed, interrupted:
 	}
 	s.outf("✗ %s: %s%s\n", name, summary, suffix)
-	s.errf("%s\n", strings.TrimRight(res.output, "\n"))
+	s.outf("%s\n", strings.TrimRight(res.output, "\n"))
 }
 
 // execute runs every planned check in order, never stopping at a failure, then the suites,
