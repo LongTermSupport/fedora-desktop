@@ -53,11 +53,17 @@ Drawn as wide as the hazard. The rule reports a task in a play's tasks (blocks, 
   reset, whatever the object; a process signalled (`pkill`, `killall`, `kill`, not `kill -0`); a
   unit stopped, killed, restarted, disabled, masked or isolated, or the machine rebooted, through
   `systemctl` with any flags before the verb; a libvirt domain destroyed, undefined, shut down or
-  reset; an LXC container stopped or deleted. Since `4da3e89c4`, judged per simple command of the
-  script by its command word (after `sudo` and its options, `exec`, assignments and shell
-  keywords): `reboot`, `shutdown`, `poweroff` or `halt` on any line; an `rm`, a
+  reset; an LXC container stopped or deleted; since `7d8d4cd30`, a distrobox or toolbox container
+  removed or stopped. Since `4da3e89c4`, judged per simple command of the script by its command
+  word: `reboot`, `shutdown`, `poweroff` or `halt` on any line; an `rm`, a
   `find -delete`/`-exec rm` or an `xargs rm` of a path that is not the play's own temporary file
-  (`/tmp/`, `/var/tmp/`, a variable or Jinja expression named `tmp…`). As modules: a unit stopped, restarted or masked; a container, pod, volume, image, network, kube
+  (`/tmp/`, `/var/tmp/`, a variable or Jinja expression named `tmp…`; since `7d8d4cd30`, with no
+  `..` segment). Since `7d8d4cd30` the script is read as the shell reads it (quotes, escapes, line
+  continuations, redirections left out), the command word is taken by its base name after
+  assignments, shell keywords and runners (`sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`,
+  `flock`, `stdbuf`, `setsid`, `nohup`, `exec`, `command`, `time`) with their options, and a
+  script handed to `sh`/`bash -c`, `trap`, `eval` or `ssh`, or substituted inside double quotes,
+  is judged as a script. As modules: a unit stopped, restarted or masked; a container, pod, volume, image, network, kube
   play, compose project or LXC container made absent, stopped or restarted; a libvirt domain
   destroyed, shut down or paused; a `file` path made absent; any `reboot`. The full list is the
   rule's section of `CLAUDE/QA.md`;
@@ -77,7 +83,15 @@ starts or reports; a package removal; a register that is not a probe; a command 
 or undoes a stop (`kill -0`, `systemctl unmask`, `daemon-reload`, `status`, listings); `rmdir`,
 which removes only an empty directory; an `rm` of the play's own temporary files, which it made
 for its own run and nothing running depends on; `git rm` and `dnf rm`, and `rm` as a word in a
-quoted string, which are not an `rm` command.
+quoted string no shell runs (`printf`, `echo`), which are not an `rm` command.
+
+The temporary-file exclusion is a naming convention, not a proof the path is the play's own: a
+variable named `tmp…` is trusted (an unset `$tmpdir` would make `rm -rf $tmpdir/` remove `/`), and
+a scratch directory under another name (`work="$(mktemp -d)"`, a download in the working
+directory) is judged live. The first is referred to the owner below; the second makes the stop
+side wider than the hazard, and costs nothing while the gate side is not met (the 11 command or
+shell tasks the stop side reports in `playbooks/` and `tasks/` are listed in the third review's
+record; none is gated on a failed probe).
 
 Next wider rules considered:
 
@@ -119,6 +133,11 @@ Next wider rules considered:
   quoted `rm` that must stay silent) and both fixtures (2 new flagged lines; 2 new clean cases
   that the bare-word `rm` reported). `4da3e89c4` judges `rm` and halting by command word; the run
   passes and the live sweep stays green.
+- `d22716659` and `61e0f1144`, the third review's cases committed red on their own (its findings
+  1 to 5, and a remote command and a substitution in double quotes, kin to finding 3): the same
+  run fails 27 table rows of `stopsLiveScript` and both fixtures (3 new flagged lines; 1 new
+  clean case, a temporary file removed with its errors redirected). `7d8d4cd30` reads the script as
+  the shell does; the run passes and the live sweep stays green.
 
 ## Independent search
 
@@ -253,6 +272,17 @@ No instance was satisfied by suppressing the rule or leaving the hazard in place
   probe can hold. What to try next: evaluate each side of the `or` with the probe bound to a
   failed result (rc 1, failed true) and to a succeeded one, and report a side true only on the
   failed one.
+- **The temporary-file exclusion rests on a name.** An `rm` whose every path is under `/tmp/` or
+  `/var/tmp/`, or is a variable or Jinja expression named `tmp…`, is not reported (since
+  `4da3e89c4`; a `..` segment is refused since `7d8d4cd30`). It stays in doubt for a variable: an
+  unset or empty `$tmpdir` makes `rm -rf $tmpdir/` remove `/`. Section 4: "Where the
+  [Practitioner] is not confident that code they are about to exclude is free of the [Hazard],
+  that exclusion is a [Suppression] and belongs to the [Owner], whatever it is called." The
+  bullet it falls under: "Suppressing an [Instance], or removing or disabling an existing [Rule]
+  (clauses 3.4 and 3.5)." Fixed: no instance of the excluded form is gated on a failed probe;
+  remaining: 0. What stops it: without the exclusion, every play's cleanup of its own scratch
+  would be reported, the false positives the second review's finding A named. What to try next:
+  trust a variable only when the same script assigns it from `mktemp` and runs under `set -u`.
 
 ## Permanence
 
@@ -316,5 +346,31 @@ the first review resolved. Its own findings, and what resolved each:
 | C   | Proof said 14 new flagged lines; the diff adds 13                                  | report | Proof now says 13                                                                                     |
 | D   | this section promised a verdict below that was not there                           | report | this record                                                                                           |
 
-The work changed after this review (`e3685ec6a`, `4da3e89c4`), so the reviewer is dispatched a
+The work changed after this review (`e3685ec6a`, `4da3e89c4`), so the reviewer was dispatched a
 third time on the new final commit.
+
+Third review, of the work up to `59e84ac8f`, in
+`CLAUDE/DBF/2026-12-16-probe-failure-permits-review-3.md`: **not yet conforming, narrowly**: five
+findings about the work, one about the report. Its findings, and what resolved each:
+
+| #   | Finding                                                                                   | Kind   | Resolved by                                                                                                       |
+| --- | ----------------------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| 1   | `distrobox rm` no longer detected                                                         | work   | `d22716659` (red) and `7d8d4cd30`: distrobox and toolbox `rm`/`stop`/`kill` in `stopsLiveCommand`                 |
+| 2   | the temporary-path test satisfied by `..` or by a variable merely named `tmp…`            | work   | `d22716659` and `7d8d4cd30`: a `..` segment refused; the naming convention referred to the owner                  |
+| 3   | a script in quotes hidden: `bash -c`, `sh -c`, `trap`, `ssh`                              | work   | `d22716659`, `61e0f1144` and `7d8d4cd30`: the script a shell, trap, eval or ssh runs, and `"$(…)"`, judged nested |
+| 4   | wrappers and path forms hide the command word                                             | work   | `d22716659` and `7d8d4cd30`: base name; runners with their options dropped                                        |
+| 5   | redirections read as operands; `find -L`; a line continuation                             | work   | `d22716659` and `7d8d4cd30`: the lexer leaves redirections out and joins lines; find's leading options skipped    |
+| 6   | report claims too strong: the exclusion called the play's own files; a drop not disclosed | report | Rule and Excluded now say it is a naming convention, list the stop side's 11 live reports, and name the change    |
+
+Every task the stop side reports in `playbooks/` and `tasks/` at `7d8d4cd30`, none of them gated on
+a failed probe: the `rm` of a download in `play-qobuz.yml` (lines 47 and 134) and of a
+`mktemp -d` directory in `play-markless.yml:38` (a scratch name not `tmp…`, so judged live); the
+`pkill` of `play-speech-to-text.yml:1022`; the stop of `play-unifi-controller.yml:718` (the
+original defect's, gated since its fix on the probe's stdout alone); `docker stop` and two
+`systemctl --user stop` in `play-docker-overlay2-migration.yml`; a `systemctl restart` in
+`play-virtualbox-windows.yml:64`; `distrobox rm` in `play-claude-yolo.yml:1742`; and
+`podman system migrate` in `play-podman.yml:108` (the issue's other instance). All are what
+each says.
+
+The work changed after this review (`d22716659`, `61e0f1144`, `7d8d4cd30`), so the reviewer is
+dispatched a fourth time on the new final commit.
