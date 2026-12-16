@@ -32,11 +32,10 @@ import (
 // ruleProbeFailurePermits is the rule ID, printed with every finding and the anchor of its section.
 const ruleProbeFailurePermits = "probe-failure-permits"
 
-// stopsLiveCommand is a command line that stops, removes or resets running work or data: a
-// container engine's stop, kill, removal, prune or reset of any object; a signal to a process
-// (not kill -0, which only asks); a systemctl verb that stops, masks or reboots, flags allowed
-// before it; a libvirt domain or LXC container stopped or deleted; the machine rebooted or shut
-// down; any rm.
+// stopsLiveCommand is a command line that stops, removes or resets running work or data, by a
+// tool's own verb: a container engine's stop, kill, removal, prune or reset of any object; a
+// signal to a process (not kill -0, which only asks); a systemctl verb that stops, masks or
+// reboots, flags allowed before it; a libvirt domain or LXC container stopped or deleted.
 var stopsLiveCommand = regexp.MustCompile(
 	`\b(?:(?:podman|docker|nerdctl)(?:\s+compose)?|(?:podman|docker)-compose)\s+(?:system\s+(?:migrate|reset|prune)|` +
 		`(?:(?:container|pod|volume|image|network|machine|secret)\s+)?(?:stop|kill|restart|rm|rmi|prune|down|reset))\b|` +
@@ -44,12 +43,169 @@ var stopsLiveCommand = regexp.MustCompile(
 		`\bsystemctl\s+(?:-\S+\s+)*(?:stop|kill|restart|try-restart|reload-or-restart|disable|mask|isolate|` +
 		`reboot|poweroff|halt|kexec)\b|` +
 		`\bvirsh\s+(?:destroy|undefine|shutdown|reboot|reset)\b|\blxc\s+(?:stop|delete|restart)\b|` +
-		`\blxc-(?:stop|destroy)\b|(?:^|[;&|(]\s*|\bsudo\s+)(?:reboot|shutdown|poweroff|halt)\b|\brm\s`)
+		`\blxc-(?:stop|destroy)\b`)
 
 // stopsLiveScript is whether a command or shell task's text stops, removes or resets live
-// state.
+// state: a tool verb stopsLiveCommand names, or a simple command of the script whose command
+// word halts the machine or removes a path that is not the play's own temporary file.
 func stopsLiveScript(text string) bool {
-	return stopsLiveCommand.MatchString(text)
+	if stopsLiveCommand.MatchString(text) {
+		return true
+	}
+	for _, part := range commandSeparator.Split(inertWords(text), -1) {
+		if simpleCommandStopsLive(commandWords(strings.Fields(part))) {
+			return true
+		}
+	}
+	return false
+}
+
+// commandSeparator splits a script into its simple commands: at a control operator, a newline,
+// a subshell or group bracket, or a command substitution.
+var commandSeparator = regexp.MustCompile("[;&|\n()`]+|\\$\\(")
+
+// quotedOrJinja is a quoted string or a Jinja expression, whose separators and spaces are not
+// the script's.
+var quotedOrJinja = regexp.MustCompile(`'[^']*'|"(?:[^"\\]|\\.)*"|\{\{.*?\}\}`)
+
+// inertWords is the script with every quoted string and Jinja expression made one word with no
+// separator in it, so splitting at separators and spaces keeps each whole.
+func inertWords(text string) string {
+	return quotedOrJinja.ReplaceAllStringFunc(text, func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if strings.ContainsRune(" \t;&|()`\n", r) {
+				return '_'
+			}
+			return r
+		}, s)
+	})
+}
+
+// commandPrefixes is each word before a command word that hands on to it: a shell keyword, or a
+// runner whose own options come next.
+var commandPrefixes = map[string]bool{
+	"then": true, "do": true, "else": true, "if": true, "elif": true, "while": true, "until": true,
+	"!": true, "{": true, "time": true, "exec": true, "nohup": true, "command": true, "sudo": true,
+}
+
+// sudoValueOptions is each sudo option whose value is the next word.
+var sudoValueOptions = map[string]bool{
+	"-u": true, "-g": true, "-p": true, "-C": true, "-D": true, "-U": true, "-r": true, "-t": true, "-h": true,
+}
+
+// commandWords is a simple command's words from its command word on: leading assignments,
+// shell keywords and runners (sudo with its options) dropped.
+func commandWords(words []string) []string {
+	for len(words) > 0 {
+		w := words[0]
+		switch {
+		case commandPrefixes[w]:
+			words = words[1:]
+			for w == "sudo" && len(words) > 0 && strings.HasPrefix(words[0], "-") {
+				if sudoValueOptions[words[0]] && len(words) > 1 {
+					words = words[1:]
+				}
+				words = words[1:]
+			}
+		case !strings.HasPrefix(w, "-") && strings.Contains(w, "="):
+			words = words[1:]
+		default:
+			return words
+		}
+	}
+	return words
+}
+
+// haltCommands is each command word that reboots, shuts down or halts the machine.
+var haltCommands = map[string]bool{"reboot": true, "shutdown": true, "poweroff": true, "halt": true}
+
+// xargsValueOptions is each xargs option whose value is the next word.
+var xargsValueOptions = map[string]bool{"-n": true, "-I": true, "-P": true, "-d": true, "-L": true, "-s": true, "-E": true, "-a": true}
+
+// simpleCommandStopsLive is whether one simple command, from its command word on, halts the
+// machine or removes a path that is not temporary.
+func simpleCommandStopsLive(words []string) bool {
+	if len(words) == 0 {
+		return false
+	}
+	switch words[0] {
+	case "rm":
+		return anyLivePath(operands(words[1:]))
+	case "find":
+		return findRemovesLive(words[1:])
+	case "xargs":
+		rest := words[1:]
+		for len(rest) > 0 && strings.HasPrefix(rest[0], "-") {
+			if xargsValueOptions[rest[0]] && len(rest) > 1 {
+				rest = rest[1:]
+			}
+			rest = rest[1:]
+		}
+		cmd := commandWords(rest)
+		return len(cmd) > 0 && cmd[0] == "rm" || simpleCommandStopsLive(cmd)
+	}
+	return haltCommands[words[0]]
+}
+
+// operands is the words of a command that are not options.
+func operands(args []string) []string {
+	var out []string
+	optionsEnded := false
+	for _, a := range args {
+		switch {
+		case !optionsEnded && a == "--":
+			optionsEnded = true
+		case optionsEnded || !strings.HasPrefix(a, "-"):
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// findRemovesLive is whether a find deletes what it finds (-delete, or -exec rm) under a path
+// that is not temporary; a find with no path searches the working directory.
+func findRemovesLive(args []string) bool {
+	var paths []string
+	for len(args) > 0 && !strings.HasPrefix(args[0], "-") && args[0] != "!" && args[0] != "\\(" {
+		paths = append(paths, args[0])
+		args = args[1:]
+	}
+	removes := false
+	for i, a := range args {
+		if a == "-delete" || (a == "-exec" || a == "-execdir" || a == "-ok") && i+1 < len(args) && args[i+1] == "rm" {
+			removes = true
+		}
+	}
+	if !removes {
+		return false
+	}
+	return len(paths) == 0 || anyLivePath(paths)
+}
+
+// tempPrefixes is each way a play names its own temporary file, lower-cased: under /tmp or
+// /var/tmp, or through a variable or Jinja expression whose name starts with tmp.
+var tempPrefixes = []string{"/tmp/", "/var/tmp/", "$tmp", "${tmp", "{{tmp", "{{_tmp"}
+
+// anyLivePath is whether one of the paths is not temporary; no path removes nothing.
+func anyLivePath(paths []string) bool {
+	for _, p := range paths {
+		if !isTempPath(p) {
+			return true
+		}
+	}
+	return false
+}
+
+// isTempPath is whether a path (quotes dropped, a Jinja expression's spaces made inert) names
+// a temporary file.
+func isTempPath(p string) bool {
+	p = strings.ToLower(strings.Trim(p, `"'`))
+	for _, prefix := range tempPrefixes {
+		if strings.HasPrefix(p, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // stopModules is each module whose state can stop or remove live work, with those states.
