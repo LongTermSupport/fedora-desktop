@@ -217,7 +217,7 @@ func (g *gate) scanPython(ctx context.Context, py []string) ([]finding, error) {
 	}
 	found := make([]finding, 0, len(report.Results))
 	for _, r := range report.Results {
-		found = append(found, finding{path: semgrepreport.Tidy(r.Path), line: r.Start.Line, rule: r.CheckID})
+		found = append(found, finding{path: semgrepreport.Tidy(r.Path), line: r.Start.Line, rule: r.Rule()})
 	}
 	return found, nil
 }

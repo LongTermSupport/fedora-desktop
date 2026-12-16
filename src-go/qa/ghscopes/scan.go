@@ -146,15 +146,9 @@ func (g *gate) wanted(within scope, rel string) (bool, error) {
 
 // report is the part of semgrep's JSON that matters.
 type semgrepReport struct {
-	Results []struct {
-		CheckID string `json:"check_id"`
-		Path    string `json:"path"`
-		Start   struct {
-			Line int `json:"line"`
-		} `json:"start"`
-	} `json:"results"`
-	Errors []semgrepreport.Error `json:"errors"`
-	Paths  *struct {
+	Results []semgrepreport.Result `json:"results"`
+	Errors  []semgrepreport.Error  `json:"errors"`
+	Paths   *struct {
 		Scanned []string `json:"scanned"`
 		Skipped []struct {
 			Path string `json:"path"`
@@ -233,7 +227,7 @@ func (g *gate) verdict(rep semgrepReport) ExitCode {
 	var found []finding
 	byFile := map[string]bool{}
 	for _, r := range rep.Results {
-		f := finding{path: strings.TrimPrefix(r.Path, "./"), line: r.Start.Line, rule: g.ruleOf(r.CheckID)}
+		f := finding{path: strings.TrimPrefix(r.Path, "./"), line: r.Start.Line, rule: g.ruleOf(r.Rule())}
 		if !slices.Contains(found, f) {
 			found = append(found, f)
 		}
@@ -266,10 +260,9 @@ func (g *gate) verdict(rep semgrepReport) ExitCode {
 	return ExitFailed
 }
 
-// ruleOf is the rule a finding is reported under: one of the spec's own rules by the last part
-// of semgrep's check_id (which prefixes the rule file's path), else the spec's family rule.
-func (g *gate) ruleOf(checkID string) string {
-	id := checkID[strings.LastIndex(checkID, ".")+1:]
+// ruleOf is the rule a finding of rule id is reported under: one of the spec's own rules by
+// that id, else the spec's family rule.
+func (g *gate) ruleOf(id string) string {
 	for _, r := range g.spec.ownRules {
 		if r.name == id {
 			return id

@@ -172,7 +172,7 @@ func (s SelfTest) judge(res proc.Result, copyPath string, marks annotations) err
 	reported := lineSets{}
 	for _, r := range rep.Results {
 		if Tidy(r.Path) == Tidy(copyPath) {
-			reported.add(r.CheckID, r.Start.Line)
+			reported.add(r.Rule(), r.Start.Line)
 		}
 	}
 	if problems := marks.compare(reported); len(problems) > 0 {

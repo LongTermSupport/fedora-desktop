@@ -35,6 +35,12 @@ type Result struct {
 	} `json:"extra"`
 }
 
+// Rule is the rule's own id: semgrep's check_id less the dotted directory of the --config path
+// semgrep puts before it unless --no-rewrite-rule-ids is passed, which depends on the machine's
+// checkout and on how the config was named (issue #646). It is the one reader of CheckID
+// (project_semgrep_check_id). No rule id in this repository contains a dot.
+func (r Result) Rule() string { return r.CheckID[strings.LastIndex(r.CheckID, ".")+1:] }
+
 // Report is the part of semgrep's --json report that a gate judges.
 type Report struct {
 	Results []Result `json:"results"`
