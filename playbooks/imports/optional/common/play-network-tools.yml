@@ -156,5 +156,5 @@
           - "    speedtest-isp"
           - ""
           - "  Other tools installed:"
-          - "    nmap, arp-scan, avahi-browse, dig, nslookup"
+          - "    nmap, arp-scan, dig, nslookup"
           - ""
