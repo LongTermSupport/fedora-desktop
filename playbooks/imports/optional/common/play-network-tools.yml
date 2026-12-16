@@ -47,6 +47,16 @@
           - jq                  # speedtest-isp reads Ookla's server list
         state: present
 
+    # avahi-tools and nss-mdns require avahi, whose daemon Fedora's preset enables at install.
+    # avahi-browse and .local resolution only work through it, so running the daemon is part of
+    # what this play is for, and the play says so here rather than leaving it to the preset:
+    # the host answers mDNS on its LAN from now on (rule policy-unit-by-side-effect).
+    - name: Run the avahi mDNS daemon that mDNS discovery and .local resolution use
+      ansible.builtin.systemd:
+        name: avahi-daemon
+        enabled: true
+        state: started
+
     # ── Ookla Speedtest CLI ────────────────────────────────────────────────────
     # Public test-file servers cap one client far below a multi-gigabit line; Ookla
     # measures against servers inside ISPs with many connections, as speedtest.net does.

@@ -1397,6 +1397,8 @@ Markdown viewer — installs `md-viewer` (Go on Gio, from
 Network discovery tools:
 
 - Installs nmap, arp-scan, and other network diagnostic utilities
+- Enables and starts the avahi mDNS daemon, which `avahi-browse` and `.local` name resolution
+  need, so the host answers mDNS on its LAN
 - Installs Ookla's Speedtest CLI (`speedtest`, pinned and checksum-verified) and
   `speedtest-isp`, which tests against your ISP's own Ookla server when
   `speedtest_isp` is set in host_vars, else the nearest server
