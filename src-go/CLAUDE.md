@@ -1,30 +1,40 @@
 # src-go — the Go module
 
 One module, `github.com/LongTermSupport/fedora-desktop/src-go`, for this repository's large
-interactive tools (Plan 00191, Plan 00192). `podfreeze`,
-`lxcfreeze`, `vmtest`, `ftp-camera`, `watermark`, `wsi`, `open`, `rclone-cache-status`, `rclone-tail`, `gh-account-setup`, `setup-rclone`, `reclaim`, `nord`, `nvidia-status`, the `ssh-with-key` family and `consumer-install` live here; their
+interactive tools (Plan 00191, Plan 00192). `vmtest`, `ftp-camera`, `watermark`, `wsi`, `open`, `rclone-cache-status`, `rclone-tail`, `gh-account-setup`, `setup-rclone`, `reclaim`, `nord`, `nvidia-status`, the `ssh-with-key` family and `consumer-install` live here; their
 bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.bash` and
 `scripts/nvidia-status.bash` stay, as the wrappers that build and run the Go commands).
 `convert` is new, with no bash original. ccy's own commands (`claude-yolo`, `ccy-teams`,
 `ccy-sessions` and the rest) are built, tested and released in ccy's repository (Plan 00270);
 this checkout installs ccy's pinned release and holds none of their source.
 
+## Moved code is deleted, not frozen
+
+Code that moved to its own repository (ccy, teamchat, the kit) is deleted here in the commit
+that stops using it. The owner ended the "frozen copy" paradigm: a copy kept as a frozen tree
+is a bodge on a bodge, and no gate exemption is made for one. A freeze is at most a short
+handover while the last reader is moved.
+
+- `src-go/extracted-trees.tsv` lists the moved trees. A deleted tree keeps its row, so it cannot
+  come back; `qa-extracted-trees` refuses a file added or modified under a listed tree. It is
+  scaffolding, and Plan 00270's last task removes it once no frozen tree is left.
+- Versions are tracked: ccy's and teamchat's commands install from their signed release at the
+  pinned version (`files/usr/local/share/ccy/ccy-release.pin`), checked against the release
+  signers, and the kit module is a vendored tag bump. Tracking a version range instead (issue
+  666\) is an open question for the owner, not a rule.
+- What still stays here for now, with its reason, is in
+  [Plan 00270 Task 4.4](../CLAUDE/Plan/00270-go-repo-split/PLAN.md): `cmd/ccy-start-claude` and
+  `internal/ccystart` leave only with the Dockerfile that builds them, and the trees behind
+  the pinned play commands go with their plays' switch to the release.
+
 ## Layout
 
 - `cmd/<tool>/main.go` — a thin `main`: read the environment, call one `run` function that
   returns an exit code, `os.Exit` it. No logic beyond that; `run` is tested.
-- `internal/<tool>/` — the tool's flows (`teams`, `sessions`; `podfreeze` and `lxcfreeze` are
-  the two engines of the freeze tools). `teams` is the dispatcher and
-  the wiring only; each flow is a package under it that says what it owns in its package doc:
-  `host` (the adapters over one runner), `board` (the table and `--list`), `picker`, `ops`
-  (apply, remove, backup, restore), `create` (the wizard), `login` (Element and passwords),
-  `seats`, `flow` (what the interactive flows share), `config`, and `teamtest` (the fake
-  machine their tests run on). A package takes the few adapters it uses as fields; none
-  imports a sibling flow it does not call.
-- `internal/freeze/` — what `podfreeze` and `lxcfreeze` share: the group menu, drill-down,
-  derived verb, dry run and act loop (`freeze`), the command-line grammar (`freeze/cli`), the
-  flow in spec order (`freeze/app`), and the golden replay (`freeze/golden`, test only). An
-  engine implements `freeze.Engine`; never an `if` on the engine in the shared half.
+- `internal/<tool>/` — the tool's flows, with `cmd/<tool>/main.go` as the thin front. A tool's
+  dispatcher is the wiring only; each flow is a package under it that says what it owns in its
+  package doc. A package takes the few adapters it uses as fields; none imports a sibling flow
+  it does not call.
 - `internal/vmtest/` — the VM lab's host CLI (spec `SPEC-vmtest.md`, E1-E82): every verb,
   through `execx` to virsh, virt-install, qemu-img, ssh and curl, and through one seam
   (`python3 -P -m helpers.vmtest.<module>`) to the lab's Python helpers, which stay Python. The
@@ -56,8 +66,8 @@ this checkout installs ccy's pinned release and holds none of their source.
   every play says `audience: all`; no gh, no SSH key, root through the kit's `sudo`.
 - `internal/importrewrite/` — the `go-import-rewrite` command (Plan 00270 Tasks 2.3 and 2.5):
   import paths rewritten across one module over `go/ast` and printed by `go/format`, never by
-  text substitution, for a tree moved to another module; `--skip DIR` leaves a frozen tree
-  alone and `--dry-run` lists the files. Not
+  text substitution, for a tree moved to another module; `--skip DIR` leaves a tree alone and
+  `--dry-run` lists the files. Not
   deployed: run from `src-go/` with `go run ./cmd/go-import-rewrite`.
 - `internal/setuprclone/` — the `setup-rclone` command (spec `SPEC-setup-rclone.md`, E1-E23):
   rclone's wizard in the foreground, the rclone configuration vaulted by `ansible-vault` from
@@ -102,8 +112,8 @@ this checkout installs ccy's pinned release and holds none of their source.
   (with `clock`, `hostvars`, `reexec` and the test kit's `testkit/fifotest`, `leakcheck`,
   `procend`, `testchild`, `testconn` and `unitsandbox`) are packages of the kit module,
   `github.com/LongTermSupport/lts-agentic-go-kit`, required at its pinned tag and vendored
-  (Plan 00270); the freeze gate (`src-go/extracted-trees.tsv`) refuses their old
-  `internal/<package>` trees here; the rest are this module's `internal/<package>/`. Each, the
+  (Plan 00270); `src-go/extracted-trees.tsv` keeps a row for each so their old
+  `internal/<package>` trees cannot come back here; the rest are this module's `internal/<package>/`. Each, the
   kit's and this module's alike: `execx`
   (the command runner every external call goes through, and its recording `Fake`), `term`
   (exit codes, error printing), `ui` (gum and fzf prompts), `sudo`, `systemd`, `tmuxccy`,
@@ -177,10 +187,6 @@ this checkout installs ccy's pinned release and holds none of their source.
   builds from, issues 277 and 285: `image-source-paths`, generated by
   `scripts/git-hooks/lib/ccy-image-source-paths.bash`, so a new import there means regenerating
   it) and builds with the toolchain `go.mod` pins (issue 235).
-- `internal/ccproject/` — `cc-project-dir`, the directory host `cc` starts its session in
-  (Plan 00167, P1-P7 in its package doc): the top of the git work tree, or outside one the
-  fedora-desktop checkout the play recorded (`internal/ccycheckout`, `/var/local/claude-yolo/checkout`), offered
-  `[Y/n]` at a terminal.
 - `internal/compactwindow/` — the one decision of a session's auto-compact window (W1-W5 in its
   package doc; lts-agentic-ccy issue 119), which ccy (through the front's `--compact-window`),
   `cc-claude` and `ccc` ask: the owner's export, else the project's own `autoCompactWindow`
@@ -355,16 +361,6 @@ Some Go tests run the real bash libraries and Python helpers and compare results
 to those files reruns the Go gate. The bash suites that drove ccy-teams and ccy-sessions left
 with their source for ccy's repository (Plan 00270).
 
-The freeze tools' bash originals and their white-box suites are deleted; their oracle is the
-golden replay, `internal/freeze/golden`. `testdata/golden/<scenario>/` is what the shipped bash
-tools printed (stdout, stderr, exit status, the commands run) over each scenario in
-`testdata/scenarios.json` under fakes and a pseudo-terminal, recorded by `CLAUDE/Plan/00192-.../golden-capture/capture.py` from a git
-revision; the test drives the Go entry points over the same world and compares byte for byte. A
-difference is allowed only as a numbered bug of that plan's SPEC-freeze.md section 10, pinned in
-`testdata/deviations.json` with the bugs and the reason and in `testdata/deviation/`;
-`go test ./internal/freeze/golden -update-deviations` rewrites the pinned files for the entries
-already listed. Behaviour the golden pins is changed in the same commit as its deviation entry.
-
 `pingbus status-line` (Plan 00213) has a recorded oracle on purpose, which makes it an
 exception to the rule above. The owner requires exact parity with the Python. The Python stays
 the implementation of the rest of pingbus, and the Go must read its on-disk formats the same
@@ -440,8 +436,6 @@ judges a tagged build sets the tag itself.
   files is also checked by hand with `go test -race -tags tuwunel` and
   `golangci-lint run --build-tags tuwunel` over `./internal/teamchat/...`, with
   `FAKEHS_TUWUNEL_BIN` set.
-- `ccyteamstest` (`internal/ccycheckout`): the `project-rules-tagged` stage runs the project
-  rules over that build too (its pairs of tag and packages are one array in `qa/go-qa.toml`).
 - `lxchost` (`internal/teamchat/host/lxc/seatsoak`): the host test that an LXC seat's hooks
   daemon stays up (issue #531), against root's real LXC; run by hand on the host (its command is
   in `host_lxchost_test.go`), never by a gate. The `project-rules-tagged` stage judges its build;
