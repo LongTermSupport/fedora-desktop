@@ -381,6 +381,8 @@ func TestNamesFileMatchesAPythonHelperRunAsAModule(t *testing.T) {
 		{"python3 -m other.playlock.lock", "helpers/playlock/lock.py"},
 		{"python3 -m helpers.playlock_extra", "helpers/playlock/__main__.py"},
 		{"helpers.playlock.lock", "helpers/playlock/lock.txt"},
+		{"python3 -m helpers.playlock.lock", "helpers/playlock/__main__.py"},
+		{"python3 -m extra.helpers.playlock.lock", "helpers/playlock/lock.py"},
 	} {
 		if namesFile(c.text, c.rel) {
 			t.Errorf("%q does not run %s as a module", c.text, c.rel)
