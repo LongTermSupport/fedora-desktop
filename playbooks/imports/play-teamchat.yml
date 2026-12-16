@@ -534,6 +534,15 @@
         quiet: true
       tags: [member]
 
+    # A login user's PATH puts /usr/local/bin before /usr/local/sbin, so a copy of the admin
+    # command there shadows the managed link below (issue #632). The play owns this name, so a
+    # stray is declared absent; nothing else in the directory is touched.
+    - name: Remove a Stray Admin Command Shadowing the Link
+      ansible.builtin.file:
+        path: /usr/local/bin/teamchat-admin
+        state: absent
+      tags: [admin]
+
     - name: Link the Admin Program
       ansible.builtin.file:
         src: "{{ tc_lib_dir }}/teamchat-admin-{{ tc_digest }}"
