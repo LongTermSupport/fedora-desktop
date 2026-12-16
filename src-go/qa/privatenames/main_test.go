@@ -88,8 +88,8 @@ func TestAWholeHandleOfAPublicNameStaysATermButItsSeatFormDoesNot(t *testing.T) 
 		}
 	}
 	stored := []Term{{SourceMember, "fedora-desktop.1"}, {SourceMember, "fedora-desktop.2+local.host"}, {SourceMember, "zebra-billing.2"}}
-	if kept := termTexts(withoutPublic(stored, []string{"fedora-desktop"})); kept != "|zebra-billing.2|" {
-		t.Errorf("a stored handle of a public name was kept: %s", kept)
+	if kept := termTexts(withoutPublic(stored, []string{"fedora-desktop"})); kept != "|fedora-desktop.2+local.host|zebra-billing.2|" {
+		t.Errorf("the stored seat form of a public name was kept, or a whole handle dropped: %s", kept)
 	}
 }
 
@@ -615,6 +615,23 @@ func TestAStoredFirstWordThatIsStillAWholeNameKeepsBlocking(t *testing.T) {
 	r.env.Hostnames = nil
 	if code := r.run("staged"); code != ExitFindings {
 		t.Fatalf("a live whole name was dropped: exit %d: %s", code, r.text())
+	}
+}
+
+const wholeHandleDiff = `diff --git a/docs/d.md b/docs/d.md
+--- a/docs/d.md
++++ b/docs/d.md
+@@ -1,0 +2 @@
++the seat fedora-desktop.9+local.podman ran it
+`
+
+// The whole handle of a live seat is a term even when its project is a public name and its site an
+// everyday word; the list written from the bus keeps it, and a scan of a document naming it finds it.
+func TestAWholeLiveHandleOfAPublicNameBlocksAfterTheListIsWritten(t *testing.T) {
+	r := newRig(false, map[string]proc.Result{stagedKey: {Stdout: wholeHandleDiff}, "pingbus status": {Stdout: "MEMBER\tacme-ops\tfedora-desktop.9+local.podman\tworker\tlistening\n"}}, files{}, "")
+	r.env.Hostnames = nil
+	if code := r.run("staged"); code != ExitFindings {
+		t.Fatalf("a whole live handle of a public name passed: exit %d: %s", code, r.text())
 	}
 }
 
