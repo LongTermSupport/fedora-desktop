@@ -113,21 +113,68 @@ func TestTheRuleJudgesEachShape(t *testing.T) {
 	}
 }
 
-// A wrapper defined in one script is a wrapper in every script judged with it, which is how a plan's
+const wrapperLib = "LXC=(sudo -n lxc-attach)\nin_guest() { \"${LXC[@]}\" -n \"$1\" -- \"${@:2}\"; }\n"
+
+// A wrapper defined in one script is a wrapper in the scripts that source it, which is how a plan's
 // acceptance sources its stage files.
-func TestAWrapperCountsAcrossTheScriptsJudgedTogether(t *testing.T) {
+func TestAWrapperCountsInAScriptThatSourcesIt(t *testing.T) {
 	found, err := Analyze([]Source{
-		{Path: "lib.bash", Text: []byte("LXC=(sudo -n lxc-attach)\nin_guest() { \"${LXC[@]}\" -n \"$1\" -- \"${@:2}\"; }\n")},
-		{Path: "use.bash", Text: []byte("in_guest c true 2>\"$err\"\n")},
+		{Path: "lib.bash", Text: []byte(wrapperLib)},
+		{Path: "use.bash", Text: []byte(". \"$DIR/lib.bash\"\nin_guest c true 2>\"$err\"\n")},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(found) != 1 || found[0].Path != "use.bash" || found[0].Line != 1 || found[0].Stream != "stderr" || found[0].RedirLine != 1 {
+	if len(found) != 1 || found[0].Path != "use.bash" || found[0].Line != 2 || found[0].Stream != "stderr" || found[0].RedirLine != 2 {
 		t.Fatalf("%+v", found)
 	}
-	if got := found[0].String(); got != "use.bash:1: lxc-attach-file-stream: stderr is a file (redirected on line 1), and lxc-attach makes it root's" {
+	if got := found[0].String(); got != "use.bash:2: lxc-attach-file-stream: stderr is a file (redirected on line 2), and lxc-attach makes it root's" {
 		t.Errorf("%q", got)
+	}
+}
+
+// A function name in one script says nothing about the same name in a script that does not source
+// it (issue 638): `cleanup` reaching lxc-attach in one file made another file's own `cleanup` a finding.
+func TestASameNamedFunctionInAnUnrelatedScriptIsNotTheWrapper(t *testing.T) {
+	found, err := Analyze([]Source{
+		{Path: "proof.bash", Text: []byte("cleanup() { lxc-attach -n c -- true; }\ntrap cleanup EXIT\n")},
+		{Path: "other.bash", Text: []byte("cleanup() { rm -f x; }\ncleanup 2>\"$err\"\n")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 0 {
+		t.Fatalf("an unrelated script's own function was judged as the wrapper: %+v", found)
+	}
+}
+
+// The same name in a script that does source the wrapper is still the wrapper, through any depth of sourcing.
+func TestASourceChainReachesTheWrapper(t *testing.T) {
+	found, err := Analyze([]Source{
+		{Path: "dir/lib.bash", Text: []byte(wrapperLib)},
+		{Path: "dir/mid.bash", Text: []byte("source \"${HERE}/lib.bash\"\n")},
+		{Path: "dir/use.bash", Text: []byte("source ./mid.bash\nin_guest c true 2>\"$err\"\n")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 || found[0].Path != "dir/use.bash" {
+		t.Fatalf("%+v", found)
+	}
+}
+
+// A source whose file name is not known until run time could be any script: the scan then judges
+// the script against all of them, never missing a finding for want of knowing.
+func TestASourceOfAComputedNameSeesEveryScript(t *testing.T) {
+	found, err := Analyze([]Source{
+		{Path: "lib.bash", Text: []byte(wrapperLib)},
+		{Path: "use.bash", Text: []byte("for f in \"$DIR\"/*.bash; do source \"$f\"; done\nin_guest c true 2>\"$err\"\n")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 || found[0].Path != "use.bash" {
+		t.Fatalf("%+v", found)
 	}
 }
 
