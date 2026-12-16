@@ -1,8 +1,10 @@
-# The files the owner has recorded as owning a policy unit, for the policy-unit-by-side-effect
-# rule (CLAUDE/QA.md, "policy-unit-by-side-effect"). One row per file and unit: the file's path
-# from the repository root, a tab, the unit (a unit of policyunits.tsv), a tab, the owner's
-# decision that turning that policy on is the file's purpose: where it was recorded.
+# The files recorded as owning a policy unit, for the policy-unit-by-side-effect rule
+# (CLAUDE/QA.md, "policy-unit-by-side-effect"). One row per file and unit: the file's path from
+# the repository root, a tab, the unit (a unit of policyunits.tsv), a tab, the source of the
+# decision that turning that policy on is the file's purpose, and who recorded the row.
 #
-# Adding a row is the owner's decision, never an agent's: a row stops the rule reporting the
-# unit in that file. An agent that needs one refers it to the owner with its reason.
-playbooks/imports/optional/common/play-docker.yml	docker	CLAUDE/ContainerEngines.md, "Docker is installed as rootful (system-level daemon)", a deliberate choice naming this play; confirmation referred to the owner in issue 641
+# A row is a reviewed record citing an owner decision or a merged design choice, never an
+# agent's own judgement: a row stops the rule reporting the unit in that file. An agent that
+# needs one refers it, with its reason, to the team's coordinator, who records it or puts it to
+# the owner; the owner can reverse any row.
+playbooks/imports/optional/common/play-docker.yml	docker	the merged design choice of rootful Docker in CLAUDE/ContainerEngines.md (line 62) and CLAUDE/Plan/Completed/033-ddev-installation/container-engine-strategy.md; recorded by the team coordinator under that choice (issue 641) and shown to the owner, who can reverse it

@@ -3,6 +3,7 @@ package ansible
 import (
 	_ "embed"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 
@@ -12,19 +13,22 @@ import (
 // The policy-unit-by-side-effect rule (CLAUDE/QA.md, "policy-unit-by-side-effect"). A policy
 // unit is one Fedora's vendor preset (90-default.preset) enables at install and whose start
 // filters, opens or exposes the host's network, lets another machine act on the host, or sets a
-// host-wide access, audit, boot, memory, power or update policy (policyunits.tsv). Installing,
+// host-wide access, audit, memory, power or update policy (policyunits.tsv). Installing,
 // starting or enabling one turns that policy on; done by a play whose purpose is something else,
 // the host's policy changes without anyone deciding it. play-vpn installed firewalld for one
 // openvpn rule and play-lxc-install-config started it for one zone bind, so a host that had no
 // firewall came up behind firewalld's default zone (issue 641).
 //
-// A file owns a policy unit only where the owner has recorded it in policyowners.tsv: a play's
-// purpose cannot be read from its tasks, and an owner's decision is never an agent's to make,
-// so the record lives in one table the owner reviews, not in the play. The rule reports, in a
-// file that does not own the unit:
-//   - a package task (any state but absent or removed) naming a package of policyunits.tsv,
-//   - a systemd or service task (a handler too) that starts, restarts or enables a policy unit
-//     (an enabled value that is a template counts as enabling);
+// A file owns a policy unit only where policyowners.tsv records it: a play's purpose cannot be
+// read from its tasks, and a play's own claim proves nothing, so the record is one reviewed table
+// whose every row cites an owner decision or a merged design choice. The rule reports, in a file
+// that does not own the unit:
+//   - a package task (any state but absent or removed) naming a package of policyunits.tsv, or
+//     a comps group of policygroups.tsv (less the task's exclude),
+//   - a systemd or service task (a handler too) that starts, restarts, reloads or enables a
+//     policy unit (a state or enabled value that is a template counts as starting),
+//   - a copy or template task writing a unit whose Wants=, Requires=, BindsTo=, Requisite= or
+//     Upholds= names a policy unit, from its content or the repository file its src names;
 //
 // and, in a file that owns one, an owned unit whose enabled or masked state no unit task of the
 // file sets. A literal name is judged, and one that reads the loop item, once per item of a
@@ -35,7 +39,8 @@ const rulePolicyUnit = "policy-unit-by-side-effect"
 
 // policyUnitFix is the remedy every install or start finding ends with.
 const policyUnitFix = "act only where it is already there (branch on a probe of it, or fail where the feature cannot " +
-	"work without it); only the owner records a play as owning a policy unit, in src-go/qa/ansible/policyowners.tsv"
+	"work without it); a play whose purpose is the policy is recorded as owning it in src-go/qa/ansible/policyowners.tsv, " +
+	"a row citing an owner decision or a merged design choice, never an agent's own judgement"
 
 //go:embed policyunits.tsv
 var policyUnitsTSV string
@@ -72,8 +77,19 @@ var policyGroups = mustTable(parsePolicyGroups(policyGroupsTSV, policyUnitPackag
 // unitStateModules set a unit's state and its enabled state.
 var unitStateModules = map[string]bool{"systemd": true, "systemd_service": true, "service": true}
 
-// startingStates are the unit states that leave a stopped unit running.
-var startingStates = map[string]bool{"started": true, "restarted": true}
+// startingStates are the unit states that leave a stopped unit running: the systemd module
+// starts a stopped unit for reloaded too.
+var startingStates = map[string]bool{"started": true, "restarted": true, "reloaded": true}
+
+// contentWriteModules write a whole file from content or src; a unit file they write can pull a
+// policy unit in.
+var contentWriteModules = map[string]bool{"copy": true, "template": true}
+
+// unitDependencyKeys are the [Unit] settings that start the units they name with the unit.
+var unitDependencyKeys = []string{"Wants", "Requires", "BindsTo", "Requisite", "Upholds"}
+
+// unitFileSuffixes are the file names of systemd units, with or without a template's .j2.
+var unitFileSuffixes = []string{".service", ".socket", ".timer", ".path", ".target", ".mount"}
 
 // mustTable is an embedded table; a malformed one is a defect of this package, which the table
 // tests hold.
@@ -169,12 +185,13 @@ func tableRows(text string, width int, row func([]string) error) error {
 // policyUnitBySideEffect returns the rule's findings of one YAML file, "<rel>:<line>: <rule>:
 // <why>", in line order, judged against the owners the owner recorded for rel. A file the YAML
 // library cannot parse is skipped: command-always-changed reports it.
-func policyUnitBySideEffect(rel string, data []byte) []string {
-	return policyUnitFindings(rel, data, policyOwners[rel])
+func policyUnitBySideEffect(rel string, data []byte, fsys fs.FS) []string {
+	return policyUnitFindings(rel, data, policyOwners[rel], fsys)
 }
 
-// policyUnitFindings is the rule over one file whose owned policy units are owns.
-func policyUnitFindings(rel string, data []byte, owns []string) []string {
+// policyUnitFindings is the rule over one file whose owned policy units are owns; fsys is the
+// repository, from which a unit file a task copies by src is read.
+func policyUnitFindings(rel string, data []byte, owns []string, fsys fs.FS) []string {
 	docs := parsedDocs(data)
 	if docs == nil {
 		return nil
@@ -196,13 +213,13 @@ func policyUnitFindings(rel string, data []byte, owns []string) []string {
 	var found []finding
 	decided := map[string]bool{}
 	for _, t := range tasks {
-		if why := sideEffect(t, owned, decided); why != "" {
-			found = append(found, finding{t.moduleKey.Line, why + ", in a file the owner has not recorded as owning it; " + policyUnitFix})
+		if why := sideEffect(t, owned, decided, fsys); why != "" {
+			found = append(found, finding{t.moduleKey.Line, why + ", in a file not recorded as owning it; " + policyUnitFix})
 		}
 	}
 	for _, unit := range owns {
 		if !decided[unit] {
-			found = append(found, finding{1, "the owner recorded this file as owning the policy unit " + unit +
+			found = append(found, finding{1, "this file is recorded as owning the policy unit " + unit +
 				" (src-go/qa/ansible/policyowners.tsv), but no systemd or service task of it sets its enabled or masked " +
 				"state; the file that owns a policy unit decides its boot state"})
 		}
@@ -238,8 +255,11 @@ func policyTasks(top *yaml.Node) []uxTask {
 
 // sideEffect is why one task turns on a policy unit the file does not own, or "". It records
 // in decided each unit whose enabled or masked state the task sets.
-func sideEffect(t uxTask, owned, decided map[string]bool) string {
+func sideEffect(t uxTask, owned, decided map[string]bool, fsys fs.FS) string {
 	args := managedArgs(t)
+	if contentWriteModules[t.module] {
+		return unitFileDependency(args, owned, fsys)
+	}
 	if unitStateModules[t.module] {
 		unit, starts := unitTask(args, decided)
 		if policyUnits[unit] && starts && !owned[unit] {
@@ -267,8 +287,9 @@ func sideEffect(t uxTask, owned, decided map[string]bool) string {
 // it (an enabled value that is a template counts as enabling). It records the unit in decided
 // when the task sets its enabled or masked state.
 func unitTask(args []*yaml.Node, decided map[string]bool) (string, bool) {
-	unit := unitName(scalarArg(args, "name"))
-	starts := startingStates[scalarArg(args, "state")]
+	unit := unitName(firstArg(args, "name", "unit", "service"))
+	state := scalarArg(args, "state")
+	starts := startingStates[state] || strings.Contains(state, "{{")
 	for _, holder := range args {
 		if v := mappingValue(holder, "enabled"); v != nil {
 			decided[unit] = true
@@ -293,7 +314,7 @@ func unitName(name string) string {
 // task's exclude names.
 func packageNames(t uxTask) []string {
 	args := managedArgs(t)
-	text := argWords(args, "name")
+	text := firstArg(args, "name", "pkg")
 	items, literal := loopItems(t.node)
 	if text == "" || !literal {
 		return nil
@@ -309,6 +330,52 @@ func packageNames(t uxTask) []string {
 		}
 	}
 	return out
+}
+
+// firstArg is the text of the first of a task's argument keys (a name and its aliases) that it
+// gives, or "".
+func firstArg(args []*yaml.Node, keys ...string) string {
+	for _, key := range keys {
+		if text := argWords(args, key); text != "" {
+			return text
+		}
+	}
+	return ""
+}
+
+// unitFileDependency is why a copy or template task writes a unit that starts a policy unit the
+// file does not own, or "": a Wants=, Requires=, BindsTo=, Requisite= or Upholds= naming it, in
+// the task's content or in the repository file its src names under {{ root_dir }}/. A unit file
+// src that cannot be read is reported, since it cannot be judged.
+func unitFileDependency(args []*yaml.Node, owned map[string]bool, fsys fs.FS) string {
+	text := argWords(args, "content")
+	src := argWords(args, "src")
+	if path, inRepo := strings.CutPrefix(src, "{{ root_dir }}/"); text == "" && inRepo && isUnitFile(path) {
+		body, err := fs.ReadFile(fsys, path)
+		if err != nil {
+			return "copies the unit file " + path + ", which could not be read to judge it (" + err.Error() + ")"
+		}
+		text = string(body)
+	}
+	for _, line := range strings.Split(text, "\n") {
+		key, value, setting := strings.Cut(strings.TrimSpace(line), "=")
+		if !setting || !slices.Contains(unitDependencyKeys, key) {
+			continue
+		}
+		for _, name := range strings.Fields(value) {
+			if unit := unitName(name); policyUnits[unit] && !owned[unit] {
+				return "writes a unit with " + key + "=" + name + ", which starts the policy unit " + unit +
+					" whenever that unit starts, whatever its own boot state"
+			}
+		}
+	}
+	return ""
+}
+
+// isUnitFile is whether a path names a systemd unit file, or a template of one.
+func isUnitFile(path string) bool {
+	path = strings.TrimSuffix(path, ".j2")
+	return slices.ContainsFunc(unitFileSuffixes, func(suffix string) bool { return strings.HasSuffix(path, suffix) })
 }
 
 // argWords is the text of a task's argument key, or "".

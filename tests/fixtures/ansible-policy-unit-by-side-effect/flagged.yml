@@ -65,6 +65,22 @@
         name: bluetooth
         state: restarted
 
+    - name: Reloaded, which starts a stopped unit too
+      ansible.builtin.systemd: # EXPECT-FINDING
+        unit: firewalld.service
+        state: reloaded
+
+- hosts: localhost
+  tasks:
+    - name: A unit that pulls a policy unit in at every boot
+      ansible.builtin.copy: # EXPECT-FINDING
+        dest: /etc/systemd/system/guard.service
+        mode: "0644"
+        content: |
+          [Unit]
+          After=sshd.service
+          Wants=sshd.service
+
 - hosts: localhost
   vars:
     policy_units: [avahi-daemon] # a play's own claim of ownership counts for nothing
