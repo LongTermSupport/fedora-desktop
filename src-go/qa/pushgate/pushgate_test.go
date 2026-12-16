@@ -310,7 +310,7 @@ func TestEveryProtectedBranchOfThePolicyIsJudged(t *testing.T) {
 		if code := r.run("refs/heads/x " + tip + " refs/heads/" + branch + " " + old + "\n"); code != ExitRefused {
 			t.Fatalf("%s: exit %d: %s", branch, code, r.text())
 		}
-		r.says(tip + ":" + branch)
+		r.says("<merge-sha>:" + branch)
 	}
 }
 
@@ -348,7 +348,7 @@ func TestACommitCIHasNotPassedIsRefusedSayingWhy(t *testing.T) {
 			if code := r.run(pushF44); code != ExitRefused {
 				t.Fatalf("exit %d: %s", code, r.text())
 			}
-			r.says(append(tc.want, RuleID, tip[:12], "refs/heads/ci/", "gh run watch --interval 60", tip+":F44")...)
+			r.says(append(tc.want, RuleID, tip[:12], "refs/heads/ci/", "gh run watch --interval 60", "git merge --no-ff -S", "<merge-sha>:F44")...)
 		})
 	}
 }

@@ -4038,6 +4038,24 @@ git push origin HEAD:refs/heads/ci/<topic>
 Set `commit.gpgsign` (and the signing key) in the clone's git configuration so a commit is signed
 as it is made.
 
+### protected-move-not-merge-commit
+
+**What it is.** A push that moves a protected line to a commit that is not a merge commit whose
+first parent is the line's old tip: a fast-forward to a topic commit, a rebase landing, a squash
+or a cherry-pick. Run by the same `pre-push` gate (`src-go/qa/pushgate/mergeonly.go`), before
+GitHub is asked: it reads the pushed commit's parents with `git rev-list --parents -n 1`. A line
+created new has no old tip and a `ci/` branch is not a protected line, so neither is held to it.
+`QA_PUSH_GATE_EXEMPT` passes the pre-push gate as for the other rules.
+
+**Why it exists.** The owner's rule (10 December 2026): work lands on a protected line only as a
+signed merge commit (`git merge --no-ff -S`), and linear history is banned. The repository
+settings and the F-version ruleset allow merge commits only, but nothing refused a direct push of
+a topic commit that CI had passed (issue #622).
+
+**How to fix a refusal.** Make the signed merge on a `ci/<topic>` branch started at the line's tip,
+wait for CI, then push that merge commit, as under
+[push-without-qa-verdict](#push-without-qa-verdict).
+
 ### summary-count-omits-failure-source
 
 **What it is.** A summary count that leaves out some of the failure sources it summarises, so a
