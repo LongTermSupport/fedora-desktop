@@ -54,11 +54,23 @@ type Teams interface {
 }
 
 // View is the child's read of a team (section 4 of the spec): its members (online unset), its
-// humans, and the problems it found.
+// humans, the problems it found, and, for a team that declares a standby, the presence state of the
+// declared coordinator and of the standby by handle (a seat the homeserver has none for is left out).
 type View struct {
 	Members  []status.Member
 	Humans   []status.Human
 	Problems []status.Problem
+	Presence map[string]string
+	// Standby is the declared pair and who acts, nil for a team that declares no standby.
+	Standby *StandbyFacts
+}
+
+// StandbyFacts are what the declaration and the roster say of a declared standby: the declared
+// coordinator and standby, the seat that acts as coordinator now ("" for none), and whether either
+// is gone, which is not an enrolled member of the team.
+type StandbyFacts struct {
+	Primary, Standby, Acting string
+	PrimaryGone, StandbyGone bool
 }
 
 // Viewer starts the child's read-only view of a team. A failure wraps ErrViewFiles when the
@@ -138,10 +150,21 @@ type Config struct {
 	LXCOnlinePath func(paths.TeamID) string
 	// GID is the owner group the status record is given.
 	GID int
+	// Failover, Boot, Period and FailoverPath switch the coordinator failover decision on
+	// (Plan 00002): the seam that carries a decision out, the host's boot clock, the period the
+	// tick runs at and the path of the tick's runs file (paths.FailoverFile). They are given
+	// together; with none the tick decides no switch.
+	Failover     Failover
+	Boot         BootClock
+	Period       time.Duration
+	FailoverPath func(paths.TeamID) string
 }
 
 // Tick is the health tick.
-type Tick struct{ cfg Config }
+type Tick struct {
+	cfg        Config
+	failoverOn bool
+}
 
 // New is a tick; a config that lacks a part is refused.
 func New(cfg Config) (*Tick, error) {
@@ -149,7 +172,11 @@ func New(cfg Config) (*Tick, error) {
 	if slices.Contains(parts, nil) || cfg.StatusPath == nil || cfg.LXCOnlinePath == nil || cfg.Reach == nil {
 		return nil, errors.New("health: every part of the config is required")
 	}
-	return &Tick{cfg: cfg}, nil
+	on, err := cfg.failoverConfigured()
+	if err != nil {
+		return nil, err
+	}
+	return &Tick{cfg: cfg, failoverOn: on}, nil
 }
 
 // Outcome is one team's tick: written, dropped (and why) or failed (and the error).
@@ -347,6 +374,7 @@ func (t *Tick) locked(ctx context.Context, team Team, f *facts) Outcome {
 			return Outcome{Team: team.ID, Result: ResultFailed, Err: err}
 		}
 	}
+	problems = append(problems, t.failoverStep(ctx, team, f)...)
 	rec := t.record(team, f, members, problems)
 	if err := status.Write(path, rec, t.cfg.GID); err != nil {
 		return Outcome{Team: team.ID, Result: ResultFailed, Err: err}

@@ -131,7 +131,7 @@ func (s StatusFiles) Refresh(ctx context.Context, team paths.TeamID, _ bool, eve
 // LineStatusRemoved is Remove's CHANGED line.
 const LineStatusRemoved = "status record removed"
 
-// Remove deletes status.json and lxc-online.json and answers LineStatusRemoved, or "" when
+// Remove deletes status.json, lxc-online.json and the tick's failover.json and answers LineStatusRemoved, or "" when
 // there was no record. A record whose origin is the migration's is refused, as is one that
 // cannot be read (n2f-H4): the migrate verbs that own its pointer are not built.
 func (s StatusFiles) Remove(_ context.Context, team paths.TeamID) (string, error) {
@@ -143,8 +143,10 @@ func (s StatusFiles) Remove(_ context.Context, team paths.TeamID) (string, error
 	if found && rec.Origin == status.OriginMigration {
 		return "", fmt.Errorf("health: %s is a migration's record; the migrate verbs keep it", path)
 	}
-	if _, err = removeFile(s.Root + paths.LXCOnlineFile(team)); err != nil {
-		return "", err
+	for _, other := range []string{paths.LXCOnlineFile(team), paths.FailoverFile(team)} {
+		if _, err = removeFile(s.Root + other); err != nil {
+			return "", err
+		}
 	}
 	gone, err := removeFile(path)
 	if err != nil || !gone {

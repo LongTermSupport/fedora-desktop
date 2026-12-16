@@ -188,6 +188,11 @@ func (x *QuestionIndex) count(v Verdict) foldResult {
 	}
 	x.roots[v.Event.ID] = c.N
 	x.trim(false, MaxOpenQuestions)
+	if rel := v.Content.Relation; rel.Kind == RelReply {
+		// A question opened with --re is a room reply to the post it answers: that post has its
+		// thread now, so it is not listed unattached any more.
+		x.unlist(rel.InReplyTo)
+	}
 	return counted
 }
 
@@ -369,7 +374,15 @@ func (x *QuestionIndex) retitle(v Verdict) bool {
 // unattached, is not any more. A reply to a post that is attached, unknown or replied to
 // already counts for nothing.
 func (x *QuestionIndex) plainReply(r Relation) foldResult {
-	i := slices.IndexFunc(x.unattached, func(u UnattachedPost) bool { return r.Kind == RelThread && u.ID == r.InReplyTo })
+	if r.Kind != RelThread {
+		return notCounted
+	}
+	return x.unlist(r.InReplyTo)
+}
+
+// unlist takes post off the unattached list: counted when it was on it.
+func (x *QuestionIndex) unlist(post string) foldResult {
+	i := slices.IndexFunc(x.unattached, func(u UnattachedPost) bool { return u.ID == post })
 	if i < 0 {
 		return notCounted
 	}

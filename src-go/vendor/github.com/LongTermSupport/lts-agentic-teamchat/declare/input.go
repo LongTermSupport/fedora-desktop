@@ -135,6 +135,9 @@ func (t Team) members() []proto.Member {
 	if t.Coordinator != "" {
 		members = append(members, proto.M(keyCoordinator, proto.Str(t.Coordinator)))
 	}
+	if len(t.Standbys) > 0 {
+		members = append(members, proto.M(keyStandbys, strArray(t.Standbys)))
+	}
 	if len(t.Duties) > 0 {
 		members = append(members, proto.M(keyDuties, dutiesValue(t.Duties)))
 	}
@@ -194,7 +197,7 @@ func DecodeTeamFile(raw []byte) (Team, error) {
 	if err = fileVersion(n); err != nil {
 		return Team{}, err
 	}
-	f, err := n.object(teamFileKeys, keyCoordinator, keyDuties, keyPolicy, keyModels, keyColour, keyCarriedFrom)
+	f, err := n.object(teamFileKeys, keyCoordinator, keyStandbys, keyDuties, keyPolicy, keyModels, keyColour, keyCarriedFrom)
 	if err != nil {
 		return Team{}, err
 	}

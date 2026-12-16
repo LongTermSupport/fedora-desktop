@@ -471,7 +471,7 @@ func (r *run) finishPending(ctx context.Context, p *Pending) error {
 		if err := r.finishRole(ctx, p); err != nil {
 			return err
 		}
-		if err := r.roles(ctx); err != nil {
+		if err := r.assignActing(ctx); err != nil {
 			return err
 		}
 		return r.clear(StepRoles)
@@ -547,7 +547,7 @@ func (r *run) step(ctx context.Context, p *Pending, cred string) error {
 		if err := r.checkRoles(ctx); err != nil {
 			return err
 		}
-		return r.roles(ctx)
+		return r.assignActing(ctx)
 	}
 	return refusedf("the pending operation %q has no step %q", p.Op, p.Step)
 }
@@ -700,7 +700,7 @@ func (r *run) promoteWanted(ctx context.Context, p *Pending) error {
 		r.res.Notes = append(r.res.Notes, "coordinator "+p.Handle+" is declared but does not read human text, which a coordinator must: change the declaration or the member's human_text")
 		return nil
 	}
-	return r.roles(ctx)
+	return r.assignActing(ctx)
 }
 
 func (r *run) roleApply(ctx context.Context) error {
@@ -716,7 +716,7 @@ func (r *run) roleApply(ctx context.Context) error {
 	if err := r.checkRoles(ctx); err != nil {
 		return err
 	}
-	if err := r.roles(ctx); err != nil {
+	if err := r.assignActing(ctx); err != nil {
 		return err
 	}
 	if r.files.roster.Pending == nil {

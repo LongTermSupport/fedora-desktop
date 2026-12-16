@@ -17,6 +17,16 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.14 — container 2.84.725
+
+- **teamchat v0.1.23**, from v0.1.22 for the binaries, the member kit and the library src-go
+  builds on. It carries the thread rule of teamchat issue 150. The tag is GitHub-verified,
+  `sha256sums.txt` has a valid signature against the `release-signers` file of the tagged commit
+  (the same key as v0.1.22's), and the binaries match its sums; the digest the binary prints is
+  the tagged commit's tree, which is `teamchat_source_digest`. The ccy image builds
+  `ccy-start-claude` from src-go and takes the member kit from this pin, so this is an image
+  change.
+
 ## 3.125.13 — container 2.84.724
 
 - **teamchat v0.1.22** (Plan 00011 of the teamchat repository, issue 70), from v0.1.21 for the
