@@ -37,6 +37,23 @@ func TestTheSiteOfAHandleOfAPublicNameIsStillATerm(t *testing.T) {
 	}
 }
 
+// A whole handle taken from the live roster is a seat's real name, whatever its parts are: it stays
+// a term when its project is a public name and its site an everyday word, while the bare word is
+// no term. The "public project, generic site means public" rule is for invented placeholders.
+func TestAWholeLiveHandleWithAnEverydaySiteStaysATerm(t *testing.T) {
+	st := "MEMBER\tquillworks\tcloverfield.3+laptop.podman\tworker\tlistening\n" +
+		"MEMBER\tquillworks\tcloverfield.4+laptop.host\tworker\tlistening\n"
+	got := termTexts(Derive(Inputs{Status: st, Public: []string{"cloverfield"}}))
+	for _, want := range []string{"cloverfield.3+laptop.podman", "cloverfield.4+laptop.host"} {
+		if !strings.Contains(got, "|"+want+"|") {
+			t.Errorf("the whole live handle %q is no term: %s", want, got)
+		}
+	}
+	if strings.Contains(got, "|laptop|") {
+		t.Errorf("the bare everyday word is a term: %s", got)
+	}
+}
+
 // A term of a live site stops a document that names the machine without the whole handle.
 func TestADocumentNamingALiveSeatsMachineIsAFinding(t *testing.T) {
 	st := "MEMBER\tquillworks\tinkwell-press.7+riverbank-lab.podman\tworker\tlistening\n"
