@@ -339,7 +339,8 @@ conversation it was in (and `--supervise` for `ccy`). `ccy-sessions` then lists 
 detached; `ccy` in the project directory offers them back.
 
 The same play deploys `ccy-sessions-post-boot.service`, enabled with the restore. It runs
-`ccy-sessions restart-vm --post-boot` after the restore, which finishes a restart that
+`ccy-sessions restart-vm --post-boot` after the restore, and only once the boot's own
+`ccy-sessions-set-going` unit has ended (both type into the same prompts), which finishes a restart that
 `ccy-sessions restart-vm` began (restore, set going, verify, and a table of the result). With no
 restart in progress it says so and exits 0. It reboots nothing and reads no declaration file:
 the reboot route, timer windows and LXC guests are the operator's own files, written by hand

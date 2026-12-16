@@ -1499,6 +1499,13 @@
           ccy-sessions-restore.service will run at boot is unknown. This usually means no
           user manager is reachable for {{ user_login }} — play-systemd-user-tweaks.yml
           (part of playbook-main.yml) starts it.
+          {% elif (('ccy-sessions-post-boot.service' in ccy_restore_readback.stdout)
+                   != (ccy_restore_sessions | default(false) | bool))
+                  and (('ccy-sessions-restore.service' in ccy_restore_readback.stdout)
+                       == (ccy_restore_sessions | default(false) | bool)) %}
+          ccy-sessions-post-boot.service does not follow the restore's opt-in in the running
+          user manager (it is pulled in at boot only where ccy_restore_sessions is true), so a
+          machine restart would not be finished after the boot, or would run where it should not.
           {% elif (ccy_restore_sessions | default(false) | bool)
                   and 'ccy-sessions-restore.service' in ccy_restore_readback.stdout %}
           ccy-sessions-restore.service runs at boot, but the running user manager does not
@@ -1522,6 +1529,8 @@
       when: >-
         ccy_restore_readback.rc != 0
         or (('ccy-sessions-restore.service' in ccy_restore_readback.stdout)
+            != (ccy_restore_sessions | default(false) | bool))
+        or (('ccy-sessions-post-boot.service' in ccy_restore_readback.stdout)
             != (ccy_restore_sessions | default(false) | bool))
         or ((ccy_restore_sessions | default(false) | bool)
             and (ccy_set_going_readback.rc != 0
