@@ -41,6 +41,10 @@ const ListName = "private-terms"
 // AllowlistPath is the public-by-design allowlist the localhost.yml denylist already subtracts.
 const AllowlistPath = ".claude/public-token-allowlist.yml"
 
+// SettingsPath is this repository's tracked settings of the gate, one YAML mapping; a missing file
+// is every setting at its default (issue 624).
+const SettingsPath = ".claude/private-names.yml"
+
 // alwaysPublic is this repository's own name, the one self-reference CLAUDE.md permits.
 var alwaysPublic = []string{"fedora-desktop"}
 
@@ -153,7 +157,7 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
-	a := app{env: env, run: func(c proc.Cmd) (proc.Result, error) { return env.Run.Run(ctx, c) }, refresh: args[0] == "refresh", atCommit: args[0] == "staged" || args[0] == "message" || args[0] == "push"}
+	a := app{env: env, run: func(c proc.Cmd) (proc.Result, error) { return env.Run.Run(ctx, c) }, refresh: args[0] == "refresh", atCommit: args[0] == "staged" || args[0] == "message" || args[0] == "push", atPush: args[0] == "push"}
 	switch args[0] {
 	case "denylist":
 		return a.denylist(args[1:], errOut)
@@ -182,6 +186,8 @@ type app struct {
 	// atCommit is a command a git hook runs as a commit or push is made: the one place a missing
 	// pinned list is worth saying on every run.
 	atCommit bool
+	// atPush is the pre-push command: the only run after which a ref is public.
+	atPush bool
 }
 
 // result is what one command looked at and found.
@@ -266,6 +272,9 @@ func (a app) terms(errOut *emit.Emitter, report bool) ([]Term, ExitCode, bool) {
 	if a.env.Container && bus.session && !holdsBusName(learned) && len(pinned) == 0 {
 		return nil, fail(errOut, errors.New("in a ccy container the agent bus reported a session but taught the private-name guard no team or member name, so the session's own team is unguarded; on the host, declare the team in host_vars (or its name as a vault-encrypted private_name_terms item) and run play-git-hooks-security.yml, which writes <git dir>/"+PinnedName)), false
 	}
+	if err := a.pushNeedsPinned(strings.TrimSpace(root), len(pinned)); err != nil {
+		return nil, fail(errOut, err), false
+	}
 	if a.env.Container && len(pinned) == 0 && a.atCommit {
 		errOut.Line("WARNING private-names: no pinned list (" + PinnedName + ") in this checkout, so only the names this session's bus teaches are guarded, not other installs' or the owner's. On the host that owns this checkout, run play-git-hooks-security.yml (queue it in CLAUDE/Plan/meta-deploy.list), which writes <git dir>/" + PinnedName + ".")
 	}
@@ -311,6 +320,46 @@ func (a app) pinned(path string) ([]Term, error) {
 		}
 	}
 	return out, nil
+}
+
+// settings are the keys of SettingsPath; a key the file does not carry is at its default, off.
+type settings struct {
+	// RequirePinnedOnPush makes a push without the owner's pinned list exit 2 (issue 624). It is
+	// switched on the day the host's list reaches a container read-only; until then a container's
+	// push is judged on the learned names alone and says so.
+	RequirePinnedOnPush bool `yaml:"require_pinned_on_push"`
+}
+
+// pushNeedsPinned is the refusal of a push judged without the owner's pinned list when the settings
+// require it (issue 624); nothing for any other command or with the list in place.
+func (a app) pushNeedsPinned(root string, pinned int) error {
+	if !a.atPush {
+		return nil
+	}
+	required, err := a.requirePinnedOnPush(root)
+	if err != nil || !required || pinned > 0 {
+		return err
+	}
+	return errors.New("a push is judged without the owner's pinned list (" + PinnedName + ") in this checkout, and this repository requires it for a push (require_pinned_on_push in " + SettingsPath + "): a ci/ ref is public the moment it is pushed, and the session's own bus names are not the owner's. On the host that owns this checkout, run play-git-hooks-security.yml (queue it in CLAUDE/Plan/meta-deploy.list), which writes <git dir>/" + PinnedName + "; in a container the list must be given to it read-only")
+}
+
+// requirePinnedOnPush reads SettingsPath under root: absent is off, and a file that is not a mapping
+// of known keys with boolean values cannot be read as a yes or a no, so it is an error.
+func (a app) requirePinnedOnPush(root string) (bool, error) {
+	data, err := a.env.ReadFile(filepath.Join(root, SettingsPath))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("the settings file %s is unreadable: %w", SettingsPath, err)
+	}
+	var s settings
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(&s); err != nil && !errors.Is(err, io.EOF) {
+		return false, fmt.Errorf("the settings file %s is not a mapping of known boolean settings: %w", SettingsPath, err)
+	}
+	return s.RequirePinnedOnPush, nil
 }
 
 // PinnedName is the owner's pinned list's file name inside the git directory, beside the term

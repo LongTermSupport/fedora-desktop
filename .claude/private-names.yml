@@ -1,0 +1,8 @@
+# Settings of the private-names gate (src-go/qa/privatenames, scripts/qa-private-names.bash).
+# A key left out is at its default. Unknown keys and non-boolean values are refused.
+#
+# require_pinned_on_push: a push judged without the owner's pinned list (<git dir>/private-terms-pinned)
+# exits 2, because a ci/ ref is public the moment it is pushed. Off until the host's list reaches a
+# container read-only (the ccy launcher's mount); the day that ships, this is switched to true as the
+# closing step of fedora-desktop issue 624.
+require_pinned_on_push: false
