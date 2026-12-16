@@ -27,8 +27,8 @@ func TestHelpAndVersion(t *testing.T) {
 	for _, v := range HelpVerbs() {
 		verbs = append(verbs, strings.Join(v, " "))
 	}
-	if !slices.Equal(verbs, []string{"report"}) {
-		t.Errorf("HelpVerbs %q, want the one subcommand", verbs)
+	if !slices.Equal(verbs, []string{"report", "build-trees"}) {
+		t.Errorf("HelpVerbs %q, want report and build-trees", verbs)
 	}
 	w := newWorld(t)
 	wantCode(t, w.run("--version"), term.ExitOK)

@@ -5,10 +5,10 @@ set -euo pipefail
 # home directory take, and how much of it is stale (not built for 14 days).
 #
 # Read-only: it removes nothing. Run it as the desktop user on the machine with the
-# worktrees, once before `reclaim` (menu item 11) and once after; the two totals go into
-# PLAN.md. A build tree is what reclaim counts as one (SPEC-reclaim.md E31): a `target`
-# directory holding cargo's CACHEDIR.TAG, with a Cargo.toml beside it; the same directories
-# are skipped. Its stdout is the report (StderrHygiene.md exception for report commands),
+# worktrees, once before `reclaim` (menu item 11) and once after; the two Stale lines and the
+# free space go into PLAN.md. The measurement is `reclaim build-trees` (SPEC-reclaim.md E31a),
+# built from this checkout, so the triage and the removal share one definition of a build tree
+# and of its age. Its stdout is the report (StderrHygiene.md exception for report commands),
 # teed by plan_start_log to untracked/plan-runs/.
 #
 #   CLAUDE/Plan/00293-rust-build-trees-reclaim/triage.bash
@@ -31,38 +31,12 @@ done
 source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
 plan_start_log auto
-
-readonly signature='Signature: 8a477f597d28d172789f06886806bc55'
-now="$(date +%s)"
-total=0
-stale=0
-count=0
-staleCount=0
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../../../scripts/lib/go-tool.bash
+source "${repoRoot}/scripts/lib/go-tool.bash"
 
 echo "== cargo build trees under ${HOME} =="
-while IFS= read -r -d '' tag; do
-  target="$(dirname "${tag}")"
-  [[ -f "$(dirname "${target}")/Cargo.toml" ]] || continue
-  [[ "$(awk 'NR == 1' "${tag}")" == "${signature}" ]] || continue
-  bytes="$(du -sxb -- "${target}" | cut -f1)"
-  stamp="${target}/.rustc_info.json"
-  [[ -f "${stamp}" ]] || stamp="${target}"
-  days=$(( (now - $(stat -c %Y -- "${stamp}")) / 86400 ))
-  mark=""
-  if (( days >= 14 )); then
-    mark=" (stale)"
-    stale=$((stale + bytes))
-    staleCount=$((staleCount + 1))
-  fi
-  total=$((total + bytes))
-  count=$((count + 1))
-  printf '%10s  built %dd ago  %s%s\n' "$(numfmt --to=iec --suffix=B "${bytes}")" "${days}" "${target}" "${mark}"
-done < <(find "${HOME}" -xdev \( -name .git -o -name node_modules -o -path "${HOME}/.cache" \
-  -o -path "${HOME}/.cargo" -o -path "${HOME}/.rustup" -o -path "${HOME}/.local" \) -prune \
-  -o -path '*/target/CACHEDIR.TAG' -type f -print0)
-
-echo
-printf 'TOTAL %d tree(s), %s; STALE %d tree(s), %s\n' "${count}" "$(numfmt --to=iec --suffix=B "${total}")" \
-  "${staleCount}" "$(numfmt --to=iec --suffix=B "${stale}")"
+# run_go_command execs the built command: the subshell keeps this script running after it.
+( run_go_command reclaim build-trees )
 echo "== free space on the home filesystem =="
 df -h --output=size,used,avail,pcent "${HOME}"

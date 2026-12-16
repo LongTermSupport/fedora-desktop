@@ -6,6 +6,8 @@ reports disk usage and offers targeted cleanup actions, each confirmed before it
 Subcommands:
   (none)        Open the interactive menu (needs a terminal)
   report        Print a disk-usage report to stdout and exit (non-interactive)
+  build-trees   List the Rust build trees under your home to stdout, with size and age
+                (non-interactive; removes nothing)
   -h, --help    Show this help
   --version     Show the version
 

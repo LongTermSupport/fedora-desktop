@@ -52,7 +52,8 @@ owner:
 
 ### Command line
 
-- E1. `reclaim` opens the menu; `reclaim report` prints the report; `-h`/`--help` prints the
+- E1. `reclaim` opens the menu; `reclaim report` prints the report; `reclaim build-trees`
+  prints the Rust build trees (E31a); `-h`/`--help` prints the
   usage on stdout and exits 0; `--version` prints `reclaim 2.1.0` on stdout and exits 0.
 - E2. Any other argument, or a second argument, is `reclaim: unknown argument: <arg> — see 'reclaim --help'.` on stderr, exit 64. Every error line is `reclaim: <text>` on stderr.
 
@@ -241,24 +242,42 @@ owner:
   runs; its failure is said in a line naming it.
 - E31. **Rust build trees** (Plan 00293, issue #655; added after the port, so it has no bash
   counterpart). It walks `$HOME` as E18 does (no symlink followed, no other filesystem
-  entered), never entering `.git`, `node_modules`, `.cache`, `.cargo`, `.rustup` or `.local`,
-  and stops at each build tree it finds. A build tree is a directory named `target` that holds
-  a `CACHEDIR.TAG` whose first line is cargo's `Signature: 8a477f597d28d172789f06886806bc55`,
-  with a `Cargo.toml` beside it; any other `target` is walked into like any directory. A
-  tree's size is the sum of its regular files (E6's IEC form); its last build is the
-  modification time of its `.rustc_info.json`, which cargo rewrites on every build, or, without
-  one, that of its newest top-level entry. Entries the walk could not read are counted as E18
-  counts them. No tree is `  No Rust build trees under <home>.` Else
+  entered), never entering a directory named `.git`, `node_modules`, `.cache`, `.cargo`,
+  `.rustup` or `.local` at any depth, and stops at each build tree it finds. A build tree is a
+  directory named `target` that holds a `CACHEDIR.TAG` (a regular file of at most 4096 bytes)
+  whose first line is cargo's `Signature: 8a477f597d28d172789f06886806bc55`, with a regular
+  `Cargo.toml` beside it; any other `target` is walked into like any directory. Neither file is
+  followed through a symlink, and the tag is never opened unless it is a regular file. A tree's
+  size is the sum of its regular files (E6's IEC form); its last build is the newest
+  modification time of any entry in it, since cargo rewrites fingerprint and output files on
+  every build (its `.rustc_info.json` is rewritten only when the toolchain changes, so it says
+  nothing about the last build). Measuring a tree enters no other filesystem mounted inside
+  it. Entries the walk outside the trees could not read are counted as E18 counts them. No
+  tree is `  No Rust build trees under <home>.` Else
   `  Rust build trees under <home> (<n>, <total>):`, then each, largest first (equal sizes by
   path), `  <size, right-aligned to 8>  built <d>d ago  <path>`, the days whole and rounded
-  down, with ` (stale)` after a tree not built for 14 days or more. No stale tree is
+  down, followed by one mark: ` (not offered: holds another filesystem)` for a tree with a
+  mount inside, ` (not offered: <n> entries could not be read)` for one whose entries could
+  not all be read (its size and age are then lower bounds), else ` (stale)` for one not built
+  for 14 days or more. Only a stale tree is offered. No stale tree is
   `  No build tree is stale (unbuilt for 14 days): nothing to remove.` and no question. Else
-  `  Remove the <n> stale build tree(s), <size>? Each is rebuilt by that project's next cargo build.`, default no (E15); a tree built more recently is never offered. Yes removes each
-  stale tree as the user and says `  Removed <n> build tree(s), <size> freed.`, counting only
-  the trees removed. A tree that could not be removed is named on stderr, the others are still
-  removed, `  Some build trees could not be removed.` is said and the action fails. A cancel
+  `  Remove the <n> stale build tree(s), <size>? Each is rebuilt by that project's next cargo build.`, default no (E15). Yes takes the stale trees in the listed order; each is measured
+  again first, and one that is no longer stale (built since, unreadable or holding a mount
+  now) is kept: `  Kept <path>: it changed since the list was shown.`. Then cargo's lock is
+  asked: when a `.cargo-lock` regular file in one of the tree's top-level directories is held
+  by another process (a non-blocking `flock` is refused), the tree is kept:
+  `  Kept <path>: cargo is building in it.`. Neither keep fails the action. Every other stale
+  tree is removed as the user, and the run says `  Removed <n> build tree(s), <size> freed.`,
+  counting only the trees removed, at their size when measured again. A tree that could not
+  be removed, or whose lock could not be asked, is named on stderr, the others are still
+  handled, `  Some build trees could not be removed.` is said and the action fails. A cancel
   stops it before the next tree: `  The build trees are only partly removed: cancelled after <i> of <n>.` (E30). It is not a step of the safe sweep (E27): removing a build tree costs a
   rebuild, which is the person's call.
+- E31a. `reclaim build-trees` prints E31's listing on stdout, asks nothing and removes nothing:
+  `  No Rust build trees under <home>.`, or the heading, the tree lines and
+  `  Stale: <k> tree(s), <size>.`; the unreadable-entries line is on stderr. It exits 0, or 1
+  when the home directory cannot be scanned. It is the before-and-after measurement of Plan
+  00293, so the measurement and the removal share one definition of a build tree.
 
 ### Interrupts
 
@@ -381,5 +400,9 @@ Proven only on the host, after `play-cli-tools.yml` (tag `disk-reclaim`) has run
   `6` shows `podman system df` and No to both questions prunes nothing.
 - H5 (host agent, by screenshot). On the desktop, `1` with yes to baobab opens baobab, and the
   menu stays usable.
+- H6 (laptop seat, Plan 00293). `reclaim build-trees` lists the real build trees and exits 0
+  (E31a); `reclaim`, `11` answered yes, removes only the trees listed `(stale)`, keeps any a
+  build is running in, and a second `reclaim build-trees` shows `Stale: 0 tree(s)`. The plan's
+  `triage.bash` before and after records the space freed.
 - The real cleanups (`3`, `4`, `5`, `6` answered yes) are the owner's to run when wanted; they
   are the same commands the bash ran, which section 6 shows.

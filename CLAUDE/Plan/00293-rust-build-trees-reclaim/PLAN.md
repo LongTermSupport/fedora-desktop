@@ -59,13 +59,18 @@ Taken on the evidence in the design note on #655, settled by the team's coordina
   a `Cargo.toml`), where it looks, how age is read, what is listed and what is removed.
 - [x] ✅ **Task 1.2**: Tests first, through the package's fakes, seen red (`buildtrees_test.go`; the clock is `Env.Now`).
 - [x] ✅ **Task 1.3**: The menu item in `src-go/internal/reclaim` (reclaim 2.1.0), green, with `qa-changed` passing.
+- [x] ✅ **Task 1.4**: The independent review's findings fixed: a tree's age is its newest entry
+  (cargo rewrites `.rustc_info.json` only when the toolchain changes), a tree not fully measured
+  or holding a mount is never offered, each tree is measured again and cargo's lock asked just
+  before it is removed, and `reclaim build-trees` (E31a) lists without removing.
 
 ### Phase 2: Measurement
 
-- [x] ✅ **Task 2.1**: A plan-local `triage.bash` that sums the build trees under the scanned
-  directories (read-only).
+- [x] ✅ **Task 2.1**: A plan-local `triage.bash`: `reclaim build-trees` built from the checkout,
+  then the home filesystem's free space (read-only), so it measures exactly what reclaim removes.
 - [ ] ⬜ **Task 2.2**: Before-and-after totals recorded here, from a run on the machine with the
-  worktrees. That run is a laptop step, sent to its seat through the coordinator.
+  worktrees (SPEC-reclaim.md H6). That run is a laptop step, sent to its seat through the
+  coordinator, after the play that installs `reclaim` has run there.
 
 ## Success Criteria
 
