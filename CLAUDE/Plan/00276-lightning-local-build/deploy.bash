@@ -51,8 +51,16 @@
 # ./CLAUDE/Plan/meta-deploy.bash again (issue #543); that run installs from the cached build. A
 # Lightning STARTED during the build runs under the build's limit, not its cap, until it is quit.
 #
+# --build-only (issue #663): stops after the build legs (step 5 of --check), passing, with the
+# build finished in untracked/lightning-local-build/build-dir and recorded in built-commit: no
+# export, install, close, data copy, tag or reopen, so no running Lightning is touched (the
+# build's own memory drop-in, placed for the build and removed after it, is the one thing it
+# sets on the app's scopes). The owner's rule: a build runs while the owner is away, an install
+# may wait for a go. A run without the flag, later, finds that build finished and builds
+# nothing: it goes on to the export and the install.
+#
 # Usage: ./CLAUDE/Plan/00276-lightning-local-build/deploy.bash
-#            [--variant lts|upstream] [--ref REF] [--check] [-y|--yes] [-h|--help]
+#            [--variant lts|upstream] [--ref REF] [--build-only] [--check] [-y|--yes] [-h|--help]
 # Idempotent: yes. A re-run reuses the cached build; with the commit installed it copies and
 # installs nothing (and tags it, if an earlier run could not). Each install takes a data copy
 # first.
@@ -72,7 +80,10 @@ done
 source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
 
-PLAN_USAGE="usage: deploy.bash [--variant lts|upstream] [--ref REF] [--check] [-y|--yes] [-h|--help]
+PLAN_USAGE="usage: deploy.bash [--variant lts|upstream] [--ref REF] [--build-only] [--check] [-y|--yes] [-h|--help]
+  --build-only  build the Flatpak into the build cache and stop, passing: nothing is installed,
+                exported, closed, copied or tagged, and the installed app and every running
+                Lightning are untouched. A later run without it builds nothing and installs
   --variant V   lts (the default): our fork's lts as lts-local; upstream: clean upstream main
                 as upstream-local, beside it, closing and tagging nothing
   --ref REF     build this branch, tag or commit of LongTermSupport/lightning-lts instead of
@@ -90,8 +101,13 @@ source "${PLAN_SCRIPT_DIR}/_lightning-local-build.inc.bash"
 set -- ${PLAN_REMAINING_ARGS[@]+"${PLAN_REMAINING_ARGS[@]}"}
 llbVariantArg="lts"
 llbRefArg=""
+llbBuildOnlyArg=0
 while [[ "$#" -gt 0 ]]; do
     case "$1" in
+        --build-only)
+            llbBuildOnlyArg=1
+            shift
+            ;;
         --variant)
             if [[ "$#" -lt 2 ]] || [[ ! "$2" =~ ^(lts|upstream)$ ]]; then
                 printf '[FATAL] --variant is lts or upstream\n%s\n' "${PLAN_USAGE}" >&2
@@ -155,7 +171,8 @@ if [[ "${PLAN_CHECK}" == "1" ]]; then
         "    7. copy the system override to a user override if there is no user one" \
         "    8. add the local user remote ${llbRemote}; install ${llbAppId}//${llbBranch} (user); check its commit" \
         "    9. open each closed team again from its launcher; fail naming any not running the installed commit within 90 s" \
-        "   10. tag the commit installed/<YYYYMMDD>-<n> (signed) in ${llbLtsSlug}, push it; keep the last ${llbKeepBuilds} builds"
+        "   10. tag the commit installed/<YYYYMMDD>-<n> (signed) in ${llbLtsSlug}, push it; keep the last ${llbKeepBuilds} builds" \
+        "   --build-only stops after step 5 (and step 5 builds nothing when an earlier run finished this build): no step from 6 on runs"
     plan_finish
 fi
 
@@ -168,5 +185,9 @@ plan_deploy_leg "write the build manifest" llb_write_manifest
 plan_deploy_leg "flatpak-builder reads the manifest as intended" llb_check_manifest
 plan_deploy_leg "the crate list matches Cargo.lock" llb_check_crates
 llb_build_legs
+if [[ "${llbBuildOnlyArg}" == "1" ]]; then
+    llb_build_only_stop
+    plan_finish
+fi
 llb_install_legs
 plan_finish

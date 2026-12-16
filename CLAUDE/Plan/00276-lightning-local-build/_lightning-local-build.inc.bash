@@ -52,6 +52,12 @@ readonly llbSrcGit="${llbWorkDir}/lightning-lts.git"
 readonly llbSourceUrl="file://${llbSrcGit}"
 readonly llbStateDir="${llbWorkDir}/flatpak-builder-state"
 readonly llbBuildDir="${llbWorkDir}/build-dir"
+# What the build directory holds when a build finished there: "<flatpak branch> <commit>". Both
+# variants build into the one directory, so the branch is part of it. Written when a build
+# succeeds, removed before any build starts and checked beside the directory itself (issue #663):
+# a later run, an install after a build-only run included, then exports that build and builds
+# nothing.
+readonly llbBuiltRecord="${llbWorkDir}/built-commit"
 readonly llbRepoDir="${llbWorkDir}/repo"
 # The installed builds kept in llbRepoDir, oldest first: date, lightning commit, repository
 # commit, tag. Rewritten after each prune to the ones still in the repository.
@@ -497,6 +503,10 @@ llb_build_legs() {
         llb_say "    ${llbSha:0:12} is installed already: no build"
         return 0
     fi
+    if llb_build_finished; then
+        llb_say "    ${llbSha:0:12} is already built (${llbBuildDir}, from an earlier run): no build"
+        return 0
+    fi
     plan_on_cleanup llb_build_limit_remove
     plan_deploy_leg "the build's memory limit (${llbBuildMemoryVar})" llb_read_build_memory_max
     plan_deploy_leg "that much memory is free" llb_check_free_memory
@@ -715,6 +725,8 @@ llb_build() {
     local rc=0 lines=() since
     llbBuildLog="${llbWorkDir}/build-$(date '+%Y%m%d-%H%M%S').log"
     since="$(date '+%s')" || return 1
+    # --force-clean empties the build directory: from here it holds no finished build.
+    rm -f "${llbBuiltRecord}" || return 1
     llb_build_limit_place || return 1
     llb_say "    full build output: ${llbBuildLog}"
     llb_builder --user --install-deps-from="${llbFlathubName}" \
@@ -739,6 +751,26 @@ llb_build() {
         fi
         return 1
     fi
+    printf '%s %s\n' "${llbBranch}" "${llbSha}" >"${llbBuiltRecord}" || return 1
+}
+
+# llb_build_finished: does the build directory hold a finished build of this commit, for this
+# flatpak branch? The record and the directory's own manifest must both be there.
+llb_build_finished() {
+    [[ -s "${llbBuiltRecord}" ]] \
+        && [[ "$(<"${llbBuiltRecord}")" == "${llbBranch} ${llbSha}" ]] \
+        && [[ -e "${llbBuildDir}/files/manifest.json" ]]
+}
+
+# --build-only (issue #663): the run ends here, after the build legs, with the build finished in
+# the build directory and nothing installed, exported, closed, copied or tagged. The owner's
+# rule: a build runs while the owner is away, an install may wait for a go. A run without the
+# flag, later, finds the build finished and goes straight to the export and the install.
+llb_build_only_stop() {
+    llb_say "" "==> LIGHTNING ${llbSha:0:12} BUILT, NOT INSTALLED (--build-only): the build is in ${llbBuildDir}." \
+        "    Nothing was installed, exported, closed, copied or tagged; the installed ${llbBranch}, if any, and every" \
+        "    running Lightning are as they were. To install it, run this script again without --build-only:" \
+        "    it builds nothing and goes on to the install."
 }
 
 # llb_read_installed: sets llbInstalledIsBuilt to 1 when the installed lts-local deploy was
