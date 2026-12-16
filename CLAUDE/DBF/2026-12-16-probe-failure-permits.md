@@ -67,8 +67,10 @@ Drawn as wide as the hazard. The rule reports a task in a play's tasks (blocks, 
   given as a heredoc or here-string to a shell or `ssh` reading stdin, is judged as a script; a
   shell fed its script by a pipe is live. Since `801b8802b` the tool verbs are matched per simple
   command, anchored at its command word, and a Jinja statement tag is a space. A script bash
-  cannot parse is judged live: none of the 187 command and shell scripts in `playbooks/` and
-  `tasks/` is rejected (counted at `801b8802b`, and by the fifth review). The runner list is
+  cannot parse is judged live: none of the command and shell scripts given as text in
+  `playbooks/` and `tasks/` is rejected (202 with handlers, 196 without, by the sixth review's
+  count; an earlier count of 187 left out some the rule reads). Since `afce95722`, the command
+  after `xargs` or `find -exec` is judged by the tool verbs too. The runner list is
   the set this repository's shell and the review found, not every program that runs another; a
   runner not listed hides its command (referred below). Since `7a0537c6f`, handlers are judged as
   tasks are. As modules: a unit stopped, restarted or masked; a container, pod, volume, image, network, kube
@@ -99,7 +101,8 @@ a scratch directory under another name (`work="$(mktemp -d)"`, a download in the
 directory) is judged live. The first is referred to the owner below; the second makes the stop
 side wider than the hazard, and costs nothing while the gate side is not met (the 14 command or
 shell tasks, handlers included, the stop side reports in `playbooks/` and `tasks/` are listed in
-the fifth review's record; none is gated on a failed probe). A parameter with a modifier other
+this report's record of the fourth review (11) and of the fifth (3 more); none is gated on a
+failed probe). A parameter with a modifier other
 than a temporary default, and a brace list, are not trusted as temporary (since `801b8802b`).
 
 Next wider rules considered:
@@ -300,7 +303,7 @@ No instance was satisfied by suppressing the rule or leaving the hazard in place
   trust a variable only when the same script assigns it from `mktemp` and runs under `set -u`.
 - **The runner list is a list.** The command word is found after the runners the rule names
   (QA.md's section); a program not named that runs its arguments as a command (`unshare`,
-  `runuser`, `prlimit`, `cgexec`, `capsh -- -c`, and the like) hides it. Section 4: "Leaving
+  `prlimit`, `cgexec`, `capsh -- -c`, and the like) hides it. Section 4: "Leaving
   a [Rule] narrower than an independent search under clause 3.1 showed it should be, where the
   reason is that the wider check is harder to build without [False positives] rather than that
   the [Hazard] is absent from what it would add. The [Instances] the search found are fixed
@@ -309,6 +312,23 @@ No instance was satisfied by suppressing the rule or leaving the hazard in place
   it: treating every unknown command's first plain operand as a command word would report
   `cp`, `ln` and every other program whose operand is named `rm` or `reboot`. What to try next:
   a list of programs from the distribution's packages whose manual says they run a command.
+- **A shell running a substituted script is not judged live (issue #667).** A shell fed its
+  script by a pipe is live, but `bash <(curl …)`, `sh -c "$(curl …)"`, `. <(curl …)` and
+  `curl … | python3 -` are not (the sixth review's finding 4). Section 4: "Leaving unbuilt the
+  next wider [Rule] that clause 3.1 required the [Practitioner] to name, where it was rejected
+  because no [Instance] of it exists today rather than because the [Hazard] cannot arise there."
+  Fixed: no instance in `playbooks/` or `tasks/`; remaining: 0. What stops it: the review
+  cap the coordinator set (a further round only for a live instance or a wrong result). What to
+  try next: judge a shell whose script is a process substitution, or whose `-c` script is a
+  command substitution, as live.
+- **A tool's global options before its verb, and `kill --`, are missed (issue #668).**
+  `podman --remote stop c`, `docker -H h stop c`, `kill -9 -- {{ pid }}` and a command word that
+  is a Jinja expression (`{{ engine }} stop c`) are not reported, in every version of the rule
+  (the sixth review's finding 5). The same section 4 bullet: "Leaving unbuilt the next wider
+  [Rule] that clause 3.1 required the [Practitioner] to name, where it was rejected because no
+  [Instance] of it exists today rather than because the [Hazard] cannot arise there." Fixed: no
+  instance in `playbooks/` or `tasks/`; remaining: 0. What to try next: allow each tool's global
+  options, with their values, between the tool and its verb.
 
 ## Permanence
 
@@ -452,5 +472,30 @@ listed the same way, none gated on a failed probe: the 11 above, and three insta
 a shell, whose script the rule cannot see: `play-nvm-install.yml:29` (nvm), `play-python.yml:344`
 (pyenv) and `play-rust-dev.yml:113` (cargo-binstall).
 
-The work changed after this review (`35c955c58`, `801b8802b`), so the reviewer is dispatched a
+The work changed after this review (`35c955c58`, `801b8802b`), so the reviewer was dispatched a
 sixth time on the new final commit.
+
+Sixth review, of the work up to `a839fed28`, in
+`CLAUDE/DBF/2026-12-16-probe-failure-permits-review-6.md`: **not yet conforming, narrowly**:
+the fifth review's findings resolved and the count of 14 confirmed; five findings about the work,
+one about the report. The coordinator capped the rounds here: a further round only for a live
+instance or a wrong result. Findings 1 to 3 are wrong results (1 and 2 were brought in by
+`801b8802b`'s anchoring, and the rule on F44 still catches them), so they are fixed; 4 and 5 have
+no live instance and are referred above, each with its issue. Its findings, and what resolved
+each:
+
+| #   | Finding                                                                       | Kind   | Resolved by                                                                                           |
+| --- | ----------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
+| 1   | `xargs` and `find -exec` of a stop verb missed                                | work   | `435903e66` (red) and `afce95722`: the command after either judged by the tool verbs too              |
+| 2   | `pkexec`, `runuser`, `flatpak-spawn --host` hide a verb the old match saw     | work   | `435903e66` and `afce95722`: each a runner                                                            |
+| 3   | `{J}` makes `{{ tmp_dir.path }}/{{ item }}` live                              | both   | `435903e66` and `afce95722`: only a brace list or range (`{a,b}`, `{1..3}`) is refused, not any brace |
+| 4   | a shell running a substituted script not judged live                          | work   | referred to the owner above; issue #667                                                               |
+| 5   | a tool's global options before its verb, and `kill --`, missed (pre-existing) | work   | referred to the owner above; issue #668                                                               |
+| 6   | the count of 187 not reproducible; the list of 14 pointed at the wrong review | report | Rule: the count and what it counts; Excluded: both records named                                      |
+
+At `afce95722` the stop side still reports the same 14 command or shell tasks in `playbooks/` and
+`tasks/`, none gated on a failed probe; the live sweep is clean. The work changed after this
+review (`435903e66`, `afce95722`), so the reviewer is dispatched a seventh time, on that change
+only: whether findings 1 to 3 are resolved and the change brings in no wrong result. Under the
+coordinator's cap, a seventh review that finds only gaps with no live instance leaves the work
+to land, each gap filed and referred.
