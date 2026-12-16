@@ -547,6 +547,14 @@ func withoutPublic(terms []Term, public []string) []Term {
 	}
 	var out []Term
 	for _, t := range terms {
+		// A whole handle (it holds a "+") is a seat's real name whatever its parts: only the exact
+		// public name leaves it out, never the handle form built on a public project (issue 645).
+		if _, _, whole := strings.Cut(t.Text, "+"); whole {
+			if !drop[strings.ToLower(t.Text)] {
+				out = append(out, t)
+			}
+			continue
+		}
 		if !isPublic(t.Text, drop) {
 			out = append(out, t)
 		}
