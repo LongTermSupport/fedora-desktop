@@ -504,4 +504,9 @@ Round 7, scoped by the team coordinator to red 8's diff (the loop expansion and 
    9). QA.md's loop sentence now also names `{{ item['key'] }}`, a unit file's `content`, and
    every item's decision counting, as the review noted.
 
-Round 8: scoped to red 9's diff; pending.
+Round 8, scoped by the team coordinator to red 9's diff (`62de9d0e4`), on `07214d399`:
+CONFORMS (0 findings about the work, 0 about the report), kept as
+`CLAUDE/DBF/2026-12-16-policy-unit-by-side-effect-review-8.md`. It reproduced red 9's test red at
+`541f710d6` and green at the tip. Round 7's out-of-scope loop spellings (nested `with_items`, a
+renamed `loop_var`, `with_dict` and `with_together`) go to issue #672 with round 6's three. The
+coordinator set this as the last round.
