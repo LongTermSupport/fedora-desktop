@@ -3169,11 +3169,16 @@ restarts, removes, prunes or resets anything of a container engine (podman, dock
 their compose; containers, pods, volumes, images, networks, machines, secrets; `system migrate`/`reset`/`prune`); signals a process (`pkill`, `killall`, `kill`, not `kill -0`); stops,
 kills, restarts, disables, masks or isolates a unit with `systemctl`, or reboots or powers off
 through it; destroys, undefines, shuts down or resets a libvirt domain (`virsh`); stops,
-deletes or restarts an LXC container (`lxc`, `lxc-stop`, `lxc-destroy`); or has, as the
-command word of any simple command of its script (after `sudo` and its options, `exec`,
-assignments and shell keywords), `reboot`, `shutdown`, `poweroff` or `halt`, or an `rm`, a
-`find -delete`/`-exec rm` or an `xargs rm` of a path that is not the play's own temporary file
-(under `/tmp/` or `/var/tmp/`, or a variable or Jinja expression named `tmp…`). A module task: a unit stopped, restarted or masked
+deletes or restarts an LXC container (`lxc`, `lxc-stop`, `lxc-destroy`); removes or stops a
+distrobox or toolbox container; or has, as the command word of any simple command of its
+script, `reboot`, `shutdown`, `poweroff` or `halt`, or an `rm`, a `find -delete`/`-exec rm` or
+an `xargs rm` of a path that is not the play's own temporary file (under `/tmp/` or `/var/tmp/`,
+or a variable or Jinja expression named `tmp…`, with no `..` segment). The script is read as
+the shell reads it: quotes, escapes, line continuations and redirections; the command word by
+its base name, after assignments, shell keywords and runners (`sudo`, `doas`, `env`, `nice`,
+`ionice`, `timeout`, `flock`, `stdbuf`, `setsid`, `nohup`, `exec`, `command`, `time`) with their
+options; a script handed to `sh`/`bash -c`, `trap`, `eval` or `ssh`, or substituted inside
+double quotes, is judged as a script. A module task: a unit stopped, restarted or masked
 (`systemd`, `systemd_service`, `service`); a container, pod, volume, image, network, kube play,
 compose project or LXC container made absent, stopped, restarted (or killed, or frozen); a
 libvirt domain destroyed, shut down or paused (`virt`); a `file` path made absent; any
@@ -3200,7 +3205,9 @@ session on the host (issue #640).
 - `rmdir`: it removes only an empty directory, which holds no state.
 - An `rm` of the play's own temporary files (`/tmp/…`, `"$tmp/…"`, `{{ tmp_dir.path }}/…`): the
   play made them for its own run, and nothing that runs depends on them. `git rm`, `dnf rm`, and
-  `rm` as a word inside a quoted string, are not an `rm` command.
+  `rm` as a word inside a quoted string that no shell runs (`printf`, `echo`), are not an `rm`
+  command. The temporary test is a naming convention: a variable named `tmp…` is trusted, and a
+  scratch directory named otherwise (`work="$(mktemp -d)"`) is judged live.
 
 **How to fix a finding.** Fail the play when the probe fails, naming its rc and stderr, and gate
 the task on the probe having succeeded (`r.rc == 0 and ...`). If running the step on an unknown
