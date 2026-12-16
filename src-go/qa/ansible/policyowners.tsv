@@ -1,0 +1,8 @@
+# The files the owner has recorded as owning a policy unit, for the policy-unit-by-side-effect
+# rule (CLAUDE/QA.md, "policy-unit-by-side-effect"). One row per file and unit: the file's path
+# from the repository root, a tab, the unit (a unit of policyunits.tsv), a tab, the owner's
+# decision that turning that policy on is the file's purpose: where it was recorded.
+#
+# Adding a row is the owner's decision, never an agent's: a row stops the rule reporting the
+# unit in that file. An agent that needs one refers it to the owner with its reason.
+playbooks/imports/optional/common/play-docker.yml	docker	CLAUDE/ContainerEngines.md, "Docker is installed as rootful (system-level daemon)", a deliberate choice naming this play; confirmation referred to the owner in issue 641

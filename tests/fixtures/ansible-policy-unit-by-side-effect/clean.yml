@@ -1,12 +1,11 @@
 ---
 # Fixture for the policy-unit-by-side-effect rule of src-go/qa/ansible: nothing here may be
-# reported. A play whose purpose is the policy declares the unit in vars.policy_units and sets
-# its boot state; other plays only remove, stop, mask or keep off a policy unit, or touch units
-# that are not policy units. The plays are valid for ansible-playbook --syntax-check.
+# reported when the test records the file as owning firewalld, tuned-ppd and sshd (as a row of
+# src-go/qa/ansible/policyowners.tsv would). It sets each owned unit's boot state; other tasks
+# only remove, stop, mask or keep off a policy unit, or touch units that are not policy units.
+# The plays are valid for ansible-playbook --syntax-check.
 
 - hosts: localhost
-  vars:
-    policy_units: [firewalld]
   tasks:
     - name: firewalld installed by the play that owns the firewall
       ansible.builtin.dnf:
@@ -22,10 +21,6 @@
         enabled: true
 
 - hosts: localhost
-  vars:
-    policy_units:
-      - tuned-ppd
-      - sshd
   tasks:
     - name: tuned-ppd installed by a play that masks it
       ansible.builtin.dnf:

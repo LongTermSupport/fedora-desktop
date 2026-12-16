@@ -11,9 +11,6 @@
     root_dir: "{{ lookup('ansible.builtin.config', 'CONFIG_FILE') | dirname }}"
     scope: general   # general | gnome | server — see CLAUDE/AnsibleStyle.md
     audience: developer   # all | developer — see CLAUDE/AnsibleStyle.md
-    # Running the rootful Docker daemon is this play's purpose, and it sets docker's boot state
-    # below (rule policy-unit-by-side-effect, CLAUDE/QA.md).
-    policy_units: [docker]
   tasks:
     - name: Audience guard — end play on a consumer install
       ansible.builtin.meta: end_play

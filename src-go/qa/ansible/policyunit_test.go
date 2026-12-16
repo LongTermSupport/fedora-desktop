@@ -37,10 +37,15 @@ func TestPolicyUnitBySideEffectProvesItselfAgainstTheFlaggedFixture(t *testing.T
 	}
 }
 
-func TestPolicyUnitBySideEffectIsSilentOnTheCleanFixture(t *testing.T) {
-	findings := policyUnitBySideEffect("clean.yml", readPolicyUnitFixture(t, "clean.yml"))
+func TestPolicyUnitBySideEffectIsSilentOnTheCleanFixtureItOwns(t *testing.T) {
+	body := readPolicyUnitFixture(t, "clean.yml")
+	findings := policyUnitFindings("clean.yml", body, []string{"firewalld", "tuned-ppd", "sshd"})
 	if len(findings) != 0 {
 		t.Fatalf("clean fixture reported:\n%s", strings.Join(findings, "\n"))
+	}
+	if unowned := policyUnitFindings("clean.yml", body, nil); len(unowned) != 4 {
+		t.Fatalf("with no owner recorded, the clean fixture's 4 owned installs and starts must be reported, got:\n%s",
+			strings.Join(unowned, "\n"))
 	}
 }
 
@@ -48,7 +53,7 @@ func TestPolicyUnitBySideEffectNamesThePackageAndUnit(t *testing.T) {
 	list := "- ansible.builtin.dnf:\n    name: [wireguard-tools, firewalld]\n"
 	got := policyUnitBySideEffect("tasks/x.yml", []byte(list))
 	want := []string{"tasks/x.yml:1: " + rulePolicyUnit + ": installs firewalld, which brings the policy unit " +
-		"firewalld that Fedora's preset enables, outside a play that declares it in vars.policy_units; " + policyUnitFix}
+		"firewalld that Fedora's preset enables, in a file the owner has not recorded as owning it; " + policyUnitFix}
 	if !slices.Equal(got, want) {
 		t.Fatalf("\n got %q\nwant %q", got, want)
 	}
@@ -57,24 +62,78 @@ func TestPolicyUnitBySideEffectNamesThePackageAndUnit(t *testing.T) {
 func TestPolicyUnitBySideEffectNamesAStartedUnit(t *testing.T) {
 	list := "- hosts: all\n  tasks:\n    - ansible.builtin.systemd:\n        name: firewalld\n        state: started\n"
 	got := policyUnitBySideEffect("p.yml", []byte(list))
-	want := []string{"p.yml:3: " + rulePolicyUnit + ": starts or enables the policy unit firewalld, outside a play " +
-		"that declares it in vars.policy_units; " + policyUnitFix}
+	want := []string{"p.yml:3: " + rulePolicyUnit + ": starts or enables the policy unit firewalld, in a file the " +
+		"owner has not recorded as owning it; " + policyUnitFix}
 	if !slices.Equal(got, want) {
 		t.Fatalf("\n got %q\nwant %q", got, want)
 	}
 }
 
-func TestPolicyUnitBySideEffectNamesABadDeclaration(t *testing.T) {
-	for text, want := range map[string]string{
-		"- hosts: all\n  vars:\n    policy_units: [chronyd]\n  tasks: []\n": "p.yml:3: " + rulePolicyUnit +
-			": declares chronyd, which is not a policy unit (src-go/qa/ansible/policyunits.tsv); declare only the policy units this play decides",
-		"- hosts: all\n  vars:\n    policy_units: [sshd]\n  tasks: []\n": "p.yml:3: " + rulePolicyUnit +
-			": declares sshd, but no systemd or service task of this play sets its enabled or masked state; a play that " +
-			"owns a policy unit decides its boot state",
-	} {
-		if got := policyUnitBySideEffect("p.yml", []byte(text)); !slices.Equal(got, []string{want}) {
-			t.Errorf("for\n%s\n got %q\nwant %q", text, got, want)
+func TestPolicyUnitBySideEffectNamesAnOwnedUnitNobodyDecides(t *testing.T) {
+	play := "- hosts: all\n  tasks:\n    - ansible.builtin.dnf:\n        name: openssh-server\n"
+	got := policyUnitFindings("p.yml", []byte(play), []string{"sshd"})
+	want := []string{"p.yml:1: " + rulePolicyUnit + ": the owner recorded this file as owning the policy unit sshd " +
+		"(src-go/qa/ansible/policyowners.tsv), but no systemd or service task of it sets its enabled or masked state; " +
+		"the file that owns a policy unit decides its boot state"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestPolicyOwnersNameRealFilesAndPolicyUnits(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	for file, units := range policyOwners {
+		body, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(file)))
+		if err != nil {
+			t.Errorf("policyowners.tsv names %s, which is not in the repository: %v", file, err)
+			continue
 		}
+		if got := policyUnitFindings(file, body, units); len(got) != 0 {
+			t.Errorf("%s, owning %v, is not clean:\n%s", file, units, strings.Join(got, "\n"))
+		}
+	}
+}
+
+func TestPolicyUnitBySideEffectExpandsACompsGroupLessItsExcludes(t *testing.T) {
+	for task, want := range map[string]string{
+		"- ansible.builtin.dnf:\n    name: '@lxde-desktop'\n":                                    "installs firewall-config",
+		"- ansible.builtin.dnf:\n    name: '@^lxde-desktop-environment'\n    exclude: [audit]\n": "installs firewalld",
+		"- ansible.builtin.dnf:\n    name: '@lxde-desktop'\n    exclude: [firewall-config]\n":    "",
+		"- ansible.builtin.dnf:\n    name: '@multimedia'\n":                                      "",
+	} {
+		got := policyUnitBySideEffect("t.yml", []byte(task))
+		switch {
+		case want == "" && len(got) != 0:
+			t.Errorf("for\n%s\nwant nothing, got %q", task, got)
+		case want != "" && (len(got) != 1 || !strings.Contains(got[0], want)):
+			t.Errorf("for\n%s\nwant one finding with %q, got %q", task, want, got)
+		}
+	}
+}
+
+func TestPolicyGroupsTableIsWellFormed(t *testing.T) {
+	for _, group := range []string{"@core", "@lxde-desktop", "@^workstation-product-environment", "@virtualization"} {
+		if len(policyGroups[group]) == 0 {
+			t.Errorf("policygroups.tsv lost %s", group)
+		}
+	}
+	for _, text := range []string{"core\tfirewalld\n", "@a\tnot-a-package\n", "@a\tfirewalld\n@a\tfirewalld\n"} {
+		if _, err := parsePolicyGroups(text, policyUnitPackages); err == nil {
+			t.Errorf("accepted %q", text)
+		}
+	}
+}
+
+func TestParsePolicyOwnersRefusesABadRow(t *testing.T) {
+	units := map[string]bool{"sshd": true}
+	for _, text := range []string{"a\tsshd\n", "a\tchronyd\twhy\n", "a\tsshd\twhy\na\tsshd\twhy\n", "a\tsshd\t\n"} {
+		if _, err := parsePolicyOwners(text, units); err == nil {
+			t.Errorf("accepted %q", text)
+		}
+	}
+	got, err := parsePolicyOwners("# c\n\np.yml\tsshd\tthe owner, Q1\n", units)
+	if err != nil || !slices.Equal(got["p.yml"], []string{"sshd"}) {
+		t.Fatalf("got %v, %v", got, err)
 	}
 }
 

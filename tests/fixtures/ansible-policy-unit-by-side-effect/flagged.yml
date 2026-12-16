@@ -1,16 +1,14 @@
 ---
 # Fixture for the policy-unit-by-side-effect rule of src-go/qa/ansible: every line marked
-# EXPECT-FINDING must be reported, and nothing else. A policy unit is one Fedora's vendor preset
-# enables at install and whose start changes the host's network exposure, its access or its
-# host-wide policy (src-go/qa/ansible/policyunits.tsv). Each play here installs, starts or
-# enables one without declaring it in vars.policy_units, or declares one it never decides, so
-# the host's policy changes without a play whose purpose that is (issue 641: play-vpn installed
-# firewalld for one openvpn rule; play-lxc-install-config started it for one zone bind). The
-# plays are valid for ansible-playbook --syntax-check.
+# EXPECT-FINDING must be reported, and nothing else, with no owner recorded for the file. A
+# policy unit is one Fedora's vendor preset enables at install and whose start changes the host's
+# network exposure, its access or its host-wide policy (src-go/qa/ansible/policyunits.tsv). Each
+# task here installs, starts or enables one, so the host's policy changes without a play the
+# owner recorded as owning it (issue 641: play-vpn installed firewalld for one openvpn rule;
+# play-lxc-install-config started it for one zone bind). The plays are valid for
+# ansible-playbook --syntax-check.
 
 - hosts: localhost
-  vars:
-    policy_units: [chronyd] # EXPECT-FINDING
   tasks:
     - name: The originating instance, firewalld beside the feature packages
       ansible.builtin.dnf: # EXPECT-FINDING
@@ -61,12 +59,22 @@
         name: sshd.service
         state: restarted
 
+  handlers:
+    - name: A handler that restarts a policy unit
+      ansible.builtin.systemd: # EXPECT-FINDING
+        name: bluetooth
+        state: restarted
+
 - hosts: localhost
   vars:
-    policy_units:
-      - avahi-daemon # EXPECT-FINDING
+    policy_units: [avahi-daemon] # a play's own claim of ownership counts for nothing
   tasks:
-    - name: Declared, installed, but its boot state never set
-      ansible.builtin.dnf:
+    - name: Installed under a play's own claim
+      ansible.builtin.dnf: # EXPECT-FINDING
         name: avahi
         state: present
+
+    - name: Enabled under the same claim
+      ansible.builtin.systemd: # EXPECT-FINDING
+        name: avahi-daemon
+        enabled: true

@@ -12,7 +12,9 @@
 # Fedora release.
 NetworkManager-bluetooth	bluetooth
 WALinuxAgent	waagent
+audit	audit-rules
 audit	auditd
+audit-rules	audit-rules
 avahi	avahi-daemon
 avahi-dnsconfd	avahi-daemon
 avahi-tools	avahi-daemon
@@ -146,6 +148,7 @@ pcp-system-tools	pmcd
 pcp-testsuite	pmcd
 pcp-zeroconf	pmcd
 plasma-firewall-firewalld	firewalld
+plasma-setup	plasma-setup
 power-profiles-daemon	power-profiles-daemon
 proxmark3	bluetooth
 python3-pcp	pmcd
@@ -177,6 +180,7 @@ tuned-profiles-spectrumscale	tuned
 tuned-switcher	tuned
 tuned-utils	tuned
 tuned-utils-systemtap	tuned
+uresourced	uresourced
 virtualbox-guest-additions	vboxservice
 waydroid	waydroid-container
 waydroid-selinux	waydroid-container
