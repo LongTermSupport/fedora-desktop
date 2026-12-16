@@ -628,18 +628,20 @@ func driftReport(root string, drifted []finding, checked int, counts string) str
 		if it.problem != "" {
 			fmt.Fprintf(&b, "    problem:  %s\n", it.problem)
 		}
-		b.WriteString("    deploy it with:\n")
 		plays := it.plays()
 		if len(plays) == 0 {
-			b.WriteString("    (no playbook references this file — it may be orphaned)\n")
+			b.WriteString("    deploy it: (no playbook references this file — it may be orphaned)\n")
+		} else {
+			b.WriteString("    queue it in CLAUDE/Plan/meta-deploy.list:\n")
 		}
 		for _, p := range plays {
-			fmt.Fprintf(&b, "    ansible-playbook %s\n", p)
+			fmt.Fprintf(&b, "    %s\n", p)
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("  The repo and the host disagree. Deploy, test, THEN commit —\n")
-	b.WriteString("  see CLAUDE/InfrastructureAsCode.md (edit -> playbook -> deploy -> test).\n\n")
+	b.WriteString("  The repo and the host disagree. A host run goes through the queue, never a hand-run\n")
+	b.WriteString("  play: edit, queue the play, ask the host agent to run ./CLAUDE/Plan/meta-deploy.bash,\n")
+	b.WriteString("  then test on the host. See CLAUDE/InfrastructureAsCode.md (edit -> playbook -> deploy -> test).\n\n")
 	fmt.Fprintf(&b, "✗ %s: %d of %d deployed script(s) differ from the repo; %s\n", stageName, len(drifted), checked, counts)
 	return b.String()
 }
