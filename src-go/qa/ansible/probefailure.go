@@ -3,7 +3,9 @@ package ansible
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"regexp"
 	"strings"
 
@@ -34,23 +36,33 @@ const ruleProbeFailurePermits = "probe-failure-permits"
 
 // stopsLiveCommand is a command line that stops, removes or resets running work or data.
 var stopsLiveCommand = regexp.MustCompile(`\b(?:podman|docker)(?:\s+compose)?\s+(?:system\s+(?:migrate|reset|prune)|` +
-	`(?:container\s+|pod\s+|volume\s+)?(?:stop|kill|rm|rmi|prune|down))\b|` +
-	`\bsystemctl\s+(?:--user\s+)?(?:stop|kill|disable)\b|\brm\s+-[a-zA-Z]*[rR]`)
+	`(?:container\s+|pod\s+|volume\s+)?(?:stop|kill|restart|rm|rmi|prune|down))\b|` +
+	`\bsystemctl\s+(?:--user\s+)?(?:stop|kill|restart|disable)\b|\brm\s+-[a-zA-Z]*[rR]`)
 
 // stopModules is each module whose state can stop or remove live work, with those states.
 var stopModules = map[string]map[string]bool{
-	"systemd":          {"stopped": true, "restarted": true},
-	"systemd_service":  {"stopped": true, "restarted": true},
-	"service":          {"stopped": true, "restarted": true},
-	"podman_container": {"absent": true, "stopped": true},
-	"docker_container": {"absent": true, "stopped": true},
-	"podman_pod":       {"absent": true, "stopped": true, "killed": true},
-	"file":             {"absent": true},
+	"systemd":           {"stopped": true, "restarted": true},
+	"systemd_service":   {"stopped": true, "restarted": true},
+	"service":           {"stopped": true, "restarted": true},
+	"podman_container":  {"absent": true, "stopped": true},
+	"docker_container":  {"absent": true, "stopped": true},
+	"podman_pod":        {"absent": true, "stopped": true, "killed": true},
+	"podman_volume":     {"absent": true},
+	"docker_volume":     {"absent": true},
+	"docker_compose_v2": {"absent": true, "stopped": true, "restarted": true},
+	"file":              {"absent": true},
 }
 
+// failureTestPattern is a failure test on one register, %[1]s being its quoted name: rc
+// compared above zero (rc | int as well), or the failed/failure and succeeded/success tests.
+const failureTestPattern = `^(?:\(?%[1]s%[2]s(?:\s*\|\s*int)?\)?\s*(?:!=\s*0|>\s*0|>=\s*1)|` +
+	`%[1]s\s+is\s+(?:failed|failure)|%[1]s\.failed|%[1]s\s+is\s+not\s+(?:succeeded|success)|` +
+	`not\s+%[1]s\s+is\s+(?:succeeded|success))$`
+
 // probeFailurePermits returns the rule's findings of one YAML file, "<rel>:<line>: <rule>:
-// <why>", in document order. A file the YAML library cannot parse is a finding.
-func probeFailurePermits(rel string, data []byte) []string {
+// <why>", in document order. elsewhere is the registers other files probe, used for a register
+// this file never registers. A file the YAML library cannot parse is a finding.
+func probeFailurePermits(rel string, data []byte, elsewhere map[string]bool) []string {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	var findings []string
 	for {
@@ -67,20 +79,83 @@ func probeFailurePermits(rel string, data []byte) []string {
 			return append(findings, rel+":"+line+": cannot be parsed as YAML, so its when: conditions cannot be judged: "+err.Error())
 		}
 		for _, top := range doc.Content {
-			findings = append(findings, probeFailureFindings(rel, runTasks(top))...)
+			findings = append(findings, probeFailureFindings(rel, runTasks(top), elsewhere)...)
 		}
 	}
 }
 
+// fileProbeRegisters is the registers the tasks of one YAML file probe; a file that does not
+// parse has none (its parse failure is that file's own finding).
+func fileProbeRegisters(data []byte) map[string]bool {
+	probes := map[string]bool{}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	for {
+		var doc yaml.Node
+		if dec.Decode(&doc) != nil {
+			return probes
+		}
+		for _, top := range doc.Content {
+			for reg := range probeRegisters(runTasks(top)) {
+				probes[reg] = true
+			}
+		}
+	}
+}
+
+// probeRegistersByFile is, for each YAML file the scan reads, the registers its tasks probe.
+func probeRegistersByFile(fsys fs.FS, dirs []string) (map[string]map[string]bool, error) {
+	byFile := map[string]map[string]bool{}
+	for _, dir := range dirs {
+		files, err := yamlFiles(fsys, dir, true)
+		if err != nil {
+			return nil, err
+		}
+		for _, rel := range files {
+			data, err := fs.ReadFile(fsys, rel)
+			if err != nil {
+				return nil, fmt.Errorf("a file could not be read: %w", err)
+			}
+			byFile[rel] = fileProbeRegisters(data)
+		}
+	}
+	return byFile, nil
+}
+
+// probesElsewhere is the registers that files other than rel probe.
+func probesElsewhere(byFile map[string]map[string]bool, rel string) map[string]bool {
+	elsewhere := map[string]bool{}
+	for file, regs := range byFile {
+		if file == rel {
+			continue
+		}
+		for reg := range regs {
+			elsewhere[reg] = true
+		}
+	}
+	return elsewhere
+}
+
 // probeFailureFindings is the rule's findings among one document's tasks.
-func probeFailureFindings(rel string, tasks []uxTask) []string {
+func probeFailureFindings(rel string, tasks []uxTask, elsewhere map[string]bool) []string {
 	probes := probeRegisters(tasks)
+	registered := map[string]bool{}
+	for _, t := range tasks {
+		if reg := scalarValue(t.node, "register"); reg != "" {
+			registered[reg] = true
+		}
+	}
+	for reg := range elsewhere {
+		if !registered[reg] {
+			probes[reg] = true
+		}
+	}
+	facts := failureFacts(tasks, probes)
 	var findings []string
 	for _, t := range tasks {
 		if !stopsLive(t) {
 			continue
 		}
-		if reg := permittedFailure(t, probes); reg != "" {
+		if reg := permittedFailure(t, probes, facts); reg != "" {
 			findings = append(findings, rel+":"+t.line()+": "+ruleProbeFailurePermits+": this task stops, removes or "+
 				"resets live state, and its when: lets it run when the probe "+reg+" failed, which means the state is "+
 				"unknown; fail the play on a failed probe (or make running anyway an explicit opt-in) and gate the task "+
@@ -112,6 +187,54 @@ func probeRegisters(tasks []uxTask) map[string]bool {
 	return probes
 }
 
+// failureFacts is each fact a set_fact derives from a probe's failure (a value whose top-level
+// or has a failure test on a probe), mapped to that probe: the fact is true when the probe
+// failed, so a when: that needs it true lets the failure through.
+func failureFacts(tasks []uxTask, probes map[string]bool) map[string]string {
+	facts := map[string]string{}
+	for _, t := range tasks {
+		if t.module != "set_fact" {
+			continue
+		}
+		args := moduleArgs(t.node, t.moduleValue())
+		if args == nil || args.Kind != yaml.MappingNode {
+			continue
+		}
+		for i := 0; i+1 < len(args.Content); i += 2 {
+			value := args.Content[i+1]
+			if value.Kind != yaml.ScalarNode {
+				continue
+			}
+			expr := strings.TrimSpace(value.Value)
+			expr = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(expr, "{{"), "}}"))
+			if reg := orFailure(&yaml.Node{Kind: yaml.ScalarNode, Value: expr}, probes); reg != "" {
+				facts[args.Content[i].Value] = reg
+			}
+		}
+	}
+	return facts
+}
+
+// factGate is the probe behind a failure fact that a condition needs true (the fact, or the
+// fact | bool, as one side of its top-level or or one term of a side's and); "" when none.
+func factGate(c *yaml.Node, facts map[string]string) string {
+	if c.Kind != yaml.ScalarNode || len(facts) == 0 {
+		return ""
+	}
+	for _, side := range splitTop(normaliseCondition(c.Value), "or") {
+		for _, term := range splitTop(normaliseCondition(side), "and") {
+			term = strings.TrimSpace(normaliseCondition(term))
+			if m := factTerm.FindStringSubmatch(term); m != nil && facts[m[1]] != "" {
+				return facts[m[1]]
+			}
+		}
+	}
+	return ""
+}
+
+// factTerm is a bare variable, or one piped to bool, which a when: reads as true or false.
+var factTerm = regexp.MustCompile(`^\(?([A-Za-z_][A-Za-z0-9_]*)(?:\s*\|\s*bool)?\)?$`)
+
 // stopsLive is whether a task stops, removes or resets live state.
 func stopsLive(t uxTask) bool {
 	if t.module == "" || t.moduleKey == nil {
@@ -134,8 +257,9 @@ func stopsLive(t uxTask) bool {
 }
 
 // permittedFailure is the probe register whose failure the task's own when, or an enclosing
-// block's, lets through as one side of a top-level or; "" when there is none.
-func permittedFailure(t uxTask, probes map[string]bool) string {
+// block's, lets through, as one side of a top-level or or through a failure fact; "" when
+// there is none.
+func permittedFailure(t uxTask, probes map[string]bool, facts map[string]string) string {
 	holders := append(append([]*yaml.Node{}, t.enclosing...), t.node)
 	for _, h := range holders {
 		w := mappingValue(h, "when")
@@ -148,6 +272,9 @@ func permittedFailure(t uxTask, probes map[string]bool) string {
 		}
 		for _, c := range conditions {
 			if reg := orFailure(c, probes); reg != "" {
+				return reg
+			}
+			if reg := factGate(c, facts); reg != "" {
 				return reg
 			}
 		}
@@ -181,8 +308,6 @@ func failureTestOn(s, reg string) bool {
 	if len(splitTop(s, "and")) > 1 || len(splitTop(s, "or")) > 1 {
 		return false
 	}
-	r := regexp.QuoteMeta(reg)
-	failed := `^(?:` + r + rcRef + `\s*(?:!=|>)\s*0|` + r + `\s+is\s+failed|` + r + `\.failed|` +
-		r + `\s+is\s+not\s+succeeded|not\s+` + r + `\s+is\s+succeeded)$`
+	failed := fmt.Sprintf(failureTestPattern, regexp.QuoteMeta(reg), rcRef)
 	return regexp.MustCompile(failed).MatchString(strings.TrimSpace(s))
 }

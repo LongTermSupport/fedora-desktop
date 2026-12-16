@@ -51,6 +51,15 @@
       changed_when: true
       when: images.rc != 0 or images.stdout == ''
 
+    - name: A fact that does not carry the failure
+      ansible.builtin.set_fact:
+        web_listed_nothing: "{{ running.stdout == '' }}"
+
+    - name: Gated on that fact
+      ansible.builtin.command: podman stop web
+      changed_when: true
+      when: web_listed_nothing | bool
+
     - name: A single file removed, not a tree
       ansible.builtin.shell: rm /tmp/web.lock
       changed_when: true

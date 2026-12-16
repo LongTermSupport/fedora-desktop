@@ -32,14 +32,14 @@ func TestProbeFailurePermitsProvesItselfAgainstTheFlaggedFixture(t *testing.T) {
 	if len(want) < 8 {
 		t.Fatalf("the flagged fixture marks only %d findings; it lost cases", len(want))
 	}
-	findings := probeFailurePermits("flagged.yml", body)
+	findings := probeFailurePermits("flagged.yml", body, nil)
 	if got := findingLines(t, "flagged.yml", findings); !slices.Equal(got, want) {
 		t.Fatalf("finding lines\n got %v\nwant %v\n%s", got, want, strings.Join(findings, "\n"))
 	}
 }
 
 func TestProbeFailurePermitsIsSilentOnTheCleanFixture(t *testing.T) {
-	findings := probeFailurePermits("clean.yml", readProbeFailureFixture(t, "clean.yml"))
+	findings := probeFailurePermits("clean.yml", readProbeFailureFixture(t, "clean.yml"), nil)
 	if len(findings) != 0 {
 		t.Fatalf("clean fixture reported:\n%s", strings.Join(findings, "\n"))
 	}
@@ -48,10 +48,52 @@ func TestProbeFailurePermitsIsSilentOnTheCleanFixture(t *testing.T) {
 func TestProbeFailurePermitsReadsATaskListOutsideAPlay(t *testing.T) {
 	list := "- name: Probe\n  ansible.builtin.command: podman ps -q\n  register: p\n  failed_when: false\n" +
 		"- name: Act\n  ansible.builtin.command: podman system reset --force\n  when: p.rc != 0 or p.stdout == ''\n"
-	got := probeFailurePermits("tasks/x.yml", []byte(list))
+	got := probeFailurePermits("tasks/x.yml", []byte(list), nil)
 	if len(got) != 1 || !strings.HasPrefix(got[0], "tasks/x.yml:6: "+ruleProbeFailurePermits+": ") ||
 		!strings.Contains(got[0], "probe p failed") {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestProbeFailurePermitsFollowsAFactDerivedFromTheFailure(t *testing.T) {
+	list := "- ansible.builtin.command: podman ps -q\n  register: p\n  changed_when: false\n  failed_when: false\n" +
+		"- ansible.builtin.set_fact:\n    unknown_or_empty: \"{{ p.rc != 0 or p.stdout == '' }}\"\n" +
+		"- ansible.builtin.command: podman stop web\n  changed_when: true\n  when: unknown_or_empty | bool\n" +
+		"- ansible.builtin.set_fact:\n    empty: \"{{ p.stdout == '' }}\"\n" +
+		"- ansible.builtin.command: podman stop db\n  changed_when: true\n  when: empty | bool\n"
+	got := probeFailurePermits("tasks/x.yml", []byte(list), nil)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "tasks/x.yml:7: ") || !strings.Contains(got[0], "probe p failed") {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestProbeFailurePermitsKnowsAProbeRegisteredInAnotherFile(t *testing.T) {
+	list := "- ansible.builtin.command: podman stop web\n  changed_when: true\n  when: elsewhere.rc != 0 or elsewhere.stdout == ''\n"
+	if got := probeFailurePermits("tasks/x.yml", []byte(list), map[string]bool{"elsewhere": true}); len(got) != 1 {
+		t.Fatalf("a probe registered in another file: got %q", got)
+	}
+	if got := probeFailurePermits("tasks/x.yml", []byte(list), nil); len(got) != 0 {
+		t.Fatalf("a register no file probes: got %q", got)
+	}
+	local := "- ansible.builtin.command: podman image ls -q\n  register: elsewhere\n  changed_when: false\n" + list
+	if got := probeFailurePermits("tasks/x.yml", []byte(local), map[string]bool{"elsewhere": true}); len(got) != 0 {
+		t.Fatalf("this file's own non-probe register wins: got %q", got)
+	}
+}
+
+func TestTheScanFindsAProbeRegisteredInAnotherFile(t *testing.T) {
+	fsys := fstest.MapFS{
+		"tasks/probe.yml": {Data: []byte("- ansible.builtin.command: podman ps -q\n  register: p\n  changed_when: false\n" +
+			"  failed_when: false  # FAIL-FAST-OK: probe\n")},
+		"tasks/stop.yml": {Data: []byte("- ansible.builtin.systemd:\n    name: web.service\n    state: stopped\n" +
+			"  when: p is failed or p.stdout == ''\n")},
+	}
+	var f Findings
+	if err := scanPlayUX(fsys, []string{"tasks"}, &f); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.PlayUX) != 1 || !strings.Contains(f.PlayUX[0], "tasks/stop.yml:1: "+ruleProbeFailurePermits+": ") {
+		t.Fatalf("got %q", f.PlayUX)
 	}
 }
 
@@ -90,6 +132,13 @@ func TestProbeFailurePermitsKnowsAFailureTestFromOtherSides(t *testing.T) {
 		{"p.stdout == ''", false},
 		{"q.rc != 0", false},
 		{"p.rc != 0 and p.stderr != ''", false},
+		{"p is failure", true},
+		{"p is not success", true},
+		{"not p is success", true},
+		{"p.rc >= 1", true},
+		{"p.rc | int != 0", true},
+		{"(p.rc | int) > 0", true},
+		{"p.rc | int == 0", false},
 	} {
 		if got := failureTestOn(normaliseCondition(tc.side), "p"); got != tc.want {
 			t.Errorf("failureTestOn(%q) = %v, want %v", tc.side, got, tc.want)
@@ -113,6 +162,9 @@ func TestProbeFailurePermitsJudgesWhatTheGatedTaskDoes(t *testing.T) {
 		{"podman ps --quiet", false},
 		{"systemctl --user start wsi.service", false},
 		{"rm /tmp/one-file", false},
+		{"podman restart web", true},
+		{"systemctl --user restart wsi.service", true},
+		{"docker container restart web", true},
 	} {
 		if got := stopsLiveCommand.MatchString(tc.text); got != tc.want {
 			t.Errorf("stopsLiveCommand(%q) = %v, want %v", tc.text, got, tc.want)

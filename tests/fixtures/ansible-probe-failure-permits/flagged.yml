@@ -66,6 +66,26 @@
           changed_when: true
           when: running['rc'] != 0 or running.stdout != 'true'
 
+    - name: A fact derived from the failure
+      ansible.builtin.set_fact:
+        web_unknown_or_down: "{{ running.rc != 0 or running.stdout == '' }}"
+
+    - name: Gated on that fact, a podman restart
+      ansible.builtin.command: podman restart web  # EXPECT-FINDING
+      changed_when: true
+      when: web_unknown_or_down | bool
+
+    - name: is failure, with a volume made absent
+      containers.podman.podman_volume:  # EXPECT-FINDING
+        name: web-data
+        state: absent
+      when: running is failure or running.stdout == ''
+
+    - name: rc piped to int, a systemctl restart
+      ansible.builtin.command: systemctl --user restart web.service  # EXPECT-FINDING
+      changed_when: true
+      when: (running.rc | int) != 0 or running.stdout == ''
+
     - name: A recursive rm
       ansible.builtin.shell: rm -rf /srv/web/data  # EXPECT-FINDING
       changed_when: true

@@ -3156,14 +3156,17 @@ block as the copy.
 ### probe-failure-permits
 
 **What it is.** A task that stops, removes or resets live state, whose `when:` (its own or an
-enclosing block's, inline or one item of a list) has a top-level `or` with a failure test on a
-probe: `r.rc != 0`, `r.rc > 0`, `r is failed`, `r.failed`, `r is not succeeded` or
-`not r is succeeded`, where `r` is registered in the same file by a task with
-`failed_when: false` or `ignore_errors: true`. Live state: a command or shell running a stop,
-kill, rm, migrate, reset, prune or down of podman or docker (compose included), a stop, kill or
-disable of systemctl, or a recursive `rm`; a `systemd`/`service` task stopping or restarting a
-unit; a container or pod module making one absent or stopped; a `file` task making a path
-absent. Run by `qa-ansible.bash`; proven against `tests/fixtures/ansible-probe-failure-permits/`.
+enclosing block's, inline or one item of a list) lets a failed probe through: a top-level `or`
+with a failure test on the probe (`r.rc != 0`, `r.rc > 0`, `r.rc >= 1`, the same with
+`r.rc | int`, `r is failed`/`failure`, `r.failed`, `r is not succeeded`/`success`,
+`not r is succeeded`/`success`), or a fact a `set_fact` derived from such an `or`, needed true.
+`r` is a probe: registered by a task with `failed_when: false` or `ignore_errors: true`, in the
+same file or, for a register the file never sets, in any file the scan reads. Live state: a
+command or shell running a stop, kill, restart, rm, migrate, reset, prune or down of podman or
+docker (compose included), a stop, kill, restart or disable of systemctl, or a recursive `rm`; a
+`systemd`/`service` task stopping or restarting a unit; a container, pod or compose module
+making one absent, stopped or restarted; a volume module or a `file` task making one absent. Run
+by `qa-ansible.bash`; proven against `tests/fixtures/ansible-probe-failure-permits/`.
 
 **Why it exists.** A probe that failed did not answer: the play does not know the state. An
 `or` that puts its failure beside "found nothing" reads that non-answer as the safe one, so the
