@@ -303,6 +303,15 @@ func TestProbeFailurePermitsJudgesWhatTheGatedTaskDoes(t *testing.T) {
 		{"echo \"podman stop web\"", false},
 		{"cat > /etc/web-stop.sh <<'EOF'\npodman stop web\nEOF", false},
 		{"kill -TERM {{ web_pid }}", true},
+		{"podman ps -q | xargs podman stop", true},
+		{"pgrep web | xargs -r pkill", true},
+		{"find /run/web -name '*.pid' -exec podman stop {} \\;", true},
+		{"find /tmp/web -name '*.log' -exec rm {} \\;", false},
+		{"pkexec reboot", true},
+		{"runuser -u web -- podman stop web", true},
+		{"flatpak-spawn --host podman stop web", true},
+		{"rm -rf {{ tmp_dir.path }}/{{ item }}", false},
+		{"rm -rf /tmp/web-{1..3}", true},
 		{"bash /usr/local/bin/web-check", false},
 	} {
 		if got := stopsLiveScript(tc.text); got != tc.want {
