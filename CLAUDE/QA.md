@@ -3560,7 +3560,10 @@ of one machine (the host, or the image) fails: the one earlier on a login user's
 the other (issue #632, `/usr/local/bin` before `/usr/local/sbin`); keep one. It prints `COVERAGE: n of m`. A new
 command on PATH takes its row in the same commit. `qa-changed` runs it whole (the
 `command-class` check) for a change to a play or task file, the ccy image's Dockerfile, a
-runtime column's linker, the table or npm list, or the gate's own files.
+runtime column's linker, the table or npm list, or the gate's own files. That check also fails,
+before it runs the gate, when a runtime linker of the table is one no `command-class` row of
+`scripts/qa-routing.tsv` covers (issue #616): the table could change with the linker unjudged,
+so the new row is refused until the routing names the linker.
 
 **Why it exists.** Machine-only commands crowded a person's tab completion, and nothing
 recorded who calls what, so a rename or removal could break a caller nobody knew about.

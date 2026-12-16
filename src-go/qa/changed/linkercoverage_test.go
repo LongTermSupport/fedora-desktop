@@ -34,21 +34,21 @@ func realSession(t *testing.T) *session {
 func TestALinkerNoRoutingRowCoversIsNamedByTheCommandClassCheck(t *testing.T) {
 	s := realSession(t)
 	rows := []commandclass.Row{
-		{Path: "/usr/local/bin/a", Runtime: "scripts/never-routed-to-command-class.bash"},
-		{Path: "/usr/local/bin/b", Runtime: "scripts/never-routed-to-command-class.bash"},
+		{Path: "/usr/local/bin/a", Runtime: "scripts/qa-docs.bash"},
+		{Path: "/usr/local/bin/b", Runtime: "scripts/qa-docs.bash"},
 	}
 	got, err := s.uncoveredLinkers(context.Background(), rows)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0] != "scripts/never-routed-to-command-class.bash" {
+	if len(got) != 1 || got[0] != "scripts/qa-docs.bash" {
 		t.Fatalf("uncovered linkers %v, want the one linker once", got)
 	}
 }
 
 func TestACoveredLinkerIsNotNamed(t *testing.T) {
 	s := realSession(t)
-	rows := []commandclass.Row{{Path: "/usr/local/bin/a", Runtime: "playbooks/play-a.yml"}, {Path: "/usr/local/bin/b"}}
+	rows := []commandclass.Row{{Path: "/usr/local/bin/a", Runtime: "playbooks/playbook-main.yml"}, {Path: "/usr/local/bin/b"}}
 	got, err := s.uncoveredLinkers(context.Background(), rows)
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func TestFindingUncoveredLinkersLeavesThePlanAsItWas(t *testing.T) {
 	s := realSession(t)
 	s.plan.goPackages = []string{"qa/changed"}
 	before := s.plan
-	if _, err := s.uncoveredLinkers(context.Background(), []commandclass.Row{{Path: "/usr/local/bin/a", Runtime: "scripts/never-routed.bash"}}); err != nil {
+	if _, err := s.uncoveredLinkers(context.Background(), []commandclass.Row{{Path: "/usr/local/bin/a", Runtime: "scripts/qa-docs.bash"}}); err != nil {
 		t.Fatal(err)
 	}
 	if s.plan != before || len(s.plan.goPackages) != 1 {
@@ -78,11 +78,11 @@ func TestTheCommandClassCheckFailsOnAnUncoveredLinker(t *testing.T) {
 	s := realSession(t)
 	run := &scriptedRunner{replies: map[string]proc.Result{}}
 	s.env.Runner = run
-	res, err := runCommandClassOver(context.Background(), s, []commandclass.Row{{Path: "/usr/local/bin/a", Runtime: "scripts/never-routed.bash"}})
+	res, err := runCommandClassOver(context.Background(), s, []commandclass.Row{{Path: "/usr/local/bin/a", Runtime: "scripts/qa-docs.bash"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.code == 0 || !strings.Contains(res.output, "scripts/never-routed.bash") || !strings.Contains(res.output, "scripts/qa-routing.tsv") || len(run.calls) != 0 {
+	if res.code == 0 || !strings.Contains(res.output, "scripts/qa-docs.bash") || !strings.Contains(res.output, "scripts/qa-routing.tsv") || len(run.calls) != 0 {
 		t.Fatalf("code %d, output %q, calls %v", res.code, res.output, run.argv())
 	}
 	res, err = runCommandClassOver(context.Background(), s, nil)
