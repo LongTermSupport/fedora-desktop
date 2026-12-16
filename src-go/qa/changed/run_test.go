@@ -599,7 +599,7 @@ func TestUncoveredFilesWarnWithoutChangingTheStatus(t *testing.T) {
 		t.Fatalf("exit %d", code)
 	}
 	out := w.out.String()
-	if !strings.Contains(out, "⚠ 1 changed file(s) not covered by qa-changed — qa-all.bash is the only check\n") || !strings.Contains(out, "✓ qa-changed passed: 1 changed file(s).") {
+	if !strings.Contains(out, "⚠ no check validates the content of 1 changed file(s) — qa-all.bash is the only check of it\n") || strings.Contains(out, "not covered by qa-changed") || !strings.Contains(out, "✓ qa-changed passed: 1 changed file(s).") {
 		t.Fatalf("stdout:\n%s", out)
 	}
 }
