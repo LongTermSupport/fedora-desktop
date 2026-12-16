@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+	"mvdan.cc/sh/v3/syntax"
 )
 
 // The probe-failure-permits rule (CLAUDE/QA.md, "probe-failure-permits"; issue #640). A probe
@@ -22,22 +23,559 @@ import (
 // The rule reports a task, in a play's pre_tasks, tasks and post_tasks (blocks, rescues and
 // always opened) or in a task list outside a play, that stops, removes or resets live state,
 // whose own when: or an enclosing block's has, in a top-level or of one of its conditions, a
-// failure test (rc != 0, rc > 0, is failed, .failed, is not succeeded, not ... is succeeded)
-// on a register that a task of the same file probes with failed_when: false or ignore_errors.
-// Live state: a command or shell running a stop, kill, rm, migrate, reset, prune or down of
-// podman or docker, a stop, kill or disable of systemctl, or a recursive rm; a systemd or
-// service task stopping or restarting a unit; a container module making a container absent or
-// stopped; a file task making a path absent. Not reported: a failure test alone or in an and
-// (a reaction to a known failure, not a failure read as "nothing found"); a gated task that
+// failure test (failureTestPattern) on a register that a task of the same file probes with
+// failed_when: false or ignore_errors, or that only another file registers and probes. Live
+// state: a command or shell that stopsLiveCommand matches; a module whose state stopModules
+// lists, a unit masked, or a reboot. Not reported: a failure test alone or in an and (a
+// reaction to a known failure, not a failure read as "nothing found"); a gated task that
 // installs, starts or reports; a package removal (reinstallable, no live state).
 
 // ruleProbeFailurePermits is the rule ID, printed with every finding and the anchor of its section.
 const ruleProbeFailurePermits = "probe-failure-permits"
 
-// stopsLiveCommand is a command line that stops, removes or resets running work or data.
-var stopsLiveCommand = regexp.MustCompile(`\b(?:podman|docker)(?:\s+compose)?\s+(?:system\s+(?:migrate|reset|prune)|` +
-	`(?:container\s+|pod\s+|volume\s+)?(?:stop|kill|restart|rm|rmi|prune|down))\b|` +
-	`\bsystemctl\s+(?:--user\s+)?(?:stop|kill|restart|disable)\b|\brm\s+-[a-zA-Z]*[rR]`)
+// stopsLiveCommand is a simple command, its words joined from the command word on, that stops,
+// removes or resets running work or data by a tool's own verb: a container engine's stop, kill,
+// removal, prune or reset of any object; a signal to a process (not kill -0, which only asks); a
+// systemctl verb that stops, masks or reboots, flags allowed before it; a libvirt domain or LXC
+// container stopped or deleted; a distrobox or toolbox container removed or stopped. It is
+// anchored at the command word, so the verb in an argument (echo "podman stop x") is not one.
+var stopsLiveCommand = regexp.MustCompile(
+	`^(?:(?:podman|docker|nerdctl)(?:\s+compose)?|(?:podman|docker)-compose)\s+(?:system\s+(?:migrate|reset|prune)|` +
+		`(?:(?:container|pod|volume|image|network|machine|secret)\s+)?(?:stop|kill|restart|rm|rmi|prune|down|reset))\b|` +
+		`^(?:pkill|killall)\b|^kill\s+(?:-s\s+\S+\s+|-[1-9A-Za-z]\S*\s+)*[0-9$%"'{]|` +
+		`^systemctl\s+(?:-\S+\s+)*(?:stop|kill|restart|try-restart|reload-or-restart|disable|mask|isolate|` +
+		`reboot|poweroff|halt|kexec)\b|` +
+		`^virsh\s+(?:destroy|undefine|shutdown|reboot|reset)\b|^lxc\s+(?:stop|delete|restart)\b|` +
+		`^lxc-(?:stop|destroy)\b|^(?:distrobox|toolbox)\s+(?:-\S+\s+)*(?:rm|stop|kill)\b`)
+
+// stopsLiveScript is whether a command or shell task's text stops, removes or resets live
+// state: a simple command anywhere in the script parsed as bash (in a list, pipeline, block,
+// loop, condition or substitution, or a script handed to a shell, su, a trap, eval, ssh, watch,
+// or on a shell's stdin), whose words from the command word on hold a tool verb
+// stopsLiveCommand names, or whose command word halts the machine or removes a path that is not
+// the play's own temporary file. A script bash cannot parse is judged live: what it runs cannot
+// be known, so only the gate side decides.
+func stopsLiveScript(text string) bool {
+	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(jinjaAsWords(text)), "")
+	if err != nil {
+		return true
+	}
+	live := false
+	syntax.Walk(file, func(node syntax.Node) bool {
+		if stmt, ok := node.(*syntax.Stmt); ok && !live {
+			live = statementStopsLive(stmt)
+		}
+		return !live
+	})
+	return live
+}
+
+// jinjaOpen is the start of a Jinja expression, statement or comment.
+var jinjaOpen = regexp.MustCompile(`\{[{%#]`)
+
+// jinjaClose is the end of each kind of Jinja tag, by its second character.
+var jinjaClose = map[byte]string{'{': "}}", '%': "%}", '#': "#}"}
+
+// jinjaAsWords makes each Jinja tag something bash parses, every line kept where it was. A tag
+// ends at its close outside a quoted string, so {{ '{{' }} is one tag.
+func jinjaAsWords(text string) string {
+	var b strings.Builder
+	for {
+		at := jinjaOpen.FindStringIndex(text)
+		if at == nil {
+			b.WriteString(text)
+			return b.String()
+		}
+		end := tagEnd(text[at[1]:], jinjaClose[text[at[0]+1]])
+		if end < 0 {
+			b.WriteString(text)
+			return b.String()
+		}
+		b.WriteString(text[:at[0]])
+		b.WriteString(jinjaWord(text[at[0] : at[1]+end]))
+		text = text[at[1]+end:]
+	}
+}
+
+// tagEnd is the index just past the first close outside a quoted string, or -1.
+func tagEnd(s, closing string) int {
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case strings.HasPrefix(s[i:], closing):
+			return i + len(closing)
+		}
+	}
+	return -1
+}
+
+// jinjaWord is what one Jinja tag becomes for bash: an expression a word (/tmp/J when it names a
+// tmp… value, so a temporary path stays temporary, else {J}, which is no temporary path), a
+// statement or comment a space, so a tag inside a command leaves the command whole.
+func jinjaWord(tag string) string {
+	lines := strings.Repeat("\n", strings.Count(tag, "\n"))
+	if !strings.HasPrefix(tag, "{{") {
+		return " " + lines
+	}
+	name := strings.ToLower(strings.TrimSpace(strings.Trim(tag, "{}")))
+	if strings.HasPrefix(name, "tmp") || strings.HasPrefix(name, "_tmp") {
+		return "/tmp/J" + lines
+	}
+	return "{J}" + lines
+}
+
+// statementStopsLive is whether one statement's simple command stops live state: a tool verb in
+// its words, a halt or removal by its command word, or a script it reads on stdin.
+func statementStopsLive(stmt *syntax.Stmt) bool {
+	call, ok := stmt.Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Args) == 0 {
+		return false
+	}
+	words := make([]string, 0, len(call.Args))
+	for _, w := range call.Args {
+		words = append(words, wordText(w))
+	}
+	cmd := commandWords(words)
+	if len(cmd) == 0 {
+		return false
+	}
+	if stopsLiveCommand.MatchString(strings.Join(cmd, " ")) || simpleCommandStopsLive(cmd) {
+		return true
+	}
+	return stdinScriptStopsLive(stmt, cmd)
+}
+
+// stdinScriptStopsLive is whether a command that reads a script on stdin runs one that stops
+// live state: a shell with no -c and no script file, or ssh with no remote command or a remote
+// shell reading stdin. A heredoc or here-string is judged as the script; a shell fed by a pipe
+// or anything else reads a script the rule cannot see, so it is live.
+func stdinScriptStopsLive(stmt *syntax.Stmt, cmd []string) bool {
+	switch {
+	case shells[cmd[0]] && readsStdin(cmd[1:]):
+		if script, ok := stdinScript(stmt); ok {
+			return stopsLiveScript(script)
+		}
+		return true
+	case cmd[0] == "ssh":
+		remote := runner{valueOptions: sshValueOptions, positionals: 1}.skip(cmd[1:])
+		if len(remote) == 0 || shells[baseName(remote[0])] && readsStdin(remote[1:]) {
+			script, ok := stdinScript(stmt)
+			return ok && stopsLiveScript(script)
+		}
+	}
+	return false
+}
+
+// stdinScript is the text a statement's heredoc or here-string gives its stdin.
+func stdinScript(stmt *syntax.Stmt) (string, bool) {
+	for _, r := range stmt.Redirs {
+		switch {
+		case r.Hdoc != nil:
+			return wordText(r.Hdoc), true
+		case r.Op == syntax.WordHdoc && r.Word != nil:
+			return wordText(r.Word), true
+		}
+	}
+	return "", false
+}
+
+// readsStdin is whether a shell's arguments leave it reading its script from stdin: no -c and
+// no script file.
+func readsStdin(args []string) bool {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-o" || a == "+o":
+			i++
+		case strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "c"):
+			return false
+		case !strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "+"):
+			return false
+		}
+	}
+	return true
+}
+
+// wordText is a word as the command receives it, as far as the rule needs: quotes removed, a
+// parameter as $name, and a substitution or other expansion as $( ), which is no temporary path.
+func wordText(w *syntax.Word) string {
+	var b strings.Builder
+	writeParts(&b, w.Parts)
+	return b.String()
+}
+
+func writeParts(b *strings.Builder, parts []syntax.WordPart) {
+	for _, part := range parts {
+		switch p := part.(type) {
+		case *syntax.Lit:
+			b.WriteString(unescape(p.Value))
+		case *syntax.SglQuoted:
+			b.WriteString(p.Value)
+		case *syntax.DblQuoted:
+			writeParts(b, p.Parts)
+		case *syntax.ParamExp:
+			b.WriteString(paramText(p))
+		default:
+			b.WriteString("$( )")
+		}
+	}
+}
+
+// paramText is a parameter expansion as the rule reads it: $name when it is the bare variable, or
+// a default (${tmp:-/tmp}) that is itself a temporary path; any other modifier changes the path
+// (${tmp%/*} is its parent, ${tmp:-/} is / when unset), so it is $( ), no temporary path.
+func paramText(p *syntax.ParamExp) string {
+	plain := p.Slice == nil && p.Repl == nil && p.Index == nil && !p.Length && !p.Excl && !p.Width
+	if plain && p.Exp == nil {
+		return "$" + p.Param.Value
+	}
+	isDefault := p.Exp != nil && (p.Exp.Op == syntax.DefaultUnset || p.Exp.Op == syntax.DefaultUnsetOrNull)
+	if plain && isDefault && p.Exp.Word != nil && isTempPath(wordText(p.Exp.Word)+"/") {
+		return "$" + p.Param.Value
+	}
+	return "$( )"
+}
+
+// unescape is an unquoted literal with its backslashes applied.
+func unescape(s string) string {
+	if !strings.Contains(s, `\`) {
+		return s
+	}
+	var b strings.Builder
+	escaped := false
+	for _, r := range s {
+		if r == '\\' && !escaped {
+			escaped = true
+			continue
+		}
+		escaped = false
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// shellKeywords is each word before a command word that only opens a shell construct.
+var shellKeywords = map[string]bool{
+	"then": true, "do": true, "else": true, "if": true, "elif": true, "while": true, "until": true,
+	"!": true, "{": true,
+}
+
+// runner is a command that runs the command after it: its options that take the next word as a
+// value, and how many words it takes before the command.
+type runner struct {
+	valueOptions map[string]bool
+	positionals  int
+}
+
+// runners is each command that hands on to the command after it.
+var runners = map[string]runner{
+	"sudo":    {valueOptions: setOf("-u", "-g", "-p", "-C", "-D", "-U", "-r", "-t", "-h")},
+	"doas":    {valueOptions: setOf("-u", "-C")},
+	"env":     {valueOptions: setOf("-u", "-C", "-S")},
+	"nice":    {valueOptions: setOf("-n")},
+	"ionice":  {valueOptions: setOf("-c", "-n", "-p", "-P", "-u")},
+	"timeout": {valueOptions: setOf("-s", "-k"), positionals: 1},
+	"flock":   {valueOptions: setOf("-w", "-E"), positionals: 1},
+	"stdbuf":  {valueOptions: setOf("-i", "-o", "-e")},
+	"setsid":  {},
+	"nohup":   {},
+	"exec":    {valueOptions: setOf("-a")},
+	"command": {},
+	"builtin": {},
+	"time":    {},
+	"taskset": {positionals: 1},
+	"chrt":    {positionals: 1},
+	"nsenter": {valueOptions: setOf("-t", "--target", "-S", "--setuid", "-G", "--setgid")},
+	"systemd-run": {valueOptions: setOf("-u", "--unit", "-p", "--property", "-E", "--setenv", "-M", "--machine",
+		"--uid", "--gid", "--slice", "--description", "-H", "--host", "--working-directory")},
+	"pkexec":        {valueOptions: setOf("--user")},
+	"runuser":       {valueOptions: setOf("-u", "--user", "-g", "--group", "-G", "--supp-group")},
+	"flatpak-spawn": {valueOptions: setOf("--directory", "--env", "--forward-fd")},
+}
+
+// assignment is a word that assigns a shell variable before a command.
+var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
+
+func setOf(words ...string) map[string]bool {
+	set := make(map[string]bool, len(words))
+	for _, w := range words {
+		set[w] = true
+	}
+	return set
+}
+
+// skip is the words after this runner's options and positional words.
+func (r runner) skip(words []string) []string {
+	for len(words) > 0 && strings.HasPrefix(words[0], "-") && words[0] != "-" {
+		if words[0] == "--" {
+			words = words[1:]
+			break
+		}
+		if r.takesValue(words[0]) && len(words) > 1 {
+			words = words[1:]
+		}
+		words = words[1:]
+	}
+	for n := r.positionals; n > 0 && len(words) > 0; n-- {
+		words = words[1:]
+	}
+	return words
+}
+
+// takesValue is whether an option word takes the next word as its value: a value option, or a
+// group of short flags (-nu) whose last letter is one.
+func (r runner) takesValue(option string) bool {
+	if r.valueOptions[option] {
+		return true
+	}
+	short := !strings.HasPrefix(option, "--") && len(option) > 2
+	return short && r.valueOptions["-"+option[len(option)-1:]]
+}
+
+// commandWords is a simple command's words from its command word on, the command word by its
+// base name: leading assignments, shell keywords and runners (with their options) dropped. A
+// command -v or -V only asks where a command is, so it runs nothing; a flock -c runs a script.
+func commandWords(words []string) []string {
+	for len(words) > 0 {
+		raw := words[0]
+		name := baseName(raw)
+		r, isRunner := runners[name]
+		switch {
+		case assignment.MatchString(raw), shellKeywords[name]:
+			words = words[1:]
+		case name == "command" && len(words) > 1 && (words[1] == "-v" || words[1] == "-V"):
+			return nil
+		case name == "runuser" && !runuserNamesCommand(words[1:]):
+			return append([]string{"su"}, words[1:]...)
+		case isRunner:
+			words = r.skip(words[1:])
+			if name == "flock" && len(words) > 1 && (words[0] == "-c" || words[0] == "--command") {
+				return []string{"sh", "-c", words[1]}
+			}
+		default:
+			return append([]string{name}, words[1:]...)
+		}
+	}
+	return words
+}
+
+// runuserNamesCommand is whether runuser's arguments name its user with -u or --user, the form
+// that runs the words after it as a command; without either, runuser takes su's arguments (a
+// user, then -c and a script).
+func runuserNamesCommand(args []string) bool {
+	for _, a := range args {
+		if a == "-u" || a == "--user" || strings.HasPrefix(a, "--user=") {
+			return true
+		}
+	}
+	return false
+}
+
+// baseName is a command word without its directory.
+func baseName(word string) string {
+	return word[strings.LastIndex(word, "/")+1:]
+}
+
+// watchValueOptions is each watch option whose value is the next word.
+var watchValueOptions = setOf("-n", "--interval", "-d", "--differences", "-q", "--equexit")
+
+// suScript is whether su's arguments run, through -c or --command, a script that stops live
+// state.
+func suScript(args []string) bool {
+	for i, a := range args {
+		if (a == "-c" || a == "--command") && i+1 < len(args) {
+			return stopsLiveScript(args[i+1])
+		}
+	}
+	return false
+}
+
+// shells is each shell whose -c option takes a script.
+var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true}
+
+// shellScript is whether a shell's arguments run, through -c (alone or among other single-letter
+// options), a script that stops live state.
+func shellScript(args []string) bool {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-o" || a == "+o":
+			i++
+		case strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "c"):
+			return i+1 < len(args) && stopsLiveScript(args[i+1])
+		case !strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "+"):
+			return false
+		}
+	}
+	return false
+}
+
+// sshValueOptions is each ssh option whose value is the next word.
+var sshValueOptions = setOf("-b", "-c", "-D", "-E", "-e", "-F", "-I", "-i", "-J", "-L", "-l", "-m",
+	"-O", "-o", "-p", "-Q", "-R", "-S", "-W", "-w")
+
+// remoteScript is whether ssh's arguments run, on the remote machine, a command that stops live
+// state: the words after the options and the destination.
+func remoteScript(args []string) bool {
+	args = runner{valueOptions: sshValueOptions, positionals: 1}.skip(args)
+	return len(args) > 0 && stopsLiveScript(strings.Join(args, " "))
+}
+
+// haltCommands is each command word that reboots, shuts down or halts the machine.
+var haltCommands = map[string]bool{"reboot": true, "shutdown": true, "poweroff": true, "halt": true}
+
+// xargsValueOptions is each xargs option whose value is the next word.
+var xargsValueOptions = map[string]bool{"-n": true, "-I": true, "-P": true, "-d": true, "-L": true, "-s": true, "-E": true, "-a": true}
+
+// commandStopsLive is whether one simple command, from its command word on, stops live state: a
+// tool verb stopsLiveCommand names, or what simpleCommandStopsLive judges.
+func commandStopsLive(cmd []string) bool {
+	return stopsLiveCommand.MatchString(strings.Join(cmd, " ")) || simpleCommandStopsLive(cmd)
+}
+
+// simpleCommandStopsLive is whether one simple command, from its command word on, halts the
+// machine or removes a path that is not temporary.
+func simpleCommandStopsLive(words []string) bool {
+	if len(words) == 0 {
+		return false
+	}
+	switch words[0] {
+	case "rm":
+		return anyLivePath(operands(words[1:]))
+	case "find":
+		return findRemovesLive(words[1:])
+	case "xargs":
+		rest := words[1:]
+		for len(rest) > 0 && strings.HasPrefix(rest[0], "-") {
+			if xargsValueOptions[rest[0]] && len(rest) > 1 {
+				rest = rest[1:]
+			}
+			rest = rest[1:]
+		}
+		cmd := commandWords(rest)
+		return len(cmd) > 0 && cmd[0] == "rm" || commandStopsLive(cmd)
+	case "trap":
+		return len(words) > 1 && stopsLiveScript(words[1])
+	case "eval":
+		return stopsLiveScript(strings.Join(words[1:], " "))
+	case "ssh":
+		return remoteScript(words[1:])
+	case "su":
+		return suScript(words[1:])
+	case "watch":
+		rest := runner{valueOptions: watchValueOptions}.skip(words[1:])
+		return len(rest) > 0 && stopsLiveScript(strings.Join(rest, " "))
+	}
+	if shells[words[0]] {
+		return shellScript(words[1:])
+	}
+	return haltCommands[words[0]]
+}
+
+// execCommand is the command a find -exec runs: its words up to the ; or + that ends it.
+func execCommand(args []string) []string {
+	for i, a := range args {
+		if a == ";" || a == "+" {
+			return args[:i]
+		}
+	}
+	return args
+}
+
+// operands is the words of a command that are not options.
+func operands(args []string) []string {
+	var out []string
+	optionsEnded := false
+	for _, a := range args {
+		switch {
+		case !optionsEnded && a == "--":
+			optionsEnded = true
+		case optionsEnded || !strings.HasPrefix(a, "-"):
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// findRemovesLive is whether a find deletes what it finds (-delete, or -exec rm) under a path
+// that is not temporary; a find with no path searches the working directory. Its leading
+// options (-H, -L, -P, -D with its value, -O<level>) come before the paths.
+func findRemovesLive(args []string) bool {
+	args = skipFindOptions(args)
+	var paths []string
+	for len(args) > 0 && !strings.HasPrefix(args[0], "-") && args[0] != "!" && args[0] != "\\(" {
+		paths = append(paths, args[0])
+		args = args[1:]
+	}
+	removes := false
+	for i, a := range args {
+		execs := (a == "-exec" || a == "-execdir" || a == "-ok") && i+1 < len(args)
+		if a == "-delete" || execs && baseName(args[i+1]) == "rm" {
+			removes = true
+		} else if execs && commandStopsLive(commandWords(execCommand(args[i+1:]))) {
+			return true
+		}
+	}
+	if !removes {
+		return false
+	}
+	return len(paths) == 0 || anyLivePath(paths)
+}
+
+// skipFindOptions is find's arguments after its leading options, which come before the paths.
+func skipFindOptions(args []string) []string {
+	for len(args) > 0 {
+		switch a := args[0]; {
+		case a == "-D" && len(args) > 1:
+			args = args[2:]
+		case a == "-H" || a == "-L" || a == "-P" || strings.HasPrefix(a, "-O"):
+			args = args[1:]
+		default:
+			return args
+		}
+	}
+	return args
+}
+
+// tempPrefixes is each way a play names its own temporary file, lower-cased: under /tmp or
+// /var/tmp (a Jinja expression named tmp… reaches here as /tmp/J, from jinjaAsWords), or through
+// a variable whose name starts with tmp.
+var tempPrefixes = []string{"/tmp/", "/var/tmp/", "$tmp", "$_tmp"}
+
+// anyLivePath is whether one of the paths is not temporary; no path removes nothing.
+func anyLivePath(paths []string) bool {
+	for _, p := range paths {
+		if !isTempPath(p) {
+			return true
+		}
+	}
+	return false
+}
+
+// braceList is a bash brace expansion, a list or a range, which makes one word several paths.
+var braceList = regexp.MustCompile(`\{[^{}]*(?:,|\.\.)[^{}]*\}`)
+
+// isTempPath is whether a path (a Jinja expression's spaces dropped) names a temporary file:
+// under a temporary prefix, never climbing out of it through a .. segment, and not a brace list.
+func isTempPath(p string) bool {
+	p = strings.ToLower(strings.ReplaceAll(strings.Trim(p, `"'`), " ", ""))
+	if p == ".." || strings.HasPrefix(p, "../") || strings.HasSuffix(p, "/..") || strings.Contains(p, "/../") ||
+		braceList.MatchString(p) {
+		return false
+	}
+	for _, prefix := range tempPrefixes {
+		if strings.HasPrefix(p, prefix) {
+			return true
+		}
+	}
+	return false
+}
 
 // stopModules is each module whose state can stop or remove live work, with those states.
 var stopModules = map[string]map[string]bool{
@@ -49,15 +587,36 @@ var stopModules = map[string]map[string]bool{
 	"podman_pod":        {"absent": true, "stopped": true, "killed": true},
 	"podman_volume":     {"absent": true},
 	"docker_volume":     {"absent": true},
+	"podman_image":      {"absent": true},
+	"docker_image":      {"absent": true},
+	"podman_network":    {"absent": true},
+	"docker_network":    {"absent": true},
+	"podman_play":       {"absent": true},
 	"docker_compose_v2": {"absent": true, "stopped": true, "restarted": true},
+	"lxc_container":     {"absent": true, "stopped": true, "restarted": true, "frozen": true},
+	"virt":              {"destroyed": true, "shutdown": true, "paused": true},
 	"file":              {"absent": true},
 }
 
-// failureTestPattern is a failure test on one register, %[1]s being its quoted name: rc
-// compared above zero (rc | int as well), or the failed/failure and succeeded/success tests.
-const failureTestPattern = `^(?:\(?%[1]s%[2]s(?:\s*\|\s*int)?\)?\s*(?:!=\s*0|>\s*0|>=\s*1)|` +
-	`%[1]s\s+is\s+(?:failed|failure)|%[1]s\.failed|%[1]s\s+is\s+not\s+(?:succeeded|success)|` +
-	`not\s+%[1]s\s+is\s+(?:succeeded|success))$`
+// alwaysStops is each module that stops live work whatever its arguments.
+var alwaysStops = map[string]bool{"reboot": true}
+
+// masksUnit is the modules whose masked: true stops a unit from running.
+var masksUnit = map[string]bool{"systemd": true, "systemd_service": true}
+
+// rcFilters is the filters a failure test may pipe a value through without changing what it
+// tests: int, bool, and default (d) with any fallback.
+const rcFilters = `(?:\s*\|\s*(?:int|bool|default\([^()]*\)|d\([^()]*\)))*`
+
+// failureTestPattern is a failure test on one register, %[1]s being its quoted name and %[2]s
+// the rc reference: rc compared above zero or equal to a non-zero code, on either side, rc not
+// in [0], a negated rc == 0, or the failed/failure and succeeded/success/successful tests.
+const failureTestPattern = `^(?:\(?%[1]s%[2]s` + rcFilters + `\)?\s*` +
+	`(?:!=\s*0|>\s*0|>=\s*1|==\s*[1-9][0-9]*|not\s+in\s+\[\s*0\s*\])|` +
+	`(?:0\s*(?:!=|<)|1\s*<=|[1-9][0-9]*\s*==)\s*\(?%[1]s%[2]s` + rcFilters + `\)?|` +
+	`not\s+\(?\s*%[1]s%[2]s` + rcFilters + `\s*==\s*0\s*\)?|` +
+	`%[1]s\s+is\s+(?:failed|failure)|\(?%[1]s\.failed` + rcFilters + `\)?(?:\s*==\s*(?:true|True))?|` +
+	`%[1]s\s+is\s+not\s+(?:succeeded|success|successful)|not\s+%[1]s\s+is\s+(?:succeeded|success|successful))$`
 
 // probeFailurePermits returns the rule's findings of one YAML file, "<rel>:<line>: <rule>:
 // <why>", in document order. elsewhere is the registers other files probe, used for a register
@@ -79,9 +638,24 @@ func probeFailurePermits(rel string, data []byte, elsewhere map[string]bool) []s
 			return append(findings, rel+":"+line+": cannot be parsed as YAML, so its when: conditions cannot be judged: "+err.Error())
 		}
 		for _, top := range doc.Content {
-			findings = append(findings, probeFailureFindings(rel, runTasks(top), elsewhere)...)
+			findings = append(findings, probeFailureFindings(rel, ruleTasks(top), elsewhere)...)
 		}
 	}
+}
+
+// ruleTasks is every task the rule judges in one YAML document: runTasks's, and each play's
+// handlers, which run on notify and carry the same hazard when a failed probe gates them.
+func ruleTasks(top *yaml.Node) []uxTask {
+	tasks := runTasks(top)
+	if top.Kind != yaml.SequenceNode {
+		return tasks
+	}
+	for _, item := range top.Content {
+		if item.Kind == yaml.MappingNode && mappingValue(item, "hosts") != nil {
+			flattenUnder(mappingValue(item, keyHandlers), item, false, &tasks)
+		}
+	}
+	return tasks
 }
 
 // fileProbeRegisters is the registers the tasks of one YAML file probe; a file that does not
@@ -95,7 +669,7 @@ func fileProbeRegisters(data []byte) map[string]bool {
 			return probes
 		}
 		for _, top := range doc.Content {
-			for reg := range probeRegisters(runTasks(top)) {
+			for reg := range probeRegisters(ruleTasks(top)) {
 				probes[reg] = true
 			}
 		}
@@ -236,25 +810,51 @@ func factGate(c *yaml.Node, facts map[string]string) string {
 // as true or false.
 var factTerm = regexp.MustCompile(`^\(?([A-Za-z_][A-Za-z0-9_]*)(?:\s*\|\s*(?:bool|default\([^()]*\)|d\([^()]*\)))*\)?$`)
 
+// argvWords is a command task's argv list, which Ansible runs as given with no shell, or nil.
+func argvWords(t uxTask) []string {
+	for _, v := range []*yaml.Node{t.moduleValue(), mappingValue(t.node, "args")} {
+		if v == nil || v.Kind != yaml.MappingNode {
+			continue
+		}
+		if argv := mappingValue(v, "argv"); argv != nil && argv.Kind == yaml.SequenceNode {
+			words := make([]string, 0, len(argv.Content))
+			for _, w := range argv.Content {
+				words = append(words, w.Value)
+			}
+			return words
+		}
+	}
+	return nil
+}
+
 // stopsLive is whether a task stops, removes or resets live state.
 func stopsLive(t uxTask) bool {
 	if t.module == "" || t.moduleKey == nil {
 		return false
 	}
 	if t.module == modCommand || t.module == modShell {
+		if words := argvWords(t); words != nil {
+			cmd := commandWords(words)
+			return stopsLiveCommand.MatchString(strings.Join(cmd, " ")) || simpleCommandStopsLive(cmd)
+		}
 		text := commandText(t.moduleValue())
 		if text == "" {
 			if args := mappingValue(t.node, "args"); args != nil {
 				text = commandText(args)
 			}
 		}
-		return stopsLiveCommand.MatchString(text)
+		return stopsLiveScript(text)
 	}
-	states, ok := stopModules[t.module]
-	if !ok {
-		return false
+	if alwaysStops[t.module] {
+		return true
 	}
-	return states[scalarValue(moduleArgs(t.node, t.moduleValue()), "state")]
+	args := moduleArgs(t.node, t.moduleValue())
+	if masksUnit[t.module] {
+		if m := mappingValue(args, "masked"); m != nil && constantTrue(m) {
+			return true
+		}
+	}
+	return stopModules[t.module][scalarValue(args, "state")]
 }
 
 // permittedFailure is the probe register whose failure the task's own when, or an enclosing

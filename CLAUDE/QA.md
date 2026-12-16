@@ -3157,16 +3157,44 @@ block as the copy.
 
 **What it is.** A task that stops, removes or resets live state, whose `when:` (its own or an
 enclosing block's, inline or one item of a list) lets a failed probe through: a top-level `or`
-with a failure test on the probe (`r.rc != 0`, `r.rc > 0`, `r.rc >= 1`, the same with
-`r.rc | int`, `r is failed`/`failure`, `r.failed`, `r is not succeeded`/`success`,
-`not r is succeeded`/`success`), or a fact a `set_fact` derived from such an `or`, needed true.
-`r` is a probe: registered by a task with `failed_when: false` or `ignore_errors: true`, in the
-same file or, for a register the file never sets, in any file the scan reads. Live state: a
-command or shell running a stop, kill, restart, rm, migrate, reset, prune or down of podman or
-docker (compose included), a stop, kill, restart or disable of systemctl, or a recursive `rm`; a
-`systemd`/`service` task stopping or restarting a unit; a container, pod or compose module
-making one absent, stopped or restarted; a volume module or a `file` task making one absent. Run
-by `qa-ansible.bash`; proven against `tests/fixtures/ansible-probe-failure-permits/`.
+with a failure test on the probe, or a fact a `set_fact` derived from such an `or`, needed
+true. A failure test: `r.rc` above zero (`!= 0`, `> 0`, `>= 1`), equal to a non-zero code
+(`== 1`), not in `[0]`, any of these with the zero on the left (`0 != r.rc`), `not r.rc == 0`,
+each with `r.rc` piped through `int`, `bool` or `default(n)`; `r is failed`/`failure`;
+`r.failed` (piped to `bool` or compared with `true` as well); `r is not`, or `not r is`,
+`succeeded`/`success`/`successful`. `r` is a probe: registered by a task with
+`failed_when: false` or `ignore_errors: true`, in the same file or, for a register the file
+never sets, in any file the scan reads. Live state: a command or shell that stops, kills,
+restarts, removes, prunes or resets anything of a container engine (podman, docker, nerdctl,
+their compose; containers, pods, volumes, images, networks, machines, secrets; `system migrate`/`reset`/`prune`); signals a process (`pkill`, `killall`, `kill`, not `kill -0`); stops,
+kills, restarts, disables, masks or isolates a unit with `systemctl`, or reboots or powers off
+through it; destroys, undefines, shuts down or resets a libvirt domain (`virsh`); stops,
+deletes or restarts an LXC container (`lxc`, `lxc-stop`, `lxc-destroy`); removes or stops a
+distrobox or toolbox container; or has, as the command word of any simple command of its
+script, `reboot`, `shutdown`, `poweroff` or `halt`, or an `rm`, a `find -delete`/`-exec rm` or
+an `xargs rm` of a path that is not the play's own temporary file (under `/tmp/` or `/var/tmp/`,
+or a variable or Jinja expression named `tmp…`, with no `..` segment, no brace list or range, and no
+parameter modifier but a default that is itself temporary, as in `${TMPDIR:-/tmp}`). The script
+is parsed as bash (`mvdan.cc/sh`), each Jinja expression made a word and each statement or comment
+tag a space first; an `argv` list is judged as given, with no shell. Every simple command counts,
+wherever it sits (a list, pipeline, block, loop, condition or substitution), and the tool verbs
+above are matched on each simple command from its command word on, so a verb in a comment or a
+quoted argument is not one; the command word is taken by its base name, after assignments, shell
+keywords and runners (`sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`, `flock`, `stdbuf`,
+`setsid`, `nohup`, `exec`, `command`, `builtin`, `time`, `taskset`, `chrt`, `nsenter`,
+`systemd-run`, `pkexec`, `runuser`, `flatpak-spawn`) with their options, grouped short flags
+included (`runuser` without `-u` takes `su`'s arguments and is judged as `su`); the command
+`xargs` or `find -exec` runs is judged as a simple command; a script handed
+to a shell's `-c`, `su -c`, `flock -c`, `trap`, `eval`, `ssh` or `watch` is judged as a script, and so is the heredoc or here-string a shell or `ssh` reads on stdin. A shell reading its
+script from a pipe or anything else the rule cannot see (`curl … | bash`) is live. A script bash
+cannot parse is judged live (none of the 202 scripts given as text in `playbooks/` and `tasks/`,
+handlers included, at the rule's introduction). A script run from a process or command
+substitution (#667), a tool's global options before its verb (#668), and an `argv:` given as
+one Jinja expression (#669) are not yet judged. Handlers are judged as tasks are. A module task: a unit stopped, restarted or masked
+(`systemd`, `systemd_service`, `service`); a container, pod, volume, image, network, kube play,
+compose project or LXC container made absent, stopped, restarted (or killed, or frozen); a
+libvirt domain destroyed, shut down or paused (`virt`); a `file` path made absent; any
+`reboot`. Run by `qa-ansible.bash`; proven against `tests/fixtures/ansible-probe-failure-permits/`.
 
 **Why it exists.** A probe that failed did not answer: the play does not know the state. An
 `or` that puts its failure beside "found nothing" reads that non-answer as the safe one, so the
@@ -3184,6 +3212,16 @@ session on the host (issue #640).
 - A package removal (`pipx`/`dnf` `state: absent`): a reinstallable install, no live state
   (`play-python.yml` removes a QA tool off its pin and installs it again in the next task).
 - A register that is not a probe: its failure already stopped the play.
+- `kill -0`, `systemctl unmask`, `daemon-reload` or `status`, and listings (`podman image ls`,
+  `virsh list`): they ask, or undo a stop, and change nothing that runs. So does
+  `command -v`/`-V`, which only asks where a command is.
+- A heredoc written to a file (`cat > f <<EOF`): it is data until something runs the file.
+- `rmdir`: it removes only an empty directory, which holds no state.
+- An `rm` of the play's own temporary files (`/tmp/…`, `"$tmp/…"`, `{{ tmp_dir.path }}/…`): the
+  play made them for its own run, and nothing that runs depends on them. `git rm`, `dnf rm`, and
+  `rm` as a word inside a quoted string that no shell runs (`printf`, `echo`), are not an `rm`
+  command. The temporary test is a naming convention: a variable named `tmp…` is trusted, and a
+  scratch directory named otherwise (`work="$(mktemp -d)"`) is judged live.
 
 **How to fix a finding.** Fail the play when the probe fails, naming its rc and stderr, and gate
 the task on the probe having succeeded (`r.rc == 0 and ...`). If running the step on an unknown
