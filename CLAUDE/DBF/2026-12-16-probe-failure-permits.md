@@ -53,8 +53,11 @@ Drawn as wide as the hazard. The rule reports a task in a play's tasks (blocks, 
   reset, whatever the object; a process signalled (`pkill`, `killall`, `kill`, not `kill -0`); a
   unit stopped, killed, restarted, disabled, masked or isolated, or the machine rebooted, through
   `systemctl` with any flags before the verb; a libvirt domain destroyed, undefined, shut down or
-  reset; an LXC container stopped or deleted; the machine rebooted or shut down; any `rm`. As
-  modules: a unit stopped, restarted or masked; a container, pod, volume, image, network, kube
+  reset; an LXC container stopped or deleted. Since `4da3e89c4`, judged per simple command of the
+  script by its command word (after `sudo` and its options, `exec`, assignments and shell
+  keywords): `reboot`, `shutdown`, `poweroff` or `halt` on any line; an `rm`, a
+  `find -delete`/`-exec rm` or an `xargs rm` of a path that is not the play's own temporary file
+  (`/tmp/`, `/var/tmp/`, a variable or Jinja expression named `tmp…`). As modules: a unit stopped, restarted or masked; a container, pod, volume, image, network, kube
   play, compose project or LXC container made absent, stopped or restarted; a libvirt domain
   destroyed, shut down or paused; a `file` path made absent; any `reboot`. The full list is the
   rule's section of `CLAUDE/QA.md`;
@@ -72,7 +75,9 @@ Excluded as not carrying the hazard, each confirmed by the search (Scope decisio
 test standing alone or in an `and` (a reaction to a known failure); a gated task that installs,
 starts or reports; a package removal; a register that is not a probe; a command that only asks
 or undoes a stop (`kill -0`, `systemctl unmask`, `daemon-reload`, `status`, listings); `rmdir`,
-which removes only an empty directory.
+which removes only an empty directory; an `rm` of the play's own temporary files, which it made
+for its own run and nothing running depends on; `git rm` and `dnf rm`, and `rm` as a word in a
+quoted string, which are not an `rm` command.
 
 Next wider rules considered:
 
@@ -106,9 +111,14 @@ Next wider rules considered:
 - `7df37345b`, the third widening's cases committed red on their own, after the conformance
   review found the rule narrower than the class sentence (findings 1 and 2):
   `go test -count=1 -run ProbeFailure ./ansible/` fails 39 table rows of `failureTestOn` and
-  `stopsLiveCommand` and the flagged fixture (14 new `EXPECT-FINDING` lines); the clean fixture
+  `stopsLiveCommand` and the flagged fixture (13 new `EXPECT-FINDING` lines); the clean fixture
   stays silent. `464a232f9` widens the rule; the same run passes, and `./scripts/qa-ansible.bash`
   on the live tree stays green (no instance of the wider class exists).
+- `e3685ec6a`, the second review's cases committed red on their own (its findings A and B):
+  the same run fails 12 table rows of `stopsLiveScript` (a reboot on a later line, `sudo -n reboot`, `sudo -u root poweroff`, `find -delete`, and the temporary-file, `git rm`, `dnf rm` and
+  quoted `rm` that must stay silent) and both fixtures (2 new flagged lines; 2 new clean cases
+  that the bare-word `rm` reported). `4da3e89c4` judges `rm` and halting by command word; the run
+  passes and the live sweep stays green.
 
 ## Independent search
 
@@ -144,17 +154,17 @@ as one alternative among others.
 
 Parts of the sentence, and whether the rule detects each:
 
-| Part                                                                | Detected | How shown                                                                                                                                                                                                                                                                                                                          |
-| ------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| stops, removes or resets live state: command/shell forms            | yes      | widened in `464a232f9` (red `7df37345b`); fixture: migrate, shell stop, docker rm, rm -rf and rm -f, podman restart, systemctl restart and mask, image and network rm, pkill, podman-compose down, virsh destroy; `stopsLiveCommand` table (engines, objects, kill forms, systemctl verbs and flags, virsh, lxc, reboot, shutdown) |
-| the same: module forms                                              | yes      | widened in `464a232f9`; fixture: systemd stopped and masked, podman_container, podman_volume, podman_image and podman_network absent, lxc_container stopped, virt destroyed, reboot, file absent                                                                                                                                   |
-| a probe: `failed_when: false`                                       | yes      | fixture probe `running`                                                                                                                                                                                                                                                                                                            |
-| a probe: `ignore_errors`                                            | yes      | fixture probe `dockerps`                                                                                                                                                                                                                                                                                                           |
-| a probe registered in another file                                  | yes      | widened in `dc0634c86`; `TestTheScanFindsAProbeRegisteredInAnotherFile`                                                                                                                                                                                                                                                            |
-| lets it run when the probe failed: the spellings listed under Rule  | yes      | widened in `dc0634c86` and `464a232f9` (red `7df37345b`); `TestProbeFailurePermitsKnowsAFailureTestFromOtherSides`, fixture. Not every spelling: an expression the list does not name is an in-class miss, below                                                                                                                   |
-| as one alternative: inline, folded scalar, list item, Jinja-wrapped | yes      | fixture                                                                                                                                                                                                                                                                                                                            |
-| through an enclosing block's `when:`                                | yes      | fixture block case                                                                                                                                                                                                                                                                                                                 |
-| through a fact derived from the failure                             | yes      | widened in `dc0634c86` and `08c4f0e69`; `TestProbeFailurePermitsFollowsAFactDerivedFromTheFailure`, fixture                                                                                                                                                                                                                        |
+| Part                                                                | Detected | How shown                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| stops, removes or resets live state: command/shell forms            | yes      | widened in `464a232f9` (red `7df37345b`); fixture: migrate, shell stop, docker rm, rm -rf and rm -f, podman restart, systemctl restart and mask, image and network rm, pkill, podman-compose down, virsh destroy; `stopsLiveCommand` table (engines, objects, kill forms, systemctl verbs and flags, virsh, lxc); since `4da3e89c4` (red `e3685ec6a`), `stopsLiveScript` table and fixture for halting on any line and through `sudo` with options, `find -delete`, `-exec rm`, `xargs rm`, and temporary-file `rm` clean |
+| the same: module forms                                              | yes      | widened in `464a232f9`; fixture: systemd stopped and masked, podman_container, podman_volume, podman_image and podman_network absent, lxc_container stopped, virt destroyed, reboot, file absent                                                                                                                                                                                                                                                                                                                          |
+| a probe: `failed_when: false`                                       | yes      | fixture probe `running`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| a probe: `ignore_errors`                                            | yes      | fixture probe `dockerps`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| a probe registered in another file                                  | yes      | widened in `dc0634c86`; `TestTheScanFindsAProbeRegisteredInAnotherFile`                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| lets it run when the probe failed: the spellings listed under Rule  | yes      | widened in `dc0634c86` and `464a232f9` (red `7df37345b`); `TestProbeFailurePermitsKnowsAFailureTestFromOtherSides`, fixture. Not every spelling: an expression the list does not name is an in-class miss, below                                                                                                                                                                                                                                                                                                          |
+| as one alternative: inline, folded scalar, list item, Jinja-wrapped | yes      | fixture                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| through an enclosing block's `when:`                                | yes      | fixture block case                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| through a fact derived from the failure                             | yes      | widened in `dc0634c86` and `08c4f0e69`; `TestProbeFailurePermitsFollowsAFactDerivedFromTheFailure`, fixture                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 Parts the rule does not check, handled as in-class misses:
 
@@ -291,5 +301,20 @@ resolved each:
 | 5   | clause 3.1 record silent on whether a check pins the behaviour                           | report          | The original defect now says none does, and why                                                                               |
 | 6   | this section was Pending; the referral should carry the widths findings 1 and 2 name     | report          | this section; a second referral under Decisions referred to the owner                                                         |
 
-The work changed after this review (`7df37345b`, `464a232f9`), so the reviewer is dispatched again
-on the new final commit; its verdict is recorded below.
+The work changed after this review (`7df37345b`, `464a232f9`), so the reviewer was dispatched
+again on the new final commit.
+
+Second review, of the work up to `cc79e928b`, in
+`CLAUDE/DBF/2026-12-16-probe-failure-permits-review-2.md`: **not yet conforming, narrowly**. It
+reproduced the red run on `7df37345b` and the green on `cc79e928b`, and found every finding of
+the first review resolved. Its own findings, and what resolved each:
+
+| #   | Finding                                                                            | Kind   | Resolved by                                                                                           |
+| --- | ---------------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
+| A   | `\brm\s` wider than the hazard: temporary files, `git rm`, `dnf rm`, `rm` in prose | work   | `e3685ec6a` (red) and `4da3e89c4`: `rm` judged by command word and operand; the exclusion is recorded |
+| B   | a reboot on a later line of a script, and `sudo -n reboot`, missed                 | work   | `e3685ec6a` and `4da3e89c4`: halting judged per simple command, after `sudo` and its options          |
+| C   | Proof said 14 new flagged lines; the diff adds 13                                  | report | Proof now says 13                                                                                     |
+| D   | this section promised a verdict below that was not there                           | report | this record                                                                                           |
+
+The work changed after this review (`e3685ec6a`, `4da3e89c4`), so the reviewer is dispatched a
+third time on the new final commit.
