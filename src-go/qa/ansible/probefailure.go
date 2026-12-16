@@ -33,30 +33,29 @@ import (
 // ruleProbeFailurePermits is the rule ID, printed with every finding and the anchor of its section.
 const ruleProbeFailurePermits = "probe-failure-permits"
 
-// stopsLiveCommand is a command line that stops, removes or resets running work or data, by a
-// tool's own verb: a container engine's stop, kill, removal, prune or reset of any object; a
-// signal to a process (not kill -0, which only asks); a systemctl verb that stops, masks or
-// reboots, flags allowed before it; a libvirt domain or LXC container stopped or deleted; a
-// distrobox or toolbox container removed or stopped.
+// stopsLiveCommand is a simple command, its words joined from the command word on, that stops,
+// removes or resets running work or data by a tool's own verb: a container engine's stop, kill,
+// removal, prune or reset of any object; a signal to a process (not kill -0, which only asks); a
+// systemctl verb that stops, masks or reboots, flags allowed before it; a libvirt domain or LXC
+// container stopped or deleted; a distrobox or toolbox container removed or stopped. It is
+// anchored at the command word, so the verb in an argument (echo "podman stop x") is not one.
 var stopsLiveCommand = regexp.MustCompile(
-	`\b(?:(?:podman|docker|nerdctl)(?:\s+compose)?|(?:podman|docker)-compose)\s+(?:system\s+(?:migrate|reset|prune)|` +
+	`^(?:(?:podman|docker|nerdctl)(?:\s+compose)?|(?:podman|docker)-compose)\s+(?:system\s+(?:migrate|reset|prune)|` +
 		`(?:(?:container|pod|volume|image|network|machine|secret)\s+)?(?:stop|kill|restart|rm|rmi|prune|down|reset))\b|` +
-		`\b(?:pkill|killall)\b|\bkill\s+(?:-s\s+\S+\s+|-[1-9A-Za-z]\S*\s+)*[0-9$%"'{]|` +
-		`\bsystemctl\s+(?:-\S+\s+)*(?:stop|kill|restart|try-restart|reload-or-restart|disable|mask|isolate|` +
+		`^(?:pkill|killall)\b|^kill\s+(?:-s\s+\S+\s+|-[1-9A-Za-z]\S*\s+)*[0-9$%"'{]|` +
+		`^systemctl\s+(?:-\S+\s+)*(?:stop|kill|restart|try-restart|reload-or-restart|disable|mask|isolate|` +
 		`reboot|poweroff|halt|kexec)\b|` +
-		`\bvirsh\s+(?:destroy|undefine|shutdown|reboot|reset)\b|\blxc\s+(?:stop|delete|restart)\b|` +
-		`\blxc-(?:stop|destroy)\b|\b(?:distrobox|toolbox)\s+(?:-\S+\s+)*(?:rm|stop|kill)\b`)
+		`^virsh\s+(?:destroy|undefine|shutdown|reboot|reset)\b|^lxc\s+(?:stop|delete|restart)\b|` +
+		`^lxc-(?:stop|destroy)\b|^(?:distrobox|toolbox)\s+(?:-\S+\s+)*(?:rm|stop|kill)\b`)
 
 // stopsLiveScript is whether a command or shell task's text stops, removes or resets live
-// state: a tool verb stopsLiveCommand names, or a simple command anywhere in the script parsed
-// as bash (in a list, pipeline, block, loop, condition or substitution, or a script handed to a
-// shell, su, a trap, eval, ssh, watch or a heredoc a shell reads), whose command word halts the
-// machine or removes a path that is not the play's own temporary file. A script bash cannot
-// parse is judged live: what it runs cannot be known, so only the gate side decides.
+// state: a simple command anywhere in the script parsed as bash (in a list, pipeline, block,
+// loop, condition or substitution, or a script handed to a shell, su, a trap, eval, ssh, watch,
+// or on a shell's stdin), whose words from the command word on hold a tool verb
+// stopsLiveCommand names, or whose command word halts the machine or removes a path that is not
+// the play's own temporary file. A script bash cannot parse is judged live: what it runs cannot
+// be known, so only the gate side decides.
 func stopsLiveScript(text string) bool {
-	if stopsLiveCommand.MatchString(text) {
-		return true
-	}
 	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(jinjaAsWords(text)), "")
 	if err != nil {
 		return true
@@ -117,21 +116,22 @@ func tagEnd(s, closing string) int {
 }
 
 // jinjaWord is what one Jinja tag becomes for bash: an expression a word (/tmp/J when it names a
-// tmp… value, so a temporary path stays temporary, else J), a statement or comment a line break.
+// tmp… value, so a temporary path stays temporary, else {J}, which is no temporary path), a
+// statement or comment a space, so a tag inside a command leaves the command whole.
 func jinjaWord(tag string) string {
 	lines := strings.Repeat("\n", strings.Count(tag, "\n"))
 	if !strings.HasPrefix(tag, "{{") {
-		return "\n" + lines
+		return " " + lines
 	}
 	name := strings.ToLower(strings.TrimSpace(strings.Trim(tag, "{}")))
 	if strings.HasPrefix(name, "tmp") || strings.HasPrefix(name, "_tmp") {
 		return "/tmp/J" + lines
 	}
-	return "J" + lines
+	return "{J}" + lines
 }
 
-// statementStopsLive is whether one statement's simple command stops live state, or, for a shell
-// reading a heredoc, the heredoc's script does.
+// statementStopsLive is whether one statement's simple command stops live state: a tool verb in
+// its words, a halt or removal by its command word, or a script it reads on stdin.
 func statementStopsLive(stmt *syntax.Stmt) bool {
 	call, ok := stmt.Cmd.(*syntax.CallExpr)
 	if !ok || len(call.Args) == 0 {
@@ -142,18 +142,64 @@ func statementStopsLive(stmt *syntax.Stmt) bool {
 		words = append(words, wordText(w))
 	}
 	cmd := commandWords(words)
-	if simpleCommandStopsLive(cmd) {
-		return true
-	}
-	if len(cmd) == 0 || !shells[cmd[0]] {
+	if len(cmd) == 0 {
 		return false
 	}
-	for _, r := range stmt.Redirs {
-		if r.Hdoc != nil && stopsLiveScript(wordText(r.Hdoc)) {
-			return true
+	if stopsLiveCommand.MatchString(strings.Join(cmd, " ")) || simpleCommandStopsLive(cmd) {
+		return true
+	}
+	return stdinScriptStopsLive(stmt, cmd)
+}
+
+// stdinScriptStopsLive is whether a command that reads a script on stdin runs one that stops
+// live state: a shell with no -c and no script file, or ssh with no remote command or a remote
+// shell reading stdin. A heredoc or here-string is judged as the script; a shell fed by a pipe
+// or anything else reads a script the rule cannot see, so it is live.
+func stdinScriptStopsLive(stmt *syntax.Stmt, cmd []string) bool {
+	switch {
+	case shells[cmd[0]] && readsStdin(cmd[1:]):
+		if script, ok := stdinScript(stmt); ok {
+			return stopsLiveScript(script)
+		}
+		return true
+	case cmd[0] == "ssh":
+		remote := runner{valueOptions: sshValueOptions, positionals: 1}.skip(cmd[1:])
+		if len(remote) == 0 || shells[baseName(remote[0])] && readsStdin(remote[1:]) {
+			script, ok := stdinScript(stmt)
+			return ok && stopsLiveScript(script)
 		}
 	}
 	return false
+}
+
+// stdinScript is the text a statement's heredoc or here-string gives its stdin.
+func stdinScript(stmt *syntax.Stmt) (string, bool) {
+	for _, r := range stmt.Redirs {
+		switch {
+		case r.Hdoc != nil:
+			return wordText(r.Hdoc), true
+		case r.Op == syntax.WordHdoc && r.Word != nil:
+			return wordText(r.Word), true
+		}
+	}
+	return "", false
+}
+
+// readsStdin is whether a shell's arguments leave it reading its script from stdin: no -c and
+// no script file.
+func readsStdin(args []string) bool {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-o" || a == "+o":
+			i++
+		case strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "c"):
+			return false
+		case !strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "+"):
+			return false
+		}
+	}
+	return true
 }
 
 // wordText is a word as the command receives it, as far as the rule needs: quotes removed, a
@@ -174,11 +220,26 @@ func writeParts(b *strings.Builder, parts []syntax.WordPart) {
 		case *syntax.DblQuoted:
 			writeParts(b, p.Parts)
 		case *syntax.ParamExp:
-			b.WriteString("$" + p.Param.Value)
+			b.WriteString(paramText(p))
 		default:
 			b.WriteString("$( )")
 		}
 	}
+}
+
+// paramText is a parameter expansion as the rule reads it: $name when it is the bare variable, or
+// a default (${tmp:-/tmp}) that is itself a temporary path; any other modifier changes the path
+// (${tmp%/*} is its parent, ${tmp:-/} is / when unset), so it is $( ), no temporary path.
+func paramText(p *syntax.ParamExp) string {
+	plain := p.Slice == nil && p.Repl == nil && p.Index == nil && !p.Length && !p.Excl && !p.Width
+	if plain && p.Exp == nil {
+		return "$" + p.Param.Value
+	}
+	isDefault := p.Exp != nil && (p.Exp.Op == syntax.DefaultUnset || p.Exp.Op == syntax.DefaultUnsetOrNull)
+	if plain && isDefault && p.Exp.Word != nil && isTempPath(wordText(p.Exp.Word)+"/") {
+		return "$" + p.Param.Value
+	}
+	return "$( )"
 }
 
 // unescape is an unquoted literal with its backslashes applied.
@@ -253,7 +314,7 @@ func (r runner) skip(words []string) []string {
 			words = words[1:]
 			break
 		}
-		if r.valueOptions[words[0]] && len(words) > 1 {
+		if r.takesValue(words[0]) && len(words) > 1 {
 			words = words[1:]
 		}
 		words = words[1:]
@@ -262,6 +323,16 @@ func (r runner) skip(words []string) []string {
 		words = words[1:]
 	}
 	return words
+}
+
+// takesValue is whether an option word takes the next word as its value: a value option, or a
+// group of short flags (-nu) whose last letter is one.
+func (r runner) takesValue(option string) bool {
+	if r.valueOptions[option] {
+		return true
+	}
+	short := !strings.HasPrefix(option, "--") && len(option) > 2
+	return short && r.valueOptions["-"+option[len(option)-1:]]
 }
 
 // commandWords is a simple command's words from its command word on, the command word by its
@@ -411,7 +482,11 @@ func findRemovesLive(args []string) bool {
 	}
 	removes := false
 	for i, a := range args {
-		if a == "-delete" || (a == "-exec" || a == "-execdir" || a == "-ok") && i+1 < len(args) && baseName(args[i+1]) == "rm" {
+		execs := (a == "-exec" || a == "-execdir" || a == "-ok") && i+1 < len(args)
+		if execs && shells[baseName(args[i+1])] && shellScript(args[i+2:]) {
+			return true
+		}
+		if a == "-delete" || execs && baseName(args[i+1]) == "rm" {
 			removes = true
 		}
 	}
@@ -455,7 +530,8 @@ func anyLivePath(paths []string) bool {
 // under a temporary prefix, and never climbing out of it through a .. segment.
 func isTempPath(p string) bool {
 	p = strings.ToLower(strings.ReplaceAll(strings.Trim(p, `"'`), " ", ""))
-	if p == ".." || strings.HasPrefix(p, "../") || strings.HasSuffix(p, "/..") || strings.Contains(p, "/../") {
+	if p == ".." || strings.HasPrefix(p, "../") || strings.HasSuffix(p, "/..") || strings.Contains(p, "/../") ||
+		strings.ContainsAny(p, "{}") {
 		return false
 	}
 	for _, prefix := range tempPrefixes {
@@ -723,7 +799,8 @@ func stopsLive(t uxTask) bool {
 	}
 	if t.module == modCommand || t.module == modShell {
 		if words := argvWords(t); words != nil {
-			return stopsLiveCommand.MatchString(strings.Join(words, " ")) || simpleCommandStopsLive(commandWords(words))
+			cmd := commandWords(words)
+			return stopsLiveCommand.MatchString(strings.Join(cmd, " ")) || simpleCommandStopsLive(cmd)
 		}
 		text := commandText(t.moduleValue())
 		if text == "" {
