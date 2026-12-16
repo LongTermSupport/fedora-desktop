@@ -86,7 +86,7 @@ func TestACleanTreePassesWithItsCount(t *testing.T) {
 // stderr on a file.
 func TestAFindingAcrossScriptsFailsNamingTheRule(t *testing.T) {
 	w := newWorld(t, map[string]string{
-		lib: "#!/usr/bin/env bash\nLXC=(sudo -n lxc-attach)\nin_guest() { \"${LXC[@]}\" -n \"$1\" -- \"${@:2}\"; }\n",
+		lib: "#!/usr/bin/env bash\nLXC=(sudo -n lxc-attach)\nin_guest() { \"${LXC[@]}\" -n \"$1\" -- \"${@:2}\"; }\nsource \"${HERE}/_stage.inc.bash\"\n",
 		inc: "session_run() { in_guest c \"$@\"; }\nask() {\n  out=\"$(session_run pingbus ask-human 2>\"$err\")\" || rc=$?\n}\n",
 	})
 	expect(t, w, ExitFailed)
