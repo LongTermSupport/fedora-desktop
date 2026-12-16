@@ -199,18 +199,28 @@ is best effort, and the guarantee is that no code path reads a hostname into a h
 
 ## A team served on another machine: `served_by`
 
-A machine whose seats join a team served elsewhere declares that team with its route alone: an
-entry of the owner's ssh configuration, never a hostname. The teamchat play installs and removes
-nothing for such an entry, and the reader refuses any install field beside it. `ccy-teams` reads
-the route to reach the serving host (Plan 00269). The alias is private: the private-name guard
-pins it.
+A machine whose seats join a team served elsewhere declares that team with its route: an entry of
+the owner's ssh configuration, never a hostname. The teamchat play installs and removes nothing
+for such an entry, and the reader refuses any install field beside it. `ccy-teams` reads the route
+to reach the serving host (Plan 00269). The alias is private: the private-name guard pins it.
+
+The entry may also carry `coordinator` and `duties`, as a local team's entry does: a seat of a
+served team takes its duty from them, so the declaration here, not a local team definition, says
+whether it is the coordinator or a host seat.
 
 ```yaml
 teamchat_teams:
   - team: <team>
     state: present
     served_by: <ssh-host-alias>   # 1-64 of [A-Za-z0-9._-], not starting with -
+    coordinator: <handle>         # optional, as for a local team
+    duties:                       # optional, as for a local team
+      <handle>: worker
 ```
+
+An LXC member of such a team goes in `teamchat_lxc_members` like any other. It is adopted from the
+seat's own record, so it needs the seat's bundle placed first, and it cannot be declared
+`state: absent`: it has no removal route, and the play refuses the declaration.
 
 ## A seat's duty, and `teamchat whoami --json`
 

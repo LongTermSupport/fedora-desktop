@@ -53,9 +53,12 @@ type StatusTeam struct {
 	Failed   *string      `json:"failed"`
 	Delivery string       `json:"delivery"`
 	Live     bool         `json:"live"`
-	Pending  int64        `json:"pending"`
-	Missing  int64        `json:"missing"`
-	Member   *string      `json:"member"`
+	// LiveGap is the first fact socket delivery lacks to be live, absent once it is live and
+	// for a delivery that is not socket (issue 134).
+	LiveGap string  `json:"live_gap,omitempty"`
+	Pending int64   `json:"pending"`
+	Missing int64   `json:"missing"`
+	Member  *string `json:"member"`
 	// Handle is this session's full handle there, null until the link knows it; its short
 	// name is Member.
 	Handle  *string `json:"handle"`
@@ -105,6 +108,7 @@ func (s Status) check(c *rules) {
 		c.need(optionalOf(t.Failed, failures), "a team's failed is not unauthorized, forbidden, trust, bundle or null")
 		c.need(slices.Contains(deliveries, t.Delivery), "a team's delivery is not socket, wait or none")
 		c.need(!t.Live || t.Delivery == DeliverySocket, "a team's live is true for a delivery that is not socket")
+		c.need(t.LiveGap == "" || (!t.Live && t.Delivery == DeliverySocket), "a team's live_gap is set for a team that is live or does not deliver by socket")
 		c.need(t.Pending >= 0 && t.Pending <= capPending, "a team's pending is not a count its store holds")
 		c.need(t.Missing >= 0 && t.Missing <= capMissed, "a team's missing is not a count its store holds")
 		c.need(t.Member == nil || proto.ValidShortName(*t.Member), "a team's member is not <repo>.<seat> or null")

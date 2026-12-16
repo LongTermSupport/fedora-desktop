@@ -22,24 +22,31 @@ func (s StatfsSpace) Space() (int64, int64, error) {
 	if err := unix.Statfs(s.Path, &st); err != nil {
 		return 0, 0, fmt.Errorf("statfs %s: %w", s.Path, err)
 	}
-	if st.Bsize <= 0 {
-		return 0, 0, errors.New("statfs " + s.Path + ": no block size")
+	return spaceOf(s.Path, st)
+}
+
+// spaceOf is the free and total bytes of the filesystem st describes for path. statfs(2) counts
+// its blocks in units of the fragment size, Frsize: Bsize is only the preferred size of an I/O,
+// and sizing by it is wrong by the ratio of the two (issue 138).
+func spaceOf(path string, st unix.Statfs_t) (int64, int64, error) {
+	if st.Frsize <= 0 {
+		return 0, 0, errors.New("statfs " + path + ": no fragment size")
 	}
-	bsize := uint64(st.Bsize)
-	free, freeOK := bytesOf(st.Bavail, bsize)
-	total, totalOK := bytesOf(st.Blocks, bsize)
+	frsize := uint64(st.Frsize)
+	free, freeOK := bytesOf(st.Bavail, frsize)
+	total, totalOK := bytesOf(st.Blocks, frsize)
 	if !freeOK || !totalOK {
-		return 0, 0, errors.New("statfs " + s.Path + ": a size out of range")
+		return 0, 0, errors.New("statfs " + path + ": a size out of range")
 	}
 	return free, total, nil
 }
 
-// bytesOf is blocks of bsize bytes, false when that does not fit an int64.
-func bytesOf(blocks, bsize uint64) (int64, bool) {
-	if blocks > math.MaxInt64/bsize {
+// bytesOf is blocks of frsize bytes, false when that does not fit an int64.
+func bytesOf(blocks, frsize uint64) (int64, bool) {
+	if blocks > math.MaxInt64/frsize {
 		return 0, false
 	}
-	n := blocks * bsize
+	n := blocks * frsize
 	if n > math.MaxInt64 {
 		return 0, false
 	}

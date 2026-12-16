@@ -21,13 +21,13 @@ const (
 	KeyReceipt  = "teamchat.receipt"
 )
 
-var typedKeys = []string{KeyPing, KeyText, KeyNotice, KeyReport, KeyQuestion, KeyThread, KeyCarried, KeyReceipt, KeyRestart, KeyRestartReceipt}
+var typedKeys = []string{KeyPing, KeyText, KeyNotice, KeyReport, KeyQuestion, KeyThread, KeyCarried, KeyReceipt, KeyRestart, KeyRestartReceipt, KeyTokens}
 
 // The typed keys a room takes from its senders (A 7.1): an agent's in main, the admin's in main
 // (A 7.6 rule 06), and the side rooms'. The reports room, a human one, takes reports alone; the
 // agents' meta room carries the receipts (A 7.8).
 var (
-	MainKeys      = []string{KeyPing, KeyText, KeyNotice}
+	MainKeys      = []string{KeyPing, KeyText, KeyNotice, KeyTokens}
 	AdminMainKeys = []string{KeyNotice, KeyCarried}
 	ReportKeys    = []string{KeyReport}
 	MetaKeys      = []string{KeyReceipt, KeyRestart, KeyRestartReceipt}
@@ -164,21 +164,27 @@ func (r Relation) Encode() Value {
 	return Obj(M("rel_type", Str(relThread)), M("event_id", Str(r.Root)), M("is_falling_back", Bool(r.FallingBack)), reply)
 }
 
-// decodeRelation reads the two shapes exactly: no other key, every event ID in its grammar.
+// decodeRelation reads the two shapes by the keys it understands, every event ID in its grammar:
+// a plain reply (`m.in_reply_to`) and the thread form (`rel_type`, `event_id`, `is_falling_back`,
+// `m.in_reply_to`). A key a client adds beside them is ignored, so the link survives (issue 123);
+// the `m.in_reply_to` object itself stays exact.
 func decodeRelation(v Value) (Relation, bool) {
+	if v.kind != KindObject {
+		return Relation{}, false
+	}
 	f := readFields(v, ReasonSchema)
-	switch {
-	case exactKeys(v, keyInReplyTo):
+	if !f.has("rel_type") {
 		id, ok := replyID(f)
 		return ReplyTo(id), ok
-	case exactKeys(v, "rel_type", "event_id", "is_falling_back", keyInReplyTo):
-		rel := f.str("rel_type", true, ReasonSchema)
-		root := f.str("event_id", true, ReasonSchema)
-		falling := f.boolean("is_falling_back", false, ReasonSchema)
-		id, ok := replyID(f)
-		return InThread(root, id, falling), ok && f.rule == "" && rel == relThread && ValidEventID(root)
 	}
-	return Relation{}, false
+	if !f.has("is_falling_back") {
+		return Relation{}, false
+	}
+	rel := f.str("rel_type", true, ReasonSchema)
+	root := f.str("event_id", true, ReasonSchema)
+	falling := f.boolean("is_falling_back", false, ReasonSchema)
+	id, ok := replyID(f)
+	return InThread(root, id, falling), ok && f.rule == "" && rel == relThread && ValidEventID(root)
 }
 
 func replyID(f *fields) (string, bool) {
@@ -243,6 +249,8 @@ type Content struct {
 	Restart  RestartRequest
 	// RestartReceipt is the host's answer to a restart request.
 	RestartReceipt RestartReceipt
+	// Tokens is a seat's answer to the coordinator's tokens ping (Plan 00017).
+	Tokens TokensAnswer
 	// Retitles is the question root a coordinator's retitle edit replaces (A 10.4): Body is then
 	// the new body, Question the new content's object.
 	Retitles string
@@ -303,6 +311,9 @@ type Thread struct {
 	Reopen bool
 	Wait   bool
 	Link   string
+	// Liaison marks the liaison's quiet note (Plan 00004 Task 1.5): a plain post that no index folds,
+	// whoever the sender is now. It is on a note alone: no close, wait, reopen or link.
+	Liaison bool
 }
 
 // Carried is `teamchat.carried` (A 7.7); Verb and Ref only for kind `ping`.
@@ -325,6 +336,7 @@ var objectDecoders = map[string]func(c *Content, obj Value) string{
 
 	KeyRestart:        decodeRestartObject,
 	KeyRestartReceipt: decodeRestartReceiptObject,
+	KeyTokens:         decodeTokensObject,
 }
 
 // DecodeContent decodes an agent event's content under A 7.1, given the typed keys its room and
@@ -344,7 +356,7 @@ func DecodeContent(content Value, keys []string) (Content, string) {
 	if reason := version(obj); reason != "" {
 		return Content{}, reason
 	}
-	if content.Size() > MaxContent || key == KeyPing && obj.Size() > MaxPingObject {
+	if content.Size() > MaxContent || key == KeyPing && obj.Size() > MaxPingObject || key == KeyTokens && obj.Size() > MaxTokensObject {
 		return Content{}, ReasonSize
 	}
 	if hasKeyDeep(content, keyNewContent) || relType(content) == relReplace {
@@ -445,6 +457,8 @@ func relationAllowed(c Content) bool {
 			return c.Relation.Kind == RelThread && (!t.Close || !t.Wait) && (!t.Reopen || !t.Close && !t.Wait)
 		}
 		return c.Relation.Kind == RelThread && !t.Close && !t.Wait && !t.Reopen && t.Link == ""
+	case KeyTokens:
+		return c.Relation.IsAnswer()
 	}
 	return c.Relation.Kind == RelNone
 }
@@ -579,8 +593,9 @@ func decodeThreadObject(c *Content, obj Value) string {
 		Wait:   f.boolean("wait", false, ReasonSchema),
 		Link:   f.str("link", false, ReasonSchema),
 	}
+	c.Thread.Liaison = f.boolean("liaison", false, ReasonSchema)
 	switch {
-	case f.rule != "" || f.has("n") && (c.Thread.N < 1 || c.Thread.N > MaxQuestionN):
+	case f.rule != "" || c.Thread.Liaison && (c.Thread.N < 1 || c.Thread.Close || c.Thread.Reopen || c.Thread.Wait || c.Thread.Link != "") || f.has("n") && (c.Thread.N < 1 || c.Thread.N > MaxQuestionN):
 		return ReasonSchema
 	case f.has("link") && !ValidEventID(c.Thread.Link):
 		return ReasonSchema

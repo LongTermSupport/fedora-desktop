@@ -693,6 +693,10 @@ func (r Run) Observed() string { return r.Dir() + "/observed.json" }
 // Verdict is the keeper's judgement of the session against the floor of its launch.
 func (r Run) Verdict() string { return r.Dir() + "/verdict.json" }
 
+// Holds records the signals and membership notices the link could not tell the session, by their
+// identity, so a restart of the link still shows the seat held for them.
+func (r Run) Holds() string { return r.Dir() + "/holds.json" }
+
 // Floor records the launch frame's floor for the session: one line, the wire role, the floor's
 // model and its effort, which the session's frame states; absent for a launch with no floor.
 func (r Run) Floor() string { return r.Dir() + "/floor" }

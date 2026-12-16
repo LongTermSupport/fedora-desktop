@@ -322,7 +322,11 @@ func questionRelation(re []string) Relation {
 // fallback reply the thread's latest event or the attached post it answers; or the reply to
 // an unattached human post, which closes nothing.
 func (c Composer) Thread(t ThreadPost) (Outgoing, error) {
-	if class, err := c.agent(); err != nil || class != SenderCoordinator {
+	if c.class() == SenderLiaison {
+		if err := liaisonThread(t); err != nil {
+			return Outgoing{}, err
+		}
+	} else if class, err := c.agent(); err != nil || class != SenderCoordinator {
 		return Outgoing{}, questionsRole(err)
 	}
 	if t.Reopen {
@@ -341,6 +345,9 @@ func (c Composer) Thread(t ThreadPost) (Outgoing, error) {
 	obj := []Member{M("v", Int(WireMajor))}
 	if t.N > 0 {
 		obj = append(obj, M("n", Int(t.N)))
+	}
+	if c.class() == SenderLiaison {
+		obj = append(obj, M("liaison", Bool(true)))
 	}
 	if t.Close {
 		obj = append(obj, M("close", Bool(true)))
@@ -364,6 +371,19 @@ func (c Composer) Thread(t ThreadPost) (Outgoing, error) {
 	}
 	key := DuplicateKey(KeyThread, "", rel.InReplyTo, nil, body)
 	return Outgoing{Purpose: PurposeQuestions, Content: content, dupKey: key, dedupe: true}, nil
+}
+
+// liaisonThread is the one thread post a liaison makes (Plan 00004 Task 1.5): a quiet note in
+// Q<N>'s thread. It waits on nobody, mentions nobody, answers, closes and reopens nothing, so it
+// carries no authority and the coordinator, which drops every liaison post, is not touched by it.
+func liaisonThread(t ThreadPost) error {
+	switch {
+	case t.N <= 0 || !t.Note:
+		return refused(ReasonRole, "a liaison posts a quiet note in a question's thread only")
+	case t.Notify || t.Close || t.Reopen || t.Answers != "" || t.To != "" || t.Root != "":
+		return refused(ReasonRole, "a liaison's note neither notifies, answers, closes nor reopens")
+	}
+	return nil
 }
 
 // threadMention is who a thread post mentions and whether it waits on the humans: a reply
@@ -566,6 +586,8 @@ func (c Composer) checkMain(class SenderClass, content Value) (*ForgeCheck, erro
 	case reason == "":
 	case dc.Key == KeyPing && (reason == ReasonRef || reason == ReasonAllowlist || reason == ReasonExcluded):
 		return nil, refused(reason, c.Roster.RefCause(dc.Ping))
+	case dc.Key == KeyPing && reason == ReasonRole && probeOnly(dc.Ping.Verb):
+		return nil, refused(reason, ProbeOnlyDetail(dc.Ping.Verb))
 	default:
 		return nil, refused(reason, "")
 	}

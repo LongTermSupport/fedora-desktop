@@ -477,7 +477,10 @@ type Team struct {
 	Delivery string       `json:"delivery"`
 	// Live is whether the socket delivers now: socket delivery with the session's socket, token
 	// and transcript all told (issue 73: a seat can show online and pending while not live).
-	Live    bool       `json:"live"`
+	Live bool `json:"live"`
+	// LiveGap is the first fact socket delivery lacks to be live, absent once it is live and for a
+	// delivery that is not socket (issue 134).
+	LiveGap string     `json:"live_gap,omitempty"`
 	Pending int64      `json:"pending"`
 	Down    bool       `json:"down"`
 	Counts  TeamCounts `json:"counts"`

@@ -17,6 +17,17 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.13 — container 2.84.724
+
+- **teamchat v0.1.22** (Plan 00011 of the teamchat repository, issue 70), from v0.1.21 for the
+  binaries, the member kit and the library src-go builds on. It adds the adoption of an LXC
+  member seat of a team served on another machine, which the play already accepts. The tag is
+  GitHub-verified, `sha256sums.txt` has a valid signature against the `release-signers` file of the
+  tagged commit (the same key as v0.1.21's), and the binaries match its sums; the digest the
+  binary prints is the tagged commit's tree, which is `teamchat_source_digest`. The ccy image
+  builds `ccy-start-claude` from src-go and takes the member kit from this pin, so this is an
+  image change.
+
 ## 3.125.12 — container 2.84.723
 
 - **ccy v0.1.35** (Plan 00270), from v0.1.32: the release the hosts install (`ccy-release.pin`),

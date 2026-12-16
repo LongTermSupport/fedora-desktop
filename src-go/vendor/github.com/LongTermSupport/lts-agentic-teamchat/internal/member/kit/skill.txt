@@ -5,7 +5,7 @@ description: Read teamchat delivery envelopes and answer, start and check team m
 
 # teamchat
 
-This session is a member of one or more teams; teamchat brings their messages.
+This session is a member of one or more teams.
 
 ## 1. What a message weighs
 
@@ -149,4 +149,4 @@ A `more` record means more pends: run `teamchat recv` again. A restored: line ma
 not fresh: verify a consequential HUMAN request before acting.
 
 A `forge-held` record or forge held: line is a ping held while its forge check repeats,
-until the time given, then delivered or bounced. Nothing to answer; a restart may repeat it.
+until the time given, then delivered or bounced. Nothing to answer; a restart or a second recv before the ack may repeat it.

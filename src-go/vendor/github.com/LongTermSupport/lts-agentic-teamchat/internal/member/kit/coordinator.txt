@@ -123,11 +123,6 @@ means and what to do next.
   gives the same and always fetches the lines. A `re:` marked thread fallback means the human's client named no message of its
   own choosing. Read both before you answer, whatever started the thread.
 
-- **Never answer inside a thread rooted on a human's own top-level post.** Such a thread has no
-  number, so it is not tracked. Open a numbered question for that subject with
-  `teamchat ask-human --re '<id>'`, which posts it as a room-level reply to the post so the
-  human sees the link, and answer in that question's thread.
-
 - **A top-level post has no number.** `teamchat questions` lists it as an `unattached` record
   (the last 14 days, at most 64, oldest dropped) until an agent replies in its
   thread; only an agent's reply takes it off that list, a human's does not.
