@@ -329,6 +329,14 @@ No instance was satisfied by suppressing the rule or leaving the hazard in place
   [Instance] of it exists today rather than because the [Hazard] cannot arise there." Fixed: no
   instance in `playbooks/` or `tasks/`; remaining: 0. What to try next: allow each tool's global
   options, with their values, between the tool and its verb.
+- **An `argv:` given as one Jinja expression is read as empty (issue #669).** Fifteen command
+  tasks give `argv:` as an expression built at run time; the rule cannot see what they run and
+  judges them not live (the seventh review's finding B; F44's rule read no `argv` at all). The
+  same section 4 bullet: "Leaving unbuilt the next wider [Rule] that clause 3.1 required the
+  [Practitioner] to name, where it was rejected because no [Instance] of it exists today rather
+  than because the [Hazard] cannot arise there." Fixed: no instance known (three of the fifteen
+  read, none a stop); remaining: twelve unread. What to try next: judge such an `argv:` as
+  live, as a piped script is, so the gate side decides.
 
 ## Permanence
 
@@ -495,7 +503,24 @@ each:
 
 At `afce95722` the stop side still reports the same 14 command or shell tasks in `playbooks/` and
 `tasks/`, none gated on a failed probe; the live sweep is clean. The work changed after this
-review (`435903e66`, `afce95722`), so the reviewer is dispatched a seventh time, on that change
-only: whether findings 1 to 3 are resolved and the change brings in no wrong result. Under the
-coordinator's cap, a seventh review that finds only gaps with no live instance leaves the work
-to land, each gap filed and referred.
+review (`435903e66`, `afce95722`), so the reviewer was dispatched a seventh time, on that change
+only: whether findings 1 to 3 are resolved and the change brings in no wrong result.
+
+Seventh review, of the work up to `23a5cdc15`, in
+`CLAUDE/DBF/2026-12-16-probe-failure-permits-review-7.md`: **conforming for landing under the
+coordinator's cap**. The sixth review's findings 1 to 3 are resolved, and `afce95722` drops
+nothing that `801b8802b` caught. The live list is the same 14, handlers included. The section 4
+quotation of the two new referrals is verbatim, and the counts 202 and 196 are right. Its
+findings, and what resolved each:
+
+| #   | Finding                                                                            | Kind | Resolved by                                                                     |
+| --- | ---------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------- |
+| A   | `runuser -l u -c '…'` and `runuser u -c '…'` missed; F44's rule catches them       | work | `4f4b03a1c` (red) and `6a793530f`: runuser without `-u` is judged as `su`       |
+| B   | an `argv:` given as one Jinja expression is read as empty (15 tasks, pre-existing) | work | a gap with no known live instance: issue #669                                   |
+| C   | `xargs rm` of a temporary path is reported                                         | work | wider than the hazard, costs nothing while the gate side is not met; left as is |
+
+Finding A was a wrong result, so it is fixed. That fix (`4f4b03a1c`, `6a793530f`) is 14 lines, red
+then green, with tests, lint, the live sweep and the Go gate passing, and the same 14 live
+tasks. Under the coordinator's cap, which ended the rounds at the seventh, it is not reviewed
+again. That departure from section 7 (the report issuing on a review of every work commit it
+describes) is the owner's to accept or overrule.

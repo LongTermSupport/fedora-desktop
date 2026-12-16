@@ -3183,12 +3183,14 @@ quoted argument is not one; the command word is taken by its base name, after as
 keywords and runners (`sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`, `flock`, `stdbuf`,
 `setsid`, `nohup`, `exec`, `command`, `builtin`, `time`, `taskset`, `chrt`, `nsenter`,
 `systemd-run`, `pkexec`, `runuser`, `flatpak-spawn`) with their options, grouped short flags
-included; the command `xargs` or `find -exec` runs is judged as a simple command; a script handed
+included (`runuser` without `-u` takes `su`'s arguments and is judged as `su`); the command
+`xargs` or `find -exec` runs is judged as a simple command; a script handed
 to a shell's `-c`, `su -c`, `flock -c`, `trap`, `eval`, `ssh` or `watch` is judged as a script, and so is the heredoc or here-string a shell or `ssh` reads on stdin. A shell reading its
 script from a pipe or anything else the rule cannot see (`curl … | bash`) is live. A script bash
 cannot parse is judged live (none of the 202 scripts given as text in `playbooks/` and `tasks/`,
 handlers included, at the rule's introduction). A script run from a process or command
-substitution (#667) and a tool's global options before its verb (#668) are not yet judged. Handlers are judged as tasks are. A module task: a unit stopped, restarted or masked
+substitution (#667), a tool's global options before its verb (#668), and an `argv:` given as
+one Jinja expression (#669) are not yet judged. Handlers are judged as tasks are. A module task: a unit stopped, restarted or masked
 (`systemd`, `systemd_service`, `service`); a container, pod, volume, image, network, kube play,
 compose project or LXC container made absent, stopped, restarted (or killed, or frozen); a
 libvirt domain destroyed, shut down or paused (`virt`); a `file` path made absent; any
