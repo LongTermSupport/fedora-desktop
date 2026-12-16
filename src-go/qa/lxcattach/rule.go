@@ -81,8 +81,8 @@ func handed() state {
 	return st
 }
 
-// Analyze judges the scripts together: a function or variable that reaches lxc-attach in one of
-// them reaches it in all, as a plan's acceptance sources its stage files. The findings are in
+// Analyze judges each script against the functions and variables it can reach: its own and those of
+// the scripts it sources, as a plan's acceptance sources its stage files. The findings are in
 // path, line and descriptor order.
 func Analyze(sources []Source) ([]Finding, error) {
 	files := make([]*syntax.File, 0, len(sources))
@@ -94,9 +94,17 @@ func Analyze(sources []Source) ([]Finding, error) {
 		}
 		files = append(files, file)
 	}
-	r := newReach(files)
+	reaches := map[string]*reach{}
+	edges := sourceEdges(sources, files)
 	var found []Finding
 	for i, src := range sources {
+		set := sourced(edges, i)
+		key := fmt.Sprint(set)
+		r, ok := reaches[key]
+		if !ok {
+			r = newReach(pick(files, set))
+			reaches[key] = r
+		}
 		w := &walker{reach: r, path: src.Path, seen: map[string]bool{}}
 		w.list(files[i].Stmts, handed())
 		found = append(found, w.found...)
@@ -111,6 +119,69 @@ func Analyze(sources []Source) ([]Finding, error) {
 		return a.fd - b.fd
 	})
 	return found, nil
+}
+
+// pick is the parsed files at the given indexes.
+func pick(files []*syntax.File, set []int) []*syntax.File {
+	out := make([]*syntax.File, 0, len(set))
+	for _, i := range set {
+		out = append(out, files[i])
+	}
+	return out
+}
+
+// sourced is the indexes of the script at start and every script joined to it by sourcing, in
+// either direction, ascending (issue 638: a function name in one script says nothing about the same
+// name in a script that neither sources it nor is sourced by it). A sourced file runs among its
+// sourcer's functions, so the sourcer counts as well as what it sources. A `source` or `.` names a
+// file by its last path segment, matched to the scripts judged; a name only known at run time could
+// be any of them, so it joins all.
+func sourced(edges [][]int, start int) []int {
+	seen := map[int]bool{start: true}
+	for queue := []int{start}; len(queue) > 0; queue = queue[1:] {
+		for _, j := range edges[queue[0]] {
+			if !seen[j] {
+				seen[j], queue = true, append(queue, j)
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
+}
+
+// sourceEdges is each script's neighbours in the sourcing graph, both directions.
+func sourceEdges(sources []Source, files []*syntax.File) [][]int {
+	edges := make([][]int, len(sources))
+	for i, file := range files {
+		for _, j := range sourcedBy(sources, file) {
+			edges[i] = append(edges[i], j)
+			edges[j] = append(edges[j], i)
+		}
+	}
+	return edges
+}
+
+// sourcedBy is the indexes of the scripts one file's source commands name directly.
+func sourcedBy(sources []Source, file *syntax.File) []int {
+	var out []int
+	syntax.Walk(file, func(n syntax.Node) bool {
+		call, ok := n.(*syntax.CallExpr)
+		if !ok || len(call.Args) < 2 {
+			return true
+		}
+		if verb := flatten(call.Args[0]); verb != "source" && verb != "." {
+			return true
+		}
+		name := flatten(call.Args[1])
+		name = name[strings.LastIndexByte(name, '/')+1:]
+		for j, src := range sources {
+			base := src.Path[strings.LastIndexByte(src.Path, '/')+1:]
+			if strings.ContainsRune(name, 0) || name == base {
+				out = append(out, j)
+			}
+		}
+		return true
+	})
+	return out
 }
 
 // reach is the variables that hold lxc-attach and, for each function that runs it, the
