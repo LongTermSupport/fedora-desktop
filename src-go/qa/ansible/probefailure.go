@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+	"mvdan.cc/sh/v3/syntax"
 )
 
 // The probe-failure-permits rule (CLAUDE/QA.md, "probe-failure-permits"; issue #640). A probe
@@ -47,215 +48,155 @@ var stopsLiveCommand = regexp.MustCompile(
 		`\blxc-(?:stop|destroy)\b|\b(?:distrobox|toolbox)\s+(?:-\S+\s+)*(?:rm|stop|kill)\b`)
 
 // stopsLiveScript is whether a command or shell task's text stops, removes or resets live
-// state: a tool verb stopsLiveCommand names, or a simple command of the script, or of a script
-// it hands to a shell, a trap, eval, ssh or a substitution, whose command word halts the machine
-// or removes a path that is not the play's own temporary file.
+// state: a tool verb stopsLiveCommand names, or a simple command anywhere in the script parsed
+// as bash (in a list, pipeline, block, loop, condition or substitution, or a script handed to a
+// shell, su, a trap, eval, ssh, watch or a heredoc a shell reads), whose command word halts the
+// machine or removes a path that is not the play's own temporary file. A script bash cannot
+// parse is judged live: what it runs cannot be known, so only the gate side decides.
 func stopsLiveScript(text string) bool {
 	if stopsLiveCommand.MatchString(text) {
 		return true
 	}
-	commands, nested := lexScript(text)
-	for _, words := range commands {
-		if simpleCommandStopsLive(commandWords(words)) {
-			return true
+	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(jinjaAsWords(text)), "")
+	if err != nil {
+		return true
+	}
+	live := false
+	syntax.Walk(file, func(node syntax.Node) bool {
+		if stmt, ok := node.(*syntax.Stmt); ok && !live {
+			live = statementStopsLive(stmt)
+		}
+		return !live
+	})
+	return live
+}
+
+// jinjaOpen is the start of a Jinja expression, statement or comment.
+var jinjaOpen = regexp.MustCompile(`\{[{%#]`)
+
+// jinjaClose is the end of each kind of Jinja tag, by its second character.
+var jinjaClose = map[byte]string{'{': "}}", '%': "%}", '#': "#}"}
+
+// jinjaAsWords makes each Jinja tag something bash parses, every line kept where it was. A tag
+// ends at its close outside a quoted string, so {{ '{{' }} is one tag.
+func jinjaAsWords(text string) string {
+	var b strings.Builder
+	for {
+		at := jinjaOpen.FindStringIndex(text)
+		if at == nil {
+			b.WriteString(text)
+			return b.String()
+		}
+		end := tagEnd(text[at[1]:], jinjaClose[text[at[0]+1]])
+		if end < 0 {
+			b.WriteString(text)
+			return b.String()
+		}
+		b.WriteString(text[:at[0]])
+		b.WriteString(jinjaWord(text[at[0] : at[1]+end]))
+		text = text[at[1]+end:]
+	}
+}
+
+// tagEnd is the index just past the first close outside a quoted string, or -1.
+func tagEnd(s, closing string) int {
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case strings.HasPrefix(s[i:], closing):
+			return i + len(closing)
 		}
 	}
-	for _, script := range nested {
-		if stopsLiveScript(script) {
+	return -1
+}
+
+// jinjaWord is what one Jinja tag becomes for bash: an expression a word (/tmp/J when it names a
+// tmp… value, so a temporary path stays temporary, else J), a statement or comment a line break.
+func jinjaWord(tag string) string {
+	lines := strings.Repeat("\n", strings.Count(tag, "\n"))
+	if !strings.HasPrefix(tag, "{{") {
+		return "\n" + lines
+	}
+	name := strings.ToLower(strings.TrimSpace(strings.Trim(tag, "{}")))
+	if strings.HasPrefix(name, "tmp") || strings.HasPrefix(name, "_tmp") {
+		return "/tmp/J" + lines
+	}
+	return "J" + lines
+}
+
+// statementStopsLive is whether one statement's simple command stops live state, or, for a shell
+// reading a heredoc, the heredoc's script does.
+func statementStopsLive(stmt *syntax.Stmt) bool {
+	call, ok := stmt.Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Args) == 0 {
+		return false
+	}
+	words := make([]string, 0, len(call.Args))
+	for _, w := range call.Args {
+		words = append(words, wordText(w))
+	}
+	cmd := commandWords(words)
+	if simpleCommandStopsLive(cmd) {
+		return true
+	}
+	if len(cmd) == 0 || !shells[cmd[0]] {
+		return false
+	}
+	for _, r := range stmt.Redirs {
+		if r.Hdoc != nil && stopsLiveScript(wordText(r.Hdoc)) {
 			return true
 		}
 	}
 	return false
 }
 
-// scriptLexer reads a script as the shell does, far enough to find its simple commands and their
-// words: quotes removed with their contents kept as one word, a backslash escaping the next
-// character (a backslash-newline joins lines), a Jinja expression one word with its spaces
-// dropped, a redirection and its target left out, and a control operator, newline, bracket or
-// command substitution ending a command. A substitution inside double quotes is kept as a nested
-// script.
-type scriptLexer struct {
-	src      []rune
-	i        int
-	word     strings.Builder
-	inWord   bool
-	dropNext bool
-	cmd      []string
-	commands [][]string
-	nested   []string
+// wordText is a word as the command receives it, as far as the rule needs: quotes removed, a
+// parameter as $name, and a substitution or other expansion as $( ), which is no temporary path.
+func wordText(w *syntax.Word) string {
+	var b strings.Builder
+	writeParts(&b, w.Parts)
+	return b.String()
 }
 
-// lexScript is a script's simple commands, each as its words, and the scripts nested in its
-// double-quoted strings.
-func lexScript(text string) ([][]string, []string) {
-	l := &scriptLexer{src: []rune(text)}
-	for l.i < len(l.src) {
-		l.step()
-	}
-	l.endCommand()
-	return l.commands, l.nested
-}
-
-func (l *scriptLexer) peek(n int) rune {
-	if l.i+n < len(l.src) {
-		return l.src[l.i+n]
-	}
-	return 0
-}
-
-func (l *scriptLexer) step() {
-	r := l.src[l.i]
-	switch {
-	case r == '\\':
-		l.escape()
-	case r == '\'':
-		l.single()
-	case r == '"':
-		l.double()
-	case r == '{' && l.peek(1) == '{':
-		l.jinja()
-	case r == '>' || r == '<' || r == '&' && l.peek(1) == '>':
-		l.redirect()
-	case r == '$' && l.peek(1) == '(':
-		l.endCommand()
-		l.i += 2
-	case strings.ContainsRune(";&|()`\n", r):
-		l.endCommand()
-		l.i++
-	case r == ' ' || r == '\t':
-		l.endWord()
-		l.i++
-	default:
-		l.add(r)
-		l.i++
-	}
-}
-
-func (l *scriptLexer) add(r rune) {
-	l.word.WriteRune(r)
-	l.inWord = true
-}
-
-func (l *scriptLexer) escape() {
-	if next := l.peek(1); next != '\n' && next != 0 {
-		l.add(next)
-	}
-	l.i += 2
-}
-
-func (l *scriptLexer) single() {
-	l.inWord = true
-	l.i++
-	for l.i < len(l.src) && l.src[l.i] != '\'' {
-		l.add(l.src[l.i])
-		l.i++
-	}
-	l.i++
-}
-
-func (l *scriptLexer) double() {
-	l.inWord = true
-	l.i++
-	for l.i < len(l.src) && l.src[l.i] != '"' {
-		switch r := l.src[l.i]; {
-		case r == '\\' && strings.ContainsRune("\"\\$`", l.peek(1)):
-			l.add(l.peek(1))
-			l.i += 2
-		case r == '$' && l.peek(1) == '(':
-			l.nested = append(l.nested, l.until(l.i+2, ')'))
-		case r == '`':
-			l.nested = append(l.nested, l.until(l.i+1, '`'))
+func writeParts(b *strings.Builder, parts []syntax.WordPart) {
+	for _, part := range parts {
+		switch p := part.(type) {
+		case *syntax.Lit:
+			b.WriteString(unescape(p.Value))
+		case *syntax.SglQuoted:
+			b.WriteString(p.Value)
+		case *syntax.DblQuoted:
+			writeParts(b, p.Parts)
+		case *syntax.ParamExp:
+			b.WriteString("$" + p.Param.Value)
 		default:
-			l.add(r)
-			l.i++
+			b.WriteString("$( )")
 		}
 	}
-	l.i++
 }
 
-// until is the text from start to the closing rune (brackets counted for ')'), leaving the
-// lexer past it.
-func (l *scriptLexer) until(start int, closing rune) string {
-	depth := 0
-	j := start
-	for ; j < len(l.src); j++ {
-		r := l.src[j]
-		if r == closing && depth == 0 {
-			break
+// unescape is an unquoted literal with its backslashes applied.
+func unescape(s string) string {
+	if !strings.Contains(s, `\`) {
+		return s
+	}
+	var b strings.Builder
+	escaped := false
+	for _, r := range s {
+		if r == '\\' && !escaped {
+			escaped = true
+			continue
 		}
-		if closing == ')' && r == '(' {
-			depth++
-		}
-		if closing == ')' && r == ')' {
-			depth--
-		}
+		escaped = false
+		b.WriteRune(r)
 	}
-	l.i = j + 1
-	return string(l.src[start:min(j, len(l.src))])
-}
-
-func (l *scriptLexer) jinja() {
-	end := strings.Index(string(l.src[l.i:]), "}}")
-	stop := len(l.src)
-	if end >= 0 {
-		stop = l.i + len([]rune(string(l.src[l.i:])[:end])) + 2
-	}
-	for _, r := range l.src[l.i:stop] {
-		if r != ' ' && r != '\t' {
-			l.add(r)
-		}
-	}
-	l.i = stop
-}
-
-// redirect leaves out a redirection: a file descriptor number before it, the operator, and its
-// target word (none for a duplication such as 2>&1).
-func (l *scriptLexer) redirect() {
-	if l.inWord && strings.Trim(l.word.String(), "0123456789") == "" {
-		l.word.Reset()
-		l.inWord = false
-	} else {
-		l.endWord()
-	}
-	if l.src[l.i] == '&' {
-		l.i++
-	}
-	for l.i < len(l.src) && (l.src[l.i] == '>' || l.src[l.i] == '<') {
-		l.i++
-	}
-	if l.peek(0) == '|' {
-		l.i++
-	}
-	if l.peek(0) == '&' {
-		l.i++
-		for l.i < len(l.src) && strings.ContainsRune("0123456789-", l.src[l.i]) {
-			l.i++
-		}
-		return
-	}
-	l.dropNext = true
-}
-
-func (l *scriptLexer) endWord() {
-	if !l.inWord {
-		return
-	}
-	if l.dropNext {
-		l.dropNext = false
-	} else {
-		l.cmd = append(l.cmd, l.word.String())
-	}
-	l.word.Reset()
-	l.inWord = false
-}
-
-func (l *scriptLexer) endCommand() {
-	l.endWord()
-	l.dropNext = false
-	if len(l.cmd) > 0 {
-		l.commands = append(l.commands, l.cmd)
-	}
-	l.cmd = nil
+	return b.String()
 }
 
 // shellKeywords is each word before a command word that only opens a shell construct.
@@ -287,7 +228,15 @@ var runners = map[string]runner{
 	"command": {},
 	"builtin": {},
 	"time":    {},
+	"taskset": {positionals: 1},
+	"chrt":    {positionals: 1},
+	"nsenter": {valueOptions: setOf("-t", "--target", "-S", "--setuid", "-G", "--setgid")},
+	"systemd-run": {valueOptions: setOf("-u", "--unit", "-p", "--property", "-E", "--setenv", "-M", "--machine",
+		"--uid", "--gid", "--slice", "--description", "-H", "--host", "--working-directory")},
 }
+
+// assignment is a word that assigns a shell variable before a command.
+var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
 
 func setOf(words ...string) map[string]bool {
 	set := make(map[string]bool, len(words))
@@ -316,23 +265,47 @@ func (r runner) skip(words []string) []string {
 }
 
 // commandWords is a simple command's words from its command word on, the command word by its
-// base name: leading assignments, shell keywords and runners (with their options) dropped.
+// base name: leading assignments, shell keywords and runners (with their options) dropped. A
+// command -v or -V only asks where a command is, so it runs nothing; a flock -c runs a script.
 func commandWords(words []string) []string {
 	for len(words) > 0 {
 		raw := words[0]
-		name := raw[strings.LastIndex(raw, "/")+1:]
-		switch r, isRunner := runners[name]; {
-		case !strings.HasPrefix(raw, "-") && strings.Contains(raw, "=") && !strings.Contains(raw, "/"):
+		name := baseName(raw)
+		r, isRunner := runners[name]
+		switch {
+		case assignment.MatchString(raw), shellKeywords[name]:
 			words = words[1:]
-		case shellKeywords[name]:
-			words = words[1:]
+		case name == "command" && len(words) > 1 && (words[1] == "-v" || words[1] == "-V"):
+			return nil
 		case isRunner:
 			words = r.skip(words[1:])
+			if name == "flock" && len(words) > 1 && (words[0] == "-c" || words[0] == "--command") {
+				return []string{"sh", "-c", words[1]}
+			}
 		default:
 			return append([]string{name}, words[1:]...)
 		}
 	}
 	return words
+}
+
+// baseName is a command word without its directory.
+func baseName(word string) string {
+	return word[strings.LastIndex(word, "/")+1:]
+}
+
+// watchValueOptions is each watch option whose value is the next word.
+var watchValueOptions = setOf("-n", "--interval", "-d", "--differences", "-q", "--equexit")
+
+// suScript is whether su's arguments run, through -c or --command, a script that stops live
+// state.
+func suScript(args []string) bool {
+	for i, a := range args {
+		if (a == "-c" || a == "--command") && i+1 < len(args) {
+			return stopsLiveScript(args[i+1])
+		}
+	}
+	return false
 }
 
 // shells is each shell whose -c option takes a script.
@@ -399,6 +372,11 @@ func simpleCommandStopsLive(words []string) bool {
 		return stopsLiveScript(strings.Join(words[1:], " "))
 	case "ssh":
 		return remoteScript(words[1:])
+	case "su":
+		return suScript(words[1:])
+	case "watch":
+		rest := runner{valueOptions: watchValueOptions}.skip(words[1:])
+		return len(rest) > 0 && stopsLiveScript(strings.Join(rest, " "))
 	}
 	if shells[words[0]] {
 		return shellScript(words[1:])
@@ -433,7 +411,7 @@ func findRemovesLive(args []string) bool {
 	}
 	removes := false
 	for i, a := range args {
-		if a == "-delete" || (a == "-exec" || a == "-execdir" || a == "-ok") && i+1 < len(args) && args[i+1] == "rm" {
+		if a == "-delete" || (a == "-exec" || a == "-execdir" || a == "-ok") && i+1 < len(args) && baseName(args[i+1]) == "rm" {
 			removes = true
 		}
 	}
@@ -459,8 +437,9 @@ func skipFindOptions(args []string) []string {
 }
 
 // tempPrefixes is each way a play names its own temporary file, lower-cased: under /tmp or
-// /var/tmp, or through a variable or Jinja expression whose name starts with tmp.
-var tempPrefixes = []string{"/tmp/", "/var/tmp/", "$tmp", "${tmp", "{{tmp", "{{_tmp"}
+// /var/tmp (a Jinja expression named tmp… reaches here as /tmp/J, from jinjaAsWords), or through
+// a variable whose name starts with tmp.
+var tempPrefixes = []string{"/tmp/", "/var/tmp/", "$tmp", "$_tmp"}
 
 // anyLivePath is whether one of the paths is not temporary; no path removes nothing.
 func anyLivePath(paths []string) bool {
@@ -548,9 +527,24 @@ func probeFailurePermits(rel string, data []byte, elsewhere map[string]bool) []s
 			return append(findings, rel+":"+line+": cannot be parsed as YAML, so its when: conditions cannot be judged: "+err.Error())
 		}
 		for _, top := range doc.Content {
-			findings = append(findings, probeFailureFindings(rel, runTasks(top), elsewhere)...)
+			findings = append(findings, probeFailureFindings(rel, ruleTasks(top), elsewhere)...)
 		}
 	}
+}
+
+// ruleTasks is every task the rule judges in one YAML document: runTasks's, and each play's
+// handlers, which run on notify and carry the same hazard when a failed probe gates them.
+func ruleTasks(top *yaml.Node) []uxTask {
+	tasks := runTasks(top)
+	if top.Kind != yaml.SequenceNode {
+		return tasks
+	}
+	for _, item := range top.Content {
+		if item.Kind == yaml.MappingNode && mappingValue(item, "hosts") != nil {
+			flattenUnder(mappingValue(item, keyHandlers), item, false, &tasks)
+		}
+	}
+	return tasks
 }
 
 // fileProbeRegisters is the registers the tasks of one YAML file probe; a file that does not
@@ -564,7 +558,7 @@ func fileProbeRegisters(data []byte) map[string]bool {
 			return probes
 		}
 		for _, top := range doc.Content {
-			for reg := range probeRegisters(runTasks(top)) {
+			for reg := range probeRegisters(ruleTasks(top)) {
 				probes[reg] = true
 			}
 		}
@@ -705,12 +699,32 @@ func factGate(c *yaml.Node, facts map[string]string) string {
 // as true or false.
 var factTerm = regexp.MustCompile(`^\(?([A-Za-z_][A-Za-z0-9_]*)(?:\s*\|\s*(?:bool|default\([^()]*\)|d\([^()]*\)))*\)?$`)
 
+// argvWords is a command task's argv list, which Ansible runs as given with no shell, or nil.
+func argvWords(t uxTask) []string {
+	for _, v := range []*yaml.Node{t.moduleValue(), mappingValue(t.node, "args")} {
+		if v == nil || v.Kind != yaml.MappingNode {
+			continue
+		}
+		if argv := mappingValue(v, "argv"); argv != nil && argv.Kind == yaml.SequenceNode {
+			words := make([]string, 0, len(argv.Content))
+			for _, w := range argv.Content {
+				words = append(words, w.Value)
+			}
+			return words
+		}
+	}
+	return nil
+}
+
 // stopsLive is whether a task stops, removes or resets live state.
 func stopsLive(t uxTask) bool {
 	if t.module == "" || t.moduleKey == nil {
 		return false
 	}
 	if t.module == modCommand || t.module == modShell {
+		if words := argvWords(t); words != nil {
+			return stopsLiveCommand.MatchString(strings.Join(words, " ")) || simpleCommandStopsLive(commandWords(words))
+		}
 		text := commandText(t.moduleValue())
 		if text == "" {
 			if args := mappingValue(t.node, "args"); args != nil {

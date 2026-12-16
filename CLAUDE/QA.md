@@ -3173,12 +3173,15 @@ deletes or restarts an LXC container (`lxc`, `lxc-stop`, `lxc-destroy`); removes
 distrobox or toolbox container; or has, as the command word of any simple command of its
 script, `reboot`, `shutdown`, `poweroff` or `halt`, or an `rm`, a `find -delete`/`-exec rm` or
 an `xargs rm` of a path that is not the play's own temporary file (under `/tmp/` or `/var/tmp/`,
-or a variable or Jinja expression named `tmp…`, with no `..` segment). The script is read as
-the shell reads it: quotes, escapes, line continuations and redirections; the command word by
-its base name, after assignments, shell keywords and runners (`sudo`, `doas`, `env`, `nice`,
-`ionice`, `timeout`, `flock`, `stdbuf`, `setsid`, `nohup`, `exec`, `command`, `time`) with their
-options; a script handed to `sh`/`bash -c`, `trap`, `eval` or `ssh`, or substituted inside
-double quotes, is judged as a script. A module task: a unit stopped, restarted or masked
+or a variable or Jinja expression named `tmp…`, with no `..` segment). The script is parsed as
+bash (`mvdan.cc/sh`), each Jinja tag made a word or a line break first; an `argv` list is judged
+as given, with no shell. Every simple command counts, wherever it sits (a list, pipeline, block,
+loop, condition or substitution); the command word is taken by its base name, after
+assignments, shell keywords and runners (`sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`,
+`flock`, `stdbuf`, `setsid`, `nohup`, `exec`, `command`, `builtin`, `time`, `taskset`, `chrt`,
+`nsenter`, `systemd-run`) with their options; a script handed to a shell's `-c`, `su -c`,
+`flock -c`, `trap`, `eval`, `ssh`, `watch`, or a heredoc a shell reads, is judged as a script. A
+script bash cannot parse is judged live. Handlers are judged as tasks are. A module task: a unit stopped, restarted or masked
 (`systemd`, `systemd_service`, `service`); a container, pod, volume, image, network, kube play,
 compose project or LXC container made absent, stopped, restarted (or killed, or frozen); a
 libvirt domain destroyed, shut down or paused (`virt`); a `file` path made absent; any
@@ -3201,7 +3204,9 @@ session on the host (issue #640).
   (`play-python.yml` removes a QA tool off its pin and installs it again in the next task).
 - A register that is not a probe: its failure already stopped the play.
 - `kill -0`, `systemctl unmask`, `daemon-reload` or `status`, and listings (`podman image ls`,
-  `virsh list`): they ask, or undo a stop, and change nothing that runs.
+  `virsh list`): they ask, or undo a stop, and change nothing that runs. So does
+  `command -v`/`-V`, which only asks where a command is.
+- A heredoc written to a file (`cat > f <<EOF`): it is data until something runs the file.
 - `rmdir`: it removes only an empty directory, which holds no state.
 - An `rm` of the play's own temporary files (`/tmp/…`, `"$tmp/…"`, `{{ tmp_dir.path }}/…`): the
   play made them for its own run, and nothing that runs depends on them. `git rm`, `dnf rm`, and

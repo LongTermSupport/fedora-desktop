@@ -85,6 +85,12 @@
       changed_when: true
       when: running.rc != 0 or running.stdout == ''
 
+    - name: A find listing given as argv, which no shell parses
+      ansible.builtin.command:
+        argv: [find, /var/lib/web, "(", "!", -user, root, ")", -print]
+      changed_when: false
+      when: running.rc != 0 or running.stdout == ''
+
     - name: A temporary file removed with its errors discarded
       ansible.builtin.shell: rm -f "$tmp/key" 2>/dev/null
       changed_when: true

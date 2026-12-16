@@ -287,6 +287,7 @@ func TestProbeFailurePermitsJudgesWhatTheGatedTaskDoes(t *testing.T) {
 		{"command -v reboot", false},
 		{"command -V shutdown", false},
 		{"echo 'unterminated", true},
+		{"podman container inspect --format '{{ '{{' }}.State.Running{{ '}}' }}' web", false},
 	} {
 		if got := stopsLiveScript(tc.text); got != tc.want {
 			t.Errorf("stopsLiveScript(%q) = %v, want %v", tc.text, got, tc.want)
