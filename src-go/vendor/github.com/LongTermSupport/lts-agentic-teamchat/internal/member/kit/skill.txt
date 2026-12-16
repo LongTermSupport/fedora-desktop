@@ -100,7 +100,7 @@ Every verb prints JSON Lines on stdout, a record a line, kind first. In several 
   coordinator's window, then `window`; --shape: `shape`, bodiless.
 - `teamchat verify '<id>'`: `verified`; --room questions: the questions room.
 - `teamchat permalink '<id>'`: `permalink`, a url for a human.
-- `teamchat media '<id>'`: `media`, a "media:" entry's file path.
+- `teamchat media '<id>'`: `media`, the "media:" or "image:" file.
 - `teamchat status`: `team`, `member`, `room`, `outbox`, `queued` and `runtime`.
 - `teamchat status '<id>'`: a `receipt` per member your say or ping went to: delivered, held,
   bounced (and why), recorded or none; `teamchat status --all-open`: every send still open.
