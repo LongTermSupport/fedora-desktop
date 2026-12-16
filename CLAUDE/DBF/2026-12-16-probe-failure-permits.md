@@ -58,12 +58,16 @@ Drawn as wide as the hazard. The rule reports a task in a play's tasks (blocks, 
   word: `reboot`, `shutdown`, `poweroff` or `halt` on any line; an `rm`, a
   `find -delete`/`-exec rm` or an `xargs rm` of a path that is not the play's own temporary file
   (`/tmp/`, `/var/tmp/`, a variable or Jinja expression named `tmp…`; since `7d8d4cd30`, with no
-  `..` segment). Since `7d8d4cd30` the script is read as the shell reads it (quotes, escapes, line
-  continuations, redirections left out), the command word is taken by its base name after
-  assignments, shell keywords and runners (`sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`,
-  `flock`, `stdbuf`, `setsid`, `nohup`, `exec`, `command`, `time`) with their options, and a
-  script handed to `sh`/`bash -c`, `trap`, `eval` or `ssh`, or substituted inside double quotes,
-  is judged as a script. As modules: a unit stopped, restarted or masked; a container, pod, volume, image, network, kube
+  `..` segment). Since `7a0537c6f` the script is parsed as bash by `mvdan.cc/sh` (the parser the
+  `bashlimits` gate and the `snapshot-dropped` rule use), each Jinja tag made a word or a line
+  break first, and an `argv` list is judged as given, with no shell. Every simple command of the
+  syntax tree counts, wherever it sits. The command word is taken by its base name after
+  assignments, shell keywords and the runners QA.md lists, with their options. A script handed
+  to a shell's `-c`, `su -c`, `flock -c`, `trap`, `eval`, `ssh`, `watch`, or a heredoc a shell
+  reads, is judged as a script. A script bash cannot parse is judged live. The runner list is
+  the set this repository's shell and the review found, not every program that runs another; a
+  runner not listed hides its command (referred below). Since `7a0537c6f`, handlers are judged as
+  tasks are. As modules: a unit stopped, restarted or masked; a container, pod, volume, image, network, kube
   play, compose project or LXC container made absent, stopped or restarted; a libvirt domain
   destroyed, shut down or paused; a `file` path made absent; any `reboot`. The full list is the
   rule's section of `CLAUDE/QA.md`;
@@ -90,8 +94,8 @@ variable named `tmp…` is trusted (an unset `$tmpdir` would make `rm -rf $tmpdi
 a scratch directory under another name (`work="$(mktemp -d)"`, a download in the working
 directory) is judged live. The first is referred to the owner below; the second makes the stop
 side wider than the hazard, and costs nothing while the gate side is not met (the 11 command or
-shell tasks the stop side reports in `playbooks/` and `tasks/` are listed in the third review's
-record; none is gated on a failed probe).
+shell tasks, handlers included, the stop side reports in `playbooks/` and `tasks/` are listed in
+the fourth review's record; none is gated on a failed probe).
 
 Next wider rules considered:
 
@@ -138,6 +142,12 @@ Next wider rules considered:
   run fails 27 table rows of `stopsLiveScript` and both fixtures (3 new flagged lines; 1 new
   clean case, a temporary file removed with its errors redirected). `7d8d4cd30` reads the script as
   the shell does; the run passes and the live sweep stays green.
+- `0e12bd080`, the fourth review's cases committed red on their own (its findings A to G): the
+  same run fails 16 table rows of `stopsLiveScript` and the flagged fixture (2 new lines: a
+  removal after a comment holding an apostrophe, and a handler). `7a0537c6f` parses the script as
+  bash and reads handlers; the run passes and the live sweep stays green. The flagged marker of
+  the comment case moved, in `7a0537c6f`, from the `rm` line to the task's module line, where the
+  rule reports a task.
 
 ## Independent search
 
@@ -283,6 +293,17 @@ No instance was satisfied by suppressing the rule or leaving the hazard in place
   remaining: 0. What stops it: without the exclusion, every play's cleanup of its own scratch
   would be reported, the false positives the second review's finding A named. What to try next:
   trust a variable only when the same script assigns it from `mktemp` and runs under `set -u`.
+- **The runner list is a list.** The command word is found after the runners the rule names
+  (QA.md's section); a program not named that runs its arguments as a command (`unshare`,
+  `runuser`, `prlimit`, `cgexec`, `capsh -- -c`, and the like) hides it. Section 4: "Leaving
+  a [Rule] narrower than an independent search under clause 3.1 showed it should be, where the
+  reason is that the wider check is harder to build without [False positives] rather than that
+  the [Hazard] is absent from what it would add. The [Instances] the search found are fixed
+  regardless; what stays with the [Owner] is the [Class] left partly undefended." Fixed: every
+  runner the reviews named is now named; remaining: none known in this repository. What stops
+  it: treating every unknown command's first plain operand as a command word would report
+  `cp`, `ln` and every other program whose operand is named `rm` or `reboot`. What to try next:
+  a list of programs from the distribution's packages whose manual says they run a command.
 
 ## Permanence
 
@@ -362,15 +383,44 @@ findings about the work, one about the report. Its findings, and what resolved e
 | 5   | redirections read as operands; `find -L`; a line continuation                             | work   | `d22716659` and `7d8d4cd30`: the lexer leaves redirections out and joins lines; find's leading options skipped    |
 | 6   | report claims too strong: the exclusion called the play's own files; a drop not disclosed | report | Rule and Excluded now say it is a naming convention, list the stop side's 11 live reports, and name the change    |
 
-Every task the stop side reports in `playbooks/` and `tasks/` at `7d8d4cd30`, none of them gated on
-a failed probe: the `rm` of a download in `play-qobuz.yml` (lines 47 and 134) and of a
-`mktemp -d` directory in `play-markless.yml:38` (a scratch name not `tmp…`, so judged live); the
-`pkill` of `play-speech-to-text.yml:1022`; the stop of `play-unifi-controller.yml:718` (the
-original defect's, gated since its fix on the probe's stdout alone); `docker stop` and two
-`systemctl --user stop` in `play-docker-overlay2-migration.yml`; a `systemctl restart` in
-`play-virtualbox-windows.yml:64`; `distrobox rm` in `play-claude-yolo.yml:1742`; and
-`podman system migrate` in `play-podman.yml:108` (the issue's other instance). All are what
-each says.
+The list of live reports this record gave was wrong; the fourth review's record below corrects
+it.
 
-The work changed after this review (`d22716659`, `61e0f1144`, `7d8d4cd30`), so the reviewer is
+The work changed after this review (`d22716659`, `61e0f1144`, `7d8d4cd30`), so the reviewer was
 dispatched a fourth time on the new final commit.
+
+Fourth review, of the work up to `1a5657a8a`, in
+`CLAUDE/DBF/2026-12-16-probe-failure-permits-review-4.md`: **not yet conforming, narrowly**: six
+findings about the work, two about the report. Its findings, and what resolved each:
+
+| #   | Finding                                                                                 | Kind   | Resolved by                                                                                                      |
+| --- | --------------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------- |
+| A   | a quote in a comment, or a heredoc body, hides what follows or reads as commands        | work   | `0e12bd080` (red) and `7a0537c6f`: the hand lexer replaced by the bash parser; a heredoc a shell reads is judged |
+| B   | an assignment whose value holds a `/` taken as the command word                         | work   | `0e12bd080` and `7a0537c6f`: an assignment is a valid name then `=`                                              |
+| C   | `su -c`, `systemd-run`, `taskset`, `nsenter`, `watch`, `flock -c`, `find -exec /bin/rm` | both   | `0e12bd080` and `7a0537c6f`: each added; the list's bound stated under Rule and referred                         |
+| D   | an operand that is a substitution counted as no operand                                 | work   | `0e12bd080` and `7a0537c6f`: a substitution operand is a word, not temporary                                     |
+| E   | a Jinja block tag on the same line hides the command                                    | work   | `0e12bd080` and `7a0537c6f`: a statement tag is a line break                                                     |
+| F   | `command -v reboot` reported                                                            | work   | `0e12bd080` and `7a0537c6f`: `command -v`/`-V` runs nothing                                                      |
+| G   | the count of 11 live reports wrong: 9 seen, 2 in handlers the rule never read           | report | `0e12bd080` and `7a0537c6f` widen the rule to handlers (a handler gated on a failed probe carries the hazard)    |
+| H   | "read as the shell reads it" claimed more than the lexer did                            | report | Rule now names the parser and its bounds                                                                         |
+
+Every command or shell task the stop side reports in `playbooks/` and `tasks/` at `7a0537c6f`,
+listed by running the rule's own `ruleTasks` and `stopsLive` over the tree, none of them gated
+on a failed probe:
+
+- the `rm` of a download in `play-qobuz.yml` (lines 47 and 134), and of a `mktemp -d` directory
+  in `play-markless.yml:38` (a scratch name not `tmp…`, so judged live);
+- the stop of `play-unifi-controller.yml:718` (the original defect's, gated since its fix on the
+  probe's stdout alone);
+- `docker stop` and two `systemctl --user stop` in `play-docker-overlay2-migration.yml`;
+- `distrobox rm` in `play-claude-yolo.yml:1742`;
+- `podman system migrate` in `play-podman.yml:108` (the issue's other instance);
+- the handlers: the `pkill` of `play-speech-to-text.yml:1022`, and the `systemctl restart` of
+  `play-virtualbox-windows.yml:64`.
+
+All 11 are what each says. A first run of the parser version also reported 15 probes and
+listings. They came from parsing an argv list as a script, and from cutting `{{ '{{' }}` short.
+Both are fixed in `7a0537c6f`, with a table row and a clean fixture case.
+
+The work changed after this review (`0e12bd080`, `7a0537c6f`), so the reviewer is dispatched a fifth
+time on the new final commit.
