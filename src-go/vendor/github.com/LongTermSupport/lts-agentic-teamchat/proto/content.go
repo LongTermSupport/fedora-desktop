@@ -64,7 +64,10 @@ const (
 
 // The message types of a human's media (Client-Server API): delivered as a description, never as
 // the bytes.
-var mediaTypes = []string{"m.image", "m.file", "m.audio", "m.video"}
+var mediaTypes = []string{MsgImage, "m.file", "m.audio", "m.video"}
+
+// MsgImage is a human's image message type.
+const MsgImage = "m.image"
 
 // IsMediaType is whether msgtype is a human's media type: m.image, m.file, m.audio or m.video.
 func IsMediaType(msgtype string) bool { return slices.Contains(mediaTypes, msgtype) }
@@ -646,6 +649,9 @@ type Human struct {
 	// chose none); never ReplyTo, which is a message the user chose.
 	FallbackTo string
 	Revises    string
+	// Image is whether the post says it is an image (issue 151): an image message, or a media
+	// message that declares an image mimetype. It is the sender's word; the member judges the bytes.
+	Image bool
 }
 
 // replyFallbackRe is the reply fallback's first line, `> <@user:server> ...` (P37).
@@ -688,6 +694,9 @@ func DecodeHuman(content Value) (Human, string) {
 	}
 	h.ReplyTo = validID(inReply)
 	if media {
+		info := readFields(readFields(content, "").optObject("info", ""), "")
+		mime := info.str("mimetype", false, "")
+		h.Image = mt == MsgImage || mimeType.MatchString(mime) && strings.HasPrefix(mime, "image/")
 		return humanBody(h, mediaText(mt, body, content))
 	}
 	if h.ReplyTo != "" && replyFallbackRe.MatchString(body) {

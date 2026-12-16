@@ -74,15 +74,27 @@ type Entry struct {
 	Carried                          *EntryCarried
 	// Earlier are the notices from the same sender about the same subject folded into this one,
 	// the latest, oldest first (A 13.2's `earlier:` lines; Plan 00267 Task 7.3).
-	Earlier          []EntryEarlier
-	Copy             []string
-	Body             string
-	Questions        bool
-	Repeat, Restored bool
+	Earlier []EntryEarlier
+	Copy    []string
+	Body    string
+	// Image is the absolute path of a human's image the member fetched for this session to view,
+	// "" for none; ImageRefused is one of the Image* reasons when it was not fetched (issue 151).
+	Image, ImageRefused string
+	Questions           bool
+	Repeat, Restored    bool
 	// Late is an item delivered past its age limit because it was judged on replay (Plan 00267
 	// Task 3.2): its `late:` line. Never a TIMEOUT or a NOTICE, which have no age limit.
 	Late bool
 }
+
+// The reasons an image of a human's post was not fetched for the session: a closed list, so the
+// entry's `image:` line holds no text of the sender's (issue 151).
+const (
+	ImageTooBig   = "over the size limit"
+	ImageNotImage = "not a png, jpeg, webp or gif it can read; an encrypted file is not"
+	ImageGone     = "the homeserver no longer holds it"
+	ImageFailed   = "the download failed"
+)
 
 // The fixed sentences of A 13.3.
 const (
@@ -462,6 +474,34 @@ func (e Entry) closingLines(l *lines) {
 		l.add("truncated: " + strconv.Itoa(body.Shown) + " of " + strconv.Itoa(body.Total) +
 			" bytes shown; the whole text: teamchat verify '" + e.EventID + "'")
 	}
+	e.imageLine(l)
+}
+
+// imageLine is the `image:` line of a human's image the member fetched, or the closed reason it
+// did not (issue 151). The path is the member's own file; a path that is not plain is refused.
+func (e Entry) imageLine(l *lines) {
+	switch {
+	case e.Image != "":
+		l.check("image", plainPath(e.Image))
+		l.add("image: " + e.Image + imageHow)
+	case e.ImageRefused != "":
+		l.check("image", slices.Contains(imageReasons, e.ImageRefused))
+		l.add("image: not fetched (" + e.ImageRefused + "); teamchat media '" + e.EventID + "' says more")
+	}
+}
+
+// imageHow is the fixed sentence after an `image:` path: how the session views the image.
+const imageHow = " (fetched for you: read that file to view the image)"
+
+var imageReasons = []string{ImageTooBig, ImageNotImage, ImageGone, ImageFailed}
+
+// plainPath is whether p is an absolute path of visible characters with no space, so it is one
+// token on one line.
+func plainPath(p string) bool {
+	if !strings.HasPrefix(p, "/") {
+		return false
+	}
+	return !strings.ContainsFunc(p, func(r rune) bool { return r <= ' ' || r == 0x7f })
 }
 
 // authority is the `authority:` sentence for a kind kindSentence accepted.
