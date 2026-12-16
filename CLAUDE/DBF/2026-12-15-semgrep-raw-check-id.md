@@ -239,6 +239,20 @@ red run through the same entry point listed the rule's findings, so it was loade
 (`.github/workflows/qa.yml`) runs `qa-changed.bash` in diff mode on a `ci/` branch and a
 protected branch's push and `qa-all.bash` on the release flow; both run the Go gate. Not changed.
 
+After the conformance review, `./scripts/qa-changed.bash --base 3bcd2b5af` (the branch's merge
+base with F44; without `--base` a clean tree checks nothing and says so):
+
+- On `5f482e72e`: the `go` check's analyzers stage failed on the new dotted-id test itself
+  (`project_walk_open`: a globbed config read without a regular-file check;
+  `gqaci_map_range_order`: the dotted list built from a map range, unsorted), fixed in
+  `e90abddc9`; `walk-open` could not run, its semgrep timing out on three unchanged Python files
+  under load. Every other check passed.
+- On `e90abddc9`, one whole run: every check passed but `go`, whose fmt, golangci, analyzers
+  (the rule included), deadcode, vuln, mod and build stages passed and whose test stage failed
+  only in `qa/cmd/qa-js`: its four real-tool tests need `extensions/node_modules`, which no
+  playbook installs and this checkout lacks (already logged, issues #548 and #135). `walk-open`
+  passed in this run. Not green locally on that account alone; CI installs the ESLint tooling.
+
 ## Toolchain and detector gaps
 
 - go-qa-ci expects one page per analyzer under its docs directory; the project's catalogue
@@ -290,15 +304,15 @@ green (0 in both) with the driver, not through `qa-changed.bash`.
 Verdict: "The rule and its proof are sound and the sweep is complete. Not yet conforming as
 reported." Each finding, and what resolved it:
 
-| Finding                                                       | Resolved by                                                                                                                                           |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A. independent search not independent                         | the separate search (`-search-independent.md`) on the record and reconciled, finding by finding: this revision, Independent search and Scope decision |
-| B. the search missed `report_test.go:14`                      | this revision: the miss and the overstated saturation said in Independent search and the search findings table; `GoProjectRules.md`                   |
-| C. rule narrower than "read anywhere"                         | toolchain gap recorded in `GoProjectRules.md` § project_semgrep_check_id; owner referral quoting section 4; no such read exists (searched)            |
-| D. original fix not last, its test not shown red              | history not rewritten; the test proven red at `a4cdb8fa8^` (The original defect); the shared commit stated plainly                                    |
-| E. `Rule()` assumes no dotted rule id                         | commit `9e09f21c8`: `TestNoSemgrepRuleIDInTheRepositoryHasADot` over `.semgrep/*.yml`, with `TestADottedRuleIDIsFound` proving it finds one           |
-| F. entry-point evidence not one run                           | `qa-changed.bash` on the final code commit, result in Permanence                                                                                      |
-| G. 8th instance missing from the search findings table        | this revision: `report_test.go` row added                                                                                                             |
-| H. next wider rule referral                                   | no change needed                                                                                                                                      |
-| I. "Pending" statuses, self-run note, "examined individually" | this revision: Independent search, this section, and Fixes (what was examined at each site)                                                           |
-| J. toolchain gaps recorded                                    | no change needed; the C gap added to the list                                                                                                         |
+| Finding                                                       | Resolved by                                                                                                                                                  |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A. independent search not independent                         | the separate search (`-search-independent.md`) on the record and reconciled, finding by finding: this revision, Independent search and Scope decision        |
+| B. the search missed `report_test.go:14`                      | this revision: the miss and the overstated saturation said in Independent search and the search findings table; `GoProjectRules.md`                          |
+| C. rule narrower than "read anywhere"                         | toolchain gap recorded in `GoProjectRules.md` § project_semgrep_check_id; owner referral quoting section 4; no such read exists (searched)                   |
+| D. original fix not last, its test not shown red              | history not rewritten; the test proven red at `a4cdb8fa8^` (The original defect); the shared commit stated plainly                                           |
+| E. `Rule()` assumes no dotted rule id                         | commits `9e09f21c8` and `e90abddc9`: `TestNoSemgrepRuleIDInTheRepositoryHasADot` over `.semgrep/*.yml`, with `TestADottedRuleIDIsFound` proving it finds one |
+| F. entry-point evidence not one run                           | `qa-changed.bash` rerun as one whole run on the final code commit `e90abddc9`, result in Permanence (red only on the known qa-js tooling gap)                |
+| G. 8th instance missing from the search findings table        | this revision: `report_test.go` row added                                                                                                                    |
+| H. next wider rule referral                                   | no change needed                                                                                                                                             |
+| I. "Pending" statuses, self-run note, "examined individually" | this revision: Independent search, this section, and Fixes (what was examined at each site)                                                                  |
+| J. toolchain gaps recorded                                    | no change needed; the C gap added to the list                                                                                                                |
