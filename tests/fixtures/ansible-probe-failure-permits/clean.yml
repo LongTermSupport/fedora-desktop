@@ -60,10 +60,31 @@
       changed_when: true
       when: web_listed_nothing | bool
 
-    - name: A single file removed, not a tree
-      ansible.builtin.shell: rm /tmp/web.lock
+    - name: A signal 0 only asks whether the process lives
+      ansible.builtin.shell: kill -0 "$(cat /run/web.pid)"
+      changed_when: false
+      when: running.rc != 0 or running.stdout == ''
+
+    - name: A unit unmasked, the opposite of a stop
+      ansible.builtin.command: systemctl unmask web.service
       changed_when: true
       when: running.rc != 0 or running.stdout == ''
+
+    - name: The zero on the left reads success
+      ansible.builtin.command: podman stop web
+      changed_when: true
+      when: 0 == running.rc or running.stdout == 'force'
+
+    - name: rc in the success list reads success
+      ansible.builtin.command: virsh destroy web-vm
+      changed_when: true
+      when: running.rc in [0] or running.stdout == 'force'
+
+    - name: A domain started, not destroyed
+      community.libvirt.virt:
+        name: web-vm
+        state: running
+      when: running is failed or running.stdout == ''
 
     - name: A failed_when disjunction makes failure fail
       ansible.builtin.command: podman stop web

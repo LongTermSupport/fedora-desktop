@@ -95,3 +95,72 @@
       ansible.builtin.shell: rm -rf /srv/web/data  # EXPECT-FINDING
       changed_when: true
       when: "{{ running.rc != 0 or running.stdout == '' }}"
+
+    - name: rc equal to a non-zero code, an image removal
+      ansible.builtin.command: podman image rm web:latest  # EXPECT-FINDING
+      changed_when: true
+      when: running.rc == 1 or running.stdout == ''
+
+    - name: rc defaulted to a failure, a network removal
+      ansible.builtin.command: podman network rm web-net  # EXPECT-FINDING
+      changed_when: true
+      when: (running.rc | default(1)) != 0 or running.stdout == ''
+
+    - name: rc not in the success list, a process kill
+      ansible.builtin.command: pkill -f web-server  # EXPECT-FINDING
+      changed_when: true
+      when: running.rc not in [0] or running.stdout == ''
+
+    - name: The zero on the left, a compose down
+      ansible.builtin.command: podman-compose down  # EXPECT-FINDING
+      changed_when: true
+      when: 0 != running.rc or running.stdout == ''
+
+    - name: A negated success, a unit masked
+      ansible.builtin.command: systemctl mask web.service  # EXPECT-FINDING
+      changed_when: true
+      when: not running.rc == 0 or running.stdout == ''
+
+    - name: The failed flag through bool, a VM destroyed
+      ansible.builtin.command: virsh destroy web-vm  # EXPECT-FINDING
+      changed_when: true
+      when: running.failed | bool or running.stdout == ''
+
+    - name: Not successful, a single data file removed
+      ansible.builtin.command: rm -f /var/lib/web/state.db  # EXPECT-FINDING
+      changed_when: true
+      when: running is not successful or running.stdout == ''
+
+    - name: A system container stopped
+      community.general.lxc_container:  # EXPECT-FINDING
+        name: web
+        state: stopped
+      when: running is failed or running.stdout == ''
+
+    - name: A libvirt domain destroyed
+      community.libvirt.virt:  # EXPECT-FINDING
+        name: web-vm
+        state: destroyed
+      when: running is failed or running.stdout == ''
+
+    - name: An image made absent
+      containers.podman.podman_image:  # EXPECT-FINDING
+        name: web
+        state: absent
+      when: running is failed or running.stdout == ''
+
+    - name: A network made absent
+      containers.podman.podman_network:  # EXPECT-FINDING
+        name: web-net
+        state: absent
+      when: running is failed or running.stdout == ''
+
+    - name: A unit masked through the systemd module
+      ansible.builtin.systemd_service:  # EXPECT-FINDING
+        name: web.service
+        masked: true
+      when: running is failed or running.stdout == ''
+
+    - name: The machine rebooted
+      ansible.builtin.reboot:  # EXPECT-FINDING
+      when: running is failed or running.stdout == ''
