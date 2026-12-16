@@ -988,6 +988,17 @@
         group: "{{ user_login }}"
         mode: "0644"
 
+    # The half after a `ccy-sessions restart-vm` reboot. Always deployed, enabled only with the
+    # restore (below); with no restart in progress it says so and exits 0. It reboots nothing
+    # and reads no declaration file: those stay the operator's, set up by hand.
+    - name: Deploy the ccy Session Post-Boot Unit
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/home/.config/systemd/user/ccy-sessions-post-boot.service"
+        dest: "/home/{{ user_login }}/.config/systemd/user/ccy-sessions-post-boot.service"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0644"
+
     # Read by the launcher (lib/container-limits.bash), which refuses to start a container
     # without it. A running container keeps the cgroup it started in: it moves into the slice
     # only when it is started again.
@@ -1063,6 +1074,23 @@
     - name: Leave the ccy Session Restore Unit Disabled
       ansible.builtin.file:
         path: "/home/{{ user_login }}/.config/systemd/user/default.target.wants/ccy-sessions-restore.service"
+        state: absent
+      when: not (ccy_restore_sessions | default(false) | bool)
+
+    # The post-boot unit follows the restore's switch: it finishes a restart by the restore's
+    # own machinery, so it runs where the restore does and nowhere else.
+    - name: Enable the ccy Session Post-Boot Unit
+      ansible.builtin.systemd:
+        name: ccy-sessions-post-boot.service
+        scope: user
+        enabled: true
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      when: ccy_restore_sessions | default(false) | bool
+
+    - name: Leave the ccy Session Post-Boot Unit Disabled
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.config/systemd/user/default.target.wants/ccy-sessions-post-boot.service"
         state: absent
       when: not (ccy_restore_sessions | default(false) | bool)
 
