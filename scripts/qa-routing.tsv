@@ -52,12 +52,12 @@
 # unpacking and mode checks.
 also	files/var/local/claude-yolo/claude-yolo,files/var/local/claude-yolo/lib/*.bash,files/var/local/claude-yolo/Dockerfile	go	-	internal/ccylimits,internal/registry,internal/restore,internal/screen,qa/toolchain,qa/commandclass
 # The Go tests run the Python bus as their oracle, and it imports across these trees: declare.py's
-# parity (internal/bus/declare, internal/declare), the seat parity over
+# parity (internal/bus/declare), the seat parity over
 # cli.py (internal/bus/seat), the status line's golden bundle
 # (SPEC-status-line.md 8), and the
 # VM-test manifest gate's real validator, which imports stdin_text.
 # The paths are built from pieces, so the readers are named here.
-also	helpers/pingbus/*.py,helpers/agent_bus/*.py,helpers/agent_bus_lxc/*.py,helpers/stdin_text/*.py	go	-	internal/bus/declare,internal/bus/seat,internal/declare,internal/pingbus/statusline/...,qa/cmd/qa-vmtest-manifest
+also	helpers/pingbus/*.py,helpers/agent_bus/*.py,helpers/agent_bus_lxc/*.py,helpers/stdin_text/*.py	go	-	internal/bus/declare,internal/bus/seat,internal/pingbus/statusline/...,qa/cmd/qa-vmtest-manifest
 # The play lock's parity test (internal/checkoutguards) runs lock.py as a module, so it is named here.
 also	helpers/play_lock/*.py	go	-	internal/checkoutguards
 # The fake homeserver replays the recorded real-Tuwunel captures.

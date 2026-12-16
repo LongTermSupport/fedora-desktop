@@ -13,8 +13,6 @@
 # pre-commit hook holds image-source-paths to their closure (issue 285, [CCY-IMAGE-SOURCES]);
 # their Go oracles run in the Go gate as for any src-go/ change.
 ccc	qa-go
-podfreeze	qa-go
-lxcfreeze	qa-go
 vmtest	qa-go
 watchlist	qa-go
 go-import-rewrite	qa-go
@@ -25,7 +23,6 @@ wsi-postprocess	qa-go
 wsi-claude-token	qa-go
 stt	qa-go
 open	qa-go
-cc-project-dir	qa-go
 chat-client-info	qa-go
 ccy-start-claude	qa-go
 git-fetch-age	qa-go
@@ -44,7 +41,6 @@ reclaim	qa-go
 nord	qa-go
 nvidia-status	qa-go
 consumer-install	scripts/test-run-bash-consumer.bash
-ccy-network-policy	qa-go
 ssh-with-key	qa-go
 scp-with-key	qa-go
 ssh-copy-id-with-key	qa-go

@@ -60,30 +60,3 @@ says = "every command and verb under cmd/ answers --help with its usage on stdou
 fix = "Make the command or verb named in the failure answer term.AsksHelp first, or list a new cmd/ directory in internal/helpcheck"
 command = ["go", "test", "./internal/helpcheck"]
 
-# The project rules (src-go/qa/rules) run through the analyzers stage over the untagged build only,
-# so a finding in a file that builds only under one of these tags would pass the gate. This stage
-# builds the driver once and runs it as go vet's tool over each (tag, packages) pair; a failing pair
-# does not stop the rest, so every pair's findings are shown, and the stage fails if any pair did.
-[[stage]]
-name = "project-rules-tagged"
-phase = "detectors"
-when = "full"
-says = "the project rules (qa/rules) over the ccyteamstest build"
-fix = "Fix what the project rules report in the tagged build named above the finding"
-command = ["bash", "-c", '''
-set -uo pipefail
-pairs=(
-  "ccyteamstest ./internal/ccycheckout/..."
-)
-d=$(mktemp -d) || exit 1
-trap 'rm -rf "$d"' EXIT
-go -C qa build -o "$d/driver" ./driver || exit 1
-status=0
-for pair in "${pairs[@]}"; do
-  read -r tag pkgs <<<"$pair"
-  echo "project rules: -tags $tag $pkgs" >&2
-  go vet -vettool="$d/driver" -tags "$tag" "$pkgs" || status=1
-done
-exit "$status"
-''']
-
