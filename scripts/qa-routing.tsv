@@ -70,7 +70,7 @@ also	docs/agent-bus-cross-network.md	go	-	internal/checkoutguards
 also	files/home/.local/bin/rclone-cache-warm	go	-	internal/rclonecache
 # tmpfs-file-bind's sweep (internal/checkoutguards) reads every shipped unit and the files they bind;
 # internal/checkoutguards also holds that no tracked file is a static teamchat unit.
-also	files/*.service,files/*.service.d/*,files/usr/local/share/agent-bus/resolve/*	go	-	internal/checkoutguards
+also	files/*.service,files/*.service.d/*,files/usr/local/share/agent-bus/resolve/*	go	-	internal/checkoutguards,qa/ansible
 # The bash-limits gate reads every bash file, template and the allowlist (whole: it is fast).
 also	*.bash,*.sh,*.j2	bash-limits	-
 also	src-go/qa/bashlimits/*,src-go/qa/cmd/qa-bash-limits/*,src-go/qa/internal/proc/*,src-go/qa/internal/cmdmain/*	bash-limits	-
@@ -428,6 +428,8 @@ also	tests/fixtures/ansible-checkout-by-home-path/*	go	covered	qa/ansible
 also	tests/fixtures/ansible-ccy-tree-from-checkout/*	go	covered	qa/ansible
 # The system-write-without-become fixtures of qa-ansible are read only by the Go tests of the rule.
 also	tests/fixtures/ansible-system-write-without-become/*	go	covered	qa/ansible
+# The policy-unit-by-side-effect fixtures of qa-ansible are read only by the Go tests of the rule.
+also	tests/fixtures/ansible-policy-unit-by-side-effect/*	go	covered	qa/ansible
 # The sudoers-rule check of qa-ansible reads the sudoers sources the plays install and the root
 # installers' put_file lines, so a change to one runs the gate.
 also	files/etc/sudoers.d/*,files/usr/local/sbin/*	ansible-patterns	-

@@ -2,7 +2,6 @@
 Description=Reconcile DOCKER-USER iptables rules for LXC bridge egress
 Documentation=file:///usr/local/bin/_fd-lxc-docker-user-iptables-reconcile.bash
 After=docker.service
-Requires=docker.service
 PartOf=docker.service
 
 [Service]
@@ -14,4 +13,4 @@ StandardError=journal
 SyslogIdentifier=lxc-docker-user-iptables-reconcile
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=docker.service

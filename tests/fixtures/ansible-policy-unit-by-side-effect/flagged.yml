@@ -1,0 +1,96 @@
+---
+# Fixture for the policy-unit-by-side-effect rule of src-go/qa/ansible: every line marked
+# EXPECT-FINDING must be reported, and nothing else, with no owner recorded for the file. A
+# policy unit is one Fedora's vendor preset enables at install and whose start changes the host's
+# network exposure, its access or its host-wide policy (src-go/qa/ansible/policyunits.tsv). Each
+# task here installs, starts or enables one, so the host's policy changes without a play the
+# owner recorded as owning it (issue 641: play-vpn installed firewalld for one openvpn rule;
+# play-lxc-install-config started it for one zone bind). The plays are valid for
+# ansible-playbook --syntax-check.
+
+- hosts: localhost
+  tasks:
+    - name: The originating instance, firewalld beside the feature packages
+      ansible.builtin.dnf: # EXPECT-FINDING
+        name:
+          - wireguard-tools
+          - NetworkManager-openvpn
+          - firewalld
+          - python3-firewall
+        state: present
+
+    - name: A scalar name, the package module
+      ansible.builtin.package: # EXPECT-FINDING
+        name: openssh-server
+
+    - name: Each item of a literal loop
+      ansible.builtin.dnf: # EXPECT-FINDING
+        name: "{{ item }}"
+        state: present
+      loop:
+        - htop
+        - audit
+
+    - name: The power policy daemons, state latest
+      dnf: # EXPECT-FINDING
+        name: [tuned, tuned-ppd]
+        state: latest
+
+    - name: A package that pulls the avahi daemon in (avahi-tools requires avahi)
+      ansible.builtin.dnf: # EXPECT-FINDING
+        name:
+          - nmap
+          - avahi-tools
+        state: present
+
+    - name: The second instance, a firewall started for an unrelated zone bind
+      ansible.builtin.systemd: # EXPECT-FINDING
+        name: firewalld
+        state: started
+        enabled: true
+
+    - name: Enabled alone, by unit name with its socket suffix
+      ansible.builtin.systemd_service: # EXPECT-FINDING
+        name: docker.socket
+        enabled: true
+
+    - name: Restarted, which starts a stopped unit
+      ansible.builtin.service: # EXPECT-FINDING
+        name: sshd.service
+        state: restarted
+
+  handlers:
+    - name: A handler that restarts a policy unit
+      ansible.builtin.systemd: # EXPECT-FINDING
+        name: bluetooth
+        state: restarted
+
+    - name: Reloaded, which starts a stopped unit too
+      ansible.builtin.systemd: # EXPECT-FINDING
+        unit: firewalld.service
+        state: reloaded
+
+- hosts: localhost
+  tasks:
+    - name: A unit that pulls a policy unit in at every boot
+      ansible.builtin.copy: # EXPECT-FINDING
+        dest: /etc/systemd/system/guard.service
+        mode: "0644"
+        content: |
+          [Unit]
+          After=sshd.service
+          Wants=sshd.service
+
+- hosts: localhost
+  vars:
+    policy_units: [avahi-daemon] # a play's own claim of ownership counts for nothing
+  tasks:
+    - name: Installed under a play's own claim
+      ansible.builtin.dnf: # EXPECT-FINDING
+        name: avahi
+        state: present
+
+    - name: Enabled under the same claim
+      ansible.builtin.systemd: # EXPECT-FINDING
+        name: avahi-daemon
+        enabled: true

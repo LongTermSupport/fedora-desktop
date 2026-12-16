@@ -494,10 +494,11 @@ open across a font upgrade can draw the wrong emoji (Plan 00185, issue #60).
 **Actions**:
 
 - Installs LXC from the `ganto/lxc4` Copr, plus `lxc-templates` and the play's declared
-  dependencies (`firewalld`, `python3-firewall`, `dnsmasq`, `iptables-nft`, `NetworkManager`)
+  dependencies (`dnsmasq`, `iptables-nft`, `NetworkManager`)
 - Configures container networking
 - Sets up SSH configuration for containers
-- Configures firewall rules
+- Binds `lxcbr0` to firewalld's trusted zone where firewalld is installed; it never installs or
+  starts a firewall
 - Detects rootful Docker: on Docker hosts it reconciles the DOCKER-USER iptables chain for LXC outbound connectivity (run the optional `play-docker.yml` first), and stops if Docker is not on its iptables firewall backend, the only one that creates that chain; on podman-only hosts the Docker-coexistence block is skipped
 
 ### play-podman.yml
@@ -840,7 +841,8 @@ footclient  # or 'foot' for standalone
 **Actions**:
 
 - **WireGuard** tools and NetworkManager integration
-- **OpenVPN** firewall rules
+- **OpenVPN** firewall rule, only where firewalld is already installed (the play never installs or
+  starts a firewall)
 - Network profile importing
 
 **Usage**:
@@ -1396,6 +1398,8 @@ Markdown viewer — installs `md-viewer` (Go on Gio, from
 Network discovery tools:
 
 - Installs nmap, arp-scan, and other network diagnostic utilities
+- Does not install avahi (it would turn on an mDNS daemon that answers on the LAN); `lan-scan`
+  uses avahi's name lookup only where avahi is already installed
 - Installs Ookla's Speedtest CLI (`speedtest`, pinned and checksum-verified) and
   `speedtest-isp`, which tests against your ISP's own Ookla server when
   `speedtest_isp` is set in host_vars, else the nearest server

@@ -1,0 +1,10 @@
+# The files recorded as owning a policy unit, for the policy-unit-by-side-effect rule
+# (CLAUDE/QA.md, "policy-unit-by-side-effect"). One row per file and unit: the file's path from
+# the repository root, a tab, the unit (a unit of policyunits.tsv), a tab, where the owner's
+# decision that this file turns that policy on is recorded.
+#
+# A row cites a recorded owner decision, never an agent's judgement or agent-written text: a row
+# stops the rule reporting the unit in that file, so the hazard (a policy turned on without its
+# owner having chosen it) must be shown not to arise there. An agent that needs a row and finds
+# no such record refers it, with its reason, to the owner.
+playbooks/imports/optional/common/play-docker.yml	docker	the owner approved Approach C on 2026-04-21 (CLAUDE/Plan/Completed/033-ddev-installation/PLAN.md, line 19): rootful Docker installed and enabled by this play; Decision 1, marked user approved, chose it, and Decision 2, part of that approach, enables docker.service and docker.socket

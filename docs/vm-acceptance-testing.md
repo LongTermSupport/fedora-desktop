@@ -49,12 +49,12 @@ re-login is needed; the assertion is there for a host where that is not so.
 
 What lands:
 
-- packages: `libvirt-daemon-kvm`, `libvirt-daemon-config-network`,
-  `libvirt-client`, `virt-install`, `qemu-kvm`, `qemu-img`, the UEFI firmware
+- packages: `libvirt-daemon-kvm`, `libvirt-client`, `virt-install`, `qemu-kvm`, `qemu-img`, the UEFI firmware
   (`edk2-ovmf` on x86_64, `edk2-aarch64` on aarch64; any other host architecture fails),
   `guestfs-tools`, `virtiofsd`, `cloud-utils`, `xorriso`, `osinfo-db`, `lorax`,
   `swtpm`, `swtpm-tools`, `passt` (the guest's SSH port forward) and
-  `distribution-gpg-keys` (names only, no pinned versions);
+  `distribution-gpg-keys` (names only, no pinned versions), but never
+  `libvirt-daemon-config-network`, the system libvirt's NAT network the rootless lab does not use;
 - `loginctl enable-linger` for the user, so the user's systemd manager survives
   a logout;
 - `~/.local/share/vmtest/{images,bases,runs}`;

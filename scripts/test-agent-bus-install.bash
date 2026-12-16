@@ -458,7 +458,8 @@ done
 check "the pin is installed" "yes" "$(same "$ROOT/usr/local/share/agent-bus/tuwunel.pin" "$SOURCE/files/usr/local/share/agent-bus/tuwunel.pin")"
 check "/var/lib/agent-bus is 0700" "700" "$(mode "$ROOT/var/lib/agent-bus")"
 check "the asset was downloaded once" "1" "$(count '^curl .*releases/download/v1.9.3/v1.9.3-release-all-x86_64-v1-linux-gnu-tuwunel.zst' "$(LOG)")"
-check "missing packages are installed with dnf" "yes" "$(says '^dnf install -y .*python3.*firewalld.*NetworkManager.*zstd.*curl.*jq.*tcpdump' "$(LOG)")"
+check "missing packages are installed with dnf" "yes" "$(says '^dnf install -y python3 NetworkManager zstd curl jq tcpdump' "$(LOG)")"
+check "  but never firewalld, a host policy" "no" "$(says '^dnf install -y [^#]*firewalld' "$(LOG)")"
 check "the system user is created" "yes" "$(says '^useradd --system .*agent-bus$' "$(LOG)")"
 check "systemd is reloaded for the new units" "yes" "$(says '^systemctl daemon-reload' "$(LOG)")"
 check "the dummy interface is added with the bus address" "yes" \
