@@ -86,7 +86,7 @@ func (g *gate) scanLanguage(ctx context.Context, lang language, rules string, fi
 	}
 	found := make([]finding, 0, len(rep.Results))
 	for _, r := range rep.Results {
-		found = append(found, finding{path: semgrepreport.Tidy(r.Path), line: r.Start.Line, rule: r.CheckID})
+		found = append(found, finding{path: semgrepreport.Tidy(r.Path), line: r.Start.Line, rule: r.Rule()})
 	}
 	return outcome{found: found, scanned: rep.ScannedCount()}, nil
 }

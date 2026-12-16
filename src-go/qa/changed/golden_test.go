@@ -401,6 +401,26 @@ func (r *goldenRunner) script(c proc.Cmd) proc.Result {
 	return res
 }
 
+// inMirror is the recorded findings as semgrep would report them on the Go's mirror. The bash
+// appended .bash to every mirrored file and the Go only to an extensionless one, so a recorded
+// path that is a mirrored file with .bash appended names that file.
+func (r *goldenRunner) inMirror(mirror []string) []map[string]any {
+	out := make([]map[string]any, 0, len(r.findings))
+	for _, raw := range r.findings {
+		var f map[string]any
+		if err := json.Unmarshal(raw, &f); err != nil {
+			r.t.Fatal(err)
+		}
+		if p, ok := f["path"].(string); ok {
+			if trimmed := strings.TrimSuffix(p, ".bash"); trimmed != p && slices.Contains(mirror, "./"+trimmed) {
+				f["path"] = trimmed
+			}
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
 func (r *goldenRunner) semgrep(c proc.Cmd) proc.Result {
 	var mirror []string
 	err := filepath.WalkDir(c.Dir, func(path string, d fs.DirEntry, walkErr error) error {
@@ -425,7 +445,7 @@ func (r *goldenRunner) semgrep(c proc.Cmd) proc.Result {
 	}
 	report := string(body)
 	if len(r.findings) > 0 {
-		body, marshalErr := json.Marshal(map[string]any{"results": r.findings, "paths": map[string]any{"scanned": scanned}})
+		body, marshalErr := json.Marshal(map[string]any{"results": r.inMirror(mirror), "paths": map[string]any{"scanned": scanned}})
 		if marshalErr != nil {
 			r.t.Fatal(marshalErr)
 		}

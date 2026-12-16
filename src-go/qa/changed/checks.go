@@ -650,12 +650,14 @@ func runSemgrep(ctx context.Context, s *session, cp *checkPlan) (checkResult, er
 		return checkResult{}, fmt.Errorf("cannot write the mirror's .semgrepignore: %w", writeErr)
 	}
 	handed := make([]string, 0, len(cp.items))
+	repoOf := make(map[string]string, len(cp.items))
 	for _, f := range cp.items {
 		m := f
 		if !strings.HasSuffix(f, ".sh") && !strings.HasSuffix(f, ".bash") {
 			m += ".bash"
 		}
 		handed = append(handed, m)
+		repoOf[m] = f
 		if copyErr := copyFile(filepath.Join(s.root, f), filepath.Join(mirror, m)); copyErr != nil {
 			return checkResult{}, copyErr
 		}
@@ -677,14 +679,16 @@ func runSemgrep(ctx context.Context, s *session, cp *checkPlan) (checkResult, er
 	if res.Code >= semgrepAbnormal {
 		return checkResult{output: fmt.Sprintf("%ssemgrep failed (rc=%d)\n", res.Stdout, res.Code), code: res.Code}, nil
 	}
-	return semgrepFindings(report, handed)
+	return semgrepFindings(report, handed, repoOf)
 }
 
 // semgrepFindings judges semgrep's report over the handed mirror files. A file it could not parse
 // at all, any other error, or a handed file it did not scan fails the check. A partial parse is
 // shown and passes: the full patterns gate judges it against scripts/patterns-partial.allowlist,
-// and refusing it here would refuse a file that gate accepts.
-func semgrepFindings(report string, handed []string) (checkResult, error) {
+// and refusing it here would refuse a file that gate accepts. repoOf maps each mirror name to the
+// repository path it was copied from, which is what a finding names, with the rule's own id
+// (issue #646).
+func semgrepFindings(report string, handed []string, repoOf map[string]string) (checkResult, error) {
 	raw, err := os.ReadFile(report)
 	if err != nil {
 		return checkResult{output: fmt.Sprintf("cannot read semgrep's report: %v\n", err), code: 1}, nil
@@ -697,6 +701,9 @@ func semgrepFindings(report string, handed []string) (checkResult, error) {
 	gating := decoded
 	gating.Errors = nil
 	for _, e := range decoded.Errors {
+		if rel, ok := repoOf[semgrepreport.Tidy(e.Path)]; ok {
+			e.Path = rel
+		}
 		if e.Type.Kind() == "PartialParsing" {
 			fmt.Fprintf(&out, "note: semgrep parsed only in part (the patterns gate judges this against scripts/patterns-partial.allowlist): %s\n", e.Describe())
 			continue
@@ -707,7 +714,11 @@ func semgrepFindings(report string, handed []string) (checkResult, error) {
 		return checkResult{output: fmt.Sprintf("%s%v\n", out.String(), judgeErr), code: 1}, nil
 	}
 	for _, r := range decoded.Results {
-		fmt.Fprintf(&out, "%s:%d %s %s\n", r.Path, r.Start.Line, r.CheckID, r.Extra.Message)
+		rel, ok := repoOf[semgrepreport.Tidy(r.Path)]
+		if !ok {
+			return checkResult{output: fmt.Sprintf("%ssemgrep reported on %q, which was not handed to it\n", out.String(), r.Path), code: 1}, nil
+		}
+		fmt.Fprintf(&out, "%s:%d %s %s\n", rel, r.Start.Line, r.Rule(), r.Extra.Message)
 	}
 	if len(decoded.Results) > 0 {
 		return checkResult{output: out.String(), code: 1}, nil

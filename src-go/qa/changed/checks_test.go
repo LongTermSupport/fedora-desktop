@@ -583,7 +583,7 @@ func TestSemgrepMirrorsFilesWithABashExtensionAndReadsItsJSON(t *testing.T) {
 			}
 		}
 		out := c.Argv[slices.Index(c.Argv, "--json-output")+1]
-		body := mirrorReport(c.Dir, `{"path":"tool.bash","start":{"line":3},"check_id":"rule.x","extra":{"message":"do not"}}`, "")
+		body := mirrorReport(c.Dir, `{"path":"tool.bash","start":{"line":3},"check_id":"home.runner.work..semgrep.rule-x","extra":{"message":"do not"}}`, "")
 		if err := os.WriteFile(out, []byte(body), 0o600); err != nil {
 			t.Error(err)
 		}
@@ -592,7 +592,7 @@ func TestSemgrepMirrorsFilesWithABashExtensionAndReadsItsJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.code != 1 || !strings.Contains(res.output, "tool.bash:3 rule.x do not") {
+	if res.code != 1 || !strings.Contains(res.output, "tool:3 rule-x do not") {
 		t.Fatalf("a finding must fail the check: %+v", res)
 	}
 	argv := runner.calls[0].Argv
