@@ -17,6 +17,20 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.18 — container 2.84.730
+
+- **ccy v0.1.43**, from v0.1.41 (v0.1.42 is skipped: v0.1.43 holds it), the release the hosts
+  install and the image builds `ccy-start-claude` from (`ccy-release.pin`). It brings the
+  package caches' size cap: a new command, `ccy-cache-cap`, built into the image by the
+  release's own image build and run once at a session's start by its entrypoint, so no play
+  installs or pins it and `ccy-release.pin` lists no new command. The release's container
+  version is 2.84.730; this checkout's launcher and Dockerfile label follow it, so the first
+  launch after the update rebuilds the image once. The tag is GitHub-verified, `sha256sums.txt`
+  has a valid signature against the `release-signers` file of the tagged commit (unchanged
+  from v0.1.41), and the tarball and the twelve commands the plays install match its sums. The
+  tarball's `lib/` holds the same twenty-nine files and its libs call the same two commands, so
+  `ccy_libs` and `ccy_lib_commands` are unchanged, as is the image's Go (1.27.5).
+
 ## 3.125.17 — container 2.84.728
 
 - **ccy v0.1.41**, from v0.1.38 (v0.1.39 and v0.1.40 are skipped: v0.1.41 holds both), the
