@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.16 — container 2.84.727
+
+- **ccy v0.1.38**, from v0.1.35 (v0.1.36 and v0.1.37 are skipped: v0.1.38 holds both), the
+  release the hosts install and the image builds `ccy-start-claude` from (`ccy-release.pin`). The tag is GitHub-verified, `sha256sums.txt` has a
+  valid signature against the `release-signers` file of the tagged commit, and the tarball and
+  the eleven commands the plays install match its sums. The tarball's `lib/` holds the same
+  twenty-nine files and its libs call the same two commands, so `ccy_libs` and `ccy_lib_commands`
+  are unchanged, as is the image's Go (1.27.5).
+
 ## 3.125.15 — container 2.84.726
 
 - **teamchat v0.1.24**, from v0.1.23 for the binaries, the member kit and the library src-go
