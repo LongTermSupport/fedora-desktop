@@ -1,4 +1,4 @@
-# Defence Before Fix report: a policy unit installed as a side effect (issue #641)
+# Defence Before Fix report: a policy unit turned on as a side effect (issue #641)
 
 ## Specification followed
 
@@ -10,10 +10,11 @@ that copy.
 
 Language: Ansible YAML. The project's own rule host comes first in the contract's rule-host order:
 the static Ansible gate `qa-ansible` (`src-go/qa/ansible`, Go), whose play-UX family judges a
-task against its file. Harness: the package's Go tests (`policyunit_test.go`) with a kept fixture
+play's tasks and vars. Harness: the package's Go tests (`policyunit_test.go`) with a kept fixture
 pair, `tests/fixtures/ansible-policy-unit-by-side-effect/flagged.yml` (lines ending
-`# EXPECT-FINDING`) and `clean.yml`. Listing: `qa-ansible --help`, built from the package's one
-catalogue. Identifier resolution: every finding prints
+`# EXPECT-FINDING`) and `clean.yml`. The rule's data, the policy units and their packages, is
+`src-go/qa/ansible/policyunits.tsv`, embedded in the gate. Listing: `qa-ansible --help`, built
+from the package's one catalogue. Identifier resolution: every finding prints
 `Why and how to fix: CLAUDE/QA.md#policy-unit-by-side-effect`. Entry point:
 `./scripts/qa-changed.bash` and `qa-all.bash`, which run `scripts/qa-ansible.bash`. No DBF
 manifest entry is declared. Calibration assumed, as for the gate's other rules: what git would
@@ -25,158 +26,204 @@ contract was filled from the project's own gate.
 Originating instance: `playbooks/imports/play-vpn.yml` installed `firewalld` and
 `python3-firewall` to record one permanent openvpn rule offline. Fedora's preset enables
 firewalld at install, so a host that had no firewall booted into firewalld's default zone with
-its inbound ports filtered.
+its inbound ports filtered. The issue's comment names a second instance:
+`play-lxc-install-config.yml` installed, enabled and started firewalld for one zone bind of
+`lxcbr0`.
 
-Class: a package install that brings a unit Fedora's vendor preset enables at boot, a unit that
-changes the host's network exposure or imposes a host-wide access, login, audit or power policy,
-in a file that never sets that unit's enabled or masked state.
+Class: a policy unit (a unit Fedora's vendor preset enables at install, whose start filters,
+opens or exposes the host's network, lets another machine act on the host, or sets a host-wide
+access, audit, memory, power or update policy) installed, started or enabled by a play whose
+purpose is not that policy.
 
-Hazard: the host's access or security policy changes at the next boot without its owner having
-chosen it.
+Hazard: the host's access or security policy changes, now and at every boot, without its owner
+having chosen it.
+
+A play's purpose is not something a detector can read from its tasks: a task that sets the unit's
+state is written the same way whether the policy is the play's purpose or a convenience for
+something else (the LXC play's own case). So the rule asks the play to say it: a play owns a
+policy unit only by declaring it in `vars.policy_units`, where a reviewer reads it, and must then
+decide the unit's boot state.
 
 The issue words the class more widely ("a security-policy service (firewall, sudo rule, sshd
 change, auto-update, power policy) as a side effect of an unrelated feature"). The search's
-technique 2 read every task that writes a sudoers, sshd, logind, sysctl or polkit file or enables
-a unit: each is a decision written as a task of the play that owns the feature, so none carries
-the hazard, which needs nobody to have decided. The side effect that no task states is the
-install, and the class is drawn there.
+technique 2 read every task that writes a sudoers, sshd, logind, sysctl or polkit file: each
+writes its policy as a task of the play whose feature needs it, a configuration the play states,
+not a service it turns on, and none was found in a play whose purpose is something else. Those
+files are outside this rule; the next wider rule below names them.
 
 ## Rule
 
-`policy-unit-by-side-effect`, in `src-go/qa/ansible/policyunit.go`, wired into the play-UX scan
-and the catalogue, and documented in `CLAUDE/QA.md` § policy-unit-by-side-effect and the
-`qa-ansible.bash` row of its gate table. Message: `installs <package>, which brings the unit <unit> that Fedora's preset enables at boot, and nothing in this file sets that unit's enabled state, so the host's policy changes at the next boot without anyone deciding it; install it only in the play that owns that policy and sets the unit's enabled state, or act only where it is already installed`.
+`policy-unit-by-side-effect`, in `src-go/qa/ansible/policyunit.go` with its table
+`policyunits.tsv`, wired into the play-UX scan and the catalogue, and documented in
+`CLAUDE/QA.md` § policy-unit-by-side-effect and the `qa-ansible.bash` row of its gate table.
 
-It reports a `dnf`, `dnf5`, `package` or `yum` task (in any state but `absent`/`removed`) that
-names a package of `policyUnitPackages` in a file with no `systemd`, `systemd_service` or
-`service` task setting that unit's `enabled` or `masked`. A literal name, a list, a
-comma-separated name and the loop item of a literal loop are judged. The packages are each
-hazard unit's own package and every Fedora 44 package that requires it: sshd (openssh-server,
-cephadm), avahi-daemon (avahi and the eleven packages that require it, nss-mdns among them),
-pluto (libreswan), firewalld, sssd, auditd (audit, lynis), power-profiles-daemon, tuned (tuned
-and its seventeen dependents) and tuned-ppd.
+It reports, outside a play that declares the unit in `vars.policy_units`:
 
-Next wider rule considered: **any package whose install pulls a hazard unit in, through any
-depth of dependency, resolved by the package manager's own solver** (and with it, names held in
-variables resolved from the play's vars). Not built: QA runs where no Fedora package solver or
-repository metadata is available, and the search found no instance of a deeper pull or a
-variable-held name. That is referred to the owner below.
+- a `dnf`, `dnf5`, `package` or `yum` task (in any state but `absent`/`removed`) naming a package
+  of the table: `installs <package>, which brings the policy unit <unit> that Fedora's preset enables, outside a play that declares it in vars.policy_units; <fix>`;
+- a `systemd`, `systemd_service` or `service` task or handler that starts, restarts or enables a
+  policy unit, by name with or without `.service` or `.socket`, an `enabled` template counting as
+  enabling: `starts or enables the policy unit <unit>, outside a play ...`.
+
+A task file has no play, so it never owns a unit. It also reports a declared unit that is not a
+policy unit, and a declared unit whose `enabled` or `masked` no unit task of the play sets.
+
+Next wider rules considered, not built:
+
+1. **Any package whose install pulls a policy unit in through any depth of dependency, weak
+   dependencies included, resolved by the package manager's solver, and names held in variables
+   resolved from the play's vars.** Not built: QA runs where no Fedora package solver or
+   repository metadata is available, and play variables are not evaluated. The hazard can arise
+   there (`guestfs-tools` → `libguestfs` → `libvirt-daemon-config-network` is one such chain
+   today, fixed in the lab by excluding the package). Referred to the owner below.
+2. **A policy unit turned on through a `command:` or `shell:` task (`systemctl enable`).** Not
+   built: the gate's shell parsing is shared with other rules but this rule reads module
+   arguments only. The search's technique 6 found no such task on the host's systemd. Referred
+   below.
+3. **A policy file (sudoers, sshd_config drop-in, logind, sysctl, polkit) written outside a play
+   whose purpose is that policy.** Not built: a declaration for files has no unit name to key on,
+   and the search found every such write in the play whose feature it serves. Referred below.
 
 ## Proof
 
-- Red 1, `6f427f23b` (rule, tests, fixtures and docs; play-vpn unfixed): `./scripts/qa-ansible.bash`
-  exit 1, one finding, `playbooks/imports/play-vpn.yml:17`.
-- Green 1, `eafa87955` (play-vpn fixed): exit 0, "no violation of the 33 checks".
-- Red 2, `89fe3ba04` (the rule widened after the search, scope decision below): exit 1, one
-  finding, `playbooks/imports/optional/common/play-network-tools.yml:39`.
-- Green 2, `153f6e967` (play-network-tools fixed): exit 0, "no violation of the 33 checks". The
-  rule's ID is in that pass line, so the rule loaded in that run.
-- The fixture test holds every `# EXPECT-FINDING` line of `flagged.yml` (seven) reported and
-  nothing else, and `clean.yml` silent. Unit tests pin the message, one finding per task, an
-  unparsable file skipped, and `enabled`/`masked` as the deciding keys.
+- Red 1, `6f427f23b` (first rule; play-vpn unfixed): `./scripts/qa-ansible.bash` exit 1, one
+  finding, `playbooks/imports/play-vpn.yml:17`.
+- Green 1, `eafa87955` (play-vpn fixed): exit 0.
+- Red 2, `89fe3ba04` (widened by the search's saturation pass): exit 1, one finding,
+  `play-network-tools.yml:39`.
+- Green 2, `153f6e967`: exit 0.
+- Red 3, `163a09708` (the class redrawn after the conformance review: ownership by declaration,
+  starts and enables judged, the table widened): exit 1, nine findings in five plays:
+  `play-docker.yml:104,175,182`, `play-hd-audio.yml:340`, `play-network-tools.yml:39,55`,
+  `play-vm-test-lab.yml:97`, `play-lxc-install-config.yml:50,106`.
+- Green 3, `32ff8bcc3` (the five plays fixed): exit 0, "no violation of the 33 checks", the rule's ID in that
+  pass line, so the rule loaded in that run.
+- The fixture test holds every `# EXPECT-FINDING` line of `flagged.yml` (ten) reported and nothing
+  else, and `clean.yml` silent. Unit tests pin each message, one finding per task, a handler
+  judged, starts and enables told from stops, masks and `enabled: false`, an unparsable file
+  skipped, and the table's parse and contents.
 
 ## Independent search
 
-`CLAUDE/DBF/2026-12-16-policy-unit-by-side-effect-search.md`, made before the rule existed.
-There were three techniques: the policy services by name; every task that changes policy by its
-effect; and Fedora 44's preset with the reverse dependencies of each hazard package. Technique 3
-found an instance the first two missed (`play-network-tools.yml`, through avahi-tools and
-nss-mdns), so a further pass was owed. That pass judged the preset's whole enable list and re-ran
-the reverse dependencies for what it added, and found nothing new. What each technique could
-check that the others could not is in that file. Instances: 2.
+`CLAUDE/DBF/2026-12-16-policy-unit-by-side-effect-search.md`. The order is stated there as the
+history shows it: techniques 1 and 2 and technique 3's first part ran before the first rule; the
+saturation pass ran after red 1 had been run on the tree, and widened it in red 2; the second
+round (techniques 4 to 6) followed the conformance review and ran at the base commit
+`bce409f93`, before red 3 was run. What each technique could check that the others could not is
+in that file. Instances: 2 in the first round, 6 in 5 plays in the second (play-network-tools
+twice: its round-one fix turned avahi on by a task, which the redrawn class covers).
 
 ## Scope decision
 
-Class sentence, unchanged: a package install that brings a unit Fedora's vendor preset enables
-at boot, a unit that changes the host's network exposure or imposes a host-wide access, login,
-audit or power policy, in a file that never sets that unit's enabled or masked state.
+Class sentence, unchanged from above: a policy unit installed, started or enabled by a play whose
+purpose is not that policy.
 
-| Part                                                       | Detected | How shown                                                                                                                                 |
-| ---------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| a package install (dnf, dnf5, package, yum; not a removal) | yes      | fixture: `ansible.builtin.dnf`, `ansible.builtin.package`, short `dnf`; clean: `state: absent`                                            |
-| that brings a hazard unit: the unit's own package          | yes      | fixture: firewalld, openssh-server, audit, tuned, tuned-ppd, power-profiles-daemon                                                        |
-| the same: a package that requires it                       | yes      | widened in `89fe3ba04`; fixture: avahi-tools and nss-mdns                                                                                 |
-| the same: through a deeper chain, or a name in a variable  | no       | in-class miss, below                                                                                                                      |
-| a name in a list, a scalar, a loop item                    | yes      | fixture                                                                                                                                   |
-| in a file that never sets the unit's enabled or masked     | yes      | fixture: another unit's enabled does not count, `state: started` alone does not; clean: enabled, `.service` suffix, enabled false, masked |
+| Part                                                                | Detected                     | How shown                                                                        |
+| ------------------------------------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------- |
+| installed: the unit's own package                                   | yes                          | fixture: firewalld, openssh-server, audit, tuned, tuned-ppd                      |
+| installed: a package that requires it                               | yes                          | fixture: avahi-tools                                                             |
+| installed: through a deeper chain, a weak dependency, or a variable | no                           | in-class miss, wider rule 1, referred                                            |
+| started or restarted                                                | yes                          | fixture: firewalld started, sshd.service restarted; test: a handler              |
+| enabled                                                             | yes                          | fixture: docker.socket enabled; test: enabled true, a template                   |
+| turned on by a `command:`/`shell:` systemctl                        | no                           | in-class miss, wider rule 2, referred                                            |
+| by a play whose purpose is not that policy                          | yes, through its declaration | fixture: undeclared plays flagged; clean: declared plays that set the boot state |
+| a declaration that decides nothing, or names no policy unit         | yes                          | fixture: chronyd declared, avahi-daemon declared and never set                   |
 
 Findings of the search, each marked:
 
-- `play-vpn.yml`, firewalld: **caught by the rule** (red 1).
-- `play-network-tools.yml`, avahi-tools and nss-mdns: **inside the class and missed by the first
-  rule.** Widened in `89fe3ba04`, red 2. Clause 3.1: "If an independent search finds [Instances]
-  the [Rule] missed, the [Class] was drawn too narrowly and the [Rule] MUST be widened until it
-  catches them."
-- `play-lxc-install-config.yml`, firewalld installed then enabled and started: **outside the
-  class.** The sentence: the play sets firewalld's boot state in a task of its own, with an SSH
-  lockout guard, so its owner decided the policy and the hazard cannot arise. Confirmed by reading
-  its tasks (lines 105-207 at `bce409f`) and by the rule staying silent on it in both green runs.
-- `play-claude-yolo.yml`, nftables: **outside the class.** The sentence: the preset does not
-  enable nftables.service, so installing the package starts nothing at boot. Confirmed against
-  Fedora 44's `90-default.preset`.
-- `optional/archived/play-tlp-battery-optimisation.yml`, tlp: **outside the class.** The
-  sentence: tlp is not preset-enabled; the play enables tlp and masks power-profiles-daemon in
-  tasks of its own, so the power policy is its stated purpose. Confirmed by reading the play.
-- `play-basic-configs.yml`, abrt: **outside the class.** The sentence: abrtd keeps crash reports
-  on the host and sends nothing unless auto-reporting is turned on, which that play sets in a
-  task of its own, so no one's access to the host changes. Confirmed by reading lines 866-952.
-- The unit-ordering, rule-removal, refusal and probe hits of technique 1, and every task of
-  technique 2: **outside the class.** The sentence: each installs nothing, or writes its policy
-  as a task of the play that owns the feature, so a decision exists and the hazard cannot arise.
-  Confirmed by reading each in its play (the search file's tables).
-- The preset's other enabled units (chronyd, loopback `cups.socket`, the libvirt sockets,
-  `dnf-makecache.timer`, logging, storage, hardware and cloud agents): **outside the class.** The
-  sentence: none listens beyond the host or sets a host-wide policy, so its start changes no
-  one's access to the host. Confirmed by reading the whole enable list.
-
-Clause 3.3 Part B: "If the excluded code **does not carry the [Hazard]**, the exclusion is
-precision and is required by clause 3.1's upper bound."
-
-In-class part the rule does not check: **a hazard unit pulled in through a chain of more than
-one dependency, or named through a variable.** The search found no instance of either
-(technique 3's reverse dependencies, checked against every package name the plays give; no
-package variable or `command:` dnf call names a hazard package). Resolving either needs a
-package solver or a play-variable evaluator in the gate. The wider rule is named under Rule and
-referred below. No instance is left unfixed by it.
+- `play-vpn.yml`, firewalld installed: **caught** (red 1).
+- `play-network-tools.yml`, avahi-tools and nss-mdns: **inside the class, missed by the first
+  rule**, widened in red 2; its round-one fix (enabling avahi-daemon) is **caught** by red 3.
+  Clause 3.1: "If an independent search finds [Instances] the [Rule] missed, the [Class] was drawn
+  too narrowly and the [Rule] MUST be widened until it catches them."
+- `play-lxc-install-config.yml`, firewalld installed, enabled and started: **inside the class and
+  missed by rules 1 and 2**, which excluded it on the sentence "the play sets firewalld's boot
+  state, so its owner decided the policy". The review showed that sentence cannot be confirmed
+  (the reporter says the opposite), so the exclusion was a suppression; it is withdrawn, and red 3
+  catches the play. Clause 3.3 Part B: "If the excluded code **does not carry the [Hazard]**, the
+  exclusion is precision and is required by clause 3.1's upper bound."
+- `play-hd-audio.yml`, a handler restarting bluetooth: **inside the class**, caught by red 3.
+- `play-vm-test-lab.yml`, libvirt-daemon-config-network: **inside the class**, caught by red 3.
+  The first round excluded "the libvirt sockets" from the preset alone without reading the lab.
+- `play-docker.yml`, docker-ce installed and docker started and enabled: **inside the class as
+  drawn by the detector** (no declaration), and its purpose is the policy, so its fix is the
+  declaration.
+- `play-claude-yolo.yml`, nftables: **outside the class.** nftables.service is not in the preset,
+  so installing the package starts nothing. Confirmed against Fedora 44's `90-default.preset`.
+- The stops, masks and `enabled: false` of technique 6 (`play-docker.yml:55`,
+  `play-tlp-battery-optimisation.yml`, `play-laptop-thermal-diagnostics.yml`,
+  `play-mask-intel-lpmd.yml`): **outside the class.** Each keeps a unit off, so no policy is
+  turned on. Confirmed by reading each task.
+- `play-docker-overlay2-migration.yml`'s `systemctl --user start`: **outside the class.** A
+  user-scope rootless daemon listens on the user's own socket and sets no host-wide policy.
+  Confirmed by reading the play.
+- `files/var/local/docker-in-lxc:488`: **outside the class.** It runs inside an LXC container on
+  that container's systemd, not the host's. Confirmed by reading the script.
+- The policy-file writes of technique 2: outside this rule's class (they are files, not units);
+  wider rule 3, referred.
+- The preset's other enabled units: **outside the class**, each group with its sentence in
+  `CLAUDE/QA.md` § policy-unit-by-side-effect, "What it leaves out, because the hazard cannot
+  arise there", confirmed against the preset and, for units a play names, by technique 6. The
+  first round's blanket sentence was wrong for pmcd, cloud-init, the guest agents,
+  dnssec-triggerd, docker.socket, bluetooth, thermald and intel_lpmd; they are now in the table
+  rather than excluded.
 
 ## Sweep and count
 
 `./scripts/qa-ansible.bash` over what git publishes under `playbooks/` and `tasks/` (and the
-other trees the gate reads): 1 finding at red 1, 1 at red 2 (the widened rule over the tree with
-play-vpn fixed), 2 in all. The gate judges every file of its scope or fails (exit 2): a file it
-cannot parse is reported, never skipped silently.
+other trees the gate reads): 1 finding at red 1, 1 at red 2, 9 at red 3 (in 5 plays). The gate
+judges every file of its scope or fails (exit 2): a file it cannot parse is reported, never
+skipped silently.
 
 ## Fixes
 
-Both instances were examined individually; no pattern fix was applied.
+Every instance was examined individually; no pattern fix was applied.
 
-- `play-vpn.yml` (`eafa87955`): the play no longer installs firewalld or python3-firewall. It
-  stats `/usr/sbin/firewalld` and records the openvpn rule only where firewalld is installed: a
-  host without it filters nothing, so it needs no rule. This is a genuine branch, like the sshd
-  stat of `play-lxc-install-config.yml`, not a skip-and-warn. firewalld requires
-  python3-firewall, so the module's bindings are present wherever the rule is written.
-  `docs/playbooks.md` updated.
-- `play-network-tools.yml` (`153f6e967`): here the daemon is the feature, since `avahi-browse`
-  and `.local` resolution work only through avahi-daemon. So the play now enables and starts it
-  in a task of its own, with the reason beside it, and `docs/playbooks.md` says the host answers
-  mDNS once this optional play has run.
+- `play-vpn.yml` (`eafa87955`): no longer installs firewalld or python3-firewall; records the
+  openvpn rule offline only where `/usr/sbin/firewalld` exists (a host without it filters
+  nothing). A genuine branch on a probe, with no message.
+- `play-lxc-install-config.yml` (green 3): no longer installs firewalld or python3-firewall, and
+  no longer starts or enables firewalld. It probes `/usr/sbin/firewalld`, and where it exists binds
+  `lxcbr0` to the trusted zone permanently (offline), and live too where `systemctl is-active`
+  says it runs. The SSH-lockout guards existed only to make the first firewall start safe, so they
+  went with it. On a running firewall they would also have opened ssh in the default zone, a
+  second policy change. Their helper, `helpers/sshd_ports`, had no other caller and was deleted
+  with its tests.
+- `play-network-tools.yml` (green 3, replacing `153f6e967`): no longer installs avahi-tools or
+  nss-mdns, and no longer enables avahi-daemon. `lan-scan` already used avahi's lookup only where
+  it is installed.
+- `play-hd-audio.yml` (green 3): the `restart-bt` handler runs `systemctl try-restart bluetooth.service`, which reloads the configuration into a running bluetoothd and leaves a
+  stopped one stopped.
+- `play-vm-test-lab.yml` (green 3): no longer installs libvirt-daemon-config-network, and
+  excludes it from the transaction so libguestfs's weak dependency does not bring it.
+- `play-docker.yml` (green 3): declares `policy_units: [docker]`; running the rootful Docker
+  daemon is its purpose, and it already sets docker's boot state.
 
-Fixed: 2. Remaining: 0.
+`docs/playbooks.md` and `docs/vm-acceptance-testing.md` are updated with them.
+
+Fixed: 6 instances in 6 plays (the five of red 3 and play-vpn). Remaining in the code: 0.
 
 ## Decisions referred to the owner
 
-- **The next wider rule, a hazard unit pulled in through any depth of dependency or named through
-  a variable, is not built.** Section 4: "Leaving unbuilt the next wider [Rule] that clause 3.1
-  required the [Practitioner] to name, where it was rejected because no [Instance] of it exists
-  today rather than because the [Hazard] cannot arise there." Fixed: 2 of 2 known instances;
-  remaining: 0. What stops it: the gate runs where no Fedora package solver or repository metadata
-  is available, and play variables are not evaluated. What to try next: a periodic job on a Fedora
-  host that resolves every play's package set with `dnf repoquery --requires --resolve --recursive`
-  and checks the result against the hazard units, or a generated, committed table of that
-  resolution, refreshed with each Fedora release.
-- **Hosts that already ran the old play-vpn keep firewalld.** This is not a code instance, so it
-  is not a section 4 referral. Taking firewalld off such hosts, or keeping it, is the owner's
-  choice of host policy, and this change does neither.
+- **Wider rule 1 (a deeper or weak dependency, or a name in a variable) is not built.** Section
+  4: "Leaving unbuilt the next wider [Rule] that clause 3.1 required the [Practitioner] to name,
+  where it was rejected because no [Instance] of it exists today rather than because the [Hazard]
+  cannot arise there." The one instance known (the lab's weak dependency) is fixed. What stops
+  it: no package solver in the gate. What to try next: a committed table of
+  `dnf repoquery --whatrequires --recursive` (with `--recommends`) over the policy packages,
+  generated on a Fedora host with each release.
+- **Wider rule 2 (a policy unit turned on through `command:`/`shell:` systemctl) is not built.**
+  The same section 4 bullet. No instance on the host's systemd exists. What to try next: read
+  `systemctl enable|start|restart <policy unit>` in the command text with the gate's bash parser,
+  as `probe-failure-permits` does for stops.
+- **Wider rule 3 (a policy file written outside the play whose purpose is that policy) is not
+  built.** The same section 4 bullet. What to try next: a declaration of owned policy paths, as
+  `vars.policy_units` is for units.
+- **Hosts that already ran the old play-vpn or play-lxc-install-config keep firewalld enabled and
+  running.** This is host state, not a code instance, so it is not a section 4 referral. Taking
+  firewalld off such hosts, or keeping it (which would then belong in a play that declares
+  `policy_units: [firewalld]`), is the owner's choice of host policy, and this change does
+  neither. The same holds for hosts where the lab installed libvirt-daemon-config-network.
 
 ## Permanence
 
@@ -187,9 +234,9 @@ not edited: `.github/workflows/qa.yml` runs `qa-changed.bash` in diff mode, and 
 
 ## Toolchain and detector gaps
 
-The gate has no package solver: a pull deeper than one dependency is not resolved (referred
-above). `policyUnitPackages` is a snapshot of Fedora 44's preset and reverse dependencies, and
-needs refreshing with each Fedora release.
+The gate has no package solver and no play-variable evaluator (wider rule 1).
+`policyunits.tsv` is a snapshot of Fedora 44's preset and reverse dependencies, and needs
+refreshing with each Fedora release; its header says so.
 
 Found while wiring the fixtures: thirteen of the `qa-ansible` fixture directories had no routing
 row in `scripts/qa-routing.tsv`, this rule's included, so a fixture-only change skips the Go tests
@@ -198,8 +245,28 @@ that read it in diff-mode QA. This rule's row is added; the other twelve are iss
 ## The original defect
 
 Fixed in `eafa87955`; the rule's red run on `6f427f23b` is its reproducing test, kept as the
-fixture case "The originating instance, firewalld beside the feature packages".
+fixture case "The originating instance, firewalld beside the feature packages". The defect was
+reported as a behaviour, a host that had no firewall boots into one. No check a Runner executes
+pins that behaviour: it needs a provisioned host and a reboot, which only the VM lab can give, and
+the lab has no scenario for this play. The detector's red and green runs, which hold that no play
+in the tree installs or starts firewalld without declaring it, stand in for it. A VM-lab scenario
+that runs `playbook-main.yml` on a host without firewalld and checks it is still absent after a
+reboot is the Runner check that would pin it; it is not built here.
 
 ## Conformance review
 
-Pending.
+Round 1, on `b48afa950`: DOES NOT CONFORM (5 findings about the work, 3 about the report),
+kept as `CLAUDE/DBF/2026-12-16-policy-unit-by-side-effect-review.md`. Resolved:
+
+1. play-lxc-install-config left unfixed and excluded on a disputed sentence: red 3 and green 3.
+2. The issue's second instance and its `state: started` request not mentioned: this report
+   (Defect and class, Scope decision), and the rule now judges starts and enables.
+3. Policy units missing and a wrong narrowing sentence: red 3 (the table) and CLAUDE/QA.md.
+4. The libvirt exclusion not searched: technique 6, red 3 and green 3 (the lab).
+5. The fix advice recommended skip-and-warn: CLAUDE/QA.md in red 3.
+6. The search's timing claim: corrected in the search file and here.
+7. The 3.1 behaviour item missing: "The original defect" above.
+8. Narrowing sentences not with the rule: CLAUDE/QA.md in red 3 lists every one, and the limits
+   apart from them.
+
+Round 2: pending.
