@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.16 — container 2.84.727
+
+- **go-kit v0.5.0**, from v0.4.3, the library src-go builds on. It adds `gitx.Worktrees`,
+  `gitx.BranchesMergedInto` and `gitx.RemoveWorktree` (never forced) and a stricter login-name
+  check in `systemd`. The ccy image builds `ccy-start-claude` from src-go, so the new kit is an
+  image change.
+
 ## 3.125.15 — container 2.84.726
 
 - **teamchat v0.1.24**, from v0.1.23 for the binaries, the member kit and the library src-go
