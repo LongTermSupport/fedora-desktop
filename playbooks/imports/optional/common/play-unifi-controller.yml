@@ -571,14 +571,31 @@
           ansible.builtin.command: podman container inspect --format '{{ '{{' }}.State.Running{{ '}}' }}' unifi-mongodb
           register: unifi_mongo_running
           changed_when: false
-          failed_when: false  # FAIL-FAST-OK: a missing container is the "not running" answer; rc is checked below
+          failed_when: false  # FAIL-FAST-OK: a missing container is the "not running" answer; any other failure fails the next task
+
+        # Only "no such container" means not running; any other podman failure
+        # says nothing, and the always: below would then stop a MongoDB this play
+        # did not start (issue #640).
+        - name: Fail When podman Could Not Say Whether UniFi MongoDB Runs
+          ansible.builtin.fail:
+            msg: >-
+              `podman container inspect unifi-mongodb` failed (rc {{ unifi_mongo_running.rc }}):
+              {{ unifi_mongo_running.stderr | default('') }}. The play cannot tell whether
+              MongoDB is running, so it changes nothing. Fix podman, then run this play again.
+          when:
+            - unifi_mongo_running.rc != 0
+            - "'no such container' not in (unifi_mongo_running.stderr | default('') | lower)"
+
+        - name: Record Whether This Play Starts UniFi MongoDB
+          ansible.builtin.set_fact:
+            unifi_mongo_started_here: "{{ unifi_mongo_running.rc != 0 or unifi_mongo_running.stdout != 'true' }}"
 
         - name: Start UniFi MongoDB for the Admin Update
           ansible.builtin.command: podman compose up -d mongodb
           args:
             chdir: "{{ unifi_data_dir }}"
-          changed_when: unifi_mongo_running.rc != 0 or unifi_mongo_running.stdout != 'true'
-          when: unifi_mongo_running.rc != 0 or unifi_mongo_running.stdout != 'true'
+          changed_when: unifi_mongo_started_here | bool
+          when: unifi_mongo_started_here | bool
 
         - name: Wait for UniFi MongoDB to Answer
           ansible.builtin.command:
@@ -697,5 +714,5 @@
       always:
         - name: Stop UniFi MongoDB if This Play Started It
           ansible.builtin.command: podman stop unifi-mongodb
-          changed_when: unifi_mongo_running.rc != 0 or unifi_mongo_running.stdout != 'true'
-          when: unifi_mongo_running.rc != 0 or unifi_mongo_running.stdout != 'true'
+          changed_when: unifi_mongo_started_here | default(false) | bool
+          when: unifi_mongo_started_here | default(false) | bool
