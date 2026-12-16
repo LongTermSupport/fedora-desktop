@@ -840,7 +840,8 @@ footclient  # or 'foot' for standalone
 **Actions**:
 
 - **WireGuard** tools and NetworkManager integration
-- **OpenVPN** firewall rules
+- **OpenVPN** firewall rule, only where firewalld is already installed (the play never installs a
+  firewall: see `play-lxc-install-config.yml` for the play that does)
 - Network profile importing
 
 **Usage**:

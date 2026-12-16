@@ -18,8 +18,6 @@
         name:
           - wireguard-tools
           - NetworkManager-openvpn
-          - firewalld         # the permanent openvpn rule below is firewalld config
-          - python3-firewall  # firewalld's Python bindings for the Ansible module
         state: present
 
     # NetworkManager-openvpn-gnome is the GNOME NetworkManager-applet
@@ -31,12 +29,23 @@
         state: present
       when: provisioning_profile != 'server'
 
+    # This play never installs firewalld: Fedora's preset enables it at boot, so installing it
+    # here would put a firewall on a host that had none, for one VPN rule (issue 641, rule
+    # policy-unit-by-side-effect). A host without firewalld filters nothing, so there is no
+    # rule to add; a genuine branch, as play-lxc-install-config.yml's sshd stat is.
+    - name: Establish whether firewalld is installed
+      ansible.builtin.stat:
+        path: /usr/sbin/firewalld
+      register: vpn_firewalld_binary
+
     # offline: this play only records the rule. Starting a firewall is
     # play-lxc-install-config.yml's job, with its SSH-lockout guard, so run on its own
-    # this play writes the rule and leaves firewalld's run state alone.
+    # this play writes the rule and leaves firewalld's run state alone. firewalld requires
+    # python3-firewall, the bindings the module uses, so they are present wherever it is.
     - name: Allow OpenVPN Through Firewall
       ansible.posix.firewalld:
         service: openvpn
         permanent: true
         offline: true
         state: enabled
+      when: vpn_firewalld_binary.stat.exists
