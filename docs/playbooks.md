@@ -998,7 +998,9 @@ CLI Tools — the one home for small command-line utilities (rule:
 - **`reclaim`** is a menu (a Go binary built from `src-go/cmd/reclaim`) that reports what is
   using disk (`reclaim report` prints it non-interactively) and runs targeted cleanups
   (dnf autoremove/clean, old kernels, journal vacuum, container prune,
-  flatpak/cache/trash), **each behind an explicit confirmation**. Installs `ncdu`, `duf`
+  flatpak/cache/trash, and Rust `target/` build trees not built for 14 days),
+  **each behind an explicit confirmation**; `reclaim build-trees` lists the Rust build trees
+  with their size and age without removing anything. Installs `ncdu`, `duf`
   and `trash-cli`, plus the `baobab` GUI analyser on desktops only
 - **`mpv FILE`** plays an audio or video file from a terminal (`mpv clip.ogg`). Installed
   on desktops only, from Fedora's own repositories (no RPM Fusion needed)

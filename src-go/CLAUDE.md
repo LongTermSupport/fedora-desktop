@@ -71,11 +71,13 @@ this checkout installs ccy's pinned release and holds none of their source.
   each asked with the echo off through `ui.Lines.Secret`, encrypted by `./vault.bash encrypt`
   from its stdin, and the list decrypted again (`ansible-vault decrypt`) after the write to
   check it; only counts are printed.
-- `internal/reclaim/` — the `reclaim` command (spec `SPEC-reclaim.md`, E1-E30): the disk report
+- `internal/reclaim/` — the `reclaim` command (spec `SPEC-reclaim.md`, E1-E31a): the disk report
   and a numbered menu on `/dev/tty` of cleanups, each behind a default-no confirmation; root
   through the kit's `sudo`, ncdu through `execx.Foregrounder`, podman and docker pruned as the
-  user (it is one of their owners); the biggest-files walk and the `~/.cache` and trash
-  removals in Go. `testdata/scenarios.json` is the scenario table the Go (`TestScenarios`) and
+  user (it is one of their owners); the biggest-files walk, the `~/.cache` and trash
+  removals, and the Rust build trees (`buildtrees.go`, Plan 00293: found by cargo's
+  `CACHEDIR.TAG`, aged by their newest entry, removed only when stale and cargo's lock is free;
+  `reclaim build-trees` lists them) in Go. `testdata/scenarios.json` is the scenario table the Go (`TestScenarios`) and
   the bash it replaced (the plan's `reclaim-parity/parity.py`) were both judged by.
 - `internal/nord/` — the `nord` command (spec `SPEC-nord.md`, E1-E24): NordVPN's `.ovpn`
   configs imported into NetworkManager and connected, switched and disconnected through `nmcli`

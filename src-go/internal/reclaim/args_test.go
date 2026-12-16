@@ -27,15 +27,15 @@ func TestHelpAndVersion(t *testing.T) {
 	for _, v := range HelpVerbs() {
 		verbs = append(verbs, strings.Join(v, " "))
 	}
-	if !slices.Equal(verbs, []string{"report"}) {
-		t.Errorf("HelpVerbs %q, want the one subcommand", verbs)
+	if !slices.Equal(verbs, []string{"report", "build-trees"}) {
+		t.Errorf("HelpVerbs %q, want report and build-trees", verbs)
 	}
 	w := newWorld(t)
 	wantCode(t, w.run("--version"), term.ExitOK)
 	if got := w.stdout.String(); got != "reclaim "+Version+"\n" {
 		t.Errorf("--version printed %q", got)
 	}
-	if Version != "2.0.5" {
+	if Version != "2.1.0" {
 		t.Errorf("Version is %q", Version)
 	}
 }
