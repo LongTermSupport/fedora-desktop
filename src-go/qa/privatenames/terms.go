@@ -85,7 +85,7 @@ func Derive(in Inputs) []Term {
 	for _, p := range append(append([]string(nil), in.Public...), in.PublicRepos...) {
 		public[strings.ToLower(strings.TrimSpace(p))] = true
 	}
-	d := &deriver{public: public, seen: map[string]bool{}}
+	d := &deriver{public: public, seen: map[string]bool{}, live: true}
 	for line := range strings.SplitSeq(in.Status, "\n") {
 		cols := strings.Split(strings.TrimRight(line, "\r"), "\t")
 		switch cols[0] {
@@ -117,6 +117,9 @@ type deriver struct {
 	public map[string]bool
 	seen   map[string]bool
 	out    []Term
+	// live is set for the handles of the live bus roster, whose whole handle is a seat's real name
+	// (addWhole); the inventory's handles are the owner's declarations and keep the public rule.
+	live bool
 }
 
 // isPublic is whether a term names nothing private: a public token itself, or a handle form built
@@ -135,8 +138,19 @@ func isPublic(text string, public map[string]bool) bool {
 }
 
 func (d *deriver) add(source, text string) {
+	d.addIf(source, text, isPublic(text, d.public))
+}
+
+// addWhole adds a whole handle taken from a live roster: a seat's real name, which no site word,
+// however everyday, makes public. Only the exact public name itself is excluded; the rule that
+// reads a public project's handle with a generic site as public is for invented placeholders.
+func (d *deriver) addWhole(source, text string) {
+	d.addIf(source, text, d.public[strings.ToLower(text)])
+}
+
+func (d *deriver) addIf(source, text string, public bool) {
 	key := strings.ToLower(text)
-	if d.seen[key] || !Specific(text) || isPublic(text, d.public) || holdsControl(text) {
+	if d.seen[key] || !Specific(text) || public || holdsControl(text) {
 		return
 	}
 	d.seen[key] = true
@@ -158,7 +172,11 @@ func before(s, sep string) string {
 // ordinary prose is bypassed with --no-verify.
 func (d *deriver) handle(handle string) {
 	handle = strings.TrimSpace(handle)
-	d.add(SourceMember, handle)
+	if d.live {
+		d.addWhole(SourceMember, handle)
+	} else {
+		d.add(SourceMember, handle)
+	}
 	base := before(handle, "+")
 	d.add(SourceMember, base)
 	d.add(SourceMember, before(base, "."))
