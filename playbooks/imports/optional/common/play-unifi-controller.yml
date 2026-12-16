@@ -586,9 +586,11 @@
             - unifi_mongo_running.rc != 0
             - "'no such container' not in (unifi_mongo_running.stderr | default('') | lower)"
 
+        # Past the check above, a failed inspect is "no such container", whose stdout is
+        # empty, so stdout alone says whether MongoDB is already running.
         - name: Record Whether This Play Starts UniFi MongoDB
           ansible.builtin.set_fact:
-            unifi_mongo_started_here: "{{ unifi_mongo_running.rc != 0 or unifi_mongo_running.stdout != 'true' }}"
+            unifi_mongo_started_here: "{{ unifi_mongo_running.stdout != 'true' }}"
 
         - name: Start UniFi MongoDB for the Admin Update
           ansible.builtin.command: podman compose up -d mongodb
