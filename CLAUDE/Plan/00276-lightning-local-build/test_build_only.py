@@ -1,0 +1,181 @@
+"""Tests for the build-only run (issue #663): deploy.bash --build-only builds the Flatpak into the
+build directory the install exports from, then stops with nothing installed, closed, copied or
+tagged; and a build that finished is recorded, so a later run (an install) does not build it
+again, while a build that failed, a build of another commit, or a build directory that is gone
+is built again.
+
+The legs run for real, in a throwaway copy of the repository layout, with flatpak, systemctl,
+journalctl, ansible and df replaced by recording stubs on PATH (those of test_build_memory_limit).
+
+Run from this folder: python3 -m unittest test_build_only
+"""
+
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from test_build_memory_limit import GIB_IN_KIB, STUBS
+
+PLAN_DIR = Path(__file__).resolve().parent
+REPO = PLAN_DIR.parents[2]
+SHA = "a" * 40
+OTHER_SHA = "b" * 40
+
+# The builder stub of test_build_memory_limit, which also fills the build directory the way a
+# finished build does: the directory is the last but one argument of flatpak-builder.
+BUILDER = r"""#!/usr/bin/env bash
+set -euo pipefail
+if [[ " $* " == *" org.flatpak.Builder "* ]]; then
+    printf 'builder %s\n' "$*" >>"${STUB_EVENTS}"
+    if [[ "${STUB_BUILD_RC:-0}" == "0" ]]; then
+        args=("$@")
+        dir="${args[${#args[@]}-2]}"
+        mkdir -p "${dir}/files"
+        printf 'built\n' >"${dir}/files/manifest.json"
+    fi
+    exit "${STUB_BUILD_RC:-0}"
+fi
+printf 'flatpak %s\n' "$*" >>"${STUB_EVENTS}"
+"""
+
+HARNESS = r"""set -euo pipefail
+source "${FAKE_REPO}/CLAUDE/Plan/_planlib.inc.bash"
+plan_init "${FAKE_REPO}/CLAUDE/Plan/00276-lightning-local-build/deploy.bash"
+plan_mode deploy
+source "${PLAN_SCRIPT_DIR}/_lightning-local-build.inc.bash"
+plan_start_log "${RUN_LOG}"
+llbManifestDir="${FAKE_REPO}/manifest"
+llbMeminfo="${STUB_MEMINFO}"
+llbSha="${STUB_SHA}"
+mkdir -p "${llbManifestDir}"
+llb_build_legs
+if [[ "${STUB_BUILD_ONLY:-0}" == "1" ]]; then
+    llb_build_only_stop
+fi
+llb_say "AFTER THE BUILD LEGS"
+plan_finish
+"""
+
+
+class BuildOnlyTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._dir = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._dir.name)
+        self.repo = self.tmp / "repo"
+        plan = self.repo / "CLAUDE/Plan/00276-lightning-local-build"
+        plan.mkdir(parents=True)
+        (self.repo / ".git").mkdir()
+        (self.repo / "ansible.cfg").write_text("[defaults]\n")
+        shutil.copy(REPO / "CLAUDE/Plan/_planlib.inc.bash", self.repo / "CLAUDE/Plan/")
+        shutil.copy(PLAN_DIR / "_lightning-local-build.inc.bash", plan)
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        for name, body in {**STUBS, "flatpak": BUILDER}.items():
+            stub = self.bin / name
+            stub.write_text(body)
+            stub.chmod(0o755)
+        self.runtime = self.tmp / "run-user"
+        self.runtime.mkdir()
+        self.events = self.tmp / "events"
+        self.events.touch()
+        self.harness = self.tmp / "harness.bash"
+        self.harness.write_text(HARNESS)
+        self.meminfo = self.tmp / "meminfo"
+        self.meminfo.write_text(
+            f"MemTotal:       {96 * GIB_IN_KIB} kB\nMemAvailable:   {66 * GIB_IN_KIB} kB\n"
+        )
+        self.work = self.repo / "untracked/lightning-local-build"
+
+    def tearDown(self) -> None:
+        self._dir.cleanup()
+
+    def run_legs(self, sha: str = SHA, **stub_env: str) -> subprocess.CompletedProcess[str]:
+        env = {
+            "PATH": f"{self.bin}:{os.environ['PATH']}",
+            "HOME": str(self.tmp / "home"),
+            "XDG_RUNTIME_DIR": str(self.runtime),
+            "FAKE_REPO": str(self.repo),
+            "RUN_LOG": str(self.tmp / "run/run.log"),
+            "STUB_EVENTS": str(self.events),
+            "STUB_BUILD_MEM": "32G",
+            "STUB_MEMINFO": str(self.meminfo),
+            "STUB_SHA": sha,
+            **stub_env,
+        }
+        return subprocess.run(
+            ["bash", str(self.harness)],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+            timeout=30,
+        )
+
+    def builds(self) -> list[str]:
+        return [line for line in self.events.read_text().splitlines() if line.startswith("builder ")]
+
+    def flatpak_calls(self) -> list[str]:
+        return [line for line in self.events.read_text().splitlines() if line.startswith("flatpak ")]
+
+    def test_a_build_only_run_builds_and_stops_with_nothing_installed(self) -> None:
+        res = self.run_legs(STUB_BUILD_ONLY="1")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(len(self.builds()), 1)
+        self.assertIn("BUILT, NOT INSTALLED", res.stdout)
+        self.assertNotIn("AFTER THE BUILD LEGS", res.stdout)
+        # The app is read (is it installed), never changed: no install, update or export.
+        for call in self.flatpak_calls():
+            self.assertNotRegex(call, r"flatpak (install|update|uninstall|remote-add)", call)
+            self.assertNotIn("--export-only", call)
+        self.assertFalse((self.tmp / "home/lightning-data-backups").exists())
+
+    def test_a_build_that_finished_is_not_built_again(self) -> None:
+        self.assertEqual(self.run_legs(STUB_BUILD_ONLY="1").returncode, 0)
+        res = self.run_legs()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(len(self.builds()), 1, self.builds())
+        self.assertIn("already built", res.stdout)
+        self.assertIn("AFTER THE BUILD LEGS", res.stdout)
+
+    def test_a_second_build_only_run_builds_nothing_and_still_stops(self) -> None:
+        self.assertEqual(self.run_legs(STUB_BUILD_ONLY="1").returncode, 0)
+        res = self.run_legs(STUB_BUILD_ONLY="1")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(len(self.builds()), 1, self.builds())
+        self.assertIn("BUILT, NOT INSTALLED", res.stdout)
+
+    def test_a_failed_build_leaves_no_record_so_the_next_run_builds(self) -> None:
+        res = self.run_legs(STUB_BUILD_RC="1")
+        self.assertNotEqual(res.returncode, 0)
+        res = self.run_legs()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(len(self.builds()), 2, self.builds())
+
+    def test_a_failed_rebuild_takes_the_record_of_the_earlier_build_away(self) -> None:
+        self.assertEqual(self.run_legs().returncode, 0)
+        shutil.rmtree(self.work / "build-dir", ignore_errors=True)
+        # Another commit builds and fails: nothing says the build directory holds SHA any more.
+        self.assertNotEqual(self.run_legs(sha=OTHER_SHA, STUB_BUILD_RC="1").returncode, 0)
+        self.assertEqual(self.run_legs().returncode, 0)
+        self.assertEqual(len(self.builds()), 3, self.builds())
+
+    def test_a_build_of_another_commit_is_built(self) -> None:
+        self.assertEqual(self.run_legs().returncode, 0)
+        self.assertEqual(self.run_legs(sha=OTHER_SHA).returncode, 0)
+        self.assertEqual(len(self.builds()), 2, self.builds())
+
+    def test_a_build_directory_that_is_gone_is_built_again(self) -> None:
+        self.assertEqual(self.run_legs().returncode, 0)
+        built = [p for p in self.work.rglob("manifest.json") if p.parent.name == "files"]
+        self.assertEqual(len(built), 1, built)
+        shutil.rmtree(built[0].parent.parent)
+        self.assertEqual(self.run_legs().returncode, 0)
+        self.assertEqual(len(self.builds()), 2, self.builds())
+
+
+if __name__ == "__main__":
+    unittest.main()
