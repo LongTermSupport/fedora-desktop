@@ -1,0 +1,226 @@
+# Defence Before Fix report: a destructive step run on a failed probe (issue #640)
+
+## Specification followed
+
+Method specification 1.1.0 (`SPEC.md`, published 2026-10-02), the cached copy the
+defence-before-fix plugin 0.3.0's refresh script listed, with the project prompt generated from
+it. Clauses quoted below are from that copy.
+
+## Toolchain
+
+Language: Ansible YAML (the class lives in a task's `when:` and the task it gates). The project's
+own rule host is the first choice of the contract's rule-host order: the static Ansible gate
+`qa-ansible` (`src-go/qa/ansible`, Go), whose play-UX family judges a task against its file
+(`scanPlayUX`). Harness: the package's Go tests with a kept fixture pair
+(`tests/fixtures/ansible-probe-failure-permits/flagged.yml`, lines ending `# EXPECT-FINDING`,
+and `clean.yml`). Listing: `qa-ansible --help`, generated from the package's one catalogue
+(`checkCatalogue`); identifier resolution: every finding prints
+`Why and how to fix: CLAUDE/QA.md#probe-failure-permits`, the rule's section. Entry point:
+`./scripts/qa-changed.bash` (and `qa-all.bash`, which runs `scripts/qa-ansible.bash`). No DBF
+manifest entry is declared. Calibration assumed where none is recorded: the gate judges what git
+would publish under `playbooks/` and `tasks/`, as its other rules do. The toolchain guides
+(`references/toolchain/*.md`) cover no Ansible host; the contract was filled from the project's
+own gate.
+
+## Defect and class
+
+Originating instance: `playbooks/imports/play-podman.yml`, "Migrate Podman User Namespace State
+(post-upgrade fix)": `podman system migrate` ran
+`when: podman_running_containers.rc != 0 or (podman_running_containers.stdout_lines | length) == 0`,
+the probe being `podman ps --quiet` with `failed_when: false`. A comment called the failure side
+deliberate ("the migrate is the repair for that").
+
+Class: a task that stops, removes or resets live state, gated by a `when:` that lets it run when
+a probe (a task run with `failed_when: false` or `ignore_errors`) failed, as one alternative among
+others.
+
+Hazard: a probe that failed has not answered, so the play does not know the state; reading that
+non-answer as one of the safe answers runs the destructive step exactly when the play knows
+least. Here, a `podman ps` broken after the dnf upgrade that runs just before would have stopped
+every running rootless container on the host, agent sessions included.
+
+## Rule
+
+`probe-failure-permits`, in `src-go/qa/ansible/probefailure.go`, wired into `scanPlayUX` and the
+catalogue; documented in `CLAUDE/QA.md` § probe-failure-permits and the qa-ansible.bash row of
+its gate table. Message: `this task stops, removes or resets live state, and its when: lets it run when the probe <register> failed, which means the state is unknown; fail the play on a failed probe (or make running anyway an explicit opt-in) and gate the task on the probe having succeeded`.
+
+Drawn as wide as the hazard. The rule reports a task in a play's tasks (blocks, rescues and
+`always:` opened) or in a task list, which:
+
+- **stops, removes or resets live state**: a command or shell running a stop, kill, restart,
+  rm, rmi, migrate, reset, prune or down of podman or docker (compose included), a stop, kill,
+  restart or disable of systemctl, or a recursive `rm`; a `systemd`/`systemd_service`/`service`
+  task stopping or restarting a unit; a container, pod or compose module making one absent,
+  stopped or restarted; a volume module or a `file` task making one absent;
+- **has a `when:`** (its own or an enclosing block's, inline or one item of a list) that either
+  has a top-level `or` with a failure test on a probe (`r.rc != 0`, `> 0`, `>= 1`, the same with
+  `r.rc | int`, `r is failed`/`failure`, `r.failed`, `r is not succeeded`/`success`,
+  `not r is succeeded`/`success`), or needs true a fact a `set_fact` derived from such an `or`
+  (read through `bool` and `default` filters);
+- **where `r` is a probe**: registered with `failed_when: false` or `ignore_errors: true` in the
+  same file, or, for a register the file never sets, in any file the scan reads.
+
+Excluded as not carrying the hazard, each confirmed by the search (Scope decision): a failure
+test standing alone or in an `and` (a reaction to a known failure); a gated task that installs,
+starts or reports; a package removal; a register that is not a probe.
+
+Next wider rule considered: every `when:` disjunction with a failure test on a probe, whatever
+the gated task does. Not built: the search found 13 such tasks that install, start or report,
+and on a failed probe none of them changes anything that was running (Scope decision, findings
+3-9), so the wider rule adds only code without the hazard.
+
+## Proof
+
+- `e86757693`, the rule committed red on its own: `./scripts/qa-ansible.bash` on that tree
+  reported exactly two findings, `play-unifi-controller.yml:699` and `play-podman.yml:93`
+  (`ERROR (play-ux): …: probe-failure-permits: …` with the pointer line). The fixture test
+  (`TestProbeFailurePermitsProvesItselfAgainstTheFlaggedFixture`) holds every flagged line.
+- `dc0634c86`, the first widening, committed red on its own: the tree's unifi fix of `546c2ab2b`
+  gates its stop on a fact derived from `rc != 0 or stdout != 'true'`.
+- That red proof failed: scanning a read-only checkout of `dc0634c86` came back green, because
+  the stop's `when:` reads the fact as `fact | default(false) | bool`. The rule was widened in
+  `08c4f0e69`. With it, the same scan of the `dc0634c86` tree exits 1 with
+  `play-unifi-controller.yml:716: probe-failure-permits` (the `always:` stop), and the fixture
+  carries the case.
+
+## Independent search
+
+`CLAUDE/DBF/2026-12-16-probe-failure-permits-search.md`, committed as `f6be715f2` before any
+rule existed. The plugin's `independent-searcher` agent could not be dispatched: the hooks
+daemon's branch-pool guard refuses sub-agent dispatch while the open pool is over its cap
+(R-BRANCH-WIP-CAP), and this remediation's own work branch put it there. The remediating session
+made the search itself before writing the rule, and the file says so. That is a weaker
+independence than the method intends; it is recorded under Toolchain and detector gaps.
+
+Two techniques: a text search for every spelling of a failure test across `playbooks/` and
+`tasks/` with each hit's context read (it found the candidates, but on its own missed the
+originating instance, whose `or` sits on the next line of a folded scalar, until the context
+read was added); and reading every hit's task, its probe and what it gates (it decided every
+verdict, which the condition text cannot show). Instances the rule initially missed: none of
+the search's findings, but the reconciliation below found parts of the class the first rule did
+not check, and the rule was widened twice.
+
+## Scope decision
+
+Class sentence, unchanged: a task that stops, removes or resets live state, gated by a `when:`
+that lets it run when a probe (a task run with `failed_when: false` or `ignore_errors`) failed,
+as one alternative among others.
+
+Parts of the sentence, and whether the rule detects each:
+
+| Part                                                                | Detected | How shown                                                                                                          |
+| ------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
+| stops, removes or resets live state: command/shell forms            | yes      | fixture: migrate, shell stop, docker rm, recursive rm, podman restart, systemctl restart; `stopsLiveCommand` table |
+| the same: module forms                                              | yes      | fixture: systemd stopped, podman_container absent, podman_volume absent, file absent                               |
+| a probe: `failed_when: false`                                       | yes      | fixture probe `running`                                                                                            |
+| a probe: `ignore_errors`                                            | yes      | fixture probe `dockerps`                                                                                           |
+| a probe registered in another file                                  | yes      | widened in `dc0634c86`; `TestTheScanFindsAProbeRegisteredInAnotherFile`                                            |
+| lets it run when the probe failed: every failure spelling           | yes      | widened in `dc0634c86`; `TestProbeFailurePermitsKnowsAFailureTestFromOtherSides`, fixture                          |
+| as one alternative: inline, folded scalar, list item, Jinja-wrapped | yes      | fixture                                                                                                            |
+| through an enclosing block's `when:`                                | yes      | fixture block case                                                                                                 |
+| through a fact derived from the failure                             | yes      | widened in `dc0634c86` and `08c4f0e69`; `TestProbeFailurePermitsFollowsAFactDerivedFromTheFailure`, fixture        |
+
+Parts the rule does not check, handled as in-class misses:
+
+- **A failure carried through more than one hop** (a fact derived from a failure fact, a
+  failure stored by `register` of a later task, a `vars:` expression). The class part is
+  "lets it run when a probe failed"; one `set_fact` hop is covered, and the search found no
+  deeper chain. Building a general data-flow over Jinja is the next wider rule here. It is left
+  unbuilt because no instance exists today, which section 4 makes the owner's decision; referred
+  below.
+- **A probe the scan cannot see** (a register set in a role or file outside `playbooks/` and
+  `tasks/`): the gate's scope is the project's recorded scope, and the repository has no tasks
+  elsewhere; nothing to refer.
+
+Every finding of the search file:
+
+| #   | Finding                                                      | Verdict                                                                                    |
+| --- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| 1   | play-podman.yml migrate                                      | caught by the rule (`e86757693` red run)                                                   |
+| 2   | play-unifi-controller.yml `always:` stop                     | caught by the rule (`e86757693` red run)                                                   |
+| 3   | play-unifi-controller.yml:581 `podman compose up -d`         | outside: a start; on a running service it changes nothing, so a failed probe stops nothing |
+| 4   | play-docker-overlay2-migration.yml:337 `fail`                | outside: a reaction to a known failure that stops the play                                 |
+| 5   | play-qobuz.yml:411 instructions block                        | outside: it prints and re-checks; it changes no state                                      |
+| 6   | play-python.yml:167 pipx `state: absent`                     | outside: a pinned install the next task reinstalls; no running work or data                |
+| 7   | play-python.yml installs (177, 212, 229, 256, 273, 298, 313) | outside: constructive installs; a failed probe means "absent or broken", which they repair |
+| 8   | play-claude-yolo.yml:1495 `fail`                             | outside: a reaction to a failed readback                                                   |
+| 9   | play-speech-to-text.yml:802 `fail`                           | outside: a reaction to a failed readback                                                   |
+
+Each "outside" sentence was confirmed by reading the gated task in full during the search (the
+search file's table names what each does). The clause relied on, 3.3 Part B: "If the excluded
+code **does not carry the [Hazard]**, the exclusion is precision and is required by clause 3.1's
+upper bound."
+
+The widenings rely on clause 3.1: "If an independent search finds [Instances] the [Rule] missed,
+the [Class] was drawn too narrowly and the [Rule] MUST be widened until it catches them." No
+finding of the search was missed; each widening came from a part of the class sentence the first
+rule did not check, which the runbook treats the same way.
+
+What each technique found that the other could not have checked: the text search reached every
+file and spelling, which reading alone could not cover; reading decided whether each gated step
+destroys live state, which the condition text does not show.
+
+## Sweep and count
+
+Scope: every YAML file git would publish under `playbooks/` and `tasks/`, the trees Ansible
+loads (vault files under `environment/` are protected and carry no tasks); the gate's own scope,
+recorded here as the project's decision. `qa-ansible.bash` reads every file in it, and a file it
+cannot parse is a finding, not a skip. Count on the tree before any fix: 2 (`e86757693` red run).
+No narrowing beyond the exclusions above.
+
+## Fixes
+
+Both instances examined individually; none received a change by pattern.
+
+- **play-podman.yml (`546c2ab2b`)**: a failed `podman ps` now fails the play, naming its rc and
+  stderr. The migrate runs only when the probe succeeded and listed nothing, or when
+  `-e podman_migrate_unknown_state=true` opts in to running it as the repair for broken storage
+  (default off). The comment calling the failure side deliberate is replaced.
+- **play-unifi-controller.yml (`546c2ab2b`, `a606d8f84`)**: only "no such container" from
+  `podman container inspect` now means MongoDB is not running; any other podman failure fails the
+  play before anything starts. The `always:` stop is gated on a fact recorded after that check,
+  from `stdout != 'true'` alone, so a podman error can no longer stop a MongoDB this play did not
+  start.
+
+No instance was satisfied by suppressing the rule or leaving the hazard in place.
+
+## Decisions referred to the owner
+
+- **The next wider rule, a failure carried through more than one hop, is not built.** Section 4:
+  "Leaving unbuilt the next wider [Rule] that clause 3.1 required the [Practitioner] to name,
+  where it was rejected because no [Instance] of it exists today rather than because the
+  [Hazard] cannot arise there." Fixed: 2 of 2 known instances; remaining: 0. What stops it: a
+  general data-flow over Jinja expressions, `vars:` and later registers is a parser of its own.
+  What to try next: extend `failureFacts` to a fixed point over `set_fact` and `vars:`. The rule
+  is merged at its present width with no known instance left.
+
+## Permanence
+
+The rule is in the qa-ansible catalogue (`qa-ansible --help` lists it; the gate's pass line
+counts 32 checks) and runs on every `qa-ansible.bash` run, which fails on any finding. Green
+through the entry point: `./scripts/qa-ansible.bash` on the live tree reports no violation of the
+32 checks. `./scripts/qa-changed.bash` passed every check it could run; `ansible-syntax` could not
+run in this container, which holds no vault password file (exit 2, "could not run"). CI runs it.
+CI (`.github/workflows/qa.yml`) runs `qa-changed.bash` in diff mode on a `ci/` branch and on a
+protected branch's push, and `qa-all.bash` on the release flow; both run qa-ansible. Not changed.
+
+## Toolchain and detector gaps
+
+- The independent searcher could not be dispatched while the branch pool was over its cap
+  (R-BRANCH-WIP-CAP refuses every sub-agent dispatch), so the search was the remediating
+  session's own. The pool guard makes no exception for a method's required reviewer or searcher.
+- The conformance reviewer is blocked the same way (below).
+- The toolchain guides have no Ansible entry; the contract was filled from the project's gate.
+
+## The original defect
+
+Fixed in `546c2ab2b` as above. The reproduction is the rule's red run on `e86757693` (the
+podman migrate reported at `play-podman.yml:93`) and its green run on the fixed tree. The play
+itself cannot run in this container (Ansible runs on the host only).
+
+## Conformance review
+
+Pending. Dispatching `defence-before-fix:conformance-reviewer` is refused by the same
+branch-pool guard while the open pool is over its cap; it will be dispatched once the pool
+allows, and its verdict recorded here.

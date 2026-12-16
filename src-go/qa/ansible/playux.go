@@ -853,6 +853,10 @@ func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 	if err != nil {
 		return err
 	}
+	probes, err := probeRegistersByFile(fsys, dirs)
+	if err != nil {
+		return err
+	}
 	var sources []yamlSource
 	for _, dir := range dirs {
 		files, err := yamlFiles(fsys, dir, true)
@@ -876,6 +880,7 @@ func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 				found = append(found, pipxNameNotCanonical(rel, data)...)
 				found = append(found, systemWriteWithoutBecome(rel, data)...)
 				found = append(found, remoteDirCopy(rel, data)...)
+				found = append(found, probeFailurePermits(rel, data, probesElsewhere(probes, rel))...)
 			}
 			reportPlayUX(found, f)
 		}
