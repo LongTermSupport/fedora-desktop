@@ -165,6 +165,7 @@ image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, 
 ~/.local/bin/open	HUMAN	-	-	-
 ~/.local/bin/qnap-finder	HUMAN	-	-	-
 ~/.local/bin/randfile	HUMAN	-	-	-
+~/.local/bin/disk-triage	HUMAN	-	-	-
 ~/.local/bin/raw-prune	HUMAN	-	-	-
 ~/.local/bin/reclaim	HUMAN	-	-	-
 ~/.local/bin/speedtest-isp	HUMAN	-	-	-

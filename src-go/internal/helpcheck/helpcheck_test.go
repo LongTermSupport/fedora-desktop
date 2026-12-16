@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/containerimages"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/disktriage"
 	freezecli "github.com/LongTermSupport/fedora-desktop/src-go/internal/freeze/cli"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/netpolicy"
@@ -45,6 +46,7 @@ var commands = map[string]command{
 	"consumer-install":       {},
 	"container-images":       {verbs: containerimages.HelpVerbs()},
 	"convert":                {},
+	"disk-triage":            {verbs: disktriage.HelpVerbs()},
 	"fd-disk-alert":          {},
 	"ftp-camera":             {},
 	"gh-account-setup":       {},
