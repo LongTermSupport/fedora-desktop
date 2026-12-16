@@ -262,6 +262,11 @@ func TestProbeFailurePermitsJudgesWhatTheGatedTaskDoes(t *testing.T) {
 		{"bash -c 'echo rm -rf later'", false},
 		{"sh -c 'rm -f /tmp/web.lock'", false},
 		{"rm -rf \"{{ tmp_dir.path }}\"", false},
+		{"ssh web.example 'rm -rf /var/lib/web'", true},
+		{"ssh -p 2222 -o BatchMode=yes root@web.example reboot", true},
+		{"ssh web.example 'ls /var/lib/web'", false},
+		{"echo \"done: $(rm -rf /var/lib/web)\"", true},
+		{"echo \"now: $(date)\"", false},
 	} {
 		if got := stopsLiveScript(tc.text); got != tc.want {
 			t.Errorf("stopsLiveScript(%q) = %v, want %v", tc.text, got, tc.want)
