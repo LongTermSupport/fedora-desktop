@@ -1,11 +1,4 @@
 {
   "version": 1,
-  "entries": [
-    {
-      "branch": "main",
-      "seat": "agent",
-      "reason": "created under a reserved name",
-      "set_at": "2026-12-15T11:48:48Z"
-    }
-  ]
+  "entries": []
 }
