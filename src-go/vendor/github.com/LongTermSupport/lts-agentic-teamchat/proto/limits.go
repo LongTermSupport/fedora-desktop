@@ -32,6 +32,12 @@ type Limits struct {
 	// RestartReceiptS is how long a restart request waits for its host's receipt before the
 	// coordinator is told none came (Plan 00013).
 	RestartReceiptS int64
+	// The liaison's timers (Plan 00004 D7): how long a liaison may be offline before it counts as
+	// absent, how old a relayed human answer may be before it is flagged stale, and how long a
+	// question handed to the liaison waits before the coordinator may ask the humans directly.
+	LiaisonOfflineS int64
+	LiaisonRelayS   int64
+	LiaisonHandoffS int64
 }
 
 // limitKey is one row of A 11.1: its wire key, default, bounds and field.
@@ -58,6 +64,9 @@ var limitKeys = []limitKey{
 	{"coalesce_quiet_s", 2, 1, 60, func(l *Limits) *int64 { return &l.CoalesceQuietS }},
 	{"coalesce_ceiling_s", 10, 2, 300, func(l *Limits) *int64 { return &l.CoalesceCeilingS }},
 	{"restart_receipt_s", 300, 60, 3600, func(l *Limits) *int64 { return &l.RestartReceiptS }},
+	{"liaison_offline_s", 600, 60, 3600, func(l *Limits) *int64 { return &l.LiaisonOfflineS }},
+	{"liaison_relay_s", 900, 60, 3600, func(l *Limits) *int64 { return &l.LiaisonRelayS }},
+	{"liaison_handoff_s", 1800, 60, 86400, func(l *Limits) *int64 { return &l.LiaisonHandoffS }},
 }
 
 // DefaultLimits are A 11.1's defaults.

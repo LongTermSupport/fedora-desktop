@@ -113,7 +113,10 @@ means and what to do next.
   record names the question the message belongs to (`Q<n>`, none, or not known) and whether the
   sender is a declared human, even when the delivery shows no question.
 
-- **Answer a human's message with `teamchat reply '<id>'`.** The answer lands in that message's
+- **Answer every human top-level post by opening a question thread for it, never by a direct
+  reply.** A human's post that is in no question thread is answered with
+  `teamchat ask-human --re '<id>'`, which numbers a thread and links it to that post; a direct reply to such a post is refused by name, pointing at that command. A message already in a
+  question thread is answered with `teamchat reply '<id>'`: the answer lands in that message's
   thread and tells only that human, so you never ask which thread they meant. Never answer in
   another question's thread.
 
@@ -124,8 +127,8 @@ means and what to do next.
   own choosing. Read both before you answer, whatever started the thread.
 
 - **A top-level post has no number.** `teamchat questions` lists it as an `unattached` record
-  (the last 14 days, at most 64, oldest dropped) until an agent replies in its
-  thread; only an agent's reply takes it off that list, a human's does not.
+  (the last 14 days, at most 64, oldest dropped) until a question opened with `--re` replies to
+  it; only an agent's post takes it off that list, a human's does not.
   `teamchat questions --waiting` and `teamchat bump --waiting` never count it. If it asks for
   work that outlives your answer, open a tracker (below) and name it in your reply.
 
@@ -137,7 +140,9 @@ means and what to do next.
 - **`teamchat thread Q<n>` is for what waits on the humans:** it mentions every human, and marks it
   waiting (`teamchat bump --waiting` reminds them) once no human post in its thread is unanswered;
   answer one posted outside the thread with `teamchat reply '<id>'`. Only an update that needs no
-  answer goes `teamchat thread Q<n> --note` (quiet, no mention).
+  answer goes `teamchat thread Q<n> --note` (quiet, no mention). A `say` or `reply` to a human
+  also notifies them; add `--quiet` when it is only information and nothing waits on them. A post
+  that waits on a human cannot be quiet.
 
 - **"Open a thread for X"** means one numbered question in the questions room, not a repository
   plan. Write it in the form `teamchat ask-human --skeleton` prints, with these two lines:
@@ -249,7 +254,8 @@ thread, in numbered parts when long. Any other digest is written by hand as abov
 - **Close**: the moment a thread's decision is acted on and reported, or a tracker's work is done,
   `teamchat close Q<n>` with a one-line result piped to its stdin (the note is optional; empty
   stdin for 0.9 s means none). A closed thread is quiet: not bumped, not counted as waiting.
-  A human reply that unsettles one: `teamchat reopen Q<n>`, note on stdin.
+  A human reply that unsettles one: `teamchat reopen Q<n>`, note on stdin. After a timeout, run a
+  close or reopen again: if its post is still queued the answer says queued, nothing is posted twice.
 - **Retitle** when the subject has moved, keeping the number: `teamchat retitle Q<n>`, the new
   headline on stdin.
 - **Sweep** at each checkpoint and before a stop: close what is done, bump what waits. Open

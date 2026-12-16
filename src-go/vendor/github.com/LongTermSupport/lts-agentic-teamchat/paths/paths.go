@@ -372,6 +372,10 @@ func ApprovedFile(t TeamID) string { return StatusTeamDir(t) + "/approved.json" 
 // LXCOnlineFile is the team's record of its LXC members online.
 func LXCOnlineFile(t TeamID) string { return StatusTeamDir(t) + "/lxc-online.json" }
 
+// FailoverFile is the health tick's own record of the presence runs it judges a coordinator's
+// standby from. It is the tick's and is not carried, backed up or restored.
+func FailoverFile(t TeamID) string { return StatusTeamDir(t) + "/failover.json" }
+
 // LXCRecord is the team's LXC record.
 func LXCRecord(t TeamID) string { return LXCRecordDir + "/" + t.text() + ".json" }
 
@@ -700,6 +704,11 @@ func (r Run) Holds() string { return r.Dir() + "/holds.json" }
 // Floor records the launch frame's floor for the session: one line, the wire role, the floor's
 // model and its effort, which the session's frame states; absent for a launch with no floor.
 func (r Run) Floor() string { return r.Dir() + "/floor" }
+
+// LiaisonMark is present while the link has found the seat to be a team's liaison. The tool-guard
+// hook reads it when the link gives no verdict, and then denies every call: a liaison is guarded
+// even when the link is down. Written by the link, never by a session.
+func (r Run) LiaisonMark() string { return r.Dir() + "/liaison" }
 
 // StateHome is the XDG state home: $XDG_STATE_HOME when it is absolute (the XDG spec ignores a
 // relative one), else <home>/.local/state.

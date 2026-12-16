@@ -480,10 +480,13 @@ type Team struct {
 	Live bool `json:"live"`
 	// LiveGap is the first fact socket delivery lacks to be live, absent once it is live and for a
 	// delivery that is not socket (issue 134).
-	LiveGap string     `json:"live_gap,omitempty"`
-	Pending int64      `json:"pending"`
-	Down    bool       `json:"down"`
-	Counts  TeamCounts `json:"counts"`
+	LiveGap string `json:"live_gap,omitempty"`
+	Pending int64  `json:"pending"`
+	// Awaiting is how many items were written to the session's socket and await the delivery's
+	// proof, which pending does not count (issue 97). Absent for none.
+	Awaiting int64      `json:"awaiting,omitempty"`
+	Down     bool       `json:"down"`
+	Counts   TeamCounts `json:"counts"`
 	// Problems are what is wrong with this seat's team and what to run, absent for none: a bad
 	// bundle (the team is stopped) and a missing forge login (Plan 00282 Task 2.10).
 	Problems []TeamProblem `json:"problems,omitempty"`
