@@ -1,33 +1,32 @@
 ---
 # Fixture for the policy-unit-by-side-effect rule of src-go/qa/ansible: nothing here may be
-# reported. A policy package is installed in a file that sets its unit's enabled state (the play
-# owns the decision, as play-lxc-install-config.yml owns firewalld), removed, or not a policy
-# unit the vendor preset enables. The plays are valid for ansible-playbook --syntax-check.
+# reported. A play whose purpose is the policy declares the unit in vars.policy_units and sets
+# its boot state; other plays only remove, stop, mask or keep off a policy unit, or touch units
+# that are not policy units. The plays are valid for ansible-playbook --syntax-check.
 
 - hosts: localhost
+  vars:
+    policy_units: [firewalld]
   tasks:
-    - name: firewalld installed by the play that decides its boot state
+    - name: firewalld installed by the play that owns the firewall
       ansible.builtin.dnf:
         name:
           - firewalld
           - python3-firewall
         state: present
 
-    - name: The decision, made by unit name with its suffix
+    - name: Its boot state, decided by name with the .service suffix
       ansible.builtin.systemd_service:
         name: firewalld.service
         state: started
         enabled: true
 
-    - name: openssh-server installed and its boot state decided
-      ansible.builtin.package:
-        name: openssh-server
-
-    - name: Kept off at boot, which is a decision too
-      ansible.builtin.service:
-        name: sshd
-        enabled: false
-
+- hosts: localhost
+  vars:
+    policy_units:
+      - tuned-ppd
+      - sshd
+  tasks:
     - name: tuned-ppd installed by a play that masks it
       ansible.builtin.dnf:
         name: tuned-ppd
@@ -37,6 +36,17 @@
         name: tuned-ppd.service
         masked: true
 
+    - name: openssh-server installed and kept off at boot
+      ansible.builtin.package:
+        name: openssh-server
+
+    - name: Kept off at boot, which is a decision too
+      ansible.builtin.service:
+        name: sshd
+        enabled: false
+
+- hosts: localhost
+  tasks:
     - name: Removing a policy package imposes no policy
       ansible.builtin.dnf:
         name: tuned
@@ -53,3 +63,20 @@
       ansible.builtin.dnf:
         name: "{{ vpn_packages }}"
         state: present
+
+    - name: Masking a policy unit keeps it off
+      ansible.builtin.systemd:
+        name: thermald
+        masked: true
+
+    - name: Stopping one changes nothing it filtered
+      ansible.builtin.systemd:
+        name: power-profiles-daemon
+        state: stopped
+        enabled: false
+
+    - name: A unit that is not a policy unit
+      ansible.builtin.systemd:
+        name: chronyd
+        state: started
+        enabled: true

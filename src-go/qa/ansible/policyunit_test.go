@@ -28,7 +28,7 @@ func TestPolicyUnitBySideEffectProvesItselfAgainstTheFlaggedFixture(t *testing.T
 			want = append(want, i+1)
 		}
 	}
-	if len(want) < 5 {
+	if len(want) < 10 {
 		t.Fatalf("the flagged fixture marks only %d findings; it lost cases", len(want))
 	}
 	findings := policyUnitBySideEffect("flagged.yml", body)
@@ -47,12 +47,34 @@ func TestPolicyUnitBySideEffectIsSilentOnTheCleanFixture(t *testing.T) {
 func TestPolicyUnitBySideEffectNamesThePackageAndUnit(t *testing.T) {
 	list := "- ansible.builtin.dnf:\n    name: [wireguard-tools, firewalld]\n"
 	got := policyUnitBySideEffect("tasks/x.yml", []byte(list))
-	want := []string{"tasks/x.yml:1: " + rulePolicyUnit + ": installs firewalld, which brings the unit firewalld " +
-		"that Fedora's preset enables at boot, and nothing in this file sets that unit's enabled state, so the host's policy " +
-		"changes at the next boot without anyone deciding it; install it only in the play that owns that policy " +
-		"and sets the unit's enabled state, or act only where it is already installed"}
+	want := []string{"tasks/x.yml:1: " + rulePolicyUnit + ": installs firewalld, which brings the policy unit " +
+		"firewalld that Fedora's preset enables, outside a play that declares it in vars.policy_units; " + policyUnitFix}
 	if !slices.Equal(got, want) {
 		t.Fatalf("\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestPolicyUnitBySideEffectNamesAStartedUnit(t *testing.T) {
+	list := "- hosts: all\n  tasks:\n    - ansible.builtin.systemd:\n        name: firewalld\n        state: started\n"
+	got := policyUnitBySideEffect("p.yml", []byte(list))
+	want := []string{"p.yml:3: " + rulePolicyUnit + ": starts or enables the policy unit firewalld, outside a play " +
+		"that declares it in vars.policy_units; " + policyUnitFix}
+	if !slices.Equal(got, want) {
+		t.Fatalf("\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestPolicyUnitBySideEffectNamesABadDeclaration(t *testing.T) {
+	for text, want := range map[string]string{
+		"- hosts: all\n  vars:\n    policy_units: [chronyd]\n  tasks: []\n": "p.yml:3: " + rulePolicyUnit +
+			": declares chronyd, which is not a policy unit (src-go/qa/ansible/policyunits.tsv); declare only the policy units this play decides",
+		"- hosts: all\n  vars:\n    policy_units: [sshd]\n  tasks: []\n": "p.yml:3: " + rulePolicyUnit +
+			": declares sshd, but no systemd or service task of this play sets its enabled or masked state; a play that " +
+			"owns a policy unit decides its boot state",
+	} {
+		if got := policyUnitBySideEffect("p.yml", []byte(text)); !slices.Equal(got, []string{want}) {
+			t.Errorf("for\n%s\n got %q\nwant %q", text, got, want)
+		}
 	}
 }
 
@@ -69,16 +91,60 @@ func TestPolicyUnitBySideEffectSkipsUnparsableYAML(t *testing.T) {
 	}
 }
 
-func TestPolicyUnitOwnedNeedsEnabled(t *testing.T) {
+func TestPolicyUnitBySideEffectJudgesHandlers(t *testing.T) {
+	play := "- hosts: all\n  handlers:\n    - name: bounce\n      ansible.builtin.service:\n        name: avahi-daemon\n        state: restarted\n"
+	if got := policyUnitBySideEffect("p.yml", []byte(play)); len(got) != 1 {
+		t.Fatalf("a handler that restarts a policy unit: got %q", got)
+	}
+}
+
+func TestPolicyUnitStartsOrEnables(t *testing.T) {
 	for text, want := range map[string]bool{
-		"- ansible.builtin.systemd:\n    name: auditd\n    enabled: true\n":          true,
-		"- ansible.builtin.service:\n    name: auditd.service\n    enabled: false\n": true,
-		"- ansible.builtin.systemd:\n    name: auditd\n    state: started\n":         false,
-		"- ansible.builtin.systemd:\n    name: sshd\n    enabled: true\n":            false,
+		"name: auditd\n    enabled: true\n":           true,
+		"name: auditd.service\n    state: started\n":  true,
+		"name: docker.socket\n    state: restarted\n": true,
+		"name: auditd\n    enabled: false\n":          false,
+		"name: auditd\n    state: stopped\n":          false,
+		"name: auditd\n    masked: true\n":            false,
+		"name: chronyd\n    enabled: true\n":          false,
+		"name: \"{{ unit }}\"\n    enabled: true\n":   false,
 	} {
-		got := policyUnitBySideEffect("t.yml", []byte("- ansible.builtin.dnf:\n    name: audit\n"+text))
-		if (len(got) == 0) != want {
-			t.Errorf("owned=%v expected for\n%s\ngot %q", want, text, got)
+		got := policyUnitBySideEffect("t.yml", []byte("- ansible.builtin.systemd:\n    "+text))
+		if (len(got) == 1) != want {
+			t.Errorf("finding=%v expected for\n%s\ngot %q", want, text, got)
 		}
+	}
+}
+
+func TestPolicyUnitTableIsWellFormed(t *testing.T) {
+	units := map[string]bool{}
+	for pkg, brought := range policyUnitPackages {
+		for _, unit := range brought {
+			if pkg == "" || unit == "" || strings.ContainsAny(pkg+unit, " \t.") {
+				t.Errorf("row %q -> %q", pkg, unit)
+			}
+			units[unit] = true
+		}
+	}
+	for _, unit := range []string{
+		"firewalld", "sshd", "avahi-daemon", "thermald", "intel_lpmd", "pmcd", "docker",
+		"bluetooth", "virtnetworkd", "cloud-init-main", "dnssec-triggerd", "qemu-guest-agent", "ksm", "vgauthd",
+		"waydroid-container", "google-startup-scripts",
+	} {
+		if !units[unit] {
+			t.Errorf("the table lost the policy unit %s", unit)
+		}
+	}
+}
+
+func TestParsePolicyUnitsRefusesABadRow(t *testing.T) {
+	for _, text := range []string{"a\n", "a\tb\tc\n", "a\tb\na\tb\n", "\tb\n", "a\t\n"} {
+		if _, err := parsePolicyUnits(text); err == nil {
+			t.Errorf("accepted %q", text)
+		}
+	}
+	got, err := parsePolicyUnits("# c\n\nx\ty\nx\tz\n")
+	if err != nil || len(got) != 1 || !slices.Equal(got["x"], []string{"y", "z"}) {
+		t.Fatalf("got %v, %v", got, err)
 	}
 }

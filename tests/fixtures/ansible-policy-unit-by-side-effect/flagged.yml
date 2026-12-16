@@ -1,13 +1,16 @@
 ---
 # Fixture for the policy-unit-by-side-effect rule of src-go/qa/ansible: every line marked
-# EXPECT-FINDING must be reported, and nothing else. Each task installs a package whose unit
-# Fedora's vendor preset (90-default.preset) enables at boot and that imposes a host-wide access,
-# audit or power policy, in a file with no task that sets that unit's enabled state. Nobody chose
-# the policy: it takes effect at the next boot because the preset says so (issue 641: play-vpn
-# installed firewalld for one openvpn rule). The plays are valid for ansible-playbook
-# --syntax-check.
+# EXPECT-FINDING must be reported, and nothing else. A policy unit is one Fedora's vendor preset
+# enables at install and whose start changes the host's network exposure, its access or its
+# host-wide policy (src-go/qa/ansible/policyunits.tsv). Each play here installs, starts or
+# enables one without declaring it in vars.policy_units, or declares one it never decides, so
+# the host's policy changes without a play whose purpose that is (issue 641: play-vpn installed
+# firewalld for one openvpn rule; play-lxc-install-config started it for one zone bind). The
+# plays are valid for ansible-playbook --syntax-check.
 
 - hosts: localhost
+  vars:
+    policy_units: [chronyd] # EXPECT-FINDING
   tasks:
     - name: The originating instance, firewalld beside the feature packages
       ansible.builtin.dnf: # EXPECT-FINDING
@@ -35,25 +38,35 @@
         name: [tuned, tuned-ppd]
         state: latest
 
-    - name: Another unit's state set does not own this one
-      ansible.builtin.systemd:
-        name: chronyd
-        enabled: true
-
-    - name: power-profiles-daemon, free-form state installed
-      ansible.builtin.dnf: # EXPECT-FINDING
-        name: power-profiles-daemon
-        state: installed
-
     - name: A package that pulls the avahi daemon in (avahi-tools requires avahi)
       ansible.builtin.dnf: # EXPECT-FINDING
         name:
           - nmap
           - avahi-tools
-          - nss-mdns
         state: present
 
-    - name: A state change without enabled decides nothing at boot
-      ansible.builtin.systemd:
-        name: power-profiles-daemon
+    - name: The second instance, a firewall started for an unrelated zone bind
+      ansible.builtin.systemd: # EXPECT-FINDING
+        name: firewalld
         state: started
+        enabled: true
+
+    - name: Enabled alone, by unit name with its socket suffix
+      ansible.builtin.systemd_service: # EXPECT-FINDING
+        name: docker.socket
+        enabled: true
+
+    - name: Restarted, which starts a stopped unit
+      ansible.builtin.service: # EXPECT-FINDING
+        name: sshd.service
+        state: restarted
+
+- hosts: localhost
+  vars:
+    policy_units:
+      - avahi-daemon # EXPECT-FINDING
+  tasks:
+    - name: Declared, installed, but its boot state never set
+      ansible.builtin.dnf:
+        name: avahi
+        state: present

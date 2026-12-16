@@ -1,130 +1,215 @@
 package ansible
 
-import "strings"
+import (
+	_ "embed"
+	"fmt"
+	"slices"
+	"strings"
 
-// The policy-unit-by-side-effect rule (CLAUDE/QA.md, "policy-unit-by-side-effect"). Some packages
-// bring a unit that Fedora's vendor preset (90-default.preset) enables at install, and that unit
-// changes the host's network exposure (sshd, avahi-daemon, pluto) or imposes a host-wide access,
-// login, audit or power policy (firewalld, sssd, auditd, tuned, power-profiles-daemon) from the
-// next boot. A play that installs one
-// for a narrower need, and never sets the unit's enabled state, changes the host's policy without
-// anyone deciding it: play-vpn installed firewalld for one openvpn rule, so a host that had no
-// firewall booted into firewalld's default zone (issue 641).
+	"go.yaml.in/yaml/v3"
+)
+
+// The policy-unit-by-side-effect rule (CLAUDE/QA.md, "policy-unit-by-side-effect"). A policy
+// unit is one Fedora's vendor preset (90-default.preset) enables at install and whose start
+// filters, opens or exposes the host's network, lets another machine act on the host, or sets a
+// host-wide access, audit, power or update policy (policyunits.tsv). Installing, starting or
+// enabling one turns that policy on; done by a play whose purpose is something else, the host's
+// policy changes without anyone deciding it. play-vpn installed firewalld for one openvpn rule
+// and play-lxc-install-config started it for one zone bind, so a host that had no firewall came
+// up behind firewalld's default zone (issue 641).
 //
-// The rule reports a package task (dnf, dnf5, package, yum; any state but absent or removed)
-// that names one of policyUnitPackages, in a file with no systemd or service task that sets that
-// unit's enabled or masked (true or false: either is a decision). A literal name is judged, and one that
-// reads the loop item, once per item of a literal loop list; any other template is not resolved.
-// The list is the preset's enabled policy units; a new one is added to it.
+// Only a play that declares the unit in its vars.policy_units owns it, and it must decide the
+// unit's boot state. The rule reports:
+//   - a package task (any state but absent or removed) naming a package of policyunits.tsv,
+//   - a systemd or service task (a handler too) that starts, restarts or enables a policy unit
+//     (an enabled value that is a template counts as enabling),
+//
+// outside a play that declares that unit (a task file has no play, so it never owns one); and a
+// declared unit that is not a policy unit, or whose enabled or masked state no unit task of the
+// play sets. A literal name is judged, and one that reads the loop item, once per item of a
+// literal loop list; any other template is not resolved.
 
 // rulePolicyUnit is the rule ID, printed with every finding and the anchor of its section.
 const rulePolicyUnit = "policy-unit-by-side-effect"
 
-// policyUnitPackages maps each package to the unit Fedora's preset enables when it is installed:
-// the package that ships the unit, and each Fedora 44 package that requires it (mdapi's reverse
-// requires, plus nss-mdns's rich dependency on avahi, which that query does not list).
-var policyUnitPackages = map[string]string{
-	"firewalld":                       "firewalld",
-	"openssh-server":                  "sshd",
-	"cephadm":                         "sshd",
-	"audit":                           "auditd",
-	"lynis":                           "auditd",
-	"power-profiles-daemon":           "power-profiles-daemon",
-	"tuned":                           "tuned",
-	"tuned-gtk":                       "tuned",
-	"tuned-switcher":                  "tuned",
-	"tuned-utils":                     "tuned",
-	"tuned-utils-systemtap":           "tuned",
-	"tuned-profiles-atomic":           "tuned",
-	"tuned-profiles-compat":           "tuned",
-	"tuned-profiles-cpu-partitioning": "tuned",
-	"tuned-profiles-mssql":            "tuned",
-	"tuned-profiles-nfv":              "tuned",
-	"tuned-profiles-nfv-guest":        "tuned",
-	"tuned-profiles-nfv-host":         "tuned",
-	"tuned-profiles-openshift":        "tuned",
-	"tuned-profiles-oracle":           "tuned",
-	"tuned-profiles-postgresql":       "tuned",
-	"tuned-profiles-realtime":         "tuned",
-	"tuned-profiles-sap":              "tuned",
-	"tuned-profiles-sap-hana":         "tuned",
-	"tuned-profiles-spectrumscale":    "tuned",
-	"tuned-ppd":                       "tuned-ppd",
-	"avahi":                           "avahi-daemon",
-	"avahi-dnsconfd":                  "avahi-daemon",
-	"avahi-tools":                     "avahi-daemon",
-	"avahi-ui-tools":                  "avahi-daemon",
-	"nss-mdns":                        "avahi-daemon",
-	"cups-filters-driverless":         "avahi-daemon",
-	"cups-ipptool":                    "avahi-daemon",
-	"cups-printerapp":                 "avahi-daemon",
-	"lprint":                          "avahi-daemon",
-	"nvme-stas":                       "avahi-daemon",
-	"shairport-sync":                  "avahi-daemon",
-	"spice-webdavd":                   "avahi-daemon",
-	"systemtap-testsuite":             "avahi-daemon",
-	"libreswan":                       "pluto",
-	"sssd":                            "sssd",
-}
+// policyUnitFix is the remedy every install or start finding ends with.
+const policyUnitFix = "turn it on only in the play whose purpose is that policy, which declares it and sets its enabled " +
+	"state; elsewhere act only where it is already there (branch on a probe of it, or fail where the feature cannot " +
+	"work without it)"
+
+//go:embed policyunits.tsv
+var policyUnitsTSV string
+
+// policyUnitPackages maps each package of policyunits.tsv to the policy units it brings, in
+// the table's order.
+var policyUnitPackages = mustPolicyUnits(policyUnitsTSV)
+
+// policyUnits is the policy units themselves.
+var policyUnits = func() map[string]bool {
+	units := map[string]bool{}
+	for _, brought := range policyUnitPackages {
+		for _, unit := range brought {
+			units[unit] = true
+		}
+	}
+	return units
+}()
 
 // unitStateModules set a unit's state and its enabled state.
 var unitStateModules = map[string]bool{"systemd": true, "systemd_service": true, "service": true}
 
+// startingStates are the unit states that leave a stopped unit running.
+var startingStates = map[string]bool{"started": true, "restarted": true}
+
+// mustPolicyUnits is the embedded table; a malformed one is a defect of this package, which
+// TestParsePolicyUnitsRefusesABadRow and the table test hold.
+func mustPolicyUnits(text string) map[string][]string {
+	table, err := parsePolicyUnits(text)
+	if err != nil {
+		panic("policyunits.tsv: " + err.Error())
+	}
+	return table
+}
+
+// parsePolicyUnits reads the table: "package<TAB>unit" rows, # comments and blank lines.
+func parsePolicyUnits(text string) (map[string][]string, error) {
+	table := map[string][]string{}
+	for i, line := range strings.Split(text, "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "\t")
+		if len(fields) != 2 || fields[0] == "" || fields[1] == "" {
+			return nil, fmt.Errorf("line %d is not package<TAB>unit: %q", i+1, line)
+		}
+		if slices.Contains(table[fields[0]], fields[1]) {
+			return nil, fmt.Errorf("line %d repeats the row %s %s", i+1, fields[0], fields[1])
+		}
+		table[fields[0]] = append(table[fields[0]], fields[1])
+	}
+	return table, nil
+}
+
 // policyUnitBySideEffect returns the rule's findings of one YAML file, "<rel>:<line>: <rule>:
-// <why>", in document order. A file the YAML library cannot parse is skipped:
-// command-always-changed reports it.
+// <why>", play by play. A file the YAML library cannot parse is skipped: command-always-changed
+// reports it.
 func policyUnitBySideEffect(rel string, data []byte) []string {
-	var tasks []uxTask
+	var findings []string
 	for _, doc := range parsedDocs(data) {
 		for _, top := range doc.Content {
-			tasks = append(tasks, runTasks(top)...)
-		}
-	}
-	owned := unitsWithEnabled(tasks)
-	var findings []string
-	for _, t := range tasks {
-		if !packageModules[t.module] {
-			continue
-		}
-		state := scalarArg(managedArgs(t), "state")
-		if state == "absent" || state == "removed" {
-			continue
-		}
-		for _, pkg := range packageNames(t) {
-			unit, policy := policyUnitPackages[pkg]
-			if !policy || owned[unit] {
+			if top.Kind != yaml.SequenceNode {
 				continue
 			}
-			findings = append(findings, rel+":"+t.line()+": "+rulePolicyUnit+": installs "+pkg+", which brings the unit "+unit+
-				" that Fedora's preset enables at boot, and nothing in this file sets that unit's enabled state, so the "+
-				"host's policy changes at the next boot without anyone deciding it; install it only in the play that "+
-				"owns that policy and sets the unit's enabled state, or act only where it is already installed")
-			break
+			for _, item := range top.Content {
+				findings = append(findings, policyUnitsOf(rel, item)...)
+			}
 		}
 	}
 	return findings
 }
 
-// unitsWithEnabled is the units, without a .service suffix, that a systemd or service task sets
-// the enabled state of.
-func unitsWithEnabled(tasks []uxTask) map[string]bool {
-	owned := map[string]bool{}
-	for _, t := range tasks {
-		if !unitStateModules[t.module] {
-			continue
+// policyUnitsOf judges one item of a document's top-level list: a play with its declaration,
+// or a task of a task file, which declares nothing.
+func policyUnitsOf(rel string, item *yaml.Node) []string {
+	if item.Kind != yaml.MappingNode || mappingValue(item, "import_playbook") != nil {
+		return nil
+	}
+	var tasks []uxTask
+	var declared []*yaml.Node
+	if mappingValue(item, "hosts") == nil {
+		flatten(&yaml.Node{Kind: yaml.SequenceNode, Content: []*yaml.Node{item}}, false, &tasks)
+	} else {
+		for _, key := range []string{keyPreTasks, tasksKey, keyPostTasks, "handlers"} {
+			flattenUnder(mappingValue(item, key), item, false, &tasks)
 		}
-		args := managedArgs(t)
-		enabled := false
-		for _, holder := range args {
-			if mappingValue(holder, "enabled") != nil || mappingValue(holder, "masked") != nil {
-				enabled = true
+		if vars := mappingValue(item, "vars"); vars != nil && vars.Kind == yaml.MappingNode {
+			if list := mappingValue(vars, "policy_units"); list != nil && list.Kind == yaml.SequenceNode {
+				declared = list.Content
 			}
 		}
-		if name := scalarArg(args, "name"); enabled && name != "" {
-			owned[strings.TrimSuffix(name, ".service")] = true
+	}
+	owned := map[string]bool{}
+	for _, unit := range declared {
+		owned[unit.Value] = true
+	}
+	type finding struct {
+		line int
+		text string
+	}
+	var found []finding
+	decided := map[string]bool{}
+	for _, t := range tasks {
+		if why := sideEffect(t, owned, decided); why != "" {
+			found = append(found, finding{t.moduleKey.Line, why + ", outside a play that declares it in vars.policy_units; " + policyUnitFix})
 		}
 	}
-	return owned
+	for _, node := range declared {
+		switch unit := node.Value; {
+		case !policyUnits[unit]:
+			found = append(found, finding{node.Line, "declares " + unit + ", which is not a policy unit " +
+				"(src-go/qa/ansible/policyunits.tsv); declare only the policy units this play decides"})
+		case !decided[unit]:
+			found = append(found, finding{node.Line, "declares " + unit + ", but no systemd or service task of this " +
+				"play sets its enabled or masked state; a play that owns a policy unit decides its boot state"})
+		}
+	}
+	slices.SortStableFunc(found, func(a, b finding) int { return a.line - b.line })
+	findings := make([]string, 0, len(found))
+	for _, f := range found {
+		findings = append(findings, fmt.Sprintf("%s:%d: %s: %s", rel, f.line, rulePolicyUnit, f.text))
+	}
+	return findings
+}
+
+// sideEffect is why one task turns on a policy unit the play has not declared, or "". It
+// records in decided each unit whose enabled or masked state the task sets.
+func sideEffect(t uxTask, owned, decided map[string]bool) string {
+	args := managedArgs(t)
+	if unitStateModules[t.module] {
+		unit, starts := unitTask(args, decided)
+		if policyUnits[unit] && starts && !owned[unit] {
+			return "starts or enables the policy unit " + unit
+		}
+		return ""
+	}
+	if !packageModules[t.module] {
+		return ""
+	}
+	if state := scalarArg(args, "state"); state == "absent" || state == "removed" {
+		return ""
+	}
+	for _, pkg := range packageNames(t) {
+		for _, unit := range policyUnitPackages[pkg] {
+			if !owned[unit] {
+				return "installs " + pkg + ", which brings the policy unit " + unit + " that Fedora's preset enables"
+			}
+		}
+	}
+	return ""
+}
+
+// unitTask is the unit a systemd or service task names and whether the task starts or enables
+// it (an enabled value that is a template counts as enabling). It records the unit in decided
+// when the task sets its enabled or masked state.
+func unitTask(args []*yaml.Node, decided map[string]bool) (string, bool) {
+	unit := unitName(scalarArg(args, "name"))
+	starts := startingStates[scalarArg(args, "state")]
+	for _, holder := range args {
+		if v := mappingValue(holder, "enabled"); v != nil {
+			decided[unit] = true
+			value, literal := boolOf(v)
+			starts = starts || value || !literal
+		}
+		if mappingValue(holder, "masked") != nil {
+			decided[unit] = true
+		}
+	}
+	return unit, starts
+}
+
+// unitName is a unit's name without its .service or .socket suffix.
+func unitName(name string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(name, ".service"), ".socket")
 }
 
 // packageNames is each package a package task names: its name's list items or comma-separated
