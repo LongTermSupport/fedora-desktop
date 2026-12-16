@@ -3247,24 +3247,29 @@ environments whose mandatory or default members include such a package are a sec
 members, less the ones its `exclude` names.
 
 A file owns a policy unit only where `src-go/qa/ansible/policyowners.tsv` records it: one row
-per file and unit, citing the owner decision or merged design choice that makes the policy that
-file's purpose, and who recorded the row. **A row is never an agent's own judgement**: a row
-stops the rule reporting that unit in that file, so an agent that needs one refers it, with its
-reason, to the team's coordinator, who records it under such a decision or puts it to the owner;
-the owner can reverse any row. The table is also the listing of every exception the rule makes.
+per file and unit, citing where the owner's decision that this file turns that policy on is
+recorded. **A row cites a recorded owner decision, never an agent's judgement or agent-written
+text**: a row stops the rule reporting that unit in that file, so it must show that the hazard,
+a policy turned on without its owner having chosen it, cannot arise there. An agent that needs a
+row and finds no such record refers it, with its reason, to the owner. The table is also the
+listing of every exception the rule makes; its one row, play-docker's, cites the owner's approval
+of rootful Docker with `docker.service` and `docker.socket` enabled (Plan 033, Decisions 1 and 2).
 The rule reports, in a file not recorded as owning the unit:
 
 - a package task (`dnf`, `dnf5`, `package`, `yum`, in any state but `absent` or `removed`) that
   names, by `name` or its alias `pkg`, a package or group of the tables;
-- a `systemd`, `systemd_service` or `service` task, a handler included, that starts, restarts,
+- a `systemd`, `systemd_service`, `service` or `sysvinit` task, a handler included, that starts, restarts,
   reloads or enables a policy unit, named by `name` or its aliases `unit` and `service`, with or
   without `.service` or `.socket` (`reloaded` starts a stopped unit; a `state` or `enabled` that
   is a template counts as starting);
-- a `copy` or `template` task writing a unit whose `Wants=`, `Requires=`, `BindsTo=` or
-  `Upholds=` names a policy unit, read from its `content`, or from the repository file its `src`
-  names under `{{ root_dir }}/` (a unit file that cannot be read is reported). Such a unit starts
-  the policy unit whenever it starts, at every boot when it is enabled, whatever the policy
-  unit's own boot state. `After=`, `PartOf=` and `Requisite=` start nothing.
+- a `copy` or `template` task writing a unit, or a drop-in (a `.conf` under a unit's `.d/`
+  directory), with a setting that names a policy unit and starts or enables it: `Wants=`,
+  `Requires=`, `BindsTo=` or `Upholds=` (with the unit), `OnFailure=` or `OnSuccess=` (when it
+  ends), a timer's or path unit's `Unit=` (when it fires), or `[Install]`'s `Also=` (when it is
+  enabled), with or without spaces around the `=`. It is read from the task's `content`, or from
+  the repository file its `src` names under `{{ root_dir }}/` (a unit file that cannot be read is
+  reported). Such a unit turns the policy unit on whatever that unit's own boot state.
+  `After=`, `PartOf=` and `Requisite=` start nothing.
 
 It also reports a file recorded as owning a unit whose `enabled` or `masked` no unit task of it
 sets: the owning file decides the boot state. A literal name is judged, and one that reads the
@@ -3345,9 +3350,10 @@ places without the hazard; leaving them undetected is the owner's decision (issu
 - a new installer outside Ansible (a script under `files/`, `run.bash`, a plan script), which
   the rule does not read;
 - a unit file written other than by `copy` or `template` with a literal `content` or a
-  `{{ root_dir }}/` `src` (a `lineinfile` edit, a drop-in assembled from parts, a `src` held in
-  a variable), or a unit pulled in by another unit's `[Install]` (`WantedBy=` naming a policy
-  unit's own target).
+  `{{ root_dir }}/` `src` (a `lineinfile` or `ini_file` edit, a drop-in assembled from parts, a
+  `src` held in a variable, a `src` of a whole directory), a unit pulled in by another unit's
+  `[Install]` (`WantedBy=` naming a policy unit's own target), or a socket or D-Bus activation
+  that names a policy unit's service.
 
 **How to fix a finding.** In a play whose purpose is something else, do not install or start
 the policy unit: act only where it is already there, by branching on a probe of it (a `stat` of

@@ -21,14 +21,15 @@ import (
 //
 // A file owns a policy unit only where policyowners.tsv records it: a play's purpose cannot be
 // read from its tasks, and a play's own claim proves nothing, so the record is one reviewed table
-// whose every row cites an owner decision or a merged design choice. The rule reports, in a file
-// that does not own the unit:
+// whose every row cites a recorded owner decision. The rule reports, in a file that does not own
+// the unit:
 //   - a package task (any state but absent or removed) naming a package of policyunits.tsv, or
 //     a comps group of policygroups.tsv (less the task's exclude),
 //   - a systemd or service task (a handler too) that starts, restarts, reloads or enables a
 //     policy unit (a state or enabled value that is a template counts as starting),
-//   - a copy or template task writing a unit whose Wants=, Requires=, BindsTo= or Upholds=
-//     names a policy unit, from its content or the repository file its src names;
+//   - a copy or template task writing a unit or drop-in whose Wants=, Requires=, BindsTo=,
+//     Upholds=, OnFailure=, OnSuccess=, Unit= or Also= names a policy unit, from its content
+//     or the repository file its src names;
 //
 // and, in a file that owns one, an owned unit whose enabled or masked state no unit task of the
 // file sets. A literal name is judged, and one that reads the loop item, once per item of a
@@ -40,7 +41,7 @@ const rulePolicyUnit = "policy-unit-by-side-effect"
 // policyUnitFix is the remedy every install or start finding ends with.
 const policyUnitFix = "act only where it is already there (branch on a probe of it, or fail where the feature cannot " +
 	"work without it); a play whose purpose is the policy is recorded as owning it in src-go/qa/ansible/policyowners.tsv, " +
-	"a row citing an owner decision or a merged design choice, never an agent's own judgement"
+	"a row citing a recorded owner decision, never an agent's judgement; with no such record, refer it to the owner"
 
 //go:embed policyunits.tsv
 var policyUnitsTSV string
@@ -75,7 +76,7 @@ var policyGroupsTSV string
 var policyGroups = mustTable(parsePolicyGroups(policyGroupsTSV, policyUnitPackages))
 
 // unitStateModules set a unit's state and its enabled state.
-var unitStateModules = map[string]bool{"systemd": true, "systemd_service": true, "service": true}
+var unitStateModules = map[string]bool{"systemd": true, "systemd_service": true, "service": true, "sysvinit": true}
 
 // startingStates are the unit states that leave a stopped unit running: the systemd module
 // starts a stopped unit for reloaded too.
@@ -85,10 +86,11 @@ var startingStates = map[string]bool{"started": true, "restarted": true, "reload
 // policy unit in.
 var contentWriteModules = map[string]bool{"copy": true, "template": true}
 
-// unitDependencyKeys are the [Unit] settings that start the units they name with the unit.
-// Requisite= is not one: it fails the unit when the named one is not already active, and never
-// starts it.
-var unitDependencyKeys = []string{"Wants", "Requires", "BindsTo", "Upholds"}
+// unitDependencyKeys are the unit settings that start or enable the units they name: with the
+// unit (Wants, Requires, BindsTo, Upholds), when it fails or succeeds (OnFailure, OnSuccess),
+// when a timer or path unit fires (Unit), or when it is enabled (Also). Requisite= is not one:
+// it fails the unit when the named one is not already active, and never starts it.
+var unitDependencyKeys = []string{"Wants", "Requires", "BindsTo", "Upholds", "OnFailure", "OnSuccess", "Unit", "Also"}
 
 // unitFileSuffixes are the file names of systemd units, with or without a template's .j2.
 var unitFileSuffixes = []string{".service", ".socket", ".timer", ".path", ".target", ".mount"}
@@ -346,8 +348,8 @@ func firstArg(args []*yaml.Node, keys ...string) string {
 }
 
 // unitFileDependency is why a copy or template task writes a unit that starts a policy unit the
-// file does not own, or "": a Wants=, Requires=, BindsTo= or Upholds= naming it, in
-// the task's content or in the repository file its src names under {{ root_dir }}/. A unit file
+// file does not own, or "": a setting of unitDependencyKeys naming it, spaced or not around its
+// =, in the task's content or in the repository file its src names under {{ root_dir }}/. A unit file
 // src that cannot be read is reported, since it cannot be judged.
 func unitFileDependency(args []*yaml.Node, owned map[string]bool, fsys fs.FS) string {
 	text := argWords(args, "content")
@@ -361,22 +363,27 @@ func unitFileDependency(args []*yaml.Node, owned map[string]bool, fsys fs.FS) st
 	}
 	for _, line := range strings.Split(text, "\n") {
 		key, value, setting := strings.Cut(strings.TrimSpace(line), "=")
+		key = strings.TrimSpace(key)
 		if !setting || !slices.Contains(unitDependencyKeys, key) {
 			continue
 		}
 		for _, name := range strings.Fields(value) {
 			if unit := unitName(name); policyUnits[unit] && !owned[unit] {
-				return "writes a unit with " + key + "=" + name + ", which starts the policy unit " + unit +
-					" whenever that unit starts, whatever its own boot state"
+				return "writes a unit with " + key + "=" + name + ", which starts or enables the policy unit " + unit +
+					" with that unit, whatever its own boot state"
 			}
 		}
 	}
 	return ""
 }
 
-// isUnitFile is whether a path names a systemd unit file, or a template of one.
+// isUnitFile is whether a path names a systemd unit file, a drop-in of one (a .conf under a
+// unit's .d/ directory), or a template of either.
 func isUnitFile(path string) bool {
 	path = strings.TrimSuffix(path, ".j2")
+	if dir, _, nested := strings.Cut(path, ".d/"); nested && strings.HasSuffix(path, ".conf") {
+		path = dir
+	}
 	return slices.ContainsFunc(unitFileSuffixes, func(suffix string) bool { return strings.HasSuffix(path, suffix) })
 }
 

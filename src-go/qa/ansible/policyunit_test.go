@@ -17,18 +17,30 @@ var policyRepoFS = os.DirFS(filepath.Join("..", "..", ".."))
 
 func TestPolicyUnitBySideEffectReadsAUnitFilesDependencies(t *testing.T) {
 	unitFS := fstest.MapFS{
-		"files/a.service":   {Data: []byte("[Unit]\nAfter=sshd.service\nRequires=docker.service\n")},
-		"files/b.service":   {Data: []byte("[Unit]\nAfter=sshd.service\nPartOf=docker.service\n")},
-		"files/c.socket.j2": {Data: []byte("[Unit]\nBindsTo=firewalld.service other.service\n")},
+		"files/a.service":                 {Data: []byte("[Unit]\nAfter=sshd.service\nRequires=docker.service\n")},
+		"files/b.service":                 {Data: []byte("[Unit]\nAfter=sshd.service\nPartOf=docker.service\n")},
+		"files/c.socket.j2":               {Data: []byte("[Unit]\nBindsTo=firewalld.service other.service\n")},
+		"files/d.service.d/override.conf": {Data: []byte("[Unit]\nWants=sshd.service\n")},
+		"files/e.timer":                   {Data: []byte("[Timer]\nUnit=firewalld.service\n")},
+		"files/f.service":                 {Data: []byte("[Unit]\nOnFailure=sshd.service\n")},
+		"files/g.service":                 {Data: []byte("[Install]\nAlso=sshd.service\n")},
+		"files/h.service":                 {Data: []byte("[Unit]\nWants = sshd.service\n")},
+		"files/other.conf":                {Data: []byte("Wants=sshd.service\n")},
 	}
 	for task, want := range map[string]string{
-		"- ansible.builtin.copy:\n    dest: /x\n    content: |\n      [Unit]\n      Wants=sshd.service\n": "with Wants=sshd.service",
-		"- ansible.builtin.copy:\n    src: '{{ root_dir }}/files/a.service'\n    dest: /x\n":              "with Requires=docker.service",
-		"- ansible.builtin.copy:\n    src: '{{ root_dir }}/files/b.service'\n    dest: /x\n":              "",
-		"- ansible.builtin.template:\n    src: '{{ root_dir }}/files/c.socket.j2'\n    dest: /x\n":        "starts the policy unit firewalld",
-		"- ansible.builtin.copy:\n    src: '{{ root_dir }}/files/gone.service'\n    dest: /x\n":           "could not be read",
-		"- ansible.builtin.copy:\n    src: '{{ root_dir }}/files/dir/'\n    dest: /x\n":                   "",
-		"- ansible.builtin.copy:\n    dest: /x\n    content: \"After=sshd.service\\n\"\n":                 "",
+		"- ansible.builtin.copy:\n    dest: /x\n    content: |\n      [Unit]\n      Wants=sshd.service\n":    "with Wants=sshd.service",
+		"- ansible.builtin.copy:\n    src: '{{ root_dir }}/files/a.service'\n    dest: /x\n":                 "with Requires=docker.service",
+		"- ansible.builtin.copy:\n    src: '{{ root_dir }}/files/b.service'\n    dest: /x\n":                 "",
+		"- ansible.builtin.template:\n    src: '{{ root_dir }}/files/c.socket.j2'\n    dest: /x\n":           "enables the policy unit firewalld",
+		"- ansible.builtin.copy:\n    src: '{{ root_dir }}/files/gone.service'\n    dest: /x\n":              "could not be read",
+		"- ansible.builtin.copy:\n    src: '{{ root_dir }}/files/d.service.d/override.conf'\n    dest: /x\n": "with Wants=sshd.service",
+		"- ansible.builtin.copy:\n    src: '{{ root_dir }}/files/e.timer'\n    dest: /x\n":                   "with Unit=firewalld.service",
+		"- ansible.builtin.copy:\n    src: '{{ root_dir }}/files/f.service'\n    dest: /x\n":                 "with OnFailure=sshd.service",
+		"- ansible.builtin.copy:\n    src: '{{ root_dir }}/files/g.service'\n    dest: /x\n":                 "with Also=sshd.service",
+		"- ansible.builtin.copy:\n    src: '{{ root_dir }}/files/h.service'\n    dest: /x\n":                 "with Wants=sshd.service",
+		"- ansible.builtin.copy:\n    src: '{{ root_dir }}/files/other.conf'\n    dest: /x\n":                "",
+		"- ansible.builtin.copy:\n    src: '{{ root_dir }}/files/dir/'\n    dest: /x\n":                      "",
+		"- ansible.builtin.copy:\n    dest: /x\n    content: \"After=sshd.service\\n\"\n":                    "",
 	} {
 		got := policyUnitBySideEffect("t.yml", []byte(task), unitFS)
 		switch {
@@ -47,6 +59,7 @@ func TestPolicyUnitBySideEffectReadsEverySpellingOfAStart(t *testing.T) {
 		"- ansible.builtin.systemd:\n    unit: firewalld\n    state: started\n":        true,
 		"- ansible.builtin.service:\n    service: sshd\n    enabled: true\n":           true,
 		"- ansible.builtin.dnf:\n    pkg: firewalld\n":                                 true,
+		"- ansible.builtin.sysvinit:\n    name: sshd\n    enabled: true\n":             true,
 		"- ansible.builtin.systemd:\n    unit: firewalld\n    state: stopped\n":        false,
 	} {
 		if got := policyUnitBySideEffect("t.yml", []byte(task), policyRepoFS); (len(got) == 1) != want {
