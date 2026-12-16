@@ -54,6 +54,7 @@ mkdir -p "${llbManifestDir}"
 llb_build_legs
 if [[ "${STUB_BUILD_ONLY:-0}" == "1" ]]; then
     llb_build_only_stop
+    plan_finish
 fi
 llb_say "AFTER THE BUILD LEGS"
 plan_finish
