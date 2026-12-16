@@ -321,7 +321,8 @@ func TestE10ExtraPairIsComparedAgainstItsDirectory(t *testing.T) {
 	r.expect(t, ExitFailed)
 	contains(t, "stderr", r.errOut, "  helpers/vmtest/a.py\n")
 	contains(t, "stderr", r.errOut, "    deployed: /usr/local/lib/ccy-helpers/helpers/vmtest/a.py\n")
-	contains(t, "stderr", r.errOut, "    ansible-playbook playbooks/imports/optional/common/play-vm-test-lab.yml\n")
+	contains(t, "stderr", r.errOut, "    queue it in CLAUDE/Plan/meta-deploy.list:\n    playbooks/imports/optional/common/play-vm-test-lab.yml\n")
+	lacks(t, "stderr", r.errOut, "ansible-playbook")
 	contains(t, "stderr", r.errOut, "✗ deployed-drift: 1 of 1 deployed script(s) differ from the repo; 3 not installed on this host; 0 template(s) not byte-comparable")
 }
 
@@ -382,10 +383,13 @@ func TestE13TierOneNamesTheDeclaringPlayAndNotACommentOrANeighbour(t *testing.T)
 	r.expect(t, ExitFailed)
 	contains(t, "stderr", r.errOut, "    repo:     /repo/files/home/.local/bin/ftp-camera\n")
 	contains(t, "stderr", r.errOut, "    deployed: /home/user/.local/bin/ftp-camera\n")
-	contains(t, "stderr", r.errOut, "    ansible-playbook playbooks/play-a.yml\n    ansible-playbook playbooks/play-b.yml\n")
+	contains(t, "stderr", r.errOut, "    queue it in CLAUDE/Plan/meta-deploy.list:\n    playbooks/play-a.yml\n    playbooks/play-b.yml\n")
 	lacks(t, "stderr", r.errOut, "play-c.yml")
 	lacks(t, "stderr", r.errOut, "play-d.yml")
+	lacks(t, "stderr", r.errOut, "ansible-playbook")
 	contains(t, "stderr", r.errOut, "The repo and the host disagree")
+	contains(t, "stderr", r.errOut, "ask the host agent to run ./CLAUDE/Plan/meta-deploy.bash")
+	lacks(t, "stderr", r.errOut, "Deploy, test, THEN commit")
 	contains(t, "stderr", r.errOut, "CLAUDE/InfrastructureAsCode.md")
 }
 
@@ -399,7 +403,8 @@ func TestE13TierTwoUsesTheTemplatedSrcPlayAndTheWholeWordName(t *testing.T) {
 	contains(t, "stderr", r.errOut, "(no playbook references this file — it may be orphaned)")
 	w.repo["playbooks/loop.yml"] = file("src: \"{{ root }}/files/home/.local/bin/{{ item }}\"\nloop: [lan, qnap]\n")
 	r = w.run()
-	contains(t, "stderr", r.errOut, "ansible-playbook playbooks/loop.yml")
+	contains(t, "stderr", r.errOut, "    playbooks/loop.yml\n")
+	lacks(t, "stderr", r.errOut, "ansible-playbook")
 }
 
 // E15 E16
