@@ -25,10 +25,16 @@ each, for the person reading `run.bash --changed`.
     UNRESOLVED <play> <where>   not changed as far as can be told, but it holds a reference
                                 the mapper cannot follow, so a change there would be missed
     GONE <play>                 it ran here, and the checkout no longer has it
-    NEVER <play>                it has no ledger record here, and none of the files it
+    NEVER <play>               it has no ledger record here, and none of the files it
                                 deploys shows that it ran here: not run (issue #323)
     UNJUDGED <play>             it has no ledger record here, and deploys no file that can
                                 be looked for, so whether it ran here cannot be told: not run
+
+A play `playbook-main.yml` imported when it last ran here and does not import, though its
+file is still in the checkout, is dropped on purpose: it is never run, however stale or
+failed, and never offered (issue #639). stderr names it, with the commit it last ran at, as
+`changed-plays: <play>: playbook-main.yml no longer imports it ...`; stdout carries no marker
+for it, so `run.bash` needs none. An optional play main never imported is judged as any other.
 
 A removed play that `retired-plays.json` maps to a successor is not GONE: the successor
 is RUN until a successful run of it, at a commit without the old play, has taken it over.
@@ -172,6 +178,7 @@ class Judgement:
     deployed: dict[str, list[str]] = field(default_factory=dict)
     never: tuple[str, ...] = ()
     unjudged: tuple[str, ...] = ()
+    dropped: dict[str, str] = field(default_factory=dict)
 
     @property
     def runs(self) -> list[str]:
@@ -188,7 +195,32 @@ def main_order(repo_root: str) -> list[str]:
     file raises.
     """
     with open(os.path.join(repo_root, MAIN_PLAYBOOK), encoding="utf-8") as handle:
-        text = handle.read()
+        return _imports(handle.read())
+
+
+def main_order_at(repo_root: str, commit: str) -> list[str]:
+    """The plays `playbook-main.yml` imported at `commit`, as `main_order` reads them; none
+    when that commit has no main playbook. Raises when git cannot say."""
+    if not commit or commit.startswith("-"):
+        raise ValueError(f"{commit!r} is not a commit")
+    listed = subprocess.run(
+        ["git", "-C", repo_root, "ls-tree", "--full-tree", "--name-only", commit, "--", MAIN_PLAYBOOK],
+        capture_output=True, text=True, check=False,
+    )
+    if listed.returncode != 0:
+        raise ValueError(f"git ls-tree {commit} failed: {listed.stderr.strip()}")
+    if MAIN_PLAYBOOK not in listed.stdout.splitlines():
+        return []
+    shown = subprocess.run(
+        ["git", "-C", repo_root, "show", f"{commit}:{MAIN_PLAYBOOK}"],
+        capture_output=True, text=True, check=False,
+    )
+    if shown.returncode != 0:
+        raise ValueError(f"git show {commit}:{MAIN_PLAYBOOK} failed: {shown.stderr.strip()}")
+    return _imports(shown.stdout)
+
+
+def _imports(text: str) -> list[str]:
     here = posixpath.dirname(MAIN_PLAYBOOK)
     order = []
     for number, line in enumerate(text.splitlines(), start=1):
@@ -300,6 +332,7 @@ def judge(
     tracked_at: Callable[[str, str, str], bool] | None = None,
     inputs_of: Callable[[str, str], affected_plays.Inputs] | None = None,
     main_order: Callable[[str], list[str]] = main_order,
+    main_order_at: Callable[[str, str], list[str]] = main_order_at,
     retired_plays: Callable[[str], dict[str, str]] = retired.load,
     group_vars_at: Callable[[str, str], str | None] = group_vars.text_at,
     group_vars_now: Callable[[str], str | None] = group_vars.text_now,
@@ -349,6 +382,8 @@ def judge(
     host_plays = sorted((play for play in latest if play.startswith(prefix)), key=run_order)
 
     gone: list[str] = []
+    dropped: dict[str, str] = {}
+    imported_at: dict[str, set[str]] = {}
     unresolved: dict[str, list[str]] = {}
     diffs: dict[str, list[str]] = {}
     states: dict[str, str] = {}
@@ -365,6 +400,11 @@ def judge(
             if not exists_now(repo_root, play):
                 if tracked_at(repo_root, commit, play):
                     gone.append(play)
+                continue
+            if commit not in imported_at:
+                imported_at[commit] = set(main_order_at(repo_root, commit))
+            if play in imported_at[commit] and play not in position:
+                dropped[play] = commit
                 continue
             if commit not in diffs:
                 diffs[commit] = changed_since(repo_root, commit)
@@ -444,6 +484,7 @@ def judge(
                             if not found and play not in states and play not in unjudged),
                            key=run_order)),
         unjudged=tuple(sorted(unjudged - set(states), key=run_order)),
+        dropped=dropped,
     )
 
 
@@ -599,6 +640,9 @@ def run(
                 stderr.write(f"changed-plays: {play}: {'; '.join(why)}\n")
         elif play in judgement.unresolved:
             stdout.writelines(f"UNRESOLVED {play} {where}\n" for where in judgement.unresolved[play])
+    for play, commit in sorted(judgement.dropped.items()):
+        stderr.write(f"changed-plays: {play}: playbook-main.yml no longer imports it (it did when it "
+                     f"last ran, at {commit[:12]}), so it is not run\n")
     for state, plays in ((STATE_NEVER, judgement.never), (STATE_UNJUDGED, judgement.unjudged)):
         stdout.writelines(f"PLAY {state} {play}\n" if list_all else f"{state.upper()} {play}\n"
                           for play in plays)
