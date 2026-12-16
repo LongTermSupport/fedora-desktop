@@ -441,8 +441,9 @@
       tags: [lxc_iptables]
 
     # PartOf=docker.service makes systemd re-run this unit whenever docker restarts
-    # (which flushes DOCKER-USER); WantedBy=multi-user.target + Requires/After pull it
-    # in — and order it after — docker at boot. This is the persist-across-reboot and
+    # (which flushes DOCKER-USER); WantedBy=docker.service + After= start it after
+    # docker whenever docker starts, at boot too. It never starts docker itself: docker's
+    # boot state is play-docker's (issue 641). This is the persist-across-reboot and
     # persist-across-docker-restart path; the task above is the immediate-apply path.
     - name: Deploy DOCKER-USER iptables reconciliation systemd unit (reboot/docker-restart persistence)
       ansible.builtin.copy:
@@ -451,6 +452,16 @@
         owner: root
         group: root
         mode: "0644"
+      when: docker_daemon_check.stat.exists
+      tags: [lxc_iptables]
+
+    # The unit was once WantedBy=multi-user.target. Its old link would keep starting it at
+    # boot, and keeps systemd reporting it enabled, so the enable below would not make the
+    # docker.service.wants link; it goes first.
+    - name: Remove the reconciliation unit's old multi-user.target link
+      ansible.builtin.file:
+        path: /etc/systemd/system/multi-user.target.wants/lxc-docker-user-iptables-reconcile.service
+        state: absent
       when: docker_daemon_check.stat.exists
       tags: [lxc_iptables]
 

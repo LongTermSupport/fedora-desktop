@@ -396,14 +396,14 @@ enables firewalld, and only binds `lxcbr0` to the trusted zone where firewalld i
 there, so there is no first start for the guard to protect. The open port 22 the brief
 objected to is now the host firewall's owner's choice, not this play's.
 
-**A second site strengthens the case for that issue**: `files/usr/local/bin/ssh-suspend-guard:36`
-still hardcodes port 22. So "SSH is on 22" is assumed in two independent places, and a
-machine that moved sshd has one of them silently not doing its job. Also worth recording
-in that issue: **no sshd port variable exists** in `vars/` or `environment/`, and that is
-deliberate — `play-lxc-install-config.yml` *discovers* the ports from `sshd -T` through
-`helpers/sshd_ports/cli.py` rather than declaring them. Adding a declared variable would
-introduce a second source of truth that can disagree with the daemon's own answer. The
-brief asked for exactly that variable, which is the part most worth re-examining before
+When this plan was written, a second site assumed port 22 too: the SSH suspend guard
+(then `ssh-suspend-guard`, now `_fd-ssh-suspend-guard`) filtered on `sport = :22`. It has
+since been changed to find sessions by the sshd process that owns them, not by port, so no
+site assumes "SSH is on 22" now. **No sshd port variable exists** in `vars/` or
+`environment/`, and none is needed: with the firewall guard gone and the suspend guard
+reading the owning process, nothing in the repository depends on the port. The brief asked
+for exactly that variable; a declared one would be a second source of truth that can
+disagree with sshd's own configuration, so it is the part most worth re-examining before
 anyone builds it.
 
 ## Delivery & Milestones

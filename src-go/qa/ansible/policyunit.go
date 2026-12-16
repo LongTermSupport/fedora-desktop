@@ -27,8 +27,8 @@ import (
 //     a comps group of policygroups.tsv (less the task's exclude),
 //   - a systemd or service task (a handler too) that starts, restarts, reloads or enables a
 //     policy unit (a state or enabled value that is a template counts as starting),
-//   - a copy or template task writing a unit whose Wants=, Requires=, BindsTo=, Requisite= or
-//     Upholds= names a policy unit, from its content or the repository file its src names;
+//   - a copy or template task writing a unit whose Wants=, Requires=, BindsTo= or Upholds=
+//     names a policy unit, from its content or the repository file its src names;
 //
 // and, in a file that owns one, an owned unit whose enabled or masked state no unit task of the
 // file sets. A literal name is judged, and one that reads the loop item, once per item of a
@@ -86,7 +86,9 @@ var startingStates = map[string]bool{"started": true, "restarted": true, "reload
 var contentWriteModules = map[string]bool{"copy": true, "template": true}
 
 // unitDependencyKeys are the [Unit] settings that start the units they name with the unit.
-var unitDependencyKeys = []string{"Wants", "Requires", "BindsTo", "Requisite", "Upholds"}
+// Requisite= is not one: it fails the unit when the named one is not already active, and never
+// starts it.
+var unitDependencyKeys = []string{"Wants", "Requires", "BindsTo", "Upholds"}
 
 // unitFileSuffixes are the file names of systemd units, with or without a template's .j2.
 var unitFileSuffixes = []string{".service", ".socket", ".timer", ".path", ".target", ".mount"}
@@ -344,7 +346,7 @@ func firstArg(args []*yaml.Node, keys ...string) string {
 }
 
 // unitFileDependency is why a copy or template task writes a unit that starts a policy unit the
-// file does not own, or "": a Wants=, Requires=, BindsTo=, Requisite= or Upholds= naming it, in
+// file does not own, or "": a Wants=, Requires=, BindsTo= or Upholds= naming it, in
 // the task's content or in the repository file its src names under {{ root_dir }}/. A unit file
 // src that cannot be read is reported, since it cannot be judged.
 func unitFileDependency(args []*yaml.Node, owned map[string]bool, fsys fs.FS) string {
