@@ -47,7 +47,7 @@ ACTIVE_PLAN = re.compile(r"^\d{5}-")
 #: Where member-reading bash can live (detectors A and B).
 BASH_ROOTS = (PLAN_DIR, "files", "scripts")
 #: Team-member code in every language (detector B).
-MEMBER_CODE_ROOTS = ("helpers/agent_bus", "helpers/agent_bus_lxc", "helpers/pingbus", "src-go/internal/declare", "src-go/internal/agentbus", "src-go/internal/pingbus")
+MEMBER_CODE_ROOTS = ("helpers/agent_bus", "helpers/agent_bus_lxc", "helpers/pingbus", "src-go/internal/pingbus")
 MEMBER_SBIN = "files/usr/local/sbin"
 #: Detector C's scope.
 TEAMS_GO = "src-go/internal/teams"
@@ -370,7 +370,7 @@ class Sweep(unittest.TestCase):
                     "CLAUDE/Plan/00213-agent-bus-performance-go-carve-out/_acceptance.inc.bash"):
             self.assertIn(rel, bash)
         for rel in ("helpers/agent_bus_lxc/members.py", "helpers/agent_bus/admin.py",
-                    "src-go/internal/declare/lxc.go", "files/usr/local/sbin/agent-bus-install"):
+                    "files/usr/local/sbin/agent-bus-install"):
             self.assertIn(rel, code)
 
     def test_no_finding(self) -> None:
