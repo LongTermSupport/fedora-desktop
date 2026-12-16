@@ -126,6 +126,14 @@ func (r *rig) readFile(path string) ([]byte, error) {
 
 func (r *rig) run(stdin string) ExitCode {
 	r.t.Helper()
+	// By default a pushed commit is a merge on the ref's old tip (mergeonly_test.go).
+	for _, line := range strings.Split(stdin, "\n") {
+		if f := strings.Fields(line); len(f) == 4 {
+			if _, set := r.runner.answers[parentsKey(f[1])]; !set {
+				r.runner.answers[parentsKey(f[1])] = proc.Result{Stdout: f[1] + " " + f[3] + " " + old + "\n"}
+			}
+		}
+	}
 	return Main(context.Background(), []string{"origin", r.url}, Env{
 		Stdin:    strings.NewReader(stdin),
 		Stdout:   &r.out,
@@ -302,7 +310,7 @@ func TestEveryProtectedBranchOfThePolicyIsJudged(t *testing.T) {
 		if code := r.run("refs/heads/x " + tip + " refs/heads/" + branch + " " + old + "\n"); code != ExitRefused {
 			t.Fatalf("%s: exit %d: %s", branch, code, r.text())
 		}
-		r.says(tip + ":" + branch)
+		r.says("<merge-sha>:" + branch)
 	}
 }
 
@@ -340,7 +348,7 @@ func TestACommitCIHasNotPassedIsRefusedSayingWhy(t *testing.T) {
 			if code := r.run(pushF44); code != ExitRefused {
 				t.Fatalf("exit %d: %s", code, r.text())
 			}
-			r.says(append(tc.want, RuleID, tip[:12], "refs/heads/ci/", "gh run watch --interval 60", tip+":F44")...)
+			r.says(append(tc.want, RuleID, tip[:12], "refs/heads/ci/", "gh run watch --interval 60", "git merge --no-ff -S", "<merge-sha>:F44")...)
 		})
 	}
 }

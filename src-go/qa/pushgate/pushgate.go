@@ -80,15 +80,18 @@ const usageText = `usage: qa-push-gate REMOTE [URL]   (git's pre-push arguments;
 
 The pre-push gate on CI's QA verdict (rule ` + RuleID + `). A protected branch (one exempt in
 ` + branchhygiene.PolicyFile + `) moves only to a commit that GitHub CI's QA workflow (` + QAWorkflow + `)
-completed with success on a push. Push the commit to a ci/<topic> branch first (a push to any
-other work branch runs no CI), wait for CI, then push that same commit to the protected branch.
-The ci/ branch starts at the line's tip (rule ` + CIBranchRuleID + `): created at a commit the
-remote already holds, it carries no commit, and the push event would list no changed file:
+completed with success on a push, and that commit is a merge commit whose first parent is the
+line's tip (rule ` + MergeRuleID + `): never a fast-forward to a topic commit. Make the signed merge on a
+ci/<topic> branch (a push to any other work branch runs no CI), wait for CI, then push that merge
+commit to the protected branch. The ci/ branch starts at the line's tip (rule ` + CIBranchRuleID + `):
+created at a commit the remote already holds, it carries no commit, and the push event would
+list no changed file:
 
   git push origin origin/F44:refs/heads/ci/<topic>
+  git switch --detach origin/F44 && git merge --no-ff -S <topic>
   git push origin HEAD:refs/heads/ci/<topic>
   gh run watch --interval 60   (or: gh run list --workflow qa.yml)
-  git push origin <sha>:F44
+  git push origin <merge-sha>:F44
   git push origin --delete ci/<topic>
 
 A docs-only commit is pushed to a ci/<topic> branch like any other: CI runs it, its scope job
@@ -193,6 +196,13 @@ func (g *gate) judgeShape(ctx context.Context, ref prepush.Ref) (code ExitCode, 
 		return ExitRefused, true
 	}
 	if err == nil {
+		err = g.mergeOnly(ctx, ref)
+		if m, ok := errors.AsType[*mergeRefusal](err); ok {
+			g.mergeRefused(m)
+			return ExitRefused, true
+		}
+	}
+	if err == nil {
 		err = g.unsignedCommits(ctx, ref)
 		if u, ok := errors.AsType[*unsignedRefusal](err); ok {
 			g.unsignedRefused(u)
@@ -208,16 +218,17 @@ func (g *gate) judgeShape(ctx context.Context, ref prepush.Ref) (code ExitCode, 
 
 func (g *gate) refused(errOut *emit.Emitter, ref prepush.Ref, branch, msg string) {
 	errOut.Line("✗ qa-push-gate [" + RuleID + "]: " + ref.RemoteRef + " at " + ref.LocalID[:short] + ": " + msg)
-	errOut.Line("  " + branch + " is protected: it moves only to a commit CI passed on a push. Push the commit")
-	errOut.Line("  to a NEW ci/ branch started at " + branch + "'s tip, wait for CI, then push that same commit to " + branch + ":")
+	errOut.Line("  " + branch + " is protected: it moves only to a signed merge commit CI passed on a push. Make the")
+	errOut.Line("  merge on a NEW ci/ branch started at " + branch + "'s tip, wait for CI, then push that merge commit to " + branch + ":")
 	start := ref.RemoteID
 	if start == prepush.ZeroID {
 		start = "<the line's tip>"
 	}
 	errOut.Line("    git push " + g.remote + " " + start + ":refs/heads/ci/<topic>")
-	errOut.Line("    git push " + g.remote + " " + ref.LocalID + ":refs/heads/ci/<topic>")
+	errOut.Line("    git switch --detach " + g.remote + "/" + branch + " && git merge --no-ff -S <topic>")
+	errOut.Line("    git push " + g.remote + " HEAD:refs/heads/ci/<topic>")
 	errOut.Line("    gh run watch --interval 60    (or: gh run list --workflow qa.yml)")
-	errOut.Line("    git push " + g.remote + " " + ref.LocalID + ":" + branch)
+	errOut.Line("    git push " + g.remote + " <merge-sha>:" + branch)
 	errOut.Line("  See CLAUDE/QA.md#" + RuleID)
 }
 
