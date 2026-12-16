@@ -15,14 +15,13 @@ After=ccy-sessions-restore.service
 # The boot's own set-going unit is pulled in by the restore and types into the same prompts
 # this command's set-going stage does. Being an exec unit it counts as started once it runs,
 # so After= alone does not wait for it to finish: After= puts this unit behind its start (it
-# is running by then, where it is pulled in at all) and the ExecStartPre below waits out its
-# run. Where it is not pulled in, both are no-ops.
+# is running by then, where it is pulled in at all) and the command below waits out its run
+# before it starts. Where it is not pulled in, both are no-ops.
 After=ccy-sessions-set-going.service
 
 [Service]
-# Longer than the set-going unit's own bound (20 minutes) with the wait below inside it.
-TimeoutStartSec=30min
-ExecStartPre=/usr/bin/bash -c 'while systemctl --user is-active --quiet ccy-sessions-set-going.service; do sleep 5; done'
+# The wait is in the main process, never in ExecStartPre: a start-pre step keeps the unit
+# "activating", and default.target and a desktop login wait for that.
 # exec, not oneshot: the set-going and verify stages wait for prompts to draw, which can take
 # minutes, and default.target and a desktop login must not wait on that. An exec unit counts
 # as started the moment it runs; a session that did not come back shows as exit 1 in the
@@ -30,7 +29,7 @@ ExecStartPre=/usr/bin/bash -c 'while systemctl --user is-active --quiet ccy-sess
 Type=exec
 # ~/.local/bin holds the user's commands; a user manager started at boot has none of it.
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
-ExecStart=%h/.local/bin/ccy-sessions restart-vm --post-boot
+ExecStart=/usr/bin/bash -c 'while systemctl --user is-active --quiet ccy-sessions-set-going.service; do sleep 5; done; exec %h/.local/bin/ccy-sessions restart-vm --post-boot'
 
 [Install]
 WantedBy=default.target

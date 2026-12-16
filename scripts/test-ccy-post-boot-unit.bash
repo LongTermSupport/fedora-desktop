@@ -52,18 +52,21 @@ task_block() {
 block_has() { printf '%s\n' "$1" | grep -cxF -e "$2"; }
 
 echo "=== the unit finishes a restart and starts none ==="
-check "its one command is restart-vm --post-boot" "ExecStart=%h/.local/bin/ccy-sessions restart-vm --post-boot" \
+check "its one command, after the wait, is restart-vm --post-boot" \
+    "ExecStart=/usr/bin/bash -c 'while systemctl --user is-active --quiet ccy-sessions-set-going.service; do sleep 5; done; exec %h/.local/bin/ccy-sessions restart-vm --post-boot'" \
     "$(grep -E '^ExecStart=' "$UNIT")"
 check "it has exactly one ExecStart" "1" "$(count '^ExecStart=' "$UNIT")"
-check "it never runs the bare full run or a dry run" "0" "$(count 'restart-vm( --dry-run| --no-reboot)?$' "$UNIT")"
+exec_line="$(grep -E '^ExecStart=' "$UNIT")"
+check "every restart-vm on its command line is the post-boot mode" "$(grep -o 'restart-vm' <<<"$exec_line" | wc -l)" \
+    "$(grep -o 'restart-vm --post-boot' <<<"$exec_line" | wc -l)"
+check "its command line names no dry run and no run without a reboot" "0" "$(grep -cE -e '--dry-run|--no-reboot' <<<"$exec_line")"
+check "the wait is not a start-pre step (default.target would wait for it)" "0" "$(count '^ExecStartPre=' "$UNIT")"
+check "and no start timeout stands in for one" "0" "$(count '^TimeoutStartSec=' "$UNIT")"
 
 echo ""
 echo "=== it follows the restore and waits out the boot's set-going ==="
 check "ordered after the session restore" "1" "$(count '^After=ccy-sessions-restore.service$' "$UNIT")"
 check "ordered after the set-going unit's start" "1" "$(count '^After=ccy-sessions-set-going.service$' "$UNIT")"
-check "waits while the set-going unit is active" "1" \
-    "$(count "^ExecStartPre=/usr/bin/bash -c 'while systemctl --user is-active --quiet ccy-sessions-set-going.service; do sleep 5; done'$" "$UNIT")"
-check "the start timeout covers that wait" "TimeoutStartSec=30min" "$(grep -E '^TimeoutStartSec=' "$UNIT")"
 check "no Requires= on the restore (one failed record must not stop it)" "0" "$(count '^(Requires|BindsTo|Wants)=' "$UNIT")"
 check "an exec unit, so default.target does not wait on its prompt waits" "Type=exec" "$(grep -E '^Type=' "$UNIT")"
 check "wanted by default.target" "WantedBy=default.target" "$(grep -E '^WantedBy=' "$UNIT")"
@@ -109,9 +112,13 @@ if [ -z "${CCY_POST_BOOT_MUTANT:-}" ]; then
         if CCY_POST_BOOT_MUTANT=1 PLAY="$work/play" UNIT="$work/unit" bash "${BASH_SOURCE[0]}" > "$work/run.log" 2>&1; then
             failed=$((failed + 1))
             printf '  FAIL  %s: the checks still passed\n' "$label" >&2
+        elif ! grep -q '^  FAIL  ' "$work/run.log"; then
+            # Red without a failed check means the child died, not that a check caught it.
+            failed=$((failed + 1))
+            printf '  FAIL  %s: the run ended without any check failing\n' "$label" >&2
         else
             passed=$((passed + 1))
-            printf '  PASS  %s\n' "$label"
+            printf '  PASS  %s (caught by: %s)\n' "$label" "$(grep -m1 '^  FAIL  ' "$work/run.log" | cut -c9-90)"
         fi
     }
     enable_tail="
@@ -122,9 +129,12 @@ if [ -z "${CCY_POST_BOOT_MUTANT:-}" ]; then
     - name: Leave the ccy Session Post-Boot"
     mutant "a Requires= on the restore" unit "Type=exec" $'Type=exec\nRequires=ccy-sessions-restore.service'
     mutant "Type=oneshot" unit "Type=exec" "Type=oneshot"
-    mutant "a second ExecStart" unit "ExecStart=%h" $'ExecStart=/bin/true\nExecStart=%h'
+    mutant "a second ExecStart" unit "ExecStart=/usr/bin/bash" $'ExecStart=/bin/true\nExecStart=/usr/bin/bash'
+    mutant "a dry run on the command line" unit "restart-vm --post-boot" "restart-vm --post-boot --dry-run"
     mutant "the bare full run" unit "restart-vm --post-boot" "restart-vm"
     mutant "no wait for the set-going unit" unit "while systemctl" "while false"
+    mutant "the wait moved into a start-pre step" unit "ExecStart=/usr/bin/bash" "ExecStartPre=/usr/bin/bash"
+    mutant "a start timeout standing in for the wait" unit "[Service]" $'[Service]\nTimeoutStartSec=30min'
     mutant "the enable task switched off" play "        enabled: true$enable_tail" "        enabled: false$enable_tail"
     mutant "the enable task off the restore's switch" play \
         "      when: ccy_restore_sessions | default(false) | bool
