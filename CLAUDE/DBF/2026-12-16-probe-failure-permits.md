@@ -48,27 +48,43 @@ its gate table. Message: `this task stops, removes or resets live state, and its
 Drawn as wide as the hazard. The rule reports a task in a play's tasks (blocks, rescues and
 `always:` opened) or in a task list, which:
 
-- **stops, removes or resets live state**: a command or shell running a stop, kill, restart,
-  rm, rmi, migrate, reset, prune or down of podman or docker (compose included), a stop, kill,
-  restart or disable of systemctl, or a recursive `rm`; a `systemd`/`systemd_service`/`service`
-  task stopping or restarting a unit; a container, pod or compose module making one absent,
-  stopped or restarted; a volume module or a `file` task making one absent;
+- **stops, removes or resets live state**: since `464a232f9`, anything of a container engine
+  (podman, docker, nerdctl and their compose) stopped, killed, restarted, removed, pruned or
+  reset, whatever the object; a process signalled (`pkill`, `killall`, `kill`, not `kill -0`); a
+  unit stopped, killed, restarted, disabled, masked or isolated, or the machine rebooted, through
+  `systemctl` with any flags before the verb; a libvirt domain destroyed, undefined, shut down or
+  reset; an LXC container stopped or deleted; the machine rebooted or shut down; any `rm`. As
+  modules: a unit stopped, restarted or masked; a container, pod, volume, image, network, kube
+  play, compose project or LXC container made absent, stopped or restarted; a libvirt domain
+  destroyed, shut down or paused; a `file` path made absent; any `reboot`. The full list is the
+  rule's section of `CLAUDE/QA.md`;
 - **has a `when:`** (its own or an enclosing block's, inline or one item of a list) that either
-  has a top-level `or` with a failure test on a probe (`r.rc != 0`, `> 0`, `>= 1`, the same with
-  `r.rc | int`, `r is failed`/`failure`, `r.failed`, `r is not succeeded`/`success`,
-  `not r is succeeded`/`success`), or needs true a fact a `set_fact` derived from such an `or`
-  (read through `bool` and `default` filters);
+  has a top-level `or` with a failure test on a probe, or needs true a fact a `set_fact` derived
+  from such an `or` (read through `bool` and `default` filters). A failure test, since
+  `464a232f9`: `r.rc` above zero, equal to a non-zero code, or not in `[0]`, on either side of the
+  comparison and piped through `int`, `bool` or `default(n)`; `not r.rc == 0`; `r is failed`/
+  `failure`; `r.failed`, piped to `bool` or compared with `true`; `r is not`, or `not r is`,
+  `succeeded`/`success`/`successful`;
 - **where `r` is a probe**: registered with `failed_when: false` or `ignore_errors: true` in the
   same file, or, for a register the file never sets, in any file the scan reads.
 
 Excluded as not carrying the hazard, each confirmed by the search (Scope decision): a failure
 test standing alone or in an `and` (a reaction to a known failure); a gated task that installs,
-starts or reports; a package removal; a register that is not a probe.
+starts or reports; a package removal; a register that is not a probe; a command that only asks
+or undoes a stop (`kill -0`, `systemctl unmask`, `daemon-reload`, `status`, listings); `rmdir`,
+which removes only an empty directory.
 
-Next wider rule considered: every `when:` disjunction with a failure test on a probe, whatever
-the gated task does. Not built: the search found 13 such tasks that install, start or report,
-and on a failed probe none of them changes anything that was running (Scope decision, findings
-3-9), so the wider rule adds only code without the hazard.
+Next wider rules considered:
+
+- Every `when:` disjunction with a failure test on a probe, whatever the gated task does. Not
+  built: the search found 13 such tasks that install, start or report, and on a failed probe
+  none of them changes anything that was running (Scope decision, findings 3-9), so the wider
+  rule adds only code without the hazard.
+- Every side of an `or` that can be true when the probe failed, judged by evaluating the Jinja
+  expression over the values a failed probe can hold (`r.rc not in [0, 1]`, `r.rc in bad_codes`, a test through a variable). The spellings above are the ones Ansible's own docs
+  and this repository use; an evaluator is a Jinja interpreter of its own. Not built: no
+  instance exists (the reviewer's destructive-side search and the widened sweep both found
+  none), which is the owner's decision under section 4; referred below with the multi-hop rule.
 
 ## Proof
 
@@ -82,7 +98,17 @@ and on a failed probe none of them changes anything that was running (Scope deci
   the stop's `when:` reads the fact as `fact | default(false) | bool`. The rule was widened in
   `08c4f0e69`. With it, the same scan of the `dc0634c86` tree exits 1 with
   `play-unifi-controller.yml:716: probe-failure-permits` (the `always:` stop), and the fixture
-  carries the case.
+  carries the case. So `dc0634c86` is labelled red but scans green with its own rule, and no
+  commit holds the `default | bool` case red on its own: the proof of that part is the scan of
+  the `dc0634c86` tree with the final rule, from a checkout of the final commit,
+  `./scripts/qa-ansible.bash --root <a read-only checkout of dc0634c86>` (exit 1, the line
+  above). The conformance review reproduced it (finding 4).
+- `7df37345b`, the third widening's cases committed red on their own, after the conformance
+  review found the rule narrower than the class sentence (findings 1 and 2):
+  `go test -count=1 -run ProbeFailure ./ansible/` fails 39 table rows of `failureTestOn` and
+  `stopsLiveCommand` and the flagged fixture (14 new `EXPECT-FINDING` lines); the clean fixture
+  stays silent. `464a232f9` widens the rule; the same run passes, and `./scripts/qa-ansible.bash`
+  on the live tree stays green (no instance of the wider class exists).
 
 ## Independent search
 
@@ -101,6 +127,15 @@ verdict, which the condition text cannot show). Instances the rule initially mis
 the search's findings, but the reconciliation below found parts of the class the first rule did
 not check, and the rule was widened twice.
 
+The conformance review found (finding 3) that these two techniques shared a blind spot: the
+second read only what the first hit, and the first used the rule's own spelling list, so a
+failure spelling or a destructive form outside that list was invisible to both. Under clause
+3.1 they were one technique. A third technique started from the destructive side: every task
+under `playbooks/` and `tasks/` that stops, removes, migrates, masks or makes something absent,
+read for a `when:` with an `or`. The reviewer ran it and found no instance the rule misses
+(`play-python.yml:167` is the excluded pipx removal). The widened rule of `464a232f9`, run over
+the same tree through the entry point, agrees: no finding.
+
 ## Scope decision
 
 Class sentence, unchanged: a task that stops, removes or resets live state, gated by a `when:`
@@ -109,17 +144,17 @@ as one alternative among others.
 
 Parts of the sentence, and whether the rule detects each:
 
-| Part                                                                | Detected | How shown                                                                                                          |
-| ------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
-| stops, removes or resets live state: command/shell forms            | yes      | fixture: migrate, shell stop, docker rm, recursive rm, podman restart, systemctl restart; `stopsLiveCommand` table |
-| the same: module forms                                              | yes      | fixture: systemd stopped, podman_container absent, podman_volume absent, file absent                               |
-| a probe: `failed_when: false`                                       | yes      | fixture probe `running`                                                                                            |
-| a probe: `ignore_errors`                                            | yes      | fixture probe `dockerps`                                                                                           |
-| a probe registered in another file                                  | yes      | widened in `dc0634c86`; `TestTheScanFindsAProbeRegisteredInAnotherFile`                                            |
-| lets it run when the probe failed: every failure spelling           | yes      | widened in `dc0634c86`; `TestProbeFailurePermitsKnowsAFailureTestFromOtherSides`, fixture                          |
-| as one alternative: inline, folded scalar, list item, Jinja-wrapped | yes      | fixture                                                                                                            |
-| through an enclosing block's `when:`                                | yes      | fixture block case                                                                                                 |
-| through a fact derived from the failure                             | yes      | widened in `dc0634c86` and `08c4f0e69`; `TestProbeFailurePermitsFollowsAFactDerivedFromTheFailure`, fixture        |
+| Part                                                                | Detected | How shown                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| stops, removes or resets live state: command/shell forms            | yes      | widened in `464a232f9` (red `7df37345b`); fixture: migrate, shell stop, docker rm, rm -rf and rm -f, podman restart, systemctl restart and mask, image and network rm, pkill, podman-compose down, virsh destroy; `stopsLiveCommand` table (engines, objects, kill forms, systemctl verbs and flags, virsh, lxc, reboot, shutdown) |
+| the same: module forms                                              | yes      | widened in `464a232f9`; fixture: systemd stopped and masked, podman_container, podman_volume, podman_image and podman_network absent, lxc_container stopped, virt destroyed, reboot, file absent                                                                                                                                   |
+| a probe: `failed_when: false`                                       | yes      | fixture probe `running`                                                                                                                                                                                                                                                                                                            |
+| a probe: `ignore_errors`                                            | yes      | fixture probe `dockerps`                                                                                                                                                                                                                                                                                                           |
+| a probe registered in another file                                  | yes      | widened in `dc0634c86`; `TestTheScanFindsAProbeRegisteredInAnotherFile`                                                                                                                                                                                                                                                            |
+| lets it run when the probe failed: the spellings listed under Rule  | yes      | widened in `dc0634c86` and `464a232f9` (red `7df37345b`); `TestProbeFailurePermitsKnowsAFailureTestFromOtherSides`, fixture. Not every spelling: an expression the list does not name is an in-class miss, below                                                                                                                   |
+| as one alternative: inline, folded scalar, list item, Jinja-wrapped | yes      | fixture                                                                                                                                                                                                                                                                                                                            |
+| through an enclosing block's `when:`                                | yes      | fixture block case                                                                                                                                                                                                                                                                                                                 |
+| through a fact derived from the failure                             | yes      | widened in `dc0634c86` and `08c4f0e69`; `TestProbeFailurePermitsFollowsAFactDerivedFromTheFailure`, fixture                                                                                                                                                                                                                        |
 
 Parts the rule does not check, handled as in-class misses:
 
@@ -129,6 +164,10 @@ Parts the rule does not check, handled as in-class misses:
   deeper chain. Building a general data-flow over Jinja is the next wider rule here. It is left
   unbuilt because no instance exists today, which section 4 makes the owner's decision; referred
   below.
+- **A failure test the spelling list does not name** (`r.rc not in [0, 1]`, `r.rc in bad_codes`, a test through a variable): the same class part. The list covers the spellings
+  Ansible's docs and this repository use; judging any other expression needs an evaluator of
+  Jinja over a failed probe's values, the second next wider rule under Rule. No instance exists
+  (the destructive-side search and the widened sweep found none); referred below.
 - **A probe the scan cannot see** (a register set in a role or file outside `playbooks/` and
   `tasks/`): the gate's scope is the project's recorded scope, and the repository has no tasks
   elsewhere; nothing to refer.
@@ -194,6 +233,16 @@ No instance was satisfied by suppressing the rule or leaving the hazard in place
   general data-flow over Jinja expressions, `vars:` and later registers is a parser of its own.
   What to try next: extend `failureFacts` to a fixed point over `set_fact` and `vars:`. The rule
   is merged at its present width with no known instance left.
+- **The next wider rule, a failure test of any spelling, is not built.** The same section 4
+  bullet: "Leaving unbuilt the next wider [Rule] that clause 3.1 required the [Practitioner] to
+  name, where it was rejected because no [Instance] of it exists today rather than because the
+  [Hazard] cannot arise there." Fixed: 2 of 2 known instances; remaining: 0. The rule names the
+  spellings listed under Rule (widened in `464a232f9` after the conformance review's finding 2).
+  What stops it: an expression outside the list (`r.rc not in [0, 1]`, `r.rc in bad_codes`, a
+  test through a variable) can be judged only by evaluating Jinja over the values a failed
+  probe can hold. What to try next: evaluate each side of the `or` with the probe bound to a
+  failed result (rc 1, failed true) and to a succeeded one, and report a side true only on the
+  failed one.
 
 ## Permanence
 
@@ -210,17 +259,37 @@ protected branch's push, and `qa-all.bash` on the release flow; both run qa-ansi
 - The independent searcher could not be dispatched while the branch pool was over its cap
   (R-BRANCH-WIP-CAP refuses every sub-agent dispatch), so the search was the remediating
   session's own. The pool guard makes no exception for a method's required reviewer or searcher.
-- The conformance reviewer is blocked the same way (below).
+- The conformance reviewer was blocked the same way. It ran once the pool allowed, under the
+  owner's standing approval to raise the cap for a moment to clear branches; the plugin's agent
+  type was not loaded in that session, so it ran as a general agent with the plugin's role
+  definition.
 - The toolchain guides have no Ansible entry; the contract was filled from the project's gate.
 
 ## The original defect
 
 Fixed in `546c2ab2b` as above. The reproduction is the rule's red run on `e86757693` (the
-podman migrate reported at `play-podman.yml:93`) and its green run on the fixed tree. The play
-itself cannot run in this container (Ansible runs on the host only).
+podman migrate reported at `play-podman.yml:93`) and its green run on the fixed tree. The defect
+was reported as a behaviour (a migrate that stops every container on a failed probe), and no
+runner-executed check pins that behaviour: no play-level test of `play-podman.yml` exists, and
+the play cannot run in this container (Ansible runs on the host only). The static rule is the
+only check, and it holds the condition, not the play's run.
 
 ## Conformance review
 
-Pending. Dispatching `defence-before-fix:conformance-reviewer` is refused by the same
-branch-pool guard while the open pool is over its cap; it will be dispatched once the pool
-allows, and its verdict recorded here.
+First review, of the work up to `1a41e583f`, in
+`CLAUDE/DBF/2026-12-16-probe-failure-permits-review.md`: **not yet conforming**. It reproduced
+the red run on `e86757693` (exactly the two findings), the green run on `1a41e583f` (no
+violation of the 32 checks), the `dc0634c86` scans and the Go tests. Its findings, and what
+resolved each:
+
+| #   | Finding                                                                                  | Kind            | Resolved by                                                                                                                   |
+| --- | ---------------------------------------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 1   | destructive forms missed (image and network rm, pkill, compose down, mask, virsh, rm -f) | work            | `7df37345b` (red) and `464a232f9` (rule widened); Rule, Proof, Scope decision revised                                         |
+| 2   | failure spellings missed (`rc == 1`, `default(1)`); "every failure spelling" overclaimed | work and report | `7df37345b` and `464a232f9`; the Scope decision row now claims only the listed spellings, the rest an in-class miss, referred |
+| 3   | the search's two techniques shared the rule's spelling list                              | work            | a third, destructive-side technique (the reviewer's), recorded under Independent search; its result, no instance, stands      |
+| 4   | the `default \| bool` widening has no red commit of its own; `dc0634c86` is green        | work, disclosed | accepted as recorded; Proof now gives the `--root` scan command that reproduces it                                            |
+| 5   | clause 3.1 record silent on whether a check pins the behaviour                           | report          | The original defect now says none does, and why                                                                               |
+| 6   | this section was Pending; the referral should carry the widths findings 1 and 2 name     | report          | this section; a second referral under Decisions referred to the owner                                                         |
+
+The work changed after this review (`7df37345b`, `464a232f9`), so the reviewer is dispatched again
+on the new final commit; its verdict is recorded below.
