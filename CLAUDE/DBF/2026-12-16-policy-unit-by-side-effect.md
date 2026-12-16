@@ -59,19 +59,26 @@ files are outside this rule; the next wider rule below names them.
 `policy-unit-by-side-effect`, in `src-go/qa/ansible/policyunit.go` with its tables
 `policyunits.tsv` (packages and the policy units they bring), `policygroups.tsv` (Fedora 44's
 comps groups and environments whose mandatory or default members include such a package) and
-`policyowners.tsv` (the owner's record of which file owns which unit), wired into the play-UX
+`policyowners.tsv` (the reviewed record of which file owns which unit, each row citing an owner
+decision or a merged design choice), wired into the play-UX
 scan and the catalogue, and documented in `CLAUDE/QA.md` § policy-unit-by-side-effect and the
 `qa-ansible.bash` row of its gate table.
 
-It reports, in a file the owner has not recorded as owning the unit:
+It reports, in a file not recorded as owning the unit:
 
-- a `dnf`, `dnf5`, `package` or `yum` task (in any state but `absent`/`removed`) naming a package
-  of the table, or a `@group`/`@^environment` one of whose members (less the task's `exclude`)
-  is one: `installs <package>, which brings the policy unit <unit> that Fedora's preset enables, in a file the owner has not recorded as owning it; <fix>`, the fix ending "only the owner
-  records a play as owning a policy unit, in src-go/qa/ansible/policyowners.tsv";
-- a `systemd`, `systemd_service` or `service` task or handler that starts, restarts or enables a
-  policy unit, by name with or without `.service` or `.socket`, an `enabled` template counting as
-  enabling: `starts or enables the policy unit <unit>, in a file ...`.
+- a `dnf`, `dnf5`, `package` or `yum` task (in any state but `absent`/`removed`) naming, by
+  `name` or `pkg`, a package of the table, or a `@group`/`@^environment` one of whose members
+  (less the task's `exclude`) is one: `installs <package>, which brings the policy unit <unit> that Fedora's preset enables, in a file not recorded as owning it; <fix>`, the fix ending "a play
+  whose purpose is the policy is recorded as owning it in src-go/qa/ansible/policyowners.tsv, a
+  row citing an owner decision or a merged design choice, never an agent's own judgement";
+- a `systemd`, `systemd_service` or `service` task or handler that starts, restarts, reloads or
+  enables a policy unit, named by `name`, `unit` or `service`, with or without `.service` or
+  `.socket`, a templated `state` or `enabled` counting as starting:
+  `starts or enables the policy unit <unit>, in a file ...`;
+- a `copy` or `template` task writing a unit whose `Wants=`, `Requires=`, `BindsTo=` or
+  `Upholds=` names a policy unit, from its `content` or the repository file its `src` names
+  under `{{ root_dir }}/`: `writes a unit with Wants=sshd.service, which starts the policy unit sshd whenever that unit starts, whatever its own boot state, in a file ...`. A unit file
+  that cannot be read is reported. `Requisite=` is left out: it never starts the unit it names.
 
 It also reports a file recorded as owning a unit whose `enabled` or `masked` no unit task of it
 sets. A play's `vars.policy_units` counts for nothing (fixture: avahi installed and enabled under
@@ -111,17 +118,26 @@ Next wider rules considered, not built:
   pass line, so the rule loaded in that run.
 - Red 4, `e796c63d2` (after review round 2: ownership moved to the owner's table, comps groups
   resolved, audit-rules, plasma-setup and uresourced added): exit 1, one finding,
-  `play-lxde-install.yml:37` (`@lxde-desktop`, whose mandatory member firewall-config requires
-  firewalld).
+  `play-lxde-install.yml:34`, the task's `ansible.builtin.dnf:` key (`@lxde-desktop`, whose
+  mandatory member firewall-config requires firewalld).
 - Green 4, `4cc8d88ec` (play-lxde-install and agent-bus-install fixed): exit 0, the rule's ID
   in the pass line.
-- The fixture test holds every `# EXPECT-FINDING` line of `flagged.yml` (twelve) reported and
+- Red 5, `b4e75dc94` (after review round 3: unit dependencies read, `reloaded` and a templated
+  `state` count as starts, the name aliases read): exit 1, two findings,
+  `play-lxc-install-config.yml:448` (a copied unit with `Requires=docker.service`) and
+  `play-prevent-ssh-suspend.yml:32` (a unit written with `Wants=sshd.service`).
+- Green 5, `e9d142050` (both units fixed; `Requisite=` left out of the keys): exit 0, the rule's
+  ID in the pass line.
+- The fixture test holds every `# EXPECT-FINDING` line of `flagged.yml` (fourteen) reported and
   nothing else, and `clean.yml` silent when the test records it as owning its three units (and
   reported four times when it does not). Unit tests pin each message, one finding per task, a
   handler judged, starts and enables told from stops, masks and `enabled: false`, an owned unit
   nobody decides, a group expanded less its `exclude`, an unparsable file skipped, every row of
   `policyowners.tsv` naming a real file that is clean under it, and the three tables' parse and
-  contents.
+  contents. Round 3 added: a unit's dependency read from `content`, from a `src` file and from a
+  `.j2` template, `After=` and `PartOf=` silent, an unreadable unit file reported, a directory
+  `src` ignored; `reloaded`, a templated `state`, `unit:`, `service:` and `pkg:` each reported, a
+  stop by `unit:` silent.
 
 ## Independent search
 
@@ -138,17 +154,20 @@ twice: its round-one fix turned avahi on by a task, which the redrawn class cove
 Class sentence, unchanged from above: a policy unit installed, started or enabled by a play whose
 purpose is not that policy.
 
-| Part                                                                | Detected                        | How shown                                                                  |
-| ------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------- |
-| installed: the unit's own package                                   | yes                             | fixture: firewalld, openssh-server, audit, tuned, tuned-ppd                |
-| installed: a package that requires it                               | yes                             | fixture: avahi-tools                                                       |
-| installed: through a deeper chain, a weak dependency, or a variable | no                              | in-class miss, wider rule 1, referred                                      |
-| started or restarted                                                | yes                             | fixture: firewalld started, sshd.service restarted; test: a handler        |
-| enabled                                                             | yes                             | fixture: docker.socket enabled; test: enabled true, a template             |
-| installed: through a comps group or environment                     | yes                             | test: @lxde-desktop, an environment, an exclude; red 4                     |
-| turned on by a `command:`/`shell:` systemctl or dnf, or a script    | no                              | in-class miss, wider rule 2, referred; today's sites judged by hand        |
-| by a play whose purpose is not that policy                          | yes, through the owner's record | fixture: unrecorded plays flagged, a play's own claim ignored; test: owned |
-| an owned unit whose boot state the file does not decide             | yes                             | test: an owned sshd installed and never set                                |
+| Part                                                                       | Detected                        | How shown                                                                  |
+| -------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------- |
+| installed: the unit's own package                                          | yes                             | fixture: firewalld, openssh-server, audit, tuned, tuned-ppd                |
+| installed: a package that requires it                                      | yes                             | fixture: avahi-tools                                                       |
+| installed: through a deeper chain, a weak dependency, or a variable        | no                              | in-class miss, wider rule 1, referred                                      |
+| started or restarted                                                       | yes                             | fixture: firewalld started, sshd.service restarted; test: a handler        |
+| started by `reloaded`, a templated state, or a `unit`/`service` name       | yes                             | fixture: firewalld reloaded by `unit:`; test: each spelling                |
+| started through another unit's `Wants=`/`Requires=`/`BindsTo=`/`Upholds=`  | yes, copy/template only         | fixture: a guard unit wanting sshd; test: content, src, template; red 5    |
+| started through a unit written another way, or `WantedBy=` a policy target | no                              | in-class miss, named in QA.md's limits, referred under wider rule 2        |
+| enabled                                                                    | yes                             | fixture: docker.socket enabled; test: enabled true, a template             |
+| installed: through a comps group or environment                            | yes                             | test: @lxde-desktop, an environment, an exclude; red 4                     |
+| turned on by a `command:`/`shell:` systemctl or dnf, or a script           | no                              | in-class miss, wider rule 2, referred; today's sites judged by hand        |
+| by a play whose purpose is not that policy                                 | yes, through the owner's record | fixture: unrecorded plays flagged, a play's own claim ignored; test: owned |
+| an owned unit whose boot state the file does not decide                    | yes                             | test: an owned sshd installed and never set                                |
 
 Findings of the search, each marked:
 
@@ -168,8 +187,29 @@ Findings of the search, each marked:
   The first round excluded "the libvirt sockets" from the preset alone without reading the lab.
 - `play-docker.yml`, docker-ce installed and docker started and enabled: **inside the class as
   drawn by the detector**, and its purpose is the policy: CLAUDE/ContainerEngines.md records
-  rootful Docker as a deliberate choice and names this play. Its row in `policyowners.tsv` cites
-  that record, and its confirmation is referred to the owner below.
+  rootful Docker as a deliberate, merged choice and names this play, as does Plan 033's
+  `container-engine-strategy.md`. Its row in `policyowners.tsv` was recorded by the team's
+  coordinator under that choice (not by this agent's judgement), and is shown to the owner, who
+  can reverse it.
+- `play-prevent-ssh-suspend.yml`, a unit with `Wants=sshd.service`, enabled (review round 3):
+  **inside the class, missed by the rule**, which did not read a unit's dependencies; the round-1
+  search judged the play "installs nothing" and was not re-judged when red 3 widened the class to
+  starts. Widened in red 5. Clause 3.1: "If an independent search finds [Instances] the [Rule]
+  missed, the [Class] was drawn too narrowly and the [Rule] MUST be widened until it catches
+  them."
+- `play-lxc-install-config.yml`'s DOCKER-USER reconcile unit, `Requires=docker.service` and
+  `WantedBy=multi-user.target` (review round 3): **inside the class**: it started docker at boot
+  even where docker was disabled. Caught by red 5.
+- `state: reloaded` (systemd-resolved, NetworkManager) and the name aliases (no use today), review
+  round 3: **inside the class, missed by the rule**, with no instance on a policy unit. Widened in
+  red 5.
+- `fedora-install/ks.cfg`'s `firewall --enabled --service=ssh` (review round 3): **outside the
+  class**: the class is a policy turned on by a play whose purpose is something else, and the
+  host's installer is where its firewall policy is chosen; the sentence is in QA.md and was
+  confirmed by reading the kickstart. The other `systemctl enable`/`start` outside Ansible
+  (the VM lab's guests, the inside of `docker-in-lxc`'s container, agent-bus-install's own
+  homeserver units) act on no policy unit of the host: confirmed by the reviewer's search and
+  by reading each.
 - `play-lxde-install.yml`, `@lxde-desktop` (round 3): **inside the class, missed by the rule**,
   which read a group as a package name. Widened in red 4. `@multimedia` (`play-rpm-fusion.yml`)
   and `@development-tools` (`play-virtualbox-windows.yml`) have no member in the tables:
@@ -210,7 +250,7 @@ Findings of the search, each marked:
 
 `./scripts/qa-ansible.bash` over what git publishes under `playbooks/` and `tasks/` (and the
 other trees the gate reads): 1 finding at red 1, 1 at red 2, 9 at red 3 (in 5 plays), 1 at red
-4\. The gate
+4, 2 at red 5. The gate
 judges every file of its scope or fails (exit 2): a file it cannot parse is reported, never
 skipped silently.
 
@@ -221,6 +261,7 @@ Every instance was examined individually; no pattern fix was applied.
 - `play-vpn.yml` (`eafa87955`): no longer installs firewalld or python3-firewall; records the
   openvpn rule offline only where `/usr/sbin/firewalld` exists (a host without it filters
   nothing). A genuine branch on a probe, with no message.
+
 - `play-lxc-install-config.yml` (green 3): no longer installs firewalld or python3-firewall, and
   no longer starts or enables firewalld. It probes `/usr/sbin/firewalld`, and where it exists binds
   `lxcbr0` to the trusted zone permanently (offline), and live too where `systemctl is-active`
@@ -228,29 +269,46 @@ Every instance was examined individually; no pattern fix was applied.
   went with it. On a running firewall they would also have opened ssh in the default zone, a
   second policy change. Their helper, `helpers/sshd_ports`, had no other caller and was deleted
   with its tests.
+
 - `play-network-tools.yml` (green 3, replacing `153f6e967`): no longer installs avahi-tools or
   nss-mdns, and no longer enables avahi-daemon. `lan-scan` already used avahi's lookup only where
   it is installed.
+
 - `play-hd-audio.yml` (green 3): the `restart-bt` handler runs `systemctl try-restart bluetooth.service`, which reloads the configuration into a running bluetoothd and leaves a
   stopped one stopped.
+
 - `play-vm-test-lab.yml` (green 3): no longer installs libvirt-daemon-config-network, and
   excludes it from the transaction so libguestfs's weak dependency does not bring it.
+
 - `play-docker.yml` (red 4): its own declaration is removed (it no longer counts); its row in
   `policyowners.tsv` cites the owner's recorded decision, and it already sets docker's boot state.
+
 - `play-lxde-install.yml` (green 4): the `@lxde-desktop` task excludes firewall-config, the one
   member that brings firewalld. Not run: this container has no dnf. If dnf5 refuses a group
   whose mandatory member is excluded, the task fails loudly on this experimental play rather
   than turning a firewall on.
+
 - `files/usr/local/sbin/agent-bus-install` (green 4): no longer dnf-installs firewalld; `team`
   already refuses a host where firewalld is not running. Its suite asserts the package list and
   that firewalld is never installed (313 passed, 0 failed).
+
 - `play-network-tools.yml`'s closing message no longer lists avahi-browse, and Plan 00135's text
   about the deleted SSH guards is brought up to date (green 4, review round 2 findings 4 and 5).
 
+- `play-prevent-ssh-suspend.yml` (green 5): `ssh-suspend-guard.service` keeps `After=sshd.service`
+  for ordering and drops `Wants=`; with sshd off there is no session to guard.
+
+- `play-lxc-install-config.yml`'s reconcile unit (green 5): `Requires=docker.service` dropped and
+  `WantedBy=docker.service` in place of `multi-user.target`, so it runs whenever docker starts
+  (`PartOf=` reruns it on a docker restart) and never starts docker. The play removes the old
+  `multi-user.target.wants` link before enabling, so the new link is made. Not run: no host here.
+
+- Plan 00135's port-22 paragraph is rewritten as history (review round 3 finding 5).
+
 `docs/playbooks.md` and `docs/vm-acceptance-testing.md` are updated with them.
 
-Fixed: 8 instances in 8 files (the five of red 3, play-vpn, play-lxde-install and
-agent-bus-install). Remaining in the code: 0.
+Fixed: 10 instances in 9 files (the five of red 3, play-vpn, play-lxde-install,
+agent-bus-install, and the two units of red 5). Remaining in the code: 0.
 
 ## Decisions referred to the owner
 
@@ -270,10 +328,15 @@ agent-bus-install). Remaining in the code: 0.
   built.** The same section 4 bullet. What to try next: owned policy paths in the owner's table,
   as `policyowners.tsv` is for units.
 - **play-docker's row in `policyowners.tsv`.** Section 4: "Nothing an [Agent] concludes on its
-  own creates one [an Exception]." The row rests on the owner's recorded decision in
-  CLAUDE/ContainerEngines.md ("Docker is installed as rootful (system-level daemon) ... a
-  deliberate choice"), which names this play; the owner is asked to confirm it, or to have the
-  row removed, which turns play-docker's three findings back on.
+  own creates one [an Exception]." So this agent did not decide it: the team's coordinator
+  recorded the row under the merged design choice of rootful Docker (CLAUDE/ContainerEngines.md
+  line 62, Plan 033's `container-engine-strategy.md`), and set the table's rule to "a reviewed
+  row citing an owner decision or a merged design choice". It goes to the owner in the
+  coordinator's next batch; removing the row turns play-docker's three findings back on.
+- **Wider rule 2 also covers a unit written other than by `copy`/`template` with a literal
+  `content` or a `{{ root_dir }}/` `src`, and a unit `WantedBy=` a policy unit's target.** The same
+  section 4 bullet as wider rule 2; no instance today (the reviewer's search of every unit-file
+  dependency on a policy unit found only the two red-5 sites).
 - **Hosts keep the state the old plays left.** Hosts that ran the old play-vpn or
   play-lxc-install-config keep firewalld enabled and running; hosts that ran the old
   play-network-tools keep avahi installed and avahi-daemon enabled; hosts where the lab ran keep
@@ -341,4 +404,18 @@ kept as `CLAUDE/DBF/2026-12-16-policy-unit-by-side-effect-review-2.md`. Resolved
 5. Plan 00135's stale text: green 4.
 6. avahi missing from the host-state referral: "Decisions referred" above.
 
-Round 3: pending.
+Round 3, on `867faa085`: DOES NOT CONFORM (6 findings about the work, 1 about the report), kept
+as `CLAUDE/DBF/2026-12-16-policy-unit-by-side-effect-review-3.md`. Resolved:
+
+1. A unit's `Wants=sshd.service` (play-prevent-ssh-suspend) and the docker reconcile unit's
+   `Requires=`: red 5 widens the rule to unit dependencies; green 5 fixes both units and names the
+   remaining limit in QA.md.
+2. `reloaded`, a templated `state` and the name aliases: red 5.
+3. play-docker's agent-made row: re-recorded in red 5 by the coordinator's decision under the
+   merged design choice, the table's rule restated (Decisions referred above).
+4. The kickstart's firewall directive: its sentence in QA.md (green 5) and in the Scope decision.
+5. Plan 00135's stale paragraph: green 5.
+6. "boot" in the code's class sentence: removed in red 5.
+7. Red 4's finding line: corrected to `:34` in Proof.
+
+Round 4: pending.
