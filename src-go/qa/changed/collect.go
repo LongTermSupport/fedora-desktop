@@ -42,6 +42,38 @@ func nulList(out string) []string {
 	return names
 }
 
+// forkBase moves a --base ref that HEAD does not contain to the commit HEAD split from it (issue
+// 675). Diffed against the ref itself, every change the ref took since the split would be judged
+// too, reversed, as this branch's. A ref HEAD contains is its own split point and stays as named.
+func (s *session) forkBase(ctx context.Context) error {
+	if !s.opts.baseGiven || s.opts.explicit {
+		return nil
+	}
+	ref := s.opts.base
+	fail := func(err error) error { return fmt.Errorf("cannot list changed files vs %s: %w", ref, err) }
+	tip, err := s.git(ctx, "rev-parse", "--verify", ref+"^{commit}")
+	if err != nil {
+		return fail(err)
+	}
+	fork, err := s.git(ctx, "merge-base", ref, "HEAD")
+	if err != nil {
+		return fail(fmt.Errorf("no commit HEAD shares with it: %w", err))
+	}
+	tip, fork = strings.TrimSpace(tip), strings.TrimSpace(fork)
+	if fork != tip {
+		s.opts.baseName, s.opts.base = ref, fork
+	}
+	return nil
+}
+
+// baseLabel names what the changed files were diffed against, for the report.
+func (s *session) baseLabel() string {
+	if s.opts.baseName == "" {
+		return s.opts.base
+	}
+	return fmt.Sprintf("%s, from where this branch split from it (%.12s)", s.opts.baseName, s.opts.base)
+}
+
 // collectGit lists the files changed against base (the working tree against base, so staged,
 // unstaged and committed-since-base changes all appear) plus untracked files that are not
 // ignored. A failing git is an error: a bad ref must not read as "nothing to check".

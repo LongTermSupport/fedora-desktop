@@ -175,6 +175,13 @@ func changedFiles(ctx context.Context, env Env, root, base string) (changed, rem
 			return nil, nil, err
 		}
 	}
+	// From where HEAD split from the base (issue 675): diffed against a base that moved on since,
+	// the base's own new changes would be judged, reversed, as this branch's.
+	fork, err := env.Git(ctx, root, "merge-base", "HEAD", base)
+	if err != nil {
+		return nil, nil, fmt.Errorf("where HEAD split from %s: %w", base, err)
+	}
+	base = strings.TrimSpace(fork)
 	diff, err := env.Git(ctx, root, "diff", "--numstat", "--no-renames", "--diff-filter=d", "-z", base, "--")
 	if err != nil {
 		return nil, nil, fmt.Errorf("the change from %s: %w", base, err)

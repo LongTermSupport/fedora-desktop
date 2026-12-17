@@ -699,6 +699,32 @@ func TestABaseThatMovedOnJudgesOnlyTheBranchsOwnChanges(t *testing.T) {
 	}
 }
 
+// A base that shares no commit with HEAD has no split point to diff from: exit 2, never a pass.
+func TestABaseWithNoCommitInCommonIsExitTwo(t *testing.T) {
+	w := newRunWorld(t)
+	w.changeKept()
+	stranger := strings.TrimSpace(gitIn(t, w.root, "commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", "unrelated"))
+	gitIn(t, w.root, "update-ref", "refs/remotes/origin/stranger", stranger)
+	if code := w.main("--plan", "--base", "origin/stranger"); code != ExitCannotRun {
+		t.Fatalf("exit %d, stdout %q", code, w.out.String())
+	}
+	if !strings.Contains(w.errOut.String(), "no commit HEAD shares with it") || w.out.String() != "" {
+		t.Fatalf("stderr %q stdout %q", w.errOut.String(), w.out.String())
+	}
+}
+
+// A base that names no commit is refused before anything is diffed, with git's own words.
+func TestABaseThatNamesNoCommitIsExitTwoWithGitsMessage(t *testing.T) {
+	w := newRunWorld(t)
+	w.changeKept()
+	if code := w.main("--plan", "--base", "nosuchref"); code != ExitCannotRun {
+		t.Fatalf("exit %d, stdout %q", code, w.out.String())
+	}
+	if !strings.Contains(w.errOut.String(), "cannot list changed files vs nosuchref") || !strings.Contains(w.errOut.String(), "fatal") {
+		t.Fatalf("stderr %q", w.errOut.String())
+	}
+}
+
 // A branch built on the line's tip diffs against the tip itself, and says nothing more.
 func TestABaseTheBranchHoldsKeepsItsPlainPlanLine(t *testing.T) {
 	w := newRunWorld(t)

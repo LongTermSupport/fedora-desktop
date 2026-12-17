@@ -4864,8 +4864,10 @@ branch; the slow `qa-all.bash` runs in CI after a protected branch moves. It is 
 is a small wrapper that builds the command into a private directory under the cache and runs it,
 through the shared `scripts/lib/go-tool.bash` (which `qa-bash-limits.bash` uses too), so callers, flags, streams and exit codes are the ones agents,
 hooks and humans always used. Changed files are `git diff --name-only HEAD` plus untracked,
-not-ignored files; `--base <ref>` (e.g. `origin/F44`) diffs against a ref so a burst of local
-commits is covered, `--plan` prints the chosen checks without running them, `--files F...` names
+not-ignored files; `--base <ref>` (e.g. `origin/F44`) diffs from where HEAD split from that ref
+so a burst of local commits is covered (issue #675: a ref that moved on since the split is not
+diffed against itself, which would judge its own new changes, reversed, as the branch's; the plan
+line then names the split commit; a ref sharing no commit with HEAD is exit `2`), `--plan` prints the chosen checks without running them, `--files F...` names
 the files explicitly (flags may follow them; `--` ends the flags), `--only IDS` plans only the
 named checks (comma-separated check ids) and no suite, and `--except IDS` every check but those,
 and the suites (`--only A` and `--except A` together plan each check and suite once: CI's parallel
