@@ -328,7 +328,8 @@ Task detail, status notes and the repository-boundary decision are in
     `cc-claude` with `ccclaude`, `cc-token` with `cctoken`): nothing deploys or imports them.
   - [ ] ⬜ Before `internal/lightning` goes: `src-go/internal/lightning/team-defaults.json` moves
     to a home of its own, because both Lightning plays, `helpers/agent_bus/element.py`, their
-    tests and installplay's teamchat test read it (issue #677).
+    tests, installplay's teamchat test, Plan 00254's acceptance script and a `qa-routing.tsv`
+    row read it (issue #677).
   - [ ] 🔄 Unit T (`internal/teams` and what imports it), which fix635's systemd unit rule waits
     on. 17 suites test it with no port in lts-agentic-ccy; ccy's owning seat marks each one
     covered by a ccy test (drop it) or port it (ported in lts-agentic-ccy after v0.1.31). A suite

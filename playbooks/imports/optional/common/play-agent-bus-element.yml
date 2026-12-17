@@ -69,8 +69,10 @@
     # A Lightning team's defaults (Plan 00268, issue 541): diagnostics on, and, while they are
     # on, the memory tripwire; the team's own keys win. lightning_diagnostics: false turns both
     # off for that team, and lightning_tripwire: false the tripwire alone (the key is then left
-    # out, as the command takes no false). The values have one home, team-defaults.json, which
-    # Plan 00254's acceptance and the Go tests read too, so none of them re-derives its own.
+    # out, as the command takes no false). The plays' values have one home, team-defaults.json,
+    # which Plan 00254's acceptance and the Go tests read too, so none of them re-derives its own.
+    # teamchat's reader decides a missing lightning_diagnostics itself; installplay's
+    # teamchat_defaults_test.go holds it to this file's (issue 673).
     # 3G and 4G suit the evidence: normal instances 0.4-0.65 GB, busy days up to 2.2 GB.
     agent_bus_lightning_team_defaults: >-
       {{ lookup('ansible.builtin.file', root_dir ~ '/src-go/internal/lightning/team-defaults.json') | from_json }}
