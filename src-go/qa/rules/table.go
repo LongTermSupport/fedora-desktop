@@ -482,7 +482,6 @@ func All() []*analysis.Analyzer {
 // kitModule's now (Task 2.6), outside this module, so the rule never judges an import of one.
 var repoGroups = []repoUnit{
 	{unit: "cmd/agent-bus-lightning", group: groupCcy},
-	{unit: "cmd/ccc", group: groupCcy},
 	{unit: "cmd/ccy-start-claude", group: groupCcy},
 	{unit: "cmd/chat-client-info", group: groupStays},
 	{unit: "cmd/checkout-gate", group: groupStays},
@@ -525,15 +524,12 @@ var repoGroups = []repoUnit{
 	{unit: "internal/allowedhosts", group: groupCcy},
 	{unit: "internal/boottime", group: groupCcy},
 	{unit: "internal/bus", group: groupStaysV1},
-	{unit: "internal/ccc", group: groupCcy},
 	{unit: "internal/ccyenv", group: groupCcy},
 	{unit: "internal/ccylimits", group: groupCcy},
 	{unit: "internal/ccystart", group: groupCcy},
 	{unit: "internal/chatclientinfo", group: groupStays},
 	{unit: "internal/checkoutgate", group: groupStays},
-	{unit: "internal/checkoutpin", group: groupCcy},
 	{unit: "internal/compactfloor", group: groupCcy},
-	{unit: "internal/compactwindow", group: groupCcy},
 	{unit: "internal/consumer", group: groupStays},
 	{unit: "internal/containerimages", group: groupCcy},
 	{unit: "internal/convert", group: groupStays},

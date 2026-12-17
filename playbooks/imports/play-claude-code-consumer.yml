@@ -2,8 +2,8 @@
 ---
 # ccc: Claude Code in rootless podman, always in ~/CCC, for someone who does not write code
 # (Plan 00233). It runs ccy's image without ccy's GitHub prerequisites, so this play builds
-# that image (tasks/claude-yolo-image.yml, shared with play-claude-yolo.yml), the ccc command
-# and a "Claude" entry in the app grid. Core on every install: on a developer box the image is
+# that image (tasks/claude-yolo-image.yml, shared with play-claude-yolo.yml), installs the ccc
+# command from the pinned ccy release and adds a "Claude" entry in the app grid. Core on every install: on a developer box the image is
 # the one ccy already uses, and the build is a cache hit.
 - import_playbook: play-golang.yml
 - import_playbook: play-podman.yml
@@ -49,41 +49,20 @@
     - name: Stage and Build the Claude YOLO Container Image
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/claude-yolo-image.yml"
 
-    # ccc holds the image to the version the launcher requires: the launcher of the pinned ccy
-    # release the image above was built from (tasks/ccy-release-tree.yml), never the checkout's.
-    - name: Read the ccy Release's Launcher for the ccc Build
-      ansible.builtin.slurp:
-        src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/claude-yolo"
-      register: ccc_release_launcher
-
-    - name: Read REQUIRED_CONTAINER_VERSION for the ccc Build
-      ansible.builtin.set_fact:
-        ccc_required_version: >-
-          {{ ccc_release_launcher.content | b64decode
-          | regex_search('^REQUIRED_CONTAINER_VERSION="([0-9][0-9.]*)"', '\1', multiline=True)
-          | default([], true) | first | default('') }}
-
-    - name: Assert REQUIRED_CONTAINER_VERSION Was Read for the ccc Build
-      ansible.builtin.assert:
-        that:
-          - ccc_required_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
-        fail_msg: >-
-          No REQUIRED_CONTAINER_VERSION="x.y.z" line was found in the launcher of ccy
-          {{ ccy_version }} ({{ ccy_release_tree }}); ccc cannot be built without it.
-
     - name: Ensure the User Bin Directory Exists
       ansible.builtin.file:
         path: "/home/{{ user_login }}/.local/bin"
         state: directory
         mode: "0755"
 
-    - name: Build and Install the ccc Command
-      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+    # ccc is ccy's command: it is installed from the pinned release (tasks/ccy-release-command.yml),
+    # which holds it to the image version of that release; nothing is built here.
+    - name: Install the ccc Command From the Pinned ccy Release
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
       vars:
-        go_command_name: ccc
-        go_command_dest: "{{ ccc_bin }}"
-        go_command_mode: "0755"
-        go_command_ldflags: "-X main.RequiredVersion={{ ccc_required_version }}"
+        ccy_command_name: ccc
+        ccy_command_dest: "{{ ccc_bin }}"
+        ccy_command_mode: "0755"
 
     # ccc keeps its sign-in in the token pool ccy, cc and speech-to-text share, and each
     # agent's state outside the folder the person works in.

@@ -54,9 +54,9 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
-# ccy v0.1.44 (sudo, no prompt beyond its priming; no reboot), the play alone and first: the pinned
-# ccy release moves to v0.1.44 (files/usr/local/share/ccy/ccy-release.pin; launcher 3.125.19,
-# container 2.84.731). Every ccy command is downloaded against its pinned sha256, the launcher
+# ccy v0.1.45 (sudo, no prompt beyond its priming; no reboot), the play alone and first: the pinned
+# ccy release moves to v0.1.45 (files/usr/local/share/ccy/ccy-release.pin; launcher 3.125.20,
+# container 2.84.731, unchanged: no image rebuild). Every ccy command is downloaded against its pinned sha256, the launcher
 # and its libs come from the release tarball, and the image is rebuilt at its first launch. v0.1.44 also carries
 # the qa-lxc-attach-streams and qa-nokill-containerwatch gates as release commands, and the package
 # caches' size cap, a command the image build puts in the image (nothing is installed for it on the host). It runs ahead of
@@ -64,9 +64,9 @@
 # and what `ccy --version` prints (ccy version 0.1.44).
 playbooks/imports/play-claude-yolo.yml
 
-# ccy v0.1.44, ccc (no prompt beyond the run's sudo priming), after the entry above: ccc is rebuilt
-# held to the release launcher's required container version, 2.84.731. Report the PLAY RECAP line and whether
-# `ccc --version` runs.
+# ccy v0.1.45, ccc (no prompt beyond the run's sudo priming), after the entry above: ccc is no longer
+# built here; the release's ccc is downloaded against its pinned sha256 and installed. Report the PLAY RECAP line and whether
+# `ccc --version` runs (it prints v0.1.45; ccc itself stays turned off).
 playbooks/imports/play-claude-code-consumer.yml
 
 # Plan 00270 Task 4.3: expected to pick up play-claude-yolo.yml, which moves ccy to the pinned

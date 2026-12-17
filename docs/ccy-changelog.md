@@ -17,6 +17,27 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.20 — container 2.84.731
+
+- **ccy v0.1.45**, from v0.1.44, the release the hosts install and the image builds
+  `ccy-start-claude` from (`ccy-release.pin`). The image does not change (container version
+  2.84.731, so no rebuild); only the launcher number moves. **Inside a ccc session `git add` and
+  `git commit` now fail**: the session sees the folder's `.git` read-only, and ccc commits the
+  folder itself at the session's end. A folder holding a non-ignored nested repository fails at
+  its first snapshot, before anything is staged.
+- **`ccc` is installed from the release** (`play-claude-code-consumer.yml` through
+  `tasks/ccy-release-command.yml`), and this repository's `ccc` source (`cmd/ccc`, `internal/ccc`,
+  and the `checkoutpin` and `compactwindow` packages only it used) is deleted. `ccc` stays turned
+  off: the release prints the same refusal (issue #452) and starts nothing; turning it back on is
+  the owner's decision, after the read-only bind is proven on a real host.
+- The pin gains the release's `ccc`, `container-images`, `agent-bus-lightning` and
+  `teamchat-lightning` commands (both architectures); those three are still built here and move
+  in their own changes.
+- The tag is GitHub-verified, `sha256sums.txt` has a valid signature against the
+  `release-signers` file of the tagged commit (unchanged), and the tarball matches its sums. The
+  tarball's `lib/` holds the same twenty-nine files calling the same two commands, so `ccy_libs`
+  and `ccy_lib_commands` are unchanged, as is the image's Go (1.27.5).
+
 ## 3.125.19 — container 2.84.731
 
 - **ccy v0.1.44**, from v0.1.43, the release the hosts install and the image builds

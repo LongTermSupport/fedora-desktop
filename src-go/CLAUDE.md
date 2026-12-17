@@ -384,8 +384,7 @@ the one `files/usr/local/share/ccy/ccy-release.pin` gives); the trees still here
 them are not deployed, and those of `claude-yolo`, `ccy-teams` and `ccy-sessions` are gone. A
 test here that needs one of them runs the pinned release's binary, fetched and sha256-checked by
 `scripts/lib/ccy-test-release-pin.bash`. `build-go-command.yml` is imported by `play-claude-yolo.yml` for `chat-client-info`,
-by `play-claude-code-consumer.yml` for `ccc` (its required image version read from the release's
-launcher), and by
+and by
 `play-vm-test-lab.yml` for `vmtest`, `play-ftp-camera.yml` for `ftp-camera`,
 `play-image-watermarking.yml` for `watermark`, `play-speech-to-text.yml` for `wsi` and
 `play-cli-tools.yml` for `open`, `convert` and `reclaim`, `play-podman.yml` for `container-images`, `play-nordvpn-openvpn.yml` for `nord`, `play-rclone.yml` for `rclone-cache-status` and `rclone-tail`,

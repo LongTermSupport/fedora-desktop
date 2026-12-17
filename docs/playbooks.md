@@ -598,7 +598,7 @@ pipx install ruff
 **Actions**:
 
 - Builds CCY's image (`tasks/claude-yolo-image.yml`, shared with `play-claude-yolo.yml`) and
-  the `ccc` command, and adds a "Claude" entry to the app grid
+  the `ccc` command from the pinned ccy release, and adds a "Claude" entry to the app grid
 - `ccc` is turned off for now: every run says so and exits 1 until fedora-desktop issue #452
   (a session can make the host run code) is fixed
 - `ccc` always works in `~/CCC`, a local git repository with no remote; it mounts only that
