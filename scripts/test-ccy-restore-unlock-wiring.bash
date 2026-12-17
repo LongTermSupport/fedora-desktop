@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Check how play-claude-yolo.yml wires the unattended SSH unlock of a ccy session restore
-# (Plan 00135 Task 6.2): the passphrase file the play writes and the restore unit's drop-in
-# that names it.
+# Check how play-claude-yolo.yml drives the units that finish a machine restart: the one call to
+# the release's `ccy-sessions boot-units`, and the unattended SSH unlock it carries (Plan 00135
+# Task 6.2, fedora-desktop#627).
 #
-# WHY THIS EXISTS. On a headless server the session restore (ccy-sessions restore, from the
-# pinned lts-agentic-ccy release) unlocks the SSH key through the file the drop-in names. A
-# play run that fails part-way must never leave a drop-in naming a file not yet written, or
-# the next boot restores nothing, and the drop-in and the play must name the same path. The
-# restore itself is ccy's and is tested there; the play and the drop-in are this
-# repository's own files, so they are tested here.
+# WHY THIS EXISTS. The restore, set-going and post-boot units and the restore's passphrase
+# drop-in are ccy's text, written by `ccy-sessions boot-units enable` (from release v0.1.49; the pin names the one in use),
+# so this repository carries no copy that could fight the verb. What stays here is the play's
+# part: it writes the passphrase file, then passes its path; it removes the file only after
+# the verb has removed the drop-in naming it, so a run that fails part-way never leaves a
+# drop-in naming a file that is not there (the next boot would restore nothing); and it asks
+# the live user manager whether the opt-in took.
 #
 # `set -e` is deliberately NOT used: every case must run so the summary reports the full
 # picture, and each result is checked explicitly.
@@ -17,7 +18,7 @@ set -uo pipefail
 
 REPO_ROOT="$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")"
 PLAY="$REPO_ROOT/playbooks/imports/play-claude-yolo.yml"
-DROPIN="$REPO_ROOT/files/home/.config/systemd/user/ccy-sessions-restore.service.d/ssh-unlock.conf"
+UNIT_DIR="$REPO_ROOT/files/home/.config/systemd/user"
 
 if [ ! -f "$PLAY" ]; then
     echo "FAIL: $PLAY not found" >&2
@@ -37,27 +38,71 @@ check() {
     fi
 }
 yes_if() { if "$@"; then echo yes; else echo no; fi; }
-
-echo "=== the play writes the file before the drop-in names it ==="
 play_line() { grep -nxF -- "    - name: $1" "$PLAY" | cut -d: -f1; }
-write_pp="$(play_line "Write The SSH Key Passphrase For Unattended Session Restore")"
-deploy_dropin="$(play_line "Deploy The Restore Unit's SSH Unlock Drop-In")"
-remove_dropin="$(play_line "Remove The Restore Unit's SSH Unlock Drop-In Where It Does Not Apply")"
-remove_pp="$(play_line "Remove The Session Restore SSH Key Passphrase Where It Does Not Apply")"
-check "the play writes the passphrase file before it deploys the drop-in" "yes" \
-    "$(yes_if test -n "$write_pp" -a -n "$deploy_dropin" -a "${write_pp:-0}" -lt "${deploy_dropin:-0}")"
-check "and removes the drop-in before the file" "yes" \
-    "$(yes_if test -n "$remove_dropin" -a -n "$remove_pp" -a "${remove_dropin:-0}" -lt "${remove_pp:-0}")"
+# The text of one task, from its name line to the line before the next task or section rule.
+task_block() {
+    awk -v name="    - name: $1" '
+        $0 == name { on = 1; print; next }
+        on && /^    - name: / { exit }
+        on && /^    # ===/ { exit }
+        on { print }' "$PLAY"
+}
+count_in() { grep -cF -- "$1" <<<"$2"; }
+
+echo "=== this repository carries no copy of ccy's boot units ==="
+for unit in ccy-sessions-restore.service ccy-sessions-set-going.service.j2 \
+    ccy-sessions-post-boot.service ccy-sessions-restore.service.d; do
+    check "no $unit under files/home/.config/systemd/user" "no" "$(yes_if test -e "$UNIT_DIR/$unit")"
+done
+# The verb writes the drop-in at the name this repository used to deploy, so an installed old
+# copy is overwritten in place; a copy kept here would be a second owner of the same file.
+check "no ssh-unlock.conf anywhere under files/" "0" \
+    "$(find "$REPO_ROOT/files" -name 'ssh-unlock.conf' | grep -c .)"
+check "the play deploys none of the three units" "0" \
+    "$(grep -cE 'dest: "/home/\{\{ user_login \}\}/\.config/systemd/user/ccy-sessions-(restore|set-going|post-boot)\.service"' "$PLAY")"
+check "and no drop-in for the restore" "0" "$(grep -c 'ccy-sessions-restore.service.d' "$PLAY")"
 
 echo ""
-echo "=== one path, written in two places ==="
-check "the restore unit's drop-in exists" "yes" "$(yes_if test -f "$DROPIN")"
-dropin_path="$(grep -oP '^Environment=CCY_RESTORE_SSH_PASSPHRASE_FILE=\K.*' "$DROPIN" 2>&1)"
-play_path="$(grep -oP '^    ccy_restore_ssh_passphrase_file: "\K[^"]*' "$PLAY")"
-check "the drop-in's path is the one the play writes" "/home/{{ user_login }}${dropin_path#%h}" "$play_path"
-# A restore whose file is missing names play-claude-yolo.yml as the play that writes it, so
-# that play must be the one writing the file.
-check "play-claude-yolo.yml is the play that writes that file" "1" \
+echo "=== the play calls the release's verb ==="
+enable="$(task_block "Install The ccy Boot Units")"
+check "one install task exists" "yes" "$(yes_if test -n "$enable")"
+check "it runs ccy-sessions boot-units enable" "yes" \
+    "$(yes_if grep -qE "boot-units'?,? *'?enable" <<<"$enable")"
+check "only where the restore is opted in" "1" \
+    "$(count_in "when: ccy_restore_sessions | default(false) | bool" "$enable")"
+check "it passes the passphrase file path only where the unlock applies" "yes" \
+    "$(yes_if grep -q -- "--ssh-passphrase-file.*ccy_restore_ssh_passphrase_file.*if ccy_restore_ssh_unlock | bool" <<<"$enable")"
+check "and the compact floor only where host_vars sets one" "yes" \
+    "$(yes_if grep -q -- "--compact-floor-tokens.*ccy_restore_compact_floor_tokens.*if ccy_restore_compact_floor_tokens is defined" <<<"$enable")"
+check "it is changed only when the verb says it wrote units" "1" "$(count_in "'units written' in" "$enable")"
+disable="$(task_block "Remove The ccy Boot Units Where The Restore Is Not Opted In")"
+check "a remove task exists, running boot-units disable" "yes" \
+    "$(yes_if grep -qE "boot-units'?,? *'?disable" <<<"$disable")"
+check "where the restore is not opted in" "1" \
+    "$(count_in "when: not (ccy_restore_sessions | default(false) | bool)" "$disable")"
+check "the play keeps no systemd module task for the restore or post-boot units" "0" \
+    "$(grep -cE '^        name: ccy-sessions-(restore|post-boot)\.service' "$PLAY")"
+
+echo ""
+echo "=== the play writes the file before the verb names it ==="
+write_pp="$(play_line "Write The SSH Key Passphrase For Unattended Session Restore")"
+install="$(play_line "Install The ccy Boot Units")"
+remove="$(play_line "Remove The ccy Boot Units Where The Restore Is Not Opted In")"
+remove_pp="$(play_line "Remove The Session Restore SSH Key Passphrase Where It Does Not Apply")"
+check "the passphrase file is written before the units are installed" "yes" \
+    "$(yes_if test -n "$write_pp" -a -n "$install" -a "${write_pp:-0}" -lt "${install:-0}")"
+check "the units (and so the drop-in) are removed before the file" "yes" \
+    "$(yes_if test -n "$remove" -a -n "$remove_pp" -a "${remove:-0}" -lt "${remove_pp:-0}")"
+check "the install runs after the play resolved the session user" "yes" \
+    "$(yes_if test -n "$install" -a "${install:-0}" -gt "$(play_line "Resolve The Session User UID")")"
+
+echo ""
+echo "=== the play still asks the live manager whether the opt-in took ==="
+assert="$(task_block "Assert The Restore Unit's Live State Matches The Opt-In")"
+check "the live-manager check asks about the post-boot unit too" "yes" \
+    "$(yes_if grep -qF "or (('ccy-sessions-post-boot.service' in ccy_restore_readback.stdout)" <<<"$assert")"
+check "the play writes no restart declaration file" "0" "$(grep -cE 'restart-vm-(reboot|guests)' "$PLAY")"
+check "play-claude-yolo.yml is the play that writes the passphrase file" "1" \
     "$(grep -cxF '            dest: "{{ ccy_restore_ssh_passphrase_file }}"' "$PLAY")"
 
 echo ""

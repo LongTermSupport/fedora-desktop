@@ -52,7 +52,7 @@
     # fed to ssh-add through a restore-only SSH_ASKPASS, the way `run.bash --headless` loads
     # the same key. Only where a restore runs unattended (server profile, restore opted in)
     # and a GitHub identity exists to hold a key; the desktop's owner logs in and types it.
-    # The path is also in ccy-sessions-restore.service.d/ssh-unlock.conf, which names it.
+    # The path is handed to `ccy-sessions boot-units enable`, which names it in the restore unit's drop-in.
     ccy_restore_ssh_passphrase_file: "/home/{{ user_login }}/.claude-tokens/ccy/restore-ssh-passphrase"
     ccy_restore_ssh_unlock: >-
       {{ provisioning_profile == 'server'
@@ -852,6 +852,20 @@
         - scripts
         - launchers
 
+    # The ssh alias a session's key is looked up by (the release's lib/ssh-alias.bash, from
+    # ccy v0.1.46): the launcher's `--ssh-alias` asks this command which key a Host alias in
+    # ssh's configuration names. Only programs call it, so it is installed under the name the
+    # lib calls (the pin's ccy_lib_commands).
+    - name: Install the ccy-ssh-alias Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
+      vars:
+        ccy_command_name: ccy-ssh-alias
+        ccy_command_dest: "/home/{{ user_login }}/.local/bin/_ccy-ssh-alias"
+        ccy_command_mode: "0755"
+      tags:
+        - scripts
+        - launchers
+
     # A command the libs call by another name (_ccy-* from v0.1.6) leaves its old copy under the
     # release name behind; its callers are the libs this same run deploys, so no forwarding shim
     # is kept (Plan 00286 decision Q4) and the old copy goes now. A session running under the old
@@ -952,11 +966,11 @@
     # Restore ccy sessions after a reboot — OPT-IN (Plan 00135, issue #44)
     # =========================================================================
     # Every ccy and cc session writes a record while it runs (lib/session-registry.bash);
-    # `ccy-sessions restore` starts the recorded ones again at boot. The unit is always
-    # deployed, so `systemctl --user start ccy-sessions-restore` works on any host, but it
-    # is ENABLED only where `ccy_restore_sessions: true` is declared in host_vars — a
-    # laptop rebooted daily does not want four agents resuming at login, and the default
-    # must stay exactly today's behaviour.
+    # `ccy-sessions restore` starts the recorded ones again at boot. The units that do it (the
+    # restore, the set-going unit and the post-boot unit that finishes a restart-vm reboot) are
+    # the release's: `ccy-sessions boot-units enable` writes and enables them, further down,
+    # only where `ccy_restore_sessions: true` is declared in host_vars — a laptop rebooted
+    # daily does not want four agents resuming at login, and the default is no units at all.
     #
     # Linger is NOT enabled here: play-systemd-user-tweaks.yml owns it, and two owners of
     # one fact is how the second one to be edited wins silently. It is what makes
@@ -969,35 +983,6 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
-
-    - name: Deploy the ccy Session Restore Unit
-      ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.config/systemd/user/ccy-sessions-restore.service"
-        dest: "/home/{{ user_login }}/.config/systemd/user/ccy-sessions-restore.service"
-        owner: "{{ user_login }}"
-        group: "{{ user_login }}"
-        mode: "0644"
-
-    # Wanted by the restore unit, so it is deployed wherever that is, and runs only where the
-    # restore does. It carries the floor, which is why it is a template.
-    - name: Deploy the ccy Session Set-Going Unit
-      ansible.builtin.template:
-        src: "{{ root_dir }}/files/home/.config/systemd/user/ccy-sessions-set-going.service.j2"
-        dest: "/home/{{ user_login }}/.config/systemd/user/ccy-sessions-set-going.service"
-        owner: "{{ user_login }}"
-        group: "{{ user_login }}"
-        mode: "0644"
-
-    # The half after a `ccy-sessions restart-vm` reboot. Always deployed, enabled only with the
-    # restore (below); with no restart in progress it says so and exits 0. It reboots nothing
-    # and reads no declaration file: those stay the operator's, set up by hand.
-    - name: Deploy the ccy Session Post-Boot Unit
-      ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.config/systemd/user/ccy-sessions-post-boot.service"
-        dest: "/home/{{ user_login }}/.config/systemd/user/ccy-sessions-post-boot.service"
-        owner: "{{ user_login }}"
-        group: "{{ user_login }}"
-        mode: "0644"
 
     # Read by the launcher (lib/container-limits.bash), which refuses to start a container
     # without it. A running container keeps the cgroup it started in: it moves into the slice
@@ -1053,46 +1038,6 @@
           Could not resolve a uid for {{ user_login }}, so this play cannot find that
           user's systemd manager. It would otherwise guess, and a guessed uid points
           at the wrong runtime directory without failing.
-
-    # Opted in: enable, then reload as its OWN task AFTER the enable, then read back.
-    # The module's `daemon_reload:` runs BEFORE it changes the enabled state, so it re-reads
-    # a directory that does not yet hold the wants-symlink the same task is about to
-    # create; `is-enabled` then says enabled (it reads the filesystem) while the live
-    # manager does not pull the unit in. play-host-health-login-report.yml measured that
-    # and this follows it: the read-back asks the live manager, not the disk.
-    - name: Enable the ccy Session Restore Unit
-      ansible.builtin.systemd:
-        name: ccy-sessions-restore.service
-        scope: user
-        enabled: true
-      environment:
-        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
-      when: ccy_restore_sessions | default(false) | bool
-
-    # Not opted in: the unit stays deployed and the wants-symlink goes. `state: absent` is
-    # idempotent and cannot fail on a host that never enabled it, which `disable` would.
-    - name: Leave the ccy Session Restore Unit Disabled
-      ansible.builtin.file:
-        path: "/home/{{ user_login }}/.config/systemd/user/default.target.wants/ccy-sessions-restore.service"
-        state: absent
-      when: not (ccy_restore_sessions | default(false) | bool)
-
-    # The post-boot unit follows the restore's switch: it finishes a restart by the restore's
-    # own machinery, so it runs where the restore does and nowhere else.
-    - name: Enable the ccy Session Post-Boot Unit
-      ansible.builtin.systemd:
-        name: ccy-sessions-post-boot.service
-        scope: user
-        enabled: true
-      environment:
-        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
-      when: ccy_restore_sessions | default(false) | bool
-
-    - name: Leave the ccy Session Post-Boot Unit Disabled
-      ansible.builtin.file:
-        path: "/home/{{ user_login }}/.config/systemd/user/default.target.wants/ccy-sessions-post-boot.service"
-        state: absent
-      when: not (ccy_restore_sessions | default(false) | bool)
 
     # =========================================================================
     # The session-token failover timer — OPT-IN (Plan 00280 Task 1.2)
@@ -1361,29 +1306,35 @@
               restored after a reboot could not unlock their SSH key, so the restore unlock
               is not set up. Fix the cause above and run the play again.
 
-    - name: Ensure The Restore Unit's Drop-In Directory Exists
-      ansible.builtin.file:
-        path: "/home/{{ user_login }}/.config/systemd/user/ccy-sessions-restore.service.d"
-        state: directory
-        owner: "{{ user_login }}"
-        group: "{{ user_login }}"
-        mode: "0755"
-      when: ccy_restore_ssh_unlock | bool
+    # The release's verb writes the restore, set-going and post-boot units and the restore's
+    # passphrase drop-in, enables the restore and the post-boot unit for the next boot, and
+    # starts nothing, so an install never restarts a running session. Linger stays with
+    # play-systemd-user-tweaks.yml. A flag left out removes what it wrote: no passphrase path
+    # off the unlock, no floor without a host_vars value. The file above is written first, so a
+    # run that fails before this leaves no drop-in naming a file that is not there. The
+    # contents of the file are never read by the verb.
+    - name: Install The ccy Boot Units
+      ansible.builtin.command:
+        argv: >-
+          {{ ['/home/' ~ user_login ~ '/.local/bin/ccy-sessions', 'boot-units', 'enable']
+             + (['--ssh-passphrase-file', ccy_restore_ssh_passphrase_file] if ccy_restore_ssh_unlock | bool else [])
+             + (['--compact-floor-tokens', ccy_restore_compact_floor_tokens | string] if ccy_restore_compact_floor_tokens is defined else []) }}
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      register: ccy_boot_units_enable
+      changed_when: "'units written' in ccy_boot_units_enable.stdout"
+      when: ccy_restore_sessions | default(false) | bool
 
-    - name: Deploy The Restore Unit's SSH Unlock Drop-In
-      ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.config/systemd/user/ccy-sessions-restore.service.d/ssh-unlock.conf"
-        dest: "/home/{{ user_login }}/.config/systemd/user/ccy-sessions-restore.service.d/ssh-unlock.conf"
-        owner: "{{ user_login }}"
-        group: "{{ user_login }}"
-        mode: "0644"
-      when: ccy_restore_ssh_unlock | bool
-
-    - name: Remove The Restore Unit's SSH Unlock Drop-In Where It Does Not Apply
-      ansible.builtin.file:
-        path: "/home/{{ user_login }}/.config/systemd/user/ccy-sessions-restore.service.d/ssh-unlock.conf"
-        state: absent
-      when: not (ccy_restore_ssh_unlock | bool)
+    # Not opted in: the verb disables without stopping and removes the units and the drop-in,
+    # and says "nothing to remove" on a host that never had them.
+    - name: Remove The ccy Boot Units Where The Restore Is Not Opted In
+      ansible.builtin.command:
+        argv: ["/home/{{ user_login }}/.local/bin/ccy-sessions", boot-units, disable]
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      register: ccy_boot_units_disable
+      changed_when: "'DISABLED' in ccy_boot_units_disable.stdout"
+      when: not (ccy_restore_sessions | default(false) | bool)
 
     - name: Remove The Session Restore SSH Key Passphrase Where It Does Not Apply
       ansible.builtin.file:
