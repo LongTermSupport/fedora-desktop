@@ -170,9 +170,10 @@ func runToolchain(ctx context.Context, s *session, _ *checkPlan) (checkResult, e
 
 // runGoGate runs go-qa over the change qa-changed collected: its diff mode against the same base
 // (the changed packages, their importers, and everything when a module or rule file changed).
-// Diff mode sees only src-go/, so a file outside it that routes here (a parity reference, a table
-// the Go tests read) adds the packages its routing row names (--also-packages), which go-qa runs
-// with their importers. The full run is kept for a file whose row says @full (one that can change
+// Diff mode sees only src-go/, and there only a package's Go source, embedded files and testdata,
+// so a file a Go test reads that it does not reach (a parity reference, a table, another package's
+// file) adds the packages its routing row names (--also-packages), which go-qa runs with their
+// importers. The full run is kept for a file whose row says @full (one that can change
 // every Go result), for an outside file no row named packages for, and for an explicit file list,
 // which is no diff: go-qa's diff mode reads git, not the list.
 func runGoGate(ctx context.Context, s *session, cp *checkPlan) (checkResult, error) {

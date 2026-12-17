@@ -36,9 +36,10 @@ type plan struct {
 	suites  []pickedSuite
 	// existing and deleted are the changed files, in collection order.
 	existing, deleted []string
-	// goPackages are the src-go packages the go check runs because a file outside src-go/ that
-	// their tests read changed, goFull the changed files that ask for the whole Go gate, and
-	// goNamed the files outside src-go/ a row gave either answer for.
+	// goPackages are the src-go packages the go check runs because a file their tests read changed
+	// that go-qa's diff mode reaches none of them through (one outside src-go/, or a src-go file
+	// that is no Go source, embedded file or testdata of theirs; issue #674), goFull the changed
+	// files that ask for the whole Go gate, and goNamed the files a row gave either answer for.
 	goPackages []string
 	goFull     []string
 	goNamed    map[string]bool
@@ -47,7 +48,7 @@ type plan struct {
 	commentsOnly []string
 }
 
-// addGo records what a routing row says the go check needs for a file outside src-go/.
+// addGo records what a routing row says the go check needs for a file its Go readers read.
 func (p *plan) addGo(r rule, rel string) {
 	if r.goFull {
 		p.goFull = append(p.goFull, rel)

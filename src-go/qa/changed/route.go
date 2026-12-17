@@ -347,10 +347,13 @@ func (rl *rule) parseFlags(field string) error {
 	return nil
 }
 
-// parseGoPackages reads the go packages column (rest is what follows the flags). It is required
-// on, and allowed only on, a row that routes to the go check a file go-qa's diff mode cannot see:
-// one its matcher can find outside src-go/. The value is @full, or comma-separated package
-// directories relative to src-go, each clean and relative, a tree ending in /....
+// parseGoPackages reads the go packages column (rest is what follows the flags). It is allowed
+// only on a row that routes to the go check, and required on one whose matcher can find a file
+// outside src-go/, which go-qa's diff mode cannot see. A row matching only src-go/ files may name
+// packages too: diff mode reaches a package through such a file only when it is the package's Go
+// source or an imported package's, a file it embeds, or its own testdata (issue #674). The value
+// is @full, or comma-separated package directories relative to src-go, each clean and relative,
+// a tree ending in /....
 func (rl *rule) parseGoPackages(rest []string) error {
 	routesGo := slices.Contains(rl.checks, "go")
 	outside := routesGo && rl.m.reachesOutside("src-go/")
@@ -361,8 +364,6 @@ func (rl *rule) parseGoPackages(rest []string) error {
 		return nil
 	case !routesGo:
 		return errors.New("only a row that routes to go has a fifth column (its Go packages)")
-	case !outside:
-		return errors.New("a row matching only src-go/ files has no Go packages column: go-qa's diff mode sees them")
 	case rest[0] == goFullRun:
 		rl.goFull = true
 		return nil

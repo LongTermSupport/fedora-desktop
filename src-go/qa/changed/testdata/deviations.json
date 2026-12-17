@@ -456,17 +456,19 @@
   "file-scripts-bash-limits-allowlist": {
     "bugs": [
       "B64",
-      "B76"
+      "B76",
+      "B81"
     ],
-    "reason": "any changed file that still exists also runs the gitleaks gate whole, CI's secret scan over what a commit would carry (check gitleaks, issue #329, SPEC-qa-changed B64)"
+    "reason": "any changed file that still exists also runs the gitleaks gate whole, CI's secret scan over what a commit would carry (check gitleaks, issue #329, SPEC-qa-changed B64); a file a Go test reads runs the go check with its readers (issue #674, SPEC-qa-changed B81)"
   },
   "file-scripts-go-binary-suites-tsv": {
     "bugs": [
       "B64",
       "B74",
-      "B76"
+      "B76",
+      "B81"
     ],
-    "reason": "any changed file that still exists also runs the gitleaks gate whole, CI's secret scan over what a commit would carry (check gitleaks, issue #329, SPEC-qa-changed B64) The per-file warning says no check validates the file's content (issue 580, SPEC-qa-changed B74)."
+    "reason": "any changed file that still exists also runs the gitleaks gate whole, CI's secret scan over what a commit would carry (check gitleaks, issue #329, SPEC-qa-changed B64) The per-file warning says no check validates the file's content (issue 580, SPEC-qa-changed B74); a file a Go test reads runs the go check with its readers (issue #674, SPEC-qa-changed B81)."
   },
   "file-scripts-qa-all-bash": {
     "bugs": [
@@ -498,9 +500,10 @@
       "B66",
       "B69",
       "B71",
-      "B76"
+      "B76",
+      "B81"
     ],
-    "reason": "a changed shell file also gets the shell-directives check, the shell gate's suppression ratchet in its --directives mode (SPEC-qa-bash S20), so its check line is added to the plan and the report; a changed Python or shell file also gets the ready-wait-files check, the ready-wait gate over that file (SPEC-qa-ready-wait-rules R9), so its check line is added to the plan and the report; a changed shell or Python file also runs the hidden-bindings gate whole (project_hidden_bindings, Plan 00203); a changed shell file also runs the lxc-attach-streams gate whole (lxc-attach-file-stream, Plan 00211); a change to a file that can start a process (a shell script, a play, task or vars file, a files/ tool, a workflow, an installer, a helper, Go outside the QA module) also runs the secret-in-argv gate whole (check argv-leak, issue #220, SPEC-qa-changed B56); a change to a file that can write a secret to a terminal (a shell or Python file, a play, task or vars file, a files/ tool or template, a helper, the vault helper) also runs the secret-on-normal-screen gate whole (check secret-screen, issue #261, SPEC-qa-changed B61); a change to a file that can poll GitHub or tell someone to (a shell or Python script, a document, a workflow, a play, task or vars file, a files/ tool, a helper, Go) also runs the github-poll-too-often gate whole (check gh-poll, SPEC-qa-changed B62); any changed file that still exists also runs the gitleaks gate whole, CI's secret scan over what a commit would carry (check gitleaks, issue #329, SPEC-qa-changed B64); a changed .py, .bash or .sh file under CLAUDE/Plan/, tests/ or scripts/ also runs the two checker sweep modules (unit-tests:<module>, issue #406, SPEC-qa-changed B66); a change to a file that can write a temporary and rename it into place (a shell or Python file, a play, task or vars file, a files/ tool or template, a helper) also runs the temp-not-exclusive gate whole (check temp-exclusive, Plan 00265 R36, SPEC-qa-changed B69); a change to a file that can give a shell prompt its git (a shell script, a play or task, a files/ tree, an agent doc) also runs the host-prompt-git-unhardened gate whole (check prompt-git, SPEC-qa-changed B71)"
+    "reason": "a changed shell file also gets the shell-directives check, the shell gate's suppression ratchet in its --directives mode (SPEC-qa-bash S20), so its check line is added to the plan and the report; a changed Python or shell file also gets the ready-wait-files check, the ready-wait gate over that file (SPEC-qa-ready-wait-rules R9), so its check line is added to the plan and the report; a changed shell or Python file also runs the hidden-bindings gate whole (project_hidden_bindings, Plan 00203); a changed shell file also runs the lxc-attach-streams gate whole (lxc-attach-file-stream, Plan 00211); a change to a file that can start a process (a shell script, a play, task or vars file, a files/ tool, a workflow, an installer, a helper, Go outside the QA module) also runs the secret-in-argv gate whole (check argv-leak, issue #220, SPEC-qa-changed B56); a change to a file that can write a secret to a terminal (a shell or Python file, a play, task or vars file, a files/ tool or template, a helper, the vault helper) also runs the secret-on-normal-screen gate whole (check secret-screen, issue #261, SPEC-qa-changed B61); a change to a file that can poll GitHub or tell someone to (a shell or Python script, a document, a workflow, a play, task or vars file, a files/ tool, a helper, Go) also runs the github-poll-too-often gate whole (check gh-poll, SPEC-qa-changed B62); any changed file that still exists also runs the gitleaks gate whole, CI's secret scan over what a commit would carry (check gitleaks, issue #329, SPEC-qa-changed B64); a changed .py, .bash or .sh file under CLAUDE/Plan/, tests/ or scripts/ also runs the two checker sweep modules (unit-tests:<module>, issue #406, SPEC-qa-changed B66); a change to a file that can write a temporary and rename it into place (a shell or Python file, a play, task or vars file, a files/ tool or template, a helper) also runs the temp-not-exclusive gate whole (check temp-exclusive, Plan 00265 R36, SPEC-qa-changed B69); a change to a file that can give a shell prompt its git (a shell script, a play or task, a files/ tree, an agent doc) also runs the host-prompt-git-unhardened gate whole (check prompt-git, SPEC-qa-changed B71); a file a Go test reads runs the go check with its readers (issue #674, SPEC-qa-changed B81)"
   },
   "file-scripts-qa-bash-limits-bash": {
     "bugs": [
@@ -626,9 +629,10 @@
     "bugs": [
       "B33",
       "B64",
-      "B76"
+      "B76",
+      "B81"
     ],
-    "reason": "the bash-convention rules file runs the patterns gate instead of being skipped as an excluded tree, and is not also reported as skipped; any changed file that still exists also runs the gitleaks gate whole, CI's secret scan over what a commit would carry (check gitleaks, issue #329, SPEC-qa-changed B64)"
+    "reason": "the bash-convention rules file runs the patterns gate instead of being skipped as an excluded tree, and is not also reported as skipped; any changed file that still exists also runs the gitleaks gate whole, CI's secret scan over what a commit would carry (check gitleaks, issue #329, SPEC-qa-changed B64); a file a Go test reads runs the go check with its readers (issue #674, SPEC-qa-changed B81)"
   },
   "file-src-go-README-md": {
     "bugs": [
