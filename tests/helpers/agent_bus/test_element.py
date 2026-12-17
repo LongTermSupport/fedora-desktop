@@ -179,7 +179,7 @@ class TestParseProfiles(unittest.TestCase):
                 lightning_tripwire={"trip": "2560M", "max": "5G"})
 
     def test_a_bare_lightning_team_reads_the_shared_diagnostics_default(self) -> None:
-        # Issue 604: absent lightning_diagnostics is team-defaults.json's value (true) for a
+        # Issue 604: absent lightning_diagnostics is lightning-team-defaults.json's value (true) for a
         # Lightning team, as the Go validator and the plays read it, so a tripwire is accepted.
         self.assertIs(element.default_diagnostics(), True)
         profile(client="lightning", lightning_tripwire={"trip": "3G", "max": "4G"})

@@ -14,7 +14,7 @@ reads them, through the existing readers rather than a new YAML parser:
 
 The resolution is the play's: a team's client:, else agent_bus_matrix_client, else element; a
 team agent_bus_teams declares absent is left out; a Lightning team gets the defaults of
-src-go/internal/lightning/team-defaults.json (diagnostics on, and then the tripwire), the one home
+vars/lightning-team-defaults.json (diagnostics on, and then the tripwire), the one home
 the play reads them from too. test_acceptance_lightning.py PlayParityTest templates the play's own
 Jinja with the real ansible and holds every resolved entry equal to the play's. A lightning team is an https team when its
 entry gives a ca_file (its base_url is then the url) or its approved.json under the approved
@@ -122,7 +122,7 @@ DIAGNOSTIC_LOG = go_text(_GO, "diagnosticLogName")
 # A Lightning team's defaults, which both plays merge into its entry: their one home.
 DIAGNOSTICS_KEY = "lightning_diagnostics"
 TRIPWIRE_KEY = "lightning_tripwire"
-TEAM_DEFAULTS_JSON = "src-go/internal/lightning/team-defaults.json"
+TEAM_DEFAULTS_JSON = "vars/lightning-team-defaults.json"
 TEAM_DEFAULTS = json.loads((REPO_ROOT / TEAM_DEFAULTS_JSON).read_text(encoding="utf-8"))
 if set(TEAM_DEFAULTS) != {DIAGNOSTICS_KEY, TRIPWIRE_KEY} or not isinstance(TEAM_DEFAULTS[DIAGNOSTICS_KEY], bool):
     raise ValueError(f"{TEAM_DEFAULTS_JSON} must hold exactly a boolean {DIAGNOSTICS_KEY} and a {TRIPWIRE_KEY}")
@@ -243,7 +243,7 @@ def launcher(home: pathlib.Path, team: str, client: str) -> pathlib.Path:
 
 def exec_line(home: pathlib.Path, team: str, *, diagnostics: bool) -> str:
     """lightning.go execLine, without its newline; with diagnostics, L16's traces and log file.
-    The shared table src-go/internal/lightning/testdata/exec-lines.json holds it to the Go."""
+    test_acceptance_lightning.py holds it to the Go through the lightning package's shared table."""
     root = app_root(home)
     words = ["Exec=flatpak", "run", "--command=env", LIGHTNING.app_id]
     words += [f"XDG_{name.upper()}_HOME={root / TEAMS_DIR / team / name}" for name in INSTANCE_DIRS]
