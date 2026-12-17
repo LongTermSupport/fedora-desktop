@@ -540,11 +540,15 @@ mgit commit -q --no-edit
 printf 'hello again\n' >>"${HOOK_REPO}/note.txt"
 mgit add note.txt
 
+# assert_commit_msg_verdict <pass|refuse> <message> [the reason a refusal must give]
 assert_commit_msg_verdict() {
-    local want="$1" text="$2" rc=0
+    local want="$1" text="$2" reason="${3:-}" rc=0 gave=1
     printf '%s\n' "${text}" >"${HOOK_REPO}/msg-probe.txt"
     (cd "${HOOK_REPO}" && bash scripts/git-hooks/commit-msg msg-probe.txt) >"${TMPROOT}/hook.out" 2>&1 || rc=$?
-    if { [[ "${want}" == pass && "${rc}" -eq 0 ]] || [[ "${want}" == refuse && "${rc}" -ne 0 ]]; }; then
+    if [[ -n "${reason}" ]] && ! grep -qF -- "${reason}" "${TMPROOT}/hook.out"; then
+        gave=0
+    fi
+    if { [[ "${want}" == pass && "${rc}" -eq 0 ]] || [[ "${want}" == refuse && "${rc}" -ne 0 && "${gave}" -eq 1 ]]; }; then
         printf 'PASS: commit-msg gives the %s verdict on %s\n' "${want}" "${text}"
         PASSED=$((PASSED + 1))
     else
@@ -554,6 +558,37 @@ assert_commit_msg_verdict() {
 }
 assert_commit_msg_verdict pass "a clean message about nothing private"
 assert_commit_msg_verdict refuse "a message that names zebrafinch"
+
+# ── username-in-filename-false-positive (fedora-desktop#662) ──────────────────────────────
+#
+# The username-in-filename check refuses two words joined by an underscore, then .token, .key or
+# .json. A name a tool fixes (cargo's .rustc_info.json) or the name of a file this public
+# repository tracks holds no username, so naming it leaks nothing; a name of the same shape that
+# is neither is refused, for that reason. The person-shaped name is built here, so this file
+# does not hold it. The tracked names are swept only when this suite runs (a full QA run, or a
+# change it names); a message naming a new one is still refused at its own commit.
+person_name="kestrel"
+person_name+="_moorhen"
+username_reason="Specific username in filename"
+assert_commit_msg_verdict pass "the last build time is read from .rustc_info.json"
+assert_commit_msg_verdict pass "the source commit is read from .cargo_vcs_info.json"
+assert_commit_msg_verdict refuse "the key is ${person_name}.token" "${username_reason}"
+assert_commit_msg_verdict refuse "the login is in ${person_name}.json" "${username_reason}"
+assert_commit_msg_verdict refuse "a longer name, myrustc_info.json" "${username_reason}"
+assert_commit_msg_verdict refuse "a name in front, ${person_name}_rustc_info.json" "${username_reason}"
+assert_commit_msg_verdict refuse "a name in front, ${person_name}_cargo_vcs_info.json" "${username_reason}"
+assert_commit_msg_verdict refuse "a name in front, ${person_name}_matrix_clients.json" "${username_reason}"
+git -C "${REPO_ROOT}" ls-files >"${TMPROOT}/tracked.txt"
+awk -F/ 'match($NF, /([a-z0-9]+_)*[a-z]{3,}_[a-z]{3,}\.(token|key|json)/) { print substr($NF, RSTART, RLENGTH) }' \
+    "${TMPROOT}/tracked.txt" | sort -u >"${TMPROOT}/tracked-names.txt"
+if [[ -s "${TMPROOT}/tracked-names.txt" ]]; then
+    while IFS= read -r tracked_name; do
+        assert_commit_msg_verdict pass "the tracked file ${tracked_name} is named"
+    done <"${TMPROOT}/tracked-names.txt"
+else
+    printf 'FAIL: no tracked file name of the username-in-filename shape was found: either the sweep has stopped reading, or the last such file was renamed and this guard should go\n'
+    FAILED=$((FAILED + 1))
+fi
 printf '\nhook_scan_text_for_private() { echo "secret-scan: forced failure" >&2; return 1; }\n' \
     >>"${HOOK_REPO}/scripts/git-hooks/lib/secret-scan.bash"
 assert_hook_refuses_failed_scan() {
