@@ -3167,7 +3167,8 @@ each with `r.rc` piped through `int`, `bool` or `default(n)`; `r is failed`/`fai
 `failed_when: false` or `ignore_errors: true`, in the same file or, for a register the file
 never sets, in any file the scan reads. Live state: a command or shell that stops, kills,
 restarts, removes, prunes or resets anything of a container engine (podman, docker, nerdctl,
-their compose; containers, pods, volumes, images, networks, machines, secrets; `system migrate`/`reset`/`prune`); signals a process (`pkill`, `killall`, `kill`, not `kill -0`); stops,
+their compose; containers, pods, volumes, images, networks, machines, secrets; `system migrate`/`reset`/`prune`); signals a process (`pkill`, `killall`, `kill`, not `kill -0` or `-s 0`, which only ask, nor
+`kill -l`/`-L`, which list); stops,
 kills, restarts, disables, masks or isolates a unit with `systemctl`, or reboots or powers off
 through it; destroys, undefines, shuts down or resets a libvirt domain (`virsh`); stops,
 deletes or restarts an LXC container (`lxc`, `incus`, `lxc-stop`, `lxc-destroy`); removes or
@@ -3192,7 +3193,8 @@ command word is taken by its base name, after assignments, shell
 keywords and runners (`sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`, `flock`, `stdbuf`,
 `setsid`, `nohup`, `exec`, `command`, `builtin`, `time`, `taskset`, `chrt`, `nsenter`,
 `systemd-run`, `pkexec`, `runuser`, `flatpak-spawn`) with their options, grouped short flags
-included (`runuser` without `-u` takes `su`'s arguments and is judged as `su`); the command
+included and read as getopt reads them (`sudo -uroot`; an `nsenter` namespace option's file is
+attached, `-n/proc/1/ns/net`) (`runuser` without `-u` takes `su`'s arguments and is judged as `su`); the command
 `xargs` or `find -exec` runs is judged as a simple command; a script handed
 to a shell's `-c`, `su -c`, `flock -c`, `trap`, `eval`, `ssh` or `watch` is judged as a script, and so is the heredoc or here-string a shell or `ssh` reads on stdin. A shell reading its
 script from a pipe or anything else the rule cannot see (`curl … | bash`) is live, and so is a

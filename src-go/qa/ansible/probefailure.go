@@ -43,8 +43,8 @@ const ruleProbeFailurePermits = "probe-failure-permits"
 var stopsLiveCommand = regexp.MustCompile(
 	`^(?:(?:podman|docker|nerdctl)(?:\s+compose)?|(?:podman|docker)-compose)\s+(?:system\s+(?:migrate|reset|prune)|` +
 		`(?:(?:container|pod|volume|image|network|machine|secret)\s+)?(?:stop|kill|restart|rm|rmi|prune|down|reset))\b|` +
-		`^(?:pkill|killall)\b|^kill\s+(?:-s\s+\S+\s+|-[1-9A-Za-z]\S*\s+)*(?:--\s+-?)?[0-9$%"'{]|` +
-		`^kill\s+(?:-s\s+\S+|-[1-9A-Za-z]\S*)\s+(?:--\s+)?-[0-9$%"'{]|` +
+		`^(?:pkill|killall)\b|^kill\s+(?:-s\s*[1-9A-Za-z$"'{]\S*\s+|-[1-9A-KM-Za-km-rt-z]\S*\s+)*(?:--\s+-?)?[0-9$%"'{]|` +
+		`^kill\s+(?:-s\s*[1-9A-Za-z$"'{]\S*|-[1-9A-KM-Za-km-rt-z]\S*)\s+(?:--\s+)?-[0-9$%"'{]|` +
 		`^systemctl\s+(?:-\S+\s+)*(?:stop|kill|restart|try-restart|reload-or-restart|disable|mask|isolate|` +
 		`reboot|poweroff|halt|kexec)\b|` +
 		`^virsh\s+(?:destroy|undefine|shutdown|reboot|reset)\b|^(?:lxc|incus)\s+(?:stop|delete|restart)\b|` +
@@ -283,10 +283,12 @@ var shellKeywords = map[string]bool{
 }
 
 // runner is a command that runs the command after it: its options that take the next word as a
-// value, and how many words it takes before the command.
+// value, its short options whose value is optional and only ever attached, and how many words
+// it takes before the command.
 type runner struct {
-	valueOptions map[string]bool
-	positionals  int
+	valueOptions    map[string]bool
+	attachedOptions map[string]bool
+	positionals     int
 }
 
 // runners is each command that hands on to the command after it.
@@ -307,13 +309,20 @@ var runners = map[string]runner{
 	"time":    {},
 	"taskset": {positionals: 1},
 	"chrt":    {positionals: 1},
-	"nsenter": {valueOptions: setOf("-t", "--target", "-S", "--setuid", "-G", "--setgid")},
+	"nsenter": {valueOptions: nsenterValueOptions, attachedOptions: nsenterNamespaceOptions},
 	"systemd-run": {valueOptions: setOf("-u", "--unit", "-p", "--property", "-E", "--setenv", "-M", "--machine",
 		"--uid", "--gid", "--slice", "--description", "-H", "--host", "--working-directory")},
 	"pkexec":        {valueOptions: setOf("--user")},
 	"runuser":       {valueOptions: setOf("-u", "--user", "-g", "--group", "-G", "--supp-group")},
 	"flatpak-spawn": {valueOptions: setOf("--directory", "--env", "--forward-fd")},
 }
+
+// nsenterValueOptions is each nsenter option whose value is the next word.
+var nsenterValueOptions = setOf("-t", "--target", "-S", "--setuid", "-G", "--setgid")
+
+// nsenterNamespaceOptions is each nsenter namespace option, whose file is optional and only
+// ever attached to its letter (-n/proc/1/ns/net).
+var nsenterNamespaceOptions = setOf("-m", "-u", "-i", "-n", "-p", "-U", "-C", "-T", "-r", "-w")
 
 // assignment is a word that assigns a shell variable before a command.
 var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
@@ -347,6 +356,8 @@ func (r runner) skip(words []string) []string {
 // takesValue is whether an option word takes the next word as its value: a value option, or a
 // group of short flags (-nu) read as getopt reads it, where the first letter that takes a value
 // takes the rest of the word (-uroot, -Hhost) and the next word only when it is the last letter.
+// A letter whose value is optional and only attached (nsenter -n/path) takes the rest of the
+// word and never the next word.
 func (r runner) takesValue(option string) bool {
 	if r.valueOptions[option] {
 		return true
@@ -355,7 +366,11 @@ func (r runner) takesValue(option string) bool {
 		return false
 	}
 	for i := 1; i < len(option); i++ {
-		if r.valueOptions["-"+option[i:i+1]] {
+		letter := "-" + option[i:i+1]
+		if r.attachedOptions[letter] {
+			return false
+		}
+		if r.valueOptions[letter] {
 			return i == len(option)-1
 		}
 	}
