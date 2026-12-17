@@ -3167,11 +3167,12 @@ each with `r.rc` piped through `int`, `bool` or `default(n)`; `r is failed`/`fai
 `failed_when: false` or `ignore_errors: true`, in the same file or, for a register the file
 never sets, in any file the scan reads. Live state: a command or shell that stops, kills,
 restarts, removes, prunes or resets anything of a container engine (podman, docker, nerdctl,
-their compose; containers, pods, volumes, images, networks, machines, secrets; `system migrate`/`reset`/`prune`); signals a process (`pkill`, `killall`, `kill`, not `kill -0`); stops,
+their compose; containers, pods, volumes, images, networks, machines, secrets; `system migrate`/`reset`/`prune`); signals a process (`pkill`, `killall`, `kill`, not `kill -0` or `-s 0`, which only ask, nor
+`kill -l`/`-L`, which list); stops,
 kills, restarts, disables, masks or isolates a unit with `systemctl`, or reboots or powers off
 through it; destroys, undefines, shuts down or resets a libvirt domain (`virsh`); stops,
-deletes or restarts an LXC container (`lxc`, `lxc-stop`, `lxc-destroy`); removes or stops a
-distrobox or toolbox container; or has, as the command word of any simple command of its
+deletes or restarts an LXC container (`lxc`, `incus`, `lxc-stop`, `lxc-destroy`); removes or
+stops a distrobox or toolbox container (`distrobox-stop`, `distrobox-rm` too); or has, as the command word of any simple command of its
 script, `reboot`, `shutdown`, `poweroff` or `halt`, or an `rm`, a `find -delete`/`-exec rm` or
 an `xargs rm` of a path that is not the play's own temporary file (under `/tmp/` or `/var/tmp/`,
 or a variable or Jinja expression named `tmp…`, with no `..` segment, no brace list or range, and no
@@ -3180,11 +3181,20 @@ is parsed as bash (`mvdan.cc/sh`), each Jinja expression made a word and each st
 tag a space first; an `argv` list is judged as given, with no shell. Every simple command counts,
 wherever it sits (a list, pipeline, block, loop, condition or substitution), and the tool verbs
 above are matched on each simple command from its command word on, so a verb in a comment or a
-quoted argument is not one; the command word is taken by its base name, after assignments, shell
+quoted argument is not one; a tool's own options before its verb are dropped first (#668: the
+options of podman, docker, nerdctl and their compose, `podman-compose`, `docker-compose`,
+`systemctl`, `virsh`, `lxc`, `incus` and `toolbox`, each value-taking option with its value, so
+`podman --remote stop`, `docker -H host stop`, `docker compose -f file down` and
+`virsh -c uri destroy` are live; an option the rule does not know to take a value is read as a
+flag; a short option's value may be attached, `-Hhost`, read as getopt reads a group), and
+`kill`'s end-of-options marker is allowed before its operand (`kill -- pid`), as is a process
+group's negative pid after it or after a signal (`kill -- -pgid`, `kill -TERM -pgid`); the
+command word is taken by its base name, after assignments, shell
 keywords and runners (`sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`, `flock`, `stdbuf`,
 `setsid`, `nohup`, `exec`, `command`, `builtin`, `time`, `taskset`, `chrt`, `nsenter`,
 `systemd-run`, `pkexec`, `runuser`, `flatpak-spawn`) with their options, grouped short flags
-included (`runuser` without `-u` takes `su`'s arguments and is judged as `su`); the command
+included and read as getopt reads them (`sudo -uroot`; an `nsenter` namespace option's file is
+attached, `-n/proc/1/ns/net`) (`runuser` without `-u` takes `su`'s arguments and is judged as `su`); the command
 `xargs` or `find -exec` runs is judged as a simple command; a script handed
 to a shell's `-c`, `su -c`, `flock -c`, `trap`, `eval`, `ssh` or `watch` is judged as a script, and so is the heredoc or here-string a shell or `ssh` reads on stdin. A shell reading its
 script from a pipe or anything else the rule cannot see (`curl … | bash`) is live, and so is a
@@ -3196,8 +3206,8 @@ cannot parse is judged live (none of the 202 scripts given as text in `playbooks
 handlers included, at the rule's introduction). Another interpreter reading stdin
 (`curl … | python3 -`), a script file the rule does not read (`bash script.sh`), a substitution
 handed to `eval`, `su -c`, `ssh`, `trap` or `watch` or embedded in a longer `-c` script (judging
-these would also flag `eval "$(ssh-agent -s)"`), a tool's global options before its verb (#668),
-and an `argv:` given as one Jinja expression (#669) are not yet judged. Handlers are judged as tasks are. A module task: a unit stopped, restarted or masked
+these would also flag `eval "$(ssh-agent -s)"`), a command word given as a Jinja expression
+(`{{ engine }} stop web`), and an `argv:` given as one Jinja expression (#669) are not yet judged. Handlers are judged as tasks are. A module task: a unit stopped, restarted or masked
 (`systemd`, `systemd_service`, `service`); a container, pod, volume, image, network, kube play,
 compose project or LXC container made absent, stopped, restarted (or killed, or frozen); a
 libvirt domain destroyed, shut down or paused (`virt`); a `file` path made absent; any

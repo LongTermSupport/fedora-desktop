@@ -39,14 +39,16 @@ const ruleProbeFailurePermits = "probe-failure-permits"
 // systemctl verb that stops, masks or reboots, flags allowed before it; a libvirt domain or LXC
 // container stopped or deleted; a distrobox or toolbox container removed or stopped. It is
 // anchored at the command word, so the verb in an argument (echo "podman stop x") is not one.
+// It is matched on verbWords, so a tool's options before its verb are already gone.
 var stopsLiveCommand = regexp.MustCompile(
 	`^(?:(?:podman|docker|nerdctl)(?:\s+compose)?|(?:podman|docker)-compose)\s+(?:system\s+(?:migrate|reset|prune)|` +
 		`(?:(?:container|pod|volume|image|network|machine|secret)\s+)?(?:stop|kill|restart|rm|rmi|prune|down|reset))\b|` +
-		`^(?:pkill|killall)\b|^kill\s+(?:-s\s+\S+\s+|-[1-9A-Za-z]\S*\s+)*[0-9$%"'{]|` +
+		`^(?:pkill|killall)\b|^kill\s+(?:-s\s*[1-9A-Za-z$"'{]\S*\s+|-[1-9A-KM-Za-km-rt-z]\S*\s+)*(?:--\s+-?)?[0-9$%"'{]|` +
+		`^kill\s+(?:-s\s*[1-9A-Za-z$"'{]\S*|-[1-9A-KM-Za-km-rt-z]\S*)\s+(?:--\s+)?-[0-9$%"'{]|` +
 		`^systemctl\s+(?:-\S+\s+)*(?:stop|kill|restart|try-restart|reload-or-restart|disable|mask|isolate|` +
 		`reboot|poweroff|halt|kexec)\b|` +
-		`^virsh\s+(?:destroy|undefine|shutdown|reboot|reset)\b|^lxc\s+(?:stop|delete|restart)\b|` +
-		`^lxc-(?:stop|destroy)\b|^(?:distrobox|toolbox)\s+(?:-\S+\s+)*(?:rm|stop|kill)\b`)
+		`^virsh\s+(?:destroy|undefine|shutdown|reboot|reset)\b|^(?:lxc|incus)\s+(?:stop|delete|restart)\b|` +
+		`^lxc-(?:stop|destroy)\b|^(?:distrobox|toolbox)\s+(?:-\S+\s+)*(?:rm|stop|kill)\b|^distrobox-(?:stop|rm)\b`)
 
 // stopsLiveScript is whether a command or shell task's text stops, removes or resets live
 // state: a simple command anywhere in the script parsed as bash (in a list, pipeline, block,
@@ -145,7 +147,7 @@ func statementStopsLive(stmt *syntax.Stmt) bool {
 	if len(cmd) == 0 {
 		return false
 	}
-	if stopsLiveCommand.MatchString(strings.Join(cmd, " ")) || simpleCommandStopsLive(cmd) {
+	if commandStopsLive(cmd) {
 		return true
 	}
 	return stdinScriptStopsLive(stmt, cmd)
@@ -281,10 +283,12 @@ var shellKeywords = map[string]bool{
 }
 
 // runner is a command that runs the command after it: its options that take the next word as a
-// value, and how many words it takes before the command.
+// value, its short options whose value is optional and only ever attached, and how many words
+// it takes before the command.
 type runner struct {
-	valueOptions map[string]bool
-	positionals  int
+	valueOptions    map[string]bool
+	attachedOptions map[string]bool
+	positionals     int
 }
 
 // runners is each command that hands on to the command after it.
@@ -305,13 +309,20 @@ var runners = map[string]runner{
 	"time":    {},
 	"taskset": {positionals: 1},
 	"chrt":    {positionals: 1},
-	"nsenter": {valueOptions: setOf("-t", "--target", "-S", "--setuid", "-G", "--setgid")},
+	"nsenter": {valueOptions: nsenterValueOptions, attachedOptions: nsenterNamespaceOptions},
 	"systemd-run": {valueOptions: setOf("-u", "--unit", "-p", "--property", "-E", "--setenv", "-M", "--machine",
 		"--uid", "--gid", "--slice", "--description", "-H", "--host", "--working-directory")},
 	"pkexec":        {valueOptions: setOf("--user")},
 	"runuser":       {valueOptions: setOf("-u", "--user", "-g", "--group", "-G", "--supp-group")},
 	"flatpak-spawn": {valueOptions: setOf("--directory", "--env", "--forward-fd")},
 }
+
+// nsenterValueOptions is each nsenter option whose value is the next word.
+var nsenterValueOptions = setOf("-t", "--target", "-S", "--setuid", "-G", "--setgid")
+
+// nsenterNamespaceOptions is each nsenter namespace option, whose file is optional and only
+// ever attached to its letter (-n/proc/1/ns/net).
+var nsenterNamespaceOptions = setOf("-m", "-u", "-i", "-n", "-p", "-U", "-C", "-T", "-r", "-w")
 
 // assignment is a word that assigns a shell variable before a command.
 var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
@@ -343,13 +354,27 @@ func (r runner) skip(words []string) []string {
 }
 
 // takesValue is whether an option word takes the next word as its value: a value option, or a
-// group of short flags (-nu) whose last letter is one.
+// group of short flags (-nu) read as getopt reads it, where the first letter that takes a value
+// takes the rest of the word (-uroot, -Hhost) and the next word only when it is the last letter.
+// A letter whose value is optional and only attached (nsenter -n/path) takes the rest of the
+// word and never the next word.
 func (r runner) takesValue(option string) bool {
 	if r.valueOptions[option] {
 		return true
 	}
-	short := !strings.HasPrefix(option, "--") && len(option) > 2
-	return short && r.valueOptions["-"+option[len(option)-1:]]
+	if strings.HasPrefix(option, "--") || len(option) <= 2 {
+		return false
+	}
+	for i := 1; i < len(option); i++ {
+		letter := "-" + option[i:i+1]
+		if r.attachedOptions[letter] {
+			return false
+		}
+		if r.valueOptions[letter] {
+			return i == len(option)-1
+		}
+	}
+	return false
 }
 
 // commandWords is a simple command's words from its command word on, the command word by its
@@ -452,7 +477,63 @@ var xargsValueOptions = map[string]bool{"-n": true, "-I": true, "-P": true, "-d"
 // commandStopsLive is whether one simple command, from its command word on, stops live state: a
 // tool verb stopsLiveCommand names, or what simpleCommandStopsLive judges.
 func commandStopsLive(cmd []string) bool {
-	return stopsLiveCommand.MatchString(strings.Join(cmd, " ")) || simpleCommandStopsLive(cmd)
+	return stopsLiveCommand.MatchString(strings.Join(verbWords(cmd), " ")) || simpleCommandStopsLive(cmd)
+}
+
+// toolOptions is each tool whose own options can stand between it and the verb
+// stopsLiveCommand names, with those of them that take the next word as a value. Any other
+// option is read as a flag: an unlisted option that takes a value leaves its value where the
+// verb would be, and the verb is missed.
+var toolOptions = map[string]runner{
+	"podman": {valueOptions: setOf("-c", "--connection", "--url", "--identity", "--log-level", "--module",
+		"--db-backend", "--config",
+		"--root", "--runroot", "--imagestore", "--storage-driver", "--storage-opt", "--runtime",
+		"--runtime-flag", "--conmon", "--cgroup-manager", "--events-backend", "--hooks-dir", "--tmpdir",
+		"--network-cmd-path", "--network-config-dir", "--volumepath", "--cdi-spec-dir", "--ssh", "--out")},
+	"docker": {valueOptions: setOf("-c", "--context", "-H", "--host", "-l", "--log-level", "--config",
+		"--tlscacert", "--tlscert", "--tlskey")},
+	"nerdctl": {valueOptions: setOf("-n", "--namespace", "-a", "-H", "--address", "--host", "--snapshotter",
+		"--storage-driver", "--cni-path", "--cni-netconfpath", "--data-root", "--cgroup-manager",
+		"--hosts-dir", "--host-gateway-ip", "--bridge-ip")},
+	"podman-compose": {valueOptions: composeValueOptions},
+	"docker-compose": {valueOptions: composeValueOptions},
+	"systemctl": {valueOptions: setOf("-t", "--type", "--state", "-p", "--property", "-P", "--what",
+		"-s", "--signal", "--kill-whom", "--kill-value", "-H", "--host", "-M", "--machine", "--root",
+		"--image", "--image-policy", "-n", "--lines", "-o", "--output", "--job-mode", "--preset-mode",
+		"--boot-loader-entry", "--timestamp", "--check-inhibitors", "--reboot-argument", "--message",
+		"--when", "--drop-in")},
+	"virsh": {valueOptions: setOf("-c", "--connect", "-d", "--debug", "-e", "--escape", "-k",
+		"--keepalive-interval", "-K", "--keepalive-count", "-l", "--log")},
+	"lxc":     {valueOptions: setOf("--project")},
+	"incus":   {valueOptions: setOf("--project")},
+	"toolbox": {valueOptions: setOf("--log-level")},
+}
+
+// composeValueOptions is each compose option, before its verb, whose value is the next word.
+var composeValueOptions = setOf("-f", "--file", "-p", "--project-name", "--env-file", "--profile",
+	"--project-directory", "--ansi", "--parallel", "--progress", "--podman-path", "--podman-args",
+	"--pod-args", "--in-pod", "--podman-pull-args", "--podman-push-args", "--podman-build-args",
+	"--podman-inspect-args", "--podman-run-args", "--podman-start-args", "--podman-stop-args",
+	"--podman-rm-args", "--podman-volume-args")
+
+// composeEngines is each container engine whose compose verb takes the compose options.
+var composeEngines = map[string]bool{"podman": true, "docker": true, "nerdctl": true}
+
+// verbWords is a simple command's words with the tool's own options before its verb dropped
+// (and compose's, after an engine's compose), so the verb stands straight after the tool.
+func verbWords(cmd []string) []string {
+	if len(cmd) == 0 {
+		return cmd
+	}
+	r, ok := toolOptions[cmd[0]]
+	if !ok {
+		return cmd
+	}
+	rest := r.skip(cmd[1:])
+	if composeEngines[cmd[0]] && len(rest) > 0 && rest[0] == "compose" {
+		rest = append([]string{"compose"}, runner{valueOptions: composeValueOptions}.skip(rest[1:])...)
+	}
+	return append([]string{cmd[0]}, rest...)
 }
 
 // simpleCommandStopsLive is whether one simple command, from its command word on, halts the
@@ -852,8 +933,7 @@ func stopsLive(t uxTask) bool {
 	}
 	if t.module == modCommand || t.module == modShell {
 		if words := argvWords(t); words != nil {
-			cmd := commandWords(words)
-			return stopsLiveCommand.MatchString(strings.Join(cmd, " ")) || simpleCommandStopsLive(cmd)
+			return commandStopsLive(commandWords(words))
 		}
 		text := commandText(t.moduleValue())
 		if text == "" {
