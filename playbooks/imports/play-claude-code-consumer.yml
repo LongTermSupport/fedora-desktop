@@ -55,8 +55,9 @@
         state: directory
         mode: "0755"
 
-    # ccc is ccy's command: it is installed from the pinned release (tasks/ccy-release-command.yml),
-    # which holds it to the image version of that release; nothing is built here.
+    # ccc is ccy's command: it is installed from the pinned release (tasks/ccy-release-command.yml);
+    # nothing is built here. The release's ccc does not carry the required image version (ccy's
+    # release workflow links no RequiredVersion), so it must be fixed in ccy before ccc is turned on.
     - name: Install the ccc Command From the Pinned ccy Release
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
       vars:

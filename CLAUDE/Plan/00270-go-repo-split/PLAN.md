@@ -268,7 +268,7 @@ Task detail, status notes and the repository-boundary decision are in
     (`ccy_version`, `ccy_source_commit`, `ccy_image_go`); the launcher, libs, cc files and the
     image's build context come from it, and the image builds from the release's commit.
     `tasks/ccy-version.yml` is gone. Still built here: `chat-client-info` (not in the release),
-    `container-images` (`play-podman.yml` builds it too) and `ccc`. `ssh_agent_filter.py` comes
+    `container-images` (`play-podman.yml` builds it too). `ccc` is installed from the release since v0.1.45 (its tree is deleted). `ssh_agent_filter.py` comes
     from the release's `lib/` (its `__pycache__` is not installed). The play lays the bash
     launcher (`claude-yolo.bash`) down before the image build, so a failed build cannot leave the
     old launcher under the new front, removes any deployed `lib/` file the pinned release does not
@@ -352,10 +352,10 @@ Task detail, status notes and the repository-boundary decision are in
       halves are unchanged.
     - Checks: the report's Checks section has the `qa-changed` results, each environment-only
       failure named with its reason; the full gate is judged by CI on the landing merge.
-    - Open (owner): the four frozen trees `checkoutpin`, `matrixclients`, `pingbus/statusline`
-      and `playlock` stay. `matrixclients` and `playlock` are released public packages of ccy
+    - Open (owner): the frozen trees `matrixclients`, `pingbus/statusline`
+      and `playlock` stay (`checkoutpin` went with `ccc`, v0.1.45). `matrixclients` and `playlock` are released public packages of ccy
       v0.1.30, but every importer a move must edit (`lightning`, `statusline`,
-      `containerimages`) is itself frozen; `checkoutpin` and `statusline` have no release
+      `containerimages`) is itself frozen; `statusline` has no release
       (`internal/` in ccy). Their dead symbols keep go-qa red (deadcode: five; golangci: `darkBackgrounds`). Statusline's test files that
       read `internal/teams` are deleted whole.
     - Plans 00194, 00161 (slice M2) and 00203: their host legs that read ccy-teams' session
@@ -369,7 +369,7 @@ Task detail, status notes and the repository-boundary decision are in
     then build the Lightning test image (lightning-lts#48). Considered and dropped: a per-seat
     override directory read by cc-run, made unnecessary by that answer.
   - [ ] ⏳ After T: units D, E, F, G and V1; L and H once ccy ships `ccc` and `container-images`
-    (P1, P2); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
+    (P1 done with ccy v0.1.45: `ccc` installed from the release, `cmd/ccc`, `internal/ccc`, `checkoutpin` and `compactwindow` deleted; the analyzers for those packages (`checkoutpin`, `compactwindow`, `pinrecord`, `checkoutpath`) and `ccc`'s `secretscrollback` rows go in their own change with their `GoProjectRules.md` entries; P2 open); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
     ccy module.
   - [ ] ⏳ Unit Q, this repository's QA plumbing (`qa/internal/{proc,emit,rootargs,rootpath,cmdmain,cmdmaintest}`
     and `qa/discovery`): its single home is `lts-agentic-go-kit`. It stays frozen until go-kit
