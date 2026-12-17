@@ -479,6 +479,20 @@ made for the test, and a flatpak stub that plays the repository by its object an
   rounded floor and the work dir alone short). The 136 GB of verify build trees that
   filled that disk are lts-verify's, not this script's: it keeps one build dir and three installs.
 
+- [x] ✅ **Task 3.21**: Issue #665. The one build dir and record serve every ref and variant, so a
+  run of another commit stops while they hold a finished build its branch never installed (not
+  the deploy now, not in its ledger, so a rollback or a remove does not trip it), naming it and how
+  to install it, unless `--replace-build` is given. A run lock in `XDG_RUNTIME_DIR` (the user's,
+  as the drop-in is, so it holds across checkouts) keeps a second run out of the build legs, and
+  under it a build drop-in an earlier run left (one ended by SIGKILL or a power cut, which runs no
+  cleanup) is removed first. `--check` reports the cached build and what a run of it, or of
+  another commit, does. Tests first (`test_build_only.py`: three red rounds, the second and third
+  from the reviews; green with the plan's 117).
+
+  - Review cap (coordinator, 2026-12-17): the third review is the last round. Only nits: land.
+    New should-fix points outside the lock and drop-in core: land, and file them as a follow-up
+    issue. In that core: stop and take them to the coordinator.
+
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the
   kept builds; `rollback.bash` then lists them on the host.
 

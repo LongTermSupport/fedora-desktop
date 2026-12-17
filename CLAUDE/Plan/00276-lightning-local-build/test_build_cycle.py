@@ -164,6 +164,8 @@ class BuildCycleTest(unittest.TestCase):
         tcl.chmod(0o755)
         self.home = self.tmp / "home"
         (self.home / f".var/app/{APP_ID}/data").mkdir(parents=True)
+        self.runtime = self.tmp / "runtime"
+        self.runtime.mkdir()
         self.work = self.repo / "untracked/lightning-local-build"
         self.flatpak_repo = self.work / "repo"
         self.ledger = self.work / "installed-builds.tsv"
@@ -271,6 +273,8 @@ class BuildCycleTest(unittest.TestCase):
             **self.git_env,
             "PATH": f"{self.bin}:{os.environ['PATH']}",
             "XDG_DATA_HOME": str(self.home / ".local/share"),
+            # The build legs take the user's run lock there (llb_lock_run).
+            "XDG_RUNTIME_DIR": str(self.runtime),
             "FAKE_REPO": str(self.repo),
             "RUN_LOG": str(self.tmp / f"run/{time.monotonic_ns()}.log"),
             "STUB_EVENTS": str(self.events),

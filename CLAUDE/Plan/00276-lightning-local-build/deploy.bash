@@ -57,10 +57,16 @@
 # build's own memory drop-in, placed for the build and removed after it, is the one thing it
 # sets on the app's scopes). The owner's rule: a build runs while the owner is away, an install
 # may wait for a go. A run without the flag, later, finds that build finished and builds
-# nothing: it goes on to the export and the install.
+# nothing: it goes on to the export and the install. The cache holds one build: a run of another
+# commit (or variant) stops while it holds a finished build its branch never installed (neither
+# the deploy now nor a kept build), keeping it, unless --replace-build is given (issue #665). A
+# second run, from this checkout or another, stops while one is in the build legs (a lock in
+# XDG_RUNTIME_DIR, beside the drop-in's own tree), and a build memory
+# drop-in an earlier run left, one that ended with no cleanup, is removed first.
 #
 # Usage: ./CLAUDE/Plan/00276-lightning-local-build/deploy.bash
-#            [--variant lts|upstream] [--ref REF] [--build-only] [--check] [-y|--yes] [-h|--help]
+#            [--variant lts|upstream] [--ref REF] [--build-only] [--replace-build] [--check]
+#            [-y|--yes] [-h|--help]
 # Idempotent: yes. A re-run reuses the cached build; with the commit installed it copies and
 # installs nothing (and tags it, if an earlier run could not). Each install takes a data copy
 # first.
@@ -80,10 +86,13 @@ done
 source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
 
-PLAN_USAGE="usage: deploy.bash [--variant lts|upstream] [--ref REF] [--build-only] [--check] [-y|--yes] [-h|--help]
+PLAN_USAGE="usage: deploy.bash [--variant lts|upstream] [--ref REF] [--build-only] [--replace-build] [--check] [-y|--yes] [-h|--help]
   --build-only  build the Flatpak into the build cache and stop, passing: nothing is installed,
                 exported, closed, copied or tagged, and the installed app and every running
                 Lightning are untouched. A later run without it builds nothing and installs
+  --replace-build
+                build even when the cache holds a finished build of another commit (or
+                variant) never installed; without it such a run stops and keeps that build
   --variant V   lts (the default): our fork's lts as lts-local; upstream: clean upstream main
                 as upstream-local, beside it, closing and tagging nothing
   --ref REF     build this branch, tag or commit of LongTermSupport/lightning-lts instead of
@@ -106,6 +115,10 @@ while [[ "$#" -gt 0 ]]; do
     case "$1" in
         --build-only)
             llbBuildOnlyArg=1
+            shift
+            ;;
+        --replace-build)
+            llbReplaceBuild=1
             shift
             ;;
         --variant)
@@ -139,7 +152,8 @@ plan_start_log auto
 # --check runs the read-only probes as plain calls, never as deploy legs, and stops before any
 # change: no remote added, no install, no fetch, no build.
 if [[ "${PLAN_CHECK}" == "1" ]]; then
-    for llbProbe in llb_check_tools llb_report_flathub_user llb_report_builder llb_report_source llb_report_installed; do
+    for llbProbe in llb_check_tools llb_report_flathub_user llb_report_builder llb_report_source llb_report_installed \
+        llb_report_waiting_build; do
         if ! "${llbProbe}"; then
             printf '[FAIL] %s failed under --check; nothing was changed\n' "${llbProbe}" >&2
             exit 1
@@ -157,7 +171,10 @@ if [[ "${PLAN_CHECK}" == "1" ]]; then
         "    3. mirror ${llbLtsSlug} into ${llbSrcGit} and fetch upstream main; stop unless ${llbRef}" \
         "       contains upstream main and the #111 fix" \
         "    4. write the manifest of the commit with the lightning source set to the mirror; check it and the crate list" \
-        "    5. read ${llbBuildMemoryVar} from host_vars (${llbBuildMemoryDefault} by default); stop unless MemAvailable" \
+        "    5. take ${llbRunLock}, stopping if another run holds it; remove a build drop-in an earlier run left;" \
+        "       stop, keeping it, if the build cache holds a build of another commit or variant never installed" \
+        "       (the cache line above says which), unless --replace-build;" \
+        "       read ${llbBuildMemoryVar} from host_vars (${llbBuildMemoryDefault} by default); stop unless MemAvailable" \
         "       covers it plus 4G; read ${llbBuildDiskVar} (${llbBuildDiskDefault} by default); stop unless the build's" \
         "       filesystem has it free above ostree's ${llbMinFreePercent}% floor, plus ${llbAppDisk} when the user installation shares that" \
         "       filesystem (one device, btrfs subvolumes included), or the floor plus ${llbAppDisk} on the installation's own;" \
