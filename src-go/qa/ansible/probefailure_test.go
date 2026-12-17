@@ -375,7 +375,7 @@ func TestProbeFailurePermitsJudgesWhatTheGatedTaskDoes(t *testing.T) {
 func TestProbeFailurePermitsSeesAnArgvVerbBehindTheToolsOptions(t *testing.T) {
 	probe := "- ansible.builtin.command: podman ps -q\n  register: p\n  changed_when: false\n  failed_when: false\n"
 	for _, argv := range []string{"[podman, --remote, stop, web]", "[virsh, -c, 'qemu:///system', destroy, web-vm]"} {
-		list := probe + "- ansible.builtin.command:\n    argv: " + argv + "\n  changed_when: true\n  when: p.rc != 0\n"
+		list := probe + "- ansible.builtin.command:\n    argv: " + argv + "\n  changed_when: true\n  when: p.rc != 0 or p.stdout == ''\n"
 		if got := probeFailurePermits("tasks/x.yml", []byte(list), nil); len(got) != 1 {
 			t.Errorf("argv %s: got %q", argv, got)
 		}

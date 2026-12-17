@@ -3180,7 +3180,12 @@ is parsed as bash (`mvdan.cc/sh`), each Jinja expression made a word and each st
 tag a space first; an `argv` list is judged as given, with no shell. Every simple command counts,
 wherever it sits (a list, pipeline, block, loop, condition or substitution), and the tool verbs
 above are matched on each simple command from its command word on, so a verb in a comment or a
-quoted argument is not one; the command word is taken by its base name, after assignments, shell
+quoted argument is not one; a tool's own options before its verb are dropped first (#668: the
+options of podman, docker, nerdctl and their compose, `podman-compose`, `docker-compose`,
+`systemctl`, `virsh`, `lxc` and `toolbox`, each value-taking option with its value, so
+`podman --remote stop`, `docker -H host stop`, `docker compose -f file down` and
+`virsh -c uri destroy` are live; an option the rule does not know to take a value is read as a
+flag), and `kill`'s end-of-options marker is allowed before its operand (`kill -- pid`); the command word is taken by its base name, after assignments, shell
 keywords and runners (`sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`, `flock`, `stdbuf`,
 `setsid`, `nohup`, `exec`, `command`, `builtin`, `time`, `taskset`, `chrt`, `nsenter`,
 `systemd-run`, `pkexec`, `runuser`, `flatpak-spawn`) with their options, grouped short flags
@@ -3196,8 +3201,8 @@ cannot parse is judged live (none of the 202 scripts given as text in `playbooks
 handlers included, at the rule's introduction). Another interpreter reading stdin
 (`curl … | python3 -`), a script file the rule does not read (`bash script.sh`), a substitution
 handed to `eval`, `su -c`, `ssh`, `trap` or `watch` or embedded in a longer `-c` script (judging
-these would also flag `eval "$(ssh-agent -s)"`), a tool's global options before its verb (#668),
-and an `argv:` given as one Jinja expression (#669) are not yet judged. Handlers are judged as tasks are. A module task: a unit stopped, restarted or masked
+these would also flag `eval "$(ssh-agent -s)"`), a command word given as a Jinja expression
+(`{{ engine }} stop web`), and an `argv:` given as one Jinja expression (#669) are not yet judged. Handlers are judged as tasks are. A module task: a unit stopped, restarted or masked
 (`systemd`, `systemd_service`, `service`); a container, pod, volume, image, network, kube play,
 compose project or LXC container made absent, stopped, restarted (or killed, or frozen); a
 libvirt domain destroyed, shut down or paused (`virt`); a `file` path made absent; any

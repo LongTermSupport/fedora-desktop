@@ -39,10 +39,11 @@ const ruleProbeFailurePermits = "probe-failure-permits"
 // systemctl verb that stops, masks or reboots, flags allowed before it; a libvirt domain or LXC
 // container stopped or deleted; a distrobox or toolbox container removed or stopped. It is
 // anchored at the command word, so the verb in an argument (echo "podman stop x") is not one.
+// It is matched on verbWords, so a tool's options before its verb are already gone.
 var stopsLiveCommand = regexp.MustCompile(
 	`^(?:(?:podman|docker|nerdctl)(?:\s+compose)?|(?:podman|docker)-compose)\s+(?:system\s+(?:migrate|reset|prune)|` +
 		`(?:(?:container|pod|volume|image|network|machine|secret)\s+)?(?:stop|kill|restart|rm|rmi|prune|down|reset))\b|` +
-		`^(?:pkill|killall)\b|^kill\s+(?:-s\s+\S+\s+|-[1-9A-Za-z]\S*\s+)*[0-9$%"'{]|` +
+		`^(?:pkill|killall)\b|^kill\s+(?:-s\s+\S+\s+|-[1-9A-Za-z]\S*\s+)*(?:--\s+)?[0-9$%"'{]|` +
 		`^systemctl\s+(?:-\S+\s+)*(?:stop|kill|restart|try-restart|reload-or-restart|disable|mask|isolate|` +
 		`reboot|poweroff|halt|kexec)\b|` +
 		`^virsh\s+(?:destroy|undefine|shutdown|reboot|reset)\b|^lxc\s+(?:stop|delete|restart)\b|` +
@@ -145,7 +146,7 @@ func statementStopsLive(stmt *syntax.Stmt) bool {
 	if len(cmd) == 0 {
 		return false
 	}
-	if stopsLiveCommand.MatchString(strings.Join(cmd, " ")) || simpleCommandStopsLive(cmd) {
+	if commandStopsLive(cmd) {
 		return true
 	}
 	return stdinScriptStopsLive(stmt, cmd)
@@ -452,7 +453,59 @@ var xargsValueOptions = map[string]bool{"-n": true, "-I": true, "-P": true, "-d"
 // commandStopsLive is whether one simple command, from its command word on, stops live state: a
 // tool verb stopsLiveCommand names, or what simpleCommandStopsLive judges.
 func commandStopsLive(cmd []string) bool {
-	return stopsLiveCommand.MatchString(strings.Join(cmd, " ")) || simpleCommandStopsLive(cmd)
+	return stopsLiveCommand.MatchString(strings.Join(verbWords(cmd), " ")) || simpleCommandStopsLive(cmd)
+}
+
+// toolOptions is each tool whose own options can stand between it and the verb
+// stopsLiveCommand names, with those of them that take the next word as a value. Any other
+// option is read as a flag: an unlisted option that takes a value leaves its value where the
+// verb would be, and the verb is missed.
+var toolOptions = map[string]runner{
+	"podman": {valueOptions: setOf("-c", "--connection", "--url", "--identity", "--log-level", "--module",
+		"--root", "--runroot", "--imagestore", "--storage-driver", "--storage-opt", "--runtime",
+		"--runtime-flag", "--conmon", "--cgroup-manager", "--events-backend", "--hooks-dir", "--tmpdir",
+		"--network-cmd-path", "--network-config-dir", "--volumepath", "--cdi-spec-dir", "--ssh", "--out")},
+	"docker": {valueOptions: setOf("-c", "--context", "-H", "--host", "-l", "--log-level", "--config",
+		"--tlscacert", "--tlscert", "--tlskey")},
+	"nerdctl": {valueOptions: setOf("-n", "--namespace", "-a", "-H", "--address", "--host", "--snapshotter",
+		"--storage-driver", "--cni-path", "--cni-netconfpath", "--data-root", "--cgroup-manager",
+		"--hosts-dir", "--host-gateway-ip", "--bridge-ip")},
+	"podman-compose": {valueOptions: composeValueOptions},
+	"docker-compose": {valueOptions: composeValueOptions},
+	"systemctl": {valueOptions: setOf("-t", "--type", "--state", "-p", "--property", "-P", "--what",
+		"-s", "--signal", "--kill-whom", "--kill-value", "-H", "--host", "-M", "--machine", "--root",
+		"--image", "--image-policy", "-n", "--lines", "-o", "--output", "--job-mode", "--preset-mode",
+		"--boot-loader-entry", "--timestamp", "--check-inhibitors", "--reboot-argument", "--message",
+		"--when", "--drop-in")},
+	"virsh": {valueOptions: setOf("-c", "--connect", "-d", "--debug", "-e", "--escape", "-k",
+		"--keepalive-interval", "-K", "--keepalive-count", "-l", "--log")},
+	"lxc":     {valueOptions: setOf("--project")},
+	"toolbox": {valueOptions: setOf("--log-level")},
+}
+
+// composeValueOptions is each compose option, before its verb, whose value is the next word.
+var composeValueOptions = setOf("-f", "--file", "-p", "--project-name", "--env-file", "--profile",
+	"--project-directory", "--ansi", "--parallel", "--progress", "--podman-path", "--podman-args",
+	"--pod-args", "--in-pod")
+
+// composeEngines is each container engine whose compose verb takes the compose options.
+var composeEngines = map[string]bool{"podman": true, "docker": true, "nerdctl": true}
+
+// verbWords is a simple command's words with the tool's own options before its verb dropped
+// (and compose's, after an engine's compose), so the verb stands straight after the tool.
+func verbWords(cmd []string) []string {
+	if len(cmd) == 0 {
+		return cmd
+	}
+	r, ok := toolOptions[cmd[0]]
+	if !ok {
+		return cmd
+	}
+	rest := r.skip(cmd[1:])
+	if composeEngines[cmd[0]] && len(rest) > 0 && rest[0] == "compose" {
+		rest = append([]string{"compose"}, runner{valueOptions: composeValueOptions}.skip(rest[1:])...)
+	}
+	return append([]string{cmd[0]}, rest...)
 }
 
 // simpleCommandStopsLive is whether one simple command, from its command word on, halts the
@@ -852,8 +905,7 @@ func stopsLive(t uxTask) bool {
 	}
 	if t.module == modCommand || t.module == modShell {
 		if words := argvWords(t); words != nil {
-			cmd := commandWords(words)
-			return stopsLiveCommand.MatchString(strings.Join(cmd, " ")) || simpleCommandStopsLive(cmd)
+			return commandStopsLive(commandWords(words))
 		}
 		text := commandText(t.moduleValue())
 		if text == "" {
