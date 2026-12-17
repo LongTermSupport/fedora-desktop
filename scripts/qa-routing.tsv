@@ -249,10 +249,9 @@ also	src-go/*,helpers/*,files/var/local/claude-yolo/*,files/opt/claude-yolo/*,va
 also	extensions/*.js,extensions/*.mjs	eslint	tree:shell,rel:extensions
 # The pause gate judges the YAML under playbooks/ and tasks/ and runs whole when one changes, or
 # its own script, Go package or shared discovery. Its fixtures are read only by the Go tests of
-# the rule, so they run the go check.
+# the rule: the tests/fixtures/* row below sends them to the go check.
 also	playbooks/*.yml,playbooks/*.yaml,tasks/*.yml,tasks/*.yaml	ansible-pause	-
 also	scripts/qa-ansible-pause.bash,src-go/qa/ansiblepause/*,src-go/qa/cmd/qa-ansible-pause/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv,src-go/qa/internal/emit/*,src-go/qa/internal/cmdmain/*	ansible-pause	-
-also	tests/fixtures/ansible-pause/*	go	covered	qa/ansiblepause,qa/cmd/qa-ansible-pause
 # A Go test in src-go/qa/toolchain holds each workflow's setup-go to the Go floor, and its
 # release workflow test reads every composite action, its scope test reads the actions-qa-ci
 # record's full-run triggers, and the push gate's filter test reads the QA workflow's paths filter,
@@ -414,22 +413,11 @@ also	src-go/internal/lightning/team-defaults.json,playbooks/imports/optional/com
 also	files/usr/local/sbin/agent-bus-install,files/usr/local/share/agent-bus/tuwunel.pin,files/var/local/claude-yolo/lib/token-management.bash,files/opt/claude-yolo/optional/agent-bus/settings.json,src-go/internal/lightning/lightning.go,src-go/internal/lightning/team-defaults.json,playbooks/imports/optional/common/play-agent-bus-element.yml,tests/helpers/agent_bus/test_play_lightning_defaults.py,src-go/internal/pingbus/statusline/statusline.go,src-go/internal/pingbus/statusline/golden/testdata/golden/*	plan-tests	-
 also	scripts/qa-plan-tests.bash,src-go/qa/plantests/*,src-go/qa/cmd/qa-plan-tests/*,src-go/qa/discovery/*,helpers/qa_environment/unittest_counts.py,helpers/qa_environment/session_env.py,scripts/lib/go-tool.bash,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/cmdmain/*	plan-tests	-
 also	src-go/qa/ansible/*,src-go/qa/cmd/qa-ansible/*,src-go/qa/internal/cmdmain/*,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*	ansible-patterns	-
-# The regex-backref-escape fixtures of qa-ansible are read only by the Go tests of the rule.
-also	tests/fixtures/ansible-regex-backref/*	go	covered	qa/ansible
-# The regex-class-escape fixtures of qa-ansible are read only by the Go tests of the rule.
-also	tests/fixtures/ansible-regex-class-escape/*	go	covered	qa/ansible
-# The root-umask fixtures of qa-ansible are read only by the Go tests of the rule.
-also	tests/fixtures/ansible-root-umask/*	go	covered	qa/ansible
-# The sudoers-rule fixtures of qa-ansible are read only by the Go tests of the rule.
-also	tests/fixtures/ansible-sudoers/*	go	covered	qa/ansible
-# The checkout-by-home-path fixtures of qa-ansible are read only by the Go tests of the rule.
-also	tests/fixtures/ansible-checkout-by-home-path/*	go	covered	qa/ansible
-# The ccy-tree-from-checkout fixtures of qa-ansible are read only by the Go tests of the rule.
-also	tests/fixtures/ansible-ccy-tree-from-checkout/*	go	covered	qa/ansible
-# The system-write-without-become fixtures of qa-ansible are read only by the Go tests of the rule.
-also	tests/fixtures/ansible-system-write-without-become/*	go	covered	qa/ansible
-# The policy-unit-by-side-effect fixtures of qa-ansible are read only by the Go tests of the rule.
-also	tests/fixtures/ansible-policy-unit-by-side-effect/*	go	covered	qa/ansible
+# The fixtures under tests/fixtures are read by Go tests, which go-qa's diff mode cannot see, so
+# a change to any of them runs every package that reads one (#670). qa/changed is among them: its
+# TestEveryFixtureAGoTestReadsIsRoutedToItsPackage proves each reader routed, and the reverse
+# check holds this list to every package that names a fixture.
+also	tests/fixtures/*	go	covered	qa/ansible,qa/ansiblepause,qa/changed,qa/hiddenbindings
 # The sudoers-rule check of qa-ansible reads the sudoers sources the plays install and the root
 # installers' put_file lines, so a change to one runs the gate.
 also	files/etc/sudoers.d/*,files/usr/local/sbin/*	ansible-patterns	-

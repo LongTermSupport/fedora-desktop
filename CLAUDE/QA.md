@@ -4938,6 +4938,22 @@ that judges a whole kind of file, which no mirror rule would find. A plain `unit
 adds only the mirrored module of a Python file. A post row names no module, a module row takes
 no `rel:`, and `TestEveryRealNamedTestModuleExists` fails on a module that is not a file.
 
+**A Go test that reads a file outside src-go/** (issue #670). go-qa's diff mode sees only
+`src-go/`, so such a file reaches its readers only by a `go` row whose fifth column names their
+packages. Two tests over the real tree hold the rows, both reading each package's Go source for a
+path it names, whole in a string literal or built by a `filepath.Join`/`path.Join` of literals
+(`"..", "..", "tests", "fixtures", "x"`). `TestEveryRealGoReaderOfARoutedFileIsNamedOnItsRow`:
+a row that routes a file to go names every package that names it. `TestEveryFixtureAGoTestReadsIsRoutedToItsPackage`:
+every fixture under `tests/fixtures/` a package names is routed to go with that package, and every
+fixture directory has a reader the scan sees (one with none means the scan missed its reader). One
+`tests/fixtures/*` row names every fixture reader, and runs `qa/changed` too, so a fixture change
+runs both tests. A sample path in an in-memory tree is no reader (`goMentionsOnly`). The second
+test stops at `tests/fixtures/`: elsewhere a named path is as often a sample, a prefix or a fake
+tree's entry as a read, which the scan cannot tell apart, so a Go reader of another file is held
+only by the first test once a row routes that file (issue #674). Both tests live in `qa/changed`,
+which a change to a Go test elsewhere does not run in diff mode: a new reader of an existing
+fixture, added with no fixture change, is caught by a full run, not by diff-mode QA.
+
 **A change to the trees table's comments alone** (issue #413). `scripts/qa-trees.tsv` decides
 what every gate reads, so a change to its rows plans every gate its rows name whole, the whole Go
 gate among them. A change to its comments or blank lines alone changes nothing a gate reads: the
