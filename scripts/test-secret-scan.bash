@@ -576,10 +576,10 @@ assert_commit_msg_verdict refuse "the key is ${person_name}.token" "${username_r
 assert_commit_msg_verdict refuse "the login is in ${person_name}.json" "${username_reason}"
 assert_commit_msg_verdict refuse "a longer name, myrustc_info.json" "${username_reason}"
 assert_commit_msg_verdict refuse "a name in front, ${person_name}_rustc_info.json" "${username_reason}"
-assert_commit_msg_verdict refuse "a name in front, ${person_name}_vcs_info.json" "${username_reason}"
+assert_commit_msg_verdict refuse "a name in front, ${person_name}_cargo_vcs_info.json" "${username_reason}"
 assert_commit_msg_verdict refuse "a name in front, ${person_name}_matrix_clients.json" "${username_reason}"
 git -C "${REPO_ROOT}" ls-files >"${TMPROOT}/tracked.txt"
-awk -F/ 'match($NF, /[a-z]{3,}_[a-z]{3,}\.(token|key|json)/) { print substr($NF, RSTART, RLENGTH) }' \
+awk -F/ 'match($NF, /([a-z0-9]+_)*[a-z]{3,}_[a-z]{3,}\.(token|key|json)/) { print substr($NF, RSTART, RLENGTH) }' \
     "${TMPROOT}/tracked.txt" | sort -u >"${TMPROOT}/tracked-names.txt"
 if [[ -s "${TMPROOT}/tracked-names.txt" ]]; then
     while IFS= read -r tracked_name; do
