@@ -260,6 +260,7 @@ var toolFix = map[string]string{
 	toolAnsible:    "Install ansible (sudo dnf install ansible) via the repo's IaC.",
 	toolNode:       "Deploy it: ansible-playbook playbooks/imports/play-nvm-install.yml",
 	toolBash:       "bash is part of the base system; this host is broken.",
+	toolCurl:       "curl is part of the base system; this host is broken.",
 }
 
 // preflight checks, once and before any check runs, every tool the planned checks need; the
