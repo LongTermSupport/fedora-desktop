@@ -672,6 +672,46 @@ func TestABaseGivenOnPurposeKeepsTheQuietNoOp(t *testing.T) {
 	}
 }
 
+// Issue 675: once the line moves past the commit a branch split from, a diff against the line
+// itself also holds the line's new changes, reversed, and judged them as the branch's own. The
+// base is where the branch split from it, and the plan line says so.
+func TestABaseThatMovedOnJudgesOnlyTheBranchsOwnChanges(t *testing.T) {
+	w := newRunWorld(t)
+	w.protectF44()
+	gitIn(t, w.root, "switch", "-q", "-c", "work")
+	fork := strings.TrimSpace(gitIn(t, w.root, "rev-parse", "HEAD"))
+	w.commitWork()
+	gitIn(t, w.root, "switch", "-q", "--detach", fork)
+	writeFile(t, w.root, "gone.bash", "#!/usr/bin/bash\n: the line changed this\n")
+	gitIn(t, w.root, "commit", "-q", "-am", "the line moves on")
+	gitIn(t, w.root, "update-ref", "refs/remotes/origin/F44", "HEAD")
+	gitIn(t, w.root, "switch", "-q", "work")
+	if code := w.main("--plan", "--base", "origin/F44"); code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, w.errOut.String())
+	}
+	got := lines(w.out.String())
+	want := "plan: 1 changed file(s) vs origin/F44, from where this branch split from it (" + fork[:12] + ")"
+	if got[0] != want {
+		t.Errorf("plan line %q, want %q", got[0], want)
+	}
+	if strings.Contains(w.out.String(), "gone.bash") {
+		t.Errorf("the line's own change was judged as the branch's:\n%s", w.out.String())
+	}
+}
+
+// A branch built on the line's tip diffs against the tip itself, and says nothing more.
+func TestABaseTheBranchHoldsKeepsItsPlainPlanLine(t *testing.T) {
+	w := newRunWorld(t)
+	w.protectF44()
+	w.commitWork()
+	if code := w.main("--plan", "--base", "origin/F44"); code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, w.errOut.String())
+	}
+	if got := lines(w.out.String())[0]; got != "plan: 1 changed file(s) vs origin/F44" {
+		t.Errorf("plan line %q", got)
+	}
+}
+
 func TestNothingChangedWithNoProtectedLineOnOriginIsNotAPass(t *testing.T) {
 	w := newRunWorld(t)
 	writeFile(t, w.root, "scripts/branch-policy.toml", readReal(t, "branch-policy.toml"))
