@@ -49,9 +49,10 @@ the tree now lives in. Deleting a file under a listed tree is allowed, and so is
 that only removes lines (git's numstat: none added, some removed; the owner's Q118), so code a
 deletion leaves unused can go. An added file, an added line or a binary change still fails.
 
-  (no flags)      the change from $QA_BASH_LIMITS_BASE, else from the merge-base of HEAD and
+  (no flags)      the change from where HEAD split from $QA_BASH_LIMITS_BASE, else from
                   origin's default branch, to the work tree, plus untracked files
-  --base REF      the change from REF to the work tree, plus untracked files
+  --base REF      the change from where HEAD split from REF to the work tree, plus untracked
+                  files (a REF that moved on since is not diffed against itself)
   --files FILE... judge exactly these repository-relative files (no git), each as a change
                   that adds lines: a name alone cannot show a removal
   --root DIR      the repository root (default: the current directory)
@@ -179,7 +180,7 @@ func changedFiles(ctx context.Context, env Env, root, base string) (changed, rem
 	// the base's own new changes would be judged, reversed, as this branch's.
 	fork, err := env.Git(ctx, root, "merge-base", "HEAD", base)
 	if err != nil {
-		return nil, nil, fmt.Errorf("where HEAD split from %s: %w", base, err)
+		return nil, nil, fmt.Errorf("where HEAD split from %s (a bad ref, or one sharing no commit with HEAD): %w", base, err)
 	}
 	base = strings.TrimSpace(fork)
 	diff, err := env.Git(ctx, root, "diff", "--numstat", "--no-renames", "--diff-filter=d", "-z", base, "--")

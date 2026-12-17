@@ -4,7 +4,7 @@
 # push, and CI's pass is what lets a protected branch move (CLAUDE/QA.md#push-without-qa-verdict).
 #
 #   ./scripts/qa-changed.bash                 files changed vs HEAD, plus untracked (not ignored)
-#   ./scripts/qa-changed.bash --base <ref>    files changed vs <ref> (e.g. origin/F44)
+#   ./scripts/qa-changed.bash --base <ref>    files changed since HEAD split from <ref> (e.g. origin/F44)
 #   ./scripts/qa-changed.bash --plan          print the chosen checks, run nothing
 #   ./scripts/qa-changed.bash --files F...    use exactly these repo-relative files (no git)
 #   ./scripts/qa-changed.bash --help          the full usage

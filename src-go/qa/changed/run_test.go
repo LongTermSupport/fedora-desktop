@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -696,6 +697,39 @@ func TestABaseThatMovedOnJudgesOnlyTheBranchsOwnChanges(t *testing.T) {
 	}
 	if strings.Contains(w.out.String(), "gone.bash") {
 		t.Errorf("the line's own change was judged as the branch's:\n%s", w.out.String())
+	}
+}
+
+// The checks that take the base (ccy-version-bump here, and the Go gate, extracted-trees and the
+// comments-only rows through the same field) are handed the split commit, never the ref.
+func TestABaseThatMovedOnIsTheSplitCommitForEveryCheck(t *testing.T) {
+	w := newRunWorld(t)
+	w.protectF44()
+	gitIn(t, w.root, "switch", "-q", "-c", "work")
+	fork := strings.TrimSpace(gitIn(t, w.root, "rev-parse", "HEAD"))
+	// A git hook is an image source, so ccy-version-bump is planned for it.
+	writeFile(t, w.root, "scripts/git-hooks/h.bash", "#!/usr/bin/bash\n:\n")
+	w.commitWork()
+	gitIn(t, w.root, "switch", "-q", "--detach", fork)
+	writeFile(t, w.root, "gone.bash", "#!/usr/bin/bash\n: the line changed this\n")
+	gitIn(t, w.root, "commit", "-q", "-am", "the line moves on")
+	gitIn(t, w.root, "update-ref", "refs/remotes/origin/F44", "HEAD")
+	gitIn(t, w.root, "switch", "-q", "work")
+	w.main("--base", "origin/F44")
+	gotBump := false
+	for _, c := range w.runner.calls {
+		if c.Argv[0] == "git" {
+			continue
+		}
+		if slices.Contains(c.Argv, "origin/F44") {
+			t.Errorf("a check was handed the ref, not the split commit: %v", c.Argv)
+		}
+		if strings.HasSuffix(c.Argv[len(c.Argv)-2], "qa-ccy-version-bump.bash") {
+			gotBump = c.Argv[len(c.Argv)-1] == fork
+		}
+	}
+	if !gotBump {
+		t.Errorf("ccy-version-bump did not run against the split commit %s:\n%s", fork, w.out.String())
 	}
 }
 

@@ -1,9 +1,10 @@
 {
   "bad-base": {
     "bugs": [
-      "B1"
+      "B1",
+      "B80"
     ],
-    "reason": "a failing git diff is exit 2 with git's message, not 'nothing to check' with exit 0"
+    "reason": "a bad --base is exit 2 with git's message, not 'nothing to check' with exit 0; the ref is refused by git merge-base, asked before the diff to find where HEAD split from it (issue #675, SPEC-qa-changed B80)"
   },
   "base-swallows-flag": {
     "bugs": [
@@ -1166,9 +1167,10 @@
   "help": {
     "bugs": [
       "B15",
-      "B79"
+      "B79",
+      "B80"
     ],
-    "reason": "usage goes to stdout for --help; the text is the tool's own, not the script's header comment;the usage says a failed check's detail is printed directly under its line, on stdout (issue #660, SPEC-qa-changed B79)"
+    "reason": "usage goes to stdout for --help; the text is the tool's own, not the script's header comment;the usage says a failed check's detail is printed directly under its line, on stdout (issue #660, SPEC-qa-changed B79); its --base line says the diff starts where HEAD split from the ref (issue #675, B80)"
   },
   "run-all-pass": {
     "bugs": [
@@ -2018,8 +2020,9 @@
   "unknown-flag": {
     "bugs": [
       "B15",
-      "B79"
+      "B79",
+      "B80"
     ],
-    "reason": "the usage after an error is the tool's own text, not the script's header comment;the usage says a failed check's detail is printed directly under its line, on stdout (issue #660, SPEC-qa-changed B79)"
+    "reason": "the usage after an error is the tool's own text, not the script's header comment;the usage says a failed check's detail is printed directly under its line, on stdout (issue #660, SPEC-qa-changed B79); its --base line says the diff starts where HEAD split from the ref (issue #675, B80)"
   }
 }
