@@ -176,6 +176,34 @@ func TestTheRealRoutingSendsAWorkflowToTheGoCheck(t *testing.T) {
 // repository root or relative to a test's package directory (leading ../ steps).
 var goPathLiteral = regexp.MustCompile(`"(?:\.\./)*((?:docs|files|helpers|playbooks|tasks|vars|tests|CLAUDE|scripts|extensions|\.github)/[^"\\]*)"`)
 
+// goJoinPath is a filepath.Join or path.Join whose leading arguments are string literals, the
+// form a test uses to name a fixture from its package directory ("..", "..", "tests",
+// "fixtures", "x"). goJoinLiteral is one of those literals.
+var (
+	goJoinPath    = regexp.MustCompile(`(?:filepath|path)\.Join\(\s*((?:"[^"\\]*"\s*,\s*)*"[^"\\]*")`)
+	goJoinLiteral = regexp.MustCompile(`"([^"\\]*)"`)
+	goTopDirs     = regexp.MustCompile(`^(?:docs|files|helpers|playbooks|tasks|vars|tests|CLAUDE|scripts|extensions|\.github)/`)
+)
+
+// goJoinedPaths is each repository path outside src-go/ that a Join of literals in body builds,
+// its leading ../ steps dropped.
+func goJoinedPaths(body string) []string {
+	var out []string
+	for _, m := range goJoinPath.FindAllStringSubmatch(body, -1) {
+		var parts []string
+		for _, lit := range goJoinLiteral.FindAllStringSubmatch(m[1], -1) {
+			if lit[1] == ".." && len(parts) == 0 {
+				continue
+			}
+			parts = append(parts, lit[1])
+		}
+		if joined := path.Join(parts...); goTopDirs.MatchString(joined) {
+			out = append(out, joined)
+		}
+	}
+	return out
+}
+
 // goMentionsOnlyPackages name routed paths without reading the real files, whatever the path, with
 // why. The routing tests name every routed path as a sample; the only real files they read are the
 // routing tables, whose rows run the whole Go gate.
@@ -314,6 +342,7 @@ func goPathMentions(t *testing.T, srcGo string) map[string][]string {
 		for _, m := range goPathLiteral.FindAllStringSubmatch(string(body), -1) {
 			mentions[pkg] = append(mentions[pkg], path.Clean(m[1]))
 		}
+		mentions[pkg] = append(mentions[pkg], goJoinedPaths(string(body))...)
 		return nil
 	})
 	if err != nil {

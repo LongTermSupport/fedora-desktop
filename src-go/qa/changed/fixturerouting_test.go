@@ -4,86 +4,61 @@ import (
 	"context"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 )
 
-// fixtureNames finds a fixture directory a Go test names by path: as the words of a
-// filepath.Join ("tests", "fixtures", "<dir>") or as one slash path ("tests/fixtures/<dir>").
-var fixtureNames = []*regexp.Regexp{
-	regexp.MustCompile(`"tests"\s*,\s*"fixtures"\s*,\s*"([A-Za-z0-9._-]+)"`),
-	regexp.MustCompile(`tests/fixtures/([A-Za-z0-9._-]+)`),
+// goReader is a repository path outside src-go/ and the src-go package (relative to src-go) whose
+// Go source names it.
+type goReader struct {
+	path, pkg string
 }
 
-// fixtureReader is a fixture directory and the src-go package (relative to src-go) whose test
-// names it.
-type fixtureReader struct {
-	dir, pkg, test string
-}
+// fixtureTree is the tree of fixtures, which exist only to be read by tests. A path elsewhere that
+// a Go test names is as often a sample, a prefix or a fake tree's entry as a read, and the name
+// scan cannot tell them apart (197 such names, almost none reads, when this was written), so the
+// rule is drawn here (#670).
+const fixtureTree = "tests/fixtures/"
 
-// fixtureReaders is every fixture directory of the fixtures tree that a Go test of either module
-// in the src-go tree names by path, with the package of that test. A name with no such directory
-// is not a read.
-func fixtureReaders(t *testing.T, srcGo, fixtures fs.FS) []fixtureReader {
+// goFixtureReaders is each fixture path a package names (goPathMentions) that exists in the tree,
+// less the mentions that read no real file (goMentionsOnlyPackages, goMentionsOnly).
+func goFixtureReaders(t *testing.T, root string) []goReader {
 	t.Helper()
-	var out []fixtureReader
-	err := fs.WalkDir(srcGo, ".", func(rel string, d fs.DirEntry, err error) error {
-		switch {
-		case err != nil:
-			return err
-		case d.IsDir() && rel != "." && (d.Name() == "vendor" || d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".")):
-			return fs.SkipDir
-		case d.IsDir() || !strings.HasSuffix(d.Name(), "_test.go"):
-			return nil
+	var out []goReader
+	for pkg, paths := range goPathMentions(t, filepath.Join(root, "src-go")) {
+		if _, ok := goMentionsOnlyPackages[pkg]; ok {
+			continue
 		}
-		body, err := fs.ReadFile(srcGo, rel)
-		if err != nil {
-			return err
-		}
-		for _, r := range namedFixtures(string(body), rel, fixtures) {
-			if !slices.ContainsFunc(out, func(o fixtureReader) bool { return o.dir == r.dir && o.pkg == r.pkg }) {
+		for _, p := range paths {
+			if _, mentionOnly := goMentionsOnly[[2]string{pkg, p}]; mentionOnly || !strings.HasPrefix(p, fixtureTree) {
+				continue
+			}
+			if _, err := os.Stat(filepath.Join(root, p)); err != nil {
+				continue
+			}
+			r := goReader{path: p, pkg: pkg}
+			if !slices.Contains(out, r) {
 				out = append(out, r)
 			}
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
+	slices.SortFunc(out, func(a, b goReader) int { return strings.Compare(a.path+" "+a.pkg, b.path+" "+b.pkg) })
 	return out
 }
 
-// namedFixtures is each fixture directory the test file at rel names that the fixtures tree holds.
-func namedFixtures(body, rel string, fixtures fs.FS) []fixtureReader {
-	var out []fixtureReader
-	for _, re := range fixtureNames {
-		for _, m := range re.FindAllStringSubmatch(body, -1) {
-			if info, err := fs.Stat(fixtures, m[1]); err == nil && info.IsDir() {
-				out = append(out, fixtureReader{dir: m[1], pkg: path.Dir(rel), test: rel})
-			}
-		}
-	}
-	return out
-}
-
-// firstFile is a regular file in dir, as a path from the repository root.
-func firstFile(t *testing.T, root, dir string) string {
+// aFileAt is the path itself when it is a file, or a regular file under it when it is a directory.
+func aFileAt(t *testing.T, root, rel string) string {
 	t.Helper()
+	tree := os.DirFS(root)
 	var found string
-	err := filepath.WalkDir(filepath.Join(root, dir), func(p string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(tree, rel, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if found == "" && d.Type().IsRegular() {
-			rel, err := filepath.Rel(root, p)
-			if err != nil {
-				return err
-			}
-			found = filepath.ToSlash(rel)
+			found = p
 			return fs.SkipAll
 		}
 		return nil
@@ -92,7 +67,7 @@ func firstFile(t *testing.T, root, dir string) string {
 		t.Fatal(err)
 	}
 	if found == "" {
-		t.Fatalf("%s holds no file", dir)
+		t.Fatalf("%s holds no file", rel)
 	}
 	return found
 }
@@ -109,26 +84,42 @@ func runsPackage(p *plan, pkg string) bool {
 	})
 }
 
-// A fixture directory a Go test reads by path is routed to that test's package, so a change to
-// the fixture alone runs the test that proves its rule: go-qa's diff mode sees only src-go/, and
-// a fixture edit that breaks its rule's proof would otherwise pass diff-mode QA (issue #670).
+// A fixture a Go test reads by path is routed to that test's package, so a change to the fixture
+// alone runs the test: go-qa's diff mode sees only src-go/, and a fixture edit that breaks its
+// rule's proof would otherwise pass diff-mode QA (issue #670). The reverse check,
+// TestEveryRealGoReaderOfARoutedFileIsNamedOnItsRow, judges only files a row already routes.
 func TestEveryFixtureAGoTestReadsIsRoutedToItsPackage(t *testing.T) {
 	s := realSession(t)
-	readers := fixtureReaders(t, os.DirFS(filepath.Join(s.root, "src-go")), os.DirFS(filepath.Join(s.root, "tests", "fixtures")))
-	if len(readers) < 20 {
-		t.Fatalf("found %d fixture directories read by Go tests, want the twenty or more the tree holds: the scan has stopped finding them", len(readers))
+	readers := goFixtureReaders(t, s.root)
+	fixtures := slices.ContainsFunc(readers, func(r goReader) bool {
+		return strings.HasPrefix(r.path, "tests/fixtures/ansible-regex-backref") && r.pkg == "qa/ansible"
+	})
+	if len(readers) < 20 || !fixtures {
+		t.Fatalf("found %d fixtures named by Go tests, qa/ansible's among them: %v; the scan has stopped finding them", len(readers), fixtures)
 	}
 	kept := s.plan
 	defer func() { s.plan = kept }()
 	for _, r := range readers {
-		file := firstFile(t, s.root, path.Join("tests", "fixtures", r.dir))
+		file := aFileAt(t, s.root, r.path)
 		s.plan = &plan{checks: map[string]*checkPlan{}, covered: map[string]bool{}}
 		if err := s.classify(context.Background(), collected{existing: []string{file}}); err != nil {
 			t.Fatal(err)
 		}
 		if s.plan.checks["go"] == nil || !runsPackage(s.plan, r.pkg) {
-			t.Errorf("tests/fixtures/%s is read by %s, but no row of scripts/qa-routing.tsv sends a change to it to the go check with package %s", r.dir, r.test, r.pkg)
+			t.Errorf("%s is named by package %s, but no row of scripts/qa-routing.tsv sends a change to %s to the go check with that package", r.path, r.pkg, file)
 		}
+	}
+}
+
+func TestAJoinOfLiteralsNamesTheRepositoryPathItBuilds(t *testing.T) {
+	body := `var a = filepath.Join("..", "..", "..", "tests", "fixtures", "ansible-x")
+var b = os.DirFS(filepath.Join("..", "..", "scripts", "qa-routing.tsv"))
+var c = filepath.Join(root, "tests", "fixtures")
+var d = path.Join("src", "x")`
+	got := goJoinedPaths(body)
+	want := []string{"tests/fixtures/ansible-x", "scripts/qa-routing.tsv"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("joined paths %q, want %q", got, want)
 	}
 }
 
