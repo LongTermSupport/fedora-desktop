@@ -194,6 +194,41 @@ func TestProbeFailurePermitsJudgesWhatTheGatedTaskDoes(t *testing.T) {
 		{"killall web-server", true},
 		{"kill -TERM \"$pid\"", true},
 		{"kill 1234", true},
+		{"podman --remote stop web", true},
+		{"podman -r stop web", true},
+		{"sudo podman -r stop web", true},
+		{"podman --connection web-host rm -f web", true},
+		{"podman -c web-host rm -f web", true},
+		{"podman --log-level=debug rm web", true},
+		{"podman --root /var/lib/web-store system reset --force", true},
+		{"docker -H tcp://web-host:2375 stop web", true},
+		{"docker --host=tcp://web-host:2375 stop web", true},
+		{"docker --context web-ctx container rm web", true},
+		{"nerdctl --namespace k8s.io stop web", true},
+		{"nerdctl -n k8s.io rm -f web", true},
+		{"docker compose -f /srv/web/compose.yml down", true},
+		{"podman compose --file /srv/web/compose.yml stop", true},
+		{"docker compose -p web --env-file /srv/web/.env down", true},
+		{"podman-compose -f /srv/web/compose.yml down", true},
+		{"docker-compose --project-name web stop", true},
+		{"systemctl -H web-host stop web.service", true},
+		{"systemctl --user -M web@ stop web.service", true},
+		{"virsh -c qemu:///system destroy web-vm", true},
+		{"virsh --connect qemu:///system shutdown web-vm", true},
+		{"lxc --project web stop web", true},
+		{"toolbox --log-level debug rm -f web", true},
+		{"kill -- 1234", true},
+		{"kill -9 -- \"$pid\"", true},
+		{"kill -s TERM -- 1234", true},
+		{"podman --remote ps", false},
+		{"podman -c web-host ps", false},
+		{"docker -H tcp://web-host:2375 inspect web", false},
+		{"podman --version", false},
+		{"docker compose -f /srv/web/compose.yml up -d", false},
+		{"systemctl -H web-host status web.service", false},
+		{"virsh -c qemu:///system list --all", false},
+		{"lxc --project web list", false},
+		{"kill -0 -- 1234", false},
 		{"systemctl mask web.service", true},
 		{"systemctl --user --no-block stop web.service", true},
 		{"systemctl try-restart web.service", true},
@@ -333,6 +368,16 @@ func TestProbeFailurePermitsJudgesWhatTheGatedTaskDoes(t *testing.T) {
 	} {
 		if got := stopsLiveScript(tc.text); got != tc.want {
 			t.Errorf("stopsLiveScript(%q) = %v, want %v", tc.text, got, tc.want)
+		}
+	}
+}
+
+func TestProbeFailurePermitsSeesAnArgvVerbBehindTheToolsOptions(t *testing.T) {
+	probe := "- ansible.builtin.command: podman ps -q\n  register: p\n  changed_when: false\n  failed_when: false\n"
+	for _, argv := range []string{"[podman, --remote, stop, web]", "[virsh, -c, 'qemu:///system', destroy, web-vm]"} {
+		list := probe + "- ansible.builtin.command:\n    argv: " + argv + "\n  changed_when: true\n  when: p.rc != 0\n"
+		if got := probeFailurePermits("tasks/x.yml", []byte(list), nil); len(got) != 1 {
+			t.Errorf("argv %s: got %q", argv, got)
 		}
 	}
 }
