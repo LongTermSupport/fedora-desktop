@@ -25,7 +25,9 @@ SHA = "a" * 40
 OTHER_SHA = "b" * 40
 
 # The builder stub of test_build_memory_limit, which also fills the build directory the way a
-# finished build does: the directory is the last but one argument of flatpak-builder.
+# finished build does: the directory is the last but one argument of flatpak-builder, and its
+# manifest names the commit built. With STUB_DEPLOY set, lts-local is installed from that
+# directory (a deploy whose manifest names the commit it was built from).
 BUILDER = r"""#!/usr/bin/env bash
 set -euo pipefail
 if [[ " $* " == *" org.flatpak.Builder "* ]]; then
@@ -34,11 +36,19 @@ if [[ " $* " == *" org.flatpak.Builder "* ]]; then
         args=("$@")
         dir="${args[${#args[@]}-2]}"
         mkdir -p "${dir}/files"
-        printf 'built\n' >"${dir}/files/manifest.json"
+        printf '{"commit": "%s"}\n' "${STUB_SHA}" >"${dir}/files/manifest.json"
     fi
     exit "${STUB_BUILD_RC:-0}"
 fi
 printf 'flatpak %s\n' "$*" >>"${STUB_EVENTS}"
+case "$*" in
+    "list --user --app --columns=ref")
+        if [[ -n "${STUB_DEPLOY:-}" ]]; then
+            printf 'org.lightning_matrix.Lightning/%s/lts-local\n' "$(uname -m)"
+        fi ;;
+    "info --user --show-location org.lightning_matrix.Lightning//lts-local")
+        printf '%s\n' "${STUB_DEPLOY}" ;;
+esac
 """
 
 HARNESS = r"""set -euo pipefail
@@ -50,6 +60,7 @@ plan_start_log "${RUN_LOG}"
 llbManifestDir="${FAKE_REPO}/manifest"
 llbMeminfo="${STUB_MEMINFO}"
 llbSha="${STUB_SHA}"
+llbReplaceBuild="${STUB_REPLACE_BUILD:-0}"
 mkdir -p "${llbManifestDir}"
 llb_build_legs
 if [[ "${STUB_BUILD_ONLY:-0}" == "1" ]]; then
@@ -164,10 +175,57 @@ class BuildOnlyTest(unittest.TestCase):
         self.assertEqual(self.run_legs().returncode, 0)
         self.assertEqual(len(self.builds()), 3, self.builds())
 
-    def test_a_build_of_another_commit_is_built(self) -> None:
+    def install(self, sha: str) -> str:
+        """A deploy of lts-local built from sha, for STUB_DEPLOY."""
+        deploy = self.tmp / f"deploy-{sha[:4]}"
+        (deploy / "files").mkdir(parents=True)
+        (deploy / "files/manifest.json").write_text(f'{{"commit": "{sha}"}}\n')
+        return str(deploy)
+
+    def test_a_build_of_another_commit_is_built_once_the_last_is_installed(self) -> None:
         self.assertEqual(self.run_legs().returncode, 0)
-        self.assertEqual(self.run_legs(sha=OTHER_SHA).returncode, 0)
+        res = self.run_legs(sha=OTHER_SHA, STUB_DEPLOY=self.install(SHA))
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertEqual(len(self.builds()), 2, self.builds())
+
+    # Issue #665: one build directory and one record serve every ref, so a build of another
+    # commit would empty the directory of a finished build still waiting for its install.
+    def test_a_finished_build_not_installed_is_kept_from_a_build_of_another_commit(self) -> None:
+        self.assertEqual(self.run_legs(STUB_BUILD_ONLY="1").returncode, 0)
+        res = self.run_legs(sha=OTHER_SHA, STUB_BUILD_ONLY="1")
+        self.assertNotEqual(res.returncode, 0, res.stdout)
+        self.assertEqual(len(self.builds()), 1, self.builds())
+        self.assertIn(SHA[:12], res.stdout + res.stderr)
+        self.assertIn("--replace-build", res.stdout + res.stderr)
+        self.assertEqual((self.work / "built-commit").read_text(), f"lts-local {SHA}\n")
+        self.assertIn(SHA, (self.work / "build-dir/files/manifest.json").read_text())
+
+    def test_a_finished_build_installed_from_another_deploy_is_still_kept(self) -> None:
+        self.assertEqual(self.run_legs(STUB_BUILD_ONLY="1").returncode, 0)
+        res = self.run_legs(sha=OTHER_SHA, STUB_DEPLOY=self.install("c" * 40))
+        self.assertNotEqual(res.returncode, 0, res.stdout)
+        self.assertEqual(len(self.builds()), 1, self.builds())
+
+    def test_replace_build_builds_over_a_finished_build_not_installed(self) -> None:
+        self.assertEqual(self.run_legs(STUB_BUILD_ONLY="1").returncode, 0)
+        res = self.run_legs(sha=OTHER_SHA, STUB_REPLACE_BUILD="1")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(len(self.builds()), 2, self.builds())
+        self.assertEqual((self.work / "built-commit").read_text(), f"lts-local {OTHER_SHA}\n")
+
+    # Issue #665: a run ended by SIGKILL (or a power cut) runs no cleanup, so its drop-in stays on
+    # Lightning's scopes; the next run clears it before anything else, whether it builds or not.
+    def test_a_drop_in_an_earlier_run_left_is_removed_by_a_run_that_builds_nothing(self) -> None:
+        self.assertEqual(self.run_legs(STUB_BUILD_ONLY="1").returncode, 0)
+        dropin_dir = self.runtime / "systemd/user/app-flatpak-org.lightning_matrix.Lightning-.scope.d"
+        dropin_dir.mkdir(parents=True, exist_ok=True)
+        stale = dropin_dir / "zz-lightning-local-build-memory.conf"
+        stale.write_text("[Scope]\nMemoryMax=32G\n")
+        res = self.run_legs()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(len(self.builds()), 1, self.builds())
+        self.assertFalse(stale.exists(), res.stdout)
+        self.assertIn("an earlier run left", res.stdout)
 
     def test_a_build_directory_that_is_gone_is_built_again(self) -> None:
         self.assertEqual(self.run_legs().returncode, 0)
