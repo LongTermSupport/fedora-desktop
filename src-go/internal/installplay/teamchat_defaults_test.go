@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/lts-agentic-teamchat/declare"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 )
 
 const (
@@ -59,32 +60,14 @@ func TestTheVendoredTeamchatIsThePinnedRelease(t *testing.T) {
 	}
 }
 
-// lightningDeclaration is a teamchat declaration with one present team and the given Element entries.
-func lightningDeclaration(t *testing.T, entries ...map[string]any) declare.Declaration {
+// lightningDeclaration is a teamchat declaration with team alpha present and one Element entry.
+func lightningDeclaration(t *testing.T, entry map[string]any) declare.Declaration {
 	t.Helper()
-	team := map[string]any{
-		"team": "alpha", "state": "present", "port": 8448, "description": "A team.",
-		"networks": []any{"192.0.2.0/24"}, "humans": []any{"alice"},
-		"coordinator": "example-repo.1+example-host.podman",
-		"trust": map[string]any{
-			"kind": "github", "org": "example-org",
-			"repos": []any{map[string]any{"repo": "example-org/thing", "branches": []any{"main"}}},
-		},
-	}
-	listed := make([]any, 0, len(entries))
-	for _, e := range entries {
-		listed = append(listed, e)
-	}
-	raw, err := json.Marshal(map[string]any{
-		"teamchat_address":       "192.0.2.10",
-		"teamchat_teams":         []any{team},
-		"teamchat_lxc_members":   []any{},
-		"teamchat_element_teams": listed,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	d, err := declare.Decode(raw)
+	d, err := declare.Decode(marshal(t, map[string]any{
+		paths.HostVarAddress:      "192.0.2.10",
+		paths.HostVarTeams:        []any{sampleTeam("alpha")},
+		paths.HostVarElementTeams: []any{entry},
+	}))
 	if err != nil {
 		t.Fatalf("the declaration did not decode: %v", err)
 	}
