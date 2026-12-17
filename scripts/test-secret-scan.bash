@@ -554,6 +554,29 @@ assert_commit_msg_verdict() {
 }
 assert_commit_msg_verdict pass "a clean message about nothing private"
 assert_commit_msg_verdict refuse "a message that names zebrafinch"
+
+# ── username-in-filename-false-positive (fedora-desktop#662) ──────────────────────────────
+#
+# The username-in-filename check refuses two words joined by an underscore, then .token, .key or
+# .json. A name a tool fixes (cargo's .rustc_info.json) or the name of a file this public
+# repository tracks holds no username, so naming it leaks nothing; a name of the same shape that
+# is neither is refused. The person-shaped name is built here, so this file does not hold it.
+person_name="kestrel"
+person_name+="_moorhen"
+assert_commit_msg_verdict pass "the last build time is read from .rustc_info.json"
+assert_commit_msg_verdict refuse "the key is ${person_name}.token"
+assert_commit_msg_verdict refuse "the login is in ${person_name}.json"
+git -C "${REPO_ROOT}" ls-files >"${TMPROOT}/tracked.txt"
+awk -F/ 'match($NF, /[a-z]{3,}_[a-z]{3,}\.(token|key|json)/) { print substr($NF, RSTART, RLENGTH) }' \
+    "${TMPROOT}/tracked.txt" | sort -u >"${TMPROOT}/tracked-names.txt"
+if [[ -s "${TMPROOT}/tracked-names.txt" ]]; then
+    while IFS= read -r tracked_name; do
+        assert_commit_msg_verdict pass "the tracked file ${tracked_name} is named"
+    done <"${TMPROOT}/tracked-names.txt"
+else
+    printf 'FAIL: no tracked file name of the username-in-filename shape was found; the sweep has stopped reading\n'
+    FAILED=$((FAILED + 1))
+fi
 printf '\nhook_scan_text_for_private() { echo "secret-scan: forced failure" >&2; return 1; }\n' \
     >>"${HOOK_REPO}/scripts/git-hooks/lib/secret-scan.bash"
 assert_hook_refuses_failed_scan() {
