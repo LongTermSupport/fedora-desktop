@@ -289,8 +289,8 @@ also	scripts/qa-ready-wait-rules.bash,src-go/qa/readywait/*,src-go/qa/cmd/qa-rea
 also	tests/fixtures/hidden-bindings/*	hidden-bindings	covered
 also	scripts/qa-hidden-bindings.bash,src-go/qa/hiddenbindings/*,src-go/qa/cmd/qa-hidden-bindings/*,src-go/qa/internal/fzfbind/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv,src-go/qa/internal/cmdmain/*,helpers/qa_environment/textual_bindings.py	hidden-bindings	-
 # The lxc-attach-streams gate runs whole (it is fast, and a wrapper in one script makes a finding in
-# another) after any shell change (the post row below), and when its fixture, wrapper, Go package,
-# command or the shared discovery change; the fixture is its own data and counts as covered.
+# another) after any shell change (the post row below), and when its fixture, wrapper, the release pin or
+# the trees table change; the fixture is its own data and counts as covered.
 also	.semgrep/lxc-attach-streams.bash	lxc-attach-streams	covered
 also	scripts/qa-lxc-attach-streams.bash,scripts/lib/ccy-test-release-pin.bash,files/usr/local/share/ccy/ccy-release.pin,scripts/qa-trees.tsv	lxc-attach-streams	-
 # The extracted-trees freeze gate (Plan 00270 Task 2.1) is planned by qa-changed itself for a

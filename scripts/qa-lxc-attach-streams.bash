@@ -23,11 +23,13 @@ source "$SCRIPT_DIR/lib/ccy-test-release-pin.bash"
 ccy_release_init || exit 2
 asset="qa-lxc-attach-streams-linux-$RELEASE_GOARCH"
 cache="${XDG_CACHE_HOME:-${HOME:?HOME is not set}/.cache}/fedora-desktop-qa/ccy-release-$RELEASE_VERSION"
-mkdir -p "$cache"
+mkdir -p "$cache" || exit 2
 if [[ ! -f "$cache/$asset" ]] || ! sha256sum --check --quiet <<<"$(pin_value "$asset")  $cache/$asset"; then
-    part="$(mktemp -p "$cache" ".$asset.XXXXXX")"
-    fetch_pinned "$asset" "$part" || exit 2
-    chmod 0755 "$part"
-    mv -f "$part" "$cache/$asset"
+    part="$(mktemp -p "$cache" ".$asset.XXXXXX")" || exit 2
+    if ! fetch_pinned "$asset" "$part"; then
+        rm -f "$part"
+        exit 2
+    fi
+    chmod 0755 "$part" && mv -f "$part" "$cache/$asset" || exit 2
 fi
 exec "$cache/$asset" --scripts "$SCRIPT_DIR" --trees "$SCRIPT_DIR/qa-trees.tsv" "$@"

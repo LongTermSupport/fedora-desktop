@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Sourced by the suites that run a command of the pinned ccy release
+# Sourced by the suites and the gate (qa-lxc-attach-streams.bash) that run a command of the pinned ccy release
 # (files/usr/local/share/ccy/ccy-release.pin, Plan 00270 Task 4.3), so each fetches it the way the
 # play installs it: the asset of the pinned tag, refused unless its sha256 is the pinned one.
 #
