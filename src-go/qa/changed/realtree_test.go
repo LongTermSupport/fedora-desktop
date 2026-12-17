@@ -231,14 +231,17 @@ var goMentionsOnly = map[[2]string]string{
 	{"qa/internal/semgrepreport", "helpers/pingbus/cli.py"}:                      "an exclude-glob sample",
 	{"qa/internal/semgrepreport", "helpers/stdin_text/stdin_text.py"}:            "an exclude-glob sample",
 	{"qa/internal/semgrepreport", "helpers/stdin_text/sub/deeper.py"}:            "an exclude-glob sample",
+	{"qa/bashlimits", "tests/fixtures/x.bash"}:                                   "an entry of an in-memory tree, no real fixture",
+	{"qa/sttrules", "tests/fixtures/f.py"}:                                       "an entry of an in-memory tree, no real fixture",
+	{"qa/cmd/qa-ansible-pause", "tests/fixtures/f.yml"}:                          "an entry of an in-memory tree, no real fixture",
 }
 
 // A row that sends a file outside src-go/ to the go check names the packages whose tests read the
 // file, and go-qa runs only those (and their importers). A reader left off the row is a test that
 // a change to the file would never run, silently. So every src-go package whose Go source names a
-// path the row matches (a string literal holding the path, or a directory above the row's files)
-// is named on the row, unless the row runs the whole gate. A path built from pieces is not seen
-// here; the row's comment names such a reader.
+// path the row matches (a string literal holding the path, a Join of literals building it, or a
+// directory above the row's files) is named on the row, unless the row runs the whole gate. A path
+// built from a variable or at run time is not seen here; the row's comment names such a reader.
 func TestEveryRealGoReaderOfARoutedFileIsNamedOnItsRow(t *testing.T) {
 	r, err := loadRouting(filepath.Join(realScripts, "qa-routing.tsv"))
 	if err != nil {

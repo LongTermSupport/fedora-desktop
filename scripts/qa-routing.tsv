@@ -417,7 +417,7 @@ also	src-go/qa/ansible/*,src-go/qa/cmd/qa-ansible/*,src-go/qa/internal/cmdmain/*
 # a change to any of them runs every package that reads one (#670). qa/changed is among them: its
 # TestEveryFixtureAGoTestReadsIsRoutedToItsPackage proves each reader routed, and the reverse
 # check holds this list to every package that names a fixture.
-also	tests/fixtures/*	go	covered	qa/ansible,qa/ansiblepause,qa/bashlimits,qa/changed,qa/cmd/qa-ansible-pause,qa/hiddenbindings,qa/sttrules
+also	tests/fixtures/*	go	covered	qa/ansible,qa/ansiblepause,qa/changed,qa/hiddenbindings
 # The sudoers-rule check of qa-ansible reads the sudoers sources the plays install and the root
 # installers' put_file lines, so a change to one runs the gate.
 also	files/etc/sudoers.d/*,files/usr/local/sbin/*	ansible-patterns	-

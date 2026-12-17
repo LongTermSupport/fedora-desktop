@@ -4944,12 +4944,15 @@ packages. Two tests over the real tree hold the rows, both reading each package'
 path it names, whole in a string literal or built by a `filepath.Join`/`path.Join` of literals
 (`"..", "..", "tests", "fixtures", "x"`). `TestEveryRealGoReaderOfARoutedFileIsNamedOnItsRow`:
 a row that routes a file to go names every package that names it. `TestEveryFixtureAGoTestReadsIsRoutedToItsPackage`:
-every fixture under `tests/fixtures/` a package names is routed to go with that package, so a new
-fixture directory cannot go unrouted; one `tests/fixtures/*` row names every fixture reader, and
-it runs `qa/changed` too, so a fixture change runs both tests. The second test stops at
-`tests/fixtures/`: elsewhere a named path is as often a sample, a prefix or a fake tree's entry as
-a read, which the scan cannot tell apart, so a Go reader of another file is held only by the first
-test once a row routes that file.
+every fixture under `tests/fixtures/` a package names is routed to go with that package, and every
+fixture directory has a reader the scan sees (one with none means the scan missed its reader). One
+`tests/fixtures/*` row names every fixture reader, and runs `qa/changed` too, so a fixture change
+runs both tests. A sample path in an in-memory tree is no reader (`goMentionsOnly`). The second
+test stops at `tests/fixtures/`: elsewhere a named path is as often a sample, a prefix or a fake
+tree's entry as a read, which the scan cannot tell apart, so a Go reader of another file is held
+only by the first test once a row routes that file (issue #674). Both tests live in `qa/changed`,
+which a change to a Go test elsewhere does not run in diff mode: a new reader of an existing
+fixture, added with no fixture change, is caught by a full run, not by diff-mode QA.
 
 **A change to the trees table's comments alone** (issue #413). `scripts/qa-trees.tsv` decides
 what every gate reads, so a change to its rows plans every gate its rows name whole, the whole Go

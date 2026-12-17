@@ -48,6 +48,25 @@ func goFixtureReaders(t *testing.T, root string) []goReader {
 	return out
 }
 
+// fixturesWithNoReader is each directory of the fixture tree that no reader names, itself or a
+// path under it. Every fixture is there to be read, so one with no reader seen means the scan
+// missed its reader.
+func fixturesWithNoReader(t *testing.T, root string, readers []goReader) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(root, fixtureTree))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var unread []string
+	for _, e := range entries {
+		dir := fixtureTree + e.Name()
+		if e.IsDir() && !slices.ContainsFunc(readers, func(r goReader) bool { return r.path == dir || strings.HasPrefix(r.path, dir+"/") }) {
+			unread = append(unread, dir)
+		}
+	}
+	return unread
+}
+
 // aFileAt is the path itself when it is a file, or a regular file under it when it is a directory.
 func aFileAt(t *testing.T, root, rel string) string {
 	t.Helper()
@@ -91,12 +110,11 @@ func runsPackage(p *plan, pkg string) bool {
 func TestEveryFixtureAGoTestReadsIsRoutedToItsPackage(t *testing.T) {
 	s := realSession(t)
 	readers := goFixtureReaders(t, s.root)
-	fixtures := slices.ContainsFunc(readers, func(r goReader) bool {
-		return strings.HasPrefix(r.path, "tests/fixtures/ansible-regex-backref") && r.pkg == "qa/ansible"
-	})
-	if len(readers) < 20 || !fixtures {
-		t.Fatalf("found %d fixtures named by Go tests, qa/ansible's among them: %v; the scan has stopped finding them", len(readers), fixtures)
+	unread := fixturesWithNoReader(t, s.root, readers)
+	if len(unread) > 0 {
+		t.Fatalf("no Go test is seen to name these fixture directories: %v. Either the scan has stopped finding a form a test names them in, or a reader builds the path from a variable; name the reader so the scan sees it", unread)
 	}
+	t.Logf("%d fixture reads by Go tests, every directory under %s read", len(readers), fixtureTree)
 	kept := s.plan
 	defer func() { s.plan = kept }()
 	for _, r := range readers {
@@ -115,9 +133,12 @@ func TestAJoinOfLiteralsNamesTheRepositoryPathItBuilds(t *testing.T) {
 	body := `var a = filepath.Join("..", "..", "..", "tests", "fixtures", "ansible-x")
 var b = os.DirFS(filepath.Join("..", "..", "scripts", "qa-routing.tsv"))
 var c = filepath.Join(root, "tests", "fixtures")
-var d = path.Join("src", "x")`
+var d = path.Join("src", "x")
+var e = filepath.Join("..", "..", "tests", "fixtures", name)`
 	got := goJoinedPaths(body)
-	want := []string{"tests/fixtures/ansible-x", "scripts/qa-routing.tsv"}
+	// A Join that ends in a variable names only the literal part, the fixture tree itself, which
+	// no fixture directory matches: fixturesWithNoReader then reports the directory it reads.
+	want := []string{"tests/fixtures/ansible-x", "scripts/qa-routing.tsv", "tests/fixtures"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("joined paths %q, want %q", got, want)
 	}
