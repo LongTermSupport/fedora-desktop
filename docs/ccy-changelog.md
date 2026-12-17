@@ -17,6 +17,21 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.19 — container 2.84.731
+
+- **ccy v0.1.44**, from v0.1.43, the release the hosts install and the image builds
+  `ccy-start-claude` from (`ccy-release.pin`). A teamchat liaison seat's launch now mounts the
+  checkout read-only and removes every write credential; the image gains a read-only-seat mode
+  (`CCY_READONLY_SEAT=1`) in its entrypoint, so the release's container version is 2.84.731, this
+  checkout's launcher and Dockerfile label follow it, and the first launch after the update
+  rebuilds the image once. The release notes say the liaison wall is not yet proven on a real
+  host, so no liaison seat is to be launched. `qa-lxc-attach-streams` takes `--trees FILE`
+  (this repository's table of excluded trees is `scripts/qa-trees.tsv`). The tag is
+  GitHub-verified, `sha256sums.txt` has a valid signature against the `release-signers` file of
+  the tagged commit (unchanged), and the tarball and the twelve commands the plays install match
+  its sums. The tarball's `lib/` holds the same twenty-nine files and its libs call the same two
+  commands, so `ccy_libs` and `ccy_lib_commands` are unchanged, as is the image's Go (1.27.5).
+
 ## 3.125.18 — container 2.84.730
 
 - **ccy v0.1.43**, from v0.1.41 (v0.1.42 is skipped: v0.1.43 holds it), the release the hosts
