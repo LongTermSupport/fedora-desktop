@@ -222,6 +222,55 @@ comments	scripts/qa-trees.tsv	go	covered	qa/ghscopes,qa/bashlimits
 also	scripts/qa-go-qa.bash,.qa-versions	go	-	@full
 # The watchlist command's tests parse the real list and run manifests.
 also	CLAUDE/Watchlist.tsv,CLAUDE/WatchlistRuns/*/manifest.tsv	go	covered	internal/watchlist
+# Files Go tests read that go-qa's diff mode reaches no reader of on its own: a file outside
+# src-go/, or a src-go file that is no Go source or embedded file of the reading package or of one
+# it imports, and no testdata of the reading package itself (issue #674). Each row names the packages whose tests read the file;
+# TestEveryFileAGoTestReadsRunsThatTestWhenItChanges (src-go/qa/changed) finds the reads. The
+# rule gates' real-semgrep tests read their own rule and fixture.
+also	.semgrep/arch-pin.yml,.semgrep/arch-pin.fixture	go	-	qa/cmd/qa-arch-pin
+also	.semgrep/argv-leak.yml,.semgrep/argv-leak.fixture.yml	go	-	qa/cmd/qa-argv-leak
+also	.semgrep/bash-conventions.yml,.semgrep/bash-conventions.bash	go	-	qa/cmd/qa-patterns
+also	.semgrep/boot-hold.yml,.semgrep/boot-hold.fixture	go	-	qa/cmd/qa-boot-hold
+also	.semgrep/exit-count.yml,.semgrep/exit-count.py	go	-	qa/cmd/qa-exit-count
+also	.semgrep/find-race.yml,.semgrep/find-race.fixture	go	-	qa/cmd/qa-find-race
+also	.semgrep/gh-poll.yml,.semgrep/gh-poll.fixture	go	-	qa/cmd/qa-gh-poll
+also	.semgrep/gh-scopes.yml,.semgrep/gh-scopes.fixture	go	-	qa/cmd/qa-gh-scopes
+also	.semgrep/hook-handlers.yml,.semgrep/hook-handlers.py	go	-	qa/cmd/qa-hook-handler-rules
+also	.semgrep/notice-stack.yml,.semgrep/notice-stack.fixture	go	-	qa/cmd/qa-notice-stack
+also	.semgrep/place-issued-token.yml,.semgrep/place-issued-token.fixture	go	-	qa/cmd/qa-place-issued-token
+also	.semgrep/prompt-git.yml,.semgrep/prompt-git.fixture	go	-	qa/cmd/qa-prompt-git
+also	.semgrep/secret-screen.*	go	-	qa/cmd/qa-secret-screen
+also	.semgrep/temp-exclusive.*	go	-	qa/cmd/qa-temp-exclusive
+also	.semgrep/ready-wait.yml,.semgrep/ready-wait.py,.semgrep/ready-wait.bash	go	-	qa/cmd/qa-ready-wait-rules,qa/readywait
+also	.semgrep/speech-to-text.yml,.semgrep/speech-to-text.js,.semgrep/speech-to-text.py	go	-	qa/cmd/qa-speech-to-text-rules
+also	.semgrep/statvfs-size.yml,.semgrep/statvfs-size.py	go	-	qa/cmd/qa-statvfs-size
+also	.semgrep/stdin-wait.yml,.semgrep/stdin-wait.py	go	-	qa/cmd/qa-stdin-wait
+also	.semgrep/walk-open.yml,.semgrep/walk-open.py	go	-	qa/cmd/qa-walk-open
+also	playbooks/imports/play-claude-yolo.yml	go	-	internal/chatclientinfo
+also	playbooks/imports/play-agent-bus-v1-removal.yml,playbooks/imports/optional/common/play-teamchat-element.yml	go	-	internal/checkoutguards
+also	.claude/ccy/.gitignore	go	-	internal/checkoutpin
+also	playbooks/imports/play-teamchat.yml	go	-	internal/installplay,qa/toolchain
+also	playbooks/imports/play-git-hooks-security.yml,vars/teamchat-arch.yml,files/usr/local/share/teamchat/tuwunel.pin,src-go/vendor/modules.txt	go	-	internal/installplay
+also	src-go/internal/lightning/team-defaults.json	go	-	internal/installplay,internal/lightning
+also	src-go/internal/screen/testdata/picker-80.txt	go	-	internal/restore
+also	src-go/qa/bash/run.go	go	-	qa/all
+also	src-go/qa/bash/shellcheck.go,scripts/go-binary-suites.tsv	go	-	qa/changed
+also	vars/version-pins.yml	go	-	qa/changed,qa/cmd/qa-version-pins
+# qa/ansible's doc tests read the top-level CLAUDE/ topic files, docs/ and src-go/CLAUDE.md through
+# globs. A row's * crosses /, so CLAUDE/*.md would also match every plan document, and docs/*.md
+# would hold every package naming any docs/ path to the row: the files are named one by one, and a
+# new one fails TestEveryFileAGoTestReadsRunsThatTestWhenItChanges until it is added here.
+also	CLAUDE/QA.md,src-go/CLAUDE.md,scripts/qa-ansible.bash,src-go/qa/cmd/qa-ansible/main.go	go	-	qa/ansible
+also	docs/README.md,docs/UnifiSetupGuide.md,docs/agent-bus-backups.md,docs/agent-bus-cross-network.md,docs/agent-bus-docker-vm-members.md,docs/agent-bus-lxc-members.md,docs/agent-bus-protocol.md,docs/agent-bus.md,docs/architecture.md,docs/ccy-changelog.md,docs/ccy-debug-mounts.md	go	-	qa/ansible
+also	docs/ccy.md,docs/configuration.md,docs/containerization.md,docs/ddev.md,docs/development.md,docs/fast-file-manager.md,docs/features/README.md,docs/features/container-clipboard.md,docs/features/speech-to-text.md,docs/github-multi-account.md,docs/github-ssh-over-443.md	go	-	qa/ansible
+also	docs/headless-provisioning.md,docs/headless-server-install.md,docs/installation.md,docs/kitty.md,docs/nordvpn-installation.md,docs/playbooks.md,docs/post-upgrade.md,docs/releases.md,docs/run-bash-changelog.md,docs/tmux-sessions.md,docs/vm-acceptance-testing.md	go	-	qa/ansible
+also	CLAUDE/AgentMailbox.md,CLAUDE/AgentNotes.md,CLAUDE/AnsibleStyle.md,CLAUDE/ContainerEngines.md,CLAUDE/ContainerRules.md,CLAUDE/Coordinator.md,CLAUDE/DebugCommands.md,CLAUDE/DocumentationStrategy.md,CLAUDE/ExampleValues.md,CLAUDE/GnomeShell.md,CLAUDE/GoProjectRules.md,CLAUDE/InfrastructureAsCode.md	go	-	qa/ansible
+also	CLAUDE/InteractiveScripts.md,CLAUDE/PlanJournalling.md,CLAUDE/PlanScriptStandards.md,CLAUDE/PlanTriage.md,CLAUDE/PlanWorkflow.md,CLAUDE/Release.md,CLAUDE/SecurityRules.md,CLAUDE/SessionModes.md,CLAUDE/StderrHygiene.md,CLAUDE/Watchlist.md,CLAUDE/Worktree.md	go	-	qa/ansible
+also	scripts/bash-limits.allowlist	go	-	qa/bashlimits
+also	src-go/qa/teamchatseparate/v1-names.txt	go	-	qa/cmd/qa-teamchat-separate
+also	src-go/qa/teamchatseparate/v1-names-corpus.tsv	go	-	qa/teamchatseparate
+also	src-go/command-classes.tsv	go	-	qa/commandclass
+also	src-go/extracted-trees.tsv	go	-	internal/checkoutguards,qa/extractedtrees
 also	@listed:bash-limits.allowlist	bash-limits	-
 # The no-kill gate judges the container-watch watchdog and the two panel files that show it, and
 # runs whole when its own script or Go package changes (so it is not also picked as a suite).

@@ -154,13 +154,28 @@ func TestLoadRoutingReadsTheGoPackagesColumn(t *testing.T) {
 	}
 }
 
+// go-qa's diff mode reaches a package through a src-go file only when the file is Go source of
+// it or of a package it imports, a file it embeds, or its own testdata (issue #674). A test that
+// reads any other src-go file (a table, another package's testdata or source) is named on a row,
+// so a src-go row may carry the column too, though it need not.
+func TestLoadRoutingTakesGoPackagesOnASrcGoRow(t *testing.T) {
+	body := "also\tsrc-go/internal/a/defaults.json\tgo\t-\tinternal/b,internal/c/...\n" +
+		"first\tsrc-go/*\tgo\tcovered,closure\n"
+	r, err := loadRouting(writeFile(t, t.TempDir(), "r.tsv", body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(r.also[0].goPackages, []string{"internal/b", "internal/c/..."}) {
+		t.Fatalf("src-go packages row: %+v", r.also[0])
+	}
+}
+
 func TestLoadRoutingRefusesABadGoPackagesColumn(t *testing.T) {
 	cases := map[string]string{
 		"outside file, no column":       "also\tfiles/x\tgo\t-\n",
 		"partly outside, no column":     "also\tsrc-go/a,files/x\tgo\t-\n",
 		"predicate, no column":          "also\t@py\tgo\t-\n",
 		"column without go":             "also\tfiles/x\tbash-limits\t-\tinternal/a\n",
-		"column on a src-go row":        "also\tsrc-go/a/*\tgo\t-\tinternal/a\n",
 		"empty column":                  "also\tfiles/x\tgo\t-\t\n",
 		"empty entry":                   "also\tfiles/x\tgo\t-\tinternal/a,\n",
 		"dash":                          "also\tfiles/x\tgo\t-\t-\n",

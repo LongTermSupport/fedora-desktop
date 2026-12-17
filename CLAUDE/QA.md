@@ -4950,9 +4950,25 @@ every fixture under `tests/fixtures/` a package names is routed to go with that 
 fixture directory has a reader the scan sees (one with none means the scan missed its reader). One
 `tests/fixtures/*` row names every fixture reader, and runs `qa/changed` too, so a fixture change
 runs both tests. A sample path in an in-memory tree is no reader (`goMentionsOnly`). The second
-test stops at `tests/fixtures/`: elsewhere a named path is as often a sample, a prefix or a fake
-tree's entry as a read, which the scan cannot tell apart, so a Go reader of another file is held
-only by the first test once a row routes that file (issue #674). Both tests live in `qa/changed`,
+test stops at `tests/fixtures/`, because elsewhere a named path is as often a sample, a prefix or
+a fake tree's entry as a read. A third test judges reads, not names (issue #674):
+`TestEveryFileAGoTestReadsRunsThatTestWhenItChanges` (`goreads_test.go`) parses every package's
+`_test.go` files for a call of `os.ReadFile`, `os.Open`, `os.OpenFile`, `fs.ReadFile`, or a package
+function whose read builds its path from one of its parameters (`readRepo(t, rel)`), with a path
+argument that folds to a constant (literals, constants, sums, and a `filepath.Join`/`path.Join`
+whose arguments after a leading root are constants) and names a regular file. Each such file must
+reach its reader when it alone changes: through go-qa's diff mode (the Go source of the reading
+package or of one it imports, a file one of those embeds, the reader's own testdata, or a module
+or lint configuration, which widens diff mode to every package), or through a `go` row naming
+the package. A range over a literal list of such paths is read for each, and a `filepath.Glob`
+pattern reads every file it matches. A read built from a parameter of the function making it is
+its callers' read, judged where they call it. A read whose path is built at run time is not seen;
+the test's log line counts them. A `Join` whose leading root is a variable is resolved from the
+repository root, so a scratch file named like a repository file looks like a read: such a pair is
+listed, with why, in `goNotReads`, and a glob whose matches are only listed (their mode, not their
+content) in `goNotReadGlobs`. A package named on a row that matches only `src-go/` files must have
+a read there that diff mode does not reach, so a needless name fails too. All
+three tests live in `qa/changed`,
 which a change to a Go test elsewhere does not run in diff mode: a new reader of an existing
 fixture, added with no fixture change, is caught by a full run, not by diff-mode QA.
 
@@ -4980,7 +4996,11 @@ not count them for coverage, since none of their statements changed). The value 
 runs the whole Go gate; it is kept to the files that can change every Go result: the three routing
 tables (`qa-routing.tsv`, `qa-trees.tsv`, `qa-gates.tsv`), `scripts/qa-go-qa.bash` and
 `.qa-versions`. The column is required on such a row (a predicate or `@listed` row counts as
-outside) and refused anywhere else, so a new outside row cannot fall back to a silent default. An
+outside), so a new outside row cannot fall back to a silent default, and refused on a row that does
+not route to go. A row matching only `src-go/` files may carry it too (issue #674): diff mode
+reaches a package through a src-go file only when it is Go source of the package or of one it
+imports, a file one of them embeds, or its own testdata, so a test reading a table, another
+package's testdata or another package's source is named on a row. An
 explicit `--files` list keeps the whole gate: go-qa's diff mode reads git, not the list. A reader
 left off a row is a test a change would never run, so `TestEveryRealGoReaderOfARoutedFileIsNamedOnItsRow`
 (`src-go/qa/changed/realtree_test.go`) fails when a src-go package's Go source names, in a string

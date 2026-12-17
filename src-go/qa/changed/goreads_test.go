@@ -29,6 +29,21 @@ import (
 var goReadFuncs = map[string][]string{
 	"os": {"ReadFile", "Open", "OpenFile"},
 	"fs": {"ReadFile"},
+	// A test that globs real files reads what it matches; the pattern names them all.
+	"filepath": {"Glob"},
+}
+
+// goNotReads are a package and a repository file the scan takes for a read that is not one, with
+// why. A Join whose leading root is a variable is resolved from the repository root, which is right
+// for a test's repository root and wrong for a scratch directory holding a file of the same name.
+var goNotReads = map[[2]string]string{
+	{"internal/ccc", ".gitignore"}: "the ignore file the command writes into a scratch folder, Join(t.TempDir(), ...)",
+}
+
+// goNotReadGlobs are a package and a pattern it globs without reading what matches, with why: the
+// files' content is not what its test judges.
+var goNotReadGlobs = map[[2]string]string{
+	{"qa/all", "../../../scripts/qa-*.bash"}: "TestEveryQAScriptIsExecutable stats each wrapper's mode; it reads no content",
 }
 
 // goRead is one read: the package (its directory, relative to src-go), the path as the source
@@ -45,17 +60,21 @@ type goPkg struct {
 	files           []*ast.File
 }
 
-// goModules maps a directory under src-go to the module path it belongs to: the nested qa module
-// for qa/..., the main module for the rest.
+// goImportPath is the import path of a package directory under src-go. The nested qa module's path
+// is the main module's with /qa, so one rule serves both.
 func goImportPath(dir string) string {
 	const mainModule = "github.com/LongTermSupport/fedora-desktop/src-go"
-	if dir == "qa" || strings.HasPrefix(dir, "qa/") {
-		return mainModule + "/" + dir
-	}
 	if dir == "." {
 		return mainModule
 	}
 	return mainModule + "/" + dir
+}
+
+// goWideningFiles are the files whose change makes go-qa's diff mode run the whole project
+// (go-qa-ci internal/changed/widen.go): every package's tests run, whatever reads them.
+var goWideningFiles = []string{
+	"go.mod", "go.sum", "go.work", "go.work.sum", "tools.lock",
+	".golangci.yml", ".golangci.yaml", ".golangci.toml", ".golangci.json",
 }
 
 // scanGoPackages parses every Go file under srcGo (vendor and testdata trees, and directories Go
@@ -114,7 +133,10 @@ func (pkg *goPkg) add(f *ast.File) {
 	}
 }
 
-// goReadsIn is each read in a package's files whose path folds to a constant.
+// goReadsIn is each read in a package's test files whose path folds to a constant, and, with an
+// empty path, each read whose path does not (built at run time: this check cannot judge it). A
+// read whose path is built from a parameter of the function making it is that function's callers'
+// read, judged where they call it.
 func goReadsIn(fset *token.FileSet, pkg *goPkg) []goRead {
 	consts := goStringConsts(pkg.files)
 	readers := goReaderHelpers(pkg.files)
@@ -124,18 +146,92 @@ func goReadsIn(fset *token.FileSet, pkg *goPkg) []goRead {
 		if !strings.HasSuffix(fset.Position(f.Package).Filename, "_test.go") {
 			continue
 		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
+		for _, decl := range f.Decls {
+			params := map[string]bool{}
+			if fn, ok := decl.(*ast.FuncDecl); ok {
+				params = goParamNames(fn)
 			}
-			if arg, isRead := goReadPathArg(call, readers); isRead {
-				if p, folds := goFoldPath(arg, consts); folds {
-					out = append(out, goRead{pkg: pkg.dir, path: p, at: fset.Position(call.Pos()).String()})
+			ast.Inspect(decl, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
 				}
-			}
-			return true
-		})
+				if arg, isRead := goReadPathArg(call, readers); isRead && !goMentions(arg, params) {
+					out = append(out, goReadsOf(pkg.dir, fset.Position(call.Pos()).String(), goFoldPaths(arg, consts))...)
+				}
+				return true
+			})
+		}
+	}
+	return out
+}
+
+// goReadsOf is a read call's reads: one per path, or one with no path when none folds.
+func goReadsOf(dir, at string, paths []string) []goRead {
+	if len(paths) == 0 {
+		return []goRead{{pkg: dir, at: at}}
+	}
+	out := make([]goRead, 0, len(paths))
+	for _, p := range paths {
+		out = append(out, goRead{pkg: dir, path: p, at: at})
+	}
+	return out
+}
+
+// goParamNames are a function's parameter names.
+func goParamNames(fn *ast.FuncDecl) map[string]bool {
+	names := map[string]bool{}
+	for _, field := range fn.Type.Params.List {
+		for _, name := range field.Names {
+			names[name.Name] = true
+		}
+	}
+	return names
+}
+
+// goMentions is whether the expression uses one of the names.
+func goMentions(e ast.Expr, names map[string]bool) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && names[id.Name] {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// goFoldPaths are the paths a read's argument can be: the one it folds to, or, for the value
+// variable of a range over a literal list, each element that folds
+// (for _, rel := range []string{"a.yml", "a.fixture"} { readRepo(t, rel) }).
+func goFoldPaths(arg ast.Expr, consts map[string]string) []string {
+	if p, ok := goFoldPath(arg, consts); ok {
+		return []string{p}
+	}
+	id, ok := arg.(*ast.Ident)
+	if !ok || id.Obj == nil {
+		return nil
+	}
+	as, ok := id.Obj.Decl.(*ast.AssignStmt)
+	if !ok || len(as.Lhs) != 2 || len(as.Rhs) != 1 {
+		return nil
+	}
+	if value, isIdent := as.Lhs[1].(*ast.Ident); !isIdent || value.Obj != id.Obj {
+		return nil
+	}
+	over, ok := as.Rhs[0].(*ast.UnaryExpr)
+	if !ok || over.Op != token.RANGE {
+		return nil
+	}
+	list, ok := over.X.(*ast.CompositeLit)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, elt := range list.Elts {
+		if p, folds := goFoldPath(elt, consts); folds {
+			out = append(out, p)
+		}
 	}
 	return out
 }
@@ -291,6 +387,9 @@ func goFoldPath(e ast.Expr, consts map[string]string) (string, bool) {
 		b, okB := goFoldPath(x.Y, consts)
 		return a + b, okA && okB
 	case *ast.CallExpr:
+		if goIsPathPassThrough(x) {
+			return goFoldPath(x.Args[0], consts)
+		}
 		if !goIsJoin(x) {
 			return "", false
 		}
@@ -309,6 +408,26 @@ func goFoldPath(e ast.Expr, consts map[string]string) (string, bool) {
 	return "", false
 }
 
+// goIsPathPassThrough is whether the call is filepath.FromSlash, ToSlash or Clean, or path.Clean:
+// one argument, the same file.
+func goIsPathPassThrough(call *ast.CallExpr) bool {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || len(call.Args) != 1 {
+		return false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	switch pkg.Name {
+	case "filepath":
+		return sel.Sel.Name == "FromSlash" || sel.Sel.Name == "ToSlash" || sel.Sel.Name == "Clean"
+	case "path":
+		return sel.Sel.Name == "Clean"
+	}
+	return false
+}
+
 // goIsJoin is whether the call is filepath.Join or path.Join.
 func goIsJoin(call *ast.CallExpr) bool {
 	sel, ok := call.Fun.(*ast.SelectorExpr)
@@ -319,12 +438,13 @@ func goIsJoin(call *ast.CallExpr) bool {
 	return ok && (pkg.Name == "filepath" || pkg.Name == "path")
 }
 
-// goReadFile is the repository file a read names, relative to the repository root: the path from
-// the package's directory, or from the root (a Join whose leading root is a variable), whichever
-// is a regular file there. A path to no regular file is no read this check judges.
-func goReadFile(root string, r goRead) (string, bool) {
+// goReadFiles are the repository files a read names, relative to the repository root: the path
+// from the package's directory, or from the root (a Join whose leading root is a variable),
+// whichever names regular files there. A pattern (filepath.Glob's) names every file it matches. A
+// path to no regular file is no read this check judges.
+func goReadFiles(root string, r goRead) []string {
 	if path.IsAbs(r.path) || r.path == "" {
-		return "", false
+		return nil
 	}
 	fromPkg := path.Join("src-go", r.pkg, r.path)
 	fromRoot := path.Clean(r.path)
@@ -335,11 +455,30 @@ func goReadFile(root string, r goRead) (string, bool) {
 		if c == ".." || strings.HasPrefix(c, "../") {
 			continue
 		}
-		if st, err := os.Stat(filepath.Join(root, c)); err == nil && st.Mode().IsRegular() {
-			return c, true
+		if files := goRegularFiles(root, c); len(files) > 0 {
+			return files
 		}
 	}
-	return "", false
+	return nil
+}
+
+// goRegularFiles are the regular files a repository path or pattern names.
+func goRegularFiles(root, rel string) []string {
+	matches, err := filepath.Glob(filepath.Join(root, rel))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, m := range matches {
+		st, err := os.Stat(m)
+		if err != nil || !st.Mode().IsRegular() {
+			continue
+		}
+		if r, err := filepath.Rel(root, m); err == nil {
+			out = append(out, filepath.ToSlash(r))
+		}
+	}
+	return out
 }
 
 // goImporters is, for each package directory, every package directory that imports it, directly
@@ -382,6 +521,9 @@ func goDiffModeRuns(file, pkg string, pkgs map[string]*goPkg, importers map[stri
 	rel, inSrcGo := strings.CutPrefix(file, "src-go/")
 	if !inSrcGo {
 		return false
+	}
+	if slices.Contains(goWideningFiles, path.Base(rel)) {
+		return true
 	}
 	dir := path.Dir(rel)
 	if strings.HasSuffix(rel, ".go") && !strings.Contains("/"+dir+"/", "/testdata/") {
@@ -444,14 +586,16 @@ func TestEveryFileAGoTestReadsRunsThatTestWhenItChanges(t *testing.T) {
 	importers := goImporters(pkgs)
 	kept := s.plan
 	defer func() { s.plan = kept }()
-	reads := goRepoReads(s.root, fset, pkgs)
+	reads, unfolded := goRepoReads(s.root, fset, pkgs)
 	if len(reads) == 0 {
 		t.Fatal("no Go test read was found: the scan has stopped seeing reads")
 	}
+	var needed []goRead
 	for _, r := range reads {
-		if goDiffModeRuns(r.path, r.pkg, pkgs, importers) {
+		if _, notRead := goNotReads[[2]string{r.pkg, r.path}]; notRead || goDiffModeRuns(r.path, r.pkg, pkgs, importers) {
 			continue
 		}
+		needed = append(needed, r)
 		s.plan = &plan{checks: map[string]*checkPlan{}, covered: map[string]bool{}}
 		if err := s.classify(context.Background(), collected{existing: []string{r.path}}); err != nil {
 			t.Fatal(err)
@@ -460,26 +604,58 @@ func TestEveryFileAGoTestReadsRunsThatTestWhenItChanges(t *testing.T) {
 			t.Errorf("%s: package %s reads %s, but a change to that file alone runs none of its tests in diff mode: add the package to a go row of scripts/qa-routing.tsv that matches the file", r.at, r.pkg, r.path)
 		}
 	}
-	t.Logf("%d files read by Go tests, each judged", len(reads))
+	goCheckSrcGoRowsAreNeeded(t, s, needed, importers)
+	t.Logf("%d files read by Go tests, each judged; %d read calls build their path at run time and are not judged", len(reads), unfolded)
+}
+
+// goCheckSrcGoRowsAreNeeded holds every package a row matching only src-go/ files names to a read
+// that needs it: a file of the row that a test of the package (or of one importing it) reads and
+// diff mode does not reach. go-qa's diff mode sees src-go/, so a package named there for no such
+// read runs for nothing. Rows that reach outside src-go/ are held by the name scan
+// (TestEveryRealGoReaderOfARoutedFileIsNamedOnItsRow).
+func goCheckSrcGoRowsAreNeeded(t *testing.T, s *session, needed []goRead, importers map[string]map[string]bool) {
+	t.Helper()
+	for _, rl := range s.routing.also {
+		if !slices.Contains(rl.checks, "go") || len(rl.goPackages) == 0 || rl.m.reachesOutside("src-go/") {
+			continue
+		}
+		for _, pkg := range rl.goPackages {
+			if !slices.ContainsFunc(needed, func(r goRead) bool {
+				ok, err := rl.m.matches(r.path, s.probe, s.listed)
+				return err == nil && ok && importers[pkg][r.pkg]
+			}) {
+				t.Errorf("a go row matching only src-go/ files names %s, but no test of it reads a file of the row that diff mode does not reach: drop it from the row", pkg)
+			}
+		}
+	}
 }
 
 // goRepoReads is each distinct (package, repository file) read, its path resolved from the root,
-// in package order.
-func goRepoReads(root string, fset *token.FileSet, pkgs map[string]*goPkg) []goRead {
+// in package order, and the number of read calls whose path the scan could not fold.
+func goRepoReads(root string, fset *token.FileSet, pkgs map[string]*goPkg) ([]goRead, int) {
 	seen := map[goRead]bool{}
 	var out []goRead
+	unfolded := 0
 	for _, dir := range slices.Sorted(maps.Keys(pkgs)) {
 		for _, r := range goReadsIn(fset, pkgs[dir]) {
-			file, ok := goReadFile(root, r)
-			key := goRead{pkg: r.pkg, path: file}
-			if !ok || seen[key] {
+			if r.path == "" {
+				unfolded++
 				continue
 			}
-			seen[key] = true
-			out = append(out, goRead{pkg: r.pkg, path: file, at: r.at})
+			if _, listsOnly := goNotReadGlobs[[2]string{r.pkg, r.path}]; listsOnly {
+				continue
+			}
+			for _, file := range goReadFiles(root, r) {
+				key := goRead{pkg: r.pkg, path: file}
+				if seen[key] {
+					continue
+				}
+				seen[key] = true
+				out = append(out, goRead{pkg: r.pkg, path: file, at: r.at})
+			}
 		}
 	}
-	return out
+	return out, unfolded
 }
 
 func goParse(t *testing.T, src string) (*token.FileSet, *goPkg) {
@@ -500,6 +676,7 @@ var repo = "../../.."
 func readRepo(t *testing.T, rel string) []byte { b, _ := os.ReadFile(filepath.Join(repo, rel)); return b }
 func loadPin(t *testing.T) []byte { return readRepo(t, pin) }
 func assertCheck(t *testing.T, check, file string) { os.ReadFile("routing.tsv"); _ = file }
+func configs(t *testing.T, dir string) { filepath.Glob(filepath.Join(dir, "*.yml")) }
 func TestA(t *testing.T) {
 	assertCheck(t, "walk-open", "helpers/a.py")
 	fs.ReadFile(tree, "scripts/fake.tsv")
@@ -509,12 +686,31 @@ func TestA(t *testing.T) {
 	_ = strings.HasPrefix(sample, "files/")
 	os.ReadFile(filepath.Join(dir, name))
 	os.ReadFile(filepath.Join("..", name))
+	for _, rel := range []string{".semgrep/r.yml", pin} {
+		readRepo(t, rel)
+	}
+	for i := range []string{"files/index-not-a-path"} {
+		readRepo(t, i)
+	}
+	os.ReadFile(filepath.FromSlash("scripts/slashed.tsv"))
+	filepath.Glob(filepath.Join(repo, "docs", "*.md"))
 }`)
 	var got []string
+	unfolded := 0
 	for _, r := range goReadsIn(fset, pkg) {
+		if r.path == "" {
+			unfolded++
+			continue
+		}
 		got = append(got, r.path)
 	}
-	want := []string{"files/usr/local/share/x.pin", "routing.tsv", "scripts/fake.tsv", "../../../scripts/a.tsv", "../../../tests/fixtures/b", "src-go/internal/y/defaults.json"}
+	// Join(dir, name), Join("..", name), and readRepo(t, i) with the index of a range. readRepo's
+	// own Join(repo, rel) and configs' Join(dir, "*.yml") are built from a parameter: their
+	// callers' reads, not reads of their own.
+	if unfolded != 3 {
+		t.Errorf("%d reads whose path does not fold, want 3", unfolded)
+	}
+	want := []string{"files/usr/local/share/x.pin", "routing.tsv", "scripts/fake.tsv", "../../../scripts/a.tsv", "../../../tests/fixtures/b", "src-go/internal/y/defaults.json", ".semgrep/r.yml", "files/usr/local/share/x.pin", "scripts/slashed.tsv", "docs/*.md"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("reads %q, want %q (a named sample, a path ending in a variable and an argument no read is built from are no reads)", got, want)
 	}
@@ -549,6 +745,8 @@ func TestDiffModeRunsAReaderOnlyForItsOwnGoReachableFiles(t *testing.T) {
 		{"src-go/internal/a/testdata/f", "internal/b", false}, // another package's testdata
 		{"src-go/internal/a/a.go", "internal/c", true},        // Go source of a package it imports
 		{"scripts/qa-routing.tsv", "internal/a", false},       // outside src-go
+		{"src-go/go.mod", "internal/d", true},                 // widens diff mode to every package
+		{"src-go/qa/.golangci.yml", "internal/d", true},       // so does a golangci configuration
 	} {
 		if got := goDiffModeRuns(tc.file, tc.pkg, pkgs, imp); got != tc.want {
 			t.Errorf("diff mode runs %s for %s = %v, want %v", tc.pkg, tc.file, got, tc.want)
