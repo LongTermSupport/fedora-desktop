@@ -720,7 +720,7 @@ func TestABaseThatNamesNoCommitIsExitTwoWithGitsMessage(t *testing.T) {
 	if code := w.main("--plan", "--base", "nosuchref"); code != ExitCannotRun {
 		t.Fatalf("exit %d, stdout %q", code, w.out.String())
 	}
-	if !strings.Contains(w.errOut.String(), "cannot list changed files vs nosuchref") || !strings.Contains(w.errOut.String(), "fatal") {
+	if !strings.Contains(w.errOut.String(), "cannot list changed files vs nosuchref") || !strings.Contains(w.errOut.String(), "fatal: Not a valid object name nosuchref") {
 		t.Fatalf("stderr %q", w.errOut.String())
 	}
 }

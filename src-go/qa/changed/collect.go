@@ -51,15 +51,23 @@ func (s *session) forkBase(ctx context.Context) error {
 	}
 	ref := s.opts.base
 	fail := func(err error) error { return fmt.Errorf("cannot list changed files vs %s: %w", ref, err) }
+	// merge-base first: its refusal of a bad ref names the ref, and its exit 1 with nothing said
+	// is the one answer for a ref that shares no commit with HEAD.
+	res, err := s.runCmd(ctx, proc.Cmd{Argv: []string{"git", "merge-base", ref, "HEAD"}, Dir: s.root})
+	if err != nil {
+		return fail(err)
+	}
+	switch {
+	case res.Code == 1 && strings.TrimSpace(res.Stderr) == "":
+		return fail(errors.New("no commit HEAD shares with it, so there is no point HEAD split from it to diff from"))
+	case res.Code != 0:
+		return fail(fmt.Errorf("git merge-base %s HEAD exited %d: %s", ref, res.Code, strings.TrimSpace(res.Stderr)))
+	}
 	tip, err := s.git(ctx, "rev-parse", "--verify", ref+"^{commit}")
 	if err != nil {
 		return fail(err)
 	}
-	fork, err := s.git(ctx, "merge-base", ref, "HEAD")
-	if err != nil {
-		return fail(fmt.Errorf("no commit HEAD shares with it: %w", err))
-	}
-	tip, fork = strings.TrimSpace(tip), strings.TrimSpace(fork)
+	tip, fork := strings.TrimSpace(tip), strings.TrimSpace(res.Stdout)
 	if fork != tip {
 		s.opts.baseName, s.opts.base = ref, fork
 	}
