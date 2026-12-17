@@ -190,15 +190,16 @@ hook_filter_match_lines() {
             ;;
         *credential* | *token*)
             # Besides the placeholders, an exact name that cannot hold a username passes (issue
-            # #662): one a tool fixes (cargo's rustc_info.json, and cargo_vcs_info.json, seen as its
-            # last two words), or a file this repository tracks (matrix_clients.json). Each is the
-            # whole token the pattern above takes from the line. test-secret-scan.bash fails on a
+            # #662): one a tool fixes (cargo's rustc_info.json and cargo_vcs_info.json), or a file
+            # this repository tracks (matrix_clients.json). The token takes every word joined to
+            # the name by an underscore, so a person's name in front of one is judged with it and
+            # refused, and each exception is a whole name. test-secret-scan.bash fails on a
             # tracked name of this shape not listed here: first ask whether it is a person's name,
             # and if so the file itself is the leak to remove; list it only if it cannot be.
             hook_keep_unwhitelisted \
-                '[a-z]{3,}_[a-z]{3,}\.(token|key|credential|json)[a-z]*(\(\))?' \
+                '([a-z0-9]+_)*[a-z]{3,}_[a-z]{3,}\.(token|key|credential|json)[a-z]*(\(\))?' \
                 '\.(keys|values|items)\(\)$' \
-                '^(example_|test_|sample_|demo_|(rustc_info|vcs_info|matrix_clients)\.json$)' \
+                '^(example_|test_|sample_|demo_|(rustc_info|cargo_vcs_info|matrix_clients)\.json$)' \
                 '(user_name|company_name)'
             ;;
         *)

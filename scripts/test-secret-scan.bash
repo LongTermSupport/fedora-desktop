@@ -575,6 +575,9 @@ assert_commit_msg_verdict pass "the source commit is read from .cargo_vcs_info.j
 assert_commit_msg_verdict refuse "the key is ${person_name}.token" "${username_reason}"
 assert_commit_msg_verdict refuse "the login is in ${person_name}.json" "${username_reason}"
 assert_commit_msg_verdict refuse "a longer name, myrustc_info.json" "${username_reason}"
+assert_commit_msg_verdict refuse "a name in front, ${person_name}_rustc_info.json" "${username_reason}"
+assert_commit_msg_verdict refuse "a name in front, ${person_name}_vcs_info.json" "${username_reason}"
+assert_commit_msg_verdict refuse "a name in front, ${person_name}_matrix_clients.json" "${username_reason}"
 git -C "${REPO_ROOT}" ls-files >"${TMPROOT}/tracked.txt"
 awk -F/ 'match($NF, /[a-z]{3,}_[a-z]{3,}\.(token|key|json)/) { print substr($NF, RSTART, RLENGTH) }' \
     "${TMPROOT}/tracked.txt" | sort -u >"${TMPROOT}/tracked-names.txt"
