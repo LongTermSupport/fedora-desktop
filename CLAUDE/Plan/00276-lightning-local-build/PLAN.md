@@ -480,10 +480,13 @@ made for the test, and a flatpak stub that plays the repository by its object an
   filled that disk are lts-verify's, not this script's: it keeps one build dir and three installs.
 
 - [x] ✅ **Task 3.21**: Issue #665. The one build dir and record serve every ref and variant, so a
-  run of another commit stops while they hold a finished build its branch's installed deploy was
-  not built from, naming it, unless `--replace-build` is given. A build drop-in an earlier run left
-  (one ended by SIGKILL or a power cut, which runs no cleanup) is removed before the build legs.
-  Tests first (`test_build_only.py`: 3 of 4 red, then green with the plan's 109).
+  run of another commit stops while they hold a finished build its branch never installed (not
+  the deploy now, not in its ledger, so a rollback or a remove does not trip it), naming it and how
+  to install it, unless `--replace-build` is given. A run lock in the work dir keeps a second run
+  out of the build legs, and under it a build drop-in an earlier run left (one ended by SIGKILL or
+  a power cut, which runs no cleanup) is removed first. `--check` reports the cached build and
+  whether it would stop a run. Tests first (`test_build_only.py`: two red rounds, the second from
+  the review; green with the plan's 115).
 
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the
   kept builds; `rollback.bash` then lists them on the host.

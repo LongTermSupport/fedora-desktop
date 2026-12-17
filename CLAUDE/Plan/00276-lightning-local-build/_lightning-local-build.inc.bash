@@ -60,6 +60,9 @@ readonly llbBuildDir="${llbWorkDir}/build-dir"
 # a later run, an install after a build-only run included, then exports that build and builds
 # nothing.
 readonly llbBuiltRecord="${llbWorkDir}/built-commit"
+# flock(1) on this file keeps a second run out of the build legs (llb_lock_run).
+readonly llbRunLock="${llbWorkDir}/run.lock"
+llbRunLockFd=""
 readonly llbRepoDir="${llbWorkDir}/repo"
 # The installed builds kept in llbRepoDir, oldest first: date, lightning commit, repository
 # commit, tag. Rewritten after each prune to the ones still in the repository.
@@ -142,6 +145,10 @@ llbBuildLog=""
 llbBackupDir=""
 llbBuildMemoryMax=""
 llbInstalledIsBuilt=0
+llbInstalledFrom=0
+llbWaitingState=""
+llbWaitingBranch=""
+llbWaitingSha=""
 llbReopenRan=0
 llbInstallState=""
 
@@ -213,7 +220,7 @@ llb_check_tools() {
         llb_fail "[FAIL] run this as your own user, not root: everything goes into the user installation"
         return 1
     fi
-    for tool in flatpak git python3 awk grep find cp cmp tee uname systemctl journalctl ansible; do
+    for tool in flatpak git python3 awk grep find cp cmp tee uname systemctl journalctl ansible flock; do
         if ! command -v "${tool}" >/dev/null; then
             llb_fail "[FAIL] ${tool} is not on PATH"
             missing=1
@@ -498,6 +505,9 @@ llb_check_crates() {
 # test_build_memory_limit.py). The removal is registered before anything is placed, so every
 # way out of the run (a failed leg, a signal) takes the build's drop-in away.
 llb_build_legs() {
+    # The drop-in, the record and the build directory are one per work dir: a second run waits
+    # for none of them, it stops (issue #665). A failed leg ends the process, which frees the lock.
+    plan_deploy_leg "no other run is in the build legs (${llbRunLock})" llb_lock_run
     # A run ended by SIGKILL or a power cut ran no cleanup; its drop-in goes first (issue #665).
     plan_deploy_leg "no build memory limit left by an earlier run" llb_build_limit_clear_stale
     # A rerun after an install whose later legs failed (the tag, the prune) builds nothing: the
@@ -505,10 +515,12 @@ llb_build_legs() {
     plan_deploy_leg "is ${llbSha:0:12} already installed" llb_read_installed
     if [[ "${llbInstalledIsBuilt}" == "1" ]]; then
         llb_say "    ${llbSha:0:12} is installed already: no build"
+        llb_unlock_run
         return 0
     fi
     if llb_build_finished; then
         llb_say "    ${llbSha:0:12} is already built (${llbBuildDir}, from an earlier run): no build"
+        llb_unlock_run
         return 0
     fi
     plan_deploy_leg "no finished build waiting for its install is lost" llb_check_waiting_build
@@ -518,6 +530,23 @@ llb_build_legs() {
     plan_deploy_leg "the build's free disk (${llbBuildDiskVar})" llb_read_build_disk_free
     plan_deploy_leg "that much disk is free" llb_check_free_disk
     plan_deploy_leg "build ${llbSha:0:12} (long the first time)" llb_build
+    llb_unlock_run
+}
+
+# llb_lock_run: takes the work dir's run lock, without waiting. It is held only through the build
+# legs: the install legs reopen Lightning, which would inherit the descriptor and keep it.
+llb_lock_run() {
+    mkdir -p "${llbWorkDir}" || return 1
+    exec {llbRunLockFd}>>"${llbRunLock}" || return 1
+    if ! flock --nonblock "${llbRunLockFd}"; then
+        llb_fail "[FAIL] another run holds ${llbRunLock}: it is building, or deciding whether to, in ${llbWorkDir}." \
+            "       Wait for it to end; this run changed nothing."
+        return 1
+    fi
+}
+
+llb_unlock_run() {
+    exec {llbRunLockFd}>&-
 }
 
 # A K, M or G size (powers of 1024) in KiB, printed; the caller has checked its form.
@@ -759,34 +788,86 @@ llb_build() {
     printf '%s %s\n' "${llbBranch}" "${llbSha}" >"${llbBuiltRecord}" || return 1
 }
 
-# llb_check_waiting_build: one build directory and one record serve every ref and variant, and
-# a build empties them (issue #665). Refuses a build while they hold a finished build of another
-# commit or branch that its branch's installed deploy was not built from, unless llbReplaceBuild
-# is 1 (--replace-build): a tested candidate waiting for its install window is not rebuilt.
-llb_check_waiting_build() {
-    local record branch sha
-    if [[ "${llbReplaceBuild}" == "1" ]] || [[ ! -s "${llbBuiltRecord}" ]] \
-        || [[ ! -e "${llbBuildDir}/files/manifest.json" ]]; then
+# llb_waiting_build: what the one build directory and its record hold, read-only (issue #665).
+# Sets llbWaitingState to none (no finished build), this (this run's build), installed (a build
+# its branch has installed: the deploy now, or a kept one in its ledger, as after a rollback or
+# a remove) or waiting (never installed); llbWaitingBranch and llbWaitingSha name the build.
+llb_waiting_build() {
+    local record ledger
+    llbWaitingState="none"
+    llbWaitingBranch=""
+    llbWaitingSha=""
+    if [[ ! -s "${llbBuiltRecord}" ]] || [[ ! -e "${llbBuildDir}/files/manifest.json" ]]; then
         return 0
     fi
     record="$(<"${llbBuiltRecord}")" || return 1
-    read -r branch sha <<<"${record}"
-    if [[ -z "${sha}" ]]; then
-        llb_fail "[FAIL] ${llbBuiltRecord} holds no commit: '${record}'"
+    read -r llbWaitingBranch llbWaitingSha <<<"${record}"
+    case "${llbWaitingBranch}" in
+        "${llbLtsBranch}") ledger="${llbLedgerLts}" ;;
+        "${llbUpstreamBranch}") ledger="${llbLedgerUpstream}" ;;
+        *) ledger="" ;;
+    esac
+    if [[ -z "${llbWaitingSha}" ]] || [[ -z "${ledger}" ]]; then
+        llb_fail "[FAIL] ${llbBuiltRecord} holds no branch and commit this script builds: '${record}'"
         return 1
     fi
-    llb_installed_from "${branch}" "${sha}" || return 1
-    if [[ "${llbInstalledFrom}" == "1" ]]; then
+    if [[ "${llbWaitingBranch}" == "${llbBranch}" ]] && [[ "${llbWaitingSha}" == "${llbSha}" ]]; then
+        llbWaitingState="this"
         return 0
     fi
-    llb_fail "[FAIL] ${llbBuildDir} holds a finished ${branch} build of ${sha:0:12} that is not installed;" \
-        "       building ${llbBranch} ${llbSha:0:12} would discard it. Install it first (run again on" \
-        "       ${sha:0:12}, without --build-only), or run again with --replace-build to build over it."
+    llbWaitingState="installed"
+    if llb_ledger_has_sha "${ledger}" "${llbWaitingSha}"; then
+        return 0
+    fi
+    llb_installed_from "${llbWaitingBranch}" "${llbWaitingSha}" || return 1
+    if [[ "${llbInstalledFrom}" != "1" ]]; then
+        llbWaitingState="waiting"
+    fi
+}
+
+# How to install the waiting build, for the refusal and the report.
+llb_waiting_install_hint() {
+    if [[ "${llbWaitingBranch}" == "${llbUpstreamBranch}" ]]; then
+        printf '%s' "run again with --variant upstream while upstream main is still ${llbWaitingSha:0:12} (a later main builds over it)"
+    else
+        printf '%s' "run again with --ref ${llbWaitingSha}, without --build-only"
+    fi
+}
+
+# llb_check_waiting_build: a build empties the build directory and its record, so it is refused
+# while they hold a build of another commit or variant that its branch never installed, unless
+# llbReplaceBuild is 1 (--replace-build): a tested candidate waiting for its install is kept.
+llb_check_waiting_build() {
+    if [[ "${llbReplaceBuild}" == "1" ]]; then
+        return 0
+    fi
+    llb_waiting_build || return 1
+    if [[ "${llbWaitingState}" != "waiting" ]]; then
+        return 0
+    fi
+    llb_fail "[FAIL] ${llbBuildDir} holds a finished ${llbWaitingBranch} build of ${llbWaitingSha:0:12} that was never installed;" \
+        "       building ${llbBranch} ${llbSha:0:12} would discard it. To install it, $(llb_waiting_install_hint);" \
+        "       or run again with --replace-build to build over it."
     return 1
 }
 
+# Read-only, for --check: the build the cache holds and whether a real run would stop on it.
+llb_report_waiting_build() {
+    llb_waiting_build || return 1
+    case "${llbWaitingState}" in
+        none) llb_say "    the build cache holds no finished build" ;;
+        this) llb_say "    the build cache holds this run's ${llbBranch} build of ${llbSha:0:12}: a real run builds nothing" ;;
+        installed) llb_say "    the build cache holds a ${llbWaitingBranch} build of ${llbWaitingSha:0:12}, installed before: a real run builds over it" ;;
+        waiting)
+            llb_say "    the build cache holds a ${llbWaitingBranch} build of ${llbWaitingSha:0:12} that was never installed: a real run" \
+                "    stops to keep it, unless --replace-build is given. To install it, $(llb_waiting_install_hint)."
+            ;;
+    esac
+}
+
 # llb_build_limit_clear_stale: removes the build's drop-in when one is in place before this run
-# placed any; only a run that ended with no cleanup leaves one.
+# placed any. It runs under the run lock, so no live build owns it: only a run that ended with no
+# cleanup leaves one.
 llb_build_limit_clear_stale() {
     if [[ ! -e "${llbBuildDropIn}" ]]; then
         return 0
@@ -1291,6 +1372,20 @@ llb_ledger_has() {
             return 0
         fi
     done <"${llbLedger}"
+    return 1
+}
+
+# llb_ledger_has_sha <ledger> <lightning commit>: was a build of that commit installed there?
+llb_ledger_has_sha() {
+    local date sha commit tag
+    if [[ ! -e "$1" ]]; then
+        return 1
+    fi
+    while IFS=$'\t' read -r date sha commit tag; do
+        if [[ "${sha}" == "$2" ]]; then
+            return 0
+        fi
+    done <"$1"
     return 1
 }
 
