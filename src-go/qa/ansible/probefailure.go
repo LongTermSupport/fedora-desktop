@@ -43,11 +43,12 @@ const ruleProbeFailurePermits = "probe-failure-permits"
 var stopsLiveCommand = regexp.MustCompile(
 	`^(?:(?:podman|docker|nerdctl)(?:\s+compose)?|(?:podman|docker)-compose)\s+(?:system\s+(?:migrate|reset|prune)|` +
 		`(?:(?:container|pod|volume|image|network|machine|secret)\s+)?(?:stop|kill|restart|rm|rmi|prune|down|reset))\b|` +
-		`^(?:pkill|killall)\b|^kill\s+(?:-s\s+\S+\s+|-[1-9A-Za-z]\S*\s+)*(?:--\s+)?[0-9$%"'{]|` +
+		`^(?:pkill|killall)\b|^kill\s+(?:-s\s+\S+\s+|-[1-9A-Za-z]\S*\s+)*(?:--\s+-?)?[0-9$%"'{]|` +
+		`^kill\s+(?:-s\s+\S+|-[1-9A-Za-z]\S*)\s+(?:--\s+)?-[0-9$%"'{]|` +
 		`^systemctl\s+(?:-\S+\s+)*(?:stop|kill|restart|try-restart|reload-or-restart|disable|mask|isolate|` +
 		`reboot|poweroff|halt|kexec)\b|` +
-		`^virsh\s+(?:destroy|undefine|shutdown|reboot|reset)\b|^lxc\s+(?:stop|delete|restart)\b|` +
-		`^lxc-(?:stop|destroy)\b|^(?:distrobox|toolbox)\s+(?:-\S+\s+)*(?:rm|stop|kill)\b`)
+		`^virsh\s+(?:destroy|undefine|shutdown|reboot|reset)\b|^(?:lxc|incus)\s+(?:stop|delete|restart)\b|` +
+		`^lxc-(?:stop|destroy)\b|^(?:distrobox|toolbox)\s+(?:-\S+\s+)*(?:rm|stop|kill)\b|^distrobox-(?:stop|rm)\b`)
 
 // stopsLiveScript is whether a command or shell task's text stops, removes or resets live
 // state: a simple command anywhere in the script parsed as bash (in a list, pipeline, block,
@@ -344,13 +345,21 @@ func (r runner) skip(words []string) []string {
 }
 
 // takesValue is whether an option word takes the next word as its value: a value option, or a
-// group of short flags (-nu) whose last letter is one.
+// group of short flags (-nu) read as getopt reads it, where the first letter that takes a value
+// takes the rest of the word (-uroot, -Hhost) and the next word only when it is the last letter.
 func (r runner) takesValue(option string) bool {
 	if r.valueOptions[option] {
 		return true
 	}
-	short := !strings.HasPrefix(option, "--") && len(option) > 2
-	return short && r.valueOptions["-"+option[len(option)-1:]]
+	if strings.HasPrefix(option, "--") || len(option) <= 2 {
+		return false
+	}
+	for i := 1; i < len(option); i++ {
+		if r.valueOptions["-"+option[i:i+1]] {
+			return i == len(option)-1
+		}
+	}
+	return false
 }
 
 // commandWords is a simple command's words from its command word on, the command word by its
@@ -462,6 +471,7 @@ func commandStopsLive(cmd []string) bool {
 // verb would be, and the verb is missed.
 var toolOptions = map[string]runner{
 	"podman": {valueOptions: setOf("-c", "--connection", "--url", "--identity", "--log-level", "--module",
+		"--db-backend", "--config",
 		"--root", "--runroot", "--imagestore", "--storage-driver", "--storage-opt", "--runtime",
 		"--runtime-flag", "--conmon", "--cgroup-manager", "--events-backend", "--hooks-dir", "--tmpdir",
 		"--network-cmd-path", "--network-config-dir", "--volumepath", "--cdi-spec-dir", "--ssh", "--out")},
@@ -480,13 +490,16 @@ var toolOptions = map[string]runner{
 	"virsh": {valueOptions: setOf("-c", "--connect", "-d", "--debug", "-e", "--escape", "-k",
 		"--keepalive-interval", "-K", "--keepalive-count", "-l", "--log")},
 	"lxc":     {valueOptions: setOf("--project")},
+	"incus":   {valueOptions: setOf("--project")},
 	"toolbox": {valueOptions: setOf("--log-level")},
 }
 
 // composeValueOptions is each compose option, before its verb, whose value is the next word.
 var composeValueOptions = setOf("-f", "--file", "-p", "--project-name", "--env-file", "--profile",
 	"--project-directory", "--ansi", "--parallel", "--progress", "--podman-path", "--podman-args",
-	"--pod-args", "--in-pod")
+	"--pod-args", "--in-pod", "--podman-pull-args", "--podman-push-args", "--podman-build-args",
+	"--podman-inspect-args", "--podman-run-args", "--podman-start-args", "--podman-stop-args",
+	"--podman-rm-args", "--podman-volume-args")
 
 // composeEngines is each container engine whose compose verb takes the compose options.
 var composeEngines = map[string]bool{"podman": true, "docker": true, "nerdctl": true}
