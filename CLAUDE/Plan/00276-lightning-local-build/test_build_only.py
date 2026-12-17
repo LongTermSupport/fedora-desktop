@@ -10,6 +10,7 @@ journalctl, ansible and df replaced by recording stubs on PATH (those of test_bu
 Run from this folder: python3 -m unittest test_build_only
 """
 
+import fcntl
 import os
 import shutil
 import subprocess
@@ -62,7 +63,7 @@ llbMeminfo="${STUB_MEMINFO}"
 llbSha="${STUB_SHA}"
 llbReplaceBuild="${STUB_REPLACE_BUILD:-0}"
 mkdir -p "${llbManifestDir}"
-llb_build_legs
+"${STUB_CALL:-llb_build_legs}"
 if [[ "${STUB_BUILD_ONLY:-0}" == "1" ]]; then
     llb_build_only_stop
     plan_finish
@@ -205,6 +206,65 @@ class BuildOnlyTest(unittest.TestCase):
         res = self.run_legs(sha=OTHER_SHA, STUB_DEPLOY=self.install("c" * 40))
         self.assertNotEqual(res.returncode, 0, res.stdout)
         self.assertEqual(len(self.builds()), 1, self.builds())
+
+    # A rollback (or a remove) leaves the installed deploy on another commit, but the waiting
+    # build was installed before: its branch's ledger of installed builds names it.
+    def test_a_finished_build_once_installed_is_built_over_after_a_rollback(self) -> None:
+        self.assertEqual(self.run_legs(STUB_BUILD_ONLY="1").returncode, 0)
+        (self.work / "installed-builds.tsv").write_text(
+            f"2026-12-01 10:00\t{'c' * 40}\t{'1' * 64}\tinstalled/20261201-1\n"
+            f"2026-12-02 10:00\t{SHA}\t{'2' * 64}\tinstalled/20261202-1\n"
+        )
+        res = self.run_legs(sha=OTHER_SHA, STUB_DEPLOY=self.install("c" * 40))
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(len(self.builds()), 2, self.builds())
+
+    def test_a_build_only_in_the_other_variants_ledger_is_still_kept(self) -> None:
+        self.assertEqual(self.run_legs(STUB_BUILD_ONLY="1").returncode, 0)
+        (self.work / "installed-builds-upstream.tsv").write_text(
+            f"2026-12-02 10:00\t{SHA}\t{'2' * 64}\t-\n"
+        )
+        res = self.run_legs(sha=OTHER_SHA)
+        self.assertNotEqual(res.returncode, 0, res.stdout)
+        self.assertEqual(len(self.builds()), 1, self.builds())
+
+    # Two runs at once would share the drop-in, the record and the build directory: a second
+    # run stops before it touches any of them, the stale drop-in clear included.
+    def test_a_run_while_another_holds_the_run_lock_stops_and_touches_nothing(self) -> None:
+        self.work.mkdir(parents=True)
+        dropin_dir = self.runtime / "systemd/user/app-flatpak-org.lightning_matrix.Lightning-.scope.d"
+        dropin_dir.mkdir(parents=True)
+        live = dropin_dir / "zz-lightning-local-build-memory.conf"
+        live.write_text("[Scope]\nMemoryMax=32G\n")
+        with (self.work / "run.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            res = self.run_legs()
+        self.assertNotEqual(res.returncode, 0, res.stdout)
+        self.assertIn("another run", res.stdout + res.stderr)
+        self.assertTrue(live.exists())
+        self.assertEqual(self.builds(), [])
+
+    def test_the_run_lock_is_released_when_the_build_legs_end(self) -> None:
+        self.assertEqual(self.run_legs().returncode, 0)
+        with (self.work / "run.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    # --check's read-only report of the cache: which build waits, and whether a run would stop.
+    def test_the_report_names_a_waiting_build_that_would_stop_a_run(self) -> None:
+        self.assertEqual(self.run_legs(STUB_BUILD_ONLY="1").returncode, 0)
+        res = self.run_legs(sha=OTHER_SHA, STUB_CALL="llb_report_waiting_build")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn(SHA[:12], res.stdout)
+        self.assertIn("--replace-build", res.stdout)
+        self.assertEqual(len(self.builds()), 1, self.builds())
+        self.assertTrue((self.work / "built-commit").exists())
+
+    def test_the_report_says_an_installed_build_is_free_to_replace(self) -> None:
+        self.assertEqual(self.run_legs(STUB_BUILD_ONLY="1").returncode, 0)
+        res = self.run_legs(sha=OTHER_SHA, STUB_DEPLOY=self.install(SHA), STUB_CALL="llb_report_waiting_build")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("installed before", res.stdout)
+        self.assertNotIn("--replace-build", res.stdout)
 
     def test_replace_build_builds_over_a_finished_build_not_installed(self) -> None:
         self.assertEqual(self.run_legs(STUB_BUILD_ONLY="1").returncode, 0)
