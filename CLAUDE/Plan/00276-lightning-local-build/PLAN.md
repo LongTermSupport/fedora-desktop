@@ -479,6 +479,12 @@ made for the test, and a flatpak stub that plays the repository by its object an
   rounded floor and the work dir alone short). The 136 GB of verify build trees that
   filled that disk are lts-verify's, not this script's: it keeps one build dir and three installs.
 
+- [x] ✅ **Task 3.21**: Issue #665. The one build dir and record serve every ref and variant, so a
+  run of another commit stops while they hold a finished build its branch's installed deploy was
+  not built from, naming it, unless `--replace-build` is given. A build drop-in an earlier run left
+  (one ended by SIGKILL or a power cut, which runs no cleanup) is removed before the build legs.
+  Tests first (`test_build_only.py`: 3 of 4 red, then green with the plan's 109).
+
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the
   kept builds; `rollback.bash` then lists them on the host.
 

@@ -57,10 +57,14 @@
 # build's own memory drop-in, placed for the build and removed after it, is the one thing it
 # sets on the app's scopes). The owner's rule: a build runs while the owner is away, an install
 # may wait for a go. A run without the flag, later, finds that build finished and builds
-# nothing: it goes on to the export and the install.
+# nothing: it goes on to the export and the install. The cache holds one build: a run of another
+# commit (or variant) stops while it holds a finished build that is not installed, keeping it,
+# unless --replace-build is given (issue #665). A build memory drop-in an earlier run left, one
+# that ended with no cleanup, is removed before the build legs start.
 #
 # Usage: ./CLAUDE/Plan/00276-lightning-local-build/deploy.bash
-#            [--variant lts|upstream] [--ref REF] [--build-only] [--check] [-y|--yes] [-h|--help]
+#            [--variant lts|upstream] [--ref REF] [--build-only] [--replace-build] [--check]
+#            [-y|--yes] [-h|--help]
 # Idempotent: yes. A re-run reuses the cached build; with the commit installed it copies and
 # installs nothing (and tags it, if an earlier run could not). Each install takes a data copy
 # first.
@@ -80,10 +84,12 @@ done
 source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
 
-PLAN_USAGE="usage: deploy.bash [--variant lts|upstream] [--ref REF] [--build-only] [--check] [-y|--yes] [-h|--help]
+PLAN_USAGE="usage: deploy.bash [--variant lts|upstream] [--ref REF] [--build-only] [--replace-build] [--check] [-y|--yes] [-h|--help]
   --build-only  build the Flatpak into the build cache and stop, passing: nothing is installed,
                 exported, closed, copied or tagged, and the installed app and every running
                 Lightning are untouched. A later run without it builds nothing and installs
+  --replace-build  build even when the cache holds a finished build of another commit that is
+                not installed; without it such a run stops and keeps that build
   --variant V   lts (the default): our fork's lts as lts-local; upstream: clean upstream main
                 as upstream-local, beside it, closing and tagging nothing
   --ref REF     build this branch, tag or commit of LongTermSupport/lightning-lts instead of
@@ -106,6 +112,10 @@ while [[ "$#" -gt 0 ]]; do
     case "$1" in
         --build-only)
             llbBuildOnlyArg=1
+            shift
+            ;;
+        --replace-build)
+            llbReplaceBuild=1
             shift
             ;;
         --variant)

@@ -24,6 +24,8 @@ readonly llbLtsBranch="lts-local"
 readonly llbUpstreamBranch="upstream-local"
 llbVariant="lts"
 llbBranch="${llbLtsBranch}"
+# 1 (--replace-build) lets a build empty a finished build no install has taken (issue #665).
+llbReplaceBuild=0
 readonly llbRemote="lightning-local"
 readonly llbBuilderId="org.flatpak.Builder"
 readonly llbFlathubName="flathub"
@@ -496,6 +498,8 @@ llb_check_crates() {
 # test_build_memory_limit.py). The removal is registered before anything is placed, so every
 # way out of the run (a failed leg, a signal) takes the build's drop-in away.
 llb_build_legs() {
+    # A run ended by SIGKILL or a power cut ran no cleanup; its drop-in goes first (issue #665).
+    plan_deploy_leg "no build memory limit left by an earlier run" llb_build_limit_clear_stale
     # A rerun after an install whose later legs failed (the tag, the prune) builds nothing: the
     # install legs find the build current and run only those legs.
     plan_deploy_leg "is ${llbSha:0:12} already installed" llb_read_installed
@@ -507,6 +511,7 @@ llb_build_legs() {
         llb_say "    ${llbSha:0:12} is already built (${llbBuildDir}, from an earlier run): no build"
         return 0
     fi
+    plan_deploy_leg "no finished build waiting for its install is lost" llb_check_waiting_build
     plan_on_cleanup llb_build_limit_remove
     plan_deploy_leg "the build's memory limit (${llbBuildMemoryVar})" llb_read_build_memory_max
     plan_deploy_leg "that much memory is free" llb_check_free_memory
@@ -754,6 +759,42 @@ llb_build() {
     printf '%s %s\n' "${llbBranch}" "${llbSha}" >"${llbBuiltRecord}" || return 1
 }
 
+# llb_check_waiting_build: one build directory and one record serve every ref and variant, and
+# a build empties them (issue #665). Refuses a build while they hold a finished build of another
+# commit or branch that its branch's installed deploy was not built from, unless llbReplaceBuild
+# is 1 (--replace-build): a tested candidate waiting for its install window is not rebuilt.
+llb_check_waiting_build() {
+    local record branch sha
+    if [[ "${llbReplaceBuild}" == "1" ]] || [[ ! -s "${llbBuiltRecord}" ]] \
+        || [[ ! -e "${llbBuildDir}/files/manifest.json" ]]; then
+        return 0
+    fi
+    record="$(<"${llbBuiltRecord}")" || return 1
+    read -r branch sha <<<"${record}"
+    if [[ -z "${sha}" ]]; then
+        llb_fail "[FAIL] ${llbBuiltRecord} holds no commit: '${record}'"
+        return 1
+    fi
+    llb_installed_from "${branch}" "${sha}" || return 1
+    if [[ "${llbInstalledFrom}" == "1" ]]; then
+        return 0
+    fi
+    llb_fail "[FAIL] ${llbBuildDir} holds a finished ${branch} build of ${sha:0:12} that is not installed;" \
+        "       building ${llbBranch} ${llbSha:0:12} would discard it. Install it first (run again on" \
+        "       ${sha:0:12}, without --build-only), or run again with --replace-build to build over it."
+    return 1
+}
+
+# llb_build_limit_clear_stale: removes the build's drop-in when one is in place before this run
+# placed any; only a run that ended with no cleanup leaves one.
+llb_build_limit_clear_stale() {
+    if [[ ! -e "${llbBuildDropIn}" ]]; then
+        return 0
+    fi
+    llb_say "    an earlier run left the build's memory limit ${llbBuildDropIn} in place"
+    llb_build_limit_remove
+}
+
 # llb_build_finished: does the build directory hold a finished build of this commit, for this
 # flatpak branch? The record and the directory's own manifest must both be there.
 llb_build_finished() {
@@ -777,16 +818,23 @@ llb_build_only_stop() {
 # built from llbSha. flatpak-builder records the build manifest in /app/manifest.json; it is
 # read from the deploy on disk, so no Lightning process starts. Fails on a flatpak error.
 llb_read_installed() {
-    local refs location manifest
-    llbInstalledIsBuilt=0
+    llb_installed_from "${llbBranch}" "${llbSha}" || return 1
+    llbInstalledIsBuilt="${llbInstalledFrom}"
+}
+
+# llb_installed_from BRANCH SHA: sets llbInstalledFrom to 1 when the installed BRANCH deploy was
+# built from SHA, else 0 (none installed included). Fails on a flatpak error.
+llb_installed_from() {
+    local branch="$1" sha="$2" refs location manifest
+    llbInstalledFrom=0
     refs="$(llb_user_app_refs)" || return 1
-    if ! llb_has_line "${refs}" "${llbAppId}/$(uname -m)/${llbBranch}"; then
+    if ! llb_has_line "${refs}" "${llbAppId}/$(uname -m)/${branch}"; then
         return 0
     fi
-    location="$(flatpak info --user --show-location "${llbAppId}//${llbBranch}")" || return 1
+    location="$(flatpak info --user --show-location "${llbAppId}//${branch}")" || return 1
     manifest="$(<"${location}/files/manifest.json")" || return 1
-    if grep -Fq -- "\"${llbSha}\"" <<<"${manifest}"; then
-        llbInstalledIsBuilt=1
+    if grep -Fq -- "\"${sha}\"" <<<"${manifest}"; then
+        llbInstalledFrom=1
     fi
 }
 
