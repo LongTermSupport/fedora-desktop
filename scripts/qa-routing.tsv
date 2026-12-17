@@ -270,7 +270,7 @@ also	scripts/bash-limits.allowlist	go	-	qa/bashlimits
 also	src-go/qa/teamchatseparate/v1-names.txt	go	-	qa/cmd/qa-teamchat-separate
 also	src-go/qa/teamchatseparate/v1-names-corpus.tsv	go	-	qa/teamchatseparate
 also	src-go/command-classes.tsv	go	-	qa/commandclass
-also	src-go/extracted-trees.tsv	go	-	internal/checkoutguards,qa/extractedtrees
+also	src-go/extracted-trees.tsv	go	-	internal/checkoutguards,qa/extractedtrees,qa/rules
 also	@listed:bash-limits.allowlist	bash-limits	-
 # The no-kill gate judges the container-watch watchdog and the two panel files that show it, and
 # runs whole when its own script or Go package changes (so it is not also picked as a suite).

@@ -148,16 +148,28 @@ func goReadsIn(fset *token.FileSet, pkg *goPkg) []goRead {
 		}
 		for _, decl := range f.Decls {
 			params := map[string]bool{}
+			helper := false
 			if fn, ok := decl.(*ast.FuncDecl); ok {
 				params = goParamNames(fn)
+				_, helper = readers[fn.Name.Name]
 			}
 			ast.Inspect(decl, func(n ast.Node) bool {
 				call, ok := n.(*ast.CallExpr)
 				if !ok {
 					return true
 				}
-				if arg, isRead := goReadPathArg(call, readers); isRead && !goMentions(arg, params) {
-					out = append(out, goReadsOf(pkg.dir, fset.Position(call.Pos()).String(), goFoldPaths(arg, consts))...)
+				arg, isRead := goReadPathArg(call, readers)
+				if !isRead {
+					return true
+				}
+				at := fset.Position(call.Pos()).String()
+				switch {
+				case !goMentions(arg, params):
+					out = append(out, goReadsOf(pkg.dir, at, goFoldPaths(arg, consts))...)
+				case !helper:
+					// Built from a parameter of a function its callers do not pass a path to:
+					// not judged, and counted as such.
+					out = append(out, goRead{pkg: pkg.dir, at: at})
 				}
 				return true
 			})
@@ -178,15 +190,33 @@ func goReadsOf(dir, at string, paths []string) []goRead {
 	return out
 }
 
-// goParamNames are a function's parameter names.
+// goParamNames are a function's parameter names, but for the test's own handle (testing.T, B, F,
+// TB), which a root helper takes and which carries no path.
 func goParamNames(fn *ast.FuncDecl) map[string]bool {
 	names := map[string]bool{}
 	for _, field := range fn.Type.Params.List {
+		if goIsTestingHandle(field.Type) {
+			continue
+		}
 		for _, name := range field.Names {
 			names[name.Name] = true
 		}
 	}
 	return names
+}
+
+// goIsTestingHandle is whether a parameter type is *testing.T, *testing.B, *testing.F or
+// testing.TB.
+func goIsTestingHandle(e ast.Expr) bool {
+	if star, ok := e.(*ast.StarExpr); ok {
+		e = star.X
+	}
+	sel, ok := e.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	return ok && pkg.Name == "testing" && slices.Contains([]string{"T", "B", "F", "TB"}, sel.Sel.Name)
 }
 
 // goMentions is whether the expression uses one of the names.
@@ -451,7 +481,9 @@ func goReadFiles(root string, r goRead) []string {
 	for strings.HasPrefix(fromRoot, "../") {
 		fromRoot = strings.TrimPrefix(fromRoot, "../")
 	}
-	for _, c := range []string{fromPkg, fromRoot} {
+	// A Join whose leading root was dropped may have been the package's, the repository's or
+	// src-go's (a srcGoRoot(t) helper).
+	for _, c := range []string{fromPkg, fromRoot, path.Join("src-go", fromRoot)} {
 		if c == ".." || strings.HasPrefix(c, "../") {
 			continue
 		}
@@ -677,6 +709,8 @@ func readRepo(t *testing.T, rel string) []byte { b, _ := os.ReadFile(filepath.Jo
 func loadPin(t *testing.T) []byte { return readRepo(t, pin) }
 func assertCheck(t *testing.T, check, file string) { os.ReadFile("routing.tsv"); _ = file }
 func configs(t *testing.T, dir string) { filepath.Glob(filepath.Join(dir, "*.yml")) }
+func TestRootRead(t *testing.T) { os.ReadFile(filepath.Join(srcGoRoot(t), "extracted-trees.tsv")) }
+func pair(a, b string) { os.ReadFile(filepath.Join(a, b)) }
 func TestA(t *testing.T) {
 	assertCheck(t, "walk-open", "helpers/a.py")
 	fs.ReadFile(tree, "scripts/fake.tsv")
@@ -704,13 +738,14 @@ func TestA(t *testing.T) {
 		}
 		got = append(got, r.path)
 	}
-	// Join(dir, name), Join("..", name), and readRepo(t, i) with the index of a range. readRepo's
-	// own Join(repo, rel) and configs' Join(dir, "*.yml") are built from a parameter: their
-	// callers' reads, not reads of their own.
-	if unfolded != 3 {
-		t.Errorf("%d reads whose path does not fold, want 3", unfolded)
+	// Join(dir, name), Join("..", name), readRepo(t, i) with the index of a range, and pair's
+	// Join(a, b), built from two parameters (no helper's one path). readRepo's own Join(repo, rel)
+	// and configs' Join(dir, "*.yml") are built from a helper's path parameter: their callers'
+	// reads. The test handle t is no path: TestRootRead's read is judged.
+	if unfolded != 4 {
+		t.Errorf("%d reads whose path does not fold, want 4", unfolded)
 	}
-	want := []string{"files/usr/local/share/x.pin", "routing.tsv", "scripts/fake.tsv", "../../../scripts/a.tsv", "../../../tests/fixtures/b", "src-go/internal/y/defaults.json", ".semgrep/r.yml", "files/usr/local/share/x.pin", "scripts/slashed.tsv", "docs/*.md"}
+	want := []string{"files/usr/local/share/x.pin", "routing.tsv", "extracted-trees.tsv", "scripts/fake.tsv", "../../../scripts/a.tsv", "../../../tests/fixtures/b", "src-go/internal/y/defaults.json", ".semgrep/r.yml", "files/usr/local/share/x.pin", "scripts/slashed.tsv", "docs/*.md"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("reads %q, want %q (a named sample, a path ending in a variable and an argument no read is built from are no reads)", got, want)
 	}
