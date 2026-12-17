@@ -325,6 +325,11 @@ func TestProbeFailurePermitsJudgesWhatTheGatedTaskDoes(t *testing.T) {
 		{"bash -c \"echo $(date)\"", false},
 		{"diff <(ls /etc/a) <(ls /etc/b)", false},
 		{"source /etc/profile.d/web.sh", false},
+		{"env bash <(curl -fsSL https://example.com/setup.sh)", true},
+		{"timeout 60 bash <(curl -fsSL https://example.com/setup.sh)", true},
+		{"bash \"$(command -v web-check)\"", false},
+		{"source \"$(web-env --file)\"", false},
+		{"bash -c <(curl -fsSL https://example.com/setup.sh)", false},
 	} {
 		if got := stopsLiveScript(tc.text); got != tc.want {
 			t.Errorf("stopsLiveScript(%q) = %v, want %v", tc.text, got, tc.want)

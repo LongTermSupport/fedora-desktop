@@ -202,13 +202,18 @@ func readsStdin(args []string) bool {
 	return true
 }
 
-// unseenScript is what a command or process substitution becomes in a word: output the rule
-// cannot see, and no temporary path. A shell given it as its script runs an unseen script.
-const unseenScript = "$(?)"
+// unseenText and unseenFile are what a command and a process substitution become in a word:
+// output the rule cannot see, and no temporary path. A command substitution's output is text,
+// so a shell given it as its -c script runs an unseen script; a process substitution's is a
+// file, so a shell given it as its script file, or . or source given it, does.
+const (
+	unseenText = "$(?)"
+	unseenFile = "<(?)"
+)
 
 // wordText is a word as the command receives it, as far as the rule needs: quotes removed, a
-// parameter as $name, a command or process substitution as unseenScript, and any other
-// expansion as $( ), which is no temporary path.
+// parameter as $name, a command substitution as unseenText, a process substitution as
+// unseenFile, and any other expansion as $( ), which is no temporary path.
 func wordText(w *syntax.Word) string {
 	var b strings.Builder
 	writeParts(&b, w.Parts)
@@ -226,8 +231,10 @@ func writeParts(b *strings.Builder, parts []syntax.WordPart) {
 			writeParts(b, p.Parts)
 		case *syntax.ParamExp:
 			b.WriteString(paramText(p))
-		case *syntax.CmdSubst, *syntax.ProcSubst:
-			b.WriteString(unseenScript)
+		case *syntax.CmdSubst:
+			b.WriteString(unseenText)
+		case *syntax.ProcSubst:
+			b.WriteString(unseenFile)
 		default:
 			b.WriteString("$( )")
 		}
@@ -407,8 +414,9 @@ func suScript(args []string) bool {
 var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true}
 
 // shellScript is whether a shell's arguments run, through -c (alone or among other single-letter
-// options), a script that stops live state, or a script that is a substitution's output (as a
-// -c script or a script file), which the rule cannot see, so it is live as a piped one is.
+// options), a script that stops live state, or a script the rule cannot see (a command
+// substitution's output as the -c script, a process substitution as the script file), which is
+// live as a piped one is.
 func shellScript(args []string) bool {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -416,9 +424,9 @@ func shellScript(args []string) bool {
 		case a == "-o" || a == "+o":
 			i++
 		case strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "c"):
-			return i+1 < len(args) && (args[i+1] == unseenScript || stopsLiveScript(args[i+1]))
+			return i+1 < len(args) && (args[i+1] == unseenText || stopsLiveScript(args[i+1]))
 		case !strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "+"):
-			return a == unseenScript
+			return a == unseenFile
 		}
 	}
 	return false
@@ -480,7 +488,7 @@ func simpleCommandStopsLive(words []string) bool {
 		rest := runner{valueOptions: watchValueOptions}.skip(words[1:])
 		return len(rest) > 0 && stopsLiveScript(strings.Join(rest, " "))
 	case ".", "source":
-		return len(words) > 1 && words[1] == unseenScript
+		return len(words) > 1 && words[1] == unseenFile
 	}
 	if shells[words[0]] {
 		return shellScript(words[1:])
