@@ -330,15 +330,18 @@ ccy_restore_sessions: true
 
 A box provisioned headless declares it with `RUN_BASH_CCY_RESTORE_SESSIONS=1`
 ([headless-provisioning.md](headless-provisioning.md)). Then run `play-claude-yolo.yml`
-(part of `playbook-main.yml`). That enables
-`ccy-sessions-restore.service` in the user manager, wanted by `default.target`, which with
+(part of `playbook-main.yml`). It runs the release's `ccy-sessions boot-units enable`, which
+writes the units and enables `ccy-sessions-restore.service` in the user manager, wanted by `default.target`, which with
 linger (also part of `playbook-main.yml`) is reached at boot before anyone logs in. It runs
 `ccy-sessions restore`: for each record it starts the session again, detached, on CCY's
 server, in the recorded directory, with the recorded arguments plus `--resume <id>` of the
 conversation it was in (and `--supervise` for `ccy`). `ccy-sessions` then lists them as
 detached; `ccy` in the project directory offers them back.
 
-The same play deploys `ccy-sessions-post-boot.service`, enabled with the restore. It runs
+The same verb writes `ccy-sessions-post-boot.service`, enabled with the restore (ccy's own text:
+this repository holds no copy of any of the units, and a host not opted in has them removed with
+`ccy-sessions boot-units disable`; the verb starts nothing, so an install never restarts a running
+session). It runs
 `ccy-sessions restart-vm --post-boot` after the restore, and only once the boot's own
 `ccy-sessions-set-going` unit has ended (both type into the same prompts). The command finishes a
 restart that `ccy-sessions restart-vm` began (restore, set going, verify, and a table of the result). With no
@@ -524,8 +527,9 @@ that restore still waits at the menu, and `verify-restore` reports
 **On a headless server the SSH key unlocks unattended** (since CCY 3.72.1). Where the
 provisioning profile is `server`, `ccy_restore_sessions: true` is declared and a GitHub
 identity is configured, `play-claude-yolo.yml` writes the vault's `github_ssh_passphrase` to
-`~/.claude-tokens/ccy/restore-ssh-passphrase` (mode 0600). It also adds the drop-in
-`ccy-sessions-restore.service.d/ssh-unlock.conf`, which names that file to the restore.
+`~/.claude-tokens/ccy/restore-ssh-passphrase` (mode 0600), then passes that path to
+`ccy-sessions boot-units enable --ssh-passphrase-file`, which adds the restore unit's drop-in
+naming the file (the verb never reads its contents).
 Each restored `ccy` session then feeds the passphrase to `ssh-add` through `SSH_ASKPASS`,
 on the host and in the container. This is how `run.bash --headless` loads the same key.
 The passphrase is never in argv, a log or the pane. Each temporary copy is deleted once its
