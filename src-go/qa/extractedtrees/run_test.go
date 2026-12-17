@@ -45,6 +45,10 @@ func (f *fakeEnv) env() Env {
 			key := strings.Join(args, " ")
 			f.calls = append(f.calls, key)
 			reply, ok := f.replies[key]
+			if ref, isFork := strings.CutPrefix(key, "merge-base HEAD "); isFork && !ok {
+				// Unless a test says otherwise, HEAD contains the base: it is its own split point.
+				return ref + "\n", nil
+			}
 			if !ok {
 				return "", errors.New("unexpected git " + key)
 			}
@@ -93,6 +97,19 @@ func TestAChangeUnderAFrozenTreeFailsNamingTheRepository(t *testing.T) {
 	}
 	if strings.Contains(errText, "docs/x.md") || f.out.Len() != 0 {
 		t.Errorf("a file beside the tree was named, or stdout carried text: %q %q", errText, f.out.String())
+	}
+}
+
+// Issue 675: a base that moved on since HEAD split from it is diffed from that split point, so
+// a change the base took since then is not judged as this branch's.
+func TestABaseThatMovedOnIsDiffedFromWhereHeadSplitFromIt(t *testing.T) {
+	f := &fakeEnv{table: oneRow, replies: map[string]string{
+		"merge-base HEAD origin/F44": "fork1\n",
+		diffKey("fork1"):             "1\t0\tdocs/x.md\x00",
+		untrackedKey:                 "",
+	}}
+	if code := f.run("--base", "origin/F44"); code != ExitOK {
+		t.Fatalf("exit %d, stderr %s, git %v", code, f.errOut.String(), f.calls)
 	}
 }
 

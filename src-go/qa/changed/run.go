@@ -124,6 +124,10 @@ func newSession(env Env, opts options) (*session, error) {
 
 // run is everything after the command line: collect, classify, plan, preflight, execute.
 func (s *session) run(ctx context.Context) ExitCode {
+	if err := s.forkBase(ctx); err != nil {
+		s.errf("ERROR: %v\n", err)
+		return ExitCannotRun
+	}
 	files, err := s.collect(ctx)
 	if err != nil {
 		s.errf("ERROR: %v\n", err)
@@ -211,7 +215,7 @@ func (s *session) collect(ctx context.Context) (collected, error) {
 // describeSource says where the changed files came from; an explicit list never reaches the
 // nothing-to-check line, because a list naming no existing file is an error.
 func (s *session) describeSource() string {
-	return "vs " + s.opts.base + ", plus untracked"
+	return "vs " + s.baseLabel() + ", plus untracked"
 }
 
 func (s *session) printPlan() {
@@ -220,7 +224,7 @@ func (s *session) printPlan() {
 	if s.opts.explicit {
 		s.outf("plan: %d changed file(s) (explicit)\n", total)
 	} else {
-		s.outf("plan: %d changed file(s) vs %s\n", total, s.opts.base)
+		s.outf("plan: %d changed file(s) vs %s\n", total, s.baseLabel())
 	}
 	for _, d := range checkDefs {
 		cp := p.checks[d.id]

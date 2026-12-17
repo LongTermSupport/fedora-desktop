@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -669,6 +670,105 @@ func TestABaseGivenOnPurposeKeepsTheQuietNoOp(t *testing.T) {
 	w.commitWork()
 	if code := w.main("--base", "HEAD"); code != ExitOK {
 		t.Fatalf("exit %d, stderr %q", code, w.errOut.String())
+	}
+}
+
+// Issue 675: once the line moves past the commit a branch split from, a diff against the line
+// itself also holds the line's new changes, reversed, and judged them as the branch's own. The
+// base is where the branch split from it, and the plan line says so.
+func TestABaseThatMovedOnJudgesOnlyTheBranchsOwnChanges(t *testing.T) {
+	w := newRunWorld(t)
+	w.protectF44()
+	gitIn(t, w.root, "switch", "-q", "-c", "work")
+	fork := strings.TrimSpace(gitIn(t, w.root, "rev-parse", "HEAD"))
+	w.commitWork()
+	gitIn(t, w.root, "switch", "-q", "--detach", fork)
+	writeFile(t, w.root, "gone.bash", "#!/usr/bin/bash\n: the line changed this\n")
+	gitIn(t, w.root, "commit", "-q", "-am", "the line moves on")
+	gitIn(t, w.root, "update-ref", "refs/remotes/origin/F44", "HEAD")
+	gitIn(t, w.root, "switch", "-q", "work")
+	if code := w.main("--plan", "--base", "origin/F44"); code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, w.errOut.String())
+	}
+	got := lines(w.out.String())
+	want := "plan: 1 changed file(s) vs origin/F44, from where this branch split from it (" + fork[:12] + ")"
+	if got[0] != want {
+		t.Errorf("plan line %q, want %q", got[0], want)
+	}
+	if strings.Contains(w.out.String(), "gone.bash") {
+		t.Errorf("the line's own change was judged as the branch's:\n%s", w.out.String())
+	}
+}
+
+// The checks that take the base (ccy-version-bump here, and the Go gate, extracted-trees and the
+// comments-only rows through the same field) are handed the split commit, never the ref.
+func TestABaseThatMovedOnIsTheSplitCommitForEveryCheck(t *testing.T) {
+	w := newRunWorld(t)
+	w.protectF44()
+	gitIn(t, w.root, "switch", "-q", "-c", "work")
+	fork := strings.TrimSpace(gitIn(t, w.root, "rev-parse", "HEAD"))
+	// A git hook is an image source, so ccy-version-bump is planned for it.
+	writeFile(t, w.root, "scripts/git-hooks/h.bash", "#!/usr/bin/bash\n:\n")
+	w.commitWork()
+	gitIn(t, w.root, "switch", "-q", "--detach", fork)
+	writeFile(t, w.root, "gone.bash", "#!/usr/bin/bash\n: the line changed this\n")
+	gitIn(t, w.root, "commit", "-q", "-am", "the line moves on")
+	gitIn(t, w.root, "update-ref", "refs/remotes/origin/F44", "HEAD")
+	gitIn(t, w.root, "switch", "-q", "work")
+	w.main("--base", "origin/F44")
+	gotBump := false
+	for _, c := range w.runner.calls {
+		if c.Argv[0] == "git" {
+			continue
+		}
+		if slices.Contains(c.Argv, "origin/F44") {
+			t.Errorf("a check was handed the ref, not the split commit: %v", c.Argv)
+		}
+		if strings.HasSuffix(c.Argv[len(c.Argv)-2], "qa-ccy-version-bump.bash") {
+			gotBump = c.Argv[len(c.Argv)-1] == fork
+		}
+	}
+	if !gotBump {
+		t.Errorf("ccy-version-bump did not run against the split commit %s:\n%s", fork, w.out.String())
+	}
+}
+
+// A base that shares no commit with HEAD has no split point to diff from: exit 2, never a pass.
+func TestABaseWithNoCommitInCommonIsExitTwo(t *testing.T) {
+	w := newRunWorld(t)
+	w.changeKept()
+	stranger := strings.TrimSpace(gitIn(t, w.root, "commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", "unrelated"))
+	gitIn(t, w.root, "update-ref", "refs/remotes/origin/stranger", stranger)
+	if code := w.main("--plan", "--base", "origin/stranger"); code != ExitCannotRun {
+		t.Fatalf("exit %d, stdout %q", code, w.out.String())
+	}
+	if !strings.Contains(w.errOut.String(), "no commit HEAD shares with it") || w.out.String() != "" {
+		t.Fatalf("stderr %q stdout %q", w.errOut.String(), w.out.String())
+	}
+}
+
+// A base that names no commit is refused before anything is diffed, with git's own words.
+func TestABaseThatNamesNoCommitIsExitTwoWithGitsMessage(t *testing.T) {
+	w := newRunWorld(t)
+	w.changeKept()
+	if code := w.main("--plan", "--base", "nosuchref"); code != ExitCannotRun {
+		t.Fatalf("exit %d, stdout %q", code, w.out.String())
+	}
+	if !strings.Contains(w.errOut.String(), "cannot list changed files vs nosuchref") || !strings.Contains(w.errOut.String(), "fatal: Not a valid object name nosuchref") {
+		t.Fatalf("stderr %q", w.errOut.String())
+	}
+}
+
+// A branch built on the line's tip diffs against the tip itself, and says nothing more.
+func TestABaseTheBranchHoldsKeepsItsPlainPlanLine(t *testing.T) {
+	w := newRunWorld(t)
+	w.protectF44()
+	w.commitWork()
+	if code := w.main("--plan", "--base", "origin/F44"); code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, w.errOut.String())
+	}
+	if got := lines(w.out.String())[0]; got != "plan: 1 changed file(s) vs origin/F44" {
+		t.Errorf("plan line %q", got)
 	}
 }
 

@@ -1,6 +1,6 @@
 {
  "stdout": "",
- "stderr": "ERROR: cannot list changed files vs nosuchref: git diff --name-only -z --diff-filter=d nosuchref -- exited 128: fatal: bad revision 'nosuchref'\n",
+ "stderr": "ERROR: cannot list changed files vs nosuchref: git merge-base nosuchref HEAD exited 128: fatal: Not a valid object name nosuchref\n",
  "status": 2,
  "log": []
 }
