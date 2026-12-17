@@ -189,14 +189,16 @@ hook_filter_match_lines() {
                 '/home/(ansible|runner|deploy|build|user|etc)\b'
             ;;
         *credential* | *token*)
-            # Besides the placeholders, a name that cannot hold a username passes (issue #662):
-            # one a tool fixes (cargo's rustc_info.json), or the name of a file this public
-            # repository tracks (matrix_clients.json). test-secret-scan.bash fails on a tracked
-            # file name of this shape that is not listed here.
+            # Besides the placeholders, an exact name that cannot hold a username passes (issue
+            # #662): one a tool fixes (cargo's rustc_info.json, and cargo_vcs_info.json, seen as its
+            # last two words), or a file this repository tracks (matrix_clients.json). Each is the
+            # whole token the pattern above takes from the line. test-secret-scan.bash fails on a
+            # tracked name of this shape not listed here: first ask whether it is a person's name,
+            # and if so the file itself is the leak to remove; list it only if it cannot be.
             hook_keep_unwhitelisted \
                 '[a-z]{3,}_[a-z]{3,}\.(token|key|credential|json)[a-z]*(\(\))?' \
                 '\.(keys|values|items)\(\)$' \
-                '^(example_|test_|sample_|demo_|rustc_info\.json$|matrix_clients\.json$)' \
+                '^(example_|test_|sample_|demo_|(rustc_info|vcs_info|matrix_clients)\.json$)' \
                 '(user_name|company_name)'
             ;;
         *)
