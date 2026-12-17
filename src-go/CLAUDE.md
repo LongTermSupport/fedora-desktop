@@ -627,16 +627,12 @@ reads every `CLAUDE/Plan/**/PLAN.md` (not under `Cancelled/`) through `fs.FS`, o
 reports a done task with an open child and an open task saying DEFERRED (C1-C2 in its package doc);
 no plan found is exit 2. It starts no process, and is proven by unit tests over in-memory trees.
 
-`qa/lxcattach` + `qa/cmd/qa-lxc-attach-streams` (same nested module) are
-`scripts/qa-lxc-attach-streams.bash`, the gate for `lxc-attach-file-stream` (Plan 00211, Defence
-Before Fix): the script only builds and runs the command. Every tracked shell script (the
-`tracked-shell` list of `qa/discovery`) but `CLAUDE/Plan/Completed/` is parsed with `mvdan.cc/sh`
-and judged together: the variables holding lxc-attach and, for each function, the caller's
-descriptors it passes on to lxc-attach are found to a fixed point, then the descriptors are
-followed through redirections, pipes, substitutions and dups to every command that reaches the
-tool. The rule is proven against `.semgrep/lxc-attach-streams.bash` on every run; its package
-doc is the specification, proven by unit tests over in-memory trees and a real git tree in the
-command package.
+`scripts/qa-lxc-attach-streams.bash` is the gate for `lxc-attach-file-stream` (Plan 00211, Defence
+Before Fix): the script fetches ccy's release command `qa-lxc-attach-streams` at the version
+`files/usr/local/share/ccy/ccy-release.pin` names, refused unless its sha256 is the pinned one
+(`scripts/lib/ccy-test-release-pin.bash`), and runs it with `--trees scripts/qa-trees.tsv`; the
+tool's source lives in ccy's repository. It judges every tracked shell script but
+`CLAUDE/Plan/Completed/` and is proven against `.semgrep/lxc-attach-streams.bash` on every run.
 
 `qa/versionpins` + `qa/cmd/qa-version-pins` (same nested module) are `scripts/qa-version-pins.bash`,
 the Plan 00109 gate on `vars/version-pins.yml`: the script only builds and runs the command. The

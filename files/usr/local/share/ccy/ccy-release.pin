@@ -65,6 +65,8 @@ ccy_sha256:
   lxcfreeze-linux-arm64: 19551071f55339d23fc731ad8ad89c087ea93343f9408e1094bc3b509aff6af2
   podfreeze-linux-amd64: b05ed38b445d3522b40a1890b9106a8dcd311b0bd302abde28a8d373c4f1e65c
   podfreeze-linux-arm64: 36fbd97e063273e86fe32560e11b66175188b66f11a5d076ad69eaee88a3f7dd
+  qa-lxc-attach-streams-linux-amd64: 87a955aa5d680b5a9571d2d355d57bef0683c77cccb116dadc505ea3f13c3e63
+  qa-lxc-attach-streams-linux-arm64: ee3b067c025039cb6ee54b8e17b5b652363399e51afa0a069071ff2c8f9e7b76
 ccy_lib_commands:
   ccy-network-policy: _ccy-network-policy
   ccy-token-usable: _ccy-token-usable

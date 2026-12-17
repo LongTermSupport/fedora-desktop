@@ -292,7 +292,7 @@ also	scripts/qa-hidden-bindings.bash,src-go/qa/hiddenbindings/*,src-go/qa/cmd/qa
 # another) after any shell change (the post row below), and when its fixture, wrapper, Go package,
 # command or the shared discovery change; the fixture is its own data and counts as covered.
 also	.semgrep/lxc-attach-streams.bash	lxc-attach-streams	covered
-also	scripts/qa-lxc-attach-streams.bash,src-go/qa/lxcattach/*,src-go/qa/cmd/qa-lxc-attach-streams/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/cmdmain/*	lxc-attach-streams	-
+also	scripts/qa-lxc-attach-streams.bash,scripts/lib/ccy-test-release-pin.bash,files/usr/local/share/ccy/ccy-release.pin,scripts/qa-trees.tsv	lxc-attach-streams	-
 # The extracted-trees freeze gate (Plan 00270 Task 2.1) is planned by qa-changed itself for a
 # changed file under a tree src-go/extracted-trees.tsv lists; it runs too when its table, wrapper,
 # Go package or command change. The table is its own data and counts as covered.
