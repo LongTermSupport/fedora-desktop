@@ -60,10 +60,14 @@ source "${PLAN_SCRIPT_DIR}/_lightning-local-build.inc.bash"
 plan_start_log "${RUN_LOG}"
 llbManifestDir="${FAKE_REPO}/manifest"
 llbMeminfo="${STUB_MEMINFO}"
-llbSha="${STUB_SHA}"
+llbSha="${STUB_SHA-}"
 llbReplaceBuild="${STUB_REPLACE_BUILD:-0}"
 mkdir -p "${llbManifestDir}"
 "${STUB_CALL:-llb_build_legs}"
+# Another open file description than the run's own: flock says whether the run still holds it.
+if [[ "${STUB_PROBE_LOCK:-0}" == "1" ]] && flock --nonblock "${llbRunLock}" true; then
+    llb_say "THE RUN LOCK IS FREE AFTER THE BUILD LEGS"
+fi
 if [[ "${STUB_BUILD_ONLY:-0}" == "1" ]]; then
     llb_build_only_stop
     plan_finish
@@ -229,25 +233,44 @@ class BuildOnlyTest(unittest.TestCase):
         self.assertEqual(len(self.builds()), 1, self.builds())
 
     # Two runs at once would share the drop-in, the record and the build directory: a second
-    # run stops before it touches any of them, the stale drop-in clear included.
+    # run stops before it touches any of them, the stale drop-in clear included. The drop-in is
+    # the user's (XDG_RUNTIME_DIR), shared by every checkout, so the lock is the user's too: a
+    # run from another checkout, with a work dir of its own, is kept out as well.
     def test_a_run_while_another_holds_the_run_lock_stops_and_touches_nothing(self) -> None:
-        self.work.mkdir(parents=True)
         dropin_dir = self.runtime / "systemd/user/app-flatpak-org.lightning_matrix.Lightning-.scope.d"
         dropin_dir.mkdir(parents=True)
         live = dropin_dir / "zz-lightning-local-build-memory.conf"
         live.write_text("[Scope]\nMemoryMax=32G\n")
-        with (self.work / "run.lock").open("a") as lock:
+        with (self.runtime / "lightning-local-build.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             res = self.run_legs()
         self.assertNotEqual(res.returncode, 0, res.stdout)
         self.assertIn("another run", res.stdout + res.stderr)
         self.assertTrue(live.exists())
         self.assertEqual(self.builds(), [])
+        self.assertFalse(self.work.exists(), "the refused run made the work dir")
 
     def test_the_run_lock_is_released_when_the_build_legs_end(self) -> None:
+        res = self.run_legs(STUB_PROBE_LOCK="1")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("THE RUN LOCK IS FREE AFTER THE BUILD LEGS", res.stdout)
+
+    def test_the_run_lock_is_released_when_nothing_is_built(self) -> None:
         self.assertEqual(self.run_legs().returncode, 0)
-        with (self.work / "run.lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        res = self.run_legs(STUB_PROBE_LOCK="1")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("already built", res.stdout)
+        self.assertIn("THE RUN LOCK IS FREE AFTER THE BUILD LEGS", res.stdout)
+
+    # --check runs no fetch, so it does not know the commit a real run would build: the report
+    # says what is cached and what a run of each kind would do, and claims nothing about this one.
+    def test_the_report_under_check_claims_nothing_about_a_commit_it_does_not_know(self) -> None:
+        self.assertEqual(self.run_legs(STUB_BUILD_ONLY="1").returncode, 0)
+        res = self.run_legs(sha="", STUB_CALL="llb_report_waiting_build")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn(SHA[:12], res.stdout)
+        self.assertIn(f"a real run of {SHA[:12]} installs it", res.stdout)
+        self.assertIn("--replace-build", res.stdout)
 
     # --check's read-only report of the cache: which build waits, and whether a run would stop.
     def test_the_report_names_a_waiting_build_that_would_stop_a_run(self) -> None:
