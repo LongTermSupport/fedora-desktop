@@ -60,8 +60,10 @@ readonly llbBuildDir="${llbWorkDir}/build-dir"
 # a later run, an install after a build-only run included, then exports that build and builds
 # nothing.
 readonly llbBuiltRecord="${llbWorkDir}/built-commit"
-# flock(1) on this file keeps a second run out of the build legs (llb_lock_run).
-readonly llbRunLock="${llbWorkDir}/run.lock"
+# flock(1) on this file keeps a second run out of the build legs (llb_lock_run). It is the user's,
+# not the checkout's: the build's drop-in (llbBuildDropIn) is in XDG_RUNTIME_DIR, which every
+# checkout of this user shares.
+readonly llbRunLock="${XDG_RUNTIME_DIR:-}/lightning-local-build.lock"
 llbRunLockFd=""
 readonly llbRepoDir="${llbWorkDir}/repo"
 # The installed builds kept in llbRepoDir, oldest first: date, lightning commit, repository
@@ -536,11 +538,14 @@ llb_build_legs() {
 # llb_lock_run: takes the work dir's run lock, without waiting. It is held only through the build
 # legs: the install legs reopen Lightning, which would inherit the descriptor and keep it.
 llb_lock_run() {
-    mkdir -p "${llbWorkDir}" || return 1
+    if [[ -z "${XDG_RUNTIME_DIR:-}" ]] || [[ ! -d "${XDG_RUNTIME_DIR}" ]]; then
+        llb_fail "[FAIL] XDG_RUNTIME_DIR names no directory: the run lock and the build's memory drop-in live there"
+        return 1
+    fi
     exec {llbRunLockFd}>>"${llbRunLock}" || return 1
     if ! flock --nonblock "${llbRunLockFd}"; then
-        llb_fail "[FAIL] another run holds ${llbRunLock}: it is building, or deciding whether to, in ${llbWorkDir}." \
-            "       Wait for it to end; this run changed nothing."
+        llb_fail "[FAIL] another run holds ${llbRunLock}: it is building, or deciding whether to, from this or" \
+            "       another checkout. Wait for it to end; this run changed nothing."
         return 1
     fi
 }
@@ -851,16 +856,22 @@ llb_check_waiting_build() {
     return 1
 }
 
-# Read-only, for --check: the build the cache holds and whether a real run would stop on it.
+# Read-only, for --check: the build the cache holds and what a real run does with it. --check runs
+# no fetch, so llbSha (the commit a real run builds) is not known there: each case says what a run
+# of that build, and a run of another, would do.
 llb_report_waiting_build() {
     llb_waiting_build || return 1
     case "${llbWaitingState}" in
         none) llb_say "    the build cache holds no finished build" ;;
         this) llb_say "    the build cache holds this run's ${llbBranch} build of ${llbSha:0:12}: a real run builds nothing" ;;
-        installed) llb_say "    the build cache holds a ${llbWaitingBranch} build of ${llbWaitingSha:0:12}, installed before: a real run builds over it" ;;
+        installed)
+            llb_say "    the build cache holds a ${llbWaitingBranch} build of ${llbWaitingSha:0:12}, installed before: a real run of" \
+                "    another commit or variant builds over it"
+            ;;
         waiting)
-            llb_say "    the build cache holds a ${llbWaitingBranch} build of ${llbWaitingSha:0:12} that was never installed: a real run" \
-                "    stops to keep it, unless --replace-build is given. To install it, $(llb_waiting_install_hint)."
+            llb_say "    the build cache holds a ${llbWaitingBranch} build of ${llbWaitingSha:0:12} that was never installed:" \
+                "    a real run of ${llbWaitingSha:0:12} installs it; a run of another commit or variant stops to keep it," \
+                "    unless --replace-build is given. To install it, $(llb_waiting_install_hint)."
             ;;
     esac
 }

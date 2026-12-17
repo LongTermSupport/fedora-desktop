@@ -60,7 +60,8 @@
 # nothing: it goes on to the export and the install. The cache holds one build: a run of another
 # commit (or variant) stops while it holds a finished build its branch never installed (neither
 # the deploy now nor a kept build), keeping it, unless --replace-build is given (issue #665). A
-# second run stops while one is in the build legs (a lock in the work dir), and a build memory
+# second run, from this checkout or another, stops while one is in the build legs (a lock in
+# XDG_RUNTIME_DIR, beside the drop-in's own tree), and a build memory
 # drop-in an earlier run left, one that ended with no cleanup, is removed first.
 #
 # Usage: ./CLAUDE/Plan/00276-lightning-local-build/deploy.bash
