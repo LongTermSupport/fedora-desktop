@@ -149,6 +149,25 @@ func TestAScanAndARefreshOverAHeadedListKeepTheHeader(t *testing.T) {
 	}
 }
 
+// The upgrade path: a list written before the header existed is still read, and the first scan or
+// refresh over it writes it back with the header, first, keeping every term it held.
+func TestAScanAndARefreshOverAHeaderlessListWriteItBackWithTheHeader(t *testing.T) {
+	answers := map[string]proc.Result{stagedKey: {Stdout: "+++ b/x\n"}, "pingbus status": {Stdout: status}}
+	for _, cmd := range []string{"staged", "refresh"} {
+		r := newRig(true, answers, files{listFile: SourceMember + "\tquillworks-old\n"}, "")
+		if code := r.run(cmd); code != ExitOK {
+			t.Fatalf("%s: exit %d: %s", cmd, code, r.text())
+		}
+		got := r.files[listFile]
+		if !strings.HasPrefix(got, ListHeader+"\n") || !strings.Contains(got, "quillworks-old") {
+			t.Fatalf("%s wrote a header-less list back as %q", cmd, got)
+		}
+		if strings.Count(got, ListHeader) != 1 {
+			t.Fatalf("%s wrote the header more than once: %q", cmd, got)
+		}
+	}
+}
+
 // A scan says which list file it read and how many terms it holds, never a term.
 func TestAScanNamesTheListFileAndCountsAndNeverATerm(t *testing.T) {
 	r := newRig(true, map[string]proc.Result{stagedKey: {Stdout: "+++ b/x\n"}, "pingbus status": {Stdout: status}}, files{}, "")
