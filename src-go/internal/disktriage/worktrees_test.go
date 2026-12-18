@@ -144,6 +144,85 @@ func TestACleanMergedWorktreeIsOfferedForRemoval(t *testing.T) {
 	}
 }
 
+// The reclaim command is shown to a person who may paste it into a shell, so a path with a space,
+// a glob character or a quote must come out quoted: unquoted, the pasted command names other paths.
+func TestTheReclaimCommandQuotesEveryPathItNames(t *testing.T) {
+	for path, want := range map[string]string{
+		"/r/with space": "git -C /r worktree remove '/r/with space'",
+		"/r/glob*":      "git -C /r worktree remove '/r/glob*'",
+		"/r/it's":       `git -C /r worktree remove '/r/it'\''s'`,
+	} {
+		g := &fakeGit{
+			trees:  []gitx.Worktree{{Path: "/r", Branch: "F44"}, {Path: path, Branch: "done"}},
+			merged: []string{"F44", "done"},
+			files:  map[string][]string{path: {"a.go"}},
+		}
+		disk := diskOf(fstest.MapFS{strings.TrimPrefix(path, "/") + "/a.go": &fstest.MapFile{Data: []byte("x")}})
+		if got := judged(t, g, disk)[path]; got.Reclaim != want {
+			t.Errorf("%s: reclaim = %q, want %q", path, got.Reclaim, want)
+		}
+	}
+	g, disk := world()
+	if got := judged(t, g, disk)["/r/clean"].Reclaim; got != "git -C /r worktree remove /r/clean" {
+		t.Errorf("a plain path must stay unquoted: %q", got)
+	}
+}
+
+// The repository word is shown as well as the path, and a path can hold shell syntax: both come
+// out as one inert word each.
+func TestTheReclaimCommandQuotesTheRepositoryAndShellSyntax(t *testing.T) {
+	for _, c := range []struct{ repo, path, want string }{
+		{"/my repo", "/r/clean", "git -C '/my repo' worktree remove /r/clean"},
+		{"/r", "/r/$(touch x)", "git -C /r worktree remove '/r/$(touch x)'"},
+		{"/r", "/r/`id`", "git -C /r worktree remove '/r/`id`'"},
+		{"/r", "/r/a;b", "git -C /r worktree remove '/r/a;b'"},
+		{"-x", "/r/clean", "git -C -x worktree remove /r/clean"},
+	} {
+		g := &fakeGit{
+			trees:  []gitx.Worktree{{Path: c.repo, Branch: "F44"}, {Path: c.path, Branch: "done"}},
+			merged: []string{"F44", "done"},
+			files:  map[string][]string{c.path: {"a.go"}},
+		}
+		disk := diskOf(fstest.MapFS{strings.TrimPrefix(c.path, "/") + "/a.go": &fstest.MapFile{Data: []byte("x")}})
+		got, err := Worktrees(context.Background(), g, disk, c.repo, "origin/HEAD")
+		if err != nil || len(got) != 1 {
+			t.Fatalf("%q: %v, %d worktrees", c.path, err, len(got))
+		}
+		if got[0].Reclaim != c.want {
+			t.Errorf("repo %q path %q: reclaim = %q, want %q", c.repo, c.path, got[0].Reclaim, c.want)
+		}
+	}
+}
+
+// A control character survives single quotes: a carriage return or an escape sequence makes the
+// printed line differ from what a terminal shows, and an escape byte can end a bracketed paste
+// early. Such a path is never offered as a command.
+func TestAPathWithAControlCharacterIsNeverOfferedAsACommand(t *testing.T) {
+	for _, path := range []string{"/r/new\nline", "/r/cr\rback", "/r/esc\x1b[201~x"} {
+		g := &fakeGit{
+			trees:  []gitx.Worktree{{Path: "/r", Branch: "F44"}, {Path: path, Branch: "done"}},
+			merged: []string{"F44", "done"},
+			files:  map[string][]string{path: {"a.go"}},
+		}
+		disk := diskOf(fstest.MapFS{strings.TrimPrefix(path, "/") + "/a.go": &fstest.MapFile{Data: []byte("x")}})
+		w := judged(t, g, disk)[path]
+		if w.Reclaim != "" || !strings.Contains(w.Refusal, "control character") {
+			t.Errorf("%q: reclaim %q, refusal %q", path, w.Reclaim, w.Refusal)
+		}
+	}
+}
+
+// printable is a path as the report shows it: unchanged unless it holds a control character,
+// then Go-quoted, so the terminal never acts on it.
+func TestPrintableEscapesOnlyControlCharacters(t *testing.T) {
+	if got := printable("/r/with space"); got != "/r/with space" {
+		t.Errorf("a plain path changed: %q", got)
+	}
+	if got := printable("/r/a\nb\x1b"); got != `"/r/a\nb\x1b"` {
+		t.Errorf("printable = %q", got)
+	}
+}
+
 func TestIgnoredFilesProvenRegenerableDoNotKeepAWorktree(t *testing.T) {
 	g, disk := world()
 	w := judged(t, g, disk)["/r/built"]

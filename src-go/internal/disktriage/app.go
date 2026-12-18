@@ -111,7 +111,7 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	a.say(a.Stdout, "worktrees (%d beside the main checkout)\n", len(trees))
 	for _, w := range trees {
 		if w.Refusal != "" {
-			a.say(a.Stdout, "  kept: %s (%s)\n", w.Path, w.Refusal)
+			a.say(a.Stdout, "  kept: %s (%s)\n", printable(w.Path), printable(w.Refusal))
 			continue
 		}
 		a.say(a.Stdout, "  reclaim: %s\n", w.Reclaim)
@@ -135,11 +135,11 @@ func (a App) reclaim(ctx context.Context, o options, trees []Worktree) term.Exit
 			continue
 		}
 		if err := a.Git.RemoveWorktree(ctx, o.repo, w.Path); err != nil {
-			a.say(a.Stderr, "disk-triage: %s: %v\n", w.Path, err)
+			a.say(a.Stderr, "disk-triage: %s: %v\n", printable(w.Path), err)
 			failed++
 			continue
 		}
-		a.say(a.Stdout, "  removed: %s\n", w.Path)
+		a.say(a.Stdout, "  removed: %s\n", printable(w.Path))
 	}
 	if failed > 0 {
 		return term.ExitFailure

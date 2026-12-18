@@ -10,8 +10,12 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
 )
 
 // Git is the part of gitx the worktree habit uses.
@@ -63,13 +67,25 @@ func Worktrees(ctx context.Context, g Git, disk Disk, repo, base string) ([]Work
 		if err != nil {
 			return nil, err
 		}
+		if why == "" && strings.ContainsFunc(t.Path, unicode.IsControl) {
+			why = "the path holds a control character; name it by hand"
+		}
 		w := Worktree{Path: t.Path, Branch: t.Branch, Refusal: why}
 		if why == "" {
-			w.Reclaim = fmt.Sprintf("git -C %s worktree remove %s", repo, t.Path)
+			w.Reclaim = shellword.Join([]string{"git", "-C", repo, "worktree", "remove", t.Path})
 		}
 		out = append(out, w)
 	}
 	return out, nil
+}
+
+// printable is s as the report shows it: unchanged unless it holds a control character, then
+// Go-quoted, so a terminal never acts on a newline, a carriage return or an escape sequence in it.
+func printable(s string) string {
+	if strings.ContainsFunc(s, unicode.IsControl) {
+		return strconv.Quote(s)
+	}
+	return s
 }
 
 // refusal is why a worktree is kept, or "" when removing it loses nothing.
