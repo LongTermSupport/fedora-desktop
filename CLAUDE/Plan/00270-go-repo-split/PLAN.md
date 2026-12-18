@@ -394,7 +394,9 @@ Task detail, status notes and the repository-boundary decision are in
   `matrixclients` package holds this repository's code plus `AppIDs`
   ([FROZEN-TREES-AUDIT.md](FROZEN-TREES-AUDIT.md)), so the row is right. `src-go/go.mod`
   requires the ccy module at the pinned version, `internal/chatclientinfo` and
-  `cmd/chat-client-info` import ccy's package, `internal/matrixclientguards`' test does the same,
+  `cmd/chat-client-info` import ccy's package, `internal/matrixclientguards`' test does the same
+  (it reads the frozen `clients.json` at run time through `matrixclients.Load()`, whose
+  `//go:embed clients.json` the #677 path detector cannot see: a read, recorded here),
   and the copy under `src-go/internal/matrixclients` and its row are deleted in that commit. The
   frozen importers (`lightning`, `pingbus/statusline`) go with their own trees, so the deletion
   waits on them or takes them along (the 4.4 open item). Size: one go.mod require, three
