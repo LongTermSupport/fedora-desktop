@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/containerimages"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/disktriage"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/nord"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/reclaim"
@@ -42,6 +43,7 @@ var commands = map[string]command{
 	"consumer-install":       {},
 	"container-images":       {verbs: containerimages.HelpVerbs()},
 	"convert":                {},
+	"disk-triage":            {verbs: disktriage.HelpVerbs()},
 	"fd-disk-alert":          {},
 	"ftp-camera":             {},
 	"gh-account-setup":       {},

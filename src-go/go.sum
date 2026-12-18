@@ -1,5 +1,5 @@
-github.com/LongTermSupport/lts-agentic-go-kit v0.4.3 h1:vWFl7fh2547xzDzPU9DG2orIPPR227SQ8G0CgTK7e5A=
-github.com/LongTermSupport/lts-agentic-go-kit v0.4.3/go.mod h1:3luB6laamdZo6xuzVRFVuJGo4/Jjw6rljcnaXfcBd84=
+github.com/LongTermSupport/lts-agentic-go-kit v0.5.0 h1:VgFI8NS1Zgv7uSUscOJ5tnMqwAU+2VLiOhwqG2Ldcc0=
+github.com/LongTermSupport/lts-agentic-go-kit v0.5.0/go.mod h1:3luB6laamdZo6xuzVRFVuJGo4/Jjw6rljcnaXfcBd84=
 github.com/LongTermSupport/lts-agentic-teamchat v0.1.24 h1:AQz7ou+qUTgCgR3Zd75SPj8QE5TZQwQbe9Nwv5h1xLc=
 github.com/LongTermSupport/lts-agentic-teamchat v0.1.24/go.mod h1:wgOVh5BjBOwQZl5LwtwzlqWW/zQ6P1AViCe8FBLMuL8=
 github.com/charmbracelet/x/ansi v0.11.9 h1:kIrqLBxtTVbLyyHO2Evoi93EjQo1mylWmpNEsfPxXAM=
