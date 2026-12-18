@@ -12,6 +12,7 @@ import (
 	"path"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
 )
 
 // Git is the part of gitx the worktree habit uses.
@@ -65,7 +66,7 @@ func Worktrees(ctx context.Context, g Git, disk Disk, repo, base string) ([]Work
 		}
 		w := Worktree{Path: t.Path, Branch: t.Branch, Refusal: why}
 		if why == "" {
-			w.Reclaim = fmt.Sprintf("git -C %s worktree remove %s", repo, t.Path)
+			w.Reclaim = shellword.Join([]string{"git", "-C", repo, "worktree", "remove", t.Path})
 		}
 		out = append(out, w)
 	}

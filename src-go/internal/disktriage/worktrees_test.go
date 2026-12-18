@@ -144,6 +144,30 @@ func TestACleanMergedWorktreeIsOfferedForRemoval(t *testing.T) {
 	}
 }
 
+// The reclaim command is shown to a person who may paste it into a shell, so a path with a space,
+// a glob character or a quote must come out quoted: unquoted, the pasted command names other paths.
+func TestTheReclaimCommandQuotesEveryPathItNames(t *testing.T) {
+	for path, want := range map[string]string{
+		"/r/with space": "git -C /r worktree remove '/r/with space'",
+		"/r/glob*":      "git -C /r worktree remove '/r/glob*'",
+		"/r/it's":       `git -C /r worktree remove '/r/it'\''s'`,
+	} {
+		g := &fakeGit{
+			trees:  []gitx.Worktree{{Path: "/r", Branch: "F44"}, {Path: path, Branch: "done"}},
+			merged: []string{"F44", "done"},
+			files:  map[string][]string{path: {"a.go"}},
+		}
+		disk := diskOf(fstest.MapFS{strings.TrimPrefix(path, "/") + "/a.go": &fstest.MapFile{Data: []byte("x")}})
+		if got := judged(t, g, disk)[path]; got.Reclaim != want {
+			t.Errorf("%s: reclaim = %q, want %q", path, got.Reclaim, want)
+		}
+	}
+	g, disk := world()
+	if got := judged(t, g, disk)["/r/clean"].Reclaim; got != "git -C /r worktree remove /r/clean" {
+		t.Errorf("a plain path must stay unquoted: %q", got)
+	}
+}
+
 func TestIgnoredFilesProvenRegenerableDoNotKeepAWorktree(t *testing.T) {
 	g, disk := world()
 	w := judged(t, g, disk)["/r/built"]
