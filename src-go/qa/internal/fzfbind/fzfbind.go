@@ -209,18 +209,20 @@ func ClosesThenBinds(delimiter, text string) bool {
 	return false
 }
 
-// AllowedHelpers are the commands a key's transform or reload may run (Plan 00288): each is
-// reviewed to do only what the picker's footer and prompt name, so the key stays an accelerator
-// for a visible action. A call of one, with plain words only, is navigation.
-var AllowedHelpers = setOf("_bash-history-pick")
+// AllowedHelpers are the commands a key's transform may run: the owner's one exception (Plan
+// 00288, option A), granted on condition that the helper's own tests prove it prints only a move
+// or a prompt change (internal/historypick). Each is named by the full path of the play's
+// root-owned install, so PATH cannot put another program in its place. A call of one, with
+// plain words only, is navigation.
+var AllowedHelpers = setOf("/usr/local/bin/_bash-history-pick")
 
-// helperActions are the actions that run a command whose output the picker shows or obeys.
-var helperActions = setOf("transform", "reload")
+// helperActions are the actions whose argument may be an AllowedHelpers call.
+var helperActions = setOf("transform")
 
 // HiddenAction is the first action of b that a key does without the screen showing it, or ""
 // when b is an event or every action is navigation. An accept after a carrier is hidden too,
-// named "carrier+accept": the caller reads the change back from fzf's answer. A transform or
-// reload whose argument is one call of an AllowedHelpers command is navigation.
+// named "carrier+accept": the caller reads the change back from fzf's answer. A transform
+// whose argument is one call of an AllowedHelpers command is navigation.
 func HiddenAction(b Binding) string {
 	if events[b.Trigger] {
 		return ""
@@ -244,15 +246,15 @@ func HiddenAction(b Binding) string {
 }
 
 // allowedCall is whether arg is exactly one call of an AllowedHelpers command whose every
-// further word is a plain literal or a double-quoted "$NAME": no shell syntax, so the helper
-// is the only program the key can run.
+// further word is a plain literal: no shell syntax and no expansion, so the helper is the only
+// program the key can run and its arguments are fixed text.
 func allowedCall(arg string) bool {
 	words := strings.Fields(arg)
 	if len(words) == 0 || !AllowedHelpers[words[0]] {
 		return false
 	}
 	for _, w := range words[1:] {
-		if !plainWord(w) && !quotedVar(w) {
+		if !plainWord(w) {
 			return false
 		}
 	}
@@ -262,30 +264,10 @@ func allowedCall(arg string) bool {
 // plainWord is a word of letters, digits and _ . / = : - only.
 func plainWord(w string) bool {
 	for i := range len(w) {
-		if !letter(w[i]) && !digit(w[i]) && strings.IndexByte("_./=:-", w[i]) < 0 {
+		c := w[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && strings.IndexByte("_./=:-", c) < 0 {
 			return false
 		}
 	}
 	return w != ""
 }
-
-// quotedVar is a word "$NAME", NAME a shell variable name.
-func quotedVar(w string) bool {
-	if len(w) < 4 || !strings.HasPrefix(w, `"$`) || !strings.HasSuffix(w, `"`) {
-		return false
-	}
-	name := w[2 : len(w)-1]
-	if digit(name[0]) {
-		return false
-	}
-	for i := range len(name) {
-		if !letter(name[i]) && !digit(name[i]) && name[i] != '_' {
-			return false
-		}
-	}
-	return true
-}
-
-func letter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
-
-func digit(c byte) bool { return c >= '0' && c <= '9' }
