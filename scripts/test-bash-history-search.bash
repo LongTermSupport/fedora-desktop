@@ -250,6 +250,24 @@ check "nor in the Ctrl+R context file; the recorded lines are" "0:4" \
 # The stub records its arguments and answers with the first candidate it was handed, or
 # exits 130 as fzf does on Esc.
 echo "== Ctrl+R"
+# Down and Up run _bash-history-pick by the full path the play installs it at. The picker is
+# driven here with the helper built from this checkout, in a copy of the include that names it
+# instead (history-record.bash linked beside the copy).
+picker="$(<"$INCLUDE")"
+pick_path=/usr/local/bin/_bash-history-pick
+if [[ "$picker" != *"$pick_path"* ]]; then
+    echo "FAIL: $INCLUDE names no $pick_path, so this test would not drive the helper." >&2
+    exit 1
+fi
+mkdir -p "$WORK_DIR/pickbin" "$WORK_DIR/include"
+if ! build_out=$(cd "$REPO_ROOT/src-go" && go build -trimpath -buildvcs=false -o "$WORK_DIR/pickbin/_bash-history-pick" ./cmd/bash-history-pick 2>&1); then
+    printf 'FAIL: building _bash-history-pick:\n%s\n' "$build_out" >&2
+    exit 1
+fi
+PICKER="$WORK_DIR/include/history-search.bash"
+printf '%s\n' "${picker//"$pick_path"/"$WORK_DIR/pickbin/_bash-history-pick"}" >"$PICKER"
+ln -s "${INCLUDE%/*}/history-record.bash" "$WORK_DIR/include/history-record.bash"
+
 cat >"$WORK_DIR/bin/fzf" <<'STUB'
 #!/usr/bin/env bash
 printf 'ARG:%s\n' "$@" >"${STUB_ARGS_FILE}"
@@ -269,7 +287,7 @@ printf '1\t0\t%s\t%s\0' "$WORK_DIR/B" "cmd-for-B" >"$search_state/context"
 chmod 0600 "$search_state/context"
 
 search_script="$(cat <<EOF
-HISTFILE=$search_state/history; export STUB_ARGS_FILE=$WORK_DIR/stub-args; source $INCLUDE
+HISTFILE=$search_state/history; export STUB_ARGS_FILE=$WORK_DIR/stub-args; source $PICKER
 cd $WORK_DIR/B
 READLINE_LINE=secretline; READLINE_POINT=5; __history_search; printf 'PROBE-LINE:%s|%s\n' "${dollar}READLINE_LINE" "${dollar}READLINE_POINT"
 READLINE_LINE=secretline; READLINE_POINT=5; STUB_MODE=esc __history_search; printf 'PROBE-ESC:%s|%s\n' "${dollar}READLINE_LINE" "${dollar}READLINE_POINT"
@@ -285,7 +303,7 @@ check "Esc leaves the typed line and cursor alone" \
 # local user through /proc; its environment is not, so the query must travel there.
 check "what was typed reaches fzf through its environment" "1" "$(grep -cx 'ENV:secretline' "$WORK_DIR/stub-args")"
 check "the picker's footer names both helpers" "1" \
-    "$(grep -c -E '^ARG:--footer=nohist=1 .+histclean' "$WORK_DIR/stub-args")"
+    "$(grep -c -E '^ARG:--footer=.*nohist=1 .+histclean' "$WORK_DIR/stub-args")"
 check "what was typed appears in none of fzf's arguments" "0" "$(awk '/^ARG:/ && /line/ && /secret/' "$WORK_DIR/stub-args" | wc -l)"
 # Without this bind the environment variable is set and never read: the query would
 # silently stop working while both checks above stayed green.
@@ -316,7 +334,7 @@ if [[ "$(fzf --help)" != *--footer* ]]; then
     chmod 0755 "$WORK_DIR/realbin/fzf"
 fi
 printf '#!/bin/bash\nHISTFILE=%s; source %s; cd %s; PS1="READY> "\n' \
-    "$search_state/pick-history" "$INCLUDE" "$WORK_DIR/B" >"$WORK_DIR/pick-rc"
+    "$search_state/pick-history" "$PICKER" "$WORK_DIR/B" >"$WORK_DIR/pick-rc"
 pick_sock="$WORK_DIR/pick-sock"
 
 # wait_screen <regex> — until a line of the pane matches; 0 when it did, 1 after about ten seconds.
@@ -363,8 +381,9 @@ pick() {
 pick t:cmd
 check "Enter on a query that matches takes the query as typed, not the top match" "cmd" "$pick_line"
 check "the prompt says Enter takes what was typed" "1" "$(printf '%s\n' "$pick_screen" | grep -c 'Enter: as typed')"
+# "cmd" matches cmd-for-B (run in this directory, so ranked first), cmd-three and cmd-two.
 pick t:cmd Down
-check "after arrowing down, Enter takes the highlighted match" "cmd-three" "$pick_line"
+check "after one Down, Enter takes the first match" "cmd-for-B" "$pick_line"
 check "the prompt says Enter takes this match" "1" "$(printf '%s\n' "$pick_screen" | grep -c 'Enter: this match')"
 pick t:cmd Down t:-t
 check "typing after a move returns Enter to the query" "cmd-t" "$pick_line"
@@ -374,6 +393,23 @@ check "Enter with no match takes the query" "zzz-no-match" "$pick_line"
 pick
 check "Enter with nothing typed takes the highlighted match" "cmd-for-B" "$pick_line"
 check "and the prompt says so" "1" "$(printf '%s\n' "$pick_screen" | grep -c 'Enter: this match')"
+
+# The typed query is the starting row (Plan 00288): the first Down takes match 1, not match 2.
+pick t:cmd-t Down
+check "one Down on a query with one match takes that match" "cmd-three" "$pick_line"
+check "and the prompt says Enter takes it" "1" "$(printf '%s\n' "$pick_screen" | grep -c 'Enter: this match')"
+pick t:cmd C-n
+check "Ctrl+N is Down" "cmd-for-B" "$pick_line"
+pick t:cmd Down Down
+check "a second Down moves to the next match" "cmd-three" "$pick_line"
+pick t:cmd Down Up
+check "Up from the first match returns to what was typed" "cmd" "$pick_line"
+check "and the prompt says so" "1" "$(printf '%s\n' "$pick_screen" | grep -c 'Enter: as typed')"
+pick t:cmd Down Down Up
+check "Up below the first match moves up a match" "cmd-for-B" "$pick_line"
+pick t:cmd Up
+check "Up on the query row stays on what was typed" "cmd" "$pick_line"
+check "the footer names Down and Up" "1" "$(printf '%s\n' "$pick_screen" | grep -c 'Down: to the matches')"
 
 printf '\npassed: %s failed: %s\n' "$passed" "$failed"
 [ "$failed" -eq 0 ]
