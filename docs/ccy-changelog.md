@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.20 — container 2.84.732
+
+- **go-kit v0.5.0**, from v0.4.3, the library src-go builds on. It adds `gitx.Worktrees`,
+  `gitx.BranchesMergedInto` and `gitx.RemoveWorktree` (never forced) and a stricter login-name
+  check in `systemd`. The ccy image builds `ccy-start-claude` from src-go, so the new kit is an
+  image change. The `disk-triage` command (issue 664) is the first reader of the new `gitx` calls.
+
 ## 3.125.19 — container 2.84.731
 
 - **ccy v0.1.44**, from v0.1.43, the release the hosts install and the image builds
