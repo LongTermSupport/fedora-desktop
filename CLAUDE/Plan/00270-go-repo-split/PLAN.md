@@ -381,6 +381,25 @@ Task detail, status notes and the repository-boundary decision are in
     deleted. `qa/lxcattach` is deleted: the gate runs ccy's pinned release command
     `qa-lxc-attach-streams` with `--trees` (v0.1.44); `qa/nokill` goes the same way in its own
     unit. `bashlimits` is exported from go-qa-ci.
+- [ ] ⬜ **Task 4.5**: Remove the five wrong rows. `qa/internal/{emit,rootargs,cmdmain,proc}`
+  and `qa/discovery` are listed as moved to ccy, but no release anywhere holds this repository's
+  code in a form it can import. The evidence is in
+  [FROZEN-TREES-AUDIT.md](FROZEN-TREES-AUDIT.md), which the commit cites: ccy keeps copies
+  under `internal/`, `proc` and `discovery` have forked both ways (the issue 610 tree reaping
+  exists only here), and neither the kit nor go-qa-ci holds them. One commit removes the five
+  rows from `src-go/extracted-trees.tsv` and updates `src-go/CLAUDE.md`'s frozen-tree list.
+  Unit Q then starts with the kit release. Size: one data file, one doc, and the gate's own
+  tests if they name a row.
+- [ ] ⬜ **Task 4.6**: Move `matrixclients`' live readers onto ccy. ccy v0.1.62's public
+  `matrixclients` package holds this repository's code plus `AppIDs`
+  ([FROZEN-TREES-AUDIT.md](FROZEN-TREES-AUDIT.md)), so the row is right. `src-go/go.mod`
+  requires the ccy module at the pinned version, `internal/chatclientinfo` and
+  `cmd/chat-client-info` import ccy's package, `internal/matrixclientguards`' test does the same,
+  and the copy under `src-go/internal/matrixclients` and its row are deleted in that commit. The
+  frozen importers (`lightning`, `pingbus/statusline`) go with their own trees, so the deletion
+  waits on them or takes them along (the 4.4 open item). Size: one go.mod require, three
+  importers, one tree deleted. It is the same step as Unit M's "once `src-go/go.mod` requires the
+  ccy module".
 
 ### Phase 5: ccy in an LXC seat (#441), double containment
 
