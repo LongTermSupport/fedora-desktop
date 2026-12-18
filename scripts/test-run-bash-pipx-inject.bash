@@ -97,14 +97,23 @@ run_step() {
     rc=$?
     injects="$(tr '\n' ';' <"$work/inject.log")"
 }
-reached_end() { if grep -qx END <<<"$out"; then echo yes; else echo no; fi; }
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
+reached_end() { yes_no grep -qx END <<<"$out"; }
 
 echo "=== every dependency already injected ==="
 run_step "$(venv_json jmespath passlib ansible-lint)"
 check "exits 0" "0" "$rc"
 check "injects nothing" "" "$injects"
 check "prints exactly one line before carrying on" "1" "$(grep -cv '^END$' <<<"$out")"
-check "that line is a success line" "yes" "$(if grep -q '^SUCCESS ' <<<"$out"; then echo yes; else echo no; fi)"
+check "that line is a success line" "yes" "$(yes_no grep -q '^SUCCESS ' <<<"$out")"
 check "carries on" "yes" "$(reached_end)"
 
 echo "=== one dependency missing ==="

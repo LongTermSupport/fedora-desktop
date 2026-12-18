@@ -56,6 +56,15 @@ check() {
         printf '  FAIL  %s\n        want: %q\n        got:  %q\n' "$label" "$want" "$got" >&2
     fi
 }
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
 
 # Every filesystem case runs against a private state directory, never the real one.
 mkdir -p "$REPO_ROOT/untracked/scratch"
@@ -445,7 +454,7 @@ check "a record that vanished mid-edit is not written back" "absent" \
     "$([ -e "$CCY_STATE_DIR/sessions/fnet_vanishing" ] && echo present || echo absent)"
 check "and that is not a failure" "0" "$fnet_rc"
 check "and it does not claim to have removed anything" "no" \
-    "$(if grep -qF 'Removed --network' <<<"$fnet_out"; then echo yes; else echo no; fi)"
+    "$(yes_no grep -qF 'Removed --network' <<<"$fnet_out")"
 rm -rf "$CCY_STATE_DIR"
 
 echo ""

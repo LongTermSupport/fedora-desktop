@@ -44,7 +44,15 @@ check() {
         fi
     fi
 }
-yes_no() { if "$@"; then echo yes; else echo no; fi; }
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
 
 echo "=== the steps under test ==="
 image="$work/image/agent-bus"

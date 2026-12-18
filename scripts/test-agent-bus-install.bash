@@ -43,14 +43,20 @@ check() {
         printf '  FAIL  %s\n        want: %q\n        got:  %q\n' "$label" "$want" "$got" >&2
     fi
 }
+yes_if() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
 says() {
-    if grep -qE -- "$1" "$2"; then echo yes; else echo no; fi
+    yes_if grep -qE -- "$1" "$2"
 }
 count() {
     grep -cE -- "$1" "$2"
-}
-yes_if() {
-    if "$@"; then echo yes; else echo no; fi
 }
 
 if ! SCRATCH="$(mktemp -d)"; then
@@ -193,7 +199,15 @@ done
 file=$fw/$store.$zone
 touch "$file"
 case $op in
-    query) if grep -qFx -- "$rule" "$file"; then echo yes; else echo no; exit 1; fi ;;
+    query)
+        rc=0
+        grep -qFx -- "$rule" "$file" || rc=$?
+        case $rc in
+            0) echo yes ;;
+            1) echo no; exit 1 ;;
+            *) exit "$rc" ;;
+        esac
+        ;;
     add) grep -qFx -- "$rule" "$file" || printf '%s\n' "$rule" >>"$file"; echo success ;;
     remove) next=$(mktemp -- "$file.new.XXXXXXXXXX") || exit 1; awk -v r="$rule" '$0 != r' "$file" >"$next"; mv "$next" "$file"; echo success ;;
 esac

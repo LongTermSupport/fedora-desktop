@@ -27,7 +27,16 @@ check() {
         echo "  FAIL: $label → '$got' (wanted '$want')"
     fi
 }
-has() { if grep -q -F -- "$1" "$work/out"; then echo yes; else echo no; fi; }
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
+has() { yes_no grep -q -F -- "$1" "$work/out"; }
 
 # repo — a fresh repository at ccy 1.0.0 with two libraries on F44; prints its path.
 repo() {
