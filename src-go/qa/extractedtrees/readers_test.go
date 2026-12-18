@@ -61,7 +61,8 @@ func TestAFrozenPathIsFoundHoweverItsSegmentsAreJoined(t *testing.T) {
 	}
 }
 
-// frozenDataFiles are the files under the listed trees that are no Go source, from the root.
+// frozenDataFiles are the files under the listed trees, from the root. Go source counts: a
+// script that reads a constant out of a .go file breaks with the tree as a data read does.
 func frozenDataFiles(t *testing.T, trees []string) []string {
 	t.Helper()
 	var out []string
@@ -73,7 +74,7 @@ func frozenDataFiles(t *testing.T, trees []string) []string {
 			if err != nil {
 				return err
 			}
-			if d.Type().IsRegular() && !strings.HasSuffix(p, ".go") {
+			if d.Type().IsRegular() {
 				rel, relErr := filepath.Rel(repoRoot, p)
 				if relErr != nil {
 					return relErr
