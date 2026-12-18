@@ -157,33 +157,86 @@ func (f *fakeMarker) Clear(path string) error {
 	return nil
 }
 
+// TestFileMarker: the marker is a file the picker's private directory holds; clearing one that is
+// not there is not an error, and setting one twice leaves it set.
+func TestFileMarker(t *testing.T) {
+	path := t.TempDir() + "/m"
+	var m FileMarker
+	steps := []struct {
+		do   func() error
+		want bool
+	}{
+		{func() error { return nil }, false},
+		{func() error { return m.Clear(path) }, false},
+		{func() error { return m.Set(path) }, true},
+		{func() error { return m.Set(path) }, true},
+		{func() error { return m.Clear(path) }, false},
+	}
+	for i, s := range steps {
+		if err := s.do(); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+		got, err := m.Exists(path)
+		if err != nil || got != s.want {
+			t.Fatalf("step %d: Exists = %v, %v; want %v", i, got, err, s.want)
+		}
+	}
+	// A path through a file cannot be read: an error, never "not there".
+	if err := m.Set(path); err != nil {
+		t.Fatal(err)
+	}
+	for name, op := range map[string]func(string) error{
+		"Exists": func(p string) error { _, err := m.Exists(p); return err },
+		"Set":    m.Set,
+		"Clear":  m.Clear,
+	} {
+		if err := op(path + "/x"); err == nil {
+			t.Errorf("%s through a file gave no error", name)
+		}
+	}
+}
+
 func env(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
+}
+
+// fzfEnv is fzf's environment for a bound command, with the picker's marker path, which the
+// picker exports so the key's binding stays fixed text (fd.7 review, F1).
+func fzfEnv(query, count string) map[string]string {
+	return map[string]string{
+		"FZF_QUERY": query, "FZF_POS": "1", "FZF_MATCH_COUNT": count,
+		MarkerEnv: "/private/m",
+	}
 }
 
 func TestRunPrintsTheActionsAndKeepsTheMarker(t *testing.T) {
 	marker := &fakeMarker{}
 	var out, errOut bytes.Buffer
-	code := App{
-		Getenv: env(map[string]string{"FZF_QUERY": "git st", "FZF_POS": "1", "FZF_MATCH_COUNT": "1"}),
-		Marker: marker, Stdout: &out, Stderr: &errOut,
-	}.Run([]string{"down", "/private/m"})
-	if code != term.ExitOK || out.String() != toMatch || !marker.set {
+	app := App{Getenv: env(fzfEnv("git st", "1")), Marker: marker, Stdout: &out, Stderr: &errOut}
+	if code := app.Run([]string{"down"}); code != term.ExitOK || out.String() != toMatch || !marker.set {
 		t.Errorf("Run down = %v out=%q marker=%v stderr=%q", code, out.String(), marker.set, errOut.String())
 	}
-
 	out.Reset()
-	code = App{
-		Getenv: env(map[string]string{"FZF_QUERY": "git st", "FZF_POS": "1", "FZF_MATCH_COUNT": "1"}),
-		Marker: marker, Stdout: &out, Stderr: &errOut,
-	}.Run([]string{"up", "/private/m"})
-	if code != term.ExitOK || out.String() != toTyped || marker.set {
+	if code := app.Run([]string{"up"}); code != term.ExitOK || out.String() != toTyped || marker.set {
 		t.Errorf("Run up = %v out=%q marker=%v", code, out.String(), marker.set)
+	}
+	if want := []string{"exists /private/m", "set /private/m", "exists /private/m", "clear /private/m"}; strings.Join(marker.calls, ";") != strings.Join(want, ";") {
+		t.Errorf("marker calls = %q, want %q", marker.calls, want)
 	}
 }
 
 func TestRunRefuses(t *testing.T) {
-	good := map[string]string{"FZF_QUERY": "q", "FZF_POS": "1", "FZF_MATCH_COUNT": "2"}
+	good := fzfEnv("q", "2")
+	without := func(key string) map[string]string {
+		m := fzfEnv("q", "2")
+		delete(m, key)
+		return m
+	}
+	with := func(key, value string) map[string]string {
+		m := fzfEnv("q", "2")
+		m[key] = value
+		return m
+	}
 	cases := []struct {
 		name string
 		args []string
@@ -192,12 +245,13 @@ func TestRunRefuses(t *testing.T) {
 		want term.ExitCode
 	}{
 		{"no arguments", nil, good, &fakeMarker{}, term.ExitUsage},
-		{"no marker path", []string{"down"}, good, &fakeMarker{}, term.ExitUsage},
-		{"a relative marker path", []string{"down", "m"}, good, &fakeMarker{}, term.ExitUsage},
-		{"an unknown verb", []string{"left", "/m"}, good, &fakeMarker{}, term.ExitUsage},
-		{"no FZF_POS", []string{"down", "/m"}, map[string]string{"FZF_QUERY": "q", "FZF_MATCH_COUNT": "2"}, &fakeMarker{}, term.ExitFailure},
-		{"FZF_MATCH_COUNT not a number", []string{"down", "/m"}, map[string]string{"FZF_QUERY": "q", "FZF_POS": "1", "FZF_MATCH_COUNT": "x"}, &fakeMarker{}, term.ExitFailure},
-		{"the marker unreadable", []string{"down", "/m"}, good, &fakeMarker{readErr: errors.New("denied")}, term.ExitFailure},
+		{"two arguments", []string{"down", "up"}, good, &fakeMarker{}, term.ExitUsage},
+		{"an unknown verb", []string{"left"}, good, &fakeMarker{}, term.ExitUsage},
+		{"no marker path", []string{"down"}, without(MarkerEnv), &fakeMarker{}, term.ExitFailure},
+		{"a relative marker path", []string{"down"}, with(MarkerEnv, "m"), &fakeMarker{}, term.ExitFailure},
+		{"no FZF_POS", []string{"down"}, without("FZF_POS"), &fakeMarker{}, term.ExitFailure},
+		{"FZF_MATCH_COUNT not a number", []string{"down"}, with("FZF_MATCH_COUNT", "x"), &fakeMarker{}, term.ExitFailure},
+		{"the marker unreadable", []string{"down"}, good, &fakeMarker{readErr: errors.New("denied")}, term.ExitFailure},
 	}
 	for _, c := range cases {
 		var out, errOut bytes.Buffer
