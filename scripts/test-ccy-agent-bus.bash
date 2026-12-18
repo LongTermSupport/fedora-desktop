@@ -5,8 +5,8 @@
 # SPEC-hot-control.md H2): the launcher passes TEAMCHAT_MEMBERSHIP (v2), and nothing the session
 # can write may choose a team or seat, so the entrypoint refuses to start when the project's
 # ccy.env (tracked) or ccy.env.local sets, changes or unsets any TEAMCHAT_* variable (D62), and
-# otherwise execs ccy-start-claude, which builds the session's command (src-go/internal/ccystart,
-# which also refuses every v1 launch). The test cuts the real PROJECT-ENV block and the real tail
+# otherwise execs ccy-start-claude, which builds the session's command (from the pinned ccy
+# release, which also refuses every v1 launch). The test cuts the real PROJECT-ENV block and the real tail
 # (from the AGENT-BUS marker to the end) out of entrypoint.sh, points their paths at a throwaway
 # tree, and replaces exec with a printer. The last cases hold the image and its play to carrying
 # no v1 kit (Plan 00282 Task 1.4).
@@ -196,8 +196,6 @@ check "the play stages nothing of the v1 kit" "no" \
     "$(yes_no grep -qF 'files/opt/claude-yolo/optional/agent-bus' "$PLAY")"
 check "the play removes the v1 kit from the context" "yes" \
     "$(yes_no awk '/path: \/opt\/claude-yolo\/optional\/agent-bus$/ { p = 1 } p && /state: absent/ { f = 1 } END { exit !f }' "$PLAY")"
-check "ccy-start-claude carries no v1 kit path" "no" \
-    "$(yes_no grep -qE 'optional/agent-bus|pingbus-home|/usr/local/bin/pingbus' "$REPO_ROOT/src-go/internal/ccystart/ccystart.go")"
 
 echo
 printf 'passed: %s  failed: %s\n' "$passed" "$failed"
