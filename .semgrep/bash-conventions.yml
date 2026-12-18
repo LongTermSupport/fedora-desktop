@@ -287,6 +287,39 @@ rules:
       category: correctness
       confidence: HIGH
 
+  # Rule: a probe's error read as a "no"
+  #
+  # WRONG: yes_no() { if "$@"; then echo yes; else echo no; fi; }
+  # WRONG: if grep -q -- "$pat" "$file"; then echo yes; else echo no; fi
+  # RIGHT: yes_no() { local rc=0; "$@" || rc=$?; case $rc in 0) echo yes ;; 1) echo no ;; *) echo "error: exit $rc" ;; esac; }
+  #
+  # grep answers in three ways: 0 found, 1 not found, 2 could not look (a
+  # missing or unreadable file, a bad pattern). An `if` folds the third into
+  # the second, so a check expecting "no" passes when the file it reads is gone
+  # and proves nothing (issue #677: a suite grepped a file in a tree due to be
+  # deleted). Matched: an `if` whose condition is grep or a command passed in
+  # as "$@", answering with two echoes.
+  - id: probe-error-reads-as-no
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n]*\bif[ \t]+(?:grep\b|"\$@"|"\$\{@\}")[^\n]*?;[ \t]*then[ \t]+echo[ \t]+[^\n;]+;[ \t]*else[ \t]+echo\b'
+    message: >
+      An 'if' turns the probe's error exit (grep's 2: no file, unreadable, bad
+      pattern) into the "no" answer, so a check expecting "no" passes on a file
+      that is not there. Map the exit three ways: 0 yes, 1 no, anything else an
+      error ('local rc=0; "$@" || rc=$?; case $rc in 0) echo yes ;; 1) echo no
+      ;; *) echo "error: exit $rc" ;; esac').
+    paths:
+      include:
+        - 'scripts/**'
+        - 'CLAUDE/Plan/**'
+      exclude:
+        - 'CLAUDE/Plan/Completed/**'
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+
   # Rule: a ccy container started without ccy's whole limit set
   #
   # WRONG: container_cmd run --rm --pids-limit "$CCY_PIDS_LIMIT" --entrypoint claude ...

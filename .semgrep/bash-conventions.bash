@@ -268,6 +268,45 @@ some_cmd || grep -q 'needle' file
 # ok: pipe-into-grep-q-under-pipefail
 some_cmd | grep -q 'needle'  # FAIL-FAST-OK: a one-line producer cannot be killed
 
+# --- probe-error-reads-as-no ---
+
+# ruleid: probe-error-reads-as-no
+yes_no() { if "$@"; then echo yes; else echo no; fi; }
+
+# ruleid: probe-error-reads-as-no
+has() { if grep -q -F -- "$1" "$work/out"; then echo yes; else echo no; fi; }
+
+# ruleid: probe-error-reads-as-no
+check "absent" "no" "$(if grep -qE 'needle' "$file"; then echo yes; else echo no; fi)"
+
+case "$mode" in
+    # ruleid: probe-error-reads-as-no
+    query) if grep -qFx -- "$rule" "$file"; then echo yes; else echo no; exit 1; fi ;;
+esac
+
+# ruleid: probe-error-reads-as-no
+says() { if grep -qF -- "$1" <<<"$2"; then echo yes; else echo no; fi; }
+
+# ok: probe-error-reads-as-no
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
+
+# ok: probe-error-reads-as-no
+exists() { if [ -e "$1" ]; then echo yes; else echo no; fi; }
+
+# ok: probe-error-reads-as-no
+has() { if [[ "$2" == *"$1"* ]]; then echo yes; else echo no; fi; }
+
+# ok: probe-error-reads-as-no
+# if grep -q x f; then echo yes; else echo no; fi
+
 # --- ccy-container-default-pids-limit ---
 
 # ruleid: ccy-container-default-pids-limit
