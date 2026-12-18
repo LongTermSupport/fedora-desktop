@@ -4,8 +4,10 @@ import (
 	"errors"
 	"path/filepath"
 
+	failed "github.com/LongTermSupport/lts-agentic-teamchat/internal/failures"
 	"github.com/LongTermSupport/lts-agentic-teamchat/internal/member/homefs"
 	"github.com/LongTermSupport/lts-agentic-teamchat/internal/member/lock"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 )
 
 // ErrNoLock is a StoreWriter asked for without a seat lock.
@@ -65,6 +67,22 @@ func (w *StoreWriter) Write(s Store) error {
 		return err
 	}
 	return w.dir.Replace(w.lock.Seat().Store(), data, fileMode)
+}
+
+// AddFailures records failed deliveries in the seat's failures file, beside the store and never
+// inside it, while the lock is still held; a record already there for its item and seat is kept
+// as it is (Plan 00018). A failures file that does not read cleanly is kept aside and a fresh one
+// started, so the record never stops a store write; aside names the kept file, "" when none was.
+func (w *StoreWriter) AddFailures(nowMS int64, recs ...failed.Record) (aside string, err error) {
+	if err := w.lock.Held(); err != nil {
+		return "", err
+	}
+	team, err := paths.ParseTeamID(w.team)
+	if err != nil {
+		return "", err
+	}
+	_, aside, err = failed.Append(w.dir, w.lock.Seat(), team, nowMS, recs...)
+	return aside, err
 }
 
 // Remove deletes the seat's store.json, and nothing else (seat.lock stays the same inode),

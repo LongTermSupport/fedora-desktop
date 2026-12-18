@@ -151,7 +151,7 @@ var table = []Row{
 	{ExitTimedOut, "wait timed out with nothing", []string{CodeTimedOut}, ClassWait, "run wait again if you still wait"},
 	{ExitPartial, "a multi-team verb succeeded for some teams only", []string{CodePartial}, ClassRead, "read the team-failed records"},
 	{ExitRefused, "refused by the protocol rules", []string{CodeSize, CodeSchema, CodeSecret, CodeTarget, CodeVerb, CodeRef, CodeRe, CodeBody, CodeEmpty, CodeOpenLimit}, ClassFix, "fix the message; do not retry it unchanged"},
-	{ExitRole, "refused by role", []string{CodeRole}, ClassFix, "ask the coordinator instead"},
+	{ExitRole, "refused by role", []string{CodeRole}, ClassFix, "teamchat help names who sends each verb"},
 	{ExitForge, "a reference did not resolve at the forge, or its provenance failed", []string{CodeForge, CodeProvenance}, ClassFix, "push first, or reference what exists"},
 	{ExitRate, "rate limited", []string{CodeRate, CodeServerRate, CodeReportRate, CodeForgeRate}, ClassWait, "wait; do not loop"},
 	{ExitDuplicate, "the same message again within the duplicate window", []string{CodeDuplicate}, ClassFix, "it was already sent; do not resend"},

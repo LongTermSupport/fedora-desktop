@@ -2,7 +2,8 @@
 // Flatpak, pipx and the Rust toolchain, then the kernel module builds, in one ordered list, and
 // the verdict on whether the machine now needs a reboot. It never shuts down or reboots anything:
 // a tool that wants the machine down does that itself, after Run. Today only update-only calls
-// it; shutdown-with-update still carries its own copy of the steps, to be pointed here.
+// it; shutdown-with-update still carries its own copy of the steps, to be pointed here. Tidy
+// (update-only --tidy) is the clean-up shutdown-with-update runs after its updates (Plan 00289).
 // Everything but the verdict goes to stderr, so stdout is the one verdict line.
 package sysupdate
 
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/diskspace"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
 	"github.com/LongTermSupport/lts-agentic-go-kit/systemd"
@@ -42,6 +44,10 @@ type Env struct {
 	LookPath func(string) (string, error)
 	Sleep    func(time.Duration)
 	Getenv   func(string) string
+	// ReadFile and Statfs are what Tidy reads: the journal's cap, the mount table and each
+	// filesystem's free space.
+	ReadFile func(string) ([]byte, error)
+	Statfs   func(string) (Space, error)
 }
 
 // OSEnv is the real machine: real programs, the process's streams and clock.
@@ -49,7 +55,7 @@ func OSEnv() Env {
 	r := execx.OS{}
 	return Env{
 		Runner: r, Sudo: sudo.New(r, term.New()), Stdout: os.Stdout, Stderr: os.Stderr,
-		LookPath: exec.LookPath, Sleep: sleep, Getenv: os.Getenv,
+		LookPath: exec.LookPath, Sleep: sleep, Getenv: os.Getenv, ReadFile: readFile, Statfs: diskspace.Statfs,
 	}
 }
 

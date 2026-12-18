@@ -1,29 +1,41 @@
 # src-go — the Go module
 
 One module, `github.com/LongTermSupport/fedora-desktop/src-go`, for this repository's large
-interactive tools (Plan 00191, Plan 00192). `ccy-teams`, `ccy-sessions`, `podfreeze`,
-`lxcfreeze`, `vmtest`, `ftp-camera`, `watermark`, `wsi`, `open`, `rclone-cache-status`, `rclone-tail`, `gh-account-setup`, `setup-rclone`, `reclaim`, `nord`, `nvidia-status`, the `ssh-with-key` family and `consumer-install` live here; their
+interactive tools (Plan 00191, Plan 00192). `vmtest`, `ftp-camera`, `watermark`, `wsi`, `open`, `rclone-cache-status`, `rclone-tail`, `gh-account-setup`, `setup-rclone`, `reclaim`, `nord`, `nvidia-status`, the `ssh-with-key` family and `consumer-install` live here; their
 bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.bash` and
 `scripts/nvidia-status.bash` stay, as the wrappers that build and run the Go commands).
-`convert` is new, with no bash original.
+`convert` is new, with no bash original. ccy's own commands (`claude-yolo`, `ccy-teams`,
+`ccy-sessions` and the rest) are built, tested and released in ccy's repository (Plan 00270);
+this checkout installs ccy's pinned release and holds none of their source.
+
+## Moved code is deleted, not frozen
+
+Code that moved to its own repository (ccy, teamchat, the kit) is deleted here in the commit
+that stops using it. The owner ended the "frozen copy" paradigm: a copy kept as a frozen tree
+is a bodge on a bodge, and no gate exemption is made for one. A freeze is at most a short
+handover while the last reader is moved.
+
+- `src-go/extracted-trees.tsv` lists the moved trees. A deleted tree keeps its row, so it cannot
+  come back; `qa-extracted-trees` refuses a file added or modified under a listed tree. It is
+  scaffolding, and Plan 00270's last task removes it once no frozen tree is left.
+- Versions are tracked: ccy's and teamchat's commands install from their signed release at the
+  pinned version (`files/usr/local/share/ccy/ccy-release.pin`), checked against the release
+  signers, and the kit module is a vendored tag bump. Tracking a version range instead (issue
+  666\) is an open question for the owner, not a rule.
+- What still stays here for now, with its reason, is in
+  [Plan 00270 Task 4.4](../CLAUDE/Plan/00270-go-repo-split/PLAN.md): `cmd/ccy-start-claude` and
+  `internal/ccystart` leave only with the Dockerfile that builds them, and the trees behind
+  the pinned play commands go with their plays' switch to the release.
 
 ## Layout
 
 - `cmd/<tool>/main.go` — a thin `main`: read the environment, call one `run` function that
   returns an exit code, `os.Exit` it. No logic beyond that; `run` is tested.
-- `internal/<tool>/` — the tool's flows (`teams`, `sessions`; `podfreeze` and `lxcfreeze` are
-  the two engines of the freeze tools). `teams` is the dispatcher and
-  the wiring only; each flow is a package under it that says what it owns in its package doc:
-  `host` (the adapters over one runner), `board` (the table and `--list`), `picker`, `ops`
-  (apply, remove, backup, restore), `create` (the wizard), `login` (Element and passwords),
-  `seats`, `flow` (what the interactive flows share), `config`, and `teamtest` (the fake
-  machine their tests run on). A package takes the few adapters it uses as fields; none
-  imports a sibling flow it does not call.
-- `internal/freeze/` — what `podfreeze` and `lxcfreeze` share: the group menu, drill-down,
-  derived verb, dry run and act loop (`freeze`), the command-line grammar (`freeze/cli`), the
-  flow in spec order (`freeze/app`), and the golden replay (`freeze/golden`, test only). An
-  engine implements `freeze.Engine`; never an `if` on the engine in the shared half.
-- `internal/vmtest/` — the VM lab's host CLI (spec `SPEC-vmtest.md`, E1-E74): every verb,
+- `internal/<tool>/` — the tool's flows, with `cmd/<tool>/main.go` as the thin front. A tool's
+  dispatcher is the wiring only; each flow is a package under it that says what it owns in its
+  package doc. A package takes the few adapters it uses as fields; none imports a sibling flow
+  it does not call.
+- `internal/vmtest/` — the VM lab's host CLI (spec `SPEC-vmtest.md`, E1-E82): every verb,
   through `execx` to virsh, virt-install, qemu-img, ssh and curl, and through one seam
   (`python3 -P -m helpers.vmtest.<module>`) to the lab's Python helpers, which stay Python. The
   lab's own retention (the disk and RAM floors, the run and build sweep, the overlay prune rule)
@@ -54,8 +66,8 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   every play says `audience: all`; no gh, no SSH key, root through the kit's `sudo`.
 - `internal/importrewrite/` — the `go-import-rewrite` command (Plan 00270 Tasks 2.3 and 2.5):
   import paths rewritten across one module over `go/ast` and printed by `go/format`, never by
-  text substitution, for a tree moved to another module; `--skip DIR` leaves a frozen tree
-  alone and `--dry-run` lists the files. Not
+  text substitution, for a tree moved to another module; `--skip DIR` leaves a tree alone and
+  `--dry-run` lists the files. Not
   deployed: run from `src-go/` with `go run ./cmd/go-import-rewrite`.
 - `internal/setuprclone/` — the `setup-rclone` command (spec `SPEC-setup-rclone.md`, E1-E23):
   rclone's wizard in the foreground, the rclone configuration vaulted by `ansible-vault` from
@@ -64,22 +76,18 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
 - The kit's `hostvars` (vendored, Plan 00270) — the `host_vars` editing setup-rclone and vault-list share: the file read
   as YAML nodes (a `!vault` value is data), a top-level key's block replaced in the text, the
   edit compared on read-back, and the file replaced whole with its mode kept.
-- `internal/teams/declwrite/` — the writer of a teamchat (v2) declaration (Plan 00282 Task 2.6):
-  `teamchat_teams`, `teamchat_lxc_members` and `teamchat_element_teams` (so a take-down drops its entry) edited as entries (one added, changed or removed) and
-  put back with the kit `hostvars`' block replace; the edited text must pass the declaration's own
-  reader and site check, read back as meant with every other key unchanged, and the file must be
-  what the edit started from, before the atomic write that keeps its mode. The wizards of
-  `ccy-teams` over a v2 team write only through it.
 - `internal/vaultlist/` — the `vault-list` command (Plan 00265 R79, V1-V6 in its package doc):
   values added to a `host_vars` list whose every item is vault-encrypted (`private_name_terms`),
   each asked with the echo off through `ui.Lines.Secret`, encrypted by `./vault.bash encrypt`
   from its stdin, and the list decrypted again (`ansible-vault decrypt`) after the write to
   check it; only counts are printed.
-- `internal/reclaim/` — the `reclaim` command (spec `SPEC-reclaim.md`, E1-E30): the disk report
+- `internal/reclaim/` — the `reclaim` command (spec `SPEC-reclaim.md`, E1-E31a): the disk report
   and a numbered menu on `/dev/tty` of cleanups, each behind a default-no confirmation; root
   through the kit's `sudo`, ncdu through `execx.Foregrounder`, podman and docker pruned as the
-  user (it is one of their owners); the biggest-files walk and the `~/.cache` and trash
-  removals in Go. `testdata/scenarios.json` is the scenario table the Go (`TestScenarios`) and
+  user (it is one of their owners); the biggest-files walk, the `~/.cache` and trash
+  removals, and the Rust build trees (`buildtrees.go`, Plan 00293: found by cargo's
+  `CACHEDIR.TAG`, aged by their newest entry, removed only when stale and cargo's lock is free;
+  `reclaim build-trees` lists them) in Go. `testdata/scenarios.json` is the scenario table the Go (`TestScenarios`) and
   the bash it replaced (the plan's `reclaim-parity/parity.py`) were both judged by.
 - `internal/nord/` — the `nord` command (spec `SPEC-nord.md`, E1-E24): NordVPN's `.ovpn`
   configs imported into NetworkManager and connected, switched and disconnected through `nmcli`
@@ -104,16 +112,13 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   (with `clock`, `hostvars`, `reexec` and the test kit's `testkit/fifotest`, `leakcheck`,
   `procend`, `testchild`, `testconn` and `unitsandbox`) are packages of the kit module,
   `github.com/LongTermSupport/lts-agentic-go-kit`, required at its pinned tag and vendored
-  (Plan 00270); the freeze gate (`src-go/extracted-trees.tsv`) refuses their old
-  `internal/<package>` trees here; the rest are this module's `internal/<package>/`. Each, the
+  (Plan 00270); `src-go/extracted-trees.tsv` keeps a row for each so their old
+  `internal/<package>` trees cannot come back here; the rest are this module's `internal/<package>/`. Each, the
   kit's and this module's alike: `execx`
   (the command runner every external call goes through, and its recording `Fake`), `term`
   (exit codes, error printing), `ui` (gum and fzf prompts), `sudo`, `systemd`, `tmuxccy`,
   `gitx`, `registry`, `agentbus`, `declare`, `marker`, `screen`, `transcript`, `restore`,
-  `sessprobe`, `sessclose` (a session closed as a person would: `/compact`, its end waited
-  for, then `/exit`; ccy-teams shutdown, `ccy --stop` and ccy-sessions' Close; C1-C11, a close keeping the session's record unless asked to retire it; and the
-  same compaction without the `/exit` before a planned reboot, `Compact`/`CompactAll`, which
-  `ccy-sessions wind-down` calls; W1-W6), `fsx` (atomic file writes), `ccyenv` (is CCY installed, is this a container),
+  `sessprobe`, `fsx` (atomic file writes), `ccyenv` (is CCY installed, is this a container),
   `ghlogin` (gh's github.com logins, and each one's own token as GH_TOKEN, so a call acts as one
   login without `gh auth switch`),
   `stdinread` (the one reader of a command's piped stdin: a notice on stderr once nothing has
@@ -146,7 +151,10 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   ordered `Run`, and `Verdict`, whether a reboot is needed (a newer installed kernel, or
   `dnf needs-restarting -r`). `update-only` prints one `REBOOT-NEEDED` line and never shuts down
   or reboots; installed root-owned at `/usr/local/bin/update-only` by `play-basic-configs.yml`,
-  and run through the sudoers rule that admits that path with no arguments.
+  and run through the sudoers rule that admits that path with no arguments. `Tidy`
+  (`update-only --tidy`, Plan 00289) is the clean-up `shutdown-with-update` runs as root after
+  its updates (the journal vacuumed to the play's cap, each filesystem's free space); it is
+  refused to a non-root caller and never handed to sudo.
 - `internal/open/` — the `open` command (spec `SPEC-open.md`, E1-E31): a target's type
   (`mimetype`, `xdg-mime`, `file`), the desktop apps `gio mime` names, found in the XDG
   application directories, and the terminal handlers as a table of argv (an optional pager fed
@@ -168,11 +176,6 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   the session bus through `busctl`, their streams' volumes through `pactl --format=json`, held
   until the panel's TERM or the parent's end; a stream still at the volume it set is restored
   exactly, and a player with no stream found is paused and played again instead.
-- `internal/ccylaunch/` — `claude-yolo`, the ccy launcher's Go front (Plan 00191 Task 4.5,
-  F1-F14 in its package doc): installed as the launcher with the bash launcher beside it as
-  `claude-yolo.bash`, it answers `--version`, `--help` and the standalone flags its package doc
-  lists, and execs the bash for every other run, and for those wherever the bash might answer
-  otherwise; `CCY_LEGACY=1` sends every run to the bash. Its `difftest` package is the launcher's differential harness.
 - `internal/ccystart/` — `ccy-start-claude`, the end of the ccy container's start (Plan 00209
   Task 4.2, `LAUNCH-ccy.md`): the supervisor wrap, the lifecycle and first-join relaunch plugins,
   the v1 bus kit step and the final exec, ported from `entrypoint.sh` (v1 byte for byte, held by
@@ -184,17 +187,6 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   builds from, issues 277 and 285: `image-source-paths`, generated by
   `scripts/git-hooks/lib/ccy-image-source-paths.bash`, so a new import there means regenerating
   it) and builds with the toolchain `go.mod` pins (issue 235).
-- `internal/ccproject/` — `cc-project-dir`, the directory host `cc` starts its session in
-  (Plan 00167, P1-P7 in its package doc): the top of the git work tree, or outside one the
-  fedora-desktop checkout the play recorded (`internal/ccycheckout`, `/var/local/claude-yolo/checkout`), offered
-  `[Y/n]` at a terminal.
-- `internal/ccclaude/` — `cc-claude`, the claude host `cc` starts on both its launch paths
-  (C1-C15 in its package doc): ccy's `CLAUDE_CODE_DISABLE_MOUSE_CLICKS` default and the
-  auto-compact window `internal/compactwindow` decides, then an exec of claude, under the
-  checkout's armed supervisor when it is interactive and Claude Code trusts the checkout
-  (`CCY_NO_SUPERVISOR=1` opts out); a test
-  pins each default to the one the ccy launcher passes its container, and one runs the real
-  supervisor around a stand-in claude and sees `/compact` typed on the daemon's signal.
 - `internal/compactwindow/` — the one decision of a session's auto-compact window (W1-W5 in its
   package doc; lts-agentic-ccy issue 119), which ccy (through the front's `--compact-window`),
   `cc-claude` and `ccc` ask: the owner's export, else the project's own `autoCompactWindow`
@@ -298,9 +290,7 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
 - **Every screen has a heading.** Each `ui` question and pick takes a `ui.Heading` (crumbs,
   a wizard's step, a context line with the answers so far) as a required argument, and refuses
   to draw without crumbs (`ui.ErrNoHeading`). It is wrapped to the width `tput cols` gives
-  through the runner, never truncated. ccy-teams screens start from `flow.Here`, the
-  `ccy --teams` questions from `flow.LaunchTeam` (rule 15 of the same file). `teamtest`'s
-  `Script.HeadingAt` asserts a screen's heading; `Script.Columns` sets the fake width.
+  through the runner, never truncated.
 
 - **Project rules.** `qa/` is a nested module (so the QA tooling's dependencies stay out of
   this `go.mod` and out of the binaries) of `go/analysis` rules for the defect classes the ports hit: one process seam, owned programs,
@@ -340,8 +330,7 @@ checkout, offline (`-mod=vendor`, Go's default when `vendor/` exists, and set ex
   passes over the staged tree.
 - **Only the kit's `ui` imports the TUI libraries** (Charm: Bubble Tea, Bubbles, Lip Gloss); the
   flows build semantic screens. The kit's `ui/frame` is their first user, and its
-  `ui/pathinput` (a path line with Tab completion, `ccy-teams lxc-add`'s Checkout
-  step) the first a command runs. A project rule will
+  `ui/pathinput` (a path line with Tab completion) the first a command runs. A project rule will
   hold this (`project_seam_imports`, Plan 00204 Task 2.2); until it lands, review holds it.
 
 ## How a port is built: spec first, tests first
@@ -368,22 +357,9 @@ alone.
 The replays below came from earlier ports and stay as regression tests; they are not
 extended. Where one gets in the way, replace it with expectation tests rather than recording again.
 
-The bash suites that tested the bash tools now drive the Go binaries and remain the
-behaviour oracle: `scripts/test-ccy-teams-command.bash` and the four
-`scripts/test-ccy-sessions-*.bash` / `test-ccy-tmux-targets.bash` suites. Some Go tests run
-the real bash libraries and Python helpers and compare results, so a change to those files
-reruns the Go gate. A behaviour change that a suite pins is changed in the suite in the same
-commit, with the reason.
-
-The freeze tools' bash originals and their white-box suites are deleted; their oracle is the
-golden replay, `internal/freeze/golden`. `testdata/golden/<scenario>/` is what the shipped bash
-tools printed (stdout, stderr, exit status, the commands run) over each scenario in
-`testdata/scenarios.json` under fakes and a pseudo-terminal, recorded by `CLAUDE/Plan/00192-.../golden-capture/capture.py` from a git
-revision; the test drives the Go entry points over the same world and compares byte for byte. A
-difference is allowed only as a numbered bug of that plan's SPEC-freeze.md section 10, pinned in
-`testdata/deviations.json` with the bugs and the reason and in `testdata/deviation/`;
-`go test ./internal/freeze/golden -update-deviations` rewrites the pinned files for the entries
-already listed. Behaviour the golden pins is changed in the same commit as its deviation entry.
+Some Go tests run the real bash libraries and Python helpers and compare results, so a change
+to those files reruns the Go gate. The bash suites that drove ccy-teams and ccy-sessions left
+with their source for ccy's repository (Plan 00270).
 
 `pingbus status-line` (Plan 00213) has a recorded oracle on purpose, which makes it an
 exception to the rule above. The owner requires exact parity with the Python. The Python stays
@@ -392,18 +368,6 @@ way. The spec, `SPEC-status-line.md`, comes first. The oracle is
 `internal/pingbus/statusline/golden/testdata/`: `scenarios.json` is the hand-edited source, and
 `golden/` is recorded from the Python zipapp by `go test ./internal/pingbus/statusline/golden -update`. The default run judges the Go `statusline.Run`; `-impl=python` judges the zipapp and
 `-impl=<binary>` any other command.
-
-The ccy launcher's differential harness, `internal/ccylaunch/difftest` (Plan 00191 Task 4.4),
-is a second recorded oracle on purpose: the launcher's main path had no black-box test, and its
-port at the same install path is gated on doing what the bash does. `testdata/scenarios.json`
-builds each scenario's sandbox (a scratch HOME and repository, fakes of podman, docker, tmux,
-gh, curl and the rest, which record argv and the names of the environment variables each
-program reads, so bash's leftover exports are not pinned);
-`testdata/golden/` is recorded from the bash launcher with `-update`. `LAUNCHER=<path>` runs the
-matrix against any other program, and `TestOracleCanFail` proves a one-flag change is caught.
-`TestFrontParity` runs the matrix against the Go front (`internal/ccylaunch`, the test binary
-copied in as `claude-yolo`, the bash launcher beside it), `TestFrontAnswersItself` proves its
-answers are not the bash's, and `TestFrontHandsOver` that every other run reaches the bash.
 
 ## Build and deploy
 
@@ -416,17 +380,17 @@ optional ldflags. ccy's commands are not built here: `play-claude-yolo.yml` and
 the launcher's front `claude-yolo`, `ccy-teams`, `ccy-sessions`, `cc-project-dir`, `cc-claude`,
 `cc-token`, `ccy-token-usable`, `ccy-network-policy`, `podfreeze` and `lxcfreeze` from the pinned
 `lts-agentic-ccy` release (`tasks/ccy-release-command.yml`, each refused unless its sha256 is
-the one `files/usr/local/share/ccy/ccy-release.pin` gives), so their trees here are not
-deployed. `build-go-command.yml` is imported by `play-claude-yolo.yml` for `chat-client-info`,
+the one `files/usr/local/share/ccy/ccy-release.pin` gives); the trees still here for some of
+them are not deployed, and those of `claude-yolo`, `ccy-teams` and `ccy-sessions` are gone. A
+test here that needs one of them runs the pinned release's binary, fetched and sha256-checked by
+`scripts/lib/ccy-test-release-pin.bash`. `build-go-command.yml` is imported by `play-claude-yolo.yml` for `chat-client-info`,
 by `play-claude-code-consumer.yml` for `ccc` (its required image version read from the release's
 launcher), and by
 `play-vm-test-lab.yml` for `vmtest`, `play-ftp-camera.yml` for `ftp-camera`,
 `play-image-watermarking.yml` for `watermark`, `play-speech-to-text.yml` for `wsi` and
 `play-cli-tools.yml` for `open`, `convert` and `reclaim`, `play-podman.yml` for `container-images`, `play-nordvpn-openvpn.yml` for `nord`, `play-rclone.yml` for `rclone-cache-status` and `rclone-tail`,
 `play-basic-configs.yml` for `_git-fetch-age`, `update-only` (root-owned, the update steps with no shutdown, issue #600) and the `ssh-with-key` family, and `play-git-configure-and-tools.yml` for
-`_git-prompt-fetch`, and `play-agent-bus.yml` (into the member kit, which LXC members copy) for
-`pingbus-status-line`, built with `go_command_static: true` (`CGO_ENABLED=0`) because it runs in other distributions
-(each imports `play-golang.yml` too); `watermark`, `_git-fetch-age` and
+`_git-prompt-fetch` (each imports `play-golang.yml` too); `watermark`, `_git-fetch-age` and
 `_git-prompt-fetch` are installed root-owned
 in `/usr/local/bin` (`go_command_owner: root`; only that copy runs as root). Each binary lands
 at its old path, except that a command only programs call is installed as `_<family>-<name>`
@@ -472,9 +436,6 @@ judges a tagged build sets the tag itself.
   files is also checked by hand with `go test -race -tags tuwunel` and
   `golangci-lint run --build-tags tuwunel` over `./internal/teamchat/...`, with
   `FAKEHS_TUWUNEL_BIN` set.
-- `ccyteamstest` (`internal/teams/host`, `internal/teams/ops`) and `difftest` (`cmd/claude-yolo`):
-  the `project-rules-tagged` stage runs the project rules over those builds too (its pairs
-  of tag and packages are one array in `qa/go-qa.toml`).
 - `lxchost` (`internal/teamchat/host/lxc/seatsoak`): the host test that an LXC seat's hooks
   daemon stays up (issue #531), against root's real LXC; run by hand on the host (its command is
   in `host_lxchost_test.go`), never by a gate. The `project-rules-tagged` stage judges its build;
@@ -523,9 +484,8 @@ it replaced (`qa/all/golden_test.go`, recorded by `CLAUDE/Plan/00192-.../qa-all-
 difference only as a numbered bug of `SPEC-qa-all.md` section 10 pinned in
 `testdata/deviations.json`), and the real tree (`scripts/test-qa-changed.bash`, the docs gate).
 `qa/ansible` + `qa/cmd/qa-ansible` (same nested module) are `scripts/qa-ansible.bash`, the static
-Ansible gate (fail-fast directives, playbook hygiene, self-default vars, scope and guard,
-deprecated fact vars, guessed runtime-dir uids, regex backreference and letter escapes and files users read
-created as root under the inherited umask, and the six play-UX rules of Plan 00230, all read from each file parsed as YAML): the script only builds and runs the command. It
+Ansible gate (its checks are listed by `qa-ansible --help`, from the package's one catalogue,
+which also builds its pass line and its report): the script only builds and runs the command. It
 starts no process itself: the one `git ls-files` it needs (it judges only what git would
 publish) is injected and run by the command through the seam. Its spec is the intended behaviour
 (`SPEC-qa-ansible.md`, expectations E1-E19 and E16a), proven by unit tests and end-to-end scenario trees
@@ -566,6 +526,13 @@ in its own test.
 and the clock is injected, so the unit tests use a fake tree and a fake git. It is local only (CI
 has no `untracked/`) and waits on its sweep before it joins `scripts/qa-gates.tsv`
 ([QA.md](../CLAUDE/QA.md)).
+
+`qa/nestedscratch` + `qa/cmd/qa-nested-scratch` (same nested module) are
+`scripts/qa-nested-scratch.bash` (Defence Before Fix): no commit introduces a path with an
+`untracked/` segment (only the top-level `untracked/.gitignore`) or a file over 5 MiB. Modes
+`staged` (pre-commit), `push` (pre-push), `range` (CI, over the new commits) and `tree` (the
+`nested-scratch` gate of `scripts/qa-gates.tsv`); git goes through `qa/internal/proc`, faked in
+the unit tests, with a real-git test that proves the range red on a file added then deleted.
 
 `qa/ansiblepause` + `qa/cmd/qa-ansible-pause` (same nested module) are
 `scripts/qa-ansible-pause.bash`, the rule pause-without-register: the script only builds and runs
@@ -632,7 +599,8 @@ spec is `qa/cmd/qa-arch-pin` and `scripts/qa-arch-pin.bash`, the gate for `.semg
 `qa/cmd/qa-place-issued-token` and `scripts/qa-place-issued-token.bash`, the gate for
 `.semgrep/place-issued-token.yml` (`token-bundle-into-place-issued`, issue #248), and given its
 `BootHold` spec is `qa/cmd/qa-boot-hold` and `scripts/qa-boot-hold.bash`, the gate for
-`.semgrep/boot-hold.yml` (`unit-holds-boot-target`, issue #263), and given its `GHPoll` spec is
+`.semgrep/boot-hold.yml` (`unit-holds-boot-target`, issue #263, and `unit-local-bin-off-path`,
+fedora-desktop#635, a rule of the spec's `ownRules`, named and summed apart), and given its `GHPoll` spec is
 `qa/cmd/qa-gh-poll` and `scripts/qa-gh-poll.bash`, the gate for `.semgrep/gh-poll.yml`
 (`github-poll-too-often`), and given its `SecretScreen` spec
 is `qa/cmd/qa-secret-screen` and `scripts/qa-secret-screen.bash`, the gate for
@@ -659,16 +627,12 @@ reads every `CLAUDE/Plan/**/PLAN.md` (not under `Cancelled/`) through `fs.FS`, o
 reports a done task with an open child and an open task saying DEFERRED (C1-C2 in its package doc);
 no plan found is exit 2. It starts no process, and is proven by unit tests over in-memory trees.
 
-`qa/lxcattach` + `qa/cmd/qa-lxc-attach-streams` (same nested module) are
-`scripts/qa-lxc-attach-streams.bash`, the gate for `lxc-attach-file-stream` (Plan 00211, Defence
-Before Fix): the script only builds and runs the command. Every tracked shell script (the
-`tracked-shell` list of `qa/discovery`) but `CLAUDE/Plan/Completed/` is parsed with `mvdan.cc/sh`
-and judged together: the variables holding lxc-attach and, for each function, the caller's
-descriptors it passes on to lxc-attach are found to a fixed point, then the descriptors are
-followed through redirections, pipes, substitutions and dups to every command that reaches the
-tool. The rule is proven against `.semgrep/lxc-attach-streams.bash` on every run; its package
-doc is the specification, proven by unit tests over in-memory trees and a real git tree in the
-command package.
+`scripts/qa-lxc-attach-streams.bash` is the gate for `lxc-attach-file-stream` (Plan 00211, Defence
+Before Fix): the script fetches ccy's release command `qa-lxc-attach-streams` at the version
+`files/usr/local/share/ccy/ccy-release.pin` names, refused unless its sha256 is the pinned one
+(`scripts/lib/ccy-test-release-pin.bash`), and runs it with `--trees scripts/qa-trees.tsv`; the
+tool's source lives in ccy's repository. It judges every tracked shell script but
+`CLAUDE/Plan/Completed/` and is proven against `.semgrep/lxc-attach-streams.bash` on every run.
 
 `qa/versionpins` + `qa/cmd/qa-version-pins` (same nested module) are `scripts/qa-version-pins.bash`,
 the Plan 00109 gate on `vars/version-pins.yml`: the script only builds and runs the command. The
@@ -686,7 +650,9 @@ with `x/mod/modfile`; the go commands (`go mod verify`, which checks the module 
 hashes recorded at download, `go mod tidy -diff` and `go mod vendor -o` into a scratch tree
 compared byte for byte, which check `go.sum`, and `go tool govulncheck`) run through
 `qa/internal/proc` with `GOFLAGS` emptied, `GOWORK=off`, `GOTOOLCHAIN=local`, the public proxy and
-checksum database pinned and no module exempted from them. A go command that could not reach the
+checksum database pinned and no module exempted from them; govulncheck alone runs with
+`GOTOOLCHAIN` set to `go.mod`'s toolchain line, because it judges the standard library of the Go
+it runs on and the binaries carry the pinned one's (issue #626; no toolchain line is exit 2). A go command that could not reach the
 proxy (a cold cache offline) could not judge: exit 2, unless a definite finding makes it exit 1. A reachable
 vulnerability is exit 1; a govulncheck that could not judge (no vulnerability database) is exit
 2, never a pass. Plan 00204's `SPEC-qa-go-deps.md` is the specification, proven by unit tests
@@ -709,7 +675,9 @@ issue #191; Python only, proven against `.semgrep/walk-open.py`). Given its `Std
 (`stdin-read-unbounded`, issue #260; Python only, proven against `.semgrep/stdin-wait.py`). Given
 its `ExitCount` spec it is `qa/cmd/qa-exit-count` and `scripts/qa-exit-count.bash`, the gate for
 `.semgrep/exit-count.yml` (`exit-count-read-as-code`, Plan 00286; Python only, proven against
-`.semgrep/exit-count.py`). A
+`.semgrep/exit-count.py`). Given its `StatvfsSize` spec it is `qa/cmd/qa-statvfs-size` and
+`scripts/qa-statvfs-size.bash`, the gate for `.semgrep/statvfs-size.yml` (`statvfs-block-size`,
+Plan 00290; Python only, proven against `.semgrep/statvfs-size.py`). A
 file every rule of its language excludes by `paths.exclude` is never handed to semgrep (S10a);
 the glob matcher is `semgrepreport.CompileExcludes`, shared with the ghscopes engine.
 

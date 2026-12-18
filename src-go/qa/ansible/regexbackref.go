@@ -395,7 +395,7 @@ func scanRegexBackrefs(fsys fs.FS, dirs []string, f *Findings) error {
 				return fmt.Errorf("a file could not be read: %w", err)
 			}
 			for _, v := range regexBackrefs(rel, data) {
-				f.Out = append(f.Out, "  ERROR (regex-backref-escape): "+v, regexBackrefAdvice)
+				f.Out = append(f.Out, errorLine(ruleRegexBackref, v), regexBackrefAdvice)
 				f.RegexBackref = append(f.RegexBackref, v)
 			}
 		}

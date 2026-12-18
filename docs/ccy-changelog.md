@@ -17,6 +17,191 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.19 — container 2.84.731
+
+- **ccy v0.1.44**, from v0.1.43, the release the hosts install and the image builds
+  `ccy-start-claude` from (`ccy-release.pin`). A teamchat liaison seat's launch now mounts the
+  checkout read-only and removes every write credential; the image gains a read-only-seat mode
+  (`CCY_READONLY_SEAT=1`) in its entrypoint, so the release's container version is 2.84.731, this
+  checkout's launcher and Dockerfile label follow it, and the first launch after the update
+  rebuilds the image once. The release notes say the liaison wall is not yet proven on a real
+  host, so no liaison seat is to be launched. `qa-lxc-attach-streams` takes `--trees FILE`
+  (this repository's table of excluded trees is `scripts/qa-trees.tsv`). The tag is
+  GitHub-verified, `sha256sums.txt` has a valid signature against the `release-signers` file of
+  the tagged commit (unchanged), and the tarball and the twelve commands the plays install match
+  its sums. The tarball's `lib/` holds the same twenty-nine files and its libs call the same two
+  commands, so `ccy_libs` and `ccy_lib_commands` are unchanged, as is the image's Go (1.27.5).
+
+## 3.125.18 — container 2.84.730
+
+- **ccy v0.1.43**, from v0.1.41 (v0.1.42 is skipped: v0.1.43 holds it), the release the hosts
+  install and the image builds `ccy-start-claude` from (`ccy-release.pin`). It brings the
+  package caches' size cap: a new command, `ccy-cache-cap`, built into the image by the
+  release's own image build and run once at a session's start by its entrypoint, so no play
+  installs or pins it and `ccy-release.pin` lists no new command. The release's container
+  version is 2.84.730; this checkout's launcher and Dockerfile label follow it, so the first
+  launch after the update rebuilds the image once. The tag is GitHub-verified, `sha256sums.txt`
+  has a valid signature against the `release-signers` file of the tagged commit (unchanged
+  from v0.1.41), and the tarball and the twelve commands the plays install match its sums. The
+  tarball's `lib/` holds the same twenty-nine files and its libs call the same two commands, so
+  `ccy_libs` and `ccy_lib_commands` are unchanged, as is the image's Go (1.27.5).
+
+## 3.125.17 — container 2.84.728
+
+- **ccy v0.1.41**, from v0.1.38 (v0.1.39 and v0.1.40 are skipped: v0.1.41 holds both), the
+  release the hosts install and the image builds `ccy-start-claude` from (`ccy-release.pin`).
+  It brings `restart-vm`, the v0.1.39 notify warning and the move of the no-5h-window
+  declaration out of the token directory. The tag is GitHub-verified, `sha256sums.txt` has a valid signature against the
+  `release-signers` file of the tagged commit, and the tarball and the twelve commands the plays
+  install match its sums. The tarball's `lib/` holds the same twenty-nine files and its libs call
+  the same two commands, so `ccy_libs` and `ccy_lib_commands` are unchanged, as is the image's Go
+  (1.27.5).
+
+## 3.125.16 — container 2.84.727
+
+- **ccy v0.1.38**, from v0.1.35 (v0.1.36 and v0.1.37 are skipped: v0.1.38 holds both), the
+  release the hosts install and the image builds `ccy-start-claude` from (`ccy-release.pin`). The tag is GitHub-verified, `sha256sums.txt` has a
+  valid signature against the `release-signers` file of the tagged commit, and the tarball and
+  the eleven commands the plays install match its sums. The tarball's `lib/` holds the same
+  twenty-nine files and its libs call the same two commands, so `ccy_libs` and `ccy_lib_commands`
+  are unchanged, as is the image's Go (1.27.5).
+
+## 3.125.15 — container 2.84.726
+
+- **teamchat v0.1.24**, from v0.1.23 for the binaries, the member kit and the library src-go
+  builds on. It adds image download from the questions room. The tag is GitHub-verified,
+  `sha256sums.txt` has a valid signature against the `release-signers` file of the tagged commit
+  (the same key as v0.1.23's), and the binaries match its sums; the digest the binary prints is
+  the tagged commit's tree, which is `teamchat_source_digest`. The ccy image builds
+  `ccy-start-claude` from src-go and takes the member kit from this pin, so this is an image
+  change.
+
+## 3.125.14 — container 2.84.725
+
+- **teamchat v0.1.23**, from v0.1.22 for the binaries, the member kit and the library src-go
+  builds on. It carries the thread rule of teamchat issue 150. The tag is GitHub-verified,
+  `sha256sums.txt` has a valid signature against the `release-signers` file of the tagged commit
+  (the same key as v0.1.22's), and the binaries match its sums; the digest the binary prints is
+  the tagged commit's tree, which is `teamchat_source_digest`. The ccy image builds
+  `ccy-start-claude` from src-go and takes the member kit from this pin, so this is an image
+  change.
+
+## 3.125.13 — container 2.84.724
+
+- **teamchat v0.1.22** (Plan 00011 of the teamchat repository, issue 70), from v0.1.21 for the
+  binaries, the member kit and the library src-go builds on. It adds the adoption of an LXC
+  member seat of a team served on another machine, which the play already accepts. The tag is
+  GitHub-verified, `sha256sums.txt` has a valid signature against the `release-signers` file of the
+  tagged commit (the same key as v0.1.21's), and the binaries match its sums; the digest the
+  binary prints is the tagged commit's tree, which is `teamchat_source_digest`. The ccy image
+  builds `ccy-start-claude` from src-go and takes the member kit from this pin, so this is an
+  image change.
+
+## 3.125.12 — container 2.84.723
+
+- **ccy v0.1.35** (Plan 00270), from v0.1.32: the release the hosts install (`ccy-release.pin`),
+  checked as the earlier pins were: a GitHub-verified signed tag, a valid signature on
+  `sha256sums.txt` against the tagged commit's `release-signers`, every asset matching its sums.
+  `ccy_libs` (29 files), `ccy_lib_commands`, `ccy_image_go` (1.27.5) and the 25 pinned assets are
+  unchanged. The release adds: a failover move compacts the session first and never kills one it
+  could not compact (v0.1.33); list order is the priority between token tiers, a comma in a
+  session's list joins the tokens of one tier, and only inside a tier does the soonest weekly reset
+  win (v0.1.34, which fixes v0.1.33's ranking across groups); `ccy-sessions token-report` judges
+  a later weekly reset within the session's own tier only (v0.1.35); and a host seat may
+  `podman build`: the release's `cc-teams-settings.json` no longer denies it (the owner's answer
+  that it applies to every host seat). This checkout's frozen copy of that file is removed, and
+  the guard test that holds cc's deny rules to the Matrix client list now reads the release's file
+  (`CCY_RELEASE_TREE`), which `scripts/test-ccy-info-flags.bash` supplies from the pinned tarball.
+
+## 3.125.11 — container 2.84.722
+
+- **ccy v0.1.32** (Plan 00270), from v0.1.31: the release the hosts install
+  (`ccy-release.pin`), checked as the earlier pins were: a GitHub-verified signed tag, a valid
+  signature on `sha256sums.txt` against the tagged commit's `release-signers`, and every pinned
+  asset matching its sums. `ccy_libs` (29 files), `ccy_lib_commands`, `ccy_image_go` (1.27.5) and
+  the 25 pinned assets are unchanged. The release adds: `ccy-sessions verify-restore` exits 75
+  for a restored session still starting when its wait runs out (`helpers/self_update/cycle.py`
+  words it as such: still a failed check, 23, owed); `ccy-sessions token-report [--json]`, a
+  read-only daily check of token use; and a restore enables the failover timer only on a host
+  whose play wrote the opt-in marker file `failover-autostart` under ccy's state directory
+  (`$XDG_STATE_HOME/ccy`, else `~/.local/state/ccy`). The play writes that marker only where
+  `ccy_token_failover` is true, before `failover enable`, and removes it before `failover disable`.
+
+## 3.125.10 — container 2.84.721
+
+- **ccy v0.1.31** (Plan 00270), from v0.1.30: the release the hosts install
+  (`ccy-release.pin`). The tag is a GitHub-verified signed tag on the commit the tarball's
+  `source-commit` names, `sha256sums.txt` has a valid signature against the `release-signers`
+  file of that commit, and the tarball and every pinned binary match its sums. `ccy_image_go`
+  stays 1.27.5, and `ccy_libs` (29 files) and `ccy_lib_commands` are unchanged. The release adds
+  a command the play installs, `ccy-session-screen-watch`, as `_ccy-session-screen-watch` (a
+  machine-only command, so a row in `src-go/command-classes.tsv`), which makes the pin list 25
+  assets. `ccy-session-token-name` is built into the image, so no play installs it. The release
+  carries: a coordinator is told once when a team session sits on a dialog, a prompt or a limit
+  screen (`ccy-sessions screen-watch enable|disable|status`), a restored session starts with
+  `~/.local/bin` on its PATH (tmux 3.2 or newer on the host), the user units ccy writes put
+  `~/.local/bin` on their PATH, a session can read the name of its token, and ccy writes and
+  enables the token failover timer itself.
+
+## 3.125.9 — container 2.84.720
+
+- **The frozen ccy trees leave this checkout** (Plan 00270 Task 4.4, Unit T): `ccy-teams`,
+  `ccy-sessions`, the launcher's Go front and `ccy-token-usable`, with the packages only they
+  built from. Hosts already install all four from the pinned lts-agentic-ccy release. The
+  `go mod tidy` that follows drops the Charm TUI modules nothing imports now, and `src-go`'s
+  module files are inputs of the image's builder stage, so this is an image bump; the
+  `ccy-start-claude` it builds imports none of what was removed.
+- **The CCY version gate no longer judges Go.** Its Go-front cases matched only the trees
+  deleted here; it judges the launcher, its libraries and the one-key agent.
+
+## 3.125.8 — container 2.84.719
+
+- **teamchat v0.1.21** (Plan 00270), from v0.1.20 for the binaries and the member kit, and from
+  v0.1.14 for the library src-go builds on. The tag is GitHub-verified, `sha256sums.txt` has a
+  valid signature against the `release-signers` file of the tagged commit, and the four binaries
+  match its sums; `teamchat_source_digest` is the tagged commit's tree. The ccy image builds
+  `ccy-start-claude` from src-go and takes the member kit from this pin, so this is an image
+  change. go-kit stays at v0.4.3, which this library version already accepts.
+
+## 3.125.7 — container 2.84.718
+
+- **src-go builds on lts-agentic-go-kit v0.4.3** (Plan 00270), from v0.4.0. The release's
+  `sha256sums.txt` signature (against the `release-signers` file of the tagged commit), its
+  signed tag and its tarball's sum were checked. The ccy image builds `ccy-start-claude` from
+  src-go, so this is an image change. v0.4.2's `unitsandbox.Check` compares paths in one cleaned
+  form and may report findings it missed before; this repository's `checkoutguards` test, its
+  one caller, passes. v0.4.1 and v0.4.3 change no exported identifier.
+
+## 3.125.6 — container 2.84.717
+
+- **ccy v0.1.30** (Plan 00270), from v0.1.26: the release the hosts install
+  (`ccy-release.pin`). The tag is a GitHub-verified signed tag on the commit `ccy_source_commit`
+  names, `sha256sums.txt` has a valid signature against the `release-signers` file of that
+  commit, and the tarball matches its sum; the 22 binaries are checked against their pinned
+  sums by the play at install. `ccy_image_go` moves to 1.27.5 (the tarball's `ARG GO_VERSION`).
+  `ccy_libs` (29 files) and `ccy_lib_commands` are unchanged. The one new release asset,
+  `ccy-pin-host-keys`, is built into the image, so no play installs it. The host image is
+  staged from the release tarball, whose container version is 2.84.726; the 3.125.6 and
+  2.84.717 here are the counters of the frozen in-tree copy, which the play no longer reads.
+  The release carries: a rejected token is no longer held out of use for hours, the container
+  start pins GitHub's host keys from a Go helper, a restore counts a session started only once
+  its launch is seen alive, and a bare `--resume` on a host seat is refused.
+
+## 3.125.5 — container 2.84.716
+
+- **teamchat v0.1.20** (Plan 00270). The image's member kit (`teamchat-release.pin`) moves from
+  v0.1.14 to v0.1.20; src-go's `lts-agentic-teamchat` module stays at v0.1.14. The release's
+  `sha256sums.txt` signature, its signed tag and its binaries' sums were checked; the pin's
+  source digest is the tagged commit's tree.
+
+## 3.125.4 — container 2.84.715
+
+- **Go 1.26.12.** src-go's `toolchain` line and the image's `ccy-builder` stage (which the rule
+  `ccy-image-go-behind` holds equal) move from Go 1.26.11 to 1.26.12. 1.26.12 fixes three
+  net/http standard-library vulnerabilities (GO-2026-7049, GO-2026-7051, GO-2026-7052) that
+  govulncheck found reachable from src-go. This tree is not deployed: hosts install ccy from the
+  pinned release.
+
 ## 3.125.3 — container 2.84.714
 
 - **teamchat v0.1.14** (Plan 00270). The image's member kit (`teamchat-release.pin`) and the

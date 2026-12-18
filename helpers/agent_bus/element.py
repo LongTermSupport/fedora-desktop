@@ -157,7 +157,7 @@ def _parse_one(position: int, data: object) -> Profile:
         raise refuse("client", f"must be one of {', '.join(CLIENTS)}")
     _check_diagnostics(data, client, refuse)
     look_from = _check_look_from(data, team, client, refuse)
-    _check_tripwire(data, refuse)
+    _check_tripwire(data, _diagnostics_of(data, client), refuse)
     return Profile(team=team, base_url=base_url, server_name=server_name, ca_file=ca_file,
                    client=client, lightning_look_from=look_from)
 
@@ -178,10 +178,32 @@ def _check_look_from(data: dict, team: str, client: str,
     return named
 
 
+_TEAM_DEFAULTS = (pathlib.Path(__file__).resolve().parents[2]
+                  / "src-go" / "internal" / "lightning" / "team-defaults.json")
+
+
+def default_diagnostics() -> bool:
+    """The shared default of lightning_diagnostics for a Lightning team that names none: the
+    value in team-defaults.json, the one home the plays and the Go validator read too (issue 604)."""
+    value = json.loads(_TEAM_DEFAULTS.read_text(encoding="utf-8")).get("lightning_diagnostics")
+    if not isinstance(value, bool):
+        raise ElementError(f"{_TEAM_DEFAULTS}: lightning_diagnostics must be true or false")
+    return value
+
+
+def _diagnostics_of(data: dict, client: str) -> bool:
+    """A team's lightning_diagnostics as the Go validator reads it: its own key, else the shared
+    default for a Lightning team and false for an Element team."""
+    if "lightning_diagnostics" in data:
+        return data["lightning_diagnostics"] is True
+    return client == CLIENT_LIGHTNING and default_diagnostics()
+
+
 def _check_diagnostics(data: dict, client: str,
                        refuse: Callable[[str, str], ElementError]) -> None:
-    """lightning_diagnostics (Plan 00268 Task 1.4), false when absent, is true or false, and true
-    only for a Lightning team: agent-bus-lightning reads it, so nothing here acts on it."""
+    """lightning_diagnostics (Plan 00268 Task 1.4), the shared default when absent on a Lightning
+    team, is true or false, and true only for a Lightning team: agent-bus-lightning reads it, so
+    nothing here acts on it."""
     if "lightning_diagnostics" not in data:
         return
     on = data["lightning_diagnostics"]
@@ -205,13 +227,14 @@ def _tripwire_size(value: object) -> int | None:
     return int(m.group(1)) << (30 if m.group(2) == "G" else 20)
 
 
-def _check_tripwire(data: dict, refuse: Callable[[str, str], ElementError]) -> None:
+def _check_tripwire(data: dict, diagnostics: bool,
+                    refuse: Callable[[str, str], ElementError]) -> None:
     """lightning_tripwire (Plan 00268 Task 1.8), when named, is an object of exactly trip and
     max, each a whole number of M or G, max at least 1G above trip, on a team whose
     lightning_diagnostics is true: agent-bus-lightning reads it (entries.go checkTripwire)."""
     if "lightning_tripwire" not in data:
         return
-    if data.get("lightning_diagnostics") is not True:
+    if not diagnostics:
         raise refuse("lightning_tripwire", "is only for a team whose lightning_diagnostics is true")
     tripwire = data["lightning_tripwire"]
     if not isinstance(tripwire, dict) or set(tripwire) != {"trip", "max"}:

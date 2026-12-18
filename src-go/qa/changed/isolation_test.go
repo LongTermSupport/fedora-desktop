@@ -40,6 +40,7 @@ func TestSuiteEnvIsolatedEveryCommandRunsIsolated(t *testing.T) {
 	writeFile(t, w.scripts, "go-binary-suites.tsv", "ccy-token-usable\tqa-go\n")
 	writeFile(t, w.root, "files/home/.local/bin/tool-x", "")
 	writeFile(t, w.root, "src-go/command-classes.tsv", "~/.local/bin/_ccy-token-usable\tMACHINE\tccy\t-\t-\n")
+	writeFile(t, w.root, "files/usr/local/share/ccy/ccy-release.pin", "ccy_sha256:\n  ccy-sessions-linux-amd64: aa\n")
 	installed := t.TempDir()
 	writeFile(t, installed, "ccy-token-usable", "#!/bin/sh\n")
 	writeFile(t, installed, "_ccy-token-usable", "#!/bin/sh\n")

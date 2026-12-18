@@ -124,6 +124,10 @@ func newSession(env Env, opts options) (*session, error) {
 
 // run is everything after the command line: collect, classify, plan, preflight, execute.
 func (s *session) run(ctx context.Context) ExitCode {
+	if err := s.forkBase(ctx); err != nil {
+		s.errf("ERROR: %v\n", err)
+		return ExitCannotRun
+	}
 	files, err := s.collect(ctx)
 	if err != nil {
 		s.errf("ERROR: %v\n", err)
@@ -211,7 +215,7 @@ func (s *session) collect(ctx context.Context) (collected, error) {
 // describeSource says where the changed files came from; an explicit list never reaches the
 // nothing-to-check line, because a list naming no existing file is an error.
 func (s *session) describeSource() string {
-	return "vs " + s.opts.base + ", plus untracked"
+	return "vs " + s.baseLabel() + ", plus untracked"
 }
 
 func (s *session) printPlan() {
@@ -220,7 +224,7 @@ func (s *session) printPlan() {
 	if s.opts.explicit {
 		s.outf("plan: %d changed file(s) (explicit)\n", total)
 	} else {
-		s.outf("plan: %d changed file(s) vs %s\n", total, s.opts.base)
+		s.outf("plan: %d changed file(s) vs %s\n", total, s.baseLabel())
 	}
 	for _, d := range checkDefs {
 		cp := p.checks[d.id]
@@ -242,7 +246,7 @@ func (s *session) printPlan() {
 		s.outf("note: %s\n", note)
 	}
 	for _, f := range p.uncovered {
-		s.outf("⚠ not covered by qa-changed: %s\n", f)
+		s.outf("⚠ no check validates the content of: %s\n", f)
 	}
 }
 
@@ -260,6 +264,7 @@ var toolFix = map[string]string{
 	toolAnsible:    "Install ansible (sudo dnf install ansible) via the repo's IaC.",
 	toolNode:       "Deploy it: ansible-playbook playbooks/imports/play-nvm-install.yml",
 	toolBash:       "bash is part of the base system; this host is broken.",
+	toolCurl:       "curl is part of the base system; this host is broken.",
 }
 
 // preflight checks, once and before any check runs, every tool the planned checks need; the
@@ -343,7 +348,9 @@ func (s *session) timed(ctx context.Context, gate bool, fn func(context.Context)
 	return res, passed
 }
 
-// report prints one check's line, and a failure's captured output on stderr.
+// report prints one check's line and, under a failure's line, its captured output. Both go to
+// stdout: a CI log merges the two streams in arrival order, so detail on stderr could land
+// above its own line, under another check's (issue #660).
 func (s *session) report(name, summary string, res checkResult, o outcome) {
 	if o == passed {
 		s.outf("✓ %s: %s\n", name, summary)
@@ -356,22 +363,25 @@ func (s *session) report(name, summary string, res checkResult, o outcome) {
 	case cannotRun:
 		suffix = fmt.Sprintf(" — could not run (exit %d)", ExitCannotRun)
 	case timedOut:
-		suffix = " — timed out after " + s.timeout.String()
+		// Cut off, the check never reached a verdict: say so, and how to get one (#625).
+		suffix = " — timed out after " + s.timeout.String() +
+			", so it could not judge (not a failure); run again with QA_CHANGED_TIMEOUT=0 for no limit"
 	case passed, failed, interrupted:
 	}
 	s.outf("✗ %s: %s%s\n", name, summary, suffix)
-	s.errf("%s\n", strings.TrimRight(res.output, "\n"))
+	s.outf("%s\n", strings.TrimRight(res.output, "\n"))
 }
 
 // execute runs every planned check in order, never stopping at a failure, then the suites,
-// and prints the verdict. A failed check outranks one that could not run.
+// and prints the verdict. A failed check outranks one that could not run or timed out: a check
+// cut off at its limit gave no verdict, so it counts with those that could not run (#625).
 func (s *session) execute(ctx context.Context) ExitCode {
 	var failures, cannot []string
 	record := func(name string, o outcome) {
 		switch o {
-		case failed, timedOut:
+		case failed:
 			failures = append(failures, name)
-		case cannotRun:
+		case cannotRun, timedOut:
 			cannot = append(cannot, name)
 		case passed, interrupted:
 		}
@@ -501,7 +511,7 @@ func (s *session) interrupted() ExitCode {
 
 func (s *session) verdict(failures, cannot []string) ExitCode {
 	if n := len(s.plan.uncovered); n > 0 {
-		s.outf("⚠ %d changed file(s) not covered by qa-changed — qa-all.bash is the only check\n", n)
+		s.outf("⚠ no check validates the content of %d changed file(s) — qa-all.bash is the only check of it\n", n)
 	}
 	if len(failures)+len(cannot) == 0 {
 		s.outf("✓ qa-changed passed: %d changed file(s). %s\n", len(s.plan.existing)+len(s.plan.deleted), landingHint)

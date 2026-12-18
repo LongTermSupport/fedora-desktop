@@ -113,6 +113,9 @@ type Team struct {
 	URL         string
 	Humans      []string
 	Coordinator string
+	// Standbys are the seats that stand in for the coordinator (Plan 00002 Task 1.1): none, or one
+	// entry, never the coordinator itself.
+	Standbys []string
 	// Duties are the declared duty overrides by member handle, nil when the team declares none
 	// (PROPOSAL-seat-kinds.md); DutyOf is a member's duty.
 	Duties map[string]duty.Duty
@@ -160,6 +163,8 @@ type LXCMember struct {
 	// Remote is a member of a team served on another machine (served_by): the seat is adopted
 	// from its own record, never enrolled on a roster this machine does not run (issue 70).
 	Remote bool
+	// FreshIfNoConversation lets the seat start without a conversation to resume (Plan 00013 D4).
+	FreshIfNoConversation bool
 }
 
 // The Matrix clients a team may open in; an entry naming none is an Element team.
@@ -387,7 +392,7 @@ func ValidRoute(s string) bool {
 
 var teamOptional = []string{
 	keyName, keyPurge, keyPort, keyServerName, keyDescription, keyNetworks, keyURL,
-	keyHumans, keyCoordinator, keyDuties, keyPolicy, keyModels, keyTrust, keyColour, keyCarriedFrom, keyConnectionsPerSource,
+	keyHumans, keyCoordinator, keyStandbys, keyDuties, keyPolicy, keyModels, keyTrust, keyColour, keyCarriedFrom, keyConnectionsPerSource,
 }
 
 // readTeam reads one team entry (DR3).
@@ -466,6 +471,7 @@ func readValues(t *Team, f fields, address string) error {
 		{keyURL, func(n node) error { t.URL, err = n.url(); return err }},
 		{keyHumans, func(n node) error { t.Humans, err = n.humans(); return err }},
 		{keyCoordinator, func(n node) error { t.Coordinator, err = n.coordinator(); return err }},
+		{keyStandbys, func(n node) error { t.Standbys, err = n.standbys(); return err }},
 		{keyDuties, func(n node) error { t.Duties, err = n.duties(); return err }},
 		{keyPolicy, func(n node) error { t.Policy, err = n.policy(t.Humans); return err }},
 		{keyModels, func(n node) error { t.Models, err = n.models(); return err }},
@@ -485,6 +491,9 @@ func readValues(t *Team, f fields, address string) error {
 		}
 	}
 	if err := checkDuties(t.Coordinator, t.Duties, f); err != nil {
+		return err
+	}
+	if err := checkStandbys(t.Coordinator, t.Standbys, t.Duties, f); err != nil {
 		return err
 	}
 	if err := checkModels(*t, f); err != nil {
@@ -553,7 +562,11 @@ func port(n node) (int, error) {
 	return p.Int(), nil
 }
 
-var lxcOptional = []string{keySite, keyHumanText, keyService, keyState}
+var lxcOptional = []string{keySite, keyHumanText, keyService, keyState, keyFreshIfNoConversation}
+
+// keyFreshIfNoConversation marks a seat that may be started fresh when resuming finds nothing
+// (Plan 00013 D4); false when absent.
+const keyFreshIfNoConversation = "fresh_if_no_conversation"
 
 // readLXC reads the LXC entries (DR4); each names a present team.
 func readLXC(f fields, key string, present, served map[string]bool) ([]LXCMember, error) {
@@ -623,6 +636,9 @@ func readLXCOptional(m *LXCMember, f fields) error {
 		return err
 	}
 	if m.Service, err = f.optBool(keyService, false); err != nil {
+		return err
+	}
+	if m.FreshIfNoConversation, err = f.optBool(keyFreshIfNoConversation, false); err != nil {
 		return err
 	}
 	if f.has(keyState) {

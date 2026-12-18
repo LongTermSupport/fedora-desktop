@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
@@ -34,8 +35,10 @@ type progRule struct {
 // world is one machine for a test: a temporary home, the programs installed, what each
 // answers, the lines typed at the terminal and the streams a run writes.
 type world struct {
-	t         *testing.T
-	home      string
+	t    *testing.T
+	home string
+	// now is the run's clock (E31's ages).
+	now       time.Time
 	installed map[string]bool
 	// lookFails are the programs whose PATH look fails with an error that is not "not found".
 	lookFails map[string]error
@@ -112,6 +115,7 @@ func newWorld(t *testing.T) *world {
 		env:       map[string]string{}, stdinTTY: true, host: "box",
 		devNull: filepath.Join(t.TempDir(), "null"),
 		during:  map[string]func(){},
+		now:     time.Date(2026, time.December, 16, 12, 0, 0, 0, time.UTC),
 	}
 	ctx, cancel := context.WithCancelCause(context.Background())
 	w.runCtx, w.cancel = func() context.Context { return ctx }, cancel
@@ -292,6 +296,7 @@ func (w *world) envFor() Env {
 		},
 		SubUIDs: func() ([]byte, error) { return []byte(w.subuid), w.subuidErr },
 		Account: func() (string, int, error) { return testUser, testUID, w.accountErr },
+		Now:     func() time.Time { return w.now },
 	}
 }
 

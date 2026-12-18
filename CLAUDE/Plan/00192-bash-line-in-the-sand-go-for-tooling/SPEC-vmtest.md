@@ -521,6 +521,31 @@ libvirt `udp` sub-options) are not verified in this container and are proven by 
 - E57, extended: a member-up that does not finish also removes `members/<name>/links`, so a
   failed member never holds a link end.
 
+#### Scripts the host sends into the guest are proven to be the commit's (Plan 00117, E75 to E82)
+
+The lab's deployed copy of a guest checker or fixture is authoritative on purpose, so a
+difference from the commit under test is made loud, never resolved by picking a side. The
+commit's copy is read from its raw-file URL (`rawURL` of the commit and
+`files/home/.local/share/vmtest/<name>`), never from the guest's checkout, which run.bash clones
+late and a failed run.bash never clones. Every one of these is a `(stage: harness)` failure that
+names the remedy, re-running the lab play on the host, and reports no product verdict.
+
+- E75. Before `bash` runs a checker the host sends, the guest is asked for the sha256 of the
+  commit's copy (`set -o pipefail; curl -fsSL '<raw url>' | sha256sum`). A hash that differs from
+  the host's copy fails the run naming the file and both hashes; the checker never runs.
+- E76. A guest answer that is not 64 lowercase hex digits, or a guest command that exits non-zero,
+  is no proof and fails the run the same way.
+- E77. A matching checker runs, and its hash is a `VMTEST-EVIDENCE acceptance_script_sha256=<hash>`
+  line in the transcript, which `judge_run` carries into the response's evidence.
+- E78. The command the guest is asked is exactly E75's, for the commit the run resolved.
+- E79. A scenario's `guest-prepare-*` fixture is held to the same proof before it runs.
+- E80. Before anything boots (after the commit is resolved), the host reads the commit's copy of
+  the deployed checker with `curl` and refuses the run when it differs: no overlay, no virt-install.
+- E81. A commit that holds no such checker is refused the same way: it cannot vouch for the
+  deployed one.
+- E82. A scenario that reboots is also sent a fixture, and the host gives that fixture the E80
+  proof before anything boots, so a stale fixture is refused without the provisioning behind it.
+
 ### verify
 
 - E60. `verify <run-id>`: needs `VMTEST_CHECKOUT` (E7). The slug is `systemd-escape --path <checkout>`,

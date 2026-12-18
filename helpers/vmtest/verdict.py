@@ -36,7 +36,7 @@ STATE_FINISHED = "finished"
 STATE_REJECTED = "rejected"
 VERDICTS = frozenset({"pass", "fail", "error"})
 STAGES = frozenset(
-    {"freshness", "allowlist", "base", "clone", "boot", "ssh", "provision", "assert", "collect", "aborted"}
+    {"freshness", "allowlist", "base", "clone", "boot", "ssh", "provision", "assert", "collect", "aborted", "harness"}
 )
 
 # Every rejection the watcher can issue (§6.4 steps 2-10) is an allowlist-stage

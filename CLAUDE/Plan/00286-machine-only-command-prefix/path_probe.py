@@ -14,6 +14,9 @@
       appends the comparison to the report. Exit 1 when an old (unprefixed) name of a renamed
       MACHINE command is still on PATH and the table holds no forwarding-shim row for it (its
       window is closed); every other difference is reported for a person to read, not judged.
+      The table is read with UNREAD_INSTALLS added and each templated row expanded from the
+      repository it sits in (expand_rows; a template with no rule is exit 2); the unowned names
+      KNOWN_UNCLASSIFIED lists are reported apart from the unclassified ones.
 
 Exit codes: 0 judged clean, 1 an old name past its window, 2 could not establish.
 """
@@ -21,11 +24,13 @@ Exit codes: 0 judged clean, 1 an old name past its window, 2 could not establish
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import os
+import re
 import subprocess
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 HOST_DIRS = ["~/.local/bin", "/usr/local/bin", "/usr/local/sbin", "/usr/bin", "/usr/sbin", "/bin", "/sbin"]
@@ -58,7 +63,7 @@ class Result:
     in_window: list[str] = field(default_factory=list)
     unclassified: list[str] = field(default_factory=list)
     absent: list[str] = field(default_factory=list)
-    templated: list[str] = field(default_factory=list)
+    known: list[str] = field(default_factory=list)
     runtime: list[str] = field(default_factory=list)
 
 
@@ -84,6 +89,137 @@ def templated(path: str) -> bool:
     return any(mark in path for mark in ("{{", "<", "$"))
 
 
+# Installs the gate cannot read (QA.md command-class, "What it does not see": pipx, pip and
+# shell downloads), classified here in the table's own format; the gate would refuse these rows
+# as naming no install it found. Each lands in ~/.local/bin.
+UNREAD_INSTALLS = "".join(f"~/.local/bin/{name}\t{klass}\t-\t{exempt}\t-\n" for names, klass, exempt in (
+    # run.bash: pipx install --include-deps ansible (ansible-core's commands with it), then a link
+    # to the injected ansible-lint.
+    (("ansible", "ansible-community", "ansible-config", "ansible-console", "ansible-doc", "ansible-galaxy",
+      "ansible-inventory", "ansible-playbook", "ansible-pull", "ansible-test", "ansible-vault", "ansible-lint"),
+     "HUMAN", "-"),
+    # play-python.yml: pipx ruff, semgrep (pysemgrep is its own), pdm, huggingface-hub.
+    (("ruff", "semgrep", "pysemgrep", "pdm", "hf", "huggingface-cli", "tiny-agents"), "HUMAN", "-"),
+    # play-podman.yml pip --user; play-qobuz.yml and play-markless.yml shell downloads.
+    (("podman-compose", "hifi-rs", "markless"), "HUMAN", "-"),
+    # play-qobuz.yml: a shell download that only its user unit runs.
+    (("rescrobbled",), "MACHINE", "an upstream program under its upstream name"),
+    # play-claude-yolo.yml: the official installer; cc-claude (wsi post-processing) runs it too.
+    (("claude",), "BOTH", "-"),
+) for name in names)
+
+# Unowned names on the host's PATH that no table row classifies, by why; fnmatch patterns on the
+# file name, host side only.
+KNOWN_UNCLASSIFIED = (
+    ("DEP", "an entry point of a dependency of a pip --user install, not of a package this "
+     "repository names (play-speech-to-text.yml: faster-whisper, RealtimeSTT)",
+     ("ct2-*-converter", "onnxruntime_test", "coloredlogs", "humanfriendly", "pyav", "tqdm", "torchrun",
+      "torchfrtrace", "isympy", "websockets", "wsdump", "typer", "dotenv", "markdown-it", "pygmentize",
+      "cffi-gen-src", "jp.py")),
+    ("OUT", "no install of it in this repository's plays, tasks or scripts",
+     ("b2", "b2v3", "b2v4", "b2v5", "grip", "openapi-python-client", "host-bridge", "host-bridge-namespace.bash",
+      "host-bridge-watcher", "hostbridge-watcher-discreet-booking", "proton", "proton-viewer", "qobuz-player",
+      "stt-server", "task", "transcribe", "uv", "uvx", "whisperfile", "wsi-transcribe", "claude-yol",
+      "localdev-lxc-running-set", "qp", "sonori", "wg-client-switch")),
+    ("V1", "a v1 bus leftover; Plan 00282 removes the v1 tools", ("agent-bus", "agent-bus-claude", "pingbus")),
+)
+
+
+def known_group(path: str) -> str:
+    name = os.path.basename(path)
+    for group, _, patterns in KNOWN_UNCLASSIFIED:
+        if any(fnmatch.fnmatchcase(name, p) for p in patterns):
+            return group
+    return ""
+
+
+def yaml_files(repo: Path) -> list[Path]:
+    return sorted(p for top in ("playbooks", "tasks") for p in (repo / top).rglob("*.yml"))
+
+
+def freeze_tools(repo: Path) -> list[str]:
+    """Every value a play gives freeze_tool (`freeze_tool: name`, not in a comment)."""
+    values = set()
+    for path in yaml_files(repo):
+        for line in path.read_text().splitlines():
+            match = re.fullmatch(r"\s*freeze_tool:\s*([A-Za-z0-9_.-]+)\s*", line)
+            if match:
+                values.add(match.group(1))
+    return sorted(values)
+
+
+def unquote(value: str) -> str:
+    value = value.strip()
+    return value[1:-1] if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"" else value
+
+
+def resolve(text: str, defined: dict[str, str]) -> str:
+    """`{{ name }}` replaced by its plain `name: value` definition in the same file, until none is left."""
+    for _ in range(10):
+        done = re.sub(r"\{\{ ([A-Za-z_][A-Za-z0-9_]*) \}\}", lambda m: defined.get(m.group(1), m.group(0)), text)
+        if done == text:
+            return done
+        text = done
+    raise ValueError(f"a variable refers back to itself: {text}")
+
+
+def unarchive_commands(repo: Path) -> dict[str, list[str]]:
+    """archive file name (as the gate writes it) -> the command names the unarchive task includes."""
+    found: dict[str, list[str]] = {}
+    for path in yaml_files(repo):
+        lines = path.read_text().splitlines()
+        defined = {m.group(1): unquote(m.group(2)) for m in
+                   (re.fullmatch(r"\s*([A-Za-z_][A-Za-z0-9_]*):\s*(\S.*)", line) for line in lines) if m}
+        for number, line in enumerate(lines):
+            if line.strip() not in ("unarchive:", "ansible.builtin.unarchive:"):
+                continue
+            indent = len(line) - len(line.lstrip())
+            body = []
+            for following in lines[number + 1:]:
+                if following.strip() and len(following) - len(following.lstrip()) <= indent:
+                    break
+                body.append(following.strip())
+            src = next((unquote(b[4:]) for b in body if b.startswith("src:")), "")
+            if "include:" not in body:
+                continue
+            start = body.index("include:") + 1
+            names = []
+            for item in body[start:]:
+                if not item.startswith("- "):
+                    break
+                names.append(os.path.basename(resolve(unquote(item[2:]), defined)))
+            found[os.path.basename(resolve(src, defined))] = names
+    return found
+
+
+def expand_rows(rows: list[Row], repo: Path) -> list[Row]:
+    """Each templated row as the names it stands for; a template with no rule, or one whose rule
+    finds nothing, is an error, never skipped."""
+    out = []
+    archives: dict[str, list[str]] | None = None
+    for row in rows:
+        directory, name = os.path.split(row.path)
+        if not templated(row.path):
+            names = [name]
+        elif name == "{{ freeze_tool }}":
+            names = freeze_tools(repo)
+            if not names:
+                raise ValueError(f"{row.path}: no play gives freeze_tool a value")
+        elif name == "{{ item.name }}-push":
+            # play-rclone.yml loops over rclone_mounts, which is host data, not the repository's.
+            names = ["*-push"]
+        elif name.startswith("<unarchive ") and name.endswith(">"):
+            if archives is None:
+                archives = unarchive_commands(repo)
+            names = archives.get(name[len("<unarchive "):-1], [])
+            if not names:
+                raise ValueError(f"{row.path}: no unarchive task with an include: unpacks that archive")
+        else:
+            raise ValueError(f"{row.path}: a templated table row with no expansion rule (path_probe.expand_rows)")
+        out.extend(replace(row, path=os.path.join(directory, n)) for n in names)
+    return out
+
+
 def old_names(row: Row) -> list[str]:
     """The names a MACHINE command had before its _<family>- rename, in its own directory."""
     directory, name = os.path.split(row.path)
@@ -97,14 +233,17 @@ def old_names(row: Row) -> list[str]:
 
 
 def judge(rows: list[Row], side: str, entries: list[Entry]) -> Result:
+    """`rows` expanded (expand_rows); a row whose name holds `*` classifies every name it matches."""
     mine = [r for r in rows if r.side == side]
-    declared = {r.path for r in mine}
+    left = [r.path for r in mine if templated(r.path)]
+    if left:
+        raise ValueError(f"a templated row was not expanded: {left[0]}")
+    patterns = [r.path for r in mine if "*" in r.path]
     on_path = {e.path for e in entries}
+    declared = {r.path for r in mine} | {p for p in on_path if any(fnmatch.fnmatchcase(p, g) for g in patterns)}
     result = Result()
     for row in mine:
-        if templated(row.path):
-            result.templated.append(row.path)
-        elif row.path in on_path:
+        if "*" in row.path and any(fnmatch.fnmatchcase(p, row.path) for p in on_path) or row.path in on_path:
             result.present += 1
         elif row.runtime != "-":
             result.runtime.append(row.path)
@@ -113,8 +252,13 @@ def judge(rows: list[Row], side: str, entries: list[Entry]) -> Result:
         for old in old_names(row):
             if old in on_path:
                 (result.in_window if old in declared else result.findings).append(old)
-    result.unclassified = sorted(e.path for e in entries if not e.owned and e.path not in declared)
-    for name in ("findings", "in_window", "absent", "templated", "runtime"):
+    for path in sorted(e.path for e in entries if not e.owned and e.path not in declared):
+        group = known_group(path) if side == "host" else ""
+        if group:
+            result.known.append(f"{path} ({group})")
+        else:
+            result.unclassified.append(path)
+    for name in ("findings", "in_window", "absent", "runtime"):
         getattr(result, name).sort()
     return result
 
@@ -313,10 +457,13 @@ def render(side: str, result: Result) -> str:
         ("on PATH, owned by no package and in no table row (classify or explain)", result.unclassified),
         ("a table row not on this PATH (its play has not run here)", result.absent),
         ("a row a program links when it runs (its runtime column), not on this PATH", result.runtime),
-        ("a templated table row, not judged here", result.templated),
+        ("on PATH, in the probe's known list (KNOWN_UNCLASSIFIED: DEP, OUT, V1), not classified", result.known),
     ):
         lines.append(f"\n### {title}: {len(items)}\n")
         lines.extend(f"- {i}" for i in items)
+    if result.known:
+        lines.append("")
+        lines.extend(f"- {group}: {why}" for group, why, _ in KNOWN_UNCLASSIFIED)
     return "\n".join(lines) + "\n"
 
 
@@ -361,7 +508,8 @@ def main(argv: list[str]) -> int:
             read_listing(done.stdout)
             Path(args.out).write_text(done.stdout)
             return 0
-        rows = parse_table(Path(args.table).read_text(), args.home)
+        rows = parse_table(Path(args.table).read_text() + UNREAD_INSTALLS, args.home)
+        rows = expand_rows(rows, Path(args.table).resolve().parents[1])
         entries = read_listing(Path(args.listing).read_text())
         result = judge(rows, args.side, entries)
         base = {e.path for e in entries if e.base}

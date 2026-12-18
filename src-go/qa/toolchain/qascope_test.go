@@ -71,8 +71,9 @@ func verdictScript(t *testing.T, wf scopeJobs) string {
 }
 
 // The verdict job is the required check, named QA in every scope, and its script passes exactly a
-// judged scope: the scope job passed and either every part passed (full, changed) or the scope
-// was docs and the parts were skipped. Anything else skipped, cancelled or failed is a fail.
+// judged scope: the scope job passed and every part passed. A documentation-only change runs the
+// parts too (a matrix job that is skipped reports no check of its own), each skipping its steps,
+// so a part that was skipped is never a pass, in any scope.
 func TestTheQAVerdictPassesOnlyAJudgedScope(t *testing.T) {
 	wf := readScopeJobs(t)
 	if name := wf.Jobs["qa"].Name; name != requiredCheck {
@@ -85,11 +86,12 @@ func TestTheQAVerdictPassesOnlyAJudgedScope(t *testing.T) {
 	}{
 		{"success", "full", "success", true},
 		{"success", "changed", "success", true},
-		{"success", "docs", "skipped", true},
+		{"success", "docs", "success", true},
+		{"success", "docs", "skipped", false},
 		{"success", "full", "skipped", false},
 		{"success", "changed", "skipped", false},
 		{"success", "", "skipped", false},
-		{"success", "docs", "success", false},
+		{"success", "", "success", false},
 		{"success", "docs", "failure", false},
 		{"success", "changed", "failure", false},
 		{"success", "full", "cancelled", false},
@@ -112,13 +114,26 @@ func TestTheQAVerdictPassesOnlyAJudgedScope(t *testing.T) {
 	}
 }
 
-// The parts skip a documentation-only change and nothing else, and the scope chooses their work:
-// qa-all for full, qa-changed against the base for changed.
+// docsStepExceptions are the qa-part steps that may run on a documentation-only change: the one
+// that judges the scope, which has to accept docs, and the upload, which finds no file to keep.
+var docsStepExceptions = []string{"Require a known scope", "Upload QA results"}
+
+// The parts run for every scope, a documentation-only change included, and skip their steps on
+// docs: a matrix job that is skipped as a whole reports no check of its own. The scope chooses
+// their work: qa-all for full, qa-changed against the base for changed.
 func TestTheQAPartsRunByTheScope(t *testing.T) {
 	wf := readScopeJobs(t)
 	part := wf.Jobs["qa-part"]
-	if part.If != "${{ needs.base.outputs.scope != 'docs' }}" {
-		t.Errorf("qa-part runs on %q, not on every scope but docs", part.If)
+	if part.If != "" {
+		t.Errorf("qa-part runs on %q, not on every scope: a skipped matrix job reports no check", part.If)
+	}
+	for _, step := range part.Steps {
+		if slices.Contains(docsStepExceptions, step.Name) {
+			continue
+		}
+		if !strings.Contains(step.If, "needs.base.outputs.scope") {
+			t.Errorf("the step %q runs on %q: it must not run on a documentation-only change", step.Name, step.If)
+		}
 	}
 	want := map[string]string{"./scripts/qa-all.bash": "needs.base.outputs.scope == 'full'", "./scripts/qa-changed.bash --base": "needs.base.outputs.scope == 'changed'"}
 	for command, cond := range want {
@@ -137,8 +152,44 @@ func TestTheQAPartsRunByTheScope(t *testing.T) {
 	}
 }
 
+// The part's first step judges the scope on every run, so it passes docs, full and changed (with
+// its base) and refuses anything else: a scope it did not know would run no QA and pass.
+func TestTheQAPartKnowsTheDocsScope(t *testing.T) {
+	var script string
+	for _, step := range readScopeJobs(t).Jobs["qa-part"].Steps {
+		if step.Name == "Require a known scope" {
+			script = step.Run
+		}
+	}
+	if script == "" {
+		t.Fatal("qa-part has no step named Require a known scope")
+	}
+	for _, c := range []struct {
+		scope, base string
+		pass        bool
+	}{
+		{"docs", "", true},
+		{"full", "", true},
+		{"changed", "abc", true},
+		{"changed", "", false},
+		{"", "", false},
+		{"unknown", "abc", false},
+	} {
+		res, err := proc.OS{}.Run(t.Context(), proc.Cmd{
+			Argv: []string{"bash", "-c", script},
+			Env:  []string{"SCOPE=" + c.scope, "BASE=" + c.base},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if passed := res.Code == 0; passed != c.pass {
+			t.Errorf("scope %q base %q: exit %d, want pass %v\n%s%s", c.scope, c.base, res.Code, c.pass, res.Stdout, res.Stderr)
+		}
+	}
+}
+
 // The verdict's test can fail: a script that passes skipped parts in every scope, or fails a docs
-// scope, is found.
+// scope whose parts passed, is found.
 func TestTheQAVerdictTestCanFail(t *testing.T) {
 	run := func(script, scope, parts string) int {
 		t.Helper()
@@ -151,9 +202,9 @@ func TestTheQAVerdictTestCanFail(t *testing.T) {
 		}
 		return res.Code
 	}
-	const old = `if [ "$BASE_RESULT" != success ] || [ "$PARTS_RESULT" != success ]; then exit 1; fi`
-	if run(old, "docs", "skipped") == 0 {
-		t.Error("the mode-only verdict passed a docs scope's skipped parts; the case table would not see it")
+	const noDocs = `if [ "$SCOPE" = docs ]; then exit 1; fi`
+	if run(noDocs, "docs", "success") == 0 {
+		t.Error("a verdict that fails every docs scope passed docs/success; the case table would not see it")
 	}
 	const lax = `[ "$BASE_RESULT" = success ]`
 	if run(lax, "full", "skipped") != 0 {

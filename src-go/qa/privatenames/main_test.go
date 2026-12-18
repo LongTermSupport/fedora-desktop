@@ -69,24 +69,27 @@ func TestPublicTokensAreNeverTerms(t *testing.T) {
 	}
 }
 
-// A seat handle built on a public name (the repository's own) names nothing of an install when
-// the rest of it is seat numbers and generic words; a handle whose site is a real name stays.
-func TestAHandleOfAPublicNameIsPublicUnlessItsSiteIsSpecific(t *testing.T) {
+// A seat handle built on a public name (the repository's own) names nothing of an install in its
+// project.seat form; the whole handle of a live seat is that seat's real name whatever its site
+// is, so it stays a term (issue 645, the owner's rule that seat names never go public).
+func TestAWholeHandleOfAPublicNameStaysATermButItsSeatFormDoesNot(t *testing.T) {
 	st := "MEMBER\tacme-ops\tfedora-desktop.1+local.podman\tcoordinator\tlistening\n" +
 		"MEMBER\tacme-ops\tfedora-desktop.2+local.host\tworker\tstale\n" +
 		"MEMBER\tacme-ops\tfedora-desktop.3+zebrahost.podman\tworker\tstale\n"
 	got := termTexts(Derive(Inputs{Status: st, Public: []string{"fedora-desktop"}}))
-	for _, unwanted := range []string{"fedora-desktop.1", "fedora-desktop.1+local.podman", "fedora-desktop.2", "fedora-desktop.2+local.host", "fedora-desktop.3"} {
+	for _, unwanted := range []string{"fedora-desktop.1", "fedora-desktop.2", "fedora-desktop.3"} {
 		if strings.Contains(got, "|"+unwanted+"|") {
 			t.Errorf("%q must not be a term: %s", unwanted, got)
 		}
 	}
-	if !strings.Contains(got, "|fedora-desktop.3+zebrahost.podman|") {
-		t.Errorf("a handle with a specific site was dropped: %s", got)
+	for _, want := range []string{"fedora-desktop.1+local.podman", "fedora-desktop.2+local.host", "fedora-desktop.3+zebrahost.podman"} {
+		if !strings.Contains(got, "|"+want+"|") {
+			t.Errorf("the whole live handle %q was dropped: %s", want, got)
+		}
 	}
 	stored := []Term{{SourceMember, "fedora-desktop.1"}, {SourceMember, "fedora-desktop.2+local.host"}, {SourceMember, "zebra-billing.2"}}
-	if kept := termTexts(withoutPublic(stored, []string{"fedora-desktop"})); kept != "|zebra-billing.2|" {
-		t.Errorf("a stored handle of a public name was kept: %s", kept)
+	if kept := termTexts(withoutPublic(stored, []string{"fedora-desktop"})); kept != "|fedora-desktop.2+local.host|zebra-billing.2|" {
+		t.Errorf("the stored seat form of a public name was kept, or a whole handle dropped: %s", kept)
 	}
 }
 
@@ -187,10 +190,20 @@ type fake struct {
 	answers map[string]proc.Result
 	fails   map[string]error
 	stdins  map[string]string
+	// first holds, per call, answers given before the planned one: each call takes the next.
+	first map[string][]proc.Result
+	calls map[string]int
 }
 
 func (f *fake) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
 	key := strings.Join(c.Argv, " ")
+	if f.calls == nil {
+		f.calls = map[string]int{}
+	}
+	f.calls[key]++
+	if early := f.first[key]; len(early) >= f.calls[key] {
+		return early[f.calls[key]-1], nil
+	}
 	if c.Stdin != nil {
 		buf := new(bytes.Buffer)
 		if _, err := buf.ReadFrom(c.Stdin); err != nil {
@@ -362,6 +375,39 @@ func TestAContainerWithNoBusClientNeedsABusNameOrAPin(t *testing.T) {
 	outside := newRig(false, map[string]proc.Result{stagedKey: {Stdout: "+++ b/x\n"}}, files{}, "")
 	if code := outside.run("staged"); code != ExitOK {
 		t.Fatalf("outside a container: exit %d: %s", code, outside.text())
+	}
+}
+
+// A container whose checkout has no pinned list scans against the session's own bus names alone,
+// so it says so on every run, naming the file and the play that writes it; nothing else changes
+// (exit status, findings). A pinned list, a run outside a container and refresh stay quiet.
+func TestAContainerWithNoPinnedListWarnsNamingThePlay(t *testing.T) {
+	stagedAnswer := map[string]proc.Result{stagedKey: {Stdout: "+++ b/x\n"}}
+	stored := files{listFile: SourceTeam + "\tquillworks\n"}
+	r := newRig(true, stagedAnswer, stored, "")
+	if code := r.run("staged"); code != ExitOK {
+		t.Fatalf("a warning must not change the verdict: exit %d: %s", code, r.text())
+	}
+	for _, want := range []string{"WARNING", PinnedName, "play-git-hooks-security.yml"} {
+		if !strings.Contains(r.errOut.String(), want) {
+			t.Fatalf("the warning lacks %q: %s", want, r.errOut.String())
+		}
+	}
+	quiet := map[string]*rig{}
+	pinned := newRig(true, stagedAnswer, files{listFile: stored[listFile], pinnedFile: "quillworks\n"}, "")
+	quiet["a pinned list"] = &pinned
+	outside := newRig(false, stagedAnswer, stored, "")
+	quiet["outside a container"] = &outside
+	for name, q := range quiet {
+		q.run("staged")
+		if strings.Contains(q.errOut.String(), "WARNING") {
+			t.Fatalf("%s must not warn: %s", name, q.errOut.String())
+		}
+	}
+	refresh := newRig(true, stagedAnswer, stored, "")
+	refresh.run("refresh")
+	if strings.Contains(refresh.errOut.String(), "WARNING") {
+		t.Fatalf("refresh must not warn: %s", refresh.errOut.String())
 	}
 }
 
@@ -569,6 +615,41 @@ func TestAStoredFirstWordThatIsStillAWholeNameKeepsBlocking(t *testing.T) {
 	r.env.Hostnames = nil
 	if code := r.run("staged"); code != ExitFindings {
 		t.Fatalf("a live whole name was dropped: exit %d: %s", code, r.text())
+	}
+}
+
+const wholeHandleDiff = `diff --git a/docs/d.md b/docs/d.md
+--- a/docs/d.md
++++ b/docs/d.md
+@@ -1,0 +2 @@
++the seat fedora-desktop.9+local.podman ran it
+`
+
+// The whole handle of a live seat is a term even when its project is a public name and its site an
+// everyday word; the list written from the bus keeps it, and a scan of a document naming it finds it.
+func TestAWholeLiveHandleOfAPublicNameBlocksAfterTheListIsWritten(t *testing.T) {
+	r := newRig(false, map[string]proc.Result{stagedKey: {Stdout: wholeHandleDiff}, "pingbus status": {Stdout: "MEMBER\tacme-ops\tfedora-desktop.9+local.podman\tworker\tlistening\n"}}, files{}, "")
+	r.env.Hostnames = nil
+	if code := r.run("staged"); code != ExitFindings {
+		t.Fatalf("a whole live handle of a public name passed: exit %d: %s", code, r.text())
+	}
+}
+
+const genericWordDiff = `diff --git a/docs/c.md b/docs/c.md
+--- a/docs/c.md
++++ b/docs/c.md
+@@ -1,0 +2 @@
++a plain line about one workstation
+`
+
+// A list written before a word became generic still holds it as a term; the rule that judges a
+// new term judges a stored one too, or an everyday word keeps blocking commits until someone
+// deletes the list (issue 645: the site term learned a machine kind's name).
+func TestAStoredTermThatIsNowGenericNoLongerBlocks(t *testing.T) {
+	r := newRig(false, map[string]proc.Result{stagedKey: {Stdout: genericWordDiff}}, files{listFile: "agent-bus member\tworkstation\n"}, "")
+	r.env.Hostnames = nil
+	if code := r.run("staged"); code != ExitOK {
+		t.Fatalf("a stored generic word still blocks: exit %d: %s", code, r.text())
 	}
 }
 

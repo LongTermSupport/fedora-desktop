@@ -30,10 +30,15 @@
 
     # Use the dnf module with an @group name — idempotent and works non-interactively. The
     # bare `dnf group install` command (no -y) aborts in a non-TTY Ansible run (assumes no).
+    # firewall-config is a mandatory member of the group and requires firewalld, which Fedora's
+    # preset enables at install: a desktop play must not turn the host's firewall policy on
+    # (CLAUDE/QA.md#policy-unit-by-side-effect), so the transaction leaves it out.
     - name: Install LXDE desktop group
       ansible.builtin.dnf:
         name: '@lxde-desktop'
         state: present
+        exclude:
+          - firewall-config
     - name: Install Dunst for notifications
       ansible.builtin.dnf:
         name: dunst

@@ -493,24 +493,6 @@ dl_teardown() {
 
 readonly DL_FAKE_TOKEN="faketok"
 
-# dl_fake_rehearse — what the live set-up needs before its first legs, run here with nothing
-# changed (the fake mode's `podman` lists no container): gb_paths and dl_paths as the host run
-# calls them, then gb_leftovers' first reader, Plan 00201's container listing, which refuses
-# while the session paths are unread; and every DL_TAKES list through the product's own
-# seat-list parser, as `agent-bus seat take` parses it, the first being exactly SEAT_LIST, the
-# session's own membership. The two host runs that stopped in set-up failed at these.
-dl_fake_rehearse() {
-    gb_paths || return 1
-    dl_paths || return 1
-    m7_seat_listing >/dev/null || return 1
-    printf '==> the session paths are read before the container listing needs them\n'
-    "${DC[@]}" take-lists "${DL_TAKES[@]}" || return 1
-    if [[ "${DL_TAKES[0]}" != "${SEAT_LIST}" ]]; then
-        printf '[FAIL] the first take is %s, not the session'\''s own seats %s\n' "${DL_TAKES[0]}" "${SEAT_LIST}" >&2
-        return 1
-    fi
-}
-
 dl_fake_files() {
     DL_READER=dl_read_fake
     "${DC[@]}" fake-files "$(dl_ev fake)" "${DL_FAKE_TOKEN}" "${TEAM_A}" "${TEAM_B}"

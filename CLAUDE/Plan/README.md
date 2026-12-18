@@ -34,6 +34,16 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
+- [00294-improved-gnome-shell-notifications](00294-improved-gnome-shell-notifications/) - Research done, awaits the owner. Chat notifications that bundle and drop under bursts on GNOME Shell 50 (10 per app, 3 banners): the sender's digest card first, a shell extension as fallback; nothing built yet.
+
+- [00293-rust-build-trees-reclaim](00293-rust-build-trees-reclaim/) - In Progress. Rust build trees (issue #655): stale `target/` trees listed with size and age by a `reclaim` item and removed only after a confirmation; worktree removal unblocked upstream (hooks-daemon #754).
+
+- [00289-shutdown-cleans-regenerable-data](00289-shutdown-cleans-regenerable-data/) - In Progress. Regenerable data that fills a disk: a journald size cap and a one-time removal of the retired ccy Go caches, from plays, and `update-only --tidy`, which shutdown-with-update runs after its updates (the journal vacuum, free space per filesystem with a warning under 10%); images stay with their daily timer (Task 2.4 closed, issue #650). Landed on F44; awaiting the host run.
+
+- [00288-ctrl-r-picker-proposal](00288-ctrl-r-picker-proposal/) - Blocked (owner decision on the hidden-bindings rule). Ctrl+R: the typed query as the starting row so one Down selects the first match, a per-directory scope, and names-only descriptions for cc and ccy entries.
+
+- [00287-vm-lab-ccy-scenarios](00287-vm-lab-ccy-scenarios/) - In Progress. A VM-lab scenario that judges the installed ccy (front, launcher, libs, image labels) with no Claude login; the Lightning start check is deferred.
+
 - [00286-machine-only-command-prefix](00286-machine-only-command-prefix/) - In Progress (Q1-Q5 decided on the recommended options). Commands on PATH that only programs call take a `_<family>-` name (the `_ccy-` rule of #484, widened to every family), held by a QA gate that makes every installed command declare HUMAN, MACHINE or BOTH.
 
 - [00285-seat-levels-and-coordinator-failover](00285-seat-levels-and-coordinator-failover/) - Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/18; a fresh plan is made there. Was: Not Started (design written and reviewed; OQ1 and OQ7 asked of the owner and gating Phase 1, OQ3 open for Phase 3, the other six decided by the coordinator; no code).
@@ -118,7 +128,7 @@ Use these Unicode icons in plan documents:
 
 - [00243-arm64-aarch64-support](00243-arm64-aarch64-support/) - In Progress. Full arm64 support, swept and kept by a QA rule, proven on the example-team aarch64 test bed; F44 is the aarch64 line, `F44-arm` is retired.
 
-- [00242-consumer-install-follow-ups](00242-consumer-install-follow-ups/) - Not Started. What Plan 00228's consumer install decided on but did not build: the "Update fedora-desktop" launcher, a route from a consumer box to a developer one, run.bash as a thin Go wrapper, the mixed plays gated, a consumer `--changed` in Go, the kickstart choice, and the final review's open findings (the re-run's unchecked speech-to-text play, play-rclone's developer closing message).
+- [00242-consumer-install-follow-ups](00242-consumer-install-follow-ups/) - In Progress. What Plan 00228's consumer install decided on but did not build: the "Update fedora-desktop" launcher, a route from a consumer box to a developer one, run.bash as a thin Go wrapper, the mixed plays gated, a consumer `--changed` in Go, the kickstart choice, and the final review's open findings (the re-run's unchecked speech-to-text play, play-rclone's developer closing message).
 
 - [00241-agent-bus-message-style](00241-agent-bus-message-style/) - In Progress (the style is drafted; the owner's review is pending). Agents' messages read well in Element: agents write markdown, and pingbus sends it as Matrix HTML beside the plain body, in one style (STYLE.md) with a fixed headline emoji per kind of message. Two deploys: the receivers accept the formatted shape first, then the senders send it.
 
@@ -294,7 +304,7 @@ Use these Unicode icons in plan documents:
 
 - [00134-startup-log-triage-and-status-panel-unavailable](00134-startup-log-triage-and-status-panel-unavailable/) - In Progress (host checks left). False "crash" notices and the status panel's question mark after a reboot.
 
-- [00131-semgrep-or-true-rule-is-blind-to-the-enclosed-form](00131-semgrep-or-true-rule-is-blind-to-the-enclosed-form/) - In Progress. The semgrep `|| true` rule now sees the enclosed forms; one site, `rclone-cache-warm`, waits on the owner (bash-limits ratchet).
+- [00131-semgrep-or-true-rule-is-blind-to-the-enclosed-form](00131-semgrep-or-true-rule-is-blind-to-the-enclosed-form/) - In Progress. The semgrep `|| true` rule now sees the enclosed forms; `rclone-cache-warm` is fixed without growing the script; the host runs of `play-clean-paste.yml` and `play-rclone.yml` remain.
 
 - [00129-semgrep-per-rule-coverage-is-invisible](00129-semgrep-per-rule-coverage-is-invisible/) - Not Started (one owner decision). The pattern gate's file count hides per-rule coverage gaps.
 
@@ -308,7 +318,7 @@ Use these Unicode icons in plan documents:
 
 - [00118-ccy-selinux-enforcing-host](00118-ccy-selinux-enforcing-host/) - In Progress (an attended launcher run left). ccy works on an SELinux-enforcing host through relabelled mounts.
 
-- [00117-vmtest-acceptance-script-version-gate](00117-vmtest-acceptance-script-version-gate/) - In Progress. An acceptance run records its guest checker's hash and fails a mismatch; built and tested on the fake machine, the live break and Phases 2-3 remain.
+- [00117-vmtest-acceptance-script-version-gate](00117-vmtest-acceptance-script-version-gate/) - In Progress. An acceptance run records its guest checker's hash and fails a mismatch; built and tested on the fake machine, the live break, Task 2.2 and Phase 3 remain.
 
 - [00116-ccy-deploy-keys-and-forwarded-agent](00116-ccy-deploy-keys-and-forwarded-agent/) - In Progress (an attended `--ssh-agent` push left). ccy supports deploy-key remotes and a forwarded agent.
 
@@ -412,6 +422,12 @@ Use these Unicode icons in plan documents:
 
 ## Completed Plans
 
+- [00292-qa-ansible-rule-catalogue](Completed/00292-qa-ansible-rule-catalogue/) - Defence Before Fix for issue #659: qa-ansible's pass line, `--help`, failure count line and report are built from one catalogue of its checks, and eight tests hold every list a reader sees, and the docs that describe the gate, to it; one wider rule referred to the owner
+
+- [00291-remote-dir-copy-cover](Completed/00291-remote-dir-copy-cover/) - Defence Before Fix for issue #653: the qa-ansible rule remote-dir-copy counts a repair as covering a `remote_src` tree copy only if its mode lets others read and enter the tree and it runs on every run that runs the copy; two wider rules referred to the owner
+
+- [00290-statfs-block-size](Completed/00290-statfs-block-size/) - Defence Before Fix for issue #657: statfs block counts sized by the fragment size, never the I/O size, held by the project rule `project_statfs_block_size` and the Python semgrep gate `statvfs-block-size`; the speech-to-text recorder's free-space check fixed last. Landed on F44 15 Dec; the vendored lts-agentic-teamchat instance is that repository's issue #138.
+
 - [00281-coordinator-procedure-from-field-practice](Completed/00281-coordinator-procedure-from-field-practice/) - The shipped `teamchat:coordinator` skill gains the procedures the most mature team's coordinator has proved in the field, made generic and checked by that coordinator, and fedora-desktop gets its own coordinator layer, `CLAUDE/Coordinator.md`, which `CLAUDE.md` points a coordinator at.
 
 - [00277-owner-lightning-team-account](Completed/00277-owner-lightning-team-account/) - The owner's Lightning account for this repository's agent team, `fedora-desktop`, from one meta-deploy run: it finds the team-admin checkout, runs its bus-CA play's first pass and `owner-lightning.bash`, and hands the sign-in steps to meta-deploy's summary. The owner signed in on 2 Dec.
@@ -465,10 +481,6 @@ Use these Unicode icons in plan documents:
 - [00133-ccy-auto-compact-window-default-and-daemon-check](Completed/00133-ccy-auto-compact-window-default-and-daemon-check/) - CCY sets `CLAUDE_CODE_AUTO_COMPACT_WINDOW=600000` for every session. The first attempt shipped `600k`, which the variable parses as 600 and floors to 100,000 — six times tighter than intended, and survivable enough to run for a week. Three review rounds were needed because the first two corrections were each wrong in turn.
 
 - [00099-rclone-rc-auth-broke-unmigrated-clients](Completed/00099-rclone-rc-auth-broke-unmigrated-clients/) - Plan 00094 authenticated the rclone RC on a false premise, so three unmigrated clients got HTTP 401 and reported it as a dead mount for a week. One sourced credential library, every client migrated, plus the new `qa-deployed-drift.bash` gate. Re-deployed and ACCEPTED on the host, `COVERAGE: 9 of 9`.
-
-- [00124-chrome-install-gpg-failure-on-upgraded-host](Completed/00124-chrome-install-gpg-failure-on-upgraded-host/) - The key was never missing: rpm 6 names `gpg-pubkey` packages by full fingerprint where the helper assumed a short id, so the lookup matched nothing and reported an absent key that was verifying packages throughout. ACCEPTED on the host, 23 assertions.
-
-- [00075-fail-signal-discard-sweep-and-gate](Completed/00075-fail-signal-discard-sweep-and-gate/) - Sweeps repo-owned bash, Python and playbooks for one defect class — a command's failure silently converted into data and then trusted — and builds a gate that fails the build rather than advising. Closed after re-checking its last task: both hooks-daemon defects it meant to report upstream had since been fixed there.
 
 **Older completed plans** — everything beyond the most recent 30 — are in
 [Completed/README.md](Completed/README.md), moved there verbatim. The retention window

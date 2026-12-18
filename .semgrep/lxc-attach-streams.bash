@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fixture for lxc-attach-file-stream (src-go/qa/lxcattach; CLAUDE/QA.md). A `ruleid:` comment
+# Fixture for lxc-attach-file-stream (ccy's release command qa-lxc-attach-streams; CLAUDE/QA.md). A `ruleid:` comment
 # marks the command on the next line as one that must be reported; no other line may be.
 #
 # lxc-attach makes each of its standard streams that is not /dev/null the container root's own,

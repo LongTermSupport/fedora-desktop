@@ -15,7 +15,10 @@ import (
 // builder unpacks into its output (/out/, which the image copies) must be followed in its RUN by
 // the chmod that sets them, and the image must fail its build on a writable file in each tree.
 
-const ccyKitModeRule = "ccy-image-writable-kit"
+const (
+	ccyKitModeRule    = "ccy-image-writable-kit"
+	ccyBaseDockerfile = "files/var/local/claude-yolo/Dockerfile"
+)
 
 // ccyModeCheckedTrees are the image trees a check reads by mode.
 var ccyModeCheckedTrees = []string{"/opt/claude-yolo/optional", "/opt/claude-yolo/supervisor-plugins"}

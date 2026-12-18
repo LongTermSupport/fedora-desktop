@@ -175,8 +175,8 @@ func TestPlaybookAndTaskAndVarsYAML(t *testing.T) {
 		t.Fatalf("a playbook: %v", keys(p))
 	}
 	p = w.classify([]string{"untracked/pb.yml"})
-	// B64: an existing file, skipped or not, runs only the gitleaks gate.
-	if !reflect.DeepEqual(p.skipped, []string{"untracked/pb.yml"}) || len(p.uncovered) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path"}) {
+	// B64: an existing file, skipped or not, runs only the whole gates that cover no file (gitleaks, nested-scratch).
+	if !reflect.DeepEqual(p.skipped, []string{"untracked/pb.yml"}) || len(p.uncovered) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path", "nested-scratch"}) {
 		t.Fatalf("an excluded yml: %v", p.skipped)
 	}
 }
@@ -225,7 +225,7 @@ func TestTaskAndVarsYAMLMapToThePlaybooksThatNameThem(t *testing.T) {
 		t.Fatalf("notes: %v", p.notes)
 	}
 	p = w.classify([]string{"other/thing.yml"})
-	if !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path"}) || !reflect.DeepEqual(p.uncovered, []string{"other/thing.yml"}) {
+	if !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path", "nested-scratch"}) || !reflect.DeepEqual(p.uncovered, []string{"other/thing.yml"}) {
 		t.Fatalf("an unmapped yml is named, not dropped: %v %v", keys(p), p.uncovered)
 	}
 }
@@ -250,6 +250,44 @@ func TestMarkdownAndJavaScript(t *testing.T) {
 	p = w.classify([]string{"extensions/node_modules/m/i.js"})
 	if p.has("node-check") || p.has("eslint") || !reflect.DeepEqual(p.skipped, []string{"extensions/node_modules/m/i.js"}) {
 		t.Fatalf("an excluded js: %v %v", keys(p), p.skipped)
+	}
+}
+
+// A shell script under src-go/ (a testdata stand-in) keeps the go check and also gets the shell
+// checks and the shell-kind post rules (issue 585); a Go file or a vendored script does not.
+func TestShellScriptUnderSrcGoGetsTheShellChecksAsWellAsGo(t *testing.T) {
+	w := newWorld(t)
+	w.touch("src-go/internal/ccclaude/testdata/claude", "#!/bin/sh")
+	w.touch("src-go/internal/x/run.bash", "#!/usr/bin/bash")
+	w.touch("src-go/internal/x/x.go", "// x")
+	w.touch("src-go/vendor/m/dep.sh", "#!/bin/sh")
+	p := w.classify([]string{
+		"src-go/internal/ccclaude/testdata/claude", "src-go/internal/x/run.bash", "src-go/internal/x/x.go",
+	})
+	want := []string{"src-go/internal/ccclaude/testdata/claude", "src-go/internal/x/run.bash"}
+	for _, id := range []string{"bash-syntax", "shellcheck", "shell-directives", "semgrep", "ready-wait-files"} {
+		if !reflect.DeepEqual(p.items(id), want) {
+			t.Errorf("%s: %v, want %v", id, p.items(id), want)
+		}
+	}
+	for _, id := range []string{"go", "argv-leak", "gh-poll", "secret-screen"} {
+		if !p.has(id) {
+			t.Errorf("no %s check in %v", id, keys(p))
+		}
+	}
+	if !reflect.DeepEqual(p.items("go"), []string{"src-go/internal/ccclaude/testdata/claude", "src-go/internal/x/run.bash", "src-go/internal/x/x.go"}) {
+		t.Errorf("go items: %v", p.items("go"))
+	}
+	if len(p.uncovered) != 0 {
+		t.Errorf("uncovered: %v", p.uncovered)
+	}
+	p = w.classify([]string{"src-go/vendor/m/dep.sh"})
+	if p.has("shellcheck") {
+		t.Errorf("a vendored script got shellcheck: %v", keys(p))
+	}
+	p = w.classify([]string{"src-go/internal/x/x.go"})
+	if p.has("shellcheck") || p.has("bash-syntax") || p.has("bash-limits") {
+		t.Errorf("a Go file got the shell checks: %v", keys(p))
 	}
 }
 
@@ -571,7 +609,7 @@ func TestASemgrepFileNothingReadsIsUncovered(t *testing.T) {
 	w.touch(".semgrep/unread.py", "# x")
 	for _, f := range []string{".semgrep/unread.yml", ".semgrep/unread.py"} {
 		p := w.classify([]string{f})
-		if !reflect.DeepEqual(p.uncovered, []string{f}) || len(p.skipped) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path"}) {
+		if !reflect.DeepEqual(p.uncovered, []string{f}) || len(p.skipped) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path", "nested-scratch"}) {
 			t.Errorf("%s: uncovered %v skipped %v checks %v", f, p.uncovered, p.skipped, keys(p))
 		}
 	}
@@ -732,7 +770,11 @@ func TestTheHelperTestsGateInputsRouteToTheChecksThatCoverThem(t *testing.T) {
 	}
 	for _, c := range cases {
 		w := newWorld(t)
-		w.touch(c.file, "#!/usr/bin/env bash\n")
+		body := "#!/usr/bin/env bash\n"
+		if strings.HasSuffix(c.file, ".go") {
+			body = "package x\n"
+		}
+		w.touch(c.file, body)
 		w.touch("tests/helpers/qa_environment/test_unittest_counts.py", "x = 1\n")
 		p := w.classify([]string{c.file})
 		for _, id := range c.want {
@@ -1333,7 +1375,7 @@ func TestAV2EditRunsTheKeepsOffV1Gate(t *testing.T) {
 		t.Errorf("a deleted v2 file: %v", keys(p))
 	}
 	for _, f := range []string{
-		"src-go/internal/teams/board/board.go", "playbooks/imports/play-agent-bus.yml",
+		"src-go/internal/teams/board/board.go", "playbooks/imports/play-agent-bus-v1-removal.yml",
 		"playbooks/imports/optional/common/play-agent-bus-element.yml",
 	} {
 		w := newWorld(t)
@@ -1481,6 +1523,30 @@ func TestTheExitCountGateRunsForTheFilesItGuards(t *testing.T) {
 	}
 }
 
+// The statvfs-block-size gate runs whole for a change to a Python file and for its own rule,
+// fixture (which it covers), wrapper and Go source; not for a document.
+func TestTheStatvfsSizeGateRunsForTheFilesItGuards(t *testing.T) {
+	w := newWorld(t)
+	for _, f := range []string{
+		"helpers/x/y.py", "CLAUDE/Plan/00001-x/probe.py", ".semgrep/statvfs-size.yml",
+		".semgrep/statvfs-size.py", "scripts/qa-statvfs-size.bash", "src-go/qa/cmd/qa-statvfs-size/main.go",
+	} {
+		w.touch(f, "#!/usr/bin/bash")
+		if p := w.classify([]string{f}); !p.has("statvfs-size") {
+			t.Errorf("%s does not run statvfs-size: %v", f, keys(p))
+		}
+	}
+	for _, f := range []string{".semgrep/statvfs-size.yml", ".semgrep/statvfs-size.py"} {
+		if p := w.classify([]string{f}); len(p.uncovered) != 0 {
+			t.Errorf("%s is the gate's own data and covered by it: uncovered %v", f, p.uncovered)
+		}
+	}
+	w.touch("docs/x.md", "# x")
+	if p := w.classify([]string{"docs/x.md"}); p.has("statvfs-size") {
+		t.Errorf("a document runs statvfs-size: %v", keys(p))
+	}
+}
+
 // The secret-on-normal-screen gate runs whole for a change to a file that can write a secret to
 // a terminal (a shell script or Python file anywhere, a play, task or vars file, a files/ tool or
 // template, a helper, the vault helper) and for its own rules, fixtures (which it covers), wrapper
@@ -1541,6 +1607,19 @@ func TestTheArgvLeakGateRunsForTheFilesItGuards(t *testing.T) {
 	}
 	if p := w.classify(nil, "playbooks/imports/gone.yml"); !p.has("argv-leak") {
 		t.Errorf("a deleted play must run the gate: %v", keys(p))
+	}
+}
+
+// Any existing changed file, even a doc or the gate's own Go, runs the nested-scratch gate, which
+// judges the tracked tree and not a file; a change of deletions only does not.
+func TestEveryExistingChangedFileRunsTheNestedScratchGateAndADeletionDoesNot(t *testing.T) {
+	w := newWorld(t)
+	w.touch("docs/ccy.md", "x")
+	if p := w.classify([]string{"docs/ccy.md"}); !p.has("nested-scratch") {
+		t.Fatalf("an existing file: checks %v", keys(p))
+	}
+	if p := w.classify(nil, "docs/gone.md"); p.has("nested-scratch") {
+		t.Fatalf("a deletion: checks %v", keys(p))
 	}
 }
 

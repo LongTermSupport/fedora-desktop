@@ -37,6 +37,12 @@
     # rest of this file already avoids this trap (lines below use
     # /home/{{ user_login }}/... directly); do the same here.
     claude_state_dir: "/home/{{ user_login }}/.claude"
+    # The bash session-token failover this repository's Go tool replaces (Plan 00280 Task 1.2): its
+    # user units, which another repository's play still installs and asserts, so they are retired
+    # only where `ccy_token_failover_retire_old: true` is declared (default off). The tool's
+    # script is ~/.local/bin/ccy-session-token-failover, no underscore; the Go tool's names all
+    # differ from these (_ccy-session-token-failover, ccy-token-failover.service and .timer).
+    ccy_token_failover_retired_units: "{{ ['ccy-session-token-failover.timer', 'ccy-session-token-failover.service'] if (ccy_token_failover_retire_old | default(false) | bool) else [] }}"
     # Claude Code's account and project state lives in this file, beside the
     # directory rather than inside it, so the find tasks over claude_state_dir
     # never reach it. Its backups under claude_state_dir copy its mode.
@@ -46,7 +52,7 @@
     # fed to ssh-add through a restore-only SSH_ASKPASS, the way `run.bash --headless` loads
     # the same key. Only where a restore runs unattended (server profile, restore opted in)
     # and a GitHub identity exists to hold a key; the desktop's owner logs in and types it.
-    # The path is also in ccy-sessions-restore.service.d/ssh-unlock.conf, which names it.
+    # The path is handed to `ccy-sessions boot-units enable`, which names it in the restore unit's drop-in.
     ccy_restore_ssh_passphrase_file: "/home/{{ user_login }}/.claude-tokens/ccy/restore-ssh-passphrase"
     ccy_restore_ssh_unlock: >-
       {{ provisioning_profile == 'server'
@@ -117,6 +123,69 @@
           ccy_agents_slice_memory_max_mb in host_vars to the MiB all ccy containers together
           may use (docs/ccy.md, "Container limits").
         quiet: true
+
+    # The failover timer's settings are checked before the play changes anything (Plan 00280 Task 1.2).
+    - name: Assert Retiring the Old ccy Token Failover Leaves the New One Declared
+      ansible.builtin.assert:
+        that:
+          - ccy_token_failover | default(false) | bool
+        fail_msg: >-
+          ccy_token_failover_retire_old: true without ccy_token_failover: true would remove the old
+          failover and start no other, so no session would be moved off a used-up token. Declare
+          ccy_token_failover too.
+        quiet: true
+      when: ccy_token_failover_retire_old | default(false) | bool
+
+    # The release's timer runs once a minute and ccy owns its text (v0.1.31 rewrites it at every
+    # restore), so a cadence declared here would be ignored without a word. It is refused.
+    - name: Assert the ccy Token Failover Interval Is No Longer Declared
+      ansible.builtin.assert:
+        that:
+          - ccy_token_failover_interval is not defined
+        fail_msg: >-
+          ccy_token_failover_interval is no longer used: ccy owns the failover timer's units and
+          runs it once a minute. Remove it from host_vars, whether or not ccy_token_failover is
+          set; ccy_token_failover: true still turns the timer on.
+        quiet: true
+
+    # The failover inputs are rendered here, before the play changes anything, so a bad input
+    # stops it first; the files are written in the failover section below (Plan 00280 Task 1.4).
+    - name: Assert the ccy Failover Inputs Are Declared Together
+      ansible.builtin.assert:
+        that:
+          - (ccy_failover_tokens is defined) == (ccy_failover_sessions is defined)
+        fail_msg: >-
+          Declare ccy_failover_tokens and ccy_failover_sessions together, or neither: the
+          failover's lists need both. See the example in localhost.yml.dist.
+        quiet: true
+
+    # The private names go to the helper on stdin, which travels in the module's arguments.
+    # Never argv, and never `environment:`: Ansible puts a module's environment on the
+    # /bin/sh line it runs, where `ps` shows it. no_log keeps the output (every name) out of
+    # -v, so the next task prints the helper's reason, which names only the item that is wrong.
+    - name: Render the ccy Failover Inputs From host_vars
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -m
+          - helpers.ccy_failover_inputs.cli
+          - --pool-dir
+          - "/home/{{ user_login }}/.claude-tokens/ccy/tokens"
+        chdir: "{{ root_dir }}"
+        stdin: "{{ {'tokens': ccy_failover_tokens, 'sessions': ccy_failover_sessions} | to_json }}"
+      register: ccy_failover_inputs_rendered
+      failed_when: false  # FAIL-FAST-OK: no_log hides the reason; rc is checked by the next task
+      changed_when: false
+      check_mode: false
+      no_log: true
+      when: ccy_failover_sessions is defined
+
+    - name: Fail With the ccy Failover Input Helper's Reason
+      ansible.builtin.fail:
+        msg: "The ccy failover inputs were refused: {{ ccy_failover_inputs_rendered.stderr | trim }}"
+      when:
+        - ccy_failover_sessions is defined
+        - ccy_failover_inputs_rendered.rc != 0
 
     - name: Check if Container Engine is Installed
       ansible.builtin.command: which {{ container_engine }}
@@ -680,6 +749,29 @@
           - wl-clipboard
         state: present
 
+    # A restored session starts with `tmux new-session -e` (tmux 3.2), so with an older tmux every
+    # restore after a reboot fails where nobody is looking: the host is refused here instead.
+    - name: Probe the tmux Version
+      ansible.builtin.command:
+        argv: [tmux, -V]
+      register: ccy_tmux_version
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: probe — the assert below fails with the message, also where tmux is missing or prints no number
+      check_mode: false
+
+    - name: Assert tmux Is 3.2 or Newer
+      ansible.builtin.assert:
+        that:
+          - ccy_tmux_version.rc == 0
+          - (ccy_tmux_version.stdout | regex_search('[0-9]+[.][0-9]+') | default('0', true)) is version('3.2', '>=')
+        fail_msg: >-
+          ccy needs tmux 3.2 or newer (a restored session starts with tmux new-session -e), and
+          this host reports "{{ ccy_tmux_version.stdout | default('', true) | trim }}" (exit
+          {{ ccy_tmux_version.rc }}). Install a newer tmux first.
+        quiet: true
+      # Under --check the package task above installs nothing, so a fresh host has no tmux yet.
+      when: not (ansible_check_mode and ccy_tmux_version.rc != 0)
+
     - name: Install fzf from its upstream release (the ccy pickers use it)
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-fzf.yml"
 
@@ -760,6 +852,20 @@
         - scripts
         - launchers
 
+    # The ssh alias a session's key is looked up by (the release's lib/ssh-alias.bash, from
+    # ccy v0.1.46): the launcher's `--ssh-alias` asks this command which key a Host alias in
+    # ssh's configuration names. Only programs call it, so it is installed under the name the
+    # lib calls (the pin's ccy_lib_commands).
+    - name: Install the ccy-ssh-alias Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
+      vars:
+        ccy_command_name: ccy-ssh-alias
+        ccy_command_dest: "/home/{{ user_login }}/.local/bin/_ccy-ssh-alias"
+        ccy_command_mode: "0755"
+      tags:
+        - scripts
+        - launchers
+
     # A command the libs call by another name (_ccy-* from v0.1.6) leaves its old copy under the
     # release name behind; its callers are the libs this same run deploys, so no forwarding shim
     # is kept (Plan 00286 decision Q4) and the old copy goes now. A session running under the old
@@ -775,15 +881,96 @@
         - scripts
         - launchers
 
+    # Keeps every declared ccy session on a token with usage left (Plan 00280 Task 1.2): the Go
+    # command in the release's cmd/ccy-session-token-failover, from release v0.1.7. Only the
+    # timer below runs it, so it is installed as _ccy-session-token-failover (Plan 00286,
+    # src-go/command-classes.tsv). The pin lists its asset per architecture like every command's.
+    - name: Install the ccy-session-token-failover Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
+      vars:
+        ccy_command_name: ccy-session-token-failover
+        ccy_command_dest: "/home/{{ user_login }}/.local/bin/_ccy-session-token-failover"
+        ccy_command_mode: "0755"
+      tags:
+        - scripts
+        - launchers
+
+    # Tells a team's coordinator when a session has sat on a dialog, a prompt or a limit screen
+    # (release v0.1.31, cmd/ccy-session-screen-watch). Only the detector unit that
+    # `ccy-sessions screen-watch enable` writes runs it, so it is installed as
+    # _ccy-session-screen-watch (Plan 00286, src-go/command-classes.tsv).
+    - name: Install the ccy-session-screen-watch Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
+      vars:
+        ccy_command_name: ccy-session-screen-watch
+        ccy_command_dest: "/home/{{ user_login }}/.local/bin/_ccy-session-screen-watch"
+        ccy_command_mode: "0755"
+      tags:
+        - scripts
+        - launchers
+
+    # The detector is enabled where `ccy_screen_watch: true` is declared in host_vars: hosts are
+    # configured only through this play, so the unit it needs is enabled here, never by hand. ccy
+    # owns the unit's text; `enable` writes it where it differs, reloads systemd only then, and
+    # starts the unit, so a second run reports no change. It refuses to write a unit whose command
+    # is missing, which the install above has just put in place.
+    #
+    # The default is OFF for now, and the commit that pins a teamchat with the `notice` verb flips
+    # it to on: ccy's `enable` refuses a host whose teamchat has no such verb (the detector's only
+    # way to tell a coordinator), and the pinned teamchat does not have it yet. Where the screen
+    # watch is wanted and the verb is missing, the play fails with the reason, never skips.
+    - name: Probe the teamchat Notice Verb
+      ansible.builtin.command:
+        argv: [teamchat, help, notice]
+      register: ccy_teamchat_notice
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: probe — the assert that follows fails with the reason
+      check_mode: false
+      when:
+        - ccy_screen_watch | default(false) | bool
+      tags:
+        - scripts
+        - launchers
+
+    - name: Assert the teamchat Has the Notice Verb the ccy Screen Watch Needs
+      ansible.builtin.assert:
+        that:
+          - ccy_teamchat_notice.rc == 0
+        fail_msg: >-
+          ccy_screen_watch: true needs a teamchat with the `notice` verb (the detector tells a
+          coordinator through `teamchat notice`), and `teamchat help notice` exited
+          {{ ccy_teamchat_notice.rc }} on this host. Use a teamchat release built from teamchat's
+          Plan 00019 (the notice verb), or remove ccy_screen_watch from host_vars until one is
+          pinned.
+        quiet: true
+      when:
+        - ccy_screen_watch | default(false) | bool
+      tags:
+        - scripts
+        - launchers
+
+    - name: Enable the ccy Session Screen Watch
+      ansible.builtin.command:
+        argv: ["/home/{{ user_login }}/.local/bin/ccy-sessions", screen-watch, enable]
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      register: ccy_screen_watch_enable
+      changed_when: "'units written' in ccy_screen_watch_enable.stdout"
+      when:
+        - ccy_screen_watch | default(false) | bool
+      tags:
+        - scripts
+        - launchers
+
     # =========================================================================
     # Restore ccy sessions after a reboot — OPT-IN (Plan 00135, issue #44)
     # =========================================================================
     # Every ccy and cc session writes a record while it runs (lib/session-registry.bash);
-    # `ccy-sessions restore` starts the recorded ones again at boot. The unit is always
-    # deployed, so `systemctl --user start ccy-sessions-restore` works on any host, but it
-    # is ENABLED only where `ccy_restore_sessions: true` is declared in host_vars — a
-    # laptop rebooted daily does not want four agents resuming at login, and the default
-    # must stay exactly today's behaviour.
+    # `ccy-sessions restore` starts the recorded ones again at boot. The units that do it (the
+    # restore, the set-going unit and the post-boot unit that finishes a restart-vm reboot) are
+    # the release's: `ccy-sessions boot-units enable` writes and enables them, further down,
+    # only where `ccy_restore_sessions: true` is declared in host_vars — a laptop rebooted
+    # daily does not want four agents resuming at login, and the default is no units at all.
     #
     # Linger is NOT enabled here: play-systemd-user-tweaks.yml owns it, and two owners of
     # one fact is how the second one to be edited wins silently. It is what makes
@@ -796,24 +983,6 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
-
-    - name: Deploy the ccy Session Restore Unit
-      ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.config/systemd/user/ccy-sessions-restore.service"
-        dest: "/home/{{ user_login }}/.config/systemd/user/ccy-sessions-restore.service"
-        owner: "{{ user_login }}"
-        group: "{{ user_login }}"
-        mode: "0644"
-
-    # Wanted by the restore unit, so it is deployed wherever that is, and runs only where the
-    # restore does. It carries the floor, which is why it is a template.
-    - name: Deploy the ccy Session Set-Going Unit
-      ansible.builtin.template:
-        src: "{{ root_dir }}/files/home/.config/systemd/user/ccy-sessions-set-going.service.j2"
-        dest: "/home/{{ user_login }}/.config/systemd/user/ccy-sessions-set-going.service"
-        owner: "{{ user_login }}"
-        group: "{{ user_login }}"
-        mode: "0644"
 
     # Read by the launcher (lib/container-limits.bash), which refuses to start a container
     # without it. A running container keeps the cgroup it started in: it moves into the slice
@@ -870,28 +1039,221 @@
           user's systemd manager. It would otherwise guess, and a guessed uid points
           at the wrong runtime directory without failing.
 
-    # Opted in: enable, then reload as its OWN task AFTER the enable, then read back.
-    # The module's `daemon_reload:` runs BEFORE it changes the enabled state, so it re-reads
-    # a directory that does not yet hold the wants-symlink the same task is about to
-    # create; `is-enabled` then says enabled (it reads the filesystem) while the live
-    # manager does not pull the unit in. play-host-health-login-report.yml measured that
-    # and this follows it: the read-back asks the live manager, not the disk.
-    - name: Enable the ccy Session Restore Unit
-      ansible.builtin.systemd:
-        name: ccy-sessions-restore.service
-        scope: user
-        enabled: true
+    # =========================================================================
+    # The session-token failover timer — OPT-IN (Plan 00280 Task 1.2)
+    # =========================================================================
+    # The command above moves a declared session off a token that is used up. It reads two
+    # inputs under ~/.local/state/ccy: the session token lists and the session declarations.
+    # Where `ccy_failover_tokens` and `ccy_failover_sessions` are in host_vars, this play is
+    # those files' one writer on the host; the tested helper helpers/ccy_failover_inputs
+    # renders both and refuses anything ccy's reader would refuse. The service is always
+    # deployed, the timer only where `ccy_token_failover: true` and
+    # `ccy_token_failover_interval` (a systemd time span, no default: the cadence is the
+    # estate's) are in host_vars. The inputs are written whether or not the timer runs:
+    # files nothing reads are harmless. Two failovers must not run
+    # together (they share one lock, and the second finds it held), so where
+    # `ccy_token_failover_retire_old: true` (default off, because another repository's play
+    # installs and asserts the old tool until the two change in step) the old tool's units
+    # (the play's ccy_token_failover_retired_units) are stopped, disabled and removed, its
+    # script goes, and each unit is read back from the live manager as not-found. The two
+    # inputs are rendered and checked at the top of the play, before it changes anything.
+    - name: Create the ccy State Directory for the Failover Inputs
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/state/ccy"
+        state: directory
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0700"
+      when: ccy_failover_sessions is defined
+
+    - name: Write the ccy Session Token Lists
+      ansible.builtin.copy:
+        content: "{{ (ccy_failover_inputs_rendered.stdout | from_json).lists }}"
+        dest: "/home/{{ user_login }}/.local/state/ccy/session-token-lists"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0600"
+      diff: false
+      when: ccy_failover_sessions is defined
+
+    - name: Write the ccy Session Declarations
+      ansible.builtin.copy:
+        content: "{{ (ccy_failover_inputs_rendered.stdout | from_json).declarations }}"
+        dest: "/home/{{ user_login }}/.local/state/ccy/session-declarations.json"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0600"
+      diff: false
+      when: ccy_failover_sessions is defined
+
+    - name: Probe the Old ccy Token Failover Units
+      ansible.builtin.command:
+        argv: [systemctl, --user, show, --property=LoadState, --value, "{{ item }}"]
       environment:
         XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
-      when: ccy_restore_sessions | default(false) | bool
+      loop: "{{ ccy_token_failover_retired_units | default([]) }}"
+      register: ccy_token_failover_old_load
+      changed_when: false
+      check_mode: false
 
-    # Not opted in: the unit stays deployed and the wants-symlink goes. `state: absent` is
-    # idempotent and cannot fail on a host that never enabled it, which `disable` would.
-    - name: Leave the ccy Session Restore Unit Disabled
+    # The timer first, so no new run starts; then a bounded wait for a run already going, which
+    # is never stopped mid-move (it would leave a session half moved); then the service.
+    - name: Stop and Disable the Old ccy Token Failover Timer
+      ansible.builtin.systemd:
+        name: "{{ item.item }}"
+        scope: user
+        state: stopped
+        enabled: false
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      loop: "{{ ccy_token_failover_old_load.results }}"
+      when:
+        - item.item is search('[.]timer$')
+        - item.stdout | trim != 'not-found'
+
+    - name: Wait for a Running Old ccy Token Failover Service to Finish
+      ansible.builtin.command:
+        argv: [systemctl, --user, show, --property=ActiveState, --value, ccy-session-token-failover.service]
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      register: ccy_token_failover_old_run
+      until: ccy_token_failover_old_run.stdout | trim not in ['active', 'activating', 'deactivating']
+      retries: 30
+      delay: 10
+      changed_when: false
+      check_mode: false
+      when: ccy_token_failover_retire_old | default(false) | bool
+
+    - name: Stop and Disable the Old ccy Token Failover Service
+      ansible.builtin.systemd:
+        name: "{{ item.item }}"
+        scope: user
+        state: stopped
+        enabled: false
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      loop: "{{ ccy_token_failover_old_load.results }}"
+      when:
+        - item.item is search('[.]service$')
+        - item.stdout | trim != 'not-found'
+
+    - name: Retire the Old ccy Token Failover Units
       ansible.builtin.file:
-        path: "/home/{{ user_login }}/.config/systemd/user/default.target.wants/ccy-sessions-restore.service"
+        path: "/home/{{ user_login }}/.config/systemd/user/{{ item }}"
         state: absent
-      when: not (ccy_restore_sessions | default(false) | bool)
+      loop: "{{ ccy_token_failover_retired_units | default([]) }}"
+
+    - name: Remove the Old ccy Token Failover Script
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/bin/ccy-session-token-failover"
+        state: absent
+      when: ccy_token_failover_retire_old | default(false) | bool
+
+    # Never two timers: the old tool's timer, left enabled or running where the old names are
+    # not retired, would run beside the new one over one lock and the loser would fail every cycle.
+    - name: Probe the Old ccy Token Failover Timer Before the New One Starts
+      ansible.builtin.command:
+        argv: [systemctl, --user, show, --property=UnitFileState, --property=ActiveState, ccy-session-token-failover.timer]
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      register: ccy_token_failover_old_timer
+      changed_when: false
+      check_mode: false
+      when: ccy_token_failover | default(false) | bool
+
+    - name: Assert No Old ccy Token Failover Timer Runs Beside the New One
+      ansible.builtin.assert:
+        that:
+          - "'UnitFileState=enabled' not in ccy_token_failover_old_timer.stdout"
+          - "'ActiveState=active' not in ccy_token_failover_old_timer.stdout"
+        fail_msg: >-
+          The old failover timer (ccy-session-token-failover.timer) is still enabled or running, so
+          the new one would run beside it over one lock. Declare ccy_token_failover_retire_old: true
+          to retire the old names in this run, or stop and disable the old timer first.
+        quiet: true
+      when: ccy_token_failover | default(false) | bool
+
+    # The reload is its own task, after every old unit is gone.
+    - name: Reload the User systemd Manager for the ccy Token Failover Units
+      ansible.builtin.systemd:
+        scope: user
+        daemon_reload: true
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+
+    # The opt-in marker (release v0.1.32): `ccy-sessions restore` enables the failover timer on a
+    # host with token lists only where this empty file exists, so a host that has not declared the
+    # failover keeps its timer off after every restore. The play writes it only where declared,
+    # before the enable below, and removes it before the disable. ccy reads it under
+    # $XDG_STATE_HOME/ccy when that is set to an absolute path, else under ~/.local/state/ccy;
+    # a login session that sets XDG_STATE_HOME elsewhere does not see this file, which leaves the
+    # timer off, the safe side.
+    - name: Ensure the ccy State Directory Exists Where the Failover Is Declared
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/state/ccy"
+        state: directory
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0700"
+      when: ccy_token_failover | default(false) | bool
+
+    - name: Write the ccy Failover Opt-In Marker Where the Failover Is Declared
+      ansible.builtin.copy:
+        content: ""
+        dest: "/home/{{ user_login }}/.local/state/ccy/failover-autostart"
+        force: false
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0644"
+      when: ccy_token_failover | default(false) | bool
+
+    - name: Remove the ccy Failover Opt-In Marker Where the Failover Is Not Declared
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/state/ccy/failover-autostart"
+        state: absent
+      when: not (ccy_token_failover | default(false) | bool)
+
+    # ccy owns both units' text (release v0.1.32, `ccy-sessions failover enable|disable`): enable
+    # writes them where they differ and starts the timer, and says "units written" only then;
+    # disable stops the timer and removes both, and says "DISABLED" only where it found any.
+    - name: Enable the ccy Token Failover Timer
+      ansible.builtin.command:
+        argv: ["/home/{{ user_login }}/.local/bin/ccy-sessions", failover, enable]
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      register: ccy_token_failover_enable
+      changed_when: "'units written' in ccy_token_failover_enable.stdout"
+      when: ccy_token_failover | default(false) | bool
+
+    - name: Disable the ccy Token Failover Timer Where It Is Not Declared
+      ansible.builtin.command:
+        argv: ["/home/{{ user_login }}/.local/bin/ccy-sessions", failover, disable]
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      register: ccy_token_failover_disable
+      changed_when: "'DISABLED' in ccy_token_failover_disable.stdout"
+      when: not (ccy_token_failover | default(false) | bool)
+
+    - name: Read Back the Old ccy Token Failover Units From the Live Manager
+      ansible.builtin.command:
+        argv: [systemctl, --user, show, --property=LoadState, --value, "{{ item }}"]
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      loop: "{{ ccy_token_failover_retired_units | default([]) }}"
+      register: ccy_token_failover_old_after
+      changed_when: false
+      check_mode: false
+
+    - name: Assert the Retired ccy Token Failover Units Are Not Found
+      ansible.builtin.assert:
+        that:
+          - item.stdout | trim == 'not-found'
+        fail_msg: >-
+          The retired unit {{ item.item }} is still loaded in the user manager ({{ item.stdout | trim }}),
+          so the old failover and the new could run together over one lock. Stop it and remove its
+          unit file, then run this play again; the live manager's answer must be not-found.
+        quiet: true
+      loop: "{{ ccy_token_failover_old_after.results }}"
 
     # Unattended unlock on a server (see ccy_restore_ssh_unlock in vars). The drop-in names
     # the passphrase file to the restore. The file is written first and removed last, so a
@@ -944,29 +1306,35 @@
               restored after a reboot could not unlock their SSH key, so the restore unlock
               is not set up. Fix the cause above and run the play again.
 
-    - name: Ensure The Restore Unit's Drop-In Directory Exists
-      ansible.builtin.file:
-        path: "/home/{{ user_login }}/.config/systemd/user/ccy-sessions-restore.service.d"
-        state: directory
-        owner: "{{ user_login }}"
-        group: "{{ user_login }}"
-        mode: "0755"
-      when: ccy_restore_ssh_unlock | bool
+    # The release's verb writes the restore, set-going and post-boot units and the restore's
+    # passphrase drop-in, enables the restore and the post-boot unit for the next boot, and
+    # starts nothing, so an install never restarts a running session. Linger stays with
+    # play-systemd-user-tweaks.yml. A flag left out removes what it wrote: no passphrase path
+    # off the unlock, no floor without a host_vars value. The file above is written first, so a
+    # run that fails before this leaves no drop-in naming a file that is not there. The
+    # contents of the file are never read by the verb.
+    - name: Install The ccy Boot Units
+      ansible.builtin.command:
+        argv: >-
+          {{ ['/home/' ~ user_login ~ '/.local/bin/ccy-sessions', 'boot-units', 'enable']
+             + (['--ssh-passphrase-file', ccy_restore_ssh_passphrase_file] if ccy_restore_ssh_unlock | bool else [])
+             + (['--compact-floor-tokens', ccy_restore_compact_floor_tokens | string] if ccy_restore_compact_floor_tokens is defined else []) }}
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      register: ccy_boot_units_enable
+      changed_when: "'units written' in ccy_boot_units_enable.stdout"
+      when: ccy_restore_sessions | default(false) | bool
 
-    - name: Deploy The Restore Unit's SSH Unlock Drop-In
-      ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.config/systemd/user/ccy-sessions-restore.service.d/ssh-unlock.conf"
-        dest: "/home/{{ user_login }}/.config/systemd/user/ccy-sessions-restore.service.d/ssh-unlock.conf"
-        owner: "{{ user_login }}"
-        group: "{{ user_login }}"
-        mode: "0644"
-      when: ccy_restore_ssh_unlock | bool
-
-    - name: Remove The Restore Unit's SSH Unlock Drop-In Where It Does Not Apply
-      ansible.builtin.file:
-        path: "/home/{{ user_login }}/.config/systemd/user/ccy-sessions-restore.service.d/ssh-unlock.conf"
-        state: absent
-      when: not (ccy_restore_ssh_unlock | bool)
+    # Not opted in: the verb disables without stopping and removes the units and the drop-in,
+    # and says "nothing to remove" on a host that never had them.
+    - name: Remove The ccy Boot Units Where The Restore Is Not Opted In
+      ansible.builtin.command:
+        argv: ["/home/{{ user_login }}/.local/bin/ccy-sessions", boot-units, disable]
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      register: ccy_boot_units_disable
+      changed_when: "'DISABLED' in ccy_boot_units_disable.stdout"
+      when: not (ccy_restore_sessions | default(false) | bool)
 
     - name: Remove The Session Restore SSH Key Passphrase Where It Does Not Apply
       ansible.builtin.file:
@@ -1082,6 +1450,13 @@
           ccy-sessions-restore.service will run at boot is unknown. This usually means no
           user manager is reachable for {{ user_login }} — play-systemd-user-tweaks.yml
           (part of playbook-main.yml) starts it.
+          {% elif (('ccy-sessions-post-boot.service' in ccy_restore_readback.stdout)
+                   != (ccy_restore_sessions | default(false) | bool))
+                  and (('ccy-sessions-restore.service' in ccy_restore_readback.stdout)
+                       == (ccy_restore_sessions | default(false) | bool)) %}
+          ccy-sessions-post-boot.service does not follow the restore's opt-in in the running
+          user manager (it is pulled in at boot only where ccy_restore_sessions is true), so a
+          machine restart would not be finished after the boot, or would run where it should not.
           {% elif (ccy_restore_sessions | default(false) | bool)
                   and 'ccy-sessions-restore.service' in ccy_restore_readback.stdout %}
           ccy-sessions-restore.service runs at boot, but the running user manager does not
@@ -1105,6 +1480,8 @@
       when: >-
         ccy_restore_readback.rc != 0
         or (('ccy-sessions-restore.service' in ccy_restore_readback.stdout)
+            != (ccy_restore_sessions | default(false) | bool))
+        or (('ccy-sessions-post-boot.service' in ccy_restore_readback.stdout)
             != (ccy_restore_sessions | default(false) | bool))
         or ((ccy_restore_sessions | default(false) | bool)
             and (ccy_set_going_readback.rc != 0
@@ -1188,6 +1565,65 @@
     # =========================================================================
     # Retired claude-browser artifact cleanup — remove all remnants of the retired claude-browser system
     # =========================================================================
+
+    # Plan 00289: the pinned ccy release no longer binds ~/.cache/ccy/<project>/go into its
+    # containers, so those Go caches (and the go.lock beside each) only grow. Removed once here;
+    # nothing else under ~/.cache/ccy is touched. A link in their place is refused, never followed.
+    - name: Find the Retired ccy Go Caches
+      ansible.builtin.find:
+        paths: "/home/{{ user_login }}/.cache/ccy"
+        patterns: ["go", "go.lock"]
+        file_type: any
+        recurse: true
+        depth: 2
+        follow: false
+      register: ccy_go_cache_candidates
+      tags:
+        - cleanup
+
+    # Only <project>/go and <project>/go.lock, one level under ~/.cache/ccy.
+    - name: Keep Only Each Project's go and go.lock
+      ansible.builtin.set_fact:
+        ccy_retired_go_caches: >-
+          {{ ccy_go_cache_candidates.files
+             | selectattr('path', 'match', '^/home/' ~ user_login ~ '/\.cache/ccy/[^/]+/go(\.lock)?$')
+             | list }}
+      tags:
+        - cleanup
+
+    - name: Assert No Retired ccy Go Cache Is a Link
+      ansible.builtin.assert:
+        that: ccy_retired_go_caches | selectattr('islnk') | list | length == 0
+        fail_msg: >-
+          A link stands where a retired ccy Go cache was:
+          {{ ccy_retired_go_caches | selectattr('islnk') | map(attribute='path') | join(', ') }}.
+          Nothing was removed; look at where it points and remove it by hand if it is yours.
+      tags:
+        - cleanup
+
+    # Go's module cache is read-only, so each tree is made writable before it is removed.
+    - name: Make the Retired ccy Go Caches Writable
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        recurse: true
+        mode: u+w
+        follow: false
+      loop: "{{ ccy_retired_go_caches | selectattr('isdir') | list }}"
+      loop_control:
+        label: "{{ item.path }}"
+      tags:
+        - cleanup
+
+    - name: Remove the Retired ccy Go Caches
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ ccy_retired_go_caches }}"
+      loop_control:
+        label: "{{ item.path }}"
+      tags:
+        - cleanup
 
     - name: Probe for claude-browser:latest Container Image
       ansible.builtin.command: "{{ container_engine }} images -q claude-browser:latest"

@@ -137,13 +137,16 @@ The host's tool inventory is owned by Ansible. A missing tool is an IaC gap, not
 
 ### QA Mandatory Before Commits
 
-While iterating, run `./scripts/qa-changed.bash` before each commit (only the checks the diff needs, ESLint for extension JavaScript included); it also covers the two checks CI cannot run (the hooks-daemon handler tests and `qa-deployed-drift`). **GitHub CI is the gate for a protected branch** (F44, F43): the pre-push hook lets one move only to a commit CI passed on a push. **QA proves the changes safe, nothing more:** on a `ci/<topic>` branch CI runs `qa-changed.bash` in diff mode against the tip of the protected line the branch is built on; that pass lets the same commit move the protected branch, whose push CI judges again in diff mode against the head before the push (a red one is fixed forward). The full `qa-all.bash` runs only on the release flow (a release branch, its pull request, a release tag), a manual run, or a change to what judges everything (the full-run triggers of `.github/actions-qa-ci.yml`, decided by actions-qa-ci's scope gate); a documentation-only pull request skips the QA parts. The one required QA check is the job named `QA`, in every scope. No local `qa-all.bash` is required before a push:
+While iterating, run `./scripts/qa-changed.bash` before each commit (only the checks the diff needs, ESLint for extension JavaScript included); it also covers the two checks CI cannot run (the hooks-daemon handler tests and `qa-deployed-drift`). **GitHub CI is the gate for a protected branch** (F44, F43): the pre-push hook lets one move only to a commit CI passed on a push. **QA proves the changes safe, nothing more:** on a `ci/<topic>` branch CI runs `qa-changed.bash` in diff mode against the tip of the protected line the branch is built on; that pass lets the same merge commit move the protected branch, whose push CI judges again in diff mode against the head before the push (a red one is fixed forward). The full `qa-all.bash` runs only on the release flow (a release branch, its pull request, a release tag), a manual run, or a change to what judges everything (the full-run triggers of `.github/actions-qa-ci.yml`, decided by actions-qa-ci's scope gate); a documentation-only pull request skips the QA parts. The one required QA check is the job named `QA`, in every scope. No local `qa-all.bash` is required before a push:
 
-1. `git push origin HEAD:refs/heads/ci/<topic>` — CI runs diff-mode `qa-changed.bash`
-2. `gh run watch --interval 60` (or `gh run list --workflow qa.yml`); never poll GitHub more
+**A protected branch lands work only as a signed merge commit** (Owner: "No squashing rebasing or force pushign. merge commits"; "we need to BAN linear history"). Never a fast-forward of the line to a topic commit, a rebase merge, a squash, a cherry-pick landing or a force push. The merge commit is made on a `ci/` branch, so CI tests the merge commit itself:
+
+1. `git fetch origin`, then `git push origin origin/F44:refs/heads/ci/<topic>` — a new `ci/` branch must start at the line's tip (rule ci-branch-not-at-line-tip)
+2. `git switch --detach origin/F44 && git merge --no-ff -S <topic>`, then `git push origin HEAD:refs/heads/ci/<topic>` — the signed merge commit's first parent is the line's tip; this push makes CI run diff-mode `qa-changed.bash` on it
+3. `gh run watch --interval 60` (or `gh run list --workflow qa.yml`); never poll GitHub more
    often than once a minute (rule [github-poll-too-often](CLAUDE/QA.md#github-poll-too-often))
-3. `git push origin <sha>:F44` — the same commit, once CI is green; CI then judges F44's push in diff mode
-4. `git push origin --delete ci/<topic>`
+4. `git push origin <merge-sha>:F44` — that merge commit, once CI is green; F44 moves to it, and CI then judges F44's push in diff mode. If F44 moved meanwhile, make a new merge commit on its new tip and start again at step 1 with a new `ci/` branch
+5. `git push origin --delete ci/<topic>`
 
 **`qa-all.bash` is mechanical and passes green on work that is structurally wrong.** Run the **`qa-reviewer` agent** as the required final step of every plan, and to review any PR or branch diff — it catches misplaced work in the IaC graph, a new playbook that should have been an edit, jargon naming, missing version bumps, plan/docs drift, and verification that does not exercise the code path it vouches for.
 
@@ -190,6 +193,23 @@ to print for a human are the exception — their text IS the payload.
 New playbooks needing a container engine must use the `container_engine` variable (default `podman`), not hardcode an engine.
 
 **Full role split, coexistence, and FAQ:** [CLAUDE/ContainerEngines.md](CLAUDE/ContainerEngines.md)
+
+### Moved Code Is Deleted, Not Frozen — Tools Are Tracked By Version — HARD RULE
+
+Owner: `we totally stoip the whole "frozen code" paradigm once we get it cleaned up, we pragmatically track versions etc - as top level strategies`
+
+- **Moved code is deleted.** Once code lives in its own repository (ccy, teamchat, the kit), the
+  copy here goes in the commit that stops using it. A freeze is at most a short handover
+  while the last reader is moved. Never a state a tree rests in: no frozen tree, no "kept until
+  later", no gate exemption for one.
+- **Versions are tracked.** A moved tool is installed from its release at a version this
+  repository names (today the sha256-pinned `ccy-release.pin`), never from a copy of its source.
+  Whether to track a range instead of one pinned version is still an open question for the owner.
+- The gate that holds a moved tree out (`src-go/extracted-trees.tsv`, `qa-extracted-trees`) is
+  scaffolding for the handover. It is removed when the last frozen tree is gone (Plan 00270's
+  final task).
+
+**Full text, what is still frozen and why:** [src-go/CLAUDE.md](src-go/CLAUDE.md#moved-code-is-deleted-not-frozen)
 
 ---
 
@@ -357,13 +377,13 @@ R-WRITE-OUTSIDE-PROJECT-ROOT: a write whose target is outside the repository roo
 <enforced-handlers>
 Every other enforcing handler. key: what it blocks [its rule IDs]. A block message gives the rule's fix.
 absolute_path: `Read`/`Write`/`Edit` file_path requires absolute path [R-ABSOLUTE-PATH-REQUIRED]
-ancestry_preserving_merge: `git merge --squash` [R-GIT-MERGE-SQUASH R-GH-PR-MERGE-SQUASH R-GH-PR-MERGE-REBASE]
+ancestry_preserving_merge: `git merge --squash` [R-GIT-MERGE-SQUASH R-GH-PR-MERGE-SQUASH R-GH-PR-MERGE-REBASE R-GIT-REBASE-SQUASH R-GIT-COMMIT-SQUASH R-GIT-RESET-SQUASH R-GIT-MERGE-FF-DEFAULT R-GIT-PUSH-NON-MERGE-DEFAULT R-GIT-REAPPLY-DEFAULT R-GIT-PUSH-RELANDED-TOPIC R-FORGE-LINEAR-SETTING R-GH-API-DEFAULT-REF-WRITE]
 artifact_publish_blocker: publishing an artefact via the `Artifact` tool [R-ARTIFACT-PUBLISH]
 ask_user_question_blocker: AskUserQuestion without `ASKING BECAUSE:` prefix [R-ASK-USER-QUESTION-UNJUSTIFIED]
 auto_approve_reads: a permission request for a tool that is not Read, Glob or Grep [R-PERMISSION-REQUEST-NON-READ-TOOL]
 auto_continue_stop: Stopping while the last QA tool run's own output indicated failure [R-STOP-QA-FAILURE R-STOP-TAUTOLOGICAL-QUESTION R-STOP-AFTER-TOOL-ERROR R-STOP-CONFIRMATION-QUESTION R-STOP-NO-REASON R-STOP-GOAL-LEDGER R-STOP-STAND-IN-MISSING]
 bash_safe_mode: a sequenced Bash invocation with no `set` safety prelude [R-BASH-SAFE-MODE-PRELUDE-MISSING]
-branch_creation_guard: creating a branch while the open work branches are past `branches.wip.cap` plus `wip.creation_grace` (at the cap itself it only warns) [R-BRANCH-WIP-CAP R-BRANCH-DORMANT R-BRANCH-PARKED-POOL R-BRANCH-MERGED-POOL]
+branch_creation_guard: creating a branch while the open work branches are past `branches.wip.cap` plus `wip.creation_grace` (it only warns below that point, so with a grace of 0 it denies at the cap) [R-BRANCH-WIP-CAP R-BRANCH-DORMANT R-BRANCH-PARKED-POOL R-BRANCH-MERGED-POOL R-BRANCH-SINGLE-BRANCH-MODE]
 branch_reject_dispatch_gate: a branch-reject reviewer dispatch the gate cannot admit [R-BRANCH-REJECT-DISPATCH]
 branch_stop_guard: a stop that leaves a dirty worktree, unpushed commits or a merged branch behind [R-BRANCH-STOP-GUARD]
 branch_subagent_stop_guard: a stop that leaves a dirty worktree, unpushed commits or a merged branch behind [R-BRANCH-SUBAGENT-STOP-GUARD]
@@ -375,7 +395,8 @@ cron_subagent_stop_enforcer: a SubagentStop while a declared `persistent_crons` 
 curl_pipe_shell: `curl|wget ... | bash|sh|...` [R-CURL-PIPE-SHELL]
 daemon_location_guard: `cd`/`pushd` into `.claude/hooks-daemon/` [R-DAEMON-DIR-CD]
 dangerous_permissions: `chmod 777`/`chmod a+w`/`chmod o+w` [R-CHMOD-WORLD-WRITABLE]
-destructive_git: `git reset --hard` / `git reset --merge` [R-GIT-RESET-HARD R-GIT-CLEAN-FORCE R-GIT-CHECKOUT-DISCARD R-GIT-RESTORE R-GIT-STASH-DROP R-GIT-STASH-CLEAR R-GIT-PUSH-FORCE R-GIT-BRANCH-FORCE-DELETE R-GIT-COMMIT-AMEND R-GIT-CHECKOUT-FORCE R-GIT-SWITCH-FORCE R-GIT-REFLOG-EXPIRE R-GIT-GC-PRUNE-NOW R-GIT-FILTER-HISTORY R-GIT-PUSH-DELETE-REMOTE R-GIT-WORKTREE-REMOVE-FORCE R-GIT-WORKTREE-PRUNE-OTHER-SIDE R-GIT-EVACUATE-THEN-DESTROY R-GIT-DESTRUCTIVE-UNREADABLE]
+destructive_git: `git reset --hard` / `git reset --merge` [R-GIT-RESET-HARD R-GIT-CLEAN-FORCE R-GIT-CHECKOUT-DISCARD R-GIT-RESTORE R-GIT-STASH-DROP R-GIT-STASH-CLEAR R-GIT-PUSH-FORCE R-GIT-BRANCH-FORCE-DELETE R-GIT-COMMIT-AMEND R-GIT-CHECKOUT-FORCE R-GIT-SWITCH-FORCE R-GIT-REFLOG-EXPIRE R-GIT-GC-PRUNE-NOW R-GIT-FILTER-HISTORY R-GIT-PUSH-DELETE-REMOTE R-GIT-WORKTREE-REMOVE-FORCE R-GIT-WORKTREE-PRUNE-OTHER-SIDE R-GIT-EVACUATE-THEN-DESTROY R-GIT-META-WORKTREE-RAW R-GIT-REF-REWRITE R-GIT-DESTRUCTIVE-UNREADABLE]
+detached_head_commit_guard: a commit-producing git command (commit, merge, cherry-pick, revert, am, pull, rebase, update-ref HEAD, commit-tree feeding a ref) while the worktree's HEAD is detached; --dry-run and --help write no commit and are allowed [R-GIT-COMMIT-DETACHED-HEAD]
 dispatch_declaration: a `Task` dispatch prompt that declares no plan folder and no non-plan destination (strict mode) [R-DISPATCH-DECLARATION-MISSING]
 docs_qa_commit_gate: a git commit violates a block-level docs QA staged-tree check [R-DOCS-QA-COMMIT]
 docs_qa_edit: a documentation Write/Edit violates a block-level docs QA check [R-DOCS-QA-EDIT]

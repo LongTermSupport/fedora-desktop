@@ -10,9 +10,13 @@ Newest first, continuing from [../README.md](../README.md#completed-plans).
 ## Completed Plans
 
 <!-- This heading is load-bearing, not decoration: the plan-QA row/folder bijection check
-     classifies a row by the section it sits under, and without it all sixteen rows below
-     were read as an unrecognised section while their folders were plainly completed —
-     sixteen advisories saying so. -->
+     classifies a row by the section it sits under, and without it every row below
+     was read as an unrecognised section while its folder was plainly completed —
+     one advisory per row saying so. -->
+
+- [00124-chrome-install-gpg-failure-on-upgraded-host](00124-chrome-install-gpg-failure-on-upgraded-host/) - The key was never missing: rpm 6 names `gpg-pubkey` packages by full fingerprint where the helper assumed a short id, so the lookup matched nothing and reported an absent key that was verifying packages throughout. ACCEPTED on the host, 23 assertions.
+
+- [00075-fail-signal-discard-sweep-and-gate](00075-fail-signal-discard-sweep-and-gate/) - Sweeps repo-owned bash, Python and playbooks for one defect class — a command's failure silently converted into data and then trusted — and builds a gate that fails the build rather than advising. Closed after re-checking its last task: both hooks-daemon defects it meant to report upstream had since been fixed there.
 
 - [00122-lxc-freeze-thaw-shared-with-podfreeze](00122-lxc-freeze-thaw-shared-with-podfreeze/) - `podfreeze` groups, previews and toggles Podman containers; LXC is a first-class engine here with no equivalent. Adds a sibling `lxcfreeze` — rootful, so a separate tool rather than a flag — on a shared library both tools source. ACCEPTED on the host: 12 of 12 checks, 33 assertions, 0 failed. `podfreeze`'s fzf picker remains the one path no gate exercises.
 

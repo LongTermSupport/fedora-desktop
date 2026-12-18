@@ -68,7 +68,11 @@ func New(r execx.Runner, t *term.Term) *Sudo {
 }
 
 func openDevTTY() (io.ReadCloser, error) {
-	f, err := os.Open("/dev/tty")
+	return ttyFrom(os.Open("/dev/tty"))
+}
+
+// ttyFrom is the result of opening /dev/tty: the terminal to ask on, or the failure to open it.
+func ttyFrom(f *os.File, err error) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open /dev/tty: %w", err)
 	}

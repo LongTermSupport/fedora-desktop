@@ -89,7 +89,7 @@ func TestCtrlCAtAPrompt(t *testing.T) {
 	w := newWorld(t)
 	w.ttyIn = newBlockingTTY(t, w.interrupt)
 	wantCode(t, w.run(), term.ExitCancelled)
-	w.wantErr("Choose [1-10, r, q]: ", "\nCancelled.\n")
+	w.wantErr("Choose [1-11, r, q]: ", "\nCancelled.\n")
 	w.wantNoErr("No more input", "Bye.")
 
 	w = newWorld(t)

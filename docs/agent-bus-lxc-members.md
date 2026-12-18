@@ -1,5 +1,11 @@
 # Agent team bus: LXC containers made by another repository
 
+> **Agent-bus (v1) is deactivated.** `ccy-teams lxc-add` and `ccy-teams apply` are refused (exit
+> 78\) for a v1 team, and nothing here starts or joins one. The v1 play that applied the steps
+> below has been removed from this repository (Plan 00270's deletion work, [Plan
+> 00282](../CLAUDE/Plan/00282-v1-agent-bus-removal/PLAN.md)). This page describes the dormant v1
+> behaviour; a teamchat (v2) team is made with `ccy-teams create`.
+
 This page is for a repository that creates and fills LXC containers (its own Ansible, its
 own launcher) and wants the Claude Code agent inside a container to be a member of an
 [agent team](agent-bus.md) hosted on a fedora-desktop host. It says what the provisioner
@@ -20,7 +26,7 @@ desktop's tooling:
 | Keeps the member's handle fixed, and parks it when the member leaves.                                                                                        | Starts the agent's sessions with the bus switched on ([Starting sessions](#starting-sessions)).                               |
 
 The desktop's side is `agent_bus_lxc_members` in the desktop's `localhost.yml`, applied by
-`play-agent-bus.yml` (`helpers/agent_bus_lxc/members.py`). It never creates a container or a
+the v1 play, now removed (`helpers/agent_bus_lxc/members.py`). It never creates a container or a
 user and never supplies a token for gh; it installs gh where it is missing, and the login is the
 owner's (below). A running container that is missing
 something stops the play with a message naming it; nothing is changed in any container until
@@ -167,17 +173,11 @@ Notes on the table:
    Leave it out for a member someone starts by hand; turning it off, or the user leaving its
    last team, stops and removes the unit.
 
-3. **Run the play**, or let `ccy-teams apply <team>` run it for that team:
-
-   ```bash
-   ./playbooks/imports/play-agent-bus.yml
-   ```
-
-   (From the desktop's own checkout; a container that works in that checkout hands it to the
-   host through `CLAUDE/Plan/meta-deploy.bash`.) The play installs the kit in the container,
-   joins the member, writes `~/.config/pingbus/env` with `PINGBUS_TEAMS=<team>` and
-   `HOOKS_DAEMON_HOSTNAME=<role>`, and runs `pingbus config check` as the agent user. A run
-   with nothing new reports no change.
+3. **Run the play** (the v1 play, now removed from this repository; `ccy-teams apply <team>`
+   is refused for a v1 team). The play installed the kit in the container,
+   joined the member, wrote `~/.config/pingbus/env` with `PINGBUS_TEAMS=<team>` and
+   `HOOKS_DAEMON_HOSTNAME=<role>`, and ran `pingbus config check` as the agent user. A run
+   with nothing new reported no change.
 
 **The handle** is `<repo>.<seat>+<host>.lxc`, derived from the repository as ccy derives a
 podman seat's ([agent-bus.md](agent-bus.md)), reading the checkout in the container:

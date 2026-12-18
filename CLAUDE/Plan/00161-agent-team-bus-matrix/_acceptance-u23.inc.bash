@@ -79,7 +79,7 @@ u23_agent_env() {
     if [[ -n "${U23_PINGBUS_DIR}" ]]; then
         return 0
     fi
-    U23_PINGBUS_DIR="$("${U20_NAMES_CHECK[@]}" product-value helpers/pingbus/config.py DEFAULT_HOME_DIR)" || return 1
+    U23_PINGBUS_DIR="$("${NAMES_CHECK[@]}" product-value helpers/pingbus/config.py DEFAULT_HOME_DIR)" || return 1
     U23_AGENT_ENV="if [ -f \"\$HOME/${U23_PINGBUS_DIR}/env\" ]; then set -a; . \"\$HOME/${U23_PINGBUS_DIR}/env\"; set +a; fi; exec \"\$@\""
 }
 

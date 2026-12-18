@@ -32,7 +32,7 @@ func TestMenuShowsHeaderAndQuits(t *testing.T) {
 	w.answer([]string{"journalctl", "--disk-usage"}, "Journals take up 8M.\n", 0)
 	w.typed("q")
 	wantCode(t, w.run(), term.ExitOK)
-	w.wantErr("reclaim\n", "box · v2.0.5", "  /  100G\n", "  Journals take up 8M.\n",
+	w.wantErr("reclaim\n", "box · v2.1.0", "  /  100G\n", "  Journals take up 8M.\n",
 		"Analyse\n", "   1) Biggest directories        ncdu\n", "   2) Biggest files\n",
 		"Reclaim  (destructive — each confirms first)\n",
 		"   3) dnf autoremove + clean all (sudo)\n",
@@ -40,8 +40,8 @@ func TestMenuShowsHeaderAndQuits(t *testing.T) {
 		"   5) Vacuum systemd journal     (sudo)\n",
 		"   6) Prune containers           podman\n",
 		"   7) Flatpak unused runtimes    (flatpak absent)\n",
-		"   8) Clear ~/.cache\n", "   9) Empty trash\n", "  10) Safe sweep (run 3,5,6,7,9)\n",
-		"Other\n", "   r) Refresh report     q) Quit\n", "Choose [1-10, r, q]: ", "Bye.")
+		"   8) Clear ~/.cache\n", "   9) Empty trash\n", "  10) Safe sweep (run 3,5,6,7,9)\n", "  11) Rust build trees\n",
+		"Other\n", "   r) Refresh report     q) Quit\n", "Choose [1-11, r, q]: ", "Bye.")
 	if w.stdout.Len() != 0 {
 		t.Errorf("the menu wrote to stdout: %q", w.stdout.String())
 	}
@@ -79,7 +79,7 @@ func TestMenuEOFAndEmpty(t *testing.T) {
 	w = newWorld(t)
 	w.typed("", "", "", "x", "", "q")
 	wantCode(t, w.run(), term.ExitOK)
-	if n := strings.Count(w.stderr.String(), "Choose [1-10, r, q]: "); n != 6 {
+	if n := strings.Count(w.stderr.String(), "Choose [1-11, r, q]: "); n != 6 {
 		t.Errorf("asked %d times", n)
 	}
 	w.wantErr("Bye.")
@@ -88,9 +88,9 @@ func TestMenuEOFAndEmpty(t *testing.T) {
 // E12: three invalid choices in a row end the run; a valid one resets the count.
 func TestMenuInvalidChoices(t *testing.T) {
 	w := newWorld(t)
-	w.typed("x", "11", "0")
+	w.typed("x", "12", "0")
 	wantCode(t, w.run(), term.ExitFailure)
-	w.wantErr("  Not a valid choice: 'x'. Pick 1-10, r, or q.", "  Not a valid choice: '11'.",
+	w.wantErr("  Not a valid choice: 'x'. Pick 1-11, r, or q.", "  Not a valid choice: '12'.",
 		"Too many invalid choices — exiting.")
 
 	w = newWorld(t)
@@ -116,6 +116,7 @@ func TestActionHeadings(t *testing.T) {
 		"1": "Biggest directories", "2": "Biggest files", "3": "dnf autoremove + clean all",
 		"4": "Remove old kernels", "5": "Vacuum systemd journal", "6": "Prune containers",
 		"7": "Flatpak unused runtimes", "8": "Clear ~/.cache", "9": "Empty trash", "10": "Safe sweep",
+		"11": "Rust build trees",
 	}
 	for choice, name := range names {
 		w := newWorld(t)

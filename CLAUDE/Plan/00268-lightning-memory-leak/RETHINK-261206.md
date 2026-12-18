@@ -137,7 +137,7 @@ upstream `main`; I did not build or run them:
 - an Xvfb tier in `lts-ci-build.sh`;
 - for tier 5, a headless sign-in.
 
-**Who builds it:** lightning.6, the Lightning repo's seat. The fixture, test and CI live in
+**Who builds it:** the Lightning repo's seat. The fixture, test and CI live in
 lightning-lts (fork `lts`, with the CI pieces in the carry list), and the test goes upstream with
 any fix, as the upstream maintainer's own #111 test did.
 
@@ -146,7 +146,7 @@ any fix, as the upstream maintainer's own #111 test did.
 - Retire Tasks 2.2/2.3: the VM lab, the sign-in, and `repro-*.bash`.
 - Keep the armed tripwire as the passive field signal. It runs in the owner's normal use and
   needs no human step.
-- Give lightning.6 the 25 Nov and 4 Dec event shapes (from the Task 1.3 probe) as fixture input.
+- Give the Lightning repo's seat the 25 Nov and 4 Dec event shapes (from the Task 1.3 probe) as fixture input.
 
 ## 4. Recommendation
 
@@ -159,7 +159,7 @@ Steps:
 1. Rewrite plan 268's Phase 2:
    - Drop Tasks 2.2/2.3 and their guest.
    - Fold in #111, `4189a7b3`, issue 541 and the 13:54Z crash.
-   - Hand lightning.6 one task: a headless MockBackend "thread runaway" stress test in
+   - Hand the Lightning repo's seat one task: a headless MockBackend "thread runaway" stress test in
      lightning-lts. It needs an in-flight GUI-stall watchdog and an anon-memory bound, runs
      offscreen and under Xvfb in the existing Fedora 44 CI, must go red before `4189a7b3`, and
      is fed teamchat-shaped threads and the recorded 25 Nov and 4 Dec event shapes.

@@ -135,6 +135,44 @@ func TestDeletingAFrozenTreePasses(t *testing.T) {
 	}
 }
 
+// Q118 against real git output: a change that only removes lines from a frozen file passes and
+// is counted as a removal under a frozen tree; a mode-only change (numstat 0 0) and an added line
+// still fail.
+func TestARemovalOnlyChangePassesAndAModeOrLineChangeFails(t *testing.T) {
+	const frozen = header + "src-go/internal/clock\tgithub.com/example/kit\n"
+	root := t.TempDir()
+	write(t, root, extractedtrees.TablePath, frozen)
+	write(t, root, "src-go/internal/clock/clock.go", "package clock\n\n// keep\n// drop\n")
+	write(t, root, "src-go/internal/clock/mode.go", "package clock\n")
+	write(t, root, "docs/notes.md", "# notes\n- drop\n")
+	git(t, root, "init", "-q")
+	git(t, root, "add", "-A")
+	git(t, root, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "base")
+	base := strings.TrimSpace(git(t, root, "rev-parse", "HEAD"))
+
+	write(t, root, "src-go/internal/clock/clock.go", "package clock\n\n// keep\n")
+	write(t, root, "docs/notes.md", "# notes\n")
+	code, out, errText := runIn(t, root, "--base", base)
+	if code != extractedtrees.ExitOK || !strings.Contains(out, "1 only remove lines under a frozen tree") {
+		t.Fatalf("removal: exit %d, stdout %s, stderr %s", code, out, errText)
+	}
+
+	if err := os.Chmod(filepath.Join(root, "src-go/internal/clock/mode.go"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errText := runIn(t, root, "--base", base); code != extractedtrees.ExitFailed || !strings.Contains(errText, "mode.go") {
+		t.Fatalf("mode change: exit %d, stdout %s, stderr %s", code, out, errText)
+	}
+
+	if err := os.Chmod(filepath.Join(root, "src-go/internal/clock/mode.go"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	write(t, root, "src-go/internal/clock/clock.go", "package clock\n\n// added\n")
+	if code, out, errText := runIn(t, root, "--base", base); code != extractedtrees.ExitFailed || !strings.Contains(errText, "clock.go") {
+		t.Fatalf("added line: exit %d, stdout %s, stderr %s", code, out, errText)
+	}
+}
+
 func TestAGitThatFailsIsAnError(t *testing.T) {
 	root, base := repo(t)
 	if _, err := gitWith(t.Context(), root, isolated(), "diff", "--no-such-flag", base); err == nil || !strings.Contains(err.Error(), "exited") {

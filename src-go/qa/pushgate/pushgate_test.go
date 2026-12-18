@@ -65,17 +65,35 @@ type rig struct {
 	url      string
 }
 
-// newRig is a push whose range qa.yml runs for (it changes code as well as documentation), so
-// the gate asks CI, as every push did before docs-only ranges.
+// newRig is a push whose verdict is CI's run of the commit, whatever files it changes.
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	r := &rig{
 		t: t, env: map[string]string{}, policy: policy, url: remoteURL,
 		runner: &fake{t: t, answers: map[string]proc.Result{}, errs: map[string]error{}},
 	}
-	r.rangeOf(tip, "src-go/main.go", "README.md")
 	r.lineTips(knownTips)
 	return r
+}
+
+// ranMentioning is whether any command run holds s anywhere in its argv.
+func (r *rig) ranMentioning(s string) bool {
+	for _, c := range r.runner.ran {
+		if strings.Contains(c, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// asked is whether any command run began with prefix.
+func (r *rig) asked(prefix string) bool {
+	for _, c := range r.runner.ran {
+		if strings.HasPrefix(c, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // listing is GitHub's answer listing these runs, each given as a JSON object's fields.
@@ -108,6 +126,14 @@ func (r *rig) readFile(path string) ([]byte, error) {
 
 func (r *rig) run(stdin string) ExitCode {
 	r.t.Helper()
+	// By default a pushed commit is a merge on the ref's old tip (mergeonly_test.go).
+	for _, line := range strings.Split(stdin, "\n") {
+		if f := strings.Fields(line); len(f) == 4 {
+			if _, set := r.runner.answers[parentsKey(f[1])]; !set {
+				r.runner.answers[parentsKey(f[1])] = proc.Result{Stdout: f[1] + " " + f[3] + " " + old + "\n"}
+			}
+		}
+	}
 	return Main(context.Background(), []string{"origin", r.url}, Env{
 		Stdin:    strings.NewReader(stdin),
 		Stdout:   &r.out,
@@ -139,6 +165,21 @@ func TestAProtectedBranchMovesToACommitCIPassed(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, r.text())
 	}
 	r.says("refs/heads/F44", tip[:12], "https://example.com/run/1")
+}
+
+// A documentation-only commit is judged by CI's run like any other (issue #362): the gate runs
+// no local check and reads no file list, only the run's conclusion.
+func TestADocsOnlyCommitIsJudgedByItsCIRunAlone(t *testing.T) {
+	r := newRig(t)
+	r.ci(run("completed", "success", "2026-11-11T10:00:00Z", "https://example.com/run/docs"))
+	if code := r.run(pushF44); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	// git is asked for the protected lines' tips (the ci/-branch rule); no local QA check runs.
+	if r.asked("./") || r.asked(cwd) || r.ranMentioning("qa-changed") {
+		t.Fatalf("ran a local check: %v", r.runner.ran)
+	}
+	r.says("CI's QA run passed", "https://example.com/run/docs")
 }
 
 // GitHub answers a filtered runs listing (head_sha, event) from an index that lags by hours
@@ -198,6 +239,23 @@ func TestTheListingIsReadPageByPage(t *testing.T) {
 	r.says("https://example.com/run/1")
 }
 
+// A commit CI never ran is refused with the way out: a fresh ci/ branch at the line's tip
+// (issue 564). Every push runs QA since #362, so the refusal blames no push filter.
+func TestNoRunForACommitNamesTheWayOut(t *testing.T) {
+	r := newRig(t)
+	r.ci()
+	if code := r.run(pushF44); code != ExitRefused {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	if strings.Contains(r.text(), "push filter") {
+		t.Fatalf("the refusal blames a push filter qa.yml no longer has: %s", r.text())
+	}
+	r.says("no QA run on GitHub for "+tip[:12],
+		"fresh ci/<topic> branch started at the line's tip",
+		"a NEW ci/ branch",
+		"git push origin "+old+":refs/heads/ci/<topic>")
+}
+
 func TestTheSearchStopsAtItsBound(t *testing.T) {
 	r := newRig(t)
 	for n := 1; n <= runsPages; n++ {
@@ -252,7 +310,7 @@ func TestEveryProtectedBranchOfThePolicyIsJudged(t *testing.T) {
 		if code := r.run("refs/heads/x " + tip + " refs/heads/" + branch + " " + old + "\n"); code != ExitRefused {
 			t.Fatalf("%s: exit %d: %s", branch, code, r.text())
 		}
-		r.says(tip + ":" + branch)
+		r.says("<merge-sha>:" + branch)
 	}
 }
 
@@ -290,7 +348,7 @@ func TestACommitCIHasNotPassedIsRefusedSayingWhy(t *testing.T) {
 			if code := r.run(pushF44); code != ExitRefused {
 				t.Fatalf("exit %d: %s", code, r.text())
 			}
-			r.says(append(tc.want, RuleID, tip[:12], "refs/heads/ci/", "gh run watch --interval 60", tip+":F44")...)
+			r.says(append(tc.want, RuleID, tip[:12], "refs/heads/ci/", "gh run watch --interval 60", "git merge --no-ff -S", "<merge-sha>:F44")...)
 		})
 	}
 }
@@ -326,7 +384,6 @@ func TestEveryRefIsJudged(t *testing.T) {
 	r := newRig(t)
 	r.ci(run("completed", "success", "2026-11-11T10:00:00Z", "https://example.com/run/1"))
 	other := "5555555555555555555555555555555555555555"
-	r.rangeOf(other, "scripts/qa-all.bash")
 	code := r.run(pushF44 + "refs/heads/x " + other + " refs/heads/F43 " + old + "\n")
 	if code != ExitRefused {
 		t.Fatalf("exit %d: %s", code, r.text())

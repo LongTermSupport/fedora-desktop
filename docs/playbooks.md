@@ -198,6 +198,9 @@ These playbooks are executed automatically by `playbook-main.yml` during initial
   running sudo, Ansible or ssh. As your user you can no longer `gdb -p` or `strace -p` a
   process you did not start; run the tool as the parent (`strace <cmd>`), or use sudo
 - Installs YQ binary
+- Caps the journal's size (`/etc/systemd/journald.conf.d/50-fedora-desktop-size.conf`,
+  `journald_system_max_use` in `host_vars`, 500M by default) and restarts journald when the
+  cap changes; `update-only --tidy` vacuums to the same cap at each `shutdown-with-update`
 - Optimizes DNF with parallel downloads
 - Configures hardware settings
 - On the **desktop** profile, installs ABRT, sets the crash-reporting policy
@@ -303,8 +306,16 @@ skips the read-back.
 **Purpose**: Systemd user service tweaks\
 **Actions**:
 
-- Enables lingering for user systemd services (survive logout)
+- On a developer install, enables lingering for user systemd services (survive logout, start
+  at boot)
 - Applies user-level systemd configuration adjustments
+- Installs the disk alert (tag `disk-alert`): `fd-disk-alert.timer` runs `_fd-disk-alert`
+  hourly in your user manager. A local filesystem at or over `disk_alert_threshold_percent`
+  used (`host_vars`, 85 by default) gets a line in
+  `journalctl --user -u fd-disk-alert.service --no-pager` and, while you are logged in to the
+  desktop, a critical notice naming `reclaim`: once when it crosses the line, then every 6
+  hours while it stays over. It runs from boot on a developer install, and while you are logged
+  in on a consumer one
 
 ### play-nvm-install.yml
 
@@ -483,10 +494,11 @@ open across a font upgrade can draw the wrong emoji (Plan 00185, issue #60).
 **Actions**:
 
 - Installs LXC from the `ganto/lxc4` Copr, plus `lxc-templates` and the play's declared
-  dependencies (`firewalld`, `python3-firewall`, `dnsmasq`, `iptables-nft`, `NetworkManager`)
+  dependencies (`dnsmasq`, `iptables-nft`, `NetworkManager`)
 - Configures container networking
 - Sets up SSH configuration for containers
-- Configures firewall rules
+- Binds `lxcbr0` to firewalld's trusted zone where firewalld is installed; it never installs or
+  starts a firewall
 - Detects rootful Docker: on Docker hosts it reconciles the DOCKER-USER iptables chain for LXC outbound connectivity (run the optional `play-docker.yml` first), and stops if Docker is not on its iptables firewall backend, the only one that creates that chain; on podman-only hosts the Docker-coexistence block is skipped
 
 ### play-podman.yml
@@ -568,6 +580,8 @@ pipx install ruff
   own ccy tree (`files/var/local/claude-yolo/` and its siblings) is not deployed
 - Installs Go through the `play-golang.yml` it imports, for the commands still built from the
   checkout (`chat-client-info`, `container-images`)
+- Removes the per-container Go caches older launchers kept (`~/.cache/ccy/<container>/go` and
+  its lock); a link there is refused rather than followed
 - **CCY (YOLO Mode)**: General-purpose development container with browser automation built in
 - Unified token management
 - Custom Dockerfile support per project
@@ -827,7 +841,8 @@ footclient  # or 'foot' for standalone
 **Actions**:
 
 - **WireGuard** tools and NetworkManager integration
-- **OpenVPN** firewall rules
+- **OpenVPN** firewall rule, only where firewalld is already installed (the play never installs or
+  starts a firewall)
 - Network profile importing
 
 **Usage**:
@@ -842,24 +857,6 @@ nmcli connection up vpn-name
 # Disconnect
 nmcli connection down vpn-name
 ```
-
-### play-agent-bus.yml
-
-**Purpose**: Agent team bus homeserver host (Plan 00161)\
-**Actions**:
-
-- Runs `files/usr/local/sbin/agent-bus-install software` on every run: the pinned Tuwunel
-  homeserver, its system user and units, the `agent-bus` and `pingbus` commands, and the
-  `agentbus0` bus address when `agent_bus_address` is set
-- Installs each team declared in `agent_bus_teams` (host_vars), and removes each one
-  declared `state: absent` (`purge: true` also deletes its data)
-- Installs a sudoers rule, `/etc/sudoers.d/agent-bus-read-only`, so that `ccy-teams` can
-  read a team's members and its people's Element sessions without a password. It covers
-  two read-only commands, `agent-bus list <team>` and `agent-bus human devices <team> <name>`,
-  each pinned to that argument shape by an anchored pattern, and nothing broader (Plan
-  00177\)
-- A thin caller: the installer does the work and decides what changed, so the same host
-  can be built from another project's IaC. Placeholders are in `localhost.yml.dist`.
 
 ### play-teamchat.yml
 
@@ -1003,7 +1000,9 @@ CLI Tools — the one home for small command-line utilities (rule:
 - **`reclaim`** is a menu (a Go binary built from `src-go/cmd/reclaim`) that reports what is
   using disk (`reclaim report` prints it non-interactively) and runs targeted cleanups
   (dnf autoremove/clean, old kernels, journal vacuum, container prune,
-  flatpak/cache/trash), **each behind an explicit confirmation**. Installs `ncdu`, `duf`
+  flatpak/cache/trash, and Rust `target/` build trees not built for 14 days),
+  **each behind an explicit confirmation**; `reclaim build-trees` lists the Rust build trees
+  with their size and age without removing anything. Installs `ncdu`, `duf`
   and `trash-cli`, plus the `baobab` GUI analyser on desktops only
 - **`mpv FILE`** plays an audio or video file from a terminal (`mpv clip.ogg`). Installed
   on desktops only, from Fedora's own repositories (no RPM Fusion needed)
@@ -1399,6 +1398,8 @@ Markdown viewer — installs `md-viewer` (Go on Gio, from
 Network discovery tools:
 
 - Installs nmap, arp-scan, and other network diagnostic utilities
+- Does not install avahi (it would turn on an mDNS daemon that answers on the LAN); `lan-scan`
+  uses avahi's name lookup only where avahi is already installed
 - Installs Ookla's Speedtest CLI (`speedtest`, pinned and checksum-verified) and
   `speedtest-isp`, which tests against your ISP's own Ookla server when
   `speedtest_isp` is set in host_vars, else the nearest server

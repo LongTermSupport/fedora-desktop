@@ -54,24 +54,56 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
+# ccy v0.1.44 (sudo, no prompt beyond its priming; no reboot), the play alone and first: the pinned
+# ccy release moves to v0.1.44 (files/usr/local/share/ccy/ccy-release.pin; launcher 3.125.19,
+# container 2.84.731). Every ccy command is downloaded against its pinned sha256, the launcher
+# and its libs come from the release tarball, and the image is rebuilt at its first launch. v0.1.44 also carries
+# the qa-lxc-attach-streams and qa-nokill-containerwatch gates as release commands, and the package
+# caches' size cap, a command the image build puts in the image (nothing is installed for it on the host). It runs ahead of
+# changed-plays below, which then no longer finds this play changed. Report the PLAY RECAP line
+# and what `ccy --version` prints (ccy version 0.1.44).
+playbooks/imports/play-claude-yolo.yml
+
+# ccy v0.1.44, ccc (no prompt beyond the run's sudo priming), after the entry above: ccc is rebuilt
+# held to the release launcher's required container version, 2.84.731. Report the PLAY RECAP line and whether
+# `ccc --version` runs.
+playbooks/imports/play-claude-code-consumer.yml
+
 # Plan 00270 Task 4.3: expected to pick up play-claude-yolo.yml, which moves ccy to the pinned
-# ccy release v0.1.17 (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
+# ccy release v0.1.44 (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
 # ccy-sessions, ccy-teams, _ccy-token-usable and _ccy-network-policy are downloaded against their
 # pinned sha256 instead of built (the old ccy-token-usable and ccy-network-policy copies are removed), and the bash launcher, its libs (the one-key agent
 # ssh_agent_filter.py among them), the cc files and the image's build context come from the
 # release tarball, the bash launcher laid down before the image build and any lib/ file the release
-# does not carry removed; the image is rebuilt from the release's commit (container 2.84.720), its
-# teamchat member kit the release's teamchat v0.1.9 binary, plugin and settings.json (modes
+# does not carry removed; the image is rebuilt from the release's commit (container 2.84.731), its
+# teamchat member kit the release's teamchat v0.1.24 binary, plugin and settings.json (modes
 # 755/644, none group- or other-writable).
 # play-claude-code-consumer.yml rebuilds ccc held to the release launcher's required container
-# version, 2.84.720. container-images is rebuilt (play-podman.yml and the image build), and the
-# build's prune then counts project images a 3.x ccy built as older than release 0.1.17: those no
+# version, 2.84.731. container-images is rebuilt (play-podman.yml and the image build), and the
+# build's prune then counts project images a 3.x ccy built as older than release 0.1.44: those no
 # container uses are removed, each named on stderr. It also picks up play-podfreeze.yml and
 # play-lxcfreeze.yml where they have run, which install those two tools from the same release.
+# From this release (Plan 00282 Task 0.4, the v1 deactivation; sudo with no prompt beyond its priming,
+# no reboot) a launch on an agent-bus (v1) team, cc --bus, and ccy-teams' v1 apply, restore and
+# lxc-add are refused with exit 78, naming ccy-teams create, which runs the teamchat wizard; the
+# chooser never offers or takes a v1 team; a launch on no team carries no v1 kit; ccy-teams remove
+# still takes a running v1 team down; the v1 plays are not touched.
 # Report each PLAY RECAP, whether the image build passed, the `removed tag` lines of the prune,
-# what `ccy --version` and `ccy -v` print afterwards (v0.1.17; ccy version 0.1.17 and a Hash), and
+# what `ccy --version` and `ccy -v` print afterwards (v0.1.44; ccy version 0.1.44 and a Hash), the Dockerfile's version and hash labels (2.84.731), and
 # whether `ccc --version` runs.
 changed-plays
+
+# Plan 00270 Task 4.3's acceptance (read-only, no prompt, no sudo): after the changed-plays entry
+# above has installed the pinned ccy release, it checks, against the pin in this checkout, that
+# every installed ccy command has the release's sha256 for this architecture, that the launcher,
+# its libs and the cc files are byte for byte the release tarball's and none is a symlink into or
+# a copy inside a checkout, and that the verbs answer: ccy --version and -v, ccy-sessions --list
+# and restore --check, ccy-teams --list, the network policy command and its file, and the image's
+# version label. It changes nothing. Run it on one x86_64 host and one aarch64 host; its PASS on
+# both is what lets the ccy trees be deleted from this repository. Report the last line
+# (acceptance-43 PASS <arch> ccy <version>, or FAIL with a count) and every FAIL and NOT-CHECKED
+# line. Restore across a reboot is not in it: that stays a separate owner step.
+00270-go-repo-split/acceptance-43.bash
 
 # Plan 00282 Tasks 0.1, 0.2 (read-only, no sudo prompt beyond one priming): asks THIS host whether
 # anything of v1 (the agent bus) is still here or was used: its units and unit files, their
@@ -127,18 +159,28 @@ playbooks/imports/optional/common/play-teamchat-element.yml
 00254-lightning-default-team-client/acceptance.bash
 
 # Plan 00270 Task 3.3 (sudo, no prompt beyond the run's one sudo priming): the teamchat release
-# pin moves to v0.1.14 (files/usr/local/share/teamchat/teamchat-release.pin; the host runs
-# v0.1.4 today). The member part only: it downloads teamchat and teamchat-admin for this
-# machine's architecture, refuses each unless its sha256 is the pinned one, places them at the
-# homes named by the release's source digest, then swaps /usr/local/sbin/teamchat-admin, the
-# kit's current link and /usr/local/bin/teamchat. It declares no team and applies none (the
-# teams part is not run). RUN ONLY on a host that has teamchat_owner_group in its host_vars (the
-# play fails without it). Report the PLAY RECAP line, then what `teamchat version` prints: its
-# digest should be 936303d351a054d7036c40b61d975c85c133ed19.
-playbooks/imports/play-teamchat.yml --tags member
+# pin moves to v0.1.20 (files/usr/local/share/teamchat/teamchat-release.pin; the host runs
+# v0.1.4 today). The admin and member parts only: it downloads teamchat and teamchat-admin for
+# this machine's architecture, refuses each unless its sha256 is the pinned one, places them at
+# the homes named by the release's source digest, then swaps /usr/local/sbin/teamchat-admin (the
+# admin tag: the member tag alone leaves that link at the old release), the kit's current link
+# and /usr/local/bin/teamchat. It declares no team and applies none (the teams part is not
+# run). RUN ONLY on a host that has teamchat_owner_group in its host_vars (the play fails
+# without it). Report the PLAY RECAP line, then what `teamchat version` and
+# `teamchat-admin version` print: the digest should be 615dbf1552cf028b8bfee36cc682d4c87621b8a7.
+playbooks/imports/play-teamchat.yml --tags admin,member
+
+# The private-name guard's pinned list is absent in this checkout (`scripts/qa-private-names.bash
+# pinned-state` prints absent), so a ccy container scans commits against the names its own
+# session's bus teaches and nothing else: names of other machines' installs reach the public
+# repository. This play's pin step writes the list (the inventory's names and the owner's vault
+# private_name_terms, only a count printed) into the checkout's git directory, which every
+# worktree and the container read; it also reinstalls the git hooks. Report the PLAY RECAP line
+# and the count its pin step prints.
+playbooks/imports/play-git-hooks-security.yml
 
 # Plan 00286 (sudo, no prompt beyond its priming): changed-plays is expected to pick up
-# play-claude-yolo.yml (ccy 3.125.0, container 2.84.711). The launcher's token check and
+# play-claude-yolo.yml (ccy 3.125.19, container 2.84.731). The launcher's token check and
 # network policy are installed as ~/.local/bin/_ccy-token-usable and _ccy-network-policy, and
 # the old ccy-token-usable and ccy-network-policy are removed in the same run (the policy
 # file is now shown by `ccy --network-policy-file`); the image's start command becomes
@@ -152,6 +194,9 @@ playbooks/imports/play-teamchat.yml --tags member
 # helpers to _fd- (_vmtest-bridge-watcher) names and remove the old ones (clean-paste stays a
 # shim until the next login); the units and the Ctrl+Alt+V keybinding's own slot are rewritten
 # to the new paths in the same run.
+# Plan 00289: play-claude-yolo.yml also removes the per-container Go caches older launchers
+# kept (~/.cache/ccy/<container>/go and go.lock; a link there stops the play instead), which
+# frees their disk; report how many paths its removal task names.
 # Report the PLAY RECAP lines. Expected: `ccy-<Tab>` no longer offers ccy-token-usable, a
 # new ccy session starts (the image rebuilds at its first launch), a new terminal's prompt
 # and Ctrl+R work as before, and Ctrl+Alt+V still cleans and pastes.
@@ -163,11 +208,12 @@ changed-plays-fd-helper-names
 # (the image leg). The host leg's verdict is the one to report: pass, or each FINDING (an old
 # unprefixed name of a renamed command still on PATH with no forwarding-shim row) and the
 # "owned by no package" section, path names only (they are commands, not install-specific names).
-# The image listing leg is expected to exit 2 naming the missing
-# /opt/claude-yolo/base-path.manifest until a ccy release writes that manifest (lts-agentic-ccy
-# issue 162), and the image judging leg then fails for want of its listing, so the run ends
-# non-zero with those two image legs failed; relaunching ccy or rebuilding the image does not
-# change that. Report them as expected, not as a fault; any other failed leg is a fault to report.
+# Both image legs are expected to pass once the host runs the pinned ccy release (v0.1.18 or later), whose image build
+# writes /opt/claude-yolo/base-path.manifest (lts-agentic-ccy issue 162), and the image has been
+# rebuilt on that release (the redeploy that carries the pin does one rebuild). A run that ends
+# non-zero with the image listing leg exiting 2 naming that missing manifest means the image has
+# not been rebuilt since the pin: report it with the ccy version and rebuild state, not as a
+# fault of the gate. Any other failed leg is a fault to report.
 00286-machine-only-command-prefix
 
 # Issue #600 (no prompt beyond the run's one sudo priming): installs dnf5-plugins (which
@@ -178,7 +224,28 @@ changed-plays-fd-helper-names
 # exits 0 or 1; (2) `fwupdmgr update --help` lists --no-reboot-check; (3) `sudo -n -l` shows
 # /usr/local/bin/update-only allowed. If any fails, say which: update-only then prints
 # REBOOT-NEEDED: unknown, or the firmware step errors. The entry leaves the list once reported.
+# The full play also writes Plan 00289's journal cap (the entry below).
 playbooks/imports/play-basic-configs.yml
+
+# Plan 00289 Task 4.1 (no prompt beyond the run's one sudo priming): only the journal's size cap,
+# so it runs without the rest of the play (firmware, dnf, sudoers). It writes
+# /etc/systemd/journald.conf.d/50-fedora-desktop-size.conf (500M unless host_vars sets
+# journald_system_max_use) and restarts journald once when the cap changes; nothing is vacuumed.
+# shutdown-with-update then runs `update-only --tidy` (the journal vacuumed to the cap, free
+# space per filesystem) after the updates at each shutdown. Report the PLAY RECAP line and
+# `journalctl --disk-usage` after the run.
+playbooks/imports/play-basic-configs.yml --tags journald
+
+# Issue #654 (no prompt beyond the run's one sudo priming): only the disk alert, with the user
+# manager bring-up the play always runs first. It builds and installs
+# ~/.local/bin/_fd-disk-alert, writes fd-disk-alert.service (threshold 85 unless host_vars sets
+# disk_alert_threshold_percent) and fd-disk-alert.timer, enables the timer in the user manager
+# and reads back that it is active. Report the PLAY RECAP line and, from a terminal on the host,
+# `systemctl --user list-timers fd-disk-alert.timer --no-pager` and, after
+# `systemctl --user start fd-disk-alert.service`,
+# `journalctl --user -u fd-disk-alert.service -n 20 --no-pager`: the run must exit 0 and end
+# with an "N filesystems judged, M at or over 85%" line.
+playbooks/imports/play-systemd-user-tweaks.yml --tags disk-alert
 
 # Plan 00117 (no prompt beyond the run's one sudo priming). Rebuilds and reinstalls vmtest and
 # the lab's helpers (judge_run among them) so an acceptance run proves, before it runs, that the
@@ -199,6 +266,27 @@ playbooks/imports/optional/common/play-vm-test-lab.yml
 # install path, which closes the owner's windows). It needs the build cache the entry above leaves.
 # Report whether it printed "a Lightning of the start check outlived it": the fix is that it does not.
 00276-lightning-local-build/start-check.bash
+
+# Plan 00131 Task 2.3: deploys the fixed rclone-cache-warm (a pgrep fault now stops it instead of
+# reading as "no mounts"). Report the PLAY RECAP line; `rclone-cache-warm --help` should still run.
+playbooks/imports/optional/common/play-rclone.yml
+
+# Plan 00117 Task 1.4, after the play-vm-test-lab.yml entry above. No prompt. Alters the deployed
+# server checker, runs `vmtest run server-fast-provision` (refused before anything boots, so it
+# takes seconds), demands the refusal is a harness failure, then restores the checker on any exit.
+# Report the PASS line and the "stage: harness" refusal line, or the [FATAL] line.
+00117-vmtest-acceptance-script-version-gate/live-break.bash
+
+# Plan 00117 Task 3.1, after the entry above. No prompt. A long run: `vmtest run
+# desktop-fresh-install`, whose two earlier runs used a stale checker. Report the verdict line,
+# the run directory, and whether deployed-extensions-active passed.
+00117-vmtest-acceptance-script-version-gate/rerun-desktop.bash
+
+# Plan 00242 Task 1.1, after the play-vm-test-lab.yml entry. No prompt. A long run: `vmtest run
+# desktop-consumer-install` (an attended consumer install and its re-run, 21 checks). Report the
+# verdict line, the run directory and whether update-launcher-present passed. Whether GNOME accepts
+# the launcher and whether its terminal stays open is for a look at a screen, not this run.
+00242-consumer-install-follow-ups/rerun-consumer-install.bash
 
 # Plan 00270 Task 5.1 (issue #441): the host proof for double containment. Makes a throwaway LXC,
 # runs rootless podman in it, checks the storage driver, memory and pids limits and that a user

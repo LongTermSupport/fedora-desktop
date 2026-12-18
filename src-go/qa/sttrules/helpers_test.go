@@ -123,9 +123,10 @@ func (f *fakeRunner) tests() [][]string {
 
 type jsonResult = semgrepreport.Result
 
-// hit is a result at a path and line.
+// hit is a result at a path and line. Its check_id carries the dotted config directory semgrep
+// puts before a rule's id without --no-rewrite-rule-ids, which the gate must not show (issue #646).
 func hit(path string, line int) jsonResult {
-	r := jsonResult{CheckID: "model-present-without-weights", Path: path}
+	r := jsonResult{CheckID: "home.runner.work.semgrep.model-present-without-weights", Path: path}
 	r.Start.Line = line
 	return r
 }

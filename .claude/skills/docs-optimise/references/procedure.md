@@ -22,7 +22,8 @@ Run `.claude/skills/docs-optimise/scripts/footprint.sh` (it wraps
 `docs-qa --footprint --json`). Work only from entries with
 `proposable: true`. Entries with `proposable: false` (the daemon-injected
 `<hooksdaemon>` block, daemon-deployed artefacts, `CLAUDE.local.md`, and
-user-scope files under `~/.claude/`) are counted in the totals and named in the
+user-scope files in Claude Code's config directory, `$CLAUDE_CONFIG_DIR` when it
+is set, else `~/.claude/`) are counted in the totals and named in the
 report with their `not_proposable_reason`; they are never moved. Note the
 `unmodelled` list and the audited-versus-installed version pair in the report.
 

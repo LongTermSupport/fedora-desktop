@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -106,6 +107,7 @@ func TestAllChecksPassPrintsTheContractLines(t *testing.T) {
 		"check hidden-bindings",
 		"check lxc-attach-streams",
 		"check gitleaks",
+		"check nested-scratch",
 		"check hooks-path",
 		"suite scripts/test-one.bash: names kept.bash",
 		"suite scripts/test-two.bash: names kept.bash",
@@ -124,6 +126,7 @@ func TestAllChecksPassPrintsTheContractLines(t *testing.T) {
 		"✓ hidden-bindings: whole gate (no action reachable only by a key)",
 		"✓ lxc-attach-streams: whole gate (no command reaching lxc-attach has a standard stream on a file)",
 		"✓ gitleaks: whole gate (no secret gitleaks finds in what a commit would carry)",
+		"✓ nested-scratch: whole gate (no tracked path with an untracked/ segment, no tracked file over 5 MiB)",
 		"✓ hooks-path: whole gate (core.hooksPath runs this checkout's scripts/git-hooks; local runs only)",
 		"✓ suite test-one.bash: passed: 12 (names kept.bash)",
 		"✓ suite test-two.bash: passed: 3 (names kept.bash)",
@@ -162,13 +165,18 @@ func TestChecksRunInOrderAndEveryOneRunsAfterAFailure(t *testing.T) {
 	if strings.Contains(out, "qa-changed passed") {
 		t.Fatal("a failed run must not print the pass line")
 	}
-	for _, want := range []string{"SC2086 bad\n", "boom\n"} {
-		if !strings.Contains(w.errOut.String(), want) {
-			t.Errorf("stderr lacks the failing check's detail %q: %q", want, w.errOut.String())
+	// A CI log merges stdout and stderr in arrival order, not write order, so a failed check's
+	// detail must share its ✗ line's stream to read directly under it (issue #660).
+	for _, want := range []string{
+		"✗ shellcheck: 1 file(s)\nSC2086 bad\n",
+		"✗ suite test-two.bash: (names kept.bash)\nboom\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout lacks the failed check's detail under its line %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(w.out.String(), "SC2086") {
-		t.Fatal("the failing check's output belongs on stderr")
+	if strings.Contains(w.errOut.String(), "SC2086") || strings.Contains(w.errOut.String(), "boom") {
+		t.Fatalf("a failed check's detail is not split from its line onto stderr: %q", w.errOut.String())
 	}
 	argv := w.runner.argv()
 	if idx(argv, "shellcheck") > idx(argv, "bash "+filepath.Join(w.scripts, "qa-bash-limits.bash")) {
@@ -253,8 +261,8 @@ func TestASuiteThatExitsZeroWithoutACaseCountCouldNotRun(t *testing.T) {
 			t.Errorf("stdout lacks %q:\n%s", want, out)
 		}
 	}
-	if !strings.Contains(w.errOut.String(), "printed no 'passed: <n>' line") || !strings.Contains(w.errOut.String(), "set up, then nothing") {
-		t.Fatalf("stderr must say why and keep the output: %q", w.errOut.String())
+	if !strings.Contains(out, "printed no 'passed: <n>' line") || !strings.Contains(out, "set up, then nothing") {
+		t.Fatalf("stdout must say why and keep the output:\n%s", out)
 	}
 }
 
@@ -270,8 +278,8 @@ func TestASuiteThatCountedZeroCasesCouldNotRun(t *testing.T) {
 	if !strings.Contains(w.out.String(), "✗ suite test-one.bash: (names kept.bash) — could not run (exit 2)\n") {
 		t.Fatalf("stdout:\n%s", w.out.String())
 	}
-	if !strings.Contains(w.errOut.String(), "counted 0 passed cases") {
-		t.Fatalf("stderr must say why: %q", w.errOut.String())
+	if !strings.Contains(w.out.String(), "counted 0 passed cases") {
+		t.Fatalf("stdout must say why:\n%s", w.out.String())
 	}
 }
 
@@ -288,8 +296,8 @@ func TestASuiteWhoseCountLineReportsFailuresFailsDespiteExitZero(t *testing.T) {
 	if !strings.Contains(out, "✗ suite test-one.bash: (names kept.bash)\n") || !strings.Contains(out, "✗ qa-changed FAILED: suite test-one.bash\n") {
 		t.Fatalf("stdout:\n%s", out)
 	}
-	if !strings.Contains(w.errOut.String(), "2 failed") {
-		t.Fatalf("stderr must say why: %q", w.errOut.String())
+	if !strings.Contains(out, "2 failed") {
+		t.Fatalf("stdout must say why:\n%s", out)
 	}
 }
 
@@ -302,8 +310,8 @@ func TestACheckThatLeavesAChildBehindFailsAndKeepsItsOutput(t *testing.T) {
 	if code := w.main(); code != ExitFailed {
 		t.Fatalf("exit %d", code)
 	}
-	if !strings.Contains(w.errOut.String(), "captured\n") || !strings.Contains(w.errOut.String(), "left a process running") {
-		t.Fatalf("stderr: %q", w.errOut.String())
+	if !strings.Contains(w.out.String(), "captured\n") || !strings.Contains(w.out.String(), "left a process running") {
+		t.Fatalf("stdout:\n%s", w.out.String())
 	}
 }
 
@@ -327,15 +335,36 @@ func TestACheckThatOutlivesItsTimeoutIsKilledAndReported(t *testing.T) {
 	}
 	// In the bubble the 50 ms pass only once every check is blocked, so the toolchain check that
 	// waits on its context is the one that times out, however loaded the host.
+	// A check cut off at its limit did not fail; it could not judge (#625): exit 2, and the line
+	// names the way to judge it, with no limit.
 	synctest.Test(t, func(t *testing.T) {
-		if code := w.main(); code != ExitFailed {
-			t.Fatalf("exit %d", code)
+		if code := w.main(); code != ExitCannotRun {
+			t.Fatalf("exit %d, want %d (could not judge)", code, ExitCannotRun)
 		}
 	})
 	out := w.out.String()
-	if !strings.Contains(out, "✗ toolchain: QA tool versions match .qa-versions — timed out after 50ms\n") || !strings.Contains(out, "✓ shellcheck") {
+	want := "✗ toolchain: QA tool versions match .qa-versions — timed out after 50ms, so it could not judge (not a failure); run again with QA_CHANGED_TIMEOUT=0 for no limit\n"
+	if !strings.Contains(out, want) || !strings.Contains(out, "✓ shellcheck") {
 		t.Fatalf("stdout:\n%s", out)
 	}
+}
+
+// A check that failed outranks one that timed out, as it outranks one that could not run.
+func TestAFailureOutranksATimeout(t *testing.T) {
+	w := newRunWorld(t)
+	w.changeKept()
+	w.env["QA_CHANGED_TIMEOUT"] = "50ms"
+	w.runner.onRun = func(ctx context.Context, c proc.Cmd) {
+		if len(c.Argv) > 1 && strings.HasSuffix(c.Argv[1], "qa-toolchain.bash") {
+			<-ctx.Done()
+		}
+	}
+	w.runner.replies["shellcheck"] = proc.Result{Stdout: "SC2086 bad\n", Code: 1}
+	synctest.Test(t, func(t *testing.T) {
+		if code := w.main(); code != ExitFailed {
+			t.Fatalf("exit %d, want %d (a failure outranks a timeout)", code, ExitFailed)
+		}
+	})
 }
 
 // A semgrep that was killed at the timeout wrote no report; reading the missing report would add
@@ -535,11 +564,28 @@ func TestPlanListsSkippedNotesAndUncovered(t *testing.T) {
 	for _, want := range []string{
 		"skipped (excluded tree): untracked/x.js",
 		"note: helpers/a/lonely.py: no mirrored unit test (tests/helpers/a/test_lonely.py)",
-		"⚠ not covered by qa-changed: misc/other.txt",
+		"⚠ no check validates the content of: misc/other.txt",
 	} {
 		if !contains(got, want) {
 			t.Errorf("plan lacks %q:\n%s", want, w.out.String())
 		}
+	}
+}
+
+// A file with checks planned for it but no check of its content must not read as "nothing
+// checks this change" (issue 580): the warning says what is missing.
+func TestUncoveredWarningSaysNoCheckValidatesTheContent(t *testing.T) {
+	w := newRunWorld(t)
+	writeFile(t, w.root, "misc/other.txt", "x\n")
+	if code := w.main("--plan"); code != ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	got := lines(w.out.String())
+	if !contains(got, "⚠ no check validates the content of: misc/other.txt") {
+		t.Errorf("plan lacks the content warning:\n%s", w.out.String())
+	}
+	if strings.Contains(w.out.String(), "not covered by qa-changed:") {
+		t.Errorf("the contradictory wording remains:\n%s", w.out.String())
 	}
 }
 
@@ -554,7 +600,7 @@ func TestUncoveredFilesWarnWithoutChangingTheStatus(t *testing.T) {
 		t.Fatalf("exit %d", code)
 	}
 	out := w.out.String()
-	if !strings.Contains(out, "⚠ 1 changed file(s) not covered by qa-changed — qa-all.bash is the only check\n") || !strings.Contains(out, "✓ qa-changed passed: 1 changed file(s).") {
+	if !strings.Contains(out, "⚠ no check validates the content of 1 changed file(s) — qa-all.bash is the only check of it\n") || strings.Contains(out, "not covered by qa-changed") || !strings.Contains(out, "✓ qa-changed passed: 1 changed file(s).") {
 		t.Fatalf("stdout:\n%s", out)
 	}
 }
@@ -624,6 +670,105 @@ func TestABaseGivenOnPurposeKeepsTheQuietNoOp(t *testing.T) {
 	w.commitWork()
 	if code := w.main("--base", "HEAD"); code != ExitOK {
 		t.Fatalf("exit %d, stderr %q", code, w.errOut.String())
+	}
+}
+
+// Issue 675: once the line moves past the commit a branch split from, a diff against the line
+// itself also holds the line's new changes, reversed, and judged them as the branch's own. The
+// base is where the branch split from it, and the plan line says so.
+func TestABaseThatMovedOnJudgesOnlyTheBranchsOwnChanges(t *testing.T) {
+	w := newRunWorld(t)
+	w.protectF44()
+	gitIn(t, w.root, "switch", "-q", "-c", "work")
+	fork := strings.TrimSpace(gitIn(t, w.root, "rev-parse", "HEAD"))
+	w.commitWork()
+	gitIn(t, w.root, "switch", "-q", "--detach", fork)
+	writeFile(t, w.root, "gone.bash", "#!/usr/bin/bash\n: the line changed this\n")
+	gitIn(t, w.root, "commit", "-q", "-am", "the line moves on")
+	gitIn(t, w.root, "update-ref", "refs/remotes/origin/F44", "HEAD")
+	gitIn(t, w.root, "switch", "-q", "work")
+	if code := w.main("--plan", "--base", "origin/F44"); code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, w.errOut.String())
+	}
+	got := lines(w.out.String())
+	want := "plan: 1 changed file(s) vs origin/F44, from where this branch split from it (" + fork[:12] + ")"
+	if got[0] != want {
+		t.Errorf("plan line %q, want %q", got[0], want)
+	}
+	if strings.Contains(w.out.String(), "gone.bash") {
+		t.Errorf("the line's own change was judged as the branch's:\n%s", w.out.String())
+	}
+}
+
+// The checks that take the base (ccy-version-bump here, and the Go gate, extracted-trees and the
+// comments-only rows through the same field) are handed the split commit, never the ref.
+func TestABaseThatMovedOnIsTheSplitCommitForEveryCheck(t *testing.T) {
+	w := newRunWorld(t)
+	w.protectF44()
+	gitIn(t, w.root, "switch", "-q", "-c", "work")
+	fork := strings.TrimSpace(gitIn(t, w.root, "rev-parse", "HEAD"))
+	// A git hook is an image source, so ccy-version-bump is planned for it.
+	writeFile(t, w.root, "scripts/git-hooks/h.bash", "#!/usr/bin/bash\n:\n")
+	w.commitWork()
+	gitIn(t, w.root, "switch", "-q", "--detach", fork)
+	writeFile(t, w.root, "gone.bash", "#!/usr/bin/bash\n: the line changed this\n")
+	gitIn(t, w.root, "commit", "-q", "-am", "the line moves on")
+	gitIn(t, w.root, "update-ref", "refs/remotes/origin/F44", "HEAD")
+	gitIn(t, w.root, "switch", "-q", "work")
+	w.main("--base", "origin/F44")
+	gotBump := false
+	for _, c := range w.runner.calls {
+		if c.Argv[0] == "git" {
+			continue
+		}
+		if slices.Contains(c.Argv, "origin/F44") {
+			t.Errorf("a check was handed the ref, not the split commit: %v", c.Argv)
+		}
+		if strings.HasSuffix(c.Argv[len(c.Argv)-2], "qa-ccy-version-bump.bash") {
+			gotBump = c.Argv[len(c.Argv)-1] == fork
+		}
+	}
+	if !gotBump {
+		t.Errorf("ccy-version-bump did not run against the split commit %s:\n%s", fork, w.out.String())
+	}
+}
+
+// A base that shares no commit with HEAD has no split point to diff from: exit 2, never a pass.
+func TestABaseWithNoCommitInCommonIsExitTwo(t *testing.T) {
+	w := newRunWorld(t)
+	w.changeKept()
+	stranger := strings.TrimSpace(gitIn(t, w.root, "commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", "unrelated"))
+	gitIn(t, w.root, "update-ref", "refs/remotes/origin/stranger", stranger)
+	if code := w.main("--plan", "--base", "origin/stranger"); code != ExitCannotRun {
+		t.Fatalf("exit %d, stdout %q", code, w.out.String())
+	}
+	if !strings.Contains(w.errOut.String(), "no commit HEAD shares with it") || w.out.String() != "" {
+		t.Fatalf("stderr %q stdout %q", w.errOut.String(), w.out.String())
+	}
+}
+
+// A base that names no commit is refused before anything is diffed, with git's own words.
+func TestABaseThatNamesNoCommitIsExitTwoWithGitsMessage(t *testing.T) {
+	w := newRunWorld(t)
+	w.changeKept()
+	if code := w.main("--plan", "--base", "nosuchref"); code != ExitCannotRun {
+		t.Fatalf("exit %d, stdout %q", code, w.out.String())
+	}
+	if !strings.Contains(w.errOut.String(), "cannot list changed files vs nosuchref") || !strings.Contains(w.errOut.String(), "fatal: Not a valid object name nosuchref") {
+		t.Fatalf("stderr %q", w.errOut.String())
+	}
+}
+
+// A branch built on the line's tip diffs against the tip itself, and says nothing more.
+func TestABaseTheBranchHoldsKeepsItsPlainPlanLine(t *testing.T) {
+	w := newRunWorld(t)
+	w.protectF44()
+	w.commitWork()
+	if code := w.main("--plan", "--base", "origin/F44"); code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, w.errOut.String())
+	}
+	if got := lines(w.out.String())[0]; got != "plan: 1 changed file(s) vs origin/F44" {
+		t.Errorf("plan line %q", got)
 	}
 }
 
@@ -771,8 +916,8 @@ func TestRunnerFailureOfACheckIsReportedAsAFailure(t *testing.T) {
 	if code := Main(context.Background(), []string{"--scripts", w.scripts, "--root", w.root}, env); code != ExitFailed {
 		t.Fatalf("exit %d", code)
 	}
-	if !strings.Contains(w.errOut.String(), "cannot run shellcheck") {
-		t.Fatalf("stderr %q", w.errOut.String())
+	if !strings.Contains(w.out.String(), "cannot run shellcheck") {
+		t.Fatalf("stdout:\n%s", w.out.String())
 	}
 }
 

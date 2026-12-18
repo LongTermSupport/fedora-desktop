@@ -57,7 +57,16 @@ type Entry struct {
 	Kind, Team, Handle, From, Role, EventID string
 	SentMs                                  int64
 	Re, Revises                             string
-	Question                                *EntryQuestion
+	// Thread is the thread root the entry is in ("" for none), ReQuote and ThreadQuote the first
+	// lines of Re and of Thread where known, and Fallback whether Re is only the fallback the
+	// client named for a thread reply (A 13.2's `re:` and `thread:` lines).
+	Thread, ReQuote, ThreadQuote string
+	Fallback                     bool
+	// ReUnknown and ThreadUnknown say the member holds no first line of Re or of Thread: told as
+	// ` (not known)` after the id, never left blank (issue 129). A target held with no first line
+	// to quote (an empty or blank body) is told the same way.
+	ReUnknown, ThreadUnknown bool
+	Question                 *EntryQuestion
 	// RelayedBy is the coordinator's handle on a relayed HUMAN entry (A 10.6), "" for none.
 	RelayedBy                        string
 	Verb, Ref, Trust, Branch, Silent string
@@ -65,15 +74,27 @@ type Entry struct {
 	Carried                          *EntryCarried
 	// Earlier are the notices from the same sender about the same subject folded into this one,
 	// the latest, oldest first (A 13.2's `earlier:` lines; Plan 00267 Task 7.3).
-	Earlier          []EntryEarlier
-	Copy             []string
-	Body             string
-	Questions        bool
-	Repeat, Restored bool
+	Earlier []EntryEarlier
+	Copy    []string
+	Body    string
+	// Image is the absolute path of a human's image the member fetched for this session to view,
+	// "" for none; ImageRefused is one of the Image* reasons when it was not fetched (issue 151).
+	Image, ImageRefused string
+	Questions           bool
+	Repeat, Restored    bool
 	// Late is an item delivered past its age limit because it was judged on replay (Plan 00267
 	// Task 3.2): its `late:` line. Never a TIMEOUT or a NOTICE, which have no age limit.
 	Late bool
 }
+
+// The reasons an image of a human's post was not fetched for the session: a closed list, so the
+// entry's `image:` line holds no text of the sender's (issue 151).
+const (
+	ImageTooBig   = "over the size limit"
+	ImageNotImage = "not a png, jpeg, webp or gif it can read; an encrypted file is not"
+	ImageGone     = "the homeserver no longer holds it"
+	ImageFailed   = "the download failed"
+)
 
 // The fixed sentences of A 13.3.
 const (
@@ -183,8 +204,7 @@ func (e Entry) Lines() ([]string, error) {
 	l.check("id", ValidEventID(e.EventID))
 	l.add("id: " + e.EventID)
 	if e.Kind != KindNotice && e.Kind != KindTimeout {
-		l.check("re", e.Re == "" || ValidEventID(e.Re))
-		l.add("re: " + dash(e.Re))
+		e.linkLines(l)
 	}
 	e.verbLines(l)
 	e.kindLines(l)
@@ -263,6 +283,72 @@ func (e Entry) questionLines(l *lines) {
 	headline := EscapeASCII(q.Headline)
 	l.check("question", utf8.RuneCountInString(q.Headline) <= MaxHeadline && len(headline) <= MaxHeadlineEscaped)
 	l.add("question: " + name + " " + headline)
+}
+
+// The fixed words of the `re:` and `thread:` lines: a post with no link says so, never a bare
+// empty value.
+const (
+	reTopLevel    = "none (top-level, no reply link)"
+	reNoMessage   = "none (in the thread; no message named)"
+	quoteNotKnown = " (not known)"
+	reFallback    = " (thread fallback: the client named no message; this is where the thread stood when it was sent)"
+	threadNone    = "none (not in a thread)"
+	slotReQuote   = "re quote"
+	slotThread    = "thread"
+	slotThreadQt  = "thread quote"
+)
+
+// quoted is a first line as an ASCII-escaped, quoted JSON string, and whether it fits.
+func quoted(text string) (string, bool) {
+	s := EscapeASCII(text)
+	return s, utf8.RuneCountInString(text) <= MaxHeadline && len(s) <= MaxHeadlineEscaped
+}
+
+// linkLines are `re:` and `thread:`: the message replied to and the thread root, each with its
+// first line where known (Plan 00267 issue 123: a coordinator always knows which thread).
+func (e Entry) linkLines(l *lines) {
+	l.check("re", e.Re == "" || ValidEventID(e.Re))
+	l.check(slotThread, e.Thread == "" || ValidEventID(e.Thread))
+	l.check(slotReQuote, e.ReQuote == "" || e.Re != "")
+	l.check(slotThreadQt, e.ThreadQuote == "" || e.Thread != "")
+	l.check("re", !e.Fallback || e.Re != "" && e.Thread != "")
+	l.add("re: "+e.reText(l), "thread: "+e.threadText(l))
+}
+
+func (e Entry) reText(l *lines) string {
+	switch {
+	case e.Re == "" && e.Thread == "":
+		return reTopLevel
+	case e.Re == "":
+		return reNoMessage
+	}
+	text := e.Re
+	if e.ReQuote != "" {
+		q, ok := quoted(e.ReQuote)
+		l.check(slotReQuote, ok)
+		text += " " + q
+	} else if e.ReUnknown {
+		text += quoteNotKnown
+	}
+	if e.Fallback {
+		text += reFallback
+	}
+	return text
+}
+
+func (e Entry) threadText(l *lines) string {
+	if e.Thread == "" {
+		return threadNone
+	}
+	if e.ThreadQuote == "" {
+		if e.ThreadUnknown {
+			return e.Thread + quoteNotKnown
+		}
+		return e.Thread
+	}
+	q, ok := quoted(e.ThreadQuote)
+	l.check(slotThreadQt, ok)
+	return e.Thread + " " + q
 }
 
 // verbLines are a ping's `verb:` `ref:` `trust:` `branch:`, a ping TIMEOUT's `verb:` `ref:`,
@@ -388,6 +474,34 @@ func (e Entry) closingLines(l *lines) {
 		l.add("truncated: " + strconv.Itoa(body.Shown) + " of " + strconv.Itoa(body.Total) +
 			" bytes shown; the whole text: teamchat verify '" + e.EventID + "'")
 	}
+	e.imageLine(l)
+}
+
+// imageLine is the `image:` line of a human's image the member fetched, or the closed reason it
+// did not (issue 151). The path is the member's own file; a path that is not plain is refused.
+func (e Entry) imageLine(l *lines) {
+	switch {
+	case e.Image != "":
+		l.check("image", plainPath(e.Image))
+		l.add("image: " + e.Image + imageHow)
+	case e.ImageRefused != "":
+		l.check("image", slices.Contains(imageReasons, e.ImageRefused))
+		l.add("image: not fetched (" + e.ImageRefused + "); teamchat media '" + e.EventID + "' says more")
+	}
+}
+
+// imageHow is the fixed sentence after an `image:` path: how the session views the image.
+const imageHow = " (fetched for you: read that file to view the image)"
+
+var imageReasons = []string{ImageTooBig, ImageNotImage, ImageGone, ImageFailed}
+
+// plainPath is whether p is an absolute path of visible characters with no space, so it is one
+// token on one line.
+func plainPath(p string) bool {
+	if !strings.HasPrefix(p, "/") {
+		return false
+	}
+	return !strings.ContainsFunc(p, func(r rune) bool { return r <= ' ' || r == 0x7f })
 }
 
 // authority is the `authority:` sentence for a kind kindSentence accepted.

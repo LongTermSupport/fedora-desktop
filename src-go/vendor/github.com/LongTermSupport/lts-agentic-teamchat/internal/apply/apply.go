@@ -34,6 +34,7 @@ type Admin interface {
 	ResetPassword(ctx context.Context, userID, password string) error
 	Devices(ctx context.Context, userID string) ([]matrix.Device, error)
 	LastActiveAgo(ctx context.Context, userID string) (time.Duration, bool, error)
+	Presence(ctx context.Context, userID string) (string, bool, error)
 	SetDeactivated(ctx context.Context, userID string, deactivated bool) error
 	LoginDevice(ctx context.Context, userName, password, deviceID string) (matrix.Session, error)
 	Send(ctx context.Context, roomID, eventType, txnID string, content json.RawMessage) (string, error)
@@ -139,7 +140,7 @@ func Run(ctx context.Context, d Deps, in declare.Input) (Result, error) {
 	}
 	r := newRun(d, asApproved(in.Team, *approved), OpTeamApply)
 	r.res.TeamFile = r.team.Canonical()
-	for _, step := range []func(context.Context) error{r.admins, r.load, r.checkRoles, r.humans, r.rooms, r.lockRemoved, r.roles, r.finish} {
+	for _, step := range []func(context.Context) error{r.admins, r.load, r.checkRoles, r.humans, r.rooms, r.lockRemoved, r.assignActing, r.finish} {
 		if err = step(ctx); err != nil {
 			break
 		}
@@ -329,15 +330,28 @@ func (r *run) lockRemoved(ctx context.Context) error {
 	return nil
 }
 
-// roles converges the coordinator to the declared one (AP9): the old one demoted and the rooms
-// converged before the new one is promoted; a declared one not yet a member is wanted.
-func (r *run) roles(ctx context.Context) error {
+// actingTarget is the seat that should act as coordinator with no new reading: the declared
+// coordinator, except that a declared standby already acting stays so while it is a member.
+// Only the health tick starts or ends a stand-in's time as coordinator; a run that has no reading
+// keeps what the roster names.
+func (r *run) actingTarget(eligible func(string) bool) string {
+	cur := r.files.roster.Coordinator
+	if cur != "" && cur != r.team.Coordinator && slices.Contains(r.team.Standbys, cur) && eligible(cur) {
+		return cur
+	}
+	return r.team.Coordinator
+}
+
+// assignActing is the one function that assigns the roster's acting coordinator (AP9): the old one
+// demoted and the rooms converged before the new one is promoted; a declared one not yet a member
+// is wanted.
+func (r *run) assignActing(ctx context.Context) error {
 	f := &r.files.roster
-	want := r.team.Coordinator
 	eligible := func(h string) bool {
 		m, ok := f.Members[h]
 		return ok && (m.State == MemberEnrolled || m.State == MemberParked)
 	}
+	want := r.actingTarget(eligible)
 	if cur := f.Coordinator; cur != "" && (cur != want || !eligible(cur)) {
 		f.Coordinator = ""
 		if err := r.role(ctx, cur, RoleDemoted); err != nil {

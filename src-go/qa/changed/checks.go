@@ -55,6 +55,7 @@ const (
 	toolNode       = "node"
 	toolGo         = "go"
 	toolGitleaks   = "gitleaks"
+	toolCurl       = "curl"
 	nounFiles      = "file(s)"
 )
 
@@ -85,7 +86,9 @@ var checkDefs = []checkDef{
 	{id: "nokill-containerwatch", fixed: "whole gate (the container-watch watchdog never signals a process)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runNoKillContainerWatch},
 	{id: "teamchat-keeps-off-v1", fixed: "whole gate (no file v2 of the agent-team bus owns holds a v1 name)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runTeamchatKeepsOffV1},
 	{id: "seat-number-text", fixed: "whole gate (no doc, help or launcher message asks a person for a seat number)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runSeatNumberText},
-	{id: "command-class", fixed: "whole gate (every command installed onto PATH declares its class; a MACHINE one is _<family>- named)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runCommandClass},
+	{id: "command-class", fixed: "whole gate (every command installed onto PATH declares its class; a MACHINE one is _<family>- named)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: func(ctx context.Context, s *session, cp *checkPlan) (checkResult, error) {
+		return commandClassRun(ctx, s, cp)
+	}},
 	{id: "ansible-pause", fixed: "whole gate (every pause registers its answer or says why it waits)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runAnsiblePause},
 	{id: "gh-scopes", fixed: "gh-scope-outside-ssot rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runGhScopes},
 	{id: "find-race", fixed: "find-race-negated-stat-test rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runFindRace},
@@ -100,12 +103,13 @@ var checkDefs = []checkDef{
 	{id: "notice-stack", fixed: "repeated-notice-stacks rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runNoticeStack},
 	{id: "ready-wait", fixed: "whole gate (no wait ignores the exit of the process it waits for)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runReadyWait},
 	{id: "hidden-bindings", fixed: "whole gate (no action reachable only by a key)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolPython}, run: runHiddenBindings},
-	{id: "lxc-attach-streams", fixed: "whole gate (no command reaching lxc-attach has a standard stream on a file)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runLxcAttachStreams},
+	{id: "lxc-attach-streams", fixed: "whole gate (no command reaching lxc-attach has a standard stream on a file)", gate: true, whole: true, tools: []string{toolBash, toolCurl}, run: runLxcAttachStreams},
 	{id: "plan-script-logging", fixed: "whole gate (no active plan script uses the un-waitable run-log pattern; no plan-local logs/ dir)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runPlanScriptLogging},
 	{id: "plan-coherence", fixed: "whole gate (no PLAN.md task list holds a ticked task with an open child, or an open task saying DEFERRED)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runPlanCoherence},
 	{id: "stt-rules", fixed: "whole gate (no model judged present without its weights, no dropdown label that explains itself, no job end published before its cleanup)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runSttRules},
 	{id: "walk-open", fixed: "walk-opens-non-regular-file rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runWalkOpen},
 	{id: "exit-count", fixed: "exit-count-read-as-code rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runExitCount},
+	{id: "statvfs-size", fixed: "statvfs-block-size rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runStatvfsSize},
 	{id: "stdin-wait", fixed: "stdin-read-unbounded rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runStdinWait},
 	{id: "hook-handler-rules", fixed: "whole gate (no code the hooks daemon loads resolves a path against the daemon's working directory, matches text against the raw Bash command line outside the sanctioned judge _raw_command_judge, or reuses a name that judge's exemption trusts)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runHookHandlerRules},
 	{id: "version-pins", fixed: "whole gate (the version-pin manifest is well formed and every pin still resolves to a declared var)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runVersionPins},
@@ -115,6 +119,7 @@ var checkDefs = []checkDef{
 	{id: "plan-tests", fixed: "whole gate (every active plan folder's own Python tests pass, each run from its folder)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolPython}, run: runPlanTests},
 	{id: "vmtest-manifest", fixed: "whole gate (the VM-test scenario manifest is valid and agrees with its guest scripts)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolPython}, run: runVmtestManifest},
 	{id: "gitleaks", fixed: "whole gate (no secret gitleaks finds in what a commit would carry)", gate: true, whole: true, tools: []string{toolBash, toolGitleaks}, run: runGitleaks},
+	{id: "nested-scratch", fixed: "whole gate (no tracked path with an untracked/ segment, no tracked file over 5 MiB)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runNestedScratch},
 	{id: "ccy-version-bump", fixed: "the change from the base by the pre-commit ccy version gates", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runCcyVersionBump},
 	{id: "extracted-trees", fixed: "the change from the base by the freeze gate of src-go/extracted-trees.tsv", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runExtractedTrees},
 	{id: "deployed-drift", fixed: "repo-owned scripts against their deployed copies, whole gate", gate: true, tools: []string{toolBash, toolGo}, run: runDeployedDrift},
@@ -165,9 +170,10 @@ func runToolchain(ctx context.Context, s *session, _ *checkPlan) (checkResult, e
 
 // runGoGate runs go-qa over the change qa-changed collected: its diff mode against the same base
 // (the changed packages, their importers, and everything when a module or rule file changed).
-// Diff mode sees only src-go/, so a file outside it that routes here (a parity reference, a table
-// the Go tests read) adds the packages its routing row names (--also-packages), which go-qa runs
-// with their importers. The full run is kept for a file whose row says @full (one that can change
+// Diff mode sees only src-go/, and there only a package's Go source, embedded files and testdata,
+// so a file a Go test reads that it does not reach (a parity reference, a table, another package's
+// file) adds the packages its routing row names (--also-packages), which go-qa runs with their
+// importers. The full run is kept for a file whose row says @full (one that can change
 // every Go result), for an outside file no row named packages for, and for an explicit file list,
 // which is no diff: go-qa's diff mode reads git, not the list.
 func runGoGate(ctx context.Context, s *session, cp *checkPlan) (checkResult, error) {
@@ -208,10 +214,6 @@ func runTeamchatKeepsOffV1(ctx context.Context, s *session, _ *checkPlan) (check
 
 func runSeatNumberText(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
 	return s.script(ctx, nil, "qa-seat-text.bash")
-}
-
-func runCommandClass(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
-	return s.script(ctx, nil, "qa-command-class.bash")
 }
 
 func runAnsiblePause(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
@@ -357,6 +359,10 @@ func runExitCount(ctx context.Context, s *session, _ *checkPlan) (checkResult, e
 	return s.script(ctx, nil, "qa-exit-count.bash")
 }
 
+func runStatvfsSize(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
+	return s.script(ctx, nil, "qa-statvfs-size.bash")
+}
+
 // runReadyWaitFiles runs the ready-wait gate over the changed Python and shell files only.
 func runReadyWaitFiles(ctx context.Context, s *session, cp *checkPlan) (checkResult, error) {
 	return s.scriptOver(ctx, "qa-ready-wait-rules.bash", cp.items)
@@ -417,6 +423,11 @@ func runStdinWait(ctx context.Context, s *session, _ *checkPlan) (checkResult, e
 // runGitleaks runs CI's gitleaks scan over what a commit of the work tree would carry.
 func runGitleaks(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
 	return s.script(ctx, nil, "qa-gitleaks.bash")
+}
+
+// runNestedScratch is the nested-scratch gate as qa-gates.tsv runs it: every tracked file of HEAD.
+func runNestedScratch(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
+	return s.exec(ctx, nil, toolBash, filepath.Join(s.scripts, "qa-nested-scratch.bash"), "tree", "HEAD")
 }
 
 // runCcyVersionBump judges the change from the base qa-changed diffed against (the work tree as a
@@ -639,12 +650,14 @@ func runSemgrep(ctx context.Context, s *session, cp *checkPlan) (checkResult, er
 		return checkResult{}, fmt.Errorf("cannot write the mirror's .semgrepignore: %w", writeErr)
 	}
 	handed := make([]string, 0, len(cp.items))
+	repoOf := make(map[string]string, len(cp.items))
 	for _, f := range cp.items {
 		m := f
 		if !strings.HasSuffix(f, ".sh") && !strings.HasSuffix(f, ".bash") {
 			m += ".bash"
 		}
 		handed = append(handed, m)
+		repoOf[m] = f
 		if copyErr := copyFile(filepath.Join(s.root, f), filepath.Join(mirror, m)); copyErr != nil {
 			return checkResult{}, copyErr
 		}
@@ -666,14 +679,16 @@ func runSemgrep(ctx context.Context, s *session, cp *checkPlan) (checkResult, er
 	if res.Code >= semgrepAbnormal {
 		return checkResult{output: fmt.Sprintf("%ssemgrep failed (rc=%d)\n", res.Stdout, res.Code), code: res.Code}, nil
 	}
-	return semgrepFindings(report, handed)
+	return semgrepFindings(report, handed, repoOf)
 }
 
 // semgrepFindings judges semgrep's report over the handed mirror files. A file it could not parse
 // at all, any other error, or a handed file it did not scan fails the check. A partial parse is
 // shown and passes: the full patterns gate judges it against scripts/patterns-partial.allowlist,
-// and refusing it here would refuse a file that gate accepts.
-func semgrepFindings(report string, handed []string) (checkResult, error) {
+// and refusing it here would refuse a file that gate accepts. repoOf maps each mirror name to the
+// repository path it was copied from, which is what a finding names, with the rule's own id
+// (issue #646).
+func semgrepFindings(report string, handed []string, repoOf map[string]string) (checkResult, error) {
 	raw, err := os.ReadFile(report)
 	if err != nil {
 		return checkResult{output: fmt.Sprintf("cannot read semgrep's report: %v\n", err), code: 1}, nil
@@ -686,6 +701,9 @@ func semgrepFindings(report string, handed []string) (checkResult, error) {
 	gating := decoded
 	gating.Errors = nil
 	for _, e := range decoded.Errors {
+		if rel, ok := repoOf[semgrepreport.Tidy(e.Path)]; ok {
+			e.Path = rel
+		}
 		if e.Type.Kind() == "PartialParsing" {
 			fmt.Fprintf(&out, "note: semgrep parsed only in part (the patterns gate judges this against scripts/patterns-partial.allowlist): %s\n", e.Describe())
 			continue
@@ -696,7 +714,11 @@ func semgrepFindings(report string, handed []string) (checkResult, error) {
 		return checkResult{output: fmt.Sprintf("%s%v\n", out.String(), judgeErr), code: 1}, nil
 	}
 	for _, r := range decoded.Results {
-		fmt.Fprintf(&out, "%s:%d %s %s\n", r.Path, r.Start.Line, r.CheckID, r.Extra.Message)
+		rel, ok := repoOf[semgrepreport.Tidy(r.Path)]
+		if !ok {
+			return checkResult{output: fmt.Sprintf("%ssemgrep reported on %q, which was not handed to it\n", out.String(), r.Path), code: 1}, nil
+		}
+		fmt.Fprintf(&out, "%s:%d %s %s\n", rel, r.Start.Line, r.Rule(), r.Extra.Message)
 	}
 	if len(decoded.Results) > 0 {
 		return checkResult{output: out.String(), code: 1}, nil

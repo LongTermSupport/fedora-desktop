@@ -146,14 +146,9 @@ func (g *gate) wanted(within scope, rel string) (bool, error) {
 
 // report is the part of semgrep's JSON that matters.
 type semgrepReport struct {
-	Results []struct {
-		Path  string `json:"path"`
-		Start struct {
-			Line int `json:"line"`
-		} `json:"start"`
-	} `json:"results"`
-	Errors []semgrepreport.Error `json:"errors"`
-	Paths  *struct {
+	Results []semgrepreport.Result `json:"results"`
+	Errors  []semgrepreport.Error  `json:"errors"`
+	Paths   *struct {
 		Scanned []string `json:"scanned"`
 		Skipped []struct {
 			Path string `json:"path"`
@@ -224,6 +219,7 @@ func (g *gate) judge(files []string, excl excludes, rep semgrepReport) (ExitCode
 type finding struct {
 	path string
 	line int
+	rule string
 }
 
 // verdict prints the findings and the passed line.
@@ -231,7 +227,7 @@ func (g *gate) verdict(rep semgrepReport) ExitCode {
 	var found []finding
 	byFile := map[string]bool{}
 	for _, r := range rep.Results {
-		f := finding{path: strings.TrimPrefix(r.Path, "./"), line: r.Start.Line}
+		f := finding{path: strings.TrimPrefix(r.Path, "./"), line: r.Start.Line, rule: g.ruleOf(r.Rule())}
 		if !slices.Contains(found, f) {
 			found = append(found, f)
 		}
@@ -243,14 +239,36 @@ func (g *gate) verdict(rep semgrepReport) ExitCode {
 		return ExitOK
 	}
 	slices.SortFunc(found, func(a, b finding) int {
-		return cmp.Or(strings.Compare(a.path, b.path), cmp.Compare(a.line, b.line))
+		return cmp.Or(strings.Compare(a.rule, b.rule), strings.Compare(a.path, b.path), cmp.Compare(a.line, b.line))
 	})
 	for _, f := range found {
-		fmt.Fprintf(&g.stdout, "%s:%d  %s\n", f.path, f.line, g.spec.ruleName)
+		fmt.Fprintf(&g.stdout, "%s:%d  %s\n", f.path, f.line, f.rule)
 	}
-	fmt.Fprintf(&g.stdout, "%s: %d line(s) in %d file(s) %s. See CLAUDE/QA.md \"%s\".\n", g.spec.ruleName, len(found), len(byFile), g.spec.finding, g.spec.ruleName)
+	for _, r := range append([]ownRule{{name: g.spec.ruleName, finding: g.spec.finding}}, g.spec.ownRules...) {
+		lines, files := 0, map[string]bool{}
+		for _, f := range found {
+			if f.rule == r.name {
+				lines++
+				files[f.path] = true
+			}
+		}
+		if lines > 0 {
+			fmt.Fprintf(&g.stdout, "%s: %d line(s) in %d file(s) %s. See CLAUDE/QA.md \"%s\".\n", r.name, lines, len(files), r.finding, r.name)
+		}
+	}
 	fmt.Fprintf(&g.stdout, "passed: %d failed: %d\n", scanned-len(byFile), len(byFile))
 	return ExitFailed
+}
+
+// ruleOf is the rule a finding of rule id is reported under: one of the spec's own rules by
+// that id, else the spec's family rule.
+func (g *gate) ruleOf(id string) string {
+	for _, r := range g.spec.ownRules {
+		if r.name == id {
+			return id
+		}
+	}
+	return g.spec.ruleName
 }
 
 func indent(items []string) string {

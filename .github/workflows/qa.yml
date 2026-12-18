@@ -3,9 +3,9 @@ name: QA
 # Server-side quality gate. The local git hooks (scripts/git-hooks) are
 # bypassable with --no-verify and run only on the contributor's clone; this
 # workflow is the non-bypassable layer, and its pass on a push is what lets a
-# protected branch move (rule push-without-qa-verdict, src-go/qa/pushgate). A
-# docs-only push runs nothing (the paths filter below); the push gate judges
-# such a range with a local qa-changed run instead.
+# protected branch move (rule push-without-qa-verdict, src-go/qa/pushgate). Every
+# push to a verdict branch runs, a docs-only one too (issue #362): the scope job
+# decides "docs" and the QA parts are skipped, so such a commit still gets a verdict.
 #
 # Diff gate, diff after (issues #245, #552): work reaches a protected branch
 # through ci/<topic>. A push of a ci/<topic> branch runs ./scripts/qa-changed.bash
@@ -33,25 +33,9 @@ on:
     # push is a backup and costs no runner (src-go/qa/toolchain/qatrigger_test.go holds this).
     branches: ["F[0-9]*", "ci/**", "release-*"]
     tags: ["[0-9]*.[0-9]*.[0-9]*"]
-    # A branch push that changes only documentation runs nothing (actionsqaci.docsOnlyPush). The
-    # push gate reads this filter from this file to know such a range, and judges it locally with
-    # qa-changed instead (src-go/qa/pushgate). Markdown that is code is kept in: what plays deploy
-    # (files/), the extensions, the instruction Markdown agents read (CLAUDE.md, AGENTS.md,
-    # .claude/), the workflows' own tree, CHANGELOG.md (the release commit changes only it, and
-    # the release's tag job needs this run on it) and src-go/vendor/ (go-deps judges it byte for
-    # byte). GitHub applies no path filter to a tag push. A pull request is not filtered.
-    paths:
-      - "**"
-      - "!**.md"
-      - "!docs/**"
-      - "files/**"
-      - "extensions/**"
-      - "**/CLAUDE.md"
-      - "**/AGENTS.md"
-      - ".claude/**"
-      - ".github/**"
-      - "CHANGELOG.md"
-      - "src-go/vendor/**"
+    # No path filter (issue #362): a push that changes only documentation still gets a run, whose
+    # scope job decides "docs", so the commit has a verdict the push gate accepts and the
+    # ci/<topic> landing advice holds. src-go/qa/toolchain/qatrigger_test.go holds this.
   pull_request:
   # The full suite on demand, on any branch (src-go/qa/ciscope C13).
   workflow_dispatch:
@@ -185,7 +169,6 @@ jobs:
     # An amd64 part keeps its name; an arm64 leg says so.
     name: QA (${{ needs.base.outputs.scope }}, ${{ matrix.part }}${{ matrix.arm64 && ', arm64' || '' }})
     needs: base
-    if: ${{ needs.base.outputs.scope != 'docs' }}
     runs-on: ${{ matrix.runner }}
     strategy:
       # Every part runs to its end, so one run names every failure.
@@ -228,7 +211,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$SCOPE" in
-            full) ;;
+            full | docs) ;;
             changed)
               if [ -z "$BASE" ]; then
                 echo "::error::scope changed with no base commit"
@@ -238,6 +221,7 @@ jobs:
           esac
 
       - name: Checkout
+        if: needs.base.outputs.scope != 'docs'
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -246,11 +230,13 @@ jobs:
       # proven against: its tests run python3.13 by name (this action puts it on PATH) and
       # refuse one that reports any other version.
       - name: Set up Python
+        if: needs.base.outputs.scope != 'docs'
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
 
       - name: Set up Node
+        if: needs.base.outputs.scope != 'docs'
         uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -272,6 +258,7 @@ jobs:
       # so the cache saves compiling and vetting, never a test run (Plan 00262
       # subagent-reports/interim-ci-report.md, qa-changed-lean-report.md).
       - name: Set up Go
+        if: needs.base.outputs.scope != 'docs'
         uses: actions/setup-go@v6
         with:
           go-version-file: src-go/go.mod
@@ -286,7 +273,7 @@ jobs:
       # a changed key restores the newest earlier cache by the prefix, and golangci-lint keys its
       # own entries on file content, so a restored cache never answers for changed code.
       - name: Cache golangci-lint analysis
-        if: matrix.part == 'go'
+        if: matrix.part == 'go' && needs.base.outputs.scope != 'docs'
         uses: actions/cache@v4
         with:
           path: ~/.cache/golangci-lint
@@ -303,6 +290,7 @@ jobs:
       # shellcheck is preinstalled on ubuntu-latest, at whatever version the
       # runner image happens to carry, so it is replaced rather than trusted.
       - name: Install QA tooling
+        if: needs.base.outputs.scope != 'docs'
         run: |
           set -euo pipefail
           . ./.qa-versions
@@ -357,9 +345,11 @@ jobs:
       # `ansible-playbook --syntax-check` can resolve every module/role the
       # playbooks reference.
       - name: Install Ansible requirements
+        if: needs.base.outputs.scope != 'docs'
         run: ansible-galaxy install -r requirements.yml
 
       - name: Install extension JS deps (for ESLint stage)
+        if: needs.base.outputs.scope != 'docs'
         working-directory: extensions
         run: npm ci
 
@@ -369,6 +359,7 @@ jobs:
       # file to EXIST at startup — provide a throwaway placeholder. It is gitignored
       # so it can never be committed, and is never used to decrypt anything.
       - name: Provide placeholder vault password (parse-only, never decrypts)
+        if: needs.base.outputs.scope != 'docs'
         run: echo "ci-syntax-check-placeholder" > vault-pass.secret
 
       # The bash-limits gate and the shellcheck-suppression ratchet (qa-bash) fail on an allowlist
@@ -385,6 +376,7 @@ jobs:
       # compared, and a gate that cannot compare must not pass. The extracted-trees freeze gate
       # (scripts/qa-extracted-trees.bash) takes its change from the same variable.
       - name: Fetch the allowlist base for the bash-limits gate
+        if: needs.base.outputs.scope != 'docs'
         env:
           REF: ${{ github.ref }}
           EVENT: ${{ github.event_name }}
@@ -422,7 +414,7 @@ jobs:
       # as one change by the same gates (scripts/qa-ccy-version-bump.bash, issue #428), so a push
       # that bypassed the ci/ branch still shows an image source landed without its bump.
       - name: Judge merge commits by the ccy version rule
-        if: matrix.part == 'rest'
+        if: matrix.part == 'rest' && needs.base.outputs.scope != 'docs'
         env:
           SCOPE: ${{ needs.base.outputs.scope }}
           EVENT: ${{ github.event_name }}
@@ -437,6 +429,14 @@ jobs:
           if [ "$SCOPE" = full ]; then
             ./scripts/qa-ccy-version-bump.bash "$tip" HEAD
           fi
+
+      # No commit of the change may add tool scratch under an untracked/ segment or a file over
+      # 5 MiB (scripts/qa-nested-scratch.bash). It reads each commit's own additions from the
+      # base found above, in both modes, so a file added and deleted again inside the push is
+      # still found; the tree gate in qa-all judges only what is left.
+      - name: Refuse nested untracked/ scratch and oversize files in the new commits
+        if: matrix.part == 'rest' && needs.base.outputs.scope != 'docs'
+        run: ./scripts/qa-nested-scratch.bash range "${QA_BASH_LIMITS_BASE}..HEAD"
 
       # The ONE exemption, and it is made here, in the open, not by the gate. The hook-handlers
       # gate (scripts/qa-hook-handlers.bash) runs the project's hooks-daemon handler tests under
@@ -489,8 +489,9 @@ jobs:
   # is QA in every scope, so the check reports whatever the scope (actionsqaci.scopedRun: a check
   # named for one mode never reports when the scope is another). It runs whatever happened before
   # it (short of a cancelled run, which concludes cancelled, never success), and passes only when
-  # the scope was decided and either every part ran and passed (full, changed) or the scope was
-  # docs and the parts were skipped: anything else skipped, cancelled or failed fails it. The
+  # the scope was decided and every part ran and passed (full, changed, or docs, where the parts
+  # run and skip their steps, since a skipped matrix job reports no check of its own): anything
+  # else skipped, cancelled or failed fails it. The
   # workflow run's conclusion, which the pre-push gate (src-go/qa/pushgate) and the release read,
   # is failure whenever any job fails; this job makes the same verdict one named check.
   # TestTheQAVerdictPassesOnlyAJudgedScope (src-go/qa/toolchain) runs this step's script.
@@ -514,7 +515,7 @@ jobs:
           fi
           case "${SCOPE}/${PARTS_RESULT}" in
             full/success | changed/success) echo "every QA part passed (scope ${SCOPE})" ;;
-            docs/skipped) echo "documentation only: the QA parts were skipped by the scope" ;;
+            docs/success) echo "documentation only: the QA parts ran and skipped their steps by the scope" ;;
             *)
               echo "::error::QA did not pass: scope '${SCOPE}', QA parts ${PARTS_RESULT}"
               exit 1 ;;
@@ -538,7 +539,8 @@ jobs:
   # pull request's, and a push to a protected line has already been judged on its way there.
   actions-qa-ci:
     name: actions-qa-ci
-    if: github.event_name == 'pull_request'
+    needs: base
+    if: github.event_name == 'pull_request' && needs.base.outputs.scope != 'docs'
     runs-on: ubuntu-latest
     permissions:
       contents: read

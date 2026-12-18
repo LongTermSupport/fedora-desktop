@@ -32,8 +32,11 @@ readonly EXIT_NOT_ROOT=77
 readonly EXIT_CONFIG=78
 
 readonly SVC_NAME=agent-bus
+# Not firewalld: Fedora's preset enables it at install, which would put the whole host behind
+# its default zone. team requires it running (require_running) and refuses a host without it;
+# the host's firewall is its owner's choice (CLAUDE/QA.md#policy-unit-by-side-effect).
 readonly PACKAGES=(
-    python3 firewalld NetworkManager zstd curl jq
+    python3 NetworkManager zstd curl jq
     tcpdump # acceptance.bash P1/P2 capture the homeserver's traffic with it; not dead weight.
     util-linux # setpriv: the agent-bus wrapper writes an --out bundle as the sudo user.
 )

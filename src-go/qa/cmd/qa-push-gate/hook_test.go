@@ -10,7 +10,7 @@ import (
 )
 
 // hookUnderTest is a scratch scripts directory holding the tracked pre-push hook and, under the
-// three gates' names, testdata/stub-gate.bash, each linked rather than copied so they stay
+// four gates' names, testdata/stub-gate.bash, each linked rather than copied so they stay
 // executable: each stub records its arguments and stdin beside itself.
 func hookUnderTest(t *testing.T) string {
 	t.Helper()
@@ -27,10 +27,11 @@ func hookUnderTest(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for link, target := range map[string]string{
-		"git-hooks/pre-push":    hook,
-		"qa-private-names.bash": stub,
-		"qa-gitleaks.bash":      stub,
-		"qa-push-gate.bash":     stub,
+		"git-hooks/pre-push":     hook,
+		"qa-private-names.bash":  stub,
+		"qa-gitleaks.bash":       stub,
+		"qa-nested-scratch.bash": stub,
+		"qa-push-gate.bash":      stub,
 	} {
 		if err := os.Symlink(target, filepath.Join(scripts, link)); err != nil {
 			t.Fatal(err)

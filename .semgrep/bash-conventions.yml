@@ -32,7 +32,8 @@ rules:
     message: >
       Error hiding: '|| echo' swallows the command's failure and substitutes a
       value the code then trusts. Use 'if ! cmd; then echo "ERROR: ..." >&2;
-      exit 1; fi', or 'var=$(cmd) || var=""' for an explicit fallback.
+      exit 1; fi', or, where the command's own exit 1 means "nothing found",
+      'var=$(cmd) || [[ $? -eq 1 ]]' (any other status still stops the script).
     # Repo-owned trees only — `.claude/init.sh` and `.claude/skills/` are
     # upstream hooks-daemon files, replaced wholesale on every upgrade, so a fix
     # there would be overwritten. Their findings are reported upstream instead.
@@ -207,7 +208,8 @@ rules:
       discarded, so a failure becomes DATA the code then trusts. If the command
       fails and writes an error to stdout, that error becomes the value.
       Use 'if ! var=$(cmd 2>&1); then ...; fi' to handle the failure, or
-      'var=$(cmd 2>/dev/null) || var=""' for an explicit fallback.
+      'var=$(cmd) || [[ $? -eq 1 ]]' where the command's exit 1 means "nothing
+      found" (any other status stops the script, with its own message).
     languages: [bash]
     severity: ERROR
     metadata:
@@ -241,7 +243,8 @@ rules:
     message: >
       Error hiding: trailing '|| true' / '|| :' swallows the command's failure.
       Handle it explicitly: 'if ! cmd; then echo "note: ..." >&2; fi' for
-      best-effort steps, or 'var=$(cmd) || var=""' for capture-with-fallback.
+      best-effort steps, or, where the command's exit 1 means "nothing found",
+      'var=$(cmd) || [[ $? -eq 1 ]]' (any other status still stops the script).
       For arithmetic, use 'n=$(( n + 1 ))' instead of '(( n++ )) || true'.
     languages: [bash]
     severity: ERROR
@@ -1068,3 +1071,47 @@ rules:
       category: correctness
       confidence: HIGH
       dbf-class: a deploy puts a step off to the next run and passes, so the run is counted as done
+
+  # Rule: a go build run by a script stamps nothing from git (issue #643).
+  #
+  # go build stamps the binary with the VCS state of the module's checkout by running git there,
+  # and that git reads the caller's environment. A git hook runs with GIT_DIR and GIT_INDEX_FILE
+  # set for the repository being committed, so a QA tool the hook builds from this checkout asked
+  # git about the wrong repository; in a linked worktree that git exited 128, the build failed,
+  # and the pre-merge-commit hook refused every merge git completed on its own.
+  #
+  # WRONG: go build -o "$out" ./cmd/tool
+  # RIGHT: go build -buildvcs=false -o "$out" ./cmd/tool
+  #
+  # No tool of this repository reads the stamp; the release builds already pass the flag.
+  # A regex, not a parsed rule: a parsed rule makes semgrep parse every file in its scope, and
+  # the gate refuses the files its bash grammar cannot read (issue #389). The flag counts only on
+  # the go build line itself; a go build inside a quoted string or a comment is not a call.
+  # What it does not see: CLAUDE/QA.md, "go-build-reads-caller-git".
+  - id: go-build-reads-caller-git
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n]*?(?:^|[;&|(!{]|\$\(|\b(?:if|then|do|else|elif|while|until|time|exec)[ \t])[ \t]*(?:env[ \t]+(?:-[^ \t\n]+[ \t]+)*)?(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t\n]*[ \t]+)*go[ \t]+build\b(?![^\n]*-buildvcs=false)'
+      - pattern-not-regex: '(?m)^[^''\n]*(?:''[^''\n]*''[^''\n]*)*''[^''\n]*\bgo[ \t]+build\b[^\n]*$'
+      - pattern-not-regex: '(?m)^[^"\n]*(?:"[^"\n]*"[^"\n]*)*"[^"\n]*\bgo[ \t]+build\b[^\n]*$'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+        - 'helpers/**'
+        - 'fedora-install/**'
+        - 'extensions/**'
+        - 'tests/**'
+        - 'src-go/**'
+        - 'CLAUDE/Plan/**'
+        - 'run.bash'
+        - 'vault.bash'
+    message: >
+      go-build-reads-caller-git: this go build stamps the binary from git, which reads the
+      caller's GIT_DIR (set inside a git hook) and fails or stamps the wrong repository. Pass
+      -buildvcs=false on the go build line. See CLAUDE/QA.md "go-build-reads-caller-git".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a build that asks git about its checkout through the caller's git environment

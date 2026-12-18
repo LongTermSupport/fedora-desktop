@@ -121,6 +121,15 @@ check "push: a clean pushed commit passes" "${RC}" 0
 scan "${REPO}" push origin url <<<"(delete) ${zero} refs/heads/x ${leak}"
 check "push: a deleted ref scans nothing" "${RC}" 0
 
+scan "${REPO}" push origin url </dev/null
+check "push: no ref lines at all is a pass with nothing scanned" "${RC}" 0
+check "push: no ref lines says zero commits" "$(count "no secret in 0 pushed commit(s)")" 1
+scan "${REPO}" push origin url <<<""
+check "push: the one empty line a here-string makes is a pass with nothing scanned" "${RC}" 0
+check "push: the one empty line says zero commits, not a hook fault" "$(count "no secret in 0 pushed commit(s)")" 1
+scan "${REPO}" push origin url <<<"refs/heads/x ${leak} refs/heads/x"
+check "push: a ref line with a missing field still dies" "${RC}" 2
+
 REPO="${TMPROOT}/nogitleaks"
 new_repo "${REPO}"
 nopath="${TMPROOT}/bin"

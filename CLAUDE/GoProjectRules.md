@@ -33,6 +33,17 @@ and the per-rule pages are not written; this catalogue stands in for them.
 
 ## The rules
 
+The "Found in" column and each rule's "Red, real tree" lines record the tree as it was when the
+rule was proved. Several name ccy's packages (`internal/teams`, `internal/sessions`,
+`internal/sessclose`, `internal/conversation`, `internal/ccylaunch`, `cmd/claude-yolo`,
+`cmd/ccy-teams`, `cmd/ccy-sessions`) and their bash suites (`scripts/test-ccy-teams-command.bash`,
+`scripts/test-ccy-tmux-targets.bash`). Those left this repository under Plan 00270: they are
+built, tested and released from ccy's repository. Ten rules here still name some of those paths
+in their scope (in `qa/rules`: `checkoutpath`, `conversationrecord`, `repoboundary`,
+`livenessword`, `sessionkind`, `startdecision`, `teamchatroot`, `transcriptlauncher`, `rowkind`,
+`secretscrollback`); those parts of their scope now match nothing in this repository. Whether
+to narrow or retire them is the owner's call (Plan 00270 Task 4.4).
+
 | Rule                                | Defect class                                                                                                                                                                                                                                                                                                              | Found in                                                                                                                                                                                                                                                                     |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `project_seam_exec`                 | a process started outside the runner, so no fake sees it                                                                                                                                                                                                                                                                  | `teams`: `syscall.Exec` in the launcher hand-over                                                                                                                                                                                                                            |
@@ -127,8 +138,10 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_writer_seam_in_place`      | a function handed on as a value (a seam) that writes the file it is given in place (truncate, then write), so a concurrent reader or second writer of that file meets a part of it                                                                                                                                        | `qa-private-names`: its `Env.WriteFile` was `os.WriteFile`, and the term list in the shared git directory, rewritten by every work tree's pre-commit, was torn and refused every commit (fedora-desktop#554)                                                                 |
 | `project_interrupted_wait`          | a kernel wait (`poll`, `ppoll`, `select`, `pselect`, `epoll_wait`) whose function never tests `EINTR`, so a signal (the runtime's preemption among them) is read as the wait's answer                                                                                                                                     | `link`: an interrupted poll of a live keeper's pidfd read as its end, the link gone before the launch (lts-agentic-teamchat#55)                                                                                                                                              |
 | `project_launcher_output_captured`  | an `execx.Cmd` of a launcher (`gio launch`, `xdg-open`, `gtk-launch`, `setsid -f`) whose stdout or stderr is not an `*os.File`, so the started program holds a pipe the run waits on and fails                                                                                                                            | teamchat-lightning's reopen: `WaitDelay expired` although every window opened (Plan 00276)                                                                                                                                                                                   |
-| `project_group_kill_seam`           | process-group or session control outside the runner: a `syscall.Kill` of a negated pid, `SysProcAttr`'s `Setpgid`, `Setsid`, `Pgid`, `Setctty` or `Foreground`, `syscall.Setpgid`/`Setsid`, so a command started in a group of its own outlives a timeout that kills one group | none in `src-go`; the runner (`qa/internal/proc`) was the instance: qa-changed's 30-minute timeout left go-qa running because `qa-lock` had started it in a group of its own (issue #610) |
+| `project_group_kill_seam`           | process-group or session control outside the runner: a `syscall.Kill` of a negated pid, `SysProcAttr`'s `Setpgid`, `Setsid`, `Pgid`, `Setctty` or `Foreground`, `syscall.Setpgid`/`Setsid`, so a command started in a group of its own outlives a timeout that kills one group                                            | none in `src-go`; the runner (`qa/internal/proc`) was the instance: qa-changed's 30-minute timeout left go-qa running because `qa-lock` had started it in a group of its own (issue #610)                                                                                    |
 | `project_desktop_launch_caller_env` | an `execx.Cmd` that starts a desktop application (`gio launch`/`open`, `xdg-open`, `gtk-launch`, `flatpak run`) without `CleanEnv: true`, so the application gets its caller's environment, an agent's when a deploy or an agent starts it                                                                                | teamchat-lightning's reopen: the instance carried the agent's `CLAUDE_CODE_MESSAGING_TOKEN` and lacked the session's `QT_IM_MODULE` and `XDG_SESSION_*` (issue #587)                                                                                                         |
+| `project_statfs_block_size`         | a statfs block count (`Blocks`, `Bfree`, `Bavail` of a `Statfs_t`) multiplied, divided or shifted by something other than the fragment size `Frsize` (`Bsize`, a block-size constant, a size passed in), so a byte count is wrong wherever `f_bsize` and `f_frsize` differ                                                | the speech-to-text recorder's `freeKB` multiplied `Bavail` by `Bsize` for its 10 MiB free-space check (issue #657)                                                                                                                                                           |
+| `project_semgrep_check_id`          | semgrep's raw `check_id` read anywhere but `semgrepreport.Result.Rule`, so a finding's rule is named by the dotted directory of the `--config` path as well (a checkout path, different on every machine and invocation)                                                                                                  | `qa-changed`'s semgrep check printed `home.runner.work.fedora-desktop.fedora-desktop..semgrep.<rule>` in CI (issue #646), and six more readers in `src-go/qa`                                                                                                                |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
 `go vet -vettool=<driver> help ...` does not reach it) says what it does and
@@ -148,7 +161,7 @@ hide it. `exec.LookPath` is allowed anywhere.
 - Red, fixture: `testdata/src/fix/internal/badexec` (`bad.go` the direct calls, `evade.go` the
   function value, the `exec.Cmd` literal and `.Run`, `new(exec.Cmd)`, a method value,
   `ForkExec`, `StartProcess`; `LookPath` clean; the owner `execx` clean).
-- Red, real tree: `syscall.Exec outside internal/execx` in the launcher hand-over (now `internal/teams/host`).
+- Red, real tree: `syscall.Exec outside internal/execx` in the launcher hand-over (later `internal/teams/host`, now in ccy's repository).
 - Green: `execLauncher` now hands over through `execx.Execer` (`launcherVia`, tested with the
   fake).
 - Not caught: raw `syscall.Syscall(SYS_EXECVE, ...)`, cgo, and a process started by code in a
@@ -269,7 +282,8 @@ is judged as the word it is given: `commandWord("=" + name)` is a session target
   is `kill-session`, a session command, so `=name` is the correct form.
 - Judged per function: the command words found in the function against the `-t` in the same
   argument list. Not caught: a target built elsewhere and passed in, and an argv assembled from a
-  variable. `scripts/test-ccy-tmux-targets.bash` runs the real forms against a real tmux.
+  variable. The real forms against a real tmux were run by `scripts/test-ccy-tmux-targets.bash`,
+  which moved to ccy's repository with `tmuxccy`'s callers (Plan 00270).
 
 ### project_tmux_command_word
 
@@ -3274,11 +3288,6 @@ bash they replaced and in the Go during review; each instance is in the audit re
   each probe (and `project_realtime_bound` for a bound a test could shorten), `prune-runs` and
   the disk guard (SPEC-vmtest E61, E64), and ssh-agent's command mode, which ends with the run.
 
-- **Mechanical, but one site** (statfs's free space computed with `Bsize` where POSIX counts
-  `Bavail` in `Frsize` units, vmtest F7). A rule is possible (any `Statfs_t.Bsize` in a product)
-  and would guard one function: `freeOf` is the module's only free-space reading, and
-  `TestFreeOfCountsFragments` (Bsize 4096, Frsize 1024) holds it.
-
 - **A test that reads state a live goroutine of the code under test may still change** (Plan
   00209 n3e: `TestBeginRunReturnsAnEarlierRunsEntries` read the store after `BeginRun` woke a
   delivery loop able to hand the items out; three more in `wiring` and `keeper`, where the test
@@ -5667,3 +5676,126 @@ reach it, and QA does not run in one.
   (`qa-changed`'s per-check, `qa-all`'s gate) runs through that one runner, so the one fix
   covers them.
 - Green: the same test passes with the reaper; 0 findings.
+
+### project_statfs_block_size
+
+**What it is about.** statfs counts a filesystem's blocks (`f_blocks`, `f_bfree`, `f_bavail`)
+in units of `f_frsize`, the fragment size; `f_bsize` is only the preferred I/O size. A byte count
+sized by anything else is wrong by the ratio of the two wherever they differ, so a free-space
+check passes on a full disk or refuses work on an empty one, and a report misstates sizes.
+
+**Why it exists.** Issue #657: the speech-to-text recorder's `freeKB` (`internal/wsi`) returned
+`st.Bavail * uint64(st.Bsize) / 1024` for its 10 MiB free-space check, and guarded `Bsize`, not
+`Frsize`, against zero. The class was catalogued earlier under "Mechanical, but one site" (vmtest
+F7), with no rule because `freeOf` was then the module's only free-space reading; `freeKB` was a
+second site, so the rule was built.
+
+**What it flags**, tests included: a product (either side), a quotient (the count on the left)
+or a shift of a `Blocks`, `Bfree` or `Bavail` of a `syscall` or `golang.org/x/sys/unix`
+`Statfs_t`, read directly or through a variable the file assigns it to, the compound
+assignments `*=`, `/=` and `<<=`, and the same arithmetic done wide (`math/big`'s `Int` and
+`Float` `Mul`, `Quo`, `Div` and `Lsh`, `math/bits`' `Mul`, `Mul32` and `Mul64`), whose other side is not `Frsize`: `Bsize`, a size constant (a
+binary block size, a power of two from 512 up, or a decimal unit, a multiple of 1000), a size
+held in a variable or passed in, or nothing at all (a count divided as if it were bytes). Not
+flagged: a side that already carries `Frsize`, a ratio of two counts, a constant that cannot be a
+size (`100`, `2`: every fragment size is a power of two from 512, and a unit a person means is
+one of those or a multiple of 1000, so any other constant scales a count and yields no byte
+count), `Bsize` read for an I/O buffer, and a file's own `Stat_t.Blocks` (512-byte units). **Not caught**: a count carried into a struct field,
+a function result or another function before it is sized, and a size held in a variable assigned
+outside the file; following a value across those needs a call graph and field flow, which a
+syntax rule over one file does not have.
+
+**How to fix a violation.** Read through `internal/diskspace` (`diskspace.Statfs` returns the
+total and free bytes, sized by `Frsize` after refusing a fragment size of zero or less), or
+multiply by `uint64(st.Frsize)` after that refusal. Read `Bsize` only to size an I/O buffer.
+
+- Independent search before the rule (Plan 00290, `dbf/search-statfs-block-size.md`, text search
+  over every tracked language and a reading of every statfs reader): 1 instance, `freeKB`; 3
+  correct readers (`diskspace.Statfs`, vmtest's `freeOf`, and `prune.go`'s `Stat_t` blocks, a
+  different struct).
+- Red, fixture: `testdata/statfssize` (the defect, reversed operands, the size and the count each
+  in a variable, a block-size constant, a count divided as bytes, a shift, `*=`, a size passed in
+  and x/sys/unix's struct: 9 findings; `Frsize` in place, through a variable and in vmtest's
+  overflow-guarded form, a percentage, a halving, a `Bsize` buffer, a `Stat_t` and x/sys/unix
+  with `Frsize`: clean).
+- Red, real tree: 1 finding over both modules, `internal/wsi/app.go:89` (`freeKB`), the one the
+  search found.
+- Red again, widened at the scope decision: a count times 1000 (a decimal unit) passed as a
+  scale; the fixture `decimalUnit` was red (no finding) before the decimal unit joined the sizes,
+  and is the tenth finding after.
+- Red again, widened at the conformance review: the same arithmetic done wide, which the review
+  probed with `math/big`; the fixtures `bigProduct`, `bigShift` and `wideProduct` were red (no
+  finding) before `math/big` and `math/bits` joined the operators, and are found after; their
+  `Frsize` forms and a `big` ratio of two counts stay clean.
+- Green: `freeKB` reads through `diskspace.FromStatfs`; `TestFreeKBCountsFragmentsNotTheIOSize`
+  (Bsize 4096, Frsize 1024) reported 40960 KiB for 10240 before and passes after; 0 findings over
+  both modules.
+
+### project_semgrep_check_id
+
+**What it is about.** semgrep's JSON report names a finding's rule by `check_id`, which semgrep
+qualifies with the dotted directory of the `--config` path, relative to the working directory
+or absolute when the config is outside it, unless `--no-rewrite-rule-ids` is passed. A config at
+`cfg/sub/one.yml` gives `cfg.sub.<id>`, one beside the working directory gives `<id>`, and an
+absolute one elsewhere gives every directory of its path. The raw value names one rule
+differently on every machine and invocation form, shows a person a checkout path in place of the
+rule, and a comparison of it with a rule's id holds only for the invocation it was written
+against.
+
+**Why it exists.** Issue #646: `qa-changed`'s semgrep check (`semgrepFindings`) printed
+`r.CheckID`, and CI showed
+`home.runner.work.fedora-desktop.fedora-desktop..semgrep.pipe-into-grep-q-under-pipefail` as
+the rule. Six more readers in `src-go/qa` read the field: `ghscopes` with a second decoder and a
+normaliser of its own, and `patterns`, `readywait`, `sttrules` and the rule self-test, each bare
+only by its invocation (a config placed beside the mirror, or the flag in its argv).
+
+**What it flags**, in every package, tests included: a selector of a struct field that
+`encoding/json` fills from `check_id` (a json tag naming it, with or without options, or a
+tagless field whose name folds onto it, such as `Check_ID`), directly, through a pointer or
+promoted from an embedded struct; the declaration of such a field outside package
+`semgrepreport`; and an index of a string-keyed map by a constant `"check_id"` that is not the
+target of an assignment. Inside `semgrepreport` only `Result.Rule` may read the field. Not
+flagged: building a result (a composite literal naming the field or the key), writing the key
+into a map (a fake's report), and a field of that name decoding another key. **Not caught**: a
+read through reflection, a `json.RawMessage` or a generic JSON walker, a key held in a variable,
+and a report read by a program in another language (no bash, Python or workflow step in this
+repository reads a semgrep report; every `scripts/qa-*.bash` naming semgrep runs a Go tool).
+
+**Toolchain gap** (Defence Before Fix clause 3.2): the class is "read anywhere", but the first
+three of those forms are undefended. A `go/analysis` rule sees one package's syntax and types;
+the key in those forms is data (a string reached through reflection, a walk of decoded values,
+or a variable), which no rule over the code can follow without flagging every generic JSON
+walk. No bespoke detector is practical for it. No such read exists today (searched at the
+fix: no reflection, raw-message walker or variable key reaches `check_id`; every
+`map[string]any` naming the key writes a fake's report). Leaving that part undefended is the
+owner's decision, referred in `CLAUDE/DBF/2026-12-15-semgrep-raw-check-id.md`.
+
+**How to fix a violation.** Decode the report with `semgrepreport.Decode` (or into
+`semgrepreport.Result`) and name the finding's rule with `r.Rule()`, the rule's own id whatever
+`--config` form found it. No rule id in this repository contains a dot, so the id is the last
+dot-separated part of `check_id`; a rule id with a dot in it would be cut there.
+
+- Independent search before the rule (`CLAUDE/DBF/2026-12-15-semgrep-raw-check-id-search.md`:
+  text search for every spelling of the field over every tracked file, and every semgrep
+  invocation in any language followed to the reading of its report): 7 sites in 6 packages, all
+  in `src-go/qa`; it missed the read in `semgrepreport/report_test.go`, which the rule caught. A
+  separate searcher on the pre-fix tree, without sight of the rule
+  (`CLAUDE/DBF/2026-12-15-semgrep-raw-check-id-search-independent.md`), found 5 raw reads and
+  `ghscopes`' own accessor, all caught.
+- Guard on `Result.Rule`'s one assumption: `TestNoSemgrepRuleIDInTheRepositoryHasADot`
+  (`semgrepreport/report_test.go`) decodes every `.semgrep/*.yml` and fails on a dotted rule id.
+- Red, fixture: `testdata/semgrepcheckid` (the shared result printed, through a pointer, a second
+  decoder with a tag option and its read, a tagless `Check_ID` and its read, a field promoted from
+  an embedded result, a map index by a literal and by a constant, a read inside the owner outside
+  `Result.Rule`: 10 findings; the accessor, a fake building a result, a field of that name with
+  another key, the key in a map literal and in a map write, another key read: clean).
+- Red, real tree: 8 findings in `src-go/qa`, 0 in `src-go`: the 7 sites the search found and the
+  shared package's own `report_test.go`, which read the field outside the accessor.
+- Green: `semgrepreport.Result.Rule` added (`TestRuleIsTheRulesOwnIdWhateverTheConfigPath`), every
+  reader moved onto it and `ghscopes` onto `semgrepreport.Result`; the readers' fakes now give a
+  config-qualified `check_id` (red before the move: `patterns`
+  `TestP15FindingsFailTheirFilesInOrderAndReachTheReport`, `readywait`
+  `TestFindingsFromBothHalvesAreSortedAndSummarised`, `sttrules`
+  `TestFindingsAreSortedByPathThenNumericLineWithoutDuplicates`); `changed`
+  `TestSemgrepMirrorsFilesWithABashExtensionAndReadsItsJSON` now asserts the rule's own id and the
+  repository path of an extensionless script; 0 findings over both modules.

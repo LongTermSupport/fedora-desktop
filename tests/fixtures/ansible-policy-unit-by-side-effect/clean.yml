@@ -1,0 +1,77 @@
+---
+# Fixture for the policy-unit-by-side-effect rule of src-go/qa/ansible: nothing here may be
+# reported when the test records the file as owning firewalld, tuned-ppd and sshd (as a row of
+# src-go/qa/ansible/policyowners.tsv would). It sets each owned unit's boot state; other tasks
+# only remove, stop, mask or keep off a policy unit, or touch units that are not policy units.
+# The plays are valid for ansible-playbook --syntax-check.
+
+- hosts: localhost
+  tasks:
+    - name: firewalld installed by the play that owns the firewall
+      ansible.builtin.dnf:
+        name:
+          - firewalld
+          - python3-firewall
+        state: present
+
+    - name: Its boot state, decided by name with the .service suffix
+      ansible.builtin.systemd_service:
+        name: firewalld.service
+        state: started
+        enabled: true
+
+- hosts: localhost
+  tasks:
+    - name: tuned-ppd installed by a play that masks it
+      ansible.builtin.dnf:
+        name: tuned-ppd
+
+    - name: Masked, which decides its boot state
+      ansible.builtin.systemd:
+        name: tuned-ppd.service
+        masked: true
+
+    - name: openssh-server installed and kept off at boot
+      ansible.builtin.package:
+        name: openssh-server
+
+    - name: Kept off at boot, which is a decision too
+      ansible.builtin.service:
+        name: sshd
+        enabled: false
+
+- hosts: localhost
+  tasks:
+    - name: Removing a policy package imposes no policy
+      ansible.builtin.dnf:
+        name: tuned
+        state: absent
+
+    - name: The nft tool; nftables.service is not preset-enabled
+      ansible.builtin.dnf:
+        name:
+          - nftables
+          - wireguard-tools
+        state: present
+
+    - name: A name held in a variable is not resolved
+      ansible.builtin.dnf:
+        name: "{{ vpn_packages }}"
+        state: present
+
+    - name: Masking a policy unit keeps it off
+      ansible.builtin.systemd:
+        name: thermald
+        masked: true
+
+    - name: Stopping one changes nothing it filtered
+      ansible.builtin.systemd:
+        name: power-profiles-daemon
+        state: stopped
+        enabled: false
+
+    - name: A unit that is not a policy unit
+      ansible.builtin.systemd:
+        name: chronyd
+        state: started
+        enabled: true

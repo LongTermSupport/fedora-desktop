@@ -992,24 +992,29 @@ SAVED_XDG="${XDG_RUNTIME_DIR:-}"
 export XDG_RUNTIME_DIR="${TMPROOT}/rt"
 BUILDS="${XDG_RUNTIME_DIR}/ccy/image-builds"
 LOCK="${BUILDS}/claude-yolo_latest.lock"
-CCY_BUILD_LOCK_LIB="${REPO_ROOT}/files/var/local/claude-yolo/lib/image-build-lock.bash"
 FOUND="$(plan_image_build 2>"${CAPTURE_FILE}")"
 RC=$?
 assert_eq "no build lock directory is no build" "3" "${RC}"
-# A real build, as the launcher runs one: its own ccy_image_build_locked takes the lock and
-# writes the record (a check of `false` always builds); the build is a sleep. Its self-prune
-# (lib/image-build-prune.bash) is `true`, which records nothing and removes nothing.
-CCY_CONTAINER_IMAGES=true bash -c 'source "$1" && ccy_image_build_locked claude-yolo:latest false -- sleep 8' _ "${CCY_BUILD_LOCK_LIB}" &
+mkdir -p "${BUILDS}"
+chmod 0700 "${BUILDS}"
+# A build as the launcher's lock records one: the process holds an exclusive flock on the lock
+# file and writes `<pid> <start epoch> <image>` into it; the build is a sleep. That the launcher's
+# lib writes this very record is pinned by ccy's image-build-lock suite (here as
+# scripts/test-ccy-image-build-lock.bash until it moves with Task 4.3), not by this one.
+(umask 077 && : >"${LOCK}")
+flock -x "${LOCK}" sleep 8 &
 BUILDER=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-    if [[ -s "${LOCK}" ]] || ! kill -0 "${BUILDER}" 2>/dev/null; then
+# Wait for the condition the readers probe: the exclusive lock is held (bounded, 10 s).
+for _ in $(seq 1 50); do
+    if ! flock -n -s "${LOCK}" true 2>/dev/null || ! kill -0 "${BUILDER}" 2>/dev/null; then
         break
     fi
     sleep 0.2
 done
+printf '%s %s claude-yolo:latest\n' "${BUILDER}" "${EPOCHSECONDS}" >"${LOCK}"
 FOUND="$(plan_image_build 2>"${CAPTURE_FILE}")"
 RC=$?
-assert_eq "the launcher's own build, holding its lock, is a build" "0" "${RC}"
+assert_eq "a build holding its lock, with its record written, is a build" "0" "${RC}"
 assert_eq "it names the builder and the image" "${BUILDER} claude-yolo:latest" "${FOUND}"
 run_capture plan_image_build_grace "a fixture wait" 600
 assert_eq "plan_image_build_grace says a build is running" "0" "${RC}"
@@ -1017,7 +1022,6 @@ assert_contains "and says the wait starts again after it" "a fixture wait: waiti
 assert_contains "and how to stop a hung one" "ccy --build-lock" "${OUT}"
 run_capture plan_image_build_grace "a fixture wait" 600
 assert_eq "it says so at most once a minute" "" "${OUT}"
-REAL_RECORD="$(cat "${LOCK}")"
 # The lock still held, its record rewritten as ccy --build-lock must refuse it.
 printf '%s %s claude-yolo:latest\n' "${BUILDER}" "$((EPOCHSECONDS - 100))" >"${LOCK}"
 FOUND="$(plan_image_build 2>"${CAPTURE_FILE}")"
@@ -1035,13 +1039,12 @@ FOUND="$(plan_image_build 2>"${CAPTURE_FILE}")"
 RC=$?
 assert_eq "a held lock with no record yet is a build starting" "0" "${RC}"
 assert_eq "named by its lock file's image" "? claude-yolo:latest" "${FOUND}"
-printf '%s\n' "${REAL_RECORD}" >"${LOCK}"
 wait "${BUILDER}"
 RC=$?
-assert_eq "the launcher's build ran" "0" "${RC}"
+assert_eq "the fixture build ends cleanly" "0" "${RC}"
 FOUND="$(plan_image_build 2>"${CAPTURE_FILE}")"
 RC=$?
-assert_eq "once the build has ended (record emptied, lock let go) there is no build" "3" "${RC}"
+assert_eq "once the build has ended and its lock is let go there is no build" "3" "${RC}"
 printf '%s %s claude-yolo:latest\n' "$$" "${EPOCHSECONDS}" >"${LOCK}"
 FOUND="$(plan_image_build 2>"${CAPTURE_FILE}")"
 RC=$?

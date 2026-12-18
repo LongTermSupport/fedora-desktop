@@ -93,11 +93,16 @@
     # =========================================================================
     # Packages — by name only, no versions (DESIGN.md §9 T2.1)
     # =========================================================================
+    # Not libvirt-daemon-config-network, which libguestfs recommends: it defines the system
+    # libvirt's autostarting NAT network (a bridge, dnsmasq and firewall rules), a network
+    # policy this rootless lab never uses; its guests reach the host through passt (rule
+    # policy-unit-by-side-effect, CLAUDE/QA.md).
     - name: Install the rootless libvirt/QEMU lab stack
-      ansible.builtin.package:
+      ansible.builtin.dnf:
+        exclude:
+          - libvirt-daemon-config-network
         name:
           - libvirt-daemon-kvm
-          - libvirt-daemon-config-network
           - libvirt-client
           - virt-install
           - qemu-kvm

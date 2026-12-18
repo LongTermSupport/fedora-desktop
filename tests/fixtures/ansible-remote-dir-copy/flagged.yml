@@ -1,0 +1,399 @@
+---
+# Fixture for the remote-dir-copy rule of src-go/qa/ansible: every line marked EXPECT-FINDING
+# must be reported, and nothing else. Each task copies a directory on the managed host
+# (remote_src), whatever mode it gives. No version of ansible-core lets the mode set the copied
+# files: before 2.21 it is applied to the directories too (issue 619: plugin directories left
+# 0644, untraversable), and from 2.21 it reaches only the destination directory, so each file
+# keeps its source's mode (a source unpacked under umask 0077 gave a root 0600 file that
+# rootless podman could not read, and the image build failed). The plays are valid for
+# ansible-playbook --syntax-check.
+
+- hosts: localhost
+  tasks:
+    - name: The originating instance, a symbolic mode on a trailing-slash source
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/supervisor-plugins/
+        remote_src: true
+        dest: /opt/tool/supervisor-plugins/
+        mode: "u=rwX,go=rX"
+        directory_mode: "0755"
+
+    - name: A numeric mode with no owner execute bit
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/plugins/
+        remote_src: true
+        dest: /opt/tool/plugins/
+        mode: "0644"
+        directory_mode: "0755"
+
+    - name: A trailing-slash source without a directory_mode
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/docs/
+        remote_src: true
+        dest: /opt/tool/docs/
+        mode: "0600"
+
+    - name: A directory_mode names a tree copy whatever the source ends with
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/skills
+        remote_src: yes
+        dest: /opt/tool/
+        mode: '644'
+        directory_mode: '0755'
+
+    - name: No mode at all
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/scripts/
+        remote_src: true
+        dest: /opt/tool/scripts/
+
+    - name: preserve keeps the source's modes, which is the hazard
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/data/
+        remote_src: true
+        dest: /opt/tool/data/
+        mode: preserve
+
+    - name: The short module name, an unquoted mode
+      copy: # EXPECT-FINDING
+        src: /srv/release/hooks/
+        remote_src: true
+        dest: /opt/tool/hooks/
+        mode: 0640
+
+    - name: The options under args
+      ansible.builtin.copy: # EXPECT-FINDING
+      args:
+        src: /srv/release/lib/
+        remote_src: true
+        dest: /opt/tool/lib/
+        mode: "0444"
+
+    - name: Inside a block
+      block:
+        - name: A tree copy in a block
+          ansible.builtin.copy: # EXPECT-FINDING
+            src: /srv/release/share/
+            remote_src: true
+            dest: /opt/tool/share/
+            mode: "0664"
+
+    - name: A templated source with a directory_mode is a tree copy too
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: "{{ release_dir }}/themes"
+        remote_src: true
+        dest: /opt/tool/
+        directory_mode: "0755"
+
+    - name: A tree copy whose recursive mode is set on another path
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/icons/
+        remote_src: true
+        dest: /opt/tool/icons/
+
+    - name: The recursive mode set on a sibling, not the copy's destination
+      ansible.builtin.file:
+        path: /opt/tool/iconset
+        recurse: true
+        mode: "u=rwX,go=rX"
+
+    - name: A tree copy whose later file task sets no mode
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/fonts/
+        remote_src: true
+        dest: /opt/tool/fonts/
+
+    - name: Ownership only, no mode
+      ansible.builtin.file:
+        path: /opt/tool/fonts
+        recurse: true
+        owner: root
+
+    - name: A tree copy whose later file task does not recurse
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/sounds/
+        remote_src: true
+        dest: /opt/tool/sounds/
+
+    - name: Only the directory itself
+      ansible.builtin.file:
+        path: /opt/tool/sounds
+        mode: "0755"
+
+    - name: The recursive mode set before the copy, which the copy then undoes
+      ansible.builtin.file:
+        path: /opt/tool/cursors
+        recurse: true
+        mode: "u=rwX,go=rX"
+
+    - name: A tree copy after its recursive mode
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/cursors/
+        remote_src: true
+        dest: /opt/tool/cursors/
+
+    - name: A recursive mode that keeps the source's modes
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/locale/
+        remote_src: true
+        dest: /opt/tool/locale/
+
+    - name: preserve is not a mode
+      ansible.builtin.file:
+        path: /opt/tool/locale
+        recurse: true
+        mode: preserve
+
+    # Issue #653: a repair that leaves the tree unreadable to others, or that a run which runs
+    # the copy can skip, does not cover it.
+
+    - name: A tree copy whose repair leaves the tree private
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/keys/
+        remote_src: true
+        dest: /opt/tool/keys/
+
+    - name: A numeric mode without read for others
+      ansible.builtin.file:
+        path: /opt/tool/keys
+        recurse: true
+        mode: "0700"
+
+    - name: A tree copy whose symbolic repair takes others' access away
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/certs/
+        remote_src: true
+        dest: /opt/tool/certs/
+
+    - name: A symbolic mode that leaves others nothing
+      ansible.builtin.file:
+        path: /opt/tool/certs
+        recurse: true
+        mode: "u=rwX,go="
+
+    - name: A tree copy whose repair leaves its directories closed to others
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/maps/
+        remote_src: true
+        dest: /opt/tool/maps/
+
+    - name: Read for others but no search bit, so others cannot enter a directory
+      ansible.builtin.file:
+        path: /opt/tool/maps
+        recurse: true
+        mode: "0644"
+
+    - name: A tree copy whose symbolic repair gives others read without search
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/tiles/
+        remote_src: true
+        dest: /opt/tool/tiles/
+
+    - name: Others read the files but cannot enter the directories
+      ansible.builtin.file:
+        path: /opt/tool/tiles
+        recurse: true
+        mode: "u=rwX,go=r"
+
+    - name: A tree copy whose repair mode is templated
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/models/
+        remote_src: true
+        dest: /opt/tool/models/
+
+    - name: A templated mode may resolve to anything, preserve included
+      ansible.builtin.file:
+        path: /opt/tool/models
+        recurse: true
+        mode: "{{ models_mode }}"
+
+    - name: A tree copy whose repair has a condition the copy does not
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/voices/
+        remote_src: true
+        dest: /opt/tool/voices/
+
+    - name: When the condition is false the copy runs without the repair
+      ansible.builtin.file:
+        path: /opt/tool/voices
+        recurse: true
+        mode: "u=rwX,go=rX"
+      when: voices_fix | bool
+
+    - name: A tree copy whose repair sits in a conditional block
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/palettes/
+        remote_src: true
+        dest: /opt/tool/palettes/
+
+    - name: The block's condition gates the repair
+      when: palettes_fix | bool
+      block:
+        - name: The repair, under the block's condition
+          ansible.builtin.file:
+            path: /opt/tool/palettes
+            recurse: true
+            mode: "u=rwX,go=rX"
+
+    - name: A tree copy whose repair has other tags
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/widgets/
+        remote_src: true
+        dest: /opt/tool/widgets/
+      tags: [widgets]
+
+    - name: A run with --tags widgets skips the repair
+      ansible.builtin.file:
+        path: /opt/tool/widgets
+        recurse: true
+        mode: "u=rwX,go=rX"
+      tags: [modes]
+
+    - name: A tree copy whose repair carries a tag the copy does not
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/gadgets/
+        remote_src: true
+        dest: /opt/tool/gadgets/
+      tags: [gadgets]
+
+    - name: A run with --skip-tags modes runs the copy and skips the repair
+      ansible.builtin.file:
+        path: /opt/tool/gadgets
+        recurse: true
+        mode: "u=rwX,go=rX"
+      tags: [gadgets, modes]
+
+    - name: A tree copy whose repair's block carries another tag
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/panels/
+        remote_src: true
+        dest: /opt/tool/panels/
+
+    - name: The block's tag is the repair's too
+      tags: modes
+      block:
+        - name: The repair, tagged by its block
+          ansible.builtin.file:
+            path: /opt/tool/panels
+            recurse: true
+            mode: "u=rwX,go=rX"
+
+    - name: A tree copy whose repair runs only on a failure
+      block:
+        - name: The copy
+          ansible.builtin.copy: # EXPECT-FINDING
+            src: /srv/release/layouts/
+            remote_src: true
+            dest: /opt/tool/layouts/
+      rescue:
+        - name: The repair, run only when the block failed
+          ansible.builtin.file:
+            path: /opt/tool/layouts
+            recurse: true
+            mode: "u=rwX,go=rX"
+
+    - name: A tree copy whose repair loops
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/brushes/
+        remote_src: true
+        dest: /opt/tool/brushes/
+
+    - name: An empty loop runs the repair no times
+      ansible.builtin.file:
+        path: /opt/tool/brushes
+        recurse: true
+        mode: "u=rwX,go=rX"
+      loop: "{{ brush_sets }}"
+
+    - name: A tree copy whose repair only checks
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/filters/
+        remote_src: true
+        dest: /opt/tool/filters/
+
+    - name: check_mode reports what it would change and changes nothing
+      ansible.builtin.file:
+        path: /opt/tool/filters
+        recurse: true
+        mode: "u=rwX,go=rX"
+      check_mode: true
+
+    - name: A tree copy whose repair runs on another host
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/presets/
+        remote_src: true
+        dest: /opt/tool/presets/
+
+    - name: delegate_to repairs the path on a different machine
+      ansible.builtin.file:
+        path: /opt/tool/presets
+        recurse: true
+        mode: "u=rwX,go=rX"
+      delegate_to: buildhost
+
+    - name: A tree copy whose repair may fail unseen
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/stamps/
+        remote_src: true
+        dest: /opt/tool/stamps/
+
+    - name: ignore_errors lets the run go on with the tree unrepaired
+      ansible.builtin.file:
+        path: /opt/tool/stamps
+        recurse: true
+        mode: "u=rwX,go=rX"
+      ignore_errors: true # FAIL-FAST-OK: fixture for the rule remote-dir-copy
+
+    - name: A tree copy whose repair is never failed
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/swatches/
+        remote_src: true
+        dest: /opt/tool/swatches/
+
+    - name: failed_when false hides a repair that did not happen
+      ansible.builtin.file:
+        path: /opt/tool/swatches
+        recurse: true
+        mode: "u=rwX,go=rX"
+      failed_when: false # FAIL-FAST-OK: fixture for the rule remote-dir-copy
+
+    - name: A tree copy whose repair's block ignores its errors
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/glyphs/
+        remote_src: true
+        dest: /opt/tool/glyphs/
+
+    - name: A tree copy whose repair runs on one host only
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/badges/
+        remote_src: true
+        dest: /opt/tool/badges/
+
+    - name: run_once repairs the first host and skips the rest
+      ansible.builtin.file:
+        path: /opt/tool/badges
+        recurse: true
+        mode: "u=rwX,go=rX"
+      run_once: true
+
+    - name: A tree copy whose repair survives a lost host
+      ansible.builtin.copy: # EXPECT-FINDING
+        src: /srv/release/ribbons/
+        remote_src: true
+        dest: /opt/tool/ribbons/
+
+    - name: ignore_unreachable lets the run go on with that host's tree unrepaired
+      ansible.builtin.file:
+        path: /opt/tool/ribbons
+        recurse: true
+        mode: "u=rwX,go=rX"
+      ignore_unreachable: true
+
+    - name: The block's ignore_errors is the repair's too
+      ignore_errors: true # FAIL-FAST-OK: fixture for the rule remote-dir-copy
+      block:
+        - name: The repair, its failure ignored by its block
+          ansible.builtin.file:
+            path: /opt/tool/glyphs
+            recurse: true
+            mode: "u=rwX,go=rX"

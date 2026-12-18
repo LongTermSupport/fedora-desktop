@@ -89,6 +89,9 @@ const (
 	Index
 	Redact
 	Fault
+	// Fact is an agent's report in the reports room as the liaison, alone, takes it (Plan 00004
+	// Task 3.1): its decoded body is in Content. Every other seat judges it a Fault.
+	Fact
 )
 
 // Event is the part of a timeline event the verdict reads.
@@ -173,6 +176,10 @@ type Verdict struct {
 	// Late marks an addressed item delivered past its age limit because it was judged on replay
 	// (Plan 00267 Task 3.2): staleness never drops it there, and its `late:` line says so.
 	Late bool
+	// Cause is why a forge check ended unresolved (ForgeCauses), "" otherwise; Final marks one
+	// no retry changes, which is bounced at once and never held.
+	Cause string
+	Final bool
 }
 
 // Relayed is the relay's account of the human post it named: the coordinator who relayed it and
@@ -245,8 +252,7 @@ func (j Judge) Judge(raw Value) Verdict {
 	case v.Class == SenderNone:
 		return drop(v, ReasonSender)
 	case j.Purpose == PurposeReports:
-		v.Outcome = Fault
-		return v
+		return j.reports(v)
 	case j.Purpose == PurposeMeta:
 		return j.meta(v)
 	case j.Purpose == PurposeQuestions:
@@ -255,12 +261,48 @@ func (j Judge) Judge(raw Value) Verdict {
 	return j.main(v)
 }
 
+// reports is rule 05 in the reports room: every event is a fault, except an agent's report to the
+// liaison, which is a fact decoded onto Content; a report that does not decode is dropped with its
+// reason.
+func (j Judge) reports(v Verdict) Verdict {
+	v.Outcome = Fault
+	agent := v.Class == SenderCoordinator || v.Class == SenderWorker || v.Class == SenderProbe
+	if !agent || j.Roster.Sender(j.Self, j.Server) != SenderLiaison {
+		return v
+	}
+	c, reason := DecodeContent(v.Event.Content, ReportKeys)
+	if reason != "" {
+		return drop(v, reason)
+	}
+	v.Outcome, v.Content = Fact, c
+	return v
+}
+
+// ReportFact is a Fact verdict as the summary reads it: the sender's id, the report's text and
+// the event's own origin_server_ts.
+func (v Verdict) ReportFact() ReportFact {
+	return ReportFact{Sender: v.Event.Sender, Body: v.Content.Body, Ms: v.Event.OriginTs}
+}
+
 // meta is rule 05 in the meta room, which no member syncs, as in the reports room: every event
 // is a fault. A coordinator's or worker's receipt (A 7.8) is decoded onto its fault for the
 // receipt reader, and a receipt that does not decode is dropped with its reason, never receipted.
 func (j Judge) meta(v Verdict) Verdict {
 	v.Outcome = Fault
-	if _, receipt := v.Event.Content.Get(KeyReceipt); !receipt || v.Class != SenderCoordinator && v.Class != SenderWorker {
+	_, receipt := v.Event.Content.Get(KeyReceipt)
+	_, restart := v.Event.Content.Get(KeyRestart)
+	_, restartReceipt := v.Event.Content.Get(KeyRestartReceipt)
+	switch {
+	case restart && v.Class != SenderCoordinator:
+		return drop(v, ReasonRole)
+	case restartReceipt:
+		// The host posts a restart receipt from an identity that is no roster member, so a
+		// sender this judge classifies at all is not the host: its restart receipt is a
+		// forgery. The receipt's reader checks the host identity itself and decodes with
+		// DecodeContent.
+		return drop(v, ReasonRole)
+	case restart:
+	case !receipt || v.Class != SenderCoordinator && v.Class != SenderWorker:
 		return v
 	}
 	c, reason := DecodeContent(v.Event.Content, MetaKeys)
@@ -316,6 +358,12 @@ func decodeEvent(raw Value) (Event, bool) {
 func (j Judge) questionIndex(v Verdict) (Verdict, bool) {
 	keys := QuestionKeys
 	class := ClassifyUserID(v.Event.Sender, j.Server)
+	if j.Roster.Sender(v.Event.Sender, j.Server) == SenderLiaison || liaisonMarked(v.Event.Content) {
+		// The liaison's post is information only (Plan 00004 D4): it feeds no index, so it answers,
+		// closes and renumbers nothing; the judge then drops or ignores it by its class. The mark
+		// on a note holds under any roster, a replay's included.
+		return v, false
+	}
 	if class == IDAdmin {
 		keys = []string{KeyQuestion}
 	}
@@ -338,6 +386,17 @@ func (j Judge) questionIndex(v Verdict) (Verdict, bool) {
 	return v, true
 }
 
+// liaisonMarked is whether content carries the liaison's mark on its thread object, whatever the
+// mark's value or the rest of the content: a post that names itself a liaison's feeds no index.
+func liaisonMarked(content Value) bool {
+	thread, ok := content.Get(KeyThread)
+	if !ok {
+		return false
+	}
+	_, marked := thread.Get("liaison")
+	return marked
+}
+
 // isRetitle is an edit whose new content is a question: the one agent edit rule 03 reads.
 func isRetitle(content Value) bool {
 	newContent, ok := content.Get(keyNewContent)
@@ -357,15 +416,30 @@ func hasAnyKey(content Value, keys []string) bool {
 	return false
 }
 
-// questions is rule 05 in the questions room: the coordinator reads humans only.
+// questions is rule 05 in the questions room: the coordinator reads humans only, and the liaison
+// reads them without taking them.
 func (j Judge) questions(v Verdict) Verdict {
-	switch {
-	case j.Roster.Sender(j.Self, j.Server) != SenderCoordinator:
+	switch self := j.Roster.Sender(j.Self, j.Server); {
+	case self == SenderLiaison && v.Class == SenderHuman:
+		return j.readOnly(v)
+	case self != SenderCoordinator:
 		return ignore(v, IgnoreNotCoordinator)
 	case v.Class == SenderHuman:
 		return j.human(v, false)
 	}
 	return drop(v, ReasonSender)
+}
+
+// readOnly is a human post in the questions room as the liaison reads it: judged as the
+// coordinator judges it, and kept with its decoded body so the fold attaches it to its question,
+// but never delivered. A post the coordinator would not take is a bare ignore, with no body kept.
+func (j Judge) readOnly(v Verdict) Verdict {
+	read := j.human(v, false)
+	if read.Outcome != Deliver {
+		return ignore(v, IgnoreNotCoordinator)
+	}
+	read.Outcome, read.Reason, read.Kind = Ignore, IgnoreNotCoordinator, ""
+	return read
 }
 
 // main is rules 06-08 in the main room.
@@ -487,6 +561,9 @@ func (j Judge) agent(v Verdict) Verdict {
 		return drop(v, reason)
 	}
 	v.Content = c
+	if c.Key == KeyTokens {
+		return j.tokensAnswer(v)
+	}
 	kind, reason, forge := j.Roster.checkAgent(v.Event.Sender, v.Class, c, j.probeCheck(c))
 	switch {
 	case reason != "":
@@ -532,6 +609,25 @@ func (j Judge) agent(v Verdict) Verdict {
 		v.Answer = &answer
 	}
 	return deliver(v, kind)
+}
+
+// tokensAnswer is a seat's `teamchat.tokens` answer (Plan 00017): taken only from a seat of the
+// roster, and only as the answer to this member's own `tokens` ping to that sender. It is recorded,
+// never shown to the session, and tracked as that ping's answer (as a done) so the ping is not
+// timed out; the verdict keeps the decoded answer in Content for the gather.
+func (j Judge) tokensAnswer(v Verdict) Verdict {
+	if JudgeTokensAnswer(j.Roster, v.Event.Sender) != nil {
+		return drop(v, ReasonSender)
+	}
+	root := v.Content.Relation.Root
+	own, ok := j.Lookup.OwnPing(root)
+	if !ok || own.Verb != VerbTokens || !slices.Contains(own.To, v.Event.Sender) {
+		return ignore(v, IgnoreNotAddressed)
+	}
+	deadline, expects := PingDeadlineMs(own.OriginTs, own.Verb, j.Roster.Limits)
+	v.Outcome = Record
+	v.Answer = &Answer{Ping: root, Verb: VerbDone, OnTime: expects && AnswerOnTime(v.Event.OriginTs, deadline)}
+	return v
 }
 
 // stale is rule 10's age for a ping (A 8.5) and agent text; a notice has none.

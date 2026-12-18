@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Pre-push hook, three gates over the same ref lines, each judging what reaches the remote, whoever
-# committed it and however (--no-verify on a commit, another clone):
+# Pre-push hook, four gates over the same ref lines, each judging what reaches the remote, whoever
+# committed it and however (--no-verify on a commit, another clone). Besides the three below,
+# qa-nested-scratch.bash refuses any pushed commit that adds a path with an untracked/ segment or
+# a file over 5 MiB, even one a later commit of the push deletes:
 #  1. no commit being pushed may carry an install-specific name (team, seat, container, host,
 #     client project) in its message or its added lines (Plan 00245 Phase 3);
 #  2. no pushed commit's tree may hold a secret CI's gitleaks scan would find (issue #329);
@@ -14,4 +16,5 @@ scripts="$(dirname "${BASH_SOURCE[0]}")/.."
 refs="$(cat)"
 "$scripts/qa-private-names.bash" push "$@" <<<"$refs"
 "$scripts/qa-gitleaks.bash" push "$@" <<<"$refs"
+"$scripts/qa-nested-scratch.bash" push "$@" <<<"$refs"
 exec "$scripts/qa-push-gate.bash" "$@" <<<"$refs"

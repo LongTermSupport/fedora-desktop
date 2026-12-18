@@ -461,23 +461,6 @@ m7_add_members() {
 
 # ── descriptions on the host ─────────────────────────────────────────────────────────────
 
-# D1 — `ccy-teams --list`, piped, prints each team's description whole on its team row.
-m7_check_list() {
-    local out err status=0
-    out="$(m7_ev ccy-teams-list.out)"
-    err="$(m7_ev ccy-teams-list.err)"
-    CCY_TEAMS_HOST_VARS="${HOST_VARS_FILE}" NO_COLOR=1 ccy-teams --list </dev/null >"${out}" 2>"${err}" || status=$?
-    cat -- "${out}"
-    if [[ "${status}" -ne 0 ]]; then
-        printf '[FAIL] ccy-teams --list exited %d:\n' "${status}" >&2
-        cat -- "${err}" >&2
-        return 1
-    fi
-    "${CHECK[@]}" expect-list-row "${out}" "${TEAM_A}" "${DESC_A}" || return 1
-    "${CHECK[@]}" expect-list-row "${out}" "${TEAM_B}" "${DESC_B}" || return 1
-    evidence "D1 ccy-teams --list shows both descriptions whole: ccy-teams-list.out"
-}
-
 # human_curl <token> <method> <base> <path> [body-file] — one client API call as the human, the
 # token on stdin as a curl config line, never in argv.
 human_curl() {
@@ -686,12 +669,6 @@ m7_show() {
 }
 
 m7_start_multi() { m7_save_launch_conf && m7_start multi "${SEAT_LIST}"; }
-
-# M1 — the launch block on ccy's stderr names both teams, their seats and descriptions (S-C4).
-m7_check_block() {
-    "${CHECK[@]}" expect-block "$(m7_ev multi/session.err)" "${SEAT}" "${TEAM_A}" "${DESC_A}" "${SEAT}" "${TEAM_B}" "${DESC_B}" || return 1
-    evidence "M1 ccy's launch block names ${TEAM_A} and ${TEAM_B}, seat ${SEAT}, with their descriptions: multi/session.err"
-}
 
 m7_status_ready() {
     m7_bus_exec status /dev/null status || return 3

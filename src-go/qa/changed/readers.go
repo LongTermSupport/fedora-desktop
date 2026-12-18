@@ -108,9 +108,12 @@ func (s *session) selectReaders() error {
 	if len(changed) == 0 {
 		return nil
 	}
-	readers, err := s.loadTestReaders()
-	if err != nil {
-		return err
+	readers := s.readers
+	if !s.readersLoaded {
+		var err error
+		if readers, err = s.loadTestReaders(); err != nil {
+			return err
+		}
 	}
 	for _, r := range readers {
 		var read []string

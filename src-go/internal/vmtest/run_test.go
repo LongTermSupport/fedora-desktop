@@ -23,6 +23,7 @@ func runKit(t *testing.T, verdict string) *kit {
 	k.scenario("server-fast-provision", nil)
 	k.write(allowlistFile, "server-fast-provision\n")
 	k.write("guest-acceptance-server.bash", "checker\n")
+	k.serveCommit()
 	k.builtBase("server-fast-44")
 	k.gate(0, "current")
 	k.fake.On([]string{"git", "config", "--list", "--show-scope", "-z", "--includes"}, execx.Result{})

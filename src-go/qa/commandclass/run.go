@@ -39,7 +39,9 @@ const usageText = `usage: qa-command-class [--root DIR | --scripts DIR]
 The machine-only command name gate (Plan 00286): every command the plays or the ccy image
 install into a PATH directory declares HUMAN, MACHINE or BOTH in src-go/command-classes.tsv,
 and a MACHINE command on PATH is named _<family>-<name> unless its row records why not. The
-commands of the image's global npm packages are declared in src-go/command-classes-npm.tsv.
+commands of the image's global npm packages are declared in src-go/command-classes-npm.tsv. One
+command name declared in two PATH directories of one machine is a finding: the earlier one
+shadows the other.
 
   --root DIR      the repository root (default: the current directory)
   --scripts DIR   the scripts directory; the root is its parent

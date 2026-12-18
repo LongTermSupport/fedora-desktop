@@ -52,6 +52,8 @@ var generic = map[string]bool{
 	"agents": true, "bus": true, "book": true, "books": true, "recorder": true,
 	"speech": true, "viewer": true, "code": true, "hooks": true, "daemon": true,
 	"reports": true, "questions": true, "workspace": true, "container": true, "session": true,
+	"laptop": true, "workstation": true, "notebook": true, "machine": true, "computer": true,
+	"tablet": true, "mobile": true, "netbook": true,
 }
 
 // Term is one private name and where it was learned.
@@ -83,7 +85,7 @@ func Derive(in Inputs) []Term {
 	for _, p := range append(append([]string(nil), in.Public...), in.PublicRepos...) {
 		public[strings.ToLower(strings.TrimSpace(p))] = true
 	}
-	d := &deriver{public: public, seen: map[string]bool{}}
+	d := &deriver{public: public, seen: map[string]bool{}, live: true}
 	for line := range strings.SplitSeq(in.Status, "\n") {
 		cols := strings.Split(strings.TrimRight(line, "\r"), "\t")
 		switch cols[0] {
@@ -115,6 +117,9 @@ type deriver struct {
 	public map[string]bool
 	seen   map[string]bool
 	out    []Term
+	// live is set for the handles of the live bus roster, whose whole handle is a seat's real name
+	// (addWhole); the inventory's handles are the owner's declarations and keep the public rule.
+	live bool
 }
 
 // isPublic is whether a term names nothing private: a public token itself, or a handle form built
@@ -133,8 +138,19 @@ func isPublic(text string, public map[string]bool) bool {
 }
 
 func (d *deriver) add(source, text string) {
+	d.addIf(source, text, isPublic(text, d.public))
+}
+
+// addWhole adds a whole handle taken from a live roster: a seat's real name, which no site word,
+// however everyday, makes public. Only the exact public name itself is excluded; the rule that
+// reads a public project's handle with a generic site as public is for invented placeholders.
+func (d *deriver) addWhole(source, text string) {
+	d.addIf(source, text, d.public[strings.ToLower(text)])
+}
+
+func (d *deriver) addIf(source, text string, public bool) {
 	key := strings.ToLower(text)
-	if d.seen[key] || !Specific(text) || isPublic(text, d.public) || holdsControl(text) {
+	if d.seen[key] || !Specific(text) || public || holdsControl(text) {
 		return
 	}
 	d.seen[key] = true
@@ -156,10 +172,29 @@ func before(s, sep string) string {
 // ordinary prose is bypassed with --no-verify.
 func (d *deriver) handle(handle string) {
 	handle = strings.TrimSpace(handle)
-	d.add(SourceMember, handle)
+	if d.live {
+		d.addWhole(SourceMember, handle)
+	} else {
+		d.add(SourceMember, handle)
+	}
 	base := before(handle, "+")
 	d.add(SourceMember, base)
 	d.add(SourceMember, before(base, "."))
+	d.addSite(handle)
+}
+
+// addSite adds a handle's site, the machine's name between the "+" and the engine's word
+// (project.seat+site.engine), which is install-specific whatever name the project carries. A
+// generic or short site (local, desk) is dropped by add, as any term is (issue 645).
+func (d *deriver) addSite(handle string) {
+	_, rest, found := strings.Cut(handle, "+")
+	if !found {
+		return
+	}
+	if dot := strings.LastIndex(rest, "."); dot > 0 {
+		rest = rest[:dot]
+	}
+	d.add(SourceMember, rest)
 }
 
 // Specific is whether a term may block a commit: long enough, and not made only of generic words.
@@ -197,9 +232,83 @@ func holdsControl(text string) bool {
 // written to the list).
 var listSources = map[string]bool{SourceTeam: true, SourceMember: true, SourceHostname: true}
 
-// Format is the list file's text: one SOURCE TAB TERM line per term.
+// ListFormat is the newest list format this code reads. The file is shared by every checkout of
+// a repository, old ones included, so a list may name its format in a header line: code that
+// meets a higher number refuses the list and never rewrites it. Code from before the header reads
+// the line as damaged: a scan refuses and a refresh drops the line and rewrites the list.
+const ListFormat = 1
+
+// listHeaderPrefix starts the header line, which is `# private-terms format N`.
+const listHeaderPrefix = "# private-terms format "
+
+// ListHeader is the header line of the format this code reads.
+const ListHeader = listHeaderPrefix + "1"
+
+// NewerFormatError is a list written in a format newer than this code knows.
+type NewerFormatError struct{ Version int }
+
+func (e *NewerFormatError) Error() string {
+	return "the private-term list is in format " + strconv.Itoa(e.Version) + ", newer than this checkout's " + strconv.Itoa(ListFormat) + "; update this checkout, it is never rewritten by older code"
+}
+
+// HeaderError is a first line that starts the header but names no positive whole number as its
+// version. It is refused like a newer format, never salvaged: the prefix is unambiguous.
+type HeaderError struct{}
+
+func (e *HeaderError) Error() string {
+	return "the private-term list starts with a format header whose version is not a positive whole number; it is never rewritten"
+}
+
+// isHeader is whether a line starts the format header, whatever follows.
+func isHeader(line string) bool {
+	return strings.HasPrefix(strings.TrimSpace(line), strings.TrimSpace(listHeaderPrefix))
+}
+
+// headerVersion is the version a header line names, or a HeaderError.
+func headerVersion(line string) (int, error) {
+	rest := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), strings.TrimSpace(listHeaderPrefix)))
+	n, err := strconv.Atoi(rest)
+	if err != nil || n <= 0 || strconv.Itoa(n) != rest {
+		return 0, &HeaderError{}
+	}
+	return n, nil
+}
+
+// bodyLines are the list's lines with their numbers, the blank ones and a first-line header
+// left out. A list whose header names a newer format, or no whole-number version, is an error. A
+// UTF-8 byte-order mark at the start of the file is not part of the first line.
+func bodyLines(text string) ([]numbered, error) {
+	var out []numbered
+	first := true
+	for n, line := range strings.Split(strings.TrimPrefix(text, "\xef\xbb\xbf"), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if first && isHeader(line) {
+			v, err := headerVersion(line)
+			if err != nil {
+				return nil, err
+			}
+			if v > ListFormat {
+				return nil, &NewerFormatError{Version: v}
+			}
+		} else {
+			out = append(out, numbered{n + 1, line})
+		}
+		first = false
+	}
+	return out, nil
+}
+
+type numbered struct {
+	n    int
+	text string
+}
+
+// Format is the list file's text: the header, then one SOURCE TAB TERM line per term.
 func Format(terms []Term) string {
 	var b strings.Builder
+	b.WriteString(ListHeader + "\n")
 	for _, t := range terms {
 		b.WriteString(t.Source + "\t" + t.Text + "\n")
 	}
@@ -225,35 +334,38 @@ func parseLine(line string) (Term, bool) {
 
 // Parse reads the list file. A damaged line is an error: a list read half is not a list.
 func Parse(text string) ([]Term, error) {
+	lines, err := bodyLines(text)
+	if err != nil {
+		return nil, err
+	}
 	var out []Term
-	for n, line := range strings.Split(text, "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		t, ok := parseLine(line)
+	for _, l := range lines {
+		t, ok := parseLine(l.text)
 		if !ok {
-			return nil, &ParseError{Line: n + 1}
+			return nil, &ParseError{Line: l.n}
 		}
 		out = append(out, t)
 	}
 	return out, nil
 }
 
-// Salvage reads a damaged list for refresh: the lines that parse, and how many did not.
-func Salvage(text string) ([]Term, int) {
+// Salvage reads a damaged list for refresh: the lines that parse, and how many did not. A header
+// that is newer or unreadable is still an error: that list is not rebuilt.
+func Salvage(text string) ([]Term, int, error) {
+	lines, err := bodyLines(text)
+	if err != nil {
+		return nil, 0, err
+	}
 	var out []Term
 	dropped := 0
-	for line := range strings.SplitSeq(text, "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		if t, ok := parseLine(line); ok {
+	for _, l := range lines {
+		if t, ok := parseLine(l.text); ok {
 			out = append(out, t)
 		} else {
 			dropped++
 		}
 	}
-	return out, dropped
+	return out, dropped, nil
 }
 
 // Union merges lists, the first spelling of a term (case-folded) winning.

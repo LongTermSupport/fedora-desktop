@@ -1,0 +1,114 @@
+---
+# Fixture for probe-failure-permits: none of these is reported.
+- name: Clean shapes
+  hosts: localhost
+  tasks:
+    - name: Probe running containers
+      ansible.builtin.command: podman ps --quiet
+      register: running
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: The fixed shape fails the play on a failed probe
+      ansible.builtin.fail:
+        msg: "podman ps failed (rc {{ running.rc }}): {{ running.stderr }}"
+      when: running.rc != 0
+
+    - name: The fixed migrate runs only on a probe that succeeded and found nothing
+      ansible.builtin.command: podman system migrate
+      changed_when: false
+      when: running.rc == 0 and (running.stdout_lines | length) == 0
+
+    - name: A failure test in a conjunction reacts to a known failure
+      ansible.builtin.systemd:
+        name: web.service
+        state: restarted
+      when: running.rc != 0 and 'storage' in running.stderr
+
+    - name: A failure test alone reacts to a known failure
+      ansible.builtin.command: podman system migrate
+      changed_when: true
+      when: running.rc != 0
+
+    - name: A disjunction gating a constructive start
+      ansible.builtin.command: podman compose up -d web
+      changed_when: true
+      when: running.rc != 0 or running.stdout == ''
+
+    - name: A disjunction gating a reinstallable package removal
+      community.general.pipx:
+        name: ruff
+        state: absent
+      when: running.rc != 0 or running.stdout == ''
+
+    - name: A register that is not a probe, so a failure already stopped the play
+      ansible.builtin.command: podman image ls -q
+      register: images
+      changed_when: false
+
+    - name: Gated on a register that is not a probe
+      ansible.builtin.command: podman stop web
+      changed_when: true
+      when: images.rc != 0 or images.stdout == ''
+
+    - name: A fact that does not carry the failure
+      ansible.builtin.set_fact:
+        web_listed_nothing: "{{ running.stdout == '' }}"
+
+    - name: Gated on that fact
+      ansible.builtin.command: podman stop web
+      changed_when: true
+      when: web_listed_nothing | bool
+
+    - name: A signal 0 only asks whether the process lives
+      ansible.builtin.shell: kill -0 "$(cat /run/web.pid)"
+      changed_when: false
+      when: running.rc != 0 or running.stdout == ''
+
+    - name: A unit unmasked, the opposite of a stop
+      ansible.builtin.command: systemctl unmask web.service
+      changed_when: true
+      when: running.rc != 0 or running.stdout == ''
+
+    - name: The zero on the left reads success
+      ansible.builtin.command: podman stop web
+      changed_when: true
+      when: 0 == running.rc or running.stdout == 'force'
+
+    - name: rc in the success list reads success
+      ansible.builtin.command: virsh destroy web-vm
+      changed_when: true
+      when: running.rc in [0] or running.stdout == 'force'
+
+    - name: The play's own temporary files removed, which hold no live state
+      ansible.builtin.shell: rm -rf "${TMPDIR:-/tmp}/web-build" /tmp/web.lock
+      changed_when: true
+      when: running.rc != 0 or running.stdout == ''
+
+    - name: A find listing given as argv, which no shell parses
+      ansible.builtin.command:
+        argv: [find, /var/lib/web, "(", "!", -user, root, ")", -print]
+      changed_when: false
+      when: running.rc != 0 or running.stdout == ''
+
+    - name: A temporary file removed with its errors discarded
+      ansible.builtin.shell: rm -f "$tmp/key" 2>/dev/null
+      changed_when: true
+      when: running.rc != 0 or running.stdout == ''
+
+    - name: A file dropped from git's index, not from the disk
+      ansible.builtin.command: git rm --cached web.cfg
+      changed_when: true
+      when: running.rc != 0 or running.stdout == ''
+
+    - name: A domain started, not destroyed
+      community.libvirt.virt:
+        name: web-vm
+        state: running
+      when: running is failed or running.stdout == ''
+
+    - name: A failed_when disjunction makes failure fail
+      ansible.builtin.command: podman stop web
+      register: stopped
+      changed_when: true
+      failed_when: stopped.rc != 0 or 'Error' in stopped.stderr

@@ -63,7 +63,7 @@ func scenarios() []scenario {
 	return slices.Concat(failFastScenarios(), fileAndQuoteScenarios(), scopeAndFactScenarios(), audienceScenarios(), regexBackrefScenarios())
 }
 
-// audienceScenarios is check 4b: vars.audience and the developer play's guard (Plan 00228).
+// audienceScenarios is the audience check: vars.audience and the developer play's guard (Plan 00228).
 func audienceScenarios() []scenario {
 	return []scenario{
 		{
@@ -88,7 +88,7 @@ func audienceScenarios() []scenario {
 
 func regexBackrefScenarios() []scenario {
 	return []scenario{
-		// Check 7: regex backreferences.
+		// regex-backref-escape.
 		{
 			name: "regex backref in every search directory, roles/vendor skipped", code: ExitFailed,
 			files: with(map[string]string{
@@ -111,7 +111,7 @@ func failFastScenarios() []scenario {
 	ff := "      failed_when: false\n"
 	return []scenario{
 		{name: "clean", files: baseTree(), code: ExitOK},
-		// Check 1: fail-fast.
+		// fail-fast.
 		{
 			name: "ff in tasks", files: with(map[string]string{"tasks/x.yml": ff}), code: ExitFailed,
 			want: []string{"  ERROR (fail-fast): tasks/x.yml:1:      failed_when: false"},
@@ -193,7 +193,7 @@ func fileAndQuoteScenarios() []scenario {
 			files: with(map[string]string{"tasks/x.yml": "      ignore_errors: yes\r\n"}),
 			want:  []string{"  ERROR (fail-fast): tasks/x.yml:1:      ignore_errors: yes\r"},
 		},
-		// Check 2: hygiene.
+		// hygiene.
 		{
 			name: "hygiene: no shebang", code: ExitFailed,
 			files: with(map[string]string{"playbooks/x.yml": strings.Replace(play("general", false), playbookShebang+"\n", "", 1)}),
@@ -219,13 +219,13 @@ func fileAndQuoteScenarios() []scenario {
 func scopeAndFactScenarios() []scenario {
 	ff := "      failed_when: false\n"
 	return []scenario{
-		// Check 3: self-default.
+		// self-ref var.
 		{
 			name: "self-default", code: ExitFailed,
 			files: with(map[string]string{"vars/x.yml": "foo: \"{{ foo | default(1) }}\"\nbar: \"{{ foo | default(1) }}\"\n"}),
 			want:  []string{"  ERROR (self-ref var): vars/x.yml:1:foo: \"{{ foo | default(1) }}\""},
 		},
-		// Check 4: scope and guard.
+		// scope: the scope and its guard.
 		{
 			name: "scope missing", code: ExitFailed,
 			files: with(map[string]string{"playbooks/x.yml": play("", false)}),
@@ -255,7 +255,7 @@ func scopeAndFactScenarios() []scenario {
 			files: with(map[string]string{"playbooks/optional/archived/x.yml": play("", false)}),
 			want:  []string{"  ERROR (hygiene): playbooks/optional/archived/x.yml — not executable"},
 		},
-		// Check 5: deprecated fact variables.
+		// deprecated fact var.
 		{
 			name: "fact var", code: ExitFailed,
 			files: with(map[string]string{"tasks/x.yml": "a: ansible_env\nb: ansible_facts['env']\n# ansible_fqdn\nc: getent_passwd\nd: ansible_facts['getent_passwd']\n"}),
@@ -264,7 +264,7 @@ func scopeAndFactScenarios() []scenario {
 				"  ERROR (deprecated fact var): tasks/x.yml:4:c: getent_passwd", "    Use ansible_facts['<name>'] — top-level injection is removed in ansible-core 2.24.",
 			},
 		},
-		// Check 6: guessed uid.
+		// guessed uid in a runtime path.
 		{
 			name: "guessed uid", code: ExitFailed,
 			files: with(map[string]string{"tasks/x.yml": "a: /run/user/1000/bus\nb: /run/user/{{ ansible_facts['getent_passwd'][u][1] }}\n# /run/user/1000\nc: /run/user/{{ uid }}\n"}),

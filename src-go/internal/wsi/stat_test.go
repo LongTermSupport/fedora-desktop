@@ -3,8 +3,26 @@ package wsi
 import (
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
+
+// The free-space check counts fragments, not the I/O size: 10240 free fragments of 1 KiB are
+// 10 MiB even where the preferred I/O size is 4 KiB (issue #657: freeKB multiplied by Bsize,
+// reporting 40 MiB, so a 10 MiB floor passed on a disk with less).
+func TestFreeKBCountsFragmentsNotTheIOSize(t *testing.T) {
+	st := syscall.Statfs_t{Bsize: 4096, Frsize: 1024, Blocks: 40960, Bavail: 10240}
+	if kb, err := freeKBOf("/home/<user>", st); err != nil || kb != 10240 {
+		t.Fatalf("freeKBOf = %d, %v; want 10240 KiB", kb, err)
+	}
+	st.Frsize = 0
+	if _, err := freeKBOf("/home/<user>", st); err == nil {
+		t.Fatal("a fragment size of 0 must be refused")
+	}
+	if _, err := freeKB(t.TempDir()); err != nil {
+		t.Fatalf("freeKB of a real directory: %v", err)
+	}
+}
 
 func TestW19ARecordingThatCannotBeLookedAtIsNotReportedMissing(t *testing.T) {
 	k := newKit(t)

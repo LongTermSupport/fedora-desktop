@@ -42,13 +42,10 @@ const (
 	lxccmdPkg    = "internal/teamchat/host/lxc/lxccmd"
 	sudoPkg      = "internal/sudo"
 	agentbusPkg  = "internal/agentbus"
-	hostPkg      = "internal/teams/host"
-	opsPkg       = "internal/teams/ops"
 	ftpcameraPkg = "internal/ftpcamera"
 	execxPkg     = "internal/execx"
 	wsitokenPkg  = "internal/wsitoken"
 	sttPkg       = "internal/stt"
-	lxcaddPkg    = "internal/teams/lxcadd"
 	reclaimPkg   = "internal/reclaim"
 	nordPkg      = "internal/nord"
 	netpolicyPkg = "internal/netpolicy"
@@ -57,7 +54,6 @@ const (
 
 // The functions and the reason the realtime-bound tables repeat.
 const (
-	newFn             = "New"
 	newEnvFn          = "NewEnv"
 	runToolFn         = "gate.runTool"
 	constantToolLimit = "the limit on a real tool; every caller passes a package constant and its tests fake the process"
@@ -173,54 +169,14 @@ var dynamicNames = []allowance{
 		reason: "a queued unit: the plan script, playbook or run.bash that meta-deploy.list names, as an executable file of this checkout (issue 488)",
 	},
 	{
-		pkg:    "internal/sessions",
-		fn:     "route.run",
-		reason: "a project's daemon CLI path, or the container engine that execs it inside the project's container",
-	},
-	{
 		pkg:    "internal/engine",
 		fn:     "Engine.cmd",
 		reason: "the ccy launcher's container engine, podman or docker: an Engine's kind is unexported and set only by engine.New, which refuses any other name",
 	},
 	{
-		pkg:    "internal/ccylaunch",
-		fn:     "Front.handOver",
-		reason: "the bash launcher, claude-yolo.bash beside the Go front's own executable: the strangler's hand-over (Plan 00191 Task 4.5)",
-	},
-	{
 		pkg:    "internal/ccystart",
 		fn:     "Start",
 		reason: "the ccy session's own command as the container was started with it, behind the bus claim or teamchat run and the supervisor wrapper: the entrypoint's final exec (Plan 00209 Task 4.2)",
-	},
-	{
-		pkg:    "internal/ccclaude",
-		fn:     "App.Run",
-		reason: "host cc's session: claude, or the checkout's supervisor launcher (or python3 on its script) around claude, as ccy-start-claude wraps it in the container (lts-agentic-ccy issue 120)",
-	},
-	{
-		pkg:    "internal/teams/teamchatlaunch",
-		fn:     "Verbs.busDisconnected",
-		reason: "the host pingbus the ccy launcher names (its CCY_PINGBUS_COMMAND, the agent-bus kit's or CCY_TEAMS_PINGBUS), exec'd with the launcher's own arguments for an agent-bus session's exit (Plan 00209 Task 4.2)",
-	},
-	{
-		pkg:    "internal/teams/teamchatlaunch",
-		fn:     "Verbs.ccRunV1",
-		reason: "the agent-bus kit's pingbus, host cc's agent-bus session as cc-teams.bash started it; the kit's directory is CC.V1Kit, which a test points into a scratch tree (Plan 00209 Task 5.1)",
-	},
-	{
-		pkg:    hostPkg,
-		fn:     "launcherVia",
-		reason: "the ccy launcher path the process is replaced with, given by the environment",
-	},
-	{
-		pkg:    opsPkg,
-		fn:     "Ops.runPlay",
-		reason: "the agent-bus play, run by its own shebang; its path is configuration",
-	},
-	{
-		pkg:    opsPkg,
-		fn:     "Ops.elementPlay",
-		reason: "the Element play, run by its own shebang; its path is configuration",
 	},
 	{
 		pkg:    "internal/teamchat/admin",
@@ -251,11 +207,6 @@ var dynamicNames = []allowance{
 		pkg:    "internal/wsi",
 		fn:     "run.sibling",
 		reason: "_wsi-stop-grace, _wsi-setting or _wsi-resolve-model, run from the directory the wsi binary is in",
-	},
-	{
-		pkg:    "internal/ccylaunch",
-		fn:     "Front.editCheckoutFile",
-		reason: "the person's $EDITOR (vi when unset), run on a private copy of a checkout file by ccy --custom; never an owned program",
 	},
 	{
 		pkg:    "internal/open",
@@ -321,11 +272,6 @@ var dynamicNames = []allowance{
 		pkg:    ftpcameraPkg,
 		fn:     "cli.rootCapture",
 		reason: "runs the root command its caller names; every caller is itself judged as a program runner",
-	},
-	{
-		pkg:    "internal/teams/hot",
-		fn:     "Hot.pingbus",
-		reason: "the host's pingbus from the agent team bus kit, whose path is configuration (CCY_TEAMS_PINGBUS)",
 	},
 	{
 		pkg:    ftpcameraPkg,
@@ -461,10 +407,8 @@ var connReadAllowances = []allowance{
 var realClocks = []allowance{
 	{pkg: "qa/internal/qalock", fn: "RealClock.Sleep", reason: "the real side of qalock.Clock, the QA lock's one-second poll; its tests replace the clock whole, and the one that keeps RealClock asserts only that a cancelled context ends it"},
 	{pkg: "internal/tmuxccy", fn: "Tmux.pause", reason: "the real side of Tmux.Sleep, the take-over's wait between client checks; the one test that keeps it runs in a synctest bubble"},
-	{pkg: "internal/ccylaunch", fn: "Front.pause", reason: "the real side of Front.Pause, the build lock's poll; its tests replace Pause"},
 	{pkg: sessprobePkg, fn: "Probe.sleep", reason: "the real side of Probe.Sleep, the CPU sample; the one test that keeps it samples fixed /proc readings, so nothing races the sleep"},
 	{pkg: "internal/playlock", fn: "sleep", reason: "the real side of Waiter.Sleep, the wait between lock tries; its tests replace Sleep"},
-	{pkg: "internal/conversation", fn: "realLockClock.Sleep", reason: "the real side of lockClock, the seat-record lock's 100 ms poll under its 30 s bound (both constants); its tests replace lockClock whole"},
 	{pkg: sttPkg, fn: "sleep", reason: "the real side of Env.Sleep; its tests replace Sleep"},
 	{pkg: "internal/sysupdate", fn: "sleep", reason: "the real side of Env.Sleep, the akmods wait's five-second poll; its tests replace Sleep"},
 	{pkg: ftpcameraPkg, fn: "sleepContext", reason: "the real side of Env.Sleep; its tests replace Sleep, and NewEnv's test sleeps 0"},
@@ -473,11 +417,6 @@ var realClocks = []allowance{
 	{pkg: "internal/wsi", fn: newEnvFn, reason: "the real side of Env.Sleep and Env.After; its tests replace both"},
 	{pkg: "internal/wsimedia", fn: newEnvFn, reason: "the real side of Env.After, the hold's poll; its tests replace After, and NewEnv's test asks for 0"},
 	{pkg: "internal/rclonetail", fn: newEnvFn, reason: "the real side of Env.After, the wait between ticks; its tests replace After, and NewEnv's test never waits"},
-	{pkg: "internal/teams/restart", fn: newFn, reason: "the real side of Restart.Sleep; its tests replace Sleep, and the picker's never reach a wait"},
-	{pkg: "internal/teams/shutdown", fn: newFn, reason: "the real side of Shutdown.Sleep; its tests replace Sleep, and the picker's never reach a wait"},
-	{pkg: "internal/teams/winddown", fn: newFn, reason: "the real side of WindDown.Sleep; its tests replace Sleep, and the picker's never reach a wait"},
-	{pkg: "internal/sessclose", fn: newFn, reason: "the real side of Closer.Sleep; its tests and every caller's replace Sleep (shutdown, ccy-sessions and the ccy front set their own clock), and the picker's never reach a wait"},
-	{pkg: "internal/teams/hot", fn: newFn, reason: "the real side of Hot.Sleep; its tests replace Sleep"},
 	{pkg: teamchatClockPkg, fn: "system.Sleep", reason: "the real side of clock.Clock's Sleep, teamchat's one real wait (lock, teamlock, admin/wire and matrix hand theirs to it); the tests that wait on a bound replace the clock whole with clock.Fake, and the ones that keep System assert only that a sleep ends and that a cancelled context ends it"},
 	{pkg: teamchatClockPkg, fn: "system.AfterFunc", reason: "the real side of clock.Clock's AfterFunc, the timer of every teamchat time limit (matrix.SystemTimers is it); the tests that reach a limit replace the clock or matrix's Timers whole, and the ones that keep System assert only that a timer fires and that stop disarms one"},
 	{pkg: teamchatClockPkg, fn: "system.Hold", reason: "the real side of clock.Clock's Hold, guestroot's call bound and fakehs's held-sync timeout; the tests that reach a hold's end replace it with clock.Fake's, and the ones that keep System assert only that a hold fires and that stop ends it, or hold a sync that an event ends first"},
@@ -490,12 +429,7 @@ var processBounds = []allowance{
 	{pkg: execxPkg, fn: "OS.Run", reason: "Grace as exec.Cmd.WaitDelay, the wait for a finished run's pipes; the one test that shortens it has a child hold the pipe for 30 s, so the wait running out is the outcome asserted"},
 	{pkg: execxPkg, fn: "OS.session", reason: "the grace for a killed run's pipes to drain; the tests that shorten Grace assert only what holds whichever of the drain and the grace ends first"},
 	{pkg: "internal/restore", fn: "acquire", reason: "the wait for a flock another run holds; the tests that shorten it hold the lock throughout, so the wait running out is the outcome asserted"},
-	{pkg: "internal/sessions", fn: "pauseFor", reason: "the pause between redraws, ended early by a real signal; its tests hand it a signal already waiting or none"},
 	{pkg: wsitokenPkg, fn: "App.readUsage", reason: "the limit on the real ccy --token-usage run; the test that shortens it to 1 ns answers after 1 ms, so the limit has always passed"},
-	{pkg: "internal/teams/roles", fn: "entries.isMember", reason: "the limit on a real read of a container's checkout, the constant New sets; no test changes it"},
-	{pkg: lxcaddPkg, fn: "Adder.sessions", reason: "the limit on a real read of the container, the constant New sets; no test changes it"},
-	{pkg: lxcaddPkg, fn: "Adder.findCheckouts", reason: "the limit on the real home search; the test that shortens it to 1 ns hangs its fake until the context ends, so the limit passing is the outcome asserted"},
-	{pkg: lxcaddPkg, fn: "Adder.listDir", reason: "the limit on a real directory listing; the test that shortens it to 1 ns hangs its fake until the context ends, so the limit passing is the outcome asserted"},
 	{pkg: "qa/all", fn: "session.exec", reason: "QA_ALL_TIMEOUT on a real gate; its tests fake the process and report the timeout"},
 	{pkg: "qa/changed", fn: "session.timed", reason: "QA_CHANGED_TIMEOUT on a real check; the test that shortens it runs in a synctest bubble"},
 	{pkg: "qa/ansiblesyntax", fn: runToolFn, reason: constantToolLimit},
@@ -539,7 +473,7 @@ func perPass(run func(*analysis.Pass)) func(*analysis.Pass) (any, error) {
 
 // All is every rule, in the order the driver registers them.
 func All() []*analysis.Analyzer {
-	return []*analysis.Analyzer{SeamExec, SeamCommands, TestClock, HomeAbbrev, TmuxTargets, TmuxCommandWord, WaitDelay, HiddenBindings, PackageTests, RefusalKind, RealTimeBound, EscJoined, DurationOverflow, CommandFailureDropped, SelfErasingClipboard, LivenessWord, LifecycleTurn, KeeperLogBarrier, FakeClockCount, GoroutineEnd, RawConnProbe, LeakcheckOnce, AgentBranch, TransportHome, HostnameRead, ProblemErrorText, TestChown, ListingOrder, TestSpin, TestConnRead, PollPure, FakeRestart, WalkOpen, ZombieExit, ContainerPidsLimit, RowKind, ChildExit, SessionKind, SeatMemberType, RoomDefault, SharedDue, CoordinatorAbsence, IdentityFold, SemgrepTestRunner, SelfChildStderr, UnitNoInstall, SecretScrollback, InboxSocketDir, SubmitUnchecked, ClassWithoutDetail, StartDecision, StdinSeam, ScreenStateCompared, TmuxGoneText, ConversationRecord, FloorByTime, QuestionsItem, LedgerBuilt, DeferAssignLost, SeatHoldUnrecorded, RecordFileByName, WalkEntryType, ForeignStrictParse, SelectorParse, RefusalReasonText, QuestionUnresolved, TempNotExclusive, RootCreateFollowsLink, SeatNumberText, StoreRefusalLost, PendingLossUnsettled, TeamchatRootRead, MemoryAheadOfStore, CheckoutConfigPin, RecordLauncherExec, PinRecordUnconfirmed, GitHarden, CheckoutPathSeam, RootReadBlocks, TrustClassUnproven, MultipartSendUnchecked, TranscriptLauncher, EmptyPageEnd, MessagesLoop, RecordRemovedOffEnd, RepoBoundary, StatErrorDropped, WriterSeamInPlace, InterruptedWait, RequestSetterLogged, CompactWindowFixed, LauncherOutput, DesktopLaunchEnv, GroupKillSeam}
+	return []*analysis.Analyzer{SeamExec, SeamCommands, TestClock, HomeAbbrev, TmuxTargets, TmuxCommandWord, WaitDelay, HiddenBindings, PackageTests, RefusalKind, RealTimeBound, EscJoined, DurationOverflow, CommandFailureDropped, SelfErasingClipboard, LivenessWord, LifecycleTurn, KeeperLogBarrier, FakeClockCount, GoroutineEnd, RawConnProbe, LeakcheckOnce, AgentBranch, TransportHome, HostnameRead, ProblemErrorText, TestChown, ListingOrder, TestSpin, TestConnRead, PollPure, FakeRestart, WalkOpen, ZombieExit, ContainerPidsLimit, RowKind, ChildExit, SessionKind, SeatMemberType, RoomDefault, SharedDue, CoordinatorAbsence, IdentityFold, SemgrepTestRunner, SelfChildStderr, UnitNoInstall, SecretScrollback, InboxSocketDir, SubmitUnchecked, ClassWithoutDetail, StartDecision, StdinSeam, ScreenStateCompared, TmuxGoneText, ConversationRecord, FloorByTime, QuestionsItem, LedgerBuilt, DeferAssignLost, SeatHoldUnrecorded, RecordFileByName, WalkEntryType, ForeignStrictParse, SelectorParse, RefusalReasonText, QuestionUnresolved, TempNotExclusive, RootCreateFollowsLink, SeatNumberText, StoreRefusalLost, PendingLossUnsettled, TeamchatRootRead, MemoryAheadOfStore, CheckoutConfigPin, RecordLauncherExec, PinRecordUnconfirmed, GitHarden, CheckoutPathSeam, RootReadBlocks, TrustClassUnproven, MultipartSendUnchecked, TranscriptLauncher, EmptyPageEnd, MessagesLoop, RecordRemovedOffEnd, RepoBoundary, StatErrorDropped, WriterSeamInPlace, InterruptedWait, RequestSetterLogged, CompactWindowFixed, LauncherOutput, DesktopLaunchEnv, GroupKillSeam, StatfsBlockSize, SemgrepCheckID}
 }
 
 // repoGroups is each src-go package's group for project_repo_boundary (Plan 00270, INVENTORY.md):
@@ -548,21 +482,15 @@ func All() []*analysis.Analyzer {
 // kitModule's now (Task 2.6), outside this module, so the rule never judges an import of one.
 var repoGroups = []repoUnit{
 	{unit: "cmd/agent-bus-lightning", group: groupCcy},
-	{unit: "cmd/cc-claude", group: groupCcy},
-	{unit: "cmd/cc-project-dir", group: groupCcy},
-	{unit: "cmd/cc-token", group: groupCcy},
+	{unit: "cmd/bash-history-pick", group: groupStays},
 	{unit: "cmd/ccc", group: groupCcy},
-	{unit: "cmd/ccy-network-policy", group: groupCcy},
-	{unit: "cmd/ccy-sessions", group: groupCcy},
 	{unit: "cmd/ccy-start-claude", group: groupCcy},
-	{unit: "cmd/ccy-teams", group: groupCcy},
-	{unit: "cmd/ccy-token-usable", group: groupCcy},
 	{unit: "cmd/chat-client-info", group: groupStays},
 	{unit: "cmd/checkout-gate", group: groupStays},
-	{unit: "cmd/claude-yolo", group: groupCcy},
 	{unit: "cmd/consumer-install", group: groupStays},
 	{unit: "cmd/container-images", group: groupCcy},
 	{unit: "cmd/convert", group: groupStays},
+	{unit: "cmd/fd-disk-alert", group: groupStays},
 	{unit: "cmd/ftp-camera", group: groupStays},
 	{unit: "cmd/gh-account-setup", group: groupStays},
 	{unit: "cmd/git-fetch-age", group: groupStays},
@@ -570,13 +498,11 @@ var repoGroups = []repoUnit{
 	{unit: "cmd/git-prompt-git", group: groupStays},
 	{unit: "cmd/go-import-rewrite", group: groupStays},
 	{unit: "cmd/histclean", group: groupStays},
-	{unit: "cmd/lxcfreeze", group: groupCcy},
 	{unit: "cmd/meta-deploy", group: groupStays},
 	{unit: "cmd/nord", group: groupStays},
 	{unit: "cmd/nvidia-status", group: groupStays},
 	{unit: "cmd/open", group: groupStays},
 	{unit: "cmd/pingbus-status-line", group: groupStaysV1},
-	{unit: "cmd/podfreeze", group: groupCcy},
 	{unit: "cmd/rclone-cache-status", group: groupStays},
 	{unit: "cmd/rclone-tail", group: groupStays},
 	{unit: "cmd/reclaim", group: groupStays},
@@ -597,18 +523,11 @@ var repoGroups = []repoUnit{
 	{unit: "cmd/wsi-claude-token", group: groupStays},
 	{unit: "cmd/wsi-lower-media-volume", group: groupStays},
 	{unit: "cmd/wsi-postprocess", group: groupStays},
-	{unit: "internal/agentbus", group: groupStaysV1},
 	{unit: "internal/allowedhosts", group: groupCcy},
 	{unit: "internal/boottime", group: groupCcy},
 	{unit: "internal/bus", group: groupStaysV1},
 	{unit: "internal/ccc", group: groupCcy},
-	{unit: "internal/ccclaude", group: groupCcy},
-	{unit: "internal/ccproject", group: groupCcy},
-	{unit: "internal/cctoken", group: groupCcy},
-	{unit: "internal/ccycheckout", group: groupCcy},
 	{unit: "internal/ccyenv", group: groupCcy},
-	{unit: "internal/ccyguards", group: groupCcy},
-	{unit: "internal/ccylaunch", group: groupCcy},
 	{unit: "internal/ccylimits", group: groupCcy},
 	{unit: "internal/ccystart", group: groupCcy},
 	{unit: "internal/chatclientinfo", group: groupStays},
@@ -618,35 +537,31 @@ var repoGroups = []repoUnit{
 	{unit: "internal/compactwindow", group: groupCcy},
 	{unit: "internal/consumer", group: groupStays},
 	{unit: "internal/containerimages", group: groupCcy},
-	{unit: "internal/conversation", group: groupCcy},
 	{unit: "internal/convert", group: groupStays},
-	{unit: "internal/declare", group: groupStaysV1},
 	{unit: "internal/desktopenv", group: groupCcy},
+	{unit: "internal/diskalert", group: groupStays},
+	{unit: "internal/diskspace", group: groupStays},
 	{unit: "internal/engine", group: groupCcy},
 	{unit: "internal/fetchage", group: groupStays},
-	{unit: "internal/freeze", group: groupCcy},
 	{unit: "internal/ftpcamera", group: groupStays},
 	{unit: "internal/ghaccount", group: groupStays},
 	{unit: "internal/helpcheck", group: groupStays},
 	{unit: "internal/histclean", group: groupStays},
+	{unit: "internal/historypick", group: groupStays},
 	{unit: "internal/hostcheckout", group: groupCcy},
 	{unit: "internal/hostgit", group: groupStays}, // desktop-owned: 11 desktop packages use it; the ccy repository's own is internal/ccygit on the kit's gitx
 	{unit: "internal/importrewrite", group: groupStays},
 	{unit: "internal/keyrelay", group: groupCcy},
 	{unit: "internal/lightning", group: groupCcy},
-	{unit: "internal/lxcfreeze", group: groupCcy},
-	{unit: "internal/marker", group: groupStaysV1},
 	{unit: "internal/matrixclientguards", group: groupStays},
 	{unit: "internal/checkoutguards", group: groupStays},
 	{unit: "internal/matrixclients", group: groupCcy},
 	{unit: "internal/metadeploy", group: groupStays},
-	{unit: "internal/netpolicy", group: groupCcy},
 	{unit: "internal/nord", group: groupStays},
 	{unit: "internal/nvidiastatus", group: groupStays},
 	{unit: "internal/open", group: groupStays},
 	{unit: "internal/pingbus", group: groupStaysV1},
 	{unit: "internal/playlock", group: groupCcy},
-	{unit: "internal/podfreeze", group: groupCcy},
 	{unit: "internal/promptfetch", group: groupStays},
 	{unit: "internal/promptgit", group: groupStays},
 	{unit: "internal/rclonecache", group: groupStays},
@@ -658,15 +573,11 @@ var repoGroups = []repoUnit{
 	{unit: "internal/releasever", group: groupStays},
 	{unit: "internal/restore", group: groupCcy},
 	{unit: "internal/screen", group: groupCcy},
-	{unit: "internal/sessclose", group: groupCcy},
-	{unit: "internal/sessions", group: groupCcy},
-	{unit: "internal/sessprobe", group: groupCcy},
 	{unit: "internal/setuprclone", group: groupStays},
 	{unit: "internal/sshkey", group: groupStays},
 	{unit: "internal/stt", group: groupStays},
 	{unit: "internal/installplay", group: groupStays},
 	{unit: "internal/sysupdate", group: groupStays},
-	{unit: "internal/teams", group: groupCcy},
 	{unit: "internal/tlstrust", group: groupStays},
 	{unit: "internal/tmuxccy", group: groupCcy},
 	{unit: "internal/tokens", group: groupCcy},
@@ -696,41 +607,6 @@ const (
 var repoBoundaryEdges = []repoEdge{
 	{from: "internal/lightning", to: "internal/bus/pycompat", task: taskV1},
 	{from: "internal/lightning", to: "internal/bus/seat", task: taskV1},
-	{from: "internal/teams", to: "internal/declare", task: taskV1},
-	{from: "internal/teams/board", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/board", to: "internal/bus/seat", task: taskV1},
-	{from: "internal/teams/board", to: "internal/declare", task: taskV1},
-	{from: "internal/teams/choose", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/chooser", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/chooser", to: "internal/declare", task: taskV1},
-	{from: "internal/teams/coordinator", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/create", to: "internal/declare", task: taskV1},
-	{from: "internal/teams/find", to: "internal/declare", task: taskV1},
-	{from: "internal/teams/flow", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/host", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/host", to: "internal/declare", task: taskV1},
-	{from: "internal/teams/hot", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/hot", to: "internal/bus/seat", task: taskV1},
-	{from: "internal/teams/login", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/login", to: "internal/declare", task: taskV1},
-	{from: "internal/teams/lxcadd", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/lxcadd", to: "internal/declare", task: taskV1},
-	{from: "internal/teams/lxcsession", to: "internal/declare", task: taskV1},
-	{from: "internal/teams/membership", to: "internal/pingbus/pyjson", task: taskV1},
-	{from: "internal/teams/ops", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/ops", to: "internal/declare", task: taskV1},
-	{from: "internal/teams/picker", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/picker", to: "internal/declare", task: taskV1},
-	{from: "internal/teams/restart", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/roles", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/roles", to: "internal/declare", task: taskV1},
-	{from: "internal/teams/seats", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/settings", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/settings", to: "internal/declare", task: taskV1},
-	{from: "internal/teams/shutdown", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/teamtest", to: "internal/agentbus", task: taskV1},
-	{from: "internal/teams/teamtest", to: "internal/declare", task: taskV1},
-	{from: "internal/teams/winddown", to: "internal/agentbus", task: taskV1},
 }
 
 // methodRead is io.Reader's one method, which several rules look for by name.

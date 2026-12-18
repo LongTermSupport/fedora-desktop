@@ -70,13 +70,9 @@ gate	raw-prune-tests	scripts/test-raw-prune.bash	raw-prune deleted or listed a R
 gate	gitleaks-tests	scripts/test-qa-gitleaks.bash	the local gitleaks gate missed a planted secret, scanned an ignored file, or passed with no verdict	count
 gate	planlib-tests	scripts/test-planlib.bash	plan-script library regression tests failed	detail:PASSED [(]library version [0-9.]+[)]
 gate	meta-deploy-queue	scripts/test-meta-deploy.bash	meta-deploy.list queue tests failed	count
-gate	ccy-rootless-guard	scripts/test-ccy-rootless-guard.bash	ccy rootless-engine guard unit tests failed	count
-gate	ccy-token-mode	scripts/test-ccy-token-mode.bash	ccy token-mode unit tests failed	count
 gate	ccy-token-usage-output	scripts/test-ccy-token-usage-output.bash	ccy token usage view printed lines that are not part of its display	count
-gate	ccy-token-usage-command	scripts/test-ccy-token-usage-command.bash	ccy --token-usage tests failed	count
 gate	ccy-token-import-cleanup	scripts/test-ccy-token-import-cleanup.bash	ccy token import cleanup tests failed	count
 gate	ccy-ssh-handling	scripts/test-ccy-ssh-handling.bash	ccy ssh-handling unit tests failed	count
-gate	ccy-git-signing	scripts/test-ccy-git-signing.bash	ccy commit-signing unit tests failed	count
 gate	git-signing-declared	scripts/test-git-signing-declared.bash	git signing gate tests failed	count
 gate	git-prompt-hardened	scripts/test-git-prompt-hardened.bash	the shell prompt's git ran a program a checkout names	count
 gate	teamchat-play-jinja	scripts/test-teamchat-play-jinja.bash	play-teamchat.yml's LXC templates rendered wrongly by ansible	count
@@ -96,55 +92,35 @@ gate	temp-not-exclusive	scripts/qa-temp-exclusive.bash	a temporary created witho
 gate	host-prompt-git-unhardened	scripts/qa-prompt-git.bash	a shell prompt given a git that is not hardened	count
 gate	repeated-notice-stacks	scripts/qa-notice-stack.bash	a unit started again and again that sends a new desktop notice each run	count
 gate	exit-count-read-as-code	scripts/qa-exit-count.bash	Python that hands rpm a list of arguments and reads its exit status, a count of the failures, as a fixed code	count
+gate	statvfs-block-size	scripts/qa-statvfs-size.bash	Python that sizes a statvfs block count by anything but the fragment size f_frsize	count
 gate	speech-to-text-rules	scripts/qa-speech-to-text-rules.bash	speech-to-text rules: a model judged present without its weights, or a dropdown label that explains itself	count
 gate	hook-handler-rules	scripts/qa-hook-handler-rules.bash	hook handler rules: code the hooks daemon loads resolves a path against the daemon's working directory, matches text against the raw Bash command line outside the one sanctioned judge (judge_raw_command_line of the module _raw_command_judge, trusted by its name, which the impostor rule guards), or reuses a name that judge's exemption trusts	count
 gate	walk-opens-non-regular-file	scripts/qa-walk-open.bash	walk-open rule: Python opens an entry a directory walk found without checking it is a regular file	count
 gate	stdin-read-unbounded	scripts/qa-stdin-wait.bash	stdin-wait rule: Python reads stdin directly, so an open pipe nothing writes to holds it silently for ever	count
 gate	ready-wait-rules	scripts/qa-ready-wait-rules.bash	a ready-wait that ignores its child's exit (Python and bash)	count
 gate	hidden-bindings	scripts/qa-hidden-bindings.bash	an action reachable only by a key, with no visible choice (shell fzf, Python Textual)	detail:HIDDEN-BINDINGS-OK .+
+gate	nested-scratch	scripts/qa-nested-scratch.bash tree HEAD	a tracked file has an untracked/ segment (tool scratch; only untracked/.gitignore is tracked) or is over 5 MiB	detail:NESTED-SCRATCH-OK .+
 gate	lxc-attach-file-stream	scripts/qa-lxc-attach-streams.bash	a command reaching lxc-attach with stdin, stdout or stderr on a file, which lxc-attach hands to root	detail:LXC-ATTACH-STREAMS-OK: [0-9]+ shell script[(]s[)] examined, no lxc-attach stream on a file
 gate	pause-without-register	scripts/qa-ansible-pause.bash	an ansible pause with no register and no PAUSE-OK reason	count
-gate	ccy-selinux-verdict	scripts/test-ccy-selinux-verdict.bash	ccy selinux-verdict unit tests failed	count
 gate	ccy-relabel-preflight	scripts/test-ccy-relabel-preflight.bash	ccy relabel-preflight tests failed	count
 gate	agent-mailbox-watch	scripts/test-agent-mailbox-watch.bash	agent mailbox watcher tests failed	count
-gate	ccy-gpu-device	scripts/test-ccy-gpu-device.bash	ccy gpu-device unit tests failed	count
-gate	ccy-container-menus	scripts/test-ccy-container-menus.bash	ccy container menu tests failed	count
-gate	ccy-flag-check	scripts/test-ccy-flag-check.bash	ccy flag check tests failed	count
-gate	ccy-restart-request	scripts/test-ccy-restart-request.bash	ccy restart-request unit tests failed	count
-gate	ccy-container-name	scripts/test-ccy-container-name.bash	ccy container-name claim tests failed	count
-gate	ccy-image-build-lock	scripts/test-ccy-image-build-lock.bash	ccy image build lock tests failed	count
-gate	ccy-network-version-probes	scripts/test-ccy-network-version-probes.bash	ccy network check and version probe tests failed	count
 gate	ccy-container-version-hook	scripts/test-ccy-container-version-hook.bash	ccy container version hook tests failed	count
 gate	ccy-merge-commits	scripts/test-qa-ccy-merge-commits.bash	ccy merge-commit judgement tests failed	count
 gate	ccy-version-bump	scripts/test-qa-ccy-version-bump.bash	ccy version-bump range judgement tests failed	count
-gate	ccy-project-env	scripts/test-ccy-project-env.bash	ccy project env tests failed	count
 gate	ccy-git-preflight	scripts/test-ccy-git-preflight.bash	ccy entrypoint git preflight tests failed	count
 gate	ccy-agent-bus	scripts/test-ccy-agent-bus.bash	ccy agent team bus entrypoint tests failed	count
-gate	ccy-teams	scripts/test-ccy-teams.bash	ccy --teams launcher tests failed	count
-gate	cc-teams	scripts/test-cc-teams.bash	cc --teams library tests failed	count
-gate	ccy-gitignore-safety	scripts/test-ccy-gitignore-safety.bash	ccy .gitignore guard tests failed	count
-gate	ccy-allowed-hostnames	scripts/test-ccy-allowed-hostnames.bash	ccy allowed-hostnames rule tests failed	count
-gate	ccy-env-local-dist	scripts/test-ccy-env-local-dist.bash	ccy ccy.env.local.dist tests failed	count
-gate	ccy-lifecycle	scripts/test-ccy-lifecycle.bash	ccy session-lifecycle unit tests failed	count
 gate	wsi-stop-grace	scripts/test-wsi-stop-grace.bash	speech-to-text stop grace tests failed	count
 gate	stt-limits	scripts/qa-stt-limits.bash	a speech-to-text recording limit is held in more than one place	count
-gate	ccy-host-hostname	scripts/test-ccy-host-hostname.bash	ccy host-hostname unit tests failed	count
-gate	ccy-host-time-zone	scripts/test-ccy-host-time-zone.bash	ccy host time zone unit tests failed	count
-gate	ccy-network-disconnect	scripts/test-ccy-network-disconnect.bash	ccy --disconnect unit tests failed	count
 gate	ccy-info-flags	scripts/test-ccy-info-flags.bash	ccy informational-option tests failed	count
 gate	ssh-suspend-guard	scripts/test-ssh-suspend-guard.bash	ssh-suspend-guard session-detection unit tests failed	detail:VERDICT: PASS
 gate	ccy-session-registry	scripts/test-ccy-session-registry.bash	ccy session-registry unit tests failed	count
 gate	ccy-launch-args-capture	scripts/test-ccy-launch-args-capture.bash	ccy launch-argument capture tests failed	count
-gate	ccy-compose-restore	scripts/test-ccy-compose-restore.bash	ccy compose-question / unanswerable-prompt unit tests failed	count
-gate	ccy-sessions-reboot	scripts/test-ccy-sessions-reboot.bash	ccy-sessions reboot/notify/restore unit tests failed	count
-gate	ccy-sessions-take-over	scripts/test-ccy-sessions-take-over.bash	ccy-sessions take-over unit tests failed	count
-gate	ccy-tmux-targets	scripts/test-ccy-tmux-targets.bash	ccy tmux exact-target tests failed	count
-gate	ccy-teams-command	scripts/test-ccy-teams-command.bash	ccy-teams command unit tests failed	count
-gate	ccy-restore-askpass	scripts/test-ccy-restore-askpass.bash	ccy restore-askpass unit tests failed	count
 gate	ccy-token-handoff	scripts/test-ccy-token-handoff.bash	ccy GitHub token hand-off unit tests failed	count
-gate	ccy-agent-choice	scripts/test-ccy-agent-choice.bash	ccy --opencode unit tests failed	count
 gate	ccy-container-limits	scripts/test-ccy-container-limits.bash	ccy container limits (CCY_PIDS_LIMIT) unit tests failed	count
+gate	ccy-token-failover-play	scripts/test-ccy-token-failover-play.bash	ccy session-token failover play tests failed	count
 gate	ccy-build-failure-prompt	scripts/test-ccy-build-failure-prompt.bash	ccy build-failure prompt unit tests failed	count
+gate	shutdown-with-update	scripts/test-shutdown-with-update.bash	shutdown-with-update unit tests failed	count
+gate	ccy-restore-unlock-wiring	scripts/test-ccy-restore-unlock-wiring.bash	ccy restore unlock-file wiring tests failed	count
 gate	vmtest-kernel-selection	scripts/test-vmtest-kernel-selection.bash	vmtest kernel selection unit tests failed	count
 gate	vmtest-prepare-record	scripts/test-vmtest-prepare-record.bash	vmtest prepare-record contract tests failed	count
 gate	panel-sections	scripts/test-panel-sections.bash	panel section unit tests failed	count

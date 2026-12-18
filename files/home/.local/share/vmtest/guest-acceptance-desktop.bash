@@ -18,7 +18,7 @@
 #   VMTEST_USER_EMAIL   the git identity run.bash was given
 set -uo pipefail
 
-PLANNED=16
+PLANNED=17
 readonly PLANNED
 REPO="${HOME}/Projects/fedora-desktop"
 readonly REPO
@@ -106,6 +106,15 @@ if [[ -x /var/local/claude-yolo/claude-yolo ]]; then
     check pass ccy-launcher-deployed
 else
     check fail ccy-launcher-deployed "/var/local/claude-yolo/claude-yolo not executable"
+fi
+
+# The "Update fedora-desktop" launcher belongs to a consumer box only; a developer install
+# removes it (Plan 00242 Task 1.1).
+launcher="${HOME}/.local/share/applications/update-fedora-desktop.desktop"
+if [[ ! -e "${launcher}" ]]; then
+    check pass update-launcher-absent
+else
+    check fail update-launcher-absent "${launcher} exists on a developer install"
 fi
 
 gh_version=""

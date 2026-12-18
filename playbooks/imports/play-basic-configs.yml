@@ -186,6 +186,16 @@
         group: root
         mode: "0755"
 
+    # Ctrl+R's Down and Up run it by full path through fzf's transform (Plan 00288), so it is
+    # installed root-owned where the hidden-bindings rule names it.
+    - name: Build and Install the _bash-history-pick Ctrl+R Helper
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: bash-history-pick
+        go_command_dest: /usr/local/bin/_bash-history-pick
+        go_command_mode: "0755"
+        go_command_owner: root
+
     - name: Basic Bash Tweaks Prompt File
       ansible.builtin.copy:
         src: "{{ root_dir }}/files/var/local/ps1-prompt"
@@ -388,6 +398,42 @@
         group: root
         mode: "0644"
 
+    # A consumer updates without a terminal of their own: the app-grid entry opens one that runs
+    # run.bash, which pulls the checkout over HTTPS and offers the apps again (Plan 00242
+    # Task 1.1, Plan 00228 Decision 5). A developer updates from the checkout.
+    - name: Ensure the Applications Directory Exists for the Update Launcher
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/share/applications"
+        state: directory
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0755"
+      when: install_audience == 'consumer'
+
+    - name: Deploy the Update fedora-desktop App Grid Entry
+      ansible.builtin.copy:
+        dest: "/home/{{ user_login }}/.local/share/applications/update-fedora-desktop.desktop"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0644"
+        content: |
+          [Desktop Entry]
+          Type=Application
+          Name=Update fedora-desktop
+          Comment=Fetch the latest fedora-desktop and apply it; you can add apps while it runs
+          Exec={{ root_dir }}/run.bash
+          Icon=system-software-update
+          Terminal=true
+          Categories=System;Settings;
+          Keywords=update;upgrade;fedora-desktop;
+      when: install_audience == 'consumer'
+
+    - name: Remove the Update fedora-desktop App Grid Entry Unless This Is a Consumer Box
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/share/applications/update-fedora-desktop.desktop"
+        state: absent
+      when: install_audience != 'consumer'
+
     - name: Deploy shutdown-with-update script
       ansible.builtin.copy:
         src: "{{ root_dir }}/files/usr/local/bin/shutdown-with-update"
@@ -418,6 +464,40 @@
         go_command_dest: /usr/local/bin/update-only
         go_command_mode: "0755"
         go_command_owner: root
+
+    # Plan 00289: the journal's size cap. With none set journald takes up to 10% of the
+    # filesystem; update-only --tidy (run by shutdown-with-update) reads this drop-in and vacuums
+    # to the same cap, so its path is sysupdate.JournaldDropIn and the two move together.
+    - name: Assert the journal size cap is a plain size
+      ansible.builtin.assert:
+        that: (journald_system_max_use | default('500M')) is match('^[0-9]+[KMGT]?$')
+        fail_msg: >-
+          journald_system_max_use must be a whole number with an optional K, M, G or T
+          (got {{ journald_system_max_use | default('500M') }}); see localhost.yml.dist.
+      tags: journald
+
+    - name: Create the journald drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/journald.conf.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      tags: journald
+
+    - name: Cap the journal's size
+      ansible.builtin.copy:
+        dest: /etc/systemd/journald.conf.d/50-fedora-desktop-size.conf
+        content: |
+          # fedora-desktop (play-basic-configs.yml): the journal's size cap, from host_vars
+          # journald_system_max_use. update-only --tidy vacuums to it at each shutdown-with-update.
+          [Journal]
+          SystemMaxUse={{ journald_system_max_use | default('500M') }}
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart journald so the cap applies now
+      tags: journald
 
     # Plan 00231: run bare, the script hands itself to sudo by its installed path. This lets
     # the desktop user, and only that user, through without a password, for the argument
@@ -928,3 +1008,10 @@
       # as the USB-audio task above). Bare-metal servers wanting firmware updates can
       # revisit this behind an explicit opt-in probe.
       when: provisioning_profile != 'server'
+
+  handlers:
+    - name: Restart journald so the cap applies now
+      ansible.builtin.systemd_service:
+        name: systemd-journald
+        state: restarted
+      tags: journald

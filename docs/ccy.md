@@ -185,7 +185,7 @@ from one terminal only** (`ccy-sessions` can take one over, below). The tmux ser
 enforces it too — a second client attaching to an open session is detached again at once —
 so two terminals can never mirror one `claude`, whoever wins a race.
 
-`ccy-sessions` (a Go binary built from `src-go/cmd/ccy-sessions` by `play-claude-yolo.yml`)
+`ccy-sessions` (a Go binary from ccy's pinned release, installed by `play-claude-yolo.yml`)
 is the view across every project: a picker, headed `Sessions` with how many run and where a
 new one would start (and `Sessions › <name> › End` or `› Take over` on its questions), listing
 each session with its state, its container network and its directory. The network is asked of the container
@@ -228,7 +228,7 @@ runs `ccy` the normal way, with
 every check and prompt it always has. It is how you get back to work after a crash without
 remembering which projects were open.
 
-`ccy-teams` (a Go binary built from `src-go/cmd/ccy-teams` by `play-claude-yolo.yml`) is the same picker for agent teams: each team on this machine, its members,
+`ccy-teams` (a Go binary from ccy's pinned release, installed by `play-claude-yolo.yml`) is the same picker for agent teams: each team on this machine, its members,
 and the `ccy --teams` sessions in its seats, with keys to attach, start a session in a
 seat, keep a session out of the reboot restore, and open the team in its Matrix client
 (Element, or Lightning where the host_vars say so). See
@@ -330,13 +330,24 @@ ccy_restore_sessions: true
 
 A box provisioned headless declares it with `RUN_BASH_CCY_RESTORE_SESSIONS=1`
 ([headless-provisioning.md](headless-provisioning.md)). Then run `play-claude-yolo.yml`
-(part of `playbook-main.yml`). That enables
-`ccy-sessions-restore.service` in the user manager, wanted by `default.target`, which with
+(part of `playbook-main.yml`). It runs the release's `ccy-sessions boot-units enable`, which
+writes the units and enables `ccy-sessions-restore.service` in the user manager, wanted by `default.target`, which with
 linger (also part of `playbook-main.yml`) is reached at boot before anyone logs in. It runs
 `ccy-sessions restore`: for each record it starts the session again, detached, on CCY's
 server, in the recorded directory, with the recorded arguments plus `--resume <id>` of the
 conversation it was in (and `--supervise` for `ccy`). `ccy-sessions` then lists them as
 detached; `ccy` in the project directory offers them back.
+
+The same verb writes `ccy-sessions-post-boot.service`, enabled with the restore (ccy's own text:
+this repository holds no copy of any of the units, and a host not opted in has them removed with
+`ccy-sessions boot-units disable`; the verb starts nothing, so an install never restarts a running
+session). It runs
+`ccy-sessions restart-vm --post-boot` after the restore, and only once the boot's own
+`ccy-sessions-set-going` unit has ended (both type into the same prompts). The command finishes a
+restart that `ccy-sessions restart-vm` began (restore, set going, verify, and a table of the result). With no
+restart in progress it says so and exits 0. It reboots nothing and reads no declaration file:
+the reboot route, timer windows and LXC guests are the operator's own files, written by hand
+(lts-agentic-ccy `docs/ccy.md`, "Restarting a whole machine unattended").
 
 The id is the one the session's agent team bus hook last recorded, at its start and after
 every `/clear`, resume or compaction (`conversation.json` beside its seat report). A
@@ -516,8 +527,9 @@ that restore still waits at the menu, and `verify-restore` reports
 **On a headless server the SSH key unlocks unattended** (since CCY 3.72.1). Where the
 provisioning profile is `server`, `ccy_restore_sessions: true` is declared and a GitHub
 identity is configured, `play-claude-yolo.yml` writes the vault's `github_ssh_passphrase` to
-`~/.claude-tokens/ccy/restore-ssh-passphrase` (mode 0600). It also adds the drop-in
-`ccy-sessions-restore.service.d/ssh-unlock.conf`, which names that file to the restore.
+`~/.claude-tokens/ccy/restore-ssh-passphrase` (mode 0600), then passes that path to
+`ccy-sessions boot-units enable --ssh-passphrase-file`, which adds the restore unit's drop-in
+naming the file (the verb never reads its contents).
 Each restored `ccy` session then feeds the passphrase to `ssh-add` through `SSH_ASKPASS`,
 on the host and in the container. This is how `run.bash --headless` loads the same key.
 The passphrase is never in argv, a log or the pane. Each temporary copy is deleted once its
@@ -707,7 +719,8 @@ A plain `systemctl reboot` warns nobody — only the helper does. The restore st
 after one; the sessions simply were not told.
 
 **`reboot-with-update [--in N]`** and **`shutdown-with-update [--in N]`** are the
-patch-cycle versions: the firmware, dnf, Flatpak, pipx and Rust updates, then the warning
+patch-cycle versions: the firmware, dnf, Flatpak, pipx and Rust updates, then the clean-up
+(`update-only --tidy`, below), then the warning
 and countdown above (N defaults to 2), then the reboot or the shutdown — as root, since
 either over SSH is refused to a plain user. Run either as yourself, bare: it hands itself
 to sudo by its installed path, and `/etc/sudoers.d/fedora-desktop-shutdown-with-update`
@@ -751,6 +764,14 @@ overnight. Stdout is one line, `REBOOT-NEEDED: no`, `REBOOT-NEEDED: yes (reason)
 `REBOOT-NEEDED: unknown (...)`; progress goes to stderr and a failed step exits 1. It uses the
 same sudoers rule but never prompts (`sudo -n`), so where that rule is switched off it stops
 with sudo's own message.
+
+`update-only --tidy` is the clean-up the two patch-cycle commands run after their updates
+and before the warning. It runs as root only (they call it already root; the sudoers rule
+does not admit it). It vacuums the journal to the cap `play-basic-configs.yml` sets
+(`journald_system_max_use`, 500M by default), and prints each local writable filesystem's
+free space once, with a loud warning, also journalled, for any under 10% free. A part that
+fails is listed with the failed update steps; neither stops the shutdown or the reboot.
+Container images are pruned by their own daily timer (`play-podman.yml`).
 
 ### Winding the sessions down before a planned reboot
 
@@ -1132,6 +1153,47 @@ not run the check. `cc --token NAME` starts on that pool token with no menu, as
 `ccy --token NAME` does; a missing or expired token stops it with the fix. The session's record
 keeps `--token NAME`, so a restore asks nothing, and `ccy-sessions declare --name cc-NAME` writes
 such a record.
+
+### Moving sessions off a used-up token: the failover timer
+
+`play-claude-yolo.yml` installs `_ccy-session-token-failover` (from the pinned release) and
+enables the user timer that runs it once a minute with `ccy-sessions failover enable`; ccy owns
+the units' text, so the play deploys no copy. Two `host_vars` switches:
+
+| Variable                        | Default | Effect                                                                           |
+| ------------------------------- | ------- | -------------------------------------------------------------------------------- |
+| `ccy_token_failover`            | off     | `true` enables and starts the timer; off stops and removes it                    |
+| `ccy_token_failover_retire_old` | off     | `true` stops and removes the old failover script and units from earlier installs |
+
+Do not declare `ccy_token_failover: true` on any host until a pinned ccy release moves a session
+only after compacting it (lts-agentic-ccy#196): the release's failover moves one without. Its
+`ccy-sessions restore` also enables the timer itself on a host that has token lists, so the play's
+off state holds only until the next restore; that is for ccy to gate, not this play.
+
+`ccy_token_failover_interval` is gone: the play refuses a host that still declares it, whether or
+not `ccy_token_failover` is set, since the release's timer would ignore it. Remove it from
+`host_vars`.
+
+Never two timers: the play refuses to start the new timer while the old one is enabled or
+running, and `ccy_token_failover_retire_old` needs `ccy_token_failover` too (retiring with no
+replacement would leave no failover). Retiring stops the old timer first and waits for a run in
+progress to finish. Leave the retire switch off while another repository's play still installs
+the old names; then retire the old timer there first.
+
+### Telling the coordinator of a stuck screen: the screen watch
+
+`play-claude-yolo.yml` installs `_ccy-session-screen-watch` (from the pinned release) and enables
+its user unit with `ccy-sessions screen-watch enable`, so a team's coordinator is told once when a
+session has sat on a dialog, a prompt or a limit screen. It is off by default for now:
+`ccy_screen_watch: true` in `host_vars` enables it, and the commit that pins a teamchat with the
+`notice` verb flips the default to on. A second run of the play changes nothing. The release needs
+tmux 3.2 or newer on the host, and the play refuses an older one.
+
+The detector tells a coordinator through `teamchat notice`, so `ccy-sessions screen-watch enable`
+refuses a host whose teamchat has no such verb. Where `ccy_screen_watch` is true, the play asks
+`teamchat help notice` first and fails with the reason (the missing verb and the teamchat release
+needed) when it fails, never skipping the unit. A play run before teamchat is installed fails the
+same way; run it again after.
 
 ### Reading usage without the menu: `ccy --token-usage`
 
@@ -1696,7 +1758,7 @@ the plugin (its hooks end in the shell), the status line wrapper and, later, the
 process. A `ccy`
 run in a plain terminal has no session name: without `--teams` it carries no kit, and with
 `--teams` its membership is named after its container and cannot be changed while it runs (on
-a teamchat team it is refused, 78, having no session record). `agent-bus` comes from `play-agent-bus.yml`. Seats, their
+a teamchat team it is refused, 78, having no session record). `agent-bus` came from the v1 play, now removed (Plan 00282). Seats, their
 names and their reuse are in [agent-bus.md](agent-bus.md); the protocol is in
 [agent-bus-protocol.md](agent-bus-protocol.md).
 
@@ -2387,7 +2449,7 @@ under `CCY_LEGACY` too, which are not for typing at a prompt: `--read-launch-con
 token: refused, or the check could not be made, with its cause), `--check-network ENGINE NETWORK` (the network probe), `--claude-versions ENGINE IMAGE` (the Claude Code versions in
 the image and on npm), and `--list-containers`, `--stop-containers` and `--remove-network`
 (the container listings, stops and network removals, each saying what failed in the engine's
-words). The package doc of `src-go/internal/ccylaunch` defines each (F16 to F22). It runs the bash launcher,
+words). The package doc of the launcher's front in ccy's repository defines each (F16 to F22). It runs the bash launcher,
 installed beside it as `claude-yolo.bash`, for everything else, with the same arguments and
 environment plus `CCY_LAUNCHER_FRONT`, its own path. The bash launcher reads that once, takes
 it only if it is the `claude-yolo` beside it, and unsets it before it starts tmux, the engine
@@ -2401,7 +2463,7 @@ token file name, a setting outside plain ASCII) or could ask, refuse or warn in 
 (old session directories, an `allowed-hostnames` file, a custom Dockerfile, a tracked file that
 must not be), the Go program hands that run to the bash as well. `ccy --top` and `ccy --export-token` with no name are always the bash's. In display it is its own: the token list is
 in plain byte order, and it and the warnings are coloured only on a terminal (`NO_COLOR` turns
-colour off), whatever the locale; the package doc of `src-go/internal/ccylaunch` lists each such
+colour off), whatever the locale; the package doc of the launcher's front in ccy's repository lists each such
 difference (D1 to D11).
 
 If the Go program misbehaves, run any `ccy` command with **`CCY_LEGACY=1`** (for example

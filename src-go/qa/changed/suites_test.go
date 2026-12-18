@@ -2,9 +2,11 @@ package changed
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -152,6 +154,68 @@ func TestSuiteThatItselfChangedRunsItselfOnce(t *testing.T) {
 	}
 }
 
+// A session given its suite scans selects from them and reads no suite text again: a caller routing
+// many files through one tree scans each suite once (issue 625).
+func TestASessionGivenItsSuiteScansSelectsFromThemAndReadsNoSuite(t *testing.T) {
+	w := suiteWorld(t)
+	scans, err := w.session().loadSuiteScans()
+	if err != nil {
+		t.Fatal(err)
+	}
+	given := maps.Clone(scans)
+	given["test-alpha.bash"] = suiteScan{text: "#!/usr/bin/bash\nuses only/given.txt\n"}
+	w.touch("only/given.txt", "x")
+	s := w.session()
+	s.suiteScans = given
+	if err := s.classify(context.Background(), collected{existing: []string{"only/given.txt"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.selectSuites(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := []pickedSuite{{name: "scripts/test-alpha.bash", why: []string{"names only/given.txt"}}}
+	dropRows(s.plan)
+	if !reflect.DeepEqual(s.plan.suites, want) {
+		t.Fatalf("got %+v, want the suite picked by its given text (the suite was read again)", s.plan.suites)
+	}
+}
+
+// Given scans that lack a suite the gate table runs are refused, never read as a suite naming
+// nothing: a stale or partial set would leave a changed file's suite unpicked.
+func TestGivenSuiteScansThatLackASuiteAreRefused(t *testing.T) {
+	w := suiteWorld(t)
+	scans, err := w.session().loadSuiteScans()
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(scans, "qa-gate-one.bash")
+	s := w.session()
+	s.suiteScans = scans
+	if err := s.classify(context.Background(), collected{existing: []string{"scripts/go-binary-suites.tsv"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.selectSuites(context.Background()); err == nil || !strings.Contains(err.Error(), "qa-gate-one.bash") {
+		t.Fatalf("got %v, want a refusal naming the missing suite", err)
+	}
+}
+
+// The scans of a suite hold its text and the paths it reaches, as suiteReaches reads them.
+func TestLoadSuiteScansReadsEverySuiteOfThePopulation(t *testing.T) {
+	w := suiteWorld(t)
+	writeFile(t, w.root, "scripts/qa-gate-one.bash", "#!/usr/bin/bash\nROOT=\"$(dirname \"${BASH_SOURCE[0]}\")/..\"\ncp \"$ROOT\"/helpers/x/*.py /tmp\n")
+	scans, err := w.session().loadSuiteScans()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := scans["qa-gate-one.bash"]
+	if !strings.Contains(got.text, "helpers/x") || !reflect.DeepEqual(got.reaches, []string{"helpers/x/*.py"}) {
+		t.Fatalf("got %+v", got)
+	}
+	if _, ok := scans["test-alpha.bash"]; !ok {
+		t.Fatalf("scans %v lack test-alpha.bash", slices.Collect(maps.Keys(scans)))
+	}
+}
+
 // dropRows blanks the judging rows, which these tests are not about.
 func dropRows(p *plan) {
 	for i := range p.suites {
@@ -296,6 +360,33 @@ func TestUncoveredIsWhatNeitherARuleNorASuiteCovers(t *testing.T) {
 	}
 	if !reflect.DeepEqual(p.uncovered, []string{"misc/thing.txt"}) {
 		t.Fatalf("uncovered: %v", p.uncovered)
+	}
+}
+
+// A Python helper run only as a module (python3 -m helpers.x.y) is named by its dotted module
+// path, which holds neither its file path nor, for a package, its basename (issue #557).
+func TestNamesFileMatchesAPythonHelperRunAsAModule(t *testing.T) {
+	for _, c := range []struct{ text, rel string }{
+		{"python3 -m helpers.playlock.lock --check", "helpers/playlock/lock.py"},
+		{"python3 -m helpers.playlock.lock\n", "helpers/playlock/lock.py"},
+		{"python3 -P -m helpers.playlock", "helpers/playlock/__main__.py"},
+		{"python3 -m helpers.playlock", "helpers/playlock/__init__.py"},
+	} {
+		if !namesFile(c.text, c.rel) {
+			t.Errorf("%q runs %s as a module", c.text, c.rel)
+		}
+	}
+	for _, c := range []struct{ text, rel string }{
+		{"python3 -m helpers.playlock.lockfile", "helpers/playlock/lock.py"},
+		{"python3 -m other.playlock.lock", "helpers/playlock/lock.py"},
+		{"python3 -m helpers.playlock_extra", "helpers/playlock/__main__.py"},
+		{"helpers.playlock.lock", "helpers/playlock/lock.txt"},
+		{"python3 -m helpers.playlock.lock", "helpers/playlock/__main__.py"},
+		{"python3 -m extra.helpers.playlock.lock", "helpers/playlock/lock.py"},
+	} {
+		if namesFile(c.text, c.rel) {
+			t.Errorf("%q does not run %s as a module", c.text, c.rel)
+		}
 	}
 }
 

@@ -68,7 +68,9 @@ if [[ ! -d "$TARGET" ]]; then
 fi
 
 # Verify the target is under an rclone VFS mount
-MOUNT_LINE=$(findmnt -n -o SOURCE,TARGET -t fuse.rclone --target "$TARGET" 2>/dev/null) || MOUNT_LINE=""
+# findmnt exits 1 when nothing matches: that is the answer "not mounted", handled below. Any other
+# status is a findmnt fault, and stops the script with findmnt's own message.
+MOUNT_LINE=$(findmnt -n -o SOURCE,TARGET -t fuse.rclone --target "$TARGET") || [[ $? -eq 1 ]]
 if [[ -z "$MOUNT_LINE" ]]; then
     echo "ERROR: '$TARGET' is not under an rclone VFS mount" >&2
     echo "  (checked for fuse.rclone filesystem type via findmnt)" >&2
@@ -100,7 +102,7 @@ if [[ "$FAST" == true ]]; then
     # unbracketed form is one `ps | grep` refactor away from counting the caller, and the
     # library and the acceptance gate both bracket it.
     # pgrep exits 1 when no rclone mount runs: that is the answer "no pids", not a failure.
-    mount_pids=$(pgrep -f '[r]clone mount' 2> /dev/null) || mount_pids=""
+    mount_pids=$(pgrep -f '[r]clone mount') || [[ $? -eq 1 ]]
     for pid in $mount_pids; do
         cmdline=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2> /dev/null) || continue
         case "$cmdline" in

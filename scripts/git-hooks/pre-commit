@@ -115,7 +115,8 @@ fi
 
 # Install-specific names (teams, seats, containers, hosts, client projects) in the added lines;
 # the term list comes from the agent bus, not localhost.yml (Plan 00245 Phase 3).
-"${HOOK_LIB%/*}/../../qa-private-names.bash" staged >&2
+# Tool scratch under a nested untracked/ and files over 5 MiB never enter a commit (the same call).
+"${HOOK_LIB%/*}/staged-name-gates.bash"
 
 # ============================================================================
 # CCY Version Bump Validation
@@ -139,10 +140,8 @@ CCY_LIB_DIR="files/var/local/claude-yolo/lib"
 # (play-claude-yolo.yml) and covered by the runtime hash there (lib/*.py).
 CCY_HELPER_DIR="helpers/ssh_agent_filter"
 
-# The Go front installed as the launcher (src-go/cmd/claude-yolo, internal/ccylaunch: Plan 00191
-# Task 4.5) carries CCY_VERSION too, from -ldflags, so its own sources demand the same bump; its
-# tests and the differential harness under it do not change the program. So does every package
-# the front builds from: lib/ccy-staged.bash asks Go (see it), and a failure ends the commit.
+# lib/ccy-staged.bash judges the launcher, its libraries and the one-key agent. ccy's Go front is
+# not built from this repository (ccy ships it from its own release), so no Go file demands a bump.
 #
 # Both version gates judge a commit against ccy_base: the commit the branch shares with a protected
 # line (issue #570), HEAD when it shares none, and in a merge the parent on a protected line, or
@@ -150,8 +149,10 @@ CCY_HELPER_DIR="helpers/ssh_agent_filter"
 # (issue #298). scripts/qa-ccy-version-base.bash decides it, and
 # refuses a merge whose version is below a parent's; the image libraries read it as CCY_BASE.
 # git runs this hook with no arguments. pre-merge-commit and CI's merge judgement
-# (scripts/qa-ccy-merge-commits.bash) pass --ccy-version-only [--protected-tip SHA]: the version
-# gates alone, never from the environment, so no exported variable can skip the secret scan.
+# (scripts/qa-ccy-merge-commits.bash) pass --ccy-version-only [--protected-tip SHA]: the name
+# gates above, then the version gates, and nothing after them. The name gates stay because a merge
+# git completes on its own runs only pre-merge-commit (issue #644). The flag is an argument, never
+# the environment, so no exported variable can skip the secret scan.
 ccy_only="" ccy_tip=()
 if [ "${1:-}" = --ccy-version-only ]; then ccy_only=1 ccy_tip=("${@:2}"); fi
 export CCY_BASE=""

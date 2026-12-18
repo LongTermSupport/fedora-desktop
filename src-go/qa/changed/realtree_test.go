@@ -2,6 +2,7 @@ package changed
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -10,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/commandclass"
@@ -174,6 +176,34 @@ func TestTheRealRoutingSendsAWorkflowToTheGoCheck(t *testing.T) {
 // repository root or relative to a test's package directory (leading ../ steps).
 var goPathLiteral = regexp.MustCompile(`"(?:\.\./)*((?:docs|files|helpers|playbooks|tasks|vars|tests|CLAUDE|scripts|extensions|\.github)/[^"\\]*)"`)
 
+// goJoinPath is a filepath.Join or path.Join whose leading arguments are string literals, the
+// form a test uses to name a fixture from its package directory ("..", "..", "tests",
+// "fixtures", "x"). goJoinLiteral is one of those literals.
+var (
+	goJoinPath    = regexp.MustCompile(`(?:filepath|path)\.Join\(\s*((?:"[^"\\]*"\s*,\s*)*"[^"\\]*")`)
+	goJoinLiteral = regexp.MustCompile(`"([^"\\]*)"`)
+	goTopDirs     = regexp.MustCompile(`^(?:docs|files|helpers|playbooks|tasks|vars|tests|CLAUDE|scripts|extensions|\.github)/`)
+)
+
+// goJoinedPaths is each repository path outside src-go/ that a Join of literals in body builds,
+// its leading ../ steps dropped.
+func goJoinedPaths(body string) []string {
+	var out []string
+	for _, m := range goJoinPath.FindAllStringSubmatch(body, -1) {
+		var parts []string
+		for _, lit := range goJoinLiteral.FindAllStringSubmatch(m[1], -1) {
+			if lit[1] == ".." && len(parts) == 0 {
+				continue
+			}
+			parts = append(parts, lit[1])
+		}
+		if joined := path.Join(parts...); goTopDirs.MatchString(joined) {
+			out = append(out, joined)
+		}
+	}
+	return out
+}
+
 // goMentionsOnlyPackages name routed paths without reading the real files, whatever the path, with
 // why. The routing tests name every routed path as a sample; the only real files they read are the
 // routing tables, whose rows run the whole Go gate.
@@ -196,17 +226,45 @@ var goMentionsOnly = map[[2]string]string{
 	{"qa/cmd/qa-notice-stack", "files/good.service"}:                             "written into a scratch tree by the test",
 	{"qa/cmd/qa-exit-count", "tools/bad.py"}:                                     "written into a scratch tree by the test",
 	{"qa/cmd/qa-exit-count", "tools/good.py"}:                                    "written into a scratch tree by the test",
+	{"qa/cmd/qa-statvfs-size", "tools/bad.py"}:                                   "written into a scratch tree by the test",
+	{"qa/cmd/qa-statvfs-size", "tools/good.py"}:                                  "written into a scratch tree by the test",
 	{"qa/internal/semgrepreport", "helpers/pingbus/cli.py"}:                      "an exclude-glob sample",
 	{"qa/internal/semgrepreport", "helpers/stdin_text/stdin_text.py"}:            "an exclude-glob sample",
 	{"qa/internal/semgrepreport", "helpers/stdin_text/sub/deeper.py"}:            "an exclude-glob sample",
+	{"qa/bashlimits", "tests/fixtures/x.bash"}:                                   "an entry of an in-memory tree, no real fixture",
+	{"qa/sttrules", "tests/fixtures/f.py"}:                                       "an entry of an in-memory tree, no real fixture",
+	{"qa/cmd/qa-ansible-pause", "tests/fixtures/f.yml"}:                          "an entry of an in-memory tree, no real fixture",
+	// Packages that name a file a row of issue #674 routes, for a reader its tests do have.
+	{"internal/ccylimits", "playbooks/imports/play-claude-yolo.yml"}:                       "named in its refusal messages; the play is not read",
+	{"qa/teamchatseparate", "playbooks/imports/play-teamchat.yml"}:                         "a scope sample and a scratch tree's entry",
+	{"qa/docs", "docs/README.md"}:                                                          "an entry of an in-memory tree; the gate reads the real one, not its tests",
+	{"qa/docs", "docs/architecture.md"}:                                                    "an entry of an in-memory tree, and the gate's own path under the root it is given",
+	{"qa/docs", "docs/playbooks.md"}:                                                       "an entry of an in-memory tree, and the gate's own path under the root it is given",
+	{"qa/cmd/qa-docs", "docs/architecture.md"}:                                             "written into a scratch tree by the test",
+	{"qa/cmd/qa-docs", "docs/playbooks.md"}:                                                "written into a scratch tree by the test",
+	{"qa/pushgate", "docs/README.md"}:                                                      "a glob example in a comment",
+	{"qa/seattext", "docs/ccy.md"}:                                                         "a scope sample",
+	{"qa/seattext", "docs/ccy-changelog.md"}:                                               "a scope sample",
+	{"qa/deployeddrift", "CLAUDE/InfrastructureAsCode.md"}:                                 "named in its advice text",
+	{"qa/teamchatseparate", "playbooks/imports/play-agent-bus-v1-removal.yml"}:             "a scope sample",
+	{"qa/teamchatseparate", "playbooks/imports/optional/common/play-teamchat-element.yml"}: "a scope sample",
+	{"qa/teamchatseparate", "vars/version-pins.yml"}:                                       "a scope sample and the text of a sample line",
+	{"qa/cmd/qa-teamchat-separate", "playbooks/imports/play-teamchat.yml"}:                 "written into a scratch git repository by the test",
+	{"qa/all", "scripts/go-binary-suites.tsv"}:                                             "written into a scratch tree by the test",
+	{"qa/gates", "scripts/go-binary-suites.tsv"}:                                           "written into a scratch tree by the test",
+	{"qa/versionpins", "vars/version-pins.yml"}:                                            "the manifest's path under the root the gate is given; its tests give a fake tree",
+	{"qa/docs", "CLAUDE/QA.md"}:                                                            "the document's path under the root the gate is given; its tests give in-memory trees",
+	{"qa/cmd/qa-docs", "CLAUDE/QA.md"}:                                                     "written into a scratch tree by the test",
+	{"qa/toolchain", "CLAUDE/QA.md"}:                                                       "a scope sample, and the document its findings point at",
+	{"qa/toolchain", "scripts/bash-limits.allowlist"}:                                      "a scope sample",
 }
 
 // A row that sends a file outside src-go/ to the go check names the packages whose tests read the
 // file, and go-qa runs only those (and their importers). A reader left off the row is a test that
 // a change to the file would never run, silently. So every src-go package whose Go source names a
-// path the row matches (a string literal holding the path, or a directory above the row's files)
-// is named on the row, unless the row runs the whole gate. A path built from pieces is not seen
-// here; the row's comment names such a reader.
+// path the row matches (a string literal holding the path, a Join of literals building it, or a
+// directory above the row's files) is named on the row, unless the row runs the whole gate. A path
+// built from a variable or at run time is not seen here; the row's comment names such a reader.
 func TestEveryRealGoReaderOfARoutedFileIsNamedOnItsRow(t *testing.T) {
 	r, err := loadRouting(filepath.Join(realScripts, "qa-routing.tsv"))
 	if err != nil {
@@ -310,6 +368,7 @@ func goPathMentions(t *testing.T, srcGo string) map[string][]string {
 		for _, m := range goPathLiteral.FindAllStringSubmatch(string(body), -1) {
 			mentions[pkg] = append(mentions[pkg], path.Clean(m[1]))
 		}
+		mentions[pkg] = append(mentions[pkg], goJoinedPaths(string(body))...)
 		return nil
 	})
 	if err != nil {
@@ -425,6 +484,8 @@ var semgrepReaders = map[string]string{
 	".semgrep/notice-stack.fixture":       "check:notice-stack",
 	".semgrep/exit-count.yml":             "check:exit-count",
 	".semgrep/exit-count.py":              "check:exit-count",
+	".semgrep/statvfs-size.yml":           "check:statvfs-size",
+	".semgrep/statvfs-size.py":            "check:statvfs-size",
 	".semgrep/walk-open.yml":              "check:walk-open",
 	".semgrep/walk-open.py":               "check:walk-open",
 	".semgrep/stdin-wait.yml":             "check:stdin-wait",
@@ -489,14 +550,67 @@ func TestPublishedUnderSkipsIgnoredFilesButCatchesNewUntrackedOnes(t *testing.T)
 	}
 }
 
+// realTreeReaders are the test readers of the real tree, lexed once for every route check in this
+// package: each check used to lex every Python test module again, 41 times in one test (issue 625).
+var realTreeReaders = sync.OnceValues(func() ([]testReader, error) {
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		return nil, err
+	}
+	return loadRealTreeReaders(root)
+})
+
+// realTreeSuiteScans are the real tree's suites, read and scanned once for every route check in
+// this package: each check used to scan every suite again, the most of the test's time under
+// -race once the readers were shared (issue 625).
+var realTreeSuiteScans = sync.OnceValues(func() (map[string]suiteScan, error) {
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		return nil, err
+	}
+	s := &session{root: root, scripts: filepath.Join(root, "scripts")}
+	if err := s.load(); err != nil {
+		return nil, err
+	}
+	return s.loadSuiteScans()
+})
+
+// knownRealReaderModule is a helper test module the repository has; the shared readers must hold
+// it, or they were lexed from somewhere that is not the real tree.
+const knownRealReaderModule = "tests.helpers.gitleaks_config.test_config_as_written_rule"
+
+// loadRealTreeReaders is the test readers under root, refused when they lack a module the real
+// tree has, so a wrong root cannot leave every route check green on readers that read nothing.
+func loadRealTreeReaders(root string) ([]testReader, error) {
+	readers, err := (&session{root: root}).loadTestReaders()
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(readers, func(r testReader) bool { return r.module == knownRealReaderModule }) {
+		return nil, fmt.Errorf("the test readers under %s lack %s: this is not the repository", root, knownRealReaderModule)
+	}
+	return readers, nil
+}
+
 func checkSemgrepRoute(t *testing.T, root, rel, reader string) {
 	t.Helper()
+	readers, err := realTreeReaders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	scans, err := realTreeSuiteScans()
+	if err != nil {
+		t.Fatal(err)
+	}
 	{
 		s := &session{
-			env:     Env{Getenv: noEnv, Umask: keepUmask, Runner: &scriptedRunner{replies: map[string]proc.Result{}}, Stderr: &strings.Builder{}, Stdout: &strings.Builder{}},
-			root:    root,
-			scripts: filepath.Join(root, "scripts"),
-			opts:    options{base: "HEAD"},
+			env:           Env{Getenv: noEnv, Umask: keepUmask, Runner: &scriptedRunner{replies: map[string]proc.Result{}}, Stderr: &strings.Builder{}, Stdout: &strings.Builder{}},
+			root:          root,
+			scripts:       filepath.Join(root, "scripts"),
+			opts:          options{base: "HEAD"},
+			readers:       readers,
+			readersLoaded: true,
+			suiteScans:    scans,
 		}
 		if err := s.load(); err != nil {
 			t.Fatal(err)

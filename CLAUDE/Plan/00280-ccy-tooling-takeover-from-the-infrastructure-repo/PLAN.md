@@ -58,12 +58,58 @@ the item's state moves there.
 
 ### Phase 1: the failover tool
 
-- [ ] ⬜ **Task 1.1**: Port the failover tool to a Go command `_ccy-session-token-failover`, its
-  behaviour suite carried over as tests (parity first, then the Go rules).
-- [ ] ⬜ **Task 1.2**: Install it, its user service and timer from this repository's ccy play,
+- [x] ✅ **Task 1.1**: Port the failover tool to a Go command `_ccy-session-token-failover`, its
+  behaviour suite carried over as tests (parity first, then the Go rules). Done in
+  `lts-agentic-ccy` (its issue 149, since the ccy trees moved there: Plan 00270): the command
+  `ccy-session-token-failover` (logic in `internal/tokenfailover`), installed as
+  `_ccy-session-token-failover`, shipped in release v0.1.7 and every release since. It keeps
+  each declared session, and its restore record, on a token its declaration permits that has
+  usage left, and a session with no such token is exit 1 with a line naming the cause. It
+  never reads a token's value and shares its state directory with the bash tool it replaces.
+  The ccy side confirmed this from the code and its tests, not from a live run. Two cases the
+  tool does not cover, neither in this plan's contract (the port of the bash tool's
+  behaviour): a rejected token as a trigger (it moves a session on usage headroom only), and an
+  acceptance run of a swap on a live session; Task 1.2's run on the machines is the
+  acceptance.
+
+- [x] ✅ **Task 1.2**: Install it, its user service and timer from this repository's ccy play,
   taking the session and token declarations as input; retire the old names on the machine.
+  `play-claude-yolo.yml` installs `_ccy-session-token-failover` from the pinned release
+  (`tasks/ccy-release-command.yml`, each architecture's sha256 in the pin) and writes its user
+  service and timer. The timer is enabled only where `ccy_token_failover` is declared, at
+  `ccy_token_failover_interval`. The old names (script and units) are retired only behind
+  `ccy_token_failover_retire_old`, which defaults off while the infrastructure repository's
+  play still installs and asserts them. `scripts/test-ccy-token-failover-play.bash` (gate
+  `ccy-token-failover-play`) holds this. The run on the machines, and the switch of the retire
+  flag, wait for the matching change on the infrastructure side. The tool's contract is
+  `SPEC-ccy-session-token-failover.md` in this folder.
+
 - [ ] ⬜ **Task 1.3**: The infrastructure repository's sessions task calls the installed copy
   for its usage verdicts (its one hard coupling), then removes its own tool once ours is proven.
+
+- [ ] 🔄 **Task 1.4**: On a host the infrastructure repository's sessions play does not manage,
+  this repository writes the failover's two inputs (C2), one writer per host.
+  `play-claude-yolo.yml` renders both through the tested helper `helpers/ccy_failover_inputs`
+  from the private host_vars `ccy_failover_tokens` and `ccy_failover_sessions` (an example
+  with placeholders is in `localhost.yml.dist`) and writes them 0600. The helper refuses
+  anything ccy's reader would refuse, and any listed token the host's pool does not hold. It
+  checks only that a token file exists: an expired token passes here, and ccy finds it unusable
+  at run time. The names reach the helper on stdin, never on a command line. The play's output
+  shows none of them, except that a refusal names the one item that is wrong, on the operator's
+  own console. The owner's order:
+
+  - a seat outside the group: the shared token, then the group's tokens;
+  - a group seat: the group's tokens only;
+  - the reserve: listed nowhere.
+
+  The host's own seat fills the gitignored host_vars from the order the estate gives, and
+  re-orders the group by hand after each weekly reset, as the estate does. The play only
+  renders. The failover stays off on such a host (no `ccy_token_failover`) until the pinned
+  ccy picks the token whose limit resets soonest and has a reserve token. The same two
+  host_vars entries feed the private-name guard: `play-git-hooks-security.yml` hands them to
+  `qa-private-names pin`, which pins every token name (reserve included) and each session's
+  name, whole and without its `ccy-` prefix, by the rule every learned name is held to. Left:
+  the host seat's run of both plays, and a read-back of both files.
 
 ### Phase 2: the rest of the inventory
 

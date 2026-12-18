@@ -18,7 +18,9 @@ import (
 type qaTrigger struct {
 	On struct {
 		Push struct {
-			Branches []string `yaml:"branches"`
+			Branches    []string `yaml:"branches"`
+			Paths       []string `yaml:"paths"`
+			PathsIgnore []string `yaml:"paths-ignore"`
 		} `yaml:"push"`
 	} `yaml:"on"`
 }
@@ -90,6 +92,29 @@ func TestQARunsOnlyWhereItsVerdictIsUsed(t *testing.T) {
 		if triggers(filters, b) {
 			t.Errorf("a push to work branch %s runs QA under %v", b, filters)
 		}
+	}
+}
+
+// A push of a protected line, a ci/<topic> branch or a release branch always starts a run, whatever
+// files it changes (issue #362): a path filter left a documentation-only commit with no verdict, so
+// the push gate could not move it and the ci/ landing advice was false. The scope job decides a
+// documentation-only range's scope, and its `QA` job is the required check in every scope.
+func TestAPushToAVerdictBranchIsNeverFilteredByPath(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := fs.ReadFile(os.DirFS(root), qaWorkflow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf qaTrigger
+	if err = yaml.Unmarshal(data, &wf); err != nil {
+		t.Fatal(err)
+	}
+	if len(wf.On.Push.Paths) != 0 || len(wf.On.Push.PathsIgnore) != 0 {
+		t.Errorf("%s's push trigger filters by path (paths %v, paths-ignore %v): a documentation-only push on a verdict branch would get no run",
+			qaWorkflow, wf.On.Push.Paths, wf.On.Push.PathsIgnore)
 	}
 }
 

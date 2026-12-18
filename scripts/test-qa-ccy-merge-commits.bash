@@ -73,7 +73,7 @@ git -C "$m" switch -q work
 git -C "$m" merge -q --no-verify --no-ff -m sync F44
 sync=$(git -C "$m" rev-parse HEAD)
 check "an unbumped merge committed past the hook is refused" "1 yes" "$(judge "$m" "$tip" "$tip..HEAD") $(has 'CCY version bump required')"
-check "…and the refusal names the merge" "yes" "$(has "✗ merge $sync is refused")"
+check "…and the refusal names the merge" "yes" "$(has "✗ merge $sync is refused by the pre-commit hook")"
 
 put "$m" 1.0.2 b 2 bumped
 git -C "$m" switch -q F44
@@ -85,6 +85,35 @@ check "a merge buried under the tip is not judged; the tip is, and passes" "0 no
     "$(judge "$m" "$tip" "$tip..HEAD") $(has "🔍 merge $sync") $(has "🔍 merge $land") $(has "✗ merge $land")"
 check "a range whose tip is not a merge passes, its merges unjudged" "0 no yes" \
     "$(judge "$m" "$tip" "$tip..work") $(has "🔍 merge") $(has 'is not a merge commit')"
+
+# The replay judges names as this checkout's own hook does (issues #648, #644): a team named after a
+# public repository, kept in the git directory's public-repos, passes; the bus's private member
+# handle is refused, and the refusal does not blame the version gates. The bus is faked on PATH.
+# land <repo> <text> — on a work branch, write README.txt and commit; merge it into F44; prints
+# F44's tip from before the merge.
+land() {
+    local before
+    before=$(GIT_DIR="$1/.git" GIT_WORK_TREE="$1" git rev-parse F44)
+    GIT_DIR="$1/.git" GIT_WORK_TREE="$1" git switch -q -C work F44
+    echo "$2" >"$1/README.txt"
+    GIT_DIR="$1/.git" GIT_WORK_TREE="$1" git add -A
+    GIT_DIR="$1/.git" GIT_WORK_TREE="$1" git commit -q --no-verify -m notes
+    GIT_DIR="$1/.git" GIT_WORK_TREE="$1" git switch -q F44
+    GIT_DIR="$1/.git" GIT_WORK_TREE="$1" git merge -q --no-verify --no-ff -m land work
+    echo "$before"
+}
+mkdir -p "$work/bin"
+printf '#!/bin/sh\nprintf "TEAM\\twidgetlab\\twidgetlab.1+testsite.podman\\n"\n' >"$work/bin/pingbus"
+printf '#!/bin/sh\nexit 69\n' >"$work/bin/teamchat"
+chmod +x "$work/bin/pingbus" "$work/bin/teamchat"
+m=$(repo)
+echo widgetlab >"$m/.git/public-repos"
+tip=$(land "$m" 'widgetlab notes')
+check "a merge naming a public repository passes in the replay as in the hook" "0" \
+    "$(PATH="$work/bin:$PATH" judge "$m" "$tip" "$tip..HEAD")"
+tip=$(land "$m" 'widgetlab.1+testsite.podman notes')
+check "a merge naming the bus's private handle is refused for that name, not as a version bump" "1 yes no" \
+    "$(PATH="$work/bin:$PATH" judge "$m" "$tip" "$tip..HEAD") $(has 'PRIVATE-NAME README.txt') $(has 'CCY version bump required')"
 
 # Two syncs of F44 changing the same library: the second merge's checkout must not trip over the
 # first merge's tree, left staged in the scratch clone.

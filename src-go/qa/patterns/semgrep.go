@@ -186,7 +186,7 @@ func (g *gate) judge(scripts []script, report semgrepReport) (scanResult, error)
 		if err != nil {
 			return res, err
 		}
-		res.findings[rel] = append(res.findings[rel], finding{rule: r.CheckID, line: r.Start.Line, text: strings.Join(strings.Fields(r.Extra.Message), " ")})
+		res.findings[rel] = append(res.findings[rel], finding{rule: r.Rule(), line: r.Start.Line, text: strings.Join(strings.Fields(r.Extra.Message), " ")})
 	}
 	return res, nil
 }

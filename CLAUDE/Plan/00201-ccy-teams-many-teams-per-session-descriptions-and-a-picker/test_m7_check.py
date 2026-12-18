@@ -284,137 +284,6 @@ class SeatsTest(TempDir):
         self.assertEqual((status, out), (0, "c1\nc3\n"))
 
 
-class ListRowTest(TempDir):
-    HEADING = f"{'TEAM':<24}  {'MEMBER':<80}  {'KIND':<6}  {'STATE':<13}  APPLIED"
-
-    def row(self, team: str, member: str, kind: str = "team") -> str:
-        return f"{team:<24}  {member:<80}  {kind:<6}  {'up':<13}  {'up to date':<18}  {'-':<26}  {'-':<7}  -"
-
-    def test_the_description_is_whole_on_the_team_row(self) -> None:
-        text = (
-            "\n".join(
-                [
-                    self.HEADING,
-                    "",
-                    self.row(TEAM_A, DESC_A),
-                    self.row(TEAM_B, DESC_B),
-                    self.row(TEAM_B, "1", "ccy"),
-                ]
-            )
-            + "\n"
-        )
-        path = self.write("list", text)
-        self.assertEqual(run("expect-list-row", path, TEAM_A, DESC_A)[0], 0)
-        self.assertEqual(run("expect-list-row", path, TEAM_B, DESC_B)[0], 0)
-
-    def test_a_cut_or_missing_description_fails(self) -> None:
-        cut = DESC_A[:35] + "…"
-        path = self.write(
-            "list",
-            self.HEADING + "\n\n" + self.row(TEAM_A, cut) + "\n" + self.row(TEAM_B, "(no description)") + "\n",
-        )
-        self.assertEqual(run("expect-list-row", path, TEAM_A, DESC_A)[0], 1)
-        self.assertEqual(run("expect-list-row", path, TEAM_B, DESC_B)[0], 1)
-
-    #: `ccy-teams --list` piped, as src-go/internal/teams/board's Layout(rows, 0) renders these
-    #: rows (recorded from the Go table code): each column as wide as its longest value, so
-    #: TEAM is 10 wide here, not 24.
-    MEASURED = [
-        "TEAM        MEMBER                                                                     KIND  STATE  APPLIED     SESSION  RESTORE  WHERE",
-        "",
-        "accept201a  Plan 00201 acceptance team A: a throwaway team, removed when the run ends  team  up     up to date  -        -        -",
-        "accept201b  Plan 00201 acceptance team B                                               team  up     up to date  -        -        -",
-        "accept201b  1                                                                          ccy   free   -           -        -        /home/u/proj",
-    ]
-
-    def test_the_go_tables_measured_columns_pass(self) -> None:
-        path = self.write("list", "\n".join(self.MEASURED) + "\n")
-        self.assertEqual(run("expect-list-row", path, TEAM_A, DESC_A)[0], 0)
-        self.assertEqual(run("expect-list-row", path, TEAM_B, DESC_B)[0], 0)
-
-    def test_a_row_off_the_headings_columns_fails(self) -> None:
-        """One space more or less before MEMBER or KIND is misaligned output, not a pass."""
-        shifted = list(self.MEASURED)
-        shifted[2] = shifted[2].replace("accept201a  Plan", "accept201a   Plan").replace("ends  team", "ends team")
-        shifted[3] = shifted[3].replace("B   ", "B    ", 1)
-        path = self.write("list", "\n".join(shifted) + "\n")
-        self.assertEqual(run("expect-list-row", path, TEAM_A, DESC_A)[0], 1)
-        self.assertEqual(run("expect-list-row", path, TEAM_B, DESC_B)[0], 1)
-
-    def test_no_heading_fails(self) -> None:
-        path = self.write("list", "\n".join(self.MEASURED[2:]) + "\n")
-        self.assertEqual(run("expect-list-row", path, TEAM_A, DESC_A)[0], 1)
-
-    def test_the_headings_and_team_kind_are_read_from_the_go_table(self) -> None:
-        self.assertEqual(mc.board_table(), (("TEAM", "MEMBER", "KIND", "STATE"), "team"))
-        moved = 'var headings = [columns]string{"T", "WHO", "K", "S", "A"}\n\tKindTeam  Kind = "group"\n'
-        self.assertEqual(mc.board_table(moved), (("T", "WHO", "K", "S"), "group"))
-        width = len(DESC_A)
-        heading = f"{'T':<10}  {'WHO':<{width}}  {'K':<5}  {'S':<4}  A"
-        row = f"{TEAM_A:<10}  {DESC_A:<{width}}  {'group':<5}  {'up':<4}  -"
-        mc.expect_list_row(f"{heading}\n\n{row}\n", TEAM_A, DESC_A, mc.board_table(moved))
-        with self.assertRaises(mc.Failed):
-            mc.expect_list_row(f"{heading}\n\n{row}\n", TEAM_A, DESC_A)
-        for broken in (
-            'KindTeam Kind = "team"\n',
-            'var headings = [columns]string{"A", "B", "C"}\nKindTeam Kind = "team"\n',
-            'var headings = [columns]string{"A", "B", "C", "D"}\n'
-            'var headings = [columns]string{"A", "B", "C", "D"}\nKindTeam Kind = "team"\n',
-            'var headings = [columns]string{"A", "B", "C", "D"}\n',
-        ):
-            with self.subTest(broken=broken), self.assertRaises(mc.Failed):
-                mc.board_table(broken)
-
-
-class BlockTest(TempDir):
-    def stderr(self) -> str:
-        return self.write(
-            "session.err",
-            "\n".join(
-                [
-                    "Quick Launch Available",
-                    "This session is on 2 teams:",
-                    f"  {TEAM_A}  seat 1 (worker)  {DESC_A}",
-                    f"  {TEAM_B}  seat 1 (coordinator)  {DESC_B}",
-                    "Container name: x",
-                ]
-            )
-            + "\n",
-        )
-
-    def test_the_block_names_both_teams_seats_and_descriptions(self) -> None:
-        status, _, err = run(
-            "expect-block", self.stderr(), "1", TEAM_A, DESC_A, "1", TEAM_B, DESC_B
-        )
-        self.assertEqual(status, 0, err)
-
-    def test_a_wrong_description_or_count_fails(self) -> None:
-        self.assertEqual(
-            run(
-                "expect-block", self.stderr(), "1", TEAM_A, DESC_B, "1", TEAM_B, DESC_B
-            )[0],
-            1,
-        )
-        self.assertEqual(run("expect-block", self.stderr(), "1", TEAM_A, DESC_A)[0], 1)
-
-    def test_arguments_come_in_threes(self) -> None:
-        self.assertEqual(run("expect-block", self.stderr(), "1", TEAM_A)[0], 64)
-
-    def test_the_head_and_seat_line_are_read_from_choose_go(self) -> None:
-        """The block's head, nouns and seat line are choose.go's named texts: a changed one is
-        followed, and a source that names none fails."""
-        choose = ('const (\n\tblockHead     = "On %d %s:"\n\tblockNounOne  = "team"\n\tblockNounMany = "teams"\n'
-                  '\tblockLine     = "- %s seat %s [%s] %s"\n)\n')
-        stderr = f"On 2 teams:\n- {TEAM_A} seat 1 [worker] {DESC_A}\n- {TEAM_B} seat 1 [coordinator] {DESC_B}\n"
-        seats = [("1", TEAM_A, DESC_A), ("1", TEAM_B, DESC_B)]
-        mc.expect_block(stderr, seats, choose)
-        with self.assertRaises(mc.Failed):
-            mc.expect_block(stderr.replace("On 2", "This session is on 2"), seats, choose)
-        with self.assertRaises(mc.Failed):
-            mc.expect_block(stderr, seats, choose.replace("blockLine", "line"))
-        mc.expect_block(pathlib.Path(self.stderr()).read_text(), seats)
-
-
 class StatusTest(TempDir):
     def status(self, *, b_trusted: bool = True, b_about: bool = True) -> str:
         lines = [
@@ -569,21 +438,6 @@ class SegmentTest(TempDir):
         status, out, _ = run("session-names")
         self.assertEqual((status, out.splitlines()), (0, mc.session_names()))
 
-    def test_the_membership_dirs_are_read_from_the_go_package(self) -> None:
-        """This checkout's, and a changed one followed; a missing or doubled one fails."""
-        dirs = mc.membership_dirs()
-        self.assertEqual(len(dirs), 3)
-        membership_go = (mc._checkout_root() / mc.MEMBERSHIP_GO).read_text(encoding="utf-8")
-        self.assertIn(f'ccyRoot = "{dirs[0]}"', membership_go)
-        status, out, _ = run("membership-dirs")
-        self.assertEqual((status, out.splitlines()), (0, dirs))
-        source = 'const (\n\tccyRoot = "a/b"\n\tccRoot  = "c/d"\n)\n'
-        self.assertEqual(mc.membership_dirs(source, 'const RelaunchFile = "r.json"\n'), ["a/b", "c/d", "r.json"])
-        for bad_dirs, bad_relaunch in ((source.replace("ccRoot", "other"), 'const RelaunchFile = "r"\n'),
-                                       (source, 'const Relaunch = "r"\n')):
-            with self.assertRaises(mc.Failed):
-                mc.membership_dirs(bad_dirs, bad_relaunch)
-
     def test_the_say_refusal_texts_are_the_products(self) -> None:
         """F7 and the choices read pingbus's own words: cli.py CHOICES_HEAD, inbox.py NO_RECORD_YET."""
         cli = mc._checkout_module("helpers.pingbus.cli")
@@ -608,8 +462,6 @@ class SegmentTest(TempDir):
         self.assertEqual(mc.product_value("src-go/x.go", "One", ["p", "9"], go), "a p b 9")
         self.assertEqual(mc.product_value("src-go/x.go", "two", source=go), "t")
         self.assertEqual(mc.product_value("src-go/x.go", "three", source=go), "c")
-        unguarded = mc.product_value("src-go/internal/teams/hot/cc.go", "ccUnguarded")
-        self.assertIn(f'ccUnguarded = "{unguarded}"', (mc._checkout_root() / "src-go/internal/teams/hot/cc.go").read_text())
         for rel, name, fills, source in (("src-go/x.go", "four", [], go), ("src-go/x.go", "One", ["p"], go),
                                          ("src-go/x.go", "One", [], 'const One = "a"\nconst One = "b"\n'),
                                          ("helpers/pingbus/membership.py", "NOPE", [], None),
@@ -650,8 +502,6 @@ class SegmentTest(TempDir):
             grep = subprocess.run(["grep", "-qxP", pattern], input=text, text=True, check=False)
             self.assertEqual(grep.returncode, matches, text)
         self.assertEqual(mc.product_pattern("src-go/x.go", "two", source=go), r"\Qx+y\E")
-        status, out, _ = run("product-pattern", "src-go/internal/teams/hot/texts.go", "stepLine", "a", "b")
-        self.assertEqual((status, out), (0, "a\\Q: \\Eb\n"))
         status, out, _ = run("product-pattern", "helpers/pingbus/statusline.py", "SESSIONS_DIR_TEMPLATE", "uid=[0-9]+")
         self.assertEqual(status, 0)
         self.assertTrue(out.endswith(r"\E[0-9]+" + "\n"), out)
@@ -863,13 +713,6 @@ class ReviewFixesTest(TempDir):
         with mock.patch.object(declare, "_ss", failing):
             status, out, _ = run("bus-ports", "1", str(self.dir / "absent.yml"))
         self.assertEqual((status, out), (1, ""))
-
-    def test_f8_a_role_with_a_digit_or_hyphen_still_matches(self) -> None:
-        err = self.write(
-            "e",
-            f"This session is on 1 team:\n  {TEAM_A}  seat 1 (lead-2 worker)  {DESC_A}\n",
-        )
-        self.assertEqual(run("expect-block", err, "1", TEAM_A, DESC_A)[0], 0)
 
     def test_f7_say_waiting_on_an_unverified_record_is_not_yet(self) -> None:
         unverified = self.write(

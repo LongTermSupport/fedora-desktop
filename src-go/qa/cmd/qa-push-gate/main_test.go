@@ -56,9 +56,17 @@ func git(t *testing.T, dir string, args ...string) string {
 
 // noRuns is GitHub through gh with no run of any commit; it records what gh was asked. git
 // knows no commit, so the gate cannot read the range and asks CI.
-type noRuns struct{ asked []string }
+type noRuns struct {
+	asked []string
+	// firstParent is the first parent every pushed commit is answered to have: a merge on the
+	// line's old tip, which the gate requires of a protected line's move.
+	firstParent string
+}
 
 func (n *noRuns) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
+	if len(c.Argv) == 6 && c.Argv[0] == "git" && c.Argv[1] == "rev-list" && c.Argv[2] == "--parents" {
+		return proc.Result{Stdout: c.Argv[5] + " " + n.firstParent + " " + n.firstParent + "\n"}, nil
+	}
 	if len(c.Argv) > 1 && c.Argv[0] == "git" && (c.Argv[1] == "for-each-ref" || c.Argv[1] == "rev-list") {
 		return proc.Result{}, nil // no line tip known, and no commit without a signature
 	}
@@ -82,7 +90,11 @@ func TestACommitAlreadyOnACIBranchIsStillJudgedForF44(t *testing.T) {
 	git(t, repo, "commit", "-q", "--allow-empty", "-m", "published")
 	git(t, repo, "push", "-q", "origin", "F44")
 	published := git(t, repo, "rev-parse", "HEAD")
+	git(t, repo, "switch", "-q", "-c", "side")
 	git(t, repo, "commit", "-q", "--allow-empty", "-m", "work")
+	git(t, repo, "switch", "-q", "F44")
+	// F44 takes work only as a merge commit on its tip (rule protected-move-not-merge-commit).
+	git(t, repo, "merge", "-q", "--no-ff", "-m", "merge work", "side")
 	work := git(t, repo, "rev-parse", "HEAD")
 	git(t, repo, "config", "core.hooksPath", filepath.Join(scripts, "git-hooks"))
 	git(t, repo, "push", "-q", "origin", published+":refs/heads/ci/topic")
@@ -92,7 +104,7 @@ func TestACommitAlreadyOnACIBranchIsStillJudgedForF44(t *testing.T) {
 	if want := work + " refs/heads/F44 " + published + "\n"; !strings.HasSuffix(line, want) {
 		t.Fatalf("the F44 push reached the gate as %q, want a line ending %q", line, want)
 	}
-	gh := &noRuns{}
+	gh := &noRuns{firstParent: published}
 	var out, errOut bytes.Buffer
 	code := pushgate.Main(context.Background(), []string{"origin", "git@github.com:o/r.git"}, pushgate.Env{
 		Stdin: strings.NewReader(line), Stdout: &out, Stderr: &errOut, Runner: gh, Cwd: "../../../..",

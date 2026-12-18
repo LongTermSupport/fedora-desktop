@@ -107,6 +107,44 @@ _provision_fail() {
     exit 1
 }
 
+# BEGIN linked-worktree-guard
+# No daemon is provisioned or installed inside a LINKED git worktree (one made
+# by `git worktree add`): its hooks come from the main checkout's install
+# (GitHub issue #597). This block is carried byte-identical in provision.sh,
+# install.sh, scripts/upgrade.sh, the skill's install.sh and init.sh, because
+# each is fetched or deployed standalone and cannot source another;
+# tests/integration/test_linked_worktree_refusal.py pins that.
+
+# _hooks_daemon_linked_worktree_main <dir> - succeeds, printing the main
+# checkout, when <dir> is inside a linked worktree: its git directory differs
+# from the common directory every worktree shares. A plain checkout, the main
+# worktree, a directory outside a repository and a host without git return 1.
+_hooks_daemon_linked_worktree_main() {
+    local _dirs _git_dir _common_dir
+    command -v git > /dev/null || return 1
+    _dirs="$(git -C "$1" rev-parse --path-format=absolute --git-dir --git-common-dir 2>&1)" || return 1
+    { IFS= read -r _git_dir && IFS= read -r _common_dir; } <<< "$_dirs" || return 1
+    [ "${_git_dir:0:1}" = "/" ] || return 1
+    [ "${_common_dir:0:1}" = "/" ] || return 1
+    [ "$_git_dir" != "$_common_dir" ] || return 1
+    dirname "$_common_dir"
+}
+
+# _hooks_daemon_refuse_linked_worktree <what> <dir> - exits 1, naming the main
+# checkout, when <dir> is inside a linked worktree; returns 0 otherwise.
+_hooks_daemon_refuse_linked_worktree() {
+    local _main
+    _main="$(_hooks_daemon_linked_worktree_main "$2")" || return 0
+    printf '%s\n' \
+        "REFUSED: $1 does not run in a linked git worktree." \
+        "  $2 is a worktree of the main checkout $_main." \
+        "  A daemon is never provisioned or installed inside a worktree. This session" \
+        "  should use the main checkout's install (run Claude Code from $_main)," \
+        "  or work here without the daemon. Nothing was changed." >&2
+    exit 1
+}
+# END linked-worktree-guard
+
 # The caller confirms it has read the target release's pre-deploy gate listing
 # with --skip-reading-confirmation=<digest>, the digest the stop printed. A bare
 # flag is passed on as an empty acknowledgement, which matches no listing.
@@ -153,6 +191,8 @@ fi
 
 command -v git > /dev/null ||
     _provision_fail "git is not installed." "Install git, then run this again."
+
+_hooks_daemon_refuse_linked_worktree "provision.sh" "$_PROVISION_PROJECT_ROOT"
 
 # init.sh supplies the ONE version resolver and the clone-state probes. Sourcing
 # it creates the empty .claude/hooks-daemon/untracked/ skeleton, which is

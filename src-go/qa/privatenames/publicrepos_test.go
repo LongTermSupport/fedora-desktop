@@ -46,12 +46,12 @@ func TestOwnerOfARemoteURL(t *testing.T) {
 // term, and neither is its handle (project.seat), while the other members stay private.
 func TestDeriveDropsAMemberNamedAfterAPublicRepository(t *testing.T) {
 	got := termTexts(Derive(Inputs{Status: status, PublicRepos: []string{"Zebra-Billing", "other"}}))
-	for _, unwanted := range []string{"zebra-billing", "zebra-billing.2", "zebra-billing.2+local.host"} {
+	for _, unwanted := range []string{"zebra-billing", "zebra-billing.2"} {
 		if strings.Contains(got, "|"+unwanted+"|") {
 			t.Errorf("%q names a public repository and must not be a term: %s", unwanted, got)
 		}
 	}
-	for _, want := range []string{"acme-ops", "shop-front", "pump.1"} {
+	for _, want := range []string{"acme-ops", "shop-front", "pump.1", "zebra-billing.2+local.host"} {
 		if !strings.Contains(got, "|"+want+"|") {
 			t.Errorf("%q must stay a term: %s", want, got)
 		}

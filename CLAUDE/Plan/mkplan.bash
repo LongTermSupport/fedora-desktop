@@ -186,8 +186,13 @@ release_lock() {
     # the lock there would let a second runner in while the first still works.
     # BASHPID is the current process (bash 4+); $$ is the fallback where it is
     # unset, which keeps the old behaviour on bash 3.2.
-    if [[ -n "$lock_held" && "${BASHPID:-$$}" == "$lock_owner_pid" && -f "$lock_held" ]]; then
-        rm -f -- "$lock_held"
+    if [[ -n "$lock_held" && "${BASHPID:-$$}" == "$lock_owner_pid" ]]; then
+        # Remove only a lock still holding OUR pid, and forget it either way:
+        # after an early release a later runner may own a lock at this path.
+        if [[ -f "$lock_held" && "$(<"$lock_held")" == "$lock_owner_pid" ]]; then
+            rm -f -- "$lock_held"
+        fi
+        lock_held=""
     fi
 }
 
@@ -434,6 +439,80 @@ resolve_plan_dir() {
     plan_dir="$(cd -P "$(dirname "$source_path")" && pwd)"
 }
 
+# --- hybrid storage (Plan 00649) --------------------------------------------
+# With plan_workflow.storage: hybrid, NEW plans live on the orphan `plans`
+# branch, checked out in one shared worktree, and show up in the plan dir as
+# links. The daemon CLI owns that config, so ask it. With no CLI, or with
+# storage: tree (the default), nothing below changes what this script does.
+# MKPLAN_HOOKS_DAEMON names the CLI explicitly (tests, unusual layouts).
+meta_dir=""
+meta_cli=""
+
+find_daemon_cli() {
+    local root="$1" candidate
+    if [[ -n "${MKPLAN_HOOKS_DAEMON:-}" ]]; then
+        meta_cli="$MKPLAN_HOOKS_DAEMON"
+        return 0
+    fi
+    for candidate in "$root/bin/hooks-daemon" "$root/.claude/hooks-daemon/bin/hooks-daemon"; do
+        if [[ -x "$candidate" ]]; then
+            meta_cli="$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Run `hooks-daemon plans <args>` for this repository ($repo_root is set by the caller).
+plans_cli() {
+    "$meta_cli" plans "$@" --project-root "$repo_root"
+}
+
+# Sets the global meta_dir: the plans worktree (a resolved path) in hybrid mode,
+# empty otherwise. A CLI failure is fatal: guessing "tree" would put a plan in
+# the wrong store.
+resolve_meta_dir() {
+    local storage
+    meta_dir=""
+    find_daemon_cli "$1" || return 0
+    # The cheap text check comes first: a tree-mode project (the default) never
+    # starts the Python CLI on a mkplan run. Only a config that asks for the
+    # plans branch needs the CLI, and then a CLI failure is fatal: guessing
+    # "tree" there would put the plan in the wrong store.
+    local config_file="$1/.claude/hooks-daemon.yaml" config_text=""
+    if [[ -f "$config_file" ]]; then
+        config_text="$(<"$config_file")"
+    fi
+    if ! [[ "$config_text" =~ (^|$'\n')[[:space:]]*storage:[[:space:]]*(hybrid|meta_branch) ]]; then
+        return 0
+    fi
+    storage="$(plans_cli query storage)" ||
+        die "plan_workflow.storage asks for the plans branch but $meta_cli failed; fix it (for a missing venv: $meta_cli repair)"
+    case "$storage" in
+        tree) return 0 ;;
+        hybrid) ;;
+        *) die "plan_workflow.storage '$storage' is not supported by mkplan.bash (use tree or hybrid)" ;;
+    esac
+    meta_dir="$(plans_cli query worktree)" || die "could not read the plans worktree from $meta_cli"
+}
+
+# Best effort: bring origin's plans branch up to date so its plan numbers count.
+fetch_meta_branch() {
+    local remote branch fetch_err
+    remote="$(default_remote "$repo_root")" || return 0
+    branch="$(plans_cli query branch)" || die "could not read the plans branch name"
+    local -a limiter=()
+    if command -v timeout >/dev/null; then
+        limiter=(timeout "$REMOTE_FETCH_TIMEOUT_SECONDS")
+    fi
+    if ! fetch_err="$(GIT_TERMINAL_PROMPT=0 ${limiter[@]+"${limiter[@]}"} \
+        git -C "$repo_root" fetch --quiet --no-tags "$remote" \
+        "refs/heads/$branch:refs/remotes/$remote/$branch" 2>&1)"; then
+        printf 'mkplan: could not fetch %s/%s (%s); using local plans-branch numbers only\n' \
+            "$remote" "$branch" "$fetch_err" >&2
+    fi
+}
+
 # True (0) iff $1 is one of the legal journal categories.
 _journal_category_is_valid() {
     local candidate="$1" known
@@ -539,6 +618,21 @@ _write_journal_entry() {
     printf '%s\n' "$entry_file"
 }
 
+# Append a plan folder to the caller's `matches` array when its numeric prefix
+# equals NUMBER by VALUE (so a legacy 3-digit folder 022-old matches 22, 022 and
+# 00022) and, when SLUG is given, the rest of its name equals SLUG exactly.
+#   $1 folder path   $2 number   $3 slug (may be empty)
+_journal_note_plan_match() {
+    local folder="$1" number="$2" slug="$3" name
+    name="${folder##*/}"
+    [[ "$name" =~ ^([0-9]+)-(.*)$ ]] || return 0
+    (( 10#${BASH_REMATCH[1]} == 10#$number )) || return 0
+    if [[ -n "$slug" && "${BASH_REMATCH[2]}" != "$slug" ]]; then
+        return 0
+    fi
+    matches+=( "$folder/" )
+}
+
 # Append one journal entry to an existing plan's JOURNAL/, per Plan 00427
 # D1-D6a. Every validation happens BEFORE any filesystem mutation, so a
 # rejected call writes nothing (D5). Deliberately does NOT call acquire_lock
@@ -630,26 +724,30 @@ run_journal_mode() {
         nullglob_was_set=1
     fi
     shopt -s nullglob
-    if [[ -n "$plan_slug" ]]; then
-        # A full folder name must match the folder exactly, not by prefix.
-        # The first candidate has no wildcard, so nullglob keeps it when absent.
-        local candidate
-        for candidate in "$plan_dir/$padded_number-$plan_slug"/ "$plan_dir"/*/"$padded_number-$plan_slug"/; do
-            [[ -d "$candidate" ]] && matches+=( "$candidate" )
-        done
-    else
-        matches=( "$plan_dir/$padded_number-"*/ "$plan_dir"/*/"$padded_number-"*/ )
-    fi
+    local top sub
+    for top in "$plan_dir"/*/; do
+        # A numbered top-level folder is a plan; any other is a container
+        # (Completed, archive) whose children are plans.
+        if [[ "${top%/}" =~ /[0-9]+-[^/]*$ ]]; then
+            _journal_note_plan_match "${top%/}" "$plan_number" "$plan_slug"
+        else
+            for sub in "$top"*/; do
+                _journal_note_plan_match "${sub%/}" "$plan_number" "$plan_slug"
+            done
+        fi
+    done
     if (( ! nullglob_was_set )); then
         shopt -u nullglob
     fi
     if [[ ${#matches[@]} -eq 0 ]]; then
-        die "no plan folder found for '$plan_arg' (number $padded_number${plan_slug:+, name $plan_slug}) under $plan_dir"
+        die "no plan folder found for '$plan_arg' (number $plan_number${plan_slug:+, name $plan_slug}) under $plan_dir -- accepted: the number in any zero-padding (22, 022, 00022) or the full folder name (022-old, 00022-my-plan)"
     fi
     if [[ ${#matches[@]} -gt 1 ]]; then
-        die "multiple plan folders match number $padded_number: ${matches[*]}"
+        die "multiple plan folders match number $plan_number: ${matches[*]} -- name one by its full folder name"
     fi
     local plan_folder="${matches[0]%/}"
+    local folder_number="${plan_folder##*/}"
+    folder_number="${folder_number%%-*}"
 
     local journal_template_file="$plan_dir/$JOURNAL_TEMPLATE_BASENAME"
     if [[ ! -f "$journal_template_file" ]]; then
@@ -674,7 +772,7 @@ run_journal_mode() {
     # dangling reference writes nothing (D5).
     if [[ -n "$corrected_time" ]]; then
         local corrected_yy="${corrected_day:-$journal_day}"
-        if ! _journal_day_has_entry_at "$journal_dir" "$padded_number" "$corrected_yy" "$corrected_time"; then
+        if ! _journal_day_has_entry_at "$journal_dir" "$folder_number" "$corrected_yy" "$corrected_time"; then
             die "--ref $ref names no entry: there is no '## $corrected_time' entry for $corrected_yy in ${journal_dir#"$repo_root"/}"
         fi
     fi
@@ -695,6 +793,14 @@ run_journal_mode() {
         || die "could not write a journal entry under $journal_dir"
 
     printf 'mkplan: wrote a %s entry to %s\n' "$category" "${journal_file#"$repo_root"/}" >&2
+
+    # A plan on the plans branch is reached through a link in the plan dir (a
+    # tree plan is a real folder): commit the entry there (Plan 00649).
+    resolve_meta_dir "$repo_root"
+    if [[ -n "$meta_dir" && -L "$plan_folder" ]]; then
+        plans_cli commit -m "Plan $padded_number journal: $category" "$journal_file" >&2 \
+            || die "could not commit the journal entry on the plans branch"
+    fi
     printf '%s\n' "$journal_file"
 }
 
@@ -958,6 +1064,16 @@ fi
 
 plan_rel="${plan_dir#"$repo_root"/}"
 
+# Hybrid storage (Plan 00649): the plans worktree must exist before a number is
+# taken, and its plan numbers (local and origin's) count towards the next one.
+meta_highest=0
+resolve_meta_dir "$repo_root"
+if [[ -n "$meta_dir" ]]; then
+    plans_cli mount --quiet >&2 || die "plans mount failed"
+    fetch_meta_branch
+    meta_highest="$(plans_cli query highest)" || die "could not read the plans branch's highest plan number"
+fi
+
 # --- take the lock, then resolve + sanity-check the next number ------------
 
 # Everything from here to the counter write is the critical section: a single
@@ -1008,6 +1124,12 @@ if (( remote_highest_value > counter )); then
     counter="$remote_highest_value"
 fi
 
+if (( meta_highest > counter )); then
+    printf 'mkplan: highest plan on the plans branch (%s) is ahead of the counter (%s); advancing it\n' \
+        "$meta_highest" "$counter" >&2
+    counter="$meta_highest"
+fi
+
 next=$((counter + 1))
 printf -v padded '%0*d' "$NUMBER_WIDTH" "$next"
 
@@ -1016,8 +1138,14 @@ printf -v padded '%0*d' "$NUMBER_WIDTH" "$next"
 # scan with a different rule would refuse numbers the daemon considers free.
 
 target="$plan_dir/$padded-$name"
-if [[ -e "$target" ]]; then
-    die "target folder already exists: $target"
+# In hybrid mode the folder is created on the plans branch and reached through
+# a link at $target, which is also the path reported to the caller.
+link_target="$target"
+if [[ -n "$meta_dir" ]]; then
+    target="$meta_dir/$padded-$name"
+fi
+if [[ -e "$target" || -e "$link_target" || -L "$link_target" ]]; then
+    die "target folder already exists: $link_target"
 fi
 
 # --- create the folder + scaffold PLAN.md ----------------------------------
@@ -1147,9 +1275,25 @@ write_counter "$repo_root" "$new_counter"
 
 # Lock is released by the EXIT trap (release_lock).
 
+# --- hybrid storage: link, commit and publish the new plan (Plan 00649) -----
+
+# The number is taken, so release the numbering lock before the plans verbs
+# take their own: the two locks are never nested.
+if [[ -n "$meta_dir" ]]; then
+    release_lock
+    plans_cli mount --quiet >&2 || die "plans mount failed after creating $target"
+    plans_cli commit -m "Plan $padded: create $name" "$target" >&2 \
+        || die "could not commit the new plan on the plans branch: $target"
+    # A rejected or offline push never loses the plan: it is committed locally,
+    # and the next `plans push` publishes it.
+    if ! plans_cli push >&2; then
+        printf 'mkplan: warning: the new plan is committed on the plans branch but not pushed; run: hooks-daemon plans push\n' >&2
+    fi
+fi
+
 # --- report ----------------------------------------------------------------
 
-rel_target="${target#"$repo_root"/}"
+rel_target="${link_target#"$repo_root"/}"
 # Stated for the dedupe dispatch below. The scout is asked to report how many
 # live plans it checked, and until now the only thing that number could be
 # reconciled against was the scout's own enumeration -- which is no check at
@@ -1175,5 +1319,9 @@ Next steps (not done automatically):
   - Fill in PLAN.md (overview, goals, tasks).
   - Add a row to $plan_rel/README.md under "Active Plans" (if the project keeps one).
 DONE
+if [[ -n "$meta_dir" ]]; then
+    printf '  - This plan lives on the plans branch: its index row goes in %s/README.md,\n' "$meta_dir" >&2
+    printf '    committed with hooks-daemon plans commit (not in %s/README.md).\n' "$plan_rel" >&2
+fi
 
-printf '%s\n' "$target"
+printf '%s\n' "$link_target"

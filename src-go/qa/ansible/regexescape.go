@@ -221,7 +221,7 @@ func scanRegexEscapes(fsys fs.FS, dirs []string, f *Findings) error {
 				return fmt.Errorf("a file could not be read: %w", err)
 			}
 			for _, v := range regexEscapes(rel, data) {
-				f.Out = append(f.Out, "  ERROR (regex-class-escape): "+v, regexEscapeAdvice)
+				f.Out = append(f.Out, errorLine(ruleRegexEscape, v), regexEscapeAdvice)
 				f.RegexEscape = append(f.RegexEscape, v)
 			}
 		}

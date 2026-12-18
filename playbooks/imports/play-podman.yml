@@ -80,21 +80,37 @@
     # stop container: container is stopped") on a container that stopped
     # between its own listing and its stop. When something is running the
     # migrate is skipped; it is a post-upgrade repair, never needed on a box
-    # that is serving. A `podman ps` that itself fails (broken storage) does
-    # not block the migrate, because the migrate is the repair for that.
+    # that is serving. A `podman ps` that itself fails says nothing about
+    # what is running, so it stops the play (issue #640): the migrate would
+    # stop every container it could not see. To run the migrate as the repair
+    # for broken storage anyway, pass -e podman_migrate_unknown_state=true.
     # See https://docs.podman.io/en/latest/markdown/podman-system-migrate.1.html
     - name: Check for running rootless containers (migrate would stop them)
       ansible.builtin.command: podman ps --quiet
       register: podman_running_containers
       changed_when: false
-      failed_when: false  # FAIL-FAST-OK: probe-then-fail — rc/stdout consumed by the next task's when:
+      failed_when: false  # FAIL-FAST-OK: probe-then-fail — rc checked by the next task, stdout by the migrate's when:
+
+    - name: Fail When podman ps Could Not Say What Is Running
+      ansible.builtin.fail:
+        msg: >-
+          `podman ps --quiet` failed (rc {{ podman_running_containers.rc }}):
+          {{ podman_running_containers.stderr | default('') }}.
+          The play cannot tell whether containers are running, and
+          `podman system migrate` would stop every one of them. Fix podman
+          first, or re-run with -e podman_migrate_unknown_state=true to run
+          the migrate as the repair for broken storage.
+      when:
+        - podman_running_containers.rc != 0
+        - not (podman_migrate_unknown_state | default(false) | bool)
 
     - name: Migrate Podman User Namespace State (post-upgrade fix)
       ansible.builtin.command: podman system migrate
       changed_when: false
       when: >-
-        podman_running_containers.rc != 0
-        or (podman_running_containers.stdout_lines | length) == 0
+        (podman_running_containers.rc == 0
+         and (podman_running_containers.stdout_lines | length) == 0)
+        or (podman_migrate_unknown_state | default(false) | bool)
 
     - name: Note when the migrate was skipped because containers are running
       ansible.builtin.debug:

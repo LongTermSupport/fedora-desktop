@@ -58,8 +58,9 @@ container of the checkout. While another QA run holds it this one waits, naming 
 stderr once and then every minute. --plan, and a run with nothing changed, take no lock.
 
   (no flags)      files changed vs HEAD, plus untracked (not ignored)
-  --base REF      files changed vs REF (e.g. origin/F44), so a burst of local commits is
-                  covered, plus untracked
+  --base REF      files changed since HEAD split from REF (e.g. origin/F44), so a burst of
+                  local commits is covered, plus untracked; a REF that moved on since then
+                  is diffed from that split point, so its own new changes are not judged
   --plan          print the chosen checks, run nothing
   --files FILE... use exactly these repo-relative files (no git diff); flags may follow
   --root DIR      the repository root (QA_CHANGED_ROOT does the same)
@@ -94,7 +95,7 @@ on purpose keeps the quiet "nothing to check".
 
 Exit codes: 0 pass (or nothing changed), 1 a check failed, 2 bad usage, a missing tool, or a
 check that could not run (or a default diff that is empty with HEAD ahead of its line).
-stdout is the report; failure detail goes to stderr.
+stdout is the report, a failed check's detail directly under its line; errors go to stderr.
 `
 
 // options is the parsed command line.
@@ -113,6 +114,9 @@ type options struct {
 	// baseGiven is whether --base was on the command line: a base named on purpose makes an
 	// empty diff a real answer, the default HEAD does not.
 	baseGiven bool
+	// baseName is the ref --base named, kept for the report once base is the commit HEAD split
+	// from it; empty while base is the ref itself.
+	baseName string
 }
 
 // subset is whether the run plans only part of what the changed files need.

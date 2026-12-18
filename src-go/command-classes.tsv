@@ -49,6 +49,9 @@ image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, 
 #
 # ccy on the host
 ~/.local/bin/_ccy-network-policy	MACHINE	ccy	-	-
+~/.local/bin/_ccy-session-screen-watch	MACHINE	ccy	-	-
+~/.local/bin/_ccy-session-token-failover	MACHINE	ccy	-	-
+~/.local/bin/_ccy-ssh-alias	MACHINE	ccy	-	-
 ~/.local/bin/_ccy-token-usable	MACHINE	ccy	-	-
 ~/.local/bin/ccc	HUMAN	ccc	-	-
 ~/.local/bin/ccy-sessions	BOTH	ccy	-	-
@@ -64,6 +67,7 @@ image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, 
 /usr/local/bin/_git-prompt-fetch	MACHINE	git	-	-
 /usr/local/bin/github-ssh-443	HUMAN	git	-	-
 ~/.local/bin/_bash-history-rank	MACHINE	bash	-	-
+/usr/local/bin/_bash-history-pick	MACHINE	bash	-	-
 ~/.local/bin/_git-account-helper	MACHINE	git	-	-
 #
 # Forwarding shims (the plan's Q4): an old name whose callers a play run cannot refresh (open
@@ -128,6 +132,7 @@ image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, 
 /usr/local/bin/_fd-ssh-suspend-guard	MACHINE	fd	-	-
 /usr/local/sbin/fedora-desktop-self-update	BOTH	-	-	-
 ~/.local/bin/_fd-clean-paste	MACHINE	fd	-	-
+~/.local/bin/_fd-disk-alert	MACHINE	fd	-	-
 ~/.local/bin/container-images	BOTH	-	-	-
 ~/.local/bin/container-watch	BOTH	-	-	-
 ~/.local/bin/fedora-desktop-health	BOTH	-	-	-

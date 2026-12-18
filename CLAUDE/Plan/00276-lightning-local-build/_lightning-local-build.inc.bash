@@ -24,6 +24,8 @@ readonly llbLtsBranch="lts-local"
 readonly llbUpstreamBranch="upstream-local"
 llbVariant="lts"
 llbBranch="${llbLtsBranch}"
+# 1 (--replace-build) lets a build empty a finished build no install has taken (issue #665).
+llbReplaceBuild=0
 readonly llbRemote="lightning-local"
 readonly llbBuilderId="org.flatpak.Builder"
 readonly llbFlathubName="flathub"
@@ -52,6 +54,17 @@ readonly llbSrcGit="${llbWorkDir}/lightning-lts.git"
 readonly llbSourceUrl="file://${llbSrcGit}"
 readonly llbStateDir="${llbWorkDir}/flatpak-builder-state"
 readonly llbBuildDir="${llbWorkDir}/build-dir"
+# What the build directory holds when a build finished there: "<flatpak branch> <commit>". Both
+# variants build into the one directory, so the branch is part of it. Written when a build
+# succeeds, removed before any build starts and checked beside the directory itself (issue #663):
+# a later run, an install after a build-only run included, then exports that build and builds
+# nothing.
+readonly llbBuiltRecord="${llbWorkDir}/built-commit"
+# flock(1) on this file keeps a second run out of the build legs (llb_lock_run). It is the user's,
+# not the checkout's: the build's drop-in (llbBuildDropIn) is in XDG_RUNTIME_DIR, which every
+# checkout of this user shares.
+readonly llbRunLock="${XDG_RUNTIME_DIR:-}/lightning-local-build.lock"
+llbRunLockFd=""
 readonly llbRepoDir="${llbWorkDir}/repo"
 # The installed builds kept in llbRepoDir, oldest first: date, lightning commit, repository
 # commit, tag. Rewritten after each prune to the ones still in the repository.
@@ -102,6 +115,22 @@ readonly llbBuildDropInName="zz-lightning-local-build-memory.conf"
 readonly llbBuildDropInDir="${XDG_RUNTIME_DIR:-}/systemd/user/app-flatpak-${llbAppId}-.scope.d"
 readonly llbBuildDropIn="${llbBuildDropInDir}/${llbBuildDropInName}"
 readonly llbBuildMemoryFile="${llbWorkDir}/build-memory-max"
+# The build's free disk. flatpak build-export and flatpak install write through ostree, which
+# refuses to leave its filesystem under min-free-space-percent (ostree's default 3%, which these
+# repositories keep; the check assumes it), so a build that fits but leaves less fails at the
+# export, after the whole build. The run stops first unless the work dir's filesystem holds that
+# floor plus the space the build needs (host_vars; a build's peak, its module trees, is gone by
+# the time it ends, so it is declared, not measured), plus the installed app when the user
+# installation shares that filesystem; on a filesystem of its own, the installation needs the
+# floor plus the app.
+readonly llbBuildDiskVar="agent_bus_lightning_build_disk_free"
+readonly llbBuildDiskDefault="40G"
+readonly llbBuildDiskFile="${llbWorkDir}/build-disk-free"
+readonly llbMinFreePercent=3
+readonly llbAppDisk="4G"
+readonly llbUserFlatpakDir="${XDG_DATA_HOME:-${HOME}/.local/share}/flatpak"
+# Each build writes a log of its full output; the newest llbKeepBuildLogs are kept.
+readonly llbKeepBuildLogs=5
 # systemd's SD_MESSAGE_UNIT_OUT_OF_MEMORY: a unit's processes were killed by the kernel OOM killer.
 readonly llbOomMessageId="fe6faa94e7774663a0da52717891d8ef"
 
@@ -118,6 +147,10 @@ llbBuildLog=""
 llbBackupDir=""
 llbBuildMemoryMax=""
 llbInstalledIsBuilt=0
+llbInstalledFrom=0
+llbWaitingState=""
+llbWaitingBranch=""
+llbWaitingSha=""
 llbReopenRan=0
 llbInstallState=""
 
@@ -189,7 +222,7 @@ llb_check_tools() {
         llb_fail "[FAIL] run this as your own user, not root: everything goes into the user installation"
         return 1
     fi
-    for tool in flatpak git python3 awk grep find cp cmp tee uname systemctl journalctl ansible; do
+    for tool in flatpak git python3 awk grep find cp cmp tee uname systemctl journalctl ansible flock; do
         if ! command -v "${tool}" >/dev/null; then
             llb_fail "[FAIL] ${tool} is not on PATH"
             missing=1
@@ -331,12 +364,81 @@ llb_fetch_source() {
 }
 
 # Nothing is merged here: the ref must already hold upstream main, and the #111 fix.
-llb_verify_commit() {
-    local subject
-    if [[ "${llbVariant}" == "lts" ]] && ! git -C "${llbSrcGit}" merge-base --is-ancestor "${llbUpstreamSha}" "${llbSha}"; then
-        llb_fail "[FAIL] ${llbLtsSlug} ${llbRef} (${llbSha}) does not contain the latest upstream main ${llbUpstreamSha}." \
+# The upstream gate of the lts variant. lts must hold the floor its own docs/last-resync.txt
+# records (the lines upstream_sha=<40 hex> and upstream_date=<ISO 8601 with offset>, written in
+# the commit that moves lts), and that floor may
+# not be more than three days older than live upstream main; live main being ahead of the floor is
+# a warning, never a stop. A marker that is missing, unreadable or names no sha or no date stops
+# the run: the gate fails closed.
+llb_marker_value() {
+    local key="$1" line
+    while IFS= read -r line; do
+        if [[ "${line}" == "${key}="* ]]; then
+            printf '%s\n' "${line#"${key}="}"
+            return 0
+        fi
+    done <<<"$2"
+}
+
+llb_verify_floor() {
+    local marker="docs/last-resync.txt" text floor floorDate floorEpoch floorCommitEpoch floorAuthorEpoch mainEpoch behind
+    if ! text="$(git -C "${llbSrcGit}" show "${llbSha}:${marker}" 2>&1)"; then
+        llb_fail "[FAIL] ${llbLtsSlug} ${llbRef} (${llbSha}) has no readable ${marker}: ${text}" \
+            "       Nothing is built: the Lightning seat writes it (upstream sha and date) in the commit that moves lts."
+        return 1
+    fi
+    floor="$(llb_marker_value upstream_sha "${text}")"
+    floorDate="$(llb_marker_value upstream_date "${text}")"
+    if [[ ! "${floor}" =~ ^[0-9a-f]{40}$ ]]; then
+        llb_fail "[FAIL] ${marker} at ${llbSha} has no upstream_sha=<40 hex digits> line; nothing is built."
+        return 1
+    fi
+    if [[ ! "${floorDate}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$ ]] ||
+        ! floorEpoch="$(date -u -d "${floorDate}" +%s 2>/dev/null)"; then
+        llb_fail "[FAIL] ${marker} at ${llbSha} has no upstream_date=<ISO 8601 commit date with offset> line; nothing is built."
+        return 1
+    fi
+    if ! git -C "${llbSrcGit}" cat-file -e "${floor}^{commit}" 2>/dev/null; then
+        llb_fail "[FAIL] the floor ${floor} in ${marker} is not a commit of the ${llbLtsSlug} mirror; nothing is built."
+        return 1
+    fi
+    if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${floor}" "${llbSha}"; then
+        llb_fail "[FAIL] ${llbLtsSlug} ${llbRef} (${llbSha}) does not contain the floor ${floor} (${marker})." \
             "       Nothing is built: the Lightning seat merges upstream main into lts in ${llbLtsSlug}, then this runs again."
         return 1
+    fi
+    if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${floor}" "${llbUpstreamSha}"; then
+        llb_fail "[FAIL] the floor ${floor} in ${marker} is not a commit of upstream main ${llbUpstreamSha}; nothing is built."
+        return 1
+    fi
+    if ! floorCommitEpoch="$(git -C "${llbSrcGit}" log -1 --format=%ct "${floor}")" ||
+        ! floorAuthorEpoch="$(git -C "${llbSrcGit}" log -1 --format=%at "${floor}")" ||
+        ! mainEpoch="$(git -C "${llbSrcGit}" log -1 --format=%ct "${llbUpstreamSha}")"; then
+        llb_fail "[FAIL] git could not read the commit times of the floor ${floor} and upstream main in the ${llbLtsSlug} mirror; nothing is built."
+        return 1
+    fi
+    if [[ "${floorEpoch}" != "${floorCommitEpoch}" && "${floorEpoch}" != "${floorAuthorEpoch}" ]]; then
+        llb_fail "[FAIL] upstream_date ${floorDate} in ${marker} disagrees with the commit time of the floor ${floor}; nothing is built."
+        return 1
+    fi
+    if ((mainEpoch - floorCommitEpoch > 3 * 86400)); then
+        llb_fail "[FAIL] the floor ${floor} is more than 3 days older than live upstream main ${llbUpstreamSha}." \
+            "       Nothing is built: the Lightning seat merges upstream main into lts and moves the floor, then this runs again."
+        return 1
+    fi
+    if ! behind="$(git -C "${llbSrcGit}" rev-list --count "${llbUpstreamSha}" "^${llbSha}")"; then
+        llb_fail "[FAIL] git could not count the upstream main commits ${llbLtsSlug} lacks; nothing is built."
+        return 1
+    fi
+    if ((behind > 0)); then
+        llb_say "    [WARN] lts is ${behind} commits behind live upstream main (floor ${floor}); going on."
+    fi
+}
+
+llb_verify_commit() {
+    local subject
+    if [[ "${llbVariant}" == "lts" ]]; then
+        llb_verify_floor || return 1
     fi
     if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${llbFixSha}" "${llbSha}"; then
         llb_fail "[FAIL] ${llbSha} lacks the #111 fix ${llbFixSha}; it would freeze the same way"
@@ -405,17 +507,150 @@ llb_check_crates() {
 # test_build_memory_limit.py). The removal is registered before anything is placed, so every
 # way out of the run (a failed leg, a signal) takes the build's drop-in away.
 llb_build_legs() {
+    # The drop-in, the record and the build directory are one per work dir: a second run waits
+    # for none of them, it stops (issue #665). A failed leg ends the process, which frees the lock.
+    plan_deploy_leg "no other run is in the build legs (${llbRunLock})" llb_lock_run
+    # A run ended by SIGKILL or a power cut ran no cleanup; its drop-in goes first (issue #665).
+    plan_deploy_leg "no build memory limit left by an earlier run" llb_build_limit_clear_stale
     # A rerun after an install whose later legs failed (the tag, the prune) builds nothing: the
     # install legs find the build current and run only those legs.
     plan_deploy_leg "is ${llbSha:0:12} already installed" llb_read_installed
     if [[ "${llbInstalledIsBuilt}" == "1" ]]; then
         llb_say "    ${llbSha:0:12} is installed already: no build"
+        llb_unlock_run
         return 0
     fi
+    if llb_build_finished; then
+        llb_say "    ${llbSha:0:12} is already built (${llbBuildDir}, from an earlier run): no build"
+        llb_unlock_run
+        return 0
+    fi
+    plan_deploy_leg "no finished build waiting for its install is lost" llb_check_waiting_build
     plan_on_cleanup llb_build_limit_remove
     plan_deploy_leg "the build's memory limit (${llbBuildMemoryVar})" llb_read_build_memory_max
     plan_deploy_leg "that much memory is free" llb_check_free_memory
+    plan_deploy_leg "the build's free disk (${llbBuildDiskVar})" llb_read_build_disk_free
+    plan_deploy_leg "that much disk is free" llb_check_free_disk
     plan_deploy_leg "build ${llbSha:0:12} (long the first time)" llb_build
+    llb_unlock_run
+}
+
+# llb_lock_run: takes the work dir's run lock, without waiting. It is held only through the build
+# legs: the install legs reopen Lightning, which would inherit the descriptor and keep it.
+llb_lock_run() {
+    if [[ -z "${XDG_RUNTIME_DIR:-}" ]] || [[ ! -d "${XDG_RUNTIME_DIR}" ]]; then
+        llb_fail "[FAIL] XDG_RUNTIME_DIR names no directory: the run lock and the build's memory drop-in live there"
+        return 1
+    fi
+    exec {llbRunLockFd}>>"${llbRunLock}" || return 1
+    if ! flock --nonblock "${llbRunLockFd}"; then
+        llb_fail "[FAIL] another run holds ${llbRunLock}: it is building, or deciding whether to, from this or" \
+            "       another checkout. Wait for it to end; this run changed nothing."
+        return 1
+    fi
+}
+
+llb_unlock_run() {
+    exec {llbRunLockFd}>&-
+}
+
+# A K, M or G size (powers of 1024) in KiB, printed; the caller has checked its form.
+llb_size_kib() {
+    local number="${1%[KMG]}" factor
+    case "${1: -1}" in
+        K) factor=1 ;;
+        M) factor=1024 ;;
+        G) factor=$((1024 * 1024)) ;;
+        *) llb_fail "[FAIL] unexpected unit in the size ${1}"; return 1 ;;
+    esac
+    printf '%s\n' "$((10#${number} * factor))"
+}
+
+llb_read_build_disk_free() {
+    mkdir -p "${llbWorkDir}" || return 1
+    rm -f "${llbBuildDiskFile}" || return 1
+    plan_ansible_adhoc localhost -m ansible.builtin.copy \
+        -a "content='{{ ${llbBuildDiskVar} | default(\"${llbBuildDiskDefault}\") }}' dest=${llbBuildDiskFile} mode=0644" \
+        || return 1
+    llbBuildDiskFree="$(<"${llbBuildDiskFile}")" || return 1
+    if [[ ! "${llbBuildDiskFree}" =~ ^[1-9][0-9]*[KMG]$ ]]; then
+        llb_fail "[FAIL] ${llbBuildDiskVar} in host_vars is '${llbBuildDiskFree}': it must be a whole number and K, M or G" \
+            "       (${llbBuildDiskDefault} is the default; see localhost.yml.dist)"
+        return 1
+    fi
+    llb_say "    the build needs ${llbBuildDiskFree} free above ostree's ${llbMinFreePercent}% floor (${llbBuildDiskVar})"
+}
+
+# The nearest existing directory at or above $1, printed: df needs a path that exists, and the
+# user installation does not before its first install.
+llb_existing_parent() {
+    local path="$1"
+    while [[ ! -d "${path}" ]]; do
+        path="$(dirname "${path}")"
+    done
+    printf '%s\n' "${path}"
+}
+
+# "device total avail mount" for df -Pk on $1 (KiB, POSIX format). The device says which
+# filesystem it is: btrfs subvolumes (Fedora's / and /home) share one device and its free space
+# under different mount points. The mount point is last, so read keeps one with a space in it.
+llb_df_row() {
+    local out device="" total="" avail="" mount=""
+    out="$(df -Pk "$1")" || {
+        llb_fail "[FAIL] df could not read the filesystem of ${1}, so the free disk cannot be checked before the build"
+        return 1
+    }
+    # The header line, then: filesystem, size, used, available, capacity, mount point.
+    { read -r _ && read -r device total _ avail _ mount; } <<<"${out}"
+    if [[ -z "${device}" || ! "${total}" =~ ^[0-9]+$ || ! "${avail}" =~ ^[0-9]+$ || -z "${mount}" ]]; then
+        llb_fail "[FAIL] df printed no size for the filesystem of ${1}, so the free disk cannot be checked"
+        return 1
+    fi
+    printf '%s %s %s %s\n' "${device}" "${total}" "${avail}" "${mount}"
+}
+
+# The work dir's filesystem needs the floor plus the build's need; the user installation's, the
+# floor plus the app. One filesystem holding both needs both.
+llb_check_free_disk() {
+    local buildKib appKib workRow flatpakRow device mount total avail needKib floorKib what
+    buildKib="$(llb_size_kib "${llbBuildDiskFree}")" || return 1
+    appKib="$(llb_size_kib "${llbAppDisk}")" || return 1
+    workRow="$(llb_df_row "$(llb_existing_parent "${llbWorkDir}")")" || return 1
+    flatpakRow="$(llb_df_row "$(llb_existing_parent "${llbUserFlatpakDir}")")" || return 1
+    if [[ "${workRow%% *}" == "${flatpakRow%% *}" ]]; then
+        set -- "${workRow}" "$((buildKib + appKib))" "${llbBuildDiskFree} (${buildKib} kB) for the build and ${llbAppDisk} (${appKib} kB) for the installed app"
+    else
+        set -- "${workRow}" "${buildKib}" "${llbBuildDiskFree} (${buildKib} kB) for the build" \
+            "${flatpakRow}" "${appKib}" "${llbAppDisk} (${appKib} kB) for the installed app"
+    fi
+    while (($# > 0)); do
+        read -r device total avail mount <<<"$1"
+        needKib="$2"
+        what="$3"
+        shift 3
+        floorKib=$(((total * llbMinFreePercent + 99) / 100))
+        if ((avail < floorKib + needKib)); then
+            llb_fail "[FAIL] not enough free disk for the build on the filesystem mounted on ${mount}: ${avail} kB free," \
+                "       below the ${llbMinFreePercent}% floor (${floorKib} kB), ostree's min-free-space-percent, plus ${what}." \
+                "       flatpak would refuse the export or the install after the whole build. Free space there and run" \
+                "       again, or lower ${llbBuildDiskVar} in host_vars (environment/localhost/host_vars/localhost.yml)."
+            return 1
+        fi
+        llb_say "    ${mount}: ${avail} kB free covers the ${llbMinFreePercent}% floor (${floorKib} kB) and ${what}"
+    done
+}
+
+# Each run's build log is kept for reading after it; only the newest llbKeepBuildLogs stay.
+# The names carry their date and time, so their sorted order is their age.
+llb_prune_build_logs() {
+    local logs=()
+    shopt -s nullglob
+    logs=("${llbWorkDir}"/build-*.log)
+    shopt -u nullglob
+    while ((${#logs[@]} > llbKeepBuildLogs)); do
+        rm -f -- "${logs[0]}" || return 1
+        logs=("${logs[@]:1}")
+    done
 }
 
 # The build's limit must be free now, plus a margin for the desktop, or the build would push the
@@ -529,6 +764,8 @@ llb_build() {
     local rc=0 lines=() since
     llbBuildLog="${llbWorkDir}/build-$(date '+%Y%m%d-%H%M%S').log"
     since="$(date '+%s')" || return 1
+    # --force-clean empties the build directory: from here it holds no finished build.
+    rm -f "${llbBuiltRecord}" || return 1
     llb_build_limit_place || return 1
     llb_say "    full build output: ${llbBuildLog}"
     llb_builder --user --install-deps-from="${llbFlathubName}" \
@@ -540,6 +777,7 @@ llb_build() {
         | awk '/^(Downloading|Fetching|Installing|Updating|Building module|Starting build|Running|Committing|Exporting|Pruning|Cleaning up|Finishing|Cache hit|Error|error:)/ { print; fflush() }' \
         || rc=$?
     llb_build_limit_remove || return 1
+    llb_prune_build_logs || return 1
     if [[ "${rc}" -ne 0 ]]; then
         mapfile -t lines <"${llbBuildLog}"
         llb_fail "[FAIL] flatpak-builder exited ${rc}; the last lines of ${llbBuildLog}:"
@@ -552,22 +790,143 @@ llb_build() {
         fi
         return 1
     fi
+    printf '%s %s\n' "${llbBranch}" "${llbSha}" >"${llbBuiltRecord}" || return 1
+}
+
+# llb_waiting_build: what the one build directory and its record hold, read-only (issue #665).
+# Sets llbWaitingState to none (no finished build), this (this run's build), installed (a build
+# its branch has installed: the deploy now, or a kept one in its ledger, as after a rollback or
+# a remove) or waiting (never installed); llbWaitingBranch and llbWaitingSha name the build.
+llb_waiting_build() {
+    local record ledger
+    llbWaitingState="none"
+    llbWaitingBranch=""
+    llbWaitingSha=""
+    if [[ ! -s "${llbBuiltRecord}" ]] || [[ ! -e "${llbBuildDir}/files/manifest.json" ]]; then
+        return 0
+    fi
+    record="$(<"${llbBuiltRecord}")" || return 1
+    read -r llbWaitingBranch llbWaitingSha <<<"${record}"
+    case "${llbWaitingBranch}" in
+        "${llbLtsBranch}") ledger="${llbLedgerLts}" ;;
+        "${llbUpstreamBranch}") ledger="${llbLedgerUpstream}" ;;
+        *) ledger="" ;;
+    esac
+    if [[ -z "${llbWaitingSha}" ]] || [[ -z "${ledger}" ]]; then
+        llb_fail "[FAIL] ${llbBuiltRecord} holds no branch and commit this script builds: '${record}'"
+        return 1
+    fi
+    if [[ "${llbWaitingBranch}" == "${llbBranch}" ]] && [[ "${llbWaitingSha}" == "${llbSha}" ]]; then
+        llbWaitingState="this"
+        return 0
+    fi
+    llbWaitingState="installed"
+    if llb_ledger_has_sha "${ledger}" "${llbWaitingSha}"; then
+        return 0
+    fi
+    llb_installed_from "${llbWaitingBranch}" "${llbWaitingSha}" || return 1
+    if [[ "${llbInstalledFrom}" != "1" ]]; then
+        llbWaitingState="waiting"
+    fi
+}
+
+# How to install the waiting build, for the refusal and the report.
+llb_waiting_install_hint() {
+    if [[ "${llbWaitingBranch}" == "${llbUpstreamBranch}" ]]; then
+        printf '%s' "run again with --variant upstream while upstream main is still ${llbWaitingSha:0:12} (a later main builds over it)"
+    else
+        printf '%s' "run again with --ref ${llbWaitingSha}, without --build-only"
+    fi
+}
+
+# llb_check_waiting_build: a build empties the build directory and its record, so it is refused
+# while they hold a build of another commit or variant that its branch never installed, unless
+# llbReplaceBuild is 1 (--replace-build): a tested candidate waiting for its install is kept.
+llb_check_waiting_build() {
+    if [[ "${llbReplaceBuild}" == "1" ]]; then
+        return 0
+    fi
+    llb_waiting_build || return 1
+    if [[ "${llbWaitingState}" != "waiting" ]]; then
+        return 0
+    fi
+    llb_fail "[FAIL] ${llbBuildDir} holds a finished ${llbWaitingBranch} build of ${llbWaitingSha:0:12} that was never installed;" \
+        "       building ${llbBranch} ${llbSha:0:12} would discard it. To install it, $(llb_waiting_install_hint);" \
+        "       or run again with --replace-build to build over it."
+    return 1
+}
+
+# Read-only, for --check: the build the cache holds and what a real run does with it. --check runs
+# no fetch, so llbSha (the commit a real run builds) is not known there: each case says what a run
+# of that build, and a run of another, would do.
+llb_report_waiting_build() {
+    llb_waiting_build || return 1
+    case "${llbWaitingState}" in
+        none) llb_say "    the build cache holds no finished build" ;;
+        this) llb_say "    the build cache holds this run's ${llbBranch} build of ${llbSha:0:12}: a real run builds nothing" ;;
+        installed)
+            llb_say "    the build cache holds a ${llbWaitingBranch} build of ${llbWaitingSha:0:12}, installed before: a real run of" \
+                "    another commit or variant builds over it"
+            ;;
+        waiting)
+            llb_say "    the build cache holds a ${llbWaitingBranch} build of ${llbWaitingSha:0:12} that was never installed:" \
+                "    a real run of ${llbWaitingSha:0:12} installs it; a run of another commit or variant stops to keep it," \
+                "    unless --replace-build is given. To install it, $(llb_waiting_install_hint)."
+            ;;
+    esac
+}
+
+# llb_build_limit_clear_stale: removes the build's drop-in when one is in place before this run
+# placed any. It runs under the run lock, so no live build owns it: only a run that ended with no
+# cleanup leaves one.
+llb_build_limit_clear_stale() {
+    if [[ ! -e "${llbBuildDropIn}" ]]; then
+        return 0
+    fi
+    llb_say "    an earlier run left the build's memory limit ${llbBuildDropIn} in place"
+    llb_build_limit_remove
+}
+
+# llb_build_finished: does the build directory hold a finished build of this commit, for this
+# flatpak branch? The record and the directory's own manifest must both be there.
+llb_build_finished() {
+    [[ -s "${llbBuiltRecord}" ]] \
+        && [[ "$(<"${llbBuiltRecord}")" == "${llbBranch} ${llbSha}" ]] \
+        && [[ -e "${llbBuildDir}/files/manifest.json" ]]
+}
+
+# --build-only (issue #663): the run ends here, after the build legs, with the build finished in
+# the build directory and nothing installed, exported, closed, copied or tagged. The owner's
+# rule: a build runs while the owner is away, an install may wait for a go. A run without the
+# flag, later, finds the build finished and goes straight to the export and the install.
+llb_build_only_stop() {
+    llb_say "" "==> LIGHTNING ${llbSha:0:12} BUILT, NOT INSTALLED (--build-only): the build is in ${llbBuildDir}." \
+        "    Nothing was installed, exported, closed, copied or tagged; the installed ${llbBranch}, if any, and every" \
+        "    running Lightning are as they were. To install it, run this script again without --build-only:" \
+        "    it builds nothing and goes on to the install."
 }
 
 # llb_read_installed: sets llbInstalledIsBuilt to 1 when the installed lts-local deploy was
 # built from llbSha. flatpak-builder records the build manifest in /app/manifest.json; it is
 # read from the deploy on disk, so no Lightning process starts. Fails on a flatpak error.
 llb_read_installed() {
-    local refs location manifest
-    llbInstalledIsBuilt=0
+    llb_installed_from "${llbBranch}" "${llbSha}" || return 1
+    llbInstalledIsBuilt="${llbInstalledFrom}"
+}
+
+# llb_installed_from BRANCH SHA: sets llbInstalledFrom to 1 when the installed BRANCH deploy was
+# built from SHA, else 0 (none installed included). Fails on a flatpak error.
+llb_installed_from() {
+    local branch="$1" sha="$2" refs location manifest
+    llbInstalledFrom=0
     refs="$(llb_user_app_refs)" || return 1
-    if ! llb_has_line "${refs}" "${llbAppId}/$(uname -m)/${llbBranch}"; then
+    if ! llb_has_line "${refs}" "${llbAppId}/$(uname -m)/${branch}"; then
         return 0
     fi
-    location="$(flatpak info --user --show-location "${llbAppId}//${llbBranch}")" || return 1
+    location="$(flatpak info --user --show-location "${llbAppId}//${branch}")" || return 1
     manifest="$(<"${location}/files/manifest.json")" || return 1
-    if grep -Fq -- "\"${llbSha}\"" <<<"${manifest}"; then
-        llbInstalledIsBuilt=1
+    if grep -Fq -- "\"${sha}\"" <<<"${manifest}"; then
+        llbInstalledFrom=1
     fi
 }
 
@@ -1024,6 +1383,20 @@ llb_ledger_has() {
             return 0
         fi
     done <"${llbLedger}"
+    return 1
+}
+
+# llb_ledger_has_sha <ledger> <lightning commit>: was a build of that commit installed there?
+llb_ledger_has_sha() {
+    local date sha commit tag
+    if [[ ! -e "$1" ]]; then
+        return 1
+    fi
+    while IFS=$'\t' read -r date sha commit tag; do
+        if [[ "${sha}" == "$2" ]]; then
+            return 0
+        fi
+    done <"$1"
     return 1
 }
 

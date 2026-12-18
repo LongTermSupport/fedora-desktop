@@ -33,7 +33,7 @@ func installedCopyWorld(t *testing.T) (*world, string) {
 			t.Fatal(err)
 		}
 	}
-	for path, body := range map[string]string{"scripts/go-binary-suites.tsv": "ccy-token-usable\tqa-go\n", "files/home/.local/bin/tool-x": "", "src-go/command-classes.tsv": "~/.local/bin/_ccy-token-usable\tMACHINE\tccy\t-\t-\n"} {
+	for path, body := range map[string]string{"scripts/go-binary-suites.tsv": "ccy-token-usable\tqa-go\n", "files/home/.local/bin/tool-x": "", "src-go/command-classes.tsv": "~/.local/bin/_ccy-token-usable\tMACHINE\tccy\t-\t-\n", "files/usr/local/share/ccy/ccy-release.pin": "ccy_sha256:\n  ccy-sessions-linux-amd64: aa\n"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(w.root, path)), 0o750); err != nil {
 			t.Fatal(err)
 		}

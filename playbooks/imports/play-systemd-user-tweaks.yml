@@ -1,5 +1,9 @@
 #!/usr/bin/env -S bash -c 'p=$(realpath "$0") && exec "${p%/playbooks/*}/run.bash" "$p" "$@"'
 ---
+# The disk alert below is a Go binary built here from src-go, so the Go toolchain is installed
+# first. play-golang.yml stays its one source of truth.
+- import_playbook: play-golang.yml
+
 - hosts: desktop
   name: Systemd User Service Tweaks
   become: false
@@ -218,6 +222,100 @@
       tags:
         - systemd
         - oomd
+
+    # =========================================================================
+    # DISK ALERT (issue #654)
+    # =========================================================================
+    # fd-disk-alert.timer runs _fd-disk-alert (src-go/cmd/fd-disk-alert) hourly in the user
+    # manager brought up above. Each local writable filesystem at or over
+    # disk_alert_threshold_percent used gets a journal line and, while someone is logged in to
+    # the desktop, a critical notice: once per crossing, then every 6 hours while it stays over.
+    # It runs while the user manager runs: always on a developer install (linger), while someone
+    # is logged in on a consumer one.
+    - name: Assert the disk alert threshold is a whole percent from 1 to 99
+      ansible.builtin.assert:
+        that:
+          - (disk_alert_threshold_percent | default(85) | string) is match('^[0-9]+$')
+          - (disk_alert_threshold_percent | default(85) | int) >= 1
+          - (disk_alert_threshold_percent | default(85) | int) <= 99
+        fail_msg: >-
+          disk_alert_threshold_percent must be a whole percent from 1 to 99
+          (got {{ disk_alert_threshold_percent | default(85) }}); see localhost.yml.dist.
+        quiet: true
+      tags:
+        - systemd
+        - disk-alert
+
+    - name: Ensure the User Local Bin and systemd Unit Directories Exist for the Disk Alert
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/{{ item }}"
+        state: directory
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0755"
+      loop:
+        - .local/bin
+        - .config/systemd/user
+      tags:
+        - systemd
+        - disk-alert
+
+    - name: Build and Install the Disk Alert Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: fd-disk-alert
+        go_command_dest: "/home/{{ user_login }}/.local/bin/_fd-disk-alert"
+        go_command_mode: "0755"
+      tags:
+        - systemd
+        - disk-alert
+
+    - name: Deploy the Disk Alert Service
+      ansible.builtin.template:
+        src: "{{ root_dir }}/files/home/.config/systemd/user/fd-disk-alert.service.j2"
+        dest: "/home/{{ user_login }}/.config/systemd/user/fd-disk-alert.service"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0644"
+      tags:
+        - systemd
+        - disk-alert
+
+    - name: Deploy the Disk Alert Timer
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/home/.config/systemd/user/fd-disk-alert.timer"
+        dest: "/home/{{ user_login }}/.config/systemd/user/fd-disk-alert.timer"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0644"
+      tags:
+        - systemd
+        - disk-alert
+
+    - name: Enable and Start the Disk Alert Timer
+      ansible.builtin.systemd:
+        name: fd-disk-alert.timer
+        scope: user
+        enabled: true
+        state: started
+        daemon_reload: true
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}/bus"
+      tags:
+        - systemd
+        - disk-alert
+
+    - name: Read Back That the Disk Alert Timer Is Active
+      ansible.builtin.command:
+        argv: [systemctl, --user, is-active, fd-disk-alert.timer]
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}/bus"
+      changed_when: false
+      tags:
+        - systemd
+        - disk-alert
 
     # =========================================================================
     # FUTURE SYSTEMD TWEAKS

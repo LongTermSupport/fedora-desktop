@@ -4,8 +4,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-
-	"go.yaml.in/yaml/v3"
 )
 
 // The pipx-name-not-canonical rule (CLAUDE/QA.md, "pipx-name-not-canonical"). pipx keys each
@@ -63,7 +61,8 @@ func pipxNameNotCanonical(rel string, data []byte) []string {
 // joined to its suffix, once per loop item where the name is the item; none where a template
 // is not resolved.
 func pipxNames(t uxTask) []string {
-	name, suffix := pipxArg(t, "name"), pipxArg(t, "suffix")
+	args := managedArgs(t)
+	name, suffix := scalarArg(args, "name"), scalarArg(args, "suffix")
 	if name == "" {
 		return nil
 	}
@@ -79,19 +78,6 @@ func pipxNames(t uxTask) []string {
 		}
 	}
 	return out
-}
-
-// pipxArg is a scalar argument of the task's module, or of its args.
-func pipxArg(t uxTask, key string) string {
-	for _, holder := range []*yaml.Node{t.moduleValue(), mappingValue(t.node, "args")} {
-		if holder == nil || holder.Kind != yaml.MappingNode {
-			continue
-		}
-		if v := mappingValue(holder, key); v != nil && v.Kind == yaml.ScalarNode {
-			return v.Value
-		}
-	}
-	return ""
 }
 
 // requirementName is a requirement's package name: what precedes its extras, version

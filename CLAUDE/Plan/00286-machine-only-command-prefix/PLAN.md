@@ -1,6 +1,6 @@
 # Plan 00286: machine only command prefix
 
-**Status**: In Progress
+**Status**: Blocked (Task 3.3 waits for the owner's next 44.x release; nothing else is open)
 **Created**: 2026-12-03
 **Owner**: dev
 **Priority**: Medium
@@ -301,7 +301,7 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` as a `changed-p
   Red/green proof: `TestMainIsRedOnAnUnprefixedMachineCommandAndGreenOnceRenamed`, and
   `TestTheRepositoryIsGreenAndOneUnprefixedMachineInstallTurnsItRed` (the real tree green, then
   red on one added unprefixed MACHINE install).
-- [ ] 🔄 **Task 3.2**: `triage.bash`, run after each deploy, lists the real PATH directories
+- [x] ✅ **Task 3.2**: `triage.bash`, run after each deploy, lists the real PATH directories
   on the host and in a fresh ccy container. It diffs them against the table, and proves that
   no old name is left once its window closes.
   The image leg's open questions are decided (`subagent-reports/261209-image-leg-policy.md`):
@@ -332,7 +332,16 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` as a `changed-p
   rpm's and dpkg's output in the C locale and accepts the status only as the count that output
   shows; a row with a run-time linker is reported apart from the absent rows. The image leg's
   findings and the questions they leave are in `subagent-reports/task-3.2-probe-fix.md`.
-  Waiting on a host rerun through `meta-deploy.bash`.
+  Done: its first clean host run was on 10 Dec, through `meta-deploy.bash`.
+- [x] ✅ **Task 3.4**: Clear the unclassified names of the first clean host triage. Done
+  (`subagent-reports/261211-task-3.4.md`): `path_probe.py` expands the templated rows from the
+  repository (`expand_rows`: `freeze_tool`'s values in the plays, `*-push` for the rclone loop
+  over host data, each `<unarchive …>` row's `include:` names), and exits 2 on a template with
+  no rule. Commands installed by routes the gate cannot read (pipx, pip, shell downloads) are
+  classified in the probe's `UNREAD_INSTALLS`, in the table's format, since the gate refuses a
+  row with no install it found. Dependency entry points (DEP), names with no install here (OUT)
+  and the v1 leftovers are listed once, with their reasons, in `KNOWN_UNCLASSIFIED`. The v1
+  leftovers on PATH (`agent-bus`, `agent-bus-claude`, `pingbus`) are handed to Plan 00282.
 - [ ] ⬜ **Task 3.3**: In the release after the renames, remove each forwarding shim (the class
   table's "forwarding shim" rows) with an absent-state task, and drop its row.
 
@@ -346,9 +355,16 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` as a `changed-p
 
 ## Success Criteria
 
-- [ ] The class table covers every installed executable. The gate fails on an unclassified
+- [x] The class table covers every installed executable. The gate fails on an unclassified
   install or on an unprefixed MACHINE one on PATH, and `triage.bash` finds nothing on PATH
-  that the table lacks.
+  that the table lacks. Met by the host run of 11 Dec at F44 f5c3a611c, on the laptop through
+  the triage entry: exit 0, every leg OK.
+  - Host leg: 0 old names past their window, 10 forwarding shims in it, 122 rows on PATH.
+  - Image leg: 255 base names, 0 findings.
+  - Its unclassified names are the DEP, OUT and v1 names `KNOWN_UNCLASSIFIED` lists. The v1 ones
+    are Plan 00282's.
+  - Two strays in `/usr/local/bin` that no play installs (`teamchat-admin`, which shadows the
+    managed `/usr/local/sbin` link, and `agent-bus-install`) are issue #632.
 - [ ] No MACHINE command outside the exemption list is on PATH under a name without `_`, on
   the host or in the ccy image, once the compatibility windows close.
 - [ ] Every caller found by the inventory names the new command; no caller of an old name is

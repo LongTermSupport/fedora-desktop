@@ -21,16 +21,16 @@ const (
 	KeyReceipt  = "teamchat.receipt"
 )
 
-var typedKeys = []string{KeyPing, KeyText, KeyNotice, KeyReport, KeyQuestion, KeyThread, KeyCarried, KeyReceipt}
+var typedKeys = []string{KeyPing, KeyText, KeyNotice, KeyReport, KeyQuestion, KeyThread, KeyCarried, KeyReceipt, KeyRestart, KeyRestartReceipt, KeyTokens}
 
 // The typed keys a room takes from its senders (A 7.1): an agent's in main, the admin's in main
 // (A 7.6 rule 06), and the side rooms'. The reports room, a human one, takes reports alone; the
 // agents' meta room carries the receipts (A 7.8).
 var (
-	MainKeys      = []string{KeyPing, KeyText, KeyNotice}
+	MainKeys      = []string{KeyPing, KeyText, KeyNotice, KeyTokens}
 	AdminMainKeys = []string{KeyNotice, KeyCarried}
 	ReportKeys    = []string{KeyReport}
-	MetaKeys      = []string{KeyReceipt}
+	MetaKeys      = []string{KeyReceipt, KeyRestart, KeyRestartReceipt}
 	QuestionKeys  = []string{KeyQuestion, KeyThread}
 )
 
@@ -64,7 +64,10 @@ const (
 
 // The message types of a human's media (Client-Server API): delivered as a description, never as
 // the bytes.
-var mediaTypes = []string{"m.image", "m.file", "m.audio", "m.video"}
+var mediaTypes = []string{MsgImage, "m.file", "m.audio", "m.video"}
+
+// MsgImage is a human's image message type.
+const MsgImage = "m.image"
 
 // IsMediaType is whether msgtype is a human's media type: m.image, m.file, m.audio or m.video.
 func IsMediaType(msgtype string) bool { return slices.Contains(mediaTypes, msgtype) }
@@ -164,21 +167,27 @@ func (r Relation) Encode() Value {
 	return Obj(M("rel_type", Str(relThread)), M("event_id", Str(r.Root)), M("is_falling_back", Bool(r.FallingBack)), reply)
 }
 
-// decodeRelation reads the two shapes exactly: no other key, every event ID in its grammar.
+// decodeRelation reads the two shapes by the keys it understands, every event ID in its grammar:
+// a plain reply (`m.in_reply_to`) and the thread form (`rel_type`, `event_id`, `is_falling_back`,
+// `m.in_reply_to`). A key a client adds beside them is ignored, so the link survives (issue 123);
+// the `m.in_reply_to` object itself stays exact.
 func decodeRelation(v Value) (Relation, bool) {
+	if v.kind != KindObject {
+		return Relation{}, false
+	}
 	f := readFields(v, ReasonSchema)
-	switch {
-	case exactKeys(v, keyInReplyTo):
+	if !f.has("rel_type") {
 		id, ok := replyID(f)
 		return ReplyTo(id), ok
-	case exactKeys(v, "rel_type", "event_id", "is_falling_back", keyInReplyTo):
-		rel := f.str("rel_type", true, ReasonSchema)
-		root := f.str("event_id", true, ReasonSchema)
-		falling := f.boolean("is_falling_back", false, ReasonSchema)
-		id, ok := replyID(f)
-		return InThread(root, id, falling), ok && f.rule == "" && rel == relThread && ValidEventID(root)
 	}
-	return Relation{}, false
+	if !f.has("is_falling_back") {
+		return Relation{}, false
+	}
+	rel := f.str("rel_type", true, ReasonSchema)
+	root := f.str("event_id", true, ReasonSchema)
+	falling := f.boolean("is_falling_back", false, ReasonSchema)
+	id, ok := replyID(f)
+	return InThread(root, id, falling), ok && f.rule == "" && rel == relThread && ValidEventID(root)
 }
 
 func replyID(f *fields) (string, bool) {
@@ -240,6 +249,11 @@ type Content struct {
 	Thread   Thread
 	Carried  Carried
 	Receipt  Receipt
+	Restart  RestartRequest
+	// RestartReceipt is the host's answer to a restart request.
+	RestartReceipt RestartReceipt
+	// Tokens is a seat's answer to the coordinator's tokens ping (Plan 00017).
+	Tokens TokensAnswer
 	// Retitles is the question root a coordinator's retitle edit replaces (A 10.4): Body is then
 	// the new body, Question the new content's object.
 	Retitles string
@@ -259,6 +273,9 @@ type Text struct {
 	To    []string
 	Text  string
 	Relay *Relay
+	// Quiet posts without the pill and without a human in m.mentions (Plan 00015); the post is
+	// delivered as any other.
+	Quiet bool
 }
 
 // Relay is a text's `relay` (A 7.3, 10.6): a human post in questions, by event ID, attached to
@@ -297,6 +314,9 @@ type Thread struct {
 	Reopen bool
 	Wait   bool
 	Link   string
+	// Liaison marks the liaison's quiet note (Plan 00004 Task 1.5): a plain post that no index folds,
+	// whoever the sender is now. It is on a note alone: no close, wait, reopen or link.
+	Liaison bool
 }
 
 // Carried is `teamchat.carried` (A 7.7); Verb and Ref only for kind `ping`.
@@ -316,6 +336,10 @@ var objectDecoders = map[string]func(c *Content, obj Value) string{
 	KeyThread:   decodeThreadObject,
 	KeyCarried:  decodeCarriedObject,
 	KeyReceipt:  decodeReceiptObject,
+
+	KeyRestart:        decodeRestartObject,
+	KeyRestartReceipt: decodeRestartReceiptObject,
+	KeyTokens:         decodeTokensObject,
 }
 
 // DecodeContent decodes an agent event's content under A 7.1, given the typed keys its room and
@@ -335,7 +359,7 @@ func DecodeContent(content Value, keys []string) (Content, string) {
 	if reason := version(obj); reason != "" {
 		return Content{}, reason
 	}
-	if content.Size() > MaxContent || key == KeyPing && obj.Size() > MaxPingObject {
+	if content.Size() > MaxContent || key == KeyPing && obj.Size() > MaxPingObject || key == KeyTokens && obj.Size() > MaxTokensObject {
 		return Content{}, ReasonSize
 	}
 	if hasKeyDeep(content, keyNewContent) || relType(content) == relReplace {
@@ -414,14 +438,19 @@ func version(obj Value) string {
 	return ""
 }
 
-// relationAllowed is each key's relation: text none or a reply; a thread post the thread form,
-// or a reply when it has no `n`; a ping by its verb (the verdict's); the rest none.
+// relationAllowed is each key's relation: text none or a reply; a question none or a reply; a
+// thread post the thread form, or a reply when it has no `n`; a ping by its verb (the
+// verdict's); the rest none.
 func relationAllowed(c Content) bool {
 	switch c.Key {
 	case KeyPing:
 		return true
 	case KeyText:
 		return c.Relation.Kind != RelThread && (c.Text.Relay == nil || c.Relation.Kind == RelNone)
+	case KeyQuestion:
+		// A question root answering a human's post is a room-level reply to it (issue 124);
+		// never a thread member.
+		return c.Relation.Kind != RelThread
 	case KeyThread:
 		t := c.Thread
 		switch {
@@ -431,6 +460,8 @@ func relationAllowed(c Content) bool {
 			return c.Relation.Kind == RelThread && (!t.Close || !t.Wait) && (!t.Reopen || !t.Close && !t.Wait)
 		}
 		return c.Relation.Kind == RelThread && !t.Close && !t.Wait && !t.Reopen && t.Link == ""
+	case KeyTokens:
+		return c.Relation.IsAnswer()
 	}
 	return c.Relation.Kind == RelNone
 }
@@ -565,8 +596,9 @@ func decodeThreadObject(c *Content, obj Value) string {
 		Wait:   f.boolean("wait", false, ReasonSchema),
 		Link:   f.str("link", false, ReasonSchema),
 	}
+	c.Thread.Liaison = f.boolean("liaison", false, ReasonSchema)
 	switch {
-	case f.rule != "" || f.has("n") && (c.Thread.N < 1 || c.Thread.N > MaxQuestionN):
+	case f.rule != "" || c.Thread.Liaison && (c.Thread.N < 1 || c.Thread.Close || c.Thread.Reopen || c.Thread.Wait || c.Thread.Link != "") || f.has("n") && (c.Thread.N < 1 || c.Thread.N > MaxQuestionN):
 		return ReasonSchema
 	case f.has("link") && !ValidEventID(c.Thread.Link):
 		return ReasonSchema
@@ -613,7 +645,13 @@ type Human struct {
 	MentionRoom bool
 	ReplyTo     string
 	ThreadRoot  string
-	Revises     string
+	// FallbackTo is the message a thread reply's client named by `is_falling_back` (the user
+	// chose none); never ReplyTo, which is a message the user chose.
+	FallbackTo string
+	Revises    string
+	// Image is whether the post says it is an image (issue 151): an image message, or a media
+	// message that declares an image mimetype. It is the sender's word; the member judges the bytes.
+	Image bool
 }
 
 // replyFallbackRe is the reply fallback's first line, `> <@user:server> ...` (P37).
@@ -651,11 +689,14 @@ func DecodeHuman(content Value) (Human, string) {
 	if rel.str("rel_type", false, "") == relThread {
 		h.ThreadRoot = validID(rel.str("event_id", false, ""))
 		if rel.boolean("is_falling_back", false, "") {
-			inReply = ""
+			h.FallbackTo, inReply = validID(inReply), ""
 		}
 	}
 	h.ReplyTo = validID(inReply)
 	if media {
+		info := readFields(readFields(content, "").optObject("info", ""), "")
+		mime := info.str("mimetype", false, "")
+		h.Image = mt == MsgImage || mimeType.MatchString(mime) && strings.HasPrefix(mime, "image/")
 		return humanBody(h, mediaText(mt, body, content))
 	}
 	if h.ReplyTo != "" && replyFallbackRe.MatchString(body) {

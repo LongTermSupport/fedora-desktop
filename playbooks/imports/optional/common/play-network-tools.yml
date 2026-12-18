@@ -40,12 +40,13 @@
         name:
           - nmap                # Port scanning and host discovery
           - arp-scan            # Fast L2 ARP-based discovery (shows MAC vendors)
-          - avahi-tools         # mDNS/Bonjour browsing (avahi-browse)
-          - nss-mdns            # mDNS hostname resolution (.local domains)
           - net-tools           # ifconfig, netstat, arp (legacy but useful)
           - bind-utils          # dig, nslookup, host
           - jq                  # speedtest-isp reads Ookla's server list
         state: present
+    # Not avahi-tools or nss-mdns: both require avahi, whose daemon Fedora's preset enables, so
+    # the host would answer mDNS on its LAN from then on. lan-scan uses avahi-resolve-address
+    # only where it is already installed (rule policy-unit-by-side-effect, CLAUDE/QA.md).
 
     # ── Ookla Speedtest CLI ────────────────────────────────────────────────────
     # Public test-file servers cap one client far below a multi-gigabit line; Ookla
@@ -155,5 +156,5 @@
           - "    speedtest-isp"
           - ""
           - "  Other tools installed:"
-          - "    nmap, arp-scan, avahi-browse, dig, nslookup"
+          - "    nmap, arp-scan, dig, nslookup"
           - ""

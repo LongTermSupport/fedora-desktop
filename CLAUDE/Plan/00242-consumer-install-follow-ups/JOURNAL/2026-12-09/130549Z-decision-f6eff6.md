@@ -1,0 +1,3 @@
+## 13:05 · decision · — — Task 1.2 decided B, reversible
+
+Task 1.2 decided B (refuse and document), on the coordinator's direction that it is an engineering trade-off and not an owner decision. Reversible: the owner can ask for option A (a developer flag) at any time; nothing built depends on B. An independent Opus review agreed (no user document promised the route, only Plan 00228 Decision 6(a); B changes documentation only) and corrected one thing: a fresh developer install on the same computer would still find the consumer marker and go back to the consumer install, so docs/installation.md says to start from a fresh Fedora install.

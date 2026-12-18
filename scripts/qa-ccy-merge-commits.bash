@@ -7,7 +7,7 @@
 # check (qa-changed's ccy-version-bump, qa-ccy-version-bump.bash in a full run) judges the end
 # state of the whole range. The merge is rebuilt in a shared clone: HEAD at its first parent, its
 # own tree checked out and staged, its second parent as MERGE_HEAD. This checkout's hook then runs
-# there as `pre-commit --ccy-version-only --protected-tip TIP` (the gates alone), TIP being the
+# there as `pre-commit --ccy-version-only --protected-tip TIP` (its name and version gates), TIP being the
 # protected line's tip before the merge: after a push the line holds both parents.
 # Usage: qa-ccy-merge-commits.bash TIP RANGE   (run from the repository root)
 # Exit codes: 0 the tip passes or is not a merge, 1 it is refused, 2 cannot judge, 64 usage.
@@ -50,6 +50,10 @@ fi
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 git clone -q --shared --no-checkout . "$scratch/repo"
+# The private-name guard clears names of public repositories by the list it keeps in the git
+# directory; the clone's origin is a path, which names no owner to list them by (issues #648, #644).
+common=$(git rev-parse --path-format=absolute --git-common-dir) || exit 2
+[ ! -f "$common/public-repos" ] || cp "$common/public-repos" "$scratch/repo/.git/public-repos" || exit 2
 # Git refuses update-ref on MERGE_HEAD, a pseudo-ref: it is the file a merge in progress writes.
 merge_head=$(git -C "$scratch/repo" rev-parse --path-format=absolute --git-path MERGE_HEAD)
 refused=0
@@ -70,7 +74,7 @@ for merge in $merges; do
     (cd "$scratch/repo" && bash "$hook" --ccy-version-only --protected-tip "$tip") || rc=$?
     case "$rc" in
     0) ;;
-    1) echo "✗ merge $merge is refused by the ccy version gates (above)" >&2 && refused=1 ;;
+    1) echo "✗ merge $merge is refused by the pre-commit hook (its reason is above)" >&2 && refused=1 ;;
     *) echo "ERROR: qa-ccy-merge-commits: the hook could not judge merge $merge (exit $rc)" >&2 && exit 2 ;;
     esac
     rm "$merge_head"

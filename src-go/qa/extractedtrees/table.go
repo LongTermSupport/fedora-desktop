@@ -2,7 +2,10 @@
 // Task 2.1): once a tree has been extracted into a repository of its own, a change here that
 // adds or modifies a file under it is refused, naming the repository the tree now lives in, so
 // the two copies never diverge. Deleting a file under a frozen tree is allowed: removing the
-// moved tree is how an extraction ends (Plan 00270 Task 2.6).
+// moved tree is how an extraction ends (Plan 00270 Task 2.6). A change to a file under one that
+// only removes lines (git's numstat: none added, some removed) is allowed too, by the owner's
+// decision Q118: deleting one tree can leave code in a frozen neighbour unused, and the dead-code
+// gates require it gone. Nothing can be added that way, so the copies only ever shrink here.
 //
 // The trees are the rows of TablePath, one per tree: the tree's path from the repository root,
 // a tab, then the repository it now lives in. The table ships with a header and no row; a row is

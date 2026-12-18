@@ -1,10 +1,7 @@
 // Package ansible is qa-ansible: the static Ansible gate. It scans the Ansible source trees with
-// text patterns and runs eight checks that ansible-playbook --syntax-check cannot: error-hiding
-// directives, playbook shebang and execute bit, self-default variables, provisioning scope and
-// guard, deprecated top-level fact variables, guessed runtime-directory uids and, parsing each
-// file as YAML, regex backreference escapes (regexbackref.go) and files users read created as
-// root under the inherited umask (rootumask.go), and the six play-UX rules (playux.go). It
-// starts no
+// text patterns, and parses each file as YAML, for the checks ansible-playbook --syntax-check
+// cannot make. Which checks those are is checkCatalogue (catalogue.go), the one list the pass
+// line, --help and the report are built from; a comment does not list them again. It starts no
 // process (the bash it replaced ran grep, find, awk, head and jq); the list of gitignored files,
 // which it leaves unread, is injected through Env.Ignored. SPEC-qa-ansible.md is its specification.
 package ansible

@@ -183,6 +183,23 @@ func (x *QuestionIndex) Question(n int64) (IndexedQuestion, bool) {
 	return IndexedQuestion{}, false
 }
 
+// RootHeadline is the headline of the question whose root event is id, "" when id is no
+// question's root here (or the index is nil, or the question's text is redacted): what a
+// thread rooted on a numbered question quotes.
+func (x *QuestionIndex) RootHeadline(id string) string {
+	if x == nil {
+		return ""
+	}
+	n, ok := x.roots[id]
+	if !ok {
+		return ""
+	}
+	if q, found := x.Question(n); found && !q.Redacted() {
+		return q.Headline
+	}
+	return ""
+}
+
 // Attachment is the question a human post was attached to (0 for none), and whether the
 // index has seen the post (A 10.3's index check). Only a human post is known by it, never an
 // agent's thread post or a slot, which are in the other list.

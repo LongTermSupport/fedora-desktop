@@ -116,8 +116,8 @@ The gate has two halves with different dependencies:
 
 - E14. Drift (exit 1): stderr gets `✗ deployed-drift: repo changes that were never deployed`, a
   blank line, then per drifted file `  <repo-relative path>`, `    repo:     <path>`,
-  `    deployed: <path>`, an optional `    problem:  <why>` (E17, E18), `    deploy it with:` and one `    ansible-playbook <play>` per play, a
-  blank line; then the two-line advice (`The repo and the host disagree...`, `see CLAUDE/InfrastructureAsCode.md`), a blank line, and the summary `✗ deployed-drift: D of C deployed script(s) differ from the repo; U not installed on this host; T template(s) not byte-comparable`. Drift is listed in a stable order: the bin files by name, then the extra table
+  `    deployed: <path>`, an optional `    problem:  <why>` (E17, E18), `    queue it in CLAUDE/Plan/meta-deploy.list:` and one `    <play>` per play (the queue entry; never an `ansible-playbook` command, issue #608; no play found: `    deploy it: (no playbook references this file — it may be orphaned)`), a
+  blank line; then the three-line advice (`The repo and the host disagree...`, the queue and `./CLAUDE/Plan/meta-deploy.bash` run by the host agent, `See CLAUDE/InfrastructureAsCode.md`), a blank line, and the summary `✗ deployed-drift: D of C deployed script(s) differ from the repo; U not installed on this host; T template(s) not byte-comparable`. Drift is listed in a stable order: the bin files by name, then the extra table
   in table order, each by name.
 - E15. In sync (exit 0): stdout gets `✓ deployed-drift: C deployed script(s) match the repo; U not installed on this host; T template(s) not byte-comparable`, then one line `    template (rendered, so not compared): NAME.j2 -> NAME` per template, sorted. All three counts are stated
   even when zero. `C` counts every compared file (the bin files and the extra table).

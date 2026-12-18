@@ -82,11 +82,23 @@ second statement of a version would drift.
   in `go.mod` and its content in `go.sum`, and nothing is installed system-wide. The gate runs
   `go tool govulncheck -C <src-go> ./...` from `src-go/qa`. In `src-go` the vendor directory
   makes the package load read `vendor/`, so the scan is of the code the binaries are built from.
-- **V2.** govulncheck's status 0 is a pass: one stdout line, `GO-VULN-OK src-go: govulncheck found no vulnerability the code reaches`. Status 3 (it found a vulnerability the code calls)
+- **V2.** govulncheck's status 0 is a pass: one stdout line, `GO-VULN-OK src-go: govulncheck under <toolchain> found no vulnerability the code reaches`. Status 3 (it found a vulnerability the code calls)
   is exit 1 with its report on stderr. Any other status, including a vulnerability database it
   could not fetch, is exit 2 with its output: the gate could not judge, which is never a pass.
-- **V3.** The environment is G10's. govulncheck keeps no database cache, so every run fetches
-  `vuln.go.dev`; offline it is exit 2 by V2.
+  Every verdict line names the toolchain judged.
+- **V3.** The environment is G10's, with one difference: `GOTOOLCHAIN` is the toolchain line of
+  `src-go/go.mod`, never `local`. govulncheck judges the standard library of the Go it runs on,
+  and the binaries carry the pinned toolchain's (CI and go-qa build with it), so judging the
+  machine's own Go answers a different question (issue #626: a container Go newer or older
+  than the pin failed the gate on CVEs the pin had already fixed). go fetches the pinned
+  toolchain through G10's proxy and checksum database. A `go.mod` that cannot be read or parsed,
+  or has no toolchain line, is exit 2 with govulncheck not run. A toolchain line go cannot fetch
+  makes go exit before govulncheck runs: exit 2 by V2, with go's message. govulncheck runs from
+  the QA module, so the QA module's `go` line must stay at or below `src-go`'s toolchain line;
+  past it go refuses to start and the gate is exit 2 until the two are realigned. qa-go-deps
+  stays on `GOTOOLCHAIN=local`: its verdict is about the module graph, not the standard library,
+  and must not wait on fetching a compiler. govulncheck keeps no database
+  cache, so every run fetches `vuln.go.dev`; offline it is exit 2 by V2.
 
 ## Both
 
