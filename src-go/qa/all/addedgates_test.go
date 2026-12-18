@@ -68,7 +68,6 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"ccy-token-failover-play", "Plan 00280 Task 1.2: the play installs the release's failover command with its timer, and retires the old names only behind a switch that defaults off"},
 	{"shutdown-with-update", "Plan 00270 Task 4.4: shutdown-with-update's cases, which lived in the retired ccy-sessions-reboot suite, under fakes with a recording ccy-sessions stand-in"},
 	{"ccy-restore-unlock-wiring", "Plan 00270 Task 4.4: the play's restore unlock-file wiring, which lived in the retired ccy-restore-askpass suite"},
-	{"ccy-post-boot-unit", "Plan 00270: the user unit that finishes an unattended machine restart (ccy-sessions restart-vm --post-boot): its one command, its place after the session restore, and the play's switch for it"},
 }
 
 func isAddedAfterPort(name string) bool {

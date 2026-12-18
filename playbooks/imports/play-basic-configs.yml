@@ -186,6 +186,16 @@
         group: root
         mode: "0755"
 
+    # Ctrl+R's Down and Up run it by full path through fzf's transform (Plan 00288), so it is
+    # installed root-owned where the hidden-bindings rule names it.
+    - name: Build and Install the _bash-history-pick Ctrl+R Helper
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: bash-history-pick
+        go_command_dest: /usr/local/bin/_bash-history-pick
+        go_command_mode: "0755"
+        go_command_owner: root
+
     - name: Basic Bash Tweaks Prompt File
       ansible.builtin.copy:
         src: "{{ root_dir }}/files/var/local/ps1-prompt"

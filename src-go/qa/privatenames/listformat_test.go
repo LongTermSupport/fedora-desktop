@@ -18,12 +18,15 @@ func TestAListWithItsFormatHeaderIsRead(t *testing.T) {
 	}
 }
 
-// The reader lands before the writer: every checkout must read the header before any writes it,
-// so Format still writes the list without one.
-func TestFormatWritesNoHeaderYet(t *testing.T) {
+// The writer lands after the reader, once every live checkout reads the header.
+func TestTheListFileStartsWithItsFormatHeader(t *testing.T) {
 	text := Format([]Term{{SourceTeam, "acme-ops"}})
-	if strings.Contains(text, "private-terms format") {
-		t.Fatalf("a header was written: %q", text)
+	if !strings.HasPrefix(text, ListHeader+"\n") {
+		t.Fatalf("no header first: %q", text)
+	}
+	got, err := Parse(text)
+	if err != nil || len(got) != 1 || got[0].Text != "acme-ops" {
+		t.Fatalf("the written list is not read back: %v %v", got, err)
 	}
 }
 
@@ -130,9 +133,9 @@ func TestAScanAndARefreshRefuseEachBadHeaderAndLeaveTheListAlone(t *testing.T) {
 	}
 }
 
-// The reader lands before the writer: a scan or a refresh over a list that has a header writes
-// the list back without one, which is the promise that makes the split safe.
-func TestAScanAndARefreshOverAHeadedListWriteItBackWithoutTheHeader(t *testing.T) {
+// With the writer landed, a scan or a refresh over a list that has a header writes the list back
+// with it, first, and keeps the terms it held.
+func TestAScanAndARefreshOverAHeadedListKeepTheHeader(t *testing.T) {
 	answers := map[string]proc.Result{stagedKey: {Stdout: "+++ b/x\n"}, "pingbus status": {Stdout: status}}
 	for _, cmd := range []string{"staged", "refresh"} {
 		r := newRig(true, answers, files{listFile: ListHeader + "\n" + SourceMember + "\tquillworks-old\n"}, "")
@@ -140,8 +143,27 @@ func TestAScanAndARefreshOverAHeadedListWriteItBackWithoutTheHeader(t *testing.T
 			t.Fatalf("%s: exit %d: %s", cmd, code, r.text())
 		}
 		got := r.files[listFile]
-		if strings.Contains(got, "private-terms format") || !strings.Contains(got, "quillworks-old") {
+		if !strings.HasPrefix(got, ListHeader+"\n") || !strings.Contains(got, "quillworks-old") {
 			t.Fatalf("%s wrote the list as %q", cmd, got)
+		}
+	}
+}
+
+// The upgrade path: a list written before the header existed is still read, and the first scan or
+// refresh over it writes it back with the header, first, keeping every term it held.
+func TestAScanAndARefreshOverAHeaderlessListWriteItBackWithTheHeader(t *testing.T) {
+	answers := map[string]proc.Result{stagedKey: {Stdout: "+++ b/x\n"}, "pingbus status": {Stdout: status}}
+	for _, cmd := range []string{"staged", "refresh"} {
+		r := newRig(true, answers, files{listFile: SourceMember + "\tquillworks-old\n"}, "")
+		if code := r.run(cmd); code != ExitOK {
+			t.Fatalf("%s: exit %d: %s", cmd, code, r.text())
+		}
+		got := r.files[listFile]
+		if !strings.HasPrefix(got, ListHeader+"\n") || !strings.Contains(got, "quillworks-old") {
+			t.Fatalf("%s wrote a header-less list back as %q", cmd, got)
+		}
+		if strings.Count(got, ListHeader) != 1 {
+			t.Fatalf("%s wrote the header more than once: %q", cmd, got)
 		}
 	}
 }

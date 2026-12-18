@@ -60,6 +60,21 @@
     - scripts
     - entrypoint
 
+# The image's managed settings (release v0.1.55): the one settings source a seat cannot loosen,
+# which takes away the tools that wait on a person at a terminal. The Dockerfile COPYs it.
+- name: Copy Managed Settings into Docker Build Context
+  become: true
+  ansible.builtin.copy:
+    src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/managed-settings.json"
+    remote_src: true
+    dest: /opt/claude-yolo/managed-settings.json
+    owner: root
+    group: root
+    mode: "0644"
+  tags:
+    - scripts
+    - dockerfile
+
 - name: Copy the fzf Release Pin into Docker Build Context
   become: true
   ansible.builtin.copy:

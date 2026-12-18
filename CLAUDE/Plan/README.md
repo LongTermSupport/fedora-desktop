@@ -34,11 +34,15 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
+- [00294-improved-gnome-shell-notifications](00294-improved-gnome-shell-notifications/) - Research done, awaits the owner. Chat notifications that bundle and drop under bursts on GNOME Shell 50 (10 per app, 3 banners): the sender's digest card first, a shell extension as fallback; nothing built yet.
+
 - [00293-rust-build-trees-reclaim](00293-rust-build-trees-reclaim/) - In Progress. Rust build trees (issue #655): stale `target/` trees listed with size and age by a `reclaim` item and removed only after a confirmation; worktree removal unblocked upstream (hooks-daemon #754).
 
 - [00289-shutdown-cleans-regenerable-data](00289-shutdown-cleans-regenerable-data/) - In Progress. Regenerable data that fills a disk: a journald size cap and a one-time removal of the retired ccy Go caches, from plays, and `update-only --tidy`, which shutdown-with-update runs after its updates (the journal vacuum, free space per filesystem with a warning under 10%); images stay with their daily timer (Task 2.4 closed, issue #650). Landed on F44; awaiting the host run.
 
 - [00288-ctrl-r-picker-proposal](00288-ctrl-r-picker-proposal/) - Blocked (owner decision on the hidden-bindings rule). Ctrl+R: the typed query as the starting row so one Down selects the first match, a per-directory scope, and names-only descriptions for cc and ccy entries.
+
+- [00287-vm-lab-ccy-scenarios](00287-vm-lab-ccy-scenarios/) - In Progress. A VM-lab scenario that judges the installed ccy (front, launcher, libs, image labels) with no Claude login; the Lightning start check is deferred.
 
 - [00286-machine-only-command-prefix](00286-machine-only-command-prefix/) - In Progress (Q1-Q5 decided on the recommended options). Commands on PATH that only programs call take a `_<family>-` name (the `_ccy-` rule of #484, widened to every family), held by a QA gate that makes every installed command declare HUMAN, MACHINE or BOTH.
 

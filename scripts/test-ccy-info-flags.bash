@@ -142,6 +142,29 @@ for name in "${CALLED[@]}"; do
         exit 1
     fi
 done
+# Every build-context file the release's Dockerfile COPYs is staged by tasks/claude-yolo-image.yml,
+# which copies the context file by file: one it leaves out fails the image build on the host.
+IMAGE_TASKS="$REPO_ROOT/tasks/claude-yolo-image.yml"
+mapfile -t STAGED < <(awk '$1 == "dest:" { d = $2; gsub(/"/, "", d); sub(/\{\{.*$/, "", d); print d }' "$IMAGE_TASKS")
+mapfile -t COPIED < <(awk '$1 == "COPY" && $2 !~ /^--/ { print $2 }' "$RELEASE_TREE/files/var/local/claude-yolo/Dockerfile")
+if [ "${#COPIED[@]}" -eq 0 ]; then
+    echo "FAIL: the release's Dockerfile COPYs nothing from its build context" >&2
+    exit 1
+fi
+for src in "${COPIED[@]}"; do
+    target="/opt/claude-yolo/$src"
+    staged=no
+    for dest in "${STAGED[@]}"; do
+        if [ "$dest" = "$target" ] || { [[ "$dest" == */ ]] && [[ "$target" == "$dest"* ]]; } ||
+            { [[ "$target" == */ ]] && [[ "$dest" == "$target"* ]]; }; then
+            staged=yes
+        fi
+    done
+    if [ "$staged" = no ]; then
+        echo "FAIL: the release's Dockerfile COPYs $src, which $IMAGE_TASKS does not stage at $target" >&2
+        exit 1
+    fi
+done
 
 # The engine stub: records each call and refuses it, so --help takes its "image not built"
 # branch and nothing ever reaches a real engine.
@@ -305,7 +328,7 @@ mapfile -t release_commands < <(cd "$REPO_ROOT" && {
     awk '$1 == "freeze_tool:" { print $2 }' playbooks/imports/optional/common/play-podfreeze.yml \
         playbooks/imports/optional/common/play-lxcfreeze.yml
 })
-check "[release] the plays install the release's commands" 12 "${#release_commands[@]}"
+check "[release] the plays install the release's commands" 13 "${#release_commands[@]}"
 for cmd in "${release_commands[@]}"; do
     for arch in amd64 arm64; do
         check "[release] $cmd-linux-$arch is pinned" yes \
