@@ -67,6 +67,7 @@ image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, 
 /usr/local/bin/_git-prompt-fetch	MACHINE	git	-	-
 /usr/local/bin/github-ssh-443	HUMAN	git	-	-
 ~/.local/bin/_bash-history-rank	MACHINE	bash	-	-
+/usr/local/bin/_bash-history-pick	MACHINE	bash	-	-
 ~/.local/bin/_git-account-helper	MACHINE	git	-	-
 #
 # Forwarding shims (the plan's Q4): an old name whose callers a play run cannot refresh (open

@@ -482,6 +482,7 @@ func All() []*analysis.Analyzer {
 // kitModule's now (Task 2.6), outside this module, so the rule never judges an import of one.
 var repoGroups = []repoUnit{
 	{unit: "cmd/agent-bus-lightning", group: groupCcy},
+	{unit: "cmd/bash-history-pick", group: groupStays},
 	{unit: "cmd/ccc", group: groupCcy},
 	{unit: "cmd/ccy-start-claude", group: groupCcy},
 	{unit: "cmd/chat-client-info", group: groupStays},
@@ -546,6 +547,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/ghaccount", group: groupStays},
 	{unit: "internal/helpcheck", group: groupStays},
 	{unit: "internal/histclean", group: groupStays},
+	{unit: "internal/historypick", group: groupStays},
 	{unit: "internal/hostcheckout", group: groupCcy},
 	{unit: "internal/hostgit", group: groupCcy},
 	{unit: "internal/importrewrite", group: groupStays},
