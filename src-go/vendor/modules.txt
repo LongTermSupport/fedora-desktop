@@ -1,4 +1,4 @@
-# github.com/LongTermSupport/lts-agentic-go-kit v0.4.3
+# github.com/LongTermSupport/lts-agentic-go-kit v0.5.0
 ## explicit; go 1.26.0
 github.com/LongTermSupport/lts-agentic-go-kit/clock
 github.com/LongTermSupport/lts-agentic-go-kit/duration
