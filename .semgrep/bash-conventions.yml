@@ -299,6 +299,10 @@ rules:
   # and proves nothing (issue #677: a suite grepped a file in a tree due to be
   # deleted). Matched: an `if` whose condition is grep or a command passed in
   # as "$@", answering with two echoes.
+  # NOT YET MATCHED, same class: `$(grep ... && echo yes || echo no)` (47 hits
+  # in 9 files at the time of writing), a multi-line `if grep`, and `if ! grep`.
+  # The rule is extended to them, each form with its own fixture, and their
+  # hits fixed, as the unit that follows #677 on its own branch.
   - id: probe-error-reads-as-no
     patterns:
       - pattern-regex: '(?m)^(?![ \t]*#)[^\n]*\bif[ \t]+(?:grep\b|"\$@"|"\$\{@\}")[^\n]*?;[ \t]*then[ \t]+echo[ \t]+[^\n;]+;[ \t]*else[ \t]+echo\b'
