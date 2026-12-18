@@ -15,11 +15,10 @@ import (
 // repoRoot is the repository root from this package's directory.
 const repoRoot = "../../.."
 
-// readerRoots are where a file that reads data at run time lives: the plays, their tasks and
-// files, the helpers and scripts, the plan folders' scripts, and this module's Go outside its
-// tests. Tests are not run-time readers: a test that holds a frozen copy against a live one
-// leaves with the copy.
-var readerRoots = []string{"playbooks", "tasks", "files", "helpers", "scripts", "CLAUDE/Plan", "src-go", "run.bash", "vault.bash"}
+// readerRoots are where a file that reads data lives: the plays, their tasks, variables and
+// files, the helpers and scripts with their tests, the plan folders' scripts, the CI workflows,
+// the hooks, the extensions and this module's Go.
+var readerRoots = []string{"playbooks", "tasks", "vars", "files", "helpers", "scripts", "tests", "CLAUDE/Plan", "src-go", ".github", ".claude/hooks", "extensions", "run.bash", "vault.bash"}
 
 // notReaderDirs are trees under readerRoots that hold no run-time reader of this checkout.
 var notReaderDirs = []string{"CLAUDE/Plan/Completed", "src-go/vendor", ".git", "node_modules", "untracked", "__pycache__"}
@@ -131,19 +130,14 @@ func skipped(skip []string, rel string) bool {
 // the checks that judge it.
 var notReaderFiles = []string{"scripts/qa-routing.tsv"}
 
-// isReader is whether a file may read data at run time: a regular file that is no test (a Go
-// test, a Python test_*.py, a scripts/test-*.bash suite), no markdown document and no file that
-// only names paths.
+// isReader is whether a file may read data: a regular file that is no markdown document and no
+// file that only names paths. A test outside the frozen trees is a reader too: it fails once the
+// tree is deleted, so it holds the deletion back as a run-time reader does.
 func isReader(d fs.DirEntry, rel string) bool {
-	base := path.Base(rel)
 	switch {
 	case !d.Type().IsRegular(), slices.Contains(notReaderFiles, rel):
 		return false
-	case strings.HasSuffix(rel, "_test.go"), strings.HasSuffix(rel, ".md"):
-		return false
-	case strings.HasPrefix(base, "test_") && strings.HasSuffix(base, ".py"):
-		return false
-	case strings.HasPrefix(rel, "scripts/test-"):
+	case strings.HasSuffix(rel, ".md"):
 		return false
 	}
 	return true
