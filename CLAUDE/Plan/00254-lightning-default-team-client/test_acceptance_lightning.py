@@ -122,12 +122,14 @@ class Fixture(unittest.TestCase):
         return [r for r in rows if r[0] == "FAIL"]
 
 
-CLIENT_CASES = al._repo_root(_HERE) / "src-go/internal/bus/declare/testdata/client-cases.json"
-EXEC_LINES = al._repo_root(_HERE) / "src-go/internal/lightning/testdata/exec-lines.json"
+# The resolution and launcher tables the Go of the pinned ccy release is tested on; that Go
+# lives in the ccy repository, so the acceptance holds its own copy of each table.
+CLIENT_CASES = _HERE / "testdata/client-cases.json"
+EXEC_LINES = _HERE / "testdata/exec-lines.json"
 
 
 class SharedCasesTest(Fixture):
-    """The resolution table the Go (bus/declare clients_test.go) is tested on too."""
+    """The resolution table the release's Go (bus/declare clients_test.go) is tested on too."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -391,44 +393,6 @@ class CheckTest(Fixture):
             code = al.main(["check", "--file", os.devnull + "-missing", "--approved-root", str(self.approved),
                             "--home", str(self.home)], euid=os.geteuid() or 1000)
         self.assertEqual(code, al.EXIT_NOT_ESTABLISHED)
-
-
-class ProductValuesTest(unittest.TestCase):
-    """The layout the checks judge is read from src-go/internal/lightning, never copied
-    (QA.md checker-copies-cited-constant)."""
-
-    GO = """const (
-\tteamsDir   = "teams"
-\tcaDir      = "teamchat-ca" // a trailing comment
-\tdirMode      fs.FileMode = 0o700
-)
-
-var instanceDirs = []string{"data", "config", "cache"}
-"""
-
-    def test_the_readers_take_each_kind_of_constant(self) -> None:
-        self.assertEqual(al.go_text(self.GO, "caDir"), "teamchat-ca")
-        self.assertEqual(al.go_mode(self.GO, "dirMode"), 0o700)
-        self.assertEqual(al.go_strings(self.GO, "instanceDirs"), ("data", "config", "cache"))
-
-    def test_a_missing_constant_is_refused(self) -> None:
-        for read in (al.go_text, al.go_mode, al.go_strings):
-            with self.subTest(read=read.__name__), self.assertRaises(ValueError):
-                read(self.GO, "absent")
-
-    def test_a_list_with_no_plain_entries_is_refused(self) -> None:
-        # An empty or unread list would make every instance-folder check pass with nothing checked.
-        for body in ("", '"a\\"b"'):
-            with self.subTest(body=body), self.assertRaises(ValueError):
-                al.go_strings(f"var instanceDirs = []string{{{body}}}\n", "instanceDirs")
-
-    def test_the_checker_holds_the_products_values(self) -> None:
-        source = (al.REPO_ROOT / al.LIGHTNING_GO).read_text(encoding="utf-8")
-        self.assertEqual(al.TEAMS_DIR, al.go_text(source, "teamsDir"))
-        self.assertEqual(al.CA_DIR, al.go_text(source, "caDir"))
-        self.assertEqual(al.INSTANCE_DIRS, al.go_strings(source, "instanceDirs"))
-        self.assertEqual(al.SETTINGS_MODE, al.go_mode(source, "settingsMode"))
-        self.assertEqual(al.LAUNCHER_MODE, al.go_mode(source, "launcherMode"))
 
 
 if __name__ == "__main__":

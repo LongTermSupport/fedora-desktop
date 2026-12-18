@@ -31,7 +31,15 @@ check() {
         echo "  FAIL: $label → '$got' (wanted '$want')"
     fi
 }
-yes_if() { if "$@"; then echo yes; else echo no; fi; }
+yes_if() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
 
 step="$work/step.bash"
 awk -v dir="$work/ws" '

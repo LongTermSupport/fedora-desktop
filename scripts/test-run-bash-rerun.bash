@@ -30,7 +30,15 @@ check() {
         printf '  FAIL  %s\n        want: %q\n        got:  %q\n' "$label" "$want" "$got" >&2
     fi
 }
-yes_if() { if "$@"; then echo yes; else echo no; fi; }
+yes_if() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
 
 for tool in flock python3; do
     if ! command -v "$tool" >/dev/null; then

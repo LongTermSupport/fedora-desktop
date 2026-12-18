@@ -55,7 +55,7 @@ plan_start_log auto
 
 readonly REPORT="${PLAN_RUN_DIR}/triage-report.txt"
 readonly PROBE="${PLAN_SCRIPT_DIR}/probe-host.bash"
-readonly CLIENTS="${PLAN_REPO_ROOT}/src-go/internal/matrixclients/clients.json"
+readonly CLIENTS="${PLAN_REPO_ROOT}/helpers/pingbus/matrix_clients.json"
 
 printf '# Plan 00255 triage: read "sudo now" and "session bus" first\n\n' >"${REPORT}"
 plan_gather_leg "sandbox tools" bash "${PROBE}" tools "${REPORT}" "${CLIENTS}"

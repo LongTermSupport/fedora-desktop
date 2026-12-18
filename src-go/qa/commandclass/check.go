@@ -59,14 +59,34 @@ func Check(rows []Row, installs []Install) Result {
 	return res
 }
 
+// ReleaseRuntime is the runtime column's word for a program of the pinned ccy release links the
+// command. That program's source is ccy's, not this tree's, so nothing here is read for the link;
+// the gate holds only that the release is pinned (CcyReleasePin is in the tree).
+const ReleaseRuntime = "ccy-release"
+
+// CcyReleasePin is the file that pins the ccy release this repository installs.
+const CcyReleasePin = "files/usr/local/share/ccy/ccy-release.pin"
+
 // CheckRuntime proves each runtime column true: the file it names is in the tree and holds the
 // row's path literally (an image row's path without its image: mark, a home row's from the
 // home on), so a row cannot be marked as linked at run time by a program that does not link it,
-// and a renamed link leaves its row reported.
+// and a renamed link leaves its row reported. A ReleaseRuntime column is held to the pin alone.
 func CheckRuntime(fsys fs.FS, rows []Row) ([]string, error) {
 	var findings []string
 	for _, r := range rows {
 		if r.Runtime == "" {
+			continue
+		}
+		if r.Runtime == ReleaseRuntime {
+			found, err := pinned(fsys)
+			if err != nil {
+				return nil, fmt.Errorf("the runtime column of %s: %w", r.Path, err)
+			}
+			if !found {
+				findings = append(findings, fmt.Sprintf(
+					"%s: the runtime column names the pinned ccy release, but %s does not exist (%s line %d)",
+					r.Path, CcyReleasePin, TablePath, r.Line))
+			}
 			continue
 		}
 		body, err := fs.ReadFile(fsys, r.Runtime)
@@ -86,6 +106,28 @@ func CheckRuntime(fsys fs.FS, rows []Row) ([]string, error) {
 		}
 	}
 	return findings, nil
+}
+
+// Linker is the file whose content the row's runtime verdict reads: the runtime column's file, or
+// CcyReleasePin for a ReleaseRuntime row; "" for a row with no runtime column. A change to it can
+// change the verdict, so a routing row must send it to the command-class check.
+func (r Row) Linker() string {
+	if r.Runtime == ReleaseRuntime {
+		return CcyReleasePin
+	}
+	return r.Runtime
+}
+
+// pinned is whether CcyReleasePin is a file in the tree; any other error is the gate's.
+func pinned(fsys fs.FS) (bool, error) {
+	_, err := fs.Stat(fsys, CcyReleasePin)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // runtimeLink is the text a linking program holds for a row: the path without its image: mark,

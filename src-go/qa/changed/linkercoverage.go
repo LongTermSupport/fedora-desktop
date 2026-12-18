@@ -26,12 +26,13 @@ func (s *session) uncoveredLinkers(ctx context.Context, rows []commandclass.Row)
 			continue
 		}
 		seen = append(seen, row.Runtime)
+		linker := row.Linker()
 		s.plan = &plan{checks: map[string]*checkPlan{}, covered: map[string]bool{}}
-		if err := s.classify(ctx, collected{existing: []string{row.Runtime}}); err != nil {
+		if err := s.classify(ctx, collected{existing: []string{linker}}); err != nil {
 			return nil, err
 		}
 		if s.plan.checks["command-class"] == nil {
-			uncovered = append(uncovered, row.Runtime)
+			uncovered = append(uncovered, linker)
 		}
 	}
 	return uncovered, nil

@@ -86,7 +86,15 @@ check() {
         printf '  FAIL: %s\n' "${label}"
     fi
 }
-yes_if() { if "$@"; then echo yes; else echo no; fi; }
+yes_if() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
 
 # is_elf <file> — the first four bytes are the ELF magic.
 is_elf() {

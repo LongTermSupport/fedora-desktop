@@ -178,13 +178,13 @@ def _check_look_from(data: dict, team: str, client: str,
     return named
 
 
-_TEAM_DEFAULTS = (pathlib.Path(__file__).resolve().parents[2]
-                  / "src-go" / "internal" / "lightning" / "team-defaults.json")
+_TEAM_DEFAULTS = pathlib.Path(__file__).resolve().parents[2] / "vars" / "lightning-team-defaults.json"
 
 
 def default_diagnostics() -> bool:
     """The shared default of lightning_diagnostics for a Lightning team that names none: the
-    value in team-defaults.json, the one home the plays and the Go validator read too (issue 604)."""
+    value in vars/lightning-team-defaults.json, the one home the plays and the Go tests read too
+    (issue 604)."""
     value = json.loads(_TEAM_DEFAULTS.read_text(encoding="utf-8")).get("lightning_diagnostics")
     if not isinstance(value, bool):
         raise ElementError(f"{_TEAM_DEFAULTS}: lightning_diagnostics must be true or false")

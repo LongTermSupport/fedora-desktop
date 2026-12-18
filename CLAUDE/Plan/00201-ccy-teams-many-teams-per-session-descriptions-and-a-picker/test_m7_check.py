@@ -45,6 +45,10 @@ if str(_repo_root()) not in sys.path:
 declare = importlib.import_module("helpers.agent_bus.declare")
 teamfile = importlib.import_module("helpers.agent_bus.teamfile")
 
+#: The status line drawer's golden for two teams with roles (its `bus-two-teams-with-roles`
+#: case). The drawer ships in the pinned ccy release, so the expected bytes live here.
+TWO_TEAMS_GOLDEN = ("👥 \x1b[38;2;232;121;249malpha: myrepo.1 (c),\x1b[0m "
+                    "\x1b[38;2;34;211;238mbeta: myrepo.1 (w)\x1b[0m\n")
 TEAM_A = "accept201a"
 TEAM_B = "accept201b"
 DESC_A = "Plan 00201 acceptance team A: a throwaway team, removed when the run ends"
@@ -390,17 +394,13 @@ class SegmentTest(TempDir):
         for name, (text, why) in refused.items():
             with self.subTest(name):
                 self.assertEqual(run("expect-segment-rows", self.write(name, text), "a,b")[0], 1, why)
-        golden = (_repo_root() / "src-go/internal/pingbus/statusline/golden/testdata/golden"
-                  / "bus-two-teams-with-roles/1.stdout").read_text(encoding="utf-8")
-        mc.expect_segment(golden, "alpha,beta", inner=False)
+        mc.expect_segment(TWO_TEAMS_GOLDEN, "alpha,beta", inner=False)
 
     def test_the_drawers_golden_two_teams_pass(self) -> None:
         """The golden the Go drawer and statusline.py are both held to: two teams with roles."""
-        golden = (_repo_root() / "src-go/internal/pingbus/statusline/golden/testdata/golden"
-                  / "bus-two-teams-with-roles/1.stdout").read_text(encoding="utf-8")
-        mc.expect_segment(f"model | dir\n{golden}", "alpha,beta")
+        mc.expect_segment(f"model | dir\n{TWO_TEAMS_GOLDEN}", "alpha,beta")
         with self.assertRaises(mc.Failed):
-            mc.expect_segment(golden, "alpha,beta")
+            mc.expect_segment(TWO_TEAMS_GOLDEN, "alpha,beta")
 
     def test_the_piece_is_drawn_by_statusline_py(self) -> None:
         """The piece's separators and letters are statusline.py's `_team_piece` and ROLE_LETTERS,
