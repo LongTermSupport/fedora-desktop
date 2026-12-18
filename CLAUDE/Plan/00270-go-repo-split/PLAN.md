@@ -404,6 +404,13 @@ Task detail, status notes and the repository-boundary decision are in
   waits on them or takes them along (the 4.4 open item). Size: one go.mod require, three
   importers, one tree deleted. It is the same step as Unit M's "once `src-go/go.mod` requires the
   ccy module".
+  - End state, one copy of the client list: today there are three, held to the same bytes by
+    `matrix-client-copy-differs` (`vars/matrix-clients.json`, which the v2 Element play reads;
+    v1's `helpers/pingbus/matrix_clients.json`; the frozen `src-go/internal/matrixclients/clients.json`;
+    issue #677). The task is done only when one remains, either `vars/matrix-clients.json` or the
+    list in ccy's released `matrixclients` package, and the other two are deleted with their
+    readers moved onto it (the pingbus copy goes with v1, Plan 00282, if not before). The rule
+    and its test go with the last extra copy.
 
 ### Phase 5: ccy in an LXC seat (#441), double containment
 
