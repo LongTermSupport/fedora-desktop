@@ -1,6 +1,7 @@
 package extractedtrees
 
 import (
+	"bytes"
 	"io/fs"
 	"os"
 	"path"
@@ -170,14 +171,19 @@ func TestNoRunTimeReaderReadsDataUnderAFrozenTree(t *testing.T) {
 	if len(readers) == 0 {
 		t.Fatal("no reader file found: the walk is wrong")
 	}
-	for _, d := range data {
-		p := frozenPathPattern(d)
-		for _, r := range readers {
-			text, readErr := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(r)))
-			if readErr != nil {
-				t.Fatalf("%s: %v", r, readErr)
-			}
-			if p.Match(text) {
+	patterns := make([]*regexp.Regexp, len(data))
+	for i, d := range data {
+		patterns[i] = frozenPathPattern(d)
+	}
+	for _, r := range readers {
+		text, readErr := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(r)))
+		if readErr != nil {
+			t.Fatalf("%s: %v", r, readErr)
+		}
+		for i, d := range data {
+			// A path is matched only where its last segment is spelt, so a file without it is
+			// passed over before the pattern, which is far slower, is run.
+			if bytes.Contains(text, []byte(path.Base(d))) && patterns[i].Match(text) {
 				t.Errorf("%s reads %s, which is under a tree moved to its own repository (%s): move the file to a home this repository owns, with every reader (issue #677)", r, d, TablePath)
 			}
 		}
