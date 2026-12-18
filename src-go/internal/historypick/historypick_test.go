@@ -157,6 +157,17 @@ func (f *fakeMarker) Clear(path string) error {
 	return nil
 }
 
+// TestRunAnswersHelp: --help and -h print the usage on stdout and succeed, reading nothing else.
+func TestRunAnswersHelp(t *testing.T) {
+	for _, arg := range []string{"--help", "-h"} {
+		var out, errOut bytes.Buffer
+		app := App{Getenv: env(nil), Marker: &fakeMarker{}, Stdout: &out, Stderr: &errOut}
+		if code := app.Run([]string{arg}); code != term.ExitOK || !strings.Contains(out.String(), "_bash-history-pick down|up") || errOut.Len() != 0 {
+			t.Errorf("Run %s = %v out=%q stderr=%q", arg, code, out.String(), errOut.String())
+		}
+	}
+}
+
 // TestFileMarker: the marker is a file the picker's private directory holds; clearing one that is
 // not there is not an error, and setting one twice leaves it set.
 func TestFileMarker(t *testing.T) {

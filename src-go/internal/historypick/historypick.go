@@ -143,6 +143,12 @@ func (a App) Run(args []string) term.ExitCode {
 	if len(args) != 1 {
 		return a.refuse(term.ExitUsage, ErrUsage)
 	}
+	if args[0] == "--help" || args[0] == "-h" {
+		if _, err := fmt.Fprintf(a.Stdout, "%s\nThe Ctrl+R history picker's Down and Up, run by fzf; prints fzf actions.\n", ErrUsage); err != nil {
+			return a.refuse(term.ExitFailure, fmt.Errorf("print the usage: %w", err))
+		}
+		return term.ExitOK
+	}
 	if _, err := Next(args[0], State{}); err != nil {
 		return a.refuse(term.ExitUsage, err)
 	}
