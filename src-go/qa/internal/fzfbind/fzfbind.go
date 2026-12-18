@@ -115,6 +115,7 @@ func Read(spec string) ([]Binding, string, error) {
 			}
 			b.Actions = append(b.Actions, name)
 			arg := skipArgument(tail)
+			b.Args = append(b.Args, arg.text)
 			if arg.open != "" || arg.whole || arg.rest == "" {
 				return append(out, b), arg.open, nil
 			}
@@ -162,11 +163,12 @@ func cutAction(s string) (string, string) {
 
 // argument is what follows an action: the rest after a closed argument, the delimiter of one
 // left open, or whole for the "action:argument" form, whose argument is the rest of the
-// specification.
+// specification. text is the argument as far as the specification spells it.
 type argument struct {
 	rest  string
 	open  string
 	whole bool
+	text  string
 }
 
 // skipArgument steps over an action's argument at the front of s.
@@ -178,15 +180,17 @@ func skipArgument(s string) argument {
 	switch {
 	case s[0] == ',' || s[0] == '+':
 		return argument{rest: s}
+	case s[0] == ':':
+		return argument{whole: true, text: s[1:]}
 	case !delimited:
-		// ':' and anything else that is not a delimiter: the rest is the argument.
-		return argument{whole: true}
+		// Anything else that is not a delimiter: the rest is the argument.
+		return argument{whole: true, text: s}
 	}
 	end := strings.IndexByte(s[1:], closer)
 	if end < 0 {
-		return argument{open: s[:1]}
+		return argument{open: s[:1], text: s[1:]}
 	}
-	return argument{rest: s[end+2:]}
+	return argument{rest: s[end+2:], text: s[1 : end+1]}
 }
 
 // ClosesThenBinds is whether text, read inside an argument opened with delimiter, closes it
@@ -205,20 +209,32 @@ func ClosesThenBinds(delimiter, text string) bool {
 	return false
 }
 
+// AllowedHelpers are the commands a key's transform or reload may run (Plan 00288): each is
+// reviewed to do only what the picker's footer and prompt name, so the key stays an accelerator
+// for a visible action. A call of one, with plain words only, is navigation.
+var AllowedHelpers = setOf("_bash-history-pick")
+
+// helperActions are the actions that run a command whose output the picker shows or obeys.
+var helperActions = setOf("transform", "reload")
+
 // HiddenAction is the first action of b that a key does without the screen showing it, or ""
 // when b is an event or every action is navigation. An accept after a carrier is hidden too,
-// named "carrier+accept": the caller reads the change back from fzf's answer.
+// named "carrier+accept": the caller reads the change back from fzf's answer. A transform or
+// reload whose argument is one call of an AllowedHelpers command is navigation.
 func HiddenAction(b Binding) string {
 	if events[b.Trigger] {
 		return ""
 	}
 	carrier := ""
-	for _, a := range b.Actions {
+	for i, a := range b.Actions {
 		switch {
 		case accepts[a] && carrier != "":
 			return carrier + "+" + a
 		case carriers[a] && carrier == "":
 			carrier = a
+		}
+		if helperActions[a] && i < len(b.Args) && allowedCall(b.Args[i]) {
+			continue
 		}
 		if !navigation[a] {
 			return a
@@ -226,3 +242,50 @@ func HiddenAction(b Binding) string {
 	}
 	return ""
 }
+
+// allowedCall is whether arg is exactly one call of an AllowedHelpers command whose every
+// further word is a plain literal or a double-quoted "$NAME": no shell syntax, so the helper
+// is the only program the key can run.
+func allowedCall(arg string) bool {
+	words := strings.Fields(arg)
+	if len(words) == 0 || !AllowedHelpers[words[0]] {
+		return false
+	}
+	for _, w := range words[1:] {
+		if !plainWord(w) && !quotedVar(w) {
+			return false
+		}
+	}
+	return true
+}
+
+// plainWord is a word of letters, digits and _ . / = : - only.
+func plainWord(w string) bool {
+	for i := range len(w) {
+		if !letter(w[i]) && !digit(w[i]) && strings.IndexByte("_./=:-", w[i]) < 0 {
+			return false
+		}
+	}
+	return w != ""
+}
+
+// quotedVar is a word "$NAME", NAME a shell variable name.
+func quotedVar(w string) bool {
+	if len(w) < 4 || !strings.HasPrefix(w, `"$`) || !strings.HasSuffix(w, `"`) {
+		return false
+	}
+	name := w[2 : len(w)-1]
+	if digit(name[0]) {
+		return false
+	}
+	for i := range len(name) {
+		if !letter(name[i]) && !digit(name[i]) && name[i] != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+func letter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
+
+func digit(c byte) bool { return c >= '0' && c <= '9' }
