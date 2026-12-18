@@ -1,0 +1,187 @@
+package disktriage
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
+)
+
+// fakeGit answers the questions the worktree habit asks, from tables.
+type fakeGit struct {
+	trees    []gitx.Worktree
+	merged   []string
+	dirty    map[string]bool
+	files    map[string][]string // the files git shows (tracked, or untracked and not ignored)
+	baseErr  error
+	removeBy map[string]error
+	removed  []string
+}
+
+func (f *fakeGit) Worktrees(context.Context, string) ([]gitx.Worktree, error) { return f.trees, nil }
+
+func (f *fakeGit) BranchesMergedInto(context.Context, string, string) ([]string, error) {
+	return f.merged, f.baseErr
+}
+
+func (f *fakeGit) Dirty(_ context.Context, dir string) (bool, error) { return f.dirty[dir], nil }
+
+func (f *fakeGit) ListFiles(_ context.Context, dir string) ([]string, error) {
+	return f.files[dir], nil
+}
+
+func (f *fakeGit) RemoveWorktree(_ context.Context, _, worktree string) error {
+	if err := f.removeBy[worktree]; err != nil {
+		return err
+	}
+	f.removed = append(f.removed, worktree)
+	return nil
+}
+
+const cargoTag = "Signature: 8a477f597d28d172789f06886806bc55\n# a cache directory\n"
+
+func diskOf(m fstest.MapFS) Disk {
+	return func(dir string) (fs.FS, error) { return fs.Sub(m, strings.TrimPrefix(dir, "/")) }
+}
+
+// world is a repository with one worktree per way of being kept or reclaimed.
+func world() (*fakeGit, Disk) {
+	g := &fakeGit{
+		trees: []gitx.Worktree{
+			{Path: "/r", Branch: "F44"},
+			{Path: "/r/clean", Branch: "done"},
+			{Path: "/r/dirty", Branch: "done2"},
+			{Path: "/r/unmerged", Branch: "wip"},
+			{Path: "/r/detached", Detached: true},
+			{Path: "/r/locked", Branch: "done3", Locked: true, LockReason: "in use"},
+			{Path: "/r/keepsake", Branch: "done4"},
+			{Path: "/r/built", Branch: "done5"},
+		},
+		merged: []string{"F44", "done", "done2", "done3", "done4", "done5"},
+		dirty:  map[string]bool{"/r/dirty": true},
+		files: map[string][]string{
+			"/r/clean":    {"a.go"},
+			"/r/keepsake": {"a.go"},
+			"/r/built":    {"a.go", "sub/b.go"},
+		},
+	}
+	m := fstest.MapFS{}
+	for name, body := range map[string]string{
+		"r/clean/a.go":                       "x",
+		"r/clean/.git":                       "gitdir: elsewhere",
+		"r/keepsake/a.go":                    "x",
+		"r/keepsake/HANDOVER.md":             "a draft nobody committed",
+		"r/built/a.go":                       "x",
+		"r/built/sub/b.go":                   "x",
+		"r/built/target/CACHEDIR.TAG":        cargoTag,
+		"r/built/target/debug/obj":           "o",
+		"r/built/sub/__pycache__/b.pyc":      "c",
+		"r/built/.ruff_cache/CACHEDIR.TAG":   cargoTag,
+		"r/built/.ruff_cache/0.1/some-entry": "e",
+	} {
+		m[name] = &fstest.MapFile{Data: []byte(body)}
+	}
+	return g, diskOf(m)
+}
+
+func judged(t *testing.T, g Git, disk Disk) map[string]Worktree {
+	t.Helper()
+	got, err := Worktrees(context.Background(), g, disk, "/r", "origin/HEAD")
+	if err != nil {
+		t.Fatalf("Worktrees: %v", err)
+	}
+	byPath := map[string]Worktree{}
+	for _, w := range got {
+		byPath[w.Path] = w
+	}
+	return byPath
+}
+
+func TestTheMainCheckoutIsNeverListed(t *testing.T) {
+	g, disk := world()
+	main, listed := judged(t, g, disk)["/r"]
+	if listed {
+		t.Fatalf("the main checkout was listed: %+v", main)
+	}
+}
+
+func TestWorktreeRefusals(t *testing.T) {
+	g, disk := world()
+	got := judged(t, g, disk)
+	for path, want := range map[string]string{
+		"/r/dirty":    "uncommitted changes",
+		"/r/unmerged": "branch wip is not merged into origin/HEAD",
+		"/r/detached": "detached HEAD",
+		"/r/locked":   "locked: in use",
+		"/r/keepsake": "HANDOVER.md",
+	} {
+		w, listed := got[path]
+		if !listed {
+			t.Errorf("%s not listed", path)
+			continue
+		}
+		if !strings.Contains(w.Refusal, want) {
+			t.Errorf("%s: refusal %q does not mention %q", path, w.Refusal, want)
+		}
+		if w.Reclaim != "" {
+			t.Errorf("%s is refused yet offers %q", path, w.Reclaim)
+		}
+	}
+}
+
+func TestACleanMergedWorktreeIsOfferedForRemoval(t *testing.T) {
+	g, disk := world()
+	w := judged(t, g, disk)["/r/clean"]
+	if w.Refusal != "" {
+		t.Fatalf("refused: %s", w.Refusal)
+	}
+	if w.Reclaim != "git -C /r worktree remove /r/clean" {
+		t.Errorf("reclaim = %q", w.Reclaim)
+	}
+}
+
+func TestIgnoredFilesProvenRegenerableDoNotKeepAWorktree(t *testing.T) {
+	g, disk := world()
+	w := judged(t, g, disk)["/r/built"]
+	if w.Refusal != "" {
+		t.Fatalf("a cargo target, a __pycache__ and a ruff cache are regenerable, yet: %s", w.Refusal)
+	}
+}
+
+func TestATargetDirectoryWithoutTheCacheTagIsNotProvenRegenerable(t *testing.T) {
+	g := &fakeGit{
+		trees:  []gitx.Worktree{{Path: "/r", Branch: "F44"}, {Path: "/r/built", Branch: "done"}},
+		merged: []string{"done"},
+		files:  map[string][]string{"/r/built": {"a.go"}},
+	}
+	disk := diskOf(fstest.MapFS{
+		"r/built/a.go":             {Data: []byte("x")},
+		"r/built/target/notes.txt": {Data: []byte("mine")},
+	})
+	w := judged(t, g, disk)["/r/built"]
+	if !strings.Contains(w.Refusal, "target/notes.txt") {
+		t.Fatalf("refusal = %q, want it to name target/notes.txt", w.Refusal)
+	}
+}
+
+func TestAWorktreeDirectoryThatCannotBeReadIsAnErrorNotASafeWorktree(t *testing.T) {
+	g, disk := world()
+	g.trees = append(g.trees, gitx.Worktree{Path: "/r/gone", Branch: "done"})
+	got, err := Worktrees(context.Background(), g, disk, "/r", "origin/HEAD")
+	if err == nil {
+		t.Fatalf("a worktree whose directory is missing was judged: %+v", got)
+	}
+}
+
+func TestABaseThatDoesNotResolveIsAnErrorNotNothingMerged(t *testing.T) {
+	g, disk := world()
+	g.baseErr = errors.New("ref does not resolve")
+	got, err := Worktrees(context.Background(), g, disk, "/r", "origin/HEAD")
+	if err == nil {
+		t.Fatalf("an unresolvable base read as nothing merged: %+v", got)
+	}
+}
