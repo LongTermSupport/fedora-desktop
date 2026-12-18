@@ -72,53 +72,25 @@ element = importlib.import_module("helpers.agent_bus.element")
 pingbus_config = importlib.import_module("helpers.pingbus.config")
 
 
-def _one(source: str, pattern: str, name: str) -> str:
-    """The one match of pattern in a Go source; none or several is refused, never guessed."""
-    found = re.findall(pattern, source, re.MULTILINE)
-    if len(found) != 1:
-        raise ValueError(f"want exactly one Go constant {name} in {LIGHTNING_GO}, found {len(found)}")
-    return found[0]
-
-
-def go_text(source: str, name: str) -> str:
-    """A Go string constant `name = "..."`, as a const block or a const line holds it."""
-    return _one(source, rf'^(?:const\s+|\s+){re.escape(name)}\s*=\s*"([^"\\]+)"\s*(?://.*)?$', name)
-
-
-def go_mode(source: str, name: str) -> int:
-    """A Go `name fs.FileMode = 0o...` constant."""
-    return int(_one(source, rf"^\s+{re.escape(name)}\s+fs\.FileMode\s*=\s*0o([0-7]+)\s*(?://.*)?$", name), 8)
-
-
-def go_strings(source: str, name: str) -> tuple[str, ...]:
-    """A Go `var name = []string{"a", "b"}` list of plain entries; an empty list, or an entry
-    this reader cannot take whole, is refused, so no check passes with nothing to check."""
-    body = _one(source, rf"^var\s+{re.escape(name)}\s*=\s*\[\]string\{{([^}}]*)\}}\s*$", name)
-    plain = r'"[^"\\]+"'
-    if not re.fullmatch(rf"\s*{plain}(?:\s*,\s*{plain})*\s*,?\s*", body):
-        raise ValueError(f"Go list {name} in {LIGHTNING_GO} is empty or has an entry not read whole: {body!r}")
-    return tuple(re.findall(r'"([^"\\]+)"', body))
-
-
 LIGHTNING = pingbus_config.MATRIX_CLIENTS.client("Lightning")
 CLIENT_LIGHTNING = "lightning"
 DEFAULT_KEY = "agent_bus_matrix_client"
-# What src-go/internal/lightning writes, read from its source in this checkout.
-LIGHTNING_GO = "src-go/internal/lightning/lightning.go"
-_GO = (REPO_ROOT / LIGHTNING_GO).read_text(encoding="utf-8")
-TEAMS_DIR = go_text(_GO, "teamsDir")
-CA_DIR = go_text(_GO, "caDir")
-PRESET_FILE = go_text(_GO, "presetFile")
-INSTANCE_DIRS = go_strings(_GO, "instanceDirs")
-RUNTIME_CA = go_text(_GO, "runtimeCA")
-COMMAND = go_text(_GO, "command")
-APPS_DIR = go_text(_GO, "appsDir")
-SETTINGS_IN = go_text(_GO, "settingsIn")
-DIR_MODE = go_mode(_GO, "dirMode")
-SETTINGS_MODE = go_mode(_GO, "settingsMode")
-LAUNCHER_MODE = go_mode(_GO, "launcherMode")
-DIAGNOSTIC_ENV = go_strings(_GO, "diagnosticEnv")
-DIAGNOSTIC_LOG = go_text(_GO, "diagnosticLogName")
+# What the Lightning team command writes. It ships in the pinned ccy release
+# (files/usr/local/share/ccy/ccy-release.pin), so this layout is that release's contract,
+# declared here; moving the pin to a release that changes it means changing these lines.
+TEAMS_DIR = "teams"
+CA_DIR = "teamchat-ca"
+PRESET_FILE = "lightning-team-preset.ini"
+INSTANCE_DIRS = ("data", "config", "cache")
+RUNTIME_CA = "/etc/ssl/certs/ca-certificates.crt"
+COMMAND = "lightning-matrix"
+APPS_DIR = ".local/share/applications"
+SETTINGS_IN = "config/MatrixClient/matrix-client.conf"
+DIR_MODE = 0o700
+SETTINGS_MODE = 0o600
+LAUNCHER_MODE = 0o644
+DIAGNOSTIC_ENV = ("LIGHTNING_SCROLL_MEMORY_TRACE=1", "LIGHTNING_SYNC_TRACE=100", "LIGHTNING_GUI_STALL_TRACE=1000")
+DIAGNOSTIC_LOG = "lightning-diagnostic.log"
 # A Lightning team's defaults, which both plays merge into its entry: their one home.
 DIAGNOSTICS_KEY = "lightning_diagnostics"
 TRIPWIRE_KEY = "lightning_tripwire"
