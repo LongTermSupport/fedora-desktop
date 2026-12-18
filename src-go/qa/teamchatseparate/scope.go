@@ -67,6 +67,8 @@ var SharedFiles = map[string]string{
 		"and the v1 Element play imports it too until v1 goes (Plan 00282 Task 1.2)",
 	"tasks/lightning-team-preset.yml": "the lightning-lts team settings preset every Lightning launcher names: client-neutral, " +
 		"and the v1 Element play imports it too until v1 goes (Plan 00254 Task 5.6)",
+	"vars/lightning-team-defaults.json": "the Lightning team defaults' one home: client-neutral data the v2 and v1 " +
+		"Element plays and the Go tests read alike, kept out of any tree that moves to its own repository (issue #677)",
 }
 
 // reference is a tasks/, files/ or vars/ path from the repository root, at the start of a value,

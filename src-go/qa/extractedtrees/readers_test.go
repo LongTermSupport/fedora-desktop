@@ -106,10 +106,15 @@ func readerFiles(t *testing.T, trees []string) []string {
 				return relErr
 			}
 			rel = filepath.ToSlash(rel)
-			switch {
-			case d.IsDir() && skipped(skip, rel):
+			if d.IsDir() && skipped(skip, rel) {
 				return filepath.SkipDir
-			case isReader(d, rel):
+			}
+			// A walked entry is read later, so only a regular file is kept: a named pipe would
+			// block the read for ever (project_walk_open).
+			if !d.Type().IsRegular() {
+				return nil
+			}
+			if isReader(rel) {
 				out = append(out, rel)
 			}
 			return nil
@@ -239,12 +244,12 @@ func TestARoutingRowNamingTheFileMakesTheMentionARead(t *testing.T) {
 	}
 }
 
-// isReader is whether a file may read data: a regular file that is no markdown document and no
-// file that only names paths. A test outside the frozen trees is a reader too: it fails once the
+// isReader is whether a regular file may read data: no markdown document and no file that only
+// names paths. A test outside the frozen trees is a reader too: it fails once the
 // tree is deleted, so it holds the deletion back as a run-time reader does.
-func isReader(d fs.DirEntry, rel string) bool {
+func isReader(rel string) bool {
 	switch {
-	case !d.Type().IsRegular(), slices.Contains(notReaderFiles, rel):
+	case slices.Contains(notReaderFiles, rel):
 		return false
 	case strings.HasSuffix(rel, ".md"):
 		return false
