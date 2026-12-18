@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# qa-seat-text.bash — the gate seat-number-text (Plan 00265 R90): no doc, embedded help or
-# launcher message tells a person to type or pick a seat number, which only the machine knows.
+# qa-seat-text.bash — the gate seat-number-text (Plan 00265 R90): no doc or embedded help tells
+# a person to type or pick a seat number, which only the machine knows.
 #
 # The scope is what git would publish of docs/**/*.md (not the changelog), src-go/**/usage.txt
-# and help.txt, and the message lines of files/var/local/claude-yolo/ and claude-code/. The
+# and help.txt; ccy's launchers are the pinned ccy release's, judged in its own repository. The
 # shapes are src-go/qa/seattext's, shared with the Go rule project_seat_number_text; the
 # agent-facing lines that keep a seat are src-go/qa/seattext/allowed.tsv, with their reasons.
 #

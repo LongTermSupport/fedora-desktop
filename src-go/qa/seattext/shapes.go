@@ -1,7 +1,7 @@
 // Package seattext is the shape of a seat number a person is told to type or pick (Plan 00265
 // R90: a person never needs a seat number, which only the machine knows), and the gate
-// seat-number-text, which looks for it in the text outside Go: the docs, the embedded help and
-// the launchers' messages. The Go rule project_seat_number_text (qa/rules) judges Go strings by
+// seat-number-text, which looks for it in the text outside Go: the docs and the embedded help.
+// The Go rule project_seat_number_text (qa/rules) judges Go strings by
 // the same Finding. scripts/qa-seat-text.bash builds and runs its command, qa-seat-text.
 //
 // The expectations, each held by a test of the same number:
@@ -16,14 +16,12 @@
 //   - S2 The command line is rootargs' (-h, --root DIR, --scripts DIR); anything else is exit 2
 //     with the usage text.
 //   - S3 The scope is what git would publish of: docs/**/*.md but the changelog
-//     (docs/ccy-changelog.md, history), src-go/**/usage.txt and src-go/**/help.txt, and the
-//     files under files/var/local/claude-yolo/ and files/var/local/claude-code/.
+//     (docs/ccy-changelog.md, history), src-go/**/usage.txt and src-go/**/help.txt. ccy's
+//     launchers are the pinned ccy release's (Plan 00270 Task 4.3), judged in its repository.
 //   - S4 A doc or help line is judged whole. A handle's format (<repo>.<seat>+<host>) and a
 //     path's directory (/<seat>/) describe what the machine names, not what a person types, and
 //     are not findings.
-//   - S5 A launcher line is judged only when it is a message: a print_error, echo or printf
-//     line, or a line of a here-document. A whole-line comment is not; a shell variable on the
-//     line is a filled-in value spelt as its name.
+//   - S5 Retired with the launchers' tree (Plan 00270 Task 4.3).
 //   - S6 allowed.tsv lists the agent-facing and machine-facing lines that keep a seat (path,
 //     literal, reason): a finding on a line of the path that holds the literal is allowed. A row
 //     that allows nothing, or allows lines more than one, is a finding.
@@ -37,8 +35,7 @@ import (
 	"strings"
 )
 
-// Value stands, in a template, for a value the program fills in: a Go operand, or a shell
-// variable on a launcher's message line.
+// Value stands, in a template, for a value the program fills in: a Go operand.
 const Value = "\x00"
 
 // The findings Finding names.

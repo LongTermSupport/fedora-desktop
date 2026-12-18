@@ -5,8 +5,9 @@ import (
 	"testing"
 )
 
-// S3: the docs but the changelog, the embedded help, and the launchers' files.
-func TestScopeIsTheDocsTheHelpAndTheLaunchers(t *testing.T) {
+// S3: the docs but the changelog, and the embedded help. ccy's launchers are the pinned release's,
+// not this repository's, so their old tree is not read.
+func TestScopeIsTheDocsAndTheHelp(t *testing.T) {
 	for p, want := range map[string]Kind{
 		"docs/ccy.md":                               KindText,
 		"docs/sub/agent-bus.md":                     KindText,
@@ -15,9 +16,9 @@ func TestScopeIsTheDocsTheHelpAndTheLaunchers(t *testing.T) {
 		"src-go/internal/teams/usage.txt":           KindText,
 		"src-go/internal/ccylaunch/help.txt":        KindText,
 		"src-go/internal/teams/other.txt":           KindNone,
-		"files/var/local/claude-yolo/tool":          KindLauncher,
-		"files/var/local/claude-yolo/lib/x.inc":     KindLauncher,
-		"files/var/local/claude-code/cc-teams.bash": KindLauncher,
+		"files/var/local/claude-yolo/tool":          KindNone,
+		"files/var/local/claude-yolo/lib/x.inc":     KindNone,
+		"files/var/local/claude-code/cc-teams.bash": KindNone,
 		"files/var/local/other/x.bash":              KindNone,
 		"README.md":                                 KindNone,
 	} {
@@ -44,38 +45,6 @@ func TestADocLineIsJudgedWholeButAHandleOrPathIsNot(t *testing.T) {
 		"in `.claude/ccy/pingbus/seats/<team>/<seat>/`\n" +
 		"launch with `ccy --teams <team>`\n"
 	if got := findings(KindText, text); !slices.Equal(got, []string{FindingLaunch}) {
-		t.Fatalf("got %q", got)
-	}
-}
-
-// S5: a launcher line is judged only as a message; comments and code are not; a variable is a
-// filled-in value spelt as its name.
-func TestALauncherIsJudgedOnItsMessagesOnly(t *testing.T) {
-	text := "#!/bin/bash\n" +
-		"# --teams <seat>@<team> in a comment\n" +
-		"args+=(--teams \"$n@$team\")\n" +
-		"    print_error \"run --teams <seat>@<team>\"\n" +
-		"echo \"ccy --teams ${canonical}\" >&2\n" +
-		"printf '%s\\n' \"ccy --teams $team\"\n" +
-		"cat <<EOF\n" +
-		"  --teams [TEAM | SEAT@TEAM]\n" +
-		"EOF\n" +
-		"run --teams 1@x\n"
-	got := findings(KindLauncher, text)
-	want := []string{FindingLaunch, FindingList, FindingPlaceholder}
-	if !slices.Equal(got, want) {
-		t.Fatalf("got %q want %q", got, want)
-	}
-	lines := Lines(KindLauncher, text)
-	if len(lines) != 4 || lines[0].No != 4 || lines[3].No != 8 {
-		t.Fatalf("lines %+v", lines)
-	}
-}
-
-// S5: an indented here-document (<<-) ends at its tabbed delimiter.
-func TestAnIndentedHereDocumentEnds(t *testing.T) {
-	text := "\tcat <<-'END'\n\t--teams SEAT@TEAM\n\tEND\nrun --teams 1@x\n"
-	if got := findings(KindLauncher, text); len(got) != 1 {
 		t.Fatalf("got %q", got)
 	}
 }

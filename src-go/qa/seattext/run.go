@@ -42,8 +42,8 @@ type Env struct {
 
 const usageText = `usage: qa-seat-text [--root DIR] [--scripts DIR]
 
-The gate seat-number-text (Plan 00265 R90): no doc, embedded help or launcher message tells a
-person to type or pick a seat number. Agent-facing and machine-facing lines that keep one are
+The gate seat-number-text (Plan 00265 R90): no doc or embedded help tells a person to type or
+pick a seat number. Agent-facing and machine-facing lines that keep one are
 rows of src-go/qa/seattext/allowed.tsv, with their reasons.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)

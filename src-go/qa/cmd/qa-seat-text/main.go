@@ -1,4 +1,4 @@
-// Command qa-seat-text is the gate seat-number-text: no doc, embedded help or launcher message
+// Command qa-seat-text is the gate seat-number-text: no doc or embedded help
 // tells a person to type or pick a seat number (Plan 00265 R90). It is a QA tool, not deployed
 // anywhere; scripts/qa-seat-text.bash builds and runs it.
 package main

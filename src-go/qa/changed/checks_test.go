@@ -131,7 +131,7 @@ func TestSummaries(t *testing.T) {
 
 		"nokill-containerwatch": "whole gate (the container-watch watchdog never signals a process)",
 		"teamchat-keeps-off-v1": "whole gate (no file v2 of the agent-team bus owns holds a v1 name)",
-		"seat-number-text":      "whole gate (no doc, help or launcher message asks a person for a seat number)",
+		"seat-number-text":      "whole gate (no doc or help asks a person for a seat number)",
 		"command-class":         "whole gate (every command installed onto PATH declares its class; a MACHINE one is _<family>- named)",
 		"ansible-pause":         "whole gate (every pause registers its answer or says why it waits)",
 		"gh-scopes":             "gh-scope-outside-ssot rule, whole gate",

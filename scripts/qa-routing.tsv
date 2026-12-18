@@ -236,7 +236,7 @@ also	src-go/qa/seattext/allowed.tsv	seat-number-text	covered
 # its class table and npm command list are its own data and count as covered.
 also	src-go/command-classes.tsv,src-go/command-classes-npm.tsv	command-class	covered
 also	playbooks/*,tasks/*,files/var/local/claude-yolo/Dockerfile,files/var/local/claude-yolo/entrypoint.sh,src-go/internal/ccystart/ccystart.go,scripts/qa-command-class.bash,src-go/qa/commandclass/*,src-go/qa/cmd/qa-command-class/*,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/rootpath/*,src-go/qa/internal/cmdmain/*	command-class	-
-also	docs/*.md,src-go/*usage.txt,src-go/*help.txt,files/var/local/claude-yolo/*,files/var/local/claude-code/*,scripts/qa-seat-text.bash,src-go/qa/seattext/*,src-go/qa/cmd/qa-seat-text/*,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/cmdmain/*	seat-number-text	-
+also	docs/*.md,src-go/*usage.txt,src-go/*help.txt,scripts/qa-seat-text.bash,src-go/qa/seattext/*,src-go/qa/cmd/qa-seat-text/*,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/cmdmain/*	seat-number-text	-
 # The ccy-version-bump check (issue #428, SPEC-qa-changed B68) judges the change from the base by
 # the pre-commit hook's ccy version gates, so CI holds them where no hook ran. It runs when a file
 # under a root the ccy program or its image is built from changes or is deleted, or the hook or

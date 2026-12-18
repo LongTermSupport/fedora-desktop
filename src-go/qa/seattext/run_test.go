@@ -60,7 +60,7 @@ func TestACleanTreePassesAndAFindingFails(t *testing.T) {
 	w := newWorld(map[string]string{
 		"docs/a.md":                         "launch with `ccy --teams <team>`\n",
 		"src-go/internal/teams/usage.txt":   "  ccy-teams seats\n",
-		"files/var/local/claude-code/cc":    "echo ok >&2\n",
+		"files/var/local/claude-code/cc":    "echo \"ccy --teams 4@team-a\" >&2\n",
 		"docs/ccy-changelog.md":             "ccy --teams 4@team-a\n",
 		"src-go/internal/teams/seats/x.go":  "\"ccy --teams <seat>@\"\n",
 		"files/var/local/other/ignored.txt": "--teams <seat>@x\n",
@@ -68,7 +68,7 @@ func TestACleanTreePassesAndAFindingFails(t *testing.T) {
 	if code := w.run(); code != ExitOK {
 		t.Fatalf("clean: exit %d %s", code, w.err.String())
 	}
-	if got := w.out.String(); got != "✓ seat-number-text: 3 file(s) ask a person for no seat number (0 allowed line(s))\n" {
+	if got := w.out.String(); got != "✓ seat-number-text: 2 file(s) ask a person for no seat number (0 allowed line(s))\n" {
 		t.Fatalf("pass line %q", got)
 	}
 	w.files["docs/a.md"].Data = []byte("ok\nrun `ccy --teams 4@team-a`\n")
