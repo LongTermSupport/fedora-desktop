@@ -7,6 +7,7 @@ package disktriage
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -88,6 +89,17 @@ func printable(s string) string {
 	return s
 }
 
+// directoryGone is whether dir no longer exists: git still lists such a worktree (prunable) but
+// cannot look at it. Any other trouble opening it is not "gone", so the caller's error stands.
+func directoryGone(disk Disk, dir string) bool {
+	fsys, err := disk(dir)
+	if err != nil {
+		return errors.Is(err, fs.ErrNotExist)
+	}
+	_, err = fs.Stat(fsys, ".")
+	return errors.Is(err, fs.ErrNotExist)
+}
+
 // refusal is why a worktree is kept, or "" when removing it loses nothing.
 func refusal(ctx context.Context, g Git, disk Disk, t gitx.Worktree, base string, merged map[string]bool) (string, error) {
 	switch {
@@ -102,6 +114,9 @@ func refusal(ctx context.Context, g Git, disk Disk, t gitx.Worktree, base string
 	}
 	dirty, err := g.Dirty(ctx, t.Path)
 	if err != nil {
+		if directoryGone(disk, t.Path) {
+			return "its directory is gone; git worktree prune clears the record", nil
+		}
 		return "", err
 	}
 	if dirty {

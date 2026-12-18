@@ -16,6 +16,7 @@ type fakeGit struct {
 	trees    []gitx.Worktree
 	merged   []string
 	dirty    map[string]bool
+	dirtyErr map[string]error    // git cannot look at the directory (it is gone)
 	files    map[string][]string // the files git shows (tracked, or untracked and not ignored)
 	baseErr  error
 	removeBy map[string]error
@@ -28,7 +29,9 @@ func (f *fakeGit) BranchesMergedInto(context.Context, string, string) ([]string,
 	return f.merged, f.baseErr
 }
 
-func (f *fakeGit) Dirty(_ context.Context, dir string) (bool, error) { return f.dirty[dir], nil }
+func (f *fakeGit) Dirty(_ context.Context, dir string) (bool, error) {
+	return f.dirty[dir], f.dirtyErr[dir]
+}
 
 func (f *fakeGit) ListFiles(_ context.Context, dir string) ([]string, error) {
 	return f.files[dir], nil
@@ -220,6 +223,33 @@ func TestPrintableEscapesOnlyControlCharacters(t *testing.T) {
 	}
 	if got := printable("/r/a\nb\x1b"); got != `"/r/a\nb\x1b"` {
 		t.Errorf("printable = %q", got)
+	}
+}
+
+// A worktree whose directory was deleted is still listed by git (prunable). git cannot look at it,
+// but that one record must not fail the whole run: it is kept, with the verb that clears it, and
+// the others are still judged.
+func TestAWorktreeWhoseDirectoryIsGoneIsKeptAndTheRestStillJudged(t *testing.T) {
+	g, disk := world()
+	g.trees = append(g.trees, gitx.Worktree{Path: "/r/gone", Branch: "done6"})
+	g.merged = append(g.merged, "done6")
+	g.dirtyErr = map[string]error{"/r/gone": errors.New("git status: no such directory")}
+	got := judged(t, g, disk)
+	w, ok := got["/r/gone"]
+	if !ok || w.Reclaim != "" || !strings.Contains(w.Refusal, "git worktree prune") {
+		t.Fatalf("gone worktree: %+v", w)
+	}
+	if got["/r/clean"].Reclaim == "" {
+		t.Errorf("the other worktrees were not judged: %+v", got["/r/clean"])
+	}
+}
+
+// A git failure on a directory that is there is a real error, never read as "gone".
+func TestAGitFailureOnAPresentDirectoryStillFailsTheRun(t *testing.T) {
+	g, disk := world()
+	g.dirtyErr = map[string]error{"/r/clean": errors.New("git broke")}
+	if _, err := Worktrees(context.Background(), g, disk, "/r", "origin/HEAD"); err == nil || !strings.Contains(err.Error(), "git broke") {
+		t.Fatalf("err = %v, want the git failure", err)
 	}
 }
 
