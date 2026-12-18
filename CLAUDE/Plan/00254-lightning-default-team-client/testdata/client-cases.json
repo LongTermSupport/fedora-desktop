@@ -1,5 +1,5 @@
 {
-  "doc": "Which Matrix client each team opens in (Plan 00254 DESIGN-client-choice.md): a team's own client, else agent_bus_matrix_client, else element. One table read by src-go/internal/bus/declare/clients_test.go and the plan's test_acceptance_lightning.py, so the Go and the plan's Python resolve the same cases. The play's Jinja is not run here. resolves: clients is each declared team's client, default the client of any other team. refuses: goSays is part of the Go refusal; the Python raises Refused or CouldNotEstablish.",
+  "doc": "Which Matrix client each team opens in (Plan 00254 DESIGN-client-choice.md): a team's own client, else agent_bus_matrix_client, else element. This plan's copy of the table the pinned ccy release's Go (bus/declare) is tested on, read by the plan's test_acceptance_lightning.py, so the plan's Python resolves the same cases as that Go. The play's Jinja is not run here. resolves: clients is each declared team's client, default the client of any other team. refuses: goSays is part of the Go refusal; the Python raises Refused or CouldNotEstablish.",
   "resolves": [
     {
       "name": "no setting",

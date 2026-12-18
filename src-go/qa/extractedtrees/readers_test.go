@@ -128,8 +128,8 @@ func skipped(skip []string, rel string) bool {
 }
 
 // notReaderFiles name paths without reading them: the routing table routes a change to a path to
-// the checks that judge it.
-var notReaderFiles = []string{"scripts/qa-routing.tsv"}
+// the checks that judge it, and this file lists the mentions it excuses.
+var notReaderFiles = []string{"scripts/qa-routing.tsv", "src-go/qa/extractedtrees/readers_test.go"}
 
 // mention is a file that names a file under a frozen tree without reading it: a comment, a
 // docstring, or a path written into a temporary tree. A mention is not the class (the class is a

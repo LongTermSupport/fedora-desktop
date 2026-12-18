@@ -328,6 +328,20 @@ func TestCheckRuntimeTakesTheCcyReleaseAsTheLinkerOnlyWhileItIsPinned(t *testing
 	}
 }
 
+// A row's linker is the file a change to which can change its verdict: the runtime file itself,
+// or the pin for a ReleaseRuntime row; none for a row with no runtime column.
+func TestALinkerIsTheFileTheVerdictReads(t *testing.T) {
+	for _, c := range []struct{ runtime, want string }{
+		{"src/start.go", "src/start.go"},
+		{ReleaseRuntime, CcyReleasePin},
+		{"", ""},
+	} {
+		if got := (Row{Runtime: c.runtime}).Linker(); got != c.want {
+			t.Errorf("Linker of runtime %q = %q, want %q", c.runtime, got, c.want)
+		}
+	}
+}
+
 // Gate joins the three readings: the npm table's commands are installs matched to rows, and a
 // table with an npm package undeclared is red before the rows are even judged.
 func TestGateJoinsTheNpmDeclarationAndTheRuntimeCheck(t *testing.T) {

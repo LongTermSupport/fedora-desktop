@@ -1,5 +1,5 @@
 {
-  "doc": "The launcher agent-bus-lightning apply writes for each team (L8, L16), diagnostics off and on. One table read by src-go/internal/lightning/lightning_test.go (TestL16TheLaunchersAreTheSharedTable, which runs apply and compares) and Plan 00254's test_acceptance_lightning.py (which compares the acceptance check's exec_line), so the acceptance cannot re-derive the Exec line by hand and drift from the command. {home} is the desktop user's home; launcher is the launcher's path under it.",
+  "doc": "The launcher agent-bus-lightning apply writes for each team (L8, L16), diagnostics off and on. This plan's copy of the table the pinned ccy release's Go (lightning, L16) is tested on, read by Plan 00254's test_acceptance_lightning.py (which compares the acceptance check's exec_line), so the acceptance cannot re-derive the Exec line by hand and drift from the command. {home} is the desktop user's home; launcher is the launcher's path under it.",
   "teams": [
     {
       "team": "team-a",

@@ -2029,6 +2029,40 @@ and did not change, because their hazard is a different one or none:
 `ccy_container_limits` (`lib/container-limits.bash`; docs/ccy.md, "Container limits"). Never
 satisfy the rule with a literal that restates the engine's default.
 
+### probe-error-reads-as-no
+
+**What it is.** A bash `if` on one line whose condition is `grep` or a command passed in as
+`"$@"` (`"${@}"`), answering with two echoes (`if grep -q x f; then echo yes; else echo no; fi`),
+in `scripts/` and the active plan folders. A comment line does not count. A Semgrep rule in
+`.semgrep/bash-conventions.yml`, run by `qa-patterns.bash` and proven against
+`.semgrep/bash-conventions.bash`.
+
+**Why it exists.** grep answers in three ways: 0 found, 1 not found, 2 could not look (a
+missing or unreadable file, a bad pattern). An `if` folds the third into the second, so a check
+that expects "no" passes when the file it reads is gone, and proves nothing. Issue #677: test
+suites grepped files in a tree due to be deleted, and their "no" checks would have gone on
+passing once it was. Found and defended under Defence Before Fix.
+
+**What it does not see.** The same class in other forms, which the unit after #677 extends the
+rule to, each with its own fixture: `$(grep ... && echo yes || echo no)`, an `if grep` split over
+lines, and `if ! grep`. A probe other than grep or `"$@"` (`pgrep`, `test`), and a two-way answer
+that is not two echoes, are not matched.
+
+**How to fix a finding.** Map the exit three ways: 0 yes, 1 no, anything else an error that the
+check reports as a failure.
+
+```bash
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
+```
+
 ### bash-loop-redirect-unchecked
 
 **What it is.** A loop fed from a file, `done < "$file"`, in `files/`, `scripts/` (not the test
@@ -3788,7 +3822,10 @@ human name. Every install the plays (`go_command_dest`, `copy`, `template`, `get
 HUMAN, MACHINE or BOTH; a MACHINE row on PATH without its `_<family>-` name fails unless the
 row records its exemption, and a row with no install found fails unless it names the program
 that links it at run time; that runtime column is checked too: the file it names must hold the
-row's path (the `image:` mark dropped, a `~/` row from `/.local/...` on). A Dockerfile `for` loop
+row's path (the `image:` mark dropped, a `~/` row from `/.local/...` on). A runtime column of
+`ccy-release` says a program of the pinned ccy release links the command; its source is ccy's, so
+the gate reads none and holds only that `files/usr/local/share/ccy/ccy-release.pin` is in the
+tree (the pin file is then the linker a routing row must cover). A Dockerfile `for` loop
 over literal words is expanded, one install per word. A global npm install in the Dockerfile
 (`npm install -g`, `i`, `--global`) is read for its packages, and
 `src-go/command-classes-npm.tsv` declares the commands each package puts on PATH (package, command):

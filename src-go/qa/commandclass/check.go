@@ -108,6 +108,16 @@ func CheckRuntime(fsys fs.FS, rows []Row) ([]string, error) {
 	return findings, nil
 }
 
+// Linker is the file whose content the row's runtime verdict reads: the runtime column's file, or
+// CcyReleasePin for a ReleaseRuntime row; "" for a row with no runtime column. A change to it can
+// change the verdict, so a routing row must send it to the command-class check.
+func (r Row) Linker() string {
+	if r.Runtime == ReleaseRuntime {
+		return CcyReleasePin
+	}
+	return r.Runtime
+}
+
 // pinned is whether CcyReleasePin is a file in the tree; any other error is the gate's.
 func pinned(fsys fs.FS) (bool, error) {
 	_, err := fs.Stat(fsys, CcyReleasePin)
