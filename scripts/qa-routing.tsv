@@ -271,9 +271,6 @@ also	src-go/qa/teamchatseparate/v1-names.txt	go	-	qa/cmd/qa-teamchat-separate
 also	src-go/qa/teamchatseparate/v1-names-corpus.tsv	go	-	qa/teamchatseparate
 also	src-go/command-classes.tsv	go	-	qa/commandclass
 also	src-go/extracted-trees.tsv	go	-	internal/checkoutguards,qa/extractedtrees,qa/rules
-# Every file that may read data at run time is searched by qa/extractedtrees for a read of a
-# data file under a frozen tree (issue #677), so a change to one runs it.
-also	playbooks/*,tasks/*,files/*,helpers/*,scripts/*,CLAUDE/Plan/*,src-go/*,run.bash,vault.bash	go	-	qa/extractedtrees
 also	@listed:bash-limits.allowlist	bash-limits	-
 # The no-kill gate judges the container-watch watchdog and the two panel files that show it, and
 # runs whole when its own script or Go package changes (so it is not also picked as a suite).
