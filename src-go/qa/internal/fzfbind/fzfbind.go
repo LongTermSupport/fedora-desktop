@@ -21,10 +21,12 @@ import (
 	"strings"
 )
 
-// Binding is one trigger of a --bind specification and the actions chained to it.
+// Binding is one trigger of a --bind specification and the actions chained to it. Args holds
+// each action's argument, in the same order ("" for an action with none).
 type Binding struct {
 	Trigger string
 	Actions []string
+	Args    []string
 }
 
 // events are fzf's triggers that are not keys.
