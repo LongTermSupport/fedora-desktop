@@ -1,6 +1,7 @@
 package ccc
 
 import (
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -62,6 +63,9 @@ func sessionArgs(s session) []string {
 	args = append(args,
 		"--entrypoint", "/usr/bin/tini",
 		"--volume", s.Folder+":"+containerWorkspace+":z",
+		// After the folder's bind, so it wins: the session reads .git but cannot plant in it
+		// what the host's git runs or follows when ccc commits the folder.
+		"--volume", filepath.Join(s.Folder, ".git")+":"+containerWorkspace+"/.git:ro,z",
 		"--volume", s.State+":"+containerState+":z",
 		"--workdir", containerWorkspace,
 		"--env", s.Agent.LoginEnv,
