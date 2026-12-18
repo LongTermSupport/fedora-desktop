@@ -58,10 +58,12 @@ its own skill entry point, exactly as an upgrade does.
 
 `format-markdown` and `regenerate-docs` are idempotent and reversible: running
 them twice produces the same tree, and `git diff` shows exactly what they did.
-`scratch-sweep-apply` deletes what the scratch sweep finds due, permanently and
-whatever its size: no archive is made, so there is nothing to restore. It never
-touches a `.scratch-keep`, in-TTL or in-use entry, or this session's directory;
-a tracked file that names an entry does not keep it. "In use" means a process's
+`scratch-sweep-apply` deletes only the due entries the scratch sweep judges
+DISPOSABLE, permanently and whatever their size: no archive is made, so there is
+nothing to restore. An UNCERTAIN entry (no no-value proof covers it) or a
+REFERENCED one (a tracked file names it) is kept and reported with its verdict
+and reason. It never touches a `.scratch-keep`, in-TTL or in-use entry, or this
+session's directory. "In use" means a process's
 working directory or a recorded background command. A checkout owned by root and
 swept by a non-root user keeps every entry: some root process is always unreadable,
 so the sweep cannot rule out that one works there. That fails safe. The branch
