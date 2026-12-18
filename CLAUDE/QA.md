@@ -4726,6 +4726,20 @@ consent screen or a refusal. Those texts are built from the list's names (`matri
 `internal/matrixclients` in Go. A file that configures one client itself gets a row in
 `client-specific.tsv` with what it does. A guard never gets a row.
 
+### matrix-client-copy-differs
+
+**What it is.** The list has three copies: `vars/matrix-clients.json` (the neutral one, which the
+v2 Element play reads), `helpers/pingbus/matrix_clients.json` (v1's, packaged with pingbus) and
+`src-go/internal/matrixclients/clients.json` (embedded in the Go tree bound for ccy). The test
+`TestEveryCopyOfTheListIsTheSame` fails when any copy's bytes differ from the neutral one's, and
+`TestTheCopyRuleFindsAChangedCopy` proves it names a changed copy.
+
+**Why it exists.** Each guard covers what its own copy says, so a client added to one copy alone
+leaves the guards reading another uncovered. Plan 00270 Task 4.6 leaves one copy (issue #677).
+
+**How to fix a finding.** Make the change in all three copies together; never drop a client to
+make them agree.
+
 ---
 
 ## Changing a Gate

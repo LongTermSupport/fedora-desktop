@@ -36,6 +36,8 @@ const (
 	repoRoot    = "../../.."
 	pingbusCopy = "helpers/pingbus/matrix_clients.json"
 	listCopy    = "src-go/internal/matrixclients/clients.json"
+	// neutralCopy is the copy no tree bound elsewhere holds, which the v2 Element play reads.
+	neutralCopy = "vars/matrix-clients.json"
 	matrixPlay  = "playbooks/imports/optional/common/play-matrix-clients.yml"
 	// denySettings is cc's deny file inside the pinned ccy release's tree: the release owns it, this
 	// checkout holds no copy (Plan 00270). CCY_RELEASE_TREE names the unpacked release.
@@ -46,6 +48,7 @@ const (
 	ruleUnlisted    = "matrix-client-unlisted"
 	ruleUncovered   = "matrix-client-guard-uncovered"
 	ruleNamedByHand = "matrix-client-named-by-hand"
+	ruleCopyDiffers = "matrix-client-copy-differs"
 	// dot spells the Secret Service's bus name, and below a deny rule's "everything under" glob,
 	// so no string here reads to the repository's guards as a secrets path or a comment.
 	dot   = "."
@@ -54,6 +57,9 @@ const (
 
 // keyringDenyRules are cc's denies on the Secret Service, required while any listed client keeps
 // its session there.
+// listCopies are every copy of the list, the neutral one first.
+var listCopies = []string{neutralCopy, pingbusCopy, listCopy}
+
 // appIDPattern is what a Flatpak app id looks like in a play: three or more dotted segments.
 var appIDPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_-]*){2,}$`)
 
@@ -429,6 +435,43 @@ func namedByHand(root fs.FS, needles []string, allowed map[string]bool) ([]strin
 	return hits, nil
 }
 
+// differingCopies names each copy whose bytes are not the first copy's, in the order given.
+func differingCopies(order []string, copies map[string][]byte) []string {
+	var out []string
+	for _, name := range order[1:] {
+		if !bytes.Equal(copies[name], copies[order[0]]) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// matrix-client-copy-differs: the list has three copies until Plan 00270 Task 4.6 leaves one (the
+// neutral one the v2 play reads, v1's beside pingbus, the Go one in a tree bound for ccy), and a
+// guard reading one copy covers only what that copy says, so every copy is the same bytes.
+func TestEveryCopyOfTheListIsTheSame(t *testing.T) {
+	copies := map[string][]byte{}
+	for _, name := range listCopies {
+		copies[name] = readRepo(t, name)
+	}
+	for _, name := range differingCopies(listCopies, copies) {
+		t.Errorf("%s: %s is not the same as %s; change every copy together (%s). See CLAUDE/QA.md %q",
+			ruleCopyDiffers, name, listCopies[0], strings.Join(listCopies, ", "), ruleCopyDiffers)
+	}
+}
+
+func TestTheCopyRuleFindsAChangedCopy(t *testing.T) {
+	order := []string{"a", "b", "c"}
+	same := []byte(`{"clients": []}`)
+	if got := differingCopies(order, map[string][]byte{"a": same, "b": same, "c": same}); len(got) != 0 {
+		t.Errorf("identical copies: got %q, want none", got)
+	}
+	changed := map[string][]byte{"a": same, "b": same, "c": []byte(`{"clients": [] }`)}
+	if got := differingCopies(order, changed); !slices.Equal(got, []string{"c"}) {
+		t.Errorf("one changed copy: got %q, want [c]", got)
+	}
+}
+
 // matrix-client-named-by-hand: no code outside the list, its covered consumers and the declared
 // client-specific files spells out a listed client's app id or native path.
 func TestNoGuardNamesAClientByHand(t *testing.T) {
@@ -441,7 +484,7 @@ func TestNoGuardNamesAClientByHand(t *testing.T) {
 		}
 	}
 	allowed := readClientSpecific(t)
-	for _, f := range []string{pingbusCopy, listCopy, kitLauncher, clientSpecific} {
+	for _, f := range []string{neutralCopy, pingbusCopy, listCopy, kitLauncher, clientSpecific} {
 		allowed[f] = true
 	}
 	hits, err := namedByHand(os.DirFS(repoRoot), needles, allowed)

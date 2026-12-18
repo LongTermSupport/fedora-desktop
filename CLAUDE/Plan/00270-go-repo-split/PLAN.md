@@ -328,8 +328,9 @@ Task detail, status notes and the repository-boundary decision are in
     `cc-claude` with `ccclaude`, `cc-token` with `cctoken`): nothing deploys or imports them.
   - [x] ✅ Before `internal/lightning` goes: the Lightning team defaults moved out of it to
     `vars/lightning-team-defaults.json`, with every reader, and the teamchat play reads Lightning's
-    app id from `helpers/pingbus/matrix_clients.json`, not the frozen `internal/matrixclients`
-    copy (issue #677). `qa/extractedtrees`' `TestNoRunTimeReaderReadsDataUnderAFrozenTree` holds
+    app id from the Matrix client list's neutral copy `vars/matrix-clients.json`, neither v1's
+    `helpers/pingbus` copy nor the frozen `internal/matrixclients` one; `matrixclientguards`
+    (`matrix-client-copy-differs`) holds all three the same bytes until Task 4.6 leaves one (issue #677). `qa/extractedtrees`' `TestNoRunTimeReaderReadsDataUnderAFrozenTree` holds
     that no play, helper, script or command reads a data file under a frozen tree.
   - [ ] 🔄 Unit T (`internal/teams` and what imports it), which fix635's systemd unit rule waits
     on. 17 suites test it with no port in lts-agentic-ccy; ccy's owning seat marks each one
