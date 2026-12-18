@@ -47,5 +47,11 @@ here.
 - **The five wrong rows** (`emit`, `rootargs`, `cmdmain`, `proc`, `discovery`): Task 4.5 removes
   them and cites this file. The trees go back to being this repository's own code until the kit
   publishes them (Unit Q). Unit Q stays as written, and its first step is now the kit release.
+- **Open, later in this plan: which copy of `proc` and `discovery` becomes the one copy.** The
+  two repositories now hold different programs under these names: the issue 610 tree reaping
+  and `trees.go` exist only here, and `priority.go`, `shebang.go` and `--trees` handling exist
+  only in ccy. Removing the rows does not settle the fork. Before Unit Q publishes them from
+  the kit, one side's changes are merged into the other and that copy becomes the only one, so
+  the fork does not become permanent by default.
 - **The right row** (`matrixclients`): Task 4.6 moves its live readers onto ccy's release and
   deletes the copy in the same commit.
