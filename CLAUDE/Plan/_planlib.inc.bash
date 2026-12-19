@@ -200,6 +200,13 @@ _plan_err() {
     return 1
 }
 
+# _plan_bash_waits_procsub <major> <minor> — whether that bash can `wait` on a process
+# substitution's pid (5.1 and later), as plan_start_log's log writer does.
+_plan_bash_waits_procsub() {
+    local major="$1" minor="$2"
+    ((major > 5 || (major == 5 && minor >= 1)))
+}
+
 _plan_banner() {
     local rule='============================================================'
     printf '%s\n==> %s\n%s\n' "${rule}" "$*" "${rule}"
@@ -517,6 +524,10 @@ plan_start_log() {
     if [[ -z "${PLAN_SCRIPT_DIR}" ]]; then
         _plan_err "plan_start_log called before plan_init" || return 1
     fi
+    if ! _plan_bash_waits_procsub "${BASH_VERSINFO[0]}" "${BASH_VERSINFO[1]}"; then
+        _plan_err "plan_start_log needs bash 5.1 or later (this is ${BASH_VERSION}): its log writer" \
+            "waits on a process substitution, which an older bash cannot" || return 1
+    fi
     if [[ "${where}" == "auto" ]]; then
         base="$(basename "$0")"
         base="${base%.bash}"
@@ -574,6 +585,8 @@ plan_start_log() {
     # never blocks) and then write-only; the group reopens the read-write descriptor
     # read-only through /dev/fd, which reopens the open fifo, not its path, and closes the
     # write ends it inherited: a write end held by the reader's side would hide EOF forever.
+    # If this exec cannot open a descriptor (the descriptor limit), a non-interactive bash
+    # ends the script at once with only its own redirection error; nothing has been run yet.
     exec {fifoRw}<>"${fifo}" {fifoOut}>"/dev/fd/${fifoRw}"
     rm -f "${fifo}"
     { tee >(awk '{ gsub(/\033\[[0-9;]*[A-Za-z]/, ""); print; fflush() }' >"${PLAN_RUN_LOG}")
