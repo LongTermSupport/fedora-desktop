@@ -155,7 +155,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   importing a ccy package) before the rule changed. The sweep found 17 edges: `matrixclients`
   (chat-client-info, chatclientinfo, matrixclientguards, and the v1 `pingbus/statusline`),
   `hostgit` (checkout-gate, release-plan, promptfetch, promptgit, vmtest, watchlist; Task 4.1
-  names it),
+  names it; cut: `hostgit` is regrouped to stays, as Task 4.1 says, and its one ccy importer,
+  `ccc`, is the ratchet row that goes with the ccy trees),
   `desktopenv` (open), `ccyenv` (setuprclone, vaultlist; cut: they use the new stays package
   `internal/incontainer`, and the frozen `internal/ccyenv` tree is deleted), and tests that read ccy internals
   (`checkoutguards`: lightning, playlock; `helpcheck`: containerimages, lightning). They are the
