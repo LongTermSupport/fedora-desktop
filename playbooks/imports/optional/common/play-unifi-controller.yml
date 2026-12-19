@@ -534,7 +534,6 @@
       become: false
       register: unifi_admin_password_encrypted
       changed_when: false
-      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe under no_log; the fail below gives the reason
       no_log: true
       when: unifi_admin_password is not defined
@@ -550,6 +549,7 @@
           admin login was not changed. Check that {{ root_dir }}/ansible.cfg names a vault
           password file that exists, then run this play again.
       when:
+        - not ansible_check_mode
         - unifi_admin_password_encrypted is not skipped
         - unifi_admin_password_encrypted.rc | default(1) != 0
 
@@ -561,7 +561,9 @@
         block: "{{ unifi_admin_password_encrypted.stdout }}"
         create: false
       become: false
-      when: unifi_admin_password is not defined
+      when:
+        - not ansible_check_mode
+        - unifi_admin_password is not defined
 
     - name: Resolve the UniFi Admin Password for This Run
       ansible.builtin.set_fact:

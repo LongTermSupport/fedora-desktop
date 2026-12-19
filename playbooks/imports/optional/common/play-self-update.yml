@@ -316,7 +316,6 @@
       become: false
       register: self_update_webhook_encrypted
       changed_when: false
-      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe under no_log; the fail below gives the reason
       no_log: true
       when:
@@ -335,6 +334,7 @@
           self-update was not set up. Check that {{ root_dir }}/ansible.cfg names a vault
           password file that exists, then run the play again.
       when:
+        - not ansible_check_mode
         - self_update_webhook_encrypted is not skipped
         - self_update_webhook_encrypted.rc | default(1) != 0
 
@@ -347,6 +347,7 @@
         create: false
       become: false
       when:
+        - not ansible_check_mode
         - self_update_on
         - self_update_webhook_asked | default(false)
         - self_update_slack_webhook_url | length > 0
