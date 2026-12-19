@@ -110,12 +110,16 @@ func (s Scope) Reads(path string) bool {
 	return false
 }
 
-// fileGlobs is whether globs is a non-empty list each of which names files by an extension in its
-// last path segment: a pattern that matches a file name, never a directory.
+// fileGlobs is whether globs is a non-empty list each of which ends in a file pattern: a last
+// path segment with a wildcard followed by a literal extension (`*.yml`, `ci-*.bash`) and no
+// further wildcard. A dot alone proves nothing (`.github`, `vendor/github.com`, `docs/v1.2` are
+// directories) and a literal file path says nothing of what else matches, so those are not file
+// patterns and their rule reads everything.
 func fileGlobs(globs []string) bool {
 	for _, g := range globs {
 		last := g[strings.LastIndex(g, "/")+1:]
-		if !strings.Contains(last, ".") || strings.Contains(last, "**") {
+		star := strings.LastIndex(last, "*")
+		if star < 0 || strings.Contains(last, "**") || !strings.Contains(last[star:], ".") || strings.ContainsAny(last[star+1:], "*?[") {
 			return false
 		}
 	}
