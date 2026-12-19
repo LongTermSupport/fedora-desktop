@@ -62,7 +62,7 @@ Verdicts:
 | fix-689-build-tag-guard          | `84f4d1311` | 2026-12-19 | 2/0 (+2)           | a dev seat            | LAND          | issue 689; reviewed                                                                                                                                                        |
 | fix-690-exec-bit                 | `affd0fd8e` | 2026-12-19 | 2/0 (+2)           | a dev seat            | LAND          | issue 690; reviewed                                                                                                                                                        |
 | fix-691-unicode-edition          | `22d9103d8` | 2026-12-19 | 2/0 (+2)           | a dev seat            | LAND          | issue 691; reviewed                                                                                                                                                        |
-| fix/ccc-git-readonly             | `c6285a9cb` | 2026-12-18 | 1/0 (+1)           | a dev seat            | LAND          | ccc binds the session folder's `.git` read-only; waits on its review and landing                                                                                           |
+| fix/ccc-git-readonly             | `c6285a9cb` | 2026-12-18 | 1/0 (+1)           | not recorded | VOTE | the work it carried (ccy issue 216) is done in ccy (release 0.1.45, issue closed 18 Dec); a value judgment, the defender keeps anything unique |
 | fix/ccc-release                  | `3fa1fb014` | 2026-12-18 | 4/0 (+4)           | the owner             | KEEP          | held for the owner's ruling on the image-inputs gate (their open Q142); its commits are not on F44                                                                         |
 | fix563                           | `4359a48bc` | 2026-12-07 | 2/0 (+1)           | a dev seat            | VOTE | issue 563 (open) fix blocked by the secret guard; the red WIP commit is the only record of the approach                                                                    |
 | lightning-default-client         | `be6bf1e08` | 2026-11-23 | 2/2 (+1)           | Plan 00254            | OWNER-DECIDES | `f29352f9f` makes Lightning the default Matrix client (held); the owner of the work is gone                                                                                |
@@ -97,7 +97,7 @@ None of these is an ancestor of F44 (`git merge-base --is-ancestor` is false), s
 
 ## Counts
 
-46 remote branches: 17 live work (12 LAND, 5 IN-FLIGHT), 14 NO-VALUE, 9 VOTE, 2 OWNER-DECIDES
+46 remote branches: 16 live work (11 LAND, 5 IN-FLIGHT), 14 NO-VALUE, 10 VOTE, 2 OWNER-DECIDES
 (`lightning-default-client`: the held product choice of the default Matrix client;
 `rescue/plan-xhost-lxc-members`: Plan 00263's owner decisions D1/D3/Phase E, Q64), 4 KEEP; plus 7
 local-only rows (6 NO-VALUE, 1 KEEP). The NO-VALUE and VOTE rows are what the window's no-value
