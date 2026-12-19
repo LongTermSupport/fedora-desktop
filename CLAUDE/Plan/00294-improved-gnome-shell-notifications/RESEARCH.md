@@ -47,8 +47,9 @@ what the sender's team told us about its behaviour.
   Silence, and a missed-call notice; invite, verification-request and call-started notices; a
   per-room summary of missed mentions; a held summary after quiet hours or a snooze; and a
   generic stale-action notice. A window alert or taskbar flash is separate.
-- A new room's card from a background account is spaced by 2 s in multi-account mode. That is the
-  only pacing: there is still no count-based batching.
+- Besides the 2 s multi-account spacing of a new room's card from a background account, a
+  resumed-sync backlog collapses to one card per room (1 s hold). There is still no count-based
+  batching across rooms.
 - A per-account digest of many rooms does not exist in the released sender. A design and an
   unbuilt branch exist in the sender's private repository; neither is landed, and nothing of
   them is recorded here beyond that fact.
