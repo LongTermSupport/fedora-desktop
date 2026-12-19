@@ -508,8 +508,9 @@
     # `rsyslog_disabled: false` (a host that forwards or reads syslog keeps it; the play does
     # not start it again, it only stops touching it). Anything that reads /var/log/messages
     # stops being fed; the journal has the lines. The rotated messages-* files already on disk
-    # are not removed here: whether logrotate ever ages them out is that package's own stanza
-    # (not in this repository), so nothing here promises they go.
+    # are not removed here: the rsyslog package's logrotate stanza has no notifempty, so
+    # logrotate keeps rotating the empty file and the old ones age out over its rotate count
+    # (Fedora's default is weekly, rotate 4).
     - name: Read the services this host has
       ansible.builtin.service_facts:
       tags: journald

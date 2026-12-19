@@ -204,8 +204,9 @@ These playbooks are executed automatically by `playbook-main.yml` during initial
   The journal is kept on disk (`Storage=persistent`) and is the one system log: rsyslog is
   disabled and stopped on every run (never masked) unless `host_vars` sets
   `rsyslog_disabled: false`, for a host that forwards or reads syslog. The rotated
-  `/var/log/messages-*` files already on disk are left alone; whether logrotate ever removes
-  them is the logrotate package's own stanza, which this play does not change
+  `/var/log/messages-*` files already on disk are not removed by the play: the rsyslog
+  package's logrotate stanza has no `notifempty`, so logrotate keeps rotating the empty file
+  and the old ones drop off after its rotate count (Fedora's default is weekly, rotate 4)
 - Optimizes DNF with parallel downloads
 - Configures hardware settings
 - On the **desktop** profile, installs ABRT, sets the crash-reporting policy

@@ -34,8 +34,11 @@ container runs Ansible.
   `--vfs-cache-max-age 336h` and a new templated `--vfs-cache-min-free-space 50G` by default,
   with `--vfs-write-back 5s` kept. A mount's own host variables still override each value.
 - **L4, logs.** journald stays capped at the existing `SystemMaxUse` default (500M) and gets
-  `Storage=persistent`. rsyslog is disabled and stopped (not masked), enforced on every run.
-  Rotated `/var/log/messages-*` files age out through logrotate.
+  `Storage=persistent`. rsyslog is disabled and stopped (not masked), enforced on every run
+  unless `host_vars` sets `rsyslog_disabled: false`. Rotated `/var/log/messages-*` files age
+  out through logrotate over its rotate period: the package's stanza has no `notifempty`, so
+  logrotate's `ifempty` default keeps rotating the empty file (Fedora's defaults are weekly,
+  rotate 4; stated as the default, not as read on every host). The play deletes nothing.
 - A stated test and recovery path for each item, and `changed=0` on a second run.
 
 ## Non-Goals
@@ -170,7 +173,8 @@ Still open, for the first phase:
   not from a swallowed error. Anything that reads `/var/log/messages` stops being fed (the
   journal has the same lines); the play's comment says so.
 - [x] ✅ **Task 3.3**: note in the play that rotated `/var/log/messages-*` files are left to
-  logrotate and are not removed.
+  logrotate and are not removed by the play; they age out over logrotate's rotate period (the
+  rsyslog stanza has no `notifempty`, so the empty file keeps rotating).
 
 ### Phase 4: tests, recovery and review
 
