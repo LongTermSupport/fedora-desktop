@@ -248,6 +248,8 @@ also	.semgrep/stdin-wait.yml,.semgrep/stdin-wait.py	go	-	qa/cmd/qa-stdin-wait
 also	.semgrep/walk-open.yml,.semgrep/walk-open.py	go	-	qa/cmd/qa-walk-open
 # The qa/ansible slice test reads this play to hold its check_mode: false (issue 693).
 also	playbooks/imports/play-claude-yolo.yml	go	-	internal/chatclientinfo,qa/ansible
+# The qa/ansible release-command test reads this task file to hold its check-mode skips (issue 694).
+also	tasks/ccy-release-command.yml	go	-	qa/ansible,qa/commandclass
 also	playbooks/imports/play-agent-bus-v1-removal.yml,playbooks/imports/optional/common/play-teamchat-element.yml	go	-	internal/checkoutguards
 also	.claude/ccy/.gitignore	go	-	internal/checkoutpin
 also	playbooks/imports/play-teamchat.yml	go	-	internal/installplay,qa/toolchain

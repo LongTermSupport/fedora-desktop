@@ -21,7 +21,8 @@
 #
 # Under --check the cache directory task only reports that it would create the directory, so the
 # download and the copy that reads its result are skipped (not ansible_check_mode): a dry run
-# writes nothing, and must not fail for want of what an earlier task would have written.
+# writes nothing, and must not fail for want of what an earlier task would have written. A dry run
+# therefore does not report this command's install or update: a clean --check says nothing about it.
 #
 # Inputs
 #   ccy_command_name   required; the release asset's command part, <name>-linux-<goarch>
