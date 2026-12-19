@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.21 — container 2.84.735
+
+- **The recorded container is the pinned ccy's.** This tree is not deployed; its launcher's
+  `REQUIRED_CONTAINER_VERSION` and Dockerfile label now record 2.84.735, the container ccy
+  v0.1.63 (`ccy-release.pin`) requires, and the `ccy-release-drift` test holds them to the pin's
+  new `ccy_container_version` line, so they cannot fall behind a pin bump again.
+- **teamchat v0.1.25** on the hosts and in src-go's vendored module, from v0.1.24: the teamchat
+  ccy v0.1.63's image carries, held equal to the pin's `ccy_teamchat_version` by the same test.
+
 ## 3.125.20 — container 2.84.732
 
 - **go-kit v0.5.0**, from v0.4.3, the library src-go builds on. It adds `gitx.Worktrees`,

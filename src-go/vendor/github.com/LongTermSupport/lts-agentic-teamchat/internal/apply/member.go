@@ -475,8 +475,31 @@ func (r *run) finishPending(ctx context.Context, p *Pending) error {
 			return err
 		}
 		return r.clear(StepRoles)
+	case p.Op == OpFailoverSwitch:
+		return r.finishSwitch(ctx, p)
 	}
 	return r.resume(ctx, p, "")
+}
+
+// finishSwitch completes a recorded coordinator switch with no new reading: a role step the crash
+// left is finished first, then the one function that assigns the acting seat makes the rest of the
+// recorded change, and the record is cleared.
+func (r *run) finishSwitch(ctx context.Context, p *Pending) error {
+	switch {
+	case isRoleStep(p.Step):
+		if err := r.finishRole(ctx, p); err != nil {
+			return err
+		}
+	case p.Step != StepRecord:
+		return refusedf("the pending failover.switch has a step %q this build did not write", p.Step)
+	}
+	if r.recordedTarget() == "" {
+		r.res.Notes = append(r.res.Notes, "the recorded switch to "+p.Switch.Promote+" was not made: it is not an enrolled seat that reads human text and that the declaration names")
+	}
+	if err := r.assignActing(ctx); err != nil {
+		return err
+	}
+	return r.clear(StepRoles)
 }
 
 func (r *run) clear(step string) error {

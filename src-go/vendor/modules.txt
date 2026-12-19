@@ -19,7 +19,7 @@ github.com/LongTermSupport/lts-agentic-go-kit/testkit/testconn
 github.com/LongTermSupport/lts-agentic-go-kit/testkit/unitsandbox
 github.com/LongTermSupport/lts-agentic-go-kit/ttyecho
 github.com/LongTermSupport/lts-agentic-go-kit/ui
-# github.com/LongTermSupport/lts-agentic-teamchat v0.1.24
+# github.com/LongTermSupport/lts-agentic-teamchat v0.1.25
 ## explicit; go 1.26.0
 github.com/LongTermSupport/lts-agentic-teamchat/declare
 github.com/LongTermSupport/lts-agentic-teamchat/duty

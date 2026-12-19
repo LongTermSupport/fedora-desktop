@@ -73,6 +73,15 @@ type LinkPost struct {
 	Quiet                     bool
 }
 
+// ThreadLinksPost is the message teamchat writes itself under a human's top-level Post (issue
+// 159): it names the questions Qs, whose threads answer the post, and mentions To, the post's
+// sender, unless Quiet. Room is the questions room, for the permalinks.
+type ThreadLinksPost struct {
+	Post, To, Room string
+	Qs             []int64
+	Quiet          bool
+}
+
 // RetitlePost is a coordinator's retitle of its own question Q<N> (A 10.4): Original is the
 // question's root event as fetched, and Headline the new headline, which a closed question
 // prefixes with ClosedTitle.
@@ -467,6 +476,56 @@ func (c Composer) LinkBack(l LinkPost) (Outgoing, error) {
 	}
 	body := QuestionName(int(l.N)) + ": answered in its thread: " + l.Permalink
 	obj := kitted([]Member{M("v", Int(WireMajor)), M("n", Int(l.N)), M("link", Str(l.Link))})
+	mentioned, msgtype := []string{l.To}, MsgText
+	if l.Quiet {
+		mentioned, msgtype = nil, MsgNotice
+	}
+	content := c.pilled(agentContent(msgtype, body, mentioned, ReplyTo(l.Post), KeyThread, obj), mentioned)
+	if _, err := decodeSent(content, QuestionKeys); err != nil {
+		return Outgoing{}, err
+	}
+	if err := c.screen(body); err != nil {
+		return Outgoing{}, err
+	}
+	key := DuplicateKey(KeyThread, "", l.Post, nil, body)
+	return Outgoing{Purpose: PurposeQuestions, Content: content, dupKey: key, dedupe: true}, nil
+}
+
+// ThreadLinks composes the one message an agent may leave under a human's top-level post (issue
+// 159): a top-level reply to the post, written by teamchat from question numbers alone, each of
+// which must name a question the team keeps. It is in the link form a link-back has (the first
+// question's number and its root event), so an older kit reads it as it reads any link, and the
+// body lists every thread's permalink. It neither waits nor closes.
+func (c Composer) ThreadLinks(l ThreadLinksPost) (Outgoing, error) {
+	if class, err := c.agent(); err != nil || class != SenderCoordinator {
+		return Outgoing{}, questionsRole(err)
+	}
+	if len(l.Qs) == 0 {
+		return Outgoing{}, refused(ReasonTarget, "name the question threads that answer the post")
+	}
+	if _, known := c.Questions.Attachment(l.Post); !known {
+		return Outgoing{}, refused(ReasonTarget, "the post linked to is not a post this team holds")
+	}
+	if !c.Roster.IsHuman(l.To) {
+		return Outgoing{}, refused(ReasonTarget, "the links mention the human whose post they answer")
+	}
+	names, links := make([]string, 0, len(l.Qs)), make([]string, 0, len(l.Qs))
+	var first IndexedQuestion
+	for i, n := range l.Qs {
+		q, ok := c.Questions.Question(n)
+		switch {
+		case !ok || q.Redacted() || q.Provisional:
+			return Outgoing{}, refused(ReasonTarget, QuestionName(int(n))+" is not a question")
+		case slices.Contains(l.Qs[:i], n):
+			return Outgoing{}, refused(ReasonTarget, QuestionName(int(n))+" is named twice")
+		}
+		if i == 0 {
+			first = q
+		}
+		names, links = append(names, QuestionName(int(n))), append(links, Permalink(l.Room, q.EventID))
+	}
+	body := strings.Join(names, ", ") + ": answered in their threads: " + strings.Join(links, " ")
+	obj := kitted([]Member{M("v", Int(WireMajor)), M("n", Int(l.Qs[0])), M("link", Str(first.EventID))})
 	mentioned, msgtype := []string{l.To}, MsgText
 	if l.Quiet {
 		mentioned, msgtype = nil, MsgNotice

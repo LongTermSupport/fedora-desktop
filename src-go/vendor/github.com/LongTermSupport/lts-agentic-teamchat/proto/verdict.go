@@ -292,7 +292,10 @@ func (j Judge) meta(v Verdict) Verdict {
 	_, receipt := v.Event.Content.Get(KeyReceipt)
 	_, restart := v.Event.Content.Get(KeyRestart)
 	_, restartReceipt := v.Event.Content.Get(KeyRestartReceipt)
+	_, announce := v.Event.Content.Get(KeyKitAnnounce)
 	switch {
+	case announce && v.Class != SenderCoordinator && v.Class != SenderWorker:
+		return drop(v, ReasonRole)
 	case restart && v.Class != SenderCoordinator:
 		return drop(v, ReasonRole)
 	case restartReceipt:
@@ -301,7 +304,7 @@ func (j Judge) meta(v Verdict) Verdict {
 		// forgery. The receipt's reader checks the host identity itself and decodes with
 		// DecodeContent.
 		return drop(v, ReasonRole)
-	case restart:
+	case restart, announce:
 	case !receipt || v.Class != SenderCoordinator && v.Class != SenderWorker:
 		return v
 	}
