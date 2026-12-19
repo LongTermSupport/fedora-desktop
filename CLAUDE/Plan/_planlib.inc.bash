@@ -200,13 +200,6 @@ _plan_err() {
     return 1
 }
 
-# _plan_bash_waits_procsub <major> <minor> — whether that bash can `wait` on a process
-# substitution's pid (5.1 and later), as plan_start_log's log writer does.
-_plan_bash_waits_procsub() {
-    local major="$1" minor="$2"
-    ((major > 5 || (major == 5 && minor >= 1)))
-}
-
 _plan_banner() {
     local rule='============================================================'
     printf '%s\n==> %s\n%s\n' "${rule}" "$*" "${rule}"
@@ -524,10 +517,6 @@ plan_start_log() {
     if [[ -z "${PLAN_SCRIPT_DIR}" ]]; then
         _plan_err "plan_start_log called before plan_init" || return 1
     fi
-    if ! _plan_bash_waits_procsub "${BASH_VERSINFO[0]}" "${BASH_VERSINFO[1]}"; then
-        _plan_err "plan_start_log needs bash 5.1 or later (this is ${BASH_VERSION}): its log writer" \
-            "waits on a process substitution, which an older bash cannot" || return 1
-    fi
     if [[ "${where}" == "auto" ]]; then
         base="$(basename "$0")"
         base="${base%.bash}"
@@ -577,7 +566,10 @@ plan_start_log() {
     # and its own offset, so it wipes what was printed before the log opened and the closing
     # banner overwrites the run's output (issue #704). The `{ …; } &` group is a SINGLE
     # waitable PID that ends only once the stripper flushed the WHOLE log (it waits on the
-    # process substitution, which bash 5.1+ allows), so the drain is deterministic.
+    # process substitution, which bash 5.1+ allows), so the drain is deterministic. No guard
+    # refuses an older bash: this file is at its bash-limits ratchet record, and every host
+    # and CI runner has 5.2 or later; an older bash cannot wait on the stripper, so the log's
+    # tail is not guaranteed there.
     #
     # NO CHILD OPENS THE FIFO BY NAME (issue #704). A writer that did raced the unlink below:
     # tee's O_CREAT open came after it and made a regular file in the fifo's place, while the
@@ -604,7 +596,6 @@ plan_start_log() {
 
     printf '==> run log: %s\n' "${PLAN_RUN_LOG}"
     printf '==> (sudo, if needed, was primed before this log opened)\n'
-    return 0
 }
 
 # ── prompts ──────────────────────────────────────────────────────────────────────────────

@@ -747,37 +747,12 @@ else
         "is dormant), so this log is unscrubbed" "${FILECONSOLE}"
 fi
 
-# The log writer waits on its stripper, a process substitution: bash 5.1 or later. An older
-# bash is refused by name before any fifo is made, never left to hang or lose the log's tail.
-BASHOK=""
-for version in 5.1 5.2 6.0; do
-    if ! _plan_bash_waits_procsub "${version%.*}" "${version#*.}"; then BASHOK="${BASHOK} refused ${version};"; fi
-done
-for version in 5.0 4.4 3.2; do
-    if _plan_bash_waits_procsub "${version%.*}" "${version#*.}"; then BASHOK="${BASHOK} accepted ${version};"; fi
-done
-if ! _plan_bash_waits_procsub "${BASH_VERSINFO[0]}" "${BASH_VERSINFO[1]}"; then
-    BASHOK="${BASHOK} refused this bash ${BASH_VERSION};"
-fi
-assert_eq "bash 5.1 and later are accepted for the log writer, 5.0 and earlier refused" "" "${BASHOK}"
-
-# The check forced to say "too old": plan_start_log refuses, names bash 5.1, and makes no fifo.
-OLDBASHTEST="${TMPROOT}/f/repo/CLAUDE/Plan/00007-init/oldbash.bash"
-cat >"${OLDBASHTEST}" <<OLDBASH_EOF
-#!/usr/bin/env bash
-set -euo pipefail
-source '${LIB}'
-_plan_bash_waits_procsub() { return 1; }
-plan_init "\${BASH_SOURCE[0]}"
-plan_mode gather
-plan_start_log "\$1"
-printf 'OLDBASH-REACHED\n'
-OLDBASH_EOF
-OLDBASHRC=0
-OLDBASHOUT="$(timeout 20 bash "${OLDBASHTEST}" "${TMPROOT}/oldbash.log" 2>&1)" || OLDBASHRC=$?
-assert_eq "plan_start_log under a bash too old for its writer exits non-zero" "1" "$((OLDBASHRC != 0))"
-assert_contains "plan_start_log names the bash it needs" "bash 5.1 or later" "${OLDBASHOUT}"
-assert_not_contains "plan_start_log stops before the script goes on" "OLDBASH-REACHED" "${OLDBASHOUT}"
+# The log writer waits on its stripper, a process substitution, which needs bash 5.1 or later.
+# The library holds no guard (it is at its bash-limits record), so the suite holds the
+# assumption: a runner with an older bash fails here, by name, rather than cutting logs short.
+BASHNEW=1
+if ((BASH_VERSINFO[0] < 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] < 1))); then BASHNEW=0; fi
+assert_eq "this bash (${BASH_VERSION}) is 5.1 or later, as the log writer needs" "1" "${BASHNEW}"
 
 # The log writer's opens must not race the unlink of the fifos (issue #704). The fifos were
 # once removed by the parent as soon as its own write-open returned, while tee (and awk) still

@@ -14,6 +14,7 @@ Run from this folder: python3 -m unittest test_build_cycle
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -591,18 +592,31 @@ class BuildCycleTest(unittest.TestCase):
     def test_check_stops_while_another_run_holds_the_lock(self) -> None:
         lock = self.runtime / "lightning-local-build.lock"
         lock.touch()
+        # The holder writes nothing and gets a group of its own, ended whole below: flock's
+        # child sleep would otherwise outlive flock, holding the test runner's output open.
         holder = subprocess.Popen(
             ["flock", str(lock), "sleep", "30"],
             stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
         )
         try:
             deadline = time.monotonic() + 5
-            while subprocess.run(["flock", "--nonblock", str(lock), "true"], check=False).returncode == 0:
+            while (
+                subprocess.run(
+                    ["flock", "--nonblock", str(lock), "true"],
+                    check=False,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                ).returncode
+                == 0
+            ):
                 self.assertLess(time.monotonic(), deadline, "the holder never took the lock")
                 time.sleep(0.05)
             res = self.run_step("check", STUB_BUILDER_INSTALLED="1", STUB_CHECK_STUBS="1")
         finally:
-            holder.terminate()
+            os.killpg(holder.pid, signal.SIGTERM)
             holder.wait(timeout=10)
         out = res.stdout + res.stderr
         self.assertNotEqual(res.returncode, 0, out)
