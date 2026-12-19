@@ -75,8 +75,10 @@ jobs:
 
       # The base is the push's head before it, or the pull request's base. A new branch or a
       # rewritten base (no before, all zeros, or a commit this clone does not have) is compared
-      # against the default branch instead. A base that is the head itself (a push to the default
-      # branch with no usable before) would be an empty range that passes unjudged, so it fails.
+      # against the default branch instead. A base that is the head itself fails on the default
+      # branch (no usable before: an empty range there would pass unjudged); on any other ref (a
+      # new ci/ branch made at the default branch's tip, a tag of an existing commit) the push adds
+      # no commits, so it passes.
       - name: Scan the added commits
         env:
           EVENT: ${{ github.event_name }}
@@ -97,8 +99,12 @@ jobs:
             base="$(git rev-parse --verify "refs/remotes/origin/${DEFAULT_BRANCH}^{commit}")"
           fi
           if [ "$(git rev-parse --verify "${base}^{commit}")" = "$head" ]; then
-            echo "::error::the base of this scan is the head itself (${head}), so the range of added commits is empty and nothing would be judged; run this workflow by hand (workflow_dispatch) for the full report"
-            exit 1
+            if [ "$GITHUB_REF" = "refs/heads/${DEFAULT_BRANCH}" ]; then
+              echo "::error::the base of this scan is the head itself (${head}), so the range of added commits is empty and nothing would be judged; run this workflow by hand (workflow_dispatch) for the full report"
+              exit 1
+            fi
+            echo "${GITHUB_REF} adds no commits beyond the default branch ${DEFAULT_BRANCH}: nothing to scan"
+            exit 0
           fi
           scripts/qa-private-names.bash range "${base}..${head}"
 

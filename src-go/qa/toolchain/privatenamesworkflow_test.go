@@ -106,6 +106,9 @@ func checkPrivateNamesAddedJob(t *testing.T, wf privateNamesWF, data string) {
 	if !strings.Contains(addedRuns, `= "$head" ]`) || !strings.Contains(addedRuns, "::error::") {
 		t.Errorf("the %q job does not fail when the base is the head itself (an empty range would pass unjudged)", privateNamesAddedJob)
 	}
+	if !strings.Contains(addedRuns, `"$GITHUB_REF" = "refs/heads/${DEFAULT_BRANCH}"`) || !strings.Contains(addedRuns, "exit 0") {
+		t.Errorf("the %q job's base-is-head guard must fail only on the default branch and pass any other ref (a new ci/ branch at its tip, a tag) that adds no commits", privateNamesAddedJob)
+	}
 	if strings.Contains(addedRuns, "--all") || strings.Contains(addedRuns, " tree ") {
 		t.Errorf("the %q job scans more than the added commits, so old history would block a change", privateNamesAddedJob)
 	}
