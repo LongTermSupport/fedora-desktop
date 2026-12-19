@@ -613,7 +613,7 @@ const (
 	// The edges of a package that stays into a package that leaves (Task 1.6), each cut by Task
 	// 1.2: the package moves to the group it belongs to, or is published in ccyAPI with its reason.
 	taskMatrixClients = "Plan 00270 Task 1.6: matrixclients is regrouped to stays or published (Task 4.6)"
-	taskHostgit       = "Plan 00270 Task 1.6: hostgit is stays' (its ccy importer, ccc, moves to ccy's repository with the ccy trees, Task 4.1)"
+	taskHostgit       = "Plan 00270 Task 1.6: hostgit is stays' (its ccy importer, ccc, moves to ccy's repository and uses ccy's ccygit there, Task 4.1)"
 	taskDesktopenv    = "Plan 00270 Task 1.6: desktopenv is regrouped to stays or published"
 	taskCcyTreeTests  = "Plan 00270 Task 1.6: the tests that read ccy's trees move to ccy's repository (Task 4.3)"
 )

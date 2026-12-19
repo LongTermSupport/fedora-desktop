@@ -222,9 +222,12 @@ Task detail, status notes and the repository-boundary decision are in
     `3ef0a1afa`; it dropped `internal/hostgit`, which the ccy repository's `internal/ccygit`
     replaces). The 69 Go units that are in that release and exist here (cmd, internal and the `qa/` gates) are
     frozen in `src-go/extracted-trees.tsv`, `git diff 3ef0a1afa..` over them empty. Still open:
-    `internal/hostgit` (here only; it stays while anything here imports it: five importers in the
-    ccy group (`ccc`, `ccproject`, `ccylaunch`, `sessions`, `teams/host`) go with the trees,
-    and the desktop tools still use it), and the file trees
+    `internal/hostgit` (here only; it stays while anything here imports it: the desktop tools use it
+    (it is stays', Task 1.6), and of the five ccy-group importers this passage named only `ccc`
+    is left (a ratchet row): it goes to ccy's repository and uses ccy's `internal/ccygit` there,
+    which has the surface it needs: `ccygit.New(r execx.Runner) *gitx.Git` at v0.1.66, the same
+    signature as `hostgit.New`, and `ccc` calls only `Dirty`, `CommitAll`, `InitRepo` and
+    `SetLocalConfig` on the result), and the file trees
     (`files/var/local/claude-yolo/`, `files/var/local/claude-code/`, `files/opt/claude-yolo/`,
     `docs/ccy*.md`), which hooks, tests and plays here still read, so they are frozen when those
     read the pinned release instead.
