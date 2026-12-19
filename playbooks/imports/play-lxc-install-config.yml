@@ -116,6 +116,7 @@
         argv: [systemctl, is-active, firewalld.service]
       register: lxc_firewalld_active
       changed_when: false
+      check_mode: false
       failed_when: lxc_firewalld_active.rc not in [0, 3]
       when: lxc_firewalld_binary.stat.exists
 
@@ -226,6 +227,7 @@
       ansible.builtin.command: nmcli -t -f DEVICE,STATE device
       register: _nm_devs
       changed_when: false
+      check_mode: false
 
     # Setting the device unmanaged makes NM hand it off immediately while leaving
     # its current L3 config in place (no teardown) — safe while container veths
@@ -268,6 +270,7 @@
       ansible.builtin.command: nmcli -t -f DEVICE,STATE device
       register: _nm_devs_after
       changed_when: false
+      check_mode: false
       when:
         - _nm_set is not skipped
         - _nm_set.rc != 0
@@ -521,6 +524,7 @@
       ansible.builtin.command: lxc-checkconfig
       register: lxc_checkconfig_result
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: best-effort informational — lxc-checkconfig returns non-zero when optional kernel features are disabled
 
     - name: Show lxc-checkconfig results (review for any disabled features)

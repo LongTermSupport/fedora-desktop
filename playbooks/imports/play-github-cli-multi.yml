@@ -260,6 +260,7 @@
         executable: /bin/bash
       register: original_active_account
       changed_when: false
+      check_mode: false
       when: github_accounts_configured
 
     - name: Audit OAuth scopes for every configured GitHub account
@@ -268,6 +269,7 @@
         chdir: "{{ root_dir }}"   # repo root on sys.path so the helpers package imports
       register: scope_audit
       changed_when: false
+      check_mode: false
       when: github_accounts_configured
 
     - name: Display scope audit results per account
@@ -357,6 +359,7 @@
             label: "{{ item.item.key }}"
           register: passphrase_verify
           changed_when: false
+          check_mode: false
           failed_when: false  # FAIL-FAST-OK: test-then-fail — next task gives actionable error message
 
         - name: Fail fast if existing keys have wrong passphrase
@@ -542,6 +545,7 @@
             executable: /bin/bash
           register: github_key_audit
           changed_when: false
+          check_mode: false
           loop: "{{ github_accounts | default({}) | dict2items }}"
           loop_control:
             label: "{{ item.key }}"
@@ -614,6 +618,7 @@
           timeout: 45
           register: ssh_test
           changed_when: false
+          check_mode: false
           failed_when: false  # FAIL-FAST-OK: probe under no_log (its stdin is the passphrase); the fail below gives the reason
           loop: "{{ github_accounts | default({}) | dict2items }}"
           loop_control:
@@ -678,6 +683,7 @@
             argv: [ssh, -G, "github.com-{{ item.key }}"]
           register: ssh_alias_config
           changed_when: false
+          check_mode: false
           loop: "{{ github_accounts | default({}) | dict2items }}"
           loop_control:
             label: "{{ item.key }}"

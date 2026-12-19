@@ -16,6 +16,7 @@
     argv: [ps, -u, "{{ user_login }}", -o, "pid=,args="]
   register: podman_store_ps
   changed_when: false
+  check_mode: false
   # ps exits 1 when the user runs no process at all, which is a clean answer here.
   failed_when: podman_store_ps.rc not in [0, 1]
 

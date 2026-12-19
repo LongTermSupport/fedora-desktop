@@ -317,6 +317,7 @@
         chdir: "{{ root_dir }}"
       register: dconf_staleness
       changed_when: false
+      check_mode: false
       when: provisioning_profile != 'server'
 
     # umask 022: every session and the greeter read the compiled databases, and Ansible passes

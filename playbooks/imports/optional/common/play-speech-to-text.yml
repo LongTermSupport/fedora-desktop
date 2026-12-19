@@ -199,6 +199,7 @@
             print(f'{cublas}:{cudnn}')
       register: cuda_lib_paths
       changed_when: false
+      check_mode: false
       when: nvidia_gpu_nodes.matched > 0
 
     # No GPU, no library path: the wrapper then runs faster-whisper on the CPU as it is.
@@ -780,6 +781,7 @@
         XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
       register: warm_server_readback
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe-then-fail — the verdict is the next task
 
     - name: Assert The Warm Server Unit Is In The Live Graph, Not Only On Disk
@@ -960,6 +962,7 @@
         cmd: gnome-extensions list --enabled | grep -q "{{ extension_name }}"
       register: extension_enabled
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe — extension may not be enabled yet
 
     # Declared state, never only a request to the running shell: `gnome-extensions enable`

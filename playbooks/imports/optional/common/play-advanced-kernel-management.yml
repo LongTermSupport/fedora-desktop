@@ -102,6 +102,7 @@
       ansible.builtin.command: /usr/bin/python3 /usr/local/bin/_fd-manage-kernel-versions.py
       register: kernel_mgmt_output
       changed_when: false
+      check_mode: false
       tags:
         - kernel-mgmt
 
@@ -116,6 +117,7 @@
       ansible.builtin.command: dnf versionlock list
       register: versionlock_status
       changed_when: false
+      check_mode: false
       tags:
         - kernel-mgmt
 

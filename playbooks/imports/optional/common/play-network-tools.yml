@@ -91,6 +91,7 @@
       ansible.builtin.command: /usr/local/bin/speedtest --version
       register: ookla_speedtest_version
       changed_when: false
+      check_mode: false
 
     - name: Assert the Ookla Speedtest version matches the pin
       ansible.builtin.assert:

@@ -891,6 +891,7 @@
           ansible.builtin.command: abrt-auto-reporting
           register: abrt_auto_reporting_probe
           changed_when: false
+          check_mode: false
 
         - name: Set ABRT auto-reporting per abrt_auto_reporting
           ansible.builtin.command:

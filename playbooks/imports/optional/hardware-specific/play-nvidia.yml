@@ -261,6 +261,7 @@
       ansible.builtin.shell: mokutil --test-key /etc/pki/akmods/certs/public_key.der
       register: mok_enrolled
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe — MOK key may not be enrolled yet
       when:
         - "'SecureBoot enabled' in secure_boot_state.stdout"
@@ -338,6 +339,7 @@
       ansible.builtin.shell: rpm -q --qf '%{VERSION}\n' akmod-nvidia
       register: nvidia_pkg
       changed_when: false
+      check_mode: false
 
     - name: Wait for akmods to build nvidia kernel module on disk (up to 5 min)
       ansible.builtin.shell: |
@@ -356,6 +358,7 @@
         KVER: "{{ nvidia_kver }}"
       register: nvidia_kmod_poll
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe — retried below with akmods --force; that retry has no failed_when override and will halt the playbook if the build still fails
 
     - name: Force akmods rebuild if initial poll timed out
@@ -389,6 +392,7 @@
         KVER: "{{ nvidia_kver }}"
       register: nvidia_built
       changed_when: false
+      check_mode: false
 
     - name: Read loaded NVIDIA module version (running kernel)
       ansible.builtin.shell: |
@@ -402,6 +406,7 @@
         executable: /bin/bash
       register: nvidia_loaded
       changed_when: false
+      check_mode: false
 
     - name: Display NVIDIA driver status
       ansible.builtin.debug:

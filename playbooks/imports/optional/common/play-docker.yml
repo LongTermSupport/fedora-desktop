@@ -32,6 +32,7 @@
       become_user: "{{ user_login }}"
       register: dbus_probe
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe — explicit fail task below if cleanup needed
       when: legacy_rootless.stat.exists
 
@@ -160,6 +161,7 @@
       ansible.builtin.command: id -nG {{ user_login }}
       register: user_group_list
       changed_when: false
+      check_mode: false
 
     - name: Assert {{ user_login }} is in docker group
       ansible.builtin.assert:

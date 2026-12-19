@@ -24,6 +24,7 @@
       ansible.builtin.command: magick --version
       register: magick_version
       changed_when: false
+      check_mode: false
 
     - name: Assert ImageMagick is version 7.x (watermark requires `magick`, not legacy `convert`)
       ansible.builtin.assert:

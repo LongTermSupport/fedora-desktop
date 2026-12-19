@@ -523,6 +523,7 @@
   ansible.builtin.shell: md5sum /opt/claude-yolo/Dockerfile | cut -d' ' -f1 | cut -c1-16
   register: dockerfile_hash
   changed_when: false
+  check_mode: false
 
 # `images -q` prints nothing (rc 0) for a missing tag, so a first build or a rebuild is told
 # apart from a full cache hit by comparing the image ID before and after the build.
@@ -530,6 +531,7 @@
   ansible.builtin.command: "{{ container_engine }} images -q claude-yolo:latest"
   register: image_id_before
   changed_when: false
+  check_mode: false
 
 # Under the image's build lock, the one every ccy launch takes (lib/image-build-lock.bash,
 # Plan 00216): a launch started while the play builds waits for this build and uses it, and

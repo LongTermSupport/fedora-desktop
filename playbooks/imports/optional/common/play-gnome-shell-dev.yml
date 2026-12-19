@@ -43,6 +43,7 @@
       ansible.builtin.shell: echo "$HOME"
       register: real_user_home
       changed_when: false
+      check_mode: false
 
     - name: Set User Home Fact
       ansible.builtin.set_fact:

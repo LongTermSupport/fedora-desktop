@@ -54,6 +54,7 @@
       register: nvm_in_bashrc
       failed_when: false  # FAIL-FAST-OK: probe — checking if NVM is already configured
       changed_when: false
+      check_mode: false
 
     - name: Configure NVM in Bash Profile Files (only if not already present)
       ansible.builtin.blockinfile:
@@ -97,6 +98,7 @@
         HOME: "/home/{{ user_login }}"
       register: node_version_check
       changed_when: false
+      check_mode: false
 
     - name: Display Node.js Version
       ansible.builtin.debug:

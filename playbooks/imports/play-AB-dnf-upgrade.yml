@@ -54,6 +54,7 @@
       ansible.builtin.command: rpm -q kernel-core --queryformat '%{VERSION}-%{RELEASE}\n'
       register: pre_upgrade_kernels
       changed_when: false
+      check_mode: false
       tags:
         - upgrade
         - dnf
@@ -64,6 +65,7 @@
       ansible.builtin.command: uname -r
       register: running_kernel
       changed_when: false
+      check_mode: false
       tags:
         - upgrade
         - dnf
@@ -92,6 +94,7 @@
       ansible.builtin.command: rpm -q kernel-core --queryformat '%{VERSION}-%{RELEASE}\n'
       register: post_upgrade_kernels
       changed_when: false
+      check_mode: false
       tags:
         - upgrade
         - dnf
@@ -118,6 +121,7 @@
       ansible.builtin.command: rpm -q kernel-core --queryformat '%{VERSION}-%{RELEASE} '
       register: kc_versions
       changed_when: false
+      check_mode: false
       tags:
         - upgrade
         - dnf
@@ -128,6 +132,7 @@
         LC_ALL: C
       register: km_versions
       changed_when: false
+      check_mode: false
       failed_when: false # FAIL-FAST-OK: rc=1 "is not installed" is legitimate zero-versions data here; the assert below rejects any other failure shape
       tags:
         - upgrade
@@ -221,6 +226,7 @@
       loop: "{{ half_installed_kernels }}"
       register: half_install_pkg_lookup
       changed_when: false
+      check_mode: false
       when: half_installed_kernels | length > 0
       tags:
         - upgrade

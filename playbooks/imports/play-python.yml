@@ -147,6 +147,7 @@
         cmd: "{{ item.cmd }} --version"
       register: qa_tool_installed
       changed_when: false
+      check_mode: false
       failed_when: false # FAIL-FAST-OK: probe — absence is the normal first-run state
       loop:
         - {cmd: ruff, pkg: ruff, version: "{{ qa_versions.RUFF }}"}
@@ -198,6 +199,7 @@
         cmd: shellcheck --version
       register: shellcheck_installed
       changed_when: false
+      check_mode: false
       failed_when: false # FAIL-FAST-OK: probe — absence is the normal first-run state
 
     # The pinned digest is verified by get_url, so a tampered or truncated download fails
@@ -242,6 +244,7 @@
         cmd: golangci-lint --version
       register: golangci_lint_installed
       changed_when: false
+      check_mode: false
       failed_when: false # FAIL-FAST-OK: probe — absence is the normal first-run state
 
     # The pinned digest is verified by get_url, so a tampered or truncated download fails
@@ -285,6 +288,7 @@
         cmd: gitleaks --version
       register: gitleaks_installed
       changed_when: false
+      check_mode: false
       failed_when: false # FAIL-FAST-OK: probe — absence is the normal first-run state
 
     # The pinned digest is verified by get_url.

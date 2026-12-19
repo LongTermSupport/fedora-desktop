@@ -275,6 +275,7 @@
       register: ncompress_check
       failed_when: false  # FAIL-FAST-OK: probe — we want the non-zero exit path here
       changed_when: false
+      check_mode: false
       tags: compression-helpers
 
     - name: Fail if ncompress is installed (would shadow our wrappers via /usr/bin)
@@ -336,6 +337,7 @@
       ansible.builtin.command: "{{ ouchBin }} --version"
       register: ouch_version
       changed_when: false
+      check_mode: false
       tags: compression-helpers
 
     - name: Assert ouch version matches pin
@@ -381,6 +383,7 @@
         argv: [magick, -size, 1x1, "xc:white", "webp:/dev/null"]
       register: imgpaste_webp_probe
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe; the assert below fails with the reason
       tags: imgpaste
 

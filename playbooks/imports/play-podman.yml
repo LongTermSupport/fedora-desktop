@@ -89,6 +89,7 @@
       ansible.builtin.command: podman ps --quiet
       register: podman_running_containers
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe-then-fail — rc checked by the next task, stdout by the migrate's when:
 
     - name: Fail When podman ps Could Not Say What Is Running

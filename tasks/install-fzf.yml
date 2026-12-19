@@ -77,6 +77,7 @@
   ansible.builtin.command: /usr/local/bin/fzf --version
   register: fzf_installed_version
   changed_when: false
+  check_mode: false
 
 - name: Assert fzf is the pinned version
   ansible.builtin.assert:
