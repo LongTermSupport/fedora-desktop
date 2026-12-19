@@ -40,6 +40,26 @@ what the sender's team told us about its behaviour.
   GNOME's 10-per-source cap and 3-banner queue. Fixing at the source means fewer cards for many rooms
   (a digest card, or a longer pacing interval), not replace-id.
 
+### 2.1 More sender facts (the sender's team, second answer)
+
+- Beyond the per-room message card the sender raises: a mention variant (its own sound, and it
+  bypasses the mute rules per the push rules); an incoming-call card with Accept, Decline and
+  Silence, and a missed-call notice; invite, verification-request and call-started notices; a
+  per-room summary of missed mentions; a held summary after quiet hours or a snooze; and a
+  generic stale-action notice. A window alert or taskbar flash is separate.
+- A new room's card from a background account is spaced by 2 s in multi-account mode. That is the
+  only pacing: there is still no count-based batching.
+- A per-account digest of many rooms does not exist in the released sender. A design and an
+  unbuilt branch exist in the sender's private repository; neither is landed, and nothing of
+  them is recorded here beyond that fact.
+- Nothing is exported for an outside consumer: no feed, webhook, socket or bus service carries
+  notification events (the one exported bus service is for audio playback, plus a single-instance
+  guard). A card's clicks and replies return to the sender through the standard Notifications
+  signals. So the only outside hook is to watch `org.freedesktop.Notifications` on the session bus.
+- Privacy: a preview mode (sender and text, sender only, private) decides how much text leaves the
+  app, and a locked app shows a generic text. Anything that logs or re-emits notifications (a
+  history extension, a bus watcher) sees whatever that mode lets out.
+
 ## 3. Candidates
 
 | Candidate                                                          | What it does                                                                                   | Shell 50                                        | Install route                                                                       | Risk                                                                                   |
