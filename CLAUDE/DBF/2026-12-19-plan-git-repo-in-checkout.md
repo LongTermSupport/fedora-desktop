@@ -38,20 +38,36 @@ and its merged branch keeps its slot in the branch pool.
 `plan-git-repo-in-checkout`, documented in `CLAUDE/QA.md` § plan-git-repo-in-checkout and in
 `CLAUDE/PlanScriptStandards.md`. Positive form: a git repository-making command at a command
 position in a file under `CLAUDE/Plan/` (active and `Completed/`; documents, journals and
-subagent reports excluded) must name `PLAN_GIT_TMP` on its line, before any `#`. A positive form
+subagent reports excluded) must name `PLAN_GIT_TMP`, or call `plan_git_cache`, on its line,
+before any `#`. A positive form
 because the path reaches git through variables (00139), a variable built from another (00169),
 a function that prints it (00194's `gb_ev`) and an argument to another script (00111's
 `insulation-steps.bash`), none of which a pattern follows; a negative rule on `PLAN_RUN_DIR`
 would have missed four of the eleven in-checkout instances.
 
-Helper: `plan_git_tmp` in `CLAUDE/Plan/_git-tmp.inc.bash`, sourced after the plan library (its
-own file: `_planlib.inc.bash` is on the bash-limits ratchet and may not grow), tested in
-`scripts/test-planlib.bash`.
+Helpers, each in its own file sourced after the plan library (`_planlib.inc.bash` is on the
+bash-limits ratchet and may not grow, and one file holding both would be over the bash limits: 64 code lines and 108 statements),
+tested in `scripts/test-planlib.bash`:
+
+- `plan_git_tmp` (`CLAUDE/Plan/_git-tmp.inc.bash`): a throwaway repository, in a fresh
+  directory under the system temp removed on the way out.
+- `plan_git_cache <name>` (`CLAUDE/Plan/_git-cache.inc.bash`): a repository kept between runs, at
+  `${XDG_CACHE_HOME:-~/.cache}/fedora-desktop/plan-<NNNNN>/<name>`, outside the checkout. It
+  makes the directory the repository sits in, never the repository, so an existence guard still
+  works, and it refuses a cache inside the checkout.
+
+Widening. The first form of the rule exempted a repository made only when absent (an existence
+guard on the same path), and so left two repositories kept between runs inside the checkout with
+the same hazard. The exemption is removed: an existence guard says nothing about where the
+repository is. Red on commit `152c79708` (the widened rule, its fixture and the `plan_git_cache`
+tests): `./scripts/qa-patterns.bash` exit 1, `2/621 files failed`:
+`CLAUDE/Plan/00270-go-repo-split/_extract-steps.inc.bash:301` and
+`CLAUDE/Plan/00276-lightning-local-build/_lightning-local-build.inc.bash:346`;
+`scripts/test-planlib.bash` 207 passed, 14 failed (every `plan_git_cache` test).
 
 Not read, by design: a git run through a command that is not listed (a container entry, which
 makes the repository inside the container: Plan 00203's `lt_attach ... runuser -- git init`);
-a single-quoted string; and a repository made only when it is absent and reused otherwise, kept
-between runs on purpose (see "Referred to the owner").
+and a single-quoted string.
 
 ## Proof
 
@@ -65,9 +81,10 @@ build-test.bash:101; 00262 measure-qa-changed.bash:85; Completed 00081 acceptanc
 Completed 00111 insulation-steps.bash:261, :365; Completed 00138 ranker-timing.bash:80; Completed
 00167 check-cc-project-dir.bash:127; Completed 00183 check-fetch-age.bash:70.
 
-Fixture: 29/29 rules pass their annotations, including a `PLAN_GIT_TMP` named only in a trailing
-comment (red), a leg runner's `fn "label" git ... worktree add` (red), a container entry and a
-repository kept between runs (clean).
+Fixture: every rule passes its annotations, including a `PLAN_GIT_TMP` named only in a trailing
+comment (red), a leg runner's `fn "label" git ... worktree add` (red), both existence-guard
+forms on a path in the checkout (red), a container entry and `"$(plan_git_cache <name>)"`
+(clean).
 
 Green after the sweep: no finding of the rule over `git ls-files CLAUDE/Plan`; Plan 00194's
 `acceptance.bash --fake` exits 0 (FAKE ACCEPTED) and leaves no `.git` under
@@ -75,19 +92,35 @@ Green after the sweep: no finding of the rule over `git ls-files CLAUDE/Plan`; P
 
 ## Sweep
 
-18 found, 18 fixed, 0 left. Inside the checkout before the fix: 00139 (2), 00161, 00169,
-00194 (2, one in the retired host legs' checkout maker), 00232, 00254, 00262, 00111 (2), 00138.
-Already under `mktemp -d`, moved so the line itself shows it: 00128, 00201, 00081 (2), 00167,
-00183\.
+20 found, 20 fixed, 0 left, no exemption.
 
-## Referred to the owner
+Throwaway repositories, moved to `PLAN_GIT_TMP` (18). Inside the checkout before the fix:
+00139 (2), 00161, 00169, 00194 (2, one in the retired host legs' checkout maker), 00232, 00254,
+00262, 00111 (2), 00138. Already under `mktemp -d`, moved so the line itself shows it: 00128,
+00201, 00081 (2), 00167, 00183.
 
-- Repositories kept between runs inside the checkout, which the rule exempts by their
-  existence guard: Plan 00270's extraction clone (`untracked/split/<repo>`) and Plan 00276's
-  build mirror (`untracked/lightning-local-build/lightning-lts.git`, beside flatpak-builder's own
-  source mirrors). They carry the same hazard when run in a worktree. Moving them out of the
-  checkout, or widening the rule to them, is the owner's decision.
-- Python plan scripts are not read by this rule; the ones found use `tempfile`.
+Repositories kept between runs, moved to `plan_git_cache` (2), with every reader of their old
+paths:
+
+- Plan 00270's extraction clone (`untracked/split/<repo>`): `extract.bash` sets `CLONE` from
+  `plan_git_cache "${REPO_NAME}"` and `_extract-steps.inc.bash` clones there; its header,
+  `PLAN.md` and `PHASE-2-extract-kit.md` name the new place. Clones an earlier run left under
+  `untracked/split/` in some worktree are not moved: the plan's extractions are done, and a
+  clone worked in by hand is not a script's to move.
+- Plan 00276's build mirror (`untracked/lightning-local-build/lightning-lts.git`): the include
+  sets `llbSrcGit` from `plan_git_cache lightning-lts.git` and makes it there, and a mirror an
+  earlier run left in the old place is moved there by the next run. The rest of the build cache
+  (the flatpak-builder state and build dirs, the local Flatpak repository, the ledgers) stays
+  under `untracked/lightning-local-build/`: it holds no repository a script makes. The builder
+  is the `org.flatpak.Builder` app, so `llb_builder` now runs it with
+  `--filesystem=<the cache directory>:ro`. The manifest still points at the mirror through
+  `file://`; flatpak-builder's own mirrors are in its state dir, keyed by URL, so nothing needs
+  the mirror in the checkout. `deploy.bash`, `remove.bash` and `PLAN.md` name the new place;
+  `PLAN.md` Task 2.5 makes the first host build after the move the proof that the sandbox reads
+  it there. The tests copy the new include into their fake checkout and assert the grant, the
+  mirror in the cache, none in the checkout, and the move of an old one.
+
+Python plan scripts are not read by this rule; the ones found use `tempfile`.
 
 ## Not verified
 
@@ -97,3 +130,9 @@ Already under `mktemp -d`, moved so the line itself shows it: 00128, 00201, 0008
   completed 00081, 00111, 00138, 00167, 00183) were linted (`shellcheck -x`, `bash -n`) but not
   run; in particular ccy launched from a project under the system temp (00169, 00232, 00111) has
   not been tried on the host.
+- Plan 00276's real build after the move (no flatpak here): whether the builder app reads the
+  mirror in the user's cache through its grant is proven only by the first host build (Task
+  2.5). Its legs ran against real git and a flatpak stub.
+- Plan 00270's clone leg: `extract.bash kit <F44> --check` stops at step 1 (F44's `table.go` no
+  longer has the kit rows: that extraction is done), before the clone leg, so the new path was
+  linted but not run.

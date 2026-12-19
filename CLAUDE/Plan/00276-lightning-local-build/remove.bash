@@ -3,8 +3,10 @@
 # org.lightning_matrix.Lightning//lts-local build in the user installation, and its
 # lightning-local remote. STATE-CHANGING, no root. The Flathub build (system), the user flathub
 # remote, the builder, the SDK, app data, the data copies in ~/lightning-data-backups, a user
-# override deploy.bash copied from the system one, and the build cache under
-# untracked/lightning-local-build/ are all kept (delete the cache by hand to free its space).
+# override deploy.bash copied from the system one, the build cache under
+# untracked/lightning-local-build/ and the lightning-lts mirror under
+# ${XDG_CACHE_HOME:-~/.cache}/fedora-desktop/plan-00276/ are all kept (delete them by hand to
+# free their space).
 #
 # WHERE TO RUN: on the HOST, as the desktop user (never sudo), through meta-deploy.bash.
 #

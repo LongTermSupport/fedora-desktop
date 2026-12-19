@@ -76,7 +76,9 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 - **No new branch in this repository** while the parked pool is at its cap. Work here is
   committed and pushed to `ci/<topic>` (CLAUDE.md "QA Mandatory Before Commits"), then moved
   to F44 once CI is green.
-- Work in a new repository is done in its clone under `untracked/split/<repo>/`, on that
+- Work in a new repository is done in its clone at
+  `${XDG_CACHE_HOME:-~/.cache}/fedora-desktop/plan-00270/<repo>/` (`plan_git_cache`, outside the
+  checkout: a clone under `untracked/` kept a worktree from being removed, issue #697), on that
   repository's own `ci/<topic>` flow.
 - The three GitHub repositories exist, public and scaffolded with no extracted code (Q1). Until an extraction fills one, it
   is used only to track that code's issues. Phase 1 needs none of them.

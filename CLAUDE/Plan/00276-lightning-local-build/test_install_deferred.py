@@ -181,6 +181,7 @@ class InstallDeferredTest(unittest.TestCase):
         (self.repo / ".git").mkdir()
         (self.repo / "ansible.cfg").write_text("[defaults]\n")
         shutil.copy(REPO / "CLAUDE/Plan/_planlib.inc.bash", self.repo / "CLAUDE/Plan/")
+        shutil.copy(REPO / "CLAUDE/Plan/_git-cache.inc.bash", self.repo / "CLAUDE/Plan/")
         shutil.copy(PLAN_DIR / "_lightning-local-build.inc.bash", plan)
         shutil.copy(PLAN_DIR / "_lightning-local-build-manifest-check.py", plan)
         self.bin = self.tmp / "bin"

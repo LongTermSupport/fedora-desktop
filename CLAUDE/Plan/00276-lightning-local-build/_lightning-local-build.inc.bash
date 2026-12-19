@@ -16,6 +16,11 @@
 # lightning commit is tagged installed/<YYYYMMDD>-<n> (signed, pushed to lightning-lts), and
 # the repository is pruned to the last three installs, which rollback.bash lists and installs.
 
+# plan_git_cache: the lightning-lts mirror is kept outside the checkout (issue #697).
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../_git-cache.inc.bash
+source "${PLAN_REPO_ROOT}/CLAUDE/Plan/_git-cache.inc.bash"
+
 readonly llbAppId="org.lightning_matrix.Lightning"
 # Two builds, each its own flatpak branch beside the other (issue #474): the variant lts is our
 # fork's lts (upstream main plus our commits) on lts-local, the variant upstream is clean
@@ -47,10 +52,17 @@ readonly llbManifestName="org.lightning_matrix.Lightning.yaml"
 # The manifest names its crate list by this file name, beside the manifest.
 readonly llbCrateListName="cargo-sources.json"
 # The build cache: gigabytes, under untracked/ so it is never committed, kept between runs so a
-# rebuild reuses the downloads, the git mirror and ccache.
+# rebuild reuses the downloads and ccache.
 readonly llbWorkDir="${PLAN_REPO_ROOT}/untracked/lightning-local-build"
-# A full (not blobless) mirror: flatpak-builder clones the lightning source from it.
-readonly llbSrcGit="${llbWorkDir}/lightning-lts.git"
+# A full (not blobless) mirror: flatpak-builder clones the lightning source from it. Kept between
+# runs too, but outside the checkout, in the user's cache (plan_git_cache): a repository under
+# untracked/ is a nested .git that keeps a worktree from being removed (issue #697).
+llbSrcGit="$(plan_git_cache lightning-lts.git)" || return 1
+readonly llbSrcGit
+# The builder is a Flatpak app: it reads the mirror through this grant, whatever its own
+# filesystem permissions are.
+llbSrcGitGrant="--filesystem=$(dirname "${llbSrcGit}"):ro"
+readonly llbSrcGitGrant
 readonly llbSourceUrl="file://${llbSrcGit}"
 readonly llbStateDir="${llbWorkDir}/flatpak-builder-state"
 readonly llbBuildDir="${llbWorkDir}/build-dir"
@@ -342,8 +354,13 @@ llb_lts_access_hint() {
 llb_fetch_source() {
     mkdir -p "${llbWorkDir}" || return 1
     llb_resolve_lts_url || return 1
+    # A mirror an earlier run kept in the checkout moves to the user's cache once (issue #697).
+    if [[ -d "${llbWorkDir}/lightning-lts.git" && ! -e "${llbSrcGit}" ]]; then
+        mv -- "${llbWorkDir}/lightning-lts.git" "${llbSrcGit}" || return 1
+        llb_say "    moved the lightning-lts mirror out of the checkout, to ${llbSrcGit}"
+    fi
     if [[ ! -d "${llbSrcGit}" ]]; then
-        git init --quiet --bare "${llbSrcGit}" || return 1
+        git init --quiet --bare "$(plan_git_cache lightning-lts.git)" || return 1
         git -C "${llbSrcGit}" remote add --mirror=fetch origin "${llbLtsUrl}" || return 1
     fi
     git -C "${llbSrcGit}" remote set-url origin "${llbLtsUrl}" || return 1
@@ -484,7 +501,7 @@ llb_write_manifest() {
 }
 
 llb_builder() {
-    flatpak run --user "${llbBuilderId}" "$@"
+    flatpak run --user "${llbSrcGitGrant}" "${llbBuilderId}" "$@"
 }
 
 llb_check_manifest() {
