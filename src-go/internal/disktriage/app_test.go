@@ -155,6 +155,51 @@ func TestAnUnwritableReportStillRemovesNothingWithoutApply(t *testing.T) {
 	}
 }
 
+// afterWrites accepts its first n writes and refuses every one after.
+type afterWrites struct{ n int }
+
+func (a *afterWrites) Write(p []byte) (int, error) {
+	if a.n == 0 {
+		return 0, errors.New("write: no space left on device")
+	}
+	a.n--
+	return len(p), nil
+}
+
+func TestApplyOnAnUnwritableReportRemovesNothing(t *testing.T) {
+	g, disk := world()
+	r := appOver(g, disk)
+	r.app.Stdout = brokenWriter{}
+	code := r.app.Run(context.Background(), []string{"reclaim", "--apply"})
+	if code != term.ExitFailure {
+		t.Fatalf("exit %d, want failure", code)
+	}
+	if len(g.removed) != 0 {
+		t.Fatalf("removed %v with no way to report it", g.removed)
+	}
+	if !strings.Contains(r.errOut.String(), "after 0 removals") {
+		t.Errorf("stderr does not count the removals: %q", r.errOut)
+	}
+}
+
+func TestApplyStopsAtTheFirstReportWriteError(t *testing.T) {
+	g, disk := world()
+	r := appOver(g, disk)
+	r.app.Stdout = &afterWrites{n: 1}
+	code := r.app.Run(context.Background(), []string{"reclaim", "--apply"})
+	if code != term.ExitFailure {
+		t.Fatalf("exit %d, want failure", code)
+	}
+	if got := strings.Join(g.removed, ","); got != "/r/clean" {
+		t.Fatalf("removed %q, want only the one whose report line was lost", got)
+	}
+	for _, want := range []string{"no space left on device", "after 1 removal"} {
+		if !strings.Contains(r.errOut.String(), want) {
+			t.Errorf("stderr lacks %q: %q", want, r.errOut)
+		}
+	}
+}
+
 func TestAnUnwritableStderrDoesNotMaskTheFailureCode(t *testing.T) {
 	g, disk := world()
 	g.baseErr = errors.New("ref does not resolve")
