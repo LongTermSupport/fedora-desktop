@@ -355,6 +355,34 @@ class BuildCycleTest(unittest.TestCase):
         self.assertTrue((self.cache / "lightning-lts.git/HEAD").is_file())
         self.assertIn(f"BUILT={self.lts_tip}", res.stdout)
 
+    def test_a_move_interrupted_during_the_copy_is_done_again_from_the_start(self) -> None:
+        # The copy (another filesystem) went to the temporary name and stopped half way: the
+        # next run must not take it for the mirror, and copies again from the old one.
+        old = self.work / "lightning-lts.git"
+        git("clone", "-q", "--mirror", str(self.lts), str(old), cwd=self.tmp, env=self.git_env)
+        partial = self.cache / "lightning-lts.git.partial"
+        (partial / "objects").mkdir(parents=True)
+        (partial / "HEAD").write_text("half a copy\n")
+        res = self.run_step("source")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("moved the lightning-lts mirror out of the checkout", res.stdout)
+        self.assertFalse(partial.exists())
+        self.assertFalse(old.exists())
+        self.assertIn(f"BUILT={self.lts_tip}", res.stdout)
+
+    def test_a_move_interrupted_before_the_old_mirror_was_removed_finishes_it(self) -> None:
+        # The mirror is in place in the cache but the old one was not removed yet: the next run
+        # keeps the mirror, removes what is left of the old one, and copies nothing.
+        res = self.run_step("source")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        old = self.work / "lightning-lts.git"
+        (old / "objects").mkdir(parents=True)
+        res = self.run_step("source")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertNotIn("moved the lightning-lts mirror", res.stdout)
+        self.assertFalse(old.exists())
+        self.assertIn(f"BUILT={self.lts_tip}", res.stdout)
+
     def test_a_ref_given_is_built(self) -> None:
         git("tag", "pinned", self.lts_tip, cwd=self.clone, env=self.git_env)
         git(

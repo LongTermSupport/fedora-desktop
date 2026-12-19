@@ -14,8 +14,12 @@
 # plan_git_cache <name> — print the path of <name>:
 # "${XDG_CACHE_HOME:-$HOME/.cache}/fedora-desktop/plan-<NNNNN>/<name>", per user and outside the
 # checkout. Makes the directory it sits in, never the repository itself, so a script can still
-# ask whether the repository is there yet. Call it on the line that makes the repository:
-#   git init --quiet --bare "$(plan_git_cache mirror.git)"
+# ask whether the repository is there yet. Call it on the line that makes the repository, and
+# assign the path before git runs (a failure inside git's own arguments would hand git an empty
+# path, which set -e does not stop):
+#   if ! repo="$(plan_git_cache mirror.git)" || ! git init --quiet --bare "${repo}"; then
+#       return 1
+#   fi
 # A cache inside the checkout is refused, checked by name before anything is made and again once
 # the directory resolves (through a link).
 plan_git_cache() {

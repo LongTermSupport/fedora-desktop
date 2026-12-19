@@ -285,6 +285,7 @@ check_existing_clone() {
 }
 
 prepare_clone() {
+  local dest=""
   if [[ -e "${CLONE}" ]]; then
     check_existing_clone
     if [[ "${PLAN_CHECK}" -eq 1 ]]; then
@@ -297,8 +298,12 @@ prepare_clone() {
       printf 'clone: %s would be cloned from %s (--check: not cloned)\n' "${CLONE}" "${REPO_URL}"
       return 0
     fi
-    # plan_git_cache names the same path as CLONE, outside the checkout (extract.bash).
-    git clone --quiet "${REPO_URL}" "$(plan_git_cache "${REPO_NAME}")"
+    # plan_git_cache names the same path as CLONE, outside the checkout (extract.bash). It is
+    # assigned before git runs: failing inside git's own arguments it would hand git an empty
+    # destination, which set -e does not stop.
+    if ! dest="$(plan_git_cache "${REPO_NAME}")" || ! git clone --quiet "${REPO_URL}" "${dest}"; then
+      return 1
+    fi
   fi
   if [[ -n "${BASE_COMMIT}" ]]; then
     clone_git rev-parse --verify --quiet "${BASE_COMMIT}^{commit}" >/dev/null

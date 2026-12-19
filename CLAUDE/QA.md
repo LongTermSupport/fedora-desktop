@@ -2516,17 +2516,24 @@ clone and Plan 00276's build mirror, both under `untracked/`, now in the user's 
 way out (with or without a run log), refused if `TMPDIR` is inside the checkout, and inherited by
 a script the plan script runs, whose parent removes it. Read the repository through a variable
 on other lines as before. A repository kept between runs (a mirror, a clone worked in): source
-`CLAUDE/Plan/_git-cache.inc.bash` and make it at `"$(plan_git_cache <name>)"` on the git line,
-which is `${XDG_CACHE_HOME:-~/.cache}/fedora-desktop/plan-<NNNNN>/<name>`, outside the checkout;
-only the directory it sits in is made, so an existence guard still works. See
+`CLAUDE/Plan/_git-cache.inc.bash` and call `plan_git_cache <name>` on the git line, assigning
+the path before git runs:
+`if ! repo="$(plan_git_cache mirror.git)" || ! git init --quiet --bare "${repo}"; then return 1; fi`
+(inside git's own arguments a failing call would hand git an empty path, and `set -e` does not
+stop there). The path is `${XDG_CACHE_HOME:-~/.cache}/fedora-desktop/plan-<NNNNN>/<name>`,
+outside the checkout; only the directory it sits in is made, so an existence guard still works.
+See
 [PlanScriptStandards.md](PlanScriptStandards.md).
 
 **Not caught.** A git run through a command that is not listed (a container entry such as
 `lxc-attach`, `runuser ... --`, `podman exec`, which makes its repository inside the container,
 or a function wrapper of the script's own); a git line continued with `\` whose path is on the
 next line (reported, the safe side); Python plan scripts (`subprocess` or GitPython: the ones
-there use `tempfile`); and a repository a tool makes for itself (flatpak-builder's source
-mirrors in its state dir).
+there use `tempfile`); a repository a tool makes for itself (flatpak-builder's source
+mirrors in its state dir); and a git command inside a single-quoted string, such as
+`bash -c 'git init x'`, set aside with every single-quoted string so that a printed or matched
+text is not reported. The rule is therefore a lower bound: a clean run does not prove that no
+plan script makes a repository in the checkout.
 
 ### loop-stdin-swallowed-by-ssh
 

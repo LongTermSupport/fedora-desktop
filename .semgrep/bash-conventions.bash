@@ -1545,4 +1545,14 @@ repo_kept_between_runs_in_the_cache() {
     fi
     # ruleid: ccy-host-git-unhardened
     git clone --quiet "${REPO_URL}" "$(plan_git_cache "${REPO_NAME}")"
+    # ruleid: ccy-host-git-unhardened
+    if ! dest="$(plan_git_cache "${REPO_NAME}")" || ! git clone --quiet "${REPO_URL}" "${dest}"; then
+        return 1
+    fi
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    git clone --quiet "${REPO_URL}" "${dest}"
+}
+quoted_git_is_not_read() {
+    # ok: plan-git-repo-in-checkout
+    bash -c 'git init -q x'
 }

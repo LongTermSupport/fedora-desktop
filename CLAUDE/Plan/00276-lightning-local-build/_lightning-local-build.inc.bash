@@ -352,15 +352,29 @@ llb_lts_access_hint() {
 # A full fetch mirror of lightning-lts (every branch and tag, pruned to the remote's, so a tag
 # made locally by a run whose push failed is dropped), then upstream main as refs/upstream/main.
 llb_fetch_source() {
+    local old="${llbWorkDir}/lightning-lts.git" part="${llbSrcGit}.partial" mirror=""
     mkdir -p "${llbWorkDir}" || return 1
     llb_resolve_lts_url || return 1
     # A mirror an earlier run kept in the checkout moves to the user's cache once (issue #697).
-    if [[ -d "${llbWorkDir}/lightning-lts.git" && ! -e "${llbSrcGit}" ]]; then
-        mv -- "${llbWorkDir}/lightning-lts.git" "${llbSrcGit}" || return 1
-        llb_say "    moved the lightning-lts mirror out of the checkout, to ${llbSrcGit}"
+    # The two may be on different filesystems, where a move is a copy then a delete, so the copy
+    # goes to a temporary name beside the mirror and only a complete one is renamed into place:
+    # an interrupted run leaves no partial mirror that the next run would take as present. The
+    # old one is removed only once the mirror is in place (and left over then, it is removed).
+    if [[ -d "${old}" ]]; then
+        if [[ ! -e "${llbSrcGit}" ]]; then
+            rm -rf -- "${part}" || return 1
+            cp -a -- "${old}" "${part}" || return 1
+            mv -T -- "${part}" "${llbSrcGit}" || return 1
+            llb_say "    moved the lightning-lts mirror out of the checkout, to ${llbSrcGit}"
+        fi
+        rm -rf -- "${old}" || return 1
     fi
     if [[ ! -d "${llbSrcGit}" ]]; then
-        git init --quiet --bare "$(plan_git_cache lightning-lts.git)" || return 1
+        # The path is assigned before git runs: a failing plan_git_cache inside git's own
+        # arguments would hand it an empty path, which set -e does not stop.
+        if ! mirror="$(plan_git_cache lightning-lts.git)" || ! git init --quiet --bare "${mirror}"; then
+            return 1
+        fi
         git -C "${llbSrcGit}" remote add --mirror=fetch origin "${llbLtsUrl}" || return 1
     fi
     git -C "${llbSrcGit}" remote set-url origin "${llbLtsUrl}" || return 1

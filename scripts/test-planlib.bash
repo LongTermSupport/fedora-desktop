@@ -970,6 +970,29 @@ for GITCACHE_BAD in "" "a/b" ".." "."; do
     run_capture env XDG_CACHE_HOME="${GITCACHE_ROOT}" CACHE_NAME="${GITCACHE_BAD}" bash "${GITCACHE_REFUSED}"
     assert_eq "the name '${GITCACHE_BAD}' is refused" "1" "${RC}"
 done
+# The documented form assigns the path before git runs, on the git line: a plan_git_cache that
+# fails inside git's own arguments would hand git an empty path, and set -e does not stop a
+# failing substitution there.
+GITCACHE_WORK="${TMPROOT}/gitcache-cwd"
+mkdir -p "${GITCACHE_WORK}"
+GITCACHE_STOPS="$(gittmp_script gitcache-stops nolog <<'GITTMP_EOF'
+cd "${CACHE_CWD}"
+if ! repo="$(plan_git_cache "bad/name")" || ! git init -q --bare "${repo}"; then
+    printf "STOPPED-BEFORE-GIT\n"
+    exit 3
+fi
+printf "SHOULD-NOT-REACH-HERE\n"
+GITTMP_EOF
+)"
+run_capture env XDG_CACHE_HOME="${GITCACHE_ROOT}" CACHE_CWD="${GITCACHE_WORK}" bash "${GITCACHE_STOPS}"
+assert_eq "a refused name stops the git line" "3" "${RC}"
+assert_contains "the script stops before git runs" "STOPPED-BEFORE-GIT" "${OUT}"
+assert_not_contains "git is never reached" "SHOULD-NOT-REACH-HERE" "${OUT}"
+GITCACHE_MADE="$(find "${GITCACHE_WORK}" -mindepth 1 -print)"
+assert_eq "nothing is made in the current directory" "" "${GITCACHE_MADE}"
+GITCACHE_BAD_DIR="$(find "${GITCACHE_ROOT}" -name 'bad*' -print)"
+assert_eq "nothing is made in the cache for the refused name" "" "${GITCACHE_BAD_DIR}"
+
 run_capture bash -c "source '${LIB}'; source '${GIT_CACHE_INC}'; plan_git_cache mirror.git"
 assert_eq "plan_git_cache before plan_init is refused" "1" "${RC}"
 assert_contains "the refusal names plan_init" "plan_init" "${OUT}"

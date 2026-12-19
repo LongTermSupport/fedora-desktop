@@ -153,8 +153,10 @@ a plain statement after `plan_init`, and names `"${PLAN_GIT_TMP}"` on each `git 
 `git worktree add` or `git submodule add` line: a fresh directory under the system temp, removed
 on the way out with or without a run log, and inherited by a script it runs. A repository kept
 between runs (a mirror, a clone the script works in) is no exception to staying out of the
-checkout, `untracked/` included: source `CLAUDE/Plan/_git-cache.inc.bash` and make it at
-`"$(plan_git_cache <name>)"` on the git line, which is
+checkout, `untracked/` included: source `CLAUDE/Plan/_git-cache.inc.bash` and call
+`plan_git_cache <name>` on the git line, assigning the path before git runs
+(`if ! repo="$(plan_git_cache <name>)" || ! git init --quiet --bare "${repo}"; then return 1; fi`:
+a failing call inside git's own arguments would hand git an empty path). The path is
 `${XDG_CACHE_HOME:-~/.cache}/fedora-desktop/plan-<NNNNN>/<name>`; only the directory it sits in
 is made, so the script can still test whether the repository exists. Rule
 [plan-git-repo-in-checkout](QA.md#plan-git-repo-in-checkout) holds every plan script to both.

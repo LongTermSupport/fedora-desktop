@@ -67,7 +67,9 @@ tests): `./scripts/qa-patterns.bash` exit 1, `2/621 files failed`:
 
 Not read, by design: a git run through a command that is not listed (a container entry, which
 makes the repository inside the container: Plan 00203's `lt_attach ... runuser -- git init`);
-and a single-quoted string.
+and a single-quoted string, which includes a git command run through one, such as
+`bash -c 'git init x'` (in the fixture as clean). The rule is a lower bound: a clean run does
+not prove that no plan script makes a repository in the checkout.
 
 ## Proof
 
@@ -104,12 +106,23 @@ paths:
 
 - Plan 00270's extraction clone (`untracked/split/<repo>`): `extract.bash` sets `CLONE` from
   `plan_git_cache "${REPO_NAME}"` and `_extract-steps.inc.bash` clones there; its header,
-  `PLAN.md` and `PHASE-2-extract-kit.md` name the new place. Clones an earlier run left under
+  `PLAN.md` and `PHASE-2-extract-kit.md` name the new place. The clone line assigns the path
+  before git runs (`if ! dest="$(plan_git_cache ...)" || ! git clone ... "${dest}"`): a failing
+  call inside git's own arguments would hand git an empty destination, which `set -e` does not
+  stop. Clones an earlier run left under
   `untracked/split/` in some worktree are not moved: the plan's extractions are done, and a
   clone worked in by hand is not a script's to move.
 - Plan 00276's build mirror (`untracked/lightning-local-build/lightning-lts.git`): the include
-  sets `llbSrcGit` from `plan_git_cache lightning-lts.git` and makes it there, and a mirror an
-  earlier run left in the old place is moved there by the next run. The rest of the build cache
+  sets `llbSrcGit` from `plan_git_cache lightning-lts.git` when it is sourced (every script and
+  test harness that sources it runs `plan_init` first: `deploy`, `remove`, `restart`,
+  `rollback`, `start-check`, `switch` and the six tests; nothing outside the plan sources it;
+  sourced before `plan_init` it stops on plan_git_cache's refusal), and makes it there,
+  assigning the path before git runs as 00270 does. A mirror an earlier run left in the old
+  place is moved there by the next run: copied to `lightning-lts.git.partial` beside it (the
+  checkout and the cache may be on different filesystems, where a move is a copy and a delete),
+  renamed into place only when complete, and the old one removed only then. A copy interrupted
+  half way is redone from the start, and an old mirror left after the rename is removed
+  (both tested). The rest of the build cache
   (the flatpak-builder state and build dirs, the local Flatpak repository, the ledgers) stays
   under `untracked/lightning-local-build/`: it holds no repository a script makes. The builder
   is the `org.flatpak.Builder` app, so `llb_builder` now runs it with
