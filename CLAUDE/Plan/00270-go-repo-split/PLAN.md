@@ -389,13 +389,15 @@ Task detail, status notes and the repository-boundary decision are in
     - Plans 00194, 00161 (slice M2) and 00203: their host legs that read ccy-teams' session
       label and membership directories are retired with v1 (Plan 00282 Task 4.6 names the
       coverage); the pinned release exposes neither value.
-  - [ ] ⏳ Unit H2, `files/var/local/claude-code/cc-teams-settings.json`: the play installs the
-    release's copy, so this one is frozen, though `src-go/internal/matrixclientguards`' deny-rule
-    guard and `CLAUDE/QA.md` still read it. It goes in the commit that moves the ccy pin to
-    v0.1.35, which drops `podman build` from every host seat's deny list (owner, Q122: "all host
-    seats"). The same commit repoints the guard and QA.md at the release's file. A host seat can
-    then build the Lightning test image (lightning-lts#48). Considered and dropped: a per-seat
-    override directory read by cc-run, made unnecessary by that answer.
+  - [x] ✅ Unit H2, `files/var/local/claude-code/cc-teams-settings.json`: the play installs the
+    release's copy, and this tree holds none (checked on F44: `files/var/local/claude-code/` holds
+    only `cc` and `cc-teams.bash`). `src-go/internal/matrixclientguards`' deny-rule guard reads the
+    file from the pinned release's unpacked tree (`CCY_RELEASE_TREE`) and `CLAUDE/QA.md` says so;
+    `play-claude-yolo.yml` installs it from the release tree. The pin is past v0.1.35, the release
+    meant to drop `podman build` from every host seat's deny list (owner, Q122: "all host
+    seats"; the release's own file is not read here) for the Lightning test image
+    (lightning-lts#48). Considered and dropped: a
+    per-seat override directory read by cc-run, made unnecessary by that answer.
   - [ ] ⏳ After T: units D, E, F, G and V1; L and H once ccy ships `ccc` and `container-images`
     (P1, P2); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
     ccy module.
