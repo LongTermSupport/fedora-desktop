@@ -69,14 +69,14 @@ func TestUnallocatedSpaceUnderTheFloorIsWarnedLoudlyAndJournalled(t *testing.T) 
 	out := w.errOut.String()
 	for _, want := range []string{
 		"*** WARNING: / has only 30.0 GiB unallocated, under its floor of 50 GiB",
-		"btrfs balance",
+		"btrfs balance start -dusage=0 /",
 		"reclaim",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("want %q in stderr %q", want, out)
 		}
 	}
-	if !w.fake.Called("logger -t " + JournalTag + " -p user.err -- / has only 30.0 GiB unallocated, under its floor of 50 GiB; if its data chunks are mostly empty the monthly balance reclaims them (or run btrfs balance now), if they are full reclaim shows what can go") {
+	if !w.fake.Called("logger -t " + JournalTag + " -p user.err -- / has only 30.0 GiB unallocated, under its floor of 50 GiB; if its data chunks are mostly empty, the safe first step is btrfs balance start -dusage=0 / (it moves nothing and frees the empty chunks), then the monthly balance's rising usage list reclaims the rest; if they are full, reclaim shows what can go") {
 		t.Fatalf("the warning must reach the next boot's report; calls %v", w.lines())
 	}
 }

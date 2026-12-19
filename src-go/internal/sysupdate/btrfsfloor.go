@@ -61,8 +61,9 @@ func (r *run) btrfsReport(ctx context.Context) {
 		r.say.Print(r.env.Stderr, fmt.Sprintf("%s: %.1f GiB unallocated (floor %d GiB)\n", mount, diskspace.GiB(free), btrfsFloorGiB))
 		if free < btrfsFloorGiB<<30 {
 			warning := fmt.Sprintf("%s has only %.1f GiB unallocated, under its floor of %d GiB; "+
-				"if its data chunks are mostly empty the monthly balance reclaims them (or run btrfs balance now), "+
-				"if they are full reclaim shows what can go", mount, diskspace.GiB(free), btrfsFloorGiB)
+				"if its data chunks are mostly empty, the safe first step is btrfs balance start -dusage=0 %s "+
+				"(it moves nothing and frees the empty chunks), then the monthly balance's rising usage list reclaims the rest; "+
+				"if they are full, reclaim shows what can go", mount, diskspace.GiB(free), btrfsFloorGiB, mount)
 			r.say.Print(r.env.Stderr, "\n*** WARNING: "+warning+" ***\n\n")
 			r.Journal(ctx, warning)
 		}
