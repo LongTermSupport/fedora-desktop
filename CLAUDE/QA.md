@@ -3120,6 +3120,11 @@ wait for a controller). So `--check` of a play means a run as the owner with tho
 on a host where a read may report a not yet converged state and a later assert may then fail,
 correctly. The package manager's own metadata cache is refreshed by a query such as
 `dnf info`, as Ansible's own dnf module does under `--check`; no other cache or state file is.
+The principle: a dry run writes nothing and must not fail or prompt for want of a secret.
+Reading a secret the run already holds (the vault variables `ansible-playbook` decrypts at
+its start, a token already on the host) is acceptable when nothing is written and nothing
+leaves the host; a task that needs a file the host may lack (`ansible-vault encrypt_string`
+needs the vault password file) is skipped under `--check` and its readers guarded.
 
 ### changed-when-on-success
 
