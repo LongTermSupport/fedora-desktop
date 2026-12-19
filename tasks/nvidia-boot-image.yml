@@ -43,6 +43,23 @@
       playbooks/imports/play-basic-configs.yml (it installs update-only), then this play again.
       Nothing was written.
 
+# play-basic-configs installs update-only, and may have last run at a commit before
+# --newest-kernel existed; such a copy refuses the verb with a bare usage error (issue #709).
+- name: Read what the installed update-only accepts
+  ansible.builtin.command:
+    argv: [/usr/local/bin/update-only, --help]
+  register: nvidia_update_only_help
+  changed_when: false
+  check_mode: false
+
+- name: Assert the installed update-only has --newest-kernel
+  ansible.builtin.assert:
+    that: "'--newest-kernel' in nvidia_update_only_help.stdout"
+    fail_msg: >-
+      The installed update-only predates --newest-kernel: run
+      playbooks/imports/play-basic-configs.yml first (it installs update-only; --tags
+      update-only installs it alone), then this play again. Nothing was written.
+
 - name: Read the newest installed kernel
   ansible.builtin.command:
     argv: [/usr/local/bin/update-only, --newest-kernel]

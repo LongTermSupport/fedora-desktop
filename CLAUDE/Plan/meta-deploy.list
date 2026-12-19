@@ -275,7 +275,8 @@ playbooks/imports/optional/common/play-vm-test-lab.yml
 # Laptop /boot, Plan 00297 L2 (no prompt beyond the run's one sudo priming, no reboot): only
 # the initramfs, no package installed or upgraded, no CUDA, no akmods. Run only where
 # play-nvidia.yml has run (the proprietary driver in place); it needs update-only from the
-# play-basic-configs.yml entry above. It refuses, writing nothing, unless the newest installed
+# play-basic-configs.yml entry above, and stops with "The installed update-only predates
+# --newest-kernel" where that entry has not run (issue #709). It refuses, writing nothing, unless the newest installed
 # kernel (update-only --newest-kernel) is grubby's default, the proprietary module is built for
 # it and its command line blacklists nouveau and nova_core. It writes
 # /etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf and, while lsinitrd shows nouveau or

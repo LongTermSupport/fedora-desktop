@@ -953,7 +953,9 @@
           coordinator through `teamchat notice`), and `teamchat help notice` exited
           {{ ccy_teamchat_notice.rc }} on this host. Use a teamchat release built from teamchat's
           Plan 00019 (the notice verb), or remove ccy_screen_watch from host_vars until one is
-          pinned.
+          pinned. Where the pinned release already has the verb, the installed teamchat is
+          older than the pin: run playbooks/imports/play-teamchat.yml first (it installs
+          teamchat), then this play again.
         quiet: true
       when:
         - ccy_screen_watch | default(false) | bool

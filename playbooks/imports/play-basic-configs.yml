@@ -472,6 +472,9 @@
         go_command_dest: /usr/local/bin/update-only
         go_command_mode: "0755"
         go_command_owner: root
+      # --tags update-only installs the binary and its dnf hook alone (issue #709), for a play
+      # that needs a newer update-only verb than the host's copy has.
+      tags: update-only
 
     # The /boot floor under every dnf5 transaction that brings in a kernel: the actions plugin
     # (libdnf5-plugin-actions, Basic packages) runs update-only --boot-floor first, and its
@@ -490,6 +493,7 @@
         mode: "0755"
       register: dnf_actions_dir
       when: boot_floor_hook | default(true) | bool
+      tags: update-only
 
     - name: Refuse a kernel transaction while /boot is under its floor (dnf actions hook)
       ansible.builtin.copy:
@@ -501,12 +505,14 @@
       when:
         - boot_floor_hook | default(true) | bool
         - not (ansible_check_mode and dnf_actions_dir is changed)
+      tags: update-only
 
     - name: Remove the dnf actions hook (boot_floor_hook is false)
       ansible.builtin.file:
         path: /etc/dnf/libdnf5-plugins/actions.d/fedora-desktop-boot-floor.actions
         state: absent
       when: not (boot_floor_hook | default(true) | bool)
+      tags: update-only
 
     # Plan 00289: the journal's size cap. With none set journald takes up to 10% of the
     # filesystem; update-only --tidy (run by shutdown-with-update) reads this drop-in and vacuums
