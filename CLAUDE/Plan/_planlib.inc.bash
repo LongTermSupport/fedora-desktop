@@ -145,7 +145,7 @@ if [[ -n "${PLANLIB_SOURCED:-}" ]]; then
     return 0
 fi
 
-PLANLIB_VERSION="1.5.0"
+PLANLIB_VERSION="1.5.1"
 PLANLIB_SOURCED=1
 export PLANLIB_VERSION
 
@@ -554,25 +554,28 @@ plan_start_log() {
     fi
 
     fifo="${PLAN_RUN_DIR}/.planlib-tee.fifo"
-    rm -f "${fifo}"
-    if ! mkfifo "${fifo}"; then
-        _plan_err "could not create the run-log fifo ${fifo}" || return 1
+    rm -f "${fifo}" "${fifo}.log"
+    if ! mkfifo "${fifo}" "${fifo}.log"; then
+        _plan_err "could not create the run-log fifos ${fifo} and ${fifo}.log" || return 1
     fi
 
-    # Split the stream: fd 3 carries raw bytes (with colour) to the real console, while the
-    # file branch goes through an ANSI stripper that fflush()es so the log updates live.
-    # Wrapping the pipeline in `{ …; } 3>&1 &` yields a SINGLE waitable PID whose completion
-    # means the stripper flushed the WHOLE log — which is what makes the drain deterministic.
-    # The reader starts BEFORE the write-open below, so the open rendezvous rather than
-    # blocking forever.
-    { tee /dev/fd/3 <"${fifo}" \
-        | awk '{ gsub(/\033\[[0-9;]*[A-Za-z]/, ""); print; fflush() }' \
-            >"${PLAN_RUN_LOG}"; } 3>&1 &
+    # Split the stream: tee's own stdout, the inherited console descriptor, carries raw bytes
+    # (with colour) to the real console, while the file branch goes through a second fifo to
+    # an ANSI stripper that fflush()es so the log updates live. Never `tee /dev/fd/N` for the
+    # console: when the console is a regular file that path is a second open, with O_TRUNC
+    # and its own offset, so it wipes what was printed before the log opened and the closing
+    # banner overwrites the run's output (issue #704). The `{ …; } &` group is a SINGLE
+    # waitable PID that ends only once the stripper flushed the WHOLE log, which is what
+    # makes the drain deterministic. Every reader opens before the write-open below, so the
+    # opens rendezvous rather than block forever.
+    { awk '{ gsub(/\033\[[0-9;]*[A-Za-z]/, ""); print; fflush() }' <"${fifo}.log" >"${PLAN_RUN_LOG}" &
+        tee "${fifo}.log" <"${fifo}"
+        wait "$!"; } &
     PLAN_TEE_PID=$!
     exec >"${fifo}" 2>&1
-    # The fd survives the unlink and the reader holds the other end; removing the path just
-    # keeps a stray fifo out of the plan folder.
-    rm -f "${fifo}"
+    # The fds survive the unlink and the reader holds the other end; removing the paths just
+    # keeps stray fifos out of the run directory.
+    rm -f "${fifo}" "${fifo}.log"
     PLAN_LOG_STARTED=1
 
     # Arm for EXIT *and* the fatal signals. EXIT alone would miss a Ctrl-C, and the lines

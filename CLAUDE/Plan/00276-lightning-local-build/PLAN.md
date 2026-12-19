@@ -495,6 +495,18 @@ made for the test, and a flatpak stub that plays the repository by its object an
     New should-fix points outside the lock and drop-in core: land, and file them as a follow-up
     issue. In that core: stop and take them to the coordinator.
 
+- [x] ✅ **Task 3.22**: Issue #704: `rollback.bash`'s output captured to a file came back with
+  its first line cut and its build list gone, while its run log was whole. The cause was the
+  plan library's run log, not this plan: `plan_start_log` sent the console branch through tee
+  onto `/dev/fd/3`, a new open of the operator's file (O_TRUNC, an offset of its own), so the
+  host-check line printed before the log opened was wiped, and the closing banner, written
+  through the original descriptor at its own offset, overwrote the run's output. The console
+  is now tee's own stdout and the log branch reads a second fifo (planlib 1.5.1). Class "a
+  shell command reopens its console by path": semgrep rule `console-reopened-by-path`
+  (`.semgrep/bash-conventions.yml`, fixture beside it; CLAUDE/QA.md), red on that line and
+  nowhere else. `scripts/test-planlib.bash` captures a logged run to a file and compares it with
+  the run log: red, then green.
+
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the
   kept builds; `rollback.bash` then lists them on the host.
 

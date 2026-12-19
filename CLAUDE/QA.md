@@ -2535,6 +2535,32 @@ mirrors in its state dir); and a git command inside a single-quoted string, such
 text is not reported. The rule is therefore a lower bound: a clean run does not prove that no
 plan script makes a repository in the checkout.
 
+### console-reopened-by-path
+
+**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against
+`.semgrep/bash-conventions.bash`): a `tee` in command position with `/dev/stdout`,
+`/dev/stderr` or `/dev/fd/N` among its arguments, or an unquoted `>` or `>>` redirect onto one
+of those paths. A comment is not read.
+
+**Why.** Class "a shell command reopens its console by path, so output captured to a file is
+cut and overwritten" (issue #704). Those paths link to the descriptor's file, so opening one is
+a new open: on a regular file it truncates and keeps an offset of its own. `plan_start_log` sent
+the console branch of the run log through tee onto `/dev/fd/3`, so a plan script run with its
+output captured to a file lost the line printed before the log opened (the host check), and the
+closing banner, written through the original descriptor, could overwrite the run's output;
+Plan 00276's `rollback.bash` came back with its first line cut and its build list gone while
+its run log was whole. A terminal or a pipe has no offset, which is why it was only seen in a
+file. Red on the one line in `_planlib.inc.bash`; the sweep found no other.
+
+**How to fix.** Write through the descriptor, never its path: `>&2` for stderr, and for a tee
+let its own standard output be the console (`tee "${logFifo}" <"${fifo}"`, the log branch read
+from a second fifo).
+
+**Not caught.** awk's quoted `> "/dev/stderr"` (gawk writes those names to its descriptors
+without opening them, so it is safe and set aside); a path built at run time
+(`tee "${out}"` with `out=/dev/stdout`); a quoted redirect target (`>"/dev/stderr"`); Python
+or Go opening the same paths; and `/dev/tty`, which is a terminal and has no offset.
+
 ### loop-stdin-swallowed-by-ssh
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against

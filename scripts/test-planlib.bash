@@ -664,7 +664,7 @@ else
     assert_contains "the log keeps the coloured line's text" "COLOURED-LINE" "${LOGBODY}"
     assert_not_contains "the log strips ANSI escapes (logs stay monochrome)" \
         $'\033[' "${LOGBODY}"
-    if [[ -n "$(find "${TMPROOT}/f/repo/CLAUDE/Plan/00007-init/logtest-runs" -name '*.fifo')" ]]; then
+    if [[ -n "$(find "$(dirname "${LOGFILE}")" -name '*.fifo*')" ]]; then
         fail "start_log leaves no stray fifo in the run dir" "no .fifo" "a .fifo remains"
     else
         pass "start_log leaves no stray fifo in the run dir"
@@ -704,6 +704,47 @@ else
     assert_contains "an interrupted run's log is still flushed to disk" "BEFORE-SIGNAL" "${INTBODY}"
     assert_not_contains "an interrupted run stops where it was interrupted" \
         "AFTER-SIGNAL-SHOULD-NOT-APPEAR" "${INTBODY}"
+fi
+
+# Console output captured to a FILE must match the run log (issue #704). The console branch
+# once reopened the operator's stdout through its /dev/fd path: for a regular file that is a
+# second open with its own offset and O_TRUNC, so the line printed before the log opened was
+# wiped and the closing banner, written through the original descriptor, overwrote the start
+# of the run's output. A pipe or a terminal has no offset, which is why only a file showed it.
+FILETEST="${TMPROOT}/f/repo/CLAUDE/Plan/00007-init/filetest.bash"
+cat >"${FILETEST}" <<FILETEST_EOF
+#!/usr/bin/env bash
+set -euo pipefail
+source '${LIB}'
+plan_init "\${BASH_SOURCE[0]}"
+plan_mode deploy
+PLAN_CONTAINER_MARKERS=("${TMPROOT}/no-such-container-marker")
+plan_require_host "the fixture reads nothing"
+plan_start_log auto
+for build in one two three; do
+    printf '    kept build %s\n' "\${build}"
+done
+printf 'a diagnostic on stderr\n' >&2
+plan_finish
+FILETEST_EOF
+chmod +x "${FILETEST}"
+
+FILECAP="${TMPROOT}/filetest-console.txt"
+bash "${FILETEST}" >"${FILECAP}" 2>&1
+FILERC=$?
+assert_eq "a logged script whose console is a file exits 0" "0" "${FILERC}"
+FILECONSOLE="$(cat "${FILECAP}")"
+FILELOG="$(find "${TMPROOT}/f/repo/untracked/plan-runs/00007-init/filetest" -name 'filetest.log' -type f)"
+if [[ -z "${FILELOG}" ]]; then
+    fail "the file-console run leaves a log" "filetest.log" "none found"
+else
+    FILELOGBODY="$(cat "${FILELOG}")"
+    assert_contains "the console file holds the line printed before the log opened" \
+        "==> host check: no container marker found" "${FILECONSOLE}"
+    assert_contains "the console file holds the whole run log, in order and uncut" \
+        "${FILELOGBODY}" "${FILECONSOLE}"
+    assert_contains "the console file ends with the closing banner" \
+        "is dormant), so this log is unscrubbed" "${FILECONSOLE}"
 fi
 
 # ── plan_on_cleanup ──────────────────────────────────────────────────────────────────────
@@ -1106,7 +1147,8 @@ assert_contains "deploy_leg carries the BASH_SUBSHELL guard" "BASH_SUBSHELL" "${
 # `if ! "${fn}"` are how the leg runners came to ignore a failing middle step, because bash
 # ignores `set -e` in everything a condition runs. The one exception is plan_gather_leg, whose
 # documented contract is exactly that (its legs hand values on, so it cannot use a subshell).
-RUNNER_RE="(if|elif|while|until|!)[[:space:]]+\"[\$](@|\\{[A-Za-z_]+\\})\""
+# Braces as bracket expressions: awk -v processes escapes, so `\{` drew a warning per run.
+RUNNER_RE="(if|elif|while|until|!)[[:space:]]+\"[\$](@|[{][A-Za-z_]+[}])\""
 assert_eq "only plan_gather_leg runs a handed command as a condition (set -e is ignored in it)" \
     "plan_gather_leg " "$(funcs_containing "${RUNNER_RE}")"
 assert_contains "plan_gather_leg documents that set -e is ignored in its legs" \

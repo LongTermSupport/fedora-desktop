@@ -1556,3 +1556,30 @@ quoted_git_is_not_read() {
     # ok: plan-git-repo-in-checkout
     bash -c 'git init -q x'
 }
+
+# --- console-reopened-by-path ---
+
+split_the_run_log() {
+    # ruleid: console-reopened-by-path
+    { tee /dev/fd/3 <"${fifo}" | awk '{ print }' >"${log}"; } 3>&1 &
+    # ruleid: console-reopened-by-path
+    printf 'x\n' | tee -a "${log}" /dev/stderr >/dev/null
+    # ruleid: console-reopened-by-path
+    printf 'oops\n' >/dev/stderr
+    # ruleid: console-reopened-by-path
+    echo done 1>> /dev/stdout
+    # ruleid: console-reopened-by-path
+    exec 2>/dev/fd/1
+    # ok: console-reopened-by-path
+    tee "${logFifo}" <"${fifo}"
+    # ok: console-reopened-by-path
+    printf 'oops\n' >&2
+    # ok: console-reopened-by-path
+    awk 'END { print n + 0 > "/dev/stderr" }' "${file}"
+    # ok: console-reopened-by-path
+    exec 3>/dev/tty
+    # ok: console-reopened-by-path
+    # tee /dev/fd/3 once split the log here
+    # ok: console-reopened-by-path
+    diff <(sort a) /dev/fd/0 <b
+}
