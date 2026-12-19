@@ -1,0 +1,374 @@
+package ansible
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+)
+
+// The deployed-command-verb-unchecked rule (CLAUDE/QA.md, "deployed-command-verb-unchecked";
+// issue #709). A play runs a command this repository installs, with a verb or flag, while the
+// copy on the host was installed by another play, maybe at an older commit, before the verb
+// existed. Such a host fails with the command's own usage error (update-only: rc 64, "takes no
+// arguments but ..."), which does not say which play to run first.
+//
+// A command is one some task of the scanned files installs: a build-go-command.yml or
+// ccy-release-command.yml import (a vars key ending in command_dest), or a copy, template,
+// get_url or file link whose dest is under a bin or libexec directory. It is known by its file
+// name, so a call through a variable the same file sets (vars, set_fact) is resolved to it.
+//
+// The rule reports a command, shell or raw task that runs such a command (the first word,
+// after sudo, exec, env, VAR=value or an interpreter) with an argument other than --help, -h
+// or --version, unless the copy it meets is the one the same run installed: an install of
+// that command earlier in the same file, or, for a task file, an install earlier in every
+// file that imports or includes it, before that import. Or unless the call is checked: the
+// command's --help read earlier, then an assert or fail that tests the verb and names the play
+// to run (play-<name>.yml); or the call's own failure tolerated (failed_when) and a later assert
+// or fail that tests its register and names the play, as play-nvidia's --boot-floor call does.
+// A task file imported through a variable name, or a dest built in a loop, names no file the
+// rule can know: a lower bound.
+
+// ruleDeployedVerb is the rule ID, printed with every finding and the anchor of its section.
+const ruleDeployedVerb = "deployed-command-verb-unchecked"
+
+// probeArgs ask a command about itself; they are no verb a later commit could add.
+var probeArgs = map[string]bool{"--help": true, "-h": true, "--version": true}
+
+// interpreters run the script named by their first argument.
+var interpreters = map[string]bool{"python3": true, "python": true, "bash": true, "sh": true}
+
+// namesPlay is a message that names the play to run.
+var namesPlay = regexp.MustCompile(`play-[A-Za-z0-9_-]+\.yml`)
+
+// binDir is a dest under a directory of commands.
+var binDir = regexp.MustCompile(`/(?:s?bin|libexec)/[^/]+$`)
+
+// plainVar is a template of one variable name.
+var plainVar = regexp.MustCompile(`\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}`)
+
+// verbFile is one scanned file's tasks in run order and the variables it sets.
+type verbFile struct {
+	rel   string
+	tasks []uxTask
+	vars  map[string]string
+}
+
+// install is one task that installs a command: its file and its place in that file's tasks.
+type install struct {
+	rel   string
+	index int
+}
+
+// commandCall is one command a task runs: its file name, the keys it may be installed under
+// and its first argument.
+type commandCall struct {
+	name, verb string
+	keys       []string
+}
+
+// deployedCommandVerbUnchecked returns the rule's findings over a set of files, "<rel>:<line>:
+// <rule>: <why>", in file then task order, one per task. A file the YAML library cannot parse
+// is left out: the per-file rules report it.
+func deployedCommandVerbUnchecked(sources []yamlSource) []string {
+	files := make([]verbFile, 0, len(sources))
+	for _, src := range sources {
+		if f, ok := readVerbFile(src); ok {
+			files = append(files, f)
+		}
+	}
+	installed := map[string][]install{}
+	for _, f := range files {
+		for i, t := range f.tasks {
+			if name := installedName(t, f.vars); name != "" {
+				installed[name] = append(installed[name], install{rel: f.rel, index: i})
+			}
+		}
+	}
+	var findings []string
+	for _, f := range files {
+		for i, t := range f.tasks {
+			if c, ok := uncheckedCall(files, installed, f, i); ok {
+				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": this task runs "+c.name+" "+c.verb+
+					", and "+c.name+" is installed by "+installers(installsOf(installed, c))+", not earlier in this run, with nothing "+
+					"before the call checking the installed copy has "+c.verb+": a host whose "+c.name+" predates "+c.verb+
+					" fails with the command's usage error; read "+c.name+" --help first, assert "+c.verb+" is in it and fail "+
+					"naming the play that installs it, as tasks/nvidia-boot-image.yml does")
+			}
+		}
+	}
+	return findings
+}
+
+// uncheckedCall is the first call of task i of f that runs an installed command with a verb,
+// meets a copy another run may have installed, and is not checked.
+func uncheckedCall(files []verbFile, installed map[string][]install, f verbFile, i int) (commandCall, bool) {
+	for _, c := range taskCalls(f.tasks[i], f.vars) {
+		ins := installsOf(installed, c)
+		if len(ins) == 0 || c.verb == "" || probeArgs[c.verb] {
+			continue
+		}
+		if installedEarlierIn(ins, f.rel, i) || installedByEveryImporter(files, ins, f.rel) || verbChecked(f.tasks, i, c) {
+			continue
+		}
+		return c, true
+	}
+	return commandCall{}, false
+}
+
+// readVerbFile is one file's tasks and variables, or false when it is not YAML.
+func readVerbFile(src yamlSource) (verbFile, bool) {
+	f := verbFile{rel: src.rel, vars: map[string]string{}}
+	dec := yaml.NewDecoder(bytes.NewReader(src.data))
+	for {
+		var doc yaml.Node
+		err := dec.Decode(&doc)
+		if errors.Is(err, io.EOF) {
+			return f, true
+		}
+		if err != nil {
+			return verbFile{}, false
+		}
+		for _, top := range doc.Content {
+			f.tasks = append(f.tasks, runTasks(top)...)
+			collectVars(top, f.vars)
+		}
+	}
+}
+
+// collectVars adds every scalar a vars mapping or a set_fact sets, anywhere under n.
+func collectVars(n *yaml.Node, vars map[string]string) {
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			key, value := n.Content[i].Value, n.Content[i+1]
+			if (key == keyVars || shortName(key) == modSetFact) && value.Kind == yaml.MappingNode {
+				for j := 0; j+1 < len(value.Content); j += 2 {
+					if value.Content[j+1].Kind == yaml.ScalarNode {
+						vars[value.Content[j].Value] = squeezeTemplates(value.Content[j+1].Value)
+					}
+				}
+			}
+		}
+	}
+	for _, child := range n.Content {
+		collectVars(child, vars)
+	}
+}
+
+// squeezeTemplates takes the spaces out of each {{ }}, so a template is one word.
+func squeezeTemplates(s string) string {
+	return templateBraces.ReplaceAllStringFunc(strings.TrimSpace(s), func(m string) string {
+		return strings.Join(strings.Fields(m), "")
+	})
+}
+
+// resolve replaces each {{name}} the file sets with its value, a few levels deep.
+func resolve(word string, vars map[string]string) string {
+	for range 4 {
+		next := plainVar.ReplaceAllStringFunc(word, func(m string) string {
+			if v, ok := vars[plainVar.FindStringSubmatch(m)[1]]; ok {
+				return v
+			}
+			return m
+		})
+		if next == word {
+			break
+		}
+		word = next
+	}
+	return word
+}
+
+// commandKeys are the keys a command word may be installed under, its variables resolved: the
+// directory's own name and the file name ("bin/update-only"), so /usr/bin/git is not the git
+// installed into /usr/local/libexec/git-prompt. A bare word is found on PATH: bin or sbin.
+func commandKeys(word string, vars map[string]string) []string {
+	p := strings.Trim(resolve(squeezeTemplates(word), vars), `"'`)
+	if !strings.Contains(p, "/") {
+		return []string{"bin/" + p, "sbin/" + p}
+	}
+	return []string{installKey(p)}
+}
+
+// installKey is a path's directory name and file name, "bin/update-only".
+func installKey(p string) string {
+	return path.Base(path.Dir(p)) + "/" + path.Base(p)
+}
+
+// installsOf is every install of a call's command, under any of its keys.
+func installsOf(installed map[string][]install, c commandCall) []install {
+	var ins []install
+	for _, k := range c.keys {
+		ins = append(ins, installed[k]...)
+	}
+	return ins
+}
+
+// installedName is the file name of the command a task installs, or "".
+func installedName(t uxTask, vars map[string]string) string {
+	switch t.module {
+	case modImportTasks, modIncludeTasks:
+		v := mappingValue(t.node, keyVars)
+		if v == nil || v.Kind != yaml.MappingNode {
+			return ""
+		}
+		for i := 0; i+1 < len(v.Content); i += 2 {
+			if strings.HasSuffix(v.Content[i].Value, "command_dest") && v.Content[i+1].Kind == yaml.ScalarNode {
+				return installKey(strings.Trim(resolve(squeezeTemplates(v.Content[i+1].Value), vars), `"'`))
+			}
+		}
+	case modCopy, modTemplate, "get_url", modFile:
+		dest := argText(t, "dest")
+		if t.module == modFile {
+			if argText(t, "state") != "link" {
+				return ""
+			}
+			if dest == "" {
+				dest = argText(t, "path")
+			}
+		}
+		dest = resolve(squeezeTemplates(dest), vars)
+		if binDir.MatchString(dest) {
+			return installKey(dest)
+		}
+	}
+	return ""
+}
+
+// taskCalls is every command a command, shell or raw task runs, with its first argument.
+func taskCalls(t uxTask, vars map[string]string) []commandCall {
+	if t.module != modCommand && t.module != modShell && t.module != modRaw {
+		return nil
+	}
+	v := t.moduleValue()
+	if v != nil && v.Kind == yaml.MappingNode {
+		if argv := mappingValue(v, "argv"); argv != nil {
+			if argv.Kind != yaml.SequenceNode {
+				return nil
+			}
+			words := make([]string, 0, len(argv.Content))
+			for _, item := range argv.Content {
+				words = append(words, squeezeTemplates(nodeText(item)))
+			}
+			return callOf(words, vars)
+		}
+		v = mappingValue(v, "cmd")
+	}
+	var calls []commandCall
+	for _, line := range strings.Split(nodeText(v), "\n") {
+		if i := strings.Index(line, " #"); i >= 0 {
+			line = line[:i]
+		}
+		for _, command := range commandSeparators.Split(squeezeTemplates(line), -1) {
+			calls = append(calls, callOf(strings.Fields(strings.NewReplacer(`"`, "", "'", "").Replace(command)), vars)...)
+		}
+	}
+	return calls
+}
+
+// callOf is the command one command's words run, with its first argument, or none.
+func callOf(words []string, vars map[string]string) []commandCall {
+	for len(words) > 0 {
+		head := path.Base(words[0])
+		switch {
+		case head == "sudo" || head == "exec" || head == "env" || strings.Contains(words[0], "=") && !strings.HasPrefix(words[0], "-"):
+			words = words[1:]
+		case interpreters[head] && len(words) > 1 && !strings.HasPrefix(words[1], "-"):
+			words = words[1:]
+		default:
+			keys := commandKeys(words[0], vars)
+			c := commandCall{name: path.Base(keys[0]), keys: keys}
+			if len(words) > 1 {
+				c.verb = strings.SplitN(words[1], "=", 2)[0]
+			}
+			return []commandCall{c}
+		}
+	}
+	return nil
+}
+
+// installedEarlierIn is whether the command is installed earlier in the same file.
+func installedEarlierIn(ins []install, rel string, index int) bool {
+	return slices.ContainsFunc(ins, func(in install) bool { return in.rel == rel && in.index < index })
+}
+
+// installedByEveryImporter is whether a task file has importers, and each installs the command
+// before its import.
+func installedByEveryImporter(files []verbFile, ins []install, rel string) bool {
+	found := false
+	for _, f := range files {
+		for i, t := range f.tasks {
+			if !importsFile(t, f.vars, rel) {
+				continue
+			}
+			if !installedEarlierIn(ins, f.rel, i) {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
+}
+
+// importsFile is whether a task imports or includes the file rel.
+func importsFile(t uxTask, vars map[string]string, rel string) bool {
+	if t.module != modImportTasks && t.module != modIncludeTasks {
+		return false
+	}
+	v := t.moduleValue()
+	if v != nil && v.Kind == yaml.MappingNode {
+		v = mappingValue(v, modFile)
+	}
+	if v == nil || v.Kind != yaml.ScalarNode {
+		return false
+	}
+	target := resolve(squeezeTemplates(v.Value), vars)
+	return target == rel || strings.HasSuffix(target, "/"+rel)
+}
+
+// verbChecked is whether the call at index is checked: --help read before it and the verb
+// asserted with the play named, or its failure tolerated and its register asserted after it
+// with the play named.
+func verbChecked(tasks []uxTask, index int, c commandCall) bool {
+	helpRead := false
+	for _, t := range tasks[:index] {
+		if slices.ContainsFunc(taskCalls(t, nil), func(p commandCall) bool {
+			return p.name == c.name && (p.verb == "--help" || p.verb == "-h")
+		}) {
+			helpRead = true
+			continue
+		}
+		if helpRead && namesThePlay(t, c.verb) {
+			return true
+		}
+	}
+	register := argRegister(tasks[index])
+	if register == "" || mappingValue(tasks[index].node, "failed_when") == nil {
+		return false
+	}
+	return slices.ContainsFunc(tasks[index+1:], func(t uxTask) bool { return namesThePlay(t, register) })
+}
+
+// namesThePlay is whether a task is an assert or fail that tests what and names a play.
+func namesThePlay(t uxTask, what string) bool {
+	if t.module != modAssert && t.module != modFail {
+		return false
+	}
+	return strings.Contains(t.checkText(), what) && namesPlay.MatchString(t.message())
+}
+
+// installers is the files that install a command, each once, in order.
+func installers(ins []install) string {
+	var rels []string
+	for _, in := range ins {
+		if !slices.Contains(rels, in.rel) {
+			rels = append(rels, in.rel)
+		}
+	}
+	return strings.Join(rels, ", ")
+}

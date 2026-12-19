@@ -1,0 +1,9 @@
+---
+# Fixture for deployed-command-verb-unchecked: a task file whose only importer installs the tool
+# before importing it, so the copy it calls is the one the same run installed.
+
+# ok: playbooks/play-installs.yml installs /usr/local/bin/tool before it imports this file.
+- name: Read the tool's newest thing
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, --newest]
+  changed_when: false

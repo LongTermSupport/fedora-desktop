@@ -1,0 +1,96 @@
+package ansible
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// deployedVerbFixtureDir is the repository's fixture tree for deployed-command-verb-unchecked:
+// a play that installs the commands, and task files that call them.
+var deployedVerbFixtureDir = filepath.Join("..", "..", "..", "tests", "fixtures", "ansible-deployed-command-verb-unchecked")
+
+// deployedVerbSources is every YAML file of the fixture tree, by its path from the tree's root.
+func deployedVerbSources(t *testing.T) []yamlSource {
+	t.Helper()
+	var rels []string
+	err := fs.WalkDir(os.DirFS(deployedVerbFixtureDir), ".", func(rel string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(rel, ".yml") {
+			rels = append(rels, rel)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sources []yamlSource
+	for _, rel := range rels {
+		data, err := os.ReadFile(filepath.Join(deployedVerbFixtureDir, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sources = append(sources, yamlSource{rel: rel, data: data})
+	}
+	if len(sources) < 4 {
+		t.Fatalf("the fixture tree holds %d files; it lost some", len(sources))
+	}
+	return sources
+}
+
+func TestDeployedCommandVerbUncheckedProvesItselfAgainstTheFixtureTree(t *testing.T) {
+	sources := deployedVerbSources(t)
+	findings := deployedCommandVerbUnchecked(sources)
+	for _, src := range sources {
+		var want []int
+		for i, line := range strings.Split(string(src.data), "\n") {
+			if strings.Contains(line, "# EXPECT-FINDING") {
+				want = append(want, i+1)
+			}
+		}
+		var mine []string
+		for _, f := range findings {
+			if strings.HasPrefix(f, src.rel+":") {
+				mine = append(mine, f)
+			}
+		}
+		if src.rel == "tasks/flagged.yml" && len(want) < 8 {
+			t.Fatalf("the flagged fixture marks only %d findings; it lost cases", len(want))
+		}
+		if got := findingLines(t, src.rel, mine); !slices.Equal(got, want) {
+			t.Errorf("%s: finding lines\n got %v\nwant %v\n%s", src.rel, got, want, strings.Join(mine, "\n"))
+		}
+	}
+}
+
+func TestDeployedCommandVerbUncheckedNamesTheInstallingPlay(t *testing.T) {
+	findings := deployedCommandVerbUnchecked(deployedVerbSources(t))
+	for _, f := range findings {
+		if !strings.Contains(f, ": "+ruleDeployedVerb+": ") || !strings.Contains(f, "playbooks/play-installs.yml") {
+			t.Errorf("finding does not carry its rule and the installing play: %q", f)
+		}
+	}
+	if len(findings) == 0 {
+		t.Fatal("no finding")
+	}
+}
+
+// The originating instance (issue #709): a task file included by plays that do not install
+// update-only, which play-basic-configs installs, calling a verb a later commit added.
+func TestDeployedCommandVerbUncheckedCatchesTheIssue709Shape(t *testing.T) {
+	sources := []yamlSource{
+		{rel: "playbooks/imports/play-basic-configs.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+			"    - name: Build and Install the update-only Command\n" +
+			"      ansible.builtin.import_tasks: \"{{ root_dir }}/tasks/build-go-command.yml\"\n" +
+			"      vars:\n        go_command_name: update-only\n        go_command_dest: /usr/local/bin/update-only\n")},
+		{rel: "tasks/nvidia-boot-image.yml", data: []byte("- name: Read the newest installed kernel\n" +
+			"  ansible.builtin.command:\n    argv: [/usr/local/bin/update-only, --newest-kernel]\n  changed_when: false\n")},
+	}
+	got := deployedCommandVerbUnchecked(sources)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "tasks/nvidia-boot-image.yml:2: "+ruleDeployedVerb+": ") ||
+		!strings.Contains(got[0], "--newest-kernel") || !strings.Contains(got[0], "playbooks/imports/play-basic-configs.yml") {
+		t.Fatalf("got %q", got)
+	}
+}

@@ -1,0 +1,95 @@
+---
+# Fixture for deployed-command-verb-unchecked: a task file no play imports after installing the
+# commands it calls, so each call below may meet a copy older than its verb. Each line with the
+# finding marker is a finding; no other line is.
+
+# Only a stat that the file is there, as tasks/nvidia-boot-image.yml had (issue #709).
+- name: Check the tool is installed
+  ansible.builtin.stat:
+    path: /usr/local/bin/tool
+  register: fixture_tool
+
+- name: Assert the tool is installed
+  ansible.builtin.assert:
+    that: fixture_tool.stat.exists
+    fail_msg: /usr/local/bin/tool is missing. Run playbooks/play-installs.yml first.
+
+- name: Read the newest thing (argv)
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, --newest]
+  register: fixture_newest
+  changed_when: false
+
+- name: Read the newest thing (free form)
+  ansible.builtin.command: /usr/local/bin/tool --newest  # EXPECT-FINDING
+  changed_when: false
+
+- name: Read the newest thing (shell)
+  ansible.builtin.shell: |  # EXPECT-FINDING
+    set -euo pipefail
+    sudo /usr/local/bin/tool --newest | cat
+  changed_when: false
+
+- name: Read the newest thing (found on PATH)
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [tool, --newest]
+  changed_when: false
+
+- name: Name the helper script
+  ansible.builtin.set_fact:
+    fixture_helper: /usr/local/bin/helper-script
+
+- name: Ask the helper script through a variable
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: ["{{ fixture_helper }}", report]
+  changed_when: false
+
+- name: Ask the helper script through its interpreter
+  ansible.builtin.command: /usr/bin/python3 /usr/local/bin/helper-script --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask the user's tool for a verb
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: ["/home/{{ user_login }}/.local/bin/user-tool", seats, list]
+  changed_when: false
+
+# The help is read, but nothing asserts the verb is in it.
+- name: Read the tool's help
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, --help]
+  register: fixture_help
+  changed_when: false
+
+- name: Assert the help was read
+  ansible.builtin.assert:
+    that: fixture_help.rc == 0
+    fail_msg: The tool's help could not be read. Run playbooks/play-installs.yml first.
+
+- name: Read the floor after an unrelated assert
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, --floor]
+  changed_when: false
+
+# The verb is asserted, but the message names no play to run.
+- name: Assert the help names --deep
+  ansible.builtin.assert:
+    that: "'--deep' in fixture_help.stdout"
+    fail_msg: The tool is too old.
+
+- name: Read deep
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, --deep]
+  changed_when: false
+
+# The exit is tolerated, but nothing after it names the play.
+- name: Ask the tool for its depth
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, --depth]
+  register: fixture_depth
+  changed_when: false
+  failed_when: false  # FAIL-FAST-OK: fixture
+
+- name: Assert the depth was read
+  ansible.builtin.assert:
+    that: fixture_depth.rc in [0, 1]
+    fail_msg: The tool could not read the depth.

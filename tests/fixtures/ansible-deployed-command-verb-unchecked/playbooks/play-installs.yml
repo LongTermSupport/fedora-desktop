@@ -1,0 +1,48 @@
+---
+# Fixture for deployed-command-verb-unchecked (src-go/qa/ansible/deployedverb.go): the play that
+# installs the commands the task files call. A call made in this play after its own install
+# runs the copy the same run installed, so it is not a finding.
+- hosts: localhost
+  vars:
+    helper_bin: /usr/local/bin/helper-script
+  tasks:
+    - name: Build and Install the tool Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: tool
+        go_command_dest: /usr/local/bin/tool
+        go_command_mode: "0755"
+
+    - name: Deploy the helper script
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/helper-script"
+        dest: "{{ helper_bin }}"
+        mode: "0755"
+
+    # A private git for one program, off PATH: a call of git elsewhere is the system's git.
+    - name: Build and Install the private git
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: private-git
+        go_command_dest: /usr/local/libexec/fixture-private/git
+
+    - name: Install the user's tool
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
+      vars:
+        ccy_command_name: user-tool
+        ccy_command_dest: "/home/{{ user_login }}/.local/bin/user-tool"
+
+    # ok: installed above, in this run.
+    - name: Ask the tool for its floor
+      ansible.builtin.command:
+        argv: [/usr/local/bin/tool, --floor]
+      changed_when: false
+
+    # ok: installed above, in this run, called through the variable that names it.
+    - name: Ask the helper script
+      ansible.builtin.command: "{{ helper_bin }} --report"
+      changed_when: false
+
+    # ok: every play that imports this file installs the tool before the import.
+    - name: Tasks that call the tool after the install
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/imported-after.yml"
