@@ -86,7 +86,7 @@ laptop.
    a notice reaches the coordinator for a session left on a dialog.
 5. Host B, then host C (the laptop), each after the one before reported clean.
 
-Live runs go through lts-infra's devops seat, not this plan's authors; this plan stops at
+Live runs go through the owner's infrastructure seat, not this plan's authors; this plan stops at
 step 3 and the checklist.
 
 ## Goals
@@ -112,7 +112,7 @@ step 3 and the checklist.
 - [ ] ⬜ **Task 2.1**: bump `ccy-release.pin` and `teamchat-release.pin` together; correct the
   play comment and `docs/ccy.md` to say the switch stays opt-in; keep the opt-in test green.
 
-### Phase 3: Hosts, in order (host seats, through lts-infra)
+### Phase 3: Hosts, in order (host seats, through the infrastructure seat)
 
 - [ ] ⬜ **Task 3.1**: host A: table read, switch set, play run, unit active, notice received.
 - [ ] ⬜ **Task 3.2**: host B, same.
