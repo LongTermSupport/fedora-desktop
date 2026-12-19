@@ -3271,8 +3271,9 @@ it meets may come from another run: no install of that command earlier in the sa
 for a task file, not every file that imports or includes it installs the command before the
 import. The command is matched by file name, after `sudo`, `exec`, `env`, `VAR=value` or an
 interpreter, and through a variable the same file sets. Not reported when the call is checked:
-the command's `--help` is read earlier and an `assert` or `fail` tests the verb and names a
-`play-<name>.yml`, or the call tolerates its own failure (`failed_when`) and a later `assert` or
+the command's `--help` is read earlier into a register, and `assert` or `fail` tasks that test
+that register and name a `play-<name>.yml` cover the call's first argument and every later flag
+(a word that is no flag, after the first, is a value and is not judged), or the call tolerates its own failure (`failed_when`) and a later `assert` or
 `fail` tests its register and names the play. Run by `qa-ansible.bash`; proven against
 `tests/fixtures/ansible-deployed-command-verb-unchecked/`.
 
@@ -3281,7 +3282,8 @@ installed by another play, last run at an older commit, before the verb existed.
 fails with the command's own usage error (issue #709: `update-only: takes no arguments but --tidy or --boot-floor, got "--newest-kernel"`, rc 64), which does not say what to do.
 
 **How to fix a finding.** Before the first call that needs the verb, read `<command> --help`
-(`changed_when: false`, `check_mode: false`), then assert the verb is in its output, failing
+(`changed_when: false`, `check_mode: false`, registered), then assert the verb and every flag
+the call uses are in that register's output, failing
 with "the installed `<command>` predates `<verb>`: run `play-<name>.yml` first" and that nothing
 was written, as `tasks/nvidia-boot-image.yml` does for `update-only --newest-kernel`. Where the
 exit status is the answer, the `--boot-floor` pattern in `play-nvidia.yml` serves: tolerate the

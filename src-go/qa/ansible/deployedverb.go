@@ -28,16 +28,17 @@ import (
 // or --version, unless the copy it meets is the one the same run installed: an install of
 // that command earlier in the same file, or, for a task file, an install earlier in every
 // file that imports or includes it, before that import. Or unless the call is checked: the
-// command's --help read earlier, then an assert or fail that tests the verb and names the play
-// to run (play-<name>.yml); or the call's own failure tolerated (failed_when) and a later assert
-// or fail that tests its register and names the play, as play-nvidia's --boot-floor call does.
+// command's --help read earlier into a register, then asserts or fails that test that register
+// and name the play to run (play-<name>.yml), together covering the call's first argument and
+// every later flag (a word after them that is no flag is a value, and is not judged); or the
+// call's own failure tolerated (failed_when) and a later assert or fail that tests its register
+// and names the play, as play-nvidia's --boot-floor call does.
 // A task file imported through a variable name, or a dest built in a loop, names no file the
-// rule can know: a lower bound. It is one in three more ways. A check is tied to its verb by
-// substring and to the play by name, not to the register of the --help task, so an assert that
-// only mentions the verb clears the call. An install in another task file that the same play
-// imports earlier is not seen (a false report, cleared by a --help check), while an install
-// behind a when: or a tag filter counts as done (a miss). Only the first argument is judged, so
-// update-only --tidy --newest-kernel is judged on --tidy.
+// rule can know: a lower bound. It is one in three more ways. A verb is matched in the check by
+// substring, so a check that tests the help register for --newest also covers --new. A
+// sub-verb (seats list) is a value to the rule, so only seats is judged. An install in another
+// task file that the same play imports earlier is not seen (a false report, cleared by a --help
+// check), while an install behind a when: or a tag filter counts as done (a miss).
 
 // ruleDeployedVerb is the rule ID, printed with every finding and the anchor of its section.
 const ruleDeployedVerb = "deployed-command-verb-unchecked"
@@ -70,11 +71,13 @@ type install struct {
 	index int
 }
 
-// commandCall is one command a task runs: its file name, the keys it may be installed under
-// and its first argument.
+// commandCall is one command a task runs: its file name, the keys it may be installed under,
+// its first argument, and the words a --help check must name (the first argument and every
+// later flag; a word after them that is no flag is a value).
 type commandCall struct {
 	name, verb string
 	keys       []string
+	verbs      []string
 }
 
 // deployedCommandVerbUnchecked returns the rule's findings over a set of files, "<rel>:<line>:
@@ -288,8 +291,13 @@ func callOf(words []string, vars map[string]string) []commandCall {
 		default:
 			keys := commandKeys(words[0], vars)
 			c := commandCall{name: path.Base(keys[0]), keys: keys}
-			if len(words) > 1 {
-				c.verb = strings.SplitN(words[1], "=", 2)[0]
+			for i, w := range words[1:] {
+				if i == 0 || strings.HasPrefix(w, "-") {
+					c.verbs = append(c.verbs, strings.SplitN(w, "=", 2)[0])
+				}
+			}
+			if len(c.verbs) > 0 {
+				c.verb = c.verbs[0]
 			}
 			return []commandCall{c}
 		}
@@ -336,19 +344,24 @@ func importsFile(t uxTask, vars map[string]string, rel string) bool {
 	return target == rel || strings.HasSuffix(target, "/"+rel)
 }
 
-// verbChecked is whether the call at index is checked: --help read before it and the verb
-// asserted with the play named, or its failure tolerated and its register asserted after it
-// with the play named.
+// verbChecked is whether the call at index is checked: --help read before it into a register,
+// and each of the call's verbs and flags asserted in that register with the play named, or its
+// failure tolerated and its register asserted after it with the play named.
 func verbChecked(tasks []uxTask, index int, c commandCall) bool {
-	helpRead := false
+	helpRegister := ""
+	unchecked := slices.Clone(c.verbs)
 	for _, t := range tasks[:index] {
 		if slices.ContainsFunc(taskCalls(t, nil), func(p commandCall) bool {
 			return p.name == c.name && (p.verb == "--help" || p.verb == "-h")
 		}) {
-			helpRead = true
+			helpRegister = argRegister(t)
 			continue
 		}
-		if helpRead && namesThePlay(t, c.verb) {
+		if helpRegister == "" || !testsRegister(t, helpRegister) {
+			continue
+		}
+		unchecked = slices.DeleteFunc(unchecked, func(v string) bool { return namesThePlay(t, v) })
+		if len(unchecked) == 0 {
 			return true
 		}
 	}
@@ -365,6 +378,11 @@ func namesThePlay(t uxTask, what string) bool {
 		return false
 	}
 	return strings.Contains(t.checkText(), what) && namesPlay.MatchString(t.message())
+}
+
+// testsRegister is whether an assert's or fail's test reads the register by its whole name.
+func testsRegister(t uxTask, register string) bool {
+	return regexp.MustCompile(`\b` + regexp.QuoteMeta(register) + `\b`).MatchString(t.checkText())
 }
 
 // installers is the files that install a command, each once, in order.
