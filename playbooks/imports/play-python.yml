@@ -153,7 +153,9 @@
     # The directory may not exist yet on a fresh host (find exits 1 on a missing one), so both
     # probes wait for this stat. A link's stored text is what -lname matches: an absolute
     # path into the bin directory, or a bare sibling name ("self", "./self"). A relative link
-    # that leaves the directory ("../x") is not matched, so it is kept.
+    # that leaves the directory ("../x") is not matched, so it is kept. A link that points at
+    # itself needs GNU find 4.10 (Fedora's): an older find fails on it, loudly, rather than
+    # listing it.
     - name: Check for the local bin directory
       ansible.builtin.stat:
         path: /home/{{ user_login }}/.local/bin
