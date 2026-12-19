@@ -57,7 +57,7 @@ Verdicts:
 | fix-1-2-ccyenv                   | `92e6b99a7` | 2026-12-19 | 1/0 (+1)           | a dev seat            | LAND          | Plan 00270 Task 1.2: the ccyenv cut; reviewed twice                                                                                                                        |
 | fix-1-2-hostgit                  | `3ab1df37d` | 2026-12-19 | 3/0 (+3)           | a dev seat            | LAND          | the hostgit cut, stacked on ccyenv and the boundary rule; reviewed                                                                                                         |
 | fix-4-4-h2                       | this commit | 2026-12-19 | 2/0                | a dev seat            | LAND          | ticks Unit H2 (fact-checked, 5 of 5 claims verified) and carries this file                                                                                                 |
-| fix-686-refresh-note             | `656b38151` | 2026-12-19 | 2/0 (+2)           | a dev seat            | VOTE | issue 686 is open; `hostgit` moves to stays with Unit L, which `fix-1-2-hostgit` now states; check the note is not duplicated there                                        |
+| fix-686-refresh-note             | `656b38151` | 2026-12-19 | 2/0 (+2)           | a dev seat            | LAND | issue 686 (open): hostgit moves to stays with Unit L; the coordinator lands it in turn and closes 686 on it |
 | fix-688-ci-wait-by-sha           | `5b4a6e6a8` | 2026-12-19 | 10/0 (+10)         | a dev seat            | LAND          | issue 688 (open): the push gate waits on the merge commit's own CI run; reviewed, handed to the landing seat                                                               |
 | fix-689-build-tag-guard          | `84f4d1311` | 2026-12-19 | 2/0 (+2)           | a dev seat            | LAND          | issue 689; reviewed                                                                                                                                                        |
 | fix-690-exec-bit                 | `affd0fd8e` | 2026-12-19 | 2/0 (+2)           | a dev seat            | LAND          | issue 690; reviewed                                                                                                                                                        |
@@ -97,7 +97,7 @@ None of these is an ancestor of F44 (`git merge-base --is-ancestor` is false), s
 
 ## Counts
 
-46 remote branches: 16 live work (11 LAND, 5 IN-FLIGHT), 14 NO-VALUE, 10 VOTE, 2 OWNER-DECIDES
+46 remote branches: 17 live work (12 LAND, 5 IN-FLIGHT), 14 NO-VALUE, 9 VOTE, 2 OWNER-DECIDES
 (`lightning-default-client`: the held product choice of the default Matrix client;
 `rescue/plan-xhost-lxc-members`: Plan 00263's owner decisions D1/D3/Phase E, Q64), 4 KEEP; plus 7
 local-only rows (6 NO-VALUE, 1 KEEP). The NO-VALUE and VOTE rows are what the window's no-value
