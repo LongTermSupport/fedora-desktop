@@ -543,7 +543,9 @@
     - name: Rebuild the next boot kernel's initramfs
       ansible.builtin.command:
         argv: [dracut, -f, --kver, "{{ nvidia_kver }}"]
+      register: nvidia_dracut
       changed_when: nvidia_rebuild_image | bool
+      failed_when: false  # FAIL-FAST-OK: probe — the assert below fails on a non-zero rc, with dracut's stderr and the way back to a bootable kernel
       when:
         - nvidia_rebuild_image | bool
         - not ansible_check_mode
@@ -571,6 +573,7 @@
     - name: Assert the rebuilt initramfs is there and readable
       ansible.builtin.assert:
         that:
+          - nvidia_dracut.rc == 0
           - nvidia_rebuilt_image.stat.exists
           - nvidia_rebuilt_image.stat.size > 0
           - nvidia_rebuilt_lsinitrd.rc == 0
@@ -579,7 +582,8 @@
             not (nvidia_initramfs_omit_nouveau | default(true) | bool)
             or not ('nouveau.ko' in nvidia_rebuilt_lsinitrd.stdout or 'nova_core.ko' in nvidia_rebuilt_lsinitrd.stdout)
         fail_msg: >-
-          The rebuilt /boot/initramfs-{{ nvidia_kver }}.img is missing, empty, unreadable or
+          dracut failed (rc {{ nvidia_dracut.rc }}: {{ nvidia_dracut.stderr | default('') }}),
+          or the rebuilt /boot/initramfs-{{ nvidia_kver }}.img is missing, empty, unreadable or
           still carries nouveau or nova_core with the drop-in in place
           (lsinitrd: {{ nvidia_rebuilt_lsinitrd.stderr | default('not run') }}). Do not boot
           {{ nvidia_kver }}: boot an older kernel entry from the boot menu (its image was not
