@@ -99,7 +99,9 @@ PLAN_USAGE="usage: deploy.bash [--variant lts|upstream] [--ref REF] [--build-onl
   --ref REF     build this branch, tag or commit of LongTermSupport/lightning-lts instead of
                 the tip of lts; it must contain the latest upstream main and the #111 fix
                 (not with --variant upstream)
-  --check       run the read-only probes and print the steps; changes nothing
+  --check       run every gate a real run runs short of the build and the install (it fetches the
+                source mirror and writes the manifest, as a real run does) and print the steps;
+                installs, builds, closes and tags nothing, and fails naming any gate it could not run
   -y|--yes      accepted for meta-deploy; this script asks nothing"
 plan_mode deploy
 plan_parse_common_flags "$@"
@@ -150,23 +152,20 @@ llb_set_variant "${llbVariantArg}" "${llbRefArg}" || exit 2
 plan_require_host "it builds and installs a Flatpak into the desktop user's own installation"
 plan_start_log auto
 
-# --check runs the read-only probes as plain calls, never as deploy legs, and stops before any
-# change: no remote added, no install, no fetch, no build.
+# --check (issue #703) runs every gate a real run runs that neither compiles nor changes the user
+# installation or a running Lightning, so it refuses what a real run refuses (llb_check_legs):
+# it fetches the mirror, writes the manifest, checks it and the crate list, and runs the build
+# legs' gates. No remote is added, nothing is installed, built, closed, copied or tagged.
 if [[ "${PLAN_CHECK}" == "1" ]]; then
-    for llbProbe in llb_check_tools llb_report_flathub_user llb_report_builder llb_report_source llb_report_installed \
-        llb_report_waiting_build; do
-        if ! "${llbProbe}"; then
-            printf '[FAIL] %s failed under --check; nothing was changed\n' "${llbProbe}" >&2
-            exit 1
-        fi
-    done
+    llb_check_legs
     if [[ "${llbVariant}" == "upstream" ]]; then
         llb_say "" "==> [--check] variant upstream: ${llbRef} as ${llbBranch}, beside ${llbLtsBranch}. Steps 1-5 as below; then," \
             "    if ${llbBranch} is already that commit: keep the builds, stop, passing; else export, install ${llbAppId}//${llbBranch}," \
             "    check its commit, keep the last ${llbKeepBuilds} builds. Nothing is closed, copied, tagged or restarted;" \
             "    a bare flatpak run keeps starting ${llbLtsBranch} (switch.bash moves the teams)."
     fi
-    llb_say "" "==> [--check] the steps a real run takes; none of them ran:" \
+    llb_say "" "==> [--check] the steps a real run takes. Above, --check read steps 1 and 2 and ran the gates of" \
+        "    steps 3 to 5; it changed nothing in step 1, 2 or 5 and ran no build; nothing from step 6 on ran:" \
         "    1. add the ${llbFlathubName} remote to the user installation if missing, enable it, check it" \
         "    2. install ${llbBuilderId} from ${llbFlathubName} (user) if missing" \
         "    3. mirror ${llbLtsSlug} into ${llbSrcGit} and fetch upstream main; stop unless ${llbRef}" \
@@ -191,7 +190,7 @@ if [[ "${PLAN_CHECK}" == "1" ]]; then
         "    9. open each closed team again from its launcher; fail naming any not running the installed commit within 90 s" \
         "   10. tag the commit installed/<YYYYMMDD>-<n> (signed) in ${llbLtsSlug}, push it; keep the last ${llbKeepBuilds} builds" \
         "   --build-only stops after step 5 (and step 5 builds nothing when an earlier run finished this build): no step from 6 on runs"
-    plan_finish
+    llb_check_finish
 fi
 
 plan_deploy_leg "tools present" llb_check_tools

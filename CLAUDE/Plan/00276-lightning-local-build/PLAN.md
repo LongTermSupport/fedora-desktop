@@ -507,6 +507,18 @@ made for the test, and a flatpak stub that plays the repository by its object an
   nowhere else. `scripts/test-planlib.bash` captures a logged run to a file and compares it with
   the run log: red, then green.
 
+- [x] ✅ **Task 3.23**: Issue #703: `deploy.bash --check` said "all legs OK" for a ref the real
+  run refused, because it described the upstream gate without running it. `--check` now runs,
+  as the same deploy legs and so with the real run's refusal, every gate short of the build and
+  the install (`llb_check_legs`): the tool check, the fetch into the source mirror, the upstream
+  and #111 gate, the manifest written and checked, the crate list, the run lock, the
+  installed-already and cached-build checks, the waiting-build gate, and the host_vars reads with
+  the memory and disk checks (their ad-hoc copy writes into the work dir even under `--check`).
+  The flathub remote, the builder and a stale build drop-in are read, never changed. A gate it
+  cannot run (the manifest check while the builder is not installed) is printed `[NOT RUN]` and
+  the run fails naming it. The unused `llb_report_source` is gone. Tests first
+  (`test_build_cycle.py`, six `check` cases: red, then green).
+
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the
   kept builds; `rollback.bash` then lists them on the host.
 
