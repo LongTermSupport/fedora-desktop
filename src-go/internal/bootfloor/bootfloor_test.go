@@ -1,0 +1,123 @@
+package bootfloor
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const mib = uint64(1) << 20
+
+// A laptop's /boot: two kernels, the newer with the larger initramfs, the rescue image (larger
+// than either, and never made again by a kernel update), the loader directory and a stray file.
+func sampleBoot() []File {
+	return []File{
+		{Name: "vmlinuz-6.18.4-200.fc44.x86_64", Size: 17 * mib},
+		{Name: "initramfs-6.18.4-200.fc44.x86_64.img", Size: 163 * mib},
+		{Name: "System.map-6.18.4-200.fc44.x86_64", Size: 10 * mib},
+		{Name: "config-6.18.4-200.fc44.x86_64", Size: 6 * mib},
+		{Name: "vmlinuz-6.17.0-100.fc44.x86_64", Size: 16 * mib},
+		{Name: "initramfs-6.17.0-100.fc44.x86_64.img", Size: 60 * mib},
+		{Name: "System.map-6.17.0-100.fc44.x86_64", Size: 10 * mib},
+		{Name: "config-6.17.0-100.fc44.x86_64", Size: 6 * mib},
+		{Name: "vmlinuz-0-rescue-0123456789abcdef", Size: 17 * mib},
+		{Name: "initramfs-0-rescue-0123456789abcdef.img", Size: 220 * mib},
+		{Name: "symvers-6.18.4-200.fc44.x86_64.xz", Size: 1 * mib},
+		{Name: "elf-memtest86+-5.31", Size: 1 * mib},
+	}
+}
+
+func TestTheLargestSetIsOneKernelsFourFilesAndTheRescueImageIsNotOne(t *testing.T) {
+	set, err := Largest(sampleBoot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set.Version != "6.18.4-200.fc44.x86_64" || set.Bytes != 196*mib {
+		t.Fatalf("want 6.18.4-200.fc44.x86_64 at 196 MiB (vmlinuz, initramfs, System.map, config), got %+v", set)
+	}
+}
+
+func TestAKdumpImageCountsInItsKernelsSet(t *testing.T) {
+	files := sampleBoot()[4:8]
+	files = append(files, File{Name: "initramfs-6.17.0-100.fc44.x86_64kdump.img", Size: 120 * mib})
+	set, err := Largest(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set.Version != "6.17.0-100.fc44.x86_64" || set.Bytes != 212*mib {
+		t.Fatalf("want the kdump image folded into 6.17.0-100.fc44.x86_64 (212 MiB), got %+v", set)
+	}
+}
+
+func TestABootWithNoKernelSetCannotBeJudged(t *testing.T) {
+	_, err := Judge([]File{{Name: "vmlinuz-0-rescue-0123456789abcdef", Size: mib}, {Name: "grub2", Size: 0}}, 900*mib)
+	if !errors.Is(err, ErrNoKernel) {
+		t.Fatalf("want ErrNoKernel, got %v", err)
+	}
+}
+
+func TestTheFloorIsOneAndAHalfTimesTheLargestSet(t *testing.T) {
+	v, err := Judge(sampleBoot(), 143*mib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Needed != 294*mib || v.Free != 143*mib || v.OK() {
+		t.Fatalf("want 294 MiB needed, 143 MiB free, below the floor; got %+v ok=%v", v, v.OK())
+	}
+	msg := v.Refusal()
+	for _, want := range []string{"/boot has 143 MiB free", "294 MiB", "196 MiB", "6.18.4-200.fc44.x86_64", "No kernel is removed automatically"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("want %q in the refusal %q", want, msg)
+		}
+	}
+}
+
+func TestFreeSpaceAtTheFloorIsEnough(t *testing.T) {
+	v, err := Judge(sampleBoot(), 294*mib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !v.OK() {
+		t.Fatalf("exactly the floor free must pass: %+v", v)
+	}
+	if !strings.Contains(v.Summary(), "294 MiB free, floor 294 MiB") {
+		t.Fatalf("summary %q", v.Summary())
+	}
+}
+
+func TestAnOddSetRoundsTheFloorUp(t *testing.T) {
+	v, err := Judge([]File{{Name: "vmlinuz-1", Size: 3}}, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Needed != 5 || v.OK() {
+		t.Fatalf("1.5 x 3 bytes is 4.5, so 5 are needed and 4 is short: %+v", v)
+	}
+}
+
+func TestReadDirListsTheRegularFilesWithTheirSizes(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "vmlinuz-1"), []byte("abc"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "loader"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	files, err := ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0] != (File{Name: "vmlinuz-1", Size: 3}) {
+		t.Fatalf("want the one regular file, got %+v", files)
+	}
+}
+
+func TestReadDirOfAMissingDirectoryIsAnError(t *testing.T) {
+	_, err := ReadDir(filepath.Join(t.TempDir(), "none"))
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("want a not-exist error, got %v", err)
+	}
+}
