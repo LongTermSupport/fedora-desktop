@@ -116,3 +116,7 @@
     group: "{{ go_command_owner | default(user_login) }}"
     mode: "{{ go_command_mode }}"
   become: "{{ (go_command_owner | default(user_login)) != user_login }}"
+  # The build above is a command, which --check skips, so on a host that has never built this
+  # command the binary it copies does not exist. A dry run therefore does not report this
+  # command's install or update: a clean --check says nothing about it.
+  when: not ansible_check_mode

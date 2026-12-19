@@ -59,6 +59,7 @@
         owner: root
         group: root
         mode: "0755"
+      register: network_tools_dir_l56
 
     - name: Download the Ookla Speedtest CLI (checksum-verified)
       ansible.builtin.get_url:
@@ -68,6 +69,7 @@
         owner: root
         group: root
         mode: "0644"
+      when: not (ansible_check_mode and network_tools_dir_l56 is changed)
 
     - name: Unpack the Ookla Speedtest CLI
       ansible.builtin.unarchive:
@@ -79,6 +81,7 @@
         group: root
         # Every user runs speedtest (CLAUDE/QA.md#root-umask).
         mode: u=rwX,go=rX
+      when: not (ansible_check_mode and network_tools_dir_l56 is changed)
 
     - name: Link speedtest into /usr/local/bin
       ansible.builtin.file:
@@ -106,6 +109,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      register: network_tools_dir_l103
 
     # Empty when speedtest_isp is unset: speedtest-isp then lets Ookla pick the server.
     - name: Record the ISP whose speed-test server speedtest-isp prefers
@@ -115,6 +119,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0644"
+      when: not (ansible_check_mode and network_tools_dir_l103 is changed)
 
     # ── Custom Scripts ─────────────────────────────────────────────────────────
 
