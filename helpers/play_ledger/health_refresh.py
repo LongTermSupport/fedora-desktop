@@ -58,11 +58,14 @@ def _bus_environment(environ: Mapping[str, str], uid: int) -> dict[str, str]:
 
     Ansible runs the callback from a shell with no login session, where
     XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS can be missing and `systemctl --user`
-    then cannot find the bus. Values the caller set are never overridden.
+    then cannot find the bus. A variable that is missing or empty counts as unset; a
+    value the caller set is never overridden.
     """
     env = dict(environ)
-    runtime_dir = env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{uid}")
-    env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={runtime_dir}/bus")
+    if not env.get("XDG_RUNTIME_DIR"):
+        env["XDG_RUNTIME_DIR"] = f"/run/user/{uid}"
+    if not env.get("DBUS_SESSION_BUS_ADDRESS"):
+        env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={env['XDG_RUNTIME_DIR']}/bus"
     return env
 
 

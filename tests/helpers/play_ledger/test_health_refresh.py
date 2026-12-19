@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
@@ -153,10 +154,26 @@ class TestUserBusEnvironment(unittest.TestCase):
             self.assertEqual(env["XDG_RUNTIME_DIR"], "/tmp/mine")
             self.assertEqual(env["DBUS_SESSION_BUS_ADDRESS"], "unix:path=/tmp/mine/bus")
 
-    def test_the_process_environment_is_not_modified(self) -> None:
+    def test_an_empty_variable_counts_as_unset(self) -> None:
+        # `XDG_RUNTIME_DIR=` exported empty would otherwise make the bus address "/bus".
+        given = {"XDG_RUNTIME_DIR": "", "DBUS_SESSION_BUS_ADDRESS": ""}
+        for env in self._envs(given):
+            self.assertEqual(env["XDG_RUNTIME_DIR"], "/run/user/1234")
+            self.assertEqual(env["DBUS_SESSION_BUS_ADDRESS"], "unix:path=/run/user/1234/bus")
+
+    def test_neither_the_given_mapping_nor_the_process_environment_is_modified(self) -> None:
         given = {"PATH": "/usr/bin"}
+        before = dict(os.environ)
         self._envs(given)
         self.assertEqual(given, {"PATH": "/usr/bin"})
+        self.assertEqual(dict(os.environ), before)
+
+    def test_the_process_environment_is_the_default_source(self) -> None:
+        runner = _Runner(_done(stdout="loaded\n"), _done())
+        with mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": "/tmp/from-process"}):
+            health_refresh.request(runner, getuid=lambda: 1234)
+        for env in runner.envs:
+            self.assertEqual(env["XDG_RUNTIME_DIR"], "/tmp/from-process")
 
 
 def _unit_start_timeout() -> int:
