@@ -291,7 +291,7 @@ func callOf(words []string, vars map[string]string) []commandCall {
 			keys := commandKeys(words[0], vars)
 			c := commandCall{name: path.Base(keys[0]), keys: keys}
 			for i, w := range words[1:] {
-				if i == 0 || strings.HasPrefix(w, "-") {
+				if i == 0 || isFlag(w) {
 					c.verbs = append(c.verbs, strings.SplitN(w, "=", 2)[0])
 				}
 			}
@@ -302,6 +302,12 @@ func callOf(words []string, vars map[string]string) []commandCall {
 		}
 	}
 	return nil
+}
+
+// isFlag is whether a word after the first is a flag: a leading -, but not a bare - (stdin) or
+// a negative number, which are values no later commit adds.
+func isFlag(w string) bool {
+	return len(w) > 1 && w[0] == '-' && (w[1] < '0' || w[1] > '9')
 }
 
 // installedEarlierIn is whether the command is installed earlier in the same file.

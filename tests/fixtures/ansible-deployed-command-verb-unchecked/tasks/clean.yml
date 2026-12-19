@@ -35,6 +35,12 @@
     argv: [/usr/local/bin/tool, --newest, --limit, "5"]
   changed_when: false
 
+# A negative number or a bare - (stdin) is a value, not a flag a later commit could add.
+- name: Read the newest things from stdin, with no limit
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, --newest, --limit, "-1", "-"]
+  changed_when: false
+
 # The play-nvidia pattern: the exit is the answer, and any exit but the expected ones names
 # the play that installs the tool.
 - name: Ask whether the tool's floor is free
