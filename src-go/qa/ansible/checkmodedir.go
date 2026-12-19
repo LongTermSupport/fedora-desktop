@@ -82,23 +82,35 @@ func writesIntoMadeDirs(rel string, tasks []uxTask) []string {
 			continue
 		}
 		dest := normalPath(argText(t, "dest"))
-		for _, dir := range made {
-			if dest != dir.path && !strings.HasPrefix(dest, dir.path+"/") {
-				continue
-			}
-			if !guardsWriteInto(t, dir) {
-				findings = append(findings, rel+":"+t.line()+": "+ruleWriteIntoUncreatedDir+": this "+t.module+
-					" writes into a directory the task at line "+dir.line+" creates, which ansible-playbook "+
-					"--check only simulates, so on a host without it the dry run fails for the missing "+
-					"directory; give that task a register and skip the write only where it would make the "+
-					"directory, with when: not (ansible_check_mode and <register> is changed), or skip it "+
-					"under --check everywhere with when: not ansible_check_mode (guard each task that reads "+
-					"its result either way), never check_mode: false: a write is not run in a dry run")
-			}
-			break
+		dir, ok := innermostMadeDir(made, dest)
+		if ok && !guardsWriteInto(t, dir) {
+			findings = append(findings, rel+":"+t.line()+": "+ruleWriteIntoUncreatedDir+": this "+t.module+
+				" writes into a directory the task at line "+dir.line+" creates, which ansible-playbook "+
+				"--check only simulates, so on a host without it the dry run fails for the missing "+
+				"directory; give that task a register and skip the write only where it would make the "+
+				"directory, with when: not (ansible_check_mode and <register> is changed), or skip it "+
+				"under --check everywhere with when: not ansible_check_mode (guard each task that reads "+
+				"its result either way), never check_mode: false: a write is not run in a dry run")
 		}
 	}
 	return findings
+}
+
+// innermostMadeDir is the made directory a dest is, or is below, that has the longest path, and
+// of two with the same path the later task: a write is skipped where the directory nearest to
+// it would be made, because making that one also makes any directory above it that is missing.
+func innermostMadeDir(made []madeDir, dest string) (madeDir, bool) {
+	var best madeDir
+	found := false
+	for _, dir := range made {
+		if dest != dir.path && !strings.HasPrefix(dest, dir.path+"/") {
+			continue
+		}
+		if !found || len(dir.path) >= len(best.path) {
+			best, found = dir, true
+		}
+	}
+	return best, found
 }
 
 // madeByRealDirTask is the directory a file task with state: directory makes, when it is made

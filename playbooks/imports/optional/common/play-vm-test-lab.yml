@@ -269,6 +269,7 @@
       loop:
         - lib
         - git-hooks/lib
+      register: vm_test_lab_dir_l263
 
     - name: Deploy the run-log scrubber and the detection engine it sources
       ansible.builtin.copy:
@@ -281,7 +282,9 @@
         - lib/run-log-scrub.bash
         - lib/run-log-scrub-cli.bash
         - git-hooks/lib/secret-scan.bash
-      when: not (ansible_check_mode and vm_test_lab_dir_l140 is changed)
+      when:
+        - not (ansible_check_mode and vm_test_lab_dir_l140 is changed)
+        - not (ansible_check_mode and vm_test_lab_dir_l263 is changed)
 
     # The VM kickstarts for the full bases: the deployed copies are what the builder
     # renders, so the checkout cannot change how a base is installed underneath a run.
@@ -295,7 +298,9 @@
       loop:
         - ks-vm-server.cfg
         - ks-vm-desktop.cfg
-      when: not (ansible_check_mode and vm_test_lab_dir_l140 is changed)
+      when:
+        - not (ansible_check_mode and vm_test_lab_dir_l140 is changed)
+        - not (ansible_check_mode and vm_test_lab_dir_l263 is changed)
 
     # The lab's own throwaway SSH key: baked into every base so runs can reach
     # their guest. Never the user's key, never leaves this directory.

@@ -109,3 +109,39 @@
             content: ""
             dest: /var/lib/state/c
       when: not (ansible_check_mode and state_dir is changed)
+
+- hosts: localhost
+  tasks:
+    # Nested directories: the write is guarded by the innermost directory's register, and by
+    # the outer one as well, which skips it wherever either would be made.
+    - name: Make the outer directory
+      ansible.builtin.file:
+        path: /var/lib/outer
+        state: directory
+      register: outer_dir
+
+    - name: Make the inner directory
+      ansible.builtin.file:
+        path: /var/lib/outer/inner
+        state: directory
+      register: inner_dir
+
+    - name: Write guarded by both registers
+      ansible.builtin.copy:
+        content: ""
+        dest: /var/lib/outer/inner/file
+      when:
+        - not (ansible_check_mode and outer_dir is changed)
+        - not (ansible_check_mode and inner_dir is changed)
+
+    - name: Write guarded by the innermost register alone
+      ansible.builtin.copy:
+        content: ""
+        dest: /var/lib/outer/inner/other
+      when: not (ansible_check_mode and inner_dir is changed)
+
+    - name: Write directly into the outer directory
+      ansible.builtin.copy:
+        content: ""
+        dest: /var/lib/outer/direct
+      when: not (ansible_check_mode and outer_dir is changed)

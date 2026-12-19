@@ -3148,7 +3148,12 @@ meets it.
 `--check` would leave the directory unmade: `when: not (ansible_check_mode and <register> is changed)`. Under `--check` a directory task reports changed exactly when it would make the
 directory, which is exactly when the write would fail; on a converged host it reports ok, so the
 write runs and previews its diff, which is most of what a dry run is for. In a normal run
-`ansible_check_mode` is false and the register is never read. Guard each task that reads the
+`ansible_check_mode` is false and the register is never read. The item must read exactly as shown:
+the rule matches by name (`ansible_check_mode` and the register in one item), so
+`ansible_check_mode and <register> is not changed` would also pass it and is wrong. A write is paired
+with the innermost directory task whose path it is, or is below: with `/a` and `/a/b` made, a write
+below `/a/b` is guarded by the register of `/a/b` (making it also makes a missing `/a`), or by both.
+Register names are `<file stem>_dir_l<line>`, unique across the tree. Guard each task that reads the
 write's result or file the same way. Where the write's own source comes from a task `--check`
 skips (a download, a build), the plain `when: not ansible_check_mode` is the right guard, and a
 comment says that a clean `--check` then says nothing about it. Never give the directory task

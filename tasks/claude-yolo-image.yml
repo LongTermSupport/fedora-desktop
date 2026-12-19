@@ -34,6 +34,7 @@
     owner: root
     group: root
     mode: "0755"
+  register: claude_yolo_image_dir_l31
 
 - name: Copy Dockerfile
   become: true
@@ -199,6 +200,7 @@
   tags:
     - scripts
     - docs
+  register: claude_yolo_image_dir_l193
 
 - name: Copy CCY Startup Info File
   become: true
@@ -228,7 +230,9 @@
   tags:
     - scripts
     - docs
-  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
+  when:
+    - not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
+    - not (ansible_check_mode and claude_yolo_image_dir_l193 is changed)
 
 - name: Create Skills Directory in Docker Build Context
   become: true
@@ -241,6 +245,7 @@
   tags:
     - scripts
     - skills
+  register: claude_yolo_image_dir_l235
 
 - name: Copy Browsing Skills into Docker Build Context
   become: true
@@ -261,7 +266,9 @@
   tags:
     - scripts
     - skills
-  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
+  when:
+    - not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
+    - not (ansible_check_mode and claude_yolo_image_dir_l235 is changed)
 
 - name: Create Optional Child-Claude Directories in Docker Build Context
   become: true
@@ -382,7 +389,9 @@
   tags:
     - scripts
     - templates
-  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
+  when:
+    - not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
+    - not (ansible_check_mode and claude_yolo_image_dir_l31 is changed)
 
 # Shared library for DRY helpers (used by ccy)
 - name: Create Shared Library Directory

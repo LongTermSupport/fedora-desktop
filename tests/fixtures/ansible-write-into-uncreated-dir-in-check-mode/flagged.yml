@@ -81,3 +81,25 @@
         content: ""
         dest: /var/lib/data/b
       when: not (ansible_check_mode and other_dir is changed)
+
+- hosts: localhost
+  tasks:
+    # Nested directories: the write is below the inner one, so the outer register alone does not
+    # skip it where only the inner directory is new.
+    - name: Make the outer directory
+      ansible.builtin.file:
+        path: /var/lib/outer
+        state: directory
+      register: outer_dir
+
+    - name: Make the inner directory
+      ansible.builtin.file:
+        path: /var/lib/outer/inner
+        state: directory
+      register: inner_dir
+
+    - name: Write guarded by the outer register only
+      ansible.builtin.copy:  # EXPECT-FINDING
+        content: ""
+        dest: /var/lib/outer/inner/file
+      when: not (ansible_check_mode and outer_dir is changed)

@@ -1021,6 +1021,7 @@
         group: "{{ user_login }}"
         mode: "0755"
       loop: "{{ ccy_agents_oomd_dropin_dirs }}"
+      register: claude_yolo_dir_l1017
 
     - name: Turn Off systemd-oomd's Pressure Kill Over ccy Containers
       ansible.builtin.copy:
@@ -1030,7 +1031,9 @@
         group: "{{ user_login }}"
         mode: "0644"
       loop: "{{ ccy_agents_oomd_dropin_dirs }}"
-      when: not (ansible_check_mode and claude_yolo_dir_l986 is changed)
+      when:
+        - not (ansible_check_mode and claude_yolo_dir_l986 is changed)
+        - not (ansible_check_mode and claude_yolo_dir_l1017 is changed)
 
     # Resolved, never defaulted: a guessed uid points the user-manager calls below at
     # another user's runtime directory without failing (play-container-watch.yml has the
@@ -1216,6 +1219,7 @@
         group: "{{ user_login }}"
         mode: "0700"
       when: ccy_token_failover | default(false) | bool
+      register: claude_yolo_dir_l1212
 
     - name: Write the ccy Failover Opt-In Marker Where the Failover Is Declared
       ansible.builtin.copy:
@@ -1228,6 +1232,7 @@
       when:
         - ccy_token_failover | default(false) | bool
         - not (ansible_check_mode and claude_yolo_dir_l1067 is changed)
+        - not (ansible_check_mode and claude_yolo_dir_l1212 is changed)
 
     - name: Remove the ccy Failover Opt-In Marker Where the Failover Is Not Declared
       ansible.builtin.file:
