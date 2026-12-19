@@ -138,6 +138,91 @@
           - ShellCheck
         state: absent
 
+    # A link in the local bin directory that resolves to nothing and points back into that
+    # directory (a self-pointing link is the observed shape of issue 701; a loop or a chain
+    # of such links is the same case) is an entry point pipx will not replace: the tool
+    # installs and its command is still missing. A link that resolves to nothing for another
+    # reason (a path on an unmounted drive, a tool not reinstalled yet) is the user's and is
+    # kept. Only a link is removed, never what it points at. Both pairs run before every
+    # pipx task below. The second pair (a link into the pipx venvs directory that resolves
+    # to nothing, because its venv is gone; that directory is pipx's default home under
+    # ~/.local/share/pipx, so a pipx home set elsewhere lists nothing, harmlessly) is a GUESS,
+    # not an observed case: the cause of
+    # issue 701 is unconfirmed. A link name holding a newline would split in stdout_lines;
+    # pipx never makes one.
+    # The directory may not exist yet on a fresh host (find exits 1 on a missing one), so both
+    # probes wait for this stat. A link's stored text is what -lname matches: an absolute
+    # path into the bin directory, or a bare sibling name ("self", "./self"). A relative link
+    # that leaves the directory ("../x") is not matched, so it is kept. A link that points at
+    # itself needs GNU find 4.10 (Fedora's): an older find fails on it, loudly, rather than
+    # listing it.
+    - name: Check for the local bin directory
+      ansible.builtin.stat:
+        path: /home/{{ user_login }}/.local/bin
+      register: local_bin_dir
+
+    - name: List links in the local bin directory that resolve to nothing and point back into it
+      ansible.builtin.command:
+        argv:
+          - find
+          - /home/{{ user_login }}/.local/bin
+          - -maxdepth
+          - "1"
+          - -xtype
+          - l
+          - "("
+          - -lname
+          - /home/{{ user_login }}/.local/bin/*
+          - -o
+          - "("
+          - -lname
+          - "[!/]*"
+          - "!"
+          - -lname
+          - "*/*"
+          - ")"
+          - -o
+          - "("
+          - -lname
+          - ./*
+          - "!"
+          - -lname
+          - ./*/*
+          - ")"
+          - ")"
+      register: unresolved_self_links
+      changed_when: false
+      check_mode: false
+      when: local_bin_dir.stat.exists
+
+    - name: Remove links in the local bin directory that point back into it and resolve to nothing
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: "{{ unresolved_self_links.stdout_lines | default([]) }}"
+
+    - name: List links in the local bin directory that resolve to nothing in the pipx venvs directory
+      ansible.builtin.command:
+        argv:
+          - find
+          - /home/{{ user_login }}/.local/bin
+          - -maxdepth
+          - "1"
+          - -xtype
+          - l
+          - -lname
+          - /home/{{ user_login }}/.local/share/pipx/venvs/*
+      register: unresolved_venv_links
+      changed_when: false
+      check_mode: false
+      when: local_bin_dir.stat.exists
+
+    - name: Remove links in the local bin directory that resolve to nothing in the pipx venvs directory
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: "{{ unresolved_venv_links.stdout_lines | default([]) }}"
+
     # Probed rather than reinstalled unconditionally: community.general.pipx
     # treats an already-present app as satisfied regardless of its version, so a
     # pin change would otherwise never be applied, and reinstalling every run
