@@ -108,6 +108,37 @@ func TestScopeOfARuleWithAnIncludeReadsEverything(t *testing.T) {
 	}
 }
 
+// An include whose every glob names files by an extension (`ci/jobs/*.yml`,
+// `tools/ci-*.bash`) cannot be a directory pattern, so it is matched as it reads: the rule
+// reads those files and no other. A sibling rule without an include still reads what it reads.
+func TestScopeOfARuleWithFileGlobIncludesReadsOnlyThoseFiles(t *testing.T) {
+	scope, err := ParseScope("r.yml", []byte("rules:\n  - id: a\n    paths:\n      exclude: ['docs/**']\n"+
+		"  - id: b\n    paths:\n      include: ['ci/jobs/*.yml', 'tools/ci-*.bash']\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]bool{
+		"docs/a.md": false, "ci/jobs/qa.yml": true, "tools/ci-fetch.bash": true,
+		"CLAUDE/Plan/00001-x/PLAN.md": true, "tools/other.bash": true,
+	} {
+		if got := scope.Reads(rel); got != want {
+			t.Errorf("Reads(%s) = %v, want %v", rel, got, want)
+		}
+	}
+	only, err := ParseScope("r.yml", []byte("rules:\n  - id: b\n    paths:\n      include: ['ci/jobs/*.yml', 'tools/ci-*.bash']\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]bool{
+		"ci/jobs/qa.yml": true, "tools/ci-fetch.bash": true,
+		"CLAUDE/Plan/00001-x/PLAN.md": false, "tools/other.bash": false, "untracked/n.md": false,
+	} {
+		if got := only.Reads(rel); got != want {
+			t.Errorf("include-only: Reads(%s) = %v, want %v", rel, got, want)
+		}
+	}
+}
+
 func TestScopeOfARuleWithNoPathsReadsEverything(t *testing.T) {
 	scope, err := ParseScope("r.yml", []byte("rules:\n  - id: a\n    paths:\n      exclude: ['docs/**']\n  - id: b\n    pattern: x\n"))
 	if err != nil {
