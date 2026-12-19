@@ -37,7 +37,15 @@ check() {
         printf '  FAIL  %s\n        want: %q\n        got:  %q\n' "$label" "$want" "$got" >&2
     fi
 }
-yes_if() { if "$@"; then echo yes; else echo no; fi; }
+yes_if() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
 play_line() { grep -nxF -- "    - name: $1" "$PLAY" | cut -d: -f1; }
 # The text of one task, from its name line to the line before the next task or section rule.
 task_block() {

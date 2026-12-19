@@ -342,10 +342,12 @@ Task detail, status notes and the repository-boundary decision are in
   switches to fetch its command from the signed release.
   - [x] ✅ Units A, B and C (`files/opt/claude-yolo/optional/teamchat`, `internal/ccyguards`,
     `cc-claude` with `ccclaude`, `cc-token` with `cctoken`): nothing deploys or imports them.
-  - [ ] ⬜ Before `internal/lightning` goes: `src-go/internal/lightning/team-defaults.json` moves
-    to a home of its own, because both Lightning plays, `helpers/agent_bus/element.py`, their
-    tests, installplay's teamchat test, Plan 00254's acceptance script and two `qa-routing.tsv`
-    rows name it (issue #677).
+  - [x] ✅ Before `internal/lightning` goes: the Lightning team defaults moved out of it to
+    `vars/lightning-team-defaults.json`, with every reader, and the teamchat play reads Lightning's
+    app id from the Matrix client list's neutral copy `vars/matrix-clients.json`, neither v1's
+    `helpers/pingbus` copy nor the frozen `internal/matrixclients` one; `matrixclientguards`
+    (`matrix-client-copy-differs`) holds all three the same bytes until Task 4.6 leaves one (issue #677). `qa/extractedtrees`' `TestNoRunTimeReaderReadsDataUnderAFrozenTree` holds
+    that no play, helper, script or command reads a data file under a frozen tree.
   - [ ] 🔄 Unit T (`internal/teams` and what imports it), which fix635's systemd unit rule waits
     on. 17 suites test it with no port in lts-agentic-ccy; ccy's owning seat marks each one
     covered by a ccy test (drop it) or port it (ported in lts-agentic-ccy after v0.1.31). A suite
@@ -418,6 +420,13 @@ Task detail, status notes and the repository-boundary decision are in
   waits on them or takes them along (the 4.4 open item). Size: one go.mod require, three
   importers, one tree deleted. It is the same step as Unit M's "once `src-go/go.mod` requires the
   ccy module".
+  - End state, one copy of the client list: today there are three, held to the same bytes by
+    `matrix-client-copy-differs` (`vars/matrix-clients.json`, which the v2 Element play reads;
+    v1's `helpers/pingbus/matrix_clients.json`; the frozen `src-go/internal/matrixclients/clients.json`;
+    issue #677). The task is done only when one remains, either `vars/matrix-clients.json` or the
+    list in ccy's released `matrixclients` package, and the other two are deleted with their
+    readers moved onto it (the pingbus copy goes with v1, Plan 00282, if not before). The rule
+    and its test go with the last extra copy.
 
 ### Phase 5: ccy in an LXC seat (#441), double containment
 

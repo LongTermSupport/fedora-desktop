@@ -16,7 +16,8 @@
 //     which declares the commands each package puts on PATH, or a line names a package no
 //     global npm install installs (each declared command is then an install like any other);
 //   - a row's runtime column names a file that does not exist or does not hold the row's path,
-//     so a row is marked as linked at run time only by a program that links it.
+//     so a row is marked as linked at run time only by a program that links it; or it names
+//     the pinned ccy release (ReleaseRuntime), whose source is not here, and no release is pinned.
 //
 // A Dockerfile `for` loop over literal words is expanded, as a literal Ansible loop is.
 // A dest in a PATH directory whose name the gate cannot resolve (a loop over a variable, a

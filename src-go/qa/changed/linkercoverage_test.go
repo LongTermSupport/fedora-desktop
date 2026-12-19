@@ -58,6 +58,20 @@ func TestACoveredLinkerIsNotNamed(t *testing.T) {
 	}
 }
 
+// A runtime column naming the pinned ccy release is judged by the pin file, so the pin file is
+// the linker a routing row must send to the command-class check, never the word itself.
+func TestTheCcyReleaseRuntimeIsCoveredThroughItsPinFile(t *testing.T) {
+	s := realSession(t)
+	rows := []commandclass.Row{{Path: "image:/usr/local/bin/a", Runtime: commandclass.ReleaseRuntime}}
+	got, err := s.uncoveredLinkers(context.Background(), rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("uncovered linkers %v, want none: %s is routed to the command-class check", got, commandclass.CcyReleasePin)
+	}
+}
+
 // Finding the uncovered linkers classifies files in the session's plan; the plan the real run
 // built from the change is kept as it was.
 func TestFindingUncoveredLinkersLeavesThePlanAsItWas(t *testing.T) {

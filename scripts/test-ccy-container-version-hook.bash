@@ -131,7 +131,16 @@ baseline() {
     write_sources
     git -C "$repo" add -A
 }
-has() { if grep -q -F -- "$1" "$work/hook.out"; then echo yes; else echo no; fi; }
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
+has() { yes_no grep -q -F -- "$1" "$work/hook.out"; }
 
 echo "=== the container version gate ==="
 
@@ -511,14 +520,14 @@ fi
 check "the build context holds only copies of tracked repository files (issue 235)" "" \
     "$(cat "$work/generated-files")"
 check "the play copies files from files/opt/claude-yolo into the image" "yes" \
-    "$(if grep -q '^files/opt/claude-yolo/' "$work/image-files"; then echo yes; else echo no; fi)"
+    "$(yes_no grep -q '^files/opt/claude-yolo/' "$work/image-files")"
 check "no helpers/ file is an image file: the image builds no zipapp (Plan 00282)" "0" \
     "$(grep -c '^helpers/' "$work/image-files")"
 
 # Every tracked file under files/opt/claude-yolo/ the play does NOT put into the image.
 (cd "$REPO_ROOT" && git ls-files files/opt/claude-yolo) | grep -v -x -F -f "$work/image-files" >"$work/host-files"
 check "the host-only kit files under files/opt/claude-yolo are found" "yes" \
-    "$(if grep -q '^files/opt/claude-yolo/optional/agent-bus/README.host$' "$work/host-files"; then echo yes; else echo no; fi)"
+    "$(yes_no grep -q '^files/opt/claude-yolo/optional/agent-bus/README.host$' "$work/host-files")"
 
 repo="$work/real"
 mkdir -p "$repo/hooks"

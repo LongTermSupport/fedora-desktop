@@ -70,7 +70,6 @@ value_row("helpers/agent_bus/checkout.py", "APPLIED_DIR", "\nAPPLIED_DIR = ", "\
 value_row("helpers/pingbus/statusline.py", "SESSIONS_DIR_TEMPLATE", "\nSESSIONS_DIR_TEMPLATE = ",
           "\nSESSIONS_DIR_TEMPLATEZ = ", "00201 M7, 00194")
 value_row("helpers/pingbus/protocol.py", "TEAM_NAME_PATTERN", "\nTEAM_NAME_PATTERN = ", "\nTEAM_NAME_PATTERNZ = ", "00209 S1")
-value_row("src-go/internal/bus/seat/seat.go", "seatsDir", "\tseatsDir = ", "\tseatsDirZ = ", "00209 S1")
 value_row("helpers/pingbus/membership.py", "MEMBERSHIP_VAR", "\nMEMBERSHIP_VAR = ", "\nMEMBERSHIP_VARZ = ",
           "00203 m2-check, 00213 C5")
 value_row("helpers/pingbus/hooks.py", "GOODBYE_REASONS", '"prompt_input_exit": "exit"', '"prompt_input_exitz": "exit"',
@@ -78,8 +77,6 @@ value_row("helpers/pingbus/hooks.py", "GOODBYE_REASONS", '"prompt_input_exit": "
 value_row("helpers/pingbus/hooks.py", "TEMPLATES", '    "joined": ', '    "joinedz": ', "00203 M3", key="TEMPLATES[joined]")
 value_row("helpers/pingbus/envelope.py", "KIND_LINES", '    "MEMBERSHIP": "kind: ', '    "MEMBERSHIPZ": "kind: ', "00203 M3",
           key="KIND_LINES[MEMBERSHIP]")
-value_row("src-go/internal/teams/hot/remove.go", "removedHomeserverDown", "const removedHomeserverDown = ",
-          "const removedHomeserverDownZ = ", "00203 M4")
 
 # The Tuwunel pin: a pin naming no version is refused by the probe through declare.py.
 restore = mutate(product_value("helpers/agent_bus/declare.py", "PIN_FILE"), "\ntuwunel_version: v", "\ntuwunel_version: \n#v")

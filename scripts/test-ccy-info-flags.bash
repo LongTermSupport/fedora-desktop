@@ -192,7 +192,16 @@ check() {
         printf '  FAIL  %s\n        want: %s\n        got:  %s\n' "$label" "$want" "$got"
     fi
 }
-says() { if grep -qF -- "$1" <<<"$2"; then echo yes; else echo no; fi; }
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
+says() { yes_no grep -qF -- "$1" <<<"$2"; }
 
 OUT=""
 ERR=""

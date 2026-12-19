@@ -58,11 +58,11 @@
     # while they are on, the memory tripwire below; the team's own keys win.
     # lightning_diagnostics: false turns both off for that team, and lightning_tripwire: false
     # the tripwire alone (the key is then left out, as the command takes no false). The values
-    # the plays give have one home, team-defaults.json, which the v1 play and the Go tests read
-    # too. teamchat's reader decides a missing lightning_diagnostics itself; installplay's
-    # teamchat_defaults_test.go holds it to this file's (issue 673).
+    # the plays give have one home, vars/lightning-team-defaults.json, which the v1 play and the
+    # Go tests read too. teamchat's reader decides a missing lightning_diagnostics itself;
+    # installplay's teamchat_defaults_test.go holds it to this file's (issue 673).
     teamchat_lightning_team_defaults: >-
-      {{ lookup('ansible.builtin.file', root_dir ~ '/src-go/internal/lightning/team-defaults.json') | from_json }}
+      {{ lookup('ansible.builtin.file', root_dir ~ '/vars/lightning-team-defaults.json') | from_json }}
     teamchat_element_profiles: >-
       {%- set ns = namespace(profiles=[]) -%}
       {%- for e in teamchat_element_present -%}
@@ -94,7 +94,7 @@
     teamchat_lightning_memory_cap_on: "{{ teamchat_lightning_memory_cap is not sameas false }}"
     # Lightning's Flatpak app id, read from the one Matrix client list, never spelt here.
     teamchat_lightning_app_id: >-
-      {{ (lookup('ansible.builtin.file', root_dir ~ '/src-go/internal/matrixclients/clients.json') | from_json).clients
+      {{ (lookup('ansible.builtin.file', root_dir ~ '/vars/matrix-clients.json') | from_json).clients
          | selectattr('name', 'equalto', 'Lightning') | map(attribute='app_id') | first }}
     # The prefix drop-in holding the cap, in the desktop user's systemd folder.
     teamchat_lightning_cap_file: >-

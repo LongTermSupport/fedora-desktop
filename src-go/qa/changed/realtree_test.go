@@ -735,8 +735,8 @@ func TestEveryRealCommandClassLinkerRunsTheCommandClassCheck(t *testing.T) {
 	}
 	var linkers []string
 	for _, row := range rows {
-		if row.Runtime != "" && !slices.Contains(linkers, row.Runtime) {
-			linkers = append(linkers, row.Runtime)
+		if l := row.Linker(); l != "" && !slices.Contains(linkers, l) {
+			linkers = append(linkers, l)
 		}
 	}
 	if len(linkers) == 0 {

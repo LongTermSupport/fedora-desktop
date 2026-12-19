@@ -7,13 +7,14 @@ import (
 
 	"github.com/LongTermSupport/lts-agentic-teamchat/declare"
 	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
+	"github.com/LongTermSupport/lts-agentic-teamchat/tripwire"
 )
 
 const (
 	teamchatModule = "github.com/LongTermSupport/lts-agentic-teamchat"
 	// teamDefaultsFile is the defaults the teamchat and v1 Lightning plays deploy for a team that
-	// names none (#677 tracks its move out of the frozen lightning tree; this path moves with it).
-	teamDefaultsFile = "src-go/internal/lightning/team-defaults.json"
+	// names none.
+	teamDefaultsFile = "vars/lightning-team-defaults.json"
 	// vendoredModules is what the build compiles: go mod vendor's record of each module's version.
 	vendoredModules = "src-go/vendor/modules.txt"
 )
@@ -40,6 +41,29 @@ func TestTeamchatReadsAMissingDiagnosticsAsTeamDefaultsDoes(t *testing.T) {
 	}
 	if got := d.Element[0].LightningDiagnostics; got != *defaults.Diagnostics {
 		t.Fatalf("teamchat reads a missing lightning_diagnostics as %v, %s says %v", got, teamDefaultsFile, *defaults.Diagnostics)
+	}
+}
+
+// TestTheSharedDefaultsAreATripwireTheWriterTakes holds the defaults the plays merge into a
+// Lightning team that names neither key: diagnostics on (Plan 00268, issue 541), as a tripwire
+// is taken only from a traced team, and a tripwire the vendored writer accepts, so a default
+// the writer would refuse cannot ship.
+func TestTheSharedDefaultsAreATripwireTheWriterTakes(t *testing.T) {
+	var defaults struct {
+		Diagnostics bool `json:"lightning_diagnostics"`
+		Tripwire    struct {
+			Trip string `json:"trip"`
+			Max  string `json:"max"`
+		} `json:"lightning_tripwire"`
+	}
+	if err := json.Unmarshal(readRepo(t, teamDefaultsFile), &defaults); err != nil {
+		t.Fatalf("%s: %v", teamDefaultsFile, err)
+	}
+	if !defaults.Diagnostics {
+		t.Fatalf("%s: diagnostics are on by default", teamDefaultsFile)
+	}
+	if _, err := tripwire.New(defaults.Tripwire.Trip, defaults.Tripwire.Max); err != nil {
+		t.Fatalf("%s: the writer refuses the default tripwire: %v", teamDefaultsFile, err)
 	}
 }
 

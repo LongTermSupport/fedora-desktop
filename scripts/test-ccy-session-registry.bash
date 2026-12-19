@@ -56,6 +56,15 @@ check() {
         printf '  FAIL  %s\n        want: %q\n        got:  %q\n' "$label" "$want" "$got" >&2
     fi
 }
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
 
 # Every filesystem case runs against a private state directory, never the real one.
 mkdir -p "$REPO_ROOT/untracked/scratch"
@@ -173,9 +182,10 @@ mapfile -t positional_flags < <(grep -oE '1" ==? "-[a-z0-9-]+' "$LAUNCHER" | gre
 mapfile -t choice_flags < <(grep -oE '^    -[^)]+\)' "$REPO_ROOT/files/var/local/claude-yolo/lib/agent-choice.bash" | grep -oE -- '-{1,2}[a-z][a-z0-9-]*' | LC_ALL=C sort -u)
 check "the agent choice's flags were found" "--opencode -oc" "${choice_flags[*]}"
 # ccy's --fresh and --rebind reach claude's words through the parse's last branch and are read by
-# `ccy-teams internal seat-resume` (issue 417); their one spelling is registry.FlagFresh/FlagRebind.
-mapfile -t seat_flags < <(grep -oE 'Flag(Fresh|Rebind) += "--[a-z]+"' "$REPO_ROOT/src-go/internal/registry/restore.go" | grep -oE -- '--[a-z]+')
-check "the seated launch's flags were found" "--fresh --rebind" "${seat_flags[*]}"
+# `ccy-teams internal seat-resume` (issue 417). That command ships in the pinned ccy release
+# (files/usr/local/share/ccy/ccy-release.pin), so these two spellings are that release's contract,
+# declared here. Moving the pin to a release that renames them means changing this line.
+seat_flags=(--fresh --rebind)
 mapfile -t parsed_flags < <(printf '%s\n' "${loop_flags[@]}" "${positional_flags[@]}" "${choice_flags[@]}" "${seat_flags[@]}" | LC_ALL=C sort -u)
 # A parse site that stopped matching would shrink the population and still pass, so each
 # bucket is floored and printed.
@@ -445,7 +455,7 @@ check "a record that vanished mid-edit is not written back" "absent" \
     "$([ -e "$CCY_STATE_DIR/sessions/fnet_vanishing" ] && echo present || echo absent)"
 check "and that is not a failure" "0" "$fnet_rc"
 check "and it does not claim to have removed anything" "no" \
-    "$(if grep -qF 'Removed --network' <<<"$fnet_out"; then echo yes; else echo no; fi)"
+    "$(yes_no grep -qF 'Removed --network' <<<"$fnet_out")"
 rm -rf "$CCY_STATE_DIR"
 
 echo ""

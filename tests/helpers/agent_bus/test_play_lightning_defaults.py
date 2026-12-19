@@ -103,7 +103,7 @@ def template_play(names: dict, host_vars: str) -> dict:
 
 
 #: The defaults' one home, read by both plays, the Go tests and Plan 00254's acceptance.
-TEAM_DEFAULTS = os.path.join(REPO_ROOT, "src-go", "internal", "lightning", "team-defaults.json")
+TEAM_DEFAULTS = os.path.join(REPO_ROOT, "vars", "lightning-team-defaults.json")
 DEFAULT_TRIPWIRE = {"trip": "3G", "max": "4G"}
 
 
@@ -147,7 +147,7 @@ class LightningDefaultsCases(unittest.TestCase):
         self.assertEqual(defaults, {"lightning_diagnostics": True, "lightning_tripwire": DEFAULT_TRIPWIRE})
         with open(self.names["play"], encoding="utf-8") as handle:
             play = handle.read()
-        self.assertIn("/src-go/internal/lightning/team-defaults.json", play)
+        self.assertIn("/vars/lightning-team-defaults.json", play)
         self.assertNotRegex(play, r"(?m)^\s+\w+_(diagnostics|tripwire)_default:", "a default of the play's own")
 
     def test_an_element_team_gets_neither_key(self) -> None:

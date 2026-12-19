@@ -120,7 +120,15 @@ check() {
         printf '  FAIL: %s\n' "${label}"
     fi
 }
-yes_if() { if "$@"; then echo yes; else echo no; fi; }
+yes_if() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
 
 # answered <file> — "yes" when Claude's reply is a line of its own. The launcher echoes the
 # claude command line, prompt included, before every start, so a bare grep for READY always hits.
