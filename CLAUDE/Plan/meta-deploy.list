@@ -248,7 +248,10 @@ playbooks/imports/play-basic-configs.yml --tags journald
 # kernel's initramfs while lsinitrd shows nouveau or nova_core in it (dracut -f --kver; about
 # 60M instead of 163M), then checks lsinitrd reads it and they are gone. Older kernels' images are left as the fallback. A failed assert stops the play: report
 # its message. Report the PLAY RECAP line, `ls -l /boot/initramfs-*.img` and `df -h /boot`
-# after the run; a second run must show changed=0 for these tasks. Hold system updates until
+# after the run, and for the next boot's kernel K (`grubby --default-kernel`, minus the
+# /boot/vmlinuz- prefix) `sudo lsinitrd /boot/initramfs-K.img | grep -c -e nouveau.ko -e nova_core.ko`
+# (expected 0; the failing-dracut path has no test, so this read is its check). A second run
+# must show changed=0 for these tasks. Hold system updates until
 # this has passed.
 changed-plays-boot-floor
 
