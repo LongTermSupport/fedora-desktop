@@ -210,7 +210,11 @@ playbooks/imports/play-git-hooks-security.yml
 # needs-restarting -r; echo $?` exists under dnf5 and exits 0 or 1; (2) `fwupdmgr update --help`
 # lists --no-reboot-check; (3) `sudo -n -l` shows /usr/local/bin/update-only allowed. If any
 # fails, say which: update-only then prints REBOOT-NEEDED: unknown, or the firmware step errors.
-# The full play also writes Plan 00289's journal cap (the journald entry below), and the /boot
+# The full play also writes Plan 00289's journal cap (Task 4.1:
+# /etc/systemd/journald.conf.d/50-fedora-desktop-size.conf, 500M unless host_vars sets
+# journald_system_max_use; journald restarts once when the cap changes, nothing is vacuumed, and
+# shutdown-with-update then runs `update-only --tidy` after the updates at each shutdown; report
+# `journalctl --disk-usage` after the run), and the /boot
 # floor: it installs libdnf5-plugin-actions and the actions file that runs `update-only
 # --boot-floor` before every dnf5 transaction bringing in a kernel (docs/ccy.md, "The /boot
 # floor"). Also report `/usr/local/bin/update-only --boot-floor; echo $?` (as yourself: one
@@ -268,15 +272,6 @@ playbooks/imports/optional/common/play-vm-test-lab.yml
 # not been rebuilt since the pin: report it with the ccy version and rebuild state, not as a
 # fault of the gate. Any other failed leg is a fault to report.
 00286-machine-only-command-prefix
-
-# Plan 00289 Task 4.1 (no prompt beyond the run's one sudo priming): only the journal's size cap,
-# so it runs without the rest of the play (firmware, dnf, sudoers). It writes
-# /etc/systemd/journald.conf.d/50-fedora-desktop-size.conf (500M unless host_vars sets
-# journald_system_max_use) and restarts journald once when the cap changes; nothing is vacuumed.
-# shutdown-with-update then runs `update-only --tidy` (the journal vacuumed to the cap, free
-# space per filesystem) after the updates at each shutdown. Report the PLAY RECAP line and
-# `journalctl --disk-usage` after the run.
-playbooks/imports/play-basic-configs.yml --tags journald
 
 # Laptop /boot, Plan 00297 L2 (no prompt beyond the run's one sudo priming, no reboot): only
 # the initramfs, no package installed or upgraded, no CUDA, no akmods. Run only where
