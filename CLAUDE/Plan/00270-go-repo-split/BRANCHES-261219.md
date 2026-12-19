@@ -98,6 +98,25 @@ Branches that exist only in the checkout the seats share (nothing on `origin` ho
 | ci/fix-651-start-advice    | `2586541d0` | NO-VALUE | issue 651 is closed; every patch is on F44 (+0)                                                  |
 | fix-kit-v0-6-2             | `6d97c0aaf` | KEEP     | the kit bump to v0.6.2, held staged: it needs the owner's ruling on the image-inputs gate (Q142) |
 
+## Detached worktrees holding unique work
+
+Detached worktrees of the shared checkout whose commits no ref holds and whose patches F44
+does not carry (`git cherry` shows `+`). No branch is made for them; each waits on its owner's
+word on the window. The commit is the one only the worktree's HEAD or its reflog holds.
+
+| worktree                                      | commit(s)                | the work                                                                                       | owner                        |
+| --------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------- | ---------------------------- |
+| `.claude/worktrees/agent-ab2236c129a2ac225-…` | `b686a43be` (+2)         | WIP Plan 00286 Task 2.5 (and a Task 2.4 WIP its own message calls superseded)                  | Plan 00286's seat            |
+| `untracked/scratch/wt277`                     | `1de227829`, `78d7af74b` | Plan 00277: the deploy runs the bus-CA play's first pass first; a rescue of uncommitted work   | Plan 00277's seat            |
+| `untracked/wt-ccc-hotfix`                     | `316f276e6` (+2)         | a ccc hotfix (host git ignores a session's `.git`) and a go-qa record change                   | the ccy seat (code left F44) |
+| `untracked/wt281s`                            | `fd469525f` (+1)         | checkoutpin: a folder whose `.git` cannot be looked at is not "no checkout"; its file left F44 | the ccy seat (code left F44) |
+| `untracked/wt528`                             | `b9a68de2a` (+1)         | WIP teamchat: receipts to an agents-only meta room (its message: tests not all green)          | the teamchat seat            |
+
+Five more detached worktrees hold nothing F44 lacks (HEAD on F44, or every patch matched:
+`agent-a46bf5da90f2087af-…`, `wt276`, `ci-pin24`, `p270-delete`, and `p270-proof3`, whose one
+unmatched commit was redone on F44 as `49ebfbda4`). They stay until the daemon's route can
+remove them: it refuses while a reflog-only commit or ignored run output sits in them.
+
 None of these is an ancestor of F44 (`git merge-base --is-ancestor` is false), so
 `branch-sweep` cannot prove any merged; each NO-VALUE row goes through the no-value route
 (`hooks-daemon branch-reject request <branch>`), which a reviewer decides, never this list.
@@ -107,5 +126,5 @@ None of these is an ancestor of F44 (`git merge-base --is-ancestor` is false), s
 51 remote branches: 10 LANDED since the read, 4 live work (2 LAND, 2 IN-FLIGHT), 15 NO-VALUE, 16 VOTE, 2 OWNER-DECIDES
 (`lightning-default-client`: the held product choice of the default Matrix client;
 `rescue/plan-xhost-lxc-members`: Plan 00263's owner decisions D1/D3/Phase E, Q64), 4 KEEP; plus 7
-local-only rows (6 NO-VALUE, 1 KEEP). The NO-VALUE and VOTE rows are what the window's no-value
+local-only rows (6 NO-VALUE, 1 KEEP) and 5 detached worktrees holding unique work. The NO-VALUE and VOTE rows are what the window's no-value
 route takes once its reviewer has judged each; the LAND and IN-FLIGHT rows leave by landing.
