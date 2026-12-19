@@ -192,12 +192,16 @@
         # fetch of the key than the one this play reasoned about. Only true because
         # the task above stops the package rewriting this file behind us.
         gpgkey: file:///etc/pki/rpm-gpg/RPM-GPG-KEY-google-chrome
+      register: chrome_repo
 
+    # Each browser's install is skipped under --check where a repository before it would be
+    # added: a dry run only simulates the repository, so dnf could not find the package.
     - name: Install Google Chrome
       ansible.builtin.dnf:
         name: google-chrome-stable
         state: present
         disable_gpg_check: false
+      when: not (ansible_check_mode and chrome_repo is changed)
 
     # Brave
     # -----
@@ -215,11 +219,13 @@
       args:
         executable: /bin/bash
         creates: /etc/yum.repos.d/brave-browser.repo
+      register: brave_repo
 
     - name: Install Brave Browser
       ansible.builtin.package:
         name: brave-browser
         state: present
+      when: not (ansible_check_mode and (chrome_repo is changed or brave_repo is changed))
 
     # Vivaldi
     # -------
@@ -237,6 +243,7 @@
       args:
         executable: /bin/bash
         creates: /etc/yum.repos.d/vivaldi-fedora.repo
+      register: vivaldi_repo
 
     # Vivaldi's %post is Chromium's, as Chrome's is: while /etc/default/vivaldi reads
     # repo_add_once="true" (it creates the file that way when absent) it writes
@@ -265,3 +272,4 @@
       ansible.builtin.package:
         name: vivaldi-stable
         state: present
+      when: not (ansible_check_mode and (chrome_repo is changed or brave_repo is changed or vivaldi_repo is changed))

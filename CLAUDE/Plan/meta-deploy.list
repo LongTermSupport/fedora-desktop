@@ -242,20 +242,24 @@ playbooks/imports/play-basic-configs.yml
 # `journalctl --disk-usage` after the run.
 playbooks/imports/play-basic-configs.yml --tags journald
 
-# Laptop /boot (no prompt beyond the run's one sudo priming, no reboot): expected to pick up
-# play-nvidia.yml where it has run, and nowhere else. It asserts the proprietary module is
-# built for the next boot's kernel and that kernel's command line blacklists nouveau and
-# nova_core, checks /boot has room for one more image, writes
-# /etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf and rebuilds only the next boot
-# kernel's initramfs while lsinitrd shows nouveau or nova_core in it (dracut -f --kver; about
-# 60M instead of 163M), then checks lsinitrd reads it and they are gone. Older kernels' images are left as the fallback. A failed assert stops the play: report
-# its message. Report the PLAY RECAP line, `ls -l /boot/initramfs-*.img` and `df -h /boot`
-# after the run, and for the next boot's kernel K (`grubby --default-kernel`, minus the
-# /boot/vmlinuz- prefix) `sudo lsinitrd /boot/initramfs-K.img | grep -c -e nouveau.ko -e nova_core.ko`
-# (expected 0; the failing-dracut path has no test, so this read is its check). A second run
-# must show changed=0 for these tasks. Hold system updates until
-# this has passed.
-changed-plays-boot-floor
+# Laptop /boot, Plan 00297 L2 (no prompt beyond the run's one sudo priming, no reboot): only
+# the initramfs, no package installed or upgraded, no CUDA, no akmods. Run only where
+# play-nvidia.yml has run (the proprietary driver in place); it needs update-only from the
+# play-basic-configs.yml entry above. It refuses, writing nothing, unless the newest installed
+# kernel (update-only --newest-kernel) is grubby's default, the proprietary module is built for
+# it and its command line blacklists nouveau and nova_core. It writes
+# /etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf and, while lsinitrd shows nouveau or
+# nova_core in that kernel's image, builds a new one under /var/tmp (about 60M instead of
+# 163M), checks /boot has room for it plus 8 MiB beside the old one, copies it into /boot under
+# a temporary name, checks the copy, and renames it over the old image. Older kernels' images are
+# left as the fallback. A failed assert stops the play: report its message (any failure before
+# the rename leaves /boot as it was). Report the PLAY RECAP line, `ls -l /boot/initramfs-*.img`,
+# `ls -Z /boot/initramfs-K.img` and `df -h /boot` after the run, and for the next boot's kernel K
+# (`grubby --default-kernel`, minus the /boot/vmlinuz- prefix)
+# `sudo lsinitrd /boot/initramfs-K.img | grep -c -e nouveau.ko -e nova_core.ko`: printing 0 is
+# the pass (grep then exits 1, which is expected). A second run must show changed=0 for these
+# tasks. Hold system updates until this has passed.
+playbooks/imports/optional/hardware-specific/play-nvidia-boot-image.yml
 
 # Issue #654 (no prompt beyond the run's one sudo priming): only the disk alert, with the user
 # manager bring-up the play always runs first. It builds and installs

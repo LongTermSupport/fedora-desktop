@@ -461,6 +461,15 @@
           source ~/.bash-git-prompt/gitprompt.sh
           source /var/local/git-prompt-hardened.bash
 
+    # https://github.com/newren/git-filter-repo
+    # Fedora's own package, installed before the GitHub CLI repository is added, so a dry run
+    # still previews it.
+    - name: Install DNF Git Filter Repo
+      become: true
+      ansible.builtin.dnf:
+        name:
+          - git-filter-repo
+
     # https://github.com/cli/cli/blob/trunk/docs/install_linux.md#fedora-centos-red-hat-enterprise-linux-dnf
     # --overwrite re-fetches the repofile every run: upstream rotates the signing
     # key and edits the gpgkey= line, and a repofile written once keeps pointing at
@@ -486,18 +495,14 @@
       register: gh_cli_repo
       changed_when: "'GH-REPO-CHANGED' in gh_cli_repo.stdout_lines"
 
+    # --check never runs the shell above (it has no creates), so a dry run cannot tell whether
+    # the repository is there and cannot find gh where it is not: skipped under --check.
     - name: Install Github Client
       become: true
       ansible.builtin.dnf:
         name:
           - gh
-
-    # https://github.com/newren/git-filter-repo
-    - name: Install DNF Git Filter Repo
-      become: true
-      ansible.builtin.dnf:
-        name:
-          - git-filter-repo
+      when: not ansible_check_mode
 
     - name: Git Aliases
       ansible.builtin.blockinfile:

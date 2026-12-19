@@ -789,7 +789,8 @@ passes. Below the floor a kernel update is refused with a message naming the fre
 the floor and the newest set. No kernel is ever removed automatically: everything but the
 kernel still updates with `dnf upgrade --exclude='kernel*'`, and for the kernel you free
 `/boot` yourself (remove an old `kernel-core` version, never the running one) and update
-again. The check is `update-only --boot-floor` (`src-go/internal/bootfloor`). It guards in
+again. The check is `update-only --boot-floor` (`src-go/internal/bootfloor`);
+`update-only --newest-kernel` prints the newest set's version by the same rule. It guards in
 two places:
 
 - **Under every dnf5 transaction that brings in a kernel.** `play-basic-configs.yml`

@@ -76,6 +76,24 @@ func (a App) bootFloor() term.ExitCode {
 	return term.ExitFailure
 }
 
+// newestKernel is update-only --newest-kernel: the newest installed kernel set's version, by
+// the rule the floor sizes by (bootfloor.Newest), alone on stdout. A /boot with no kernel set,
+// or one that cannot be listed, has no answer: the reason on stderr and exit 1.
+func (a App) newestKernel() term.ExitCode {
+	var p term.Printer
+	files, err := a.Env.BootFiles(bootfloor.Dir)
+	if err == nil {
+		var set bootfloor.Set
+		set, err = bootfloor.Newest(files)
+		if err == nil {
+			p.Print(a.Env.Stdout, set.Version+"\n")
+			return term.ExitOK
+		}
+	}
+	p.Print(a.Env.Stderr, "Error: cannot name the newest installed kernel: "+err.Error()+"\n")
+	return term.ExitFailure
+}
+
 // bootReport is the tidy's line for /boot: its floor, and a loud journalled warning below it.
 func (r *run) bootReport(ctx context.Context) {
 	v, err := BootFloor(r.env)
