@@ -11,9 +11,10 @@ A laptop with a btrfs root, a small `/boot` and rclone mounts with large caches 
 disk in three separate ways, and each has a quiet cause. btrfs allocates its whole device to
 chunks and then cannot make a new one, so a filesystem with free space inside its chunks still
 fails writes; nothing here rebalances it. The rclone mounts keep up to 100G of cache each for a
-year. The system log is written twice, by journald and by rsyslog. This plan puts each of the
-three under the playbooks, with a floor that warns loudly when it is crossed and no step that
-deletes anything on its own.
+year (the owner ruled that cache is left alone: L3 is dropped, see Goals). The system log is
+written twice, by journald and by rsyslog. This plan puts the two that are runaway or wasteful
+(L1 and L4) under the playbooks, with a floor that warns loudly when it is crossed and no step
+that deletes anything on its own.
 
 The specification came from the owner's infrastructure seat. It had four items; this plan holds
 three. **L2 (`/boot` headroom: the dracut drop-in that leaves nouveau out of the initramfs and
@@ -30,9 +31,12 @@ container runs Ansible.
   a monthly scrub run on `/`, with the balance's rising usage list as its first-run ramp. A
   floor of 50 GiB unallocated, read from `btrfs filesystem usage -b` ("Device unallocated"),
   warned about loudly by the shutdown tidy report. Nothing deletes anything.
-- **L3, rclone cache.** Every rclone mount entry gets `--vfs-cache-max-size 20G`,
-  `--vfs-cache-max-age 336h` and a new templated `--vfs-cache-min-free-space 50G` by default,
-  with `--vfs-write-back 5s` kept. A mount's own host variables still override each value.
+- **L3, rclone cache: DROPPED by the owner (Q161), not built.** The owner ruled: "the 100GB
+  cloud drive cache should be left alone please - it is what it is, its inherently stable.
+  Target things that are "runaway" usage, wasteful, unoptimal, unconstrained". The rclone
+  mounts' cache defaults stay as they are. (The cap proposal that was here: 20G, 336h and a
+  50G minimum free space per mount.) The same test applies to anything proposed under this
+  plan: runaway, wasteful or unconstrained usage only.
 - **L4, logs.** journald stays capped at the existing `SystemMaxUse` default (500M) and gets
   `Storage=persistent`. rsyslog is disabled and stopped (not masked), enforced on every run.
   Rotated `/var/log/messages-*` files age out through logrotate.
@@ -135,20 +139,22 @@ Still open, for the first phase:
     error returned in `Failed`, never a quiet pass; the fake has a case for the command
     failing.
 
-### Phase 2: L3, rclone cache
+### Phase 2: L3, rclone cache (dropped by the owner, Q161: the cache is left alone)
 
-- [ ] ⬜ **Task 2.1**: red first: a test that the templated unit carries the three flags and
+None of this phase is built. The tasks stay as the record of what was proposed.
+
+- [x] ❌ **Task 2.1**: red first: a test that the templated unit carries the three flags and
   the kept write-back, seen failing.
-- [ ] ⬜ **Task 2.2**: in `play-rclone.yml`, change the defaults to `cache_max_size` 20G and
+- [x] ❌ **Task 2.2**: in `play-rclone.yml`, change the defaults to `cache_max_size` 20G and
   `cache_max_age` 336h, add `--vfs-cache-min-free-space {{ item.cache_min_free_space | default('50G') }}`
   to `ExecStart`, keep `--vfs-write-back`, and update the example comment block that documents
   the defaults.
-- [ ] ⬜ **Task 2.3**: a fail-fast check, placed before any task that writes or restarts: a
+- [x] ❌ **Task 2.3**: a fail-fast check, placed before any task that writes or restarts: a
   read-only `rclone mount --help` (with `check_mode: false` and `changed_when: false`, so a dry
   run still runs it) and an assert that the output lists `--vfs-cache-min-free-space`; the
   failure names the installed rclone's version. No version number is compared, and rclone is not
   installed or upgraded here.
-- [ ] ⬜ **Task 2.4**: the restart risk (open item 3). Before the play restarts a mount unit, a
+- [x] ❌ **Task 2.4**: the restart risk (open item 3). Before the play restarts a mount unit, a
   check that no write-back upload is pending (rclone's `vfs/stats` over the remote control
   reports uploads in progress and queued) and a play failure naming the mount if one is; if the
   remote control is not available for a mount, the unit's `TimeoutStopSec` is raised so a stop
@@ -194,11 +200,7 @@ Each item is reversible without data loss:
 - **L1.** Set the maintenance periods to `none` and disable the two timers; a balance that has
   run moved data between chunks and lost none, and there is nothing to restore. If a balance is
   running when the machine must be used, `btrfs balance cancel /` stops it.
-- **L3.** Restore the old values in the play's defaults (or override them per mount in the host
-  variables) and run the play at a quiet moment; the cache refills as files are read. A restart
-  that dropped a write-back upload leaves the file only in the rclone cache directory, not on
-  the remote: before anything is cleared, list the cache's write-back directory for that mount
-  and upload what is there; the play's pre-restart check (Task 2.4) is what prevents the case.
+- **L3.** Dropped, so nothing to recover.
 - **L4.** Remove the `Storage=persistent` line and run the play (the handler restarts
   journald). To bring rsyslog back, flip its task to `enabled: true` and `state: started` and
   run the play: a change to the playbook, never a manual `systemctl` (strict IaC).
@@ -210,8 +212,7 @@ part with care there.)
 
 - [ ] The laptop's btrfs root has a monthly balance and scrub, and the shutdown tidy report warns
   when unallocated space falls below 50 GiB.
-- [ ] Every rclone mount unit carries the three cache flags; an override in a mount's host
-  variables still wins.
+- [x] The rclone mounts' cache defaults are unchanged (L3 dropped by the owner, Q161).
 - [ ] journald is persistent and capped; rsyslog is disabled and stopped.
 - [ ] A second run of each play changes nothing, and `--check` previews without failing on a first
   run.
