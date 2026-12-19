@@ -609,6 +609,75 @@ class BuildCycleTest(unittest.TestCase):
         self.assertIn("another run holds", out)
         self.assertNotIn("all legs OK", out)
 
+    def run_deploy_check(self, stub_gates: bool) -> subprocess.CompletedProcess[str]:
+        """deploy.bash --check itself, not the harness: deploy.bash is copied into the fake
+        layout and its copy of the library file gains the overrides the harness sets (the
+        repositories on disk, no container refusal, the tool check that refuses root), so the
+        entry point's own --check path is what runs."""
+        plan = self.repo / "CLAUDE/Plan/00276-lightning-local-build"
+        shutil.copy(PLAN_DIR / "deploy.bash", plan)
+        overrides = (
+            "\n# test_build_cycle.py: run deploy.bash in the fake layout.\n"
+            "PLAN_CONTAINER_MARKERS=()\n"
+            f'llbLtsUrl="{self.lts}"\n'
+            f'llbUpstreamUrl="{self.upstream}"\n'
+            f'llbFixSha="{self.fix}"\n'
+            'llb_check_tools() { llb_say "STUB llb_check_tools"; }\n'
+        )
+        if stub_gates:
+            overrides += "".join(
+                f'{gate.removeprefix("STUB ")}() {{ llb_say "{gate}"; }}\n' for gate in self.CHECK_GATES
+            )
+        with (plan / "_lightning-local-build.inc.bash").open("a") as inc:
+            inc.write(overrides)
+        return subprocess.run(
+            ["bash", str(plan / "deploy.bash"), "--check"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            env={
+                **self.git_env,
+                "PATH": f"{self.bin}:{os.environ['PATH']}",
+                "XDG_DATA_HOME": str(self.home / ".local/share"),
+                "XDG_RUNTIME_DIR": str(self.runtime),
+                "STUB_EVENTS": str(self.events),
+                "STUB_DEPLOY": str(self.deploy),
+                "STUB_REPO": str(self.flatpak_repo),
+                "STUB_LTS_REMOTE": str(self.lts),
+                "STUB_BUILT": self.lts_tip,
+                "STUB_BUILDER_INSTALLED": "1",
+            },
+            check=False,
+            timeout=60,
+        )
+
+    def test_deploy_check_itself_refuses_a_ref_lacking_upstream_main(self) -> None:
+        # The entry point, not llb_check_legs alone: a deploy.bash whose --check went back to
+        # read-only probes would pass this ref, and every harness test would still pass.
+        newer = self.advance_upstream()
+        git("checkout", "-q", "main", cwd=self.clone, env=self.git_env)
+        self.move_lts(self.commit_with_marker("resync marker moves", self.marker(newer)))
+        res = self.run_deploy_check(stub_gates=True)
+        out = res.stdout + res.stderr
+        self.assertNotEqual(res.returncode, 0, out)
+        self.assertIn(f"does not contain the floor {newer}", out)
+        self.assertIn("contains upstream main and the #111 fix\" failed", out)
+        self.assertNotIn("all legs OK", out)
+        self.assertNotIn("STUB llb_write_manifest", out)
+        self.assertNotIn("the steps a real run takes", out)
+        self.assert_check_changed_nothing()
+
+    def test_deploy_check_itself_of_a_good_ref_runs_every_gate_and_passes(self) -> None:
+        res = self.run_deploy_check(stub_gates=True)
+        out = res.stdout + res.stderr
+        self.assertEqual(res.returncode, 0, out)
+        self.assertIn(f"{self.lts_tip} contains upstream main and the #111 fix", out)
+        for gate in self.CHECK_GATES:
+            self.assertIn(gate, out)
+        self.assertIn("the steps a real run takes", out)
+        self.assertIn("all legs OK", out)
+        self.assert_check_changed_nothing()
+
     def test_an_unreadable_lightning_lts_fails_naming_it(self) -> None:
         missing = str(self.tmp / "no-such-repo.git")
         res = self.run_step("source", STUB_LTS_URL=missing)
