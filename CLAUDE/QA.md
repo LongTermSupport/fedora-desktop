@@ -2494,9 +2494,9 @@ main checkout, so this rule, not the suite, is what stops the class there.
 journals or subagent reports): a `git init`, `git clone`, `git worktree add` or
 `git submodule add` in command position (as for `go-build-reads-caller-git`, plus `command`,
 `sudo`, `nice`, `timeout N` and a leg runner's `fn "label"`, such as `plan_gather_leg`), with
-any git options before the subcommand, on a line that does not name `PLAN_GIT_TMP`. A comment,
-a single-quoted string, and a repository made only when absent (an `if [[ ! -d "${x}" ]]` or
-`if [[ -e "${x}" ]]` in the same function that guards the line naming `"${x}"`) are not read.
+any git options before the subcommand, on a line that names neither `PLAN_GIT_TMP` nor
+`plan_git_cache`. A comment and a single-quoted string are not read. A repository made only when
+absent is read like any other: an existence guard says nothing about where it is.
 
 **Why.** Class "a plan script makes a throwaway git repository where a run can leave it inside
 the checkout" (issue #697). `plan_start_log` puts `PLAN_RUN_DIR` under the checkout
@@ -2506,23 +2506,27 @@ being removed and its merged branch from being deleted. Positive form because a 
 through variables, functions that print it (00194's `gb_ev`) and arguments to another script
 (00111's `insulation-steps.bash`), which no pattern follows. Red on 18 lines in 14 plan scripts,
 active and completed; the sweep moved every one to `PLAN_GIT_TMP`, including those already under
-`mktemp -d`, so the line itself shows where the repository is.
+`mktemp -d`, so the line itself shows where the repository is. Widened to repositories kept
+between runs (once exempted by their existence guard), red on two more: Plan 00270's extraction
+clone and Plan 00276's build mirror, both under `untracked/`, now in the user's cache.
 
 **How to fix.** Source `CLAUDE/Plan/_git-tmp.inc.bash` after the plan library, call
 `plan_git_tmp` as a plain statement after `plan_init`, and name `"${PLAN_GIT_TMP}"` on the git line:
 `git init -q "${PLAN_GIT_TMP}/fixture"`. The directory is under the system temp, removed on the
 way out (with or without a run log), refused if `TMPDIR` is inside the checkout, and inherited by
 a script the plan script runs, whose parent removes it. Read the repository through a variable
-on other lines as before. See [PlanScriptStandards.md](PlanScriptStandards.md).
+on other lines as before. A repository kept between runs (a mirror, a clone worked in): source
+`CLAUDE/Plan/_git-cache.inc.bash` and make it at `"$(plan_git_cache <name>)"` on the git line,
+which is `${XDG_CACHE_HOME:-~/.cache}/fedora-desktop/plan-<NNNNN>/<name>`, outside the checkout;
+only the directory it sits in is made, so an existence guard still works. See
+[PlanScriptStandards.md](PlanScriptStandards.md).
 
 **Not caught.** A git run through a command that is not listed (a container entry such as
 `lxc-attach`, `runuser ... --`, `podman exec`, which makes its repository inside the container,
 or a function wrapper of the script's own); a git line continued with `\` whose path is on the
 next line (reported, the safe side); Python plan scripts (`subprocess` or GitPython: the ones
-there use `tempfile`); a repository a tool makes for itself (flatpak-builder's source mirrors);
-and a repository kept between runs, which the existence guard exempts whatever its location:
-Plan 00270's extraction clone (`untracked/split/`) and Plan 00276's build mirror
-(`untracked/lightning-local-build/`) live in the checkout on purpose and are left as they are.
+there use `tempfile`); and a repository a tool makes for itself (flatpak-builder's source
+mirrors in its state dir).
 
 ### loop-stdin-swallowed-by-ssh
 

@@ -151,8 +151,13 @@ deletion (issue #697). A script sources `CLAUDE/Plan/_git-tmp.inc.bash` after th
 (it is its own file because the library is on the bash-limits ratchet), calls `plan_git_tmp` as
 a plain statement after `plan_init`, and names `"${PLAN_GIT_TMP}"` on each `git init`, `git clone`,
 `git worktree add` or `git submodule add` line: a fresh directory under the system temp, removed
-on the way out with or without a run log, and inherited by a script it runs. Rule
-[plan-git-repo-in-checkout](QA.md#plan-git-repo-in-checkout) holds every plan script to it.
+on the way out with or without a run log, and inherited by a script it runs. A repository kept
+between runs (a mirror, a clone the script works in) is no exception to staying out of the
+checkout, `untracked/` included: source `CLAUDE/Plan/_git-cache.inc.bash` and make it at
+`"$(plan_git_cache <name>)"` on the git line, which is
+`${XDG_CACHE_HOME:-~/.cache}/fedora-desktop/plan-<NNNNN>/<name>`; only the directory it sits in
+is made, so the script can still test whether the repository exists. Rule
+[plan-git-repo-in-checkout](QA.md#plan-git-repo-in-checkout) holds every plan script to both.
 
 **Run logs are UNSCRUBBED and live under `untracked/plan-runs/<plan>/<script>/<timestamp>/`**,
 and the library says so on every run. A play can stream vault-decrypted values, so the

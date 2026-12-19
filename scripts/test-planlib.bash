@@ -48,6 +48,12 @@ readonly GIT_TMP_INC
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../CLAUDE/Plan/_git-tmp.inc.bash
 source "${REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
+# And the kept repository library (plan_git_cache), tested after it.
+GIT_CACHE_INC="${REPO_ROOT}/CLAUDE/Plan/_git-cache.inc.bash"
+readonly GIT_CACHE_INC
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../CLAUDE/Plan/_git-cache.inc.bash
+source "${REPO_ROOT}/CLAUDE/Plan/_git-cache.inc.bash"
 
 LIB_SRC="$(cat "${LIB}")"
 readonly LIB_SRC
@@ -797,6 +803,7 @@ gittmp_script() {
 set -euo pipefail
 source '${LIB}'
 source '${GIT_TMP_INC}'
+source '${GIT_CACHE_INC}'
 plan_init "\${BASH_SOURCE[0]}"
 plan_mode gather
 ${log}
@@ -911,7 +918,7 @@ assert_contains "the refusal names plan_init" "plan_init" "${OUT}"
 GITTMP_STRAY="$(find "${GITTMP_SYS}" -mindepth 1 -maxdepth 1 -print)"
 assert_eq "no run left a directory in the system temp" "" "${GITTMP_STRAY}"
 
-# ── plan_git_cache (_git-tmp.inc.bash) ───────────────────────────────────────────────────
+# ── plan_git_cache (_git-cache.inc.bash) ──────────────────────────────────────────────────
 #
 # A repository a plan script keeps between runs (a mirror, an extraction clone) went under the
 # checkout's untracked/, with the same nested .git as a throwaway one (issue #697). plan_git_cache
@@ -963,7 +970,7 @@ for GITCACHE_BAD in "" "a/b" ".." "."; do
     run_capture env XDG_CACHE_HOME="${GITCACHE_ROOT}" CACHE_NAME="${GITCACHE_BAD}" bash "${GITCACHE_REFUSED}"
     assert_eq "the name '${GITCACHE_BAD}' is refused" "1" "${RC}"
 done
-run_capture bash -c "source '${LIB}'; source '${GIT_TMP_INC}'; plan_git_cache mirror.git"
+run_capture bash -c "source '${LIB}'; source '${GIT_CACHE_INC}'; plan_git_cache mirror.git"
 assert_eq "plan_git_cache before plan_init is refused" "1" "${RC}"
 assert_contains "the refusal names plan_init" "plan_init" "${OUT}"
 GITCACHE_NESTED="$(find "${GITTMP_REPO}" -mindepth 2 -name .git -print)"
