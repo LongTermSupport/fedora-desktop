@@ -78,3 +78,32 @@ gh run list --workflow qa.yml --limit 300 --json headSha,event,status,conclusion
 gh api "repos/$repo/commits/$sha/check-runs"
 # ok: github-runs-filtered-lookup
 gh run view 4321 --json status,conclusion
+
+# --- a CI download with no retry or no whole-transfer bound: reported (issue #687) ---
+
+# ruleid: ci-fetch-unbounded
+curl -fsSL -o out/shellcheck.tar.xz "https://example.com/shellcheck.tar.xz"
+# ruleid: ci-fetch-unbounded
+curl -fsSL -o out/gl.tar.gz \
+  "https://example.com/golangci-lint.tar.gz"
+# ruleid: ci-fetch-unbounded
+curl -fsSL --connect-timeout 20 -o out/fzf.tar.gz "https://example.com/fzf.tar.gz"
+# ruleid: ci-fetch-unbounded
+curl -fsSL --retry 5 -o out/fzf.tar.gz "https://example.com/fzf.tar.gz"
+# ruleid: ci-fetch-unbounded
+curl -fsSL --max-time 300 -o out/fzf.tar.gz \
+  "https://example.com/fzf.tar.gz"
+
+# --- both flags in the same command: clean ---
+
+# ok: ci-fetch-unbounded
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 --max-time 300 -o out/a "$url"
+# ok: ci-fetch-unbounded
+curl -fsSL -o out/gl.tar.gz \
+  --retry 5 --retry-all-errors \
+  --max-time 300 \
+  "https://example.com/golangci-lint.tar.gz"
+# ok: ci-fetch-unbounded
+curl --retry=5 --max-time=300 -fsSL "$url" -o out/b
+# ok: ci-fetch-unbounded
+# a comment that mentions curl -fsSL does not run it
