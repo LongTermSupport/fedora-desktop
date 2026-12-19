@@ -491,12 +491,32 @@
         content: |
           # fedora-desktop (play-basic-configs.yml): the journal's size cap, from host_vars
           # journald_system_max_use. update-only --tidy vacuums to it at each shutdown-with-update.
+          # Storage=persistent (Plan 00297) keeps the journal on disk across reboots and makes
+          # /var/log/journal, which Fedora's Storage=auto only uses where it already exists: the
+          # journal is the one system log now that rsyslog is off.
           [Journal]
           SystemMaxUse={{ journald_system_max_use | default('500M') }}
+          Storage=persistent
         owner: root
         group: root
         mode: "0644"
       notify: Restart journald so the cap applies now
+      tags: journald
+
+    # Plan 00297: rsyslog writes /var/log/messages beside the journal, the same lines twice, and
+    # its rotated messages-* files are left to logrotate to age out. It is disabled and stopped
+    # on every run, never masked, so a person who wants it back flips this task and runs the
+    # play. Anything that reads /var/log/messages stops being fed; the journal has the lines.
+    - name: Read the services this host has
+      ansible.builtin.service_facts:
+      tags: journald
+
+    - name: Keep the system log in the journal alone
+      ansible.builtin.systemd:
+        name: rsyslog
+        enabled: false
+        state: stopped
+      when: "'rsyslog.service' in ansible_facts.services"
       tags: journald
 
     # Plan 00231: run bare, the script hands itself to sudo by its installed path. This lets

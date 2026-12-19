@@ -200,7 +200,10 @@ These playbooks are executed automatically by `playbook-main.yml` during initial
 - Installs YQ binary
 - Caps the journal's size (`/etc/systemd/journald.conf.d/50-fedora-desktop-size.conf`,
   `journald_system_max_use` in `host_vars`, 500M by default) and restarts journald when the
-  cap changes; `update-only --tidy` vacuums to the same cap at each `shutdown-with-update`
+  cap changes; `update-only --tidy` vacuums to the same cap at each `shutdown-with-update`.
+  The journal is kept on disk (`Storage=persistent`) and is the one system log: rsyslog is
+  disabled and stopped on every run (never masked), and its rotated `/var/log/messages-*`
+  files age out through logrotate
 - Optimizes DNF with parallel downloads
 - Configures hardware settings
 - On the **desktop** profile, installs ABRT, sets the crash-reporting policy
