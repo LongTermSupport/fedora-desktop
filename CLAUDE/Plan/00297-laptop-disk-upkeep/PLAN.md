@@ -63,13 +63,13 @@ Read from the tree on the day this plan was written:
   `--vfs-write-back {{ item.vfs_write_back | default('5s') }}`. It restarts each mount unit.
 - Nothing in the playbooks mentions rsyslog or btrfsmaintenance.
 
-Decided in review (go-qa-ci, with a note from fd.4 that differs on item 1):
+Decided in review (the QA reviewer, with a note from another seat that differs on item 1):
 
 1. **L1 gets an optional play of its own**, for btrfs hosts, guarded on the root filesystem's
    type. A host whose root is not btrfs runs a debug task saying "skipped: root is not btrfs",
    so the skip is shown and not silent. `play-basic-configs.yml` runs everywhere and stays out
-   of it. (fd.4's view was a task file included from `play-basic-configs.yml` behind the same
-   guard, to avoid a playbook for four tasks; go-qa-ci's ruling is the one built, and the
+   of it. (The other view was a task file included from `play-basic-configs.yml` behind the same
+   guard, to avoid a playbook for four tasks; the reviewer's ruling is the one built, and the
    `qa-reviewer` agent is asked to look at the shape.) The Go floor of Task 1.5 applies to
    every btrfs filesystem the host has and needs no play.
 2. **rclone is checked by flag, never by version number.** The play does not install or upgrade
@@ -114,7 +114,7 @@ Still open, for the first phase:
   the play also makes the package's refresh unit apply the changed sysconfig to the timers (run
   it, or wait for it), checked against the installed package, or the new periods may not take
   effect.
-- [ ] ⬜ **Task 1.5**: the floor, built after fd.4's `/boot` unit lands on F44 (it adds `/boot`
+- [ ] ⬜ **Task 1.5**: the floor, built after the `/boot` unit's owner lands it on F44 (it adds `/boot`
   to the same code and a floor package; this task reuses its warning shape so `tidy.go` has one
   way of saying "below the floor"). In `Tidy` (`src-go/internal/sysupdate/tidy.go`), beside
   `freeSpace`'s 10% `Statfs` warning and through the same output path, read
@@ -152,16 +152,19 @@ Still open, for the first phase:
   check that no write-back upload is pending (rclone's `vfs/stats` over the remote control
   reports uploads in progress and queued) and a play failure naming the mount if one is; if the
   remote control is not available for a mount, the unit's `TimeoutStopSec` is raised so a stop
-  has time to flush. The deploy still goes at a quiet moment, and the plan's Recovery section
+  has time to flush. The `vfs/stats` read is a command task with `check_mode: false` and
+  `changed_when: false` (the rule of Task 2.3) and uses the remote control's authentication as
+  the play already sets it. Unverified until the first run on the host: which `vfs/stats` fields
+  report pending uploads, and what rclone does with a stop that times out. The deploy still goes at a quiet moment, and the plan's Recovery section
   says what to do after a restart that dropped an upload.
 
 ### Phase 3: L4, logs
 
 - [ ] ⬜ **Task 3.1**: add `Storage=persistent` to the existing journald drop-in
   (`50-fedora-desktop-size.conf`); the cap and the handler stay as they are. Fedora's default
-  `Storage=auto` is already persistent once `/var/log/journal` exists, which it does; the line
-  states the intent and makes the directory, and the plan does not claim journald is volatile
-  today. Red first: a test of the drop-in's content.
+  `Storage=auto` is persistent where `/var/log/journal` exists (Task 4.2's triage reads whether
+  it does on the laptop); the line states the intent and makes the directory, and the plan does
+  not claim journald is volatile today. Red first: a test of the drop-in's content.
 - [ ] ⬜ **Task 3.2**: disable and stop rsyslog (`enabled: false`, `state: stopped`, never
   masked), on every run, only where the unit exists; read the unit's presence from service facts,
   not from a swallowed error. Anything that reads `/var/log/messages` stops being fed (the
@@ -182,7 +185,7 @@ Still open, for the first phase:
   converged host with `--check` previews each change.
 - [ ] ⬜ **Task 4.4**: queue the host run in `CLAUDE/Plan/meta-deploy.list` and ask the team's
   host agent to run `./CLAUDE/Plan/meta-deploy.bash`.
-- [ ] ⬜ **Task 4.5**: the `qa-reviewer` agent, then go-qa-ci's review of the whole plan.
+- [ ] ⬜ **Task 4.5**: the `qa-reviewer` agent, then the QA reviewer's review of the whole plan.
 
 ## Recovery
 
@@ -200,7 +203,7 @@ Each item is reversible without data loss:
   journald). To bring rsyslog back, flip its task to `enabled: true` and `state: started` and
   run the play: a change to the playbook, never a manual `systemctl` (strict IaC).
 
-(The dracut change of L2 and its recovery path belong to its own plan unit; go-qa-ci reviews that
+(The dracut change of L2 and its recovery path belong to its own plan unit; the QA reviewer reviews that
 part with care there.)
 
 ## Success Criteria
