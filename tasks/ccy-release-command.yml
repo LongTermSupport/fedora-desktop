@@ -19,6 +19,10 @@
 # are the login user's (become: false); only the install of a command another account owns
 # (ccy_command_owner, e.g. root) becomes root, as tasks/build-go-command.yml did.
 #
+# Under --check the cache directory task only reports that it would create the directory, so the
+# download and the copy that reads its result are skipped (not ansible_check_mode): a dry run
+# writes nothing, and must not fail for want of what an earlier task would have written.
+#
 # Inputs
 #   ccy_command_name   required; the release asset's command part, <name>-linux-<goarch>
 #   ccy_command_dest   required; where the command is installed
@@ -61,6 +65,7 @@
         timeout: 600
       become: false
       changed_when: false # a download into the cache changes nothing installed; the copy below reports the change
+      when: not ansible_check_mode
 
     - name: Install the {{ ccy_command_name }} Command
       ansible.builtin.copy:
@@ -71,3 +76,4 @@
         group: "{{ ccy_command_owner | default(user_login) }}"
         mode: "{{ ccy_command_mode }}"
       become: "{{ (ccy_command_owner | default(user_login)) != user_login }}"
+      when: not ansible_check_mode
