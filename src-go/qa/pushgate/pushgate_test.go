@@ -561,7 +561,7 @@ var heldBareWatches = map[string]string{
 // the semgrep fixtures (which hold bad examples on purpose) and this test (which does too).
 func scannedForWatches(path string) bool {
 	switch filepath.Ext(path) {
-	case ".md", ".bash", ".sh", ".yml", ".go":
+	case ".md", ".bash", ".sh", ".yml", ".yaml", ".j2", ".go":
 	default:
 		return false
 	}
@@ -578,6 +578,7 @@ func scannedForWatches(path string) bool {
 func TestOnlyFirstPartyTextIsScannedForWatches(t *testing.T) {
 	for path, want := range map[string]bool{
 		"CLAUDE/QA.md": true, "scripts/x.bash": true, ".github/workflows/qa.yml": true, "src-go/a.go": true,
+		"vars/a.yaml": true, "files/a.conf.j2": true,
 		".semgrep/gh-poll.yml": true, ".semgrep/gh-poll.fixture": false, ".semgrep/x.bash": false,
 		"src-go/vendor/m/a.go": false, "untracked/a.md": false, "CLAUDE/Plan/00001-x/JOURNAL/a.md": false,
 		"CLAUDE/Plan/00001-x/PLAN.md": true, "src-go/qa/pushgate/pushgate_test.go": false, "a.txt": false,
