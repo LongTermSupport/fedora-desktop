@@ -2,12 +2,14 @@ package sysupdate
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/bootfloor"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
+
+// heldKernelStep is the step a run lists when /boot's floor held the kernel back.
+const heldKernelStep = "kernel update (held back: /boot under its floor)"
 
 // BootFloor judges /boot's free space against its floor. An error is a /boot that cannot be
 // judged, which is never taken for one with room.
@@ -27,17 +29,30 @@ func BootFloor(env Env) (bootfloor.Verdict, error) {
 	return v, nil
 }
 
-// requireBootFloor is nil only when /boot has its floor free: the refusal otherwise, so a
-// kernel is never installed onto a /boot it could fill.
-func requireBootFloor(env Env) error {
-	v, err := BootFloor(env)
+// excludeKernel holds back every package named kernel*: kernel, kernel-core, kernel-modules*,
+// kernel-devel* and the rest of the kernel's packages.
+const excludeKernel = "--exclude=kernel*"
+
+// upgradeArgs is the dnf upgrade's argv: whole when /boot has its floor free or holds no kernel
+// set; otherwise, or when /boot cannot be judged, with the kernel held back, warned loudly on
+// stderr and in the journal on every run, and listed, so everything outside /boot still updates.
+func (r *run) upgradeArgs(ctx context.Context) []string {
+	args := []string{"-y", "upgrade"}
+	v, err := BootFloor(r.env)
+	if err == nil && v.OK() {
+		if v.NoKernel {
+			r.say.Print(r.env.Stderr, v.Summary()+"\n")
+		}
+		return args
+	}
+	reason := v.Refusal()
 	if err != nil {
-		return err
+		reason = err.Error()
 	}
-	if !v.OK() {
-		return errors.New(v.Refusal())
-	}
-	return nil
+	r.say.Print(r.env.Stderr, "\n*** WARNING: "+reason+" ***\n\n")
+	r.Journal(ctx, reason)
+	r.res.Failed = append(r.res.Failed, heldKernelStep)
+	return append(args, excludeKernel)
 }
 
 // bootFloor is update-only --boot-floor, the command the dnf actions hook runs before every

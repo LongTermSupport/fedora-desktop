@@ -4,7 +4,7 @@
 // a tool that wants the machine down does that itself, after Run. Today only update-only calls
 // it; shutdown-with-update still carries its own copy of the steps, to be pointed here. Tidy
 // (update-only --tidy) is the clean-up shutdown-with-update runs after its updates (Plan 00289).
-// The dnf upgrade is refused while /boot is under its kernel floor (internal/bootfloor), and
+// The dnf upgrade holds the kernel back while /boot is under its kernel floor (internal/bootfloor), and
 // update-only --boot-floor is the same check for the dnf actions hook to run.
 // Everything but the verdict goes to stderr, so stdout is the one verdict line.
 package sysupdate
@@ -102,12 +102,8 @@ func Run(ctx context.Context, env Env, opts Options) Result {
 	r.firmware(ctx, "firmware update", "update", "-y", "--no-reboot-check")
 
 	r.say.Print(env.Stderr, "Starting system package updates...\n")
-	// The /boot floor first: dnf is refused below it, since the upgrade may carry a kernel.
-	err := requireBootFloor(env)
-	if err == nil {
-		err = r.stream(ctx, execx.Cmd{Name: "dnf", Args: []string{"-y", "upgrade"}})
-	}
-	if err != nil {
+	// Below the /boot floor the kernel is held back and the rest still updates.
+	if err := r.stream(ctx, execx.Cmd{Name: "dnf", Args: r.upgradeArgs(ctx)}); err != nil {
 		r.res.DNFFailed = true
 		r.failed("dnf upgrade", err)
 		if opts.Strict {

@@ -2,7 +2,8 @@
 // at least one and a half times the largest installed kernel set free, so a new kernel never
 // meets a full /boot half written. A set is one kernel version's files in /boot: vmlinuz,
 // initramfs (with its kdump image, if any), System.map and config. The rescue image is no set:
-// a kernel update never makes another. update-only refuses its dnf below the floor, the dnf
+// a kernel update never makes another, and a /boot with no kernel set at all (a UKI, ostree,
+// a container) has no floor. update-only holds the kernel back below the floor, the dnf
 // actions hook runs `update-only --boot-floor` before every kernel transaction, and the
 // shutdown tidy warns of it (internal/sysupdate). Nothing here removes a kernel.
 package bootfloor
@@ -39,13 +40,19 @@ type Set struct {
 type Verdict struct {
 	Free, Needed uint64
 	Largest      Set
+	// NoKernel is a /boot with no kernel set in it (a UKI, ostree, a container): no kernel
+	// lands there, so no floor applies and the verdict passes.
+	NoKernel bool
 }
 
 // OK is whether /boot has at least the floor free.
-func (v Verdict) OK() bool { return v.Free >= v.Needed }
+func (v Verdict) OK() bool { return v.NoKernel || v.Free >= v.Needed }
 
 // Summary is the verdict in one line, for a report.
 func (v Verdict) Summary() string {
+	if v.NoKernel {
+		return "/boot: no kernel set in /boot (no vmlinuz-<version>: a UKI, ostree or a container), so no floor applies"
+	}
 	return fmt.Sprintf("/boot: %d MiB free, floor %d MiB (1.5 x %d MiB, the largest kernel set, %s)",
 		toMiB(v.Free), toMiB(v.Needed), toMiB(v.Largest.Bytes), v.Largest.Version)
 }
@@ -53,8 +60,9 @@ func (v Verdict) Summary() string {
 // Refusal is what a kernel transaction below the floor is refused with.
 func (v Verdict) Refusal() string {
 	return fmt.Sprintf("/boot has %d MiB free, under its floor of %d MiB (1.5 x %d MiB, the largest installed kernel set, %s), "+
-		"so a kernel update could fill it. No kernel is removed automatically: free /boot "+
-		"(dnf remove an old kernel-core version) and update again.",
+		"so a kernel update could fill it. No kernel is removed automatically. Everything but the "+
+		"kernel still updates with dnf upgrade --exclude='kernel*'; for the kernel, free /boot "+
+		"(dnf remove an old kernel-core version, never the running one) and update again.",
 		toMiB(v.Free), toMiB(v.Needed), toMiB(v.Largest.Bytes), v.Largest.Version)
 }
 
@@ -105,9 +113,13 @@ func Largest(files []File) (Set, error) {
 	return best, nil
 }
 
-// Judge is /boot's free space against one and a half times the largest set, rounded up.
+// Judge is /boot's free space against one and a half times the largest set, rounded up. A
+// /boot with no kernel set is a passing NoKernel verdict, not an error.
 func Judge(files []File, free uint64) (Verdict, error) {
 	set, err := Largest(files)
+	if errors.Is(err, ErrNoKernel) {
+		return Verdict{Free: free, NoKernel: true}, nil
+	}
 	if err != nil {
 		return Verdict{}, err
 	}

@@ -19,45 +19,87 @@ func (w *world) lowBoot() {
 	w.bootFree = 143 * mib
 }
 
-func TestADnfUpgradeIsRefusedWhenBootIsUnderItsFloor(t *testing.T) {
+// dnfLines is every dnf call a run made, in order.
+func (w *world) dnfLines() []string {
+	var out []string
+	for _, l := range w.lines() {
+		if strings.HasPrefix(l, "dnf ") {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// Below the floor the kernel is held back and everything else updates: security fixes outside
+// /boot still install.
+func TestBelowTheFloorTheUpgradeHoldsBackTheKernelOnly(t *testing.T) {
 	w := newWorld()
 	w.lowBoot()
 	res := Run(context.Background(), w.env(), Options{User: "alice"})
-	if w.fake.Called("dnf -y upgrade") {
-		t.Fatalf("dnf must not run below the /boot floor: %v", w.lines())
+	if got := w.dnfLines(); strings.Join(got, "|") != "dnf -y upgrade --exclude=kernel*" {
+		t.Fatalf("want the one upgrade with the kernel excluded, got %v", got)
 	}
-	if !res.DNFFailed || strings.Join(res.Failed, ",") != "dnf upgrade" || res.Stopped {
-		t.Fatalf("a loose run lists the refused dnf and goes on: %+v", res)
+	if res.DNFFailed || res.Stopped || strings.Join(res.Failed, ",") != heldKernelStep {
+		t.Fatalf("the held kernel is listed as a held-back step, dnf itself did not fail: %+v", res)
 	}
 	if indexOf(w.lines(), "flatpak update --system") < 0 {
 		t.Fatalf("the other steps still run: %v", w.lines())
 	}
 	out := w.errOut.String()
-	for _, want := range []string{"/boot has 143 MiB free", "294 MiB", "No kernel is removed automatically"} {
+	for _, want := range []string{"*** WARNING: /boot has 143 MiB free", "294 MiB", "No kernel is removed automatically"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("want %q in stderr %q", want, out)
 		}
 	}
+	if !w.fake.Called("logger -t " + JournalTag + " -p user.err -- /boot has 143 MiB free") {
+		t.Fatalf("the warning reaches the next boot's report every run; calls %v", w.lines())
+	}
 }
 
-func TestAStrictRunStopsAtABootUnderItsFloor(t *testing.T) {
+func TestAStrictRunGoesOnPastAHeldKernel(t *testing.T) {
 	w := newWorld()
 	w.lowBoot()
 	res := Run(context.Background(), w.env(), Options{User: "alice", Strict: true})
-	if !res.Stopped || w.fake.Called("dnf -y upgrade") {
-		t.Fatalf("a strict run stops before dnf: %+v; calls %v", res, w.lines())
+	if res.Stopped || indexOf(w.lines(), "flatpak update --system") < 0 {
+		t.Fatalf("a held kernel is no failed dnf: %+v; calls %v", res, w.lines())
 	}
 }
 
-// A /boot that cannot be judged is never taken for one with room.
-func TestABootThatCannotBeListedRefusesTheDnfUpgrade(t *testing.T) {
+func TestUpdateOnlyExitsNonZeroWhenTheKernelWasHeldBack(t *testing.T) {
+	w := newWorld()
+	w.lowBoot()
+	w.onKernel(newestKernel)
+	code := App{Env: w.env(), IsRoot: true}.Run(context.Background(), nil)
+	if code == 0 {
+		t.Fatal("a held-back kernel is a partial update: exit 1, like a failed step")
+	}
+	if !strings.Contains(w.out.String(), "REBOOT-NEEDED:") || !strings.Contains(w.errOut.String(), heldKernelStep) {
+		t.Fatalf("stdout %q stderr %q", w.out.String(), w.errOut.String())
+	}
+}
+
+// A /boot that cannot be judged is never taken for one with room: the kernel is held back.
+func TestABootThatCannotBeListedHoldsBackTheKernel(t *testing.T) {
 	w := newWorld()
 	w.bootErr = errors.New("permission denied")
 	res := Run(context.Background(), w.env(), Options{User: "alice"})
-	if !res.DNFFailed || w.fake.Called("dnf -y upgrade") {
-		t.Fatalf("want dnf refused: %+v; calls %v", res, w.lines())
+	if got := w.dnfLines(); strings.Join(got, "|") != "dnf -y upgrade --exclude=kernel*" {
+		t.Fatalf("want the kernel excluded, got %v", got)
 	}
-	if !strings.Contains(w.errOut.String(), "permission denied") {
+	if strings.Join(res.Failed, ",") != heldKernelStep || !strings.Contains(w.errOut.String(), "permission denied") {
+		t.Fatalf("%+v; stderr %q", res, w.errOut.String())
+	}
+}
+
+// No kernel set in /boot (a UKI, ostree, a container): no floor applies, the upgrade is whole.
+func TestABootWithNoKernelSetUpgradesWholeWithANote(t *testing.T) {
+	w := newWorld()
+	w.boot = []bootfloor.File{{Name: "grub2", Size: 0}}
+	res := Run(context.Background(), w.env(), Options{User: "alice"})
+	if got := w.dnfLines(); strings.Join(got, "|") != "dnf -y upgrade" || len(res.Failed) != 0 {
+		t.Fatalf("want the whole upgrade, got %v; %+v", got, res)
+	}
+	if !strings.Contains(w.errOut.String(), "no kernel set in /boot") {
 		t.Fatalf("stderr %q", w.errOut.String())
 	}
 }
@@ -97,10 +139,31 @@ func TestBootFloorBelowTheFloorStopsTheDnfTransaction(t *testing.T) {
 
 func TestBootFloorThatCannotJudgeStopsTheTransactionToo(t *testing.T) {
 	w := newWorld()
+	w.bootErr = errors.New("permission denied")
+	code := App{Env: w.env(), IsRoot: true}.Run(context.Background(), []string{"--boot-floor"})
+	if code == 0 || !strings.HasPrefix(w.out.String(), "stop=") || !strings.Contains(w.out.String(), "permission denied") {
+		t.Fatalf("exit %d stdout %q", code, w.out.String())
+	}
+}
+
+func TestBootFloorWithNoKernelSetPassesWithANote(t *testing.T) {
+	w := newWorld()
 	w.boot = nil
 	code := App{Env: w.env(), IsRoot: true}.Run(context.Background(), []string{"--boot-floor"})
-	if code == 0 || !strings.HasPrefix(w.out.String(), "stop=") || !strings.Contains(w.out.String(), "no kernel set") {
-		t.Fatalf("exit %d stdout %q", code, w.out.String())
+	if code != 0 || w.out.String() != "" {
+		t.Fatalf("no kernel set is a pass: exit %d stdout %q", code, w.out.String())
+	}
+	if !strings.Contains(w.errOut.String(), "no kernel set in /boot") {
+		t.Fatalf("stderr %q", w.errOut.String())
+	}
+}
+
+func TestBootFloorRefusalNamesTheWayOut(t *testing.T) {
+	w := newWorld()
+	w.lowBoot()
+	App{Env: w.env(), IsRoot: true}.Run(context.Background(), []string{"--boot-floor"})
+	if !strings.Contains(w.out.String(), "dnf upgrade --exclude='kernel*'") {
+		t.Fatalf("stdout %q", w.out.String())
 	}
 }
 
@@ -132,6 +195,17 @@ func TestTidyReportsABootWithRoomWithoutAWarning(t *testing.T) {
 	Tidy(context.Background(), w.env())
 	out := w.errOut.String()
 	if !strings.Contains(out, "/boot: 500 MiB free, floor 150 MiB") || strings.Contains(out, "WARNING") {
+		t.Fatalf("stderr %q", out)
+	}
+}
+
+func TestTidyNotesABootWithNoKernelSetAndPasses(t *testing.T) {
+	w := newTidyWorld()
+	w.boot = nil
+	if failed := Tidy(context.Background(), w.env()); len(failed) != 0 {
+		t.Fatalf("failed %v", failed)
+	}
+	if out := w.errOut.String(); !strings.Contains(out, "no kernel set in /boot") || strings.Contains(out, "WARNING") {
 		t.Fatalf("stderr %q", out)
 	}
 }

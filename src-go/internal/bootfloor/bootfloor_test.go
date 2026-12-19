@@ -52,10 +52,25 @@ func TestAKdumpImageCountsInItsKernelsSet(t *testing.T) {
 	}
 }
 
-func TestABootWithNoKernelSetCannotBeJudged(t *testing.T) {
-	_, err := Judge([]File{{Name: "vmlinuz-0-rescue-0123456789abcdef", Size: mib}, {Name: "grub2", Size: 0}}, 900*mib)
+func TestABootWithNoKernelSetHasNoLargestSet(t *testing.T) {
+	_, err := Largest([]File{{Name: "vmlinuz-0-rescue-0123456789abcdef", Size: mib}, {Name: "grub2", Size: 0}})
 	if !errors.Is(err, ErrNoKernel) {
 		t.Fatalf("want ErrNoKernel, got %v", err)
+	}
+}
+
+// No vmlinuz-<version> in /boot (a UKI, ostree, a container): no kernel set lands there, so
+// no floor applies, and the verdict passes with a note saying why.
+func TestABootWithNoKernelSetPassesWithANote(t *testing.T) {
+	v, err := Judge([]File{{Name: "grub2", Size: 0}}, 1)
+	if err != nil {
+		t.Fatalf("no kernel set is a pass, not an error: %v", err)
+	}
+	if !v.OK() || !v.NoKernel {
+		t.Fatalf("want a passing no-kernel verdict, got %+v", v)
+	}
+	if !strings.Contains(v.Summary(), "no kernel set in /boot") {
+		t.Fatalf("summary %q", v.Summary())
 	}
 }
 
@@ -68,7 +83,11 @@ func TestTheFloorIsOneAndAHalfTimesTheLargestSet(t *testing.T) {
 		t.Fatalf("want 294 MiB needed, 143 MiB free, below the floor; got %+v ok=%v", v, v.OK())
 	}
 	msg := v.Refusal()
-	for _, want := range []string{"/boot has 143 MiB free", "294 MiB", "196 MiB", "6.18.4-200.fc44.x86_64", "No kernel is removed automatically"} {
+	wants := []string{
+		"/boot has 143 MiB free", "294 MiB", "196 MiB", "6.18.4-200.fc44.x86_64",
+		"No kernel is removed automatically", "never the running one", "dnf upgrade --exclude='kernel*'",
+	}
+	for _, want := range wants {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("want %q in the refusal %q", want, msg)
 		}
