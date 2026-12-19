@@ -64,7 +64,7 @@ func Worktrees(ctx context.Context, g Git, disk Disk, repo, base string) ([]Work
 		if i == 0 || t.Bare {
 			continue
 		}
-		why, err := refusal(ctx, g, disk, t, base, merged)
+		why, err := refusal(ctx, g, disk, repo, t, base, merged)
 		if err != nil {
 			return nil, err
 		}
@@ -101,7 +101,7 @@ func directoryGone(disk Disk, dir string) bool {
 }
 
 // refusal is why a worktree is kept, or "" when removing it loses nothing.
-func refusal(ctx context.Context, g Git, disk Disk, t gitx.Worktree, base string, merged map[string]bool) (string, error) {
+func refusal(ctx context.Context, g Git, disk Disk, repo string, t gitx.Worktree, base string, merged map[string]bool) (string, error) {
 	switch {
 	case t.Locked && t.LockReason != "":
 		return "locked: " + t.LockReason, nil
@@ -115,7 +115,7 @@ func refusal(ctx context.Context, g Git, disk Disk, t gitx.Worktree, base string
 	dirty, err := g.Dirty(ctx, t.Path)
 	if err != nil {
 		if directoryGone(disk, t.Path) {
-			return "its directory is gone; git worktree prune clears the record", nil
+			return "its directory is gone; " + shellword.Join([]string{"git", "-C", repo, "worktree", "prune"}) + " clears the record", nil
 		}
 		return "", err
 	}

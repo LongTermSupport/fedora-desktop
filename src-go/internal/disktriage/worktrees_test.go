@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -236,13 +238,74 @@ func TestAWorktreeWhoseDirectoryIsGoneIsKeptAndTheRestStillJudged(t *testing.T) 
 	g.dirtyErr = map[string]error{"/r/gone": errors.New("git status: no such directory")}
 	got := judged(t, g, disk)
 	w, ok := got["/r/gone"]
-	if !ok || w.Reclaim != "" || !strings.Contains(w.Refusal, "git worktree prune") {
+	if !ok || w.Reclaim != "" || !strings.Contains(w.Refusal, "git -C /r worktree prune") {
 		t.Fatalf("gone worktree: %+v", w)
 	}
 	if got["/r/clean"].Reclaim == "" {
 		t.Errorf("the other worktrees were not judged: %+v", got["/r/clean"])
 	}
 }
+
+// A locked worktree is named locked before git is asked about its directory: git worktree prune
+// skips a locked one, so advice to prune it would do nothing.
+func TestALockedWorktreeWhoseDirectoryIsGoneIsNamedLockedWithNoPruneAdvice(t *testing.T) {
+	g, disk := world()
+	g.trees = append(g.trees, gitx.Worktree{Path: "/r/lockgone", Branch: "done7", Locked: true})
+	g.merged = append(g.merged, "done7")
+	g.dirtyErr = map[string]error{"/r/lockgone": errors.New("no such directory")}
+	w := judged(t, g, disk)["/r/lockgone"]
+	if w.Refusal != "locked" || strings.Contains(w.Refusal, "prune") || w.Reclaim != "" {
+		t.Errorf("locked gone worktree: %+v", w)
+	}
+}
+
+// directoryGone against the real file system, the way the command opens a directory
+// (os.DirFS): only a path that does not exist is gone.
+func TestDirectoryGoneOnTheRealFileSystem(t *testing.T) {
+	root := t.TempDir()
+	present := filepath.Join(root, "present")
+	file := filepath.Join(root, "file")
+	for _, err := range []error{
+		os.Mkdir(present, 0o755),
+		os.WriteFile(file, []byte("x"), 0o600),
+		os.Symlink(filepath.Join(root, "nowhere"), filepath.Join(root, "dangling")),
+		os.Symlink(present, filepath.Join(root, "livelink")),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	realDisk := func(dir string) (fs.FS, error) { return os.DirFS(dir), nil }
+	for path, want := range map[string]bool{
+		filepath.Join(root, "missing"):           true,  // never existed or deleted
+		present:                                  false, // there: git's own failure stands
+		filepath.Join(root, "dangling"):          true,  // a link to nothing: its contents are unreachable
+		filepath.Join(root, "livelink"):          false, // a link to a present directory
+		filepath.Join(file, "inside"):            false, // a path component is a file (ENOTDIR): not "gone"
+		filepath.Join(root, "missing", "deeper"): true,
+	} {
+		if got := directoryGone(realDisk, path); got != want {
+			t.Errorf("directoryGone(%s) = %v, want %v", strings.TrimPrefix(path, root), got, want)
+		}
+	}
+}
+
+// A directory that cannot be examined for any reason but being absent is not "gone": the run fails
+// with git's error rather than keep a worktree it could not look at.
+func TestDirectoryGoneIsFalseWhenTheStatFailsForAnotherReason(t *testing.T) {
+	denied := func(string) (fs.FS, error) { return statFails{err: fs.ErrPermission}, nil }
+	if directoryGone(denied, "/r/x") {
+		t.Error("a permission failure was read as a deleted directory")
+	}
+	if directoryGone(func(string) (fs.FS, error) { return nil, fs.ErrPermission }, "/r/x") {
+		t.Error("a failure to open was read as a deleted directory")
+	}
+}
+
+// statFails is a file system whose every question fails with err.
+type statFails struct{ err error }
+
+func (s statFails) Open(string) (fs.File, error) { return nil, s.err }
 
 // A git failure on a directory that is there is a real error, never read as "gone".
 func TestAGitFailureOnAPresentDirectoryStillFailsTheRun(t *testing.T) {
