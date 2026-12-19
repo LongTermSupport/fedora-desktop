@@ -93,3 +93,25 @@
   ansible.builtin.assert:
     that: fixture_depth.rc in [0, 1]
     fail_msg: The tool could not read the depth.
+
+# The verb and the play are named, but the assert tests something other than the help read.
+- name: Assert --wide is a known option
+  ansible.builtin.assert:
+    that: "'--wide' in fixture_known_options"
+    fail_msg: The tool predates --wide. Run playbooks/play-installs.yml first.
+
+- name: Read wide
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, --wide]
+  changed_when: false
+
+# The help is asserted for the first flag only; the second may be newer.
+- name: Assert the help names --tall
+  ansible.builtin.assert:
+    that: "'--tall' in fixture_help.stdout"
+    fail_msg: The tool predates --tall. Run playbooks/play-installs.yml first.
+
+- name: Read tall and narrow
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, --tall, --narrow]
+  changed_when: false
