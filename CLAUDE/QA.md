@@ -29,7 +29,8 @@ git fetch origin                             # 1a. so origin/F44 is the line's t
 git push origin origin/F44:refs/heads/ci/<topic>   # 1b. start the branch at the line's tip
 git switch --detach origin/F44 && git merge --no-ff -S <topic>   # 1c. the signed merge commit
 git push origin HEAD:refs/heads/ci/<topic>   # 1d. CI runs qa-changed.bash (diff mode) on the merge commit
-gh run watch --interval 60                   # 2. or: gh run list --workflow qa.yml
+gh run list --workflow qa.yml --limit 300 --json databaseId,headSha,event,status,conclusion --jq '.[] | select(.headSha == "<merge-sha>" and .event == "push")'   # 2a. the merge commit's own run
+gh run watch <run-id> --interval 60          # 2b. then re-read its conclusion: land only on "success"
 git push origin <merge-sha>:F44              # 3. that merge commit, once CI is green; diff mode on F44
 git push origin --delete ci/<topic>          # 4. the branch is merged now, so it may go
 ```
@@ -1158,7 +1159,14 @@ gh pr checks <pr> --watch --interval 60
 ```
 
 Or ask once (`gh run list --workflow qa.yml`, `gh run view <run-id>`) and wait at least a minute
-before asking again. **Never** add an exclude to clear a finding; that is the owner's decision.
+before asking again.
+
+Always name the run, selected by the commit it judges from the unfiltered listing
+([github-runs-filtered-lookup](#github-runs-filtered-lookup)):
+`gh run list --workflow qa.yml --limit 300 --json databaseId,headSha,event,status,conclusion --jq '.[] | select(.headSha == "<sha>" and .event == "push")'`.
+A watch that names no run can pick a branch's earlier run, which GitHub cancels when a newer
+push arrives. `--exit-status` is not a verdict on a cancelled run (it exits 0), so read the run's
+`conclusion` after the watch and take only `success`. **Never** add an exclude to clear a finding; that is the owner's decision.
 
 **What it does not see.** A loop that calls a one-shot command (`gh run view`, `gh api`) with a
 short `sleep` between calls: the sleep and the call are separate lines, often in separate files.
@@ -4200,7 +4208,8 @@ that same merge commit:
 git push origin origin/F44:refs/heads/ci/<topic>   # the line's tip first (ci-branch-not-at-line-tip)
 git switch --detach origin/F44 && git merge --no-ff -S <topic>
 git push origin HEAD:refs/heads/ci/<topic>
-gh run watch --interval 60         # or: gh run list --workflow qa.yml
+gh run list --workflow qa.yml --limit 300 --json databaseId,headSha,event,status,conclusion --jq '.[] | select(.headSha == "<merge-sha>" and .event == "push")'
+gh run watch <run-id> --interval 60   # then re-read that run's conclusion: land only on "success"
 git push origin <merge-sha>:F44
 git push origin --delete ci/<topic>
 ```
@@ -5395,7 +5404,11 @@ git commit -m "fix: update wsi-stream"
 git push origin origin/F44:refs/heads/ci/wsi-stream
 git switch --detach origin/F44 && git merge --no-ff -S wsi-stream
 git push origin HEAD:refs/heads/ci/wsi-stream
-gh run watch --interval 60
+sha="$(git rev-parse HEAD)"
+run_id="$(gh run list --workflow qa.yml --limit 300 --json databaseId,headSha,event \
+  --jq "[.[] | select(.headSha == \"$sha\" and .event == \"push\")][0].databaseId")"
+gh run watch "$run_id" --interval 60
+gh run view "$run_id" --json conclusion --jq .conclusion   # land only on "success"
 git push origin "$(git rev-parse HEAD)":F44
 git push origin --delete ci/wsi-stream
 ```

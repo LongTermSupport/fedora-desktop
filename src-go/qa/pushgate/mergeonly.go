@@ -76,7 +76,7 @@ func (g *gate) mergeRefused(m *mergeRefusal) {
 	g.errOut.Line("    git push " + g.remote + " " + g.remote + "/" + m.branch + ":refs/heads/ci/<topic>")
 	g.errOut.Line("    git switch --detach " + g.remote + "/" + m.branch + " && git merge --no-ff -S <topic>")
 	g.errOut.Line("    git push " + g.remote + " HEAD:refs/heads/ci/<topic>")
-	g.errOut.Line("    gh run watch --interval 60    (or: gh run list --workflow qa.yml)")
+	ciWait(g.errOut)
 	g.errOut.Line("    git push " + g.remote + " <merge-sha>:" + m.branch)
 	g.errOut.Line("  See CLAUDE/QA.md#" + MergeRuleID)
 }

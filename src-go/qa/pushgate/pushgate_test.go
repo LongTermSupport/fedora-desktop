@@ -349,7 +349,7 @@ func TestACommitCIHasNotPassedIsRefusedSayingWhy(t *testing.T) {
 			if code := r.run(pushF44); code != ExitRefused {
 				t.Fatalf("exit %d: %s", code, r.text())
 			}
-			r.says(append(tc.want, RuleID, tip[:12], "refs/heads/ci/", "gh run watch --interval 60", "git merge --no-ff -S", "<merge-sha>:F44")...)
+			r.says(append(tc.want, RuleID, tip[:12], "refs/heads/ci/", mergeRunSelect, "gh run watch <run-id> --interval 60", "git merge --no-ff -S", "<merge-sha>:F44")...)
 		})
 	}
 }
@@ -506,21 +506,36 @@ func TestHelpIsTheUsageOnStdout(t *testing.T) {
 	}
 }
 
-// watchRunID is a run id named to gh run watch: a placeholder or a shell variable.
+// watchRunID is a run id named to a run watch: a placeholder or a shell variable.
 var watchRunID = regexp.MustCompile(`^("?\$|<run-id>$|<id>$)`)
 
-// bareRunWatches answers each line of text that runs gh run watch with no run id. Straight after
-// a merge commit's push to a ci/ branch, a watch that names no run can pick the branch's earlier
-// run, which GitHub cancels, and gh run watch --exit-status exits 0 on a cancelled run.
+// mergeRunSelect is how the printed flow finds the merge commit's own run: by its sha, from the
+// unfiltered listing (rule github-runs-filtered-lookup).
+const mergeRunSelect = `select(.headSha == "<merge-sha>" and .event == "push")`
+
+// watchArgs answers the words after a run watch command on a line, and whether there is one.
+func watchArgs(line string) ([]string, bool) {
+	fields := strings.Fields(line)
+	for i := 0; i+2 < len(fields); i++ {
+		if strings.Trim(fields[i], "`'\"") == "gh" && fields[i+1] == "run" && fields[i+2] == "watch" {
+			return fields[i+3:], true
+		}
+	}
+	return nil, false
+}
+
+// bareRunWatches answers each line of text that watches a run with no run id. Straight after a
+// merge commit's push to a ci/ branch, a watch that names no run can pick the branch's earlier
+// run, which GitHub cancels, and --exit-status exits 0 on a cancelled run.
 func bareRunWatches(text string) []string {
 	var bare []string
 	for _, line := range strings.Split(text, "\n") {
-		_, rest, found := strings.Cut(line, "gh run watch")
+		args, found := watchArgs(line)
 		if !found {
 			continue
 		}
 		named := false
-		for _, f := range strings.Fields(rest) {
+		for _, f := range args {
 			if watchRunID.MatchString(f) {
 				named = true
 				break
@@ -534,7 +549,7 @@ func bareRunWatches(text string) []string {
 }
 
 // The landing flow waits on the merge commit's own run, found by its sha, never on whatever run
-// gh run watch picks: the copies pushgate prints and the ones CLAUDE/QA.md teaches. The root
+// a bare watch picks: the copies pushgate prints and the ones CLAUDE/QA.md teaches. The root
 // CLAUDE.md is the owner's file and left to the owner.
 func TestTheCIWaitNamesTheMergeCommitsRun(t *testing.T) {
 	refusal := newRig(t)
@@ -550,8 +565,8 @@ func TestTheCIWaitNamesTheMergeCommitsRun(t *testing.T) {
 	for name, text := range map[string]string{
 		"the usage text": usageText, "the CI refusal": refusal.text(), "the merge refusal": merge.text(),
 	} {
-		if !strings.Contains(text, "--commit <merge-sha>") {
-			t.Errorf("%s does not find the run by the merge commit (--commit <merge-sha>):\n%s", name, text)
+		if !strings.Contains(text, mergeRunSelect) {
+			t.Errorf("%s does not find the run by the merge commit (%s):\n%s", name, mergeRunSelect, text)
 		}
 		for _, line := range bareRunWatches(text) {
 			t.Errorf("%s waits on no named run: %s", name, line)
@@ -579,6 +594,7 @@ func TestABareRunWatchIsFound(t *testing.T) {
 		`gh run watch "$id" --interval 60`:                 false,
 		`gh run watch "$(gh run list -q .x)" -i 60`:        false,
 		"gh run list --workflow qa.yml":                    false,
+		"a watch that names no run":                        false,
 	} {
 		if got := len(bareRunWatches(line)) == 1; got != bare {
 			t.Errorf("%q bare = %t, want %t", line, got, bare)
