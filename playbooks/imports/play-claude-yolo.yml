@@ -99,6 +99,7 @@
         chdir: "{{ root_dir }}" # repo root on sys.path so the helpers package imports
       register: ccy_agents_slice_caps
       changed_when: false
+      check_mode: false
 
     - name: Set The Agents Slice Memory Caps
       ansible.builtin.set_fact:
@@ -192,6 +193,7 @@
       register: container_engine_check
       failed_when: false  # FAIL-FAST-OK: probe — next task fails with install instructions
       changed_when: false
+      check_mode: false
 
     - name: Verify Container Engine is Available
       ansible.builtin.fail:
@@ -210,6 +212,7 @@
       register: podman_compose_check
       failed_when: false  # FAIL-FAST-OK: probe — next task fails with install instructions
       changed_when: false
+      check_mode: false
       when: container_engine == 'podman'
 
     - name: Verify podman-compose is Available (Podman only)
@@ -229,6 +232,7 @@
       register: container_service_check
       failed_when: false  # FAIL-FAST-OK: probe — next task fails with troubleshooting info
       changed_when: false
+      check_mode: false
 
     - name: Verify Container Engine Service
       ansible.builtin.fail:
@@ -611,6 +615,7 @@
           - -print
       register: claude_state_offenders
       changed_when: false
+      check_mode: false
       when: claude_state.stat.exists
 
     - name: Restrict Claude Code State to the Owner
@@ -731,6 +736,7 @@
         HOME: "/home/{{ user_login }}"
       register: claude_code_verification
       changed_when: false
+      check_mode: false
 
     - name: Display Claude Code Installation
       ansible.builtin.debug:
@@ -1364,6 +1370,7 @@
         XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
       register: ccy_agents_slice_readback
       changed_when: false
+      check_mode: false
 
     - name: Assert The Live Agents Slice Has The Caps The Play Set
       ansible.builtin.assert:
@@ -1394,6 +1401,7 @@
       loop: "{{ ccy_agents_oomd_checked_slices }}"
       register: ccy_agents_oomd_readback
       changed_when: false
+      check_mode: false
 
     - name: Assert systemd-oomd Never Pressure-Kills Under Those Slices
       ansible.builtin.assert:
@@ -1420,6 +1428,7 @@
         XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
       register: ccy_restore_readback
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe-then-fail — the verdict is the next task
 
     # Asked of the restore unit itself: list-dependencies of default.target expands only
@@ -1437,6 +1446,7 @@
         XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
       register: ccy_set_going_readback
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe-then-fail — the verdict is the next task
       when: ccy_restore_sessions | default(false) | bool
 
@@ -1629,6 +1639,7 @@
       ansible.builtin.command: "{{ container_engine }} images -q claude-browser:latest"
       register: claude_browser_image_probe
       changed_when: false
+      check_mode: false
       tags:
         - cleanup
         - browser
@@ -1721,6 +1732,7 @@
       ansible.builtin.command: podman container exists playwright-tests
       register: playwright_container_probe
       changed_when: false
+      check_mode: false
       failed_when: playwright_container_probe.rc not in [0, 1]  # FAIL-FAST-OK: probe-then-fail, rc 1 means absent and anything else fails
       tags:
         - cleanup
