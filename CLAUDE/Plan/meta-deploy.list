@@ -314,3 +314,17 @@ playbooks/imports/optional/common/play-rclone.yml
 # namespace loads an nftables table, then destroys the container. No prompt beyond the sudo
 # priming. Report every PASS line, the storage driver line, and any [FATAL] line.
 00270-go-repo-split/lxc-podman-proof.bash
+
+# Plan 00297 L1 (no prompt beyond the run's one sudo priming; no reboot). RUN ONLY on a host whose
+# root is btrfs (elsewhere the play says "skipped: root is not btrfs" and changes nothing). It
+# installs btrfsmaintenance, sets eight keys of /etc/sysconfig/btrfsmaintenance in place (monthly
+# balance and scrub of /, the balance's usage list 0 5 10 20; trim and defrag none), enables the
+# balance and scrub timers and the package's refresh path, prints `btrfs filesystem usage -b /`,
+# and starts a balance in the background; it runs for a while after the play ends and loads the
+# disk. Report the PLAY RECAP line; `systemctl list-timers 'btrfs-*' --no-pager`;
+# `systemctl status btrfs-balance.service --no-pager`; `systemctl cat btrfsmaintenance-refresh.service
+# --no-pager` (the refresh unit is read from the package's upstream, not yet seen on a host);
+# `sudo btrfs filesystem usage -b /` before the run and again when the balance has ended; and that a
+# second run shows changed=0. A balance that stops on ENOSPC is not a failure; `sudo btrfs balance
+# cancel /` stops one.
+playbooks/imports/optional/common/play-btrfs-maintenance.yml
