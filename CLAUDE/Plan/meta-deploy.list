@@ -60,7 +60,7 @@
 # and its libs come from the release tarball, and the image is rebuilt at its first launch. v0.1.44 also carries
 # the qa-lxc-attach-streams and qa-nokill-containerwatch gates as release commands, and the package
 # caches' size cap, a command the image build puts in the image (nothing is installed for it on the host). It runs ahead of
-# changed-plays below, which then no longer finds this play changed. Report the PLAY RECAP line
+# the named plays below that build on it. Report the PLAY RECAP line
 # and what `ccy --version` prints (ccy version 0.1.44).
 playbooks/imports/play-claude-yolo.yml
 
@@ -69,7 +69,8 @@ playbooks/imports/play-claude-yolo.yml
 # `ccc --version` runs.
 playbooks/imports/play-claude-code-consumer.yml
 
-# Plan 00270 Task 4.3: expected to pick up play-claude-yolo.yml, which moves ccy to the pinned
+# Plan 00270 Task 4.3, the plays it needs by name (no run.bash --changed, so a host with updates
+# on hold never runs every changed play). The two entries above ran play-claude-yolo.yml, which moves ccy to the pinned
 # ccy release v0.1.44 (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
 # ccy-sessions, ccy-teams, _ccy-token-usable and _ccy-network-policy are downloaded against their
 # pinned sha256 instead of built (the old ccy-token-usable and ccy-network-policy copies are removed), and the bash launcher, its libs (the one-key agent
@@ -79,10 +80,10 @@ playbooks/imports/play-claude-code-consumer.yml
 # teamchat member kit the release's teamchat v0.1.24 binary, plugin and settings.json (modes
 # 755/644, none group- or other-writable).
 # play-claude-code-consumer.yml rebuilds ccc held to the release launcher's required container
-# version, 2.84.731. container-images is rebuilt (play-podman.yml and the image build), and the
+# version, 2.84.731. This entry, play-podman.yml, rebuilds container-images, and the image
 # build's prune then counts project images a 3.x ccy built as older than release 0.1.44: those no
-# container uses are removed, each named on stderr. It also picks up play-podfreeze.yml and
-# play-lxcfreeze.yml where they have run, which install those two tools from the same release.
+# container uses are removed, each named on stderr. The two entries after it install podfreeze
+# and lxcfreeze from the same release.
 # From this release (Plan 00282 Task 0.4, the v1 deactivation; sudo with no prompt beyond its priming,
 # no reboot) a launch on an agent-bus (v1) team, cc --bus, and ccy-teams' v1 apply, restore and
 # lxc-add are refused with exit 78, naming ccy-teams create, which runs the teamchat wizard; the
@@ -91,10 +92,20 @@ playbooks/imports/play-claude-code-consumer.yml
 # Report each PLAY RECAP, whether the image build passed, the `removed tag` lines of the prune,
 # what `ccy --version` and `ccy -v` print afterwards (v0.1.44; ccy version 0.1.44 and a Hash), the Dockerfile's version and hash labels (2.84.731), and
 # whether `ccc --version` runs.
-changed-plays
+playbooks/imports/play-podman.yml
 
-# Plan 00270 Task 4.3's acceptance (read-only, no prompt, no sudo): after the changed-plays entry
-# above has installed the pinned ccy release, it checks, against the pin in this checkout, that
+# Plan 00270 Task 4.3 (no prompt beyond the run's sudo priming): installs podfreeze from the
+# pinned ccy release. RUN ONLY on a host where this optional play has run before: take the entry
+# out on one that never ran it. Report the PLAY RECAP line.
+playbooks/imports/optional/common/play-podfreeze.yml
+
+# Plan 00270 Task 4.3 (no prompt beyond the run's sudo priming): installs lxcfreeze from the
+# pinned ccy release. RUN ONLY on a host where this optional play has run before: take the entry
+# out on one that never ran it. Report the PLAY RECAP line.
+playbooks/imports/optional/common/play-lxcfreeze.yml
+
+# Plan 00270 Task 4.3's acceptance (read-only, no prompt, no sudo): after the entries above have
+# installed the pinned ccy release, it checks, against the pin in this checkout, that
 # every installed ccy command has the release's sha256 for this architecture, that the launcher,
 # its libs and the cc files are byte for byte the release tarball's and none is a symlink into or
 # a copy inside a checkout, and that the verbs answer: ccy --version and -v, ccy-sessions --list
@@ -179,30 +190,72 @@ playbooks/imports/play-teamchat.yml --tags admin,member
 # and the count its pin step prints.
 playbooks/imports/play-git-hooks-security.yml
 
-# Plan 00286 (sudo, no prompt beyond its priming): changed-plays is expected to pick up
-# play-claude-yolo.yml (ccy 3.125.19, container 2.84.731). The launcher's token check and
-# network policy are installed as ~/.local/bin/_ccy-token-usable and _ccy-network-policy, and
-# the old ccy-token-usable and ccy-network-policy are removed in the same run (the policy
-# file is now shown by `ccy --network-policy-file`); the image's start command becomes
-# /usr/local/bin/_ccy-start-claude.
-# It also picks up play-basic-configs.yml, play-git-configure-and-tools.yml and
-# play-github-cli-multi.yml: the prompt's helpers install as /usr/local/bin/_git-fetch-age,
-# _git-prompt-fetch and _gh-print-auth-url, and ~/.local/bin/_bash-history-rank and
-# _git-account-helper; each old name becomes a two-line shim that execs the new one. Where
-# they have run here, play-lxc-install-config.yml, play-prevent-ssh-suspend.yml,
-# play-advanced-kernel-management.yml, play-clean-paste.yml and play-vm-test-lab.yml move their
-# helpers to _fd- (_vmtest-bridge-watcher) names and remove the old ones (clean-paste stays a
-# shim until the next login); the units and the Ctrl+Alt+V keybinding's own slot are rewritten
-# to the new paths in the same run.
-# Plan 00289: play-claude-yolo.yml also removes the per-container Go caches older launchers
-# kept (~/.cache/ccy/<container>/go and go.lock; a link there stops the play instead), which
-# frees their disk; report how many paths its removal task names.
-# Report the PLAY RECAP lines. Expected: `ccy-<Tab>` no longer offers ccy-token-usable, a
-# new ccy session starts (the image rebuilds at its first launch), a new terminal's prompt
-# and Ctrl+R work as before, and Ctrl+Alt+V still cleans and pastes.
-changed-plays-fd-helper-names
+# Plan 00286, the plays it needs by name (no run.bash --changed, so a host with updates on hold
+# never runs every changed play), before its Task 3.2 check below. The first entry,
+# play-claude-yolo.yml, already installed the launcher's token check and network policy as
+# ~/.local/bin/_ccy-token-usable and _ccy-network-policy, removed the old ccy-token-usable and
+# ccy-network-policy (the policy file is now shown by `ccy --network-policy-file`), and made the
+# image's start command /usr/local/bin/_ccy-start-claude; it also removed the per-container Go
+# caches older launchers kept (Plan 00289: ~/.cache/ccy/<container>/go and go.lock; a link
+# there stops the play instead): report how many paths its removal task named. The
+# play-clean-paste.yml entry above moved the clean-paste helper (a shim until the next login)
+# and rewrote the Ctrl+Alt+V keybinding's own slot.
+# This entry, play-basic-configs.yml (no prompt beyond the run's one sudo priming), installs
+# /usr/local/bin/_git-fetch-age and ~/.local/bin/_bash-history-rank; each old name becomes a
+# two-line shim that execs the new one. For issue #600 it also installs
+# dnf5-plugins (which provides dnf needs-restarting), builds and installs
+# /usr/local/bin/update-only, and extends the shutdown-with-update sudoers rule to cover it.
+# Nothing is updated and nothing restarts. Report the PLAY RECAP line, then, from a terminal on
+# the host, three read-only facts that the container cannot establish: (1) `dnf
+# needs-restarting -r; echo $?` exists under dnf5 and exits 0 or 1; (2) `fwupdmgr update --help`
+# lists --no-reboot-check; (3) `sudo -n -l` shows /usr/local/bin/update-only allowed. If any
+# fails, say which: update-only then prints REBOOT-NEEDED: unknown, or the firmware step errors.
+# The full play also writes Plan 00289's journal cap (the journald entry below), and the /boot
+# floor: it installs libdnf5-plugin-actions and the actions file that runs `update-only
+# --boot-floor` before every dnf5 transaction bringing in a kernel (docs/ccy.md, "The /boot
+# floor"). Also report `/usr/local/bin/update-only --boot-floor; echo $?` (as yourself: one
+# /boot line on stderr, exit 0 above the floor; a stop= line and exit 1 below it) and `rpm -q
+# libdnf5-plugin-actions`. The hook is unproven until a real kernel update: at the next one,
+# report whether dnf printed the /boot floor line before the transaction.
+playbooks/imports/play-basic-configs.yml
 
-# Plan 00286 Task 3.2 (read-only, no sudo, no prompt), after changed-plays: lists the host's
+# Plan 00286 (no prompt beyond the run's sudo priming): installs /usr/local/bin/_git-prompt-fetch;
+# the old name becomes a two-line shim that execs the new one. Report the PLAY RECAP line; a new
+# terminal's prompt and Ctrl+R must work as before.
+playbooks/imports/play-git-configure-and-tools.yml
+
+# Plan 00286 (no prompt beyond the run's sudo priming): installs /usr/local/bin/_gh-print-auth-url
+# and ~/.local/bin/_git-account-helper; each old name becomes a two-line shim that execs the new
+# one. Report the PLAY RECAP line.
+playbooks/imports/play-github-cli-multi.yml
+
+# Plan 00286 (no prompt beyond the run's sudo priming): moves the play's helpers to _fd- names,
+# removes the old ones and rewrites its units to the new paths. RUN ONLY on a host where this
+# play has run before: take the entry out on one that never ran it. Report the PLAY RECAP line.
+playbooks/imports/play-lxc-install-config.yml
+
+# Plan 00286 (no prompt beyond the run's sudo priming): moves the play's helpers to _fd- names,
+# removes the old ones and rewrites its units to the new paths. RUN ONLY on a host where this
+# play has run before: take the entry out on one that never ran it. Report the PLAY RECAP line.
+playbooks/imports/play-prevent-ssh-suspend.yml
+
+# Plan 00286 (no prompt beyond the run's sudo priming): moves the play's helpers to _fd- names,
+# removes the old ones and rewrites its units to the new paths. RUN ONLY on a host where this
+# optional play has run before: take the entry out on one that never ran it. Report the PLAY
+# RECAP line.
+playbooks/imports/optional/common/play-advanced-kernel-management.yml
+
+# Plan 00117 and Plan 00286 (no prompt beyond the run's one sudo priming). Rebuilds and
+# reinstalls vmtest and the lab's helpers (judge_run among them) so an acceptance run proves,
+# before it runs, that the checker and any fixture it sends into the guest are the commit's own
+# copy, and records the checker's hash as evidence. Redeploys the lab's guest scripts too, which
+# the proof compares, and moves the bridge watcher to _vmtest-bridge-watcher, rewriting its unit.
+# Report the PLAY RECAP line. Expected after the entries above: `ccy-<Tab>` no longer offers
+# ccy-token-usable, a new ccy session starts (the image rebuilds at its first launch), a new
+# terminal's prompt and Ctrl+R work as before, and Ctrl+Alt+V still cleans and pastes.
+playbooks/imports/optional/common/play-vm-test-lab.yml
+
+# Plan 00286 Task 3.2 (read-only, no sudo, no prompt), after the Plan 00286 plays above: lists the host's
 # PATH directories (rpm ownership) and diffs them against src-go/command-classes.tsv (the host
 # leg), then does the same inside a --rm --network=none container of the local claude-yolo:latest
 # (the image leg). The host leg's verdict is the one to report: pass, or each FINDING (an old
@@ -215,23 +268,6 @@ changed-plays-fd-helper-names
 # not been rebuilt since the pin: report it with the ccy version and rebuild state, not as a
 # fault of the gate. Any other failed leg is a fault to report.
 00286-machine-only-command-prefix
-
-# Issue #600 (no prompt beyond the run's one sudo priming): installs dnf5-plugins (which
-# provides dnf needs-restarting), builds and installs /usr/local/bin/update-only, and extends
-# the shutdown-with-update sudoers rule to cover it. Nothing is updated and nothing restarts.
-# Report the PLAY RECAP line, then, from a terminal on the host, three read-only facts that
-# the container cannot establish: (1) `dnf needs-restarting -r; echo $?` exists under dnf5 and
-# exits 0 or 1; (2) `fwupdmgr update --help` lists --no-reboot-check; (3) `sudo -n -l` shows
-# /usr/local/bin/update-only allowed. If any fails, say which: update-only then prints
-# REBOOT-NEEDED: unknown, or the firmware step errors. The entry leaves the list once reported.
-# The full play also writes Plan 00289's journal cap (the entry below), and the /boot floor:
-# it installs libdnf5-plugin-actions and the actions file that runs `update-only --boot-floor`
-# before every dnf5 transaction bringing in a kernel (docs/ccy.md, "The /boot floor"). Also
-# report `/usr/local/bin/update-only --boot-floor; echo $?` (as yourself: one /boot line on
-# stderr, exit 0 above the floor; a stop= line and exit 1 below it) and `rpm -q
-# libdnf5-plugin-actions`. The hook is unproven until a real kernel update: at the next one,
-# report whether dnf printed the /boot floor line before the transaction.
-playbooks/imports/play-basic-configs.yml
 
 # Plan 00289 Task 4.1 (no prompt beyond the run's one sudo priming): only the journal's size cap,
 # so it runs without the rest of the play (firmware, dnf, sudoers). It writes
@@ -271,13 +307,6 @@ playbooks/imports/optional/hardware-specific/play-nvidia-boot-image.yml
 # `journalctl --user -u fd-disk-alert.service -n 20 --no-pager`: the run must exit 0 and end
 # with an "N filesystems judged, M at or over 85%" line.
 playbooks/imports/play-systemd-user-tweaks.yml --tags disk-alert
-
-# Plan 00117 (no prompt beyond the run's one sudo priming). Rebuilds and reinstalls vmtest and
-# the lab's helpers (judge_run among them) so an acceptance run proves, before it runs, that the
-# checker and any fixture it sends into the guest are the commit's own copy, and records the
-# checker's hash as evidence. Redeploys the lab's guest scripts too, which the proof compares.
-# Report the PLAY RECAP line.
-playbooks/imports/optional/common/play-vm-test-lab.yml
 
 # Plan 00276 Task 3.14 (issue #593): the start check now waits for its Lightning to quit before it
 # reports. The laptop run (a full Lightning build; the laptop's host agent runs it with the
