@@ -5485,7 +5485,8 @@ module. The `groupKit` value stays, for the rule's fixtures.
 from the checkout, a value a play owns, a build flag (INVENTORY.md lists
 them). A file behind a build tag is not judged either, so
 `TestNoFirstPartyTaggedFileImportsThisModule` fails the day a first-party file under src-go has a
-`//go:build` (or `// +build`) constraint and imports a package of this module (issue #689): run
+`//go:build` (or `// +build`) constraint, or a GOOS or GOARCH file name (`a_windows.go`,
+`b_arm64_test.go`, asked of `go/build`), and imports a package of this module (issue #689): run
 the rule over that tag too, or keep the import out of the file. Red, fixture
 (`TestATaggedFileImportingTheModuleIsFound`, a map of files): the stub found none of the two
 tagged files that import the module, and with the check it finds those two and passes over a

@@ -2,9 +2,11 @@ package rules
 
 import (
 	"go/ast"
+	"go/build"
 	"go/build/constraint"
 	"go/parser"
 	"go/token"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -41,20 +43,45 @@ func taggedModuleImports(fsys fs.FS, module string) ([]string, error) {
 		if !d.Type().IsRegular() || path.Ext(p) != ".go" {
 			return nil
 		}
-		src, err := fs.ReadFile(fsys, p)
-		if err != nil {
-			return err
-		}
-		f, err := parser.ParseFile(fset, p, src, parser.ImportsOnly|parser.ParseComments)
-		if err != nil {
-			return err
-		}
-		if hasBuildConstraint(f) && importsModule(f, module) {
+		hit, err := taggedImporter(fsys, fset, module, p)
+		if hit {
 			found = append(found, p)
 		}
-		return nil
+		return err
 	})
 	return found, err
+}
+
+// taggedImporter is whether the file p is outside a default build by a constraint, in a line or
+// in its name, and imports a package of module.
+func taggedImporter(fsys fs.FS, fset *token.FileSet, module, p string) (bool, error) {
+	src, err := fs.ReadFile(fsys, p)
+	if err != nil {
+		return false, err
+	}
+	f, err := parser.ParseFile(fset, p, src, parser.ImportsOnly|parser.ParseComments)
+	if err != nil || !importsModule(f, module) {
+		return false, err
+	}
+	named, err := nameConstrained(fsys, p)
+	return err == nil && (hasBuildConstraint(f) || named), err
+}
+
+// nameConstrained is whether the file's name carries a GOOS or GOARCH constraint (a_windows.go,
+// b_arm64_test.go), which excludes it from a build on another system with no //go:build line.
+// go/build knows the names: under a system and an architecture nothing is called, a file with such
+// a name is out and one without is in.
+func nameConstrained(fsys fs.FS, p string) (bool, error) {
+	ctx := build.Default
+	ctx.GOOS, ctx.GOARCH = "nowhere", "nowhere"
+	ctx.OpenFile = func(name string) (io.ReadCloser, error) { return fsys.Open(name) }
+	ok, err := ctx.MatchFile(path.Dir(p), path.Base(p))
+	if err != nil {
+		return false, err
+	}
+	// A //go:build line reads as out too; the caller counts those itself, and either way the file
+	// is one the default build may not see.
+	return !ok, nil
 }
 
 // hasBuildConstraint is whether a comment above the package clause is a //go:build or // +build
@@ -77,28 +104,36 @@ func hasBuildConstraint(f *ast.File) bool {
 func importsModule(f *ast.File, module string) bool {
 	return slices.ContainsFunc(f.Imports, func(s *ast.ImportSpec) bool {
 		p, err := strconv.Unquote(s.Path.Value)
-		return err == nil && strings.HasPrefix(p, module+"/")
+		return err == nil && (p == module || strings.HasPrefix(p, module+"/"))
 	})
 }
 
 func TestATaggedFileImportingTheModuleIsFound(t *testing.T) {
 	const module = "m/src-go"
 	fsys := fstest.MapFS{
-		"internal/a/a.go":          {Data: []byte("package a\n\nimport \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
-		"internal/a/a_linux.go":    {Data: []byte("//go:build linux\n\npackage a\n\nimport \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
-		"internal/a/a_old.go":      {Data: []byte("// +build linux\n\npackage a\n\nimport b \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
-		"internal/a/a_std.go":      {Data: []byte("//go:build linux\n\npackage a\n\nimport \"os\"\n\nvar _ = os.Args\n")},
-		"internal/a/a_other.go":    {Data: []byte("//go:build linux\n\npackage a\n\nimport \"example.com/other/b\"\n\nvar _ = b.X\n")},
-		"internal/a/a_doc.go":      {Data: []byte("// Package a says //go:build in prose.\npackage a\n\nimport \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
-		"vendor/v/v.go":            {Data: []byte("//go:build linux\n\npackage v\n\nimport \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
-		"internal/a/testdata/t.go": {Data: []byte("//go:build linux\n\npackage t\n\nimport \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
-		"qa/q/q.go":                {Data: []byte("//go:build linux\n\npackage q\n\nimport \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
+		"internal/a/a.go":             {Data: []byte("package a\n\nimport \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
+		"internal/a/a_linux.go":       {Data: []byte("//go:build linux\n\npackage a\n\nimport \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
+		"internal/a/a_old.go":         {Data: []byte("// +build linux\n\npackage a\n\nimport b \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
+		"internal/a/a_std.go":         {Data: []byte("//go:build linux\n\npackage a\n\nimport \"os\"\n\nvar _ = os.Args\n")},
+		"internal/a/a_other.go":       {Data: []byte("//go:build linux\n\npackage a\n\nimport \"example.com/other/b\"\n\nvar _ = b.X\n")},
+		"internal/a/a_windows.go":     {Data: []byte("package a\n\nimport \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
+		"internal/a/b_arm64_test.go":  {Data: []byte("package a\n\nimport \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
+		"internal/a/c_linux_amd64.go": {Data: []byte("package a\n\nimport \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
+		"internal/a/linux.go":         {Data: []byte("package a\n\nimport \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
+		"internal/a/a_root.go":        {Data: []byte("//go:build linux\n\npackage a\n\nimport \"m/src-go\"\n\nvar _ = root.X\n")},
+		"internal/a/a_doc.go":         {Data: []byte("// Package a says //go:build in prose.\npackage a\n\nimport \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
+		"vendor/v/v.go":               {Data: []byte("//go:build linux\n\npackage v\n\nimport \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
+		"internal/a/testdata/t.go":    {Data: []byte("//go:build linux\n\npackage t\n\nimport \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
+		"qa/q/q.go":                   {Data: []byte("//go:build linux\n\npackage q\n\nimport \"m/src-go/internal/b\"\n\nvar _ = b.X\n")},
 	}
 	got, err := taggedModuleImports(fsys, module)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"internal/a/a_linux.go", "internal/a/a_old.go"}
+	want := []string{
+		"internal/a/a_linux.go", "internal/a/a_old.go", "internal/a/a_root.go", "internal/a/a_windows.go",
+		"internal/a/b_arm64_test.go", "internal/a/c_linux_amd64.go",
+	}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tagged files importing the module = %v, want %v", got, want)
 	}
