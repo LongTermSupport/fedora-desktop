@@ -95,7 +95,8 @@ Still open, for the first phase:
 
 - [ ] ⬜ **Task 1.1**: the optional play for btrfs hosts, guarded on the root filesystem's type
   (read from `ansible_mounts`); on a host whose root is not btrfs, a debug task says "skipped:
-  root is not btrfs". Wire it into the optional-play list as the other optional plays are.
+  root is not btrfs". It is a file in `playbooks/imports/optional/common/` like the other
+  optional plays (not imported by `playbook-main.yml`), with its `scope` and `audience` headers.
 - [ ] ⬜ **Task 1.2**: red first. A task asserting the plan's configuration: `btrfsmaintenance`
   present, the sysconfig values below set, both timers enabled. Seen failing on a host without
   them.
