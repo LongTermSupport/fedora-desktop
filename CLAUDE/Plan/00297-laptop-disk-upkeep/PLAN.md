@@ -34,8 +34,11 @@ container runs Ansible.
   `--vfs-cache-max-age 336h` and a new templated `--vfs-cache-min-free-space 50G` by default,
   with `--vfs-write-back 5s` kept. A mount's own host variables still override each value.
 - **L4, logs.** journald stays capped at the existing `SystemMaxUse` default (500M) and gets
-  `Storage=persistent`. rsyslog is disabled and stopped (not masked), enforced on every run.
-  Rotated `/var/log/messages-*` files age out through logrotate.
+  `Storage=persistent`. rsyslog is disabled and stopped (not masked), enforced on every run
+  unless `host_vars` sets `rsyslog_disabled: false`. Rotated `/var/log/messages-*` files age
+  out through logrotate over its rotate period: the package's stanza has no `notifempty`, so
+  logrotate's `ifempty` default keeps rotating the empty file (Fedora's defaults are weekly,
+  rotate 4; stated as the default, not as read on every host). The play deletes nothing.
 - A stated test and recovery path for each item, and `changed=0` on a second run.
 
 ## Non-Goals
@@ -160,17 +163,18 @@ Still open, for the first phase:
 
 ### Phase 3: L4, logs
 
-- [ ] ⬜ **Task 3.1**: add `Storage=persistent` to the existing journald drop-in
+- [x] ✅ **Task 3.1**: add `Storage=persistent` to the existing journald drop-in
   (`50-fedora-desktop-size.conf`); the cap and the handler stay as they are. Fedora's default
   `Storage=auto` is persistent where `/var/log/journal` exists (Task 4.2's triage reads whether
   it does on the laptop); the line states the intent and makes the directory, and the plan does
   not claim journald is volatile today. Red first: a test of the drop-in's content.
-- [ ] ⬜ **Task 3.2**: disable and stop rsyslog (`enabled: false`, `state: stopped`, never
+- [x] ✅ **Task 3.2**: disable and stop rsyslog (`enabled: false`, `state: stopped`, never
   masked), on every run, only where the unit exists; read the unit's presence from service facts,
   not from a swallowed error. Anything that reads `/var/log/messages` stops being fed (the
   journal has the same lines); the play's comment says so.
-- [ ] ⬜ **Task 3.3**: note in the play that rotated `/var/log/messages-*` files are left to
-  logrotate and are not removed.
+- [x] ✅ **Task 3.3**: note in the play that rotated `/var/log/messages-*` files are left to
+  logrotate and are not removed by the play; they age out over logrotate's rotate period (the
+  rsyslog stanza has no `notifempty`, so the empty file keeps rotating).
 
 ### Phase 4: tests, recovery and review
 

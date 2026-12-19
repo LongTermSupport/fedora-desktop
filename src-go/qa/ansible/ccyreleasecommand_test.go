@@ -48,7 +48,14 @@ func TestTheCcyReleaseDownloadAndInstallAreSkippedInCheckMode(t *testing.T) {
 
 func ccyReleaseCommandTaskNodes(t *testing.T) []*yaml.Node {
 	t.Helper()
-	data, err := os.ReadFile(ccyReleaseCommandTasks)
+	return playbookTaskNodes(t, ccyReleaseCommandTasks)
+}
+
+// playbookTaskNodes is the tasks that run unasked in a playbook or task file of the repository,
+// every play's tasks and the tasks inside a block among them.
+func playbookTaskNodes(t *testing.T, path string) []*yaml.Node {
+	t.Helper()
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
