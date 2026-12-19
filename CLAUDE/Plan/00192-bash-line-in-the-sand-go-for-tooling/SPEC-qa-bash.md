@@ -184,6 +184,16 @@ a script whatever its flags. The gate therefore enforces the ban itself, with a 
   the verdict the gate gives it. Stdout is the S19 lines; exit 0 none, 1 a finding, 2 the run could
   not complete (an unreadable file, a malformed allowlist). The flag with no file is a usage error.
 
+### Mode (issue #690)
+
+- X1. A gated file under `scripts/` or `.github/` whose first line starts with `#!` is run by
+  path (a workflow step, another script), so git must record it `100755`. One recorded `100644`
+  fails: `✗ mode: <file>: ...` (the fix, `git update-index --chmod=+x <file>`, is in the line)
+  and its `results` entry's error says `mode 100644, not 100755`. A file with no shebang is a
+  sourced library and is not judged; neither is a path git does not track yet (no recorded mode),
+  nor one outside those two trees. The modes are asked once, `git ls-files -s -z -- scripts .github`; a failed answer is exit 2. The rule exists because a helper committed `100644`
+  passed every local gate and died in CI with `Permission denied` (exit 126).
+
 ## 3. Where the Go departs from the bash
 
 | #   | bash behaviour                                                              | Go                                                            | expectation |
