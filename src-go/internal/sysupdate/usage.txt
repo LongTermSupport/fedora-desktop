@@ -1,5 +1,6 @@
 Usage: update-only
        update-only --tidy   (root only; shutdown-with-update runs it)
+       update-only --boot-floor   (the dnf hook runs it before every kernel transaction)
 
 Updates firmware, dnf packages, Flatpaks, pipx tools and the Rust toolchain, in the order
 shutdown-with-update does, then stops. It never shuts the machine down or reboots it (firmware
@@ -16,3 +17,13 @@ when that could not be found out. A failed step is listed on stderr and the exit
 sets, and prints each local filesystem's free space, with a loud warning for any under 10% free.
 A part that fails is listed and journalled, the other part still runs, and the exit code is 1.
 It runs as root only and is never handed to sudo; shutdown-with-update runs it after its updates.
+It also reports /boot against its floor, with a loud warning below it.
+
+The /boot floor: no kernel goes in unless /boot has 1.5 x the largest installed kernel set free
+(one version's vmlinuz, initramfs, System.map and config in /boot; the rescue image is not one).
+A run refuses its dnf upgrade below the floor, or when /boot cannot be judged. No kernel is ever
+removed automatically.
+
+--boot-floor updates nothing and asks no sudo. With the floor free it prints the figures on stderr
+and exits 0. Below it, or when /boot cannot be judged, it prints one "stop=<reason>" line on
+stdout (the dnf actions plugin's way to abort a transaction), the reason on stderr, and exits 1.

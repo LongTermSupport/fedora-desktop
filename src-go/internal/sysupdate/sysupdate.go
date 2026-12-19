@@ -4,6 +4,8 @@
 // a tool that wants the machine down does that itself, after Run. Today only update-only calls
 // it; shutdown-with-update still carries its own copy of the steps, to be pointed here. Tidy
 // (update-only --tidy) is the clean-up shutdown-with-update runs after its updates (Plan 00289).
+// The dnf upgrade is refused while /boot is under its kernel floor (internal/bootfloor), and
+// update-only --boot-floor is the same check for the dnf actions hook to run.
 // Everything but the verdict goes to stderr, so stdout is the one verdict line.
 package sysupdate
 
@@ -17,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/bootfloor"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/diskspace"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
@@ -48,6 +51,8 @@ type Env struct {
 	// filesystem's free space.
 	ReadFile func(string) ([]byte, error)
 	Statfs   func(string) (Space, error)
+	// BootFiles lists /boot, whose kernel sets size the floor its free space is judged by.
+	BootFiles func(string) ([]bootfloor.File, error)
 }
 
 // OSEnv is the real machine: real programs, the process's streams and clock.
@@ -56,6 +61,7 @@ func OSEnv() Env {
 	return Env{
 		Runner: r, Sudo: sudo.New(r, term.New()), Stdout: os.Stdout, Stderr: os.Stderr,
 		LookPath: exec.LookPath, Sleep: sleep, Getenv: os.Getenv, ReadFile: readFile, Statfs: diskspace.Statfs,
+		BootFiles: bootfloor.ReadDir,
 	}
 }
 
@@ -96,7 +102,12 @@ func Run(ctx context.Context, env Env, opts Options) Result {
 	r.firmware(ctx, "firmware update", "update", "-y", "--no-reboot-check")
 
 	r.say.Print(env.Stderr, "Starting system package updates...\n")
-	if err := r.stream(ctx, execx.Cmd{Name: "dnf", Args: []string{"-y", "upgrade"}}); err != nil {
+	// The /boot floor first: dnf is refused below it, since the upgrade may carry a kernel.
+	err := requireBootFloor(env)
+	if err == nil {
+		err = r.stream(ctx, execx.Cmd{Name: "dnf", Args: []string{"-y", "upgrade"}})
+	}
+	if err != nil {
 		r.res.DNFFailed = true
 		r.failed("dnf upgrade", err)
 		if opts.Strict {
