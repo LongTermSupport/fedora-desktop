@@ -21,7 +21,7 @@ const (
 	KeyReceipt  = "teamchat.receipt"
 )
 
-var typedKeys = []string{KeyPing, KeyText, KeyNotice, KeyReport, KeyQuestion, KeyThread, KeyCarried, KeyReceipt, KeyRestart, KeyRestartReceipt, KeyTokens}
+var typedKeys = []string{KeyPing, KeyText, KeyNotice, KeyReport, KeyQuestion, KeyThread, KeyCarried, KeyReceipt, KeyRestart, KeyRestartReceipt, KeyKitAnnounce, KeyTokens}
 
 // The typed keys a room takes from its senders (A 7.1): an agent's in main, the admin's in main
 // (A 7.6 rule 06), and the side rooms'. The reports room, a human one, takes reports alone; the
@@ -30,7 +30,7 @@ var (
 	MainKeys      = []string{KeyPing, KeyText, KeyNotice, KeyTokens}
 	AdminMainKeys = []string{KeyNotice, KeyCarried}
 	ReportKeys    = []string{KeyReport}
-	MetaKeys      = []string{KeyReceipt, KeyRestart, KeyRestartReceipt}
+	MetaKeys      = []string{KeyReceipt, KeyRestart, KeyRestartReceipt, KeyKitAnnounce}
 	QuestionKeys  = []string{KeyQuestion, KeyThread}
 )
 
@@ -339,6 +339,7 @@ var objectDecoders = map[string]func(c *Content, obj Value) string{
 
 	KeyRestart:        decodeRestartObject,
 	KeyRestartReceipt: decodeRestartReceiptObject,
+	KeyKitAnnounce:    decodeKitAnnounceObject,
 	KeyTokens:         decodeTokensObject,
 }
 

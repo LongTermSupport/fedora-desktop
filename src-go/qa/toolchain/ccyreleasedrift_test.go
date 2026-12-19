@@ -150,6 +150,7 @@ func TestTheCCYReleaseDriftRule(t *testing.T) {
 		{"the pin names no container", ccyReleaseDriftWorld("ccy_teamchat_version: v0.1.25\n", "2.84.735", "2.84.735", "v0.1.25"), []string{ccyContainerKey + " is missing"}},
 		{"the pin names no teamchat", ccyReleaseDriftWorld("ccy_container_version: 2.84.735\n", "2.84.735", "2.84.735", "v0.1.25"), []string{ccyTeamchatKey + " is missing"}},
 		{"a malformed container line", ccyReleaseDriftWorld("ccy_container_version: 2.84\nccy_teamchat_version: v0.1.25\n", "2.84", "2.84", "v0.1.25"), []string{ccyContainerKey + " is missing or not x.y.z"}},
+		{"a malformed teamchat line", ccyReleaseDriftWorld("ccy_container_version: 2.84.735\nccy_teamchat_version: 0.1.25\n", "2.84.735", "2.84.735", "0.1.25"), []string{ccyTeamchatKey + " is missing or not vX.Y.Z"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			findings, err := ccyReleaseDriftFindings(tc.world)

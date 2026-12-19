@@ -4550,8 +4550,14 @@ two teamchat releases side by side. Found and defended under Defence Before Fix.
 **How to fix a finding.** A ccy pin bump sets both pin lines from the new tarball, then brings the
 tree's LABEL and `REQUIRED_CONTAINER_VERSION` to the new container version (with the
 [ccy version bump](ContainerRules.md#ccy-version-bump-requirement) those two lines need) and bumps
-`teamchat-release.pin` to the teamchat the image carries, verified as that pin's header says.
+`teamchat-release.pin` to the teamchat the image carries, verified as that pin's header says,
+with src-go's vendored teamchat module to the same tag (`go get`, `go mod tidy`, `go mod vendor`;
+`internal/installplay`'s `TestTheVendoredTeamchatIsThePinnedRelease` holds the two equal).
 Never edit a pin line to match the tree.
+
+**What it does not see.** Whether the two pin lines are the tarball's: QA never downloads the
+release, so a pin bump that leaves them stale passes here and is refused only when a host runs the
+play (`tasks/ccy-release-tree.yml`). The bump itself reads them from the tarball.
 
 ### ccy-image-go-behind
 

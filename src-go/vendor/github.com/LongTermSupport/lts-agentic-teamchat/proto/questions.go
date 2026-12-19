@@ -229,6 +229,43 @@ func (x *QuestionIndex) QuestionIn(id string, h Human) (n int64, known bool) {
 // changing nothing.
 func (x *QuestionIndex) AttachmentOf(h Human) int64 { return x.attachment(h) }
 
+// UnansweredPosts are the ids of the human posts no agent post has answered: each question's, in
+// question order, then those attached to no question, oldest first. A question names its oldest
+// MaxUnanswered; beyond counts the newer ones, which the index holds a count of and no id.
+func (x *QuestionIndex) UnansweredPosts() (ids []string, beyond int64) {
+	for _, n := range x.numbers() {
+		if q, held := x.Question(n); held && !q.Redacted() {
+			ids = append(ids, q.Unanswered...)
+			beyond += q.UnansweredMore
+		}
+	}
+	for _, u := range x.Unattached() {
+		ids = append(ids, u.ID)
+	}
+	return ids, beyond
+}
+
+// BeyondQuestion is a question that counts more unanswered human posts than it names: N its
+// number, Last the newest it names (so every later post attached to it is unanswered too), More
+// how many it only counts.
+type BeyondQuestion struct {
+	N    int64
+	Last string
+	More int64
+}
+
+// UnansweredBeyond lists the held questions that count more unanswered human posts than they name,
+// in question order: the ones whose newest posts the index holds no id for (issue 154).
+func (x *QuestionIndex) UnansweredBeyond() []BeyondQuestion {
+	var out []BeyondQuestion
+	for _, n := range x.numbers() {
+		if q, held := x.Question(n); held && !q.Redacted() && q.UnansweredMore > 0 && len(q.Unanswered) > 0 {
+			out = append(out, BeyondQuestion{N: n, Last: q.Unanswered[len(q.Unanswered)-1], More: q.UnansweredMore})
+		}
+	}
+	return out
+}
+
 // Unattached are the human posts attached to no question that no agent post replied to,
 // oldest first, at most the newest 64 (QX6); the coordinator's own placed replies are applied.
 func (x *QuestionIndex) Unattached() []UnattachedPost {

@@ -54,6 +54,20 @@ type Told struct {
 	Roles        map[paths.TeamID]string `json:"roles"`
 	Coordinators map[paths.TeamID]string `json:"coordinators"`
 	NotKnown     []paths.TeamID          `json:"not_known"`
+	// Standing is, for a team where the session was told it leads as a declared standby, whom it
+	// was told it stands in for and whether it was told the primary is returning (Plan 00002 Task
+	// 1.8a). It is omitted when empty, so a file written before it is read as it was.
+	Standing map[paths.TeamID]ToldStanding `json:"standing,omitempty"`
+	// Fenced is the teams where the session was told its sync has failed and a standby is
+	// declared, so it is to treat itself as not the coordinator (Plan 00002 Task 1.8c). Only true
+	// entries are kept; the key is omitted when empty.
+	Fenced map[paths.TeamID]bool `json:"fenced,omitempty"`
+}
+
+// ToldStanding is what a session was told of its standing in for a team's declared primary.
+type ToldStanding struct {
+	For       string `json:"for"`
+	Returning bool   `json:"returning"`
 }
 
 // MaxHookStdin bounds a hook's payload (B 2.8); the hook reads one byte past it to know a
@@ -152,6 +166,16 @@ func (s Session) check(c *rules) {
 		c.need(coordinator == "" || isHandle, "a told coordinator is not a handle or empty")
 	}
 	s.Told.checkNotKnown(c)
+	for team, standing := range s.Told.Standing {
+		_, isHandle := proto.ParseHandle(standing.For)
+		c.need(teamroles.IsCoordinator(s.Told.Roles[team]), "a told standing is not for a team told as a coordinator")
+		c.need(isHandle, "a told standing is not for a handle")
+	}
+	c.need(len(s.Told.Standing) <= maxTeams, "told.standing is over 64 teams")
+	for team, fenced := range s.Told.Fenced {
+		c.need(fenced && teamroles.IsCoordinator(s.Told.Roles[team]), "a told fence is not a true entry for a team told as a coordinator")
+	}
+	c.need(len(s.Told.Fenced) <= maxTeams, "told.fenced is over 64 teams")
 	c.need(s.Unusable.HookStdin >= 0 && s.Unusable.Render >= 0, "an unusable count is negative")
 	c.need(validLast(s.Unusable.HookStdin, s.Unusable.HookLast),
 		"unusable.hook_last is not null exactly when hook_stdin is 0, or not a hook event, reason and size")

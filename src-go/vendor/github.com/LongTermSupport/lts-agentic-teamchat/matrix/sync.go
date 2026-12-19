@@ -121,10 +121,41 @@ func (c *Client) LastActiveAgo(ctx context.Context, userID string) (time.Duratio
 	return ago, true, nil
 }
 
+// Activity is what a presence read says of an account's activity. The homeserver gives
+// currently_active and no last_active_ago while the account is active, and last_active_ago once
+// it is not (issue 157), so each of the three states is its own: Now is active now, AgoKnown with
+// Ago is how long ago it was last active, and neither is an answer that says nothing of it.
+type Activity struct {
+	Now      bool
+	AgoKnown bool
+	Ago      time.Duration
+}
+
+// Activity is an account's activity from the same GET as Presence. found=false is none recorded,
+// or not visible to this account; a time below zero, or a currently_active that is not a boolean,
+// is malformed.
+func (c *Client) Activity(ctx context.Context, userID string) (Activity, bool, error) {
+	p, found, err := c.presence(ctx, userID)
+	if err != nil || !found {
+		return Activity{}, false, err
+	}
+	var out Activity
+	out.Now = p.CurrentlyActive != nil && *p.CurrentlyActive
+	if p.LastActiveAgo != nil {
+		ago, err := duration.Times(int(*p.LastActiveAgo), time.Millisecond)
+		if err != nil {
+			return Activity{}, false, fmt.Errorf("%w: last_active_ago: %w", ErrUnreachable, err)
+		}
+		out.AgoKnown, out.Ago = true, ago
+	}
+	return out, true, nil
+}
+
 // presenceAnswer is GET /presence/{u}/status's answer, as far as it is read.
 type presenceAnswer struct {
-	Presence      string `json:"presence"`
-	LastActiveAgo *int64 `json:"last_active_ago"`
+	Presence        string `json:"presence"`
+	LastActiveAgo   *int64 `json:"last_active_ago"`
+	CurrentlyActive *bool  `json:"currently_active"`
 }
 
 // presence is M54's read: found=false for a 404 M_NOT_FOUND, malformed for a presence not of

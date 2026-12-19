@@ -338,10 +338,14 @@ func (x *QuestionIndex) attachedAfter(q *IndexedQuestion, id string, listed bool
 
 // linkBack is the link-back (A 10.3): a top-level reply to a human post attached to its
 // question, remembered as an agent post of it so that a reply to it attaches; it changes nothing
-// else. One that replies to a post not attached to its question is not counted.
+// else. One that replies to a post not attached to its question is not counted as an agent post
+// (a reply to it attaches nothing), but it answers a post listed as unattached, so it clears it
+// from that list (issue 159: the links teamchat writes name threads opened for any post).
 func (x *QuestionIndex) linkBack(v Verdict, q *IndexedQuestion) foldResult {
 	if e, ok := x.posts.get(v.Content.Relation.InReplyTo); !ok || e.Q != q.N {
-		return notCounted
+		// The index is role-blind by design: an agent's post folds whatever its role, as a plain
+		// reply to an unattached post does, so a link clears it the same way.
+		return x.unlist(v.Content.Relation.InReplyTo)
 	}
 	x.agents.add(AgentPost{ID: v.Event.ID, Q: q.N})
 	return counted

@@ -104,6 +104,10 @@ type ReceiptLine struct {
 	// Restart is a row for a restart request (Plan 00013): To is the seat, State the host's
 	// outcome (RestartOutcomes) and Reason the refusal's, "" for the others.
 	Restart bool
+	// Demoted marks a `role` bounce to a seat that is now a worker: its coordinator-only message
+	// reached receivers that already knew it was demoted, so its row says it no longer coordinates
+	// (Plan 00002 Task 1.8b).
+	Demoted bool
 }
 
 // line is the row's `receipt:` line, or false when a slot fails its grammar.
@@ -124,7 +128,8 @@ func (r ReceiptLine) line() (string, bool) {
 	reasons := reasonsFor(r.State)
 	if !ValidEventID(r.ID) || !handle || !slices.Contains(ReceiptStates, r.State) ||
 		(reasons == nil) != (r.Reason == "") || reasons != nil && !slices.Contains(reasons, r.Reason) ||
-		r.Cause != "" && !CauseFits(r.Reason, r.Cause) {
+		r.Cause != "" && !CauseFits(r.Reason, r.Cause) ||
+		r.Demoted && (r.State != ReceiptBounced || r.Reason != ReasonRole) {
 		return "", false
 	}
 	line := "receipt: '" + r.ID + "' to " + r.To + ": " + r.State
@@ -132,6 +137,9 @@ func (r ReceiptLine) line() (string, bool) {
 		line += " (" + r.Reason
 		if r.Cause != "" {
 			line += ", " + ForgeCauseText(r.Cause)
+		}
+		if r.Demoted {
+			line += ", you are no longer the coordinator"
 		}
 		line += ")"
 	}
