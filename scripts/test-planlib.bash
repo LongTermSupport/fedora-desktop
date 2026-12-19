@@ -664,7 +664,7 @@ else
     assert_contains "the log keeps the coloured line's text" "COLOURED-LINE" "${LOGBODY}"
     assert_not_contains "the log strips ANSI escapes (logs stay monochrome)" \
         $'\033[' "${LOGBODY}"
-    if [[ -n "$(find "${TMPROOT}/f/repo/CLAUDE/Plan/00007-init/logtest-runs" -name '*.fifo')" ]]; then
+    if [[ -n "$(find "$(dirname "${LOGFILE}")" -name '*.fifo*')" ]]; then
         fail "start_log leaves no stray fifo in the run dir" "no .fifo" "a .fifo remains"
     else
         pass "start_log leaves no stray fifo in the run dir"
@@ -705,6 +705,121 @@ else
     assert_not_contains "an interrupted run stops where it was interrupted" \
         "AFTER-SIGNAL-SHOULD-NOT-APPEAR" "${INTBODY}"
 fi
+
+# Console output captured to a FILE must match the run log (issue #704). The console branch
+# once reopened the operator's stdout through its /dev/fd path: for a regular file that is a
+# second open with its own offset and O_TRUNC, so the line printed before the log opened was
+# wiped and the closing banner, written through the original descriptor, overwrote the start
+# of the run's output. A pipe or a terminal has no offset, which is why only a file showed it.
+FILETEST="${TMPROOT}/f/repo/CLAUDE/Plan/00007-init/filetest.bash"
+cat >"${FILETEST}" <<FILETEST_EOF
+#!/usr/bin/env bash
+set -euo pipefail
+source '${LIB}'
+plan_init "\${BASH_SOURCE[0]}"
+plan_mode deploy
+PLAN_CONTAINER_MARKERS=("${TMPROOT}/no-such-container-marker")
+plan_require_host "the fixture reads nothing"
+plan_start_log auto
+for build in one two three; do
+    printf '    kept build %s\n' "\${build}"
+done
+printf 'a diagnostic on stderr\n' >&2
+plan_finish
+FILETEST_EOF
+chmod +x "${FILETEST}"
+
+FILECAP="${TMPROOT}/filetest-console.txt"
+bash "${FILETEST}" >"${FILECAP}" 2>&1
+FILERC=$?
+assert_eq "a logged script whose console is a file exits 0" "0" "${FILERC}"
+FILECONSOLE="$(cat "${FILECAP}")"
+FILELOG="$(find "${TMPROOT}/f/repo/untracked/plan-runs/00007-init/filetest" -name 'filetest.log' -type f)"
+if [[ -z "${FILELOG}" ]]; then
+    fail "the file-console run leaves a log" "filetest.log" "none found"
+else
+    FILELOGBODY="$(cat "${FILELOG}")"
+    assert_contains "the console file holds the line printed before the log opened" \
+        "==> host check: no container marker found" "${FILECONSOLE}"
+    assert_contains "the console file holds the whole run log, in order and uncut" \
+        "${FILELOGBODY}" "${FILECONSOLE}"
+    assert_contains "the console file ends with the closing banner" \
+        "is dormant), so this log is unscrubbed" "${FILECONSOLE}"
+fi
+
+# The log writer waits on its stripper, a process substitution, which needs bash 5.1 or later.
+# The library holds no guard (it is at its bash-limits record), so the suite holds the
+# assumption: a runner with an older bash fails here, by name, rather than cutting logs short.
+BASHNEW=1
+if ((BASH_VERSINFO[0] < 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] < 1))); then BASHNEW=0; fi
+assert_eq "this bash (${BASH_VERSION}) is 5.1 or later, as the log writer needs" "1" "${BASHNEW}"
+
+# The log writer's opens must not race the unlink of the fifos (issue #704). The fifos were
+# once removed by the parent as soon as its own write-open returned, while tee (and awk) still
+# had to open the second fifo BY NAME: when that open lost the race it failed with ENOENT, tee
+# exited, and the run lost both its log and its console. STRESSTEST runs one logged script;
+# a run is complete only when its log holds every line through the last.
+STRESSTEST="${TMPROOT}/f/repo/CLAUDE/Plan/00007-init/stresstest.bash"
+cat >"${STRESSTEST}" <<STRESSTEST_EOF
+#!/usr/bin/env bash
+set -euo pipefail
+source '${LIB}'
+plan_init "\${BASH_SOURCE[0]}"
+plan_mode gather
+plan_start_log "\$1"
+i=0
+while [ "\${i}" -lt 50 ]; do
+    printf 'stress line %s\n' "\${i}"
+    i=\$((i + 1))
+done
+printf 'STRESS-LAST-LINE\n'
+STRESSTEST_EOF
+chmod +x "${STRESSTEST}"
+
+# stress_run <dir> [PATH] — one logged run into <dir>; prints why it was incomplete, if it was.
+stress_run() {
+    local dir="$1" path="${2:-${PATH}}" rc=0 body=""
+    mkdir -p "${dir}"
+    PATH="${path}" timeout 20 bash "${STRESSTEST}" "${dir}/stress.log" >"${dir}/console.txt" 2>&1
+    rc=$?
+    if [[ "${rc}" -ne 0 ]]; then
+        printf '%s: exit %s\n' "${dir}" "${rc}"
+        return 0
+    fi
+    if [[ -f "${dir}/stress.log" ]]; then
+        body="$(cat "${dir}/stress.log")"
+    fi
+    if [[ "${body}" != *$'stress line 49\nSTRESS-LAST-LINE'* ]]; then
+        printf '%s: log incomplete\n' "${dir}"
+    fi
+}
+
+# Deterministic: tee and awk that start late, so their own opens come long after the parent's
+# write-open has returned. Any open of a fifo by name in the writer then meets a removed path.
+SLOWBIN="${TMPROOT}/slowbin"
+mkdir -p "${SLOWBIN}"
+for slow in tee awk; do
+    printf '#!/usr/bin/env bash\nsleep 0.3\nexec %q "$@"\n' "$(command -v "${slow}")" >"${SLOWBIN}/${slow}"
+    chmod +x "${SLOWBIN}/${slow}"
+done
+SLOWBAD="$(stress_run "${TMPROOT}/stress/slow" "${SLOWBIN}:${PATH}")"
+assert_eq "a log writer that opens late still writes the whole log (fifos not unlinked under it)" \
+    "" "${SLOWBAD}"
+
+# Under load: 200 starts, four at a time, every one complete.
+STRESSBAD=""
+for batch in $(seq 0 49); do
+    STRESSPIDS=()
+    for slot in 0 1 2 3; do
+        stress_run "${TMPROOT}/stress/run-$((batch * 4 + slot))" >"${TMPROOT}/stress/result-$((batch * 4 + slot))" &
+        STRESSPIDS+=("$!")
+    done
+    for pid in "${STRESSPIDS[@]}"; do
+        wait "${pid}"
+    done
+done
+STRESSBAD="$(cat "${TMPROOT}"/stress/result-*)"
+assert_eq "200 log starts, four at a time, each write the whole log" "" "${STRESSBAD}"
 
 # ── plan_on_cleanup ──────────────────────────────────────────────────────────────────────
 #
@@ -1106,7 +1221,8 @@ assert_contains "deploy_leg carries the BASH_SUBSHELL guard" "BASH_SUBSHELL" "${
 # `if ! "${fn}"` are how the leg runners came to ignore a failing middle step, because bash
 # ignores `set -e` in everything a condition runs. The one exception is plan_gather_leg, whose
 # documented contract is exactly that (its legs hand values on, so it cannot use a subshell).
-RUNNER_RE="(if|elif|while|until|!)[[:space:]]+\"[\$](@|\\{[A-Za-z_]+\\})\""
+# Braces as bracket expressions: awk -v processes escapes, so `\{` drew a warning per run.
+RUNNER_RE="(if|elif|while|until|!)[[:space:]]+\"[\$](@|[{][A-Za-z_]+[}])\""
 assert_eq "only plan_gather_leg runs a handed command as a condition (set -e is ignored in it)" \
     "plan_gather_leg " "$(funcs_containing "${RUNNER_RE}")"
 assert_contains "plan_gather_leg documents that set -e is ignored in its legs" \

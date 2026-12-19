@@ -495,6 +495,30 @@ made for the test, and a flatpak stub that plays the repository by its object an
     New should-fix points outside the lock and drop-in core: land, and file them as a follow-up
     issue. In that core: stop and take them to the coordinator.
 
+- [x] ✅ **Task 3.22**: Issue #704: `rollback.bash`'s output captured to a file came back with
+  its first line cut and its build list gone, while its run log was whole. The cause was the
+  plan library's run log, not this plan: `plan_start_log` sent the console branch through tee
+  onto `/dev/fd/3`, a new open of the operator's file (O_TRUNC, an offset of its own), so the
+  host-check line printed before the log opened was wiped, and the closing banner, written
+  through the original descriptor at its own offset, overwrote the run's output. The console
+  is now tee's own stdout and the log branch reads a second fifo (planlib 1.5.1). Class "a
+  shell command reopens its console by path": semgrep rule `console-reopened-by-path`
+  (`.semgrep/bash-conventions.yml`, fixture beside it; CLAUDE/QA.md), red on that line and
+  nowhere else. `scripts/test-planlib.bash` captures a logged run to a file and compares it with
+  the run log: red, then green.
+
+- [x] ✅ **Task 3.23**: Issue #703: `deploy.bash --check` said "all legs OK" for a ref the real
+  run refused, because it described the upstream gate without running it. `--check` now runs,
+  as the same deploy legs and so with the real run's refusal, every gate short of the build and
+  the install (`llb_check_legs`): the tool check, the fetch into the source mirror, the upstream
+  and #111 gate, the manifest written and checked, the crate list, the run lock, the
+  installed-already and cached-build checks, the waiting-build gate, and the host_vars reads with
+  the memory and disk checks (their ad-hoc copy writes into the work dir even under `--check`).
+  The flathub remote, the builder and a stale build drop-in are read, never changed. A gate it
+  cannot run (the manifest check while the builder is not installed) is printed `[NOT RUN]` and
+  the run fails naming it. The unused `llb_report_source` is gone. Tests first
+  (`test_build_cycle.py`, six `check` cases: red, then green).
+
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the
   kept builds; `rollback.bash` then lists them on the host.
 

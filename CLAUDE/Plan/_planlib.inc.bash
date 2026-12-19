@@ -145,7 +145,7 @@ if [[ -n "${PLANLIB_SOURCED:-}" ]]; then
     return 0
 fi
 
-PLANLIB_VERSION="1.5.0"
+PLANLIB_VERSION="1.5.1"
 PLANLIB_SOURCED=1
 export PLANLIB_VERSION
 
@@ -513,7 +513,7 @@ _plan_on_signal() {
 #
 # After this call the terminal is "dirty": every prompt must go through plan_confirm.
 plan_start_log() {
-    local where="${1:-auto}" base="" fifo="" stamp=""
+    local where="${1:-auto}" base="" fifo="" stamp="" fifoRw="" fifoOut=""
     if [[ -z "${PLAN_SCRIPT_DIR}" ]]; then
         _plan_err "plan_start_log called before plan_init" || return 1
     fi
@@ -559,20 +559,32 @@ plan_start_log() {
         _plan_err "could not create the run-log fifo ${fifo}" || return 1
     fi
 
-    # Split the stream: fd 3 carries raw bytes (with colour) to the real console, while the
-    # file branch goes through an ANSI stripper that fflush()es so the log updates live.
-    # Wrapping the pipeline in `{ …; } 3>&1 &` yields a SINGLE waitable PID whose completion
-    # means the stripper flushed the WHOLE log — which is what makes the drain deterministic.
-    # The reader starts BEFORE the write-open below, so the open rendezvous rather than
-    # blocking forever.
-    { tee /dev/fd/3 <"${fifo}" \
-        | awk '{ gsub(/\033\[[0-9;]*[A-Za-z]/, ""); print; fflush() }' \
-            >"${PLAN_RUN_LOG}"; } 3>&1 &
-    PLAN_TEE_PID=$!
-    exec >"${fifo}" 2>&1
-    # The fd survives the unlink and the reader holds the other end; removing the path just
-    # keeps a stray fifo out of the plan folder.
+    # Split the stream: tee's own stdout, the inherited console descriptor, carries raw bytes
+    # (with colour) to the real console, while the file branch goes through a pipe to an ANSI
+    # stripper that fflush()es so the log updates live. Never `tee /dev/fd/N` for the
+    # console: when the console is a regular file that path is a second open, with O_TRUNC
+    # and its own offset, so it wipes what was printed before the log opened and the closing
+    # banner overwrites the run's output (issue #704). The `{ …; } &` group is a SINGLE
+    # waitable PID that ends only once the stripper flushed the WHOLE log (it waits on the
+    # process substitution, which bash 5.1+ allows), so the drain is deterministic. No guard
+    # refuses an older bash: this file is at its bash-limits ratchet record, and every host
+    # and CI runner has 5.2 or later; an older bash cannot wait on the stripper, so the log's
+    # tail is not guaranteed there.
+    #
+    # NO CHILD OPENS THE FIFO BY NAME (issue #704). A writer that did raced the unlink below:
+    # tee's O_CREAT open came after it and made a regular file in the fifo's place, while the
+    # stripper waited on the removed fifo forever. This shell opens it read-write (which
+    # never blocks) and then write-only; the group reopens the read-write descriptor
+    # read-only through /dev/fd, which reopens the open fifo, not its path, and closes the
+    # write ends it inherited: a write end held by the reader's side would hide EOF forever.
+    # If this exec cannot open a descriptor (the descriptor limit), a non-interactive bash
+    # ends the script at once with only its own redirection error; nothing has been run yet.
+    exec {fifoRw}<>"${fifo}" {fifoOut}>"/dev/fd/${fifoRw}"
     rm -f "${fifo}"
+    { tee >(awk '{ gsub(/\033\[[0-9;]*[A-Za-z]/, ""); print; fflush() }' >"${PLAN_RUN_LOG}")
+        wait "$!"; } <"/dev/fd/${fifoRw}" {fifoRw}<&- {fifoOut}>&- &
+    PLAN_TEE_PID=$!
+    exec >&"${fifoOut}" 2>&1 {fifoOut}>&- {fifoRw}<&-
     PLAN_LOG_STARTED=1
 
     # Arm for EXIT *and* the fatal signals. EXIT alone would miss a Ctrl-C, and the lines
@@ -584,7 +596,6 @@ plan_start_log() {
 
     printf '==> run log: %s\n' "${PLAN_RUN_LOG}"
     printf '==> (sudo, if needed, was primed before this log opened)\n'
-    return 0
 }
 
 # ── prompts ──────────────────────────────────────────────────────────────────────────────

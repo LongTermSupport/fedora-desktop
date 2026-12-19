@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 #
 # _lightning-local-build.inc.bash — the leg logic of deploy.bash and remove.bash (Plan 00276).
-# Sourced after _planlib.inc.bash and plan_init; sets no shell options and never exits.
+# Sourced after _planlib.inc.bash and plan_init; sets no shell options and never exits, except
+# llb_check_finish, which ends a --check run in place of plan_finish.
 #
 # The source is a ref of lightning-lts (by default the tip of its branch lts: upstream main
 # plus our commits), which must contain the latest upstream main. The build is Flathub's: that
@@ -281,23 +282,6 @@ llb_report_builder() {
     fi
 }
 
-# Read-only, for --check: where lightning-lts's ref and upstream main are. --check does not
-# fetch, so it cannot test whether the ref contains upstream main; a real run does.
-llb_report_source() {
-    local tip upstream
-    llb_resolve_lts_url || return 1
-    if ! tip="$(git ls-remote "${llbLtsUrl}" "${llbRef}")"; then
-        llb_fail "[FAIL] could not read ${llbLtsUrl}; $(llb_lts_access_hint)"
-        return 1
-    fi
-    if ! upstream="$(git ls-remote "${llbUpstreamUrl}" refs/heads/main)"; then
-        llb_fail "[FAIL] could not read upstream main from ${llbUpstreamUrl}"
-        return 1
-    fi
-    llb_say "    ${llbLtsSlug} ${llbRef}: ${tip:-not a branch or tag name there (a commit id is checked by a real run)}" \
-        "    upstream main: ${upstream%%[[:space:]]*}; a real run builds ${llbRef} only if it contains it"
-}
-
 llb_report_installed() {
     local ref
     ref="${llbAppId}/$(uname -m)/${llbBranch}"
@@ -564,6 +548,97 @@ llb_build_legs() {
     plan_deploy_leg "that much disk is free" llb_check_free_disk
     plan_deploy_leg "build ${llbSha:0:12} (long the first time)" llb_build
     llb_unlock_run
+}
+
+# deploy.bash --check (issue #703): every gate a real run runs that neither compiles nor changes
+# the user installation, the Flatpak scopes of Lightning or a running Lightning. They run as the
+# same deploy legs, so a ref the real run refuses is refused here with the same words. It takes
+# the run lock before anything else, so a held lock stops it before it writes anything. It fetches
+# the lightning-lts mirror (a cache outside the checkout) and writes the manifest and the
+# host_vars reads into the work dir, as a real run does; the flathub remote, the builder and a
+# stale build drop-in are read, never changed. A gate it cannot run is named [NOT RUN], and
+# llb_check_finish then fails the run instead of claiming all legs OK.
+llbCheckNotRun=""
+
+llb_not_run() {
+    llb_fail "[NOT RUN] $1: $2"
+    llbCheckNotRun="${llbCheckNotRun}${llbCheckNotRun:+, }$1"
+}
+
+llb_check_legs() {
+    local apps
+    # The run lock comes first, unlike a real run: a --check during a real build would otherwise
+    # move the mirror and rewrite the manifest under the run that holds it. It is held through
+    # the build gates; a failed leg ends the process, which frees it.
+    plan_deploy_leg "no other run is in the build legs (${llbRunLock})" llb_lock_run
+    plan_deploy_leg "tools present" llb_check_tools
+    plan_deploy_leg "[--check] the ${llbFlathubName} remote at user level (read, never added)" llb_report_flathub_user
+    plan_deploy_leg "[--check] ${llbBuilderId} (read, never installed)" llb_report_builder
+    plan_deploy_leg "[--check] what is installed" llb_report_installed
+    plan_deploy_leg "fetch ${llbLtsSlug} and upstream main" llb_fetch_source
+    plan_deploy_leg "${llbRef} contains upstream main and the #111 fix" llb_verify_commit
+    plan_deploy_leg "write the build manifest" llb_write_manifest
+    apps="$(flatpak list --user --app --columns=application)"
+    if llb_has_line "${apps}" "${llbBuilderId}"; then
+        plan_deploy_leg "flatpak-builder reads the manifest as intended" llb_check_manifest
+    else
+        llb_not_run "flatpak-builder reads the manifest as intended" \
+            "${llbBuilderId} is not installed (user), and only a real run installs it"
+    fi
+    plan_deploy_leg "the crate list matches Cargo.lock" llb_check_crates
+    llb_check_build_gates
+}
+
+# The gates of llb_build_legs, in its order, short of placing the drop-in and building. The run
+# lock they start with is already held: llb_check_legs took it first.
+llb_check_build_gates() {
+    plan_deploy_leg "[--check] no build memory limit left by an earlier run (read, never removed)" llb_report_stale_limit
+    plan_deploy_leg "is ${llbSha:0:12} already installed" llb_read_installed
+    if [[ "${llbInstalledIsBuilt}" == "1" ]]; then
+        llb_say "    ${llbSha:0:12} is installed already: a real run builds nothing"
+        llb_unlock_run
+        return 0
+    fi
+    if llb_build_finished; then
+        llb_say "    ${llbSha:0:12} is already built (${llbBuildDir}): a real run builds nothing"
+        llb_unlock_run
+        return 0
+    fi
+    plan_deploy_leg "[--check] the build cache" llb_report_waiting_build
+    plan_deploy_leg "no finished build waiting for its install is lost" llb_check_waiting_build
+    plan_deploy_leg "the build memory limit (${llbBuildMemoryVar})" llb_with_ansible_writing llb_read_build_memory_max
+    plan_deploy_leg "that much memory is free" llb_check_free_memory
+    plan_deploy_leg "the free disk the build needs (${llbBuildDiskVar})" llb_with_ansible_writing llb_read_build_disk_free
+    plan_deploy_leg "that much disk is free" llb_check_free_disk
+    llb_say "    [--check] the build itself is not run: it compiles"
+    llb_unlock_run
+}
+
+# The host_vars reads are an ad-hoc copy of the value into a file in the work dir. Under
+# --check, plan_ansible_adhoc passes --check, the copy only pretends, and no value arrives, so
+# the memory and disk gates could not run: here the copy writes. The local array shadows the
+# library one for this call and the calls it makes, and only for them. (-x tells shellcheck the
+# library reads it; bash passes no array to a child process, so it changes nothing else.)
+llb_with_ansible_writing() {
+    local -x PLAN_CHECK_ARGS=()
+    "$@"
+}
+
+llb_report_stale_limit() {
+    if [[ -e "${llbBuildDropIn}" ]]; then
+        llb_say "    an earlier run left the build memory limit ${llbBuildDropIn} in place; a real run removes it first"
+    fi
+}
+
+# llb_check_finish: the end of a --check run, which it ends as plan_finish does. With a gate not
+# run it fails, naming it, and never prints all legs OK.
+llb_check_finish() {
+    if [[ -n "${llbCheckNotRun}" ]]; then
+        llb_fail "" "==> NOT OK under --check: not run here: ${llbCheckNotRun}. A real run runs them; nothing was changed."
+        llb_say "==> run log: ${PLAN_RUN_LOG}"
+        exit 1
+    fi
+    plan_finish
 }
 
 # llb_lock_run: takes the work dir's run lock, without waiting. It is held only through the build
@@ -887,9 +962,9 @@ llb_check_waiting_build() {
     return 1
 }
 
-# Read-only, for --check: the build the cache holds and what a real run does with it. --check runs
-# no fetch, so llbSha (the commit a real run builds) is not known there: each case says what a run
-# of that build, and a run of another, would do.
+# Read-only, for --check: the build the cache holds and what a real run does with it. Each case
+# says what a run of that build, and a run of another, would do; llb_check_waiting_build, after
+# it, is the gate.
 llb_report_waiting_build() {
     llb_waiting_build || return 1
     case "${llbWaitingState}" in

@@ -14,6 +14,7 @@ Run from this folder: python3 -m unittest test_build_cycle
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -49,6 +50,8 @@ case "$*" in
         if [[ -e "${STUB_DEPLOY}/files/manifest.json" ]]; then
             printf 'org.lightning_matrix.Lightning/%s/lts-local\n' "$(uname -m)"
         fi ;;
+    "list --user --app --columns=application")
+        if [[ "${STUB_BUILDER_INSTALLED:-0}" == "1" ]]; then printf '%s\n' org.flatpak.Builder; fi ;;
     "remotes --user --columns=name") printf 'flathub\nlightning-local\n' ;;
     "info --user --show-location org.lightning_matrix.Lightning//lts-local") printf '%s\n' "${STUB_DEPLOY}" ;;
     "info --user --show-commit org.lightning_matrix.Lightning//lts-local") cat "${STUB_DEPLOY}/commit" ;;
@@ -122,6 +125,24 @@ case "${STUB_STEP}" in
         plan_deploy_leg "verify" llb_verify_commit
         llb_build_legs
         llb_install_legs ;;
+    check)
+        # deploy.bash --check. The tool check refuses root, which the container runs as. With
+        # STUB_CHECK_STUBS the gates this fake lightning-lts cannot feed (it holds no manifest,
+        # crate list or Cargo.lock) and those that read host_vars or this machine's memory and
+        # disk only name themselves, so the test sees which gates --check runs.
+        llb_check_tools() { llb_say "STUB llb_check_tools"; }
+        if [[ "${STUB_CHECK_STUBS:-0}" == "1" ]]; then
+            llb_write_manifest() { llb_say "STUB ${FUNCNAME[0]}"; }
+            llb_check_manifest() { llb_say "STUB ${FUNCNAME[0]}"; }
+            llb_check_crates() { llb_say "STUB ${FUNCNAME[0]}"; }
+            llb_read_build_memory_max() { llb_say "STUB ${FUNCNAME[0]}"; }
+            llb_check_free_memory() { llb_say "STUB ${FUNCNAME[0]}"; }
+            llb_read_build_disk_free() { llb_say "STUB ${FUNCNAME[0]}"; }
+            llb_check_free_disk() { llb_say "STUB ${FUNCNAME[0]}"; }
+        fi
+        llb_check_legs
+        llb_say "AFTER THE LEGS"
+        llb_check_finish ;;
     list) llb_list_kept ;;
     rollback) llb_rollback_legs "${STUB_CHOICE}" ;;
     url) llb_lts_url_from "${STUB_ORIGIN}" ;;
@@ -489,6 +510,195 @@ class BuildCycleTest(unittest.TestCase):
                 self.assertNotEqual(res.returncode, 0)
                 self.assertIn("docs/last-resync.txt", res.stdout + res.stderr)
                 self.assertNotIn("BUILT=", res.stdout)
+
+    # --check runs every gate the real run runs that neither compiles nor touches the
+    # installation (issue #703): it once described the upstream gate and passed a ref the real
+    # run then refused.
+
+    CHECK_GATES = (
+        "STUB llb_write_manifest",
+        "STUB llb_check_manifest",
+        "STUB llb_check_crates",
+        "STUB llb_read_build_memory_max",
+        "STUB llb_check_free_memory",
+        "STUB llb_read_build_disk_free",
+        "STUB llb_check_free_disk",
+    )
+
+    def assert_check_changed_nothing(self) -> None:
+        self.assertEqual(self.builder_runs(), [])
+        self.assertEqual(self.events_matching("flatpak install"), [])
+        self.assertEqual(self.events_matching("flatpak remote-add"), [])
+        self.assertEqual(self.remote_tags(), [])
+        self.assertFalse((self.work / "built-commit").exists())
+
+    def test_check_refuses_a_ref_lacking_upstream_main_as_the_real_run_does(self) -> None:
+        newer = self.advance_upstream()
+        git("checkout", "-q", "main", cwd=self.clone, env=self.git_env)
+        marker_sha = self.commit_with_marker("resync marker moves", self.marker(newer))
+        self.move_lts(marker_sha)
+        real = self.run_step("source")
+        self.assertNotEqual(real.returncode, 0)
+        refusal = f"does not contain the floor {newer}"
+        self.assertIn(refusal, real.stdout + real.stderr)
+        res = self.run_step("check", STUB_BUILDER_INSTALLED="1", STUB_CHECK_STUBS="1")
+        out = res.stdout + res.stderr
+        self.assertNotEqual(res.returncode, 0, out)
+        self.assertIn(refusal, out)
+        self.assertIn("contains upstream main and the #111 fix\" failed", out)
+        self.assertNotIn("all legs OK", out)
+        self.assertNotIn("AFTER THE LEGS", out)
+        self.assertNotIn("STUB llb_write_manifest", out)
+        self.assert_check_changed_nothing()
+
+    def test_check_refuses_a_ref_lacking_the_thread_fix(self) -> None:
+        res = self.run_step("check", STUB_FIX_SHA="0" * 40, STUB_BUILDER_INSTALLED="1", STUB_CHECK_STUBS="1")
+        out = res.stdout + res.stderr
+        self.assertNotEqual(res.returncode, 0, out)
+        self.assertIn("lacks the #111 fix", out)
+        self.assertNotIn("all legs OK", out)
+
+    def test_check_of_a_good_ref_runs_every_gate_short_of_the_build_and_passes(self) -> None:
+        res = self.run_step("check", STUB_BUILDER_INSTALLED="1", STUB_CHECK_STUBS="1")
+        out = res.stdout + res.stderr
+        self.assertEqual(res.returncode, 0, out)
+        self.assertIn(f"{self.lts_tip} contains upstream main and the #111 fix", out)
+        for gate in self.CHECK_GATES:
+            self.assertIn(gate, out)
+        self.assertIn("all legs OK", out)
+        self.assertNotIn("NOT RUN", out)
+        self.assert_check_changed_nothing()
+
+    def test_check_names_a_gate_it_cannot_run_and_does_not_claim_ok(self) -> None:
+        res = self.run_step("check", STUB_CHECK_STUBS="1")
+        out = res.stdout + res.stderr
+        self.assertNotEqual(res.returncode, 0, out)
+        self.assertIn("[NOT RUN] flatpak-builder reads the manifest as intended", out)
+        self.assertIn("org.flatpak.Builder is not installed", out)
+        self.assertNotIn("STUB llb_check_manifest", out)
+        self.assertIn("STUB llb_check_crates", out)
+        self.assertNotIn("all legs OK", out)
+        self.assert_check_changed_nothing()
+
+    def test_check_with_the_commit_installed_runs_no_build_gate(self) -> None:
+        self.installed(self.lts_tip)
+        res = self.run_step("check", STUB_BUILDER_INSTALLED="1", STUB_CHECK_STUBS="1")
+        out = res.stdout + res.stderr
+        self.assertEqual(res.returncode, 0, out)
+        self.assertIn("is installed already: a real run builds nothing", out)
+        self.assertNotIn("STUB llb_check_free_memory", out)
+        self.assertIn("all legs OK", out)
+
+    def test_check_stops_while_another_run_holds_the_lock(self) -> None:
+        lock = self.runtime / "lightning-local-build.lock"
+        lock.touch()
+        # The holder writes nothing and gets a group of its own, ended whole below: flock's
+        # child sleep would otherwise outlive flock, holding the test runner's output open.
+        holder = subprocess.Popen(
+            ["flock", str(lock), "sleep", "30"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        try:
+            deadline = time.monotonic() + 5
+            while (
+                subprocess.run(
+                    ["flock", "--nonblock", str(lock), "true"],
+                    check=False,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                ).returncode
+                == 0
+            ):
+                self.assertLess(time.monotonic(), deadline, "the holder never took the lock")
+                time.sleep(0.05)
+            res = self.run_step("check", STUB_BUILDER_INSTALLED="1", STUB_CHECK_STUBS="1")
+        finally:
+            os.killpg(holder.pid, signal.SIGTERM)
+            holder.wait(timeout=10)
+        out = res.stdout + res.stderr
+        self.assertNotEqual(res.returncode, 0, out)
+        self.assertIn("another run holds", out)
+        self.assertNotIn("all legs OK", out)
+        # The lock is taken before anything is written (issue #703): a --check during a real
+        # build must not move the mirror or rewrite the manifest under the run holding the lock.
+        self.assertFalse((self.cache / "lightning-lts.git/HEAD").exists(), out)
+        self.assertNotIn("STUB llb_write_manifest", out)
+        self.assertNotIn("STUB llb_read_build_memory_max", out)
+        self.assertNotIn("STUB llb_read_build_disk_free", out)
+        self.assertEqual(list(self.work.rglob("*")) if self.work.exists() else [], [], out)
+        self.assert_check_changed_nothing()
+
+    def run_deploy_check(self, stub_gates: bool) -> subprocess.CompletedProcess[str]:
+        """deploy.bash --check itself, not the harness: deploy.bash is copied into the fake
+        layout and its copy of the library file gains the overrides the harness sets (the
+        repositories on disk, no container refusal, the tool check that refuses root), so the
+        entry point's own --check path is what runs."""
+        plan = self.repo / "CLAUDE/Plan/00276-lightning-local-build"
+        shutil.copy(PLAN_DIR / "deploy.bash", plan)
+        overrides = (
+            "\n# test_build_cycle.py: run deploy.bash in the fake layout.\n"
+            "PLAN_CONTAINER_MARKERS=()\n"
+            f'llbLtsUrl="{self.lts}"\n'
+            f'llbUpstreamUrl="{self.upstream}"\n'
+            f'llbFixSha="{self.fix}"\n'
+            'llb_check_tools() { llb_say "STUB llb_check_tools"; }\n'
+        )
+        if stub_gates:
+            overrides += "".join(
+                f'{gate.removeprefix("STUB ")}() {{ llb_say "{gate}"; }}\n' for gate in self.CHECK_GATES
+            )
+        with (plan / "_lightning-local-build.inc.bash").open("a") as inc:
+            inc.write(overrides)
+        return subprocess.run(
+            ["bash", str(plan / "deploy.bash"), "--check"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            env={
+                **self.git_env,
+                "PATH": f"{self.bin}:{os.environ['PATH']}",
+                "XDG_DATA_HOME": str(self.home / ".local/share"),
+                "XDG_RUNTIME_DIR": str(self.runtime),
+                "STUB_EVENTS": str(self.events),
+                "STUB_DEPLOY": str(self.deploy),
+                "STUB_REPO": str(self.flatpak_repo),
+                "STUB_LTS_REMOTE": str(self.lts),
+                "STUB_BUILT": self.lts_tip,
+                "STUB_BUILDER_INSTALLED": "1",
+            },
+            check=False,
+            timeout=60,
+        )
+
+    def test_deploy_check_itself_refuses_a_ref_lacking_upstream_main(self) -> None:
+        # The entry point, not llb_check_legs alone: a deploy.bash whose --check went back to
+        # read-only probes would pass this ref, and every harness test would still pass.
+        newer = self.advance_upstream()
+        git("checkout", "-q", "main", cwd=self.clone, env=self.git_env)
+        self.move_lts(self.commit_with_marker("resync marker moves", self.marker(newer)))
+        res = self.run_deploy_check(stub_gates=True)
+        out = res.stdout + res.stderr
+        self.assertNotEqual(res.returncode, 0, out)
+        self.assertIn(f"does not contain the floor {newer}", out)
+        self.assertIn("contains upstream main and the #111 fix\" failed", out)
+        self.assertNotIn("all legs OK", out)
+        self.assertNotIn("STUB llb_write_manifest", out)
+        self.assertNotIn("the steps a real run takes", out)
+        self.assert_check_changed_nothing()
+
+    def test_deploy_check_itself_of_a_good_ref_runs_every_gate_and_passes(self) -> None:
+        res = self.run_deploy_check(stub_gates=True)
+        out = res.stdout + res.stderr
+        self.assertEqual(res.returncode, 0, out)
+        self.assertIn(f"{self.lts_tip} contains upstream main and the #111 fix", out)
+        for gate in self.CHECK_GATES:
+            self.assertIn(gate, out)
+        self.assertIn("the steps a real run takes", out)
+        self.assertIn("all legs OK", out)
+        self.assert_check_changed_nothing()
 
     def test_an_unreadable_lightning_lts_fails_naming_it(self) -> None:
         missing = str(self.tmp / "no-such-repo.git")

@@ -1197,3 +1197,36 @@ rules:
       category: correctness
       confidence: HIGH
       dbf-class: a plan script makes a throwaway git repository where a run can leave it inside the checkout
+
+  # Rule: a shell command never writes to its console by reopening it through a /dev path
+  # (issue #704).
+  #
+  # /dev/stdout, /dev/stderr and /dev/fd/N are links to the descriptor's file: opening one is a
+  # NEW open, and when the console is a regular file that open truncates it and gets an offset
+  # of its own. The plan library split its run log with tee onto /dev/fd/3, so a plan script's
+  # output captured to a file lost the line printed before the log opened, and writes through
+  # the original descriptor could overwrite the run's own output (Plan 00276's rollback.bash
+  # list, cut at its first line). A pipe or a terminal has no offset, so only a file shows it.
+  #
+  # WRONG: tee /dev/fd/3 <"${fifo}" | awk ... >"${log}"
+  # RIGHT: tee "${logFifo}" <"${fifo}"   (tee's own stdout is the inherited descriptor)
+  # WRONG: printf 'oops\n' >/dev/stderr
+  # RIGHT: printf 'oops\n' >&2
+  #
+  # A regex, not a parsed rule (issue #389). awk's quoted `> "/dev/stderr"` is not read: gawk
+  # writes those names to its descriptors without opening them.
+  # What it does not see: CLAUDE/QA.md, "console-reopened-by-path".
+  - id: console-reopened-by-path
+    pattern-regex: '(?m)^(?![ \t]*#)[^\n]*?(?:(?:^|[;&|({!]|\$\(|\b(?:then|do|else|exec)[ \t])[ \t]*tee(?:[ \t]+[^ \t\n|;&<>]+)*?[ \t]+["'']?/dev/(?:stdout|stderr|fd/[0-9]+)\b|(?<![<>&0-9"''])[0-9]?>>?[ \t]*/dev/(?:stdout|stderr|fd/[0-9]+)\b)'
+    message: >
+      console-reopened-by-path: this line writes to /dev/stdout, /dev/stderr or /dev/fd/N by
+      path. That is a new open of the descriptor's file: when the console is a regular file it
+      truncates it and keeps an offset of its own, so earlier output is lost and later writes
+      overwrite each other. Write through the descriptor (>&2, or tee's own stdout) instead.
+      See CLAUDE/QA.md "console-reopened-by-path".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a shell command reopens its console by path, so output captured to a file is cut and overwritten
