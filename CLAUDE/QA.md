@@ -3122,8 +3122,8 @@ correctly. The package manager's own metadata cache is refreshed by a query such
 `dnf info`, as Ansible's own dnf module does under `--check`; no other cache or state file is.
 The principle: a dry run writes nothing and must not fail or prompt for want of a secret.
 Reading a secret the run already holds (the vault variables `ansible-playbook` decrypts at
-its start, a token already on the host) is acceptable when nothing is written and nothing
-leaves the host; a task that needs a file the host may lack (`ansible-vault encrypt_string`
+its start, a token already on the host) is acceptable when nothing is written and no remote
+state is changed; a task that needs a file the host may lack (`ansible-vault encrypt_string`
 needs the vault password file) is skipped under `--check` and its readers guarded.
 
 ### changed-when-on-success
