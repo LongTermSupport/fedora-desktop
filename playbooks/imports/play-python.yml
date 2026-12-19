@@ -138,22 +138,57 @@
           - ShellCheck
         state: absent
 
-    # A link in the local bin directory that resolves to nothing (one that points at
-    # itself is the case of issue 701) is an entry point pipx will not replace: the tool
-    # installs and its command is still missing. Only such links are listed, and the file
-    # task removes the link, never what it points at. Runs before every pipx task below.
-    - name: List links in the local bin directory that resolve to nothing
+    # A link in the local bin directory that resolves to nothing and points back into that
+    # directory (a self-pointing link is the observed shape of issue 701; a loop or a chain
+    # of such links is the same case) is an entry point pipx will not replace: the tool
+    # installs and its command is still missing. A link that resolves to nothing for another
+    # reason (a path on an unmounted drive, a tool not reinstalled yet) is the user's and is
+    # kept. Only a link is removed, never what it points at. Both pairs run before every
+    # pipx task below. The second pair (a link into the pipx venvs directory that resolves
+    # to nothing, because its venv is gone) is a GUESS, not an observed case: the cause of
+    # issue 701 is unconfirmed. A link name holding a newline would split in stdout_lines;
+    # pipx never makes one.
+    - name: List links in the local bin directory that resolve to nothing and point back into it
       ansible.builtin.command:
-        cmd: find /home/{{ user_login }}/.local/bin -maxdepth 1 -xtype l
-      register: unresolved_bin_links
+        argv:
+          - find
+          - /home/{{ user_login }}/.local/bin
+          - -maxdepth
+          - "1"
+          - -xtype
+          - l
+          - -lname
+          - /home/{{ user_login }}/.local/bin/*
+      register: unresolved_self_links
       changed_when: false
       check_mode: false
 
-    - name: Remove links in the local bin directory that resolve to nothing
+    - name: Remove links in the local bin directory that point back into it and resolve to nothing
       ansible.builtin.file:
         path: "{{ item }}"
         state: absent
-      loop: "{{ unresolved_bin_links.stdout_lines }}"
+      loop: "{{ unresolved_self_links.stdout_lines }}"
+
+    - name: List links in the local bin directory that resolve to nothing in the pipx venvs directory
+      ansible.builtin.command:
+        argv:
+          - find
+          - /home/{{ user_login }}/.local/bin
+          - -maxdepth
+          - "1"
+          - -xtype
+          - l
+          - -lname
+          - /home/{{ user_login }}/.local/share/pipx/venvs/*
+      register: unresolved_venv_links
+      changed_when: false
+      check_mode: false
+
+    - name: Remove links in the local bin directory that resolve to nothing in the pipx venvs directory
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: "{{ unresolved_venv_links.stdout_lines }}"
 
     # Probed rather than reinstalled unconditionally: community.general.pipx
     # treats an already-present app as satisfied regardless of its version, so a

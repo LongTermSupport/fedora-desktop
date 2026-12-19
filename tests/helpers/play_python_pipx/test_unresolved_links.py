@@ -1,22 +1,26 @@
-"""play-python.yml clears links that resolve to nothing before pipx installs a tool (issue 701).
+"""play-python.yml clears dangling pipx entry-point links before pipx installs a tool (issue 701).
 
-A symlink in the user's local bin directory that points at itself (or at nothing) is an entry
-point pipx will not replace: the tool is installed and its command is still missing. The play
-lists such links with `find -xtype l` and removes exactly them with `file: state: absent`, which
-removes a link and never what it points at. This text-reading test pins that the two tasks exist
-and run before the first pipx task that installs, so every pipx tool in the play is covered.
+A symlink in the user's local bin directory that points back into that directory (a self-pointing
+link, a loop) or into the pipx venvs directory, and resolves to nothing, is an entry point pipx
+will not replace. The play lists such links with `find -xtype l -lname ...` and removes exactly
+them. A link that resolves to nothing for another reason (an unmounted drive) belongs to the user
+and is kept. These tests run the play's own find commands on a temporary home, so they fail for
+the right reason if a probe is wrong, and read the task order from the play text.
 """
 
 from __future__ import annotations
 
 import os
 import re
+import subprocess
+import tempfile
 import unittest
 
 PLAY = os.path.join(
     os.path.dirname(__file__), "..", "..", "..", "playbooks", "imports", "play-python.yml"
 )
 INSTALLING = re.compile(r"state:\s*(latest|install|present)\b")
+USER_HOME = "/home/{{ user_login }}"
 
 
 def tasks() -> list[str]:
@@ -26,11 +30,22 @@ def tasks() -> list[str]:
     return re.split(r"(?m)^    - name:", text)[1:]
 
 
-def index_of(blocks: list[str], needle: str) -> int:
-    for i, block in enumerate(blocks):
-        if needle in block:
+def probe_indexes(blocks: list[str]) -> list[int]:
+    return [i for i, block in enumerate(blocks) if "- -xtype" in block]
+
+
+def argv_of(block: str, home: str) -> list[str]:
+    """The probe's argv with the user's home replaced by a temporary one."""
+    lines = block.split("argv:", 1)[1].split("register:", 1)[0].splitlines()
+    items = [re.sub(r"^\s*-\s+", "", ln).strip().strip('"') for ln in lines if ln.strip()]
+    return [item.replace(USER_HOME, home) for item in items]
+
+
+def removal_index(blocks: list[str], after: int) -> int:
+    for i in range(after + 1, len(blocks)):
+        if "ansible.builtin.file:" in blocks[i] and "stdout_lines" in blocks[i]:
             return i
-    raise AssertionError(f"no task of play-python.yml contains {needle!r}")
+    raise AssertionError("no task removes the links the probe listed")
 
 
 def first_installing_pipx(blocks: list[str]) -> int:
@@ -40,34 +55,53 @@ def first_installing_pipx(blocks: list[str]) -> int:
     raise AssertionError("play-python.yml has no installing pipx task")
 
 
+def make_link(bin_dir: str, name: str, target: str) -> None:
+    os.symlink(target, os.path.join(bin_dir, name))
+
+
 class UnresolvedLinks(unittest.TestCase):
-    def test_a_probe_lists_links_that_resolve_to_nothing_in_the_users_bin(self) -> None:
+    def listed(self, home: str) -> set[str]:
+        """What the play's probes list under `home`, as names inside its local bin directory."""
         blocks = tasks()
-        probe = blocks[index_of(blocks, "-xtype l")]
-        self.assertIn("/.local/bin", probe)
-        self.assertIn("-maxdepth 1", probe)
-        self.assertIn("changed_when: false", probe)
-        self.assertIn("check_mode: false", probe)
+        found: set[str] = set()
+        for i in probe_indexes(blocks):
+            out = subprocess.run(
+                argv_of(blocks[i], home), check=True, capture_output=True, text=True
+            ).stdout
+            found.update(os.path.basename(line) for line in out.splitlines())
+        return found
 
-    def test_only_those_links_are_removed_and_nothing_they_point_at(self) -> None:
+    def test_the_probes_list_exactly_the_unresolved_links_into_bin_and_venvs(self) -> None:
+        with tempfile.TemporaryDirectory() as home:
+            bin_dir = os.path.join(home, ".local", "bin")
+            venvs = os.path.join(home, ".local", "share", "pipx", "venvs")
+            os.makedirs(bin_dir)
+            os.makedirs(os.path.join(venvs, "live", "bin"))
+            real = os.path.join(venvs, "live", "bin", "tool")
+            with open(real, "w", encoding="utf-8") as handle:
+                handle.write("#!/bin/sh\n")
+            make_link(bin_dir, "self", os.path.join(bin_dir, "self"))
+            make_link(bin_dir, "loop-a", os.path.join(bin_dir, "loop-b"))
+            make_link(bin_dir, "loop-b", os.path.join(bin_dir, "loop-a"))
+            make_link(bin_dir, "gone-venv", os.path.join(venvs, "gone", "bin", "gone-venv"))
+            make_link(bin_dir, "working", real)
+            make_link(bin_dir, "foreign", "/mnt/not-mounted/tool")
+            with open(os.path.join(bin_dir, "regular"), "w", encoding="utf-8") as handle:
+                handle.write("plain file\n")
+            self.assertEqual({"self", "loop-a", "loop-b", "gone-venv"}, self.listed(home))
+
+    def test_each_probe_has_a_removal_task_that_removes_the_link_only(self) -> None:
         blocks = tasks()
-        removal = blocks[self.removal_index(blocks)]
-        self.assertIn("ansible.builtin.file:", removal)
-        self.assertIn("state: absent", removal)
-        self.assertIn("stdout_lines", removal)
+        indexes = probe_indexes(blocks)
+        self.assertEqual(2, len(indexes))
+        for i in indexes:
+            removal = blocks[removal_index(blocks, i)]
+            self.assertIn("state: absent", removal)
 
-    def removal_index(self, blocks: list[str]) -> int:
-        probe = index_of(blocks, "-xtype l")
-        for i in range(probe + 1, len(blocks)):
-            if "ansible.builtin.file:" in blocks[i] and "stdout_lines" in blocks[i]:
-                return i
-        raise AssertionError("no task removes the links the probe listed")
-
-    def test_both_run_before_the_first_installing_pipx_task(self) -> None:
+    def test_both_pairs_run_before_the_first_installing_pipx_task(self) -> None:
         blocks = tasks()
-        probe = index_of(blocks, "-xtype l")
-        self.assertLess(self.removal_index(blocks), first_installing_pipx(blocks))
-        self.assertLess(probe, self.removal_index(blocks))
+        last = max(removal_index(blocks, i) for i in probe_indexes(blocks))
+        self.assertLess(last, first_installing_pipx(blocks))
 
 
 if __name__ == "__main__":
