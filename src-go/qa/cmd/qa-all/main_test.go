@@ -20,6 +20,14 @@ func TestRunDispatchesThroughTheCommand(t *testing.T) {
 	}
 }
 
+// The real environment carries the timing clock: it is the one line that turns each gate's time
+// on in production, so a run that lost it would print no times and nothing else would say so.
+func TestTheRealEnvironmentCarriesTheTimingClock(t *testing.T) {
+	if env := newEnv(t.TempDir()); env.Tick == nil {
+		t.Fatal("the real environment has no timing clock: no gate time is printed")
+	}
+}
+
 func TestEachRunGetsItsOwnCountsToken(t *testing.T) {
 	first, second := newToken(), newToken()
 	if first == second || !strings.HasPrefix(first, "qa-all-") {
