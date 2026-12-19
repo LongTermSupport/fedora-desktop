@@ -163,6 +163,14 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   ratchet rows of `repoBoundaryEdges`, each naming its task; Task 1.2 cuts them one commit per
   edge (move the package to the group it belongs to, or publish it in `ccyAPI` with its reason),
   and the rows only shrink.
+  - Held, redoable: the kit bump to v0.6.2 must come before the `matrixclients` cut: requiring
+    the ccy module (whose `go.mod` names kit v0.6.2) forces this module's kit from v0.5.0 to
+    v0.6.2 by minimum version selection. It is staged
+    and uncommitted, because `go.mod`, `go.sum` and `vendor/modules.txt` are image inputs and
+    the pre-commit gate wants a container version bump the owner has not decided (Q142). To redo
+    it on a fresh branch from the line's tip: `cd src-go && go get github.com/LongTermSupport/lts-agentic-go-kit@v0.6.2`, then `go mod tidy`, then `go mod vendor`; v0.6.2's `gitx` makes `internal/ccc`'s `TestANewFolderIsARepositoryWithItsOwnIdentity`
+    expect one more git call, `{"ls-files", "--others", "--exclude-standard", "-z"}` after the
+    `ls-files --stage -z` entry of its expected list in `folder_test.go`.
   - Acceptance: the rule's fixture red then green, the sweep's 17 edges as rows (15 once the
     `ccyenv` pair is cut; the ratchet also holds the two v1 `lightning` rows), independent
     review, and no stays package importing an unpublished ccy package outside the ratchet.

@@ -21,7 +21,7 @@ does the repository the row names hold that code at a released version?
   counts as the same.
 - **The other homes:** the plan names two more. Unit Q names `lts-agentic-go-kit` as the single
   home of the QA plumbing; Q1 names `go-qa-ci` for generic gates. Neither holds any of the six:
-  the kit at HEAD (latest release v0.6.2; `src-go/go.mod` requires v0.4.3), and `go-qa-ci` at
+  the kit at HEAD (latest release v0.6.2; `src-go/go.mod` requires v0.5.0), and `go-qa-ci` at
   HEAD (latest release v0.8.0).
 - **Importability:** `src-go/go.mod` does not require the ccy module. Go refuses any import of
   another module's `internal/` packages, so nothing under ccy's `qa/internal/` can be imported
