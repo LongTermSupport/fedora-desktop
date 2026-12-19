@@ -1764,9 +1764,12 @@ NVIDIA GPU drivers:
   for the next boot's kernel and that kernel's command line blacklists both nouveau and
   nova_core (RPM Fusion's driver package adds `modprobe.blacklist=nouveau,nova_core`), so a
   display nouveau drives is never touched
-- When the drop-in changes, only the next boot kernel's image is rebuilt
-  (`dracut -f --kver`), after checking `/boot` has room for one more image; the play then
-  checks the new image is there and `lsinitrd` reads it. The older kernels' images are left
+- Only the next boot kernel's image is rebuilt (`dracut -f --kver`), and only while it still
+  carries nouveau or nova_core (`lsinitrd` lists it on every run), so a rebuild that failed is
+  retried on the next run and a host already without them changes nothing. Turning the
+  setting off rebuilds it once, when the drop-in is removed. Before a rebuild the play checks
+  `/boot` has room for one more image; after it, that the new image is there, `lsinitrd`
+  reads it and, with the drop-in in place, nouveau and nova_core are gone from it. The older kernels' images are left
   as they were, so they stay a known-good fallback in the boot menu, and each new kernel's
   image is built without nouveau when it is installed. Rebuilding the older images too would
   be a later opt-in host variable; there is none yet

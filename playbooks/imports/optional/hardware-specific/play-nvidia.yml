@@ -453,19 +453,23 @@
           display. Set nvidia_initramfs_omit_nouveau: false in host_vars/localhost.yml.
       when: nvidia_initramfs_omit_nouveau | default(true) | bool
 
-    # Whether the drop-in is about to change, asked in check mode, so the room for the image is
-    # proven before the drop-in moves: a refusal leaves both the drop-in and the image as they were.
-    - name: Ask whether the nouveau drop-in would be written
-      ansible.builtin.copy:
-        src: "{{ root_dir }}/files/etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf"
-        dest: /etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf
-        owner: root
-        group: root
-        mode: "0644"
-      check_mode: true
-      register: nvidia_dropin_would_write
+    # The rebuild follows the image's own state, not only a change of the drop-in: with the
+    # drop-in in place, the next boot's image is rebuilt while it still carries nouveau or
+    # nova_core, so a rebuild that failed after the drop-in was written is retried on the next
+    # run, and a converged host (drop-in in place, image without them) changes nothing. An
+    # image lsinitrd cannot read fails the play here.
+    - name: List the next boot kernel's initramfs
+      ansible.builtin.command:
+        argv: [lsinitrd, "/boot/initramfs-{{ nvidia_kver }}.img"]
+      register: nvidia_image_listing
+      changed_when: false
+      check_mode: false
       when: nvidia_initramfs_omit_nouveau | default(true) | bool
 
+    # The reverse is decided by the removal alone: whether an image without nouveau is wrong
+    # once the drop-in is gone depends on what dracut's host-only mode picks, so a test of the
+    # image there could rebuild on every run. The removal is asked in check mode so the room
+    # is proven before the drop-in moves: a refusal leaves the drop-in and the image as they were.
     - name: Ask whether the nouveau drop-in would be removed
       ansible.builtin.file:
         path: /etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf
@@ -473,6 +477,13 @@
       check_mode: true
       register: nvidia_dropin_would_remove
       when: not (nvidia_initramfs_omit_nouveau | default(true) | bool)
+
+    - name: Decide whether the next boot's initramfs is rebuilt
+      ansible.builtin.set_fact:
+        nvidia_rebuild_image: >-
+          {{ ((nvidia_initramfs_omit_nouveau | default(true) | bool)
+              and ('nouveau.ko' in nvidia_image_listing.stdout or 'nova_core.ko' in nvidia_image_listing.stdout))
+             or (not (nvidia_initramfs_omit_nouveau | default(true) | bool) and nvidia_dropin_would_remove is changed) }}
 
     # The image is rebuilt beside the old one before it replaces it, so /boot must hold one
     # more image. The rescue image is left out of the sizes: dracut -f --kver never rebuilds it.
@@ -483,7 +494,7 @@
         excludes: "initramfs-0-rescue-*"
       register: nvidia_initramfs_images
       when:
-        - nvidia_dropin_would_write is changed or nvidia_dropin_would_remove is changed
+        - nvidia_rebuild_image | bool
         - not ansible_check_mode
 
     - name: Read the free space in /boot
@@ -493,7 +504,7 @@
       changed_when: false
       check_mode: false
       when:
-        - nvidia_dropin_would_write is changed or nvidia_dropin_would_remove is changed
+        - nvidia_rebuild_image | bool
         - not ansible_check_mode
 
     - name: Assert /boot has room to rebuild the next boot's image
@@ -508,7 +519,7 @@
           image are as they were. Free /boot (dnf remove an old kernel-core version, never the
           running one) and re-run this play.
       when:
-        - nvidia_dropin_would_write is changed or nvidia_dropin_would_remove is changed
+        - nvidia_rebuild_image | bool
         - not ansible_check_mode
 
     - name: Leave nouveau out of the initramfs
@@ -528,13 +539,13 @@
       register: nvidia_keep_nouveau
       when: not (nvidia_initramfs_omit_nouveau | default(true) | bool)
 
-    # Only when the drop-in changed, and never under --check: it rewrites an image in /boot.
-    - name: Rebuild the next boot kernel's initramfs for the changed drop-in
+    # Never under --check: it rewrites an image in /boot.
+    - name: Rebuild the next boot kernel's initramfs
       ansible.builtin.command:
         argv: [dracut, -f, --kver, "{{ nvidia_kver }}"]
-      changed_when: nvidia_omit_nouveau is changed or nvidia_keep_nouveau is changed
+      changed_when: nvidia_rebuild_image | bool
       when:
-        - nvidia_omit_nouveau is changed or nvidia_keep_nouveau is changed
+        - nvidia_rebuild_image | bool
         - not ansible_check_mode
 
     - name: Read the rebuilt initramfs
@@ -542,18 +553,18 @@
         path: "/boot/initramfs-{{ nvidia_kver }}.img"
       register: nvidia_rebuilt_image
       when:
-        - nvidia_omit_nouveau is changed or nvidia_keep_nouveau is changed
+        - nvidia_rebuild_image | bool
         - not ansible_check_mode
 
-    - name: Ask lsinitrd to read the rebuilt initramfs
+    - name: List the rebuilt initramfs
       ansible.builtin.command:
-        argv: [lsinitrd, -m, "/boot/initramfs-{{ nvidia_kver }}.img"]
+        argv: [lsinitrd, "/boot/initramfs-{{ nvidia_kver }}.img"]
       register: nvidia_rebuilt_lsinitrd
       changed_when: false
       check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe — the assert below fails with the way back to a bootable kernel
       when:
-        - nvidia_omit_nouveau is changed or nvidia_keep_nouveau is changed
+        - nvidia_rebuild_image | bool
         - not ansible_check_mode
         - nvidia_rebuilt_image.stat.exists
 
@@ -564,14 +575,18 @@
           - nvidia_rebuilt_image.stat.size > 0
           - nvidia_rebuilt_lsinitrd.rc == 0
           - nvidia_rebuilt_lsinitrd.stdout | length > 0
+          - >-
+            not (nvidia_initramfs_omit_nouveau | default(true) | bool)
+            or not ('nouveau.ko' in nvidia_rebuilt_lsinitrd.stdout or 'nova_core.ko' in nvidia_rebuilt_lsinitrd.stdout)
         fail_msg: >-
-          The rebuilt /boot/initramfs-{{ nvidia_kver }}.img is missing, empty or unreadable
+          The rebuilt /boot/initramfs-{{ nvidia_kver }}.img is missing, empty, unreadable or
+          still carries nouveau or nova_core with the drop-in in place
           (lsinitrd: {{ nvidia_rebuilt_lsinitrd.stderr | default('not run') }}). Do not boot
           {{ nvidia_kver }}: boot an older kernel entry from the boot menu (its image was not
           rewritten) or the rescue entry, set nvidia_initramfs_omit_nouveau: false in
           host_vars/localhost.yml and re-run this play.
       when:
-        - nvidia_omit_nouveau is changed or nvidia_keep_nouveau is changed
+        - nvidia_rebuild_image | bool
         - not ansible_check_mode
 
     - name: Display NVIDIA driver status

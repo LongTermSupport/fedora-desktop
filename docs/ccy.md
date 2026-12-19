@@ -801,7 +801,9 @@ two places:
   does.
 - **In `update-only` itself.** Before its dnf upgrade it runs the same check. Below the
   floor, or when `/boot` cannot be read, it upgrades with `--exclude=kernel*` (every package
-  named `kernel*`), so security fixes outside `/boot` still install. It warns loudly on
+  named `kernel*`), so security fixes outside `/boot` still install. That deliberately holds
+  back `kernel-headers` and `kernel-tools` too: they follow the kernel's version, and stay
+  matched with the kernel that is installed. It warns loudly on
   stderr and in the journal on every such run, and lists the held-back kernel with the
   failed steps, so it exits 1, as for a failed step. `shutdown-with-update` has no check of
   its own: its bash is at its size ratchet, so it relies on the dnf hook.
