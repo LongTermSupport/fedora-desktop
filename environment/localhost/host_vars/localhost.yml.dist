@@ -65,6 +65,11 @@ passwordless_sudo_for_unattended_deploys: false
 # or T.
 # journald_system_max_use: 1G
 
+# Optional: keep rsyslog (Plan 00297). The play disables and stops it by default, because the
+# journal is the one system log; set false on a host that forwards or reads /var/log/messages.
+# The play does not start it again, it only leaves it alone.
+# rsyslog_disabled: false
+
 # Optional: the disk alert's threshold (issue #654), 85 by default. A local filesystem at or
 # over this percent used gets a journal line and a critical desktop notice. A whole number from
 # 1 to 99.
