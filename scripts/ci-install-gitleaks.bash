@@ -17,7 +17,7 @@ case "$(uname -m)" in
 esac
 archive="gitleaks_${version}_linux_${arch}.tar.gz"
 dir="$(mktemp -d)"
-curl -fsSL -o "${dir}/${archive}" "https://github.com/gitleaks/gitleaks/releases/download/v${version}/${archive}"
+"$(dirname "${BASH_SOURCE[0]}")/ci-fetch.bash" "https://github.com/gitleaks/gitleaks/releases/download/v${version}/${archive}" "${dir}/${archive}"
 echo "${sha}  ${dir}/${archive}" | sha256sum -c -
 tar -xzf "${dir}/${archive}" -C "${dir}" gitleaks
 sudo install -m 0755 "${dir}/gitleaks" /usr/local/bin/gitleaks

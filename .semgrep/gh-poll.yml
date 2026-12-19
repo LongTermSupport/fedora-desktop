@@ -80,3 +80,39 @@ rules:
       category: correctness
       confidence: HIGH
       dbf-class: a lookup of a commit's workflow runs that relies on GitHub filtering the runs listing
+
+  # Rule: a CI download is retried and bounded (Defence Before Fix, issue #687; CLAUDE/QA.md
+  # "ci-fetch-unbounded").
+  #
+  # The QA job downloads its pinned tools with curl. A bare `curl -fsSL` waits for as long as the
+  # network does: one SSL timeout on one download failed the whole required QA job with no
+  # finding about the code, and the landing waited on a re-run. The digest of each download is
+  # checked after it, so a retried fetch is verified exactly as the first one is; what the fetch
+  # needs is a retry on every transient error and a bound on the whole transfer, which
+  # --connect-timeout alone does not give (it stops at the connection).
+  #
+  # WRONG: curl -fsSL -o "$dir/tool.tar.gz" "$url"
+  # RIGHT: curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 --max-time 300 -o "$dir/tool.tar.gz" "$url"
+  #
+  # A command is the line and the lines it continues with a trailing backslash; both flags must
+  # be in that command. Only the files CI runs are in scope: the workflows and the CI install
+  # scripts, which can only be re-run as the whole job.
+  - id: ci-fetch-unbounded
+    patterns:
+      - pattern-regex: '(?m)^[^#\n]*\bcurl\b(?:[^\n\\]|\\\n)*'
+      - pattern-not-regex: '(?m)^[^#\n]*\bcurl\b(?=(?:[^\n\\]|\\\n)*[ \t]--retry(?:[ \t=]|\\\n))(?=(?:[^\n\\]|\\\n)*[ \t]--max-time(?:[ \t=]|\\\n))(?:[^\n\\]|\\\n)*'
+    message: >
+      ci-fetch-unbounded: this curl in a CI file has no retry or no overall time bound, so one
+      network fault fails the whole QA job. Add --retry 5 --retry-all-errors --retry-delay 3
+      --connect-timeout 20 --max-time 300 to the same command. See CLAUDE/QA.md
+      "ci-fetch-unbounded".
+    paths:
+      include:
+        - '.github/workflows/*.yml'
+        - 'scripts/ci-*.bash'
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a CI download that waits as long as the network does and is not retried

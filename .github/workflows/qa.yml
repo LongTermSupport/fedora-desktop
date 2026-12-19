@@ -310,16 +310,19 @@ jobs:
             aarch64) sc_arch=aarch64; sc_sha=12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588; go_arch=arm64; gl_sha=ee7ec5f3453d15ddf106fae5a4d6c71737712348a979d1fe9cd52ec7ea299bae ;;
             *) echo "Install QA tooling: no shellcheck, golangci-lint or fzf build pinned for $(uname -m)" >&2; exit 1 ;;
           esac
-          curl -fsSL -o /tmp/shellcheck.tar.xz \
-            "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK}/shellcheck-v${SHELLCHECK}.linux.${sc_arch}.tar.xz"
+          # Every download goes through scripts/ci-fetch.bash, which retries and bounds it (#687).
+          scripts/ci-fetch.bash \
+            "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK}/shellcheck-v${SHELLCHECK}.linux.${sc_arch}.tar.xz" \
+            /tmp/shellcheck.tar.xz
           echo "${sc_sha}  /tmp/shellcheck.tar.xz" | sha256sum -c -
           tar -xJf /tmp/shellcheck.tar.xz -C /tmp
           sudo install -m 0755 "/tmp/shellcheck-v${SHELLCHECK}/shellcheck" /usr/local/bin/shellcheck
           # golangci-lint: the archive is verified against its pinned digest before it is unpacked.
           GL_NAME="golangci-lint-${GOLANGCI_LINT}-linux-${go_arch}"
           mkdir -p /tmp/golangci-lint
-          curl -fsSL -o /tmp/golangci-lint/gl.tar.gz \
-            "https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT}/${GL_NAME}.tar.gz"
+          scripts/ci-fetch.bash \
+            "https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT}/${GL_NAME}.tar.gz" \
+            /tmp/golangci-lint/gl.tar.gz
           echo "${gl_sha}  /tmp/golangci-lint/gl.tar.gz" | sha256sum -c -
           tar -xzf /tmp/golangci-lint/gl.tar.gz -C /tmp/golangci-lint
           sudo install -m 0755 "/tmp/golangci-lint/${GL_NAME}/golangci-lint" /usr/local/bin/golangci-lint
@@ -332,8 +335,9 @@ jobs:
           FZF_VERSION="$(awk -F'"' '/^fzf_version:/ {print $2}' vars/fzf-pin.yml)"
           FZF_SHA="$(awk -F'"' -v key="fzf_sha256_${go_arch}:" '$1 == key " " {print $2}' vars/fzf-pin.yml)"
           test -n "${FZF_VERSION}" && test -n "${FZF_SHA}"
-          curl -fsSL -o /tmp/fzf.tar.gz \
-            "https://github.com/junegunn/fzf/releases/download/v${FZF_VERSION}/fzf-${FZF_VERSION}-linux_${go_arch}.tar.gz"
+          scripts/ci-fetch.bash \
+            "https://github.com/junegunn/fzf/releases/download/v${FZF_VERSION}/fzf-${FZF_VERSION}-linux_${go_arch}.tar.gz" \
+            /tmp/fzf.tar.gz
           echo "${FZF_SHA}  /tmp/fzf.tar.gz" | sha256sum -c -
           tar -xzf /tmp/fzf.tar.gz -C /tmp fzf
           sudo install -m 0755 /tmp/fzf /usr/local/bin/fzf
