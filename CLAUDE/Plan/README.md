@@ -36,6 +36,8 @@ Use these Unicode icons in plan documents:
 
 - [00294-improved-gnome-shell-notifications](00294-improved-gnome-shell-notifications/) - Research done, awaits the owner. Chat notifications that bundle and drop under bursts on GNOME Shell 50 (10 per app, 3 banners): the sender's digest card first, a shell extension as fallback; nothing built yet.
 
+- [00296-ccy-screen-watch-rollout](00296-ccy-screen-watch-rollout/) - Not Started, blocked on teamchat's host-side `notice` verb (teamchat issue 132). Turning on ccy's screen watch (ccy issue 188): per-host `host_vars` with the default left off, the facts a host seat checks, and the run order.
+
 - [00293-rust-build-trees-reclaim](00293-rust-build-trees-reclaim/) - In Progress. Rust build trees (issue #655): stale `target/` trees listed with size and age by a `reclaim` item and removed only after a confirmation; worktree removal unblocked upstream (hooks-daemon #754).
 
 - [00289-shutdown-cleans-regenerable-data](00289-shutdown-cleans-regenerable-data/) - In Progress. Regenerable data that fills a disk: a journald size cap and a one-time removal of the retired ccy Go caches, from plays, and `update-only --tidy`, which shutdown-with-update runs after its updates (the journal vacuum, free space per filesystem with a warning under 10%); images stay with their daily timer (Task 2.4 closed, issue #650). Landed on F44; awaiting the host run.
