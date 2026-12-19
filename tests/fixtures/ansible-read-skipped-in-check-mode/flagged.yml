@@ -1,0 +1,67 @@
+---
+# Fixture for the read-skipped-in-check-mode rule of src-go/qa/ansible: every line marked
+# EXPECT-FINDING must be reported, and nothing else. The first task is play-claude-yolo.yml as
+# GitHub issue 693 found it: a read-only command, registered and read by the next task, with no
+# check_mode: false, so ansible-playbook --check skips it and the reader sees an empty stdout.
+# The plays are valid for ansible-playbook --syntax-check.
+
+- hosts: localhost
+  pre_tasks:
+    - name: Work out the caps
+      ansible.builtin.command:  # EXPECT-FINDING
+        argv: [python3, -m, helpers.agents_slice.cli]
+      register: caps
+      changed_when: false
+
+    - name: Set the caps
+      ansible.builtin.set_fact:
+        max_mb: "{{ (caps.stdout | from_json).max_mb | int }}"
+
+- hosts: localhost
+  tasks:
+    # The same defect by each spelling of a read-only task and of a reader.
+    - name: Read by shell
+      ansible.builtin.shell: |  # EXPECT-FINDING
+        set -euo pipefail
+        cat /proc/meminfo
+      register: meminfo
+      changed_when: false
+
+    - name: Read in a when
+      ansible.builtin.debug:
+        msg: enough
+      when: meminfo.stdout | length > 0
+
+    - name: Read in a loop
+      ansible.builtin.command:  # EXPECT-FINDING
+        argv: [ls, /tmp]
+      register: listing
+      changed_when: no
+
+    - name: Use each line
+      ansible.builtin.debug:
+        msg: "{{ item }}"
+      loop: "{{ listing.stdout_lines }}"
+
+    - name: Forced on, which is still skipped
+      ansible.builtin.command:  # EXPECT-FINDING
+        argv: [id, -un]
+      register: whoami
+      changed_when: false
+      check_mode: true
+
+    - name: Read of the forced one
+      ansible.builtin.debug:
+        msg: "{{ whoami.stdout }}"
+
+    - name: In a block
+      block:
+        - name: Read inside a block
+          ansible.builtin.command:  # EXPECT-FINDING
+            argv: [uname, -r]
+          register: kernel
+          changed_when: false
+
+        - name: Use inside the block
+          ansible.builtin.debug:
+            msg: "{{ kernel.stdout }}"
