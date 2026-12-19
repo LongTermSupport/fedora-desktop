@@ -136,7 +136,7 @@ report first, so a run that ends early leaves none to be mistaken for its own); 
 run, captured and read separately (see below). Those seven emit **eight** named verdict lines
 — `qa-bash.bash` prints `bash` and `shellcheck` — so a run shows one more stage name than it
 has gates. After each gate the run prints `⏱ <gate>: <time>` on stderr, and `⏱ qa-all: <time> over <n> gates` before the verdict, so a run's log (a CI job's included) shows where its time
-went. Each gate has a time limit (`QA_ALL_TIMEOUT`, 30 minutes, `0` disables) and
+went. A run that stops early (a stage that cannot run its tools, an interrupt) prints the lines of the gates it reached and no total: the total belongs to a complete run. The times are on stderr only, not in the JSON report. Each gate has a time limit (`QA_ALL_TIMEOUT`, 30 minutes, `0` disables) and
 `qa-all.bash --help` prints the usage; an unknown argument is exit 2 (the bash ignored every
 argument and ran the suite).
 

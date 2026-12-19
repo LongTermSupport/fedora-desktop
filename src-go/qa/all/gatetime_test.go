@@ -11,7 +11,9 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/gates"
 )
 
-// steppingTick is a timing clock that moves on by step at every reading.
+// steppingTick is a timing clock that moves on by step at every reading. The test below counts
+// two readings per gate (before and after) and one at each end of the run, so a change that
+// reads the clock once more fails it on the arithmetic, not on a fault.
 func steppingTick(step time.Duration) func() time.Time {
 	at := time.Unix(5000, 0).UTC()
 	return func() time.Time {
