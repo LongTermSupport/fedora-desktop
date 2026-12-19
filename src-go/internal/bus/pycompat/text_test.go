@@ -4,7 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
+	"os"
 	"reflect"
+	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode"
@@ -192,6 +196,7 @@ type unicodeTables struct {
 		To []rune `json:"to"`
 	} `json:"lower"`
 	Decimal     [][2]rune `json:"decimal"`
+	Version     string    `json:"version"`
 	Cased       []rune    `json:"cased"`
 	IgnOrCased  []rune    `json:"ignOrCased"`
 	Unprintable [][2]rune `json:"unprintable"`
@@ -228,6 +233,19 @@ func TestPythonUnicodeTables(t *testing.T) {
 	if err := json.Unmarshal(out[0].OK, &tab); err != nil {
 		t.Fatal(err)
 	}
+	notNewer, err := goEditionNotNewer(unicode.Version, tab.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !notNewer {
+		pinned := pinnedToolchain(t)
+		if mayDiffer := editionMayDiffer(runtime.Version(), pinned); mayDiffer {
+			t.Skipf("Go's Unicode %s is newer than python's %s and this is %s, not go.mod's %s: answers for code points both assign may differ",
+				unicode.Version, tab.Version, runtime.Version(), pinned)
+		}
+		t.Fatalf("the pinned toolchain %s has Unicode %s, newer than python's %s: move the oracle to a python with that edition",
+			pinned, unicode.Version, tab.Version)
+	}
 	py := newPyTables(tab)
 	pyUnassigned := inRanges(tab.Unassigned)
 	skipped, mismatches := 0, 0
@@ -245,6 +263,89 @@ func TestPythonUnicodeTables(t *testing.T) {
 	}
 	t.Logf("PYCOMPARED %d code points; %d differ only where one Unicode edition leaves them unassigned",
 		unicode.MaxRune+1, skipped)
+}
+
+// goEditionNotNewer is whether Go's Unicode edition goVer is no newer than python's pyVer
+// ("major.minor.patch"). Only then is an assigned code point's answer the same in both, and
+// the only difference a code point unassigned in one edition; a newer Go (a toolchain ahead of
+// the oracle's database) also changes the answers for code points both assign.
+func goEditionNotNewer(goVer, pyVer string) (bool, error) {
+	g, err := parseEdition(goVer)
+	if err != nil {
+		return false, err
+	}
+	p, err := parseEdition(pyVer)
+	if err != nil {
+		return false, err
+	}
+	return slices.Compare(g[:], p[:]) <= 0, nil
+}
+
+// editionMayDiffer is whether a Go newer than python's Unicode may legitimately disagree: only a
+// toolchain other than the one go.mod pins. Under the pinned one (so in CI) it is a failure, so
+// a skip means "this box is ahead", never "the guard is off".
+func editionMayDiffer(running, pinned string) bool { return running != pinned }
+
+func TestEditionMayDifferOnlyOffThePinnedToolchain(t *testing.T) {
+	if editionMayDiffer("go1.26.12", "go1.26.12") {
+		t.Error("the pinned toolchain must not be excused")
+	}
+	if !editionMayDiffer("go1.27.5", "go1.26.12") {
+		t.Error("a toolchain other than the pinned one is excused")
+	}
+}
+
+// pinnedToolchain is go.mod's toolchain line (src-go/go.mod).
+func pinnedToolchain(t *testing.T) string {
+	t.Helper()
+	body, err := os.ReadFile("../../../go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(body), "\n") {
+		if f := strings.Fields(line); len(f) == 2 && f[0] == "toolchain" {
+			return f[1]
+		}
+	}
+	t.Fatal("src-go/go.mod has no toolchain line")
+	return ""
+}
+
+func parseEdition(v string) ([3]int, error) {
+	var ed [3]int
+	parts := strings.Split(v, ".")
+	if len(parts) != len(ed) {
+		return ed, fmt.Errorf("Unicode edition %q is not major.minor.patch", v)
+	}
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			return ed, fmt.Errorf("Unicode edition %q: %w", v, err)
+		}
+		ed[i] = n
+	}
+	return ed, nil
+}
+
+func TestGoEditionNotNewer(t *testing.T) {
+	for _, c := range []struct {
+		goV, pyV string
+		want     bool
+	}{
+		{"15.0.0", "15.1.0", true},
+		{"15.1.0", "15.1.0", true},
+		{"17.0.0", "15.1.0", false},
+		{"15.1.1", "15.1.0", false},
+		{"9.0.0", "15.0.0", true},
+	} {
+		got, err := goEditionNotNewer(c.goV, c.pyV)
+		if err != nil || got != c.want {
+			t.Errorf("go %s, python %s: %v, %v; want %v", c.goV, c.pyV, got, err, c.want)
+		}
+	}
+	if _, err := goEditionNotNewer("15", "15.1.0"); err == nil {
+		t.Error("an edition that is not major.minor.patch must be refused")
+	}
 }
 
 // pyTables is python's per-code-point answers, indexed.
