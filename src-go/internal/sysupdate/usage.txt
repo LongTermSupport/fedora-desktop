@@ -1,6 +1,7 @@
 Usage: update-only
        update-only --tidy   (root only; shutdown-with-update runs it)
        update-only --boot-floor   (the dnf hook runs it before every kernel transaction)
+       update-only --newest-kernel   (prints the newest installed kernel set's version)
 
 Updates firmware, dnf packages, Flatpaks, pipx tools and the Rust toolchain, in the order
 shutdown-with-update does, then stops. It never shuts the machine down or reboots it (firmware
@@ -31,3 +32,8 @@ automatically.
 it prints one line on stderr and exits 0. Below it, or when /boot cannot be judged, it prints one
 "stop=<reason>" line on stdout (the dnf actions plugin's way to abort a transaction), the reason
 on stderr, and exits 1.
+
+--newest-kernel updates nothing and asks no sudo. It prints the version of the newest installed
+kernel set in /boot, by the same rpm version order the floor uses (the rescue image is not one),
+alone on stdout, and exits 0. A /boot with no kernel set, or one that cannot be listed, is an
+error on stderr and exit 1. play-nvidia-boot-image.yml reads it to name the image it rebuilds.
