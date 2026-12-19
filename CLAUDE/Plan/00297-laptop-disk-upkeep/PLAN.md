@@ -160,16 +160,16 @@ Still open, for the first phase:
 
 ### Phase 3: L4, logs
 
-- [ ] ⬜ **Task 3.1**: add `Storage=persistent` to the existing journald drop-in
+- [x] ✅ **Task 3.1**: add `Storage=persistent` to the existing journald drop-in
   (`50-fedora-desktop-size.conf`); the cap and the handler stay as they are. Fedora's default
   `Storage=auto` is persistent where `/var/log/journal` exists (Task 4.2's triage reads whether
   it does on the laptop); the line states the intent and makes the directory, and the plan does
   not claim journald is volatile today. Red first: a test of the drop-in's content.
-- [ ] ⬜ **Task 3.2**: disable and stop rsyslog (`enabled: false`, `state: stopped`, never
+- [x] ✅ **Task 3.2**: disable and stop rsyslog (`enabled: false`, `state: stopped`, never
   masked), on every run, only where the unit exists; read the unit's presence from service facts,
   not from a swallowed error. Anything that reads `/var/log/messages` stops being fed (the
   journal has the same lines); the play's comment says so.
-- [ ] ⬜ **Task 3.3**: note in the play that rotated `/var/log/messages-*` files are left to
+- [x] ✅ **Task 3.3**: note in the play that rotated `/var/log/messages-*` files are left to
   logrotate and are not removed.
 
 ### Phase 4: tests, recovery and review
