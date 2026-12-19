@@ -23,11 +23,26 @@ func TestTheJournaldDropInStatesPersistentStorageAndKeepsTheCap(t *testing.T) {
 		t.Fatal("the journal cap task is no longer an ansible.builtin.copy: the test lost the task it guards")
 	}
 	content := scalarValue(args, "content")
+	lines := dropInDirectives(content)
 	for _, want := range []string{"[Journal]", "SystemMaxUse={{ journald_system_max_use | default('500M') }}", "Storage=persistent"} {
-		if !strings.Contains(content, want) {
-			t.Errorf("the journald drop-in lacks %q:\n%s", want, content)
+		if !lines[want] {
+			t.Errorf("the journald drop-in has no directive line %q (a comment naming it does not count):\n%s", want, content)
 		}
 	}
+}
+
+// dropInDirectives is the set of a drop-in's own lines: trimmed, with the blank ones and the
+// comments left out, so a directive named in a comment cannot stand in for the directive.
+func dropInDirectives(content string) map[string]bool {
+	lines := map[string]bool{}
+	for _, line := range strings.Split(content, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		lines[line] = true
+	}
+	return lines
 }
 
 // rsyslog writes /var/log/messages beside the journal, the same lines twice, and its rotated
@@ -65,5 +80,10 @@ func TestRsyslogIsDisabledAndStoppedNotMaskedAndOnlyWhereItExists(t *testing.T) 
 	if !strings.Contains(when, "rsyslog.service") || !strings.Contains(when, "ansible_facts.services") {
 		t.Errorf("the rsyslog task runs on a host that may lack the unit: when is %q, "+
 			"want a check of rsyslog.service in ansible_facts.services", when)
+	}
+	// A host that forwards or reads syslog keeps rsyslog by host_vars, not by editing the play.
+	if !strings.Contains(when, "rsyslog_disabled | default(true) | bool") {
+		t.Errorf("the rsyslog task has no host_vars opt-out: when is %q, "+
+			"want rsyslog_disabled | default(true) | bool in it", when)
 	}
 }

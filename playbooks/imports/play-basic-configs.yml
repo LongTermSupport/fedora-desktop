@@ -503,10 +503,13 @@
       notify: Restart journald so the cap applies now
       tags: journald
 
-    # Plan 00297: rsyslog writes /var/log/messages beside the journal, the same lines twice, and
-    # its rotated messages-* files are left to logrotate to age out. It is disabled and stopped
-    # on every run, never masked, so a person who wants it back flips this task and runs the
-    # play. Anything that reads /var/log/messages stops being fed; the journal has the lines.
+    # Plan 00297: rsyslog writes /var/log/messages beside the journal, the same lines twice. It
+    # is disabled and stopped on every run, never masked, unless host_vars sets
+    # `rsyslog_disabled: false` (a host that forwards or reads syslog keeps it; the play does
+    # not start it again, it only stops touching it). Anything that reads /var/log/messages
+    # stops being fed; the journal has the lines. The rotated messages-* files already on disk
+    # are not removed here: whether logrotate ever ages them out is that package's own stanza
+    # (not in this repository), so nothing here promises they go.
     - name: Read the services this host has
       ansible.builtin.service_facts:
       tags: journald
@@ -516,7 +519,9 @@
         name: rsyslog
         enabled: false
         state: stopped
-      when: "'rsyslog.service' in ansible_facts.services"
+      when:
+        - rsyslog_disabled | default(true) | bool
+        - "'rsyslog.service' in ansible_facts.services"
       tags: journald
 
     # Plan 00231: run bare, the script hands itself to sudo by its installed path. This lets
