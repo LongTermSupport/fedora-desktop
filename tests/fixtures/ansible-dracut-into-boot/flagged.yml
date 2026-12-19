@@ -1,0 +1,38 @@
+# Fixture for the dracut-into-boot rule of src-go/qa/ansible: every line marked EXPECT-FINDING
+# must be reported, and nothing else. A dracut with no output image outside /boot writes
+# /boot/initramfs-<kver>.img in place: no room check, and a failed write leaves /boot damaged.
+# The plays are valid for ansible-playbook --syntax-check.
+
+- hosts: localhost
+  tasks:
+    - name: Rebuild in a shell script
+      ansible.builtin.shell: |  # EXPECT-FINDING
+        set -e
+        akmods --force --kernels "$KVER"
+        dracut --force --kver "$KVER"
+      environment:
+        KVER: "{{ kver }}"
+      changed_when: true
+
+    - name: Rebuild by argv
+      ansible.builtin.command:  # EXPECT-FINDING
+        argv: [dracut, -f, --kver, "{{ kver }}"]
+      changed_when: true
+
+    - name: Rebuild straight into the image path
+      ansible.builtin.command:  # EXPECT-FINDING
+        argv: [/usr/bin/dracut, -f, --kver, "{{ kver }}", "/boot/initramfs-{{ kver }}.img"]
+      changed_when: true
+
+    - name: Rebuild every image
+      ansible.builtin.command: dracut -f --regenerate-all  # EXPECT-FINDING
+      changed_when: true
+
+    - name: Rebuild through cmd
+      ansible.builtin.command:  # EXPECT-FINDING
+        cmd: env LANG=C dracut --kver {{ kver }} --force
+      changed_when: true
+
+    - name: Rebuild after a sudo in a chain
+      ansible.builtin.shell: test -d /boot && sudo dracut -f  # EXPECT-FINDING
+      changed_when: true

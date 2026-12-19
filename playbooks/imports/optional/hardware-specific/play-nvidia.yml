@@ -405,10 +405,11 @@
       #   systemctl status akmods --no-pager -l
       #   journalctl -u akmods --no-pager --since "20 minutes ago"
       #   ls -la /lib/modules/BOOT-KERNEL-VERSION/extra/nvidia/
+      # No dracut here: the boot-image tasks included below rebuild the initramfs outside /boot
+      # and move it in (CLAUDE/QA.md#dracut-into-boot).
       ansible.builtin.shell: |
         set -e
         akmods --force --kernels "$KVER"
-        dracut --force --kver "$KVER"
         KMOD="/lib/modules/$KVER/extra/nvidia/nvidia.ko.xz"
         [ -f "$KMOD" ] || KMOD="/lib/modules/$KVER/extra/nvidia/nvidia.ko"
         modinfo -F version "$KMOD"

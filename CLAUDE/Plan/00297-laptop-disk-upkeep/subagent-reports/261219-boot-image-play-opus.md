@@ -28,7 +28,11 @@ Branch `fix-l2-boot-image-play`. Three commits on F44's tip:
 - Behaviour when grubby's default differs from the newest kernel: play-nvidia now stops at the
   include, after its driver install, as the coordinator ruled.
 
-## Left as found
+## The akmods fallback's dracut
 
-play-nvidia's "Force akmods rebuild" fallback still runs `dracut --force --kver` straight into
-`/boot` when the akmods poll times out. This change does not cover that path.
+play-nvidia's "Force akmods rebuild" fallback ran `dracut --force --kver` straight into
+`/boot`. That line is removed (akmods --force stays): the boot-image tasks included after it
+rebuild the image safely. Defence before fix: the new qa-ansible rule `dracut-into-boot`
+reports a dracut run whose output image is missing or under `/boot`; it was red on
+play-nvidia.yml:408 before the fix, and `git grep dracut playbooks tasks` finds no other raw
+dracut. Proven against `tests/fixtures/ansible-dracut-into-boot/`.
