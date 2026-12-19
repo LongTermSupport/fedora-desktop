@@ -5483,7 +5483,14 @@ module. The `groupKit` value stays, for the rule's fixtures.
 
 **Not caught.** A coupling that is not an import: a path into this repository's tree, a play run
 from the checkout, a value a play owns, a build flag (INVENTORY.md lists
-them).
+them). A file behind a build tag is not judged either, so
+`TestNoFirstPartyTaggedFileImportsThisModule` fails the day a first-party file under src-go has a
+`//go:build` (or `// +build`) constraint and imports a package of this module (issue #689): run
+the rule over that tag too, or keep the import out of the file. Red, fixture
+(`TestATaggedFileImportingTheModuleIsFound`, a map of files): the stub found none of the two
+tagged files that import the module, and with the check it finds those two and passes over a
+constraint in prose, a standard-library import, another module, vendor, testdata and the nested
+qa module. Green: no such file in the real tree.
 
 **How to fix.** Invert the edge: move the shared part down into the lower group (the clock moves
 to kit), or hand it in through a seam the lower package defines; or move the package to the
