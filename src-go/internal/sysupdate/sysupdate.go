@@ -124,7 +124,10 @@ const skipUnavailable = "--skip-unavailable"
 // a loose run then tries once more with skipUnavailable, on the same argv (so a kernel held back
 // below the /boot floor stays held back), so one unavailable package cannot stop every other
 // update. That retry is listed too if it fails, and sets DNFFailed. A strict run never retries:
-// it stops at the first failure.
+// it stops at the first failure, and so does a run whose context is already cancelled (a signal
+// or a shutdown arriving), which must not start a second dnf. The retry is not a diagnosis: it
+// fires on any failure, and for a cause the flag does not touch (a full disk, a broken
+// transaction) it fails again harmlessly and the second failure is listed too.
 func (r *run) dnfUpgrade(ctx context.Context) bool {
 	args := r.upgradeArgs(ctx)
 	err := r.stream(ctx, execx.Cmd{Name: "dnf", Args: args})
@@ -132,7 +135,7 @@ func (r *run) dnfUpgrade(ctx context.Context) bool {
 		return true
 	}
 	r.failed("dnf upgrade", err)
-	if r.opts.Strict {
+	if r.opts.Strict || ctx.Err() != nil {
 		r.res.DNFFailed = true
 		return false
 	}

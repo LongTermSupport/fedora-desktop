@@ -59,6 +59,22 @@ func TestASucceededRetryStillSaysWhatWasLeftOutAndJournalsIt(t *testing.T) {
 	}
 }
 
+func TestAnUpgradeStoppedByACancelledRunIsNotRetried(t *testing.T) {
+	w := newWorld()
+	ctx, cancel := context.WithCancel(context.Background())
+	w.fake.OnFunc([]string{"dnf", "-y", "upgrade"}, func(execx.Cmd) (execx.Result, error) {
+		cancel() // shutdown arrives while the first upgrade runs
+		return execx.Result{ExitCode: 1}, nil
+	})
+	res := Run(ctx, w.env(), Options{User: "alice"})
+	if got := dnfUpgrades(w.lines()); len(got) != 1 {
+		t.Fatalf("a cancelled run starts no second dnf: %v", got)
+	}
+	if !res.DNFFailed {
+		t.Fatalf("the failed upgrade is still reported: %+v", res)
+	}
+}
+
 func TestADnfUpgradeThatSucceedsIsNotRetried(t *testing.T) {
 	w := newWorld()
 	res := Run(context.Background(), w.env(), Options{User: "alice"})
