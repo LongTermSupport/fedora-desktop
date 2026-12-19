@@ -147,6 +147,22 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     full `qa-all.bash` green on F44, the boundary rule blocking with only the dormant v1 rows
     left in the ratchet, and
     every command in `scripts/go-binary-suites.tsv` passing its suite unchanged.
+- [ ] 🔄 **Task 1.6**: Defence Before Fix for the other direction of Task 1.1's class: a package
+  that stays imports a package that leaves, which compiles today and breaks the day the group is
+  its own repository (Go refuses to import another module's `internal/`). `project_repo_boundary`
+  now takes every moving group's published API, not teamchat's alone (`ccyAPI`, empty; a
+  non-published import across a group is flagged), proven red on a fixture (a stays package
+  importing a ccy package) before the rule changed. The sweep found 17 edges: `matrixclients`
+  (chat-client-info, chatclientinfo, matrixclientguards, and the v1 `pingbus/statusline`),
+  `hostgit` (checkout-gate, release-plan, promptfetch, promptgit, vmtest, watchlist; Task 4.1
+  names it),
+  `desktopenv` (open), `ccyenv` (setuprclone, vaultlist), and tests that read ccy internals
+  (`checkoutguards`: lightning, playlock; `helpcheck`: containerimages, lightning). They are the
+  ratchet rows of `repoBoundaryEdges`, each naming its task; Task 1.2 cuts them one commit per
+  edge (move the package to the group it belongs to, or publish it in `ccyAPI` with its reason),
+  and the rows only shrink.
+  - Acceptance: the rule's fixture red then green, the sweep's 17 edges as rows, independent
+    review, and no stays package importing an unpublished ccy package outside the ratchet.
 
 ### Phase 2: extract kit (the leaf)
 

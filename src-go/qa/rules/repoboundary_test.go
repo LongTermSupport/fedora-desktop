@@ -168,7 +168,7 @@ func TestRepoBoundaryRatchetIsLive(t *testing.T) {
 			t.Errorf("edge %s -> %s needs the task that cuts it", e.from, e.to)
 		}
 		from, fromOK := groupOf(repoGroups, e.from)
-		v, _ := repoRules{groups: repoGroups, api: teamchatAPI}.verdict(from, e.to)
+		v, _ := repoRules{groups: repoGroups, api: publishedAPI()}.verdict(from, e.to)
 		if !fromOK || v == importClean {
 			t.Errorf("edge %s -> %s is not one the rule reports, so its row excuses nothing", e.from, e.to)
 			continue
