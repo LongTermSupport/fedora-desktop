@@ -1,0 +1,80 @@
+# Fixture for the write-into-uncreated-dir-in-check-mode rule of src-go/qa/ansible: nothing in
+# this file may be reported. Each task is a way a writer into a made directory is right.
+# The plays are valid for ansible-playbook --syntax-check.
+
+- hosts: localhost
+  tasks:
+    - name: Ensure the cache directory exists
+      ansible.builtin.file:
+        path: "{{ cache_dir }}"
+        state: directory
+
+    # Skipped under --check with the directory: the dry run writes nothing.
+    - name: Download the release
+      ansible.builtin.get_url:
+        url: "{{ asset_url }}"
+        dest: "{{ cache_dir }}/{{ asset }}"
+      when: not ansible_check_mode
+
+    - name: Guarded among other conditions
+      ansible.builtin.copy:
+        src: files/thing
+        dest: "{{ cache_dir }}/thing"
+      when:
+        - thing_wanted | bool
+        - not ansible_check_mode
+
+    - name: Not under the directory
+      ansible.builtin.copy:
+        src: files/other
+        dest: /etc/example/other
+
+    - name: A sibling that only shares a name prefix
+      ansible.builtin.copy:
+        src: files/other
+        dest: "{{ cache_dir }}-old/thing"
+
+    - block:
+        - name: Written in a guarded block
+          ansible.builtin.template:
+            src: thing.j2
+            dest: "{{ cache_dir }}/thing.conf"
+      when: not ansible_check_mode
+
+- hosts: localhost
+  tasks:
+    # A writer before the directory task is not this rule's: nothing earlier made the directory.
+    - name: Write first
+      ansible.builtin.copy:
+        content: ""
+        dest: /var/lib/example/first
+
+    - name: Make the directory
+      ansible.builtin.file:
+        path: /var/lib/example
+        state: directory
+
+    # A file task that is not a directory makes nothing for a writer to need.
+    - name: Touch a file
+      ansible.builtin.file:
+        path: /var/lib/touched
+        state: touch
+
+    - name: Write beside it
+      ansible.builtin.copy:
+        content: ""
+        dest: /var/lib/touched/inside
+
+- hosts: localhost
+  tasks:
+    # A directory made for real under --check (check_mode: false) exists when the writer runs.
+    - name: Make the directory for real
+      ansible.builtin.file:
+        path: /var/lib/real
+        state: directory
+      check_mode: false
+
+    - name: Write into it
+      ansible.builtin.copy:
+        content: ""
+        dest: /var/lib/real/file

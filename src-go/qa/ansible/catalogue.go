@@ -57,6 +57,7 @@ var checkCatalogue = []check{
 	{ruleCCYTree, "a play that reads one of ccy's trees from the checkout, not the pinned release"},
 	{ruleAlwaysChanged, "a command task that reports changed on every run"},
 	{ruleReadSkippedInCheck, "a read-only command a later task reads, with no check_mode: false, so --check skips it"},
+	{ruleWriteIntoUncreatedDir, "a download, copy or template into a directory an earlier task makes, with no not ansible_check_mode, so --check fails for the missing directory"},
 	{ruleChangedOnSuccess, "a task whose changed_when is true on every run it succeeds"},
 	{ruleRecordGuard, "an install skipped on its own record without a stat of what it installed"},
 	{ruleFilterList, "an input list that picks by membership with no check that its names exist"},

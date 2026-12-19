@@ -1,0 +1,61 @@
+# Fixture for the write-into-uncreated-dir-in-check-mode rule of src-go/qa/ansible: every line
+# marked EXPECT-FINDING must be reported, and nothing else. The first block is
+# tasks/ccy-release-command.yml as GitHub issue 694 found it: a download into a cache directory
+# an earlier task creates, which ansible-playbook --check only simulates, so on a host that lacks
+# the directory the download fails for its missing destination.
+# The plays are valid for ansible-playbook --syntax-check.
+
+- hosts: localhost
+  tasks:
+    - name: Ensure the cache directory exists
+      ansible.builtin.file:
+        path: "{{ cache_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Download the release
+      ansible.builtin.get_url:  # EXPECT-FINDING
+        url: "{{ asset_url }}"
+        dest: "{{ cache_dir }}/{{ asset }}"
+        checksum: "sha256:{{ asset_sha }}"
+
+    - name: Copy a file into the same directory
+      ansible.builtin.copy:  # EXPECT-FINDING
+        src: files/thing
+        dest: "{{cache_dir}}/thing"
+
+    - name: Render a file into it
+      ansible.builtin.template:  # EXPECT-FINDING
+        src: thing.j2
+        dest: "{{ cache_dir }}/thing.conf"
+
+    - name: Unpack into the directory itself
+      ansible.builtin.unarchive:  # EXPECT-FINDING
+        src: "{{ cache_dir }}/{{ asset }}"
+        dest: "{{ cache_dir }}"
+        remote_src: true
+
+- hosts: localhost
+  tasks:
+    # The other spellings: the short module names, dest as the directory's key, state quoted,
+    # a trailing slash, and the directory made inside a block the writer is not in.
+    - name: Make a state directory
+      file:
+        dest: /var/lib/example/
+        state: "directory"
+
+    - name: Write into it
+      assemble:  # EXPECT-FINDING
+        src: /etc/example.d
+        dest: /var/lib/example/combined
+
+    - block:
+        - name: Make a config directory
+          ansible.builtin.file:
+            name: "{{ config_dir }}/sub"
+            state: directory
+
+    - name: Write below it
+      ansible.builtin.copy:  # EXPECT-FINDING
+        content: ""
+        dest: "{{ config_dir }}/sub/deeper/file"
