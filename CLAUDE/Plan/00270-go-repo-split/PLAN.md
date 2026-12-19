@@ -155,13 +155,16 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   importing a ccy package) before the rule changed. The sweep found 17 edges: `matrixclients`
   (chat-client-info, chatclientinfo, matrixclientguards, and the v1 `pingbus/statusline`),
   `hostgit` (checkout-gate, release-plan, promptfetch, promptgit, vmtest, watchlist; Task 4.1
-  names it),
-  `desktopenv` (open), `ccyenv` (setuprclone, vaultlist), and tests that read ccy internals
+  names it; cut: `hostgit` is regrouped to stays, as Task 4.1 says, and its one ccy importer,
+  `ccc`, is the ratchet row that goes with the ccy trees),
+  `desktopenv` (open), `ccyenv` (setuprclone, vaultlist; cut: they use the new stays package
+  `internal/incontainer`, and the frozen `internal/ccyenv` tree is deleted), and tests that read ccy internals
   (`checkoutguards`: lightning, playlock; `helpcheck`: containerimages, lightning). They are the
   ratchet rows of `repoBoundaryEdges`, each naming its task; Task 1.2 cuts them one commit per
   edge (move the package to the group it belongs to, or publish it in `ccyAPI` with its reason),
   and the rows only shrink.
-  - Acceptance: the rule's fixture red then green, the sweep's 17 edges as rows, independent
+  - Acceptance: the rule's fixture red then green, the sweep's 17 edges as rows (15 once the
+    `ccyenv` pair is cut; the ratchet also holds the two v1 `lightning` rows), independent
     review, and no stays package importing an unpublished ccy package outside the ratchet.
 
 ### Phase 2: extract kit (the leaf)
@@ -219,9 +222,12 @@ Task detail, status notes and the repository-boundary decision are in
     `3ef0a1afa`; it dropped `internal/hostgit`, which the ccy repository's `internal/ccygit`
     replaces). The 69 Go units that are in that release and exist here (cmd, internal and the `qa/` gates) are
     frozen in `src-go/extracted-trees.tsv`, `git diff 3ef0a1afa..` over them empty. Still open:
-    `internal/hostgit` (here only; it stays while anything here imports it: five importers in the
-    ccy group (`ccc`, `ccproject`, `ccylaunch`, `sessions`, `teams/host`) go with the trees,
-    and the desktop tools still use it), and the file trees
+    `internal/hostgit` (here only; it stays while anything here imports it: the desktop tools use it
+    (it is stays', Task 1.6), and of the five ccy-group importers this passage named only `ccc`
+    is left (a ratchet row): it goes to ccy's repository and uses ccy's `internal/ccygit` there,
+    which has the surface it needs: `ccygit.New(r execx.Runner) *gitx.Git` at v0.1.66, the same
+    signature as `hostgit.New`, and `ccc` calls only `Dirty`, `CommitAll`, `InitRepo` and
+    `SetLocalConfig` on the result), and the file trees
     (`files/var/local/claude-yolo/`, `files/var/local/claude-code/`, `files/opt/claude-yolo/`,
     `docs/ccy*.md`), which hooks, tests and plays here still read, so they are frozen when those
     read the pinned release instead.

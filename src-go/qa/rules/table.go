@@ -528,7 +528,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/boottime", group: groupCcy},
 	{unit: "internal/bus", group: groupStaysV1},
 	{unit: "internal/ccc", group: groupCcy},
-	{unit: "internal/ccyenv", group: groupCcy},
+	{unit: "internal/incontainer", group: groupStays},
 	{unit: "internal/ccylimits", group: groupCcy},
 	{unit: "internal/ccystart", group: groupCcy},
 	{unit: "internal/chatclientinfo", group: groupStays},
@@ -550,7 +550,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/histclean", group: groupStays},
 	{unit: "internal/historypick", group: groupStays},
 	{unit: "internal/hostcheckout", group: groupCcy},
-	{unit: "internal/hostgit", group: groupCcy},
+	{unit: "internal/hostgit", group: groupStays},
 	{unit: "internal/importrewrite", group: groupStays},
 	{unit: "internal/keyrelay", group: groupCcy},
 	{unit: "internal/lightning", group: groupCcy},
@@ -613,9 +613,8 @@ const (
 	// The edges of a package that stays into a package that leaves (Task 1.6), each cut by Task
 	// 1.2: the package moves to the group it belongs to, or is published in ccyAPI with its reason.
 	taskMatrixClients = "Plan 00270 Task 1.6: matrixclients is regrouped to stays or published (Task 4.6)"
-	taskHostgit       = "Plan 00270 Task 1.6: hostgit is regrouped to stays once its ccy importers are cut (Task 4.1)"
+	taskHostgit       = "Plan 00270 Task 1.6: hostgit is stays' (its ccy importer, ccc, moves to ccy's repository and uses ccy's ccygit there, Task 4.1)"
 	taskDesktopenv    = "Plan 00270 Task 1.6: desktopenv is regrouped to stays or published"
-	taskCcyenv        = "Plan 00270 Task 1.6: ccyenv is regrouped to stays or published"
 	taskCcyTreeTests  = "Plan 00270 Task 1.6: the tests that read ccy's trees move to ccy's repository (Task 4.3)"
 )
 
@@ -629,15 +628,8 @@ var repoBoundaryEdges = []repoEdge{
 	{from: "internal/chatclientinfo", to: "internal/matrixclients", task: taskMatrixClients},
 	{from: "internal/matrixclientguards", to: "internal/matrixclients", task: taskMatrixClients},
 	{from: "internal/pingbus/statusline", to: "internal/matrixclients", task: taskMatrixClients},
-	{from: "cmd/checkout-gate", to: "internal/hostgit", task: taskHostgit},
-	{from: "cmd/release-plan", to: "internal/hostgit", task: taskHostgit},
-	{from: "internal/promptfetch", to: "internal/hostgit", task: taskHostgit},
-	{from: "internal/promptgit", to: "internal/hostgit", task: taskHostgit},
-	{from: "internal/vmtest", to: "internal/hostgit", task: taskHostgit},
-	{from: "internal/watchlist", to: "internal/hostgit", task: taskHostgit},
+	{from: "internal/ccc", to: "internal/hostgit", task: taskHostgit},
 	{from: "internal/open", to: "internal/desktopenv", task: taskDesktopenv},
-	{from: "internal/setuprclone", to: "internal/ccyenv", task: taskCcyenv},
-	{from: "internal/vaultlist", to: "internal/ccyenv", task: taskCcyenv},
 	{from: "internal/checkoutguards", to: "internal/lightning", task: taskCcyTreeTests},
 	{from: "internal/checkoutguards", to: "internal/playlock", task: taskCcyTreeTests},
 	{from: "internal/helpcheck", to: "internal/containerimages", task: taskCcyTreeTests},
