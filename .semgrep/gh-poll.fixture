@@ -93,6 +93,24 @@ curl -fsSL --retry 5 -o out/fzf.tar.gz "https://example.com/fzf.tar.gz"
 # ruleid: ci-fetch-unbounded
 curl -fsSL --max-time 300 -o out/fzf.tar.gz \
   "https://example.com/fzf.tar.gz"
+# ruleid: ci-fetch-unbounded
+curl -fsSL --retry 0 --max-time 300 -o out/fzf.tar.gz "https://example.com/fzf.tar.gz"
+# ruleid: ci-fetch-unbounded
+curl -fsSL --retry=0 --max-time 300 -o out/fzf.tar.gz "https://example.com/fzf.tar.gz"
+# ruleid: ci-fetch-unbounded
+curl -fsSL --retry 5 --max-time 0 -o out/fzf.tar.gz "https://example.com/fzf.tar.gz"
+# ruleid: ci-fetch-unbounded
+wget -q -O out/a.tar.gz "https://example.com/a.tar.gz"
+# ruleid: ci-fetch-unbounded
+wget -q --tries=5 -O out/a.tar.gz "https://example.com/a.tar.gz"
+# ruleid: ci-fetch-unbounded
+wget -q --timeout=60 -O out/a.tar.gz "https://example.com/a.tar.gz"
+# ruleid: ci-fetch-unbounded
+wget -q --tries=1 --timeout=60 -O out/a.tar.gz "https://example.com/a.tar.gz"
+# ruleid: ci-fetch-unbounded
+wget -q --tries=0 --timeout=60 -O out/a.tar.gz "https://example.com/a.tar.gz"
+# ruleid: ci-fetch-unbounded
+wget -q --tries=5 --timeout=0 -O out/a.tar.gz "https://example.com/a.tar.gz"
 
 # --- both flags in the same command: clean ---
 
@@ -106,4 +124,11 @@ curl -fsSL -o out/gl.tar.gz \
 # ok: ci-fetch-unbounded
 curl --retry=5 --max-time=300 -fsSL "$url" -o out/b
 # ok: ci-fetch-unbounded
+wget -q --tries=5 --timeout=60 -O out/a.tar.gz "https://example.com/a.tar.gz"
+# ok: ci-fetch-unbounded
+wget -q -t 5 -T 60 -O out/a.tar.gz \
+  "https://example.com/a.tar.gz"
+# ok: ci-fetch-unbounded
 # a comment that mentions curl -fsSL does not run it
+# ok: ci-fetch-unbounded
+# nor does a comment that mentions wget -q

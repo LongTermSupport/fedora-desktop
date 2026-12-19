@@ -1191,7 +1191,10 @@ gh api "repos/<owner>/<repo>/actions/workflows/qa.yml/runs?per_page=100&page=1"
 ### ci-fetch-unbounded
 
 **What it is.** A `curl` in a file CI runs (`.github/workflows/*.yml`, `scripts/ci-*.bash`)
-whose command has no `--retry` or no `--max-time`. A command is its line and the lines a
+whose command has no `--retry` or no `--max-time`, or whose count or bound is `0` (`--retry 0`
+retries nothing, `--max-time 0` bounds nothing); a `wget` there with no `--tries`/`-t` of 2 or
+more or no `--timeout`/`-T` of 1 or more (`--tries=0` retries without end). A huge bound is not
+judged: no pattern can say how long is too long. A command is its line and the lines a
 trailing backslash continues. A third rule in `.semgrep/gh-poll.yml`, proven against
 `.semgrep/gh-poll.fixture` and run by `qa-gh-poll.bash`; its findings are counted under its own
 name. Blocking, with no allowlist.

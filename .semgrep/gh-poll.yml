@@ -99,12 +99,18 @@ rules:
   # scripts, which can only be re-run as the whole job.
   - id: ci-fetch-unbounded
     patterns:
-      - pattern-regex: '(?m)^[^#\n]*\bcurl\b(?:[^\n\\]|\\\n)*'
-      - pattern-not-regex: '(?m)^[^#\n]*\bcurl\b(?=(?:[^\n\\]|\\\n)*[ \t]--retry(?:[ \t=]|\\\n))(?=(?:[^\n\\]|\\\n)*[ \t]--max-time(?:[ \t=]|\\\n))(?:[^\n\\]|\\\n)*'
+      - pattern-either:
+          - patterns:
+              - pattern-regex: '(?m)^[^#\n]*\bcurl\b(?:[^\n\\]|\\\n)*'
+              - pattern-not-regex: '(?m)^[^#\n]*\bcurl\b(?=(?:[^\n\\]|\\\n)*[ \t]--retry(?:[ \t=]|\\\n)+[1-9])(?=(?:[^\n\\]|\\\n)*[ \t]--max-time(?:[ \t=]|\\\n)+[1-9])(?:[^\n\\]|\\\n)*'
+          - patterns:
+              - pattern-regex: '(?m)^[^#\n]*\bwget\b(?:[^\n\\]|\\\n)*'
+              - pattern-not-regex: '(?m)^[^#\n]*\bwget\b(?=(?:[^\n\\]|\\\n)*[ \t](?:--tries|-t)(?:[ \t=]|\\\n)+(?:[2-9]|[1-9][0-9]))(?=(?:[^\n\\]|\\\n)*[ \t](?:--timeout|-T)(?:[ \t=]|\\\n)+[1-9])(?:[^\n\\]|\\\n)*'
     message: >
-      ci-fetch-unbounded: this curl in a CI file has no retry or no overall time bound, so one
-      network fault fails the whole QA job. Add --retry 5 --retry-all-errors --retry-delay 3
-      --connect-timeout 20 --max-time 300 to the same command. See CLAUDE/QA.md
+      ci-fetch-unbounded: this curl or wget in a CI file has no retry or no overall time bound
+      (a count of 0, or for wget 1, is no retry; a bound of 0 is no bound), so one network fault
+      fails the whole QA job. Add --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20
+      --max-time 300 (curl) or --tries=5 --timeout=60 (wget) to the same command. See CLAUDE/QA.md
       "ci-fetch-unbounded".
     paths:
       include:
