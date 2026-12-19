@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -110,6 +111,10 @@ func (s Scope) Reads(path string) bool {
 	return false
 }
 
+// fileExtensions are the extensions of the file kinds a semgrep rule here names. A wildcard plus
+// any other dot can name a directory (`build/*.app`, `*.egg-info`), so it is not a file pattern.
+var fileExtensions = []string{"yml", "yaml", "bash", "sh", "md", "go", "json", "toml", "py", "j2", "tsv"}
+
 // fileGlobs is whether globs is a non-empty list each of which ends in a file pattern: a last
 // path segment with a wildcard followed by a literal extension (`*.yml`, `ci-*.bash`) and no
 // further wildcard. A dot alone proves nothing (`.github`, `vendor/github.com`, `docs/v1.2` are
@@ -120,6 +125,9 @@ func fileGlobs(globs []string) bool {
 		last := g[strings.LastIndex(g, "/")+1:]
 		star := strings.LastIndex(last, "*")
 		if star < 0 || strings.Contains(last, "**") || !strings.Contains(last[star:], ".") || strings.ContainsAny(last[star+1:], "*?[") {
+			return false
+		}
+		if !slices.Contains(fileExtensions, last[strings.LastIndex(last, ".")+1:]) {
 			return false
 		}
 	}

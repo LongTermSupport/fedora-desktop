@@ -156,6 +156,22 @@ func TestScopeOfADotInADirectoryNameIsNotAFilePattern(t *testing.T) {
 	}
 }
 
+// A wildcard plus a dot can still name a directory (`build/*.app`, `*.egg-info`, `*.d`): only an
+// extension of a file kind the repository's rules name is a file pattern.
+func TestScopeOfAWildcardDirectoryPatternIsNotAFilePattern(t *testing.T) {
+	for _, include := range []string{"['build/*.app']", "['*.egg-info']", "['x/*.d']"} {
+		scope, err := ParseScope("r.yml", []byte("rules:\n  - id: a\n    paths:\n      include: "+include+"\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, rel := range []string{"build/x.app/a.go", "pkg.egg-info/a.txt", "x/y.d/a.md"} {
+			if !scope.Reads(rel) {
+				t.Errorf("include %s: Reads(%s) = false, want true", include, rel)
+			}
+		}
+	}
+}
+
 // A slash-less file glob is pinned as the matcher answers it today: it reaches a file at depth.
 func TestScopeOfASlashlessFileGlobReachesDeepFiles(t *testing.T) {
 	scope, err := ParseScope("r.yml", []byte("rules:\n  - id: a\n    paths:\n      include: ['*.bash']\n"))
