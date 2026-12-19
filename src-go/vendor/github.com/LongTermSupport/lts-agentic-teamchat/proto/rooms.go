@@ -205,6 +205,22 @@ func metaSpec(r Roster, id, mainID string) RoomSpec {
 	}
 }
 
+// standingClause is the words the questions topic adds after the coordinator's handle when the
+// coordinator is a declared standby leading in the primary's place: ", standing in for P,". It is
+// "" when the primary leads or when the roster names no stand-in, so a team with no standby keeps
+// the topic it had (Plan 00002 Task 1.9).
+func standingClause(server string, r Roster, coordinator string) string {
+	fo := r.Failover
+	if fo.Primary == "" || fo.Primary == coordinator || !slices.Contains(fo.Standbys, coordinator) {
+		return ""
+	}
+	primary, ok := Localpart(fo.Primary, server)
+	if !ok {
+		return ""
+	}
+	return ", standing in for " + primary + ","
+}
+
 // questionsSpec holds the humans and every non-parked member (A 4.1): the members read answers
 // by event ID, and only the humans and the coordinator post, by power level. Messages are at 50
 // in every state, so a declared human (at 50) can always post and an agent (at 0) cannot; while
@@ -220,6 +236,7 @@ func questionsSpec(server string, r Roster, id, mainID string, full bool) RoomSp
 			posters = append(posters, liaison)
 		}
 		if handle, ok := Localpart(coordinator, server); ok {
+			handle += standingClause(server, r, coordinator)
 			topic = "Questions the coordinator " + handle +
 				" could not answer itself. Answer here; the coordinator reads every message in this room."
 			if liaisonHandle, named := Localpart(liaison, server); hasLiaison && named {

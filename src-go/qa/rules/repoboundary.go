@@ -71,7 +71,7 @@ type repoEdge struct {
 const srcGoModule = "github.com/LongTermSupport/fedora-desktop/src-go"
 
 // RepoBoundary holds src-go's imports to the order its repositories will have.
-var RepoBoundary = newRepoBoundary(srcGoModule, repoGroups, teamchatAPI, repoBoundaryEdges)
+var RepoBoundary = newRepoBoundary(srcGoModule, repoGroups, publishedAPI(), repoBoundaryEdges)
 
 const repoBoundaryDoc = `project_repo_boundary flags an import that crosses a planned repository boundary
 (Plan 00270): src-go is to be split into lts-agentic-go-kit (group kit), lts-agentic-teamchat
@@ -94,9 +94,11 @@ packages included, the nested qa module not judged):
   cannot be extracted first;
 - an import of a stays-v1 package from a package that moves: the new repositories carry the v2
   bus only (Plan 00270 Q4);
-- an import of a teamchat package from outside teamchat when the package is not teamchat's
-  published API (teamchatAPI in qa/rules/table.go, Plan 00270 Task 1.3): after the split the
-  rest of teamchat is internal to its repository, which Go refuses to import;
+- an import of a package of a group that leaves (teamchat, ccy) from outside that group when the
+  package is not the group's published API (teamchatAPI and ccyAPI in qa/rules/table.go, Plan
+  00270 Task 1.3): after the split the rest of the group is internal to its repository, which Go
+  refuses to import. This is the direction that runs with the order, a package that stays
+  reaching into a package that goes: it compiles today and breaks the day the group leaves;
 - a package with no group row, so a new package is placed before it can couple.
 
 A known edge is excused only by its row in repoBoundaryEdges, naming the task that cuts it; the
@@ -109,8 +111,8 @@ build flag.
 How to fix: invert the edge (move the shared part down into the lower group, or hand it in
 through a seam the lower package defines), move the package to the group it belongs to (its
 row), keep the code that needs v1 in a package that stays, or read teamchat through a package
-of its published API (adding one to teamchatAPI is a decision about teamchat's API, recorded
-in its package doc).`
+of its published API (adding one to teamchatAPI or ccyAPI is a decision about that group's API,
+recorded in its package doc).`
 
 // newRepoBoundary is the rule over module, with the groups, teamchat's published packages and
 // the known edges given.
@@ -152,7 +154,7 @@ func (r repoRules) verdict(fromGroup repoGroup, to string) (importVerdict, repoG
 		return importIntoV1, toGroup
 	case !repoImportAllowed(fromGroup, toGroup):
 		return importCrossesOrder, toGroup
-	case toGroup == groupTeamchat && fromGroup != groupTeamchat && !slices.Contains(r.api, to):
+	case toGroup.moves() && toGroup != groupKit && toGroup != fromGroup && !slices.Contains(r.api, to):
 		return importNotAPI, toGroup
 	}
 	return importClean, toGroup
@@ -188,7 +190,7 @@ func runRepoBoundary(pass *analysis.Pass, module string, r repoRules) {
 			case importIntoV1:
 				pass.Reportf(spec.Pos(), "%s (%s) imports %s, a v1 bus package (stays-v1), which never leaves fedora-desktop (project_repo_boundary): a package bound for a new repository carries the v2 bus only (Plan 00270 Q4); read the v2 equivalent, or keep the code that needs v1 in a package that stays", from, fromGroup, to)
 			case importNotAPI:
-				pass.Reportf(spec.Pos(), "%s (%s) imports %s, which is not teamchat's published API (project_repo_boundary): once split (Plan 00270) the rest of teamchat is internal to its repository; read teamchat through a package of teamchatAPI in qa/rules/table.go, or make this one part of the API (Task 1.3: its package doc says so)", from, fromGroup, to)
+				pass.Reportf(spec.Pos(), "%s (%s) imports %s, which is not %s's published API (project_repo_boundary): once split (Plan 00270) the rest of %s is internal to its repository, which Go refuses to import; read %s through a package of its published API (teamchatAPI or ccyAPI in qa/rules/table.go), or make this one part of the API (its package doc says so)", from, fromGroup, to, toGroup, toGroup, toGroup)
 			case importCrossesOrder:
 				pass.Reportf(spec.Pos(), "%s (%s) imports %s (%s), against the repository order kit <- teamchat <- ccy <- stays (project_repo_boundary): once split (Plan 00270) %s cannot reach %s; move the shared part down into %s, hand it in through a seam %s defines, or move the package to its right group", from, fromGroup, to, toGroup, fromGroup, toGroup, fromGroup, from)
 			}

@@ -5461,12 +5461,16 @@ is teamchat).
 - An import of a group to the importer's right in the order: kit importing teamchat, ccy or
   stays; teamchat importing ccy or stays; ccy importing stays. Any import spelling (a name, `_`,
   `.`).
-- An import of a stays-v1 package from kit, teamchat or ccy. stays and stays-v1 may import any
-  group.
-- An import of a teamchat package from outside teamchat (ccy or stays) when the package is not
-  teamchat's published API, the list `teamchatAPI` (same file; Task 1.3): once split, the rest
-  of teamchat is `internal/` to its repository, which Go refuses to import. Each listed package
-  says "teamchat's published API" in its package doc (`TestTeamchatAPIRowsArePublishedTeamchatPackages`).
+- An import of a stays-v1 package from kit, teamchat or ccy. stays and stays-v1 may import kit,
+  and a group that leaves only through its published API (next bullet).
+- An import of a package of a group that leaves (teamchat, ccy) from outside that group when the
+  package is not the group's published API, the lists `teamchatAPI` and `ccyAPI` (same file;
+  Tasks 1.3 and 1.6): once split, the rest of the group is `internal/` to its repository, which
+  Go refuses to import. This is the direction that runs with the order, a package that stays
+  reaching into one that goes: it compiles today and breaks the day the group leaves. Each
+  listed package says "teamchat's published API" (or "ccy's published API") in its package doc,
+  and is a package of its own group (`TestTeamchatAPIRowsArePublishedTeamchatPackages`,
+  `TestCcyAPIRowsArePublishedCcyPackages`); `ccyAPI` starts empty.
 - A package with no row, reported at its package clause, so a new package is placed before it
   can couple.
 
@@ -5517,6 +5521,17 @@ needs v1 in a package that stays.
   (`helpcheck` on `admin` and `loadgen`, `checkoutguards` on `host/lxc/unit` and `v1names`,
   `installplay` on `host`, `host/lxc` and `member/kit`) are ratchet rows. Green: the driver over
   the real tree reports nothing.
+- The same check for ccy (Task 1.6). Red, fixture: `internal/desktop` and
+  `internal/teamchat/installplay` (stays) importing `internal/ccytool`, which the fixture's API
+  list leaves out, while `internal/ccypub`, which it lists, is clean: the two new findings were
+  absent before the rule changed. Red, real tree: 20 findings over 17 edges. `matrixclients`
+  imported by `cmd/chat-client-info`, `chatclientinfo`, `matrixclientguards` and the v1
+  `pingbus/statusline`; `hostgit` by `cmd/checkout-gate`, `cmd/release-plan`, `promptfetch`,
+  `promptgit`, `vmtest` and `watchlist`; `desktopenv` by `open`; `ccyenv` by `setuprclone` and
+  `vaultlist`; and tests reading ccy's trees (`checkoutguards` on `lightning` and `playlock`,
+  `helpcheck` on `containerimages` and `lightning`). All 17 are ratchet rows naming Task 1.6;
+  Task 1.2 cuts them, and `ccyAPI` stays empty until a package is published with its reason.
+  Green: the driver over the real tree reports nothing.
 
 ### project_interrupted_wait
 

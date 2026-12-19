@@ -145,6 +145,8 @@ type releasePin struct {
 	Version      string            `yaml:"ccy_version"`
 	SourceCommit string            `yaml:"ccy_source_commit"`
 	ImageGo      string            `yaml:"ccy_image_go"`
+	Container    string            `yaml:"ccy_container_version"`
+	Teamchat     string            `yaml:"ccy_teamchat_version"`
 	SHA256       map[string]string `yaml:"ccy_sha256"`
 	LibCommands  map[string]string `yaml:"ccy_lib_commands"`
 	Libs         []string          `yaml:"ccy_libs"`

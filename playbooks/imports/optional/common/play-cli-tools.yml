@@ -200,6 +200,16 @@
         go_command_mode: "0755"
       tags: disk-reclaim
 
+    # The disk habits (issue #664): what holds disk, each item with the command that reclaims it
+    # and a proof the command removes only what is safe. Reads only unless told to reclaim.
+    - name: Build and Install the disk-triage Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: disk-triage
+        go_command_dest: "{{ user_bin_dir }}/disk-triage"
+        go_command_mode: "0755"
+      tags: disk-reclaim
+
     # ── mpv ──────────────────────────────────────────────────────────────────────
     # A terminal media player (`mpv clip.ogg`; Opus, Vorbis, FLAC and the rest through
     # ffmpeg). It is in Fedora's own repositories, built on ffmpeg-free, so this play needs

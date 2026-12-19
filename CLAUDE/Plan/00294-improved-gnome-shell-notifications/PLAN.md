@@ -41,7 +41,7 @@ Notification Configurator. Nothing is built by this plan yet: the owner picks th
 
 - [ ] ⬜ **Task 2.1**: Confirm on the real Fedora 44 shell: `rpm -q gnome-shell`, how many cards stack, whether per-app stacks show.
 - [ ] ⬜ **Task 2.2**: Owner answers which failure they see: banners missing, list full, or oldest messages gone.
-- [ ] ⬜ **Task 2.3**: Read the shortlisted extensions' repositories (last commit, Shell 50 issues, licence); read Notification Configurator's rate-limit code first.
+- [x] ✅ **Task 2.3**: Read the shortlisted extensions' repositories (last commit, Shell 50 issues, licence); read Notification Configurator's rate-limit code first. Result: [SHORTLIST.md](SHORTLIST.md), scored against the owner's three problems.
 
 ### Phase 3: Build (only if a shell-side route is chosen)
 

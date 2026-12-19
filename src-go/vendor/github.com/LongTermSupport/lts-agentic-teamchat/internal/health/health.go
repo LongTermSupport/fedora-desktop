@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/LongTermSupport/lts-agentic-teamchat/internal/failover"
 	"github.com/LongTermSupport/lts-agentic-teamchat/internal/host"
 	"github.com/LongTermSupport/lts-agentic-teamchat/internal/teamlock"
 	"github.com/LongTermSupport/lts-agentic-teamchat/matrix"
@@ -61,6 +62,10 @@ type View struct {
 	Humans   []status.Human
 	Problems []status.Problem
 	Presence map[string]string
+	// Announced is, for a team that declares a standby, the declared seats with a kit announce in
+	// the meta room no older than proto.KitAnnounceFresh, sorted; a seat not in it runs a kit the
+	// host cannot tell stands in, or one restarted onto a kit that posts none.
+	Announced []string
 	// Standby is the declared pair and who acts, nil for a team that declares no standby.
 	Standby *StandbyFacts
 }
@@ -71,6 +76,15 @@ type View struct {
 type StandbyFacts struct {
 	Primary, Standby, Acting string
 	PrimaryGone, StandbyGone bool
+	// Resting is that the team is resting (Plan 00002 Task 0.3): its main room's newest real post
+	// is a coordinator's wind-down or shut-down. A resting team gets no coordinator switch.
+	Resting bool
+	// Returning is the roster's returning marker (Plan 00002 Task 1.12a): the primary is back, and
+	// the stand-in acting hands back after the wait.
+	Returning bool
+	// Pending is the coordinator switch the roster records and has not finished; its Promote is
+	// empty when none is.
+	Pending failover.Switch
 }
 
 // Viewer starts the child's read-only view of a team. A failure wraps ErrViewFiles when the
@@ -158,6 +172,10 @@ type Config struct {
 	Boot         BootClock
 	Period       time.Duration
 	FailoverPath func(paths.TeamID) string
+	// FailoverGuard is asked under the team lock before the failover step acts, and refuses while
+	// a restore, a carry or a drill import is recorded; it is given with the rest. A guard that
+	// cannot tell is a refusal.
+	FailoverGuard func(paths.TeamID) error
 }
 
 // Tick is the health tick.

@@ -45,6 +45,8 @@ func dutyProblem(coordinator, handle string, d duty.Duty) string {
 	switch {
 	case !validHandle(handle):
 		return problemNotHandle
+	case d == duty.Standby:
+		return "is given standby, which is derived from standbys and not declared here; name the seat in standbys"
 	case handle == coordinator:
 		return "is the team's coordinator, whose duty follows from coordinator and is not declared here"
 	case d == duty.Coordinator && duty.HostHandle(handle):
@@ -126,8 +128,12 @@ func checkDuties(coordinator string, duties map[string]duty.Duty, f fields) erro
 	return nil
 }
 
-// DutyOf is handle's duty in the team: its `duties` entry, else the default (duty.Of).
+// DutyOf is handle's duty in the team: its `duties` entry, else standby for a seat the team
+// declares in `standbys`, else the default (duty.Of).
 func (t Team) DutyOf(handle string) duty.Duty {
+	if _, declared := t.Duties[handle]; !declared && slices.Contains(t.Standbys, handle) {
+		return duty.Standby
+	}
 	return duty.Of(handle, t.Coordinator, t.Duties)
 }
 

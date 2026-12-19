@@ -314,6 +314,10 @@ also	.github/workflows/*.yml,.github/workflows/*.yaml,.github/actions/*/action.y
 # hides every command the pin names, and qa-all's isolation tests build a tree holding one, so a
 # pin change runs their tests as well.
 also	vars/golang.yml,files/usr/local/share/ccy/ccy-release.pin,playbooks/imports/optional/common/play-md-viewer.yml	go	-	qa/toolchain,qa/gates,qa/all,qa/commandclass
+# ccy-release-drift (src-go/qa/toolchain) holds the container version this tree's Dockerfile and
+# launcher record, and the host teamchat pin, to the ccy release pin's lines, so a change to any of
+# them runs it (the pin itself is routed above).
+also	files/var/local/claude-yolo/Dockerfile,files/var/local/claude-yolo/claude-yolo,files/usr/local/share/teamchat/teamchat-release.pin	go	-	qa/toolchain,internal/installplay,qa/commandclass
 # The toolchain gate judges the installed tools against .qa-versions (which it covers) and the Go
 # floor of src-go/go.mod and src-go/qa/go.mod; it runs whole when one, its wrapper, its Go package or command, or the
 # wrapper library change. It also runs after any changed shell or Python file (the post row below).
@@ -370,7 +374,7 @@ also	files/usr/local/share/teamchat/tuwunel.pin	version-pins	covered
 # The teamchat release pin (Plan 00270 Task 3.3): installplay's tests hold its shape and the
 # play to it, so a bump runs them.
 also	files/usr/local/share/teamchat/teamchat-release.pin	version-pins	covered
-also	files/usr/local/share/teamchat/teamchat-release.pin	go	covered	internal/installplay
+also	files/usr/local/share/teamchat/teamchat-release.pin	go	covered	internal/installplay,qa/toolchain
 also	vars/fzf-pin.yml	version-pins	covered
 # The ccy release pin (Plan 00270 Task 4.3): scripts/test-ccy-info-flags.bash names it, so a bump
 # runs that test, which holds the pin's shape and runs the pinned front.
