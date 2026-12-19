@@ -34,7 +34,12 @@ T_RENDER="Render the ccy Failover Inputs From host_vars"
 T_RENDER_FAILED="Fail With the ccy Failover Input Helper's Reason"
 T_WRITE_LISTS="Write the ccy Session Token Lists"
 T_WRITE_DECL="Write the ccy Session Declarations"
-INPUTS_GATE="when: ccy_failover_sessions is defined"
+INPUTS_COND="ccy_failover_sessions is defined"
+
+# has_gate <block text> <condition>: the task is gated on the condition, whether `when:` holds it on
+# one line or as an item of a list (a write guarded by the dry-run register rule has a list, the
+# gate its first item).
+has_gate() { grep -q -F -e "when: $2" -e "- $2" <<<"$1"; }
 
 check() { # check <description> <command...>; a failing case prints what the command said
     local what="$1" out
@@ -228,7 +233,7 @@ inputs_are_gated_on_their_var_only() { # written wherever declared, whether or n
     for task in "$T_RENDER" "$T_WRITE_LISTS" "$T_WRITE_DECL"; do
         local b
         b="$(block "$f" "$task")"
-        grep -q -F "$INPUTS_GATE" <<<"$b" && ! grep -q 'ccy_token_failover' <<<"$b" || out="$out [$task]"
+        has_gate "$b" "$INPUTS_COND" && ! grep -q 'ccy_token_failover' <<<"$b" || out="$out [$task]"
     done
     [[ -z "$out" ]] || {
         echo "not gated on ccy_failover_sessions alone:$out"
@@ -374,7 +379,7 @@ failover_default_turned_on() { # a copy of the play whose failover switch defaul
 T_STATE_DIR="Ensure the ccy State Directory Exists Where the Failover Is Declared"
 T_MARKER_WRITE="Write the ccy Failover Opt-In Marker Where the Failover Is Declared"
 T_MARKER_REMOVE="Remove the ccy Failover Opt-In Marker Where the Failover Is Not Declared"
-DECLARED_WHEN='when: ccy_token_failover | default(false) | bool'
+DECLARED_COND='ccy_token_failover | default(false) | bool'
 
 marker_is_written_only_where_declared_before_the_enable() { # ccy v0.1.32 restore enables the timer only where the marker exists, so only a declaring host may have it
     local f="${1:-$PLAY}" d w e
@@ -382,8 +387,8 @@ marker_is_written_only_where_declared_before_the_enable() { # ccy v0.1.32 restor
         grep -q 'content: ""' <<<"$(block "$f" "$T_MARKER_WRITE")" &&
         grep -q 'force: false' <<<"$(block "$f" "$T_MARKER_WRITE")" &&
         grep -q 'owner: "{{ user_login }}"' <<<"$(block "$f" "$T_MARKER_WRITE")" &&
-        grep -q -F "$DECLARED_WHEN" <<<"$(block "$f" "$T_MARKER_WRITE")" &&
-        grep -q -F "$DECLARED_WHEN" <<<"$(block "$f" "$T_STATE_DIR")" || return 1
+        has_gate "$(block "$f" "$T_MARKER_WRITE")" "$DECLARED_COND" &&
+        has_gate "$(block "$f" "$T_STATE_DIR")" "$DECLARED_COND" || return 1
     d="$(line_of "$f" "$T_STATE_DIR")"
     w="$(line_of "$f" "$T_MARKER_WRITE")"
     e="$(line_of "$f" "$T_ENABLE_FAILOVER")"
@@ -406,7 +411,7 @@ marker_written_unconditionally() { # a copy of the play whose marker is written 
     awk -v n="- name: $T_MARKER_WRITE" '
         { l = $0; sub(/^ */, "", l) }
         l == n { on = 1 }
-        on && /when: ccy_token_failover/ { on = 0; next }
+        on && (/when: ccy_token_failover/ || /- ccy_token_failover \| default/) { on = 0; next }
         { print }' "$1" >"$out"
     echo "$out"
 }
@@ -543,7 +548,7 @@ check "that rule is held: it fails with the fail task removed" fails_on_mutant r
 check "both input files are written 0600, owned by the user, from the helper's output, with no diff" inputs_are_written_private
 check "that rule is held: it fails with the mode removed" fails_on_mutant inputs_are_written_private "$(without_line "$PLAY" 'mode: "0600"')"
 check "the inputs are written wherever declared, whether or not the failover timer runs" inputs_are_gated_on_their_var_only
-check "that gate is held: it fails with the gate removed" fails_on_mutant inputs_are_gated_on_their_var_only "$(without_line "$PLAY" "$INPUTS_GATE")"
+check "that gate is held: it fails with the gate removed" fails_on_mutant inputs_are_gated_on_their_var_only "$(without_line "$PLAY" "$INPUTS_COND")"
 check "the files are written only after the helper has rendered them" inputs_are_written_after_rendering
 check "the inputs are checked before the play changes anything" inputs_are_checked_before_any_change
 check "the play claims no other writer of the two files" no_other_writer_is_claimed

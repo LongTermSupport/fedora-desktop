@@ -61,6 +61,7 @@
         owner: root
         group: root
         mode: '0755'
+      register: remote_desktop_toggle_dir_l58
 
     - name: Deploy rdt LAN CIDR Configuration
       ansible.builtin.copy:
@@ -69,6 +70,7 @@
         owner: root
         group: root
         mode: '0644'
+      when: not (ansible_check_mode and remote_desktop_toggle_dir_l58 is changed)
 
     # =========================================================================
     # Toggle CLI
@@ -81,6 +83,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0755'
+      register: remote_desktop_toggle_dir_l78
 
     - name: Deploy rdt Toggle Script
       ansible.builtin.copy:
@@ -89,6 +92,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0755'
+      when: not (ansible_check_mode and remote_desktop_toggle_dir_l78 is changed)
 
     # =========================================================================
     # GNOME Shell Quick-Settings Extension
@@ -101,6 +105,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0755'
+      register: remote_desktop_toggle_dir_l98
 
     - name: Copy Extension Files
       ansible.builtin.copy:
@@ -112,6 +117,7 @@
       loop:
         - extension.js
         - metadata.json
+      when: not (ansible_check_mode and remote_desktop_toggle_dir_l98 is changed)
 
     # =========================================================================
     # Extension Reload (best-effort — Wayland needs a re-login for code to load)

@@ -56,6 +56,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0700'
+      register: nordvpn_openvpn_dir_l53
 
     - name: Create OpenVPN Configs Directory
       ansible.builtin.file:
@@ -127,6 +128,7 @@
               {{ nordvpn_username }}
               {{ nordvpn_password }}
           no_log: true
+          when: not (ansible_check_mode and nordvpn_openvpn_dir_l53 is changed)
       rescue:
         - name: Stop Because the Credentials File Could Not Be Written
           ansible.builtin.fail:

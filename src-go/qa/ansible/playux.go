@@ -875,6 +875,8 @@ func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 			if !slices.ContainsFunc(found, func(v string) bool { return strings.Contains(v, ": cannot be parsed as YAML") }) {
 				found = append(found, commandAlwaysChanged(rel, data)...)
 				found = append(found, readSkippedInCheckMode(rel, data)...)
+				found = append(found, writeIntoUncreatedDir(rel, data)...)
+				found = append(found, readOfSkippedWrite(rel, data)...)
 				found = append(found, changedWhenOnSuccess(rel, data)...)
 				found = append(found, installGuardTrustsRecord(rel, data)...)
 				found = append(found, filterListUnchecked(rel, data, repoVars)...)

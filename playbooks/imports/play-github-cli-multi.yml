@@ -156,6 +156,7 @@
         group: root
         mode: "0755"
       become: true
+      register: github_cli_multi_dir_l152
 
     - name: Deploy github443 helper modules
       ansible.builtin.copy:
@@ -168,6 +169,7 @@
         - core.py
         - cli.py
       become: true
+      when: not (ansible_check_mode and github_cli_multi_dir_l152 is changed)
 
     - name: Deploy github-ssh-443 toggle CLI
       ansible.builtin.copy:
@@ -788,6 +790,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0755"
+          register: github_cli_multi_dir_l785
 
         - name: Name Each Account's Signing Key in a File of Its Own
           ansible.builtin.copy:
@@ -802,6 +805,7 @@
           loop: "{{ github_accounts | dict2items }}"
           loop_control:
             label: "{{ item.key }}"
+          when: not (ansible_check_mode and github_cli_multi_dir_l785 is changed)
 
         # scp-style remotes need `:*/**`: a `**` not beside a slash matches no `/`.
         - name: Select Each Account's Key by the Repository's Remote
@@ -818,6 +822,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0644"
+          when: not (ansible_check_mode and github_cli_multi_dir_l785 is changed)
 
         # At the end of ~/.gitconfig, after the machine key in [user], so an account's key
         # wins in that account's repositories. The check below fails if anything overrides it.
@@ -916,6 +921,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0755"
+          register: github_cli_multi_dir_l913
 
         - name: Deploy _git-account-helper from template
           ansible.builtin.template:
@@ -924,6 +930,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0755"
+          when: not (ansible_check_mode and github_cli_multi_dir_l913 is changed)
 
         # The name before Plan 00286. The shell functions already defined in open shells still
         # call it, so it forwards to the new name until the next release removes it (Q4).
@@ -936,6 +943,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0755"
+          when: not (ansible_check_mode and github_cli_multi_dir_l913 is changed)
 
         - name: Create ~/.config/git-account-helper directory
           ansible.builtin.file:
@@ -944,6 +952,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0755"
+          register: github_cli_multi_dir_l941
 
         - name: Generate accounts.json configuration
           ansible.builtin.copy:
@@ -952,6 +961,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0644"
+          when: not (ansible_check_mode and github_cli_multi_dir_l941 is changed)
 
         - name: Create cache directory ~/.cache/git-account-helper
           ansible.builtin.file:
