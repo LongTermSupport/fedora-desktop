@@ -41,6 +41,12 @@ type madeDir struct {
 // writeIntoUncreatedDir returns the rule's findings of one YAML file, "<rel>:<line>: <rule>:
 // <why>", in document order. A file the YAML library cannot parse is a finding.
 func writeIntoUncreatedDir(rel string, data []byte) []string {
+	return eachTaskList(rel, data, writesIntoMadeDirs)
+}
+
+// eachTaskList runs a check over the run-unasked task list of each document of a YAML file and
+// returns every finding, in document order. A file the YAML library cannot parse is a finding.
+func eachTaskList(rel string, data []byte, check func(rel string, tasks []uxTask) []string) []string {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	var findings []string
 	for {
@@ -57,7 +63,7 @@ func writeIntoUncreatedDir(rel string, data []byte) []string {
 			return append(findings, rel+":"+line+": cannot be parsed as YAML, so its tasks cannot be judged: "+err.Error())
 		}
 		for _, top := range doc.Content {
-			findings = append(findings, writesIntoMadeDirs(rel, runTasks(top))...)
+			findings = append(findings, check(rel, runTasks(top))...)
 		}
 	}
 }

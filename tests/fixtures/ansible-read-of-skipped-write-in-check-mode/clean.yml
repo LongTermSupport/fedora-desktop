@@ -1,0 +1,66 @@
+# Fixture for the read-of-skipped-write-in-check-mode rule of src-go/qa/ansible: nothing in
+# this file may be reported. The plays are valid for ansible-playbook --syntax-check.
+
+- hosts: localhost
+  tasks:
+    - name: Download the archive
+      ansible.builtin.get_url:
+        url: "{{ asset_url }}"
+        dest: "{{ cache_dir }}/{{ asset }}"
+      when: not ansible_check_mode
+
+    # Skipped with the download.
+    - name: Unpack the archive
+      ansible.builtin.unarchive:
+        src: "{{ cache_dir }}/{{ asset }}"
+        dest: /opt/tool
+        remote_src: true
+      when: not ansible_check_mode
+
+    # Copied from the controller, not read on the host.
+    - name: Copy a file from the controller
+      ansible.builtin.copy:
+        src: "{{ cache_dir }}/{{ asset }}"
+        dest: /usr/local/bin/other
+
+    # A source nothing earlier writes.
+    - name: Copy a file already on the host
+      ansible.builtin.copy:
+        src: /etc/example/base.conf
+        dest: /etc/example/copy.conf
+        remote_src: true
+
+    - block:
+        - name: Unpack in a guarded block
+          ansible.builtin.unarchive:
+            src: "{{ cache_dir }}/{{ asset }}"
+            dest: /opt/tool2
+            remote_src: true
+      when: not ansible_check_mode
+
+- hosts: localhost
+  tasks:
+    # A write that is not skipped under --check leaves its file for the reader to find.
+    - name: Write a file
+      ansible.builtin.copy:
+        content: ""
+        dest: /var/tmp/made/file
+
+    - name: Copy it on the host
+      ansible.builtin.copy:
+        src: /var/tmp/made/file
+        dest: /var/tmp/made/file2
+        remote_src: true
+
+    # A reader before the writer is not this rule's.
+    - name: Read first
+      ansible.builtin.copy:
+        src: /var/tmp/later/file
+        dest: /var/tmp/earlier/file
+        remote_src: true
+
+    - name: Write later
+      ansible.builtin.copy:
+        content: ""
+        dest: /var/tmp/later/file
+      when: not ansible_check_mode

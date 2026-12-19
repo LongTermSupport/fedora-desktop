@@ -1,0 +1,41 @@
+# Fixture for the read-of-skipped-write-in-check-mode rule of src-go/qa/ansible: every line
+# marked EXPECT-FINDING must be reported, and nothing else. A task that writes a file is
+# skipped under ansible-playbook --check with when: not ansible_check_mode, so a later task
+# that reads that file on the host (remote_src) finds it missing and fails, unless it is
+# skipped too. The plays are valid for ansible-playbook --syntax-check.
+
+- hosts: localhost
+  tasks:
+    - name: Download the archive
+      ansible.builtin.get_url:
+        url: "{{ asset_url }}"
+        dest: "{{ cache_dir }}/{{ asset }}"
+      when: not ansible_check_mode
+
+    - name: Unpack the archive
+      ansible.builtin.unarchive:  # EXPECT-FINDING
+        src: "{{ cache_dir }}/{{ asset }}"
+        dest: /opt/tool
+        remote_src: true
+
+    - name: Install the binary from the cache
+      ansible.builtin.copy:  # EXPECT-FINDING
+        src: "{{cache_dir}}/{{ asset }}"
+        dest: /usr/local/bin/tool
+        remote_src: yes
+
+- hosts: localhost
+  tasks:
+    - name: Render a file into a staging tree
+      ansible.builtin.template:
+        src: thing.j2
+        dest: /var/tmp/stage/thing.conf
+      when:
+        - tool_wanted | bool
+        - not ansible_check_mode
+
+    - name: Copy out of the staging tree
+      ansible.builtin.copy:  # EXPECT-FINDING
+        src: /var/tmp/stage/thing.conf
+        dest: /etc/thing.conf
+        remote_src: true

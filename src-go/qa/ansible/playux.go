@@ -876,6 +876,7 @@ func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 				found = append(found, commandAlwaysChanged(rel, data)...)
 				found = append(found, readSkippedInCheckMode(rel, data)...)
 				found = append(found, writeIntoUncreatedDir(rel, data)...)
+				found = append(found, readOfSkippedWrite(rel, data)...)
 				found = append(found, changedWhenOnSuccess(rel, data)...)
 				found = append(found, installGuardTrustsRecord(rel, data)...)
 				found = append(found, filterListUnchecked(rel, data, repoVars)...)
