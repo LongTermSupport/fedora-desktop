@@ -155,7 +155,9 @@ handover while the last reader is moved.
   (`update-only --tidy`, Plan 00289) is the clean-up `shutdown-with-update` runs as root after
   its updates (the journal vacuumed to the play's cap, each filesystem's free space); it is
   refused to a non-root caller and never handed to sudo. The dnf step holds the kernel back
-  (`--exclude=kernel*`) while `/boot` is under its kernel floor, `Tidy` reports that floor, and `update-only --boot-floor` is the
+  (`--exclude=kernel*`) while `/boot` is under its kernel floor, and a failed upgrade of a loose
+  run is retried once with `--skip-unavailable` on the same argv (listed, said and journalled;
+  a strict run stops at the first failure, issue #699), `Tidy` reports that floor, and `update-only --boot-floor` is the
   check the dnf actions hook runs (any user, never sudo; rule in [docs/ccy.md](../docs/ccy.md)).
 - `internal/bootfloor/` — the `/boot` floor: 1.5 x the newest installed kernel set by
   rpm version order (`vmlinuz`, `initramfs`, `System.map`, `config` of one version; the rescue
