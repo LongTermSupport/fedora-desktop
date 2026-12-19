@@ -350,6 +350,25 @@ func TestSelfTestCannotRunOnAFailedExit(t *testing.T) {
 	}
 }
 
+// A report that decodes with no errors does not make a nonzero status a pass, and the status is
+// judged by NonzeroExitError, which names a kill by a signal as one (project_semgrep_exit_judged).
+func TestSelfTestJudgesAFailedExitThroughTheJudge(t *testing.T) {
+	for code, want := range map[int]string{2: "semgrep failed (exit 2)", -1: "semgrep was killed by a signal"} {
+		w := newSelfTestWorld(t, fixtureText)
+		w.reply = func(p string) proc.Result {
+			res := report(t, p, expected())
+			res.Code = code
+			res.Stderr = "the cause on stderr"
+			return res
+		}
+		err := w.prove(t)
+		var ff *FixtureError
+		if err == nil || errors.As(err, &ff) || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "the cause on stderr") {
+			t.Errorf("exit %d: err = %v", code, err)
+		}
+	}
+}
+
 func TestSelfTestRefusesAFixtureThatMarksNothing(t *testing.T) {
 	w := newSelfTestWorld(t, "fine()\n# ok: rule-a\nfine()\n")
 	w.reply = func(p string) proc.Result { return report(t, p, nil) }

@@ -5839,18 +5839,33 @@ shape: `patterns` (any nonzero status, report in a `--json-output` file never re
 path), `readywait` and `sttrules` (status 2 or more, stderr only), and `changed`'s semgrep check
 (status 2 or more, the merged output only, the report file unread).
 
-**What it flags**, outside package `semgrepreport` and outside test files: in a function that
-holds the string constant `"semgrep"` and a constant `"--json"`, `"--json-output"` or
-`"--json-output=<file>"`, a comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`) with the `Code` field
-of `qa/internal/proc`'s `Result` (either side, through a pointer or parentheses, in a tagless
-switch's case too), a switch on that field, and a copy of it into a variable (an assignment, a
-definition or a `var` declaration, which only defers the comparison). Not flagged: the status
-handed on as a value (a call's argument, a composite literal's field), semgrep in text mode
+**What it flags**, in test files and in package `semgrepreport` too: in code that runs semgrep in
+JSON mode, every use of the `Code` field of `qa/internal/proc`'s `Result` other than as an
+argument to a function of `semgrepreport` or to `fmt.Errorf`. Code that runs semgrep in JSON mode
+is a function declaration, or a function literal a package-level declaration holds, that holds
+the string constant `"semgrep"` and a constant `"--json"`, `"--json-output"` or
+`"--json-output=<file>"`, itself or in the initialiser of a package-level variable it names (an
+argv the package holds). So a comparison (either side, through a pointer or parentheses, in a
+tagless switch's case too), a switch on the status, a copy into a variable, a write to it, the
+status handed to any other function (a local helper that compares it, `slices.Contains` over the
+passing statuses, `t.Fatalf`), an index or map lookup keyed by it, a composite literal's field
+and a return are all flagged. Not flagged: an argument to `fmt.Errorf`, semgrep in text mode
 (`--version`), another program, and a `Code` field of another type. **Not caught**: a run whose
-argv is built in one function and whose result is judged in another, a program name or flag
-computed at run time, a status read through another type than `proc.Result`, and a semgrep run
-by a program in another language (none exists: every `scripts/qa-*.bash` naming semgrep runs a
-Go tool). The by-name scope follows `project_semgrep_test_runner`'s.
+argv is built in one function and whose result is judged in another (the cross-function rule
+over `go/analysis` facts is the next wider rule, not built; referred to the owner in
+`CLAUDE/DBF/2026-12-19-semgrep-exit-judged.md`), a program name or flag computed at run time, a
+status read through another type than `proc.Result`, a status rewritten by a runner wrapper that
+never names semgrep (issue #713), and a semgrep run by a program in another language (none
+exists: every `scripts/qa-*.bash` naming semgrep runs a Go tool). The by-name scope follows
+`project_semgrep_test_runner`'s.
+
+**Why `fmt.Errorf` is allowed** (the clause 3.3 Part B sentence): it formats the status into an
+error and decides nothing, and its result is an error, which no comparison can read the status
+back out of, so an abnormal exit cannot pass and the report's errors cannot be dropped there.
+Confirmed by reading every such call in a scope: `ghscopes/scan.go`, `sttrules/scan.go`,
+`readywait/scan.go` and `semgrepreport/selftest.go` format the status only after the judge
+returned or beside its error. A composite literal's field and a call's argument in general are
+not allowed: the value reaches code that judges it outside the judge (`changed`'s check result).
 
 **How to fix a violation.** Pass the status, the report (stdout, or the `--json-output` file's
 contents) and stderr to `semgrepreport.ExitError` (nil for 0 and 1), or to
@@ -5880,3 +5895,15 @@ written (cut at 4 KiB) when it is not one, and stderr.
   `TestASemgrepFailureNamesTheErrorsOfItsReport`, `changed` `TestSemgrepFailuresAreFailuresNotPasses`
   case "issue #706", and `semgrepreport` `TestSelfTestWithoutAReportNamesTheErrorsSemgrepGave`,
   written with the fix); 0 findings over both modules.
+- Widened after the conformance review (`CLAUDE/DBF/2026-12-19-semgrep-exit-judged-review.md`,
+  W1, W2) and the independent search (`-search.md` beside it): the forms above, each a `// want`
+  case in `testdata/semgrepexit` (`badexit/widened.go`, `badexit/bad_test.go`, the owner's
+  `selfJudged`). Red, real tree, at commit `e182c847c`: 4 findings in `src-go/qa`
+  (`changed/checks.go:676` and `:684`, the raw status carried in a check result;
+  `changed/rulegate_test.go:324-325`, a test running real `semgrep --json --quiet` and judging
+  `res.Code >= 2`), 0 in `src-go`. Green: the check result carries its own failure code 1
+  (`TestSemgrepFailuresAreFailuresNotPasses`, now exact and with a timed-out case, red before the
+  fix), the test judges through `ExitError`, and the self-test's last status check (a report
+  with no errors and a nonzero status; cross-function, so not caught) judges through
+  `NonzeroExitError` (`TestSelfTestJudgesAFailedExitThroughTheJudge`, red before the fix); 0
+  findings over both modules.

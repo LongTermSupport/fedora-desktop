@@ -696,6 +696,8 @@ func TestAPartialParseIsShownAndLeftToThePatternsGate(t *testing.T) {
 // and with --quiet nothing else is written (issue #706).
 const abnormalReport = `{"results":[],"errors":[{"level":"error","type":"SemgrepError","message":"Error while loading rules","path":"bash-conventions.yml"}]}`
 
+// Every failure is the check's own failure code 1, never semgrep's status: a status carried on
+// would be judged again by code that is not semgrepreport (project_semgrep_exit_judged).
 func TestSemgrepFailuresAreFailuresNotPasses(t *testing.T) {
 	ctx := context.Background()
 	for name, c := range map[string]struct {
@@ -705,6 +707,7 @@ func TestSemgrepFailuresAreFailuresNotPasses(t *testing.T) {
 	}{
 		"semgrep itself failed": {proc.Result{Stdout: "boom", Code: 2}, "", "semgrep failed (exit 2)"},
 		"semgrep was killed":    {proc.Result{Code: -1}, "", "semgrep was killed by a signal"},
+		"semgrep timed out":     {proc.Result{Stdout: "partial output", Code: -1, TimedOut: true}, "", "partial output"},
 		"issue #706":            {proc.Result{Code: 2}, abnormalReport, "error: bash-conventions.yml: Error while loading rules (SemgrepError)"},
 		"malformed json":        {proc.Result{}, "{not json", "cannot read semgrep's report"},
 		"no report written":     {proc.Result{}, "", "cannot read semgrep's report"},
@@ -720,7 +723,7 @@ func TestSemgrepFailuresAreFailuresNotPasses(t *testing.T) {
 			}
 		}
 		res, err := lookupCheck("semgrep").run(ctx, s, &checkPlan{items: []string{"a.bash"}})
-		if err != nil || res.code == 0 || !strings.Contains(res.output, c.want) {
+		if err != nil || res.code != 1 || !strings.Contains(res.output, c.want) {
 			t.Errorf("%s: %+v %v", name, res, err)
 		}
 		s.cleanup()

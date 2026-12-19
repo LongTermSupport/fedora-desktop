@@ -166,8 +166,8 @@ func (s SelfTest) judge(res proc.Result, copyPath string, marks annotations) err
 		}
 		return &FixtureError{Fixture: s.Name, Problems: problems}
 	}
-	if res.Code != 0 {
-		return fmt.Errorf("semgrep exited %d on %s:\n%s", res.Code, s.Name, name(strings.TrimSpace(res.Stderr)))
+	if exitErr := NonzeroExitError(res.Code, res.Stdout, res.Stderr); exitErr != nil {
+		return fmt.Errorf("semgrep on %s:\n%s", s.Name, name(exitErr.Error()))
 	}
 	if err := rep.Judge("fixture", []string{copyPath}); err != nil {
 		return &FixtureError{Fixture: s.Name, Problems: []string{name(err.Error())}}

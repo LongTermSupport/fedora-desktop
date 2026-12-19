@@ -672,8 +672,11 @@ func runSemgrep(ctx context.Context, s *session, cp *checkPlan) (checkResult, er
 	if err != nil {
 		return checkResult{}, err
 	}
+	// A failed check carries the check's own failure code, never semgrep's status: the status is
+	// judged by semgrepreport alone (project_semgrep_exit_judged), and the session reads the
+	// timeout from its own deadline.
 	if res.TimedOut {
-		return checkResult{output: res.Stdout, code: res.Code}, nil
+		return checkResult{output: res.Stdout, code: 1}, nil
 	}
 	// The run merges its streams, so stdout is what semgrep wrote to either; the report is the file.
 	raw, readErr := os.ReadFile(report)
@@ -681,7 +684,7 @@ func runSemgrep(ctx context.Context, s *session, cp *checkPlan) (checkResult, er
 		if readErr != nil && !errors.Is(readErr, fs.ErrNotExist) {
 			exitErr = fmt.Errorf("%w\n  semgrep's report could not be read: %w", exitErr, readErr)
 		}
-		return checkResult{output: exitErr.Error() + "\n", code: res.Code}, nil
+		return checkResult{output: exitErr.Error() + "\n", code: 1}, nil
 	}
 	return semgrepFindings(report, handed, repoOf)
 }
