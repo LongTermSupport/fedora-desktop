@@ -167,6 +167,7 @@
       register: firewalld_status
       failed_when: false  # FAIL-FAST-OK: probe — firewalld may not be running
       changed_when: false
+      check_mode: false
 
     # Asked first, so a run that finds the rule in place does not reload firewalld: a reload
     # drops every runtime-only rule, and the VPNs and containers running here may hold some.
@@ -175,6 +176,7 @@
       ansible.builtin.command: firewall-cmd --permanent --query-service openvpn
       register: firewall_openvpn_query
       changed_when: false
+      check_mode: false
       failed_when: firewall_openvpn_query.rc not in [0, 1]
       when: firewalld_status.rc == 0
 

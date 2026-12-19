@@ -44,6 +44,7 @@
       ansible.builtin.command: podman container inspect --format '{{ '{{' }}.State.Running{{ '}}' }}' unifi-network-controller
       register: unifi_running_before
       changed_when: false
+      check_mode: false
       failed_when: false # FAIL-FAST-OK: a missing container is the "not running" answer; used by the when clauses below
 
     - name: Check or upgrade with the controller up
@@ -110,6 +111,7 @@
             stdin: "{{ unifi_admin_password }}"
           register: unifi_devices_ready
           changed_when: false
+          check_mode: false
           failed_when: false  # FAIL-FAST-OK: probe under no_log (its args hold the password); the fail below gives the reason
           no_log: true
           until: unifi_devices_ready.rc == 0

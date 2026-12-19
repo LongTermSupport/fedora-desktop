@@ -62,6 +62,7 @@
       ansible.builtin.command: rpm -q --queryformat '%{RELEASE}' darktable
       register: darktable_release_probe
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe; rc != 0 means "not installed", branched on below
       tags: photography
 
@@ -123,6 +124,7 @@
       ansible.builtin.command: rpm -q --queryformat '%{VERSION}' darktable
       register: darktable_installed
       changed_when: false
+      check_mode: false
       tags: photography
 
     - name: Upgrade darktable from updates-testing when the stable repo is behind the A7V floor
@@ -142,6 +144,7 @@
       ansible.builtin.command: rpm -q --queryformat '%{VERSION}' darktable
       register: darktable_final
       changed_when: false
+      check_mode: false
       failed_when: darktable_final.stdout is version(darktable_min_version, '<')
       tags: photography
 
@@ -349,6 +352,7 @@
         cmd: dnf info python3-rawpy
       register: rawpy_dnf_probe
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe; rc != 0 == "package not in repos", a valid state we branch on
       tags: clip-scan
 

@@ -144,6 +144,7 @@
               'key': self_update_signing_public_key | default(none)} | to_json }}
       register: self_update_allowed_signers
       changed_when: false
+      check_mode: false
       when: self_update_on
 
     # Task 6.2 (route G): the root-only file the cycle reads is the password's one home.
@@ -162,6 +163,7 @@
         chdir: "{{ root_dir }}"
       register: self_update_become_probe
       changed_when: false
+      check_mode: false
       when: self_update_on
 
     - name: Read the Become Password File State
@@ -332,6 +334,7 @@
           self-update was not set up. Check that {{ root_dir }}/ansible.cfg names a vault
           password file that exists, then run the play again.
       when:
+        - not ansible_check_mode
         - self_update_webhook_encrypted is not skipped
         - self_update_webhook_encrypted.rc | default(1) != 0
 
@@ -344,6 +347,7 @@
         create: false
       become: false
       when:
+        - not ansible_check_mode
         - self_update_on
         - self_update_webhook_asked | default(false)
         - self_update_slack_webhook_url | length > 0
@@ -636,6 +640,7 @@
           - -quit
       register: self_update_clone_writable
       changed_when: false
+      check_mode: false
       when: self_update_on
 
     - name: Assert the Deploy Clone Is Root-Owned and User-Unwritable
@@ -681,6 +686,7 @@
           - safe.directory
       register: self_update_safe_dirs
       changed_when: false
+      check_mode: false
       failed_when: self_update_safe_dirs.rc not in [0, 1]  # FAIL-FAST-OK: rc 1 means none set; the next task acts on the list
       when: self_update_on
 
@@ -728,6 +734,7 @@
           - --version
       register: self_update_ansible_version
       changed_when: false
+      check_mode: false
       when: self_update_on
 
     # Resolved through any symlink: the file that actually runs must be root's, and
@@ -873,6 +880,7 @@
           - -quit
       register: self_update_collections_writable
       changed_when: false
+      check_mode: false
       when: self_update_on
 
     - name: Assert the Collections Path Is Root-Owned Throughout
@@ -945,6 +953,7 @@
           - --no-pager
       register: self_update_timer_readback
       changed_when: false
+      check_mode: false
       when: self_update_on
 
     - name: Read Back Whether the Verify Service Is Enabled
@@ -955,6 +964,7 @@
           - fedora-desktop-self-update-verify.service
       register: self_update_verify_readback
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe-then-fail — the verdict is the next task
       when: self_update_on
 

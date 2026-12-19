@@ -82,6 +82,7 @@
         argv: ["{{ podman_store_old_range_bin }}", old-range, scan, --user, "{{ user_login }}"]
       register: podman_store_old_range_scan
       changed_when: false
+      check_mode: false
 
     - name: Check the Decisions Against the Store Now and Plan Them
       ansible.builtin.command:
@@ -96,6 +97,7 @@
         stdin: "{{ podman_store_old_range_scan.stdout }}"
       register: podman_store_old_range_plan
       changed_when: false
+      check_mode: false
 
     - name: Re-Own the Planned Directories into the Current Range as Root
       become: true

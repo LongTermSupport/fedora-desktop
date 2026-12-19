@@ -17,6 +17,7 @@
   ansible.builtin.command: grubby --default-kernel
   register: boot_kernel_path
   changed_when: false
+  check_mode: false
   become: true
 
 - name: Record the boot kernel version

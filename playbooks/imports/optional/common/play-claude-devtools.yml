@@ -36,6 +36,7 @@
       ansible.builtin.command: "{{ container_engine }} images -q {{ ccdt_image }}"
       register: ccdt_image_probe
       changed_when: false
+      check_mode: false
 
     - name: Remove claude-devtools Container Image
       ansible.builtin.command: "{{ container_engine }} rmi {{ ccdt_image }}"

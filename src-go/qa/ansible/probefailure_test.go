@@ -99,7 +99,7 @@ func TestTheScanFindsAProbeRegisteredInAnotherFile(t *testing.T) {
 
 func TestTheScanReportsProbeFailurePermitsWithItsPointer(t *testing.T) {
 	fsys := fstest.MapFS{
-		"tasks/a.yml": {Data: []byte("- ansible.builtin.command: podman ps -q\n  register: p\n  changed_when: false\n" +
+		"tasks/a.yml": {Data: []byte("- ansible.builtin.command: podman ps -q\n  register: p\n  changed_when: false\n  check_mode: false\n" +
 			"  failed_when: false  # FAIL-FAST-OK: probe\n" +
 			"- ansible.builtin.systemd:\n    name: web.service\n    state: stopped\n  when: p is failed or p.stdout == ''\n")},
 	}
@@ -107,7 +107,7 @@ func TestTheScanReportsProbeFailurePermitsWithItsPointer(t *testing.T) {
 	if err := scanPlayUX(fsys, []string{"tasks"}, &f); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.PlayUX) != 1 || !strings.Contains(f.PlayUX[0], "tasks/a.yml:5: "+ruleProbeFailurePermits+": ") {
+	if len(f.PlayUX) != 1 || !strings.Contains(f.PlayUX[0], "tasks/a.yml:6: "+ruleProbeFailurePermits+": ") {
 		t.Fatalf("got %q", f.PlayUX)
 	}
 	if !slices.Contains(f.Out, "    Why and how to fix: CLAUDE/QA.md#"+ruleProbeFailurePermits) {

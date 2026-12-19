@@ -231,6 +231,7 @@
         XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
       register: hh_wants_readback
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe-then-fail — the verdict is the next task
       when: not is_server | bool
 

@@ -184,6 +184,7 @@
         executable: /bin/bash
       register: rust_version_output
       changed_when: false
+      check_mode: false
       become: true
       become_user: "{{ user_login }}"
 

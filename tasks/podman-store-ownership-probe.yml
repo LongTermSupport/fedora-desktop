@@ -118,6 +118,7 @@
       - -quit
   register: podman_store_foreign_file
   changed_when: false
+  check_mode: false
   when: podman_store_overlay_stat.stat.isdir | default(false)
 
 - name: Record Whether the Store Holds a File Owned Outside the Range
