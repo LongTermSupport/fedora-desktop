@@ -1,0 +1,6 @@
+# fedora-desktop (play-basic-configs.yml): the /boot floor, under every dnf5 transaction that
+# brings in a kernel (dnf, update-only, shutdown-with-update, any other libdnf5 user that loads
+# plugins). update-only --boot-floor refuses it unless /boot has 1.5 x the largest installed
+# kernel set free: its stop= line aborts the transaction, and raise_error=1 aborts it too if
+# the command cannot run. It never removes a kernel. host-only: not for --installroot runs.
+pre_transaction:kernel-core:in:enabled=host-only raise_error=1:/usr/local/bin/update-only --boot-floor

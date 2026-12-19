@@ -772,7 +772,35 @@ does not admit it). It vacuums the journal to the cap `play-basic-configs.yml` s
 (`journald_system_max_use`, 500M by default), and prints each local writable filesystem's
 free space once, with a loud warning, also journalled, for any under 10% free. A part that
 fails is listed with the failed update steps; neither stops the shutdown or the reboot.
-Container images are pruned by their own daily timer (`play-podman.yml`).
+Container images are pruned by their own daily timer (`play-podman.yml`). It also reports
+`/boot` against its floor (below), with a loud journalled warning when it is under it.
+
+**The `/boot` floor.** No kernel is installed unless `/boot` has at least 1.5 times the
+largest installed kernel set free. A set is one kernel version's `vmlinuz`, `initramfs`
+(with its kdump image), `System.map` and `config` in `/boot`. The rescue image does not
+count, because a kernel update never makes another. Below the floor the update is refused
+with a message naming the free space, the floor and the largest set. No kernel is ever
+removed automatically: free `/boot` yourself (remove an old `kernel-core` version) and
+update again. The check is `update-only --boot-floor` (`src-go/internal/bootfloor`). It
+guards in two places:
+
+- **Under every dnf5 transaction that brings in a kernel.** `play-basic-configs.yml`
+  installs `libdnf5-plugin-actions` and
+  `/etc/dnf/libdnf5-plugins/actions.d/fedora-desktop-boot-floor.actions`, a
+  `pre_transaction` action on incoming `kernel-core` packages that runs the check. Its
+  `stop=` line, or its failure under `raise_error=1`, aborts the transaction. That covers
+  `dnf`, the `dnf` that `shutdown-with-update` runs, and any other libdnf5 program that
+  loads plugins. On Fedora 44 that includes PackageKit's DNF5 backend and GNOME Software's
+  dnf5daemon backend. Whether those load the actions plugin has not been checked on a real
+  host yet.
+- **In `update-only` itself.** Before its `dnf -y upgrade` it runs the same check and
+  refuses the whole upgrade below the floor, or when `/boot` cannot be read, because it
+  cannot tell beforehand whether the upgrade brings a kernel. It lists that as a failed
+  `dnf upgrade` step. `shutdown-with-update` has no check of its own: its bash is at its
+  size ratchet, so it relies on the dnf hook.
+
+On an NVIDIA laptop the floor is met by keeping nouveau out of the initramfs
+([playbooks.md](playbooks.md#play-nvidiayml)).
 
 ### Winding the sessions down before a planned reboot
 

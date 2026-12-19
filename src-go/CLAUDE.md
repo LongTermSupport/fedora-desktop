@@ -154,7 +154,11 @@ handover while the last reader is moved.
   and run through the sudoers rule that admits that path with no arguments. `Tidy`
   (`update-only --tidy`, Plan 00289) is the clean-up `shutdown-with-update` runs as root after
   its updates (the journal vacuumed to the play's cap, each filesystem's free space); it is
-  refused to a non-root caller and never handed to sudo.
+  refused to a non-root caller and never handed to sudo. The dnf step is refused while `/boot`
+  is under its kernel floor, `Tidy` reports that floor, and `update-only --boot-floor` is the
+  check the dnf actions hook runs (any user, never sudo; rule in [docs/ccy.md](../docs/ccy.md)).
+- `internal/bootfloor/` — the `/boot` floor: 1.5 x the largest installed kernel set
+  (`vmlinuz`, `initramfs`, `System.map`, `config` of one version; the rescue image is not one).
 - `internal/open/` — the `open` command (spec `SPEC-open.md`, E1-E31): a target's type
   (`mimetype`, `xdg-mime`, `file`), the desktop apps `gio mime` names, found in the XDG
   application directories, and the terminal handlers as a table of argv (an optional pager fed
