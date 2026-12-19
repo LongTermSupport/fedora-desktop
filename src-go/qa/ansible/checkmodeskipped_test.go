@@ -48,8 +48,10 @@ func TestReadSkippedInCheckModeSaysWhatToDo(t *testing.T) {
 	list := "- name: Read\n  ansible.builtin.command: thing\n  register: r\n  changed_when: false\n" +
 		"- name: Use\n  ansible.builtin.debug:\n    msg: \"{{ r.stdout }}\"\n"
 	got := readSkippedInCheckMode("tasks/x.yml", []byte(list))
-	want := []string{"tasks/x.yml:2: " + ruleReadSkippedInCheck + ": this read-only command is skipped by " +
-		"ansible-playbook --check, so a later task reads its registered result empty; add check_mode: false to it"}
+	want := []string{"tasks/x.yml:2: " + ruleReadSkippedInCheck + ": this command is skipped by " +
+		"ansible-playbook --check, so a later task reads its registered result empty; if it only reads, " +
+		"add check_mode: false to it; if it can write (config, a cache, a state file, a login), do not: " +
+		"skip it under --check and guard each task that reads its result with not ansible_check_mode"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("\n got %q\nwant %q", got, want)
 	}

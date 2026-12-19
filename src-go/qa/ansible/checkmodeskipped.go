@@ -52,9 +52,11 @@ func readSkippedInCheckMode(rel string, data []byte) []string {
 			tasks := runTasks(top)
 			for i, t := range tasks {
 				if name := skippedRead(t); name != "" && readLater(tasks[i+1:], name) {
-					findings = append(findings, rel+":"+t.line()+": "+ruleReadSkippedInCheck+": this read-only command is "+
+					findings = append(findings, rel+":"+t.line()+": "+ruleReadSkippedInCheck+": this command is "+
 						"skipped by ansible-playbook --check, so a later task reads its registered result empty; "+
-						"add check_mode: false to it")
+						"if it only reads, add check_mode: false to it; if it can write (config, a cache, "+
+						"a state file, a login), do not: skip it under --check and guard each task that "+
+						"reads its result with not ansible_check_mode")
 				}
 			}
 		}

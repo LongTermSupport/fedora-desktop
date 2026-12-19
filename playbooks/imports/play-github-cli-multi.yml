@@ -545,7 +545,6 @@
             executable: /bin/bash
           register: github_key_audit
           changed_when: false
-          check_mode: false
           loop: "{{ github_accounts | default({}) | dict2items }}"
           loop_control:
             label: "{{ item.key }}"
@@ -554,6 +553,7 @@
           ansible.builtin.debug:
             msg: >
               github_{{ item.item.key }} ({{ item.item.value }}): {{ item.stdout }}
+          when: not ansible_check_mode
           loop: "{{ github_key_audit.results | default([]) }}"
           loop_control:
             label: "{{ item.item.key }}"
@@ -566,7 +566,9 @@
               --title "{{ ansible_facts['hostname'] }}-{{ item.item.key }}"
           args:
             executable: /bin/bash
-          when: item.stdout is defined and item.stdout.startswith('MISSING:')
+          when:
+            - not ansible_check_mode
+            - item.stdout is defined and item.stdout.startswith('MISSING:')
           changed_when: item.stdout is defined and item.stdout.startswith('MISSING:')
           loop: "{{ github_key_audit.results | default([]) }}"
           loop_control:
@@ -618,7 +620,6 @@
           timeout: 45
           register: ssh_test
           changed_when: false
-          check_mode: false
           failed_when: false  # FAIL-FAST-OK: probe under no_log (its stdin is the passphrase); the fail below gives the reason
           loop: "{{ github_accounts | default({}) | dict2items }}"
           loop_control:
@@ -632,6 +633,7 @@
               The SSH access check for github_{{ item.item.key }} could not run (exit
               {{ item.rc | default('none') }}): {{ item.stderr | default('') }}
           when:
+            - not ansible_check_mode
             - ssh_test is not skipped
             - item.rc | default(1) not in [0, 1, 124, 255]
           loop: "{{ ssh_test.results }}"
@@ -643,6 +645,7 @@
             msg: >
               github_{{ item.item.key }} (expects {{ item.item.value }}):
               {{ item.stdout | regex_search('Hi [^!]+!') | default('NOT AUTHENTICATED', true) }}
+          when: not ansible_check_mode
           loop: "{{ ssh_test.results }}"
           loop_control:
             label: "{{ item.item.key }}"
@@ -669,6 +672,7 @@
                 rm ~/.ssh/github_{{ item.item.key }} ~/.ssh/github_{{ item.item.key }}.pub
                 # then re-run this playbook
             success_msg: "{{ item.item.key }} -> {{ item.item.value }} OK"
+          when: not ansible_check_mode
           loop: "{{ ssh_test.results }}"
           loop_control:
             label: "{{ item.item.key }}"

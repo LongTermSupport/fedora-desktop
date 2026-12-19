@@ -3107,9 +3107,19 @@ Ansible still will not run it under `--check`.
 
 **How to fix a finding.** Read the command first. If it only reads (a query, a probe, a
 version, a `find` that prints), add `check_mode: false`: it then runs under `--check` and the
-reader sees a real result. If it writes (a file, a service, a container), it is not a read:
-give it a real `changed_when`, and make its reader cope with `ansible_check_mode`. Never add
-`check_mode: false` to a command that changes the host.
+reader sees a real result. If it can write anything (a file, a service, a container, a
+tool's configuration such as the account `gh auth switch` makes active, a cache, a copy of a
+key), it is not a read: leave it skipped under `--check` and guard every task that reads its
+result with `when: not ansible_check_mode`, so the dry run changes nothing. Never add
+`check_mode: false` to a command that can change anything, however its `changed_when` reads.
+
+**What a `check_mode: false` read does under `--check`.** It runs for real, as the person
+running the play: it reads what a normal run reads, secrets included (a shadow entry, a vault
+password file, a token), and it takes as long as a normal run does (a poll for a module, a
+wait for a controller). So `--check` of a play means a run as the owner with those present,
+on a host where a read may report a not yet converged state and a later assert may then fail,
+correctly. The package manager's own metadata cache is refreshed by a query such as
+`dnf info`, as Ansible's own dnf module does under `--check`; no other cache or state file is.
 
 ### changed-when-on-success
 
