@@ -34,9 +34,8 @@ import (
 // call's own failure tolerated (failed_when) and a later assert or fail that tests its register
 // and names the play, as play-nvidia's --boot-floor call does.
 // A task file imported through a variable name, or a dest built in a loop, names no file the
-// rule can know: a lower bound. It is one in three more ways. A verb is matched in the check by
-// substring, so a check that tests the help register for --newest also covers --new. A
-// sub-verb (seats list) is a value to the rule, so only seats is judged. An install in another
+// rule can know: a lower bound. It is one in two more ways. A sub-verb (seats list) is a value
+// to the rule, so only seats is judged. An install in another
 // task file that the same play imports earlier is not seen (a false report, cleared by a --help
 // check), while an install behind a when: or a tag filter counts as done (a miss).
 
@@ -377,12 +376,18 @@ func namesThePlay(t uxTask, what string) bool {
 	if t.module != modAssert && t.module != modFail {
 		return false
 	}
-	return strings.Contains(t.checkText(), what) && namesPlay.MatchString(t.message())
+	return containsWord(t.checkText(), what) && namesPlay.MatchString(t.message())
+}
+
+// containsWord is whether text holds word with no letter, digit, _ or - on either side, so a
+// check of --newest is no check of --new.
+func containsWord(text, word string) bool {
+	return regexp.MustCompile(`(?:^|[^\w-])` + regexp.QuoteMeta(word) + `(?:[^\w-]|$)`).MatchString(text)
 }
 
 // testsRegister is whether an assert's or fail's test reads the register by its whole name.
 func testsRegister(t uxTask, register string) bool {
-	return regexp.MustCompile(`\b` + regexp.QuoteMeta(register) + `\b`).MatchString(t.checkText())
+	return containsWord(t.checkText(), register)
 }
 
 // installers is the files that install a command, each once, in order.
