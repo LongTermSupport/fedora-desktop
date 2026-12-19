@@ -126,6 +126,45 @@ func TestReclaimAnswersHelpToo(t *testing.T) {
 	}
 }
 
+type brokenWriter struct{}
+
+func (brokenWriter) Write([]byte) (int, error) { return 0, errors.New("write: broken pipe") }
+
+func TestAReportThatCannotBeWrittenFailsTheRun(t *testing.T) {
+	for _, args := range [][]string{nil, {"reclaim"}, {"--help"}} {
+		g, disk := world()
+		r := appOver(g, disk)
+		r.app.Stdout = brokenWriter{}
+		code := r.app.Run(context.Background(), args)
+		if code != term.ExitFailure {
+			t.Errorf("args %v: exit %d with an unwritable stdout, want failure", args, code)
+		}
+		if !strings.Contains(r.errOut.String(), "broken pipe") {
+			t.Errorf("args %v: stderr does not name the write error: %q", args, r.errOut)
+		}
+	}
+}
+
+func TestAnUnwritableReportStillRemovesNothingWithoutApply(t *testing.T) {
+	g, disk := world()
+	r := appOver(g, disk)
+	r.app.Stdout = brokenWriter{}
+	r.app.Run(context.Background(), []string{"reclaim"})
+	if len(g.removed) != 0 {
+		t.Fatalf("a dry run removed %v", g.removed)
+	}
+}
+
+func TestAnUnwritableStderrDoesNotMaskTheFailureCode(t *testing.T) {
+	g, disk := world()
+	g.baseErr = errors.New("ref does not resolve")
+	r := appOver(g, disk)
+	r.app.Stderr = brokenWriter{}
+	if code := r.app.Run(context.Background(), nil); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+}
+
 func TestAnUnresolvableBaseFailsTheRun(t *testing.T) {
 	g, disk := world()
 	g.baseErr = errors.New("ref does not resolve")

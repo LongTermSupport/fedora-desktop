@@ -83,8 +83,34 @@ func parse(args []string) (options, error) {
 	return o, nil
 }
 
-// Run reports, or reclaims, and returns the exit code.
+// firstError is a writer that remembers the first error its stream gave.
+type firstError struct {
+	w   io.Writer
+	err error
+}
+
+func (f *firstError) Write(p []byte) (int, error) {
+	n, err := f.w.Write(p)
+	if err != nil && f.err == nil {
+		f.err = err
+	}
+	return n, err
+}
+
+// Run reports, or reclaims, and returns the exit code. A report that could not be written is
+// a failure, named on stderr: an exit 0 would tell a caller its answer arrived.
 func (a App) Run(ctx context.Context, args []string) term.ExitCode {
+	out, errOut := &firstError{w: a.Stdout}, &firstError{w: a.Stderr}
+	a.Stdout, a.Stderr = out, errOut
+	code := a.run(ctx, args)
+	if out.err == nil || code != term.ExitOK {
+		return code
+	}
+	a.say(a.Stderr, "disk-triage: cannot write the report: %v\n", out.err)
+	return term.ExitFailure
+}
+
+func (a App) run(ctx context.Context, args []string) term.ExitCode {
 	o, err := parse(args)
 	if err != nil {
 		a.say(a.Stderr, "disk-triage: %v\n%s", err, usage)
@@ -147,7 +173,8 @@ func (a App) reclaim(ctx context.Context, o options, trees []Worktree) term.Exit
 	return term.ExitOK
 }
 
-// say writes to a stream. A stream that cannot be written has nowhere left to report to.
+// say writes to a stream. Run's wrappers hold each stream's first write error, so a failure
+// is not lost here; a stderr that cannot be written has nowhere left to report to.
 func (a App) say(w io.Writer, format string, args ...any) {
 	if _, err := fmt.Fprintf(w, format, args...); err != nil {
 		return
