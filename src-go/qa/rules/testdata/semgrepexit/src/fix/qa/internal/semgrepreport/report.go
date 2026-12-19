@@ -1,5 +1,5 @@
-// Package semgrepreport is the fixture's owner of a semgrep run's judgement: it may compare the
-// exit status.
+// Package semgrepreport is the fixture's owner of a semgrep run's judgement. Its judges take the
+// status as an int; a run inside the package is held to the same rule as one outside it.
 package semgrepreport
 
 import (
@@ -8,7 +8,7 @@ import (
 	"fix/qa/internal/proc"
 )
 
-// ExitError judges a run's exit status.
+// ExitError judges a run's exit status: 0 and 1 pass.
 func ExitError(code int, report, stderr string) error {
 	if code < 2 {
 		return nil
@@ -16,14 +16,31 @@ func ExitError(code int, report, stderr string) error {
 	return errors.New(report + stderr)
 }
 
-// scan runs semgrep in JSON mode and judges it here, where the judgement lives.
+// NonzeroExitError judges a run's exit status: only 0 passes.
+func NonzeroExitError(code int, report, stderr string) error {
+	if code == 0 {
+		return nil
+	}
+	return errors.New(report + stderr)
+}
+
+// scan runs semgrep in JSON mode and hands the status to the package's own judge.
 func scan() error {
 	res, err := proc.Run("semgrep", "--json", ".")
 	if err != nil {
 		return err
 	}
-	if res.Code != 0 {
-		return ExitError(res.Code, res.Stdout, res.Stderr)
+	return ExitError(res.Code, res.Stdout, res.Stderr)
+}
+
+// selfJudged runs semgrep in JSON mode inside the owner and compares the status itself.
+func selfJudged() error {
+	res, err := proc.Run("semgrep", "--json", ".")
+	if err != nil {
+		return err
+	}
+	if res.Code != 0 { // want `semgrep's exit status judged outside semgrepreport`
+		return errors.New(res.Stderr)
 	}
 	return nil
 }

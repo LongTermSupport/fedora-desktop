@@ -9,25 +9,31 @@ import (
 	"fix/qa/internal/semgrepreport"
 )
 
-// result carries an exit status on.
+// result carries a check's verdict on.
 type result struct {
 	output string
 	code   int
 }
 
-// scan hands the status on as a value: an argument and a composite literal's field.
+// scan hands the status to the judge, and formats it into the error that judge returned.
 func scan() (result, error) {
 	res, err := proc.Run("semgrep", "--json", "--quiet", ".")
 	if err != nil {
 		return result{}, err
 	}
-	if res.TimedOut {
-		return result{output: res.Stdout, code: res.Code}, nil
-	}
 	if err := semgrepreport.ExitError(res.Code, res.Stdout, res.Stderr); err != nil {
 		return result{}, fmt.Errorf("on the files (exit %d): %w", res.Code, err)
 	}
 	return result{output: res.Stdout}, nil
+}
+
+// strict hands the status to the judge for a gate that takes exit 1 as a failure too.
+func strict(out string) error {
+	run, err := proc.Run("semgrep", "--json-output", out, ".")
+	if err != nil {
+		return err
+	}
+	return semgrepreport.NonzeroExitError(run.Code, out, run.Stderr)
 }
 
 // version runs semgrep in text mode, which writes its errors to stderr.
