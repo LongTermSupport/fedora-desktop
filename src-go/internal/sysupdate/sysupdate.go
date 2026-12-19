@@ -103,13 +103,9 @@ func Run(ctx context.Context, env Env, opts Options) Result {
 
 	r.say.Print(env.Stderr, "Starting system package updates...\n")
 	// Below the /boot floor the kernel is held back and the rest still updates.
-	if err := r.stream(ctx, execx.Cmd{Name: "dnf", Args: r.upgradeArgs(ctx)}); err != nil {
-		r.res.DNFFailed = true
-		r.failed("dnf upgrade", err)
-		if opts.Strict {
-			r.res.Stopped = true
-			return r.res
-		}
+	if !r.dnfUpgrade(ctx) && opts.Strict {
+		r.res.Stopped = true
+		return r.res
 	}
 	r.flatpaks(ctx)
 	for _, tool := range []struct{ name, line string }{{"pipx", "pipx upgrade-all"}, {"rustup", "rustup update"}} {
@@ -118,6 +114,42 @@ func Run(ctx context.Context, env Env, opts Options) Result {
 	r.say.Print(env.Stderr, "Updates complete. Checking for kernel module builds...\n")
 	r.waitForAkmods(ctx)
 	return r.res
+}
+
+// skipUnavailable is dnf's flag to leave out a package whose repository cannot supply it, which
+// is what stops a whole upgrade when one enabled repository is unreachable or has gone stale.
+const skipUnavailable = "--skip-unavailable"
+
+// dnfUpgrade runs the system upgrade and says whether it succeeded. A failed upgrade is listed;
+// a loose run then tries once more with skipUnavailable, on the same argv (so a kernel held back
+// below the /boot floor stays held back), so one unavailable package cannot stop every other
+// update. That retry is listed too if it fails, and sets DNFFailed. A strict run never retries:
+// it stops at the first failure, and so does a run whose context is already cancelled (a signal
+// or a shutdown arriving), which must not start a second dnf. The retry is not a diagnosis: it
+// fires on any failure, and for a cause the flag does not touch (a full disk, a broken
+// transaction) it fails again harmlessly and the second failure is listed too.
+func (r *run) dnfUpgrade(ctx context.Context) bool {
+	args := r.upgradeArgs(ctx)
+	err := r.stream(ctx, execx.Cmd{Name: "dnf", Args: args})
+	if err == nil {
+		return true
+	}
+	r.failed("dnf upgrade", err)
+	if r.opts.Strict || ctx.Err() != nil {
+		r.res.DNFFailed = true
+		return false
+	}
+	r.say.Print(r.env.Stderr, "Retrying the upgrade once with "+skipUnavailable+"...\n")
+	retry := append(append([]string{}, args...), skipUnavailable)
+	if err := r.stream(ctx, execx.Cmd{Name: "dnf", Args: retry}); err != nil {
+		r.res.DNFFailed = true
+		r.failed("dnf upgrade "+skipUnavailable, err)
+		return false
+	}
+	// dnf's own output above names the packages and the repository; this says there are some.
+	r.say.Print(r.env.Stderr, "Warning: packages from an unavailable repository were left out of this upgrade; dnf's output above names them.\n")
+	r.Journal(ctx, "dnf upgrade retried with "+skipUnavailable+": unavailable packages were left out")
+	return true
 }
 
 // stream runs a command with its output on this run's own streams.

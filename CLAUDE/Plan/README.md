@@ -38,7 +38,7 @@ Use these Unicode icons in plan documents:
 
 - [00296-ccy-screen-watch-rollout](00296-ccy-screen-watch-rollout/) - Not Started, blocked on teamchat's host-side `notice` verb (teamchat issue 132). Turning on ccy's screen watch (ccy issue 188): per-host `host_vars` with the default left off, the facts a host seat checks, and the run order.
 
-- [00297-laptop-disk-upkeep](00297-laptop-disk-upkeep/) - Not Started. Two ways a btrfs laptop fills its disk, put under the playbooks with a warning floor and no automatic deletion: a monthly btrfs balance and scrub (warn below 50 GiB unallocated), and the logs (journald persistent and capped, rsyslog off unless `host_vars` keeps it). The rclone cache item was dropped by the owner (Q161: the cache is left alone). The `/boot` headroom item is a separate unit.
+- [00297-laptop-disk-upkeep](00297-laptop-disk-upkeep/) - In Progress. Two ways a btrfs laptop fills its disk, put under the playbooks with a warning floor and no automatic deletion: a monthly btrfs balance and scrub (warn below 50 GiB unallocated), and the logs (journald persistent and capped, rsyslog off unless `host_vars` keeps it). The rclone cache item was dropped by the owner (Q161: the cache is left alone). The `/boot` headroom item is a separate unit.
 
 - [00293-rust-build-trees-reclaim](00293-rust-build-trees-reclaim/) - In Progress. Rust build trees (issue #655): stale `target/` trees listed with size and age by a `reclaim` item and removed only after a confirmation; worktree removal unblocked upstream (hooks-daemon #754).
 

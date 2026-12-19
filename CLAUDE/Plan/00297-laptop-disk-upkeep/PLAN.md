@@ -1,6 +1,6 @@
 # Plan 00297: laptop disk upkeep
 
-**Status**: Not Started
+**Status**: In Progress
 **Created**: 2026-12-19
 **Owner**: dev
 **Priority**: Medium
