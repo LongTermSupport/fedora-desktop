@@ -118,7 +118,7 @@ handover while the last reader is moved.
   (the command runner every external call goes through, and its recording `Fake`), `term`
   (exit codes, error printing), `ui` (gum and fzf prompts), `sudo`, `systemd`, `tmuxccy`,
   `gitx`, `registry`, `agentbus`, `declare`, `marker`, `screen`, `transcript`, `restore`,
-  `sessprobe`, `fsx` (atomic file writes), `ccyenv` (is CCY installed, is this a container),
+  `sessprobe`, `fsx` (atomic file writes), `incontainer` (is this a CCY container: the host tools that stay, setup-rclone and vault-list, refuse there; ccy's own `ccyenv` is in ccy's repository),
   `ghlogin` (gh's github.com logins, and each one's own token as GH_TOKEN, so a call acts as one
   login without `gh auth switch`),
   `stdinread` (the one reader of a command's piped stdin: a notice on stderr once nothing has

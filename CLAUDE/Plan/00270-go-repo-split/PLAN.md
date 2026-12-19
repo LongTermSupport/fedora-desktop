@@ -156,12 +156,14 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   (chat-client-info, chatclientinfo, matrixclientguards, and the v1 `pingbus/statusline`),
   `hostgit` (checkout-gate, release-plan, promptfetch, promptgit, vmtest, watchlist; Task 4.1
   names it),
-  `desktopenv` (open), `ccyenv` (setuprclone, vaultlist), and tests that read ccy internals
+  `desktopenv` (open), `ccyenv` (setuprclone, vaultlist; cut: they use the new stays package
+  `internal/incontainer`, and the frozen `internal/ccyenv` tree is deleted), and tests that read ccy internals
   (`checkoutguards`: lightning, playlock; `helpcheck`: containerimages, lightning). They are the
   ratchet rows of `repoBoundaryEdges`, each naming its task; Task 1.2 cuts them one commit per
   edge (move the package to the group it belongs to, or publish it in `ccyAPI` with its reason),
   and the rows only shrink.
-  - Acceptance: the rule's fixture red then green, the sweep's 17 edges as rows, independent
+  - Acceptance: the rule's fixture red then green, the sweep's 17 edges as rows (15 once the
+    `ccyenv` pair is cut; the ratchet also holds the two v1 `lightning` rows), independent
     review, and no stays package importing an unpublished ccy package outside the ratchet.
 
 ### Phase 2: extract kit (the leaf)
