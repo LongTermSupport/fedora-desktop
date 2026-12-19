@@ -251,7 +251,7 @@ also	playbooks/imports/play-agent-bus-v1-removal.yml,playbooks/imports/optional/
 also	.claude/ccy/.gitignore	go	-	internal/checkoutpin
 also	playbooks/imports/play-teamchat.yml	go	-	internal/installplay,qa/toolchain
 also	playbooks/imports/play-git-hooks-security.yml,vars/teamchat-arch.yml,files/usr/local/share/teamchat/tuwunel.pin,src-go/vendor/modules.txt	go	-	internal/installplay
-also	vars/lightning-team-defaults.json	go	-	internal/installplay
+also	vars/lightning-team-defaults.json	go	-	internal/installplay,qa/teamchatseparate
 also	src-go/internal/screen/testdata/picker-80.txt	go	-	internal/restore
 also	src-go/qa/bash/run.go	go	-	qa/all
 also	src-go/qa/bash/shellcheck.go,scripts/go-binary-suites.tsv	go	-	qa/changed
