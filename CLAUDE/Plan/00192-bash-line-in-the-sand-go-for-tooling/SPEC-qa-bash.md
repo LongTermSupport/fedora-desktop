@@ -177,8 +177,8 @@ a script whatever its flags. The gate therefore enforces the ban itself, with a 
   has no line), after the shellcheck lines, in file then line order. A finding about a path that is
   not a gated file (a stale record) is its own entry in `results` and `failures`, so `total` and
   S14's file counts include it.
-- S20. `--directives FILE...` runs only S16-S19 on the named files (root-relative; every argument
-  after the flag is a file): no discovery, no `bash -n`, no shellcheck, no report, no base
+- S20. `--directives FILE...` runs only S16-S19 and X1 on the named files (root-relative; every argument
+  after the flag is a file; the one process is X1's `git ls-files -s`): no discovery, no `bash -n`, no shellcheck, no report, no base
   comparison, and each file judged as in S17 against its own record (unlisted, grew, tighten,
   stale). It is for `qa-changed`, whose `shell-directives` check calls it so a changed file gets
   the verdict the gate gives it. Stdout is the S19 lines; exit 0 none, 1 a finding, 2 the run could
@@ -189,9 +189,12 @@ a script whatever its flags. The gate therefore enforces the ban itself, with a 
 - X1. A gated file under `scripts/` or `.github/` whose first line starts with `#!` is run by
   path (a workflow step, another script), so git must record it `100755`. One recorded `100644`
   fails: `✗ mode: <file>: ...` (the fix, `git update-index --chmod=+x <file>`, is in the line)
-  and its `results` entry's error says `mode 100644, not 100755`. A file with no shebang is a
-  sourced library and is not judged; neither is a path git does not track yet (no recorded mode),
-  nor one outside those two trees. The modes are asked once, `git ls-files -s -z -- scripts .github`; a failed answer is exit 2. The rule exists because a helper committed `100644`
+  and its `results` entry's error says `mode 100644, not 100755`. A shebang means
+  executable, even for a file that is also sourced (the two cannot be told apart). A file with no
+  shebang is a sourced library and is not judged; neither is a path git does not track yet (no recorded mode),
+  nor one outside those two trees. A symlink (mode 120000) has no bit to set and is not judged. `--directives FILE...` (S20)
+  runs the same check on the named files, so `qa-changed` refuses it before CI. The modes are
+  asked once, `git ls-files -s -z -- scripts .github`; a failed answer is exit 2. The rule exists because a helper committed `100644`
   passed every local gate and died in CI with `Permission denied` (exit 126).
 
 ## 3. Where the Go departs from the bash

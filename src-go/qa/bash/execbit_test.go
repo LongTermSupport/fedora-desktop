@@ -47,6 +47,22 @@ func TestAScriptOutsideScriptsAndWorkflowsIsNotJudged(t *testing.T) {
 	expect(t, w.main(), ExitOK)
 }
 
+// The per-file run qa-changed makes (S20) judges the mode too, so a commit of a 100644 script
+// is refused before CI sees it.
+func TestTheDirectivesRunJudgesTheModeOfTheNamedFiles(t *testing.T) {
+	w := newWorld(t, map[string]string{"scripts/fetch.bash": shebang})
+	w.run.modes = map[string]string{"scripts/fetch.bash": "100644"}
+	got := w.main("--directives", "scripts/fetch.bash")
+	expect(t, got, ExitFailed)
+	mustContain(t, "stdout", got.stdout, "✗ mode: scripts/fetch.bash", "git update-index --chmod=+x")
+}
+
+func TestASymlinkIsNotAScriptWhoseBitCanBeSet(t *testing.T) {
+	w := newWorld(t, map[string]string{"scripts/link.bash": shebang})
+	w.run.modes = map[string]string{"scripts/link.bash": "120000"}
+	expect(t, w.main(), ExitOK)
+}
+
 func TestAnUntrackedScriptHasNoModeToJudge(t *testing.T) {
 	w := newWorld(t, map[string]string{"scripts/new.bash": shebang})
 	w.run.modes = map[string]string{"scripts/new.bash": "untracked"}

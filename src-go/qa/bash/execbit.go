@@ -11,6 +11,9 @@ import (
 // modeExecutable is the file mode git records for an executable regular file.
 const modeExecutable = "100755"
 
+// modeSymlink is the mode git records for a symbolic link, which has no executable bit to set.
+const modeSymlink = "120000"
+
 // execScopes are the trees whose scripts are run by path: a workflow step or another script
 // names them, and a file git records without the executable bit dies there with "Permission
 // denied" (exit 126), which no local gate saw (issue #690).
@@ -84,7 +87,7 @@ func (g *gate) modeFindings(ctx context.Context, files []string) ([]modeFinding,
 	var out []modeFinding
 	for _, rel := range files {
 		mode, tracked := modes[rel]
-		if !inExecScope(rel) || !tracked || mode == modeExecutable {
+		if !inExecScope(rel) || !tracked || mode == modeExecutable || mode == modeSymlink {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(g.root, rel))
