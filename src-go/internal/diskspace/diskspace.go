@@ -75,6 +75,21 @@ func LocalMounts(table string) []string {
 // table first names them and each device's points in table order, for a caller that must fall
 // back to another point of a device when the first cannot be reached.
 func LocalDevices(table string) [][]string {
+	return devicesOfType(table, "")
+}
+
+// BtrfsMounts is one mount point of each local writable btrfs device, in table order: the
+// subvolumes of a device share its unallocated space, so one point asks for all of them.
+func BtrfsMounts(table string) []string {
+	var mounts []string
+	for _, points := range devicesOfType(table, "btrfs") {
+		mounts = append(mounts, points[0])
+	}
+	return mounts
+}
+
+// devicesOfType is LocalDevices narrowed to one filesystem type; an empty type keeps them all.
+func devicesOfType(table, fstype string) [][]string {
 	index := map[string]int{}
 	var devices [][]string
 	for line := range strings.Lines(table) {
@@ -86,6 +101,9 @@ func LocalDevices(table string) [][]string {
 		device, point, opts, source := fields[2], unescapeMount(fields[4]), fields[5], fields[sep+2]
 		readOnly := opts == "ro" || strings.HasPrefix(opts, "ro,")
 		if readOnly || !strings.HasPrefix(source, "/dev/") || strings.HasPrefix(source, "/dev/loop") {
+			continue
+		}
+		if fstype != "" && fields[sep+1] != fstype {
 			continue
 		}
 		if i, ok := index[device]; ok {

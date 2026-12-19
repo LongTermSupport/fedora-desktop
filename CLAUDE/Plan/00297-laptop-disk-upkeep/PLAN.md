@@ -124,7 +124,8 @@ Still open, for the first phase:
   the play also makes the package's refresh unit apply the changed sysconfig to the timers (run
   it, or wait for it), checked against the installed package, or the new periods may not take
   effect.
-- [ ] ⬜ **Task 1.5**: the floor, built after the `/boot` unit's owner lands it on F44 (it adds `/boot`
+- [x] ✅ **Task 1.5** (built in `internal/sysupdate/btrfsfloor.go`, with `diskspace.BtrfsMounts`; an
+  unreadable mount table is named once, by the free-space step): the floor, built after the `/boot` unit's owner lands it on F44 (it adds `/boot`
   to the same code and a floor package; this task reuses its warning shape so `tidy.go` has one
   way of saying "below the floor"). In `Tidy` (`src-go/internal/sysupdate/tidy.go`), beside
   `freeSpace`'s 10% `Statfs` warning and through the same output path, read

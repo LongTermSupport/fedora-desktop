@@ -17,7 +17,9 @@ when that could not be found out. A failed step is listed on stderr and the exit
 sets, and prints each local filesystem's free space, with a loud warning for any under 10% free.
 A part that fails is listed and journalled, the other part still runs, and the exit code is 1.
 It runs as root only and is never handed to sudo; shutdown-with-update runs it after its updates.
-It also reports /boot against its floor, with a loud warning below it.
+It also reports each btrfs filesystem's unallocated space (btrfs filesystem usage -b) against a
+floor of 50 GiB, with a loud warning below it, and /boot against its floor, with a loud warning
+below it.
 
 The /boot floor: no kernel goes in unless /boot has 1.5 x the newest installed kernel set free
 (by rpm version order; one version's vmlinuz, initramfs, System.map and config in /boot; the rescue image is not one).

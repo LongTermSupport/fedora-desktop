@@ -42,6 +42,7 @@ func newTidyWorld() *tidyWorld {
 		},
 	}
 	w.fake.On([]string{"journalctl"}, execx.Result{})
+	w.btrfsUnallocated(200 * gib)
 	return w
 }
 
@@ -71,8 +72,8 @@ func TestTidyVacuumsTheJournalToTheDropInsCapAndStartsNoUnit(t *testing.T) {
 	if len(failed) != 0 {
 		t.Fatalf("nothing should have failed: %v; stderr %q", failed, w.errOut.String())
 	}
-	if got := w.lines(); strings.Join(got, "|") != "journalctl --vacuum-size=500M" {
-		t.Fatalf("want the vacuum alone; calls %v", got)
+	if got := w.lines(); strings.Join(got, "|") != "journalctl --vacuum-size=500M|btrfs filesystem usage -b /" {
+		t.Fatalf("want the vacuum and the one read-only btrfs question, no unit; calls %v", got)
 	}
 }
 
