@@ -39,3 +39,91 @@
         src: /var/tmp/stage/thing.conf
         dest: /etc/thing.conf
         remote_src: true
+
+# A package repository a task adds is only simulated under --check, so the dry run's dnf
+# cannot find a package that comes from it ("No package ... available").
+- hosts: localhost
+  tasks:
+    - name: Add a vendor repository
+      ansible.builtin.yum_repository:
+        name: vendor
+        description: vendor
+        baseurl: https://repo.example.com/vendor
+
+    - name: Install from the vendor repository
+      ansible.builtin.dnf:  # EXPECT-FINDING
+        name: vendor-tool
+        state: present
+
+    # A guard naming another register does not say what this repository's dry run does.
+    - name: Install another package from it
+      ansible.builtin.package:  # EXPECT-FINDING
+        name: vendor-extra
+        state: latest
+      when: not (ansible_check_mode and other_dir is changed)
+
+- hosts: localhost
+  tasks:
+    - name: Enable a third-party repository by its release package
+      ansible.builtin.dnf:
+        name:
+          - "https://download.example.com/free/vendor-free-release-{{ fedora_version }}.noarch.rpm"
+        state: present
+        disable_gpg_check: true
+
+    - name: Install a driver from that repository
+      ansible.builtin.dnf:  # EXPECT-FINDING
+        name:
+          - vendor-driver
+        state: present
+
+- hosts: localhost
+  tasks:
+    - name: Add a repository file with dnf config-manager
+      ansible.builtin.shell: |
+        set -euo pipefail
+        dnf -y config-manager addrepo --from-repofile=https://repo.example.com/tool.repo
+      args:
+        executable: /bin/bash
+        creates: /etc/yum.repos.d/tool.repo
+
+    - name: Install the tool
+      ansible.builtin.package:  # EXPECT-FINDING
+        name: tool
+        state: present
+
+- hosts: localhost
+  tasks:
+    - name: Write a repository file
+      ansible.builtin.copy:
+        content: "[tool]\nbaseurl=https://repo.example.com/tool\n"
+        dest: /etc/yum.repos.d/tool.repo
+        mode: "0644"
+
+    - name: Install the tool from the written file
+      ansible.builtin.dnf:  # EXPECT-FINDING
+        name: tool
+        state: present
+
+- hosts: localhost
+  tasks:
+    - name: Enable a Copr project
+      community.general.copr:
+        name: someone/tool
+
+    - name: Install from the Copr project
+      ansible.builtin.dnf:  # EXPECT-FINDING
+        name: tool
+        state: present
+
+- hosts: localhost
+  tasks:
+    - name: Enable a Copr project by command
+      ansible.builtin.command:
+        argv: [dnf, -y, copr, enable, someone/tool]
+        creates: /etc/yum.repos.d/_copr:copr.fedorainfracloud.org:someone:tool.repo
+
+    - name: Install from the Copr project
+      ansible.builtin.dnf:  # EXPECT-FINDING
+        name: tool
+        state: present

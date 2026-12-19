@@ -99,7 +99,9 @@
       args:
         creates: /etc/yum.repos.d/docker-ce.repo
         executable: /bin/bash
+      register: docker_repo
 
+    # --check does not run the command above, so a dry run cannot find Docker where it adds the repository.
     - name: Install Docker
       become: true
       ansible.builtin.dnf:
@@ -109,6 +111,7 @@
           - containerd.io
           - docker-buildx-plugin
           - docker-compose-plugin
+      when: not (ansible_check_mode and docker_repo is changed)
 
     # ────────────────────────────────────────────────────────────────
     # Clean up subuid/subgid entries written by earlier versions of this

@@ -58,7 +58,7 @@ var checkCatalogue = []check{
 	{ruleAlwaysChanged, "a command task that reports changed on every run"},
 	{ruleReadSkippedInCheck, "a read-only command a later task reads, with no check_mode: false, so --check skips it"},
 	{ruleWriteIntoUncreatedDir, "a download, copy or template into a directory an earlier task makes, with no not ansible_check_mode, so --check fails for the missing directory"},
-	{ruleReadOfSkippedWrite, "a copy or unarchive with remote_src that reads a file an earlier task writes, which --check skips, with no not ansible_check_mode of its own"},
+	{ruleReadOfSkippedWrite, "a copy or unarchive with remote_src that reads a file an earlier task writes, which --check skips, with no not ansible_check_mode of its own; or a package install after a task that adds a package repository, which --check only simulates, with no guard on that task's register"},
 	{ruleChangedOnSuccess, "a task whose changed_when is true on every run it succeeds"},
 	{ruleRecordGuard, "an install skipped on its own record without a stat of what it installed"},
 	{ruleFilterList, "an input list that picks by membership with no check that its names exist"},

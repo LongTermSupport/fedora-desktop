@@ -45,7 +45,9 @@
     - name: Enable LXC Copr Repository
       community.general.copr:
         name: "ganto/lxc4"
+      register: lxc_copr
 
+    # --check only simulates the Copr, so a dry run cannot find lxc where it adds it.
     - name: Install Packages
       ansible.builtin.package:
         name:
@@ -70,6 +72,7 @@
           # Podman it arrives transitively via `containers-common`, so a Podman-less machine
           # would otherwise be missing it and nothing would say so.
           - container-selinux
+      when: not (ansible_check_mode and lxc_copr is changed)
 
     # ANS-09: `state: started` (not `restarted`) so a main-playbook run does not bounce
     # lxc.service — and the long-lived containers it autostarts — on every pass.

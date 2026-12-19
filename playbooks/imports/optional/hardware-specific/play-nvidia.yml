@@ -63,6 +63,7 @@
           - "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-{{ fedora_version }}.noarch.rpm"
         state: present
         disable_gpg_check: true
+      register: nvidia_rpmfusion
 
     - name: Update system packages
       ansible.builtin.dnf:
@@ -80,6 +81,9 @@
           - libva-utils # For vainfo testing tool
           - mesa-demos # For glxinfo testing tool
         state: present
+      # --check only simulates the release packages, so a dry run cannot find RPM Fusion's
+      # packages where they would add its repositories (CLAUDE/QA.md#read-of-skipped-write-in-check-mode).
+      when: not (ansible_check_mode and nvidia_rpmfusion is changed)
 
     - name: Install Vulkan Support for NVIDIA
       ansible.builtin.dnf:
@@ -91,7 +95,9 @@
           - xorg-x11-drv-nvidia-libs
           - nvidia-gpu-firmware
         state: present
-      when: nvidia_install_vulkan | default(true) | bool
+      when:
+        - nvidia_install_vulkan | default(true) | bool
+        - not (ansible_check_mode and nvidia_rpmfusion is changed)
 
     # =========================================================================
     # CUDA Toolkit + cuDNN — NVIDIA compute/AI capability (system-wide)
@@ -156,11 +162,15 @@
               nvidia-modprobe nvidia-persistenced nvidia-settings nvidia-xconfig
               nvidia-fabricmanager* nvidia-fabric-manager-devel* nvidia-imex* nvidia-libXNVCtrl*
               libnvidia-fbc* libnvidia-nscq* libnvsdm* nvidia-fs*
+          register: nvidia_cuda_repo
 
+        # --check only simulates the repository above, so on a host without it the dry run
+        # cannot find cuda-toolkit: skipped there, and only there.
         - name: Install CUDA Toolkit (driverless meta-package)
           ansible.builtin.dnf:
             name: cuda-toolkit
             state: present
+          when: not (ansible_check_mode and (nvidia_cuda_repo is changed or nvidia_rpmfusion is changed))
 
         - name: Assert the RPM Fusion NVIDIA driver survived the CUDA install
           ansible.builtin.command: rpm -q akmod-nvidia
@@ -229,6 +239,7 @@
           - kernel-devel
           - kernel-headers
         state: present
+      when: not (ansible_check_mode and (nvidia_rpmfusion is changed or nvidia_cuda_repo is changed))
 
     - name: Generate akmods MOK signing key
       ansible.builtin.command: kmodgenca -a
