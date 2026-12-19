@@ -150,6 +150,9 @@ func (s SelfTest) judge(res proc.Result, copyPath string, marks annotations) err
 	name := func(text string) string { return strings.ReplaceAll(text, copyPath, s.Name) }
 	rep, err := Decode(res.Stdout)
 	if err != nil {
+		if exitErr := ExitError(res.Code, res.Stdout, res.Stderr); exitErr != nil {
+			return fmt.Errorf("semgrep gave no report on %s (exit %d):\n%s", s.Name, res.Code, name(exitErr.Error()))
+		}
 		return fmt.Errorf("semgrep gave no report on %s (exit %d): %w\n%s", s.Name, res.Code, err, name(strings.TrimSpace(res.Stderr)))
 	}
 	if len(rep.Errors) > 0 {

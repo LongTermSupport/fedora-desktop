@@ -232,6 +232,19 @@ func TestASemgrepFailureOrNoReportIsExitTwoWithItsStderr(t *testing.T) {
 	}
 }
 
+// G10, issue #706: in JSON mode semgrep writes the cause of an abnormal exit into the report's
+// errors and, with --quiet, nothing to stderr; "semgrep failed (exit 2)" alone named no cause.
+func TestASemgrepFailureNamesTheErrorsOfItsReport(t *testing.T) {
+	w := newWorld(t, nil)
+	w.run.scanCode = 2
+	w.run.scan = func([]string) string {
+		return `{"results":[],"errors":[{"level":"error","type":"SemgrepError","message":"Error while loading rules: cannot read argv-leak.yml","path":".semgrep/argv-leak.yml"}],"paths":{"scanned":[]}}`
+	}
+	got := w.main()
+	wantExit(t, got, ExitCannotRun)
+	wantIn(t, "stderr", got.stderr, "semgrep failed (exit 2)", "error: .semgrep/argv-leak.yml: Error while loading rules: cannot read argv-leak.yml (SemgrepError)", "stderr: (empty)")
+}
+
 // G10
 func TestSemgrepExitOneWithAReportIsAReport(t *testing.T) {
 	w := newWorld(t, nil)

@@ -323,6 +323,20 @@ func TestSelfTestCannotRunWithoutAReport(t *testing.T) {
 	}
 }
 
+// Issue #706: a report with errors and no paths (semgrep could not load the rules) is no report,
+// but its errors are the cause, and they are shown.
+func TestSelfTestWithoutAReportNamesTheErrorsSemgrepGave(t *testing.T) {
+	w := newSelfTestWorld(t, fixtureText)
+	w.reply = func(string) proc.Result {
+		return proc.Result{Code: 2, Stdout: `{"results":[],"errors":[{"level":"error","type":"SemgrepError","message":"Error while loading rules","path":"rules.yml"}]}`}
+	}
+	err := w.prove(t)
+	var ff *FixtureError
+	if err == nil || errors.As(err, &ff) || !strings.Contains(err.Error(), "error: rules.yml: Error while loading rules (SemgrepError)") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestSelfTestCannotRunOnAFailedExit(t *testing.T) {
 	w := newSelfTestWorld(t, fixtureText)
 	w.reply = func(p string) proc.Result {

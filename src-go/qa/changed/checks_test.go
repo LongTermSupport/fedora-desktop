@@ -692,6 +692,10 @@ func TestAPartialParseIsShownAndLeftToThePatternsGate(t *testing.T) {
 	}
 }
 
+// abnormalReport is semgrep's report on an abnormal exit: in JSON mode the cause is in its errors,
+// and with --quiet nothing else is written (issue #706).
+const abnormalReport = `{"results":[],"errors":[{"level":"error","type":"SemgrepError","message":"Error while loading rules","path":"bash-conventions.yml"}]}`
+
 func TestSemgrepFailuresAreFailuresNotPasses(t *testing.T) {
 	ctx := context.Background()
 	for name, c := range map[string]struct {
@@ -699,7 +703,9 @@ func TestSemgrepFailuresAreFailuresNotPasses(t *testing.T) {
 		json  string
 		want  string
 	}{
-		"semgrep itself failed": {proc.Result{Stdout: "boom", Code: 2}, "", "semgrep failed (rc=2)"},
+		"semgrep itself failed": {proc.Result{Stdout: "boom", Code: 2}, "", "semgrep failed (exit 2)"},
+		"semgrep was killed":    {proc.Result{Code: -1}, "", "semgrep was killed by a signal"},
+		"issue #706":            {proc.Result{Code: 2}, abnormalReport, "error: bash-conventions.yml: Error while loading rules (SemgrepError)"},
 		"malformed json":        {proc.Result{}, "{not json", "cannot read semgrep's report"},
 		"no report written":     {proc.Result{}, "", "cannot read semgrep's report"},
 	} {
