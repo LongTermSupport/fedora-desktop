@@ -186,7 +186,10 @@ var GHPoll = Spec{
 	finding:         "poll GitHub more often than once a minute",
 	usage:           ghPollUsageText,
 	stillScansFiles: ccyProjectFiles,
-	ownRules:        []ownRule{{name: "github-runs-filtered-lookup", finding: "look up a run with a filter GitHub's runs list does not apply"}},
+	ownRules: []ownRule{
+		{name: "github-runs-filtered-lookup", finding: "look up a run with a filter GitHub's runs list does not apply"},
+		{name: "ci-fetch-unbounded", finding: "download in a CI file with no retry or no bound on the whole transfer"},
+	},
 }
 
 // SecretScreen is the secret-on-normal-screen gate (issues #255 and #261): shell, Python and
