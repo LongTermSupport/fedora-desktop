@@ -74,10 +74,15 @@ fi
 readonly SOURCE_HISTORY
 mkdir -m 0700 "${WORK}"
 
-# A throwaway repository, so the timed directory has a repository tier to compute.
-repo="${WORK}/repo"
+# A throwaway repository, so the timed directory has a repository tier to compute. Under
+# PLAN_GIT_TMP, outside the checkout (rule plan-git-repo-in-checkout).
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../../_git-tmp.inc.bash
+source "${PLAN_REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
+plan_git_tmp
+repo="${PLAN_GIT_TMP}/repo"
 mkdir -p "${repo}/sub" "${WORK}/elsewhere"
-git -C "${repo}" init --quiet
+git -C "${PLAN_GIT_TMP}/repo" init --quiet
 
 history_copy="${WORK}/history-copy"
 cp "${SOURCE_HISTORY}" "${history_copy}"

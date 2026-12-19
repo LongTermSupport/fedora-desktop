@@ -14,7 +14,8 @@ Detail moved out of [PLAN.md](PLAN.md) to keep it under the plan size limit. The
   of fedora-desktop `a588f2e9e3df5291ad8ced8582810d22b4c08515` (on F44), gitleaks and the
   denylist scan green in its CI. Clean import, no history (Q2). A plan-folder script `extract.bash kit`
   copies the repository's paths, as they stand at one named fedora-desktop commit, into a
-  clone of `lts-agentic-go-kit` under `untracked/split/lts-agentic-go-kit/` (made, or an
+  clone of `lts-agentic-go-kit` at `${XDG_CACHE_HOME:-~/.cache}/fedora-desktop/plan-00270/lts-agentic-go-kit/`
+  (outside the checkout since issue #697; made, or an
   existing clean one reused), on a new local `ci/extract`, never this checkout. It runs the
   private-names scan and gitleaks over that tree, and fails before any commit if either
   finds something or checked nothing. The tree is then committed as one signed initial commit

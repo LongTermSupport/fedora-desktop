@@ -85,11 +85,18 @@ esac
 
 plan_require_host "it builds and runs a podman image"
 plan_start_log auto
+# The clone is a git repository, so it goes under PLAN_GIT_TMP, outside the checkout (rule
+# plan-git-repo-in-checkout). Its build tree is gigabytes and /tmp is often held in memory, so
+# the temp directory defaults to /var/tmp here.
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../_git-tmp.inc.bash
+source "${PLAN_REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
+TMPDIR="${TMPDIR:-/var/tmp}" plan_git_tmp
 
 readonly UPSTREAM_URL="https://github.com/lightning-matrix/lightning.git"
 readonly UPSTREAM_COMMIT="${upstreamCommit}"
 readonly IMAGE="localhost/fedora-desktop-lightning-build:plan00254"
-readonly SRC="${PLAN_RUN_DIR}/src"
+readonly SRC="${PLAN_GIT_TMP}/src"
 
 # One phase of build-test-inner.bash in the image, on the same source tree; the phase follows.
 readonly RUN_PHASE=(podman run --rm --network=none
@@ -98,7 +105,7 @@ readonly RUN_PHASE=(podman run --rm --network=none
   "${IMAGE}" bash /plan/build-test-inner.bash)
 
 plan_deploy_leg "clone Lightning at ${UPSTREAM_COMMIT:0:8} for ${patchName}" \
-  git clone --quiet --filter=blob:none "${UPSTREAM_URL}" "${SRC}"
+  git clone --quiet --filter=blob:none "${UPSTREAM_URL}" "${PLAN_GIT_TMP}/src"
 plan_deploy_leg "check out ${UPSTREAM_COMMIT:0:8}" \
   git -C "${SRC}" -c advice.detachedHead=false checkout --quiet "${UPSTREAM_COMMIT}"
 plan_deploy_leg "build the toolchain image" \

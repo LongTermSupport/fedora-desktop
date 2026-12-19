@@ -16,6 +16,11 @@
 # lightning commit is tagged installed/<YYYYMMDD>-<n> (signed, pushed to lightning-lts), and
 # the repository is pruned to the last three installs, which rollback.bash lists and installs.
 
+# plan_git_cache: the lightning-lts mirror is kept outside the checkout (issue #697).
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../_git-cache.inc.bash
+source "${PLAN_REPO_ROOT}/CLAUDE/Plan/_git-cache.inc.bash"
+
 readonly llbAppId="org.lightning_matrix.Lightning"
 # Two builds, each its own flatpak branch beside the other (issue #474): the variant lts is our
 # fork's lts (upstream main plus our commits) on lts-local, the variant upstream is clean
@@ -47,10 +52,17 @@ readonly llbManifestName="org.lightning_matrix.Lightning.yaml"
 # The manifest names its crate list by this file name, beside the manifest.
 readonly llbCrateListName="cargo-sources.json"
 # The build cache: gigabytes, under untracked/ so it is never committed, kept between runs so a
-# rebuild reuses the downloads, the git mirror and ccache.
+# rebuild reuses the downloads and ccache.
 readonly llbWorkDir="${PLAN_REPO_ROOT}/untracked/lightning-local-build"
-# A full (not blobless) mirror: flatpak-builder clones the lightning source from it.
-readonly llbSrcGit="${llbWorkDir}/lightning-lts.git"
+# A full (not blobless) mirror: flatpak-builder clones the lightning source from it. Kept between
+# runs too, but outside the checkout, in the user's cache (plan_git_cache): a repository under
+# untracked/ is a nested .git that keeps a worktree from being removed (issue #697).
+llbSrcGit="$(plan_git_cache lightning-lts.git)" || return 1
+readonly llbSrcGit
+# The builder is a Flatpak app: it reads the mirror through this grant, whatever its own
+# filesystem permissions are.
+llbSrcGitGrant="--filesystem=$(dirname "${llbSrcGit}"):ro"
+readonly llbSrcGitGrant
 readonly llbSourceUrl="file://${llbSrcGit}"
 readonly llbStateDir="${llbWorkDir}/flatpak-builder-state"
 readonly llbBuildDir="${llbWorkDir}/build-dir"
@@ -340,10 +352,29 @@ llb_lts_access_hint() {
 # A full fetch mirror of lightning-lts (every branch and tag, pruned to the remote's, so a tag
 # made locally by a run whose push failed is dropped), then upstream main as refs/upstream/main.
 llb_fetch_source() {
+    local old="${llbWorkDir}/lightning-lts.git" part="${llbSrcGit}.partial" mirror=""
     mkdir -p "${llbWorkDir}" || return 1
     llb_resolve_lts_url || return 1
+    # A mirror an earlier run kept in the checkout moves to the user's cache once (issue #697).
+    # The two may be on different filesystems, where a move is a copy then a delete, so the copy
+    # goes to a temporary name beside the mirror and only a complete one is renamed into place:
+    # an interrupted run leaves no partial mirror that the next run would take as present. The
+    # old one is removed only once the mirror is in place (and left over then, it is removed).
+    if [[ -d "${old}" ]]; then
+        if [[ ! -e "${llbSrcGit}" ]]; then
+            rm -rf -- "${part}" || return 1
+            cp -a -- "${old}" "${part}" || return 1
+            mv -T -- "${part}" "${llbSrcGit}" || return 1
+            llb_say "    moved the lightning-lts mirror out of the checkout, to ${llbSrcGit}"
+        fi
+        rm -rf -- "${old}" || return 1
+    fi
     if [[ ! -d "${llbSrcGit}" ]]; then
-        git init --quiet --bare "${llbSrcGit}" || return 1
+        # The path is assigned before git runs: a failing plan_git_cache inside git's own
+        # arguments would hand it an empty path, which set -e does not stop.
+        if ! mirror="$(plan_git_cache lightning-lts.git)" || ! git init --quiet --bare "${mirror}"; then
+            return 1
+        fi
         git -C "${llbSrcGit}" remote add --mirror=fetch origin "${llbLtsUrl}" || return 1
     fi
     git -C "${llbSrcGit}" remote set-url origin "${llbLtsUrl}" || return 1
@@ -484,7 +515,7 @@ llb_write_manifest() {
 }
 
 llb_builder() {
-    flatpak run --user "${llbBuilderId}" "$@"
+    flatpak run --user "${llbSrcGitGrant}" "${llbBuilderId}" "$@"
 }
 
 llb_check_manifest() {

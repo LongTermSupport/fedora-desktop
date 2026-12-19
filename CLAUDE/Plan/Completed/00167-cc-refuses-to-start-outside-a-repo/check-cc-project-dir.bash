@@ -57,8 +57,18 @@ done
     exit 1
 }
 readonly checkout
-scratch="$(mktemp -d)"
-trap 'rm -rf -- "${scratch}"' EXIT
+# The scratch directory holds a throwaway repository, so it is the plan library's PLAN_GIT_TMP:
+# under the system temp, outside any repository, removed on exit (rule
+# plan-git-repo-in-checkout).
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../../_planlib.inc.bash
+source "${checkout}/CLAUDE/Plan/_planlib.inc.bash"
+plan_init "${BASH_SOURCE[0]}"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../../_git-tmp.inc.bash
+source "${checkout}/CLAUDE/Plan/_git-tmp.inc.bash"
+plan_git_tmp
+scratch="${PLAN_GIT_TMP}"
 cd "${scratch}"
 
 # refused NAME RC OUT ERR: the run was the refusal, with no offer and nothing on stdout.
@@ -124,7 +134,7 @@ restore)
     refused "CCY_SESSION_RESTORE=1 at a terminal" "${ptyRc}" "${ptyOut}" "${ptyErr}"
     ;;
 git-top)
-    git init --quiet "${scratch}/repo"
+    git init --quiet "${PLAN_GIT_TMP}/repo"
     mkdir -p "${scratch}/repo/sub/deeper"
     top="$(cd "${scratch}/repo" && pwd -P)"
     cd "${scratch}/repo/sub/deeper"

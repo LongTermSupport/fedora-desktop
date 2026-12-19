@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # _extract-steps.inc.bash — the legs of extract.bash (Plan 00270 Tasks 2.2 and 4.1), sourced by it
 # after its variables are set: GROUP, SOURCE_REV, SRC_MODULE, NEW_MODULE, KIT_MODULE, REPO_URL,
-# REPO_NAME, IMPORT_BRANCH, BASE_REF, FREEZE_LIST, SPLIT_DIR, CLONE, KIT_UNITS, DORMANT_V1,
+# REPO_NAME, IMPORT_BRANCH, BASE_REF, FREEZE_LIST, CLONE, KIT_UNITS, DORMANT_V1,
 # CCY_PUBLIC, CCY_FILE_TREES, CCY_EXCLUDED, CCY_QA_UNITS, CCY_QA_PRESENT, TEAMCHAT_UNITS,
 # TEAMCHAT_EXCLUDED, TEAMCHAT_PLUGIN, REPORT, IMPORT_MAP, FREEZE_ROWS_FILE and STAGE in; SOURCE_SHA, UNITS, ALLOW_PREFIX, ALLOW_EXACT, TREE, FILE_COUNT, IMPORTS_CHECKED,
 # PN_COVERAGE, GL_COVERAGE and IMPORT_COMMIT out. Kept in their own file so the legs, run by name
@@ -285,6 +285,7 @@ check_existing_clone() {
 }
 
 prepare_clone() {
+  local dest=""
   if [[ -e "${CLONE}" ]]; then
     check_existing_clone
     if [[ "${PLAN_CHECK}" -eq 1 ]]; then
@@ -297,8 +298,12 @@ prepare_clone() {
       printf 'clone: %s would be cloned from %s (--check: not cloned)\n' "${CLONE}" "${REPO_URL}"
       return 0
     fi
-    mkdir -p "${SPLIT_DIR}"
-    git clone --quiet "${REPO_URL}" "${CLONE}"
+    # plan_git_cache names the same path as CLONE, outside the checkout (extract.bash). It is
+    # assigned before git runs: failing inside git's own arguments it would hand git an empty
+    # destination, which set -e does not stop.
+    if ! dest="$(plan_git_cache "${REPO_NAME}")" || ! git clone --quiet "${REPO_URL}" "${dest}"; then
+      return 1
+    fi
   fi
   if [[ -n "${BASE_COMMIT}" ]]; then
     clone_git rev-parse --verify --quiet "${BASE_COMMIT}^{commit}" >/dev/null

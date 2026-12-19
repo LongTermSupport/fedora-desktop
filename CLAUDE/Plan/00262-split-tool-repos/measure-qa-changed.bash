@@ -63,10 +63,14 @@ fi
 plan_require_host "it times QA on the owner's machine; a container's numbers are not the owner's"
 
 plan_start_log auto
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../_git-tmp.inc.bash
+source "${PLAN_REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
+plan_git_tmp
 
 after="${AFTER:-origin/qa-changed-lean}"
 before="${BEFORE:-$(git -C "${PLAN_REPO_ROOT}" merge-base origin/F44 "${after}")}"
-wtRoot="${PLAN_REPO_ROOT}/untracked/qa-measure"
+wtRoot="${PLAN_GIT_TMP}/qa-measure"
 one="${PLAN_SCRIPT_DIR}/measure-qa-changed-one.bash"
 edited="src-go/internal/teams/app.go"
 REPORT="${PLAN_RUN_DIR}/measure-report.md"
@@ -82,7 +86,7 @@ plan_gather_leg "remove leftover worktrees" "${one}" --remove "${wtRoot}/before"
 for side in before after; do
     ref="${before}"
     [[ "${side}" == after ]] && ref="${after}"
-    plan_gather_leg "${side}: worktree at ${ref}" git -C "${PLAN_REPO_ROOT}" worktree add --detach "${wtRoot}/${side}" "${ref}"
+    plan_gather_leg "${side}: worktree at ${ref}" git -C "${PLAN_REPO_ROOT}" worktree add --detach "${PLAN_GIT_TMP}/qa-measure/${side}" "${ref}"
     plan_gather_leg "${side}: the one-package change" "${one}" --edit "${wtRoot}/${side}/${edited}"
     passes="${PLAN_RUN_DIR}/${side}-suite-passes"
     plan_gather_leg "${side}: one-package" "${one}" "${wtRoot}/${side}" "${side}-one-package" "${REPORT}" "${passes}"

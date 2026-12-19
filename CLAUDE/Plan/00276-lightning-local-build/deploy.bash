@@ -7,8 +7,9 @@
 #   - adds the flathub remote to the user installation if it has none (or enables it);
 #   - installs org.flatpak.Builder, and through it the KDE SDK and its extensions, from it;
 #   - mirrors lightning-lts (over this checkout's own git/ssh setup for that account) and
-#     upstream main into untracked/lightning-local-build/; stops unless the ref contains the
-#     latest upstream main (nothing is merged here);
+#     upstream main into ${XDG_CACHE_HOME:-~/.cache}/fedora-desktop/plan-00276/lightning-lts.git,
+#     outside the checkout (the builder app is granted that directory read-only); stops unless
+#     the ref contains the latest upstream main (nothing is merged here);
 #   - stops unless MemAvailable covers the build's limit plus a 4G margin; for the build only,
 #     raises the memory limit on Lightning's Flatpak scopes (the build runs under their name)
 #     with a runtime systemd drop-in, agent_bus_lightning_build_memory_max from host_vars (32G

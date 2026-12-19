@@ -1154,3 +1154,46 @@ rules:
       category: correctness
       confidence: HIGH
       dbf-class: a build that asks git about its checkout through the caller's git environment
+
+  # Rule: a plan script makes its throwaway git repositories under PLAN_GIT_TMP (issue #697).
+  #
+  # plan_start_log puts the run directory, PLAN_RUN_DIR, inside the checkout the script runs in
+  # (untracked/plan-runs/...). Plan 00194's fake acceptance, run by qa-changed in a linked
+  # worktree, git-initialised fixture projects there, and the nested .git left behind kept the
+  # worktree from being removed and its merged branch from being deleted.
+  #
+  # WRONG: git init -q "${PLAN_RUN_DIR}/scratch-repo"
+  # RIGHT: plan_git_tmp; git init -q "${PLAN_GIT_TMP}/scratch-repo"
+  #
+  # Positive form: a path reaches git init through variables, functions that print it and
+  # arguments to another script, which no pattern can follow, so the git init, git clone,
+  # git worktree add or git submodule add line itself names PLAN_GIT_TMP (a directory under the
+  # system temp that _planlib.inc.bash removes on exit). A git run through another command that
+  # is not a leg runner (a container entry: lxc-attach, runuser, podman exec) is not read; it
+  # makes its repository inside the container. A repository made only when it is absent, and
+  # reused otherwise, is kept between runs on purpose and is not a throwaway one.
+  # What it does not see: CLAUDE/QA.md, "plan-git-repo-in-checkout".
+  - id: plan-git-repo-in-checkout
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)(?![^\n#]*\b(?:PLAN_GIT_TMP|plan_git_cache)\b)[^\n]*?(?:^|[;&|(!{]|\$\(|\b(?:if|then|do|else|elif|while|until|time|exec)[ \t])[ \t]*(?:env[ \t]+(?:-[^ \t\n]+[ \t]+)*)?(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t\n]*[ \t]+)*(?:(?:command|sudo|nice|timeout[ \t]+[^ \t\n]+)[ \t]+)*(?:[A-Za-z_][A-Za-z0-9_]*[ \t]+"[^"\n]*"[ \t]+)?git(?:[ \t]+(?:-[cC][ \t]+[^ \t\n]+|--?[A-Za-z][A-Za-z-]*(?:=[^ \t\n]+)?))*[ \t]+(?:init|clone|worktree[ \t]+add|submodule[ \t]+add)\b[^\n]*'
+      - pattern-not-regex: '(?m)^[^''\n]*(?:''[^''\n]*''[^''\n]*)*''[^''\n]*\bgit\b[^''\n]*\b(?:init|clone|add)\b[^\n]*$'
+    paths:
+      include:
+        - 'CLAUDE/Plan/**'
+      exclude:
+        - 'CLAUDE/Plan/**/*.md'
+        - 'CLAUDE/Plan/**/JOURNAL/**'
+        - 'CLAUDE/Plan/**/subagent-reports/**'
+    message: >
+      plan-git-repo-in-checkout: this plan script makes a git repository at a path that names
+      neither PLAN_GIT_TMP nor plan_git_cache, so a run in a worktree can leave a nested .git
+      inside the checkout (PLAN_RUN_DIR and untracked/ are under it), which keeps the worktree
+      and its branch from being removed. A throwaway repository: call plan_git_tmp and make it
+      under "${PLAN_GIT_TMP}" on this line. One kept between runs: make it at
+      "$(plan_git_cache <name>)" on this line. See CLAUDE/QA.md "plan-git-repo-in-checkout".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a plan script makes a throwaway git repository where a run can leave it inside the checkout

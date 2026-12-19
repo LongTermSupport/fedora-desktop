@@ -29,9 +29,18 @@ while [[ "${repoRoot}" != "/" ]] && [[ ! -e "${repoRoot}/ansible.cfg" ]]; do
     repoRoot="$(dirname "${repoRoot}")"
 done
 [[ -e "${repoRoot}/ansible.cfg" ]] || { printf '[FATAL] no ansible.cfg above %s\n' "${scriptDir}" >&2; exit 1; }
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../_planlib.inc.bash
+source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
+plan_init "${BASH_SOURCE[0]}"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../_git-tmp.inc.bash
+source "${repoRoot}/CLAUDE/Plan/_git-tmp.inc.bash"
 
-work="$(mktemp -d)"
-trap 'rm -rf "${work}"' EXIT
+# The clone is a git repository, so it lives in the run's directory under the system temp,
+# which the plan library removes on exit (rule plan-git-repo-in-checkout).
+plan_git_tmp
+work="${PLAN_GIT_TMP}"
 
 # A gate's verdict line, parsed by this checkout's helpers/qa_environment/verdicts.py STAGE
 # (one symbol, the stage name, a colon), never a copy of it. Counting DISTINCT names, because
@@ -59,7 +68,7 @@ run_suite() {
 }
 
 printf '[probe] cloning the repository (this is the fresh-checkout population)...\n' >&2
-git clone --quiet --no-hardlinks "${repoRoot}" "${work}/clone"
+git clone --quiet --no-hardlinks "${repoRoot}" "${PLAN_GIT_TMP}/clone"
 
 if [[ -d "${work}/clone/extensions/node_modules" ]]; then
     printf '[FATAL] the clone HAS extensions/node_modules, so it is not the population\n' >&2

@@ -88,6 +88,10 @@ if [[ "${EUID}" -eq 0 ]]; then
     exit 1
 fi
 plan_start_log auto
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../_git-tmp.inc.bash
+source "${PLAN_REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
+plan_git_tmp
 
 readonly CCY_LAUNCHER="/var/local/claude-yolo/claude-yolo"
 # The deployed copy of the checkout's bash launcher: claude-yolo while it is a script (before
@@ -103,7 +107,7 @@ readonly GIT_FLOOR="2.48"
 readonly PROMPT="Reply with the single word READY and nothing else."
 readonly LAUNCH_TIMEOUT_S=1800
 sourceDir="${PLAN_REPO_ROOT}/files/var/local/claude-yolo"
-reposDir="${PLAN_RUN_DIR}/repos"
+reposDir="${PLAN_GIT_TMP}/repos"
 
 total=0
 passed=0
@@ -151,7 +155,7 @@ plan_on_cleanup remove_repos
 # launcher refuse (no identity to sign with) before the container ever starts.
 new_repo() {
     local dir="${reposDir}/$1"
-    git init -q "${dir}"
+    git init -q "${PLAN_GIT_TMP}/repos/$1"
     git -C "${dir}" config commit.gpgsign false
     git -C "${dir}" config tag.gpgsign false
 }

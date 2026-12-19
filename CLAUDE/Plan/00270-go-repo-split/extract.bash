@@ -23,7 +23,9 @@
 #      docs/teamchat-*.md. Its dormant v1 packages (migrate/v1, v1names) move as they are (the
 #      owner, PLAN.md Q4 note), and its freeze rows are written to the run folder, to land with
 #      the import;
-#   2. clone the repository into untracked/split/<repository>/, or reuse a clone there, and make
+#   2. clone the repository into "$(plan_git_cache <repository>)", which is
+#      ${XDG_CACHE_HOME:-~/.cache}/fedora-desktop/plan-00270/<repository>/ (outside the checkout),
+#      or reuse a clone there, and make
 #      a NEW local import branch (teamchat: `ci/import`, else `ci/extract`) from origin/main. A
 #      clone folder that is not its own repository, clones another URL, is dirty, or already has
 #      that branch (an earlier import) is refused, never reset;
@@ -59,6 +61,9 @@ done
 # shellcheck source=../_planlib.inc.bash
 source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../_git-cache.inc.bash
+source "${repoRoot}/CLAUDE/Plan/_git-cache.inc.bash"
 
 PLAN_USAGE="usage: extract.bash kit|teamchat|ccy <fedora-desktop-commit> [--base <repo-commit>] [--check] [-h|--help]  (--base: a re-import, the branch starts at that commit of the repository and the unit directories are replaced; --check: a dry run, nothing cloned or committed; -y is accepted and changes nothing, there is no prompt)"
 plan_mode deploy
@@ -107,8 +112,9 @@ if [[ "${GROUP}" == "teamchat" ]]; then
 fi
 BASE_REF="origin/F44"
 FREEZE_LIST="src-go/extracted-trees.tsv"
-SPLIT_DIR="${PLAN_REPO_ROOT}/untracked/split"
-CLONE="$(printf '%s/%s' "${SPLIT_DIR}" "${REPO_NAME}")"
+# The clone is kept between runs outside the checkout, in the user's cache: a repository under
+# untracked/ is a nested .git that keeps a worktree from being removed (issue #697).
+CLONE="$(plan_git_cache "${REPO_NAME}")"
 
 # The kit group: every groupKit row of repoGroups in src-go/qa/rules/table.go, as
 # "<path under src-go> <path in the kit repository>". resolve_source refuses the run when this

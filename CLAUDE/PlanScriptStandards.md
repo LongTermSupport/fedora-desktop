@@ -144,6 +144,23 @@ continuing is right, because the alternative is leaking everything after the fir
 failure. Each failure is named. Registering a name that is not a function fails at
 registration, where the script can still be fixed.
 
+**Throwaway git repositories go under `PLAN_GIT_TMP`, never the run directory.** `PLAN_RUN_DIR`
+is inside the checkout, so a fixture repository made there leaves a nested `.git` in every
+worktree that runs the script, which blocks the worktree's removal and its merged branch's
+deletion (issue #697). A script sources `CLAUDE/Plan/_git-tmp.inc.bash` after the library
+(it is its own file because the library is on the bash-limits ratchet), calls `plan_git_tmp` as
+a plain statement after `plan_init`, and names `"${PLAN_GIT_TMP}"` on each `git init`, `git clone`,
+`git worktree add` or `git submodule add` line: a fresh directory under the system temp, removed
+on the way out with or without a run log, and inherited by a script it runs. A repository kept
+between runs (a mirror, a clone the script works in) is no exception to staying out of the
+checkout, `untracked/` included: source `CLAUDE/Plan/_git-cache.inc.bash` and call
+`plan_git_cache <name>` on the git line, assigning the path before git runs
+(`if ! repo="$(plan_git_cache <name>)" || ! git init --quiet --bare "${repo}"; then return 1; fi`:
+a failing call inside git's own arguments would hand git an empty path). The path is
+`${XDG_CACHE_HOME:-~/.cache}/fedora-desktop/plan-<NNNNN>/<name>`; only the directory it sits in
+is made, so the script can still test whether the repository exists. Rule
+[plan-git-repo-in-checkout](QA.md#plan-git-repo-in-checkout) holds every plan script to both.
+
 **Run logs are UNSCRUBBED and live under `untracked/plan-runs/<plan>/<script>/<timestamp>/`**,
 and the library says so on every run. A play can stream vault-decrypted values, so the
 *location* carries the rule: `untracked/` is excluded wholesale and is self-excluding, so a

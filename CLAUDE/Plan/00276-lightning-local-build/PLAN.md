@@ -66,7 +66,9 @@ its own tests.
 2. Adds the `flathub` remote to the user installation (`flatpak remote-add --user --if-not-exists`), enables it, and checks the user installation lists it.
 3. Installs `org.flatpak.Builder` from it into the user installation, and checks it is there.
 4. Mirrors `lightning-lts` (all branches and tags) and upstream `main` under
-   `untracked/lightning-local-build/lightning-lts.git`, resolves the ref (`lts` by default,
+   `${XDG_CACHE_HOME:-~/.cache}/fedora-desktop/plan-00276/lightning-lts.git` (`plan_git_cache`,
+   outside the checkout: a repository under `untracked/` keeps a worktree from being removed,
+   issue #697; the builder app is run with that directory granted read-only), resolves the ref (`lts` by default,
    `--ref` otherwise), and refuses it unless it contains the latest upstream `main` and the fix.
 5. Takes the commit's own manifest and crate list, points the lightning module's git source at
    the commit in that mirror (`file://`), and checks the rewrite twice (awk replaced one source;
@@ -522,6 +524,13 @@ made for the test, and a flatpak stub that plays the repository by its object an
   time, and the owner sees it on its next open.
 - [ ] ⬜ **Task 2.3**: When Flathub ships a release containing `4189a7b3`, queue `remove.bash`,
   then complete this plan.
+- [ ] ⬜ **Task 2.5**: Issue #697 moved the lightning-lts mirror out of the checkout, to
+  `${XDG_CACHE_HOME:-~/.cache}/fedora-desktop/plan-00276/lightning-lts.git`, and runs the
+  builder app with `--filesystem=<that directory>:ro`. A mirror left under
+  `untracked/lightning-local-build/` by an earlier run is moved there by the first run. The
+  first host build after this change is the proof that the builder's sandbox reads the mirror
+  there: the build clones the lightning source from the new `file://` URL (flatpak-builder
+  mirrors it again into its state dir, from local disk). Not testable in the container.
 
 ## Success Criteria
 

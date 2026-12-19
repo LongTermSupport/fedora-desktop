@@ -42,6 +42,18 @@ source "${REPO_ROOT}/CLAUDE/Plan/_members.inc.bash"
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../CLAUDE/Plan/_image-build.inc.bash
 source "${REPO_ROOT}/CLAUDE/Plan/_image-build.inc.bash"
+# And the throwaway git repository library (plan_git_tmp), tested after plan_on_cleanup.
+GIT_TMP_INC="${REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
+readonly GIT_TMP_INC
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../CLAUDE/Plan/_git-tmp.inc.bash
+source "${REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
+# And the kept repository library (plan_git_cache), tested after it.
+GIT_CACHE_INC="${REPO_ROOT}/CLAUDE/Plan/_git-cache.inc.bash"
+readonly GIT_CACHE_INC
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../CLAUDE/Plan/_git-cache.inc.bash
+source "${REPO_ROOT}/CLAUDE/Plan/_git-cache.inc.bash"
 
 LIB_SRC="$(cat "${LIB}")"
 readonly LIB_SRC
@@ -768,6 +780,224 @@ fi
 assert_contains "the refusal names the missing function" "no_such_teardown_function" "${OUT}"
 assert_not_contains "the script does not continue past the refusal" \
     "SHOULD-NOT-REACH-HERE" "${OUT}"
+
+# ── plan_git_tmp (_git-tmp.inc.bash) ─────────────────────────────────────────────────────
+#
+# PLAN_RUN_DIR is inside the checkout, so a git fixture made there left a nested .git in every
+# worktree that ran the script, which blocked the worktree's removal and its merged branch's
+# deletion (issue #697). plan_git_tmp hands the script a directory under the system temp and
+# removes it on the way out, with or without a run log.
+
+GITTMP_SYS="${TMPROOT}/systmp"
+mkdir -p "${GITTMP_SYS}"
+GITTMP_REPO="${TMPROOT}/f/repo"
+GITTMP_PLAN="${GITTMP_REPO}/CLAUDE/Plan/00007-init"
+
+# gittmp_script <name> <log|nolog> < body — a plan script that sources both libraries, then
+# runs the body read from stdin.
+gittmp_script() {
+    local path="${GITTMP_PLAN}/$1.bash" log=""
+    if [[ "$2" == log ]]; then log="plan_start_log auto"; fi
+    cat >"${path}" <<GITTMP_EOF
+#!/usr/bin/env bash
+set -euo pipefail
+source '${LIB}'
+source '${GIT_TMP_INC}'
+source '${GIT_CACHE_INC}'
+plan_init "\${BASH_SOURCE[0]}"
+plan_mode gather
+${log}
+GITTMP_EOF
+    cat >>"${path}"
+    chmod +x "${path}"
+    printf '%s' "${path}"
+}
+
+GITTMP_LOGGED="$(gittmp_script gittmp-log log <<'GITTMP_EOF'
+plan_git_tmp
+git init -q "${PLAN_GIT_TMP}/fixture"
+printf "GITTMP=%s\n" "${PLAN_GIT_TMP}" >&9
+test -d "${PLAN_GIT_TMP}/fixture/.git"
+GITTMP_EOF
+)"
+run_capture env TMPDIR="${GITTMP_SYS}" bash "${GITTMP_LOGGED}"
+assert_eq "a logged script that makes a repository under PLAN_GIT_TMP exits 0" "0" "${RC}"
+GITTMP_DIR="$(printf '%s\n' "${OUT}" | awk -F= '/^GITTMP=/ { print $2 }')"
+case "${GITTMP_DIR}" in
+    "${GITTMP_SYS}"/plan-git.*) pass "PLAN_GIT_TMP is a fresh directory under the system temp" ;;
+    *) fail "PLAN_GIT_TMP is a fresh directory under the system temp" "${GITTMP_SYS}/plan-git.*" "${GITTMP_DIR:-none printed}" ;;
+esac
+if [[ -n "${GITTMP_DIR}" && ! -e "${GITTMP_DIR}" ]]; then
+    pass "the directory and the repository in it are removed when the run ends"
+else
+    fail "the directory and the repository in it are removed when the run ends" "gone" "${GITTMP_DIR:-none printed}"
+fi
+GITTMP_NESTED="$(find "${GITTMP_REPO}/untracked" -name .git -print)"
+assert_eq "no .git is left anywhere under the checkout's untracked/" "" "${GITTMP_NESTED}"
+
+GITTMP_BARE="$(gittmp_script gittmp-nolog nolog <<'GITTMP_EOF'
+plan_git_tmp
+plan_git_tmp
+git init -q "${PLAN_GIT_TMP}/fixture"
+printf "GITTMP=%s\n" "${PLAN_GIT_TMP}"
+GITTMP_EOF
+)"
+run_capture env TMPDIR="${GITTMP_SYS}" bash "${GITTMP_BARE}"
+assert_eq "a script with no run log can call plan_git_tmp, twice" "0" "${RC}"
+GITTMP_DIR="$(printf '%s\n' "${OUT}" | awk -F= '/^GITTMP=/ { print $2 }')"
+if [[ -n "${GITTMP_DIR}" && ! -e "${GITTMP_DIR}" ]]; then
+    pass "with no run log the directory is still removed on exit"
+else
+    fail "with no run log the directory is still removed on exit" "gone" "${GITTMP_DIR:-none printed}"
+fi
+
+GITTMP_FAILING="$(gittmp_script gittmp-fail nolog <<'GITTMP_EOF'
+plan_git_tmp
+printf "GITTMP=%s\n" "${PLAN_GIT_TMP}"
+false
+GITTMP_EOF
+)"
+run_capture env TMPDIR="${GITTMP_SYS}" bash "${GITTMP_FAILING}"
+assert_eq "a failing script still fails" "1" "${RC}"
+GITTMP_DIR="$(printf '%s\n' "${OUT}" | awk -F= '/^GITTMP=/ { print $2 }')"
+if [[ -n "${GITTMP_DIR}" && ! -e "${GITTMP_DIR}" ]]; then
+    pass "a run that fails still removes the directory"
+else
+    fail "a run that fails still removes the directory" "gone" "${GITTMP_DIR:-none printed}"
+fi
+
+# A script run by a plan script makes its repositories in the directory its parent owns, and
+# does not remove it: the parent does.
+GITTMP_CHILD="$(gittmp_script gittmp-child nolog <<'GITTMP_EOF'
+plan_git_tmp
+git init -q "${PLAN_GIT_TMP}/from-child"
+GITTMP_EOF
+)"
+GITTMP_PARENT="$(gittmp_script gittmp-parent nolog <<GITTMP_EOF
+plan_git_tmp
+bash '${GITTMP_CHILD}'
+test -d "\${PLAN_GIT_TMP}/from-child/.git"
+printf 'GITTMP=%s\n' "\${PLAN_GIT_TMP}"
+GITTMP_EOF
+)"
+run_capture env TMPDIR="${GITTMP_SYS}" bash "${GITTMP_PARENT}"
+assert_eq "a child script uses its parent's directory and leaves it in place" "0" "${RC}"
+GITTMP_DIR="$(printf '%s\n' "${OUT}" | awk -F= '/^GITTMP=/ { print $2 }')"
+if [[ -n "${GITTMP_DIR}" && ! -e "${GITTMP_DIR}" ]]; then
+    pass "the parent removes the directory its child used"
+else
+    fail "the parent removes the directory its child used" "gone" "${GITTMP_DIR:-none printed}"
+fi
+
+# A temp directory inside the checkout is the place this exists to keep repositories out of.
+mkdir -p "${GITTMP_REPO}/untracked/tmp"
+GITTMP_INSIDE="$(gittmp_script gittmp-inside nolog <<'GITTMP_EOF'
+plan_git_tmp
+printf "SHOULD-NOT-REACH-HERE\n"
+GITTMP_EOF
+)"
+run_capture env TMPDIR="${GITTMP_REPO}/untracked/tmp" bash "${GITTMP_INSIDE}"
+assert_eq "a TMPDIR inside the checkout is refused" "1" "${RC}"
+assert_contains "the refusal says the directory is inside the checkout" "inside the checkout" "${OUT}"
+assert_not_contains "the script does not continue past it" "SHOULD-NOT-REACH-HERE" "${OUT}"
+GITTMP_LEFT="$(find "${GITTMP_REPO}/untracked/tmp" -mindepth 1 -print)"
+assert_eq "the refused directory is not left behind" "" "${GITTMP_LEFT}"
+
+GITTMP_SUB="$(gittmp_script gittmp-sub nolog <<'GITTMP_EOF'
+dir="$(plan_git_tmp)"
+printf "SHOULD-NOT-REACH-HERE %s\n" "${dir}"
+GITTMP_EOF
+)"
+run_capture env TMPDIR="${GITTMP_SYS}" bash "${GITTMP_SUB}"
+assert_eq "plan_git_tmp in a command substitution is refused" "1" "${RC}"
+assert_contains "the refusal says why" "plain statement" "${OUT}"
+
+run_capture bash -c "source '${LIB}'; source '${GIT_TMP_INC}'; plan_git_tmp"
+assert_eq "plan_git_tmp before plan_init is refused" "1" "${RC}"
+assert_contains "the refusal names plan_init" "plan_init" "${OUT}"
+GITTMP_STRAY="$(find "${GITTMP_SYS}" -mindepth 1 -maxdepth 1 -print)"
+assert_eq "no run left a directory in the system temp" "" "${GITTMP_STRAY}"
+
+# ── plan_git_cache (_git-cache.inc.bash) ──────────────────────────────────────────────────
+#
+# A repository a plan script keeps between runs (a mirror, an extraction clone) went under the
+# checkout's untracked/, with the same nested .git as a throwaway one (issue #697). plan_git_cache
+# names a fixed per-user place outside the checkout, makes the directory it sits in and never
+# the repository itself, so the script can still ask whether the repository exists.
+GITCACHE_ROOT="${TMPROOT}/xdgcache"
+GITCACHE_OK="$(gittmp_script gitcache-ok nolog <<'GITTMP_EOF'
+mirror="$(plan_git_cache mirror.git)"
+printf "CACHE=%s\n" "${mirror}"
+test -d "$(dirname "${mirror}")"
+test ! -e "${mirror}"
+git init -q --bare "$(plan_git_cache mirror.git)"
+GITTMP_EOF
+)"
+run_capture env XDG_CACHE_HOME="${GITCACHE_ROOT}" bash "${GITCACHE_OK}"
+assert_eq "plan_git_cache prints a path a script can make its repository at" "0" "${RC}"
+assert_contains "the path is the plan's own, under XDG_CACHE_HOME" \
+    "CACHE=${GITCACHE_ROOT}/fedora-desktop/plan-00007/mirror.git" "${OUT}"
+if [[ -d "${GITCACHE_ROOT}/fedora-desktop/plan-00007/mirror.git/refs" ]]; then
+    pass "the repository is kept after the run ends"
+else
+    fail "the repository is kept after the run ends" "a bare repository" "missing"
+fi
+
+GITCACHE_HOME="${TMPROOT}/cachehome"
+mkdir -p "${GITCACHE_HOME}"
+GITCACHE_DEFAULT="$(gittmp_script gitcache-default nolog <<'GITTMP_EOF'
+printf "CACHE=%s\n" "$(plan_git_cache split-clone)"
+GITTMP_EOF
+)"
+run_capture env -u XDG_CACHE_HOME HOME="${GITCACHE_HOME}" bash "${GITCACHE_DEFAULT}"
+assert_eq "with no XDG_CACHE_HOME, plan_git_cache uses HOME/.cache" "0" "${RC}"
+assert_contains "the default path is under HOME/.cache" \
+    "CACHE=${GITCACHE_HOME}/.cache/fedora-desktop/plan-00007/split-clone" "${OUT}"
+
+GITCACHE_REFUSED="$(gittmp_script gitcache-refused nolog <<'GITTMP_EOF'
+plan_git_cache "${CACHE_NAME}"
+printf "SHOULD-NOT-REACH-HERE\n"
+GITTMP_EOF
+)"
+run_capture env XDG_CACHE_HOME="${GITTMP_REPO}/untracked/cache" CACHE_NAME=mirror.git bash "${GITCACHE_REFUSED}"
+assert_eq "a cache inside the checkout is refused" "1" "${RC}"
+assert_contains "the refusal says it is inside the checkout" "inside the checkout" "${OUT}"
+assert_not_contains "the script stops there" "SHOULD-NOT-REACH-HERE" "${OUT}"
+run_capture env XDG_CACHE_HOME="relative/cache" CACHE_NAME=mirror.git bash "${GITCACHE_REFUSED}"
+assert_eq "a relative XDG_CACHE_HOME is refused" "1" "${RC}"
+assert_contains "the refusal names XDG_CACHE_HOME" "XDG_CACHE_HOME" "${OUT}"
+for GITCACHE_BAD in "" "a/b" ".." "."; do
+    run_capture env XDG_CACHE_HOME="${GITCACHE_ROOT}" CACHE_NAME="${GITCACHE_BAD}" bash "${GITCACHE_REFUSED}"
+    assert_eq "the name '${GITCACHE_BAD}' is refused" "1" "${RC}"
+done
+# The documented form assigns the path before git runs, on the git line: a plan_git_cache that
+# fails inside git's own arguments would hand git an empty path, and set -e does not stop a
+# failing substitution there.
+GITCACHE_WORK="${TMPROOT}/gitcache-cwd"
+mkdir -p "${GITCACHE_WORK}"
+GITCACHE_STOPS="$(gittmp_script gitcache-stops nolog <<'GITTMP_EOF'
+cd "${CACHE_CWD}"
+if ! repo="$(plan_git_cache "bad/name")" || ! git init -q --bare "${repo}"; then
+    printf "STOPPED-BEFORE-GIT\n"
+    exit 3
+fi
+printf "SHOULD-NOT-REACH-HERE\n"
+GITTMP_EOF
+)"
+run_capture env XDG_CACHE_HOME="${GITCACHE_ROOT}" CACHE_CWD="${GITCACHE_WORK}" bash "${GITCACHE_STOPS}"
+assert_eq "a refused name stops the git line" "3" "${RC}"
+assert_contains "the script stops before git runs" "STOPPED-BEFORE-GIT" "${OUT}"
+assert_not_contains "git is never reached" "SHOULD-NOT-REACH-HERE" "${OUT}"
+GITCACHE_MADE="$(find "${GITCACHE_WORK}" -mindepth 1 -print)"
+assert_eq "nothing is made in the current directory" "" "${GITCACHE_MADE}"
+GITCACHE_BAD_DIR="$(find "${GITCACHE_ROOT}" -name 'bad*' -print)"
+assert_eq "nothing is made in the cache for the refused name" "" "${GITCACHE_BAD_DIR}"
+
+run_capture bash -c "source '${LIB}'; source '${GIT_CACHE_INC}'; plan_git_cache mirror.git"
+assert_eq "plan_git_cache before plan_init is refused" "1" "${RC}"
+assert_contains "the refusal names plan_init" "plan_init" "${OUT}"
+GITCACHE_NESTED="$(find "${GITTMP_REPO}" -mindepth 2 -name .git -print)"
+assert_eq "no repository was made inside the fake checkout" "" "${GITCACHE_NESTED}"
 
 # ── structural invariants over the library's own source ──────────────────────────────────
 #

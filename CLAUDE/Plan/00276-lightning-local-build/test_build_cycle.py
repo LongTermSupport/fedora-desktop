@@ -58,7 +58,7 @@ case "$*" in
         # stays up, as a build that started does, until it is signalled.
         if [[ -n "${STUB_SMOKE_RC:-}" ]]; then exit "${STUB_SMOKE_RC}"; fi
         while :; do command sleep 0.05; done ;;
-    "run --user org.flatpak.Builder"*"--export-only"*)
+    "run --user --filesystem="*":ro org.flatpak.Builder"*"--export-only"*)
         [[ "$*" =~ --repo=([^[:space:]]+) ]]
         repo="${BASH_REMATCH[1]}"
         n=0
@@ -152,6 +152,7 @@ class BuildCycleTest(unittest.TestCase):
         (self.repo / ".git").mkdir()
         (self.repo / "ansible.cfg").write_text("[defaults]\n")
         shutil.copy(REPO / "CLAUDE/Plan/_planlib.inc.bash", self.repo / "CLAUDE/Plan/")
+        shutil.copy(REPO / "CLAUDE/Plan/_git-cache.inc.bash", self.repo / "CLAUDE/Plan/")
         shutil.copy(PLAN_DIR / "_lightning-local-build.inc.bash", plan)
         shutil.copy(PLAN_DIR / "_lightning-local-build-manifest-check.py", plan)
         self.bin = self.tmp / "bin"
@@ -164,6 +165,10 @@ class BuildCycleTest(unittest.TestCase):
         tcl.chmod(0o755)
         self.home = self.tmp / "home"
         (self.home / f".var/app/{APP_ID}/data").mkdir(parents=True)
+        # The lightning-lts mirror is kept in the user's cache, outside the checkout (issue
+        # #697), and the builder app is granted that directory, read-only.
+        self.cache = self.home / ".cache/fedora-desktop/plan-00276"
+        self.builder = f"flatpak run --user --filesystem={self.cache}:ro org.flatpak.Builder"
         self.runtime = self.tmp / "runtime"
         self.runtime.mkdir()
         self.work = self.repo / "untracked/lightning-local-build"
@@ -306,6 +311,14 @@ class BuildCycleTest(unittest.TestCase):
             if line.startswith(prefix)
         ]
 
+    def builder_runs(self) -> list[str]:
+        """Every run of the builder app: the build, the export and the smoke start."""
+        return [
+            line
+            for line in self.events.read_text().splitlines()
+            if line.startswith("flatpak run --user ") and " org.flatpak.Builder " in line
+        ]
+
     def remote_tags(self) -> list[str]:
         out = git("tag", "--list", "installed/*", cwd=self.lts, env=self.git_env)
         return out.splitlines() if out else []
@@ -321,6 +334,54 @@ class BuildCycleTest(unittest.TestCase):
         res = self.run_step("source")
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertIn(f"BUILT={self.lts_tip} UPSTREAM={self.upstream_tip}", res.stdout)
+
+    def test_the_mirror_is_kept_in_the_user_cache_not_the_checkout(self) -> None:
+        # A repository under untracked/ is a nested .git that keeps a worktree from being
+        # removed (issue #697): the mirror goes to the user's cache, and a second run reuses it.
+        for _ in range(2):
+            res = self.run_step("source")
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertTrue((self.cache / "lightning-lts.git/HEAD").is_file())
+        self.assertEqual(list(self.repo.rglob("lightning-lts.git")), [])
+        self.assertEqual(list(self.repo.rglob("HEAD")), [])
+
+    def test_a_mirror_an_earlier_run_kept_in_the_checkout_moves_to_the_cache(self) -> None:
+        old = self.work / "lightning-lts.git"
+        git("clone", "-q", "--mirror", str(self.lts), str(old), cwd=self.tmp, env=self.git_env)
+        res = self.run_step("source")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("moved the lightning-lts mirror out of the checkout", res.stdout)
+        self.assertFalse(old.exists())
+        self.assertTrue((self.cache / "lightning-lts.git/HEAD").is_file())
+        self.assertIn(f"BUILT={self.lts_tip}", res.stdout)
+
+    def test_a_move_interrupted_during_the_copy_is_done_again_from_the_start(self) -> None:
+        # The copy (another filesystem) went to the temporary name and stopped half way: the
+        # next run must not take it for the mirror, and copies again from the old one.
+        old = self.work / "lightning-lts.git"
+        git("clone", "-q", "--mirror", str(self.lts), str(old), cwd=self.tmp, env=self.git_env)
+        partial = self.cache / "lightning-lts.git.partial"
+        (partial / "objects").mkdir(parents=True)
+        (partial / "HEAD").write_text("half a copy\n")
+        res = self.run_step("source")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("moved the lightning-lts mirror out of the checkout", res.stdout)
+        self.assertFalse(partial.exists())
+        self.assertFalse(old.exists())
+        self.assertIn(f"BUILT={self.lts_tip}", res.stdout)
+
+    def test_a_move_interrupted_before_the_old_mirror_was_removed_finishes_it(self) -> None:
+        # The mirror is in place in the cache but the old one was not removed yet: the next run
+        # keeps the mirror, removes what is left of the old one, and copies nothing.
+        res = self.run_step("source")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        old = self.work / "lightning-lts.git"
+        (old / "objects").mkdir(parents=True)
+        res = self.run_step("source")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertNotIn("moved the lightning-lts mirror", res.stdout)
+        self.assertFalse(old.exists())
+        self.assertIn(f"BUILT={self.lts_tip}", res.stdout)
 
     def test_a_ref_given_is_built(self) -> None:
         git("tag", "pinned", self.lts_tip, cwd=self.clone, env=self.git_env)
@@ -478,9 +539,7 @@ class BuildCycleTest(unittest.TestCase):
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
             self.assertIn(f"{self.lts_tip[:12]} is the installed lts-local", res.stdout)
         self.assertEqual(len(self.events_matching("flatpak install")), 1)
-        self.assertEqual(
-            len(self.events_matching("flatpak run --user org.flatpak.Builder")), 1
-        )
+        self.assertEqual(len(self.builder_runs()), 1)
         self.assertFalse((self.home / "lightning-data-backups").exists())
         self.assertEqual(len(self.remote_tags()), 1)
 
@@ -493,7 +552,7 @@ class BuildCycleTest(unittest.TestCase):
         tags = self.remote_tags()
         res = self.run_step("rerun", STUB_RUNNING="1")
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        builds = "flatpak run --user org.flatpak.Builder --user --install-deps-from"
+        builds = f"{self.builder} --user --install-deps-from"
         self.assertEqual(self.events_matching(builds), [])
         self.assertIn("no build", res.stdout)
         self.assertIn(f"{self.lts_tip[:12]} is the installed lts-local", res.stdout)
@@ -504,8 +563,9 @@ class BuildCycleTest(unittest.TestCase):
         self.installed(OLDER)
         res = self.run_step("install")
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        exports = self.events_matching("flatpak run --user org.flatpak.Builder")
+        exports = self.builder_runs()
         self.assertEqual(len(exports), 1)
+        self.assertTrue(exports[0].startswith(self.builder), exports[0])
         self.assertIn("--export-only", exports[0])
         self.assertIn(f"--repo={self.flatpak_repo}", exports[0])
         self.assertNotIn("--force-clean", exports[0])
@@ -545,8 +605,7 @@ class BuildCycleTest(unittest.TestCase):
         order = [
             next(i for i, e in enumerate(events) if e.startswith(p))
             for p in (
-                "flatpak run --user org.flatpak.Builder --user --disable-rofiles-fuse "
-                "--export-only",
+                f"{self.builder} --user --disable-rofiles-fuse --export-only",
                 "flatpak run --user org.flatpak.Builder --run ",
                 "teamchat-lightning close --record ",
                 "install backups=1",
@@ -578,9 +637,7 @@ class BuildCycleTest(unittest.TestCase):
             res.stdout + res.stderr,
         )
         # The export and the smoke start run while Lightning is open; nothing after the close.
-        self.assertEqual(
-            len(self.events_matching("flatpak run --user org.flatpak.Builder")), 2
-        )
+        self.assertEqual(len(self.builder_runs()), 2)
         self.assertEqual(self.events_matching("flatpak install"), [])
         self.assertEqual(self.events_matching("flatpak build-update-repo"), [])
         self.assertEqual(self.remote_tags(), [])

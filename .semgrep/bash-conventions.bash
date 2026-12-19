@@ -1475,3 +1475,84 @@ stamped_from_nothing() {
     # ok: go-build-reads-caller-git
     cd src-go && go build -trimpath -buildvcs=false -o "$bin" ./cmd/widget
 }
+
+# --- plan-git-repo-in-checkout ---
+
+# ccy-host-git-unhardened reads every git at a command position once paths are set aside, so
+# it is named beside this rule where it fires. A line marked for it alone below is clean for
+# plan-git-repo-in-checkout: a finding of this rule on an unmarked line fails the self-test.
+
+scratch="${PLAN_RUN_DIR}/scratch-repo"
+# ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+git init -q "${scratch}"
+repo_in_the_run_directory() {
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    git -c init.defaultBranch=main init -q -- "${dir}/project" || return 1
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    git -C "${CONNECT_DIR}" init -q || return 1
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    if ! git clone --quiet --bare --filter=tree:0 --no-tags "${url}" "${scratch}"; then
+        return 2
+    fi
+    # ruleid: plan-git-repo-in-checkout
+    plan_gather_leg "worktree at ${ref}" git -C "${PLAN_REPO_ROOT}" worktree add --detach "${wtRoot}/a" "${ref}"
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    out="$(git init --quiet "${PLAN_RUN_DIR}/x" 2>&1)"
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    mkdir -p "${d}" && git -C "${d}" submodule add "${url}" vendor/x
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    git clone --quiet "${REPO_URL}" "${CLONE}"
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    git init -q "${scratch}" # a comment naming PLAN_GIT_TMP is not the path
+}
+repo_under_the_temp_directory() {
+    # ruleid: ccy-host-git-unhardened
+    git init -q "${PLAN_GIT_TMP}/scratch-repo"
+    # ruleid: ccy-host-git-unhardened
+    git -c init.defaultBranch=main init -q -- "${PLAN_GIT_TMP}/fake-signing/$1" || return 1
+    # ruleid: ccy-host-git-unhardened
+    git -C "${PLAN_GIT_TMP}/connect" init -q || return 1
+    # ok: plan-git-repo-in-checkout
+    plan_gather_leg "worktree at ${ref}" git -C "${PLAN_REPO_ROOT}" worktree add --detach "${PLAN_GIT_TMP}/a" "${ref}"
+    # ok: plan-git-repo-in-checkout
+    lt_attach "${name}" root runuser -u "${LT_AGENT}" -- git init -q "${LT_CHECKOUT}" </dev/null || return 1
+    # ok: plan-git-repo-in-checkout
+    printf 'run git init -q in %s\n' "${dir}"
+    # ok: plan-git-repo-in-checkout
+    # git init here would make a nested repository
+    # ruleid: ccy-host-git-unhardened
+    git -C "${scratch}" commit -qm init
+    # ok: plan-git-repo-in-checkout
+    git config --file "${gitconfig}" init.defaultBranch main
+}
+repo_kept_between_runs_in_the_checkout() {
+    if [[ ! -d "${mirror}" ]]; then
+        # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+        git init --quiet --bare "${mirror}" || return 1
+    fi
+    if [[ -e "${CLONE}" ]]; then
+        return 0
+    else
+        mkdir -p "${SPLIT_DIR}"
+        # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+        git clone --quiet "${REPO_URL}" "${CLONE}"
+    fi
+}
+repo_kept_between_runs_in_the_cache() {
+    if [[ ! -d "${mirror}" ]]; then
+        # ruleid: ccy-host-git-unhardened
+        git init --quiet --bare "$(plan_git_cache lightning-lts.git)" || return 1
+    fi
+    # ruleid: ccy-host-git-unhardened
+    git clone --quiet "${REPO_URL}" "$(plan_git_cache "${REPO_NAME}")"
+    # ruleid: ccy-host-git-unhardened
+    if ! dest="$(plan_git_cache "${REPO_NAME}")" || ! git clone --quiet "${REPO_URL}" "${dest}"; then
+        return 1
+    fi
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    git clone --quiet "${REPO_URL}" "${dest}"
+}
+quoted_git_is_not_read() {
+    # ok: plan-git-repo-in-checkout
+    bash -c 'git init -q x'
+}
