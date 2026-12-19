@@ -89,11 +89,11 @@ Effect of the sender's second answer (RESEARCH.md 2.1): the ranking does not cha
 points sharpen. First, the digest is not landed, only designed with an unbuilt branch, so
 route 1 is a build the sender's team has to schedule, not a switch to flip. Second, the sender
 raises call cards, mention cards that bypass its mute rules, and a held summary, all through the
-same bus name. An extension that rate-limits or drops cards by count (Configurator) cannot tell a
+same bus name. An extension that rate-limits cards by a per-app minimum interval (Configurator) cannot tell a
 call or mention from a routine message card, so it could drop the notices that matter most. That is
 an inference from the sender's kinds, not something run; check it before any such extension is
 trusted, and it strengthens the read-only safety net (route 3) over a dropping limit. There is
-also no outside hook, so a separate bus watcher would be the only non-sender route, and it would
+also no outside hook, so a separate bus watcher would be the only route that needs no shell extension, and it would
 see whatever the privacy preview mode lets out.
 
 Whatever is picked, an install goes through Ansible with a pinned release and sha256 (Task 3.1);
