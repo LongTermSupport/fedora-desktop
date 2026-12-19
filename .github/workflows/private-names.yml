@@ -1,0 +1,150 @@
+name: Private names
+
+# This repository's own private-term scanner (scripts/qa-private-names.bash, src-go/qa/privatenames)
+# run in CI, by the owner's decision Q167. A push or a pull request is blocked ONLY on the commits
+# it adds (range <base>..<head>), never on history already published: the old history is a known,
+# accepted state, so a history scan would fail every change. A weekly run (and a manual one) scans
+# every ref's history and the tree; it gates nothing (no branch rule requires it), and a red run is
+# the report. It has no scope gate and no path filter, because names turn up in prose first, and
+# .github/actions-qa-ci.yml lists it under docsOnly.exempt.
+#
+# The term list is the repository secret PRIVATE_TERMS (one term per line). It is written to an
+# owner-only file under RUNNER_TEMP, outside the checkout, and linked as the scanner's pinned list
+# (<git common dir>/private-terms-pinned, which git never tracks); a pinned term always blocks. A
+# missing or empty secret fails the run: a scan with no list has not passed, it has not run.
+# TestThePrivateNamesWorkflowBlocksOnlyTheAddedCommits (src-go/qa/toolchain) holds this shape.
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "41 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Every push is judged, so none is cancelled (a cancelled run leaves its range unjudged); a pull
+# request's runs share a group, and a newer one cancels the older.
+concurrency:
+  group: private-names-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # On amd64 and on arm64 (actionsqaci.arm64Runner): the Go tool is built and run on both. Both
+  # legs judge the same range, so they agree or one is broken.
+  added:
+    name: private names in the added commits (${{ matrix.runner }})
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      # Full history and every branch: the base must be reachable, and the fallback is the
+      # default branch's tip.
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # setup-go@v6 installs the toolchain line of the file named here, as in qa.yml;
+      # TestEveryWorkflowSetsUpTheGoFloor (src-go/qa/toolchain) holds every workflow to it.
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: src-go/go.mod
+
+      - name: Give the scanner the term list
+        env:
+          PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PRIVATE_TERMS//[[:space:]]/}" ]; then
+            echo "::error::the repository secret PRIVATE_TERMS is missing or empty, so the private-names scan has no list and cannot judge; set it (one term per line). A fork's pull request gets no secret and fails here too."
+            exit 1
+          fi
+          umask 077
+          list="$RUNNER_TEMP/private-terms-pinned"
+          printf '%s\n' "$PRIVATE_TERMS" > "$list"
+          chmod 0600 "$list"
+          ln -s "$list" "$(git rev-parse --path-format=absolute --git-common-dir)/private-terms-pinned"
+
+      # The base is the push's head before it, or the pull request's base. A new branch or a
+      # rewritten base (no before, all zeros, or a commit this clone does not have) is compared
+      # against the default branch instead.
+      - name: Scan the added commits
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            base="$PR_BASE" head="$PR_HEAD"
+          else
+            base="$BEFORE" head="$GITHUB_SHA"
+          fi
+          if [ -z "$base" ] || [ -z "${base//0/}" ] || ! git cat-file -e "${base}^{commit}"; then
+            echo "no usable base (${base:-none}): comparing against the default branch ${DEFAULT_BRANCH}" >&2
+            base="$(git rev-parse --verify "refs/remotes/origin/${DEFAULT_BRANCH}^{commit}")"
+          fi
+          scripts/qa-private-names.bash range "${base}..${head}"
+
+      # Each line is indented by one space: the message mode skips a line that starts with #, as
+      # a commit message's comment, and a Markdown heading in the body must be scanned too.
+      - name: Scan the pull request's title and body
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          message="$RUNNER_TEMP/pull-request-message"
+          printf '%s\n\n%s\n' "$TITLE" "$BODY" | awk '{ print " " $0 }' > "$message"
+          scripts/qa-private-names.bash message "$message"
+
+  # The weekly report: every ref's history and the tree. Not required by any branch rule.
+  report:
+    name: private names in every ref's history and the tree (report only)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: src-go/go.mod
+
+      - name: Give the scanner the term list
+        env:
+          PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PRIVATE_TERMS//[[:space:]]/}" ]; then
+            echo "::error::the repository secret PRIVATE_TERMS is missing or empty, so the private-names report has no list and cannot judge; set it (one term per line)."
+            exit 1
+          fi
+          umask 077
+          list="$RUNNER_TEMP/private-terms-pinned"
+          printf '%s\n' "$PRIVATE_TERMS" > "$list"
+          chmod 0600 "$list"
+          ln -s "$list" "$(git rev-parse --path-format=absolute --git-common-dir)/private-terms-pinned"
+
+      # Both scans run whatever the first finds; the run fails if either found or could not judge.
+      - name: Scan every ref's history and the tree
+        run: |
+          set -euo pipefail
+          status=0
+          scripts/qa-private-names.bash range --all || status=$?
+          scripts/qa-private-names.bash tree HEAD || status=$?
+          exit "$status"

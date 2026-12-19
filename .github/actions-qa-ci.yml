@@ -22,6 +22,8 @@ docsOnly:
       reason: The title decides the release, so it is checked for every pull request, documentation included; it reads nothing but the title
     - workflow: .github/workflows/gitleaks.yml
       reason: The leak scan must see every file a change publishes, documentation above all, where pasted secrets and logs turn up
+    - workflow: .github/workflows/private-names.yml
+      reason: The private-names scan must see every commit a change adds, documentation above all, where install-specific names turn up in prose first
 # What runs the full suite (actionsqaci.scopedRun): qa.yml's base job hands the files changed since
 # its diff base (scripts/qa-ci-scope.bash) to `actions-qa scope`, and only these triggers make a
 # run full. A tag is not declared, because arm64-install.yml (gated too) has no tag push to fire it
