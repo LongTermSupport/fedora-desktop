@@ -548,9 +548,48 @@ func bareRunWatches(text string) []string {
 	return bare
 }
 
-// The landing flow waits on the merge commit's own run, found by its sha, never on whatever run
-// a bare watch picks: the copies pushgate prints and the ones CLAUDE/QA.md teaches. The root
-// CLAUDE.md is the owner's file and left to the owner.
+// heldBareWatches are the bare watches left in place on purpose, each keyed by its file and
+// holding the exact line. A row that matches no line fails the test, so none outlives its line.
+var heldBareWatches = map[string]string{
+	// The owner's file; held until the owner approves the run-by-sha wording (issue #688).
+	// Remove this row when CLAUDE.md is changed.
+	"CLAUDE.md": "3. `gh run watch --interval 60` (or `gh run list --workflow qa.yml`); never poll GitHub more",
+}
+
+// scannedForWatches is whether a tracked file is first-party text the landing flow may be taught
+// in: a document, script, workflow or Go source, outside vendored trees, scratch, plan journals,
+// the semgrep fixtures (which hold bad examples on purpose) and this test (which does too).
+func scannedForWatches(path string) bool {
+	switch filepath.Ext(path) {
+	case ".md", ".bash", ".sh", ".yml", ".go":
+	default:
+		return false
+	}
+	switch {
+	case strings.HasPrefix(path, "untracked/"), strings.Contains("/"+path, "/vendor/"),
+		strings.HasPrefix(path, "CLAUDE/Plan/") && strings.Contains(path, "/JOURNAL/"),
+		strings.HasPrefix(path, ".semgrep/") && filepath.Ext(path) != ".yml",
+		path == "src-go/qa/pushgate/pushgate_test.go":
+		return false
+	}
+	return true
+}
+
+func TestOnlyFirstPartyTextIsScannedForWatches(t *testing.T) {
+	for path, want := range map[string]bool{
+		"CLAUDE/QA.md": true, "scripts/x.bash": true, ".github/workflows/qa.yml": true, "src-go/a.go": true,
+		".semgrep/gh-poll.yml": true, ".semgrep/gh-poll.fixture": false, ".semgrep/x.bash": false,
+		"src-go/vendor/m/a.go": false, "untracked/a.md": false, "CLAUDE/Plan/00001-x/JOURNAL/a.md": false,
+		"CLAUDE/Plan/00001-x/PLAN.md": true, "src-go/qa/pushgate/pushgate_test.go": false, "a.txt": false,
+	} {
+		if got := scannedForWatches(path); got != want {
+			t.Errorf("%s scanned = %t, want %t", path, got, want)
+		}
+	}
+}
+
+// The landing flow pushgate prints waits on the merge commit's own run, found by its sha, never
+// on whatever run a bare watch picks.
 func TestTheCIWaitNamesTheMergeCommitsRun(t *testing.T) {
 	refusal := newRig(t)
 	refusal.ci(run("completed", "cancelled", "2026-11-11T10:00:00Z", "https://example.com/run/5"))
@@ -568,20 +607,60 @@ func TestTheCIWaitNamesTheMergeCommitsRun(t *testing.T) {
 		if !strings.Contains(text, mergeRunSelect) {
 			t.Errorf("%s does not find the run by the merge commit (%s):\n%s", name, mergeRunSelect, text)
 		}
+		if !strings.Contains(text, ciWaitNoRun) {
+			t.Errorf("%s does not say what to do while the merge commit has no run yet:\n%s", name, text)
+		}
 		for _, line := range bareRunWatches(text) {
 			t.Errorf("%s waits on no named run: %s", name, line)
 		}
 	}
+}
+
+// scannedTexts answers each tracked file scannedForWatches takes, by path, read from the checkout.
+func scannedTexts(t *testing.T) map[string]string {
+	t.Helper()
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := os.ReadFile(filepath.Join(root, "CLAUDE", "QA.md"))
-	if err != nil {
-		t.Fatal(err)
+	res, err := proc.OS{}.Run(context.Background(), proc.Cmd{Argv: []string{"git", "ls-files", "-z"}, Dir: root})
+	if err != nil || res.Code != 0 {
+		t.Fatalf("git ls-files: %v (exit %d) %s", err, res.Code, res.Stderr)
 	}
-	for _, line := range bareRunWatches(string(doc)) {
-		t.Errorf("CLAUDE/QA.md waits on no named run: %s", line)
+	texts := map[string]string{}
+	for _, path := range strings.Split(strings.TrimSuffix(res.Stdout, "\x00"), "\x00") {
+		if !scannedForWatches(path) {
+			continue
+		}
+		body, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts[path] = string(body)
+	}
+	if len(texts) == 0 {
+		t.Fatal("no tracked file was scanned")
+	}
+	return texts
+}
+
+// No tracked first-party document or script teaches a bare watch, but the held rows; a held row
+// that matches no line any more fails, so it cannot outlive its line.
+func TestNoTrackedTextWaitsOnABareRun(t *testing.T) {
+	held := map[string]bool{}
+	for path, text := range scannedTexts(t) {
+		for _, line := range bareRunWatches(text) {
+			if want, ok := heldBareWatches[path]; ok && line == want {
+				held[path] = true
+				continue
+			}
+			t.Errorf("%s waits on no named run: %s", path, line)
+		}
+	}
+	for path, line := range heldBareWatches {
+		if !held[path] {
+			t.Errorf("held row for %s matches no line any more, remove it: %s", path, line)
+		}
 	}
 }
 

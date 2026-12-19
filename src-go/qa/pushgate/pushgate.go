@@ -84,11 +84,13 @@ const (
 const (
 	ciWaitFind  = `gh run list --workflow qa.yml --limit 300 --json databaseId,headSha,event,status,conclusion --jq '.[] | select(.headSha == "<merge-sha>" and .event == "push")'`
 	ciWaitWatch = `gh run watch <run-id> --interval 60   (then land only on that run's conclusion "success")`
+	ciWaitNoRun = `(no run for the merge sha listed yet: wait a minute and list again; never fall back to a branch-wide watch)`
 )
 
-// ciWait prints the wait on CI as two steps of a refusal's flow.
+// ciWait prints the wait on CI as steps of a refusal's flow.
 func ciWait(errOut *emit.Emitter) {
 	errOut.Line("    " + ciWaitFind)
+	errOut.Line("    " + ciWaitNoRun)
 	errOut.Line("    " + ciWaitWatch)
 }
 
@@ -107,6 +109,7 @@ list no changed file:
   git switch --detach origin/F44 && git merge --no-ff -S <topic>
   git push origin HEAD:refs/heads/ci/<topic>
   ` + ciWaitFind + `
+  ` + ciWaitNoRun + `
   ` + ciWaitWatch + `
   git push origin <merge-sha>:F44
   git push origin --delete ci/<topic>

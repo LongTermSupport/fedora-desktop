@@ -30,6 +30,7 @@ git push origin origin/F44:refs/heads/ci/<topic>   # 1b. start the branch at the
 git switch --detach origin/F44 && git merge --no-ff -S <topic>   # 1c. the signed merge commit
 git push origin HEAD:refs/heads/ci/<topic>   # 1d. CI runs qa-changed.bash (diff mode) on the merge commit
 gh run list --workflow qa.yml --limit 300 --json databaseId,headSha,event,status,conclusion --jq '.[] | select(.headSha == "<merge-sha>" and .event == "push")'   # 2a. the merge commit's own run
+# 2a. no run listed for the merge sha yet: wait a minute and list again; never fall back to a branch-wide watch
 gh run watch <run-id> --interval 60          # 2b. then re-read its conclusion: land only on "success"
 git push origin <merge-sha>:F44              # 3. that merge commit, once CI is green; diff mode on F44
 git push origin --delete ci/<topic>          # 4. the branch is merged now, so it may go
@@ -4209,6 +4210,7 @@ git push origin origin/F44:refs/heads/ci/<topic>   # the line's tip first (ci-br
 git switch --detach origin/F44 && git merge --no-ff -S <topic>
 git push origin HEAD:refs/heads/ci/<topic>
 gh run list --workflow qa.yml --limit 300 --json databaseId,headSha,event,status,conclusion --jq '.[] | select(.headSha == "<merge-sha>" and .event == "push")'
+# no run listed for the merge sha yet: wait a minute and list again; never fall back to a branch-wide watch
 gh run watch <run-id> --interval 60   # then re-read that run's conclusion: land only on "success"
 git push origin <merge-sha>:F44
 git push origin --delete ci/<topic>
@@ -5408,9 +5410,9 @@ sha="$(git rev-parse HEAD)"
 run_id="$(gh run list --workflow qa.yml --limit 300 --json databaseId,headSha,event \
   --jq "[.[] | select(.headSha == \"$sha\" and .event == \"push\")][0].databaseId")"
 gh run watch "$run_id" --interval 60
-gh run view "$run_id" --json conclusion --jq .conclusion   # land only on "success"
-git push origin "$(git rev-parse HEAD)":F44
-git push origin --delete ci/wsi-stream
+test "$(gh run view "$run_id" --json conclusion --jq .conclusion)" = success &&
+  git push origin "$sha":F44 &&
+  git push origin --delete ci/wsi-stream
 ```
 
 For changes that deploy nothing to `~/.local/bin/` (playbooks, `scripts/`,
