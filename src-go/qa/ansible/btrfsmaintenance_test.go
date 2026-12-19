@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // btrfsPlay is the optional play that keeps a btrfs root from running out of unallocated space
@@ -60,31 +62,136 @@ func TestTheBtrfsPlayInstallsTheMaintenancePackage(t *testing.T) {
 // disk with no room still makes progress), the scrub monthly; trim stays with fstrim.timer and
 // defrag is left off. Each is a directive line, so a comment naming it does not count.
 func TestTheBtrfsSysconfigStatesThePeriodsAndTheMountpoint(t *testing.T) {
-	task := findTaskByPrefix(playbookTaskNodes(t, btrfsPlay), "Configure btrfsmaintenance")
+	task := findTaskByPrefix(playbookTaskNodes(t, btrfsPlay), "Set btrfsmaintenance's")
 	if task == nil {
-		t.Fatal("no \"Configure btrfsmaintenance\" task")
+		t.Fatal("no \"Set btrfsmaintenance's\" task")
 	}
-	args := mappingValue(task, "ansible.builtin.copy")
+	args := mappingValue(task, "ansible.builtin.lineinfile")
 	if args == nil {
-		t.Fatal("the configure task is not an ansible.builtin.copy task")
+		t.Fatal("the settings task is not an ansible.builtin.lineinfile task: " +
+			"the package's own file carries more keys than these eight, and a whole-file write drops them")
 	}
-	if got := scalarValue(args, "dest"); got != "/etc/sysconfig/btrfsmaintenance" {
-		t.Errorf("dest is %q, want /etc/sysconfig/btrfsmaintenance", got)
+	if got := scalarValue(args, "path"); got != "/etc/sysconfig/btrfsmaintenance" {
+		t.Errorf("path is %q, want /etc/sysconfig/btrfsmaintenance", got)
 	}
-	lines := dropInDirectives(scalarValue(args, "content"))
-	for _, want := range []string{
-		`BTRFS_BALANCE_PERIOD="monthly"`,
-		`BTRFS_BALANCE_MOUNTPOINTS="/"`,
-		`BTRFS_BALANCE_DUSAGE="0 5 10 20"`,
-		`BTRFS_BALANCE_MUSAGE="0 5 10"`,
-		`BTRFS_SCRUB_PERIOD="monthly"`,
-		`BTRFS_SCRUB_MOUNTPOINTS="/"`,
-		`BTRFS_TRIM_PERIOD="none"`,
-		`BTRFS_DEFRAG_PERIOD="none"`,
-	} {
-		if !lines[want] {
-			t.Errorf("the sysconfig has no directive line %s (a comment naming it does not count)", want)
+	// One key changes in place; every other line of the package's file is left as it is.
+	if got := scalarValue(args, "regexp"); got != "^{{ item.key }}=" {
+		t.Errorf("regexp is %q, want ^{{ item.key }}= (one key's own line, anchored)", got)
+	}
+	if got := scalarValue(args, "line"); got != `{{ item.key }}="{{ item.value }}"` {
+		t.Errorf("line is %q, want the key and its value in the file's quoted form", got)
+	}
+	if got := scalarValue(args, "create"); got == "true" || got == "yes" {
+		t.Error("the task creates the file: a missing file means the package did not install, which must fail")
+	}
+	got := map[string]string{}
+	loop := mappingValue(task, "loop")
+	if loop == nil {
+		t.Fatal("the settings task has no loop of keys")
+	}
+	for _, item := range loop.Content {
+		got[scalarValue(item, "key")] = scalarValue(item, "value")
+	}
+	want := map[string]string{
+		"BTRFS_BALANCE_PERIOD":      "monthly",
+		"BTRFS_BALANCE_MOUNTPOINTS": "/",
+		"BTRFS_BALANCE_DUSAGE":      "0 5 10 20",
+		"BTRFS_BALANCE_MUSAGE":      "0 5 10",
+		"BTRFS_SCRUB_PERIOD":        "monthly",
+		"BTRFS_SCRUB_MOUNTPOINTS":   "/",
+		"BTRFS_TRIM_PERIOD":         "none",
+		"BTRFS_DEFRAG_PERIOD":       "none",
+	}
+	for key, value := range want {
+		if got[key] != value {
+			t.Errorf("%s is %q, want %q", key, got[key], value)
 		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("the loop sets %d keys, want exactly the %d the plan names", len(got), len(want))
+	}
+	if !strings.Contains(whenText(mappingValue(task, "when")), "not btrfs_units_absent") {
+		t.Error("the settings task has no not btrfs_units_absent gate: in --check without the package the file is missing")
+	}
+}
+
+// No task writes the whole file: the package's other keys (log output, scrub priority, trim and
+// defrag mountpoints) stay as the package ships them.
+func TestNoTaskReplacesTheWholeSysconfig(t *testing.T) {
+	for _, task := range playbookTaskNodes(t, btrfsPlay) {
+		for _, module := range []string{"ansible.builtin.copy", "ansible.builtin.template"} {
+			if args := mappingValue(task, module); args != nil && scalarValue(args, "dest") == "/etc/sysconfig/btrfsmaintenance" {
+				t.Errorf("task %q replaces the whole /etc/sysconfig/btrfsmaintenance with %s", scalarValue(task, "name"), module)
+			}
+		}
+	}
+}
+
+// A balance on a filesystem with no unallocated space can end in a read-only remount, so the
+// play reads the figures and shows them first, and refuses a root that is already read-only.
+func TestTheBtrfsUsageIsReadAndShownBeforeTheBalanceAndAReadOnlyRootFails(t *testing.T) {
+	tasks := playbookTaskNodes(t, btrfsPlay)
+	read := findTaskByPrefix(tasks, "Read the root's btrfs usage")
+	if read == nil {
+		t.Fatal("no \"Read the root's btrfs usage\" task")
+	}
+	cmd := mappingValue(read, "ansible.builtin.command")
+	if cmd == nil || !strings.Contains(scalarValue(cmd, "cmd"), "btrfs filesystem usage -b /") {
+		t.Fatal("the usage read is not `btrfs filesystem usage -b /`")
+	}
+	if boolText(read, "check_mode") != "false" || boolText(read, "changed_when") != "false" {
+		t.Error("the usage read needs check_mode: false and changed_when: false, so a dry run reads it too")
+	}
+	show := findTaskByPrefix(tasks, "Show the root's btrfs usage")
+	if show == nil || mappingValue(show, "ansible.builtin.debug") == nil {
+		t.Fatal("no debug task \"Show the root's btrfs usage\"")
+	}
+	order := map[string]int{}
+	for i, task := range tasks {
+		order[scalarValue(task, "name")] = i
+	}
+	if order["Show the root's btrfs usage"] >= order["Start the first balance"] {
+		t.Error("the usage is shown after the balance starts")
+	}
+	ro := findTaskByPrefix(tasks, "Assert the root is writable")
+	if ro == nil || mappingValue(ro, "ansible.builtin.assert") == nil {
+		t.Fatal("no assert \"Assert the root is writable\": a read-only root must fail the play, not skip quietly")
+	}
+}
+
+func boolText(task *yaml.Node, key string) string {
+	if v := mappingValue(task, key); v != nil {
+		return v.Value
+	}
+	return ""
+}
+
+// btrfs_units_absent is what keeps a dry run from asking for units its skipped install never
+// made. A test that only reads the gate on each task passes if the variable becomes always false,
+// so the variable is pinned too.
+func TestTheUnitGateIsADryRunWhoseInstallWouldHaveChangedSomething(t *testing.T) {
+	data, err := os.ReadFile(btrfsPlay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var vars *yaml.Node
+	for _, plays := range doc.Content {
+		for _, play := range plays.Content {
+			if v := mappingValue(play, "vars"); v != nil {
+				vars = v
+			}
+		}
+	}
+	if vars == nil {
+		t.Fatal("no play vars")
+	}
+	got := strings.Join(strings.Fields(scalarValue(vars, "btrfs_units_absent")), " ")
+	if got != "{{ ansible_check_mode and btrfs_package is changed }}" {
+		t.Errorf("btrfs_units_absent is %q, want it to be a dry run whose package install would have changed", got)
 	}
 }
 
@@ -100,8 +207,9 @@ func TestAChangedSysconfigStartsTheRefreshUnitAndTheFirstBalance(t *testing.T) {
 	if args == nil || scalarValue(args, "name") != "btrfsmaintenance-refresh.service" || scalarValue(args, "state") != "started" {
 		t.Fatal("\"Apply the new periods\" does not start btrfsmaintenance-refresh.service")
 	}
-	if when := whenText(mappingValue(refresh, "when")); !strings.Contains(when, "is changed") {
-		t.Errorf("the refresh runs when %q, want only after the sysconfig changed", when)
+	if when := whenText(mappingValue(refresh, "when")); !strings.Contains(when, "btrfs_sysconfig is changed") ||
+		!strings.Contains(when, "not btrfs_units_absent") {
+		t.Errorf("the refresh runs when %q, want only after the sysconfig changed and not in a dry run without the units", when)
 	}
 	balance := findTaskByPrefix(tasks, "Start the first balance")
 	if balance == nil {
@@ -114,8 +222,9 @@ func TestAChangedSysconfigStartsTheRefreshUnitAndTheFirstBalance(t *testing.T) {
 	if scalarValue(bargs, "no_block") != "true" {
 		t.Error("the first balance is started without no_block: the play would wait for a balance that runs for hours")
 	}
-	if when := whenText(mappingValue(balance, "when")); !strings.Contains(when, "is changed") {
-		t.Errorf("the first balance starts when %q, want only after the sysconfig changed", when)
+	if when := whenText(mappingValue(balance, "when")); !strings.Contains(when, "btrfs_sysconfig is changed") ||
+		!strings.Contains(when, "not btrfs_units_absent") {
+		t.Errorf("the first balance starts when %q, want only after the sysconfig changed and not in a dry run without the units", when)
 	}
 }
 

@@ -1299,11 +1299,17 @@ Configure fast file manager and optimize file picker performance:
 Keep a btrfs root from running out of unallocated space (skipped, and said so, where the root
 is not btrfs):
 
-- Installs `btrfsmaintenance` and writes `/etc/sysconfig/btrfsmaintenance`: a monthly balance
-  of `/` with a rising usage list (`0 5 10 20`, so the emptiest chunks move first) and a
-  monthly scrub; trim stays with `fstrim.timer` and defrag stays off
+- Installs `btrfsmaintenance` and sets eight keys of `/etc/sysconfig/btrfsmaintenance` in place
+  (the package's other keys stay as shipped): a monthly balance of `/` with a rising usage list
+  (`0 5 10 20`, so the emptiest chunks move first) and a monthly scrub; trim stays with
+  `fstrim.timer` and defrag stays off
+- Prints `btrfs filesystem usage -b /` before the balance, and fails on a root mounted read-only
 - Starts the package's refresh unit when the file changed, so the new periods take effect, and
-  starts the first balance in the background instead of waiting a month
+  starts a balance in the background instead of waiting a month. A later edit of the settings
+  starts one again, and it starts at deploy whatever the power state
+- A balance that stops on `ENOSPC` (no unallocated space for a later pass) is not a failure of
+  the play and loses nothing; `btrfs balance cancel /` stops one, and
+  `journalctl -u btrfs-balance.service` says how it ended
 - Deletes nothing
 
 #### play-ftp-camera.yml

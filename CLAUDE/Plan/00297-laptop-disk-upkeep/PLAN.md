@@ -206,7 +206,12 @@ Each item is reversible without data loss:
 
 - **L1.** Set the maintenance periods to `none` and disable the two timers; a balance that has
   run moved data between chunks and lost none, and there is nothing to restore. If a balance is
-  running when the machine must be used, `btrfs balance cancel /` stops it.
+  running when the machine must be used, `btrfs balance cancel /` stops it. A balance that
+  stops on ENOSPC (a later pass found no unallocated space) is not a failure of the play and
+  loses nothing; `journalctl -u btrfs-balance.service` says how it ended. The play sets only its
+  eight keys of the sysconfig, in place, and the balance starts again whenever any of them
+  changes; it starts at deploy whatever the power state, after the play prints
+  `btrfs filesystem usage -b /` and fails on a root mounted read-only.
 - **L3.** Dropped, so nothing to recover.
 - **L4.** Remove the `Storage=persistent` line and run the play (the handler restarts
   journald). To bring rsyslog back, flip its task to `enabled: true` and `state: started` and

@@ -23,6 +23,7 @@
     # In --check the install only reports itself changed and writes nothing, so the package's
     # units do not exist yet and a task that asks for one would fail.
     btrfs_units_absent: "{{ ansible_check_mode and btrfs_package is changed }}"
+    btrfs_root_read_only: "{{ 'ro' in (ansible_facts.mounts | selectattr('mount', 'equalto', '/') | map(attribute='options') | first | default('')).split(',') }}"
 
   tasks:
     - name: Audience guard — end play on a consumer install
@@ -38,31 +39,42 @@
       ansible.builtin.meta: end_play
       when: btrfs_root_fstype != 'btrfs'
 
+    - name: Assert the root is writable
+      ansible.builtin.assert:
+        that:
+          - not btrfs_root_read_only
+        fail_msg: >-
+          / is mounted read-only. btrfs remounts itself read-only after a failed
+          transaction, so look in `journalctl -k -b` before anything is written or a
+          balance is started.
+
     - name: Install btrfsmaintenance
       ansible.builtin.package:
         name: btrfsmaintenance
         state: present
       register: btrfs_package
 
-    # The package reads this file at each run of its refresh unit. The usage lists are read
-    # by the balance job itself when it runs.
-    - name: Configure btrfsmaintenance
-      ansible.builtin.copy:
-        dest: /etc/sysconfig/btrfsmaintenance
-        owner: root
-        group: root
-        mode: "0644"
-        content: |
-          # Managed by fedora-desktop (playbooks/imports/optional/common/play-btrfs-maintenance.yml).
-          BTRFS_BALANCE_PERIOD="monthly"
-          BTRFS_BALANCE_MOUNTPOINTS="/"
-          BTRFS_BALANCE_DUSAGE="0 5 10 20"
-          BTRFS_BALANCE_MUSAGE="0 5 10"
-          BTRFS_SCRUB_PERIOD="monthly"
-          BTRFS_SCRUB_MOUNTPOINTS="/"
-          BTRFS_TRIM_PERIOD="none"
-          BTRFS_DEFRAG_PERIOD="none"
+    # Only these eight keys are set, each in place: the package's own file carries more (log
+    # output, scrub priority, trim and defrag mountpoints) and its scripts read all of it, so
+    # the rest stays as the package ships it. A missing file means the package did not install,
+    # which must fail, so nothing creates it. The package reads the file at each run of its
+    # refresh unit; the usage lists are read by the balance job itself when it runs.
+    - name: Set btrfsmaintenance's periods and mountpoints
+      ansible.builtin.lineinfile:
+        path: /etc/sysconfig/btrfsmaintenance
+        regexp: '^{{ item.key }}='
+        line: '{{ item.key }}="{{ item.value }}"'
+      loop:
+        - {key: BTRFS_BALANCE_PERIOD, value: monthly}
+        - {key: BTRFS_BALANCE_MOUNTPOINTS, value: /}
+        - {key: BTRFS_BALANCE_DUSAGE, value: "0 5 10 20"}
+        - {key: BTRFS_BALANCE_MUSAGE, value: "0 5 10"}
+        - {key: BTRFS_SCRUB_PERIOD, value: monthly}
+        - {key: BTRFS_SCRUB_MOUNTPOINTS, value: /}
+        - {key: BTRFS_TRIM_PERIOD, value: none}
+        - {key: BTRFS_DEFRAG_PERIOD, value: none}
       register: btrfs_sysconfig
+      when: not btrfs_units_absent
 
     - name: Apply the new periods
       ansible.builtin.systemd:
@@ -89,8 +101,25 @@
         state: started
       when: not btrfs_units_absent
 
+    # The figures before the balance, so the host report can compare them with the figures
+    # after it. Read-only, so a dry run reads them too.
+    - name: Read the root's btrfs usage
+      ansible.builtin.command:
+        cmd: btrfs filesystem usage -b /
+      register: btrfs_usage
+      check_mode: false
+      changed_when: false
+
+    - name: Show the root's btrfs usage
+      ansible.builtin.debug:
+        var: btrfs_usage.stdout_lines
+
     # The first balance is the ramp: it runs now, in the background, instead of waiting a
-    # month for the timer. Only a changed sysconfig starts it, so a second run does not.
+    # month for the timer. It starts whenever the sysconfig changes (a later edit of a usage
+    # list starts it again), at deploy and whatever the power state, and a second run with the
+    # file as it is starts nothing. A balance that stops on ENOSPC (no unallocated space for a
+    # later pass) has not failed this play and has lost nothing; `btrfs balance cancel /` stops
+    # one, and `journalctl -u btrfs-balance.service` says how it ended.
     - name: Start the first balance
       ansible.builtin.systemd:
         name: btrfs-balance.service
