@@ -260,7 +260,9 @@ also	vars/version-pins.yml	go	-	qa/changed,qa/cmd/qa-version-pins
 # globs. A row's * crosses /, so CLAUDE/*.md would also match every plan document, and docs/*.md
 # would hold every package naming any docs/ path to the row: the files are named one by one, and a
 # new one fails TestEveryFileAGoTestReadsRunsThatTestWhenItChanges until it is added here.
-also	CLAUDE/QA.md,src-go/CLAUDE.md,scripts/qa-ansible.bash,src-go/qa/cmd/qa-ansible/main.go	go	-	qa/ansible
+# qa/pushgate's test sweeps every tracked doc for a wait that trusts a watcher's exit code, and
+# names CLAUDE/QA.md in its file-kind table, so a QA.md change runs it too.
+also	CLAUDE/QA.md,src-go/CLAUDE.md,scripts/qa-ansible.bash,src-go/qa/cmd/qa-ansible/main.go	go	-	qa/ansible,qa/pushgate
 also	docs/README.md,docs/UnifiSetupGuide.md,docs/agent-bus-backups.md,docs/agent-bus-cross-network.md,docs/agent-bus-docker-vm-members.md,docs/agent-bus-lxc-members.md,docs/agent-bus-protocol.md,docs/agent-bus.md,docs/architecture.md,docs/ccy-changelog.md,docs/ccy-debug-mounts.md	go	-	qa/ansible
 also	docs/ccy.md,docs/configuration.md,docs/containerization.md,docs/ddev.md,docs/development.md,docs/fast-file-manager.md,docs/features/README.md,docs/features/container-clipboard.md,docs/features/speech-to-text.md,docs/github-multi-account.md,docs/github-ssh-over-443.md	go	-	qa/ansible
 also	docs/headless-provisioning.md,docs/headless-server-install.md,docs/installation.md,docs/kitty.md,docs/nordvpn-installation.md,docs/playbooks.md,docs/post-upgrade.md,docs/releases.md,docs/run-bash-changelog.md,docs/tmux-sessions.md,docs/vm-acceptance-testing.md	go	-	qa/ansible
