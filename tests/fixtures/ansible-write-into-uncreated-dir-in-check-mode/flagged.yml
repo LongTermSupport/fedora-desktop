@@ -59,3 +59,25 @@
       ansible.builtin.copy:  # EXPECT-FINDING
         content: ""
         dest: "{{ config_dir }}/sub/deeper/file"
+
+- hosts: localhost
+  tasks:
+    # A when that names ansible_check_mode but is neither the plain guard nor the one naming the
+    # directory task's register, and a register guard naming another task's register.
+    - name: Make a data directory
+      ansible.builtin.file:
+        path: /var/lib/data
+        state: directory
+      register: data_dir
+
+    - name: Write with some other condition
+      ansible.builtin.copy:  # EXPECT-FINDING
+        content: ""
+        dest: /var/lib/data/a
+      when: not ansible_check_mode and data_wanted | bool
+
+    - name: Write guarded by another task's register
+      ansible.builtin.copy:  # EXPECT-FINDING
+        content: ""
+        dest: /var/lib/data/b
+      when: not (ansible_check_mode and other_dir is changed)

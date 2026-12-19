@@ -312,6 +312,7 @@
         path: "{{ docker_config_dir }}"
         state: directory
         mode: '0700'
+      register: docker_overlay2_migration_dir_l311
 
     - name: Configure overlay2 Storage Driver
       ansible.builtin.copy:
@@ -321,7 +322,7 @@
             "storage-driver": "overlay2"
           }
         mode: '0600'
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and docker_overlay2_migration_dir_l311 is changed)
 
     - name: Start Rootless Docker Socket  # noqa: command-instead-of-module
       ansible.builtin.command: systemctl --user start docker.socket

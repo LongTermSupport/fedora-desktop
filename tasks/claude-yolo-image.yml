@@ -24,6 +24,7 @@
     owner: root
     group: root
     mode: "0755"
+  register: claude_yolo_image_dir_l21
 
 - name: Create Custom Dockerfiles Directory
   become: true
@@ -46,7 +47,7 @@
   tags:
     - scripts
     - dockerfile
-  when: not ansible_check_mode
+  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
 
 - name: Copy Entrypoint Script
   become: true
@@ -60,7 +61,7 @@
   tags:
     - scripts
     - entrypoint
-  when: not ansible_check_mode
+  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
 
 # The image's managed settings (release v0.1.55): the one settings source a seat cannot loosen,
 # which takes away the tools that wait on a person at a terminal. The Dockerfile COPYs it.
@@ -76,7 +77,7 @@
   tags:
     - scripts
     - dockerfile
-  when: not ansible_check_mode
+  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
 
 - name: Copy the fzf Release Pin into Docker Build Context
   become: true
@@ -89,7 +90,7 @@
   tags:
     - scripts
     - dockerfile
-  when: not ansible_check_mode
+  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
 
 - name: Copy Browser Mode Stub into Docker Build Context
   become: true
@@ -102,7 +103,7 @@
     mode: "0755"
   tags:
     - scripts
-  when: not ansible_check_mode
+  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
 
 - name: Copy Browser Session Guard into Docker Build Context
   become: true
@@ -115,7 +116,7 @@
     mode: "0755"
   tags:
     - scripts
-  when: not ansible_check_mode
+  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
 
 # The ctrl+z patch script that used to be copied here is gone (CCY 3.42.0).
 # Suppressing ctrl+z is now the PTY supervisor's job, so remove the stale
@@ -146,7 +147,7 @@
   tags:
     - scripts
     - dockerfile
-  when: not ansible_check_mode
+  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
 
 - name: Make the Supervisor Plugins Readable by the Building User
   become: true
@@ -172,7 +173,7 @@
   tags:
     - scripts
     - dockerfile
-  when: not ansible_check_mode
+  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
 
 - name: Make the PHPantom LSP Plugin Readable by the Building User
   become: true
@@ -210,7 +211,7 @@
     mode: "0644"
   tags:
     - scripts
-  when: not ansible_check_mode
+  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
 
 - name: Copy Documentation into Docker Build Context
   become: true
@@ -227,7 +228,7 @@
   tags:
     - scripts
     - docs
-  when: not ansible_check_mode
+  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
 
 - name: Create Skills Directory in Docker Build Context
   become: true
@@ -260,7 +261,7 @@
   tags:
     - scripts
     - skills
-  when: not ansible_check_mode
+  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
 
 - name: Create Optional Child-Claude Directories in Docker Build Context
   become: true
@@ -299,7 +300,7 @@
   tags:
     - scripts
     - skills
-  when: not ansible_check_mode
+  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
 
 - name: Copy Optional Child-Claude Skill into Docker Build Context
   become: true
@@ -313,7 +314,7 @@
   tags:
     - scripts
     - skills
-  when: not ansible_check_mode
+  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
 
 # The image carries no agent team bus v1 kit (Plan 00282 Task 1.4): the kit this play once staged
 # is removed from the context, whose optional/ the image COPYs whole; the Dockerfile fails the
@@ -381,7 +382,7 @@
   tags:
     - scripts
     - templates
-  when: not ansible_check_mode
+  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
 
 # Shared library for DRY helpers (used by ccy)
 - name: Create Shared Library Directory
@@ -395,6 +396,7 @@
   tags:
     - scripts
     - launchers
+  register: claude_yolo_image_dir_l375
 
 # ccy's self-prune (lib/image-build-prune.bash, Plan 00235): every build under the lock, the
 # launcher's and the one below, records the repository's images before it and removes what it
@@ -432,7 +434,7 @@
   tags:
     - scripts
     - launchers
-  when: not ansible_check_mode
+  when: not (ansible_check_mode and claude_yolo_image_dir_l375 is changed)
 
 # The deployed lib/ is the release's set and nothing else: a file an older release carried and
 # this one does not is removed, so the launcher never sources a lib of another generation.
@@ -508,7 +510,7 @@
     owner: root
     group: root
     mode: "0644"
-  when: not ansible_check_mode
+  when: not (ansible_check_mode and claude_yolo_image_dir_l21 is changed)
 
 # Rootless podman builds as the login user, so a context file only root can read fails the build
 # at its COPY with "permission denied" (a supervisor plugin left root 0600 did). Refused here,

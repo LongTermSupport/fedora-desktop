@@ -277,6 +277,7 @@
         group: root
         mode: "0755"
       when: provisioning_profile != 'server'
+      register: suspend_and_lid_policy_dir_l273
 
     - name: Stop the GDM greeter idle-suspending a machine that is plugged in
       ansible.builtin.copy:
@@ -296,7 +297,7 @@
       register: gdm_power_dropin
       when:
         - provisioning_profile != 'server'
-        - not ansible_check_mode
+        - not (ansible_check_mode and suspend_and_lid_policy_dir_l273 is changed)
 
     # dconf compiles /etc/dconf/db/<name>.d/ into the binary /etc/dconf/db/<name>. The file
     # alone changes nothing until this runs — which is exactly the shape of fix that passes a

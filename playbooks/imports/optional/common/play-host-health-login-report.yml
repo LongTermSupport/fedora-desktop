@@ -115,6 +115,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0755'
+      register: host_health_login_report_dir_l112
 
     # Resolved, not assumed. A sibling play writes `/run/user/{{ uid | default(1000) }}`,
     # and a wrong default there does not fail — it silently points the probe at
@@ -159,7 +160,7 @@
         mode: '0644'
       when:
         - not is_server | bool
-        - not ansible_check_mode
+        - not (ansible_check_mode and host_health_login_report_dir_l112 is changed)
 
     # Unconditional within the desktop branch, and the enable is its own probe. Two
     # reasons it is not guarded further:
@@ -268,7 +269,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0644'
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and host_health_login_report_dir_l112 is changed)
 
     - name: Deploy The Host Health Collection Timer
       ansible.builtin.template:
@@ -277,7 +278,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0644'
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and host_health_login_report_dir_l112 is changed)
 
     # ── The terminal delivery, both profiles (Plan 00136) ─────────────────────────────
     #
@@ -306,6 +307,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0755'
+      register: host_health_login_report_dir_l299
 
     # Templated for the same reason as the units: it names this checkout's path.
     - name: Deploy The Login-Shell Health Report Snippet
@@ -315,7 +317,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0644'
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and host_health_login_report_dir_l299 is changed)
 
     - name: Ensure The User Bin Directory Exists
       ansible.builtin.file:

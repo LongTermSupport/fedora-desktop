@@ -31,6 +31,7 @@
         owner: root
         group: root
         mode: "0755"
+      register: cloudflare_dns_dir_l28
 
     - name: Configure systemd-resolved for Cloudflare malware-blocking DoT
       ansible.builtin.copy:
@@ -47,7 +48,7 @@
           # unicast DNS rather than only multicast/LLMNR.
           ResolveUnicastSingleLabel=yes
       notify: resolved-reload
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and cloudflare_dns_dir_l28 is changed)
 
   handlers:
     # Reload, not restart: resolved does not hot-watch its config, but reloading

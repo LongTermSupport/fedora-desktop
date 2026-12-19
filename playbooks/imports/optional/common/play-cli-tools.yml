@@ -70,6 +70,7 @@
         group: "{{ user_login }}"
         mode: "0755"
       tags: always
+      register: cli_tools_dir_l66
 
     # ── open ─────────────────────────────────────────────────────────────────────
     # Why a wrapper: xdg-open / gio open only open a registered default and fail with
@@ -138,7 +139,7 @@
         group: "{{ user_login }}"
         mode: "0755"
       tags: randfile
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and cli_tools_dir_l66 is changed)
 
     # ── convert ──────────────────────────────────────────────────────────────────
     # convert (src-go/cmd/convert, Plan 00210) owns a table of conversions and calls a proven
@@ -237,6 +238,7 @@
         mode: "0755"
       when: provisioning_profile != 'server'
       tags: mpv
+      register: cli_tools_dir_l233
 
     - name: Deploy mpv.conf tuned for 4K remux playback (desktop only)
       become: false
@@ -246,7 +248,7 @@
         mode: "0644"
       when:
         - provisioning_profile != 'server'
-        - not ansible_check_mode
+        - not (ansible_check_mode and cli_tools_dir_l233 is changed)
       tags: mpv
 
     # mpv as the default video player, so `open`, Nautilus and xdg-open all play video with
@@ -306,6 +308,7 @@
         group: root
         mode: "0755"
       tags: compression-helpers
+      register: cli_tools_dir_l299
 
     - name: Download the ouch static musl tarball (checksum-verified)
       ansible.builtin.get_url:
@@ -316,7 +319,7 @@
         group: root
         mode: "0644"
       tags: compression-helpers
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and cli_tools_dir_l299 is changed)
 
     - name: Extract the ouch static musl binary
       ansible.builtin.unarchive:
@@ -328,7 +331,7 @@
         group: root
         mode: "0755"
       tags: compression-helpers
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and cli_tools_dir_l299 is changed)
 
     - name: Symlink ouch into /usr/local/bin
       ansible.builtin.file:
@@ -410,7 +413,7 @@
         group: "{{ user_login }}"
         mode: "0755"
       tags: imgpaste
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and cli_tools_dir_l66 is changed)
 
     - name: Display installation summary
       ansible.builtin.debug:

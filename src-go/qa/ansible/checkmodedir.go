@@ -34,8 +34,9 @@ var templateBraces = regexp.MustCompile(`\{\{\s*(.*?)\s*\}\}`)
 
 // madeDir is a directory a task of the list makes, as written.
 type madeDir struct {
-	path string
-	line string
+	path     string
+	line     string
+	register string
 }
 
 // writeIntoUncreatedDir returns the rule's findings of one YAML file, "<rel>:<line>: <rule>:
@@ -77,19 +78,24 @@ func writesIntoMadeDirs(rel string, tasks []uxTask) []string {
 			made = append(made, dir)
 			continue
 		}
-		if !destWriters[t.module] || runsInCheckMode(t) || guardedInCheckMode(t) {
+		if !destWriters[t.module] || runsInCheckMode(t) {
 			continue
 		}
 		dest := normalPath(argText(t, "dest"))
 		for _, dir := range made {
-			if dest == dir.path || strings.HasPrefix(dest, dir.path+"/") {
+			if dest != dir.path && !strings.HasPrefix(dest, dir.path+"/") {
+				continue
+			}
+			if !guardsWriteInto(t, dir) {
 				findings = append(findings, rel+":"+t.line()+": "+ruleWriteIntoUncreatedDir+": this "+t.module+
 					" writes into a directory the task at line "+dir.line+" creates, which ansible-playbook "+
 					"--check only simulates, so on a host without it the dry run fails for the missing "+
-					"directory; skip the write under --check with when: not ansible_check_mode (and guard "+
-					"each task that reads its result), never check_mode: false: a write is not run in a dry run")
-				break
+					"directory; give that task a register and skip the write only where it would make the "+
+					"directory, with when: not (ansible_check_mode and <register> is changed), or skip it "+
+					"under --check everywhere with when: not ansible_check_mode (guard each task that reads "+
+					"its result either way), never check_mode: false: a write is not run in a dry run")
 			}
+			break
 		}
 	}
 	return findings
@@ -106,7 +112,7 @@ func madeByRealDirTask(t uxTask) (madeDir, bool) {
 	}
 	for _, key := range []string{"path", "dest", "name"} {
 		if path := normalPath(argText(t, key)); path != "" {
-			return madeDir{path: path, line: t.line()}, true
+			return madeDir{path: path, line: t.line(), register: argRegister(t)}, true
 		}
 	}
 	return madeDir{}, false
@@ -128,6 +134,39 @@ func argText(t uxTask, key string) string {
 // normalPath is a path as compared by the rule: no space inside {{ }}, no trailing slash.
 func normalPath(p string) string {
 	return strings.TrimRight(templateBraces.ReplaceAllString(strings.TrimSpace(p), "{{$1}}"), "/")
+}
+
+// argRegister is the name a task registers its result under, or "".
+func argRegister(t uxTask) string {
+	v := mappingValue(t.node, "register")
+	if v == nil || v.Kind != yaml.ScalarNode {
+		return ""
+	}
+	return strings.TrimSpace(v.Value)
+}
+
+// guardsWriteInto is whether a when of the writer, or of a block or play around it, is either
+// the plain `not ansible_check_mode` (skip under --check everywhere) or names ansible_check_mode
+// together with the register of the directory task the write goes below, which says the write
+// is skipped only where --check leaves the directory unmade. A when that names ansible_check_mode
+// with neither is not a guard for this directory.
+func guardsWriteInto(t uxTask, dir madeDir) bool {
+	for _, scope := range append([]*yaml.Node{t.node}, t.enclosing...) {
+		w := mappingValue(scope, "when")
+		if w == nil {
+			continue
+		}
+		for _, item := range strings.Split(scalarText(w), "\n") {
+			item = strings.TrimSpace(item)
+			if item == "not ansible_check_mode" {
+				return true
+			}
+			if dir.register != "" && strings.Contains(item, "ansible_check_mode") && strings.Contains(item, dir.register) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // guardedInCheckMode is whether a when of the task, or of a block or play around it, names

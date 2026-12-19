@@ -320,6 +320,7 @@
         owner: root
         group: root
         mode: "0755"
+      register: displaylink_dir_l317
 
     - name: Deploy DisplayLink recovery decision logic
       ansible.builtin.copy:
@@ -328,7 +329,7 @@
         owner: root
         group: root
         mode: "0644"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and displaylink_dir_l317 is changed)
 
     - name: Deploy DisplayLink recovery executor
       ansible.builtin.copy:
@@ -337,7 +338,7 @@
         owner: root
         group: root
         mode: "0644"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and displaylink_dir_l317 is changed)
 
     - name: Deploy DisplayLink dock hotplug recovery udev rule
       ansible.builtin.copy:
@@ -407,6 +408,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      register: displaylink_dir_l402
 
     - name: Deploy The Dock Recovery On Unlock Extension
       ansible.builtin.copy:
@@ -417,7 +419,7 @@
         mode: "0644"
         directory_mode: "0755"
       register: unlock_extension_deploy
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and displaylink_dir_l402 is changed)
 
     # Declared in the gsettings key rather than asked of the running shell, which loses
     # the request for an extension it has not scanned yet. The helper merges without

@@ -148,6 +148,7 @@
         - images
         - bases
         - runs
+      register: vm_test_lab_dir_l140
 
     # =========================================================================
     # The helpers, the CLI and the in-guest scripts — Ansible-deployed copies
@@ -160,6 +161,7 @@
         owner: root
         group: root
         mode: "0755"
+      register: vm_test_lab_dir_l157
 
     - name: Deploy vmtest helper modules
       ansible.builtin.copy:
@@ -174,7 +176,7 @@
       loop: >-
         {{ lookup('ansible.builtin.fileglob', root_dir ~ '/helpers/vmtest/*.py', wantlist=true)
            | map('basename') | reject('equalto', 'request.py') | sort }}
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and vm_test_lab_dir_l157 is changed)
 
     # The vmtest modules read stdin through helpers/stdin_text (issue #260), so it is deployed
     # beside them; without it the deployed copies fail to import.
@@ -185,6 +187,7 @@
         owner: root
         group: root
         mode: "0755"
+      register: vm_test_lab_dir_l181
 
     - name: Deploy the stdin reader the vmtest modules import
       ansible.builtin.copy:
@@ -193,7 +196,7 @@
         owner: root
         group: root
         mode: "0644"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and vm_test_lab_dir_l181 is changed)
 
     - name: Ensure user local bin directory exists
       ansible.builtin.file:
@@ -202,6 +205,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      register: vm_test_lab_dir_l197
 
     # The host CLI is a Go binary (src-go/cmd/vmtest, Plan 00192), built and installed at the
     # path the nightly unit and the bridge watcher call by the shared build-go-command.yml.
@@ -247,7 +251,7 @@
         group: "{{ user_login }}"
         mode: "0755"
       loop: "{{ vm_test_guest_scripts }}"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and vm_test_lab_dir_l140 is changed)
 
     # The run-log scrubber, for the host-only scenario's artefacts. Three files, and the
     # RELATIVE layout between them matters: run-log-scrub.bash sources the commit gate's
@@ -277,7 +281,7 @@
         - lib/run-log-scrub.bash
         - lib/run-log-scrub-cli.bash
         - git-hooks/lib/secret-scan.bash
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and vm_test_lab_dir_l140 is changed)
 
     # The VM kickstarts for the full bases: the deployed copies are what the builder
     # renders, so the checkout cannot change how a base is installed underneath a run.
@@ -291,7 +295,7 @@
       loop:
         - ks-vm-server.cfg
         - ks-vm-desktop.cfg
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and vm_test_lab_dir_l140 is changed)
 
     # The lab's own throwaway SSH key: baked into every base so runs can reach
     # their guest. Never the user's key, never leaves this directory.
@@ -588,7 +592,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and vm_test_lab_dir_l197 is changed)
 
     # The name before Plan 00286. Its callers, the bridge units below, are rewritten and
     # reloaded by this same run, so no forwarding shim is kept (the plan's Q4).
@@ -604,6 +608,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      register: vm_test_lab_dir_l595
 
     - name: Deploy the bridge user systemd units
       ansible.builtin.copy:
@@ -620,7 +625,7 @@
         - vmtest-nightly.timer
         - vmtest-nightly.service
       register: vm_test_bridge_units
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and vm_test_lab_dir_l595 is changed)
 
     - name: Look up the lab user's uid for the user manager's runtime directory
       ansible.builtin.getent:

@@ -147,6 +147,7 @@
         group: "{{ user_login }}"
         mode: '0700'
       tags: rclone
+      register: rclone_dir_l143
 
     - name: Deploy rclone config from vault
       ansible.builtin.copy:
@@ -157,7 +158,7 @@
         mode: '0600'
       when:
         - rclone_config is defined
-        - not ansible_check_mode
+        - not (ansible_check_mode and rclone_dir_l143 is changed)
       tags: rclone
 
     # =========================================================================
@@ -173,6 +174,7 @@
         mode: '0755'
       when: rclone_mounts is defined
       tags: rclone, mounts
+      register: rclone_dir_l166
 
     # `systemctl --user` from `become_user` needs XDG_RUNTIME_DIR pointing at
     # the user's runtime dir so it can reach the user systemd manager via DBus.
@@ -340,7 +342,7 @@
               RCLONE_RC_PASS={{ lookup('ansible.builtin.password', '/home/' + user_login + '/.config/rclone/.rc-pass', length=32, chars=['ascii_letters', 'digits']) }}
           no_log: true
           notify: restart rclone mounts
-          when: not ansible_check_mode
+          when: not (ansible_check_mode and rclone_dir_l143 is changed)
       # Only the module message: the file content is the RC password.
       rescue:
         - name: Stop because the rclone RC credential file could not be written
@@ -431,7 +433,7 @@
         index_var: mount_index
       when:
         - rclone_mounts is defined
-        - not ansible_check_mode
+        - not (ansible_check_mode and rclone_dir_l166 is changed)
       notify: restart rclone mounts
       tags: rclone, mounts
 

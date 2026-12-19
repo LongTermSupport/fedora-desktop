@@ -91,6 +91,7 @@
       tags:
         - never
         - gyrc
+      register: musiccast_dir_l85
 
     - name: Install gyrc system dependencies (GTK 3, PyGObject, git)
       become: true
@@ -157,7 +158,7 @@
       tags:
         - never
         - gyrc
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and musiccast_dir_l85 is changed)
 
     - name: Show gyrc install summary
       ansible.builtin.debug:

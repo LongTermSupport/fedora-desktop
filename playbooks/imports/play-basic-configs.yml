@@ -222,6 +222,7 @@
       loop:
         - /root/.bashrc-includes
         - /home/{{ user_login }}/.bashrc-includes
+      register: basic_configs_dir_l216
 
     - name: Ensure Bash Tweaks are Loaded
       ansible.builtin.blockinfile:
@@ -362,6 +363,7 @@
         owner: root
         group: root
         mode: "0755"
+      register: basic_configs_dir_l359
 
     - name: Assert the Provisioning Profile Is desktop or server
       ansible.builtin.assert:
@@ -379,7 +381,7 @@
         owner: root
         group: root
         mode: "0644"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and basic_configs_dir_l359 is changed)
 
     # A consumer install has no ccy (play-claude-yolo.yml ends itself there), so
     # shutdown-with-update has no sessions to warn. Root-owned, so the user cannot switch the
@@ -398,7 +400,7 @@
         owner: root
         group: root
         mode: "0644"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and basic_configs_dir_l359 is changed)
 
     # A consumer updates without a terminal of their own: the app-grid entry opens one that runs
     # run.bash, which pulls the checkout over HTTPS and offers the apps again (Plan 00242
@@ -411,6 +413,7 @@
         group: "{{ user_login }}"
         mode: "0755"
       when: install_audience == 'consumer'
+      register: basic_configs_dir_l405
 
     - name: Deploy the Update fedora-desktop App Grid Entry
       ansible.builtin.copy:
@@ -430,7 +433,7 @@
           Keywords=update;upgrade;fedora-desktop;
       when:
         - install_audience == 'consumer'
-        - not ansible_check_mode
+        - not (ansible_check_mode and basic_configs_dir_l405 is changed)
 
     - name: Remove the Update fedora-desktop App Grid Entry Unless This Is a Consumer Box
       ansible.builtin.file:
@@ -488,6 +491,7 @@
         group: root
         mode: "0755"
       tags: journald
+      register: basic_configs_dir_l480
 
     - name: Cap the journal's size
       ansible.builtin.copy:
@@ -502,7 +506,7 @@
         mode: "0644"
       notify: Restart journald so the cap applies now
       tags: journald
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and basic_configs_dir_l480 is changed)
 
     # Plan 00231: run bare, the script hands itself to sudo by its installed path. This lets
     # the desktop user, and only that user, through without a password, for the argument
@@ -551,7 +555,7 @@
       # Desktop-audio-hardware concern with no headless-server consumer (Plan 00061 §6.1).
       when:
         - provisioning_profile != 'server'
-        - not ansible_check_mode
+        - not (ansible_check_mode and basic_configs_dir_l216 is changed)
 
     # ptrace_scope=1 on every install: a process may attach to another (read its memory, as a
     # debugger does) only if it launched it, so nothing running as the user can read a password
@@ -626,6 +630,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      register: basic_configs_dir_l616
 
     - name: Install the history ranker behind Ctrl+R
       ansible.builtin.copy:
@@ -634,7 +639,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and basic_configs_dir_l616 is changed)
 
     # The name before Plan 00286. The Ctrl+R function already defined in open shells still
     # calls it, so it forwards to the new name until the next release removes it (Q4).
@@ -647,7 +652,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and basic_configs_dir_l616 is changed)
 
     - name: Install ssh-agent-start helper script
       ansible.builtin.copy:
@@ -656,7 +661,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and basic_configs_dir_l616 is changed)
 
     - name: Install ssh-with-agent shared library (sourced, not executed)
       ansible.builtin.copy:
@@ -665,7 +670,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0644"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and basic_configs_dir_l616 is changed)
 
     - name: Install ssh-with-password helper script
       ansible.builtin.copy:
@@ -674,7 +679,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and basic_configs_dir_l616 is changed)
 
     - name: Install scp-with-password helper script
       ansible.builtin.copy:
@@ -683,7 +688,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and basic_configs_dir_l616 is changed)
 
     # histclean removes matching entries from the history and Ctrl+R context files of the
     # desktop user (Plan 00247). A line starting with nohist=1 is kept out of history by HISTIGNORE
@@ -718,7 +723,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and basic_configs_dir_l616 is changed)
 
     - name: Build and Install the ssh-copy-id-with-key Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
@@ -734,7 +739,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and basic_configs_dir_l616 is changed)
 
     - name: Fail on an architecture with no pinned yq build
       ansible.builtin.assert:

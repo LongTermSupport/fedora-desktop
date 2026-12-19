@@ -74,13 +74,14 @@
         path: "{{ user_home }}/.local/bin"
         state: directory
         mode: "0755"
+      register: gnome_shell_dev_dir_l73
 
     - name: Install gshell-nested Wrapper Script
       ansible.builtin.copy:
         src: "{{ root_dir }}/files/home/.local/bin/gshell-nested"
         dest: "{{ user_home }}/.local/bin/gshell-nested"
         mode: "0755"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and gnome_shell_dev_dir_l73 is changed)
 
     # =========================================================================
     # Display Installation Summary

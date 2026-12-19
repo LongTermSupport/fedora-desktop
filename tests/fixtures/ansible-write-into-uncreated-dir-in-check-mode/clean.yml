@@ -78,3 +78,34 @@
       ansible.builtin.copy:
         content: ""
         dest: /var/lib/real/file
+
+- hosts: localhost
+  tasks:
+    # The guard that lets a converged host preview the write: skipped only where --check would
+    # leave the directory unmade, because the directory task registers changed exactly then.
+    - name: Make the state directory
+      ansible.builtin.file:
+        path: /var/lib/state
+        state: directory
+      register: state_dir
+
+    - name: Write with the register guard
+      ansible.builtin.copy:
+        content: ""
+        dest: /var/lib/state/a
+      when: not (ansible_check_mode and state_dir is changed)
+
+    - name: Write with the guard as one item of a list
+      ansible.builtin.copy:
+        content: ""
+        dest: /var/lib/state/b
+      when:
+        - state_wanted | bool
+        - not (ansible_check_mode and state_dir is changed)
+
+    - block:
+        - name: Write inside a guarded block
+          ansible.builtin.copy:
+            content: ""
+            dest: /var/lib/state/c
+      when: not (ansible_check_mode and state_dir is changed)

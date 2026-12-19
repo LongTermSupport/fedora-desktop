@@ -414,6 +414,7 @@
         owner: root
         group: root
         mode: "0755"
+      register: ftp_camera_dir_l411
 
     - name: Deploy ftp-camera config (records repo path, rclone destination, hotspot profile)
       # REPO_PATH lets `ftp-camera --pass` find vault.bash and decrypt
@@ -437,7 +438,7 @@
         owner: root
         group: root
         mode: "0644"
-      when: not ansible_check_mode
+      when: not (ansible_check_mode and ftp_camera_dir_l411 is changed)
 
     # Hotspot profile: CREATE it if absent, then tune it for throughput.
     #

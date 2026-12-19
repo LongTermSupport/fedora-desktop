@@ -3130,8 +3130,9 @@ needs the vault password file) is skipped under `--check` and its readers guarde
 
 **What it is.** A `get_url`, `copy`, `template`, `unarchive` or `assemble` task whose `dest` is a
 directory that an earlier task of the same list makes (`file` with `state: directory`), or a path
-below it, with no `when` naming `ansible_check_mode` (its own, or a block's or play's around it)
-and no `check_mode: false`. A directory task with `check_mode: false` makes the directory for
+below it, with no guard (a `when` of its own, or of a block or play around it) that is either
+the plain `not ansible_check_mode` or names `ansible_check_mode` together with the `register` of
+that directory task, and no `check_mode: false`. A directory task with `check_mode: false` makes the directory for
 real and is not counted. Paths are compared as written, ignoring the spaces inside `{{ }}` and a
 trailing slash; a directory and a `dest` spelled differently (a variable against the path it
 holds) are not matched, so the rule is a lower bound. Run by `qa-ansible.bash`; proven against
@@ -3143,10 +3144,15 @@ the module fails for its missing destination (issue #694: the ccy release downlo
 cache directory). The failure shows only on a first run, so a dry run on a converged host never
 meets it.
 
-**How to fix a finding.** Skip the write under `--check`: `when: not ansible_check_mode`, and
-guard each task that reads its result or the file it wrote. Never give the directory task
+**How to fix a finding.** Give the directory task a `register:` and skip the write only where
+`--check` would leave the directory unmade: `when: not (ansible_check_mode and <register> is changed)`. Under `--check` a directory task reports changed exactly when it would make the
+directory, which is exactly when the write would fail; on a converged host it reports ok, so the
+write runs and previews its diff, which is most of what a dry run is for. In a normal run
+`ansible_check_mode` is false and the register is never read. Guard each task that reads the
+write's result or file the same way. Where the write's own source comes from a task `--check`
+skips (a download, a build), the plain `when: not ansible_check_mode` is the right guard, and a
+comment says that a clean `--check` then says nothing about it. Never give the directory task
 `check_mode: false`: that makes a real directory in a dry run, and a dry run writes nothing.
-Say in a comment that a clean `--check` therefore says nothing about the skipped write.
 
 ### read-of-skipped-write-in-check-mode
 

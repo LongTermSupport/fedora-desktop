@@ -50,9 +50,10 @@ func TestWriteIntoUncreatedDirSaysWhatToDo(t *testing.T) {
 	got := writeIntoUncreatedDir("tasks/x.yml", []byte(list))
 	want := []string{"tasks/x.yml:6: " + ruleWriteIntoUncreatedDir + ": this copy writes into a directory the " +
 		"task at line 2 creates, which ansible-playbook --check only simulates, so on a host without it the " +
-		"dry run fails for the missing directory; skip the write under --check with when: not " +
-		"ansible_check_mode (and guard each task that reads its result), never check_mode: false: " +
-		"a write is not run in a dry run"}
+		"dry run fails for the missing directory; give that task a register and skip the write only " +
+		"where it would make the directory, with when: not (ansible_check_mode and <register> is " +
+		"changed), or skip it under --check everywhere with when: not ansible_check_mode (guard each " +
+		"task that reads its result either way), never check_mode: false: a write is not run in a dry run"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("\n got %q\nwant %q", got, want)
 	}
