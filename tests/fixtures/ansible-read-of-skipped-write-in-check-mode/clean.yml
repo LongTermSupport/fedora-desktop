@@ -64,3 +64,85 @@
         content: ""
         dest: /var/tmp/later/file
       when: not ansible_check_mode
+
+# The plays of one file run as one list, so a repository added in one play is still added
+# in the next: this play, which adds none, comes before the one that does.
+- hosts: localhost
+  tasks:
+    # A repository removed writes nothing a later install reads.
+    - name: Remove a repository
+      ansible.builtin.yum_repository:
+        name: retired
+        state: absent
+
+    - name: Install from Fedora
+      ansible.builtin.dnf:
+        name: base-tool
+        state: present
+
+    # A shell that only reads the repository files is no writer.
+    - name: List the repository files
+      ansible.builtin.command:
+        argv: [ls, /etc/yum.repos.d]
+      register: repo_files
+      changed_when: false
+      check_mode: false
+
+    - name: Install another from Fedora
+      ansible.builtin.dnf:
+        name: other-tool
+        state: present
+
+- hosts: localhost
+  tasks:
+    # An install before the repository task is not this rule's.
+    - name: Install from Fedora first
+      ansible.builtin.dnf:
+        name: base-tool
+        state: present
+
+    - name: Add a vendor repository
+      ansible.builtin.yum_repository:
+        name: vendor
+        description: vendor
+        baseurl: https://repo.example.com/vendor
+      register: vendor_repo
+
+    # Skipped only where --check leaves the repository unwritten.
+    - name: Install from the vendor repository
+      ansible.builtin.dnf:
+        name: vendor-tool
+        state: present
+      when: not (ansible_check_mode and vendor_repo is changed)
+
+    - name: Packages in a block skipped under --check
+      when: not ansible_check_mode
+      block:
+        - name: Install another package from it
+          ansible.builtin.package:
+            name: vendor-extra
+            state: present
+
+    # A removal needs no repository; an upgrade of everything finds what is there.
+    - name: Remove an old package
+      ansible.builtin.dnf:
+        name: old-tool
+        state: absent
+
+    - name: Update every package
+      ansible.builtin.dnf:
+        name: "*"
+        state: latest
+
+    # A release package installed from its URL reads no repository.
+    - name: Install a release package
+      ansible.builtin.dnf:
+        name: https://download.example.com/vendor-release-44.noarch.rpm
+        state: present
+      register: vendor_release
+
+    - name: Install from both
+      ansible.builtin.dnf:
+        name: vendor-driver
+        state: present
+      when: not (ansible_check_mode and (vendor_repo is changed or vendor_release is changed))

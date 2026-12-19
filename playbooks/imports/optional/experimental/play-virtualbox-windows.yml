@@ -41,13 +41,16 @@
         url: https://download.virtualbox.org/virtualbox/rpm/fedora/virtualbox.repo
         dest: /etc/yum.repos.d/virtualbox.repo
         mode: "0644"
+      register: virtualbox_repo
 
+    # --check only simulates the download, so a dry run cannot find VirtualBox where it adds the repository.
     - name: Install Virtualbox
       become: true
       ansible.builtin.dnf:
         name: VirtualBox
         state: present
       notify: akmod
+      when: not (ansible_check_mode and virtualbox_repo is changed)
 
     - name: Add user to vboxusers group
       become: true

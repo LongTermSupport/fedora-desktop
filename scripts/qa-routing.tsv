@@ -250,6 +250,8 @@ also	.semgrep/walk-open.yml,.semgrep/walk-open.py	go	-	qa/cmd/qa-walk-open
 also	playbooks/imports/play-claude-yolo.yml	go	-	internal/chatclientinfo,qa/ansible
 # The qa/ansible release-command test reads this task file to hold its check-mode skips (issue 694).
 also	tasks/ccy-release-command.yml	go	-	qa/ansible,qa/commandclass
+# The qa/ansible boot-image tests read these to hold the /boot rebuild's order and guards (Plan 00297 L2).
+also	tasks/nvidia-boot-image.yml,playbooks/imports/optional/hardware-specific/play-nvidia.yml,playbooks/imports/optional/hardware-specific/play-nvidia-boot-image.yml	go	-	qa/ansible
 also	playbooks/imports/play-agent-bus-v1-removal.yml,playbooks/imports/optional/common/play-teamchat-element.yml	go	-	internal/checkoutguards
 also	.claude/ccy/.gitignore	go	-	internal/checkoutpin
 also	playbooks/imports/play-teamchat.yml	go	-	internal/installplay,qa/toolchain

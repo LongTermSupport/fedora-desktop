@@ -174,6 +174,64 @@ func TestBootFloorTakesNothingElse(t *testing.T) {
 	}
 }
 
+// --newest-kernel prints the newest installed kernel set's version, by the same rule the floor
+// sizes by (bootfloor.Newest), so play-nvidia-boot-image rebuilds the image of that kernel.
+func TestNewestKernelPrintsOnlyTheNewestSetsVersion(t *testing.T) {
+	w := newWorld()
+	w.boot = append(w.boot,
+		bootfloor.File{Name: "vmlinuz-6.9.1-100.fc44.x86_64", Size: 20 * mib},
+		bootfloor.File{Name: "initramfs-6.9.1-100.fc44.x86_64.img", Size: 90 * mib},
+		bootfloor.File{Name: "vmlinuz-0-rescue-abc", Size: 20 * mib},
+		bootfloor.File{Name: "initramfs-0-rescue-abc.img", Size: 200 * mib},
+	)
+	code := App{Env: w.env(), IsRoot: false}.Run(context.Background(), []string{"--newest-kernel"})
+	if code != 0 {
+		t.Fatalf("exit %d; stderr %q", code, w.errOut.String())
+	}
+	if got := w.out.String(); got != newestKernel+"\n" {
+		t.Fatalf("stdout is the version alone, one line: got %q", got)
+	}
+	if len(w.fake.Calls()) != 0 {
+		t.Fatalf("the read runs nothing and never asks sudo: %v", w.lines())
+	}
+}
+
+func TestNewestKernelWithNoKernelSetIsAnError(t *testing.T) {
+	w := newWorld()
+	w.boot = []bootfloor.File{{Name: "grub2", Size: 0}}
+	code := App{Env: w.env(), IsRoot: true}.Run(context.Background(), []string{"--newest-kernel"})
+	if code == 0 || w.out.String() != "" {
+		t.Fatalf("no kernel set has no newest kernel: exit %d stdout %q", code, w.out.String())
+	}
+	if !strings.Contains(w.errOut.String(), "Error: ") || !strings.Contains(w.errOut.String(), "no kernel set") {
+		t.Fatalf("stderr %q", w.errOut.String())
+	}
+}
+
+func TestNewestKernelOfABootThatCannotBeListedIsAnError(t *testing.T) {
+	w := newWorld()
+	w.bootErr = errors.New("permission denied")
+	code := App{Env: w.env(), IsRoot: true}.Run(context.Background(), []string{"--newest-kernel"})
+	if code == 0 || w.out.String() != "" || !strings.Contains(w.errOut.String(), "permission denied") {
+		t.Fatalf("exit %d stdout %q stderr %q", code, w.out.String(), w.errOut.String())
+	}
+}
+
+func TestNewestKernelTakesNothingElse(t *testing.T) {
+	w := newWorld()
+	if code := (App{Env: w.env(), IsRoot: true}).Run(context.Background(), []string{"--newest-kernel", "now"}); code == 0 {
+		t.Fatal("--newest-kernel takes no operand")
+	}
+}
+
+func TestTheUsageNamesNewestKernel(t *testing.T) {
+	w := newWorld()
+	App{Env: w.env()}.Run(context.Background(), []string{"--help"})
+	if !strings.Contains(w.out.String(), "update-only --newest-kernel") {
+		t.Fatalf("usage %q", w.out.String())
+	}
+}
+
 func TestTidyWarnsLoudlyOfABootUnderItsFloor(t *testing.T) {
 	w := newTidyWorld()
 	w.lowBoot()

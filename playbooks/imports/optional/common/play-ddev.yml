@@ -99,13 +99,16 @@
           gpgcheck=0
           enabled=1
         mode: "0644"
+      register: ddev_repo
 
+    # --check only simulates the repository file, so a dry run cannot find ddev where it adds it.
     - name: Install DDEV (brings its own mkcert binary)
       become: true
       ansible.builtin.dnf:
         name: ddev
         state: present
         update_cache: true
+      when: not (ansible_check_mode and ddev_repo is changed)
 
     - name: Install Local CA via mkcert
       ansible.builtin.command: mkcert -install
