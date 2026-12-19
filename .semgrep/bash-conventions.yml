@@ -1175,9 +1175,8 @@ rules:
   # What it does not see: CLAUDE/QA.md, "plan-git-repo-in-checkout".
   - id: plan-git-repo-in-checkout
     patterns:
-      - pattern-regex: '(?m)^(?![ \t]*#)(?![^\n#]*\bPLAN_GIT_TMP\b)[^\n]*?(?:^|[;&|(!{]|\$\(|\b(?:if|then|do|else|elif|while|until|time|exec)[ \t])[ \t]*(?:env[ \t]+(?:-[^ \t\n]+[ \t]+)*)?(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t\n]*[ \t]+)*(?:(?:command|sudo|nice|timeout[ \t]+[^ \t\n]+)[ \t]+)*(?:[A-Za-z_][A-Za-z0-9_]*[ \t]+"[^"\n]*"[ \t]+)?git(?:[ \t]+(?:-[cC][ \t]+[^ \t\n]+|--?[A-Za-z][A-Za-z-]*(?:=[^ \t\n]+)?))*[ \t]+(?:init|clone|worktree[ \t]+add|submodule[ \t]+add)\b[^\n]*'
+      - pattern-regex: '(?m)^(?![ \t]*#)(?![^\n#]*\b(?:PLAN_GIT_TMP|plan_git_cache)\b)[^\n]*?(?:^|[;&|(!{]|\$\(|\b(?:if|then|do|else|elif|while|until|time|exec)[ \t])[ \t]*(?:env[ \t]+(?:-[^ \t\n]+[ \t]+)*)?(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t\n]*[ \t]+)*(?:(?:command|sudo|nice|timeout[ \t]+[^ \t\n]+)[ \t]+)*(?:[A-Za-z_][A-Za-z0-9_]*[ \t]+"[^"\n]*"[ \t]+)?git(?:[ \t]+(?:-[cC][ \t]+[^ \t\n]+|--?[A-Za-z][A-Za-z-]*(?:=[^ \t\n]+)?))*[ \t]+(?:init|clone|worktree[ \t]+add|submodule[ \t]+add)\b[^\n]*'
       - pattern-not-regex: '(?m)^[^''\n]*(?:''[^''\n]*''[^''\n]*)*''[^''\n]*\bgit\b[^''\n]*\b(?:init|clone|add)\b[^\n]*$'
-      - pattern-not-regex: '(?s)\bif[ \t]+(?:![ \t]+)?\[\[[ \t]+(?:![ \t]+)?-[de][ \t]+"\$\{?(\w+)\}?"[ \t]*\]\][ \t]*;[ \t]*then\b(?:(?!\n\}).)*?\bgit\b[^\n]*\b(?:init|clone)\b[^\n]*"\$\{?\1\}?"[^\n]*'
     paths:
       include:
         - 'CLAUDE/Plan/**'
@@ -1186,11 +1185,12 @@ rules:
         - 'CLAUDE/Plan/**/JOURNAL/**'
         - 'CLAUDE/Plan/**/subagent-reports/**'
     message: >
-      plan-git-repo-in-checkout: this plan script makes a git repository at a path that does not
-      name PLAN_GIT_TMP, so a run in a worktree can leave a nested .git inside the checkout
-      (PLAN_RUN_DIR is under it), which keeps the worktree and its branch from being removed.
-      Call plan_git_tmp and make the repository under "${PLAN_GIT_TMP}" on this line. See
-      CLAUDE/QA.md "plan-git-repo-in-checkout".
+      plan-git-repo-in-checkout: this plan script makes a git repository at a path that names
+      neither PLAN_GIT_TMP nor plan_git_cache, so a run in a worktree can leave a nested .git
+      inside the checkout (PLAN_RUN_DIR and untracked/ are under it), which keeps the worktree
+      and its branch from being removed. A throwaway repository: call plan_git_tmp and make it
+      under "${PLAN_GIT_TMP}" on this line. One kept between runs: make it at
+      "$(plan_git_cache <name>)" on this line. See CLAUDE/QA.md "plan-git-repo-in-checkout".
     languages: [generic]
     severity: ERROR
     metadata:

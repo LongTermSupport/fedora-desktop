@@ -1525,9 +1525,24 @@ repo_under_the_temp_directory() {
     # ok: plan-git-repo-in-checkout
     git config --file "${gitconfig}" init.defaultBranch main
 }
-repo_kept_between_runs() {
+repo_kept_between_runs_in_the_checkout() {
     if [[ ! -d "${mirror}" ]]; then
-        # ruleid: ccy-host-git-unhardened
+        # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
         git init --quiet --bare "${mirror}" || return 1
     fi
+    if [[ -e "${CLONE}" ]]; then
+        return 0
+    else
+        mkdir -p "${SPLIT_DIR}"
+        # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+        git clone --quiet "${REPO_URL}" "${CLONE}"
+    fi
+}
+repo_kept_between_runs_in_the_cache() {
+    if [[ ! -d "${mirror}" ]]; then
+        # ruleid: ccy-host-git-unhardened
+        git init --quiet --bare "$(plan_git_cache lightning-lts.git)" || return 1
+    fi
+    # ruleid: ccy-host-git-unhardened
+    git clone --quiet "${REPO_URL}" "$(plan_git_cache "${REPO_NAME}")"
 }

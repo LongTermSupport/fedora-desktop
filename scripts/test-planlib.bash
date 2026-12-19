@@ -911,6 +911,64 @@ assert_contains "the refusal names plan_init" "plan_init" "${OUT}"
 GITTMP_STRAY="$(find "${GITTMP_SYS}" -mindepth 1 -maxdepth 1 -print)"
 assert_eq "no run left a directory in the system temp" "" "${GITTMP_STRAY}"
 
+# ── plan_git_cache (_git-tmp.inc.bash) ───────────────────────────────────────────────────
+#
+# A repository a plan script keeps between runs (a mirror, an extraction clone) went under the
+# checkout's untracked/, with the same nested .git as a throwaway one (issue #697). plan_git_cache
+# names a fixed per-user place outside the checkout, makes the directory it sits in and never
+# the repository itself, so the script can still ask whether the repository exists.
+GITCACHE_ROOT="${TMPROOT}/xdgcache"
+GITCACHE_OK="$(gittmp_script gitcache-ok nolog <<'GITTMP_EOF'
+mirror="$(plan_git_cache mirror.git)"
+printf "CACHE=%s\n" "${mirror}"
+test -d "$(dirname "${mirror}")"
+test ! -e "${mirror}"
+git init -q --bare "$(plan_git_cache mirror.git)"
+GITTMP_EOF
+)"
+run_capture env XDG_CACHE_HOME="${GITCACHE_ROOT}" bash "${GITCACHE_OK}"
+assert_eq "plan_git_cache prints a path a script can make its repository at" "0" "${RC}"
+assert_contains "the path is the plan's own, under XDG_CACHE_HOME" \
+    "CACHE=${GITCACHE_ROOT}/fedora-desktop/plan-00007/mirror.git" "${OUT}"
+if [[ -d "${GITCACHE_ROOT}/fedora-desktop/plan-00007/mirror.git/refs" ]]; then
+    pass "the repository is kept after the run ends"
+else
+    fail "the repository is kept after the run ends" "a bare repository" "missing"
+fi
+
+GITCACHE_HOME="${TMPROOT}/cachehome"
+mkdir -p "${GITCACHE_HOME}"
+GITCACHE_DEFAULT="$(gittmp_script gitcache-default nolog <<'GITTMP_EOF'
+printf "CACHE=%s\n" "$(plan_git_cache split-clone)"
+GITTMP_EOF
+)"
+run_capture env -u XDG_CACHE_HOME HOME="${GITCACHE_HOME}" bash "${GITCACHE_DEFAULT}"
+assert_eq "with no XDG_CACHE_HOME, plan_git_cache uses HOME/.cache" "0" "${RC}"
+assert_contains "the default path is under HOME/.cache" \
+    "CACHE=${GITCACHE_HOME}/.cache/fedora-desktop/plan-00007/split-clone" "${OUT}"
+
+GITCACHE_REFUSED="$(gittmp_script gitcache-refused nolog <<'GITTMP_EOF'
+plan_git_cache "${CACHE_NAME}"
+printf "SHOULD-NOT-REACH-HERE\n"
+GITTMP_EOF
+)"
+run_capture env XDG_CACHE_HOME="${GITTMP_REPO}/untracked/cache" CACHE_NAME=mirror.git bash "${GITCACHE_REFUSED}"
+assert_eq "a cache inside the checkout is refused" "1" "${RC}"
+assert_contains "the refusal says it is inside the checkout" "inside the checkout" "${OUT}"
+assert_not_contains "the script stops there" "SHOULD-NOT-REACH-HERE" "${OUT}"
+run_capture env XDG_CACHE_HOME="relative/cache" CACHE_NAME=mirror.git bash "${GITCACHE_REFUSED}"
+assert_eq "a relative XDG_CACHE_HOME is refused" "1" "${RC}"
+assert_contains "the refusal names XDG_CACHE_HOME" "XDG_CACHE_HOME" "${OUT}"
+for GITCACHE_BAD in "" "a/b" ".." "."; do
+    run_capture env XDG_CACHE_HOME="${GITCACHE_ROOT}" CACHE_NAME="${GITCACHE_BAD}" bash "${GITCACHE_REFUSED}"
+    assert_eq "the name '${GITCACHE_BAD}' is refused" "1" "${RC}"
+done
+run_capture bash -c "source '${LIB}'; source '${GIT_TMP_INC}'; plan_git_cache mirror.git"
+assert_eq "plan_git_cache before plan_init is refused" "1" "${RC}"
+assert_contains "the refusal names plan_init" "plan_init" "${OUT}"
+GITCACHE_NESTED="$(find "${GITTMP_REPO}" -mindepth 2 -name .git -print)"
+assert_eq "no repository was made inside the fake checkout" "" "${GITCACHE_NESTED}"
+
 # ── structural invariants over the library's own source ──────────────────────────────────
 #
 # Checked against the source with whole-line comments removed: the header DOCUMENTS the banned
