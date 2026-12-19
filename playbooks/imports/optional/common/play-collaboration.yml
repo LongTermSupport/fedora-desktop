@@ -35,6 +35,7 @@
         mode: "0755"
       tags:
         - tmate
+      register: collaboration_dir_l30
 
     - name: Deploy tmate wrapper scripts
       ansible.builtin.copy:
@@ -48,6 +49,7 @@
         - tmate-full
       tags:
         - tmate
+      when: not (ansible_check_mode and collaboration_dir_l30 is changed)
 
     # ── add more collaboration tools below ─────────────────────────────────────
     # Example candidates: rustdesk, asciinema, vs-code-live-share helpers,

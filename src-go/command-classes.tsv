@@ -13,6 +13,8 @@
 # Paths: ~/ is the desktop user's home; image: is inside the ccy image. A name the gate cannot
 # resolve is written as the play writes it. runtime names the program that links the command
 # when it runs, which no play or Dockerfile line shows; the gate checks that file holds the path.
+# runtime ccy-release says a program of the pinned ccy release links it (its source is ccy's, not
+# here); the gate then checks only that the release is pinned (ccy-release.pin).
 # A global npm package's commands are declared in src-go/command-classes-npm.tsv, then rowed here.
 #
 # Columns, tab-separated, - for none:
@@ -41,7 +43,7 @@ image:/usr/local/bin/opencode	HUMAN	-	-	-
 image:/usr/local/bin/phpantom_lsp	MACHINE	ccy	an upstream program under its upstream name	-
 image:/usr/local/bin/pyright	HUMAN	-	-	-
 image:/usr/local/bin/pyright-langserver	MACHINE	ccy	an upstream program under its upstream name	-
-image:/usr/local/bin/teamchat	BOTH	teamchat	-	src-go/internal/ccystart/ccystart.go
+image:/usr/local/bin/teamchat	BOTH	teamchat	-	ccy-release
 image:/usr/local/bin/tsc	HUMAN	-	-	-
 image:/usr/local/bin/tsserver	MACHINE	ccy	an upstream program under its upstream name	-
 image:/usr/local/bin/typescript-language-server	MACHINE	ccy	an upstream program under its upstream name	-
@@ -67,6 +69,7 @@ image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, 
 /usr/local/bin/_git-prompt-fetch	MACHINE	git	-	-
 /usr/local/bin/github-ssh-443	HUMAN	git	-	-
 ~/.local/bin/_bash-history-rank	MACHINE	bash	-	-
+/usr/local/bin/_bash-history-pick	MACHINE	bash	-	-
 ~/.local/bin/_git-account-helper	MACHINE	git	-	-
 #
 # Forwarding shims (the plan's Q4): an old name whose callers a play run cannot refresh (open
@@ -166,6 +169,7 @@ image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, 
 ~/.local/bin/open	HUMAN	-	-	-
 ~/.local/bin/qnap-finder	HUMAN	-	-	-
 ~/.local/bin/randfile	HUMAN	-	-	-
+~/.local/bin/disk-triage	HUMAN	-	-	-
 ~/.local/bin/raw-prune	HUMAN	-	-	-
 ~/.local/bin/reclaim	HUMAN	-	-	-
 ~/.local/bin/speedtest-isp	HUMAN	-	-	-

@@ -39,6 +39,7 @@
         owner: root
         group: root
         mode: "0755"
+      register: container_watch_dir_l36
 
     - name: Deploy containerwatch helper modules
       ansible.builtin.copy:
@@ -60,6 +61,7 @@
         - containment.py
         - restartpolicy.py
         - cli.py
+      when: not (ansible_check_mode and container_watch_dir_l36 is changed)
 
     # =========================================================================
     # CLI wrapper (~/.local/bin)
@@ -71,6 +73,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      register: container_watch_dir_l68
 
     - name: Deploy container-watch CLI wrapper
       ansible.builtin.copy:
@@ -79,6 +82,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      when: not (ansible_check_mode and container_watch_dir_l68 is changed)
 
     # =========================================================================
     # systemd --user units (service + timer)
@@ -90,6 +94,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      register: container_watch_dir_l87
 
     - name: Deploy container-watch user systemd units
       ansible.builtin.copy:
@@ -101,6 +106,7 @@
       loop:
         - container-watch.service
         - container-watch.timer
+      when: not (ansible_check_mode and container_watch_dir_l87 is changed)
 
     # =========================================================================
     # Enable the user TIMER (not the service)

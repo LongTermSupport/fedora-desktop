@@ -76,6 +76,24 @@ const (
 	runsPages = 3
 )
 
+// ciWaitFind and ciWaitWatch are the landing flow's wait on CI, the one copy the usage text and
+// both refusals print. The run is the merge commit's own, selected by its sha from the unfiltered
+// listing (rule github-runs-filtered-lookup): straight after the merge's push, a watch naming no
+// run can pick the ci/ branch's earlier run, which GitHub cancels, and --exit-status exits 0 on
+// a cancelled run.
+const (
+	ciWaitFind  = `gh run list --workflow qa.yml --limit 300 --json databaseId,headSha,event,status,conclusion --jq '.[] | select(.headSha == "<merge-sha>" and .event == "push")'`
+	ciWaitWatch = `gh run watch <run-id> --interval 60   (then land only on that run's conclusion "success")`
+	ciWaitNoRun = `(no run for the merge sha listed yet: wait a minute and list again; never fall back to a branch-wide watch)`
+)
+
+// ciWait prints the wait on CI as steps of a refusal's flow.
+func ciWait(errOut *emit.Emitter) {
+	errOut.Line("    " + ciWaitFind)
+	errOut.Line("    " + ciWaitNoRun)
+	errOut.Line("    " + ciWaitWatch)
+}
+
 const usageText = `usage: qa-push-gate REMOTE [URL]   (git's pre-push arguments; the ref lines on stdin)
 
 The pre-push gate on CI's QA verdict (rule ` + RuleID + `). A protected branch (one exempt in
@@ -90,7 +108,9 @@ list no changed file:
   git push origin origin/F44:refs/heads/ci/<topic>
   git switch --detach origin/F44 && git merge --no-ff -S <topic>
   git push origin HEAD:refs/heads/ci/<topic>
-  gh run watch --interval 60   (or: gh run list --workflow qa.yml)
+  ` + ciWaitFind + `
+  ` + ciWaitNoRun + `
+  ` + ciWaitWatch + `
   git push origin <merge-sha>:F44
   git push origin --delete ci/<topic>
 
@@ -227,7 +247,7 @@ func (g *gate) refused(errOut *emit.Emitter, ref prepush.Ref, branch, msg string
 	errOut.Line("    git push " + g.remote + " " + start + ":refs/heads/ci/<topic>")
 	errOut.Line("    git switch --detach " + g.remote + "/" + branch + " && git merge --no-ff -S <topic>")
 	errOut.Line("    git push " + g.remote + " HEAD:refs/heads/ci/<topic>")
-	errOut.Line("    gh run watch --interval 60    (or: gh run list --workflow qa.yml)")
+	ciWait(errOut)
 	errOut.Line("    git push " + g.remote + " <merge-sha>:" + branch)
 	errOut.Line("  See CLAUDE/QA.md#" + RuleID)
 }

@@ -1,0 +1,5 @@
+## 14:39 · finding · — — Review fixes: 12 checks ran for 13 planned
+
+Task 1.1 built and reviewed. The first commit (2700c9222) declared 13 checks but ran 12, so the scenario could never pass: the harness returns `error` when the run's total differs from the plan, and `qa-vmtest-manifest.bash` only compares the declared number with the manifest, not with the checks the script runs. The qa-reviewer also found two more defects: the checker looked for two libs the play deletes (now it reads the pin's `ccy_libs`), and it expected the bash launcher's `ccy version X` output where the release front prints only the tag (now compared to the pin's `ccy_version`). The image's `ccy-version` label was added as the 13th check. A dry run of the checker in the container (nothing installed, every check failing) printed 13 check lines for a planned 13, which is the count test the gate lacks.
+
+Tooling gap for the coordinator to log (Dogfood): `qa-vmtest-manifest.bash` cannot see a checker whose declared `PLANNED` differs from the number of checks it runs; a guest run is the first thing to catch it.

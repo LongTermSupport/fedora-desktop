@@ -85,9 +85,12 @@ _GITHUB_RE = re.compile(
     r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
     r"(?P<owner>[A-Za-z0-9-]+)/[A-Za-z0-9._-]+?(?:\.git)?/?"
 )
-#: The Go `pingbus-status-line` that draws the segment, in this checkout; its `label` constant
-#: is read from the source, not copied (expect-segment runs on the host).
-STATUS_LINE_GO = pathlib.PurePosixPath("src-go/internal/pingbus/statusline/statusline.go")
+#: The Go `pingbus-status-line` that draws the segment ships in the pinned ccy release
+#: (files/usr/local/share/ccy/ccy-release.pin), so its teams row head and the variable that has it
+#: draw only the bus segment are that release's contract, declared here. Moving the pin to a
+#: release that changes either means changing these lines.
+STATUS_LINE_LABEL = "👥"
+STATUS_LINE_INNER_VAR = "PINGBUS_STATUS_LINE_INNER"
 _GO_LABEL_RE = re.compile(r'^\s*label\s*=\s*"([^"\\]+)"\s*$', re.MULTILINE)
 #: Stand-ins for the team and the member when segment_piece_re has statusline.py draw a piece:
 #: control characters, which no team name, handle or fixed text of the piece holds.
@@ -547,15 +550,6 @@ def session_status_line(proc: pathlib.Path, payload: bytes) -> str:
     return text.rstrip("\n")
 
 
-def go_string_const(source: str, name: str, where: object) -> str:
-    """The value of the one plain `name = "..."` line (a Go const block's string entry) in
-    `source`; zero or several such lines fail rather than guess."""
-    found = re.findall(rf'^\s*{re.escape(name)}\s*=\s*"([^"\\]+)"\s*$', source, re.MULTILINE)
-    if len(found) != 1:
-        raise Failed(f"want exactly one `{name} = \"...\"` constant in {where}, found {found!r}")
-    return found[0]
-
-
 def session_names() -> list[str]:
     """The names seat.py keeps in a session home: the `active` flag, the session's own status
     line command, and the watcher's log."""
@@ -657,24 +651,20 @@ def product_pattern(rel: str, name: str, patterns: Sequence[str] = (), source: s
     return "".join(q + r for q, r in zip(quoted, [*regexes, ""], strict=True))
 
 
-def status_line_names(source: str | None = None) -> list[str]:
+def status_line_names() -> list[str]:
     """The Go status line's teams row head (segment_label) and the variable that has it draw
-    only the bus segment (statusline.go's innerVar)."""
-    if source is None:
-        source = (_checkout_root() / STATUS_LINE_GO).read_text(encoding="utf-8")
-    return [segment_label(source)[0], go_string_const(source, "innerVar", STATUS_LINE_GO)]
+    only the bus segment (the release's innerVar)."""
+    return [segment_label()[0], STATUS_LINE_INNER_VAR]
 
 
 def segment_label(source: str | None = None) -> tuple[str, str]:
     """How the status line starts its teams row and indents a wrapped one under it: the Go
-    drawer's `label` constant (read from `source`, default this checkout's statusline.go) and a
-    space, and as many spaces as that takes columns, by helpers/pingbus/statusline.py's
+    drawer's `label` constant (read from `source`, default the pinned release's STATUS_LINE_LABEL)
+    and a space, and as many spaces as that takes columns, by helpers/pingbus/statusline.py's
     display_width, the reference Go's displayWidth is the port of."""
-    if source is None:
-        source = (_checkout_root() / STATUS_LINE_GO).read_text(encoding="utf-8")
-    found = _GO_LABEL_RE.findall(source)
+    found = [STATUS_LINE_LABEL] if source is None else _GO_LABEL_RE.findall(source)
     if len(found) != 1:
-        raise Failed(f"want exactly one `label = \"...\"` constant in {STATUS_LINE_GO}, found {found!r}")
+        raise Failed(f"want exactly one `label = \"...\"` constant in the source, found {found!r}")
     head = f"{found[0]} "
     return head, " " * _checkout_module("helpers.pingbus.statusline").display_width(head)
 

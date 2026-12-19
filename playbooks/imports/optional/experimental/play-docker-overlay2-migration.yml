@@ -80,6 +80,7 @@
       ansible.builtin.command: uname -r
       register: kernel_version_raw
       changed_when: false
+      check_mode: false
 
     - name: Parse Kernel Version
       ansible.builtin.set_fact:
@@ -100,6 +101,7 @@
       ansible.builtin.command: grep -q "^overlay " /proc/modules
       register: overlay_module_check
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe — next task loads module if missing
 
     - name: Load overlay Module if Not Loaded
@@ -120,6 +122,7 @@
       register: docker_socket_status
       failed_when: false  # FAIL-FAST-OK: probe — docker socket may not be active
       changed_when: false
+      check_mode: false
 
     - name: Try to Start Rootless Docker  # noqa: command-instead-of-module
       ansible.builtin.command: systemctl --user start docker.socket
@@ -141,6 +144,7 @@
       ansible.builtin.command: docker info --format '{{ '{{' }}.Driver{{ '}}' }}'
       register: current_driver
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe — docker may not be running
 
     - name: Handle Docker Not Running (Fresh Install or Reset)
@@ -165,6 +169,7 @@
       ansible.builtin.command: docker images -q
       register: existing_images
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe — listing images for data assessment
       when: current_driver.stdout != "not_running"
 
@@ -176,6 +181,7 @@
       ansible.builtin.command: docker ps -aq
       register: existing_containers
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe — listing containers for data assessment
       when: current_driver.stdout != "not_running"
 
@@ -193,6 +199,7 @@
       ansible.builtin.command: du -sh {{ docker_root }}
       register: docker_data_size
       changed_when: false
+      check_mode: false
       when: docker_root_stat.stat.exists
 
     - name: Set Data Size to Zero if Directory Missing
@@ -276,6 +283,7 @@
         - docker.socket
       register: docker_units_active
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe, a non-zero exit is the not-active answer read below
 
     - name: Stop Rootless Docker Service  # noqa: command-instead-of-module
@@ -304,6 +312,7 @@
         path: "{{ docker_config_dir }}"
         state: directory
         mode: '0700'
+      register: docker_overlay2_migration_dir_l311
 
     - name: Configure overlay2 Storage Driver
       ansible.builtin.copy:
@@ -313,6 +322,7 @@
             "storage-driver": "overlay2"
           }
         mode: '0600'
+      when: not (ansible_check_mode and docker_overlay2_migration_dir_l311 is changed)
 
     - name: Start Rootless Docker Socket  # noqa: command-instead-of-module
       ansible.builtin.command: systemctl --user start docker.socket
@@ -349,6 +359,7 @@
       ansible.builtin.command: docker info --format '{{ '{{' }}.Driver{{ '}}' }}'
       register: new_driver
       changed_when: false
+      check_mode: false
 
     - name: Display Migration Result
       ansible.builtin.debug:

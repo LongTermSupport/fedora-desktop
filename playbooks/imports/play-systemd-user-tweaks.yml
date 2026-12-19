@@ -159,6 +159,7 @@
       tags:
         - systemd
         - oomd
+      register: systemd_user_tweaks_dir_l153
 
     - name: Stop systemd-oomd Killing In The User Session On Memory Pressure
       become: true
@@ -172,6 +173,7 @@
       tags:
         - systemd
         - oomd
+      when: not (ansible_check_mode and systemd_user_tweaks_dir_l153 is changed)
 
     # It set the property on a unit no cgroup belongs to, so it never applied.
     - name: Remove The Old User-Manager Drop-In That Never Applied
@@ -203,6 +205,7 @@
           - --property=ManagedOOMMemoryPressure
       register: oomd_verify
       changed_when: false
+      check_mode: false
       tags:
         - systemd
         - oomd

@@ -26,6 +26,7 @@ open	qa-go
 chat-client-info	qa-go
 ccy-start-claude	qa-go
 git-fetch-age	qa-go
+bash-history-pick	scripts/test-bash-history-search.bash
 histclean	qa-go
 git-prompt-fetch	qa-go
 git-prompt-git	scripts/test-git-prompt-hardened.bash
@@ -38,6 +39,7 @@ pingbus-status-line	qa-go
 setup-rclone	qa-go
 vault-list	qa-go
 reclaim	qa-go
+disk-triage	qa-go
 nord	qa-go
 nvidia-status	qa-go
 consumer-install	scripts/test-run-bash-consumer.bash

@@ -104,6 +104,7 @@
         label: "{{ item.path }}"
       register: podman_store_tempdir_sizes
       changed_when: false
+      check_mode: false
 
     # Each line of the play output names the directory removed and its size.
     - name: Remove Each Temporary Directory as Root, Finishing the Deletion c/storage Began

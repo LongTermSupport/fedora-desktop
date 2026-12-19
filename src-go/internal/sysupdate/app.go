@@ -37,9 +37,14 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 			return term.ExitOK
 		}
 	}
+	if len(args) == 1 && args[0] == "--boot-floor" {
+		// Reads /boot only, as any user: the dnf actions hook runs it as root, a person as
+		// themselves, and it is never handed to sudo.
+		return a.bootFloor()
+	}
 	tidy := len(args) == 1 && args[0] == "--tidy"
 	if len(args) > 0 && !tidy {
-		p.Print(env.Stderr, fmt.Sprintf("%s: takes no arguments but --tidy, got %q. See '%s --help'.\n", tool, strings.Join(args, " "), tool))
+		p.Print(env.Stderr, fmt.Sprintf("%s: takes no arguments but --tidy or --boot-floor, got %q. See '%s --help'.\n", tool, strings.Join(args, " "), tool))
 		return term.ExitUsage
 	}
 	if tidy && !a.IsRoot {

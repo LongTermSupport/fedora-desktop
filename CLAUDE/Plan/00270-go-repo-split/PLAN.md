@@ -147,6 +147,33 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     full `qa-all.bash` green on F44, the boundary rule blocking with only the dormant v1 rows
     left in the ratchet, and
     every command in `scripts/go-binary-suites.tsv` passing its suite unchanged.
+- [ ] 🔄 **Task 1.6**: Defence Before Fix for the other direction of Task 1.1's class: a package
+  that stays imports a package that leaves, which compiles today and breaks the day the group is
+  its own repository (Go refuses to import another module's `internal/`). `project_repo_boundary`
+  now takes every moving group's published API, not teamchat's alone (`ccyAPI`, empty; a
+  non-published import across a group is flagged), proven red on a fixture (a stays package
+  importing a ccy package) before the rule changed. The sweep found 17 edges: `matrixclients`
+  (chat-client-info, chatclientinfo, matrixclientguards, and the v1 `pingbus/statusline`),
+  `hostgit` (checkout-gate, release-plan, promptfetch, promptgit, vmtest, watchlist; Task 4.1
+  names it; cut: `hostgit` is regrouped to stays, as Task 4.1 says, and its one ccy importer,
+  `ccc`, is the ratchet row that goes with the ccy trees),
+  `desktopenv` (open), `ccyenv` (setuprclone, vaultlist; cut: they use the new stays package
+  `internal/incontainer`, and the frozen `internal/ccyenv` tree is deleted), and tests that read ccy internals
+  (`checkoutguards`: lightning, playlock; `helpcheck`: containerimages, lightning). They are the
+  ratchet rows of `repoBoundaryEdges`, each naming its task; Task 1.2 cuts them one commit per
+  edge (move the package to the group it belongs to, or publish it in `ccyAPI` with its reason),
+  and the rows only shrink.
+  - Held, redoable: the kit bump to v0.6.2 must come before the `matrixclients` cut: requiring
+    the ccy module (whose `go.mod` names kit v0.6.2) forces this module's kit from v0.5.0 to
+    v0.6.2 by minimum version selection. It is staged
+    and uncommitted, because `go.mod`, `go.sum` and `vendor/modules.txt` are image inputs and
+    the pre-commit gate wants a container version bump the owner has not decided (Q142). To redo
+    it on a fresh branch from the line's tip: `cd src-go && go get github.com/LongTermSupport/lts-agentic-go-kit@v0.6.2`, then `go mod tidy`, then `go mod vendor`; v0.6.2's `gitx` makes `internal/ccc`'s `TestANewFolderIsARepositoryWithItsOwnIdentity`
+    expect one more git call, `{"ls-files", "--others", "--exclude-standard", "-z"}` after the
+    `ls-files --stage -z` entry of its expected list in `folder_test.go`.
+  - Acceptance: the rule's fixture red then green, the sweep's 17 edges as rows (15 once the
+    `ccyenv` pair is cut; the ratchet also holds the two v1 `lightning` rows), independent
+    review, and no stays package importing an unpublished ccy package outside the ratchet.
 
 ### Phase 2: extract kit (the leaf)
 
@@ -203,9 +230,12 @@ Task detail, status notes and the repository-boundary decision are in
     `3ef0a1afa`; it dropped `internal/hostgit`, which the ccy repository's `internal/ccygit`
     replaces). The 69 Go units that are in that release and exist here (cmd, internal and the `qa/` gates) are
     frozen in `src-go/extracted-trees.tsv`, `git diff 3ef0a1afa..` over them empty. Still open:
-    `internal/hostgit` (here only; it stays while anything here imports it: five importers in the
-    ccy group (`ccc`, `ccproject`, `ccylaunch`, `sessions`, `teams/host`) go with the trees,
-    and the desktop tools still use it), and the file trees
+    `internal/hostgit` (here only; it stays while anything here imports it: the desktop tools use it
+    (it is stays', Task 1.6), and of the five ccy-group importers this passage named only `ccc`
+    is left (a ratchet row): it goes to ccy's repository and uses ccy's `internal/ccygit` there,
+    which has the surface it needs: `ccygit.New(r execx.Runner) *gitx.Git` at v0.1.66, the same
+    signature as `hostgit.New`, and `ccc` calls only `Dirty`, `CommitAll`, `InitRepo` and
+    `SetLocalConfig` on the result), and the file trees
     (`files/var/local/claude-yolo/`, `files/var/local/claude-code/`, `files/opt/claude-yolo/`,
     `docs/ccy*.md`), which hooks, tests and plays here still read, so they are frozen when those
     read the pinned release instead.
@@ -326,10 +356,12 @@ Task detail, status notes and the repository-boundary decision are in
   switches to fetch its command from the signed release.
   - [x] ✅ Units A, B and C (`files/opt/claude-yolo/optional/teamchat`, `internal/ccyguards`,
     `cc-claude` with `ccclaude`, `cc-token` with `cctoken`): nothing deploys or imports them.
-  - [ ] ⬜ Before `internal/lightning` goes: `src-go/internal/lightning/team-defaults.json` moves
-    to a home of its own, because both Lightning plays, `helpers/agent_bus/element.py`, their
-    tests, installplay's teamchat test, Plan 00254's acceptance script and two `qa-routing.tsv`
-    rows name it (issue #677).
+  - [x] ✅ Before `internal/lightning` goes: the Lightning team defaults moved out of it to
+    `vars/lightning-team-defaults.json`, with every reader, and the teamchat play reads Lightning's
+    app id from the Matrix client list's neutral copy `vars/matrix-clients.json`, neither v1's
+    `helpers/pingbus` copy nor the frozen `internal/matrixclients` one; `matrixclientguards`
+    (`matrix-client-copy-differs`) holds all three the same bytes until Task 4.6 leaves one (issue #677). `qa/extractedtrees`' `TestNoRunTimeReaderReadsDataUnderAFrozenTree` holds
+    that no play, helper, script or command reads a data file under a frozen tree.
   - [ ] 🔄 Unit T (`internal/teams` and what imports it), which fix635's systemd unit rule waits
     on. 17 suites test it with no port in lts-agentic-ccy; ccy's owning seat marks each one
     covered by a ccy test (drop it) or port it (ported in lts-agentic-ccy after v0.1.31). A suite
@@ -365,13 +397,15 @@ Task detail, status notes and the repository-boundary decision are in
     - Plans 00194, 00161 (slice M2) and 00203: their host legs that read ccy-teams' session
       label and membership directories are retired with v1 (Plan 00282 Task 4.6 names the
       coverage); the pinned release exposes neither value.
-  - [ ] ⏳ Unit H2, `files/var/local/claude-code/cc-teams-settings.json`: the play installs the
-    release's copy, so this one is frozen, though `src-go/internal/matrixclientguards`' deny-rule
-    guard and `CLAUDE/QA.md` still read it. It goes in the commit that moves the ccy pin to
-    v0.1.35, which drops `podman build` from every host seat's deny list (owner, Q122: "all host
-    seats"). The same commit repoints the guard and QA.md at the release's file. A host seat can
-    then build the Lightning test image (lightning-lts#48). Considered and dropped: a per-seat
-    override directory read by cc-run, made unnecessary by that answer.
+  - [x] ✅ Unit H2, `files/var/local/claude-code/cc-teams-settings.json`: the play installs the
+    release's copy, and this tree holds none (checked on F44: `files/var/local/claude-code/` holds
+    only `cc` and `cc-teams.bash`). `src-go/internal/matrixclientguards`' deny-rule guard reads the
+    file from the pinned release's unpacked tree (`CCY_RELEASE_TREE`) and `CLAUDE/QA.md` says so;
+    `play-claude-yolo.yml` installs it from the release tree. The pin is past v0.1.35, the release
+    meant to drop `podman build` from every host seat's deny list (owner, Q122: "all host
+    seats"; the release's own file is not read here) for the Lightning test image
+    (lightning-lts#48). Considered and dropped: a
+    per-seat override directory read by cc-run, made unnecessary by that answer.
   - [ ] ⏳ After T: units D, E, F, G and V1; L and H once ccy ships `ccc` and `container-images`
     (P1, P2); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
     ccy module.
@@ -381,6 +415,34 @@ Task detail, status notes and the repository-boundary decision are in
     deleted. `qa/lxcattach` is deleted: the gate runs ccy's pinned release command
     `qa-lxc-attach-streams` with `--trees` (v0.1.44); `qa/nokill` goes the same way in its own
     unit. `bashlimits` is exported from go-qa-ci.
+- [ ] ⬜ **Task 4.5**: Remove the five wrong rows. `qa/internal/{emit,rootargs,cmdmain,proc}`
+  and `qa/discovery` are listed as moved to ccy, but no release anywhere holds this repository's
+  code in a form it can import. The evidence is in
+  [FROZEN-TREES-AUDIT.md](FROZEN-TREES-AUDIT.md), which the commit cites: ccy keeps copies
+  under `internal/`, `proc` and `discovery` have forked both ways (the issue 610 tree reaping
+  exists only here), and neither the kit nor go-qa-ci holds them. One commit removes the five
+  rows from `src-go/extracted-trees.tsv` and updates `src-go/CLAUDE.md`'s frozen-tree list.
+  Unit Q then starts with the kit release. Size: one data file, one doc, and the gate's own
+  tests if they name a row.
+- [ ] ⬜ **Task 4.6**: Move `matrixclients`' live readers onto ccy. ccy v0.1.62's public
+  `matrixclients` package holds this repository's code plus `AppIDs`
+  ([FROZEN-TREES-AUDIT.md](FROZEN-TREES-AUDIT.md)), so the row is right. `src-go/go.mod`
+  requires the ccy module at the pinned version, `internal/chatclientinfo` and
+  `cmd/chat-client-info` import ccy's package, `internal/matrixclientguards`' test does the same
+  (it reads the frozen `clients.json` at run time through `matrixclients.Load()`, whose
+  `//go:embed clients.json` the #677 path detector cannot see: a read, recorded here),
+  and the copy under `src-go/internal/matrixclients` and its row are deleted in that commit. The
+  frozen importers (`lightning`, `pingbus/statusline`) go with their own trees, so the deletion
+  waits on them or takes them along (the 4.4 open item). Size: one go.mod require, three
+  importers, one tree deleted. It is the same step as Unit M's "once `src-go/go.mod` requires the
+  ccy module".
+  - End state, one copy of the client list: today there are three, held to the same bytes by
+    `matrix-client-copy-differs` (`vars/matrix-clients.json`, which the v2 Element play reads;
+    v1's `helpers/pingbus/matrix_clients.json`; the frozen `src-go/internal/matrixclients/clients.json`;
+    issue #677). The task is done only when one remains, either `vars/matrix-clients.json` or the
+    list in ccy's released `matrixclients` package, and the other two are deleted with their
+    readers moved onto it (the pingbus copy goes with v1, Plan 00282, if not before). The rule
+    and its test go with the last extra copy.
 
 ### Phase 5: ccy in an LXC seat (#441), double containment
 

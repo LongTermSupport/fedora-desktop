@@ -70,6 +70,7 @@
         group: "{{ user_login }}"
         mode: "0755"
       tags: always
+      register: cli_tools_dir_l66
 
     # ── open ─────────────────────────────────────────────────────────────────────
     # Why a wrapper: xdg-open / gio open only open a registered default and fail with
@@ -138,6 +139,7 @@
         group: "{{ user_login }}"
         mode: "0755"
       tags: randfile
+      when: not (ansible_check_mode and cli_tools_dir_l66 is changed)
 
     # ── convert ──────────────────────────────────────────────────────────────────
     # convert (src-go/cmd/convert, Plan 00210) owns a table of conversions and calls a proven
@@ -200,6 +202,16 @@
         go_command_mode: "0755"
       tags: disk-reclaim
 
+    # The disk habits (issue #664): what holds disk, each item with the command that reclaims it
+    # and a proof the command removes only what is safe. Reads only unless told to reclaim.
+    - name: Build and Install the disk-triage Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: disk-triage
+        go_command_dest: "{{ user_bin_dir }}/disk-triage"
+        go_command_mode: "0755"
+      tags: disk-reclaim
+
     # ── mpv ──────────────────────────────────────────────────────────────────────
     # A terminal media player (`mpv clip.ogg`; Opus, Vorbis, FLAC and the rest through
     # ffmpeg). It is in Fedora's own repositories, built on ffmpeg-free, so this play needs
@@ -226,6 +238,7 @@
         mode: "0755"
       when: provisioning_profile != 'server'
       tags: mpv
+      register: cli_tools_dir_l233
 
     - name: Deploy mpv.conf tuned for 4K remux playback (desktop only)
       become: false
@@ -233,7 +246,9 @@
         src: "{{ root_dir }}/files/home/.config/mpv/mpv.conf"
         dest: "/home/{{ user_login }}/.config/mpv/mpv.conf"
         mode: "0644"
-      when: provisioning_profile != 'server'
+      when:
+        - provisioning_profile != 'server'
+        - not (ansible_check_mode and cli_tools_dir_l233 is changed)
       tags: mpv
 
     # mpv as the default video player, so `open`, Nautilus and xdg-open all play video with
@@ -265,6 +280,7 @@
       register: ncompress_check
       failed_when: false  # FAIL-FAST-OK: probe — we want the non-zero exit path here
       changed_when: false
+      check_mode: false
       tags: compression-helpers
 
     - name: Fail if ncompress is installed (would shadow our wrappers via /usr/bin)
@@ -292,6 +308,7 @@
         group: root
         mode: "0755"
       tags: compression-helpers
+      register: cli_tools_dir_l299
 
     - name: Download the ouch static musl tarball (checksum-verified)
       ansible.builtin.get_url:
@@ -302,6 +319,7 @@
         group: root
         mode: "0644"
       tags: compression-helpers
+      when: not (ansible_check_mode and cli_tools_dir_l299 is changed)
 
     - name: Extract the ouch static musl binary
       ansible.builtin.unarchive:
@@ -313,6 +331,7 @@
         group: root
         mode: "0755"
       tags: compression-helpers
+      when: not (ansible_check_mode and cli_tools_dir_l299 is changed)
 
     - name: Symlink ouch into /usr/local/bin
       ansible.builtin.file:
@@ -326,6 +345,7 @@
       ansible.builtin.command: "{{ ouchBin }} --version"
       register: ouch_version
       changed_when: false
+      check_mode: false
       tags: compression-helpers
 
     - name: Assert ouch version matches pin
@@ -371,6 +391,7 @@
         argv: [magick, -size, 1x1, "xc:white", "webp:/dev/null"]
       register: imgpaste_webp_probe
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe; the assert below fails with the reason
       tags: imgpaste
 
@@ -392,6 +413,7 @@
         group: "{{ user_login }}"
         mode: "0755"
       tags: imgpaste
+      when: not (ansible_check_mode and cli_tools_dir_l66 is changed)
 
     - name: Display installation summary
       ansible.builtin.debug:

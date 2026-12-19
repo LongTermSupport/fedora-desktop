@@ -272,6 +272,7 @@
       ansible.builtin.command:
         argv: [firewall-cmd, --state]
       changed_when: false
+      check_mode: false
       register: tc_firewalld
       failed_when: false # FAIL-FAST-OK: the registered result is checked by the next task, which fails with the reason
       tags: [always]
@@ -654,6 +655,7 @@
       ansible.builtin.command:
         argv: ["{{ tc_admin_link }}", units, list]
       changed_when: false
+      check_mode: false
       register: tc_unit_list
       tags: [units]
 
@@ -662,6 +664,7 @@
         argv: "{{ [tc_admin_link, 'units', 'print'] + ([] if tc_lxc_starts_containers else ['--no-container-start']) + [item.split('\t')[0]] }}"
       loop: "{{ tc_unit_list.stdout_lines }}"
       changed_when: false
+      check_mode: false
       register: tc_unit_text
       tags: [units]
 

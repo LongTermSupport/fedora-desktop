@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -77,6 +78,26 @@ func (s *Systemd) UserUnitEnvironment(ctx context.Context, unit string) (string,
 		return "", named("systemctl --user show "+unit, err)
 	}
 	return strings.TrimSpace(string(res.Stdout)), nil
+}
+
+// loginName is what systemctl -M takes as a user: an empty one would address the caller's own
+// manager, and "@", ":" or "/" would address a machine, not a login.
+var loginName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
+
+// StartUserUnit starts a unit in another user's manager ("systemctl --user -M <user>@ start"),
+// which root may do for any user. A user that is not a login name, or a unit that is empty or
+// begins with "-" (systemctl would read it as an option), is refused and nothing runs. A failure
+// is returned naming the command.
+func (s *Systemd) StartUserUnit(ctx context.Context, user, unit string) error {
+	if !loginName.MatchString(user) {
+		return fmt.Errorf("systemctl --user start %s: %q is not a login name", unit, user)
+	}
+	if unit == "" || strings.HasPrefix(unit, "-") {
+		return fmt.Errorf("systemctl --user -M %s@ start: %q is not a unit name", user, unit)
+	}
+	machine := user + "@"
+	_, err := s.Runner.Run(ctx, execx.Cmd{Name: systemctlBin, Args: []string{"--user", "-M", machine, "start", unit}})
+	return named("systemctl --user -M "+machine+" start "+unit, err)
 }
 
 // SetUserScopeMemory sets a user scope's MemoryHigh and MemoryMax, in bytes, until the user

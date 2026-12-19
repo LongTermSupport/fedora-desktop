@@ -107,6 +107,7 @@
           register: _warp_rpm
           failed_when: false  # FAIL-FAST-OK: probe-then-act - rc tells us if the package is present
           changed_when: false
+          check_mode: false
 
         # The package's %preun scriptlet runs `systemctl --user stop
         # warp-taskbar.service`, but rpm executes scriptlets as root with no

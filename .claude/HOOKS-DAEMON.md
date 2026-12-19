@@ -1,6 +1,6 @@
 # Hooks Daemon - Active Configuration
 
-> Generated on 2026-12-18 (v3.80.4) by `generate-docs`. Regenerate: `.claude/hooks-daemon/bin/hooks-daemon generate-docs`
+> Generated on 2026-12-19 (v3.80.6) by `generate-docs`. Regenerate: `.claude/hooks-daemon/bin/hooks-daemon generate-docs`
 
 ## Plan Mode
 
@@ -14,7 +14,7 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 
 ## Active Handlers
 
-### PreToolUse (88 handlers)
+### PreToolUse (89 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
@@ -56,6 +56,7 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 20 | git_stash | BLOCKING | Block or warn about git stash based on mode configuration |
 | 20 | merge_to_main_approval | BLOCKING | Deny a merge into the main checkout's default branch while the key is on |
 | 21 | host_seat_lane_guard | BLOCKING | Refuse a host-duty seat's test, build, lint or QA command |
+| 21 | seat_terminal_wait_guard | BLOCKING | Deny EnterPlanMode while a teamchat seat is connected |
 | 30 | plan_number_helper | BLOCKING | Detect bash commands attempting to discover plan numbers and provide correct answer |
 | 30 | plan_status_snapshot | ADVISORY | Record a PLAN.md's pre-write status for `goal_injection` to consume |
 | 30 | qa_suppression | BLOCKING | Block QA suppression comments across all supported languages |
@@ -204,11 +205,12 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 56 | idle_housekeeping_advisory | ADVISORY | After N consecutive no-op recovery ticks, advise a report-first |
 | 58 | daemon_upgrade_detector | ADVISORY | Advise when the INSTALLED daemon version has changed underneath this process |
 
-### PermissionRequest (1 handler)
+### PermissionRequest (2 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
 | 10 | auto_approve_reads | TERMINAL | Auto-approve read-only tool permission requests |
+| 20 | seat_permission_prompt_guard | TERMINAL | Deny a permission request while a teamchat seat is connected |
 
 ### Notification (1 handler)
 

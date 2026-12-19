@@ -482,6 +482,7 @@ func All() []*analysis.Analyzer {
 // kitModule's now (Task 2.6), outside this module, so the rule never judges an import of one.
 var repoGroups = []repoUnit{
 	{unit: "cmd/agent-bus-lightning", group: groupCcy},
+	{unit: "cmd/bash-history-pick", group: groupStays},
 	{unit: "cmd/ccc", group: groupCcy},
 	{unit: "cmd/ccy-start-claude", group: groupCcy},
 	{unit: "cmd/chat-client-info", group: groupStays},
@@ -502,6 +503,7 @@ var repoGroups = []repoUnit{
 	{unit: "cmd/nvidia-status", group: groupStays},
 	{unit: "cmd/open", group: groupStays},
 	{unit: "cmd/pingbus-status-line", group: groupStaysV1},
+	{unit: "cmd/disk-triage", group: groupStays},
 	{unit: "cmd/rclone-cache-status", group: groupStays},
 	{unit: "cmd/rclone-tail", group: groupStays},
 	{unit: "cmd/reclaim", group: groupStays},
@@ -523,10 +525,11 @@ var repoGroups = []repoUnit{
 	{unit: "cmd/wsi-lower-media-volume", group: groupStays},
 	{unit: "cmd/wsi-postprocess", group: groupStays},
 	{unit: "internal/allowedhosts", group: groupCcy},
+	{unit: "internal/bootfloor", group: groupStays},
 	{unit: "internal/boottime", group: groupCcy},
 	{unit: "internal/bus", group: groupStaysV1},
 	{unit: "internal/ccc", group: groupCcy},
-	{unit: "internal/ccyenv", group: groupCcy},
+	{unit: "internal/incontainer", group: groupStays},
 	{unit: "internal/ccylimits", group: groupCcy},
 	{unit: "internal/ccystart", group: groupCcy},
 	{unit: "internal/chatclientinfo", group: groupStays},
@@ -546,8 +549,9 @@ var repoGroups = []repoUnit{
 	{unit: "internal/ghaccount", group: groupStays},
 	{unit: "internal/helpcheck", group: groupStays},
 	{unit: "internal/histclean", group: groupStays},
+	{unit: "internal/historypick", group: groupStays},
 	{unit: "internal/hostcheckout", group: groupCcy},
-	{unit: "internal/hostgit", group: groupCcy},
+	{unit: "internal/hostgit", group: groupStays},
 	{unit: "internal/importrewrite", group: groupStays},
 	{unit: "internal/keyrelay", group: groupCcy},
 	{unit: "internal/lightning", group: groupCcy},
@@ -563,6 +567,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/promptfetch", group: groupStays},
 	{unit: "internal/promptgit", group: groupStays},
 	{unit: "internal/rclonecache", group: groupStays},
+	{unit: "internal/disktriage", group: groupStays},
 	{unit: "internal/rclonerc", group: groupStays},
 	{unit: "internal/rclonetail", group: groupStays},
 	{unit: "internal/reclaim", group: groupStays},
@@ -594,9 +599,24 @@ var repoGroups = []repoUnit{
 // fixtures that name a teamchat tree.
 var teamchatAPI = []string{}
 
+// ccyAPI is ccy's published API, the ccy packages another group may import once ccy is its own
+// repository. It starts empty: no ccy package is published, so every import of one from a
+// package that stays is a ratchet row until its edge is cut or the package is regrouped.
+var ccyAPI = []string{}
+
+// publishedAPI is every moving group's published packages, which project_repo_boundary lets
+// another group import.
+func publishedAPI() []string { return slices.Concat(teamchatAPI, ccyAPI) }
+
 // The tasks of Plan 00270 that cut the known edges below.
 const (
 	taskV1 = "Plan 00270 Task 1.5: ccy-teams' and lightning's v1 reads are cut"
+	// The edges of a package that stays into a package that leaves (Task 1.6), each cut by Task
+	// 1.2: the package moves to the group it belongs to, or is published in ccyAPI with its reason.
+	taskMatrixClients = "Plan 00270 Task 1.6: matrixclients is regrouped to stays or published (Task 4.6)"
+	taskHostgit       = "Plan 00270 Task 1.6: hostgit is stays' (its ccy importer, ccc, moves to ccy's repository and uses ccy's ccygit there, Task 4.1)"
+	taskDesktopenv    = "Plan 00270 Task 1.6: desktopenv is regrouped to stays or published"
+	taskCcyTreeTests  = "Plan 00270 Task 1.6: the tests that read ccy's trees move to ccy's repository (Task 4.3)"
 )
 
 // repoBoundaryEdges is project_repo_boundary's ratchet: the imports against the repository order
@@ -605,6 +625,16 @@ const (
 var repoBoundaryEdges = []repoEdge{
 	{from: "internal/lightning", to: "internal/bus/pycompat", task: taskV1},
 	{from: "internal/lightning", to: "internal/bus/seat", task: taskV1},
+	{from: "cmd/chat-client-info", to: "internal/matrixclients", task: taskMatrixClients},
+	{from: "internal/chatclientinfo", to: "internal/matrixclients", task: taskMatrixClients},
+	{from: "internal/matrixclientguards", to: "internal/matrixclients", task: taskMatrixClients},
+	{from: "internal/pingbus/statusline", to: "internal/matrixclients", task: taskMatrixClients},
+	{from: "internal/ccc", to: "internal/hostgit", task: taskHostgit},
+	{from: "internal/open", to: "internal/desktopenv", task: taskDesktopenv},
+	{from: "internal/checkoutguards", to: "internal/lightning", task: taskCcyTreeTests},
+	{from: "internal/checkoutguards", to: "internal/playlock", task: taskCcyTreeTests},
+	{from: "internal/helpcheck", to: "internal/containerimages", task: taskCcyTreeTests},
+	{from: "internal/helpcheck", to: "internal/lightning", task: taskCcyTreeTests},
 }
 
 // methodRead is io.Reader's one method, which several rules look for by name.

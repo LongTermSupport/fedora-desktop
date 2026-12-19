@@ -305,6 +305,43 @@ func TestCheckRuntimeIsRedOnALinkerThatDoesNotLinkTheRow(t *testing.T) {
 	}
 }
 
+// A runtime column of ReleaseRuntime says a program of the pinned ccy release links the command:
+// its source is not in this tree, so the gate reads none, and holds only that the release is
+// pinned here. With no pin file it is red, naming the pin; with one it is green.
+func TestCheckRuntimeTakesTheCcyReleaseAsTheLinkerOnlyWhileItIsPinned(t *testing.T) {
+	rows, err := Parse(header + "image:/usr/local/bin/teamchat\tBOTH\tteamchat\t-\t" + ReleaseRuntime + "\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsys := fstest.MapFS{}
+	findings, err := CheckRuntime(fsys, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(findings) != 1 || !strings.Contains(findings[0],
+		"image:/usr/local/bin/teamchat: the runtime column names the pinned ccy release, but "+CcyReleasePin+" does not exist") {
+		t.Fatalf("red: findings %q", findings)
+	}
+	fsys[CcyReleasePin] = &fstest.MapFile{Data: []byte("ccy_version: v0.0.1\n")}
+	if findings, err = CheckRuntime(fsys, rows); err != nil || len(findings) != 0 {
+		t.Fatalf("green: %q, %v", findings, err)
+	}
+}
+
+// A row's linker is the file a change to which can change its verdict: the runtime file itself,
+// or the pin for a ReleaseRuntime row; none for a row with no runtime column.
+func TestALinkerIsTheFileTheVerdictReads(t *testing.T) {
+	for _, c := range []struct{ runtime, want string }{
+		{"src/start.go", "src/start.go"},
+		{ReleaseRuntime, CcyReleasePin},
+		{"", ""},
+	} {
+		if got := (Row{Runtime: c.runtime}).Linker(); got != c.want {
+			t.Errorf("Linker of runtime %q = %q, want %q", c.runtime, got, c.want)
+		}
+	}
+}
+
 // Gate joins the three readings: the npm table's commands are installs matched to rows, and a
 // table with an npm package undeclared is red before the rows are even judged.
 func TestGateJoinsTheNpmDeclarationAndTheRuntimeCheck(t *testing.T) {

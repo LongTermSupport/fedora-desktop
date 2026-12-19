@@ -168,6 +168,7 @@
         argv: [getent, shadow, "{{ ftp_camera_user }}"]
       register: ftp_camera_shadow
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe under no_log (stdout is the shadow entry); the fail below gives the reason
       no_log: true
 
@@ -193,6 +194,7 @@
         ftp_camera_stored_hash: "{{ ftp_camera_shadow.stdout.split(':')[1] }}"
       register: ftp_camera_password_hashed
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe under no_log; the fail below gives the reason
       no_log: true
 
@@ -412,6 +414,7 @@
         owner: root
         group: root
         mode: "0755"
+      register: ftp_camera_dir_l411
 
     - name: Deploy ftp-camera config (records repo path, rclone destination, hotspot profile)
       # REPO_PATH lets `ftp-camera --pass` find vault.bash and decrypt
@@ -435,6 +438,7 @@
         owner: root
         group: root
         mode: "0644"
+      when: not (ansible_check_mode and ftp_camera_dir_l411 is changed)
 
     # Hotspot profile: CREATE it if absent, then tune it for throughput.
     #
@@ -540,6 +544,7 @@
               - "{{ ftp_camera_hotspot_connection }}"
           register: ftp_camera_hotspot_radio
           changed_when: false
+          check_mode: false
           when: ftp_camera_hotspot_exists or ftp_camera_wifi_devs | length > 0
 
         - name: Note whether the hotspot profile needs the throughput tuning

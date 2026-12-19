@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -41,14 +42,22 @@ func (e Excludes) Matches(path string) bool {
 // rules reads a file when any one of them does, so a file one rule excludes is still read when a
 // sibling rule does not exclude it.
 //
-// A rule with any paths.include reads every file. A caller drops work for a file judged unread
-// (qa-changed drops the gate), so a wrong "unread" is the dangerous error, and include matching
-// is unproven against semgrep: a bare (`docs`) or trailing-slash (`docs/`) directory pattern is
-// one globRegexp does not match against `docs/a.md`, where semgrep does. Until a real-semgrep test
-// proves include matching, such a rule is judged to read everything, which only keeps a gate.
+// A rule with a paths.include reads every file unless each include glob names files by an
+// extension in its last segment (`.github/workflows/*.yml`, `scripts/ci-*.bash`). A caller drops
+// work for a file judged unread (qa-changed drops the gate), so a wrong "unread" is the dangerous
+// error, and include matching is unproven against semgrep: a bare (`docs`) or trailing-slash
+// (`docs/`) directory pattern is one globRegexp does not match against `docs/a.md`, where semgrep
+// does. Such a rule is judged to read everything, which only keeps a gate; a file-glob include
+// cannot be a directory pattern and is matched as written.
 type Scope struct {
-	rules    []Excludes
-	readsAll bool
+	rules []ruleScope
+}
+
+// ruleScope is one rule's paths: the files it names (none listed: every file) less its excludes.
+type ruleScope struct {
+	include  Excludes
+	restrict bool
+	exclude  Excludes
 }
 
 // ParseScope reads the paths of every rule of the rule file named name. A file that does not
@@ -75,23 +84,54 @@ func ParseScope(name string, data []byte) (Scope, error) {
 		if err != nil {
 			return Scope{}, fmt.Errorf("in %s: %w", name, err)
 		}
-		s.rules = append(s.rules, exclude)
-		s.readsAll = s.readsAll || len(r.Paths.Include) > 0
+		rs := ruleScope{exclude: exclude}
+		if fileGlobs(r.Paths.Include) {
+			if rs.include, err = CompileExcludes(r.Paths.Include); err != nil {
+				return Scope{}, fmt.Errorf("in %s: %w", name, err)
+			}
+			rs.restrict = true
+		} else if len(r.Paths.Include) > 0 {
+			rs.exclude = nil
+		}
+		s.rules = append(s.rules, rs)
 	}
 	return s, nil
 }
 
 // Reads is whether some rule of the file reads the repository-relative path.
 func (s Scope) Reads(path string) bool {
-	if s.readsAll {
-		return true
-	}
-	for _, exclude := range s.rules {
-		if !exclude.Matches(path) {
+	for _, r := range s.rules {
+		if r.restrict && !r.include.Matches(path) {
+			continue
+		}
+		if !r.exclude.Matches(path) {
 			return true
 		}
 	}
 	return false
+}
+
+// fileExtensions are the extensions of the file kinds a semgrep rule here names. A wildcard plus
+// any other dot can name a directory (`build/*.app`, `*.egg-info`), so it is not a file pattern.
+var fileExtensions = []string{"yml", "yaml", "bash", "sh", "md", "go", "json", "toml", "py", "j2", "tsv"}
+
+// fileGlobs is whether globs is a non-empty list each of which ends in a file pattern: a last
+// path segment with a wildcard followed by a literal extension (`*.yml`, `ci-*.bash`) and no
+// further wildcard. A dot alone proves nothing (`.github`, `vendor/github.com`, `docs/v1.2` are
+// directories) and a literal file path says nothing of what else matches, so those are not file
+// patterns and their rule reads everything.
+func fileGlobs(globs []string) bool {
+	for _, g := range globs {
+		last := g[strings.LastIndex(g, "/")+1:]
+		star := strings.LastIndex(last, "*")
+		if star < 0 || strings.Contains(last, "**") || !strings.Contains(last[star:], ".") || strings.ContainsAny(last[star+1:], "*?[") {
+			return false
+		}
+		if !slices.Contains(fileExtensions, last[strings.LastIndex(last, ".")+1:]) {
+			return false
+		}
+	}
+	return len(globs) > 0
 }
 
 // RuleExcludes is the paths.exclude list of one rule, read from the rule's YAML mapping. A rule

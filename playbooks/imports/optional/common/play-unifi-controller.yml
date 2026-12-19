@@ -136,6 +136,7 @@
           - -quit
       register: unifi_orphaned_data
       changed_when: false
+      check_mode: false
 
     - name: Reclaim Orphaned UniFi Data
       when: unifi_orphaned_data.stdout | length > 0
@@ -149,6 +150,7 @@
           ansible.builtin.command: podman container inspect --format '{{ '{{' }}.State.Running{{ '}}' }}' unifi-mongodb
           register: unifi_mongo_running_before_reclaim
           changed_when: false
+          check_mode: false
           failed_when: false  # FAIL-FAST-OK: a missing container is the "not running" answer; checked by the assert below
 
         - name: Assert UniFi MongoDB Is Stopped Before the Reclaim
@@ -293,6 +295,7 @@
         - 6789/tcp    # Speed test (optional)
       register: unifi_firewall_ports
       changed_when: false
+      check_mode: false
       failed_when: unifi_firewall_ports.rc not in [0, 1]
 
     - name: Open the UniFi Ports the Firewall Does Not Allow Yet
@@ -325,6 +328,7 @@
       loop: "{{ unifi_controller_connections | default([]) }}"
       register: unifi_conn_state
       changed_when: false
+      check_mode: false
       when: unifi_controller_address is defined
 
     - name: Give each controller connection the fixed controller address
@@ -545,6 +549,7 @@
           admin login was not changed. Check that {{ root_dir }}/ansible.cfg names a vault
           password file that exists, then run this play again.
       when:
+        - not ansible_check_mode
         - unifi_admin_password_encrypted is not skipped
         - unifi_admin_password_encrypted.rc | default(1) != 0
 
@@ -556,7 +561,9 @@
         block: "{{ unifi_admin_password_encrypted.stdout }}"
         create: false
       become: false
-      when: unifi_admin_password is not defined
+      when:
+        - not ansible_check_mode
+        - unifi_admin_password is not defined
 
     - name: Resolve the UniFi Admin Password for This Run
       ansible.builtin.set_fact:
@@ -571,6 +578,7 @@
           ansible.builtin.command: podman container inspect --format '{{ '{{' }}.State.Running{{ '}}' }}' unifi-mongodb
           register: unifi_mongo_running
           changed_when: false
+          check_mode: false
           failed_when: false  # FAIL-FAST-OK: a missing container is the "not running" answer; any other failure fails the next task
 
         # Only "no such container" means not running; any other podman failure
@@ -616,6 +624,7 @@
                    "print(JSON.stringify(db.admin.find({}, {name: 1, x_shadow: 1}).toArray().map(a => ({id: a._id.toString(), name: a.name, x_shadow: a.x_shadow || ''}))))"]
           register: unifi_admins_read
           changed_when: false
+          check_mode: false
           failed_when: false  # FAIL-FAST-OK: probe under no_log; the fail below gives the reason
           no_log: true
 
@@ -664,6 +673,7 @@
             stdin: "{{ unifi_admin_password_effective }}"
           register: unifi_admin_password_hash
           changed_when: false
+          check_mode: false
           failed_when: false  # FAIL-FAST-OK: probe under no_log; the fail below gives the reason
           no_log: true
 

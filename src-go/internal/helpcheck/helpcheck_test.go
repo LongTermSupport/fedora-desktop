@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/containerimages"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/disktriage"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/nord"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/reclaim"
@@ -34,6 +35,7 @@ type command struct {
 // commands names every directory under cmd/: a new command fails the test until it is here.
 var commands = map[string]command{
 	"agent-bus-lightning":    {verbs: lightning.HelpVerbs()},
+	"bash-history-pick":      {},
 	"ccc":                    {notOurs: "turned off (issue #452): every run refuses until it comes back"},
 	"ccy-start-claude":       {notOurs: "the ccy container's entrypoint: its arguments are claude's own"},
 	"chat-client-info":       {},
@@ -41,6 +43,7 @@ var commands = map[string]command{
 	"consumer-install":       {},
 	"container-images":       {verbs: containerimages.HelpVerbs()},
 	"convert":                {},
+	"disk-triage":            {verbs: disktriage.HelpVerbs()},
 	"fd-disk-alert":          {},
 	"ftp-camera":             {},
 	"gh-account-setup":       {},

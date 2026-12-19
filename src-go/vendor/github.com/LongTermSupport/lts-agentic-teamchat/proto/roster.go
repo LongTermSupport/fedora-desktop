@@ -58,7 +58,25 @@ type Roster struct {
 	Rooms         SideRooms
 	Forge         Forge
 	Limits        Limits
+	Failover      Failover
 }
+
+// Failover is the roster's optional `failover` key (Plan 00002): the declared primary coordinator,
+// the standbys in the order they stand in, and the returning marker. The zero value is a team that
+// declares no standby, and is written as no key at all, so a decoder that does not know the key reads
+// an ordinary team whose coordinator changed.
+type Failover struct {
+	Primary   string
+	Standbys  []string
+	Returning bool
+}
+
+func (fo Failover) set() bool {
+	return fo.Primary != "" || len(fo.Standbys) > 0 || fo.Returning
+}
+
+// MaxStandbys bounds the standbys a roster names.
+const MaxStandbys = 4
 
 // RosterMember is one agent's entry: its role, whether it reads human text (default true) and
 // whether it is parked (default false). ReceiptSender is, for a seat on a host that restarts
@@ -134,10 +152,53 @@ func DecodeRoster(v Value, server, team, mainRoom string) (Roster, error) {
 			return Roster{}, err
 		}
 	}
+	if f.has("failover") {
+		r.Failover = decodeFailover(f)
+	}
 	if f.rule != "" {
 		return Roster{}, &RosterError{Rule: f.rule}
 	}
 	return r, r.Validate(server, team, mainRoom)
+}
+
+// decodeFailover is the `failover` key: an object naming a primary and its standbys, with an
+// optional returning marker. A key that is present and names neither is refused, not read as none.
+func decodeFailover(f *fields) Failover {
+	obj, ok := f.object("failover", true, "failover")
+	if !ok {
+		return Failover{}
+	}
+	ff := readFields(obj, "failover")
+	fo := Failover{
+		Primary:   ff.str("primary", true, "failover"),
+		Standbys:  ff.strs("standbys", true, "failover"),
+		Returning: ff.boolean("returning", false, "failover"),
+	}
+	f.fail(ff.rule)
+	return fo
+}
+
+// DeclaresStandby is whether the roster names a standby for the coordinator.
+func (r Roster) DeclaresStandby() bool { return r.Failover.set() }
+
+// validFailover is whether the key is absent, or names a primary and one to MaxStandbys distinct
+// other seats, each a member that is a coordinator or worker and reads human text.
+func (r Roster) validFailover() bool {
+	fo := r.Failover
+	if !fo.set() {
+		return true
+	}
+	if fo.Primary == "" || len(fo.Standbys) < 1 || len(fo.Standbys) > MaxStandbys {
+		return false
+	}
+	seats := append([]string{fo.Primary}, fo.Standbys...)
+	for i, id := range seats {
+		m, ok := r.Members[id]
+		if !ok || !m.HumanText || (m.Role != RoleCoordinator && m.Role != RoleWorker) || slices.Contains(seats[:i], id) {
+			return false
+		}
+	}
+	return true
 }
 
 func decodeMembers(f *fields, obj Value) map[string]RosterMember {
@@ -265,6 +326,7 @@ func (r Roster) Validate(server, team, mainRoom string) error {
 		{r.QuestionFloor >= 0 && r.QuestionFloor <= maxEpoch, "question_floor"},
 		{r.validHumans(server), "humans"},
 		{r.validMembers(server), "members"},
+		{r.validFailover(), "failover"},
 		{validSideRooms(r.Rooms, mainRoom), "rooms"},
 	}
 	for _, c := range checks {
@@ -363,13 +425,26 @@ func (r Roster) Encode() Value {
 		}
 		members = append(members, M(id, Obj(entry...)))
 	}
-	return Obj(
+	out := []Member{
 		M("v", Int(WireMajor)), M("team", Str(r.Team)), M("name", Str(r.Name)), M("rev", Int(r.Rev)),
 		M("restore_epoch", Int(r.RestoreEpoch)), M("question_floor", Int(r.QuestionFloor)),
 		M("humans", strArray(r.Humans)), M("members", Obj(members...)),
 		M("rooms", r.Rooms.Encode()),
 		M("forge", r.Forge.Encode()), M("limits", r.Limits.Encode()),
-	)
+	}
+	if r.Failover.set() {
+		out = append(out, M("failover", r.Failover.Encode()))
+	}
+	return Obj(out...)
+}
+
+// Encode is the failover key's object; `returning` only when set.
+func (fo Failover) Encode() Value {
+	out := []Member{M("primary", Str(fo.Primary)), M("standbys", strArray(fo.Standbys))}
+	if fo.Returning {
+		out = append(out, M("returning", Bool(true)))
+	}
+	return Obj(out...)
 }
 
 // Encode is the forge section; `org`, `exclude` and `path_prefixes` only when set.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/LongTermSupport/lts-agentic-teamchat/internal/failover"
 	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
@@ -24,7 +25,7 @@ type BootClock func() (id string, ms int64, err error)
 // failoverConfigured is whether the tick decides a coordinator switch: the seam, the boot clock,
 // the tick's period and the runs file's path are given together or not at all.
 func (c Config) failoverConfigured() (bool, error) {
-	given := []bool{c.Failover != nil, c.Boot != nil, c.Period > 0, c.FailoverPath != nil}
+	given := []bool{c.Failover != nil, c.Boot != nil, c.Period > 0, c.FailoverPath != nil, c.FailoverGuard != nil}
 	n := 0
 	for _, g := range given {
 		if g {
@@ -49,6 +50,27 @@ func readingOf(presence map[string]string, handle string) failover.Presence {
 	return failover.Unknown
 }
 
+// unusableStandby is the problem of a declared standby that could not take over now, so that a team
+// is not left believing it is covered (Plan 00002 Task 4.4): it is not an enrolled seat, or it has
+// no fresh kit announce. A standby that is already acting is not asked.
+func unusableStandby(standby *StandbyFacts, announced []string) []status.Problem {
+	switch {
+	case standby.Acting == standby.Standby:
+		return nil
+	case standby.StandbyGone:
+		return []status.Problem{{
+			What: "the declared standby is not an enrolled seat, so it cannot be promoted",
+			Fix:  "enrol the standby seat again, or declare another standby",
+		}}
+	case !slices.Contains(announced, standby.Standby):
+		return []status.Problem{{
+			What: "the declared standby has no fresh kit announce, so it will not be promoted",
+			Fix:  "start the standby seat on a kit that posts an announce; it posts one soon after it starts",
+		}}
+	}
+	return nil
+}
+
 // failoverStep is the coordinator switch decision for one tick, taken under the team lock: the
 // problems it adds to the team's record. It decides nothing without a view, with a restore
 // recorded, or for a team that declares no standby, and it keeps no runs then either.
@@ -57,10 +79,26 @@ func (t *Tick) failoverStep(ctx context.Context, team Team, f *facts) []status.P
 	if !t.failoverOn || f.viewFailed || f.restore != nil || standby == nil {
 		return nil
 	}
+	// A resting team gets no switch (Plan 00002 Task 0.3, DESIGN.md OQ5) and keeps its runs as they
+	// were, so the readings start again once someone posts; a switch the roster records is half
+	// made and is still finished.
+	if standby.Resting && standby.Pending.Promote == "" {
+		return nil
+	}
 	path := t.cfg.FailoverPath(team.ID)
 	// A problem names its cause as a fixed class and never carries an error's own text.
 	bad := func(what, fix string) []status.Problem {
 		return []status.Problem{{What: what, Fix: fix}}
+	}
+	// A restore, a carry or a drill import under way makes no switch, and a guard that cannot tell
+	// is the same: the runs are kept as they were.
+	if err := t.cfg.FailoverGuard(team.ID); err != nil {
+		return bad("the coordinator switch is held while a restore, a carry or a drill import is recorded", "finish or remove that record; the switch is decided again at the next tick")
+	}
+	// A start time that cannot be read would be stored as zero, and a restart of the homeserver would
+	// not show against it (Plan 00002 Task 4.8): the step decides nothing and says so.
+	if f.unit.ActiveSince.IsZero() {
+		return bad("the homeserver's start time cannot be read, so a restart of it would not be seen", "check that the homeserver's unit state can be read")
 	}
 	prev, found, err := failover.Load(path)
 	if err != nil {
@@ -70,21 +108,31 @@ func (t *Tick) failoverStep(ctx context.Context, team Team, f *facts) []status.P
 	if err != nil {
 		return bad("the failover step cannot read the boot clock", "check that the host's boot id and boot clock can be read")
 	}
-	now := failover.Stamp{BootID: bootID, BootMS: bootMS}
-	if !f.unit.ActiveSince.IsZero() {
-		now.HomeserverSinceMS = f.unit.ActiveSince.UnixMilli()
-	}
+	now := failover.Stamp{BootID: bootID, BootMS: bootMS, HomeserverSinceMS: f.unit.ActiveSince.UnixMilli()}
 	reading := failover.Reading{
 		Primary: readingOf(f.view.Presence, standby.Primary), Standby: readingOf(f.view.Presence, standby.Standby),
 		Break: !found || failover.Broken(prev.Stamp, now, t.cfg.Period),
 	}
 	facts := failover.Facts{
-		Declared: failover.Declared{Primary: standby.Primary, Standby: standby.Standby}, Acting: standby.Acting,
+		Declared: failover.Declared{Primary: standby.Primary, Standby: standby.Standby}, Acting: standby.Acting, Returning: standby.Returning,
 		Primary: failover.Seat{Handle: standby.Primary, Gone: standby.PrimaryGone},
-		Standby: failover.Seat{Handle: standby.Standby, Gone: standby.StandbyGone},
+		// A standby with no fresh kit announce is not promoted (Plan 00002 Task 1.6a): its kit may
+		// predate the key, or it may have restarted onto one that posts none. The primary's kit is
+		// not asked, because handing back is to the declared coordinator whatever it runs.
+		Standby: failover.Seat{Handle: standby.Standby, Gone: standby.StandbyGone, OldKit: !slices.Contains(f.view.Announced, standby.Standby)},
+	}
+	if standby.Pending.Promote != "" {
+		recorded := standby.Pending
+		facts.Pending = &recorded
 	}
 	decision, next := failover.Decide(facts, prev.State, reading)
-	var problems []status.Problem
+	problems := unusableStandby(standby, f.view.Announced)
+	if failover.Uncovered(facts, next) {
+		problems = append(problems, status.Problem{
+			What: "the acting coordinator is absent and the declared standby cannot take over",
+			Fix:  "restart the acting coordinator's seat, or make the declared standby usable (see the standby problem beside this one)",
+		})
+	}
 	if decision.Kind != failover.KindNone {
 		if err := t.cfg.Failover.Apply(ctx, team.ID, decision); err != nil {
 			// The runs are kept as they were, so the next tick decides the same again.

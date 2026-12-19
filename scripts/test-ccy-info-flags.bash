@@ -142,6 +142,29 @@ for name in "${CALLED[@]}"; do
         exit 1
     fi
 done
+# Every build-context file the release's Dockerfile COPYs is staged by tasks/claude-yolo-image.yml,
+# which copies the context file by file: one it leaves out fails the image build on the host.
+IMAGE_TASKS="$REPO_ROOT/tasks/claude-yolo-image.yml"
+mapfile -t STAGED < <(awk '$1 == "dest:" { d = $2; gsub(/"/, "", d); sub(/\{\{.*$/, "", d); print d }' "$IMAGE_TASKS")
+mapfile -t COPIED < <(awk '$1 == "COPY" && $2 !~ /^--/ { print $2 }' "$RELEASE_TREE/files/var/local/claude-yolo/Dockerfile")
+if [ "${#COPIED[@]}" -eq 0 ]; then
+    echo "FAIL: the release's Dockerfile COPYs nothing from its build context" >&2
+    exit 1
+fi
+for src in "${COPIED[@]}"; do
+    target="/opt/claude-yolo/$src"
+    staged=no
+    for dest in "${STAGED[@]}"; do
+        if [ "$dest" = "$target" ] || { [[ "$dest" == */ ]] && [[ "$target" == "$dest"* ]]; } ||
+            { [[ "$target" == */ ]] && [[ "$dest" == "$target"* ]]; }; then
+            staged=yes
+        fi
+    done
+    if [ "$staged" = no ]; then
+        echo "FAIL: the release's Dockerfile COPYs $src, which $IMAGE_TASKS does not stage at $target" >&2
+        exit 1
+    fi
+done
 
 # The engine stub: records each call and refuses it, so --help takes its "image not built"
 # branch and nothing ever reaches a real engine.
@@ -169,7 +192,16 @@ check() {
         printf '  FAIL  %s\n        want: %s\n        got:  %s\n' "$label" "$want" "$got"
     fi
 }
-says() { if grep -qF -- "$1" <<<"$2"; then echo yes; else echo no; fi; }
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
+says() { yes_no grep -qF -- "$1" <<<"$2"; }
 
 OUT=""
 ERR=""

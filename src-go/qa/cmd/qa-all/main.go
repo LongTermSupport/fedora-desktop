@@ -38,7 +38,12 @@ func run(args []string) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	env := all.Env{
+	return int(all.Main(ctx, args, newEnv(cwd)))
+}
+
+// newEnv is the run's real environment; Tick is what turns each gate's time on.
+func newEnv(cwd string) all.Env {
+	return all.Env{
 		Getenv:   os.Getenv,
 		Stdout:   os.Stdout,
 		Stderr:   os.Stderr,
@@ -50,9 +55,9 @@ func run(args []string) int {
 		Locate: func(ctx context.Context, root string) (qaverdict.Target, error) {
 			return qaverdict.Locate(ctx, proc.OS{}, root)
 		},
-		Now: time.Now,
+		Now:  time.Now,
+		Tick: time.Now,
 	}
-	return int(all.Main(ctx, args, env))
 }
 
 // newToken names one run's counts file: the process and the instant, so a file left by another

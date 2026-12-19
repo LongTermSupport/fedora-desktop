@@ -65,6 +65,7 @@
             argv: [flatpak, override, --show, com.slack.Slack]
           register: slack_flatpak_override
           changed_when: false
+          check_mode: false
 
         - name: Grant Slack read-only access to the home directory so dropped files can be read
           become: true

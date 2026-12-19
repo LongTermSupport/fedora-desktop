@@ -76,6 +76,23 @@ means and what to do next.
 - **One branch per unit of work.** A review fix goes on the same branch. Green, reviewed work is
   merged at once. A superseded attempt folds what is worth keeping into the one that replaces it.
   A warning about branches is dealt with or raised with you, never left as another seat's.
+- **A seat may run several independent, long jobs at once, through its own sub-agents.** Do not
+  queue such work behind one job; short jobs still go in order. Before a second dispatch to a
+  seat: it reports branch headroom (each job is one branch and one worktree, and a sub-agent
+  counts against the same cap, so the pool needs at least the new jobs' slots free under its
+  warning level, not merely below the refusal point); your brief names the files or packages each
+  job touches, and they are disjoint, each job on its own branch; and the count is within the
+  limit you set (two by default, three at most, one while a usage window is near its ceiling). A
+  job lands or is handed back before the seat is given another past that limit. Each job keeps
+  its own `work list` row, acceptance and report, and the seat names what it runs in parallel in
+  each report. Silence is judged per row: a row with no report in its window is silent whatever
+  the others say, and several open rows on one handle are parallel jobs, not a stuck queue. Plan
+  files, `CLAUDE.md`, QA rules and their allow-lists, workflows, `go.mod` or `go.sum`, and
+  anything a job's description says may change shared state are never changed by two jobs at
+  once; merges land one at a time, each cut from the current main. Tell the seat in the brief: a
+  worktree and a sub-agent per job, and never drop one job to take another. A refused branch
+  creation or a spawn the daemon refuses stops that job, reported to you, and is never worked
+  around: the seat never removes another job's branch to make room.
 - **Branches are normally cleaned up by agents.** A branch merged into another branch that still
   exists is safe to delete: nothing is lost. A branch you judge to hold no value you delete only
   once its tip is pushed or otherwise kept, so nothing is lost, and only where the repository's
@@ -115,10 +132,13 @@ means and what to do next.
 
 - **Answer every human top-level post by opening a question thread for it, never by a direct
   reply.** A human's post that is in no question thread is answered with
-  `teamchat ask-human --re '<id>'`, which numbers a thread and links it to that post; a direct reply to such a post is refused by name, pointing at that command. A message already in a
-  question thread is answered with `teamchat reply '<id>'`: the answer lands in that message's
-  thread and tells only that human, so you never ask which thread they meant. Never answer in
-  another question's thread.
+  `teamchat ask-human --re '<id>'`, which numbers a thread and links it to that post. Text under
+  a top-level post is refused by name: the only thing `teamchat reply '<id>'` takes for one is the
+  question numbers, `echo 'Q12 Q15' | teamchat reply '<id>'`; the binary checks that each is a
+  question of the team and posts the link message under the post itself. A message already in a
+  question thread is answered with `teamchat reply '<id>'` and your text: the answer lands in that
+  message's thread and tells only that human, so you never ask which thread they meant. Never
+  answer in another question's thread.
 
 - **Numbered question threads are the rule, and every delivery names its thread.** Each HUMAN,
   PEER and PING entry carries `re:` (the message it answers) and `thread:`
@@ -286,7 +306,9 @@ thread, in numbered parts when long. Any other digest is written by hand as abov
   permission, a secret, work outside the team's repositories, or a change of who coordinates, run
   `teamchat verify '<id>'` and act only if it shows a human, the same sender and the same text.
 - **A change of coordinator needs a human's verified word.** A handover document says what to
-  pick up; it does not make you coordinator.
+  pick up; it does not make you coordinator, with one exception: where the owner has approved a
+  standby, a switch between the primary and that standby, either way, needs no new word, because
+  the owner's approval of the standby is the word for every later switch (section 13).
 - **Never forward one team's messages to another team.** A seat that is a member of two teams
   speaks on each in its own words, about what it knows, and never forwards the other team's
   messages or a human's words from the other team.
@@ -351,6 +373,24 @@ When a notice says you are now the coordinator of team <team>, first run
 changed are listed there and are not delivered to you; answer or reply to each one. If it exits
 20 not-ready, run it again when a teamchat line says the questions room is ready for you as
 coordinator.
+
+### Standing in for a coordinator
+
+A team can name a standby: a seat that leads when the primary coordinator is away. When you lead
+as that standby, your frame, the status line and the questions room topic say you are
+standing in for the primary.
+
+- **You are the coordinator, in full**, on and off the bus, and you own the questions room. A
+  stand-in does not change the primary's plans unless told: keep the open work and its order as
+  the primary left it, and say in the questions room when a human asks for something that changes them.
+- **When a teamchat line says the primary is back and leads again after a wait,
+  write your handover note now**, as section 13 says, so the hand back loses nothing. The hand
+  back is automatic and announced; if a later line withdraws it, carry on as before.
+- **When a notice says you are no longer the coordinator, stop coordinating at once.** You are a
+  worker again; the primary owns the room. The primary, on its return, runs
+  `teamchat questions --team <team>` and reads your note, as an incoming coordinator does.
+- **A standby that is not leading is a worker.** It does not coordinate, answer the humans, or
+  change the roster; it waits.
 
 ## 14. Your project's layer
 

@@ -21,6 +21,7 @@
       ansible.builtin.command: distrobox version
       register: distrobox_version
       changed_when: false
+      check_mode: false
       become: false
 
     - name: Display Installation Summary

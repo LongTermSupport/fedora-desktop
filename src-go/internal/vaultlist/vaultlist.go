@@ -38,7 +38,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccyenv"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/incontainer"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/hostvars"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
@@ -93,7 +93,7 @@ type Env struct {
 // NewEnv is the production environment.
 func NewEnv() Env {
 	return Env{
-		Runner: execx.OS{}, Getenv: os.Getenv, InContainer: ccyenv.InContainer,
+		Runner: execx.OS{}, Getenv: os.Getenv, InContainer: incontainer.Here,
 		ReadFile: os.ReadFile, WriteFile: hostvars.WriteKeepingMode,
 		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
 		EchoOff: ttyecho.Off(int(os.Stdin.Fd())),

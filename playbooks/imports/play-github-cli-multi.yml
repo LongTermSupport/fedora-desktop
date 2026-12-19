@@ -156,6 +156,7 @@
         group: root
         mode: "0755"
       become: true
+      register: github_cli_multi_dir_l152
 
     - name: Deploy github443 helper modules
       ansible.builtin.copy:
@@ -168,6 +169,7 @@
         - core.py
         - cli.py
       become: true
+      when: not (ansible_check_mode and github_cli_multi_dir_l152 is changed)
 
     - name: Deploy github-ssh-443 toggle CLI
       ansible.builtin.copy:
@@ -260,6 +262,7 @@
         executable: /bin/bash
       register: original_active_account
       changed_when: false
+      check_mode: false
       when: github_accounts_configured
 
     - name: Audit OAuth scopes for every configured GitHub account
@@ -268,6 +271,7 @@
         chdir: "{{ root_dir }}"   # repo root on sys.path so the helpers package imports
       register: scope_audit
       changed_when: false
+      check_mode: false
       when: github_accounts_configured
 
     - name: Display scope audit results per account
@@ -357,6 +361,7 @@
             label: "{{ item.item.key }}"
           register: passphrase_verify
           changed_when: false
+          check_mode: false
           failed_when: false  # FAIL-FAST-OK: test-then-fail — next task gives actionable error message
 
         - name: Fail fast if existing keys have wrong passphrase
@@ -550,6 +555,7 @@
           ansible.builtin.debug:
             msg: >
               github_{{ item.item.key }} ({{ item.item.value }}): {{ item.stdout }}
+          when: not ansible_check_mode
           loop: "{{ github_key_audit.results | default([]) }}"
           loop_control:
             label: "{{ item.item.key }}"
@@ -562,7 +568,9 @@
               --title "{{ ansible_facts['hostname'] }}-{{ item.item.key }}"
           args:
             executable: /bin/bash
-          when: item.stdout is defined and item.stdout.startswith('MISSING:')
+          when:
+            - not ansible_check_mode
+            - item.stdout is defined and item.stdout.startswith('MISSING:')
           changed_when: item.stdout is defined and item.stdout.startswith('MISSING:')
           loop: "{{ github_key_audit.results | default([]) }}"
           loop_control:
@@ -627,6 +635,7 @@
               The SSH access check for github_{{ item.item.key }} could not run (exit
               {{ item.rc | default('none') }}): {{ item.stderr | default('') }}
           when:
+            - not ansible_check_mode
             - ssh_test is not skipped
             - item.rc | default(1) not in [0, 1, 124, 255]
           loop: "{{ ssh_test.results }}"
@@ -638,6 +647,7 @@
             msg: >
               github_{{ item.item.key }} (expects {{ item.item.value }}):
               {{ item.stdout | regex_search('Hi [^!]+!') | default('NOT AUTHENTICATED', true) }}
+          when: not ansible_check_mode
           loop: "{{ ssh_test.results }}"
           loop_control:
             label: "{{ item.item.key }}"
@@ -664,6 +674,7 @@
                 rm ~/.ssh/github_{{ item.item.key }} ~/.ssh/github_{{ item.item.key }}.pub
                 # then re-run this playbook
             success_msg: "{{ item.item.key }} -> {{ item.item.value }} OK"
+          when: not ansible_check_mode
           loop: "{{ ssh_test.results }}"
           loop_control:
             label: "{{ item.item.key }}"
@@ -678,6 +689,7 @@
             argv: [ssh, -G, "github.com-{{ item.key }}"]
           register: ssh_alias_config
           changed_when: false
+          check_mode: false
           loop: "{{ github_accounts | default({}) | dict2items }}"
           loop_control:
             label: "{{ item.key }}"
@@ -778,6 +790,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0755"
+          register: github_cli_multi_dir_l785
 
         - name: Name Each Account's Signing Key in a File of Its Own
           ansible.builtin.copy:
@@ -792,6 +805,7 @@
           loop: "{{ github_accounts | dict2items }}"
           loop_control:
             label: "{{ item.key }}"
+          when: not (ansible_check_mode and github_cli_multi_dir_l785 is changed)
 
         # scp-style remotes need `:*/**`: a `**` not beside a slash matches no `/`.
         - name: Select Each Account's Key by the Repository's Remote
@@ -808,6 +822,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0644"
+          when: not (ansible_check_mode and github_cli_multi_dir_l785 is changed)
 
         # At the end of ~/.gitconfig, after the machine key in [user], so an account's key
         # wins in that account's repositories. The check below fails if anything overrides it.
@@ -906,6 +921,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0755"
+          register: github_cli_multi_dir_l913
 
         - name: Deploy _git-account-helper from template
           ansible.builtin.template:
@@ -914,6 +930,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0755"
+          when: not (ansible_check_mode and github_cli_multi_dir_l913 is changed)
 
         # The name before Plan 00286. The shell functions already defined in open shells still
         # call it, so it forwards to the new name until the next release removes it (Q4).
@@ -926,6 +943,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0755"
+          when: not (ansible_check_mode and github_cli_multi_dir_l913 is changed)
 
         - name: Create ~/.config/git-account-helper directory
           ansible.builtin.file:
@@ -934,6 +952,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0755"
+          register: github_cli_multi_dir_l941
 
         - name: Generate accounts.json configuration
           ansible.builtin.copy:
@@ -942,6 +961,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0644"
+          when: not (ansible_check_mode and github_cli_multi_dir_l941 is changed)
 
         - name: Create cache directory ~/.cache/git-account-helper
           ansible.builtin.file:

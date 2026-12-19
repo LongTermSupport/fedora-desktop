@@ -30,7 +30,16 @@ check() {
         echo "  FAIL: $label → '$got' (wanted '$want')"
     fi
 }
-has() { if grep -q -F -- "$1" "$work/out"; then echo yes; else echo no; fi; }
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
+has() { yes_no grep -q -F -- "$1" "$work/out"; }
 
 # versions <repo> <ccy> <required> <label> — write the launcher's two versions and the image LABEL.
 versions() {

@@ -247,7 +247,6 @@ OWNED: tuple[tuple[str, str, str], ...] = (
     ("helpers/pingbus/seat.py", "SESSION_HOME", ANYWHERE),
     ("helpers/pingbus/membership.py", "CCY_MOUNT", ANYWHERE),
     ("helpers/pingbus/membership.py", "DESIRED_FILE", FILE_NAME),
-    ("src-go/internal/pingbus/statusline/statusline.go", "innerVar", ANYWHERE),
     ("helpers/pingbus/membership.py", "APPLIED_FILE", FILE_NAME),
     ("helpers/pingbus/membership.py", "MEMBERSHIP_VAR", ANYWHERE),
     ("helpers/pingbus/config.py", "ELEMENT_ACCEPTED_FILE", FILE_NAME),
@@ -517,10 +516,6 @@ class RuleProof(unittest.TestCase):
     def test_owned_values_are_read_from_the_product(self) -> None:
         values = dict(owned_values())
         self.assertIn("/tmp/pingbus-home", values)
-        statusline_go = (REPO_ROOT / "src-go/internal/pingbus/statusline/statusline.go").read_text(encoding="utf-8")
-        inner_var = go_constant_value(statusline_go, "innerVar")
-        self.assertIsNotNone(inner_var)
-        self.assertEqual(values[inner_var], ANYWHERE)
         self.assertEqual(python_constant_value('import pathlib\nH = pathlib.Path("/x/y")\n', "H"), "/x/y")
         unit = 'def u(team: str) -> str:\n    """Its unit."""\n    return f"hs@{team}.service"\n'
         self.assertEqual(python_constant_value(unit, "u"), "hs@{team}.service")

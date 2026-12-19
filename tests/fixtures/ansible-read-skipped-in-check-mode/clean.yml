@@ -1,0 +1,78 @@
+---
+# Fixture for the read-skipped-in-check-mode rule: nothing here may be reported.
+# The plays are valid for ansible-playbook --syntax-check.
+
+- hosts: localhost
+  tasks:
+    - name: Read that runs in check mode too
+      ansible.builtin.command:
+        argv: [uname, -r]
+      register: kernel
+      changed_when: false
+      check_mode: false
+
+    - name: Use it
+      ansible.builtin.debug:
+        msg: "{{ kernel.stdout }}"
+
+    - name: Spelled no
+      ansible.builtin.command:
+        argv: [id, -un]
+      register: whoami
+      changed_when: false
+      check_mode: no
+
+    - name: Use the other
+      ansible.builtin.debug:
+        msg: "{{ whoami.stdout }}"
+
+    # Registered and never read: a skipped result nobody looks at harms nothing.
+    - name: Unread
+      ansible.builtin.command:
+        argv: [true]
+      register: unread
+      changed_when: false
+
+    # A task that may change something is the always-changed rule's, not this one's.
+    - name: Changes things
+      ansible.builtin.command:
+        argv: [touch, /tmp/x]
+      register: touched
+      changed_when: touched.rc == 0
+
+    - name: Read the changer
+      ansible.builtin.debug:
+        msg: "{{ touched.stdout }}"
+
+    # The reader names ansible_check_mode: it knows the result may be empty.
+    - name: Read that tolerates check mode
+      ansible.builtin.command:
+        argv: [hostname]
+      register: host
+      changed_when: false
+
+    - name: Use it unless checking
+      ansible.builtin.debug:
+        msg: "{{ host.stdout }}"
+      when: not ansible_check_mode
+
+    # The read comes after the reader: not this task's result.
+    - name: Earlier reader
+      ansible.builtin.debug:
+        msg: "{{ later.stdout | default('') }}"
+
+    - name: Late read
+      ansible.builtin.command:
+        argv: [date]
+      register: later
+      changed_when: false
+
+    # Modules that run in check mode are not commands.
+    - name: Stat
+      ansible.builtin.stat:
+        path: /etc/hosts
+      register: hosts_stat
+
+    - name: Use the stat
+      ansible.builtin.debug:
+        msg: "{{ hosts_stat.stat.exists }}"

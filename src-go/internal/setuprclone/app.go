@@ -23,7 +23,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccyenv"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/incontainer"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/hostvars"
@@ -72,7 +72,7 @@ type Env struct {
 func NewEnv() Env {
 	return Env{
 		Runner: execx.OS{}, Foreground: execx.OS{}, Getenv: os.Getenv, LookPath: exec.LookPath,
-		InContainer: ccyenv.InContainer, ReleaseFile: "/etc/redhat-release",
+		InContainer: incontainer.Here, ReleaseFile: "/etc/redhat-release",
 		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
 		StderrIsTerminal: term.FileIsTerminal(os.Stderr),
 	}

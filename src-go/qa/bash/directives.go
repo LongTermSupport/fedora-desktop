@@ -417,10 +417,17 @@ func (g *gate) runDirectives(ctx context.Context, files []string) (ExitCode, err
 	if err != nil {
 		return ExitCannotRun, err
 	}
+	modes, err := g.modeFindings(ctx, files)
+	if err != nil {
+		return ExitCannotRun, err
+	}
 	for _, f := range found {
 		fmt.Fprintln(&g.stdout, f.text())
 	}
-	if len(found) > 0 {
+	for _, f := range modes {
+		fmt.Fprintln(&g.stdout, f.text())
+	}
+	if len(found)+len(modes) > 0 {
 		return ExitFailed, nil
 	}
 	return ExitOK, nil

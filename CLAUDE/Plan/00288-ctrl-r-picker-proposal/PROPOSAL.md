@@ -83,16 +83,18 @@ whose every run failed sink, and the rest go newest first. Nothing is filtered o
 (`_bash-history-rank`, header). History from before the recorder existed has no directory, so it
 is always in the third tier.
 
-What is missing, compared with atuin's `filter_mode = directory` and `workspace` (a git
-repository; `config.md`) and mcfly's `MCFLY_RESULTS_FILTER=CURRENT_DIRECTORY` (toggled with F3;
-README), is a way to **narrow** the list to one tier. The cost is small, because the data is
-already recorded:
+atuin (`filter_mode = directory` and `workspace`, a git repository; `config.md`) and mcfly
+(`MCFLY_RESULTS_FILTER=CURRENT_DIRECTORY`, toggled with F3; README) also let a person
+**narrow** the list to one tier with a key. This section first proposed the same: a scope
+argument for the ranker and a key that reloads it.
 
-- The ranker gains a scope argument (`all`, `repo`, `dir`) that drops the tiers outside it.
-- The picker gets a scope action. Changing scope is `reload(...)` of the ranker with the next
-  scope. It is a named, visible choice, with its key printed beside it in the footer
-  (`CLAUDE/InteractiveScripts.md` rule 14). The footer shows the current scope.
-- The default stays `all`, so nothing a person relies on today goes away.
+**Decided: no scope key, ranking only.** The owner (questions room, Q151, 2026-12-18, event
+`$kH3mhauoh5j2v-t2FW37m9eAw-bRMJwHh6NkdeuZptU`): "I cant see me using a scope key tbh - the
+scope should just skew the results and what is top ranked. I dont see anything beyond that
+tbh". So the picker keeps one list, with nothing on screen to switch and no `reload` on a key.
+The scope only orders it: commands run in this directory, then in this repository, above the
+rest of history. That is the ranking described above; what is left is to check it holds for
+the cases the owner meets (Task 2.2), not a new feature.
 
 ## 3. Richer descriptions for cc and ccy entries
 
