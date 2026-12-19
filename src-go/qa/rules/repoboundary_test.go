@@ -32,6 +32,7 @@ func TestRepoBoundary(t *testing.T) {
 		{unit: "internal/teamchat/installplay", group: groupStays},
 		{unit: "internal/ccytool", group: groupCcy},
 		{unit: "internal/ccypub", group: groupCcy},
+		{unit: "internal/ccyleaf", group: groupCcy},
 		{unit: "cmd/tool", group: groupCcy},
 		{unit: "internal/desktop", group: groupStays},
 		{unit: "internal/bus", group: groupStaysV1},
@@ -54,6 +55,7 @@ func TestRepoBoundary(t *testing.T) {
 		"fix/internal/teamchat/installplay",
 		"fix/internal/ccytool",
 		"fix/internal/ccypub",
+		"fix/internal/ccyleaf",
 		"fix/cmd/tool",
 		"fix/internal/desktop",
 		"fix/internal/bus",
@@ -115,24 +117,35 @@ func TestRepoGroupRowsExist(t *testing.T) {
 // Every teamchatAPI row is a teamchat package directory, once, and says in its package doc that
 // it is teamchat's published API.
 func TestTeamchatAPIRowsArePublishedTeamchatPackages(t *testing.T) {
+	checkAPIRows(t, teamchatAPI, groupTeamchat, "teamchat's published API")
+}
+
+// TestCcyAPIRowsArePublishedCcyPackages is the same for ccy's list (empty until a package is
+// published with its reason), so the first entry added is checked.
+func TestCcyAPIRowsArePublishedCcyPackages(t *testing.T) {
+	checkAPIRows(t, ccyAPI, groupCcy, "ccy's published API")
+}
+
+// checkAPIRows holds that each entry of api is a package of group, listed once, whose package doc
+// says mark: publishedAPI flattens the lists, so a package of another group in one would otherwise
+// be accepted silently.
+func checkAPIRows(t *testing.T, api []string, group repoGroup, mark string) {
+	t.Helper()
 	root := srcGoRoot(t)
 	seen := map[string]bool{}
-	for _, p := range teamchatAPI {
+	for _, p := range api {
 		if seen[p] {
 			t.Errorf("%s is listed twice", p)
 		}
 		seen[p] = true
-		if g, ok := groupOf(repoGroups, p); !ok || g != groupTeamchat {
-			t.Errorf("%s is not a teamchat package (group %v)", p, g)
+		if g, ok := groupOf(repoGroups, p); !ok || g != group {
+			t.Errorf("%s is not a package of group %v (group %v)", p, group, g)
 		}
-		if !packageDocSays(t, filepath.Join(root, p), teamchatAPIDocMark) {
-			t.Errorf("%s: its package doc does not say %q", p, teamchatAPIDocMark)
+		if !packageDocSays(t, filepath.Join(root, p), mark) {
+			t.Errorf("%s: its package doc does not say %q", p, mark)
 		}
 	}
 }
-
-// teamchatAPIDocMark is what a published package's doc says.
-const teamchatAPIDocMark = "teamchat's published API"
 
 // packageDocSays is whether a package comment of a regular non-test .go file in dir holds mark,
 // its lines joined.

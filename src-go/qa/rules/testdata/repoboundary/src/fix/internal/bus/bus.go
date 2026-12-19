@@ -2,9 +2,10 @@
 package bus
 
 import (
+	"fix/internal/ccyleaf" // want `internal/bus \(stays-v1\) imports internal/ccyleaf, which is not ccy's published API \(project_repo_boundary\)`
 	"fix/internal/kitleaf"
 	"fix/internal/teamchat/clock"
 )
 
 // Name uses them.
-func Name() int { return kitleaf.Name() + clock.Now() }
+func Name() int { return kitleaf.Name() + clock.Now() + ccyleaf.Name() }

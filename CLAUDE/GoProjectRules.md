@@ -5461,15 +5461,16 @@ is teamchat).
 - An import of a group to the importer's right in the order: kit importing teamchat, ccy or
   stays; teamchat importing ccy or stays; ccy importing stays. Any import spelling (a name, `_`,
   `.`).
-- An import of a stays-v1 package from kit, teamchat or ccy. stays and stays-v1 may import any
-  group.
+- An import of a stays-v1 package from kit, teamchat or ccy. stays and stays-v1 may import kit,
+  and a group that leaves only through its published API (next bullet).
 - An import of a package of a group that leaves (teamchat, ccy) from outside that group when the
   package is not the group's published API, the lists `teamchatAPI` and `ccyAPI` (same file;
   Tasks 1.3 and 1.6): once split, the rest of the group is `internal/` to its repository, which
   Go refuses to import. This is the direction that runs with the order, a package that stays
   reaching into one that goes: it compiles today and breaks the day the group leaves. Each
-  listed teamchat package says "teamchat's published API" in its package doc
-  (`TestTeamchatAPIRowsArePublishedTeamchatPackages`); `ccyAPI` starts empty.
+  listed package says "teamchat's published API" (or "ccy's published API") in its package doc,
+  and is a package of its own group (`TestTeamchatAPIRowsArePublishedTeamchatPackages`,
+  `TestCcyAPIRowsArePublishedCcyPackages`); `ccyAPI` starts empty.
 - A package with no row, reported at its package clause, so a new package is placed before it
   can couple.
 
