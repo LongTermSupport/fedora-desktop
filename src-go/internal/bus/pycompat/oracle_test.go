@@ -78,7 +78,7 @@ def tables():
             cased.append(cp)
         if ('A' + c + 'Σ').lower()[-1] == 'ς':
             ign_or_cased.append(cp)
-    return {'space': space, 'lower': lower, 'decimal': dec, 'cased': cased,
+    return {'version': unicodedata.unidata_version, 'space': space, 'lower': lower, 'decimal': dec, 'cased': cased,
             'ignOrCased': ign_or_cased,
             'unprintable': ranges(lambda cp: not chr(cp).isprintable()),
             'unassigned': ranges(lambda cp: unicodedata.category(chr(cp)) == 'Cn')}

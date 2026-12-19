@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math/big"
 	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode"
@@ -192,6 +194,7 @@ type unicodeTables struct {
 		To []rune `json:"to"`
 	} `json:"lower"`
 	Decimal     [][2]rune `json:"decimal"`
+	Version     string    `json:"version"`
 	Cased       []rune    `json:"cased"`
 	IgnOrCased  []rune    `json:"ignOrCased"`
 	Unprintable [][2]rune `json:"unprintable"`
@@ -228,6 +231,14 @@ func TestPythonUnicodeTables(t *testing.T) {
 	if err := json.Unmarshal(out[0].OK, &tab); err != nil {
 		t.Fatal(err)
 	}
+	notNewer, err := goEditionNotNewer(unicode.Version, tab.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !notNewer {
+		t.Skipf("Go's Unicode %s is newer than python's %s: answers for code points both assign may differ; run under the toolchain go.mod pins",
+			unicode.Version, tab.Version)
+	}
 	py := newPyTables(tab)
 	pyUnassigned := inRanges(tab.Unassigned)
 	skipped, mismatches := 0, 0
@@ -245,6 +256,59 @@ func TestPythonUnicodeTables(t *testing.T) {
 	}
 	t.Logf("PYCOMPARED %d code points; %d differ only where one Unicode edition leaves them unassigned",
 		unicode.MaxRune+1, skipped)
+}
+
+// goEditionNotNewer is whether Go's Unicode edition goVer is no newer than python's pyVer
+// ("major.minor.patch"). Only then is an assigned code point's answer the same in both, and
+// the only difference a code point unassigned in one edition; a newer Go (a toolchain ahead of
+// the oracle's database) also changes the answers for code points both assign.
+func goEditionNotNewer(goVer, pyVer string) (bool, error) {
+	g, err := parseEdition(goVer)
+	if err != nil {
+		return false, err
+	}
+	p, err := parseEdition(pyVer)
+	if err != nil {
+		return false, err
+	}
+	return slices.Compare(g[:], p[:]) <= 0, nil
+}
+
+func parseEdition(v string) ([3]int, error) {
+	var ed [3]int
+	parts := strings.Split(v, ".")
+	if len(parts) != len(ed) {
+		return ed, fmt.Errorf("Unicode edition %q is not major.minor.patch", v)
+	}
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			return ed, fmt.Errorf("Unicode edition %q: %w", v, err)
+		}
+		ed[i] = n
+	}
+	return ed, nil
+}
+
+func TestGoEditionNotNewer(t *testing.T) {
+	for _, c := range []struct {
+		goV, pyV string
+		want     bool
+	}{
+		{"15.0.0", "15.1.0", true},
+		{"15.1.0", "15.1.0", true},
+		{"17.0.0", "15.1.0", false},
+		{"15.1.1", "15.1.0", false},
+		{"9.0.0", "15.0.0", true},
+	} {
+		got, err := goEditionNotNewer(c.goV, c.pyV)
+		if err != nil || got != c.want {
+			t.Errorf("go %s, python %s: %v, %v; want %v", c.goV, c.pyV, got, err, c.want)
+		}
+	}
+	if _, err := goEditionNotNewer("15", "15.1.0"); err == nil {
+		t.Error("an edition that is not major.minor.patch must be refused")
+	}
 }
 
 // pyTables is python's per-code-point answers, indexed.
