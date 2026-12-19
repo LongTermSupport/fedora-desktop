@@ -16,7 +16,7 @@ settled the facts below; no host has been touched.
 The one blocker is outside this repository. The detector tells a coordinator through
 `teamchat notice`, a host-side verb that does not exist: teamchat issue 132 is open, and its Plan
 00019 is a design note with nothing built, so no teamchat release has the verb (the pinned
-release is v0.1.25, and the installed teamchat refuses `help notice` as no verb). `ccy-sessions screen-watch enable` refuses a host whose teamchat lacks it, and the play's probe fails the run
+release is v0.1.25). `ccy-sessions screen-watch enable` refuses a host whose teamchat lacks it, and the play's probe fails the run
 with the reason. Nothing here can run end to end before teamchat ships it.
 
 ## Findings
