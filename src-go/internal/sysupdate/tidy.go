@@ -37,7 +37,8 @@ var capPattern = regexp.MustCompile(`^[0-9]+[KMGT]?$`)
 
 // Tidy clears what the updates leave behind and reports the disks, after the updates and before
 // the machine goes down: the journal vacuumed to the cap the play set, then each local writable
-// filesystem's free space, with a loud warning under 10%, then /boot against its kernel floor
+// filesystem's free space, with a loud warning under 10%, each btrfs filesystem's unallocated
+// space against its 50 GiB floor, then /boot against its kernel floor
 // (internal/bootfloor), with a loud warning below it. It returns the parts that failed; each
 // is said and journalled, and neither stops the other, since whoever runs it is about to power
 // the machine off. It prunes no container images: their daily timer does, and the play holds
@@ -47,6 +48,7 @@ func Tidy(ctx context.Context, env Env) []string {
 	r.say.Print(env.Stderr, "Clearing regenerable data...\n")
 	r.vacuum(ctx)
 	r.freeSpace(ctx)
+	r.btrfsReport(ctx)
 	r.bootReport(ctx)
 	return r.res.Failed
 }
