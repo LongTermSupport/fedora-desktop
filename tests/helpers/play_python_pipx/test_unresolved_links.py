@@ -84,11 +84,44 @@ class UnresolvedLinks(unittest.TestCase):
             make_link(bin_dir, "loop-a", os.path.join(bin_dir, "loop-b"))
             make_link(bin_dir, "loop-b", os.path.join(bin_dir, "loop-a"))
             make_link(bin_dir, "gone-venv", os.path.join(venvs, "gone", "bin", "gone-venv"))
+            make_link(bin_dir, "rel-self", "rel-self")
+            make_link(bin_dir, "dot-self", "./dot-self")
+            make_link(bin_dir, "rel-loop-a", "rel-loop-b")
+            make_link(bin_dir, "rel-loop-b", "./rel-loop-a")
             make_link(bin_dir, "working", real)
+            make_link(bin_dir, "rel-working", "../share/pipx/venvs/live/bin/tool")
             make_link(bin_dir, "foreign", "/mnt/not-mounted/tool")
+            make_link(bin_dir, "rel-foreign", "../../mnt/not-mounted/tool")
+            make_link(bin_dir, "deep-rel", "sub/dir/missing")
             with open(os.path.join(bin_dir, "regular"), "w", encoding="utf-8") as handle:
                 handle.write("plain file\n")
-            self.assertEqual({"self", "loop-a", "loop-b", "gone-venv"}, self.listed(home))
+            self.assertEqual(
+                {
+                    "self",
+                    "loop-a",
+                    "loop-b",
+                    "gone-venv",
+                    "rel-self",
+                    "dot-self",
+                    "rel-loop-a",
+                    "rel-loop-b",
+                },
+                self.listed(home),
+            )
+
+    def test_a_home_without_a_bin_directory_is_not_probed(self) -> None:
+        blocks = tasks()
+        stat_index = next(i for i, b in enumerate(blocks) if "register: local_bin_dir" in b)
+        self.assertIn("ansible.builtin.stat:", blocks[stat_index])
+        self.assertIn(".local/bin", blocks[stat_index])
+        for i in probe_indexes(blocks):
+            self.assertLess(stat_index, i)
+            self.assertIn("when: local_bin_dir.stat.exists", blocks[i])
+            self.assertIn("default([])", blocks[removal_index(blocks, i)])
+        with tempfile.TemporaryDirectory() as home:
+            probe = argv_of(blocks[probe_indexes(blocks)[0]], home)
+            missing = subprocess.run(probe, check=False, capture_output=True, text=True)
+            self.assertNotEqual(0, missing.returncode)
 
     def test_each_probe_has_a_removal_task_that_removes_the_link_only(self) -> None:
         blocks = tasks()
