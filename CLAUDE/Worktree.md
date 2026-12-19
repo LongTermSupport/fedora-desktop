@@ -48,7 +48,7 @@ Never meet the cap by exempting branches or raising it. Fix the cause.
   (Agent `isolation: "worktree"`), so the main checkout stays clean for `qa-all`.
 - **Merge a sub-agent branch at its last work commit, never at a park commit.** Since hooks-daemon
   3.80.8 `branch-park` records the park in git config only (no commit, no push, local to the
-  clone); a park commit exists only from `--commit` or `branches.park.commit: true`, or from an
+  clone, so another seat's clone does not see it); a park commit exists only from `--commit` or `branches.park.commit: true`, or from an
   older park. Such a commit is unsigned (a daemon fault) while F44 accepts only signed commits:
   one merged park commit blocks the push of everything above it, and every later agent worktree
   inherits it. Merge `<work-sha>`, not the branch name, then reap.
