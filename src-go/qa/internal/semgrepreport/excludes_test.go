@@ -108,6 +108,67 @@ func TestScopeOfARuleWithAnIncludeReadsEverything(t *testing.T) {
 	}
 }
 
+// An include whose every glob names files by an extension (`ci/jobs/*.yml`,
+// `tools/ci-*.bash`) cannot be a directory pattern, so it is matched as it reads: the rule
+// reads those files and no other. A sibling rule without an include still reads what it reads.
+func TestScopeOfARuleWithFileGlobIncludesReadsOnlyThoseFiles(t *testing.T) {
+	scope, err := ParseScope("r.yml", []byte("rules:\n  - id: a\n    paths:\n      exclude: ['docs/**']\n"+
+		"  - id: b\n    paths:\n      include: ['ci/jobs/*.yml', 'tools/ci-*.bash']\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]bool{
+		"docs/a.md": false, "ci/jobs/qa.yml": true, "tools/ci-fetch.bash": true,
+		"CLAUDE/Plan/00001-x/PLAN.md": true, "tools/other.bash": true,
+	} {
+		if got := scope.Reads(rel); got != want {
+			t.Errorf("Reads(%s) = %v, want %v", rel, got, want)
+		}
+	}
+	only, err := ParseScope("r.yml", []byte("rules:\n  - id: b\n    paths:\n      include: ['ci/jobs/*.yml', 'tools/ci-*.bash']\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]bool{
+		"ci/jobs/qa.yml": true, "tools/ci-fetch.bash": true,
+		"CLAUDE/Plan/00001-x/PLAN.md": false, "tools/other.bash": false, "untracked/n.md": false,
+	} {
+		if got := only.Reads(rel); got != want {
+			t.Errorf("include-only: Reads(%s) = %v, want %v", rel, got, want)
+		}
+	}
+}
+
+// A directory name can hold a dot (`.github`, `vendor/github.com`, `docs/v1.2`), and a literal
+// file path says nothing of what else matches: only a last segment with a wildcard followed by a
+// literal extension is a file pattern. Anything else reads everything, the safe direction.
+func TestScopeOfADotInADirectoryNameIsNotAFilePattern(t *testing.T) {
+	for _, include := range []string{"['.github']", "['vendor/github.com']", "['docs/v1.2']", "['tools/ci-fetch.bash']"} {
+		scope, err := ParseScope("r.yml", []byte("rules:\n  - id: a\n    paths:\n      include: "+include+"\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, rel := range []string{".github/x.md", "vendor/github.com/a.go", "docs/v1.2/a.md", "tools/ci-fetch.bash"} {
+			if !scope.Reads(rel) {
+				t.Errorf("include %s: Reads(%s) = false, want true", include, rel)
+			}
+		}
+	}
+}
+
+// A slash-less file glob is pinned as the matcher answers it today: it reaches a file at depth.
+func TestScopeOfASlashlessFileGlobReachesDeepFiles(t *testing.T) {
+	scope, err := ParseScope("r.yml", []byte("rules:\n  - id: a\n    paths:\n      include: ['*.bash']\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]bool{"x.bash": true, "tools/lib/x.bash": true, "tools/x.md": false} {
+		if got := scope.Reads(rel); got != want {
+			t.Errorf("Reads(%s) = %v, want %v", rel, got, want)
+		}
+	}
+}
+
 func TestScopeOfARuleWithNoPathsReadsEverything(t *testing.T) {
 	scope, err := ParseScope("r.yml", []byte("rules:\n  - id: a\n    paths:\n      exclude: ['docs/**']\n  - id: b\n    pattern: x\n"))
 	if err != nil {
