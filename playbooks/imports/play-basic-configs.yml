@@ -471,6 +471,9 @@
     # stop= line aborts the transaction while /boot has less than 1.5 x the largest kernel set
     # free. After the build above, so the command it names is there. The directory is the
     # plugin package's; under --check, on a host without it yet, the copy is skipped.
+    # boot_floor_hook: false (host_vars) removes the hook instead. No package task above is a
+    # kernel transaction (none installs, upgrades or pulls in kernel-core, which the hook is
+    # filtered on), so the hook cannot block the run that removes it.
     - name: Create the dnf actions directory
       ansible.builtin.file:
         path: /etc/dnf/libdnf5-plugins/actions.d
@@ -479,6 +482,7 @@
         group: root
         mode: "0755"
       register: dnf_actions_dir
+      when: boot_floor_hook | default(true) | bool
 
     - name: Refuse a kernel transaction while /boot is under its floor (dnf actions hook)
       ansible.builtin.copy:
@@ -487,7 +491,15 @@
         owner: root
         group: root
         mode: "0644"
-      when: not (ansible_check_mode and dnf_actions_dir is changed)
+      when:
+        - boot_floor_hook | default(true) | bool
+        - not (ansible_check_mode and dnf_actions_dir is changed)
+
+    - name: Remove the dnf actions hook (boot_floor_hook is false)
+      ansible.builtin.file:
+        path: /etc/dnf/libdnf5-plugins/actions.d/fedora-desktop-boot-floor.actions
+        state: absent
+      when: not (boot_floor_hook | default(true) | bool)
 
     # Plan 00289: the journal's size cap. With none set journald takes up to 10% of the
     # filesystem; update-only --tidy (run by shutdown-with-update) reads this drop-in and vacuums

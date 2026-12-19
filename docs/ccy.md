@@ -778,11 +778,14 @@ Container images are pruned by their own daily timer (`play-podman.yml`). It als
 **The `/boot` floor.** No kernel is installed unless `/boot` has at least 1.5 times the
 largest installed kernel set free. A set is one kernel version's `vmlinuz`, `initramfs`
 (with its kdump image), `System.map` and `config` in `/boot`. The rescue image does not
-count, because a kernel update never makes another. Below the floor the update is refused
-with a message naming the free space, the floor and the largest set. No kernel is ever
-removed automatically: free `/boot` yourself (remove an old `kernel-core` version) and
-update again. The check is `update-only --boot-floor` (`src-go/internal/bootfloor`). It
-guards in two places:
+count, because a kernel update never makes another. A `/boot` with no kernel set at all (no
+`vmlinuz-<version>`: a UKI, ostree, a container) has no floor; the check notes that and
+passes. Below the floor a kernel update is refused with a message naming the free space,
+the floor and the largest set. No kernel is ever removed automatically: everything but the
+kernel still updates with `dnf upgrade --exclude='kernel*'`, and for the kernel you free
+`/boot` yourself (remove an old `kernel-core` version, never the running one) and update
+again. The check is `update-only --boot-floor` (`src-go/internal/bootfloor`). It guards in
+two places:
 
 - **Under every dnf5 transaction that brings in a kernel.** `play-basic-configs.yml`
   installs `libdnf5-plugin-actions` and
@@ -792,12 +795,16 @@ guards in two places:
   `dnf`, the `dnf` that `shutdown-with-update` runs, and any other libdnf5 program that
   loads plugins. On Fedora 44 that includes PackageKit's DNF5 backend and GNOME Software's
   dnf5daemon backend. Whether those load the actions plugin has not been checked on a real
-  host yet.
-- **In `update-only` itself.** Before its `dnf -y upgrade` it runs the same check and
-  refuses the whole upgrade below the floor, or when `/boot` cannot be read, because it
-  cannot tell beforehand whether the upgrade brings a kernel. It lists that as a failed
-  `dnf upgrade` step. `shutdown-with-update` has no check of its own: its bash is at its
-  size ratchet, so it relies on the dnf hook.
+  host yet. `boot_floor_hook: false` in `host_vars` makes `play-basic-configs.yml` remove the
+  hook instead of writing it. That run is never blocked by the hook itself: the hook fires
+  only on a transaction bringing in `kernel-core`, and none of that play's package tasks
+  does.
+- **In `update-only` itself.** Before its dnf upgrade it runs the same check. Below the
+  floor, or when `/boot` cannot be read, it upgrades with `--exclude=kernel*` (every package
+  named `kernel*`), so security fixes outside `/boot` still install. It warns loudly on
+  stderr and in the journal on every such run, and lists the held-back kernel with the
+  failed steps, so it exits 1, as for a failed step. `shutdown-with-update` has no check of
+  its own: its bash is at its size ratchet, so it relies on the dnf hook.
 
 On an NVIDIA laptop the floor is met by keeping nouveau out of the initramfs
 ([playbooks.md](playbooks.md#play-nvidiayml)).
