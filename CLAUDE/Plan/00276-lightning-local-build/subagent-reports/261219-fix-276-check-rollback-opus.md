@@ -45,7 +45,7 @@ written and checked, the crate list, the run lock, installed-already, cached bui
 waiting-build gate, and the host_vars reads with the memory and disk checks. The flathub remote,
 the builder and a stale build drop-in are read, never changed. The manifest check needs the
 builder app: while it is not installed the gate prints `[NOT RUN]` and the run ends with
-`FAILED legs` and exit 1, never "all legs OK".
+`NOT OK under --check: not run here: ...` and exit 1, never "all legs OK".
 
 **Decisions.** `--check` now fetches into the mirror and writes the manifest and host_vars
 values into the work dir, as a real run does: the upstream gate cannot be judged without the
