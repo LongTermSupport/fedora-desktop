@@ -38,6 +38,8 @@ Use these Unicode icons in plan documents:
 
 - [00296-ccy-screen-watch-rollout](00296-ccy-screen-watch-rollout/) - Not Started, blocked on teamchat's host-side `notice` verb (teamchat issue 132). Turning on ccy's screen watch (ccy issue 188): per-host `host_vars` with the default left off, the facts a host seat checks, and the run order.
 
+- [00297-laptop-disk-upkeep](00297-laptop-disk-upkeep/) - Not Started. Three ways a btrfs laptop fills its disk, each put under the playbooks with a warning floor and no automatic deletion: a monthly btrfs balance and scrub (warn below 50 GiB unallocated), the rclone mounts' cache cap (20G, 14 days, 50G minimum free), and the logs (journald persistent and capped, rsyslog off). The `/boot` headroom item is a separate unit.
+
 - [00293-rust-build-trees-reclaim](00293-rust-build-trees-reclaim/) - In Progress. Rust build trees (issue #655): stale `target/` trees listed with size and age by a `reclaim` item and removed only after a confirmation; worktree removal unblocked upstream (hooks-daemon #754).
 
 - [00289-shutdown-cleans-regenerable-data](00289-shutdown-cleans-regenerable-data/) - In Progress. Regenerable data that fills a disk: a journald size cap and a one-time removal of the retired ccy Go caches, from plays, and `update-only --tidy`, which shutdown-with-update runs after its updates (the journal vacuum, free space per filesystem with a warning under 10%); images stay with their daily timer (Task 2.4 closed, issue #650). Landed on F44; awaiting the host run.
