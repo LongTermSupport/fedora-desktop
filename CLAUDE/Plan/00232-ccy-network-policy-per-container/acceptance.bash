@@ -152,6 +152,7 @@ readonly TEAM="${team}"
 
 plan_prime_sudo
 plan_start_log auto
+plan_git_tmp
 printf '==> team %s, throwaway seats %s and %s\n' "${TEAM}" "${SEAT_A}" "${SEAT_B}"
 
 # ── the two sessions ────────────────────────────────────────────────────────────────────

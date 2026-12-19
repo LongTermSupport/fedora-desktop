@@ -179,6 +179,7 @@ resolve_bus_address || exit $?
 
 plan_prime_sudo
 plan_start_log auto
+plan_git_tmp
 
 readonly INSTALLER="${PLAN_REPO_ROOT}/files/usr/local/sbin/agent-bus-install"
 readonly AGENT_BUS="/usr/local/bin/agent-bus"

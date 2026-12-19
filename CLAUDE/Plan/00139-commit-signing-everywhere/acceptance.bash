@@ -59,6 +59,7 @@ fi
 
 plan_require_host "it checks this user's git config and signing key"
 plan_start_log auto
+plan_git_tmp
 
 readonly DECLARED=14
 readonly XDG_CONFIG="${XDG_CONFIG_HOME:-${HOME}/.config}/git/config"
@@ -190,10 +191,10 @@ done
 verdict "8. ${XDG_CONFIG} holds none of gpg.format, user.signingkey, alias.sign-deploy" "" "${left}"
 
 echo "== a real commit and tag, made with your own config"
-scratch="${PLAN_RUN_DIR}/scratch-repo"
+scratch="${PLAN_GIT_TMP}/scratch-repo"
 signers="${PLAN_RUN_DIR}/allowed_signers"
 printf '%s namespaces="git" %s\n' "$(global_get user.email)" "${pub_fields}" >"${signers}"
-git init -q "${scratch}"
+git init -q "${PLAN_GIT_TMP}/scratch-repo"
 # A commit or tag that cannot be signed fails outright, which is itself the finding.
 if out="$(git -C "${scratch}" commit -q --allow-empty --no-verify -m "plan 00139 acceptance" 2>&1)" &&
     out="$(git -C "${scratch}" -c gpg.ssh.allowedSignersFile="${signers}" verify-commit HEAD 2>&1)"; then
@@ -300,8 +301,8 @@ else
     wrong_pick=""
     still_registered=""
     checked=0
-    pick_repo="${PLAN_RUN_DIR}/pick-repo"
-    git init -q "${pick_repo}"
+    pick_repo="${PLAN_GIT_TMP}/pick-repo"
+    git init -q "${PLAN_GIT_TMP}/pick-repo"
     git -C "${pick_repo}" remote add origin git@github.com:example/example.git
     while read -r -u 3 alias login; do
         if [[ -z "${alias}" ]]; then

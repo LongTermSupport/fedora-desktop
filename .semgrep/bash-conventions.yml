@@ -1175,7 +1175,7 @@ rules:
   # What it does not see: CLAUDE/QA.md, "plan-git-repo-in-checkout".
   - id: plan-git-repo-in-checkout
     patterns:
-      - pattern-regex: '(?m)^(?![ \t]*#)(?![^\n]*\bPLAN_GIT_TMP\b)[^\n]*?(?:^|[;&|(!{]|\$\(|\b(?:if|then|do|else|elif|while|until|time|exec)[ \t])[ \t]*(?:env[ \t]+(?:-[^ \t\n]+[ \t]+)*)?(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t\n]*[ \t]+)*(?:(?:command|sudo|nice|timeout[ \t]+[^ \t\n]+)[ \t]+)*(?:[A-Za-z_][A-Za-z0-9_]*[ \t]+"[^"\n]*"[ \t]+)?git(?:[ \t]+(?:-[cC][ \t]+[^ \t\n]+|--?[A-Za-z][A-Za-z-]*(?:=[^ \t\n]+)?))*[ \t]+(?:init|clone|worktree[ \t]+add|submodule[ \t]+add)\b[^\n]*'
+      - pattern-regex: '(?m)^(?![ \t]*#)(?![^\n#]*\bPLAN_GIT_TMP\b)[^\n]*?(?:^|[;&|(!{]|\$\(|\b(?:if|then|do|else|elif|while|until|time|exec)[ \t])[ \t]*(?:env[ \t]+(?:-[^ \t\n]+[ \t]+)*)?(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t\n]*[ \t]+)*(?:(?:command|sudo|nice|timeout[ \t]+[^ \t\n]+)[ \t]+)*(?:[A-Za-z_][A-Za-z0-9_]*[ \t]+"[^"\n]*"[ \t]+)?git(?:[ \t]+(?:-[cC][ \t]+[^ \t\n]+|--?[A-Za-z][A-Za-z-]*(?:=[^ \t\n]+)?))*[ \t]+(?:init|clone|worktree[ \t]+add|submodule[ \t]+add)\b[^\n]*'
       - pattern-not-regex: '(?m)^[^''\n]*(?:''[^''\n]*''[^''\n]*)*''[^''\n]*\bgit\b[^''\n]*\b(?:init|clone|add)\b[^\n]*$'
       - pattern-not-regex: '(?s)\bif[ \t]+(?:![ \t]+)?\[\[[ \t]+(?:![ \t]+)?-[de][ \t]+"\$\{?(\w+)\}?"[ \t]*\]\][ \t]*;[ \t]*then\b(?:(?!\n\}).)*?\bgit\b[^\n]*\b(?:init|clone)\b[^\n]*"\$\{?\1\}?"[^\n]*'
     paths:

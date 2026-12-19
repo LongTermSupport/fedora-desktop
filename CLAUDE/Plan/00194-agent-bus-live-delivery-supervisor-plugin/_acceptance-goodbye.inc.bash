@@ -302,8 +302,9 @@ gb_make_checkout() {
     local url file
     url="$(git -C "${PLAN_REPO_ROOT}" remote get-url origin)" || return 1
     GB_CHECKOUT_MADE=1
+    GB_CHECKOUT="${PLAN_GIT_TMP:?}/checkout/accept194"
     mkdir -p -- "${GB_CHECKOUT}/.claude/ccy" || return 1
-    git -c init.defaultBranch=main init -q -- "${GB_CHECKOUT}" || return 1
+    git -c init.defaultBranch=main init -q -- "${PLAN_GIT_TMP}/checkout/accept194" || return 1
     git -C "${GB_CHECKOUT}" remote add origin "${url}" || return 1
     gb_signing_off "${GB_CHECKOUT}" || return 1
     for file in "${GB_CCY_FILES[@]}"; do
@@ -891,15 +892,18 @@ gb_fake_pane() { gb_pane_clean "fake-panes/$1"; }
 # gb_fake_signing <off|inherited> — ccy's own signing check (configure_git_signing, as the
 # launcher calls it with --no-ssh) on a checkout made as the scratch one is (off) or without
 # gb_signing_off (inherited), under a ~/.gitconfig that signs every commit and tag with SSH as
-# the owner's does. Only the fixture's config is read: never this host's.
+# the owner's does. Only the fixture's config is read: never this host's. The project is a git
+# repository, so it is made under PLAN_GIT_TMP, outside the checkout; the config stays with the
+# run's evidence.
 gb_fake_signing() {
-    local dir gitconfig setting
+    local dir project gitconfig setting
     dir="$(gb_ev "fake-signing/$1")"
+    project="${PLAN_GIT_TMP:?}/fake-signing/$1/project"
     gitconfig="${dir}/gitconfig"
-    mkdir -p -- "${dir}/project" || return 1
-    git -c init.defaultBranch=main init -q -- "${dir}/project" || return 1
+    mkdir -p -- "${dir}" "${project}" || return 1
+    git -c init.defaultBranch=main init -q -- "${PLAN_GIT_TMP}/fake-signing/$1/project" || return 1
     if [[ "$1" == off ]]; then
-        gb_signing_off "${dir}/project" || return 1
+        gb_signing_off "${project}" || return 1
     fi
     : >"${gitconfig}" || return 1
     for setting in gpg.format=ssh "user.signingkey=${dir}/id" commit.gpgsign=true tag.gpgsign=true; do
@@ -907,7 +911,7 @@ gb_fake_signing() {
     done
     env -u GIT_CONFIG_COUNT -u GIT_CONFIG_PARAMETERS HOME="${dir}" GIT_CONFIG_GLOBAL="${gitconfig}" GIT_CONFIG_NOSYSTEM=1 \
         bash -c "source \"\$1/common-pure.bash\" && source \"\$1/ssh-handling.bash\" && configure_git_signing \"\$2\" \"\$3\" '' '' 0" \
-        gb-signing "${GB_CCY_LIB}" "${gitconfig}" "${dir}/project"
+        gb-signing "${GB_CCY_LIB}" "${gitconfig}" "${project}"
 }
 
 # gb_fake_launcher_died — a pane where the launcher refused to start: the reason given is its

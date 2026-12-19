@@ -100,6 +100,7 @@ fi
 
 plan_prime_sudo
 plan_start_log auto
+plan_git_tmp
 
 # The names the M7 legs read (_acceptance-m7.inc.bash). SEAT and SEAT_LIST are theirs; the
 # seats here are the ones agent-bus offers the scratch checkout (consent_choose_seats).

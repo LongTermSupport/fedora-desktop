@@ -185,8 +185,8 @@ echo "=== connect: the throwaway session is launched on the podman network ==="
 conf="${work}/last-launch.conf"
 printf 'LAST_TOKEN="t1"\nLAST_SSH_KEYS=""\nLAST_NETWORK=""\nLAST_TEAMS="team1"\n' >"${conf}"
 got="$(
-    export PLAN_RUN_DIR="${work}/run" LAST_LAUNCH="${conf}" CONNECT_KEY=np232c
-    mkdir -p -- "${PLAN_RUN_DIR}"
+    export PLAN_RUN_DIR="${work}/run" PLAN_GIT_TMP="${work}/git" LAST_LAUNCH="${conf}" CONNECT_KEY=np232c
+    mkdir -p -- "${PLAN_RUN_DIR}" "${PLAN_GIT_TMP}"
     # shellcheck source-path=SCRIPTDIR
     # shellcheck source=_acceptance-sessions.inc.bash
     source "${scriptDir}/_acceptance-sessions.inc.bash"

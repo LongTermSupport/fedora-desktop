@@ -1502,6 +1502,8 @@ repo_in_the_run_directory() {
     mkdir -p "${d}" && git -C "${d}" submodule add "${url}" vendor/x
     # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
     git clone --quiet "${REPO_URL}" "${CLONE}"
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    git init -q "${scratch}" # a comment naming PLAN_GIT_TMP is not the path
 }
 repo_under_the_temp_directory() {
     # ruleid: ccy-host-git-unhardened

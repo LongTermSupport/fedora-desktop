@@ -140,9 +140,10 @@ consent_make_checkout() {
     local url org
     url="$(git -C "${PLAN_REPO_ROOT}" remote get-url origin)" || return 1
     org="$("${CHECK[@]}" github-owner "${url}")" || return 1
-    SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/plan00201-consent.XXXXXX")" || return 1
+    SCRATCH="${PLAN_GIT_TMP:?}/consent"
+    mkdir -- "${SCRATCH}" || return 1
     SCRATCH_TOP="${SCRATCH}/${CONSENT_SCRATCH_REPO}"
-    git init -q -- "${SCRATCH_TOP}" || return 1
+    git init -q -- "${PLAN_GIT_TMP}/consent/${CONSENT_SCRATCH_REPO}" || return 1
     git -C "${SCRATCH_TOP}" remote add origin "https://github.com/${org}/${CONSENT_SCRATCH_REPO}.git" || return 1
     if consent_exists "${SCRATCH_TOP}/.claude"; then
         printf '[FAIL] the new scratch checkout %s has a .claude/ already\n' "${SCRATCH_TOP}" >&2

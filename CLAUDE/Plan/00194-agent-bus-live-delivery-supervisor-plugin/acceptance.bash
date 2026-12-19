@@ -141,6 +141,7 @@ reject_leg() {
 if [[ "${FAKE}" -eq 1 ]]; then
     # STANDARD-EXCEPTION(R2): --fake reads only the fixtures it writes, so where it runs does not matter
     plan_start_log auto
+    plan_git_tmp
     readonly REPORT="${PLAN_RUN_DIR}/acceptance-fake-report.md"
     # shellcheck source-path=SCRIPTDIR
     # shellcheck source=_acceptance-goodbye.inc.bash
