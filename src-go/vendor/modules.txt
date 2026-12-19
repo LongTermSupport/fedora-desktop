@@ -19,7 +19,7 @@ github.com/LongTermSupport/lts-agentic-go-kit/testkit/testconn
 github.com/LongTermSupport/lts-agentic-go-kit/testkit/unitsandbox
 github.com/LongTermSupport/lts-agentic-go-kit/ttyecho
 github.com/LongTermSupport/lts-agentic-go-kit/ui
-# github.com/LongTermSupport/lts-agentic-teamchat v0.1.25
+# github.com/LongTermSupport/lts-agentic-teamchat v0.1.67
 ## explicit; go 1.26.0
 github.com/LongTermSupport/lts-agentic-teamchat/declare
 github.com/LongTermSupport/lts-agentic-teamchat/duty
@@ -109,5 +109,11 @@ go.yaml.in/yaml/v3
 golang.org/x/sys/unix
 # golang.org/x/text v0.39.0
 ## explicit; go 1.25.0
+golang.org/x/text/cases
+golang.org/x/text/internal
+golang.org/x/text/internal/language
+golang.org/x/text/internal/language/compact
+golang.org/x/text/internal/tag
+golang.org/x/text/language
 golang.org/x/text/transform
 golang.org/x/text/unicode/norm

@@ -600,7 +600,7 @@ func (r *run) account(ctx context.Context, p *Pending) error {
 	case found && r.files.roster.Members[p.Handle].State == MemberClaimed:
 		r.note("member " + p.Handle + " account adopted")
 	case !found:
-		if _, err := r.d.Admin.CreateAccount(ctx, id, rand.Text(), ""); err != nil {
+		if _, err := r.d.Admin.CreateAccount(ctx, id, rand.Text(), r.team.Nicknames[p.Handle]); err != nil {
 			return failed(StepAccount, err)
 		}
 		r.note("member " + p.Handle + " account created")
@@ -752,7 +752,11 @@ func (r *run) roleApply(ctx context.Context) error {
 // written, and posts it to main under a transaction ID derived from p, so a re-post is stored
 // once (MO7).
 func (r *run) notice(ctx context.Context, p *Pending, event, handle, role string) error {
-	roster, err := DeriveRoster(r.files.roster, r.team)
+	armed, err := r.d.Armed()
+	if err != nil {
+		return refused(p.Step, err)
+	}
+	roster, err := DeriveRoster(r.files.roster, r.team, armed)
 	if err != nil {
 		return refused(p.Step, err)
 	}

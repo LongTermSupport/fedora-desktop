@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/lts-agentic-teamchat/declare"
+	"github.com/LongTermSupport/lts-agentic-teamchat/internal/failover"
 	teamroles "github.com/LongTermSupport/lts-agentic-teamchat/internal/roles"
 	"github.com/LongTermSupport/lts-agentic-teamchat/internal/rooms"
 	"github.com/LongTermSupport/lts-agentic-teamchat/matrix"
@@ -32,6 +33,7 @@ type Admin interface {
 	Account(ctx context.Context, userID string) (matrix.Account, bool, error)
 	CreateAccount(ctx context.Context, userID, password, displayName string) (matrix.Account, error)
 	SetLocked(ctx context.Context, userID string, locked bool) error
+	SetDisplayName(ctx context.Context, userID, displayName string) error
 	ResetPassword(ctx context.Context, userID, password string) error
 	Devices(ctx context.Context, userID string) ([]matrix.Device, error)
 	Activity(ctx context.Context, userID string) (matrix.Activity, bool, error)
@@ -48,7 +50,18 @@ type Deps struct {
 	Approvals             declare.Approvals
 	RosterPath, RoomsPath string
 	GuestDir              string // the guest seats' token copies (C 3.6.3), the child's own
-	Now                   func() time.Time
+	// ArmedPath is the host's failover switch as the admin parent recorded it (Plan 00002 Task 4.9);
+	// empty is a Deps that was given none, which reads as off.
+	ArmedPath string
+	Now       func() time.Time
+}
+
+// Armed is whether the host's failover switch is on, read from the marker the admin parent keeps.
+func (d Deps) Armed() (bool, error) {
+	if d.ArmedPath == "" {
+		return false, nil
+	}
+	return failover.Armed(d.ArmedPath)
 }
 
 // The steps a failure names (AP11); StepFiles is reading the roster file and rooms record.
@@ -57,6 +70,7 @@ const (
 	StepAdmins = "admins"
 	StepFiles  = "files"
 	StepHumans = "humans"
+	StepNames  = "nicknames"
 	StepRooms  = "rooms"
 	StepRoles  = "roles"
 )
@@ -141,7 +155,7 @@ func Run(ctx context.Context, d Deps, in declare.Input) (Result, error) {
 	}
 	r := newRun(d, asApproved(in.Team, *approved), OpTeamApply)
 	r.res.TeamFile = r.team.Canonical()
-	for _, step := range []func(context.Context) error{r.admins, r.load, r.checkRoles, r.checkStandIn, r.humans, r.rooms, r.lockRemoved, r.assignActing, r.finish} {
+	for _, step := range []func(context.Context) error{r.admins, r.load, r.checkRoles, r.checkStandIn, r.humans, r.nicknames, r.rooms, r.lockRemoved, r.assignActing, r.finish} {
 		if err = step(ctx); err != nil {
 			break
 		}
@@ -285,13 +299,43 @@ func (r *run) human(ctx context.Context, name string, acct *matrix.Account) erro
 	return r.save(StepHumans)
 }
 
+// nicknames sets the display name of each enrolled or parked member's account to the nickname the
+// team declares for it (Plan 00023). A seat with none keeps the name it has, and a label for a
+// seat with no member or no live account waits for it. The roster file is not touched: the
+// account is the state.
+func (r *run) nicknames(ctx context.Context) error {
+	for _, handle := range slices.Sorted(maps.Keys(r.team.Nicknames)) {
+		if m, ok := r.files.roster.Members[handle]; !ok || m.State != MemberEnrolled && m.State != MemberParked {
+			continue
+		}
+		id := proto.UserID(handle, r.team.ServerName)
+		acct, found, err := r.d.Admin.Account(ctx, id)
+		if err != nil {
+			return failed(StepNames, err)
+		}
+		want := r.team.Nicknames[handle]
+		if !found || acct.Deactivated || acct.DisplayName == want {
+			continue
+		}
+		if err := r.d.Admin.SetDisplayName(ctx, id, want); err != nil {
+			return failed(StepNames, err)
+		}
+		r.note("member " + handle + " nickname set")
+	}
+	return nil
+}
+
 // rooms is bootstrap step 4 (AP8).
 func (r *run) rooms(ctx context.Context) error { return r.converge(ctx, StepRooms) }
 
 // converge runs the rooms engine over the roster derived now, and stores the roster rev the
 // engine wrote, a failure's included.
 func (r *run) converge(ctx context.Context, step string) error {
-	roster, err := DeriveRoster(r.files.roster, r.team)
+	armed, err := r.d.Armed()
+	if err != nil {
+		return refused(step, err)
+	}
+	roster, err := DeriveRoster(r.files.roster, r.team, armed)
 	if err != nil {
 		return refused(step, err)
 	}
@@ -489,8 +533,10 @@ func deriveFailover(team declare.Team, members map[string]proto.RosterMember) pr
 
 // DeriveRoster is A's roster from the roster file and the applied team (AP4): the enrolled
 // declared humans, every enrolled or parked member, A's default limits. It is validated by A's
-// rules, with placeholder rooms, before the rooms step uses it.
-func DeriveRoster(f RosterFile, team declare.Team) (proto.Roster, error) {
+// rules, with placeholder rooms, before the rooms step uses it. The roster names the failover only
+// while the host's switch is armed (Plan 00002 Task 4.9): a member sees only the roster, so a
+// declared standby with the switch off arms neither the fence nor the replay of unanswered posts.
+func DeriveRoster(f RosterFile, team declare.Team, armed bool) (proto.Roster, error) {
 	server := team.ServerName
 	r := proto.Roster{
 		Team: team.ID.String(), Name: team.Name, Rev: f.Rev, RestoreEpoch: f.RestoreEpoch,
@@ -506,9 +552,13 @@ func DeriveRoster(f RosterFile, team declare.Team) (proto.Roster, error) {
 			continue
 		}
 		role := teamroles.ForDuty(handle == f.Coordinator, team.DutyOf(handle))
-		r.Members[proto.UserID(handle, server)] = proto.RosterMember{Role: role, HumanText: m.HumanText, Parked: m.State == MemberParked}
+		r.Members[proto.UserID(handle, server)] = proto.RosterMember{
+			Role: role, HumanText: m.HumanText, Parked: m.State == MemberParked, Nickname: team.Nicknames[handle],
+		}
 	}
-	r.Failover = deriveFailover(team, r.Members)
+	if armed {
+		r.Failover = deriveFailover(team, r.Members)
+	}
 	r.Failover.Returning = r.Failover.Returning || (f.Returning && r.Failover.Primary != "")
 	check := r
 	check.Rev = max(r.Rev, 1)

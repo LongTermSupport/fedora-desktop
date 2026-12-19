@@ -372,6 +372,12 @@ func ApprovedFile(t TeamID) string { return StatusTeamDir(t) + "/approved.json" 
 // LXCOnlineFile is the team's record of its LXC members online.
 func LXCOnlineFile(t TeamID) string { return StatusTeamDir(t) + "/lxc-online.json" }
 
+// FailoverArmedFile is the host's coordinator-failover switch as the admin parent last recorded it,
+// where every roster derivation, the child verbs' included, reads it: the verbs run with a bare
+// environment and cannot read the switch themselves. It is host-wide and is not carried, backed up or
+// restored.
+const FailoverArmedFile = StatusRoot + "/failover-armed.json"
+
 // FailoverFile is the health tick's own record of the presence runs it judges a coordinator's
 // standby from. It is the tick's and is not carried, backed up or restored.
 func FailoverFile(t TeamID) string { return StatusTeamDir(t) + "/failover.json" }

@@ -87,6 +87,9 @@ type RosterMember struct {
 	HumanText     bool
 	Parked        bool
 	ReceiptSender string
+	// Nickname is the label a person reads in place of the seat's handle, empty for none
+	// (Plan 00023). It decides no role and no routing.
+	Nickname string
 }
 
 // RestartReceiptFrom is whether a restart receipt for target posted by sender counts: sender is
@@ -210,9 +213,11 @@ func decodeMembers(f *fields, obj Value) map[string]RosterMember {
 			HumanText:     mf.boolean("human_text", true, "shape"),
 			Parked:        mf.boolean("parked", false, "shape"),
 			ReceiptSender: mf.str("receipt_sender", false, "shape"),
+			Nickname:      mf.str("nickname", false, "shape"),
 		}
 		f.fail(mf.rule)
 	}
+	keepNicknames(members)
 	return members
 }
 
@@ -326,6 +331,7 @@ func (r Roster) Validate(server, team, mainRoom string) error {
 		{r.QuestionFloor >= 0 && r.QuestionFloor <= maxEpoch, "question_floor"},
 		{r.validHumans(server), "humans"},
 		{r.validMembers(server), "members"},
+		{r.validNicknames(), "nickname"},
 		{r.validFailover(), "failover"},
 		{validSideRooms(r.Rooms, mainRoom), "rooms"},
 	}
@@ -422,6 +428,9 @@ func (r Roster) Encode() Value {
 		}
 		if m.ReceiptSender != "" {
 			entry = append(entry, M("receipt_sender", Str(m.ReceiptSender)))
+		}
+		if m.Nickname != "" {
+			entry = append(entry, M("nickname", Str(m.Nickname)))
 		}
 		members = append(members, M(id, Obj(entry...)))
 	}
