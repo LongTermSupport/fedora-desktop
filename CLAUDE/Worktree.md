@@ -46,10 +46,12 @@ Never meet the cap by exempting branches or raising it. Fix the cause.
   work was for, e.g. `F43`). Create a worktree from the main checkout only, never inside
   another worktree's `.claude/worktrees/`. An agent that edits files works in its own worktree
   (Agent `isolation: "worktree"`), so the main checkout stays clean for `qa-all`.
-- **Merge a sub-agent branch at its last work commit, never at its park commit.** The stop guard
-  makes a sub-agent park its branch, and `branch-park` commits unsigned (a daemon fault), while
-  F44 accepts only signed commits. One merged park commit blocks the push of everything above it,
-  and every later agent worktree inherits it. Merge `<work-sha>`, not the branch name, then reap.
+- **Merge a sub-agent branch at its last work commit, never at a park commit.** Since hooks-daemon
+  3.80.8 `branch-park` records the park in git config only (no commit, no push, local to the
+  clone); a park commit exists only from `--commit` or `branches.park.commit: true`, or from an
+  older park. Such a commit is unsigned (a daemon fault) while F44 accepts only signed commits:
+  one merged park commit blocks the push of everything above it, and every later agent worktree
+  inherits it. Merge `<work-sha>`, not the branch name, then reap.
 - **Finished work never put up for review.** A branch whose work is done gets a PR the same day.
   Paused work is parked with `hooks-daemon branch-park <name> --reason ...`, never left to go
   dormant.
