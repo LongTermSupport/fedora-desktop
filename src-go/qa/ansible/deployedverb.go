@@ -32,7 +32,12 @@ import (
 // to run (play-<name>.yml); or the call's own failure tolerated (failed_when) and a later assert
 // or fail that tests its register and names the play, as play-nvidia's --boot-floor call does.
 // A task file imported through a variable name, or a dest built in a loop, names no file the
-// rule can know: a lower bound.
+// rule can know: a lower bound. It is one in three more ways. A check is tied to its verb by
+// substring and to the play by name, not to the register of the --help task, so an assert that
+// only mentions the verb clears the call. An install in another task file that the same play
+// imports earlier is not seen (a false report, cleared by a --help check), while an install
+// behind a when: or a tag filter counts as done (a miss). Only the first argument is judged, so
+// update-only --tidy --newest-kernel is judged on --tidy.
 
 // ruleDeployedVerb is the rule ID, printed with every finding and the anchor of its section.
 const ruleDeployedVerb = "deployed-command-verb-unchecked"
