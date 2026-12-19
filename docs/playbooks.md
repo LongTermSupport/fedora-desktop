@@ -1757,6 +1757,16 @@ NVIDIA GPU drivers:
 - Installs the CUDA toolkit and cuDNN on x86_64 (`nvidia_install_cuda: false` to skip). NVIDIA
   publishes no CUDA toolkit for Fedora aarch64, so there the driver is installed alone, and
   `nvidia_install_cuda: true` fails the play
+- Leaves nouveau (and nova_core, with the NVIDIA GSP firmware they load) out of every
+  initramfs, through `/etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf`, then runs
+  `dracut --regenerate-all -f`. That cuts each kernel's initramfs from about 163M to about
+  60M, so three kernels fit a 1G `/boot`. nouveau stays under `/lib/modules`. The play
+  refuses to do this unless the proprietary module is built for the next boot's kernel and
+  that kernel's command line blacklists nouveau (RPM Fusion's driver package adds
+  `modprobe.blacklist=nouveau,nova_core`), so a display nouveau drives is never touched. To
+  reverse it, set `nvidia_initramfs_omit_nouveau: false` in `host_vars/localhost.yml` and
+  re-run the play: it deletes the drop-in and regenerates the initramfs. The `/boot` floor
+  that guards kernel updates is described under `update-only` in [ccy.md](ccy.md)
 - Check the result with `./scripts/nvidia-status.bash` (a read-only report; `--check` gives only
   the exit status)
 
