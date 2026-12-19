@@ -115,3 +115,14 @@
   ansible.builtin.command:  # EXPECT-FINDING
     argv: [/usr/local/bin/tool, --tall, --narrow]
   changed_when: false
+
+# The help is asserted for a longer flag that only begins with the one the call uses.
+- name: Assert the help names --shallowest
+  ansible.builtin.assert:
+    that: "'--shallowest' in fixture_help.stdout"
+    fail_msg: The tool predates --shallowest. Run playbooks/play-installs.yml first.
+
+- name: Read shallow
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, --shallow]
+  changed_when: false
