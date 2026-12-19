@@ -1294,6 +1294,18 @@ Configure fast file manager and optimize file picker performance:
 - Tunes GTK file-picker portal for snappier response
 - See [docs/fast-file-manager.md](fast-file-manager.md) for details
 
+#### play-btrfs-maintenance.yml
+
+Keep a btrfs root from running out of unallocated space (skipped, and said so, where the root
+is not btrfs):
+
+- Installs `btrfsmaintenance` and writes `/etc/sysconfig/btrfsmaintenance`: a monthly balance
+  of `/` with a rising usage list (`0 5 10 20`, so the emptiest chunks move first) and a
+  monthly scrub; trim stays with `fstrim.timer` and defrag stays off
+- Starts the package's refresh unit when the file changed, so the new periods take effect, and
+  starts the first balance in the background instead of waiting a month
+- Deletes nothing
+
 #### play-ftp-camera.yml
 
 Install camera FTP server (Sony A7V):

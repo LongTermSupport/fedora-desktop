@@ -1,0 +1,114 @@
+#!/usr/bin/env -S bash -c 'p=$(realpath "$0") && exec "${p%/playbooks/*}/run.bash" "$p" "$@"'
+---
+# btrfs maintenance: a monthly balance and a monthly scrub of the root filesystem
+#
+# btrfs hands its whole device out as chunks. When every byte is allocated and none is left
+# to make a new chunk, a filesystem with free space inside its chunks still fails writes.
+# A balance gives mostly-empty chunks back. Its usage list rises (0, 5, 10, 20 percent), so
+# the emptiest chunks move first and a disk with no room still makes progress.
+#
+# The scrub reads every block and checks its checksum, so a bad one is found while a good
+# copy still exists. Trim stays with fstrim.timer, and defrag stays off.
+#
+# Nothing here deletes data. A host whose root is not btrfs is told so and left alone.
+
+- hosts: desktop
+  name: Keep a btrfs root balanced and scrubbed
+  become: true
+
+  vars:
+    scope: general   # general | gnome | server — see CLAUDE/AnsibleStyle.md
+    audience: developer   # all | developer — see CLAUDE/AnsibleStyle.md
+    btrfs_root_fstype: "{{ ansible_facts.mounts | selectattr('mount', 'equalto', '/') | map(attribute='fstype') | first | default('none') }}"
+    # In --check the install only reports itself changed and writes nothing, so the package's
+    # units do not exist yet and a task that asks for one would fail.
+    btrfs_units_absent: "{{ ansible_check_mode and btrfs_package is changed }}"
+
+  tasks:
+    - name: Scope guard — assert provisioning_profile is recognised
+      ansible.builtin.assert:
+        that:
+          - provisioning_profile in ['desktop', 'server']
+        fail_msg: |
+          provisioning_profile={{ provisioning_profile }} is not recognised.
+          Valid values: desktop, server.
+          Auto-detected from `systemctl get-default`
+          (see environment/localhost/group_vars/desktop.yml) or overridden
+          via -e provisioning_profile=desktop|server.
+
+    - name: Scope guard — end play if provisioning_profile does not match declared scope
+      ansible.builtin.meta: end_play
+      when: (scope == 'gnome' and provisioning_profile == 'server') or (scope == 'server' and provisioning_profile != 'server')
+
+    - name: Audience guard — end play on a consumer install
+      ansible.builtin.meta: end_play
+      when: install_audience != 'developer'
+
+    - name: Say that the root is not btrfs
+      ansible.builtin.debug:
+        msg: "skipped: root is not btrfs (it is {{ btrfs_root_fstype }})"
+      when: btrfs_root_fstype != 'btrfs'
+
+    - name: End the play where the root is not btrfs
+      ansible.builtin.meta: end_play
+      when: btrfs_root_fstype != 'btrfs'
+
+    - name: Install btrfsmaintenance
+      ansible.builtin.package:
+        name: btrfsmaintenance
+        state: present
+      register: btrfs_package
+
+    # The package reads this file at each run of its refresh unit. The usage lists are read
+    # by the balance job itself when it runs.
+    - name: Configure btrfsmaintenance
+      ansible.builtin.copy:
+        dest: /etc/sysconfig/btrfsmaintenance
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by fedora-desktop (playbooks/imports/optional/common/play-btrfs-maintenance.yml).
+          BTRFS_BALANCE_PERIOD="monthly"
+          BTRFS_BALANCE_MOUNTPOINTS="/"
+          BTRFS_BALANCE_DUSAGE="0 5 10 20"
+          BTRFS_BALANCE_MUSAGE="0 5 10"
+          BTRFS_SCRUB_PERIOD="monthly"
+          BTRFS_SCRUB_MOUNTPOINTS="/"
+          BTRFS_TRIM_PERIOD="none"
+          BTRFS_DEFRAG_PERIOD="none"
+      register: btrfs_sysconfig
+
+    - name: Apply the new periods
+      ansible.builtin.systemd:
+        name: btrfsmaintenance-refresh.service
+        state: started
+      when: btrfs_sysconfig is changed and not btrfs_units_absent
+
+    - name: Enable the balance timer
+      ansible.builtin.systemd:
+        name: btrfs-balance.timer
+        enabled: true
+      when: not btrfs_units_absent
+
+    - name: Enable the scrub timer
+      ansible.builtin.systemd:
+        name: btrfs-scrub.timer
+        enabled: true
+      when: not btrfs_units_absent
+
+    - name: Enable the sysconfig refresh path
+      ansible.builtin.systemd:
+        name: btrfsmaintenance-refresh.path
+        enabled: true
+        state: started
+      when: not btrfs_units_absent
+
+    # The first balance is the ramp: it runs now, in the background, instead of waiting a
+    # month for the timer. Only a changed sysconfig starts it, so a second run does not.
+    - name: Start the first balance
+      ansible.builtin.systemd:
+        name: btrfs-balance.service
+        state: started
+        no_block: true
+      when: btrfs_sysconfig is changed and not btrfs_units_absent

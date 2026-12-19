@@ -100,19 +100,22 @@ Still open, for the first phase:
 
 ### Phase 1: L1, btrfs maintenance
 
-- [ ] ⬜ **Task 1.1**: the optional play for btrfs hosts, guarded on the root filesystem's type
+- [x] ✅ **Task 1.1**: the optional play for btrfs hosts, guarded on the root filesystem's type
   (read from `ansible_mounts`); on a host whose root is not btrfs, a debug task says "skipped:
   root is not btrfs". It is a file in `playbooks/imports/optional/common/` like the other
   optional plays (not imported by `playbook-main.yml`), with its `scope` and `audience` headers.
-- [ ] ⬜ **Task 1.2**: red first. A task asserting the plan's configuration: `btrfsmaintenance`
+- [x] ✅ **Task 1.2**: red first (Go tests in `src-go/qa/ansible/btrfsmaintenance_test.go`, seen failing before the play existed). A task asserting the plan's configuration: `btrfsmaintenance`
   present, the sysconfig values below set, both timers enabled. Seen failing on a host without
   them.
-- [ ] ⬜ **Task 1.3**: install `btrfsmaintenance` from the Fedora repository and write
+- [x] ✅ **Task 1.3**: install `btrfsmaintenance` from the Fedora repository and write
   `/etc/sysconfig/btrfsmaintenance` with: `BTRFS_BALANCE_PERIOD=monthly`,
   `BTRFS_BALANCE_MOUNTPOINTS="/"`, `BTRFS_BALANCE_DUSAGE="0 5 10 20"`,
   `BTRFS_BALANCE_MUSAGE="0 5 10"`, `BTRFS_SCRUB_PERIOD=monthly`,
   `BTRFS_SCRUB_MOUNTPOINTS="/"`, `BTRFS_TRIM_PERIOD=none`, `BTRFS_DEFRAG_PERIOD=none`.
-- [ ] ⬜ **Task 1.4**: enable `btrfs-balance.timer` and `btrfs-scrub.timer`; start
+- [x] ✅ **Task 1.4** (built as tasks gated on the sysconfig's register, not handlers; a
+  dry run that skips the install skips the unit tasks too, through `btrfs_units_absent`;
+  the refresh unit's behaviour is read from the package's upstream sources, still to be
+  confirmed on the host's first run): enable `btrfs-balance.timer` and `btrfs-scrub.timer`; start
   `btrfs-balance.service` once, on the run that first writes the configuration (a handler on the
   configuration change), so a second run changes nothing. The service is a oneshot that can run
   for hours on a first balance, so the handler starts it with `no_block: true` and the play does
