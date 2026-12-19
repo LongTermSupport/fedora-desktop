@@ -776,12 +776,17 @@ Container images are pruned by their own daily timer (`play-podman.yml`). It als
 `/boot` against its floor (below), with a loud journalled warning when it is under it.
 
 **The `/boot` floor.** No kernel is installed unless `/boot` has at least 1.5 times the
-largest installed kernel set free. A set is one kernel version's `vmlinuz`, `initramfs`
-(with its kdump image), `System.map` and `config` in `/boot`. The rescue image does not
+newest installed kernel set free. A set is one kernel version's `vmlinuz`, `initramfs`
+(with its kdump image), `System.map` and `config` in `/boot`. Newest is by version order,
+numeric per part as rpm orders versions (6.9 is older than 6.18). The newest set, not the
+largest, because the next kernel is built the way the newest was: once `play-nvidia.yml`
+omits nouveau, the newest set shrinks (about 93 MiB with a 60 MiB initramfs) while the older
+sets keep their 163 MiB initramfs, and a floor sized by them would hold the kernel update
+that would roll them off. The rescue image does not
 count, because a kernel update never makes another. A `/boot` with no kernel set at all (no
 `vmlinuz-<version>`: a UKI, ostree, a container) has no floor; the check notes that and
 passes. Below the floor a kernel update is refused with a message naming the free space,
-the floor and the largest set. No kernel is ever removed automatically: everything but the
+the floor and the newest set. No kernel is ever removed automatically: everything but the
 kernel still updates with `dnf upgrade --exclude='kernel*'`, and for the kernel you free
 `/boot` yourself (remove an old `kernel-core` version, never the running one) and update
 again. The check is `update-only --boot-floor` (`src-go/internal/bootfloor`). It guards in
@@ -793,9 +798,11 @@ two places:
   `pre_transaction` action on incoming `kernel-core` packages that runs the check. Its
   `stop=` line, or its failure under `raise_error=1`, aborts the transaction. That covers
   `dnf`, the `dnf` that `shutdown-with-update` runs, and any other libdnf5 program that
-  loads plugins. On Fedora 44 that includes PackageKit's DNF5 backend and GNOME Software's
-  dnf5daemon backend. Whether those load the actions plugin has not been checked on a real
-  host yet. `boot_floor_hook: false` in `host_vars` makes `play-basic-configs.yml` remove the
+  loads plugins. **None of this is proven on a real host yet:** that the actions plugin
+  honours `stop=` and `raise_error=1`, that the `kernel-core` filter matches, and whether
+  PackageKit's DNF5 backend or GNOME Software's offline update load the plugin at all. Until
+  a real kernel update has shown the `/boot` floor line, treat only `update-only` (which holds
+  the kernel itself, below) as a guard. `boot_floor_hook: false` in `host_vars` makes `play-basic-configs.yml` remove the
   hook instead of writing it. That run is never blocked by the hook itself: the hook fires
   only on a transaction bringing in `kernel-core`, and none of that play's package tasks
   does.

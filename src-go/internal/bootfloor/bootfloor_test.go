@@ -30,8 +30,8 @@ func sampleBoot() []File {
 	}
 }
 
-func TestTheLargestSetIsOneKernelsFourFilesAndTheRescueImageIsNotOne(t *testing.T) {
-	set, err := Largest(sampleBoot())
+func TestTheNewestSetIsOneKernelsFourFilesAndTheRescueImageIsNotOne(t *testing.T) {
+	set, err := Newest(sampleBoot())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestTheLargestSetIsOneKernelsFourFilesAndTheRescueImageIsNotOne(t *testing.
 func TestAKdumpImageCountsInItsKernelsSet(t *testing.T) {
 	files := sampleBoot()[4:8]
 	files = append(files, File{Name: "initramfs-6.17.0-100.fc44.x86_64kdump.img", Size: 120 * mib})
-	set, err := Largest(files)
+	set, err := Newest(files)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,8 +52,75 @@ func TestAKdumpImageCountsInItsKernelsSet(t *testing.T) {
 	}
 }
 
-func TestABootWithNoKernelSetHasNoLargestSet(t *testing.T) {
-	_, err := Largest([]File{{Name: "vmlinuz-0-rescue-0123456789abcdef", Size: mib}, {Name: "grub2", Size: 0}})
+// After the nouveau omit the newest kernel's set is small (60 MiB initramfs) while the older
+// sets still carry the 163 MiB one. The next kernel is built like the newest, so the newest set
+// sizes the floor; sizing it by the largest would hold the first update after the fix, and a
+// held kernel never rolls the large old sets off. Newest is by version order, numeric per
+// component: 6.9 is older than 6.18, though it sorts after it as a string.
+func TestTheNewestSetByVersionSizesTheFloorNotTheLargest(t *testing.T) {
+	files := []File{
+		{Name: "vmlinuz-6.9.12-100.fc44.x86_64", Size: 17 * mib},
+		{Name: "initramfs-6.9.12-100.fc44.x86_64.img", Size: 163 * mib},
+		{Name: "System.map-6.9.12-100.fc44.x86_64", Size: 10 * mib},
+		{Name: "config-6.9.12-100.fc44.x86_64", Size: 6 * mib},
+		{Name: "vmlinuz-6.18.4-200.fc44.x86_64", Size: 17 * mib},
+		{Name: "initramfs-6.18.4-200.fc44.x86_64.img", Size: 60 * mib},
+		{Name: "System.map-6.18.4-200.fc44.x86_64", Size: 10 * mib},
+		{Name: "config-6.18.4-200.fc44.x86_64", Size: 6 * mib},
+	}
+	v, err := Judge(files, 250*mib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Newest.Version != "6.18.4-200.fc44.x86_64" || v.Newest.Bytes != 93*mib {
+		t.Fatalf("want 6.18.4-200.fc44.x86_64 at 93 MiB as the newest set, got %+v", v.Newest)
+	}
+	if v.Needed != 93*mib+93*mib/2 || !v.OK() {
+		t.Fatalf("1.5 x 93 MiB is 139.5 MiB, so 250 MiB free passes; got %+v ok=%v", v, v.OK())
+	}
+	if !strings.Contains(v.Summary(), "the newest kernel set, 6.18.4-200.fc44.x86_64") {
+		t.Fatalf("summary %q", v.Summary())
+	}
+}
+
+func TestVersionOrderIsNumericPerComponent(t *testing.T) {
+	cases := []struct{ older, newer string }{
+		{"6.9.12-100.fc44.x86_64", "6.18.4-200.fc44.x86_64"},
+		{"6.18.4-200.fc44.x86_64", "6.18.10-200.fc44.x86_64"},
+		{"6.18.4-99.fc44.x86_64", "6.18.4-200.fc44.x86_64"},
+		{"6.18.9-200.fc44.x86_64", "6.19.0-0.rc3.30.fc44.x86_64"},
+		{"6.19.0-0.rc3.30.fc44.x86_64", "6.19.0-0.rc10.30.fc44.x86_64"},
+		{"6.19.0-0.rc10.30.fc44.x86_64", "6.19.0-200.fc44.x86_64"},
+		{"6.18.4-200.fc44.x86_64", "6.18.4-200.fc44.x86_64+debug"},
+		{"6.18.4-200.fc44.x86_64+debug", "6.18.5-200.fc44.x86_64"},
+	}
+	for _, c := range cases {
+		if compareVersions(c.older, c.newer) >= 0 || compareVersions(c.newer, c.older) <= 0 {
+			t.Errorf("want %s older than %s", c.older, c.newer)
+		}
+	}
+	if compareVersions("6.18.4-200.fc44.x86_64", "6.18.4-200.fc44.x86_64") != 0 {
+		t.Error("a version equals itself")
+	}
+}
+
+func TestTheNewestSetIgnoresTheRescueImageAndNamingOrder(t *testing.T) {
+	files := []File{
+		{Name: "vmlinuz-6.19.0-0.rc3.30.fc44.x86_64", Size: 2 * mib},
+		{Name: "vmlinuz-0-rescue-0123456789abcdef", Size: 300 * mib},
+		{Name: "vmlinuz-6.9.12-100.fc44.x86_64", Size: 5 * mib},
+	}
+	set, err := Newest(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set.Version != "6.19.0-0.rc3.30.fc44.x86_64" || set.Bytes != 2*mib {
+		t.Fatalf("want the rc kernel 6.19.0 as newest, got %+v", set)
+	}
+}
+
+func TestABootWithNoKernelSetHasNoNewestSet(t *testing.T) {
+	_, err := Newest([]File{{Name: "vmlinuz-0-rescue-0123456789abcdef", Size: mib}, {Name: "grub2", Size: 0}})
 	if !errors.Is(err, ErrNoKernel) {
 		t.Fatalf("want ErrNoKernel, got %v", err)
 	}
@@ -74,7 +141,7 @@ func TestABootWithNoKernelSetPassesWithANote(t *testing.T) {
 	}
 }
 
-func TestTheFloorIsOneAndAHalfTimesTheLargestSet(t *testing.T) {
+func TestTheFloorIsOneAndAHalfTimesTheNewestSet(t *testing.T) {
 	v, err := Judge(sampleBoot(), 143*mib)
 	if err != nil {
 		t.Fatal(err)

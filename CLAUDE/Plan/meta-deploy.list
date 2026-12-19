@@ -228,7 +228,9 @@ changed-plays-fd-helper-names
 # it installs libdnf5-plugin-actions and the actions file that runs `update-only --boot-floor`
 # before every dnf5 transaction bringing in a kernel (docs/ccy.md, "The /boot floor"). Also
 # report `/usr/local/bin/update-only --boot-floor; echo $?` (as yourself: one /boot line on
-# stderr, exit 0 above the floor; a stop= line and exit 1 below it).
+# stderr, exit 0 above the floor; a stop= line and exit 1 below it) and `rpm -q
+# libdnf5-plugin-actions`. The hook is unproven until a real kernel update: at the next one,
+# report whether dnf printed the /boot floor line before the transaction.
 playbooks/imports/play-basic-configs.yml
 
 # Plan 00289 Task 4.1 (no prompt beyond the run's one sudo priming): only the journal's size cap,
