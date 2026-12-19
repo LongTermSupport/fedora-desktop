@@ -13,7 +13,12 @@
 #                      this value. A bump sets it from the new tarball, and the
 #                      ccy-image-go-behind gate holds it to
 #                      vars/golang.yml's ccy_image_go_floor and every go directive here.
-#   ccy_sha256         one line per release asset installed: <command>-linux-<goarch> for each
+#   ccy_container_version  the image's LABEL claude-yolo-version in the tarball's Dockerfile, the
+#                      container its launcher requires; ccy_teamchat_version, its ARG
+#                      TEAMCHAT_VERSION, the teamchat the image carries. tasks/ccy-release-tree.yml
+#                      refuses a tarball that says otherwise, and the ccy-release-drift test holds
+#                      this tree's recorded container version and teamchat-release.pin to them.
+#   ccy_sha256        one line per release asset installed: <command>-linux-<goarch> for each
 #                      architecture, and ccy-<version without v>.tar.gz (the launcher, its libs,
 #                      the cc files and the image's build context).
 #   ccy_libs           every file of the tarball's files/var/local/claude-yolo/lib/ the launcher
@@ -39,6 +44,8 @@
 ccy_version: v0.1.63
 ccy_source_commit: 971bf5aa64ac60e3fa1bcbddf13cb5cc425bc203
 ccy_image_go: "1.27.5"
+ccy_container_version: 2.84.735
+ccy_teamchat_version: v0.1.25
 ccy_sha256:
   cc-claude-linux-amd64: 034dc7b09f1d4d4da49c54d5db9e1ebe9fc962c2704ad52f38b14f20f8ef953b
   cc-claude-linux-arm64: 8b73d2b0dfe5e72bda6ff07e12ccf49cff96fa4f61021c35c955e47682a48d12

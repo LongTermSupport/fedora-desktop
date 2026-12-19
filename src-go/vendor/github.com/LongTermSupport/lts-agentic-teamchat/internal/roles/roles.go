@@ -126,15 +126,16 @@ func Parse(s string) (Role, bool) {
 }
 
 // OfDuty is the role a seat of duty d has on the wire: the coordinator duty is the coordinator role,
-// the liaison duty is the liaison role, and the worker and host duties are workers (a host seat is
-// a worker unless it is declared a deployer).
+// the liaison duty is the liaison role, and the worker, host and standby duties are workers (a host
+// seat is a worker unless it is declared a deployer, and a standby is one until the host tick
+// makes it the coordinator).
 func OfDuty(d duty.Duty) Role {
 	switch d {
 	case duty.Coordinator:
 		return Coordinator
 	case duty.Liaison:
 		return Liaison
-	case duty.Worker, duty.Host:
+	case duty.Worker, duty.Host, duty.Standby:
 		return Worker
 	}
 	return Worker

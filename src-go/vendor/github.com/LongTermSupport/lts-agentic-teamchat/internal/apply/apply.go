@@ -27,13 +27,14 @@ import (
 // Admin is the part of the matrix admin client apply calls.
 type Admin interface {
 	rooms.Client
+	matrix.Pager
 	ServerAdmins(ctx context.Context) ([]string, error)
 	Account(ctx context.Context, userID string) (matrix.Account, bool, error)
 	CreateAccount(ctx context.Context, userID, password, displayName string) (matrix.Account, error)
 	SetLocked(ctx context.Context, userID string, locked bool) error
 	ResetPassword(ctx context.Context, userID, password string) error
 	Devices(ctx context.Context, userID string) ([]matrix.Device, error)
-	LastActiveAgo(ctx context.Context, userID string) (time.Duration, bool, error)
+	Activity(ctx context.Context, userID string) (matrix.Activity, bool, error)
 	Presence(ctx context.Context, userID string) (string, bool, error)
 	SetDeactivated(ctx context.Context, userID string, deactivated bool) error
 	LoginDevice(ctx context.Context, userName, password, deviceID string) (matrix.Session, error)
@@ -140,7 +141,7 @@ func Run(ctx context.Context, d Deps, in declare.Input) (Result, error) {
 	}
 	r := newRun(d, asApproved(in.Team, *approved), OpTeamApply)
 	r.res.TeamFile = r.team.Canonical()
-	for _, step := range []func(context.Context) error{r.admins, r.load, r.checkRoles, r.humans, r.rooms, r.lockRemoved, r.assignActing, r.finish} {
+	for _, step := range []func(context.Context) error{r.admins, r.load, r.checkRoles, r.checkStandIn, r.humans, r.rooms, r.lockRemoved, r.assignActing, r.finish} {
 		if err = step(ctx); err != nil {
 			break
 		}
@@ -335,11 +336,26 @@ func (r *run) lockRemoved(ctx context.Context) error {
 // Only the health tick starts or ends a stand-in's time as coordinator; a run that has no reading
 // keeps what the roster names.
 func (r *run) actingTarget(eligible func(string) bool) string {
+	if to := r.recordedTarget(); to != "" && eligible(to) {
+		return to
+	}
 	cur := r.files.roster.Coordinator
 	if cur != "" && cur != r.team.Coordinator && slices.Contains(r.team.Standbys, cur) && eligible(cur) {
 		return cur
 	}
 	return r.team.Coordinator
+}
+
+// recordedTarget is the seat a recorded failover.switch promotes, "" when none is recorded or the
+// seat is not one allowTarget accepts now (the declaration names it the coordinator or a standby,
+// and it is an enrolled seat that reads human text): a switch is finished only to a seat a new one
+// could be made to.
+func (r *run) recordedTarget() string {
+	p := r.files.roster.Pending
+	if p == nil || p.Op != OpFailoverSwitch || p.Switch == nil || r.allowTarget(p.Switch.Promote) != nil {
+		return ""
+	}
+	return p.Switch.Promote
 }
 
 // assignActing is the one function that assigns the roster's acting coordinator (AP9): the old one
@@ -354,6 +370,7 @@ func (r *run) assignActing(ctx context.Context) error {
 	want := r.actingTarget(eligible)
 	if cur := f.Coordinator; cur != "" && (cur != want || !eligible(cur)) {
 		f.Coordinator = ""
+		r.setReturning(false)
 		if err := r.role(ctx, cur, RoleDemoted); err != nil {
 			return err
 		}
@@ -363,13 +380,18 @@ func (r *run) assignActing(ctx context.Context) error {
 	case want == "" || f.Coordinator == want:
 	case eligible(want):
 		f.Coordinator, f.CoordinatorWanted = want, ""
+		f.StandingFor = r.standingFor()
 		if err := r.role(ctx, want, RolePromoted); err != nil {
 			return err
 		}
 	default:
 		wanted = want
 	}
-	if f.CoordinatorWanted == wanted {
+	// The mark follows the declaration: a stand-in made the declared coordinator stands in for none,
+	// and one that stays acts for the coordinator now declared.
+	if standing := r.standingFor(); f.StandingFor != "" && f.StandingFor != standing {
+		f.StandingFor = standing
+	} else if f.CoordinatorWanted == wanted {
 		return nil
 	}
 	f.CoordinatorWanted = wanted
@@ -439,6 +461,32 @@ func (rec recorder) Record(purpose, roomID string) error {
 // placeholderRoom is a room ID of A's grammar, for validating a roster before its rooms exist.
 func placeholderRoom(c string) string { return "!" + strings.Repeat(c, 43) }
 
+// deriveFailover is the roster's optional `failover` key (Plan 00002): the declared coordinator and
+// the declared standbys, in declaration order, that are members reading human text. A team with no
+// standby, or whose coordinator or every standby is not such a member, names none.
+func deriveFailover(team declare.Team, members map[string]proto.RosterMember) proto.Failover {
+	server := team.ServerName
+	eligible := func(handle string) (string, bool) {
+		id := proto.UserID(handle, server)
+		m, ok := members[id]
+		return id, ok && m.HumanText
+	}
+	primary, ok := eligible(team.Coordinator)
+	if !ok {
+		return proto.Failover{}
+	}
+	var standbys []string
+	for _, handle := range team.Standbys {
+		if id, ok := eligible(handle); ok && id != primary && !slices.Contains(standbys, id) && len(standbys) < proto.MaxStandbys {
+			standbys = append(standbys, id)
+		}
+	}
+	if len(standbys) == 0 {
+		return proto.Failover{}
+	}
+	return proto.Failover{Primary: primary, Standbys: standbys}
+}
+
 // DeriveRoster is A's roster from the roster file and the applied team (AP4): the enrolled
 // declared humans, every enrolled or parked member, A's default limits. It is validated by A's
 // rules, with placeholder rooms, before the rooms step uses it.
@@ -460,6 +508,8 @@ func DeriveRoster(f RosterFile, team declare.Team) (proto.Roster, error) {
 		role := teamroles.ForDuty(handle == f.Coordinator, team.DutyOf(handle))
 		r.Members[proto.UserID(handle, server)] = proto.RosterMember{Role: role, HumanText: m.HumanText, Parked: m.State == MemberParked}
 	}
+	r.Failover = deriveFailover(team, r.Members)
+	r.Failover.Returning = r.Failover.Returning || (f.Returning && r.Failover.Primary != "")
 	check := r
 	check.Rev = max(r.Rev, 1)
 	check.Rooms = proto.SideRooms{Reports: placeholderRoom("r"), Questions: placeholderRoom("q"), Meta: placeholderRoom("a")}
