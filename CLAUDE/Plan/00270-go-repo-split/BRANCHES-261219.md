@@ -42,7 +42,9 @@ Verdicts:
 | fix-677-team-defaults-home       | `7aec4f2b1` | 2026-12-19 | 20/2 (+20)         | the landing seat      | IN-FLIGHT     | issue 677's topic branch                                                                                                                                                                                  |
 | ci/687-ci-curl-retry             | `c8d7cec7f` | 2026-12-19 | 2/1 (+2)           | a dev seat            | NO-VALUE      | the first ci merge, failed CI (Permission denied on `ci-fetch.bash`); superseded                                                                                                                          |
 | ci/687-ci-curl-retry-2           | `56c9c6694` | 2026-12-19 | 3/1 (+3)           | the landing seat      | NO-VALUE      | the second ci merge, failed the qa/changed rule-gate tests; superseded by the remake from `f01fe3d01`                                                                                                     |
+| ci/687-ci-curl-retry-3           | `f02ae2913` | 2026-12-19 | 0/1 (+0)           | the landing seat      | NO-VALUE      | the third ci merge, gone stale when issue 677 landed first; remade as `70ffec17f`, so every patch is on F44                                                                                               |
 | fix-687-ci-curl-retry            | `f01fe3d01` | 2026-12-19 | 5/0 (+5)           | a dev seat            | IN-FLIGHT     | issue 687's topic branch, reviewed; its ci merge is being remade                                                                                                                                          |
+| ci/691-unicode-edition           | `c4fe82321` | 2026-12-19 | 2/1 (+2)           | the landing seat      | VOTE          | the ci merge of `fix-691-unicode-edition`, refused by the freeze gate (QA run 50448193119); it carries only that branch's two patches, so it shares that row's verdict                                    |
 | ci/fix-645-list                  | `56659f9d5` | 2026-12-16 | 1/1 (+0)           | a dev seat            | NO-VALUE      | issue 645 is closed; a stale merge whose patches are on F44                                                                                                                                               |
 | ci/fix-645-seat-handles          | `fa0b25560` | 2026-12-15 | 1/1 (+0)           | a dev seat            | NO-VALUE      | the same                                                                                                                                                                                                  |
 | ci/land-all                      | `9455b5a5d` | 2026-12-14 | 0/3 (+0)           | the landing seat      | NO-VALUE      | merges fix635 into F44; every patch is on F44                                                                                                                                                             |
@@ -97,7 +99,7 @@ None of these is an ancestor of F44 (`git merge-base --is-ancestor` is false), s
 
 ## Counts
 
-46 remote branches: 14 live work (9 LAND, 5 IN-FLIGHT), 13 NO-VALUE, 13 VOTE, 2 OWNER-DECIDES
+48 remote branches: 14 live work (9 LAND, 5 IN-FLIGHT), 14 NO-VALUE, 14 VOTE, 2 OWNER-DECIDES
 (`lightning-default-client`: the held product choice of the default Matrix client;
 `rescue/plan-xhost-lxc-members`: Plan 00263's owner decisions D1/D3/Phase E, Q64), 4 KEEP; plus 7
 local-only rows (6 NO-VALUE, 1 KEEP). The NO-VALUE and VOTE rows are what the window's no-value
