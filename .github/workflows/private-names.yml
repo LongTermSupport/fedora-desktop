@@ -12,6 +12,7 @@ name: Private names
 # owner-only file under RUNNER_TEMP, outside the checkout, and linked as the scanner's pinned list
 # (<git common dir>/private-terms-pinned, which git never tracks); a pinned term always blocks. A
 # missing or empty secret fails the run: a scan with no list has not passed, it has not run.
+# A pull request from a fork gets no secret, so it fails the term list step by design.
 # TestThePrivateNamesWorkflowBlocksOnlyTheAddedCommits (src-go/qa/toolchain) holds this shape.
 
 on:
@@ -45,7 +46,7 @@ jobs:
       # Full history and every branch: the base must be reachable, and the fallback is the
       # default branch's tip.
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -53,7 +54,7 @@ jobs:
       # setup-go@v6 installs the toolchain line of the file named here, as in qa.yml;
       # TestEveryWorkflowSetsUpTheGoFloor (src-go/qa/toolchain) holds every workflow to it.
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: src-go/go.mod
 
@@ -74,7 +75,8 @@ jobs:
 
       # The base is the push's head before it, or the pull request's base. A new branch or a
       # rewritten base (no before, all zeros, or a commit this clone does not have) is compared
-      # against the default branch instead.
+      # against the default branch instead. A base that is the head itself (a push to the default
+      # branch with no usable before) would be an empty range that passes unjudged, so it fails.
       - name: Scan the added commits
         env:
           EVENT: ${{ github.event_name }}
@@ -89,9 +91,14 @@ jobs:
           else
             base="$BEFORE" head="$GITHUB_SHA"
           fi
+          head="$(git rev-parse --verify "${head}^{commit}")"
           if [ -z "$base" ] || [ -z "${base//0/}" ] || ! git cat-file -e "${base}^{commit}"; then
             echo "no usable base (${base:-none}): comparing against the default branch ${DEFAULT_BRANCH}" >&2
             base="$(git rev-parse --verify "refs/remotes/origin/${DEFAULT_BRANCH}^{commit}")"
+          fi
+          if [ "$(git rev-parse --verify "${base}^{commit}")" = "$head" ]; then
+            echo "::error::the base of this scan is the head itself (${head}), so the range of added commits is empty and nothing would be judged; run this workflow by hand (workflow_dispatch) for the full report"
+            exit 1
           fi
           scripts/qa-private-names.bash range "${base}..${head}"
 
@@ -115,13 +122,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: src-go/go.mod
 

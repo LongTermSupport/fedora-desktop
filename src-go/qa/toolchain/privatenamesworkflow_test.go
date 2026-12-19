@@ -3,6 +3,7 @@ package toolchain
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -72,7 +73,21 @@ func checkPrivateNamesTriggers(t *testing.T, wf privateNamesWF, data string) {
 	if strings.Contains(data, "actions-qa scope") {
 		t.Error("the private-names scan has a scope gate; an exempt workflow has none")
 	}
+	uses := usesLine.FindAllStringSubmatch(data, -1)
+	if len(uses) == 0 {
+		t.Error("the private-names workflow uses no action, so its pins are unchecked")
+	}
+	for _, u := range uses {
+		if !fullSha.MatchString(u[2]) || u[3] == "" {
+			t.Errorf("%s@%s is not pinned by full sha with its tag in a comment", u[1], u[2])
+		}
+	}
 }
+
+// usesLine is one `uses:` line: the action, its ref, and the tag comment after it.
+var usesLine = regexp.MustCompile(`(?m)^\s*(?:-\s+)?uses:\s*([^@\s]+)@(\S+)(?:\s+#\s*(\S+))?`)
+
+var fullSha = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // checkPrivateNamesAddedJob holds the gate of a change to the added range alone.
 func checkPrivateNamesAddedJob(t *testing.T, wf privateNamesWF, data string) {
@@ -87,6 +102,9 @@ func checkPrivateNamesAddedJob(t *testing.T, wf privateNamesWF, data string) {
 	addedRuns := scanRuns(t, privateNamesAddedJob, added.Steps)
 	if !strings.Contains(addedRuns, "range \"${base}..${head}\"") {
 		t.Errorf("the %q job does not scan exactly the added range base..head", privateNamesAddedJob)
+	}
+	if !strings.Contains(addedRuns, `= "$head" ]`) || !strings.Contains(addedRuns, "::error::") {
+		t.Errorf("the %q job does not fail when the base is the head itself (an empty range would pass unjudged)", privateNamesAddedJob)
 	}
 	if strings.Contains(addedRuns, "--all") || strings.Contains(addedRuns, " tree ") {
 		t.Errorf("the %q job scans more than the added commits, so old history would block a change", privateNamesAddedJob)
