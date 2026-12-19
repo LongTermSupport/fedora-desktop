@@ -1,6 +1,7 @@
 package semgrepreport
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -80,6 +81,32 @@ func TestAKilledRunIsAnError(t *testing.T) {
 	err := ExitError(-1, "", "")
 	if err == nil || !strings.Contains(err.Error(), "semgrep was killed by a signal") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// A run that fails on many files writes one error each: the first maxReportErrors are named and
+// the rest counted, so a failure cannot flood a CI log.
+func TestAReportOfManyErrorsNamesTheFirstAndCountsTheRest(t *testing.T) {
+	var items []string
+	for i := range maxReportErrors + 5 {
+		items = append(items, fmt.Sprintf(`{"level": "warn", "type": "Timeout", "message": "timed out", "path": "f%d.py"}`, i))
+	}
+	err := ExitError(2, `{"results": [], "errors": [`+strings.Join(items, ",")+`]}`, "")
+	if err == nil {
+		t.Fatal("exit 2 was taken as a pass")
+	}
+	text := err.Error()
+	for _, want := range []string{
+		fmt.Sprintf("semgrep's report gives %d error(s):", maxReportErrors+5),
+		fmt.Sprintf("f%d.py", maxReportErrors-1),
+		"... 5 more not shown",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, fmt.Sprintf("f%d.py", maxReportErrors)) {
+		t.Errorf("error %d is named past the cap:\n%s", maxReportErrors+1, text)
 	}
 }
 

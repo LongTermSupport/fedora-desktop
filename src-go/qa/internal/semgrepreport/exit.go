@@ -9,6 +9,10 @@ import (
 // maxRawReport is how much of a report that is not one an error shows.
 const maxRawReport = 4096
 
+// maxReportErrors is how many of a report's errors an error names; the rest are counted. A run
+// that fails on many files writes one error each, and a CI log must stay readable.
+const maxReportErrors = 20
+
 // killedExit is the runner's exit status for a command a signal killed.
 const killedExit = -1
 
@@ -64,12 +68,15 @@ func describeReport(report string) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "  semgrep's report gives %d error(s):\n", len(rep.Errors))
-	for _, e := range rep.Errors {
+	for _, e := range rep.Errors[:min(len(rep.Errors), maxReportErrors)] {
 		level := e.Level
 		if level == "" {
 			level = "error"
 		}
 		fmt.Fprintf(&b, "    %s: %s\n", level, e.Describe())
+	}
+	if rest := len(rep.Errors) - maxReportErrors; rest > 0 {
+		fmt.Fprintf(&b, "    ... %d more not shown\n", rest)
 	}
 	return b.String()
 }
