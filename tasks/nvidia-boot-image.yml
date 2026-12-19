@@ -58,7 +58,8 @@
     fail_msg: >-
       The installed update-only predates --newest-kernel: run
       playbooks/imports/play-basic-configs.yml first (it installs update-only; --tags
-      update-only installs it alone), then this play again. Nothing was written.
+      update-only installs it and the Go toolchain alone), then this play again. Nothing was
+      written.
 
 - name: Read the newest installed kernel
   ansible.builtin.command:
