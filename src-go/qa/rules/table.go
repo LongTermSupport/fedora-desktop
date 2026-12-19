@@ -525,6 +525,7 @@ var repoGroups = []repoUnit{
 	{unit: "cmd/wsi-lower-media-volume", group: groupStays},
 	{unit: "cmd/wsi-postprocess", group: groupStays},
 	{unit: "internal/allowedhosts", group: groupCcy},
+	{unit: "internal/bootfloor", group: groupStays},
 	{unit: "internal/boottime", group: groupCcy},
 	{unit: "internal/bus", group: groupStaysV1},
 	{unit: "internal/ccc", group: groupCcy},

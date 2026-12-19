@@ -38,6 +38,7 @@ func newTidyWorld() *tidyWorld {
 		spaces: map[string]Space{
 			"/":          {Total: 1000 * gib, Free: 400 * gib},
 			"/data disk": {Total: 100 * gib, Free: 50 * gib},
+			"/boot":      {Total: 974 * mib, Free: 500 * mib},
 		},
 	}
 	w.fake.On([]string{"journalctl"}, execx.Result{})
@@ -78,8 +79,8 @@ func TestTidyVacuumsTheJournalToTheDropInsCapAndStartsNoUnit(t *testing.T) {
 func TestTidyJudgesEachLocalWritableFilesystemOnce(t *testing.T) {
 	w := newTidyWorld()
 	Tidy(context.Background(), w.env())
-	if strings.Join(w.asked, "|") != "/|/data disk" {
-		t.Fatalf("want / (its /home subvolume shares the device) and the escaped /data disk, asked %q", w.asked)
+	if strings.Join(w.asked, "|") != "/|/data disk|/boot" {
+		t.Fatalf("want / (its /home subvolume shares the device), the escaped /data disk, then /boot for its floor, asked %q", w.asked)
 	}
 	out := w.errOut.String()
 	for _, want := range []string{"/: 400.0 GiB free of 1000.0 GiB (40%)", "/data disk: 50.0 GiB free of 100.0 GiB (50%)"} {

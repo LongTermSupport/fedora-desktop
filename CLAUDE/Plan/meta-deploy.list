@@ -224,7 +224,13 @@ changed-plays-fd-helper-names
 # exits 0 or 1; (2) `fwupdmgr update --help` lists --no-reboot-check; (3) `sudo -n -l` shows
 # /usr/local/bin/update-only allowed. If any fails, say which: update-only then prints
 # REBOOT-NEEDED: unknown, or the firmware step errors. The entry leaves the list once reported.
-# The full play also writes Plan 00289's journal cap (the entry below).
+# The full play also writes Plan 00289's journal cap (the entry below), and the /boot floor:
+# it installs libdnf5-plugin-actions and the actions file that runs `update-only --boot-floor`
+# before every dnf5 transaction bringing in a kernel (docs/ccy.md, "The /boot floor"). Also
+# report `/usr/local/bin/update-only --boot-floor; echo $?` (as yourself: one /boot line on
+# stderr, exit 0 above the floor; a stop= line and exit 1 below it) and `rpm -q
+# libdnf5-plugin-actions`. The hook is unproven until a real kernel update: at the next one,
+# report whether dnf printed the /boot floor line before the transaction.
 playbooks/imports/play-basic-configs.yml
 
 # Plan 00289 Task 4.1 (no prompt beyond the run's one sudo priming): only the journal's size cap,
@@ -235,6 +241,21 @@ playbooks/imports/play-basic-configs.yml
 # space per filesystem) after the updates at each shutdown. Report the PLAY RECAP line and
 # `journalctl --disk-usage` after the run.
 playbooks/imports/play-basic-configs.yml --tags journald
+
+# Laptop /boot (no prompt beyond the run's one sudo priming, no reboot): expected to pick up
+# play-nvidia.yml where it has run, and nowhere else. It asserts the proprietary module is
+# built for the next boot's kernel and that kernel's command line blacklists nouveau and
+# nova_core, checks /boot has room for one more image, writes
+# /etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf and rebuilds only the next boot
+# kernel's initramfs while lsinitrd shows nouveau or nova_core in it (dracut -f --kver; about
+# 60M instead of 163M), then checks lsinitrd reads it and they are gone. Older kernels' images are left as the fallback. A failed assert stops the play: report
+# its message. Report the PLAY RECAP line, `ls -l /boot/initramfs-*.img` and `df -h /boot`
+# after the run, and for the next boot's kernel K (`grubby --default-kernel`, minus the
+# /boot/vmlinuz- prefix) `sudo lsinitrd /boot/initramfs-K.img | grep -c -e nouveau.ko -e nova_core.ko`
+# (expected 0; the failing-dracut path has no test, so this read is its check). A second run
+# must show changed=0 for these tasks. Hold system updates until
+# this has passed.
+changed-plays-boot-floor
 
 # Issue #654 (no prompt beyond the run's one sudo priming): only the disk alert, with the user
 # manager bring-up the play always runs first. It builds and installs

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/bootfloor"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
@@ -20,10 +21,20 @@ type world struct {
 	out    bytes.Buffer
 	errOut bytes.Buffer
 	noFlat bool
+	// boot is what /boot holds and bootFree its free space; bootErr is a /boot that cannot
+	// be listed. The default is one 100 MiB kernel set with 500 MiB free, above its floor.
+	boot     []bootfloor.File
+	bootFree uint64
+	bootErr  error
 }
 
+const mib = uint64(1) << 20
+
 func newWorld() *world {
-	w := &world{fake: &execx.Fake{}}
+	w := &world{fake: &execx.Fake{}, bootFree: 500 * mib, boot: []bootfloor.File{
+		{Name: "vmlinuz-" + newestKernel, Size: 20 * mib},
+		{Name: "initramfs-" + newestKernel + ".img", Size: 80 * mib},
+	}}
 	for _, p := range [][]string{{"fwupdmgr"}, {"dnf"}, {"flatpak"}, {"sudo"}, {"logger"}} {
 		w.fake.On(p, execx.Result{})
 	}
@@ -56,6 +67,15 @@ func (w *world) env() Env {
 		},
 		Sleep:  func(time.Duration) {},
 		Getenv: func(k string) string { return map[string]string{"SUDO_USER": "alice"}[k] },
+		BootFiles: func(string) ([]bootfloor.File, error) {
+			return w.boot, w.bootErr
+		},
+		Statfs: func(path string) (Space, error) {
+			if path != bootfloor.Dir {
+				return Space{}, errors.New("no such filesystem")
+			}
+			return Space{Total: 974 * mib, Free: w.bootFree}, nil
+		},
 	}
 }
 
