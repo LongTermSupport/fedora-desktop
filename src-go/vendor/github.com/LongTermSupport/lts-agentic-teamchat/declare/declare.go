@@ -124,7 +124,10 @@ type Team struct {
 	// Models are the model and effort each seat declares it runs, by member handle, nil when the
 	// team declares none (Plan 00003 Task 2.1).
 	Models map[string]SeatModel
-	Trust  proto.Forge
+	// Nicknames are the short labels a person reads in place of a seat's handle, by member handle,
+	// nil when the team declares none (Plan 00023). A label is never an address.
+	Nicknames map[string]string
+	Trust     proto.Forge
 	// Colour is the colour override as stored hex (n3e-D4), empty when the team declares none.
 	Colour string
 	// ConnectionsPerSource is the most connections the team's terminator lets one source
@@ -392,7 +395,7 @@ func ValidRoute(s string) bool {
 
 var teamOptional = []string{
 	keyName, keyPurge, keyPort, keyServerName, keyDescription, keyNetworks, keyURL,
-	keyHumans, keyCoordinator, keyStandbys, keyDuties, keyPolicy, keyModels, keyTrust, keyColour, keyCarriedFrom, keyConnectionsPerSource,
+	keyHumans, keyCoordinator, keyStandbys, keyDuties, keyPolicy, keyModels, keyNicknames, keyTrust, keyColour, keyCarriedFrom, keyConnectionsPerSource,
 }
 
 // readTeam reads one team entry (DR3).
@@ -475,6 +478,7 @@ func readValues(t *Team, f fields, address string) error {
 		{keyDuties, func(n node) error { t.Duties, err = n.duties(); return err }},
 		{keyPolicy, func(n node) error { t.Policy, err = n.policy(t.Humans); return err }},
 		{keyModels, func(n node) error { t.Models, err = n.models(); return err }},
+		{keyNicknames, func(n node) error { t.Nicknames, err = n.nicknames(); return err }},
 		{keyTrust, func(n node) error { t.Trust, err = n.trust(); return err }},
 		{keyColour, func(n node) error { t.Colour, err = n.colour(); return err }},
 		{keyConnectionsPerSource, func(n node) error { t.ConnectionsPerSource, err = connectionsPerSource(n); return err }},

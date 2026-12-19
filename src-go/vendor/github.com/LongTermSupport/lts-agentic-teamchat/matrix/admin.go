@@ -171,6 +171,13 @@ func (a *Admin) SetDeactivated(ctx context.Context, userID string, deactivated b
 	return err
 }
 
+// SetDisplayName sets an account's display name (Plan 00023). The admin API writes it whether or
+// not the server lets a user set their own.
+func (a *Admin) SetDisplayName(ctx context.Context, userID, displayName string) error {
+	_, _, err := a.putUser(ctx, userID, map[string]any{"displayname": displayName})
+	return err
+}
+
 // SetLocked locks or unlocks an account.
 func (a *Admin) SetLocked(ctx context.Context, userID string, locked bool) error {
 	_, _, err := a.putUser(ctx, userID, map[string]any{"locked": locked})

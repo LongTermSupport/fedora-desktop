@@ -546,6 +546,9 @@ type Member struct {
 	Present  bool         `json:"present"`
 	Presence string       `json:"presence"`
 	Kit      *int64       `json:"kit"`
+	// Nickname is the label the roster gives the seat (Plan 00023), absent for none. The handle
+	// stays the identity.
+	Nickname string `json:"nickname,omitempty"`
 }
 
 // Room is one of a team's side rooms. Check names the failed check of an untrusted room, or the

@@ -176,6 +176,11 @@ type Config struct {
 	// a restore, a carry or a drill import is recorded; it is given with the rest. A guard that
 	// cannot tell is a refusal.
 	FailoverGuard func(paths.TeamID) error
+	// RecordSwitch records the host's failover switch where every roster derivation reads it
+	// (Plan 00002 Task 4.9). RunAll, the timer's run, calls it once before it ticks any team and
+	// is the only caller, so an operator's verb in another environment never flips the record;
+	// nil records nothing.
+	RecordSwitch func() error
 }
 
 // Tick is the health tick.
@@ -208,6 +213,11 @@ type Outcome struct {
 // RunAll ticks every stamped team, at most MaxParallel at once; a team's failure is its own
 // outcome and never stops another's (HT1, DC7). The outcomes are in the stamps' order.
 func (t *Tick) RunAll(ctx context.Context) ([]Outcome, error) {
+	if t.cfg.RecordSwitch != nil {
+		if err := t.cfg.RecordSwitch(); err != nil {
+			return nil, fmt.Errorf("health: recording the host's failover switch: %w", err)
+		}
+	}
 	teams, err := t.cfg.Teams.Stamped(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("health: the stamped teams: %w", err)
