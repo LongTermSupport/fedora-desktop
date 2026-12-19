@@ -31,6 +31,7 @@ func TestRepoBoundary(t *testing.T) {
 		{unit: "internal/teamchat", group: groupTeamchat},
 		{unit: "internal/teamchat/installplay", group: groupStays},
 		{unit: "internal/ccytool", group: groupCcy},
+		{unit: "internal/ccypub", group: groupCcy},
 		{unit: "cmd/tool", group: groupCcy},
 		{unit: "internal/desktop", group: groupStays},
 		{unit: "internal/bus", group: groupStaysV1},
@@ -38,9 +39,11 @@ func TestRepoBoundary(t *testing.T) {
 	known := []repoEdge{
 		{from: "internal/known", to: "internal/teamchat/clock", task: "the fixture's known edge"},
 	}
-	// teamchat publishes its clock alone: ccytool, desktop and installplay import it (clean), and
-	// cmd/tool's import of teamchat/member is flagged; inside teamchat every package is open.
-	api := []string{"internal/teamchat/clock"}
+	// teamchat publishes its clock alone and ccy its ccypub alone: ccytool, desktop and installplay
+	// import the clock (clean), desktop imports ccypub (clean), cmd/tool's import of
+	// teamchat/member is flagged, and so is a package that stays importing ccytool, which is not
+	// published; inside a group every package is open.
+	api := []string{"internal/teamchat/clock", "internal/ccypub"}
 	root := filepath.Join(analysistest.TestData(), "repoboundary")
 	analysistest.Run(t, root, newRepoBoundary("fix", groups, api, known),
 		"fix/internal/kitleaf",
@@ -50,6 +53,7 @@ func TestRepoBoundary(t *testing.T) {
 		"fix/internal/teamchat/member",
 		"fix/internal/teamchat/installplay",
 		"fix/internal/ccytool",
+		"fix/internal/ccypub",
 		"fix/cmd/tool",
 		"fix/internal/desktop",
 		"fix/internal/bus",
