@@ -375,6 +375,11 @@ Task detail, status notes and the repository-boundary decision are in
   - [ ] ⏳ After T: units D, E, F, G and V1; L and H once ccy ships `ccc` and `container-images`
     (P1, P2); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
     ccy module.
+    - Unit L carries `internal/hostgit`'s move to "stays" (#490): `internal/ccc` is its last
+      ccy-group importer, so the regroup lands in the commit that deletes `internal/ccc`, never
+      before (the repo-boundary rule refuses a ccy unit importing a "stays" one). The change and
+      its test wait on the parked branch `hostgit-490`, which also corrects the importer count in
+      `table.go`'s reason and the "five importers" text in this plan and TASK-DETAIL.md.
   - [ ] ⏳ Unit Q, this repository's QA plumbing (`qa/internal/{proc,emit,rootargs,rootpath,cmdmain,cmdmaintest}`
     and `qa/discovery`): its single home is `lts-agentic-go-kit`. It stays frozen until go-kit
     publishes the packages; then `qa/go.mod` requires them, the imports switch and the copies are
