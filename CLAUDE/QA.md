@@ -2487,6 +2487,43 @@ bash; shell under `.claude/` (daemon-owned or hook code, not scanned); and a bui
 workflow's `run:` block, which runs in CI's own checkout with no hook's environment. CI runs in a
 main checkout, so this rule, not the suite, is what stops the class there.
 
+### plan-git-repo-in-checkout
+
+**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against
+`.semgrep/bash-conventions.bash`), under `CLAUDE/Plan/` with `Completed/` (not documents,
+journals or subagent reports): a `git init`, `git clone`, `git worktree add` or
+`git submodule add` in command position (as for `go-build-reads-caller-git`, plus `command`,
+`sudo`, `nice`, `timeout N` and a leg runner's `fn "label"`, such as `plan_gather_leg`), with
+any git options before the subcommand, on a line that does not name `PLAN_GIT_TMP`. A comment,
+a single-quoted string, and a repository made only when absent (an `if [[ ! -d "${x}" ]]` or
+`if [[ -e "${x}" ]]` in the same function that guards the line naming `"${x}"`) are not read.
+
+**Why.** Class "a plan script makes a throwaway git repository where a run can leave it inside
+the checkout" (issue #697). `plan_start_log` puts `PLAN_RUN_DIR` under the checkout
+(`untracked/plan-runs/...`); Plan 00194's fake acceptance, run by `qa-changed` in a linked
+worktree, git-initialised fixture projects there, and the nested `.git` kept the worktree from
+being removed and its merged branch from being deleted. Positive form because a path reaches git
+through variables, functions that print it (00194's `gb_ev`) and arguments to another script
+(00111's `insulation-steps.bash`), which no pattern follows. Red on 18 lines in 14 plan scripts,
+active and completed; the sweep moved every one to `PLAN_GIT_TMP`, including those already under
+`mktemp -d`, so the line itself shows where the repository is.
+
+**How to fix.** Call `plan_git_tmp` (`CLAUDE/Plan/_planlib.inc.bash`) as a plain statement after
+`plan_init`, and name `"${PLAN_GIT_TMP}"` on the git line:
+`git init -q "${PLAN_GIT_TMP}/fixture"`. The directory is under the system temp, removed on the
+way out (with or without a run log), refused if `TMPDIR` is inside the checkout, and inherited by
+a script the plan script runs, whose parent removes it. Read the repository through a variable
+on other lines as before. See [PlanScriptStandards.md](PlanScriptStandards.md).
+
+**Not caught.** A git run through a command that is not listed (a container entry such as
+`lxc-attach`, `runuser ... --`, `podman exec`, which makes its repository inside the container,
+or a function wrapper of the script's own); a git line continued with `\` whose path is on the
+next line (reported, the safe side); Python plan scripts (`subprocess` or GitPython: the ones
+there use `tempfile`); a repository a tool makes for itself (flatpak-builder's source mirrors);
+and a repository kept between runs, which the existence guard exempts whatever its location:
+Plan 00270's extraction clone (`untracked/split/`) and Plan 00276's build mirror
+(`untracked/lightning-local-build/`) live in the checkout on purpose and are left as they are.
+
 ### loop-stdin-swallowed-by-ssh
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against
