@@ -58,7 +58,7 @@ func byPlace(a, b diagnostic) int {
 }
 
 // finish prints the findings and the verdict and writes the report.
-func (g *gate) finish(files []string, syntax map[string]string, diagnostics []diagnostic, hidden []dfinding) (ExitCode, error) {
+func (g *gate) finish(files []string, syntax map[string]string, diagnostics []diagnostic, hidden []reported) (ExitCode, error) {
 	var gating []diagnostic
 	for _, d := range diagnostics {
 		if d.gating() {
@@ -71,9 +71,9 @@ func (g *gate) finish(files []string, syntax map[string]string, diagnostics []di
 		byFile[d.file] = append(byFile[d.file], d)
 	}
 	rep := machineReport{Type: typeBash, Status: statusPass, Results: []entry{}, Failures: []entry{}, Diagnostics: []map[string]json.RawMessage{}}
-	hiddenBy := map[string][]dfinding{}
+	hiddenBy := map[string][]reported{}
 	for _, f := range hidden {
-		hiddenBy[f.file] = append(hiddenBy[f.file], f)
+		hiddenBy[f.path()] = append(hiddenBy[f.path()], f)
 	}
 	for _, rel := range files {
 		if msg := syntax[rel]; msg != "" {
@@ -130,7 +130,7 @@ func (g *gate) sayShellcheck(total int, gating []diagnostic) {
 
 // judge is the result for one file: failed when it does not parse or has a gating finding, its
 // error being the syntax message and then the findings (already in place order).
-func judge(rel, syntaxErr string, findings []diagnostic, hidden []dfinding) entry {
+func judge(rel, syntaxErr string, findings []diagnostic, hidden []reported) entry {
 	var parts []string
 	if syntaxErr != "" {
 		parts = append(parts, syntaxErr)

@@ -157,6 +157,10 @@ type fakeRun struct {
 	// none); noOriginHead makes origin's default branch unknown.
 	baseList *string
 
+	// modes is the file mode `git ls-files -s` answers for a path (default 100755); "untracked"
+	// leaves the path out of the answer.
+	modes map[string]string
+
 	calls []proc.Cmd
 
 	shellcheckMissing bool
@@ -204,6 +208,18 @@ func (f *fakeRun) git(c proc.Cmd) (proc.Result, error) {
 			return proc.Result{Code: 128, Stderr: "fatal: path does not exist\n"}, nil
 		}
 		return proc.Result{Stdout: *f.baseList}, nil
+	case slices.Contains(c.Argv, "-s"):
+		var out strings.Builder
+		for _, p := range f.files {
+			mode := "100755"
+			if m, ok := f.modes[p]; ok {
+				mode = m
+			}
+			if mode != "untracked" {
+				out.WriteString(mode + " 0000000000000000000000000000000000000000 0\t" + p + "\x00")
+			}
+		}
+		return proc.Result{Stdout: out.String()}, nil
 	case slices.Contains(c.Argv, "--deleted"):
 		return proc.Result{}, nil
 	case !slices.Contains(c.Argv, "--others") && f.tracked != nil:
