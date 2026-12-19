@@ -1770,22 +1770,38 @@ NVIDIA GPU drivers:
   for the next boot's kernel and that kernel's command line blacklists both nouveau and
   nova_core (RPM Fusion's driver package adds `modprobe.blacklist=nouveau,nova_core`), so a
   display nouveau drives is never touched
-- Only the next boot kernel's image is rebuilt (`dracut -f --kver`), and only while it still
-  carries nouveau or nova_core (`lsinitrd` lists it on every run), so a rebuild that failed is
-  retried on the next run and a host already without them changes nothing. Turning the
-  setting off rebuilds it once, when the drop-in is removed. Before a rebuild the play checks
-  `/boot` has room for one more image; after it, that the new image is there, `lsinitrd`
-  reads it and, with the drop-in in place, nouveau and nova_core are gone from it. The older kernels' images are left
-  as they were, so they stay a known-good fallback in the boot menu, and each new kernel's
-  image is built without nouveau when it is installed. Rebuilding the older images too would
-  be a later opt-in host variable; there is none yet
+- Only the next boot kernel's image is rebuilt, and only while it still carries nouveau or
+  nova_core (`lsinitrd` lists it on every run), so a rebuild that failed is retried on the
+  next run and a host already without them changes nothing. Turning the setting off rebuilds
+  it once, when the drop-in is removed. The next boot's kernel is the newest installed one
+  (`update-only --newest-kernel`); if the boot menu's default is another kernel the play
+  stops and writes nothing, as a pinned default is yours to decide
+- dracut builds the new image under `/var/tmp`, so `/boot` is never half written: the play
+  checks `/boot` has room for that image (its real size, plus 8 MiB) beside the old one,
+  copies it in under a temporary name, checks the copy (`lsinitrd` reads it and nouveau and
+  nova_core are gone), and only then renames it over the old image. A failure before that
+  leaves `/boot` as it was. The older kernels' images are left as they were, a known-good
+  fallback in the boot menu, and each new kernel's image is built without nouveau when it is
+  installed
+- The system upgrade holds the kernel back while `/boot` is under its floor
+  (`update-only --boot-floor`, described under `update-only` in [ccy.md](ccy.md))
 - The way back: boot an older kernel entry (its image was not touched) or the rescue entry,
-  set `nvidia_initramfs_omit_nouveau: false` in `host_vars/localhost.yml`, and re-run
-  `play-nvidia.yml`. It deletes the drop-in and rebuilds the next boot's image with nouveau.
-  The `/boot` floor that guards kernel updates is described under `update-only` in
-  [ccy.md](ccy.md)
+  set `nvidia_initramfs_omit_nouveau: false` in `host_vars/localhost.yml`, and run
+  `play-nvidia-boot-image.yml`. It deletes the drop-in and rebuilds the next boot's image
+  with nouveau
 - Check the result with `./scripts/nvidia-status.bash` (a read-only report; `--check` gives only
   the exit status)
+
+#### play-nvidia-boot-image.yml
+
+The next boot's initramfs without nouveau, and nothing else: the same tasks `play-nvidia.yml`
+ends with (above), with no package installed or upgraded, no CUDA and no akmods. For a host
+whose driver is in place and whose `/boot` is too full for `play-nvidia.yml`'s upgrade to run
+first. It refuses, writing nothing, unless the newest installed kernel is the boot menu's
+default, the proprietary module is built for it and its command line blacklists nouveau and
+nova_core. It needs `update-only` from `play-basic-configs.yml`. Recovery is as for
+`play-nvidia.yml`: boot an older kernel entry or the rescue entry, set
+`nvidia_initramfs_omit_nouveau: false` and run this play again.
 
 ### Experimental
 
@@ -1864,6 +1880,9 @@ Laptop power management (deprecated):
 
 # Install NVIDIA drivers
 ./playbooks/imports/optional/hardware-specific/play-nvidia.yml
+
+# Rebuild the next boot's initramfs without nouveau, nothing else
+./playbooks/imports/optional/hardware-specific/play-nvidia-boot-image.yml
 
 # Set up DDEV (requires Docker, which is core)
 ./playbooks/imports/optional/common/play-ddev.yml

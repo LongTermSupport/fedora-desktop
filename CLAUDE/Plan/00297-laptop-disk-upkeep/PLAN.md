@@ -210,6 +210,32 @@ Each item is reversible without data loss:
 (The dracut change of L2 and its recovery path belong to its own plan unit; the QA reviewer reviews that
 part with care there.)
 
+### L2 notes: the boot-image play
+
+A dry run of the first L2 landing on the laptop showed it could not be deployed: play-nvidia's
+system upgrade ran before the L2 tasks (a pending kernel would land in a `/boot` with 143M free),
+its CUDA section had never run there (a real run would install the toolkit as a side effect),
+`--check` failed at the CUDA install (the #694 class: a package from a repository `--check` only
+simulates), and the room assert sized by the largest current image (170M) against 143M free,
+though the new image is about 60M. The agreed design, on branch `fix-l2-boot-image-play`:
+
+- The L2 tasks are `tasks/nvidia-boot-image.yml`, run by play-nvidia and, alone, by
+  `play-nvidia-boot-image.yml` (no package task, no upgrade, no CUDA, no akmods).
+- The kernel is the newest installed set (`update-only --newest-kernel`, the floor's rule); the
+  tasks refuse, writing nothing, when grubby's default is another kernel.
+- dracut builds into a temporary file under `/var/tmp`; `/boot`'s room is judged by that image's
+  size plus 8 MiB; the image is copied into `/boot` under a temporary name, checked, and renamed
+  over the old one. Both temporaries are removed on every path; a failure before the rename
+  leaves `/boot` as it was. The reverse path puts the drop-in back on failure so the next run
+  retries.
+- play-nvidia's upgrade excludes `kernel*` while `update-only --boot-floor` exits 1; any exit but
+  0 and 1 stops the play, naming `play-basic-configs.yml`.
+- qa-ansible's read-of-skipped-write-in-check-mode now reports a package install after a
+  repository task; its sweep fixed 17 installs in 9 plays.
+- Not proven until the host run: dracut writing to an explicit output path, the copy's SELinux
+  label in `/boot` (the copy module's default for the path, kept by the rename), and the
+  `--check` run of play-nvidia end to end.
+
 ## Success Criteria
 
 - [ ] The laptop's btrfs root has a monthly balance and scrub, and the shutdown tidy report warns

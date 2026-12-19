@@ -1,0 +1,25 @@
+#!/usr/bin/env -S bash -c 'p=$(realpath "$0") && exec "${p%/playbooks/*}/run.bash" "$p" "$@"'
+---
+# Rebuild the next boot kernel's initramfs without nouveau (Plan 00297, L2), and nothing else:
+# no package is installed or upgraded, no CUDA, no akmods. play-nvidia.yml runs the same tasks
+# after its driver install; this play is for a host whose driver is already in place and whose
+# /boot is too full for play-nvidia's system upgrade (a pending kernel) to run first.
+#
+# The tasks (tasks/nvidia-boot-image.yml) refuse, writing nothing, unless the newest installed
+# kernel is the boot menu's default, the proprietary module is built for it and its command
+# line blacklists nouveau and nova_core. The new image is built under /var/tmp, judged against
+# /boot's free space by its real size, copied into /boot under a temporary name, checked, and
+# renamed over the old image; a failure before the rename leaves /boot as it was. To keep
+# nouveau, set nvidia_initramfs_omit_nouveau: false in host_vars/localhost.yml and run it again.
+- hosts: desktop
+  become: true
+  vars:
+    root_dir: "{{ lookup('ansible.builtin.config', 'CONFIG_FILE') | dirname }}"
+    scope: general   # general | gnome | server — see CLAUDE/AnsibleStyle.md
+    audience: all   # all | developer — see CLAUDE/AnsibleStyle.md
+  tasks:
+    - name: Find the kernel the next boot runs
+      ansible.builtin.include_tasks: "{{ root_dir }}/tasks/boot-kernel-version.yml"
+
+    - name: Leave nouveau out of the next boot's initramfs
+      ansible.builtin.include_tasks: "{{ root_dir }}/tasks/nvidia-boot-image.yml"
