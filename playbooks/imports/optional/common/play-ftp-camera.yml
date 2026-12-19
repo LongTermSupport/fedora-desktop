@@ -437,6 +437,7 @@
         owner: root
         group: root
         mode: "0644"
+      when: not ansible_check_mode
 
     # Hotspot profile: CREATE it if absent, then tune it for throughput.
     #

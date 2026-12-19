@@ -157,7 +157,9 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0644'
-      when: not is_server | bool
+      when:
+        - not is_server | bool
+        - not ansible_check_mode
 
     # Unconditional within the desktop branch, and the enable is its own probe. Two
     # reasons it is not guarded further:
@@ -266,6 +268,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0644'
+      when: not ansible_check_mode
 
     - name: Deploy The Host Health Collection Timer
       ansible.builtin.template:
@@ -274,6 +277,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0644'
+      when: not ansible_check_mode
 
     # ── The terminal delivery, both profiles (Plan 00136) ─────────────────────────────
     #
@@ -311,6 +315,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0644'
+      when: not ansible_check_mode
 
     - name: Ensure The User Bin Directory Exists
       ansible.builtin.file:

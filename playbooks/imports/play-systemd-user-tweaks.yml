@@ -172,6 +172,7 @@
       tags:
         - systemd
         - oomd
+      when: not ansible_check_mode
 
     # It set the property on a unit no cgroup belongs to, so it never applied.
     - name: Remove The Old User-Manager Drop-In That Never Applied

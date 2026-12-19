@@ -45,3 +45,4 @@
         mode: "0644"
         owner: root
         group: root
+      when: not ansible_check_mode

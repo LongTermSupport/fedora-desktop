@@ -127,6 +127,7 @@
               {{ nordvpn_username }}
               {{ nordvpn_password }}
           no_log: true
+          when: not ansible_check_mode
       rescue:
         - name: Stop Because the Credentials File Could Not Be Written
           ansible.builtin.fail:

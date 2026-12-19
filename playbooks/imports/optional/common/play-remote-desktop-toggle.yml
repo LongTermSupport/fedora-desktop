@@ -69,6 +69,7 @@
         owner: root
         group: root
         mode: '0644'
+      when: not ansible_check_mode
 
     # =========================================================================
     # Toggle CLI
@@ -89,6 +90,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0755'
+      when: not ansible_check_mode
 
     # =========================================================================
     # GNOME Shell Quick-Settings Extension
@@ -112,6 +114,7 @@
       loop:
         - extension.js
         - metadata.json
+      when: not ansible_check_mode
 
     # =========================================================================
     # Extension Reload (best-effort — Wayland needs a re-login for code to load)

@@ -87,6 +87,7 @@
   changed_when: false # as above
   tags:
     - always
+  when: not ansible_check_mode
 
 - name: Read the Release Tree's VERSION, source-commit and Dockerfile
   ansible.builtin.slurp:

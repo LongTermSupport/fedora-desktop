@@ -48,6 +48,7 @@
         - tmate-full
       tags:
         - tmate
+      when: not ansible_check_mode
 
     # ── add more collaboration tools below ─────────────────────────────────────
     # Example candidates: rustdesk, asciinema, vs-code-live-share helpers,

@@ -328,6 +328,7 @@
         owner: root
         group: root
         mode: "0644"
+      when: not ansible_check_mode
 
     - name: Deploy DisplayLink recovery executor
       ansible.builtin.copy:
@@ -336,6 +337,7 @@
         owner: root
         group: root
         mode: "0644"
+      when: not ansible_check_mode
 
     - name: Deploy DisplayLink dock hotplug recovery udev rule
       ansible.builtin.copy:
@@ -415,6 +417,7 @@
         mode: "0644"
         directory_mode: "0755"
       register: unlock_extension_deploy
+      when: not ansible_check_mode
 
     # Declared in the gsettings key rather than asked of the running shell, which loses
     # the request for an extension it has not scanned yet. The helper merges without

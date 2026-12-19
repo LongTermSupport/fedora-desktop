@@ -161,6 +161,7 @@
       register: md_viewer_desktop_file
       tags:
         - md-viewer
+      when: not ansible_check_mode
 
     - name: Refresh the Per-User Desktop Database
       become: false

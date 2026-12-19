@@ -157,6 +157,7 @@
       tags:
         - never
         - gyrc
+      when: not ansible_check_mode
 
     - name: Show gyrc install summary
       ansible.builtin.debug:

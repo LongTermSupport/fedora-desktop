@@ -441,7 +441,9 @@
         owner: root
         group: root
         mode: "0600"
-      when: self_update_on
+      when:
+        - self_update_on
+        - not ansible_check_mode
 
     # D5: the plays run as the user and Ansible needs this user's sudo password for their
     # become tasks. It lives root-only; the entry point opens it and hands the plays an
@@ -462,6 +464,7 @@
             group: root
             mode: "0600"
           no_log: true
+          when: not ansible_check_mode
       rescue:
         - name: Stop Because the Become Password Could Not Be Written
           ansible.builtin.fail:
@@ -496,6 +499,7 @@
             group: root
             mode: "0600"
           no_log: true
+          when: not ansible_check_mode
       rescue:
         - name: Stop Because the Vault Password Could Not Be Copied
           ansible.builtin.fail:
@@ -546,7 +550,9 @@
         owner: root
         group: root
         mode: "0644"
-      when: self_update_on
+      when:
+        - self_update_on
+        - not ansible_check_mode
 
     - name: Install the Scoped Sudoers Rule
       ansible.builtin.template:

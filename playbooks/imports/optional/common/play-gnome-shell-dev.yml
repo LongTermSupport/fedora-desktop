@@ -80,6 +80,7 @@
         src: "{{ root_dir }}/files/home/.local/bin/gshell-nested"
         dest: "{{ user_home }}/.local/bin/gshell-nested"
         mode: "0755"
+      when: not ansible_check_mode
 
     # =========================================================================
     # Display Installation Summary

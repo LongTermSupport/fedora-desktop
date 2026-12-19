@@ -60,6 +60,7 @@
         - containment.py
         - restartpolicy.py
         - cli.py
+      when: not ansible_check_mode
 
     # =========================================================================
     # CLI wrapper (~/.local/bin)
@@ -79,6 +80,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      when: not ansible_check_mode
 
     # =========================================================================
     # systemd --user units (service + timer)
@@ -101,6 +103,7 @@
       loop:
         - container-watch.service
         - container-watch.timer
+      when: not ansible_check_mode
 
     # =========================================================================
     # Enable the user TIMER (not the service)

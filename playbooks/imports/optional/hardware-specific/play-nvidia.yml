@@ -190,6 +190,7 @@
             creates: "/opt/cudnn/nvidia/cudnn/lib"
             # Every user's programs load these libraries (CLAUDE/QA.md#root-umask).
             mode: u=rwX,go=rX
+          when: not ansible_check_mode
 
         - name: Remove the downloaded cuDNN wheel archive
           ansible.builtin.file:

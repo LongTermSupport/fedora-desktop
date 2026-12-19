@@ -53,6 +53,7 @@
     group: root
     mode: "0644"
   become: true
+  when: not ansible_check_mode
 
 - name: Extract the fzf binary
   ansible.builtin.unarchive:
@@ -64,6 +65,7 @@
     group: root
     mode: "0755"
   become: true
+  when: not ansible_check_mode
 
 - name: Link fzf into /usr/local/bin
   ansible.builtin.file:

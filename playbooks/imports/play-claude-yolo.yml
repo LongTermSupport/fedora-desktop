@@ -304,6 +304,7 @@
       tags:
         - scripts
         - launchers
+      when: not ansible_check_mode
 
     - name: Install the Go Front of the ccy Launcher
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
@@ -344,6 +345,7 @@
       tags:
         - scripts
         - launchers
+      when: not ansible_check_mode
 
     - name: Stage and Build the Claude YOLO Container Image
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/claude-yolo-image.yml"
@@ -550,6 +552,7 @@
       tags:
         - scripts
         - launchers
+      when: not ansible_check_mode
 
     # cc --teams: its library and the settings file that keeps the session's file tools
     # out of Element's folders (Plan 00177 Task 4.10). Sourced and read by cc, not run.
@@ -568,6 +571,7 @@
       tags:
         - scripts
         - launchers
+      when: not ansible_check_mode
 
     # Claude Code writes its session state — full conversation transcripts,
     # verbatim pre-edit file bodies in file-history/, shell snapshots, prompt
@@ -1000,6 +1004,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0644"
+      when: not ansible_check_mode
 
     # Fedora's user-level slice.d drop-in arms every user-manager slice with systemd-oomd's
     # pressure kill; these turn it off where ccy containers run and where their pressure is
@@ -1022,6 +1027,7 @@
         group: "{{ user_login }}"
         mode: "0644"
       loop: "{{ ccy_agents_oomd_dropin_dirs }}"
+      when: not ansible_check_mode
 
     # Resolved, never defaulted: a guessed uid points the user-manager calls below at
     # another user's runtime directory without failing (play-container-watch.yml has the
@@ -1080,7 +1086,9 @@
         group: "{{ user_login }}"
         mode: "0600"
       diff: false
-      when: ccy_failover_sessions is defined
+      when:
+        - ccy_failover_sessions is defined
+        - not ansible_check_mode
 
     - name: Write the ccy Session Declarations
       ansible.builtin.copy:
@@ -1090,7 +1098,9 @@
         group: "{{ user_login }}"
         mode: "0600"
       diff: false
-      when: ccy_failover_sessions is defined
+      when:
+        - ccy_failover_sessions is defined
+        - not ansible_check_mode
 
     - name: Probe the Old ccy Token Failover Units
       ansible.builtin.command:
@@ -1211,7 +1221,9 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0644"
-      when: ccy_token_failover | default(false) | bool
+      when:
+        - ccy_token_failover | default(false) | bool
+        - not ansible_check_mode
 
     - name: Remove the ccy Failover Opt-In Marker Where the Failover Is Not Declared
       ansible.builtin.file:

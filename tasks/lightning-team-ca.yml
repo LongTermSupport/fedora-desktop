@@ -73,6 +73,7 @@
   loop: "{{ https_team_ca_pem.results }}"
   loop_control:
     label: "{{ item.item.key }}"
+  when: not ansible_check_mode
 
 - name: Find the files in Lightning's CA directory
   become: true

@@ -321,6 +321,7 @@
             "storage-driver": "overlay2"
           }
         mode: '0600'
+      when: not ansible_check_mode
 
     - name: Start Rootless Docker Socket  # noqa: command-instead-of-module
       ansible.builtin.command: systemctl --user start docker.socket

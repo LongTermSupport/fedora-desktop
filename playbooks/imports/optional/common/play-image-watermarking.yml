@@ -59,6 +59,7 @@
         owner: root
         group: root
         mode: "0644"
+      when: not ansible_check_mode
 
     - name: Deploy example defaults config
       ansible.builtin.copy:
@@ -67,6 +68,7 @@
         owner: root
         group: root
         mode: "0644"
+      when: not ansible_check_mode
 
     - name: Display installation summary
       ansible.builtin.debug:

@@ -101,6 +101,7 @@
           ExecStart=
           ExecStart=/usr/bin/ydotoold --socket-path=/run/ydotool.socket --socket-perm=0666
       register: ydotool_override
+      when: not ansible_check_mode
 
     - name: Reload Systemd for ydotool Override
       ansible.builtin.systemd:
@@ -722,6 +723,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0644'
+      when: not ansible_check_mode
 
     # Resolved, never defaulted: a guessed uid points at another user's runtime directory
     # without failing (play-container-watch.yml has the history).
@@ -841,6 +843,7 @@
         group: "{{ user_login }}"
         mode: '0644'
       register: stt_watch_service_unit
+      when: not ansible_check_mode
 
     - name: Deploy The Recording Folder Watch Timer And Its Failure Notice
       ansible.builtin.copy:
@@ -853,6 +856,7 @@
         - stt-watch.timer
         - stt-watch-failed.service
       register: stt_watch_other_units
+      when: not ansible_check_mode
 
     - name: Reload The User Manager For The Watch Units
       become: true
@@ -936,6 +940,7 @@
       when:
         - item.stat.exists
         - lookup('file', root_dir + '/files/home/.config/speech-to-text/' + item.item, errors='ignore') != lookup('file', '/home/' + user_login + '/.config/speech-to-text/' + item.item, errors='ignore')
+        - not ansible_check_mode
 
     - name: Deploy Claude Prompt Templates
       ansible.builtin.copy:
@@ -950,6 +955,7 @@
         - claude-prompt-natural.txt
         - claude-prompt-article.txt
         - claude-prompt-humanize.txt
+      when: not ansible_check_mode
 
     # =========================================================================
     # Extension Reload

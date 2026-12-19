@@ -379,6 +379,7 @@
         owner: root
         group: root
         mode: "0644"
+      when: not ansible_check_mode
 
     # A consumer install has no ccy (play-claude-yolo.yml ends itself there), so
     # shutdown-with-update has no sessions to warn. Root-owned, so the user cannot switch the
@@ -397,6 +398,7 @@
         owner: root
         group: root
         mode: "0644"
+      when: not ansible_check_mode
 
     # A consumer updates without a terminal of their own: the app-grid entry opens one that runs
     # run.bash, which pulls the checkout over HTTPS and offers the apps again (Plan 00242
@@ -426,7 +428,9 @@
           Terminal=true
           Categories=System;Settings;
           Keywords=update;upgrade;fedora-desktop;
-      when: install_audience == 'consumer'
+      when:
+        - install_audience == 'consumer'
+        - not ansible_check_mode
 
     - name: Remove the Update fedora-desktop App Grid Entry Unless This Is a Consumer Box
       ansible.builtin.file:
@@ -498,6 +502,7 @@
         mode: "0644"
       notify: Restart journald so the cap applies now
       tags: journald
+      when: not ansible_check_mode
 
     # Plan 00231: run bare, the script hands itself to sudo by its installed path. This lets
     # the desktop user, and only that user, through without a password, for the argument
@@ -544,7 +549,9 @@
         - /root
         - /home/{{ user_login }}
       # Desktop-audio-hardware concern with no headless-server consumer (Plan 00061 §6.1).
-      when: provisioning_profile != 'server'
+      when:
+        - provisioning_profile != 'server'
+        - not ansible_check_mode
 
     # ptrace_scope=1 on every install: a process may attach to another (read its memory, as a
     # debugger does) only if it launched it, so nothing running as the user can read a password
@@ -627,6 +634,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      when: not ansible_check_mode
 
     # The name before Plan 00286. The Ctrl+R function already defined in open shells still
     # calls it, so it forwards to the new name until the next release removes it (Q4).
@@ -639,6 +647,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      when: not ansible_check_mode
 
     - name: Install ssh-agent-start helper script
       ansible.builtin.copy:
@@ -647,6 +656,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      when: not ansible_check_mode
 
     - name: Install ssh-with-agent shared library (sourced, not executed)
       ansible.builtin.copy:
@@ -655,6 +665,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0644"
+      when: not ansible_check_mode
 
     - name: Install ssh-with-password helper script
       ansible.builtin.copy:
@@ -663,6 +674,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      when: not ansible_check_mode
 
     - name: Install scp-with-password helper script
       ansible.builtin.copy:
@@ -671,6 +683,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      when: not ansible_check_mode
 
     # histclean removes matching entries from the history and Ctrl+R context files of the
     # desktop user (Plan 00247). A line starting with nohist=1 is kept out of history by HISTIGNORE
@@ -705,6 +718,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      when: not ansible_check_mode
 
     - name: Build and Install the ssh-copy-id-with-key Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
@@ -720,6 +734,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      when: not ansible_check_mode
 
     - name: Fail on an architecture with no pinned yq build
       ansible.builtin.assert:

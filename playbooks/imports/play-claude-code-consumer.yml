@@ -119,3 +119,4 @@
           Terminal=true
           Categories=Utility;
           Keywords=claude;ai;chat;assistant;
+      when: not ansible_check_mode

@@ -452,6 +452,7 @@
         mode: "0644"
       register: agent_bus_lightning_watch_unit
       tags: [agent-bus-lightning]
+      when: not ansible_check_mode
 
     # The memory cap (Plan 00268 Task 1.9): a prefix drop-in that systemd applies to every
     # app-flatpak-<app id>-<n>.scope flatpak run starts, whichever team's launcher (or none)
@@ -467,6 +468,7 @@
         mode: "0644"
       register: agent_bus_lightning_capped_unit
       tags: [agent-bus-lightning]
+      when: not ansible_check_mode
 
     - name: Ensure the drop-in directory of Lightning's Flatpak scopes exists while the cap is on
       become: true

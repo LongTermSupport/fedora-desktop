@@ -47,6 +47,7 @@
           # unicast DNS rather than only multicast/LLMNR.
           ResolveUnicastSingleLabel=yes
       notify: resolved-reload
+      when: not ansible_check_mode
 
   handlers:
     # Reload, not restart: resolved does not hot-watch its config, but reloading

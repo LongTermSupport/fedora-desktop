@@ -155,7 +155,9 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0600'
-      when: rclone_config is defined
+      when:
+        - rclone_config is defined
+        - not ansible_check_mode
       tags: rclone
 
     # =========================================================================
@@ -338,6 +340,7 @@
               RCLONE_RC_PASS={{ lookup('ansible.builtin.password', '/home/' + user_login + '/.config/rclone/.rc-pass', length=32, chars=['ascii_letters', 'digits']) }}
           no_log: true
           notify: restart rclone mounts
+          when: not ansible_check_mode
       # Only the module message: the file content is the RC password.
       rescue:
         - name: Stop because the rclone RC credential file could not be written
@@ -426,7 +429,9 @@
       loop: "{{ rclone_mounts }}"
       loop_control:
         index_var: mount_index
-      when: rclone_mounts is defined
+      when:
+        - rclone_mounts is defined
+        - not ansible_check_mode
       notify: restart rclone mounts
       tags: rclone, mounts
 

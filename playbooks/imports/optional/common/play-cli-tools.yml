@@ -138,6 +138,7 @@
         group: "{{ user_login }}"
         mode: "0755"
       tags: randfile
+      when: not ansible_check_mode
 
     # ── convert ──────────────────────────────────────────────────────────────────
     # convert (src-go/cmd/convert, Plan 00210) owns a table of conversions and calls a proven
@@ -243,7 +244,9 @@
         src: "{{ root_dir }}/files/home/.config/mpv/mpv.conf"
         dest: "/home/{{ user_login }}/.config/mpv/mpv.conf"
         mode: "0644"
-      when: provisioning_profile != 'server'
+      when:
+        - provisioning_profile != 'server'
+        - not ansible_check_mode
       tags: mpv
 
     # mpv as the default video player, so `open`, Nautilus and xdg-open all play video with
@@ -313,6 +316,7 @@
         group: root
         mode: "0644"
       tags: compression-helpers
+      when: not ansible_check_mode
 
     - name: Extract the ouch static musl binary
       ansible.builtin.unarchive:
@@ -324,6 +328,7 @@
         group: root
         mode: "0755"
       tags: compression-helpers
+      when: not ansible_check_mode
 
     - name: Symlink ouch into /usr/local/bin
       ansible.builtin.file:
@@ -405,6 +410,7 @@
         group: "{{ user_login }}"
         mode: "0755"
       tags: imgpaste
+      when: not ansible_check_mode
 
     - name: Display installation summary
       ansible.builtin.debug:

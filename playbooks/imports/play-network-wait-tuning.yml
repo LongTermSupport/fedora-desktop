@@ -70,6 +70,7 @@
       tags:
         - systemd
         - network
+      when: not ansible_check_mode
 
     - name: Mask NetworkManager-wait-online.service (Plan 00053 Task 1.1)
       ansible.builtin.systemd_service:

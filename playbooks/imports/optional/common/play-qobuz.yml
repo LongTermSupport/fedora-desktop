@@ -191,6 +191,7 @@
               no_log: true
               diff: false
               notify: Restart rescrobbled
+              when: not ansible_check_mode
           rescue:
             # Only the module msg: the content and diff hold the Last.fm key and secret.
             - name: Stop because the rescrobbled config could not be written
@@ -230,6 +231,7 @@
             group: "{{ user_login }}"
             mode: "0644"
           notify: Restart rescrobbled
+          when: not ansible_check_mode
 
         - name: Check for Session File For Rescrobbled
           ansible.builtin.stat:

@@ -294,7 +294,9 @@
           [org/gnome/settings-daemon/plugins/power]
           sleep-inactive-ac-type='nothing'
       register: gdm_power_dropin
-      when: provisioning_profile != 'server'
+      when:
+        - provisioning_profile != 'server'
+        - not ansible_check_mode
 
     # dconf compiles /etc/dconf/db/<name>.d/ into the binary /etc/dconf/db/<name>. The file
     # alone changes nothing until this runs — which is exactly the shape of fix that passes a
