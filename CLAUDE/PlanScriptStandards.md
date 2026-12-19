@@ -147,8 +147,9 @@ registration, where the script can still be fixed.
 **Throwaway git repositories go under `PLAN_GIT_TMP`, never the run directory.** `PLAN_RUN_DIR`
 is inside the checkout, so a fixture repository made there leaves a nested `.git` in every
 worktree that runs the script, which blocks the worktree's removal and its merged branch's
-deletion (issue #697). A script calls `plan_git_tmp` (library 1.6.0+) as a plain statement
-after `plan_init` and names `"${PLAN_GIT_TMP}"` on each `git init`, `git clone`,
+deletion (issue #697). A script sources `CLAUDE/Plan/_git-tmp.inc.bash` after the library
+(it is its own file because the library is on the bash-limits ratchet), calls `plan_git_tmp` as
+a plain statement after `plan_init`, and names `"${PLAN_GIT_TMP}"` on each `git init`, `git clone`,
 `git worktree add` or `git submodule add` line: a fresh directory under the system temp, removed
 on the way out with or without a run log, and inherited by a script it runs. Rule
 [plan-git-repo-in-checkout](QA.md#plan-git-repo-in-checkout) holds every plan script to it.

@@ -88,6 +88,9 @@ if [[ "${EUID}" -eq 0 ]]; then
     exit 1
 fi
 plan_start_log auto
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../_git-tmp.inc.bash
+source "${PLAN_REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
 plan_git_tmp
 
 readonly CCY_LAUNCHER="/var/local/claude-yolo/claude-yolo"

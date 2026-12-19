@@ -88,6 +88,9 @@ plan_start_log auto
 # The clone is a git repository, so it goes under PLAN_GIT_TMP, outside the checkout (rule
 # plan-git-repo-in-checkout). Its build tree is gigabytes and /tmp is often held in memory, so
 # the temp directory defaults to /var/tmp here.
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../_git-tmp.inc.bash
+source "${PLAN_REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
 TMPDIR="${TMPDIR:-/var/tmp}" plan_git_tmp
 
 readonly UPSTREAM_URL="https://github.com/lightning-matrix/lightning.git"

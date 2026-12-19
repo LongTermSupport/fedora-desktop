@@ -2508,8 +2508,8 @@ through variables, functions that print it (00194's `gb_ev`) and arguments to an
 active and completed; the sweep moved every one to `PLAN_GIT_TMP`, including those already under
 `mktemp -d`, so the line itself shows where the repository is.
 
-**How to fix.** Call `plan_git_tmp` (`CLAUDE/Plan/_planlib.inc.bash`) as a plain statement after
-`plan_init`, and name `"${PLAN_GIT_TMP}"` on the git line:
+**How to fix.** Source `CLAUDE/Plan/_git-tmp.inc.bash` after the plan library, call
+`plan_git_tmp` as a plain statement after `plan_init`, and name `"${PLAN_GIT_TMP}"` on the git line:
 `git init -q "${PLAN_GIT_TMP}/fixture"`. The directory is under the system temp, removed on the
 way out (with or without a run log), refused if `TMPDIR` is inside the checkout, and inherited by
 a script the plan script runs, whose parent removes it. Read the repository through a variable

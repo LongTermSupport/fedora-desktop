@@ -64,6 +64,9 @@ readonly checkout
 # shellcheck source=../../_planlib.inc.bash
 source "${checkout}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../../_git-tmp.inc.bash
+source "${checkout}/CLAUDE/Plan/_git-tmp.inc.bash"
 plan_git_tmp
 scratch="${PLAN_GIT_TMP}"
 cd "${scratch}"

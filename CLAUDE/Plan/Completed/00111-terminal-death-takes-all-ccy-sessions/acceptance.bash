@@ -65,6 +65,9 @@ plan_require_host "it drives the deployed launcher library, tmux and systemd --u
 plan_start_log auto
 # The steps' throwaway ccy project is a git repository: under PLAN_GIT_TMP, outside the
 # checkout, which the steps inherit.
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../../_git-tmp.inc.bash
+source "${PLAN_REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
 plan_git_tmp
 
 STEPS="${PLAN_SCRIPT_DIR}/insulation-steps.bash"

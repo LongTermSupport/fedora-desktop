@@ -63,6 +63,9 @@ fi
 plan_require_host "it times QA on the owner's machine; a container's numbers are not the owner's"
 
 plan_start_log auto
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../_git-tmp.inc.bash
+source "${PLAN_REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
 plan_git_tmp
 
 after="${AFTER:-origin/qa-changed-lean}"

@@ -33,6 +33,9 @@ done
 # shellcheck source=../_planlib.inc.bash
 source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../_git-tmp.inc.bash
+source "${repoRoot}/CLAUDE/Plan/_git-tmp.inc.bash"
 
 # The clone is a git repository, so it lives in the run's directory under the system temp,
 # which the plan library removes on exit (rule plan-git-repo-in-checkout).

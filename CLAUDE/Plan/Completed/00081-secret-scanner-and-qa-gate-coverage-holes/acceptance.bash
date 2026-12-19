@@ -129,6 +129,9 @@ bad() {
 # shellcheck source=../../_planlib.inc.bash
 source "$REPO_ROOT/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../../_git-tmp.inc.bash
+source "$REPO_ROOT/CLAUDE/Plan/_git-tmp.inc.bash"
 plan_git_tmp
 SANDBOX="$PLAN_GIT_TMP"
 

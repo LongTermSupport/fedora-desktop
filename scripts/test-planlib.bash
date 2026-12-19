@@ -42,6 +42,12 @@ source "${REPO_ROOT}/CLAUDE/Plan/_members.inc.bash"
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../CLAUDE/Plan/_image-build.inc.bash
 source "${REPO_ROOT}/CLAUDE/Plan/_image-build.inc.bash"
+# And the throwaway git repository library (plan_git_tmp), tested after plan_on_cleanup.
+GIT_TMP_INC="${REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
+readonly GIT_TMP_INC
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../CLAUDE/Plan/_git-tmp.inc.bash
+source "${REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
 
 LIB_SRC="$(cat "${LIB}")"
 readonly LIB_SRC
@@ -769,7 +775,7 @@ assert_contains "the refusal names the missing function" "no_such_teardown_funct
 assert_not_contains "the script does not continue past the refusal" \
     "SHOULD-NOT-REACH-HERE" "${OUT}"
 
-# ── plan_git_tmp ─────────────────────────────────────────────────────────────────────────
+# ── plan_git_tmp (_git-tmp.inc.bash) ─────────────────────────────────────────────────────
 #
 # PLAN_RUN_DIR is inside the checkout, so a git fixture made there left a nested .git in every
 # worktree that ran the script, which blocked the worktree's removal and its merged branch's
@@ -781,20 +787,32 @@ mkdir -p "${GITTMP_SYS}"
 GITTMP_REPO="${TMPROOT}/f/repo"
 GITTMP_PLAN="${GITTMP_REPO}/CLAUDE/Plan/00007-init"
 
-# gittmp_script <name> <log|nolog> <body> — a plan script calling plan_git_tmp, then <body>.
+# gittmp_script <name> <log|nolog> < body — a plan script that sources both libraries, then
+# runs the body read from stdin.
 gittmp_script() {
     local path="${GITTMP_PLAN}/$1.bash" log=""
     if [[ "$2" == log ]]; then log="plan_start_log auto"; fi
-    printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' "source '${LIB}'" \
-        'plan_init "${BASH_SOURCE[0]}"' 'plan_mode gather' "${log}" "$3" >"${path}"
+    cat >"${path}" <<GITTMP_EOF
+#!/usr/bin/env bash
+set -euo pipefail
+source '${LIB}'
+source '${GIT_TMP_INC}'
+plan_init "\${BASH_SOURCE[0]}"
+plan_mode gather
+${log}
+GITTMP_EOF
+    cat >>"${path}"
     chmod +x "${path}"
     printf '%s' "${path}"
 }
 
-GITTMP_LOGGED="$(gittmp_script gittmp-log log 'plan_git_tmp
+GITTMP_LOGGED="$(gittmp_script gittmp-log log <<'GITTMP_EOF'
+plan_git_tmp
 git init -q "${PLAN_GIT_TMP}/fixture"
 printf "GITTMP=%s\n" "${PLAN_GIT_TMP}" >&9
-test -d "${PLAN_GIT_TMP}/fixture/.git"')"
+test -d "${PLAN_GIT_TMP}/fixture/.git"
+GITTMP_EOF
+)"
 run_capture env TMPDIR="${GITTMP_SYS}" bash "${GITTMP_LOGGED}"
 assert_eq "a logged script that makes a repository under PLAN_GIT_TMP exits 0" "0" "${RC}"
 GITTMP_DIR="$(printf '%s\n' "${OUT}" | awk -F= '/^GITTMP=/ { print $2 }')"
@@ -810,10 +828,13 @@ fi
 GITTMP_NESTED="$(find "${GITTMP_REPO}/untracked" -name .git -print)"
 assert_eq "no .git is left anywhere under the checkout's untracked/" "" "${GITTMP_NESTED}"
 
-GITTMP_BARE="$(gittmp_script gittmp-nolog nolog 'plan_git_tmp
+GITTMP_BARE="$(gittmp_script gittmp-nolog nolog <<'GITTMP_EOF'
+plan_git_tmp
 plan_git_tmp
 git init -q "${PLAN_GIT_TMP}/fixture"
-printf "GITTMP=%s\n" "${PLAN_GIT_TMP}"')"
+printf "GITTMP=%s\n" "${PLAN_GIT_TMP}"
+GITTMP_EOF
+)"
 run_capture env TMPDIR="${GITTMP_SYS}" bash "${GITTMP_BARE}"
 assert_eq "a script with no run log can call plan_git_tmp, twice" "0" "${RC}"
 GITTMP_DIR="$(printf '%s\n' "${OUT}" | awk -F= '/^GITTMP=/ { print $2 }')"
@@ -823,9 +844,12 @@ else
     fail "with no run log the directory is still removed on exit" "gone" "${GITTMP_DIR:-none printed}"
 fi
 
-GITTMP_FAILING="$(gittmp_script gittmp-fail nolog 'plan_git_tmp
+GITTMP_FAILING="$(gittmp_script gittmp-fail nolog <<'GITTMP_EOF'
+plan_git_tmp
 printf "GITTMP=%s\n" "${PLAN_GIT_TMP}"
-false')"
+false
+GITTMP_EOF
+)"
 run_capture env TMPDIR="${GITTMP_SYS}" bash "${GITTMP_FAILING}"
 assert_eq "a failing script still fails" "1" "${RC}"
 GITTMP_DIR="$(printf '%s\n' "${OUT}" | awk -F= '/^GITTMP=/ { print $2 }')"
@@ -837,12 +861,18 @@ fi
 
 # A script run by a plan script makes its repositories in the directory its parent owns, and
 # does not remove it: the parent does.
-GITTMP_CHILD="$(gittmp_script gittmp-child nolog 'plan_git_tmp
-git init -q "${PLAN_GIT_TMP}/from-child"')"
-GITTMP_PARENT="$(gittmp_script gittmp-parent nolog "plan_git_tmp
+GITTMP_CHILD="$(gittmp_script gittmp-child nolog <<'GITTMP_EOF'
+plan_git_tmp
+git init -q "${PLAN_GIT_TMP}/from-child"
+GITTMP_EOF
+)"
+GITTMP_PARENT="$(gittmp_script gittmp-parent nolog <<GITTMP_EOF
+plan_git_tmp
 bash '${GITTMP_CHILD}'
-test -d \"\${PLAN_GIT_TMP}/from-child/.git\"
-printf 'GITTMP=%s\n' \"\${PLAN_GIT_TMP}\"")"
+test -d "\${PLAN_GIT_TMP}/from-child/.git"
+printf 'GITTMP=%s\n' "\${PLAN_GIT_TMP}"
+GITTMP_EOF
+)"
 run_capture env TMPDIR="${GITTMP_SYS}" bash "${GITTMP_PARENT}"
 assert_eq "a child script uses its parent's directory and leaves it in place" "0" "${RC}"
 GITTMP_DIR="$(printf '%s\n' "${OUT}" | awk -F= '/^GITTMP=/ { print $2 }')"
@@ -854,8 +884,11 @@ fi
 
 # A temp directory inside the checkout is the place this exists to keep repositories out of.
 mkdir -p "${GITTMP_REPO}/untracked/tmp"
-GITTMP_INSIDE="$(gittmp_script gittmp-inside nolog 'plan_git_tmp
-printf "SHOULD-NOT-REACH-HERE\n"')"
+GITTMP_INSIDE="$(gittmp_script gittmp-inside nolog <<'GITTMP_EOF'
+plan_git_tmp
+printf "SHOULD-NOT-REACH-HERE\n"
+GITTMP_EOF
+)"
 run_capture env TMPDIR="${GITTMP_REPO}/untracked/tmp" bash "${GITTMP_INSIDE}"
 assert_eq "a TMPDIR inside the checkout is refused" "1" "${RC}"
 assert_contains "the refusal says the directory is inside the checkout" "inside the checkout" "${OUT}"
@@ -863,13 +896,16 @@ assert_not_contains "the script does not continue past it" "SHOULD-NOT-REACH-HER
 GITTMP_LEFT="$(find "${GITTMP_REPO}/untracked/tmp" -mindepth 1 -print)"
 assert_eq "the refused directory is not left behind" "" "${GITTMP_LEFT}"
 
-GITTMP_SUB="$(gittmp_script gittmp-sub nolog 'dir="$(plan_git_tmp)"
-printf "SHOULD-NOT-REACH-HERE %s\n" "${dir}"')"
+GITTMP_SUB="$(gittmp_script gittmp-sub nolog <<'GITTMP_EOF'
+dir="$(plan_git_tmp)"
+printf "SHOULD-NOT-REACH-HERE %s\n" "${dir}"
+GITTMP_EOF
+)"
 run_capture env TMPDIR="${GITTMP_SYS}" bash "${GITTMP_SUB}"
 assert_eq "plan_git_tmp in a command substitution is refused" "1" "${RC}"
 assert_contains "the refusal says why" "plain statement" "${OUT}"
 
-run_capture bash -c "source '${LIB}'; plan_git_tmp"
+run_capture bash -c "source '${LIB}'; source '${GIT_TMP_INC}'; plan_git_tmp"
 assert_eq "plan_git_tmp before plan_init is refused" "1" "${RC}"
 assert_contains "the refusal names plan_init" "plan_init" "${OUT}"
 GITTMP_STRAY="$(find "${GITTMP_SYS}" -mindepth 1 -maxdepth 1 -print)"
