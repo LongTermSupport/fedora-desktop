@@ -154,7 +154,8 @@ plan_start_log auto
 
 # --check (issue #703) runs every gate a real run runs that neither compiles nor changes the user
 # installation or a running Lightning, so it refuses what a real run refuses (llb_check_legs):
-# it fetches the mirror, writes the manifest, checks it and the crate list, and runs the build
+# it takes the run lock first (a held one stops it before it writes anything), then fetches the
+# mirror, writes the manifest, checks it and the crate list, and runs the build
 # legs' gates. No remote is added, nothing is installed, built, closed, copied or tagged.
 if [[ "${PLAN_CHECK}" == "1" ]]; then
     llb_check_legs

@@ -608,6 +608,14 @@ class BuildCycleTest(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0, out)
         self.assertIn("another run holds", out)
         self.assertNotIn("all legs OK", out)
+        # The lock is taken before anything is written (issue #703): a --check during a real
+        # build must not move the mirror or rewrite the manifest under the run holding the lock.
+        self.assertFalse((self.cache / "lightning-lts.git/HEAD").exists(), out)
+        self.assertNotIn("STUB llb_write_manifest", out)
+        self.assertNotIn("STUB llb_read_build_memory_max", out)
+        self.assertNotIn("STUB llb_read_build_disk_free", out)
+        self.assertEqual(list(self.work.rglob("*")) if self.work.exists() else [], [], out)
+        self.assert_check_changed_nothing()
 
     def run_deploy_check(self, stub_gates: bool) -> subprocess.CompletedProcess[str]:
         """deploy.bash --check itself, not the harness: deploy.bash is copied into the fake

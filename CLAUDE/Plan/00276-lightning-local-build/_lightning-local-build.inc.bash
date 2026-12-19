@@ -552,7 +552,8 @@ llb_build_legs() {
 
 # deploy.bash --check (issue #703): every gate a real run runs that neither compiles nor changes
 # the user installation, the Flatpak scopes of Lightning or a running Lightning. They run as the
-# same deploy legs, so a ref the real run refuses is refused here with the same words. It fetches
+# same deploy legs, so a ref the real run refuses is refused here with the same words. It takes
+# the run lock before anything else, so a held lock stops it before it writes anything. It fetches
 # the lightning-lts mirror (a cache outside the checkout) and writes the manifest and the
 # host_vars reads into the work dir, as a real run does; the flathub remote, the builder and a
 # stale build drop-in are read, never changed. A gate it cannot run is named [NOT RUN], and
@@ -566,6 +567,10 @@ llb_not_run() {
 
 llb_check_legs() {
     local apps
+    # The run lock comes first, unlike a real run: a --check during a real build would otherwise
+    # move the mirror and rewrite the manifest under the run that holds it. It is held through
+    # the build gates; a failed leg ends the process, which frees it.
+    plan_deploy_leg "no other run is in the build legs (${llbRunLock})" llb_lock_run
     plan_deploy_leg "tools present" llb_check_tools
     plan_deploy_leg "[--check] the ${llbFlathubName} remote at user level (read, never added)" llb_report_flathub_user
     plan_deploy_leg "[--check] ${llbBuilderId} (read, never installed)" llb_report_builder
@@ -584,9 +589,9 @@ llb_check_legs() {
     llb_check_build_gates
 }
 
-# The gates of llb_build_legs, in its order, short of placing the drop-in and building.
+# The gates of llb_build_legs, in its order, short of placing the drop-in and building. The run
+# lock they start with is already held: llb_check_legs took it first.
 llb_check_build_gates() {
-    plan_deploy_leg "no other run is in the build legs (${llbRunLock})" llb_lock_run
     plan_deploy_leg "[--check] no build memory limit left by an earlier run (read, never removed)" llb_report_stale_limit
     plan_deploy_leg "is ${llbSha:0:12} already installed" llb_read_installed
     if [[ "${llbInstalledIsBuilt}" == "1" ]]; then

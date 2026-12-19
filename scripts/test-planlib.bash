@@ -747,6 +747,73 @@ else
         "is dormant), so this log is unscrubbed" "${FILECONSOLE}"
 fi
 
+# The log writer's opens must not race the unlink of the fifos (issue #704). The fifos were
+# once removed by the parent as soon as its own write-open returned, while tee (and awk) still
+# had to open the second fifo BY NAME: when that open lost the race it failed with ENOENT, tee
+# exited, and the run lost both its log and its console. STRESSTEST runs one logged script;
+# a run is complete only when its log holds every line through the last.
+STRESSTEST="${TMPROOT}/f/repo/CLAUDE/Plan/00007-init/stresstest.bash"
+cat >"${STRESSTEST}" <<STRESSTEST_EOF
+#!/usr/bin/env bash
+set -euo pipefail
+source '${LIB}'
+plan_init "\${BASH_SOURCE[0]}"
+plan_mode gather
+plan_start_log "\$1"
+i=0
+while [ "\${i}" -lt 50 ]; do
+    printf 'stress line %s\n' "\${i}"
+    i=\$((i + 1))
+done
+printf 'STRESS-LAST-LINE\n'
+STRESSTEST_EOF
+chmod +x "${STRESSTEST}"
+
+# stress_run <dir> [PATH] — one logged run into <dir>; prints why it was incomplete, if it was.
+stress_run() {
+    local dir="$1" path="${2:-${PATH}}" rc=0 body=""
+    mkdir -p "${dir}"
+    PATH="${path}" timeout 20 bash "${STRESSTEST}" "${dir}/stress.log" >"${dir}/console.txt" 2>&1
+    rc=$?
+    if [[ "${rc}" -ne 0 ]]; then
+        printf '%s: exit %s\n' "${dir}" "${rc}"
+        return 0
+    fi
+    if [[ -f "${dir}/stress.log" ]]; then
+        body="$(cat "${dir}/stress.log")"
+    fi
+    if [[ "${body}" != *$'stress line 49\nSTRESS-LAST-LINE'* ]]; then
+        printf '%s: log incomplete\n' "${dir}"
+    fi
+}
+
+# Deterministic: tee and awk that start late, so their own opens come long after the parent's
+# write-open has returned. Any open of a fifo by name in the writer then meets a removed path.
+SLOWBIN="${TMPROOT}/slowbin"
+mkdir -p "${SLOWBIN}"
+for slow in tee awk; do
+    printf '#!/usr/bin/env bash\nsleep 0.3\nexec %q "$@"\n' "$(command -v "${slow}")" >"${SLOWBIN}/${slow}"
+    chmod +x "${SLOWBIN}/${slow}"
+done
+SLOWBAD="$(stress_run "${TMPROOT}/stress/slow" "${SLOWBIN}:${PATH}")"
+assert_eq "a log writer that opens late still writes the whole log (fifos not unlinked under it)" \
+    "" "${SLOWBAD}"
+
+# Under load: 200 starts, four at a time, every one complete.
+STRESSBAD=""
+for batch in $(seq 0 49); do
+    STRESSPIDS=()
+    for slot in 0 1 2 3; do
+        stress_run "${TMPROOT}/stress/run-$((batch * 4 + slot))" >"${TMPROOT}/stress/result-$((batch * 4 + slot))" &
+        STRESSPIDS+=("$!")
+    done
+    for pid in "${STRESSPIDS[@]}"; do
+        wait "${pid}"
+    done
+done
+STRESSBAD="$(cat "${TMPROOT}"/stress/result-*)"
+assert_eq "200 log starts, four at a time, each write the whole log" "" "${STRESSBAD}"
+
 # ── plan_on_cleanup ──────────────────────────────────────────────────────────────────────
 #
 # A script needing teardown — a throwaway container, a signal raised to a live session —
