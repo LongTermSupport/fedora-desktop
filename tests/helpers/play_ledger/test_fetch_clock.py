@@ -24,6 +24,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
@@ -48,12 +49,25 @@ class TestRecordAndRead(unittest.TestCase):
         fetch_clock.record_success(self.dir, at=NOW)
         self.assertEqual(fetch_clock.last_success(self.dir), NOW)
 
-    def test_an_unreadable_stamp_reads_as_None_rather_than_raising(self) -> None:
-        """A corrupt stamp must degrade to 'never fetched', which is a finding —
-        not to 'fetched just now', which would be a silent pass."""
+    def test_a_corrupt_stamp_is_a_finding_that_does_not_claim_never(self) -> None:
+        """A corrupt stamp must stay a finding, never 'fetched just now' (a silent pass),
+        and never 'never fetched' either (issue #711): a stamp is there, so a fetch once
+        succeeded; only when it did cannot be told."""
         with open(os.path.join(self.dir, fetch_clock.STAMP_NAME), "w", encoding="utf-8") as handle:
             handle.write("not a timestamp")
-        self.assertIsNone(fetch_clock.last_success(self.dir))
+        finding = fetch_clock.offline_finding(last=fetch_clock.last_success(self.dir), now=NOW)
+        self.assertIsNotNone(finding)
+        self.assertNotIn("never", finding)
+        self.assertIn("cannot tell when it last reached the remote", finding)
+
+    def test_a_stamp_it_cannot_open_is_a_finding_that_does_not_claim_never(self) -> None:
+        fetch_clock.record_success(self.dir, at=NOW)
+        with mock.patch("builtins.open", side_effect=PermissionError(13, "Permission denied")):
+            last = fetch_clock.last_success(self.dir)
+        finding = fetch_clock.offline_finding(last=last, now=NOW)
+        self.assertIsNotNone(finding)
+        self.assertNotIn("never", finding)
+        self.assertIn("Permission denied", finding)
 
     def test_recording_does_not_need_the_directory_to_pre_exist(self) -> None:
         nested = os.path.join(self.dir, "deeper")
@@ -102,10 +116,9 @@ class TestOfflineVerdict(unittest.TestCase):
         )
 
     def test_an_unparseable_stamp_is_a_finding_not_silence(self) -> None:
-        """An input guard on a public function, and NOT the route a corrupt stamp on
-        disk takes: `last_success` filters an unreadable one to `None`, so via `run()`
-        a corrupt stamp reports "never fetched" instead. Both are findings, so neither
-        is a silent pass — this pins the guard for a caller that passes the raw text."""
+        """The route a corrupt stamp on disk takes too: `last_success` hands its raw
+        text on (issue #711), so it is a finding that says when cannot be told, never
+        "never fetched" and never a silent pass."""
         finding = fetch_clock.offline_finding(last="whenever", now=NOW)
         self.assertIsNotNone(finding)
 

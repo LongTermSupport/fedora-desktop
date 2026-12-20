@@ -271,6 +271,12 @@ class TestHeartbeat(unittest.TestCase):
             with self.subTest(beat=beat):
                 self.assertEqual(verdict.assess_heartbeat(beat, now=NOW, max_age=120).state, "absent")
 
+    def test_a_malformed_heartbeat_does_not_claim_the_bridge_is_not_installed(self):
+        """Issue #711: a document that is there but unreadable is no evidence of absence."""
+        detail = verdict.assess_heartbeat({}, now=NOW, max_age=120).reason
+        self.assertNotIn("not installed", detail)
+        self.assertIn("cannot be told", detail)
+
     def test_a_future_dated_heartbeat_is_not_fresh(self):
         # A clock that went backwards must not read as a bridge that is alive.
         beat = self.heartbeat(now=NOW + 600)
