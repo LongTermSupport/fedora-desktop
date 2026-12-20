@@ -79,14 +79,15 @@ type verdict struct {
 	code   int
 }
 
-// carried hands the raw status to its caller in a literal and by a return, and rewrites it.
+// carried hands the raw status to its caller by a return, and rewrites it. The literal under
+// res.TimedOut is the excluded shape (a timed-out run's status, carried), so it is not flagged.
 func carried() (verdict, int, error) {
 	res, err := proc.Run("semgrep", "--json", ".")
 	if err != nil {
 		return verdict{}, 0, err
 	}
 	if res.TimedOut {
-		return verdict{output: res.Stdout, code: res.Code}, 0, nil // want `semgrep's exit status judged outside semgrepreport`
+		return verdict{output: res.Stdout, code: res.Code}, 0, nil
 	}
 	res.Code = 0 // want `semgrep's exit status judged outside semgrepreport`
 	return verdict{}, res.Code, nil // want `semgrep's exit status judged outside semgrepreport`

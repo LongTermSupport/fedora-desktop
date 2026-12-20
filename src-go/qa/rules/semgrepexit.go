@@ -2,7 +2,9 @@ package rules
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -26,8 +28,8 @@ Test files and package semgrepreport itself are judged too.
 
 Flagged, so, are a comparison with the status, a switch on it, a copy into a variable, a write to
 it, the status handed to any other function (a local helper that compares it, slices.Contains
-over the passing statuses), an index or map lookup keyed by it, a composite literal's field and a
-return: each judges the status, or carries it to code that judges it, outside the judge.
+over the passing statuses), an index or map lookup keyed by it, a composite literal's field (but
+the settled ones below) and a return: each judges the status, or carries it to code that judges it, outside the judge.
 
 In JSON mode semgrep writes the cause of an abnormal exit (2 or more: a rule it cannot load, a
 target it cannot read, an internal fault) into the report's errors array, on stdout or in the
@@ -37,8 +39,17 @@ signal killed (the runner's -1) can be taken as a pass (issue #706: qa-changed's
 failed once with that bare line and passed on a rerun, with nothing to diagnose).
 
 Not flagged: an argument to fmt.Errorf, which formats the status into an error and decides
-nothing (its result is an error, so no comparison downstream reads the status); semgrep in text
-mode (--version); another program; a Code field of another type than proc.Result.
+nothing (its result is an error, so no comparison downstream reads the status); a composite
+literal's element or field value carrying the status of a result (a plain variable) in the body of
+an if whose condition is semgrepreport.ExitError or NonzeroExitError for that result's status
+compared != nil (called there, or held by a variable the if's init defines), or is that result's
+TimedOut: in the first the judge has already decided the run failed and built the error naming
+the report's errors and stderr, so the carried status is a judged failure's, never a pass the
+judge did not make, and no cause is lost; in the second the run's deadline passed before semgrep
+ended, so it wrote no verdict and no report errors to lose, and the timeout is the cause (a
+comparison, a call or a return in those bodies stays flagged: a kill compared to -1 there is still
+taken as a pass); semgrep in text mode (--version); another program; a Code field of another type
+than proc.Result.
 
 Not caught: a run whose argv is built in one function and whose Result is judged in another
 (neither holds both the program name and the use; the cross-function rule, over go/analysis
@@ -161,7 +172,8 @@ func exitUses(pass *analysis.Pass, scope ast.Node) []ast.Node {
 			stack = stack[:len(stack)-1]
 			return false
 		}
-		if sel, ok := n.(*ast.SelectorExpr); ok && isExitCode(pass, sel) && !handedToJudge(pass, sel, stack) {
+		if sel, ok := n.(*ast.SelectorExpr); ok && isResultField(pass, sel, "Code") &&
+			!handedToJudge(pass, sel, stack) && !settledLiteral(pass, sel, stack) {
 			found = append(found, sel)
 		}
 		stack = append(stack, n)
@@ -194,10 +206,116 @@ func handedToJudge(pass *analysis.Pass, e ast.Expr, stack []ast.Node) bool {
 	return false
 }
 
-// isExitCode is whether e selects the Code field of the runner's proc.Result.
-func isExitCode(pass *analysis.Pass, e ast.Expr) bool {
+// settledLiteral is whether e, under the nodes of stack (innermost last), is a composite literal's
+// element or field value in the body of an if statement that settles the same result: a judge of
+// semgrepreport returned non-nil for its status, or its TimedOut is set. A function literal in
+// between ends the search: its body runs when it is called, not where it stands.
+func settledLiteral(pass *analysis.Pass, e *ast.SelectorExpr, stack []ast.Node) bool {
+	result := resultObj(pass, e)
+	if result == nil || !inLiteral(e, stack) {
+		return false
+	}
+	var child ast.Node = e
+	for i := len(stack) - 1; i >= 0; i-- {
+		switch p := stack[i].(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.IfStmt:
+			if child == p.Body && settles(pass, p, result) {
+				return true
+			}
+		}
+		child = stack[i]
+	}
+	return false
+}
+
+// inLiteral is whether e, under the nodes of stack (innermost last), is (through parentheses) an
+// element or a field value of a composite literal, never a key.
+func inLiteral(e ast.Expr, stack []ast.Node) bool {
+	var child ast.Node = e
+	for i := len(stack) - 1; i >= 0; i-- {
+		switch p := stack[i].(type) {
+		case *ast.ParenExpr:
+			child = p
+		case *ast.KeyValueExpr:
+			if p.Value != child || i == 0 {
+				return false
+			}
+			_, isLit := stack[i-1].(*ast.CompositeLit)
+			return isLit
+		case *ast.CompositeLit:
+			return slices.ContainsFunc(p.Elts, func(x ast.Expr) bool { return ast.Node(x) == child })
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// settles is whether the if statement's condition is result's TimedOut, or is a judge's error
+// for result's status (called in the condition, or held by a variable its init defines) compared
+// != nil.
+func settles(pass *analysis.Pass, ifs *ast.IfStmt, result types.Object) bool {
+	cond := ast.Unparen(ifs.Cond)
+	if sel, ok := cond.(*ast.SelectorExpr); ok {
+		return isResultField(pass, sel, "TimedOut") && resultObj(pass, sel) == result
+	}
+	bin, ok := cond.(*ast.BinaryExpr)
+	if !ok || bin.Op != token.NEQ || !pass.TypesInfo.Types[bin.Y].IsNil() {
+		return false
+	}
+	call := judgeCall(pass, ifs.Init, bin.X)
+	if call == nil || len(call.Args) == 0 || !isJudge(calledFunc(pass, call)) {
+		return false
+	}
+	status, ok := ast.Unparen(call.Args[0]).(*ast.SelectorExpr)
+	return ok && isResultField(pass, status, "Code") && resultObj(pass, status) == result
+}
+
+// judgeCall is the call e is, or the call the init statement defines e by (`v := f(...)`).
+func judgeCall(pass *analysis.Pass, init ast.Stmt, e ast.Expr) *ast.CallExpr {
+	e = ast.Unparen(e)
+	if call, ok := e.(*ast.CallExpr); ok {
+		return call
+	}
+	id, ok := e.(*ast.Ident)
+	as, isAssign := init.(*ast.AssignStmt)
+	if !ok || !isAssign || as.Tok != token.DEFINE || len(as.Lhs) != 1 || len(as.Rhs) != 1 {
+		return nil
+	}
+	defined, ok := as.Lhs[0].(*ast.Ident)
+	if !ok || pass.TypesInfo.Defs[defined] == nil || pass.TypesInfo.Defs[defined] != pass.TypesInfo.Uses[id] {
+		return nil
+	}
+	if call, isCall := ast.Unparen(as.Rhs[0]).(*ast.CallExpr); isCall {
+		return call
+	}
+	return nil
+}
+
+// isJudge is whether fn is semgrepreport's ExitError or NonzeroExitError.
+func isJudge(fn *types.Func) bool {
+	if fn == nil || fn.Pkg() == nil || !ownedBy(fn.Pkg().Path(), semgrepReportPkg) {
+		return false
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	return ok && sig.Recv() == nil && (fn.Name() == "ExitError" || fn.Name() == "NonzeroExitError")
+}
+
+// resultObj is the variable sel selects from, when it selects from a plain identifier.
+func resultObj(pass *analysis.Pass, sel *ast.SelectorExpr) types.Object {
+	id, ok := ast.Unparen(sel.X).(*ast.Ident)
+	if !ok {
+		return nil
+	}
+	return pass.TypesInfo.Uses[id]
+}
+
+// isResultField is whether e selects the named field of the runner's proc.Result.
+func isResultField(pass *analysis.Pass, e ast.Expr, name string) bool {
 	sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
-	if !ok || sel.Sel.Name != "Code" {
+	if !ok || sel.Sel.Name != name {
 		return false
 	}
 	selection := pass.TypesInfo.Selections[sel]

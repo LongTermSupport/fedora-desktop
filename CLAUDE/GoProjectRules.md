@@ -5849,8 +5849,11 @@ argv the package holds). So a comparison (either side, through a pointer or pare
 tagless switch's case too), a switch on the status, a copy into a variable, a write to it, the
 status handed to any other function (a local helper that compares it, `slices.Contains` over the
 passing statuses, `t.Fatalf`), an index or map lookup keyed by it, a composite literal's field
-and a return are all flagged. Not flagged: an argument to `fmt.Errorf`, semgrep in text mode
-(`--version`), another program, and a `Code` field of another type. **Not caught**: a run whose
+and a return are all flagged. Not flagged: an argument to `fmt.Errorf`, a composite literal's
+element or field value carrying a result's status in the body of an `if` whose condition is
+`ExitError` or `NonzeroExitError` for that result's status compared `!= nil`, or is that result's
+`TimedOut` (see below), semgrep in text mode (`--version`), another program, and a `Code` field of
+another type. **Not caught**: a run whose
 argv is built in one function and whose result is judged in another (the cross-function rule
 over `go/analysis` facts is the next wider rule, not built; referred to the owner in
 `CLAUDE/DBF/2026-12-19-semgrep-exit-judged.md`), a program name or flag computed at run time, a
@@ -5866,6 +5869,13 @@ Confirmed by reading every such call in a scope: `ghscopes/scan.go`, `sttrules/s
 `readywait/scan.go` and `semgrepreport/selftest.go` format the status only after the judge
 returned or beside its error. A composite literal's field and a call's argument in general are
 not allowed: the value reaches code that judges it outside the judge (`changed`'s check result).
+
+**Why a settled literal is allowed** (clause 3.3 Part B, review 2 W7): where the judge has
+returned non-nil for that same result, it has already decided the run failed and built the error
+naming the report's errors and stderr, so a carried status is a judged failure's and no cause is
+lost; under that result's `TimedOut` the deadline passed before semgrep ended, so it wrote no
+verdict and no report errors to lose. Only a literal is allowed there: a comparison in the same
+body (a kill compared to `-1`, taken as a pass) stays flagged.
 
 **How to fix a violation.** Pass the status, the report (stdout, or the `--json-output` file's
 contents) and stderr to `semgrepreport.ExitError` (nil for 0 and 1), or to
@@ -5907,3 +5917,9 @@ written (cut at 4 KiB) when it is not one, and stderr.
   with no errors and a nonzero status; cross-function, so not caught) judges through
   `NonzeroExitError` (`TestSelfTestJudgesAFailedExitThroughTheJudge`, red before the fix); 0
   findings over both modules.
+- Narrowed after the second review (`-review-2.md`, W7): the `changed/checks.go:676` and `:684`
+  findings were the settled-literal shape above, which carries no hazard. Red: three `goodexit`
+  cases of that shape with no `want`, flagged at commit `ff512505c`; `badexit/branches.go` holds
+  its neighbours (a comparison in the judged branch, another result's judgement, the passed and
+  else branches, `!res.TimedOut`), each a `want` case. Green: the narrowed rule; `carried()`'s
+  `TimedOut` literal lost its `want`. The check result keeps carrying its own failure code 1.
