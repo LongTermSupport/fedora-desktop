@@ -61,7 +61,9 @@ analyzer's `Doc` (printed by the driver's help) and the section of the same name
 `CLAUDE/GoProjectRules.md`.
 
 Width: in non-test files, (1) a write of the runner's status field outside its runner
-(`proc.Result.Code` outside `qa/internal/proc`, `execx.Result.ExitCode` outside `execx`); (2) a
+(`proc.Result.Code` outside `qa/internal/proc`; `execx.Result.ExitCode` and the `Code` of
+`execx.Exit` and `execx.ExitStatus` outside `execx`, the last two added in the second review
+round); (2) a
 constant written into a status slot, a local or a function result holding a child's status (from
 a runner's result, an error's `Code`, the `Code` of the kit's `execx.Exit` or
 `execx.ExitStatus`, or `os.ProcessState.ExitCode()`), found to a fixed point and across packages
@@ -71,13 +73,32 @@ a constant.
 
 Calibration, each form flagged whichever paths follow it, because whether it carries the hazard
 is decided by code the rule does not follow: a default 0 (it becomes a pass no child reported
-when one branch is added); an ordered comparison (the side a kill's -1 lands on is chosen by the
-runner's sentinel, not by the reader); and a constant returned by a function whose result also
-passes a child's status on, even at a command's own exit edge (the narrowing that would spare
-that edge is referred to the owner, under Decisions).
+when one branch is added); and an ordered comparison (the side a kill's -1 lands on is chosen by
+the runner's sentinel, not by the reader). Under this calibration both forms carry the hazard in
+latent form, so the sites they found are in-class sites (Scope decision). The first review round
+had a third form, a constant returned by a function whose result also passes a child's status
+on, even at a command's own exit edge; it had no hazard basis and is replaced by the exit-edge
+narrowing below (the second review's N1).
 
-Narrowings, each a fixture form in `testdata/runnerverdict/src/fix/internal/leftverdict` or
-`goodstatus`, with its clause 3.3 Part B sentence:
+Narrowings, each a fixture form in `testdata/runnerverdict/src/fix/internal/leftverdict`,
+`goodstatus` or `qa/cmd/edgelock`, with its clause 3.3 Part B sentence:
+
+- A constant returned by a command's exit edge: "at a command's own exit edge the code is the
+  command's documented contract for that verdict, and its readers read that contract" (the
+  sentence findings 16 and 18 use). An edge is a function whose call `os.Exit` is given
+  (straight, or through the local it is given), or whose call an edge returns straight or passes
+  straight to the call it returns as a value of that call's type (`emit.Finish`'s code). A
+  function whose result an edge holds in a local first is not an edge, and an assignment to a
+  local inside an edge is still judged, so a start failure decided before the run and written as
+  127 in the function that runs the child stays flagged. An edge is known only in the package
+  that calls `os.Exit` (a fact travels from callee to caller, and the edge relation runs the
+  other way). Proof both ways: the red fixture `edgelock` (qa-lock's `held` at `427f02550`, no
+  `want`) failed with five reports at `fe8af843b` and passes at `566abded6`, where the retained
+  fixture, `runCommand`'s pre-run 127 in a function that is not an edge, is still flagged. Over
+  the real red commit, `427f02550` with the new rule file, the driver reports 24 where the old
+  rule reported 29: `held`'s five (`qa-lock/main.go:101`, `112`, `119`, `122`, `127`) are gone,
+  and `runCommand`'s three (`155`, `157`, `160`) stay. Search: see the exit-edge search under
+  Independent search.
 
 - A signal-derived status (`128+n`, `-n`): "it can be the runner's own kill (execx's Cancel
   sends SIGTERM, `qa/internal/proc` kills a timed-out group), but every reader in this repository
@@ -86,12 +107,15 @@ Narrowings, each a fixture form in `testdata/runnerverdict/src/fix/internal/left
   (meta-deploy's `passed`, the VM lab's `ok` and its transcript, open's and setup-rclone's exit
   codes, the status line's note, consumer-install's and gh-account-setup's exits) and the first
   search's readers of finding 15.
+
 - A 0 on an `exec.ErrWaitDelay` branch: "os/exec returns `ErrWaitDelay` only for a process that
   exited with a successful status (its doc; `exec.go` sets it only when `Wait`'s error is nil), so
   the 0 is the child's own". Proof: `leftverdict`'s `waitDelay` was flagged at `3d3752d96` and is
   not at `3e4df366e`.
+
 - A test of the kill itself (`< 0`, `>= 0`) and an ordered comparison guarded by the error's
   `Signal`: the kill is decided before the status is read.
+
 - Test files: their fake results are the input under test and are read by no production caller.
 
 Next wider rule considered and not built: "every comparison of a child's status with a value
@@ -111,7 +135,8 @@ Red of the first review's rule changes, committed on its own: `3d3752d96` (the `
 `ExitStatus` sources not reported, the `ErrWaitDelay` 0 reported); green `3e4df366e`.
 
 Mutation evidence (go-qa-ci's ask C), each run against `3e4df366e`'s fixture with one part of the
-rule disabled and not committed:
+rule disabled and not committed. It rests on this report alone: the second review could not
+reproduce it without editing the tree.
 
 - The cross-package fact disabled (`ImportObjectFact` never consulted in `statusResults`): the
   test fails with `badstatus/bad.go:120: no diagnostic was reported matching "124, a value the runner decided"` (`imported`, whose status comes from `statuslib.StatusOf`), and only that
@@ -164,8 +189,9 @@ judging `TimedOut` before `Code`, `engine.merged` returning the status only for 
 Technique 4 (the practitioner's, because technique 3 added an instance): a verdict-side text
 search, independent of the status-side reads, for every branch on a runner verdict
 (`DeadlineExceeded`, `ErrWaitDelay`, `SignalError`, `context.Cause`, `Canceled`, `Leftover`,
-`TimedOut`, `IsNotInstalled`, a `SignalError`'s `ExitCode()`): 102 sites in 52 files, each branch
-body read for what it writes. It found nothing new: each branch returns an error, a verdict of its
+`TimedOut`, `IsNotInstalled`, a `SignalError`'s `ExitCode()`): 102 sites in 52 files (a count
+that rests on this report alone; the second review did not recount it), each branch body read
+for what it writes. It found nothing new: each branch returns an error, a verdict of its
 own (`runEnd`, `innerEnd`, `problem`, `timedOut`, `leftoverError`) or the command's own exit at
 its edge. Saturation as clause 3.1 states it: the last technique added nothing.
 
@@ -174,6 +200,40 @@ Noted by technique 4, not in this class: `qa/pushgate` (`cibranch.go:116`, `:152
 `qa/plandrift/plandrift.go:761` fail loud on `TimedOut` or `Leftover`, but their message says
 "exit N" with the status beside it and not the verdict: the leftover is dropped from the text
 beside a true status, issue #718's sibling class.
+
+The exit-edge search (the second review's N1, clause 3.3 Part B's search of what a narrowing
+excludes, to clause 3.1's standard). Two parts:
+
+- A text search, independent of the rule: every `os.Exit(` in non-test Go of both modules (106
+  sites outside `vendor/` and fixtures), each followed to what it is given. 98 are
+  `os.Exit(int(run(...)))` or `os.Exit(run(...))` in a command's own `main` package; 5 give a
+  local assigned from a call (`run`, or the status line's `help`); 3 are constants of qa-lock,
+  qa-all and qa-changed given before any run. The command edges that pass a child's status on as the command's
+  exit were then read where the status reaches the exit code: qa-lock (`exitCode`, from an
+  `outcome`), consumer-install (`app.go:202`, `:707`, `:807`), nvidia-status (its `problem`
+  judged before `code`), gh-account-setup, nord, setup-rclone and ssh-with-key
+  (`term.ExitCode(se.ExitCode())`, the launcher's received signal), ccc (`app.go:200`),
+  ssh-with-key's `foreground` (`agent.go:243`), git-prompt-git (`promptgit.go:77`), the status
+  line's `main.go:62`, the VM lab's `verify.go:40` and `member.go:495`. Every constant beside a
+  passed-on status there is the command's own documented exit (a usage error, a start failure
+  as `ExitFailure`, a run the runner ended as 2 or 130, member-ssh's bound as 124 under E58), and
+  no reader of any of these commands takes a non-zero for a pass. No instance.
+- The rule's own view, as confirmation: with a temporary diagnostic on every edge (not
+  committed), the driver named 112 edge functions over both modules (each command's `run`, the
+  `fail` helpers of chat-client-info, git-prompt-git, the status line and release-plan, the
+  `runIn` of qa-ccy-version-base, qa-ci-scope and qa-unsigned-commits, qa-unsigned-commits'
+  `judge`, and qa-lock's `held` and `exitCode`), and none of them holds a child's status in the
+  rule's terms. Today the narrowing excludes nothing in the tree.
+
+What the search shows the rule does not reach: every src-go edge above lives in an `internal/`
+package, whose function returns `term.ExitCode`, and converts the status with
+`term.ExitCode(exit.Code)`. The rule follows no conversion, so those functions are not status
+slots at all (a LEFT-OUT form, `leftverdict`'s `converted`, recorded in the Doc). Following the
+conversion would report the same edges' `ExitFailure` beside the passed-on status, code the
+edge sentence places outside the hazard but which an analysis of that package cannot know as an
+edge, because its `os.Exit` is in the `cmd` package that imports it. No instance was found
+there, so nothing is referred as a missed instance; the form is listed with the class left
+partly undefended (Decisions referred to the owner).
 
 JavaScript (both techniques 3 and 4 covered it; the review's W8):
 `speech-to-text@fedora-desktop/extension.js:1652` and `recorderLaunch.js:33` keep a signal
@@ -186,7 +246,10 @@ verdict into a status. No instance.
 
 When it was fixed (the review's R1): this section was first written in `2306e5b10`, after every
 sweep commit, not before the sweep; the search file holds no scope decision. Its rows were
-corrected and extended in the first review round, in the commit that carries this sentence.
+corrected and extended in the first review round, and again in the second (the exit-edge
+narrowing, the `Exit` and `ExitStatus` writes, the calibration sites' placement, member-ssh's
+124). Writing it after the sweep is a standing departure from the order the method asks for; it
+cannot be repaired now, and any conformance claim carries it (the second review's N5).
 
 Class sentence, unchanged: a process runner's own verdict about a run (a process left over, a
 timeout, a kill, a start failure, the harness ending it) written into the child's exit status,
@@ -206,7 +269,8 @@ Parts of the sentence and whether the rule detects them:
 | status reached through a function value or interface method      | no       | `leftverdict` (`throughValue`): in-class miss                                    |
 | a 0 on a branch that names no verdict but is one                 | no       | `leftverdict` (`startFailure`): in-class miss                                    |
 | verdict written as text parsed by another program                | no       | `leftverdict` (`transcriptLine`): in-class miss; real VM lab transcript (fixed)  |
-| a write of `execx.Exit` or `ExitStatus` `Code` outside execx     | no       | in-class, absent from the tree: LEFT-OUT, not built (no instance to build it on) |
+| a write of `execx.Exit` or `ExitStatus` `Code` outside execx     | yes      | `badverdict` (`foregroundStopped`, `waitBounded`, `builtExit`), in `566abded6`   |
+| verdict written into a status converted to another type          | no       | `leftverdict` (`converted`): in-class miss, no instance found                    |
 | the same construct in bash, Python or JavaScript                 | no       | no Go rule reads them: in-class miss                                             |
 
 The Doc's earlier "a slot reached only from a function in a package that does not import the one
@@ -225,19 +289,20 @@ Every finding of the search file:
 - Inside the class, missed by the rule: 12 (`helpers/pingbus/statusline.py`, Python) and 14 and
   the transcript part of 13 (the vmtest transcript's `RUN-BASH-EXIT`, a status written as text and
   parsed by Python). All are fixed (see Fixes); the rule is left narrower on the owner route below.
-- Re-placed in the first review round:
-  - 3's `batch.go:95` (the review's W3): the default 0 survived only on a nil error and on
-    `exec.ErrWaitDelay`, both the unit's own 0. Dropping the leftover beside that true status is
-    the sibling class (#718), not this one. The rule flagged it by calibration (a default 0 is
-    flagged whichever branches follow), not as an instance of a written verdict.
-  - 17's five returns in qa-lock's `held` (the review's W2): a usage error, a missing toolchain
-    line, an interrupted lock wait, a lock error and a release error are qa-lock's own exits, not
-    a verdict about the run, and 2 and 130 mean "cannot run" and "interrupted" to every reader of
-    qa-lock, the same argument that places finding 16 outside. Outside the class. The rule flagged
-    them by calibration (a constant in a function whose result also passes the status on); the
-    narrowing that would spare them is referred to the owner (Decisions). The current code is
-    green because the status now reaches `held` in an `outcome` and `exitCode` is the edge that
-    translates it, the construction the rule's Doc asks for.
+- Latent in-class sites under the recorded calibration (the second review's N3), each fixed:
+  - 3's `batch.go:95` (the first review's W3), a default 0: at the red commit it survived only on
+    a nil error and on `exec.ErrWaitDelay`, both the unit's own 0, so no reader had yet been given
+    a pass no child reported; but one added branch would have done it, which is the latent hazard
+    the calibration names. Fixed by `4853d243e` (`exec` returns a `unitEnd`). Dropping the
+    leftover beside the true status is the sibling class (#718), a separate matter.
+  - `promptgit.go:73` (the first review's W4), an ordered read: the kill's -1 fell on the failing
+    side, but the side was the runner's sentinel's choice. Fixed by `eed77531e`.
+- Outside the class, and no longer flagged (the second review's N1): 17's five returns in
+  qa-lock's `held` (the first review's W2). A usage error, a missing toolchain line, an
+  interrupted lock wait, a lock error and a release error are qa-lock's own exits, not a verdict
+  about the run, and 2 and 130 mean "cannot run" and "interrupted" to every reader of qa-lock.
+  `held` is qa-lock's exit edge, so the exit-edge narrowing spares them (proof under Rule); the
+  current code is green on two counts, since the status now reaches `held` in an `outcome`.
   - 3's `ErrWaitDelay` path in meta-deploy: the unit exited 0 (the 0 is its own status, not a
     runner verdict written into it), so outside this class; its dropped leftover is #718's.
 - Outside the class, each with clause 3.3 Part B's sentence:
@@ -249,6 +314,15 @@ Every finding of the search file:
     the program the caller runs rather than written by project code, and every reader treats it
     as a run that did not finish" (the review's R2: `agent-bus-membership.bash:117-123` only
     logs it, which is still no pass). Confirmed by the search's text hits, each read.
+  - member-ssh's 124 (`shellStatus`, written at `internal/vmtest/member.go:495`, the second
+    review's N4): a runner verdict in the place of the remote command's status, kept on purpose.
+    Sentence: "SPEC-vmtest E58 makes 124 member-ssh's documented exit for a command that did not
+    finish within its bound, an `ERROR:` line on stderr says so, `statusOf` never yields a
+    harness-ended run there, and no reader of member-ssh takes a non-zero for a pass". The
+    callers were read by the second review (the u23 acceptance, x30-lab, the 00268 reproduction
+    and the vmtest black-box suite), which found none that reads a non-zero as a pass. The rule does not flag it (the status travels in a `runEnd` and an
+    `exitStatusError`, and the edge is in another package from `os.Exit`); it is the exit-edge
+    sentence applied by reading.
 - Sibling class (a `Leftover` kept beside the status and then dropped): no verdict is written
   into the status, so it is not this class. Filed as issue #718. Its qa-lock instance was fixed
   with finding 17; meta-deploy's now shows the leftover beside the pass (`11b8cf2e9`).
@@ -266,9 +340,19 @@ Decisions and the clauses they rely on:
   semgrep rule cannot tell which Python int is a returncode. That is section 4's last bullet,
   quoted under Decisions referred to the owner; the instances found there (12, 14, the transcript
   part of 13, `consumer/app.go:787`) are fixed.
-- The `Exit` and `ExitStatus` sources were widened (the review's W6(a)): the existing shape
-  takes them at no cost in precision, because their `Code` is a child's status as surely as
-  `Result.ExitCode` is.
+- The `Exit` and `ExitStatus` sources were widened (the first review's W6(a)): the existing
+  shape takes them at no cost in precision, because their `Code` is a child's status as surely as
+  `Result.ExitCode` is. By the same argument a write of that `Code` outside execx, and an `Exit`
+  or `ExitStatus` built there with its `Code` set, are now flagged too (the second review's N2,
+  red `4d32187ec`, green `566abded6`). The first round left that write unbuilt for want of an
+  instance and referred it under section 4's last bullet, which was the wrong bullet; it is built
+  now, so nothing is referred for it. No such write exists outside the vendored kit (`ccc`'s
+  `guard.go` builds `execx.Exit{}` with no `Code`).
+- The third calibration form was dropped and the exit-edge narrowing built in its place (the
+  second review's N1): the form had no hazard basis, and how far a narrowing reaches is a
+  question of how to express the rule, which section 4 gives the practitioner ("Which
+  [Detector] to use and how to express the [Rule] in it (clause 3.2)"). The first round's
+  referral of it to the owner is withdrawn.
 - The narrowings under Rule are clause 3.3 Part B narrowings: "Can the [Practitioner] write down
   why the [Hazard] cannot arise in the code being excluded? If they can, the exclusion is a
   [Narrowing], it is theirs to make, and they record that sentence." The sentences are in the
@@ -287,9 +371,11 @@ Python, bash and YAML were swept by the independent search (findings 12, 16, 18)
 by techniques 3 and 4 (no instance).
 
 Count at the red commit: 29 reports (13 in `src-go/qa`, 16 in `src-go`). No narrowing was applied
-to reduce it; the first review re-placed six of them (`batch.go:95` and qa-lock's five `held`
-returns) as calibration reports on code outside the class. Count now: 0 in both modules, with
-the rule widened.
+to reduce it. Of the 29, `batch.go:95` and `promptgit.go:73` are latent in-class sites under the
+calibration (Scope decision), and qa-lock's five `held` returns are outside the class: they were
+false reports of the dropped third form, and the exit-edge narrowing of the second review round
+removes them (24 reports at the red commit with the rule as it now is). Count now: 0 in both
+modules (the driver at `566abded6`), with the rule widened.
 
 ## Fixes
 
@@ -346,7 +432,16 @@ checked, so an answer from a run that left a process behind cannot be trusted, a
 (nothing checked, the run fails) is right for each. `7165f3d51` adds
 `TestALeftoverInTheEmptyDiffProbeFailsLoudNotGreen`: a leftover on `--is-ancestor` with status 0
 fails the run, where it would have passed as "nothing to check"; with runCmd's leftover check
-disabled the test fails (exit 0, "nothing to check").
+disabled the test fails (exit 0, "nothing to check"); that control mutation rests on this report
+alone, as the mutation evidence under Proof does.
+
+consumer-install's summary row (go-qa-ci's consumer question on `ea352ca74`: does anything parse
+the old row text?): `git grep "stopped part way"` outside the DBF files finds the row text only in
+the consumer package's own code and tests (`app_test.go:488`, `:533`). `run.bash:2040` prints the
+same words from its own bash summary, with its own test (`scripts/test-run-bash-optional.bash`),
+and reads nothing from consumer-install; completed plan 00228 quotes the row as history; the
+other hits use the phrase for something else (a builder's status, a placement, a changelog).
+Nothing parses the old row text.
 
 No instance was satisfied by suppressing the rule or by leaving the hazard in place.
 
@@ -355,8 +450,9 @@ No instance was satisfied by suppressing the rule or by leaving the hazard in pl
 The class left partly undefended: the rule does not catch a verdict carried in a struct of the
 caller's own, a map or a channel; a verdict written as a computed value; a status reached through
 a function value or interface method; a 0 on a branch that names no verdict; a verdict written as
-text parsed by another program; a write of `execx.Exit` or `ExitStatus` `Code` outside execx; or
-the construct in bash, Python or JavaScript. Section 4's bullet: "Leaving a [Rule] narrower than
+text parsed by another program; a verdict written into a status converted to another type (no
+instance found: the exit-edge search under Independent search); or the construct in bash, Python
+or JavaScript. Section 4's bullet: "Leaving a [Rule] narrower than
 an independent search under clause 3.1 showed it should be, where the reason is that the wider
 check is harder to build without [False positives] rather than that the [Hazard] is absent from
 what it would add. The [Instances] the search found are fixed regardless; what stays with the
@@ -371,19 +467,15 @@ what it would add. The [Instances] the search found are fixed regardless; what s
   package, as the rule's facts already do for functions); for a computed value, flagging a
   call's result written into a status slot when the call is a runner verdict's own method
   (`SignalError.ExitCode`); for Python, a semgrep taint rule from `proc.returncode` to a
-  constant in the same return slot.
-- The rule is merged at full width as built; it is not weakened.
+  constant in the same return slot; for a converted status, following the conversion once an
+  exit edge can be known across packages (a fact exported by the `cmd` package cannot reach the
+  `internal` package it imports, so this needs the edge marked where it is declared, for example
+  by its `term.ExitCode` result type).
+- The rule will merge at full width as built; it is not weakened. It is on
+  `fix-713-leftover-status`, not yet on F44.
 
-A second decision, from clause 3.1's upper bound (the review's W2): the rule reports a constant
-returned at a command's own exit edge when the same function also passes a child's status on
-(qa-lock's `held` at the red commit, five reports on code that does not carry the hazard). The
-narrowing that would spare it, "a constant returned before any status is held", would also spare
-a start failure decided before the run and written as 127, which does carry the hazard. Clause
-3.3 Part B: "If the [Practitioner] is not sure which, the exclusion is [Suppression], and it goes
-to the [Owner] with the doubt stated." The doubt: no structural line found separates a command's
-own refusal from a pre-run start failure. Options: accept the calibration (the edge written as an
-outcome translated by an `exitCode`, as qa-lock now does, is green), or build an edge-aware
-narrowing (a function whose result is a command's exit code by reaching `os.Exit`).
+The first round's second decision (the exit-edge form, the first review's W2) is withdrawn: the
+narrowing is built (Rule, Scope decision), and no owner decision is pending for it.
 
 ## Permanence
 
@@ -398,7 +490,10 @@ The practitioner's entry-point run (the review's W9), at `7165f3d51`:
 `./scripts/qa-go-qa.bash --no-wait -t analyzers` (go-qa's `[analyzers]` tool, the driver over
 both modules), run directly by the practitioner's seat: exit 0, `analyzers passed`. The driver run
 directly over both modules reports 0 findings at the same commit. The red run through the same
-entry point at `427f02550` (29 reports, exit 1) is the conformance review's.
+entry point at `427f02550` (29 reports, exit 1) is the conformance review's. After the second
+review round, at `566abded6`, the practitioner ran the driver directly over both modules (from
+`src-go/qa`, then from `src-go`): 0 findings, exit 0; in the same tree the rule's fixture test
+fires, and the rule is in `All()`, which the driver loads.
 
 ## Toolchain and detector gaps
 
@@ -425,7 +520,7 @@ conform. Fix round 1 of at most 2; each finding and the commit that resolved it:
 | Finding | What it asked                                                       | Resolved by                                                                                                       |
 | ------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | W1      | the VM lab's harness verdict out of `RUN-BASH-EXIT`                 | `e18399203` (red), `e492a7ac4`; the report's finding 13 and 14 claims corrected here                              |
-| W2      | qa-lock's five `held` returns: false reports or unfixed             | placed outside the class (calibration); edge narrowing referred to the owner; `3e4df366e` (Doc), this report      |
+| W2      | qa-lock's five `held` returns: false reports or unfixed             | placed outside the class; the owner referral withdrawn in round 2 (N1: the narrowing built)                       |
 | W3      | meta-deploy's mechanism, finding 3's placement, FAIL or PASS        | `16fee5565` (red), `11b8cf2e9` (M7 restored, leftover shown); `3d3752d96`, `3e4df366e` (`ErrWaitDelay` narrowing) |
 | W4      | git-prompt-git flagged without the hazard; its test claim           | `3d3752d96`, `3e4df366e` (calibration in fixture, Doc and catalogue); the test claim corrected here               |
 | W5      | a third technique                                                   | techniques 3 and 4 run and recorded here (saturated at technique 4)                                               |
@@ -439,5 +534,21 @@ conform. Fix round 1 of at most 2; each finding and the commit that resolved it:
 | A       | wsi's user-visible text change                                      | this report (Fixes)                                                                                               |
 | C       | mutation evidence for the fact and the ordered comparison           | this report (Proof), run on `3e4df366e`, not committed                                                            |
 
-Q2, A and C are go-qa-ci's notes on the same branch. No conformance is claimed: the second
-conformance review has not run.
+Q2, A and C are go-qa-ci's notes on the same branch. go-qa-ci answered YES on fix round 1 at
+`18a449270`; its consumer question is answered under Fixes.
+
+## Second conformance review
+
+`CLAUDE/DBF/2026-12-20-runner-verdict-in-status-review-2.md` (commit `e36026e69`): does not
+conform, one blocking work finding (N1). Fix round 2, the last; each finding and the commit that
+resolved it:
+
+| Finding | What it asked                                                          | Resolved by                                                                                                    |
+| ------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| N1      | narrow the third calibration form; the owner referral was the agent's  | `fe8af843b` (red: `edgelock`, `held` flagged), `566abded6` (exit-edge narrowing, Doc, catalogue); this report  |
+| N2      | `Exit`/`ExitStatus` `Code` writes: build, or refer under the right one | `4d32187ec` (red), `566abded6` (built, literals too); Decisions corrected in this report                       |
+| N3      | calibration sites called "outside the class"                           | this report: `batch.go:95` and `promptgit.go:73` latent in-class sites; the Sweep paragraph corrected          |
+| N4      | member-ssh's 124 with no placement sentence                            | this report: its sentence in the Scope decision (E58, the stderr line, no reader takes a non-zero for a pass)  |
+| N5      | "merged", R1's standing departure, what rests on the report alone      | this report: "will merge"; the departure stated in the Scope decision; technique 4 and the mutations so marked |
+
+No conformance is claimed: the third conformance review decides.
