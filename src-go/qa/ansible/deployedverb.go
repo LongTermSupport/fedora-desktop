@@ -66,9 +66,15 @@ import (
 // any other element is a value; a name that is a whole term of the sum is a list variable read
 // through the run's variables (listVariableWords: a YAML list, or a template opening with a
 // list literal), each list it can be a call of its own with the list's flags as words. An
-// argument naming the task's loop item is read once per item of a loop over a literal list or
-// a list variable of the run's, the item put in as an install's is (callItems); with a loop
-// the gate does not read, it is a value. An argument that is a template is first read through
+// argument naming the task's loop item is read once per item of its loop, the item put in as an
+// install's is (callItems, callLoop): a literal list or a YAML list variable of the run's
+// (listLoop), a Jinja list literal or a variable of the run's holding one (each list a
+// conditional can pick; templateLoop), dict2items over a literal dict (dictItems), or a fileglob
+// loop (globItems, as on the install side; a directory that could not be read is a finding);
+// with no loop of its own, the loop of the nearest include_tasks of its run that loops
+// (includeLoop). An item that is no string literal, and every item of any other loop (a
+// variable no scanned file or importer sets, a registered fact, a filter), exists only when the
+// play runs, so an argument naming it is a value. An argument that is a template is first read through
 // the task's own vars, its blocks' and play's, and the run's (taskVars, resolvedArgs); one still
 // a template after that and after the item is put in is a value (commandCallOf), its value known
 // only when the play runs. It is reported unless the copy it
@@ -107,8 +113,9 @@ import (
 // repository copy), a get_url into a directory whose url is still a template once the run's
 // variables are read (the file's name is the server's or the url's, known only when the play
 // runs), a fileglob loop whose pattern is still a template other than root_dir after that, and
-// an unarchive with no include install no command the rule knows; an argument naming the item
-// of a loop the gate does not read is a value, its verb known only when the play runs; and an argv with no static command name (a template that
+// an unarchive with no include install no command the rule knows; an argument naming an item
+// that exists only when the play runs (above), or still a template once the task's variables
+// are read, is a value; and an argv with no static command name (a template that
 // is no list literals, or a first element that is no quoted path, name or concatenation ending
 // in one) gives no call. A task file imported through a variable the rule cannot
 // resolve errs the other way: its install is not paired, so a call after it is reported. The
@@ -187,16 +194,19 @@ func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 	installed, unknown, runs := collectInstalls(fsys, files)
 	var findings []string
 	for _, f := range files {
+		search := fileSearch{fsys: fsys, rel: f.rel, importers: importerDirs(files, f.rel)}
 		scopes := make([]runScope, 0, len(runs[f.rel]))
 		for _, run := range runs[f.rel] {
-			scopes = append(scopes, runVariables(files, f, run))
+			scope := runVariables(files, f, run)
+			scope.include = includeLoop(fsys, files, run)
+			scopes = append(scopes, scope)
 		}
 		for i, t := range f.tasks {
 			if err, ok := unknown[taskKey{f.rel, i}]; ok {
 				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": the directory this task copies or globs "+
-					"could not be read or found, so the commands it installs are not known: "+err.Error())
+					"could not be read or found, so the commands it installs, or the items its loop runs, are not known: "+err.Error())
 			}
-			if c, ok := uncheckedCall(files, installed, runs[f.rel], scopes, f, i); ok {
+			if c, ok := uncheckedCall(files, installed, runs[f.rel], scopes, f, i, search); ok {
 				missing := strings.Join(c.unchecked, " and ")
 				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": this task runs "+c.name+" "+c.verb+
 					", and "+c.name+" is installed by "+installers(installsOf(installed, c))+
@@ -232,6 +242,9 @@ func collectInstalls(fsys fs.FS, files []verbFile) (map[string][]install, map[ta
 		runs[f.rel] = fileRuns
 		for i, t := range f.tasks {
 			names, err := runInstalls(fsys, t, files, fi, dirs, fileRuns)
+			if err == nil {
+				err = loopGlobError(fsys, t, files, fi, dirs, fileRuns)
+			}
 			if err != nil {
 				unknown[taskKey{f.rel, i}] = err
 			}
@@ -241,6 +254,29 @@ func collectInstalls(fsys fs.FS, files []verbFile) (map[string][]install, map[ta
 		}
 	}
 	return installed, unknown, runs
+}
+
+// loopReaders are the modules whose fileglob loop the call side reads (callLoop): a call, an
+// include whose loop its tasks' calls take their item from, and a check.
+var loopReaders = map[string]bool{
+	modCommand: true, modShell: true, modRaw: true, modIncludeTasks: true, modAssert: true, modFail: true,
+}
+
+// loopGlobError is the error of a fileglob loop of a call, include or check of the file fi whose
+// directory could not be read in some run that reaches it (runs, with their variables): its
+// items, and so the verbs they give, are then not known.
+func loopGlobError(fsys fs.FS, t uxTask, files []verbFile, fi int, dirs []string, runs [][]importStep) error {
+	patterns, glob := loopGlob(t)
+	if !glob || !loopReaders[t.module] {
+		return nil
+	}
+	search := fileSearch{fsys: fsys, rel: files[fi].rel, importers: dirs}
+	for _, run := range runs {
+		if _, err := globItems(search, patterns, runVariables(files, files[fi], run).vars); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // readVerbFiles is each YAML file's tasks and variables: its own, then those of the files its
@@ -335,6 +371,9 @@ type runScope struct {
 	vars  map[string]string
 	exprs map[string]string
 	lists map[string]*yaml.Node
+	// include is the loop of the nearest include_tasks of the run that loops (includeLoop),
+	// whose item a task of the file with no loop of its own names; nil when none does.
+	include *callItems
 }
 
 // runVariables is the variables a file reached by a run may name: its own (and its plays'
@@ -435,11 +474,12 @@ func runInstalls(fsys fs.FS, t uxTask, files []verbFile, fi int, dirs []string, 
 // uncheckedCall is the first call of task i of f, in any run that reaches f (runs, each with its
 // variables: scopes), that runs an installed command with a verb, meets a copy another run may
 // have installed, and is not checked. Each run reads the command, its flags and the check
-// through its own variables, so a call is judged once per run.
-func uncheckedCall(files []verbFile, installed map[string][]install, runs [][]importStep, scopes []runScope, f verbFile, i int) (commandCall, bool) {
+// through its own variables, so a call is judged once per run; search is where f's fileglob
+// loops look (callLoop).
+func uncheckedCall(files []verbFile, installed map[string][]install, runs [][]importStep, scopes []runScope, f verbFile, i int, search fileSearch) (commandCall, bool) {
 	tags := tagsOf(f.tasks[i])
 	for r, run := range runs {
-		for _, c := range taskCalls(f.tasks[i], scopes[r]) {
+		for _, c := range taskCalls(f.tasks[i], scopes[r], search) {
 			ins := installsOf(installed, c)
 			if len(ins) == 0 || c.verb == "" || probeArgs[c.verb] {
 				continue
@@ -447,7 +487,7 @@ func uncheckedCall(files []verbFile, installed map[string][]install, runs [][]im
 			if installedInRun(files, ins, run, f, i, [][]string{tags}) {
 				continue
 			}
-			if c.unchecked = uncheckedVerbs(f, i, c, scopes[r]); len(c.unchecked) > 0 {
+			if c.unchecked = uncheckedVerbs(f, i, c, scopes[r], search); len(c.unchecked) > 0 {
 				return c, true
 			}
 		}
@@ -840,8 +880,8 @@ func itemsOfList(list *yaml.Node) taskLoop {
 	return taskLoop{items: list.Content, read: true}
 }
 
-// loopList is the items a task loops over: a literal list under loop, with_items or with_list,
-// a list variable of the run's (scope), named by the loop's template, or the repository's files
+// loopList is the items an install loops over: a literal list under loop, with_items or
+// with_list, a YAML list variable of the run's (scope), named by the loop's template, or the repository's files
 // a with_fileglob or a fileglob lookup loop finds (globItems); not read for any other. The
 // error is a directory a fileglob could not read.
 func loopList(t uxTask, scope runScope, search fileSearch) (taskLoop, error) {
@@ -869,7 +909,8 @@ func loopGlob(t uxTask) ([]string, bool) {
 }
 
 // listLoop is the items of a task's loop over a literal list under loop, with_items or
-// with_list, or over a list variable of the run's (scope) its template names; not read for any
+// with_list, or over a YAML list variable of the run's (scope) its template names (a variable
+// holding a template is templateLoop's, on the call side); not read for any
 // other.
 func listLoop(t uxTask, scope runScope) taskLoop {
 	for _, key := range listLoopKeys {
@@ -1136,16 +1177,14 @@ func sourceDir(fsys fs.FS, rel, src string, importers []string) (string, error) 
 
 // taskCalls is every command a command, shell or raw task runs, with its first argument, read
 // through the variables of the run that reaches its file (scope, runVariables), once per item
-// of its loop when an argument names the item (callItems).
-func taskCalls(t uxTask, scope runScope) []commandCall {
+// of its loop when an argument names the item (callItems: its own loop, callLoop, its fileglob
+// looked for from search; with none, the loop of the run's nearest include that loops).
+func taskCalls(t uxTask, scope runScope, search fileSearch) []commandCall {
 	vars := taskVars(t, scope.vars)
 	if t.module != modCommand && t.module != modShell && t.module != modRaw {
 		return nil
 	}
-	items := callItems{t: t, loop: listLoop(t, scope)}
-	if _, glob := loopGlob(t); glob {
-		items.loop = taskLoop{}
-	}
+	items := taskItems(t, scope, search)
 	v := t.moduleValue()
 	if v != nil && v.Kind == yaml.MappingNode {
 		if argv := mappingValue(v, "argv"); argv != nil {
@@ -1189,9 +1228,166 @@ func argvCalls(argv *yaml.Node, scope runScope, vars map[string]string, items ca
 	return nil
 }
 
+// taskItems is the loop a task's mentions of the item are read by: its own (callLoop), or, for a
+// task with no loop of its own, the loop of the nearest include of its run that loops
+// (runScope.include), or none.
+func taskItems(t uxTask, scope runScope, search fileSearch) callItems {
+	if !hasLoop(t) && scope.include != nil {
+		return *scope.include
+	}
+	return callItems{t: t, loop: callLoop(t, scope, search)}
+}
+
+// hasLoop is whether a task has a loop: loop, or any with_ keyword.
+func hasLoop(t uxTask) bool {
+	for i := 0; i+1 < len(t.node.Content); i += 2 {
+		if key := t.node.Content[i].Value; key == "loop" || strings.HasPrefix(key, "with_") {
+			return true
+		}
+	}
+	return false
+}
+
+// includeLoop is the loop of the nearest include_tasks of a run (its import tasks, outermost
+// first) that loops: the include task, for its loop_var, and its items, read as a call's loop is
+// (callLoop) through the variables of the run that reaches the including file; nil when no
+// include of the run loops.
+func includeLoop(fsys fs.FS, files []verbFile, run []importStep) *callItems {
+	for i := len(run) - 1; i >= 0; i-- {
+		g := files[run[i].file]
+		t := g.tasks[run[i].task]
+		if t.module != modIncludeTasks || !hasLoop(t) {
+			continue
+		}
+		search := fileSearch{fsys: fsys, rel: g.rel, importers: importerDirs(files, g.rel)}
+		return &callItems{t: t, loop: callLoop(t, runVariables(files, g, run[:i]), search)}
+	}
+	return nil
+}
+
+// callLoop is the items a call's or check's loop gives, as the call side reads them: those of a
+// fileglob loop (globItems; a directory that could not be read is a finding of its own,
+// loopGlobError, and gives no items here), of a literal list or a YAML list variable of the
+// run's (listLoop), or of a template (templateLoop). Not read for any other loop, whose items
+// exist only when the play runs.
+func callLoop(t uxTask, scope runScope, search fileSearch) taskLoop {
+	if patterns, glob := loopGlob(t); glob {
+		loop, err := globItems(search, patterns, scope.vars)
+		if err != nil {
+			return taskLoop{}
+		}
+		return loop
+	}
+	if loop := listLoop(t, scope); loop.read {
+		return loop
+	}
+	for _, key := range listLoopKeys {
+		if items := mappingValue(t.node, key); items != nil && items.Kind == yaml.ScalarNode {
+			return templateLoop(strings.TrimSpace(items.Value), scope, 0)
+		}
+	}
+	return taskLoop{}
+}
+
+// templateLoop is the items of a loop written as a template: a Jinja list literal (each list a
+// conditional can pick: templateListElements), dict2items over a literal dict (dictItems), or a
+// variable of the run's (scope) holding either, a few levels deep. An element that is no string
+// literal is an item known only when the play runs (runTimeItem). Not read for any other
+// template: a variable no scanned file or importer sets, a registered fact, a filter.
+func templateLoop(expr string, scope runScope, depth int) taskLoop {
+	if m := plainVar.FindStringSubmatch(squeezeTemplates(expr)); m != nil && m[0] == squeezeTemplates(expr) {
+		if list := scope.lists[m[1]]; list != nil {
+			return itemsOfList(list)
+		}
+		if next, ok := scope.exprs[m[1]]; ok && depth < 4 {
+			return templateLoop(next, scope, depth+1)
+		}
+		return taskLoop{}
+	}
+	if items, ok := dictItems(expr); ok {
+		return taskLoop{items: items, read: true}
+	}
+	alternatives := templateListElements(expr)
+	if alternatives == nil {
+		return taskLoop{}
+	}
+	loop := taskLoop{read: true}
+	for _, elements := range alternatives {
+		for _, e := range elements {
+			if e.name || e.path || e.spread || e.word == jinjaValue {
+				loop.items = append(loop.items, runTimeItem())
+			} else {
+				loop.items = append(loop.items, &yaml.Node{Kind: yaml.ScalarNode, Value: e.word})
+			}
+		}
+	}
+	return loop
+}
+
+// runTimeItem is a loop item known only when the play runs: an empty mapping, so no mention of
+// the item is replaced (itemSubstituted) and an argument naming it stays a value.
+func runTimeItem() *yaml.Node {
+	return &yaml.Node{Kind: yaml.MappingNode}
+}
+
+// dictItems is the items dict2items makes of a literal dict, {{ {'k': 'v', ...} | dict2items }}:
+// a mapping of key and value per entry, a value that is no string literal left out (so
+// {{ item.value }} stays a value); false for any other template, or a key that is no string
+// literal.
+func dictItems(expr string) ([]*yaml.Node, bool) {
+	if !strings.HasPrefix(expr, "{{") || !strings.HasSuffix(expr, "}}") {
+		return nil, false
+	}
+	tokens, ok := listTokens(expr[2 : len(expr)-2])
+	n := len(tokens)
+	if !ok || n < 4 || tokens[0].text != "{" || tokens[n-3].text != "}" || tokens[n-2].text != "|" ||
+		tokens[n-1].kind != 'i' || tokens[n-1].text != "dict2items" {
+		return nil, false
+	}
+	var items []*yaml.Node
+	for _, entry := range splitEntries(tokens[1 : n-3]) {
+		if len(entry) < 3 || entry[0].kind != 's' || entry[1].text != ":" {
+			return nil, false
+		}
+		item := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
+			{Kind: yaml.ScalarNode, Value: "key"}, {Kind: yaml.ScalarNode, Value: entry[0].text},
+		}}
+		if len(entry) == 3 && entry[2].kind == 's' {
+			item.Content = append(item.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "value"},
+				&yaml.Node{Kind: yaml.ScalarNode, Value: entry[2].text})
+		}
+		items = append(items, item)
+	}
+	return items, true
+}
+
+// splitEntries is a dict literal's tokens (inside its braces) split at each comma outside every
+// bracket and brace, empty entries dropped.
+func splitEntries(tokens []listToken) [][]listToken {
+	var entries [][]listToken
+	depth, start := 0, 0
+	for i, t := range tokens {
+		switch {
+		case t.kind == '(' || t.kind == '[' || t.text == "{":
+			depth++
+		case t.kind == ')' || t.kind == ']' || t.text == "}":
+			depth--
+		case t.kind == ',' && depth == 0:
+			if i > start {
+				entries = append(entries, tokens[start:i])
+			}
+			start = i + 1
+		}
+	}
+	if start < len(tokens) {
+		entries = append(entries, tokens[start:])
+	}
+	return entries
+}
+
 // callItems is the loop of the task a call is in, by which the call's arguments that name the
-// item are read: its task (for its loop_var), its loop (listLoop; not read for a fileglob
-// loop), and whether an argument the item is put in is split into words, as a command line's
+// item are read: the task whose loop it is (for its loop_var: the call's own, or an include's),
+// its items (callLoop), and whether an argument the item is put in is split into words, as a command line's
 // is, or stays one word, as an argv's does.
 type callItems struct {
 	t     uxTask
@@ -1470,19 +1666,8 @@ func flagWord(w string) string {
 // templateListWords is the words of each list a template that opens with a list literal or a
 // parenthesis can be (listVariableWords), nil for any other expression.
 func templateListWords(expr string) [][]string {
-	if !strings.HasPrefix(expr, "{{") || !strings.HasSuffix(expr, "}}") {
-		return nil
-	}
-	tokens, ok := listTokens(expr[2 : len(expr)-2])
-	if !ok || len(tokens) == 0 || tokens[0].kind != '[' && tokens[0].kind != '(' {
-		return nil
-	}
-	if _, balanced := jinjaElements(tokens); !balanced {
-		return nil
-	}
 	var choices [][]string
-	for _, elements := range jinjaAlternatives(tokens) {
-		slices.SortFunc(elements, func(a, b jinjaElement) int { return a.pos - b.pos })
+	for _, elements := range templateListElements(expr) {
 		words := make([]string, 0, len(elements))
 		for _, e := range elements {
 			if e.name || e.path || e.spread || e.word == jinjaValue {
@@ -1494,6 +1679,27 @@ func templateListWords(expr string) [][]string {
 		choices = append(choices, words)
 	}
 	return choices
+}
+
+// templateListElements is the elements, in order, of each list a template that opens with a list
+// literal or a parenthesis can be (jinjaAlternatives), nil for any other expression or one whose
+// brackets do not balance.
+func templateListElements(expr string) [][]jinjaElement {
+	if !strings.HasPrefix(expr, "{{") || !strings.HasSuffix(expr, "}}") {
+		return nil
+	}
+	tokens, ok := listTokens(expr[2 : len(expr)-2])
+	if !ok || len(tokens) == 0 || tokens[0].kind != '[' && tokens[0].kind != '(' {
+		return nil
+	}
+	if _, balanced := jinjaElements(tokens); !balanced {
+		return nil
+	}
+	alternatives := jinjaAlternatives(tokens)
+	for _, elements := range alternatives {
+		slices.SortFunc(elements, func(a, b jinjaElement) int { return a.pos - b.pos })
+	}
+	return alternatives
 }
 
 // maxAlternatives bounds the argvs one template is read as; past it, the choices of a later
@@ -1973,13 +2179,13 @@ func importsFile(t uxTask, vars map[string]string, rel string) bool {
 // flags asserted in that register with the play named, or its failure tolerated and its
 // register asserted after it with the play named. The help read and the asserts are resolved
 // through the variables of the run the call is judged in (scope), as the call is, so the two
-// name the same command however each spells it.
-func uncheckedVerbs(f verbFile, index int, c commandCall, scope runScope) []string {
+// name the same command however each spells it; search is where a fileglob loop of f looks.
+func uncheckedVerbs(f verbFile, index int, c commandCall, scope runScope, search fileSearch) []string {
 	tasks, vars := f.tasks, scope.vars
 	helpRegister := ""
 	unchecked := slices.Clone(c.verbs)
 	for _, t := range tasks[:index] {
-		if slices.ContainsFunc(taskCalls(t, scope), func(p commandCall) bool {
+		if slices.ContainsFunc(taskCalls(t, scope, search), func(p commandCall) bool {
 			return p.name == c.name && (p.verb == "--help" || p.verb == "-h")
 		}) {
 			helpRegister = argRegister(t)
@@ -1988,7 +2194,7 @@ func uncheckedVerbs(f verbFile, index int, c commandCall, scope runScope) []stri
 		if helpRegister == "" || !testsRegister(t, vars, helpRegister) {
 			continue
 		}
-		unchecked = slices.DeleteFunc(unchecked, func(v string) bool { return checksVerb(t, scope, v) })
+		unchecked = slices.DeleteFunc(unchecked, func(v string) bool { return checksVerb(t, scope, search, v) })
 		if len(unchecked) == 0 {
 			return nil
 		}
@@ -2012,29 +2218,30 @@ func namesThePlay(t uxTask, vars map[string]string, what string) bool {
 // checksVerb is whether a task is an assert or fail that names a play and tests the verb: in
 // its test as written (checkTextResolved), or, over a loop the gate reads, in its test with an
 // item in place of the loop variable (loopItemTexts), so each item is a verb it checks.
-func checksVerb(t uxTask, scope runScope, verb string) bool {
+func checksVerb(t uxTask, scope runScope, search fileSearch, verb string) bool {
 	if t.module != modAssert && t.module != modFail || !namesPlay.MatchString(t.message()) {
 		return false
 	}
-	return slices.ContainsFunc(loopItemTexts(t, checkTextResolved(t, scope.vars), scope), func(text string) bool {
+	return slices.ContainsFunc(loopItemTexts(t, checkTextResolved(t, scope.vars), scope, search), func(text string) bool {
 		return containsWord(text, verb)
 	})
 }
 
-// loopItemTexts is a task's text once per item of its loop (listLoop), each mention of the item
-// replaced by it: as a template ({{ item }}, {{ item.<key> }}: itemSubstituted) or as a bare
-// name in an expression (item in x.stdout, item.key); the text itself when the loop is not
-// read or the text does not name the item.
-func loopItemTexts(t uxTask, text string, scope runScope) []string {
-	loop := listLoop(t, scope)
-	name := loopVar(t)
+// loopItemTexts is a task's text once per item of the loop its item comes from (taskItems: its
+// own, read as a call's is, or its run's nearest include's), each mention of the item replaced
+// by it: as a template ({{ item }}, {{ item.<key> }}: itemSubstituted) or as a bare name in an
+// expression (item in x.stdout, item.key); the text itself when the loop is not read or the
+// text does not name the item.
+func loopItemTexts(t uxTask, text string, scope runScope, search fileSearch) []string {
+	items := taskItems(t, scope, search)
+	name := loopVar(items.t)
 	bare := regexp.MustCompile(`(^|[^\w.{'"])` + regexp.QuoteMeta(name) + `((?:\.\w+)?)\b`)
-	if !loop.read || !containsWord(text, name) {
+	if !items.loop.read || !containsWord(text, name) {
 		return []string{text}
 	}
-	texts := make([]string, 0, len(loop.items))
-	for _, item := range loop.items {
-		s := itemSubstituted(asItem(squeezeTemplates(text), t), item)
+	texts := make([]string, 0, len(items.loop.items))
+	for _, item := range items.loop.items {
+		s := itemSubstituted(asItem(squeezeTemplates(text), items.t), item)
 		texts = append(texts, itemSubstituted(bare.ReplaceAllString(s, "${1}{{item${2}}}"), item))
 	}
 	return texts

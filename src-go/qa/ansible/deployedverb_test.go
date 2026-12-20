@@ -329,6 +329,53 @@ func TestDeployedCommandVerbUncheckedNamesALoopItemsVerb(t *testing.T) {
 	}
 }
 
+// A call over a loop the gate reads (a Jinja list literal, a play variable holding one,
+// dict2items over a literal dict, an include's loop over a literal list) is judged per item, so
+// each item a looped or literal assert checks clears it (review 9, N29); the same calls with one
+// item unchecked are reported.
+func TestDeployedCommandVerbUncheckedClearsACheckedReadableLoop(t *testing.T) {
+	sources := func(extra string) []yamlSource {
+		check := "- name: Help\n  ansible.builtin.command: /usr/local/bin/it --help\n  register: it_help\n  changed_when: false\n" +
+			"- name: Assert each\n  ansible.builtin.assert:\n    that: item in it_help.stdout\n" +
+			"    fail_msg: run playbooks/play-b.yml first\n  loop: [scan, reap, sweep, tidy]\n"
+		return []yamlSource{
+			{rel: "playbooks/play-b.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+				"    - name: Install it\n      ansible.builtin.copy:\n        src: it\n        dest: /usr/local/bin/it\n")},
+			{rel: "playbooks/play-c.yml", data: []byte("- hosts: localhost\n  vars:\n    verbs: \"{{ ['reap'" + extra + "] }}\"\n  tasks:\n" +
+				"    - name: Checks\n      ansible.builtin.import_tasks: tasks/use.yml\n" +
+				"    - name: Included\n      ansible.builtin.include_tasks:\n        file: tasks/inc.yml\n      loop: [tidy]\n")},
+			{rel: "tasks/use.yml", data: []byte(check +
+				"- name: Literal\n  ansible.builtin.command:\n    argv: [/usr/local/bin/it, \"{{ item }}\"]\n" +
+				"  loop: \"{{ ['scan'] }}\"\n  changed_when: false\n" +
+				"- name: Variable\n  ansible.builtin.command: /usr/local/bin/it {{ item }}\n  loop: \"{{ verbs }}\"\n  changed_when: false\n" +
+				"- name: Dict\n  ansible.builtin.command:\n    argv: [/usr/local/bin/it, \"{{ item.value }}\"]\n" +
+				"  loop: \"{{ {'a': 'sweep'} | dict2items }}\"\n  changed_when: false\n")},
+			{rel: "tasks/inc.yml", data: []byte(check +
+				"- name: Include item\n  ansible.builtin.command:\n    argv: [/usr/local/bin/it, \"{{ item }}\"]\n  changed_when: false\n")},
+		}
+	}
+	if got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources("")); len(got) != 0 {
+		t.Fatalf("checked: got %q", got)
+	}
+	got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources(", 'purge'"))
+	if len(got) != 1 || !strings.HasPrefix(got[0], "tasks/use.yml:16: ") || !strings.Contains(got[0], "this task runs it purge,") {
+		t.Fatalf("one item unchecked: got %q", got)
+	}
+}
+
+// A call's fileglob loop whose directory could not be looked at is a finding: its items, and so
+// its verbs, are not known (review 9, N29).
+func TestDeployedCommandVerbUncheckedReportsAnUnreadableCallFileglob(t *testing.T) {
+	sources := []yamlSource{{rel: "playbooks/play-a.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+		"    - name: Run each\n      ansible.builtin.command: /usr/local/bin/it {{ item }}\n" +
+		"      with_fileglob: \"{{ root_dir }}/files/conf/*\"\n      changed_when: false\n")}}
+	got := deployedCommandVerbUnchecked(deniedFS{}, sources)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "playbooks/play-a.yml:4: "+ruleDeployedVerb+": the directory") ||
+		!strings.Contains(got[0], "permission denied") {
+		t.Fatalf("got %q", got)
+	}
+}
+
 // A fileglob part matches as Python's glob matches it: a dotfile only for a part starting with a
 // dot, [!...] as negation, a ] first in a class as a member, a lone [ and a \ as themselves
 // (review 9, N32).

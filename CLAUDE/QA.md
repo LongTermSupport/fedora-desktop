@@ -3270,8 +3270,8 @@ scanned files installs (a `build-go-command.yml` or `ccy-release-command.yml` im
 `libexec` directory, or a `copy`, `template`, `synchronize` or `get_url` of one file into one,
 whose dest is the directory itself or ends in `/` inside one (the file takes its src's base
 name, or the base name of the `get_url`'s url path), one per item of its loop when the dest or
-src names the item (`loop`, `with_items` or `with_list` over a literal list or a list variable,
-or `with_fileglob` or a `lookup('fileglob', …)`/`query('fileglob', …)` of one quoted pattern
+src names the item (`loop`, `with_items` or `with_list` over a literal list or a YAML list
+variable, or `with_fileglob` or a `lookup('fileglob', …)`/`query('fileglob', …)` of one quoted pattern
 over the repository's regular files it matches, its directory searched for as a relative src
 is below, its last part matched as Python's glob matches it for Ansible (`*`, `?` and `[…]`
 never match a name starting with a dot unless the part starts with one, and `[!…]` is the
@@ -3323,10 +3323,18 @@ is a list variable, read through the run's variables (a YAML list, or a template
 with a list literal, `"{{ ['--yes'] if apply else [] }}"`): each list it can be is a call of
 its own, whose flags are judged and whose other items are values. An argument that names the
 task's loop item (`{{ item }}`, `{{ item.<key> }}`, `{{ item | basename }}`, or the name its
-`loop_control.loop_var` gives it) is read once per item of a loop the gate reads (`loop`,
-`with_items` or `with_list` over a literal list or a list variable of the run's), the item put
-in as on the install side: `argv: [tool, "{{ item }}"]` over `[scan, reap]` is two calls,
-`tool scan` and `tool reap`, each judged and checked on its own. An argument that is a
+`loop_control.loop_var` gives it) is read once per item of a loop the gate reads, the item put
+in as on the install side: `loop`, `with_items` or `with_list` over a literal list, a YAML
+list variable of the run's, a Jinja list literal (`"{{ ['scan', 'reap'] }}"`, each list a
+conditional can pick) or a variable of the run's holding one, or `dict2items` over a literal
+dict (`"{{ {'a': 'scan'} | dict2items }}"`, as `{{ item.key }}` and `{{ item.value }}`); a
+`with_fileglob` or fileglob lookup loop, each file it finds as on the install side (a
+directory it cannot read is a finding); and, for a call with no loop of its own, the loop of
+the nearest `include_tasks` that brings its file in, read the same way.
+`argv: [tool, "{{ item }}"]` over `[scan, reap]` is two calls, `tool scan` and `tool reap`,
+each judged and checked on its own. An element of a list or dict literal that is no string
+literal is an item known only when the play runs, as is every item of any other loop (below).
+An argument that is a
 template is first read through the task's own `vars`, its blocks' and play's, and the run's
 variables, as a check is: `argv: [tool, "{{ verb }}"]` with `vars: {verb: scan}` is
 `tool scan`, and with `verb: "{{ item }}"` it is read once per item as above. An argument still
@@ -3422,9 +3430,10 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
   registered fact, a filter) is a value, not a verb, so it is not judged: its value exists
   only when the play runs.
 
-- An argument that names the loop item of a loop the gate does not read (a variable no run's
-  variables hold, a registered fact, a fileglob loop) is a value, not a verb, so it is not
-  judged: the items, and so the verbs, exist only when the play runs.
+- An argument that names an item known only when the play runs is a value, not a verb, so it
+  is not judged: an item of a loop over a variable no scanned file or importer sets, a
+  registered fact or a filter's result, or an element of a list or dict literal that is no
+  string literal. The items, and so the verbs, exist only when the play runs.
 
 - Four call forms are not read, left to the owner in issue #716 (the DBF report, referral 4): a command behind `sudo` or `env` with options (`sudo -u root tool verb`), behind
   a wrapper command (`timeout 30 tool verb`, `nice`, `setsid`, `flock`, `runuser`, `xargs`),
