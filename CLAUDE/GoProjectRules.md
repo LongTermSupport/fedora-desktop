@@ -5836,22 +5836,49 @@ tool's meaning takes the runner's failure for an answer of the tool.
 **Why it exists.** Issue #713: `qa-changed`'s `runCmd` turned a semgrep run that exited 0 but
 left a process holding its output into Code 1. For semgrep, 1 is "findings", so the check read
 the report, found it clean and passed: the runner had killed a process and the check called it a
-pass. The sweep found the same class in qa-lock, meta-deploy, git-prompt-git, speech-to-text,
-the pingbus status line (Go and Python) and the VM lab.
+pass. The sweep found the same class in qa-lock, speech-to-text, the pingbus status line (Go and
+Python), the VM lab (its transcript included) and consumer-install. meta-deploy's start failure
+was one too; its unit that exits 0 with a process still holding its output is not (the 0 is the
+unit's own), and passes with the leftover said (issue #718's sibling class).
 
 **What it flags**, in non-test files: a write of the runner's status field outside its runner
 (`proc.Result.Code` outside `qa/internal/proc`, `execx.Result.ExitCode` outside `execx`); a
 constant written into a status slot (a local or a function result that holds a child's status,
-found to a fixed point within a package and across packages by a fact), any constant but 0, and
-0 only as the slot's default or on a branch on a runner verdict with no error beside it; and an
-ordered comparison of `proc.Result.Code` or an error type's `Code` with a constant, where the
-runner's -1 for a kill reads as one of the tool's statuses (a test of the kill itself, `< 0` or
-`>= 0`, and a comparison guarded by the error's `Signal` are not flagged). **Not caught**,
-each kept as a LEFT-OUT form in `testdata/runnerverdict/src/fix/internal/leftverdict`: a status
-carried in a struct of the caller's own, a map or a channel; a 0 on a branch whose condition
-names no runner verdict but is one; a status written as text and parsed by another program; and
-the same construct in bash or Python. A signal-derived status (`128+n`, `-n`) is how the kernel
-reported the child's end, not a runner's verdict, and is not flagged.
+from a runner's result, an error's `Code`, the `Code` of the kit's `execx.Exit` (`Foreground`)
+or `execx.ExitStatus` (a started command's `Wait`), or `os.ProcessState.ExitCode()`, found to a
+fixed point within a package and across packages by a fact), any constant but 0, and 0 only as
+the slot's default or on a branch on a runner verdict (`TimedOut`, `Leftover`, a context's end)
+with no error beside it; and an ordered comparison of `proc.Result.Code` or an error type's
+`Code` with a constant, where the runner's -1 for a kill reads as one of the tool's statuses.
+
+**Calibration**: three forms are flagged whichever paths follow them, because whether they
+carry the hazard is decided by code the rule does not follow. A default 0 is flagged even where
+every later branch overwrites it on each path that is not the child's own success (meta-deploy's
+`exec` at the red commit): one added branch makes it a pass no child reported. An ordered
+comparison is flagged even where the kill's -1 lands on the failing side (git-prompt-git's
+`Code > 0` at the red commit): the side is chosen by the runner's sentinel, not by the reader. A
+constant returned by a function whose result also passes a child's status on is flagged even
+when it is the command's own exit at its edge (qa-lock's `held` at the red commit): the
+narrowing that would spare it, a return before any status is held, would also spare a start
+failure decided before the run and written as 127, which carries the hazard, so it is referred
+to the owner and not made.
+
+**Narrowings**, each with why the hazard cannot arise in what it excludes: a status computed
+from the child's signal (`128+n`, `-n`) can be the runner's own kill, but every reader in this
+repository treats a status above 128 or below 0 as stopped, never as a pass or an answer of the
+tool; a 0 on an `exec.ErrWaitDelay` branch is the child's own, because os/exec returns
+`ErrWaitDelay` only for a process that exited with a successful status; a test of the kill
+itself (`< 0`, `>= 0`) and a comparison guarded by the same error's `Signal` decide the kill
+before the status is read.
+
+**Not caught**, each kept as a LEFT-OUT form in
+`testdata/runnerverdict/src/fix/internal/leftverdict`: a status carried in a struct of the
+caller's own, a map or a channel; a verdict written as a computed value (`code =
+stop.ExitCode()`); a status reached through a function value or an interface method; a 0 on a
+branch whose condition names no runner verdict but is one; a status written as text and parsed
+by another program; and the same construct in bash, Python or JavaScript. A write of `execx`'s
+`Exit` or `ExitStatus` `Code` outside `execx` is in the class and not caught; no such write is in
+the tree.
 
 **How to fix a violation.** Give the runner's verdict a value of its own (a field, an outcome
 type, or an error returned beside the result, as `qa-changed`'s `leftoverError`), judge it
@@ -5867,7 +5894,9 @@ verdict, never from the status (`qa-lock`'s `exitCode`, the VM lab's `shellStatu
   `goodstatus`, `goodverdict`: the clean forms; `leftverdict`: the forms left out, unflagged).
 - Red, real tree (commit `427f02550`): 13 findings in `src-go/qa`, 16 in `src-go`, the
   originating `changed/run.go:608` among them.
-- Green: each instance fixed with a test that fails without the fix; the original last
+- Green: each instance fixed, with a test that fails without the fix except git-prompt-git's,
+  which was flagged by calibration (its kill already fell on the failing side); the original last
   (`TestSemgrepThatLeftAProcessBehindFailsOverACleanReport` reproduced the pass); 0 findings
-  over both modules. The pingbus status line keeps parity with its Python twin through the
+  over both modules. The first conformance review's findings and their resolution are in
+  `CLAUDE/DBF/2026-12-20-runner-verdict-in-status.md`. The pingbus status line keeps parity with its Python twin through the
   golden scenario `inner-killed-by-sighup`.

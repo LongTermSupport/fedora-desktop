@@ -39,22 +39,48 @@ What it flags, in non-test files:
     execx.Result's ExitCode outside execx;
   - a constant written into a status slot: a local variable, or a result of the function, that
     holds a child's exit status (an error type's Code field, proc.Result.Code,
-    execx.Result.ExitCode, os.ProcessState.ExitCode(), or a function of this package or one it
+    execx.Result.ExitCode, the Code of execx's Exit (Foreground) or ExitStatus (a started
+    command's Wait), os.ProcessState.ExitCode(), or a function of this package or one it
     imports that returns such a status in that result) and elsewhere in the function is given
     a constant (124 for a bound, 127 for a start failure, a -1 sentinel, 1 for "ended"). A
     constant 0 is flagged only as the slot's default (status := 0, var status int), or inside a
-    branch on a runner verdict (proc.Result's TimedOut or Leftover, exec.ErrWaitDelay,
-    context.DeadlineExceeded or Canceled, a context's Err or context.Cause) when no non-nil
-    error is returned beside it: elsewhere a written 0 is the child's own success;
+    branch on a runner verdict (proc.Result's TimedOut or Leftover, context.DeadlineExceeded or
+    Canceled, a context's Err or context.Cause) when no non-nil error is returned beside it:
+    elsewhere a written 0 is the child's own success;
   - an ordered comparison (<, <=, >, >=) of proc.Result.Code or an error type's Code field, or
     of a local holding one, with a constant: the runner writes -1 there for a command killed by
     a signal, which every such bound reads as one of the tool's own statuses.
 
+Calibration: three forms are flagged whichever paths follow them, because whether they carry
+the hazard is decided by code the rule does not follow. A default 0 is flagged even where every
+later branch overwrites it on each path that is not the child's own success (meta-deploy's
+exec at the red commit), because one added branch makes it a pass no child reported. An
+ordered comparison is flagged even where the kill's -1 lands on the failing side (git-prompt-
+git's Code > 0 at the red commit), because the side is chosen by the runner's sentinel, not by
+the reader. A constant returned by a function whose result also passes a child's status on is
+flagged even when it is the command's own exit at its edge, before or after the run (qa-lock's
+held at the red commit); the narrowing that would spare it, a return before any status is held,
+would also spare a start failure decided before the run and written as 127, which carries the
+hazard, so that narrowing is the owner's to decide and is not made.
+
+Narrowings, each with why the hazard cannot arise in what it excludes:
+
+  - a status computed from the child's signal (128+n, -n) is not flagged: it can be the
+    runner's own kill (execx's Cancel sends SIGTERM, qa/internal/proc kills a timed-out group),
+    but every reader in this repository treats a status above 128 or below 0 as stopped, never
+    as a pass or an answer of the tool;
+  - a 0 on an exec.ErrWaitDelay branch is not flagged: os/exec returns ErrWaitDelay only for a
+    process that exited with a successful status, so the 0 is the child's own (whether a
+    leftover shown beside it is dropped is issue #718's sibling class);
+  - a test of the kill itself (status < 0, status >= 0), and an ordered comparison in an &&
+    chain that tests the same error's Signal, decide the kill before the status is read.
+
 Not caught: a status carried in a struct of the caller's own (checkResult{code: 1}), a map or a
-channel; a slot reached only from a function in a package that does not import the one
-holding the status; a status written as text (a transcript line) and parsed elsewhere; a
-signal-derived status (128+n, -n), which is how the kernel reported the child's end; and the
-same construct in bash or Python.
+channel; a verdict written as a computed value rather than a constant (code =
+stop.ExitCode()); a status reached through a function value or an interface method, whose
+callee the rule cannot name, so no fact reaches the caller; a status written as text (a
+transcript line) and parsed elsewhere; a write of execx's Exit or ExitStatus Code outside
+execx (no such write is in the tree); and the same construct in bash, Python or JavaScript.
 
 How to fix: give the runner's verdict a field of its own (Leftover, TimedOut, Ended, a
 StartError), have every caller judge that field before the child's status, and leave the status
@@ -364,9 +390,11 @@ func (v *verdictPass) holdsStatus(e ast.Expr, tainted map[types.Object]bool) boo
 }
 
 // isStatusField is whether sel reads a child's exit status field: an error type's Code,
-// proc.Result's Code or execx.Result's ExitCode.
+// proc.Result's Code, execx.Result's ExitCode, or the Code of execx's Exit (Foreground) or
+// ExitStatus (a started command's Wait).
 func (v *verdictPass) isStatusField(sel *ast.SelectorExpr) bool {
-	return isErrorCodeField(v.pass, sel) || isResultField(v.pass, sel, procPkg, "Code") || isResultField(v.pass, sel, execxPkg, "ExitCode")
+	return isErrorCodeField(v.pass, sel) || isResultField(v.pass, sel, procPkg, "Code") || isResultField(v.pass, sel, execxPkg, "ExitCode") ||
+		isOwnedField(v.pass, sel, execxPkg, "Exit", "Code") || isOwnedField(v.pass, sel, execxPkg, "ExitStatus", "Code")
 }
 
 // resultType is the name a runner gives the struct a run's outcome is carried in.
@@ -374,11 +402,16 @@ const resultType = "Result"
 
 // isResultField is whether sel selects field of the runner result declared in owner.
 func isResultField(pass *analysis.Pass, sel *ast.SelectorExpr, owner, field string) bool {
+	return isOwnedField(pass, sel, owner, resultType, field)
+}
+
+// isOwnedField is whether sel selects field of the named type typeName declared in owner.
+func isOwnedField(pass *analysis.Pass, sel *ast.SelectorExpr, owner, typeName, field string) bool {
 	s, ok := pass.TypesInfo.Selections[sel]
 	if !ok || s.Kind() != types.FieldVal || s.Obj().Name() != field {
 		return false
 	}
-	return isOwnedNamed(s.Recv(), owner, resultType)
+	return isOwnedNamed(s.Recv(), owner, typeName)
 }
 
 // isOwnedNamed is whether t (or what it points to) is the named type typeName declared in owner.
@@ -551,10 +584,11 @@ func (v *verdictPass) readsVerdict(e ast.Expr) bool {
 	return found
 }
 
-// isVerdictVar is whether pkg.name is a runner's verdict: exec's leftover-process error or a
-// context's end.
+// isVerdictVar is whether pkg.name is a runner's verdict: a context's end. exec.ErrWaitDelay is
+// not one for a 0: os/exec returns it only for a process that exited with a successful status,
+// so a 0 written on its branch is the child's own.
 func isVerdictVar(pkg, name string) bool {
-	return pkg == execPkg && name == "ErrWaitDelay" || pkg == "context" && (name == "DeadlineExceeded" || name == "Canceled")
+	return pkg == "context" && (name == "DeadlineExceeded" || name == "Canceled")
 }
 
 // checkFieldWrites reports each write of the runner's status field outside the runner.
