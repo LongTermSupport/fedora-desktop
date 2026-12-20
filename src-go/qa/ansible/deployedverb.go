@@ -55,8 +55,10 @@ import (
 // The rule reports a command, shell or raw task that runs such a command (the first word,
 // after a bare sudo, exec, env, VAR=value or an interpreter) with an argument other than --help,
 // -h or --version, in a play's pre_tasks, tasks or post_tasks; a sudo or env with options, a
-// wrapper command (timeout, nice), a shell keyword (if, !) and a play's handlers are not read
-// (CLAUDE/QA.md's left-out list, referred to the owner). An argv may be a YAML list or a template of Jinja list literals, joined with +
+// wrapper command (timeout, nice), a shell keyword (if, !) and a play's handlers are not read,
+// nor a backquoted command, a bash -c command line, a loop whose items are the command lines,
+// args: cmd:, an expect task's command, a pipe lookup, or an install made by a command task
+// (go build -o, install) (CLAUDE/QA.md's left-out list, referred to the owner in issue #716). An argv may be a YAML list or a template of Jinja list literals, joined with +
 // or picked by a conditional (jinjaArgvs): each argv a conditional can pick is a call of its
 // own, whose first element names the command (a concatenation with ~ by its last part, a quoted
 // path: '/home/' ~ user_login ~ '/.local/bin/ccy-sessions'), each quoted string is a word, and

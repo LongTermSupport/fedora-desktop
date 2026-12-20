@@ -282,3 +282,52 @@
       set -euo pipefail
       if /usr/local/bin/tool --unread-verb; then echo yes; fi
   changed_when: false
+
+# What the rule leaves out (the eighth review's N26, referred to the owner in issue #716): a
+# backquoted command, a command line given to bash -c, a loop whose items are the command
+# lines, a command given under args: cmd:, an expect task and a pipe lookup each run tool with
+# a verb, but none is read as a call of tool.
+- name: Capture the tool's answer in backquotes
+  ansible.builtin.shell:  # LEFT-OUT: a backquoted command
+    cmd: x=`/usr/local/bin/tool --unread-verb`
+  changed_when: false
+
+- name: Run the tool through bash -c
+  ansible.builtin.command:  # LEFT-OUT: a command line given to bash -c
+    cmd: bash -c '/usr/local/bin/tool --unread-verb'
+  changed_when: false
+
+- name: Run each command line the loop lists
+  ansible.builtin.command:  # LEFT-OUT: a loop whose items are the command lines
+    cmd: "{{ item }}"
+  loop:
+    - /usr/local/bin/tool --unread-verb
+  changed_when: false
+
+- name: Run the tool given under args
+  ansible.builtin.command:  # LEFT-OUT: a command given under args cmd
+  args:
+    cmd: /usr/local/bin/tool --unread-verb
+  changed_when: false
+
+- name: Answer the tool's prompt
+  ansible.builtin.expect:  # LEFT-OUT: an expect task running the command
+    command: /usr/local/bin/tool --unread-verb
+    responses:
+      Continue: "yes"
+  changed_when: false
+
+- name: Read the tool's answer through a pipe lookup
+  ansible.builtin.set_fact:  # LEFT-OUT: a pipe lookup running the command
+    fixture_tool_piped: "{{ lookup('pipe', '/usr/local/bin/tool --unread-verb') }}"
+
+# What the rule leaves out (the eighth review's N27, referred to the owner in issue #716): a
+# command task that puts a command into a commands directory (play-installs.yml's go build -o
+# and install) is no install the rule knows, so a call of either is never judged.
+- name: Scan with the command go build installed
+  ansible.builtin.command: /usr/local/bin/gob-tool --unread-verb  # LEFT-OUT: installed by a command task (go build -o)
+  changed_when: false
+
+- name: Scan with the command install installed
+  ansible.builtin.command: /usr/local/bin/inst-tool --unread-verb  # LEFT-OUT: installed by a command task (install -m)
+  changed_when: false

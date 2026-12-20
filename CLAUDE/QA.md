@@ -3418,6 +3418,21 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
   is read with the option, wrapper or keyword as its command, or not at all, so it gives no
   call. None occurs before a command this repository deploys today; write such a call so the
   command comes first, or check it as a plain call would be.
+  Six more call forms, found by the eighth review, are referred to the owner in issue #716 as
+  well: a backquoted command (`` x=`tool verb` ``), a command line given to `bash -c` (read as a
+  call of `bash`), `command: "{{ item }}"` over a loop whose items are the command lines (the
+  command word is the item, which only an argument is read through), a command given under
+  `args: {cmd: …}`, an `ansible.builtin.expect` task's `command`, and a `pipe` lookup. Each
+  runs the command with a verb but gives no call; none occurs in the tree today. Write such a
+  call as a plain `command` or `shell` task with the command first, or check it as a plain call
+  would be.
+
+- An install made by a command task is no install the rule knows (`go build -o /usr/local/bin/x …`, `install -m 0755 files/x /usr/local/bin/x`), so a call of that command
+  in another run is never judged: each tool's own argument grammar would have to be read to
+  find the dest, and a wrong reading reports calls of commands nothing installs. Referred to
+  the owner in issue #716; none occurs in the tree today (the repository's Go builds go through
+  `tasks/build-go-command.yml`, which is read). Install a command with `copy`, `template` or
+  that import instead.
 
 A task file imported or included through a variable the rule cannot resolve errs the other
 way: its install is not paired with the import, so a call after it is reported, though the

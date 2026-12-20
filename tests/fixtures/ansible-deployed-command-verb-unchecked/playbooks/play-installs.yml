@@ -543,6 +543,18 @@
         remote_src: "{{ fixture_unset_remote }}"
         mode: "0755"
 
+    # Installs made by a command task, which the rule does not read (tasks/clean.yml keeps the
+    # calls of both as records).
+    - name: Build gob-tool into the commands directory
+      ansible.builtin.command:
+        cmd: go build -o /usr/local/bin/gob-tool ./cmd/gob-tool
+        creates: /usr/local/bin/gob-tool
+
+    - name: Install inst-tool into the commands directory
+      ansible.builtin.command:
+        cmd: install -m 0755 files/inst-tool /usr/local/bin/inst-tool
+        creates: /usr/local/bin/inst-tool
+
     - name: Install skip-tool
       ansible.builtin.copy:
         src: skip-tool
