@@ -178,7 +178,12 @@ func TestTagsCover(t *testing.T) {
 		want          bool
 	}{
 		{nil, nil, true},
-		{[]string{"a"}, nil, true},
+		{[]string{"a"}, nil, false},
+		{[]string{"always"}, nil, true},
+		{[]string{"a"}, []string{"never"}, false},
+		{[]string{"never", "a"}, []string{"never"}, true},
+		{[]string{"always"}, []string{"never"}, true},
+		{[]string{"a", "b"}, []string{"never", "a"}, false},
 		{[]string{"never", "a"}, nil, false},
 		{[]string{"never", "a"}, []string{"never", "a"}, true},
 		{[]string{"always"}, []string{"never", "b"}, true},

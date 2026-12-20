@@ -174,9 +174,9 @@
       changed_when: false
       tags: [beta, alpha]
 
-    # ok: never runs the call only when alpha is selected, which runs the install.
+    # --tags never runs the call (tagged never) and skips the install, which is not.
     - name: Call shared-tags under never and a shared tag
-      ansible.builtin.command: /usr/local/bin/shared-tags --other-verb
+      ansible.builtin.command: /usr/local/bin/shared-tags --other-verb  # EXPECT-FINDING
       changed_when: false
       tags: [never, alpha]
 
@@ -187,10 +187,29 @@
         mode: "0755"
       tags: [alpha]
 
-    # ok: an untagged call runs only when every task without never runs.
+    # --tags untagged runs the untagged call and skips the install tagged alpha.
     - name: Call untagged-call with no tag
-      ansible.builtin.command: /usr/local/bin/untagged-call --new-verb
+      ansible.builtin.command: /usr/local/bin/untagged-call --new-verb  # EXPECT-FINDING
       changed_when: false
+
+    # --tags never runs a call tagged only never, and skips the install tagged alpha.
+    - name: Call untagged-call under never alone
+      ansible.builtin.command: /usr/local/bin/untagged-call --never-verb  # EXPECT-FINDING
+      changed_when: false
+      tags: [never]
+
+    - name: Install never-shared
+      ansible.builtin.copy:
+        src: never-shared
+        dest: /usr/local/bin/never-shared
+        mode: "0755"
+      tags: [never, alpha]
+
+    # ok: --tags never and --tags alpha run the install as they run the call.
+    - name: Call never-shared under never alone
+      ansible.builtin.command: /usr/local/bin/never-shared --new-verb
+      changed_when: false
+      tags: [never, alpha]
 
     - name: Install never-install
       ansible.builtin.copy:
@@ -369,12 +388,13 @@
         src: skip-tool
         dest: /usr/local/bin/skip-tool
         mode: "0755"
-      tags: [skippable]
+      tags: [skippable, alpha]
 
-    # --skip-tags skippable skips the install and runs this untagged call.
-    - name: Call skip-tool with no tag
+    # --tags alpha --skip-tags skippable skips the install and runs this call.
+    - name: Call skip-tool under alpha
       ansible.builtin.command: /usr/local/bin/skip-tool --new-verb  # LEFT-OUT: --skip-tags skips the install
       changed_when: false
+      tags: [alpha]
 
     # ok: the import above installs sibling-tool in this run, and runs under the call's tag.
     - name: Call sibling-tool after the import that installs it
