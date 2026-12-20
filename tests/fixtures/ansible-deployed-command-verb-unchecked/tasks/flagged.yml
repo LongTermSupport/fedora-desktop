@@ -126,3 +126,31 @@
   ansible.builtin.command:  # EXPECT-FINDING
     argv: [/usr/local/bin/tool, --shallow]
   changed_when: false
+
+# An argv given as a template of Jinja list literals: the first element names the command,
+# each quoted string is an argument word, and any other element is a value.
+- name: Name the tool's path
+  ansible.builtin.set_fact:
+    fixture_tool_bin: /usr/local/bin/tool
+
+- name: Apply a phase (an argv list literal, through a variable)
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: "{{ [fixture_tool_bin, 'apply', '--phase', 'absent', '--only-teams', fixture_teams | join(',')] }}"
+  changed_when: false
+
+- name: Read the newest thing (an argv list literal, the command quoted)
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: "{{ ['/usr/local/bin/tool', '--newest'] }}"
+  changed_when: false
+
+# print is asserted; the flag the conditional list adds is not, and may be newer.
+- name: Assert the help names print
+  ansible.builtin.assert:
+    that: "'print' in fixture_help.stdout"
+    fail_msg: The tool predates print. Run playbooks/play-installs.yml first.
+
+- name: Print each unit (joined list literals, a flag in a conditional one)
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: "{{ [fixture_tool_bin, 'print'] + ([] if fixture_starts else ['--no-start']) + [item.split('\t')[0]] }}"
+  loop: "{{ fixture_units }}"
+  changed_when: false

@@ -79,3 +79,29 @@
   ansible.builtin.command:
     argv: [grubby, --info, /boot/vmlinuz]
   changed_when: false
+
+# An argv given as a template of Jinja list literals, its verb and its conditional flag both
+# asserted in the help read.
+- name: Name the tool's path
+  ansible.builtin.set_fact:
+    fixture_tool_bin: /usr/local/bin/tool
+
+- name: Assert the installed tool has print and --no-start
+  ansible.builtin.assert:
+    that:
+      - "'print' in fixture_tool_help.stdout"
+      - "'--no-start' in fixture_tool_help.stdout"
+    fail_msg: >-
+      The installed tool predates print or --no-start: run playbooks/play-installs.yml first.
+
+- name: Print each unit
+  ansible.builtin.command:
+    argv: "{{ [fixture_tool_bin, 'print'] + ([] if fixture_starts else ['--no-start']) + [item.split('\t')[0]] }}"
+  loop: "{{ fixture_units }}"
+  changed_when: false
+
+# Only the command is a literal list element; its arguments are values.
+- name: Run the tool on the arguments given
+  ansible.builtin.command:
+    argv: "{{ [fixture_tool_bin] + fixture_tool_args }}"
+  changed_when: false
