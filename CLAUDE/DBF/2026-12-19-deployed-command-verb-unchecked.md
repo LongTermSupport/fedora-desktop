@@ -744,4 +744,30 @@ review 10, and no further round whatever it finds. Its findings and their resolu
   (`eff8d5b1b`/`59f5d4935`).
 - N33, the Scope decision rows and the round account: corrected.
 
-**Tenth review**: pending, on the final work commit `e2fb32930`.
+**Tenth review**, on the work to `e2fb32930`:
+`CLAUDE/DBF/2026-12-19-deployed-command-verb-unchecked-review-10.md`. Verdict: does not conform.
+N29 to N33 resolved; every new red and green reproduced; the entry point green at `e2fb32930`.
+Its findings, none with an instance in today's tree, are **not resolved**: the team coordinator
+ruled the ninth review's round the last, so they go to the owner as they stand.
+
+- N34 (work, a false report): `{{ item }}` inside a loop with its own `loop_var` is given that
+  loop's items, so a checked call is reported under the wrong verb.
+- N35 (work, unrecorded forms and a wrong statement): since `e312bc665`, and through the loop
+  reader, verbs the gate could read (a conditional template, `{{ 'scan' }}`, a list element or
+  YAML item naming a play variable) are taken as values; the record calls them known only when
+  the play runs, and they have no fixture or referral.
+- N36 (work, a false report, low): a fileglob character class Python reads but Go's regexp
+  refuses (`[z-a]`) is reported as an unreadable directory.
+- N37 (report): a stale reproduction sentence ("up to `bcacfa0f2`" in one place), and the clause
+  3.2 gap stated as widely as N35's wrong statement.
+
+The standing reviewer's YES on the same commit (its fourth) carries four notes, none blocking,
+also left as they stand: a wildcard in a fileglob's directory part gives no items (a lenient
+miss); an argument still a template after the run's variables is a value, so a verb from a
+variable no scanned file sets is no longer reported (a lost report, the trade for N31's false
+reports); task `vars` rank above `set_fact`, the reverse of Ansible's order; and the variable
+lookup runs before the module check.
+
+Under section 7 this remediation is **not in conformance**; partial conformance is not described
+as conformance. Whether to merge at this width with these findings open, or have them fixed
+first, is the owner's decision.
