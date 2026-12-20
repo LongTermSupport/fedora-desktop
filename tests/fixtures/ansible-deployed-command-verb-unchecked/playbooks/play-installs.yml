@@ -388,6 +388,14 @@
       vars:
         fixture_dest_bin: /usr/local/bin
 
+    # Commands tasks/importer-calls.yml calls through its importer's variables (review 7, N21).
+    - name: Deploy the commands called through an importer's variables
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      loop: [call-dir-tool, importer-flag-tool, help-var-tool]
+
     # A directory copy whose src is the item of a literal loop list (review 5, N15).
     - name: Deploy the command directory a loop names
       ansible.builtin.copy:

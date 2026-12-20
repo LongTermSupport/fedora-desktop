@@ -424,6 +424,27 @@ func TestDeployedCommandVerbUncheckedPairsATransitiveInstallPerRun(t *testing.T)
 	}
 }
 
+// A call is judged once per run that reaches its file, its command read through that run's
+// variables: one run names an installed command and another a command nothing installs, so the
+// call is reported for the first (review 7, N21).
+func TestDeployedCommandVerbUncheckedJudgesACallInEachRun(t *testing.T) {
+	play := func(rel, bin string) yamlSource {
+		return yamlSource{rel: rel, data: []byte("- hosts: localhost\n  tasks:\n" +
+			"    - name: C\n      ansible.builtin.import_tasks: tasks/c.yml\n      vars:\n        tool_bin: " + bin + "\n")}
+	}
+	sources := []yamlSource{
+		{rel: "playbooks/play-i.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+			"    - name: Install a\n      ansible.builtin.copy:\n        src: a\n        dest: /usr/local/bin/a\n")},
+		play("playbooks/play-x.yml", "/usr/local/bin/b"),
+		play("playbooks/play-y.yml", "/usr/local/bin/a"),
+		{rel: "tasks/c.yml", data: []byte("- name: Scan\n  ansible.builtin.command: \"{{ tool_bin }} scan\"\n  changed_when: false\n")},
+	}
+	got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "tasks/c.yml:2: "+ruleDeployedVerb+": this task runs a scan") {
+		t.Fatalf("got %q", got)
+	}
+}
+
 // Findings come in file then task order, whichever kind each is.
 func TestDeployedCommandVerbUncheckedOrdersItsFindings(t *testing.T) {
 	sources := []yamlSource{
