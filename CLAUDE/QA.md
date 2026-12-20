@@ -3280,8 +3280,8 @@ includes, by its base name), with an argument other than `--help`, `-h` or `--ve
 it meets may come from another run: no install of that command earlier in the same file or in
 a task file it imports or includes before the call (directly, or through that file's own
 imports and includes, up to eight deep: play, `tasks/a.yml`, `tasks/b.yml` installs), and, for a
-task file, not every file that imports or includes it installs the command before the import
-in the same way. An earlier install counts only when it runs under every `--tags` selection that runs
+task file, the file that imports or includes it in some run does not install the command before
+that import in the same way, nor does that file's own importer in that run, up to the play. An earlier install counts only when it runs under every `--tags` selection that runs
 the call, judged on the tags each task carries and inherits from its blocks and play: an
 install tagged `never` covers only a call tagged `never` too; otherwise an install tagged
 `always` covers every call; a call tagged `never` (which `--tags never` runs) needs an install
@@ -3299,9 +3299,12 @@ interpreter, and through a variable. A file's variables are those it sets (`vars
 the files that import or include it set for it, through every importer up to the play (in the import's
 own `vars`, or the importing file's variables), then those of the repository's files of
 variables (`vars/`, `group_vars`). An install's `dest`, a directory copy's `src` and its
-`remote_src` are read through them. Each run that reaches a file has its own variables: a loop
-over a list, or a `dest`, only some importers set installs in their runs alone, so it covers a
-call only where every run that reaches the call makes it. An `argv` may be a YAML list or a
+`remote_src` are read through them, and so are a call's command, the list variables of its
+`argv`, and the `--help` read and asserts that check it. Each run that reaches a file has its
+own variables: a loop over a list, or a `dest`, only some importers set installs in their runs
+alone, so it covers a call only where every run that reaches the call makes it; and a call is
+judged once per run that reaches its file, through that run's variables, and reported when any
+run leaves it unchecked. An `argv` may be a YAML list or a
 template of Jinja list literals, joined with `+` or picked by a conditional
 (`"{{ [tc_admin_link, 'units', 'print'] + ([] if x else ['--no-container-start']) }}"`): each
 argv a conditional can pick is judged as a call of its own (`[t, 'status'] if c else [t, 'list']`
@@ -3309,16 +3312,16 @@ is two calls, `t status` and `t list`), whose first element names the command (a
 concatenation with `~` by its last part, a quoted path:
 `'/home/' ~ user_login ~ '/.local/bin/ccy-sessions'` is `ccy-sessions`), each quoted
 string is a word, and any other element is a value. A name that is a whole term of the sum
-is a list variable, read through the file's variables (a YAML list, or a template that opens
+is a list variable, read through the run's variables (a YAML list, or a template that opens
 with a list literal, `"{{ ['--yes'] if apply else [] }}"`): each list it can be is a call of
 its own, whose flags are judged and whose other items are values. Not reported when the call is checked:
 the command's `--help` is read earlier into a register (naming the command as the call does or
-through one of the file's variables), and `assert` or `fail` tasks that test
+through one of the run's variables), and `assert` or `fail` tasks that test
 that register and name a `play-<name>.yml` cover the call's first argument and every later flag
 (a word that is no flag, after the first, is a value and is not judged), or the call tolerates its own failure (`failed_when`) and a later `assert` or
 `fail` tests its register and names the play. An `assert` or `fail` tests a register when its
 test reads it directly or through a variable defined from it (in the task's own `vars`, its
-blocks' or play's, or the file's `vars` or `set_fact`), as the copy-look asserts of
+blocks' or play's, or the run's variables), as the copy-look asserts of
 `play-agent-bus-element.yml` and `play-teamchat-element.yml` do. Run by `qa-ansible.bash`; proven against
 `tests/fixtures/ansible-deployed-command-verb-unchecked/`.
 
@@ -3332,9 +3335,9 @@ command fails the same way on a copy from a release that renamed or dropped it.
 **What it leaves out, and why.**
 
 - A call after an install of the same command earlier in the same run (in the same file, in a
-  task file imported before the call, directly or through its own imports, or before every
-  import of the call's task file, or of each file that imports it, up the importer chain to
-  the play), under
+  task file imported before the call, directly or through its own imports, or, in each run that
+  reaches the call's task file, before that run's import of it, or of each file that imports
+  it, up the run's importer chain to the play), under
   every `--tags` selection that runs the call: the copy the call meets is the one the same run
   installed from the same commit, so it cannot predate the verb.
 

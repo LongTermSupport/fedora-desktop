@@ -40,9 +40,11 @@ import (
 // scalars the imports of each run that reaches it set for it, through every importer to the
 // play (an import's own vars, or the importing file's; runVariables), then those of the
 // repository's files of variables (vars/, group_vars); an install's dest, a directory copy's src
-// and its remote_src are read through them. A loop over a list, or a dest, only some runs set
-// installs in those runs alone, so it pairs only with a call those same runs reach (install.via,
-// everyRun).
+// and its remote_src are read through them, and so are a call's command, the list variables of
+// its argv and the --help read and asserts that check it. A loop over a list, or a dest, only
+// some runs set installs in those runs alone, so it pairs only with a call those same runs reach
+// (install.via, everyRun). A call is judged once per run that reaches its file, through that
+// run's variables, and reported when any run leaves it unchecked (uncheckedCall).
 //
 // The rule reports a command, shell or raw task that runs such a command (the first word,
 // after sudo, exec, env, VAR=value or an interpreter) with an argument other than --help, -h
@@ -51,24 +53,24 @@ import (
 // own, whose first element names the command (a concatenation with ~ by its last part, a quoted
 // path: '/home/' ~ user_login ~ '/.local/bin/ccy-sessions'), each quoted string is a word, and
 // any other element is a value; a name that is a whole term of the sum is a list variable read
-// through the file's variables (listVariableWords: a YAML list, or a template opening with a
+// through the run's variables (listVariableWords: a YAML list, or a template opening with a
 // list literal), each list it can be a call of its own with the list's flags as words. It is reported unless the copy it
 // meets is the one the same run installed (below), or unless the call is checked:
-// the command's --help read earlier into a register (resolved through the file's variables as
+// the command's --help read earlier into a register (resolved through the run's variables as
 // the call is), then asserts or fails that test that register and name the play to run
 // (play-<name>.yml), together covering the call's first argument and every later flag (a word
 // after them that is no flag is a value, and is not judged); or the call's own failure
 // tolerated (failed_when) and a later assert or fail that tests its register and names the
 // play, as play-nvidia's --boot-floor call does. An assert or fail tests a register through a
-// variable its own vars, its blocks' or play's, or the file's define from it
+// variable its own vars, its blocks' or play's, or the run's define from it
 // (checkTextResolved).
 //
 // What it leaves out, and why (CLAUDE/QA.md; the fixture tree keeps each miss as a record
 // marked LEFT-OUT). A call after an install of the same command earlier in the same run: in the
 // same file, in a task file it imports or includes before the call (directly or through that
-// file's own imports, importedInstall), or, for a task file, before every import of it, or
-// before every import of each file that imports it, up the importer chain to the play
-// (installedByEveryImporter); such an
+// file's own imports, importedInstall), or, for a task file, before the import of it in the
+// file that imports it, or before that file's own import, up the run's importer chain to the
+// play, in each run that reaches the call (installedInRun); such an
 // install counts only when it runs under every --tags selection that runs the call (tagsCover,
 // on the tags each task carries and inherits from its blocks and play; applyImport for the
 // gates each import or include on the chain adds). The copy the call meets is then
@@ -125,6 +127,9 @@ type verbFile struct {
 	// which a run's importers come before (runVariables); repoVars are the repository's.
 	ownVars  map[string]string
 	repoVars map[string]string
+	// ownExprs and repoExprs are the same scalars as written (exprs), for runVariables.
+	ownExprs  map[string]string
+	repoExprs map[string]string
 	// varsFiles are the entries of its plays' vars_files, as written.
 	varsFiles []string
 }
@@ -159,12 +164,16 @@ func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 	installed, unknown, runs := collectInstalls(fsys, files)
 	var findings []string
 	for _, f := range files {
+		scopes := make([]runScope, 0, len(runs[f.rel]))
+		for _, run := range runs[f.rel] {
+			scopes = append(scopes, runVariables(files, f, run))
+		}
 		for i, t := range f.tasks {
 			if err, ok := unknown[taskKey{f.rel, i}]; ok {
 				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": the directory this task copies "+
 					"could not be read or found, so the commands it installs are not known: "+err.Error())
 			}
-			if c, ok := uncheckedCall(files, installed, runs, f, i); ok {
+			if c, ok := uncheckedCall(files, installed, runs[f.rel], scopes, f, i); ok {
 				missing := strings.Join(c.unchecked, " and ")
 				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": this task runs "+c.name+" "+c.verb+
 					", and "+c.name+" is installed by "+installers(installsOf(installed, c))+
@@ -186,21 +195,18 @@ type taskKey struct {
 
 // collectInstalls is every install of every command the files make, by the command's key; each
 // install task whose copied directory could not be read or placed (unknown, reported with the
-// calls so the findings stay in file then task order); and the runs that reach each file.
-func collectInstalls(fsys fs.FS, files []verbFile) (map[string][]install, map[taskKey]error, runIndex) {
+// calls so the findings stay in file then task order); and the runs that reach each file
+// (importRuns), by its path.
+func collectInstalls(fsys fs.FS, files []verbFile) (map[string][]install, map[taskKey]error, map[string][][]importStep) {
 	installed := map[string][]install{}
 	unknown := map[taskKey]error{}
 	importers := importerIndex(files)
 	memo := map[int][][]importStep{}
-	runs := runIndex{}
-	for fi, f := range files {
-		for _, run := range importRuns(importers, fi, memo, 0) {
-			runs[f.rel] = append(runs[f.rel], runKey(files, run))
-		}
-	}
+	runs := map[string][][]importStep{}
 	for fi, f := range files {
 		dirs := importerDirs(files, f.rel)
 		fileRuns := importRuns(importers, fi, memo, 0)
+		runs[f.rel] = fileRuns
 		for i, t := range f.tasks {
 			names, err := runInstalls(fsys, t, files, fi, dirs, fileRuns)
 			if err != nil {
@@ -242,9 +248,11 @@ func readVerbFiles(sources []yamlSource) []verbFile {
 	}
 	for i := range files {
 		files[i].ownVars = maps.Clone(files[i].vars)
+		files[i].ownExprs = maps.Clone(files[i].exprs)
 		inherit(files[i], verbFile{vars: repository.vars, exprs: repository.exprs})
 		files[i].repoLists = repository.lists
 		files[i].repoVars = repository.vars
+		files[i].repoExprs = repository.exprs
 	}
 	return files
 }
@@ -298,9 +306,11 @@ func importRuns(importers map[int][]importStep, fi int, memo map[int][][]importS
 	return runs
 }
 
-// runScope is the variables a file reached by one run may name: its scalars and its lists.
+// runScope is the variables a file reached by one run may name: its scalars, the same scalars
+// as written (a template's spaces kept), and its lists.
 type runScope struct {
 	vars  map[string]string
+	exprs map[string]string
 	lists map[string]*yaml.Node
 }
 
@@ -309,9 +319,10 @@ type runScope struct {
 // import's own vars set them or else as its file does (vars, set_fact, vars_files), then the
 // repository's.
 func runVariables(files []verbFile, f verbFile, run []importStep) runScope {
-	scope := runScope{vars: maps.Clone(f.ownVars), lists: maps.Clone(f.lists)}
+	scope := runScope{vars: maps.Clone(f.ownVars), exprs: maps.Clone(f.ownExprs), lists: maps.Clone(f.lists)}
 	add := func(from verbFile) {
 		addMissing(scope.vars, from.ownVars)
+		addMissing(scope.exprs, from.ownExprs)
 		addMissing(scope.lists, from.lists)
 	}
 	for i := len(run) - 1; i >= 0; i-- {
@@ -319,12 +330,12 @@ func runVariables(files []verbFile, f verbFile, run []importStep) runScope {
 		if v := mappingValue(g.tasks[run[i].task].node, keyVars); v != nil && v.Kind == yaml.MappingNode {
 			own := newVerbFile("")
 			setVars(v, &own)
-			own.ownVars = own.vars
+			own.ownVars, own.ownExprs = own.vars, own.exprs
 			add(own)
 		}
 		add(g)
 	}
-	add(verbFile{ownVars: f.repoVars, lists: f.repoLists})
+	add(verbFile{ownVars: f.repoVars, ownExprs: f.repoExprs, lists: f.repoLists})
 	return scope
 }
 
@@ -336,9 +347,6 @@ func addMissing[V any](to, from map[string]V) {
 		}
 	}
 }
-
-// runIndex is the runs that reach each file (runKey), by its path.
-type runIndex map[string][]string
 
 // runKey names a run by its import tasks, outermost first ("" for a file's own run).
 func runKey(files []verbFile, run []importStep) string {
@@ -401,23 +409,44 @@ func runInstalls(fsys fs.FS, t uxTask, files []verbFile, fi int, dirs []string, 
 	return names, nil
 }
 
-// uncheckedCall is the first call of task i of f that runs an installed command with a verb,
-// meets a copy another run may have installed, and is not checked.
-func uncheckedCall(files []verbFile, installed map[string][]install, runs runIndex, f verbFile, i int) (commandCall, bool) {
-	for _, c := range taskCalls(f.tasks[i], f) {
-		ins := installsOf(installed, c)
-		if len(ins) == 0 || c.verb == "" || probeArgs[c.verb] {
-			continue
-		}
-		tags := tagsOf(f.tasks[i])
-		if installedEarlierIn(files, ins, runs, f, i, [][]string{tags}) || installedByEveryImporter(files, ins, runs, f.rel, [][]string{tags}, 0) {
-			continue
-		}
-		if c.unchecked = uncheckedVerbs(f, i, c); len(c.unchecked) > 0 {
-			return c, true
+// uncheckedCall is the first call of task i of f, in any run that reaches f (runs, each with its
+// variables: scopes), that runs an installed command with a verb, meets a copy another run may
+// have installed, and is not checked. Each run reads the command, its flags and the check
+// through its own variables, so a call is judged once per run.
+func uncheckedCall(files []verbFile, installed map[string][]install, runs [][]importStep, scopes []runScope, f verbFile, i int) (commandCall, bool) {
+	tags := tagsOf(f.tasks[i])
+	for r, run := range runs {
+		for _, c := range taskCalls(f.tasks[i], scopes[r]) {
+			ins := installsOf(installed, c)
+			if len(ins) == 0 || c.verb == "" || probeArgs[c.verb] {
+				continue
+			}
+			if installedInRun(files, ins, run, f, i, [][]string{tags}) {
+				continue
+			}
+			if c.unchecked = uncheckedVerbs(f, i, c, scopes[r]); len(c.unchecked) > 0 {
+				return c, true
+			}
 		}
 	}
 	return commandCall{}, false
+}
+
+// installedInRun is whether the command is installed before task index of f in the run that
+// reaches f by run (its import tasks, outermost first), by an install that runs whenever the
+// call does: earlier in f or a task file f imports before the task (installedEarlierIn), or
+// before the run's import of f in the importing file, and so on up the run to the play (each
+// import adding its own tag gates: applyImport).
+func installedInRun(files []verbFile, ins []install, run []importStep, f verbFile, index int, gates [][]string) bool {
+	if installedEarlierIn(files, ins, []string{runKey(files, run)}, f, index, gates) {
+		return true
+	}
+	if len(run) == 0 {
+		return false
+	}
+	step := run[len(run)-1]
+	g := files[step.file]
+	return installedInRun(files, ins, run[:len(run)-1], g, step.task, applyImport(g.tasks[step.task], gates))
 }
 
 // newVerbFile is a file with no tasks or variables yet.
@@ -831,16 +860,17 @@ func sourceDir(fsys fs.FS, rel, src string, importers []string) (string, error) 
 	return "", nil
 }
 
-// taskCalls is every command a command, shell or raw task of f runs, with its first argument.
-func taskCalls(t uxTask, f verbFile) []commandCall {
-	vars := f.vars
+// taskCalls is every command a command, shell or raw task runs, with its first argument, read
+// through the variables of the run that reaches its file (scope, runVariables).
+func taskCalls(t uxTask, scope runScope) []commandCall {
+	vars := scope.vars
 	if t.module != modCommand && t.module != modShell && t.module != modRaw {
 		return nil
 	}
 	v := t.moduleValue()
 	if v != nil && v.Kind == yaml.MappingNode {
 		if argv := mappingValue(v, "argv"); argv != nil {
-			return argvCalls(argv, f)
+			return argvCalls(argv, scope)
 		}
 		v = mappingValue(v, "cmd")
 	}
@@ -856,14 +886,14 @@ func taskCalls(t uxTask, f verbFile) []commandCall {
 	return calls
 }
 
-// argvCalls is the commands an argv of f runs: a YAML list's, or one per argv of a template
-// (jinjaArgvs, a list variable read through f's variables).
-func argvCalls(argv *yaml.Node, f verbFile) []commandCall {
-	vars := f.vars
+// argvCalls is the commands an argv runs: a YAML list's, or one per argv of a template
+// (jinjaArgvs, a list variable read through the run's variables, scope).
+func argvCalls(argv *yaml.Node, scope runScope) []commandCall {
+	vars := scope.vars
 	switch argv.Kind {
 	case yaml.ScalarNode:
 		var calls []commandCall
-		for _, words := range jinjaArgvs(argv.Value, func(name string) [][]string { return listVariableWords(f, name) }) {
+		for _, words := range jinjaArgvs(argv.Value, func(name string) [][]string { return listVariableWords(scope, name) }) {
 			calls = append(calls, callOf(words, vars)...)
 		}
 		return calls
@@ -1027,17 +1057,13 @@ func joinWords(a, b [][]string) [][]string {
 	return joined
 }
 
-// listVariableWords is the words of each list the variable name of f can be, nil when it is
-// no list: a YAML list (one choice), or a template that opens with a list literal or a
-// parenthesis ({{ ['--yes'] if c else [] }}), one choice per list its conditionals can pick.
-// A flag is a word; any other item is jinjaValue, since only a flag is judged after the first
-// argument.
-func listVariableWords(f verbFile, name string) [][]string {
-	list := f.lists[name]
-	if list == nil {
-		list = f.repoLists[name]
-	}
-	if list != nil {
+// listVariableWords is the words of each list the variable name of a run's variables (scope)
+// can be, nil when it is no list: a YAML list (one choice), or a template that opens with a
+// list literal or a parenthesis ({{ ['--yes'] if c else [] }}), one choice per list its
+// conditionals can pick. A flag is a word; any other item is jinjaValue, since only a flag is
+// judged after the first argument.
+func listVariableWords(scope runScope, name string) [][]string {
+	if list := scope.lists[name]; list != nil {
 		words := make([]string, 0, len(list.Content))
 		for _, item := range list.Content {
 			if item.Kind == yaml.ScalarNode && !strings.Contains(item.Value, "{{") {
@@ -1048,7 +1074,7 @@ func listVariableWords(f verbFile, name string) [][]string {
 		}
 		return [][]string{words}
 	}
-	return templateListWords(f.exprs[name])
+	return templateListWords(scope.exprs[name])
 }
 
 // flagWord is a list variable's item as an argv word: a flag itself, anything else jinjaValue.
@@ -1370,18 +1396,17 @@ func isNameByte(ch byte) bool {
 }
 
 // installedEarlierIn is whether the command is installed earlier in each run of task index of
-// f (runs), by a task that runs under every tag selection that runs the call: earlier in f
-// itself, or in a task file an import_tasks or include_tasks of f before index brings in,
-// directly or through its own imports (importedInstall), made in each run that reaches the
-// call through f (everyRun).
-func installedEarlierIn(files []verbFile, ins []install, runs runIndex, f verbFile, index int, gates [][]string) bool {
+// f (keys, runKey), by a task that runs under every tag selection that runs the call: earlier
+// in f itself, or in a task file an import_tasks or include_tasks of f before index brings in,
+// directly or through its own imports (importedInstall), made in each of those runs (everyRun).
+func installedEarlierIn(files []verbFile, ins []install, keys []string, f verbFile, index int, gates [][]string) bool {
 	if slices.ContainsFunc(ins, func(in install) bool {
-		return in.rel == f.rel && in.index < index && gatesCovered([][]string{in.tags}, gates) && everyRun(in.via, runs[f.rel])
+		return in.rel == f.rel && in.index < index && gatesCovered([][]string{in.tags}, gates) && everyRun(in.via, keys)
 	}) {
 		return true
 	}
 	for ti, t := range f.tasks[:index] {
-		step := importLink{from: f, task: t, index: ti, outer: runs[f.rel], wrap: func(g [][]string) [][]string { return g }}
+		step := importLink{from: f, task: t, index: ti, outer: keys, wrap: func(g [][]string) [][]string { return g }}
 		if importedInstall(files, ins, step, gates, 0) {
 			return true
 		}
@@ -1502,29 +1527,6 @@ func callSelections(gates [][]string) [][]string {
 	return selections
 }
 
-// installedByEveryImporter is whether a task file has importers, and each installs the command
-// before its import or is itself installed before by every one of its own importers, up the
-// chain to the play (at most maxImportDepth further), by an install that runs whenever the call
-// does (gates are the call's tag gates as seen from the file rel; each import on the chain adds
-// its own: applyImport).
-func installedByEveryImporter(files []verbFile, ins []install, runs runIndex, rel string, gates [][]string, depth int) bool {
-	found := false
-	for _, f := range files {
-		for i, t := range f.tasks {
-			if !importsFile(t, f.vars, rel) {
-				continue
-			}
-			outer := applyImport(t, gates)
-			if !installedEarlierIn(files, ins, runs, f, i, outer) &&
-				(depth >= maxImportDepth || !installedByEveryImporter(files, ins, runs, f.rel, outer, depth+1)) {
-				return false
-			}
-			found = true
-		}
-	}
-	return found
-}
-
 // applyImport is the tag gates a task in an imported or included file passes, from its gates
 // within that file (the last one the tags the task carries and inherits there; one gate for a
 // task, more inside an include): an import_tasks gives its tags (own and inherited) to every
@@ -1587,14 +1589,15 @@ func importsFile(t uxTask, vars map[string]string, rel string) bool {
 // uncheckedVerbs is the call's verbs and flags nothing checks, none when the call at task index
 // of f is checked: --help read before it into a register, and each of the call's verbs and
 // flags asserted in that register with the play named, or its failure tolerated and its
-// register asserted after it with the play named. The help read is resolved through the file's
-// variables as the call is, so the two name the same command however each spells it.
-func uncheckedVerbs(f verbFile, index int, c commandCall) []string {
-	tasks, vars := f.tasks, f.vars
+// register asserted after it with the play named. The help read and the asserts are resolved
+// through the variables of the run the call is judged in (scope), as the call is, so the two
+// name the same command however each spells it.
+func uncheckedVerbs(f verbFile, index int, c commandCall, scope runScope) []string {
+	tasks, vars := f.tasks, scope.vars
 	helpRegister := ""
 	unchecked := slices.Clone(c.verbs)
 	for _, t := range tasks[:index] {
-		if slices.ContainsFunc(taskCalls(t, f), func(p commandCall) bool {
+		if slices.ContainsFunc(taskCalls(t, scope), func(p commandCall) bool {
 			return p.name == c.name && (p.verb == "--help" || p.verb == "-h")
 		}) {
 			helpRegister = argRegister(t)
@@ -1626,7 +1629,8 @@ func namesThePlay(t uxTask, vars map[string]string, what string) bool {
 
 // checkTextResolved is an assert's or fail's test with the definition of each variable it
 // reads appended, a few levels deep: the task's own vars, then its blocks' and play's, then
-// the file's (vars, set_fact). A test of a variable its vars define from a register tests
+// those of the run the call is judged in (fileVars: the file's vars and set_fact, its
+// importers', the repository's; runVariables). A test of a variable its vars define from a register tests
 // that register.
 func checkTextResolved(t uxTask, fileVars map[string]string) string {
 	scope := maps.Clone(fileVars)

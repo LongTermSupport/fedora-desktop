@@ -253,15 +253,15 @@ func TestJinjaArgvs(t *testing.T) {
 // its own, its flags words and any other item a value (review 4, N10).
 func TestJinjaArgvsSpreadsAListVariable(t *testing.T) {
 	v := jinjaValue
-	f := newVerbFile("tasks/a.yml")
-	f.exprs["yes"] = "{{ ['--yes'] if c else [] }}"
-	f.exprs["scalar"] = "{{ '--no' if c else '' }}"
+	scope := runScope{vars: map[string]string{}, exprs: map[string]string{}, lists: map[string]*yaml.Node{}}
+	scope.exprs["yes"] = "{{ ['--yes'] if c else [] }}"
+	scope.exprs["scalar"] = "{{ '--no' if c else '' }}"
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte("[--force, plain, \"{{ x }}\"]"), &doc); err != nil {
 		t.Fatal(err)
 	}
-	f.lists["force"] = doc.Content[0]
-	lists := func(name string) [][]string { return listVariableWords(f, name) }
+	scope.lists["force"] = doc.Content[0]
+	lists := func(name string) [][]string { return listVariableWords(scope, name) }
 	for _, c := range []struct {
 		in   string
 		want [][]string
