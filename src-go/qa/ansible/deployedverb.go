@@ -116,14 +116,19 @@ func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 		}
 	}
 	installed := map[string][]install{}
+	var findings []string
 	for _, f := range files {
 		for i, t := range f.tasks {
-			for _, name := range installedNames(fsys, t, f) {
+			names, err := installedNames(fsys, t, f)
+			if err != nil {
+				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": the directory this task copies "+
+					"could not be read, so the commands it installs are not known: "+err.Error())
+			}
+			for _, name := range names {
 				installed[name] = append(installed[name], install{rel: f.rel, index: i, tags: tagsOf(t)})
 			}
 		}
 	}
-	var findings []string
 	for _, f := range files {
 		for i, t := range f.tasks {
 			if c, ok := uncheckedCall(files, installed, f, i); ok {
@@ -250,36 +255,37 @@ func installsOf(installed map[string][]install, c commandCall) []install {
 
 // installedNames is the keys of the commands a task of f installs: one command, one per item
 // of a loop its dest names the item in, every file of a repository directory it copies into a
-// directory of commands, or each member an unarchive into one includes.
-func installedNames(fsys fs.FS, t uxTask, f verbFile) []string {
+// directory of commands, or each member an unarchive into one includes. The error is a
+// directory that could not be read.
+func installedNames(fsys fs.FS, t uxTask, f verbFile) ([]string, error) {
 	vars := f.vars
 	switch t.module {
 	case modImportTasks, modIncludeTasks:
-		return commandDestKeys(t, vars)
+		return commandDestKeys(t, vars), nil
 	case modUnarchive:
-		return unarchivedNames(t, resolve(squeezeTemplates(argText(t, "dest")), vars))
+		return unarchivedNames(t, resolve(squeezeTemplates(argText(t, "dest")), vars)), nil
 	case modCopy, modTemplate, "get_url", modFile, modSynchronize:
 		dest := argText(t, "dest")
 		if t.module == modFile {
 			if argText(t, "state") != "link" {
-				return nil
+				return nil, nil
 			}
 			if dest == "" {
 				dest = argText(t, "path")
 			}
 		}
-		if names := directoryCopyNames(fsys, t, resolve(squeezeTemplates(dest), vars), f); names != nil {
-			return names
+		names, err := directoryCopyNames(fsys, t, resolve(squeezeTemplates(dest), vars), f)
+		if err != nil || names != nil {
+			return names, err
 		}
-		var names []string
 		for _, d := range loopDests(t, squeezeTemplates(dest), f.lists) {
 			if d = resolve(d, vars); binDir.MatchString(d) {
 				names = append(names, installKey(d))
 			}
 		}
-		return names
+		return names, nil
 	}
-	return nil
+	return nil, nil
 }
 
 // commandDestKeys is the key of the command a build-go-command.yml or ccy-release-command.yml
@@ -375,59 +381,56 @@ func loopDests(t uxTask, dest string, lists map[string]*yaml.Node) []string {
 
 // directoryCopyNames is the keys of the commands a copy or synchronize of a repository
 // directory (its contents: a src ending in /) into a directory of commands installs: each file
-// under it, at its place under dest. Nil for any other task, or a directory not in fsys.
-func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile) []string {
+// under it, at its place under dest. Nil for any other task, or a directory not in fsys; an
+// error for one that could not be read.
+func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile) ([]string, error) {
 	if t.module != modCopy && t.module != modSynchronize {
-		return nil
+		return nil, nil
 	}
 	src := resolve(squeezeTemplates(argText(t, "src")), f.vars)
 	if !strings.HasSuffix(src, "/") || !commandDir.MatchString(dest) {
-		return nil
+		return nil, nil
 	}
-	dir, ok := sourceDir(fsys, f.rel, strings.TrimSuffix(src, "/"))
-	if !ok {
-		return nil
+	dir, err := sourceDir(fsys, f.rel, strings.TrimSuffix(src, "/"))
+	if err != nil || dir == "" {
+		return nil, err
 	}
 	dest = strings.TrimSuffix(dest, "/")
 	var names []string
-	err := fs.WalkDir(fsys, dir, func(p string, d fs.DirEntry, err error) error {
+	err = fs.WalkDir(fsys, dir, func(p string, d fs.DirEntry, err error) error {
 		if err == nil && d.Type().IsRegular() {
 			names = append(names, installKey(dest+strings.TrimPrefix(p, dir)))
 		}
 		return err
 	})
-	if err != nil {
-		return nil
-	}
-	return names
+	return names, err
 }
 
 // sourceDir is the repository directory a copy's src names from the file rel: under
 // {{ root_dir }}, or a relative src found as Ansible finds one, beside the file or its parent,
-// directly or under files/ (a play's files/, or a role's for a role's tasks); false when none
-// is a directory.
-func sourceDir(fsys fs.FS, rel, src string) (string, bool) {
+// directly or under files/ (a play's files/, or a role's for a role's tasks); "" when none is a
+// directory, and an error for a path that could not be looked at.
+func sourceDir(fsys fs.FS, rel, src string) (string, error) {
+	var candidates []string
 	if dir, ok := strings.CutPrefix(src, "{{root_dir}}/"); ok {
-		return dir, isDir(fsys, dir)
-	}
-	if strings.HasPrefix(src, "/") || strings.Contains(src, "{{") {
-		return "", false
-	}
-	base := path.Dir(rel)
-	for _, dir := range []string{base, path.Dir(base)} {
-		for _, candidate := range []string{path.Join(dir, "files", src), path.Join(dir, src)} {
-			if isDir(fsys, candidate) {
-				return candidate, true
-			}
+		candidates = []string{dir}
+	} else if !strings.HasPrefix(src, "/") && !strings.Contains(src, "{{") {
+		base := path.Dir(rel)
+		for _, dir := range []string{base, path.Dir(base)} {
+			candidates = append(candidates, path.Join(dir, "files", src), path.Join(dir, src))
 		}
 	}
-	return "", false
-}
-
-// isDir is whether p is a directory in fsys.
-func isDir(fsys fs.FS, p string) bool {
-	info, err := fs.Stat(fsys, p)
-	return err == nil && info.IsDir()
+	for _, candidate := range candidates {
+		info, err := fs.Stat(fsys, candidate)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			return "", err
+		case info.IsDir():
+			return candidate, nil
+		}
+	}
+	return "", nil
 }
 
 // taskCalls is every command a command, shell or raw task runs, with its first argument.
