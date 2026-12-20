@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"net/url"
 	"path"
 	"regexp"
 	"slices"
@@ -27,9 +28,14 @@ import (
 //
 // A command is one some task of the scanned files installs: a build-go-command.yml or
 // ccy-release-command.yml import (a vars key ending in command_dest), a copy, template,
-// get_url or file link whose dest is under a bin or libexec directory (one per item of its
-// loop, with_items or with_list, a literal list or a list variable, when the dest names
-// {{ item }} or {{ item.key }}), a file or symlink of a repository directory a copy or
+// get_url or file link whose dest is under a bin or libexec directory, or a copy, template,
+// synchronize or get_url of one file into one (a dest that is the directory itself, or ends in
+// / inside one: the src's base name, or a get_url's url's; fileInstallKey), one per item of its
+// loop when the dest or src names the item (loopList: loop, with_items or with_list over a
+// literal list or a list variable, or with_fileglob or a fileglob lookup of one quoted pattern,
+// over the repository's regular files it matches, its directory searched for as a relative src
+// is; the item as {{ item }}, {{ item.key }} or {{ item | basename }}, or by its
+// loop_control.loop_var), a file or symlink of a repository directory a copy or
 // synchronize puts into one (src {{ root_dir }}/<dir>/, or a relative src searched for beside
 // the file, its parent or a play that imports it, as Ansible searches; the src read through the
 // variables each run sets, once per item of a loop when it names {{ item }}; one it cannot place
@@ -85,7 +91,10 @@ import (
 // and its loop's items are read (a variable no scanned file or importer sets, a registered
 // fact: its value exists only when the play runs), a copy whose remote_src is true once the run's
 // variables are read (its src is on the managed host; one false, or still a template, is a
-// repository copy) and an unarchive with no include install no command the rule knows; and an argv with no static command name (a template that
+// repository copy), a get_url into a directory whose url is still a template once the run's
+// variables are read (the file's name is the server's or the url's, known only when the play
+// runs), a fileglob loop whose pattern is still a template other than root_dir after that, and
+// an unarchive with no include install no command the rule knows; and an argv with no static command name (a template that
 // is no list literals, or a first element that is no quoted path, name or concatenation ending
 // in one) gives no call. A task file imported through a variable the rule cannot
 // resolve errs the other way: its install is not paired, so a call after it is reported. The
@@ -170,7 +179,7 @@ func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 		}
 		for i, t := range f.tasks {
 			if err, ok := unknown[taskKey{f.rel, i}]; ok {
-				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": the directory this task copies "+
+				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": the directory this task copies or globs "+
 					"could not be read or found, so the commands it installs are not known: "+err.Error())
 			}
 			if c, ok := uncheckedCall(files, installed, runs[f.rel], scopes, f, i); ok {
@@ -622,11 +631,11 @@ func installsOf(installed map[string][]install, c commandCall) []install {
 }
 
 // installedNames is the keys of the commands a task of f installs: one command, one per item
-// of a loop its dest names the item in, every file of a repository directory it copies into a
-// directory of commands, or each member an unarchive into one includes; scope is the variables
-// the run reaching f sets (runVariables): the lists a loop may name, and the scalars its dest, a
-// directory copy's src and remote_src, and an import's command_dest may. The error is a
-// directory that could not be read.
+// of a loop its dest or src names the item in, every file of a repository directory it copies
+// into a directory of commands, or each member an unarchive into one includes; scope is the
+// variables the run reaching f sets (runVariables): the lists a loop may name, and the scalars
+// its dest, src, url, a directory copy's remote_src, and an import's command_dest may. The
+// error is a directory that could not be read.
 func installedNames(fsys fs.FS, t uxTask, f verbFile, importers []string, scope runScope) ([]string, error) {
 	vars := scope.vars
 	switch t.module {
@@ -644,18 +653,118 @@ func installedNames(fsys fs.FS, t uxTask, f verbFile, importers []string, scope 
 				dest = argText(t, "path")
 			}
 		}
-		names, err := directoryCopyNames(fsys, t, resolve(squeezeTemplates(dest), vars), f, importers, scope)
+		dest = asItem(squeezeTemplates(dest), t)
+		search := fileSearch{fsys: fsys, rel: f.rel, importers: importers}
+		names, err := directoryCopyNames(t, resolve(dest, vars), search, scope)
 		if err != nil || names != nil {
 			return names, err
 		}
-		for _, d := range loopDests(t, squeezeTemplates(dest), scope.lists) {
-			if d = resolve(d, vars); binDir.MatchString(d) {
-				names = append(names, installKey(d))
+		loop, err := loopList(t, scope, search)
+		if err != nil {
+			return nil, err
+		}
+		for _, in := range loopInstalls(dest, asItem(squeezeTemplates(argText(t, "src")), t), loop) {
+			if key := fileInstallKey(t, resolve(in.dest, vars), resolve(in.src, vars), vars); key != "" {
+				names = append(names, key)
 			}
 		}
 		return names, nil
 	}
 	return nil, nil
+}
+
+// fileSearch is where a relative path of the file rel is looked for in the repository fsys, as
+// Ansible looks: beside the file, its parent or a play that imports it (importers, their
+// directories), directly or under files/ (sourceDir).
+type fileSearch struct {
+	fsys      fs.FS
+	rel       string
+	importers []string
+}
+
+// fileInstall is one file a task installs: its dest and its src, a loop's item in place.
+type fileInstall struct{ dest, src string }
+
+// loopInstalls is a dest and src for each item of a task's loop (loopList) when the dest or the
+// src names the item ({{item}}, {{item.key}} of a mapping item, {{item|basename}}); an item that
+// leaves the dest naming it is no install. Any other dest and src are themselves.
+func loopInstalls(dest, src string, loop taskLoop) []fileInstall {
+	if !loop.read || !strings.Contains(dest, "{{item") && !strings.Contains(src, "{{item") {
+		return []fileInstall{{dest, src}}
+	}
+	var ins []fileInstall
+	for _, item := range loop.items {
+		if d := itemSubstituted(dest, item); !strings.Contains(d, "{{item") {
+			ins = append(ins, fileInstall{d, itemSubstituted(src, item)})
+		}
+	}
+	return ins
+}
+
+// commandDirOnly is a dest that is a directory of commands itself, its last part bin, sbin or
+// libexec, with or without a closing /.
+var commandDirOnly = regexp.MustCompile(`/(?:s?bin|libexec)/?$`)
+
+// fileInstallKey is the key of the command a copy, template, get_url, synchronize or file link
+// installs at dest (resolved), or "": a dest under a directory of commands is the command; a
+// dest that is a directory of commands itself, or a dest ending in / inside one, takes the file
+// name of its src (copy, template, synchronize) or of its url's path (get_url), when that has a
+// static value (installedFileName).
+func fileInstallKey(t uxTask, dest, src string, vars map[string]string) string {
+	if commandDirOnly.MatchString(dest) || strings.HasSuffix(dest, "/") && commandDir.MatchString(dest) {
+		name := installedFileName(t, src, vars)
+		if name == "" {
+			return ""
+		}
+		return installKey(strings.TrimSuffix(dest, "/") + "/" + name)
+	}
+	if binDir.MatchString(dest) {
+		return installKey(dest)
+	}
+	return ""
+}
+
+// installedFileName is the name a file installed into a directory takes: its src's base name
+// for a copy, template or synchronize (a src ending in / is a directory: directoryCopyNames),
+// the base name of its url's path for a get_url; "" when that is still a template once the
+// run's variables are read, or there is none. A get_url's server may name the file instead
+// (Content-Disposition); the url's name is the one known before the play runs.
+func installedFileName(t uxTask, src string, vars map[string]string) string {
+	switch t.module {
+	case "get_url":
+		u, err := url.Parse(resolve(squeezeTemplates(argText(t, "url")), vars))
+		if err != nil || strings.Contains(u.String(), "{{") {
+			return ""
+		}
+		if name := path.Base(u.Path); name != "/" && name != "." {
+			return name
+		}
+	case modCopy, modTemplate, modSynchronize:
+		if src != "" && !strings.HasSuffix(src, "/") && !strings.Contains(src, "{{") {
+			return path.Base(src)
+		}
+	}
+	return ""
+}
+
+// loopVar is the name a task's loop gives each item: loop_control.loop_var, or item.
+func loopVar(t uxTask) string {
+	if lc := mappingValue(t.node, "loop_control"); lc != nil && lc.Kind == yaml.MappingNode {
+		if v := mappingValue(lc, "loop_var"); v != nil && v.Kind == yaml.ScalarNode && v.Value != "" {
+			return v.Value
+		}
+	}
+	return "item"
+}
+
+// asItem is s (its templates squeezed) with the task's loop_var written as item, so a loop with
+// its own loop_var is read as any other.
+func asItem(s string, t uxTask) string {
+	v := loopVar(t)
+	if v == "item" {
+		return s
+	}
+	return strings.NewReplacer("{{"+v+"}}", "{{item}}", "{{"+v+".", "{{item.", "{{"+v+"|", "{{item|").Replace(s)
 }
 
 // commandDestKeys is the key of the command a build-go-command.yml or ccy-release-command.yml
@@ -699,50 +808,119 @@ func unarchivedNames(t uxTask, dest string) []string {
 // listLoopKeys are the keys a task's loop over a list's items may be under.
 var listLoopKeys = []string{"loop", "with_items", "with_list"}
 
-// loopList is the list a task loops over: a literal list under loop, with_items or with_list,
-// or a list variable of the file's (readVerbFiles), named by the loop's template; nil for any
-// other.
-func loopList(t uxTask, lists map[string]*yaml.Node) *yaml.Node {
+// fileglobLookup is a loop over a fileglob lookup of one quoted pattern, its templates squeezed:
+// {{ lookup('fileglob', 'p', wantlist=True) }}, {{ query('fileglob', 'p') }} or q(...).
+var fileglobLookup = regexp.MustCompile(`^\{\{(?:lookup|query|q)\(['"]fileglob['"],['"]([^'"]*)['"](?:,wantlist=True)?\)(?:\|list)?\}\}$`)
+
+// taskLoop is the items a task loops over, and whether its loop is one the gate reads.
+type taskLoop struct {
+	items []*yaml.Node
+	read  bool
+}
+
+// itemsOfList is the items of a list node, read when there is one.
+func itemsOfList(list *yaml.Node) taskLoop {
+	if list == nil {
+		return taskLoop{}
+	}
+	return taskLoop{items: list.Content, read: true}
+}
+
+// loopList is the items a task loops over: a literal list under loop, with_items or with_list,
+// a list variable of the run's (scope), named by the loop's template, or the repository's files
+// a with_fileglob or a fileglob lookup loop finds (globItems); not read for any other. The
+// error is a directory a fileglob could not read.
+func loopList(t uxTask, scope runScope, search fileSearch) (taskLoop, error) {
+	if patterns := mappingValue(t.node, "with_fileglob"); patterns != nil {
+		return globItems(search, scalarItems(patterns), scope.vars)
+	}
 	for _, key := range listLoopKeys {
 		items := mappingValue(t.node, key)
 		if items == nil {
 			continue
 		}
 		if items.Kind == yaml.ScalarNode {
-			if m := plainVar.FindStringSubmatch(squeezeTemplates(items.Value)); m != nil && m[0] == squeezeTemplates(items.Value) {
-				return lists[m[1]]
+			s := squeezeTemplates(items.Value)
+			if m := plainVar.FindStringSubmatch(s); m != nil && m[0] == s {
+				return itemsOfList(scope.lists[m[1]]), nil
+			}
+			if m := fileglobLookup.FindStringSubmatch(s); m != nil {
+				return globItems(search, []string{m[1]}, scope.vars)
 			}
 		}
 		if items.Kind == yaml.SequenceNode {
-			return items
+			return itemsOfList(items), nil
 		}
-		return nil
+		return taskLoop{}, nil
 	}
-	return nil
+	return taskLoop{}, nil
 }
 
-// loopDests is a dest for each item of a task's loop (loopList), when the dest names the item
-// ({{item}}, or {{item.key}} of a mapping item); an item that leaves the dest naming it is no
-// dest. Any other dest is itself.
-func loopDests(t uxTask, dest string, lists map[string]*yaml.Node) []string {
-	items := loopList(t, lists)
-	if items == nil || !strings.Contains(dest, "{{item") {
-		return []string{dest}
-	}
-	var dests []string
-	for _, item := range items.Content {
-		if d := itemSubstituted(dest, item); !strings.Contains(d, "{{item") {
-			dests = append(dests, d)
+// globItems is the repository's regular files each fileglob pattern finds: its directory looked
+// for as Ansible looks for a relative one (under {{ root_dir }}, or beside the file, its parent
+// or a play that imports it, directly or under files/: sourceDir), its last part matched
+// against that directory's entries (globDir). A pattern still a template other than root_dir
+// once the run's variables (vars) are read has no static value and finds nothing, as does one
+// whose directory is in no such place (Ansible finds nothing there either); the error is a
+// directory that could not be read.
+func globItems(search fileSearch, patterns []string, vars map[string]string) (taskLoop, error) {
+	found := taskLoop{read: true}
+	for _, pattern := range patterns {
+		p := resolve(squeezeTemplates(pattern), vars)
+		if strings.Contains(strings.TrimPrefix(p, "{{root_dir}}/"), "{{") {
+			continue
 		}
+		dir, err := sourceDir(search.fsys, search.rel, path.Dir(p), search.importers)
+		if err != nil {
+			return taskLoop{}, err
+		}
+		if dir == "" {
+			continue
+		}
+		files, err := globDir(search.fsys, dir, path.Base(p))
+		if err != nil {
+			return taskLoop{}, err
+		}
+		found.items = append(found.items, files...)
 	}
-	return dests
+	return found, nil
 }
 
-// itemSubstituted is s with a loop item in place of {{item}}, or of {{item.key}} for each scalar
-// key of a mapping item; any other mention of the item is left as it is.
+// globDir is a scalar node of the path of each regular file of the directory dir whose name
+// matches the pattern (a symlink by what it names, as Ansible's fileglob reads it).
+func globDir(fsys fs.FS, dir, pattern string) ([]*yaml.Node, error) {
+	entries, err := fs.ReadDir(fsys, dir)
+	if err != nil {
+		return nil, err
+	}
+	var files []*yaml.Node
+	for _, e := range entries {
+		match, err := path.Match(pattern, e.Name())
+		if err != nil {
+			return nil, err
+		}
+		if !match {
+			continue
+		}
+		p := path.Join(dir, e.Name())
+		info, err := fs.Stat(fsys, p)
+		if err != nil {
+			return nil, err
+		}
+		if info.Mode().IsRegular() {
+			files = append(files, &yaml.Node{Kind: yaml.ScalarNode, Value: p})
+		}
+	}
+	return files, nil
+}
+
+// itemSubstituted is s with a loop item in place of {{item}} (and its base name in place of
+// {{item|basename}}), or of {{item.key}} for each scalar key of a mapping item; any other
+// mention of the item is left as it is.
 func itemSubstituted(s string, item *yaml.Node) string {
 	switch item.Kind {
 	case yaml.ScalarNode:
+		s = strings.ReplaceAll(s, "{{item|basename}}", path.Base(item.Value))
 		s = strings.ReplaceAll(s, "{{item}}", item.Value)
 	case yaml.MappingNode:
 		for i := 0; i+1 < len(item.Content); i += 2 {
@@ -765,23 +943,24 @@ func itemSubstituted(s string, item *yaml.Node) string {
 // a loop the gate cannot read), whose value exists only when the play runs, and for a copy
 // from the managed host (fromManagedHost: remote_src true once the run's variables are read);
 // an error for a
-// directory that could not be read or placed in fsys (importers are the directories of the
-// plays that import f), since the commands it installs are then not known.
-func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile, importers []string, scope runScope) ([]string, error) {
+// directory that could not be read or placed in the repository (search: the file and the
+// directories of the plays that import it), since the commands it installs are then not known.
+func directoryCopyNames(t uxTask, dest string, search fileSearch, scope runScope) ([]string, error) {
 	if t.module != modCopy && t.module != modSynchronize || fromManagedHost(t, scope.vars) {
 		return nil, nil
 	}
-	src := resolve(squeezeTemplates(argText(t, "src")), scope.vars)
+	fsys, rel, importers := search.fsys, search.rel, search.importers
+	src := resolve(asItem(squeezeTemplates(argText(t, "src")), t), scope.vars)
 	if !strings.Contains(src, "{{item") {
-		return copiedDirNames(fsys, src, dest, f.rel, importers)
+		return copiedDirNames(fsys, src, dest, rel, importers)
 	}
-	items := loopList(t, scope.lists)
-	if items == nil {
-		return nil, nil
+	loop, err := loopList(t, scope, search)
+	if err != nil || !loop.read {
+		return nil, err
 	}
 	var names []string
-	for _, item := range items.Content {
-		got, err := copiedDirNames(fsys, itemSubstituted(src, item), itemSubstituted(dest, item), f.rel, importers)
+	for _, item := range loop.items {
+		got, err := copiedDirNames(fsys, itemSubstituted(src, item), itemSubstituted(dest, item), rel, importers)
 		if err != nil {
 			return nil, err
 		}

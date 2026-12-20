@@ -217,6 +217,20 @@ func TestDeployedCommandVerbUncheckedReportsAnUnreadableCopiedDirectory(t *testi
 	}
 }
 
+// A fileglob loop whose directory could not be looked at is a finding, never taken for one that
+// finds nothing (review 7, N22).
+func TestDeployedCommandVerbUncheckedReportsAnUnreadableFileglob(t *testing.T) {
+	sources := []yamlSource{{rel: "playbooks/play-a.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+		"    - name: Copy the commands\n      ansible.builtin.copy:\n" +
+		"        src: \"{{ item }}\"\n        dest: /usr/local/bin/\n" +
+		"      with_fileglob: \"{{ root_dir }}/files/bin/*\"\n")}}
+	got := deployedCommandVerbUnchecked(deniedFS{}, sources)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "playbooks/play-a.yml:4: "+ruleDeployedVerb+": the directory") ||
+		!strings.Contains(got[0], "permission denied") {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestJinjaArgvs(t *testing.T) {
 	v := jinjaValue
 	for _, c := range []struct {

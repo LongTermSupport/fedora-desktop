@@ -3267,9 +3267,14 @@ includes it.
 installed copy has it. A `command`, `shell` or `raw` task that runs a command some task of the
 scanned files installs (a `build-go-command.yml` or `ccy-release-command.yml` import, by its
 `*command_dest` variable, a `copy`, `template`, `get_url` or `file` link into a `bin` or
-`libexec` directory, one per item of its `loop`, `with_items` or `with_list` (a literal list
-or a list variable) when the dest names `{{ item }}` or
-`{{ item.<key> }}`, each file or symlink of a repository directory that a `copy` or `synchronize` puts
+`libexec` directory, or a `copy`, `template`, `synchronize` or `get_url` of one file into one,
+whose dest is the directory itself or ends in `/` inside one (the file takes its src's base
+name, or the base name of the `get_url`'s url path), one per item of its loop when the dest or
+src names the item (`loop`, `with_items` or `with_list` over a literal list or a list variable,
+or `with_fileglob` or a `lookup('fileglob', …)`/`query('fileglob', …)` of one quoted pattern
+over the repository's regular files it matches, its directory searched for as a relative src
+is below; the item as `{{ item }}`, `{{ item.<key> }}` or `{{ item | basename }}`, or by the
+name its `loop_control.loop_var` gives it), each file or symlink of a repository directory that a `copy` or `synchronize` puts
 into one (src `{{ root_dir }}/<dir>/`, or a relative src searched for as Ansible searches:
 beside the file, its parent or each play that imports or includes it, directly or under
 `files/`; the src read through the variables each run sets, and once per item of a loop when
@@ -3366,8 +3371,7 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
 
 - A directory copy into a commands directory whose src is still a template other than
   `{{ root_dir }}` once the variables each run sets (the file's, its importers' up to the
-  play, the repository's) and the items of a loop over a literal list or a list variable are
-  read (a variable no scanned file or importer sets, a registered fact): its value exists only
+  play, the repository's) and the items of a loop the gate reads (above) are read (a variable no scanned file or importer sets, a registered fact): its value exists only
   when the play runs, so the commands it installs are not known, and it is no finding either.
   The same holds for a copy whose `remote_src` is true once the run's variables are read,
   literal path or not: its src is on the managed host, which no file of the repository holds.
@@ -3377,6 +3381,15 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
   as Ansible fails on it too.
 
 - An `unarchive` with no `include`: the archive's members are not known.
+
+- A `get_url` into a commands directory whose url is still a template once the run's variables
+  are read: the file's name is the server's (`Content-Disposition`) or the url's, and neither
+  exists before the play runs. With a static url, the url path's base name is taken.
+
+- A `with_fileglob` or fileglob lookup loop whose pattern is still a template other than
+  `{{ root_dir }}` once the run's variables are read: the files it finds are known only when
+  the play runs. A static pattern whose directory is in no searched place finds nothing, as it
+  does for Ansible; one whose directory cannot be read is a finding.
 
 - A flag counts as checked when an assert or fail naming the play contains it anywhere, so a
   bare `'--yes' in help.stdout` passes a copy where another verb's usage prints `--yes` but
