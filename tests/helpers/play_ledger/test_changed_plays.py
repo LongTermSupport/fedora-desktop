@@ -42,6 +42,8 @@ VENDOR_GPU = "playbooks/imports/optional/hardware-specific/play-vendor-gpu.yml"
 TEMPLATED = "playbooks/imports/optional/common/play-templated.yml"
 #: A play that only installs packages: no dest at all.
 PACKAGES_ONLY = "playbooks/imports/optional/common/play-packages-only.yml"
+#: A play that installs a driver's packages and deploys a file (play-nvidia's shape, issue #711).
+DRIVER = "playbooks/imports/optional/hardware-specific/play-driver.yml"
 #: Two plays that both deploy /opt/shared-tool/run.
 SHARED_A = "playbooks/imports/optional/common/play-shared-a.yml"
 SHARED_B = "playbooks/imports/optional/common/play-shared-b.yml"
@@ -98,6 +100,7 @@ INPUTS = {
     TEMPLATED: Inputs(exact={TEMPLATED}, dests=["{{ user_bin_dir }}/templated-tool",
                                                "/var/lib/{{ user_login }}/{{ item }}"]),
     PACKAGES_ONLY: Inputs(exact={PACKAGES_ONLY}),
+    DRIVER: Inputs(exact={DRIVER}, dests=["/etc/modprobe.d/driver.conf"]),
     SHARED_A: Inputs(exact={SHARED_A}, dests=["/opt/shared-tool/run"]),
     SHARED_B: Inputs(exact={SHARED_B}, dests=["/opt/shared-tool/run", "/etc/shared-b.conf"]),
 }
@@ -425,7 +428,7 @@ class TestNoLedgerRecord(_Case):
     """Issue #323: a host play with no ledger record here is never dropped without a word.
 
     Its files deployed here (a run from before the ledger, or not through run.bash) make it
-    run; with nothing of it found, it is named NEVER and not run, because running every
+    run; with nothing of it found, it is named UNSEEN and not run, because running every
     play this host never chose would install what the owner never asked for.
     """
 
@@ -444,11 +447,11 @@ class TestNoLedgerRecord(_Case):
                                   deployed={TIDY, "/etc/darkroom.conf"})
             self.assertIn(f"files it deploys show it ran: {TIDY}, /etc/darkroom.conf\n", err)
 
-    def test_a_play_with_no_record_and_nothing_deployed_is_named_never_and_not_run(self) -> None:
+    def test_a_play_with_no_record_and_nothing_deployed_is_named_unseen_and_not_run(self) -> None:
         with tempfile.TemporaryDirectory() as base:
             _seed(base, [(BASIC, COMMIT_A, "ok")])
             code, out, _ = self._run(base, changed={}, candidates=[BASIC, VENDOR_GPU], deployed={TIDY})
-            self.assertEqual((code, out), (changed_plays.EXIT_OK, f"NEVER {VENDOR_GPU}\n"))
+            self.assertEqual((code, out), (changed_plays.EXIT_OK, f"UNSEEN {VENDOR_GPU}\n"))
 
     def test_the_rerun_list_gives_each_its_own_state(self) -> None:
         with tempfile.TemporaryDirectory() as base:
@@ -456,7 +459,7 @@ class TestNoLedgerRecord(_Case):
             _, out, _ = self._run(base, changed={}, candidates=[BASIC, DARKROOM, VENDOR_GPU],
                                   deployed={TIDY}, list_all=True)
             self.assertEqual(out, f"PLAY current {BASIC}\nPLAY unrecorded {DARKROOM}\n"
-                                  f"PLAY never {VENDOR_GPU}\n")
+                                  f"PLAY unseen {VENDOR_GPU}\n")
 
     def test_a_play_whose_dests_are_all_templated_past_the_login_is_unjudged(self) -> None:
         """It names no file that can be looked for, so whether it ran here cannot be told."""
@@ -466,14 +469,56 @@ class TestNoLedgerRecord(_Case):
                                   deployed={"{{ user_bin_dir }}/templated-tool", "/var/lib/alice/{{ item }}"})
             self.assertEqual(out, f"UNJUDGED {TEMPLATED}\n")
 
-    def test_a_play_that_only_installs_packages_is_unjudged_not_never(self) -> None:
+    def test_a_play_that_only_installs_packages_is_unjudged_not_unseen(self) -> None:
         with tempfile.TemporaryDirectory() as base:
             _seed(base, [])
             code, out, _ = self._run(base, changed={}, candidates=[PACKAGES_ONLY, VENDOR_GPU])
             self.assertEqual((code, out), (changed_plays.EXIT_OK,
-                                           f"NEVER {VENDOR_GPU}\nUNJUDGED {PACKAGES_ONLY}\n"))
+                                           f"UNSEEN {VENDOR_GPU}\nUNJUDGED {PACKAGES_ONLY}\n"))
             _, out, _ = self._run(base, changed={}, candidates=[PACKAGES_ONLY, VENDOR_GPU], list_all=True)
-            self.assertEqual(out, f"PLAY never {VENDOR_GPU}\nPLAY unjudged {PACKAGES_ONLY}\n")
+            self.assertEqual(out, f"PLAY unseen {VENDOR_GPU}\nPLAY unjudged {PACKAGES_ONLY}\n")
+
+
+class TestNoEvidenceIsNotAbsence(_Case):
+    """Issue #711: a play that installs packages and deploys files, on a host where only its
+    packages are present (it ran before the ledger, or they came another way). The check
+    looks at ledger records and deployed files only, so it has no evidence either way, and
+    what it prints says that and never that the play did not run."""
+
+    #: The driver's packages are installed on this host; the check does not look at them.
+    PACKAGES_PRESENT = {"/usr/lib/modules/extra/driver.ko": changed_plays.PACKAGE_PRISTINE}
+
+    def _out(self, *, list_all: bool) -> str:
+        with tempfile.TemporaryDirectory() as base:
+            _seed(base, [])
+            code, out, _ = self._run(base, changed={}, candidates=[DRIVER], deployed=set(),
+                                     packages=self.PACKAGES_PRESENT, list_all=list_all)
+            self.assertEqual(code, changed_plays.EXIT_OK)
+            return out
+
+    def test_the_marker_names_the_missing_evidence_not_a_run_that_never_was(self) -> None:
+        self.assertEqual(self._out(list_all=False), f"UNSEEN {DRIVER}\n")
+
+    def test_the_rerun_list_label_names_the_missing_evidence(self) -> None:
+        self.assertEqual(self._out(list_all=True), f"PLAY unseen {DRIVER}\n")
+        self.assertEqual(changed_plays.STATE_UNSEEN, "unseen")
+        self.assertFalse(hasattr(changed_plays, "STATE_NEVER"))
+
+    def test_the_help_says_no_evidence_either_way_and_never_not_run(self) -> None:
+        legend = next(line for line in (changed_plays.__doc__ or "").splitlines()
+                      if line.strip().startswith("UNSEEN <play>"))
+        self.assertIn("no evidence either way", legend)
+        self.assertNotIn("NEVER <play>", changed_plays.__doc__ or "")
+        self.assertNotIn("PLAY never", changed_plays.__doc__ or "")
+
+    def test_the_judgement_names_the_play_unseen(self) -> None:
+        judgement = changed_plays.judge(
+            {}, repo_root="/repo", candidates=lambda root: [DRIVER],
+            inputs_of=lambda root, play: INPUTS[play], main_order=lambda root: [],
+            exists=lambda path: False,
+            package_state=lambda path: self.PACKAGES_PRESENT.get(path, changed_plays.PACKAGE_UNOWNED),
+            login=lambda: LOGIN)
+        self.assertEqual(judgement.unseen, (DRIVER,))
 
 
 class TestPackageOwnedDests(_Case):
@@ -491,13 +536,13 @@ class TestPackageOwnedDests(_Case):
             return out
 
     def test_a_pristine_package_file_is_no_evidence(self) -> None:
-        self.assertEqual(self._out(changed_plays.PACKAGE_PRISTINE), f"NEVER {VENDOR_GPU}\n")
+        self.assertEqual(self._out(changed_plays.PACKAGE_PRISTINE), f"UNSEEN {VENDOR_GPU}\n")
 
     def test_a_package_file_whose_digest_changed_is_evidence(self) -> None:
         self.assertEqual(self._out(changed_plays.PACKAGE_MODIFIED), f"RUN {VENDOR_GPU}\n")
 
     def test_a_file_rpm_cannot_answer_for_is_no_evidence(self) -> None:
-        self.assertEqual(self._out(changed_plays.PACKAGE_UNKNOWN), f"NEVER {VENDOR_GPU}\n")
+        self.assertEqual(self._out(changed_plays.PACKAGE_UNKNOWN), f"UNSEEN {VENDOR_GPU}\n")
 
     def test_a_file_no_package_owns_is_evidence(self) -> None:
         self.assertEqual(self._out(changed_plays.PACKAGE_UNOWNED), f"RUN {VENDOR_GPU}\n")
@@ -512,20 +557,20 @@ class TestSharedDests(_Case):
         with tempfile.TemporaryDirectory() as base:
             _seed(base, [(SHARED_A, COMMIT_A, "ok")])
             _, out, _ = self._run(base, changed={}, candidates=[SHARED_A, SHARED_B], deployed={self.SHARED})
-            self.assertEqual(out, f"NEVER {SHARED_B}\n")
+            self.assertEqual(out, f"UNSEEN {SHARED_B}\n")
 
     def test_a_shared_file_is_no_evidence_when_neither_is_recorded(self) -> None:
         with tempfile.TemporaryDirectory() as base:
             _seed(base, [])
             _, out, _ = self._run(base, changed={}, candidates=[SHARED_A, SHARED_B], deployed={self.SHARED})
-            self.assertEqual(out, f"NEVER {SHARED_A}\nNEVER {SHARED_B}\n")
+            self.assertEqual(out, f"UNSEEN {SHARED_A}\nUNSEEN {SHARED_B}\n")
 
     def test_a_file_of_its_own_still_counts_and_only_it_is_named(self) -> None:
         with tempfile.TemporaryDirectory() as base:
             _seed(base, [])
             _, out, err = self._run(base, changed={}, candidates=[SHARED_A, SHARED_B],
                                     deployed={self.SHARED, "/etc/shared-b.conf"})
-            self.assertEqual(out, f"RUN {SHARED_B}\nNEVER {SHARED_A}\n")
+            self.assertEqual(out, f"RUN {SHARED_B}\nUNSEEN {SHARED_A}\n")
             self.assertIn("show it ran: /etc/shared-b.conf\n", err)
 
 
