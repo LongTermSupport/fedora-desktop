@@ -16,23 +16,20 @@ var deployedVerbFixtureDir = filepath.Join("..", "..", "..", "tests", "fixtures"
 // deployedVerbSources is every YAML file of the fixture tree, by its path from the tree's root.
 func deployedVerbSources(t *testing.T) []yamlSource {
 	t.Helper()
-	var rels []string
+	var sources []yamlSource
 	err := fs.WalkDir(os.DirFS(deployedVerbFixtureDir), ".", func(rel string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && strings.HasSuffix(rel, ".yml") {
-			rels = append(rels, rel)
+		if err != nil || !d.Type().IsRegular() || !strings.HasSuffix(rel, ".yml") {
+			return err
 		}
-		return err
+		data, err := os.ReadFile(filepath.Join(deployedVerbFixtureDir, filepath.FromSlash(rel)))
+		if err != nil {
+			return err
+		}
+		sources = append(sources, yamlSource{rel: rel, data: data})
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
-	}
-	var sources []yamlSource
-	for _, rel := range rels {
-		data, err := os.ReadFile(filepath.Join(deployedVerbFixtureDir, filepath.FromSlash(rel)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		sources = append(sources, yamlSource{rel: rel, data: data})
 	}
 	if len(sources) < 4 {
 		t.Fatalf("the fixture tree holds %d files; it lost some", len(sources))
