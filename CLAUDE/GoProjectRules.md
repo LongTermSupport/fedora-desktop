@@ -5866,8 +5866,11 @@ is given (straight or through the local it is given), or whose call an edge retu
 or passes straight to the call it returns as a value of that call's type (`emit.Finish`'s
 code): at a command's own exit edge the code is the command's documented contract for that
 verdict, and its readers read that contract. A function whose result an edge holds in a local
-first is not an edge, so a start failure written as 127 where the child is run is still
-flagged, and an edge is known only in the package that calls `os.Exit`. A status computed
+first is not an edge, so a start failure written as 127 in a child run in a function the edge
+calls through a local is still flagged, and an edge is known only in the package that calls
+`os.Exit`. Limit: a start failure's code returned by the edge function itself
+(`os.Exit(run())`, `run` starting the child; fixture `edgerun`) is spared, as the command's
+own contract. A status computed
 from the child's signal (`128+n`, `-n`) can be the runner's own kill, but every reader in this
 repository treats a status above 128 or below 0 as stopped, never as a pass or an answer of the
 tool; a 0 on an `exec.ErrWaitDelay` branch is the child's own, because os/exec returns

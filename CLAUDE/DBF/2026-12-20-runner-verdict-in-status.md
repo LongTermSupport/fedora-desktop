@@ -551,4 +551,15 @@ resolved it:
 | N4      | member-ssh's 124 with no placement sentence                            | this report: its sentence in the Scope decision (E58, the stderr line, no reader takes a non-zero for a pass)  |
 | N5      | "merged", R1's standing departure, what rests on the report alone      | this report: "will merge"; the departure stated in the Scope decision; technique 4 and the mutations so marked |
 
+**Coordinator's question on N1.** N1 is the narrowing round 1 deferred. It was built because
+review 2's N1 found the deferral had no section 4 basis, and the third calibration form flagged
+code with no hazard (clause 3.1). go-qa-ci answered YES on round 2 at `9b0af31b3`, with one
+residue: a function handed straight to `os.Exit` (`os.Exit(run())`) that starts the child
+itself, returns 127 for a start failure and otherwise the child's code is an edge, so its 127
+is spared, while the Doc read as if only a child run through a local were in question. Clause
+3.3 Part B's sentence (at a command's own exit edge the code is the command's documented
+contract, and its readers read that contract) places it outside the class. Resolved by the
+commit after `9b0af31b3`: the fixture `edgerun` holds the current behaviour (no diagnostic on
+the 127), and the Doc and catalogue state the limit.
+
 No conformance is claimed: the third conformance review decides.

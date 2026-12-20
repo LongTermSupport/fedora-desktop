@@ -67,8 +67,10 @@ Narrowings, each with why the hazard cannot arise in what it excludes:
     returns as a value of that call's type (emit.Finish's code). At a command's own exit edge
     the code is the command's documented contract for that verdict, and its readers read that
     contract. A function whose result an edge holds in a local first is not an edge, so a start
-    failure written as 127 in the function that runs the child is still flagged; an assignment
-    to a local inside an edge is still judged;
+    failure written as 127 in a child run in a function the edge calls through a local is still
+    flagged; an assignment to a local inside an edge is still judged. Limit: a start failure's
+    code returned by the edge function itself (os.Exit(run()), run starting the child) is
+    spared, as the command's own contract;
   - a status computed from the child's signal (128+n, -n) is not flagged: it can be the
     runner's own kill (execx's Cancel sends SIGTERM, qa/internal/proc kills a timed-out group),
     but every reader in this repository treats a status above 128 or below 0 as stopped, never
