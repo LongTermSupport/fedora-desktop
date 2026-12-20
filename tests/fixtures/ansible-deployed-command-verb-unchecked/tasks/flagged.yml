@@ -173,3 +173,22 @@
 - name: Ask a command of the copied directory
   ansible.builtin.command: /usr/local/bin/dir-tool --report  # EXPECT-FINDING
   changed_when: false
+
+# Commands play-installs.yml installs by with_list, by a loop over a list variable, by an
+# unarchive include, and by a directory copy with a relative src.
+- name: Ask a script listed by with_list
+  ansible.builtin.command: /usr/local/bin/list-only-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a script a play variable lists
+  ansible.builtin.command: /usr/local/bin/list-tool-b --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Scan with the unpacked tool
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [unarch-tool, detect, --source, .]
+  changed_when: false
+
+- name: Ask a command of the relative directory
+  ansible.builtin.command: /usr/local/bin/rel-dir-tool --report  # EXPECT-FINDING
+  changed_when: false

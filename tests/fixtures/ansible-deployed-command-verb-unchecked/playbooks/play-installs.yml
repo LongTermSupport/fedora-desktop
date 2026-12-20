@@ -5,6 +5,9 @@
 - hosts: localhost
   vars:
     helper_bin: /usr/local/bin/helper-script
+    fixture_list_tools:
+      - list-tool-a
+      - list-tool-b
   tasks:
     - name: Build and Install the tool Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
@@ -61,6 +64,38 @@
     - name: Deploy the fixture's command directory
       ansible.builtin.copy:
         src: "{{ root_dir }}/files/fixture-bin/"
+        dest: /usr/local/bin/
+        mode: "0755"
+
+    - name: Deploy the scripts listed by with_list
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      with_list: [list-only-tool]
+
+    # A loop over a list variable this file sets.
+    - name: Deploy the scripts a play variable lists
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      loop: "{{ fixture_list_tools }}"
+
+    # A pinned binary unpacked from an archive: each include names one command.
+    - name: Unpack the pinned tool
+      ansible.builtin.unarchive:
+        src: /tmp/unarch.tar.gz
+        remote_src: true
+        dest: /usr/local/bin
+        include:
+          - "unarch-{{ fixture_version }}/unarch-tool"
+        mode: "0755"
+
+    # A directory copy whose src is relative, found as Ansible finds it.
+    - name: Deploy the relative command directory
+      ansible.builtin.copy:
+        src: files/rel-bin/
         dest: /usr/local/bin/
         mode: "0755"
 
