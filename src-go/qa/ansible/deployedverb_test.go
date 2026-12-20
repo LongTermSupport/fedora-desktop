@@ -77,6 +77,49 @@ func TestDeployedCommandVerbUncheckedNamesTheInstallingPlay(t *testing.T) {
 	}
 }
 
+// An include_tasks with apply gives its tasks the applied tags, so an untagged task inside runs
+// under the include's tag, and an install with another tag does not excuse it.
+func TestDeployedCommandVerbUncheckedReadsAnIncludesAppliedTags(t *testing.T) {
+	play := func(apply string) []yamlSource {
+		return []yamlSource{
+			{rel: "playbooks/play-a.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+				"    - name: Install it\n      ansible.builtin.copy:\n        src: it\n        dest: /usr/local/bin/it\n" +
+				"      tags: [alpha]\n" +
+				"    - name: Include\n      ansible.builtin.include_tasks:\n        file: tasks/inc.yml\n" + apply +
+				"      tags: [beta]\n")},
+			{rel: "tasks/inc.yml", data: []byte("- name: Call it\n  ansible.builtin.command: /usr/local/bin/it --verb\n" +
+				"  changed_when: false\n")},
+		}
+	}
+	if got := deployedCommandVerbUnchecked(play("")); len(got) != 0 {
+		t.Fatalf("without apply: got %q", got)
+	}
+	got := deployedCommandVerbUnchecked(play("        apply:\n          tags: [beta]\n"))
+	if len(got) != 1 || !strings.HasPrefix(got[0], "tasks/inc.yml:2: ") {
+		t.Fatalf("with apply: got %q", got)
+	}
+}
+
+func TestTagsCover(t *testing.T) {
+	for _, c := range []struct {
+		install, call []string
+		want          bool
+	}{
+		{nil, nil, true},
+		{[]string{"a"}, nil, true},
+		{[]string{"never", "a"}, nil, false},
+		{[]string{"never", "a"}, []string{"never", "a"}, true},
+		{[]string{"always"}, []string{"never", "b"}, true},
+		{[]string{"never", "always"}, []string{"b"}, false},
+		{[]string{"a"}, []string{"always"}, false},
+		{[]string{"a"}, []string{"a", "b"}, false},
+	} {
+		if got := tagsCover(c.install, c.call); got != c.want {
+			t.Errorf("tagsCover(%v, %v) = %v, want %v", c.install, c.call, got, c.want)
+		}
+	}
+}
+
 // The originating instance (issue #709): a task file included by plays that do not install
 // update-only, which play-basic-configs installs, calling a verb a later commit added.
 func TestDeployedCommandVerbUncheckedCatchesTheIssue709Shape(t *testing.T) {

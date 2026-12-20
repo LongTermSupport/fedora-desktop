@@ -3269,7 +3269,14 @@ files installs (a `build-go-command.yml` or `ccy-release-command.yml` import, by
 `libexec` directory), with an argument other than `--help`, `-h` or `--version`, where the copy
 it meets may come from another run: no install of that command earlier in the same file, and,
 for a task file, not every file that imports or includes it installs the command before the
-import. The command is matched by file name, after `sudo`, `exec`, `env`, `VAR=value` or an
+import. An earlier install counts only when it runs under every `--tags` selection that runs
+the call, judged on the tags each task carries and inherits from its blocks and play: an
+install tagged `never` covers only a call tagged `never` too; otherwise an install tagged
+`always` covers every call, and any other install covers a call whose every tag but `never` it
+carries (an untagged call too). A task an `import_tasks` brings in carries the import's tags; an
+`include_tasks` is a gate of its own, and its tasks carry only the tags of its `apply`. So a
+call tagged `[never, T]` after an install tagged only `X` is reported: `--tags T` runs the
+call and skips the install. The command is matched by file name, after `sudo`, `exec`, `env`, `VAR=value` or an
 interpreter, and through a variable the same file sets. Not reported when the call is checked:
 the command's `--help` is read earlier into a register, and `assert` or `fail` tasks that test
 that register and name a `play-<name>.yml` cover the call's first argument and every later flag
@@ -3289,7 +3296,9 @@ was written, as `tasks/nvidia-boot-image.yml` does for `update-only --newest-ker
 exit status is the answer, the `--boot-floor` pattern in `play-nvidia.yml` serves: tolerate the
 failure, then assert the exit is one of the expected ones, naming the play that installs the
 command. A call that can install the command first in the same run (an import of the install
-before it) needs neither.
+before it) needs neither; where a tag skips the install, give the install, and every task it
+depends on (a download, its checksum), the call's tags, so a tagged run installs a whole,
+checked copy first.
 
 ### changed-when-on-success
 

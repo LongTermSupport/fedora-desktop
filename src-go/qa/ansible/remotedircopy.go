@@ -171,8 +171,13 @@ func gatesOf(t uxTask) []string {
 
 // tagsOf is the sorted set of a task's tags, its own and those it inherits.
 func tagsOf(t uxTask) []string {
+	return tagsIn(append(append([]*yaml.Node{}, t.enclosing...), t.node))
+}
+
+// tagsIn is the sorted set of the tags the mappings carry under their tags keys.
+func tagsIn(mappings []*yaml.Node) []string {
 	var tags []string
-	for _, m := range append(append([]*yaml.Node{}, t.enclosing...), t.node) {
+	for _, m := range mappings {
 		for _, item := range itemsOf(mappingValue(m, "tags")) {
 			for _, tag := range strings.Split(nodeText(item), ",") {
 				if tag = strings.TrimSpace(tag); tag != "" && !slices.Contains(tags, tag) {

@@ -27,7 +27,10 @@ import (
 // after sudo, exec, env, VAR=value or an interpreter) with an argument other than --help, -h
 // or --version, unless the copy it meets is the one the same run installed: an install of
 // that command earlier in the same file, or, for a task file, an install earlier in every
-// file that imports or includes it, before that import. Or unless the call is checked: the
+// file that imports or includes it, before that import. Such an install counts only when it
+// runs under every --tags selection that runs the call (tagsCover), on the tags each task
+// carries and inherits from its blocks and play, an import_tasks's tags given to the tasks it
+// imports and an include_tasks's being a gate of its own (importedGates). Or unless the call is checked: the
 // command's --help read earlier into a register, then asserts or fails that test that register
 // and name the play to run (play-<name>.yml), together covering the call's first argument and
 // every later flag (a word after them that is no flag is a value, and is not judged); or the
@@ -37,7 +40,9 @@ import (
 // rule can know: a lower bound. It is one in two more ways. A sub-verb (seats list) is a value
 // to the rule, so only seats is judged. An install in another
 // task file that the same play imports earlier is not seen (a false report, cleared by a --help
-// check), while an install behind a when: or a tag filter counts as done (a miss).
+// check), while an install behind a when: counts as done, and so does one --skip-tags skips
+// (a miss); the tags of an import_playbook, of a file's importer's importer, or set by a
+// template are not read.
 
 // ruleDeployedVerb is the rule ID, printed with every finding and the anchor of its section.
 const ruleDeployedVerb = "deployed-command-verb-unchecked"
@@ -64,10 +69,12 @@ type verbFile struct {
 	vars  map[string]string
 }
 
-// install is one task that installs a command: its file and its place in that file's tasks.
+// install is one task that installs a command: its file, its place in that file's tasks, and
+// its tags, its own and inherited.
 type install struct {
 	rel   string
 	index int
+	tags  []string
 }
 
 // commandCall is one command a task runs: its file name, the keys it may be installed under,
@@ -93,7 +100,7 @@ func deployedCommandVerbUnchecked(sources []yamlSource) []string {
 	for _, f := range files {
 		for i, t := range f.tasks {
 			if name := installedName(t, f.vars); name != "" {
-				installed[name] = append(installed[name], install{rel: f.rel, index: i})
+				installed[name] = append(installed[name], install{rel: f.rel, index: i, tags: tagsOf(t)})
 			}
 		}
 	}
@@ -120,7 +127,9 @@ func uncheckedCall(files []verbFile, installed map[string][]install, f verbFile,
 		if len(ins) == 0 || c.verb == "" || probeArgs[c.verb] {
 			continue
 		}
-		if installedEarlierIn(ins, f.rel, i) || installedByEveryImporter(files, ins, f.rel) || verbChecked(f.tasks, i, c) {
+		tags := tagsOf(f.tasks[i])
+		if installedEarlierIn(ins, f.rel, i, [][]string{tags}) || installedByEveryImporter(files, ins, f.rel, tags) ||
+			verbChecked(f.tasks, i, c) {
 			continue
 		}
 		return c, true
@@ -310,27 +319,80 @@ func isFlag(w string) bool {
 	return len(w) > 1 && w[0] == '-' && (w[1] < '0' || w[1] > '9')
 }
 
-// installedEarlierIn is whether the command is installed earlier in the same file.
-func installedEarlierIn(ins []install, rel string, index int) bool {
-	return slices.ContainsFunc(ins, func(in install) bool { return in.rel == rel && in.index < index })
+// installedEarlierIn is whether the command is installed earlier in the same file by a task
+// that runs under every tag selection that runs the call. The call runs only when each of its
+// tag gates passes, so an install that runs whenever one of them passes is enough.
+func installedEarlierIn(ins []install, rel string, index int, gates [][]string) bool {
+	return slices.ContainsFunc(ins, func(in install) bool {
+		return in.rel == rel && in.index < index && slices.ContainsFunc(gates, func(gate []string) bool {
+			return tagsCover(in.tags, gate)
+		})
+	})
+}
+
+// tagsCover is whether a task with the install's tags runs under every --tags selection that
+// runs a task with the call's tags. A task tagged never runs only when another of its tags is
+// selected, so a call without never (a plain run runs it) is not covered by an install with
+// never. Otherwise an install tagged always runs under every selection, and any other install
+// runs under exactly the selections naming one of its tags: it must carry every tag of the
+// call but never, and an untagged call (run only by a plain run) is covered by it.
+func tagsCover(installTags, callTags []string) bool {
+	installNever := slices.Contains(installTags, "never")
+	if installNever && !slices.Contains(callTags, "never") {
+		return false
+	}
+	if !installNever && slices.Contains(installTags, "always") {
+		return true
+	}
+	return !slices.ContainsFunc(callTags, func(tag string) bool {
+		return tag != "never" && !slices.Contains(installTags, tag)
+	})
 }
 
 // installedByEveryImporter is whether a task file has importers, and each installs the command
-// before its import.
-func installedByEveryImporter(files []verbFile, ins []install, rel string) bool {
+// before its import, by an install that runs whenever the call does (callTags are the call's
+// tags within its own file).
+func installedByEveryImporter(files []verbFile, ins []install, rel string, callTags []string) bool {
 	found := false
 	for _, f := range files {
 		for i, t := range f.tasks {
 			if !importsFile(t, f.vars, rel) {
 				continue
 			}
-			if !installedEarlierIn(ins, f.rel, i) {
+			if !installedEarlierIn(ins, f.rel, i, importedGates(t, callTags)) {
 				return false
 			}
 			found = true
 		}
 	}
 	return found
+}
+
+// importedGates are the tag gates a call in an imported or included file passes: an
+// import_tasks gives its tags (own and inherited) to every task it imports, one gate; an
+// include_tasks is a gate of its own, and gives its tasks only the tags of its apply.
+func importedGates(importTask uxTask, callTags []string) [][]string {
+	if importTask.module == modImportTasks {
+		return [][]string{union(callTags, tagsOf(importTask))}
+	}
+	inner := callTags
+	if v := importTask.moduleValue(); v != nil && v.Kind == yaml.MappingNode {
+		if apply := mappingValue(v, "apply"); apply != nil && apply.Kind == yaml.MappingNode {
+			inner = union(callTags, tagsIn([]*yaml.Node{apply}))
+		}
+	}
+	return [][]string{inner, tagsOf(importTask)}
+}
+
+// union is the tags of a and b, each once.
+func union(a, b []string) []string {
+	out := slices.Clone(a)
+	for _, tag := range b {
+		if !slices.Contains(out, tag) {
+			out = append(out, tag)
+		}
+	}
+	return out
 }
 
 // importsFile is whether a task imports or includes the file rel.
