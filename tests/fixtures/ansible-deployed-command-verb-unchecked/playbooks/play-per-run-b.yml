@@ -1,0 +1,10 @@
+---
+# Fixture for deployed-command-verb-unchecked: the other play that imports
+# tasks/install-per-run.yml; its run installs per-run-b.
+- hosts: localhost
+  vars:
+    fixture_per_run_tools:
+      - per-run-b
+  tasks:
+    - name: Install the tools this play lists
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-per-run.yml"

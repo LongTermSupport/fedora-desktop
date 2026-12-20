@@ -1,0 +1,21 @@
+---
+# Fixture for deployed-command-verb-unchecked: one of two plays that import
+# tasks/install-per-run.yml, each with a list of its own (go-qa-ci review, ask 2). This run
+# installs per-run-a, not per-run-b, which only playbooks/play-per-run-b.yml lists.
+- hosts: localhost
+  vars:
+    fixture_per_run_tools:
+      - per-run-a
+  tasks:
+    - name: Install the tools this play lists
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-per-run.yml"
+
+    # ok: this run's import installs per-run-a.
+    - name: Scan with the tool this play lists
+      ansible.builtin.command: /usr/local/bin/per-run-a scan
+      changed_when: false
+
+    # This run's import does not install per-run-b; another play's run does.
+    - name: Scan with the tool the other play lists
+      ansible.builtin.command: /usr/local/bin/per-run-b scan  # EXPECT-FINDING
+      changed_when: false
