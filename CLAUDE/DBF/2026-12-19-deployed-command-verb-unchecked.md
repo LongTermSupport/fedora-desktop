@@ -120,9 +120,14 @@ list variable); `7cb5caed0` red and `3ded4033b` green (lists through importers t
 `d5e0fa1c5` green (a templated directory `src` gives no finding); `44290fb7b` (docs). Round 8:
 `c3c55c293` red and `addc40e15` green (an install two imports deep clears a later call). Round 9:
 `e3f945d9c` red and `d76c3bc58` green (a call in a task file is cleared by an install up its
-importer chain), both false reports closed (Scope decision). `a04f8a92a` and
-`7cb328987` add the left-out records (Scope decision). The conformance reviewer reproduced every
-red and green run up to `8e67a6bf8` (its reviews, below).
+importer chain), both false reports closed (Scope decision). The standing reviewer's round 3:
+`e8ad78983` (the old-range assert names each flag with its verb; the finding says imports are
+followed 8 deep). Round 10 (the fifth review's N14 and N15): `02f87d5fe` (the bare-flag record);
+`a8d15e0a3` red and `d17567767` green (a directory `src` read through the run's variables and its
+loop); `32681fde4` red and `74839ef19` green (a `remote_src` directory copy is no finding, not a
+"could not be found" false report). `a04f8a92a`, `7cb328987` and `02f87d5fe` add the left-out
+records (Scope decision). The conformance reviewer reproduced every red and green run up to
+`e8ad78983` (its reviews, below).
 
 Two departures in these rounds. `0eb9f3622` (the copy-look assert change) left the entry point
 red: the rule reported both copy-look calls, a false report its next pair `c163acfed`/`407288e9b`
@@ -131,7 +136,10 @@ found, so no commit carries the widened rule over the unfixed tree (clause 3.3 P
 [Defence] and the fix share a commit, the red run can only be reconstructed by hand-reverting
 lines the reviewer has to guess at, and the proof rests on that guess"). No hand revert is needed to reproduce it: the parent `5656dedfa` is the unfixed tree,
 and the rule built at `914af1246` run over it with `--root` reports the 9 (the fourth review
-reproduced this). Its fixture red `5656dedfa` is a commit of its own.
+reproduced this). Its fixture red `5656dedfa` is a commit of its own. The same holds for
+`363d29ccd`, which holds both the list-variable widening and the `--yes` it found added to the
+old-range assert: its rule run with `--root` over its parent `38dd58db5` reports the 2 calls (the
+fifth review reproduced this), and its fixture red `38dd58db5` is a commit of its own.
 
 ## Independent search
 
@@ -190,7 +198,7 @@ Its parts:
 | --------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | an Ansible task that runs a command (`command`, `shell`, `raw`) | yes       | fixture `flagged.yml` lines 18, 24, 28 (argv, free form, shell); an argv written as Jinja list literals, plain and `+`-joined: `tasks/flagged.yml` 137, 142, 153 (`58701545c`)                                                                                                                                                                                                                                                                                                          |
 | this repository deploys (Go binaries, scripts, `bin`/`libexec`) | partly    | `play-installs.yml`: a `build-go-command` import, a `ccy-release-command` import, a `copy` of a script; `flagged.yml` 34 (on PATH), 43 (via a variable), 48 (via an interpreter), 52; loops over literal items or a same-file list variable (`loop`, `with_items`, `with_list`), directory copies, `unarchive` members by `include` (`62126e755`/`d6c7c5caf`, `57c8c2411`/`c7f4ed3a0`); a loop over a `host_vars` list and an `unarchive` with no `include` are toolchain gaps (miss 7) |
-| with a verb or flag                                             | yes       | first argument and every later flag: `flagged.yml` 115; a later non-flag word is a value: `clean.yml` (`--limit 5`)                                                                                                                                                                                                                                                                                                                                                                     |
+| with a verb or flag                                             | yes       | first argument and every later flag: `flagged.yml` 115; flags read through a list variable: `flagged.yml` 250, 255; a later non-flag word is a value: `clean.yml` (`--limit 5`)                                                                                                                                                                                                                                                                                                         |
 | any verb (redrawn; was "a verb a later commit added")           | yes       | every verb is judged whatever its age; the review's 5 old-verb calls are among the 12 matches                                                                                                                                                                                                                                                                                                                                                                                           |
 | nothing before the call checks the installed copy has it        | yes       | help read but verb unasserted (69), asserted without a play (80), tolerated without a play (86), asserted outside the help register (104), a longer flag asserted (126)                                                                                                                                                                                                                                                                                                                 |
 | installed by another run (the copy can be older)                | partly    | an earlier install clears the call only when it runs under every tag selection the call runs under (own, block-inherited and import tags; `never`; `always`; `untagged`): fixture cases in `cbe657b1b`, green `ba0f9dadc`; an install behind a `when:` still counts as done (miss 5 below)                                                                                                                                                                                              |
@@ -338,14 +346,19 @@ widenings:
 - A directory copy whose `src` is a template other than `root_dir` gives no finding and is a
   `# LEFT-OUT:` record (its value exists only at run time, a clause 3.2 gap); a literal relative
   `src` that resolves nowhere stays a finding, as Ansible fails on it too (`801766c08`/`d5e0fa1c5`).
+  The fifth review (N15) found that this also left out two forms the gate can read; round 10
+  resolves a `src` through the scalars each run sets (the importers' included) and `{{ item }}`
+  over a loop's list (`a8d15e0a3`/`d17567767`), so only a `src` with no static value stays out.
+  A `remote_src` copy, whose `src` is on the managed host, is no finding either, where it had been
+  a "could not be found" false report (`32681fde4`/`74839ef19`).
 - `CLAUDE/QA.md` says none of the real-tree fixes was made for the `--tags never` selection
   (`44290fb7b`).
 
-Eight `# LEFT-OUT:` records remain, one per form in `CLAUDE/QA.md`'s list, and the harness
-requires all eight: the `when:` install and `--skip-tags` (miss 5), `import_playbook` tags
-(outside the class), the sub-verb (miss 4), a `host_vars` loop and an `unarchive` with no
-`include` (miss 7), an argv with no static command name, and a templated directory `src` (both
-clause 3.2 gaps).
+Ten `# LEFT-OUT:` records remain, one per form in `CLAUDE/QA.md`'s list, and the harness
+requires all ten: the `when:` install and `--skip-tags` (miss 5), `import_playbook` tags
+(outside the class), the sub-verb (miss 4), a flag asserted bare (referral 3), a `host_vars` loop
+and an `unarchive` with no `include` (miss 7), an argv with no static command name, a directory
+`src` with no static value, and a `remote_src` directory copy (the last three clause 3.2 gaps).
 
 The two false reports the review named (finding 5), a `--help` check whose task names the
 command through a variable (issue #714) and an install in a task file the same play imports
@@ -376,9 +389,12 @@ instances** over the tree before their fix: `ccy-sessions failover enable` and `
 tenth call, `ccy-sessions boot-units enable`, was fixed alongside them by the same assert while
 the rule could not yet read its `~`-built path; since `d2f52a6a9` the rule sees it, and it is
 checked. The list-variable widening (`363d29ccd`) found one further unchecked flag, `--yes` on
-`old-range reown` and `remove`, fixed in the same commit by adding it to the assert. Over the
-fixed tree at `44290fb7b`: none. No narrowing was applied to reduce the
-count.
+`old-range reown` and `remove`, fixed in the same commit by adding it to the assert. In total the
+rule found **23 instances**: 21 calls with an unchecked verb, and 2 calls (`old-range reown`,
+`remove`) with an unchecked flag; all fixed. `e8ad78983` then made that `--yes` assert name its
+verbs (`old-range reown --plan FILE [--yes]`), as `prune`'s usage also prints `[--yes]` (the
+standing reviewer's finding; see referral 3 for why the rule cannot require it). Over the fixed
+tree at the final work commit: none. No narrowing was applied to reduce the count.
 
 ## Fixes
 
@@ -441,8 +457,8 @@ rc (an unreachable host, a module error) passed them. Both now count every call 
 did not exit 0 (`0eb9f3622`), with `tests/helpers/agent_bus/test_play_lightning_look_assert.py`
 templating each assert through the real ansible: red on the earlier assert, green now.
 
-qa-ansible: no finding at `58701545c`, `78fe1b851`, `c7f4ed3a0` or `8e67a6bf8` ("no violation of
-the 38 checks").
+qa-ansible: no finding at `58701545c`, `78fe1b851`, `c7f4ed3a0`, `8e67a6bf8` or `74839ef19` ("no
+violation of the 38 checks").
 
 ## Decisions referred to the owner
 
@@ -465,6 +481,20 @@ the 38 checks").
    remaining 0 known. What to try: for 4, a sub-verb list per command read from its own `--help`;
    for 5, a finding only where the install's `when:` is not one the call also carries, and
    reading `--skip-tags` selections as `--tags` ones are read.
+3. **A flag asserted bare counts as checked** (the fifth review's N14). The rule clears a flag
+   when an assert naming the play contains it anywhere, so an assert of `'[--yes]'` passed a
+   `container-images` that has `prune` (whose usage also prints `[--yes]`) but predates
+   `old-range reown` and `remove`. The wider check, a flag counted only where the asserted string
+   also names its verb, would wrongly report correct asserts wherever a command prints its flags
+   on lines below the verb: `ccy-sessions` does (pinned usage, `internal/sessions/usage.txt`
+   lines 325, 336 and 339). Same bullet as referral 2. Fixed 1 (`e8ad78983`), remaining 0 known:
+   the one other bare-flag pair in the tree, `--ssh-passphrase-file` and `--compact-floor-tokens`
+   for `ccy-sessions boot-units enable` in `play-claude-yolo.yml`, is no false pass, since each
+   appears once in the pinned release's usage, under `boot-units` (checked against tag v0.1.67's
+   source). Kept as a `# LEFT-OUT:` record (`02f87d5fe`), with `CLAUDE/QA.md` telling an author to assert a
+   flag with its verb where its usage prints them on one line. What to try: an assert that
+   checks the flag inside the verb's own usage block, read by the rule from the help text's
+   layout.
 
 The rule will merge at the width above with no known instance of its class unfixed.
 
@@ -472,7 +502,7 @@ The rule will merge at the width above with no known instance of its class unfix
 
 `deployed-command-verb-unchecked` is one of the 38 checks of `scripts/qa-ansible.bash` (in its
 catalogue and pass line), which fails on a finding. Green through that entry point at
-`0786add5d`, at `58701545c` and at the final work commit `8e67a6bf8` ("no violation of the 38
+`0786add5d`, at `58701545c` and at the final work commit `74839ef19` ("no violation of the 38
 checks", the rule named among them). CI runs it: the
 `qa-ansible` gate of `scripts/qa-gates.tsv`, run by `qa-changed.bash` on a change under its
 scope and by `qa-all.bash`; this remediation did not change CI.
@@ -489,7 +519,9 @@ scope and by `qa-all.bash`; this remediation did not change CI.
   a list none of the installing file's variables holds (an install's own `host_vars`, outside
   this repository) or by an `unarchive` with no `include` (members known only from the downloaded
   archive) has no name a detector reading this repository can see, and an argv built by an
-  arbitrary template has a value only when the play runs. Recorded in `CLAUDE/QA.md`'s left-out
+  arbitrary template has a value only when the play runs; so does a directory copy's `src` that
+  no scanned file or importer gives a value (a registered fact), and a `remote_src` copy's `src`
+  is on the managed host. Recorded in `CLAUDE/QA.md`'s left-out
   part, each with a `# LEFT-OUT:` fixture.
 - `qa-ansible-syntax` cannot run in this container (no vault password file for the checkout's
   `ansible.cfg`); CI's run on the merge covers the changed plays.
@@ -576,4 +608,22 @@ Its findings and their resolution:
 - N13, `untagged` missing from the table row and `0eb9f3622`'s red entry point unstated: both
   corrected.
 
-**Fifth review**: pending, on the final work commit `d76c3bc58`.
+**Fifth review**, on the work to `e8ad78983`:
+`CLAUDE/DBF/2026-12-19-deployed-command-verb-unchecked-review-5.md`. Verdict: conforms, with the
+departures recorded, once N14 and N15 are fixed; N9 to N13 resolved; the reds at `38dd58db5` and
+`e3f945d9c` and the greens at `d76c3bc58` and `e8ad78983` reproduced. Its findings and their
+resolution:
+
+- N14, a flag asserted bare counts as checked: not widened, because the wider check wrongly
+  reports correct asserts (`ccy-sessions` prints its flags below the verb); referred (referral 3)
+  with a `# LEFT-OUT:` record (`02f87d5fe`). The one other bare-flag pair in the tree was checked
+  against the pinned ccy usage: no false pass.
+- N15, two readable directory sources unread since `d5e0fa1c5`: widened (`a8d15e0a3`/`d17567767`);
+  a `remote_src` copy's false report closed too (`32681fde4`/`74839ef19`); `CLAUDE/QA.md` and the
+  package doc corrected.
+- N16, `363d29ccd` holds a widening and its fix: recorded as a departure with its reproduction
+  (Proof).
+- N17, stale final-commit references, the instance total and the list-variable row: corrected
+  (Sweep and count, Permanence, Proof, the Scope decision table).
+
+**Sixth review**: pending, on the final work commit `74839ef19`.
