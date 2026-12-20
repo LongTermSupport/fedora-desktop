@@ -34,41 +34,54 @@ var unifiInspectSites = []unifiInspectSite{
 func TestEachUniFiInspectProbeIsFollowedByAFailUnlessNoSuchContainer(t *testing.T) {
 	for _, site := range unifiInspectSites {
 		t.Run(site.register, func(t *testing.T) {
-			tasks := playbookTaskNodes(t, filepath.Join(unifiPlays, site.play))
-			at := -1
-			for i, task := range tasks {
-				if scalarValue(task, "name") == site.probe {
-					at = i
-				}
-			}
-			if at < 0 {
-				t.Fatalf("no task named %q in %s: the test lost the probe it guards", site.probe, site.play)
-			}
-			if got := scalarValue(tasks[at], "register"); got != site.register {
-				t.Fatalf("%q registers %q, want %q", site.probe, got, site.register)
-			}
-			if at+1 >= len(tasks) {
-				t.Fatalf("%q is the last task in %s: no guard follows it", site.probe, site.play)
-			}
-			guard := tasks[at+1]
-			name := scalarValue(guard, "name")
-			args := mappingValue(guard, "ansible.builtin.fail")
-			if args == nil {
-				t.Fatalf("the task after %q is %q, not an ansible.builtin.fail: "+
-					"a failed inspect reaches the tasks that read %s", site.probe, name, site.register)
-			}
-			if msg := scalarValue(args, "msg"); !strings.Contains(msg, "changes nothing") {
-				t.Errorf("%q's msg does not say the play changes nothing:\n%s", name, msg)
-			}
-			conds := whenConditions(mappingValue(guard, "when"))
-			rc := site.register + ".rc != 0"
-			if len(conds) != 2 || conds[0] != rc ||
-				!strings.Contains(conds[1], "'no such container' not in") ||
-				!strings.Contains(conds[1], site.register+".stderr") {
-				t.Errorf("%q's when is %q, want exactly [%q, \"'no such container' not in (%s.stderr ...)\"]",
-					name, conds, rc, site.register)
-			}
+			guard := taskAfterProbe(t, site)
+			checkNoSuchContainerGuard(t, site, guard)
 		})
+	}
+}
+
+// taskAfterProbe is the task that follows site's probe, which must register site.register.
+func taskAfterProbe(t *testing.T, site unifiInspectSite) *yaml.Node {
+	t.Helper()
+	tasks := playbookTaskNodes(t, filepath.Join(unifiPlays, site.play))
+	at := -1
+	for i, task := range tasks {
+		if scalarValue(task, "name") == site.probe {
+			at = i
+		}
+	}
+	if at < 0 {
+		t.Fatalf("no task named %q in %s: the test lost the probe it guards", site.probe, site.play)
+	}
+	if got := scalarValue(tasks[at], "register"); got != site.register {
+		t.Fatalf("%q registers %q, want %q", site.probe, got, site.register)
+	}
+	if at+1 >= len(tasks) {
+		t.Fatalf("%q is the last task in %s: no guard follows it", site.probe, site.play)
+	}
+	return tasks[at+1]
+}
+
+// checkNoSuchContainerGuard holds guard to #640's shape: an ansible.builtin.fail saying the
+// play changes nothing, when rc != 0 and stderr does not say "no such container".
+func checkNoSuchContainerGuard(t *testing.T, site unifiInspectSite, guard *yaml.Node) {
+	t.Helper()
+	name := scalarValue(guard, "name")
+	args := mappingValue(guard, "ansible.builtin.fail")
+	if args == nil {
+		t.Fatalf("the task after %q is %q, not an ansible.builtin.fail: "+
+			"a failed inspect reaches the tasks that read %s", site.probe, name, site.register)
+	}
+	if msg := scalarValue(args, "msg"); !strings.Contains(msg, "changes nothing") {
+		t.Errorf("%q's msg does not say the play changes nothing:\n%s", name, msg)
+	}
+	conds := whenConditions(mappingValue(guard, "when"))
+	rc := site.register + ".rc != 0"
+	if len(conds) != 2 || conds[0] != rc ||
+		!strings.Contains(conds[1], "'no such container' not in") ||
+		!strings.Contains(conds[1], site.register+".stderr") {
+		t.Errorf("%q's when is %q, want exactly [%q, \"'no such container' not in (%s.stderr ...)\"]",
+			name, conds, rc, site.register)
 	}
 }
 
