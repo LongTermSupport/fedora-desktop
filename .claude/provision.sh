@@ -28,15 +28,19 @@
 #   4. Provisions the relay binary through the clone's own
 #      scripts/install/relay_provision.sh, the step install and upgrade run
 #      (Plan 00608): the binary built or downloaded for the tag, and the
-#      forwarders regenerated for the transport. A failure WARNS and never
-#      aborts: the bash transport still enforces every rule. Nothing is done
-#      when daemon.transport.relay_enabled is false.
+#      forwarders regenerated for the transport. A failure never aborts or
+#      rolls back the sync (the bash transport still enforces every rule), but
+#      it is loud: the step's stdout and stderr are printed, the closing lines
+#      repeat it, and provision exits 4 instead of 0. Nothing is done when
+#      daemon.transport.relay_enabled is false.
 #   5. Starts the daemon through init.sh, as a hook would.
 #
 # A clone at the expected version gets the relay step too, but only when its
-# binary is missing or defective (relay_deploy --check). A synced clone gets it
+# binary is missing, defective or not recorded as deployed for $TAG
+# (relay_deploy --check --version-tag), so a rerun retries a failed step. A synced clone gets it
 # for the new tag. A --background run never builds or downloads: it reports a
-# missing relay and names `hooks-daemon transport on`.
+# missing or defective relay and names `hooks-daemon transport on`, or a stale
+# but working one and names `bash .claude/provision.sh`, which updates it.
 #
 # A clone that is already there is SYNCED to the expected version instead
 # (a pull changed daemon.expected_version, so the gitignored clone is behind or
@@ -1534,6 +1538,10 @@ _provision_background_finish() {
             _provision_background_record synced \
                 "moved from v$PRESENT_VERSION to $TAG and restarted${SYNC_VENV_NOTE:+; $SYNC_VENV_NOTE}"
             ;;
+        "$RELAY_STEP_FAILED_EXIT_CODE")
+            _provision_background_record synced \
+                "moved from v$PRESENT_VERSION to $TAG and restarted; the relay binary step FAILED (see this log), rerun provision.sh to retry it${SYNC_VENV_NOTE:+; $SYNC_VENV_NOTE}"
+            ;;
         "$GATE_NEEDS_ACKNOWLEDGEMENT")
             _provision_background_record needs-reading \
                 "$TAG asks for its upgrade guides to be read and confirmed before it is deployed; nothing was changed"
@@ -1602,6 +1610,17 @@ _PROVISION_RELAY_FAILED=false
 _PROVISION_FORWARDERS_CHANGED=false
 readonly RELAY_CHECK_MISSING_EXIT_CODE=3
 readonly RELAY_CHECK_OLD_CLI_EXIT_CODE=2
+# Present and working, but deployed for another tag (or no marker): mirrors
+# RELAY_STALE_EXIT_CODE in install/relay_deploy.py.
+readonly RELAY_CHECK_STALE_EXIT_CODE=4
+# Set when the relay step failed while the binary already in place still works,
+# so the closing advice names provision (which retries) rather than transport on.
+_PROVISION_RELAY_OLD_SERVES=false
+# provision's own exit status when the relay step failed (issue 968): the sync or
+# build is kept and the run still finishes, but the status is no longer 0, so a
+# caller that gates on it sees the failure. Distinct from 1 (provision failed),
+# 3 (the gate needs the reading list read) and 75 (the lock is held).
+readonly RELAY_STEP_FAILED_EXIT_CODE=4
 
 # The tracked forwarders' state, to tell whether the relay step rewrote them.
 _provision_hooks_state() {
@@ -1635,6 +1654,13 @@ _provision_relay_provision() {
         _ "$helper" "$python_cmd" "$DAEMON_DIR" "$PROJECT_PATH" "$TAG" || rc=$?
     if ((rc != 0)); then
         _PROVISION_RELAY_FAILED=true
+        # An untagged check judges usability only: 0 means an older binary still serves.
+        # Deliberately not the helper's _relay_old_binary_serves: the helper sourced
+        # above may be an older clone's, which lacks that function.
+        if "$python_cmd" -m claude_code_hooks_daemon.install.relay_deploy --check \
+            --daemon-dir "$DAEMON_DIR" --project-root "$PROJECT_PATH" > /dev/null; then
+            _PROVISION_RELAY_OLD_SERVES=true
+        fi
     fi
     after="$(_provision_hooks_state)"
     if [[ "$before" != "$after" ]]; then
@@ -1646,15 +1672,17 @@ _provision_relay_provision() {
 # Is the relay binary missing or defective? $1 is the venv interpreter. Prints
 # the CLI's answer. Returns 0 when it is, 1 when it is not, 2 when the clone's
 # CLI cannot say (argparse rejects --check on a release before it: the caller then
-# provisions), and 3 when the check itself failed (the output says why).
+# provisions), 3 when the check itself failed (the output says why), and 4 when the
+# binary works but was deployed for another tag (the output says which).
 _provision_relay_needed() {
     local python_cmd="$1" rc=0
     "$python_cmd" -m claude_code_hooks_daemon.install.relay_deploy --check \
-        --daemon-dir "$DAEMON_DIR" --project-root "$PROJECT_PATH" 2>&1 || rc=$?
+        --daemon-dir "$DAEMON_DIR" --project-root "$PROJECT_PATH" --version-tag "$TAG" 2>&1 || rc=$?
     case "$rc" in
         0) return 1 ;;
         "$RELAY_CHECK_MISSING_EXIT_CODE") return 0 ;;
         "$RELAY_CHECK_OLD_CLI_EXIT_CODE") return 2 ;;
+        "$RELAY_CHECK_STALE_EXIT_CODE") return 4 ;;
         *) return 3 ;;
     esac
 }
@@ -1677,10 +1705,13 @@ _provision_relay_ensure() {
             _provision_say "$answer"
             _provision_say "The relay is on, but its binary is not usable, so hooks run on the slower fallback transport. A background run does not build or download it."
             _provision_say "Provision it by running: $DAEMON_DIR/bin/hooks-daemon transport on"
+        elif ((needed == 4)); then
+            _provision_say "$answer"
+            _provision_say "The relay binary in place still works; it was deployed for another version. A background run does not build or download, so a foreground provision updates it: bash .claude/provision.sh"
         fi
         return 0
     fi
-    if ((needed == 0)); then
+    if ((needed == 0 || needed == 4)); then
         _provision_say "$answer"
     fi
     _provision_relay_provision "$python_cmd"
@@ -1710,15 +1741,38 @@ _provision_relay_after_build() {
 # thing read, and what the run did to tracked files, truthfully.
 _provision_closing_notes() {
     if [[ "$_PROVISION_RELAY_FAILED" == true ]]; then
-        _provision_say "WARNING: the relay binary is NOT provisioned (the banner above says why)."
-        _provision_say "Hooks run on the slower bash transport; every rule is still enforced."
-        _provision_say "To fix it, run: $DAEMON_DIR/bin/hooks-daemon transport on"
+        if [[ "$_PROVISION_RELAY_OLD_SERVES" == true ]]; then
+            _provision_say "WARNING: the relay binary step FAILED, so the relay binary was not updated (the output above says why)."
+            _provision_say "The older relay binary already in place still serves hooks; every rule is still enforced. The daemon sync itself is kept."
+            _provision_say "To update it, fix the error above, then run: bash .claude/provision.sh"
+        else
+            _provision_say "WARNING: the relay binary step FAILED, so the relay binary is NOT provisioned (the output above says why)."
+            _provision_say "Hooks run on the slower bash transport; every rule is still enforced. The daemon sync itself is kept."
+            _provision_say "To fix it, run: $DAEMON_DIR/bin/hooks-daemon transport on"
+        fi
+        _provision_say "Running provision again retries the relay step; this run exits $RELAY_STEP_FAILED_EXIT_CODE because of it."
     fi
     if [[ "$_PROVISION_FORWARDERS_CHANGED" == true ]]; then
         _provision_say "Note: the relay step regenerated tracked forwarders under .claude/hooks/ (see git status); commit them."
     elif [[ "${1:-}" == --says-no-tracked-change ]]; then
         _provision_say "No tracked file was changed."
     fi
+}
+
+# The run's exit status: 0, or RELAY_STEP_FAILED_EXIT_CODE when the relay step failed.
+_provision_exit_status() {
+    if [[ "$_PROVISION_RELAY_FAILED" == true ]]; then
+        return "$RELAY_STEP_FAILED_EXIT_CODE"
+    fi
+    return 0
+}
+
+# Ends the run with that status. The script's own last line calls
+# _provision_exit_status and falls off the end instead, so the end of the script
+# stays reachable and the EXIT trap of a background sync is seen to run.
+_provision_finish() {
+    _provision_exit_status || exit "$?"
+    exit 0
 }
 
 # The clone is at the expected version. That says nothing about its venv, which a
@@ -1772,7 +1826,7 @@ if _daemon_clone_present; then
         if [[ "$PRESENT_VERSION" == "$VERSION" ]]; then
             _provision_equal_version "$PYTHON_CMD"
             _provision_closing_notes
-            exit 0
+            _provision_finish
         fi
         if [[ "$BACKGROUND" == true ]]; then
             _provision_background_claim
@@ -1784,7 +1838,7 @@ if _daemon_clone_present; then
             trap '_upgrade_lock_release' EXIT
         fi
         _provision_sync_clone
-        exit 0
+        _provision_finish
     fi
     _provision_fail "a daemon clone is already here, but no venv resolves for this project path." \
         "That is a different repair, and it keeps the clone: run" \
@@ -1910,3 +1964,4 @@ else
     _provision_say "call this daemon yet. That file is tracked and belongs to the project;"
     _provision_say "restore it from git or ask whoever maintains the project."
 fi
+_provision_exit_status
