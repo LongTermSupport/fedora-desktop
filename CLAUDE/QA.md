@@ -3294,7 +3294,9 @@ variables), then those of the repository's files of variables (`vars/`, `group_v
 template of Jinja list literals, joined with `+` or picked by a conditional
 (`"{{ [tc_admin_link, 'units', 'print'] + ([] if x else ['--no-container-start']) }}"`): each
 argv a conditional can pick is judged as a call of its own (`[t, 'status'] if c else [t, 'list']`
-is two calls, `t status` and `t list`), whose first element names the command, each quoted
+is two calls, `t status` and `t list`), whose first element names the command (a
+concatenation with `~` by its last part, a quoted path:
+`'/home/' ~ user_login ~ '/.local/bin/ccy-sessions'` is `ccy-sessions`), each quoted
 string is a word, and any other element is a value. Not reported when the call is checked:
 the command's `--help` is read earlier into a register (naming the command as the call does or
 through one of the file's variables), and `assert` or `fail` tasks that test
@@ -3344,8 +3346,10 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
 
 - An `unarchive` with no `include`: the archive's members are not known.
 
-- An argv the rule cannot read gives no call: a template that is not Jinja list literals
-  (`"{{ cmd_line | split(' ') }}"`), or an unbalanced or unterminated one.
+- An argv template with no static command name gives no call: one that is not Jinja list
+  literals (`"{{ cmd_line | split(' ') }}"`), an unbalanced or unterminated one, or one whose
+  first element is no quoted path, name or `~` concatenation ending in a quoted path. Its
+  argv is made only when the play runs.
 
 A task file imported or included through a variable the rule cannot resolve errs the other
 way: its install is not paired with the import, so a call after it is reported, though the

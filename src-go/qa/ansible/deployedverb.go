@@ -41,8 +41,9 @@ import (
 // after sudo, exec, env, VAR=value or an interpreter) with an argument other than --help, -h
 // or --version. An argv may be a YAML list or a template of Jinja list literals, joined with +
 // or picked by a conditional (jinjaArgvs): each argv a conditional can pick is a call of its
-// own, whose first element names the command, each quoted string is a word, and any other
-// element is a value. It is reported unless the copy it
+// own, whose first element names the command (a concatenation with ~ by its last part, a quoted
+// path: '/home/' ~ user_login ~ '/.local/bin/ccy-sessions'), each quoted string is a word, and
+// any other element is a value. It is reported unless the copy it
 // meets is the one the same run installed (below), or unless the call is checked:
 // the command's --help read earlier into a register (resolved through the file's variables as
 // the call is), then asserts or fails that test that register and name the play to run
@@ -64,8 +65,9 @@ import (
 // --skip-tags skips; a sub-verb (seats list) is a value, so only seats is judged; a loop over a
 // variable none of the file's variables holds (a host_vars list, which the gate does not read)
 // and an unarchive with no include
-// install no command the rule knows; and an argv the rule cannot read (a template that is no
-// list literals) gives no call. A task file imported through a variable the rule cannot
+// install no command the rule knows; and an argv with no static command name (a template that
+// is no list literals, or a first element that is no quoted path, name or concatenation ending
+// in one) gives no call. A task file imported through a variable the rule cannot
 // resolve errs the other way: its install is not paired, so a call after it is reported. The
 // tags an import_playbook or an importer's importer gives are not read either; they reach an
 // install and a call of one file alike, so they cannot split a pair the rule pairs.
@@ -690,14 +692,19 @@ type jinjaElement struct {
 	pos  int
 	word string
 	name bool
+	// path is a concatenation with ~ whose last part is a string literal path (word): it names
+	// that path's command when it is the first element, and is a value anywhere else.
+	path bool
 }
 
-// jinjaChunk is the list element being read: its first token, how many tokens it has, and
-// whether a list literal is inside it (whose own elements are read instead).
+// jinjaChunk is the list element being read: its first and last tokens, how many tokens it
+// has, whether a list literal is inside it (whose own elements are read instead), and whether
+// it is other than a concatenation (string literals and names joined by ~).
 type jinjaChunk struct {
-	first   listToken
-	count   int
-	hasList bool
+	first, last listToken
+	count       int
+	hasList     bool
+	notConcat   bool
 }
 
 // jinjaFrame is one open bracket: a list literal with the element being read, a subscript or
@@ -711,7 +718,8 @@ type jinjaFrame struct {
 // jinjaArgvs is the argvs of an argv written as a template of Jinja list literals, joined with
 // + or picked by a conditional: one argv for each choice its conditionals can make
 // (jinjaAlternatives), each the elements of its list literals in order, the first naming the
-// command (a quoted path, or a variable as {{name}}), each further string literal a word, and
+// command (a quoted path, a variable as {{name}}, or a concatenation with ~ whose last part is
+// a quoted path, as that path), each further string literal a word, and
 // every other element jinjaValue. Nil for anything else or anything it cannot read.
 func jinjaArgvs(s string) [][]string {
 	s = strings.TrimSpace(s)
@@ -734,7 +742,7 @@ func jinjaArgvs(s string) [][]string {
 			switch {
 			case e.name && i == 0:
 				words = append(words, "{{"+e.word+"}}")
-			case e.name:
+			case e.name, e.path && i > 0:
 				words = append(words, jinjaValue)
 			default:
 				words = append(words, e.word)
@@ -883,6 +891,12 @@ func (r *listReader) count(t listToken) {
 		if f.chunk.count == 0 {
 			f.chunk.first = t
 		}
+		operand := t.kind == 's' || t.kind == 'i'
+		if f.chunk.count%2 == 1 {
+			operand = t.kind == 'o' && t.text == "~"
+		}
+		f.chunk.notConcat = f.chunk.notConcat || !operand
+		f.chunk.last = t
 		f.chunk.count++
 	}
 }
@@ -946,7 +960,8 @@ func opensList(prev listToken) bool {
 }
 
 // element is the list element a chunk holds: none when it is empty or holds a list literal, a
-// string literal's text, a name, or jinjaValue for any other expression.
+// string literal's text, a name, a concatenation with ~ ending in a string literal path (that
+// path), or jinjaValue for any other expression.
 func (c jinjaChunk) element() (jinjaElement, bool) {
 	switch {
 	case c.count == 0 || c.hasList:
@@ -955,6 +970,8 @@ func (c jinjaChunk) element() (jinjaElement, bool) {
 		return jinjaElement{pos: c.first.pos, word: c.first.text}, true
 	case c.count == 1 && c.first.kind == 'i':
 		return jinjaElement{pos: c.first.pos, word: c.first.text, name: true}, true
+	case c.count%2 == 1 && !c.notConcat && c.last.kind == 's' && strings.Contains(c.last.text, "/"):
+		return jinjaElement{pos: c.first.pos, word: c.last.text, path: true}, true
 	}
 	return jinjaElement{pos: c.first.pos, word: jinjaValue}, true
 }
