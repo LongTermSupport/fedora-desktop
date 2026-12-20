@@ -120,6 +120,26 @@
     argv: ["{{ fixture_tool_bin }}", --sideways]
   changed_when: false
 
+# What the rule leaves out (CLAUDE/QA.md, "What it leaves out, and why"), kept as a record: a
+# sub-verb is a value to the rule, so only seats is judged, though list may be the newer part.
+- name: Read what the installed user tool accepts
+  ansible.builtin.command:
+    argv: ["/home/{{ user_login }}/.local/bin/user-tool", --help]
+  register: fixture_user_tool_help
+  changed_when: false
+  check_mode: false
+
+- name: Assert the installed user tool has seats
+  ansible.builtin.assert:
+    that: "'seats' in fixture_user_tool_help.stdout"
+    fail_msg: >-
+      The installed user-tool predates seats: run playbooks/play-installs.yml first.
+
+- name: List the seats
+  ansible.builtin.command:  # LEFT-OUT: the sub-verb list is a value, not judged
+    argv: ["/home/{{ user_login }}/.local/bin/user-tool", seats, list]
+  changed_when: false
+
 # Only the command is a literal list element; its arguments are values.
 - name: Run the tool on the arguments given
   ansible.builtin.command:

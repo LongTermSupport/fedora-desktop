@@ -41,11 +41,16 @@ func deployedVerbSources(t *testing.T) []yamlSource {
 func TestDeployedCommandVerbUncheckedProvesItselfAgainstTheFixtureTree(t *testing.T) {
 	sources := deployedVerbSources(t)
 	findings := deployedCommandVerbUnchecked(os.DirFS(deployedVerbFixtureDir), sources)
+	leftOut := 0
 	for _, src := range sources {
 		var want []int
 		for i, line := range strings.Split(string(src.data), "\n") {
 			if strings.Contains(line, "# EXPECT-FINDING") {
 				want = append(want, i+1)
+			}
+			// A record of what the rule leaves out: never a finding (the line is not in want).
+			if strings.Contains(line, "# LEFT-OUT:") {
+				leftOut++
 			}
 		}
 		var mine []string
@@ -60,6 +65,9 @@ func TestDeployedCommandVerbUncheckedProvesItselfAgainstTheFixtureTree(t *testin
 		if got := findingLines(t, src.rel, mine); !slices.Equal(got, want) {
 			t.Errorf("%s: finding lines\n got %v\nwant %v\n%s", src.rel, got, want, strings.Join(mine, "\n"))
 		}
+	}
+	if leftOut < 2 {
+		t.Fatalf("the fixture tree marks only %d records of what the rule leaves out; it lost some", leftOut)
 	}
 }
 

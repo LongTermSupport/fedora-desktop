@@ -253,6 +253,19 @@
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-sibling.yml"
       tags: [alpha]
 
+    - name: Install when-install on the hosts that want it
+      ansible.builtin.copy:
+        src: when-install
+        dest: /usr/local/bin/when-install
+        mode: "0755"
+      when: fixture_wants_when_install
+
+    # What the rule leaves out, kept as a record: an install behind a when: the call does not
+    # share counts as done, though a host the when: skips calls an older copy.
+    - name: Call when-install with no when
+      ansible.builtin.command: /usr/local/bin/when-install --new-verb  # LEFT-OUT: install behind a when
+      changed_when: false
+
     # ok: the import above installs sibling-tool in this run, and runs under the call's tag.
     - name: Call sibling-tool after the import that installs it
       ansible.builtin.command: /usr/local/bin/sibling-tool --new-verb
