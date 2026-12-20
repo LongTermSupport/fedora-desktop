@@ -36,12 +36,13 @@ import (
 // or read is a finding of its own, and one still a template after that is not read), or a
 // member an unarchive into one includes (by its base name). It is known by its file name, so a
 // call through a variable is resolved to it. A file's variables (readVerbFiles) are those it
-// sets (vars, set_fact), then those of the files its plays' vars_files load, then the lists
-// (and, for a directory copy's src, the scalars) the imports of each run that reaches it set
-// for it, through every importer to the play (an import's own vars, or the importing file's;
-// runVariables), then those of the repository's files
-// of variables (vars/, group_vars). A loop over a list only some runs set installs in those runs
-// alone, so it pairs only with a call those same runs reach (install.via, everyRun).
+// sets (vars, set_fact), then those of the files its plays' vars_files load, then the lists and
+// scalars the imports of each run that reaches it set for it, through every importer to the
+// play (an import's own vars, or the importing file's; runVariables), then those of the
+// repository's files of variables (vars/, group_vars); an install's dest and a directory copy's
+// src are read through them. A loop over a list, or a dest, only some runs set
+// installs in those runs alone, so it pairs only with a call those same runs reach (install.via,
+// everyRun).
 //
 // The rule reports a command, shell or raw task that runs such a command (the first word,
 // after sudo, exec, env, VAR=value or an interpreter) with an argument other than --help, -h
@@ -592,10 +593,11 @@ func installsOf(installed map[string][]install, c commandCall) []install {
 // installedNames is the keys of the commands a task of f installs: one command, one per item
 // of a loop its dest names the item in, every file of a repository directory it copies into a
 // directory of commands, or each member an unarchive into one includes; scope is the variables
-// the run reaching f sets (runVariables): the lists a loop may name, and the scalars a directory
-// copy's src may. The error is a directory that could not be read.
+// the run reaching f sets (runVariables): the lists a loop may name, and the scalars its dest, a
+// directory copy's src and an import's command_dest may. The error is a
+// directory that could not be read.
 func installedNames(fsys fs.FS, t uxTask, f verbFile, importers []string, scope runScope) ([]string, error) {
-	vars := f.vars
+	vars := scope.vars
 	switch t.module {
 	case modImportTasks, modIncludeTasks:
 		return commandDestKeys(t, vars), nil

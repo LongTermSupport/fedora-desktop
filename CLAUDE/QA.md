@@ -3295,12 +3295,13 @@ call and skips the install. The `never` selection is judged, but none of the fix
 led to in the tree was made for it: the nine calls the `untagged` selection added were all
 untagged calls. The command is matched by file name, after `sudo`, `exec`, `env`, `VAR=value` or an
 interpreter, and through a variable. A file's variables are those it sets (`vars`,
-`set_fact`), then those of the files its plays' `vars_files` load, then the lists (and, for a
-directory copy's src, the scalars) the files that import or include it set for it, through every importer up to the play (in the import's
+`set_fact`), then those of the files its plays' `vars_files` load, then the lists and scalars
+the files that import or include it set for it, through every importer up to the play (in the import's
 own `vars`, or the importing file's variables), then those of the repository's files of
-variables (`vars/`, `group_vars`). Each run that reaches a file has its own lists: a loop over
-a list only some importers set installs in their runs alone, so it covers a call only where
-every run that reaches the call makes it. An `argv` may be a YAML list or a
+variables (`vars/`, `group_vars`). An install's `dest` and a directory copy's `src` are read
+through them. Each run that reaches a file has its own variables: a loop
+over a list, or a `dest`, only some importers set installs in their runs alone, so it covers a
+call only where every run that reaches the call makes it. An `argv` may be a YAML list or a
 template of Jinja list literals, joined with `+` or picked by a conditional
 (`"{{ [tc_admin_link, 'units', 'print'] + ([] if x else ['--no-container-start']) }}"`): each
 argv a conditional can pick is judged as a call of its own (`[t, 'status'] if c else [t, 'list']`
