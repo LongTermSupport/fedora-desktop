@@ -103,9 +103,18 @@ installs); `0c2205e7e` red and `69d798aa4` green (the two false reports: a `--he
 the command through a variable, issue #714, and an install in a task file imported earlier, each
 a fixture the rule wrongly reported); `57c8c2411` red and `c7f4ed3a0` green (`unarchive`,
 `with_list`, list-variable loops, relative directory copies); `b720f8742` (an unreadable copied
-directory is a finding). `a04f8a92a` and `7cb328987` add the left-out records (Scope decision).
-The conformance reviewer reproduced every red and green run up to `78fe1b851` (its reviews,
-below).
+directory is a finding; it has no red commit of its own: `c7f4ed3a0` failed the project's Go rule
+`project_stat_error_dropped`, and `b720f8742` is the fix, with a unit test over a file system that
+refuses every open). Rounds after the third review (Scope decision, "Rounds 5 and 6"):
+`c163acfed` red and `407288e9b` green (an assert reading its own task vars, a false report);
+`07fbe6a0a` red and `78176f5ad` green (lists in `vars_files` and `vars/`); `da1a929ba` red and
+`2ae214be5` green (importer directories searched, an unplaced directory a finding); `f43e2b57a`
+red and `f9961d6e3` green (the unreadable-argv record); `40e2abc0d` red and `73e01e9c5` green
+(`--tags never`); `3ba919d36` red and `11c18d93b` green (each conditional argv its own call);
+`6342cd35a` red and `25b4b6d77` green (finding order, copied symlinks); `5656dedfa` red and
+`914af1246` green (`--tags untagged`); `4ec9c0391` red and `8e67a6bf8` green (lists an importer
+sets). `a04f8a92a` and `7cb328987` add the left-out records (Scope decision). The conformance
+reviewer reproduced every red and green run up to `2190e3a2b` (its reviews, below).
 
 ## Independent search
 
@@ -160,15 +169,15 @@ class) to any verb or flag; the parts below are judged against the redrawn class
 
 Its parts:
 
-| Part                                                            | Detected? | How shown                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| --------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| an Ansible task that runs a command (`command`, `shell`, `raw`) | yes       | fixture `flagged.yml` lines 18, 24, 28 (argv, free form, shell); an argv written as Jinja list literals, plain and `+`-joined: `tasks/flagged.yml` 137, 142, 153 (`58701545c`)                                                                                                                                                                                                                                                                                                                       |
-| this repository deploys (Go binaries, scripts, `bin`/`libexec`) | partly    | `play-installs.yml`: a `build-go-command` import, a `ccy-release-command` import, a `copy` of a script; `flagged.yml` 34 (on PATH), 43 (via a variable), 48 (via an interpreter), 52; loops over literal items or a same-file list variable (`loop`, `with_items`, `with_list`), directory copies, `unarchive` members by `include` (`62126e755`/`d6c7c5caf`, `57c8c2411`/`c7f4ed3a0`); a loop over a variable no scanned file sets and an `unarchive` with no `include` are toolchain gaps (miss 7) |
-| with a verb or flag                                             | yes       | first argument and every later flag: `flagged.yml` 115; a later non-flag word is a value: `clean.yml` (`--limit 5`)                                                                                                                                                                                                                                                                                                                                                                                  |
-| any verb (redrawn; was "a verb a later commit added")           | yes       | every verb is judged whatever its age; the review's 5 old-verb calls are among the 12 matches                                                                                                                                                                                                                                                                                                                                                                                                        |
-| nothing before the call checks the installed copy has it        | yes       | help read but verb unasserted (69), asserted without a play (80), tolerated without a play (86), asserted outside the help register (104), a longer flag asserted (126)                                                                                                                                                                                                                                                                                                                              |
-| installed by another run (the copy can be older)                | partly    | an earlier install clears the call only when it runs under every tag selection the call runs under (own, block-inherited and import tags; `never`; `always`): fixture cases in `cbe657b1b`, green `ba0f9dadc`; an install behind a `when:` still counts as done (miss 5 below)                                                                                                                                                                                                                       |
-| fails with the usage error instead of a message naming the play | yes       | a check counts only when its message names a `play-<name>.yml`                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Part                                                            | Detected? | How shown                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| an Ansible task that runs a command (`command`, `shell`, `raw`) | yes       | fixture `flagged.yml` lines 18, 24, 28 (argv, free form, shell); an argv written as Jinja list literals, plain and `+`-joined: `tasks/flagged.yml` 137, 142, 153 (`58701545c`)                                                                                                                                                                                                                                                                                                          |
+| this repository deploys (Go binaries, scripts, `bin`/`libexec`) | partly    | `play-installs.yml`: a `build-go-command` import, a `ccy-release-command` import, a `copy` of a script; `flagged.yml` 34 (on PATH), 43 (via a variable), 48 (via an interpreter), 52; loops over literal items or a same-file list variable (`loop`, `with_items`, `with_list`), directory copies, `unarchive` members by `include` (`62126e755`/`d6c7c5caf`, `57c8c2411`/`c7f4ed3a0`); a loop over a `host_vars` list and an `unarchive` with no `include` are toolchain gaps (miss 7) |
+| with a verb or flag                                             | yes       | first argument and every later flag: `flagged.yml` 115; a later non-flag word is a value: `clean.yml` (`--limit 5`)                                                                                                                                                                                                                                                                                                                                                                     |
+| any verb (redrawn; was "a verb a later commit added")           | yes       | every verb is judged whatever its age; the review's 5 old-verb calls are among the 12 matches                                                                                                                                                                                                                                                                                                                                                                                           |
+| nothing before the call checks the installed copy has it        | yes       | help read but verb unasserted (69), asserted without a play (80), tolerated without a play (86), asserted outside the help register (104), a longer flag asserted (126)                                                                                                                                                                                                                                                                                                                 |
+| installed by another run (the copy can be older)                | partly    | an earlier install clears the call only when it runs under every tag selection the call runs under (own, block-inherited and import tags; `never`; `always`): fixture cases in `cbe657b1b`, green `ba0f9dadc`; an install behind a `when:` still counts as done (miss 5 below)                                                                                                                                                                                                          |
+| fails with the usage error instead of a message naming the play | yes       | a check counts only when its message names a `play-<name>.yml`                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 Search findings:
 
@@ -248,8 +257,9 @@ In-class misses (parts the rule does not check), each with its route:
    same file sets, and a directory copy with a relative `src`. All four widened: `57c8c2411` red,
    `c7f4ed3a0` green (an `unarchive` installs the members its `include` names). `b720f8742`
    makes a copied directory the rule cannot read a finding rather than an install of nothing.
-   Still not read, as toolchain gaps under clause 3.2, not as narrowings: a loop over a variable
-   no scanned file sets (`play-rclone.yml`'s `<name>-push` helpers, whose names exist only in
+   Still not read, as toolchain gaps under clause 3.2, not as narrowings: a loop over a list none
+   of the installing file's variables holds, since rounds 5 and 6 only a `host_vars` list
+   (`play-rclone.yml`'s `<name>-push` helpers, whose names exist only in
    each install's own `host_vars`, outside this public repository), and an `unarchive` with no
    `include` (its members are known only by opening an archive downloaded at run time). A
    detector reads code, not a host's private variables or a release archive, so no bespoke
@@ -261,11 +271,39 @@ In-class misses (parts the rule does not check), each with its route:
 
 Two records are kept as fixtures the rule must not report, each marked `# LEFT-OUT:` with its
 reason (`a04f8a92a`): the sub-verb (miss 4) and the `when:` install (miss 5). `7cb328987` adds
-four more: a loop over a variable no scanned file sets, an `unarchive` with no `include`, an
+four more: a loop over a `host_vars` list, an `unarchive` with no `include`, an
 install `--skip-tags` would skip, and tags an `import_playbook` gives; the harness fails if fewer
 than 6 remain. `CLAUDE/QA.md#deployed-command-verb-unchecked` has a "What it leaves out, and why"
 part listing each form, with the same-run sentence and "anything the rule cannot read gives no
 call" (`78fe1b851`, `7cb328987`).
+
+**Rounds 5 and 6** (the third review's N5 to N7, and the standing reviewer's notes on the
+branch): every gap they named was widened, none recorded as a narrowing:
+
+- Lists set in a play's `vars_files` and in scanned `vars/` files, and lists an importer sets for
+  the task file it imports, are read for loops (`07fbe6a0a`/`78176f5ad`,
+  `4ec9c0391`/`8e67a6bf8`). What stays unread is a list none of the installing file's variables
+  holds (a `host_vars` list): the clause 3.2 gap of miss 7, now worded so in `CLAUDE/QA.md`.
+- A relative directory `src` is searched in each importer's directory and its `files/`, as
+  Ansible searches, and one the rule still cannot place is a finding, as an unreadable one is
+  (`da1a929ba`/`2ae214be5`).
+- `--tags never` and `--tags untagged` are judged (`40e2abc0d`/`73e01e9c5`,
+  `5656dedfa`/`914af1246`): an untagged call is covered only by an install that is untagged too or
+  `always`. This found **9 further instances** (Sweep and count), all fixed.
+- Each list literal of a conditional argv is its own call (`3ba919d36`/`11c18d93b`); copied
+  symlinks count as installs and findings come in task order (`6342cd35a`/`25b4b6d77`).
+- An assert whose `that` reads a list its own task's `vars` build from the register is a check:
+  the rule wrongly reported the copy-look asserts once their list moved into task vars
+  (`0eb9f3622`), a false report fixed in `c163acfed`/`407288e9b`.
+- An argv the rule cannot read (a template that is not Jinja list literals) gives no call, a
+  clause 3.2 gap like miss 7 (its value exists only when the play runs), now with a `# LEFT-OUT:`
+  record (`f43e2b57a`/`f9961d6e3`). `CLAUDE/QA.md` no longer says a task file imported through a
+  variable gives no call: that call is reported.
+
+Seven `# LEFT-OUT:` records remain, one per form in `CLAUDE/QA.md`'s list, and the harness
+requires all seven: the `when:` install and `--skip-tags` (miss 5), `import_playbook` tags
+(outside the class), the sub-verb (miss 4), a `host_vars` loop and an `unarchive` with no
+`include` (miss 7), and an unreadable argv.
 
 The two false reports the review named (finding 5), a `--help` check whose task names the
 command through a variable (issue #714) and an install in a task file the same play imports
@@ -288,8 +326,12 @@ same tree: **10 instances** (the 6, and teamchat-admin `units print --no-contain
 found by the rule, all in the redrawn class: 7 in the class as first drawn (exactly the
 independent search's 7) and 5 with a verb as old as the command. Run at `58701545c` and again at
 `78fe1b851` (loop and directory installs read) and `c7f4ed3a0` (the four further install forms
-read) over the fixed tree: none. No narrowing was applied
-to reduce the count.
+read) over the fixed tree: none. The `--tags untagged` widening (`914af1246`) reports **9 more
+instances** over the tree before their fix: `ccy-sessions failover enable|disable` and
+`boot-units enable|disable` and `ccy-teams seats units list|print` in `play-claude-yolo.yml`,
+`container-images old-range` in `tasks/podman-store-old-range.yml`. So **21 instances** in all,
+every one fixed; at `8e67a6bf8` over the fixed tree: none. No narrowing was applied to reduce the
+count.
 
 ## Fixes
 
@@ -337,7 +379,22 @@ The 10, all fixed in `3e68c1747`, examined in two groups:
   a copy predating `copy-look`, and the play to run first. (The teamchat-element call has a verb
   as old as the command, inside the redrawn class.)
 
-qa-ansible: no finding at `58701545c`, `78fe1b851` or `c7f4ed3a0` ("no violation of the 38 checks").
+The 9 `--tags untagged` calls, fixed in `914af1246` with the rule commit that found them (the
+fixture red `5656dedfa` came first), examined in three groups, one per command: before the first
+call in each file, a `--help` read (`changed_when: false`, `check_mode: false`) and an assert
+that each verb and flag the calls use is in it, failing with the play to run first and that
+nothing was written, as in `tasks/nvidia-boot-image.yml`. Retagging the calls was rejected: they
+need untagged setup tasks before them. Each command's `--help` prints its usage with exit 0 on
+every version that can be installed (the pinned ccy release's `ccy-sessions` and `ccy-teams`, and
+every `container-images` since `old-range`), so an older copy reaches the assert.
+
+The standing reviewer's note on the copy-look asserts: with `failed_when: false`, a result with no
+rc (an unreachable host, a module error) passed them. Both now count every call not skipped that
+did not exit 0 (`0eb9f3622`), with `tests/helpers/agent_bus/test_play_lightning_look_assert.py`
+templating each assert through the real ansible: red on the earlier assert, green now.
+
+qa-ansible: no finding at `58701545c`, `78fe1b851`, `c7f4ed3a0` or `8e67a6bf8` ("no violation of
+the 38 checks").
 
 ## Decisions referred to the owner
 
@@ -358,8 +415,8 @@ qa-ansible: no finding at `58701545c`, `78fe1b851` or `c7f4ed3a0` ("no violation
    should be, where the reason is that the wider check is harder to build without
    [False positives] rather than that the [Hazard] is absent from what it would add." Fixed 0,
    remaining 0 known. What to try: for 4, a sub-verb list per command read from its own `--help`;
-   for 5, a finding only where the install's `when:` is not one the call also carries; for 7,
-   reading the loop's variable from the example host vars the repository ships.
+   for 5, a finding only where the install's `when:` is not one the call also carries, and
+   reading `--skip-tags` selections as `--tags` ones are read.
 
 The rule will merge at the width above with no known instance of its class unfixed.
 
@@ -367,7 +424,8 @@ The rule will merge at the width above with no known instance of its class unfix
 
 `deployed-command-verb-unchecked` is one of the 38 checks of `scripts/qa-ansible.bash` (in its
 catalogue and pass line), which fails on a finding. Green through that entry point at
-`0786add5d` and again at `58701545c` ("no violation of the 38 checks", the rule named among them). CI runs it: the
+`0786add5d`, at `58701545c` and at the final work commit `8e67a6bf8` ("no violation of the 38
+checks", the rule named among them). CI runs it: the
 `qa-ansible` gate of `scripts/qa-gates.tsv`, run by `qa-changed.bash` on a change under its
 scope and by `qa-all.bash`; this remediation did not change CI.
 
@@ -379,13 +437,14 @@ scope and by `qa-all.bash`; this remediation did not change CI.
   window reset (search-2, above).
 - The rule did not recognise a `--help` check whose task names the command through a variable
   (issue #714); fixed in `69d798aa4`.
-- Clause 3.2 toolchain gaps (miss 7): a command installed by a loop over a variable no scanned
-  file sets (an install's own `host_vars`, outside this repository) or by an `unarchive` with no
-  `include` (members known only from the downloaded archive) has no name a detector reading this
-  repository can see. Recorded in `CLAUDE/QA.md`'s left-out part, each with a `# LEFT-OUT:`
-  fixture.
-- `qa-ansible-syntax` cannot run in this container (no `ansible-playbook`, no vault password
-  file); CI's run on the merge covers the changed plays.
+- Clause 3.2 toolchain gaps (miss 7, and the unreadable argv): a command installed by a loop over
+  a list none of the installing file's variables holds (an install's own `host_vars`, outside
+  this repository) or by an `unarchive` with no `include` (members known only from the downloaded
+  archive) has no name a detector reading this repository can see, and an argv built by an
+  arbitrary template has a value only when the play runs. Recorded in `CLAUDE/QA.md`'s left-out
+  part, each with a `# LEFT-OUT:` fixture.
+- `qa-ansible-syntax` cannot run in this container (no vault password file for the checkout's
+  `ansible.cfg`); CI's run on the merge covers the changed plays.
 
 ## The original defect
 
@@ -437,5 +496,19 @@ reproduced. Its findings and their resolution:
   3.2; the `import_playbook` tags stated as outside the class, with the reason (miss 5).
 - N4, wording: the records counted as two plus four; the table row names every unread form.
 
-**Third review**: pending, on the new final work commit (this revision's, which also moves the
-`# LEFT-OUT:` sentence in `CLAUDE/QA.md` out of the `--help` bullet).
+**Third review**, on the work to `2190e3a2b`:
+`CLAUDE/DBF/2026-12-19-deployed-command-verb-unchecked-review-3.md`. Verdict: conforms, with the
+departures recorded, once its findings are closed; N1 to N4 resolved; the red at `57c8c2411` and
+the green reproduced. Its findings and their resolution:
+
+- N5, lists in other scanned files unread and misfiled as a clause 3.2 gap: widened
+  (`07fbe6a0a`/`78176f5ad`, and importer lists `4ec9c0391`/`8e67a6bf8`); only `host_vars` lists
+  stay a clause 3.2 gap, worded so.
+- N6, an unplaced relative directory installs nothing in silence: importers searched, and an
+  unplaced one is a finding (`da1a929ba`/`2ae214be5`).
+- N7, the unreadable argv had no record and a wrong clause: record added (`f43e2b57a`/`f9961d6e3`),
+  routed as a clause 3.2 gap, the imported-through-a-variable clause corrected.
+- N8, record errors: referral 2 no longer mentions miss 7; `b720f8742`'s missing red is stated
+  (Proof); Permanence names the final work commit.
+
+**Fourth review**: pending, on the final work commit `8e67a6bf8`.
