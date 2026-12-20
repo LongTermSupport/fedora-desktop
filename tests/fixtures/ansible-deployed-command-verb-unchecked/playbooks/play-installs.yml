@@ -327,8 +327,9 @@
       ansible.builtin.command: /usr/local/bin/when-install --new-verb  # LEFT-OUT: install behind a when
       changed_when: false
 
-    # A loop over a variable no scanned file sets (it stands for host_vars, which the gate does
-    # not read): the commands it installs are not known.
+    # A loop over a variable that neither this file, the vars files its play loads nor the
+    # repository's vars files set (it stands for host_vars, which the gate does not read): the
+    # commands it installs are not known.
     - name: Install the tools the host lists
       ansible.builtin.copy:
         src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
@@ -338,6 +339,18 @@
 
     - name: Call a tool the host lists
       ansible.builtin.command: /usr/local/bin/host-tool --new-verb  # LEFT-OUT: installed by a loop over an unread variable
+      changed_when: false
+
+    # A loop in an imported task file over a list the import's vars set: the task file's own
+    # variables are read, not its importer's, so the commands it installs are not known.
+    - name: Install the tools the importer lists
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-importer-listed.yml"
+      vars:
+        fixture_importer_tools:
+          - importer-tool
+
+    - name: Call a tool the importer lists
+      ansible.builtin.command: /usr/local/bin/importer-tool --new-verb  # LEFT-OUT: a loop over its importer's list
       changed_when: false
 
     # An unarchive with no include: its members are not known.

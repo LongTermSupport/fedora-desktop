@@ -26,12 +26,13 @@ import (
 // A command is one some task of the scanned files installs: a build-go-command.yml or
 // ccy-release-command.yml import (a vars key ending in command_dest), a copy, template,
 // get_url or file link whose dest is under a bin or libexec directory (one per item of its
-// loop, with_items or with_list, a literal list or a list variable the same file sets, when the
-// dest names {{ item }} or {{ item.key }}), a file of a repository directory a copy or
-// synchronize puts into one (src {{ root_dir }}/<dir>/, or a relative src found as Ansible
-// finds it), or a member an unarchive into one includes (by its base name). It is known
-// by its file name, so a call through a variable the same file sets (vars, set_fact) is
-// resolved to it.
+// loop, with_items or with_list, a literal list or a list variable, when the dest names
+// {{ item }} or {{ item.key }}), a file of a repository directory a copy or synchronize puts
+// into one (src {{ root_dir }}/<dir>/, or a relative src found as Ansible finds it), or a
+// member an unarchive into one includes (by its base name). It is known by its file name, so a
+// call through a variable is resolved to it. A file's variables (readVerbFiles) are those it
+// sets (vars, set_fact), then those of the files its plays' vars_files load, then those of the
+// repository's files of variables (vars/, group_vars).
 //
 // The rule reports a command, shell or raw task that runs such a command (the first word,
 // after sudo, exec, env, VAR=value or an interpreter) with an argument other than --help, -h
@@ -57,8 +58,9 @@ import (
 // the one the same run installed from the same commit, so it cannot predate the verb. The
 // misses, where the hazard can arise: an install behind a when: counts as done, and so does one
 // --skip-tags skips; a sub-verb (seats list) is a value, so only seats is judged; a loop over a
-// variable no scanned file sets (host_vars) and an unarchive with no include install no command
-// the rule knows; and an argv or import target the rule cannot read (a template that is no list
+// variable none of the file's variables holds (a host_vars list, which the gate does not read,
+// or a list an importer sets for a task file it imports) and an unarchive with no include
+// install no command the rule knows; and an argv or import target the rule cannot read (a template that is no list
 // literals, a task file imported through a variable) gives no call. The tags an import_playbook
 // or an importer's importer gives are not read either; they reach an install and a call of one
 // file alike, so they cannot split a pair the rule pairs.
@@ -88,6 +90,8 @@ type verbFile struct {
 	vars  map[string]string
 	// lists are the list variables it sets, which a loop may name.
 	lists map[string]*yaml.Node
+	// varsFiles are the entries of its plays' vars_files, as written.
+	varsFiles []string
 }
 
 // install is one task that installs a command: its file, its place in that file's tasks, and
@@ -112,12 +116,7 @@ type commandCall struct {
 // is left out: the per-file rules report it. fsys is the repository, whose directories a
 // directory copy installs.
 func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
-	files := make([]verbFile, 0, len(sources))
-	for _, src := range sources {
-		if f, ok := readVerbFile(src); ok {
-			files = append(files, f)
-		}
-	}
+	files := readVerbFiles(sources)
 	installed := map[string][]install{}
 	var findings []string
 	for _, f := range files {
@@ -144,6 +143,35 @@ func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 		}
 	}
 	return findings
+}
+
+// readVerbFiles is each YAML file's tasks and variables: its own, then those of the files its
+// plays' vars_files load, then those of the repository's files of variables (vars/,
+// group_vars), each where no earlier source sets the name.
+func readVerbFiles(sources []yamlSource) []verbFile {
+	files := make([]verbFile, 0, len(sources))
+	varFiles := map[string]verbFile{}
+	repository := verbFile{vars: map[string]string{}, lists: map[string]*yaml.Node{}}
+	for _, src := range sources {
+		if f, ok := readVerbFile(src); ok {
+			files = append(files, f)
+		}
+		if v, ok := readVarsFile(src); ok {
+			varFiles[src.rel] = v
+			if isRepositoryVarsFile(src.rel) {
+				inherit(repository, v)
+			}
+		}
+	}
+	for _, f := range files {
+		for _, entry := range f.varsFiles {
+			if v, ok := varFiles[varsFileRel(f.rel, entry)]; ok {
+				inherit(f, v)
+			}
+		}
+		inherit(f, repository)
+	}
+	return files
 }
 
 // uncheckedCall is the first call of task i of f that runs an installed command with a verb,
@@ -179,26 +207,95 @@ func readVerbFile(src yamlSource) (verbFile, bool) {
 		}
 		for _, top := range doc.Content {
 			f.tasks = append(f.tasks, runTasks(top)...)
-			collectVars(top, f)
+			collectVars(top, &f)
 		}
 	}
 }
 
-// collectVars adds every scalar and list a vars mapping or a set_fact sets, anywhere under n.
-func collectVars(n *yaml.Node, f verbFile) {
+// readVarsFile is the variables a file of variables sets (one document, a mapping at its top),
+// or false for any other file.
+func readVarsFile(src yamlSource) (verbFile, bool) {
+	var doc yaml.Node
+	if yaml.Unmarshal(src.data, &doc) != nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+		return verbFile{}, false
+	}
+	f := verbFile{rel: src.rel, vars: map[string]string{}, lists: map[string]*yaml.Node{}}
+	setVars(doc.Content[0], &f)
+	return f, true
+}
+
+// isRepositoryVarsFile is whether a file is one of the repository's files of variables: under
+// vars/, or a group_vars file.
+func isRepositoryVarsFile(rel string) bool {
+	return strings.HasPrefix(rel, keyVars+"/") || strings.Contains(rel, "/group_vars/")
+}
+
+// varsFileRel is the scanned path a vars_files entry of the file rel names: under
+// {{ root_dir }} (or the config file's directory it stands for), or relative to the playbook;
+// "" for any other.
+func varsFileRel(rel, entry string) string {
+	e := squeezeTemplates(entry)
+	if i := strings.Index(e, "}}/"); i >= 0 && strings.HasPrefix(e, "{{") {
+		if head := e[:i+2]; head == "{{root_dir}}" || strings.Contains(head, "CONFIG_FILE") {
+			return e[i+3:]
+		}
+		return ""
+	}
+	if strings.HasPrefix(e, "/") || strings.Contains(e, "{{") {
+		return ""
+	}
+	return path.Join(path.Dir(rel), e)
+}
+
+// inherit gives f each variable from that f does not set itself.
+func inherit(f, from verbFile) {
+	for name, value := range from.vars {
+		if _, ok := f.vars[name]; !ok {
+			f.vars[name] = value
+		}
+	}
+	for name, list := range from.lists {
+		if _, ok := f.lists[name]; !ok {
+			f.lists[name] = list
+		}
+	}
+}
+
+// scalarItems is the text of each scalar item of a list, or of a lone scalar.
+func scalarItems(n *yaml.Node) []string {
+	var out []string
+	for _, item := range itemsOf(n) {
+		if item.Kind == yaml.ScalarNode {
+			out = append(out, item.Value)
+		}
+	}
+	return out
+}
+
+// setVars adds each scalar and list a mapping of variables sets.
+func setVars(m *yaml.Node, f *verbFile) {
+	for j := 0; j+1 < len(m.Content); j += 2 {
+		switch v := m.Content[j+1]; v.Kind {
+		case yaml.ScalarNode:
+			f.vars[m.Content[j].Value] = squeezeTemplates(v.Value)
+		case yaml.SequenceNode:
+			f.lists[m.Content[j].Value] = v
+		case yaml.DocumentNode, yaml.MappingNode, yaml.AliasNode:
+		}
+	}
+}
+
+// collectVars adds every scalar and list a vars mapping or a set_fact sets, and every
+// vars_files entry, anywhere under n.
+func collectVars(n *yaml.Node, f *verbFile) {
 	if n.Kind == yaml.MappingNode {
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			key, value := n.Content[i].Value, n.Content[i+1]
 			if (key == keyVars || shortName(key) == modSetFact) && value.Kind == yaml.MappingNode {
-				for j := 0; j+1 < len(value.Content); j += 2 {
-					switch v := value.Content[j+1]; v.Kind {
-					case yaml.ScalarNode:
-						f.vars[value.Content[j].Value] = squeezeTemplates(v.Value)
-					case yaml.SequenceNode:
-						f.lists[value.Content[j].Value] = v
-					case yaml.DocumentNode, yaml.MappingNode, yaml.AliasNode:
-					}
-				}
+				setVars(value, f)
+			}
+			if key == "vars_files" {
+				f.varsFiles = append(f.varsFiles, scalarItems(value)...)
 			}
 		}
 	}
@@ -214,7 +311,7 @@ func squeezeTemplates(s string) string {
 	})
 }
 
-// resolve replaces each {{name}} the file sets with its value, a few levels deep.
+// resolve replaces each {{name}} of the file's variables with its value, a few levels deep.
 func resolve(word string, vars map[string]string) string {
 	for range 4 {
 		next := plainVar.ReplaceAllStringFunc(word, func(m string) string {
@@ -333,7 +430,8 @@ func unarchivedNames(t uxTask, dest string) []string {
 var listLoopKeys = []string{"loop", "with_items", "with_list"}
 
 // loopList is the list a task loops over: a literal list under loop, with_items or with_list,
-// or a list variable the file sets, named by the loop's template; nil for any other.
+// or a list variable of the file's (readVerbFiles), named by the loop's template; nil for any
+// other.
 func loopList(t uxTask, lists map[string]*yaml.Node) *yaml.Node {
 	for _, key := range listLoopKeys {
 		items := mappingValue(t.node, key)

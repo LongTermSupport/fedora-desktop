@@ -3268,7 +3268,7 @@ installed copy has it. A `command`, `shell` or `raw` task that runs a command so
 scanned files installs (a `build-go-command.yml` or `ccy-release-command.yml` import, by its
 `*command_dest` variable, a `copy`, `template`, `get_url` or `file` link into a `bin` or
 `libexec` directory, one per item of its `loop`, `with_items` or `with_list` (a literal list
-or a list variable the same file sets) when the dest names `{{ item }}` or
+or a list variable) when the dest names `{{ item }}` or
 `{{ item.<key> }}`, each file of a repository directory that a `copy` or `synchronize` puts
 into one (src `{{ root_dir }}/<dir>/`, or a relative src found as Ansible finds it: beside the
 file or its parent, directly or under `files/`), or each member an `unarchive` into one
@@ -3283,13 +3283,15 @@ carries (an untagged call too). A task an `import_tasks` brings in carries the i
 `include_tasks` is a gate of its own, and its tasks carry only the tags of its `apply`. So a
 call tagged `[never, T]` after an install tagged only `X` is reported: `--tags T` runs the
 call and skips the install. The command is matched by file name, after `sudo`, `exec`, `env`, `VAR=value` or an
-interpreter, and through a variable the same file sets. An `argv` may be a YAML list or a
+interpreter, and through a variable. A file's variables are those it sets (`vars`,
+`set_fact`), then those of the files its plays' `vars_files` load, then those of the
+repository's files of variables (`vars/`, `group_vars`). An `argv` may be a YAML list or a
 template of Jinja list literals, joined with `+` or picked by a conditional
 (`"{{ [tc_admin_link, 'units', 'print'] + ([] if x else ['--no-container-start']) }}"`): the
 first element names the command, each quoted string in any of the lists is a word, and any
 other element is a value. Not reported when the call is checked:
 the command's `--help` is read earlier into a register (naming the command as the call does or
-through a variable the file sets), and `assert` or `fail` tasks that test
+through one of the file's variables), and `assert` or `fail` tasks that test
 that register and name a `play-<name>.yml` cover the call's first argument and every later flag
 (a word that is no flag, after the first, is a value and is not judged), or the call tolerates its own failure (`failed_when`) and a later `assert` or
 `fail` tests its register and names the play. An `assert` or `fail` tests a register when its
@@ -3330,8 +3332,10 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
 - A sub-verb (`seats list`): a word after the first that is no flag is a value, so only `seats`
   is judged, though `list` may be the newer part.
 
-- A loop over a variable no scanned file sets (a `host_vars` list, which the gate does not
-  read: `play-rclone.yml`'s per-mount helpers): the commands it installs are not known.
+- A loop over a variable none of the installing file's variables holds: a `host_vars` list,
+  which the gate does not read (`play-rclone.yml`'s per-mount helpers), or a list an importer
+  sets (in the import's `vars` or its own) for a task file it imports. The commands it installs
+  are not known.
 
 - An `unarchive` with no `include`: the archive's members are not known.
 
