@@ -1169,7 +1169,7 @@ class TestRealPlayInputs(unittest.TestCase):
                 package_state=lambda path: state, login=lambda: LOGIN,
             )
 
-        self.assertEqual(judged(changed_plays.PACKAGE_PRISTINE).never, (ftp,))
+        self.assertEqual(judged(changed_plays.PACKAGE_PRISTINE).unseen, (ftp,))
         self.assertEqual(judged(changed_plays.PACKAGE_MODIFIED).deployed, {ftp: [conf]})
 
     def test_the_group_vars_file_is_an_input_of_no_play(self) -> None:
