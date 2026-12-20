@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -43,7 +44,9 @@ import (
 // (play-<name>.yml), together covering the call's first argument and every later flag (a word
 // after them that is no flag is a value, and is not judged); or the call's own failure
 // tolerated (failed_when) and a later assert or fail that tests its register and names the
-// play, as play-nvidia's --boot-floor call does.
+// play, as play-nvidia's --boot-floor call does. An assert or fail tests a register through a
+// variable its own vars, its blocks' or play's, or the file's define from it
+// (checkTextResolved).
 //
 // What it leaves out, and why (CLAUDE/QA.md; the fixture tree keeps each miss as a record
 // marked LEFT-OUT). A call after an install of the same command earlier in the same run: in the
@@ -870,10 +873,10 @@ func verbChecked(tasks []uxTask, vars map[string]string, index int, c commandCal
 			helpRegister = argRegister(t)
 			continue
 		}
-		if helpRegister == "" || !testsRegister(t, helpRegister) {
+		if helpRegister == "" || !testsRegister(t, vars, helpRegister) {
 			continue
 		}
-		unchecked = slices.DeleteFunc(unchecked, func(v string) bool { return namesThePlay(t, v) })
+		unchecked = slices.DeleteFunc(unchecked, func(v string) bool { return namesThePlay(t, vars, v) })
 		if len(unchecked) == 0 {
 			return true
 		}
@@ -882,15 +885,49 @@ func verbChecked(tasks []uxTask, vars map[string]string, index int, c commandCal
 	if register == "" || mappingValue(tasks[index].node, "failed_when") == nil {
 		return false
 	}
-	return slices.ContainsFunc(tasks[index+1:], func(t uxTask) bool { return namesThePlay(t, register) })
+	return slices.ContainsFunc(tasks[index+1:], func(t uxTask) bool { return namesThePlay(t, vars, register) })
 }
 
 // namesThePlay is whether a task is an assert or fail that tests what and names a play.
-func namesThePlay(t uxTask, what string) bool {
+func namesThePlay(t uxTask, vars map[string]string, what string) bool {
 	if t.module != modAssert && t.module != modFail {
 		return false
 	}
-	return containsWord(t.checkText(), what) && namesPlay.MatchString(t.message())
+	return containsWord(checkTextResolved(t, vars), what) && namesPlay.MatchString(t.message())
+}
+
+// checkTextResolved is an assert's or fail's test with the definition of each variable it
+// reads appended, a few levels deep: the task's own vars, then its blocks' and play's, then
+// the file's (vars, set_fact). A test of a variable its vars define from a register tests
+// that register.
+func checkTextResolved(t uxTask, fileVars map[string]string) string {
+	scope := maps.Clone(fileVars)
+	for _, n := range append(slices.Clone(t.enclosing), t.node) {
+		v := mappingValue(n, keyVars)
+		if v == nil || v.Kind != yaml.MappingNode {
+			continue
+		}
+		for i := 0; i+1 < len(v.Content); i += 2 {
+			scope[v.Content[i].Value] = nodeText(v.Content[i+1])
+		}
+	}
+	names := slices.Sorted(maps.Keys(scope))
+	text := t.checkText()
+	read := map[string]bool{}
+	for range 4 {
+		grown := false
+		for _, name := range names {
+			if !read[name] && containsWord(text, name) {
+				read[name] = true
+				text += "\n" + scope[name]
+				grown = true
+			}
+		}
+		if !grown {
+			break
+		}
+	}
+	return text
 }
 
 // containsWord is whether text holds word with no letter, digit, _ or - on either side, so a
@@ -899,9 +936,10 @@ func containsWord(text, word string) bool {
 	return regexp.MustCompile(`(?:^|[^\w-])` + regexp.QuoteMeta(word) + `(?:[^\w-]|$)`).MatchString(text)
 }
 
-// testsRegister is whether an assert's or fail's test reads the register by its whole name.
-func testsRegister(t uxTask, register string) bool {
-	return containsWord(t.checkText(), register)
+// testsRegister is whether an assert's or fail's test reads the register by its whole name,
+// directly or through the variables it reads (checkTextResolved).
+func testsRegister(t uxTask, vars map[string]string, register string) bool {
+	return containsWord(checkTextResolved(t, vars), register)
 }
 
 // installers is the files that install a command, each once, in order.

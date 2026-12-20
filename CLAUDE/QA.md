@@ -3292,7 +3292,10 @@ the command's `--help` is read earlier into a register (naming the command as th
 through a variable the file sets), and `assert` or `fail` tasks that test
 that register and name a `play-<name>.yml` cover the call's first argument and every later flag
 (a word that is no flag, after the first, is a value and is not judged), or the call tolerates its own failure (`failed_when`) and a later `assert` or
-`fail` tests its register and names the play. Run by `qa-ansible.bash`; proven against
+`fail` tests its register and names the play. An `assert` or `fail` tests a register when its
+test reads it directly or through a variable defined from it (in the task's own `vars`, its
+blocks' or play's, or the file's `vars` or `set_fact`), as the copy-look asserts of
+`play-agent-bus-element.yml` and `play-teamchat-element.yml` do. Run by `qa-ansible.bash`; proven against
 `tests/fixtures/ansible-deployed-command-verb-unchecked/`.
 
 **Why it exists.** A play's call can be newer than the command on the host: the command was
