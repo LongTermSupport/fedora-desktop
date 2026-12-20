@@ -248,3 +248,13 @@
     - name: Tasks behind a tagged include
       ansible.builtin.include_tasks: "{{ root_dir }}/tasks/included-tagged.yml"
       tags: [beta]
+
+    - name: Install sibling-tool from its own task file
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-sibling.yml"
+      tags: [alpha]
+
+    # ok: the import above installs sibling-tool in this run, and runs under the call's tag.
+    - name: Call sibling-tool after the import that installs it
+      ansible.builtin.command: /usr/local/bin/sibling-tool --new-verb
+      changed_when: false
+      tags: [alpha]

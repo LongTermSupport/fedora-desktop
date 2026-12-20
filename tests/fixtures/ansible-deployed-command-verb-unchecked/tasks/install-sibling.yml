@@ -1,0 +1,9 @@
+---
+# Fixture for deployed-command-verb-unchecked: a task file that installs a command, which
+# playbooks/play-installs.yml imports before it calls that command in the same play.
+
+- name: Install sibling-tool
+  ansible.builtin.copy:
+    src: sibling-tool
+    dest: /usr/local/bin/sibling-tool
+    mode: "0755"

@@ -100,6 +100,26 @@
   loop: "{{ fixture_units }}"
   changed_when: false
 
+# The help read names the tool through the variable the call uses (issue #714): the same
+# command, so the check counts.
+- name: Read what the installed tool accepts, through its variable
+  ansible.builtin.command:
+    argv: ["{{ fixture_tool_bin }}", --help]
+  register: fixture_tool_help_var
+  changed_when: false
+  check_mode: false
+
+- name: Assert the installed tool has --sideways
+  ansible.builtin.assert:
+    that: "'--sideways' in fixture_tool_help_var.stdout"
+    fail_msg: >-
+      The installed tool predates --sideways: run playbooks/play-installs.yml first.
+
+- name: Read sideways
+  ansible.builtin.command:
+    argv: ["{{ fixture_tool_bin }}", --sideways]
+  changed_when: false
+
 # Only the command is a literal list element; its arguments are values.
 - name: Run the tool on the arguments given
   ansible.builtin.command:
