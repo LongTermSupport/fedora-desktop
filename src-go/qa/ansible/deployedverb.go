@@ -32,7 +32,7 @@ import (
 // {{ item }} or {{ item.key }}), a file or symlink of a repository directory a copy or
 // synchronize puts into one (src {{ root_dir }}/<dir>/, or a relative src searched for beside
 // the file, its parent or a play that imports it, as Ansible searches; one it cannot place or
-// read is a finding of its own), or a member an unarchive into one includes (by its base
+// read is a finding of its own, and one from any other template is not read), or a member an unarchive into one includes (by its base
 // name). It is known by its file name, so a call through a variable is resolved to it. A file's variables (readVerbFiles) are those it
 // sets (vars, set_fact), then those of the files its plays' vars_files load, then the lists the
 // imports of each run that reaches it set for it, through every importer to the play (an
@@ -68,9 +68,9 @@ import (
 // the one the same run installed from the same commit, so it cannot predate the verb. The
 // misses, where the hazard can arise: an install behind a when: counts as done, and so does one
 // --skip-tags skips; a sub-verb (seats list) is a value, so only seats is judged; a loop over a
-// variable none of the file's variables holds (a host_vars list, which the gate does not read)
-// and an unarchive with no include
-// install no command the rule knows; and an argv with no static command name (a template that
+// variable no run's variables hold (a host_vars list, which the gate does not read), a
+// directory copy whose src is a template other than root_dir (its value exists only when the
+// play runs) and an unarchive with no include install no command the rule knows; and an argv with no static command name (a template that
 // is no list literals, or a first element that is no quoted path, name or concatenation ending
 // in one) gives no call. A task file imported through a variable the rule cannot
 // resolve errs the other way: its install is not paired, so a call after it is reported. The
@@ -688,15 +688,18 @@ func loopDests(t uxTask, dest string, lists map[string]*yaml.Node) []string {
 
 // directoryCopyNames is the keys of the commands a copy or synchronize of a repository
 // directory (its contents: a src ending in /) into a directory of commands installs: each file
-// or symlink under it (copy installs a symlink as a command too), at its place under dest. Nil for any other task; an error for a directory that
-// could not be read or placed in fsys (importers are the directories of the plays that import
-// f), since the commands it installs are then not known.
+// or symlink under it (copy installs a symlink as a command too), at its place under dest. Nil
+// for any other task, and for a src that is a template other than root_dir (a variable none of
+// f's variables resolves, an item), whose value exists only when the play runs; an error for a
+// directory that could not be read or placed in fsys (importers are the directories of the
+// plays that import f), since the commands it installs are then not known.
 func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile, importers []string) ([]string, error) {
 	if t.module != modCopy && t.module != modSynchronize {
 		return nil, nil
 	}
 	src := resolve(squeezeTemplates(argText(t, "src")), f.vars)
-	if !strings.HasSuffix(src, "/") || !commandDir.MatchString(dest) {
+	if !strings.HasSuffix(src, "/") || !commandDir.MatchString(dest) ||
+		strings.Contains(strings.TrimPrefix(src, "{{root_dir}}/"), "{{") {
 		return nil, nil
 	}
 	dir, err := sourceDir(fsys, f.rel, strings.TrimSuffix(src, "/"), importers)

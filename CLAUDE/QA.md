@@ -3273,7 +3273,7 @@ or a list variable) when the dest names `{{ item }}` or
 into one (src `{{ root_dir }}/<dir>/`, or a relative src searched for as Ansible searches:
 beside the file, its parent or each play that imports or includes it, directly or under
 `files/`; a directory it cannot place or read is itself a finding, since the commands it
-installs are then not known), or each member an `unarchive` into one
+installs are then not known; one whose src is any other template is left out, below), or each member an `unarchive` into one
 includes, by its base name), with an argument other than `--help`, `-h` or `--version`, where the copy
 it meets may come from another run: no install of that command earlier in the same file or in
 a task file it imports or includes before the call, and, for a task file, not every file that
@@ -3346,9 +3346,16 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
 - A sub-verb (`seats list`): a word after the first that is no flag is a value, so only `seats`
   is judged, though `list` may be the newer part.
 
-- A loop over a variable none of the installing file's variables holds: a `host_vars` list,
+- A loop over a variable no run's variables hold (the installing file's, its importers' up to
+  the play, the repository's): a `host_vars` list,
   which the gate does not read (`play-rclone.yml`'s per-mount helpers). The commands it
   installs are not known.
+
+- A directory copy into a commands directory whose src is a template other than
+  `{{ root_dir }}` (a variable no scanned file sets, an `item`): its value exists only when
+  the play runs, so the commands it installs are not known, and it is no finding either. A
+  literal relative src, or one under `{{ root_dir }}`, that names no directory stays a finding,
+  as Ansible fails on it too.
 
 - An `unarchive` with no `include`: the archive's members are not known.
 
