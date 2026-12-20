@@ -124,6 +124,8 @@
   vars:
     fixture_importer_play_tools:
       - importer-play-tool
+    fixture_nested_tools:
+      - nested-tool
   tasks:
     - name: Install tag-differs
       ansible.builtin.copy:
@@ -369,6 +371,10 @@
       vars:
         fixture_importer_tools:
           - importer-tool
+
+    # A loop two imports away over a list this play sets (review 4, N11).
+    - name: Install the tools this play lists, through a task file that imports another
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-nested-middle.yml"
 
     # ok: the import above installs importer-tool in this run.
     - name: Call a tool the importer lists

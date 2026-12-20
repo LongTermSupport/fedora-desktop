@@ -228,6 +228,12 @@
   ansible.builtin.command: /usr/local/bin/importer-play-tool scan  # EXPECT-FINDING
   changed_when: false
 
+# A command a task file installs by a loop over a list its importer's importer sets (review 4,
+# N11).
+- name: Scan with a tool the play lists two imports away
+  ansible.builtin.command: /usr/local/bin/nested-tool scan  # EXPECT-FINDING
+  changed_when: false
+
 # The command's path built with ~ (review 4, N9): its last part is a string literal path, so
 # the command is that path's file name.
 - name: Ask the user's tool through a path built with ~
