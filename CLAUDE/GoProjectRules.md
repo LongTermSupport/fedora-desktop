@@ -5841,7 +5841,8 @@ path), `readywait` and `sttrules` (status 2 or more, stderr only), and `changed`
 
 **What it flags**, in test files and in package `semgrepreport` too: in code that runs semgrep in
 JSON mode, every use of the `Code` field of `qa/internal/proc`'s `Result` other than as an
-argument to a function of `semgrepreport` or to `fmt.Errorf`. Code that runs semgrep in JSON mode
+argument to `semgrepreport.ExitError` or `NonzeroExitError` (by object; any other `semgrepreport`
+function, a local helper there included, is flagged) or to `fmt.Errorf`. Code that runs semgrep in JSON mode
 is a function declaration, or a function literal a package-level declaration holds, that holds
 the string constant `"semgrep"` and a constant `"--json"`, `"--json-output"` or
 `"--json-output=<file>"`, itself or in the initialiser of a package-level variable it names (an
@@ -5923,3 +5924,6 @@ written (cut at 4 KiB) when it is not one, and stderr.
   its neighbours (a comparison in the judged branch, another result's judgement, the passed and
   else branches, `!res.TimedOut`), each a `want` case. Green: the narrowed rule; `carried()`'s
   `TimedOut` literal lost its `want`. The check result keeps carrying its own failure code 1.
+- W8: the allowance was any `semgrepreport` function, so a local helper there was silent. Red: the
+  fixture owner's `probed()` judging `!probePassed(r.Code)`, a `want` case, silent at commit
+  `d2b9b483e`. Green: only the two judges, matched by object.

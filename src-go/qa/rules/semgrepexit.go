@@ -19,8 +19,9 @@ const semgrepExitMessage = "semgrep's exit status judged outside semgrepreport's
 var SemgrepExitJudged = &analysis.Analyzer{
 	Name: "project_semgrep_exit_judged",
 	Doc: `project_semgrep_exit_judged flags, in code that runs semgrep in JSON mode, every use of the
-exit status of a run (the Code field of the runner's proc.Result) other than as an argument to a
-function of package semgrepreport or to fmt.Errorf. Code that runs semgrep in JSON mode is a
+exit status of a run (the Code field of the runner's proc.Result) other than as an argument to
+semgrepreport.ExitError or NonzeroExitError (by object: any other function of semgrepreport,
+its local helpers included, is flagged like any other function) or to fmt.Errorf. Code that runs semgrep in JSON mode is a
 function declaration, or a function literal held by a package-level variable, that holds the
 string constant "semgrep" and a constant "--json", "--json-output" or "--json-output=<file>",
 directly or in the initialiser of a package-level variable it names (an argv the package holds).
@@ -183,7 +184,7 @@ func exitUses(pass *analysis.Pass, scope ast.Node) []ast.Node {
 }
 
 // handedToJudge is whether e, under the nodes of stack (innermost last), is an argument (through
-// parentheses) of a call to a function of semgrepreport or to fmt.Errorf.
+// parentheses) of a call to semgrepreport's ExitError or NonzeroExitError, or to fmt.Errorf.
 func handedToJudge(pass *analysis.Pass, e ast.Expr, stack []ast.Node) bool {
 	var child ast.Node = e
 	for i := len(stack) - 1; i >= 0; i-- {
@@ -196,10 +197,7 @@ func handedToJudge(pass *analysis.Pass, e ast.Expr, stack []ast.Node) bool {
 				return false
 			}
 			fn := calledFunc(pass, p)
-			if fn == nil || fn.Pkg() == nil {
-				return false
-			}
-			return ownedBy(fn.Pkg().Path(), semgrepReportPkg) || isPkgFunc(fn, "fmt", "Errorf")
+			return isJudge(fn) || isPkgFunc(fn, "fmt", "Errorf")
 		}
 		return false
 	}
