@@ -1,0 +1,9 @@
+---
+# Fixture for deployed-command-verb-unchecked: a task file whose only importer,
+# tasks/upchain-middle.yml, is imported by playbooks/play-upchain-install.yml after that play
+# installs upchain-tool.
+
+# ok: the importer's importer installs upchain-tool earlier in this run.
+- name: Call upchain-tool
+  ansible.builtin.command: /usr/local/bin/upchain-tool --new-verb
+  changed_when: false
