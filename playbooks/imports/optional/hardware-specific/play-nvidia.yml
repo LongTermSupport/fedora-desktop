@@ -461,9 +461,12 @@
           Package (akmod-nvidia): {{ nvidia_pkg.stdout }}
           Next boot's kernel:     {{ nvidia_kver }}{% if nvidia_kver != ansible_facts.kernel %} (running {{ ansible_facts.kernel }}: a reboot starts the newer one){% endif %}
 
-          Built on disk:          {{ nvidia_built.stdout }}
+          Built on disk:          {{ ('none found by modinfo in /lib/modules/' ~ nvidia_kver ~ '/extra/nvidia/') if nvidia_built.stdout == 'NONE' else nvidia_built.stdout }}
           Loaded in kernel:       {{ nvidia_loaded.stdout }}
-          {% if nvidia_loaded.stdout == nvidia_built.stdout %}
+          {% if nvidia_built.stdout == 'NONE' %}
+
+          Status: UNKNOWN — no built module was found where this looks (issue #711), so whether a reboot is needed cannot be told.
+          {% elif nvidia_loaded.stdout == nvidia_built.stdout %}
 
           Status: OK — built version is already loaded. No reboot required.
           {% elif nvidia_loaded.stdout == 'NOT_LOADED' %}
@@ -498,4 +501,4 @@
           {% endif %}
             ./scripts/nvidia-status.bash                # full diagnostics
           ========================================================================
-      when: nvidia_loaded.stdout != nvidia_built.stdout
+      when: nvidia_built.stdout != 'NONE' and nvidia_loaded.stdout != nvidia_built.stdout
