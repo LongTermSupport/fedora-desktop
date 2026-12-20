@@ -36,6 +36,43 @@ func strict(out string) error {
 	return semgrepreport.NonzeroExitError(run.Code, out, run.Stderr)
 }
 
+// judgedFailure carries the status in a literal only where the judge has already returned the
+// run's failure for that same result.
+func judgedFailure() (result, error) {
+	res, err := proc.Run("semgrep", "--json", ".")
+	if err != nil {
+		return result{}, err
+	}
+	if exitErr := semgrepreport.ExitError(res.Code, res.Stdout, res.Stderr); exitErr != nil {
+		return result{output: exitErr.Error(), code: res.Code}, nil
+	}
+	return result{output: res.Stdout}, nil
+}
+
+// strictFailure calls the judge in the condition itself, and carries the status positionally.
+func strictFailure(out string) result {
+	run, err := proc.Run("semgrep", "--json-output", out, ".")
+	if err != nil {
+		return result{output: err.Error()}
+	}
+	if semgrepreport.NonzeroExitError(run.Code, out, run.Stderr) != nil {
+		return result{out, run.Code}
+	}
+	return result{output: out}
+}
+
+// timedOut carries the status in a literal only for a run whose deadline passed.
+func timedOut() result {
+	res, err := proc.Run("semgrep", "--json", ".")
+	if err != nil {
+		return result{output: err.Error()}
+	}
+	if res.TimedOut {
+		return result{output: res.Stdout, code: res.Code}
+	}
+	return result{output: res.Stdout}
+}
+
 // version runs semgrep in text mode, which writes its errors to stderr.
 func version() error {
 	res, err := proc.Run("semgrep", "--version")
