@@ -10,6 +10,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -36,7 +37,8 @@ import (
 // sets (vars, set_fact), then those of the files its plays' vars_files load, then the lists the
 // imports of each run that reaches it set for it, through every importer to the play (an
 // import's own vars, or the importing file's; runLists), then those of the repository's files
-// of variables (vars/, group_vars).
+// of variables (vars/, group_vars). A loop over a list only some runs set installs in those runs
+// alone, so it pairs only with a call those same runs reach (install.via, everyRun).
 //
 // The rule reports a command, shell or raw task that runs such a command (the first word,
 // after sudo, exec, env, VAR=value or an interpreter) with an argument other than --help, -h
@@ -110,12 +112,14 @@ type verbFile struct {
 	varsFiles []string
 }
 
-// install is one task that installs a command: its file, its place in that file's tasks, and
-// its tags, its own and inherited.
+// install is one task that installs a command: its file, its place in that file's tasks, its
+// tags, its own and inherited, and the runs that make it (runKey), nil for every run that
+// reaches its file: a loop over a list only some runs' importers set installs in those alone.
 type install struct {
 	rel   string
 	index int
 	tags  []string
+	via   []string
 }
 
 // commandCall is one command a task runs: its file name, the keys it may be installed under,
@@ -135,29 +139,7 @@ type commandCall struct {
 // directory copy installs.
 func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 	files := readVerbFiles(sources)
-	installed := map[string][]install{}
-	// unknown is each install task whose copied directory could not be read or placed, by file
-	// and task, reported in the second pass so the findings stay in file then task order.
-	type taskKey struct {
-		rel   string
-		index int
-	}
-	unknown := map[taskKey]error{}
-	importers := importerIndex(files)
-	runs := map[int][][]importStep{}
-	for fi, f := range files {
-		dirs := importerDirs(files, f.rel)
-		fileRuns := importRuns(importers, fi, runs, 0)
-		for i, t := range f.tasks {
-			names, err := runInstalls(fsys, t, files, fi, dirs, fileRuns)
-			if err != nil {
-				unknown[taskKey{f.rel, i}] = err
-			}
-			for _, name := range names {
-				installed[name] = append(installed[name], install{rel: f.rel, index: i, tags: tagsOf(t)})
-			}
-		}
-	}
+	installed, unknown, runs := collectInstalls(fsys, files)
 	var findings []string
 	for _, f := range files {
 		for i, t := range f.tasks {
@@ -165,7 +147,7 @@ func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": the directory this task copies "+
 					"could not be read or found, so the commands it installs are not known: "+err.Error())
 			}
-			if c, ok := uncheckedCall(files, installed, f, i); ok {
+			if c, ok := uncheckedCall(files, installed, runs, f, i); ok {
 				missing := strings.Join(c.unchecked, " and ")
 				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": this task runs "+c.name+" "+c.verb+
 					", and "+c.name+" is installed by "+installers(installsOf(installed, c))+", not earlier in this run, with nothing "+
@@ -176,6 +158,42 @@ func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 		}
 	}
 	return findings
+}
+
+// taskKey is one task: its file and its place in that file's tasks.
+type taskKey struct {
+	rel   string
+	index int
+}
+
+// collectInstalls is every install of every command the files make, by the command's key; each
+// install task whose copied directory could not be read or placed (unknown, reported with the
+// calls so the findings stay in file then task order); and the runs that reach each file.
+func collectInstalls(fsys fs.FS, files []verbFile) (map[string][]install, map[taskKey]error, runIndex) {
+	installed := map[string][]install{}
+	unknown := map[taskKey]error{}
+	importers := importerIndex(files)
+	memo := map[int][][]importStep{}
+	runs := runIndex{}
+	for fi, f := range files {
+		for _, run := range importRuns(importers, fi, memo, 0) {
+			runs[f.rel] = append(runs[f.rel], runKey(files, run))
+		}
+	}
+	for fi, f := range files {
+		dirs := importerDirs(files, f.rel)
+		fileRuns := importRuns(importers, fi, memo, 0)
+		for i, t := range f.tasks {
+			names, err := runInstalls(fsys, t, files, fi, dirs, fileRuns)
+			if err != nil {
+				unknown[taskKey{f.rel, i}] = err
+			}
+			for _, n := range names {
+				installed[n.name] = append(installed[n.name], install{rel: f.rel, index: i, tags: tagsOf(t), via: n.via})
+			}
+		}
+	}
+	return installed, unknown, runs
 }
 
 // readVerbFiles is each YAML file's tasks and variables: its own, then those of the files its
@@ -286,19 +304,65 @@ func runLists(files []verbFile, f verbFile, run []importStep) map[string]*yaml.N
 	return lists
 }
 
-// runInstalls is the keys of the commands a task of the file fi installs in any run that
-// reaches it (installedNames, with each run's lists), each once, in order.
-func runInstalls(fsys fs.FS, t uxTask, files []verbFile, fi int, dirs []string, runs [][]importStep) ([]string, error) {
-	var names []string
+// runIndex is the runs that reach each file (runKey), by its path.
+type runIndex map[string][]string
+
+// runKey names a run by its import tasks, outermost first ("" for a file's own run).
+func runKey(files []verbFile, run []importStep) string {
+	key := ""
+	for _, step := range run {
+		key = stepKey(key, files[step.file].rel, step.task)
+	}
+	return key
+}
+
+// stepKey is the run key a run reaches a file by: the run key of the importing file, then its
+// import task at index task.
+func stepKey(key, rel string, task int) string {
+	step := rel + ":" + strconv.Itoa(task)
+	if key == "" {
+		return step
+	}
+	return key + ">" + step
+}
+
+// everyRun is whether an install made in the runs via (nil for every run) is made in each of
+// the runs keys.
+func everyRun(via, keys []string) bool {
+	return via == nil || !slices.ContainsFunc(keys, func(k string) bool { return !slices.Contains(via, k) })
+}
+
+// runInstall is the key of a command a task installs and the runs that install it (nil for
+// every run that reaches the task's file).
+type runInstall struct {
+	name string
+	via  []string
+}
+
+// runInstalls is the commands a task of the file fi installs in the runs that reach it
+// (installedNames, with each run's lists), each once, in order.
+func runInstalls(fsys fs.FS, t uxTask, files []verbFile, fi int, dirs []string, runs [][]importStep) ([]runInstall, error) {
+	var names []runInstall
 	for _, run := range runs {
 		got, err := installedNames(fsys, t, files[fi], dirs, runLists(files, files[fi], run))
 		if err != nil {
 			return nil, err
 		}
+		key := runKey(files, run)
 		for _, name := range got {
-			if !slices.Contains(names, name) {
-				names = append(names, name)
+			i := slices.IndexFunc(names, func(n runInstall) bool { return n.name == name })
+			if i < 0 {
+				names = append(names, runInstall{name: name})
+				i = len(names) - 1
 			}
+			if !slices.Contains(names[i].via, key) {
+				names[i].via = append(names[i].via, key)
+			}
+		}
+	}
+	for i := range names {
+		if len(names[i].via) == len(runs) {
+			names[i].via = nil
 		}
 	}
 	return names, nil
@@ -306,14 +370,14 @@ func runInstalls(fsys fs.FS, t uxTask, files []verbFile, fi int, dirs []string, 
 
 // uncheckedCall is the first call of task i of f that runs an installed command with a verb,
 // meets a copy another run may have installed, and is not checked.
-func uncheckedCall(files []verbFile, installed map[string][]install, f verbFile, i int) (commandCall, bool) {
+func uncheckedCall(files []verbFile, installed map[string][]install, runs runIndex, f verbFile, i int) (commandCall, bool) {
 	for _, c := range taskCalls(f.tasks[i], f) {
 		ins := installsOf(installed, c)
 		if len(ins) == 0 || c.verb == "" || probeArgs[c.verb] {
 			continue
 		}
 		tags := tagsOf(f.tasks[i])
-		if installedEarlierIn(ins, f, i, [][]string{tags}) || installedByEveryImporter(files, ins, f.rel, tags) {
+		if installedEarlierIn(ins, runs, f, i, [][]string{tags}) || installedByEveryImporter(files, ins, runs, f.rel, tags) {
 			continue
 		}
 		if c.unchecked = uncheckedVerbs(f, i, c); len(c.unchecked) > 0 {
@@ -1220,18 +1284,24 @@ func isNameByte(ch byte) bool {
 	return ch == '_' || ch == '.' || ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z'
 }
 
-// installedEarlierIn is whether the command is installed earlier in the run of task index of
-// f, by a task that runs under every tag selection that runs the call: earlier in f itself, or
-// in a task file an import_tasks or include_tasks of f before index brings in.
-func installedEarlierIn(ins []install, f verbFile, index int, gates [][]string) bool {
+// installedEarlierIn is whether the command is installed earlier in each run of task index of
+// f (runs), by a task that runs under every tag selection that runs the call: earlier in f
+// itself, or in a task file an import_tasks or include_tasks of f before index brings in, made
+// in each run that reaches the call through f (everyRun).
+func installedEarlierIn(ins []install, runs runIndex, f verbFile, index int, gates [][]string) bool {
 	if slices.ContainsFunc(ins, func(in install) bool {
-		return in.rel == f.rel && in.index < index && gatesCovered([][]string{in.tags}, gates)
+		return in.rel == f.rel && in.index < index && gatesCovered([][]string{in.tags}, gates) && everyRun(in.via, runs[f.rel])
 	}) {
 		return true
 	}
-	for _, t := range f.tasks[:index] {
+	for ti, t := range f.tasks[:index] {
+		through := make([]string, 0, len(runs[f.rel]))
+		for _, key := range runs[f.rel] {
+			through = append(through, stepKey(key, f.rel, ti))
+		}
 		if slices.ContainsFunc(ins, func(in install) bool {
-			return in.rel != f.rel && importsFile(t, f.vars, in.rel) && gatesCovered(importedGates(t, in.tags), gates)
+			return in.rel != f.rel && importsFile(t, f.vars, in.rel) && gatesCovered(importedGates(t, in.tags), gates) &&
+				everyRun(in.via, through)
 		}) {
 			return true
 		}
@@ -1310,14 +1380,14 @@ func callSelections(gates [][]string) [][]string {
 // installedByEveryImporter is whether a task file has importers, and each installs the command
 // before its import, by an install that runs whenever the call does (callTags are the call's
 // tags within its own file).
-func installedByEveryImporter(files []verbFile, ins []install, rel string, callTags []string) bool {
+func installedByEveryImporter(files []verbFile, ins []install, runs runIndex, rel string, callTags []string) bool {
 	found := false
 	for _, f := range files {
 		for i, t := range f.tasks {
 			if !importsFile(t, f.vars, rel) {
 				continue
 			}
-			if !installedEarlierIn(ins, f, i, importedGates(t, callTags)) {
+			if !installedEarlierIn(ins, runs, f, i, importedGates(t, callTags)) {
 				return false
 			}
 			found = true

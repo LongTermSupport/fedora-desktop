@@ -323,6 +323,28 @@ func TestDeployedCommandVerbUncheckedEndsAnImportCycle(t *testing.T) {
 	}
 }
 
+// A loop two imports away installs per run: play-b's run through tasks/m.yml installs b, play-a's
+// does not, so the call of b in tasks/m.yml, which both runs reach, is not covered.
+func TestDeployedCommandVerbUncheckedPairsATransitiveInstallPerRun(t *testing.T) {
+	play := func(rel, item string) yamlSource {
+		return yamlSource{rel: rel, data: []byte("- hosts: localhost\n  vars:\n    l: [" + item + "]\n  tasks:\n" +
+			"    - name: M\n      ansible.builtin.import_tasks: tasks/m.yml\n")}
+	}
+	sources := []yamlSource{
+		play("playbooks/play-a.yml", "a"),
+		play("playbooks/play-b.yml", "b"),
+		{rel: "tasks/m.yml", data: []byte("- name: X\n  ansible.builtin.import_tasks: tasks/x.yml\n" +
+			"- name: Scan a\n  ansible.builtin.command: /usr/local/bin/a scan\n  changed_when: false\n" +
+			"- name: Scan b\n  ansible.builtin.command: /usr/local/bin/b scan\n  changed_when: false\n")},
+		{rel: "tasks/x.yml", data: []byte("- name: Install\n  ansible.builtin.copy:\n    src: x\n" +
+			"    dest: /usr/local/bin/{{ item }}\n  loop: \"{{ l }}\"\n")},
+	}
+	got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources)
+	if len(got) != 2 || !strings.HasPrefix(got[0], "tasks/m.yml:4: ") || !strings.HasPrefix(got[1], "tasks/m.yml:7: ") {
+		t.Fatalf("got %q", got)
+	}
+}
+
 // Findings come in file then task order, whichever kind each is.
 func TestDeployedCommandVerbUncheckedOrdersItsFindings(t *testing.T) {
 	sources := []yamlSource{
