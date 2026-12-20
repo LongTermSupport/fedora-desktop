@@ -44,6 +44,18 @@ run first.
 **Hazard:** an undiagnosable failure on a host whose installing play last ran at an older
 commit.
 
+**Class as redrawn** after the conformance review (its finding 1: the rule judged every verb, so
+5 of its 12 matches had verbs as old as every installable copy): an Ansible task that runs a
+command this repository deploys, installed by another run, with **any** verb or flag, while
+nothing before the call checks the installed copy has it. The hazard holds for every such call:
+the play cannot know which copy it meets, so each verb couples it to an installed copy of
+unknown age, and a later commit may add, rename or drop that verb (a release bump does all
+three). An old verb carries the same latent coupling; it fails on the day the verb changes. The
+bounds are the practitioner's to set (section 4, first list: "What [Class] the [Defect] belongs
+to, and where its bounds sit (clause 3.1)."). The original sentence's narrower part ("a verb a
+later commit added") was a part no static rule can read, so the rule already judged the wider
+class.
+
 ## Rule
 
 - **Detector and ID:** `src-go/qa/ansible/deployedverb.go`, rule **deployed-command-verb-unchecked**,
@@ -53,21 +65,25 @@ commit.
   `CLAUDE/QA.md#deployed-command-verb-unchecked` and the package doc above `ruleDeployedVerb`.
 - **Width:** any `command`, `shell` or `raw` task running a command some scanned task installs
   (a `build-go-command.yml` or `ccy-release-command.yml` import by its `*command_dest`, or a
-  `copy`, `template`, `get_url` or `file` link into a `bin` or `libexec` directory), matched by
-  file name after `sudo`, `exec`, `env`, `VAR=value` or an interpreter and through a variable the
-  same file sets, with an argument other than `--help`, `-h` or `--version`. Judged: the first
-  argument and every later flag.
+  `copy`, `template`, `get_url` or `file` link into a `bin` or `libexec` directory, including a
+  loop over literal items into a templated dest and each file a directory copy places there),
+  matched by file name after `sudo`, `exec`, `env`, `VAR=value` or an interpreter and through a
+  variable the same file sets, with an argument other than `--help`, `-h` or `--version`, the
+  argv read from a list, a free-form string or Jinja list literals. Judged: the first argument
+  and every later flag.
 - **Deliberately excluded, as not carrying the hazard:** a call after an install of the same
-  command earlier in the same file, or, for a task file, after an install in every importer
-  before its import (the copy is the one this run built); a call checked by a registered
-  `--help` read and asserts or fails that test that register and name every judged verb as a
-  whole word and a `play-<name>.yml`; a call whose failure is tolerated and whose register a
-  later assert or fail tests, naming the play (the `--boot-floor` pattern in `play-nvidia.yml`).
+  command earlier in the same run (the same file, a task file the play imports before the call,
+  or every importer of a task file before its import), **when that install runs under every tag
+  selection the call runs under** (the copy is the one this run built); a call checked by a
+  registered `--help` read of the same command (resolved through the file's variables) and
+  asserts or fails that test that register and name every judged verb as a whole word and a
+  `play-<name>.yml`; a call whose failure is tolerated and whose register a later assert or fail
+  tests, naming the play (the `--boot-floor` pattern in `play-nvidia.yml`).
 - **Next wider rule considered, not built:** the same check for a **deployed script or program**
   (bash or Go, installed by one play) that calls a command another play installs, such as a
   wrapper calling `update-only` with a verb. The hazard is the same; it was not built because it
-  needs each script's install play linked to its body across languages, and no instance of it
-  was looked for. That makes it the owner's under section 4 (below).
+  needs each script's install play linked to its body across languages. The independent search
+  has since found 13 such calls (issue #715). It is the owner's under section 4 (below).
 
 ## Proof
 
@@ -81,7 +97,12 @@ ERROR (play-ux): tasks/nvidia-boot-image.yml:47: deployed-command-verb-unchecked
 
 Each widening was committed red on its own, as a fixture the rule missed, then green:
 `f98a23cd3` red (fixture lines 104 and 115) and `cea9eaf49` green; `57d9b31ad` red (line 126)
-and `0786add5d` green.
+and `0786add5d` green; `cbe657b1b` red and `ba0f9dadc` green (tags); `deb292da1` red and
+`58701545c` green (Jinja list argv); `62126e755` red and `d6c7c5caf` green (loop and directory
+installs); `0c2205e7e` red and `69d798aa4` green (the two false reports: a `--help` check naming
+the command through a variable, issue #714, and an install in a task file imported earlier, each
+a fixture the rule wrongly reported). `a04f8a92a` adds the left-out records (Scope decision). The
+conformance reviewer reproduced every red and green run (its review, below).
 
 ## Independent search
 
@@ -104,6 +125,14 @@ whether a guard follows).
   (the search classed `play-claude-yolo.yml`'s calls by the ccy commands that play installs and
   did not follow `teamchat`). **A third, independent technique was owed**, and was run.
 
+**Departure from clause 3.1, not conformance:** the clause requires the techniques to be "chosen
+and run **before** the [Rule] is run against the codebase". The only search made before the rule
+is the one above, which is not independent; the independent one below was run after the rule,
+its red run and three widenings. It was kept blind to the rule and run over the tree before any
+fix, and it was reconciled in its favour, but the ordering cannot be repaired afterwards, and
+this report claims no conformance with that part of clause 3.1 (section 7: "Partial
+[Conformance] MUST NOT be described as [Conformance]").
+
 `CLAUDE/DBF/2026-12-19-deployed-command-verb-unchecked-search-2.md` (committed in `5a9b0ae09`):
 the skill's independent searcher, dispatched by the session itself, kept out of the rule, its
 fixture, its documentation and both earlier records, over the tree before any fix (`828c9eb47^`).
@@ -123,19 +152,20 @@ The class sentence, unchanged: "an Ansible task that runs a command this reposit
 the host (Go binaries and scripts in `/usr/local/bin` or `~/.local/bin`) with a verb or flag a
 later commit added, while nothing before the call checks the installed copy has it, so a host
 whose installed copy predates the verb fails with the binary's own usage error (rc 64 for the Go
-commands) instead of a message naming the play to run first."
+commands) instead of a message naming the play to run first." It is redrawn above (Defect and
+class) to any verb or flag; the parts below are judged against the redrawn class.
 
 Its parts:
 
-| Part                                                            | Detected? | How shown                                                                                                                                                                                                                                                                      |
-| --------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| an Ansible task that runs a command (`command`, `shell`, `raw`) | yes       | fixture `flagged.yml` lines 18, 24, 28 (argv, free form, shell); an argv written as Jinja list literals, plain and `+`-joined: `tasks/flagged.yml` 137, 142, 153 (`58701545c`)                                                                                                 |
-| this repository deploys (Go binaries, scripts, `bin`/`libexec`) | yes       | `play-installs.yml`: a `build-go-command` import, a `ccy-release-command` import, a `copy` of a script; `flagged.yml` 34 (on PATH), 43 (via a variable), 48 (via an interpreter), 52                                                                                           |
-| with a verb or flag                                             | yes       | first argument and every later flag: `flagged.yml` 115; a later non-flag word is a value: `clean.yml` (`--limit 5`)                                                                                                                                                            |
-| a verb a later commit added                                     | no        | the rule cannot read a verb's age, so it judges every verb: wider, not narrower (no miss)                                                                                                                                                                                      |
-| nothing before the call checks the installed copy has it        | yes       | help read but verb unasserted (69), asserted without a play (80), tolerated without a play (86), asserted outside the help register (104), a longer flag asserted (126)                                                                                                        |
-| installed by another run (the copy can be older)                | partly    | an earlier install clears the call only when it runs under every tag selection the call runs under (own, block-inherited and import tags; `never`; `always`): fixture cases in `cbe657b1b`, green `ba0f9dadc`; an install behind a `when:` still counts as done (miss 5 below) |
-| fails with the usage error instead of a message naming the play | yes       | a check counts only when its message names a `play-<name>.yml`                                                                                                                                                                                                                 |
+| Part                                                            | Detected? | How shown                                                                                                                                                                                                                                                                                                                   |
+| --------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| an Ansible task that runs a command (`command`, `shell`, `raw`) | yes       | fixture `flagged.yml` lines 18, 24, 28 (argv, free form, shell); an argv written as Jinja list literals, plain and `+`-joined: `tasks/flagged.yml` 137, 142, 153 (`58701545c`)                                                                                                                                              |
+| this repository deploys (Go binaries, scripts, `bin`/`libexec`) | partly    | `play-installs.yml`: a `build-go-command` import, a `ccy-release-command` import, a `copy` of a script; `flagged.yml` 34 (on PATH), 43 (via a variable), 48 (via an interpreter), 52; a loop over literal items and a directory copy (`62126e755` red, `d6c7c5caf` green); a loop over a host variable is not read (miss 7) |
+| with a verb or flag                                             | yes       | first argument and every later flag: `flagged.yml` 115; a later non-flag word is a value: `clean.yml` (`--limit 5`)                                                                                                                                                                                                         |
+| any verb (redrawn; was "a verb a later commit added")           | yes       | every verb is judged whatever its age; the review's 5 old-verb calls are among the 12 matches                                                                                                                                                                                                                               |
+| nothing before the call checks the installed copy has it        | yes       | help read but verb unasserted (69), asserted without a play (80), tolerated without a play (86), asserted outside the help register (104), a longer flag asserted (126)                                                                                                                                                     |
+| installed by another run (the copy can be older)                | partly    | an earlier install clears the call only when it runs under every tag selection the call runs under (own, block-inherited and import tags; `never`; `always`): fixture cases in `cbe657b1b`, green `ba0f9dadc`; an install behind a `when:` still counts as done (miss 5 below)                                              |
+| fails with the usage error instead of a message naming the play | yes       | a check counts only when its message names a `play-<name>.yml`                                                                                                                                                                                                                                                              |
 
 Search findings:
 
@@ -144,9 +174,10 @@ Search findings:
   `play-basic-configs.yml`): in class and already checked; the rule's tolerated-call route
   clears it (`clean.yml` 26-38 is the same shape). **Caught as checked**, not reported.
 - Every call the search listed as installed by the same play earlier in the run, or with no
-  verb, or of a third-party command: **outside the class**. Clause 3.3 Part B's sentence for the
-  same-run case: "the copy the call meets is the one the same run installed from the same
-  commit, so it cannot predate the verb"; confirmed by the search's reading of each (its
+  verb, or of a third-party command: **outside the class**. The sentence clause 3.3 Part B asks
+  for (this report's own words, not the specification's), for the same-run case: the copy the call
+  meets is the one the same run installed from the same commit, so it cannot predate the verb;
+  confirmed by the search's reading of each (its
   "Calls examined and found outside the class") and by the rule's same-run route.
 - Found by the rule and missed by the search: `play-claude-yolo.yml:935` (`teamchat help notice`). In class; fixed (below).
 
@@ -163,13 +194,18 @@ The independent search's findings (search-2, lines at `828c9eb47^`):
   the class and missed by the rule** twice over: the tags, and an argv written as a Jinja list
   literal the rule did not read. Widened: `deb292da1` red, `58701545c` green. Caught: on the tree
   before the fixes (`ba0f9dadc`) the rule now reports these, among 10 calls in all.
-- The search's out-of-class rows: a call whose install shares its tags, or runs untagged in the
-  same play, or a digest-named file the play just placed, or a verb as old as the command, or a
-  call with no verb, or of a third-party program, or run from the checkout. Clause 3.3 Part B's
-  sentence for the shared-tag and untagged case: "the copy the call meets is the one the same run
-  installed from the same commit, so it cannot predate the verb"; for a verb as old as the
-  command: "every copy that can be installed has the verb, so no installed copy can lack it",
-  confirmed by the search's `git log -S` dating of each. Outside the class.
+- The search's rows with a verb as old as the command (teamchat-admin `units list`,
+  `team approve`, `team apply`, `team remove --team` under a tagged run that skipped the install;
+  teamchat-lightning `copy-look` under its look tag): outside the class as first drawn, **inside
+  the redrawn class**, and caught (they are 5 of the 12 matches); fixed with the others.
+- The search's other out-of-class rows: a call whose install shares its tags or runs untagged in
+  the same play, a digest-named file the play just placed, a call with no verb, a third-party
+  program, a script run from the checkout. The Part B sentence (this report's words) for the
+  shared-tag and untagged case: the copy the call meets is the one the same run installed from
+  the same commit, so it cannot predate the verb; for the digest-named file: the play runs the
+  file it just placed and checksummed, never an older copy; for the rest: no command this
+  repository deploys is called with a verb. Confirmed by the search's reading of each. Outside
+  the class.
 - Its wider-class list (6 deployed programs, 13 call sites): the next wider rule, below.
 
 In-class misses (parts the rule does not check), each with its route:
@@ -196,12 +232,25 @@ In-class misses (parts the rule does not check), each with its route:
 6. **An argv written as a Jinja list literal was not read** (rows 4 to 6). Widened: `deb292da1`
    red, `58701545c` green (every list literal in order; the first element is the command, quoted
    literals are words, other elements values; an expression it cannot read gives no call).
+7. **A command installed by a loop or a directory copy was unseen** (review finding 2; the tree
+   installs this way at `play-collaboration.yml`, `play-network-tools.yml` and `play-rclone.yml`,
+   none called with a verb today). Widened for a loop over literal items and a directory copy:
+   `62126e755` red, `d6c7c5caf` green. Still not read: a loop over a host variable
+   (`play-rclone.yml`'s `<name>-push` helpers), whose names exist only in each host's own
+   `host_vars`, which the gate does not read. The search found no call of them with a verb. Owner
+   route, the same bullet as miss 4.
 
-Not a miss: a `--help` check whose task names the command through a variable is not recognised
-(issue #714), a false report the fixes avoided with the tolerate-then-assert form.
+Misses 4 and 5 and the sub-verb shape are kept as fixtures the rule must not report, each marked
+`# LEFT-OUT:` with its reason, as the record of what is left out (`a04f8a92a`; the harness fails
+if fewer than 2 remain). `CLAUDE/QA.md#deployed-command-verb-unchecked` now has a "What it leaves
+out, and why" part with the same-run sentence, the `when:` install, the sub-verb and "anything the
+rule cannot read gives no call" (`78fe1b851`).
 
-The opposite fault, an install in another task file the same play imports earlier being unseen,
-is a false report, not a miss: it is cleared by a `--help` check, and none is in the tree.
+The two false reports the review named (finding 5), a `--help` check whose task names the
+command through a variable (issue #714) and an install in a task file the same play imports
+before the call, are fixed (`0c2205e7e` red as fixtures wrongly reported, `69d798aa4` green).
+The `copy-look` fixes in `3e68c1747` had been written in the tolerate-then-assert form to avoid
+the first of them; that form is a correct check either way, so they stay.
 
 Clause relied on for widening: "If an independent search finds [Instances] the [Rule] missed,
 the [Class] was drawn too narrowly and the [Rule] MUST be widened until it catches them."
@@ -215,8 +264,10 @@ instances** (the red output above). With the rule widened to tags (`ba0f9dadc`),
 before the new fixes: **6 instances**; widened again to Jinja list argv (`58701545c`), over that
 same tree: **10 instances** (the 6, and teamchat-admin `units print --no-container-start`,
 `lxc apply --phase absent` and `--phase present`, `team remove --team`). In all, **12 instances**
-found by the rule, every one of the independent search's 7 among them. Run at `58701545c` over
-the fixed tree: none. No narrowing was applied to reduce the count.
+found by the rule, all in the redrawn class: 7 in the class as first drawn (exactly the
+independent search's 7) and 5 with a verb as old as the command. Run at `58701545c` and again at
+`78fe1b851` (loop and directory installs read) over the fixed tree: none. No narrowing was applied
+to reduce the count.
 
 ## Fixes
 
@@ -235,7 +286,17 @@ Both examined individually, in `c13f585a6`:
 Neither was satisfied by suppressing the rule; each now carries the check the rule asks for. The
 later widenings found no further instance (qa-ansible green at `cea9eaf49` and `0786add5d`).
 
-The 10 the tag and argv widenings found, in `3e68c1747`, examined in two groups:
+The order, as it happened (review finding 4): the original was fixed in `c13f585a6`, straight
+after the first red and before the independent search and the later widenings had run, where the
+method fixes it last. `3e68c1747` then fixed the 6 calls the tag widening (`ba0f9dadc`) reported,
+and with them, as a side effect of the same install change, 4 more calls no rule caught yet:
+`units print --no-container-start`, `lxc apply --phase absent|present --only-teams` (search-2 rows
+4 to 6) and `team remove --team`. The Jinja argv widening came after (`deb292da1` red on fixtures,
+`58701545c` green); its proof for those 4 is that fixture red and the rule's run over the tree
+before the fix (`ba0f9dadc`), which reports all 10. So for those 4 the fix came before the
+defence. These are departures from the method's order, recorded here, not claimed as conformance.
+
+The 10, all fixed in `3e68c1747`, examined in two groups:
 
 - `play-teamchat.yml`, 8 calls of the teamchat-admin link under `--tags units` (`units list`,
   `units print --no-container-start`) and `--tags teams` (`team approve`, `team apply`,
@@ -251,34 +312,34 @@ The 10 the tag and argv widenings found, in `3e68c1747`, examined in two groups:
   play into a light look run. So each call is a probe in the shape of `play-nvidia.yml`'s
   `--boot-floor`: its failure tolerated (`FAIL-FAST-OK`, read by the next task), then an assert that
   every team's exit is 0, naming the failing teams, their stderr, that exit 64 is the usage error of
-  a copy predating `copy-look`, and the play to run first. (The teamchat-element call is outside
-  the class by the search's dating, since every copy of that command has `copy-look`; the rule
-  judges every verb, and the probe costs nothing.)
+  a copy predating `copy-look`, and the play to run first. (The teamchat-element call has a verb
+  as old as the command, inside the redrawn class.)
 
-qa-ansible: no finding at `58701545c` ("no violation of the 38 checks").
+qa-ansible: no finding at `58701545c` or `78fe1b851` ("no violation of the 38 checks").
 
 ## Decisions referred to the owner
 
-1. **The next wider rule, unbuilt:** deployed scripts and programs that call a command another
-   play installs. Bullet: "Leaving unbuilt the next wider [Rule] that clause 3.1 required the
-   [Practitioner] to name, where it was rejected because no [Instance] of it exists today rather
-   than because the [Hazard] cannot arise there." The independent search has since looked: 6
-   deployed programs make 13 such calls (search-2, "Wider class"), among them
-   `shutdown-with-update` calling `ccy-sessions notify ...` and `helpers/self_update/cycle.py`
-   calling `ccy-sessions wind-down --wait`, each checked for presence only or not at all. So the
-   ground is no longer "no instance exists". Fixed 0, remaining 13 known. These are outside this
-   rule's class (a deployed program, not an Ansible task), so they are not this remediation's to
-   fix; they are the owner's decision with the wider rule. What it would take: link each deployed
-   script to its installing play, and judge its calls the same way, in bash (`mvdan.cc/sh`) and
-   Go, then fix the 13.
-2. **Misses 4 and 5 above**, left narrower (5 only for the `when:` half; its tag half is
-   widened). Bullet: "Leaving a [Rule] narrower than an independent search under clause 3.1
-   showed it should be, where the reason is that the wider check is harder to build without
+1. **The next wider class, undefended for now:** deployed scripts and programs that call a
+   command another play installs, with a verb and no check. The independent search found 6 such
+   programs making 13 calls (search-2, "Wider class"), among them `shutdown-with-update` calling
+   `ccy-sessions notify ...` and `helpers/self_update/cycle.py` calling
+   `ccy-sessions wind-down --wait`, checked for presence only or not at all. Recorded as issue
+   #715, where the project's decisions are listed. A rule for it is achievable, so not building
+   it is the owner's: "Deciding that a [Class] will not be defended at all, where a [Rule] for it
+   is achievable." The 13 calls are outside this rule's class (a deployed program, not an Ansible
+   task), and fixing them belongs with that decision: "Accepting a known [Instance] as unfixed for
+   any reason." Fixed 0, remaining 13. What it would take: link each deployed program to its
+   installing play, judge its calls in bash (`mvdan.cc/sh`), Python and Go, and give each of the
+   13 a version check that names the play.
+2. **Misses 4, 5 (its `when:` half) and 7 (a loop over a host variable)**, left narrower.
+   Bullet: "Leaving a [Rule] narrower than an independent search under clause 3.1 showed it
+   should be, where the reason is that the wider check is harder to build without
    [False positives] rather than that the [Hazard] is absent from what it would add." Fixed 0,
    remaining 0 known. What to try: for 4, a sub-verb list per command read from its own `--help`;
-   for 5, a finding only where the install's `when:` is not one the call also carries.
+   for 5, a finding only where the install's `when:` is not one the call also carries; for 7,
+   reading the loop's variable from the example host vars the repository ships.
 
-The rule is merged at the width above with no known instance of its class unfixed.
+The rule will merge at the width above with no known instance of its class unfixed.
 
 ## Permanence
 
@@ -294,8 +355,10 @@ scope and by `qa-all.bash`; this remediation did not change CI.
 - The skill's independent searcher could not be dispatched from a sub-agent, and later not from
   the dispatching session while its usage window was at its spawn cutoff. It ran once that
   window reset (search-2, above).
-- The rule does not recognise a `--help` check whose task names the command through a variable
-  (issue #714); the fixes used the tolerate-then-assert form instead.
+- The rule did not recognise a `--help` check whose task names the command through a variable
+  (issue #714); fixed in `69d798aa4`.
+- The gate does not read `host_vars`, so a command installed by a loop over a host variable has
+  no name the rule can see (miss 7).
 - `qa-ansible-syntax` cannot run in this container (no `ansible-playbook`, no vault password
   file); CI's run on the merge covers the changed plays.
 
@@ -307,9 +370,33 @@ tree (the originating line is a finding at `828c9eb47` and not at `c13f585a6`) a
 `TestDeployedCommandVerbUncheckedCatchesTheIssue709Shape`, which holds the issue's shape as a
 finding. `play-basic-configs.yml` also tags the `update-only` install, its dnf hook tasks and the
 Go toolchain import `update-only`, so `--tags update-only` installs the binary alone
-(`c13f585a6`, `52026cf44`).
+(`c13f585a6`, `52026cf44`). It was fixed before the sweep was complete (see Fixes), a departure
+from the method's order.
+
+Whether the reported behaviour (the play stopping at rc 64 against an older `update-only`) is
+pinned by a check a runner executes: no. Such a check needs a host with an old `update-only`
+installed and the play run against it, which only the VM lab could do, as a scenario that installs
+an older release first; none is offered, because the rule now refuses every unchecked call of
+this shape statically before any run, and the assert it requires is exercised on every run of
+the play on a current host. The rule's red and green runs and
+`TestDeployedCommandVerbUncheckedCatchesTheIssue709Shape` hold the shape.
 
 ## Conformance review
 
-Pending, on the work commits from `828c9eb47` to `58701545c`: the skill's conformance reviewer,
-written to `CLAUDE/DBF/2026-12-19-deployed-command-verb-unchecked-review.md`.
+**First review**, on the work commits `828c9eb47` to `58701545c`:
+`CLAUDE/DBF/2026-12-19-deployed-command-verb-unchecked-review.md`. Verdict: does not conform. It
+reproduced every red and green run and the 6, 10 and 12 counts. Findings and their resolution:
+
+1. Rule wider than the class (5 old-verb matches): class redrawn to any verb (Defect and class);
+   counts restated. Report revision.
+2. Loop and directory installs unseen: widened (`62126e755`, `d6c7c5caf`); a loop over a host
+   variable recorded as miss 7 and referred.
+3. Independent search after the rule: recorded as a departure from clause 3.1 (Independent search).
+4. Original and 4 instances fixed before their defence: recorded as departures (Fixes).
+5. Known false reports: fixed (`0c2205e7e`, `69d798aa4`).
+6. No retained fixtures, no narrowing sentences: `a04f8a92a` and `78fe1b851`.
+7. Wider class not recorded, wrong bullet: issue #715; the bullets now quoted fit (referral 1).
+8. Runner check: stated why none is offered (The original defect).
+9. Proof's missing reds and "merged": corrected; Part B sentences labelled as this report's own.
+
+**Second review**: pending, on the new final work commit `78fe1b851`.
