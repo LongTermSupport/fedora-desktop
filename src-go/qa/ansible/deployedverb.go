@@ -61,10 +61,11 @@ import (
 //
 // What it leaves out, and why (CLAUDE/QA.md; the fixture tree keeps each miss as a record
 // marked LEFT-OUT). A call after an install of the same command earlier in the same run: in the
-// same file, in a task file it imports or includes before the call, or, for a task file, before
-// every import of it; such an install counts only when it runs under every --tags selection
-// that runs the call (tagsCover, on the tags each task carries and inherits from its blocks
-// and play; importedGates for an import's or include's gates). The copy the call meets is then
+// same file, in a task file it imports or includes before the call (directly or through that
+// file's own imports, importedInstall), or, for a task file, before every import of it; such an
+// install counts only when it runs under every --tags selection that runs the call (tagsCover,
+// on the tags each task carries and inherits from its blocks and play; applyImport for the
+// gates each import or include on the chain adds). The copy the call meets is then
 // the one the same run installed from the same commit, so it cannot predate the verb. The
 // misses, where the hazard can arise: an install behind a when: counts as done, and so does one
 // --skip-tags skips; a sub-verb (seats list) is a value, so only seats is judged; a loop over a
@@ -377,7 +378,7 @@ func uncheckedCall(files []verbFile, installed map[string][]install, runs runInd
 			continue
 		}
 		tags := tagsOf(f.tasks[i])
-		if installedEarlierIn(ins, runs, f, i, [][]string{tags}) || installedByEveryImporter(files, ins, runs, f.rel, tags) {
+		if installedEarlierIn(files, ins, runs, f, i, [][]string{tags}) || installedByEveryImporter(files, ins, runs, f.rel, tags) {
 			continue
 		}
 		if c.unchecked = uncheckedVerbs(f, i, c); len(c.unchecked) > 0 {
@@ -1289,24 +1290,64 @@ func isNameByte(ch byte) bool {
 
 // installedEarlierIn is whether the command is installed earlier in each run of task index of
 // f (runs), by a task that runs under every tag selection that runs the call: earlier in f
-// itself, or in a task file an import_tasks or include_tasks of f before index brings in, made
-// in each run that reaches the call through f (everyRun).
-func installedEarlierIn(ins []install, runs runIndex, f verbFile, index int, gates [][]string) bool {
+// itself, or in a task file an import_tasks or include_tasks of f before index brings in,
+// directly or through its own imports (importedInstall), made in each run that reaches the
+// call through f (everyRun).
+func installedEarlierIn(files []verbFile, ins []install, runs runIndex, f verbFile, index int, gates [][]string) bool {
 	if slices.ContainsFunc(ins, func(in install) bool {
 		return in.rel == f.rel && in.index < index && gatesCovered([][]string{in.tags}, gates) && everyRun(in.via, runs[f.rel])
 	}) {
 		return true
 	}
 	for ti, t := range f.tasks[:index] {
-		through := make([]string, 0, len(runs[f.rel]))
-		for _, key := range runs[f.rel] {
-			through = append(through, stepKey(key, f.rel, ti))
-		}
-		if slices.ContainsFunc(ins, func(in install) bool {
-			return in.rel != f.rel && importsFile(t, f.vars, in.rel) && gatesCovered(importedGates(t, in.tags), gates) &&
-				everyRun(in.via, through)
-		}) {
+		step := importLink{from: f, task: t, index: ti, outer: runs[f.rel], wrap: func(g [][]string) [][]string { return g }}
+		if importedInstall(files, ins, step, gates, 0) {
 			return true
+		}
+	}
+	return false
+}
+
+// importLink is one import or include task on a chain from the call's file: the file it is in,
+// the task and its index there, the run keys that reach that file along the chain (outer), and
+// wrap, the tag gates the chain's earlier imports give a task this one brings in.
+type importLink struct {
+	from  verbFile
+	task  uxTask
+	index int
+	outer []string
+	wrap  func([][]string) [][]string
+}
+
+// importedInstall is whether the task file an import or include brings in installs the
+// command, itself or through its own imports, at most maxImportDepth further (every task of
+// that file runs before what follows the import), by an install that runs under every tag
+// selection that runs the call (its gates, those each import of the chain gives it:
+// applyImport) and is made in each run that reaches it along the chain (everyRun).
+func importedInstall(files []verbFile, ins []install, link importLink, gates [][]string, depth int) bool {
+	through := make([]string, 0, len(link.outer))
+	for _, key := range link.outer {
+		through = append(through, stepKey(key, link.from.rel, link.index))
+	}
+	wrap := func(g [][]string) [][]string { return link.wrap(applyImport(link.task, g)) }
+	if slices.ContainsFunc(ins, func(in install) bool {
+		return in.rel != link.from.rel && importsFile(link.task, link.from.vars, in.rel) &&
+			gatesCovered(wrap([][]string{in.tags}), gates) && everyRun(in.via, through)
+	}) {
+		return true
+	}
+	if depth >= maxImportDepth {
+		return false
+	}
+	for _, g := range files {
+		if g.rel == link.from.rel || !importsFile(link.task, link.from.vars, g.rel) {
+			continue
+		}
+		for ti, t := range g.tasks {
+			next := importLink{from: g, task: t, index: ti, outer: through, wrap: wrap}
+			if (t.module == modImportTasks || t.module == modIncludeTasks) && importedInstall(files, ins, next, gates, depth+1) {
+				return true
+			}
 		}
 	}
 	return false
@@ -1390,7 +1431,7 @@ func installedByEveryImporter(files []verbFile, ins []install, runs runIndex, re
 			if !importsFile(t, f.vars, rel) {
 				continue
 			}
-			if !installedEarlierIn(ins, runs, f, i, importedGates(t, callTags)) {
+			if !installedEarlierIn(files, ins, runs, f, i, applyImport(t, [][]string{callTags})) {
 				return false
 			}
 			found = true
@@ -1399,20 +1440,24 @@ func installedByEveryImporter(files []verbFile, ins []install, runs runIndex, re
 	return found
 }
 
-// importedGates are the tag gates a call in an imported or included file passes: an
-// import_tasks gives its tags (own and inherited) to every task it imports, one gate; an
-// include_tasks is a gate of its own, and gives its tasks only the tags of its apply.
-func importedGates(importTask uxTask, callTags []string) [][]string {
+// applyImport is the tag gates a task in an imported or included file passes, from its gates
+// within that file (the last one the tags the task carries and inherits there; one gate for a
+// task, more inside an include): an import_tasks gives its tags (own and inherited) to every
+// task it imports, so they join that last gate; an include_tasks gives its tasks only the tags
+// of its apply, and is a gate of its own, which becomes the last.
+func applyImport(importTask uxTask, gates [][]string) [][]string {
+	out := slices.Clone(gates)
+	last := len(out) - 1
 	if importTask.module == modImportTasks {
-		return [][]string{union(callTags, tagsOf(importTask))}
+		out[last] = union(out[last], tagsOf(importTask))
+		return out
 	}
-	inner := callTags
 	if v := importTask.moduleValue(); v != nil && v.Kind == yaml.MappingNode {
 		if apply := mappingValue(v, "apply"); apply != nil && apply.Kind == yaml.MappingNode {
-			inner = union(callTags, tagsIn([]*yaml.Node{apply}))
+			out[last] = union(out[last], tagsIn([]*yaml.Node{apply}))
 		}
 	}
-	return [][]string{inner, tagsOf(importTask)}
+	return append(out, tagsOf(importTask))
 }
 
 // union is the tags of a and b, each once.

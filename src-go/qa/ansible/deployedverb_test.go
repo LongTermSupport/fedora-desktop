@@ -132,6 +132,33 @@ func TestDeployedCommandVerbUncheckedJudgesAnImportedInstallByItsTags(t *testing
 	}
 }
 
+// An install two imports deep (play -> tasks/a.yml -> tasks/b.yml) pairs with a later call of
+// the play only under the tag rule, the tags inherited along the chain: an import tagged alpha,
+// the play's or tasks/a.yml's, does not run under --tags beta, which runs the call.
+func TestDeployedCommandVerbUncheckedJudgesATransitiveImportedInstallByItsTags(t *testing.T) {
+	sources := func(outerTag, innerTag, callTag string) []yamlSource {
+		return []yamlSource{
+			{rel: "tasks/b.yml", data: []byte("- name: Install it\n  ansible.builtin.copy:\n" +
+				"    src: it\n    dest: /usr/local/bin/it\n")},
+			{rel: "tasks/a.yml", data: []byte("- name: B\n  ansible.builtin.import_tasks: tasks/b.yml\n" +
+				"  tags: [" + innerTag + "]\n")},
+			{rel: "playbooks/play-a.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+				"    - name: A\n      ansible.builtin.import_tasks: tasks/a.yml\n      tags: [" + outerTag + "]\n" +
+				"    - name: Call it\n      ansible.builtin.command: /usr/local/bin/it --verb\n" +
+				"      changed_when: false\n      tags: [" + callTag + "]\n")},
+		}
+	}
+	for _, c := range []struct{ outer, inner string }{{"alpha", ""}, {"", "alpha"}, {"alpha", "alpha"}} {
+		if got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources(c.outer, c.inner, "alpha")); len(got) != 0 {
+			t.Errorf("imports tagged %q then %q, call alpha: got %q", c.outer, c.inner, got)
+		}
+		got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources(c.outer, c.inner, "beta"))
+		if len(got) != 1 || !strings.HasPrefix(got[0], "playbooks/play-a.yml:7: ") || !strings.Contains(got[0], "tasks/b.yml") {
+			t.Errorf("imports tagged %q then %q, call beta: got %q", c.outer, c.inner, got)
+		}
+	}
+}
+
 // deniedFS refuses every open, as a directory the gate may not read does.
 type deniedFS struct{}
 

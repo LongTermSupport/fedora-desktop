@@ -3276,15 +3276,18 @@ beside the file, its parent or each play that imports or includes it, directly o
 installs are then not known; one whose src is any other template is left out, below), or each member an `unarchive` into one
 includes, by its base name), with an argument other than `--help`, `-h` or `--version`, where the copy
 it meets may come from another run: no install of that command earlier in the same file or in
-a task file it imports or includes before the call, and, for a task file, not every file that
-imports or includes it installs the command before the import. An earlier install counts only when it runs under every `--tags` selection that runs
+a task file it imports or includes before the call (directly, or through that file's own
+imports and includes, up to eight deep: play, `tasks/a.yml`, `tasks/b.yml` installs), and, for a
+task file, not every file that imports or includes it installs the command before the import
+in the same way. An earlier install counts only when it runs under every `--tags` selection that runs
 the call, judged on the tags each task carries and inherits from its blocks and play: an
 install tagged `never` covers only a call tagged `never` too; otherwise an install tagged
 `always` covers every call; a call tagged `never` (which `--tags never` runs) needs an install
 tagged `never`; an untagged call (which `--tags untagged` runs) needs an install that is
 untagged too, or tagged `always`; and any other install covers a call whose every tag but
 `never` it carries. A task an `import_tasks` brings in carries the import's tags; an
-`include_tasks` is a gate of its own, and its tasks carry only the tags of its `apply`. So a
+`include_tasks` is a gate of its own, and its tasks carry only the tags of its `apply`; an
+install several imports away carries the tags of every import on the chain. So a
 call tagged `[never, T]` after an install tagged only `X` is reported: `--tags T` runs the
 call and skips the install. The `never` selection is judged, but none of the fixes this rule
 led to in the tree was made for it: the nine calls the `untagged` selection added were all
@@ -3326,7 +3329,8 @@ command fails the same way on a copy from a release that renamed or dropped it.
 **What it leaves out, and why.**
 
 - A call after an install of the same command earlier in the same run (in the same file, in a
-  task file imported before the call, or before every import of the call's task file), under
+  task file imported before the call, directly or through its own imports, or before every
+  import of the call's task file), under
   every `--tags` selection that runs the call: the copy the call meets is the one the same run
   installed from the same commit, so it cannot predate the verb.
 
