@@ -66,7 +66,7 @@ func TestDeployedCommandVerbUncheckedProvesItselfAgainstTheFixtureTree(t *testin
 			t.Errorf("%s: finding lines\n got %v\nwant %v\n%s", src.rel, got, want, strings.Join(mine, "\n"))
 		}
 	}
-	if leftOut < 8 {
+	if leftOut < 9 {
 		t.Fatalf("the fixture tree marks only %d records of what the rule leaves out; it lost some", leftOut)
 	}
 }
@@ -178,7 +178,7 @@ func TestTagsCover(t *testing.T) {
 		want          bool
 	}{
 		{nil, nil, true},
-		{[]string{"a"}, nil, false},
+		{[]string{"a"}, nil, true}, // --tags untagged is not judged (QA.md, "What it leaves out")
 		{[]string{"always"}, nil, true},
 		{[]string{"a"}, []string{"never"}, false},
 		{[]string{"never", "a"}, []string{"never"}, true},

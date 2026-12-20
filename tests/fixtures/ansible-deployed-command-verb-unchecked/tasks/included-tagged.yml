@@ -10,7 +10,8 @@
   tags: [beta]
 
 # ok: untagged, so it runs only in a run that selects every task without never, which runs the
-# install; --tags beta runs the include but not this task.
+# install; --tags beta runs the include but not this task. (--tags untagged,beta runs both and
+# skips the install: the rule does not judge --tags untagged, a record in play-installs.yml.)
 - name: Call include-ok
   ansible.builtin.command: /usr/local/bin/include-ok --new-verb
   changed_when: false

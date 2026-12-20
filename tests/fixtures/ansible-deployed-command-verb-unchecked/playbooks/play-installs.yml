@@ -187,9 +187,10 @@
         mode: "0755"
       tags: [alpha]
 
-    # --tags untagged runs the untagged call and skips the install tagged alpha.
+    # What the rule leaves out, kept as a record: --tags untagged runs the untagged call and
+    # skips the install tagged alpha, but the rule does not judge --tags untagged.
     - name: Call untagged-call with no tag
-      ansible.builtin.command: /usr/local/bin/untagged-call --new-verb  # EXPECT-FINDING
+      ansible.builtin.command: /usr/local/bin/untagged-call --new-verb  # LEFT-OUT: --tags untagged skips the install
       changed_when: false
 
     # --tags never runs a call tagged only never, and skips the install tagged alpha.

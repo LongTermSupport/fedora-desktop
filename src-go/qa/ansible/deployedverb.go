@@ -60,7 +60,7 @@ import (
 // and play; importedGates for an import's or include's gates). The copy the call meets is then
 // the one the same run installed from the same commit, so it cannot predate the verb. The
 // misses, where the hazard can arise: an install behind a when: counts as done, and so does one
-// --skip-tags skips; a sub-verb (seats list) is a value, so only seats is judged; a loop over a
+// --skip-tags or --tags untagged skips (an untagged call runs under --tags untagged alone); a sub-verb (seats list) is a value, so only seats is judged; a loop over a
 // variable none of the file's variables holds (a host_vars list, which the gate does not read,
 // or a list an importer sets for a task file it imports) and an unarchive with no include
 // install no command the rule knows; and an argv the rule cannot read (a template that is no
@@ -878,31 +878,71 @@ func installedEarlierIn(ins []install, f verbFile, index int, gates [][]string) 
 }
 
 // gatesCovered is whether an install whose tag gates are installGates runs whenever a call
-// whose gates are callGates does: the call runs only when each of its gates passes, so each
-// gate of the install must be covered by one of the call's.
+// whose gates are callGates does: under a plain run, and under each smallest --tags selection
+// that runs the call (callSelections). A task runs only when each of its gates passes, and a
+// gate passes under more tags, never fewer, so those selections decide.
 func gatesCovered(installGates, callGates [][]string) bool {
-	return !slices.ContainsFunc(installGates, func(install []string) bool {
-		return !slices.ContainsFunc(callGates, func(call []string) bool { return tagsCover(install, call) })
+	if allGatesPass(callGates, nil, true) && !allGatesPass(installGates, nil, true) {
+		return false
+	}
+	return !slices.ContainsFunc(callSelections(callGates), func(s []string) bool {
+		return !allGatesPass(installGates, s, false)
 	})
 }
 
-// tagsCover is whether a task with the install's tags runs under every --tags selection that
-// runs a task with the call's tags. A task tagged never runs only when another of its tags is
-// selected, so a call without never (a plain run runs it) is not covered by an install with
-// never. Otherwise an install tagged always runs under every selection, and any other install
-// runs under exactly the selections naming one of its tags: it must carry every tag of the
-// call but never, and an untagged call (run only by a plain run) is covered by it.
+// tagsCover is whether a task with the install's tags runs under every selection that runs a
+// task with the call's tags (gatesCovered, one gate each).
 func tagsCover(installTags, callTags []string) bool {
-	installNever := slices.Contains(installTags, "never")
-	if installNever && !slices.Contains(callTags, "never") {
-		return false
-	}
-	if !installNever && slices.Contains(installTags, "always") {
+	return gatesCovered([][]string{installTags}, [][]string{callTags})
+}
+
+// allGatesPass is whether every gate passes (gatePasses).
+func allGatesPass(gates [][]string, selection []string, plain bool) bool {
+	return !slices.ContainsFunc(gates, func(g []string) bool { return !gatePasses(g, selection, plain) })
+}
+
+// gatePasses is whether a gate of tags passes a plain run (every task not tagged never) or
+// --tags with the selection: a gate tagged never passes only when the selection names one of
+// its tags (never too, as --tags never does); otherwise one tagged always passes every
+// selection, one with no tags only untagged, and any other passes when the selection names one
+// of its tags.
+func gatePasses(g, selection []string, plain bool) bool {
+	never := slices.Contains(g, "never")
+	switch {
+	case plain:
+		return !never
+	case !never && slices.Contains(g, "always"):
 		return true
+	case len(g) == 0:
+		return slices.Contains(selection, "untagged")
 	}
-	return !slices.ContainsFunc(callTags, func(tag string) bool {
-		return tag != "never" && !slices.Contains(installTags, tag)
-	})
+	return slices.ContainsFunc(g, func(tag string) bool { return tag != "always" && slices.Contains(selection, tag) })
+}
+
+// callSelections is each smallest --tags selection that passes every gate: one tag picked from
+// each gate (none for one that always passes). A gate with no tags passes only --tags untagged,
+// which is not judged (CLAUDE/QA.md, "What it leaves out"), so it leaves no selection.
+func callSelections(gates [][]string) [][]string {
+	selections := [][]string{nil}
+	for _, g := range gates {
+		var picks []string
+		switch {
+		case !slices.Contains(g, "never") && slices.Contains(g, "always"):
+			continue
+		case len(g) == 0:
+			return nil
+		default:
+			picks = slices.DeleteFunc(slices.Clone(g), func(tag string) bool { return tag == "always" })
+		}
+		var next [][]string
+		for _, s := range selections {
+			for _, pick := range picks {
+				next = append(next, append(slices.Clone(s), pick))
+			}
+		}
+		selections = next
+	}
+	return selections
 }
 
 // installedByEveryImporter is whether a task file has importers, and each installs the command
