@@ -38,7 +38,9 @@ func run(ctx context.Context, args []string, r proc.Runner) int {
 }
 
 // held is qa-lock's held: a usage error, a missing toolchain line, an interrupted lock wait, a
-// lock error and a release error are qa-lock's own exits, documented as 2 and 130.
+// lock error and a release error are qa-lock's own exits, documented as 2 and 130. NARROWING:
+// its result reaches os.Exit straight (finish's code, run's return, main's local), so it is the
+// command's exit edge, and its constants are the command's documented contract.
 func held(ctx context.Context, args []string, r proc.Runner) int {
 	if args[0] == "-" {
 		return exitCannotRun
@@ -71,8 +73,13 @@ func take(ctx context.Context) (func() error, error) {
 	return func() error { return nil }, nil
 }
 
-// runCommand writes the runner's verdicts where the command's status goes (finding 17).
+// runCommand writes the runner's verdicts where the command's status goes (finding 17). It is
+// not the exit edge: held holds its result in a local before returning it. Its 127 is a start
+// failure decided before the run, the case the edge narrowing must not spare.
 func runCommand(ctx context.Context, r proc.Runner, argv []string) int {
+	if len(argv) < 2 {
+		return 127 // want `127, a value the runner decided`
+	}
 	res, err := r.Run(ctx, proc.Cmd{Argv: argv})
 	switch {
 	case err != nil:

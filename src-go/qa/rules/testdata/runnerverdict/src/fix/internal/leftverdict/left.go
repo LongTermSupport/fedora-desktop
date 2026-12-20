@@ -119,5 +119,22 @@ func waitDelay(err error) (int, error) {
 	return 0, err
 }
 
+// exitCode is a command's exit code type, as the kit's term.ExitCode.
+type exitCode int
+
+// LEFT-OUT: a status converted to another type (term.ExitCode(exit.Code) at src-go's command
+// edges). The rule does not follow a conversion; following it would report src-go's edges in
+// internal packages (a start failure as ExitFailure beside the status passed on), which carry no
+// hazard by the exit-edge sentence, but which an analysis of that package cannot know as edges,
+// because the os.Exit is in the cmd package that imports it.
+func converted(f execx.Foregrounder, stopped bool) exitCode {
+	exit, err := f.Foreground(execx.Cmd{})
+	code := exitCode(exit.Code)
+	if err != nil || stopped {
+		code = 130
+	}
+	return code
+}
+
 // Use keeps the fixtures referenced.
-var Use = []any{caught, transcriptLine, startFailure, mapped, signalled, computed, throughValue, waitDelay}
+var Use = []any{caught, transcriptLine, startFailure, mapped, signalled, computed, throughValue, waitDelay, converted}

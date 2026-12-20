@@ -5842,7 +5842,8 @@ was one too; its unit that exits 0 with a process still holding its output is no
 unit's own), and passes with the leftover said (issue #718's sibling class).
 
 **What it flags**, in non-test files: a write of the runner's status field outside its runner
-(`proc.Result.Code` outside `qa/internal/proc`, `execx.Result.ExitCode` outside `execx`); a
+(`proc.Result.Code` outside `qa/internal/proc`; `execx.Result.ExitCode` and the `Code` of
+`execx.Exit` and `execx.ExitStatus` outside `execx`); a
 constant written into a status slot (a local or a function result that holds a child's status,
 from a runner's result, an error's `Code`, the `Code` of the kit's `execx.Exit` (`Foreground`)
 or `execx.ExitStatus` (a started command's `Wait`), or `os.ProcessState.ExitCode()`, found to a
@@ -5851,19 +5852,22 @@ the slot's default or on a branch on a runner verdict (`TimedOut`, `Leftover`, a
 with no error beside it; and an ordered comparison of `proc.Result.Code` or an error type's
 `Code` with a constant, where the runner's -1 for a kill reads as one of the tool's statuses.
 
-**Calibration**: three forms are flagged whichever paths follow them, because whether they
-carry the hazard is decided by code the rule does not follow. A default 0 is flagged even where
-every later branch overwrites it on each path that is not the child's own success (meta-deploy's
+**Calibration**: two forms are flagged whichever paths follow them, because whether they carry
+the hazard is decided by code the rule does not follow. A default 0 is flagged even where every
+later branch overwrites it on each path that is not the child's own success (meta-deploy's
 `exec` at the red commit): one added branch makes it a pass no child reported. An ordered
 comparison is flagged even where the kill's -1 lands on the failing side (git-prompt-git's
-`Code > 0` at the red commit): the side is chosen by the runner's sentinel, not by the reader. A
-constant returned by a function whose result also passes a child's status on is flagged even
-when it is the command's own exit at its edge (qa-lock's `held` at the red commit): the
-narrowing that would spare it, a return before any status is held, would also spare a start
-failure decided before the run and written as 127, which carries the hazard, so it is referred
-to the owner and not made.
+`Code > 0` at the red commit): the side is chosen by the runner's sentinel, not by the reader.
+A constant returned by a command's exit edge is not a calibration form: it is narrowed (below).
 
-**Narrowings**, each with why the hazard cannot arise in what it excludes: a status computed
+**Narrowings**, each with why the hazard cannot arise in what it excludes: a constant returned
+by a command's exit edge (qa-lock's `held` at the red commit), a function whose call `os.Exit`
+is given (straight or through the local it is given), or whose call an edge returns straight
+or passes straight to the call it returns as a value of that call's type (`emit.Finish`'s
+code): at a command's own exit edge the code is the command's documented contract for that
+verdict, and its readers read that contract. A function whose result an edge holds in a local
+first is not an edge, so a start failure written as 127 where the child is run is still
+flagged, and an edge is known only in the package that calls `os.Exit`. A status computed
 from the child's signal (`128+n`, `-n`) can be the runner's own kill, but every reader in this
 repository treats a status above 128 or below 0 as stopped, never as a pass or an answer of the
 tool; a 0 on an `exec.ErrWaitDelay` branch is the child's own, because os/exec returns
@@ -5873,12 +5877,10 @@ before the status is read.
 
 **Not caught**, each kept as a LEFT-OUT form in
 `testdata/runnerverdict/src/fix/internal/leftverdict`: a status carried in a struct of the
-caller's own, a map or a channel; a verdict written as a computed value (`code =
-stop.ExitCode()`); a status reached through a function value or an interface method; a 0 on a
+caller's own, a map or a channel; a verdict written as a computed value (`code = stop.ExitCode()`); a status reached through a function value or an interface method; a 0 on a
 branch whose condition names no runner verdict but is one; a status written as text and parsed
-by another program; and the same construct in bash, Python or JavaScript. A write of `execx`'s
-`Exit` or `ExitStatus` `Code` outside `execx` is in the class and not caught; no such write is in
-the tree.
+by another program; a status converted to another type (`term.ExitCode(exit.Code)`), whose
+conversion is not followed; and the same construct in bash, Python or JavaScript.
 
 **How to fix a violation.** Give the runner's verdict a value of its own (a field, an outcome
 type, or an error returned beside the result, as `qa-changed`'s `leftoverError`), judge it

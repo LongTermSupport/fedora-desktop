@@ -15,7 +15,9 @@ import (
 // status line's -1 sentinel, vmtest's 124 and its harness's 1 through a function of the same
 // package, a status passed straight on, another package's status function), the clean forms
 // (the verdict carried beside the status, a 0 where the runner reported no error, a
-// signal-derived status, an exact read), and the forms left out, each with its reason.
+// signal-derived status, an exact read), qa-lock's exit edge at the red commit (its own exits
+// spared, a pre-run 127 in the function that runs the child still flagged), and the forms left
+// out, each with its reason.
 func TestRunnerVerdictInStatus(t *testing.T) {
 	root := filepath.Join(analysistest.TestData(), "runnerverdict")
 	analysistest.Run(t, root, RunnerVerdictInStatus,

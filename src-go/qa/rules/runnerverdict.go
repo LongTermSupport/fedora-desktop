@@ -36,7 +36,7 @@ What it flags, in non-test files:
 
   - a write to the runner's status field outside the runner: proc.Result's Code (assignment,
     op-assignment, ++/--, or a composite literal naming Code) outside qa/internal/proc, and
-    execx.Result's ExitCode outside execx;
+    execx.Result's ExitCode and the Code of execx's Exit and ExitStatus outside execx;
   - a constant written into a status slot: a local variable, or a result of the function, that
     holds a child's exit status (an error type's Code field, proc.Result.Code,
     execx.Result.ExitCode, the Code of execx's Exit (Foreground) or ExitStatus (a started
@@ -51,20 +51,24 @@ What it flags, in non-test files:
     of a local holding one, with a constant: the runner writes -1 there for a command killed by
     a signal, which every such bound reads as one of the tool's own statuses.
 
-Calibration: three forms are flagged whichever paths follow them, because whether they carry
-the hazard is decided by code the rule does not follow. A default 0 is flagged even where every
+Calibration: two forms are flagged whichever paths follow them, because whether they carry the
+hazard is decided by code the rule does not follow. A default 0 is flagged even where every
 later branch overwrites it on each path that is not the child's own success (meta-deploy's
 exec at the red commit), because one added branch makes it a pass no child reported. An
 ordered comparison is flagged even where the kill's -1 lands on the failing side (git-prompt-
 git's Code > 0 at the red commit), because the side is chosen by the runner's sentinel, not by
-the reader. A constant returned by a function whose result also passes a child's status on is
-flagged even when it is the command's own exit at its edge, before or after the run (qa-lock's
-held at the red commit); the narrowing that would spare it, a return before any status is held,
-would also spare a start failure decided before the run and written as 127, which carries the
-hazard, so that narrowing is the owner's to decide and is not made.
+the reader.
 
 Narrowings, each with why the hazard cannot arise in what it excludes:
 
+  - a constant returned by a command's exit edge is not flagged (qa-lock's held at the red
+    commit): an edge is a function whose call os.Exit is given (straight, or through the local
+    it is given), or whose call an edge returns straight or passes straight to the call it
+    returns as a value of that call's type (emit.Finish's code). At a command's own exit edge
+    the code is the command's documented contract for that verdict, and its readers read that
+    contract. A function whose result an edge holds in a local first is not an edge, so a start
+    failure written as 127 in the function that runs the child is still flagged; an assignment
+    to a local inside an edge is still judged;
   - a status computed from the child's signal (128+n, -n) is not flagged: it can be the
     runner's own kill (execx's Cancel sends SIGTERM, qa/internal/proc kills a timed-out group),
     but every reader in this repository treats a status above 128 or below 0 as stopped, never
@@ -79,8 +83,9 @@ Not caught: a status carried in a struct of the caller's own (checkResult{code: 
 channel; a verdict written as a computed value rather than a constant (code =
 stop.ExitCode()); a status reached through a function value or an interface method, whose
 callee the rule cannot name, so no fact reaches the caller; a status written as text (a
-transcript line) and parsed elsewhere; a write of execx's Exit or ExitStatus Code outside
-execx (no such write is in the tree); and the same construct in bash, Python or JavaScript.
+transcript line) and parsed elsewhere; a status converted to another type
+(term.ExitCode(exit.Code)), whose conversion is not followed; and the same construct in bash,
+Python or JavaScript. An exit edge is known only in the package that calls os.Exit.
 
 How to fix: give the runner's verdict a field of its own (Leftover, TimedOut, Ended, a
 StartError), have every caller judge that field before the child's status, and leave the status
@@ -110,10 +115,11 @@ type verdictPass struct {
 	pass    *analysis.Pass
 	results map[*types.Func]map[int]bool
 	locals  map[*ast.FuncDecl]map[types.Object]bool
+	edges   map[*types.Func]bool
 }
 
 func runRunnerVerdict(pass *analysis.Pass) {
-	v := &verdictPass{pass: pass, results: map[*types.Func]map[int]bool{}, locals: map[*ast.FuncDecl]map[types.Object]bool{}}
+	v := &verdictPass{pass: pass, results: map[*types.Func]map[int]bool{}, locals: map[*ast.FuncDecl]map[types.Object]bool{}, edges: map[*types.Func]bool{}}
 	var decls []*ast.FuncDecl
 	for _, f := range pass.Files {
 		if isTestFile(pass, f) {
@@ -126,6 +132,7 @@ func runRunnerVerdict(pass *analysis.Pass) {
 		}
 	}
 	v.settle(decls)
+	v.exitEdges(decls)
 	for fn, rs := range v.results {
 		// Only an exported function can be called from another package, where the fact is read.
 		if fn.Exported() {
@@ -166,6 +173,112 @@ func (v *verdictPass) settle(decls []*ast.FuncDecl) {
 				changed = true
 			}
 		}
+	}
+}
+
+// exitEdges finds the functions whose result is the command's exit code: one whose call is
+// os.Exit's argument, or is assigned to the local os.Exit is given, and, to a fixed point, one
+// whose call an edge returns straight, or passes straight as an argument of the type the call it
+// returns gives (emit.Finish's code). Conversions are seen through; a result an edge holds in a
+// local before returning it is not an edge's, because the edge's own code decides the exit.
+func (v *verdictPass) exitEdges(decls []*ast.FuncDecl) {
+	for _, fd := range decls {
+		v.seedEdges(fd)
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, fd := range decls {
+			if !v.edges[v.funcOf(fd)] {
+				continue
+			}
+			forEachReturn(fd.Body, func(ret *ast.ReturnStmt) {
+				if len(ret.Results) == 1 && v.markReturnedEdges(ret.Results[0]) {
+					changed = true
+				}
+			})
+		}
+	}
+}
+
+// seedEdges marks the functions whose result fd hands to os.Exit.
+func (v *verdictPass) seedEdges(fd *ast.FuncDecl) {
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) != 1 || !isPkgFunc(calledFunc(v.pass, call), "os", "Exit") {
+			return true
+		}
+		arg := v.unconvert(call.Args[0])
+		if id, isIdent := arg.(*ast.Ident); isIdent {
+			v.markEdgesAssignedTo(fd, v.pass.TypesInfo.Uses[id])
+			return true
+		}
+		v.markEdgeCall(arg)
+		return true
+	})
+}
+
+// markEdgesAssignedTo marks each function whose call fd assigns straight to obj.
+func (v *verdictPass) markEdgesAssignedTo(fd *ast.FuncDecl, obj types.Object) {
+	if obj == nil {
+		return
+	}
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		lhs, rhs := assignedPairs(n)
+		if len(lhs) != len(rhs) {
+			return true
+		}
+		for i := range lhs {
+			if identObject(v.pass, lhs[i]) == obj {
+				v.markEdgeCall(v.unconvert(rhs[i]))
+			}
+		}
+		return true
+	})
+}
+
+// markReturnedEdges marks the function an edge's return calls, and each one called as an
+// argument of that call with the call's own type; it reports a change.
+func (v *verdictPass) markReturnedEdges(e ast.Expr) bool {
+	e = v.unconvert(e)
+	changed := v.markEdgeCall(e)
+	call, ok := e.(*ast.CallExpr)
+	if !ok {
+		return changed
+	}
+	t := v.pass.TypesInfo.TypeOf(call)
+	for _, arg := range call.Args {
+		a := v.unconvert(arg)
+		if at := v.pass.TypesInfo.TypeOf(a); t != nil && at != nil && types.Identical(at, t) {
+			changed = v.markEdgeCall(a) || changed
+		}
+	}
+	return changed
+}
+
+// markEdgeCall marks the function of this package e calls as an exit edge; it reports whether
+// that was new.
+func (v *verdictPass) markEdgeCall(e ast.Expr) bool {
+	call, ok := e.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	fn := calledFunc(v.pass, call)
+	if fn == nil || fn.Pkg() != v.pass.Pkg || v.edges[fn] {
+		return false
+	}
+	v.edges[fn] = true
+	return true
+}
+
+// unconvert is e with parentheses and type conversions taken off.
+func (v *verdictPass) unconvert(e ast.Expr) ast.Expr {
+	for {
+		e = ast.Unparen(e)
+		call, ok := e.(*ast.CallExpr)
+		if !ok || len(call.Args) != 1 || !v.pass.TypesInfo.Types[call.Fun].IsType() {
+			return e
+		}
+		e = call.Args[0]
 	}
 }
 
@@ -390,11 +503,9 @@ func (v *verdictPass) holdsStatus(e ast.Expr, tainted map[types.Object]bool) boo
 }
 
 // isStatusField is whether sel reads a child's exit status field: an error type's Code,
-// proc.Result's Code, execx.Result's ExitCode, or the Code of execx's Exit (Foreground) or
-// ExitStatus (a started command's Wait).
+// proc.Result's Code, or one of execx's status fields.
 func (v *verdictPass) isStatusField(sel *ast.SelectorExpr) bool {
-	return isErrorCodeField(v.pass, sel) || isResultField(v.pass, sel, procPkg, "Code") || isResultField(v.pass, sel, execxPkg, "ExitCode") ||
-		isOwnedField(v.pass, sel, execxPkg, "Exit", "Code") || isOwnedField(v.pass, sel, execxPkg, "ExitStatus", "Code")
+	return isErrorCodeField(v.pass, sel) || isResultField(v.pass, sel, procPkg, "Code") || v.isExecxStatusField(sel)
 }
 
 // resultType is the name a runner gives the struct a run's outcome is carried in.
@@ -497,9 +608,10 @@ func (v *verdictPass) checkVarSpec(n *ast.ValueSpec, tainted map[types.Object]bo
 	}
 }
 
-// checkReturn judges each value a return gives a status result of fn.
+// checkReturn judges each value a return gives a status result of fn. An exit edge's returns
+// are not judged: there the code is the command's documented contract, which its readers read.
 func (v *verdictPass) checkReturn(fn *types.Func, n *ast.ReturnStmt, stack []ast.Node) {
-	if fn == nil || len(v.results[fn]) == 0 {
+	if fn == nil || len(v.results[fn]) == 0 || v.edges[fn] {
 		return
 	}
 	besideErr := returnsError(v.pass, n)
@@ -614,9 +726,16 @@ func (v *verdictPass) reportFieldWrite(e ast.Expr, inRunner, inExecx bool) {
 	if !ok {
 		return
 	}
-	if !inRunner && isResultField(v.pass, sel, procPkg, "Code") || !inExecx && isResultField(v.pass, sel, execxPkg, "ExitCode") {
+	if !inRunner && isResultField(v.pass, sel, procPkg, "Code") || !inExecx && v.isExecxStatusField(sel) {
 		v.pass.Reportf(sel.Pos(), "the runner's exit status rewritten outside the runner"+runnerVerdictMsg)
 	}
+}
+
+// isExecxStatusField is whether sel selects a status field of execx's: Result's ExitCode, or the
+// Code of Exit (Foreground) or ExitStatus (a started command's Wait).
+func (v *verdictPass) isExecxStatusField(sel *ast.SelectorExpr) bool {
+	return isResultField(v.pass, sel, execxPkg, "ExitCode") ||
+		isOwnedField(v.pass, sel, execxPkg, "Exit", "Code") || isOwnedField(v.pass, sel, execxPkg, "ExitStatus", "Code")
 }
 
 // checkResultLiteral reports a runner's result built outside the runner with its status set.
@@ -630,6 +749,8 @@ func (v *verdictPass) checkResultLiteral(n *ast.CompositeLit, inRunner, inExecx 
 		field = "Code"
 	case !inExecx && isOwnedNamed(t, execxPkg, resultType):
 		field = "ExitCode"
+	case !inExecx && (isOwnedNamed(t, execxPkg, "Exit") || isOwnedNamed(t, execxPkg, "ExitStatus")):
+		field = "Code"
 	default:
 		return
 	}
