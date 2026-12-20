@@ -254,6 +254,40 @@
     loop_var: fixture_sweep
   changed_when: false
 
+# A check written with the call's own loop (review 9, N30): the assert tests each item, as a
+# bare name or as a template, so each verb the call runs is checked.
+- name: Read what the installed tool accepts, for the verbs a looped assert checks
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, --help]
+  register: fixture_tool_help_each
+  changed_when: false
+  check_mode: false
+
+- name: Assert the installed tool has each verb, by the bare item
+  ansible.builtin.assert:
+    that: item in fixture_tool_help_each.stdout
+    fail_msg: >-
+      The installed tool predates {{ item }}: run playbooks/play-installs.yml first.
+  loop: [tidy-a, tidy-b]
+
+- name: Tidy with each verb the bare item checks
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, "{{ item }}"]
+  loop: [tidy-a, tidy-b]
+  changed_when: false
+
+- name: Assert the installed tool has each verb, by the item's template
+  ansible.builtin.assert:
+    that: "'{{ item }}' in fixture_tool_help_each.stdout"
+    fail_msg: >-
+      The installed tool predates {{ item }}: run playbooks/play-installs.yml first.
+  loop: [tidy-c, tidy-d]
+
+- name: Tidy with each verb the item's template checks
+  ansible.builtin.command: /usr/local/bin/tool {{ item }}
+  loop: [tidy-c, tidy-d]
+  changed_when: false
+
 # What the rule leaves out, kept as a record (review 8, N28): a verb from a loop whose items
 # the gate cannot read (a variable no scanned file sets) is a value, so it is not judged.
 - name: Sweep with each verb of a list no scanned file sets
