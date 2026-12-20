@@ -67,7 +67,10 @@ import (
 // list literal), each list it can be a call of its own with the list's flags as words. An
 // argument naming the task's loop item is read once per item of a loop over a literal list or
 // a list variable of the run's, the item put in as an install's is (callItems); with a loop
-// the gate does not read, it is a value. It is reported unless the copy it
+// the gate does not read, it is a value. An argument that is a template is first read through
+// the task's own vars, its blocks' and play's, and the run's (taskVars, resolvedArgs); one still
+// a template after that and after the item is put in is a value (commandCallOf), its value known
+// only when the play runs. It is reported unless the copy it
 // meets is the one the same run installed (below), or unless the call is checked:
 // the command's --help read earlier into a register (resolved through the run's variables as
 // the call is), then asserts or fails that test that register and name the play to run
@@ -1074,7 +1077,7 @@ func sourceDir(fsys fs.FS, rel, src string, importers []string) (string, error) 
 // through the variables of the run that reaches its file (scope, runVariables), once per item
 // of its loop when an argument names the item (callItems).
 func taskCalls(t uxTask, scope runScope) []commandCall {
-	vars := scope.vars
+	vars := taskVars(t, scope.vars)
 	if t.module != modCommand && t.module != modShell && t.module != modRaw {
 		return nil
 	}
@@ -1085,7 +1088,7 @@ func taskCalls(t uxTask, scope runScope) []commandCall {
 	v := t.moduleValue()
 	if v != nil && v.Kind == yaml.MappingNode {
 		if argv := mappingValue(v, "argv"); argv != nil {
-			return argvCalls(argv, scope, items)
+			return argvCalls(argv, scope, vars, items)
 		}
 		v = mappingValue(v, "cmd")
 	}
@@ -1103,10 +1106,10 @@ func taskCalls(t uxTask, scope runScope) []commandCall {
 }
 
 // argvCalls is the commands an argv runs: a YAML list's, or one per argv of a template
-// (jinjaArgvs, a list variable read through the run's variables, scope), each argument naming
-// the loop item read once per item (callItems).
-func argvCalls(argv *yaml.Node, scope runScope, items callItems) []commandCall {
-	vars := scope.vars
+// (jinjaArgvs, a list variable read through the run's variables, scope), its words read
+// through the task's variables (vars, taskVars), each argument naming the loop item read once
+// per item (callItems).
+func argvCalls(argv *yaml.Node, scope runScope, vars map[string]string, items callItems) []commandCall {
 	switch argv.Kind {
 	case yaml.ScalarNode:
 		var calls []commandCall
@@ -1194,7 +1197,7 @@ func callOf(words []string, vars map[string]string, items callItems) []commandCa
 		default:
 			keys := commandKeys(words[0], vars)
 			var calls []commandCall
-			for _, args := range items.argumentWords(words[1:]) {
+			for _, args := range items.argumentWords(resolvedArgs(words[1:], vars, items.split)) {
 				calls = append(calls, commandCallOf(keys, args))
 			}
 			return calls
@@ -1203,12 +1206,48 @@ func callOf(words []string, vars map[string]string, items callItems) []commandCa
 	return nil
 }
 
+// taskVars is the scalars a task's words are read through: the run's (vars), then those its
+// play's, its blocks' and its own vars set, each nearer one in place of a farther, as
+// checkTextResolved reads a check's.
+func taskVars(t uxTask, vars map[string]string) map[string]string {
+	scope := maps.Clone(vars)
+	for _, n := range append(slices.Clone(t.enclosing), t.node) {
+		v := mappingValue(n, keyVars)
+		if v == nil || v.Kind != yaml.MappingNode {
+			continue
+		}
+		for i := 0; i+1 < len(v.Content); i += 2 {
+			if v.Content[i+1].Kind == yaml.ScalarNode {
+				scope[v.Content[i].Value] = squeezeTemplates(v.Content[i+1].Value)
+			}
+		}
+	}
+	return scope
+}
+
+// resolvedArgs is a call's arguments, each {{name}} read through the task's variables (vars,
+// taskVars), a command line's argument split into words again when split.
+func resolvedArgs(args []string, vars map[string]string, split bool) []string {
+	out := make([]string, 0, len(args))
+	for _, w := range args {
+		r := resolve(w, vars)
+		if split && r != w {
+			out = append(out, strings.Fields(r)...)
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
 // commandCallOf is the call of the command installed under keys with the arguments args: its
-// first argument and every later flag are its verbs.
+// first argument and every later flag are its verbs. An argument still a template once the
+// task's variables and loop items are read (before any =) is a value, known only when the play
+// runs.
 func commandCallOf(keys, args []string) commandCall {
 	c := commandCall{name: path.Base(keys[0]), keys: keys}
 	for i, w := range args {
-		if w != jinjaValue && (i == 0 || isFlag(w)) {
+		if w != jinjaValue && !strings.Contains(strings.SplitN(w, "=", 2)[0], "{{") && (i == 0 || isFlag(w)) {
 			c.verbs = append(c.verbs, strings.SplitN(w, "=", 2)[0])
 		}
 	}

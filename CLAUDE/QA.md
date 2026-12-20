@@ -3324,7 +3324,11 @@ task's loop item (`{{ item }}`, `{{ item.<key> }}`, `{{ item | basename }}`, or 
 `loop_control.loop_var` gives it) is read once per item of a loop the gate reads (`loop`,
 `with_items` or `with_list` over a literal list or a list variable of the run's), the item put
 in as on the install side: `argv: [tool, "{{ item }}"]` over `[scan, reap]` is two calls,
-`tool scan` and `tool reap`, each judged and checked on its own. Not reported when the call is checked:
+`tool scan` and `tool reap`, each judged and checked on its own. An argument that is a
+template is first read through the task's own `vars`, its blocks' and play's, and the run's
+variables, as a check is: `argv: [tool, "{{ verb }}"]` with `vars: {verb: scan}` is
+`tool scan`, and with `verb: "{{ item }}"` it is read once per item as above. An argument still
+a template after that is a value, not a verb (below). Not reported when the call is checked:
 the command's `--help` is read earlier into a register (naming the command as the call does or
 through one of the run's variables), and `assert` or `fail` tasks that test
 that register and name a `play-<name>.yml` cover the call's first argument and every later flag
@@ -3414,6 +3418,11 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
   literals (`"{{ cmd_line | split(' ') }}"`), an unbalanced or unterminated one, or one whose
   first element is no quoted path, name or `~` concatenation ending in a quoted path. Its
   argv is made only when the play runs.
+
+- An argument still a template once the task's, its blocks', its play's and the run's
+  variables and its loop's items are read (a variable no scanned file or importer sets, a
+  registered fact, a filter) is a value, not a verb, so it is not judged: its value exists
+  only when the play runs.
 
 - An argument that names the loop item of a loop the gate does not read (a variable no run's
   variables hold, a registered fact, a fileglob loop) is a value, not a verb, so it is not
