@@ -227,3 +227,10 @@
 - name: Scan with a tool the importing play's vars list
   ansible.builtin.command: /usr/local/bin/importer-play-tool scan  # EXPECT-FINDING
   changed_when: false
+
+# The command's path built with ~ (review 4, N9): its last part is a string literal path, so
+# the command is that path's file name.
+- name: Ask the user's tool through a path built with ~
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: "{{ ['/home/' ~ user_login ~ '/.local/bin/user-tool', 'concat-verb'] }}"
+  changed_when: false
