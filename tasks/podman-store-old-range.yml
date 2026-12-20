@@ -67,9 +67,10 @@
     that:
       - "'old-range scan --user' in podman_store_old_range_help.stdout"
       - "'old-range plan --scan FILE --decisions' in podman_store_old_range_help.stdout"
-      - "'old-range reown --plan' in podman_store_old_range_help.stdout"
-      - "'old-range remove --plan' in podman_store_old_range_help.stdout"
-      - "'[--yes]' in podman_store_old_range_help.stdout"
+      # Each flag with its verb: prune's usage also offers [--yes], so a bare flag would pass a
+      # copy that has prune but predates reown and remove.
+      - "'old-range reown --plan FILE [--yes]' in podman_store_old_range_help.stdout"
+      - "'old-range remove --plan FILE [--yes]' in podman_store_old_range_help.stdout"
     fail_msg: >-
       The installed container-images predates old-range scan, plan, reown or remove (or one of
       their flags --user, --scan, --decisions, --plan, --yes): run playbooks/imports/play-podman.yml

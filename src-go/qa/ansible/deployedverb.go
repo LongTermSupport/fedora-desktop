@@ -153,8 +153,9 @@ func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 			if c, ok := uncheckedCall(files, installed, runs, f, i); ok {
 				missing := strings.Join(c.unchecked, " and ")
 				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": this task runs "+c.name+" "+c.verb+
-					", and "+c.name+" is installed by "+installers(installsOf(installed, c))+", not earlier in this run, with nothing "+
-					"before the call checking the installed copy has "+missing+": a host whose "+c.name+" predates "+missing+
+					", and "+c.name+" is installed by "+installers(installsOf(installed, c))+
+					", not earlier in this run (imports followed "+strconv.Itoa(maxImportDepth)+
+					" deep; an install further away is not seen), with nothing before the call checking the installed copy has "+missing+": a host whose "+c.name+" predates "+missing+
 					" fails with the command's usage error; read "+c.name+" --help first, assert "+missing+" is in it and fail "+
 					"naming the play that installs it, as tasks/nvidia-boot-image.yml does")
 			}

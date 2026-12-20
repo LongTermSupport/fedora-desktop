@@ -3379,8 +3379,11 @@ copy it meets may be the one the same run installed.
 (`changed_when: false`, `check_mode: false`, registered), then assert the verb and every flag
 the call uses are in that register's output, failing
 with "the installed `<command>` predates `<verb>`: run `play-<name>.yml` first" and that nothing
-was written, as `tasks/nvidia-boot-image.yml` does for `update-only --newest-kernel`. Where the
-exit status is the answer, the `--boot-floor` pattern in `play-nvidia.yml` serves: tolerate the
+was written, as `tasks/nvidia-boot-image.yml` does for `update-only --newest-kernel`. Assert a
+flag with its verb, as its usage line prints them (`old-range reown --plan FILE [--yes]`), never
+the bare flag: another verb's usage may offer the same flag, and a copy that has that verb but
+predates this one would pass (the rule cannot tell, so this is the author's to get right). Where
+the exit status is the answer, the `--boot-floor` pattern in `play-nvidia.yml` serves: tolerate the
 failure, then assert the exit is one of the expected ones, naming the play that installs the
 command. A call that can install the command first in the same run (an import of the install
 before it) needs neither; where a tag skips the install, give the install, and every task it
