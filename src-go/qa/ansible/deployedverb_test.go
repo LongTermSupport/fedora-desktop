@@ -66,7 +66,7 @@ func TestDeployedCommandVerbUncheckedProvesItselfAgainstTheFixtureTree(t *testin
 			t.Errorf("%s: finding lines\n got %v\nwant %v\n%s", src.rel, got, want, strings.Join(mine, "\n"))
 		}
 	}
-	if leftOut < 6 {
+	if leftOut < 8 {
 		t.Fatalf("the fixture tree marks only %d records of what the rule leaves out; it lost some", leftOut)
 	}
 }
