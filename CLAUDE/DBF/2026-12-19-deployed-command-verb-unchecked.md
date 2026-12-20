@@ -113,8 +113,25 @@ red and `f9961d6e3` green (the unreadable-argv record); `40e2abc0d` red and `73e
 (`--tags never`); `3ba919d36` red and `11c18d93b` green (each conditional argv its own call);
 `6342cd35a` red and `25b4b6d77` green (finding order, copied symlinks); `5656dedfa` red and
 `914af1246` green (`--tags untagged`); `4ec9c0391` red and `8e67a6bf8` green (lists an importer
-sets). `a04f8a92a` and `7cb328987` add the left-out records (Scope decision). The conformance
-reviewer reproduced every red and green run up to `2190e3a2b` (its reviews, below).
+sets). Round 7 (the fourth review's N9 to N11, the standing reviewer's asks): `e75d2c9a1` red and
+`d2f52a6a9` green (a `~`-built command path); `38dd58db5` red and `363d29ccd` green (flags in a
+list variable); `7cb5caed0` red and `3ded4033b` green (lists through importers transitively);
+`b1b484483` red and `c8815384c` green (importer lists paired per importer); `801766c08` red and
+`d5e0fa1c5` green (a templated directory `src` gives no finding); `44290fb7b` (docs). Round 8:
+`c3c55c293` red and `addc40e15` green (an install two imports deep clears a later call). Round 9:
+`e3f945d9c` red and `d76c3bc58` green (a call in a task file is cleared by an install up its
+importer chain), both false reports closed (Scope decision). `a04f8a92a` and
+`7cb328987` add the left-out records (Scope decision). The conformance reviewer reproduced every
+red and green run up to `8e67a6bf8` (its reviews, below).
+
+Two departures in these rounds. `0eb9f3622` (the copy-look assert change) left the entry point
+red: the rule reported both copy-look calls, a false report its next pair `c163acfed`/`407288e9b`
+fixed. And `914af1246` holds both the `--tags untagged` widening and the fix of the 9 calls it
+found, so no commit carries the widened rule over the unfixed tree (clause 3.3 Part A: "Where the
+[Defence] and the fix share a commit, the red run can only be reconstructed by hand-reverting
+lines the reviewer has to guess at, and the proof rests on that guess"). No hand revert is needed to reproduce it: the parent `5656dedfa` is the unfixed tree,
+and the rule built at `914af1246` run over it with `--root` reports the 9 (the fourth review
+reproduced this). Its fixture red `5656dedfa` is a commit of its own.
 
 ## Independent search
 
@@ -176,7 +193,7 @@ Its parts:
 | with a verb or flag                                             | yes       | first argument and every later flag: `flagged.yml` 115; a later non-flag word is a value: `clean.yml` (`--limit 5`)                                                                                                                                                                                                                                                                                                                                                                     |
 | any verb (redrawn; was "a verb a later commit added")           | yes       | every verb is judged whatever its age; the review's 5 old-verb calls are among the 12 matches                                                                                                                                                                                                                                                                                                                                                                                           |
 | nothing before the call checks the installed copy has it        | yes       | help read but verb unasserted (69), asserted without a play (80), tolerated without a play (86), asserted outside the help register (104), a longer flag asserted (126)                                                                                                                                                                                                                                                                                                                 |
-| installed by another run (the copy can be older)                | partly    | an earlier install clears the call only when it runs under every tag selection the call runs under (own, block-inherited and import tags; `never`; `always`): fixture cases in `cbe657b1b`, green `ba0f9dadc`; an install behind a `when:` still counts as done (miss 5 below)                                                                                                                                                                                                          |
+| installed by another run (the copy can be older)                | partly    | an earlier install clears the call only when it runs under every tag selection the call runs under (own, block-inherited and import tags; `never`; `always`; `untagged`): fixture cases in `cbe657b1b`, green `ba0f9dadc`; an install behind a `when:` still counts as done (miss 5 below)                                                                                                                                                                                              |
 | fails with the usage error instead of a message naming the play | yes       | a check counts only when its message names a `play-<name>.yml`                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 Search findings:
@@ -300,10 +317,35 @@ branch): every gap they named was widened, none recorded as a narrowing:
   record (`f43e2b57a`/`f9961d6e3`). `CLAUDE/QA.md` no longer says a task file imported through a
   variable gives no call: that call is reported.
 
-Seven `# LEFT-OUT:` records remain, one per form in `CLAUDE/QA.md`'s list, and the harness
-requires all seven: the `when:` install and `--skip-tags` (miss 5), `import_playbook` tags
+**Rounds 7 and 8** (the fourth review's N9 to N11, the standing reviewer's asks), again all
+widenings:
+
+- A command path built with `~` whose last part is a string literal is read as that path's file
+  name (`e75d2c9a1`/`d2f52a6a9`), so `play-claude-yolo.yml`'s `boot-units enable` call is now a
+  call the rule sees; the `ccy-sessions --help` assert before it already checks it.
+- A flag held in a list variable the file sets is resolved and judged (`38dd58db5`/`363d29ccd`).
+  It found that `tasks/podman-store-old-range.yml`'s assert did not check `--yes`, which the
+  `reown` and `remove` calls pass; the assert now requires it. No host fails today without it:
+  `--yes` came in the same commit as `reown` and `remove`.
+- Loop lists resolve through importers transitively (`7cb5caed0`/`3ded4033b`) and per importer:
+  an install counts for a call only through an importer whose run makes it and reaches the call
+  (`b1b484483`/`c8815384c`). Rounds 8 and 9 make the same-run install pairing transitive in both
+  directions, up to eight imports deep with the tags of every import on the chain, closing two
+  false reports: an install two imports deep did not clear a later call (`c3c55c293`/`addc40e15`),
+  and a call in a task file was not cleared by an install made further up its importer chain
+  (`e3f945d9c`/`d76c3bc58`). An import through a variable the rule cannot resolve is not followed,
+  so a call after it is reported: a finding where one may not be needed, never a miss.
+- A directory copy whose `src` is a template other than `root_dir` gives no finding and is a
+  `# LEFT-OUT:` record (its value exists only at run time, a clause 3.2 gap); a literal relative
+  `src` that resolves nowhere stays a finding, as Ansible fails on it too (`801766c08`/`d5e0fa1c5`).
+- `CLAUDE/QA.md` says none of the real-tree fixes was made for the `--tags never` selection
+  (`44290fb7b`).
+
+Eight `# LEFT-OUT:` records remain, one per form in `CLAUDE/QA.md`'s list, and the harness
+requires all eight: the `when:` install and `--skip-tags` (miss 5), `import_playbook` tags
 (outside the class), the sub-verb (miss 4), a `host_vars` loop and an `unarchive` with no
-`include` (miss 7), and an unreadable argv.
+`include` (miss 7), an argv with no static command name, and a templated directory `src` (both
+clause 3.2 gaps).
 
 The two false reports the review named (finding 5), a `--help` check whose task names the
 command through a variable (issue #714) and an install in a task file the same play imports
@@ -327,10 +369,15 @@ found by the rule, all in the redrawn class: 7 in the class as first drawn (exac
 independent search's 7) and 5 with a verb as old as the command. Run at `58701545c` and again at
 `78fe1b851` (loop and directory installs read) and `c7f4ed3a0` (the four further install forms
 read) over the fixed tree: none. The `--tags untagged` widening (`914af1246`) reports **9 more
-instances** over the tree before their fix: `ccy-sessions failover enable|disable` and
-`boot-units enable|disable` and `ccy-teams seats units list|print` in `play-claude-yolo.yml`,
-`container-images old-range` in `tasks/podman-store-old-range.yml`. So **21 instances** in all,
-every one fixed; at `8e67a6bf8` over the fixed tree: none. No narrowing was applied to reduce the
+instances** over the tree before their fix: `ccy-sessions failover enable` and `disable`,
+`boot-units disable` and `ccy-teams seats units list` and `print` in `play-claude-yolo.yml`, and
+`container-images old-range scan`, `plan`, `reown` and `remove` in
+`tasks/podman-store-old-range.yml`. So **21 instances** found by the rule, every one fixed. A
+tenth call, `ccy-sessions boot-units enable`, was fixed alongside them by the same assert while
+the rule could not yet read its `~`-built path; since `d2f52a6a9` the rule sees it, and it is
+checked. The list-variable widening (`363d29ccd`) found one further unchecked flag, `--yes` on
+`old-range reown` and `remove`, fixed in the same commit by adding it to the assert. Over the
+fixed tree at `44290fb7b`: none. No narrowing was applied to reduce the
 count.
 
 ## Fixes
@@ -379,8 +426,9 @@ The 10, all fixed in `3e68c1747`, examined in two groups:
   a copy predating `copy-look`, and the play to run first. (The teamchat-element call has a verb
   as old as the command, inside the redrawn class.)
 
-The 9 `--tags untagged` calls, fixed in `914af1246` with the rule commit that found them (the
-fixture red `5656dedfa` came first), examined in three groups, one per command: before the first
+The 9 `--tags untagged` calls (and `boot-units enable` beside them, see Sweep and count), fixed
+in `914af1246` with the rule commit that found them (the fixture red `5656dedfa` came first, a
+departure recorded under Proof), examined in three groups, one per command: before the first
 call in each file, a `--help` read (`changed_when: false`, `check_mode: false`) and an assert
 that each verb and flag the calls use is in it, failing with the play to run first and that
 nothing was written, as in `tasks/nvidia-boot-image.yml`. Retagging the calls was rejected: they
@@ -511,4 +559,21 @@ the green reproduced. Its findings and their resolution:
 - N8, record errors: referral 2 no longer mentions miss 7; `b720f8742`'s missing red is stated
   (Proof); Permanence names the final work commit.
 
-**Fourth review**: pending, on the final work commit `8e67a6bf8`.
+**Fourth review**, on the work to `8e67a6bf8`:
+`CLAUDE/DBF/2026-12-19-deployed-command-verb-unchecked-review-4.md`. Verdict: conforms, with the
+departures recorded, once its findings are dealt with; N5 to N8 resolved; the reds at
+`5656dedfa` and `da1a929ba`, the green, and the rule's 9 findings on the unfixed tree reproduced.
+Its findings and their resolution:
+
+- N9, a `~`-built command path unread and `boot-units enable` miscounted: widened
+  (`e75d2c9a1`/`d2f52a6a9`); the count now says 9 found plus that call fixed alongside.
+- N10, a flag in a list variable never judged: widened (`38dd58db5`/`363d29ccd`); `--yes` added
+  to the old-range assert.
+- N11, a list two imports away unread: widened transitively and per importer
+  (`7cb5caed0`/`3ded4033b`, `b1b484483`/`c8815384c`).
+- N12, `914af1246` holds the widening and the fix: recorded as a departure with its reproduction
+  (Proof).
+- N13, `untagged` missing from the table row and `0eb9f3622`'s red entry point unstated: both
+  corrected.
+
+**Fifth review**: pending, on the final work commit `d76c3bc58`.
