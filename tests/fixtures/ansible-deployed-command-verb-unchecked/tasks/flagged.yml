@@ -234,3 +234,26 @@
   ansible.builtin.command:  # EXPECT-FINDING
     argv: "{{ ['/home/' ~ user_login ~ '/.local/bin/user-tool', 'concat-verb'] }}"
   changed_when: false
+
+# A flag held in a list variable (review 4, N10): reap is asserted, but the flag each list the
+# variable can be holds is not, and may be newer.
+- name: Name the yes flag
+  ansible.builtin.set_fact:
+    fixture_yes: "{{ ['--yes'] if fixture_apply | default(false) | bool else [] }}"
+
+- name: Assert the help names reap
+  ansible.builtin.assert:
+    that: "'reap' in fixture_help.stdout"
+    fail_msg: The tool predates reap. Run playbooks/play-installs.yml first.
+
+- name: Reap, with the flag a template list variable may hold
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: "{{ [fixture_tool_bin, 'reap', '/dev/stdin'] + fixture_yes }}"
+  changed_when: false
+
+- name: Reap, with the flag a YAML list variable holds
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: "{{ [fixture_tool_bin, 'reap'] + fixture_force_flags }}"
+  vars:
+    fixture_force_flags: [--force]
+  changed_when: false

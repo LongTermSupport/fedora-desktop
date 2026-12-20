@@ -181,6 +181,24 @@
     fail_msg: >-
       The installed tool predates paste-look: run playbooks/play-installs.yml first.
 
+# A flag a list variable may hold, asserted with the verb: each list it can be is checked.
+- name: Name the yes flag
+  ansible.builtin.set_fact:
+    fixture_clean_yes: "{{ ['--yes'] if fixture_apply | default(false) | bool else [] }}"
+
+- name: Assert the installed tool has reap and --yes
+  ansible.builtin.assert:
+    that:
+      - "'reap' in fixture_tool_help_var.stdout"
+      - "'--yes' in fixture_tool_help_var.stdout"
+    fail_msg: >-
+      The installed tool predates reap or --yes: run playbooks/play-installs.yml first.
+
+- name: Reap, yes or not
+  ansible.builtin.command:
+    argv: "{{ [fixture_tool_bin, 'reap'] + fixture_clean_yes }}"
+  changed_when: false
+
 # What the rule leaves out, kept as a record: an argv written as a template that is no Jinja
 # list literals cannot be read, so it gives no call, though it runs tool with a verb.
 - name: Run the tool through a split string
