@@ -379,6 +379,8 @@
     # with lightning_look_from gets that team's look in its existing settings file, only while
     # its instance is closed (the command prints "skipped: <team> is open" otherwise). Never on
     # an ordinary run, which would undo a look the owner changed in that team since.
+    # This tag runs no install: the command in place may predate copy-look (issue #709), so each
+    # call's exit status is read by the assert below, which names the play to run first.
     - name: Copy the named team's look into each Lightning team's existing settings
       become: true
       become_user: "{{ user_login }}"
@@ -395,6 +397,7 @@
         label: "{{ item.team }}"
       register: agent_bus_lightning_look
       changed_when: agent_bus_lightning_look.stdout_lines | select('match', agent_bus_element_changed_re) | list | length > 0
+      failed_when: false  # FAIL-FAST-OK: probe — each team's exit status is read by the assert below
       when: not ansible_check_mode
       tags: [never, agent-bus-lightning-look]
 
@@ -408,6 +411,24 @@
       when:
         - not ansible_check_mode
         - agent_bus_lightning_look_skipped | length > 0
+      tags: [never, agent-bus-lightning-look]
+
+    - name: Assert each Lightning team's look was copied or skipped
+      ansible.builtin.assert:
+        that: agent_bus_lightning_look.results | default([]) | selectattr('rc', 'defined') | rejectattr('rc', 'eq', 0) | list | length == 0
+        fail_msg: >-
+          agent-bus-lightning copy-look failed for {{ agent_bus_lightning_look_failed
+          | map(attribute='item.team') | list | join(', ') }}: {{ agent_bus_lightning_look_failed
+          | map(attribute='stderr', default='') | join(' / ') }}. Exit 64 is the usage error of an
+          agent-bus-lightning that predates copy-look: run
+          playbooks/imports/optional/common/play-agent-bus-element.yml without tags (it installs
+          the command), then this tag again.
+        quiet: true
+      vars:
+        agent_bus_lightning_look_failed: >-
+          {{ agent_bus_lightning_look.results | default([]) | selectattr('rc', 'defined')
+             | rejectattr('rc', 'eq', 0) | list }}
+      when: not ansible_check_mode
       tags: [never, agent-bus-lightning-look]
 
     # The diagnostics watchdog (Plan 00268 Task 1.7): agent-bus-lightning watch, a user service

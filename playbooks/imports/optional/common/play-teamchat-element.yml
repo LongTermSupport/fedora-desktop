@@ -326,7 +326,9 @@
     # Only on request (tag teamchat-lightning-look): each Lightning team with lightning_look_from
     # gets that team's look in its existing settings file, only while its instance is closed (the
     # command prints "skipped: <team> is open" otherwise). Never on an ordinary run, which would
-    # undo a look the owner changed in that team since.
+    # undo a look the owner changed in that team since. This tag runs no install: the command in
+    # place may predate copy-look (issue #709), so each call's exit status is read by the assert
+    # below, which names the play to run first.
     - name: Copy the named team's look into each Lightning team's existing settings
       become: true
       become_user: "{{ user_login }}"
@@ -343,6 +345,7 @@
         label: "{{ item.team }}"
       register: teamchat_lightning_look
       changed_when: teamchat_lightning_look.stdout_lines | select('match', teamchat_element_changed_re) | list | length > 0
+      failed_when: false  # FAIL-FAST-OK: probe — each team's exit status is read by the assert below
       when: not ansible_check_mode
       tags: [never, teamchat-lightning-look]
 
@@ -356,6 +359,24 @@
       when:
         - not ansible_check_mode
         - teamchat_lightning_look_skipped | length > 0
+      tags: [never, teamchat-lightning-look]
+
+    - name: Assert each Lightning team's look was copied or skipped
+      ansible.builtin.assert:
+        that: teamchat_lightning_look.results | default([]) | selectattr('rc', 'defined') | rejectattr('rc', 'eq', 0) | list | length == 0
+        fail_msg: >-
+          teamchat-lightning copy-look failed for {{ teamchat_lightning_look_failed
+          | map(attribute='item.team') | list | join(', ') }}: {{ teamchat_lightning_look_failed
+          | map(attribute='stderr', default='') | join(' / ') }}. Exit 64 is the usage error of a
+          teamchat-lightning that predates copy-look: run
+          playbooks/imports/optional/common/play-teamchat-element.yml without tags (it installs
+          the command), then this tag again.
+        quiet: true
+      vars:
+        teamchat_lightning_look_failed: >-
+          {{ teamchat_lightning_look.results | default([]) | selectattr('rc', 'defined')
+             | rejectattr('rc', 'eq', 0) | list }}
+      when: not ansible_check_mode
       tags: [never, teamchat-lightning-look]
 
     # The diagnostics watchdog: teamchat-lightning watch, a user service that records a stalled

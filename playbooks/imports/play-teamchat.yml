@@ -47,6 +47,8 @@
 #            6); with teamchat_only_teams it applies one team. A run without units (or member) does
 #            not re-apply every team for a base unit change (or a new member program, which the TLS
 #            terminators run); run units and member with it after such a change.
+# units and teams also run admin's part: they call teamchat-admin with verbs a later release
+# added, so the pinned release is installed, checked and linked first (issue #709).
 #
 # Inputs (inventory variables of the target; the names are paths.HostVar*):
 #   teamchat_owner_group     required: the group that may read the status records. Made if absent.
@@ -362,13 +364,13 @@
       loop_control:
         label: "{{ item.home }}"
       register: tc_in_place
-      tags: [admin, member]
+      tags: [admin, member, units, teams]
 
     # Each binary is downloaded into a root-only scratch directory (removed however the block ends)
     # and refused unless its sha256 is the pinned one; only then is it placed. The reviewed
     # per-asset sha256 pins are the whole integrity proof, so no signature is checked here.
     - name: Download and Verify the Pinned Release
-      tags: [admin, member]
+      tags: [admin, member, units, teams]
       when: >-
         tc_in_place.results | map(attribute='stat.checksum', default='') | list
         != tc_programs | map(attribute='asset') | map('extract', tc_release.teamchat_sha256) | list
@@ -421,7 +423,7 @@
       loop_control:
         label: "{{ item.home }}"
       register: tc_placed
-      tags: [admin, member]
+      tags: [admin, member, units, teams]
 
     - name: Check the Programs Against the Pinned Checksums
       ansible.builtin.assert:
@@ -433,7 +435,7 @@
       loop: "{{ tc_placed.results }}"
       loop_control:
         label: "{{ item.item.home }}"
-      tags: [admin, member]
+      tags: [admin, member, units, teams]
 
     - name: Read the Admin Program's Source Digest
       ansible.builtin.command:
@@ -441,7 +443,7 @@
       changed_when: false
       check_mode: false
       register: tc_admin_version
-      tags: [admin, member]
+      tags: [admin, member, units, teams]
 
     - name: Read the Member Program's Version
       ansible.builtin.command:
@@ -449,7 +451,7 @@
       changed_when: false
       check_mode: false
       register: tc_member_version
-      tags: [admin, member]
+      tags: [admin, member, units, teams]
 
     - name: Check Both Programs Name the Pinned Release
       ansible.builtin.assert:
@@ -462,7 +464,7 @@
           the pin says '{{ tc_release.teamchat_version }} {{ tc_digest }}'. Correct teamchat_source_digest
           in the pin; nothing is linked.
         quiet: true
-      tags: [admin, member]
+      tags: [admin, member, units, teams]
 
     # The kit is placed whole by its own program (binary, plugin, hooks, skill and
     # settings) at the directory named for the build, so a host `run --claude` finds the
@@ -542,7 +544,7 @@
       ansible.builtin.file:
         path: /usr/local/bin/teamchat-admin
         state: absent
-      tags: [admin]
+      tags: [admin, units, teams]
 
     - name: Link the Admin Program
       ansible.builtin.file:
@@ -550,7 +552,7 @@
         dest: "{{ tc_admin_link }}"
         state: link
         force: true
-      tags: [admin]
+      tags: [admin, units, teams]
 
     # A changed link is a new member program, which every team's TLS terminator runs; the teams
     # step below widens to every present team for it, as for a changed base unit.
