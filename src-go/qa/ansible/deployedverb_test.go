@@ -309,6 +309,26 @@ func TestDeployedCommandVerbUncheckedNamesTheUncheckedFlag(t *testing.T) {
 	}
 }
 
+// A verb taken from the call's loop item is judged once per item, the item in place, so a
+// finding names the item's verb, not the template (review 8, N28).
+func TestDeployedCommandVerbUncheckedNamesALoopItemsVerb(t *testing.T) {
+	sources := []yamlSource{
+		{rel: "playbooks/play-b.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+			"    - name: Install it\n      ansible.builtin.copy:\n        src: it\n        dest: /usr/local/bin/it\n")},
+		{rel: "tasks/use.yml", data: []byte("- name: Help\n  ansible.builtin.command: /usr/local/bin/it --help\n" +
+			"  register: it_help\n  changed_when: false\n" +
+			"- name: Assert scan\n  ansible.builtin.assert:\n    that: \"'scan' in it_help.stdout\"\n" +
+			"    fail_msg: run playbooks/play-b.yml first\n" +
+			"- name: Scan and reap\n  ansible.builtin.command:\n    argv: [/usr/local/bin/it, \"{{ item }}\"]\n" +
+			"  loop: [scan, reap]\n  changed_when: false\n")},
+	}
+	got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources)
+	if len(got) != 1 || !strings.Contains(got[0], "this task runs it reap,") ||
+		!strings.Contains(got[0], "checking the installed copy has reap:") {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestTagsCover(t *testing.T) {
 	for _, c := range []struct {
 		install, call []string

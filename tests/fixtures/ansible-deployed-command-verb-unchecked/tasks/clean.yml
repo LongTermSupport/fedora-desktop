@@ -222,6 +222,46 @@
     argv: "{{ ('/usr/local/bin/tool --unread-verb') | split(' ') }}"
   changed_when: false
 
+# A verb taken from the call's loop item (review 8, N28): the call is judged once per item the
+# loop lists, the item in place as an install's is, so each verb here is checked.
+- name: Read what the installed tool accepts, for the looped verbs
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, --help]
+  register: fixture_tool_help_loop
+  changed_when: false
+  check_mode: false
+
+- name: Assert the installed tool has sweep-a and sweep-b
+  ansible.builtin.assert:
+    that:
+      - "'sweep-a' in fixture_tool_help_loop.stdout"
+      - "'sweep-b' in fixture_tool_help_loop.stdout"
+    fail_msg: >-
+      The installed tool predates sweep-a or sweep-b: run playbooks/play-installs.yml first.
+
+- name: Sweep with each verb the loop lists
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, "{{ item }}"]
+  loop: [sweep-a, sweep-b]
+  changed_when: false
+
+- name: Sweep with each verb by its key, under the loop's own name
+  ansible.builtin.command: /usr/local/bin/tool {{ fixture_sweep.verb }}
+  loop:
+    - verb: sweep-a
+    - verb: sweep-b
+  loop_control:
+    loop_var: fixture_sweep
+  changed_when: false
+
+# What the rule leaves out, kept as a record (review 8, N28): a verb from a loop whose items
+# the gate cannot read (a variable no scanned file sets) is a value, so it is not judged.
+- name: Sweep with each verb of a list no scanned file sets
+  ansible.builtin.command:  # LEFT-OUT: a verb from a loop whose items the gate cannot read
+    argv: [/usr/local/bin/tool, "{{ item }}"]
+  loop: "{{ fixture_unread_verbs }}"
+  changed_when: false
+
 # What the rule leaves out (the seventh review's N23, referred to the owner, issue in the DBF
 # report): a call behind sudo or env with options, behind a wrapper command, or after a shell
 # keyword is read with the option, the wrapper or the keyword as its command, so it gives no

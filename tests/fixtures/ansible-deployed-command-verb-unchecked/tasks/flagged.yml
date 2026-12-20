@@ -348,3 +348,11 @@
   vars:
     fixture_force_flags: [--force]
   changed_when: false
+
+# A verb taken from the call's loop item (review 8, N28), with nothing checking it: each item
+# the loop lists is judged as the call's verb.
+- name: Sweep with each verb the loop lists, unchecked
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, "{{ item }}"]
+  loop: [sweep-c]
+  changed_when: false
