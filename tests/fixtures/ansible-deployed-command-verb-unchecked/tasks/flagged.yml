@@ -205,3 +205,15 @@
 - name: Scan with a tool a repository vars file lists
   ansible.builtin.command: /usr/local/bin/repo-tool scan  # EXPECT-FINDING
   changed_when: false
+
+# A conditional picks one of two whole argvs: each is its own call, so status is asserted but
+# list, the first argument of the other, is not.
+- name: Assert the help names status
+  ansible.builtin.assert:
+    that: "'status' in fixture_help.stdout"
+    fail_msg: The tool predates status. Run playbooks/play-installs.yml first.
+
+- name: Ask the status, or list (a conditional between two list literals)
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: "{{ [fixture_tool_bin, 'status'] if fixture_one else [fixture_tool_bin, 'list'] }}"
+  changed_when: false
