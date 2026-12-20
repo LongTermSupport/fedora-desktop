@@ -63,10 +63,11 @@ import (
 // --skip-tags skips; a sub-verb (seats list) is a value, so only seats is judged; a loop over a
 // variable none of the file's variables holds (a host_vars list, which the gate does not read,
 // or a list an importer sets for a task file it imports) and an unarchive with no include
-// install no command the rule knows; and an argv or import target the rule cannot read (a template that is no list
-// literals, a task file imported through a variable) gives no call. The tags an import_playbook
-// or an importer's importer gives are not read either; they reach an install and a call of one
-// file alike, so they cannot split a pair the rule pairs.
+// install no command the rule knows; and an argv the rule cannot read (a template that is no
+// list literals) gives no call. A task file imported through a variable the rule cannot
+// resolve errs the other way: its install is not paired, so a call after it is reported. The
+// tags an import_playbook or an importer's importer gives are not read either; they reach an
+// install and a call of one file alike, so they cannot split a pair the rule pairs.
 
 // ruleDeployedVerb is the rule ID, printed with every finding and the anchor of its section.
 const ruleDeployedVerb = "deployed-command-verb-unchecked"

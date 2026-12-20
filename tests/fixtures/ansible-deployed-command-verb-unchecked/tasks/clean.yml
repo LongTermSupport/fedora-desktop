@@ -180,3 +180,10 @@
     that: not fixture_paste_failed
     fail_msg: >-
       The installed tool predates paste-look: run playbooks/play-installs.yml first.
+
+# What the rule leaves out, kept as a record: an argv written as a template that is no Jinja
+# list literals cannot be read, so it gives no call, though it runs tool with a verb.
+- name: Run the tool through a split string
+  ansible.builtin.command:  # LEFT-OUT: an argv template the rule cannot read
+    argv: "{{ ('/usr/local/bin/tool --unread-verb') | split(' ') }}"
+  changed_when: false

@@ -3341,8 +3341,12 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
 
 - An `unarchive` with no `include`: the archive's members are not known.
 
-- An argv the rule cannot read gives no call: a template that is not Jinja list literals, an
-  unbalanced or unterminated one, or a task file imported through a variable.
+- An argv the rule cannot read gives no call: a template that is not Jinja list literals
+  (`"{{ cmd_line | split(' ') }}"`), or an unbalanced or unterminated one.
+
+A task file imported or included through a variable the rule cannot resolve errs the other
+way: its install is not paired with the import, so a call after it is reported, though the
+copy it meets may be the one the same run installed.
 
 **How to fix a finding.** Before the first call that needs the verb, read `<command> --help`
 (`changed_when: false`, `check_mode: false`, registered), then assert the verb and every flag
