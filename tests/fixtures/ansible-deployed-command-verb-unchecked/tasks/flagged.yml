@@ -229,6 +229,16 @@
   ansible.builtin.command: /usr/local/bin/dest-dir-tool --report  # EXPECT-FINDING
   changed_when: false
 
+# Commands of repository directory copies whose remote_src is a variable: one the play sets
+# false, and one no scanned file sets (review 6, N19).
+- name: Ask a command of the directory copied with remote_src false
+  ansible.builtin.command: /usr/local/bin/rs-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command of the directory copied with an unread remote_src
+  ansible.builtin.command: /usr/local/bin/rs-doubt-tool --report  # EXPECT-FINDING
+  changed_when: false
+
 # Commands play-installs.yml installs by loops over lists that vars files set.
 - name: Scan with a tool a vars_files file lists
   ansible.builtin.command: /usr/local/bin/varfile-tool scan  # EXPECT-FINDING

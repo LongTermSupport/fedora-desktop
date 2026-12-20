@@ -128,6 +128,8 @@
       - nested-tool
     fixture_play_dir_src: importer-play-bin
     fixture_play_dest_bin: /usr/local/bin
+    fixture_use_remote: false
+    fixture_remote_true: true
   tasks:
     - name: Install tag-differs
       ansible.builtin.copy:
@@ -429,6 +431,40 @@
         src: /var/tmp/fixture-staged-bin/
         dest: /usr/local/bin/
         remote_src: true
+        mode: "0755"
+
+    # A remote_src this play sets true is the same: its src is on the managed host (review 6, N19).
+    - name: Deploy a command directory the host staged, remote_src from a variable
+      ansible.builtin.copy:  # LEFT-OUT: a remote_src directory copy, whose src is on the host
+        src: /var/tmp/fixture-staged-var-bin/
+        dest: /usr/local/bin/
+        remote_src: "{{ fixture_remote_true }}"
+        mode: "0755"
+
+    # A remote_src this play sets false is a repository copy: its commands are known (review 6,
+    # N19).
+    - name: Deploy a repository command directory, remote_src false from a variable
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/rs-bin/"
+        dest: /usr/local/bin/
+        remote_src: "{{ fixture_use_remote }}"
+        mode: "0755"
+
+    # A remote_src no scanned file sets is taken as a repository copy, never left out on doubt:
+    # a src the repository holds installs its commands, and one it does not is a finding
+    # (review 6, N19).
+    - name: Deploy a repository command directory, remote_src unread
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/rs-doubt-bin/"
+        dest: /usr/local/bin/
+        remote_src: "{{ fixture_unset_remote }}"
+        mode: "0755"
+
+    - name: Deploy a command directory, remote_src unread and src nowhere in the repository
+      ansible.builtin.copy:  # EXPECT-FINDING
+        src: /var/tmp/fixture-doubt-bin/
+        dest: /usr/local/bin/
+        remote_src: "{{ fixture_unset_remote }}"
         mode: "0755"
 
     - name: Install skip-tool
