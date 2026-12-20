@@ -3298,8 +3298,8 @@ interpreter, and through a variable. A file's variables are those it sets (`vars
 `set_fact`), then those of the files its plays' `vars_files` load, then the lists and scalars
 the files that import or include it set for it, through every importer up to the play (in the import's
 own `vars`, or the importing file's variables), then those of the repository's files of
-variables (`vars/`, `group_vars`). An install's `dest` and a directory copy's `src` are read
-through them. Each run that reaches a file has its own variables: a loop
+variables (`vars/`, `group_vars`). An install's `dest`, a directory copy's `src` and its
+`remote_src` are read through them. Each run that reaches a file has its own variables: a loop
 over a list, or a `dest`, only some importers set installs in their runs alone, so it covers a
 call only where every run that reaches the call makes it. An `argv` may be a YAML list or a
 template of Jinja list literals, joined with `+` or picked by a conditional
@@ -3366,8 +3366,10 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
   play, the repository's) and the items of a loop over a literal list or a list variable are
   read (a variable no scanned file or importer sets, a registered fact): its value exists only
   when the play runs, so the commands it installs are not known, and it is no finding either.
-  The same holds for any `remote_src` copy, literal path or not: its src is on the managed host,
-  which no file of the repository holds. A
+  The same holds for a copy whose `remote_src` is true once the run's variables are read,
+  literal path or not: its src is on the managed host, which no file of the repository holds.
+  A `remote_src` that is false, or still a template after the run's variables are read, is a
+  repository copy, whose src is looked for as any other, never left out on doubt. A
   literal relative src, or one under `{{ root_dir }}`, that names no directory stays a finding,
   as Ansible fails on it too.
 

@@ -39,8 +39,8 @@ import (
 // sets (vars, set_fact), then those of the files its plays' vars_files load, then the lists and
 // scalars the imports of each run that reaches it set for it, through every importer to the
 // play (an import's own vars, or the importing file's; runVariables), then those of the
-// repository's files of variables (vars/, group_vars); an install's dest and a directory copy's
-// src are read through them. A loop over a list, or a dest, only some runs set
+// repository's files of variables (vars/, group_vars); an install's dest, a directory copy's src
+// and its remote_src are read through them. A loop over a list, or a dest, only some runs set
 // installs in those runs alone, so it pairs only with a call those same runs reach (install.via,
 // everyRun).
 //
@@ -81,7 +81,9 @@ import (
 // variable no run's variables hold (a host_vars list, which the gate does not read), a
 // directory copy whose src is still a template other than root_dir once the run's variables
 // and its loop's items are read (a variable no scanned file or importer sets, a registered
-// fact: its value exists only when the play runs) and an unarchive with no include install no command the rule knows; and an argv with no static command name (a template that
+// fact: its value exists only when the play runs), a copy whose remote_src is true once the run's
+// variables are read (its src is on the managed host; one false, or still a template, is a
+// repository copy) and an unarchive with no include install no command the rule knows; and an argv with no static command name (a template that
 // is no list literals, or a first element that is no quoted path, name or concatenation ending
 // in one) gives no call. A task file imported through a variable the rule cannot
 // resolve errs the other way: its install is not paired, so a call after it is reported. The
@@ -594,7 +596,7 @@ func installsOf(installed map[string][]install, c commandCall) []install {
 // of a loop its dest names the item in, every file of a repository directory it copies into a
 // directory of commands, or each member an unarchive into one includes; scope is the variables
 // the run reaching f sets (runVariables): the lists a loop may name, and the scalars its dest, a
-// directory copy's src and an import's command_dest may. The error is a
+// directory copy's src and remote_src, and an import's command_dest may. The error is a
 // directory that could not be read.
 func installedNames(fsys fs.FS, t uxTask, f verbFile, importers []string, scope runScope) ([]string, error) {
 	vars := scope.vars
@@ -732,11 +734,12 @@ func itemSubstituted(s string, item *yaml.Node) string {
 // variable the run sets (loopList), dest as well. Nil for any other task, and for a src still a
 // template other than root_dir (a variable no scanned file or importer sets, a registered fact,
 // a loop the gate cannot read), whose value exists only when the play runs, and for a copy
-// from the managed host (fromManagedHost); an error for a
+// from the managed host (fromManagedHost: remote_src true once the run's variables are read);
+// an error for a
 // directory that could not be read or placed in fsys (importers are the directories of the
 // plays that import f), since the commands it installs are then not known.
 func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile, importers []string, scope runScope) ([]string, error) {
-	if t.module != modCopy && t.module != modSynchronize || fromManagedHost(t) {
+	if t.module != modCopy && t.module != modSynchronize || fromManagedHost(t, scope.vars) {
 		return nil, nil
 	}
 	src := resolve(squeezeTemplates(argText(t, "src")), scope.vars)
@@ -758,16 +761,19 @@ func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile, importers
 	return names, nil
 }
 
-// fromManagedHost is whether a copy takes its src from the managed host (remote_src true, or a
-// remote_src the gate cannot read as false): no file of the repository holds that src, so the
-// commands it installs are not known, as for a run-time template.
-func fromManagedHost(t uxTask) bool {
-	if t.module != modCopy {
+// fromManagedHost is whether a copy takes its src from the managed host: its remote_src is true
+// once the variables the run sets are read (vars). No file of the repository holds that src, so
+// the commands it installs are not known, as for a run-time template. A remote_src that is false,
+// or still not a boolean after that, is a repository copy: its src is looked for, never left
+// out on doubt.
+func fromManagedHost(t uxTask, vars map[string]string) bool {
+	node := argNode(managedArgs(t), "remote_src")
+	if t.module != modCopy || node == nil || node.Kind != yaml.ScalarNode {
 		return false
 	}
-	node := argNode(managedArgs(t), "remote_src")
-	remote, plain := boolOf(node)
-	return remote || node != nil && !plain
+	resolved := &yaml.Node{Kind: yaml.ScalarNode, Value: resolve(squeezeTemplates(node.Value), vars)}
+	remote, plain := boolOf(resolved)
+	return remote && plain
 }
 
 // copiedDirNames is the keys of the commands a copy of the repository directory src (ending in
