@@ -252,3 +252,37 @@ func TestDeployedCommandVerbUncheckedReportsAnUnplacedCopiedDirectory(t *testing
 		}
 	}
 }
+
+// Findings come in file then task order, whichever kind each is.
+func TestDeployedCommandVerbUncheckedOrdersItsFindings(t *testing.T) {
+	sources := []yamlSource{
+		{rel: "playbooks/play-a.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+			"    - name: Scan\n      ansible.builtin.command: /usr/local/bin/it scan\n      changed_when: false\n" +
+			"    - name: Copy the commands\n      ansible.builtin.copy:\n        src: nowhere/\n        dest: /usr/local/bin/\n")},
+		{rel: "playbooks/play-b.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+			"    - name: Install it\n      ansible.builtin.copy:\n        src: it\n        dest: /usr/local/bin/it\n")},
+	}
+	got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources)
+	if len(got) != 2 || !strings.HasPrefix(got[0], "playbooks/play-a.yml:4: ") || !strings.HasPrefix(got[1], "playbooks/play-a.yml:7: ") {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// A symlink in a copied directory is installed as a command, as copy installs it.
+func TestDeployedCommandVerbUncheckedCountsASymlinkInACopiedDirectory(t *testing.T) {
+	fsys := fstest.MapFS{
+		"files/bin/real-tool": {Data: []byte("#!/bin/sh\n")},
+		"files/bin/link-tool": {Data: []byte("real-tool"), Mode: fs.ModeSymlink},
+	}
+	sources := []yamlSource{
+		{rel: "playbooks/play-a.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+			"    - name: Copy the commands\n      ansible.builtin.copy:\n" +
+			"        src: \"{{ root_dir }}/files/bin/\"\n        dest: /usr/local/bin/\n")},
+		{rel: "playbooks/play-b.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+			"    - name: Scan\n      ansible.builtin.command: /usr/local/bin/link-tool scan\n      changed_when: false\n")},
+	}
+	got := deployedCommandVerbUnchecked(fsys, sources)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "playbooks/play-b.yml:4: "+ruleDeployedVerb+": this task runs link-tool scan") {
+		t.Fatalf("got %q", got)
+	}
+}
