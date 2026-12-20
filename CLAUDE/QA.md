@@ -3290,9 +3290,10 @@ interpreter, and through a variable. A file's variables are those it sets (`vars
 `set_fact`), then those of the files its plays' `vars_files` load, then those of the
 repository's files of variables (`vars/`, `group_vars`). An `argv` may be a YAML list or a
 template of Jinja list literals, joined with `+` or picked by a conditional
-(`"{{ [tc_admin_link, 'units', 'print'] + ([] if x else ['--no-container-start']) }}"`): the
-first element names the command, each quoted string in any of the lists is a word, and any
-other element is a value. Not reported when the call is checked:
+(`"{{ [tc_admin_link, 'units', 'print'] + ([] if x else ['--no-container-start']) }}"`): each
+argv a conditional can pick is judged as a call of its own (`[t, 'status'] if c else [t, 'list']`
+is two calls, `t status` and `t list`), whose first element names the command, each quoted
+string is a word, and any other element is a value. Not reported when the call is checked:
 the command's `--help` is read earlier into a register (naming the command as the call does or
 through one of the file's variables), and `assert` or `fail` tasks that test
 that register and name a `play-<name>.yml` cover the call's first argument and every later flag

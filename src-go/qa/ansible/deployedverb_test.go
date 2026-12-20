@@ -148,26 +148,31 @@ func TestDeployedCommandVerbUncheckedReportsAnUnreadableCopiedDirectory(t *testi
 	}
 }
 
-func TestJinjaListWords(t *testing.T) {
+func TestJinjaArgvs(t *testing.T) {
 	v := jinjaValue
 	for _, c := range []struct {
 		in   string
-		want []string
+		want [][]string
 	}{
-		{`{{ [cmd, 'a', '--b', x | join(',')] }}`, []string{"{{cmd}}", "a", "--b", v}},
-		{`{{ ['/bin/c', "d\"e"] + ([] if f else ['--g']) + [item.split('\t')[0]] }}`, []string{"/bin/c", `d"e`, "--g", v}},
-		{`{{ [cmd, ['--nested'], y] }}`, []string{"{{cmd}}", "--nested", v}},
-		{`{{ [cmd, (a, 'b')] }}`, []string{"{{cmd}}", v}},
-		{`{{ [cmd.path, 'x'] }}`, []string{"{{cmd.path}}", "x"}},
+		{`{{ [cmd, 'a', '--b', x | join(',')] }}`, [][]string{{"{{cmd}}", "a", "--b", v}}},
+		{`{{ ['/bin/c', "d\"e"] + ([] if f else ['--g']) + [item.split('\t')[0]] }}`, [][]string{
+			{"/bin/c", `d"e`, v}, {"/bin/c", `d"e`, "--g", v},
+		}},
+		{`{{ [t, 'status'] if c else [t, 'list'] }}`, [][]string{{"{{t}}", "status"}, {"{{t}}", "list"}}},
+		{`{{ [t, 'a'] if x in ['y'] else [t] + ['b'] }}`, [][]string{{"{{t}}", "a"}, {"{{t}}", "b"}}},
+		{`{{ [t] + (['a'] if c else ['b'] if d else []) }}`, [][]string{{"{{t}}", "a"}, {"{{t}}", "b"}, {"{{t}}"}}},
+		{`{{ [cmd, ['--nested'], y] }}`, [][]string{{"{{cmd}}", "--nested", v}}},
+		{`{{ [cmd, (a, 'b')] }}`, [][]string{{"{{cmd}}", v}}},
+		{`{{ [cmd.path, 'x'] }}`, [][]string{{"{{cmd.path}}", "x"}}},
 		{`{{ [cmd, 'x'`, nil},
 		{`{{ [cmd, 'x }}`, nil},
 		{`{{ [cmd, 'x') }}`, nil},
 		{`{{ [cmd, 'x']] }}`, nil},
 		{`plain words`, nil},
-		{`{{ args }}`, []string{}},
+		{`{{ args }}`, [][]string{{}}},
 	} {
-		if got := jinjaListWords(c.in); !slices.Equal(got, c.want) {
-			t.Errorf("jinjaListWords(%q) = %q, want %q", c.in, got, c.want)
+		if got := jinjaArgvs(c.in); !slices.EqualFunc(got, c.want, slices.Equal) {
+			t.Errorf("jinjaArgvs(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }

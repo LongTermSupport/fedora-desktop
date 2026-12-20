@@ -40,8 +40,9 @@ import (
 // The rule reports a command, shell or raw task that runs such a command (the first word,
 // after sudo, exec, env, VAR=value or an interpreter) with an argument other than --help, -h
 // or --version. An argv may be a YAML list or a template of Jinja list literals, joined with +
-// or picked by a conditional (jinjaListWords): the first element names the command, each
-// quoted string is a word, and any other element is a value. It is reported unless the copy it
+// or picked by a conditional (jinjaArgvs): each argv a conditional can pick is a call of its
+// own, whose first element names the command, each quoted string is a word, and any other
+// element is a value. It is reported unless the copy it
 // meets is the one the same run installed (below), or unless the call is checked:
 // the command's --help read earlier into a register (resolved through the file's variables as
 // the call is), then asserts or fails that test that register and name the play to run
@@ -553,17 +554,7 @@ func taskCalls(t uxTask, vars map[string]string) []commandCall {
 	v := t.moduleValue()
 	if v != nil && v.Kind == yaml.MappingNode {
 		if argv := mappingValue(v, "argv"); argv != nil {
-			if argv.Kind == yaml.ScalarNode {
-				return callOf(jinjaListWords(argv.Value), vars)
-			}
-			if argv.Kind != yaml.SequenceNode {
-				return nil
-			}
-			words := make([]string, 0, len(argv.Content))
-			for _, item := range argv.Content {
-				words = append(words, squeezeTemplates(nodeText(item)))
-			}
-			return callOf(words, vars)
+			return argvCalls(argv, vars)
 		}
 		v = mappingValue(v, "cmd")
 	}
@@ -577,6 +568,27 @@ func taskCalls(t uxTask, vars map[string]string) []commandCall {
 		}
 	}
 	return calls
+}
+
+// argvCalls is the commands an argv runs: a YAML list's, or one per argv of a template
+// (jinjaArgvs).
+func argvCalls(argv *yaml.Node, vars map[string]string) []commandCall {
+	switch argv.Kind {
+	case yaml.ScalarNode:
+		var calls []commandCall
+		for _, words := range jinjaArgvs(argv.Value) {
+			calls = append(calls, callOf(words, vars)...)
+		}
+		return calls
+	case yaml.SequenceNode:
+		words := make([]string, 0, len(argv.Content))
+		for _, item := range argv.Content {
+			words = append(words, squeezeTemplates(nodeText(item)))
+		}
+		return callOf(words, vars)
+	case yaml.DocumentNode, yaml.MappingNode, yaml.AliasNode:
+	}
+	return nil
 }
 
 // callOf is the command one command's words run, with its first argument, or none.
@@ -651,11 +663,12 @@ type jinjaFrame struct {
 	chunk jinjaChunk
 }
 
-// jinjaListWords is the words of an argv written as a template of Jinja list literals, joined
-// with + or picked by a conditional: every list literal's elements in order, the first naming
-// the command (a quoted path, or a variable as {{name}}), each further string literal a word,
-// and every other element jinjaValue. Nil for anything else or anything it cannot read.
-func jinjaListWords(s string) []string {
+// jinjaArgvs is the argvs of an argv written as a template of Jinja list literals, joined with
+// + or picked by a conditional: one argv for each choice its conditionals can make
+// (jinjaAlternatives), each the elements of its list literals in order, the first naming the
+// command (a quoted path, or a variable as {{name}}), each further string literal a word, and
+// every other element jinjaValue. Nil for anything else or anything it cannot read.
+func jinjaArgvs(s string) [][]string {
 	s = strings.TrimSpace(s)
 	if !strings.HasPrefix(s, "{{") || !strings.HasSuffix(s, "}}") {
 		return nil
@@ -664,23 +677,120 @@ func jinjaListWords(s string) []string {
 	if !ok {
 		return nil
 	}
-	elements, ok := jinjaElements(tokens)
-	if !ok {
+	if _, balanced := jinjaElements(tokens); !balanced {
 		return nil
 	}
-	slices.SortFunc(elements, func(a, b jinjaElement) int { return a.pos - b.pos })
-	words := make([]string, 0, len(elements))
-	for i, e := range elements {
-		switch {
-		case e.name && i == 0:
-			words = append(words, "{{"+e.word+"}}")
-		case e.name:
-			words = append(words, jinjaValue)
-		default:
-			words = append(words, e.word)
+	alternatives := jinjaAlternatives(tokens)
+	argvs := make([][]string, 0, len(alternatives))
+	for _, elements := range alternatives {
+		slices.SortFunc(elements, func(a, b jinjaElement) int { return a.pos - b.pos })
+		words := make([]string, 0, len(elements))
+		for i, e := range elements {
+			switch {
+			case e.name && i == 0:
+				words = append(words, "{{"+e.word+"}}")
+			case e.name:
+				words = append(words, jinjaValue)
+			default:
+				words = append(words, e.word)
+			}
+		}
+		argvs = append(argvs, words)
+	}
+	return argvs
+}
+
+// maxAlternatives bounds the argvs one template is read as; past it, the choices of a later
+// term are not multiplied out but read together, as one choice.
+const maxAlternatives = 64
+
+// jinjaAlternatives is the list elements of each choice a balanced expression's conditionals
+// can make: "x if c else y" is the choices of x and of y (the condition is no part of the
+// argv), "x + y" each choice of x joined to each of y, a parenthesised expression its inner
+// expression's, and any other term the elements of every list literal inside it.
+func jinjaAlternatives(tokens []listToken) [][]jinjaElement {
+	if i := depthZero(tokens, "if"); i >= 0 {
+		choices := jinjaAlternatives(tokens[:i])
+		rest := tokens[i+1:]
+		if e := depthZero(rest, "else"); e >= 0 {
+			return append(choices, jinjaAlternatives(rest[e+1:])...)
+		}
+		return append(choices, nil)
+	}
+	alternatives := [][]jinjaElement{nil}
+	for len(tokens) > 0 {
+		end := depthZero(tokens, "+")
+		if end < 0 {
+			end = len(tokens)
+		}
+		alternatives = joinChoices(alternatives, termAlternatives(tokens[:end]))
+		tokens = tokens[min(end+1, len(tokens)):]
+	}
+	return alternatives
+}
+
+// termAlternatives is the choices of one balanced term of a sum: a parenthesised expression's,
+// or the elements of every list literal inside any other term, as one choice.
+func termAlternatives(term []listToken) [][]jinjaElement {
+	if len(term) >= 2 && term[0].kind == '(' && closingIndex(term) == len(term)-1 {
+		return jinjaAlternatives(term[1 : len(term)-1])
+	}
+	elements, balanced := jinjaElements(term)
+	if !balanced {
+		return [][]jinjaElement{nil}
+	}
+	return [][]jinjaElement{elements}
+}
+
+// closingIndex is the index of the bracket that closes the one tokens opens with, or -1.
+func closingIndex(tokens []listToken) int {
+	depth := 0
+	for i, t := range tokens {
+		switch t.kind {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			depth--
+			if depth == 0 {
+				return i
+			}
 		}
 	}
-	return words
+	return -1
+}
+
+// joinChoices is each of the choices a joined to each of b, or, past maxAlternatives, every
+// choice of b joined together onto each of a.
+func joinChoices(a, b [][]jinjaElement) [][]jinjaElement {
+	if len(a)*len(b) > maxAlternatives {
+		b = [][]jinjaElement{slices.Concat(b...)}
+	}
+	joined := make([][]jinjaElement, 0, len(a)*len(b))
+	for _, x := range a {
+		for _, y := range b {
+			joined = append(joined, slices.Concat(x, y))
+		}
+	}
+	return joined
+}
+
+// depthZero is the index of the first token outside every bracket whose text is text (a name
+// or an operator), or -1.
+func depthZero(tokens []listToken, text string) int {
+	depth := 0
+	for i, t := range tokens {
+		switch t.kind {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			depth--
+		case 'i', 'o':
+			if depth == 0 && t.text == text {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 // jinjaElements is every element of every list literal of an expression's tokens, or false
