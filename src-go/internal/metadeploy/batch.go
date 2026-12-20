@@ -77,11 +77,22 @@ func (b *batch) unitEnv() []string {
 }
 
 // unitEnd is how a unit's run ended. failure is the runner's own verdict (its log not created, a
-// start failure, a process left holding its output), judged before status; status is the unit's
-// exit status, and means something only when failure is empty.
+// start failure), judged before status; status is the unit's exit status, and means something
+// only when failure is empty. leftover is the runner's note that the unit exited with a process it
+// started still holding its output: the exit is the unit's own, so it is judged by status, and
+// the note is shown beside the verdict rather than dropped (issue #718).
 type unitEnd struct {
-	failure string
-	status  int
+	failure  string
+	status   int
+	leftover bool
+}
+
+// leftoverNote is the summary row's word on a leftover process, empty when there was none.
+func (u unitEnd) leftoverNote() string {
+	if u.leftover {
+		return " (left a process holding its output)"
+	}
+	return ""
 }
 
 // passed is whether the unit ran to an exit of its own and that exit was 0.
@@ -111,7 +122,7 @@ func (b *batch) exec(ctx context.Context, path string, args []string, logName st
 	// vendor/, fails with them. META_DEPLOY_PLAN_ROOT is the wrapper's hand-over, not the unit's.
 	cmd := execx.Cmd{Name: path, Args: args, Env: b.unitEnv(), Unset: []string{"GOFLAGS", "GOTOOLCHAIN", "META_DEPLOY_PLAN_ROOT"}, Stdout: w, Stderr: w}
 	_, runErr := b.env.Runner.Run(ctx, cmd)
-	end := b.ended(runErr, w)
+	end := b.ended(filepath.Base(path), runErr, w)
 	if err := logFile.Close(); err != nil {
 		b.fault = errors.Join(b.fault, err)
 	}
@@ -120,8 +131,8 @@ func (b *batch) exec(ctx context.Context, path string, args []string, logName st
 
 // ended is a unit's end from the runner's error: the unit's own exit status for an exit, the
 // runner's verdict for anything else, with the reason written to w for a unit that could not
-// start.
-func (b *batch) ended(runErr error, w io.Writer) unitEnd {
+// start or left a process holding its output.
+func (b *batch) ended(name string, runErr error, w io.Writer) unitEnd {
 	exit, isExit := errors.AsType[*execx.ExitError](runErr)
 	switch {
 	case runErr == nil:
@@ -131,25 +142,33 @@ func (b *batch) ended(runErr error, w io.Writer) unitEnd {
 	case isExit:
 		return unitEnd{status: exit.Code}
 	case errors.Is(runErr, exec.ErrWaitDelay):
-		// The unit exited 0, but a process it started still held its output and was cut off: the
-		// runner ended the run, so it is no pass.
-		return unitEnd{failure: "a process it started still held its output"}
+		// os/exec returns ErrWaitDelay only when the unit otherwise succeeded: it exited 0, and a
+		// process it started (a desktop application a deploy reopens inherits the output) kept
+		// the output open past the grace. The 0 is the unit's own; meta-deploy only stopped
+		// reading, and the process runs on. M7: a pass, with the leftover said.
+		b.note(w, name+" left a process holding its output")
+		return unitEnd{leftover: true}
 	}
-	if _, err := fmt.Fprintf(w, "meta-deploy: %s\n", runErr); err != nil {
-		b.fault = errors.Join(b.fault, err)
-	}
+	b.note(w, runErr.Error())
 	return unitEnd{failure: "could not start: " + runErr.Error()}
 }
 
-// verdict records a unit's row. The runner's verdict is judged first: a unit the runner ended
-// fails, whatever it exited. Exit 2 is a third verdict for an acceptance script (ACCEPTED,
+// note writes one meta-deploy line into a unit's output (the terminal and its log).
+func (b *batch) note(w io.Writer, line string) {
+	if _, err := fmt.Fprintf(w, "meta-deploy: %s\n", line); err != nil {
+		b.fault = errors.Join(b.fault, err)
+	}
+}
+
+// verdict records a unit's row. The runner's failure is judged first: a unit whose log could not
+// be created or that could not start fails. Exit 2 is a third verdict for an acceptance script (ACCEPTED,
 // REJECTED, COULD NOT ESTABLISH): nothing failed but some check had no evidence, which still
 // counts as bad because an unanswered question is not a pass. Any other unit's 2 is a failure
 // (ansible-playbook exits 2 when a host failed).
 func (b *batch) verdict(unit string, end unitEnd) {
 	switch {
 	case end.passed():
-		b.results = append(b.results, "PASS  "+unit)
+		b.results = append(b.results, "PASS  "+unit+end.leftoverNote())
 	case end.failure == "" && end.status == 2 && strings.Contains(unit, "acceptance") && strings.HasSuffix(unit, ".bash"):
 		b.results = append(b.results, fmt.Sprintf("UNSET %s (exit 2 — COULD NOT ESTABLISH: nothing failed, but some check had no evidence)", unit))
 		b.unset++
@@ -218,7 +237,7 @@ func (b *batch) planFolder(ctx context.Context, e Entry) {
 		b.say(fmt.Sprintf("\n===> %s / deploy.bash\n", name))
 		end := b.exec(ctx, deploy, nil, name+"-deploy.log")
 		if end.passed() {
-			b.results = append(b.results, "PASS  "+name+"/deploy.bash")
+			b.results = append(b.results, "PASS  "+name+"/deploy.bash"+end.leftoverNote())
 		} else {
 			b.results = append(b.results, fmt.Sprintf("FAIL  %s/deploy.bash (%s)", name, end))
 			deployOK = false
@@ -256,7 +275,7 @@ func (b *batch) triage(ctx context.Context, name, script string, words []string,
 	b.say(fmt.Sprintf("\n===> %s / triage.bash (%s)\n", name, when))
 	end := b.exec(ctx, script, words, fmt.Sprintf("%s-triage-%s.log", name, when))
 	if end.passed() {
-		b.results = append(b.results, fmt.Sprintf("PASS  %s/triage.bash (%s)", name, when))
+		b.results = append(b.results, fmt.Sprintf("PASS  %s/triage.bash (%s)%s", name, when, end.leftoverNote()))
 		return
 	}
 	b.results = append(b.results, fmt.Sprintf("FAIL  %s/triage.bash (%s) (%s, non-gating: read-only, %s)", name, when, end, why))

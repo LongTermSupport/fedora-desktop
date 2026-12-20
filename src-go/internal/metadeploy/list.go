@@ -26,8 +26,8 @@
 //	M6  A plan folder runs triage (non-gating), deploy, triage again (only after a deploy that
 //	    passed) and acceptance; acceptance is skipped, and counted bad, when the deploy failed.
 //	M7  Exit 2 is COULD NOT ESTABLISH for an acceptance script and a failure for any other unit;
-//	    a unit the runner ended (its log not created, a start failure, a process it started
-//	    still holding its output) has failed, whatever it exited, with the reason in its row.
+//	    a unit that exited 0 with a process still holding its output has passed, and its log
+//	    and its summary row say it left a process holding its output.
 //	M8  Every unit's output is teed to a log in the capture directory; the summary names each
 //	    unit, counts failed, skipped and non-gating runs, prints the owner's steps last in
 //	    file-name order, is written to summary.txt, and the exit status is 1 if any unit is bad.
