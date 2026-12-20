@@ -35,13 +35,11 @@ const (
 	inputMaxBytes  = 1 << 20
 	maxRecord      = 4096
 	innerTimeout   = 10 * time.Second
-	// timedOut is the status of an inner command killed at its timeout (Python's TIMED_OUT).
-	timedOut      = -1
-	label         = "👥"
-	roleUnknown   = "role?"
-	memberUnknown = "member?"
-	noRecord      = "no record of this session's teams (pingbus status)"
-	notRun        = "(status line could not be run)"
+	label          = "👥"
+	roleUnknown    = "role?"
+	memberUnknown  = "member?"
+	noRecord       = "no record of this session's teams (pingbus status)"
+	notRun         = "(status line could not be run)"
 	// noProjectNote is shown instead of running a command that spells the project variable when
 	// no project can be found to give it (S9a).
 	noProjectNote = "status line: the command uses $CLAUDE_PROJECT_DIR, but CLAUDE_PROJECT_DIR is unset or not an absolute path, " +
@@ -214,20 +212,22 @@ func innerText(ctx context.Context, in Input, payload pyjson.Object, stderr io.W
 	if err != nil {
 		return "", err
 	}
-	text, status, err := runInner(ctx, line, in, dir, stderr)
+	text, end, err := runInner(ctx, line, in, dir, stderr)
 	if err != nil {
 		return "", err
 	}
 	text = strings.TrimRight(text, "\n")
-	if status == 0 {
-		return text, nil
-	}
-	note := "(status line exit " + strconv.Itoa(status) + ")"
-	switch status {
-	case timedOut:
+	var note string
+	switch end.verdict {
+	case innerTimedOut:
 		note = "(status line timed out after 10 s)"
-	case notStarted:
+	case innerNotStarted:
 		note = notRun
+	case innerEnded:
+		if end.status == 0 {
+			return text, nil
+		}
+		note = "(status line exit " + strconv.Itoa(end.status) + ")"
 	}
 	if text == "" {
 		return red + note + reset, nil
@@ -254,16 +254,32 @@ func innerDir(project string, hasProject bool, cwd string, stderr io.Writer) (st
 	return cwd, nil
 }
 
-// notStarted is the status of an inner command that could not be started at all.
-const notStarted = -1 << 16
+// innerVerdict is how an inner command's run ended, judged before its status: the runner's
+// verdict (Python's TIMED_OUT, never an int there either), or an end of the command's own.
+type innerVerdict int
+
+const (
+	// innerEnded is an exit or a kill by a signal: the status is the child's (-n for signal n).
+	innerEnded innerVerdict = iota
+	// innerTimedOut is the command killed at its timeout, with no status of its own.
+	innerTimedOut
+	// innerNotStarted is a command that could not be started at all.
+	innerNotStarted
+)
+
+// innerEnd is an inner command's verdict, and its status for an end of its own.
+type innerEnd struct {
+	verdict innerVerdict
+	status  int
+}
 
 // runInner runs the inner command as `/bin/sh -c`, in its own session, with the payload on
 // stdin and this process's environment plus the loop guard (S9 to S14). Its stdout is decoded
 // as UTF-8 with replacement; its stderr goes to stderr as it is written. A command that could
-// not be started has the status notStarted; only a cancel is an error.
-func runInner(ctx context.Context, line string, in Input, dir string, stderr io.Writer) (string, int, error) {
+// not be started, or was killed at its timeout, says so in the verdict; only a cancel is an error.
+func runInner(ctx context.Context, line string, in Input, dir string, stderr io.Writer) (string, innerEnd, error) {
 	if err := cancelOf(ctx); err != nil {
-		return "", 0, err
+		return "", innerEnd{}, err
 	}
 	env := make(map[string]string, len(in.Env)+1)
 	maps.Copy(env, in.Env)
@@ -282,21 +298,21 @@ func runInner(ctx context.Context, line string, in Input, dir string, stderr io.
 	}
 	res, err := (execx.OS{}).Run(inner, cmd)
 	if cancelErr := cancelOf(ctx); cancelErr != nil {
-		return "", 0, cancelErr
+		return "", innerEnd{}, cancelErr
 	}
 	if errors.Is(context.Cause(inner), errInnerTimeout) {
-		return "", timedOut, nil
+		return "", innerEnd{verdict: innerTimedOut}, nil
 	}
 	exitErr, isExit := errors.AsType[*execx.ExitError](err)
 	switch {
 	case err == nil:
-		return decodeLossy(res.Stdout), 0, nil
+		return decodeLossy(res.Stdout), innerEnd{}, nil
 	case !isExit:
-		return "", notStarted, nil
+		return "", innerEnd{verdict: innerNotStarted}, nil
 	case exitErr.Signal != 0:
-		return decodeLossy(res.Stdout), -int(exitErr.Signal), nil
+		return decodeLossy(res.Stdout), innerEnd{status: -int(exitErr.Signal)}, nil
 	}
-	return decodeLossy(res.Stdout), exitErr.Code, nil
+	return decodeLossy(res.Stdout), innerEnd{status: exitErr.Code}, nil
 }
 
 // envPairs is env as NAME=value pairs, sorted by name so a run is the same every time.

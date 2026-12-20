@@ -81,8 +81,9 @@ TEAM_NAME_RE = re.compile(r"[a-z][a-z0-9-]{0,23}")
 INPUT_MAX_BYTES = 1 << 20
 MAX_RECORD_BYTES = 4096
 INNER_TIMEOUT_S = 10.0
-#: `run_command`'s status for an inner command that was killed at its timeout.
-TIMED_OUT = -1
+#: `run_command`'s status for an inner command killed at its timeout: no status of its own. It is
+#: never an int, since every int is a status the child or the kernel gave (-1 is SIGHUP).
+TIMED_OUT = None
 RED, RESET = "\033[31m", "\033[0m"
 #: The segment's label, the team counterpart of the hooks daemon's 👤 account segment.
 LABEL = "👥"
@@ -117,7 +118,7 @@ MAX_COLOUR_BYTES = 4096
 #: The mark of a team whose override cannot be read.
 COLOUR_UNKNOWN = "colour?"
 
-Runner = Callable[[str, bytes, Mapping[str, str], "pathlib.Path | None"], tuple[str, int]]
+Runner = Callable[[str, bytes, Mapping[str, str], "pathlib.Path | None"], tuple[str, int | None]]
 #: (this member's short name, its role), either None where unreadable.
 MemberRole = tuple["str | None", "str | None"]
 #: Teams -> (each team's MemberRole; one diagnostic line, None when all read).
@@ -221,7 +222,7 @@ def _kill_group(proc: subprocess.Popen) -> None:
 
 
 def run_command(command: str, raw: bytes, environ: Mapping[str, str], cwd: pathlib.Path | None,
-                *, timeout: float = INNER_TIMEOUT_S) -> tuple[str, int]:
+                *, timeout: float = INNER_TIMEOUT_S) -> tuple[str, int | None]:
     """Run a status line command as Claude Code does: through the shell, the payload on stdin,
     stderr left to the caller's. In its own process group, killed whole at `timeout` (status
     TIMED_OUT) or when this process is cancelled (`main`)."""
@@ -524,7 +525,7 @@ def _inner(raw: bytes, payload: dict, environ: Mapping[str, str], run: Runner) -
     text = text.rstrip("\n")
     if status == 0:
         return text
-    note = (f"(status line timed out after {INNER_TIMEOUT_S:g} s)" if status == TIMED_OUT
+    note = (f"(status line timed out after {INNER_TIMEOUT_S:g} s)" if status is TIMED_OUT
             else f"(status line exit {status})")
     return f"{text} {RED}{note}{RESET}" if text else f"{RED}{note}{RESET}"
 
