@@ -193,6 +193,20 @@
   ansible.builtin.command: /usr/local/bin/rel-dir-tool --report  # EXPECT-FINDING
   changed_when: false
 
+# Commands installed by directory copies whose src the importer names, in the import's vars and
+# in its play's vars, and whose src is a literal loop's item (review 5, N15).
+- name: Ask a command of the directory the import names
+  ansible.builtin.command: /usr/local/bin/importer-dir-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command of the directory the importing play names
+  ansible.builtin.command: /usr/local/bin/importer-play-dir-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command of the directory a loop names
+  ansible.builtin.command: /usr/local/bin/item-dir-tool --report  # EXPECT-FINDING
+  changed_when: false
+
 # Commands play-installs.yml installs by loops over lists that vars files set.
 - name: Scan with a tool a vars_files file lists
   ansible.builtin.command: /usr/local/bin/varfile-tool scan  # EXPECT-FINDING

@@ -126,6 +126,7 @@
       - importer-play-tool
     fixture_nested_tools:
       - nested-tool
+    fixture_play_dir_src: importer-play-bin
   tasks:
     - name: Install tag-differs
       ansible.builtin.copy:
@@ -371,6 +372,20 @@
       vars:
         fixture_importer_tools:
           - importer-tool
+
+    # Directory copies in an imported task file whose src its importer names (review 5, N15).
+    - name: Deploy the command directories the importer names
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-importer-dir.yml"
+      vars:
+        fixture_dir_src: "{{ root_dir }}/files/importer-bin"
+
+    # A directory copy whose src is the item of a literal loop list (review 5, N15).
+    - name: Deploy the command directory a loop names
+      ansible.builtin.copy:
+        src: "{{ item }}/"
+        dest: /usr/local/bin/
+        mode: "0755"
+      loop: [item-bin]
 
     # A loop two imports away over a list this play sets (review 4, N11).
     - name: Install the tools this play lists, through a task file that imports another
