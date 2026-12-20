@@ -1,0 +1,18 @@
+---
+# Fixture for deployed-command-verb-unchecked: a play whose install of deep-tool is two imports
+# away (this play -> tasks/install-deep-outer.yml -> tasks/install-deep-inner.yml). Every call
+# after that import, in this play or in a task file it imports after it, meets the copy this
+# run installed.
+- hosts: localhost
+  tasks:
+    - name: Install deep-tool through a task file that imports another
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-deep-outer.yml"
+
+    # ok: the import above installs deep-tool in this run, two imports deep.
+    - name: Call deep-tool after the import that installs it
+      ansible.builtin.command: /usr/local/bin/deep-tool --new-verb
+      changed_when: false
+
+    # ok: the import above installs deep-tool before this import's calls.
+    - name: Tasks that call deep-tool
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/deep-caller.yml"

@@ -1,0 +1,8 @@
+---
+# Fixture for deployed-command-verb-unchecked: a task file whose only importer,
+# playbooks/play-deep-install.yml, installs deep-tool two imports deep before importing it.
+
+# ok: the play's earlier import installs deep-tool in this run.
+- name: Call deep-tool
+  ansible.builtin.command: /usr/local/bin/deep-tool --other-verb
+  changed_when: false

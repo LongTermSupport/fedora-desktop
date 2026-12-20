@@ -1,0 +1,9 @@
+---
+# Fixture for deployed-command-verb-unchecked: the install of deep-tool, two imports away from
+# playbooks/play-deep-install.yml (through tasks/install-deep-outer.yml).
+
+- name: Install deep-tool
+  ansible.builtin.copy:
+    src: deep-tool
+    dest: /usr/local/bin/deep-tool
+    mode: "0755"
