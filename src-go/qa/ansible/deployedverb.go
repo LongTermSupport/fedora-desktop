@@ -31,12 +31,15 @@ import (
 // loop, with_items or with_list, a literal list or a list variable, when the dest names
 // {{ item }} or {{ item.key }}), a file or symlink of a repository directory a copy or
 // synchronize puts into one (src {{ root_dir }}/<dir>/, or a relative src searched for beside
-// the file, its parent or a play that imports it, as Ansible searches; one it cannot place or
-// read is a finding of its own, and one from any other template is not read), or a member an unarchive into one includes (by its base
-// name). It is known by its file name, so a call through a variable is resolved to it. A file's variables (readVerbFiles) are those it
-// sets (vars, set_fact), then those of the files its plays' vars_files load, then the lists the
-// imports of each run that reaches it set for it, through every importer to the play (an
-// import's own vars, or the importing file's; runLists), then those of the repository's files
+// the file, its parent or a play that imports it, as Ansible searches; the src read through the
+// variables each run sets, once per item of a loop when it names {{ item }}; one it cannot place
+// or read is a finding of its own, and one still a template after that is not read), or a
+// member an unarchive into one includes (by its base name). It is known by its file name, so a
+// call through a variable is resolved to it. A file's variables (readVerbFiles) are those it
+// sets (vars, set_fact), then those of the files its plays' vars_files load, then the lists
+// (and, for a directory copy's src, the scalars) the imports of each run that reaches it set
+// for it, through every importer to the play (an import's own vars, or the importing file's;
+// runVariables), then those of the repository's files
 // of variables (vars/, group_vars). A loop over a list only some runs set installs in those runs
 // alone, so it pairs only with a call those same runs reach (install.via, everyRun).
 //
@@ -75,8 +78,9 @@ import (
 // the verb in the same string would report a command whose usage prints its flags on lines
 // below the verb, so that is left to the owner); a loop over a
 // variable no run's variables hold (a host_vars list, which the gate does not read), a
-// directory copy whose src is a template other than root_dir (its value exists only when the
-// play runs) and an unarchive with no include install no command the rule knows; and an argv with no static command name (a template that
+// directory copy whose src is still a template other than root_dir once the run's variables
+// and its loop's items are read (a variable no scanned file or importer sets, a registered
+// fact: its value exists only when the play runs) and an unarchive with no include install no command the rule knows; and an argv with no static command name (a template that
 // is no list literals, or a first element that is no quoted path, name or concatenation ending
 // in one) gives no call. A task file imported through a variable the rule cannot
 // resolve errs the other way: its install is not paired, so a call after it is reported. The
@@ -112,8 +116,12 @@ type verbFile struct {
 	// which a loop may name.
 	lists map[string]*yaml.Node
 	// repoLists are the list variables of the repository's files of variables (vars/,
-	// group_vars), read after those a run's importers set (runLists).
+	// group_vars), read after those a run's importers set (runVariables).
 	repoLists map[string]*yaml.Node
+	// ownVars are the scalars it sets and its plays' vars_files load, without the repository's,
+	// which a run's importers come before (runVariables); repoVars are the repository's.
+	ownVars  map[string]string
+	repoVars map[string]string
 	// varsFiles are the entries of its plays' vars_files, as written.
 	varsFiles []string
 }
@@ -205,8 +213,8 @@ func collectInstalls(fsys fs.FS, files []verbFile) (map[string][]install, map[ta
 
 // readVerbFiles is each YAML file's tasks and variables: its own, then those of the files its
 // plays' vars_files load, then those of the repository's files of variables (vars/,
-// group_vars), each where no earlier source sets the name. The lists a run's importers set come
-// between the last two, per run (runLists).
+// group_vars), each where no earlier source sets the name. The variables a run's importers set
+// come between the last two, per run (runVariables).
 func readVerbFiles(sources []yamlSource) []verbFile {
 	files := make([]verbFile, 0, len(sources))
 	varFiles := map[string]verbFile{}
@@ -230,8 +238,10 @@ func readVerbFiles(sources []yamlSource) []verbFile {
 		}
 	}
 	for i := range files {
+		files[i].ownVars = maps.Clone(files[i].vars)
 		inherit(files[i], verbFile{vars: repository.vars, exprs: repository.exprs})
 		files[i].repoLists = repository.lists
+		files[i].repoVars = repository.vars
 	}
 	return files
 }
@@ -285,30 +295,43 @@ func importRuns(importers map[int][]importStep, fi int, memo map[int][][]importS
 	return runs
 }
 
-// runLists is the list variables a file reached by a run may name: its own (and its plays'
+// runScope is the variables a file reached by one run may name: its scalars and its lists.
+type runScope struct {
+	vars  map[string]string
+	lists map[string]*yaml.Node
+}
+
+// runVariables is the variables a file reached by a run may name: its own (and its plays'
 // vars_files'), then those each import of the run sets for it, the nearest first, as the
 // import's own vars set them or else as its file does (vars, set_fact, vars_files), then the
 // repository's.
-func runLists(files []verbFile, f verbFile, run []importStep) map[string]*yaml.Node {
-	lists := maps.Clone(f.lists)
-	add := func(from map[string]*yaml.Node) {
-		for name, list := range from {
-			if _, ok := lists[name]; !ok {
-				lists[name] = list
-			}
-		}
+func runVariables(files []verbFile, f verbFile, run []importStep) runScope {
+	scope := runScope{vars: maps.Clone(f.ownVars), lists: maps.Clone(f.lists)}
+	add := func(from verbFile) {
+		addMissing(scope.vars, from.ownVars)
+		addMissing(scope.lists, from.lists)
 	}
 	for i := len(run) - 1; i >= 0; i-- {
 		g := files[run[i].file]
 		if v := mappingValue(g.tasks[run[i].task].node, keyVars); v != nil && v.Kind == yaml.MappingNode {
 			own := newVerbFile("")
 			setVars(v, &own)
-			add(own.lists)
+			own.ownVars = own.vars
+			add(own)
 		}
-		add(g.lists)
+		add(g)
 	}
-	add(f.repoLists)
-	return lists
+	add(verbFile{ownVars: f.repoVars, lists: f.repoLists})
+	return scope
+}
+
+// addMissing gives to each entry of from whose name it does not hold.
+func addMissing[V any](to, from map[string]V) {
+	for name, value := range from {
+		if _, ok := to[name]; !ok {
+			to[name] = value
+		}
+	}
 }
 
 // runIndex is the runs that reach each file (runKey), by its path.
@@ -351,7 +374,7 @@ type runInstall struct {
 func runInstalls(fsys fs.FS, t uxTask, files []verbFile, fi int, dirs []string, runs [][]importStep) ([]runInstall, error) {
 	var names []runInstall
 	for _, run := range runs {
-		got, err := installedNames(fsys, t, files[fi], dirs, runLists(files, files[fi], run))
+		got, err := installedNames(fsys, t, files[fi], dirs, runVariables(files, files[fi], run))
 		if err != nil {
 			return nil, err
 		}
@@ -568,9 +591,10 @@ func installsOf(installed map[string][]install, c commandCall) []install {
 
 // installedNames is the keys of the commands a task of f installs: one command, one per item
 // of a loop its dest names the item in, every file of a repository directory it copies into a
-// directory of commands, or each member an unarchive into one includes; lists are the list
-// variables a loop may name (runLists). The error is a directory that could not be read.
-func installedNames(fsys fs.FS, t uxTask, f verbFile, importers []string, lists map[string]*yaml.Node) ([]string, error) {
+// directory of commands, or each member an unarchive into one includes; scope is the variables
+// the run reaching f sets (runVariables): the lists a loop may name, and the scalars a directory
+// copy's src may. The error is a directory that could not be read.
+func installedNames(fsys fs.FS, t uxTask, f verbFile, importers []string, scope runScope) ([]string, error) {
 	vars := f.vars
 	switch t.module {
 	case modImportTasks, modIncludeTasks:
@@ -587,11 +611,11 @@ func installedNames(fsys fs.FS, t uxTask, f verbFile, importers []string, lists 
 				dest = argText(t, "path")
 			}
 		}
-		names, err := directoryCopyNames(fsys, t, resolve(squeezeTemplates(dest), vars), f, importers)
+		names, err := directoryCopyNames(fsys, t, resolve(squeezeTemplates(dest), vars), f, importers, scope)
 		if err != nil || names != nil {
 			return names, err
 		}
-		for _, d := range loopDests(t, squeezeTemplates(dest), lists) {
+		for _, d := range loopDests(t, squeezeTemplates(dest), scope.lists) {
 			if d = resolve(d, vars); binDir.MatchString(d) {
 				names = append(names, installKey(d))
 			}
@@ -674,42 +698,72 @@ func loopDests(t uxTask, dest string, lists map[string]*yaml.Node) []string {
 	}
 	var dests []string
 	for _, item := range items.Content {
-		d := dest
-		switch item.Kind {
-		case yaml.ScalarNode:
-			d = strings.ReplaceAll(d, "{{item}}", item.Value)
-		case yaml.MappingNode:
-			for i := 0; i+1 < len(item.Content); i += 2 {
-				if item.Content[i+1].Kind == yaml.ScalarNode {
-					d = strings.ReplaceAll(d, "{{item."+item.Content[i].Value+"}}", item.Content[i+1].Value)
-				}
-			}
-		case yaml.DocumentNode, yaml.SequenceNode, yaml.AliasNode:
-		}
-		if !strings.Contains(d, "{{item") {
+		if d := itemSubstituted(dest, item); !strings.Contains(d, "{{item") {
 			dests = append(dests, d)
 		}
 	}
 	return dests
 }
 
+// itemSubstituted is s with a loop item in place of {{item}}, or of {{item.key}} for each scalar
+// key of a mapping item; any other mention of the item is left as it is.
+func itemSubstituted(s string, item *yaml.Node) string {
+	switch item.Kind {
+	case yaml.ScalarNode:
+		s = strings.ReplaceAll(s, "{{item}}", item.Value)
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(item.Content); i += 2 {
+			if item.Content[i+1].Kind == yaml.ScalarNode {
+				s = strings.ReplaceAll(s, "{{item."+item.Content[i].Value+"}}", item.Content[i+1].Value)
+			}
+		}
+	case yaml.DocumentNode, yaml.SequenceNode, yaml.AliasNode:
+	}
+	return s
+}
+
 // directoryCopyNames is the keys of the commands a copy or synchronize of a repository
 // directory (its contents: a src ending in /) into a directory of commands installs: each file
-// or symlink under it (copy installs a symlink as a command too), at its place under dest. Nil
-// for any other task, and for a src that is a template other than root_dir (a variable none of
-// f's variables resolves, an item), whose value exists only when the play runs; an error for a
+// or symlink under it (copy installs a symlink as a command too), at its place under dest. Its
+// src is resolved through the variables the run sets (scope: f's, its importers', the
+// repository's), and one naming {{item}} once per item of a loop over a literal list or a list
+// variable the run sets (loopList), dest as well. Nil for any other task, and for a src still a
+// template other than root_dir (a variable no scanned file or importer sets, a registered fact,
+// a loop the gate cannot read), whose value exists only when the play runs; an error for a
 // directory that could not be read or placed in fsys (importers are the directories of the
 // plays that import f), since the commands it installs are then not known.
-func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile, importers []string) ([]string, error) {
+func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile, importers []string, scope runScope) ([]string, error) {
 	if t.module != modCopy && t.module != modSynchronize {
 		return nil, nil
 	}
-	src := resolve(squeezeTemplates(argText(t, "src")), f.vars)
+	src := resolve(squeezeTemplates(argText(t, "src")), scope.vars)
+	if !strings.Contains(src, "{{item") {
+		return copiedDirNames(fsys, src, dest, f.rel, importers)
+	}
+	items := loopList(t, scope.lists)
+	if items == nil {
+		return nil, nil
+	}
+	var names []string
+	for _, item := range items.Content {
+		got, err := copiedDirNames(fsys, itemSubstituted(src, item), itemSubstituted(dest, item), f.rel, importers)
+		if err != nil {
+			return nil, err
+		}
+		names = append(names, got...)
+	}
+	return names, nil
+}
+
+// copiedDirNames is the keys of the commands a copy of the repository directory src (ending in
+// /) into the directory of commands dest installs, as directoryCopyNames says; nil for a src
+// still a template other than root_dir, or any other src or dest.
+func copiedDirNames(fsys fs.FS, src, dest, rel string, importers []string) ([]string, error) {
 	if !strings.HasSuffix(src, "/") || !commandDir.MatchString(dest) ||
 		strings.Contains(strings.TrimPrefix(src, "{{root_dir}}/"), "{{") {
 		return nil, nil
 	}
-	dir, err := sourceDir(fsys, f.rel, strings.TrimSuffix(src, "/"), importers)
+	dir, err := sourceDir(fsys, rel, strings.TrimSuffix(src, "/"), importers)
 	if err != nil {
 		return nil, err
 	}

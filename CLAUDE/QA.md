@@ -3272,8 +3272,10 @@ or a list variable) when the dest names `{{ item }}` or
 `{{ item.<key> }}`, each file or symlink of a repository directory that a `copy` or `synchronize` puts
 into one (src `{{ root_dir }}/<dir>/`, or a relative src searched for as Ansible searches:
 beside the file, its parent or each play that imports or includes it, directly or under
-`files/`; a directory it cannot place or read is itself a finding, since the commands it
-installs are then not known; one whose src is any other template is left out, below), or each member an `unarchive` into one
+`files/`; the src read through the variables each run sets, and once per item of a loop when
+it names `{{ item }}`; a directory it cannot place or read is itself a finding, since the
+commands it installs are then not known; one whose src is still a template after that is left
+out, below), or each member an `unarchive` into one
 includes, by its base name), with an argument other than `--help`, `-h` or `--version`, where the copy
 it meets may come from another run: no install of that command earlier in the same file or in
 a task file it imports or includes before the call (directly, or through that file's own
@@ -3293,8 +3295,8 @@ call and skips the install. The `never` selection is judged, but none of the fix
 led to in the tree was made for it: the nine calls the `untagged` selection added were all
 untagged calls. The command is matched by file name, after `sudo`, `exec`, `env`, `VAR=value` or an
 interpreter, and through a variable. A file's variables are those it sets (`vars`,
-`set_fact`), then those of the files its plays' `vars_files` load, then the lists the files
-that import or include it set for it, through every importer up to the play (in the import's
+`set_fact`), then those of the files its plays' `vars_files` load, then the lists (and, for a
+directory copy's src, the scalars) the files that import or include it set for it, through every importer up to the play (in the import's
 own `vars`, or the importing file's variables), then those of the repository's files of
 variables (`vars/`, `group_vars`). Each run that reaches a file has its own lists: a loop over
 a list only some importers set installs in their runs alone, so it covers a call only where
@@ -3358,9 +3360,12 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
   which the gate does not read (`play-rclone.yml`'s per-mount helpers). The commands it
   installs are not known.
 
-- A directory copy into a commands directory whose src is a template other than
-  `{{ root_dir }}` (a variable no scanned file sets, an `item`): its value exists only when
-  the play runs, so the commands it installs are not known, and it is no finding either. A
+- A directory copy into a commands directory whose src is still a template other than
+  `{{ root_dir }}` once the variables each run sets (the file's, its importers' up to the
+  play, the repository's) and the items of a loop over a literal list or a list variable are
+  read (a variable no scanned file or importer sets, a registered fact, a `remote_src` path
+  built from either): its value exists only when the play runs, so the commands it installs
+  are not known, and it is no finding either. A
   literal relative src, or one under `{{ root_dir }}`, that names no directory stays a finding,
   as Ansible fails on it too.
 
