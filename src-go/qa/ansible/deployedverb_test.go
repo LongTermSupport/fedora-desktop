@@ -159,6 +159,44 @@ func TestDeployedCommandVerbUncheckedJudgesATransitiveImportedInstallByItsTags(t
 	}
 }
 
+// An install by the call's file's importer's importer (play installs, then imports tasks/a.yml,
+// which imports tasks/b.yml where the call is) pairs only under the tag rule, the tags of every
+// import on the chain joined to the call's, and only when every importer chain makes it: a
+// second play that imports tasks/a.yml with no install leaves the call reported.
+func TestDeployedCommandVerbUncheckedPairsAnInstallUpTheImporterChain(t *testing.T) {
+	sources := func(installTag, outerTag, innerTag, callTag string, second bool) []yamlSource {
+		src := []yamlSource{
+			{rel: "tasks/b.yml", data: []byte("- name: Call it\n  ansible.builtin.command: /usr/local/bin/it --verb\n" +
+				"  changed_when: false\n  tags: [" + callTag + "]\n")},
+			{rel: "tasks/a.yml", data: []byte("- name: B\n  ansible.builtin.import_tasks: tasks/b.yml\n" +
+				"  tags: [" + innerTag + "]\n")},
+			{rel: "playbooks/play-a.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+				"    - name: Install it\n      ansible.builtin.copy:\n        src: it\n        dest: /usr/local/bin/it\n" +
+				"      tags: [" + installTag + "]\n" +
+				"    - name: A\n      ansible.builtin.import_tasks: tasks/a.yml\n      tags: [" + outerTag + "]\n")},
+		}
+		if second {
+			src = append(src, yamlSource{rel: "playbooks/play-b.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+				"    - name: A\n      ansible.builtin.import_tasks: tasks/a.yml\n")})
+		}
+		return src
+	}
+	reported := func(got []string) bool {
+		return len(got) == 1 && strings.HasPrefix(got[0], "tasks/b.yml:2: ") && strings.Contains(got[0], "playbooks/play-a.yml")
+	}
+	for _, c := range []struct{ outer, inner, call string }{{"alpha", "", ""}, {"", "alpha", ""}, {"", "", "alpha"}} {
+		if got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources("alpha", c.outer, c.inner, c.call, false)); len(got) != 0 {
+			t.Errorf("install alpha, chain %q %q, call %q: got %q", c.outer, c.inner, c.call, got)
+		}
+		if got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources("delta", c.outer, c.inner, c.call, false)); !reported(got) {
+			t.Errorf("install delta, chain %q %q, call %q: got %q", c.outer, c.inner, c.call, got)
+		}
+	}
+	if got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources("", "", "", "", true)); !reported(got) {
+		t.Errorf("a second importer chain with no install: got %q", got)
+	}
+}
+
 // deniedFS refuses every open, as a directory the gate may not read does.
 type deniedFS struct{}
 

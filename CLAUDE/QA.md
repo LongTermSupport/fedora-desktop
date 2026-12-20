@@ -3330,7 +3330,8 @@ command fails the same way on a copy from a release that renamed or dropped it.
 
 - A call after an install of the same command earlier in the same run (in the same file, in a
   task file imported before the call, directly or through its own imports, or before every
-  import of the call's task file), under
+  import of the call's task file, or of each file that imports it, up the importer chain to
+  the play), under
   every `--tags` selection that runs the call: the copy the call meets is the one the same run
   installed from the same commit, so it cannot predate the verb.
 
@@ -3346,8 +3347,8 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
   call tagged `X` after an install tagged `[S, X]` is covered, though `--tags X --skip-tags S`
   runs the call alone.
 
-- The tags an `import_playbook` gives, or an importer's importer, are not read. They reach the
-  install and the call of one file alike, so they cannot split a pair the rule pairs.
+- The tags an `import_playbook` gives are not read, nor those an importer gives an install and
+  a call of one file. They reach both alike, so they cannot split a pair the rule pairs.
 
 - A sub-verb (`seats list`): a word after the first that is no flag is a value, so only `seats`
   is judged, though `list` may be the newer part.

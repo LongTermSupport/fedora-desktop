@@ -62,7 +62,9 @@ import (
 // What it leaves out, and why (CLAUDE/QA.md; the fixture tree keeps each miss as a record
 // marked LEFT-OUT). A call after an install of the same command earlier in the same run: in the
 // same file, in a task file it imports or includes before the call (directly or through that
-// file's own imports, importedInstall), or, for a task file, before every import of it; such an
+// file's own imports, importedInstall), or, for a task file, before every import of it, or
+// before every import of each file that imports it, up the importer chain to the play
+// (installedByEveryImporter); such an
 // install counts only when it runs under every --tags selection that runs the call (tagsCover,
 // on the tags each task carries and inherits from its blocks and play; applyImport for the
 // gates each import or include on the chain adds). The copy the call meets is then
@@ -75,8 +77,8 @@ import (
 // is no list literals, or a first element that is no quoted path, name or concatenation ending
 // in one) gives no call. A task file imported through a variable the rule cannot
 // resolve errs the other way: its install is not paired, so a call after it is reported. The
-// tags an import_playbook or an importer's importer gives are not read either; they reach an
-// install and a call of one file alike, so they cannot split a pair the rule pairs.
+// tags an import_playbook gives are not read either, nor those an importer gives an install and
+// a call of one file; they reach both alike, so they cannot split a pair the rule pairs.
 
 // ruleDeployedVerb is the rule ID, printed with every finding and the anchor of its section.
 const ruleDeployedVerb = "deployed-command-verb-unchecked"
@@ -378,7 +380,7 @@ func uncheckedCall(files []verbFile, installed map[string][]install, runs runInd
 			continue
 		}
 		tags := tagsOf(f.tasks[i])
-		if installedEarlierIn(files, ins, runs, f, i, [][]string{tags}) || installedByEveryImporter(files, ins, runs, f.rel, tags) {
+		if installedEarlierIn(files, ins, runs, f, i, [][]string{tags}) || installedByEveryImporter(files, ins, runs, f.rel, [][]string{tags}, 0) {
 			continue
 		}
 		if c.unchecked = uncheckedVerbs(f, i, c); len(c.unchecked) > 0 {
@@ -1422,16 +1424,20 @@ func callSelections(gates [][]string) [][]string {
 }
 
 // installedByEveryImporter is whether a task file has importers, and each installs the command
-// before its import, by an install that runs whenever the call does (callTags are the call's
-// tags within its own file).
-func installedByEveryImporter(files []verbFile, ins []install, runs runIndex, rel string, callTags []string) bool {
+// before its import or is itself installed before by every one of its own importers, up the
+// chain to the play (at most maxImportDepth further), by an install that runs whenever the call
+// does (gates are the call's tag gates as seen from the file rel; each import on the chain adds
+// its own: applyImport).
+func installedByEveryImporter(files []verbFile, ins []install, runs runIndex, rel string, gates [][]string, depth int) bool {
 	found := false
 	for _, f := range files {
 		for i, t := range f.tasks {
 			if !importsFile(t, f.vars, rel) {
 				continue
 			}
-			if !installedEarlierIn(files, ins, runs, f, i, applyImport(t, [][]string{callTags})) {
+			outer := applyImport(t, gates)
+			if !installedEarlierIn(files, ins, runs, f, i, outer) &&
+				(depth >= maxImportDepth || !installedByEveryImporter(files, ins, runs, f.rel, outer, depth+1)) {
 				return false
 			}
 			found = true
