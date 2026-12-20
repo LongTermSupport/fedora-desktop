@@ -312,6 +312,19 @@
   loop: [trim-b]
   changed_when: false
 
+# Files a fileglob does not install (review 9, N32): Ansible's fileglob matches as Python's glob
+# does, so playbooks/play-installs.yml's "glob-bin/*" skips the dotfile .dot-glob-tool and its
+# "neg-glob-bin/[!b]*" skips bang-glob-tool. Nothing installs either, so neither call is one.
+- name: Scan with the dotfile no fileglob installs
+  ansible.builtin.command:
+    argv: [/usr/local/bin/.dot-glob-tool, --scan]
+  changed_when: false
+
+- name: Scan with the file the negated fileglob leaves out
+  ansible.builtin.command:
+    argv: [/usr/local/bin/bang-glob-tool, --scan]
+  changed_when: false
+
 # What the rule leaves out (review 9, N31): a verb given through a variable no scanned file
 # sets is a value once the run's variables are read, its value known only when the play runs.
 - name: Trim with a verb no scanned file sets

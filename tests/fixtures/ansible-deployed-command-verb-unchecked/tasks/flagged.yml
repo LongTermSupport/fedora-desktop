@@ -260,6 +260,10 @@
   ansible.builtin.command: /usr/local/bin/glob-tool --report  # EXPECT-FINDING
   changed_when: false
 
+- name: Ask a command a negated fileglob found ([!b]* is "not b", as Python's glob reads it)
+  ansible.builtin.command: /usr/local/bin/neg-glob-tool --report  # EXPECT-FINDING
+  changed_when: false
+
 - name: Ask a command a fileglob lookup found
   ansible.builtin.command: /usr/local/bin/lookup-tool --report  # EXPECT-FINDING
   changed_when: false

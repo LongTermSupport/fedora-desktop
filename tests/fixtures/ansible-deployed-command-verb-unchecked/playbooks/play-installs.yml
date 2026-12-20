@@ -434,6 +434,13 @@
         mode: "0755"
       with_fileglob: "glob-bin/*"
 
+    - name: Deploy each script a negated fileglob finds into the commands directory
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: /usr/local/bin/
+        mode: "0755"
+      with_fileglob: "neg-glob-bin/[!b]*"
+
     # The rule globs with Go's path.Match, whose * matches a name starting with a dot; Ansible's
     # fileglob (Python glob) skips it, and reads [!x] where path.Match reads [^x]. So the rule
     # counts .dot-glob-tool as installed above, which Ansible does not install, and clears this
