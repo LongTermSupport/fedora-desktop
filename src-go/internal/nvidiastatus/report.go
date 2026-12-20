@@ -188,7 +188,7 @@ func (r *report) modules(f *facts) {
 	case yes:
 		r.good("nvidia module built: Version " + f.builtVersion)
 	case no:
-		r.bad("nvidia module: Not found (module not built yet)")
+		r.bad("nvidia module: not found by modinfo for the running kernel")
 	case unknown:
 		r.warn("nvidia module: could not check (" + f.modinfo.why() + ")")
 	}
@@ -491,12 +491,12 @@ func (r *report) summary(f *facts, v verdict) {
 		say("Installed: " + installed)
 		say("Reboot to load the new driver.")
 	case driverMissing:
-		r.line(r.paint(yellow+term.Bold, "⚠  NVIDIA DRIVER NOT INSTALLED"))
+		r.line(r.paint(yellow+term.Bold, "⚠  AKMOD-NVIDIA NOT INSTALLED"))
 		say("akmod-nvidia is not installed. Install it with:")
 		say("./" + play)
 	case building:
 		r.line(r.paint(yellow+term.Bold, "⚠  KERNEL MODULE STILL BUILDING"))
-		say("The akmod-nvidia module is still being compiled.")
+		say("modinfo finds no nvidia module for the running kernel; akmods may still be compiling it.")
 		say("This can take 5-10 minutes after installation.")
 		say("Check status with: modinfo -F version nvidia")
 		say("When complete, reboot to load the driver.")
