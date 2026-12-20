@@ -1,0 +1,14 @@
+---
+# Fixture for deployed-command-verb-unchecked: a task file playbooks/play-installs.yml imports
+# with the tag beta, after installing each command it calls. The tasks inherit beta, so the
+# install excuses a call only if the install runs under beta too.
+
+# play-installs.yml tags import-flagged's install alpha: --tags beta skips it.
+- name: Call import-flagged
+  ansible.builtin.command: /usr/local/bin/import-flagged --new-verb  # EXPECT-FINDING
+  changed_when: false
+
+# ok: import-ok's install is tagged beta, as the import is.
+- name: Call import-ok
+  ansible.builtin.command: /usr/local/bin/import-ok --new-verb
+  changed_when: false

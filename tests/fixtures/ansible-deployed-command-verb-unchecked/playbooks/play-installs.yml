@@ -46,3 +46,173 @@
     # ok: every play that imports this file installs the tool before the import.
     - name: Tasks that call the tool after the install
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/imported-after.yml"
+
+# Tag selection (issue #709): an earlier install excuses a call only when every --tags run
+# that runs the call runs the install too. Each case has a command of its own, so no case's
+# install excuses another's call.
+- hosts: localhost
+  tasks:
+    - name: Install tag-differs
+      ansible.builtin.copy:
+        src: tag-differs
+        dest: /usr/local/bin/tag-differs
+        mode: "0755"
+      tags: [alpha]
+
+    # --tags beta runs the call and skips the install.
+    - name: Call tag-differs under another tag
+      ansible.builtin.command: /usr/local/bin/tag-differs --new-verb  # EXPECT-FINDING
+      changed_when: false
+      tags: [beta]
+
+    - name: Install never-look
+      ansible.builtin.copy:
+        src: never-look
+        dest: /usr/local/bin/never-look
+        mode: "0755"
+      tags: [lightning]
+
+    # --tags lightning-look runs the call and skips the install.
+    - name: Call never-look under its own never tag
+      ansible.builtin.command: /usr/local/bin/never-look copy-look --from a  # EXPECT-FINDING
+      changed_when: false
+      tags: [never, lightning-look]
+
+    - name: Install always-install
+      ansible.builtin.copy:
+        src: always-install
+        dest: /usr/local/bin/always-install
+        mode: "0755"
+      tags: [always]
+
+    # ok: an install tagged always runs under every selection.
+    - name: Call always-install under any tag
+      ansible.builtin.command: /usr/local/bin/always-install --new-verb
+      changed_when: false
+      tags: [beta]
+
+    - name: Install shared-tags
+      ansible.builtin.copy:
+        src: shared-tags
+        dest: /usr/local/bin/shared-tags
+        mode: "0755"
+      tags: [alpha, beta]
+
+    # ok: the install carries every tag of the call.
+    - name: Call shared-tags under the same tags
+      ansible.builtin.command: /usr/local/bin/shared-tags --new-verb
+      changed_when: false
+      tags: [beta, alpha]
+
+    # ok: never runs the call only when alpha is selected, which runs the install.
+    - name: Call shared-tags under never and a shared tag
+      ansible.builtin.command: /usr/local/bin/shared-tags --other-verb
+      changed_when: false
+      tags: [never, alpha]
+
+    - name: Install untagged-call
+      ansible.builtin.copy:
+        src: untagged-call
+        dest: /usr/local/bin/untagged-call
+        mode: "0755"
+      tags: [alpha]
+
+    # ok: an untagged call runs only when every task without never runs.
+    - name: Call untagged-call with no tag
+      ansible.builtin.command: /usr/local/bin/untagged-call --new-verb
+      changed_when: false
+
+    - name: Install never-install
+      ansible.builtin.copy:
+        src: never-install
+        dest: /usr/local/bin/never-install
+        mode: "0755"
+      tags: [never, alpha]
+
+    # A plain run runs the call and skips an install tagged never.
+    - name: Call never-install with no tag
+      ansible.builtin.command: /usr/local/bin/never-install --new-verb  # EXPECT-FINDING
+      changed_when: false
+
+    - name: Install block-install, its tag from its block
+      tags: [alpha]
+      block:
+        - name: Install block-install
+          ansible.builtin.copy:
+            src: block-install
+            dest: /usr/local/bin/block-install
+            mode: "0755"
+
+    # The install inherits alpha from its block: --tags beta skips it.
+    - name: Call block-install under another tag
+      ansible.builtin.command: /usr/local/bin/block-install --new-verb  # EXPECT-FINDING
+      changed_when: false
+      tags: [beta]
+
+    - name: Install block-call
+      ansible.builtin.copy:
+        src: block-call
+        dest: /usr/local/bin/block-call
+        mode: "0755"
+      tags: [alpha]
+
+    - name: Call block-call, its tag from its block
+      tags: [beta]
+      block:
+        # The call inherits beta from its block: --tags beta skips the install.
+        - name: Call block-call under the block's tag
+          ansible.builtin.command: /usr/local/bin/block-call --new-verb  # EXPECT-FINDING
+          changed_when: false
+
+    - name: Install and call block-shared under one block's tag
+      tags: [alpha]
+      block:
+        - name: Install block-shared
+          ansible.builtin.copy:
+            src: block-shared
+            dest: /usr/local/bin/block-shared
+            mode: "0755"
+
+        # ok: install and call share the block's tag.
+        - name: Call block-shared
+          ansible.builtin.command: /usr/local/bin/block-shared --new-verb
+          changed_when: false
+
+    - name: Install import-flagged
+      ansible.builtin.copy:
+        src: import-flagged
+        dest: /usr/local/bin/import-flagged
+        mode: "0755"
+      tags: [alpha]
+
+    - name: Install import-ok
+      ansible.builtin.copy:
+        src: import-ok
+        dest: /usr/local/bin/import-ok
+        mode: "0755"
+      tags: [beta]
+
+    # The imported tasks inherit beta: --tags beta runs them, and skips import-flagged's install.
+    - name: Tasks that inherit the import's tag
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/imported-tagged.yml"
+      tags: [beta]
+
+    - name: Install include-flagged
+      ansible.builtin.copy:
+        src: include-flagged
+        dest: /usr/local/bin/include-flagged
+        mode: "0755"
+      tags: [alpha]
+
+    - name: Install include-ok
+      ansible.builtin.copy:
+        src: include-ok
+        dest: /usr/local/bin/include-ok
+        mode: "0755"
+      tags: [alpha]
+
+    # An include's tags gate the include, not its tasks: each included task runs only when the
+    # include and the task both match the selection.
+    - name: Tasks behind a tagged include
+      ansible.builtin.include_tasks: "{{ root_dir }}/tasks/included-tagged.yml"
+      tags: [beta]
