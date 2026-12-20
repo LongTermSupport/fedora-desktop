@@ -415,6 +415,15 @@
         dest: /usr/local/bin/
         mode: "0755"
 
+    # A remote_src directory copy: its src is a path on the managed host, which no file of the
+    # repository holds, so the commands it installs are not known (not "could not be found").
+    - name: Deploy a command directory the host staged
+      ansible.builtin.copy:  # LEFT-OUT: a remote_src directory copy, whose src is on the host
+        src: /var/tmp/fixture-staged-bin/
+        dest: /usr/local/bin/
+        remote_src: true
+        mode: "0755"
+
     - name: Install skip-tool
       ansible.builtin.copy:
         src: skip-tool
