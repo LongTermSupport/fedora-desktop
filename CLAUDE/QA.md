@@ -3311,7 +3311,8 @@ command fails the same way on a copy from a release that renamed or dropped it.
 
 - A command's `--help`, `-h` or `--version`: they ask the command about itself, and are no verb
   a release adds or renames.
-  Each of these is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
+
+Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
 
 - An install behind a `when:` the call does not share counts as done, though a host the `when:`
   skips meets an older copy: the hazard can arise there, and the rule cannot judge a condition.
