@@ -26,7 +26,7 @@ No ignored state was needed beyond the Go module cache.
   `tasks/flagged.yml` got 16 findings and wanted 20. Lines 160, 164, 169 and 174 are missing,
   exactly as the commit says. **`d6c7c5caf`**: PASS.
 
-- **New red `0c2205e7e`** (the two false reports): FAIL. `playbooks/play-installs.yml:258`
+- **New red `0c2205e7e`** (the two false reports): FAIL. the fixture tree's `play-installs.yml:258`
   (`sibling-tool --new-verb`, installed by an imported task file) and `tasks/clean.yml:119`
   (`tool --sideways`, help read through a variable) are reported where no finding is wanted.
   **`69d798aa4`**: PASS.

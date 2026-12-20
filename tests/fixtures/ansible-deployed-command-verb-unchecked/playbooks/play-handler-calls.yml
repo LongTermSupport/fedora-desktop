@@ -1,0 +1,16 @@
+---
+# Fixture for deployed-command-verb-unchecked (the seventh review's N23, referred to the owner):
+# a play's handlers are not read, so a handler that runs tool, which playbooks/play-installs.yml
+# installs, with a verb and nothing checking it gives no finding. Kept as a record.
+- hosts: localhost
+  tasks:
+    - name: Ask for the tool to run
+      ansible.builtin.debug:
+        msg: notify
+      changed_when: true
+      notify: Run the tool's unread verb
+  handlers:
+    - name: Run the tool's unread verb
+      ansible.builtin.command:  # LEFT-OUT: a call in a play's handlers
+        argv: [/usr/local/bin/tool, --unread-verb]
+      changed_when: false

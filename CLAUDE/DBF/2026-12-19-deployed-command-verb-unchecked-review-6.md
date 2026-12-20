@@ -41,7 +41,7 @@ needed beyond the commit was the Go module cache.
 
 - **Red at `32681fde4`.**
 
-  - Harness: FAIL, exit 1. `playbooks/play-installs.yml` got an extra line, 421: "the directory
+  - Harness: FAIL, exit 1. The fixture tree's `play-installs.yml` got an extra line, 421: "the directory
     this task copies could not be read or found ... `/var/tmp/fixture-staged-bin/` could not be
     found in the repository".
   - This is the false report the pair closes.

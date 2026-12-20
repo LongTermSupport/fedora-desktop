@@ -55,7 +55,7 @@ ignored state was needed beyond the Go module cache.
   - `varfile-tool`, installed by `loop: "{{ probe_tools }}"`, where `probe_tools` is a list in
     `vars/tools.yml` (a scanned file) loaded by `vars_files`: **not reported** (N5);
   - `relplay-tool`, installed by `copy: src: relbin/ dest: /usr/local/bin/` in `tasks/inst.yml`,
-    which `playbooks/imports/play-installer.yml` imports; the directory is
+    which the probe tree's `imports/play-installer.yml` imports; the directory is
     `playbooks/imports/files/relbin/`: **not reported** (N6).
 
 ## The second review's findings

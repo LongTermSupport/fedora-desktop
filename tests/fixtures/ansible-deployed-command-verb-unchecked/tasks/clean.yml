@@ -221,3 +221,24 @@
   ansible.builtin.command:  # LEFT-OUT: an argv template the rule cannot read
     argv: "{{ ('/usr/local/bin/tool --unread-verb') | split(' ') }}"
   changed_when: false
+
+# What the rule leaves out (the seventh review's N23, referred to the owner, issue in the DBF
+# report): a call behind sudo or env with options, behind a wrapper command, or after a shell
+# keyword is read with the option, the wrapper or the keyword as its command, so it gives no
+# call of tool, though each runs tool with a verb.
+- name: Run the tool as another user
+  ansible.builtin.command:  # LEFT-OUT: a call behind sudo or env with options
+    cmd: sudo -u root /usr/local/bin/tool --unread-verb
+  changed_when: false
+
+- name: Run the tool under a time limit
+  ansible.builtin.command:  # LEFT-OUT: a call behind a wrapper command such as timeout
+    cmd: timeout 30 /usr/local/bin/tool --unread-verb
+  changed_when: false
+
+- name: Test the tool's answer
+  ansible.builtin.shell:  # LEFT-OUT: a call after a shell keyword (if, then, !)
+    cmd: |
+      set -euo pipefail
+      if /usr/local/bin/tool --unread-verb; then echo yes; fi
+  changed_when: false

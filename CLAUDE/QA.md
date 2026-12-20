@@ -3403,6 +3403,13 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
   first element is no quoted path, name or `~` concatenation ending in a quoted path. Its
   argv is made only when the play runs.
 
+- Four call forms are not read, left to the owner in issue #716 (the DBF report, referral 4): a command behind `sudo` or `env` with options (`sudo -u root tool verb`), behind
+  a wrapper command (`timeout 30 tool verb`, `nice`, `setsid`, `flock`, `runuser`, `xargs`),
+  after a shell keyword (`if tool verb; then`, `!`, `while`), and in a play's `handlers:`. Each
+  is read with the option, wrapper or keyword as its command, or not at all, so it gives no
+  call. None occurs before a command this repository deploys today; write such a call so the
+  command comes first, or check it as a plain call would be.
+
 A task file imported or included through a variable the rule cannot resolve errs the other
 way: its install is not paired with the import, so a call after it is reported, though the
 copy it meets may be the one the same run installed.
