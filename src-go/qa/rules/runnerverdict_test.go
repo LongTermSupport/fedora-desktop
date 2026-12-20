@@ -19,6 +19,6 @@ import (
 func TestRunnerVerdictInStatus(t *testing.T) {
 	root := filepath.Join(analysistest.TestData(), "runnerverdict")
 	analysistest.Run(t, root, RunnerVerdictInStatus,
-		"fix/qa/internal/proc", "fix/qa/badverdict", "fix/qa/goodverdict",
+		"fix/qa/internal/proc", "fix/qa/badverdict", "fix/qa/goodverdict", "fix/qa/cmd/edgelock",
 		"fix/internal/statuslib", "fix/internal/badstatus", "fix/internal/goodstatus", "fix/internal/leftverdict")
 }
