@@ -712,7 +712,7 @@ class TestTheRealResolvers(unittest.TestCase):
 
     def test_a_genuine_rpm_failure_still_raises(self) -> None:
         """ABSENT must not become the catch-all for every non-zero exit — that would
-        report a broken rpm database as "nothing installed"."""
+        report a broken rpm database as "none found"."""
         with self._with_probe(self._completed(1, stderr="rpmdb: BDB0113 corrupt")):
             with self.assertRaises(check_pins.ResolutionError):
                 check_pins._rpm_version("evdi")
@@ -720,7 +720,7 @@ class TestTheRealResolvers(unittest.TestCase):
     def test_the_absent_phrase_about_ANOTHER_package_does_not_count(self) -> None:
         """Matched against the package this call asked about, on the stream rpm uses.
         A phrase found anywhere in a merged blob would resolve someone else's absence
-        as this pin's — and ABSENT renders as "pinned X, nothing installed"."""
+        as this pin's — and ABSENT renders as "pinned X, none found"."""
         with self._with_probe(
                 self._completed(1, stdout="package other-thing is not installed\n")):
             with self.assertRaises(check_pins.ResolutionError):
@@ -742,7 +742,7 @@ class TestTheRealResolvers(unittest.TestCase):
     def test_a_tool_that_RAN_and_printed_command_not_found_is_not_absent(self) -> None:
         """THE conflation. A wrapper script that exists, exits non-zero and reports that
         phrase about something INSIDE itself is a broken tool, not an absent one — and
-        reading it as absent renders "pinned X, nothing installed", a confident claim
+        reading it as absent renders "pinned X, none found", a confident claim
         about the host from a probe that failed. Discriminated by exception TYPE, which
         is what `probe.run_probe` already does with `ProbeOutcome.missing`."""
         broken_wrapper = self._completed(127, stderr="inner-thing: command not found")
@@ -753,7 +753,7 @@ class TestTheRealResolvers(unittest.TestCase):
     def test_an_installed_binary_off_this_PATH_reaches_the_same_verdict(self) -> None:
         """The limit of what `exec` establishes, pinned so the claim cannot quietly
         widen again. `/usr/bin/env` is on disk; under a narrow PATH the resolver still
-        answers "absent", which renders as "pinned X, nothing installed".
+        answers "absent", which renders as "pinned X, none found".
 
         Not closable with `shutil.which` — measured: it consults the same PATH and
         returns None for the same input. The consumer is a systemd --user unit, whose

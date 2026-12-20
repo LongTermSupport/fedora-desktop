@@ -86,7 +86,7 @@ def parse_version(text: str) -> tuple[int, ...]:
 def classify(*, pinned: str, installed: str | None) -> Verdict:
     """How this host's installed version stands against the repo's pin."""
     if installed is None:
-        return Verdict(ABSENT, f"pinned {pinned}, nothing installed")
+        return Verdict(ABSENT, f"pinned {pinned}, none found")
 
     try:
         pinned_parts = parse_version(pinned)
