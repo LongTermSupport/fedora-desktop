@@ -55,14 +55,14 @@ def _judgement(states: dict[str, str] | None = None, *, gone: tuple[str, ...] = 
                changed_go: dict[str, dict[str, frozenset[str]]] | None = None,
                dirty_inputs: dict[str, list[str]] | None = None,
                deployed: dict[str, list[str]] | None = None,
-               never: tuple[str, ...] = (),
+               unseen: tuple[str, ...] = (),
                unjudged: tuple[str, ...] = ()) -> changed_plays.Judgement:
     states = states or {}
     return changed_plays.Judgement(
         order=tuple(states) + gone, states=states, gone=gone, unresolved=unresolved or {},
         changed_inputs=changed or {}, dirty=dirty, took_over=took_over or {},
         not_judged=not_judged, changed_go=changed_go or {}, dirty_inputs=dirty_inputs or {},
-        deployed=deployed or {}, never=never, unjudged=unjudged,
+        deployed=deployed or {}, unseen=unseen, unjudged=unjudged,
     )
 
 
@@ -437,16 +437,17 @@ class TestCoverage(unittest.TestCase):
 
     def test_it_names_the_plays_with_no_record_and_nothing_deployed(self) -> None:
         """Issue #323: not run, and not left out without a word."""
-        coverage = self._sentence(_judgement({A: changed_plays.STATE_CURRENT}, never=(B,)))
+        coverage = self._sentence(_judgement({A: changed_plays.STATE_CURRENT}, unseen=(B,)))
         self.assertTrue(coverage[0].startswith("1 play under playbooks/imports/ judged"), coverage[0])
-        self.assertIn(f"1 other host play has no ledger record here and none of the files it "
-                      f"deploys shows that it ran here, so it is not run: {B}", coverage[0])
-        coverage = self._sentence(_judgement({}, never=(A, B)))
-        self.assertIn("2 other host plays have no ledger record here and none of the files they "
-                      "deploy shows", coverage[0])
+        self.assertIn(f"1 other host play has no ledger record here and no file it deploys was "
+                      f"found here, which is no evidence either way (packages and services are "
+                      f"not looked at); it is not run: {B}", coverage[0])
+        coverage = self._sentence(_judgement({}, unseen=(A, B)))
+        self.assertIn("2 other host plays have no ledger record here and no file they deploy "
+                      "was found here, which is no evidence either way", coverage[0])
 
     def test_it_names_the_plays_it_cannot_tell_about(self) -> None:
-        coverage = self._sentence(_judgement({}, never=(A,), unjudged=(B,)))
+        coverage = self._sentence(_judgement({}, unseen=(A,), unjudged=(B,)))
         self.assertIn(f"; 1 other host play has no ledger record here and deploys no file that "
                       f"can be looked for, so whether it ran here cannot be told and it is not run: {B}",
                       coverage[0])
@@ -480,7 +481,7 @@ class TestNoLedgerRecord(unittest.TestCase):
         with tempfile.TemporaryDirectory() as base:
             _seed(base, [A])
             judged: list = []
-            code, out, _ = _run(base, _judgement({A: changed_plays.STATE_CURRENT}, never=(B,)), judged=judged)
+            code, out, _ = _run(base, _judgement({A: changed_plays.STATE_CURRENT}, unseen=(B,)), judged=judged)
             self.assertEqual((code, out), (check_freshness.EXIT_OK, ""))
             self.assertEqual([verdict.play for verdict in judged], [A])
 
@@ -958,7 +959,7 @@ class TestAgreesWithRunBashChanged(unittest.TestCase):
 
     #: Of the plays with no ledger record (issue #323), the ones whose file here shows a run.
     UNRECORDED_RUN = ["playbooks/imports/play-login.yml", "playbooks/imports/play-unrecorded.yml"]
-    UNRECORDED_NOT_RUN = ["NEVER playbooks/imports/play-absent.yml"]
+    UNRECORDED_NOT_RUN = ["UNSEEN playbooks/imports/play-absent.yml"]
 
     def _unrecorded_plays(self, root: str, state: str) -> None:
         """Plays with no ledger record. Only unrecorded's file and login's, whose dest names

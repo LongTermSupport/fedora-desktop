@@ -25,8 +25,9 @@ each, for the person reading `run.bash --changed`.
     UNRESOLVED <play> <where>   not changed as far as can be told, but it holds a reference
                                 the mapper cannot follow, so a change there would be missed
     GONE <play>                 it ran here, and the checkout no longer has it
-    NEVER <play>               it has no ledger record here, and none of the files it
-                                deploys shows that it ran here: not run (issue #323)
+    UNSEEN <play>               no ledger record here and no file it deploys found here: no evidence either way
+                                (its packages, services and in-place edits are not looked at,
+                                so it may well have run; issue #711), and it is not run (issue #323)
     UNJUDGED <play>             it has no ledger record here, and deploys no file that can
                                 be looked for, so whether it ran here cannot be told: not run
 
@@ -47,13 +48,16 @@ records when it last ran; its reason line names those files. `deployed_path` say
 it too (which put it there cannot be told) and no package owns it, or rpm reports its
 digest changed from the package's own: a package's file as shipped is there because the
 package is (`package_state`; when rpm cannot answer, the file does not count). With no
-such file the play is NEVER, or UNJUDGED when it deploys nothing that can be looked for:
+such file the play is UNSEEN, or UNJUDGED when it deploys nothing that can be looked for:
 running every play this host has no record of would install what the owner never chose.
-With `--all` these are `PLAY unrecorded`, `PLAY never` and `PLAY unjudged`.
+With `--all` these are `PLAY unrecorded`, `PLAY unseen` and `PLAY unjudged`.
 
 The blind spot: a play that only installs packages, enables services or edits files in
 place (no copy or template `dest:` this can resolve) leaves nothing this looks for, so on
-a host where it ran before the ledger it is UNJUDGED, never RUN, however stale it is.
+a host where it ran before the ledger it is UNJUDGED, never RUN, however stale it is. A
+play that also deploys files is UNSEEN when none of them is found, though its packages may
+be installed (issue #711): UNSEEN is the absence of evidence, never evidence that it did
+not run.
 
 Only host plays count, the ones under `playbooks/imports/`. A probe under untracked/ or a
 play under `playbooks/dev/`, which works on the repo, is never mentioned. Nor is a play
@@ -90,15 +94,15 @@ EXIT_NO_ANSWER = 2
 
 #: The states `--all` prints. STALE is changed inputs or a dirty run; FAILED a last run that
 #: did not succeed; UNRESOLVED has a reference the mapper cannot follow; CURRENT is none.
-#: UNRECORDED has no ledger record here and a file of it here shows it ran; NEVER has no
-#: record and none of the files it names shows that; UNJUDGED has no record and names no
-#: file that can be looked for.
+#: UNRECORDED has no ledger record here and a file of it here shows it ran; UNSEEN has no
+#: record and none of the files it names shows that, which is no evidence either way;
+#: UNJUDGED has no record and names no file that can be looked for.
 STATE_STALE = "stale"
 STATE_FAILED = "failed"
 STATE_UNRESOLVED = "unresolved"
 STATE_CURRENT = "current"
 STATE_UNRECORDED = "unrecorded"
-STATE_NEVER = "never"
+STATE_UNSEEN = "unseen"
 STATE_UNJUDGED = "unjudged"
 
 #: The states `run.bash --changed` runs.
@@ -158,10 +162,10 @@ class Judgement:
     `changed_go` holds, for a stale play, the Go packages among its changed inputs, each
     with the commands built from it. `changed_vars` holds, for a stale play, the changed
     variables of the group_vars file it reads. `deployed` holds, for a host play with no
-    ledger record here (UNRECORDED), the files of it here that show it ran. `never` is
+    ledger record here (UNRECORDED), the files of it here that show it ran. `unseen` is
     every host play with no record here that names files to look for, none of which shows
-    that, and `unjudged` every one that names none; both are in run order, neither is in
-    `order`, and no catch-up runs them.
+    that (no evidence either way), and `unjudged` every one that names none; both are in run
+    order, neither is in `order`, and no catch-up runs them.
     """
 
     order: tuple[str, ...]
@@ -176,7 +180,7 @@ class Judgement:
     changed_vars: dict[str, list[str]] = field(default_factory=dict)
     dirty_inputs: dict[str, list[str]] = field(default_factory=dict)
     deployed: dict[str, list[str]] = field(default_factory=dict)
-    never: tuple[str, ...] = ()
+    unseen: tuple[str, ...] = ()
     unjudged: tuple[str, ...] = ()
     dropped: dict[str, str] = field(default_factory=dict)
 
@@ -352,7 +356,7 @@ def judge(
     plays `latest` leaves out (a narrowed or a forgotten one) included; it defaults to the
     plays in `latest`. A host play outside it is UNRECORDED when a file it deploys here
     shows it ran (`_unrecorded` says which do), which a run from before the ledger or not
-    through run.bash leaves; else it is NEVER, or UNJUDGED when it names no file that can be
+    through run.bash leaves; else it is UNSEEN, or UNJUDGED when it names no file that can be
     looked for. Neither is run.
 
     Raises `NoAnswer` rather than return a partial judgement. The callables are test seams.
@@ -480,7 +484,7 @@ def judge(
         changed_vars=changed_vars,
         dirty_inputs=dirty_inputs,
         deployed={play: found for play, found in deployed.items() if found},
-        never=tuple(sorted((play for play, found in deployed.items()
+        unseen=tuple(sorted((play for play, found in deployed.items()
                             if not found and play not in states and play not in unjudged),
                            key=run_order)),
         unjudged=tuple(sorted(unjudged - set(states), key=run_order)),
@@ -643,7 +647,7 @@ def run(
     for play, commit in sorted(judgement.dropped.items()):
         stderr.write(f"changed-plays: {play}: playbook-main.yml no longer imports it (it did when it "
                      f"last ran, at {commit[:12]}), so it is not run\n")
-    for state, plays in ((STATE_NEVER, judgement.never), (STATE_UNJUDGED, judgement.unjudged)):
+    for state, plays in ((STATE_UNSEEN, judgement.unseen), (STATE_UNJUDGED, judgement.unjudged)):
         stdout.writelines(f"PLAY {state} {play}\n" if list_all else f"{state.upper()} {play}\n"
                           for play in plays)
     if not list_all:

@@ -84,7 +84,8 @@ def run(
 
     `coverage`, when given, receives one sentence saying what was judged and what was not:
     the plays outside `playbooks/imports/`, the plays holding a reference nobody can
-    follow, and the host plays with no ledger record that no file here shows ran (NEVER) or
+    follow, and the host plays with no ledger record that no file here shows ran (UNSEEN:
+    no evidence either way, issue #711) or
     that deploy no file to look for (UNJUDGED). None is a fault, and `run.bash --changed`
     runs none.
 
@@ -202,14 +203,14 @@ def coverage_sentence(judgement: changed_plays.Judgement) -> str:
             "cannot be followed, so a change there is not seen: "
             f"{', '.join(sorted(judgement.unresolved))}"
         )
-    never = len(judgement.never)
-    if never:
-        one = never == 1
+    unseen = len(judgement.unseen)
+    if unseen:
+        one = unseen == 1
         sentence += (
-            f"; {never} other host {'play has' if one else 'plays have'} no ledger record here and "
-            f"none of the files {'it deploys' if one else 'they deploy'} shows that "
-            f"{'it' if one else 'they'} ran here, so {'it is' if one else 'they are'} not run: "
-            f"{', '.join(judgement.never)}"
+            f"; {unseen} other host {'play has' if one else 'plays have'} no ledger record here and "
+            f"no file {'it deploys' if one else 'they deploy'} was found here, which is no evidence "
+            f"either way (packages and services are not looked at); {'it is' if one else 'they are'} "
+            f"not run: {', '.join(judgement.unseen)}"
         )
     unjudged = len(judgement.unjudged)
     if unjudged:

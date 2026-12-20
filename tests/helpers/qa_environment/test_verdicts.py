@@ -220,6 +220,13 @@ class TestDifferences(unittest.TestCase):
         rows = verdicts.compare({"a": [verdicts.Verdict("✓", "1")]}, {})
         self.assertEqual(len(verdicts.differences(rows)), 1)
 
+    def test_the_side_with_no_recognised_line_is_not_said_to_have_not_run(self):
+        """Issue #711: the stage may have run and printed lines the parser did not know."""
+        rows = verdicts.compare({"a": [verdicts.Verdict("✓", "1")]}, {})
+        report = "\n".join(verdicts._report(rows, "here", "there"))
+        self.assertNotIn("did not run", report)
+        self.assertIn("(no verdict line recognised)", report)
+
 
 class TestMain(unittest.TestCase):
     """The entry point the triage script calls, given the same seams as the rest."""

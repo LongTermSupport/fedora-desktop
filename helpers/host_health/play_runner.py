@@ -8,7 +8,7 @@ It is derived from that check's own verdicts, never recomputed: a freshness rule
 reimplemented here, or in the panel's JavaScript, would be a second check that drifts from
 the one under test (DESIGN-panel.md §8). A GONE play is left out, because there is nothing
 to run and the health section already reports it, and so are the plays the judgement does
-not run (NEVER, UNJUDGED).
+not run (UNSEEN, UNJUDGED).
 
 **The gate** is `validate`. The play name reaches the on-demand command from a state
 file the panel read, so it is judged as untrusted input: a repo-relative path under

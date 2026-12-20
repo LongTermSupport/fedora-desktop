@@ -59,17 +59,20 @@ def record_success(base: str, *, at: str) -> None:
 
 
 def last_success(base: str) -> str | None:
-    """The last stamped success, or None if there is none this can read.
+    """The last stamped success as written, or None when no stamp exists.
 
-    An unreadable stamp degrades to None — "never fetched", which is a finding —
-    rather than to a recent time, which would be a silent pass.
+    A stamp that is there but cannot be opened or parsed is returned as text
+    `offline_finding` cannot parse, so it reports "cannot tell when", a finding. It
+    never degrades to None, which reads as "never fetched": the stamp shows a fetch
+    once succeeded (issue #711). Nor to a recent time, which would be a silent pass.
     """
     try:
         with open(os.path.join(base, STAMP_NAME), encoding="utf-8") as handle:
-            stamp = handle.read().strip()
-    except OSError:
+            return handle.read().strip()
+    except FileNotFoundError:
         return None
-    return stamp if _parse(stamp) is not None else None
+    except OSError as error:
+        return f"(stamp unreadable: {error.strerror})"
 
 
 def offline_finding(*, last: str | None, now: str) -> str | None:

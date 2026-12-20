@@ -363,7 +363,9 @@ class StatusTest(HealthTestCase):
     def test_a_check_that_never_ran_is_a_problem(self):
         code, out, _ = self.status()
         self.assertEqual(code, health.EXIT_PROBLEM)
-        self.assertIn("PROBLEM the health check has never run", out)
+        self.assertIn("PROBLEM no health record found: the health check has not run, "
+                      "or its record was removed", out)
+        self.assertNotIn("never run", out)
 
     def test_the_sign_in_limits_and_what_to_do(self):
         """Gap 10: Tuwunel 1.9.4 keeps its per-account sign-in buckets in memory and logs a

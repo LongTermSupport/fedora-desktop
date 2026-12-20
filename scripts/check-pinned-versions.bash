@@ -133,7 +133,10 @@ normalise() {
 # Latest upstream release tag for a GitHub repo (releases/latest, then tags).
 # Prints the tag and returns 0 on success; prints nothing and returns 1 if both
 # queries fail (2>&1 keeps the API error out of the parsed value without hiding
-# it — the caller reports a failed query).
+# it — the caller reports a failed query). A tag taken from the tag list is
+# followed by " (latest by GitHub's tag order)": GitHub lists tags in its own
+# order, not by version, so the verdict says which "latest" it compared against
+# (issue #711). A tag holds no space, so the caller splits on the first one.
 latest_tag() {
     local repo="$1" out
     if out="$(gh api "repos/${repo}/releases/latest" --jq '.tag_name' 2>&1)"; then
@@ -141,7 +144,7 @@ latest_tag() {
         return 0
     fi
     if out="$(gh api "repos/${repo}/tags" --jq '.[0].name' 2>&1)"; then
-        printf '%s' "$out"
+        printf '%s %s' "$out" "(latest by GitHub's tag order)"
         return 0
     fi
     return 1
@@ -177,7 +180,7 @@ while IFS='|' read -r file var repo extra note; do
     fi
 
     if latest="$(latest_tag "$repo")"; then
-        if [ "$(normalise "$pinned" "$extra")" = "$(normalise "$latest" "$extra")" ]; then
+        if [ "$(normalise "$pinned" "$extra")" = "$(normalise "${latest%% *}" "$extra")" ]; then
             status="up-to-date"
         else
             status=">> OUTDATED"
@@ -188,7 +191,7 @@ while IFS='|' read -r file var repo extra note; do
         status="!! query failed"
         outdated=$((outdated + 1))
     fi
-    printf '%-32s %-22s %-14s %-16s %s\n' "$repo" "$var" "$pinned" "$latest" "$status"
+    printf '%-32s %-22s %-14s %-16s %s\n' "$repo" "$var" "$pinned" "${latest%% *}" "$status${latest#"${latest%% *}"}"
 done <<<"$MANIFEST"
 
 echo

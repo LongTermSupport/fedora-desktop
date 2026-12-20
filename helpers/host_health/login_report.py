@@ -346,8 +346,9 @@ def plays_run_here(base: str) -> set[str] | None:
     """Which plays this host has a ledger record for, or None when it cannot be read.
 
     **None is not the empty set.** An empty ledger means no play has been recorded here,
-    which is an answer — Task 1.3 settled that a play with no record has never been run
-    here, and silence is correct for it. A ledger that could not be read leaves the
+    which is an answer — Task 1.3 settled that silence is correct for a play with no
+    record, which has not run through run.bash since the ledger began (it may have run
+    before, issue #711). A ledger that could not be read leaves the
     question open, and `check_pins` treats None by keeping every pin applicable, because
     an open question must not buy silence on a whole drift axis.
 

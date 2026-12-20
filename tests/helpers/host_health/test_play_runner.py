@@ -138,19 +138,19 @@ class TestValidate(unittest.TestCase):
 
 
 UNRECORDED = "playbooks/imports/play-unrecorded.yml"
-NEVER = "playbooks/imports/play-never.yml"
+UNSEEN = "playbooks/imports/play-unseen.yml"
 UNJUDGED = "playbooks/imports/play-unjudged.yml"
 GONE = "playbooks/imports/play-gone.yml"
 
 
 def _judgement() -> changed_plays.Judgement:
     """PLAY ran here and is current; UNRECORDED has no record but its files show it ran;
-    NEVER and UNJUDGED have no record and are not run; GONE ran here and is gone."""
+    UNSEEN and UNJUDGED have no record and are not run; GONE ran here and is gone."""
     states = {PLAY: changed_plays.STATE_CURRENT, UNRECORDED: changed_plays.STATE_UNRECORDED}
     return changed_plays.Judgement(
         order=(PLAY, UNRECORDED, GONE), states=states, gone=(GONE,), unresolved={},
         changed_inputs={}, dirty=frozenset(), took_over={}, not_judged=(),
-        deployed={UNRECORDED: ["/etc/unrecorded.conf"]}, never=(NEVER,), unjudged=(UNJUDGED,),
+        deployed={UNRECORDED: ["/etc/unrecorded.conf"]}, unseen=(UNSEEN,), unjudged=(UNJUDGED,),
     )
 
 
@@ -206,7 +206,7 @@ class TestMain(_Ledger):
     def setUp(self) -> None:
         super().setUp()
         self.checkout = _Checkout(os.path.join(self._dir.name, "checkout"))
-        for play in (UNRECORDED, NEVER, UNJUDGED):
+        for play in (UNRECORDED, UNSEEN, UNJUDGED):
             self.checkout.add(play)
 
     def main(self, play: str, judge=None) -> tuple[int, str, str]:
@@ -224,7 +224,7 @@ class TestMain(_Ledger):
         self.assertEqual((code, out), (0, f"{os.path.realpath(os.path.join(self.checkout.root, UNRECORDED))}\n"))
 
     def test_a_play_not_offered_is_refused_though_it_is_in_the_checkout(self) -> None:
-        for play in (NEVER, UNJUDGED):
+        for play in (UNSEEN, UNJUDGED):
             with self.subTest(play=play):
                 code, out, err = self.main(play)
                 self.assertEqual((code, out), (play_runner.EXIT_REFUSED, ""))
