@@ -536,3 +536,26 @@ the two that were missing and rewords the reason, with no rule logic changed.
 **Conformance is not claimed here.** W7 to W11 changed commits, so a third review must reproduce
 the reds at `ff512505c` and `d2b9b483e` and the green at the final commit, and decides whether
 this remediation conforms, including whether decision 3's route for W9 and W10 stands.
+
+## Third conformance review
+
+**Review:** `CLAUDE/DBF/2026-12-19-semgrep-exit-judged-review-3.md`. It reproduced the reds at
+`ff512505c` and `d2b9b483e` and the green at `3afa74beb`. **Verdict: does not conform, as a
+remediation or as a defence.** It found W8, R6, R7 and R8 resolved, and no real-tree instance of
+any open finding: no Go source outside the rule and its fixtures changed between `a75bb8999`
+(the full-width rule, green over both modules) and `3afa74beb`.
+
+| Finding                                                      | Kind   | State                                                                                                                                      |
+| ------------------------------------------------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| W12 the W7 narrowing's clause 3.3 Part B sentence is false   | work   | **Not resolved.** Seven in-class forms (review 3, P1 to P6 and P8) are silent under the settled-literal exclusion. Review 3 names the fix. |
+| W13 the `TimedOut` half of that sentence is not true         | work   | **Not resolved.** `proc` sets `TimedOut` from the context, not from whether the deadline ended the command.                                |
+| W9, W10, W11 referred by a route review 3 finds inapplicable | work   | **Not resolved.** Review 3 holds each a cheap widening within the practitioner's authority, not an owner referral.                         |
+| R9 W11 said to fall within the cross-function rule's reach   | report | **Not resolved.**                                                                                                                          |
+| R10 the report and the `Doc` repeat W12's claims             | report | **Not resolved.**                                                                                                                          |
+
+**go-qa-ci's review of `f2c538186`:** YES, with one cosmetic note on the `Doc` sentence.
+
+**No further fix round was made.** The team coordinator set at most two fix rounds after the
+second review, and that limit is reached. Under section 7 this remediation is **not in
+conformance**. Whether to merge it at this width with W9 to W13, R9 and R10 open, or to have them
+fixed first, is the owner's decision.
