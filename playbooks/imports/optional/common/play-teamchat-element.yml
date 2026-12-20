@@ -363,19 +363,25 @@
 
     - name: Assert each Lightning team's look was copied or skipped
       ansible.builtin.assert:
-        that: teamchat_lightning_look.results | default([]) | selectattr('rc', 'defined') | rejectattr('rc', 'eq', 0) | list | length == 0
+        that: teamchat_lightning_look_failed | length == 0
         fail_msg: >-
           teamchat-lightning copy-look failed for {{ teamchat_lightning_look_failed
           | map(attribute='item.team') | list | join(', ') }}: {{ teamchat_lightning_look_failed
-          | map(attribute='stderr', default='') | join(' / ') }}. Exit 64 is the usage error of a
+          | map(attribute='stderr', default='') | select | join(' / ') }} {{
+          teamchat_lightning_look_failed | map(attribute='msg', default='') | select
+          | join(' / ') }}. Exit 64 is the usage error of a
           teamchat-lightning that predates copy-look: run
           playbooks/imports/optional/common/play-teamchat-element.yml without tags (it installs
           the command), then this tag again.
         quiet: true
       vars:
+        # A call that was not skipped fails unless it exited 0; a result with no rc at all (an
+        # unreachable host, a module error) is a failure too, since failed_when hides it.
         teamchat_lightning_look_failed: >-
-          {{ teamchat_lightning_look.results | default([]) | selectattr('rc', 'defined')
-             | rejectattr('rc', 'eq', 0) | list }}
+          {{ (teamchat_lightning_look.results | default([]) | reject('skipped')
+              | rejectattr('rc', 'defined') | list)
+             + (teamchat_lightning_look.results | default([]) | reject('skipped')
+              | selectattr('rc', 'defined') | rejectattr('rc', 'eq', 0) | list) }}
       when: not ansible_check_mode
       tags: [never, teamchat-lightning-look]
 

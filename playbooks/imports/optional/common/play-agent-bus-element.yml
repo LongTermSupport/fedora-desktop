@@ -415,19 +415,25 @@
 
     - name: Assert each Lightning team's look was copied or skipped
       ansible.builtin.assert:
-        that: agent_bus_lightning_look.results | default([]) | selectattr('rc', 'defined') | rejectattr('rc', 'eq', 0) | list | length == 0
+        that: agent_bus_lightning_look_failed | length == 0
         fail_msg: >-
           agent-bus-lightning copy-look failed for {{ agent_bus_lightning_look_failed
           | map(attribute='item.team') | list | join(', ') }}: {{ agent_bus_lightning_look_failed
-          | map(attribute='stderr', default='') | join(' / ') }}. Exit 64 is the usage error of an
+          | map(attribute='stderr', default='') | select | join(' / ') }} {{
+          agent_bus_lightning_look_failed | map(attribute='msg', default='') | select
+          | join(' / ') }}. Exit 64 is the usage error of an
           agent-bus-lightning that predates copy-look: run
           playbooks/imports/optional/common/play-agent-bus-element.yml without tags (it installs
           the command), then this tag again.
         quiet: true
       vars:
+        # A call that was not skipped fails unless it exited 0; a result with no rc at all (an
+        # unreachable host, a module error) is a failure too, since failed_when hides it.
         agent_bus_lightning_look_failed: >-
-          {{ agent_bus_lightning_look.results | default([]) | selectattr('rc', 'defined')
-             | rejectattr('rc', 'eq', 0) | list }}
+          {{ (agent_bus_lightning_look.results | default([]) | reject('skipped')
+              | rejectattr('rc', 'defined') | list)
+             + (agent_bus_lightning_look.results | default([]) | reject('skipped')
+              | selectattr('rc', 'defined') | rejectattr('rc', 'eq', 0) | list) }}
       when: not ansible_check_mode
       tags: [never, agent-bus-lightning-look]
 
