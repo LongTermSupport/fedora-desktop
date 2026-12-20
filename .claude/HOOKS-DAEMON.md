@@ -1,6 +1,6 @@
 # Hooks Daemon - Active Configuration
 
-> Generated on 2026-12-20 (v3.80.9) by `generate-docs`. Regenerate: `.claude/hooks-daemon/bin/hooks-daemon generate-docs`
+> Generated on 2026-12-20 (v3.80.10) by `generate-docs`. Regenerate: `.claude/hooks-daemon/bin/hooks-daemon generate-docs`
 
 ## Plan Mode
 
@@ -73,8 +73,8 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 39 | resume_guard | BLOCKING | Gate a SendMessage that would cold-resume a large stopped agent |
 | 39 | subagent_context_budget | BLOCKING | Advise a subagent past ``soft_tokens``; past ``hard_tokens`` allow only its handoff |
 | 40 | branch_creation_guard | BLOCKING | Hold the open work branches to ``branches.wip.cap`` (the deny starts ``wip.creation_grace`` |
-| 40 | gh_issue_comments | BLOCKING | Ensure gh issue view commands always include --comments flag |
-| 40 | gh_pr_comments | BLOCKING | Ensure gh pr view commands always include --comments flag |
+| 40 | gh_issue_comments | BLOCKING | Ensure gh issue view commands use --json with body and comments |
+| 40 | gh_pr_comments | BLOCKING | Ensure gh pr view commands use --json with body and comments |
 | 40 | global_npm_advisor | NON-TERMINAL | Advise on global npm/yarn package installations |
 | 40 | long_running_command_guard | BLOCKING | Send a likely-long foreground Bash call to ``run_in_background`` |
 | 40 | plan_time_estimates | BLOCKING | Block time estimates in plan documents |

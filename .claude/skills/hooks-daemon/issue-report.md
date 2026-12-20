@@ -47,7 +47,9 @@ the user a round trip and the maintainers a triage slot.
 2. **Read the daemon source.** It is on disk at
    `src/claude_code_hooks_daemon/` (client install:
    `.claude/hooks-daemon/src/...`). Find the code that produces the behaviour
-   and note it as `file.py:123`. If reading it explains the behaviour as
+   and note it as `file.py:123`. A defect in the install, upgrade or provision
+   scripts is cited from `scripts/`, `bin/`, or the root `./install.sh`,
+   `./install.py`, `./init.sh`, `./provision.sh`, `./daemon.sh`. If reading it explains the behaviour as
    intended, stop — that is a documentation gap or a configuration question,
    not a defect, and it is a different conversation.
 
@@ -62,15 +64,15 @@ the user a round trip and the maintainers a triage slot.
 A JSON object under `untracked/scratch/` (swept after 24 hours by default, so
 file the issue before then). Every key is checked:
 
-| Key                 | Required | Note                                                       |
-| ------------------- | -------- | ---------------------------------------------------------- |
-| `summary`           | yes      | The behaviour, not a theory about the cause                |
-| `expected`          | yes      | And what states it — a doc, a deny message, `explain-rule` |
-| `observed`          | yes      | What actually happened                                     |
-| `reproduction`      | yes      | Steps from a CLEAN checkout, paths invented under scratch  |
-| `config_considered` | yes      | List of `{option, why_insufficient}` — both halves needed  |
-| `source_citation`   | yes      | `src/claude_code_hooks_daemon/...py:123`, must resolve     |
-| `handler`           | no       | Config key. Omit it when the defect is not in a handler    |
+| Key                 | Required | Note                                                                       |
+| ------------------- | -------- | -------------------------------------------------------------------------- |
+| `summary`           | yes      | The behaviour, not a theory about the cause                                |
+| `expected`          | yes      | And what states it — a doc, a deny message, `explain-rule`                 |
+| `observed`          | yes      | What actually happened                                                     |
+| `reproduction`      | yes      | Steps from a CLEAN checkout, paths invented under scratch                  |
+| `config_considered` | yes      | List of `{option, why_insufficient}` — both halves needed                  |
+| `source_citation`   | yes      | `src/claude_code_hooks_daemon/...py:123` or a shipped script, must resolve |
+| `handler`           | no       | Config key. Omit it when the defect is not in a handler                    |
 
 The reproduction is the field most often written wrong. It is refused outright
 — not scrubbed — when it names a path from the user's own tree, because that is
