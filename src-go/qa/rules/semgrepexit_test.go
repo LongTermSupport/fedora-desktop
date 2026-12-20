@@ -19,7 +19,8 @@ import (
 // semgrepreport.ExitError or NonzeroExitError, or formatted by fmt.Errorf, semgrep in text mode,
 // another program, another type's Code field, a literal carrying the status where the judge
 // returned that result's failure or under its TimedOut; badexit/branches.go holds the neighbours
-// of that last shape, which stay flagged).
+// of that last shape, which stay flagged). badexit/notcaught.go holds the forms referred to the
+// owner (an embedding struct, a constant path, another package's argv), silent by record.
 func TestSemgrepExitJudged(t *testing.T) {
 	root := filepath.Join(analysistest.TestData(), "semgrepexit")
 	analysistest.Run(t, root, SemgrepExitJudged, "fix/qa/internal/semgrepreport", "fix/qa/badexit", "fix/qa/goodexit")

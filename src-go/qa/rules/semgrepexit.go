@@ -55,7 +55,12 @@ than proc.Result.
 Not caught: a run whose argv is built in one function and whose Result is judged in another
 (neither holds both the program name and the use; the cross-function rule, over go/analysis
 facts, is the next wider rule and is not built), a program name or flag computed at run time, a
-status read through another type than proc.Result, a status rewritten by a runner wrapper that
+status read through another type than proc.Result, a status read through a struct embedding
+proc.Result (the field is judged by the selection's receiver type, the outer struct, not by the
+Code field's own object), semgrep named by a constant path such as /usr/bin/semgrep (the scope
+asks for a constant exactly "semgrep", not its base name), an argv held in another package's
+variable (only the current package's variable initialisers are read; another's needs an exported
+object fact), a status rewritten by a runner wrapper that
 never names semgrep (issue #713), and a semgrep run by a program in another language (none
 exists: every scripts/qa-*.bash naming semgrep runs a Go tool).
 
