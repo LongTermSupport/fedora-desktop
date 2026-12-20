@@ -301,6 +301,42 @@
       ansible.builtin.command: /usr/local/bin/when-install --new-verb  # LEFT-OUT: install behind a when
       changed_when: false
 
+    # A loop over a variable no scanned file sets (it stands for host_vars, which the gate does
+    # not read): the commands it installs are not known.
+    - name: Install the tools the host lists
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      loop: "{{ fixture_host_tools }}"
+
+    - name: Call a tool the host lists
+      ansible.builtin.command: /usr/local/bin/host-tool --new-verb  # LEFT-OUT: installed by a loop over an unread variable
+      changed_when: false
+
+    # An unarchive with no include: its members are not known.
+    - name: Unpack a whole archive into the commands directory
+      ansible.builtin.unarchive:
+        src: /tmp/whole.tar.gz
+        remote_src: true
+        dest: /usr/local/bin
+
+    - name: Call a member of the whole archive
+      ansible.builtin.command: /usr/local/bin/whole-member --new-verb  # LEFT-OUT: unarchive with no include, members unknown
+      changed_when: false
+
+    - name: Install skip-tool
+      ansible.builtin.copy:
+        src: skip-tool
+        dest: /usr/local/bin/skip-tool
+        mode: "0755"
+      tags: [skippable]
+
+    # --skip-tags skippable skips the install and runs this untagged call.
+    - name: Call skip-tool with no tag
+      ansible.builtin.command: /usr/local/bin/skip-tool --new-verb  # LEFT-OUT: --skip-tags skips the install
+      changed_when: false
+
     # ok: the import above installs sibling-tool in this run, and runs under the call's tag.
     - name: Call sibling-tool after the import that installs it
       ansible.builtin.command: /usr/local/bin/sibling-tool --new-verb

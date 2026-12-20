@@ -51,13 +51,14 @@ import (
 // every import of it; such an install counts only when it runs under every --tags selection
 // that runs the call (tagsCover, on the tags each task carries and inherits from its blocks
 // and play; importedGates for an import's or include's gates). The copy the call meets is then
-// the one the same run installed from the same commit, so it cannot predate the verb. Three
+// the one the same run installed from the same commit, so it cannot predate the verb. The
 // misses, where the hazard can arise: an install behind a when: counts as done, and so does one
-// --skip-tags skips (the tags of an import_playbook, an importer's importer, or a template are
-// not read); a sub-verb (seats list) is a value, so only seats is judged; and an argv, an
-// import target or a loop the rule cannot read (a template that is no list literals, a task
-// file imported through a variable, a dest built from a loop over a variable) gives no call or
-// install.
+// --skip-tags skips; a sub-verb (seats list) is a value, so only seats is judged; a loop over a
+// variable no scanned file sets (host_vars) and an unarchive with no include install no command
+// the rule knows; and an argv or import target the rule cannot read (a template that is no list
+// literals, a task file imported through a variable) gives no call. The tags an import_playbook
+// or an importer's importer gives are not read either; they reach an install and a call of one
+// file alike, so they cannot split a pair the rule pairs.
 
 // ruleDeployedVerb is the rule ID, printed with every finding and the anchor of its section.
 const ruleDeployedVerb = "deployed-command-verb-unchecked"

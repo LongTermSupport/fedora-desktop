@@ -3308,17 +3308,31 @@ command fails the same way on a copy from a release that renamed or dropped it.
   task file imported before the call, or before every import of the call's task file), under
   every `--tags` selection that runs the call: the copy the call meets is the one the same run
   installed from the same commit, so it cannot predate the verb.
+
 - A command's `--help`, `-h` or `--version`: they ask the command about itself, and are no verb
   a release adds or renames.
+  Each of these is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
+
 - An install behind a `when:` the call does not share counts as done, though a host the `when:`
   skips meets an older copy: the hazard can arise there, and the rule cannot judge a condition.
-  So can an install `--skip-tags` skips, and the tags an `import_playbook` or an importer's
-  importer gives are not read. Kept as a record in the fixture tree (`# LEFT-OUT:`).
+
+- An install `--skip-tags` skips counts as done: the rule judges `--tags` selections only, so an
+  untagged call after an install tagged `X` is covered, though `--skip-tags X` runs the call
+  alone.
+
+- The tags an `import_playbook` gives, or an importer's importer, are not read. They reach the
+  install and the call of one file alike, so they cannot split a pair the rule pairs.
+
 - A sub-verb (`seats list`): a word after the first that is no flag is a value, so only `seats`
-  is judged, though `list` may be the newer part (kept as a record too).
+  is judged, though `list` may be the newer part.
+
+- A loop over a variable no scanned file sets (a `host_vars` list, which the gate does not
+  read: `play-rclone.yml`'s per-mount helpers): the commands it installs are not known.
+
+- An `unarchive` with no `include`: the archive's members are not known.
+
 - An argv the rule cannot read gives no call: a template that is not Jinja list literals, an
-  unbalanced or unterminated one, a task file imported through a variable, a dest built from a
-  loop over a variable (`play-rclone.yml`'s per-mount helpers).
+  unbalanced or unterminated one, or a task file imported through a variable.
 
 **How to fix a finding.** Before the first call that needs the verb, read `<command> --help`
 (`changed_when: false`, `check_mode: false`, registered), then assert the verb and every flag

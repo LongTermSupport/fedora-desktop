@@ -1,0 +1,5 @@
+---
+# Fixture for deployed-command-verb-unchecked: a playbook that imports another with tags. The
+# rule does not read the tags an import_playbook gives (playbooks/play-tagged-pair.yml).
+- import_playbook: play-tagged-pair.yml
+  tags: [gamma]
