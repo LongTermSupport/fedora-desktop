@@ -3269,9 +3269,9 @@ files installs (a `build-go-command.yml` or `ccy-release-command.yml` import, by
 `libexec` directory, one per literal item of its `loop` or `with_items` when the dest names
 `{{ item }}` or `{{ item.<key> }}`, or each file of a repository directory
 `{{ root_dir }}/<dir>/` that a `copy` or `synchronize` puts into one), with an argument other than `--help`, `-h` or `--version`, where the copy
-it meets may come from another run: no install of that command earlier in the same file, and,
-for a task file, not every file that imports or includes it installs the command before the
-import. An earlier install counts only when it runs under every `--tags` selection that runs
+it meets may come from another run: no install of that command earlier in the same file or in
+a task file it imports or includes before the call, and, for a task file, not every file that
+imports or includes it installs the command before the import. An earlier install counts only when it runs under every `--tags` selection that runs
 the call, judged on the tags each task carries and inherits from its blocks and play: an
 install tagged `never` covers only a call tagged `never` too; otherwise an install tagged
 `always` covers every call, and any other install covers a call whose every tag but `never` it
@@ -3284,7 +3284,8 @@ template of Jinja list literals, joined with `+` or picked by a conditional
 (`"{{ [tc_admin_link, 'units', 'print'] + ([] if x else ['--no-container-start']) }}"`): the
 first element names the command, each quoted string in any of the lists is a word, and any
 other element is a value. Not reported when the call is checked:
-the command's `--help` is read earlier into a register, and `assert` or `fail` tasks that test
+the command's `--help` is read earlier into a register (naming the command as the call does or
+through a variable the file sets), and `assert` or `fail` tasks that test
 that register and name a `play-<name>.yml` cover the call's first argument and every later flag
 (a word that is no flag, after the first, is a value and is not judged), or the call tolerates its own failure (`failed_when`) and a later `assert` or
 `fail` tests its register and names the play. Run by `qa-ansible.bash`; proven against

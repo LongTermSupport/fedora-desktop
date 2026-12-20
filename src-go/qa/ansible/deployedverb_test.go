@@ -98,6 +98,28 @@ func TestDeployedCommandVerbUncheckedReadsAnIncludesAppliedTags(t *testing.T) {
 	}
 }
 
+// An install in a task file the play imports earlier counts only under the tag rule: an
+// import tagged alpha does not run under --tags beta, which runs the call.
+func TestDeployedCommandVerbUncheckedJudgesAnImportedInstallByItsTags(t *testing.T) {
+	sources := func(callTag string) []yamlSource {
+		return []yamlSource{
+			{rel: "tasks/install.yml", data: []byte("- name: Install it\n  ansible.builtin.copy:\n" +
+				"    src: it\n    dest: /usr/local/bin/it\n")},
+			{rel: "playbooks/play-a.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+				"    - name: Install\n      ansible.builtin.import_tasks: tasks/install.yml\n      tags: [alpha]\n" +
+				"    - name: Call it\n      ansible.builtin.command: /usr/local/bin/it --verb\n" +
+				"      changed_when: false\n      tags: [" + callTag + "]\n")},
+		}
+	}
+	if got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources("alpha")); len(got) != 0 {
+		t.Fatalf("under the import's tag: got %q", got)
+	}
+	got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources("beta"))
+	if len(got) != 1 || !strings.HasPrefix(got[0], "playbooks/play-a.yml:7: ") || !strings.Contains(got[0], "tasks/install.yml") {
+		t.Fatalf("under another tag: got %q", got)
+	}
+}
+
 func TestJinjaListWords(t *testing.T) {
 	v := jinjaValue
 	for _, c := range []struct {

@@ -32,8 +32,9 @@ import (
 // or --version. An argv may be a YAML list or a template of Jinja list literals, joined with +
 // or picked by a conditional (jinjaListWords): the first element names the command, each
 // quoted string is a word, and any other element is a value. It is reported unless the copy it meets is the one the same run installed: an install of
-// that command earlier in the same file, or, for a task file, an install earlier in every
-// file that imports or includes it, before that import. Such an install counts only when it
+// that command earlier in the same file, or in a task file it imports or includes before the
+// call, or, for a task file, such an install in every file that imports or includes it, before
+// that import. Such an install counts only when it
 // runs under every --tags selection that runs the call (tagsCover), on the tags each task
 // carries and inherits from its blocks and play, an import_tasks's tags given to the tasks it
 // imports and an include_tasks's being a gate of its own (importedGates). Or unless the call is checked: the
@@ -44,9 +45,7 @@ import (
 // and names the play, as play-nvidia's --boot-floor call does.
 // A task file imported through a variable name, or a dest built from a loop over a variable,
 // names no file the rule can know: a lower bound. It is one in two more ways. A sub-verb (seats list) is a value
-// to the rule, so only seats is judged. An install in another
-// task file that the same play imports earlier is not seen (a false report, cleared by a --help
-// check), while an install behind a when: counts as done, and so does one --skip-tags skips
+// to the rule, so only seats is judged. An install behind a when: counts as done, and so does one --skip-tags skips
 // (a miss); the tags of an import_playbook, of a file's importer's importer, or set by a
 // template are not read.
 
@@ -135,8 +134,8 @@ func uncheckedCall(files []verbFile, installed map[string][]install, f verbFile,
 			continue
 		}
 		tags := tagsOf(f.tasks[i])
-		if installedEarlierIn(ins, f.rel, i, [][]string{tags}) || installedByEveryImporter(files, ins, f.rel, tags) ||
-			verbChecked(f.tasks, i, c) {
+		if installedEarlierIn(ins, f, i, [][]string{tags}) || installedByEveryImporter(files, ins, f.rel, tags) ||
+			verbChecked(f.tasks, f.vars, i, c) {
 			continue
 		}
 		return c, true
@@ -656,14 +655,31 @@ func isNameByte(ch byte) bool {
 	return ch == '_' || ch == '.' || ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z'
 }
 
-// installedEarlierIn is whether the command is installed earlier in the same file by a task
-// that runs under every tag selection that runs the call. The call runs only when each of its
-// tag gates passes, so an install that runs whenever one of them passes is enough.
-func installedEarlierIn(ins []install, rel string, index int, gates [][]string) bool {
-	return slices.ContainsFunc(ins, func(in install) bool {
-		return in.rel == rel && in.index < index && slices.ContainsFunc(gates, func(gate []string) bool {
-			return tagsCover(in.tags, gate)
-		})
+// installedEarlierIn is whether the command is installed earlier in the run of task index of
+// f, by a task that runs under every tag selection that runs the call: earlier in f itself, or
+// in a task file an import_tasks or include_tasks of f before index brings in.
+func installedEarlierIn(ins []install, f verbFile, index int, gates [][]string) bool {
+	if slices.ContainsFunc(ins, func(in install) bool {
+		return in.rel == f.rel && in.index < index && gatesCovered([][]string{in.tags}, gates)
+	}) {
+		return true
+	}
+	for _, t := range f.tasks[:index] {
+		if slices.ContainsFunc(ins, func(in install) bool {
+			return in.rel != f.rel && importsFile(t, f.vars, in.rel) && gatesCovered(importedGates(t, in.tags), gates)
+		}) {
+			return true
+		}
+	}
+	return false
+}
+
+// gatesCovered is whether an install whose tag gates are installGates runs whenever a call
+// whose gates are callGates does: the call runs only when each of its gates passes, so each
+// gate of the install must be covered by one of the call's.
+func gatesCovered(installGates, callGates [][]string) bool {
+	return !slices.ContainsFunc(installGates, func(install []string) bool {
+		return !slices.ContainsFunc(callGates, func(call []string) bool { return tagsCover(install, call) })
 	})
 }
 
@@ -696,7 +712,7 @@ func installedByEveryImporter(files []verbFile, ins []install, rel string, callT
 			if !importsFile(t, f.vars, rel) {
 				continue
 			}
-			if !installedEarlierIn(ins, f.rel, i, importedGates(t, callTags)) {
+			if !installedEarlierIn(ins, f, i, importedGates(t, callTags)) {
 				return false
 			}
 			found = true
@@ -751,11 +767,13 @@ func importsFile(t uxTask, vars map[string]string, rel string) bool {
 // verbChecked is whether the call at index is checked: --help read before it into a register,
 // and each of the call's verbs and flags asserted in that register with the play named, or its
 // failure tolerated and its register asserted after it with the play named.
-func verbChecked(tasks []uxTask, index int, c commandCall) bool {
+// The help read is resolved through the file's variables as the call is, so the two name the
+// same command however each spells it.
+func verbChecked(tasks []uxTask, vars map[string]string, index int, c commandCall) bool {
 	helpRegister := ""
 	unchecked := slices.Clone(c.verbs)
 	for _, t := range tasks[:index] {
-		if slices.ContainsFunc(taskCalls(t, nil), func(p commandCall) bool {
+		if slices.ContainsFunc(taskCalls(t, vars), func(p commandCall) bool {
 			return p.name == c.name && (p.verb == "--help" || p.verb == "-h")
 		}) {
 			helpRegister = argRegister(t)
