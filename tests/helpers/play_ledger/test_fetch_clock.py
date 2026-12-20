@@ -60,6 +60,18 @@ class TestRecordAndRead(unittest.TestCase):
         self.assertNotIn("never", finding)
         self.assertIn("cannot tell when it last reached the remote", finding)
 
+    def test_an_empty_stamp_is_a_finding_that_does_not_claim_never(self) -> None:
+        """An empty stamp reads back as "", which is not None: it must reach the
+        unreadable-timestamp finding, not the 'never reached' one (issue #711)."""
+        with open(os.path.join(self.dir, fetch_clock.STAMP_NAME), "w", encoding="utf-8") as handle:
+            handle.write("\n")
+        last = fetch_clock.last_success(self.dir)
+        self.assertEqual(last, "")
+        finding = fetch_clock.offline_finding(last=last, now=NOW)
+        self.assertIsNotNone(finding)
+        self.assertNotIn("never", finding)
+        self.assertIn("cannot tell when it last reached the remote", finding)
+
     def test_a_stamp_it_cannot_open_is_a_finding_that_does_not_claim_never(self) -> None:
         fetch_clock.record_success(self.dir, at=NOW)
         with mock.patch("builtins.open", side_effect=PermissionError(13, "Permission denied")):
