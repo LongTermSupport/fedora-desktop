@@ -330,8 +330,9 @@ func (r *run) chooseModel(ctx context.Context) error {
 	if reason != "" {
 		r.log.debug(reason)
 	}
+	code, ok := exited(err)
 	switch {
-	case exitCodeOf(err) == 3:
+	case ok && code == 3:
 		if i := strings.LastIndex(reason, resolverTag); i >= 0 {
 			reason = reason[i+len(resolverTag):]
 		}

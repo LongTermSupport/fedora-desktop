@@ -272,7 +272,7 @@ func (r *run) autoPaste(ctx context.Context, text string) error {
 		keys, name = keysCtrlV, "Ctrl+V"
 	}
 	if err := r.press(ctx, keys); err != nil {
-		return r.fail(ctx, fmt.Sprintf("ydotool %s simulation failed (exit code: %d)", name, exitCodeOf(err)))
+		return r.fail(ctx, fmt.Sprintf("ydotool %s simulation failed (%s)", name, endText(err, "exit code: %d")))
 	}
 	r.log.debug("Paste simulated successfully")
 	if err := r.beforeEnter(ctx); err != nil {
@@ -362,13 +362,13 @@ func (r *run) enterAndSave(ctx context.Context) {
 	if r.o.skipEnter {
 		r.log.debug("Enter key skipped (--no-auto-enter)")
 	} else if err := r.press(ctx, keysEnter); err != nil {
-		r.problem(ctx, fmt.Sprintf("ydotool Enter key simulation failed (exit code: %d)", exitCodeOf(err)))
+		r.problem(ctx, "ydotool Enter key simulation failed ("+endText(err, "exit code: %d")+")")
 	}
 	if !r.saveAfter {
 		return
 	}
 	if err := r.press(ctx, keysCtrlS); err != nil {
-		r.problem(ctx, fmt.Sprintf("The text was pasted but the save (Ctrl+S) failed (exit code: %d)", exitCodeOf(err)))
+		r.problem(ctx, "The text was pasted but the save (Ctrl+S) failed ("+endText(err, "exit code: %d")+")")
 		return
 	}
 	r.log.info("Save simulated via Ctrl+S")
