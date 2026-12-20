@@ -3263,8 +3263,9 @@ includes it.
 
 ### deployed-command-verb-unchecked
 
-**What it is.** A `command`, `shell` or `raw` task that runs a command some task of the scanned
-files installs (a `build-go-command.yml` or `ccy-release-command.yml` import, by its
+**What it is.** Any verb or flag of a command another run installed, with nothing checking the
+installed copy has it. A `command`, `shell` or `raw` task that runs a command some task of the
+scanned files installs (a `build-go-command.yml` or `ccy-release-command.yml` import, by its
 `*command_dest` variable, a `copy`, `template`, `get_url` or `file` link into a `bin` or
 `libexec` directory, one per literal item of its `loop` or `with_items` when the dest names
 `{{ item }}` or `{{ item.<key> }}`, or each file of a repository directory
@@ -3294,6 +3295,27 @@ that register and name a `play-<name>.yml` cover the call's first argument and e
 **Why it exists.** A play's call can be newer than the command on the host: the command was
 installed by another play, last run at an older commit, before the verb existed. The call then
 fails with the command's own usage error (issue #709: `update-only: takes no arguments but --tidy or --boot-floor, got "--newest-kernel"`, rc 64), which does not say what to do.
+Every verb is judged, not only one a later commit added: the play cannot know which copy it
+meets, so each verb couples it to an installed copy of unknown age, and a verb as old as the
+command fails the same way on a copy from a release that renamed or dropped it.
+
+**What it leaves out, and why.**
+
+- A call after an install of the same command earlier in the same run (in the same file, in a
+  task file imported before the call, or before every import of the call's task file), under
+  every `--tags` selection that runs the call: the copy the call meets is the one the same run
+  installed from the same commit, so it cannot predate the verb.
+- A command's `--help`, `-h` or `--version`: they ask the command about itself, and are no verb
+  a release adds or renames.
+- An install behind a `when:` the call does not share counts as done, though a host the `when:`
+  skips meets an older copy: the hazard can arise there, and the rule cannot judge a condition.
+  So can an install `--skip-tags` skips, and the tags an `import_playbook` or an importer's
+  importer gives are not read. Kept as a record in the fixture tree (`# LEFT-OUT:`).
+- A sub-verb (`seats list`): a word after the first that is no flag is a value, so only `seats`
+  is judged, though `list` may be the newer part (kept as a record too).
+- An argv the rule cannot read gives no call: a template that is not Jinja list literals, an
+  unbalanced or unterminated one, a task file imported through a variable, a dest built from a
+  loop over a variable (`play-rclone.yml`'s per-mount helpers).
 
 **How to fix a finding.** Before the first call that needs the verb, read `<command> --help`
 (`changed_when: false`, `check_mode: false`, registered), then assert the verb and every flag

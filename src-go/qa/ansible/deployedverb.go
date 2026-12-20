@@ -14,10 +14,13 @@ import (
 )
 
 // The deployed-command-verb-unchecked rule (CLAUDE/QA.md, "deployed-command-verb-unchecked";
-// issue #709). A play runs a command this repository installs, with a verb or flag, while the
-// copy on the host was installed by another play, maybe at an older commit, before the verb
-// existed. Such a host fails with the command's own usage error (update-only: rc 64, "takes no
-// arguments but ..."), which does not say which play to run first.
+// issue #709): any verb or flag of a command another run installed, with nothing checking the
+// installed copy has it. A play runs a command this repository installs, with a verb or flag,
+// while the copy on the host was installed by another run, maybe at an older commit, before
+// the verb existed or after a release renamed it. The play cannot know which copy it meets, so
+// every verb couples it to an installed copy of unknown age. Such a host fails with the
+// command's own usage error (update-only: rc 64, "takes no arguments but ..."), which does not
+// say which play to run first.
 //
 // A command is one some task of the scanned files installs: a build-go-command.yml or
 // ccy-release-command.yml import (a vars key ending in command_dest), a copy, template,
@@ -31,23 +34,28 @@ import (
 // after sudo, exec, env, VAR=value or an interpreter) with an argument other than --help, -h
 // or --version. An argv may be a YAML list or a template of Jinja list literals, joined with +
 // or picked by a conditional (jinjaListWords): the first element names the command, each
-// quoted string is a word, and any other element is a value. It is reported unless the copy it meets is the one the same run installed: an install of
-// that command earlier in the same file, or in a task file it imports or includes before the
-// call, or, for a task file, such an install in every file that imports or includes it, before
-// that import. Such an install counts only when it
-// runs under every --tags selection that runs the call (tagsCover), on the tags each task
-// carries and inherits from its blocks and play, an import_tasks's tags given to the tasks it
-// imports and an include_tasks's being a gate of its own (importedGates). Or unless the call is checked: the
-// command's --help read earlier into a register, then asserts or fails that test that register
-// and name the play to run (play-<name>.yml), together covering the call's first argument and
-// every later flag (a word after them that is no flag is a value, and is not judged); or the
-// call's own failure tolerated (failed_when) and a later assert or fail that tests its register
-// and names the play, as play-nvidia's --boot-floor call does.
-// A task file imported through a variable name, or a dest built from a loop over a variable,
-// names no file the rule can know: a lower bound. It is one in two more ways. A sub-verb (seats list) is a value
-// to the rule, so only seats is judged. An install behind a when: counts as done, and so does one --skip-tags skips
-// (a miss); the tags of an import_playbook, of a file's importer's importer, or set by a
-// template are not read.
+// quoted string is a word, and any other element is a value. It is reported unless the copy it
+// meets is the one the same run installed (below), or unless the call is checked:
+// the command's --help read earlier into a register (resolved through the file's variables as
+// the call is), then asserts or fails that test that register and name the play to run
+// (play-<name>.yml), together covering the call's first argument and every later flag (a word
+// after them that is no flag is a value, and is not judged); or the call's own failure
+// tolerated (failed_when) and a later assert or fail that tests its register and names the
+// play, as play-nvidia's --boot-floor call does.
+//
+// What it leaves out, and why (CLAUDE/QA.md; the fixture tree keeps each miss as a record
+// marked LEFT-OUT). A call after an install of the same command earlier in the same run: in the
+// same file, in a task file it imports or includes before the call, or, for a task file, before
+// every import of it; such an install counts only when it runs under every --tags selection
+// that runs the call (tagsCover, on the tags each task carries and inherits from its blocks
+// and play; importedGates for an import's or include's gates). The copy the call meets is then
+// the one the same run installed from the same commit, so it cannot predate the verb. Three
+// misses, where the hazard can arise: an install behind a when: counts as done, and so does one
+// --skip-tags skips (the tags of an import_playbook, an importer's importer, or a template are
+// not read); a sub-verb (seats list) is a value, so only seats is judged; and an argv, an
+// import target or a loop the rule cannot read (a template that is no list literals, a task
+// file imported through a variable, a dest built from a loop over a variable) gives no call or
+// install.
 
 // ruleDeployedVerb is the rule ID, printed with every finding and the anchor of its section.
 const ruleDeployedVerb = "deployed-command-verb-unchecked"
