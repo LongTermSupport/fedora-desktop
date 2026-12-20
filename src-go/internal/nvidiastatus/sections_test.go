@@ -178,9 +178,16 @@ func TestModules(t *testing.T) {
 	w.modinfo = reply{code: 1, err: "modinfo: ERROR: Module nvidia not found.\n"}
 	_, out = w.report(t)
 	// Issue #711: modinfo searched the running kernel's module tree only, so "not built" is not known.
-	wantLines(t, out, "  ❌ nvidia module: not found by modinfo for the running kernel\n", "⚠  KERNEL MODULE STILL BUILDING",
-		"modinfo finds no nvidia module for the running kernel; akmods may still be compiling it.")
+	// The verdict says what modinfo saw; a build in progress is one cause it cannot tell apart
+	// from a failed build or a module outside that tree, so no wait and no reboot is promised.
+	wantLines(t, out, "  ❌ nvidia module: not found by modinfo for the running kernel\n",
+		"⚠  NO NVIDIA MODULE FOUND FOR THE RUNNING KERNEL",
+		"modinfo finds no nvidia module in the running kernel's module tree.",
+		"akmods still compiling it is one cause; a failed build looks the same to modinfo.")
 	wantNot(t, out, "not built yet")
+	wantNot(t, out, "STILL BUILDING")
+	wantNot(t, out, "5-10 minutes")
+	wantNot(t, out, "When complete, reboot")
 
 	w = healthy()
 	w.modules = ""
