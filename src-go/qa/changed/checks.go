@@ -629,9 +629,6 @@ func runAnsibleSyntax(ctx context.Context, s *session, cp *checkPlan) (checkResu
 	return s.exec(ctx, []string{"QA_JSON_OUT=" + report}, slices.Concat([]string{toolBash, filepath.Join(s.scripts, "qa-ansible-syntax.bash")}, cp.items)...)
 }
 
-// semgrepAbnormal is the lowest exit status that means semgrep itself broke.
-const semgrepAbnormal = 2
-
 // runSemgrep copies the files into a temporary tree (an extensionless one gets .bash appended
 // so semgrep's language detection sees shell) and runs the project's bash rules over it. The tree
 // holds an empty .semgrepignore, as the patterns gate's mirror does, so semgrep's default ignore
@@ -676,7 +673,7 @@ func runSemgrep(ctx context.Context, s *session, cp *checkPlan) (checkResult, er
 	if res.TimedOut {
 		return checkResult{output: res.Stdout, code: res.Code}, nil
 	}
-	if res.Code >= semgrepAbnormal {
+	if !semgrepreport.Judged(res.Code) {
 		return checkResult{output: fmt.Sprintf("%ssemgrep failed (rc=%d)\n", res.Stdout, res.Code), code: res.Code}, nil
 	}
 	return semgrepFindings(report, handed, repoOf)

@@ -205,7 +205,7 @@ func (g *gate) scanPython(ctx context.Context, py []string) ([]finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	if res.Code >= 2 || strings.TrimSpace(res.Stdout) == "" {
+	if !semgrepreport.Judged(res.Code) || strings.TrimSpace(res.Stdout) == "" {
 		return nil, fmt.Errorf("semgrep failed on the Python files (exit %d):\n%s", res.Code, strings.TrimSpace(res.Stderr))
 	}
 	report, err := semgrepreport.Decode(res.Stdout)

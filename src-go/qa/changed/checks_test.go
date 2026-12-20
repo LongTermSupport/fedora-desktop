@@ -736,6 +736,24 @@ func TestSemgrepFailuresAreFailuresNotPasses(t *testing.T) {
 	}
 }
 
+// A semgrep a signal killed leaves the runner's -1, which an ordered read (Code >= 2) took for
+// a judged run, so a clean report passed (project_runner_verdict_in_status).
+func TestSemgrepKilledByASignalFailsOverACleanReport(t *testing.T) {
+	runner := &scriptedRunner{replies: map[string]proc.Result{"semgrep": {Code: -1}}}
+	s := newTestSession(t, runner)
+	defer s.cleanup()
+	writeFile(t, s.root, "a.bash", ":\n")
+	runner.onRun = func(_ context.Context, cmd proc.Cmd) {
+		if err := os.WriteFile(cmd.Argv[slices.Index(cmd.Argv, "--json-output")+1], []byte(mirrorReport(cmd.Dir, "", "")), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	res, err := lookupCheck("semgrep").run(context.Background(), s, &checkPlan{items: []string{"a.bash"}})
+	if err != nil || res.code == 0 || !strings.Contains(res.output, "semgrep failed (rc=-1)") {
+		t.Fatalf("a killed semgrep must fail: %+v %v", res, err)
+	}
+}
+
 func TestRunnerStartFailuresSurface(t *testing.T) {
 	s := newTestSession(t, failingRunner{})
 	for _, id := range []string{"toolchain", "bash-syntax", "shellcheck", "ansible-syntax", "eslint", "ruff", "unit-tests"} {
