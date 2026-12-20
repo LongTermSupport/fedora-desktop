@@ -3455,6 +3455,23 @@ bash they replaced and in the Go during review; each instance is in the audit re
   writes at every idle report (`TestAFailedStopWriteIsRecordedAtTheNextStop`). The rest change
   memory only after their write.
 
+- **A negative verdict from partial evidence** (issue #711: `changed_plays` called a play
+  NEVER run on a host with its driver installed, because no file the play deploys was found).
+  The probe succeeded, and the check does not observe every route by which the negative could
+  be false. No pattern exists (Defence Before Fix section 2): whether a check sees every route
+  is a fact about what the check observes, not a shape in Python, Go, Bash or YAML, and two
+  techniques were run to express it. A text rule on negative phrases (semgrep, every language)
+  matched 400 sites, among them `src-go/qa/deployeddrift/run.go:509`, whose "not installed on
+  this host" is accurate for the path it stat'ed. A structural rule for a lookup miss returned
+  as the negative answer (semgrep, Python and Go: an `except OSError`-style handler or a
+  `key not in` branch returning `None`, `False` or a negative state, and `errors.Is(err, fs.ErrNotExist)` returning false) matched 95 sites, findings 6 and 30 among them, and also
+  `open.isEntryFile`, `changed.isRegular` and `play_lock._is_symlink`, which see the only route
+  they report on; narrowed to a named negative state it matched nothing. What holds it: each
+  fixed label's test, and review. The record, the attempts and the instances found are
+  `CLAUDE/DBF/2026-12-20-negative-verdict-from-partial-evidence.md`. The neighbouring class, a
+  probe whose failure is read as the negative, is `project_error_folded_to_absence` in Go and
+  issue #719 elsewhere.
+
 Classes the bundled linters already hold, each seen firing on a minimal case in the audit: an
 error or status thrown away (the bash's `|| true`, unchecked process substitutions and
 `2>/dev/null`: nord B3, B11, reclaim B3, B6, open B5, B10, B11) is `errcheck`'s and `nilerr`'s in
