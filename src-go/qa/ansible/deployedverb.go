@@ -62,7 +62,10 @@ import (
 // path: '/home/' ~ user_login ~ '/.local/bin/ccy-sessions'), each quoted string is a word, and
 // any other element is a value; a name that is a whole term of the sum is a list variable read
 // through the run's variables (listVariableWords: a YAML list, or a template opening with a
-// list literal), each list it can be a call of its own with the list's flags as words. It is reported unless the copy it
+// list literal), each list it can be a call of its own with the list's flags as words. An
+// argument naming the task's loop item is read once per item of a loop over a literal list or
+// a list variable of the run's, the item put in as an install's is (callItems); with a loop
+// the gate does not read, it is a value. It is reported unless the copy it
 // meets is the one the same run installed (below), or unless the call is checked:
 // the command's --help read earlier into a register (resolved through the run's variables as
 // the call is), then asserts or fails that test that register and name the play to run
@@ -96,7 +99,8 @@ import (
 // repository copy), a get_url into a directory whose url is still a template once the run's
 // variables are read (the file's name is the server's or the url's, known only when the play
 // runs), a fileglob loop whose pattern is still a template other than root_dir after that, and
-// an unarchive with no include install no command the rule knows; and an argv with no static command name (a template that
+// an unarchive with no include install no command the rule knows; an argument naming the item
+// of a loop the gate does not read is a value, its verb known only when the play runs; and an argv with no static command name (a template that
 // is no list literals, or a first element that is no quoted path, name or concatenation ending
 // in one) gives no call. A task file imported through a variable the rule cannot
 // resolve errs the other way: its install is not paired, so a call after it is reported. The
@@ -833,9 +837,33 @@ func itemsOfList(list *yaml.Node) taskLoop {
 // a with_fileglob or a fileglob lookup loop finds (globItems); not read for any other. The
 // error is a directory a fileglob could not read.
 func loopList(t uxTask, scope runScope, search fileSearch) (taskLoop, error) {
-	if patterns := mappingValue(t.node, "with_fileglob"); patterns != nil {
-		return globItems(search, scalarItems(patterns), scope.vars)
+	if patterns, glob := loopGlob(t); glob {
+		return globItems(search, patterns, scope.vars)
 	}
+	return listLoop(t, scope), nil
+}
+
+// loopGlob is the patterns of a task's with_fileglob or fileglob lookup loop, and whether its
+// loop is one.
+func loopGlob(t uxTask) ([]string, bool) {
+	if patterns := mappingValue(t.node, "with_fileglob"); patterns != nil {
+		return scalarItems(patterns), true
+	}
+	for _, key := range listLoopKeys {
+		if items := mappingValue(t.node, key); items != nil {
+			if m := fileglobLookup.FindStringSubmatch(squeezeTemplates(items.Value)); items.Kind == yaml.ScalarNode && m != nil {
+				return []string{m[1]}, true
+			}
+			return nil, false
+		}
+	}
+	return nil, false
+}
+
+// listLoop is the items of a task's loop over a literal list under loop, with_items or
+// with_list, or over a list variable of the run's (scope) its template names; not read for any
+// other.
+func listLoop(t uxTask, scope runScope) taskLoop {
 	for _, key := range listLoopKeys {
 		items := mappingValue(t.node, key)
 		if items == nil {
@@ -844,18 +872,15 @@ func loopList(t uxTask, scope runScope, search fileSearch) (taskLoop, error) {
 		if items.Kind == yaml.ScalarNode {
 			s := squeezeTemplates(items.Value)
 			if m := plainVar.FindStringSubmatch(s); m != nil && m[0] == s {
-				return itemsOfList(scope.lists[m[1]]), nil
-			}
-			if m := fileglobLookup.FindStringSubmatch(s); m != nil {
-				return globItems(search, []string{m[1]}, scope.vars)
+				return itemsOfList(scope.lists[m[1]])
 			}
 		}
 		if items.Kind == yaml.SequenceNode {
-			return itemsOfList(items), nil
+			return itemsOfList(items)
 		}
-		return taskLoop{}, nil
+		return taskLoop{}
 	}
-	return taskLoop{}, nil
+	return taskLoop{}
 }
 
 // globItems is the repository's regular files each fileglob pattern finds: its directory looked
@@ -1042,40 +1067,47 @@ func sourceDir(fsys fs.FS, rel, src string, importers []string) (string, error) 
 }
 
 // taskCalls is every command a command, shell or raw task runs, with its first argument, read
-// through the variables of the run that reaches its file (scope, runVariables).
+// through the variables of the run that reaches its file (scope, runVariables), once per item
+// of its loop when an argument names the item (callItems).
 func taskCalls(t uxTask, scope runScope) []commandCall {
 	vars := scope.vars
 	if t.module != modCommand && t.module != modShell && t.module != modRaw {
 		return nil
 	}
+	items := callItems{t: t, loop: listLoop(t, scope)}
+	if _, glob := loopGlob(t); glob {
+		items.loop = taskLoop{}
+	}
 	v := t.moduleValue()
 	if v != nil && v.Kind == yaml.MappingNode {
 		if argv := mappingValue(v, "argv"); argv != nil {
-			return argvCalls(argv, scope)
+			return argvCalls(argv, scope, items)
 		}
 		v = mappingValue(v, "cmd")
 	}
+	items.split = true
 	var calls []commandCall
 	for _, line := range strings.Split(nodeText(v), "\n") {
 		if i := strings.Index(line, " #"); i >= 0 {
 			line = line[:i]
 		}
 		for _, command := range commandSeparators.Split(squeezeTemplates(line), -1) {
-			calls = append(calls, callOf(strings.Fields(strings.NewReplacer(`"`, "", "'", "").Replace(command)), vars)...)
+			calls = append(calls, callOf(strings.Fields(strings.NewReplacer(`"`, "", "'", "").Replace(command)), vars, items)...)
 		}
 	}
 	return calls
 }
 
 // argvCalls is the commands an argv runs: a YAML list's, or one per argv of a template
-// (jinjaArgvs, a list variable read through the run's variables, scope).
-func argvCalls(argv *yaml.Node, scope runScope) []commandCall {
+// (jinjaArgvs, a list variable read through the run's variables, scope), each argument naming
+// the loop item read once per item (callItems).
+func argvCalls(argv *yaml.Node, scope runScope, items callItems) []commandCall {
 	vars := scope.vars
 	switch argv.Kind {
 	case yaml.ScalarNode:
 		var calls []commandCall
 		for _, words := range jinjaArgvs(argv.Value, func(name string) [][]string { return listVariableWords(scope, name) }) {
-			calls = append(calls, callOf(words, vars)...)
+			calls = append(calls, callOf(words, vars, items)...)
 		}
 		return calls
 	case yaml.SequenceNode:
@@ -1083,14 +1115,69 @@ func argvCalls(argv *yaml.Node, scope runScope) []commandCall {
 		for _, item := range argv.Content {
 			words = append(words, squeezeTemplates(nodeText(item)))
 		}
-		return callOf(words, vars)
+		return callOf(words, vars, items)
 	case yaml.DocumentNode, yaml.MappingNode, yaml.AliasNode:
 	}
 	return nil
 }
 
-// callOf is the command one command's words run, with its first argument, or none.
-func callOf(words []string, vars map[string]string) []commandCall {
+// callItems is the loop of the task a call is in, by which the call's arguments that name the
+// item are read: its task (for its loop_var), its loop (listLoop; not read for a fileglob
+// loop), and whether an argument the item is put in is split into words, as a command line's
+// is, or stays one word, as an argv's does.
+type callItems struct {
+	t     uxTask
+	loop  taskLoop
+	split bool
+}
+
+// argumentWords is the arguments of a call once per item of its loop when one names the item
+// (asItem; the item put in as an install's is, itemSubstituted), each mention left unread
+// after that a value (jinjaValue); with the items not read, each argument naming the item is a
+// value. The arguments themselves, once, when none names the item.
+func (c callItems) argumentWords(args []string) [][]string {
+	named := slices.ContainsFunc(args, func(w string) bool { return strings.Contains(asItem(w, c.t), "{{item") })
+	if !named {
+		return [][]string{args}
+	}
+	if !c.loop.read {
+		return [][]string{c.substituted(args, nil)}
+	}
+	choices := make([][]string, 0, len(c.loop.items))
+	for _, item := range c.loop.items {
+		choices = append(choices, c.substituted(args, item))
+	}
+	return choices
+}
+
+// substituted is args with the item put in each that names it (none: nil), split into words
+// when c.split, and any argument still naming the item a value.
+func (c callItems) substituted(args []string, item *yaml.Node) []string {
+	out := make([]string, 0, len(args))
+	for _, w := range args {
+		s := asItem(w, c.t)
+		if !strings.Contains(s, "{{item") {
+			out = append(out, w)
+			continue
+		}
+		if item != nil {
+			s = itemSubstituted(s, item)
+		}
+		switch {
+		case strings.Contains(s, "{{item"):
+			out = append(out, jinjaValue)
+		case c.split:
+			out = append(out, strings.Fields(s)...)
+		default:
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// callOf is the command one command's words run, with its first argument, or none; one call
+// per item of its loop when an argument names the item (callItems.argumentWords).
+func callOf(words []string, vars map[string]string, items callItems) []commandCall {
 	for len(words) > 0 {
 		head := path.Base(words[0])
 		switch {
@@ -1102,19 +1189,29 @@ func callOf(words []string, vars map[string]string) []commandCall {
 			return nil
 		default:
 			keys := commandKeys(words[0], vars)
-			c := commandCall{name: path.Base(keys[0]), keys: keys}
-			for i, w := range words[1:] {
-				if w != jinjaValue && (i == 0 || isFlag(w)) {
-					c.verbs = append(c.verbs, strings.SplitN(w, "=", 2)[0])
-				}
+			var calls []commandCall
+			for _, args := range items.argumentWords(words[1:]) {
+				calls = append(calls, commandCallOf(keys, args))
 			}
-			if len(c.verbs) > 0 {
-				c.verb = c.verbs[0]
-			}
-			return []commandCall{c}
+			return calls
 		}
 	}
 	return nil
+}
+
+// commandCallOf is the call of the command installed under keys with the arguments args: its
+// first argument and every later flag are its verbs.
+func commandCallOf(keys, args []string) commandCall {
+	c := commandCall{name: path.Base(keys[0]), keys: keys}
+	for i, w := range args {
+		if w != jinjaValue && (i == 0 || isFlag(w)) {
+			c.verbs = append(c.verbs, strings.SplitN(w, "=", 2)[0])
+		}
+	}
+	if len(c.verbs) > 0 {
+		c.verb = c.verbs[0]
+	}
+	return c
 }
 
 // isFlag is whether a word after the first is a flag: a leading -, but not a bare - (stdin) or

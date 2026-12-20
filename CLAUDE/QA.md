@@ -3319,7 +3319,12 @@ concatenation with `~` by its last part, a quoted path:
 string is a word, and any other element is a value. A name that is a whole term of the sum
 is a list variable, read through the run's variables (a YAML list, or a template that opens
 with a list literal, `"{{ ['--yes'] if apply else [] }}"`): each list it can be is a call of
-its own, whose flags are judged and whose other items are values. Not reported when the call is checked:
+its own, whose flags are judged and whose other items are values. An argument that names the
+task's loop item (`{{ item }}`, `{{ item.<key> }}`, `{{ item | basename }}`, or the name its
+`loop_control.loop_var` gives it) is read once per item of a loop the gate reads (`loop`,
+`with_items` or `with_list` over a literal list or a list variable of the run's), the item put
+in as on the install side: `argv: [tool, "{{ item }}"]` over `[scan, reap]` is two calls,
+`tool scan` and `tool reap`, each judged and checked on its own. Not reported when the call is checked:
 the command's `--help` is read earlier into a register (naming the command as the call does or
 through one of the run's variables), and `assert` or `fail` tasks that test
 that register and name a `play-<name>.yml` cover the call's first argument and every later flag
@@ -3402,6 +3407,10 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
   literals (`"{{ cmd_line | split(' ') }}"`), an unbalanced or unterminated one, or one whose
   first element is no quoted path, name or `~` concatenation ending in a quoted path. Its
   argv is made only when the play runs.
+
+- An argument that names the loop item of a loop the gate does not read (a variable no run's
+  variables hold, a registered fact, a fileglob loop) is a value, not a verb, so it is not
+  judged: the items, and so the verbs, exist only when the play runs.
 
 - Four call forms are not read, left to the owner in issue #716 (the DBF report, referral 4): a command behind `sudo` or `env` with options (`sudo -u root tool verb`), behind
   a wrapper command (`timeout 30 tool verb`, `nice`, `setsid`, `flock`, `runuser`, `xargs`),
