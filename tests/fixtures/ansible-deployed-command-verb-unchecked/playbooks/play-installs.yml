@@ -392,6 +392,14 @@
       ansible.builtin.command: /usr/local/bin/whole-member --new-verb  # LEFT-OUT: unarchive with no include, members unknown
       changed_when: false
 
+    # A directory copy whose src is a template other than root_dir (a variable no scanned file
+    # sets): its value exists only when the play runs, so the commands it installs are not known.
+    - name: Deploy the command directory a host names
+      ansible.builtin.copy:  # LEFT-OUT: a directory copy whose src is a run-time template
+        src: "{{ fixture_host_bin_dir }}/"
+        dest: /usr/local/bin/
+        mode: "0755"
+
     - name: Install skip-tool
       ansible.builtin.copy:
         src: skip-tool

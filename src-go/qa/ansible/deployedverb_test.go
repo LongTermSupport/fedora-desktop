@@ -292,10 +292,24 @@ func TestDeployedCommandVerbUncheckedFindsARelativeDirectoryBesideItsImporter(t 
 	}
 }
 
+// A directory copied into a directory of commands whose src is a template other than root_dir
+// (a variable, an item) is not known until the play runs: no finding, a recorded miss.
+func TestDeployedCommandVerbUncheckedLeavesOutATemplatedCopiedDirectory(t *testing.T) {
+	for _, src := range []string{"\"{{ tools_dir }}/\"", "\"{{ item }}/\"", "\"{{ root_dir }}/{{ item }}/\""} {
+		sources := []yamlSource{{rel: "playbooks/play-a.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+			"    - name: Copy the commands\n      ansible.builtin.copy:\n" +
+			"        src: " + src + "\n        dest: /usr/local/bin/\n      loop: \"{{ dirs }}\"\n")}}
+		if got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources); len(got) != 0 {
+			t.Errorf("src %s: got %q", src, got)
+		}
+	}
+}
+
 // A directory copied into a directory of commands that the rule cannot place is a finding, as
-// one it cannot read is: the commands it installs are not known (review 3, N6).
+// one it cannot read is: the commands it installs are not known (review 3, N6). A literal
+// relative src, or one under root_dir, that names nowhere fails Ansible too.
 func TestDeployedCommandVerbUncheckedReportsAnUnplacedCopiedDirectory(t *testing.T) {
-	for _, src := range []string{"nowhere/", "\"{{ tools_dir }}/\"", "\"{{ root_dir }}/files/nowhere/\""} {
+	for _, src := range []string{"nowhere/", "\"{{ root_dir }}/files/nowhere/\""} {
 		sources := []yamlSource{{rel: "playbooks/play-a.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
 			"    - name: Copy the commands\n      ansible.builtin.copy:\n" +
 			"        src: " + src + "\n        dest: /usr/local/bin/\n")}}
