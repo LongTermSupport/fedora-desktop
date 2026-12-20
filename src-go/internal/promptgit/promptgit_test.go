@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
@@ -86,6 +87,17 @@ func TestRunFailsWhenGitCannotStart(t *testing.T) {
 	f := &execx.Fake{}
 	a, _, errOut := app(checkout(t), f)
 	if code := a.Run(context.Background(), []string{"remote"}); code != term.ExitFailure || errOut.Len() == 0 {
+		t.Fatalf("exit %d stderr %q", code, errOut.String())
+	}
+}
+
+// P5: git killed by a signal did not give a status of its own: it is ExitFailure with the kill
+// named, never a status passed through (issue #713's class).
+func TestRunFailsWhenGitIsKilled(t *testing.T) {
+	f := &execx.Fake{}
+	f.OnError([]string{"git", "remote"}, &execx.ExitError{Name: "git", Code: -1, Signal: syscall.SIGKILL})
+	a, _, errOut := app(checkout(t), f)
+	if code := a.Run(context.Background(), []string{"remote"}); code != term.ExitFailure || !strings.Contains(errOut.String(), "killed") {
 		t.Fatalf("exit %d stderr %q", code, errOut.String())
 	}
 }
