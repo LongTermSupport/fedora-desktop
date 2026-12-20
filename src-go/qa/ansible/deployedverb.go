@@ -3,6 +3,7 @@ package ansible
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -28,7 +29,9 @@ import (
 // get_url or file link whose dest is under a bin or libexec directory (one per item of its
 // loop, with_items or with_list, a literal list or a list variable, when the dest names
 // {{ item }} or {{ item.key }}), a file of a repository directory a copy or synchronize puts
-// into one (src {{ root_dir }}/<dir>/, or a relative src found as Ansible finds it), or a
+// into one (src {{ root_dir }}/<dir>/, or a relative src searched for beside the file, its
+// parent or a play that imports it, as Ansible searches; one it cannot place or read is a
+// finding of its own), or a
 // member an unarchive into one includes (by its base name). It is known by its file name, so a
 // call through a variable is resolved to it. A file's variables (readVerbFiles) are those it
 // sets (vars, set_fact), then those of the files its plays' vars_files load, then those of the
@@ -120,11 +123,12 @@ func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 	installed := map[string][]install{}
 	var findings []string
 	for _, f := range files {
+		importers := importerDirs(files, f.rel)
 		for i, t := range f.tasks {
-			names, err := installedNames(fsys, t, f)
+			names, err := installedNames(fsys, t, f, importers)
 			if err != nil {
 				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": the directory this task copies "+
-					"could not be read, so the commands it installs are not known: "+err.Error())
+					"could not be read or found, so the commands it installs are not known: "+err.Error())
 			}
 			for _, name := range names {
 				installed[name] = append(installed[name], install{rel: f.rel, index: i, tags: tagsOf(t)})
@@ -357,7 +361,7 @@ func installsOf(installed map[string][]install, c commandCall) []install {
 // of a loop its dest names the item in, every file of a repository directory it copies into a
 // directory of commands, or each member an unarchive into one includes. The error is a
 // directory that could not be read.
-func installedNames(fsys fs.FS, t uxTask, f verbFile) ([]string, error) {
+func installedNames(fsys fs.FS, t uxTask, f verbFile, importers []string) ([]string, error) {
 	vars := f.vars
 	switch t.module {
 	case modImportTasks, modIncludeTasks:
@@ -374,7 +378,7 @@ func installedNames(fsys fs.FS, t uxTask, f verbFile) ([]string, error) {
 				dest = argText(t, "path")
 			}
 		}
-		names, err := directoryCopyNames(fsys, t, resolve(squeezeTemplates(dest), vars), f)
+		names, err := directoryCopyNames(fsys, t, resolve(squeezeTemplates(dest), vars), f, importers)
 		if err != nil || names != nil {
 			return names, err
 		}
@@ -482,9 +486,10 @@ func loopDests(t uxTask, dest string, lists map[string]*yaml.Node) []string {
 
 // directoryCopyNames is the keys of the commands a copy or synchronize of a repository
 // directory (its contents: a src ending in /) into a directory of commands installs: each file
-// under it, at its place under dest. Nil for any other task, or a directory not in fsys; an
-// error for one that could not be read.
-func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile) ([]string, error) {
+// under it, at its place under dest. Nil for any other task; an error for a directory that
+// could not be read or placed in fsys (importers are the directories of the plays that import
+// f), since the commands it installs are then not known.
+func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile, importers []string) ([]string, error) {
 	if t.module != modCopy && t.module != modSynchronize {
 		return nil, nil
 	}
@@ -492,9 +497,13 @@ func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile) ([]string
 	if !strings.HasSuffix(src, "/") || !commandDir.MatchString(dest) {
 		return nil, nil
 	}
-	dir, err := sourceDir(fsys, f.rel, strings.TrimSuffix(src, "/"))
-	if err != nil || dir == "" {
+	dir, err := sourceDir(fsys, f.rel, strings.TrimSuffix(src, "/"), importers)
+	if err != nil {
 		return nil, err
+	}
+	if dir == "" {
+		return nil, fmt.Errorf("its src %q could not be found in the repository (under root_dir, or beside this "+
+			"file, its parent or a play that imports it, directly or under files/)", src)
 	}
 	dest = strings.TrimSuffix(dest, "/")
 	var names []string
@@ -508,16 +517,17 @@ func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile) ([]string
 }
 
 // sourceDir is the repository directory a copy's src names from the file rel: under
-// {{ root_dir }}, or a relative src found as Ansible finds one, beside the file or its parent,
-// directly or under files/ (a play's files/, or a role's for a role's tasks); "" when none is a
-// directory, and an error for a path that could not be looked at.
-func sourceDir(fsys fs.FS, rel, src string) (string, error) {
+// {{ root_dir }}, or a relative src found as Ansible finds one, beside the file, its parent or
+// a play that imports it (importers, their directories), directly or under files/ (a play's
+// files/, or a role's for a role's tasks); "" when none is a directory, and an error for a path
+// that could not be looked at.
+func sourceDir(fsys fs.FS, rel, src string, importers []string) (string, error) {
 	var candidates []string
 	if dir, ok := strings.CutPrefix(src, "{{root_dir}}/"); ok {
 		candidates = []string{dir}
 	} else if !strings.HasPrefix(src, "/") && !strings.Contains(src, "{{") {
 		base := path.Dir(rel)
-		for _, dir := range []string{base, path.Dir(base)} {
+		for _, dir := range append([]string{base, path.Dir(base)}, importers...) {
 			candidates = append(candidates, path.Join(dir, "files", src), path.Join(dir, src))
 		}
 	}
@@ -938,6 +948,18 @@ func union(a, b []string) []string {
 		}
 	}
 	return out
+}
+
+// importerDirs is the directory of each file that imports or includes the file rel, each once.
+func importerDirs(files []verbFile, rel string) []string {
+	var dirs []string
+	for _, f := range files {
+		if slices.ContainsFunc(f.tasks, func(t uxTask) bool { return importsFile(t, f.vars, rel) }) &&
+			!slices.Contains(dirs, path.Dir(f.rel)) {
+			dirs = append(dirs, path.Dir(f.rel))
+		}
+	}
+	return dirs
 }
 
 // importsFile is whether a task imports or includes the file rel.

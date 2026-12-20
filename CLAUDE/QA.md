@@ -3270,8 +3270,10 @@ scanned files installs (a `build-go-command.yml` or `ccy-release-command.yml` im
 `libexec` directory, one per item of its `loop`, `with_items` or `with_list` (a literal list
 or a list variable) when the dest names `{{ item }}` or
 `{{ item.<key> }}`, each file of a repository directory that a `copy` or `synchronize` puts
-into one (src `{{ root_dir }}/<dir>/`, or a relative src found as Ansible finds it: beside the
-file or its parent, directly or under `files/`), or each member an `unarchive` into one
+into one (src `{{ root_dir }}/<dir>/`, or a relative src searched for as Ansible searches:
+beside the file, its parent or each play that imports or includes it, directly or under
+`files/`; a directory it cannot place or read is itself a finding, since the commands it
+installs are then not known), or each member an `unarchive` into one
 includes, by its base name), with an argument other than `--help`, `-h` or `--version`, where the copy
 it meets may come from another run: no install of that command earlier in the same file or in
 a task file it imports or includes before the call, and, for a task file, not every file that

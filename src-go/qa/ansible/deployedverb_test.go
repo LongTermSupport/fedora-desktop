@@ -223,7 +223,7 @@ func TestDeployedCommandVerbUncheckedFindsARelativeDirectoryBesideItsImporter(t 
 			"    - name: Scan\n      ansible.builtin.command: /usr/local/bin/relplay-tool scan\n      changed_when: false\n")},
 	}
 	got := deployedCommandVerbUnchecked(fsys, sources)
-	if len(got) != 1 || !strings.HasPrefix(got[0], "playbooks/play-caller.yml:3: "+ruleDeployedVerb+": this task runs relplay-tool scan") {
+	if len(got) != 1 || !strings.HasPrefix(got[0], "playbooks/play-caller.yml:4: "+ruleDeployedVerb+": this task runs relplay-tool scan") {
 		t.Fatalf("got %q", got)
 	}
 }
