@@ -209,3 +209,36 @@ func TestDeployedCommandVerbUncheckedCatchesTheIssue709Shape(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// A relative directory src of a task file is found beside the play that imports it, as Ansible
+// searches the importing play's directory and its files/ (review 3, N6).
+func TestDeployedCommandVerbUncheckedFindsARelativeDirectoryBesideItsImporter(t *testing.T) {
+	fsys := fstest.MapFS{"playbooks/imports/files/relbin/relplay-tool": {Data: []byte("#!/bin/sh\n")}}
+	sources := []yamlSource{
+		{rel: "tasks/inst.yml", data: []byte("- name: Copy the commands\n  ansible.builtin.copy:\n" +
+			"    src: relbin/\n    dest: /usr/local/bin/\n    mode: \"0755\"\n")},
+		{rel: "playbooks/imports/play-installer.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+			"    - name: Install\n      ansible.builtin.import_tasks: \"{{ root_dir }}/tasks/inst.yml\"\n")},
+		{rel: "playbooks/play-caller.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+			"    - name: Scan\n      ansible.builtin.command: /usr/local/bin/relplay-tool scan\n      changed_when: false\n")},
+	}
+	got := deployedCommandVerbUnchecked(fsys, sources)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "playbooks/play-caller.yml:3: "+ruleDeployedVerb+": this task runs relplay-tool scan") {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// A directory copied into a directory of commands that the rule cannot place is a finding, as
+// one it cannot read is: the commands it installs are not known (review 3, N6).
+func TestDeployedCommandVerbUncheckedReportsAnUnplacedCopiedDirectory(t *testing.T) {
+	for _, src := range []string{"nowhere/", "\"{{ tools_dir }}/\"", "\"{{ root_dir }}/files/nowhere/\""} {
+		sources := []yamlSource{{rel: "playbooks/play-a.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+			"    - name: Copy the commands\n      ansible.builtin.copy:\n" +
+			"        src: " + src + "\n        dest: /usr/local/bin/\n")}}
+		got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources)
+		if len(got) != 1 || !strings.HasPrefix(got[0], "playbooks/play-a.yml:4: "+ruleDeployedVerb+": the directory") ||
+			!strings.Contains(got[0], "could not be found") {
+			t.Errorf("src %s: got %q", src, got)
+		}
+	}
+}
