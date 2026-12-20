@@ -288,6 +288,37 @@
   loop: [tidy-c, tidy-d]
   changed_when: false
 
+# A verb given through a scalar variable (review 9, N31): the task's own vars name it, or the
+# loop item through it, and the assert checks the verb it resolves to.
+- name: Assert the installed tool has the verbs its vars give
+  ansible.builtin.assert:
+    that:
+      - "'trim-a' in fixture_tool_help_each.stdout"
+      - "'trim-b' in fixture_tool_help_each.stdout"
+    fail_msg: >-
+      The installed tool predates trim-a or trim-b: run playbooks/play-installs.yml first.
+
+- name: Trim with the verb the task's vars give
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, "{{ fixture_trim_verb }}"]
+  vars:
+    fixture_trim_verb: trim-a
+  changed_when: false
+
+- name: Trim with the verb the task's vars take from the loop item
+  ansible.builtin.command: /usr/local/bin/tool {{ fixture_trim_item }}
+  vars:
+    fixture_trim_item: "{{ item }}"
+  loop: [trim-b]
+  changed_when: false
+
+# What the rule leaves out (review 9, N31): a verb given through a variable no scanned file
+# sets is a value once the run's variables are read, its value known only when the play runs.
+- name: Trim with a verb no scanned file sets
+  ansible.builtin.command:  # LEFT-OUT: a verb through a variable no scanned file sets
+    argv: [/usr/local/bin/tool, "{{ fixture_unset_verb }}"]
+  changed_when: false
+
 # What the rule leaves out, kept as a record (review 8, N28): a verb from a loop whose items
 # the gate cannot read (a variable no scanned file sets) is a value, so it is not judged.
 - name: Sweep with each verb of a list no scanned file sets
