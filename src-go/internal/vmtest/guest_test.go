@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -177,4 +178,38 @@ func TestE26FollowerStop(t *testing.T) {
 	k.fake.OnFunc(helperArgv("serial_console"), func(execx.Cmd) (execx.Result, error) { return execx.Result{}, errors.New("boom") })
 	newCLI(k.environment()).follow(context.Background(), t.TempDir()).stop()
 	k.wantErr("console follower")
+}
+
+// A bounded command's end keeps the harness's verdict out of the status (issue #713's class):
+// the bound passing is a verdict of its own, a kill is 128 plus the signal as a shell reports
+// it, and only the edges that must report a shell status translate the verdict (124, 1).
+func TestStatusOfKeepsTheVerdictOutOfTheStatus(t *testing.T) {
+	parent := context.Background()
+	expired, cancel := context.WithTimeout(parent, 0)
+	defer cancel()
+	<-expired.Done()
+	cases := []struct {
+		name    string
+		bounded context.Context
+		err     error
+		want    runEnd
+		shell   int
+	}{
+		{"exit 0", parent, nil, runEnd{}, 0},
+		{"own status", parent, &execx.ExitError{Name: "ssh", Code: 124}, runEnd{status: 124}, 124},
+		{"killed", parent, &execx.ExitError{Name: "ssh", Code: -1, Signal: syscall.SIGKILL}, runEnd{status: 137}, 137},
+		{"bound", expired, &execx.ExitError{Name: "ssh", Code: -1, Signal: syscall.SIGKILL}, runEnd{verdict: runTimedOut}, 124},
+	}
+	for _, c := range cases {
+		got, err := statusOf(parent, c.bounded, c.err)
+		if err != nil || got != c.want || shellStatus(got) != c.shell {
+			t.Errorf("%s: %+v (shell %d), %v; want %+v (shell %d)", c.name, got, shellStatus(got), err, c.want, c.shell)
+		}
+	}
+	if got := (runEnd{status: 124}); got.verdict == runTimedOut || got.String() != "exited 124" {
+		t.Errorf("a command's own 124 read as the bound: %v", got)
+	}
+	if shellStatus(runEnd{verdict: runEndedByHarness}) != 1 {
+		t.Error("a run the harness ended is not run.bash failing at the transcript edge")
+	}
 }

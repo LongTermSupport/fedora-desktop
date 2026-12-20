@@ -298,7 +298,7 @@ func (r *running) provisionAndCheck(ctx context.Context, check string) error {
 	if err != nil {
 		return err
 	}
-	r.note("RUN-BASH-EXIT " + strconv.Itoa(rc) + "\n")
+	r.note("RUN-BASH-EXIT " + strconv.Itoa(shellStatus(rc)) + "\n")
 	// The fixture and the reboot are the scenario's to ask for, together: what the fixture
 	// sets up is what the boot has to pick up (E39).
 	if r.s.Reboot {
@@ -374,12 +374,12 @@ func (r *running) accept(ctx context.Context, check string) error {
 	w := r.tee()
 	cmd.Stdout, cmd.Stderr = w, w
 	_, runErr := r.c.env.Runner.Run(ctx, cmd)
-	code, err := statusOf(ctx, ctx, runErr)
+	end, err := statusOf(ctx, ctx, runErr)
 	if err != nil {
 		return err
 	}
-	if code != 0 {
-		r.c.logf("guest acceptance script exited %d (recorded; the transcript decides)", code)
+	if !end.ok() {
+		r.c.logf("guest acceptance script %s (recorded; the transcript decides)", end)
 	}
 	return nil
 }
@@ -444,12 +444,12 @@ func (r *running) runJudge(ctx context.Context, v verdict, probeRev, response, b
 	if ctx.Err() != nil {
 		return "", ctxErr(ctx, runErr)
 	}
-	code := helperExitCode(runErr)
+	code, exited := helperExited(runErr)
 	body, rerr := os.ReadFile(response)
 	var doc struct {
 		Verdict *string `json:"verdict"`
 	}
-	if code < 0 || code == 2 || cerr != nil || rerr != nil || json.Unmarshal(body, &doc) != nil || doc.Verdict == nil || *doc.Verdict == "" {
+	if !exited || code == 2 || cerr != nil || rerr != nil || json.Unmarshal(body, &doc) != nil || doc.Verdict == nil || *doc.Verdict == "" {
 		return "", failf("could not judge the run; see %s", r.dir)
 	}
 	return *doc.Verdict, nil
