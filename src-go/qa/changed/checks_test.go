@@ -754,6 +754,48 @@ func TestSemgrepKilledByASignalFailsOverACleanReport(t *testing.T) {
 	}
 }
 
+// Issue #713: semgrep exited 0 but left a process holding its output, which the runner killed.
+// runCmd used to turn that into Code 1, semgrep's "findings", so the check read the clean report
+// and passed. The runner's verdict is the check's failure, judged before semgrep's status.
+func TestSemgrepThatLeftAProcessBehindFailsOverACleanReport(t *testing.T) {
+	runner := &scriptedRunner{replies: map[string]proc.Result{"semgrep": {Code: 0, Leftover: true}}}
+	s := newTestSession(t, runner)
+	defer s.cleanup()
+	writeFile(t, s.root, "a.bash", ":\n")
+	runner.onRun = func(_ context.Context, cmd proc.Cmd) {
+		if err := os.WriteFile(cmd.Argv[slices.Index(cmd.Argv, "--json-output")+1], []byte(mirrorReport(cmd.Dir, "", "")), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	res, err := lookupCheck("semgrep").run(context.Background(), s, &checkPlan{items: []string{"a.bash"}})
+	if err != nil || res.code == 0 || !strings.Contains(res.output, "left a process running") {
+		t.Fatalf("a semgrep that left a process behind must fail: %+v %v", res, err)
+	}
+}
+
+// The same verdict reaches ESLint's check, whose status is read by js.Findings.
+func TestESLintThatLeftAProcessBehindFails(t *testing.T) {
+	runner := &scriptedRunner{replies: map[string]proc.Result{}}
+	s := newTestSession(t, runner)
+	defer s.cleanup()
+	runner.onRun = func(_ context.Context, cmd proc.Cmd) {
+		runner.replies[cmd.Argv[0]] = proc.Result{Code: 0, Leftover: true}
+	}
+	res, err := lookupCheck("eslint").run(context.Background(), s, &checkPlan{items: []string{"a.js"}})
+	if err != nil || res.code == 0 || !strings.Contains(res.output, "left a process running") {
+		t.Fatalf("an eslint that left a process behind must fail: %+v %v", res, err)
+	}
+}
+
+// A git question whose answer the runner cut short is no answer: the run stops with the cause.
+func TestGitThatLeftAProcessBehindIsAnError(t *testing.T) {
+	s := newTestSession(t, &scriptedRunner{replies: map[string]proc.Result{"git": {Code: 0, Leftover: true}}})
+	defer s.cleanup()
+	if _, err := s.git(context.Background(), "status"); err == nil || !strings.Contains(err.Error(), "left a process running") {
+		t.Fatalf("git leftover read as an answer: %v", err)
+	}
+}
+
 func TestRunnerStartFailuresSurface(t *testing.T) {
 	s := newTestSession(t, failingRunner{})
 	for _, id := range []string{"toolchain", "bash-syntax", "shellcheck", "ansible-syntax", "eslint", "ruff", "unit-tests"} {
