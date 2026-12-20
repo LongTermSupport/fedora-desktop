@@ -164,7 +164,7 @@ only the sentence above is recorded." The sentence is under Rule, and in the lis
 | 10                   | play-nvidia "Built on disk: NONE" (display)   | class A | fixed `be14beb0e`                                      |
 | 21                   | bridge "LXC not installed"                    | class A | fixed `195083393`                                      |
 | 23                   | vmtest malformed heartbeat "not installed"    | class A | fixed `195083393`                                      |
-| 24                   | docker-health zombie from a pgrep of one argv | class A | referred upstream (ccy repository)                     |
+| 24                   | docker-health zombie from a pgrep of one argv | class A | referred upstream: lts-agentic-ccy#233                 |
 | 28                   | qa_environment "(did not run)"                | class A | fixed `195083393`                                      |
 | 29                   | check-pinned-versions "up-to-date" by tags[0] | class A | fixed `440d94f15`                                      |
 | 30                   | fetch_clock unreadable stamp "never reached"  | class A | fixed `195083393`                                      |
@@ -281,16 +281,17 @@ reason."**
   pgrep that sees one argv spelling). Not fixed here: this tree is no longer deployed (hosts
   install ccy from the pinned lts-agentic-ccy release, `files/usr/local/share/ccy/ccy-release.pin`;
   `.claude/rules/ccy-version-bump.md`), so an edit here reaches no host, and ccy's code is
-  changed in its own repository. **To be filed in the ccy repository** (the coordinator files
-  it): the zombie scan should ask the engine which containers have a client attached, or call
+  changed in its own repository. **Referred to the ccy repository as
+  [lts-agentic-ccy#233](https://github.com/LongTermSupport/lts-agentic-ccy/issues/233)**: the zombie scan should ask the engine which containers have a client attached, or call
   a container whose attachment it cannot see "no attached `run` process found", not a zombie;
   the pgrep-error case (class B) goes with it. The copy here is due for deletion under
   "Moved code is deleted" (src-go/CLAUDE.md).
 
 **Class B, under the section 4 bullet "Accepting a known [Instance] as unfixed for any
 reason."** 13 instances: findings 13-20, 22, 25, 26, 27 and finding 10's probe (11 and 12
-are being fixed on another branch; 24's pgrep error goes upstream with 24). They are deferred
-to issue #719, and #719 asks the owner only about widening `probe-failure-permits`; whether
+are fixed on F44 by merge d88b16523, branch fix-unifi-probe-live; 24's pgrep error goes
+upstream with 24, in lts-agentic-ccy#233). They are deferred to issue #719 (its comment of
+2026-12-20 records 22 and 10's probe and the revised class sentence), and #719 asks the owner only about widening `probe-failure-permits`; whether
 these 13 stay unfixed meanwhile is the owner's decision. What it would cost: each is a probe
 whose non-zero exit must be split into the "not there" answer and a failure that stops, as
 issue #640 did for play-unifi-controller.yml.
