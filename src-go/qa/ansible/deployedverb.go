@@ -28,12 +28,11 @@ import (
 // ccy-release-command.yml import (a vars key ending in command_dest), a copy, template,
 // get_url or file link whose dest is under a bin or libexec directory (one per item of its
 // loop, with_items or with_list, a literal list or a list variable, when the dest names
-// {{ item }} or {{ item.key }}), a file of a repository directory a copy or synchronize puts
-// into one (src {{ root_dir }}/<dir>/, or a relative src searched for beside the file, its
-// parent or a play that imports it, as Ansible searches; one it cannot place or read is a
-// finding of its own), or a
-// member an unarchive into one includes (by its base name). It is known by its file name, so a
-// call through a variable is resolved to it. A file's variables (readVerbFiles) are those it
+// {{ item }} or {{ item.key }}), a file or symlink of a repository directory a copy or
+// synchronize puts into one (src {{ root_dir }}/<dir>/, or a relative src searched for beside
+// the file, its parent or a play that imports it, as Ansible searches; one it cannot place or
+// read is a finding of its own), or a member an unarchive into one includes (by its base
+// name). It is known by its file name, so a call through a variable is resolved to it. A file's variables (readVerbFiles) are those it
 // sets (vars, set_fact), then those of the files its plays' vars_files load, then those of the
 // repository's files of variables (vars/, group_vars).
 //
@@ -123,22 +122,32 @@ type commandCall struct {
 func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 	files := readVerbFiles(sources)
 	installed := map[string][]install{}
-	var findings []string
+	// unknown is each install task whose copied directory could not be read or placed, by file
+	// and task, reported in the second pass so the findings stay in file then task order.
+	type taskKey struct {
+		rel   string
+		index int
+	}
+	unknown := map[taskKey]error{}
 	for _, f := range files {
 		importers := importerDirs(files, f.rel)
 		for i, t := range f.tasks {
 			names, err := installedNames(fsys, t, f, importers)
 			if err != nil {
-				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": the directory this task copies "+
-					"could not be read or found, so the commands it installs are not known: "+err.Error())
+				unknown[taskKey{f.rel, i}] = err
 			}
 			for _, name := range names {
 				installed[name] = append(installed[name], install{rel: f.rel, index: i, tags: tagsOf(t)})
 			}
 		}
 	}
+	var findings []string
 	for _, f := range files {
 		for i, t := range f.tasks {
+			if err, ok := unknown[taskKey{f.rel, i}]; ok {
+				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": the directory this task copies "+
+					"could not be read or found, so the commands it installs are not known: "+err.Error())
+			}
 			if c, ok := uncheckedCall(files, installed, f, i); ok {
 				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": this task runs "+c.name+" "+c.verb+
 					", and "+c.name+" is installed by "+installers(installsOf(installed, c))+", not earlier in this run, with nothing "+
@@ -488,7 +497,7 @@ func loopDests(t uxTask, dest string, lists map[string]*yaml.Node) []string {
 
 // directoryCopyNames is the keys of the commands a copy or synchronize of a repository
 // directory (its contents: a src ending in /) into a directory of commands installs: each file
-// under it, at its place under dest. Nil for any other task; an error for a directory that
+// or symlink under it (copy installs a symlink as a command too), at its place under dest. Nil for any other task; an error for a directory that
 // could not be read or placed in fsys (importers are the directories of the plays that import
 // f), since the commands it installs are then not known.
 func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile, importers []string) ([]string, error) {
@@ -510,7 +519,7 @@ func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile, importers
 	dest = strings.TrimSuffix(dest, "/")
 	var names []string
 	err = fs.WalkDir(fsys, dir, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && d.Type().IsRegular() {
+		if err == nil && (d.Type().IsRegular() || d.Type()&fs.ModeSymlink != 0) {
 			names = append(names, installKey(dest+strings.TrimPrefix(p, dir)))
 		}
 		return err

@@ -3269,7 +3269,7 @@ scanned files installs (a `build-go-command.yml` or `ccy-release-command.yml` im
 `*command_dest` variable, a `copy`, `template`, `get_url` or `file` link into a `bin` or
 `libexec` directory, one per item of its `loop`, `with_items` or `with_list` (a literal list
 or a list variable) when the dest names `{{ item }}` or
-`{{ item.<key> }}`, each file of a repository directory that a `copy` or `synchronize` puts
+`{{ item.<key> }}`, each file or symlink of a repository directory that a `copy` or `synchronize` puts
 into one (src `{{ root_dir }}/<dir>/`, or a relative src searched for as Ansible searches:
 beside the file, its parent or each play that imports or includes it, directly or under
 `files/`; a directory it cannot place or read is itself a finding, since the commands it
