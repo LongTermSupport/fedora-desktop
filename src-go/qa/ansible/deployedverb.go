@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"io/fs"
 	"path"
 	"regexp"
 	"slices"
@@ -19,9 +20,12 @@ import (
 // arguments but ..."), which does not say which play to run first.
 //
 // A command is one some task of the scanned files installs: a build-go-command.yml or
-// ccy-release-command.yml import (a vars key ending in command_dest), or a copy, template,
-// get_url or file link whose dest is under a bin or libexec directory. It is known by its file
-// name, so a call through a variable the same file sets (vars, set_fact) is resolved to it.
+// ccy-release-command.yml import (a vars key ending in command_dest), a copy, template,
+// get_url or file link whose dest is under a bin or libexec directory (one per literal item of
+// its loop or with_items when the dest names {{ item }} or {{ item.key }}), or a file of a
+// repository directory ({{ root_dir }}/<dir>/) a copy or synchronize puts into one. It is known
+// by its file name, so a call through a variable the same file sets (vars, set_fact) is
+// resolved to it.
 //
 // The rule reports a command, shell or raw task that runs such a command (the first word,
 // after sudo, exec, env, VAR=value or an interpreter) with an argument other than --help, -h
@@ -38,8 +42,8 @@ import (
 // every later flag (a word after them that is no flag is a value, and is not judged); or the
 // call's own failure tolerated (failed_when) and a later assert or fail that tests its register
 // and names the play, as play-nvidia's --boot-floor call does.
-// A task file imported through a variable name, or a dest built in a loop, names no file the
-// rule can know: a lower bound. It is one in two more ways. A sub-verb (seats list) is a value
+// A task file imported through a variable name, or a dest built from a loop over a variable,
+// names no file the rule can know: a lower bound. It is one in two more ways. A sub-verb (seats list) is a value
 // to the rule, so only seats is judged. An install in another
 // task file that the same play imports earlier is not seen (a false report, cleared by a --help
 // check), while an install behind a when: counts as done, and so does one --skip-tags skips
@@ -90,8 +94,9 @@ type commandCall struct {
 
 // deployedCommandVerbUnchecked returns the rule's findings over a set of files, "<rel>:<line>:
 // <rule>: <why>", in file then task order, one per task. A file the YAML library cannot parse
-// is left out: the per-file rules report it.
-func deployedCommandVerbUnchecked(sources []yamlSource) []string {
+// is left out: the per-file rules report it. fsys is the repository, whose directories a
+// directory copy installs.
+func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 	files := make([]verbFile, 0, len(sources))
 	for _, src := range sources {
 		if f, ok := readVerbFile(src); ok {
@@ -101,7 +106,7 @@ func deployedCommandVerbUnchecked(sources []yamlSource) []string {
 	installed := map[string][]install{}
 	for _, f := range files {
 		for i, t := range f.tasks {
-			if name := installedName(t, f.vars); name != "" {
+			for _, name := range installedNames(fsys, t, f.vars) {
 				installed[name] = append(installed[name], install{rel: f.rel, index: i, tags: tagsOf(t)})
 			}
 		}
@@ -227,35 +232,115 @@ func installsOf(installed map[string][]install, c commandCall) []install {
 	return ins
 }
 
-// installedName is the file name of the command a task installs, or "".
-func installedName(t uxTask, vars map[string]string) string {
+// installedNames is the keys of the commands a task installs: one command, one per literal
+// item of a loop its dest names the item in, or every file of a repository directory it copies
+// into a directory of commands.
+func installedNames(fsys fs.FS, t uxTask, vars map[string]string) []string {
 	switch t.module {
 	case modImportTasks, modIncludeTasks:
-		v := mappingValue(t.node, keyVars)
-		if v == nil || v.Kind != yaml.MappingNode {
-			return ""
-		}
-		for i := 0; i+1 < len(v.Content); i += 2 {
-			if strings.HasSuffix(v.Content[i].Value, "command_dest") && v.Content[i+1].Kind == yaml.ScalarNode {
-				return installKey(strings.Trim(resolve(squeezeTemplates(v.Content[i+1].Value), vars), `"'`))
-			}
-		}
-	case modCopy, modTemplate, "get_url", modFile:
+		return commandDestKeys(t, vars)
+	case modCopy, modTemplate, "get_url", modFile, modSynchronize:
 		dest := argText(t, "dest")
 		if t.module == modFile {
 			if argText(t, "state") != "link" {
-				return ""
+				return nil
 			}
 			if dest == "" {
 				dest = argText(t, "path")
 			}
 		}
-		dest = resolve(squeezeTemplates(dest), vars)
-		if binDir.MatchString(dest) {
-			return installKey(dest)
+		if names := directoryCopyNames(fsys, t, resolve(squeezeTemplates(dest), vars), vars); names != nil {
+			return names
+		}
+		var names []string
+		for _, d := range loopDests(t, squeezeTemplates(dest)) {
+			if d = resolve(d, vars); binDir.MatchString(d) {
+				names = append(names, installKey(d))
+			}
+		}
+		return names
+	}
+	return nil
+}
+
+// commandDestKeys is the key of the command a build-go-command.yml or ccy-release-command.yml
+// import installs, by its vars key ending in command_dest, or nothing.
+func commandDestKeys(t uxTask, vars map[string]string) []string {
+	v := mappingValue(t.node, keyVars)
+	if v == nil || v.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(v.Content); i += 2 {
+		if strings.HasSuffix(v.Content[i].Value, "command_dest") && v.Content[i+1].Kind == yaml.ScalarNode {
+			return []string{installKey(strings.Trim(resolve(squeezeTemplates(v.Content[i+1].Value), vars), `"'`))}
 		}
 	}
-	return ""
+	return nil
+}
+
+// modSynchronize is ansible.posix.synchronize, which copies a directory as copy does.
+const modSynchronize = "synchronize"
+
+// commandDir is a directory of commands, or a path inside one.
+var commandDir = regexp.MustCompile(`/(?:s?bin|libexec)(?:/|$)`)
+
+// loopDests is a dest for each literal item of a task's loop or with_items, when the dest
+// names the item ({{item}}, or {{item.key}} of a mapping item); an item that leaves the dest
+// naming it is no dest. Any other dest is itself.
+func loopDests(t uxTask, dest string) []string {
+	items := mappingValue(t.node, "loop")
+	if items == nil {
+		items = mappingValue(t.node, "with_items")
+	}
+	if items == nil || items.Kind != yaml.SequenceNode || !strings.Contains(dest, "{{item") {
+		return []string{dest}
+	}
+	var dests []string
+	for _, item := range items.Content {
+		d := dest
+		switch item.Kind {
+		case yaml.ScalarNode:
+			d = strings.ReplaceAll(d, "{{item}}", item.Value)
+		case yaml.MappingNode:
+			for i := 0; i+1 < len(item.Content); i += 2 {
+				if item.Content[i+1].Kind == yaml.ScalarNode {
+					d = strings.ReplaceAll(d, "{{item."+item.Content[i].Value+"}}", item.Content[i+1].Value)
+				}
+			}
+		case yaml.DocumentNode, yaml.SequenceNode, yaml.AliasNode:
+		}
+		if !strings.Contains(d, "{{item") {
+			dests = append(dests, d)
+		}
+	}
+	return dests
+}
+
+// directoryCopyNames is the keys of the commands a copy or synchronize of a repository
+// directory ({{ root_dir }}/<dir>/, its contents) into a directory of commands installs: each
+// file under it, at its place under dest. Nil for any other task, or a directory not in fsys.
+func directoryCopyNames(fsys fs.FS, t uxTask, dest string, vars map[string]string) []string {
+	if t.module != modCopy && t.module != modSynchronize {
+		return nil
+	}
+	src := resolve(squeezeTemplates(argText(t, "src")), vars)
+	dir, ok := strings.CutPrefix(src, "{{root_dir}}/")
+	if !ok || !strings.HasSuffix(dir, "/") || !commandDir.MatchString(dest) {
+		return nil
+	}
+	dir = strings.TrimSuffix(dir, "/")
+	dest = strings.TrimSuffix(dest, "/")
+	var names []string
+	err := fs.WalkDir(fsys, dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			names = append(names, installKey(dest+strings.TrimPrefix(p, dir)))
+		}
+		return err
+	})
+	if err != nil {
+		return nil
+	}
+	return names
 }
 
 // taskCalls is every command a command, shell or raw task runs, with its first argument.

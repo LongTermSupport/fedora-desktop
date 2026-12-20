@@ -3265,8 +3265,10 @@ includes it.
 
 **What it is.** A `command`, `shell` or `raw` task that runs a command some task of the scanned
 files installs (a `build-go-command.yml` or `ccy-release-command.yml` import, by its
-`*command_dest` variable, or a `copy`, `template`, `get_url` or `file` link into a `bin` or
-`libexec` directory), with an argument other than `--help`, `-h` or `--version`, where the copy
+`*command_dest` variable, a `copy`, `template`, `get_url` or `file` link into a `bin` or
+`libexec` directory, one per literal item of its `loop` or `with_items` when the dest names
+`{{ item }}` or `{{ item.<key> }}`, or each file of a repository directory
+`{{ root_dir }}/<dir>/` that a `copy` or `synchronize` puts into one), with an argument other than `--help`, `-h` or `--version`, where the copy
 it meets may come from another run: no install of that command earlier in the same file, and,
 for a task file, not every file that imports or includes it installs the command before the
 import. An earlier install counts only when it runs under every `--tags` selection that runs

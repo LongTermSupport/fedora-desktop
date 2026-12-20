@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 // deployedVerbFixtureDir is the repository's fixture tree for deployed-command-verb-unchecked:
@@ -39,7 +40,7 @@ func deployedVerbSources(t *testing.T) []yamlSource {
 
 func TestDeployedCommandVerbUncheckedProvesItselfAgainstTheFixtureTree(t *testing.T) {
 	sources := deployedVerbSources(t)
-	findings := deployedCommandVerbUnchecked(sources)
+	findings := deployedCommandVerbUnchecked(os.DirFS(deployedVerbFixtureDir), sources)
 	for _, src := range sources {
 		var want []int
 		for i, line := range strings.Split(string(src.data), "\n") {
@@ -63,7 +64,7 @@ func TestDeployedCommandVerbUncheckedProvesItselfAgainstTheFixtureTree(t *testin
 }
 
 func TestDeployedCommandVerbUncheckedNamesTheInstallingPlay(t *testing.T) {
-	findings := deployedCommandVerbUnchecked(deployedVerbSources(t))
+	findings := deployedCommandVerbUnchecked(os.DirFS(deployedVerbFixtureDir), deployedVerbSources(t))
 	for _, f := range findings {
 		if !strings.Contains(f, ": "+ruleDeployedVerb+": ") || !strings.Contains(f, "playbooks/play-installs.yml") {
 			t.Errorf("finding does not carry its rule and the installing play: %q", f)
@@ -88,10 +89,10 @@ func TestDeployedCommandVerbUncheckedReadsAnIncludesAppliedTags(t *testing.T) {
 				"  changed_when: false\n")},
 		}
 	}
-	if got := deployedCommandVerbUnchecked(play("")); len(got) != 0 {
+	if got := deployedCommandVerbUnchecked(fstest.MapFS{}, play("")); len(got) != 0 {
 		t.Fatalf("without apply: got %q", got)
 	}
-	got := deployedCommandVerbUnchecked(play("        apply:\n          tags: [beta]\n"))
+	got := deployedCommandVerbUnchecked(fstest.MapFS{}, play("        apply:\n          tags: [beta]\n"))
 	if len(got) != 1 || !strings.HasPrefix(got[0], "tasks/inc.yml:2: ") {
 		t.Fatalf("with apply: got %q", got)
 	}
@@ -152,7 +153,7 @@ func TestDeployedCommandVerbUncheckedCatchesTheIssue709Shape(t *testing.T) {
 		{rel: "tasks/nvidia-boot-image.yml", data: []byte("- name: Read the newest installed kernel\n" +
 			"  ansible.builtin.command:\n    argv: [/usr/local/bin/update-only, --newest-kernel]\n  changed_when: false\n")},
 	}
-	got := deployedCommandVerbUnchecked(sources)
+	got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources)
 	if len(got) != 1 || !strings.HasPrefix(got[0], "tasks/nvidia-boot-image.yml:2: "+ruleDeployedVerb+": ") ||
 		!strings.Contains(got[0], "--newest-kernel") || !strings.Contains(got[0], "playbooks/imports/play-basic-configs.yml") {
 		t.Fatalf("got %q", got)
