@@ -329,6 +329,42 @@ func TestDeployedCommandVerbUncheckedNamesALoopItemsVerb(t *testing.T) {
 	}
 }
 
+// A fileglob part matches as Python's glob matches it: a dotfile only for a part starting with a
+// dot, [!...] as negation, a ] first in a class as a member, a lone [ and a \ as themselves
+// (review 9, N32).
+func TestGlobDirMatchesAsPythonsGlob(t *testing.T) {
+	fsys := fstest.MapFS{}
+	for _, name := range []string{".dot", "bang", "a-tool", "]x", "[x", `\x`, "^x", "q"} {
+		fsys["d/"+name] = &fstest.MapFile{Data: []byte("x")}
+	}
+	for _, c := range []struct {
+		pattern string
+		want    []string
+	}{
+		{"*", []string{"[x", `\x`, "]x", "^x", "a-tool", "bang", "q"}},
+		{".*", []string{".dot"}},
+		{"[!b]*", []string{"[x", `\x`, "]x", "^x", "a-tool", "q"}},
+		{"[]]*", []string{"]x"}},
+		{"[^b]*", []string{"^x", "bang"}},
+		{"[x", []string{"[x"}},
+		{"[[]x", []string{"[x"}},
+		{`\x`, []string{`\x`}},
+		{"?", []string{"q"}},
+	} {
+		nodes, err := globDir(fsys, "d", c.pattern)
+		if err != nil {
+			t.Fatalf("%q: %v", c.pattern, err)
+		}
+		var got []string
+		for _, n := range nodes {
+			got = append(got, strings.TrimPrefix(n.Value, "d/"))
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%q: got %q, want %q", c.pattern, got, c.want)
+		}
+	}
+}
+
 func TestTagsCover(t *testing.T) {
 	for _, c := range []struct {
 		install, call []string

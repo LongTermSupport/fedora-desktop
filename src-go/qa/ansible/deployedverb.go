@@ -33,8 +33,9 @@ import (
 // / inside one: the src's base name, or a get_url's url's; fileInstallKey), one per item of its
 // loop when the dest or src names the item (loopList: loop, with_items or with_list over a
 // literal list or a list variable, or with_fileglob or a fileglob lookup of one quoted pattern,
-// over the repository's regular files it matches, its directory searched for as a relative src
-// is; the item as {{ item }}, {{ item.key }} or {{ item | basename }}, or by its
+// over the repository's regular files it matches as Python's glob does (globPattern: no dotfile
+// unless the part starts with a dot, [!...] the negation), its directory searched for as a
+// relative src is; the item as {{ item }}, {{ item.key }} or {{ item | basename }}, or by its
 // loop_control.loop_var), a file or symlink of a repository directory a copy or
 // synchronize puts into one (src {{ root_dir }}/<dir>/, or a relative src searched for beside
 // the file, its parent or a play that imports it, as Ansible searches; the src read through the
@@ -921,19 +922,21 @@ func globItems(search fileSearch, patterns []string, vars map[string]string) (ta
 }
 
 // globDir is a scalar node of the path of each regular file of the directory dir whose name
-// matches the pattern (a symlink by what it names, as Ansible's fileglob reads it).
+// matches the pattern as Python's glob matches it (globPattern; a symlink by what it names, as
+// Ansible's fileglob reads it).
 func globDir(fsys fs.FS, dir, pattern string) ([]*yaml.Node, error) {
 	entries, err := fs.ReadDir(fsys, dir)
 	if err != nil {
 		return nil, err
 	}
+	re, err := regexp.Compile(globPattern(pattern))
+	if err != nil {
+		return nil, fmt.Errorf("the fileglob pattern %q cannot be read: %w", pattern, err)
+	}
 	var files []*yaml.Node
 	for _, e := range entries {
-		match, err := path.Match(pattern, e.Name())
-		if err != nil {
-			return nil, err
-		}
-		if !match {
+		hidden := strings.HasPrefix(e.Name(), ".") && !strings.HasPrefix(pattern, ".")
+		if hidden || !re.MatchString(e.Name()) {
 			continue
 		}
 		p := path.Join(dir, e.Name())
@@ -946,6 +949,64 @@ func globDir(fsys fs.FS, dir, pattern string) ([]*yaml.Node, error) {
 		}
 	}
 	return files, nil
+}
+
+// globPattern is the regular expression of one part of a fileglob pattern, as Python's fnmatch
+// reads it (glob's own rule, that a name starting with a dot matches only a part starting with
+// one, is globDir's): * any run of characters, ? one, [...] a class whose leading ! is its
+// negation and whose ] right after the [ or ! is a member, and a [ no ] closes itself; every
+// other character, \ included, itself.
+func globPattern(pattern string) string {
+	var b strings.Builder
+	b.WriteString(`^(?s:`)
+	for i := 0; i < len(pattern); i++ {
+		switch pattern[i] {
+		case '*':
+			b.WriteString(".*")
+		case '?':
+			b.WriteString(".")
+		case '[':
+			j := i + 1
+			if j < len(pattern) && pattern[j] == '!' {
+				j++
+			}
+			if j < len(pattern) && pattern[j] == ']' {
+				j++
+			}
+			for j < len(pattern) && pattern[j] != ']' {
+				j++
+			}
+			if j >= len(pattern) {
+				b.WriteString(`\[`)
+				continue
+			}
+			b.WriteString(globClass(pattern[i+1 : j]))
+			i = j
+		default:
+			b.WriteString(regexp.QuoteMeta(pattern[i : i+1]))
+		}
+	}
+	b.WriteString(`)$`)
+	return b.String()
+}
+
+// globClass is the regular expression of a fileglob class's members (between its brackets): a
+// leading ! negates it, and a \, [, ] or leading ^ is a member, escaped.
+func globClass(members string) string {
+	var b strings.Builder
+	b.WriteByte('[')
+	if rest, negated := strings.CutPrefix(members, "!"); negated {
+		b.WriteByte('^')
+		members = rest
+	}
+	for k := 0; k < len(members); k++ {
+		if ch := members[k]; ch == '\\' || ch == '[' || ch == ']' || ch == '^' && k == 0 {
+			b.WriteByte('\\')
+		}
+		b.WriteByte(members[k])
+	}
+	b.WriteByte(']')
+	return b.String()
 }
 
 // itemSubstituted is s with a loop item in place of {{item}} (and its base name in place of

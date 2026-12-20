@@ -3273,7 +3273,9 @@ name, or the base name of the `get_url`'s url path), one per item of its loop wh
 src names the item (`loop`, `with_items` or `with_list` over a literal list or a list variable,
 or `with_fileglob` or a `lookup('fileglob', …)`/`query('fileglob', …)` of one quoted pattern
 over the repository's regular files it matches, its directory searched for as a relative src
-is below; the item as `{{ item }}`, `{{ item.<key> }}` or `{{ item | basename }}`, or by the
+is below, its last part matched as Python's glob matches it for Ansible (`*`, `?` and `[…]`
+never match a name starting with a dot unless the part starts with one, and `[!…]` is the
+negation); the item as `{{ item }}`, `{{ item.<key> }}` or `{{ item | basename }}`, or by the
 name its `loop_control.loop_var` gives it), each file or symlink of a repository directory that a `copy` or `synchronize` puts
 into one (src `{{ root_dir }}/<dir>/`, or a relative src searched for as Ansible searches:
 beside the file, its parent or each play that imports or includes it, directly or under
@@ -3401,11 +3403,7 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
 - A `with_fileglob` or fileglob lookup loop whose pattern is still a template other than
   `{{ root_dir }}` once the run's variables are read: the files it finds are known only when
   the play runs. A static pattern whose directory is in no searched place finds nothing, as it
-  does for Ansible; one whose directory cannot be read is a finding. A static pattern is
-  matched with Go's `path.Match`, not Python's glob as Ansible's fileglob is: its `*` also
-  matches a name starting with a dot, and it reads `[^x]` where Python reads `[!x]`. So a
-  dotfile in the directory counts as installed though Ansible skips it, and a call of it after
-  the loop is cleared. A rare miss in the lenient direction, recorded rather than fixed.
+  does for Ansible; one whose directory cannot be read is a finding.
 
 - A flag counts as checked when an assert or fail naming the play contains it anywhere, so a
   bare `'--yes' in help.stdout` passes a copy where another verb's usage prints `--yes` but
