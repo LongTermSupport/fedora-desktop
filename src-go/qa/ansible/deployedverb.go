@@ -72,7 +72,9 @@ import (
 // the command's --help read earlier into a register (resolved through the run's variables as
 // the call is), then asserts or fails that test that register and name the play to run
 // (play-<name>.yml), together covering the call's first argument and every later flag (a word
-// after them that is no flag is a value, and is not judged); or the call's own failure
+// after them that is no flag is a value, and is not judged; an assert or fail over a loop the
+// gate reads checks each item it tests, the item put in for its loop variable as a template or
+// a bare name: loopItemTexts); or the call's own failure
 // tolerated (failed_when) and a later assert or fail that tests its register and names the
 // play, as play-nvidia's --boot-floor call does. An assert or fail tests a register through a
 // variable its own vars, its blocks' or play's, or the run's define from it
@@ -1886,7 +1888,7 @@ func uncheckedVerbs(f verbFile, index int, c commandCall, scope runScope) []stri
 		if helpRegister == "" || !testsRegister(t, vars, helpRegister) {
 			continue
 		}
-		unchecked = slices.DeleteFunc(unchecked, func(v string) bool { return namesThePlay(t, vars, v) })
+		unchecked = slices.DeleteFunc(unchecked, func(v string) bool { return checksVerb(t, scope, v) })
 		if len(unchecked) == 0 {
 			return nil
 		}
@@ -1905,6 +1907,37 @@ func namesThePlay(t uxTask, vars map[string]string, what string) bool {
 		return false
 	}
 	return containsWord(checkTextResolved(t, vars), what) && namesPlay.MatchString(t.message())
+}
+
+// checksVerb is whether a task is an assert or fail that names a play and tests the verb: in
+// its test as written (checkTextResolved), or, over a loop the gate reads, in its test with an
+// item in place of the loop variable (loopItemTexts), so each item is a verb it checks.
+func checksVerb(t uxTask, scope runScope, verb string) bool {
+	if t.module != modAssert && t.module != modFail || !namesPlay.MatchString(t.message()) {
+		return false
+	}
+	return slices.ContainsFunc(loopItemTexts(t, checkTextResolved(t, scope.vars), scope), func(text string) bool {
+		return containsWord(text, verb)
+	})
+}
+
+// loopItemTexts is a task's text once per item of its loop (listLoop), each mention of the item
+// replaced by it: as a template ({{ item }}, {{ item.<key> }}: itemSubstituted) or as a bare
+// name in an expression (item in x.stdout, item.key); the text itself when the loop is not
+// read or the text does not name the item.
+func loopItemTexts(t uxTask, text string, scope runScope) []string {
+	loop := listLoop(t, scope)
+	name := loopVar(t)
+	bare := regexp.MustCompile(`(^|[^\w.{'"])` + regexp.QuoteMeta(name) + `((?:\.\w+)?)\b`)
+	if !loop.read || !containsWord(text, name) {
+		return []string{text}
+	}
+	texts := make([]string, 0, len(loop.items))
+	for _, item := range loop.items {
+		s := itemSubstituted(asItem(squeezeTemplates(text), t), item)
+		texts = append(texts, itemSubstituted(bare.ReplaceAllString(s, "${1}{{item${2}}}"), item))
+	}
+	return texts
 }
 
 // checkTextResolved is an assert's or fail's test with the definition of each variable it

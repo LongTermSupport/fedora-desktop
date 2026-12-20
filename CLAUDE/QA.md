@@ -3328,7 +3328,10 @@ in as on the install side: `argv: [tool, "{{ item }}"]` over `[scan, reap]` is t
 the command's `--help` is read earlier into a register (naming the command as the call does or
 through one of the run's variables), and `assert` or `fail` tasks that test
 that register and name a `play-<name>.yml` cover the call's first argument and every later flag
-(a word that is no flag, after the first, is a value and is not judged), or the call tolerates its own failure (`failed_when`) and a later `assert` or
+(a word that is no flag, after the first, is a value and is not judged); an `assert` or `fail`
+over a loop the gate reads (as a call's, above) checks each item it tests, the item put in for
+its loop variable: `that: item in help.stdout`, or `"'{{ item }}' in help.stdout"`, over
+`[scan, reap]` checks `scan` and `reap`. Or the call tolerates its own failure (`failed_when`) and a later `assert` or
 `fail` tests its register and names the play. An `assert` or `fail` tests a register when its
 test reads it directly or through a variable defined from it (in the task's own `vars`, its
 blocks' or play's, or the run's variables), as the copy-look asserts of
