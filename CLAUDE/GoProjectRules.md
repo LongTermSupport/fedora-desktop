@@ -5881,8 +5881,9 @@ not allowed: the value reaches code that judges it outside the judge (`changed`'
 **Why a settled literal is allowed** (clause 3.3 Part B, review 2 W7): where the judge has
 returned non-nil for that same result, it has already decided the run failed and built the error
 naming the report's errors and stderr, so a carried status is a judged failure's and no cause is
-lost; under that result's `TimedOut` the deadline passed before semgrep ended, so it wrote no
-verdict and no report errors to lose. Only a literal is allowed there: a comparison in the same
+lost; under that result's `TimedOut` the deadline killed semgrep and the timeout is the cause,
+and a partial report a timed-out run may have written is not read by this rule at all (it judges
+only the status's use). Only a literal is allowed there: a comparison in the same
 body (a kill compared to `-1`, taken as a pass) stays flagged.
 
 **How to fix a violation.** Pass the status, the report (stdout, or the `--json-output` file's
@@ -5934,3 +5935,6 @@ written (cut at 4 KiB) when it is not one, and stderr.
 - W8: the allowance was any `semgrepreport` function, so a local helper there was silent. Red: the
   fixture owner's `probed()` judging `!probePassed(r.Code)`, a `want` case, silent at commit
   `d2b9b483e`. Green: only the two judges, matched by object.
+- Strict directions held (round 2): `badexit/branches.go` adds the literal under a held judge
+  error compared `== nil` and the literal in a function literal inside a judged body, each a
+  `want` case, green against the narrowed rule (the else-branch literal was already a case).

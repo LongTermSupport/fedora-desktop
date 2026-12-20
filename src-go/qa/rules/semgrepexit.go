@@ -46,8 +46,9 @@ an if whose condition is semgrepreport.ExitError or NonzeroExitError for that re
 compared != nil (called there, or held by a variable the if's init defines), or is that result's
 TimedOut: in the first the judge has already decided the run failed and built the error naming
 the report's errors and stderr, so the carried status is a judged failure's, never a pass the
-judge did not make, and no cause is lost; in the second the run's deadline passed before semgrep
-ended, so it wrote no verdict and no report errors to lose, and the timeout is the cause (a
+judge did not make, and no cause is lost; in the second the deadline killed semgrep and the
+timeout is the cause, and a partial report a timed-out run may have written is not read by this
+rule at all (it judges only the status's use) (a
 comparison, a call or a return in those bodies stays flagged: a kill compared to -1 there is still
 taken as a pass); semgrep in text mode (--version); another program; a Code field of another type
 than proc.Result.

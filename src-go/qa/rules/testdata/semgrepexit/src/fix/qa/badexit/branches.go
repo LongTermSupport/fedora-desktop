@@ -52,6 +52,33 @@ func passedBranch() verdict {
 	}
 }
 
+// passedHeld carries the status where the judge's error, held by the if's init, is nil: a pass.
+func passedHeld() verdict {
+	res, err := proc.Run("semgrep", "--json", ".")
+	if err != nil {
+		return verdict{}
+	}
+	if exitErr := semgrepreport.ExitError(res.Code, res.Stdout, res.Stderr); exitErr == nil {
+		return verdict{code: res.Code} // want `semgrep's exit status judged outside semgrepreport`
+	}
+	return verdict{}
+}
+
+// deferredLiteral builds the literal in a function literal inside the judged body: it runs when
+// called, not where it stands.
+func deferredLiteral() func() verdict {
+	res, err := proc.Run("semgrep", "--json", ".")
+	if err != nil {
+		return nil
+	}
+	if exitErr := semgrepreport.ExitError(res.Code, res.Stdout, res.Stderr); exitErr != nil {
+		return func() verdict {
+			return verdict{code: res.Code} // want `semgrep's exit status judged outside semgrepreport`
+		}
+	}
+	return nil
+}
+
 // finished carries the status of a run that did not time out, unjudged.
 func finished() verdict {
 	res, err := proc.Run("semgrep", "--json", ".")
