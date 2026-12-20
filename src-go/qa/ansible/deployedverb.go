@@ -33,9 +33,10 @@ import (
 // the file, its parent or a play that imports it, as Ansible searches; one it cannot place or
 // read is a finding of its own), or a member an unarchive into one includes (by its base
 // name). It is known by its file name, so a call through a variable is resolved to it. A file's variables (readVerbFiles) are those it
-// sets (vars, set_fact), then those of the files its plays' vars_files load, then the lists its
-// importers set for it (an import's own vars, or the importing file's), then those of the
-// repository's files of variables (vars/, group_vars).
+// sets (vars, set_fact), then those of the files its plays' vars_files load, then the lists the
+// imports of each run that reaches it set for it, through every importer to the play (an
+// import's own vars, or the importing file's; runLists), then those of the repository's files
+// of variables (vars/, group_vars).
 //
 // The rule reports a command, shell or raw task that runs such a command (the first word,
 // after sudo, exec, env, VAR=value or an interpreter) with an argument other than --help, -h
@@ -99,8 +100,12 @@ type verbFile struct {
 	vars  map[string]string
 	// exprs are its scalar variables as written, so a template's spaces are kept.
 	exprs map[string]string
-	// lists are the list variables it sets, which a loop may name.
+	// lists are the list variables it sets, and those of the files its plays' vars_files load,
+	// which a loop may name.
 	lists map[string]*yaml.Node
+	// repoLists are the list variables of the repository's files of variables (vars/,
+	// group_vars), read after those a run's importers set (runLists).
+	repoLists map[string]*yaml.Node
 	// varsFiles are the entries of its plays' vars_files, as written.
 	varsFiles []string
 }
@@ -138,10 +143,13 @@ func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 		index int
 	}
 	unknown := map[taskKey]error{}
-	for _, f := range files {
-		importers := importerDirs(files, f.rel)
+	importers := importerIndex(files)
+	runs := map[int][][]importStep{}
+	for fi, f := range files {
+		dirs := importerDirs(files, f.rel)
+		fileRuns := importRuns(importers, fi, runs, 0)
 		for i, t := range f.tasks {
-			names, err := installedNames(fsys, t, f, importers)
+			names, err := runInstalls(fsys, t, files, fi, dirs, fileRuns)
 			if err != nil {
 				unknown[taskKey{f.rel, i}] = err
 			}
@@ -171,9 +179,9 @@ func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 }
 
 // readVerbFiles is each YAML file's tasks and variables: its own, then those of the files its
-// plays' vars_files load, then the lists its importers set for it (importerLists), then those
-// of the repository's files of variables (vars/, group_vars), each where no earlier source sets
-// the name.
+// plays' vars_files load, then those of the repository's files of variables (vars/,
+// group_vars), each where no earlier source sets the name. The lists a run's importers set come
+// between the last two, per run (runLists).
 func readVerbFiles(sources []yamlSource) []verbFile {
 	files := make([]verbFile, 0, len(sources))
 	varFiles := map[string]verbFile{}
@@ -196,42 +204,104 @@ func readVerbFiles(sources []yamlSource) []verbFile {
 			}
 		}
 	}
-	imported := make([]map[string]*yaml.Node, len(files))
-	for i, f := range files {
-		imported[i] = importerLists(files, f.rel)
-	}
-	for i, f := range files {
-		inherit(f, verbFile{lists: imported[i]})
-		inherit(f, repository)
+	for i := range files {
+		inherit(files[i], verbFile{vars: repository.vars, exprs: repository.exprs})
+		files[i].repoLists = repository.lists
 	}
 	return files
 }
 
-// importerLists is each list variable the importers of the file rel set for it, as an import
-// or include's own vars set it, or else as the importing file does (its vars, set_fact and
-// vars_files); the items of every importer that sets a name, in file order, as one list.
-func importerLists(files []verbFile, rel string) map[string]*yaml.Node {
-	lists := map[string]*yaml.Node{}
-	for _, g := range files {
-		for _, t := range g.tasks {
-			if !importsFile(t, g.vars, rel) {
+// importStep is one import or include task: the index of its file and its index there.
+type importStep struct{ file, task int }
+
+// maxImportDepth bounds how many imports a run is followed through, so a cycle ends.
+const maxImportDepth = 8
+
+// importerIndex is, for each file's index, every import or include task of the scanned files
+// that brings it in.
+func importerIndex(files []verbFile) map[int][]importStep {
+	index := map[int][]importStep{}
+	for gi, g := range files {
+		for ti, t := range g.tasks {
+			if t.module != modImportTasks && t.module != modIncludeTasks {
 				continue
 			}
-			set := maps.Clone(g.lists)
-			if v := mappingValue(t.node, keyVars); v != nil && v.Kind == yaml.MappingNode {
-				own := newVerbFile("")
-				setVars(v, &own)
-				maps.Copy(set, own.lists)
-			}
-			for name, list := range set {
-				if lists[name] == nil {
-					lists[name] = &yaml.Node{Kind: yaml.SequenceNode}
+			for fi, f := range files {
+				if importsFile(t, g.vars, f.rel) {
+					index[fi] = append(index[fi], importStep{gi, ti})
 				}
-				lists[name].Content = append(lists[name].Content, list.Content...)
 			}
 		}
 	}
+	return index
+}
+
+// importRuns is each way a run reaches the file fi: the import tasks from the file the run
+// starts at (one nothing imports, or one maxImportDepth imports away) to fi, outermost first;
+// one empty run for a file nothing imports. memo keeps each file's runs.
+func importRuns(importers map[int][]importStep, fi int, memo map[int][][]importStep, depth int) [][]importStep {
+	if runs, ok := memo[fi]; ok {
+		return runs
+	}
+	var runs [][]importStep
+	if depth < maxImportDepth {
+		for _, step := range importers[fi] {
+			for _, r := range importRuns(importers, step.file, memo, depth+1) {
+				runs = append(runs, append(slices.Clone(r), step))
+			}
+		}
+	}
+	if len(runs) == 0 {
+		runs = [][]importStep{nil}
+	}
+	if depth == 0 {
+		memo[fi] = runs
+	}
+	return runs
+}
+
+// runLists is the list variables a file reached by a run may name: its own (and its plays'
+// vars_files'), then those each import of the run sets for it, the nearest first, as the
+// import's own vars set them or else as its file does (vars, set_fact, vars_files), then the
+// repository's.
+func runLists(files []verbFile, f verbFile, run []importStep) map[string]*yaml.Node {
+	lists := maps.Clone(f.lists)
+	add := func(from map[string]*yaml.Node) {
+		for name, list := range from {
+			if _, ok := lists[name]; !ok {
+				lists[name] = list
+			}
+		}
+	}
+	for i := len(run) - 1; i >= 0; i-- {
+		g := files[run[i].file]
+		if v := mappingValue(g.tasks[run[i].task].node, keyVars); v != nil && v.Kind == yaml.MappingNode {
+			own := newVerbFile("")
+			setVars(v, &own)
+			add(own.lists)
+		}
+		add(g.lists)
+	}
+	add(f.repoLists)
 	return lists
+}
+
+// runInstalls is the keys of the commands a task of the file fi installs in any run that
+// reaches it (installedNames, with each run's lists), each once, in order.
+func runInstalls(fsys fs.FS, t uxTask, files []verbFile, fi int, dirs []string, runs [][]importStep) ([]string, error) {
+	var names []string
+	for _, run := range runs {
+		got, err := installedNames(fsys, t, files[fi], dirs, runLists(files, files[fi], run))
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range got {
+			if !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names, nil
 }
 
 // uncheckedCall is the first call of task i of f that runs an installed command with a verb,
@@ -427,9 +497,9 @@ func installsOf(installed map[string][]install, c commandCall) []install {
 
 // installedNames is the keys of the commands a task of f installs: one command, one per item
 // of a loop its dest names the item in, every file of a repository directory it copies into a
-// directory of commands, or each member an unarchive into one includes. The error is a
-// directory that could not be read.
-func installedNames(fsys fs.FS, t uxTask, f verbFile, importers []string) ([]string, error) {
+// directory of commands, or each member an unarchive into one includes; lists are the list
+// variables a loop may name (runLists). The error is a directory that could not be read.
+func installedNames(fsys fs.FS, t uxTask, f verbFile, importers []string, lists map[string]*yaml.Node) ([]string, error) {
 	vars := f.vars
 	switch t.module {
 	case modImportTasks, modIncludeTasks:
@@ -450,7 +520,7 @@ func installedNames(fsys fs.FS, t uxTask, f verbFile, importers []string) ([]str
 		if err != nil || names != nil {
 			return names, err
 		}
-		for _, d := range loopDests(t, squeezeTemplates(dest), f.lists) {
+		for _, d := range loopDests(t, squeezeTemplates(dest), lists) {
 			if d = resolve(d, vars); binDir.MatchString(d) {
 				names = append(names, installKey(d))
 			}
@@ -814,24 +884,35 @@ func joinWords(a, b [][]string) [][]string {
 // A flag is a word; any other item is jinjaValue, since only a flag is judged after the first
 // argument.
 func listVariableWords(f verbFile, name string) [][]string {
-	word := func(w string) string {
-		if isFlag(w) {
-			return w
-		}
-		return jinjaValue
+	list := f.lists[name]
+	if list == nil {
+		list = f.repoLists[name]
 	}
-	if list := f.lists[name]; list != nil {
+	if list != nil {
 		words := make([]string, 0, len(list.Content))
 		for _, item := range list.Content {
 			if item.Kind == yaml.ScalarNode && !strings.Contains(item.Value, "{{") {
-				words = append(words, word(item.Value))
+				words = append(words, flagWord(item.Value))
 			} else {
 				words = append(words, jinjaValue)
 			}
 		}
 		return [][]string{words}
 	}
-	expr := f.exprs[name]
+	return templateListWords(f.exprs[name])
+}
+
+// flagWord is a list variable's item as an argv word: a flag itself, anything else jinjaValue.
+func flagWord(w string) string {
+	if isFlag(w) {
+		return w
+	}
+	return jinjaValue
+}
+
+// templateListWords is the words of each list a template that opens with a list literal or a
+// parenthesis can be (listVariableWords), nil for any other expression.
+func templateListWords(expr string) [][]string {
 	if !strings.HasPrefix(expr, "{{") || !strings.HasSuffix(expr, "}}") {
 		return nil
 	}
@@ -847,10 +928,10 @@ func listVariableWords(f verbFile, name string) [][]string {
 		slices.SortFunc(elements, func(a, b jinjaElement) int { return a.pos - b.pos })
 		words := make([]string, 0, len(elements))
 		for _, e := range elements {
-			if e.name || e.path || e.word == jinjaValue {
+			if e.name || e.path || e.spread || e.word == jinjaValue {
 				words = append(words, jinjaValue)
 			} else {
-				words = append(words, word(e.word))
+				words = append(words, flagWord(e.word))
 			}
 		}
 		choices = append(choices, words)

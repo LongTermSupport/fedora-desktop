@@ -307,6 +307,22 @@ func TestDeployedCommandVerbUncheckedReportsAnUnplacedCopiedDirectory(t *testing
 	}
 }
 
+// Two task files that import each other end: a run is followed through maxImportDepth imports
+// at most.
+func TestDeployedCommandVerbUncheckedEndsAnImportCycle(t *testing.T) {
+	sources := []yamlSource{
+		{rel: "tasks/a.yml", data: []byte("- name: B\n  ansible.builtin.import_tasks: tasks/b.yml\n" +
+			"- name: Install\n  ansible.builtin.copy:\n    src: x\n    dest: /usr/local/bin/{{ item }}\n  loop: \"{{ l }}\"\n")},
+		{rel: "tasks/b.yml", data: []byte("- name: A\n  ansible.builtin.import_tasks: tasks/a.yml\n  vars:\n    l: [it]\n")},
+		{rel: "playbooks/play-c.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+			"    - name: Scan\n      ansible.builtin.command: /usr/local/bin/it scan\n      changed_when: false\n")},
+	}
+	got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "playbooks/play-c.yml:4: ") {
+		t.Fatalf("got %q", got)
+	}
+}
+
 // Findings come in file then task order, whichever kind each is.
 func TestDeployedCommandVerbUncheckedOrdersItsFindings(t *testing.T) {
 	sources := []yamlSource{
