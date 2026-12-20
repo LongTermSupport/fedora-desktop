@@ -3363,9 +3363,10 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
 - A directory copy into a commands directory whose src is still a template other than
   `{{ root_dir }}` once the variables each run sets (the file's, its importers' up to the
   play, the repository's) and the items of a loop over a literal list or a list variable are
-  read (a variable no scanned file or importer sets, a registered fact, a `remote_src` path
-  built from either): its value exists only when the play runs, so the commands it installs
-  are not known, and it is no finding either. A
+  read (a variable no scanned file or importer sets, a registered fact): its value exists only
+  when the play runs, so the commands it installs are not known, and it is no finding either.
+  The same holds for any `remote_src` copy, literal path or not: its src is on the managed host,
+  which no file of the repository holds. A
   literal relative src, or one under `{{ root_dir }}`, that names no directory stays a finding,
   as Ansible fails on it too.
 

@@ -729,11 +729,12 @@ func itemSubstituted(s string, item *yaml.Node) string {
 // repository's), and one naming {{item}} once per item of a loop over a literal list or a list
 // variable the run sets (loopList), dest as well. Nil for any other task, and for a src still a
 // template other than root_dir (a variable no scanned file or importer sets, a registered fact,
-// a loop the gate cannot read), whose value exists only when the play runs; an error for a
+// a loop the gate cannot read), whose value exists only when the play runs, and for a copy
+// from the managed host (fromManagedHost); an error for a
 // directory that could not be read or placed in fsys (importers are the directories of the
 // plays that import f), since the commands it installs are then not known.
 func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile, importers []string, scope runScope) ([]string, error) {
-	if t.module != modCopy && t.module != modSynchronize {
+	if t.module != modCopy && t.module != modSynchronize || fromManagedHost(t) {
 		return nil, nil
 	}
 	src := resolve(squeezeTemplates(argText(t, "src")), scope.vars)
@@ -753,6 +754,18 @@ func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile, importers
 		names = append(names, got...)
 	}
 	return names, nil
+}
+
+// fromManagedHost is whether a copy takes its src from the managed host (remote_src true, or a
+// remote_src the gate cannot read as false): no file of the repository holds that src, so the
+// commands it installs are not known, as for a run-time template.
+func fromManagedHost(t uxTask) bool {
+	if t.module != modCopy {
+		return false
+	}
+	node := argNode(managedArgs(t), "remote_src")
+	remote, plain := boolOf(node)
+	return remote || node != nil && !plain
 }
 
 // copiedDirNames is the keys of the commands a copy of the repository directory src (ending in
