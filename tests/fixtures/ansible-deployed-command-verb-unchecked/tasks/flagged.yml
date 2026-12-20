@@ -217,3 +217,13 @@
   ansible.builtin.command:  # EXPECT-FINDING
     argv: "{{ [fixture_tool_bin, 'status'] if fixture_one else [fixture_tool_bin, 'list'] }}"
   changed_when: false
+
+# Commands an imported task file of play-installs.yml installs by loops over lists the importer
+# sets: in the import's vars, and in the importing play's vars.
+- name: Scan with a tool the import's vars list
+  ansible.builtin.command: /usr/local/bin/importer-tool scan  # EXPECT-FINDING
+  changed_when: false
+
+- name: Scan with a tool the importing play's vars list
+  ansible.builtin.command: /usr/local/bin/importer-play-tool scan  # EXPECT-FINDING
+  changed_when: false

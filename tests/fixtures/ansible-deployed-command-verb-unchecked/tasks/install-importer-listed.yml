@@ -1,6 +1,6 @@
 ---
-# Fixture for deployed-command-verb-unchecked: a task file that installs each tool of a list
-# its importer (playbooks/play-installs.yml) sets in the import's vars.
+# Fixture for deployed-command-verb-unchecked: a task file that installs each tool of the lists
+# its importer (playbooks/play-installs.yml) sets, in the import's vars and in its play's vars.
 
 - name: Install each tool the importer lists
   ansible.builtin.copy:
@@ -8,3 +8,10 @@
     dest: "/usr/local/bin/{{ item }}"
     mode: "0755"
   loop: "{{ fixture_importer_tools }}"
+
+- name: Install each tool the importer's play lists
+  ansible.builtin.copy:
+    src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    mode: "0755"
+  loop: "{{ fixture_importer_play_tools }}"

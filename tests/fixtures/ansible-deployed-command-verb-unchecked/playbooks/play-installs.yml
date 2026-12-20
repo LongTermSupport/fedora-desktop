@@ -121,6 +121,9 @@
 # that runs the call runs the install too. Each case has a command of its own, so no case's
 # install excuses another's call.
 - hosts: localhost
+  vars:
+    fixture_importer_play_tools:
+      - importer-play-tool
   tasks:
     - name: Install tag-differs
       ansible.builtin.copy:
@@ -359,16 +362,17 @@
       ansible.builtin.command: /usr/local/bin/host-tool --new-verb  # LEFT-OUT: installed by a loop over an unread variable
       changed_when: false
 
-    # A loop in an imported task file over a list the import's vars set: the task file's own
-    # variables are read, not its importer's, so the commands it installs are not known.
+    # Loops in an imported task file over lists its importer sets, one in the import's vars and
+    # one in this play's vars: each installs the commands its list names.
     - name: Install the tools the importer lists
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-importer-listed.yml"
       vars:
         fixture_importer_tools:
           - importer-tool
 
+    # ok: the import above installs importer-tool in this run.
     - name: Call a tool the importer lists
-      ansible.builtin.command: /usr/local/bin/importer-tool --new-verb  # LEFT-OUT: a loop over its importer's list
+      ansible.builtin.command: /usr/local/bin/importer-tool --new-verb
       changed_when: false
 
     # An unarchive with no include: its members are not known.
