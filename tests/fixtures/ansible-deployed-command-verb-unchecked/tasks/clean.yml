@@ -145,3 +145,38 @@
   ansible.builtin.command:
     argv: "{{ [fixture_tool_bin] + fixture_tool_args }}"
   changed_when: false
+
+# The failure tolerated and the register tested through a variable the assert's own vars
+# define from it (play-agent-bus-element's copy-look): the assert tests the register.
+- name: Copy the look with the tool
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, copy-look, --from, a]
+  register: fixture_look
+  changed_when: false
+  failed_when: false  # FAIL-FAST-OK: fixture probe — the exit status is read by the assert below
+
+- name: Assert the look was copied
+  ansible.builtin.assert:
+    that: fixture_look_failed | length == 0
+    fail_msg: >-
+      The installed tool predates copy-look: run playbooks/play-installs.yml first.
+  vars:
+    fixture_look_failed: "{{ [fixture_look] | rejectattr('rc', 'eq', 0) | list }}"
+
+# The same, through a variable a set_fact of this file defines from the register.
+- name: Paste the look with the tool
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, paste-look]
+  register: fixture_paste
+  changed_when: false
+  failed_when: false  # FAIL-FAST-OK: fixture probe — the exit status is read by the assert below
+
+- name: Name the failed paste
+  ansible.builtin.set_fact:
+    fixture_paste_failed: "{{ fixture_paste.rc != 0 }}"
+
+- name: Assert the look was pasted
+  ansible.builtin.assert:
+    that: not fixture_paste_failed
+    fail_msg: >-
+      The installed tool predates paste-look: run playbooks/play-installs.yml first.
