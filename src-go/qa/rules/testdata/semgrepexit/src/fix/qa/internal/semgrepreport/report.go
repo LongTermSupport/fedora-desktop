@@ -33,6 +33,21 @@ func scan() error {
 	return ExitError(res.Code, res.Stdout, res.Stderr)
 }
 
+// probePassed is a local helper of the owner that compares the status: not a judge.
+func probePassed(code int) bool { return code == 0 }
+
+// probed judges through the owner's local helper, which only ExitError and NonzeroExitError may be.
+func probed() error {
+	r, err := proc.Run("semgrep", "--json", ".")
+	if err != nil {
+		return err
+	}
+	if !probePassed(r.Code) { // want `semgrep's exit status judged outside semgrepreport`
+		return errors.New(r.Stderr)
+	}
+	return nil
+}
+
 // selfJudged runs semgrep in JSON mode inside the owner and compares the status itself.
 func selfJudged() error {
 	res, err := proc.Run("semgrep", "--json", ".")
