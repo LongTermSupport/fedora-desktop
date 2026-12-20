@@ -3,6 +3,7 @@ package metadeploy
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -412,22 +413,36 @@ func TestOnlyRunsJustTheNamedEntriesAndRefusesUnknownOnes(t *testing.T) {
 	mustContain(t, "stdout", r.out, "1 entry:", "--list changed nothing")
 }
 
-// A unit that exited 0 but left a process holding its output is a finished unit: the runner says
-// so with exec.ErrWaitDelay, and reporting it as one that could not start would fail a good
-// deploy and skip its acceptance.
-func TestUnitWithAProcessStillHoldingItsOutputHasPassed(t *testing.T) {
+// A unit that exited 0 but left a process holding its output did not end on its own terms: the
+// runner says so with exec.ErrWaitDelay, beside no exit status of the unit's, and that verdict is
+// judged before the status (issue #713's class). The unit fails, and its acceptance is skipped.
+func TestUnitWithAProcessStillHoldingItsOutputHasFailed(t *testing.T) {
 	tr := newTree(t)
 	dep := tr.script("CLAUDE/Plan/00001-demo/deploy.bash")
-	acc := tr.script("CLAUDE/Plan/00001-demo/acceptance.bash")
+	tr.script("CLAUDE/Plan/00001-demo/acceptance.bash")
 	tr.list("00001-demo\n")
 	fake := &execx.Fake{}
 	fake.OnError([]string{dep}, fmt.Errorf("run deploy: a process it started still held its output: %w", exec.ErrWaitDelay))
-	fake.On([]string{acc}, execx.Result{})
 	r := tr.exec(fake)
-	if r.code != term.ExitOK {
+	if r.code != term.ExitFailure {
 		t.Errorf("exit %d\n%s", r.code, r.out)
 	}
-	mustContain(t, "stdout", r.out, "PASS  00001-demo/deploy.bash", "PASS  00001-demo/acceptance.bash")
+	mustContain(t, "stdout", r.out, "FAIL  00001-demo/deploy.bash (a process it started still held its output)", "SKIP  00001-demo/acceptance.bash")
+}
+
+// A unit that could not start is failed with the reason, not given an exit status of 127 it
+// never had.
+func TestUnitThatCouldNotStartFailsWithTheReason(t *testing.T) {
+	tr := newTree(t)
+	play := tr.script("playbooks/demo.yml")
+	tr.list("playbooks/demo.yml\n")
+	fake := &execx.Fake{}
+	fake.OnError([]string{play}, errors.New("run demo: no such file"))
+	r := tr.exec(fake)
+	if r.code != term.ExitFailure {
+		t.Errorf("exit %d\n%s", r.code, r.out)
+	}
+	mustContain(t, "stdout", r.out, "FAIL  demo.yml (could not start: run demo: no such file)")
 }
 
 func TestListShowsTheNameOnlyTakes(t *testing.T) {
