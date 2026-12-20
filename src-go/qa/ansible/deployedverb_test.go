@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // deployedVerbFixtureDir is the repository's fixture tree for deployed-command-verb-unchecked:
@@ -176,9 +178,55 @@ func TestJinjaArgvs(t *testing.T) {
 		{`plain words`, nil},
 		{`{{ args }}`, [][]string{{}}},
 	} {
-		if got := jinjaArgvs(c.in); !slices.EqualFunc(got, c.want, slices.Equal) {
+		if got := jinjaArgvs(c.in, nil); !slices.EqualFunc(got, c.want, slices.Equal) {
 			t.Errorf("jinjaArgvs(%q) = %q, want %q", c.in, got, c.want)
 		}
+	}
+}
+
+// A name that is a whole term of the sum is a list variable: each list it can be is an argv of
+// its own, its flags words and any other item a value (review 4, N10).
+func TestJinjaArgvsSpreadsAListVariable(t *testing.T) {
+	v := jinjaValue
+	f := newVerbFile("tasks/a.yml")
+	f.exprs["yes"] = "{{ ['--yes'] if c else [] }}"
+	f.exprs["scalar"] = "{{ '--no' if c else '' }}"
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte("[--force, plain, \"{{ x }}\"]"), &doc); err != nil {
+		t.Fatal(err)
+	}
+	f.lists["force"] = doc.Content[0]
+	lists := func(name string) [][]string { return listVariableWords(f, name) }
+	for _, c := range []struct {
+		in   string
+		want [][]string
+	}{
+		{`{{ [t, 'reap', '/dev/stdin'] + yes }}`, [][]string{{"{{t}}", "reap", "/dev/stdin", "--yes"}, {"{{t}}", "reap", "/dev/stdin"}}},
+		{`{{ [t, 'reap'] + force }}`, [][]string{{"{{t}}", "reap", "--force", v, v}}},
+		{`{{ [t, 'reap'] + scalar + unknown }}`, [][]string{{"{{t}}", "reap"}}},
+		{`{{ [t, 'reap', yes] }}`, [][]string{{"{{t}}", "reap", v}}},
+	} {
+		if got := jinjaArgvs(c.in, lists); !slices.EqualFunc(got, c.want, slices.Equal) {
+			t.Errorf("jinjaArgvs(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// A finding names the verbs and flags nothing checks, not only the call's first argument.
+func TestDeployedCommandVerbUncheckedNamesTheUncheckedFlag(t *testing.T) {
+	sources := []yamlSource{
+		{rel: "playbooks/play-b.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
+			"    - name: Install it\n      ansible.builtin.copy:\n        src: it\n        dest: /usr/local/bin/it\n")},
+		{rel: "tasks/use.yml", data: []byte("- name: Help\n  ansible.builtin.command: /usr/local/bin/it --help\n" +
+			"  register: it_help\n  changed_when: false\n" +
+			"- name: Assert reap\n  ansible.builtin.assert:\n    that: \"'reap' in it_help.stdout\"\n" +
+			"    fail_msg: run playbooks/play-b.yml first\n" +
+			"- name: Reap\n  ansible.builtin.command: /usr/local/bin/it reap --yes\n  changed_when: false\n")},
+	}
+	got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources)
+	if len(got) != 1 || !strings.Contains(got[0], "this task runs it reap,") ||
+		!strings.Contains(got[0], "checking the installed copy has --yes:") {
+		t.Fatalf("got %q", got)
 	}
 }
 

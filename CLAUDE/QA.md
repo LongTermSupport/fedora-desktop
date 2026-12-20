@@ -3297,7 +3297,10 @@ argv a conditional can pick is judged as a call of its own (`[t, 'status'] if c 
 is two calls, `t status` and `t list`), whose first element names the command (a
 concatenation with `~` by its last part, a quoted path:
 `'/home/' ~ user_login ~ '/.local/bin/ccy-sessions'` is `ccy-sessions`), each quoted
-string is a word, and any other element is a value. Not reported when the call is checked:
+string is a word, and any other element is a value. A name that is a whole term of the sum
+is a list variable, read through the file's variables (a YAML list, or a template that opens
+with a list literal, `"{{ ['--yes'] if apply else [] }}"`): each list it can be is a call of
+its own, whose flags are judged and whose other items are values. Not reported when the call is checked:
 the command's `--help` is read earlier into a register (naming the command as the call does or
 through one of the file's variables), and `assert` or `fail` tasks that test
 that register and name a `play-<name>.yml` cover the call's first argument and every later flag

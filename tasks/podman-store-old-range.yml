@@ -69,9 +69,10 @@
       - "'old-range plan --scan FILE --decisions' in podman_store_old_range_help.stdout"
       - "'old-range reown --plan' in podman_store_old_range_help.stdout"
       - "'old-range remove --plan' in podman_store_old_range_help.stdout"
+      - "'[--yes]' in podman_store_old_range_help.stdout"
     fail_msg: >-
       The installed container-images predates old-range scan, plan, reown or remove (or one of
-      their flags --user, --scan, --decisions, --plan): run playbooks/imports/play-podman.yml
+      their flags --user, --scan, --decisions, --plan, --yes): run playbooks/imports/play-podman.yml
       with no --tags, so it builds container-images from this checkout before this file runs.
       Nothing was written.
     quiet: true

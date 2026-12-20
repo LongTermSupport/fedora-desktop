@@ -43,7 +43,9 @@ import (
 // or picked by a conditional (jinjaArgvs): each argv a conditional can pick is a call of its
 // own, whose first element names the command (a concatenation with ~ by its last part, a quoted
 // path: '/home/' ~ user_login ~ '/.local/bin/ccy-sessions'), each quoted string is a word, and
-// any other element is a value. It is reported unless the copy it
+// any other element is a value; a name that is a whole term of the sum is a list variable read
+// through the file's variables (listVariableWords: a YAML list, or a template opening with a
+// list literal), each list it can be a call of its own with the list's flags as words. It is reported unless the copy it
 // meets is the one the same run installed (below), or unless the call is checked:
 // the command's --help read earlier into a register (resolved through the file's variables as
 // the call is), then asserts or fails that test that register and name the play to run
@@ -95,6 +97,8 @@ type verbFile struct {
 	rel   string
 	tasks []uxTask
 	vars  map[string]string
+	// exprs are its scalar variables as written, so a template's spaces are kept.
+	exprs map[string]string
 	// lists are the list variables it sets, which a loop may name.
 	lists map[string]*yaml.Node
 	// varsFiles are the entries of its plays' vars_files, as written.
@@ -111,11 +115,13 @@ type install struct {
 
 // commandCall is one command a task runs: its file name, the keys it may be installed under,
 // its first argument, and the words a --help check must name (the first argument and every
-// later flag; a word after them that is no flag is a value).
+// later flag; a word after them that is no flag is a value), and those nothing checks.
 type commandCall struct {
 	name, verb string
 	keys       []string
 	verbs      []string
+	// unchecked are the verbs and flags nothing before the call checks (uncheckedVerbs).
+	unchecked []string
 }
 
 // deployedCommandVerbUnchecked returns the rule's findings over a set of files, "<rel>:<line>:
@@ -152,10 +158,11 @@ func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 					"could not be read or found, so the commands it installs are not known: "+err.Error())
 			}
 			if c, ok := uncheckedCall(files, installed, f, i); ok {
+				missing := strings.Join(c.unchecked, " and ")
 				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": this task runs "+c.name+" "+c.verb+
 					", and "+c.name+" is installed by "+installers(installsOf(installed, c))+", not earlier in this run, with nothing "+
-					"before the call checking the installed copy has "+c.verb+": a host whose "+c.name+" predates "+c.verb+
-					" fails with the command's usage error; read "+c.name+" --help first, assert "+c.verb+" is in it and fail "+
+					"before the call checking the installed copy has "+missing+": a host whose "+c.name+" predates "+missing+
+					" fails with the command's usage error; read "+c.name+" --help first, assert "+missing+" is in it and fail "+
 					"naming the play that installs it, as tasks/nvidia-boot-image.yml does")
 			}
 		}
@@ -170,7 +177,7 @@ func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 func readVerbFiles(sources []yamlSource) []verbFile {
 	files := make([]verbFile, 0, len(sources))
 	varFiles := map[string]verbFile{}
-	repository := verbFile{vars: map[string]string{}, lists: map[string]*yaml.Node{}}
+	repository := newVerbFile("")
 	for _, src := range sources {
 		if f, ok := readVerbFile(src); ok {
 			files = append(files, f)
@@ -212,7 +219,7 @@ func importerLists(files []verbFile, rel string) map[string]*yaml.Node {
 			}
 			set := maps.Clone(g.lists)
 			if v := mappingValue(t.node, keyVars); v != nil && v.Kind == yaml.MappingNode {
-				own := verbFile{vars: map[string]string{}, lists: map[string]*yaml.Node{}}
+				own := newVerbFile("")
 				setVars(v, &own)
 				maps.Copy(set, own.lists)
 			}
@@ -230,24 +237,30 @@ func importerLists(files []verbFile, rel string) map[string]*yaml.Node {
 // uncheckedCall is the first call of task i of f that runs an installed command with a verb,
 // meets a copy another run may have installed, and is not checked.
 func uncheckedCall(files []verbFile, installed map[string][]install, f verbFile, i int) (commandCall, bool) {
-	for _, c := range taskCalls(f.tasks[i], f.vars) {
+	for _, c := range taskCalls(f.tasks[i], f) {
 		ins := installsOf(installed, c)
 		if len(ins) == 0 || c.verb == "" || probeArgs[c.verb] {
 			continue
 		}
 		tags := tagsOf(f.tasks[i])
-		if installedEarlierIn(ins, f, i, [][]string{tags}) || installedByEveryImporter(files, ins, f.rel, tags) ||
-			verbChecked(f.tasks, f.vars, i, c) {
+		if installedEarlierIn(ins, f, i, [][]string{tags}) || installedByEveryImporter(files, ins, f.rel, tags) {
 			continue
 		}
-		return c, true
+		if c.unchecked = uncheckedVerbs(f, i, c); len(c.unchecked) > 0 {
+			return c, true
+		}
 	}
 	return commandCall{}, false
 }
 
+// newVerbFile is a file with no tasks or variables yet.
+func newVerbFile(rel string) verbFile {
+	return verbFile{rel: rel, vars: map[string]string{}, exprs: map[string]string{}, lists: map[string]*yaml.Node{}}
+}
+
 // readVerbFile is one file's tasks and variables, or false when it is not YAML.
 func readVerbFile(src yamlSource) (verbFile, bool) {
-	f := verbFile{rel: src.rel, vars: map[string]string{}, lists: map[string]*yaml.Node{}}
+	f := newVerbFile(src.rel)
 	dec := yaml.NewDecoder(bytes.NewReader(src.data))
 	for {
 		var doc yaml.Node
@@ -272,7 +285,7 @@ func readVarsFile(src yamlSource) (verbFile, bool) {
 	if yaml.Unmarshal(src.data, &doc) != nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
 		return verbFile{}, false
 	}
-	f := verbFile{rel: src.rel, vars: map[string]string{}, lists: map[string]*yaml.Node{}}
+	f := newVerbFile(src.rel)
 	setVars(doc.Content[0], &f)
 	return f, true
 }
@@ -307,6 +320,11 @@ func inherit(f, from verbFile) {
 			f.vars[name] = value
 		}
 	}
+	for name, value := range from.exprs {
+		if _, ok := f.exprs[name]; !ok {
+			f.exprs[name] = value
+		}
+	}
 	for name, list := range from.lists {
 		if _, ok := f.lists[name]; !ok {
 			f.lists[name] = list
@@ -331,6 +349,7 @@ func setVars(m *yaml.Node, f *verbFile) {
 		switch v := m.Content[j+1]; v.Kind {
 		case yaml.ScalarNode:
 			f.vars[m.Content[j].Value] = squeezeTemplates(v.Value)
+			f.exprs[m.Content[j].Value] = strings.TrimSpace(v.Value)
 		case yaml.SequenceNode:
 			f.lists[m.Content[j].Value] = v
 		case yaml.DocumentNode, yaml.MappingNode, yaml.AliasNode:
@@ -593,15 +612,16 @@ func sourceDir(fsys fs.FS, rel, src string, importers []string) (string, error) 
 	return "", nil
 }
 
-// taskCalls is every command a command, shell or raw task runs, with its first argument.
-func taskCalls(t uxTask, vars map[string]string) []commandCall {
+// taskCalls is every command a command, shell or raw task of f runs, with its first argument.
+func taskCalls(t uxTask, f verbFile) []commandCall {
+	vars := f.vars
 	if t.module != modCommand && t.module != modShell && t.module != modRaw {
 		return nil
 	}
 	v := t.moduleValue()
 	if v != nil && v.Kind == yaml.MappingNode {
 		if argv := mappingValue(v, "argv"); argv != nil {
-			return argvCalls(argv, vars)
+			return argvCalls(argv, f)
 		}
 		v = mappingValue(v, "cmd")
 	}
@@ -617,13 +637,14 @@ func taskCalls(t uxTask, vars map[string]string) []commandCall {
 	return calls
 }
 
-// argvCalls is the commands an argv runs: a YAML list's, or one per argv of a template
-// (jinjaArgvs).
-func argvCalls(argv *yaml.Node, vars map[string]string) []commandCall {
+// argvCalls is the commands an argv of f runs: a YAML list's, or one per argv of a template
+// (jinjaArgvs, a list variable read through f's variables).
+func argvCalls(argv *yaml.Node, f verbFile) []commandCall {
+	vars := f.vars
 	switch argv.Kind {
 	case yaml.ScalarNode:
 		var calls []commandCall
-		for _, words := range jinjaArgvs(argv.Value) {
+		for _, words := range jinjaArgvs(argv.Value, func(name string) [][]string { return listVariableWords(f, name) }) {
 			calls = append(calls, callOf(words, vars)...)
 		}
 		return calls
@@ -695,6 +716,9 @@ type jinjaElement struct {
 	// path is a concatenation with ~ whose last part is a string literal path (word): it names
 	// that path's command when it is the first element, and is a value anywhere else.
 	path bool
+	// spread is a name that is a whole term of a sum ([cmd, 'x'] + flags): a list variable,
+	// whose items join the argv.
+	spread bool
 }
 
 // jinjaChunk is the list element being read: its first and last tokens, how many tokens it
@@ -720,8 +744,10 @@ type jinjaFrame struct {
 // (jinjaAlternatives), each the elements of its list literals in order, the first naming the
 // command (a quoted path, a variable as {{name}}, or a concatenation with ~ whose last part is
 // a quoted path, as that path), each further string literal a word, and
-// every other element jinjaValue. Nil for anything else or anything it cannot read.
-func jinjaArgvs(s string) [][]string {
+// every other element jinjaValue; a name that is a whole term of the sum is a list variable,
+// which lists (when not nil) reads: each list it can be is a choice of its own, its words in
+// place of the name. Nil for anything else or anything it cannot read.
+func jinjaArgvs(s string, lists func(name string) [][]string) [][]string {
 	s = strings.TrimSpace(s)
 	if !strings.HasPrefix(s, "{{") || !strings.HasSuffix(s, "}}") {
 		return nil
@@ -737,20 +763,99 @@ func jinjaArgvs(s string) [][]string {
 	argvs := make([][]string, 0, len(alternatives))
 	for _, elements := range alternatives {
 		slices.SortFunc(elements, func(a, b jinjaElement) int { return a.pos - b.pos })
-		words := make([]string, 0, len(elements))
+		choices := [][]string{make([]string, 0, len(elements))}
 		for i, e := range elements {
-			switch {
-			case e.name && i == 0:
-				words = append(words, "{{"+e.word+"}}")
-			case e.name, e.path && i > 0:
-				words = append(words, jinjaValue)
-			default:
-				words = append(words, e.word)
-			}
+			choices = joinWords(choices, elementWords(e, i, lists))
 		}
-		argvs = append(argvs, words)
+		argvs = append(argvs, choices...)
 	}
 	return argvs
+}
+
+// elementWords is the choices of words the element at index i of an argv stands for: a spread
+// list variable's words, one choice per list it can be (lists; none when it is not known), the
+// command (a name as {{name}}, a concatenation as its path) first, then a string literal's text
+// or jinjaValue.
+func elementWords(e jinjaElement, i int, lists func(name string) [][]string) [][]string {
+	switch {
+	case e.spread:
+		if lists != nil {
+			if choices := lists(e.word); choices != nil {
+				return choices
+			}
+		}
+		return [][]string{{}}
+	case e.name && i == 0:
+		return [][]string{{"{{" + e.word + "}}"}}
+	case e.name, e.path && i > 0:
+		return [][]string{{jinjaValue}}
+	}
+	return [][]string{{e.word}}
+}
+
+// joinWords is each of the argvs a with each choice of b after it, or, past maxAlternatives,
+// every choice of b after each of a.
+func joinWords(a, b [][]string) [][]string {
+	if len(a)*len(b) > maxAlternatives {
+		b = [][]string{slices.Concat(b...)}
+	}
+	joined := make([][]string, 0, len(a)*len(b))
+	for _, x := range a {
+		for _, y := range b {
+			joined = append(joined, slices.Concat(x, y))
+		}
+	}
+	return joined
+}
+
+// listVariableWords is the words of each list the variable name of f can be, nil when it is
+// no list: a YAML list (one choice), or a template that opens with a list literal or a
+// parenthesis ({{ ['--yes'] if c else [] }}), one choice per list its conditionals can pick.
+// A flag is a word; any other item is jinjaValue, since only a flag is judged after the first
+// argument.
+func listVariableWords(f verbFile, name string) [][]string {
+	word := func(w string) string {
+		if isFlag(w) {
+			return w
+		}
+		return jinjaValue
+	}
+	if list := f.lists[name]; list != nil {
+		words := make([]string, 0, len(list.Content))
+		for _, item := range list.Content {
+			if item.Kind == yaml.ScalarNode && !strings.Contains(item.Value, "{{") {
+				words = append(words, word(item.Value))
+			} else {
+				words = append(words, jinjaValue)
+			}
+		}
+		return [][]string{words}
+	}
+	expr := f.exprs[name]
+	if !strings.HasPrefix(expr, "{{") || !strings.HasSuffix(expr, "}}") {
+		return nil
+	}
+	tokens, ok := listTokens(expr[2 : len(expr)-2])
+	if !ok || len(tokens) == 0 || tokens[0].kind != '[' && tokens[0].kind != '(' {
+		return nil
+	}
+	if _, balanced := jinjaElements(tokens); !balanced {
+		return nil
+	}
+	var choices [][]string
+	for _, elements := range jinjaAlternatives(tokens) {
+		slices.SortFunc(elements, func(a, b jinjaElement) int { return a.pos - b.pos })
+		words := make([]string, 0, len(elements))
+		for _, e := range elements {
+			if e.name || e.path || e.word == jinjaValue {
+				words = append(words, jinjaValue)
+			} else {
+				words = append(words, word(e.word))
+			}
+		}
+		choices = append(choices, words)
+	}
+	return choices
 }
 
 // maxAlternatives bounds the argvs one template is read as; past it, the choices of a later
@@ -782,9 +887,13 @@ func jinjaAlternatives(tokens []listToken) [][]jinjaElement {
 	return alternatives
 }
 
-// termAlternatives is the choices of one balanced term of a sum: a parenthesised expression's,
-// or the elements of every list literal inside any other term, as one choice.
+// termAlternatives is the choices of one balanced term of a sum: a lone name's (a list
+// variable, spread), a parenthesised expression's, or the elements of every list literal inside
+// any other term, as one choice.
 func termAlternatives(term []listToken) [][]jinjaElement {
+	if len(term) == 1 && term[0].kind == 'i' && !jinjaKeywords[term[0].text] {
+		return [][]jinjaElement{{{pos: term[0].pos, word: term[0].text, name: true, spread: true}}}
+	}
 	if len(term) >= 2 && term[0].kind == '(' && closingIndex(term) == len(term)-1 {
 		return jinjaAlternatives(term[1 : len(term)-1])
 	}
@@ -1191,16 +1300,17 @@ func importsFile(t uxTask, vars map[string]string, rel string) bool {
 	return target == rel || strings.HasSuffix(target, "/"+rel)
 }
 
-// verbChecked is whether the call at index is checked: --help read before it into a register,
-// and each of the call's verbs and flags asserted in that register with the play named, or its
-// failure tolerated and its register asserted after it with the play named.
-// The help read is resolved through the file's variables as the call is, so the two name the
-// same command however each spells it.
-func verbChecked(tasks []uxTask, vars map[string]string, index int, c commandCall) bool {
+// uncheckedVerbs is the call's verbs and flags nothing checks, none when the call at task index
+// of f is checked: --help read before it into a register, and each of the call's verbs and
+// flags asserted in that register with the play named, or its failure tolerated and its
+// register asserted after it with the play named. The help read is resolved through the file's
+// variables as the call is, so the two name the same command however each spells it.
+func uncheckedVerbs(f verbFile, index int, c commandCall) []string {
+	tasks, vars := f.tasks, f.vars
 	helpRegister := ""
 	unchecked := slices.Clone(c.verbs)
 	for _, t := range tasks[:index] {
-		if slices.ContainsFunc(taskCalls(t, vars), func(p commandCall) bool {
+		if slices.ContainsFunc(taskCalls(t, f), func(p commandCall) bool {
 			return p.name == c.name && (p.verb == "--help" || p.verb == "-h")
 		}) {
 			helpRegister = argRegister(t)
@@ -1211,14 +1321,15 @@ func verbChecked(tasks []uxTask, vars map[string]string, index int, c commandCal
 		}
 		unchecked = slices.DeleteFunc(unchecked, func(v string) bool { return namesThePlay(t, vars, v) })
 		if len(unchecked) == 0 {
-			return true
+			return nil
 		}
 	}
 	register := argRegister(tasks[index])
-	if register == "" || mappingValue(tasks[index].node, "failed_when") == nil {
-		return false
+	if register != "" && mappingValue(tasks[index].node, "failed_when") != nil &&
+		slices.ContainsFunc(tasks[index+1:], func(t uxTask) bool { return namesThePlay(t, vars, register) }) {
+		return nil
 	}
-	return slices.ContainsFunc(tasks[index+1:], func(t uxTask) bool { return namesThePlay(t, vars, register) })
+	return unchecked
 }
 
 // namesThePlay is whether a task is an assert or fail that tests what and names a play.
