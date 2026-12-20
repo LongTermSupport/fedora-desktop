@@ -16,7 +16,7 @@ const (
 	complete verdict = iota
 	mokRequired
 	driverMissing
-	building
+	moduleNotFound
 	driverMismatch
 	rebootRequired
 	incomplete
@@ -32,7 +32,7 @@ func judge(f *facts) verdict {
 	case f.pkg("akmod-nvidia").state == no:
 		return driverMissing
 	case f.built == no:
-		return building
+		return moduleNotFound
 	case f.driverMismatch():
 		return driverMismatch
 	case f.built == yes && !f.nvidiaLoaded && f.modulesErr == nil:
@@ -494,12 +494,12 @@ func (r *report) summary(f *facts, v verdict) {
 		r.line(r.paint(yellow+term.Bold, "⚠  AKMOD-NVIDIA NOT INSTALLED"))
 		say("akmod-nvidia is not installed. Install it with:")
 		say("./" + play)
-	case building:
-		r.line(r.paint(yellow+term.Bold, "⚠  KERNEL MODULE STILL BUILDING"))
-		say("modinfo finds no nvidia module for the running kernel; akmods may still be compiling it.")
-		say("This can take 5-10 minutes after installation.")
-		say("Check status with: modinfo -F version nvidia")
-		say("When complete, reboot to load the driver.")
+	case moduleNotFound:
+		r.line(r.paint(yellow+term.Bold, "⚠  NO NVIDIA MODULE FOUND FOR THE RUNNING KERNEL"))
+		say("modinfo finds no nvidia module in the running kernel's module tree.")
+		say("akmods still compiling it is one cause; a failed build looks the same to modinfo.")
+		say("Look again with: modinfo -F version nvidia")
+		say("akmods' own record of the build: journalctl -b -u akmods")
 	case rebootRequired:
 		r.line(r.paint(yellow+term.Bold, "⚠  REBOOT REQUIRED"))
 		say("NVIDIA kernel modules are built but not loaded.")
