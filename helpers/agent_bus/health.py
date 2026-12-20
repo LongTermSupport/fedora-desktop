@@ -246,7 +246,7 @@ def status_report(team: str, hs: Mapping[str, str], record: Mapping | None, now:
                                 f"journalctl -u {hs_unit(team)} -n 40 --no-pager says why; "
                                 f"ccy-teams apply {team} starts it"))
     if record is None:
-        problems.append(Problem("the health check has never run",
+        problems.append(Problem("no health record found: the health check has not run, or its record was removed",
                                 f"ccy-teams apply {team} installs and starts {health_timer(team)}"))
     else:
         if now > record["expires"]:

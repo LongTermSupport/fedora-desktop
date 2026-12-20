@@ -267,7 +267,7 @@ def assess_heartbeat(document: dict | None, *, now: int, max_age: int) -> Heartb
     path_unit = document.get("path_unit")
     service_unit = document.get("service_unit")
     if written is None or not isinstance(path_unit, dict) or not isinstance(service_unit, dict):
-        return HeartbeatAssessment("absent", "heartbeat document is malformed; treating the bridge as not installed")
+        return HeartbeatAssessment("absent", "heartbeat document is malformed; whether the bridge runs cannot be told")
     age = now - written
     if age < 0 or age > max_age:
         return HeartbeatAssessment(

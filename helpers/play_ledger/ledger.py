@@ -248,10 +248,10 @@ def build_record(
 def genesis_record(*, commit: str, at: str) -> dict[str, Any]:
     """The record written when the ledger is created.
 
-    Nothing is backfilled: a play with no record has never been run here, and
-    silence is the correct output for it. This record is what makes that silence
-    unambiguous — without it, "no record" cannot be told apart from "run before
-    the ledger existed", and every silence would be a guess.
+    Nothing is backfilled: a play with no record has not been run here since this
+    record was written, which is all "no record" says. It may have run before that, or
+    not through run.bash (issue #711); `changed_plays` looks at its deployed files for
+    those runs. This record's `at` is when the ledger's evidence begins.
     """
     _require(bool(_COMMIT_RE.match(commit)), f"commit must be a 40-hex sha, got {commit!r}")
     _require(bool(_TIMESTAMP_RE.match(at)), f"at must be UTC ISO 8601, got {at!r}")
