@@ -298,7 +298,7 @@ func (r *running) provisionAndCheck(ctx context.Context, check string) error {
 	if err != nil {
 		return err
 	}
-	r.note("RUN-BASH-EXIT " + strconv.Itoa(shellStatus(rc)) + "\n")
+	r.note(transcriptLine(rc))
 	// The fixture and the reboot are the scenario's to ask for, together: what the fixture
 	// sets up is what the boot has to pick up (E39).
 	if r.s.Reboot {

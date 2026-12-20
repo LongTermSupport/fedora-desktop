@@ -210,6 +210,15 @@ func TestStatusOfKeepsTheVerdictOutOfTheStatus(t *testing.T) {
 		t.Errorf("a command's own 124 read as the bound: %v", got)
 	}
 	if shellStatus(runEnd{verdict: runEndedByHarness}) != 1 {
-		t.Error("a run the harness ended is not run.bash failing at the transcript edge")
+		t.Error("a run the harness ended is not member-ssh failing")
+	}
+	for end, want := range map[runEnd]string{
+		{verdict: runTimedOut}:       "RUN-BASH-ENDED timed-out\n",
+		{verdict: runEndedByHarness}: "RUN-BASH-ENDED by-harness\n",
+		{status: 124}:                "RUN-BASH-EXIT 124\n",
+	} {
+		if got := transcriptLine(end); got != want {
+			t.Errorf("transcriptLine(%+v) = %q, want %q", end, got, want)
+		}
 	}
 }

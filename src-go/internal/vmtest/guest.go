@@ -163,10 +163,25 @@ func (e runEnd) String() string {
 	return fmt.Sprintf("exited %d", e.status)
 }
 
-// shellStatus is the end as a shell's exit status, for the edges that report one (the
-// transcript's RUN-BASH-EXIT line, member-ssh's exit): 124 for the bound, as timeout(1) gives,
-// and 1 for a run the harness ended, which judge_run reads as run.bash failing (a fail, never an
-// error).
+// transcriptLine is the line the transcript records for run.bash's end: its own exit status in
+// RUN-BASH-EXIT for a run that exited, and the harness's verdict in a RUN-BASH-ENDED line of its
+// own otherwise, which transcript.py judges before any exit status (issue #713: a 124 or a 1
+// written into the exit line read as run.bash's own failure, and a run.bash that exits 124 by
+// itself could not be told from the bound).
+func transcriptLine(e runEnd) string {
+	switch e.verdict {
+	case runTimedOut:
+		return "RUN-BASH-ENDED timed-out\n"
+	case runEndedByHarness:
+		return "RUN-BASH-ENDED by-harness\n"
+	case runExited:
+	}
+	return "RUN-BASH-EXIT " + strconv.Itoa(e.status) + "\n"
+}
+
+// shellStatus is the end as member-ssh's exit status, the one edge that must report a shell's
+// status: 124 for the bound, as timeout(1) gives (member-ssh says so on stderr first), and 1 for
+// a run the harness ended.
 func shellStatus(e runEnd) int {
 	switch e.verdict {
 	case runTimedOut:
