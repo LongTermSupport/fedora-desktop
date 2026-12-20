@@ -24,9 +24,11 @@ import (
 //
 // A command is one some task of the scanned files installs: a build-go-command.yml or
 // ccy-release-command.yml import (a vars key ending in command_dest), a copy, template,
-// get_url or file link whose dest is under a bin or libexec directory (one per literal item of
-// its loop or with_items when the dest names {{ item }} or {{ item.key }}), or a file of a
-// repository directory ({{ root_dir }}/<dir>/) a copy or synchronize puts into one. It is known
+// get_url or file link whose dest is under a bin or libexec directory (one per item of its
+// loop, with_items or with_list, a literal list or a list variable the same file sets, when the
+// dest names {{ item }} or {{ item.key }}), a file of a repository directory a copy or
+// synchronize puts into one (src {{ root_dir }}/<dir>/, or a relative src found as Ansible
+// finds it), or a member an unarchive into one includes (by its base name). It is known
 // by its file name, so a call through a variable the same file sets (vars, set_fact) is
 // resolved to it.
 //
@@ -80,6 +82,8 @@ type verbFile struct {
 	rel   string
 	tasks []uxTask
 	vars  map[string]string
+	// lists are the list variables it sets, which a loop may name.
+	lists map[string]*yaml.Node
 }
 
 // install is one task that installs a command: its file, its place in that file's tasks, and
@@ -113,7 +117,7 @@ func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 	installed := map[string][]install{}
 	for _, f := range files {
 		for i, t := range f.tasks {
-			for _, name := range installedNames(fsys, t, f.vars) {
+			for _, name := range installedNames(fsys, t, f) {
 				installed[name] = append(installed[name], install{rel: f.rel, index: i, tags: tagsOf(t)})
 			}
 		}
@@ -153,7 +157,7 @@ func uncheckedCall(files []verbFile, installed map[string][]install, f verbFile,
 
 // readVerbFile is one file's tasks and variables, or false when it is not YAML.
 func readVerbFile(src yamlSource) (verbFile, bool) {
-	f := verbFile{rel: src.rel, vars: map[string]string{}}
+	f := verbFile{rel: src.rel, vars: map[string]string{}, lists: map[string]*yaml.Node{}}
 	dec := yaml.NewDecoder(bytes.NewReader(src.data))
 	for {
 		var doc yaml.Node
@@ -166,27 +170,31 @@ func readVerbFile(src yamlSource) (verbFile, bool) {
 		}
 		for _, top := range doc.Content {
 			f.tasks = append(f.tasks, runTasks(top)...)
-			collectVars(top, f.vars)
+			collectVars(top, f)
 		}
 	}
 }
 
-// collectVars adds every scalar a vars mapping or a set_fact sets, anywhere under n.
-func collectVars(n *yaml.Node, vars map[string]string) {
+// collectVars adds every scalar and list a vars mapping or a set_fact sets, anywhere under n.
+func collectVars(n *yaml.Node, f verbFile) {
 	if n.Kind == yaml.MappingNode {
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			key, value := n.Content[i].Value, n.Content[i+1]
 			if (key == keyVars || shortName(key) == modSetFact) && value.Kind == yaml.MappingNode {
 				for j := 0; j+1 < len(value.Content); j += 2 {
-					if value.Content[j+1].Kind == yaml.ScalarNode {
-						vars[value.Content[j].Value] = squeezeTemplates(value.Content[j+1].Value)
+					switch v := value.Content[j+1]; v.Kind {
+					case yaml.ScalarNode:
+						f.vars[value.Content[j].Value] = squeezeTemplates(v.Value)
+					case yaml.SequenceNode:
+						f.lists[value.Content[j].Value] = v
+					case yaml.DocumentNode, yaml.MappingNode, yaml.AliasNode:
 					}
 				}
 			}
 		}
 	}
 	for _, child := range n.Content {
-		collectVars(child, vars)
+		collectVars(child, f)
 	}
 }
 
@@ -239,13 +247,16 @@ func installsOf(installed map[string][]install, c commandCall) []install {
 	return ins
 }
 
-// installedNames is the keys of the commands a task installs: one command, one per literal
-// item of a loop its dest names the item in, or every file of a repository directory it copies
-// into a directory of commands.
-func installedNames(fsys fs.FS, t uxTask, vars map[string]string) []string {
+// installedNames is the keys of the commands a task of f installs: one command, one per item
+// of a loop its dest names the item in, every file of a repository directory it copies into a
+// directory of commands, or each member an unarchive into one includes.
+func installedNames(fsys fs.FS, t uxTask, f verbFile) []string {
+	vars := f.vars
 	switch t.module {
 	case modImportTasks, modIncludeTasks:
 		return commandDestKeys(t, vars)
+	case modUnarchive:
+		return unarchivedNames(t, resolve(squeezeTemplates(argText(t, "dest")), vars))
 	case modCopy, modTemplate, "get_url", modFile, modSynchronize:
 		dest := argText(t, "dest")
 		if t.module == modFile {
@@ -256,11 +267,11 @@ func installedNames(fsys fs.FS, t uxTask, vars map[string]string) []string {
 				dest = argText(t, "path")
 			}
 		}
-		if names := directoryCopyNames(fsys, t, resolve(squeezeTemplates(dest), vars), vars); names != nil {
+		if names := directoryCopyNames(fsys, t, resolve(squeezeTemplates(dest), vars), f); names != nil {
 			return names
 		}
 		var names []string
-		for _, d := range loopDests(t, squeezeTemplates(dest)) {
+		for _, d := range loopDests(t, squeezeTemplates(dest), f.lists) {
 			if d = resolve(d, vars); binDir.MatchString(d) {
 				names = append(names, installKey(d))
 			}
@@ -291,15 +302,53 @@ const modSynchronize = "synchronize"
 // commandDir is a directory of commands, or a path inside one.
 var commandDir = regexp.MustCompile(`/(?:s?bin|libexec)(?:/|$)`)
 
-// loopDests is a dest for each literal item of a task's loop or with_items, when the dest
-// names the item ({{item}}, or {{item.key}} of a mapping item); an item that leaves the dest
-// naming it is no dest. Any other dest is itself.
-func loopDests(t uxTask, dest string) []string {
-	items := mappingValue(t.node, "loop")
-	if items == nil {
-		items = mappingValue(t.node, "with_items")
+// unarchivedNames is the key of each member an unarchive into a directory of commands
+// includes, by its base name (the play's extra_opts may strip the leading directories). With
+// no include the members are not known, so nothing.
+func unarchivedNames(t uxTask, dest string) []string {
+	args := t.moduleValue()
+	if args == nil || args.Kind != yaml.MappingNode || !commandDir.MatchString(dest) {
+		return nil
 	}
-	if items == nil || items.Kind != yaml.SequenceNode || !strings.Contains(dest, "{{item") {
+	var names []string
+	for _, item := range itemsOf(mappingValue(args, "include")) {
+		if item.Kind == yaml.ScalarNode {
+			names = append(names, installKey(strings.TrimSuffix(dest, "/")+"/"+path.Base(item.Value)))
+		}
+	}
+	return names
+}
+
+// listLoopKeys are the keys a task's loop over a list's items may be under.
+var listLoopKeys = []string{"loop", "with_items", "with_list"}
+
+// loopList is the list a task loops over: a literal list under loop, with_items or with_list,
+// or a list variable the file sets, named by the loop's template; nil for any other.
+func loopList(t uxTask, lists map[string]*yaml.Node) *yaml.Node {
+	for _, key := range listLoopKeys {
+		items := mappingValue(t.node, key)
+		if items == nil {
+			continue
+		}
+		if items.Kind == yaml.ScalarNode {
+			if m := plainVar.FindStringSubmatch(squeezeTemplates(items.Value)); m != nil && m[0] == squeezeTemplates(items.Value) {
+				return lists[m[1]]
+			}
+		}
+		if items.Kind == yaml.SequenceNode {
+			return items
+		}
+		return nil
+	}
+	return nil
+}
+
+// loopDests is a dest for each item of a task's loop (loopList), when the dest names the item
+// ({{item}}, or {{item.key}} of a mapping item); an item that leaves the dest naming it is no
+// dest. Any other dest is itself.
+func loopDests(t uxTask, dest string, lists map[string]*yaml.Node) []string {
+	items := loopList(t, lists)
+	if items == nil || !strings.Contains(dest, "{{item") {
 		return []string{dest}
 	}
 	var dests []string
@@ -324,18 +373,20 @@ func loopDests(t uxTask, dest string) []string {
 }
 
 // directoryCopyNames is the keys of the commands a copy or synchronize of a repository
-// directory ({{ root_dir }}/<dir>/, its contents) into a directory of commands installs: each
-// file under it, at its place under dest. Nil for any other task, or a directory not in fsys.
-func directoryCopyNames(fsys fs.FS, t uxTask, dest string, vars map[string]string) []string {
+// directory (its contents: a src ending in /) into a directory of commands installs: each file
+// under it, at its place under dest. Nil for any other task, or a directory not in fsys.
+func directoryCopyNames(fsys fs.FS, t uxTask, dest string, f verbFile) []string {
 	if t.module != modCopy && t.module != modSynchronize {
 		return nil
 	}
-	src := resolve(squeezeTemplates(argText(t, "src")), vars)
-	dir, ok := strings.CutPrefix(src, "{{root_dir}}/")
-	if !ok || !strings.HasSuffix(dir, "/") || !commandDir.MatchString(dest) {
+	src := resolve(squeezeTemplates(argText(t, "src")), f.vars)
+	if !strings.HasSuffix(src, "/") || !commandDir.MatchString(dest) {
 		return nil
 	}
-	dir = strings.TrimSuffix(dir, "/")
+	dir, ok := sourceDir(fsys, f.rel, strings.TrimSuffix(src, "/"))
+	if !ok {
+		return nil
+	}
 	dest = strings.TrimSuffix(dest, "/")
 	var names []string
 	err := fs.WalkDir(fsys, dir, func(p string, d fs.DirEntry, err error) error {
@@ -348,6 +399,34 @@ func directoryCopyNames(fsys fs.FS, t uxTask, dest string, vars map[string]strin
 		return nil
 	}
 	return names
+}
+
+// sourceDir is the repository directory a copy's src names from the file rel: under
+// {{ root_dir }}, or a relative src found as Ansible finds one, beside the file or its parent,
+// directly or under files/ (a play's files/, or a role's for a role's tasks); false when none
+// is a directory.
+func sourceDir(fsys fs.FS, rel, src string) (string, bool) {
+	if dir, ok := strings.CutPrefix(src, "{{root_dir}}/"); ok {
+		return dir, isDir(fsys, dir)
+	}
+	if strings.HasPrefix(src, "/") || strings.Contains(src, "{{") {
+		return "", false
+	}
+	base := path.Dir(rel)
+	for _, dir := range []string{base, path.Dir(base)} {
+		for _, candidate := range []string{path.Join(dir, "files", src), path.Join(dir, src)} {
+			if isDir(fsys, candidate) {
+				return candidate, true
+			}
+		}
+	}
+	return "", false
+}
+
+// isDir is whether p is a directory in fsys.
+func isDir(fsys fs.FS, p string) bool {
+	info, err := fs.Stat(fsys, p)
+	return err == nil && info.IsDir()
 }
 
 // taskCalls is every command a command, shell or raw task runs, with its first argument.

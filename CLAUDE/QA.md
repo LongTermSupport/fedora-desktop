@@ -3267,9 +3267,12 @@ includes it.
 installed copy has it. A `command`, `shell` or `raw` task that runs a command some task of the
 scanned files installs (a `build-go-command.yml` or `ccy-release-command.yml` import, by its
 `*command_dest` variable, a `copy`, `template`, `get_url` or `file` link into a `bin` or
-`libexec` directory, one per literal item of its `loop` or `with_items` when the dest names
-`{{ item }}` or `{{ item.<key> }}`, or each file of a repository directory
-`{{ root_dir }}/<dir>/` that a `copy` or `synchronize` puts into one), with an argument other than `--help`, `-h` or `--version`, where the copy
+`libexec` directory, one per item of its `loop`, `with_items` or `with_list` (a literal list
+or a list variable the same file sets) when the dest names `{{ item }}` or
+`{{ item.<key> }}`, each file of a repository directory that a `copy` or `synchronize` puts
+into one (src `{{ root_dir }}/<dir>/`, or a relative src found as Ansible finds it: beside the
+file or its parent, directly or under `files/`), or each member an `unarchive` into one
+includes, by its base name), with an argument other than `--help`, `-h` or `--version`, where the copy
 it meets may come from another run: no install of that command earlier in the same file or in
 a task file it imports or includes before the call, and, for a task file, not every file that
 imports or includes it installs the command before the import. An earlier install counts only when it runs under every `--tags` selection that runs
