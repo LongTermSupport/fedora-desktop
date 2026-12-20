@@ -1,0 +1,8 @@
+---
+# Fixture for deployed-command-verb-unchecked (review 9, N29): a task file
+# playbooks/play-loop-calls.yml includes with a loop over a literal list, so its call's item is
+# each item of that loop; nothing checks the verb. The line with the finding marker is a finding.
+- name: Run the tool with the include's item
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, "{{ item }}"]
+  changed_when: false
