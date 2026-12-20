@@ -131,9 +131,11 @@ loop); `32681fde4` red and `74839ef19` green (a `remote_src` directory copy is n
 and N22): `538fc5325` red and `cad17226b` green (each call judged per run through its
 variables); `6f6d6789b` red and `b60173f76` green (`loop_var`, a single file into a commands
 directory, fileglob loops, `get_url` into a directory). `bcacfa0f2` records N23's four call forms
-(referral 4). `a04f8a92a`, `7cb328987` and `02f87d5fe` add the left-out
-records (Scope decision). The conformance reviewer reproduced every red and green run up to
-`040154159` (its reviews, below).
+(referral 4). Round 13 (the eighth review's N26 to N28): `5da714cc5` red and `1367b4770` green
+(a call's verb taken from its loop item is judged per item, closing a false report);
+`50642848b` records N26's and N27's forms (referral 4). `a04f8a92a`, `7cb328987` and
+`02f87d5fe` add the left-out records (Scope decision). The conformance reviewer reproduced every
+red and green run up to `bcacfa0f2` (its reviews, below).
 
 Two departures in these rounds. `0eb9f3622` (the copy-look assert change) left the entry point
 red: the rule reported both copy-look calls, a false report its next pair `c163acfed`/`407288e9b`
@@ -366,13 +368,16 @@ widenings:
 - `CLAUDE/QA.md` says none of the real-tree fixes was made for the `--tags never` selection
   (`44290fb7b`).
 
-Seventeen `# LEFT-OUT:` records remain, and the harness requires all seventeen: the `when:`
+Twenty-six `# LEFT-OUT:` records remain, and the harness requires all of them: the `when:`
 install and `--skip-tags` (miss 5), `import_playbook` tags (outside the class), the sub-verb
-(miss 4), a flag asserted bare (referral 3), N23's four call forms (`sudo`/`env` with options, a
-wrapper command, a shell keyword, a play's `handlers:`; referral 4), and the clause 3.2 gaps: a
+(miss 4), a flag asserted bare (referral 3), the call and install forms of referral 4 (N23's
+`sudo`/`env` with options, a wrapper command, a shell keyword and a play's `handlers:`; N26's
+backquotes, `bash -c`, a loop of command lines, `args: {cmd: ...}`, `expect` and a `pipe`
+lookup; N27's installs by `go build -o` and `install -m`), and the clause 3.2 gaps: a
 `host_vars` loop and an `unarchive` with no `include` (miss 7), an argv with no static command
-name, a directory `src` with no static value, two `remote_src` directory copies (literal, and one
-the play sets true), a `get_url` url and a fileglob pattern with no static value.
+name, a call's loop item the gate cannot read (a value, not a verb), a directory `src` with no
+static value, two `remote_src` directory copies (literal, and one the play sets true), a
+`get_url` url and a fileglob pattern with no static value.
 
 The two false reports the review named (finding 5), a `--help` check whose task names the
 command through a variable (issue #714) and an install in a task file the same play imports
@@ -471,7 +476,7 @@ rc (an unreachable host, a module error) passed them. Both now count every call 
 did not exit 0 (`0eb9f3622`), with `tests/helpers/agent_bus/test_play_lightning_look_assert.py`
 templating each assert through the real ansible: red on the earlier assert, green now.
 
-qa-ansible: no finding at `58701545c`, `78fe1b851`, `c7f4ed3a0`, `8e67a6bf8`, `74839ef19`, `040154159` or `bcacfa0f2` ("no
+qa-ansible: no finding at `58701545c`, `78fe1b851`, `c7f4ed3a0`, `8e67a6bf8`, `74839ef19`, `040154159`, `bcacfa0f2` or `50642848b` ("no
 violation of the 38 checks").
 
 ## Decisions referred to the owner
@@ -488,6 +493,7 @@ violation of the 38 checks").
    any reason." Fixed 0, remaining 13. What it would take: link each deployed program to its
    installing play, judge its calls in bash (`mvdan.cc/sh`), Python and Go, and give each of the
    13 a version check that names the play.
+
 2. **Misses 4 and 5 (its `when:` and `--skip-tags` half)**, left narrower.
    Bullet: "Leaving a [Rule] narrower than an independent search under clause 3.1 showed it
    should be, where the reason is that the wider check is harder to build without
@@ -495,6 +501,7 @@ violation of the 38 checks").
    remaining 0 known. What to try: for 4, a sub-verb list per command read from its own `--help`;
    for 5, a finding only where the install's `when:` is not one the call also carries, and
    reading `--skip-tags` selections as `--tags` ones are read.
+
 3. **A flag asserted bare counts as checked** (the fifth review's N14). The rule clears a flag
    when an assert naming the play contains it anywhere, so an assert of `'[--yes]'` passed a
    `container-images` that has `prune` (whose usage also prints `[--yes]`) but predates
@@ -509,19 +516,37 @@ violation of the 38 checks").
    flag with its verb where its usage prints them on one line. What to try: an assert that
    checks the flag inside the verb's own usage block, read by the rule from the help text's
    layout.
-4. **Four call forms not read** (the seventh review's N23): a command behind `sudo` or `env`
-   with options, behind a wrapper command (`timeout`, `nice`, `setsid`, `flock`, `runuser`,
-   `xargs`), after a shell keyword (`if`, `!`, `while`), and in a play's `handlers:`. Bullet:
-   "Leaving a [Rule] narrower than an independent search under clause 3.1 showed it should be,
-   where the reason is that the wider check is harder to build without [False positives] rather
-   than that the [Hazard] is absent from what it would add." The reason: a wrapper's own option
-   count varies (`timeout -k 5 30`, `flock -n file`), so reading its command needs a per-wrapper
-   grammar that would misread the forms it does not know; the coordinator directed recording
-   these rather than a fourth round of widening, as none occurs in the tree. Fixed 0, remaining 0
-   known (the review's search found none before a deployed command). Kept as four `# LEFT-OUT:`
-   records (`bcacfa0f2`), a `CLAUDE/QA.md` bullet, and issue #716 for the owner's decision. What
-   to try: skip the options of `sudo` and `env`; a table of wrappers with their option grammar;
-   the word after a shell keyword; handlers read as tasks of their play's run.
+
+4. **Call and install forms not read** (the seventh review's N23, the eighth's N26 and N27),
+   all referred in issue #716, none occurring in the tree (each review's search found none before
+   a deployed command). Fixed 0, remaining 0 known. They are recorded as `# LEFT-OUT:` fixtures
+   (`bcacfa0f2`, `50642848b`) and a `CLAUDE/QA.md` bullet. They fall into two groups, and only
+   the first rests on the quoted bullet:
+
+   - **Forms the wider check would misread.** Bullet: "Leaving a [Rule] narrower than an
+     independent search under clause 3.1 showed it should be, where the reason is that the wider
+     check is harder to build without [False positives] rather than that the [Hazard] is absent
+     from what it would add." A command behind `sudo` or `env` with options, or behind a wrapper
+     (`timeout`, `nice`, `setsid`, `flock`, `runuser`, `xargs`): each takes its own options
+     (`timeout -k 5 30`, `flock -n file`, `sudo -u root`), so reading its command needs a grammar
+     per program that misreads any form it does not know. An install by a command task (`go build -o`, `install -m`): the destination word depends on each program's argument grammar the same
+     way. `bash -c` and a `pipe` lookup: the nested string is a shell program of its own, whose
+     words are read only as far as the rule reads shell, so a wider reading carries this rule's
+     shell-reading limits into a second level. A play's `handlers:`: a handler runs at the end of
+     its play or at a flush, not where it is written, so pairing it with the installs before it
+     needs a model of when it runs; read in place, it would be reported or cleared against
+     installs it does not follow.
+   - **Forms left for the owner by the coordinator's direction alone.** No false-report
+     difficulty is claimed for these, and the bullet above does not cover them: a command after
+     a shell keyword (`if`, `!`, `while`), inside backquotes, the items of a loop of command lines,
+     the module's `args: {cmd: ...}` form, and `ansible.builtin.expect`. The team's coordinator
+     directed recording them rather than further rounds of widening, since none occurs in the
+     tree; whether to widen for them is the owner's decision in #716.
+
+   What to try: skip the options of `sudo` and `env`; a table of wrappers and installers with
+   their option grammar; the word after a shell keyword; split backquotes as `$(...)` is split;
+   read a `-c` string and `args.cmd`; judge each item of a command-line loop; treat `expect` and
+   `pipe` as calls; handlers paired at their flush points.
 
 The rule will merge at the width above with no known instance of its class unfixed.
 
@@ -529,7 +554,7 @@ The rule will merge at the width above with no known instance of its class unfix
 
 `deployed-command-verb-unchecked` is one of the 38 checks of `scripts/qa-ansible.bash` (in its
 catalogue and pass line), which fails on a finding. Green through that entry point at
-`0786add5d`, at `58701545c` and at the final work commit `bcacfa0f2` ("no violation of the 38
+`0786add5d`, at `58701545c` and at the final work commit `50642848b` ("no violation of the 38
 checks", the rule named among them). CI runs it: the
 `qa-ansible` gate of `scripts/qa-gates.tsv`, run by `qa-changed.bash` on a change under its
 scope and by `qa-all.bash`; this remediation did not change CI.
@@ -679,4 +704,18 @@ findings and their resolution:
   the coordinator's direction to stop widening for forms the tree does not hold.
 - N24, the Scope decision table and Proof's reproduction note: corrected.
 
-**Eighth review**: pending, on the final work commit `bcacfa0f2`.
+**Eighth review**, on the work to `bcacfa0f2`:
+`CLAUDE/DBF/2026-12-19-deployed-command-verb-unchecked-review-8.md`. Verdict: does not yet
+conform; N21, N22 and N24 resolved and N23 on a recorded route; the reds at `538fc5325` and
+`6f6d6789b` and the greens reproduced. Its findings and their resolution:
+
+- N25, referral 4's reason fits only half its forms: referral 4 now splits them, giving the
+  false-report difficulty where there is one (wrappers, `sudo`/`env` options, `handlers:`, and
+  N26's and N27's grammar-bound forms) and saying plainly which are left by the coordinator's
+  direction alone.
+- N26 and N27, call and install forms neither seen nor recorded: recorded (`50642848b`) and
+  added to referral 4 and issue #716.
+- N28, a verb taken from the call's loop item reported though checked (a false report): fixed,
+  each readable item judged as its own call (`5da714cc5`/`1367b4770`).
+
+**Ninth review**: pending, on the final work commit `50642848b`.
