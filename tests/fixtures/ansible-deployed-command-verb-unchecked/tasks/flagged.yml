@@ -207,6 +207,28 @@
   ansible.builtin.command: /usr/local/bin/item-dir-tool --report  # EXPECT-FINDING
   changed_when: false
 
+# Commands installed into a dest the importer names: a single-file copy, template and get_url,
+# a loop, and a directory copy (review 6, N18).
+- name: Ask a command copied into the directory the import names
+  ansible.builtin.command: /usr/local/bin/dest-file-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command rendered into the directory the import names
+  ansible.builtin.command: /usr/local/bin/dest-template-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command downloaded into the directory the import names
+  ansible.builtin.command: /usr/local/bin/dest-url-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command a loop copied into the directory the import names
+  ansible.builtin.command: /usr/local/bin/dest-loop-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command of the directory copied into the directory the importing play names
+  ansible.builtin.command: /usr/local/bin/dest-dir-tool --report  # EXPECT-FINDING
+  changed_when: false
+
 # Commands play-installs.yml installs by loops over lists that vars files set.
 - name: Scan with a tool a vars_files file lists
   ansible.builtin.command: /usr/local/bin/varfile-tool scan  # EXPECT-FINDING

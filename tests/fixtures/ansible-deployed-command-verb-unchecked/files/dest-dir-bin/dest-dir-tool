@@ -1,0 +1,1 @@
+fixture: a command tasks/install-importer-dest.yml installs by copying this directory into a dest its importing play names
