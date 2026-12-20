@@ -3366,6 +3366,13 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
 
 - An `unarchive` with no `include`: the archive's members are not known.
 
+- A flag counts as checked when an assert or fail naming the play contains it anywhere, so a
+  bare `'--yes' in help.stdout` passes a copy where another verb's usage prints `--yes` but
+  this verb predates it. Requiring the verb in the same asserted string would wrongly report
+  correct asserts where a command prints its flags on lines below the verb (`ccy-sessions`
+  does), so the choice is left to the owner. Meanwhile, assert a flag with its verb where its
+  usage prints them on one line (below).
+
 - An argv template with no static command name gives no call: one that is not Jinja list
   literals (`"{{ cmd_line | split(' ') }}"`), an unbalanced or unterminated one, or one whose
   first element is no quoted path, name or `~` concatenation ending in a quoted path. Its
@@ -3382,7 +3389,7 @@ with "the installed `<command>` predates `<verb>`: run `play-<name>.yml` first" 
 was written, as `tasks/nvidia-boot-image.yml` does for `update-only --newest-kernel`. Assert a
 flag with its verb, as its usage line prints them (`old-range reown --plan FILE [--yes]`), never
 the bare flag: another verb's usage may offer the same flag, and a copy that has that verb but
-predates this one would pass (the rule cannot tell, so this is the author's to get right). Where
+predates this one would pass (a left-out form, above). Where
 the exit status is the answer, the `--boot-floor` pattern in `play-nvidia.yml` serves: tolerate the
 failure, then assert the exit is one of the expected ones, naming the play that installs the
 command. A call that can install the command first in the same run (an import of the install

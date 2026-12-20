@@ -70,7 +70,10 @@ import (
 // gates each import or include on the chain adds). The copy the call meets is then
 // the one the same run installed from the same commit, so it cannot predate the verb. The
 // misses, where the hazard can arise: an install behind a when: counts as done, and so does one
-// --skip-tags skips; a sub-verb (seats list) is a value, so only seats is judged; a loop over a
+// --skip-tags skips; a sub-verb (seats list) is a value, so only seats is judged; a flag an
+// assert names anywhere counts as checked, though another verb's usage may print it (requiring
+// the verb in the same string would report a command whose usage prints its flags on lines
+// below the verb, so that is left to the owner); a loop over a
 // variable no run's variables hold (a host_vars list, which the gate does not read), a
 // directory copy whose src is a template other than root_dir (its value exists only when the
 // play runs) and an unarchive with no include install no command the rule knows; and an argv with no static command name (a template that

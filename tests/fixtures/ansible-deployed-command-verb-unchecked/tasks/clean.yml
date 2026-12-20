@@ -199,6 +199,22 @@
     argv: "{{ [fixture_tool_bin, 'reap'] + fixture_clean_yes }}"
   changed_when: false
 
+# What the rule leaves out, kept as a record (review 5, N14): a flag asserted bare counts as
+# checked, though another verb's usage (sweep's) may print the same flag, so a copy that has
+# sweep and purge but whose purge predates --force passes the assert.
+- name: Assert the installed tool has purge and --force
+  ansible.builtin.assert:
+    that:
+      - "'purge' in fixture_tool_help_var.stdout"
+      - "'--force' in fixture_tool_help_var.stdout"
+    fail_msg: >-
+      The installed tool predates purge or --force: run playbooks/play-installs.yml first.
+
+- name: Purge with force
+  ansible.builtin.command:  # LEFT-OUT: a flag asserted bare, which another verb may print
+    argv: ["{{ fixture_tool_bin }}", purge, --force]
+  changed_when: false
+
 # What the rule leaves out, kept as a record: an argv written as a template that is no Jinja
 # list literals cannot be read, so it gives no call, though it runs tool with a verb.
 - name: Run the tool through a split string
