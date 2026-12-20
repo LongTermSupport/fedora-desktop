@@ -3277,7 +3277,11 @@ carries (an untagged call too). A task an `import_tasks` brings in carries the i
 `include_tasks` is a gate of its own, and its tasks carry only the tags of its `apply`. So a
 call tagged `[never, T]` after an install tagged only `X` is reported: `--tags T` runs the
 call and skips the install. The command is matched by file name, after `sudo`, `exec`, `env`, `VAR=value` or an
-interpreter, and through a variable the same file sets. Not reported when the call is checked:
+interpreter, and through a variable the same file sets. An `argv` may be a YAML list or a
+template of Jinja list literals, joined with `+` or picked by a conditional
+(`"{{ [tc_admin_link, 'units', 'print'] + ([] if x else ['--no-container-start']) }}"`): the
+first element names the command, each quoted string in any of the lists is a word, and any
+other element is a value. Not reported when the call is checked:
 the command's `--help` is read earlier into a register, and `assert` or `fail` tasks that test
 that register and name a `play-<name>.yml` cover the call's first argument and every later flag
 (a word that is no flag, after the first, is a value and is not judged), or the call tolerates its own failure (`failed_when`) and a later `assert` or

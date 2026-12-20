@@ -97,6 +97,30 @@ func TestDeployedCommandVerbUncheckedReadsAnIncludesAppliedTags(t *testing.T) {
 	}
 }
 
+func TestJinjaListWords(t *testing.T) {
+	v := jinjaValue
+	for _, c := range []struct {
+		in   string
+		want []string
+	}{
+		{`{{ [cmd, 'a', '--b', x | join(',')] }}`, []string{"{{cmd}}", "a", "--b", v}},
+		{`{{ ['/bin/c', "d\"e"] + ([] if f else ['--g']) + [item.split('\t')[0]] }}`, []string{"/bin/c", `d"e`, "--g", v}},
+		{`{{ [cmd, ['--nested'], y] }}`, []string{"{{cmd}}", "--nested", v}},
+		{`{{ [cmd, (a, 'b')] }}`, []string{"{{cmd}}", v}},
+		{`{{ [cmd.path, 'x'] }}`, []string{"{{cmd.path}}", "x"}},
+		{`{{ [cmd, 'x'`, nil},
+		{`{{ [cmd, 'x }}`, nil},
+		{`{{ [cmd, 'x') }}`, nil},
+		{`{{ [cmd, 'x']] }}`, nil},
+		{`plain words`, nil},
+		{`{{ args }}`, []string{}},
+	} {
+		if got := jinjaListWords(c.in); !slices.Equal(got, c.want) {
+			t.Errorf("jinjaListWords(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
 func TestTagsCover(t *testing.T) {
 	for _, c := range []struct {
 		install, call []string

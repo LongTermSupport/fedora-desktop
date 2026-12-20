@@ -25,7 +25,9 @@ import (
 //
 // The rule reports a command, shell or raw task that runs such a command (the first word,
 // after sudo, exec, env, VAR=value or an interpreter) with an argument other than --help, -h
-// or --version, unless the copy it meets is the one the same run installed: an install of
+// or --version. An argv may be a YAML list or a template of Jinja list literals, joined with +
+// or picked by a conditional (jinjaListWords): the first element names the command, each
+// quoted string is a word, and any other element is a value. It is reported unless the copy it meets is the one the same run installed: an install of
 // that command earlier in the same file, or, for a task file, an install earlier in every
 // file that imports or includes it, before that import. Such an install counts only when it
 // runs under every --tags selection that runs the call (tagsCover), on the tags each task
@@ -264,6 +266,9 @@ func taskCalls(t uxTask, vars map[string]string) []commandCall {
 	v := t.moduleValue()
 	if v != nil && v.Kind == yaml.MappingNode {
 		if argv := mappingValue(v, "argv"); argv != nil {
+			if argv.Kind == yaml.ScalarNode {
+				return callOf(jinjaListWords(argv.Value), vars)
+			}
 			if argv.Kind != yaml.SequenceNode {
 				return nil
 			}
@@ -296,11 +301,13 @@ func callOf(words []string, vars map[string]string) []commandCall {
 			words = words[1:]
 		case interpreters[head] && len(words) > 1 && !strings.HasPrefix(words[1], "-"):
 			words = words[1:]
+		case words[0] == jinjaValue:
+			return nil
 		default:
 			keys := commandKeys(words[0], vars)
 			c := commandCall{name: path.Base(keys[0]), keys: keys}
 			for i, w := range words[1:] {
-				if i == 0 || isFlag(w) {
+				if w != jinjaValue && (i == 0 || isFlag(w)) {
 					c.verbs = append(c.verbs, strings.SplitN(w, "=", 2)[0])
 				}
 			}
@@ -317,6 +324,251 @@ func callOf(words []string, vars map[string]string) []commandCall {
 // a negative number, which are values no later commit adds.
 func isFlag(w string) bool {
 	return len(w) > 1 && w[0] == '-' && (w[1] < '0' || w[1] > '9')
+}
+
+// jinjaValue stands for an argv element that is no string literal: a value, never a verb.
+const jinjaValue = "\x00value"
+
+// jinjaKeywords are the words after which a [ opens a list literal, not a subscript.
+var jinjaKeywords = map[string]bool{"if": true, "else": true, "in": true, "and": true, "or": true, "not": true}
+
+// listToken is one token of a template expression: a string literal ('s'), a name ('i'), a
+// bracket or comma (the byte itself), or anything else ('o').
+type listToken struct {
+	kind byte
+	text string
+	pos  int
+}
+
+// jinjaElement is one element of a list literal: where it starts, and its word, a string
+// literal's text, a name, or jinjaValue.
+type jinjaElement struct {
+	pos  int
+	word string
+	name bool
+}
+
+// jinjaChunk is the list element being read: its first token, how many tokens it has, and
+// whether a list literal is inside it (whose own elements are read instead).
+type jinjaChunk struct {
+	first   listToken
+	count   int
+	hasList bool
+}
+
+// jinjaFrame is one open bracket: a list literal with the element being read, a subscript or
+// a parenthesis, and the byte that closes it.
+type jinjaFrame struct {
+	list  bool
+	close byte
+	chunk jinjaChunk
+}
+
+// jinjaListWords is the words of an argv written as a template of Jinja list literals, joined
+// with + or picked by a conditional: every list literal's elements in order, the first naming
+// the command (a quoted path, or a variable as {{name}}), each further string literal a word,
+// and every other element jinjaValue. Nil for anything else or anything it cannot read.
+func jinjaListWords(s string) []string {
+	s = strings.TrimSpace(s)
+	if !strings.HasPrefix(s, "{{") || !strings.HasSuffix(s, "}}") {
+		return nil
+	}
+	tokens, ok := listTokens(s[2 : len(s)-2])
+	if !ok {
+		return nil
+	}
+	elements, ok := jinjaElements(tokens)
+	if !ok {
+		return nil
+	}
+	slices.SortFunc(elements, func(a, b jinjaElement) int { return a.pos - b.pos })
+	words := make([]string, 0, len(elements))
+	for i, e := range elements {
+		switch {
+		case e.name && i == 0:
+			words = append(words, "{{"+e.word+"}}")
+		case e.name:
+			words = append(words, jinjaValue)
+		default:
+			words = append(words, e.word)
+		}
+	}
+	return words
+}
+
+// jinjaElements is every element of every list literal of an expression's tokens, or false
+// when its brackets do not balance.
+func jinjaElements(tokens []listToken) ([]jinjaElement, bool) {
+	var r listReader
+	prev := listToken{kind: 'o'}
+	for _, t := range tokens {
+		switch t.kind {
+		case '[', '(':
+			r.open(t, t.kind == '[' && opensList(prev))
+		case ']', ')':
+			if !r.close(t) {
+				return nil, false
+			}
+		case ',':
+			r.comma(t)
+		default:
+			r.count(t)
+		}
+		prev = t
+	}
+	return r.elements, len(r.stack) == 0
+}
+
+// listReader is the open brackets of an expression being read and the elements read so far.
+type listReader struct {
+	stack    []jinjaFrame
+	elements []jinjaElement
+}
+
+// innerList is the innermost open list literal, or nil.
+func (r *listReader) innerList() *jinjaFrame {
+	for i := len(r.stack) - 1; i >= 0; i-- {
+		if r.stack[i].list {
+			return &r.stack[i]
+		}
+	}
+	return nil
+}
+
+// count adds a token to the element the innermost list literal is reading.
+func (r *listReader) count(t listToken) {
+	if f := r.innerList(); f != nil {
+		if f.chunk.count == 0 {
+			f.chunk.first = t
+		}
+		f.chunk.count++
+	}
+}
+
+// finish records the element a chunk holds.
+func (r *listReader) finish(c jinjaChunk) {
+	if e, ok := c.element(); ok {
+		r.elements = append(r.elements, e)
+	}
+}
+
+// open opens a bracket: a list literal, a subscript or a parenthesis.
+func (r *listReader) open(t listToken, list bool) {
+	r.count(t)
+	if f := r.innerList(); list && f != nil {
+		f.chunk.hasList = true
+	}
+	closer := byte(')')
+	if t.kind == '[' {
+		closer = ']'
+	}
+	r.stack = append(r.stack, jinjaFrame{list: list, close: closer})
+}
+
+// close closes the innermost bracket, or is false when t does not close it.
+func (r *listReader) close(t listToken) bool {
+	if len(r.stack) == 0 || r.stack[len(r.stack)-1].close != t.kind {
+		return false
+	}
+	top := r.stack[len(r.stack)-1]
+	r.stack = r.stack[:len(r.stack)-1]
+	if top.list {
+		r.finish(top.chunk)
+	}
+	r.count(t)
+	return true
+}
+
+// comma ends a list literal's element, or is a token of the element when inside parentheses.
+func (r *listReader) comma(t listToken) {
+	if len(r.stack) == 0 || !r.stack[len(r.stack)-1].list {
+		r.count(t)
+		return
+	}
+	top := &r.stack[len(r.stack)-1]
+	r.finish(top.chunk)
+	top.chunk = jinjaChunk{}
+}
+
+// opensList is whether a [ after the token prev opens a list literal: at the start, after an
+// operator, an opening bracket, a comma or a keyword; after a name, a string or a closing
+// bracket it is a subscript.
+func opensList(prev listToken) bool {
+	switch prev.kind {
+	case 'o', '(', '[', ',':
+		return true
+	case 'i':
+		return jinjaKeywords[prev.text]
+	}
+	return false
+}
+
+// element is the list element a chunk holds: none when it is empty or holds a list literal, a
+// string literal's text, a name, or jinjaValue for any other expression.
+func (c jinjaChunk) element() (jinjaElement, bool) {
+	switch {
+	case c.count == 0 || c.hasList:
+		return jinjaElement{}, false
+	case c.count == 1 && c.first.kind == 's':
+		return jinjaElement{pos: c.first.pos, word: c.first.text}, true
+	case c.count == 1 && c.first.kind == 'i':
+		return jinjaElement{pos: c.first.pos, word: c.first.text, name: true}, true
+	}
+	return jinjaElement{pos: c.first.pos, word: jinjaValue}, true
+}
+
+// listTokens is a template expression's tokens, or false for an unterminated string.
+func listTokens(s string) ([]listToken, bool) {
+	var tokens []listToken
+	for i := 0; i < len(s); {
+		ch := s[i]
+		switch {
+		case ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r':
+			i++
+		case ch == '\'' || ch == '"':
+			text, end, ok := stringLiteral(s, i)
+			if !ok {
+				return nil, false
+			}
+			tokens = append(tokens, listToken{kind: 's', text: text, pos: i})
+			i = end
+		case isNameByte(ch):
+			j := i
+			for j < len(s) && isNameByte(s[j]) {
+				j++
+			}
+			tokens = append(tokens, listToken{kind: 'i', text: s[i:j], pos: i})
+			i = j
+		case strings.IndexByte("[](),", ch) >= 0:
+			tokens = append(tokens, listToken{kind: ch, text: string(ch), pos: i})
+			i++
+		default:
+			tokens = append(tokens, listToken{kind: 'o', text: string(ch), pos: i})
+			i++
+		}
+	}
+	return tokens, true
+}
+
+// stringLiteral is the text of the quoted string starting at s[i], a backslash escaping the
+// byte after it, and the index after its closing quote, or false when it is unterminated.
+func stringLiteral(s string, i int) (string, int, bool) {
+	var b strings.Builder
+	for j := i + 1; j < len(s); j++ {
+		switch {
+		case s[j] == s[i]:
+			return b.String(), j + 1, true
+		case s[j] == '\\' && j+1 < len(s):
+			j++
+		}
+		b.WriteByte(s[j])
+	}
+	return "", 0, false
+}
+
+// isNameByte is whether a byte belongs to a name or a number: a letter, a digit, _ or a dot.
+func isNameByte(ch byte) bool {
+	return ch == '_' || ch == '.' || ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z'
 }
 
 // installedEarlierIn is whether the command is installed earlier in the same file by a task
