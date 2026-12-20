@@ -74,7 +74,9 @@ func TestDeployedCommandVerbUncheckedProvesItselfAgainstTheFixtureTree(t *testin
 func TestDeployedCommandVerbUncheckedNamesTheInstallingPlay(t *testing.T) {
 	findings := deployedCommandVerbUnchecked(os.DirFS(deployedVerbFixtureDir), deployedVerbSources(t))
 	for _, f := range findings {
-		if !strings.Contains(f, ": "+ruleDeployedVerb+": ") || !strings.Contains(f, "playbooks/play-installs.yml") {
+		// The installing file: the play, or a task file of the play's that installs (tasks/install-*.yml).
+		if !strings.Contains(f, ": "+ruleDeployedVerb+": ") ||
+			!strings.Contains(f, "playbooks/play-installs.yml") && !strings.Contains(f, "installed by tasks/install-") {
 			t.Errorf("finding does not carry its rule and the installing play: %q", f)
 		}
 	}

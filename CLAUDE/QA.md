@@ -3288,8 +3288,9 @@ untagged too, or tagged `always`; and any other install covers a call whose ever
 call tagged `[never, T]` after an install tagged only `X` is reported: `--tags T` runs the
 call and skips the install. The command is matched by file name, after `sudo`, `exec`, `env`, `VAR=value` or an
 interpreter, and through a variable. A file's variables are those it sets (`vars`,
-`set_fact`), then those of the files its plays' `vars_files` load, then those of the
-repository's files of variables (`vars/`, `group_vars`). An `argv` may be a YAML list or a
+`set_fact`), then those of the files its plays' `vars_files` load, then the lists the files
+that import or include it set for it (in the import's own `vars`, or the importing file's
+variables), then those of the repository's files of variables (`vars/`, `group_vars`). An `argv` may be a YAML list or a
 template of Jinja list literals, joined with `+` or picked by a conditional
 (`"{{ [tc_admin_link, 'units', 'print'] + ([] if x else ['--no-container-start']) }}"`): each
 argv a conditional can pick is judged as a call of its own (`[t, 'status'] if c else [t, 'list']`
@@ -3338,9 +3339,8 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
   is judged, though `list` may be the newer part.
 
 - A loop over a variable none of the installing file's variables holds: a `host_vars` list,
-  which the gate does not read (`play-rclone.yml`'s per-mount helpers), or a list an importer
-  sets (in the import's `vars` or its own) for a task file it imports. The commands it installs
-  are not known.
+  which the gate does not read (`play-rclone.yml`'s per-mount helpers). The commands it
+  installs are not known.
 
 - An `unarchive` with no `include`: the archive's members are not known.
 

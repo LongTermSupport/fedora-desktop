@@ -33,7 +33,8 @@ import (
 // the file, its parent or a play that imports it, as Ansible searches; one it cannot place or
 // read is a finding of its own), or a member an unarchive into one includes (by its base
 // name). It is known by its file name, so a call through a variable is resolved to it. A file's variables (readVerbFiles) are those it
-// sets (vars, set_fact), then those of the files its plays' vars_files load, then those of the
+// sets (vars, set_fact), then those of the files its plays' vars_files load, then the lists its
+// importers set for it (an import's own vars, or the importing file's), then those of the
 // repository's files of variables (vars/, group_vars).
 //
 // The rule reports a command, shell or raw task that runs such a command (the first word,
@@ -61,8 +62,8 @@ import (
 // the one the same run installed from the same commit, so it cannot predate the verb. The
 // misses, where the hazard can arise: an install behind a when: counts as done, and so does one
 // --skip-tags skips; a sub-verb (seats list) is a value, so only seats is judged; a loop over a
-// variable none of the file's variables holds (a host_vars list, which the gate does not read,
-// or a list an importer sets for a task file it imports) and an unarchive with no include
+// variable none of the file's variables holds (a host_vars list, which the gate does not read)
+// and an unarchive with no include
 // install no command the rule knows; and an argv the rule cannot read (a template that is no
 // list literals) gives no call. A task file imported through a variable the rule cannot
 // resolve errs the other way: its install is not paired, so a call after it is reported. The
@@ -161,8 +162,9 @@ func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 }
 
 // readVerbFiles is each YAML file's tasks and variables: its own, then those of the files its
-// plays' vars_files load, then those of the repository's files of variables (vars/,
-// group_vars), each where no earlier source sets the name.
+// plays' vars_files load, then the lists its importers set for it (importerLists), then those
+// of the repository's files of variables (vars/, group_vars), each where no earlier source sets
+// the name.
 func readVerbFiles(sources []yamlSource) []verbFile {
 	files := make([]verbFile, 0, len(sources))
 	varFiles := map[string]verbFile{}
@@ -184,9 +186,43 @@ func readVerbFiles(sources []yamlSource) []verbFile {
 				inherit(f, v)
 			}
 		}
+	}
+	imported := make([]map[string]*yaml.Node, len(files))
+	for i, f := range files {
+		imported[i] = importerLists(files, f.rel)
+	}
+	for i, f := range files {
+		inherit(f, verbFile{lists: imported[i]})
 		inherit(f, repository)
 	}
 	return files
+}
+
+// importerLists is each list variable the importers of the file rel set for it, as an import
+// or include's own vars set it, or else as the importing file does (its vars, set_fact and
+// vars_files); the items of every importer that sets a name, in file order, as one list.
+func importerLists(files []verbFile, rel string) map[string]*yaml.Node {
+	lists := map[string]*yaml.Node{}
+	for _, g := range files {
+		for _, t := range g.tasks {
+			if !importsFile(t, g.vars, rel) {
+				continue
+			}
+			set := maps.Clone(g.lists)
+			if v := mappingValue(t.node, keyVars); v != nil && v.Kind == yaml.MappingNode {
+				own := verbFile{vars: map[string]string{}, lists: map[string]*yaml.Node{}}
+				setVars(v, &own)
+				maps.Copy(set, own.lists)
+			}
+			for name, list := range set {
+				if lists[name] == nil {
+					lists[name] = &yaml.Node{Kind: yaml.SequenceNode}
+				}
+				lists[name].Content = append(lists[name].Content, list.Content...)
+			}
+		}
+	}
+	return lists
 }
 
 // uncheckedCall is the first call of task i of f that runs an installed command with a verb,
