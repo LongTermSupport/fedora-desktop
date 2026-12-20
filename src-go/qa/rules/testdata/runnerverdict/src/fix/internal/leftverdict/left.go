@@ -5,6 +5,7 @@ package leftverdict
 
 import (
 	"errors"
+	"os/exec"
 	"strconv"
 
 	"fix/internal/execx"
@@ -79,5 +80,44 @@ func signalled(err error) int {
 	return 0
 }
 
+// LEFT-OUT: a verdict written as a computed value, not a constant (consumer-install's stop, issue
+// #713's review W6). A computed value is the child's own status as often as a verdict (status =
+// other.Code, status = 128 + sig), so the rule judges only constants; this form is referred to
+// the owner with the other in-class misses.
+func computed(f execx.Foregrounder, stop *execx.SignalError) int {
+	exit, err := f.Foreground(execx.Cmd{})
+	code := exit.Code
+	if err != nil || code == 0 {
+		code = stop.ExitCode()
+	}
+	return code
+}
+
+// LEFT-OUT: a status reached through a function value or an interface method, whose callee the
+// rule cannot name, so no fact reaches the caller's slot (a fact travels only along a static
+// call; this is the form the Doc called "a slot reached only from a function in a package that
+// does not import the one holding the status").
+func throughValue(statusOf func(error) int, err error, bound bool) int {
+	code := statusOf(err)
+	if bound {
+		code = 124
+	}
+	return code
+}
+
+// LEFT-OUT (narrowing): a 0 written on an exec.ErrWaitDelay branch is the child's own status:
+// os/exec returns ErrWaitDelay only when the process exited with a successful status and its
+// output was still held open when the WaitDelay expired, so no verdict is written into the
+// status (meta-deploy's M7; a leftover shown beside the status is issue #718's question).
+func waitDelay(err error) (int, error) {
+	if errors.Is(err, exec.ErrWaitDelay) {
+		return 0, nil
+	}
+	if exit, ok := errors.AsType[*execx.ExitError](err); ok {
+		return exit.Code, nil
+	}
+	return 0, err
+}
+
 // Use keeps the fixtures referenced.
-var Use = []any{caught, transcriptLine, startFailure, mapped, signalled}
+var Use = []any{caught, transcriptLine, startFailure, mapped, signalled, computed, throughValue, waitDelay}

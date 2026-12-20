@@ -18,8 +18,11 @@ const (
 	endedStatus = 1
 )
 
-// unitStatus is metadeploy's exec (finding 3): a leftover process falls through to the 0 the
-// status starts at, and a start failure is 127.
+// unitStatus is metadeploy's exec at the red commit (finding 3): a start failure is 127. The
+// default 0 is flagged by calibration, whichever branches follow: here it survives only on a nil
+// error and on exec.ErrWaitDelay, both the unit's own 0, but whether a default reaches a reader on
+// a path where no child exited depends on every later branch, which the rule does not follow
+// (the declared form below is the same default with a start failure falling through to it).
 func unitStatus(ctx context.Context, r execx.Runner, c execx.Cmd) int {
 	_, runErr := r.Run(ctx, c)
 	status := 0 // want `a status that starts at 0, a success no child reported, before it holds a child's exit status`
@@ -141,7 +144,9 @@ func orderedExit(err error) bool {
 	return ok && exit.Code >= 2 // want `an exit status compared by order`
 }
 
-// positive is promptgit's read: a kill's -1 falls with 0 on the side that is not a refusal.
+// positive is promptgit's read at the red commit. Flagged by calibration, whichever branch
+// follows the comparison: there the -1 of a kill fell on the failure side, but which side a
+// kill's sentinel lands on is decided by the runner's choice of sentinel, not by the reader.
 func positive(err error) bool {
 	exit, ok := errors.AsType[*execx.ExitError](err)
 	return ok && exit.Code > 0 // want `an exit status compared by order`
@@ -154,5 +159,25 @@ func guardedElsewhere(err, other error) bool {
 	return prev.Signal == 0 && exit.Code < 125 // want `an exit status compared by order`
 }
 
+// foreground is consumer-install's shape with a constant: the play's status from Foreground,
+// overwritten with a value the runner decided.
+func foreground(f execx.Foregrounder, stopped bool) int {
+	exit, err := f.Foreground(execx.Cmd{})
+	code := exit.Code
+	if err != nil || stopped {
+		code = 130 // want `130, a value the runner decided`
+	}
+	return code
+}
+
+// started reads a background command's status from Wait and writes the bound into it.
+func started(s execx.Started, bound bool) (int, error) {
+	status, err := s.Wait()
+	if bound {
+		return timedOut, err // want `124, a value the runner decided`
+	}
+	return status.Code, err
+}
+
 // Use keeps the fixtures referenced.
-var Use = []any{positive, guardedElsewhere, unitStatus, declared, inner, attended, provision, imported, processState, resultField, orderedExit}
+var Use = []any{foreground, started, positive, guardedElsewhere, unitStatus, declared, inner, attended, provision, imported, processState, resultField, orderedExit}
