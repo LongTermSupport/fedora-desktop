@@ -634,6 +634,21 @@ func TestNothingChangedIsExitZeroWithTheNoOpLine(t *testing.T) {
 	}
 }
 
+// Issue #713, go-qa-ci's Q2: a leftover through a runCmd call site that is not a check (here the
+// --is-ancestor probe that lets an empty diff pass) fails the run loud. Its 0 alone would have
+// said HEAD adds nothing to its line, and "nothing to check" would have passed.
+func TestALeftoverInTheEmptyDiffProbeFailsLoudNotGreen(t *testing.T) {
+	w := newRunWorld(t)
+	w.protectF44()
+	w.runner.replies["git merge-base --is-ancestor HEAD"] = proc.Result{Code: 0, Leftover: true}
+	if code := w.main(); code == ExitOK {
+		t.Fatalf("exit %d: a leftover probe read as a pass\nstdout %q", code, w.out.String())
+	}
+	if strings.Contains(w.out.String(), "nothing to check") || !strings.Contains(w.errOut.String(), "left a process running") {
+		t.Fatalf("stdout %q stderr %q", w.out.String(), w.errOut.String())
+	}
+}
+
 // Issues 561 and 583: a check that judged nothing must not read as a pass. After a commit the
 // default base, HEAD, shows no change, and the work is ahead of the line CI diffs it against.
 func TestNothingChangedWithHeadAheadOfItsLineIsNotAPass(t *testing.T) {
