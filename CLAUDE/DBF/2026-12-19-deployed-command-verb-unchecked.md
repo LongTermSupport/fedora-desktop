@@ -125,7 +125,9 @@ importer chain), both false reports closed (Scope decision). The standing review
 followed 8 deep). Round 10 (the fifth review's N14 and N15): `02f87d5fe` (the bare-flag record);
 `a8d15e0a3` red and `d17567767` green (a directory `src` read through the run's variables and its
 loop); `32681fde4` red and `74839ef19` green (a `remote_src` directory copy is no finding, not a
-"could not be found" false report). `a04f8a92a`, `7cb328987` and `02f87d5fe` add the left-out
+"could not be found" false report). Round 11 (the sixth review's N18 and N19): `42fc44d92` red and
+`442f53447` green (an install's `dest` through the run's variables); `e38e2bdb8` red and
+`040154159` green (`remote_src` through the run's variables). `a04f8a92a`, `7cb328987` and `02f87d5fe` add the left-out
 records (Scope decision). The conformance reviewer reproduced every red and green run up to
 `e8ad78983` (its reviews, below).
 
@@ -194,15 +196,15 @@ class) to any verb or flag; the parts below are judged against the redrawn class
 
 Its parts:
 
-| Part                                                            | Detected? | How shown                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| --------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| an Ansible task that runs a command (`command`, `shell`, `raw`) | yes       | fixture `flagged.yml` lines 18, 24, 28 (argv, free form, shell); an argv written as Jinja list literals, plain and `+`-joined: `tasks/flagged.yml` 137, 142, 153 (`58701545c`)                                                                                                                                                                                                                                                                                                          |
-| this repository deploys (Go binaries, scripts, `bin`/`libexec`) | partly    | `play-installs.yml`: a `build-go-command` import, a `ccy-release-command` import, a `copy` of a script; `flagged.yml` 34 (on PATH), 43 (via a variable), 48 (via an interpreter), 52; loops over literal items or a same-file list variable (`loop`, `with_items`, `with_list`), directory copies, `unarchive` members by `include` (`62126e755`/`d6c7c5caf`, `57c8c2411`/`c7f4ed3a0`); a loop over a `host_vars` list and an `unarchive` with no `include` are toolchain gaps (miss 7) |
-| with a verb or flag                                             | yes       | first argument and every later flag: `flagged.yml` 115; flags read through a list variable: `flagged.yml` 250, 255; a later non-flag word is a value: `clean.yml` (`--limit 5`)                                                                                                                                                                                                                                                                                                         |
-| any verb (redrawn; was "a verb a later commit added")           | yes       | every verb is judged whatever its age; the review's 5 old-verb calls are among the 12 matches                                                                                                                                                                                                                                                                                                                                                                                           |
-| nothing before the call checks the installed copy has it        | yes       | help read but verb unasserted (69), asserted without a play (80), tolerated without a play (86), asserted outside the help register (104), a longer flag asserted (126)                                                                                                                                                                                                                                                                                                                 |
-| installed by another run (the copy can be older)                | partly    | an earlier install clears the call only when it runs under every tag selection the call runs under (own, block-inherited and import tags; `never`; `always`; `untagged`): fixture cases in `cbe657b1b`, green `ba0f9dadc`; an install behind a `when:` still counts as done (miss 5 below)                                                                                                                                                                                              |
-| fails with the usage error instead of a message naming the play | yes       | a check counts only when its message names a `play-<name>.yml`                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Part                                                            | Detected? | How shown                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| an Ansible task that runs a command (`command`, `shell`, `raw`) | yes       | fixture `flagged.yml` lines 18, 24, 28 (argv, free form, shell); an argv written as Jinja list literals, plain and `+`-joined: `tasks/flagged.yml` 137, 142, 153 (`58701545c`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| this repository deploys (Go binaries, scripts, `bin`/`libexec`) | partly    | `play-installs.yml`: a `build-go-command` import, a `ccy-release-command` import, a `copy` of a script; `flagged.yml` 34 (on PATH), 43 (via a variable), 48 (via an interpreter), 52; loops over literal items or a same-file list variable (`loop`, `with_items`, `with_list`), directory copies, `unarchive` members by `include` (`62126e755`/`d6c7c5caf`, `57c8c2411`/`c7f4ed3a0`); a loop over a `host_vars` list and an `unarchive` with no `include` are toolchain gaps (miss 7), as are a directory copy whose `src` has no static value and a copy whose `remote_src` is true once the run's variables are read (its `src` is on the host); a `dest` or `remote_src` an importer sets is read per run (`42fc44d92`/`442f53447`, `e38e2bdb8`/`040154159`) |
+| with a verb or flag                                             | yes       | first argument and every later flag: `flagged.yml` 115; flags read through a list variable: `flagged.yml` 250, 255; a later non-flag word is a value: `clean.yml` (`--limit 5`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| any verb (redrawn; was "a verb a later commit added")           | yes       | every verb is judged whatever its age; the review's 5 old-verb calls are among the 12 matches                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| nothing before the call checks the installed copy has it        | yes       | help read but verb unasserted (69), asserted without a play (80), tolerated without a play (86), asserted outside the help register (104), a longer flag asserted (126)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| installed by another run (the copy can be older)                | partly    | an earlier install clears the call only when it runs under every tag selection the call runs under (own, block-inherited and import tags; `never`; `always`; `untagged`): fixture cases in `cbe657b1b`, green `ba0f9dadc`; an install behind a `when:` still counts as done (miss 5 below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| fails with the usage error instead of a message naming the play | yes       | a check counts only when its message names a `play-<name>.yml`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 Search findings:
 
@@ -351,11 +353,18 @@ widenings:
   over a loop's list (`a8d15e0a3`/`d17567767`), so only a `src` with no static value stays out.
   A `remote_src` copy, whose `src` is on the managed host, is no finding either, where it had been
   a "could not be found" false report (`32681fde4`/`74839ef19`).
+- Round 11 (the sixth review's N18 and N19): an install's `dest` is read through each run's
+  variables, an importer's included (`42fc44d92`/`442f53447`); `remote_src` is read the same way
+  before the copy is judged, and only a value that comes out true leaves it out, while false or a
+  value still a template is a repository copy, the strict direction (`e38e2bdb8`/`040154159`).
+  `74839ef19` had left out any `remote_src` it could not read as false, an exclusion resting on
+  doubt; that is gone.
 - `CLAUDE/QA.md` says none of the real-tree fixes was made for the `--tags never` selection
   (`44290fb7b`).
 
-Ten `# LEFT-OUT:` records remain, one per form in `CLAUDE/QA.md`'s list, and the harness
-requires all ten: the `when:` install and `--skip-tags` (miss 5), `import_playbook` tags
+Eleven `# LEFT-OUT:` records remain (the eleventh, from round 11, a second `remote_src` record:
+one the play sets true), and the harness requires at least ten, one per form in
+`CLAUDE/QA.md`'s list: the `when:` install and `--skip-tags` (miss 5), `import_playbook` tags
 (outside the class), the sub-verb (miss 4), a flag asserted bare (referral 3), a `host_vars` loop
 and an `unarchive` with no `include` (miss 7), an argv with no static command name, a directory
 `src` with no static value, and a `remote_src` directory copy (the last three clause 3.2 gaps).
@@ -457,7 +466,7 @@ rc (an unreachable host, a module error) passed them. Both now count every call 
 did not exit 0 (`0eb9f3622`), with `tests/helpers/agent_bus/test_play_lightning_look_assert.py`
 templating each assert through the real ansible: red on the earlier assert, green now.
 
-qa-ansible: no finding at `58701545c`, `78fe1b851`, `c7f4ed3a0`, `8e67a6bf8` or `74839ef19` ("no
+qa-ansible: no finding at `58701545c`, `78fe1b851`, `c7f4ed3a0`, `8e67a6bf8`, `74839ef19` or `040154159` ("no
 violation of the 38 checks").
 
 ## Decisions referred to the owner
@@ -502,7 +511,7 @@ The rule will merge at the width above with no known instance of its class unfix
 
 `deployed-command-verb-unchecked` is one of the 38 checks of `scripts/qa-ansible.bash` (in its
 catalogue and pass line), which fails on a finding. Green through that entry point at
-`0786add5d`, at `58701545c` and at the final work commit `74839ef19` ("no violation of the 38
+`0786add5d`, at `58701545c` and at the final work commit `040154159` ("no violation of the 38
 checks", the rule named among them). CI runs it: the
 `qa-ansible` gate of `scripts/qa-gates.tsv`, run by `qa-changed.bash` on a change under its
 scope and by `qa-all.bash`; this remediation did not change CI.
@@ -626,4 +635,15 @@ resolution:
 - N17, stale final-commit references, the instance total and the list-variable row: corrected
   (Sweep and count, Permanence, Proof, the Scope decision table).
 
-**Sixth review**: pending, on the final work commit `74839ef19`.
+**Sixth review**, on the work to `74839ef19`:
+`CLAUDE/DBF/2026-12-19-deployed-command-verb-unchecked-review-6.md`. Verdict: conforms, with the
+departures recorded, once N18 and N19 are dealt with; N14 to N17 resolved; the new reds and greens
+reproduced through the entry point. Its findings and their resolution:
+
+- N18, a `dest` an importer's variable names unread: widened (`42fc44d92`/`442f53447`).
+- N19, a templated `remote_src` left out on doubt: widened, only a value true once the run's
+  variables are read is left out (`e38e2bdb8`/`040154159`).
+- N20, the Scope decision table's row omitted two left-out directory-copy forms: added, with the
+  round 11 widenings.
+
+**Seventh review**: pending, on the final work commit `040154159`.
