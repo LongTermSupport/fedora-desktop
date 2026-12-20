@@ -396,6 +396,74 @@
         mode: "0755"
       loop: [call-dir-tool, importer-flag-tool, help-var-tool]
 
+    # Install forms of review 7, N22: a loop with its own loop_var, a file copied into a commands
+    # directory (dest ending in /, or the bare directory), one per loop item, loops over a
+    # fileglob of the repository's files, and a download into a commands directory.
+    - name: Deploy the scripts a loop names by its own loop_var
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ fixture_tool }}"
+        dest: "/usr/local/bin/{{ fixture_tool }}"
+        mode: "0755"
+      loop: [loopvar-tool]
+      loop_control:
+        loop_var: fixture_tool
+
+    - name: Deploy a script into the commands directory
+      ansible.builtin.copy:
+        src: files/dirdest-tool
+        dest: /usr/local/bin/
+        mode: "0755"
+
+    - name: Render a script into the bare commands directory
+      ansible.builtin.template:
+        src: bare-dir-tool
+        dest: /usr/local/bin
+        mode: "0755"
+
+    - name: Deploy each listed script into the commands directory
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: /usr/local/bin/
+        mode: "0755"
+      loop: [files/loopdir-tool]
+
+    - name: Deploy each script a fileglob finds into the commands directory
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: /usr/local/bin/
+        mode: "0755"
+      with_fileglob: "glob-bin/*"
+
+    - name: Deploy each script a fileglob lookup finds, by its base name
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/usr/local/bin/{{ item | basename }}"
+        mode: "0755"
+      loop: "{{ query('fileglob', 'lookup-bin/*') }}"
+
+    - name: Download a script into the commands directory
+      ansible.builtin.get_url:
+        url: https://example.com/dl/url-dir-tool
+        dest: /usr/local/bin/
+        mode: "0755"
+
+    # A download into a commands directory from a URL no scanned file sets: the name is the
+    # server's (Content-Disposition) or the URL's, and neither is known before the play runs.
+    - name: Download a script whose URL a host names into the commands directory
+      ansible.builtin.get_url:  # LEFT-OUT: a get_url into a directory, from a URL with no static value
+        url: "{{ fixture_server_url }}"
+        dest: /usr/local/bin/
+        mode: "0755"
+
+    # A fileglob whose pattern no scanned file sets: the files it finds exist only when the play
+    # runs.
+    - name: Deploy each script a host's fileglob finds
+      ansible.builtin.copy:  # LEFT-OUT: a fileglob loop whose pattern has no static value
+        src: "{{ item }}"
+        dest: /usr/local/bin/
+        mode: "0755"
+      with_fileglob: "{{ fixture_unset_glob_dir }}/*"
+
     # A directory copy whose src is the item of a literal loop list (review 5, N15).
     - name: Deploy the command directory a loop names
       ansible.builtin.copy:

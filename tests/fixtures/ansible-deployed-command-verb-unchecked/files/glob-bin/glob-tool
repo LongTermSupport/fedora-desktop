@@ -1,0 +1,1 @@
+fixture: a command playbooks/play-installs.yml installs by a with_fileglob loop into /usr/local/bin

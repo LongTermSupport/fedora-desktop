@@ -239,6 +239,45 @@
   ansible.builtin.command: /usr/local/bin/rs-doubt-tool --report  # EXPECT-FINDING
   changed_when: false
 
+# Commands play-installs.yml installs by the forms of review 7, N22.
+- name: Ask a command a loop installs by its own loop_var
+  ansible.builtin.command: /usr/local/bin/loopvar-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command copied into the commands directory
+  ansible.builtin.command: /usr/local/bin/dirdest-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command rendered into the bare commands directory
+  ansible.builtin.command: /usr/local/bin/bare-dir-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command a loop copied into the commands directory
+  ansible.builtin.command: /usr/local/bin/loopdir-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command a fileglob found
+  ansible.builtin.command: /usr/local/bin/glob-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command a fileglob lookup found
+  ansible.builtin.command: /usr/local/bin/lookup-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command downloaded into the commands directory
+  ansible.builtin.command: /usr/local/bin/url-dir-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+# Not known to the rule (play-installs.yml's records): a download whose name the server or a
+# host's URL picks, and a fileglob whose pattern a host names.
+- name: Ask a command a host's URL names
+  ansible.builtin.command: /usr/local/bin/server-named-tool --report
+  changed_when: false
+
+- name: Ask a command a host's fileglob found
+  ansible.builtin.command: /usr/local/bin/unset-glob-tool --report
+  changed_when: false
+
 # Commands play-installs.yml installs by loops over lists that vars files set.
 - name: Scan with a tool a vars_files file lists
   ansible.builtin.command: /usr/local/bin/varfile-tool scan  # EXPECT-FINDING
