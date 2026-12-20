@@ -1,0 +1,1 @@
+fixture: a dotfile in the fileglob directory; Ansible's fileglob (Python glob) skips it, the rule's path.Match does not
