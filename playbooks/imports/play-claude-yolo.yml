@@ -1242,6 +1242,31 @@
         state: absent
       when: not (ccy_token_failover | default(false) | bool)
 
+    # The ccy-sessions on the host may be an older release than the pin, installed by a run whose
+    # install this one skips (--tags untagged runs these calls, not the tagged install), and an
+    # older copy refuses a verb it predates with a bare usage error (issue #709). Its --help lists
+    # each verb and flag the calls below use, on stdout with exit 0.
+    - name: Read What the Installed ccy-sessions Accepts
+      ansible.builtin.command:
+        argv: ["/home/{{ user_login }}/.local/bin/ccy-sessions", --help]
+      register: ccy_sessions_help
+      changed_when: false
+      check_mode: false
+
+    - name: Assert the Installed ccy-sessions Has the failover and boot-units Verbs
+      ansible.builtin.assert:
+        that:
+          - "'ccy-sessions failover enable|disable' in ccy_sessions_help.stdout"
+          - "'ccy-sessions boot-units enable|disable' in ccy_sessions_help.stdout"
+          - "'--ssh-passphrase-file' in ccy_sessions_help.stdout"
+          - "'--compact-floor-tokens' in ccy_sessions_help.stdout"
+        fail_msg: >-
+          The installed ccy-sessions predates failover, boot-units, --ssh-passphrase-file or
+          --compact-floor-tokens: run playbooks/imports/play-claude-yolo.yml first, with no
+          --tags, so it installs the pinned release; the failover and boot-units steps wrote
+          nothing.
+        quiet: true
+
     # ccy owns both units' text (release v0.1.32, `ccy-sessions failover enable|disable`): enable
     # writes them where they differ and starts the timer, and says "units written" only then;
     # disable stops the timer and removes both, and says "DISABLED" only where it found any.
@@ -1529,7 +1554,26 @@
     # ccy-teams just installed prints the list and each unit, as teamchat-admin does for
     # play-teamchat.yml. The timer is enabled on every desktop; the service's
     # ConditionPathIsDirectory skips it, starting no process, until a teamchat seat is placed
-    # here (LAUNCH-ccy.md decision L6). It runs while your user manager runs.
+    # here (LAUNCH-ccy.md decision L6). It runs while your user manager runs. As for ccy-sessions
+    # above, the ccy-teams on the host may predate the verb (issue #709); its --help lists it.
+    - name: Read What the Installed ccy-teams Accepts
+      ansible.builtin.command:
+        argv: ["/home/{{ user_login }}/.local/bin/ccy-teams", --help]
+      register: ccy_teams_help
+      changed_when: false
+      check_mode: false
+
+    - name: Assert the Installed ccy-teams Has the seats units Verb
+      ansible.builtin.assert:
+        that:
+          - "'ccy-teams seats units list' in ccy_teams_help.stdout"
+          - "'ccy-teams seats units print' in ccy_teams_help.stdout"
+        fail_msg: >-
+          The installed ccy-teams predates seats units: run playbooks/imports/play-claude-yolo.yml
+          first, with no --tags, so it installs the pinned release; the seat sweep steps wrote
+          nothing.
+        quiet: true
+
     - name: List the Seat Sweep's User Units
       ansible.builtin.command:
         argv: ["/home/{{ user_login }}/.local/bin/ccy-teams", seats, units, list]

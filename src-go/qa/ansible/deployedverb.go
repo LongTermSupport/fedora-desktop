@@ -60,7 +60,7 @@ import (
 // and play; importedGates for an import's or include's gates). The copy the call meets is then
 // the one the same run installed from the same commit, so it cannot predate the verb. The
 // misses, where the hazard can arise: an install behind a when: counts as done, and so does one
-// --skip-tags or --tags untagged skips (an untagged call runs under --tags untagged alone); a sub-verb (seats list) is a value, so only seats is judged; a loop over a
+// --skip-tags skips; a sub-verb (seats list) is a value, so only seats is judged; a loop over a
 // variable none of the file's variables holds (a host_vars list, which the gate does not read,
 // or a list an importer sets for a task file it imports) and an unarchive with no include
 // install no command the rule knows; and an argv the rule cannot read (a template that is no
@@ -1039,8 +1039,8 @@ func gatePasses(g, selection []string, plain bool) bool {
 }
 
 // callSelections is each smallest --tags selection that passes every gate: one tag picked from
-// each gate (none for one that always passes). A gate with no tags passes only --tags untagged,
-// which is not judged (CLAUDE/QA.md, "What it leaves out"), so it leaves no selection.
+// each gate (none for one that always passes, untagged for one with no tags, which passes only
+// --tags untagged; an install then counts only when it is untagged too, or tagged always).
 func callSelections(gates [][]string) [][]string {
 	selections := [][]string{nil}
 	for _, g := range gates {
@@ -1049,7 +1049,7 @@ func callSelections(gates [][]string) [][]string {
 		case !slices.Contains(g, "never") && slices.Contains(g, "always"):
 			continue
 		case len(g) == 0:
-			return nil
+			picks = []string{"untagged"}
 		default:
 			picks = slices.DeleteFunc(slices.Clone(g), func(tag string) bool { return tag == "always" })
 		}

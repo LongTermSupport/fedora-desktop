@@ -84,13 +84,13 @@ func TestDeployedCommandVerbUncheckedNamesTheInstallingPlay(t *testing.T) {
 }
 
 // An include_tasks with apply gives its tasks the applied tags, so an untagged task inside runs
-// under the include's tag, and an install with another tag does not excuse it.
+// under the include's tag alone, and an untagged install does not excuse it; without apply it
+// runs under --tags untagged,beta, which runs the untagged install too.
 func TestDeployedCommandVerbUncheckedReadsAnIncludesAppliedTags(t *testing.T) {
 	play := func(apply string) []yamlSource {
 		return []yamlSource{
 			{rel: "playbooks/play-a.yml", data: []byte("- hosts: localhost\n  tasks:\n" +
 				"    - name: Install it\n      ansible.builtin.copy:\n        src: it\n        dest: /usr/local/bin/it\n" +
-				"      tags: [alpha]\n" +
 				"    - name: Include\n      ansible.builtin.include_tasks:\n        file: tasks/inc.yml\n" + apply +
 				"      tags: [beta]\n")},
 			{rel: "tasks/inc.yml", data: []byte("- name: Call it\n  ansible.builtin.command: /usr/local/bin/it --verb\n" +
@@ -183,7 +183,8 @@ func TestTagsCover(t *testing.T) {
 		want          bool
 	}{
 		{nil, nil, true},
-		{[]string{"a"}, nil, true}, // --tags untagged is not judged (QA.md, "What it leaves out")
+		{[]string{"a"}, nil, false}, // --tags untagged runs the call and skips the install
+		{[]string{"never", "always"}, nil, false},
 		{[]string{"always"}, nil, true},
 		{[]string{"a"}, []string{"never"}, false},
 		{[]string{"never", "a"}, []string{"never"}, true},

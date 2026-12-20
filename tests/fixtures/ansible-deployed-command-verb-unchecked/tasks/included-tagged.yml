@@ -1,7 +1,8 @@
 ---
 # Fixture for deployed-command-verb-unchecked: a task file playbooks/play-installs.yml includes
-# (include_tasks) with the tag beta, after installing each command it calls with the tag alpha.
-# The include's tag gates only the include; a task inside runs when its own tags match too.
+# (include_tasks) with the tag beta, after installing include-flagged with the tag alpha and
+# include-ok with no tag. The include's tag gates only the include; a task inside runs when its
+# own tags match too.
 
 # Tagged beta, as the include is: --tags beta runs it and skips the install tagged alpha.
 - name: Call include-flagged
@@ -9,9 +10,8 @@
   changed_when: false
   tags: [beta]
 
-# ok: untagged, so it runs only in a run that selects every task without never, which runs the
-# install; --tags beta runs the include but not this task. (--tags untagged,beta runs both and
-# skips the install: the rule does not judge --tags untagged, a record in play-installs.yml.)
+# ok: untagged, so it runs in a plain run or under --tags untagged,beta (--tags beta runs the
+# include but not this task), and each runs the untagged install too.
 - name: Call include-ok
   ansible.builtin.command: /usr/local/bin/include-ok --new-verb
   changed_when: false

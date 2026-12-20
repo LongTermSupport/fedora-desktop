@@ -298,7 +298,6 @@
         src: include-ok
         dest: /usr/local/bin/include-ok
         mode: "0755"
-      tags: [alpha]
 
     # An include's tags gate the include, not its tasks: each included task runs only when the
     # include and the task both match the selection.

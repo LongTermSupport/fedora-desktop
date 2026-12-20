@@ -3281,8 +3281,9 @@ imports or includes it installs the command before the import. An earlier instal
 the call, judged on the tags each task carries and inherits from its blocks and play: an
 install tagged `never` covers only a call tagged `never` too; otherwise an install tagged
 `always` covers every call; a call tagged `never` (which `--tags never` runs) needs an install
-tagged `never`; and any other install covers a call whose every tag but `never` it carries (an
-untagged call too, run by a plain run). A task an `import_tasks` brings in carries the import's tags; an
+tagged `never`; an untagged call (which `--tags untagged` runs) needs an install that is
+untagged too, or tagged `always`; and any other install covers a call whose every tag but
+`never` it carries. A task an `import_tasks` brings in carries the import's tags; an
 `include_tasks` is a gate of its own, and its tasks carry only the tags of its `apply`. So a
 call tagged `[never, T]` after an install tagged only `X` is reported: `--tags T` runs the
 call and skips the install. The command is matched by file name, after `sudo`, `exec`, `env`, `VAR=value` or an
@@ -3326,14 +3327,9 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
 - An install behind a `when:` the call does not share counts as done, though a host the `when:`
   skips meets an older copy: the hazard can arise there, and the rule cannot judge a condition.
 
-- An install `--skip-tags` skips counts as done: the rule judges `--tags` selections only, so an
-  untagged call after an install tagged `X` is covered, though `--skip-tags X` runs the call
-  alone.
-
-- `--tags untagged` is not judged: an untagged call after an install tagged `X` is covered,
-  though `--tags untagged` runs the call alone. Judging it reports untagged calls of
-  `play-claude-yolo.yml` and `tasks/podman-store-old-range.yml` whose installs are tagged, and
-  tagging those calls instead would run them under tags that skip the untagged tasks they need.
+- An install `--skip-tags` skips counts as done: the rule judges `--tags` selections only, so a
+  call tagged `X` after an install tagged `[S, X]` is covered, though `--tags X --skip-tags S`
+  runs the call alone.
 
 - The tags an `import_playbook` gives, or an importer's importer, are not read. They reach the
   install and the call of one file alike, so they cannot split a pair the rule pairs.

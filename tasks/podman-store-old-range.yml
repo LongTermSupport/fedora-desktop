@@ -51,6 +51,31 @@
     podman_store_old_range_bin: "{{ ansible_facts['getent_passwd'][user_login][4] }}/.local/bin/container-images"
     podman_store_old_range_yes: "{{ ['--yes'] if podman_store_old_range_apply | default(false) | bool else [] }}"
 
+# The container-images on the host may be older than this checkout, built by a run whose build
+# this one skips (--tags untagged runs this file, not the build tagged container-images), and an
+# older copy refuses a verb it predates with a bare usage error (issue #709). Its --help lists
+# each old-range verb and flag used below, on stdout with exit 0.
+- name: Read What the Installed container-images Accepts
+  ansible.builtin.command:
+    argv: ["{{ podman_store_old_range_bin }}", --help]
+  register: podman_store_old_range_help
+  changed_when: false
+  check_mode: false
+
+- name: Assert the Installed container-images Has the old-range Verbs
+  ansible.builtin.assert:
+    that:
+      - "'old-range scan --user' in podman_store_old_range_help.stdout"
+      - "'old-range plan --scan FILE --decisions' in podman_store_old_range_help.stdout"
+      - "'old-range reown --plan' in podman_store_old_range_help.stdout"
+      - "'old-range remove --plan' in podman_store_old_range_help.stdout"
+    fail_msg: >-
+      The installed container-images predates old-range scan, plan, reown or remove (or one of
+      their flags --user, --scan, --decisions, --plan): run playbooks/imports/play-podman.yml
+      with no --tags, so it builds container-images from this checkout before this file runs.
+      Nothing was written.
+    quiet: true
+
 # c/storage's own lock files: the store's, and each record store's and temporary directory's.
 # A layer's files are not searched: a lock file inside an image is not c/storage's.
 - name: Find the Lock Files of the Rootless Store
