@@ -3286,7 +3286,9 @@ untagged too, or tagged `always`; and any other install covers a call whose ever
 `never` it carries. A task an `import_tasks` brings in carries the import's tags; an
 `include_tasks` is a gate of its own, and its tasks carry only the tags of its `apply`. So a
 call tagged `[never, T]` after an install tagged only `X` is reported: `--tags T` runs the
-call and skips the install. The command is matched by file name, after `sudo`, `exec`, `env`, `VAR=value` or an
+call and skips the install. The `never` selection is judged, but none of the fixes this rule
+led to in the tree was made for it: the nine calls the `untagged` selection added were all
+untagged calls. The command is matched by file name, after `sudo`, `exec`, `env`, `VAR=value` or an
 interpreter, and through a variable. A file's variables are those it sets (`vars`,
 `set_fact`), then those of the files its plays' `vars_files` load, then the lists the files
 that import or include it set for it, through every importer up to the play (in the import's
