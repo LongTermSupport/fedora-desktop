@@ -1,0 +1,735 @@
+package rules
+
+import (
+	"go/ast"
+	"go/constant"
+	"go/token"
+	"go/types"
+	"slices"
+	"strconv"
+	"strings"
+
+	"golang.org/x/tools/go/analysis"
+)
+
+// procPkg is the qa module's process runner, whose Result carries a command's exit status in
+// Code and the runner's own verdicts beside it (TimedOut, Leftover).
+const procPkg = "qa/internal/proc"
+
+// runnerVerdictMsg ends every finding with the rule's name and the fix.
+const runnerVerdictMsg = " (project_runner_verdict_in_status): carry the runner's verdict in a field of its own, " +
+	"judged before the child's status, and leave the status as the child gave it"
+
+// RunnerVerdictInStatus forbids writing a runner's own verdict into a child's exit status.
+var RunnerVerdictInStatus = &analysis.Analyzer{
+	Name: "project_runner_verdict_in_status",
+	Doc: `project_runner_verdict_in_status flags a process runner's own verdict about a run (a
+process left over, a timeout, a kill, a start failure, the harness ending it) written into the
+child's exit status, where a caller reads the status with the child tool's own meaning.
+
+Issue #713: qa-changed's runCmd turned a semgrep run that exited 0 but left a process holding
+its output into Code 1. For semgrep, 1 is "findings", so the check read the report, found it
+clean and passed: the runner had killed a process and the check called it a pass. The status
+now meant two things, and its reader (added later, in another function) knew one.
+
+What it flags, in non-test files:
+
+  - a write to the runner's status field outside the runner: proc.Result's Code (assignment,
+    op-assignment, ++/--, or a composite literal naming Code) outside qa/internal/proc, and
+    execx.Result's ExitCode outside execx;
+  - a constant written into a status slot: a local variable, or a result of the function, that
+    holds a child's exit status (an error type's Code field, proc.Result.Code,
+    execx.Result.ExitCode, os.ProcessState.ExitCode(), or a function of this package or one it
+    imports that returns such a status in that result) and elsewhere in the function is given
+    a constant (124 for a bound, 127 for a start failure, a -1 sentinel, 1 for "ended"). A
+    constant 0 is flagged only as the slot's default (status := 0, var status int), or inside a
+    branch on a runner verdict (proc.Result's TimedOut or Leftover, exec.ErrWaitDelay,
+    context.DeadlineExceeded or Canceled, a context's Err or context.Cause) when no non-nil
+    error is returned beside it: elsewhere a written 0 is the child's own success;
+  - an ordered comparison (<, <=, >, >=) of proc.Result.Code or an error type's Code field, or
+    of a local holding one, with a constant: the runner writes -1 there for a command killed by
+    a signal, which every such bound reads as one of the tool's own statuses.
+
+Not caught: a status carried in a struct of the caller's own (checkResult{code: 1}), a map or a
+channel; a slot reached only from a function in a package that does not import the one
+holding the status; a status written as text (a transcript line) and parsed elsewhere; a
+signal-derived status (128+n, -n), which is how the kernel reported the child's end; and the
+same construct in bash or Python.
+
+How to fix: give the runner's verdict a field of its own (Leftover, TimedOut, Ended, a
+StartError), have every caller judge that field before the child's status, and leave the status
+as the child gave it. A command that must report the verdict as an exit code of its own
+translates it at its edge, from the field, not from the status.`,
+	Run:        perPass(runRunnerVerdict),
+	ResultType: noResultType,
+	FactTypes:  []analysis.Fact{new(statusResultFact)},
+}
+
+// statusResultFact marks a function whose results at Results hold a child's exit status.
+type statusResultFact struct{ Results []int }
+
+func (*statusResultFact) AFact() {}
+
+func (f *statusResultFact) String() string {
+	parts := make([]string, len(f.Results))
+	for i, r := range f.Results {
+		parts[i] = strconv.Itoa(r)
+	}
+	return "returns a child's exit status in result " + strings.Join(parts, ", ")
+}
+
+// verdictPass is one package's judgement: which functions return a status in which results,
+// and which locals of each function hold one.
+type verdictPass struct {
+	pass    *analysis.Pass
+	results map[*types.Func]map[int]bool
+	locals  map[*ast.FuncDecl]map[types.Object]bool
+}
+
+func runRunnerVerdict(pass *analysis.Pass) {
+	v := &verdictPass{pass: pass, results: map[*types.Func]map[int]bool{}, locals: map[*ast.FuncDecl]map[types.Object]bool{}}
+	var decls []*ast.FuncDecl
+	for _, f := range pass.Files {
+		if isTestFile(pass, f) {
+			continue
+		}
+		for _, d := range f.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
+				decls = append(decls, fd)
+			}
+		}
+	}
+	v.settle(decls)
+	for fn, rs := range v.results {
+		// Only an exported function can be called from another package, where the fact is read.
+		if fn.Exported() {
+			pass.ExportObjectFact(fn, &statusResultFact{Results: slices.Sorted(mapKeys(rs))})
+		}
+	}
+	inRunner := ownedBy(pass.Pkg.Path(), procPkg)
+	inExecx := ownedBy(pass.Pkg.Path(), execxPkg)
+	for _, fd := range decls {
+		v.checkFunc(fd)
+		v.checkFieldWrites(fd.Body, inRunner, inExecx)
+		v.checkOrdered(fd)
+	}
+}
+
+// mapKeys is m's keys, for sorting.
+func mapKeys(m map[int]bool) func(func(int) bool) {
+	return func(yield func(int) bool) {
+		for k := range m {
+			if !yield(k) {
+				return
+			}
+		}
+	}
+}
+
+// settle finds, to a fixed point, the locals holding a status in each function and the results
+// each function returns one in; a function whose status result is returned straight from a call
+// of another function of this package makes that result of the callee a status too.
+func (v *verdictPass) settle(decls []*ast.FuncDecl) {
+	for changed := true; changed; {
+		changed = false
+		for _, fd := range decls {
+			if v.taintLocals(fd) {
+				changed = true
+			}
+			if v.markResults(fd) {
+				changed = true
+			}
+		}
+	}
+}
+
+// funcOf is fd's function object.
+func (v *verdictPass) funcOf(fd *ast.FuncDecl) *types.Func {
+	fn, ok := v.pass.TypesInfo.Defs[fd.Name].(*types.Func)
+	if !ok {
+		return nil
+	}
+	return fn
+}
+
+// addResult records result i of fn as a status; it reports whether that was new.
+func (v *verdictPass) addResult(fn *types.Func, i int) bool {
+	if fn == nil || v.results[fn][i] {
+		return false
+	}
+	if v.results[fn] == nil {
+		v.results[fn] = map[int]bool{}
+	}
+	v.results[fn][i] = true
+	return true
+}
+
+// statusResults is the results of the function a call calls that hold a status: this package's
+// own findings, or the fact an imported package exported.
+func (v *verdictPass) statusResults(call *ast.CallExpr) map[int]bool {
+	fn := calledFunc(v.pass, call)
+	if fn == nil {
+		return nil
+	}
+	if rs, ok := v.results[fn]; ok {
+		return rs
+	}
+	var fact statusResultFact
+	if fn.Pkg() != v.pass.Pkg && v.pass.ImportObjectFact(fn, &fact) {
+		rs := map[int]bool{}
+		for _, r := range fact.Results {
+			rs[r] = true
+		}
+		return rs
+	}
+	return nil
+}
+
+// taintLocals extends the set of fd's locals that hold a status; it reports a change.
+func (v *verdictPass) taintLocals(fd *ast.FuncDecl) bool {
+	tainted := v.locals[fd]
+	if tainted == nil {
+		tainted = map[types.Object]bool{}
+		v.locals[fd] = tainted
+	}
+	changed := false
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		if _, isLit := n.(*ast.FuncLit); isLit {
+			return false
+		}
+		for _, e := range v.statusTargets(n, tainted) {
+			if obj := identObject(v.pass, e); obj != nil && !tainted[obj] {
+				tainted[obj] = true
+				changed = true
+			}
+		}
+		return true
+	})
+	return changed
+}
+
+// statusTargets is the left sides n gives a status to: each one whose value holds a status, or
+// the names a tuple call's status results land in.
+func (v *verdictPass) statusTargets(n ast.Node, tainted map[types.Object]bool) []ast.Expr {
+	lhs, rhs := assignedPairs(n)
+	var out []ast.Expr
+	if len(rhs) == 1 && len(lhs) > 1 {
+		call, ok := ast.Unparen(rhs[0]).(*ast.CallExpr)
+		if !ok {
+			return nil
+		}
+		for _, i := range slices.Sorted(mapKeys(v.statusResults(call))) {
+			if i < len(lhs) {
+				out = append(out, lhs[i])
+			}
+		}
+		return out
+	}
+	for i := range lhs {
+		if i < len(rhs) && v.holdsStatus(rhs[i], tainted) {
+			out = append(out, lhs[i])
+		}
+	}
+	return out
+}
+
+// markResults records the results fd returns a status in, and the callees whose result fd
+// returns straight on as a status; it reports a change.
+func (v *verdictPass) markResults(fd *ast.FuncDecl) bool {
+	fn := v.funcOf(fd)
+	if fn == nil {
+		return false
+	}
+	tainted := v.locals[fd]
+	changed := false
+	named := namedResults(v.pass, fd)
+	for i, obj := range named {
+		if tainted[obj] && v.addResult(fn, i) {
+			changed = true
+		}
+	}
+	forEachReturn(fd.Body, func(ret *ast.ReturnStmt) {
+		changed = v.markReturn(fn, ret, tainted) || changed
+	})
+	return changed
+}
+
+// markReturn records the status results one return of fn gives; it reports a change.
+func (v *verdictPass) markReturn(fn *types.Func, ret *ast.ReturnStmt, tainted map[types.Object]bool) bool {
+	if len(ret.Results) == 1 {
+		if call, ok := ast.Unparen(ret.Results[0]).(*ast.CallExpr); ok && resultCount(v.pass, call) > 1 {
+			return v.passOn(fn, call, -1)
+		}
+	}
+	changed := false
+	for i, e := range ret.Results {
+		if v.holdsStatus(e, tainted) && v.addResult(fn, i) {
+			changed = true
+		}
+		if call, ok := ast.Unparen(e).(*ast.CallExpr); ok && v.results[fn][i] {
+			changed = v.passOn(fn, call, i) || changed
+		}
+	}
+	return changed
+}
+
+// passOn relates a call returned straight on by fn: the callee's status results are fn's (at i
+// for a single-value call, at the same index for a tuple, at==-1), and fn's status results make
+// the same results of a callee in this package a status too.
+func (v *verdictPass) passOn(fn *types.Func, call *ast.CallExpr, at int) bool {
+	changed := false
+	for r := range v.statusResults(call) {
+		target := r
+		if at >= 0 {
+			if r != 0 {
+				continue
+			}
+			target = at
+		}
+		changed = v.addResult(fn, target) || changed
+	}
+	callee := calledFunc(v.pass, call)
+	if callee == nil || callee.Pkg() != v.pass.Pkg {
+		return changed
+	}
+	for r := range v.results[fn] {
+		switch {
+		case at < 0:
+			changed = v.addResult(callee, r) || changed
+		case r == at:
+			changed = v.addResult(callee, 0) || changed
+		}
+	}
+	return changed
+}
+
+// resultCount is how many values call gives.
+func resultCount(pass *analysis.Pass, call *ast.CallExpr) int {
+	if tuple, ok := pass.TypesInfo.TypeOf(call).(*types.Tuple); ok {
+		return tuple.Len()
+	}
+	return 1
+}
+
+// namedResults is fd's result variables, by index, when they are named.
+func namedResults(pass *analysis.Pass, fd *ast.FuncDecl) map[int]types.Object {
+	out := map[int]types.Object{}
+	if fd.Type.Results == nil {
+		return out
+	}
+	i := 0
+	for _, field := range fd.Type.Results.List {
+		if len(field.Names) == 0 {
+			i++
+			continue
+		}
+		for _, name := range field.Names {
+			if obj := pass.TypesInfo.Defs[name]; obj != nil {
+				out[i] = obj
+			}
+			i++
+		}
+	}
+	return out
+}
+
+// forEachReturn calls fn for each return of body that is not inside a function literal.
+func forEachReturn(body *ast.BlockStmt, fn func(*ast.ReturnStmt)) {
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			fn(n)
+		}
+		return true
+	})
+}
+
+// holdsStatus is whether e is a child's exit status: a read of a status field, a call of
+// ProcessState.ExitCode, a single-value call of a status function, or a local holding one.
+func (v *verdictPass) holdsStatus(e ast.Expr, tainted map[types.Object]bool) bool {
+	switch e := ast.Unparen(e).(type) {
+	case *ast.SelectorExpr:
+		return v.isStatusField(e)
+	case *ast.Ident:
+		return tainted[v.pass.TypesInfo.Uses[e]]
+	case *ast.CallExpr:
+		if fn := calledFunc(v.pass, e); fn != nil && isExitCodeMethod(fn) {
+			return true
+		}
+		return resultCount(v.pass, e) == 1 && v.statusResults(e)[0]
+	}
+	return false
+}
+
+// isStatusField is whether sel reads a child's exit status field: an error type's Code,
+// proc.Result's Code or execx.Result's ExitCode.
+func (v *verdictPass) isStatusField(sel *ast.SelectorExpr) bool {
+	return isErrorCodeField(v.pass, sel) || isResultField(v.pass, sel, procPkg, "Code") || isResultField(v.pass, sel, execxPkg, "ExitCode")
+}
+
+// resultType is the name a runner gives the struct a run's outcome is carried in.
+const resultType = "Result"
+
+// isResultField is whether sel selects field of the runner result declared in owner.
+func isResultField(pass *analysis.Pass, sel *ast.SelectorExpr, owner, field string) bool {
+	s, ok := pass.TypesInfo.Selections[sel]
+	if !ok || s.Kind() != types.FieldVal || s.Obj().Name() != field {
+		return false
+	}
+	return isOwnedNamed(s.Recv(), owner, resultType)
+}
+
+// isOwnedNamed is whether t (or what it points to) is the named type typeName declared in owner.
+func isOwnedNamed(t types.Type, owner, typeName string) bool {
+	if ptr, isPtr := t.(*types.Pointer); isPtr {
+		t = ptr.Elem()
+	}
+	named, ok := types.Unalias(t).(*types.Named)
+	if !ok {
+		return false
+	}
+	obj := named.Obj()
+	return obj.Name() == typeName && obj.Pkg() != nil && ownedBy(obj.Pkg().Path(), owner)
+}
+
+// isExitCodeMethod is whether fn is os.ProcessState's ExitCode (reached through exec.ExitError
+// too).
+func isExitCodeMethod(fn *types.Func) bool {
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok || sig.Recv() == nil || fn.Name() != "ExitCode" || fn.Pkg() == nil || fn.Pkg().Path() != "os" {
+		return false
+	}
+	return isOwnedNamedStd(sig.Recv().Type(), "os", "ProcessState")
+}
+
+// isOwnedNamedStd is whether t (or what it points to) is the standard library's pkg.typeName.
+func isOwnedNamedStd(t types.Type, pkg, typeName string) bool {
+	if ptr, isPtr := t.(*types.Pointer); isPtr {
+		t = ptr.Elem()
+	}
+	named, ok := types.Unalias(t).(*types.Named)
+	return ok && named.Obj().Name() == typeName && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == pkg
+}
+
+// checkFunc reports each constant fd writes into a status slot.
+func (v *verdictPass) checkFunc(fd *ast.FuncDecl) {
+	fn := v.funcOf(fd)
+	tainted := v.locals[fd]
+	var stack []ast.Node
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		if n == nil {
+			stack = stack[:len(stack)-1]
+			return true
+		}
+		if _, isLit := n.(*ast.FuncLit); isLit {
+			return false
+		}
+		stack = append(stack, n)
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			v.checkAssign(n, tainted, stack)
+		case *ast.ValueSpec:
+			v.checkVarSpec(n, tainted, stack)
+		case *ast.ReturnStmt:
+			v.checkReturn(fn, n, stack)
+		}
+		return true
+	})
+}
+
+// checkAssign judges each value an assignment gives a local holding a status.
+func (v *verdictPass) checkAssign(n *ast.AssignStmt, tainted map[types.Object]bool, stack []ast.Node) {
+	if len(n.Lhs) != len(n.Rhs) {
+		return
+	}
+	for i, lhs := range n.Lhs {
+		if tainted[identObject(v.pass, lhs)] {
+			v.judgeConstant(n.Rhs[i], n.Tok == token.DEFINE, stack, false)
+		}
+	}
+}
+
+// checkVarSpec judges a var declaration of a local holding a status: no value is a 0 default.
+func (v *verdictPass) checkVarSpec(n *ast.ValueSpec, tainted map[types.Object]bool, stack []ast.Node) {
+	for i, name := range n.Names {
+		switch {
+		case !tainted[v.pass.TypesInfo.Defs[name]]:
+		case len(n.Values) == 0:
+			v.pass.Reportf(name.Pos(), "%s defaults to 0, a status no child gave, before it holds a child's exit status"+runnerVerdictMsg, name.Name)
+		case len(n.Values) == len(n.Names):
+			v.judgeConstant(n.Values[i], true, stack, false)
+		}
+	}
+}
+
+// checkReturn judges each value a return gives a status result of fn.
+func (v *verdictPass) checkReturn(fn *types.Func, n *ast.ReturnStmt, stack []ast.Node) {
+	if fn == nil || len(v.results[fn]) == 0 {
+		return
+	}
+	besideErr := returnsError(v.pass, n)
+	for i, e := range n.Results {
+		if v.results[fn][i] {
+			v.judgeConstant(e, false, stack, besideErr)
+		}
+	}
+}
+
+// returnsError is whether ret's last result is an error other than the nil literal.
+func returnsError(pass *analysis.Pass, ret *ast.ReturnStmt) bool {
+	if len(ret.Results) == 0 {
+		return false
+	}
+	last := ret.Results[len(ret.Results)-1]
+	if id, ok := ast.Unparen(last).(*ast.Ident); ok && id.Name == "nil" {
+		return false
+	}
+	t := pass.TypesInfo.TypeOf(last)
+	return t != nil && types.Identical(t, types.Universe.Lookup("error").Type())
+}
+
+// judgeConstant reports e when it is a constant written into a status slot: any constant but
+// 0, and 0 as the slot's default or in a branch on a runner verdict with no error beside it.
+func (v *verdictPass) judgeConstant(e ast.Expr, isDefault bool, stack []ast.Node, besideErr bool) {
+	tv, ok := v.pass.TypesInfo.Types[e]
+	if !ok || tv.Value == nil || tv.Value.Kind() != constant.Int {
+		return
+	}
+	if !constant.Compare(tv.Value, token.EQL, constant.MakeInt64(0)) {
+		v.pass.Reportf(e.Pos(), "%s, a value the runner decided, written where a child's exit status is held"+runnerVerdictMsg, tv.Value.ExactString())
+		return
+	}
+	switch {
+	case isDefault:
+		v.pass.Reportf(e.Pos(), "a status that starts at 0, a success no child reported, before it holds a child's exit status"+runnerVerdictMsg)
+	case !besideErr && v.inVerdictBranch(stack):
+		v.pass.Reportf(e.Pos(), "0, a success no child reported, written for a run the runner judged"+runnerVerdictMsg)
+	}
+}
+
+// inVerdictBranch is whether the innermost node of stack sits in the body of an if or a case
+// whose condition reads a runner verdict.
+func (v *verdictPass) inVerdictBranch(stack []ast.Node) bool {
+	for i := len(stack) - 2; i >= 0; i-- {
+		child := stack[i+1]
+		switch n := stack[i].(type) {
+		case *ast.IfStmt:
+			if (child == n.Body || child == n.Else) && v.readsVerdict(n.Cond) {
+				return true
+			}
+		case *ast.CaseClause:
+			if stmt, isStmt := child.(ast.Stmt); isStmt && slices.Contains(n.Body, stmt) && slices.ContainsFunc(n.List, v.readsVerdict) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// readsVerdict is whether e reads a runner's verdict about a run.
+func (v *verdictPass) readsVerdict(e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.SelectorExpr:
+			if isResultField(v.pass, n, procPkg, "TimedOut") || isResultField(v.pass, n, procPkg, "Leftover") {
+				found = true
+			}
+		case *ast.Ident:
+			if obj, ok := v.pass.TypesInfo.Uses[n].(*types.Var); ok && obj.Pkg() != nil && isVerdictVar(obj.Pkg().Path(), obj.Name()) {
+				found = true
+			}
+		case *ast.CallExpr:
+			if fn := calledFunc(v.pass, n); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "context" && (fn.Name() == "Err" || fn.Name() == "Cause") {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// isVerdictVar is whether pkg.name is a runner's verdict: exec's leftover-process error or a
+// context's end.
+func isVerdictVar(pkg, name string) bool {
+	return pkg == execPkg && name == "ErrWaitDelay" || pkg == "context" && (name == "DeadlineExceeded" || name == "Canceled")
+}
+
+// checkFieldWrites reports each write of the runner's status field outside the runner.
+func (v *verdictPass) checkFieldWrites(body *ast.BlockStmt, inRunner, inExecx bool) {
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			for _, lhs := range n.Lhs {
+				v.reportFieldWrite(lhs, inRunner, inExecx)
+			}
+		case *ast.IncDecStmt:
+			v.reportFieldWrite(n.X, inRunner, inExecx)
+		case *ast.CompositeLit:
+			v.checkResultLiteral(n, inRunner, inExecx)
+		}
+		return true
+	})
+}
+
+// reportFieldWrite reports e when it is the runner's status field, written outside the runner.
+func (v *verdictPass) reportFieldWrite(e ast.Expr, inRunner, inExecx bool) {
+	sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
+	if !ok {
+		return
+	}
+	if !inRunner && isResultField(v.pass, sel, procPkg, "Code") || !inExecx && isResultField(v.pass, sel, execxPkg, "ExitCode") {
+		v.pass.Reportf(sel.Pos(), "the runner's exit status rewritten outside the runner"+runnerVerdictMsg)
+	}
+}
+
+// checkResultLiteral reports a runner's result built outside the runner with its status set.
+func (v *verdictPass) checkResultLiteral(n *ast.CompositeLit, inRunner, inExecx bool) {
+	t := v.pass.TypesInfo.TypeOf(n)
+	field := ""
+	switch {
+	case t == nil:
+		return
+	case !inRunner && isOwnedNamed(t, procPkg, resultType):
+		field = "Code"
+	case !inExecx && isOwnedNamed(t, execxPkg, resultType):
+		field = "ExitCode"
+	default:
+		return
+	}
+	for _, elt := range n.Elts {
+		if kv, ok := elt.(*ast.KeyValueExpr); ok && isIdentNamed(kv.Key, field) {
+			v.pass.Reportf(kv.Pos(), "an exit status set on the runner's result outside the runner"+runnerVerdictMsg)
+		}
+	}
+}
+
+// isIdentNamed is whether e is the identifier name.
+func isIdentNamed(e ast.Expr, name string) bool {
+	id, ok := e.(*ast.Ident)
+	return ok && id.Name == name
+}
+
+// checkOrdered reports each ordered comparison of a status that holds -1 for a killed command.
+func (v *verdictPass) checkOrdered(fd *ast.FuncDecl) {
+	direct := v.killedLocals(fd)
+	signalled := map[ast.Node]bool{}
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		be, ok := n.(*ast.BinaryExpr)
+		if !ok {
+			return true
+		}
+		if be.Op == token.LAND {
+			v.markSignalGuarded(be, signalled)
+			return true
+		}
+		if !isOrdered(be.Op) || signalled[be] || v.testsKill(be) {
+			return true
+		}
+		if v.isKilled(be.X, direct) && v.isConst(be.Y) || v.isKilled(be.Y, direct) && v.isConst(be.X) {
+			v.pass.Reportf(be.Pos(), "an exit status compared by order, where the runner's -1 for a killed command reads as one of the tool's own statuses"+runnerVerdictMsg)
+		}
+		return true
+	})
+}
+
+// isOrdered is whether op is <, <=, > or >=.
+func isOrdered(op token.Token) bool {
+	return op == token.LSS || op == token.LEQ || op == token.GTR || op == token.GEQ
+}
+
+// testsKill is whether be asks whether the status is the kill's -1 itself: status < 0 or
+// status >= 0 (either operand order).
+func (v *verdictPass) testsKill(be *ast.BinaryExpr) bool {
+	isZero := func(e ast.Expr) bool {
+		tv, ok := v.pass.TypesInfo.Types[e]
+		return ok && tv.Value != nil && constant.Compare(tv.Value, token.EQL, constant.MakeInt64(0))
+	}
+	switch {
+	case isZero(be.Y):
+		return be.Op == token.LSS || be.Op == token.GEQ
+	case isZero(be.X):
+		return be.Op == token.GTR || be.Op == token.LEQ
+	}
+	return false
+}
+
+// markSignalGuarded marks the ordered comparisons of an && chain that also tests the Signal of
+// the error whose Code they compare: there the kill is decided first and Code is the exit's own.
+func (v *verdictPass) markSignalGuarded(chain *ast.BinaryExpr, signalled map[ast.Node]bool) {
+	var operands []ast.Expr
+	var flatten func(e ast.Expr)
+	flatten = func(e ast.Expr) {
+		if be, ok := ast.Unparen(e).(*ast.BinaryExpr); ok && be.Op == token.LAND {
+			flatten(be.X)
+			flatten(be.Y)
+			return
+		}
+		operands = append(operands, ast.Unparen(e))
+	}
+	flatten(chain)
+	guarded := map[string]bool{}
+	for _, e := range operands {
+		ast.Inspect(e, func(n ast.Node) bool {
+			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "Signal" {
+				guarded[types.ExprString(sel.X)] = true
+			}
+			return true
+		})
+	}
+	for _, e := range operands {
+		be, ok := e.(*ast.BinaryExpr)
+		if !ok || !isOrdered(be.Op) {
+			continue
+		}
+		for _, side := range []ast.Expr{be.X, be.Y} {
+			if sel, isSel := ast.Unparen(side).(*ast.SelectorExpr); isSel && guarded[types.ExprString(sel.X)] && isErrorCodeField(v.pass, sel) {
+				signalled[be] = true
+			}
+		}
+	}
+}
+
+// killedLocals is fd's locals assigned straight from a status the runner sets to -1 for a kill.
+func (v *verdictPass) killedLocals(fd *ast.FuncDecl) map[types.Object]bool {
+	direct := map[types.Object]bool{}
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		lhs, rhs := assignedPairs(n)
+		if len(lhs) != len(rhs) {
+			return true
+		}
+		for i := range lhs {
+			sel, ok := ast.Unparen(rhs[i]).(*ast.SelectorExpr)
+			if obj := identObject(v.pass, lhs[i]); ok && obj != nil && v.isKilledField(sel) {
+				direct[obj] = true
+			}
+		}
+		return true
+	})
+	return direct
+}
+
+// isKilled is whether e reads a status the runner sets to -1 for a kill, or a local holding one.
+func (v *verdictPass) isKilled(e ast.Expr, direct map[types.Object]bool) bool {
+	switch e := ast.Unparen(e).(type) {
+	case *ast.SelectorExpr:
+		return v.isKilledField(e)
+	case *ast.Ident:
+		return direct[v.pass.TypesInfo.Uses[e]]
+	}
+	return false
+}
+
+// isConst is whether e is a constant.
+func (v *verdictPass) isConst(e ast.Expr) bool {
+	tv, ok := v.pass.TypesInfo.Types[e]
+	return ok && tv.Value != nil
+}
+
+// isKilledField is whether sel reads a status the runner sets to -1 for a command a signal
+// killed: proc.Result's Code or an error type's Code.
+func (v *verdictPass) isKilledField(sel *ast.SelectorExpr) bool {
+	return isResultField(v.pass, sel, procPkg, "Code") || isErrorCodeField(v.pass, sel)
+}
