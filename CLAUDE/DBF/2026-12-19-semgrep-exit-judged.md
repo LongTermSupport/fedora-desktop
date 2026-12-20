@@ -65,8 +65,10 @@ The tests are listed under "The original defect".
   `"--json-output=<file>"`;
 - either itself, or in the initialiser of a package-level variable it names.
 
-In that code it flags every use of `proc.Result.Code` except an argument to a function of
-`semgrepreport` or to `fmt.Errorf`. That covers:
+In that code it flags every use of `proc.Result.Code` except an argument to
+`semgrepreport.ExitError` or `NonzeroExitError` (matched by object since `91e7d08f1`; until then
+any `semgrepreport` function was allowed, review 2 W8) or to `fmt.Errorf`, and except a settled
+literal (since `52a15beba`, review 2 W7; its sentence is under Scope decision). That covers:
 
 - comparisons and switches;
 - copies, writes and returns;
@@ -79,6 +81,19 @@ Test files and package `semgrepreport` are judged too; the first pass excluded b
 **Excluded as not carrying the hazard:** an argument to `fmt.Errorf`. The sentence is under
 Scope decision. Also excluded: semgrep in text mode (`--version`), whose errors go to stderr;
 another program; a `Code` field of another type.
+
+**Excluded since `52a15beba` (review 2 W7), the settled literal:** a composite literal's element
+or field value carrying a result's status in the body of an `if` whose condition is `ExitError`
+or `NonzeroExitError` for that same result's status compared `!= nil` (called there, or held by a
+variable the if's init defines), or is that same result's `TimedOut`. A comparison, a call or a
+return in those bodies stays flagged, and a function literal in between ends the allowance. The
+sentence is under Scope decision.
+
+**Not caught, recorded after review 2 (W9 to W11, `e635ad78f`):** a status read through a struct
+that embeds `proc.Result`; semgrep named by a constant path such as `/usr/bin/semgrep`; an argv
+held in another package's variable. Each is a `badexit/notcaught.go` case with no `want`, marked
+`NOT CAUGHT`, and none occurs in the tree. Reasons and route are under Scope decision and
+Decisions referred to the owner.
 
 **Next wider rule (W4):** the cross-function rule. It drops this rule's distinguishing detail
 (that the run and the use are in one function). It would follow a `proc.Result` from a
@@ -119,6 +134,35 @@ reason, and the referral, are under Scope decision and Decisions referred to the
   the scope test; the rules source is identical at `e182c847c`, so that run stands for the red
   commit's suite too: it is red on the real tree's findings only). `go test ./changed/ ./internal/semgrepreport/` passed, the real-semgrep `TestTheRuleGateReaderAgreesWithRealSemgrep`
   included. All runs were made with `GOFLAGS=-p=4` and `GOMAXPROCS=4`.
+
+- **Fix round 1 (`ff512505c..e635ad78f`), after review 2.**
+
+  - W7, the narrowing. Red at `ff512505c`: three `goodexit/good.go` cases of the settled-literal
+    shape, with no `want`, were flagged (`good.go:47`, `:59`, `:71`), so `TestSemgrepExitJudged`
+    failed on exactly those three. The same commit added `badexit/branches.go`, the neighbours
+    that must stay flagged, each a `want` case and flagged: a comparison inside the judged-failure
+    branch (`passedOnKill`, a kill compared to -1), a literal under another result's judgement, a
+    literal where the judge passed the run (`== nil`, and the else branch), and a literal under
+    `!res.TimedOut`. Green at `52a15beba`: the narrowed rule; `widened.go` `carried()`'s literal
+    under `res.TimedOut` is the excluded shape and lost its `want`, while its write and its return
+    keep theirs. The driver over both modules gave 0 findings.
+  - W8, the judges by object. Red at `d2b9b483e`: the fixture owner's `probed()` judging
+    `!probePassed(r.Code)` through a `semgrepreport`-local helper, a `want` case, was silent
+    (`report.go:45`). Green at `91e7d08f1`: only `ExitError` and `NonzeroExitError`, matched by
+    object, are allowed; the driver over both modules gave 0 findings, so no real instance.
+  - W9 to W11, records only (`e635ad78f`): no rule change, the three `notcaught.go` cases and the
+    `Doc` and catalogue entries.
+
+- **Fix round 2, after go-qa-ci's review of `e635ad78f`.** Two `want` cases added to
+  `badexit/branches.go`, each holding a strict direction of the `Doc`: the literal where the judge's
+  error, held by the if's init, is compared `== nil` (`passedHeld`), and the literal in a function
+  literal inside the judged-failure body (`deferredLiteral`). Both pass against the round 1 rule
+  unchanged, so neither shows a defect. The third direction asked for, the literal in the else
+  branch of a judged `!= nil`, was already a case (`passedBranch`). The `Doc`'s and catalogue's
+  `TimedOut` reason was reworded to stay true on its own: the deadline killed semgrep, and a
+  partial report a timed-out run may have written is not read by the rule at all, since it judges
+  only the status's use. Commit: `3afa74beb`. Its run: `go test ./rules/...` passed and the driver over `src-go/qa` and
+  `src-go` gave 0 findings each.
 
 ## Independent search
 
@@ -169,27 +213,30 @@ which semgrep wrote into the report's `errors`, is dropped."
 
 **The sentence, part by part:**
 
-| Part                                                                                    | Detected?                                                                                                                                                                                                                                                                                                                                                                                                                           | Shown by                                                                                                                                                                                                                                   |
-| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| "a function"                                                                            | Yes for a function declaration (test files and `semgrepreport` included) and for a function literal a package-level declaration holds; a closure inside a function is part of it. **No** where the run and the use are in two functions (the next wider rule, below).                                                                                                                                                               | `badexit/*.go` functions; `widened.go` `scanVar`; `bad_test.go`; the owner's `selfJudged`; the cross-function miss is T6                                                                                                                   |
-| "that runs semgrep"                                                                     | Yes when the program name is the constant `"semgrep"`, a named constant, or in a package-level variable's initialiser. **No** for a name computed at run time (none exists: every run site the search found spells `"semgrep"` as a constant).                                                                                                                                                                                      | `bad.go` `toFile` (named constant); `widened.go` `fromVar` (package-level argv)                                                                                                                                                            |
-| "in JSON mode"                                                                          | Yes: `--json`, `--json-output`, `--json-output=<file>`; text mode (`--version`) is left alone.                                                                                                                                                                                                                                                                                                                                      | `bad.go` `toFile`, `toFileEq`; `good.go` `version`                                                                                                                                                                                         |
-| "and judges the run's exit status itself"                                               | Yes, as any use of `proc.Result.Code` other than an argument to `semgrepreport` or `fmt.Errorf`: comparison either side, through a pointer and parentheses, switch, tagless switch case, copy, write, return, literal field, any other call's argument (helper, `slices.Contains`), index or map lookup. **No** for a status read through another type than `proc.Result` (none exists: every run goes through `qa/internal/proc`). | `bad.go` (6 cases), `widened.go` (8 cases), `bad_test.go`, `report.go` `selfJudged`; clean: `good.go` `scan` (`ExitError` and `fmt.Errorf`), `strict` (`NonzeroExitError`), `otherCode`, `git`; `report.go` `scan` (the owner's own judge) |
-| "so an abnormal exit is reported by its status and stderr while the cause … is dropped" | The consequence, not a syntactic part: the rule flags the judgement that produces it.                                                                                                                                                                                                                                                                                                                                               | The behaviour tests under "The original defect"                                                                                                                                                                                            |
+| Part                                                                                    | Detected?                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Shown by                                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| "a function"                                                                            | Yes for a function declaration (test files and `semgrepreport` included) and for a function literal a package-level declaration holds; a closure inside a function is part of it. **No** where the run and the use are in two functions (the next wider rule, below).                                                                                                                                                                                                                                                                                                                   | `badexit/*.go` functions; `widened.go` `scanVar`; `bad_test.go`; the owner's `selfJudged`; the cross-function miss is T6                                                                                                                   |
+| "that runs semgrep"                                                                     | Yes when the program name is the constant `"semgrep"`, a named constant, or in a package-level variable's initialiser. **No** for a name computed at run time (none exists: every run site the search found spells `"semgrep"` as a constant).                                                                                                                                                                                                                                                                                                                                          | `bad.go` `toFile` (named constant); `widened.go` `fromVar` (package-level argv)                                                                                                                                                            |
+| "in JSON mode"                                                                          | Yes: `--json`, `--json-output`, `--json-output=<file>`; text mode (`--version`) is left alone.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `bad.go` `toFile`, `toFileEq`; `good.go` `version`                                                                                                                                                                                         |
+| "and judges the run's exit status itself"                                               | Yes, as any use of `proc.Result.Code` other than an argument to `semgrepreport.ExitError` or `NonzeroExitError` (by object, `91e7d08f1`) or `fmt.Errorf`, or a settled literal (`52a15beba`): a `semgrepreport`-local helper (`report.go` `probed`), comparison either side, through a pointer and parentheses, switch, tagless switch case, copy, write, return, literal field, any other call's argument (helper, `slices.Contains`), index or map lookup. **No** for a status read through another type than `proc.Result` (none exists: every run goes through `qa/internal/proc`). | `bad.go` (6 cases), `widened.go` (8 cases), `bad_test.go`, `report.go` `selfJudged`; clean: `good.go` `scan` (`ExitError` and `fmt.Errorf`), `strict` (`NonzeroExitError`), `otherCode`, `git`; `report.go` `scan` (the owner's own judge) |
+| "that runs semgrep", named by a constant path (W10)                                     | **No, not caught.** The scope asks for a constant exactly `"semgrep"`, not its base name, so `/usr/bin/semgrep` is silent. No JSON-mode run in the tree names semgrep by path (the one constant path ending in `/semgrep` is `qa/toolchain/helpers_test.go`'s fake tool map, no run). Referred to the owner, decision 3.                                                                                                                                                                                                                                                                | `badexit/notcaught.go`, `NOT CAUGHT` case, no `want` (`e635ad78f`)                                                                                                                                                                         |
+| "that runs semgrep", the argv in another package's variable (W11)                       | **No, not caught.** Only the current package's variable initialisers are read; another package's needs an exported `go/analysis` object fact. Every `proc.Cmd` argv in `src-go/qa` is a literal, a local variable or a method's result. Referred to the owner, decision 3.                                                                                                                                                                                                                                                                                                              | `badexit/notcaught.go` over fixture package `argvpkg`, no `want` (`e635ad78f`)                                                                                                                                                             |
+| "judges the run's exit status itself", through a struct embedding `proc.Result` (W9)    | **No, not caught.** The field is judged by the selection's receiver type, the outer struct, not by the `Code` field's own object. No Go struct in `src-go` embeds `proc.Result`. Referred to the owner, decision 3.                                                                                                                                                                                                                                                                                                                                                                     | `badexit/notcaught.go`, `NOT CAUGHT` case, no `want` (`e635ad78f`)                                                                                                                                                                         |
+| "so an abnormal exit is reported by its status and stderr while the cause … is dropped" | The consequence, not a syntactic part: the rule flags the judgement that produces it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | The behaviour tests under "The original defect"                                                                                                                                                                                            |
 
 **Every finding in the search file:**
 
-| Finding                                                                                                                      | Marking                                                | Reason, and how confirmed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| T1 `ghscopes/scan.go:162-169`, T2 `sttrules/scan.go:69-82`, T3 `readywait/scan.go:200-213`, T4 `patterns/semgrep.go:117-127` | Outside the class (fixed in the first pass)            | Each hands the status to `ExitError` or `NonzeroExitError`, and formats it afterwards only in `fmt.Errorf`. Part B sentence: "an argument to `fmt.Errorf` is formatted into an error and decides nothing, and an error cannot be compared back to the status, so an abnormal exit cannot pass there and the report's errors cannot be dropped there". Confirmed by reading each `fmt.Errorf` the search lists (T1 173/175, T2 81, T3 212): each is reached only after the judge returned nil, that is, for 0 or 1. The rule is silent on them at the green commit.                 |
-| T5 `changed/checks.go:664-685`, the `ExitError` call                                                                         | Outside the class                                      | Judged by the shared judge.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| D2 `changed/checks.go:675-676` and `:684`, the raw status stored in the check result                                         | **Caught by the widened rule** (`:676`, `:684`); fixed | The search placed D2 outside because `timed` takes no failure as a pass. The rule draws the class at the handoff because no Part B sentence can be written for a literal's field: the value reaches `timed`, which judges `res.code` itself (`!= 0`, and `== ExitCannotRun` for a gate check). `ExitCannotRun` is 2, semgrep's own abnormal status, so semgrep's 2 carried on reads as "could not run" in the session's vocabulary. Fixed to carry the check's own failure code 1.                                                                                                 |
-| T6 `semgrepreport/selftest.go:169`                                                                                           | **Inside the class, missed by the rule**               | A direct `res.Code != 0` after the report decoded with no errors. It printed the status and stderr, and named a kill by a signal as "exited -1". It is in class by form. The search grades the hazard weak (no report error can be lost on that path), not absent. It is cross-function: `argv` and `judge` are two methods, joined through a closure handed to `Prove`. It is fixed through `NonzeroExitError` (test `TestSelfTestJudgesAFailedExitThroughTheJudge`, red before the fix) and counted. The rule stays narrower than this miss: see the cross-function rule, below. |
-| T7 `changed/rulegate_test.go:322-326`                                                                                        | **Caught by the widened rule** (`:324`, `:325`); fixed | A test runs real `semgrep --json --quiet` and judges `res.Code >= 2`, printing `exit %d` and stderr: the issue's shape. A signal kill (-1, not timed out) also passed this check. Fixed to judge through `ExitError`, with the timeout and leftover checks kept and named.                                                                                                                                                                                                                                                                                                         |
-| R1 `runTool` in the four gate wrappers                                                                                       | Outside the class                                      | Each turns `TimedOut` and `Leftover` into errors before the status reaches the judge, and none judges `Code`. Confirmed by the driver: silent on those files, which name no JSON flag.                                                                                                                                                                                                                                                                                                                                                                                             |
-| R2, the self-test closures handed to `Prove`                                                                                 | Judged as T6                                           | The closure reaches `selftest.go`'s `judge`, now fully through the judges.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| D1 `changed/run.go:607-610`, `runCmd` turns a leftover-process exit 0 into 1                                                 | **Outside the class; a separate finding**              | `runCmd` never names semgrep and is not a judgement of semgrep's status. It is a status fabricated before the shared judge sees it: a killed leftover becomes exit 1, which `ExitError` reads as "findings". It carries the class's second hazard (a killed run taken as a pass) by a route the class does not describe, so it is a different class. It is not fixed here; it is filed as **issue #713**.                                                                                                                                                                          |
-| `--version` probes, test fakes, the golden capture stub, `git` status checks in tests                                        | Outside the class                                      | Text mode writes its errors to stderr; a fake emits a status and judges none; `git` is another program. The rule leaves them alone (the `good.go` cases `version` and `git`), and the driver is silent on them at the green commit.                                                                                                                                                                                                                                                                                                                                                |
+| Finding                                                                                                                      | Marking                                                                                     | Reason, and how confirmed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T1 `ghscopes/scan.go:162-169`, T2 `sttrules/scan.go:69-82`, T3 `readywait/scan.go:200-213`, T4 `patterns/semgrep.go:117-127` | Outside the class (fixed in the first pass)                                                 | Each hands the status to `ExitError` or `NonzeroExitError`, and formats it afterwards only in `fmt.Errorf`. Part B sentence: "an argument to `fmt.Errorf` is formatted into an error and decides nothing, and an error cannot be compared back to the status, so an abnormal exit cannot pass there and the report's errors cannot be dropped there". Confirmed by reading each `fmt.Errorf` the search lists (T1 173/175, T2 81, T3 212): each is reached only after the judge returned nil, that is, for 0 or 1. The rule is silent on them at the green commit.                                                                                                                                                                                                                                                                              |
+| T5 `changed/checks.go:664-685`, the `ExitError` call                                                                         | Outside the class                                                                           | Judged by the shared judge.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| D2 `changed/checks.go:675-676` and `:684`, the raw status stored in the check result                                         | **Outside the class** (review 2 W7, R6); the change there is hardening, not an instance fix | The search placed it right: "nothing takes it as a pass". `:684` runs only after `ExitError` returned non-nil, so the cause is already in the output; `:676` is the `res.TimedOut` branch, and `timed` returns the timeout from its context before it reads the code. The semgrep check's row has no `gate: true`, so `== ExitCannotRun` never applies to it and `!= 0` makes it failed. This report's earlier sentence that semgrep's 2 "reads as could not run" was false, and the commit message of `a75bb8999` makes the same false claim (a commit cannot be corrected, so it is corrected here). The widened rule fired on both sites at `e182c847c`: a false report, removed by the narrowing in `52a15beba`. The sites keep carrying the check's own failure code 1, pinned by `TestSemgrepFailuresAreFailuresNotPasses`, as hardening. |
+| T6 `semgrepreport/selftest.go:169`                                                                                           | **Inside the class, missed by the rule**                                                    | A direct `res.Code != 0` after the report decoded with no errors. It printed the status and stderr, and named a kill by a signal as "exited -1". It is in class by form. The search grades the hazard weak (no report error can be lost on that path), not absent. It is cross-function: `argv` and `judge` are two methods, joined through a closure handed to `Prove`. It is fixed through `NonzeroExitError` (test `TestSelfTestJudgesAFailedExitThroughTheJudge`, red before the fix) and counted. The rule stays narrower than this miss: see the cross-function rule, below.                                                                                                                                                                                                                                                              |
+| T7 `changed/rulegate_test.go:322-326`                                                                                        | **Caught by the widened rule** (`:324`, `:325`); fixed                                      | A test runs real `semgrep --json --quiet` and judges `res.Code >= 2`, printing `exit %d` and stderr: the issue's shape. A signal kill (-1, not timed out) also passed this check. Fixed to judge through `ExitError`, with the timeout and leftover checks kept and named.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| R1 `runTool` in the four gate wrappers                                                                                       | Outside the class                                                                           | Each turns `TimedOut` and `Leftover` into errors before the status reaches the judge, and none judges `Code`. Confirmed by the driver: silent on those files, which name no JSON flag.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| R2, the self-test closures handed to `Prove`                                                                                 | Judged as T6                                                                                | The closure reaches `selftest.go`'s `judge`, now fully through the judges.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| D1 `changed/run.go:607-610`, `runCmd` turns a leftover-process exit 0 into 1                                                 | **Outside the class; a separate finding**                                                   | `runCmd` never names semgrep and is not a judgement of semgrep's status. It is a status fabricated before the shared judge sees it: a killed leftover becomes exit 1, which `ExitError` reads as "findings". It carries the class's second hazard (a killed run taken as a pass) by a route the class does not describe, so it is a different class. It is not fixed here; it is filed as **issue #713**.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `--version` probes, test fakes, the golden capture stub, `git` status checks in tests                                        | Outside the class                                                                           | Text mode writes its errors to stderr; a fake emits a status and judges none; `git` is another program. The rule leaves them alone (the `good.go` cases `version` and `git`), and the driver is silent on them at the green commit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 **The in-class miss and its route.** T6 shows a part the rule does not check: "a function", where
 the run and the judgement are in two. The next wider rule would catch it. That rule follows a
@@ -224,8 +271,8 @@ The search confirms it. Every `fmt.Errorf` holding the status in a scope the rul
 read (T1-T3 above, and `good.go`). Each is reached after the judge returned or beside its error.
 
 The first pass allowed every call argument and every literal field. No sentence can be written
-for those (T7 was reached through `t.Fatalf`, and D2 through a literal), so they are no longer
-allowed. Clause 3.3: "If the excluded code **carries the [Hazard]**, the exclusion is
+for every call argument (T7 was reached through `t.Fatalf`), so they are no longer allowed, and a
+literal field is allowed only in the settled shape below. Clause 3.3: "If the excluded code **carries the [Hazard]**, the exclusion is
 [Suppression] and is forbidden to the [Practitioner]".
 
 **The dropped test-file exclusion (W2).** The hazard was shown present in a test (T7), so no
@@ -235,11 +282,27 @@ exclusion is a [Suppression] and belongs to the [Owner]", and dropping it is no 
 
 **The dropped owner-package exclusion.** `semgrepreport`'s judges take the status as an `int` and
 never touch `proc.Result`. Its self-test held an instance (T6). So the package is judged like any
-other, and its own calls to `ExitError` pass as arguments to a `semgrepreport` function.
+other. Since `91e7d08f1` (review 2 W8) only `ExitError` and `NonzeroExitError`, matched by
+object, take the status; any other `semgrepreport` function, a local helper there included, is
+flagged like any other function (`report.go` `probed`, a `want` case).
 
-**Upper bound.** At the green commit the rule fires on nothing in either module. On the fixtures
-it fires only on the `want` lines. Every clean case is silent: `ExitError`, `NonzeroExitError`,
-`fmt.Errorf`, text mode, git, another type's `Code`.
+**The settled literal (clause 3.3 Part B, review 2 W7, `52a15beba`).** The sentence is: where
+the judge has returned non-nil for that same result's status, it has already decided the run
+failed and built the error naming the report's errors and stderr, so a status carried in a
+literal is a judged failure's, never a pass the judge did not make, and no cause is lost; under
+that same result's `TimedOut` the deadline killed semgrep and the timeout is the cause, and a
+partial report a timed-out run may have written is not read by this rule at all (it judges only
+the status's use). Only a literal is allowed there: a comparison, a call or a return in the same
+body stays flagged (a kill compared to -1 there is still taken as a pass, `passedOnKill`), and so
+does a literal in the passed branch, in the else branch, under `!res.TimedOut`, under another
+result's judgement, or inside a function literal in the judged body (`badexit/branches.go`, each
+a `want` case). This removed the two false reports at `changed/checks.go:676` and `:684` (D2).
+
+**Upper bound.** At the green commits (`a75bb8999`, then `91e7d08f1` and `e635ad78f`) the rule
+fires on nothing in either module. On the fixtures it fires only on the `want` lines. Every clean
+case is silent: `ExitError`, `NonzeroExitError`, `fmt.Errorf`, the settled literals of
+`goodexit/good.go`, text mode, git, another type's `Code`. At `e182c847c` it fired on two sites
+with no hazard (D2, review 2 W7); that is why it was narrowed.
 
 ## Sweep and count
 
@@ -259,25 +322,29 @@ module.
 
 - First pass (`9e62bc1de`): 5 rule findings, plus the self-test's decode path found by reading.
   6 instances, all fixed in `d65e582f9`.
-- This revision (`e182c847c`): 4 rule findings at 3 sites, plus T6 found by the search and
-  missed by the rule. That is 4 instances:
-  - `changed/checks.go:676`
-  - `changed/checks.go:684`
-  - `changed/rulegate_test.go:324-325` (one judgement, two flagged uses)
-  - `semgrepreport/selftest.go:169`
-- **Total: 10 instances, 10 fixed, 0 remaining.**
+- The widened rule (`e182c847c`): 4 rule findings at 3 sites, plus T6 found by the search and
+  missed by the rule. Two of the findings, `changed/checks.go:676` and `:684` (D2), carry no
+  hazard (review 2 W7, R7) and are not instances. That leaves 2 instances:
+  - `changed/rulegate_test.go:324-325` (T7; one judgement, two flagged uses)
+  - `semgrepreport/selftest.go:169` (T6)
+- Fix round 1 (`ff512505c..e635ad78f`): the driver over both modules gave 0 findings after the
+  narrowing and after the judges-by-object change; no new instance.
+- **Total: 8 instances (6 + T7 + T6), 8 fixed, 0 remaining.**
 
-**Narrowing:** only the `fmt.Errorf` allowance and text mode, each with its sentence above.
-Nothing was narrowed to reduce the count.
+**Narrowing:** the `fmt.Errorf` allowance, text mode and the settled literal, each with its
+sentence above. The settled literal removed two false reports, not instances; nothing was
+narrowed to reduce the count.
 
 ## Fixes
 
 Each instance was examined individually. None received a change by pattern.
 
-- `changed/checks.go:676` (timed out) and `:684` (judge failed): the check result carries the
-  check's own failure code 1, not semgrep's status. `TestSemgrepFailuresAreFailuresNotPasses`
-  now requires code exactly 1 and has a timed-out case. It was red before the fix: four cases
-  carried -1 or 2.
+- `changed/checks.go:676` (timed out) and `:684` (judge failed), **hardening, not an instance
+  fix** (review 2 W7, R6): the check result carries the check's own failure code 1, not semgrep's
+  status. `TestSemgrepFailuresAreFailuresNotPasses` requires code exactly 1 and has a timed-out
+  case; it was red before the change only because it was tightened to demand exactly 1, not
+  because a hazard was reproduced. The change stays (no later reader can judge a semgrep status
+  there), and the narrowed rule would accept `res.Code` at both sites.
 - `changed/rulegate_test.go:322-327`:
   - an error, a timeout and a leftover process each fail by name;
   - the status is judged by `semgrepreport.ExitError`, so an exit of 2 or more, or a kill by a
@@ -326,9 +393,42 @@ it exists today, which is this bullet's ground too:
   It does not stay unmerged, because the referral concerns a wider rule, not a weakening of this
   one, and no known instance remains.
 
-**2. No other decision is referred.** Dropping the two exclusions, narrowing the argument
-allowance and fixing every instance were within the practitioner's authority (section 4: "What
-[Class] the [Defect] belongs to, and where its bounds sit").
+**2. Within the practitioner's authority, not referred.** Dropping the two exclusions, narrowing
+the argument allowance to the two judges, the settled-literal narrowing (with its sentence) and
+fixing every instance (section 4: "What [Class] the [Defect] belongs to, and where its bounds
+sit").
+
+**3. Three in-class forms left not caught (review 2 W9, W10, W11).** A status read through a
+struct embedding `proc.Result`, semgrep named by a constant path, and an argv held in another
+package's variable. Each is a part of the class the rule does not check. None was found by the
+independent search; the review found each with a probe. None occurs in the tree today (checked
+for `e635ad78f`: no struct in `src-go` embeds `proc.Result`; the one constant path ending in
+`/semgrep` is a fake tool map in `qa/toolchain/helpers_test.go`, no run; every `proc.Cmd` argv in
+`src-go/qa` is a literal, a local variable or a method's result). The hazard can arise in each.
+They were left unbuilt because no instance exists today and the fix rounds were bounded to false
+reports and real defects, not because a wider check costs false positives. That ground is this
+section 4 bullet:
+
+> Leaving unbuilt the next wider [Rule] that clause 3.1 required the [Practitioner] to name, where
+> it was rejected because no [Instance] of it exists today rather than because the [Hazard] cannot
+> arise there. The absence of an [Instance] is the [Practitioner]'s reason not to widen unasked; it
+> is not authority to exclude the extension, and recording it as a known gap does not change whose
+> decision it is. This does not reopen a [Class] whose bounds a [Hazard] sentence has settled, and
+> it reaches no further than the one wider [Rule] already on the record.
+
+The bullet names "the next wider [Rule]", which on this record is the cross-function rule
+(decision 1); W11 falls within that rule's reach (an argv crossing a package), while W9 and W10 are
+gaps in this rule's own width. Whether this bullet is the right route for W9 and W10, or whether
+they must be widened before merge, is for the third review to decide and the owner to rule on.
+
+- **Count:** 0 found in the tree, 0 remaining.
+- **What it would take:** W9, judging the selection's field object (`selection.Obj()`, the `Code`
+  field declared in `qa/internal/proc`) instead of the receiver type; W10, matching a constant's
+  base name, as `project_seam_commands` judges a program; W11, an exported object fact on a
+  package-level variable whose initialiser holds the semgrep and JSON-flag constants, read in
+  importers. Each with a `want` case in place of its `NOT CAUGHT` case.
+- **Where they are recorded:** the rule's `Doc` and `CLAUDE/GoProjectRules.md` "Not caught"
+  lists, the three Scope decision rows above, and `badexit/notcaught.go`.
 
 ## Permanence
 
@@ -411,5 +511,28 @@ does not conform, as a remediation or as a defence.**
 | R4 detector runs only; failed qa-changed      | report | The failed `qa-changed` run is recorded under Permanence. This revision's entry-point run is recorded there.                                                                                                                                                 |
 | R5 "Not caught" incomplete                    | report | The rule's `Doc` and the catalogue now list every form not caught, and why.                                                                                                                                                                                  |
 
-**Second review: pending.** W1, W2 and W4 changed commits, so the reviewer must reproduce red at
-`e182c847c` and green at the final commit.
+## Second conformance review
+
+**Review:** `CLAUDE/DBF/2026-12-19-semgrep-exit-judged-review-2.md`, committed in `787c4e2a4`. It
+reproduced red at `9e62bc1de` and `e182c847c` and green at `a75bb8999` through the entry point
+(`scripts/qa-go-qa.bash --no-wait -t analyzers`). **Verdict: does not conform, as a remediation
+or as a defence.** It found every first-review finding resolved in substance.
+
+| Finding                                    | Kind   | Resolved by                                                                                                                                                                                                                      |
+| ------------------------------------------ | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| W7 false report at `checks.go:676`, `:684` | work   | Red `ff512505c`, green `52a15beba`: the settled-literal narrowing, with its clause 3.3 Part B sentence (Scope decision) and its neighbours kept flagged in `badexit/branches.go`. Its `TimedOut` reason reworded in `3afa74beb`. |
+| W8 `semgrepreport`-local helper silent     | work   | Red `d2b9b483e`, green `91e7d08f1`: only `ExitError` and `NonzeroExitError`, matched by object.                                                                                                                                  |
+| W9 status through an embedding struct      | work   | Recorded, not caught, `e635ad78f`; referred, decision 3.                                                                                                                                                                         |
+| W10 semgrep named by a constant path       | work   | Recorded, not caught, `e635ad78f`; referred, decision 3.                                                                                                                                                                         |
+| W11 argv in another package's variable     | work   | Recorded, not caught, `e635ad78f`; referred, decision 3.                                                                                                                                                                         |
+| R6 wrong statement in D2's placement       | report | This revision: D2 is placed outside the class as the search placed it, the false `ExitCannotRun` sentence withdrawn (and named as false in `a75bb8999`'s message), and the `checks.go` change recorded as hardening under Fixes. |
+| R7 count includes two non-instances        | report | This revision: `checks.go:676` and `:684` dropped; total 8 (6 + T7 + T6), 8 fixed, 0 remaining, checked against `d65e582f9` and `a75bb8999`.                                                                                     |
+| R8 Scope table omits unchecked parts       | report | This revision: three rows for W9, W10 and W11 as not caught with their reasons, referred under section 4 (decision 3) with the bullet quoted verbatim.                                                                           |
+
+**go-qa-ci's review of `e635ad78f`:** YES. It asked for three fixtures holding the `Doc`'s strict
+directions, and a `TimedOut` reason that stays true on its own; fix round 2 (under Proof) adds
+the two that were missing and rewords the reason, with no rule logic changed.
+
+**Conformance is not claimed here.** W7 to W11 changed commits, so a third review must reproduce
+the reds at `ff512505c` and `d2b9b483e` and the green at the final commit, and decides whether
+this remediation conforms, including whether decision 3's route for W9 and W10 stands.
