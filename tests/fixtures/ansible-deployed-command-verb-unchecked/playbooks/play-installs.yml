@@ -32,6 +32,38 @@
         ccy_command_name: user-tool
         ccy_command_dest: "/home/{{ user_login }}/.local/bin/user-tool"
 
+    # Commands installed by a loop: each literal item names one, a dict item by its keys.
+    - name: Deploy the looped scripts
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: /usr/local/bin/{{ item }}
+        mode: "0755"
+      loop:
+        - loop-tool
+        - other-loop-tool
+
+    - name: Deploy the scripts listed by with_items
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      with_items: [items-tool]
+
+    - name: Deploy a push helper per entry
+      ansible.builtin.copy:
+        content: "fixture"
+        dest: "/home/{{ user_login }}/.local/bin/{{ item.name }}-push"
+        mode: "0755"
+      loop:
+        - {name: dict-tool, remote: "fixture:"}
+
+    # Commands installed by a directory copy: every file under the repository's directory.
+    - name: Deploy the fixture's command directory
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/fixture-bin/"
+        dest: /usr/local/bin/
+        mode: "0755"
+
     # ok: installed above, in this run.
     - name: Ask the tool for its floor
       ansible.builtin.command:

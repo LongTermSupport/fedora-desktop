@@ -154,3 +154,22 @@
     argv: "{{ [fixture_tool_bin, 'print'] + ([] if fixture_starts else ['--no-start']) + [item.split('\t')[0]] }}"
   loop: "{{ fixture_units }}"
   changed_when: false
+
+# Commands play-installs.yml installs by a loop or by copying a directory.
+- name: Ask a looped script
+  ansible.builtin.command: /usr/local/bin/other-loop-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a script listed by with_items
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [items-tool, report]
+  changed_when: false
+
+- name: Push through a helper installed per entry
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: ["/home/{{ user_login }}/.local/bin/dict-tool-push", --dry-run, /tmp/x]
+  changed_when: false
+
+- name: Ask a command of the copied directory
+  ansible.builtin.command: /usr/local/bin/dir-tool --report  # EXPECT-FINDING
+  changed_when: false
