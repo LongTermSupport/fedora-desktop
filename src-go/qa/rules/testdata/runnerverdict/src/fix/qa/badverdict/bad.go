@@ -5,6 +5,7 @@ package badverdict
 import (
 	"context"
 
+	"fix/internal/execx"
 	"fix/qa/internal/proc"
 )
 
@@ -74,5 +75,32 @@ func judgedLocal(res proc.Result) bool {
 	return 0 < c // want `an exit status compared by order`
 }
 
+// foregroundStopped rewrites a foreground command's status, execx.Exit's Code, outside execx
+// (the second review's N2).
+func foregroundStopped(f execx.Foregrounder, stopped bool) execx.Exit {
+	exit, err := f.Foreground(execx.Cmd{})
+	if err != nil || stopped {
+		exit.Code = 130 // want `the runner's exit status rewritten outside the runner`
+	}
+	return exit
+}
+
+// waitBounded rewrites a started command's status, execx.ExitStatus's Code, outside execx.
+func waitBounded(s execx.Started, bound bool) (execx.ExitStatus, error) {
+	status, err := s.Wait()
+	if bound {
+		status.Code = 124 // want `the runner's exit status rewritten outside the runner`
+	}
+	return status, err
+}
+
+// builtExit hands on an Exit it made with a status the runner decided.
+func builtExit(stopped bool) execx.Exit {
+	if stopped {
+		return execx.Exit{Code: 130} // want `an exit status set on the runner's result outside the runner`
+	}
+	return execx.Exit{}
+}
+
 // Use keeps the fixtures referenced.
-var Use = []any{runCmd, bumped, incremented, built, localCode, leftoverPasses, judged, judgedLocal}
+var Use = []any{runCmd, bumped, incremented, built, localCode, leftoverPasses, judged, judgedLocal, foregroundStopped, waitBounded, builtExit}
