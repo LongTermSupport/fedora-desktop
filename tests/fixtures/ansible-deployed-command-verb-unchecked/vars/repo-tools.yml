@@ -1,0 +1,5 @@
+---
+# Fixture for deployed-command-verb-unchecked: a scanned vars file no vars_files names, whose
+# list a loop installs.
+fixture_repo_tools:
+  - repo-tool

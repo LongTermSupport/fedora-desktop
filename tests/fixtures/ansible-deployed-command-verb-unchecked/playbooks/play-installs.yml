@@ -8,6 +8,9 @@
     fixture_list_tools:
       - list-tool-a
       - list-tool-b
+  vars_files:
+    - "{{ root_dir }}/vars/tools.yml"
+    - play-vars/relative.yml
   tasks:
     - name: Build and Install the tool Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
@@ -287,6 +290,29 @@
     - name: Install sibling-tool from its own task file
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-sibling.yml"
       tags: [alpha]
+
+    # Loops over lists a vars file sets: one vars_files loads by root_dir, one by a path relative
+    # to this playbook, and one a scanned vars file sets that no vars_files names.
+    - name: Install the tools a vars file lists
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      loop: "{{ fixture_varfile_tools }}"
+
+    - name: Install the tools a relative vars file lists
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      loop: "{{ fixture_relative_tools }}"
+
+    - name: Install the tools the repository's vars list
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      loop: "{{ fixture_repo_tools }}"
 
     - name: Install when-install on the hosts that want it
       ansible.builtin.copy:

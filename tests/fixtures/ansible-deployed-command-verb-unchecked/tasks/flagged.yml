@@ -192,3 +192,16 @@
 - name: Ask a command of the relative directory
   ansible.builtin.command: /usr/local/bin/rel-dir-tool --report  # EXPECT-FINDING
   changed_when: false
+
+# Commands play-installs.yml installs by loops over lists that vars files set.
+- name: Scan with a tool a vars_files file lists
+  ansible.builtin.command: /usr/local/bin/varfile-tool scan  # EXPECT-FINDING
+  changed_when: false
+
+- name: Scan with a tool a relative vars_files file lists
+  ansible.builtin.command: /usr/local/bin/relvars-tool scan  # EXPECT-FINDING
+  changed_when: false
+
+- name: Scan with a tool a repository vars file lists
+  ansible.builtin.command: /usr/local/bin/repo-tool scan  # EXPECT-FINDING
+  changed_when: false
