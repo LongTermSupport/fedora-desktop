@@ -33,6 +33,10 @@ You typically need `install` when:
 
 ## After Install
 
+Exit `4` means the install completed but the relay binary step failed; hooks run
+on the bash transport until it is fixed (see "Exit `4`" in `CLAUDE/LLM-INSTALL.md`
+in the daemon repo). Do not reinstall for it.
+
 **CRITICAL: Restart your Claude session** after installation completes. Hooks won't activate until Claude reloads `.claude/settings.json`.
 
 Then verify:

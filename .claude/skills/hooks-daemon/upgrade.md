@@ -56,6 +56,12 @@ Upgrade the Claude Code Hooks Daemon and commit the result atomically.
      release first (it names one), check the project, and continue. Advice
      only: it never stops the upgrade.
 
+   **Exit 4 is not a failure of the upgrade.** The upgrade completed and the
+   metadata block is emitted, but the relay binary step failed: the banner
+   repeated at the end names the reason and the fix, and hooks run on the
+   older relay or on the bash transport until it is fixed (the same exit 4
+   provision gives).
+
    Any other non-zero exit is an upgrade failure; report it with the printed
    error (exit 1 before deploying can also mean no Python 3.11+ in a system
    location, which the user installs, or a checkout the stop could not put
