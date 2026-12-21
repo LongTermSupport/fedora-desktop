@@ -62,14 +62,28 @@ them twice produces the same tree, and `git diff` shows exactly what they did.
 DISPOSABLE, permanently and whatever their size: no archive is made, so there is
 nothing to restore. An UNCERTAIN entry (no no-value proof covers it) or a
 REFERENCED one (a tracked file names it) is kept and reported with its verdict
-and reason. It never touches a `.scratch-keep`, in-TTL or in-use entry, or this
-session's directory. "In use" means a process's
-working directory or a recorded background command. A checkout owned by root and
-swept by a non-root user keeps every entry: some root process is always unreadable,
-so the sweep cannot rule out that one works there. That fails safe. The branch
-hygiene run applies the same sweep in-process and adds its count to its one line;
-a `scratch.untracked_ttl` of `"*"` for `scratch` turns that off. It prints one progress line
-per entry, appends one event line per entry (path, size, file count, reason) to
+and reason. Run from the main checkout it also sweeps each linked worktree's own
+`untracked/scratch` by the same rules (the branch-hygiene run does not). A
+finished worktree is disposed at once with `scratch retire --worktree <path>`
+(`--dry-run` reports): TTL and minimum age are ignored, only DISPOSABLE entries
+go, a credentials-looking path (one the secret guards' shipped patterns
+protect, or a `.aws`, `.ssh` or `.gnupg` folder) is deleted unread while the
+rest of its entry must still be proved (a `credentials` folder is ordinary
+source and is judged like any other), a path only the project's own
+`protected_paths` cover is hidden unread and keeps its whole entry,
+and a nested repository goes only when every commit in it is already in the
+project's history and `git fsck --connectivity-only --unreachable --no-reflogs`
+finds nothing (a failure or timeout keeps it). Then a plain `git worktree remove`
+and `delete-branch` work. It never touches a `.scratch-keep` or in-use entry,
+this session's directory or a live one, and it refuses a worktree a process
+works in, naming its pid and command (running it from inside the worktree
+triggers that: run it from outside). "In use"
+means a process's working directory or a recorded background command. A checkout
+owned by root and swept by a non-root user keeps every entry: some root process
+is always unreadable, so the sweep cannot rule out that one works there. That
+fails safe. The branch hygiene run applies the same sweep in-process and adds
+its count to its one line; a `scratch.untracked_ttl` of `"*"` for `scratch`
+turns that off. It prints one progress line per entry, appends one event line per entry (path, size, file count, reason) to
 `untracked/scratch-disposal-events.jsonl` and ends with a summary. Archives an
 older version made are emptied once with `scratch-sweep purge-archives --apply`.
 It runs in-process with no terminal question; `scratch-sweep` no longer has an
