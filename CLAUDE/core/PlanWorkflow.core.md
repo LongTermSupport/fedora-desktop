@@ -984,7 +984,8 @@ Use this template when improving existing code without changing behaviour.
 4. **Regularly**: Review the plan and edit it IN PLACE so it states current
    truth. Record the narrative of what happened as an entry in the plan's
    `JOURNAL/` with `mkplan.bash --journal` (see "Journal entries" above) —
-   never to `PLAN.md`. See [CLAUDE/PlanJournalling.md](../PlanJournalling.md).
+   never to `PLAN.md`. See `PlanJournalling.md`, installed beside the plan
+   directory (`CLAUDE/PlanJournalling.md` with the default plan directory).
 
 ### Handling Changes
 

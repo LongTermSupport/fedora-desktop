@@ -215,13 +215,14 @@ to the worktree root:
 Main checkout daemon:
   Socket: .claude/hooks-daemon/untracked/daemon-{hostname}.sock
   PID:    .claude/hooks-daemon/untracked/daemon-{hostname}.pid
-  Log:    .claude/hooks-daemon/untracked/daemon-{hostname}.log
 
 Worktree daemon (isolated automatically):
   Socket: {worktree}/.claude/hooks-daemon/untracked/daemon-{hostname}.sock
   PID:    {worktree}/.claude/hooks-daemon/untracked/daemon-{hostname}.pid
-  Log:    {worktree}/.claude/hooks-daemon/untracked/daemon-{hostname}.log
 ```
+
+Logs are in memory only: read them with `hooks-daemon logs`. A deny's durable
+cause is in `verdicts.jsonl`.
 
 No collision occurs because each worktree has a different absolute path for
 `.claude/hooks-daemon/untracked/`.
@@ -284,7 +285,6 @@ Alternatively, use env vars to override automatic resolution:
 # Force specific paths (usually not needed - automatic isolation works)
 export CLAUDE_HOOKS_SOCKET_PATH={worktree}/.claude/hooks-daemon/untracked/daemon-wt.sock
 export CLAUDE_HOOKS_PID_PATH={worktree}/.claude/hooks-daemon/untracked/daemon-wt.pid
-export CLAUDE_HOOKS_LOG_PATH={worktree}/.claude/hooks-daemon/untracked/daemon-wt.log
 ```
 
 **Note**: CLI flags take precedence over environment variables if both are specified.
@@ -993,8 +993,7 @@ $ git worktree list
 │       └── untracked/
 │           ├── venv-{slug}-py{MM}-{fingerprint}/   # This checkout's own venv
 │           ├── daemon-{hostname}.sock              # Main checkout daemon socket
-│           ├── daemon-{hostname}.pid               # Main checkout daemon PID
-│           └── daemon-{hostname}.log               # Main checkout daemon log
+│           └── daemon-{hostname}.pid               # Main checkout daemon PID
 ├── untracked/                                      # Not tracked by git
 │   └── worktrees/                                  # All manually-created worktrees here
 │       ├── worktree-plan/                          # Parent (Plan) worktree
@@ -1002,8 +1001,7 @@ $ git worktree list
 │       │   │   └── hooks-daemon/                    # Worktree's own daemon clone + venv
 │       │   │       └── untracked/
 │       │   │           ├── daemon-{hostname}.sock  # Worktree's own daemon socket
-│       │   │           ├── daemon-{hostname}.pid   # Worktree's own daemon PID
-│       │   │           └── daemon-{hostname}.log   # Worktree's own daemon log
+│       │   │           └── daemon-{hostname}.pid   # Worktree's own daemon PID
 │       │   └── ... (full copy of the repo)
 │       ├── worktree-child-plan-handler-a/          # Child (Task) worktree
 │       │   ├── .claude/hooks-daemon/               # Child's own daemon clone + venv
