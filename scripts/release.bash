@@ -28,6 +28,9 @@
 # EXIT CODES: 0 done; 1 refused (the message says why); 64 usage error.
 set -euo pipefail
 
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=lib/probe.bash
+source "$(dirname "${BASH_SOURCE[0]}")/lib/probe.bash" || { echo "probe.bash missing" >&2; exit 1; }
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 usage() {
@@ -49,7 +52,9 @@ die_usage() {
     exit 64
 }
 
-assume_yes=0 dry_run=0 positional=()
+assume_yes=0
+dry_run=0
+positional=()
 for arg in "$@"; do
     case "${arg}" in
         -h | --help)
@@ -125,10 +130,10 @@ branch=""
 cleanup() {
     rm -f -- ${signersFile:+"${signersFile}"} ${entryFile:+"${entryFile}"}
     if [[ "${committed}" -eq 0 ]]; then
-        # Asked by listing, not by cat-file's exit, which is the same for "no such file" and a
-        # git that failed: a failure stops here rather than removing the changelog (issue #719).
-        inBranch="$(git ls-tree --name-only "${branch}" -- CHANGELOG.md)"
-        if [[ -n "${inBranch}" ]]; then
+        # cat-file gives 128 both for "no such file" and a git that failed: only git's own words
+        # for the first remove the changelog; any other failure stops here (issue #719).
+        if probe_ok 128 -e "fatal: path 'CHANGELOG\.md' (does not exist in|exists on disk, but not in) '[^']*'" \
+            git cat-file -e "${branch}:CHANGELOG.md"; then
             git checkout --quiet "${branch}" -- CHANGELOG.md
         else
             rm -f CHANGELOG.md
@@ -190,8 +195,7 @@ if [[ "${step}" == "prepare" ]]; then
         fi
     fi
     releaseBranch="release-${version}"
-    existing="$(git for-each-ref --format='%(refname)' "refs/heads/${releaseBranch}" "refs/remotes/origin/${releaseBranch}")"
-    [[ -z "${existing}" ]] || refuse "branch ${releaseBranch} already exists; finish or delete it first"
+    ! probe_ok 1 git show-ref --quiet "refs/heads/${releaseBranch}" "refs/remotes/origin/${releaseBranch}" || refuse "branch ${releaseBranch} already exists; finish or delete it first"
 
     ci_green "$(git rev-parse HEAD)" || refuse "CI has not passed on $(git rev-parse --short HEAD) (passed, finished, no failures)"
 
@@ -260,14 +264,13 @@ if [[ -n "$(git tag --list "${version}")" ]]; then
     tagExists=1
     [[ "$(git rev-parse "${version}^{commit}")" == "${releaseCommit}" ]] \
         || refuse "tag ${version} already exists on a different commit; a release tag is never moved"
-    if ! probe="$(git ls-remote --exit-code --tags origin "refs/tags/${version}" 2>&1)"; then
-        refuse "tag ${version} already exists locally but is not pushed; delete it and run again"
-    fi
-    # Only gh's own "release not found" is no release; any other failure is not an answer (#719).
-    if ! probe="$(gh release view "${version}" 2>&1)"; then
-        [[ "${probe}" == "release not found" ]] || refuse "could not ask GitHub for release ${version}: ${probe}"
-    else
-        refuse "release ${version} already exists: ${probe%%$'\n'*}"
+    # Only ls-remote's 2 is "not on origin", and only gh's own "release not found" is no
+    # release; any other failure stops with the probe's words (issue #719).
+    probe_ok 2 git ls-remote --exit-code --tags origin "refs/tags/${version}" >/dev/null \
+        || refuse "tag ${version} already exists locally but is not pushed; delete it and run again"
+    existing=""
+    if probe_capture existing 1 -e "release not found" gh release view "${version}"; then
+        refuse "release ${version} already exists: ${existing%%$'\n'*}"
     fi
 fi
 

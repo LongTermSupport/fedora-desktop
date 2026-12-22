@@ -102,8 +102,9 @@ fixture() {
     local dir="$work/$1"
     git init -q --bare "$dir.git"
     git init -q -b F44 "$dir"
-    mkdir -p "$dir/scripts"
+    mkdir -p "$dir/scripts/lib"
     cp "$TOOL" "$dir/scripts/release.bash"
+    cp "$SCRIPT_DIR/lib/probe.bash" "$dir/scripts/lib/probe.bash"
     git -C "$dir" config user.name Owner
     git -C "$dir" config user.email "$PRINCIPAL"
     git -C "$dir" config gpg.format ssh
@@ -310,8 +311,10 @@ assert "the tag is pushed" git --git-dir="$dir.git" rev-parse -q --verify refs/t
 assert "a GitHub Release is created from it" grep -q "release create 44.0.0" "$RELEASE_TEST_GH_LOG"
 RELEASE_TEST_RELEASE_EXISTS=1 run "$dir" tag 44.0.0 --yes
 expect "tagging a released version again is refused" 1 "already exists"
+: >"$RELEASE_TEST_GH_LOG"
 RELEASE_TEST_RELEASE_EXISTS=error run "$dir" tag 44.0.0 --yes
-expect "a release query that fails is refused, never read as no release (#719)" 1 "could not ask GitHub"
+expect "a release query that fails is refused, never read as no release (#719)" 1 "HTTP 502: Bad Gateway"
+lacks "...and no GitHub Release is created" "$(cat "$RELEASE_TEST_GH_LOG")" "release create"
 
 echo "== tag: dry run, resume, terminal, other keys, missing entry"
 dir="$(fixture tag-dry)"
