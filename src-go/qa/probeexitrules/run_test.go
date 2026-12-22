@@ -181,6 +181,18 @@ func TestTheCcyTreeIsNotJudged(t *testing.T) {
 	w.want(ExitOK, w.run("files/var/local/claude-yolo/lib/x.bash"), "passed: 0 failed: 0\n")
 }
 
+// The dead copy of the ccy image's tree reaches no host (the image copies the release's tree), so
+// it is out of the judged files too; its agent-bus part is this repository's and stays judged.
+func TestTheOptCcyTreeIsNotJudgedButItsAgentBusIs(t *testing.T) {
+	w := newWorld(t, map[string]string{"files/opt/claude-yolo/skills/browsing/x.bash": probeScript})
+	w.want(ExitOK, w.run(), "passed: 2 failed: 0\n")
+	w = newWorld(t, map[string]string{"files/opt/claude-yolo/skills/browsing/x.bash": probeScript})
+	w.want(ExitOK, w.run("files/opt/claude-yolo/skills/browsing/x.bash"), "passed: 0 failed: 0\n")
+	w = newWorld(t, map[string]string{"files/opt/claude-yolo/optional/agent-bus/x.bash": probeScript})
+	w.want(ExitFailed, w.run("files/opt/claude-yolo/optional/agent-bus/x.bash"),
+		"files/opt/claude-yolo/optional/agent-bus/x.bash:")
+}
+
 func TestTheRulesFixturesAreNotPartOfTheSweep(t *testing.T) {
 	w := newWorld(t, nil)
 	w.want(ExitOK, w.run(), "1 shell file(s)")

@@ -914,6 +914,17 @@ regardless; what stays with the [Owner] is the [Class] left partly undefended."
 LongTermSupport/lts-agentic-ccy#250. Inside the class; not fixed here and not counted in this
 slice's fixes. Section 4: "Accepting a known [Instance] as unfixed for any reason."
 
+**Out by name: `files/opt/claude-yolo/` but its `optional/agent-bus/`** (the coordinator's
+decision (b), after U1b). Clause 3.3 Part B sentence: this tree reaches no host; the copy that
+ships is the ccy release's, where the instance is referred to lts-agentic-ccy#250. How it was
+confirmed: `tasks/claude-yolo-image.yml` copies the image's `/opt/claude-yolo` files from
+`{{ ccy_release_tree }}` with `remote_src`, and `CLAUDE/ContainerRules.md` says an edit to this
+tree reaches no host; unit O updates the readers that name it, Plan 00092's
+`selftest-probes.bash` among them. The
+`optional/agent-bus/` part is installed from this checkout and stays judged. This is a
+fix-before-exception: Plan 00270 Task 4.4 unit O deletes the dead tree and removes this
+`ownedElsewhere` entry in the same unit. Fixture: `TestTheOptCcyTreeIsNotJudgedButItsAgentBusIs`.
+
 **What each search technique found that the other could not** (the search file's Technique
 comparison): text search alone found the `pgrep`, `mountpoint -q` and `rpm -q` sites of the
 setup scripts (H13-H15, H20), the `sudo … test` population in large acceptance includes
@@ -928,7 +939,8 @@ search matches but that fail closed.
 own fixtures; `.j2` files that render shell; the scripts of `shell`, `command` and `raw` tasks
 and the bash that `copy` and `blockinfile` write, in YAML under `playbooks/`, `tasks/` and
 `roles/` (not `roles/vendor/`); tracked Python but `.semgrep/`. Out by name:
-`files/var/local/claude-yolo/` (ccy's). The run at `5719e3930` scanned 592 shell files, 4 shell
+`files/var/local/claude-yolo/` (ccy's), and, from decision (b) after U1b,
+`files/opt/claude-yolo/` but its `optional/agent-bus/`. The run at `5719e3930` scanned 592 shell files, 4 shell
 templates, 116 YAML files and 446 Python files.
 
 History: 1136 findings in 217 files at `5719e3930` (1382 at `5c0543ef6`; the three narrowings
@@ -1165,7 +1177,8 @@ Left as findings, each with the reason the hazard cannot arise (not excluded):
   cannot be read reinstalls the pinned build, the same step as a wrong version.
 - `ccy-claude:98`: not fixed. Its deployed copy is ccy's: `tasks/claude-yolo-image.yml` copies
   it from the pinned ccy release tree, not this checkout, though neither
-  `src-go/extracted-trees.tsv` nor `ownedElsewhere` names it.
+  `src-go/extracted-trees.tsv` nor `ownedElsewhere` named it. Referred to lts-agentic-ccy#250
+  (comment 7964793453); the tree is now out by name (Scope decision, decision (b)).
 
 Rule defects seen: the `function` form reports a function that returns its probe's status
 unchanged, and a nested `if` on the probe's words under a non-zero test is not read as a

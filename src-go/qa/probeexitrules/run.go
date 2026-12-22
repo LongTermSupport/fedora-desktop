@@ -46,7 +46,13 @@ const (
 // ownedElsewhere are trees inside the class that another repository owns. They are left out of
 // the judged files, named or not, because a fix there is made in that repository: the ccy tree
 // is lts-agentic-ccy's (its instances are referred as LongTermSupport/lts-agentic-ccy#250).
-var ownedElsewhere = []string{"files/var/local/claude-yolo/"}
+// files/opt/claude-yolo/ reaches no host: the image copies the ccy release's tree, where the
+// instance is referred to the same issue. Plan 00270 Task 4.4 unit O deletes that copy and this
+// entry together. Its agent-bus part (ownedHere) is this repository's and stays judged.
+var (
+	ownedElsewhere = []string{"files/var/local/claude-yolo/", "files/opt/claude-yolo/"}
+	ownedHere      = []string{"files/opt/claude-yolo/optional/agent-bus/"}
+)
 
 // The options that take a value.
 const (
@@ -75,8 +81,8 @@ The rule probe-exit-read-as-answer: a probe whose answer is read from its exit s
 where a non-zero status the probe or the command carrying it also gives for its own failure is
 read as the negative answer. Shell files, shell templates (.j2) and the scripts plays run and
 write are judged by the shell rule in this tool; Python by semgrep (.semgrep/probe-exit.yml).
-Each half is first proven against its fixture. The ccy tree (files/var/local/claude-yolo/) is
-not judged: the ccy repository owns it.
+Each half is first proven against its fixture. The ccy trees (files/var/local/claude-yolo/, and
+files/opt/claude-yolo/ but its optional/agent-bus/) are not judged: the ccy repository owns them.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent

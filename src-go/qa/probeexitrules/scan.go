@@ -146,7 +146,8 @@ func isPlayYAML(rel string) bool {
 }
 
 func isOwnedElsewhere(rel string) bool {
-	return slices.ContainsFunc(ownedElsewhere, func(dir string) bool { return strings.HasPrefix(rel, dir) })
+	under := func(dir string) bool { return strings.HasPrefix(rel, dir) }
+	return slices.ContainsFunc(ownedElsewhere, under) && !slices.ContainsFunc(ownedHere, under)
 }
 
 func (s fileSets) without(drop func(string) bool) fileSets {
