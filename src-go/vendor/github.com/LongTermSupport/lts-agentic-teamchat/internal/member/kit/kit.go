@@ -64,6 +64,13 @@ var coordinatorSkill []byte
 //go:embed liaison.txt
 var liaisonSkill []byte
 
+// outputStyle is the plugin's output style for a team seat (issue 167): the binary carries it
+// beside its hooks, not in the fetched skill set, so a kit's style is always the one its binary was
+// built with. The launcher selects it per seat as paths.OutputStyleName; it never forces itself on.
+//
+//go:embed outputstyle.txt
+var outputStyle []byte
+
 // Embedded is the skill set the binary carries: the version of last resort for a host that has
 // never fetched one (Plan 00014 D3).
 func Embedded() skills.Skills {
@@ -94,6 +101,15 @@ func CoordinatorSkill(kit paths.Kit) string {
 // LiaisonSkill is the path of kit's liaison SKILL.md.
 func LiaisonSkill(kit paths.Kit) string {
 	return kit.PluginDir() + "/" + liaisonSkillDir + "/SKILL.md"
+}
+
+// outputStyleDir is the plugin's directory of output styles; the file below it, seat.md, makes
+// paths.OutputStyleName.
+const outputStyleDir = "output-styles"
+
+// OutputStyle is the path of kit's output style.
+func OutputStyle(kit paths.Kit) string {
+	return kit.PluginDir() + "/" + outputStyleDir + "/seat.md"
 }
 
 // VersionFile is the kit's file naming the skills version it was assembled with: a kit's
@@ -173,6 +189,8 @@ func entriesWith(kit paths.Kit, binary io.Reader, set skills.Skills) []entry {
 		doc(plugin+"/.claude-plugin/plugin.json", manifest()),
 		{plugin + "/hooks", dirMode, nil, 0},
 		doc(plugin+"/hooks/hooks.json", hooks(kit)),
+		{plugin + "/" + outputStyleDir, dirMode, nil, 0},
+		{plugin + "/" + outputStyleDir + "/seat.md", fileMode, bytes.NewReader(outputStyle), maxDocument},
 		{plugin + "/skills", dirMode, nil, 0},
 		{plugin + "/" + skillDir, dirMode, nil, 0},
 		{plugin + "/" + skillDir + "/SKILL.md", fileMode, bytes.NewReader(set.Files[skills.Member]), maxDocument},
