@@ -31,6 +31,60 @@ rules:
                   if $R.returncode:
                       ...
                       return $NEG
+              # Any non-zero, or another condition, then a negative value (P1, P3).
+              - pattern: |
+                  if $R.returncode != 0 or $X:
+                      ...
+                      return $NEG
+              - pattern: |
+                  if $X or $R.returncode != 0:
+                      ...
+                      return $NEG
+              # The exit, as a value, chosen between the answer and a negative one (P3, P6).
+              # (not when the codes the probe does not answer with were raised on first)
+              - patterns:
+                  - pattern: $A if $R.returncode == 0 else $NEG
+                  - pattern-not-inside: |
+                      if $R.returncode not in $CODES:
+                          ...
+                          raise $E
+                      ...
+              # (not when the codes the probe does not answer with were raised on first)
+              - patterns:
+                  - pattern: |
+                      $V = $R.returncode == 0
+                      ...
+                      $A if $V else $NEG
+                  - pattern-not-inside: |
+                      if $R.returncode not in $CODES:
+                          ...
+                          raise $E
+                      ...
+              # The probe that could not start answered negative (P3's git not installed).
+              - pattern: |
+                  try:
+                      ...
+                      $P = subprocess.$F(...)
+                      ...
+                  except (FileNotFoundError, OSError):
+                      ...
+                      return $NEG
+              - pattern: |
+                  try:
+                      ...
+                      $P = subprocess.$F(...)
+                      ...
+                  except FileNotFoundError:
+                      ...
+                      return $NEG
+              - pattern: |
+                  try:
+                      ...
+                      $P = subprocess.$F(...)
+                      ...
+                  except OSError:
+                      ...
+                      return $NEG
               - patterns:
                   - pattern: |
                       if $CODE != 0:
@@ -71,9 +125,13 @@ rules:
                   except (..., subprocess.CalledProcessError, ...):
                       ...
                       return $NEG
+          # A negative value: an empty one, a status token that says no (P1's
+          # "SCOPES-NOT-AUTHENTICATED {login}"), or a one- or two-word "no" (P6's "absent", "not
+          # installed"). A sentence is a message, not an answer, and is not matched: whether a
+          # returned sentence fails closed is not in its text.
           - metavariable-regex:
               metavariable: $NEG
-              regex: ^(False|None|""|''|\[\]|\{\}|0|set\(\)|\(\)|"none"|"no")$
+              regex: ^(False|None|""|''|\[\]|\{\}|0|set\(\)|\(\)|[fr]?"[A-Z0-9_-]*\b(NOT|NO|NONE|ABSENT|MISSING)\b[A-Z0-9_-]*( \{\w+\})?"|[fr]?["'](?i:not|no|none|absent|missing)( \w+)?["'])$
       # A success test joined with another condition, whose else is the negative reading.
       - patterns:
           - pattern-either:

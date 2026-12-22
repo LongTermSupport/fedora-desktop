@@ -90,6 +90,11 @@ func Sites(text string) ([]Site, error) {
 	j.settings(file)
 	j.probeFunctions(file)
 	syntax.Walk(file, j.visit)
+	inner, err := heredocSites(file)
+	if err != nil {
+		return nil, err
+	}
+	j.sites = append(j.sites, inner...)
 	slices.SortStableFunc(j.sites, func(a, b Site) int { return a.Line - b.Line })
 	return slices.Compact(j.sites), nil
 }

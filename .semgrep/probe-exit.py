@@ -107,3 +107,92 @@ def failure_reported(path):
         return subprocess.check_output(["gsettings", "get", path], text=True)
     except subprocess.CalledProcessError as exc:
         raise SystemExit(f"gsettings failed: {exc}") from exc
+
+
+def authenticated(login):
+    token = subprocess.run(["gh", "auth", "token", "--user", login], capture_output=True, text=True, check=False)
+    # ruleid: probe-exit-read-as-answer-python
+    if token.returncode != 0 or not token.stdout.strip():
+        return f"NOT-AUTHENTICATED {login}"
+    return token.stdout
+
+
+def upstream_branch(cwd):
+    upstream = subprocess.run(["git", "-C", cwd, "rev-parse", "@{upstream}"], capture_output=True, text=True, check=False)
+    remote = upstream.stdout.strip()
+    # ruleid: probe-exit-read-as-answer-python
+    if remote != "origin" or upstream.returncode != 0:
+        return None
+    return remote
+
+
+def origin_url(cwd):
+    url = subprocess.run(["git", "-C", cwd, "remote", "get-url", "origin"], capture_output=True, text=True, check=False)
+    # ruleid: probe-exit-read-as-answer-python
+    return url.stdout.strip() if url.returncode == 0 else None
+
+
+def git_head(cwd):
+    # ruleid: probe-exit-read-as-answer-python
+    try:
+        done = subprocess.run(["git", "-C", cwd, "rev-parse", "HEAD"], capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        return None
+    return done.stdout
+
+
+def image_state(image):
+    # ruleid: probe-exit-read-as-answer-python
+    exists = subprocess.run(["podman", "image", "exists", image], check=False).returncode == 0
+    return "present" if exists else "absent"
+
+
+def authenticated_or_raise(login):
+    token = subprocess.run(["gh", "auth", "token", "--user", login], capture_output=True, text=True, check=False)
+    # ok: probe-exit-read-as-answer-python
+    if token.returncode != 0 or not token.stdout.strip():
+        raise RuntimeError(token.stderr)
+    return token.stdout
+
+
+def git_head_or_raise(cwd):
+    # ok: probe-exit-read-as-answer-python
+    try:
+        done = subprocess.run(["git", "-C", cwd, "rev-parse", "HEAD"], capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        raise SystemExit("git is not installed") from None
+    return done.stdout
+
+
+def image_state_split(image):
+    done = subprocess.run(["podman", "image", "exists", image], check=False)
+    if done.returncode not in (0, 1):
+        raise RuntimeError(f"podman image exists: exit {done.returncode}")
+    # ok: probe-exit-read-as-answer-python
+    exists = done.returncode == 0
+    return "present" if exists else "not present"
+
+
+def config_text(path):
+    # ok: probe-exit-read-as-answer-python
+    try:
+        text = open(path).read()
+    except FileNotFoundError:
+        return None
+    return text
+
+
+def origin_split(cwd):
+    url = subprocess.run(["git", "-C", cwd, "remote", "get-url", "origin"], capture_output=True, text=True, check=False)
+    if url.returncode not in (0, 2):
+        raise RuntimeError(url.stderr)
+    # ok: probe-exit-read-as-answer-python
+    return url.stdout.strip() if url.returncode == 0 else None
+
+
+def clone_remote_problem(clone):
+    result = subprocess.run(["git", "-C", clone, "config", "--get", "remote.origin.url"], check=False)
+    # ok: probe-exit-read-as-answer-python
+    if result.returncode != 0:
+        return f"git config --get exited {result.returncode}: no remote url was read"
+    return None

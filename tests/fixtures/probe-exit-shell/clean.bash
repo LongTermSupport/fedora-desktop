@@ -110,4 +110,24 @@ check "names the play" "1" "$(grep -c 'play' "$file")"
 check "not rebuilt" "0" "$(grep -c 'rebuilt' "$file")"
 check "the tag line" "TAG 1" "$(grep '^TAG' "$file")"
 
-printf '%s\n' "$status" "$count" "$cols" "$refs" >&2
+# A heredoc that is data, not a script the code runs: a config file written by cat, a program's
+# input, the stdin of a shell given its script by -c, text captured and only printed, Python.
+cat >"$file" <<'EOF'
+if ! pgrep -x rclone >/dev/null; then echo "not running"; fi
+EOF
+wc -l <<'EOF' >&2
+if ! rpm -q foo; then echo "not installed"; fi
+EOF
+bash -c 'cat >"$1"' bash "$file" <<'EOF'
+if ! pgrep -x rclone >/dev/null; then echo "not running"; fi
+EOF
+shown="$(
+	cat <<'EOF'
+if getent passwd u >/dev/null; then echo "exists"; fi
+EOF
+)"
+python3 - "$file" <<'EOF'
+import sys
+EOF
+
+printf '%s\n' "$status" "$count" "$cols" "$refs" "$shown" >&2

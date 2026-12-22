@@ -196,4 +196,36 @@ check "nothing switched" "" "$(grep '^switch' "$file")" # finding
 check "none counted" "0" "$(grep -v x "$file" | grep -c y)" # finding
 count_is "none" "0" "$(grep -c x "$file")" # finding
 
+# A script held as heredoc text and run elsewhere is judged as a script (S11): captured and
+# handed to a guest's sh -c through a wrapper, fed to a shell in a container, to ssh, piped into
+# sudo bash, read into a variable and fed as a here-string, and a stub written with a shebang.
+GUEST_PREPARE="$(
+	cat <<'EOF'
+set -eu
+if getent passwd "$1" >/dev/null; then # finding
+	exit 1
+fi
+EOF
+)"
+in_guest "$vm" root sh -c "${GUEST_PREPARE}" sh "$user"
+lxc-attach -n "$vm" -- bash -s -- "$unit" <<'EOF'
+if ! systemctl is-active --quiet "$1"; then # finding
+	echo "not running"
+fi
+EOF
+ssh -o BatchMode=yes "$vm" <<'EOF'
+rpm -q "$key" >/dev/null || echo "not installed" # finding
+EOF
+cat <<'EOF' | sudo bash
+pgrep -x rclone >/dev/null || echo "not running" # finding
+EOF
+read -r -d '' guest_check <<'EOF' || [[ -n "$guest_check" ]]
+if ! pgrep -x rclone >/dev/null; then echo "not running"; fi # finding
+EOF
+podman exec -i "$vm" sh <<<"$guest_check"
+cat >"$root/stub" <<'EOF'
+#!/usr/bin/env bash
+if ! rpm -q "$1" >/dev/null; then echo "not installed"; fi # finding
+EOF
+
 printf '%s\n' "$answer" "$status" "$version" "$detected" "$url" "$ref" "$images" "$count" >&2
