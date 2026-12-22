@@ -31,6 +31,7 @@ from helpers.stdin_text import stdin_text
 
 DEFAULT_SCOPES_FILE = pathlib.Path(__file__).resolve().parents[2] / "vars" / "github-required-scopes.yml"
 HOST = "github.com"
+GH_NO_TOKEN = "no oauth token"
 
 
 def _required(path: pathlib.Path) -> list[str]:
@@ -44,8 +45,13 @@ def _audit_one(login: str, required: list[str]) -> str:
         text=True,
         check=False,
     )
-    if token.returncode != 0 or not token.stdout.strip():
+    # gh's own words for "this account has no token here"; any other failure of
+    # `gh auth token` (gh broken, its config unreadable) is no answer about the account.
+    if token.returncode == 1 and GH_NO_TOKEN in token.stderr:
         return f"SCOPES-NOT-AUTHENTICATED {login}"
+    if token.returncode != 0 or not token.stdout.strip():
+        why = " ".join(token.stderr.split()) or f"gh auth token exit {token.returncode}, no token printed"
+        return f"SCOPES-UNREADABLE {login} {why}"
     response = subprocess.run(
         ["gh", "api", "-i", "user"],
         capture_output=True,

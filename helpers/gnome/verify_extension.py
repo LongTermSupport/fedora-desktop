@@ -54,17 +54,25 @@ def _metadata_shell_versions(extensions_dirs: list[str], uuid: str) -> list[str]
     )
 
 
+# gnome-extensions' words (C locale) for its two "no" answers.
+_NO_SHELL = "Failed to connect to GNOME Shell"
+_NO_SUCH_EXTENSION = "doesn't exist"
+
+
+def _c_locale(env: dict[str, str]) -> dict[str, str]:
+    """`env` with gnome-extensions' messages untranslated, so its answers can be read."""
+    return {**env, "LC_ALL": "C"}
+
+
 def _shell_major(env: dict[str, str]) -> str | None:
-    """Running GNOME major (e.g. "50"), or None if gnome-shell is unavailable."""
-    # check=False is deliberate and the returncode is checked on the next line:
-    # "gnome-shell is not installed / no session" is a RESULT this function
-    # reports as None, not an error to raise. This is the probe-then-check
-    # pattern (CLAUDE.md), not error hiding — nothing is swallowed.
+    """Running GNOME major (e.g. "50"). Called only once a session is known to exist,
+    so gnome-shell is there: a failure of `--version` has no "no" to give and stops the
+    verification instead of leaving the running major unknown."""
     result = subprocess.run(
-        ["gnome-shell", "--version"], text=True, capture_output=True, env=env, check=False
+        ["gnome-shell", "--version"], text=True, capture_output=True, env=env, check=True
     )
-    if result.returncode != 0 or not result.stdout.strip():
-        return None
+    if not result.stdout.strip():
+        sys.exit("ERROR: gnome-shell --version printed nothing; the running major is unknown.")
     # "GNOME Shell 50.1" -> "50"
     token = result.stdout.strip().split()[-1]
     return token.split(".")[0] or None
@@ -80,33 +88,48 @@ def _session_available(bus: session_bus.SessionBus, env: dict[str, str]) -> bool
     that were sitting on disk in a live session (Plan 00110's finding, Plan 00112's
     fix). `list` takes no UUID, so it can only fail for the first reason.
     """
-    # check=False is deliberate — see _shell_major above. A non-zero exit IS the
-    # answer this function returns, and the returncode is inspected on the next line.
+    # check=False is deliberate: `list` exits 2 with "Failed to connect to GNOME Shell"
+    # (extensions-tool command-list.c) when there is no shell, and that is the answer
+    # "no session". The same 2 comes with other words for its own failures, and
+    # dbus-run-session has failures of its own, so only those words are "no".
     result = subprocess.run(
         [*bus.prefix, "gnome-extensions", "list"],
         text=True,
         capture_output=True,
-        env=env,
+        env=_c_locale(env),
         check=False,
     )
-    return result.returncode == 0
+    if result.returncode == 0:
+        return True
+    if result.returncode == 2 and _NO_SHELL in result.stderr:
+        return False
+    sys.exit(
+        f"ERROR: gnome-extensions list failed (exit {result.returncode}) without saying "
+        f"there is no GNOME Shell: {result.stderr.strip()}"
+    )
 
 
 def _live_state(
     uuid: str, bus: session_bus.SessionBus, env: dict[str, str]
 ) -> tuple[bool, str | None]:
     """Return (known_to_shell, state). Call only once a session is known to exist."""
-    # check=False is deliberate — see above. With a session confirmed, a non-zero
-    # exit means the shell does not know this UUID, which is a RESULT.
+    # check=False is deliberate: `info` exits 2 with 'Extension "UUID" doesn't exist'
+    # (extensions-tool command-info.c) when the shell has no record of the UUID, which
+    # is a RESULT. Any other failure is raised.
     result = subprocess.run(
         [*bus.prefix, "gnome-extensions", "info", uuid],
         text=True,
         capture_output=True,
-        env=env,
+        env=_c_locale(env),
         check=False,
     )
-    if result.returncode != 0:
+    if result.returncode == 2 and _NO_SUCH_EXTENSION in result.stderr:
         return False, None
+    if result.returncode != 0:
+        sys.exit(
+            f"ERROR: gnome-extensions info {uuid} failed (exit {result.returncode}) "
+            f"without saying the shell has no such extension: {result.stderr.strip()}"
+        )
     state: str | None = None
     for line in result.stdout.splitlines():
         stripped = line.strip()
