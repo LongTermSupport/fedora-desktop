@@ -50,6 +50,9 @@ warning() {
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../scripts/lib/probe.bash
+source "${PROJECT_ROOT}/scripts/lib/probe.bash" || { echo "probe.bash missing" >&2; exit 1; }
 LOCALHOST_YML="${PROJECT_ROOT}/environment/localhost/host_vars/localhost.yml"
 CONFIG_REPO_NAME="fedora-desktop-config"
 PROJECTS_DIR="$HOME/Projects"
@@ -116,16 +119,8 @@ mapfile -t auth_accounts < <( # FAIL-FAST-OK: the empty list is the failure, che
 [[ ${#auth_accounts[@]} -gt 0 ]] || die "gh lists nobody logged in to github.com: log in with gh auth login"
 
 if [[ -n "$selected_account" ]]; then
-    found=false
-    for acct in "${auth_accounts[@]}"; do
-        if [[ "$acct" == "$selected_account" ]]; then
-            found=true
-            break
-        fi
-    done
-    if [[ "$found" == "false" ]]; then
-        die "Account '$selected_account' is not authenticated. Authenticated: ${auth_accounts[*]}"
-    fi
+    grep -qxF -- "$selected_account" <<<"$(printf '%s\n' "${auth_accounts[@]}")" \
+        || die "Account '$selected_account' is not authenticated. Authenticated: ${auth_accounts[*]}"
 elif [[ ${#auth_accounts[@]} -eq 1 ]]; then
     selected_account="${auth_accounts[0]}"
     echo -e "${CYAN}One GitHub account detected: ${BOLD}${selected_account}${NC}"
@@ -169,25 +164,21 @@ push_api_file() {
     local file_content
     file_content=$(base64 -w 0 "$local_file")
 
+    # Only gh's 404 is "no such file yet"; any other failure stops with gh's words (issue #719).
     local existing_sha=""
-    if existing_sha=$(gh api \
-        "repos/${config_repo}/contents/${repo_path}" \
-        --jq '.sha' 2>/dev/null); then
+    if probe_capture existing_sha 1 -e 'gh: Not Found \(HTTP 404\)' gh api "repos/${config_repo}/contents/${repo_path}" --jq '.sha'; then
         info "Updating existing file (sha: ${existing_sha:0:8}...)"
-        gh api "repos/${config_repo}/contents/${repo_path}" \
-            -X PUT \
-            -f message="$commit_msg" \
-            -f content="$file_content" \
-            -f sha="$existing_sha" \
-            > /dev/null
     else
+        existing_sha=""
         info "Creating file for the first time"
-        gh api "repos/${config_repo}/contents/${repo_path}" \
-            -X PUT \
-            -f message="$commit_msg" \
-            -f content="$file_content" \
-            > /dev/null
     fi
+    # The sha is passed only for an existing file.
+    gh api "repos/${config_repo}/contents/${repo_path}" \
+        -X PUT \
+        -f message="$commit_msg" \
+        -f content="$file_content" \
+        ${existing_sha:+-f} ${existing_sha:+"sha=${existing_sha}"} \
+        > /dev/null
 
     # Verify
     local remote_content local_content
@@ -209,7 +200,9 @@ ensure_config_repo() {
     echo
     info "Checking config repo: github.com/${config_repo}"
 
-    if gh repo view "$config_repo" --json name --jq '.name' 2>/dev/null > /dev/null; then
+    # Only gh's "Could not resolve" is a missing repo, and only a 404 a missing README; any other
+    # failure stops with gh's words rather than creating what may already exist (issue #719).
+    if probe_ok 1 -e "GraphQL: Could not resolve to a Repository with the name '[^']*'\. \(repository\)" gh repo view "$config_repo" --json name --jq '.name' >/dev/null; then
         success "Config repo exists: github.com/${config_repo}"
     else
         info "Repo not found — creating private repo: ${config_repo}"
@@ -220,7 +213,7 @@ ensure_config_repo() {
     fi
 
     # Ensure README.md exists
-    if gh api "repos/${config_repo}/contents/README.md" --jq '.sha' 2>/dev/null > /dev/null; then
+    if probe_ok 1 -e 'gh: Not Found \(HTTP 404\)' gh api "repos/${config_repo}/contents/README.md" --jq '.sha' >/dev/null; then
         return 0
     fi
 
@@ -453,7 +446,8 @@ push_projects() {
     declare -A _org_candidates
     for _gh_user in "${!_user_key_map[@]}"; do
         local _kalias="${_user_key_map[$_gh_user]}"
-        gh auth switch --hostname github.com --user "$_gh_user" 2>/dev/null || continue
+        # An account gh is not logged in to is skipped; any other failure of the switch stops (#719).
+        probe_ok 1 -e "not logged in to github\.com account .*" gh auth switch --hostname github.com --user "$_gh_user" || continue
         # A failed lookup would leave this account's orgs unmapped, so their repositories would
         # be pushed under the wrong key: stop, with the selected account active again (#295).
         # Captured first, since a wait "$!" after < <(...) can fail falsely under load (#321).
@@ -528,7 +522,9 @@ push_projects() {
         local rel_path="${repo_dir#"${PROJECTS_DIR}/"}"
         local origin_url=""
 
-        if ! origin_url=$(git -C "$repo_dir" remote get-url origin 2>/dev/null); then
+        # Only git's "No such remote" skips; a repository git cannot read stops the scan, so the
+        # manifest is never short without saying so (issue #719).
+        if ! probe_capture origin_url 2 -e "error: No such remote 'origin'" git -C "$repo_dir" remote get-url origin; then
             warning "No origin remote: ${rel_path} — skipping"
             skip_count=$((skip_count + 1))
             continue
