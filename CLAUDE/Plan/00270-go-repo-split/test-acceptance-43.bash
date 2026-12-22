@@ -95,6 +95,7 @@ check "a lib command takes its mapped name" ${home}/.local/bin/_ccy-network-poli
 check "the token failover takes the machine-only name" ${home}/.local/bin/_ccy-session-token-failover \
   "$(a43_install_path ccy-session-token-failover "${home}" "${libmap}")"
 check "a freeze tool" ${home}/.local/bin/podfreeze "$(a43_install_path podfreeze "${home}" "${libmap}")"
+check "ccc, which play-claude-code-consumer.yml installs" ${home}/.local/bin/ccc "$(a43_install_path ccc "${home}" "${libmap}")"
 refuses "a command with no known install path is refused" a43_install_path brand-new "${home}" "${libmap}"
 if a43_optional lxcfreeze; then check "a freeze tool is optional" yes yes; else check "a freeze tool is optional" yes no; fi
 refuses "ccy-teams is not optional" a43_optional ccy-teams
