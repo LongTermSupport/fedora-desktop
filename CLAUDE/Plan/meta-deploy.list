@@ -359,8 +359,9 @@ playbooks/imports/optional/common/play-btrfs-maintenance.yml
 # Speech-to-text paste rules (issue #726; no prompt beyond the run's one sudo priming; no
 # reboot, no logout: the panel extension is unchanged, so the play leaves it as it is). It
 # builds and installs the new `wsi` (the rules in ~/.config/speech-to-text/paste-rules.json and
-# `wsi --paste-rule CLASS`) and the new `wsi-stream`, which asks wsi for the same rules. With no
-# rules file, pasting is exactly as before. Report the PLAY RECAP line and the output of
-# `wsi --paste-rule org.lightning_matrix.Lightning` (with no rules file:
-# {"rule":0,...}).
+# `wsi --paste-rule CLASS`) and the new `wsi-stream`, which asks wsi for the same rules. It
+# installs the tracked rules file, whose one rule sends Ctrl+Enter after a dictation into
+# Lightning (every other app keeps Enter), replacing any hand-made file, and fails unless
+# `wsi --paste-rule org.lightning_matrix.Lightning` answers rule 1. Report the PLAY RECAP
+# line and that command's output ({"rule":1,...}).
 playbooks/imports/optional/common/play-speech-to-text.yml
