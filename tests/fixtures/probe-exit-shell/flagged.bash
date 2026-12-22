@@ -154,6 +154,11 @@ get_default() {
 	fi
 }
 
+# id with a user operand asks whether the user exists: id's own failure reads as "no such user".
+if ! id "$name" >/dev/null 2>&1; then # finding
+	echo "no such user"
+fi
+
 # A listing of remotes read through a function's capture (H21's llb_user_remotes).
 user_remotes() {
 	flatpak remotes --user --columns=name # finding

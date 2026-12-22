@@ -51,6 +51,9 @@ count=$(docker images -q | wc -l)
 # A stated default, not a negative answer.
 cols=$(tput cols) || cols=80
 
+# id with no user operand reports on the calling process: no answer "absent" to misread.
+printf '%s\n' "$(id -u):$(id -gn)" >&2
+
 # A plain command, no probe, whose failure is reported as a failure.
 if ! cp "$file" "$dir/"; then
 	echo "ERROR: copy failed" >&2

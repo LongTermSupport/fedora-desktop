@@ -17,7 +17,7 @@ var probes = map[string]func(args []string) bool{
 	"findmnt":    always,
 	"blkid":      always,
 	"getent":     always,
-	"id":         always,
+	"id":         func(a []string) bool { return len(operands(a)) > 0 }, // with no user, it is the caller
 	"fuser":      always,
 	"lsof":       always,
 	"which":      always,
