@@ -55,8 +55,9 @@ branches:
   # branches; advise only printed the delete, and nothing ran it (Plan 00250 TRIAGE cause 2).
   cleanup_after_merge:
     mode: act
-  # Permanent, the owner's order of 22 Dec: the removal-rate limit must never hold back branch
-  # hygiene, so agreed no-value removals are not deferred. window_days keeps its default.
+  # For now, the owner's answer of 22 Dec (Q173): the removal-rate limit must never hold back
+  # branch hygiene, so agreed no-value removals are not deferred while the limit itself is
+  # discussed with hooks-daemon. window_days keeps its default.
   reject:
     refuse_after: 1000
 
