@@ -66,11 +66,15 @@ PYEOF
 COMMAND="$WORK_DIR/fedora-desktop-health"
 render "$REPO_ROOT" "$COMMAND"
 
-if grep -q '{{' "$COMMAND"; then
-    check "the rendered command has no unsubstituted placeholder" "clean" "$(grep -c '{{' "$COMMAND") left"
-else
-    check "the rendered command has no unsubstituted placeholder" "clean" "clean"
-fi
+# grep's 1 is no placeholder left; a rendering grep cannot read is never "clean".
+placeholder_rc=0
+placeholders="$(grep -c -e '{{' -- "$COMMAND")" || placeholder_rc=$?
+case "$placeholder_rc" in
+    0) placeholder_state="$placeholders left" ;;
+    1) placeholder_state="clean" ;;
+    *) placeholder_state="UNREADABLE(grep exit $placeholder_rc on $COMMAND)" ;;
+esac
+check "the rendered command has no unsubstituted placeholder" "clean" "$placeholder_state"
 
 # ── the fixtures: a state home per case, resolved through XDG as on a host ───────────
 FINDING_TEXT="the widget frobnicator is not built for the running kernel"
