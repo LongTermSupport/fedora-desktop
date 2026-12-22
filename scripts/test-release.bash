@@ -115,6 +115,18 @@ fixture() {
     echo "$dir"
 }
 
+# gh_never PATTERN: yes when the gh stub's log holds no such call (grep's 1), no when it does,
+# and an error word, which check counts as a failure, when grep cannot read the log.
+gh_never() {
+    local rc=0
+    grep -q -e "$1" -- "$RELEASE_TEST_GH_LOG" || rc=$?
+    case "$rc" in
+        0) echo no ;;
+        1) echo yes ;;
+        *) echo "error-grep-exit-$rc" ;;
+    esac
+}
+
 # setup_fail WHAT: a fixture step failed; the cases after it would test nothing.
 setup_fail() {
     echo "SETUP FAILED: $*" >&2
@@ -254,11 +266,8 @@ if [ -z "$(git -C "$dir" branch --list 'release-*')" ] && [ -z "$(git -C "$dir" 
 else
     check "--dry-run creates no branch and changes nothing" no
 fi
-if grep -q "pr create" "$RELEASE_TEST_GH_LOG"; then
-    check "--dry-run opens no pull request" no
-else
-    check "--dry-run opens no pull request" yes
-fi
+pr_never="$(gh_never "pr create")"
+check "--dry-run opens no pull request" "$pr_never" "$pr_never"
 
 echo "== prepare"
 dir="$(fixture prepare)"
@@ -314,7 +323,8 @@ merge_release "$dir" 44.0.0
 run "$dir" tag 44.0.0 --dry-run
 expect "tag --dry-run says what it would do" 0 "would tag 44.0.0"
 same "tag --dry-run creates no tag" "$(git -C "$dir" tag --list)" ""
-if grep -q "release create" "$RELEASE_TEST_GH_LOG"; then check "tag --dry-run creates no GitHub Release" no; else check "tag --dry-run creates no GitHub Release" yes; fi
+release_never="$(gh_never "release create")"
+check "tag --dry-run creates no GitHub Release" "$release_never" "$release_never"
 tag_no_tty_out="$(cd "$dir" && PATH="$work/bin:$PATH" bash scripts/release.bash tag 44.0.0 </dev/null 2>&1)"
 tag_no_tty_rc=$?
 out="$tag_no_tty_out" rc="$tag_no_tty_rc" expect "without --yes and without a terminal it refuses" 1 "terminal"
