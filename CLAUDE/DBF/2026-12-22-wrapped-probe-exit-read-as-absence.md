@@ -1184,6 +1184,59 @@ Rule defects seen: the `function` form reports a function that returns its probe
 unchanged, and a nested `if` on the probe's words under a non-zero test is not read as a
 split (bridge.py's old shape). Gate after U1b: 1105 findings in 201 files.
 
+**Slice 3, unit U3 (tests), partial: `b6bca9d02`, `f259fc5d5`, `04cc3f879`, `6db4cea60`,
+`67e7cc703`.** Of the 427 findings in the 39 test files, 332 in 13 files were examined: 301
+fixed, 31 left as findings. 95 in 26 files were not reached (the unit stopped at its context
+budget). Each test now tells its probe's "no" from the probe failing in its own idiom: grep's 1
+from 2 and over by an explicit status and `case`, a failed read giving a line no check expects
+(`UNREADABLE`, `error: …`), a read the test cannot go on without stopping it, and in
+`test-ccy-token-failover-play.bash` a failed read recorded so that `check` fails the case
+rather than counting a refused mutant. Sites sharing one reader were changed through it: the
+log counters of `test-shutdown-with-update.bash` (`lines`, `matching`, `warnings`,
+`withdrawals`), the log readers of `test-ccy-token-handoff.bash`,
+`test-run-bash-single-play.bash`, `-rerun` and `-changed`, and `count` of
+`test-agent-bus-install.bash` (36 sites); each reader was examined, and each file's other sites
+one by one. Twelve of the 13 files were run after the change, all green; not run:
+`test-shutdown-with-update.bash`, whose contract group fetches the pinned ccy-sessions release.
+
+| File                                   | Findings | Fixed | Left |
+| -------------------------------------- | -------- | ----- | ---- |
+| `test-shutdown-with-update`            | 76       | 76    | 0    |
+| `test-ccy-token-handoff`               | 56       | 56    | 0    |
+| `test-agent-bus-install`               | 48       | 48    | 0    |
+| `test-run-bash-single-play`            | 32       | 32    | 0    |
+| `test-run-bash-config-repo`            | 20       | 20    | 0    |
+| `test-gh-alias-wrappers`               | 18       | 18    | 0    |
+| `test-wsi-stop-grace`                  | 15       | 8     | 7    |
+| `test-ccy-session-registry`            | 14       | 7     | 7    |
+| `test-run-bash-headless-localhost-yml` | 12       | 12    | 0    |
+| `test-self-update-cycle`               | 11       | 2     | 9    |
+| `test-run-bash-rerun`                  | 11       | 4     | 7    |
+| `test-ccy-token-failover-play`         | 11       | 10    | 1    |
+| `test-run-bash-changed`                | 8        | 8     | 0    |
+
+Left as findings, each with the reason the hazard cannot arise there (not excluded), except the
+last:
+
+- `kill -0` or `ps -p` on the test's own child, whose failure ends a wait that then fails the
+  case or only skips a kill: wsi-stop-grace 52 270 540 689, session-registry 391,
+  self-update-cycle 459.
+- A read whose failure already fails its check (a "yes" or a non-empty text wanted, or a
+  negative time gap the `-ge 0` test refuses): wsi-stop-grace 427 448, session-registry 350,
+  self-update-cycle 67 87 482 522 846 904 923 953.
+- Builtin or printf producers that read nothing outside the script: session-registry 267 269
+  (`ccy_registry_wants_restore`, `[[ ]]` only), 806 807 887 (`ccy_known_prompts`, one printf);
+  rerun 261 267-272 (`menu_row`, a grep on a here-string).
+- An evidence line no check reads: wsi-stop-grace 766.
+- **In the class, not fixed:** `test-ccy-token-failover-play.bash:168` (`retire_is_gated`), where
+  a grep that cannot read a mutant play returns 2 and is taken as a refused mutant. The edit was
+  refused by the secret-file guard, which read the regex text `.*if` as a vault password path;
+  the instance is the owner's to decide.
+
+Rule defects seen: the `value` form reads a negative word in a check's label (`"an unknown key is rejected"`, `"missing its directory"`), and the function form does not see that a reader
+splits grep's codes when it hands them on. Gate after U3 (partial), over the 39 files: 126
+findings.
+
 ## Decisions referred to the owner
 
 1. **Finding 6, `src-go/internal/lightning/watch/tripwire.go:549`, in a frozen tree.** The tree
