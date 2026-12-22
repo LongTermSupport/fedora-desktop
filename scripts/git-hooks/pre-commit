@@ -155,15 +155,16 @@ CCY_HELPER_DIR="helpers/ssh_agent_filter"
 # the environment, so no exported variable can skip the secret scan.
 ccy_only="" ccy_tip=()
 if [ "${1:-}" = --ccy-version-only ]; then ccy_only=1 ccy_tip=("${@:2}"); fi
-export CCY_BASE=""
 CCY_CHANGES=("${STAGED_CHANGE_LIST[@]}")
 # Outside a merge the base is the protected line's tip the branch contains (issue #570), so a bump
 # made by an earlier commit of the branch serves the next; HEAD when the branch shares none.
 ccy_base=$("${HOOK_LIB%/*}/../../qa-ccy-version-base.bash" "${ccy_tip[@]}")
-CCY_BASE="$ccy_base"
-if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
-    ccy_changes=""
-    if [ -n "$ccy_base" ]; then ccy_changes=$(git diff --cached --name-only --diff-filter=ACDMRT "$ccy_base"); fi
+export CCY_BASE="$ccy_base"
+# A merge is told by MERGE_HEAD's file, its path asked of git alone so a git that fails stops the
+# hook instead of reading as "no merge in progress" (issue #719).
+merge_head=$(git rev-parse --git-path MERGE_HEAD)
+if [ -f "$merge_head" ]; then
+    ccy_changes=$([ -z "$ccy_base" ] || git diff --cached --name-only --diff-filter=ACDMRT "$ccy_base")
     ! IFS=$'\n' read -r -d '' -a CCY_CHANGES <<<"$ccy_changes"
 fi
 CCY_STAGED_TEXT=$("${HOOK_LIB%/*}/ccy-staged.bash" "$CCY_SCRIPT" "$CCY_LIB_DIR" "$CCY_HELPER_DIR" "${CCY_CHANGES[@]}")

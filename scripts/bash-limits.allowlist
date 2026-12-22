@@ -66,10 +66,10 @@ scripts/check-pinned-versions.bash	133	3	127	data
 scripts/collect-diagnostics.bash	360	9	365	-
 scripts/git-hooks/commit-msg	113	0	128	-
 scripts/git-hooks/lib/secret-scan.bash	214	6	122	assoc,data
-scripts/git-hooks/pre-commit	207	0	230	-
-scripts/lib/run-log-scrub.bash	130	4	70	data
+scripts/git-hooks/pre-commit	206	0	230	-
+scripts/lib/run-log-scrub.bash	130	4	69	data
 scripts/lint	257	6	246	data
-scripts/mark-branches-superseded.bash	236	12	223	-
+scripts/mark-branches-superseded.bash	235	12	222	-
 scripts/release.bash	227	8	271	data
 scripts/setup.bash	73	5	107	-
 vault.bash	167	11	162	data
