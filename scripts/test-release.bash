@@ -92,6 +92,21 @@ STUB
 chmod 755 "$work/bin/gh"
 export RELEASE_TEST_GH_LOG="$work/gh.log"
 
+# A git that fails its own way on cat-file when RELEASE_TEST_CATFILE_FAIL=1 (put first on PATH
+# for one case only); every other call goes to the real git.
+RELEASE_TEST_REAL_GIT="$(command -v git)"
+export RELEASE_TEST_REAL_GIT
+mkdir -p "$work/gitwrap"
+cat >"$work/gitwrap/git" <<'STUB'
+#!/usr/bin/env bash
+if [ "${1:-}" = cat-file ] && [ "${RELEASE_TEST_CATFILE_FAIL:-0}" = 1 ]; then
+    echo "fatal: injected failure of git itself" >&2
+    exit 128
+fi
+"$RELEASE_TEST_REAL_GIT" "$@"
+STUB
+chmod 755 "$work/gitwrap/git"
+
 # ok CMD...: true when the command succeeds; its output is kept in last.out, not discarded.
 ok() {
     "$@" >"$work/last.out" 2>&1
@@ -374,6 +389,22 @@ same "...with a clean tree" "$(git -C "$dir" status --porcelain)" ""
 same "...and no release branch left behind" "$(git -C "$dir" branch --list 'release-*')" ""
 lacks "(no pull request was opened)" "$(cat "$RELEASE_TEST_GH_LOG")" "pr create"
 : "$declined_out"
+
+# Whether CHANGELOG.md is tracked decides how a stopped prepare puts it back. A git that fails
+# while that is asked must stop the run with git's words and still leave the tree as it was:
+# the changelog restored and no release branch (issue #719).
+dir="$(fixture catfile-fails)"
+printf '# Changelog\n\n## 43.0.0 - earlier\n' >"$dir/CHANGELOG.md"
+git -C "$dir" add CHANGELOG.md || setup_fail "add changelog"
+git -C "$dir" commit -q -S -m "changelog" || setup_fail "commit changelog"
+git -C "$dir" push -q origin F44 || setup_fail "push changelog"
+changelog_before="$(cat "$dir/CHANGELOG.md")"
+RELEASE_TEST_CATFILE_FAIL=1 EDITOR=false PATH="$work/gitwrap:$PATH" run "$dir" prepare first
+expect "a git that fails on cat-file stops prepare with git's words" 128 "injected failure of git itself"
+same "...leaves the F44 branch checked out" "$(git -C "$dir" branch --show-current)" "F44"
+same "...with the changelog as it was" "$(cat "$dir/CHANGELOG.md")" "$changelog_before"
+same "...and a clean tree" "$(git -C "$dir" status --porcelain)" ""
+same "...and no release branch left behind" "$(git -C "$dir" branch --list 'release-*')" ""
 
 dir="$(fixture leftover)"
 git -C "$dir" branch release-44.0.0
