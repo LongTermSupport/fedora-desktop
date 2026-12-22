@@ -357,7 +357,7 @@ set_grub_font() {
                 --output="$target" --size=32 "$font_src" 2>/dev/null; then
             echo "  GRUB font: generated unicode-large.pf2 (32px) from $(basename "$font_src")"
             # Set GRUB_FONT so font survives future grub2-mkconfig runs
-            if grep -q '^GRUB_FONT=' /etc/default/grub 2>/dev/null; then
+            if probe_ok 1 grep -q '^GRUB_FONT=' /etc/default/grub; then
                 sed -i "s|^GRUB_FONT=.*|GRUB_FONT=${target}|" /etc/default/grub
             else
                 echo "GRUB_FONT=${target}" >> /etc/default/grub
