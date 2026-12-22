@@ -211,6 +211,55 @@ in `0fc8c0264`. It found 8 (F1-F8: 3 likely, 5 unsure).
   shell part; F4, F5 and F8 are outside the class. Reconciliation table: Scope decision,
   Ansible part.
 
+**A third technique (slice 2, after review 4): a census of every registered result, by YAML
+parse.** Clause 3.1: "a second technique that turns up new Instances means a third is owed".
+The independent search turned up F1-F3, F6, F7 and F7a, so a third was run, over the tree at
+`e832537e8` (after the rule's last widening). It is mechanical and different from text search
+and from reading: a script (kept under `untracked/`, not committed) parses every tracked YAML
+file under `playbooks/`, `tasks/`, `vars/` and `environment/` as YAML nodes and lists every
+task with a `register` (564), with its module and how its own failure is treated (default,
+off by `failed_when: false` or `ignore_errors`, or a custom `failed_when`). It then finds every
+read of each register in every YAML scalar of the tree and every `*.j2` template, outside the
+register's own task, classified by what it reads (`.rc`, `.stdout`, `.stdout_lines`, `.stderr`,
+`.results`, `is failed`/`succeeded`/`skipped`/`changed`, another attribute, or bare), and
+whether the read is in another file. A second pass lists every `shell` task whose script has a
+pipe and no `pipefail` (Jinja `{{ }}` removed first). The census reaches what the rule leaves
+out by design (custom `failed_when` probes, modules other than the four command modules, reads
+in another file, loop results read through `item`) and what the earlier searches judged only by
+reading. Each listed row was then read; nothing was taken on the census alone.
+
+- **Found, in the class and missed by every rule (4, all fixed in `80a46a6be`):**
+  `tasks/podman-store-busy-guard.yml`'s `ps -u` (`failed_when: rc not in [0, 1]`, with 1
+  taken as "no process": procps-ng's `ps` exits 1 for that and for its own errors, run here
+  with procps-ng 4.0.4: `ps -u nosuchuser` and `ps -o pid=,bogus=` both exit 1 with the error
+  on stderr), and the two `firewall-cmd --permanent --query-*` probes in
+  `play-nordvpn-openvpn.yml` and `play-unifi-controller.yml` (exit 1 is "no", and an uncaught
+  Python error of firewall-cmd also exits 1; firewalld's `print_query_result` prints `yes` or
+  `no`, read in its source), all three the exact-code part; and
+  `play-virtualbox-windows-vm-setup.yml`'s `if VBoxManage list vms | grep -q …` (a failed
+  listing read as "not imported"), the script form.
+- **Outside the class**, each with its sentence under Scope decision: the three `uri` probes
+  (`play-photography.yml`'s RapidRAW and ART release checks, `play-displaylink.yml`'s release
+  fetch), and `tasks/claude-yolo-image.yml`'s `md5sum … | cut` (a value, not an answer).
+- **Confirmed sound by reading, no change:** every other custom `failed_when` probe read
+  elsewhere (each fails on every exit but the program's own answers, or validates the printed
+  answer), every loop result read through `item` (each behind a `fail` or `assert` on the
+  failure side: `passphrase_verify`, `ssh_key_generated`, `ssh_test`,
+  `git_trusted_account_orgs`, `element_team_ca_check`, `lightning_team_ca_check`), and the one
+  register read only in another file, `secure_boot_state` (now hard, F1). The other exact-code
+  splits name a code the carrier does not share: grep's 1 (its errors are 2), `git config --get-all`'s 1 for a constant key (git's own failures die with 128), `podman container exists`' 1 (its errors are 125), `systemctl is-active`'s 3 (systemctl(1)'s exit table: 3 is "not active", and its own failures exit 1; taken from the manual, not run here),
+  and the poll script's own exit 3.
+- **What it found that the other two could not have checked:** text search lists sites by
+  spelling, so a `failed_when: r.rc not in [0, 1]` reads as the fix pattern, and reading goes
+  where the reader looks; the census lists every register with its failure policy and every
+  read, so each exact-code split and each custom policy was put in front of a reader, and the
+  `ps` and `firewall-cmd` splits, which the earlier searches had passed as probe-then-fail,
+  were checked against the programs' real exits.
+- **Saturation:** the third technique turned up 4 new instances, so by clause 3.1 a fourth
+  would be owed, and **saturation is not shown**. The four are each in a part the Ansible rule
+  does not check (the exact-code part, referred, and the script form, slice 3's), not in a form
+  the rule claims to catch: the census found no soft probe the rule misses.
+
 ## Scope decision
 
 Written at the reconciliation step, before the sweep, against the rule as of commit `e946c72b9`.
@@ -305,6 +354,29 @@ the [Hazard] cannot arise in the code being excluded? If they can, the exclusion
 Written against `probe-exit-read-as-answer` as of `470d58988`, reconciled with the second
 search (findings A1-A14 of the search file's dated section).
 
+**When this was decided (recorded after review 4, finding 2; the text below is left as it was
+written).** This part of the Scope decision was not written before the sweep and the first
+fixes, as clause 3.1 step 5 requires. The order was:
+
+1. `40d9103b0`: the rule, committed red (18 findings).
+2. `272cbfa40`: the narrowings applied to the rule (the probe-then-fail exclusions, the
+   wanted-text `or`, the own-task read and the one-line `gnome-extensions list` exclusion), with
+   no sentence recorded for any of them.
+3. `aa1dcca64`: the sweep's 15 sites fixed.
+4. `470d58988`: the rule widened to loop results and `set_fact`.
+5. `5b933e9fa`: this section written, the narrowings' sentences reasoned for the first time
+   here, after they were applied and after the fixes.
+
+Every Narrowing sentence of this part was therefore reasoned only afterwards. One of them was
+wrong. As written, it was: "`list` takes no UUID, so it fails only when no GNOME Shell
+answers". That is false: the two plays ran the probe with no session bus in its environment,
+where `gnome-extensions` cannot reach a running shell, and the pipe into `grep -q` with no
+`pipefail` made the status grep's. The independent search found it (F2, F3), the exclusion was
+withdrawn at `6b4efc461` and both sites were fixed at `a8eb302d8`. This is the harm the
+ordering exists to prevent. The other sentences were checked again by the census of
+`470d58988` and by the register census after review 4. Those checks were also made after the
+decisions they check.
+
 **Each part of the class sentence, in Ansible:**
 
 - "any non-zero ... taken as the negative answer", read in a condition of another task:
@@ -325,7 +397,21 @@ search (findings A1-A14 of the search file's dated section).
   detected, as for Go. No probe of the tree is cleared by this exclusion alone (census at
   `470d58988`: the one soft probe with an exact-code split, `play-AB-dnf-upgrade.yml`'s
   `km_versions`, is also asserted). Kept in `beyond.yml`; referred with the Go part (Decisions,
-  item 2).
+  item 2). **Superseded after review 4:** that census looked only at soft probes. The rule also
+  does not judge a probe whose `failed_when` is custom, and the register census found three
+  exact-code splits of that kind where the code is the carrier's too (`ps`'s 1, and
+  `firewall-cmd --query-*`'s 1 twice). All three are fixed in `80a46a6be` (Independent
+  search, third technique).
+- A probe with a custom `failed_when` that lets some failure through, read two ways or by its
+  output elsewhere: not checked (the rule's soft probe is `failed_when: false` or
+  `ignore_errors` only). The register census found no instance outside the exact-code part
+  above. A wider rule would have to tell a `failed_when` that validates the printed answer
+  from one that lets a failure through. It would wrongly report the probes whose `failed_when`
+  is the fix itself: `firewalld_status`, `nm_wait_online_failed`, `docker_socket_status`,
+  `vm_test_branch` and `secure_boot_state`. Referred with item 2 (Decisions).
+- A probe that reads its own exit in its own `changed_when` and notifies a handler: not
+  checked until review 4 (finding 5). Detected since `e832537e8`, red on its fixture at
+  `7a1d36995`. No instance in the tree.
 
 **Every finding of the search, and the four the rule added:**
 
@@ -386,7 +472,14 @@ taken with the rule's own matchers:
   the task's own changed state is read, no other task acts on it, and none of these tasks
   notifies a handler." Clears 5 (warp disconnect and deregister, the remote-desktop toggle's
   disable and enable, `play-github-cli-multi.yml`'s key generation); none has `notify`. (At
-  `a8eb302d8` the remote-desktop disable is a hard step, so 4 remain.)
+  `a8eb302d8` the remote-desktop disable is a hard step, so 4 remain.) **After review 4
+  (finding 5):** "none notifies a handler" was a census fact the rule did not check. Since
+  `e832537e8` the rule checks it: a probe whose own `changed_when` reads its exit two ways and
+  whose task has a `notify` is reported (red on its fixture at `7a1d36995`). The sentence is
+  now in `CLAUDE/QA.md`. What the rule still does not check is a later task reading the
+  probe's changed state by another name (`r is changed`). The register census found none for
+  the 4 probes this exclusion clears, but that is a census fact at `80a46a6be`, which a later
+  edit can falsify. QA.md says so.
 
 #### Reconciled with the independent Ansible search
 
@@ -432,6 +525,20 @@ ansible-lint's `risky-shell-pipe` (a `shell` task with a pipe and no `pipefail`)
 not enabled here, since enabling a skipped linter rule repository-wide is a change of the
 project's lint policy rather than of this rule.
 
+**The script form: decided after review 4 (finding 3).** The open item above is closed by the
+team coordinator's direction: "Item 3: slice 3's rule reaches shell embedded in plays (your
+recommendation): it is the scope of a NEW rule you are building in this unit, not a widening
+of an existing owner detector; write it into the slice-3 scope sentence in QA.md and keep the
+nine script-form instances listed there as slice 3's first cases." Slice 3's new shell rule
+therefore reaches shell embedded in plays: `shell:` and `command:` blocks, and the scripts
+plays write through `template` or `copy` `content`, as well as shell files. Its first cases are
+the nine script-form instances (A9, A11's counts and `docker stop`, A12's `modinfo`, A13, A14,
+F6, F7, F7a). The register census added a tenth, `play-virtualbox-windows-vm-setup.yml`'s
+`VBoxManage list vms | grep -q`. `CLAUDE/QA.md` (probe-exit-read-as-answer, "The script form
+is slice 3's rule") states this scope and lists the ten. Until slice 3's rule lands, nothing
+stops these shapes returning in a play. Slice 3's conformance review is the check that its
+rule reaches them.
+
 **Outside the class**, each with its clause 3.3 Part B sentence. Clause 3.3 Part B: "Can the
 [Practitioner] write down why the [Hazard] cannot arise in the code being excluded? If they can,
 the exclusion is a [Narrowing], it is theirs to make, and they record that sentence."
@@ -447,6 +554,20 @@ the exclusion is a [Narrowing], it is theirs to make, and they record that sente
 - F7b: "the reading is only printed, for a person at a terminal, and no code acts on it."
   Confirmed by reading `github-test-ssh`: its output reaches only stdout, and no play task or
   function calls it.
+- The register census's three `uri` probes (`play-photography.yml`'s `rapidraw_latest` and
+  `art_latest`, `play-displaylink.yml`'s `github_release`). The rule's four command modules
+  leave them out. Sentence: "a failed fetch is read as the check having failed, never as an
+  answer about what is installed. RapidRAW and ART are installed at their pins either way, and
+  only an advisory message is left out. DisplayLink names the failure `version_check_failed`
+  and warns of it." Confirmed by reading every consumer: the two photography reads are a
+  `debug` gated on `is succeeded`, and the displaylink reads are the `set_fact`, its `debug`,
+  the `assert` that lets a failed check pass and the warning `pause` (`when: version_check_failed`). The photography silence is a `FAIL-FAST-OK` advisory, listed under
+  Decisions, item 5.
+- The census's `tasks/claude-yolo-image.yml` `md5sum … | cut` with no `pipefail`. Sentence: "its
+  stdout is a value (the build argument `DOCKERFILE_HASH`), not a yes or no, so no failure is
+  read as a negative answer." A failed `md5sum` there would pass an empty value on. That is a
+  fail-fast defect of another class, reported to the coordinator for logging and not fixed
+  here.
 
 **Scope:** first-party Go in both modules, `src-go` and `src-go/qa`, every package (`./...`),
 untagged build; `src-go/vendor/` (the kit's `execx`, `sudo`, `systemd`, `ui`) is excluded as
@@ -482,6 +603,17 @@ A-number: the earlier search judged the extension probes and `play-python.yml` n
 (21 caught by the rule, 9 it cannot see), 30 fixed, 0 referred, 0 remaining.** Across languages,
 superseding the slice 1 count above: 55 found (8 Go, 30 Ansible, 17 shell and Python: S1-S11,
 P1-P6), 37 fixed (7 Go, 30 Ansible), 1 Go referred to ccy, 17 remaining for slice 3.
+
+**After review 4 (the register census, the notify widening):** the widened rule
+(`e832537e8`) reports nothing on the tree, before or after `80a46a6be`. The census adds 4
+instances no rule sees: three exact-code ones (`ps`, two `firewall-cmd` queries) and one
+script-form one (VBoxManage). All are fixed in `80a46a6be`. **Ansible totals, superseding the
+line above: 34 instances (21 caught by the rule, 13 it cannot see: 10 script form, 3 exact
+code), 34 fixed, 0 remaining.** The 13 stay undefended until slice 3's rule (the 10) and the
+owner's decision on the exact-code part (the 3). **Across languages: 59 found (8 Go, 34
+Ansible, 17 shell and Python), 41 fixed (7 Go, 34 Ansible), 1 Go referred to ccy, 17 remaining
+for slice 3.** `./scripts/qa-ansible.bash` at `80a46a6be`: exit 0, its pass line naming
+`probe-exit-read-as-answer` among 38 checks.
 
 **Narrowing during calibration**, before the sweep was counted (each excludes hazard-free code
 only; sentences in the Scope decision): the first run over the tree also reported
@@ -555,6 +687,53 @@ remote and a plain `github.com` remote: exit 3; an unreadable path: exit 1 with 
 | F7      | the generated `git()` wrapper and its helper      | `_git-account-helper detect` exits 3 for "no account alias", 1 when git cannot read the configuration (only `git config`'s 1 is "none"); the wrapper runs plain git on 3 only and refuses on any other failure                                                                                                                                                           |
 | F7a     | `__git_branch_default_impl`                       | an origin that cannot be asked is an error; only no origin (`git remote get-url`'s 2) or no HEAD in the listing falls back to `init.defaultBranch`                                                                                                                                                                                                                       |
 
+**Behaviour changes of the F7 and F7a fixes (review 4, finding 4).** Each is intended, and
+each is now in `docs/github-multi-account.md` (Shell Commands), where a person reads it:
+
+- **A `git` call is refused when the account check fails.** The `git()` wrapper runs plain git
+  only on `_git-account-helper detect`'s exit 3 ("no account alias"). Any other failure makes
+  `git` print an error and run nothing: the helper missing (127), Python failing, or git unable
+  to read the configuration (exit 1). Before the fix, all of these ran plain git as whichever
+  key ssh offered first. `command git …` is the way out, named in the error.
+- **`git-branch-default` errors outside a repository.** There `git remote get-url origin`
+  exits 128, which is neither "an origin" (0) nor "no origin" (2), so the function errors
+  where it used to print `init.defaultBranch`. `git-checkout-default` fails with it.
+- **What the remaining fallback means.** `init.defaultBranch` (or `main` when unset) is still
+  printed when there is no origin (`get-url`'s 2), or when origin answers but names no HEAD (an
+  empty repository). The sentence clause 3.4 asks for: "this is the name a new branch would get
+  in this repository, not an answer from the remote; it is printed only where there is no
+  remote answer to read, never where the remote could not be asked." An origin that exists but
+  cannot be asked is an error. The cached `origin/HEAD` is still read first, with no network.
+
+**Mokutil, verified (review 4, finding 6).** mokutil is not installed in this container, and
+it has no EFI firmware (`/sys/firmware/efi` is absent), so no real run was possible. Upstream's
+source was read instead (`github.com/lcp/mokutil`, `src/mokutil.c` at the 0.7.3 tip and tag
+0.7.2, cloned under `untracked/`). It shows:
+
+- "EFI variables are not supported on this system": `fprintf(stderr, …)`, then `exit(1)`.
+- "This system doesn't support Secure Boot": `fprintf(stderr, …)` when the `SecureBoot`
+  variable cannot be read, before any command runs.
+- "SecureBoot enabled" and "SecureBoot disabled": `printf`, stdout. `--sb-state` returns 0 for
+  both, and fails only when a variable cannot be read (stderr).
+- "Cannot determine secure boot state.": stdout, with exit 0. The play fails on it, because
+  neither state line is present.
+
+So the `failed_when` of `tasks/secure-boot-mok-password.yml` already reads the right streams:
+the state from stdout on exit 0, and the two no-Secure-Boot phrases from stderr on a non-zero
+exit. Its logic is unchanged. `80a46a6be` only records the streams and the source in its
+comment. The repository's Go test (stderr, code 1) agrees.
+
+**Fixes after review 4, all in `80a46a6be`**, each examined individually. They are the register
+census's in-class instances. No rule sees them, so there is no red proof by rule. Each changed
+`failed_when` was compiled as Jinja (ansible's own Jinja), each file parsed as YAML, and the
+VirtualBox script run through `bash -n` (all passed). The `ps` exits were run here.
+
+| Site                                                                    | Fix                                                                                                                                                   |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tasks/podman-store-busy-guard.yml` `ps -u`                             | exit 1 is "no process" only with nothing on stdout or stderr; `ps`'s own errors (also exit 1, with stderr) fail the guard                             |
+| `play-nordvpn-openvpn.yml`, `play-unifi-controller.yml` `--query-*`     | the printed answer is required beside the code (`yes` with 0, `no` with 1); any other exit or output fails the play                                   |
+| `play-virtualbox-windows-vm-setup.yml` `VBoxManage list vms \| grep -q` | `set -euxo pipefail`; the listing runs on its own (`vms=$(VBoxManage list vms)`), so a failed listing stops the task, then `grep -q` on a here-string |
+
 Not queued in `CLAUDE/Plan/meta-deploy.list`: the fixes reach hosts with the plays' next runs;
 whether to queue them is left to the coordinator at merge.
 
@@ -588,6 +767,15 @@ whether to queue them is left to the coordinator at merge.
    listing's stdout read as none (6 instances, all fixed by hand, Scope decision, Ansible part):
    expressible (qa-ansible parses play scripts as bash), so the same section 4 bullet applies,
    and the shell part of this remediation is the place to defend the script form.
+   **After review 4, superseding the Ansible counts of this item.** The register census found
+   3 Ansible instances in the exact-code part: `ps`'s 1, and `firewall-cmd --query-*`'s 1
+   twice. They sat in probes with a custom `failed_when`, which the rule does not judge. All 3
+   are fixed (`80a46a6be`). The exact-code part, in Go and Ansible, is 6 found, 6 fixed, 0
+   remaining, and stays undefended. So does the custom-`failed_when` part (Scope decision,
+   Ansible part), whose wider check would wrongly report the probes whose `failed_when` is the
+   fix itself. The script form is no longer this item's: the coordinator decided it is slice
+   3's new rule's scope (Scope decision, "The script form: decided after review 4"), with 10
+   instances, all fixed, as its first cases.
 3. **The handed-on exclusion.** A path that hands the error or the result to a call and still
    answers negative is not flagged, because the rule cannot tell a call that reports from one that
    prints beside the answer. Section 4: "Uncertainty is itself an [Escalation] trigger. Where the
@@ -597,6 +785,23 @@ whether to queue them is left to the coordinator at merge.
 4. **Noted, not changed:** `project_error_folded_to_absence` (`foldabsence.go`) is defined but
    not in `All()`; its catalogue entry says why (one site, `keeper/seats.go:234`, awaits an owner
    decision, Plan 00266). Found during this work; this remediation does not touch it.
+5. **Listed for the owner's sight (review 4, finding 7), not referred.** These are decisions
+   within the practitioner's authority under section 4. They are listed so the owner sees
+   them:
+   - `play-remote-desktop-toggle.yml`'s "Enable Extension in the Running Shell" stays
+     best-effort, under `failed_when: false  # FAIL-FAST-OK: a shell that has not scanned the extension refuses it until the next login`. Only its own `changed_when: enable_result.rc == 0` reads it, it has no `notify`, and it
+     runs only when the live check found the extension not enabled. A failure leaves the
+     extension enabled on disk for the next login and the play goes on. The rule's own-task
+     exclusion clears it.
+   - `play-photography.yml`'s RapidRAW and ART release checks: a failed fetch prints nothing
+     (`FAIL-FAST-OK: network check is advisory`). Outside the class (Scope decision), but a
+     silent advisory.
+   - `tasks/claude-yolo-image.yml`'s `md5sum … | cut` with no `pipefail`, which passes an
+     empty hash on when `md5sum` fails: another class, reported to the coordinator for
+     logging.
+   - The syntax gate and `qa-changed.bash` were not run on this slice (held, and the syntax
+     gate has no vault password file in a worktree). Ansible's own parser has not checked the
+     new task file and the play edits. GitHub CI judges the merge commit.
 
 ## Permanence
 
@@ -688,3 +893,37 @@ Independent search), is reconciled under Scope decision, Ansible part; the work 
 reviewer are `40d9103b0` (the defence) to `a8eb302d8` (the last fix). Not yet run for slice 2:
 `qa-changed.bash` (held by the coordinator) and `qa-ansible-syntax` (no vault password file in
 this worktree).
+
+**Review 4, at `c70ff5e40` (slice 2, Ansible): not yet conformant.** Its record is
+`2026-12-22-wrapped-probe-exit-read-as-absence-review-4.md`, committed as returned in
+`529f0e208`. It reproduced the red runs (`40d9103b0`: 18 findings; `6b4efc461`: 5) and the
+green one (`c70ff5e40`: exit 0, the rule loaded). It reproduced the F7 and F7a tests red to
+green (46 and 5, then 51 and 0) and found the quotations verbatim. It found the work sound.
+This second and last fix round on slice 2 follows the coordinator's direction: "go for the
+second (last) fix round on slice 2: items 1, 4, 5, 6, 7 and the honest record of 2 (what was
+decided when, and the wrong exclusion sentence stated as wrong, not rewritten)".
+
+- Finding 1, the search not saturated (work and report): a third technique, the register
+  census, was run and named (Independent search). It found 4 in-class instances, fixed in
+  `80a46a6be`. **Saturation is still not shown.** The departure that the independent search
+  ran after the rule stands as recorded.
+- Finding 2, the ordering (report): recorded under Scope decision, Ansible part, "When this
+  was decided". The wrong sentence is quoted as it was, and the earlier text is not
+  rewritten.
+- Finding 3, the script form (work and report): decided by the coordinator. It is slice 3's
+  new rule's scope, recorded in `CLAUDE/QA.md` with its first cases (`80a46a6be`) and in the
+  report. Slice 3's review is to check that the rule reaches them.
+- Finding 4, the F7 and F7a behaviour changes (report and docs): recorded under Fixes and in
+  `docs/github-multi-account.md`.
+- Finding 5, the own-task-read sentence (work and docs): the rule now checks `notify`
+  (`7a1d36995` red, `e832537e8` green). The sentence, with the part that is a census fact, is
+  in `CLAUDE/QA.md`.
+- Finding 6, mokutil's streams (work): verified from upstream's source. No real mokutil was
+  available here. The `failed_when` already matched the real streams, so only its comment
+  changed (Fixes).
+- Finding 7, lesser items (report): listed under Decisions, item 5.
+
+The work commits since review 4 are `7a1d36995`, `e832537e8` and `80a46a6be`. They change the
+rule, its fixture and four plays or task files, so the work needs another review. Targeted
+checks run at `80a46a6be`: `go test ./ansible/` in `src-go/qa` passed, `golangci-lint run ./ansible/` reported 0 issues, and `./scripts/qa-ansible.bash` exited 0. `qa-changed.bash` and
+the syntax gate were not run (held).
