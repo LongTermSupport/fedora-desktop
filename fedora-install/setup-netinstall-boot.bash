@@ -553,7 +553,7 @@ release_device() {
         fi
         attempt rmdir "$tmp_mnt"
         sleep 1
-        if pgrep -q "jbd2/${bdev}" 2>/dev/null; then
+        if probe_ok 1 pgrep "jbd2/${bdev}" >/dev/null; then
             echo "  Warning: jbd2/${bdev} persists — reboot may be needed for clean state"
         fi
     fi
