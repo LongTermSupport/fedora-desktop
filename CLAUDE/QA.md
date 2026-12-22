@@ -3560,6 +3560,18 @@ through a loop over `r.results`, an rc read in a message template, the answer fo
 script itself
 (`modinfo … || echo NONE`, `if ! ssh-add -l`), and a register only another file probes.
 
+**The script form is slice 3's rule (issue #719).** The answer folded inside a script, where
+no Ansible condition reads an exit, is the shell form of the class. Slice 3 builds a new shell
+rule for it, and that rule's scope reaches shell embedded in plays: `shell:` and `command:`
+blocks, and the scripts plays write through `template` or `copy` `content`, as well as shell
+files. Its first cases are the ten instances found in plays, all fixed by hand in slice 2:
+`play-github-cli-multi.yml`'s per-account `gh auth status` shell, its key audit
+(`gh api | while` with no `pipefail`), its generated `git()` wrapper and
+`__git_branch_default_impl`; `play-docker-overlay2-migration.yml`'s container counts and
+`docker stop`; `play-nvidia.yml`'s `modinfo … || echo NONE`; `play-lastpass.yml`'s
+`lpass-status`; `play-git-configure-and-tools.yml`'s `ssh-add -l` prompt; and
+`play-virtualbox-windows-vm-setup.yml`'s `VBoxManage list vms | grep -q`.
+
 **How to fix a finding.** Split the exit by the program's own documented codes and fail on the
 rest (`failed_when: r.rc not in [0, 1]`, then `when: r.rc == 1` for grep's no match), or read
 what the program printed and fail on an answer it did not give (`systemctl is-active` prints its

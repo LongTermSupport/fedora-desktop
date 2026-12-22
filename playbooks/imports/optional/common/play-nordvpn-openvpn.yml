@@ -182,7 +182,11 @@
       register: firewall_openvpn_query
       changed_when: false
       check_mode: false
-      failed_when: firewall_openvpn_query.rc not in [0, 1]
+      # firewall-cmd prints its answer, yes (0) or no (1); an exit 1 without "no" is firewall-cmd
+      # itself failing (an uncaught Python error exits 1 too), never a service that is missing.
+      failed_when: >-
+        not ((firewall_openvpn_query.rc == 0 and firewall_openvpn_query.stdout == 'yes')
+        or (firewall_openvpn_query.rc == 1 and firewall_openvpn_query.stdout == 'no'))
       when: firewalld_status.stdout == 'active'
 
     - name: Add OpenVPN to Firewalld

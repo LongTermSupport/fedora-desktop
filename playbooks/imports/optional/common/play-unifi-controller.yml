@@ -309,7 +309,11 @@
       register: unifi_firewall_ports
       changed_when: false
       check_mode: false
-      failed_when: unifi_firewall_ports.rc not in [0, 1]
+      # firewall-cmd prints its answer, yes (0) or no (1); an exit 1 without "no" is firewall-cmd
+      # itself failing (an uncaught Python error exits 1 too), never a port that is missing.
+      failed_when: >-
+        not ((unifi_firewall_ports.rc == 0 and unifi_firewall_ports.stdout == 'yes')
+        or (unifi_firewall_ports.rc == 1 and unifi_firewall_ports.stdout == 'no'))
 
     - name: Open the UniFi Ports the Firewall Does Not Allow Yet
       ansible.builtin.command:
