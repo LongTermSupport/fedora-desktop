@@ -22,7 +22,8 @@ import (
 // failed_when: false or ignore_errors: true, in a play's pre_tasks, tasks, post_tasks or
 // handlers (blocks opened) or in a task list outside a play, whose rc (a loop's by index)
 // another task's when, changed_when, failed_when, until or set_fact value, or an enclosing
-// block's when, reads two ways (exitReading.twoWay). Not reported: a probe whose exit some condition splits by an exact
+// block's when, reads two ways (exitReading.twoWay), or whose stdout such a condition reads while
+// none outside the probe's task reads its exit (exitReading.outputOnlyLine). Not reported: a probe whose exit some condition splits by an exact
 // non-zero code (rc == 1, rc in [...]) or reads beside its stderr; a probe whose failure side a
 // fail task's when, or whose success side an assert's that, stops the play; a condition whose top-level or
 // puts the failure beside a wanted text missing from stdout ('1.2' not in r.stdout); and a probe
@@ -107,6 +108,12 @@ func probeExitFindings(rel string, tasks []uxTask) []string {
 				"probe that could not run (the program or sudo failing, a file unreadable) gives the negative answer; "+
 				"read only the program's own answer (its documented no code, with failed_when on any other, or "+
 				"what it prints) and fail the play on every other exit")
+		} else if line := e.outputOnlyLine(t.node, holders); line > 0 {
+			findings = append(findings, rel+":"+t.line()+": "+ruleProbeExitAnswer+": this probe runs with "+
+				"failed_when: false or ignore_errors, line "+strconv.Itoa(line)+" reads its output and no other task "+
+				"reads its exit, so a probe that could not run prints nothing and gives the answer of an empty "+
+				"output; fail the play on every exit but the program's own answers (failed_when) before reading "+
+				"what it prints")
 		}
 	}
 	return findings
@@ -174,12 +181,6 @@ func conditionsOf(v *yaml.Node) []exitCondition {
 	return cs
 }
 
-// asksForExtensions is a one-line probe of the running shell's extensions: gnome-extensions
-// list, whose output a grep may test. list takes no UUID, so it fails only when no GNOME Shell
-// answers, and with no shell running no extension is loaded to reload: its failure is the
-// negative answer (Plans 00110 and 00112, helpers/gnome/verify_extension.py).
-var asksForExtensions = regexp.MustCompile(`^gnome-extensions\s+list\b[^\n;&]*$`)
-
 // softProbeRegister is the register of a task that runs a program as a probe, whose failure
 // does not fail the play; "" for any other task. A loop's register is one too: its results
 // are read by index (exitReads).
@@ -189,9 +190,6 @@ func softProbeRegister(t uxTask) string {
 	}
 	reg := scalarValue(t.node, "register")
 	if reg == "" {
-		return ""
-	}
-	if asksForExtensions.MatchString(strings.TrimSpace(commandText(t.moduleValue()))) {
 		return ""
 	}
 	if isFalse(mappingValue(t.node, "failed_when")) {
@@ -217,7 +215,9 @@ type exitReading struct {
 	failedAttr *regexp.Regexp
 	// wantedMissing is a wanted text tested missing from stdout.
 	wantedMissing *regexp.Regexp
-	reg           string
+	// output is a read of the register's stdout.
+	output *regexp.Regexp
+	reg    string
 }
 
 // exitReads builds the patterns for the register reg.
@@ -242,7 +242,8 @@ func exitReads(reg string) exitReading {
 		successSide: regexp.MustCompile(success),
 		wantedMissing: regexp.MustCompile(`\bnot\s+in\s+\(?` + r + `\.stdout(?:_lines)?\b|` + notPrefixed + `\(?` + r +
 			`\.stdout(?:_lines)?(?:\s*\|\s*[a-z_]+(?:\([^()]*\))?)*\s*\)?\s*!=`),
-		reg: reg,
+		output: regexp.MustCompile(notPrefixed + r + `(?:\.stdout|\[\s*['"]stdout(?:_lines)?['"]\s*\])`),
+		reg:    reg,
 	}
 }
 
@@ -299,6 +300,27 @@ func (e exitReading) twoWayLine(probe *yaml.Node, holders []holderConditions) in
 		}
 	}
 	return 0
+}
+
+// outputOnlyLine is the line of the first condition outside the probe's own task that reads its
+// stdout, when no condition outside that task reads its exit at all; 0 otherwise. A probe that
+// could not run prints nothing, so its failure takes the answer an empty output gives.
+func (e exitReading) outputOnlyLine(probe *yaml.Node, holders []holderConditions) int {
+	line := 0
+	for _, h := range holders {
+		if h.node == probe {
+			continue
+		}
+		for _, c := range h.conditions {
+			if e.twoWay.MatchString(c.text) {
+				return 0
+			}
+			if line == 0 && e.output.MatchString(c.text) {
+				line = c.line
+			}
+		}
+	}
+	return line
 }
 
 // sameActionForUnwanted is whether a condition's top-level or puts the probe's failure beside a

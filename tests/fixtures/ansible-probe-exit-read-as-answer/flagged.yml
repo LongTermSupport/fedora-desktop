@@ -120,6 +120,40 @@
       ansible.builtin.set_fact:
         other_installed: "{{ other_rpm.rc == 0 }}"
 
+    - name: The enabled extensions through a pipe, grep's status the answer
+      ansible.builtin.shell:  # EXPECT-FINDING
+        cmd: gnome-extensions list --enabled | grep -q "x@example.com"
+      register: extension_enabled
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Reload it
+      ansible.builtin.command: gnome-extensions disable x@example.com
+      when: extension_enabled.rc == 0
+      changed_when: true
+
+    - name: A state read from the output alone, its exit read nowhere
+      ansible.builtin.command: mokutil --sb-state  # EXPECT-FINDING
+      register: sb_state
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Sign it
+      ansible.builtin.debug:
+        msg: sign
+      when: "'SecureBoot enabled' in sb_state.stdout"
+
+    - name: An output read as a subscript, the exit read only in its own task
+      ansible.builtin.command: tool --test-key k  # EXPECT-FINDING
+      register: key_test
+      changed_when: key_test.rc == 0
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Enrol it
+      ansible.builtin.debug:
+        msg: enrol
+      when: "'is not enrolled' in key_test['stdout']"
+
 - name: A probe in a handler-free task list
   hosts: localhost
   tasks:
