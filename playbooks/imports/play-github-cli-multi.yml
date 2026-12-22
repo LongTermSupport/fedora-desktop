@@ -202,14 +202,20 @@
       register: gh_auth_check
       changed_when: false
       check_mode: false
-      failed_when: false  # FAIL-FAST-OK: probe — gh returns non-zero when not authenticated
+      # gh exits 1 when no host is logged in, and also for a network failure or a token it
+      # cannot check: "not logged into any GitHub hosts" is the not-authenticated answer, a
+      # listed login is an answer, and a failure that says neither stops the play.
+      failed_when: >-
+        gh_auth_check.rc != 0
+        and 'not logged into any GitHub hosts' not in gh_auth_check.stdout
+        and 'Logged in to github.com account ' not in gh_auth_check.stdout
 
     - name: Display current authentication status
       ansible.builtin.debug:
         msg: "{{ gh_auth_check.stdout }}"
 
     - name: Skip if gh is not authenticated (e.g. firstboot)
-      when: gh_auth_check.rc != 0
+      when: "'not logged into any GitHub hosts' in gh_auth_check.stdout"
       block:
         - ansible.builtin.debug:
             msg: "Skipping GitHub CLI multi-account setup — gh is not authenticated. Run 'gh auth login' first."
@@ -232,20 +238,13 @@
         - ansible.builtin.meta: end_play
 
     # AUTHENTICATION SETUP
-    - name: Check which accounts need authentication
-      ansible.builtin.shell: |
-        gh auth status 2>&1 | grep -q "{{ item.value }}" && echo "authenticated" || echo "needs_auth"
-      register: account_auth_status
-      changed_when: false
-      check_mode: false
-      loop: "{{ github_accounts | default({}) | dict2items }}"
-      when: github_accounts_configured and github_accounts is defined
-
+    # Read from the one gh auth status above, which either answered or stopped the play: a gh
+    # that could not run is not read as every account needing authentication.
     - name: Display accounts needing authentication
       ansible.builtin.debug:
         msg: |
-          Account '{{ item.item.key }}' ({{ item.item.value }}): {{ 'Already authenticated ✓' if item.stdout == 'authenticated' else 'Needs authentication' }}
-      loop: "{{ account_auth_status.results | default([]) }}"
+          Account '{{ item.key }}' ({{ item.value }}): {{ 'Already authenticated ✓' if ('Logged in to github.com account ' ~ item.value ~ ' ') in gh_auth_check.stdout else 'Needs authentication' }}
+      loop: "{{ github_accounts | default({}) | dict2items }}"
       when: github_accounts_configured
 
     # PER-ACCOUNT OAUTH SCOPE AUDIT

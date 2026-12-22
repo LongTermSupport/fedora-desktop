@@ -98,7 +98,10 @@
           - NetworkManager-wait-online.service
       register: nm_wait_online_failed
       changed_when: false
-      failed_when: false  # FAIL-FAST-OK: probe — is-failed exits 1 when unit is healthy
+      # is-failed prints the unit's state and exits 1 for every state but failed, and for a
+      # manager it cannot ask too: the printed state is the answer, and no state at all
+      # (systemctl failing) stops the play.
+      failed_when: nm_wait_online_failed.stdout not in ['failed', 'active', 'inactive', 'activating', 'deactivating', 'reloading']
       check_mode: false
       tags:
         - systemd
@@ -110,8 +113,8 @@
           - systemctl
           - reset-failed
           - NetworkManager-wait-online.service
-      when: nm_wait_online_failed.rc == 0
-      changed_when: nm_wait_online_failed.rc == 0
+      when: nm_wait_online_failed.stdout == 'failed'
+      changed_when: nm_wait_online_failed.stdout == 'failed'
       tags:
         - systemd
         - network

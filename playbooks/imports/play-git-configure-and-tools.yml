@@ -249,8 +249,12 @@
           # Only with a terminal on stdin: without one the read hits EOF, the
           # default answer is yes, and keys are loaded that nobody asked for.
           # Everything it prints goes to stderr, so a captured stdout stays clean.
+          # ssh-add -l exits 2 when it cannot reach an agent, and 1 for an agent holding no
+          # keys, which is a working agent: only 2 is "no working agent".
           if [[ -n "${SSH_CONNECTION:-}" && $- == *i* && -t 0 ]]; then
-              if ! ssh-add -l &>/dev/null; then
+              _ssh_rc=0
+              ssh-add -l &>/dev/null || _ssh_rc=$?
+              if (( _ssh_rc == 2 )); then
                   echo "SSH session detected without a working SSH agent." >&2
                   read -rp "Start ssh-agent and load keys? [Y/n] " _ssh_reply
                   if [[ "${_ssh_reply:-Y}" =~ ^[Yy]?$ ]]; then
@@ -263,6 +267,7 @@
                   fi
                   unset _ssh_reply
               fi
+              unset _ssh_rc
           fi
 
     # The remotes the host's git logins (ssh keys, credential helpers) may reach when the
