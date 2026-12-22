@@ -356,6 +356,11 @@ in `~/.config/speech-to-text/paste-rules.json`, an ordered list, and the first r
   `Backspace`, `Delete`); several are separated by spaces and pressed in turn.
 - **Auto Enter After Paste** off still sends nothing after the paste.
 - An app no rule matches is pasted as above. No file means no rules.
+- The play installs the file from `files/home/.config/speech-to-text/paste-rules.json` and
+  replaces it on every run. That file holds the Lightning rule above, because the teamchat
+  Lightning look sets Enter to add a line. To add a rule, edit the tracked file and run the
+  play again; a hand edit is overwritten. The play then asks `wsi --paste-rule` whether
+  Lightning gets its rule, and fails if it does not.
 - The file is checked when a recording starts. A mistake stops it before it records, with
   an error naming the rule and what is wrong. Streaming mode reads the file again at each
   paste, so an edit during a dictation counts from its next paste. `wsi --paste-rule <window class>` shows what

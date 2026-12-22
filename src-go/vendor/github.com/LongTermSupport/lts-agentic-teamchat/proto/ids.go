@@ -116,14 +116,8 @@ type Handle struct {
 	Repo, Seat, Site, Type string
 }
 
-// ParseHandle parses a handle.
-func ParseHandle(s string) (Handle, bool) {
-	m := handleRe.FindStringSubmatch(s)
-	if m == nil {
-		return Handle{}, false
-	}
-	return Handle{Repo: m[1], Seat: m[2], Site: m[3], Type: m[4]}, true
-}
+// ParseHandle parses a handle. The answer for a string asked about again is kept (handlecache.go).
+func ParseHandle(s string) (Handle, bool) { return parseHandleCached(s) }
 
 func (h Handle) String() string { return h.Repo + "." + h.Seat + "+" + h.Site + "." + h.Type }
 

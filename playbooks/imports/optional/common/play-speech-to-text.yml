@@ -960,6 +960,40 @@
         - claude-prompt-humanize.txt
       when: not (ansible_check_mode and speech_to_text_dir_l883 is changed)
 
+    # The paste rules (issue #726) are this checkout's, not hand-made: Lightning sends a
+    # message on Ctrl+Enter (the teamchat Lightning look sets enterInsertsNewline), so a
+    # dictation into it ends with Ctrl+Enter; every other app keeps Enter. The file is
+    # replaced on every run; a rule wanted for another app is added to the tracked file.
+    - name: Deploy Speech-to-Text Paste Rules
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/home/.config/speech-to-text/paste-rules.json"
+        dest: "/home/{{ user_login }}/.config/speech-to-text/paste-rules.json"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: '0644'
+        force: true
+      register: stt_paste_rules
+      when: not (ansible_check_mode and speech_to_text_dir_l883 is changed)
+
+    # wsi judges the file the way a recording start does, so a bad rule fails this run,
+    # not the next dictation. Lightning's app id is read from the Matrix client list.
+    - name: Check the Paste Rules With wsi
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.command:
+        argv:
+          - "/home/{{ user_login }}/.local/bin/wsi"
+          - --paste-rule
+          - >-
+            {{ (lookup('ansible.builtin.file', root_dir ~ '/vars/matrix-clients.json') | from_json).clients
+            | selectattr('name', 'equalto', 'Lightning') | map(attribute='app_id') | first }}
+      register: stt_paste_rule_check
+      changed_when: false
+      failed_when: >-
+        stt_paste_rule_check.rc != 0
+        or (stt_paste_rule_check.stdout | from_json).rule != 1
+      when: not ansible_check_mode
+
     # =========================================================================
     # Extension Reload
     # =========================================================================
