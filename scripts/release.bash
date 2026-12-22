@@ -49,9 +49,7 @@ die_usage() {
     exit 64
 }
 
-assume_yes=0
-dry_run=0
-positional=()
+assume_yes=0 dry_run=0 positional=()
 for arg in "$@"; do
     case "${arg}" in
         -h | --help)
@@ -125,10 +123,12 @@ branch=""
 # On any exit: remove the temp files and, if `prepare` stopped before its commit, put the tree
 # back as it was (the changelog restored, the release branch removed).
 cleanup() {
-    [[ -z "${signersFile}" ]] || rm -f "${signersFile}"
-    [[ -z "${entryFile}" ]] || rm -f "${entryFile}"
+    rm -f -- ${signersFile:+"${signersFile}"} ${entryFile:+"${entryFile}"}
     if [[ "${committed}" -eq 0 ]]; then
-        if git cat-file -e "${branch}:CHANGELOG.md"; then
+        # Asked by listing, not by cat-file's exit, which is the same for "no such file" and a
+        # git that failed: a failure stops here rather than removing the changelog (issue #719).
+        inBranch="$(git ls-tree --name-only "${branch}" -- CHANGELOG.md)"
+        if [[ -n "${inBranch}" ]]; then
             git checkout --quiet "${branch}" -- CHANGELOG.md
         else
             rm -f CHANGELOG.md
@@ -190,9 +190,8 @@ if [[ "${step}" == "prepare" ]]; then
         fi
     fi
     releaseBranch="release-${version}"
-    if git show-ref --quiet "refs/heads/${releaseBranch}" || git show-ref --quiet "refs/remotes/origin/${releaseBranch}"; then
-        refuse "branch ${releaseBranch} already exists; finish or delete it first"
-    fi
+    existing="$(git for-each-ref --format='%(refname)' "refs/heads/${releaseBranch}" "refs/remotes/origin/${releaseBranch}")"
+    [[ -z "${existing}" ]] || refuse "branch ${releaseBranch} already exists; finish or delete it first"
 
     ci_green "$(git rev-parse HEAD)" || refuse "CI has not passed on $(git rev-parse --short HEAD) (passed, finished, no failures)"
 
@@ -264,7 +263,10 @@ if [[ -n "$(git tag --list "${version}")" ]]; then
     if ! probe="$(git ls-remote --exit-code --tags origin "refs/tags/${version}" 2>&1)"; then
         refuse "tag ${version} already exists locally but is not pushed; delete it and run again"
     fi
-    if probe="$(gh release view "${version}" 2>&1)"; then
+    # Only gh's own "release not found" is no release; any other failure is not an answer (#719).
+    if ! probe="$(gh release view "${version}" 2>&1)"; then
+        [[ "${probe}" == "release not found" ]] || refuse "could not ask GitHub for release ${version}: ${probe}"
+    else
         refuse "release ${version} already exists: ${probe%%$'\n'*}"
     fi
 fi

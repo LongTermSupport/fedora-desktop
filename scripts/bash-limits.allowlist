@@ -70,6 +70,6 @@ scripts/git-hooks/pre-commit	206	0	230	-
 scripts/lib/run-log-scrub.bash	130	4	69	data
 scripts/lint	257	6	246	data
 scripts/mark-branches-superseded.bash	235	12	222	-
-scripts/release.bash	227	8	271	data
+scripts/release.bash	226	8	269	data
 scripts/setup.bash	73	5	107	-
 vault.bash	167	11	162	data

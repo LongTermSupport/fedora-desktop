@@ -79,7 +79,12 @@ case "$1 $2" in
         esac
         git rev-list --all | awk -v run="$run" 'BEGIN { printf "[" } NR > 1 { printf "," } { printf "{\"headSha\":\"%s\",%s}", $0, run } END { print "]" }' ;;
     "pr create") echo "https://example.invalid/pull/1" ;;
-    "release view") [ "${RELEASE_TEST_RELEASE_EXISTS:-0}" = 1 ] || exit 1 ;;
+    "release view")
+        case "${RELEASE_TEST_RELEASE_EXISTS:-0}" in
+            1) ;;
+            error) echo "HTTP 502: Bad Gateway" >&2; exit 1 ;;
+            *) echo "release not found" >&2; exit 1 ;;
+        esac ;;
     "release create") [ "${RELEASE_TEST_RELEASE_FAIL:-0}" = 0 ] || exit 1 ;;
     *) echo "stub gh: unexpected $*" >&2; exit 99 ;;
 esac
@@ -305,6 +310,8 @@ assert "the tag is pushed" git --git-dir="$dir.git" rev-parse -q --verify refs/t
 assert "a GitHub Release is created from it" grep -q "release create 44.0.0" "$RELEASE_TEST_GH_LOG"
 RELEASE_TEST_RELEASE_EXISTS=1 run "$dir" tag 44.0.0 --yes
 expect "tagging a released version again is refused" 1 "already exists"
+RELEASE_TEST_RELEASE_EXISTS=error run "$dir" tag 44.0.0 --yes
+expect "a release query that fails is refused, never read as no release (#719)" 1 "could not ask GitHub"
 
 echo "== tag: dry run, resume, terminal, other keys, missing entry"
 dir="$(fixture tag-dry)"
