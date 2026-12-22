@@ -97,6 +97,29 @@
         msg: present
       when: not raw_probe.failed
 
+    - name: A loop register, read by index
+      ansible.builtin.command:  # EXPECT-FINDING
+        argv: [systemctl, is-active, "{{ item }}"]
+      loop: [a.service, b.service]
+      register: units_active
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Stop a
+      ansible.builtin.debug:
+        msg: stop a
+      changed_when: units_active.results[0].rc == 0
+
+    - name: rc read in a set_fact
+      ansible.builtin.command: rpm -q other  # EXPECT-FINDING
+      register: other_rpm
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Record it
+      ansible.builtin.set_fact:
+        other_installed: "{{ other_rpm.rc == 0 }}"
+
 - name: A probe in a handler-free task list
   hosts: localhost
   tasks:

@@ -3513,10 +3513,11 @@ default path.
 
 ### probe-exit-read-as-answer
 
-**What it is.** A probe (a `command`, `shell`, `raw` or `script` task with a `register`, no
-loop, and `failed_when: false` or `ignore_errors: true`) whose exit another task reads two
-ways: in its `when`, `changed_when`, `failed_when` or `until`, or an enclosing block's `when`,
-inline or one item of a list, anywhere in the condition. A two-way read: `r.rc` compared with
+**What it is.** A probe (a `command`, `shell`, `raw` or `script` task with a `register` and
+`failed_when: false` or `ignore_errors: true`) whose exit another task reads two ways: in its
+`when`, `changed_when`, `failed_when` or `until`, an enclosing block's `when`, or a value a
+`set_fact` sets, inline or one item of a list, anywhere in the expression; a loop's register
+is read by index (`r.results[0].rc`). A two-way read: `r.rc` compared with
 `0` (`== 0`, `!= 0`, `> 0`, `>= 1`, `< 1`, `<= 0`, either side, piped through `int`, `bool` or
 `default`), `not r.rc == 0`, `r.failed`, `r is` or `is not` `failed`/`failure`/`succeeded`/
 `success`/`successful`. The finding is on the probe's module line and names the line that
@@ -3550,8 +3551,9 @@ probe could not run, and the play skips, removes or changes something on a readi
   loaded to reload, so its failure is the negative answer (Plans 00110 and 00112).
 - A read in the probe's own task (`changed_when: r.rc == 0` of a best-effort step).
 
-**Not yet judged** (in the class, kept in `beyond.yml`): a loop's register (`r.results[0].rc`),
-an rc read in a `set_fact` or a template, the answer folded inside the script itself
+**Not yet judged** (in the class, kept in `beyond.yml`): a loop's result read as `item.rc`
+through a loop over `r.results`, an rc read in a message template, the answer folded inside the
+script itself
 (`modinfo … || echo NONE`, `if ! ssh-add -l`), and a register only another file probes.
 
 **How to fix a finding.** Split the exit by the program's own documented codes and fail on the

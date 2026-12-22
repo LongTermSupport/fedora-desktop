@@ -18,11 +18,11 @@ import (
 // all exit non-zero for their own failures too, and so do sudo and a missing program. The play
 // then skips, removes or changes something on a reading nobody made.
 //
-// The rule reports a probe: a command, shell, raw or script task with a register, no loop, and
+// The rule reports a probe: a command, shell, raw or script task with a register and
 // failed_when: false or ignore_errors: true, in a play's pre_tasks, tasks, post_tasks or
-// handlers (blocks opened) or in a task list outside a play, whose rc another task's when,
-// changed_when, failed_when or until, or an enclosing block's when, reads two ways
-// (exitReading.twoWay). Not reported: a probe whose exit some condition splits by an exact
+// handlers (blocks opened) or in a task list outside a play, whose rc (a loop's by index)
+// another task's when, changed_when, failed_when, until or set_fact value, or an enclosing
+// block's when, reads two ways (exitReading.twoWay). Not reported: a probe whose exit some condition splits by an exact
 // non-zero code (rc == 1, rc in [...]) or reads beside its stderr; a probe whose failure side a
 // fail task's when, or whose success side an assert's that, stops the play; a condition whose top-level or
 // puts the failure beside a wanted text missing from stdout ('1.2' not in r.stdout); and a probe
@@ -126,6 +126,7 @@ func conditionHolders(tasks []uxTask) []holderConditions {
 		for _, key := range conditionKeys {
 			cs = append(cs, conditionsOf(mappingValue(n, key))...)
 		}
+		cs = append(cs, factValues(n)...)
 		holders = append(holders, holderConditions{node: n, conditions: cs})
 	}
 	for _, t := range tasks {
@@ -135,6 +136,24 @@ func conditionHolders(tasks []uxTask) []holderConditions {
 		add(t.node)
 	}
 	return holders
+}
+
+// factValues is the values a set_fact task sets, each read as a condition: a fact set from a
+// probe's exit carries the reading to every task that reads the fact.
+func factValues(n *yaml.Node) []exitCondition {
+	key := moduleOf(n)
+	if key == nil || shortName(key.Value) != "set_fact" {
+		return nil
+	}
+	args := moduleArgs(n, mappingValue(n, key.Value))
+	if args == nil || args.Kind != yaml.MappingNode {
+		return nil
+	}
+	var cs []exitCondition
+	for i := 1; i < len(args.Content); i += 2 {
+		cs = append(cs, conditionsOf(args.Content[i])...)
+	}
+	return cs
 }
 
 // conditionsOf is a condition value's conditions: a scalar, or each scalar of a list.
@@ -162,19 +181,15 @@ func conditionsOf(v *yaml.Node) []exitCondition {
 var asksForExtensions = regexp.MustCompile(`^gnome-extensions\s+list\b[^\n;&]*$`)
 
 // softProbeRegister is the register of a task that runs a program as a probe, whose failure
-// does not fail the play; "" for any other task. A loop's register holds results, not an rc.
+// does not fail the play; "" for any other task. A loop's register is one too: its results
+// are read by index (exitReads).
 func softProbeRegister(t uxTask) string {
 	if !probeExitModules[t.module] {
 		return ""
 	}
 	reg := scalarValue(t.node, "register")
-	if reg == "" || mappingValue(t.node, "loop") != nil {
+	if reg == "" {
 		return ""
-	}
-	for i := 0; i+1 < len(t.node.Content); i += 2 {
-		if strings.HasPrefix(t.node.Content[i].Value, "with_") {
-			return ""
-		}
 	}
 	if asksForExtensions.MatchString(strings.TrimSpace(commandText(t.moduleValue()))) {
 		return ""
@@ -207,7 +222,7 @@ type exitReading struct {
 
 // exitReads builds the patterns for the register reg.
 func exitReads(reg string) exitReading {
-	r := regexp.QuoteMeta(reg)
+	r := regexp.QuoteMeta(reg) + `(?:\.results\[\s*[0-9]+\s*\]|\[\s*['"]results['"]\s*\]\[\s*[0-9]+\s*\])?`
 	rc := notPrefixed + `\(?` + r + rcRef + rcFilters + `\)?`
 	rcAfter := `\(?` + r + rcRef
 	failure := rc + `\s*(?:!=\s*0|>\s*0|>=\s*1)\b|\b(?:0\s*!=|0\s*<|1\s*<=)\s*` + rcAfter +

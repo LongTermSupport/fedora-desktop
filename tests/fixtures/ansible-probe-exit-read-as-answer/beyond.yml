@@ -5,7 +5,7 @@
 - name: Beyond the rule
   hosts: localhost
   tasks:
-    - name: A loop register, read by index
+    - name: A loop register, each result read as item
       ansible.builtin.command:
         argv: [systemctl, is-active, "{{ item }}"]
       loop: [a.service, b.service]
@@ -13,20 +13,21 @@
       changed_when: false
       failed_when: false  # FAIL-FAST-OK: fixture probe
 
-    - name: Stop a
+    - name: Stop each active one
       ansible.builtin.debug:
-        msg: stop a
-      when: units_active.results[0].rc == 0
+        msg: "stop {{ item.item }}"
+      loop: "{{ units_active.results }}"
+      when: item.rc == 0
 
-    - name: rc read in a set_fact, not a condition
+    - name: rc read in a template
       ansible.builtin.command: rpm -q thing
       register: thing_rpm
       changed_when: false
       failed_when: false  # FAIL-FAST-OK: fixture probe
 
-    - name: Record it
-      ansible.builtin.set_fact:
-        thing_installed: "{{ thing_rpm.rc == 0 }}"
+    - name: Report it
+      ansible.builtin.debug:
+        msg: "{{ 'installed' if thing_rpm.rc == 0 else 'not installed' }}"
 
     - name: The answer folded inside the shell script
       ansible.builtin.shell: |
