@@ -3119,7 +3119,7 @@ fi  # end: HL_GITHUB_ACCOUNTS=none HTTPS-only clone vs. GitHub-configured SSH cl
 # probe_yes (#719): a probe's "no" is its one no-status; any other status stops the run.
 # shellcheck source=scripts/lib/probe-status.bash
 { source ~/Projects/fedora-desktop/scripts/lib/probe-status.bash && [[ ${_PROBE_STATUS_LOADED:-} == 1 ]]; } ||
-  { echo "probe-status.bash missing or not fully loaded" >&2; exit 1; }
+  { echo "probe-status.bash missing or not fully loaded: this checkout does not have scripts/lib/probe-status.bash yet, as when RUN_BASH_GIT_REF pins it to a commit from before the lib was added" >&2; exit 1; }
 
 title "Loading Personal Configuration"
 localhost_yml=~/Projects/fedora-desktop/environment/localhost/host_vars/localhost.yml
