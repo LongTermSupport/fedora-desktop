@@ -46,6 +46,35 @@ def session_available(prefix):
     return result.returncode == 0
 
 
+def slot_free(path, want):
+    # ruleid: probe-exit-read-as-answer-python
+    try:
+        have = subprocess.check_output(["gsettings", "get", path], text=True)
+    except subprocess.CalledProcessError:
+        have = ""
+    return have != want
+
+
+def show_locks(run):
+    returncode, stdout = run(["dnf", "versionlock", "list"])
+    # ruleid: probe-exit-read-as-answer-python
+    if returncode == 0 and stdout.strip():
+        print(stdout)
+    else:
+        print("(no kernel locks)")
+
+
+def recorder_pids_guarded():
+    # ruleid: probe-exit-read-as-answer-python
+    try:
+        r = subprocess.run(["pgrep", "-f", "pw-record"], capture_output=True, text=True, check=False)
+        if r.returncode == 0:
+            return r.stdout.split()
+    except OSError as exc:
+        print(exc)
+    return []
+
+
 def failure_raises(repo):
     done = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, check=False)
     # ok: probe-exit-read-as-answer-python

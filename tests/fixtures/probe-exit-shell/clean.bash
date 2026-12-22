@@ -68,4 +68,25 @@ fi
 # kill -0 whose failure is reported, not read as gone.
 kill -0 "$pid" || exit 1
 
-printf '%s\n' "$status" "$count" "$cols" >&2
+# A bare return after the probe hands its own non-zero on; after a negated probe it says 1.
+check_unit() {
+	systemctl is-enabled --quiet "$unit" || return
+	if ! systemctl is-active --quiet "$unit"; then
+		return 1
+	fi
+	echo "$unit"
+}
+
+# A function whose list ends in a command that is not a probe answers with that command.
+listing() {
+	flatpak list --app --columns=ref || exit 1
+}
+refs=$(listing)
+
+# A loop that skips on a builtin test skips on the answer alone.
+for f in "$dir"/*; do
+	[[ -f "$f" ]] || continue
+	echo "$f"
+done
+
+printf '%s\n' "$status" "$count" "$cols" "$refs" >&2

@@ -36,7 +36,7 @@ var probes = map[string]func(args []string) bool{
 	"git":        gitProbe,
 	"podman":     containerProbe,
 	"docker":     containerProbe,
-	"flatpak":    firstWord("info", "list"),
+	"flatpak":    firstWord("info", "list", "remotes"),
 	"gsettings":  firstWord("get"),
 	"lpass":      firstWord("status"),
 	"ip":         anyArg("show"),

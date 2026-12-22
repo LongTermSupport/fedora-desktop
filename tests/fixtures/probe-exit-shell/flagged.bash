@@ -110,4 +110,61 @@ if ! getent passwd "$name" >/dev/null; then # finding
 	useradd "$name"
 fi
 
+# A failed switch skips the account, as if it had none to map (the independent search's H10).
+for login in a b; do
+	gh auth switch --user "$login" 2>/dev/null || continue # finding
+	echo "$login"
+done
+
+# A bare return in the then of a negated probe returns 0: "not mounted" is a success (H14).
+unmount_it() {
+	if ! mountpoint -q "$mnt" 2>/dev/null; then # finding
+		return
+	fi
+	umount "$mnt"
+}
+
+# A function that answers with a probe's exit is a probe at each call, its capture included
+# (H21: the capture is an argument of another function).
+app_refs() {
+	flatpak list --app --columns=ref # finding
+}
+has_line() { [[ $'\n'"$1"$'\n' == *$'\n'"$2"$'\n'* ]]; }
+if ! has_line "$(app_refs)" "$ref"; then # finding
+	flatpak install "$ref"
+fi
+
+# A function's last list ends in a carried test (the search's H23 at m3:215).
+present() {
+	[[ "$user" == enabled ]] || sudo -n test -e "$root/$1" # finding
+}
+
+# A function whose output is its answer, from a probe through a pipeline with no pipefail
+# (E2: a failed `gh auth status` gives an empty default account).
+default_account() {
+	gh auth status 2>&1 | grep "Active account: true" -B1 | awk '{print $2}' # finding
+}
+
+# The same answer from one branch of the function's last if (E2 as the play writes it).
+get_default() {
+	if [[ -f "$file" ]]; then
+		cat "$file"
+	else
+		gh auth status 2>&1 | grep "Active account: true" -B1 | awk '{print $2}' # finding
+	fi
+}
+
+# A listing of remotes read through a function's capture (H21's llb_user_remotes).
+user_remotes() {
+	flatpak remotes --user --columns=name # finding
+}
+if has_line "$(user_remotes)" "$name"; then # finding
+	flatpak remote-delete --user "$name"
+fi
+
+# `command git` runs git: a failed listing reads as "not a remote name" (E1).
+if ! command git remote | grep -qxF -- "$name"; then # finding
+	echo "not a remote"
+fi
+
 printf '%s\n' "$answer" "$status" "$version" "$detected" "$url" "$ref" "$images" "$count" >&2

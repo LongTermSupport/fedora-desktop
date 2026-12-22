@@ -83,8 +83,9 @@ func Sites(text string) ([]Site, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot parse as bash: %w", err)
 	}
-	j := &judge{handled: map[syntax.Node]bool{}, plain: map[*syntax.CmdSubst]bool{}}
+	j := &judge{handled: map[syntax.Node]bool{}, plain: map[*syntax.CmdSubst]bool{}, funcProbes: map[string]bool{}}
 	j.settings(file)
+	j.probeFunctions(file)
 	syntax.Walk(file, j.visit)
 	slices.SortStableFunc(j.sites, func(a, b Site) int { return a.Line - b.Line })
 	return slices.Compact(j.sites), nil
@@ -102,6 +103,33 @@ type judge struct {
 	handled map[syntax.Node]bool
 	plain   map[*syntax.CmdSubst]bool
 	sets    []setting
+	// funcProbes are the functions of the script whose answer is a probe's exit: a call of one
+	// is judged as the probe it returns.
+	funcProbes map[string]bool
+	// zeroStatus is that the non-zero path being judged starts with $? at 0 (the then of a
+	// negated condition), so a bare exit or return there is a success.
+	zeroStatus bool
+}
+
+// probeFunctions finds the functions whose last statement answers with a probe's exit, to a
+// fixed point, since such a function may end in a call of another.
+func (j *judge) probeFunctions(file *syntax.File) {
+	var funcs []*syntax.FuncDecl
+	syntax.Walk(file, func(node syntax.Node) bool {
+		if f, ok := node.(*syntax.FuncDecl); ok {
+			funcs = append(funcs, f)
+		}
+		return true
+	})
+	for grew := true; grew; {
+		grew = false
+		for _, f := range funcs {
+			if _, at := j.functionProbe(f); at != nil && !j.funcProbes[f.Name.Value] {
+				j.funcProbes[f.Name.Value] = true
+				grew = true
+			}
+		}
+	}
 }
 
 // settings records every `set` of errexit and pipefail, and every command substitution that is
@@ -196,7 +224,9 @@ func (j *judge) ifClause(c *syntax.IfClause) {
 		cond := c.Cond[len(c.Cond)-1]
 		switch {
 		case cond.Negated:
+			j.zeroStatus = true
 			j.status(cond, c.Then)
+			j.zeroStatus = false
 		case c.Else != nil && len(c.Else.Cond) == 0:
 			j.status(cond, c.Else.Then)
 		default:
@@ -216,29 +246,77 @@ func (j *judge) whileClause(w *syntax.WhileClause) {
 	}
 }
 
-// function judges a function whose last statement is a probe: its exit is the function's answer.
+// function judges a function whose answer is a probe's exit, at the statement that gives it.
 func (j *judge) function(f *syntax.FuncDecl) {
+	if p, at := j.functionProbe(f); at != nil {
+		j.add(at.Pos(), FormFunction, p, VerdictFinding)
+	}
+}
+
+// functionProbe is the probe whose exit a function returns as its answer, and the statement
+// that runs it: the last statement is a probe, a pipeline into a filter, a pipeline from a
+// probe whose failure pipefail does not carry (the function's output is then its answer), a
+// list whose last command is one of these, or an if one of whose branches ends in one.
+func (j *judge) functionProbe(f *syntax.FuncDecl) (string, *syntax.Stmt) {
 	block, ok := f.Body.Cmd.(*syntax.Block)
 	if !ok || len(block.Stmts) == 0 {
-		return
+		return "", nil
 	}
-	last := block.Stmts[len(block.Stmts)-1]
-	if last.Negated {
-		return
+	return j.answerProbe(block.Stmts[len(block.Stmts)-1])
+}
+
+func (j *judge) answerProbe(s *syntax.Stmt) (string, *syntax.Stmt) {
+	if s.Negated {
+		return "", nil
 	}
-	switch c := last.Cmd.(type) {
+	switch c := s.Cmd.(type) {
 	case *syntax.CallExpr:
 		if p, ok := j.probeOf(c); ok {
-			j.add(last.Pos(), FormFunction, p, VerdictFinding)
+			return p, s
 		}
-	case *syntax.BinaryCmd:
-		if c.Op == syntax.Pipe || c.Op == syntax.PipeAll {
-			if p, ok := pipeProbe(c); ok {
-				j.handled[c] = true
-				j.add(last.Pos(), FormFunction, p, VerdictFinding)
+	case *syntax.IfClause:
+		for ; c != nil; c = c.Else {
+			if len(c.Then) == 0 {
+				continue
+			}
+			if p, at := j.answerProbe(c.Then[len(c.Then)-1]); at != nil {
+				return p, at
 			}
 		}
+	case *syntax.BinaryCmd:
+		if p, ok := j.binaryAnswer(s, c); ok {
+			return p, s
+		}
 	}
+	return "", nil
+}
+
+// binaryAnswer is the probe a list's last command or a pipeline gives as a function's answer.
+func (j *judge) binaryAnswer(s *syntax.Stmt, c *syntax.BinaryCmd) (string, bool) {
+	switch c.Op {
+	case syntax.AndStmt, syntax.OrStmt:
+		p, at := j.answerProbe(c.Y)
+		return p, at != nil
+	case syntax.Pipe, syntax.PipeAll:
+		if p, ok := pipeProbe(c); ok {
+			j.handled[c] = true
+			return p, true
+		}
+		if p, ok := pipeProducer(c); ok && j.probeStage(c) && !j.inEffect("pipefail", s.Pos().Offset()) {
+			return p, true
+		}
+	}
+	return "", false
+}
+
+// probeStage is that a pipeline's first stage is a probe (not merely a producer).
+func (j *judge) probeStage(b *syntax.BinaryCmd) bool {
+	c, ok := pipeStages(b)[0].Cmd.(*syntax.CallExpr)
+	if !ok {
+		return false
+	}
+	_, isProbe := j.probeOf(c)
+	return isProbe
 }
 
 // status judges a statement whose exit is read: neg is what runs on its non-zero (nil: nothing,
@@ -327,7 +405,7 @@ func (j *judge) captured(pos syntax.Pos, inner *syntax.Stmt, neg []*syntax.Stmt,
 // non-zero path reads the program's own code or words.
 func (j *judge) judgeSite(pos syntax.Pos, form, probe string, neg []*syntax.Stmt, vars []string) {
 	switch {
-	case failClosed(neg):
+	case failClosed(neg, !j.zeroStatus):
 		j.add(pos, form, probe, VerdictFailClosed)
 	case narrowed(neg, vars):
 		j.add(pos, form, probe, VerdictNarrowed)
@@ -440,6 +518,10 @@ func producer(s *syntax.Stmt) (string, bool) {
 		return "", false
 	}
 	args := words(c.Args)
+	if args[0] == "command" && len(args) > 1 && !strings.HasPrefix(args[1], "-") {
+		// `command git …` runs git, bypassing a function of the same name.
+		args = args[1:]
+	}
 	name := path.Base(args[0])
 	switch {
 	case trivialProducers[name], builtins[name]:
@@ -459,20 +541,21 @@ func commandName(s *syntax.Stmt) string {
 }
 
 // failClosed is a non-zero path that ends the run: an exit or return with a non-zero status
-// (or a bare one first, which hands the probe's own status on), false, or a die-like call.
-func failClosed(neg []*syntax.Stmt) bool {
+// (or a bare one first, which hands the probe's own status on, unless the path starts at a zero
+// status: the then of a negated condition), false, or a die-like call.
+func failClosed(neg []*syntax.Stmt, handsStatus bool) bool {
 	for i, s := range neg {
 		switch c := s.Cmd.(type) {
 		case *syntax.CallExpr:
-			if endsRun(c, i == 0) {
+			if endsRun(c, i == 0 && handsStatus) {
 				return true
 			}
 		case *syntax.Block:
-			if failClosed(c.Stmts) {
+			if failClosed(c.Stmts, i == 0 && handsStatus) {
 				return true
 			}
 		case *syntax.Subshell:
-			if failClosed(c.Stmts) {
+			if failClosed(c.Stmts, i == 0 && handsStatus) {
 				return true
 			}
 		}
@@ -570,6 +653,9 @@ func answers(c *syntax.CallExpr) (negative, only bool) {
 	switch path.Base(args[0]) {
 	case ":", "true":
 		return false, true
+	case "continue", "break":
+		// The item or the loop is skipped: the failure is read as "nothing to do here".
+		return true, true
 	case "echo", "printf":
 		says := slices.ContainsFunc(args[1:], negativeText) || len(args) == 2 && negativeValue(args[1])
 		return says, says
@@ -589,7 +675,11 @@ func (j *judge) probeOf(c *syntax.CallExpr) (string, bool) {
 	if len(c.Args) == 0 {
 		return "", false
 	}
-	return probeWords(words(c.Args), 0)
+	args := words(c.Args)
+	if j.funcProbes[args[0]] {
+		return args[0], true
+	}
+	return probeWords(args, 0)
 }
 
 // probeWords is the probe a command's words run.
