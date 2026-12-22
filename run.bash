@@ -3140,12 +3140,6 @@ has_config_repo=false
 has_remote_config=false
 raw_content=""
 config_source_label=""
-# Whether this machine already has a usable local config. Read once: nothing below writes
-# localhost.yml before the last test of this flag.
-_has_local_config=false
-if [[ -f "$localhost_yml" ]] && grep -qE '(!vault|github_accounts)' "$localhost_yml"; then
-  _has_local_config=true
-fi
 
 if config_repo_exists "$config_repo"; then
   has_config_repo=true
@@ -3203,6 +3197,10 @@ if config_repo_exists "$config_repo"; then
     # A machine with a usable local config is most likely new to the repo: offer to add it
     # as its own host first, and make it the default. The others copy ANOTHER machine's
     # settings here, so they say so.
+    _has_local_config=false
+    if [[ -f "$localhost_yml" ]] && grep -qE '(!vault|github_accounts)' "$localhost_yml"; then
+      _has_local_config=true
+    fi
     if [[ ${#_available_sources[@]} -gt 0 || "$_has_local_config" == "true" ]]; then
       _offset=0
       echo -e "\n   This machine (${config_hostname}) has no saved config in the repo yet."
@@ -3264,17 +3262,17 @@ if [[ "$has_remote_config" == "true" ]]; then
   _opt_selective=$_option
   (( _option++ ))
 fi
-if [[ "$has_remote_config" == "true" && "$_has_local_config" == "true" ]]; then
+if [[ "$has_remote_config" == "true" ]] && [[ -f "$localhost_yml" ]] && grep -qE '(!vault|github_accounts)' "$localhost_yml"; then
   echo -e "   ${_option}) Merge remote config into local (diff/merge per key)"
   _opt_merge=$_option
   (( _option++ ))
 fi
-if [[ "$_has_local_config" == "true" ]]; then
+if [[ -f "$localhost_yml" ]] && grep -qE '(!vault|github_accounts)' "$localhost_yml"; then
   echo -e "   ${_option}) Keep existing local configuration"
   _opt_keep=$_option
   (( _option++ ))
 fi
-if [[ "$has_config_repo" == "true" && "$_has_local_config" == "true" ]]; then
+if [[ "$has_config_repo" == "true" ]] && [[ -f "$localhost_yml" ]] && grep -qE '(!vault|github_accounts)' "$localhost_yml"; then
   echo -e "   ${_option}) Save local config to repo (as ${config_hostname})"
   _opt_push=$_option
   (( _option++ ))
