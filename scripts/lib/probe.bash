@@ -26,7 +26,7 @@
 #
 # Limits. The library refuses to load where TERM is ignored (set by the script, or ignored on
 # entry by what started it), as the TERM to $$ could not stop the script; a `trap '' TERM` set
-# after loading defeats it. A code a carrier also gives (sudo's 1) is "no" whatever its cause
+# after loading defeats it. Where /proc is missing (not Linux) the library never loads. A code a carrier also gives (sudo's 1) is "no" whatever its cause
 # unless -e names the probe's words. The probe reads the caller's stdin: in a `while read` loop,
 # give it </dev/null. A script killed while a probe runs leaves the probe's stderr file in
 # $TMPDIR. The file holds the 4 functions the bash limits allow: a fifth helper goes elsewhere.

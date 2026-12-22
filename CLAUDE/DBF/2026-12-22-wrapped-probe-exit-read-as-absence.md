@@ -1444,3 +1444,11 @@ found review 5's A, B and D resolved, and C carried to slice 3. Its three low fi
 Carried forward from review 6: the owner's answer on the exact-code and custom-`failed_when`
 parts, slice 3's review of the 10 script-form instances, and GitHub CI on the merge commit as
 the check for Ansible's own parser.
+
+**Slice 3 (shell and Python): the shared probe helper's own review.** Another seat reviewed
+`scripts/lib/probe.bash` and `scripts/test-probe-lib.bash` before any script used them. Round 1
+at `50d069b24` found one defect: the `-e` pattern was searched, not matched against the whole
+stderr. Its fixes are `dd5f24911` (the cases, red) and `66ba34b47` (green), and round 2 at
+`66ba34b47` approved both files. That review covers those two files only. It did not read
+`e913d6796` (the `files/opt/claude-yolo/` exclusion), this record, or the `probeexitrules` Go
+files. Those are for slice 3's conformance review at U5.
