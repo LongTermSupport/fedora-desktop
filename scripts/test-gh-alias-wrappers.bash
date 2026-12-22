@@ -217,10 +217,14 @@ if ! bash --norc --noprofile -c 'source "$1" || exit 1
 fi
 
 # _git-account-helper names the alias in $STUB_DIR/alias, as it does for a github.com-<alias>
-# remote; git logs each call and answers the few questions the wrappers ask.
+# remote, and exits 3, its "no account for this repository", without one; $STUB_DIR/broken
+# makes it fail as a crash does (exit 1). git logs each call and answers the few questions the
+# wrappers ask; $STUB_DIR/offline makes ls-remote fail and leaves no cached origin HEAD.
 cat >"$work/bin/_git-account-helper" <<'STUB'
 #!/usr/bin/env bash
-[ "$1" = detect ] && [ -f "$STUB_DIR/alias" ] || exit 1
+[ "$1" = detect ] || exit 1
+[ -f "$STUB_DIR/broken" ] && exit 1
+[ -f "$STUB_DIR/alias" ] || exit 3
 cat "$STUB_DIR/alias"
 STUB
 cat >"$work/bin/git" <<'STUB'
@@ -230,7 +234,8 @@ echo "git${words}" >>"$STUB_DIR/calls.log"
 while [ "${1-}" = -c ]; do shift 2; done
 words="$(printf ' %s' "$@")"
 case "${words# }" in
-    "symbolic-ref --quiet refs/remotes/origin/HEAD") ;;
+    "symbolic-ref --quiet refs/remotes/origin/HEAD") [ ! -f "$STUB_DIR/offline" ] || exit 1 ;;
+    "ls-remote --symref origin HEAD") [ ! -f "$STUB_DIR/offline" ] || exit 128 ;;
     "symbolic-ref --short refs/remotes/origin/HEAD") echo origin/main ;;
     "remote get-url origin") echo "git@github.com:owner/repo.git" ;;
 esac
@@ -275,6 +280,20 @@ rm -f "$STUB_DIR/alias"
 snap_check "git in a repository with no account's remote" "
 rc=0" git status
 check "  is plain git" "git status" "$(cat "$STUB_DIR/calls.log")"
+start primary
+touch "$STUB_DIR/broken"
+check "git when _git-account-helper fails" "
+rc=1" "$(snap git status)"
+check "  runs no git, as no account was decided" "" "$(cat "$STUB_DIR/calls.log")"
+check "  saying so on stderr" "yes" "$(grep -qF '_git-account-helper detect failed' "$work/stderr" && echo yes || echo no)"
+rm -f "$STUB_DIR/broken"
+start primary
+echo lts >"$STUB_DIR/alias"
+touch "$STUB_DIR/offline"
+check "git-branch-default when origin cannot be asked" "
+rc=1" "$(snap git-branch-default)"
+check "  does not guess the default branch" "" "$(grep -F 'init.defaultBranch' "$STUB_DIR/calls.log")"
+rm -f "$STUB_DIR/offline"
 start primary
 echo lts >"$STUB_DIR/alias"
 snap_check "git-branch-default" "main

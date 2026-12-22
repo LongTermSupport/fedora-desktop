@@ -295,12 +295,18 @@
             sudo rm -f /etc/pki/akmods/certs/public_key.der
       when: "'SecureBoot enabled' in secure_boot_state.stdout"
 
+    # The answer is the line mokutil prints, never its exit: a mokutil that could not run
+    # prints none, which would read as enrolled and skip the import. Any other output fails.
     - name: Check if MOK is already enrolled
-      ansible.builtin.shell: mokutil --test-key /etc/pki/akmods/certs/public_key.der
+      ansible.builtin.command:
+        argv: [mokutil, --test-key, /etc/pki/akmods/certs/public_key.der]
       register: mok_enrolled
       changed_when: false
       check_mode: false
-      failed_when: false  # FAIL-FAST-OK: probe — MOK key may not be enrolled yet
+      failed_when: >-
+        'is not enrolled' not in mok_enrolled.stdout
+        and 'is already enrolled' not in mok_enrolled.stdout
+        and 'is already in the enrollment request' not in mok_enrolled.stdout
       when:
         - "'SecureBoot enabled' in secure_boot_state.stdout"
         - akmods_mok_key.stat.exists

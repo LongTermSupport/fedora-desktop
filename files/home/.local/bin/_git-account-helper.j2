@@ -25,6 +25,14 @@ import subprocess
 from pathlib import Path
 from typing import Optional, Dict, Any
 
+# detect's exit for "this repository has no account alias", the one non-zero exit the git()
+# wrapper reads as "run plain git"; every failure exits 1, so it is never read as that answer.
+EXIT_NO_ACCOUNT = 3
+
+
+class GitConfigError(Exception):
+    """git could not read the configuration, so the repository's remotes are unknown."""
+
 
 class GitAccountHelper:
     """Main helper class for git account detection and management."""
@@ -52,45 +60,38 @@ class GitAccountHelper:
 
         Returns:
             Remote URL or None if not found
+
+        Raises:
+            GitConfigError: git could not read the configuration, so whether a
+                remote exists is unknown (any exit of git config but 0 and 1).
         """
         git_args = ['git']
         if repo_path:
             git_args.extend(['-C', repo_path])
 
-        try:
-            # Try origin first
-            result = subprocess.run(
-                git_args + ['config', '--get', 'remote.origin.url'],
-                capture_output=True,
-                text=True,
-                check=False
-            )
-            if result.returncode == 0 and result.stdout.strip():
-                return result.stdout.strip()
+        # git config reads outside a repository too, and exits 1 only for "no such
+        # key", so 1 is the one "none" answer and every other exit is an error.
+        origin = self._config_values(git_args + ['config', '--get', 'remote.origin.url'])
+        if origin:
+            return origin[0]
+        urls = self._config_values(
+            git_args + ['config', '--get-regexp', r'^remote\..*\.url$'])
+        for line in urls:
+            parts = line.split(None, 1)
+            if len(parts) == 2:
+                return parts[1]
+        return None
 
-            # Fallback: get first available remote
-            result = subprocess.run(
-                git_args + ['remote'],
-                capture_output=True,
-                text=True,
-                check=False
-            )
-            if result.returncode == 0 and result.stdout.strip():
-                first_remote = result.stdout.strip().split('\n')[0]
-                result = subprocess.run(
-                    git_args + ['config', '--get', f'remote.{first_remote}.url'],
-                    capture_output=True,
-                    text=True,
-                    check=False
-                )
-                if result.returncode == 0 and result.stdout.strip():
-                    return result.stdout.strip()
-
-            return None
-
-        except Exception as e:
-            print(f"Error getting remote URL: {e}", file=sys.stderr)
-            return None
+    @staticmethod
+    def _config_values(argv: list) -> list:
+        """Lines of a git config query; [] for its "no such key" exit 1."""
+        result = subprocess.run(argv, capture_output=True, text=True, check=False)
+        if result.returncode == 1:
+            return []
+        if result.returncode != 0:
+            raise GitConfigError(
+                f"{' '.join(argv)} exited {result.returncode}: {result.stderr.strip()}")
+        return [line for line in result.stdout.splitlines() if line.strip()]
 
     def detect_account_from_url(self, url: str) -> Optional[str]:
         """
@@ -211,20 +212,21 @@ class GitAccountHelper:
             repo_path: Path to repository (default: current directory)
 
         Returns:
-            0 on success, 1 on failure
+            0 with the alias printed, EXIT_NO_ACCOUNT when the repository has no
+            account alias; a git that could not answer raises GitConfigError (exit 1)
         """
         url = self.get_git_remote_url(repo_path)
 
         if not url:
             print("Error: No git remote found", file=sys.stderr)
             print("Use git-<alias> commands for repos without remotes", file=sys.stderr)
-            return 1
+            return EXIT_NO_ACCOUNT
 
         alias = self.detect_account_from_url(url)
 
         if not alias:
             # Error messages already printed by detect_account_from_url
-            return 1
+            return EXIT_NO_ACCOUNT
 
         print(alias)
         return 0
@@ -323,7 +325,11 @@ def main():
 
     if command == 'detect':
         repo_path = sys.argv[2] if len(sys.argv) > 2 else None
-        return helper.cmd_detect(repo_path)
+        try:
+            return helper.cmd_detect(repo_path)
+        except GitConfigError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
 
     elif command == 'email':
         if len(sys.argv) < 3:
@@ -334,7 +340,11 @@ def main():
 
     elif command == 'info':
         repo_path = sys.argv[2] if len(sys.argv) > 2 else None
-        return helper.cmd_info(repo_path)
+        try:
+            return helper.cmd_info(repo_path)
+        except GitConfigError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
 
     elif command == 'list':
         return helper.cmd_list_accounts()
