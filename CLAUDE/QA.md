@@ -3563,11 +3563,13 @@ classified in `src-go/qa/ansible/testdata/probe-census.tsv`: `fixed` (in the cla
 finding) or `out` (with a one-line reason). A new register, reader file or kind, or a changed
 count, module or policy fails `go test ./ansible/` (in `src-go/qa`). The Go gate runs it in
 every full run, and in a diff run only when `src-go/qa` or a file routed to `qa/ansible`
-changes. A play-only diff run does not reach it yet (issue #719, slice 2 report). Read the new rows, then
+changes. A play-only diff run does not reach it yet (issue #737). Read the new rows, then
 classify them. `go test ./ansible/ -run TestProbeCensus -update-census` writes them with the
 verdict `?`, which still fails. The census judges nothing itself. It keeps the parts this rule
 does not judge (exact codes, custom `failed_when`, other modules, reads in another file) from
-changing unread.
+changing unread. A green census is not evidence that the search was saturated: its listing was
+generated from the tree. For this class, a one-time cross-check that found nothing new, over a
+population that was fully enumerated, is accepted as saturation, and the census then keeps it.
 
 **Not yet judged** (in the class, kept in `beyond.yml`): a loop's result read as `item.rc`
 through a loop over `r.results`, an rc read in a message template, the answer folded inside the
