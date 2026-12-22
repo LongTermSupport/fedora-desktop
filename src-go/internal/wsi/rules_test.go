@@ -33,6 +33,27 @@ func TestW36RulesParse(t *testing.T) {
 	}
 }
 
+// The rules file the speech-to-text play installs (files/home/.config/speech-to-text/
+// paste-rules.json) sends Lightning's message with Ctrl+Enter, the key Lightning sends on
+// with enterInsertsNewline, which the teamchat Lightning look sets; other apps keep Enter.
+func TestW36TheDeployedRulesSendCtrlEnterToLightning(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "files", "home", ".config", "speech-to-text", "paste-rules.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules, err := parseRules(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, got := matchRule(rules, "org.lightning_matrix.Lightning")
+	if got == nil || len(got.send) != 1 || got.send[0].name != "Ctrl+Enter" || got.paste != nil {
+		t.Fatalf("Lightning's rule %+v", got)
+	}
+	if _, other := matchRule(rules, "org.gnome.TextEditor"); other != nil {
+		t.Fatalf("another app matched a rule: %+v", other)
+	}
+}
+
 func TestW36RulesMatchFirstInOrder(t *testing.T) {
 	rules, err := parseRules([]byte(`[{"app": "Light", "send_keys": "Ctrl+Enter"}, {"app": "Lightning", "send_keys": "none"}]`))
 	if err != nil {
