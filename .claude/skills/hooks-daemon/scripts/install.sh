@@ -51,7 +51,7 @@ fi
 # No daemon is provisioned or installed inside a LINKED git worktree (one made
 # by `git worktree add`): its hooks come from the main checkout's install
 # (GitHub issue #597). This block is carried byte-identical in provision.sh,
-# install.sh, scripts/upgrade.sh, the skill's install.sh and init.sh, because
+# install.sh, scripts/upgrade.sh, the skill's install.sh, init.sh and bin/hooks-daemon, because
 # each is fetched or deployed standalone and cannot source another;
 # tests/integration/test_linked_worktree_refusal.py pins that.
 

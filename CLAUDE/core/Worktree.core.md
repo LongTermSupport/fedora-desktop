@@ -167,6 +167,17 @@ Worktrees support **parent-child relationships** for complex plans:
 
 ### 3. Daemon Installation Per Worktree (CRITICAL)
 
+> **Current behaviour (GitHub #1020).** A linked git worktree never has a
+> daemon of its own. Its hooks never build a venv, start a daemon or talk to
+> one an older version left there. They print "Not active in this linked git
+> worktree", naming the main checkout. The provision, install and upgrade
+> scripts and the worktree's `bin/hooks-daemon` refuse there. Sub-agents
+> working in a worktree keep the main checkout's guards. A Claude session
+> whose project is the worktree itself runs without them, so run sessions
+> from the main checkout. The reinstall steps in this section and the
+> per-worktree daemon in section 4 describe the older model; they are being
+> revised (GitHub #1030).
+
 **A fresh worktree does not have the daemon installed, and nothing about
 `git worktree add` gives it one.** `.claude/hooks-daemon/` (the daemon's own
 clone, code, and virtual environment) and everything under `untracked/` are
@@ -201,6 +212,10 @@ when a hook fires against the wrong `cwd`.
 anchors to its own location and resolves that worktree's venv itself.
 
 ### 4. Daemon Process Isolation (CRITICAL)
+
+> Since GitHub #1020 a linked worktree runs no daemon of its own: see the note
+> at the head of section 3. What follows still applies to a daemon an older
+> version left running in a worktree.
 
 **Each worktree gets its own daemon process with isolated socket/PID/log files.**
 
