@@ -831,6 +831,19 @@ rc=0
 (cd "$m" && CCY_VERSION_ONLY=1 CCY_PROTECTED_TIP=F44 CCY_BASE=F44 bash hooks/pre-commit) >"$work/hook.out" 2>&1 || rc=$?
 check "an exported version-only name does not skip the secret scan" "1 yes" "$rc $(has 'Email address')"
 
+# A MERGE_HEAD file that names no commit is not a merge (issue #719): the gate judges the staged
+# change alone, so the branch's earlier unbumped library commit is not counted against it.
+m=$(merge_repo)
+git -C "$m" switch -q -c work
+printf 'VALUE=1\n' >"$m/files/var/local/claude-yolo/lib/b.bash"
+git -C "$m" commit -q -a --no-verify -m unbumped
+printf 'notes\n' >"$m/NOTES.txt"
+git -C "$m" add NOTES.txt
+printf 'not a commit\n' >"$(git -C "$m" rev-parse --absolute-git-dir)/MERGE_HEAD"
+rc=0
+(cd "$m" && bash hooks/pre-commit --ccy-version-only) >"$work/hook.out" 2>&1 || rc=$?
+check "a MERGE_HEAD naming no commit is not a merge" "0 no" "$rc $(has 'CCY version bump required')"
+
 echo
 printf 'passed: %s  failed: %s\n' "$passed" "$failed"
 [ "$failed" -eq 0 ]
