@@ -104,7 +104,7 @@ case "$2" in
         ;;
     menu)
         mapfile -t pbs < <(printf '%s\n' playbooks/imports/optional/common/*.yml)
-        show_menu Common "${pbs[@]}"
+        show_menu Common optional "${pbs[@]}"
         ;;
 esac
 optional_summary
@@ -181,6 +181,22 @@ check "says nothing failed" "no" "$(said "failed")"
 run_case 'S\n' menu
 check "nothing chosen: exit 0" "0" "$rc"
 check "no summary is printed" "no" "$(said "what happened")"
+
+# show_menu is a bare statement under set -e: a skip (Q, or end of input) must return 0.
+run_case 'Q\n' menu
+check "Q: exit 0" "0" "$rc"
+check "Q says it skips the rest of the category" "yes" "$(said "Skipping remaining optional installations")"
+check "and the run goes on" "yes" "$(said REACHED-THE-END)"
+check "Q runs nothing" "" "$(plays_run)"
+
+run_case '' menu
+check "end of input: exit 0" "0" "$rc"
+check "says stdin closed" "yes" "$(said "No input (stdin closed)")"
+check "and skips the rest of the category" "yes" "$(said "Skipping remaining optional installations")"
+check "and the run goes on" "yes" "$(said REACHED-THE-END)"
+
+run_case 'W\n' menu
+check "end of input at W: exit 0, the category skipped" "0 yes" "$rc $(said "Skipping remaining optional installations")"
 
 echo ""
 echo "RESULT: passed: $passed failed: $failed"

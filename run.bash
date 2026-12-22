@@ -2005,7 +2005,7 @@ run_playbook_with_issue_option(){
       echo -e "${YELLOW}${ARROW} The log of this run is the output above (it is not saved to a file); it names the task that failed. Fix what it says and run this again, or report it at https://github.com/LongTermSupport/fedora-desktop/issues${NC}" >&2
     elif [[ "$HEADLESS" != "true" && "${ASSUME_YES:-}" != "true" && "${RUN_BASH_OFFER_ISSUE:-1}" != "0" ]] \
         && confirm "Would you like to create a GitHub issue for this failure? (posts to the PUBLIC tracker)" n; then
-      create_github_issue "$playbook" "$exit_code"
+      create_github_issue "$playbook" "$exit_code" || warning "The GitHub issue was not created (status $?)" >&2
     fi
 
     return $exit_code
@@ -3116,6 +3116,11 @@ completed
 
 fi  # end: HL_GITHUB_ACCOUNTS=none HTTPS-only clone vs. GitHub-configured SSH clone
 
+# probe_yes (#719): a probe's "no" is its one no-status; any other status stops the run.
+# shellcheck source=scripts/lib/probe-status.bash
+{ source ~/Projects/fedora-desktop/scripts/lib/probe-status.bash && [[ ${_PROBE_STATUS_LOADED:-} == 1 ]]; } ||
+  { echo "probe-status.bash missing or not fully loaded" >&2; exit 1; }
+
 title "Loading Personal Configuration"
 localhost_yml=~/Projects/fedora-desktop/environment/localhost/host_vars/localhost.yml
 config_repo="${primary_gh_username}/fedora-desktop-config"
@@ -3140,6 +3145,12 @@ has_config_repo=false
 has_remote_config=false
 raw_content=""
 config_source_label=""
+# Whether this machine already has a usable local config. Read once: nothing below writes
+# localhost.yml before the last test of this flag.
+_has_local_config=false
+if [[ -f "$localhost_yml" ]] && probe_yes 1 grep -qE '(!vault|github_accounts)' "$localhost_yml"; then
+  _has_local_config=true
+fi
 
 if config_repo_exists "$config_repo"; then
   has_config_repo=true
@@ -3197,10 +3208,6 @@ if config_repo_exists "$config_repo"; then
     # A machine with a usable local config is most likely new to the repo: offer to add it
     # as its own host first, and make it the default. The others copy ANOTHER machine's
     # settings here, so they say so.
-    _has_local_config=false
-    if [[ -f "$localhost_yml" ]] && grep -qE '(!vault|github_accounts)' "$localhost_yml"; then
-      _has_local_config=true
-    fi
     if [[ ${#_available_sources[@]} -gt 0 || "$_has_local_config" == "true" ]]; then
       _offset=0
       echo -e "\n   This machine (${config_hostname}) has no saved config in the repo yet."
@@ -3262,17 +3269,17 @@ if [[ "$has_remote_config" == "true" ]]; then
   _opt_selective=$_option
   (( _option++ ))
 fi
-if [[ "$has_remote_config" == "true" ]] && [[ -f "$localhost_yml" ]] && grep -qE '(!vault|github_accounts)' "$localhost_yml"; then
+if [[ "$has_remote_config" == "true" && "$_has_local_config" == "true" ]]; then
   echo -e "   ${_option}) Merge remote config into local (diff/merge per key)"
   _opt_merge=$_option
   (( _option++ ))
 fi
-if [[ -f "$localhost_yml" ]] && grep -qE '(!vault|github_accounts)' "$localhost_yml"; then
+if [[ "$_has_local_config" == "true" ]]; then
   echo -e "   ${_option}) Keep existing local configuration"
   _opt_keep=$_option
   (( _option++ ))
 fi
-if [[ "$has_config_repo" == "true" ]] && [[ -f "$localhost_yml" ]] && grep -qE '(!vault|github_accounts)' "$localhost_yml"; then
+if [[ "$has_config_repo" == "true" && "$_has_local_config" == "true" ]]; then
   echo -e "   ${_option}) Save local config to repo (as ${config_hostname})"
   _opt_push=$_option
   (( _option++ ))
@@ -3307,7 +3314,7 @@ elif [[ "$has_remote_config" == "true" ]] && [[ "${_config_choice}" == "${_opt_s
   success "Selective import (${config_source_label})"
 
   # Prompt for essential keys that were excluded
-  if ! grep -q '^user_login:' "$localhost_yml"; then
+  if ! probe_yes 1 grep -q '^user_login:' "$localhost_yml"; then
     info "user_login was excluded — entering identity details"
     echo ""
     user_login=$(promptDefault "   User login [$(whoami)] (Enter to accept): " "$(whoami)" 3)
@@ -3320,7 +3327,7 @@ elif [[ "$has_remote_config" == "true" ]] && [[ "${_config_choice}" == "${_opt_s
     } >> "$localhost_yml"
     success "Identity added to configuration"
   fi
-  if ! grep -q '^github_accounts:' "$localhost_yml"; then
+  if ! probe_yes 1 grep -q '^github_accounts:' "$localhost_yml"; then
     info "github_accounts was excluded — entering GitHub accounts"
     prompt_github_accounts_yaml >> "$localhost_yml"
     success "GitHub accounts added to configuration"
@@ -3432,7 +3439,7 @@ if [[ "$HEADLESS" == "true" && "$HL_GITHUB_ACCOUNTS" == "none" ]]; then
   # Empty-GitHub path (Plan 00082): no GitHub account keys exist, so there is
   # nothing to vault-encrypt a passphrase for.
   info "Headless: GitHub not configured — no github_ssh_passphrase to set up"
-elif grep -q 'github_ssh_passphrase:' "$localhost_yml" 2>/dev/null; then
+elif probe_yes 1 grep -q 'github_ssh_passphrase:' "$localhost_yml"; then
   success "github_ssh_passphrase already configured in localhost.yml"
 else
   if [[ "$HEADLESS" == "true" ]]; then
@@ -3475,7 +3482,7 @@ if [[ "$HEADLESS" == "true" && "$HL_GITHUB_ACCOUNTS" == "none" ]]; then
   # `github_accounts: {}` (Task 2.3) — the bare `grep -q 'github_accounts'` below
   # would false-positive on that literal string, so check explicitly instead.
   success "No GitHub identity configured — nothing to authenticate"
-elif grep -q 'github_accounts' "$localhost_yml" 2>/dev/null; then
+elif probe_yes 1 grep -q 'github_accounts' "$localhost_yml"; then
   # gh-account-setup.bash handles: per-account gh auth, OAuth scope audit,
   # SSH key generation, programmatic key upload (gh ssh-key add), and
   # isolated SSH verification. Pass passphrase via env if already in memory
@@ -3664,8 +3671,8 @@ _parse_number_list() {
 
 # Function to display menu
 show_menu() {
-  local category="$1"
-  shift
+  local category="$1" skip="Skipping remaining $2 installations"
+  shift 2
   local playbooks=("$@")
   local choice _wl_nums=() _bl_nums=()
 
@@ -3685,11 +3692,12 @@ show_menu() {
 
     echo
     # Defect 3: EOF (closed stdin, e.g. `--optional-only < /dev/null`) must not
-    # spin the menu loop forever. Return non-zero; the `if ! show_menu` call sites
-    # then cleanly skip the menu.
+    # spin the menu loop forever. A skip (end of input, or Q) returns 0: the call sites
+    # are bare statements, so any non-zero is show_menu's own failure and stops the run.
     if ! read -rp "Enter your choice: " choice; then
       info "No input (stdin closed) — skipping menu"
-      return 1
+      info "$skip"
+      return 0
     fi
 
     case "$choice" in
@@ -3712,7 +3720,8 @@ show_menu() {
         # Defect 3: EOF on the sub-prompt must not spin — skip the menu cleanly.
         if ! read -rp "Enter numbers to run (space or comma separated): " _wl_input; then
           info "No input (stdin closed) — skipping menu"
-          return 1
+          info "$skip"
+          return 0
         fi
         _parse_number_list _wl_nums "$_wl_input" "${#playbooks[@]}"
         if [[ ${#_wl_nums[@]} -eq 0 ]]; then
@@ -3728,7 +3737,8 @@ show_menu() {
         # Defect 3: EOF on the sub-prompt must not spin — skip the menu cleanly.
         if ! read -rp "Enter numbers to skip (space or comma separated, Enter to run all): " _bl_input; then
           info "No input (stdin closed) — skipping menu"
-          return 1
+          info "$skip"
+          return 0
         fi
         _parse_number_list _bl_nums "$_bl_input" "${#playbooks[@]}"
         local _idx=1
@@ -3751,7 +3761,8 @@ show_menu() {
         break
         ;;
       [Qq])
-        return 1
+        info "$skip"
+        return 0
         ;;
       *)
         error "Invalid choice: '$choice'"
@@ -3826,9 +3837,7 @@ elif [[ "$OPTIONAL_ONLY" == "true" ]] || confirm "Would you like to install opti
     ! IFS=$'\n' read -r -d '' -a common_playbooks <<<"$playbooks_text"
     if [[ ${#common_playbooks[@]} -gt 0 ]]; then
       info "Found ${#common_playbooks[@]} common optional playbooks"
-      if ! show_menu "Common Optional" "${common_playbooks[@]}"; then
-        info "Skipping remaining optional installations"
-      fi
+      show_menu "Common Optional" optional "${common_playbooks[@]}"
     fi
   fi
 
@@ -3864,12 +3873,9 @@ elif [[ "$OPTIONAL_ONLY" == "true" ]] || confirm "Would you like to install opti
       # Prompt for uncertain hardware playbooks
       if [[ ${#hw_prompt[@]} -gt 0 ]]; then
         if confirm "Would you like to configure hardware-specific components that need manual checking?" y; then
-          # B3: show_menu returns 1 when the user presses Q; as a bare statement
-          # under set -e that would kill the installer. Guard it like the Common
-          # Optional call site does.
-          if ! show_menu "Hardware-Specific" "${hw_prompt[@]}"; then
-            info "Skipping remaining hardware-specific installations"
-          fi
+          # B3: Q returns 0 (it prints the skip line itself), so the bare statement is
+          # safe under set -e.
+          show_menu "Hardware-Specific" hardware-specific "${hw_prompt[@]}"
         fi
       fi
     fi
@@ -3891,10 +3897,8 @@ elif [[ "$OPTIONAL_ONLY" == "true" ]] || confirm "Would you like to install opti
       
       if confirm "Would you like to attempt running untested playbooks? (NOT RECOMMENDED)" n; then
         echo -e "${RED}${BOLD}WARNING: These playbooks may fail or cause issues!${NC}"
-        # B3: guard the Q-returns-1 path so set -e does not abort the installer.
-        if ! show_menu "Untested (USE WITH CAUTION)" "${untested_playbooks[@]}"; then
-          info "Skipping remaining untested installations"
-        fi
+        # B3: Q returns 0, so set -e does not abort the installer.
+        show_menu "Untested (USE WITH CAUTION)" untested "${untested_playbooks[@]}"
       fi
     fi
   fi

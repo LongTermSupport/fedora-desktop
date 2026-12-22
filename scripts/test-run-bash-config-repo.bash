@@ -215,14 +215,17 @@ check "  reading as the primary" "0" "$(awk '$1 != "tok-alice"' "$STUB_DIR/api.l
 contains "  and says so" "pulled config hosts/h.yml" "$pull_out"
 
 echo "== the config step's menus, on a machine with no saved config"
-# The real block from run.bash: from the existence check to the end of the configuration
-# menu. Answers come on stdin; promptChoice takes its default at end of input.
-awk '/^if config_repo_exists "[$]config_repo"; then$/ {p = 1} p {print} /^fi  # end: the configuration menu/ {exit}' "$RUN_BASH" >"$work/menu.bash"
+# The real block from run.bash: from the local-config flag, computed once before the existence
+# check, to the end of the configuration menu. Answers come on stdin; promptChoice takes its
+# default at end of input.
+awk '/^_has_local_config=false$/ {p = 1} p {print} /^fi  # end: the configuration menu/ {exit}' "$RUN_BASH" >"$work/menu.bash"
 check "the menu block is found in run.bash" "yes" "$([ -s "$work/menu.bash" ] && grep -q 'end: the configuration menu' "$work/menu.bash" && echo yes || echo no)"
 : >"$work/menu-fn.bash"
 for fn in promptChoice backup_config; do
     awk -v fn="$fn" '$0 ~ "^" fn "\\(\\) ?\\{" {p=1} p {print} p && /^\}/ {exit}' "$RUN_BASH" >>"$work/menu-fn.bash"
 done
+# The block's probes are probe_yes calls; run.bash sources the helper before the config step.
+cat "$(dirname "$RUN_BASH")/scripts/lib/probe-status.bash" >>"$work/menu-fn.bash"
 # menu <answers> <local config: yes|no> — runs the block as alice on host "thisbox", whose
 # hosts/thisbox.yml does not exist; the repo also holds hosts/h.yml and hosts/other.yml.
 menu() {
