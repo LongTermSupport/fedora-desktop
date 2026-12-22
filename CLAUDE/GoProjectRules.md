@@ -5890,14 +5890,17 @@ that also reads the probe's `Stderr` (the second test that tells the probe's own
 carrier's); a path with no claim of absence that hands an error, an `ExitError` or a `Result` to a
 call or a `return` before reassigning it (the exit is reported).
 
-**Known limits** (a toolchain gap under Defence Before Fix clause 3.2: a syntactic rule cannot
-express them; kept as `testdata/exitfold/.../beyondexit`):
+**Known limits** (kept as `testdata/exitfold/.../beyondexit`):
 
-- **One exact code** (`Code == 1`) read as absence. Whether the carrier also exits with that code
-  needs each program's exit table (sudo and findmnt exit 1 for their own failures; firewall-cmd's
-  query and findmnt exit 1 for a plain "no"), which no rule over the code has. The search's
-  instances (`ftpcamera`'s `firewallHas` and `findMount`, `rclonerc`'s `Mounts`) were fixed by
-  hand.
+- **One exact code** (`Code == 1`) read as absence: left out because the wider check is harder
+  to build without false positives, a decision referred to the owner under Defence Before Fix
+  section 4, not a toolchain gap. A rule flagging every exact code with a negative path is
+  expressible, but it would flag the sound ones (`getent` 2, `podman exists` 1, `git rev-parse --verify` 1 under no wrapper); telling those from a code the carrier shares (sudo and findmnt
+  exit 1 for their own failures) needs each program's exit table. The search's instances
+  (`ftpcamera`'s `firewallHas` and `findMount`, `rclonerc`'s `Mounts`) were fixed by hand.
+
+Under Defence Before Fix clause 3.2, a syntactic rule cannot express the next two:
+
 - A test outside an `if` or a switch case (a returned or assigned boolean), and a tagged switch on
   the code.
 - A bare `err != nil` read as absence where the run is behind a function that returns the error

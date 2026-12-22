@@ -72,8 +72,9 @@ comment 7950958697 on #719).
 - **Next wider rule considered, not built:** any exact exit code compared as an answer
   (`Code == k` with a negative path), for every probe. It would flag the tree's sound exact-code
   probes (`getent` 2, `podman exists` 1, `git rev-parse --verify` 1 under no wrapper), and telling
-  them from unsound ones needs each program's exit table and its carrier: the toolchain gap
-  recorded under the Scope decision, not a missing instance.
+  them from unsound ones needs each program's exit table and its carrier. It is not built because
+  it is harder to build without false positives (section 4, referred under Decisions, item 2), not
+  because no detector could express it.
 
 ## Proof
 
@@ -158,17 +159,15 @@ No finding is outside the class, so no Part B sentence is owed for one.
 code that does not carry the [Hazard]." The widening is commit `e946c72b9`, red on its own
 fixtures and on `tripwire.go:549`.
 
-**Findings 2, 4 and 5: a toolchain gap.** An exact code is the answer only when no carrier
-produces it: firewall-cmd's `--query-*` and findmnt exit 1 for a plain "no", and sudo and findmnt
-also exit 1 for their own failures, while `getent` 2 or `podman exists` 1 under no wrapper are
-sound. Telling them apart needs each program's exit table and the carrier the call goes through
-(a `sudo` wrapper several calls away), which no rule over one package's syntax and types has, and
-a bespoke detector would be that table, not a reading of the code. Clause 3.2: "Only where a
-bespoke [Detector] is not practical either is the [Class] undefended. That is a **[Toolchain] gap
-and MUST be recorded as one**, with the reason a bespoke [Detector] was not practical, rather
-than treated as the [Defect] being out of scope." It is recorded in the rule's Known limits in
-`CLAUDE/GoProjectRules.md`. The rule is narrower than the search showed for this part, so the
-section 4 bullet also applies, and the part left undefended is referred: "Leaving a [Rule]
+**Findings 2, 4 and 5: narrower than the search showed, for fear of false positives.** An
+exact code is the answer only when no carrier produces it: firewall-cmd's `--query-*` and
+findmnt exit 1 for a plain "no", and sudo and findmnt also exit 1 for their own failures, while
+`getent` 2 or `podman exists` 1 under no wrapper are sound. A rule flagging every exact code with
+a negative path and no stderr test is expressible (the fixes themselves introduce that shape,
+`quietNo`), but it would flag those sound sites; telling them apart needs each program's exit
+table and the carrier the call goes through. This is not a toolchain gap under clause 3.2: the
+project's Go rule host could carry the wider rule. The rule's Known limits in
+`CLAUDE/GoProjectRules.md` say so. The part left undefended is referred under section 4: "Leaving a [Rule]
 narrower than an independent search under clause 3.1 showed it should be, where the reason is
 that the wider check is harder to build without [False positives] rather than that the [Hazard]
 is absent from what it would add. The [Instances] the search found are fixed regardless; what
@@ -228,7 +227,8 @@ and `CannotRun` keep those shapes clean.
 ## Fixes
 
 All in commit `dc0671f6d`, each examined individually and each with a test that reproduces the
-wrong reading, seen red before the fix and green after:
+wrong reading, seen red before the fix and green after, except row (9), whose test was written
+with the fix and has no red proof:
 
 | Finding | Site                                     | Fix                                                                                                                            | Test                                                                                                                    |
 | ------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
@@ -262,7 +262,8 @@ is no suppression route) or by leaving the hazard in place; the one left is unfi
    is therefore left out of `rules.All()`**, defined, tested and catalogued, not merged in a weaker
    form; registering it is one entry in `All()`, a `ruleScopes` row, a catalogue row and the count
    in `rules_test.go` (96 to 97), once that finding is gone.
-2. **One exact code (findings 2, 4, 5) left undefended**, recorded as a toolchain gap. Section 4:
+2. **One exact code (findings 2, 4, 5) left undefended**, because the wider check is harder to
+   build without false positives (not a toolchain gap: the Go rule host could express it). Section 4:
    "Leaving a [Rule] narrower than an independent search under clause 3.1 showed it should be,
    where the reason is that the wider check is harder to build without [False positives] rather
    than that the [Hazard] is absent from what it would add. The [Instances] the search found are
@@ -299,9 +300,9 @@ worktree, reported to the coordinator, not fixed here.
 
 ## Toolchain and detector gaps
 
-- **The exact-code part of the class** (findings 2, 4, 5): no rule over the code can tell a sound
-  exact code from one the carrier shares, without each program's exit table and the carrier the
-  call goes through; recorded under clause 3.2 in the rule's Known limits.
+- **The exact-code part of the class** (findings 2, 4, 5) is not a toolchain gap: a wider rule is
+  expressible, and is left unbuilt for its false positives, which is section 4's referral
+  (Decisions, item 2), recorded in the rule's Known limits.
 - **No single-rule harness over the real tree:** the driver runs only `rules.All()`, so a rule
   not yet registered can be run over the tree only through a scratch `unitchecker` main, which
   the TDD hook makes need a scratch test file too. A mechanism gap of the toolchain, worked round
@@ -315,8 +316,10 @@ worktree, reported to the coordinator, not fixed here.
 "not installed, skipping"; sudo's own exit 1 and a shell's 2, 126 or 127 fail the step
 ("Warning: <line> failed (...)", journalled, and counted in `Result.Failed`).
 `TestAProbeWhoseCarrierFailsIsAFailureNotASkip` reproduces the wrong reading for each of those
-exits; it failed on the code at `e946c72b9` ("a probe that could not answer must fail the step,
-got failed []") and passes at `dc0671f6d`, with
+exits. It was observed failing in the working tree, on the code of `e946c72b9` before the fix was
+written ("a probe that could not answer must fail the step, got failed []"); the test itself is
+added in `dc0671f6d`, so that red state is not recoverable from a commit. It passes at
+`dc0671f6d`, with
 `TestAToolTheUserDoesNotHaveIsSkippedNotFailed` holding the real absence and its message.
 
 ## Conformance review
