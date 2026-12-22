@@ -228,12 +228,18 @@ func (r *run) flatpaks(ctx context.Context) {
 	}
 }
 
+// userToolAbsent is the probe's status for a tool the user does not have. Neither sudo (1) nor
+// bash (2, 126, 127) ends with it, so any other non-zero exit is the probe failing (issue #719).
+const userToolAbsent = 3
+
 // userTool runs one tool that lives in the user's home, as that user, through a login shell so
-// its own PATH finds it. A tool the user does not have is skipped, not failed.
+// its own PATH finds it. A tool the user does not have is skipped, not failed; a probe that
+// could not answer fails the step.
 func (r *run) userTool(ctx context.Context, name, line string) {
 	r.say.Print(r.env.Stderr, fmt.Sprintf("Starting %s updates...\n", name))
-	if _, err := r.env.Sudo.Capture(ctx, "-u", r.opts.User, "-H", "bash", "-lc", "command -v "+name+" >/dev/null"); err != nil {
-		if execx.ExitedNonZero(err) {
+	probe := fmt.Sprintf("command -v %s >/dev/null || exit %d", name, userToolAbsent)
+	if _, err := r.env.Sudo.Capture(ctx, "-u", r.opts.User, "-H", "bash", "-lc", probe); err != nil {
+		if exit, ok := errors.AsType[*execx.ExitError](err); ok && exit.Signal == 0 && exit.Code == userToolAbsent {
 			r.say.Print(r.env.Stderr, fmt.Sprintf("%s not installed for %s, skipping.\n", name, r.opts.User))
 			return
 		}
@@ -245,6 +251,9 @@ func (r *run) userTool(ctx context.Context, name, line string) {
 	}
 }
 
+// pgrepNoMatch is pgrep's status when no process matches.
+const pgrepNoMatch = 1
+
 // akmodsBuilding is true while the akmods process exists or its unit is activating (a oneshot
 // unit is activating for as long as its build runs).
 func (r *run) akmodsBuilding(ctx context.Context) (bool, error) {
@@ -252,7 +261,8 @@ func (r *run) akmodsBuilding(ctx context.Context) (bool, error) {
 	if err == nil {
 		return true, nil
 	}
-	if !execx.ExitedNonZero(err) {
+	// pgrep exits 1 for no match; 2 and 3 are a pattern or a process table it could not read.
+	if exit, ok := errors.AsType[*execx.ExitError](err); !ok || exit.Signal != 0 || exit.Code != pgrepNoMatch {
 		return false, fmt.Errorf("pgrep akmods: %w", err)
 	}
 	state, err := (&systemd.Systemd{Runner: r.env.Runner}).UnitState(ctx, "akmods")

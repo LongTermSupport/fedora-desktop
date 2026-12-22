@@ -21,6 +21,10 @@ import (
 // on every commit, so a hook costs no network call.
 const PublicReposName = "public-repos"
 
+// noSuchRemote is git remote get-url's status for a remote that is not configured; git's own
+// failures exit 128 (issue #719).
+const noSuchRemote = 2
+
 // githubLogin is what an organisation or user name may be; anything else (a space, a leading
 // hyphen that gh would read as a flag, shell syntax) is no owner at all.
 var githubLogin = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*$`)
@@ -110,7 +114,11 @@ func (a app) publicRepoNames(common string, refresh bool, errOut *emit.Emitter) 
 		return nil, errors.New("git cannot name the origin remote: " + err.Error())
 	}
 	owner := ""
-	if err == nil && remote.Code == 0 {
+	switch {
+	case err != nil, remote.Code == noSuchRemote:
+	case remote.Code != 0:
+		return nil, errors.New("git cannot name the origin remote (git remote get-url exited " + strconv.Itoa(remote.Code) + "): " + strings.TrimSpace(remote.Stderr))
+	default:
 		owner = ownerOf(remote.Stdout)
 	}
 	if owner == "" {

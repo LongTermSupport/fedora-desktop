@@ -85,6 +85,27 @@ func TestAMemberNamedAfterAPublicRepositoryDoesNotBlockItsName(t *testing.T) {
 	}
 }
 
+// Issue #719: git remote get-url exits 2 for a checkout with no origin, which is no complaint,
+// and 128 when git itself failed, which is not "no remote": the refresh is not skipped quietly.
+func TestARemoteGitCannotNameIsAFailureNotNoRemote(t *testing.T) {
+	r := publicRepoRig(files{publicReposFile: "zebra-billing\n"})
+	r.fake.answers[remoteKey] = proc.Result{Code: 128, Stderr: "fatal: unable to read config\n"}
+	if code := r.run("refresh"); code != ExitCannotRun {
+		t.Fatalf("exit %d, want %d: %s", code, ExitCannotRun, r.text())
+	}
+	if !strings.Contains(r.text(), "fatal: unable to read config") {
+		t.Fatalf("git's own error is not said: %s", r.text())
+	}
+}
+
+func TestACheckoutWithNoOriginIsNoComplaint(t *testing.T) {
+	r := publicRepoRig(files{publicReposFile: "zebra-billing\n"})
+	r.fake.answers[remoteKey] = proc.Result{Code: 2, Stderr: "error: No such remote 'origin'\n"}
+	if code := r.run("refresh"); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+}
+
 // A later scan reads the kept names and does not ask GitHub again: a hook runs on every commit.
 func TestAKeptListIsReadWithoutAskingGitHubAgain(t *testing.T) {
 	r := publicRepoRig(files{publicReposFile: "zebra-billing\n"})
