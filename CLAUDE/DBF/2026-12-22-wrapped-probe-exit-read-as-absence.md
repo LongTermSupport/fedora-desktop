@@ -1277,6 +1277,52 @@ decision: offsetting cuts, a port to Go, or the row allowed to rise.
   fallback); 2906 (a label only; the privacy gate still checks); 2960 2984 (a failed `gh auth status` leads to a login, which fails loud); 3044 (a failed key listing leads to
   `gh ssh-key add`, which fails into `fatal`); 3773 3775 3782 (a menu label only).
 
+**`run.bash`: 11 of the 19 fixed, after the clone, with `scripts/lib/probe-status.bash`.**
+`probe_yes NO_CODE COMMAND` takes the probe's 0 as yes and its one "no" code as no, and on any
+other status names the command and its status and exits. It sends no signal and reads nothing
+under `/proc`, so it loads where `$$` is the user's shell, which `lib/probe.bash` cannot. It
+can only be sourced once the checkout is on disk, so the 19 were placed by their line's position
+against the clone steps:
+
+- After the clone (11): 3201 3265 3270 3275 3310 3323 3435 3478, and the show_menu calls
+  3829 3870 3895. Fixed.
+- Before the clone (1): 1365, the consumer host-vars read before the clone at 1378. Inline it
+  measures +3 code lines and +9 statements, so it needs a row rise or a Go port. Referred to the
+  owner.
+- Blocked by the guard (4): 2548, 3368, 3372 and 768. An edit there names the password file
+  and is refused (R-SECRET-SCRIPT-AUTHOR).
+- Unplaced (4): 713 721 768 2770, "callers not traced: grep refused, #969". 768 is in both
+  lists.
+
+A caller trace of 713, 721 and 768 was made before the coordinator's correction to place
+sites by line position arrived. It was discarded, and none of its results are used here.
+
+A second offset was measured and dropped. The Fedora-version check is repeated at the end of
+both clone branches. Hoisting it after the shared `fi` would change what runs: the headless
+run that takes the SSH branch would end through `hl_abort` instead of `error` and `exit 1`;
+the interactive mismatch would print one line instead of three; and one branch's own message
+text would be lost.
+
+The brief said to lower the row whenever the file shrank; that spent the offset's saving
+before the steps it was to pay for, so the offset was reverted and landed with them.
+
+- `b951aee80`: the offset alone, the local-config check computed once instead of in four
+  places, with the row lowered to 2758/66/2699. Reverted in `9c2219af0`, because the source
+  line then measured 2760/66/2707, over the row.
+- `94a158bcb`: one commit. It holds the offset again (the independent check found it SAFE:
+  nothing between the two points writes `localhost.yml`, and `localhost_yml` is assigned once),
+  the source line after the shared `fi` that ends both clone branches, the eight
+  `localhost.yml` reads as five `probe_yes 1 grep` calls (the four offset sites are one), and
+  `show_menu`. `show_menu` takes the
+  category's skip word; Q and end of input print today's skip line and return 0, and the three
+  call sites are bare statements, so any other non-zero is the menu's own failure. A failed
+  `create_github_issue` still does not stop the run (its callers run under `|| _rc=$?`), and
+  it is made visible: one warning line on stderr. The row is 2758/66/2707. The gate's
+  findings on `run.bash` went from 38 to 27; the 11 listed above as fixed are the ones gone.
+
+The helper was reviewed by an independent reviewer. Round 1 asked for changes; round 2
+approved it at `3735d6923`.
+
 **Open items for U5:**
 
 - Rule misses: `scripts/git-hooks/pre-commit` 190 and 248, `git show "$ccy_base:..." 2>/dev/null`, read any failure as "no file at the base", and are not reported.
