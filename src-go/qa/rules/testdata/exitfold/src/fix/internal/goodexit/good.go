@@ -157,6 +157,23 @@ func CannotRun() int {
 	return res.Code
 }
 
+// BareFailure returns a run's bare error as a failure, whatever its message says.
+func BareFailure() error {
+	if _, err := proc.Run("flatpak", "info", "x"); err != nil {
+		return fmt.Errorf("x is not installed or flatpak failed: %w", err)
+	}
+	return nil
+}
+
+// BareStderr tells absence by what the probe printed.
+func BareStderr() string {
+	res, err := capture("flatpak info x")
+	if err != nil && strings.Contains(string(res.Stderr), "not installed") {
+		return "not installed"
+	}
+	return "installed"
+}
+
 // Distinct reads a code no carrier produces as the answer, and any other as a failure.
 func Distinct() (bool, error) {
 	res, err := proc.Run("sh", "-c", "command -v x >/dev/null || exit 3")

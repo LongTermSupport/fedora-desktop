@@ -5871,6 +5871,12 @@ stated default, or when a string constant in it says a thing is absent (the word
 `project_error_folded_to_absence`, and "not running", "not active", "skip", "skipping",
 "skipped").
 
+It also flags the bare form: an `if` or a tagless switch case on `err != nil` (through `&&` and
+`||`), where `err` is assigned in the file from a call that returns a `Result` beside an error (a
+command run), whose branch says a thing is absent, does not end in a non-nil error `return`, and
+gives `err` to no test of its kind (`ExitedNonZero`, a function named `Is...`, `As`, `AsType`,
+`Absent`; a branch that does is left to the tests inside it).
+
 **Not flagged**: a path whose `return` gives a non-nil error, or a stated default (constants, none
 of them `false`, `0` or `""`: `open`'s tput width 80, `"unknown"`, an exit status); a condition
 that also reads the probe's `Stderr` (the second test that tells the probe's own answer from the
@@ -5887,7 +5893,9 @@ express them; kept as `testdata/exitfold/.../beyondexit`):
   hand.
 - A test outside an `if` or a switch case (a returned or assigned boolean), and a tagged switch on
   the code.
-- A bare `err != nil` read as absence (`project_error_folded_to_absence`'s class).
+- A bare `err != nil` read as absence where the run is behind a function that returns the error
+  alone, or the branch claims nothing in words (`project_error_folded_to_absence`'s class
+  covers the worded form of any call).
 - A path that hands the error to a call that does not report it and still answers negative: the
   rule takes the call for a report, since whether it reports needs the callee's meaning.
 
@@ -5904,9 +5912,10 @@ whose carrier cannot produce the code (`getent` 2, `podman exists` 1, `git rev-p
 gap above, not a missing instance.
 
 - Independent search before the rule (`CLAUDE/DBF/2026-12-22-wrapped-probe-exit-read-as-absence-search.md`):
-  8 findings. The rule catches 4 (`sysupdate` `userTool` and `akmodsBuilding`, `changed`'s
-  `emptyDiffError`, `privatenames`' `publicRepoNames`); the 3 exact-code ones are the known limit
-  above and the eighth (`lightning/watch`'s `flatpak info`) is a bare `err != nil` in a frozen tree.
+  8 findings. The rule catches 5 (`sysupdate` `userTool` and `akmodsBuilding`, `changed`'s
+  `emptyDiffError`, `privatenames`' `publicRepoNames`, and `lightning/watch`'s `flatpak info`,
+  a bare `err != nil` the first form missed, for which the bare form was added); the 3 exact-code
+  ones are the known limit above.
 - Red, fixture: `testdata/exitfold` (the originating shape, a negative constant returned, the
   negated test with the answer after it, a skipped loop turn, a success test whose answer is set
   only inside it, a code above zero, `0 != ExitCode`, a switch case, an `||`, a claim that falls
@@ -5914,7 +5923,9 @@ gap above, not a missing instance.
   an error, the tput width, `"unknown"`, a warning for faults only, a second test on stderr, the
   exit handed to the failure recorder, a success test whose other exits are an error, a failure
   struct carrying the output, a result patched in place, a status constant, a code no carrier
-  produces: clean).
-- Red, real tree (the rule alone as a `go vet -vettool` over both modules): 4 findings, 2 in
-  `src-go` (`sysupdate/sysupdate.go:236`, `:255`) and 2 in `src-go/qa` (`changed/ahead.go:40`,
-  `privatenames/publicrepos.go:113`).
+  produces: clean; the bare form: the tripwire's switch case and an `if` saying "not running": red;
+  a bare error returned as a failure and one read with its stderr: clean).
+- Red, real tree (the rule alone as a `go vet -vettool` over both modules): 4 findings for the
+  first form, 2 in `src-go` (`sysupdate/sysupdate.go:236`, `:255`) and 2 in `src-go/qa`
+  (`changed/ahead.go:40`, `privatenames/publicrepos.go:113`), then 1 more for the bare form,
+  `lightning/watch/tripwire.go:549`.

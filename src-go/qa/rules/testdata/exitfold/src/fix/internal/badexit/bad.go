@@ -161,6 +161,26 @@ func Elsewise() (bool, error) {
 	return true, nil
 }
 
+// DebugInfo is the tripwire's shape: a command run's bare error, after the one fault it tells,
+// is "not installed" for every other exit and failure.
+func DebugInfo() string {
+	info, err := capture("flatpak info x.Debug")
+	switch {
+	case errors.Is(err, errors.ErrUnsupported):
+		return "unknown"
+	case err != nil: // want `project_exit_folded_to_absence`
+		return "not installed: " + string(info.Stderr)
+	}
+	return "installed"
+}
+
+// BareIf says absence on a run's bare error in an if.
+func BareIf() {
+	if _, err := proc.Run("pgrep", "x"); err != nil { // want `project_exit_folded_to_absence`
+		say("x is not running")
+	}
+}
+
 // Literal gives a negative answer in a func literal.
 func Literal() func() bool {
 	return func() bool {

@@ -7,6 +7,7 @@ import (
 	"go/types"
 	"regexp"
 	"slices"
+	"strings"
 
 	"golang.org/x/tools/go/analysis"
 )
@@ -22,7 +23,10 @@ return, or a return whose error is nil and whose values are not a stated default
 that is not false, 0 or ""). The non-zero path is the body of an if or a switch case whose
 condition holds the test (through && and ||), and, for a negated test (!ExitedNonZero(err), or
 X.Code == 0, alone or in an &&), the else block, or the statements after the if when its body
-ends in a return, a continue or a break, or, for X.Code == 0 with neither, the fall-through.
+ends in a return, a continue or a break, or, for X.Code == 0 with neither, the fall-through
+when the body sets a variable declared before it. The bare form is flagged too: err != nil,
+err from a call returning a Result beside an error, whose branch says a thing is absent, does
+not return a non-nil error and gives err to no test of its kind (ExitedNonZero, Is..., As).
 
 A probe read from its exit status alone takes "could not say" for "not there" when the command
 that carries it (sudo, a login shell, the probe itself on a usage error) can fail with the same
@@ -51,7 +55,7 @@ func runExitFoldedToAbsence(pass *analysis.Pass) {
 		if isTestFile(pass, f) {
 			continue
 		}
-		j := exitJudge{pass: pass}
+		j := exitJudge{pass: pass, runErrs: runErrsOf(pass, f)}
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch s := n.(type) {
 			case *ast.BlockStmt:
@@ -69,7 +73,8 @@ func runExitFoldedToAbsence(pass *analysis.Pass) {
 }
 
 type exitJudge struct {
-	pass *analysis.Pass
+	pass    *analysis.Pass
+	runErrs map[types.Object]bool
 }
 
 // block judges each if of stmts with the statements that follow it.
@@ -92,6 +97,7 @@ func (j exitJudge) ifStmt(ifs *ast.IfStmt, rest []ast.Stmt) {
 		j.path(ifs.Cond, ifs.Body.List, false)
 		return
 	}
+	j.bareRunErr(ifs.Cond, ifs.Body.List)
 	success, negated := j.negatedNonZero(ifs.Cond)
 	if !negated {
 		return
@@ -148,6 +154,7 @@ func (j exitJudge) switchCases(sw *ast.SwitchStmt) {
 				j.path(e, cc.Body, false)
 				break
 			}
+			j.bareRunErr(e, cc.Body)
 		}
 	}
 }
@@ -156,8 +163,13 @@ func (j exitJudge) switchCases(sw *ast.SwitchStmt) {
 // empty path of a success test with no other branch.
 func (j exitJudge) path(cond ast.Expr, stmts []ast.Stmt, fallThrough bool) {
 	if fallThrough || j.answersNegative(stmts) {
-		j.pass.Reportf(cond.Pos(), "a non-zero exit is read as the negative answer, but the command carrying the probe can fail with the same status; give the probe an answer no carrier produces (a distinct code, its stderr) and return any other exit as an error (project_exit_folded_to_absence)")
+		j.report(cond)
 	}
+}
+
+// report reports the fold at cond.
+func (j exitJudge) report(cond ast.Expr) {
+	j.pass.Reportf(cond.Pos(), "a non-zero exit is read as the negative answer, but the command carrying the probe can fail with the same status; give the probe an answer no carrier produces (a distinct code, its stderr) and return any other exit as an error (project_exit_folded_to_absence)")
 }
 
 // answersNegative is whether stmts, a non-zero path, end in a negative answer and not a failure.
@@ -383,6 +395,99 @@ func (j exitJudge) positiveNonZero(cond ast.Expr) bool {
 		return j.positiveNonZero(b.X) || j.positiveNonZero(b.Y)
 	}
 	return j.nonZeroTest(cond)
+}
+
+// positiveRunErr is whether cond holds err != nil, through && and ||, for an error a command run
+// returned: every exit, and every failure to run, takes that branch.
+func (j exitJudge) positiveRunErr(cond ast.Expr) types.Object {
+	b, ok := ast.Unparen(cond).(*ast.BinaryExpr)
+	if !ok {
+		return nil
+	}
+	if b.Op == token.LAND || b.Op == token.LOR {
+		if obj := j.positiveRunErr(b.X); obj != nil {
+			return obj
+		}
+		return j.positiveRunErr(b.Y)
+	}
+	id, isID := ast.Unparen(b.X).(*ast.Ident)
+	if b.Op != token.NEQ || !isID || !isNilIdent(b.Y) {
+		return nil
+	}
+	if obj := j.pass.TypesInfo.Uses[id]; obj != nil && j.runErrs[obj] {
+		return obj
+	}
+	return nil
+}
+
+// bareRunErr judges a branch taken on a command run's bare error: it reads every exit as the
+// answer when it says a thing is absent, does not tell the error's kinds apart and does not end
+// in a failure. A branch that tells them apart is left to the tests inside it.
+func (j exitJudge) bareRunErr(cond ast.Expr, stmts []ast.Stmt) {
+	errVar := j.positiveRunErr(cond)
+	if errVar == nil || j.readsStderr(cond) || j.tellsApart(stmts, errVar) || !j.claimsNothingThere(stmts) {
+		return
+	}
+	if ret, ok := firstEnd(stmts).(*ast.ReturnStmt); ok && j.returnsError(ret) {
+		return
+	}
+	j.report(cond)
+}
+
+// tellsApart is whether stmts give errVar to a test of its kind (ExitedNonZero, a function
+// named Is..., As or AsType, Absent).
+func (j exitJudge) tellsApart(stmts []ast.Stmt, errVar types.Object) bool {
+	found := false
+	for _, s := range stmts {
+		ast.Inspect(s, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if found || !ok {
+				return !found
+			}
+			name := namedCallee(call)
+			if name != "ExitedNonZero" && name != "Absent" && name != "As" && name != "AsType" && !strings.HasPrefix(name, "Is") {
+				return true
+			}
+			found = slices.ContainsFunc(call.Args, func(a ast.Expr) bool {
+				id, isID := ast.Unparen(a).(*ast.Ident)
+				return isID && j.pass.TypesInfo.Uses[id] == errVar
+			})
+			return !found
+		})
+	}
+	return found
+}
+
+// runErrsOf is every error variable of f assigned from a call that returns a command's
+// Result beside an error.
+func runErrsOf(pass *analysis.Pass, f *ast.File) map[types.Object]bool {
+	out := map[types.Object]bool{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		as, ok := n.(*ast.AssignStmt)
+		if !ok || len(as.Rhs) != 1 || len(as.Lhs) < 2 {
+			return true
+		}
+		tuple, isTuple := pass.TypesInfo.TypeOf(as.Rhs[0]).(*types.Tuple)
+		if !isTuple || !slices.ContainsFunc(tupleTypes(tuple), func(t types.Type) bool { return exitTypeName(t) == "Result" }) {
+			return true
+		}
+		if id, isID := as.Lhs[len(as.Lhs)-1].(*ast.Ident); isID {
+			if obj := pass.TypesInfo.ObjectOf(id); obj != nil && types.Implements(obj.Type(), errorInterface()) {
+				out[obj] = true
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// tupleTypes is the types of a tuple's members.
+func tupleTypes(t *types.Tuple) []types.Type {
+	out := make([]types.Type, 0, t.Len())
+	for v := range t.Variables() {
+		out = append(out, v.Type())
+	}
+	return out
 }
 
 // negatedNonZero is whether cond, or one of its && conjuncts, is false on every non-zero exit:

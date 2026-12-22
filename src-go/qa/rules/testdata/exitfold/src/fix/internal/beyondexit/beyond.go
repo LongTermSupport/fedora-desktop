@@ -31,9 +31,12 @@ func Returned(err error) bool {
 	return execx.ExitedNonZero(err)
 }
 
-// Bare is a bare err != nil read as absence (project_error_folded_to_absence's class).
-func Bare() {
-	if _, err := proc.Run("flatpak", "info", "x"); err != nil {
+func probe() error { return nil }
+
+// Wrapped is a bare err != nil read as absence where the run is behind a function that
+// returns the error alone: the rule cannot see a command run there.
+func Wrapped() {
+	if err := probe(); err != nil {
 		say("x is not installed")
 	}
 }
