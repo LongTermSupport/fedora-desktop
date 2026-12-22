@@ -82,6 +82,89 @@ var negativeValues = map[string]bool{"": true, "0": true, "no": true, "false": t
 
 func always([]string) bool { return true }
 
+// transform is a program that, given no file to read, only rewrites its stdin: lead is how many
+// of its first operands are not files (a script, a pattern, a filter; -1: none ever is), and
+// valued are its options whose value is the next argument.
+type transform struct {
+	lead   int
+	valued map[string]bool
+}
+
+// scriptGiven are the options that give awk, sed, jq or grep its program, so that no operand is.
+var scriptGiven = set("-e", "-f", "--expression", "--file", "--regexp", "--from-file")
+
+var transforms = map[string]transform{
+	"sha1sum":   {},
+	"sha224sum": {},
+	"sha256sum": {},
+	"sha384sum": {},
+	"sha512sum": {},
+	"md5sum":    {},
+	"b2sum":     {},
+	"cksum":     {},
+	"base32":    {},
+	"base64":    {valued: set("-w", "--wrap")},
+	"od":        {valued: set("-A", "-t", "-N", "-j", "-w")},
+	"xxd":       {valued: set("-c", "-l", "-s", "-g")},
+	"tr":        {lead: -1},
+	"numfmt":    {lead: -1},
+	"cut":       {valued: set("-d", "-f", "-c", "-b", "--delimiter", "--fields")},
+	"sort":      {valued: set("-k", "-t", "-o", "-S", "--key", "--field-separator")},
+	"uniq":      {valued: set("-f", "-s", "-w")},
+	"head":      {valued: set("-n", "-c")},
+	"tail":      {valued: set("-n", "-c")},
+	"wc":        {},
+	"paste":     {valued: set("-d", "--delimiters")},
+	"tac":       {},
+	"rev":       {},
+	"fold":      {valued: set("-w")},
+	"column":    {valued: set("-s", "-t", "-o")},
+	"nl":        {},
+	"expand":    {},
+	"unexpand":  {},
+	"awk":       {lead: 1, valued: set("-F", "-v")},
+	"sed":       {lead: 1},
+	"jq":        {lead: 1, valued: set("--indent")},
+	"grep":      {lead: 1, valued: grepValued},
+	"egrep":     {lead: 1, valued: grepValued},
+	"fgrep":     {lead: 1, valued: grepValued},
+}
+
+// jqPairs are jq's options that take a name and a value.
+var jqPairs = set("--arg", "--argjson")
+
+// rewritesStdin is that a command only rewrites its stdin: a transform with no file operand.
+func rewritesStdin(name string, args []string) bool {
+	t, ok := transforms[name]
+	if !ok {
+		return false
+	}
+	if t.lead < 0 {
+		return true
+	}
+	lead := t.lead
+	var ops []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--":
+			ops = append(ops, args[i+1:]...)
+			i = len(args)
+		case scriptGiven[a] && lead > 0:
+			lead = 0
+			i++
+		case name == "jq" && jqPairs[a]:
+			i += 2
+		case t.valued[a]:
+			i++
+		case strings.HasPrefix(a, "-") && len(a) > 1:
+		default:
+			ops = append(ops, a)
+		}
+	}
+	return len(ops) <= lead
+}
+
 func anyArg(words ...string) func([]string) bool {
 	return func(args []string) bool {
 		return slices.ContainsFunc(args, func(a string) bool { return slices.Contains(words, a) })

@@ -528,8 +528,18 @@ func producer(s *syntax.Stmt) (string, bool) {
 		return "", false
 	case name == "cat" && len(operands(args[1:])) == 0:
 		return "", false
+	case rewritesStdin(name, args[1:]) && !readsInput(s):
+		// It looks at nothing outside the script, so it has no answer to lose.
+		return "", false
 	}
 	return name, true
+}
+
+// readsInput is that a stage's stdin is redirected from a file or a command.
+func readsInput(s *syntax.Stmt) bool {
+	return slices.ContainsFunc(s.Redirs, func(r *syntax.Redirect) bool {
+		return r.Op == syntax.RdrIn || r.Op == syntax.RdrInOut
+	})
 }
 
 func commandName(s *syntax.Stmt) string {

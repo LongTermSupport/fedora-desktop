@@ -92,6 +92,10 @@ test "$(tmux list-clients | wc -l)" -gt 1 && tmux detach-client -a # finding
 # H4: a failed inspect reads as 0 containers.
 count=$(podman network inspect "$net" --format '{{len .Containers}}' 2>/dev/null) || count=0 # finding
 
+# A pipeline whose stage reads a file: a file it cannot read is counted as none.
+printf '%s\n' "$(awk '/x/' "$file" | wc -l)" >&2 # finding
+[ "$(tr -d '\n' <"$file" | sha256sum | cut -d ' ' -f 1)" = "$key" ] && echo same # finding
+
 # A probe in a function under set -e is still read by its caller's if.
 is_running() {
 	systemctl is-active --quiet "$1" # finding

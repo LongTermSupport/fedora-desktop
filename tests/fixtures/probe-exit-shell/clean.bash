@@ -71,6 +71,10 @@ fi
 # kill -0 whose failure is reported, not read as gone.
 kill -0 "$pid" || exit 1
 
+# A pipeline that only rewrites text the script holds: no stage looks outside the script.
+[ "$(printf '%s' "$key" | sha256sum | cut -d ' ' -f 1)" = "$file" ] && echo same
+printf '%s\n' "$(tr -d ' ' <<<"$key" | head -n 1)" >&2
+
 # A bare return after the probe hands its own non-zero on; after a negated probe it says 1.
 check_unit() {
 	systemctl is-enabled --quiet "$unit" || return
