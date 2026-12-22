@@ -537,8 +537,7 @@ release_device() {
     # running, keeping the filesystem "alive" in kernel memory. This causes
     # EBUSY on mkfs and stale data on mount. Fix: remove the partition from the
     # kernel (kills jbd2), then re-add it.
-    local bdev
-    bdev=$(basename "$dev")
+    local bdev=${dev##*/}
     if pgrep -q "jbd2/${bdev}" 2>/dev/null; then
         echo "  Releasing: stale jbd2/${bdev} thread detected, forcing journal close..."
         # Mount read-only to force ext4 to commit and close the journal (stops jbd2),
