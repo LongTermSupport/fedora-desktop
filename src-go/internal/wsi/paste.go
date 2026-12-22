@@ -138,6 +138,7 @@ func (r *run) cannotSay(why string, enter bool) {
 	}
 	r.log.info("WARN: The panel did not say how to paste into the focused window (" + why + "); using the key chosen at Insert")
 	r.saveAfter = false
+	r.rule = nil
 }
 
 // judge takes one answer from a panel that still has the window; true once decided.
@@ -199,10 +200,26 @@ func (r *run) settle(w *focusWait, a *answer) {
 		r.pasteWithShift, keys = "1", "Ctrl+Shift+V"
 	}
 	r.saveAfter = a.save == gvTrue
-	if r.saveAfter {
+	n, rule := matchRule(r.rules, a.wm)
+	r.rule = rule
+	if rule == nil {
+		if r.saveAfter {
+			keys += ", then Ctrl+S"
+		}
+		r.log.info("Pasting into '" + a.wm + "': " + keys)
+		return
+	}
+	if rule.paste != nil {
+		keys = chordNames(rule.paste)
+	}
+	switch {
+	case rule.sendSet:
+		r.saveAfter = false
+		keys += ", then " + chordNames(rule.send)
+	case r.saveAfter:
 		keys += ", then Ctrl+S"
 	}
-	r.log.info("Pasting into '" + a.wm + "': " + keys)
+	r.log.info(fmt.Sprintf("Pasting into '%s' (paste rule %d): %s", a.wm, n, keys))
 }
 
 // targetWhy is why the window pinned at Insert cannot take the keys (W31).
@@ -264,15 +281,8 @@ func (r *run) autoPaste(ctx context.Context, text string) error {
 	if err := r.confirmSelection(cctx, ctx, selection, text); err != nil {
 		return err
 	}
-	keys, name := keysShiftIns, "key"
-	switch r.pasteWithShift {
-	case "1":
-		keys, name = keysCtrlShiftV, "Ctrl+Shift+V"
-	case "0":
-		keys, name = keysCtrlV, "Ctrl+V"
-	}
-	if err := r.press(ctx, keys); err != nil {
-		return r.fail(ctx, fmt.Sprintf("ydotool %s simulation failed (exit code: %d)", name, exitCodeOf(err)))
+	if err := r.pressPaste(ctx); err != nil {
+		return err
 	}
 	r.log.debug("Paste simulated successfully")
 	if err := r.beforeEnter(ctx); err != nil {
@@ -281,6 +291,35 @@ func (r *run) autoPaste(ctx context.Context, text string) error {
 	r.enterAndSave(ctx)
 	r.panel.notifyState(ctx, stateSuccess, preview(text), "")
 	return nil
+}
+
+// pressPaste is W32's paste key, or the matched rule's paste_keys (W36).
+func (r *run) pressPaste(ctx context.Context) error {
+	chords := []chord{{name: "key", keys: keysShiftIns}}
+	switch r.pasteWithShift {
+	case "1":
+		chords = []chord{{name: "Ctrl+Shift+V", keys: keysCtrlShiftV}}
+	case "0":
+		chords = []chord{{name: "Ctrl+V", keys: keysCtrlV}}
+	}
+	if r.rule != nil && r.rule.paste != nil {
+		chords = r.rule.paste
+	}
+	for _, c := range chords {
+		if err := r.press(ctx, c.keys); err != nil {
+			return r.fail(ctx, fmt.Sprintf("ydotool %s simulation failed (exit code: %d)", c.name, exitCodeOf(err)))
+		}
+	}
+	return nil
+}
+
+// sendDue is whether anything is sent after the paste: a rule's send_keys (W36), else the
+// Enter unless --no-auto-enter, or the save.
+func (r *run) sendDue() bool {
+	if r.rule != nil && r.rule.sendSet {
+		return !r.o.skipEnter && len(r.rule.send) > 0
+	}
+	return !r.o.skipEnter || r.saveAfter
 }
 
 // confirmSelection is W32's gate: the selection is read back until it holds text; cctx
@@ -337,7 +376,7 @@ func (r *run) readSelection(ctx context.Context, selection string) (string, stri
 // focus during the dictation, so it is given longer to show. Without --paste-with-shift
 // no window was pinned at Insert, so there is nothing to ask about.
 func (r *run) beforeEnter(ctx context.Context) error {
-	keyDue := !r.o.skipEnter || r.saveAfter
+	keyDue := r.sendDue()
 	if !r.refocused || !keyDue {
 		r.env.Sleep(enterDelay)
 	} else {
@@ -357,8 +396,13 @@ func (r *run) beforeEnter(ctx context.Context) error {
 	return err
 }
 
-// enterAndSave is W33's Enter and W34's save; a failure of either leaves the paste standing.
+// enterAndSave is W33's Enter and W34's save, or a rule's send_keys in their place (W36); a
+// failure leaves the paste standing.
 func (r *run) enterAndSave(ctx context.Context) {
+	if r.rule != nil && r.rule.sendSet {
+		r.sendRuleKeys(ctx)
+		return
+	}
 	if r.o.skipEnter {
 		r.log.debug("Enter key skipped (--no-auto-enter)")
 	} else if err := r.press(ctx, keysEnter); err != nil {
@@ -372,4 +416,18 @@ func (r *run) enterAndSave(ctx context.Context) {
 		return
 	}
 	r.log.info("Save simulated via Ctrl+S")
+}
+
+// sendRuleKeys presses a rule's send_keys in order, stopping at the first that fails.
+func (r *run) sendRuleKeys(ctx context.Context) {
+	if r.o.skipEnter {
+		r.log.debug("Send keys skipped (--no-auto-enter)")
+		return
+	}
+	for _, c := range r.rule.send {
+		if err := r.press(ctx, c.keys); err != nil {
+			r.problem(ctx, fmt.Sprintf("ydotool %s simulation failed (exit code: %d)", c.name, exitCodeOf(err)))
+			return
+		}
+	}
 }

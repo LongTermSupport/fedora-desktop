@@ -18,6 +18,11 @@ type options struct {
 	pasteWithShift string
 
 	language, claudeModel, claudeStyle, token, server string
+
+	// pasteRule is --paste-rule's window class (W36): answer the paste rule it matches and
+	// record nothing; pasteRuleSet says the option was given, since "" is a class too.
+	pasteRule    string
+	pasteRuleSet bool
 }
 
 // parseArgs reads the whole command line (W1-W3). An argument error is returned with the
@@ -31,6 +36,7 @@ func parseArgs(args []string) (options, error) {
 		"--session-token": &o.token,
 		"--claude-model":  &o.claudeModel,
 		"--claude-style":  &o.claudeStyle,
+		"--paste-rule":    &o.pasteRule,
 	}
 	flags := map[string]*bool{
 		"-c": &o.clipboard, "--clipboard": &o.clipboard,
@@ -69,6 +75,7 @@ func parseArgs(args []string) (options, error) {
 			}
 			*values[arg] = rest[0]
 			rest = rest[1:]
+			o.pasteRuleSet = o.pasteRuleSet || arg == "--paste-rule"
 		case flags[arg] != nil:
 			*flags[arg] = true
 		case strings.HasPrefix(arg, "-"):
