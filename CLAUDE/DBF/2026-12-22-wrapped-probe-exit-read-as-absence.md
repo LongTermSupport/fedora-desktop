@@ -1287,6 +1287,76 @@ decision: offsetting cuts, a port to Go, or the row allowed to rise.
 - The bash-limits gate fails a file under its row as well as over it, so an offset commit made
   before the fix it pays for fails the gate until the row is lowered.
 
+**Second independent review.** An independent reviewer read the unit and raised five points.
+
+1. `push.bash`, the account check: `grep -qxF` read any non-zero as "not authenticated", and
+   grep gives 2 for its own failure. It now runs under `probe_ok 1` (`26c272959`). `push.bash`
+   has no test, so there is no red and green for it.
+2. `release.bash` `cleanup()`, run from the EXIT trap: the cat-file probe stopped the script
+   when git failed, and that stop ended the trap before the changelog was restored and the
+   release branch removed. Red in `test-release.bash` (`6367743ad`: a git that fails on
+   cat-file, 63 passed, 4 failed); green in `f9b82bd3c`: the probe runs in prepare before the
+   tree changes, and its answer is kept as the restore command itself (`restoreChangelog`, the
+   checkout or the `rm`), which replaces the `committed` flag. 67 passed, 0 failed; the row
+   holds. The reviewer approved the design.
+3. `setup-netinstall-boot.bash` `set_grub_font`: `probe_ok 1 grep -q` on `/etc/default/grub`.
+   This is a behaviour change: a missing `/etc/default/grub` used to read as "no line", and
+   `echo >>` created the file; now the script stops. No code change.
+4. `scripts/git-hooks/pre-commit`: `b3aa74eec`'s `[ -f ]` on `--git-path MERGE_HEAD` counted a
+   MERGE_HEAD file that names no commit as a merge. Red in
+   `test-ccy-container-version-hook.bash` (`80dfc607b`: a garbage MERGE_HEAD, 111 passed, 1
+   failed); green in `9d550376d`, design B: the new `scripts/git-hooks/lib/merge-commit.bash`,
+   run (not sourced) like `staged-scan-list.bash`, prints the commit MERGE_HEAD names or
+   nothing; only `git rev-parse -q --verify MERGE_HEAD`'s 1 is "no merge", any other non-zero
+   stops the hook. Pre-commit stays exactly at its row, 206/0/230; 112 passed, 0 failed.
+   Design A, sourcing `scripts/lib/probe.bash` and `if probe_ok 1 git rev-parse ...`, measured
+   206/0/229 with the gate quiet, but the two suites that copy the hooks directory would have
+   needed `lib/probe.bash` placed beside the copy, and the row lowered. Where the lib is
+   reached: `core.hooksPath=scripts/git-hooks` (`play-git-hooks-security.yml`) runs the hooks in
+   place from the checkout, as do `qa-ccy-version-bump.bash` and `qa-ccy-merge-commits.bash`;
+   `test-ccy-container-version-hook.bash` and `test-secret-scan.bash` copy the whole directory;
+   `play-vm-test-lab.yml` copies only `lib/secret-scan.bash`, not the hook. No copy names the
+   hook's libs one by one.
+5. The words in the `-e` EREs must equal the live tool's whole stderr. Run with plain commands,
+   stderr to its own file, bytes read: `git remote get-url` with no origin (2, "error: No such
+   remote 'origin'"), `gh release view` of a missing tag (1, "release not found") and `gh api`
+   of missing contents (1, one line "gh: Not Found (HTTP 404)", the JSON body on stdout).
+   Live-verified: `push.bash` 527, `release.bash` 272, `push.bash` 169 and 216, and
+   `check-pinned-versions.bash`'s 404 fallback. Unverified words, kept as written (they fail
+   closed): `push.bash` 205 (`gh repo view`, read by eye only) and `push.bash` 450
+   (`gh auth switch`, not run, as it acts on the login). A machine check of the words was
+   refused (#851) and was not completed by other means.
+
+The exit codes of `git rev-parse -q --verify MERGE_HEAD` (1 for no MERGE_HEAD and for one
+naming no commit, 0 for a valid one, 128 when git itself fails) were measured in a throwaway
+repository, since removed. An uncommitted script was tried first and refused
+(R-UNTRACKED-SCRIPT-GIT-MUTATION); the commands were then run directly in one
+`bash -c 'set -euo pipefail; ...'` call, the route R-BASH-SAFE-MODE-PRELUDE-MISSING names. The
+two guards' wordings pull apart (one git command per Bash call, against `bash -c` with the
+prelude); that is on the owner's readiness list as a wording item.
+
+Correction: the SC2251 at `push.bash` 519 (`! IFS=... read -d ''`) is on F44 as it stands.
+`26c272959`'s message says it came in with `e7b77cff8`; that is wrong, and the message cannot
+be changed. The line is left as it is in this unit.
+
+Rule gaps for U5: helper calls are reported as `value probe_ok` (`push.bash` 450; `release.bash`
+192, 218 and 273, which replace the line numbers in the list above), and the split
+`x=$(probe) || [ "$?" -eq 1 ]` is flagged as `probe git`.
+
+Observed, not changed: `staged-scan-content.bash` keys on the MERGE_HEAD file itself; with a
+garbage MERGE_HEAD its `git ls-tree` fails under errexit, so the hook stops and refuses the
+commit (fails safe).
+
+Slips and refusals during the review fixes:
+
+- Refused: `{ cmd; echo rc; }` groups recording exit codes (R-BASH-SAFE-MODE-PRELUDE-MISSING).
+- Refused: a wait whose `pgrep -f` pattern matched its own command line (R-PGREP-SELF-MATCH).
+- Refused: a `sed -n` read (R-SED-FILE-MODIFICATION); the files were then read with Read, the
+  route the guard's own message names.
+- Not refused: a read-only `git stash list`, which the unit's rules forbade.
+- Not refused: statements joined with `;` instead of `&&`, more than once.
+- Not refused: an earlier wait with the same `pgrep` self-match hazard.
+
 ## Decisions referred to the owner
 
 1. **Finding 6, `src-go/internal/lightning/watch/tripwire.go:549`, in a frozen tree.** The tree
