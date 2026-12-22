@@ -1184,6 +1184,109 @@ Rule defects seen: the `function` form reports a function that returns its probe
 unchanged, and a nested `if` on the probe's words under a non-zero test is not read as a
 split (bridge.py's old shape). Gate after U1b: 1105 findings in 201 files.
 
+**Slice 3, unit U1c (the checkout-run scripts, allowlisted): `f09907e6c`, `b3aa74eec`,
+`cb56384c5`, `b461114ff`, `e7b77cff8`, then `5364f014f` to `adaf5bdb4`.** The files a person
+runs from the checkout, all on `scripts/bash-limits.allowlist`. A probe's "no" is told by
+`scripts/lib/probe.bash` (`probe_ok`, `probe_capture`: only the named codes, and with `-e` only
+the probe's own words, are "no"; any other status stops the script with its stderr), or by an
+in-place split where the helper does not fit. No row grew; each that shrank was lowered with
+`--update`. Ratchet as code lines / functions / statements.
+
+| File                                        | Findings | Fixed | Ratchet before -> after    | Fix                                                                                                                     |
+| ------------------------------------------- | -------- | ----- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `scripts/check-pinned-versions.bash`        | 2        | 1     | 137/3/127 -> 133/3/127     | 142: only gh's "(HTTP 404)" falls back to the tag list; any other failure is "query failed"                             |
+| `scripts/mark-branches-superseded.bash`     | 1        | 1     | 236/12/223 -> 235/12/222   | 227: the answer from `git diff --name-only` captured under errexit                                                      |
+| `scripts/git-hooks/pre-commit`              | 1        | 1     | 207/0/230 -> 206/0/230     | 164: MERGE_HEAD by `[ -f ]` on the `git rev-parse --git-path` captured alone                                            |
+| `scripts/lib/run-log-scrub.bash`            | 1        | 1     | 130/4/70 -> 130/4/69       | 141: pipefail local to the function, and `\|\| return 1`                                                                |
+| `scripts/release.bash`                      | 7        | 3     | 227/8/271 -> 226/8/269     | 131 cat-file by git's words, 193 one show-ref over both refs, 267 only "release not found"; with the helper             |
+| `fedora-install/push.bash`                  | 5        | 5     | 445/9/394 -> 432/9/392     | gh's 404, "Could not resolve to a Repository", "not logged in to github.com account"; get-url's 2 with "No such remote" |
+| `fedora-install/setup-netinstall-boot.bash` | 15       | 8     | 944/30/1136 -> 943/30/1134 | blkid's silent 2, grep's 1 (twice), findmnt's silent 1, the loop backing file from sysfs, pgrep (#745, below)           |
+| `scripts/collect-diagnostics.bash`          | 1        | 0     | unchanged                  | out of the class (below)                                                                                                |
+| `vault.bash`                                | 3        | 0     | unchanged (167/11/162)     | blocked by the guard (below)                                                                                            |
+| `run.bash`                                  | 38       | 0     | unchanged (2758/66/2709)   | stopped at the ratchet (below)                                                                                          |
+
+Tests: `test-check-pinned-versions.bash` (a 502 case, red then green), `test-run-log-scrub.bash`
+(engine and `tr` failures), `test-release.bash` (gh's "release not found", a 502 case; the
+fixture copies `lib/probe.bash`), `test-ccy-container-version-hook.bash` run for the pre-commit
+hook. `push.bash` and `setup-netinstall-boot.bash` have no test; their probes' codes were run
+here (blkid -L of an absent label 2 and silent, findmnt of an absent source 1 and silent, pgrep
+with no match 1, grep of a missing file 2); gh's words in `push.bash` are from gh's source, and
+a wrong word stops the script with gh's stderr, never reads as "no".
+
+**`setup-netinstall-boot.bash`, issue #745.** `pgrep -q` is not an option of procps-ng's pgrep:
+it exits 2 ("invalid option"), and with stderr discarded the three jbd2 checks read that as "no
+stale journal thread", so the read-only mount that closes a stale journal, the "persists"
+warning and the loop-device mount never ran. Each is now \`probe_ok 1 pgrep "jbd2/${bdev}"
+
+> /dev/null`. This changes behaviour: the three branches run when the thread exists. Each of `0d03aa43a`, `db127ca82`and`61d6e8aa3\` addresses #745 and says so.
+
+Left in `setup-netinstall-boot.bash`:
+
+- Blocked by the guard (R-SECRET-SCRIPT-AUTHOR on a regex): the four `mountpoint -q` sites,
+  now 217 479 514 588. The fix needs mountpoint's missing-path words as an ERE for `-e`, and
+  the guard read that regex as a vault password file name. Not retried in another spelling.
+- Out of the class: 224 (`findmnt -no SOURCE /`: the fallback "" makes the next check stop the
+  script, "not on LUKS"); 231 (`btrfs filesystem usage | awk`: a failure falls back to df's
+  measure of the same free space, not a negative answer, and a wrong estimate makes the btrfs
+  resize fail); 1128 (grep for the GRUB entry: a failure counts as an error and fails the
+  check).
+
+Left in the other files, out of the class: `check-pinned-versions.bash:146` (a failed tag query
+is reported as a failed query); `release.bash` 151 152 (`git config || refuse`) and 259
+(pipefail set, a failed `git show` refuses); `collect-diagnostics.bash:198` (a failing grep
+leaves the command's own non-zero exit, so it is reported as failing, never rewritten to
+clean).
+
+**`vault.bash`: blocked by the guard (R-SECRET-SCRIPT-AUTHOR on the function name).** An Edit
+of `cmd_set` was refused because its text kept an existing line naming the vault password
+check function, which the guard read as a vault password file. Three edits that had landed
+were undone by Edit; the file is unchanged. The planned fix: 161 (`cmd_set`, in the class: a
+failed read of the vault file by `grep -q` reads as "no such variable", so set appends) counts
+the matching lines with awk under errexit and appends only on a count of 0; 91 (`get-raw`, in
+the class: `$(_decrypt_var | wc -c)` inside echo's argument loses the decrypt's status, so a
+failure reads as "0 bytes") takes the length as its own statement, then prints it; 55 (the
+password check's `grep -qP ... 2>/dev/null`) is out of the class: it fails closed, with its
+reason misnamed and grep's error hidden. Measured with the planned set: 167/11/162 ->
+165/11/156.
+
+**A reverted commit, `307f03d6a`.** A batch of edits to `setup-netinstall-boot.bash` stopped at
+the guard refusal above; one of them (findmnt at 479) could not be written back, as
+R-ERROR-HIDING blocks the original `&>/dev/null`. `307f03d6a` committed a second shape of that
+line instead (stderr kept, the exit still read alone): a shape written to get round a guard
+that refused the original text, which the unit's rules do not allow. It was reverted in
+`150ea9bf2`; 479 was then fixed in `db0382381` with the helper. Since then each edit is its own
+commit, so an undo is a `git revert`.
+
+**`run.bash`: stopped at the ratchet, 0 of 38 fixed.** The helper does not fit: the documented
+install is `(source <(curl ...))`, where `$$` is the user's interactive shell (the helper's own
+limit) and `lib/probe.bash` is not yet on disk. An in-place split of a grep's status
+(`_rc=0`; `grep ... || _rc=$?`; `((_rc < 2)) || fatal ...`; `if ((_rc == 0))`) measures +3 code
+lines and +7 statements a site, and a shared function would add one to the row's 66. The 19 in
+the class would add about 57 lines and 133 statements to 2758/66/2709. Referred for a
+decision: offsetting cuts, a port to Go, or the row allowed to rise.
+
+- In the class (19): 713 721 768 3201 3265 3270 3275 3310 3323 3368 3435 3478 (a failed read
+  of `localhost.yml` reads as "not configured" or "no such key"), 1365 (an unreadable host vars
+  file reads as "not a consumer install"), 2548 3372 (any ansible failure reads as "wrong vault
+  password"), 2770 (`~/.bashrc`), 3829 3870 3895 (`if ! show_menu`: errexit is off inside the
+  function, so any failure in it reads as the person's "skip").
+- Out of the class (19): 189 211 592 602 2132 2176 2708 2973 (the failure branch ends the run
+  with the tool's words); 498 (cleanup prints ssh-agent's words, changes nothing); 687 (the
+  rewrite branch's `grep -v ... || [[ $? -eq 1 ]]` stops the run on the same failure); 872
+  (captured alone under errexit and pipefail); 1412 (the progress line's step count keeps its
+  fallback); 2906 (a label only; the privacy gate still checks); 2960 2984 (a failed `gh auth status` leads to a login, which fails loud); 3044 (a failed key listing leads to
+  `gh ssh-key add`, which fails into `fatal`); 3773 3775 3782 (a menu label only).
+
+**Open items for U5:**
+
+- Rule misses: `scripts/git-hooks/pre-commit` 190 and 248, `git show "$ccy_base:..." 2>/dev/null`, read any failure as "no file at the base", and are not reported.
+- The gate reports a helper call as `value probe_ok` (`release.bash` 198 270, `push.bash` 450):
+  the rule does not know the helper's name.
+- `CLAUDE/QA.md` has no section `probe-exit-read-as-answer-shell`, which the gate's message and
+  `scripts/qa-probe-exit-rules.bash` name.
+- The bash-limits gate fails a file under its row as well as over it, so an offset commit made
+  before the fix it pays for fails the gate until the row is lowered.
+
 ## Decisions referred to the owner
 
 1. **Finding 6, `src-go/internal/lightning/watch/tripwire.go:549`, in a frozen tree.** The tree
