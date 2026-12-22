@@ -806,9 +806,16 @@ func (s Store) SessionSeat(n SessionName, t TeamID) Seat {
 	return Seat{dir: s.Session(n) + "/" + t.text()}
 }
 
-// ReleasedSession is where a released session seat directory is moved, never read again.
+// ReleasedSessions is the directory a session's released seat directories are moved into, one
+// per team and claim, named as ReleasedSession names them.
+func (s Store) ReleasedSessions(n SessionName) string {
+	return s.Released() + "/sessions/" + n.text()
+}
+
+// ReleasedSession is where a released session seat directory is moved. A release never reads it
+// again; the next take of the same session and team reads its work.json alone (issue 178).
 func (s Store) ReleasedSession(n SessionName, t TeamID, c ClaimID) Seat {
-	return Seat{dir: s.Released() + "/sessions/" + n.text() + "/" + t.text() + "-" + c.text()}
+	return Seat{dir: s.ReleasedSessions(n) + "/" + t.text() + "-" + c.text()}
 }
 
 // ReleasedPool is where a released held/ or a replaced pool record is moved, never read again.

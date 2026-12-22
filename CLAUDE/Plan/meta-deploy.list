@@ -54,34 +54,34 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
-# ccy v0.1.67 (sudo, no prompt beyond its priming; no reboot), the play alone and first: the pinned
-# ccy release moves to v0.1.67 (files/usr/local/share/ccy/ccy-release.pin; launcher 3.125.22,
-# container 2.84.736). Every ccy command is downloaded against its pinned sha256, the launcher
-# and its libs come from the release tarball, and the image is rebuilt at its first launch. v0.1.67 also carries
-# the qa-lxc-attach-streams and qa-nokill-containerwatch gates as release commands, and the package
-# caches' size cap, a command the image build puts in the image (nothing is installed for it on the host). It runs ahead of
+# ccy v0.1.68 (sudo, no prompt beyond its priming; no reboot), the play alone and first: the pinned
+# ccy release moves to v0.1.68 (files/usr/local/share/ccy/ccy-release.pin; launcher 3.125.23,
+# container 2.84.737). Every ccy command is downloaded against its pinned sha256, the launcher
+# and its libs come from the release tarball, and the image is rebuilt at its first launch. v0.1.68 carries
+# the seat-ledger fix: a seat keeps its work ledger across a restart (its image carries teamchat
+# v0.1.68). It runs ahead of
 # the named plays below that build on it. Report the PLAY RECAP line
-# and what `ccy --version` prints (ccy version 0.1.67).
+# and what `ccy --version` prints (ccy version 0.1.68).
 playbooks/imports/play-claude-yolo.yml
 
-# ccy v0.1.67, ccc (no prompt beyond the run's sudo priming), after the entry above: ccc is rebuilt
-# held to the release launcher's required container version, 2.84.736. Report the PLAY RECAP line and whether
+# ccy v0.1.68, ccc (no prompt beyond the run's sudo priming), after the entry above: ccc is rebuilt
+# held to the release launcher's required container version, 2.84.737. Report the PLAY RECAP line and whether
 # `ccc --version` runs.
 playbooks/imports/play-claude-code-consumer.yml
 
 # Plan 00270 Task 4.3, the plays it needs by name (no run.bash --changed, so a host with updates
 # on hold never runs every changed play). The two entries above ran play-claude-yolo.yml, which moves ccy to the pinned
-# ccy release v0.1.67 (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
+# ccy release v0.1.68 (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
 # ccy-sessions, ccy-teams, _ccy-token-usable and _ccy-network-policy are downloaded against their
 # pinned sha256 instead of built (the old ccy-token-usable and ccy-network-policy copies are removed), and the bash launcher, its libs (the one-key agent
 # ssh_agent_filter.py among them), the cc files and the image's build context come from the
 # release tarball, the bash launcher laid down before the image build and any lib/ file the release
-# does not carry removed; the image is rebuilt from the release's commit (container 2.84.736), its
-# teamchat member kit the release's teamchat v0.1.67 binary, plugin and settings.json (modes
+# does not carry removed; the image is rebuilt from the release's commit (container 2.84.737), its
+# teamchat member kit the release's teamchat v0.1.68 binary, plugin and settings.json (modes
 # 755/644, none group- or other-writable).
 # play-claude-code-consumer.yml rebuilds ccc held to the release launcher's required container
-# version, 2.84.736. This entry, play-podman.yml, rebuilds container-images, and the image
-# build's prune then counts project images a 3.x ccy built as older than release 0.1.67: those no
+# version, 2.84.737. This entry, play-podman.yml, rebuilds container-images, and the image
+# build's prune then counts project images a 3.x ccy built as older than release 0.1.68: those no
 # container uses are removed, each named on stderr. The two entries after it install podfreeze
 # and lxcfreeze from the same release.
 # From this release (Plan 00282 Task 0.4, the v1 deactivation; sudo with no prompt beyond its priming,
@@ -90,7 +90,7 @@ playbooks/imports/play-claude-code-consumer.yml
 # chooser never offers or takes a v1 team; a launch on no team carries no v1 kit; ccy-teams remove
 # still takes a running v1 team down; the v1 plays are not touched.
 # Report each PLAY RECAP, whether the image build passed, the `removed tag` lines of the prune,
-# what `ccy --version` and `ccy -v` print afterwards (v0.1.67; ccy version 0.1.67 and a Hash), the Dockerfile's version and hash labels (2.84.736), and
+# what `ccy --version` and `ccy -v` print afterwards (v0.1.68; ccy version 0.1.68 and a Hash), the Dockerfile's version and hash labels (2.84.737), and
 # whether `ccc --version` runs.
 playbooks/imports/play-podman.yml
 
@@ -170,14 +170,14 @@ playbooks/imports/optional/common/play-teamchat-element.yml
 00254-lightning-default-team-client/acceptance.bash
 
 # Plan 00270 Task 3.3 (sudo, no prompt beyond the run's one sudo priming): the teamchat release
-# pin moves to v0.1.67 (files/usr/local/share/teamchat/teamchat-release.pin). The admin and member parts only: it downloads teamchat and teamchat-admin for
+# pin moves to v0.1.68 (files/usr/local/share/teamchat/teamchat-release.pin). The admin and member parts only: it downloads teamchat and teamchat-admin for
 # this machine's architecture, refuses each unless its sha256 is the pinned one, places them at
 # the homes named by the release's source digest, then swaps /usr/local/sbin/teamchat-admin (the
 # admin tag: the member tag alone leaves that link at the old release), the kit's current link
 # and /usr/local/bin/teamchat. It declares no team and applies none (the teams part is not
 # run). RUN ONLY on a host that has teamchat_owner_group in its host_vars (the play fails
 # without it). Report the PLAY RECAP line, then what `teamchat version` and
-# `teamchat-admin version` print: the digest should be a4457f94f6a13da1da90a1609773e0352fb24963.
+# `teamchat-admin version` print: the digest should be 9cd5ec93440de16de5f10623b4ce1e8ea32d46f5.
 playbooks/imports/play-teamchat.yml --tags admin,member
 
 # The private-name guard's pinned list is absent in this checkout (`scripts/qa-private-names.bash

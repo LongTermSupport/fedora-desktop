@@ -15,7 +15,9 @@ const OpFailoverReturning = "failover.returning"
 // back, and the stand-in acting for it hands back after the wait. The marker is set only while a
 // seat the declaration names a standby acts, so it can never name a primary that already leads;
 // withdrawing an unset marker is no failure. A pending operation is finished instead, and the
-// marker is left for the tick to decide again from a new reading. The roster is published with
+// marker is left for the tick to decide again from a new reading. Setting it also needs the declared
+// coordinator read online by this run, so a primary that left again after the tick's reading leaves
+// the marker unset. The roster is published with
 // the marker, so the members read it from the roster they already follow.
 func RunReturning(ctx context.Context, d Deps, team declare.Team, on bool) (Result, error) {
 	r := newRun(d, team, OpFailoverReturning)
@@ -38,12 +40,35 @@ func (r *run) returning(ctx context.Context, on bool) error {
 	if f.Returning == on {
 		return nil
 	}
+	if on {
+		if err := r.primaryOnline(ctx); err != nil {
+			return err
+		}
+	}
 	r.setReturning(on)
 	if err := r.save(StepRoles); err != nil {
 		return err
 	}
 	r.note(fmt.Sprintf("returning %v", on))
 	return r.converge(ctx, StepRooms)
+}
+
+// primaryOnline refuses, before any write, a returning marker while the declared coordinator is not
+// seen online: the tick that asked read the presence a moment ago, and the marker starts the
+// stand-in's hand-back, so the child verb reads it again. A presence that cannot be read, or that
+// the homeserver has never recorded, is no verdict that the primary is back, so it refuses too. A
+// primary read as not online is a refusal (drift); a read that failed is a plain failure, so the
+// tick treats it as an error to try again from a new reading, not as a decision about the primary.
+func (r *run) primaryOnline(ctx context.Context) error {
+	primary := r.team.Coordinator
+	state, found, err := r.d.Admin.Presence(ctx, r.userID(primary))
+	if err != nil {
+		return fmt.Errorf("reading the presence of the primary %s: %w", primary, err)
+	}
+	if !found || state != "online" {
+		return refused(StepRoles, fmt.Errorf("the primary %s is not online (presence %q, recorded %v): the returning marker waits for it", primary, state, found))
+	}
+	return nil
 }
 
 // checkStandIn refuses, before any write, a declaration that omits the seat acting as a stand-in: the
