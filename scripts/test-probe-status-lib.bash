@@ -25,7 +25,7 @@ check() {
 }
 
 # The stub probe: stub CODE; CODE "TERM" kills the stub itself.
-mkdir -p "${TMPROOT}/bin" "${TMPROOT}/run/lib" "${TMPROOT}/nolib" "${TMPROOT}/old/lib" "${TMPROOT}/bad/lib"
+mkdir -p "${TMPROOT}/bin" "${TMPROOT}/run/lib" "${TMPROOT}/nolib" "${TMPROOT}/old/lib" "${TMPROOT}/bad/lib" "${TMPROOT}/cut/lib"
 cat >"${TMPROOT}/bin/stub" <<'EOF'
 #!/usr/bin/env bash
 [[ "$1" == TERM ]] && kill -TERM "$$"
@@ -37,8 +37,13 @@ ln -s "${LIB}" "${TMPROOT}/run/lib/probe-status.bash"
 printf '# shellcheck shell=bash\n' >"${TMPROOT}/old/lib/probe-status.bash"
 # A file that fails to load.
 printf '# shellcheck shell=bash\nreturn 1\n' >"${TMPROOT}/bad/lib/probe-status.bash"
+# A load cut short, as a `source <(curl ...)` can be: probe_yes alone, its stop helper missing.
+{
+    printf '# shellcheck shell=bash\n'
+    PATH="${TMPROOT}/bin:${PATH}" bash -c 'source "$1" && declare -f probe_yes' _ "${LIB}"
+} >"${TMPROOT}/cut/lib/probe-status.bash"
 SOURCE_LINE="$(cat <<'EOF'
-{ source "$(dirname "${BASH_SOURCE[0]}")/lib/probe-status.bash" && declare -F probe_yes >/dev/null; } || { echo "probe-status.bash missing or without probe_yes" >&2; exit 1; }
+{ source "$(dirname "${BASH_SOURCE[0]}")/lib/probe-status.bash" && [[ ${_PROBE_STATUS_LOADED:-} == 1 ]]; } || { echo "probe-status.bash missing or not fully loaded" >&2; exit 1; }
 EOF
 )"
 
@@ -96,6 +101,54 @@ check "a lib file without probe_yes stops at the source line" "$(stopped)" stopp
 
 PRELUDE=':' run "${TMPROOT}/bad" 'if probe_yes 1 stub 1; then echo yes; else echo "no"; fi; echo after'
 check "a function called after a failed source stops, never reads as no" "$(stopped)" stopped
+
+PRELUDE=':' run "${TMPROOT}/cut" 'if probe_yes 1 stub 2; then echo yes; else echo "no"; fi; echo after'
+check "a load cut short after probe_yes stops at the source line" "$(stopped)" stopped
+check "and says so" "$(has "${ERR}" "probe-status.bash missing or not fully loaded")" yes
+
+case_in 'if probe_yes 1 stub 255; then echo yes; else echo "no"; fi; echo after'
+check "a real status 255 (ssh, rsync) stops the script" "$(stopped)" stopped
+check "with status 255" "${RC}" 255
+check "the message names status 255" "$(has "${ERR}" "status 255")" yes
+check "and claims no signal, 255 being none" "$(has "${ERR}" "signal")" no
+
+case_in 'if probe_yes 1 stub 130; then echo yes; else echo "no"; fi; echo after'
+check "a real status 130 stops the script" "$(stopped)" stopped
+check "the message gives the status and the signal only as a maybe" "$(has "${ERR}" "status 130 (signal INT if it was killed)")" yes
+check "and never says it was killed" "$(has "${ERR}" "killed by")" no
+
+case_in 'if probe_yes 18446744073709551617 stub 1; then echo yes; else echo "no"; fi; echo after'
+check "a NO_CODE over 3 digits is refused, never wrapped to 1" "$(stopped)" stopped
+
+# Pinned limit: inside $( ) the stop ends only the substitution, so the caller reads it as no.
+IN_SUBSTITUTION="$(cat <<'EOF'
+if x=$(probe_yes 1 stub 2); then echo yes; else echo "no"; fi; echo after
+EOF
+)"
+case_in "${IN_SUBSTITUTION}"
+check "inside \$( ) a failure reads as no (no caller may use that form)" "${RC}:${OUT}" "0:no
+after"
+
+# A bare source into an interactive shell is refused; one in a subshell of it loads.
+interactive() {
+    RC=0
+    OUT="$(PATH="${TMPROOT}/bin:${PATH}" bash --norc -i -c "$1" _ "${LIB}" 2>"${TMPROOT}/err" </dev/null)" || RC=$?
+    ERR="$(<"${TMPROOT}/err")"
+}
+BARE_SOURCE="$(cat <<'EOF'
+source "$1"; echo "rc=$? $(declare -F probe_yes)"
+EOF
+)"
+SUBSHELL_SOURCE="$(cat <<'EOF'
+( source "$1" && [[ ${_PROBE_STATUS_LOADED:-} == 1 ]] && declare -F probe_yes )
+EOF
+)"
+interactive "${BARE_SOURCE}"
+check "a bare source from an interactive shell is refused" "${OUT}" "rc=1 "
+check "and says so" "$(has "${ERR}" "probe-status.bash: not for an interactive shell")" yes
+
+interactive "${SUBSHELL_SOURCE}"
+check "a source in a subshell of an interactive shell loads" "${RC}:${OUT}" "0:probe_yes"
 
 # run.bash's shape: the body in a subshell of a shell that is not the script's own. The parent
 # ignores TERM and must outlive the stop: the library sends no signal to $$.
