@@ -2,8 +2,8 @@ name: Leak scan
 
 # The secret scan runs for every change, documentation included: pasted secrets and logs turn up
 # in prose first, so this workflow has no scope gate and no path filter, and
-# .github/actions-qa-ci.yml lists it under docsOnly.exempt (actionsqaci.scopedRun). qa.yml's own
-# gitleaks job stays until this check is a required check of the protected line.
+# .github/actions-qa-ci.yml lists it under docsOnly.exempt (actionsqaci.scopedRun). This check is
+# required on the protected line, and it is CI's only gitleaks job.
 # TestTheLeakScanWorkflowRunsOnEveryChange (src-go/qa/toolchain) holds this shape.
 
 on:
