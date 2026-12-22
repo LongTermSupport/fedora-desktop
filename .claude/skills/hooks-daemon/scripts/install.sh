@@ -59,10 +59,13 @@ fi
 # checkout, when <dir> is inside a linked worktree: its git directory differs
 # from the common directory every worktree shares. A plain checkout, the main
 # worktree, a directory outside a repository and a host without git return 1.
+# git's own GIT_* variables are dropped for that one call: a git hook exports
+# them (GIT_DIR overrides -C), so a hook in a worktree would otherwise make
+# every directory, the main checkout included, read as that worktree (#1040).
 _hooks_daemon_linked_worktree_main() {
     local _dirs _git_dir _common_dir
     command -v git > /dev/null || return 1
-    _dirs="$(git -C "$1" rev-parse --path-format=absolute --git-dir --git-common-dir 2>&1)" || return 1
+    _dirs="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE git -C "$1" rev-parse --path-format=absolute --git-dir --git-common-dir 2>&1)" || return 1
     { IFS= read -r _git_dir && IFS= read -r _common_dir; } <<< "$_dirs" || return 1
     [ "${_git_dir:0:1}" = "/" ] || return 1
     [ "${_common_dir:0:1}" = "/" ] || return 1
