@@ -154,6 +154,13 @@
         msg: enrol
       when: "'is not enrolled' in key_test['stdout']"
 
+    - name: A read in its own task that notifies a handler
+      ansible.builtin.command: tool reload  # EXPECT-FINDING
+      register: tool_reload
+      changed_when: tool_reload.rc == 0
+      failed_when: false  # FAIL-FAST-OK: fixture best-effort step
+      notify: restart thing
+
 - name: A probe in a handler-free task list
   hosts: localhost
   tasks:
