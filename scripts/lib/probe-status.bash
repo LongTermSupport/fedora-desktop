@@ -24,7 +24,7 @@
 # stop, never let a later `if probe_yes` read 127 as "no". The last line sets a sentinel, so
 # test it, not a function:
 #   { source "<checkout>/scripts/lib/probe-status.bash" && [[ ${_PROBE_STATUS_LOADED:-} == 1 ]]; } ||
-#     { echo "probe-status.bash missing or not fully loaded" >&2; exit 1; }
+#     { echo "scripts/lib/probe-status.bash is missing from this checkout or did not load: a checkout pinned (RUN_BASH_GIT_REF) to a commit from before the lib, or a damaged copy" >&2; exit 1; }
 
 [[ $- == *i* && ${BASH_SUBSHELL} -eq 0 ]] && { echo "probe-status.bash: not for an interactive shell" >&2; return 1; }
 

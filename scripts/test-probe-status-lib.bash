@@ -43,7 +43,7 @@ printf '# shellcheck shell=bash\nreturn 1\n' >"${TMPROOT}/bad/lib/probe-status.b
     PATH="${TMPROOT}/bin:${PATH}" bash -c 'source "$1" && declare -f probe_yes' _ "${LIB}"
 } >"${TMPROOT}/cut/lib/probe-status.bash"
 SOURCE_LINE="$(cat <<'EOF'
-{ source "$(dirname "${BASH_SOURCE[0]}")/lib/probe-status.bash" && [[ ${_PROBE_STATUS_LOADED:-} == 1 ]]; } || { echo "probe-status.bash missing or not fully loaded" >&2; exit 1; }
+{ source "$(dirname "${BASH_SOURCE[0]}")/lib/probe-status.bash" && [[ ${_PROBE_STATUS_LOADED:-} == 1 ]]; } || { echo "scripts/lib/probe-status.bash is missing from this checkout or did not load: a checkout pinned (RUN_BASH_GIT_REF) to a commit from before the lib, or a damaged copy" >&2; exit 1; }
 EOF
 )"
 
@@ -94,7 +94,7 @@ check "no command is refused" "$(stopped)" stopped
 
 run "${TMPROOT}/nolib" 'if probe_yes 1 stub 1; then echo yes; else echo "no"; fi; echo after'
 check "a missing lib file stops at the source line" "$(stopped)" stopped
-check "and says so" "$(has "${ERR}" "probe-status.bash missing")" yes
+check "and says so" "$(has "${ERR}" "probe-status.bash is missing from this checkout or did not load")" yes
 
 run "${TMPROOT}/old" 'if probe_yes 1 stub 1; then echo yes; else echo "no"; fi; echo after'
 check "a lib file without probe_yes stops at the source line" "$(stopped)" stopped
@@ -104,7 +104,7 @@ check "a function called after a failed source stops, never reads as no" "$(stop
 
 PRELUDE=':' run "${TMPROOT}/cut" 'if probe_yes 1 stub 2; then echo yes; else echo "no"; fi; echo after'
 check "a load cut short after probe_yes stops at the source line" "$(stopped)" stopped
-check "and says so" "$(has "${ERR}" "probe-status.bash missing or not fully loaded")" yes
+check "and says so" "$(has "${ERR}" "probe-status.bash is missing from this checkout or did not load")" yes
 
 case_in 'if probe_yes 1 stub 255; then echo yes; else echo "no"; fi; echo after'
 check "a real status 255 (ssh, rsync) stops the script" "$(stopped)" stopped
