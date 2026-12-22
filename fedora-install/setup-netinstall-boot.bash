@@ -574,7 +574,7 @@ mount_fdinst() {
     # of reading fresh data from disk. Mounting via a loop device creates a fresh
     # block layer path that bypasses the stale kernel cache.
     local bdev=${fdinst_dev##*/}
-    if pgrep -q "jbd2/${bdev}" 2>/dev/null; then
+    if probe_ok 1 pgrep "jbd2/${bdev}" >/dev/null; then
         echo "  Stale jbd2/${bdev} detected — mounting via loop device..."
         FDINST_LOOP=$(losetup --find --show "$fdinst_dev")
         mount "$FDINST_LOOP" "$FDINST_MOUNT"
