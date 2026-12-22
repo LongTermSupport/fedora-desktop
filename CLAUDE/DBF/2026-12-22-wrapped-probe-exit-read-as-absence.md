@@ -1184,10 +1184,12 @@ Rule defects seen: the `function` form reports a function that returns its probe
 unchanged, and a nested `if` on the probe's words under a non-zero test is not read as a
 split (bridge.py's old shape). Gate after U1b: 1105 findings in 201 files.
 
-**Slice 3, unit U3 (tests), partial: `b6bca9d02`, `f259fc5d5`, `04cc3f879`, `6db4cea60`,
-`67e7cc703`.** Of the 427 findings in the 39 test files, 332 in 13 files were examined: 301
-fixed, 31 left as findings. 95 in 26 files were not reached (the unit stopped at its context
-budget). Each test now tells its probe's "no" from the probe failing in its own idiom: grep's 1
+**Slice 3, unit U3 (tests): `b6bca9d02`, `f259fc5d5`, `04cc3f879`, `6db4cea60`, `67e7cc703`,
+then (U3b, one file a commit) `8d8ab1b17` to `333dd8037`, 21 commits.** All 427 findings in
+the 39 test files were examined: 355 fixed, 71 left as findings with the reason the hazard
+cannot arise there, 1 left in the class because the guard refused its edit. The first 13 files
+took 332 findings (301 fixed, 31 left); U3b took the other 26 files' 95 (54 fixed, 41 left).
+Each test now tells its probe's "no" from the probe failing in its own idiom: grep's 1
 from 2 and over by an explicit status and `case`, a failed read giving a line no check expects
 (`UNREADABLE`, `error: …`), a read the test cannot go on without stopping it, and in
 `test-ccy-token-failover-play.bash` a failed read recorded so that `check` fails the case
@@ -1198,6 +1200,21 @@ log counters of `test-shutdown-with-update.bash` (`lines`, `matching`, `warnings
 `test-agent-bus-install.bash` (36 sites); each reader was examined, and each file's other sites
 one by one. Twelve of the 13 files were run after the change, all green; not run:
 `test-shutdown-with-update.bash`, whose contract group fetches the pinned ccy-sessions release.
+
+U3b used `scripts/lib/probe.bash` where a predicate sits in an `if` chain (`probe_ok 1 grep`
+in `test-ccy-ssh-handling.bash` and `test-run-bash-git-ref.bash`, so a file grep cannot read
+stops the suite), and elsewhere the file's own `yes_no` or a `case` on the status. Readers
+shared by many sites were changed once: `calls` of `test-run-bash-consumer.bash` (7 sites),
+`menu_says`/`supply_has` of `test-ccy-ssh-handling.bash`, `code_lines` of
+`test-run-bash-git-ref.bash`; each reader was examined and a sample of its sites read. The
+ssh-keygen probes (`test-run-bash-ssh-agent-start.bash`, `tests/helpers/ssh_passphrase/test_cli.py`)
+take "needs a passphrase" only on ssh-keygen's own words, as it exits 255 for a missing key
+too. `dir_untouched` of `test-ccy-info-flags.bash`, an empty `find` answer read as
+"untouched", was found by reading (the gate does not report its `[ -z "$(find …)" ]` shape)
+and fixed with the rest. 23 of the 26 files were run after the change, all green; not run:
+`test-run-bash-consumer.bash` (builds the real Go command), `test-ccy-info-flags.bash`
+(downloads the pinned ccy release), and the unedited `test-check-pinned-versions.bash`,
+`-container-limits`, `-bash-history-session`, `-planlib` and `-colour-emoji-fallback`.
 
 | File                                   | Findings | Fixed | Left |
 | -------------------------------------- | -------- | ----- | ---- |
@@ -1214,19 +1231,57 @@ one by one. Twelve of the 13 files were run after the change, all green; not run
 | `test-run-bash-rerun`                  | 11       | 4     | 7    |
 | `test-ccy-token-failover-play`         | 11       | 10    | 1    |
 | `test-run-bash-changed`                | 8        | 8     | 0    |
+| `test-ccy-ssh-handling`                | 8        | 7     | 1    |
+| `test-run-bash-ssh-agent-start`        | 7        | 7     | 0    |
+| `test-run-bash-consumer`               | 7        | 7     | 0    |
+| `test-check-pinned-versions`           | 7        | 0     | 7    |
+| `test-secret-scan`                     | 6        | 1     | 5    |
+| `test-run-bash-git-ref`                | 6        | 3     | 3    |
+| `test-ccy-container-limits`            | 6        | 0     | 6    |
+| `test-bash-history-search`             | 6        | 2     | 4    |
+| `test-git-signing-declared`            | 4        | 4     | 0    |
+| `test-ccy-relabel-preflight`           | 4        | 2     | 2    |
+| `test-ccy-container-version-hook`      | 4        | 4     | 0    |
+| `test-ssh-suspend-guard`               | 3        | 2     | 1    |
+| `test-run-bash-gh-scopes`              | 3        | 1     | 2    |
+| `test-ccy-info-flags`                  | 3        | 1     | 2    |
+| `test-bash-history-session`            | 3        | 0     | 3    |
+| `test-agent-browser-session-guard`     | 3        | 2     | 1    |
+| `test-release`                         | 2        | 2     | 0    |
+| `test-planlib`                         | 2        | 0     | 2    |
+| `test-meta-deploy`                     | 2        | 1     | 1    |
+| `test-host-health-login-snippet`       | 2        | 2     | 0    |
+| `test-fedora-desktop-health`           | 2        | 2     | 0    |
+| `ssh_passphrase/test_cli.py`           | 1        | 1     | 0    |
+| `test-vmtest-prepare-record`           | 1        | 1     | 0    |
+| `test-secret-screen`                   | 1        | 1     | 0    |
+| `test-colour-emoji-fallback`           | 1        | 0     | 1    |
+| `test-ccy-restore-unlock-wiring`       | 1        | 1     | 0    |
+| **all 39 files**                       | 427      | 355   | 72   |
 
 Left as findings, each with the reason the hazard cannot arise there (not excluded), except the
 last:
 
 - `kill -0` or `ps -p` on the test's own child, whose failure ends a wait that then fails the
   case or only skips a kill: wsi-stop-grace 52 270 540 689, session-registry 391,
-  self-update-cycle 459.
-- A read whose failure already fails its check (a "yes" or a non-empty text wanted, or a
-  negative time gap the `-ge 0` test refuses): wsi-stop-grace 427 448, session-registry 350,
-  self-update-cycle 67 87 482 522 846 904 923 953.
+  self-update-cycle 459, gh-scopes 407; and planlib 1355, a bounded wait on a lock whose
+  early end makes the next assert (a build seen) fail.
+- A read whose failure already fails its check (a "yes", a non-empty text or a non-zero count
+  wanted, or a negative time gap the `-ge 0` test refuses): wsi-stop-grace 427 448,
+  session-registry 350, self-update-cycle 67 87 482 522 846 904 923 953, check-pinned-versions
+  76 79 80 84 85 87 92 (every count is compared with a first row count that an unreadable
+  output makes 0, failing "at least one row"), secret-scan 405 427 555 605 620,
+  git-ref 224, container-limits 129 142 198 276 293, bash-history-search 192 204 213 250,
+  relabel-preflight 212 385, gh-scopes 219, info-flags 48 313, bash-history-session 132 177,
+  agent-browser-session-guard 370, meta-deploy 234, colour-emoji-fallback 167.
 - Builtin or printf producers that read nothing outside the script: session-registry 267 269
   (`ccy_registry_wants_restore`, `[[ ]]` only), 806 807 887 (`ccy_known_prompts`, one printf);
-  rerun 261 267-272 (`menu_row`, a grep on a here-string).
+  rerun 261 267-272 (`menu_row`, a grep on a here-string); ssh-suspend-guard 118
+  (`ssh_session_active`, one `[[ ]]`); container-limits 231, bash-history-session 141 and
+  planlib 1204 (a grep on captured text).
+- A probe that now splits, reported by a rule defect: ssh-handling 795 and git-ref 163 (the
+  value form reading "missing" and "absent" in a check label after `probe_ok`), git-ref 154
+  (`code_lines | awk`; `code_lines` now stops the script on grep's failure).
 - An evidence line no check reads: wsi-stop-grace 766.
 - **In the class, not fixed:** `test-ccy-token-failover-play.bash:168` (`retire_is_gated`), where
   a grep that cannot read a mutant play returns 2 and is taken as a refused mutant. The edit was
@@ -1234,8 +1289,9 @@ last:
   the instance is the owner's to decide.
 
 Rule defects seen: the `value` form reads a negative word in a check's label (`"an unknown key is rejected"`, `"missing its directory"`), and the function form does not see that a reader
-splits grep's codes when it hands them on. Gate after U3 (partial), over the 39 files: 126
-findings.
+splits grep's codes when it hands them on; nor that `probe_ok` and `probe_capture` already
+split them. The rule also misses `[ -z "$(find …)" ]` (an empty listing read as "none"). Gate
+after U3, over the 39 files: 72 findings in 20 files (126 after the first 13 files).
 
 ## Decisions referred to the owner
 
