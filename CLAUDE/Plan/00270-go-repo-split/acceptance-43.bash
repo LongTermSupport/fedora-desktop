@@ -11,7 +11,8 @@
 # Checked, against the pin in THIS checkout (whatever version it names when it runs):
 #   1. every <command>-linux-<goarch> asset of this host's architecture: the installed file (at
 #      the path and under the name the plays give it, ccy_lib_commands applied) has the pinned
-#      sha256. podfreeze and lxcfreeze are NOT-CHECKED where their optional play has not run.
+#      sha256. podfreeze and lxcfreeze are NOT-CHECKED where their optional play has not run;
+#      qa-lxc-attach-streams is NOT-CHECKED always (a QA gate fetches it, no play installs it).
 #   2. the release tarball in the play's download cache has the pinned sha256, and the bash
 #      launcher, every ccy_libs file and the cc files installed are byte for byte the tarball's;
 #      the launcher's CCY_VERSION is the pin's version without the v.
@@ -109,6 +110,10 @@ placed() {
 
 # 1 and 3: the release's commands.
 while read -r command sum; do
+  if a43_qa_only "${command}"; then
+    notChecked "${command}: a QA gate's own fetch, which no play installs on a host"
+    continue
+  fi
   path="$(a43_install_path "${command}" "${home}" "${libmap}")" || { fail "${command}-linux-${goarch}: no known install path"; continue; }
   if a43_optional "${command}" && [[ ! -e "${path}" && ! -L "${path}" ]]; then
     notChecked "${command}: ${path} is not installed (its optional play has not run on this host)"

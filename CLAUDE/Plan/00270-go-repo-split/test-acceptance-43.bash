@@ -96,6 +96,12 @@ check "the token failover takes the machine-only name" ${home}/.local/bin/_ccy-s
   "$(a43_install_path ccy-session-token-failover "${home}" "${libmap}")"
 check "a freeze tool" ${home}/.local/bin/podfreeze "$(a43_install_path podfreeze "${home}" "${libmap}")"
 check "ccc, which play-claude-code-consumer.yml installs" ${home}/.local/bin/ccc "$(a43_install_path ccc "${home}" "${libmap}")"
+check "the screen watch takes the machine-only name" ${home}/.local/bin/_ccy-session-screen-watch \
+  "$(a43_install_path ccy-session-screen-watch "${home}" "${libmap}")"
+check "the ssh alias takes its mapped name" ${home}/.local/bin/_ccy-ssh-alias \
+  "$(a43_install_path ccy-ssh-alias "${home}" "$(printf '%s\n' "${libmap}" 'ccy-ssh-alias _ccy-ssh-alias')")"
+if a43_qa_only qa-lxc-attach-streams; then check "the lxc-attach gate is a QA fetch" yes yes; else check "the lxc-attach gate is a QA fetch" yes no; fi
+refuses "ccc is installed on a host" a43_qa_only ccc
 refuses "a command with no known install path is refused" a43_install_path brand-new "${home}" "${libmap}"
 if a43_optional lxcfreeze; then check "a freeze tool is optional" yes yes; else check "a freeze tool is optional" yes no; fi
 refuses "ccy-teams is not optional" a43_optional ccy-teams
@@ -115,7 +121,9 @@ for arch in amd64 arm64; do
   [[ -n "${assets}" ]] || { printf 'FAIL the real pin has no %s asset\n' "${arch}"; failures=$((failures + 1)); }
   while read -r command sum; do
     [[ "${sum}" =~ ^[0-9a-f]{64}$ ]] || { printf 'FAIL %s-linux-%s: sha256 %q\n' "${command}" "${arch}" "${sum}"; failures=$((failures + 1)); }
-    if path="$(a43_install_path "${command}" "${home}" "${realMap}" 2>&1)"; then
+    if a43_qa_only "${command}"; then
+      printf 'ok   the real pin: %s-linux-%s is a QA gate fetch, installed by no play\n' "${command}" "${arch}"
+    elif path="$(a43_install_path "${command}" "${home}" "${realMap}" 2>&1)"; then
       printf 'ok   the real pin: %s-linux-%s installs as %s\n' "${command}" "${arch}" "${path}"
     else
       printf 'FAIL the real pin: %s-linux-%s has no install path: %s\n' "${command}" "${arch}" "${path}"

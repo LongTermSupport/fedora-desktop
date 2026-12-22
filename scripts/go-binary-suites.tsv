@@ -12,7 +12,6 @@
 # builder stage builds ccy-start-claude and pingbus-status-line (and takes teamchat from its pinned release): the
 # pre-commit hook holds image-source-paths to their closure (issue 285, [CCY-IMAGE-SOURCES]);
 # their Go oracles run in the Go gate as for any src-go/ change.
-ccc	qa-go
 vmtest	qa-go
 watchlist	qa-go
 go-import-rewrite	qa-go

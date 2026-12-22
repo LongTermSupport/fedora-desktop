@@ -1,6 +1,6 @@
 # ccy, the container launcher and its host commands (Plan 00270 Task 4.3): the release of
-# LongTermSupport/lts-agentic-ccy that play-claude-yolo.yml, play-podfreeze.yml and
-# play-lxcfreeze.yml install. Nothing of ccy is built here any more.
+# LongTermSupport/lts-agentic-ccy that play-claude-yolo.yml, play-claude-code-consumer.yml (ccc),
+# play-podfreeze.yml and play-lxcfreeze.yml install. Nothing of ccy is built here any more.
 # @see https://github.com/LongTermSupport/lts-agentic-ccy/releases/tag/v0.1.68
 #
 #   ccy_version        the release tag. The tarball's VERSION file and its launcher's CCY_VERSION
@@ -53,6 +53,8 @@ ccy_sha256:
   cc-project-dir-linux-arm64: 036664702f63665f2a8a80c15e9344af5dc02d025b01d62426ef88c7414f611c
   cc-token-linux-amd64: 93deff3fa42be389f3ccd0dca64ddca7d8ec2e7204d6c5c16118ad16aac5c741
   cc-token-linux-arm64: b3f80022dc9730e6a035b5e4487494fa4044416e18804ea47c16c0663d9e9722
+  ccc-linux-amd64: e175f26a55e70b1eb15f675059548986c8b3e56071e0ddb1befbba468d114acb
+  ccc-linux-arm64: af1fb41eb95e8fbd9ca7f6f75233ebf612fd5b06f470358ad25cf2639c643351
   ccy-0.1.68.tar.gz: a84d4dbcdf283cfa1b8020e38750c80ffa501cac7f9abef19c1bef419e960a6d
   ccy-network-policy-linux-amd64: 5bd3d1791db95a0c9ec7ac58f79cc8ae1d86e5a9dc4a0c6bf37e96312676c333
   ccy-network-policy-linux-arm64: cb63664c4e21acc0503a5daf8dcaed4edf86afb48bc9899f965586b03b5cf713
