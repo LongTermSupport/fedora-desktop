@@ -1,0 +1,19 @@
+---
+# Fixture for the register census (src-go/qa/ansible/probecensus_test.go). Two probes: one the
+# listing classifies, and one added after it, which the listing must be made to classify.
+- name: Ask whether the tool is installed
+  ansible.builtin.command: rpm -q some-tool
+  register: known_probe
+  changed_when: false
+  failed_when: known_probe.rc not in [0, 1]
+
+- name: Ask whether the service is running
+  ansible.builtin.command: systemctl is-active some.service
+  register: fresh_probe
+  changed_when: false
+  failed_when: false  # FAIL-FAST-OK: fixture, the new probe the census must see
+
+- name: Start the service when it is not running
+  ansible.builtin.debug:
+    msg: would start it
+  when: fresh_probe.rc != 0

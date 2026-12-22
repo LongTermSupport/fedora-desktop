@@ -69,9 +69,12 @@
 
     - name: Import Windows 11 VM
       ansible.builtin.shell: |
-        set -ex
+        set -euxo pipefail
         echo "Check if VM exists"
-        if VBoxManage list vms | grep -q WinDev2308Eval; then
+        # Listed first, outside the if, so a VBoxManage that fails stops the task instead of
+        # reading as "not imported yet".
+        vms=$(VBoxManage list vms)
+        if grep -q WinDev2308Eval <<<"$vms"; then
           echo "already imported"
           exit 0
         fi

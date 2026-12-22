@@ -1,0 +1,3 @@
+---
+# Fixture for the register census: a vars file with no register.
+census_fixture_tool: some-tool

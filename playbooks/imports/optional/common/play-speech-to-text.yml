@@ -998,15 +998,10 @@
     # Extension Reload
     # =========================================================================
 
-    - name: Check if Extension is Currently Enabled
-      become: true
-      become_user: "{{ user_login }}"
-      ansible.builtin.shell:
-        cmd: gnome-extensions list --enabled | grep -q "{{ extension_name }}"
-      register: extension_enabled
-      changed_when: false
-      check_mode: false
-      failed_when: false  # FAIL-FAST-OK: probe — extension may not be enabled yet
+    - name: Ask The Running Shell Whether The Extension Is Enabled
+      ansible.builtin.include_tasks: "{{ root_dir }}/tasks/gnome-shell-extension-live-enabled.yml"
+      vars:
+        live_extension_uuid: "{{ extension_name }}"
 
     # Declared state, never only a request to the running shell: `gnome-extensions enable`
     # needs a shell, so a run with none (a consumer install, a run over SSH) enabled nothing,
@@ -1039,21 +1034,27 @@
       become_user: "{{ user_login }}"
       ansible.builtin.command:
         cmd: gnome-extensions disable {{ extension_name }}
-      when: extension_enabled.rc == 0 and extension_files_changed | bool
+      environment:
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}/bus"
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      when: gnome_shell_extension_live_enabled | bool and extension_files_changed | bool
       changed_when: extension_files_changed | bool
 
     # PAUSE-OK: a fixed 2 s wait for the extension to unload; asks nothing
     - name: Wait for Extension to Unload
       ansible.builtin.pause:
         seconds: 2
-      when: extension_enabled.rc == 0 and extension_files_changed | bool
+      when: gnome_shell_extension_live_enabled | bool and extension_files_changed | bool
 
     - name: Enable Extension Again in the Running Shell
       become: true
       become_user: "{{ user_login }}"
       ansible.builtin.command:
         cmd: gnome-extensions enable {{ extension_name }}
-      when: extension_enabled.rc == 0 and extension_files_changed | bool
+      environment:
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}/bus"
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      when: gnome_shell_extension_live_enabled | bool and extension_files_changed | bool
       changed_when: extension_files_changed | bool
 
   handlers:

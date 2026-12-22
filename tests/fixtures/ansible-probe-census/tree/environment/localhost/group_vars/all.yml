@@ -1,0 +1,3 @@
+---
+# Fixture for the register census: environment/ is searched, outside host_vars/.
+census_fixture_service: some.service

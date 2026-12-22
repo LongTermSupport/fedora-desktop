@@ -1,0 +1,90 @@
+---
+# Whether the user's running GNOME Shell has an extension enabled, for a play that reloads the
+# extension after changing its files. Sets gnome_shell_running and
+# gnome_shell_extension_live_enabled.
+#
+# Each answer comes from a question that cannot fail into it: no session bus socket means no
+# session; a bus that is there answers whether org.gnome.Shell has an owner, as text; and only a
+# shell that is there is asked for its enabled extensions, so a gnome-extensions that fails then
+# fails the play. A `gnome-extensions list | grep -q` probe gave grep's status instead, and run
+# as the user with no bus in its environment it failed with a shell running, which read as "not
+# enabled" and skipped the reload (issue #719).
+#
+# Usage:
+#   - name: Ask The Running Shell Whether The Extension Is Enabled
+#     ansible.builtin.include_tasks: "{{ root_dir }}/tasks/gnome-shell-extension-live-enabled.yml"
+#     vars:
+#       live_extension_uuid: "{{ extension_name }}"
+
+# Resolved, never defaulted: a guessed uid points at another user's runtime directory.
+- name: Resolve The Session User UID For The Extension Check
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ user_login }}"
+    fail_key: false
+
+- name: Assert The Session User Exists For The Extension Check
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['getent_passwd'][user_login] is defined
+      - ansible_facts['getent_passwd'][user_login] is not none
+      - ansible_facts['getent_passwd'][user_login][1] | int > 0
+    fail_msg: >-
+      Could not resolve a uid for {{ user_login }}, so the running shell's extensions cannot be
+      asked about {{ live_extension_uuid }}.
+
+- name: Find The Session User's Bus Socket
+  ansible.builtin.stat:
+    path: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}/bus"
+  register: live_extension_bus
+
+- name: Ask The Session Bus Whether GNOME Shell Is Running
+  become: true
+  become_user: "{{ user_login }}"
+  ansible.builtin.command:
+    argv:
+      - gdbus
+      - call
+      - --session
+      - --dest
+      - org.freedesktop.DBus
+      - --object-path
+      - /org/freedesktop/DBus
+      - --method
+      - org.freedesktop.DBus.NameHasOwner
+      - org.gnome.Shell
+  environment:
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}/bus"
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+  register: live_extension_shell_owner
+  changed_when: false
+  check_mode: false
+  failed_when: >-
+    live_extension_shell_owner.rc != 0
+    or (live_extension_shell_owner.stdout | trim) not in ['(true,)', '(false,)']
+  when: live_extension_bus.stat.exists and live_extension_bus.stat.issock
+
+- name: Note Whether GNOME Shell Is Running
+  ansible.builtin.set_fact:
+    gnome_shell_running: >-
+      {{ live_extension_shell_owner is not skipped
+         and (live_extension_shell_owner.stdout | trim) == '(true,)' }}
+
+- name: Ask The Running Shell For Its Enabled Extensions
+  become: true
+  become_user: "{{ user_login }}"
+  ansible.builtin.command:
+    argv: [gnome-extensions, list, --enabled]
+  environment:
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}/bus"
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+  register: live_extension_list
+  changed_when: false
+  check_mode: false
+  when: gnome_shell_running | bool
+
+- name: Note Whether The Running Shell Has The Extension Enabled
+  ansible.builtin.set_fact:
+    gnome_shell_extension_live_enabled: >-
+      {{ (gnome_shell_running | bool)
+         and live_extension_uuid in live_extension_list.stdout_lines }}

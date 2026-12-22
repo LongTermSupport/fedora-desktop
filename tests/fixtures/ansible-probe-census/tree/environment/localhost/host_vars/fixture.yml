@@ -1,0 +1,7 @@
+---
+# Fixture for the register census: host_vars/ holds the vault, so the census never opens it.
+# Were it opened, this register would be a row the listing does not hold.
+- name: Never read
+  ansible.builtin.command: "true"
+  register: host_vars_must_not_be_read
+  changed_when: false

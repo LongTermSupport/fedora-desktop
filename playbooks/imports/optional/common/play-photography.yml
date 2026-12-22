@@ -60,10 +60,16 @@
     # must be removed outright before the stock RPM is installed below.
     - name: Probe for a locally built darktable release tag
       ansible.builtin.command: rpm -q --queryformat '%{RELEASE}' darktable
+      environment:
+        LC_ALL: C
       register: darktable_release_probe
       changed_when: false
       check_mode: false
-      failed_when: false  # FAIL-FAST-OK: probe; rc != 0 means "not installed", branched on below
+      # rpm exits 1 for "not installed" and for its own errors alike: only the 1 that says
+      # "is not installed" is the answer, any other failure stops the play.
+      failed_when: >-
+        darktable_release_probe.rc != 0
+        and not (darktable_release_probe.rc == 1 and 'is not installed' in darktable_release_probe.stdout)
       tags: photography
 
     - name: Remove the locally built darktable RPMs (release tag contains ".ai")
@@ -350,10 +356,17 @@
     - name: Probe python3-rawpy Availability in Fedora Repos
       ansible.builtin.command:
         cmd: dnf info python3-rawpy
+      environment:
+        LC_ALL: C
       register: rawpy_dnf_probe
       changed_when: false
       check_mode: false
-      failed_when: false  # FAIL-FAST-OK: probe; rc != 0 == "package not in repos", a valid state we branch on
+      # dnf exits 1 for a package the repositories lack and for a metadata or network failure
+      # alike: only the 1 that says no package matched is "not in the repos".
+      failed_when: >-
+        rawpy_dnf_probe.rc != 0
+        and not (rawpy_dnf_probe.rc == 1
+                 and 'no matching packages to list' in (rawpy_dnf_probe.stdout ~ rawpy_dnf_probe.stderr) | lower)
       tags: clip-scan
 
     - name: Install rawpy via System Package

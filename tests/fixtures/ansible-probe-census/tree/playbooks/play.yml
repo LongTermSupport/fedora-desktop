@@ -1,0 +1,12 @@
+---
+# Fixture for the register census: a play that runs the probes and reads one of them.
+- name: Census fixture
+  hosts: localhost
+  tasks:
+    - name: Run the probes
+      ansible.builtin.import_tasks: ../tasks/probe.yml
+
+    - name: Install the tool when it is missing
+      ansible.builtin.debug:
+        msg: would install it
+      when: known_probe.rc == 1

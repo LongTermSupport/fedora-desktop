@@ -1,0 +1,121 @@
+---
+# Fixture for probe-exit-read-as-answer: nothing here is a finding. Each probe's exit is split
+# by the program's own "no" code, read beside its stderr, covered by a fail or assert on the
+# failure side, or read where every unwanted answer takes the same action.
+- name: Clean shapes
+  hosts: localhost
+  tasks:
+    - name: grep with its no code split out
+      ansible.builtin.shell: grep -q KEY ~/.bashrc
+      register: key_grep
+      changed_when: false
+      failed_when: key_grep.rc not in [0, 1]
+
+    - name: Configure the key
+      ansible.builtin.lineinfile:
+        path: ~/.bashrc
+        line: KEY=1
+      when: key_grep.rc == 1
+
+    - name: A soft probe whose no code a later condition names
+      ansible.builtin.command: firewall-cmd --query-service x
+      register: fw_query
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Add it
+      ansible.builtin.debug:
+        msg: add
+      when: fw_query.rc == 1
+
+    - name: A soft probe whose stderr the condition reads
+      ansible.builtin.command: tool status
+      register: tool_status
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Log in
+      ansible.builtin.debug:
+        msg: log in
+      when: tool_status.rc != 0 and 'not logged in' in tool_status.stderr
+
+    - name: A soft probe whose failure a fail stops
+      ansible.builtin.command: rpm --erase thing
+      register: thing_remove
+      changed_when: thing_remove.rc == 0
+      failed_when: false  # FAIL-FAST-OK: fixture probe, asserted below
+
+    - name: Show it
+      ansible.builtin.debug:
+        var: thing_remove
+      when: thing_remove.rc != 0
+
+    - name: Fail if it did not succeed
+      ansible.builtin.assert:
+        that: thing_remove.rc == 0
+
+    - name: A soft probe whose failure a fail task names
+      ansible.builtin.command: tool check
+      register: tool_check
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe, failed below
+
+    - name: Fail on it
+      ansible.builtin.fail:
+        msg: "tool check failed: {{ tool_check.stderr }}"
+      when: tool_check is failed
+
+    - name: Use it
+      ansible.builtin.debug:
+        msg: ok
+      when: tool_check.rc == 0
+
+    - name: A version probe, every unwanted answer installing the pin
+      ansible.builtin.command: tool --version
+      register: tool_version
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Install the pinned version
+      ansible.builtin.debug:
+        msg: install
+      when: tool_version.rc != 0 or '1.2.3' not in tool_version.stdout
+
+    - name: A version probe compared whole, every unwanted answer installing the pin
+      ansible.builtin.command: tool --version
+      register: tool_version_line
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Install the pinned version
+      ansible.builtin.debug:
+        msg: install
+      when: >-
+        tool_version_line.rc != 0
+        or (tool_version_line.stdout | trim) != ('tool version ' ~ '1.2.3')
+
+    - name: A soft probe read only in its own task
+      ansible.builtin.command: warp-cli disconnect
+      register: warp_disconnect
+      changed_when: warp_disconnect.rc == 0
+      failed_when: false  # FAIL-FAST-OK: fixture best-effort step
+
+    - name: A probe whose rc nothing reads
+      ansible.builtin.command: tool list
+      register: tool_list
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Print it
+      ansible.builtin.debug:
+        msg: "{{ tool_list.stdout }}"
+
+    - name: A hard probe, which fails the play on its own
+      ansible.builtin.command: rpm -q thing
+      register: thing_hard
+      changed_when: false
+
+    - name: Use it
+      ansible.builtin.debug:
+        msg: installed
+      when: thing_hard.rc == 0
