@@ -325,12 +325,19 @@ playbooks/imports/optional/common/play-rclone.yml
 # Report the PASS line and the "stage: harness" refusal line, or the [FATAL] line.
 00117-vmtest-acceptance-script-version-gate/live-break.bash
 
-# Plan 00117 Task 3.1, after the entry above. No prompt. A long run: `vmtest run
+# Plan 00117 Task 3.0, after the entry above. No prompt. A long run: `vmtest build-base desktop`
+# (an Anaconda install of the desktop base, its upgrade and flatten), because the freshness
+# verdict refuses the current one (decision=reinstall). Report the PASS line naming the rebuilt
+# base and its refresh_state, or the [FATAL] line. The two desktop re-run entries after it
+# (rerun-desktop.bash and rerun-consumer-install.bash) need it and fail without it.
+00117-vmtest-acceptance-script-version-gate/rebuild-base.bash
+
+# Plan 00117 Task 3.1, after the rebuild-base entry. No prompt. A long run: `vmtest run
 # desktop-fresh-install`, whose two earlier runs used a stale checker. Report the verdict line,
 # the run directory, and whether deployed-extensions-active passed.
 00117-vmtest-acceptance-script-version-gate/rerun-desktop.bash
 
-# Plan 00242 Task 1.1, after the play-vm-test-lab.yml entry. No prompt. A long run: `vmtest run
+# Plan 00242 Task 1.1, after the play-vm-test-lab.yml entry and the rebuild-base entry. No prompt. A long run: `vmtest run
 # desktop-consumer-install` (an attended consumer install and its re-run, 21 checks). Report the
 # verdict line, the run directory and whether update-launcher-present passed. Whether GNOME accepts
 # the launcher and whether its terminal stays open is for a look at a screen, not this run.
