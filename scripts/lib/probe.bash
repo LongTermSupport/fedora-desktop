@@ -24,8 +24,22 @@
 # (probe_capture, without a subshell around the call). Its stderr is captured and shown only
 # with a failure. COMMAND is a program: a shell function given as COMMAND runs without errexit.
 #
+# Limits. The library refuses to load where TERM is ignored (set by the script, or ignored on
+# entry by what started it), as the TERM to $$ could not stop the script; a `trap '' TERM` set
+# after loading defeats it. A code a carrier also gives (sudo's 1) is "no" whatever its cause
+# unless -e names the probe's words. The probe reads the caller's stdin: in a `while read` loop,
+# give it </dev/null. A script killed while a probe runs leaves the probe's stderr file in
+# $TMPDIR. The file holds the 4 functions the bash limits allow: a fifth helper goes elsewhere.
+#
 # Sourcing, from a script run from the checkout (the path relative to that script):
 #   source "$(dirname "${BASH_SOURCE[0]}")/lib/probe.bash" || { echo "probe.bash missing" >&2; exit 1; }
+
+# An unreadable status file leaves the string empty, so the match fails and the load is refused.
+[[ $(</proc/$$/status) =~ SigIgn:[[:space:]]*([0-9a-f]+) ]] || { echo "probe.bash: cannot read SigIgn from /proc/$$/status" >&2; return 1; }
+if (( ((16#${BASH_REMATCH[1]} >> 14) & 1) == 1 )); then
+    echo "probe.bash: TERM is ignored in this shell, so a failed probe could not stop the script" >&2
+    return 1
+fi
 
 probe_ok() {
     _probe_run "" "$@"
@@ -33,12 +47,10 @@ probe_ok() {
 
 probe_capture() {
     [[ ${1:-} =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || _probe_fail 2 "probe_capture: '${1:-}' is not a variable name"
-    if _probe_run 1 "${@:2}"; then
-        printf -v "$1" '%s' "$_PROBE_STDOUT"
-        return 0
-    fi
+    local _probe_no=0
+    _probe_run 1 "${@:2}" || _probe_no=1
     printf -v "$1" '%s' "$_PROBE_STDOUT"
-    return 1
+    return "$_probe_no"
 }
 
 _probe_run() {
@@ -59,11 +71,11 @@ _probe_run() {
     else
         "$@" 2>"$_probe_err" || _probe_rc=$?
     fi
-    _probe_text=$(<"$_probe_err") || _probe_fail 2 "probe: cannot read the stderr of $1"
+    _probe_text=$(<"$_probe_err") || { rm -f -- "$_probe_err"; _probe_fail 2 "probe: cannot read the stderr of $1"; }
     rm -f -- "$_probe_err" || _probe_fail 2 "probe: cannot remove $_probe_err"
     ((_probe_rc == 0)) && return 0
     if [[ ,$_probe_codes, == *",$_probe_rc,"* ]]; then
-        [[ -z $_probe_ere || $_probe_text =~ $_probe_ere ]] && return 1
+        [[ -z $_probe_ere || $_probe_text =~ ^($_probe_ere)$ ]] && return 1
         _probe_why=", a no code but not the probe's own words (ERE $_probe_ere)"
     elif ((_probe_rc > 128)) && _probe_sig=$(kill -l "$_probe_rc" 2>/dev/null); then
         _probe_why=", killed by signal $_probe_sig"
