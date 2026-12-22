@@ -7,10 +7,11 @@ Method specification 1.1.0, fetched by `refresh-spec.bash` on 2026-12-22. Skill
 
 ## Toolchain
 
-- **Language:** Go, both modules (`src-go` and the nested `src-go/qa`), where the class needs a
-  command run and its exit status, reached only through `execx` and `qa/internal/proc`. The
-  second search (after the review) found the class in Ansible, shell and Python too; the Ansible
-  part is defended below, and shell and Python are the next part of this remediation.
+- **Language of slice 1:** Go, both modules (`src-go` and the nested `src-go/qa`). In Go the
+  class needs a command run and its exit status, which these modules reach only through `execx`
+  and `qa/internal/proc`. The class also occurs in bash, Python and Ansible YAML. The second search
+  found 31 instances there. Slice 2 defends the Ansible part, in its own sections below; slice 3
+  takes shell and Python.
 - **Manifest declaration:** none. No file of the project declares a Defence Before Fix toolchain
   version or a known-gap record.
 - **Entry point:** `./scripts/qa-changed.bash` while iterating, `./scripts/qa-all.bash` on the
@@ -154,6 +155,27 @@ It found 8 instances and about 20 near-misses judged outside.
 - **Missed by the rule at first:** finding 6. The rule was widened to the bare form of a command
   run's error (commit `e946c72b9`). Findings 2, 4 and 5 (one exact code) stay beyond the rule;
   see the Scope decision.
+
+**The first search covered Go only.** The class is not tied to Go, and the conformance review
+(finding 1) said so. A second search, of bash, Python and Ansible YAML, is in the same search file
+("second search"). It found **31 instances: 14 Ansible (A1-A14), 11 shell (S1-S11) and 6 Python
+(P1-P6). None is fixed by this slice.**
+
+**That second search is not independent.** The practitioner ran it after the Go rule existed,
+because the independent-searcher agent could not be dispatched from a sub-agent seat. No rule for
+those languages existed then, and the search did not open `.semgrep/` or `src-go/qa/ansible/`.
+This is a named departure from clause 3.1's independent search for those languages. Slices 2 and 3
+each run their own independent search before writing their rule, and reconcile with this one.
+
+**Landed in slices** (the team coordinator's direction; issue #719):
+
+1. Go: this rule, its 7 Go fixes and this report.
+2. Ansible: A1-A14, with a qa-ansible rule.
+3. Shell and Python: S1-S11 and P1-P6, with a semgrep rule for bash. Python gets a rule, or the
+   reason it has none.
+
+Each slice has its own rule, its own fixes and its own conformance review. Until slices 2 and 3
+land, those 31 instances are known, counted and unfixed.
 
 ## Scope decision
 
@@ -329,8 +351,11 @@ taken with the rule's own matchers:
 
 **Scope:** first-party Go in both modules, `src-go` and `src-go/qa`, every package (`./...`),
 untagged build; `src-go/vendor/` (the kit's `execx`, `sudo`, `systemd`, `ui`) is excluded as
-vendored, and `testdata/` and `_test.go` files by the rule. The class needs a command's exit
-status, which only Go code reaches here (no bash, Python or YAML instance was in the search).
+vendored, and `testdata/` and `_test.go` files by the rule. This slice's sweep is Go. The class
+also occurs in bash, Python and Ansible YAML. The second search found 31 instances there, which
+slices 2 and 3 sweep and fix (Independent search, above). **Counts across languages: 39 instances
+found (8 Go, 31 other), 7 fixed (Go), 1 Go referred to ccy (lts-agentic-ccy#243), 31 remaining
+for slices 2 and 3.**
 
 **Count:** the rule alone, `go vet -vettool=<scratch tool> ./...` in each module: **5 findings**
 before the fixes (3 in `src-go`: `sysupdate.go:236`, `:255`, `lightning/watch/tripwire.go:549`;
@@ -467,7 +492,9 @@ failed only in `qa/cmd/qa-js`, whose four real-ESLint tests need `extensions/nod
 fresh worktree does not have ("the checkout's extensions/node_modules (cd extensions && npm ci) is
 needed for this test"). Every package this remediation changed passed, `qa/rules`
 (`TestExitFoldedToAbsence`) included. The missing `node_modules` is an environment gap of the
-worktree, reported to the coordinator, not fixed here.
+worktree, filed as issue #730 and not fixed here. A second entry-point run, started on `18dba5f89` (the
+work commits since are only `CLAUDE/DBF/` records), passed docs and was ended by its own 50-minute limit while the machine's load
+stood near 60, so it gave no verdict. GitHub CI judges the merge commit that lands this slice.
 
 ## Toolchain and detector gaps
 
@@ -500,6 +527,32 @@ added in `dc0671f6d`, so that red state is not recoverable from a commit. It pas
 
 ## Conformance review
 
-Pending re-review: the review in `...-review.md` judged the Go-only state; its finding 1 is
-answered for Ansible here (shell and Python are the next part), and the coordinator dispatches
-the conformance reviewer again when those are done.
+**Review 1, at `ab1cc8048`: not yet conformant.** Its record is
+`2026-12-22-wrapped-probe-exit-read-as-absence-review.md`, committed as returned in `b9a0d92b8`.
+
+- Finding 1, the search and sweep were Go only: this was answered by the second search and by
+  slicing.
+- Findings 3 and 6, the record: fixed in `18dba5f89`.
+- Finding 5, row 9 has no red proof: stated under Fixes.
+- Findings 2 and 4 stand as recorded: the rule is not yet blocking (Permanence), and the
+  handed-on exclusion is referred (Decisions, item 3).
+
+**Review 2, at `18dba5f89` (slice 1, Go): not yet conformant.** Its record is
+`2026-12-22-wrapped-probe-exit-read-as-absence-review-2.md`. It found the Go work conformant and
+reproduced it: the rule alone reports 1 finding (`tripwire.go:549`), 0 in `src-go/qa`.
+
+- Its finding 1, the non-Go instances missing from this report, is fixed in this revision: see
+  Toolchain, Independent search, and Sweep and count.
+- Its finding 2, the second search not independent, is recorded under Independent search.
+- Its finding 5, a stale record, is fixed here.
+- Its findings 3 and 4 are review 1's findings 2 and 4, unchanged.
+
+**Review 3, at `0ebd3ffdf`, of the record only: conformant on the record findings.** Its record is
+`2026-12-22-wrapped-probe-exit-read-as-absence-review-3.md`. It confirmed review 2's findings 1, 2
+and 5 resolved, and its findings 3 and 4 accurately recorded as referred. It raised one minor
+point: the claim of a second entry-point run was not shown. That sentence now gives the run's
+real result, under Permanence.
+
+**Slice 2 (Ansible): pending.** Reviews 1 to 3 judged the Go slice. The Ansible part above has
+not been reviewed. Its independent search was run after its rule existed and must first be
+reconciled with it.
