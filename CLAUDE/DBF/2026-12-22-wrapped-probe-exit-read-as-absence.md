@@ -734,6 +734,188 @@ pass a path that hands the result to a call or a return, a stated-default return
 test that sets nothing outside it, and the `goodexit` fixtures `Failure`, `Patched`, `Recorded`
 and `CannotRun` keep those shapes clean.
 
+### Scope decision, shell and Python part (slice 3)
+
+Written before any slice-3 fix, against `qa-probe-exit-rules` at `5719e3930`. The order:
+`3b68a9496` the gate, red (1147 findings); `5c0543ef6` widened to the third search's misses, red
+again (1382); `b1342c447`, `9cca0c134` and `5719e3930`, three narrowings, each committed alone
+with its fixture lines; then this section. The search reconciled is
+`CLAUDE/DBF/2026-12-22-wrapped-probe-exit-read-as-absence-search-shell.md` (H1-H26, E1-E3,
+Y1-Y4), with the first search's shell and Python findings (S1-S11, P1-P6) that slice 3 carries.
+
+**The class, as named at attribution, unchanged:** "A probe whose answer is read from its exit
+status alone, where a non-zero status (any non-zero, or one code the probe's carrier can also
+produce) is taken as the negative answer (absent, not installed, not running), although the
+command that carries the probe can fail for its own reasons with the same status."
+
+**Each part of the sentence, and whether the rule detects it** (fixtures
+`tests/fixtures/probe-exit-shell/flagged.bash`, every line marked `# finding` reported, and
+`clean.bash`, none reported; Python `.semgrep/probe-exit.yml` against `.semgrep/probe-exit.py`;
+both proven on every run of the gate):
+
+- "any non-zero ... taken as the negative answer", the exit read in an `if`, `elif`, `while`,
+  `until`, `&&`, `||` or `!`: detected (form `probe`), for a program of the probe table and for a
+  builtin test under a carrier (sudo, runuser, su -c, bash -c, podman or docker exec, lxc-attach,
+  ssh, timeout, env, nsenter, flatpak-spawn). Shown by the ten first cases (Proof) and the
+  flagged marks.
+- The failure turned into a negative value (`|| echo NONE`, `|| x=""`, an "already" message,
+  `|| continue`): detected (form `value`), flagged marks for A12's `modinfo` and H10.
+- A producer's failure lost in a pipe into a filter whose exit is read: detected (form `pipe`),
+  flagged marks for F6, E1 and VBoxManage.
+- A failed listing's empty output read as none, the status of the capture lost: detected (form
+  `capture`), flagged marks for A11's counts, H4, H7 and H1.
+- A function whose answer is a probe's exit, to a fixed point: detected (form `function`),
+  flagged marks for H21, H23 and E2.
+- Python, a `returncode` test or a caught `CalledProcessError` giving a negative answer:
+  detected for the shapes of Y1-Y4; **not** for P1, P3 and P6 (below).
+- "one code the probe's carrier can also produce": not detected. A `case` or test on `$?` is
+  passed as narrowed whatever codes it splits, so `1) not running` behind sudo, whose own
+  failure is also 1, is passed. In-class gap, the same part the Go and Ansible parts leave
+  undefended; it joins their referral (Decisions, item 2).
+- A probe inside a script held as text and run elsewhere (a heredoc captured into a variable and
+  handed to a guest): not read. In-class miss (S11's `_acceptance-u23.inc.bash:120`).
+
+**Every finding of the searches:**
+
+| #             | Site                                                                                                 | Marked                                                                                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| H1            | `files/var/local/docker-in-lxc` `container_is_running`                                               | caught (`:334`)                                                                                                                                    |
+| H2-H8         | `files/var/local/claude-yolo/lib/*`                                                                  | inside the class; the tree is ccy's, out of the scan by name; referred, lts-agentic-ccy#250                                                        |
+| H9            | `shutdown-with-update:328`                                                                           | caught                                                                                                                                             |
+| H10, H11, H12 | `fedora-install/push.bash`                                                                           | caught (`:456`, `:531`, `:212`, `:223`)                                                                                                            |
+| H13, H14      | `setup-netinstall-boot.bash`                                                                         | caught (`:476 511 542 554 576 587`)                                                                                                                |
+| H15, H16      | `usb-audio-fix.bash`                                                                                 | caught (`:16`, `:23-49`)                                                                                                                           |
+| H17           | `agent-bus-install:871`                                                                              | caught                                                                                                                                             |
+| H18, H19      | `release.bash:193,267`, `vault.bash:161`                                                             | caught                                                                                                                                             |
+| H20           | `Completed/00076`, `00099`, `00094` deploys                                                          | caught (`00076:208` and the others)                                                                                                                |
+| H21           | `00276 _lightning-local-build.inc.bash`                                                              | caught after `5c0543ef6` (`:1526 1776 1781 1784`)                                                                                                  |
+| H22, H23, H24 | `00249`, `00194`, `00201`, `00203`, `00143` plan scripts                                             | caught (`00249:91`, `00194:257 261 789`, `m2-check:145 182`, the rest)                                                                             |
+| H25           | `Completed/00132:322`, `Cancelled/00066`                                                             | caught                                                                                                                                             |
+| H25           | `Completed/00057-…/triage.bash:64`                                                                   | passed as fail-closed (its non-zero path calls `fail`); referred below                                                                             |
+| H26           | `test-run-bash-config-repo.bash:195`, `test-run-bash-ssh-agent-start.bash`                           | caught                                                                                                                                             |
+| E1, E2, E3    | `play-github-cli-multi.yml:1172,1081`, `play-lastpass.yml:226`                                       | caught (E1, E2 after `5c0543ef6`)                                                                                                                  |
+| Y1-Y4         | `register-shortcut.py`, `_fd-manage-kernel-versions.py`, `wsi-server-manager`, `verify_extension.py` | caught (`:83 136`, `:147 168 185 379`, `:68`, `:92`)                                                                                               |
+| S1-S8, S10    | first search, shell                                                                                  | caught (the same sites as H9, H13-H17, H1; `check-displaylink-status.sh:76,122`, `debug-pipewire.bash:32`, `docker-in-lxc:216,261`, the S10 tests) |
+| S9            | ccy's `docker-health.bash`                                                                           | as H2-H8                                                                                                                                           |
+| S11           | `00232`, `00235`, `00246`, `00270` plan scripts                                                      | caught                                                                                                                                             |
+| S11           | `00161-…/_acceptance-u23.inc.bash:120` (`getent passwd` in a heredoc)                                | inside the class, missed (script held as text)                                                                                                     |
+| P1, P3, P6    | `github_scopes/cli.py:41-48`, `pingbus/cli.py:571-587`, `00161 triage_probe.py:815`                  | inside the class, missed by the semgrep rule                                                                                                       |
+| P2            | `agent_bus/checkout.py:494-504`                                                                      | inside the class as the first search counted it, missed by the semgrep rule                                                                        |
+| P4, P5        | as Y2, Y1                                                                                            | caught                                                                                                                                             |
+
+No search finding was dropped by a narrowing: the 246 findings the narrowings removed (below)
+were compared with every site of the table, and none is one of them.
+
+**Widened** for the third search's misses at `5c0543ef6`, red on its new fixture marks and on
+the tree before any fix (H10, H14:587, H21, H23, E1, E2, Y1, Y2, Y3). Clause 3.1: "If an
+independent search finds [Instances] the [Rule] missed, the [Class] was drawn too narrowly and
+the [Rule] MUST be widened until it catches them."
+
+**Still owed before the sweep: S11's heredoc script and P1, P2, P3, P6.** They are inside the
+class and the rule misses them, so by the same sentence of clause 3.1 the rule MUST be widened
+to them, red again, before slice 3's sweep is counted final. A probe in a heredoc can be read by
+parsing a heredoc whose text is a shell script (the shell rule already parses `bash -c` text);
+the four Python shapes need the semgrep rule's patterns widened. None of these is a toolchain
+gap under clause 3.2: both hosts can express them. Not done in this pass, whose scope was the
+over-reach; it is the next step, and no instance is left unfixed on it.
+
+**Exclusions written as Narrowings** (clause 3.3 Part B: "Can the [Practitioner] write down why
+the [Hazard] cannot arise in the code being excluded? If they can, the exclusion is a
+[Narrowing], it is theirs to make, and they record that sentence."). Each is proven by
+`clean.bash` lines the rule now passes, with the boundary kept in `flagged.bash`, and confirmed
+by reading what it cleared from the tree:
+
+- **`id` with no user named** (`b1342c447`): "with no user operand, `id` reports on the
+  calling process itself, which always exists, so it has no answer 'no such user' to give: its
+  only failure is its own, and its output is a number or a name, never a yes or no." Clears 49
+  findings, every one confirmed by search to have no operand (`$(id -u)` 31, `-un` 10, `-g` 7,
+  `-gn` 7, `-Gn` 1, and `sudo -n id` once, at `00055 acceptance.bash:263`, where the question is
+  sudo's own and its exit is that answer). `id "$user"` stays a probe (flagged).
+- **A stage that only rewrites its stdin** (`9cca0c134`): "a digest, `cut`, `tr`, `sort`,
+  `head`, `wc` or an `awk`, `sed`, `jq` or `grep` given no file operand and no input redirected
+  from a file only rewrites text the script already holds, so it looks at nothing outside the
+  script and has no answer about the system to lose; its own failure (a bad option) is a
+  fail-fast defect of another class." Clears 58 pipe and capture findings (`echo "$repo" | sed | sed`, `printf … | sha256sum | cut`, `echo "$x" | grep | awk`). A stage with a file operand or
+  with stdin from a file stays a producer (flagged: `awk '/x/' "$file" | wc -l`, `tr <"$file" | sha256sum`). An option value written as a separate word the table does not know is read as a
+  file, so an unknown shape stays reported. **Not** narrowed: a digest of a file
+  (`sha256sum "$yml" | cut`). The search for this sentence found it false there:
+  `test-run-bash-headless-localhost-yml.bash` takes `before` and `after` digests and checks them
+  equal, so a file that cannot be read gives two empty digests and passes as "unchanged". Those
+  17 stay findings.
+- **A one-file grep checked for equality with a fixed text** (`5719e3930`, verdict `narrowed`,
+  kept in the census): "a grep that cannot read its one file writes nothing to stdout, so the
+  captured text is empty, and a text equality test against a fixed, non-empty expected text
+  takes its mismatch path: the check fails, and no failure is read as the answer." The rule
+  checks every condition of the sentence: the capture is a whole argument of a function of the
+  same script; that function compares it with another positional parameter as text (`=`, `==`
+  or `!=`) in an `if` with a mismatch path; the call gives that parameter a fixed text, not
+  empty and with no pattern character; the grep names one file and does not send its stderr to
+  stdout. Clears 139 findings in 17 test files, every one a `check NAME WANT "$(grep …)"`;
+  each file's `check` was read (`if [ "$got" = "$want" ]` in 15, `[[ $got == "$want" ]]`,
+  `[[ "$2" == "$3" ]]`), and three bodies read in full increment a failure count on the
+  mismatch. Still reported (flagged): an empty expected text (`check … "" "$(grep '^switch' …)"`, the H26 shape), a count piped into `grep -c` (a failed producer counts 0, the
+  `matching`/`withdrawals` helpers of `test-shutdown-with-update.bash`), and a numeric
+  comparison, where an empty value reads as 0.
+
+**Referred: a reporter on the non-zero path, either way.** The rule takes a call named like
+`fail` or `die` as ending the run, and any other call as not. In test and triage scripts the
+non-zero path is often a reporter: `fail "… missing"` in `Completed/00057-…/triage.bash:64`
+records a failure line and the run goes on, so the hazard can arise there although the rule
+passes it; and a reporter not so named (`check NAME no`, `bad`) may make the run fail in effect,
+so the rule may report code that cannot carry the hazard (the `cmp -s` and `grep` assertions the
+over-reach sample found, part of the 57 probe findings in tests). Whether a reporter that counts
+a failure is fail-closed depends on each script's exit reading the count, which I have not
+confirmed by search for either set. Section 4: "Uncertainty is itself an [Escalation] trigger.
+Where the [Practitioner] is not confident that code they are about to exclude is free of the
+[Hazard], that exclusion is a [Suppression] and belongs to the [Owner], whatever it is called."
+Nothing is excluded on it: the second set stays reported, and the existing `fail`-name exclusion
+is the owner's to keep or narrow.
+
+**Referred: the exact-code part** (above), with the Go and Ansible parts. Section 4: "Leaving a
+[Rule] narrower than an independent search under clause 3.1 showed it should be, where the
+reason is that the wider check is harder to build without [False positives] rather than that the
+[Hazard] is absent from what it would add. The [Instances] the search found are fixed
+regardless; what stays with the [Owner] is the [Class] left partly undefended."
+
+**Referred: H2-H8 and S9**, ccy's tree, out of the scan by name (`ownedElsewhere`), to
+LongTermSupport/lts-agentic-ccy#250. Inside the class; not fixed here and not counted in this
+slice's fixes. Section 4: "Accepting a known [Instance] as unfixed for any reason."
+
+**What each search technique found that the other could not** (the search file's Technique
+comparison): text search alone found the `pgrep`, `mountpoint -q` and `rpm -q` sites of the
+setup scripts (H13-H15, H20), the `sudo … test` population in large acceptance includes
+(H22-H25), the `grep -q FILE && echo yes || echo no` negative assertions (H26) and, by its
+no-`pipefail` list, H5 and H15. Reading alone found what is wrapped in a function or a string:
+H1 (an annotated predicate whose misreading shows only at its callers), H4, H6, H7, H8, H17,
+H21 (a capture passed as an argument), H10 (the hazard named by a comment for the next call),
+and the consequence of each Python site (Y1-Y4). Reading also cleared about 25 sites that text
+search matches but that fail closed.
+
+**Scope:** what git publishes. Tracked shell (`*.bash`, `*.sh`, shell shebangs) but the rule's
+own fixtures; `.j2` files that render shell; the scripts of `shell`, `command` and `raw` tasks
+and the bash that `copy` and `blockinfile` write, in YAML under `playbooks/`, `tasks/` and
+`roles/` (not `roles/vendor/`); tracked Python but `.semgrep/`. Out by name:
+`files/var/local/claude-yolo/` (ccy's). The run at `5719e3930` scanned 592 shell files, 4 shell
+templates, 116 YAML files and 446 Python files.
+
+**Count at `5719e3930`: 1136 findings in 217 files** (1382 at `5c0543ef6`; the three narrowings
+removed 49, 58 and 139, and added none). By area and form:
+
+| Area                                     | probe | capture | value | pipe | function | Python | Total |
+| ---------------------------------------- | ----- | ------- | ----- | ---- | -------- | ------ | ----- |
+| `tests/` and `scripts/test-*` (39 files) | 57    | 307     | 34    | 0    | 21       | 1      | 420   |
+| `CLAUDE/Plan/` active                    | 146   | 58      | 32    | 15   | 26       | 0      | 277   |
+| `CLAUDE/Plan/` Completed or Cancelled    | 115   | 32      | 29    | 19   | 7        | 0      | 202   |
+| Production code                          | 109   | 52      | 24    | 23   | 15       | 14     | 237   |
+| **Total**                                | 427   | 449     | 119   | 57   | 69       | 15     | 1136  |
+
+Production by tree: `files/home` 91 (48 of them the VM lab's guest acceptance scripts under
+`files/home/.local/share/vmtest/`), `run.bash` 38, `scripts/` 28, `fedora-install/` 20,
+`playbooks/imports/` 17, `files/usr` 16, `files/var` 15 (`docker-in-lxc`), `helpers/` 6,
+`vault.bash` 3, `tasks/`, `files/opt` and `.claude/` 1 each. Active plans: 63 folders, the
+largest 00276 (34), 00203 (29), 00109 (24), 00161 (18). The count is not final until the
+widening owed above is made.
+
 ## Fixes
 
 All in commit `dc0671f6d`, each examined individually and each with a test that reproduces the
