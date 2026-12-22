@@ -262,6 +262,28 @@ check "  the legacy file is named as such" "yes" "$(grep -qF '3) Start from the 
 check "  and Enter skips (option 4)" "yes" "$(grep -qF '4) Skip' <<<"$OUT" && grep -qF 'Skipping saved config' <<<"$OUT" && echo yes || echo no)"
 check "  saving nothing" "no" "$([ -e "$STUB_DIR/put-body" ] && echo yes || echo no)"
 
+echo "== the probe helper's source line, in a checkout without the helper"
+# The real lines from run.bash: the directive, the source, and the stop. A checkout whose ref
+# predates scripts/lib/probe-status.bash (a pinned RUN_BASH_GIT_REF) has no helper to source.
+awk '/^# shellcheck source=scripts\/lib\/probe-status.bash$/ {p = 1} p {print} p && /exit 1; }$/ {exit}' "$RUN_BASH" >"$work/source-line.bash"
+check "the source line is found in run.bash" "yes" "$(grep -q '_PROBE_STATUS_LOADED' "$work/source-line.bash" && echo yes || echo no)"
+# source_line <home> — runs the lines with that home; prints the exit status, then the output.
+source_line() {
+    local out rc=0
+    out="$(HOME="$1" bash -c 'set -euo pipefail; source "$1"; echo LOADED' _ "$work/source-line.bash" 2>&1)" || rc=$?
+    printf '%s\n%s' "$rc" "$out"
+}
+mkdir -p "$work/helper-home/Projects/fedora-desktop/scripts/lib" "$work/no-helper-home/Projects/fedora-desktop"
+cp "$(dirname "$RUN_BASH")/scripts/lib/probe-status.bash" "$work/helper-home/Projects/fedora-desktop/scripts/lib/"
+OUT="$(source_line "$work/helper-home")"
+check "with the helper, the run goes on" "0 LOADED" "$(first_line "$OUT") $(last_line "$OUT")"
+OUT="$(source_line "$work/no-helper-home")"
+check "without it, the run stops" "1" "$(first_line "$OUT")"
+check "  saying the checkout does not have the helper yet, on one line" "1" \
+    "$(grep -c 'this checkout does not have scripts/lib/probe-status.bash yet' <<<"$OUT")"
+check "  naming a pinned RUN_BASH_GIT_REF as the likely cause, on that line" "yes" \
+    "$(last_line "$OUT" | grep -qF 'RUN_BASH_GIT_REF' && echo yes || echo no)"
+
 echo "== run.bash: the wiring"
 # Turned round, so a new spelling cannot slip past: EVERY `api … repos/` line, whatever runs it,
 # whatever flags come first and however the repo is quoted, must be gh_primary, or the
