@@ -3522,8 +3522,9 @@ is read by index (`r.results[0].rc`). A two-way read: `r.rc` compared with
 `default`), `not r.rc == 0`, `r.failed`, `r is` or `is not` `failed`/`failure`/`succeeded`/
 `success`/`successful`. Also reported: a probe whose `stdout` such a condition reads
 (`'SecureBoot enabled' in r.stdout`) while no condition outside its own task reads its exit at
-all, since a probe that could not run prints nothing and takes the empty output's answer. The
-finding is on the probe's module line and names the line that reads it. Run by `qa-ansible.bash`; proven against
+all, since a probe that could not run prints nothing and takes the empty output's answer. And
+a probe whose own `changed_when` reads its exit two ways while the task has a `notify`, since
+the handler then runs on that reading. The finding is on the probe's module line and names the line that reads it. Run by `qa-ansible.bash`; proven against
 `tests/fixtures/ansible-probe-exit-read-as-answer/`.
 
 **Why it exists.** A probe's exit is its answer only where nothing else exits the same way.
@@ -3548,7 +3549,11 @@ probe could not run, and the play skips, removes or changes something on a readi
   (`r.rc != 0 or '1.2.3' not in r.stdout`), or stdout compared unequal to it
   (`(r.stdout | trim) != 'tool version 1.2.3'`): every answer but the wanted one takes the same
   action, the one for "not the wanted version", which a failed probe also needs.
-- A read in the probe's own task (`changed_when: r.rc == 0` of a best-effort step).
+- A read in the probe's own task (`changed_when: r.rc == 0` of a best-effort step) that has no
+  `notify`: only the task's own changed state is read, and no other task acts on it. The rule
+  checks the `notify` itself. It does not check that no later task reads the task's changed
+  state by another name (`r is changed`); none does in the tree, which is a census fact a
+  later edit can falsify.
 
 **Not yet judged** (in the class, kept in `beyond.yml`): a loop's result read as `item.rc`
 through a loop over `r.results`, an rc read in a message template, the answer folded inside the

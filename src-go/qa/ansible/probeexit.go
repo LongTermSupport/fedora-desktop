@@ -27,7 +27,7 @@ import (
 // non-zero code (rc == 1, rc in [...]) or reads beside its stderr; a probe whose failure side a
 // fail task's when, or whose success side an assert's that, stops the play; a condition whose top-level or
 // puts the failure beside a wanted text missing from stdout ('1.2' not in r.stdout); and a probe
-// read only in its own task.
+// read only in its own task, unless that task notifies a handler (its changed_when is then read).
 
 // ruleProbeExitAnswer is the rule ID, printed with every finding and the anchor of its section.
 const ruleProbeExitAnswer = "probe-exit-read-as-answer"
@@ -102,7 +102,11 @@ func probeExitFindings(rel string, tasks []uxTask) []string {
 		if e.excluded(holders, asserted, failedOn) {
 			continue
 		}
-		if line := e.twoWayLine(t.node, holders); line > 0 {
+		line := e.twoWayLine(t.node, holders)
+		if line == 0 {
+			line = e.notifyingOwnReadLine(t.node)
+		}
+		if line > 0 {
 			findings = append(findings, rel+":"+t.line()+": "+ruleProbeExitAnswer+": this probe runs with "+
 				"failed_when: false or ignore_errors, and line "+strconv.Itoa(line)+" reads its exit two ways, so a "+
 				"probe that could not run (the program or sudo failing, a file unreadable) gives the negative answer; "+
@@ -297,6 +301,20 @@ func (e exitReading) twoWayLine(probe *yaml.Node, holders []holderConditions) in
 			if e.twoWay.MatchString(c.text) && !e.sameActionForUnwanted(c.text) {
 				return c.line
 			}
+		}
+	}
+	return 0
+}
+
+// notifyingOwnReadLine is the line of the probe's own changed_when that reads its exit two
+// ways when the probe notifies a handler, which then runs on that reading; 0 otherwise.
+func (e exitReading) notifyingOwnReadLine(probe *yaml.Node) int {
+	if mappingValue(probe, "notify") == nil {
+		return 0
+	}
+	for _, c := range conditionsOf(mappingValue(probe, "changed_when")) {
+		if e.twoWay.MatchString(c.text) && !e.sameActionForUnwanted(c.text) {
+			return c.line
 		}
 	}
 	return 0
