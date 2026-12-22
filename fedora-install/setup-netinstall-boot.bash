@@ -476,7 +476,7 @@ remove_fdinst_partition() {
     if mountpoint -q "$FDINST_MOUNT" 2>/dev/null; then
         umount "$FDINST_MOUNT"
     fi
-    if findmnt -rno TARGET "$fdinst_dev" &>/dev/null; then
+    if findmnt -rno TARGET "$fdinst_dev" >/dev/null; then
         attempt umount "$fdinst_dev"
     fi
 
