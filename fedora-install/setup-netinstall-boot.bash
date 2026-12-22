@@ -517,7 +517,7 @@ release_device() {
         attempt umount "$FDINST_MOUNT"
     fi
     # Unmount device wherever it appears in /proc/mounts
-    if grep -q "$dev" /proc/mounts 2>/dev/null; then
+    if probe_ok 1 grep -q "$dev" /proc/mounts; then
         echo "  Releasing: ${dev} in /proc/mounts, unmounting..."
         attempt umount -f "$dev"
     fi
