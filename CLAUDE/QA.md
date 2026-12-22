@@ -3542,8 +3542,12 @@ probe could not run, and the play skips, removes or changes something on a readi
   or whose success side an `assert`'s `that` (`r.rc == 0`) stops the play: no failure is read
   as an answer.
 - A condition whose top-level `or` puts the failure beside a wanted text missing from stdout
-  (`r.rc != 0 or '1.2.3' not in r.stdout`): every answer but the wanted one takes the same
+  (`r.rc != 0 or '1.2.3' not in r.stdout`), or stdout compared unequal to it
+  (`(r.stdout | trim) != 'tool version 1.2.3'`): every answer but the wanted one takes the same
   action, the one for "not the wanted version", which a failed probe also needs.
+- A one-line `gnome-extensions list` probe (a `grep` of its output allowed): `list` takes no
+  UUID, so it fails only when no GNOME Shell answers, and with no shell running no extension is
+  loaded to reload, so its failure is the negative answer (Plans 00110 and 00112).
 - A read in the probe's own task (`changed_when: r.rc == 0` of a best-effort step).
 
 **Not yet judged** (in the class, kept in `beyond.yml`): a loop's register (`r.results[0].rc`),

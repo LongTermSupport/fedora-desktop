@@ -155,6 +155,12 @@ func conditionsOf(v *yaml.Node) []exitCondition {
 	return cs
 }
 
+// asksForExtensions is a one-line probe of the running shell's extensions: gnome-extensions
+// list, whose output a grep may test. list takes no UUID, so it fails only when no GNOME Shell
+// answers, and with no shell running no extension is loaded to reload: its failure is the
+// negative answer (Plans 00110 and 00112, helpers/gnome/verify_extension.py).
+var asksForExtensions = regexp.MustCompile(`^gnome-extensions\s+list\b[^\n;&]*$`)
+
 // softProbeRegister is the register of a task that runs a program as a probe, whose failure
 // does not fail the play; "" for any other task. A loop's register holds results, not an rc.
 func softProbeRegister(t uxTask) string {
@@ -169,6 +175,9 @@ func softProbeRegister(t uxTask) string {
 		if strings.HasPrefix(t.node.Content[i].Value, "with_") {
 			return ""
 		}
+	}
+	if asksForExtensions.MatchString(strings.TrimSpace(commandText(t.moduleValue()))) {
+		return ""
 	}
 	if isFalse(mappingValue(t.node, "failed_when")) {
 		return reg
@@ -213,11 +222,12 @@ func exitReads(reg string) exitReading {
 		failedAttr: regexp.MustCompile(failedAttr),
 		split: regexp.MustCompile(rc + `\s*==\s*[1-9][0-9]*\b|\b[1-9][0-9]*\s*==\s*` + rcAfter +
 			`|` + rc + `\s+(?:not\s+)?in\b`),
-		stderr:        regexp.MustCompile(notPrefixed + r + `(?:\.stderr|\[\s*['"]stderr['"]\s*\])`),
-		failureSide:   regexp.MustCompile(failure),
-		successSide:   regexp.MustCompile(success),
-		wantedMissing: regexp.MustCompile(`\bnot\s+in\s+\(?` + r + `\.stdout(?:_lines)?\b`),
-		reg:           reg,
+		stderr:      regexp.MustCompile(notPrefixed + r + `(?:\.stderr|\[\s*['"]stderr['"]\s*\])`),
+		failureSide: regexp.MustCompile(failure),
+		successSide: regexp.MustCompile(success),
+		wantedMissing: regexp.MustCompile(`\bnot\s+in\s+\(?` + r + `\.stdout(?:_lines)?\b|` + notPrefixed + `\(?` + r +
+			`\.stdout(?:_lines)?(?:\s*\|\s*[a-z_]+(?:\([^()]*\))?)*\s*\)?\s*!=`),
+		reg: reg,
 	}
 }
 

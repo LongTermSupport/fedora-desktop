@@ -81,6 +81,31 @@
         msg: install
       when: tool_version.rc != 0 or '1.2.3' not in tool_version.stdout
 
+    - name: A version probe compared whole, every unwanted answer installing the pin
+      ansible.builtin.command: tool --version
+      register: tool_version_line
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Install the pinned version
+      ansible.builtin.debug:
+        msg: install
+      when: >-
+        tool_version_line.rc != 0
+        or (tool_version_line.stdout | trim) != ('tool version ' ~ '1.2.3')
+
+    - name: The enabled extensions, asked of a shell that may not be running
+      ansible.builtin.shell:
+        cmd: gnome-extensions list --enabled | grep -q "x@example.com"
+      register: extension_enabled
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Reload it
+      ansible.builtin.command: gnome-extensions disable x@example.com
+      when: extension_enabled.rc == 0
+      changed_when: true
+
     - name: A soft probe read only in its own task
       ansible.builtin.command: warp-cli disconnect
       register: warp_disconnect
