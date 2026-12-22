@@ -526,8 +526,8 @@ release_device() {
     # busy at the kernel level even after the mount is gone.
     local loop_dev back_file
     for loop_dev in /dev/loop*; do
-        [[ -b "$loop_dev" ]] || continue
-        back_file=$(losetup -n -O BACK-FILE "$loop_dev" 2>/dev/null) || continue
+        [[ -f "/sys/block/${loop_dev#/dev/}/loop/backing_file" ]] || continue
+        back_file=$(<"/sys/block/${loop_dev#/dev/}/loop/backing_file")
         if [[ "$back_file" == "${FDINST_MOUNT}/"* ]]; then
             echo "  Releasing: detaching stale loop device ${loop_dev} (${back_file})"
             attempt losetup -d "$loop_dev"
