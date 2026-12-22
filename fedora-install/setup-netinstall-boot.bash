@@ -46,6 +46,9 @@ MIN_SQUASHFS_SIZE=$((500 * 1024 * 1024))   # 500MB — squashfs.img is ~1.8GB
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../scripts/lib/probe.bash
+source "${REPO_DIR}/scripts/lib/probe.bash" || { echo "probe.bash missing" >&2; exit 1; }
 KS_SOURCE="${SCRIPT_DIR}/ks.cfg"
 VERSION_FILE="${REPO_DIR}/vars/fedora-version.yml"
 NONINTERACTIVE=0  # Set to 1 by --non-interactive: dies if any interactive prompt would be needed
@@ -169,7 +172,7 @@ partition_device_path() {
 find_fdinst_partition() {
     # Primary: find by filesystem label
     local dev
-    dev=$(blkid -L "$FDINST_LABEL" 2>/dev/null) && [[ -n "$dev" ]] && echo "$dev" && return
+    probe_capture dev 2 -e '^$' blkid -L "$FDINST_LABEL" && [[ -n "$dev" ]] && echo "$dev" && return
 
     # Fallback: partition right after LUKS (where create_fdinst_partition puts it)
     local dm_path dm_name luks_part disk luks_part_num
