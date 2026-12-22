@@ -767,13 +767,16 @@ both proven on every run of the gate):
 - A function whose answer is a probe's exit, to a fixed point: detected (form `function`),
   flagged marks for H21, H23 and E2.
 - Python, a `returncode` test or a caught `CalledProcessError` giving a negative answer:
-  detected for the shapes of Y1-Y4; **not** for P1, P3 and P6 (below).
+  detected for the shapes of Y1-Y4, and for P1, P3 and P6 after `a10485cb9`; **not** for P2,
+  which fails closed (below).
 - "one code the probe's carrier can also produce": not detected. A `case` or test on `$?` is
   passed as narrowed whatever codes it splits, so `1) not running` behind sudo, whose own
   failure is also 1, is passed. In-class gap, the same part the Go and Ansible parts leave
   undefended; it joins their referral (Decisions, item 2).
 - A probe inside a script held as text and run elsewhere (a heredoc captured into a variable and
-  handed to a guest): not read. In-class miss (S11's `_acceptance-u23.inc.bash:120`).
+  handed to a guest): detected after `a10485cb9`, a heredoc the code runs as a shell script
+  being judged as a script at its own lines (the boundary under "Still owed", below); flagged
+  marks for S11's shape and five others.
 
 **Every finding of the searches:**
 
@@ -798,9 +801,9 @@ both proven on every run of the gate):
 | S1-S8, S10    | first search, shell                                                                                  | caught (the same sites as H9, H13-H17, H1; `check-displaylink-status.sh:76,122`, `debug-pipewire.bash:32`, `docker-in-lxc:216,261`, the S10 tests) |
 | S9            | ccy's `docker-health.bash`                                                                           | as H2-H8                                                                                                                                           |
 | S11           | `00232`, `00235`, `00246`, `00270` plan scripts                                                      | caught                                                                                                                                             |
-| S11           | `00161-…/_acceptance-u23.inc.bash:120` (`getent passwd` in a heredoc)                                | inside the class, missed (script held as text)                                                                                                     |
-| P1, P3, P6    | `github_scopes/cli.py:41-48`, `pingbus/cli.py:571-587`, `00161 triage_probe.py:815`                  | inside the class, missed by the semgrep rule                                                                                                       |
-| P2            | `agent_bus/checkout.py:494-504`                                                                      | inside the class as the first search counted it, missed by the semgrep rule                                                                        |
+| S11           | `00161-…/_acceptance-u23.inc.bash:120` (`getent passwd` in a heredoc)                                | caught after `a10485cb9` (`:120`)                                                                                                                  |
+| P1, P3, P6    | `github_scopes/cli.py:41-48`, `pingbus/cli.py:571-587`, `00161 triage_probe.py:815`                  | caught after `a10485cb9` (`cli.py:47`; `cli.py:571 579 585`; `:815`)                                                                               |
+| P2            | `agent_bus/checkout.py:494-504`                                                                      | fails closed (it raises), the shell half's `\|\| die` shape; not widened to, referred below                                                        |
 | P4, P5        | as Y2, Y1                                                                                            | caught                                                                                                                                             |
 
 No search finding was dropped by a narrowing: the 246 findings the narrowings removed (below)
@@ -811,13 +814,43 @@ the tree before any fix (H10, H14:587, H21, H23, E1, E2, Y1, Y2, Y3). Clause 3.1
 independent search finds [Instances] the [Rule] missed, the [Class] was drawn too narrowly and
 the [Rule] MUST be widened until it catches them."
 
-**Still owed before the sweep: S11's heredoc script and P1, P2, P3, P6.** They are inside the
-class and the rule misses them, so by the same sentence of clause 3.1 the rule MUST be widened
-to them, red again, before slice 3's sweep is counted final. A probe in a heredoc can be read by
-parsing a heredoc whose text is a shell script (the shell rule already parses `bash -c` text);
-the four Python shapes need the semgrep rule's patterns widened. None of these is a toolchain
-gap under clause 3.2: both hosts can express them. Not done in this pass, whose scope was the
-over-reach; it is the next step, and no instance is left unfixed on it.
+**Still owed before the sweep, now made: S11's heredoc script and P1, P3, P6, widened at `a10485cb9`;
+P2 referred.** They were inside the class and missed, so by the same sentence of clause 3.1 the
+rule was widened to them, alone in that commit and red: the gate fails on the tree, each of the
+five sites is reported (`_acceptance-u23.inc.bash:120`, `github_scopes/cli.py:47`,
+`pingbus/cli.py:571 579 585`, `triage_probe.py:815`), and each new shape has its flagged mark
+or `# ruleid:` line, with the nearest clean shape beside it in `clean.bash` or as `# ok:`.
+
+- **A heredoc run as a script** (`probeexit/heredoc.go`). Its body is parsed and judged as a
+  script, at its own lines, when what the code does with it runs it: it is the stdin of a shell
+  reading its script from stdin (bash, sh or dash with no `-c` and no script operand, or with
+  `-s`), named first or behind a carrier the rule knows (sudo, runuser, env, timeout, nsenter,
+  flatpak-spawn, podman or docker exec, lxc-attach), or of an ssh with no remote command or a
+  shell as it; a `cat` of it is piped into such a command; it is captured whole into a variable
+  (`V=$(cat <<EOF …)`, `read … V <<EOF`) and the variable is run (the `-c` script of a shell in
+  any word of a command, so a wrapper function's words count, an ssh remote command, `eval`, a
+  here-string to a shell as above); or its first line is a bash or sh shebang, the gate's own
+  test for a shell file. Any other heredoc is data and is not read: a file written by `cat`, a
+  program's input, the stdin of a shell given its script by `-c`, text only printed, another
+  language (`clean.bash`). An unquoted heredoc's expansions are the outer script's, judged
+  there; its `\$`, `` \` `` and `\\` are unescaped as the outer shell does. A heredoc script that
+  does not parse is an error, as a file is.
+- **P1, P3, P6** (`.semgrep/probe-exit.yml`). A non-zero joined by `or` with another condition,
+  then a negative value (P1, P3); the exit chosen in a conditional expression, inline or through
+  a stored `returncode == 0` (P3, P6), passed when the codes the probe does not answer with were
+  raised on first; a probe that could not start (`FileNotFoundError`, `OSError` around a
+  `subprocess` call) answered negative (P3's git not installed); and a negative value may be a
+  status token that says no or a one- or two-word "no" (P1's `SCOPES-NOT-AUTHENTICATED {login}`,
+  P6's `"absent"`).
+
+**Referred: P2, and a negative answer written as a sentence.** P2 (`checkout.py:494-504`)
+raises on any non-zero, so the run stops: it is the shell half's `|| die "no $key in $file"`
+shape, which `clean.bash` passes as fail-closed; only the reason its message names is a guess.
+Widening to it would report every raise on a non-zero. And a returned sentence (`"the deploy clone has no origin remote"`) is not matched as a negative value: whether it is an answer the
+caller acts on or an error that stops the run is not in its text, and a first try at matching
+it reported such errors (`self_update/cycle.py:529,840`). Section 4: "Uncertainty is itself an
+[Escalation] trigger." Both are the owner's: P2's misnamed reason, and whether a sentence
+answer is to be caught.
 
 **Exclusions written as Narrowings** (clause 3.3 Part B: "Can the [Practitioner] write down why
 the [Hazard] cannot arise in the code being excluded? If they can, the exclusion is a
@@ -898,23 +931,39 @@ and the bash that `copy` and `blockinfile` write, in YAML under `playbooks/`, `t
 `files/var/local/claude-yolo/` (ccy's). The run at `5719e3930` scanned 592 shell files, 4 shell
 templates, 116 YAML files and 446 Python files.
 
-**Count at `5719e3930`: 1136 findings in 217 files** (1382 at `5c0543ef6`; the three narrowings
-removed 49, 58 and 139, and added none). By area and form:
+History: 1136 findings in 217 files at `5719e3930` (1382 at `5c0543ef6`; the three narrowings
+removed 49, 58 and 139, and added none).
+
+**Count at `a10485cb9`: 1153 findings in 223 files**, after the widening above, which added 17
+and removed none. By area and form, each finding's form as the gate prints it (Python by its
+rule id):
 
 | Area                                     | probe | capture | value | pipe | function | Python | Total |
 | ---------------------------------------- | ----- | ------- | ----- | ---- | -------- | ------ | ----- |
-| `tests/` and `scripts/test-*` (39 files) | 57    | 307     | 34    | 0    | 21       | 1      | 420   |
-| `CLAUDE/Plan/` active                    | 146   | 58      | 32    | 15   | 26       | 0      | 277   |
+| `tests/` and `scripts/test-*` (39 files) | 60    | 310     | 34    | 0    | 21       | 2      | 427   |
+| `CLAUDE/Plan/` active                    | 147   | 58      | 32    | 15   | 26       | 1      | 279   |
 | `CLAUDE/Plan/` Completed or Cancelled    | 115   | 32      | 29    | 19   | 7        | 0      | 202   |
-| Production code                          | 109   | 52      | 24    | 23   | 15       | 14     | 237   |
-| **Total**                                | 427   | 449     | 119   | 57   | 69       | 15     | 1136  |
+| Production code                          | 109   | 52      | 22    | 23   | 15       | 24     | 245   |
+| **Total**                                | 431   | 452     | 117   | 57   | 69       | 27     | 1153  |
 
-Production by tree: `files/home` 91 (48 of them the VM lab's guest acceptance scripts under
+Counted this way, the `5719e3930` output gives the same row totals as the table it replaces,
+with its forms split a little differently (`tests/` capture 306 and Python 2, production value
+22 and Python 16); the numbers above are all read the one way.
+
+The 17 added: six at the owed sites (`_acceptance-u23.inc.bash:120`, `github_scopes/cli.py:47`,
+`pingbus/cli.py:571 579 585`, `triage_probe.py:815`); four more Python sites of the new shapes
+(`wsi-stream:734`, `displaylink_recovery/run_recovery.py:199`, `gnome/verify_extension.py:66`,
+`self_update/cycle.py:813`); and seven in shebang stub scripts
+that tests write by heredoc (`test-agent-browser-session-guard.bash:58 89`,
+`test-ccy-token-handoff.bash:156 323`, `test-gh-alias-wrappers.bash:74`,
+`test-run-bash-single-play.bash:136`, `test-wsi-stop-grace.bash:170`), each read: the same
+probes the rule reports in a file of their own.
+
+Production by tree: `files/home` 92 (48 of them the VM lab's guest acceptance scripts under
 `files/home/.local/share/vmtest/`), `run.bash` 38, `scripts/` 28, `fedora-install/` 20,
-`playbooks/imports/` 17, `files/usr` 16, `files/var` 15 (`docker-in-lxc`), `helpers/` 6,
-`vault.bash` 3, `tasks/`, `files/opt` and `.claude/` 1 each. Active plans: 63 folders, the
-largest 00276 (34), 00203 (29), 00109 (24), 00161 (18). The count is not final until the
-widening owed above is made.
+`playbooks/imports/` 17, `files/usr` 16, `files/var` 15 (`docker-in-lxc`), `helpers/` 13,
+`vault.bash` 3, `tasks/`, `files/opt` and `.claude/` 1 each. Active plans: 66 files in 38
+folders, the largest 00276 (34), 00203 (29), 00109 (24), 00161 (20).
 
 ## Fixes
 
