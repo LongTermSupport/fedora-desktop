@@ -213,6 +213,11 @@ func (r *run) preflight(ctx context.Context) error {
 	if err := r.pasteTools(ctx); err != nil {
 		return err
 	}
+	if r.o.autoPaste {
+		if err := r.loadRules(ctx); err != nil {
+			return err
+		}
+	}
 	if !r.env.Writable(r.env.TempDir) {
 		return r.fail(ctx, "Temp directory not writable: "+r.env.TempDir)
 	}

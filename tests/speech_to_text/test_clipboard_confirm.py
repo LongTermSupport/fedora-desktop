@@ -205,7 +205,7 @@ class AutoPasteGateTest(FakeClipboardCase):
         self.timeline = []
         for name, value in {
             "press": lambda env, *keys: self.timeline.append(("press", keys, self.selection())),
-            "paste_target_now": lambda fallback, for_enter=False: (True, False, False),
+            "paste_target_now": lambda fallback, for_enter=False: (True, False, False, None),
         }.items():
             patcher = mock.patch.object(wsi_stream, name, value)
             patcher.start()

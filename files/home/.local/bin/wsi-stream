@@ -78,6 +78,8 @@ STOP_GRACE_READER = Path(__file__).resolve().parent / "_wsi-stop-grace"
 SETTING_READER = Path(__file__).resolve().parent / "_wsi-setting"
 # Prints the faster-whisper model for the Whisper Model setting (what `auto` means)
 MODEL_RESOLVER = Path(__file__).resolve().parent / "_wsi-resolve-model"
+# The batch recorder, which owns the paste rules (paste-rules.json, issue #726)
+WSI = Path(__file__).resolve().parent / "wsi"
 # After the microphone closes, wait for this many more realtime passes (bounded) so
 # the audio captured last is transcribed: RealtimeSTT publishes realtime text only
 # while recording, so recorder.stop() freezes whatever the last pass produced.
@@ -675,6 +677,45 @@ class PasteTargetUnavailable(Exception):
     would not take focus back. Nothing is pasted; the caller says where the text went."""
 
 
+class PasteRulesUnusable(PasteTargetUnavailable):
+    """paste-rules.json cannot be used (wsi --paste-rule names the rule and the cause), so
+    no keys are known to press: nothing is pasted, and the caller says where the text went."""
+
+
+def paste_rule(wm_class):
+    """The paste rule wm_class matches, as wsi --paste-rule answers it (issue #726): a dict
+    of rule (its number), paste and send (lists of chords, each a list of ydotool key
+    events; None keeps the default) and send_set (False: the default Enter and save; True
+    with send [] is "none"), or None when no rule matches. wsi owns the rules, so the two
+    recorders read one definition of a rule. Raises PasteRulesUnusable."""
+    try:
+        result = subprocess.run([str(WSI), "--paste-rule", wm_class], capture_output=True,
+                                text=True, timeout=5, check=False)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise PasteRulesUnusable(f"cannot ask {WSI} for the paste rules: {e}") from e
+    if result.returncode != 0:
+        raise PasteRulesUnusable(result.stderr.strip().removeprefix("wsi: ")
+                                 or f"{WSI} --paste-rule exited {result.returncode}")
+    try:
+        answer = json.loads(result.stdout)
+    except json.JSONDecodeError as e:
+        raise PasteRulesUnusable(f"{WSI} --paste-rule did not answer with its JSON line: {e}") from e
+    return answer if answer["rule"] else None
+
+
+def paste_rules_usable():
+    """The auto-paste startup check: the paste rules file judged before anything is recorded,
+    so a bad rule is named now and never met mid-dictation. The file is read again at each
+    paste (paste_rule), so an edit during a dictation takes effect at its next paste."""
+    try:
+        paste_rule("")
+    except PasteRulesUnusable as e:
+        log(str(e), "ERROR")
+        notify("ERROR", str(e))
+        return False
+    return True
+
+
 class EnterNotSent(Exception):
     """The text was pasted after a focus retake, but before its Enter the window was
     closed or would not take focus back: no Enter (or save) is pressed into another
@@ -695,8 +736,10 @@ def ask_paste_key():
 
 
 def paste_target_now(fallback_with_shift, for_enter=False):
-    """(with_shift, save_after, refocused) for the window this dictation pastes into, as
-    the panel judges it, once that window has focus.
+    """(with_shift, save_after, refocused, rule) for the window this dictation pastes into,
+    as the panel judges it, once that window has focus; rule is the paste rule its window
+    class matches (paste_rule), None for none, for a panel that cannot say, and before the
+    Enter, whose keys the rule found before the paste already decided.
 
     The panel pins the window focused at Insert. If focus has moved, the panel gives it
     focus back and this asks again, every PASTE_FOCUS_POLL_SECONDS for up to
@@ -720,7 +763,7 @@ def paste_target_now(fallback_with_shift, for_enter=False):
             else:
                 log(f"The panel did not say how to paste into the focused window ({why}); "
                     f"using the key chosen at Insert", "WARN")
-            return fallback_with_shift, False, unfocused > 0
+            return fallback_with_shift, False, unfocused > 0, None
         wm_class, with_shift, save_after, focused, gone, tab_changed = target
         if gone:
             raise PasteTargetUnavailable("the window this dictation started in was closed")
@@ -731,10 +774,17 @@ def paste_target_now(fallback_with_shift, for_enter=False):
             if for_enter:
                 log(f"{wm_class!r} still has focus before the Enter" if unfocused == 0
                     else f"{wm_class!r} has kept focus again; sending the Enter")
+                return with_shift, save_after, unfocused > 0, None
+            rule = paste_rule(wm_class)
+            if rule:
+                paste_keys = rule["paste_names"] or ("Ctrl+Shift+V" if with_shift else "Ctrl+V")
+                send_keys = rule["send_names"] if rule["send_set"] else (
+                    "Enter, then Ctrl+S" if save_after else "Enter")
+                log(f"Pasting into {wm_class!r} (paste rule {rule['rule']}): {paste_keys}, then {send_keys}")
             else:
                 log(f"Pasting into {wm_class!r}: {'Ctrl+Shift+V' if with_shift else 'Ctrl+V'}"
                     f"{', then Ctrl+S' if save_after else ''}")
-            return with_shift, save_after, unfocused > 0
+            return with_shift, save_after, unfocused > 0, rule
         if focused:
             if settled == 0:
                 log(f"{wm_class!r} has focus back; {'sending the Enter' if for_enter else 'pasting'} "
@@ -838,6 +888,11 @@ def press(env, *keys):
     subprocess.run(["ydotool", "key", *events], env=env, check=True, timeout=5)
 
 
+def press_events(env, events):
+    """Press one chord of a paste rule, given as its ydotool key events."""
+    subprocess.run(["ydotool", "key", *events], env=env, check=True, timeout=5)
+
+
 def auto_paste(text, skip_enter=False, paste_with_shift=True):
     """Paste text at the cursor with ydotool, then Enter and a save as asked.
 
@@ -849,7 +904,11 @@ def auto_paste(text, skip_enter=False, paste_with_shift=True):
     An empty `text` pastes nothing: a chunked dictation whose text was all pasted already
     ends with only its Enter.
     """
-    with_shift, save_after, refocused = paste_target_now(paste_with_shift)
+    with_shift, save_after, refocused, rule = paste_target_now(paste_with_shift)
+    # A rule's send_keys replace both the Enter and the save; None keeps the defaults
+    send = rule["send"] if rule and rule["send_set"] else None
+    if send is not None:
+        save_after = False
 
     env = os.environ.copy()
     env["YDOTOOL_SOCKET"] = "/run/ydotool.socket"
@@ -859,13 +918,17 @@ def auto_paste(text, skip_enter=False, paste_with_shift=True):
             # Ctrl+Shift+V and Ctrl+V both read CLIPBOARD; no key is pressed until it holds
             # the text (ClipboardNotTaken propagates: never a paste of the previous text)
             copy_confirmed(text, use_clipboard=True)
-            if with_shift:
+            if rule and rule["paste"] is not None:
+                for events in rule["paste"]:
+                    press_events(env, events)
+                log(f"Paste simulated via paste rule {rule['rule']}")
+            elif with_shift:
                 press(env, KEY_CTRL, KEY_SHIFT, KEY_V)  # terminals
                 log("Paste simulated via Ctrl+Shift+V")
             else:
                 press(env, KEY_CTRL, KEY_V)  # every other app
                 log("Paste simulated via Ctrl+V")
-            key_due = not skip_enter or save_after
+            key_due = (not skip_enter and bool(send)) if send is not None else (not skip_enter or save_after)
             if refocused and key_due:
                 # A retake can be undone by whatever took focus during the dictation, so
                 # it is given longer to show before the panel is asked again (Plan 00164)
@@ -883,7 +946,11 @@ def auto_paste(text, skip_enter=False, paste_with_shift=True):
                 except PasteTargetUnavailable as e:
                     raise EnterNotSent(str(e)) from e
 
-        if not skip_enter:
+        if not skip_enter and send is not None:
+            for events in send:
+                press_events(env, events)
+            log(f"Send keys of paste rule {rule['rule']} sent")
+        elif not skip_enter:
             press(env, KEY_ENTER)
             log("Enter key sent")
     except (EnterNotSent, ClipboardNotTaken):
@@ -2523,6 +2590,9 @@ def main():
     # Registered here rather than at import, so loading this file for its unit tests
     # emits no D-Bus signal on exit
     atexit.register(cleanup_on_exit)
+
+    if args.auto_paste and not paste_rules_usable():
+        return 1
 
     try:
         # Route to server mode if requested

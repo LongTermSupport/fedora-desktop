@@ -3,6 +3,8 @@ package wsi
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -20,6 +22,7 @@ const (
 	shiftIns   = "key 42:1 110:1 110:0 42:0"
 	enterKey   = "key 28:1 28:0"
 	ctrlS      = "key 29:1 31:1 31:0 29:0"
+	ctrlEnter  = "key 29:1 28:1 28:0 29:0"
 	editor     = "('org.gnome.TextEditor', false, true, true, false)"
 	unfocused  = "('org.gnome.TextEditor', false, true, false, false)"
 	closedWin  = "('', false, false, false, true)"
@@ -74,6 +77,137 @@ func TestW30ThePanelNamesTheKeyAndTheSave(t *testing.T) {
 	k, code = paste(t, []string{"('kitty', true, false)"}, "--paste-with-shift", "0")
 	if code != 0 || k.keys() != ctrlShiftV+" | "+enterKey {
 		t.Fatalf("a three-field answer: keys %q", k.keys())
+	}
+}
+
+// pasteRuled is paste with a paste-rules.json in place.
+func pasteRuled(t *testing.T, rules string, replies []string, args ...string) (*kit, int) {
+	t.Helper()
+	k := newKit(t)
+	k.desktop()
+	dir := filepath.Join(k.home, ".config", "speech-to-text")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "paste-rules.json"), []byte(rules), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	k.pasteKeys = replies
+	return k, int(k.exec(append([]string{"-a"}, args...)...))
+}
+
+const lightning = "('org.lightning_matrix.Lightning', false, false, true, false)"
+
+// Lightning sends a message on Ctrl+Enter; a plain Enter only adds a line (issue #726).
+func TestW36ARuleSendsCtrlEnterForLightning(t *testing.T) {
+	rules := `[{"app": "^org\\.lightning_matrix\\.Lightning$", "send_keys": "Ctrl+Enter"}]`
+	k, code := pasteRuled(t, rules, []string{lightning}, "--paste-with-shift", "1")
+	if code != 0 || k.keys() != ctrlV+" | "+ctrlEnter {
+		t.Fatalf("exit %d keys %q: %s", code, k.keys(), k.errb.String())
+	}
+	k.wantStderr("[WSI] Pasting into 'org.lightning_matrix.Lightning' (paste rule 1): Ctrl+V, then Ctrl+Enter")
+	// The rule's send is judged before like the Enter (W33): asked again before it
+	if k.asked != 2 {
+		t.Fatalf("asked %d", k.asked)
+	}
+
+	k, code = pasteRuled(t, rules, []string{lightning}, "--paste-with-shift", "1", "--no-auto-enter")
+	if code != 0 || k.keys() != ctrlV {
+		t.Fatalf("--no-auto-enter sends nothing: keys %q", k.keys())
+	}
+
+	// No rule matches: the defaults, the editor's save included
+	k, code = pasteRuled(t, rules, []string{editor}, "--paste-with-shift", "1")
+	if code != 0 || k.keys() != ctrlV+" | "+enterKey+" | "+ctrlS {
+		t.Fatalf("no match: keys %q", k.keys())
+	}
+	// No panel answer, no window class: no rule
+	k, code = pasteRuled(t, rules, nil, "--paste-with-shift", "1")
+	if code != 0 || k.keys() != ctrlShiftV+" | "+enterKey {
+		t.Fatalf("no answer: keys %q", k.keys())
+	}
+}
+
+func TestW36ARuleReplacesThePasteAndTheWholeSend(t *testing.T) {
+	rules := `[{"app": "TextEditor", "paste_keys": "Ctrl+Shift+V", "send_keys": "Enter Ctrl+S"},
+		{"app": "TextEditor", "send_keys": "none"}]`
+	k, code := pasteRuled(t, rules, []string{editor}, "--paste-with-shift", "1")
+	if code != 0 || k.keys() != ctrlShiftV+" | "+enterKey+" | "+ctrlS {
+		t.Fatalf("exit %d keys %q: %s", code, k.keys(), k.errb.String())
+	}
+	k.wantStderr("[WSI] Pasting into 'org.gnome.TextEditor' (paste rule 1): Ctrl+Shift+V, then Enter Ctrl+S")
+
+	// none: the panel's save is replaced too, and nothing is due, so no second question
+	k, code = pasteRuled(t, `[{"app": "TextEditor", "send_keys": "none"}]`, []string{editor}, "--paste-with-shift", "1")
+	if code != 0 || k.keys() != ctrlV || k.asked != 1 {
+		t.Fatalf("none: exit %d keys %q asked %d", code, k.keys(), k.asked)
+	}
+	k.wantStderr("(paste rule 1): Ctrl+V, then nothing")
+}
+
+func TestW36ARuleKeyFailureIsAProblemAndThePasteStands(t *testing.T) {
+	k := newKit(t)
+	k.desktop()
+	dir := filepath.Join(k.home, ".config", "speech-to-text")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "paste-rules.json"), []byte(`[{"app": "Lightning", "send_keys": "Ctrl+Enter Ctrl+S"}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	k.pasteKeys = []string{lightning}
+	k.run.On([]string{"ydotool", "key", "29:1", "28:1"}, execx.Result{ExitCode: 3})
+	if code := k.exec("-a", "--paste-with-shift", "1"); code != 0 {
+		t.Fatalf("the paste stands: exit %d", code)
+	}
+	k.wantStderr("[ERROR] ydotool Ctrl+Enter simulation failed (exit code: 3)")
+	if k.keys() != ctrlV+" | "+ctrlEnter {
+		t.Fatalf("the send stops at its first failure: keys %q", k.keys())
+	}
+}
+
+func TestW36XDGConfigHomeIsWhereTheRulesAre(t *testing.T) {
+	k := newKit(t)
+	k.desktop()
+	cfg := filepath.Join(k.home, "cfg")
+	k.env["XDG_CONFIG_HOME"] = cfg
+	if err := os.MkdirAll(filepath.Join(cfg, "speech-to-text"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, "speech-to-text", "paste-rules.json"), []byte(`[{"app": "Lightning", "send_keys": "Ctrl+Enter"}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	k.pasteKeys = []string{lightning}
+	if code := k.exec("-a", "--paste-with-shift", "1"); code != 0 || k.keys() != ctrlV+" | "+ctrlEnter {
+		t.Fatalf("exit %d keys %q", code, k.keys())
+	}
+}
+
+// A bad rule stops the run before it records, with the cause named; it is never skipped.
+func TestW36ABadRuleFailsBeforeTheRecording(t *testing.T) {
+	for _, c := range []struct{ rules, cause string }{
+		{`[{"app": "(", "send_keys": "Enter"}]`, `rule 1: app pattern "(" does not compile`},
+		{`[{"app": "x", "send_keys": "Ctrl+Entr"}]`, `rule 1 send_keys: unknown key "Entr"`},
+	} {
+		k, code := pasteRuled(t, c.rules, []string{lightning}, "--paste-with-shift", "1")
+		if code != 1 || k.called("pw-record") || k.keys() != "" {
+			t.Fatalf("%s: exit %d keys %q recorded %v", c.rules, code, k.keys(), k.called("pw-record"))
+		}
+		k.wantStderr("[ERROR] Cannot use the paste rules in " + filepath.Join(k.home, ".config", "speech-to-text", "paste-rules.json") + ": " + c.cause)
+	}
+
+	// Without auto-paste the file is not read
+	k := newKit(t)
+	k.desktop()
+	dir := filepath.Join(k.home, ".config", "speech-to-text")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "paste-rules.json"), []byte(`not json`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := k.exec(); code != 0 {
+		t.Fatalf("no -a: exit %d: %s", code, k.errb.String())
 	}
 }
 
