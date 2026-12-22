@@ -139,7 +139,7 @@ inspect_output=""
 if inspect_output="$(podman image inspect "${IMAGE}" 2>&1)"; then
     check pass image-present "${IMAGE}"
 else
-    check fail image-present "${IMAGE} is not in the guest's podman storage: ${inspect_output}"
+    check fail image-present "podman image inspect ${IMAGE} failed: ${inspect_output}"
 fi
 
 equal image-version-label "image label claude-yolo-version vs the launcher's required version" \
