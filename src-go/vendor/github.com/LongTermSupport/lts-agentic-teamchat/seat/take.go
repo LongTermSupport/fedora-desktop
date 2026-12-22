@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"strings"
 
@@ -55,10 +56,27 @@ type Take struct {
 	State   HandleState
 }
 
-// Taken is a seat taken: the take's claim and the session's seat directory.
+// Taken is a seat taken: the take's claim and the session's seat directory, and a notice that is
+// empty unless a released work ledger could not be carried (issue 178). A caller prints the notice
+// where its user reads it: the seat has started with an empty ledger, and the notice names the
+// released directory that still holds the file.
 type Taken struct {
-	Claim paths.ClaimID
-	Dir   string
+	Claim        paths.ClaimID
+	Dir          string
+	LedgerNotice string
+}
+
+// WriteLedgerNotice writes the notice as one line of its own to w, and nothing when there is none.
+//
+// The take has no caller in this repository: the launcher that takes a seat for a session calls
+// it, and calls this with its own diagnostic stream, so the notice reaches the person who starts
+// the seat. A notice nobody writes is the silent empty ledger this change removes.
+func (t Taken) WriteLedgerNotice(w io.Writer) error {
+	if t.LedgerNotice == "" {
+		return nil
+	}
+	_, err := io.WriteString(w, t.LedgerNotice+"\n")
+	return err
 }
 
 // Take takes a pool seat for a session, as the owner, under the store's allocation lock (C 3.7.3
@@ -93,6 +111,7 @@ func (s *Store) Take(ctx context.Context, a *Alloc, t Take) (Taken, error) {
 	if err = s.refuseSessionSeat(seat); err != nil {
 		return Taken{}, err
 	}
+	ledger, notice := s.releasedLedger(t.Session, t.Seat.Team)
 	claim, err := NewClaim()
 	if err != nil {
 		return Taken{}, err
@@ -104,10 +123,10 @@ func (s *Store) Take(ctx context.Context, a *Alloc, t Take) (Taken, error) {
 	if err != nil {
 		return Taken{}, err
 	}
-	if err := s.copyToSession(s.store.Session(t.Session), seat, token, heldBundle); err != nil {
+	if err := s.copyToSession(s.store.Session(t.Session), seat, token, heldBundle, ledger); err != nil {
 		return Taken{}, err
 	}
-	return Taken{Claim: claim, Dir: seat.Dir()}, nil
+	return Taken{Claim: claim, Dir: seat.Dir(), LedgerNotice: notice}, nil
 }
 
 // pinTaken is step 1's homeserver: the pool seat.json must name the homeserver the checkout has
@@ -416,8 +435,8 @@ func (s *Store) poolSecret(pool paths.PoolSeat) (Secret, error) {
 
 // copyToSession is steps 5 to 7: sessions/<session>/ made 0700 when missing, the seat's
 // directory made fresh, opened and checked, then token and seat.json written through the fd
-// that was checked.
-func (s *Store) copyToSession(session string, seat paths.Seat, token Secret, heldBundle []byte) error {
+// that was checked, and the ledger a release saved (issue 178), when there is one, the same way.
+func (s *Store) copyToSession(session string, seat paths.Seat, token Secret, heldBundle, ledger []byte) error {
 	if err := s.root.mkdirAll(session); err != nil {
 		return err
 	}
@@ -434,6 +453,9 @@ func (s *Store) copyToSession(session string, seat paths.Seat, token Secret, hel
 	}
 	if err == nil {
 		err = d.create(seat.Bundle(), heldBundle)
+	}
+	if err == nil && ledger != nil {
+		err = d.create(seat.Work(), ledger)
 	}
 	return errors.Join(err, d.close())
 }
