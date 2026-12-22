@@ -432,6 +432,44 @@ func TestProbeCensusClassifiesEveryRegisterAndReadOfTheTree(t *testing.T) {
 	checkCensus(t, censusRepoFS, censusListing, *updateCensus)
 }
 
+// A register the listing does not hold, a read whose count changed, an unclassified verdict and
+// a row the tree no longer has are each reported; the host_vars register is never seen.
+func TestProbeCensusReportsEveryRowTheListingDoesNotClassify(t *testing.T) {
+	census, err := takeCensus(os.DirFS(path.Join(filepath.ToSlash(censusFixtureDir), "tree")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key := range census {
+		if strings.Contains(key, "host_vars_must_not_be_read") {
+			t.Fatalf("the census opened host_vars: %q", key)
+		}
+	}
+	known := "tasks/probe.yml:known_probe\tcommand\tcustom\tplaybooks/play.yml\trc"
+	fresh := "tasks/probe.yml:fresh_probe\tcommand\toff\ttasks/probe.yml\trc"
+	listing := map[string]censusRow{
+		known:                   {key: known, count: 2, verdict: "out", reason: "r"},
+		"gone\t-\t-\t-\t-":      {key: "gone", verdict: "out", reason: "r"},
+		fresh + "\tunused-kind": {verdict: "?"},
+	}
+	got := strings.Join(censusMismatches(census, listing), "\n")
+	wants := []string{
+		"unclassified: " + fresh,
+		"count changed (2 listed, 1 now): " + known,
+		"stale, no longer in the tree: gone",
+		"stale, no longer in the tree: " + fresh + "\tunused-kind",
+	}
+	for _, want := range wants {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	listing = map[string]censusRow{known: {count: 1, verdict: "?"}, fresh: {count: 1, verdict: "fixed"}}
+	got = strings.Join(censusMismatches(census, listing), "\n")
+	if !strings.Contains(got, `verdict "?" (fixed or out wanted): `+known) || !strings.Contains(got, "no reason: "+fresh) {
+		t.Errorf("an unclassified verdict or an empty reason passed:\n%s", got)
+	}
+}
+
 func TestProbeCensusClassifiesEveryRegisterAndReadOfTheFixture(t *testing.T) {
 	checkCensus(t, os.DirFS(path.Join(filepath.ToSlash(censusFixtureDir), "tree")),
 		filepath.Join(censusFixtureDir, "census.tsv"), false)

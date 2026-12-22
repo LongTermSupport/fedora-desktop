@@ -3552,8 +3552,22 @@ probe could not run, and the play skips, removes or changes something on a readi
 - A read in the probe's own task (`changed_when: r.rc == 0` of a best-effort step) that has no
   `notify`: only the task's own changed state is read, and no other task acts on it. The rule
   checks the `notify` itself. It does not check that no later task reads the task's changed
-  state by another name (`r is changed`); none does in the tree, which is a census fact a
-  later edit can falsify.
+  state by another name (`r is changed`); none does in the tree. The register census below
+  makes any new such read fail until a person classifies it.
+
+**The register census holds what the rule leaves out.** `TestProbeCensusClassifiesEveryRegisterAndReadOfTheTree`
+(`src-go/qa/ansible/probecensus_test.go`) lists every register in `playbooks/`, `tasks/`,
+`vars/` and `environment/` (never `host_vars/`), its module and failure policy, and every read
+of it outside its own task, in any YAML scalar or `files/**/*.j2` line. Each row must be
+classified in `src-go/qa/ansible/testdata/probe-census.tsv`: `fixed` (in the class, with its
+finding) or `out` (with a one-line reason). A new register, reader file or kind, or a changed
+count, module or policy fails `go test ./ansible/` (in `src-go/qa`). The Go gate runs it in
+every full run, and in a diff run only when `src-go/qa` or a file routed to `qa/ansible`
+changes. A play-only diff run does not reach it yet (issue #719, slice 2 report). Read the new rows, then
+classify them. `go test ./ansible/ -run TestProbeCensus -update-census` writes them with the
+verdict `?`, which still fails. The census judges nothing itself. It keeps the parts this rule
+does not judge (exact codes, custom `failed_when`, other modules, reads in another file) from
+changing unread.
 
 **Not yet judged** (in the class, kept in `beyond.yml`): a loop's result read as `item.rc`
 through a loop over `r.results`, an rc read in a message template, the answer folded inside the

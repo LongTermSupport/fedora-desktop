@@ -1,2 +1,3 @@
 # The fixture's census listing, in the form of src-go/qa/ansible/testdata/probe-census.tsv.
 tasks/probe.yml:known_probe	command	custom	playbooks/play.yml	rc	1	out	exact code the program alone gives (rpm -q's 1 in the fixture); other exits fail
+tasks/probe.yml:fresh_probe	command	off	tasks/probe.yml	rc	1	fixed	fixture: is-active's any non-zero read as not running; in the tree it would be fixed by reading the printed state

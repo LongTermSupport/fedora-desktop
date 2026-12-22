@@ -260,6 +260,93 @@ reading. Each listed row was then read; nothing was taken on the census alone.
   does not check (the exact-code part, referred, and the script form, slice 3's), not in a form
   the rule claims to catch: the census found no soft probe the rule misses.
 
+**Saturation by construction (after review 5, finding A).** Review 5 asked for a fourth
+technique. The coordinator directed instead that the census become a committed test, so that
+no registered result and no read of one can be in the tree unjudged, and that the earlier
+techniques be run once more over it as a cross-check, with no fifth technique. The test is
+`TestProbeCensusClassifiesEveryRegisterAndReadOfTheTree` in
+`src-go/qa/ansible/probecensus_test.go`; its listing is
+`src-go/qa/ansible/testdata/probe-census.tsv`.
+
+- **What it enumerates:** every task with a `register` in every YAML file under `playbooks/`,
+  `tasks/`, `vars/` and `environment/`, with its module and the policy of its own failure
+  (`default`, `off`, `ignore`, `custom`). A `shell` task whose script has a pipe and no
+  `pipefail` gets its own policy (`+pipe`), so its rows cannot be passed as "its failure fails
+  the play". It then lists every read of each register outside the register's own task, in any
+  YAML scalar of those trees and any line of a `files/**/*.j2` template, by reader file and by
+  what the read takes (`rc`, `stdout`, `results`, `is failed` and the rest, or bare). The tree
+  is read through the package's own walk. `environment/*/host_vars/` is never opened (the
+  vault). The only other `environment/` YAML is the tracked group vars and inventory, which
+  `qa-ansible` already reads. Comments are not reads, since a YAML parse drops them.
+
+- **What it requires:** one listing row per register, reader file and kind, with the count of
+  reads. Each row is `fixed` (in the class, with the finding it was fixed under) or `out` (with
+  its one-line reason). A new register, a new reader file or kind, a changed count, module or
+  policy, an unclassified `?` verdict, an empty reason, or a row the tree no longer has each
+  fails the test, naming the row. `-update-census` writes the new rows with the verdict `?`,
+  which fail until someone classifies them.
+
+- **The listing at this commit:** 564 registers, 684 rows. 40 rows (31 registers) are `fixed`:
+  A1-A8, A10-A12, the host-health read-back, F1-F3, and the census's three exact-code probes.
+  The other 644 are `out`: 262 module results whose failure fails the play, 141 command
+  results whose non-zero exit fails it, 131 probe-then-fail, 77 with no read outside their own
+  task, and 33 under narrower reasons (custom `failed_when`, exact code, version probe, `uri`
+  check, `update-only --boot-floor`, debug only, the `DOCKERFILE_HASH` value). The script-form
+  instances (A9, A11's counts, A12's `modinfo`, A13, A14, F6, F7, F7a, VBoxManage) are inside
+  their scripts. The census lists their registers where they have one. The scripts themselves
+  are slice 3's rule's to read (finding C).
+
+- **Every `rescue:` was read for the `default` reason.** A task's failure inside a `block`
+  goes to its `rescue:`, not to the end of the play. The 8 `rescue:` sections in these trees
+  each end in a `fail` task, so "its failure fails the play" holds for the tasks they cover.
+  The census does not model a `rescue:` itself. A future `rescue:` that does not re-fail would
+  be read through the rows of the tasks inside it.
+
+- **Proof, red then green.** `c978f1632`: the fixture `tests/fixtures/ansible-probe-census`
+  adds a probe, `fresh_probe`, and a read of it, which its listing does not hold.
+  `TestProbeCensusClassifiesEveryRegisterAndReadOfTheFixture` fails with
+  `unclassified: tasks/probe.yml:fresh_probe  command  off  tasks/probe.yml  rc  1`. The next
+  commit classifies the row and the test passes. That commit also adds
+  `TestProbeCensusReportsEveryRowTheListingDoesNotClassify`, which keeps proving each failure
+  kind (a missing row, a changed count, a stale row, a `?` verdict, an empty reason) and that
+  the fixture's `host_vars/` register is never read.
+
+- **Where it blocks, and the gap left open.** The test runs in the Go gate
+  (`scripts/qa-go-qa.bash`) whenever `qa/ansible`'s tests run: in every full run (`qa-all.bash`,
+  CI's full scope), and in a diff run when `src-go/qa` changes, or one of the few play and task
+  files `scripts/qa-routing.tsv` already sends to `qa/ansible`. **A diff run of a change to
+  plays alone does not run it.** go-qa's diff mode sees only `src-go/`. A routing row sending
+  every YAML file under the four trees to `qa/ansible` was tried, and `src-go/qa/changed`'s own
+  tests refused it: the golden replay of the bash it replaced pins those files' plans (a new
+  numbered deviation is owed), and the real-tree test requires the row to name every Go
+  package that reads any of those files (over twenty). That is a change to the routing gate
+  itself, so it was withdrawn here and is reported to the coordinator to log. Until it lands,
+  a new probe added by a play-only change meets its listing at the next full run, such as the
+  release flow, a manual run, or any later change to `src-go/qa`. The rule itself still runs
+  in every diff run (`qa-ansible.bash`).
+
+- **Cross-check, run once (the coordinator's direction), nothing new found.**
+
+  1. *Against the previous round's read:* the earlier census (a Python script, by YAML parse,
+     its listing kept under `untracked/`) and the test list the same 564 registers by file
+     and name. Their read counts agree for every register but six. In each of the six, the old
+     count was higher by one, because it counted another task's `register:` line of the same
+     name as a read (`docker_info` in two plays, `mok_enrolled` and `mok_import` in two plays).
+     The test does not count a `register:` value as a read. Every soft or custom probe (124)
+     was read again with its `failed_when` and every reading line. Each verdict above is that
+     reading. None is a new instance.
+  2. *Semgrep, text and not parse:* a `generic` semgrep rule over the same trees and the
+     templates (`host_vars/` excluded) matched every `<name>.rc`, `.stdout`, `.stdout_lines`,
+     `.stderr`, `.failed`, `.results`, `.msg`, their `['key']` forms and `is failed`/`succeeded`/`changed`/`skipped`: 1085 matches, 971 of them on a registered name.
+     All but 60 (name, file) pairs are listing rows. Each of the 60 was located: 58 are reads
+     inside the register's own task (its own `changed_when` or `failed_when`, which the census
+     leaves out by design and the rule judges), and 2 are YAML comments
+     (`tasks/secure-boot-mok-enrolment-steps.yml`'s usage note and one in
+     `play-suspend-and-lid-policy.yml`). The census missed no read.
+
+  The search is saturated within its reach. The fourth pass, the cross-check, found nothing
+  the census had missed, and from now on the test holds the tree to its listing.
+
 ## Scope decision
 
 Written at the reconciliation step, before the sweep, against the rule as of commit `e946c72b9`.
@@ -408,7 +495,12 @@ decisions they check.
   above. A wider rule would have to tell a `failed_when` that validates the printed answer
   from one that lets a failure through. It would wrongly report the probes whose `failed_when`
   is the fix itself: `firewalld_status`, `nm_wait_online_failed`, `docker_socket_status`,
-  `vm_test_branch` and `secure_boot_state`. Referred with item 2 (Decisions).
+  `vm_test_branch` and `secure_boot_state`. Referred with item 2 (Decisions). **After review
+  5:** the parts the rule does not judge (exact code, custom `failed_when`, modules other than
+  the four, reads in another file or a template) are now held by the register census test.
+  It does not judge them. It requires each of their registers and reads to be classified by a
+  person in `src-go/qa/ansible/testdata/probe-census.tsv`, so a new one fails QA until it is
+  read. That holds the tree to "every instance found", not to "every instance caught".
 - A probe that reads its own exit in its own `changed_when` and notifies a handler: not
   checked until review 4 (finding 5). Detected since `e832537e8`, red on its fixture at
   `7a1d36995`. No instance in the tree.
@@ -615,6 +707,12 @@ Ansible, 17 shell and Python), 41 fixed (7 Go, 34 Ansible), 1 Go referred to ccy
 for slice 3.** `./scripts/qa-ansible.bash` at `80a46a6be`: exit 0, its pass line naming
 `probe-exit-read-as-answer` among 38 checks.
 
+**After review 5 (the census as a test):** no new instance. The register census test and its
+cross-check found nothing outside the 34, so the totals above stand: **Ansible 34 found, 34
+fixed, 0 remaining; across languages 59 found, 41 fixed, 1 Go referred to ccy, 17 remaining
+for slice 3.** The census listing classifies all 564 registers in 684 rows (40 `fixed`, 644
+`out`).
+
 **Narrowing during calibration**, before the sweep was counted (each excludes hazard-free code
 only; sentences in the Scope decision): the first run over the tree also reported
 `qa/all/gate.go:75`, `qa/changed/run.go:607`, `qa/helpertests/run.go:304`,
@@ -776,6 +874,15 @@ whether to queue them is left to the coordinator at merge.
    fix itself. The script form is no longer this item's: the coordinator decided it is slice
    3's new rule's scope (Scope decision, "The script form: decided after review 4"), with 10
    instances, all fixed, as its first cases.
+   **How this stays open at merge (review 5, finding B).** The Ansible rule lands blocking with
+   this referral still open: the 3 Ansible exact-code instances (and the Go part's 3) go to the
+   owner's readiness list as one question, whether the class's exact-code and
+   custom-`failed_when` parts stay undefended, and the rule stays blocking for everything it
+   does see. No instance is left in the tree: all 3 are fixed, and the register census test
+   (Independent search, "Saturation by construction") holds every probe of these parts to a
+   classified row, so a new one cannot land unread. Landing with the referral open is the
+   coordinator's call, not the owner's answer. The owner's answer may widen the rule later. It
+   cannot make a known instance acceptable, since none remains.
 3. **The handed-on exclusion.** A path that hands the error or the result to a call and still
    answers negative is not flagged, because the rule cannot tell a call that reports from one that
    prints beside the answer. Section 4: "Uncertainty is itself an [Escalation] trigger. Where the
@@ -802,6 +909,24 @@ whether to queue them is left to the coordinator at merge.
    - The syntax gate and `qa-changed.bash` were not run on this slice (held, and the syntax
      gate has no vault password file in a worktree). Ansible's own parser has not checked the
      new task file and the play edits. GitHub CI judges the merge commit.
+   - **Which CI job runs the syntax gate (review 5, finding D).** `.github/workflows/qa.yml`'s
+     matrix job `QA (<scope>, <part>)`, in its part `rest`: it runs \`qa-changed.bash --base
+     <base> --except go,unit-tests` in diff mode (or `qa-all.bash --except go,helper-tests` in
+     a full run), with a placeholder `vault-pass.secret` written so `--syntax-check` can parse.
+     The required check `QA` passes only when every part has. In a diff run, qa-changed
+     (`src-go/qa/changed/classify.go`) syntax-checks each changed playbook, and for a changed
+     task or vars file every playbook whose text names its basename. So the edited plays are
+     checked, and so are `play-remote-desktop-toggle.yml` and `play-speech-to-text.yml`, which
+     name `tasks/gnome-shell-extension-live-enabled.yml`. **A limit:** both plays reach that
+     file through `include_tasks`, a dynamic include, and `ansible-playbook --syntax-check`
+     does not load a dynamic include's tasks. Ansible's own parser does not check the new task
+     file's body in CI. It is checked only as YAML: `qa-ansible`'s parse and its rules, the
+     register census, and the staged-file lint at commit. The same limit holds for the edited
+     `tasks/secure-boot-mok-password.yml` (an `include_tasks` of `play-nvidia.yml` and
+     `play-displaylink.yml`). `tasks/podman-store-busy-guard.yml` is imported only by two task
+     files, so no playbook names it, and qa-changed's importer check, which looks one level
+     deep, plans no syntax target for it (it prints that note). The first host run of those
+     plays is the first time Ansible itself runs these three files.
 
 ## Permanence
 
@@ -927,3 +1052,25 @@ The work commits since review 4 are `7a1d36995`, `e832537e8` and `80a46a6be`. Th
 rule, its fixture and four plays or task files, so the work needs another review. Targeted
 checks run at `80a46a6be`: `go test ./ansible/` in `src-go/qa` passed, `golangci-lint run ./ansible/` reported 0 issues, and `./scripts/qa-ansible.bash` exited 0. `qa-changed.bash` and
 the syntax gate were not run (held).
+
+**Review 5, at `ad60f06ff` (slice 2, Ansible): not yet conformant.** Its record is
+`2026-12-22-wrapped-probe-exit-read-as-absence-review-5.md`, committed as returned in
+`fc4d87f21`. It reproduced every red and green run and resolved six of review 4's seven items.
+This is the last fix round on slice 2, by the coordinator's direction. It does not start a
+fifth technique.
+
+- Finding A, the search not saturated (work and report): the census is now a committed Go
+  test with its classified listing, red on its fixture at `c978f1632` and green after. The
+  previous round's read and a semgrep pass were run once over it as a cross-check and found
+  nothing it missed (Independent search, "Saturation by construction"). The census output is
+  committed, as review 5 asked. The departure that the independent search ran after the rule
+  still stands as recorded.
+- Finding B, the referral without an owner answer (report): Decisions, item 2, says how it
+  stays open at merge. The 3 Ansible exact-code instances go to the owner's readiness list,
+  and the rule stays blocking for what it does see.
+- Finding C, the script form resting on slice 3 (report): unchanged and carried to slice 3's
+  review. The census lists the script-form tasks' registers but does not read their scripts.
+- Finding D, unverified by Ansible's own parser (report): the CI job is named under
+  Decisions, item 5. It covers the edited plays, and the two plays that include
+  `tasks/gnome-shell-extension-live-enabled.yml`. It does not load that file's body, because
+  `include_tasks` is dynamic. That limit is recorded there.
