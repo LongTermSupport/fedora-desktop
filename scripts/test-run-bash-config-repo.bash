@@ -263,9 +263,10 @@ check "  and Enter skips (option 4)" "yes" "$(grep -qF '4) Skip' <<<"$OUT" && gr
 check "  saving nothing" "no" "$([ -e "$STUB_DIR/put-body" ] && echo yes || echo no)"
 
 echo "== the probe helper's source line, in a checkout without the helper"
-# The real lines from run.bash: the directive, the source, and the stop. A checkout whose ref
-# predates scripts/lib/probe-status.bash (a pinned RUN_BASH_GIT_REF) has no helper to source.
-awk '/^# shellcheck source=scripts\/lib\/probe-status.bash$/ {p = 1} p {print} p && /exit 1; }$/ {exit}' "$RUN_BASH" >"$work/source-line.bash"
+# The real lines from run.bash: from the probe_yes comment to the stop after the source. A
+# checkout whose ref predates scripts/lib/probe-status.bash (a pinned RUN_BASH_GIT_REF) has no
+# helper to source.
+awk '/^# probe_yes \(#719\)/ {p = 1} p {print} /_PROBE_STATUS_LOADED/ {s = 1} p && s && /exit 1; }$/ {exit}' "$RUN_BASH" >"$work/source-line.bash"
 check "the source line is found in run.bash" "yes" "$(grep -q '_PROBE_STATUS_LOADED' "$work/source-line.bash" && echo yes || echo no)"
 # source_line <home> — runs the lines with that home; prints the exit status, then the output.
 source_line() {
@@ -283,6 +284,22 @@ check "  saying the checkout does not have the helper yet, on one line" "1" \
     "$(grep -c 'this checkout does not have scripts/lib/probe-status.bash yet' <<<"$OUT")"
 check "  naming a pinned RUN_BASH_GIT_REF as the likely cause, on that line" "yes" \
     "$(last_line "$OUT" | grep -qF 'RUN_BASH_GIT_REF' && echo yes || echo no)"
+# A helper that is there but does not load: one whose first command fails, and one that never
+# sets its sentinel (a damaged or older file). Neither is a missing file.
+for broken in 'return 1' ':'; do
+    mkdir -p "$work/broken-home/Projects/fedora-desktop/scripts/lib"
+    printf '# shellcheck shell=bash\n%s\n' "$broken" >"$work/broken-home/Projects/fedora-desktop/scripts/lib/probe-status.bash"
+    OUT="$(source_line "$work/broken-home")"
+    check "with a helper that does not load ($broken), the run stops" "1" "$(first_line "$OUT")"
+    LAST="$(last_line "$OUT")"
+    check "  saying the helper is there but did not load, on one line" "yes" \
+        "$([[ $LAST == *'is in this checkout but did not load'* ]] && echo yes || echo no)"
+    check "  suggesting it is damaged or out of date, on that line" "yes" \
+        "$([[ $LAST == *'damaged or out of date'* ]] && echo yes || echo no)"
+    check "  never saying the checkout does not have it" "0" \
+        "$(grep -c 'does not have scripts/lib/probe-status.bash' <<<"$OUT")"
+    check "  nor blaming a pinned RUN_BASH_GIT_REF" "0" "$(grep -c 'RUN_BASH_GIT_REF' <<<"$OUT")"
+done
 
 echo "== run.bash: the wiring"
 # Turned round, so a new spelling cannot slip past: EVERY `api … repos/` line, whatever runs it,
