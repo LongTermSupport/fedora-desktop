@@ -49,7 +49,11 @@ run() {
     if [[ $# -ge 2 ]]; then body="$2"; else body="$(cat)"; fi
     printf '#!/usr/bin/env bash\n%s\n%s\n%s\n' "${PRELUDE:-set -euo pipefail}" "${SOURCE_LINE}" "${body}" >"$1/child.bash"
     RC=0
-    OUT="$(PATH="${TMPROOT}/bin:${PATH}" bash "$1/child.bash" 2>"${TMPROOT}/err")" || RC=$?
+    if [[ -n "${IGNORE_TERM_ON_ENTRY:-}" ]]; then
+        OUT="$(PATH="${TMPROOT}/bin:${PATH}" bash -c 'trap "" TERM; exec bash "$0"' "$1/child.bash" 2>"${TMPROOT}/err")" || RC=$?
+    else
+        OUT="$(PATH="${TMPROOT}/bin:${PATH}" bash "$1/child.bash" 2>"${TMPROOT}/err")" || RC=$?
+    fi
     ERR="$(<"${TMPROOT}/err")"
 }
 case_in() { run "${TMPROOT}/run" "$@"; }
@@ -125,6 +129,9 @@ case_in 'probe_ok 1 -e "^thing not found$" stub 1 "sudo: a password is required"
 check "a no code with a carrier's words stops the script" "$(stopped)" stopped
 check "that message carries the carrier's words" "$(has "${ERR}" "a password is required")" yes
 
+case_in 'probe_ok 1 -e "not found" stub 1 "sudo: sudo: command not found" || echo "no"; echo after'
+check "the ERE must match the whole stderr, not a part of it" "$(stopped)" stopped
+
 case_in 'probe_ok 1 -e "^$" stub 1 && echo yes || echo "no"; echo after'
 check "an ERE of ^\$ takes a silent no code as a no" "${RC}:${OUT}" "0:no
 after"
@@ -150,6 +157,18 @@ case_in <<'EOF'
 got=old; probe_capture got 1 stub 2 "" partial || echo "no"; echo "after ${got}"
 EOF
 check "probe_capture stops on a failure" "$(stopped)" stopped
+
+case_in <<'EOF'
+readonly got=old; probe_capture got 1 stub 0 "" new && echo "yes ${got}"; echo after
+EOF
+check "probe_capture stops when it cannot set the variable" "$(stopped)" stopped
+
+PRELUDE="set -euo pipefail; trap '' TERM" case_in 'echo after'
+check "the library refuses to load where TERM is ignored" "$(stopped)" stopped
+check "and says why" "$(has "${ERR}" "TERM is ignored")" yes
+
+IGNORE_TERM_ON_ENTRY=1 case_in 'echo after'
+check "the library refuses to load where TERM was ignored on entry" "$(stopped)" stopped
 
 case_in 'probe_capture "bad name" 1 stub 0; echo after'
 check "probe_capture refuses a bad variable name" "$(stopped)" stopped
