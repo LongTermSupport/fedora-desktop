@@ -55,6 +55,11 @@ branches:
   # branches; advise only printed the delete, and nothing ran it (Plan 00250 TRIAGE cause 2).
   cleanup_after_merge:
     mode: act
+  # For now, the owner's answer of 22 Dec (Q173): the removal-rate limit must never hold back
+  # branch hygiene, so agreed no-value removals are not deferred while the limit itself is
+  # discussed with hooks-daemon. window_days keeps its default.
+  reject:
+    refuse_after: 1000
 
 # Scratch policy (daemon Plan 00627). A loose file made directly in a scratch root, outside a
 # session directory made by `hooks-daemon scratch new`, is refused, so a seat's scratch is owned,
