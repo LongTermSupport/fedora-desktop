@@ -17,7 +17,7 @@ CLAUDE/Plan/_planlib.inc.bash	394	25	430	-
 extensions/scripts/gnome-shell-extract-js.bash	85	6	105	-
 fedora-install/pull-projects.bash	220	5	247	-
 fedora-install/push.bash	432	9	392	assoc,data
-fedora-install/setup-netinstall-boot.bash	944	30	1136	-
+fedora-install/setup-netinstall-boot.bash	943	30	1134	-
 files/etc/profile.d/zz_lts-fedora-desktop.bash	82	8	89	-
 files/home/.local/bin/_bash-history-rank	68	1	46	-
 files/home/.local/bin/_vmtest-bridge-watcher	53	8	59	-
