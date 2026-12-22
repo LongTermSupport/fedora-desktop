@@ -5842,6 +5842,13 @@ dot-separated part of `check_id`; a rule id with a dot in it would be cut there.
 
 ### project_exit_folded_to_absence
 
+**Defined and tested, not yet in the catalogue table or `All()`**: one finding is left,
+`internal/lightning/watch/tripwire.go:549`, in a tree moved to ccy's repository and frozen here
+(`src-go/extracted-trees.tsv`), which this repository may not change; whether to fix it here,
+there, or remove the tree is the owner's decision (issue #719,
+`CLAUDE/DBF/2026-12-22-wrapped-probe-exit-read-as-absence.md`). Registering it is one entry in
+`All()`, a `ruleScopes` row (generic), a catalogue row and a count of 97.
+
 **What it is about.** A probe whose answer is read from its exit status alone, where a non-zero
 status (any non-zero, or one code the probe's carrier can also produce) is taken as the negative
 answer (absent, not installed, not running), although the command that carries the probe can
@@ -5929,3 +5936,15 @@ gap above, not a missing instance.
   first form, 2 in `src-go` (`sysupdate/sysupdate.go:236`, `:255`) and 2 in `src-go/qa`
   (`changed/ahead.go:40`, `privatenames/publicrepos.go:113`), then 1 more for the bare form,
   `lightning/watch/tripwire.go:549`.
+- Fixed, each test first (red, then green): `userTool`'s probe answers absence with an exit of
+  its own (`|| exit 3`, `TestAProbeWhoseCarrierFailsIsAFailureNotASkip`); `akmodsBuilding` reads
+  only pgrep's 1 as no match (`TestAPgrepThatCannotLookIsAFailureOfTheWait`); `emptyDiffError`
+  reads only a quiet 1 of `git rev-parse --verify --quiet` as a missing line, and of
+  `git merge-base --is-ancestor` as not an ancestor (`TestARevParseThatFailsIsNotALineAbsentOnOrigin`,
+  `TestAMergeBaseThatFailsIsNotHeadAhead`); `publicRepoNames` reads only `git remote get-url`'s 2
+  as no remote (`TestARemoteGitCannotNameIsAFailureNotNoRemote`); and the exact-code instances
+  the rule cannot see: `firewallHas` and `findMount` read only a quiet exit 1 (`quietNo`,
+  `TestTeardownQueryWhoseCarrierFailsIsNotAbsent`,
+  `TestPreflightMountListingExitOneWithAnErrorIsNotNoMount`) and `rclonerc.Mounts` likewise
+  (`TestMountsNoneAndFailures`, "exit 1 with an error").
+- After: 1 finding over both modules, the frozen `tripwire.go:549` above.

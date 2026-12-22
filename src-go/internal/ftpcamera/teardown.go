@@ -92,8 +92,17 @@ func (s *session) closeFirewall(ctx context.Context, zone string) error {
 	return nil
 }
 
-// firewallHas reads a firewall-cmd query in zone: 0 present, 1 absent, anything else an
-// error (B14).
+// quietNo is a probe's plain "no": exit 1 with nothing on stderr. firewall-cmd's --quiet query
+// and findmnt print nothing for it, while sudo and findmnt exit 1 for their own failures with
+// their reason on stderr (issue #719).
+func quietNo(res execx.Result, err error) bool {
+	exitErr, ok := errors.AsType[*execx.ExitError](err)
+	return ok && exitErr != nil && exitErr.Signal == 0 && exitErr.Code == 1 &&
+		strings.TrimSpace(exitErr.Stderr) == "" && strings.TrimSpace(string(res.Stderr)) == ""
+}
+
+// firewallHas reads a firewall-cmd query in zone: 0 present, a quiet 1 absent, anything else
+// an error (B14).
 func (s *session) firewallHas(ctx context.Context, zone, query string) (bool, error) {
 	var res execx.Result
 	var err error
@@ -105,7 +114,7 @@ func (s *session) firewallHas(ctx context.Context, zone, query string) (bool, er
 	if err == nil {
 		return true, nil
 	}
-	if exitErr, ok := errors.AsType[*execx.ExitError](err); ok && exitErr != nil && exitErr.Code == 1 && !errors.Is(err, sudo.ErrNeedsPassword) {
+	if quietNo(res, err) && !errors.Is(err, sudo.ErrNeedsPassword) {
 		return false, nil
 	}
 	return false, fmt.Errorf("%s: %s", strings.Join(slices.DeleteFunc([]string{firewallCmd, zone, query, "--quiet"}, func(a string) bool { return a == "" }), " "), failureText(res, err))

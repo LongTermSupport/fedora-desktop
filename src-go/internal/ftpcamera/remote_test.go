@@ -99,6 +99,18 @@ func TestPreflightNoMount(t *testing.T) {
 	k.wantErr("ERROR: No rclone mount found for remote 'lib'\n  Is rclone-lib.service running?\n  Start it: systemctl --user start rclone-lib\n")
 }
 
+// Issue #719: findmnt exits 1 for no match and for its own failures; only the silent exit 1 is
+// no mount.
+func TestPreflightMountListingExitOneWithAnErrorIsNotNoMount(t *testing.T) {
+	k := remoteKit(t)
+	k.fake.On([]string{"findmnt", "-n", "-o", "TARGET", "-t", "fuse.rclone"}, execx.Result{Stderr: []byte("findmnt: failed to parse mountinfo\n"), ExitCode: 1})
+	k.wantCode(k.run("--copy-preflight"), term.ExitFailure)
+	k.wantErr("ERROR: could not list the rclone mounts: findmnt exited 1: findmnt: failed to parse mountinfo\n")
+	if strings.Contains(k.err.String(), "No rclone mount found") {
+		t.Errorf("a failed listing guessed no mount: %q", k.err.String())
+	}
+}
+
 // E24: a listing that fails says why, not that there is no mount; a mount whose source cannot
 // be read is passed over and said.
 func TestPreflightMountListingFails(t *testing.T) {

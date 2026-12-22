@@ -188,15 +188,50 @@ func TestWithoutFlatpakThoseStepsAreSkippedAndSaid(t *testing.T) {
 	}
 }
 
+// rustupProbe is the argv of the probe for the user's rustup.
+var rustupProbe = []string{"sudo", "-n", "-u", "alice", "-H", "bash", "-lc", "command -v rustup >/dev/null || exit 3"}
+
 func TestAToolTheUserDoesNotHaveIsSkippedNotFailed(t *testing.T) {
 	w := newWorld()
-	w.fake.On([]string{"sudo", "-n", "-u", "alice", "-H", "bash", "-lc", "command -v rustup >/dev/null"}, execx.Result{ExitCode: 1})
+	w.fake.On(rustupProbe, execx.Result{ExitCode: 3})
 	res := Run(context.Background(), w.env(), Options{User: "alice"})
 	if len(res.Failed) != 0 {
 		t.Fatalf("an absent rustup is not a failure: %v", res.Failed)
 	}
 	if indexOf(w.lines(), "sudo -n -u alice -H bash -lc rustup update") >= 0 {
 		t.Fatalf("rustup update ran with no rustup: %v", w.lines())
+	}
+	if !strings.Contains(w.errOut.String(), "rustup not installed for alice, skipping.") {
+		t.Fatalf("the skip was not said: %q", w.errOut.String())
+	}
+}
+
+// Issue #719: the probe runs through sudo and a login shell, and their own failures (sudo's
+// exit 1, a shell's 2, 126 or 127) are not "the user has no such tool".
+func TestAProbeWhoseCarrierFailsIsAFailureNotASkip(t *testing.T) {
+	for _, code := range []int{1, 2, 126, 127} {
+		w := newWorld()
+		w.fake.On(rustupProbe, execx.Result{ExitCode: code, Stderr: []byte("sudo: unknown user alice\n")})
+		res := Run(context.Background(), w.env(), Options{User: "alice"})
+		if indexOf(res.Failed, "rustup update") < 0 {
+			t.Errorf("exit %d: a probe that could not answer must fail the step, got failed %v", code, res.Failed)
+		}
+		if strings.Contains(w.errOut.String(), "rustup not installed") {
+			t.Errorf("exit %d: a failed probe was said as an absent tool: %q", code, w.errOut.String())
+		}
+	}
+}
+
+// pgrep exits 1 for no match, and 2 or 3 when it could not look: those are not "nothing is
+// building".
+func TestAPgrepThatCannotLookIsAFailureOfTheWait(t *testing.T) {
+	for _, code := range []int{2, 3} {
+		w := newWorld()
+		w.fake.On([]string{"pgrep"}, execx.Result{ExitCode: code, Stderr: []byte("pgrep: cannot read /proc\n")})
+		res := Run(context.Background(), w.env(), Options{User: "alice"})
+		if indexOf(res.Failed, "kernel module build check") < 0 {
+			t.Errorf("pgrep exit %d must fail the build check, got failed %v", code, res.Failed)
+		}
 	}
 }
 

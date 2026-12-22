@@ -82,9 +82,6 @@ func (c *cli) mountPath(ctx context.Context, remote string) (string, error) {
 	return target + "/" + rel, nil
 }
 
-// findmntNone is findmnt's exit status when no file system matches.
-const findmntNone = 1
-
 // howEnded is how a failed command ended (its exit code or signal, or why it did not run),
 // without its output.
 func howEnded(err error) string {
@@ -109,7 +106,7 @@ func (c *cli) findMount(ctx context.Context, name string) (foundMount, error) {
 	var found foundMount
 	res, err := c.env.Runner.Run(ctx, execx.Cmd{Name: findmntBin, Args: []string{"-n", "-o", "TARGET", "-t", "fuse.rclone"}})
 	if err != nil {
-		if exitErr, ok := errors.AsType[*execx.ExitError](err); ok && exitErr.Code == findmntNone {
+		if quietNo(res, err) {
 			return found, nil
 		}
 		return found, err
