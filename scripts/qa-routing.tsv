@@ -68,6 +68,8 @@ also	vars/matrix-clients.json,helpers/pingbus/matrix_clients.json,playbooks/impo
 also	docs/agent-bus-cross-network.md	go	-	internal/checkoutguards
 # rclonecache's caller test reads how this script calls rclone-cache-status.
 also	files/home/.local/bin/rclone-cache-warm	go	-	internal/rclonecache
+# wsi's W36 test reads the paste rules the speech-to-text play installs.
+also	files/home/.config/speech-to-text/paste-rules.json	go	-	internal/wsi
 # tmpfs-file-bind's sweep (internal/checkoutguards) reads every shipped unit and the files they bind;
 # internal/checkoutguards also holds that no tracked file is a static teamchat unit.
 also	files/*.service,files/*.service.d/*,files/usr/local/share/agent-bus/resolve/*	go	-	internal/checkoutguards,qa/ansible
