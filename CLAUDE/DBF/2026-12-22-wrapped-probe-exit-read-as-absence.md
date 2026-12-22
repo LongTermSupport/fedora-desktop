@@ -7,9 +7,10 @@ Method specification 1.1.0, fetched by `refresh-spec.bash` on 2026-12-22. Skill
 
 ## Toolchain
 
-- **Language:** Go, both modules (`src-go` and the nested `src-go/qa`). Every instance the search
-  found is Go; the class needs a command run and its exit status, which these modules reach only
-  through `execx` and `qa/internal/proc`.
+- **Language:** Go, both modules (`src-go` and the nested `src-go/qa`), where the class needs a
+  command run and its exit status, reached only through `execx` and `qa/internal/proc`. The
+  second search (after the review) found the class in Ansible, shell and Python too; the Ansible
+  part is defended below, and shell and Python are the next part of this remediation.
 - **Manifest declaration:** none. No file of the project declares a Defence Before Fix toolchain
   version or a known-gap record.
 - **Entry point:** `./scripts/qa-changed.bash` while iterating, `./scripts/qa-all.bash` on the
@@ -26,6 +27,16 @@ Method specification 1.1.0, fetched by `refresh-spec.bash` on 2026-12-22. Skill
   directory and used as `go vet -vettool` over both modules, since the driver only runs `All()`.
 - **Calibration:** none recorded for this class; the bounds are those written in the Rule and
   Scope decision sections.
+- **Ansible (added after the conformance review):** the rule host is the project's own
+  Ansible rule host, `src-go/qa/ansible` (`qa-ansible.bash`), beside `probe-failure-permits`;
+  the catalogue is `checkCatalogue` (`catalogue.go`, listed by `qa-ansible --help`) and the
+  identifier `probe-exit-read-as-answer` resolves to its section of `CLAUDE/QA.md`, which every
+  finding prints. CLAUDE.md names a semgrep rule for YAML; the class needs a register followed
+  across tasks to every condition that reads it, which semgrep's per-file pattern match over
+  YAML cannot express, and the project's own host already parses each play as YAML nodes. Its
+  single-rule harness is the package's fixture tests (`TestProbeExitReadAsAnswer*`); the real
+  tree is run through `./scripts/qa-ansible.bash`, which loads every catalogued rule, so a run
+  that reports the rule's ID shows it was loaded.
 
 ## Defect and class
 
@@ -75,6 +86,20 @@ comment 7950958697 on #719).
   them from unsound ones needs each program's exit table and its carrier. It is not built because
   it is harder to build without false positives (section 4, referred under Decisions, item 2), not
   because no detector could express it.
+- **Ansible detector:** `src-go/qa/ansible/probeexit.go`, identifier
+  `probe-exit-read-as-answer`, tested by `probeexit_test.go` over
+  `tests/fixtures/ansible-probe-exit-read-as-answer/` (`flagged.yml`, `clean.yml`, and
+  `beyond.yml`, the in-class shapes it does not judge). Message: "this probe runs with
+  failed_when: false or ignore_errors, and line N reads its exit two ways, so a probe that could
+  not run (the program or sudo failing, a file unreadable) gives the negative answer; read only
+  the program's own answer (its documented no code, with failed_when on any other, or what it
+  prints) and fail the play on every other exit", followed by the pointer
+  `CLAUDE/QA.md#probe-exit-read-as-answer`, whose section holds what it flags, what it leaves out
+  with each sentence, what it does not judge yet, and how to fix. Width: a `command`, `shell`,
+  `raw` or `script` task with a register and `failed_when: false` or `ignore_errors: true`
+  whose rc (a loop's by index) another task's `when`, `changed_when`, `failed_when`, `until` or
+  `set_fact` value, or an enclosing block's `when`, reads two ways (compared with 0, `.failed`,
+  `is failed`/`succeeded` and their negations).
 
 ## Proof
 
@@ -91,6 +116,26 @@ comment 7950958697 on #719).
   `internal/lightning/watch/tripwire.go:549:7`.
 - Both red commits are on the branch `fix-719-lookpath`, pushed, and reachable on their own; the
   fixes are commit `dc0671f6d`, after them.
+- **Ansible, the defence commit `40d9103b0`** (rule, fixtures, catalogue row, QA.md section,
+  before any play fix): `go test ./ansible/` in `src-go/qa` passes (every `# EXPECT-FINDING` of
+  `flagged.yml` reported, `clean.yml` and `beyond.yml` silent), and `./scripts/qa-ansible.bash`
+  exits 1 with 18 `probe-exit-read-as-answer` findings: `play-cli-tools.yml:279`,
+  `play-cloudflare-warp.yml:106`, `play-host-health-login-report.yml:226`,
+  `play-nordvpn-openvpn.yml:168`, `play-photography.yml:62` and `:351`, `play-qobuz.yml:358`,
+  `play-remote-desktop-toggle.yml:129`, `play-speech-to-text.yml:970`,
+  `play-docker-overlay2-migration.yml:101`, `:121`, `:128`, `:144`, `play-nvidia.yml:383`,
+  `play-github-cli-multi.yml:201`, `play-network-wait-tuning.yml:94`, `play-nvm-install.yml:53`,
+  `play-python.yml:372`.
+- **Narrowed, `272cbfa40`:** 15 findings; the three it stops reporting (remote-desktop-toggle,
+  speech-to-text, python's gitleaks) are reported at `40d9103b0`, and `clean.yml` keeps both
+  shapes (Scope decision, Ansible part).
+- **Widened, the commit after `aa1dcca64`:** red on `flagged.yml` first (its loop and
+  `set_fact` cases unreported), and on the real tree: the widened rule over
+  `play-docker-overlay2-migration.yml` as it was at `272cbfa40` reports `:279` (read on `:292`,
+  `results[0].rc`) beside the four the first form caught. That site was already fixed in
+  `aa1dcca64`.
+- **Fixes, `aa1dcca64`:** `./scripts/qa-ansible.bash` passes, `probe-exit-read-as-answer` among
+  the 38 checks its pass line names, 0 findings; the widened rule also reports 0.
 
 ## Independent search
 
@@ -199,6 +244,87 @@ the [Hazard] cannot arise in the code being excluded? If they can, the exclusion
   (`qa/changed/run.go:607` marks a result in place): "no answer is set on success alone, so the
   other exits leave nothing at a negative value." Confirmed by reading the one site.
 
+### Scope decision, Ansible part
+
+Written against `probe-exit-read-as-answer` as of `470d58988`, reconciled with the second
+search (findings A1-A14 of the search file's dated section).
+
+**Each part of the class sentence, in Ansible:**
+
+- "any non-zero ... taken as the negative answer", read in a condition of another task:
+  detected (`r.rc` compared with 0 either way, `.failed`, `is failed`/`succeeded` and their
+  negations, in `when`, `changed_when`, `failed_when`, `until`, a block's `when` and a
+  `set_fact` value; a loop's results by index). Shown by `flagged.yml` and the real tree (red at
+  `40d9103b0`).
+- The same reading of a loop's result as `item.rc`, or in a message template: not detected;
+  in-class misses with no instance in the tree. Kept in `beyond.yml`.
+- The answer folded inside a script the task runs (`|| echo NONE`, `&& echo authenticated || echo needs_auth`, `if ! ssh-add -l`, `lpass status | grep || echo`), and a failed listing's
+  empty stdout counted as none: not detected (A9, A11's counts and `docker stop`, A12's
+  `modinfo`, A13, A14). In-class misses. The script form is the shell form of the class, which
+  the shell part of this remediation defends; play-embedded scripts are not shell files, so that
+  rule reaches them only if it is also run over the scripts the plays carry (qa-ansible already
+  parses them as bash for `probe-failure-permits`). Kept in `beyond.yml` (the `modinfo` form);
+  all fixed by hand under Fixes.
+- "one code the probe's carrier can also produce" (`r.rc == 1` where sudo also exits 1): not
+  detected, as for Go. No probe of the tree is cleared by this exclusion alone (census at
+  `470d58988`: the one soft probe with an exact-code split, `play-AB-dnf-upgrade.yml`'s
+  `km_versions`, is also asserted). Kept in `beyond.yml`; referred with the Go part (Decisions,
+  item 2).
+
+**Every finding of the search, and the four the rule added:**
+
+| #   | Site                                                                | Marked                                                                                                                                          |
+| --- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1  | `play-cli-tools.yml` `rpm -q ncompress`                             | caught (`:279`)                                                                                                                                 |
+| A2  | `play-cloudflare-warp.yml` `rpm -q cloudflare-warp`                 | caught (`:106`)                                                                                                                                 |
+| A3  | `play-photography.yml` darktable release                            | caught (`:62`)                                                                                                                                  |
+| A4  | `play-photography.yml` `dnf info python3-rawpy`                     | caught (`:351`)                                                                                                                                 |
+| A5  | `play-nordvpn-openvpn.yml` `is-active firewalld`                    | caught (`:168`)                                                                                                                                 |
+| A6  | `play-network-wait-tuning.yml` `is-failed`                          | caught (`:94`)                                                                                                                                  |
+| A7  | `play-nvm-install.yml` `grep -q NVM_DIR`                            | caught (`:53`)                                                                                                                                  |
+| A8  | `play-github-cli-multi.yml` `gh auth status`                        | caught (`:201`, a block's `when`)                                                                                                               |
+| A9  | `play-github-cli-multi.yml` per-account shell                       | inside the class, missed (folded inside the script)                                                                                             |
+| A10 | `play-qobuz.yml` `hifi-rs api search`                               | caught (`:358`)                                                                                                                                 |
+| A11 | `play-docker-overlay2-migration.yml`                                | `:101`, `:121`, `:144` caught; loop `:279` caught after the widening; counts and `docker stop` missed                                           |
+| A12 | `play-nvidia.yml` poll and `modinfo`                                | poll caught (`:383`); `modinfo \|\| echo NONE` missed (script)                                                                                  |
+| A13 | `play-lastpass.yml` `lpass-status`                                  | inside the class, missed (generated bash)                                                                                                       |
+| A14 | `play-git-configure-and-tools.yml` `ssh-add -l`                     | inside the class, missed (generated bash)                                                                                                       |
+| new | `play-host-health-login-report.yml:226` read-back                   | caught; in the class: a failed read-back skipped the check (its `fail` tested the success side only, which the search took for probe-then-fail) |
+| new | `play-docker-overlay2-migration.yml:128` socket start               | caught; in the class (part of A11's run, not listed by the search)                                                                              |
+| new | `play-remote-desktop-toggle.yml:129`, `play-speech-to-text.yml:970` | outside the class (the search's near-miss); a Narrowing below                                                                                   |
+| new | `play-python.yml:372` gitleaks version                              | outside the class (the search's play-python near-miss); a Narrowing below                                                                       |
+
+**Widened.** A11's loop probe was missed by the rule as committed red. Clause 3.1, step 3:
+"Widen the [Class] if the search found [Instances] the [Rule] would miss; narrow it if the
+[Rule] would match code that does not carry the [Hazard]." The widening (loop results by index,
+`set_fact` values) is `470d58988`, red on its fixture and on the site as it was before the fixes.
+
+**Exclusions written as Narrowings** (clause 3.3 Part B: "Can the [Practitioner] write down why
+the [Hazard] cannot arise in the code being excluded? If they can, the exclusion is a
+[Narrowing], it is theirs to make, and they record that sentence."). Each is confirmed by a
+census of every soft probe of the tree at `470d58988` (47 read two ways or in their own task),
+taken with the rule's own matchers:
+
+- A `fail` whose `when` holds a failure-side test, or an `assert` whose `that` holds a
+  success-side test, on the probe: "the failure side stops the play, so no failure is read as
+  an answer." Clears 37 probes (31 by a `fail`, 3 by an `assert`, 3 by a `fail` beside a
+  stderr read), each a probe-then-fail.
+- A condition that reads the probe's `stderr`: "the condition tests what the program said,
+  which the carrier's own failure does not print." Clears no probe on its own.
+- A condition whose top-level `or` puts the failure beside a wanted text missing from, or
+  unequal to, stdout: "every answer but the wanted one takes the same action, the install of
+  the pinned version, which a probe that could not run needs as well, and that install fails
+  loudly itself." Clears `play-python.yml`'s shellcheck, golangci-lint and gitleaks probes;
+  shown both ways (`40d9103b0` reports gitleaks, `272cbfa40` does not).
+- A one-line `gnome-extensions list` probe: "`list` takes no UUID, so it fails only when no
+  GNOME Shell answers, and with no shell running no extension is loaded to reload: its failure
+  is the negative answer" (Plans 00110 and 00112). Clears the two extension probes; shown both
+  ways in the same commits.
+- A read in the probe's own task only (`changed_when: r.rc == 0` of a best-effort step): "only
+  the task's own changed state is read, no other task acts on it, and none of these tasks
+  notifies a handler." Clears 5 (warp disconnect and deregister, the remote-desktop toggle's
+  disable and enable, `play-github-cli-multi.yml`'s key generation); none has `notify`.
+
 ## Sweep and count
 
 **Scope:** first-party Go in both modules, `src-go` and `src-go/qa`, every package (`./...`),
@@ -212,6 +338,14 @@ before the fixes (3 in `src-go`: `sysupdate.go:236`, `:255`, `lightning/watch/tr
 (`tripwire.go:549`). With the 3 exact-code instances the search found and the rule cannot see,
 8 instances, as the search counted; a ninth, `ahead.go`'s `git merge-base --is-ancestor` read as
 "not an ancestor" for any non-zero exit, was seen while fixing finding 7 and fixed with it.
+
+**Ansible scope:** every YAML file `qa-ansible.bash` reads (`playbooks/`, `tasks/`, `vars/`,
+`environment/`, `roles/` but `roles/vendor`, only what git publishes); the rule's fixtures under
+`tests/` are outside it. **Count:** 18 findings at `40d9103b0`, 15 after the narrowing
+(`272cbfa40`), 0 after the fixes (`aa1dcca64`), and the widened rule (`470d58988`) adds 1 on the
+pre-fix tree (`:279`), already fixed: 16 instances caught, plus 6 the rule cannot see (A9, A11's
+counts and `docker stop`, A12's `modinfo`, A13, A14), all fixed. No Ansible instance is in a
+frozen tree.
 
 **Narrowing during calibration**, before the sweep was counted (each excludes hazard-free code
 only; sentences in the Scope decision): the first run over the tree also reported
@@ -245,6 +379,31 @@ with the fix and has no red proof:
 The messages for real absence are kept. No instance was satisfied by suppressing the rule (there
 is no suppression route) or by leaving the hazard in place; the one left is unfixed and referred.
 
+**Ansible fixes, all in `aa1dcca64`**, each examined individually (none received a change by
+pattern alone; the rpm, is-active and grep shapes repeat, and each site's other reads were
+changed with it). No play has a test harness here (plays are not run in the container), so the
+red-to-green proof of each caught row is the rule itself (reported at `40d9103b0`, not at
+`aa1dcca64`); the six rows the rule cannot see have no red proof, and were checked by parsing
+every changed condition and message as Jinja and running `bash -n` over the two generated
+blocks. `qa-ansible-syntax` could not run in this worktree (it has no vault password file).
+
+| Finding | Site                                   | Fix                                                                                                                                                                                                              |
+| ------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1-A3   | the three `rpm -q` probes              | rc 0 installed, rc 1 with "is not installed" (under `LC_ALL=C`) absent, any other exit fails the play                                                                                                            |
+| A4      | `dnf info python3-rawpy`               | only rc 1 saying no package matched is "not in the repos"; any other failure fails                                                                                                                               |
+| A5, A6  | `is-active firewalld`, `is-failed`     | the printed state is the answer; a state systemctl did not print fails the play                                                                                                                                  |
+| A7      | `grep -q NVM_DIR`                      | `failed_when: rc not in [0, 1]`, `when: rc == 1`                                                                                                                                                                 |
+| A8, A9  | `gh auth status` and the account shell | ends the play only on "not logged into any GitHub hosts"; a failure naming no login fails; each account read from that one answer                                                                                |
+| A10     | `hifi-rs api search`                   | a failure stops the play with hifi-rs's output and the setup steps, never read as "not configured"                                                                                                               |
+| new     | host-health read-back                  | the check fails on a failed read-back too, with systemctl's stderr                                                                                                                                               |
+| A11     | overlay2 migration (disabled play)     | grep split; is-active state read (the loop too); the socket start, `docker info` and both counts hard (Docker is its prerequisite); `docker stop` runs only on running containers and its failure stops the play |
+| A12     | nvidia poll and `modinfo`              | the poll's timeout is its own exit 3 (`failed_when: rc not in [0, 3]`); NONE only when no module file exists                                                                                                     |
+| A13     | `lpass-status` (generated bash)        | only lpass's "Not logged in" is not logged in; any other failure prints "status unknown" with lpass's words                                                                                                      |
+| A14     | SSH-session agent prompt (generated)   | only `ssh-add -l`'s exit 2 is "no working agent"; 1 is an agent holding no keys                                                                                                                                  |
+
+Not queued in `CLAUDE/Plan/meta-deploy.list`: the fixes reach hosts with the plays' next runs;
+whether to queue them is left to the coordinator at merge.
+
 ## Decisions referred to the owner
 
 1. **Finding 6, `src-go/internal/lightning/watch/tripwire.go:549`, in a frozen tree.** The tree
@@ -268,7 +427,13 @@ is no suppression route) or by leaving the hazard in place; the one left is unfi
    where the reason is that the wider check is harder to build without [False positives] rather
    than that the [Hazard] is absent from what it would add. The [Instances] the search found are
    fixed regardless; what stays with the [Owner] is the [Class] left partly undefended." Count: 3
-   found, 3 fixed, 0 remaining; the class's exact-code part stays undefended.
+   found, 3 fixed, 0 remaining; the class's exact-code part stays undefended. The Ansible rule
+   leaves the same part out (`r.rc == 1`, `r.rc in [...]`); in Ansible no instance was found
+   there, and the census found no probe that exclusion alone clears.
+   The Ansible rule also leaves out the answer folded inside a task's script and a failed
+   listing's stdout read as none (6 instances, all fixed by hand, Scope decision, Ansible part):
+   expressible (qa-ansible parses play scripts as bash), so the same section 4 bullet applies,
+   and the shell part of this remediation is the place to defend the script form.
 3. **The handed-on exclusion.** A path that hands the error or the result to a call and still
    answers negative is not flagged, because the rule cannot tell a call that reports from one that
    prints beside the answer. Section 4: "Uncertainty is itself an [Escalation] trigger. Where the
@@ -280,6 +445,12 @@ is no suppression route) or by leaving the hazard in place; the one left is unfi
    decision, Plan 00266). Found during this work; this remediation does not touch it.
 
 ## Permanence
+
+**Ansible: blocking.** `probe-exit-read-as-answer` has its row in `checkCatalogue` and runs in
+the play-UX scan of `qa-ansible`, so `./scripts/qa-ansible.bash` exits 1 on a finding, in
+`qa-changed.bash` (for a YAML change), `qa-all.bash` and CI through them; its pass line names
+the rule among its 38 checks, which shows it loaded. Configuration changed by this work: the
+catalogue row and the `scanPlayUX` call (`40d9103b0`).
 
 **Not yet blocking.** The rule is not in `rules.All()`, so the Go gate does not run it: registering
 it while it still reports the frozen `tripwire.go:549` would fail the gate on every full run, and
@@ -307,6 +478,11 @@ worktree, reported to the coordinator, not fixed here.
   not yet registered can be run over the tree only through a scratch `unitchecker` main, which
   the TDD hook makes need a scratch test file too. A mechanism gap of the toolchain, worked round
   here, reported to the coordinator for logging.
+- **Ansible checks this worktree could not run:** `qa-ansible-syntax` needs the vault password
+  file a fresh worktree lacks (exit 2, its own clear message), and the edit hook's Ansible lint
+  reported "could not analyse this file" for every play edit, taking a `CryptographyDeprecationWarning`
+  from ansible's import for a failure. The second is a tooling fault, reported to the coordinator
+  for logging.
 - **No manifest declaration** of the method or toolchain versions, and no known-gap record; not
   added (the declaration is the owner's).
 
@@ -324,4 +500,6 @@ added in `dc0671f6d`, so that red state is not recoverable from a commit. It pas
 
 ## Conformance review
 
-Pending: the coordinator dispatches the conformance reviewer.
+Pending re-review: the review in `...-review.md` judged the Go-only state; its finding 1 is
+answered for Ansible here (shell and Python are the next part), and the coordinator dispatches
+the conformance reviewer again when those are done.
