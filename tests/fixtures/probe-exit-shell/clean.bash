@@ -96,4 +96,18 @@ for f in "$dir"/*; do
 	echo "$f"
 done
 
+# A grep of one file as the actual of an equality check against a non-empty literal: a grep that
+# cannot read the file prints nothing, which the check rejects.
+check() {
+	local name=$1 want=$2
+	if [ "$want" = "$3" ]; then
+		echo "PASS $name"
+	else
+		echo "FAIL $name" >&2
+	fi
+}
+check "names the play" "1" "$(grep -c 'play' "$file")"
+check "not rebuilt" "0" "$(grep -c 'rebuilt' "$file")"
+check "the tag line" "TAG 1" "$(grep '^TAG' "$file")"
+
 printf '%s\n' "$status" "$count" "$cols" "$refs" >&2

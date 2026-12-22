@@ -83,7 +83,10 @@ func Sites(text string) ([]Site, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot parse as bash: %w", err)
 	}
-	j := &judge{handled: map[syntax.Node]bool{}, plain: map[*syntax.CmdSubst]bool{}, funcProbes: map[string]bool{}}
+	j := &judge{
+		handled: map[syntax.Node]bool{}, plain: map[*syntax.CmdSubst]bool{}, funcProbes: map[string]bool{},
+		funcs: map[string]*syntax.FuncDecl{}, asserted: map[*syntax.CmdSubst]bool{},
+	}
 	j.settings(file)
 	j.probeFunctions(file)
 	syntax.Walk(file, j.visit)
@@ -106,6 +109,10 @@ type judge struct {
 	// funcProbes are the functions of the script whose answer is a probe's exit: a call of one
 	// is judged as the probe it returns.
 	funcProbes map[string]bool
+	// funcs are the script's functions by name.
+	funcs map[string]*syntax.FuncDecl
+	// asserted are the captures passed as the actual of an equality check (assertion).
+	asserted map[*syntax.CmdSubst]bool
 	// zeroStatus is that the non-zero path being judged starts with $? at 0 (the then of a
 	// negated condition), so a bare exit or return there is a success.
 	zeroStatus bool
@@ -118,6 +125,7 @@ func (j *judge) probeFunctions(file *syntax.File) {
 	syntax.Walk(file, func(node syntax.Node) bool {
 		if f, ok := node.(*syntax.FuncDecl); ok {
 			funcs = append(funcs, f)
+			j.funcs[f.Name.Value] = f
 		}
 		return true
 	})
@@ -211,6 +219,8 @@ func (j *judge) visit(node syntax.Node) bool {
 		}
 	case *syntax.FuncDecl:
 		j.function(n)
+	case *syntax.CallExpr:
+		j.assertion(n)
 	case *syntax.CmdSubst:
 		j.capture(n)
 	}
@@ -424,6 +434,11 @@ func (j *judge) capture(cs *syntax.CmdSubst) {
 	inner := cs.Stmts[len(cs.Stmts)-1]
 	off := cs.Pos().Offset()
 	held := j.plain[cs] && j.inEffect("errexit", off)
+	if g, ok := oneFileGrep(inner); ok && j.asserted[cs] {
+		// A grep that cannot read its file prints nothing, which the check rejects.
+		j.add(cs.Pos(), FormCapture, g, VerdictNarrowed)
+		return
+	}
 	switch ic := inner.Cmd.(type) {
 	case *syntax.CallExpr:
 		if p, ok := j.probeOf(ic); ok {
@@ -437,6 +452,184 @@ func (j *judge) capture(cs *syntax.CmdSubst) {
 			j.capturedSite(cs.Pos(), p, held && j.inEffect("pipefail", off))
 		}
 	}
+}
+
+// assertion marks the captures a call passes as the actual of an equality check: the call is of
+// a function of the script that compares two of its arguments as text and has a path for their
+// mismatch, and the other argument is a literal, non-empty text with no pattern in it.
+func (j *judge) assertion(call *syntax.CallExpr) {
+	if len(call.Args) == 0 {
+		return
+	}
+	f := j.funcs[lit(call.Args[0])]
+	if f == nil {
+		return
+	}
+	for _, pair := range equalityPairs(f) {
+		for _, p := range [][2]int{pair, {pair[1], pair[0]}} {
+			want, got := p[0], p[1]
+			if want >= len(call.Args) || got >= len(call.Args) || !literalText(call.Args[want]) {
+				continue
+			}
+			if cs := soleSubst(call.Args[got]); cs != nil {
+				j.asserted[cs] = true
+			}
+		}
+	}
+}
+
+// equalityPairs are the positional parameters a function compares as text with = or ==, or !=,
+// in an if that has a path for their mismatch.
+func equalityPairs(f *syntax.FuncDecl) [][2]int {
+	locals := positionalLocals(f)
+	var pairs [][2]int
+	syntax.Walk(f.Body, func(node syntax.Node) bool {
+		c, ok := node.(*syntax.IfClause)
+		if !ok || len(c.Cond) == 0 {
+			return true
+		}
+		cond := c.Cond[len(c.Cond)-1]
+		x, y, op, ok := textComparison(cond)
+		if !ok {
+			return true
+		}
+		equal := op != syntax.TsNoMatch
+		if cond.Negated {
+			equal = !equal
+		}
+		mismatchPath := c.Else != nil
+		if !equal {
+			mismatchPath = len(c.Then) > 0
+		}
+		a, okA := positional(x, locals)
+		b, okB := positional(y, locals)
+		if mismatchPath && okA && okB {
+			pairs = append(pairs, [2]int{a, b})
+		}
+		return true
+	})
+	return pairs
+}
+
+// textComparison is the two words and the operator of a condition that compares text: a [[ ]]
+// test, or a [ or test command.
+func textComparison(s *syntax.Stmt) (x, y *syntax.Word, op syntax.BinTestOperator, ok bool) {
+	switch c := s.Cmd.(type) {
+	case *syntax.TestClause:
+		b, isBin := c.X.(*syntax.BinaryTest)
+		if !isBin {
+			return nil, nil, 0, false
+		}
+		wx, okX := b.X.(*syntax.Word)
+		wy, okY := b.Y.(*syntax.Word)
+		if b.Op == syntax.TsMatchShort || b.Op == syntax.TsMatch || b.Op == syntax.TsNoMatch {
+			return wx, wy, b.Op, okX && okY
+		}
+	case *syntax.CallExpr:
+		args := c.Args
+		if len(args) == 5 && lit(args[0]) == "[" && lit(args[4]) == "]" || len(args) == 4 && lit(args[0]) == "test" {
+			switch lit(args[2]) {
+			case "=", "==":
+				return args[1], args[3], syntax.TsMatch, true
+			case "!=":
+				return args[1], args[3], syntax.TsNoMatch, true
+			}
+		}
+	}
+	return nil, nil, 0, false
+}
+
+// positionalLocals are a function's variables set to one positional parameter (local x="$2").
+func positionalLocals(f *syntax.FuncDecl) map[string]int {
+	locals := map[string]int{}
+	record := func(as []*syntax.Assign) {
+		for _, a := range as {
+			if a.Name == nil || a.Value == nil {
+				continue
+			}
+			if n, ok := positional(a.Value, nil); ok {
+				locals[a.Name.Value] = n
+			}
+		}
+	}
+	syntax.Walk(f.Body, func(node syntax.Node) bool {
+		switch n := node.(type) {
+		case *syntax.DeclClause:
+			record(n.Args)
+		case *syntax.CallExpr:
+			if len(n.Args) == 0 {
+				record(n.Assigns)
+			}
+		}
+		return true
+	})
+	return locals
+}
+
+// positional is the positional parameter a word is the plain value of: $2, "${2}", or a local
+// set to one.
+func positional(w *syntax.Word, locals map[string]int) (int, bool) {
+	parts := w.Parts
+	if len(parts) == 1 {
+		if dq, ok := parts[0].(*syntax.DblQuoted); ok {
+			parts = dq.Parts
+		}
+	}
+	if len(parts) != 1 {
+		return 0, false
+	}
+	p, ok := parts[0].(*syntax.ParamExp)
+	if !ok || p.Param == nil || p.Excl || p.Length || p.Index != nil || p.Slice != nil || p.Repl != nil || p.Exp != nil {
+		return 0, false
+	}
+	name := p.Param.Value
+	if len(name) == 1 && name[0] >= '1' && name[0] <= '9' {
+		return int(name[0] - '0'), true
+	}
+	n, ok := locals[name]
+	return n, ok
+}
+
+// literalText is a word that is fixed, non-empty text with no pattern character.
+func literalText(w *syntax.Word) bool {
+	var b strings.Builder
+	for _, p := range w.Parts {
+		switch n := p.(type) {
+		case *syntax.Lit:
+			b.WriteString(n.Value)
+		case *syntax.SglQuoted:
+			b.WriteString(n.Value)
+		case *syntax.DblQuoted:
+			for _, q := range n.Parts {
+				l, ok := q.(*syntax.Lit)
+				if !ok {
+					return false
+				}
+				b.WriteString(l.Value)
+			}
+		default:
+			return false
+		}
+	}
+	return b.Len() > 0 && !strings.ContainsAny(b.String(), "*?[")
+}
+
+// oneFileGrep is a grep of exactly one file, writing only its stdout: one it cannot read makes
+// it print nothing.
+func oneFileGrep(s *syntax.Stmt) (string, bool) {
+	c, ok := s.Cmd.(*syntax.CallExpr)
+	if !ok || s.Negated || len(c.Args) == 0 {
+		return "", false
+	}
+	if slices.ContainsFunc(s.Redirs, func(r *syntax.Redirect) bool { return r.Op == syntax.DplOut || r.Op == syntax.RdrAll }) {
+		return "", false
+	}
+	args := words(c.Args)
+	name := path.Base(args[0])
+	if !filters[name] || name == "rg" || len(grepFiles(args[1:])) != 1 {
+		return "", false
+	}
+	return name, true
 }
 
 func (j *judge) capturedSite(pos syntax.Pos, probe string, held bool) {

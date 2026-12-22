@@ -176,4 +176,24 @@ if ! command git remote | grep -qxF -- "$name"; then # finding
 	echo "not a remote"
 fi
 
+# An equality check that a failed grep can pass: an empty expected text, a count piped into
+# grep -c (a failed producer counts 0), and a numeric comparison (empty reads as 0).
+check() {
+	if [ "$2" = "$3" ]; then
+		echo "PASS $1"
+	else
+		echo "FAIL $1" >&2
+	fi
+}
+count_is() {
+	if [[ "$2" -eq "$3" ]]; then
+		echo "PASS $1"
+	else
+		echo "FAIL $1" >&2
+	fi
+}
+check "nothing switched" "" "$(grep '^switch' "$file")" # finding
+check "none counted" "0" "$(grep -v x "$file" | grep -c y)" # finding
+count_is "none" "0" "$(grep -c x "$file")" # finding
+
 printf '%s\n' "$answer" "$status" "$version" "$detected" "$url" "$ref" "$images" "$count" >&2

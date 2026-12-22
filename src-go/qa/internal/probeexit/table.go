@@ -278,7 +278,10 @@ var grepValued = map[string]bool{"-m": true, "-A": true, "-B": true, "-C": true,
 
 // grepReadsFile is a grep that reads a file it is named: its 2 (the file missing or unreadable)
 // is read as its 1 by a bare test. A grep of its stdin is judged as the end of a pipe instead.
-func grepReadsFile(args []string) bool {
+func grepReadsFile(args []string) bool { return len(grepFiles(args)) > 0 }
+
+// grepFiles are the files a grep's arguments name.
+func grepFiles(args []string) []string {
 	var ops []string
 	patternGiven := false
 	for i := 0; i < len(args); i++ {
@@ -299,8 +302,8 @@ func grepReadsFile(args []string) bool {
 			ops = append(ops, a)
 		}
 	}
-	if patternGiven {
-		return len(ops) > 0
+	if patternGiven || len(ops) == 0 {
+		return ops
 	}
-	return len(ops) > 1
+	return ops[1:]
 }
