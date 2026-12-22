@@ -442,6 +442,10 @@
         state: absent
       when: install_audience != 'consumer'
 
+    # shutdown-with-update and ssh-keys-rekey source the probe helpers (issue #719).
+    - name: Install the Probe Helper Libraries
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/probe-lib.yml"
+
     - name: Deploy shutdown-with-update script
       ansible.builtin.copy:
         src: "{{ root_dir }}/files/usr/local/bin/shutdown-with-update"

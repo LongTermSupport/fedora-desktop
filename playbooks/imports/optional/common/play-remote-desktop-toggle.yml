@@ -85,6 +85,10 @@
         mode: '0755'
       register: remote_desktop_toggle_dir_l78
 
+    # rdt sources the probe helpers (issue #719).
+    - name: Install the Probe Helper Libraries
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/probe-lib.yml"
+
     - name: Deploy rdt Toggle Script
       ansible.builtin.copy:
         src: "{{ root_dir }}/files/home/.local/bin/rdt"

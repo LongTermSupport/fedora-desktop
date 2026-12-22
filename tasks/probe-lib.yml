@@ -1,0 +1,36 @@
+---
+# Installs the probe helper libraries (issue #719) to /usr/local/lib/fedora-desktop/, for the
+# deployed scripts that source them:
+#   probe-status.bash  probe_yes: a probe's 0 is yes, its one "no" code is no, anything else stops
+#   probe.bash         probe_ok / probe_capture: the same, matched on the probe's own words
+#
+# Root-owned and not writable by the user: shutdown-with-update sources it as root through a
+# NOPASSWD sudoers rule, so a library the user could change would be a privilege escalation.
+# The source is the checkout's scripts/lib/, so there is one copy of each library.
+#
+# Import it before the task that installs a script which sources it:
+#   - name: Install the Probe Helper Libraries
+#     ansible.builtin.import_tasks: "{{ root_dir }}/tasks/probe-lib.yml"
+
+- name: Ensure the fedora-desktop Library Directory Exists
+  ansible.builtin.file:
+    path: /usr/local/lib/fedora-desktop
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  register: probe_lib_dir
+
+- name: Deploy the Probe Helper Libraries
+  ansible.builtin.copy:
+    src: "{{ root_dir }}/scripts/lib/{{ item }}"
+    dest: "/usr/local/lib/fedora-desktop/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  loop:
+    - probe-status.bash
+    - probe.bash
+  when: not (ansible_check_mode and probe_lib_dir is changed)

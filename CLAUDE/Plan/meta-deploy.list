@@ -220,6 +220,9 @@ playbooks/imports/play-git-hooks-security.yml
 # /boot line on stderr, exit 0 above the floor; a stop= line and exit 1 below it) and `rpm -q
 # libdnf5-plugin-actions`. The hook is unproven until a real kernel update: at the next one,
 # report whether dnf printed the /boot floor line before the transaction.
+# Issue #719: it also creates the root-owned /usr/local/lib/fedora-desktop/ (0755) and installs
+# the probe helpers probe-status.bash and probe.bash there (0644); no deployed script sources
+# them yet. Report `ls -l /usr/local/lib/fedora-desktop/`.
 playbooks/imports/play-basic-configs.yml
 
 # Plan 00286 (no prompt beyond the run's sudo priming): installs /usr/local/bin/_git-prompt-fetch;
