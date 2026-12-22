@@ -336,7 +336,7 @@ check "a new import into the builder's packages, with the list not regenerated, 
 write_sources
 check "…and passes once the list is regenerated, with the container bumped" "0" "$(hook_status)"
 check "…when the list then takes the newly imported package" "yes" \
-    "$(grep -q -x -F ':(glob)src-go/internal/unrelated/*' "$ccy/image-source-paths" && echo yes || echo no)"
+    "$(yes_no grep -q -x -F -- ':(glob)src-go/internal/unrelated/*' "$ccy/image-source-paths")"
 builder_restore
 startlib_importing
 write_sources
@@ -567,7 +567,7 @@ done <"$work/image-files"
 # The play stages the release's context, which has no image-source-paths; the checkout's list is
 # still the generator's output, and a change to it by hand is still refused.
 check "the play stages no image source list" no \
-    "$(grep -q -x -F files/var/local/claude-yolo/image-source-paths "$work/image-files" && echo yes || echo no)"
+    "$(yes_no grep -q -x -F -- files/var/local/claude-yolo/image-source-paths "$work/image-files")"
 printf 'drift probe\n' >>"$repo/files/var/local/claude-yolo/image-source-paths"
 check "a change by hand to the checkout's image-source-paths is rejected" "1 yes" "$(hook_status) $(has '[CCY-IMAGE-SOURCES]')"
 git -C "$repo" show "HEAD:files/var/local/claude-yolo/image-source-paths" >"$repo/files/var/local/claude-yolo/image-source-paths"
@@ -692,7 +692,7 @@ vendored="$scan/src-go/vendor/example.org/mod/SECURITY.md"
 echo 0 >"$GATE_RC"
 printf 'Report to %s\n' "$email" >"$vendored"
 check "an address in a vendored Go module passes when qa-go-deps passes" "0" "$(scan_status)"
-check "…and the gate was shown the staged vendored file" "yes" "$(grep -q -F "$email" "$GATE_LOG" && echo yes || echo no)"
+check "…and the gate was shown the staged vendored file" "yes" "$(yes_no grep -q -F -- "$email" "$GATE_LOG")"
 echo 1 >"$GATE_RC"
 check "a vendored change qa-go-deps rejects fails the commit" "1 yes" "$(scan_status) $(has 'qa-go-deps')"
 echo 0 >"$GATE_RC"
@@ -700,7 +700,7 @@ echo 0 >"$GATE_RC"
 git -C "$scan" add -A
 printf 'Report to someone else\n' >"$vendored"
 (cd "$scan" && bash scripts/git-hooks/pre-commit) >"$work/hook.out" 2>&1
-check "the gate judges the staged content, not the working tree" "yes" "$(grep -q -F "$email" "$GATE_LOG" && echo yes || echo no)"
+check "the gate judges the staged content, not the working tree" "yes" "$(yes_no grep -q -F -- "$email" "$GATE_LOG")"
 git -C "$scan" add -A
 git -C "$scan" commit -q --no-verify -m vendored
 : >"$GATE_LOG"
