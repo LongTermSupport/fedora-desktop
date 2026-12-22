@@ -2362,7 +2362,18 @@ _hooks_daemon_follow_discovery() {
     # has a socket of its own.
     SOCKET_PATH="$_HOOKS_DAEMON_REQUESTED_SOCKET_PATH"
     PID_PATH="$_HOOKS_DAEMON_REQUESTED_PID_PATH"
-    [[ -S "$SOCKET_PATH" ]] && return 0
+    # A live socket is kept. Its PID path still follows the discovery file when only
+    # the socket was pinned and the default PID path overflows (#1022): the daemon
+    # put its PID file in the runtime dir (paths.pid_path_for decides on the PID
+    # path's own length, whatever socket it was handed), so the in-tree default names
+    # nothing and is_daemon_running would call a live daemon dead.
+    local socket_live=false
+    if [[ -S "$SOCKET_PATH" ]]; then
+        if [[ -n "${CLAUDE_HOOKS_PID_PATH:-}" ]] || ((${#PID_PATH} <= 104)); then
+            return 0
+        fi
+        socket_live=true
+    fi
     # A pinned override that fits but has no socket is followed to the
     # discovery file's live socket (Plan 00647): the daemon of this project is
     # healthy elsewhere, and waiting on the stale pinned path would report
@@ -2379,6 +2390,16 @@ _hooks_daemon_follow_discovery() {
         return 0
     fi
     if [[ -z "$discovered" ]] || [[ ! -S "$discovered" ]]; then
+        return 0
+    fi
+    if [[ "$socket_live" == true ]]; then
+        # Only when the discovery file names the pinned socket itself (-ef: same
+        # device and inode, so another spelling or a link of it counts). Another
+        # live socket is another daemon, and its PID file would judge the pinned
+        # daemon's liveness by a different process (#1022 review F1).
+        if [[ "$discovered" -ef "$SOCKET_PATH" ]]; then
+            PID_PATH="${discovered%.sock}.pid"
+        fi
         return 0
     fi
     SOCKET_PATH="$discovered"
@@ -3382,10 +3403,13 @@ _config_unprovisioned_mode() {
 # checkout, when <dir> is inside a linked worktree: its git directory differs
 # from the common directory every worktree shares. A plain checkout, the main
 # worktree, a directory outside a repository and a host without git return 1.
+# git's own GIT_* variables are dropped for that one call: a git hook exports
+# them (GIT_DIR overrides -C), so a hook in a worktree would otherwise make
+# every directory, the main checkout included, read as that worktree (#1040).
 _hooks_daemon_linked_worktree_main() {
     local _dirs _git_dir _common_dir
     command -v git > /dev/null || return 1
-    _dirs="$(git -C "$1" rev-parse --path-format=absolute --git-dir --git-common-dir 2>&1)" || return 1
+    _dirs="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE git -C "$1" rev-parse --path-format=absolute --git-dir --git-common-dir 2>&1)" || return 1
     { IFS= read -r _git_dir && IFS= read -r _common_dir; } <<< "$_dirs" || return 1
     [ "${_git_dir:0:1}" = "/" ] || return 1
     [ "${_common_dir:0:1}" = "/" ] || return 1
