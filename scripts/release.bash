@@ -122,22 +122,16 @@ PY
 signersFile=""
 entryFile=""
 releaseBranch=""
-committed=1
+restoreChangelog=()
 branch=""
 
-# On any exit: remove the temp files and, if `prepare` stopped before its commit, put the tree
-# back as it was (the changelog restored, the release branch removed).
+# On any exit: remove the temp files and, if `prepare` stopped before its commit (while
+# restoreChangelog holds the command that puts the changelog back), put the tree back as it
+# was (the changelog restored, the release branch removed).
 cleanup() {
     rm -f -- ${signersFile:+"${signersFile}"} ${entryFile:+"${entryFile}"}
-    if [[ "${committed}" -eq 0 ]]; then
-        # cat-file gives 128 both for "no such file" and a git that failed: only git's own words
-        # for the first remove the changelog; any other failure stops here (issue #719).
-        if probe_ok 128 -e "fatal: path 'CHANGELOG\.md' (does not exist in|exists on disk, but not in) '[^']*'" \
-            git cat-file -e "${branch}:CHANGELOG.md"; then
-            git checkout --quiet "${branch}" -- CHANGELOG.md
-        else
-            rm -f CHANGELOG.md
-        fi
+    if ((${#restoreChangelog[@]} > 0)); then
+        "${restoreChangelog[@]}"
         git switch --quiet "${branch}"
         git branch --quiet -d "${releaseBranch}"
     fi
@@ -215,8 +209,18 @@ if [[ "${step}" == "prepare" ]]; then
         printf '\n'
     } >"${entryFile}"
 
-    # From here until the commit exists, any stop puts the tree back (see cleanup).
-    committed=0
+    # cat-file gives 128 both for "no such file" and a git that failed: only git's own words for
+    # the first mean the changelog is new, so cleanup removes it instead of checking it out.
+    # Asked before the tree changes, so a failed git stops here with nothing to undo; asked in
+    # cleanup, its stop would end the EXIT trap before the changelog is restored and the release
+    # branch removed (issue #719). Setting restoreChangelog arms cleanup: from here until the
+    # commit exists, any stop puts the tree back.
+    if probe_ok 128 -e "fatal: path 'CHANGELOG\.md' (does not exist in|exists on disk, but not in) '[^']*'" \
+        git cat-file -e "${branch}:CHANGELOG.md"; then
+        restoreChangelog=(git checkout --quiet "${branch}" -- CHANGELOG.md)
+    else
+        restoreChangelog=(rm -f CHANGELOG.md)
+    fi
     git switch --quiet -c "${releaseBranch}"
     if [[ -f CHANGELOG.md ]]; then
         newFile="$(mktemp)"
@@ -235,7 +239,7 @@ if [[ "${step}" == "prepare" ]]; then
 
     git add CHANGELOG.md
     git commit --quiet -S -m "Release ${version}"
-    committed=1
+    restoreChangelog=()
     QA_PUSH_GATE_EXEMPT="release commit: CI judges the release pull request" git push --quiet -u origin "${releaseBranch}" \
         || refuse "pushing ${releaseBranch} failed; the release commit is on that branch locally, push it and open the pull request by hand"
     gh pr create --base "${branch}" --head "${releaseBranch}" --title "Release ${version}" \
