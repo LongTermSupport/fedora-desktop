@@ -1319,6 +1319,9 @@ before the steps it was to pay for, so the offset was reverted and landed with t
   `create_github_issue` still does not stop the run (its callers run under `|| _rc=$?`), and
   it is made visible: one warning line on stderr. The row is 2758/66/2707. The gate's
   findings on `run.bash` went from 38 to 27; the 11 listed above as fixed are the ones gone.
+- `create_github_issue` now returns 0 when the user declines. This changes behaviour after the
+  main play fails: a decline goes on to the "continue with optional playbooks?" question instead
+  of stopping the run. The old stop was never a decision; it came from the decline's return code.
 
 The helper was reviewed by an independent reviewer. Round 1 asked for changes; round 2
 approved it at `3735d6923`.
