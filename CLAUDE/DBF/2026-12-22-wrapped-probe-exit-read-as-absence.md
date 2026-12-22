@@ -260,10 +260,20 @@ reading. Each listed row was then read; nothing was taken on the census alone.
   does not check (the exact-code part, referred, and the script form, slice 3's), not in a form
   the rule claims to catch: the census found no soft probe the rule misses.
 
-**Saturation by construction (after review 5, finding A).** Review 5 asked for a fourth
-technique. The coordinator directed instead that the census become a committed test, so that
-no registered result and no read of one can be in the tree unjudged, and that the earlier
-techniques be run once more over it as a cross-check, with no fifth technique. The test is
+**Saturation: the cross-check, held by the census (after review 5, finding A).** Review 5
+asked for a fourth technique. The coordinator directed instead that the census become a
+committed test, and that the earlier techniques be run once more over it as a cross-check,
+with no fifth technique. The saturation evidence is that one-time cross-check (below), which
+found nothing new, over a population review 6 confirmed finite and fully enumerated. The census
+test is not itself evidence of saturation: its listing was generated from the tree, so it
+matches by construction (clause 3.1, "A clean run of the [Rule] is therefore not evidence of
+saturation"). Its value is permanence under clause 3.5: from this commit, a new register or
+read fails it until classified. Two limits of that net are recorded. First, a play-only diff
+run does not reach the census (it runs on full runs and on `src-go/qa` changes); the routing
+gap is logged on issue #737. Second, the census does not model `rescue:`, `until` or
+`ignore_errors`. None swallows a failure today: the 8 `rescue:` sections end in `fail`, and
+the trees have no `ignore_errors`. A future one would not appear in the listing, so a census
+check for them is a later change. The test is
 `TestProbeCensusClassifiesEveryRegisterAndReadOfTheTree` in
 `src-go/qa/ansible/probecensus_test.go`; its listing is
 `src-go/qa/ansible/testdata/probe-census.tsv`.
@@ -879,8 +889,8 @@ whether to queue them is left to the coordinator at merge.
    owner's readiness list as one question, whether the class's exact-code and
    custom-`failed_when` parts stay undefended, and the rule stays blocking for everything it
    does see. No instance is left in the tree: all 3 are fixed, and the register census test
-   (Independent search, "Saturation by construction") holds every probe of these parts to a
-   classified row, so a new one cannot land unread. Landing with the referral open is the
+   (Independent search, "Saturation: the cross-check, held by the census") holds every probe
+   of these parts to a classified row, so a new one fails the next full run until it is read. Landing with the referral open is the
    coordinator's call, not the owner's answer. The owner's answer may widen the rule later. It
    cannot make a known instance acceptable, since none remains.
 3. **The handed-on exclusion.** A path that hands the error or the result to a call and still
@@ -1062,7 +1072,8 @@ fifth technique.
 - Finding A, the search not saturated (work and report): the census is now a committed Go
   test with its classified listing, red on its fixture at `c978f1632` and green after. The
   previous round's read and a semgrep pass were run once over it as a cross-check and found
-  nothing it missed (Independent search, "Saturation by construction"). The census output is
+  nothing it missed (Independent search, "Saturation: the cross-check, held by the census").
+  Review 6 accepted saturation on that cross-check, not on the census. The census output is
   committed, as review 5 asked. The departure that the independent search ran after the rule
   still stands as recorded.
 - Finding B, the referral without an owner answer (report): Decisions, item 2, says how it
@@ -1073,4 +1084,24 @@ fifth technique.
 - Finding D, unverified by Ansible's own parser (report): the CI job is named under
   Decisions, item 5. It covers the edited plays, and the two plays that include
   `tasks/gnome-shell-extension-live-enabled.yml`. It does not load that file's body, because
-  `include_tasks` is dynamic. That limit is recorded there.
+  `include_tasks` is dynamic. That limit is recorded there, and is logged as issue #741.
+
+**Review 6, at `39322b991` (slice 2, Ansible): CONFORMANT.** Its record is
+`2026-12-22-wrapped-probe-exit-read-as-absence-review-6.md`, committed as returned. It
+reproduced the census red at `c978f1632` and green at `39322b991`, with
+`./scripts/qa-ansible.bash` exiting 0 and the rule loaded. It sampled about 30 listing rows,
+including all 40 `fixed` rows, and found none misclassified. It accepted saturation on the
+one-time cross-check plus the finite, fully enumerated population, not on the census test. It
+found review 5's A, B and D resolved, and C carried to slice 3. Its three low findings:
+
+- Finding 1, the saturation wording (report): reworded under Independent search ("Saturation:
+  the cross-check, held by the census"). The census is the permanence net under clause 3.5; the
+  saturation rests on the cross-check. The semgrep rule of the cross-check is not committed.
+- Finding 2, the play-only diff gap (work and report): logged on issue #737, as a second
+  instance of its class, and recorded in the same paragraph.
+- Finding 3, `rescue:`, `until` and `ignore_errors` not modelled (work): recorded as a known
+  limit in the same paragraph. A census check for them is a later change.
+
+Carried forward from review 6: the owner's answer on the exact-code and custom-`failed_when`
+parts, slice 3's review of the 10 script-form instances, and GitHub CI on the merge commit as
+the check for Ansible's own parser.
