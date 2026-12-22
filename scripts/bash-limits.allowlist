@@ -23,7 +23,7 @@ files/home/.local/bin/_bash-history-rank	68	1	46	-
 files/home/.local/bin/_vmtest-bridge-watcher	53	8	59	-
 files/home/.local/bin/_wsi-claude-process	99	2	112	-
 files/home/.local/bin/fedora-desktop-health.j2	108	2	88	-
-files/home/.local/bin/gshell-nested	95	2	97	-
+files/home/.local/bin/gshell-nested	95	2	93	-
 files/home/.local/bin/lan-scan	189	10	213	-
 files/home/.local/bin/qnap-finder	133	4	171	-
 files/home/.local/bin/raw-prune	105	1	93	assoc
