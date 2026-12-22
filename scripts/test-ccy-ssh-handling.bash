@@ -41,6 +41,7 @@ source "$SSH_LIB"
 # shellcheck source=../files/var/local/claude-yolo/lib/unattended-stop.bash
 source "${SSH_LIB%/*}/unattended-stop.bash"
 # probe_ok/probe_capture: grep's 1 is "no"; a file grep cannot read stops the suite.
+# shellcheck source-path=SCRIPTDIR
 # shellcheck source=lib/probe.bash
 source "$(dirname "${BASH_SOURCE[0]}")/lib/probe.bash" || { echo "probe.bash missing" >&2; exit 1; }
 
