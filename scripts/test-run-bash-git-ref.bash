@@ -29,6 +29,12 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 RUN_BASH="${RUN_BASH_UNDER_TEST:-$REPO_ROOT/run.bash}"
 [ -f "$RUN_BASH" ] || { echo "FAIL: run.bash not found at $RUN_BASH" >&2; exit 1; }
 
+# probe_ok/probe_capture: grep's 1 is "no match"; a run.bash grep cannot read stops the rule,
+# never an empty listing that passes "nothing outside the acquirer".
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=lib/probe.bash
+source "$(dirname "${BASH_SOURCE[0]}")/lib/probe.bash" || { echo "probe.bash missing" >&2; exit 1; }
+
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 log="$work/git.log"  # everything the git fixtures and fd_checkout print; shown on a failure
@@ -65,7 +71,9 @@ in_fn() {  # in_fn <line> [names…] — true when <line> is inside one of the n
         END { exit !found }' "$work/fnranges"
 }
 code_lines() {  # code_lines <ERE> — "N:text" for non-comment lines of run.bash matching
-    grep -nE "$1" "$RUN_BASH" | grep -vE '^[0-9]+:[[:space:]]*#'
+    local hits
+    probe_capture hits 1 grep -nE -e "$1" -- "$RUN_BASH" || return 0
+    awk '!/^[0-9]+:[[:space:]]*#/' <<<"$hits"
 }
 
 echo "=== 1. every clone/pull/fetch/checkout of the checkout is in fd_checkout ==="
@@ -90,7 +98,10 @@ while read -r name start end; do
     fi
 done <"$work/fnranges"
 acq_re="(^|[^[:alnum:]_])($(tr ' ' '|' <<<"$acquirers"))([^[:alnum:]_(]|$)"
-converge="$(grep -nE '^fi[[:space:]]+# end: HL_GITHUB_ACCOUNTS=none' "$RUN_BASH" | cut -d: -f1)"
+converge="" converge_hits=""
+if probe_capture converge_hits 1 grep -nE -e '^fi[[:space:]]+# end: HL_GITHUB_ACCOUNTS=none' -- "$RUN_BASH"; then
+    converge="$(cut -d: -f1 <<<"$converge_hits")"
+fi
 check "the repository step's convergence marker is found" "1" "$([ -n "$converge" ] && echo 1)"
 converge="${converge:-0}"
 
@@ -149,7 +160,7 @@ echo "=== 3. fd_checkout honours RUN_BASH_GIT_REF ==="
 for fn in assert_clean_worktree fd_checkout; do
     awk -v fn="$fn" '$0 ~ "^[[:space:]]*" fn "\\(\\) ?\\{" {p=1} p {print} p && /^[[:space:]]*\}$/ {exit}' "$RUN_BASH" >>"$work/fn.bash"
 done
-if ! grep -qE '^[[:space:]]*fd_checkout\(\) ?\{' "$work/fn.bash"; then
+if ! probe_ok 1 grep -qE -e '^[[:space:]]*fd_checkout\(\) ?\{' -- "$work/fn.bash"; then
     check "fd_checkout exists in run.bash" "defined" "absent"
 else
     export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
@@ -189,8 +200,13 @@ else
     }
     head_of() { git -C "$1" rev-parse HEAD; }
     branch_of() {  # the branch HEAD is on, or "detached"; symbolic-ref exits 1 only for a detached HEAD
-        local b
-        if b="$(git -C "$1" symbolic-ref --quiet --short HEAD)"; then echo "$b"; else echo detached; fi
+        local b rc=0
+        b="$(git -C "$1" symbolic-ref --quiet --short HEAD)" || rc=$?
+        case "$rc" in
+            0) echo "$b" ;;
+            1) echo detached ;;
+            *) echo "error: git symbolic-ref exit $rc in $1" ;;
+        esac
     }
 
     d="$work/absent-sha"
