@@ -119,7 +119,7 @@ mapfile -t auth_accounts < <( # FAIL-FAST-OK: the empty list is the failure, che
 [[ ${#auth_accounts[@]} -gt 0 ]] || die "gh lists nobody logged in to github.com: log in with gh auth login"
 
 if [[ -n "$selected_account" ]]; then
-    grep -qxF -- "$selected_account" <<<"$(printf '%s\n' "${auth_accounts[@]}")" \
+    probe_ok 1 grep -qxF -- "$selected_account" <<<"$(printf '%s\n' "${auth_accounts[@]}")" \
         || die "Account '$selected_account' is not authenticated. Authenticated: ${auth_accounts[*]}"
 elif [[ ${#auth_accounts[@]} -eq 1 ]]; then
     selected_account="${auth_accounts[0]}"
