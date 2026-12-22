@@ -1076,6 +1076,53 @@ VirtualBox script run through `bash -n` (all passed). The `ps` exits were run he
 Not queued in `CLAUDE/Plan/meta-deploy.list`: the fixes reach hosts with the plays' next runs;
 whether to queue them is left to the coordinator at merge.
 
+**Slice 3, unit U1 (production), partial: `fbbf288a4`, `1872a8342`, `2a98caa7e`.** Each site
+was read on its own. None was changed by pattern alone. Of the 245 production findings at
+`a10485cb9`, 70 were examined: 24 fixed, 46 judged out of the class and left as findings for
+the coordinator.
+
+| Tree                     | Examined | Fixed | Out | Fixed sites                                                                                                                     |
+| ------------------------ | -------- | ----- | --- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `files/home` vmtest      | 48       | 9     | 39  | github-token 107 145 146 185 225 243; consumer-install 218; server 115; prepare 87                                              |
+| `files/home`, the rest   | 16       | 9     | 7   | `usb-audio-fix.bash` 16 23 25 32 47 49; `register-shortcut.py` 83 136; `wsi-server-manager` 68                                  |
+| `scripts/` (not test-\*) | 6        | 6     | 0   | `ccy-image-staged.bash` 29 44; `staged-scan-list.bash` 20; `ccy-image-copied-changed.bash` 11; `agent-mailbox-watch.bash` 35 39 |
+
+Also fixed, with no finding at the site: the vmtest consumer checker's `absent()` helper, which
+ran any command and passed a check on any non-zero (now the probe's own code and words, or a
+failure), and its `sudo -n grep` read by code 1, which sudo also gives (grep's no-match is
+carried out as 3). Neither was reported: a gap of the rule.
+
+Out of the class, each with its reason (left as findings):
+
+- The vmtest checks whose failure takes the `check fail` path (a positive check, or one
+  comparing the output with a fixed non-empty text): desktop 69 78 133 155 156 171 224;
+  consumer-install 86 95 104 105 135 157 158 177 228; github-token 133 156; server 80 93 127
+  171; host-health 328; ccy-consistency 74 86 139 146 148 150 152 154 (`equal` needs a
+  non-empty value equal to the wanted one, and podman's stderr is kept). This is the
+  "reporter on the non-zero path" referral above.
+- Evidence lines, never a check's answer: desktop 211 213 214 257; host-health 287 404 432.
+- `guest-cleanup.bash:27`: both paths exit 1.
+- `tmate-share` and `tmate-full` 22 and 39: `kill -0` on the script's own child, which fails only
+  when the child is gone. 23: the poll retries a failed `show-messages` and ends the script with
+  an error after 15 s, so no failure becomes an answer.
+- `wsi-stream:734`: `None` there means "the panel gave no answer", returned with gdbus's own
+  words, and the caller treats it as that, not as a negative answer about the window.
+
+**Not done, and why.** Of the 175 not examined, 136 are in the 23 files on
+`scripts/bash-limits.allowlist` (`run.bash` 38, `setup-netinstall-boot.bash` 15,
+`docker-in-lxc` 15, `check-displaylink-status.sh` 9, `release.bash` 7, `agent-bus-install` 7,
+`lan-scan` 7, and 38 in 16 smaller files). The ratchet fails a listed file that gains a code
+line, a function or a statement. Splitting a probe's answer from its failure adds statements,
+so these need a decision first: offsetting cuts in each file, a port to Go, or the owner
+allowing the record to rise. The other 39 (`helpers/` 13, `_fd-manage-kernel-versions.py` 4,
+`debug-pipewire.bash` 2, `.claude/` 1, `files/opt` 1, `playbooks/imports` 17, `tasks/` 1) were
+not reached: the unit stopped at a guard refusal.
+
+**Rule defects seen, not changed here:** the `value` form reports a call that ends the run
+(`fatal`, `hl_abort`) when its message holds a negative word (`run.bash:189 211` "UNKNOWN",
+`592 602` "not found"), and reports `grep … <<<"$text" || continue`, a grep on a here-string,
+which has no failure of its own to lose.
+
 ## Decisions referred to the owner
 
 1. **Finding 6, `src-go/internal/lightning/watch/tripwire.go:549`, in a frozen tree.** The tree
