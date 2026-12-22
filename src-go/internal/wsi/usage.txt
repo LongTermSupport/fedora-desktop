@@ -17,7 +17,8 @@ Options:
   --claude-style S    Claude processing style (corporate/natural)
   --session-token T   The panel's name for this recording, sent with every D-Bus signal
   --paste-rule CLASS  Print, as JSON, the paste rule window class CLASS matches in
-                      ~/.config/speech-to-text/paste-rules.json, and record nothing
+                      $XDG_CONFIG_HOME/speech-to-text/paste-rules.json (default
+                      ~/.config/...), and record nothing
                       (an empty CLASS checks the file; wsi-stream asks this)
   -d, --debug         Enable debug mode (verbose output + dependency checks)
   -v, --verbose       Enable verbose output only

@@ -357,7 +357,8 @@ in `~/.config/speech-to-text/paste-rules.json`, an ordered list, and the first r
 - **Auto Enter After Paste** off still sends nothing after the paste.
 - An app no rule matches is pasted as above. No file means no rules.
 - The file is checked when a recording starts. A mistake stops it before it records, with
-  an error naming the rule and what is wrong. `wsi --paste-rule <window class>` shows what
+  an error naming the rule and what is wrong. Streaming mode reads the file again at each
+  paste, so an edit during a dictation counts from its next paste. `wsi --paste-rule <window class>` shows what
   a window would get, and `wsi --paste-rule ''` checks the file.
 
 The recording also stops by itself, transcribes and pastes, and a notification that

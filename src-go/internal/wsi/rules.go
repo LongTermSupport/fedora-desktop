@@ -106,6 +106,9 @@ type ruleAnswer struct {
 	Paste   [][]string `json:"paste"`
 	Send    [][]string `json:"send"`
 	SendSet bool       `json:"send_set"`
+	// The chords' names for the log, as wsi logs them ("" where the default stays)
+	PasteNames string `json:"paste_names"`
+	SendNames  string `json:"send_names"`
 }
 
 // answerPasteRule is --paste-rule (W36): the rule the window class matches, for wsi-stream.
@@ -121,8 +124,14 @@ func (r *run) answerPasteRule() term.ExitCode {
 	a := ruleAnswer{Rule: n}
 	if rule != nil {
 		a.Paste, a.Send, a.SendSet = chordKeys(rule.paste), chordKeys(rule.send), rule.sendSet
-		if rule.sendSet && a.Send == nil {
-			a.Send = [][]string{}
+		if rule.paste != nil {
+			a.PasteNames = chordNames(rule.paste)
+		}
+		if rule.sendSet {
+			a.SendNames = chordNames(rule.send)
+			if a.Send == nil {
+				a.Send = [][]string{}
+			}
 		}
 	}
 	line, err := json.Marshal(a)
@@ -153,6 +162,9 @@ func parseRules(data []byte) ([]pasteRule, error) {
 	var raw []ruleJSON
 	if err := dec.Decode(&raw); err != nil {
 		return nil, fmt.Errorf("not a JSON array of rules: %w", err)
+	}
+	if raw == nil {
+		return nil, errors.New("not a JSON array of rules: null")
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return nil, errors.New("not a JSON array of rules: more after the array")
@@ -192,14 +204,26 @@ func parseRule(n int, j ruleJSON) (pasteRule, error) {
 		rule.sendSet = true
 		if !strings.EqualFold(j.SendKeys, "none") {
 			if rule.send, err = parseKeys(j.SendKeys); err != nil {
-				return pasteRule{}, fmt.Errorf("rule %d send_keys: %w", n, err)
+				return pasteRule{}, fmt.Errorf("rule %d send_keys: %w%s", n, err, noneHint(err))
 			}
 		}
 	}
 	return rule, nil
 }
 
-// parseKeys is chords separated by spaces.
+// errNoChord is a keys field that is set but names no key combination.
+var errNoChord = errors.New("no key combination")
+
+// noneHint points a send_keys that names no keys at "none", the way to send nothing.
+func noneHint(err error) string {
+	if errors.Is(err, errNoChord) {
+		return " (none sends nothing)"
+	}
+	return ""
+}
+
+// parseKeys is chords separated by spaces; a field of only spaces is refused, never read as
+// no keys.
 func parseKeys(s string) ([]chord, error) {
 	var chords []chord
 	for _, text := range strings.Fields(s) {
@@ -208,6 +232,9 @@ func parseKeys(s string) ([]chord, error) {
 			return nil, err
 		}
 		chords = append(chords, c)
+	}
+	if len(chords) == 0 {
+		return nil, fmt.Errorf("%w in %q", errNoChord, s)
 	}
 	return chords, nil
 }

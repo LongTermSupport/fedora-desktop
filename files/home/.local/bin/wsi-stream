@@ -703,6 +703,19 @@ def paste_rule(wm_class):
     return answer if answer["rule"] else None
 
 
+def paste_rules_usable():
+    """The auto-paste startup check: the paste rules file judged before anything is recorded,
+    so a bad rule is named now and never met mid-dictation. The file is read again at each
+    paste (paste_rule), so an edit during a dictation takes effect at its next paste."""
+    try:
+        paste_rule("")
+    except PasteRulesUnusable as e:
+        log(str(e), "ERROR")
+        notify("ERROR", str(e))
+        return False
+    return True
+
+
 class EnterNotSent(Exception):
     """The text was pasted after a focus retake, but before its Enter the window was
     closed or would not take focus back: no Enter (or save) is pressed into another
@@ -764,7 +777,10 @@ def paste_target_now(fallback_with_shift, for_enter=False):
                 return with_shift, save_after, unfocused > 0, None
             rule = paste_rule(wm_class)
             if rule:
-                log(f"Pasting into {wm_class!r} (paste rule {rule['rule']}): the rule's keys")
+                paste_keys = rule["paste_names"] or ("Ctrl+Shift+V" if with_shift else "Ctrl+V")
+                send_keys = rule["send_names"] if rule["send_set"] else (
+                    "Enter, then Ctrl+S" if save_after else "Enter")
+                log(f"Pasting into {wm_class!r} (paste rule {rule['rule']}): {paste_keys}, then {send_keys}")
             else:
                 log(f"Pasting into {wm_class!r}: {'Ctrl+Shift+V' if with_shift else 'Ctrl+V'}"
                     f"{', then Ctrl+S' if save_after else ''}")
@@ -2575,14 +2591,8 @@ def main():
     # emits no D-Bus signal on exit
     atexit.register(cleanup_on_exit)
 
-    if args.auto_paste:
-        # Before anything is recorded: a bad paste rule is named now, never skipped later
-        try:
-            paste_rule("")
-        except PasteRulesUnusable as e:
-            log(str(e), "ERROR")
-            notify("ERROR", str(e))
-            return 1
+    if args.auto_paste and not paste_rules_usable():
+        return 1
 
     try:
         # Route to server mode if requested

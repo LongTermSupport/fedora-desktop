@@ -63,10 +63,10 @@ func TestW36PasteRuleAnswersForAWindowClass(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ wm, want string }{
-		{"org.lightning_matrix.Lightning", `{"rule":1,"paste":null,"send":[["29:1","28:1","28:0","29:0"]],"send_set":true}`},
-		{"org.gnome.TextEditor", `{"rule":2,"paste":[["29:1","42:1","47:1","47:0","42:0","29:0"]],"send":[],"send_set":true}`},
-		{"kitty", `{"rule":0,"paste":null,"send":null,"send_set":false}`},
-		{"", `{"rule":0,"paste":null,"send":null,"send_set":false}`},
+		{"org.lightning_matrix.Lightning", `{"rule":1,"paste":null,"send":[["29:1","28:1","28:0","29:0"]],"send_set":true,"paste_names":"","send_names":"Ctrl+Enter"}`},
+		{"org.gnome.TextEditor", `{"rule":2,"paste":[["29:1","42:1","47:1","47:0","42:0","29:0"]],"send":[],"send_set":true,"paste_names":"Ctrl+Shift+V","send_names":"nothing"}`},
+		{"kitty", `{"rule":0,"paste":null,"send":null,"send_set":false,"paste_names":"","send_names":""}`},
+		{"", `{"rule":0,"paste":null,"send":null,"send_set":false,"paste_names":"","send_names":""}`},
 	} {
 		k.out.Reset()
 		if code := k.exec("--paste-rule", c.wm); code != 0 || k.out.String() != c.want+"\n" {
@@ -110,6 +110,9 @@ func TestW36RulesFaultsAreNamed(t *testing.T) {
 		{`[{"app": "x", "send_keys": "Ctrl+Ctrl+A"}]`, `rule 1 send_keys: "Ctrl+Ctrl+A" names Ctrl twice`},
 		{`[{"app": "x", "send_keys": "Ctrl++A"}]`, `rule 1 send_keys: "Ctrl++A" has an empty key name`},
 		{`[{"app": "x", "paste_keys": "Ctrl+Vee"}]`, `rule 1 paste_keys: unknown key "Vee" in "Ctrl+Vee"`},
+		{`null`, "not a JSON array of rules: null"},
+		{`[{"app": "x", "send_keys": " "}]`, `rule 1 send_keys: no key combination in " " (none sends nothing)`},
+		{`[{"app": "x", "paste_keys": "  "}]`, `rule 1 paste_keys: no key combination in "  "`},
 	} {
 		_, err := parseRules([]byte(c.json))
 		if err == nil || !strings.Contains(err.Error(), c.want) {

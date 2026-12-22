@@ -323,7 +323,8 @@ class AutoPasteKeysTest(unittest.TestCase):
 
 
 CTRL_ENTER = ("29:1", "28:1", "28:0", "29:0")
-LIGHTNING_RULE = {"rule": 1, "paste": None, "send": [list(CTRL_ENTER)], "send_set": True}
+LIGHTNING_RULE = {"rule": 1, "paste": None, "send": [list(CTRL_ENTER)], "send_set": True,
+                  "paste_names": "", "send_names": "Ctrl+Enter"}
 
 
 class PasteRulesTest(unittest.TestCase):
@@ -354,7 +355,9 @@ class PasteRulesTest(unittest.TestCase):
             return wsi_stream.paste_rule("org.lightning_matrix.Lightning")
 
     def test_the_rule_wsi_answers(self):
-        line = '{"rule":1,"paste":null,"send":[["29:1","28:1","28:0","29:0"]],"send_set":true}\n'
+        """The line rules_test.go's TestW36PasteRuleAnswersForAWindowClass holds wsi to."""
+        line = ('{"rule":1,"paste":null,"send":[["29:1","28:1","28:0","29:0"]],"send_set":true,'
+                '"paste_names":"","send_names":"Ctrl+Enter"}\n')
         self.assertEqual(self.rule(completed(line)), LIGHTNING_RULE)
         self.assertEqual(self.calls, [[str(wsi_stream.WSI), "--paste-rule", "org.lightning_matrix.Lightning"]])
 
@@ -382,13 +385,28 @@ class PasteRulesTest(unittest.TestCase):
             self.rule(completed("not json\n"))
 
     def test_the_panel_answer_carries_the_rule_for_its_window(self):
-        asked = []
+        asked, logged = [], []
         with mock.patch.object(wsi_stream, "ask_paste_key",
                                lambda: (("org.lightning_matrix.Lightning", False, False, True, False, False), "")), \
-                mock.patch.object(wsi_stream, "paste_rule", lambda wm: asked.append(wm) or LIGHTNING_RULE):
+                mock.patch.object(wsi_stream, "paste_rule", lambda wm: asked.append(wm) or LIGHTNING_RULE), \
+                mock.patch.object(wsi_stream, "log", lambda msg, *a: logged.append(msg)):
             self.assertEqual(wsi_stream.paste_target_now(True), (False, False, False, LIGHTNING_RULE))
             self.assertEqual(wsi_stream.paste_target_now(True, for_enter=True), (False, False, False, None))
         self.assertEqual(asked, ["org.lightning_matrix.Lightning"], "not asked again before the Enter")
+        self.assertIn("Pasting into 'org.lightning_matrix.Lightning' (paste rule 1): Ctrl+V, then Ctrl+Enter",
+                      logged, "the log names the keys as wsi's does (W36)")
+
+    def test_the_startup_check_stops_an_auto_paste_run_on_a_bad_file(self):
+        notified = []
+
+        def bad(wm_class):
+            raise wsi_stream.PasteRulesUnusable("Cannot use the paste rules in /x: rule 1: no app pattern")
+        with mock.patch.object(wsi_stream, "paste_rule", bad), \
+                mock.patch.object(wsi_stream, "notify", lambda state, msg: notified.append(msg)):
+            self.assertFalse(wsi_stream.paste_rules_usable())
+        self.assertEqual(notified, ["Cannot use the paste rules in /x: rule 1: no app pattern"])
+        with mock.patch.object(wsi_stream, "paste_rule", lambda wm: None):
+            self.assertTrue(wsi_stream.paste_rules_usable())
 
     def paste(self, rule, text="hello", skip_enter=False, save_after=False):
         with mock.patch.object(wsi_stream, "paste_target_now",

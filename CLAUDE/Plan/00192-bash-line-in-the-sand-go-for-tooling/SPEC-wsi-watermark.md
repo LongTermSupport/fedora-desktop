@@ -292,16 +292,22 @@ Python and are run from the directory the binary is in.
   file is no rules. With `-a`, the file is read in the preflight, before the recording, and
   any fault is `Cannot use the paste rules in <path>: <cause>` (W9), exit 1, so a bad rule
   is never skipped; `<cause>` names the rule by its number and the fault: not a JSON array of
-  rules, an unknown field, no `app`, an `app` that does not compile, a rule with neither keys
-  field, `paste_keys` of `none`, or an unknown key name (with the names it takes).
+  rules (`null` included), an unknown field, no `app`, an `app` that does not compile, a rule
+  with neither keys field, `paste_keys` of `none`, a keys field of only spaces, or an unknown
+  key name (with the names it takes).
   `wsi --paste-rule <wm_class>` records nothing: it reads the same file and prints one JSON
-  line, `{"rule":<n>,"paste":<keys>,"send":<keys>,"send_set":<bool>}`, where `<keys>` is
+  line, `{"rule":<n>,"paste":<keys>,"send":<keys>,"send_set":<bool>,"paste_names":"<s>","send_names":"<s>"}`
+  (the names are the chords as the log names them, `""` where the default stays), where `<keys>` is
   each chord's ydotool events (`[["29:1","28:1","28:0","29:0"]]`), `rule` 0 and `null` keys
   mean no rule matched, `paste` null keeps the default paste key, and `send_set` false the
   default Enter and save (`send` `[]` with `send_set` is `none`); a fault is
   `wsi: Cannot use the paste rules in <path>: <cause>` on stderr, exit 1. An empty
   `<wm_class>` matches no rule, so it only checks the file. `wsi-stream` (streaming mode)
-  asks it, so both recorders read one definition of a rule.
+  asks it, so both recorders read one definition of a rule (the matching is Go's regexp,
+  which Python's `re` does not equal). It checks the file before it records, and asks again
+  at each paste, so a file edited during a streaming dictation takes effect at the next paste,
+  and one broken then is a paste target that cannot be used: the text goes to the clipboard,
+  said, with the cause. wsi reads the file once, in the preflight.
 
 ## 4. watermark expectations
 
