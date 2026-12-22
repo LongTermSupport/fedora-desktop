@@ -5476,7 +5476,10 @@ the five project stages of `src-go/qa/go-qa.toml` are `when = "full"`. A cached 
 `GOFLAGS` holding `-count` or `-shuffle`. A Go test that reads files outside its module root (the
 `go` rows of `scripts/qa-routing.tsv` route those files) is not rechecked by Go's cache; a change
 to such a file runs the packages its row names, but locally a cached pass of one can survive the
-change. CI is never cached.
+change. CI is never cached. A cached local pass of a test that checks the tree's shape (one that
+lists other packages' directories, as `qa/rules` and `internal/helpcheck` do) is not evidence:
+CI's uncached run is (go-qa-ci issue 109). The `help-detector` stage sets `cache = false`, so it
+always runs; `qa/rules` runs in go-qa's own test step, which has no per-package switch.
 
 ---
 
