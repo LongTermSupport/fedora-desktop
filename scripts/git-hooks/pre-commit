@@ -160,10 +160,10 @@ CCY_CHANGES=("${STAGED_CHANGE_LIST[@]}")
 # made by an earlier commit of the branch serves the next; HEAD when the branch shares none.
 ccy_base=$("${HOOK_LIB%/*}/../../qa-ccy-version-base.bash" "${ccy_tip[@]}")
 export CCY_BASE="$ccy_base"
-# A merge is told by MERGE_HEAD's file, its path asked of git alone so a git that fails stops the
-# hook instead of reading as "no merge in progress" (issue #719).
-merge_head=$(git rev-parse --git-path MERGE_HEAD)
-if [ -f "$merge_head" ]; then
+# A merge is a MERGE_HEAD naming a commit (lib/merge-commit.bash prints it, or nothing); a git
+# that fails stops the hook instead of reading as "no merge in progress" (issue #719).
+merge_commit=$("${HOOK_LIB%/*}/merge-commit.bash")
+if [ -n "$merge_commit" ]; then
     ccy_changes=$([ -z "$ccy_base" ] || git diff --cached --name-only --diff-filter=ACDMRT "$ccy_base")
     ! IFS=$'\n' read -r -d '' -a CCY_CHANGES <<<"$ccy_changes"
 fi
