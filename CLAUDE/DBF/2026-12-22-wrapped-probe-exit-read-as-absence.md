@@ -1123,6 +1123,54 @@ not reached: the unit stopped at a guard refusal.
 `592 602` "not found"), and reports `grep … <<<"$text" || continue`, a grep on a here-string,
 which has no failure of its own to lose.
 
+**Slice 3, unit U1b (production, not allowlisted): `9d49b50f7`, `096354e4f`, `f4165f893`,
+`faaee16cc`.** The 39 findings U1 did not reach, each read on its own; none changed by pattern
+alone. The probe's documented "no" is told by its code and, where the carrier shares that
+code, by the probe's own words in the C locale; any other failure is raised or stops the task.
+Python rows have unit tests, each written with the fix (no separate red run); the YAML rows
+were proven by the rule, `qa-ansible.bash`, and `bash -n` over every changed block.
+
+| Site                                   | Findings | Fixed | Fix                                                                                                                 |
+| -------------------------------------- | -------- | ----- | ------------------------------------------------------------------------------------------------------------------- |
+| `pingbus/cli.py` `checkout_upstream`   | 3        | 3     | rev-parse's 128 is "no upstream" only with git's own words; get-url's 2 is no origin; git missing or failing raises |
+| `gnome/verify_extension.py`            | 2        | 2     | "Failed to connect to GNOME Shell" is no session, "doesn't exist" an unscanned UUID (also `info`, not reported)     |
+| `displaylink_recovery/run_recovery.py` | 2        | 2     | a failed `loginctl list-sessions` raises; only "No session 'ID' known" is a session that ended                      |
+| `self_update/update.py`, `cycle.py`    | 2        | 2     | only a quiet 1 is "not an ancestor"; `command -v`'s 1 is not found, a runuser or sh failure is named                |
+| `github_scopes/cli.py`                 | 1        | 1     | only gh's "no oauth token" is not authenticated; any other failure is `SCOPES-UNREADABLE` with gh's words           |
+| `agent_bus/bridge.py`                  | 1        | 1     | the existing split on iproute2's words written as one condition, which the rule reads                               |
+| `_fd-manage-kernel-versions.py`        | 4        | 4     | rpm, uname and `dnf versionlock list` failures raise, never "no kernels", "not locked" or "(no kernel locks)"       |
+| `debug-pipewire.bash`                  | 2        | 2     | pgrep's 1 is not running; also the graph read, where only an empty select is "not found"                            |
+| `tasks/nvidia-boot-image.yml`          | 1        | 1     | NONE only when no module file exists                                                                                |
+| `play-rclone`, `play-AB-dnf-upgrade`   | 2        | 2     | grep's 1 on mountinfo is not mounted; the rpm listing runs alone, so its failure stops the task                     |
+| `play-unifi-controller` (generated)    | 2        | 2     | only "Network is unreachable" is no LAN; a failed compose listing stops the start                                   |
+| `play-git-configure-and-tools`         | 1        | 1     | only rpm's "no package provides" installs config-manager                                                            |
+| `play-github-cli-multi` (generated)    | 9        | 4     | `remote-<alias>` refuses when git cannot list the remotes; gh-get-default, gh-whoami and github-test-ssh rewritten  |
+
+Left as findings, each with the reason the hazard cannot arise (not excluded):
+
+- `containerwatch/cli.py:227 259`: `None` is "this engine did not answer", kept apart from an
+  empty answer, and every reader turns it into a "not checked" coverage line, never "no
+  containers". Seen, not changed: `_scan_once` discards the policy read's coverage.
+- `hidden_git_mutation.py:264`: a non-zero makes the file "uncommitted", the one the guard
+  inspects and blocks, so a git failure only makes the guard stricter.
+- `play-github-cli-multi.yml`: `1081` and `1325` (gh-get-default, gh-whoami now return
+  `__gh_active_account`'s own status, which no caller reads as an answer), `1226` and `1239`
+  (`__gh_as_account` refuses on that failure), `1011` (gh-status prints gh's status for a
+  person, no caller), `1373` (fails closed, printing gh's output), `542` and `1319` (a grep on
+  a here-string; the capture fails the task under pipefail, or the line carries ssh's exit and
+  words).
+- `play-lastpass.yml:226`: already split; only lpass's "Not logged in" says so, any other
+  failure prints "status unknown" with lpass's words. `play-qobuz.yml:346`: a human status line
+  whose fallback is "unknown", never "not installed". `play-markless.yml:41`: a version that
+  cannot be read reinstalls the pinned build, the same step as a wrong version.
+- `ccy-claude:98`: not fixed. Its deployed copy is ccy's: `tasks/claude-yolo-image.yml` copies
+  it from the pinned ccy release tree, not this checkout, though neither
+  `src-go/extracted-trees.tsv` nor `ownedElsewhere` names it.
+
+Rule defects seen: the `function` form reports a function that returns its probe's status
+unchanged, and a nested `if` on the probe's words under a non-zero test is not read as a
+split (bridge.py's old shape). Gate after U1b: 1105 findings in 201 files.
+
 ## Decisions referred to the owner
 
 1. **Finding 6, `src-go/internal/lightning/watch/tripwire.go:549`, in a frozen tree.** The tree
