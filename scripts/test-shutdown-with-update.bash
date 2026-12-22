@@ -68,7 +68,48 @@ SESSIONS_SENT="$SCRATCH/sessions-sent"
 WU_DIR="$SCRATCH/with-update"
 mkdir -p "$BIN" "$WU_DIR"
 export TEST_LOG="$LOG"
-calls() { if [ -f "$LOG" ]; then cat "$LOG"; fi; }
+# The readers of a file below tell grep's "no line" (1) from grep failing (2, a file it cannot
+# read): a failure prints UNREADABLE, which no check expects, so a log that could not be read
+# never passes as "nothing was called".
+# count_in <file> <grep options and -e patterns...> — the number of matching lines.
+count_in() {
+    local file="$1" n rc=0
+    shift
+    n="$(grep -c "$@" -- "$file")" || rc=$?
+    case "$rc" in
+    0 | 1) printf '%s\n' "$n" ;;
+    *) printf 'UNREADABLE(grep exit %s on %s)\n' "$rc" "$file" ;;
+    esac
+}
+# has_line <file> <grep options and -e patterns...> — yes, no, or UNREADABLE.
+has_line() {
+    local file="$1" rc=0
+    shift
+    grep -q "$@" -- "$file" || rc=$?
+    case "$rc" in
+    0) echo yes ;;
+    1) echo no ;;
+    *) printf 'UNREADABLE(grep exit %s on %s)\n' "$rc" "$file" ;;
+    esac
+}
+# joined_calls <grep options and -e patterns...> — the matching lines of the log, joined by |.
+joined_calls() {
+    local got rc=0
+    got="$(grep "$@" -- "$LOG")" || rc=$?
+    case "$rc" in
+    0 | 1) paste -sd'|' <<<"$got" ;;
+    *) printf 'UNREADABLE(grep exit %s on %s)\n' "$rc" "$LOG" ;;
+    esac
+}
+# last_call — the last line of the log.
+last_call() {
+    local got
+    if got="$(awk 'END { print }' "$LOG")"; then
+        printf '%s\n' "$got"
+    else
+        printf 'UNREADABLE(%s)\n' "$LOG"
+    fi
+}
 
 # ── the fakes ─────────────────────────────────────────────────────────────────────────
 # The real script, run by both of its names. A bare run as the user (TEST_UID not 0, read
@@ -223,22 +264,22 @@ POWEROFF_FORCED="systemctl poweroff -i"
 REBOOT="systemctl reboot"
 REBOOT_FORCED="systemctl reboot -i"
 DNF_UPGRADE="dnf -y upgrade"
-lines() { calls | grep -cxF -- "$1"; }
-matching() { calls | grep -cE -- "$1"; }
-warnings() { calls | grep -c "^ccy-sessions notify going-down --minutes $1\$"; }
-withdrawals() { calls | grep -c '^ccy-sessions notify reboot-cancelled$'; }
+lines() { count_in "$LOG" -xF -e "$1"; }
+matching() { count_in "$LOG" -E -e "$1"; }
+warnings() { count_in "$LOG" -e "^ccy-sessions notify going-down --minutes $1\$"; }
+withdrawals() { count_in "$LOG" -e '^ccy-sessions notify reboot-cancelled$'; }
 
 echo "=== desktop: rehearse, update, warn, power off ==="
 with_update shutdown-with-update "$DEV" --in 1
 check "shutdown --in 1: succeeds" "0" "$rc"
 check "  the warning is rehearsed (--dry-run) before anything is updated" \
-    "ccy-sessions notify going-down --minutes 1 --dry-run" "$(calls | grep -m1 -e '^ccy-sessions' -e '^dnf')"
+    "ccy-sessions notify going-down --minutes 1 --dry-run" "$(joined_calls -m1 -e '^ccy-sessions' -e '^dnf')"
 check "  a shutdown that went ahead withdraws nothing" "0" "$(withdrawals)"
 check "  the sessions are warned once" "1" "$(warnings 1)"
 check "  then the machine shuts down" "1" "$(lines "$POWEROFF")"
 check "  the clean-up runs once (Plan 00289)" "1" "$(lines "update-only --tidy")"
 check "  after the updates and before the sessions are warned" "$DNF_UPGRADE|update-only --tidy|ccy-sessions notify going-down --minutes 1" \
-    "$(calls | grep -xF -e "$DNF_UPGRADE" -e "update-only --tidy" -e "ccy-sessions notify going-down --minutes 1" | paste -sd'|')"
+    "$(joined_calls -xF -e "$DNF_UPGRADE" -e "update-only --tidy" -e "ccy-sessions notify going-down --minutes 1")"
 TEST_TIDY_RC=1 with_update shutdown-with-update "$DEV" --in 1
 check "a failed clean-up: the machine still shuts down" "1" "$(lines "$POWEROFF")"
 check "  and it is listed with the steps that failed" "1" \
@@ -345,7 +386,7 @@ check "  the failure is journalled under shutdown-with-update" "1" \
     "$(lines 'logger -t shutdown-with-update -p user.err -- dnf upgrade failed')"
 check "  and summarised (printed and journalled) before the power action" "yes 1" \
     "$([[ "$out" == *"update steps that failed before the shutdown: dnf upgrade"* ]] && echo yes || echo no) $(matching '^logger .* -- update steps that failed before the shutdown: dnf upgrade$')"
-check "  the summary comes before the shutdown" "$POWEROFF" "$(calls | awk 'END{print}')"
+check "  the summary comes before the shutdown" "$POWEROFF" "$(last_call)"
 with_update shutdown-with-update "$DEV" --in 1
 check "no failed step: nothing journalled" "0" "$(matching '^logger')"
 TEST_DNF_RC=1 TEST_PROFILE=server with_update shutdown-with-update "$DEV" --in 1
@@ -380,12 +421,12 @@ echo ""
 echo "=== a bare run elevates itself through sudo (Plan 00231) ==="
 TEST_UID=1000 with_update shutdown-with-update "$DEV"
 check "a bare run as the user hands itself to sudo by its installed path, adding nothing" \
-    "sudo /usr/local/bin/shutdown-with-update" "$(calls | grep '^sudo ')"
+    "sudo /usr/local/bin/shutdown-with-update" "$(joined_calls -e '^sudo ')"
 check "  and the elevated run updates, warns twice and shuts down" "0 1 1 1 1" \
     "$rc $(lines "$DNF_UPGRADE") $(warnings 2) $(warnings 1) $(lines "$POWEROFF")"
 TEST_UID=1000 with_update reboot-with-update "$DEV" --in 1 --strict-sessions
 check "reboot-with-update keeps its name and its arguments through sudo" \
-    "sudo /usr/local/bin/reboot-with-update --in 1 --strict-sessions" "$(calls | grep '^sudo ')"
+    "sudo /usr/local/bin/reboot-with-update --in 1 --strict-sessions" "$(joined_calls -e '^sudo ')"
 check "  and reboots" "0 1" "$rc $(lines "$REBOOT")"
 TEST_UID=1000 with_update shutdown-with-update "$DEV" --bogus
 check "a bad argument is judged by the elevated parser: 64, nothing updated" "64 0" "$rc $(matching '^dnf')"
@@ -449,7 +490,7 @@ for name in shutdown-with-update reboot-with-update; do
     done
 done
 check "the rule is granted to the desktop user alone" "1 1" \
-    "$(grep -c '^{{ user_login }} ALL=(root) NOPASSWD: SHUTDOWN_WITH_UPDATE$' "$SUDOERS_RULE") $(grep -c 'NOPASSWD' "$SUDOERS_RULE")"
+    "$(count_in "$SUDOERS_RULE" -e '^{{ user_login }} ALL=(root) NOPASSWD: SHUTDOWN_WITH_UPDATE$') $(count_in "$SUDOERS_RULE" -e 'NOPASSWD')"
 
 echo ""
 echo "=== contract: the pinned ccy-sessions accepts every argument list the script sent ==="
@@ -460,7 +501,7 @@ echo "=== contract: the pinned ccy-sessions accepts every argument list the scri
 # knows ccy is installed; nothing else of it is read by notify.
 mapfile -t SENT < <(sort -u "$SESSIONS_SENT")
 check "the cases sent a going-down warning, its --dry-run rehearsal and a withdrawal" "yes yes yes" \
-    "$(grep -qE '^notify going-down --minutes [0-9]+$' "$SESSIONS_SENT" && echo yes || echo no) $(grep -qE '^notify going-down --minutes [0-9]+ --dry-run$' "$SESSIONS_SENT" && echo yes || echo no) $(grep -qxF 'notify reboot-cancelled' "$SESSIONS_SENT" && echo yes || echo no)"
+    "$(has_line "$SESSIONS_SENT" -E -e '^notify going-down --minutes [0-9]+$') $(has_line "$SESSIONS_SENT" -E -e '^notify going-down --minutes [0-9]+ --dry-run$') $(has_line "$SESSIONS_SENT" -xF -e 'notify reboot-cancelled')"
 if ! command -v tmux >/dev/null; then
     echo "FAIL: tmux not found: the pinned ccy-sessions reads its session list from a real tmux." >&2
     exit 1
