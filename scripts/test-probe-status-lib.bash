@@ -111,6 +111,7 @@ check "a real status 255 (ssh, rsync) stops the script" "$(stopped)" stopped
 check "with status 255" "${RC}" 255
 check "the message names status 255" "$(has "${ERR}" "status 255")" yes
 check "and claims no signal, 255 being none" "$(has "${ERR}" "signal")" no
+check "and kill's own error for a status with no signal never reaches stderr" "$(has "${ERR}" "invalid signal specification")" no
 
 case_in 'if probe_yes 1 stub 130; then echo yes; else echo "no"; fi; echo after'
 check "a real status 130 stops the script" "$(stopped)" stopped
