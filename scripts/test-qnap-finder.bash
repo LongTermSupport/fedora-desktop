@@ -55,11 +55,17 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 EOF
-# curl: with -w the HTTP status, without it a page whose title names the model.
+# curl: with -w the HTTP status, without it a page whose title names the model. With
+# STUB_HTTPS_ONLY, :8080 does not answer and the HTTPS page is large (256 KiB after its title),
+# so a reader that stops at the first match leaves most of it unread.
 cat >"${TMPROOT}/bin/curl" <<'EOF'
 #!/usr/bin/env bash
+url="${*: -1}"
+if [[ -n ${STUB_HTTPS_ONLY:-} && "$url" == *:8080/* ]]; then exit 7; fi
 for a in "$@"; do [[ "$a" == -w ]] && { printf 200; exit 0; }; done
-printf '<html><head><title>QNAP TS-example</title></head></html>\n'
+printf '<html><head><title>QNAP TS-example</title></head>\n'
+if [[ -n ${STUB_HTTPS_ONLY:-} ]]; then head -c 262144 /dev/zero | tr '\0' 'x'; echo; fi
+printf '</html>\n'
 EOF
 chmod +x "${TMPROOT}/bin/"*
 
@@ -79,6 +85,11 @@ check "exit 0" "${RC}" "0"
 check "scans the interface's subnet" "$(has "${RAN}" "192.0.2.10/24")" "yes"
 check "reports the QNAP" "$(has "${OUT}" "QNAP #1: 192.0.2.20")" "yes"
 check "with its title" "$(has "${OUT}" "Title: QNAP TS-example")" "yes"
+
+echo "== a QNAP answers on HTTPS only, with a large page"
+STUB_HTTPS_ONLY=1 STUB_NMAP_GREP='Host: 192.0.2.20 ()\tPorts: 8080/open/tcp//http-proxy///\n' run
+check "exit 0" "${RC}" "0"
+check "reports the QNAP at its HTTPS URL" "$(has "${OUT}" "URL:   https://192.0.2.20/")" "yes"
 
 echo "== nothing answers"
 run
