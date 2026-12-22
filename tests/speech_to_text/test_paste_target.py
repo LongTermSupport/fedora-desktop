@@ -91,7 +91,13 @@ class PasteTargetNowTest(unittest.TestCase):
 
     def ask(self, *results, for_enter=False):
         """paste_target_now against the panel answering each of `results` in turn
-        (the last repeats); the number of times it was asked is self.asked."""
+        (the last repeats), with no paste rule; the number of times it was asked is
+        self.asked. The rule it found is self.rule (PasteRulesTest covers rules)."""
+        with mock.patch.object(wsi_stream, "paste_rule", lambda wm_class: None):
+            *answer, self.rule = self.ask_with_rules(*results, for_enter=for_enter)
+        return tuple(answer)
+
+    def ask_with_rules(self, *results, for_enter=False):
         replies = list(results)
 
         def run(*args, **kwargs):
@@ -197,6 +203,8 @@ class AutoPasteKeysTest(unittest.TestCase):
             "log": lambda *a, **k: None,
             "copy_confirmed": lambda text, use_clipboard=False: None,
             "press": lambda env, *keys: self.pressed.append(keys) or self.timeline.append(keys),
+            "press_events": lambda env, events: self.pressed.append(tuple(events))
+            or self.timeline.append(tuple(events)),
         }.items():
             patcher = mock.patch.object(wsi_stream, name, value)
             patcher.start()
@@ -217,7 +225,7 @@ class AutoPasteKeysTest(unittest.TestCase):
             answer = before_enter if for_enter and before_enter is not None else before_paste
             if isinstance(answer, Exception):
                 raise answer
-            return answer
+            return answer if len(answer) == 4 else (*answer, None)
         return paste_target_now
 
     def paste(self, target, text="hello", skip_enter=False):
@@ -312,6 +320,102 @@ class AutoPasteKeysTest(unittest.TestCase):
             wsi_stream.auto_paste("hello")
         self.assertEqual(self.pressed, [])
         self.assertEqual(copied, [], "the caller says where the text goes")
+
+
+CTRL_ENTER = ("29:1", "28:1", "28:0", "29:0")
+LIGHTNING_RULE = {"rule": 1, "paste": None, "send": [list(CTRL_ENTER)], "send_set": True}
+
+
+class PasteRulesTest(unittest.TestCase):
+    """Issue #726: the paste rules wsi reads, asked of wsi --paste-rule, so both recorders
+    read one definition of a rule (SPEC-wsi-watermark W36)."""
+
+    def setUp(self):
+        self.pressed = []
+        self.calls = []
+        for name, value in {
+            "log": lambda *a, **k: None,
+            "copy_confirmed": lambda text, use_clipboard=False: None,
+            "press": lambda env, *keys: self.pressed.append(keys),
+            "press_events": lambda env, events: self.pressed.append(tuple(events)),
+        }.items():
+            patcher = mock.patch.object(wsi_stream, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = mock.patch.object(wsi_stream.time, "sleep", lambda s: None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def rule(self, result):
+        def run(argv, **kwargs):
+            self.calls.append(argv)
+            return result
+        with mock.patch.object(wsi_stream.subprocess, "run", run):
+            return wsi_stream.paste_rule("org.lightning_matrix.Lightning")
+
+    def test_the_rule_wsi_answers(self):
+        line = '{"rule":1,"paste":null,"send":[["29:1","28:1","28:0","29:0"]],"send_set":true}\n'
+        self.assertEqual(self.rule(completed(line)), LIGHTNING_RULE)
+        self.assertEqual(self.calls, [[str(wsi_stream.WSI), "--paste-rule", "org.lightning_matrix.Lightning"]])
+
+    def test_no_rule_matched_is_none(self):
+        self.assertIsNone(self.rule(completed('{"rule":0,"paste":null,"send":null,"send_set":false}\n')))
+
+    def test_a_bad_rule_names_its_cause_and_nothing_is_pasted(self):
+        """A subclass of PasteTargetUnavailable: the text goes to the clipboard, said."""
+        cause = 'wsi: Cannot use the paste rules in /x/paste-rules.json: rule 1: app pattern "(" does not compile'
+        with self.assertRaises(wsi_stream.PasteRulesUnusable) as raised:
+            self.rule(completed("", 1, cause + "\n"))
+        self.assertIn('rule 1: app pattern "(" does not compile', str(raised.exception))
+        self.assertIsInstance(raised.exception, wsi_stream.PasteTargetUnavailable)
+
+    def test_a_missing_wsi_is_unusable_not_a_crash(self):
+        def missing(argv, **kwargs):
+            raise FileNotFoundError(2, "No such file or directory", argv[0])
+        with mock.patch.object(wsi_stream.subprocess, "run", missing), \
+                self.assertRaises(wsi_stream.PasteRulesUnusable) as raised:
+            wsi_stream.paste_rule("")
+        self.assertIn("cannot ask", str(raised.exception))
+
+    def test_an_answer_that_is_not_the_json_line_is_unusable(self):
+        with self.assertRaises(wsi_stream.PasteRulesUnusable):
+            self.rule(completed("not json\n"))
+
+    def test_the_panel_answer_carries_the_rule_for_its_window(self):
+        asked = []
+        with mock.patch.object(wsi_stream, "ask_paste_key",
+                               lambda: (("org.lightning_matrix.Lightning", False, False, True, False, False), "")), \
+                mock.patch.object(wsi_stream, "paste_rule", lambda wm: asked.append(wm) or LIGHTNING_RULE):
+            self.assertEqual(wsi_stream.paste_target_now(True), (False, False, False, LIGHTNING_RULE))
+            self.assertEqual(wsi_stream.paste_target_now(True, for_enter=True), (False, False, False, None))
+        self.assertEqual(asked, ["org.lightning_matrix.Lightning"], "not asked again before the Enter")
+
+    def paste(self, rule, text="hello", skip_enter=False, save_after=False):
+        with mock.patch.object(wsi_stream, "paste_target_now",
+                               lambda fallback, for_enter=False: (False, save_after, False, rule)):
+            self.assertTrue(wsi_stream.auto_paste(text, skip_enter=skip_enter))
+        return self.pressed
+
+    def test_lightning_gets_ctrl_v_then_ctrl_enter(self):
+        self.assertEqual(self.paste(LIGHTNING_RULE), [(CTRL, V), CTRL_ENTER])
+
+    def test_the_send_replaces_the_save_too(self):
+        self.assertEqual(self.paste(LIGHTNING_RULE, save_after=True), [(CTRL, V), CTRL_ENTER])
+
+    def test_no_auto_enter_sends_nothing(self):
+        self.assertEqual(self.paste(LIGHTNING_RULE, skip_enter=True), [(CTRL, V)])
+
+    def test_a_chunk_already_pasted_ends_with_only_the_send(self):
+        self.assertEqual(self.paste(LIGHTNING_RULE, text=""), [CTRL_ENTER])
+
+    def test_none_sends_nothing(self):
+        rule = {"rule": 1, "paste": None, "send": [], "send_set": True}
+        self.assertEqual(self.paste(rule, save_after=True), [(CTRL, V)])
+
+    def test_paste_keys_replace_the_paste_and_keep_the_enter(self):
+        shift_insert = ["42:1", "110:1", "110:0", "42:0"]
+        rule = {"rule": 2, "paste": [shift_insert], "send": None, "send_set": False}
+        self.assertEqual(self.paste(rule, save_after=True), [tuple(shift_insert), (ENTER,), (CTRL, S)])
 
 
 class PasteAndReportTest(unittest.TestCase):
