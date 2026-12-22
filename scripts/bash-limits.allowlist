@@ -24,7 +24,7 @@ files/home/.local/bin/_vmtest-bridge-watcher	53	8	59	-
 files/home/.local/bin/_wsi-claude-process	99	2	112	-
 files/home/.local/bin/fedora-desktop-health.j2	108	2	88	-
 files/home/.local/bin/gshell-nested	95	2	93	-
-files/home/.local/bin/lan-scan	189	10	213	-
+files/home/.local/bin/lan-scan	188	10	206	-
 files/home/.local/bin/qnap-finder	133	4	171	-
 files/home/.local/bin/raw-prune	105	1	93	assoc
 files/home/.local/bin/rclone-cache-warm	99	1	108	-
