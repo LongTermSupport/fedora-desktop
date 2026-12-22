@@ -539,12 +539,14 @@ jobs:
   # suite, add a row to scripts/qa-gates.tsv (what qa-all.bash runs) and it reaches CI for free.
 
   # actions-qa-ci judges the workflows and actions themselves (pinning, permissions, triggers such
-  # as actionsqaci.docsOnlyPush). It runs on a pull request only: the change it judges is the
-  # pull request's, and a push to a protected line has already been judged on its way there.
+  # as actionsqaci.docsOnlyPush). It runs on every run whose scope is not docs, pushes included:
+  # a condition on the event would be a scope decision outside actions-qa scope, and a skipped
+  # job reports success, so a failed gate must not skip it (!cancelled(): an empty scope is not
+  # 'docs', so the job runs).
   actions-qa-ci:
     name: actions-qa-ci
     needs: base
-    if: github.event_name == 'pull_request' && needs.base.outputs.scope != 'docs'
+    if: ${{ !cancelled() && needs.base.outputs.scope != 'docs' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

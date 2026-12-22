@@ -13,10 +13,26 @@ on:
 permissions:
   contents: read
 
+# As qa.yml: a newer push cancels the older scan of a branch, but never one on a protected line
+# (F44, F43), where a cancelled scan would leave a pushed tree that no scan ever judged.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/heads/F') }}
+
 jobs:
   gitleaks:
-    name: gitleaks secret scan (every change)
-    runs-on: ubuntu-latest
+    # The x64 leg keeps the bare name: it is the check F44's ruleset requires. The arm64 leg runs
+    # the same scan with the arm64 build ci-install-gitleaks.bash pins.
+    name: gitleaks secret scan (every change)${{ matrix.suffix }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            suffix: ""
+          - runner: ubuntu-24.04-arm
+            suffix: " (arm64)"
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
