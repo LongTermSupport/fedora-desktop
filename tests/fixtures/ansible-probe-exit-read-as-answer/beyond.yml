@@ -1,0 +1,52 @@
+---
+# Fixture for probe-exit-read-as-answer: in-class shapes the rule does not detect, kept as the
+# record of what it leaves out (CLAUDE/QA.md#probe-exit-read-as-answer). Each carries the
+# hazard; the rule reports none of them.
+- name: Beyond the rule
+  hosts: localhost
+  tasks:
+    - name: A loop register, read by index
+      ansible.builtin.command:
+        argv: [systemctl, is-active, "{{ item }}"]
+      loop: [a.service, b.service]
+      register: units_active
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Stop a
+      ansible.builtin.debug:
+        msg: stop a
+      when: units_active.results[0].rc == 0
+
+    - name: rc read in a set_fact, not a condition
+      ansible.builtin.command: rpm -q thing
+      register: thing_rpm
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Record it
+      ansible.builtin.set_fact:
+        thing_installed: "{{ thing_rpm.rc == 0 }}"
+
+    - name: The answer folded inside the shell script
+      ansible.builtin.shell: |
+        set -euo pipefail
+        modinfo -F version thing 2>/dev/null || echo NONE
+      register: thing_version
+      changed_when: false
+
+    - name: An exact code another carrier shares
+      ansible.builtin.command: sudo -n firewall-cmd --query-service x
+      register: fw_query
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Add it
+      ansible.builtin.debug:
+        msg: add
+      when: fw_query.rc == 1
+
+    - name: A probe registered in another file
+      ansible.builtin.debug:
+        msg: other
+      when: probe_from_another_file.rc != 0

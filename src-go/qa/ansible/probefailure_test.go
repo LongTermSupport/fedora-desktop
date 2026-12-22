@@ -107,7 +107,9 @@ func TestTheScanReportsProbeFailurePermitsWithItsPointer(t *testing.T) {
 	if err := scanPlayUX(fsys, []string{"tasks"}, &f); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.PlayUX) != 1 || !strings.Contains(f.PlayUX[0], "tasks/a.yml:6: "+ruleProbeFailurePermits+": ") {
+	// The probe itself is also probe-exit-read-as-answer's finding: its failure is read as an answer.
+	own := slices.DeleteFunc(slices.Clone(f.PlayUX), func(v string) bool { return strings.Contains(v, ruleProbeExitAnswer) })
+	if len(own) != 1 || !strings.Contains(own[0], "tasks/a.yml:6: "+ruleProbeFailurePermits+": ") {
 		t.Fatalf("got %q", f.PlayUX)
 	}
 	if !slices.Contains(f.Out, "    Why and how to fix: CLAUDE/QA.md#"+ruleProbeFailurePermits) {
