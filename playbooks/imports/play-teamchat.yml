@@ -495,6 +495,8 @@
         - {part: plugin/teamchat/.claude-plugin/plugin.json, kind: file}
         - {part: plugin/teamchat/hooks, kind: dir}
         - {part: plugin/teamchat/hooks/hooks.json, kind: file}
+        - {part: plugin/teamchat/output-styles, kind: dir}
+        - {part: plugin/teamchat/output-styles/seat.md, kind: file}
         - {part: plugin/teamchat/skills, kind: dir}
         - {part: plugin/teamchat/skills/teamchat, kind: dir}
         - {part: plugin/teamchat/skills/teamchat/SKILL.md, kind: file}

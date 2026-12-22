@@ -4,7 +4,7 @@
 # teamchat the pinned ccy release's image carries (ccy-release.pin's ccy_teamchat_version; the
 # ccy-release-drift test in src-go/qa/toolchain holds the two equal), or host seats and container
 # seats run two releases side by side.
-# @see https://github.com/LongTermSupport/lts-agentic-teamchat/releases/tag/v0.1.68
+# @see https://github.com/LongTermSupport/lts-agentic-teamchat/releases/tag/v0.1.69
 #
 # The play and the image download each binary for the target's architecture and refuse it unless
 # its sha256 is the one below; these reviewed pins are the integrity proof, so nothing about trust
@@ -15,10 +15,10 @@
 # takes the kit's plugin from the tagged commit only when its tree is this one). A version
 # bump changes every line below. The play reads this file as YAML on the controller.
 # Tracked by scripts/check-pinned-versions.bash through vars/version-pins.yml.
-teamchat_version: v0.1.68
-teamchat_source_digest: 9cd5ec93440de16de5f10623b4ce1e8ea32d46f5
+teamchat_version: v0.1.69
+teamchat_source_digest: 6fd4d37fa13b82b1fd030c6f9f353fa0bcc9b03c
 teamchat_sha256:
-  teamchat-admin-linux-amd64: 476b59ac403b2a781a31e17b1a53b0951f59dee47b8b6f58462b48b8bffe9b69
-  teamchat-admin-linux-arm64: feac786774050e48cc8b5ffbdc76ca8cd1014606e0174c68b4f8f7403e8da5f6
-  teamchat-linux-amd64: e015b0900fdec29e8010d2bdcabc9ce86d1f5db0f59a7c9f40f5a376ee29bb93
-  teamchat-linux-arm64: d1ff2dc849115dcd8163ee420ffd1d8036c05437f9399964bdeaa1ab72af27f1
+  teamchat-admin-linux-amd64: ad4853ae1c53a528dc20b46a401c734b0760cccbe99885632b2c032cb1a692b1
+  teamchat-admin-linux-arm64: 6c60b1d35befc206ef63f4e11b2dd74b4b9d03b175ee1c004086fa9629d17a0a
+  teamchat-linux-amd64: 8594174e93af7c1599191f4d3605bfabe21e6c9e5784af15fd737a4fc96605ed
+  teamchat-linux-arm64: dd767d0969a7075d1dadf63472bb83f3a73e2208c4b895e5bf381983af256523

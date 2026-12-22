@@ -1,0 +1,3 @@
+[
+  {"app": "^org\\.lightning_matrix\\.Lightning$", "send_keys": "Ctrl+Enter"}
+]

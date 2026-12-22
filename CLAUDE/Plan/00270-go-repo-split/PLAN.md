@@ -410,7 +410,7 @@ Task detail, status notes and the repository-boundary decision are in
     (lightning-lts#48). Considered and dropped: a
     per-seat override directory read by cc-run, made unnecessary by that answer.
   - [x] ✅ Unit P1, `cmd/ccc` and `internal/ccc` (issue #736): `play-claude-code-consumer.yml`
-    installs the release's `ccc` (`ccc-linux-<arch>` in the pin, from ccy v0.1.68) and asserts
+    installs the release's `ccc` (`ccc-linux-<arch>` in the pin, from ccy v0.1.69) and asserts
     the release launcher requires the container the image is built as; both trees are deleted.
     `keyrelay`, `checkoutpin` and `compactwindow`, which only `ccc` imported, wait with unit L.
     `acceptance-43.bash` checks `~/.local/bin/ccc` against the pin.
