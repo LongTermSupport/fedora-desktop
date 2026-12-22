@@ -321,8 +321,9 @@ failed only in `qa/cmd/qa-js`, whose four real-ESLint tests need `extensions/nod
 fresh worktree does not have ("the checkout's extensions/node_modules (cd extensions && npm ci) is
 needed for this test"). Every package this remediation changed passed, `qa/rules`
 (`TestExitFoldedToAbsence`) included. The missing `node_modules` is an environment gap of the
-worktree, filed as issue #730 and not fixed here. The entry point was run again on this slice's
-tip before landing; GitHub CI judges the merge commit.
+worktree, filed as issue #730 and not fixed here. A second entry-point run, started on `18dba5f89` (the
+work commits since are only `CLAUDE/DBF/` records), passed docs and was ended by its own 50-minute limit while the machine's load
+stood near 60, so it gave no verdict. GitHub CI judges the merge commit that lands this slice.
 
 ## Toolchain and detector gaps
 
@@ -370,4 +371,8 @@ reproduced it: the rule alone reports 1 finding (`tripwire.go:549`), 0 in `src-g
 - Its finding 5, a stale record, is fixed here.
 - Its findings 3 and 4 are review 1's findings 2 and 4, unchanged.
 
-Review 3, of this revision's record findings only, is pending.
+**Review 3, at `0ebd3ffdf`, of the record only: conformant on the record findings.** Its record is
+`2026-12-22-wrapped-probe-exit-read-as-absence-review-3.md`. It confirmed review 2's findings 1, 2
+and 5 resolved, and its findings 3 and 4 accurately recorded as referred. It raised one minor
+point: the claim of a second entry-point run was not shown. That sentence now gives the run's
+real result, under Permanence.
