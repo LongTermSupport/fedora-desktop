@@ -1,7 +1,7 @@
 # gitleaks configuration for fedora-desktop (public repo).
 #
 # CI runs `gitleaks dir . --redact --no-banner --verbose` (see
-# .github/workflows/qa.yml) with no `-c` flag, so gitleaks auto-loads this file
+# .github/workflows/gitleaks.yml and scripts/qa-gitleaks.bash) with no `-c` flag, so gitleaks auto-loads this file
 # from the repo root. We keep the FULL default ruleset and only allowlist known
 # test fixtures that trip entropy-based generic rules — real secrets anywhere
 # else are still caught.

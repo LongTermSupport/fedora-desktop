@@ -889,7 +889,7 @@ and `CLAUDE/ExampleValues.md` for the full placeholder schema.
 
 ### CI clean-checkout requirements (.github/workflows/qa.yml)
 
-CI runs `./scripts/qa-all.bash` (six stages) plus a gitleaks job. A clean CI
+CI runs `./scripts/qa-all.bash` (six stages); the gitleaks job is its own workflow, gitleaks.yml. A clean CI
 checkout lacks three things a local CCY container has, so the workflow must
 provide them:
 
