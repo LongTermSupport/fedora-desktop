@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Fixture for the rule probe-exit-read-as-answer-shell (CLAUDE/QA.md): shapes it must pass.
+# No line here may be reported. Not a script anyone runs.
+set -euo pipefail
+
+user=u unit=u.service key=k file=/f vm=v pid=1 dir=/d
+
+# A builtin run directly: its only non-zero is its answer.
+if ! command -v pipx >/dev/null; then
+	echo "pipx not installed"
+fi
+if [[ -d "$dir" ]] || test -e "$file"; then
+	echo "present"
+fi
+
+# The probe's failure stops the script: no failure is read as an answer.
+pgrep -x rclone >/dev/null || exit 1
+if ! systemctl is-active --quiet "$unit"; then
+	echo "ERROR: $unit is not active" >&2
+	exit 1
+fi
+grep -q "$key" "$file" || die "no $key in $file"
+sudo -n test -d "$dir" || return 1
+
+# The exit narrowed to the program's own codes.
+rc=0
+pgrep -x rclone >/dev/null || rc=$?
+case "$rc" in
+	0) echo "running" ;;
+	1) echo "not running" ;;
+	*) exit "$rc" ;;
+esac
+status=0
+grep -q "$key" "$file" || status=$?
+
+# grep on a here-string or on text the script holds: grep's 1 is its only "no".
+listing=$(VBoxManage list vms)
+if grep -q "\"$vm\"" <<<"$listing"; then
+	echo "imported"
+fi
+if printf '%s\n' "$listing" | grep -q "$vm"; then
+	echo "imported"
+fi
+if echo "$listing" | grep -q "$vm"; then
+	echo "imported"
+fi
+
+# A capture under errexit and pipefail, alone in an assignment: a failed producer stops it.
+count=$(docker images -q | wc -l)
+
+# A stated default, not a negative answer.
+cols=$(tput cols) || cols=80
+
+# A plain command, no probe, whose failure is reported as a failure.
+if ! cp "$file" "$dir/"; then
+	echo "ERROR: copy failed" >&2
+	exit 1
+fi
+
+# The probe's output read for its own answer, its stderr captured beside it.
+if ! out=$(sudo -u "$user" systemctl --user is-active "$unit" 2>&1); then
+	case "$out" in
+		inactive | failed) echo "not running" ;;
+		*) exit 1 ;;
+	esac
+fi
+
+# kill -0 whose failure is reported, not read as gone.
+kill -0 "$pid" || exit 1
+
+printf '%s\n' "$status" "$count" "$cols" >&2

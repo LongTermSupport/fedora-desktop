@@ -1,0 +1,76 @@
+rules:
+  # Rule: a probe's exit read as the negative answer (Defence Before Fix; CLAUDE/QA.md
+  # "probe-exit-read-as-answer-shell", its Python half; issue #719).
+  #
+  # A probe's non-zero exit is its "no" and also its own failure (dnf with no metadata, a git
+  # that cannot read the repository, a wrapper that could not start the probe). Returning a
+  # negative value (False, None, "", an empty list) on any non-zero, or on CalledProcessError,
+  # reads "could not say" as "not there", and the caller skips or changes something on it.
+  #
+  # WRONG: if done.returncode != 0: return False
+  #        except subprocess.CalledProcessError: return ""
+  #        return result.returncode == 0
+  # RIGHT: split the exit by the program's own documented codes (getent's 2, grep's 1) and raise
+  #        on any other, or read what the program printed and raise on an answer it did not give.
+  #
+  # Blocking with no allowlist (scripts/qa-probe-exit-rules.bash). The shell half is the Go rule
+  # in src-go/qa/internal/probeexit.
+  - id: probe-exit-read-as-answer-python
+    pattern-either:
+      # The exit returned as the answer.
+      - pattern: return $R.returncode == 0
+      - pattern: return $R.returncode != 0
+      - patterns:
+          - pattern-either:
+              # Any non-zero, then a negative value.
+              - pattern: |
+                  if $R.returncode != 0:
+                      ...
+                      return $NEG
+              - pattern: |
+                  if $R.returncode:
+                      ...
+                      return $NEG
+              - patterns:
+                  - pattern: |
+                      if $CODE != 0:
+                          ...
+                          return $NEG
+                  - metavariable-regex:
+                      metavariable: $CODE
+                      regex: ^(returncode|rc|code|exit_code|status)$
+              # A success test whose fall-through is the negative value.
+              - pattern: |
+                  if $R.returncode == 0:
+                      ...
+                  return $NEG
+              # The failure of a checked run caught and answered negative.
+              - pattern: |
+                  try:
+                      ...
+                  except subprocess.CalledProcessError:
+                      ...
+                      return $NEG
+              - pattern: |
+                  try:
+                      ...
+                  except (..., subprocess.CalledProcessError, ...):
+                      ...
+                      return $NEG
+          - metavariable-regex:
+              metavariable: $NEG
+              regex: ^(False|None|""|''|\[\]|\{\}|0|set\(\)|\(\)|"none"|"no")$
+    message: >
+      probe-exit-read-as-answer-python: any non-zero exit (or CalledProcessError) is returned as
+      the negative answer, but the probe or its wrapper also fails with it; split the exit by the
+      program's own codes, or read what it printed, and raise on the rest. See CLAUDE/QA.md
+      "probe-exit-read-as-answer-shell".
+    paths:
+      exclude:
+        - '.semgrep/probe-exit.*'
+    languages: [python]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: MEDIUM
+      dbf-class: a wrapped probe's exit read as absence

@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Fixture for the rule probe-exit-read-as-answer-shell (CLAUDE/QA.md). Every line marked
+# "# finding" must be reported, and no other line. clean.bash holds the shapes it must pass.
+# Not a script anyone runs. It sets no pipefail, so a pipeline's status is its last stage's.
+
+user=u root=/r ctr=c mnt=/m unit=u.service key=k file=/f vm=v login=l id=i repo=/r name=n
+net=n pid=1
+
+# A probe whose own failure reads as "not running": pgrep exits 2 or 3 when it cannot look.
+if ! pgrep -f akmods >/dev/null; then # finding
+	echo "not building"
+fi
+
+# The bash twin of the originating Go instance: sudo's own 1 reads as "not installed".
+if ! sudo -u "$user" -H bash -lc "command -v pipx" >/dev/null 2>&1; then # finding
+	echo "pipx not installed for $user, skipping"
+fi
+
+# A carried test: sudo -n's 1 (a password needed) reads as "absent".
+if ! sudo -n test -d "$root"; then # finding
+	echo "absent"
+fi
+
+# A probe in a podman exec: an exec that cannot run reads as "flag absent".
+if podman exec "$ctr" test -e /flag; then # finding
+	echo "present"
+fi
+
+# A14: ssh-add -l's 1 (an agent with no keys) and 2 (no agent) read the same.
+if ! ssh-add -l >/dev/null 2>&1; then # finding
+	echo "start an agent"
+fi
+
+# A7: grep's 2 (the file missing or unreadable) reads as "not configured".
+if ! grep -q NVM_DIR "$HOME/.bashrc"; then # finding
+	echo 'export NVM_DIR' >>"$HOME/.bashrc"
+fi
+
+# H14: mountpoint's own failure reads as "not mounted"; the unmount is skipped.
+mountpoint -q "$mnt" && umount "$mnt" # finding
+
+# A skipped action: systemctl that cannot answer reads as "not enabled".
+if systemctl is-enabled --quiet "$unit"; then # finding
+	systemctl disable --now "$unit"
+fi
+
+# A probe that waits on a process: a pgrep error ends the wait as "gone".
+while pgrep -x rclone >/dev/null; do # finding
+	sleep 1
+done
+
+# A probe read as yes or no in a test capture.
+answer=$(grep -qF "$key" "$file" && echo yes || echo no) # finding
+
+# VBoxManage, A9, F2: a listing piped into grep -q; a failed listing is "no match".
+if VBoxManage list vms | grep -q "\"$vm\""; then # finding
+	echo "imported"
+fi
+
+# A9: gh auth status's failure reads as every account needing auth.
+status=$(gh auth status 2>&1 | grep -q "$login" && echo authenticated || echo needs_auth) # finding
+
+# A13: lpass's failure reads as "Not logged in".
+lpass status 2>&1 | grep -oP 'Logged in as \K.*' || echo "Not logged in" # finding
+
+# A12: modinfo that could not run reads as no module.
+version=$(modinfo -F version nvidia 2>/dev/null || echo NONE) # finding
+
+# A11's docker stop: a stop that failed reads as "already stopped".
+docker stop "$id" || echo "already stopped" # finding
+
+# F7: any failure of the helper reads as "no alias", and plain git runs.
+if ! detected=$(_git-account-helper detect 2>/dev/null); then # finding
+	detected=""
+fi
+
+# A failure turned into a value with ||.
+url=$(git -C "$repo" config --get remote.origin.url 2>/dev/null) || url="" # finding
+
+# F7a: ls-remote's failure is lost in the pipe, and the empty ref reads as "no HEAD".
+ref=$(git ls-remote --symref origin HEAD 2>/dev/null | awk '/^ref:/ {print $2}') # finding
+
+# A11's counts, F6: a failed listing counts as 0.
+images=$(docker images -q | wc -l) # finding
+
+# H7: a tmux failure gives 0 clients, and the status is lost in the argument.
+test "$(tmux list-clients | wc -l)" -gt 1 && tmux detach-client -a # finding
+
+# H1: sudo's or lxc-info's failure reads as "not running"; the stop is skipped.
+[ "$(sudo lxc-info -n "$name" -s 2>/dev/null | awk '{print $2}')" = RUNNING ] && lxc-stop -n "$name" # finding
+
+# H4: a failed inspect reads as 0 containers.
+count=$(podman network inspect "$net" --format '{{len .Containers}}' 2>/dev/null) || count=0 # finding
+
+# A probe in a function under set -e is still read by its caller's if.
+is_running() {
+	systemctl is-active --quiet "$1" # finding
+}
+
+# A carried command -v under runuser.
+runuser -u "$user" -- sh -c 'command -v rustup' >/dev/null || echo "rustup not installed, skipping" # finding
+
+# kill -0's 1 is "no such process" and "not permitted" alike.
+if ! kill -0 "$pid" 2>/dev/null; then # finding
+	echo "gone"
+fi
+
+# getent's 2 is "not found", but ! reads its 1 and 3 the same.
+if ! getent passwd "$name" >/dev/null; then # finding
+	useradd "$name"
+fi
+
+printf '%s\n' "$answer" "$status" "$version" "$detected" "$url" "$ref" "$images" "$count" >&2
