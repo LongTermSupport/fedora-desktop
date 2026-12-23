@@ -5903,9 +5903,11 @@ before the status is read.
 caller's own, a map or a channel; a verdict written as a computed value (`code = stop.ExitCode()`); a status reached through a function value or an interface method; a 0 on a
 branch whose condition names no runner verdict but is one; a status written as text and parsed
 by another program; a status converted to another type (`term.ExitCode(exit.Code)`), whose
-conversion is not followed; and the same construct in bash, Python or JavaScript. Two more have
+conversion is not followed; and the same construct in bash, Python or JavaScript. Not caught
+either, and open as issue #777: a constant moved into a helper that holds no outcome and is
+returned straight by a function that does (`edgelock`'s `held` returning `refused()`). Two more have
 no fixture: a status given to another function and returned by it (`return emit.Finish(run(), 2, failed)`), so a constant beside that call is not judged, and an edge's result read by a generic
-call that converts it to `any`.
+call that converts it to `any` or calls a method of it.
 
 **How to fix a violation.** Give the runner's verdict a value of its own (a field, an outcome
 type, or an error returned beside the result, as `qa-changed`'s `leftoverError`), judge it

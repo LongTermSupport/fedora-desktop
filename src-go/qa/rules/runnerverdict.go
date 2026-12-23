@@ -91,8 +91,9 @@ callee the rule cannot name, so no fact reaches the caller; a status written as 
 transcript line) and parsed elsewhere; a status converted to another type
 (term.ExitCode(exit.Code)), whose conversion is not followed; a status given to another function
 and returned by it (return emit.Finish(run(), 2, failed)), so a constant beside that call is not
-judged; an edge's result read by a generic call that converts it to any; and the same construct in bash,
-Python or JavaScript. An exit edge is known only in the package that calls os.Exit.
+judged; a constant moved into a helper that holds no outcome and is returned straight by a function
+that does; an edge's result read by a generic call that converts it to any or calls a method of it;
+and the same construct in bash, Python or JavaScript. An exit edge is known only in the package that calls os.Exit.
 
 How to fix: give the runner's verdict a field of its own (Leftover, TimedOut, Ended, a
 StartError), have every caller judge that field before the child's status, and leave the status
@@ -355,8 +356,8 @@ func passesThrough(fn *types.Func, i int) bool {
 	return ok && types.Identical(sig.Params().At(i).Type(), result) && namesNoType(result.Constraint())
 }
 
-// namesNoType is whether a constraint is methods and comparable only: neither it nor a constraint
-// it embeds lists a type.
+// namesNoType is whether neither a constraint nor one it embeds lists a type. A method it asks for
+// can still read the value: a limit of the rule.
 func namesNoType(constraint types.Type) bool {
 	iface, ok := constraint.Underlying().(*types.Interface)
 	if !ok {

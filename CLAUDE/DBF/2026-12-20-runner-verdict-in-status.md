@@ -603,4 +603,7 @@ Each was red first, at `e61c8fa3f` (nine constants not reported):
 The narrowing is left with a refusal in a function that holds no outcome (`edgelock`'s
 `refused`). Rerun over both modules, the rule finds nothing, so the tightening found no new
 instance. Two limits are added to "Not caught". The team coordinator set this round as the last:
-a shape found after it is filed as an issue. No conformance is claimed here.
+a shape found after it is filed as an issue. The QA seat's review of this round accepted it and
+found one such shape: `held` returns `refused()` straight, so the constant in that one-line helper
+is spared though `held` holds the child's status. It is issue #777 and is named under "Not
+caught". No conformance is claimed here.
