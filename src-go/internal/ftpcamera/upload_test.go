@@ -195,6 +195,8 @@ func TestAsyncCopySession(t *testing.T) {
 		"  Copied: 1  Copy errors: 1\n",
 		"Some files were sorted locally but did not reach the remote.\n",
 		"  photos/2026/10/15/JPG/B.JPG\n",
+		"Run: ftp-camera --copy to ship them (it skips what the mount already holds).\n",
+		"Verify/retry on remote: ftp-camera --copy (skips files the mount already holds at the same size)\n",
 		"Background uploads (rclone mount continues after exit):\nqueue: 1\n",
 		"  Watch live:            rclone-tail lib\n",
 	)
@@ -269,7 +271,7 @@ func TestViewer(t *testing.T) {
 	}
 }
 
-// E53, E54: the default-mode viewer follows the log; a geeqie that cannot start ends the
+// E53, E54: the default-mode viewer reads the watch; a geeqie that cannot start ends the
 // session.
 func TestDefaultModeViewer(t *testing.T) {
 	k := serverKit(t)

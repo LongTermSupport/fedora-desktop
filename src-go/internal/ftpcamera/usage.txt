@@ -1,7 +1,7 @@
 Usage: ftp-camera [PRIMARY-MODE] [MODIFIER]
 
 Primary modes (pick at most one; default = full FTP server):
-  (none)        Start FTP server, sort at end on Ctrl+C
+  (none)        Ask once whether to start the configured launch (see Launcher)
   --async       Run FTP server, sorting each file the moment it arrives
   --async-copy  Run FTP server with instant sort AND per-file copy into
                 the local rclone mount (VFS uploads to the remote in the
@@ -53,7 +53,8 @@ Modifiers (apply to FTP-server modes only; combinable):
 Launcher:
   Invoked with no arguments, ftp-camera asks once (gum or fzf) whether to start
   the configured launch: by default --async-copy, no hotspot, no viewer. Any
-  other launch is set in the config file (/etc/ftp-camera/config) with three keys:
+  other launch is set by the play's variables ftp_camera_launch_mode, _viewer and _hotspot
+  (host_vars/localhost.yml), which the play writes to /etc/ftp-camera/config as:
     LAUNCH_MODE=default|async|async-copy   (default async-copy)
     LAUNCH_VIEWER=none|RAW|JPG             (default none)
     LAUNCH_HOTSPOT=no|yes                  (default no)
@@ -93,8 +94,10 @@ whole — in FTP the client signals end-of-file on STOR by closing the data
 connection, so a link that drops that connection mid-transfer looks exactly
 like a clean finish with whatever bytes arrived. JPEGs
 are checked for their SOI/EOI markers; ARW and video are validated with
-exiftool. A fragment is left in the upload root and never enters the
-library. If the camera re-sends the same frame endlessly, truncation is
+exiftool. A fragment that fails the check is left in the upload root and
+does not enter the library; a cut-off file that still passes the check (a JPEG
+cut after its end marker, say) can be sorted until the camera's resend
+replaces the copy. If the camera re-sends the same frame endlessly, truncation is
 why — it has never managed to complete one.
 
 Weak-link advisory: when transfers truncate, the same frame keeps arriving,
@@ -126,7 +129,7 @@ photos/ and videos/), not at a media subfolder. Push, copy, and
 async-copy ship into the matching subtree on the remote automatically.
 
 Typical workflow:
-  1. ftp-camera           # receive uploads from camera (Ctrl+C to stop, auto-sorts)
+  1. ftp-camera           # receive uploads (asks once; default async-copy; Ctrl+C to stop)
   2. ftp-camera --copy    # copy via mount + verify (files cached for instant browse)
      OR
   2. ftp-camera --push    # direct push, no local cache (prints rclone-cache-warm hint after)
