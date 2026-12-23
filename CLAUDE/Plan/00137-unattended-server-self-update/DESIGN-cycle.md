@@ -177,7 +177,8 @@ source and fails on one that is not classified):
 - in progress: `rebooting`; `coupled-pin-skipped` (issue #763: written and announced at
   phase `plan`, before the first play, when a release pin the plays move, or a pin coupled
   with it by value (rule coupled-pin-skipped-silently in CLAUDE/QA.md), is read by a play
-  off the allowlist; its detail is one `SKIP-NOT-ALLOWED <play> coupled-pin <pin>` per such
+  off the allowlist, a play that compiles a Go module src-go/go.mod requires at the pin's
+  version included (the element plays and the teamchat module); its detail is one `SKIP-NOT-ALLOWED <play> coupled-pin <pin>` per such
   play, which is left to the main run; the plays and the countdown follow). The announcement
   is made once: the next result replaces it. So the skip lines are carried in `owed-verify`
   (`skipped`) and repeated in the detail of the `deployed` result after the reboot. A later

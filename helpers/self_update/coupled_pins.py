@@ -15,6 +15,12 @@ files' own key names): ccy-release.pin's `ccy_teamchat_version` records teamchat
 allowlisted reader of either pin then runs while a reader off the list of the other is skipped,
 with no play reading both.
 
+A pin is read through a Go module too (`affected_plays.go_module_couplings`): src-go/go.mod
+requires the teamchat module at the version teamchat-release.pin's `teamchat_version` names,
+so a play that compiles that module's vendored packages into a command (the element plays'
+agent-bus-lightning and teamchat-lightning) reads the pin, and its build falls out of step with
+the release the allowlisted play installs when the cycle skips it.
+
 A coupled pin whose skipped reader is not named, with that pin, on the mapper's marker line
 (`SKIP-NOT-ALLOWED <play> coupled-pin <pin> ...`) is a finding: the cycle announces what the
 mapper names, so a skip the line does not name is a silent one. The rule does not ask that the
@@ -25,7 +31,7 @@ Run it:
   python3 -m helpers.self_update.coupled_pins --sweep    # every pin and the plays that read it
 
 stdout carries only marker lines: `VALUE <pin> <key> <other-pin> <other-key>` for each value
-coupling and `READS <pin> allowlisted|not-allowlisted <play>` (a pin no play reads is
+coupling, `GOMOD <pin> <key> <go.mod> <module> <version>` for each Go module coupling, and `READS <pin> allowlisted|not-allowlisted <play>` (a pin no play reads is
 `READS <pin> - -`) with `--sweep`, and `coupled-pin-skipped-silently <pin> <play>:
 <why>` for each finding. Either way, while any pin has an allowlisted reader, a play off the
 list holding a reference the mapper cannot follow is `UNFOLLOWED <play> <where>`: it may read a
@@ -86,12 +92,13 @@ class Survey:
 def survey(repo_root: str) -> Survey:
     allowed = set(ap.load_allowlist(repo_root))
     pins = pin_files(repo_root)
+    go_couplings = ap.go_module_couplings(repo_root)
     found: dict[str, list[Reader]] = {pin: [] for pin in pins}
     unfollowed: dict[str, list[str]] = {}
     for play in ap.candidate_plays(repo_root):
         inputs = ap.play_inputs(repo_root, play)
         for pin in pins:
-            if ap.affects(inputs, pin):
+            if ap.reads_pin(inputs, pin, go_couplings):
                 found[pin].append(Reader(play, allowed=play in allowed))
         if inputs.unresolved and play not in allowed:
             unfollowed[play] = list(inputs.unresolved)
@@ -163,6 +170,8 @@ def main(argv: list[str] | None = None, *, stdout: TextIO | None = None, stderr:
     if args.sweep:
         for c in couplings:
             out.write(f"VALUE {c.pin} {c.key} {c.other} {c.other_key}\n")
+        for g in ap.go_module_couplings(args.repo_root):
+            out.write(f"GOMOD {g.pin} {g.key} {g.go_mod} {g.module} {g.version}\n")
         for pin in sorted(found):
             for reader in found[pin]:
                 out.write(f"READS {pin} {'allowlisted' if reader.allowed else 'not-allowlisted'} {reader.play}\n")

@@ -307,6 +307,26 @@ class TestGoModuleNotCoupled(GoModFixture):
     def test_a_command_that_does_not_import_the_module_is_no_reader(self) -> None:
         self.assertNotIn(self.plain, [r.play for r in cp.readers(self.fx.root)[FIX_TEAM_PIN]])
 
+    def test_a_play_that_only_deploys_the_go_mod_is_no_reader(self) -> None:
+        """play-python.yml has src-go/go.mod among its inputs and builds another module."""
+        copier = self.fx.play("playbooks/imports/play-copier.yml", _copy_play("src-go/go.mod"))
+        self.assertNotIn(copier, [r.play for r in cp.readers(self.fx.root)[FIX_TEAM_PIN]])
+
+    def test_a_play_that_builds_a_command_of_another_repository_is_no_reader(self) -> None:
+        """play-md-viewer.yml: the build task runs `go install` of a pinned external module."""
+        external = self.fx.play("playbooks/imports/play-external.yml", _go_play("mdv").rstrip() + """
+                    go_command_module: "example.com/other/cmd/mdv@v1.0.0"
+        """)
+        os.remove(os.path.join(self.fx.root, "src-go/vendor/modules.txt"))
+        self.assertNotIn(external, [r.play for r in cp.readers(self.fx.root)[FIX_TEAM_PIN]])
+
+    def test_with_no_vendor_tree_every_command_built_from_the_module_reads_it(self) -> None:
+        """The module cache is outside the checkout, so the walk cannot tell what imports it."""
+        os.remove(os.path.join(self.fx.root, "src-go/vendor/modules.txt"))
+        readers = [r.play for r in cp.readers(self.fx.root)[FIX_TEAM_PIN]]
+        self.assertIn(self.plain, readers)
+        self.assertIn(self.builder, readers)
+
     def test_a_go_mod_under_testdata_or_vendor_is_not_read(self) -> None:
         self.fx.file("src-go/x/testdata/m/go.mod", "module t\n\nrequire example.com/x/solo v9.0.0\n")
         self.fx.file("src-go/vendor/example.com/y/go.mod", "module y\n\nrequire example.com/x/solo v9.0.0\n")

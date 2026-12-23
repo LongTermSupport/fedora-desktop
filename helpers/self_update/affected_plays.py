@@ -1202,17 +1202,145 @@ def partners(couplings: list[ValueCoupling], pin: str) -> set[str]:
     return found
 
 
+@dataclass(frozen=True)
+class GoModuleCoupling:
+    """`pin`'s key `key` names the version `go_mod` builds `module` at: the two hold one value."""
+
+    pin: str
+    key: str
+    go_mod: str
+    module: str
+    version: str
+
+
+#: A top-level `var: value` scalar line of a pin file; the value ends at a ` #` comment.
+_PIN_SCALAR = re.compile(r"""^([A-Za-z_][A-Za-z0-9_]*):[ \t]+['"]?([^'"\s#]+)['"]?[ \t]*(?:#.*)?$""", re.MULTILINE)
+_GO_MOD_DIRECTIVE = re.compile(r"^(require|replace)\s*(\()?\s*(.*)$")
+
+
+def pin_values(repo_root: str, pin: str) -> list[tuple[str, str]]:
+    """The top-level scalar `key: value` pairs of a pin file, in file order."""
+    path = os.path.join(repo_root, pin)
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8") as source:
+        return _PIN_SCALAR.findall(source.read())
+
+
+def go_mod_builds(text: str) -> list[tuple[str, str]]:
+    """The `(module, version)` a go.mod compiles for each module it requires, in file order,
+    block and single-line forms alike. A `replace` of the module (of every version, or of the
+    required one) decides it: a replacement module's version is compiled, and a replacement by a
+    directory (no version) compiles that directory, so the module is left out."""
+    required: list[tuple[str, str]] = []
+    replaced: dict[tuple[str, str | None], str | None] = {}
+    block = None
+    for raw in text.splitlines():
+        line = raw.split("//", 1)[0].strip()
+        if block is not None and line == ")":
+            block = None
+            continue
+        body = line
+        if block is None:
+            directive = _GO_MOD_DIRECTIVE.match(line)
+            if directive is None:
+                continue
+            if directive.group(2):
+                block = directive.group(1)
+                continue
+            kind, body = directive.group(1), directive.group(3)
+        else:
+            kind = block
+        words = body.split()
+        if kind == "require" and len(words) == 2:
+            required.append((words[0], words[1]))
+        elif kind == "replace" and "=>" in words:
+            left, right = words[:words.index("=>")], words[words.index("=>") + 1:]
+            replaced[(left[0], left[1] if len(left) > 1 else None)] = right[1] if len(right) > 1 else None
+    built = []
+    for module, version in required:
+        for key in ((module, version), (module, None)):
+            if key in replaced:
+                version = replaced[key]
+                break
+        if version is not None:
+            built.append((module, version))
+    return built
+
+
+def _module_name(module: str) -> str:
+    """The last word of a module path's last element, a major-version suffix dropped:
+    `teamchat` for github.com/LongTermSupport/lts-agentic-teamchat."""
+    elements = module.split("/")
+    if len(elements) > 1 and re.fullmatch(r"v[0-9]+", elements[-1]):
+        elements.pop()
+    return re.split(r"[-_.]", elements[-1])[-1].lower()
+
+
+def go_module_couplings(repo_root: str) -> list[GoModuleCoupling]:
+    """Every pin key that names the version a go.mod of the checkout compiles a module at (rule
+    coupled-pin-skipped-silently). src-go/go.mod requires the teamchat module at the release
+    teamchat-release.pin's `teamchat_version` names (the Go test
+    TestTheVendoredTeamchatIsThePinnedRelease holds the two equal), so a bump moves both, and a
+    play that compiles the module into a command reads the pin. The key must name the module
+    (one of its `_` words is the module's name, `_module_name`) as well as hold its version, so
+    ccy_version, equal by chance, is none. A go.mod under a `vendor` or `testdata` directory is
+    no module of the checkout's own builds."""
+    files = checkout_files(repo_root)
+    pins = [path for path in files if PIN_FILE.fullmatch(path)]
+    values = {pin: pin_values(repo_root, pin) for pin in pins}
+    found = []
+    for go_mod in files:
+        parts = go_mod.split("/")
+        if parts[-1] != "go.mod" or "vendor" in parts or "testdata" in parts:
+            continue
+        if not os.path.isfile(os.path.join(repo_root, go_mod)):
+            continue
+        with open(os.path.join(repo_root, go_mod), encoding="utf-8") as source:
+            builds = go_mod_builds(source.read())
+        for module, version in builds:
+            name = _module_name(module)
+            for pin in pins:
+                found.extend(GoModuleCoupling(pin, key, go_mod, module, version) for key, value in values[pin]
+                             if value == version and name in key.lower().split("_")[:-1])
+    return found
+
+
+def compiles(inputs: Inputs, coupling: GoModuleCoupling) -> bool:
+    """Whether the play compiles the coupled module into a command: it builds a package of the
+    module's vendor tree, or, for a module with no vendor tree (built from the module cache,
+    which the walk cannot read), it builds a command of that module at all. A play that only
+    deploys the go.mod file and builds another module (play-python.yml: src-go/go.mod is among
+    its inputs, and it builds src-go/qa's qa-toolchain) compiles nothing of it, and nor does one
+    whose build task takes a command from another repository (play-md-viewer.yml's
+    go_command_module), which builds no command of this checkout's module."""
+    module_dir = posixpath.dirname(coupling.go_mod)
+    vendored = posixpath.join(module_dir, "vendor", coupling.module)
+    if any(package == vendored or package.startswith(vendored + "/") for package in inputs.go_packages):
+        return True
+    has_vendor = posixpath.join(module_dir, "vendor", "modules.txt") in inputs.exact
+    return not has_vendor and any(posixpath.dirname(posixpath.dirname(cmd)) == module_dir for cmd in inputs.go_commands)
+
+
+def reads_pin(inputs: Inputs, pin: str, go_couplings: list[GoModuleCoupling]) -> bool:
+    """A play reads a pin when it deploys the pin file, or compiles a Go module at the version
+    the pin names (`go_module_couplings`)."""
+    return affects(inputs, pin) or any(c.pin == pin and compiles(inputs, c) for c in go_couplings)
+
+
 def decide(repo_root: str, changed: list[str]) -> Report:
     allowed = load_allowlist(repo_root)
     run, skipped, unresolved = [], [], []
     pins = [path for path in changed if PIN_FILE.fullmatch(path)]
+    go_couplings = go_module_couplings(repo_root) if pins else []
     pins_read: dict[str, list[str]] = {}
     for play in candidate_plays(repo_root):
         inputs = play_inputs(repo_root, play)
-        hit = any(affects(inputs, path) for path in changed)
+        read = [pin for pin in pins if reads_pin(inputs, pin, go_couplings)]
+        hit = bool(read) or any(affects(inputs, path) for path in changed)
         if hit:
             (run if play in allowed else skipped).append(play)
-            pins_read[play] = [pin for pin in pins if affects(inputs, pin)]
+            pins_read[play] = read
         if hit or play in allowed:
             unresolved.extend((play, where) for where in inputs.unresolved)
     moved = {pin for play in run for pin in pins_read[play]}
