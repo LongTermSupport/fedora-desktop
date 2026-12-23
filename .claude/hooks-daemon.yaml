@@ -286,9 +286,8 @@ handlers:
           # fedora-desktop on their own?"), 9 Dec: "agents MUST be able to do their own
           # housekeeping. Uncontrolled scratch is not acceptable at all and must be fixed.
           # Normal housekeeping and clean up MUST NOT be a human task". Lets an agent run
-          # `hooks-daemon housekeeping --run scratch-sweep-apply`. On daemon 3.80.0-3.80.4
-          # it deletes expired entries PERMANENTLY, with no archive to restore from; it
-          # never touches a kept, in-TTL or in-use entry. It does not pack idle in-TTL
+          # `hooks-daemon housekeeping --run scratch-sweep-apply`. It deletes expired
+          # entries PERMANENTLY, with no archive to restore from; it never touches a kept, in-TTL or in-use entry. It does not pack idle in-TTL
           # entries, so scratch over its block cap but not yet expired stays until those
           # entries expire. The owner's later word on scratch is Q155: "hooks daemon
           # shoudl be the safety net but I think we need to try to ensure seats are
