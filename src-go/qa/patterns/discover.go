@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 )
 
 // script is one shell script to scan: its path in the repository and the name it has in the
@@ -109,11 +110,15 @@ func (g *gate) placeSymlinks(scripts []script, symlinks []string) ([]script, lin
 // published is the files git would publish (tracked, or untracked and not ignored) that are
 // still in the work tree, sorted.
 func (g *gate) published(ctx context.Context) ([]string, error) {
-	listed, err := g.gitList(ctx, "--cached", "--others", "--exclude-standard")
+	tree, err := g.openTree(ctx)
 	if err != nil {
 		return nil, err
 	}
-	deleted, err := g.gitList(ctx, "--deleted")
+	listed, err := g.gitList(ctx, tree, "--cached", "--others", "--exclude-standard")
+	if err != nil {
+		return nil, err
+	}
+	deleted, err := g.gitList(ctx, tree, "--deleted")
 	if err != nil {
 		return nil, err
 	}
@@ -127,9 +132,21 @@ func (g *gate) published(ctx context.Context) ([]string, error) {
 	return slices.Compact(files), nil
 }
 
-func (g *gate) gitList(ctx context.Context, flags ...string) ([]string, error) {
-	argv := append([]string{"git", "ls-files", "-z"}, flags...)
-	res, err := g.runTool(ctx, gitTimeout, g.root, argv...)
+// openTree is the root as its work tree's top level; a root inside another checkout is refused,
+// never listed from that checkout (issue #752).
+func (g *gate) openTree(ctx context.Context) (gittree.Tree, error) {
+	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
+	defer cancel()
+	tree, err := gittree.Open(ctx, g.env.Runner, filepath.EvalSymlinks, g.root)
+	if err != nil {
+		return gittree.Tree{}, fmt.Errorf("cannot list the files git would publish under %s: %w", g.root, err)
+	}
+	return tree, nil
+}
+
+func (g *gate) gitList(ctx context.Context, tree gittree.Tree, flags ...string) ([]string, error) {
+	args := append([]string{"ls-files", "-z"}, flags...)
+	res, err := g.runCmd(ctx, gitTimeout, tree.Cmd(args...))
 	if err == nil && res.Code != 0 {
 		err = fmt.Errorf("git exited %d: %s", res.Code, strings.TrimSpace(res.Stderr))
 	}

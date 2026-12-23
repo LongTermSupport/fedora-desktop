@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
 )
@@ -109,8 +111,15 @@ func (g *gate) handOver(ctx context.Context, within scope) ([]string, error) {
 }
 
 // listPublished is what git would publish.
+// A root inside another checkout is refused, never listed from that checkout (issue #752).
 func (g *gate) listPublished(ctx context.Context) ([]string, error) {
-	res, err := g.runTool(ctx, gitTimeout, "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	treeCtx, cancel := context.WithTimeout(ctx, gitTimeout)
+	defer cancel()
+	tree, err := gittree.Open(treeCtx, g.env.Runner, filepath.EvalSymlinks, g.root)
+	if err != nil {
+		return nil, fmt.Errorf("cannot list the files git would publish under .: %w", err)
+	}
+	res, err := g.runCmd(ctx, gitTimeout, tree.Cmd("ls-files", "-z", "--cached", "--others", "--exclude-standard"))
 	if err == nil && res.Code != 0 {
 		err = fmt.Errorf("git exited %d: %s", res.Code, strings.TrimSpace(res.Stderr))
 	}

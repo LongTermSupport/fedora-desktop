@@ -315,8 +315,9 @@ func TestDirectivesModeJudgesTheNamedFilesAlone(t *testing.T) {
 	got := w.main("--directives", "x.bash")
 	expect(t, got, ExitFailed)
 	mustContain(t, "stdout", got.stdout, "✗ suppression: x.bash:2 ")
-	// The one process is the mode question (X1), `git ls-files -s`: no bash -n, no shellcheck.
-	if strings.Contains(got.stdout, "y.bash") || len(w.run.calls) != 1 || !slices.Contains(w.run.calls[0].Argv, "-s") {
+	// The processes are git's top level for the root (issue #752) and the mode question (X1),
+	// `git ls-files -s`: no bash -n, no shellcheck.
+	if strings.Contains(got.stdout, "y.bash") || len(w.run.calls) != 2 || !slices.Contains(w.run.calls[0].Argv, "--show-toplevel") || !slices.Contains(w.run.calls[1].Argv, "-s") {
 		t.Fatalf("stdout %q calls %v", got.stdout, w.run.calls)
 	}
 	w.noReport()

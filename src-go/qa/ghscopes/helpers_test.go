@@ -166,6 +166,9 @@ func (f *fakeRun) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
 		if f.gitCode != 0 {
 			return proc.Result{Code: f.gitCode, Stderr: f.gitErr}, nil
 		}
+		if strings.Join(c.Argv, " ") == "git rev-parse --show-toplevel" {
+			return proc.Result{Stdout: c.Dir + "\n"}, nil
+		}
 		return proc.Result{Stdout: strings.Join(f.listed, "\x00") + "\x00"}, nil
 	case "semgrep":
 		return f.semgrep(c)

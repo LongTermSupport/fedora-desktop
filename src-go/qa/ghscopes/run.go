@@ -562,17 +562,22 @@ func (g *gate) run() (ExitCode, error) {
 // runTool runs one process with a time limit. A command that could not start or timed out is an
 // error; one that ran and exited non-zero is a Result.
 func (g *gate) runTool(ctx context.Context, limit time.Duration, argv ...string) (proc.Result, error) {
+	return g.runCmd(ctx, limit, proc.Cmd{Argv: argv, Dir: g.root})
+}
+
+// runCmd is runTool for a command already built (a git command, by its Tree).
+func (g *gate) runCmd(ctx context.Context, limit time.Duration, cmd proc.Cmd) (proc.Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	res, err := g.env.Runner.Run(ctx, proc.Cmd{Argv: argv, Dir: g.root})
+	res, err := g.env.Runner.Run(ctx, cmd)
 	if err != nil {
-		return res, fmt.Errorf("%s: %w", argv[0], err)
+		return res, fmt.Errorf("%s: %w", cmd.Argv[0], err)
 	}
 	if res.TimedOut {
-		return res, fmt.Errorf("%s did not finish within %s", argv[0], limit)
+		return res, fmt.Errorf("%s did not finish within %s", cmd.Argv[0], limit)
 	}
 	if res.Leftover {
-		return res, fmt.Errorf("%s left a process holding its output open", argv[0])
+		return res, fmt.Errorf("%s left a process holding its output open", cmd.Argv[0])
 	}
 	return res, nil
 }

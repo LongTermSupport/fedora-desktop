@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootpath"
 )
@@ -141,6 +142,7 @@ func (o options) scriptsDir(root string) string {
 type gate struct {
 	env    Env
 	root   string
+	tree   gittree.Tree
 	script string
 	report string
 	merged string
@@ -216,6 +218,9 @@ func (g *gate) run() (ExitCode, error) {
 	}
 	files, err := g.discover()
 	if err != nil {
+		return ExitCannotRun, err
+	}
+	if err := g.openTree(ctx); err != nil {
 		return ExitCannotRun, err
 	}
 	hidden, err := g.directiveFindings(ctx, files, true)
