@@ -122,6 +122,7 @@ gate	ccy-token-failover-play	scripts/test-ccy-token-failover-play.bash	ccy sessi
 gate	ccy-build-failure-prompt	scripts/test-ccy-build-failure-prompt.bash	ccy build-failure prompt unit tests failed	count
 gate	shutdown-with-update	scripts/test-shutdown-with-update.bash	shutdown-with-update unit tests failed	count
 gate	docker-in-lxc	scripts/test-docker-in-lxc.bash	docker-in-lxc unit tests failed	count
+gate	rdt	scripts/test-rdt.bash	rdt unit tests failed	count
 gate	ccy-restore-unlock-wiring	scripts/test-ccy-restore-unlock-wiring.bash	ccy restore unlock-file wiring tests failed	count
 gate	vmtest-kernel-selection	scripts/test-vmtest-kernel-selection.bash	vmtest kernel selection unit tests failed	count
 gate	vmtest-prepare-record	scripts/test-vmtest-prepare-record.bash	vmtest prepare-record contract tests failed	count
