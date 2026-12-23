@@ -1,6 +1,6 @@
 # Plan 00299: tool version ranges
 
-**Status**: In Progress (forms agreed with both tools; Phase 3 waits for Task 1.2's open parts)
+**Status**: In Progress (design reviewed; Phase 2 waits for Task 1.2)
 **Created**: 2026-12-23
 **Owner**: dev
 **Priority**: High
@@ -45,25 +45,32 @@ installs from it.
    **pending** until its probes pass; the one before it stays beside it as the **confirmed** entry.
 
 3. **Trust.** For each candidate, the tag's signature and the signature on the release's
-   `sha256sums.txt` are checked against the key held here, then each asset against that file. The
+   `sha256sums.txt` are checked against the keys held here, then each asset against that file. The
    tag alone is not enough: a release's files can be replaced without touching its tag. This is
    no ceremony for a person: the sums come from the signed file, never from a hand copy.
 
-   - **Two keys per tool**, each checked for its own part, and neither enough alone. The **release
-     key** signs `sha256sums.txt`: it belongs to the tool's own repository and signs nothing else.
-     The **tag key** signs the tag: today it is the key that also signs commits, so it shows who
-     asked for the release and never vouches for the files.
-   - **The signed files must name the version.** ccy's do (the tarball's name). teamchat's do not:
-     an older release's files, still validly signed, would pass under a newer tag. teamchat adds
-     its version to the signed file; a release without it is refused.
+   - **The signed sums carry the trust.** The **release key** signs them: it belongs to the tool's
+     own repository and signs nothing else. The **tag key** signs the tag: today it is the key that
+     also signs commits, so its check is one of consistency and never a root of trust.
+   - **The signed files must name the version and the source commit.** The version must equal the
+     tag and the version `update` chose; the commit must be the one the tag points at. Without
+     the version, an older release's files, still validly signed, would pass under a newer tag.
+     A release that lacks either is refused.
+   - **The roles never cross.** Each key is in its own `allowed_signers` list with the one namespace
+     it may sign: `file` for the sums, `git` for the tag. Sums signed by the tag key are refused,
+     and so is a tag signed by the release key.
+   - **A version already in the lock never changes its sums.** The same version with other sums,
+     even validly signed, is refused and reported.
+   - Each file is downloaded once, and the copy that was verified is the copy installed.
    - The check runs on the host against the keys held here. GitHub's "verified" badge is never the
      evidence.
-   - Both keys are kept in OpenSSH's `allowed_signers` form, with the namespace each may sign
-     (`file` for the sums, `git` for the tag). To rotate one, the new key is added beside the old
-     here, then the old is removed; removing it is also how a key is revoked.
-   - The release key's private half is a CI secret, and CI signs for whoever can push a version tag
-     on a commit that CI passed on `main`. So who may create those tags is part of the trust: Task
-     1.2 settles the tag rule and where the secret is kept.
+   - To rotate a key, the new one is added beside the old here, then the old is removed. Removing a
+     key also revokes it: the next `update` refuses it, and `status` is red on a host whose lock
+     was verified with it.
+   - The release key's private half is a CI secret, and pushing a version tag is what makes CI sign.
+     So the release workflow itself checks, before it signs, that the tagged commit is on `main`
+     and that the tag key signed the tag. Task 1.2 settles who may create those tags, and who holds
+     the private half of each key and where.
    - The lock records the id of the key each release was verified with. A first lock made from
      today's pin was not verified by signature: it records `legacy-pin`, which `status` shows
      until the first update replaces it.
@@ -133,26 +140,31 @@ installs from it.
 - [x] ✅ **Task 1.1**: Independent review of this plan by the QA seat, with R1 to R3 settled.
 - [ ] 🔄 **Task 1.2**: What the two repositories must provide. Read from their releases and
   workflows: every release has signed sums, the newest tags are signed, and each tool has its own
-  release key (point 3). Both repositories agreed the forms below on 2026-12-23, so Phase 2 is built
-  against fixtures of them; Phase 3 waits for real releases that carry them.
-  - teamchat: each release has a file `teamchat-<tag>.version` holding the tag, listed in the
-    signed sums. Not released yet.
-  - ccy: each release has a JSON manifest, listed in the signed sums and generated from one source:
-    `schema` (1), `version`, `teamchat`, `container`, `go`, `libs` (paths from the tarball's root)
-    and `commands` (asset, installed name, and whether it goes on the PATH or in a library
-    directory). Not released yet.
+  release key (point 3). Both repositories agreed to the first two parts on 2026-12-23; the source
+  commit was added after that. Phase 2 waits for what is open here:
+  - teamchat: each release has a file `teamchat-<tag>.version`, listed in the signed sums, holding
+    the tag and the source commit. Not released yet.
+  - ccy (its issue 282): each release has a JSON manifest, listed in the signed sums and generated
+    from one source: `schema` (1), `version`, `commit`, `teamchat`, `container`, `go`, `libs` (paths
+    from the tarball's root) and `commands` (asset, installed name, and whether it goes on the PATH
+    or in a library directory). Not released yet.
+  - Both release workflows check the tag's signature against the tag key before they sign.
   - teamchat's gates that read the pin-floor record move to the range's lower bound and each host's
     `status`, once this plan names the command.
   - The owner's steps, open: a rule in both repositories on who may create version tags, and in ccy
     a `release` environment limited to version tags that holds the key, as teamchat's workflow has
     it. The environment and its secret come before ccy's workflow change, or a release cannot sign.
+    The owner also says who holds the tag key's private half, and where.
 
 ### Phase 2: build, test first
 
 - [ ] ⬜ **Task 2.1**: The range file and the resolver: range rules, draft and pre-release refused,
-  bad or missing signature refused, wrong key refused, replaced asset refused, older than the lock
-  refused unless the locked version is on `except`.
-- [ ] ⬜ **Task 2.2**: The lock with its key id, the probe, `status`, hold and `rollback`.
+  bad or missing signature refused, an unknown key refused, sums signed by the tag key refused, a tag
+  signed by the release key refused, a version or commit that is missing or does not match refused,
+  replaced asset refused, the locked version with other sums refused, older than the lock refused
+  unless the locked version is on `except`.
+- [ ] ⬜ **Task 2.2**: The lock with its key id, the probe, `status` (red when the lock's key is no
+  longer listed), hold and `rollback`.
 - [ ] ⬜ **Task 2.3**: The plays and `tasks/` files read the lock. A host with no lock gets its
   first one from today's pin, so the change-over moves no version.
 - [ ] ⬜ **Task 2.4**: The self-update and the table's checks. Dropping a check under `qa/` loosens a
@@ -161,7 +173,7 @@ installs from it.
 
 ### Phase 3: prove and switch
 
-- [ ] ⬜ **Task 3.1** (waits for Task 1.2's open parts): Acceptance on two hosts: an update inside the range, a refused bad signature,
+- [ ] ⬜ **Task 3.1**: Acceptance on two hosts: an update inside the range, a refused bad signature,
   a failed play and a failed probe that each put the old version back, a run on the old lock that
   fails too and is reported, the command killed after the lock write and then resolved, and a
   rollback.
