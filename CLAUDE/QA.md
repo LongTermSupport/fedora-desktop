@@ -4498,7 +4498,10 @@ allowlisted reader of either pin makes a reader off the list of the other a coup
 is also read through a Go module (`affected_plays.go_module_couplings`): a go.mod of the
 checkout (not under `vendor/` or `testdata/`) that requires a module at the version a pin's
 top-level key holds, where one `_` word of the key before its last is the module's name (the
-last word of its path, a `/vN` dropped), couples the two. `src-go/go.mod` requires
+last word of its path, a `/vN` dropped), couples the two. A require at a Go pseudo-version
+(`vX.Y.Z-<time>-<12 hex>`, in its `v0.0.0-`, `-0.` and pre-release forms) couples the same way
+with such a key holding a full 40-hex commit that the 12 hex digits start (as
+`ccy_source_commit` would). `src-go/go.mod` requires
 `lts-agentic-teamchat` at the version `teamchat_version` and `ccy_teamchat_version` name (the Go
 test TestTheVendoredTeamchatIsThePinnedRelease holds the vendored one to the pin). Its readers
 are the plays whose commands compile a package of that module's vendor tree, by the mapper's own
@@ -4529,8 +4532,8 @@ does not apply to it; it runs every allowlisted play at HEAD's pins and announce
 coupled set instead, the mapper's answer for a change to every pin file (the set `--sweep`
 reports), held by `test_cycle.py::TestFirstCycleCoupledPinSkip`. A Go module coupling is read only from a go.mod `require` and a
 pin's key name: a pin that holds a module's version under a key that does not name the module,
-a version a command takes some other way (an ldflag set from a pin, a value read from a
-release's files at play time) or a pseudo-version a pin spells as a commit hash is not seen.
+or a version a command takes some other way (an ldflag set from a pin, a value read from a
+release's files at play time), is not seen.
 Such an ldflag is caught only when the play also reads the pin file, as
 `play-claude-code-consumer.yml` does for ccc.
 

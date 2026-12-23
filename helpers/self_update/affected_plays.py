@@ -1277,6 +1277,21 @@ def _module_name(module: str) -> str:
     return re.split(r"[-_.]", elements[-1])[-1].lower()
 
 
+#: A Go pseudo-version, in its three forms (vX.0.0-<time>-<hash>, vX.Y.Z-0.<time>-<hash> and
+#: vX.Y.Z-<pre>.0.<time>-<hash>): the 12 hex digits are the start of the commit it builds.
+_GO_PSEUDO_VERSION = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+-(?:[0-9A-Za-z.-]*\.)?[0-9]{14}-([0-9a-f]{12})(?:\+incompatible)?")
+_COMMIT = re.compile(r"[0-9a-f]{40}")
+
+
+def _same_build(value: str, version: str) -> bool:
+    """A pin value names the build a go.mod version does: the same version, or the commit a
+    pseudo-version's hash starts."""
+    if value == version:
+        return True
+    pseudo = _GO_PSEUDO_VERSION.fullmatch(version)
+    return pseudo is not None and _COMMIT.fullmatch(value) is not None and value.startswith(pseudo.group(1))
+
+
 def go_module_couplings(repo_root: str) -> list[GoModuleCoupling]:
     """Every pin key that names the version a go.mod of the checkout compiles a module at (rule
     coupled-pin-skipped-silently). src-go/go.mod requires the teamchat module at the release
@@ -1284,7 +1299,8 @@ def go_module_couplings(repo_root: str) -> list[GoModuleCoupling]:
     TestTheVendoredTeamchatIsThePinnedRelease holds the two equal), so a bump moves both, and a
     play that compiles the module into a command reads the pin. The key must name the module
     (one of its `_` words is the module's name, `_module_name`) as well as hold its version, so
-    ccy_version, equal by chance, is none. A go.mod under a `vendor` or `testdata` directory is
+    ccy_version, equal by chance, is none. A pseudo-version couples with a key holding the full
+    commit its hash starts (`_same_build`), as ccy_source_commit would. A go.mod under a `vendor` or `testdata` directory is
     no module of the checkout's own builds."""
     files = checkout_files(repo_root)
     pins = [path for path in files if PIN_FILE.fullmatch(path)]
@@ -1302,7 +1318,7 @@ def go_module_couplings(repo_root: str) -> list[GoModuleCoupling]:
             name = _module_name(module)
             for pin in pins:
                 found.extend(GoModuleCoupling(pin, key, go_mod, module, version) for key, value in values[pin]
-                             if value == version and name in key.lower().split("_")[:-1])
+                             if _same_build(value, version) and name in key.lower().split("_")[:-1])
     return found
 
 
