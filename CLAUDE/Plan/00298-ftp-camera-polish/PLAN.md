@@ -1,0 +1,55 @@
+# Plan 00298: ftp camera polish
+
+**Status**: Not Started
+**Created**: 2026-12-23
+**Owner**: dev
+**Priority**: Medium
+
+## Overview
+
+One polish pass on `ftp-camera` (`src-go/internal/ftpcamera`, `playbooks/imports/optional/common/play-ftp-camera.yml`), the owner's words: "the ftp camera process needs some polish". It groups issues #720 to #724 into five slices, each built test first and each reviewed before it lands.
+
+Facts to re-verify when a slice starts: the modes and flags are in `args.go` (`--push`, `--async`, `--async-copy`, default) with the help text in `usage.txt`; the vsftpd log is followed by name (`server.go` `tailLog`, `tail -F -n 0`) and `OK UPLOAD` lines are read by `uploadOf`; `verify.go` already holds a completeness check, and `usage.txt` says `OK UPLOAD` is not proof the file arrived; `--push` is `remote.go push` (`rclone copy` straight to the remote) while `--async-copy` copies through the mount found by `mountPath`/`findMount`; the play labels the upload directory `public_content_rw_t` and sets the `ftpd_use_passive_mode` boolean, sets no other ftpd boolean, and does not read whether the domain is permissive.
+
+## Goals
+
+- The default launch is an async copy with no hotspot and no viewer, after one confirm (#720).
+- A session cannot go blind when the log rotates (#721).
+- No file is handled while it is still being written (#722).
+- Recovery goes through the mount so recovered photos reach the local cache (#724).
+- The SELinux denials are explained and the ftpd boolean and file context are planned (#723).
+
+## Non-Goals
+
+- The host-wide SELinux mode decision: the owner's.
+- The cloud mount's cache sizing: dropped by the owner under Plan 00297.
+
+## Tasks
+
+### Phase 1: slices that do not touch the server loop
+
+- [ ] ⬜ **Task 1.1 (#720)**: default launch is async copy, hotspot off, viewer off, one confirm with a bounded re-prompt; other combinations come from the config file. Red first: tests pin the default config values, the single prompt, and that the hotspot and viewer do not start.
+- [ ] ⬜ **Task 1.2 (#724)**: recovery goes through the mount and copies only the files missing on the remote, as `--async-copy` does; the `--push` help text and the recovery advice change; this task decides whether `--push` is removed or kept only where the mount is down, and says which. Red first: recovery writes under the mount path and skips files already present.
+
+### Phase 2: the server loop (in this order)
+
+- [ ] ⬜ **Task 2.1 (#721)**: a session cannot go blind on log rotation. Choose between holding logrotate off during a session, following by descriptor (which follows the rotated file, the wrong one too), or watching the upload directory with inotify so the log is a hint and not the only source. Test first the directory watch with the log kept for arrival lines. Red first: rotate the log mid-session and still see every upload.
+- [ ] ⬜ **Task 2.2 (#722)**: no file is handled while still being written: require that no other transfer of the same name is open, or that size and mtime are stable for a short interval. First step: reproduce the resend with a fake and read `verify.go` to find which check should have held. Red first.
+
+### Phase 3: SELinux
+
+- [ ] ⬜ **Task 3.1 (#723)**: a read-only `triage.bash` that reads whether `ftpd_t` is permissive, the AVCs, and which boolean or file context each denial wants. Then plan the ftpd boolean and the file-context fix either way, and add a play check that reads the domain's mode and says it in the run output. No `setenforce`, no `semanage permissive` from the play. Red first for what the play text can prove; the rest is a host triage queued through `meta-deploy.list`.
+
+### Phase 4: review
+
+- [ ] ⬜ **Task 4.1**: the `qa-reviewer` agent, then the QA reviewer's review of the whole plan.
+
+## Success Criteria
+
+- [ ] Each of #720 to #724 is closed by a landed change with its test, or by a ruling recorded here.
+- [ ] A default launch with the default config asks once and runs the async copy with hotspot and viewer off.
+- [ ] A test that rotates the log mid-session still sees every upload.
+
+## Delivery & Milestones
+
+Each slice is its own branch, test first, go-qa-ci reviewing, landed by a signed merge on a `ci/` branch with CI green. Public text names no host, user or home path.
