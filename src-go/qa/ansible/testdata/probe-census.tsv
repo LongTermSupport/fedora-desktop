@@ -583,6 +583,7 @@ playbooks/imports/play-teamchat.yml:tc_admin_version	command	default	playbooks/i
 playbooks/imports/play-teamchat.yml:tc_applied	command	default	-	-	0	out	no read outside its own task: nothing acts on the result
 playbooks/imports/play-teamchat.yml:tc_approved	command	default	-	-	0	out	no read outside its own task: nothing acts on the result
 playbooks/imports/play-teamchat.yml:tc_binary	stat	default	playbooks/imports/play-teamchat.yml	stat	2	out	a module result whose failure fails the play; no program exit is read as an answer
+playbooks/imports/play-teamchat.yml:tc_command_dirs	stat	default	playbooks/imports/play-teamchat.yml	results	4	out	a module result whose failure fails the play; no program exit is read as an answer
 playbooks/imports/play-teamchat.yml:tc_download	tempfile	default	playbooks/imports/play-teamchat.yml	bare	7	out	a module result whose failure fails the play; no program exit is read as an answer
 playbooks/imports/play-teamchat.yml:tc_firewalld	command	off	playbooks/imports/play-teamchat.yml	rc	2	out	probe-then-fail: a fail or assert stops the play on every failure of the probe, and every other read is behind it
 playbooks/imports/play-teamchat.yml:tc_firewalld	command	off	playbooks/imports/play-teamchat.yml	stdout	2	out	probe-then-fail: a fail or assert stops the play on every failure of the probe, and every other read is behind it
