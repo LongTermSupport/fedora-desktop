@@ -109,6 +109,10 @@ placed() {
 
 # 1 and 3: the release's commands.
 while read -r command sum; do
+  if a43_qa_tool "${command}"; then
+    notChecked "${command}: a QA tool, fetched and sha256-checked by its gate on each run; no play installs it"
+    continue
+  fi
   path="$(a43_install_path "${command}" "${home}" "${libmap}")" || { fail "${command}-linux-${goarch}: no known install path"; continue; }
   if a43_optional "${command}" && [[ ! -e "${path}" && ! -L "${path}" ]]; then
     notChecked "${command}: ${path} is not installed (its optional play has not run on this host)"
