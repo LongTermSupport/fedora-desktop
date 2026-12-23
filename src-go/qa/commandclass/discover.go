@@ -60,19 +60,20 @@ func Discover(fsys fs.FS) ([]Install, error) {
 			found[p] = src
 		}
 	}
-	for _, dir := range []string{playDir, taskDir} {
-		err := fs.WalkDir(fsys, dir, func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if !d.Type().IsRegular() || (!strings.HasSuffix(p, ".yml") && !strings.HasSuffix(p, ".yaml")) {
-				return nil
-			}
-			return discoverYAML(fsys, p, add)
-		})
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	files, docs, err := readYAML(fsys)
+	if err != nil {
+		return nil, err
+	}
+	// fileVars is each file's values from the vars files it loads and, for a task file, those
+	// its importing plays load: a shared install task reads its dest from them.
+	fileVars := map[string]map[string]string{}
+	for _, f := range files {
+		if err := varsFilesOf(fsys, f, docs[f], fileVars); err != nil {
 			return nil, err
 		}
+	}
+	for _, f := range files {
+		discoverYAML(f, docs[f], fileVars[f], add)
 	}
 	if err := discoverDockerfile(fsys, add); err != nil {
 		return nil, err
@@ -85,10 +86,37 @@ func Discover(fsys fs.FS) ([]Install, error) {
 	return out, nil
 }
 
-func discoverYAML(fsys fs.FS, file string, add func(p, src string)) error {
+// readYAML is every play and task file, in walk order, and each one's documents.
+func readYAML(fsys fs.FS) ([]string, map[string][]*yaml.Node, error) {
+	var files []string
+	docs := map[string][]*yaml.Node{}
+	for _, dir := range []string{playDir, taskDir} {
+		err := fs.WalkDir(fsys, dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !d.Type().IsRegular() || (!strings.HasSuffix(p, ".yml") && !strings.HasSuffix(p, ".yaml")) {
+				return nil
+			}
+			parsed, err := decodeAll(fsys, p)
+			if err != nil {
+				return err
+			}
+			files = append(files, p)
+			docs[p] = parsed
+			return nil
+		})
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, nil, err
+		}
+	}
+	return files, docs, nil
+}
+
+func decodeAll(fsys fs.FS, file string) ([]*yaml.Node, error) {
 	body, err := fs.ReadFile(fsys, file)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var docs []*yaml.Node
 	dec := yaml.NewDecoder(bytes.NewReader(body))
@@ -96,20 +124,147 @@ func discoverYAML(fsys fs.FS, file string, add func(p, src string)) error {
 		var doc yaml.Node
 		if err := dec.Decode(&doc); err != nil {
 			if errors.Is(err, io.EOF) {
-				break
+				return docs, nil
 			}
-			return fmt.Errorf("%s: %w", file, err)
+			return nil, fmt.Errorf("%s: %w", file, err)
 		}
 		docs = append(docs, &doc)
 	}
+}
+
+// discoverYAML walks one file's installs. Its own vars: blocks come first; loaded are the values
+// of the vars files it and its importers load, which fill only what those blocks leave unset.
+func discoverYAML(file string, docs []*yaml.Node, loaded map[string]string, add func(p, src string)) {
 	w := walker{file: file, vars: map[string]string{}, add: add}
 	for _, doc := range docs {
 		w.collectVars(doc)
 	}
+	fillUnset(w.vars, loaded)
 	for _, doc := range docs {
 		w.walk(doc, w.vars, nil)
 	}
+}
+
+// varsFilesOf adds to fileVars the values of each vars file a play in file loads, for file and
+// for every task file that play imports or includes. A vars file it names that is not in the
+// tree, or whose place it cannot read, is an error: the gate would judge without its values.
+func varsFilesOf(fsys fs.FS, file string, docs []*yaml.Node, fileVars map[string]map[string]string) error {
+	var plays []*yaml.Node
+	for _, doc := range docs {
+		findKey(doc, "vars_files", &plays)
+	}
+	for _, play := range plays {
+		loaded := map[string]string{}
+		refs := mapValue(play, "vars_files")
+		for _, ref := range refs.Content {
+			p, ok := repoPath(file, ref.Value)
+			if ref.Kind != yaml.ScalarNode || !ok {
+				return fmt.Errorf("%s:%d: vars_files names %q, a place the gate cannot read", file, ref.Line, ref.Value)
+			}
+			vdocs, err := decodeAll(fsys, p)
+			if err != nil {
+				return fmt.Errorf("%s:%d: vars_files names %s: %w", file, ref.Line, p, err)
+			}
+			for _, vd := range vdocs {
+				for _, root := range vd.Content {
+					fillUnset(loaded, scalars(root))
+				}
+			}
+		}
+		fillUnset(ensure(fileVars, file), loaded)
+		for _, target := range importedTasks(file, play) {
+			fillUnset(ensure(fileVars, target), loaded)
+		}
+	}
 	return nil
+}
+
+// findKey appends each mapping under n that has key.
+func findKey(n *yaml.Node, key string, out *[]*yaml.Node) {
+	if n.Kind == yaml.MappingNode && mapValue(n, key) != nil {
+		*out = append(*out, n)
+	}
+	for _, c := range n.Content {
+		findKey(c, key, out)
+	}
+}
+
+// importedTasks is each task file a play imports or includes by a name the gate can place.
+func importedTasks(file string, n *yaml.Node) []string {
+	var out []string
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			if p, ok := importTarget(file, n.Content[i].Value, n.Content[i+1]); ok {
+				out = append(out, p)
+			}
+		}
+	}
+	for _, c := range n.Content {
+		out = append(out, importedTasks(file, c)...)
+	}
+	return out
+}
+
+// importTarget is the task file one key and value import or include, in the short form or as
+// its file: argument.
+func importTarget(file, key string, ref *yaml.Node) (string, bool) {
+	switch strings.TrimPrefix(key, "ansible.builtin.") {
+	case "import_tasks", "include_tasks":
+	default:
+		return "", false
+	}
+	if ref.Kind == yaml.MappingNode {
+		ref = mapValue(ref, "file")
+	}
+	if ref == nil || ref.Kind != yaml.ScalarNode {
+		return "", false
+	}
+	return repoPath(file, ref.Value)
+}
+
+// mapValue is a mapping's value for key, or nil.
+func mapValue(n *yaml.Node, key string) *yaml.Node {
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == key {
+			return n.Content[i+1]
+		}
+	}
+	return nil
+}
+
+// repoPath places a file a play names in the tree: a path under a leading template (the
+// repository root, as "{{ root_dir }}/vars/x.yml" names it), or a plain path relative to the
+// naming file's directory. Any other template, or an absolute path, cannot be placed.
+func repoPath(from, ref string) (string, bool) {
+	ref = strings.TrimSpace(ref)
+	if strings.HasPrefix(ref, "{{") {
+		_, rest, found := strings.Cut(ref, "}}/")
+		if !found || rest == "" || strings.Contains(rest, "{{") {
+			return "", false
+		}
+		return path.Clean(rest), true
+	}
+	if ref == "" || strings.Contains(ref, "{{") || path.IsAbs(ref) {
+		return "", false
+	}
+	return path.Clean(path.Join(path.Dir(from), ref)), true
+}
+
+// ensure is m's map for key, made when absent.
+func ensure(m map[string]map[string]string, key string) map[string]string {
+	if m[key] == nil {
+		m[key] = map[string]string{}
+	}
+	return m[key]
+}
+
+// fillUnset copies into dst each value of src whose key dst does not yet set.
+func fillUnset(dst, src map[string]string) {
+	for k, v := range src {
+		if _, set := dst[k]; !set {
+			dst[k] = v
+		}
+	}
 }
 
 // walker reads one YAML file. vars is every scalar variable any vars: block of the file sets
