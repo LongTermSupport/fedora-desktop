@@ -21,8 +21,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/diskspace"
 )
 
 //go:embed usage.txt
@@ -50,10 +53,10 @@ type Env struct {
 	// FreeKB is the space left for an unprivileged writer in a directory, in KiB.
 	FreeKB   func(dir string) (uint64, error)
 	Writable func(path string) bool
-	IsSocket func(path string) bool
+	IsSocket func(path string) (bool, error)
 	// Account is the login name, for a $USER that is unset.
 	Account func() (string, error)
-	// BinDir holds the sibling helpers (wsi-stop-grace, wsi-setting, wsi-resolve-model).
+	// BinDir holds the sibling helpers (_wsi-stop-grace, _wsi-setting, _wsi-resolve-model).
 	BinDir string
 	// TempDir is /dev/shm: the PID file and the recording.
 	TempDir  string
@@ -82,18 +85,32 @@ func freeKB(dir string) (uint64, error) {
 	if err := syscall.Statfs(dir, &st); err != nil {
 		return 0, fmt.Errorf("statfs %s: %w", dir, err)
 	}
-	if st.Bsize <= 0 {
-		return 0, fmt.Errorf("statfs %s: block size %d", dir, st.Bsize)
+	return freeKBOf(dir, st)
+}
+
+// freeKBOf is the free space st reports for dir, in KiB, counted in fragments by diskspace.
+func freeKBOf(dir string, st syscall.Statfs_t) (uint64, error) {
+	space, err := diskspace.FromStatfs(dir, st)
+	if err != nil {
+		return 0, err
 	}
-	return st.Bavail * uint64(st.Bsize) / 1024, nil
+	return space.Free / 1024, nil
 }
 
 // writable is access(2) with W_OK, the test [ -w ] makes.
 func writable(path string) bool { return syscall.Access(path, 0o2) == nil }
 
-func isSocket(path string) bool {
+// isSocket is whether path is a socket. A path that is not there is false; one that cannot be
+// looked at is an error, never "not there".
+func isSocket(path string) (bool, error) {
 	info, err := os.Stat(path)
-	return err == nil && info.Mode()&fs.ModeSocket != 0
+	if fsx.Absent(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("cannot look at %s: %w", path, err)
+	}
+	return info.Mode()&fs.ModeSocket != 0, nil
 }
 
 func account() (string, error) {
@@ -132,15 +149,17 @@ type run struct {
 
 	pasteWithShift string
 	saveAfter      bool
+	rules          []pasteRule
+	rule           *pasteRule // the rule the answer before the paste matched, if any (W36)
 	refocused      bool
 	target         string
 }
 
-// Run is one invocation (W1-W35); its exit code is 0, 1, or 2 for a command line error.
+// Run is one invocation (W1-W36); its exit code is 0, 1, or 2 for a command line error.
 func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	o, argErr := parseArgs(args)
 	if argErr == nil && o.help {
-		if _, err := io.WriteString(a.Env.Stderr, usageText); err != nil {
+		if _, err := io.WriteString(a.Env.Stdout, usageText); err != nil {
 			return term.ExitFailure
 		}
 		return term.ExitOK
@@ -155,6 +174,9 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	if argErr != nil {
 		r.logError(ctx, argErr.Error())
 		return exitUsage
+	}
+	if o.pasteRuleSet {
+		return r.answerPasteRule()
 	}
 	if pid, ok := r.otherRecorder(); ok {
 		r.log.say(fmt.Sprintf("wsi: already recording (PID %d); not starting a second recorder", pid))
@@ -248,8 +270,9 @@ func (r *run) cleanup(ctx context.Context) {
 	r.panel.state(ctx, stateIdle)
 }
 
-// audioFiles is the recording as recorded, resampled and padded (the panel's
-// recorderLaunch.js discardLeftovers names the same three).
+// audioFiles is the recording and the resampled and padded names beside it that versions before
+// issue 417 wrote (the panel's recorderLaunch.js discardLeftovers names the same three); sox now
+// writes inside a directory of its own, which audioTool removes.
 func (r *run) audioFiles() []string {
 	return []string{r.wav, r.wav + ".resampled.wav", r.wav + ".padded"}
 }

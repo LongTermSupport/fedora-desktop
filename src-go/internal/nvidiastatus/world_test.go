@@ -11,8 +11,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // reply is one command's answer: its streams and exit status, or a failure to run at all.
@@ -28,20 +28,22 @@ func said(out string) reply { return reply{out: out} }
 // a test breaks the part it is about.
 type world struct {
 	sb, testKey, listEnrolled  reply
-	keyFile                    bool
 	rpm                        map[string]reply
 	modinfo                    reply
 	modules                    string
-	noModules                  bool   // /proc/modules unreadable
 	nvrm                       string // /proc/driver/nvidia/version; empty is absent
 	missing                    map[string]bool
 	smi, glx, vk, va, vaNvidia reply
 	journal                    reply
 	env                        map[string]string
-	tty                        bool
 	stdout                     *bytes.Buffer
 	stderr                     *bytes.Buffer
 	fake                       *execx.Fake
+	keyFile                    bool
+	keyErr                     error            // the stat of the key file fails with this
+	lookErr                    map[string]error // programs whose PATH lookup fails with this, not "not found"
+	noModules                  bool             // /proc/modules unreadable
+	tty                        bool
 }
 
 const healthyModules = "nvidia_uvm 4956160 0 - Live 0x0000000000000000\n" +
@@ -162,12 +164,18 @@ func (w *world) run(t *testing.T, args ...string) (term.ExitCode, string, string
 		Runner: w.fake,
 		Getenv: func(k string) string { return w.env[k] },
 		LookPath: func(name string) (string, error) {
+			if err := w.lookErr[name]; err != nil {
+				return "", err
+			}
 			if w.missing[name] {
 				return "", exec.ErrNotFound
 			}
 			return "/usr/bin/" + name, nil
 		},
 		Stat: func(path string) (fs.FileInfo, error) {
+			if path == akmodsKey && w.keyErr != nil {
+				return nil, w.keyErr
+			}
 			if path == akmodsKey && w.keyFile {
 				return fs.Stat(fstest.MapFS{"public_key.der": &fstest.MapFile{}}, "public_key.der")
 			}

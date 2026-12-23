@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // v1Harness runs v1's own `agent-bus seat list` (cli.main, its exit mapping and its stderr

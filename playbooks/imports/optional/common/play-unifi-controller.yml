@@ -76,16 +76,40 @@
           rootless podman, and this check, need exactly one.
         quiet: true
 
-    - name: Find UniFi Data Owned Outside the Account's Subordinate ID Range
+    # Groups are mapped from /etc/subgid the same way; a file whose gid alone is outside the
+    # range is as unreachable from the namespace as one whose uid is (issue #563).
+    - name: Read the Subordinate Group ID Ranges
+      ansible.builtin.slurp:
+        src: /etc/subgid
+      register: unifi_subgid_file
+
+    - name: Resolve the Account's Subordinate Group ID Range
+      ansible.builtin.set_fact:
+        unifi_subgid_entries: >-
+          {{ (unifi_subgid_file.content | b64decode).splitlines()
+             | select('match', '^' ~ user_login ~ ':[0-9]+:[0-9]+$') | list }}
+
+    - name: Assert the Account Has Exactly One Subordinate Group ID Range
+      ansible.builtin.assert:
+        that: unifi_subgid_entries | length == 1
+        fail_msg: >-
+          /etc/subgid has {{ unifi_subgid_entries | length }} entries for {{ user_login }};
+          rootless podman, and this check, need exactly one.
+        quiet: true
+
+    - name: Find UniFi Data Owned Outside the Account's Subordinate ID Ranges
       ansible.builtin.command:
         argv: "{{ unifi_find_orphans }}"
       vars:
         unifi_subuid_start: "{{ unifi_subuid_entries[0].split(':')[1] | int }}"
         unifi_subuid_end: "{{ unifi_subuid_start | int + unifi_subuid_entries[0].split(':')[2] | int - 1 }}"
+        unifi_subgid_start: "{{ unifi_subgid_entries[0].split(':')[1] | int }}"
+        unifi_subgid_end: "{{ unifi_subgid_start | int + unifi_subgid_entries[0].split(':')[2] | int - 1 }}"
         unifi_find_orphans:
           - find
           - "{{ unifi_data_dir }}/config"
           - "{{ unifi_data_dir }}/mongodb/data"
+          - (
           - "!"
           - -user
           - "{{ user_login }}"
@@ -96,10 +120,23 @@
           - -uid
           - "+{{ unifi_subuid_end }}"
           - )
+          - -o
+          - "!"
+          - -group
+          - "{{ user_login }}"
+          - (
+          - -gid
+          - "-{{ unifi_subgid_start }}"
+          - -o
+          - -gid
+          - "+{{ unifi_subgid_end }}"
+          - )
+          - )
           - -print
           - -quit
       register: unifi_orphaned_data
       changed_when: false
+      check_mode: false
 
     - name: Reclaim Orphaned UniFi Data
       when: unifi_orphaned_data.stdout | length > 0
@@ -113,7 +150,21 @@
           ansible.builtin.command: podman container inspect --format '{{ '{{' }}.State.Running{{ '}}' }}' unifi-mongodb
           register: unifi_mongo_running_before_reclaim
           changed_when: false
-          failed_when: false  # FAIL-FAST-OK: a missing container is the "not running" answer; checked by the assert below
+          check_mode: false
+          failed_when: false  # FAIL-FAST-OK: a missing container is the "not running" answer; any other failure fails the next task
+
+        # Only "no such container" means not running; any other podman failure says
+        # nothing, and the reclaim below would change the owner of the data under a
+        # MongoDB that may be running.
+        - name: Fail When podman Could Not Say Whether UniFi MongoDB Runs Before the Reclaim
+          ansible.builtin.fail:
+            msg: >-
+              `podman container inspect unifi-mongodb` failed (rc {{ unifi_mongo_running_before_reclaim.rc }}):
+              {{ unifi_mongo_running_before_reclaim.stderr | default('') }}. The play cannot tell whether
+              MongoDB is running, so it changes nothing. Fix podman, then run this play again.
+          when:
+            - unifi_mongo_running_before_reclaim.rc != 0
+            - "'no such container' not in (unifi_mongo_running_before_reclaim.stderr | default('') | lower)"
 
         - name: Assert UniFi MongoDB Is Stopped Before the Reclaim
           ansible.builtin.assert:
@@ -257,7 +308,12 @@
         - 6789/tcp    # Speed test (optional)
       register: unifi_firewall_ports
       changed_when: false
-      failed_when: unifi_firewall_ports.rc not in [0, 1]
+      check_mode: false
+      # firewall-cmd prints its answer, yes (0) or no (1); an exit 1 without "no" is firewall-cmd
+      # itself failing (an uncaught Python error exits 1 too), never a port that is missing.
+      failed_when: >-
+        not ((unifi_firewall_ports.rc == 0 and unifi_firewall_ports.stdout == 'yes')
+        or (unifi_firewall_ports.rc == 1 and unifi_firewall_ports.stdout == 'no'))
 
     - name: Open the UniFi Ports the Firewall Does Not Allow Yet
       ansible.builtin.command:
@@ -289,6 +345,7 @@
       loop: "{{ unifi_controller_connections | default([]) }}"
       register: unifi_conn_state
       changed_when: false
+      check_mode: false
       when: unifi_controller_address is defined
 
     - name: Give each controller connection the fixed controller address
@@ -361,8 +418,12 @@
             fi
             # Remove any existing system_ip line, then append current
             if [ -f "$PROPERTIES" ]; then
-              grep -v '^system_ip=' "$PROPERTIES" > "$PROPERTIES.tmp"
-              mv "$PROPERTIES.tmp" "$PROPERTIES"
+              local props_tmp
+              props_tmp=$(mktemp -- "$PROPERTIES.tmp.XXXXXXXXXX")
+              # mktemp creates 0600; the controller reads the file with the mode it had
+              chmod --reference="$PROPERTIES" -- "$props_tmp"
+              grep -v '^system_ip=' "$PROPERTIES" > "$props_tmp"
+              mv "$props_tmp" "$PROPERTIES"
             fi
             echo "system_ip=$lan_ip" >> "$PROPERTIES"
             echo "Controller inform host set to: $lan_ip"
@@ -505,6 +566,7 @@
           admin login was not changed. Check that {{ root_dir }}/ansible.cfg names a vault
           password file that exists, then run this play again.
       when:
+        - not ansible_check_mode
         - unifi_admin_password_encrypted is not skipped
         - unifi_admin_password_encrypted.rc | default(1) != 0
 
@@ -516,7 +578,9 @@
         block: "{{ unifi_admin_password_encrypted.stdout }}"
         create: false
       become: false
-      when: unifi_admin_password is not defined
+      when:
+        - not ansible_check_mode
+        - unifi_admin_password is not defined
 
     - name: Resolve the UniFi Admin Password for This Run
       ansible.builtin.set_fact:
@@ -531,14 +595,34 @@
           ansible.builtin.command: podman container inspect --format '{{ '{{' }}.State.Running{{ '}}' }}' unifi-mongodb
           register: unifi_mongo_running
           changed_when: false
-          failed_when: false  # FAIL-FAST-OK: a missing container is the "not running" answer; rc is checked below
+          check_mode: false
+          failed_when: false  # FAIL-FAST-OK: a missing container is the "not running" answer; any other failure fails the next task
+
+        # Only "no such container" means not running; any other podman failure
+        # says nothing, and the always: below would then stop a MongoDB this play
+        # did not start (issue #640).
+        - name: Fail When podman Could Not Say Whether UniFi MongoDB Runs
+          ansible.builtin.fail:
+            msg: >-
+              `podman container inspect unifi-mongodb` failed (rc {{ unifi_mongo_running.rc }}):
+              {{ unifi_mongo_running.stderr | default('') }}. The play cannot tell whether
+              MongoDB is running, so it changes nothing. Fix podman, then run this play again.
+          when:
+            - unifi_mongo_running.rc != 0
+            - "'no such container' not in (unifi_mongo_running.stderr | default('') | lower)"
+
+        # Past the check above, a failed inspect is "no such container", whose stdout is
+        # empty, so stdout alone says whether MongoDB is already running.
+        - name: Record Whether This Play Starts UniFi MongoDB
+          ansible.builtin.set_fact:
+            unifi_mongo_started_here: "{{ unifi_mongo_running.stdout != 'true' }}"
 
         - name: Start UniFi MongoDB for the Admin Update
           ansible.builtin.command: podman compose up -d mongodb
           args:
             chdir: "{{ unifi_data_dir }}"
-          changed_when: unifi_mongo_running.rc != 0 or unifi_mongo_running.stdout != 'true'
-          when: unifi_mongo_running.rc != 0 or unifi_mongo_running.stdout != 'true'
+          changed_when: unifi_mongo_started_here | bool
+          when: unifi_mongo_started_here | bool
 
         - name: Wait for UniFi MongoDB to Answer
           ansible.builtin.command:
@@ -557,6 +641,7 @@
                    "print(JSON.stringify(db.admin.find({}, {name: 1, x_shadow: 1}).toArray().map(a => ({id: a._id.toString(), name: a.name, x_shadow: a.x_shadow || ''}))))"]
           register: unifi_admins_read
           changed_when: false
+          check_mode: false
           failed_when: false  # FAIL-FAST-OK: probe under no_log; the fail below gives the reason
           no_log: true
 
@@ -605,6 +690,7 @@
             stdin: "{{ unifi_admin_password_effective }}"
           register: unifi_admin_password_hash
           changed_when: false
+          check_mode: false
           failed_when: false  # FAIL-FAST-OK: probe under no_log; the fail below gives the reason
           no_log: true
 
@@ -657,5 +743,5 @@
       always:
         - name: Stop UniFi MongoDB if This Play Started It
           ansible.builtin.command: podman stop unifi-mongodb
-          changed_when: unifi_mongo_running.rc != 0 or unifi_mongo_running.stdout != 'true'
-          when: unifi_mongo_running.rc != 0 or unifi_mongo_running.stdout != 'true'
+          changed_when: unifi_mongo_started_here | default(false) | bool
+          when: unifi_mongo_started_here | default(false) | bool

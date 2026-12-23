@@ -5,13 +5,15 @@ Documentation=https://github.com/LongTermSupport/fedora-desktop
 # from GSettings, so the Settings switch needs no playbook run. wsi-stream exits 0 having
 # started nothing unless streaming mode is on, its startup mode is "server" and
 # server-start-at-login is true, or if a server is already running or loading (it holds
-# a lock on its PID file). Otherwise it replaces itself with wsi-stream-server, so the server
+# a lock on its PID file). Otherwise it replaces itself with _wsi-stream-server, so the server
 # is this unit's main process. Part of the graphical session: it stops at logout.
 PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
 Type=simple
+# ~/.local/bin holds the user's commands; a user manager started at boot has none of it.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
 ExecStart=%h/.local/bin/wsi-stream --server-at-login
 # No restart. The server exits 0 on its idle timeout and on the playbook's
 # `restart wsi-stream-server` handler (SIGTERM), and both are meant to leave it

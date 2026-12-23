@@ -8,6 +8,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/bus/pycompat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/bus/seat"
+	"github.com/LongTermSupport/lts-agentic-teamchat/tripwire"
 )
 
 // The clients a team may open in (element.py CLIENTS); an entry without one is an Element team.
@@ -16,8 +17,14 @@ const (
 	clientLightning = "lightning"
 )
 
-// entry is one validated team of the list.
-type entry struct{ team, baseURL, client string }
+// entry is one validated team of the list; diagnostics is its lightning_diagnostics (L16),
+// lookFrom its lightning_look_from (L18), "" when it names none, and tripwire its
+// lightning_tripwire (L20), nil when it has none.
+type entry struct {
+	team, baseURL, client, lookFrom string
+	diagnostics                     bool
+	tripwire                        *tripwire.Tripwire
+}
 
 // The list's grammar, element.py's and the pingbus rules it calls: protocol.TEAM_NAME_PATTERN,
 // teamfile.DNS_LABEL_PATTERN and SERVER_NAME_TLD. A team with no server_name has the default,
@@ -35,15 +42,18 @@ var (
 
 // The entry's keys (element.py PROFILE_KEYS).
 const (
-	keyBaseURL    = "base_url"
-	keyCAFile     = "ca_file"
-	keyClient     = "client"
-	keyServerName = "server_name"
-	keyTeam       = "team"
+	keyBaseURL     = "base_url"
+	keyCAFile      = "ca_file"
+	keyClient      = "client"
+	keyDiagnostics = "lightning_diagnostics"
+	keyLookFrom    = "lightning_look_from"
+	keyTripwire    = "lightning_tripwire"
+	keyServerName  = "server_name"
+	keyTeam        = "team"
 )
 
 // entryKeys are the keys in the order a refusal lists them.
-var entryKeys = []string{keyBaseURL, keyCAFile, keyClient, keyServerName, keyTeam}
+var entryKeys = []string{keyBaseURL, keyCAFile, keyClient, keyDiagnostics, keyLookFrom, keyTripwire, keyServerName, keyTeam}
 
 // parseEntries is element.py parse_profiles over the stdin text (L3).
 func parseEntries(text string) ([]entry, error) {
@@ -66,7 +76,18 @@ func parseEntries(text string) ([]entry, error) {
 		}
 		entries = append(entries, e)
 	}
-	return entries, nil
+	return entries, checkLookSources(entries)
+}
+
+// checkLookSources holds that each look source is itself listed for Lightning.
+func checkLookSources(entries []entry) error {
+	for _, e := range entries {
+		named := func(other entry) bool { return other.team == e.lookFrom && other.client == clientLightning }
+		if e.lookFrom != "" && !slices.ContainsFunc(entries, named) {
+			return refuse("team %s: %s must name a team listed for %s", e.team, keyLookFrom, clientLightning)
+		}
+	}
+	return nil
 }
 
 // parseEntry is element.py _parse_one, in its order, up to the team's name.
@@ -116,15 +137,108 @@ func parseTeam(team string, d *pycompat.Dict) (entry, error) {
 			return entry{}, refuseKey(keyCAFile, why)
 		}
 	}
-	client := clientElement
-	if has(d, keyClient) {
-		named, ok := text(d, keyClient)
-		if !ok || (named != clientElement && named != clientLightning) {
-			return entry{}, refuseKey(keyClient, "must be one of "+clientElement+", "+clientLightning)
-		}
-		client = named
+	client, why := checkClient(d)
+	if why != "" {
+		return entry{}, refuseKey(keyClient, why)
 	}
-	return entry{team: team, baseURL: baseURL, client: client}, nil
+	diagnostics, why := checkDiagnostics(d, client)
+	if why != "" {
+		return entry{}, refuseKey(keyDiagnostics, why)
+	}
+	lookFrom, why := checkLookFrom(d, team, client)
+	if why != "" {
+		return entry{}, refuseKey(keyLookFrom, why)
+	}
+	tw, why := checkTripwire(d, diagnostics)
+	if why != "" {
+		return entry{}, refuseKey(keyTripwire, why)
+	}
+	return entry{team: team, baseURL: baseURL, client: client, diagnostics: diagnostics, lookFrom: lookFrom, tripwire: tw}, nil
+}
+
+// tripwireKeys are a lightning_tripwire's keys.
+var tripwireKeys = []string{"max", "trip"}
+
+// checkTripwire is element.py _check_tripwire: lightning_tripwire, when named, is an object of
+// exactly trip and max, each a whole number of M or G, max at least tripwire.MinMargin above
+// trip, on a team whose lightning_diagnostics is true (the watch that trips it runs only then,
+// and its capture reads that log). It is the tripwire and the refusal, "" when there is none.
+func checkTripwire(d *pycompat.Dict, diagnostics bool) (*tripwire.Tripwire, string) {
+	found, ok := d.Get(keyTripwire)
+	if !ok {
+		return nil, ""
+	}
+	if !diagnostics {
+		return nil, "is only for a team whose " + keyDiagnostics + " is true"
+	}
+	obj, isObject := found.(*pycompat.Dict)
+	if !isObject || !slices.Equal(slices.Sorted(slices.Values(obj.Keys())), tripwireKeys) {
+		return nil, "must be an object of exactly trip and max"
+	}
+	trip, tripText := text(obj, "trip")
+	maxSize, maxText := text(obj, "max")
+	switch {
+	case !tripText:
+		return nil, "trip must be a whole number of M or G, such as 3G"
+	case !maxText:
+		return nil, "max must be a whole number of M or G, such as 4G"
+	}
+	tw, err := tripwire.New(trip, maxSize)
+	if err != nil {
+		return nil, err.Error()
+	}
+	return &tw, ""
+}
+
+// checkClient is the entry's client, element when it names none, and the refusal, "" when there
+// is none.
+func checkClient(d *pycompat.Dict) (string, string) {
+	if !has(d, keyClient) {
+		return clientElement, ""
+	}
+	named, ok := text(d, keyClient)
+	if !ok || (named != clientElement && named != clientLightning) {
+		return "", "must be one of " + clientElement + ", " + clientLightning
+	}
+	return named, ""
+}
+
+// checkLookFrom is element.py _check_look_from: lightning_look_from, when named, is another
+// team's name, on a lightning team (L18); that the team is listed for lightning is
+// parseEntries' check. It is the value and the refusal, "" when there is none.
+func checkLookFrom(d *pycompat.Dict, team, client string) (string, string) {
+	found, ok := d.Get(keyLookFrom)
+	if !ok {
+		return "", ""
+	}
+	from, isText := found.(pycompat.Str)
+	switch {
+	case !isText || !teamName.MatchString(string(from)):
+		return "", "must name a team (" + teamPattern + ")"
+	case client != clientLightning:
+		return "", "is only for a team whose client is " + clientLightning
+	case string(from) == team:
+		return "", "must name another team"
+	}
+	return string(from), ""
+}
+
+// checkDiagnostics is element.py _check_diagnostics: lightning_diagnostics, false when absent, is
+// true or false, and true only for a lightning team. It is the value and the refusal, "" when
+// there is none.
+func checkDiagnostics(d *pycompat.Dict, client string) (bool, string) {
+	found, ok := d.Get(keyDiagnostics)
+	if !ok {
+		return false, ""
+	}
+	on, isBool := found.(pycompat.Bool)
+	switch {
+	case !isBool:
+		return false, "must be true or false"
+	case bool(on) && client != clientLightning:
+		return false, "is only for a team whose client is " + clientLightning
+	}
+	return bool(on), ""
 }
 
 // has is whether the entry names key, null included.

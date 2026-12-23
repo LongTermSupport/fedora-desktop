@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // acceptedMark is the line of ssh's -v output that says the host accepts an offered key, before

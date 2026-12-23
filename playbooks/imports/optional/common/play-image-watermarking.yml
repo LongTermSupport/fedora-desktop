@@ -24,6 +24,7 @@
       ansible.builtin.command: magick --version
       register: magick_version
       changed_when: false
+      check_mode: false
 
     - name: Assert ImageMagick is version 7.x (watermark requires `magick`, not legacy `convert`)
       ansible.builtin.assert:
@@ -40,6 +41,7 @@
         owner: root
         group: root
         mode: "0755"
+      register: image_watermarking_dir_l38
 
     # The command is a Go binary (src-go/cmd/watermark, Plan 00192), built as the login user
     # and installed root-owned at its old path by the shared build-go-command.yml.
@@ -58,6 +60,7 @@
         owner: root
         group: root
         mode: "0644"
+      when: not (ansible_check_mode and image_watermarking_dir_l38 is changed)
 
     - name: Deploy example defaults config
       ansible.builtin.copy:
@@ -66,6 +69,7 @@
         owner: root
         group: root
         mode: "0644"
+      when: not (ansible_check_mode and image_watermarking_dir_l38 is changed)
 
     - name: Display installation summary
       ansible.builtin.debug:

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 func TestPickTokenTakesTheLatestUsableFileOfTheName(t *testing.T) {
@@ -117,7 +117,7 @@ func TestFirstRunSignsInAndKeepsTheToken(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, w.stderr)
 	}
 	fg := w.run.Foregrounds()
-	if len(fg) != 1 || !strings.Contains(fg[0].Line(), "--entrypoint claude") || !strings.HasSuffix(fg[0].Line(), "setup-token") {
+	if len(fg) != 1 || !strings.Contains(fg[0].Line(), "--entrypoint claude") || !strings.HasSuffix(fg[0].Line(), "setup-token") || !strings.Contains(fg[0].Line(), strings.Join(limitRun, " ")) {
 		t.Fatalf("sign-in %v", fg)
 	}
 	if !w.guard.cmds[0].Secrets[0].Is(testToken) {
@@ -178,7 +178,7 @@ func TestDecliningARetryCancels(t *testing.T) {
 	if code := w.app.Run(context.Background(), nil); code != term.ExitCancelled {
 		t.Fatalf("exit %d", code)
 	}
-	if !strings.Contains(w.stderr.String(), "Please answer") {
+	if !strings.Contains(w.stderr.String(), "Answer y or n.") {
 		t.Fatalf("stderr %q", w.stderr)
 	}
 }

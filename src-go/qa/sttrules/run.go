@@ -2,8 +2,13 @@
 // present from its cache snapshot, a dropdown label that explains itself, a test whose pass
 // hangs on a wall-clock margin too tight for a loaded host, and a job's end published before its
 // cleanup. The same engine runs .semgrep/hook-handlers.yml as a gate of its own (HookHandlers:
-// code the hooks daemon loads resolving a path against the daemon's working directory) and
-// .semgrep/walk-open.yml (WalkOpen: a walked directory entry opened unchecked). The
+// code the hooks daemon loads resolving a path against the daemon's working directory),
+// .semgrep/walk-open.yml (WalkOpen: a walked directory entry opened unchecked) and
+// .semgrep/stdin-wait.yml (StdinWait: stdin read directly, which can wait silently for ever) and
+// .semgrep/exit-count.yml (ExitCount: rpm's exit status, a count, read as a fixed code) and
+// .semgrep/statvfs-size.yml (StatvfsSize: a statvfs block count sized by the I/O size) and
+// .semgrep/path-run-import.yml (PathRunImport: a runnable file whose own-package import works
+// only under python3 -m). The
 // rules are semgrep data, proven against a fixture per language on every run; this package
 // owns what is scanned, the proof that every rule still matches, and the refusal to pass over a
 // file the analyser did not read. The specification is the plan's SPEC-qa-speech-to-text-rules.md.
@@ -53,6 +58,30 @@ const (
 	walkPyFixtureFile = ".semgrep/walk-open.py"
 )
 
+// The stdin-wait rule file and its fixture, relative to the repository root.
+const (
+	stdinRuleFile      = ".semgrep/stdin-wait.yml"
+	stdinPyFixtureFile = ".semgrep/stdin-wait.py"
+)
+
+// The exit-count rule file and its fixture, relative to the repository root.
+const (
+	exitCountRuleFile      = ".semgrep/exit-count.yml"
+	exitCountPyFixtureFile = ".semgrep/exit-count.py"
+)
+
+// The statvfs-size rule file and its fixture, relative to the repository root.
+const (
+	statvfsRuleFile      = ".semgrep/statvfs-size.yml"
+	statvfsPyFixtureFile = ".semgrep/statvfs-size.py"
+)
+
+// The path-run-import rule file and its fixture, relative to the repository root.
+const (
+	pathRunImportRuleFile      = ".semgrep/path-run-import.yml"
+	pathRunImportPyFixtureFile = ".semgrep/path-run-import.py"
+)
+
 // Spec is one rule file and the gate that runs it: its command, the languages its rules are
 // written for and the fixture each is proven against, and how its findings are headed. The rule
 // files are separate gates so a rule is run, reported and documented with the code it guards.
@@ -97,6 +126,53 @@ var WalkOpen = Spec{
 	usage:     walkUsageText,
 }
 
+// StdinWait is the gate for the rule in .semgrep/stdin-wait.yml (issue #260): Python that reads
+// stdin directly instead of through helpers/stdin_text. What it leaves out (the reader itself,
+// the finished plans) is the rule's own paths.exclude, with the reason beside it.
+var StdinWait = Spec{
+	command:   "qa-stdin-wait",
+	title:     "stdin-wait rule",
+	ruleFile:  stdinRuleFile,
+	languages: []language{langPy},
+	fixtures:  map[language]string{langPy: stdinPyFixtureFile},
+	usage:     stdinUsageText,
+}
+
+// ExitCount is the gate for the rule in .semgrep/exit-count.yml (Plan 00286 Task 3.2): Python
+// that hands rpm a list of arguments and reads its exit status, the number of them that failed
+// (capped at 254), as a fixed code.
+var ExitCount = Spec{
+	command:   "qa-exit-count",
+	title:     "exit-count rule",
+	ruleFile:  exitCountRuleFile,
+	languages: []language{langPy},
+	fixtures:  map[language]string{langPy: exitCountPyFixtureFile},
+	usage:     exitCountUsageText,
+}
+
+// StatvfsSize is the gate for the rule in .semgrep/statvfs-size.yml (Plan 00290, issue #657):
+// Python that sizes a statvfs block count by anything but the fragment size f_frsize.
+var StatvfsSize = Spec{
+	command:   "qa-statvfs-size",
+	title:     "statvfs-size rule",
+	ruleFile:  statvfsRuleFile,
+	languages: []language{langPy},
+	fixtures:  map[language]string{langPy: statvfsPyFixtureFile},
+	usage:     statvfsUsageText,
+}
+
+// PathRunImport is the gate for the rule in .semgrep/path-run-import.yml (issue #708): a Python
+// file with a __main__ block that imports this repository's helpers or tests package before
+// putting the checkout root on sys.path, so running it by path fails with ModuleNotFoundError.
+var PathRunImport = Spec{
+	command:   "qa-path-run-import",
+	title:     "path-run-import rule",
+	ruleFile:  pathRunImportRuleFile,
+	languages: []language{langPy},
+	fixtures:  map[language]string{langPy: pathRunImportPyFixtureFile},
+	usage:     pathRunImportUsageText,
+}
+
 // The options that take a value.
 const (
 	flagRoot    = "--root"
@@ -135,9 +211,14 @@ not complete (semgrep missing or broken, a file handed to it not scanned).
 
 const hookUsageText = `usage: qa-hook-handler-rules [--root DIR] [--scripts DIR] [PATH...]
 
-The rules in .semgrep/hook-handlers.yml (code the hooks daemon loads that resolves a path against
-the daemon's working directory) over every Python file git would publish, after proving each rule
-against its fixture in .semgrep/.
+The rules in .semgrep/hook-handlers.yml (hook-path-resolved-against-cwd: code the hooks daemon
+loads that resolves a path against the daemon's working directory; hook-regex-over-raw-command and
+hook-regex-over-command-parameter: a handler that matches text against the raw Bash command line,
+except through the one sanctioned judge, judge_raw_command_line of the module _raw_command_judge,
+trusted by its name; hook-sanctioned-name-impostor: a function or import that borrows a name the
+exemption trusts)
+over every Python file git would publish, after proving each rule against its fixture in
+.semgrep/. The run names the rules it proved on a "proved:" line before the verdict.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
@@ -153,6 +234,68 @@ const walkUsageText = `usage: qa-walk-open [--root DIR] [--scripts DIR] [PATH...
 The rule in .semgrep/walk-open.yml (Python that opens an entry a directory walk found without
 checking it is a regular file, so a named pipe blocks it for ever) over every Python file git
 would publish, after proving the rule against its fixture in .semgrep/.
+
+  --root DIR      the repository root (default: the parent of --scripts, else the current directory)
+  --scripts DIR   the scripts directory; the root is its parent
+  PATH            judge these files only (relative to the root) instead of every one
+  -h, --help      this text
+
+Exit codes: 0 clean, 1 a finding or a rule that failed its fixture, 2 bad usage or the run could
+not complete (semgrep missing or broken, a file handed to it not scanned).
+`
+
+const stdinUsageText = `usage: qa-stdin-wait [--root DIR] [--scripts DIR] [PATH...]
+
+The rule in .semgrep/stdin-wait.yml (Python that reads stdin directly instead of through
+helpers/stdin_text, so an open pipe that nothing writes to or closes holds it silently for ever)
+over every Python file git would publish, less what the rule itself excludes, after proving the
+rule against its fixture in .semgrep/.
+
+  --root DIR      the repository root (default: the parent of --scripts, else the current directory)
+  --scripts DIR   the scripts directory; the root is its parent
+  PATH            judge these files only (relative to the root) instead of every one
+  -h, --help      this text
+
+Exit codes: 0 clean, 1 a finding or a rule that failed its fixture, 2 bad usage or the run could
+not complete (semgrep missing or broken, a file handed to it not scanned).
+`
+
+const exitCountUsageText = `usage: qa-exit-count [--root DIR] [--scripts DIR] [PATH...]
+
+The rule in .semgrep/exit-count.yml (Python that hands rpm a list of arguments and compares its
+exit status, the number of them that failed, with a fixed code such as 1 or "0 or 1") over every
+Python file git would publish, after proving the rule against its fixture in .semgrep/.
+
+  --root DIR      the repository root (default: the parent of --scripts, else the current directory)
+  --scripts DIR   the scripts directory; the root is its parent
+  PATH            judge these files only (relative to the root) instead of every one
+  -h, --help      this text
+
+Exit codes: 0 clean, 1 a finding or a rule that failed its fixture, 2 bad usage or the run could
+not complete (semgrep missing or broken, a file handed to it not scanned).
+`
+
+const statvfsUsageText = `usage: qa-statvfs-size [--root DIR] [--scripts DIR] [PATH...]
+
+The rule in .semgrep/statvfs-size.yml (Python that sizes a statvfs block count, f_blocks, f_bfree
+or f_bavail, by anything but the fragment size f_frsize, such as the I/O size f_bsize) over every
+Python file git would publish, after proving the rule against its fixture in .semgrep/.
+
+  --root DIR      the repository root (default: the parent of --scripts, else the current directory)
+  --scripts DIR   the scripts directory; the root is its parent
+  PATH            judge these files only (relative to the root) instead of every one
+  -h, --help      this text
+
+Exit codes: 0 clean, 1 a finding or a rule that failed its fixture, 2 bad usage or the run could
+not complete (semgrep missing or broken, a file handed to it not scanned).
+`
+
+const pathRunImportUsageText = `usage: qa-path-run-import [--root DIR] [--scripts DIR] [PATH...]
+
+The rule in .semgrep/path-run-import.yml (a Python file with a __main__ block that imports this
+repository's helpers or tests package before putting the checkout root on sys.path, so running it
+by path fails with ModuleNotFoundError) over every Python file git would publish, after proving
+the rule against its fixture in .semgrep/.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
@@ -217,6 +360,8 @@ type gate struct {
 	root    string
 	scripts string
 	stdout  bytes.Buffer
+	// proved is each rule the fixture proved, once, sorted: the run names them before its verdict.
+	proved []string
 	// verdict is the exit status of a run that completed.
 	verdict ExitCode
 }
@@ -295,7 +440,7 @@ func (g *gate) run(paths []string) error {
 	if err != nil {
 		return err
 	}
-	got, err := g.scan(ctx, rules, sets)
+	got, err := g.scan(ctx, rules, g.withoutExcluded(rules, sets, len(paths) > 0))
 	if err != nil {
 		return err
 	}

@@ -32,7 +32,7 @@ done
     exit 1
 }
 # shellcheck source-path=SCRIPTDIR
-# shellcheck source=../_planlib.inc.bash
+# shellcheck source=../../_planlib.inc.bash
 source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
 
@@ -63,13 +63,22 @@ fi
 
 plan_require_host "it drives the deployed launcher library, tmux and systemd --user on this machine"
 plan_start_log auto
+# The steps' throwaway ccy project is a git repository: under PLAN_GIT_TMP, outside the
+# checkout, which the steps inherit.
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../../_git-tmp.inc.bash
+source "${PLAN_REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
+plan_git_tmp
 
 STEPS="${PLAN_SCRIPT_DIR}/insulation-steps.bash"
 STATE="${PLAN_RUN_DIR}/state"
 readonly STEPS STATE
 
-# Whatever happens, the throwaway session and fake terminals must not outlive the run.
-trap 'bash "${STEPS}" cleanup "${STATE}"' EXIT
+# Whatever happens, the throwaway session and fake terminals must not outlive the run. A
+# registered cleanup, not a trap of its own, which would replace the library's handler and
+# with it the removal of PLAN_GIT_TMP and the run log's final lines.
+insulation_cleanup() { bash "${STEPS}" cleanup "${STATE}"; }
+plan_on_cleanup insulation_cleanup
 
 plan_deploy_leg "deployed library matches the repo; tmux, systemd-run, python3 present" \
     bash "${STEPS}" preconditions "${STATE}"
@@ -97,8 +106,8 @@ plan_deploy_leg "deployed host cc wrapper: enters tmux before its token chooser"
     bash "${STEPS}" real-cc-launch "${STATE}"
 plan_deploy_leg "no-op inside tmux and without a terminal" \
     bash "${STEPS}" not-applicable "${STATE}"
-plan_deploy_leg "throwaway session removed" \
-    bash "${STEPS}" cleanup "${STATE}"
+printf '==> throwaway session removed\n'
+insulation_cleanup # the same call an interrupted run makes through plan_on_cleanup
 
 printf '\nTask 5.2 is still yours: with a real ccy session running, kill Ptyxis\n'
 printf '(pkill -x ptyxis), open a new terminal, cd to the project and run ccy.\n'

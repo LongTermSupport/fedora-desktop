@@ -4,8 +4,8 @@
  *
  * Ctrl+Insert and Alt+Insert choose Claude post-processing at the start of a recording.
  * These items run it on the last transcription after the fact, one item per style. The
- * work is wsi-postprocess's (src-go/cmd/wsi-postprocess): it reads the file Copy Last
- * Transcription reads, runs wsi-claude-process and saves Claude's text apart, in
+ * work is _wsi-postprocess's (src-go/cmd/wsi-postprocess): it reads the file Copy Last
+ * Transcription reads, runs _wsi-claude-process and saves Claude's text apart, in
  * last-postprocessed.txt, so Copy Last Transcription still gives the transcription. The
  * panel puts Claude's text on the clipboard (Ctrl+V), as the recorders do when Claude
  * fails; it never pastes, since a menu click leaves no window it could be sure of. Every
@@ -49,7 +49,7 @@ export function recordKeys(offered) {
     return RECORD_KEYS.filter(k => offered || k.kind === 'dictation');
 }
 
-const TOOL = 'wsi-postprocess';
+const TOOL = '_wsi-postprocess';
 const PREVIEW_CHARS = 120;
 
 /** The command line for one run. */

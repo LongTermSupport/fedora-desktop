@@ -76,3 +76,12 @@ func declared(err error) term.ExitCode {
 	}
 	return term.ExitFailure
 }
+
+// passedOn keeps the child's code through the named pass-through, from a package whose spec does
+// not make the child's code its own.
+func passedOn(err error) term.ExitCode {
+	if ee, ok := errors.AsType[ExitError](err); ok {
+		return term.PassThrough(ee.Code) // want `term.PassThrough outside a command whose spec makes the child's code its own`
+	}
+	return term.ExitFailure
+}

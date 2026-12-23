@@ -62,8 +62,9 @@ Python and are run from the directory the binary is in.
   Enter after a paste, no marker, no language, notifications on, no Claude, model `sonnet`,
   style `corporate`. Any other argument not starting with `-` is a whisper.cpp server address
   (`host:port`); `-n` is `127.0.0.1:58080`; the last one given wins.
-- W2. `-h`/`--help` prints the usage text to stderr and exits 0 (arguments are read left to
-  right; an error before it wins).
+- W2. `-h`/`--help` prints the usage text to stdout and exits 0 (arguments are read left to
+  right; an error before it wins). Departure: the bash printed it to stderr; the usage asked
+  for is the payload (Plan 00269, the help detector `internal/helpcheck`).
 - W3. Argument errors: an option that takes a value given none
   (`<option> requires a value`), `--paste-with-shift` other than `0` or `1`
   (`--paste-with-shift requires 0 (Ctrl+V) or 1 (Ctrl+Shift+V), got: <v>`), an unknown
@@ -179,9 +180,11 @@ Python and are run from the directory the binary is in.
 
 ### Transcribing
 
-- W20. `sox <wav> <wav>.resampled.wav rate 16k` (stderr shown with `-d`), then the result
+- W20. `sox <wav> <dir>/<wav name>.resampled.wav rate 16k` (stderr shown with `-d`; `<dir>` a
+  directory the run makes beside the recording, `<wav>.sox-<random>`, removed after: no link
+  planted at a predictable name in the shared temporary directory is followed, issue 417), then the result
   replaces the recording; either failing is W9, exit 1. `soxi -D <wav>`: a duration under 1 s
-  is padded (`sox <wav> <wav>.padded pad 0 1`, then it replaces the recording; failing is W9,
+  is padded (`sox <wav> <dir>/<wav name>.padded pad 0 1`, then it replaces the recording; failing is W9,
   exit 1); soxi failing or printing no number is a problem (W9 problem) and the pad is skipped.
 - W21. The `TRANSCRIBING` state. With a server:
   `curl -S -s <addr>/inference -H Content-Type: multipart/form-data -F file=@<wav> -F temperature=0.0 -F temperature_inc=0.2 -F response_format=text`; a failing curl is
@@ -228,7 +231,8 @@ Python and are run from the directory the binary is in.
   `WARN: The panel did not say how to paste into the focused window (<why>); using the key chosen at Insert` (`<why>` is `no answer within 2 s` or the failure). `gone`: the target is
   closed. Focused, or a three-field answer: the key is Ctrl+Shift+V when `with_shift`, the
   save follows when `save_after`, and the log says
-  `Pasting into '<wm_class>': <keys>[, then Ctrl+S]`. Not focused: the panel is giving focus
+  `Pasting into '<wm_class>': <keys>[, then Ctrl+S]` (a paste rule's keys instead: W36).
+  Not focused: the panel is giving focus
   back, so it is asked again every 0.1 s, up to 20 more times (then the target is
   `unfocused`), and once it is focused again it must stay focused for 5 more answers before the
   paste (any loss starts the settle again); the paste is then marked refocused.
@@ -265,11 +269,45 @@ Python and are run from the directory the binary is in.
   `The text was pasted but not sent: <why>` (W9) and a notification that stays
   `The text was pasted but not sent: <why>. No Enter was pressed.`, exit 1, and neither the
   Enter nor the save is pressed. Then, unless `--no-auto-enter`, `ydotool key 28:1 28:0`; a
-  failure is a problem (W9) and the paste stands.
+  failure is a problem (W9) and the paste stands. A paste rule's `send_keys` replace this
+  Enter and the save of W34 (W36).
 - W34. Then, when the panel asked for a save, `ydotool key 29:1 31:1 31:0 29:0` (log
   `Save simulated via Ctrl+S`); a failure is the problem
   `The text was pasted but the save (Ctrl+S) failed (exit code: <n>)`.
 - W35. Then `SUCCESS` with the 60-character preview. Exit 0.
+- W36. Paste rules (issue #726): `$XDG_CONFIG_HOME/speech-to-text/paste-rules.json` (else
+  `~/.config/...`), a JSON array of rules in order, each
+  `{"app": "<regex>", "paste_keys": "<keys>", "send_keys": "<keys>"}`, and no other field.
+  `app` is a Go regular expression matched against the `<wm_class>` of a W30 answer
+  (unanchored: `^...$` for the whole name); the first rule that matches decides, and an app
+  no rule matches, or a paste with no W30 answer, keeps the defaults of W30-W34 exactly.
+  `<keys>` is chords separated by spaces, each chord key names joined by `+` with the
+  modifiers (`Ctrl`, `Shift`, `Alt`, `Super`) first and one other key last (`A`-`Z`,
+  `0`-`9`, `Enter`, `Tab`, `Space`, `Insert`, `Escape`, `Backspace`, `Delete`), any case:
+  `Ctrl+Shift+V`, `Enter Ctrl+S`. `paste_keys` replaces the paste key of W32;
+  `send_keys` replaces both the Enter of W33 and the save of W34, and `none` sends nothing; an
+  empty or absent field keeps that default, and a rule must set one of the two.
+  `--no-auto-enter` still sends nothing after the paste. The log says
+  `Pasting into '<wm_class>' (paste rule <n>): <paste keys>, then <send keys>`. A missing
+  file is no rules. With `-a`, the file is read in the preflight, before the recording, and
+  any fault is `Cannot use the paste rules in <path>: <cause>` (W9), exit 1, so a bad rule
+  is never skipped; `<cause>` names the rule by its number and the fault: not a JSON array of
+  rules (`null` included), an unknown field, no `app`, an `app` that does not compile, a rule
+  with neither keys field, `paste_keys` of `none`, a keys field of only spaces, or an unknown
+  key name (with the names it takes).
+  `wsi --paste-rule <wm_class>` records nothing: it reads the same file and prints one JSON
+  line, `{"rule":<n>,"paste":<keys>,"send":<keys>,"send_set":<bool>,"paste_names":"<s>","send_names":"<s>"}`
+  (the names are the chords as the log names them, `""` where the default stays), where `<keys>` is
+  each chord's ydotool events (`[["29:1","28:1","28:0","29:0"]]`), `rule` 0 and `null` keys
+  mean no rule matched, `paste` null keeps the default paste key, and `send_set` false the
+  default Enter and save (`send` `[]` with `send_set` is `none`); a fault is
+  `wsi: Cannot use the paste rules in <path>: <cause>` on stderr, exit 1. An empty
+  `<wm_class>` matches no rule, so it only checks the file. `wsi-stream` (streaming mode)
+  asks it, so both recorders read one definition of a rule (the matching is Go's regexp,
+  which Python's `re` does not equal). It checks the file before it records, and asks again
+  at each paste, so a file edited during a streaming dictation takes effect at the next paste,
+  and one broken then is a paste target that cannot be used: the text goes to the clipboard,
+  said, with the cause. wsi reads the file once, in the preflight.
 
 ## 4. watermark expectations
 

@@ -510,7 +510,8 @@ func TestScannedPathsWithADotSlashPrefixMatch(t *testing.T) {
 func TestFindingsFromBothHalvesAreSortedAndSummarised(t *testing.T) {
 	w := newWorld(t, map[string]string{"scripts/waits.bash": waitingScript})
 	w.fake.scan = func(argv []string) proc.Result {
-		result := jsonResult{CheckID: "ready-wait-ignores-child-exit", Path: "./helpers/mod.py"}
+		// Qualified as semgrep qualifies an id without --no-rewrite-rule-ids: shown bare (issue #646).
+		result := jsonResult{CheckID: "home.runner.work..semgrep.ready-wait-ignores-child-exit", Path: "./helpers/mod.py"}
 		result.Start.Line = 7
 		return reportFor(t, handed(argv), []jsonResult{result}, nil)
 	}

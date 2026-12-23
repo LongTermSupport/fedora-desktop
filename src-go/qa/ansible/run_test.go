@@ -173,7 +173,7 @@ func TestMainReportsEveryCheckInOrder(t *testing.T) {
 	if got := strings.Join(order, " "); got != want {
 		t.Fatalf("order %q want %q\n%s", got, want, res.out)
 	}
-	if !strings.Contains(res.out, "✗ ansible: 10 violation(s) — 1 fail-fast, 1 hygiene, 1 self-ref var, 2 scope/guard, 2 deprecated fact var, 1 regex backref, 1 regex escape, 1 root umask, 0 play ux, 0 sudoers rule\n") {
+	if !strings.Contains(res.out, "✗ ansible: 10 violation(s) — 1 fail-fast, 1 hygiene, 1 self-ref var, 1 scope, 1 audience, 1 deprecated fact var, 1 guessed uid in a runtime path, 1 regex-backref-escape, 1 regex-class-escape, 1 root-umask, 0 play-ux, 0 sudoers-rule\n") {
 		t.Fatalf("summary:\n%s", res.out)
 	}
 }

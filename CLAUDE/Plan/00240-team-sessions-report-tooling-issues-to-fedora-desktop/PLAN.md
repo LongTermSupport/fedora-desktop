@@ -1,6 +1,6 @@
 # Plan 00240: team sessions report tooling issues to fedora desktop
 
-**Status**: Not Started
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/145; a fresh plan is made there
 **Created**: 2026-10-30
 **Owner**: joseph
 **Priority**: High

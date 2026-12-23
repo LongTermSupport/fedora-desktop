@@ -1,6 +1,6 @@
 # Plan 00224: coordinator desktop notifications
 
-**Status**: Not Started (plan only; decisions D1-D14 in DESIGN.md carry coordinator defaults)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/142; a fresh plan is made there
 **Created**: 2026-10-23
 **Owner**: joseph
 **Priority**: Medium

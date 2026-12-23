@@ -2,7 +2,7 @@
 // into the commands that delete them, or refused. A candidate is refused, never dropped, when it
 // is exempt or parked in scripts/branch-policy.toml (read by branchhygiene.ReadPolicy, as
 // qa-branch-hygiene reads it), when it is a release line (F followed by a digit: F44, F42,
-// F44-arm), when it is origin's default branch, when origin has no branch of that name, or when
+// F45), when it is origin's default branch, when origin has no branch of that name, or when
 // origin has no refs/archive/<name> at exactly the branch's tip. One refusal refuses the list:
 // the owner gets a delete list only when every name passes. It deletes nothing itself.
 //

@@ -1,9 +1,9 @@
 // Package matrixclients is the one list of the Matrix desktop clients this repository installs,
 // read by every Go guard that keeps an agent away from a human's Matrix session (issue #251).
 //
-// The list is helpers/pingbus/matrix_clients.json, which pingbus (Python) reads at run time;
-// clients.json here is its copy, embedded, and this package's tests hold the two equal byte for
-// byte. Each client is a Flatpak whose data lives under ~/.var/app/<app_id>, with any native
+// The list is clients.json here, embedded; it is the one source of truth. (helpers/pingbus
+// keeps an older copy for the v1 Python until v1 is removed; no test holds the two equal.)
+// Each client is a Flatpak whose data lives under ~/.var/app/<app_id>, with any native
 // install's folders (parent/name, and parent/name-<profile> when it has profiles), and whether it
 // keeps its session in the keyring. The same file names, in legacy_consent, the clients a consent
 // record written before the record named its clients was given for.
@@ -28,6 +28,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 //go:embed clients.json
@@ -130,15 +132,6 @@ func Words(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
-// AppIDs are the clients' app ids, in order.
-func AppIDs(clients []Client) []string {
-	ids := make([]string, 0, len(clients))
-	for _, c := range clients {
-		ids = append(ids, c.AppID)
-	}
-	return ids
-}
-
 // Found is a client's profile found under a home.
 type Found struct {
 	Client Client
@@ -153,8 +146,12 @@ func (l List) Present(home string) ([]Found, error) {
 	var found []Found
 	for _, c := range l.Clients {
 		flatpak := filepath.Join(home, c.FlatpakDir())
-		if _, err := os.Lstat(flatpak); err == nil {
+		_, err := os.Lstat(flatpak)
+		switch {
+		case err == nil:
 			found = append(found, Found{c, flatpak})
+		case !fsx.Absent(err):
+			return nil, fmt.Errorf("%s cannot be looked at to find a %s profile (%w)", flatpak, c.Name, err)
 		}
 		for _, n := range c.Native {
 			paths, err := nativeProfiles(home, c, n)
@@ -231,13 +228,26 @@ const (
 // Accepted is config.accepted_clients: the app ids the record under home accepts, when it is a
 // regular file of uid's that no one else can read or write, in a real directory of uid's, and
 // reads as a consent record; nil when there is no such record. A record that accepts no client
-// is an empty, non-nil list.
-func (l List) Accepted(home string, uid int) []string {
+// is an empty, non-nil list. The error is only a record directory that could not be looked at: an
+// absent one, or one that is not a record as pingbus reads it, is nil without an error.
+func (l List) Accepted(home string, uid int) ([]string, error) {
 	dir := filepath.Join(home, AcceptedDir)
 	info, err := os.Lstat(dir)
-	if err != nil || !info.IsDir() || !ownedBy(info, uid) {
-		return nil
+	if fsx.Absent(err) {
+		return nil, nil
 	}
+	if err != nil {
+		return nil, fmt.Errorf("the consent record directory cannot be looked at: %w", err)
+	}
+	if !info.IsDir() || !ownedBy(info, uid) {
+		return nil, nil
+	}
+	return l.acceptedIn(dir, uid), nil
+}
+
+// acceptedIn is the app ids the record file in dir accepts; nil when it is not a record as pingbus
+// reads it, whatever the reason (a link, another's file, too open, unreadable, not a consent record).
+func (l List) acceptedIn(dir string, uid int) []string {
 	f, err := os.OpenFile(filepath.Clean(filepath.Join(dir, AcceptedFile)), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {
 		return nil
@@ -330,7 +340,13 @@ func relativeDir(dir string) bool {
 // not a folder holds none.
 func nativeProfiles(home string, c Client, n Native) ([]string, error) {
 	parent := filepath.Join(home, n.Parent)
-	if !isDir(parent) {
+	info, err := os.Stat(parent)
+	switch {
+	case err != nil && fsx.Absent(err):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("%s cannot be looked at to find a %s profile (%w)", parent, c.Name, err)
+	case !info.IsDir():
 		return nil, nil
 	}
 	entries, err := os.ReadDir(parent)
@@ -344,10 +360,4 @@ func nativeProfiles(home string, c Client, n Native) ([]string, error) {
 		}
 	}
 	return paths, nil
-}
-
-// isDir is whether path is a folder, through a link (pathlib's is_dir).
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
 }

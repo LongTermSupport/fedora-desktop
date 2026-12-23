@@ -339,7 +339,7 @@ export class PanelSession {
         }
         if (session.launch.kind === 'article' && session.state === 'LAUNCHING' && !failed &&
             !session.cancelled) {
-            // wsi-article-window hands a second launch to the window already open
+            // _wsi-article-window hands a second launch to the window already open
             this._log(`Launched process ended (${how}) before a report; waiting for the ` +
                 'recorder it handed to');
             return;

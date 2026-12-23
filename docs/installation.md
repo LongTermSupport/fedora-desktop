@@ -104,11 +104,15 @@ server it stops before changing anything.
 - **No accounts needed.** No GitHub account, no SSH key, no email address, no vault
   password to choose: one is made at random and stays on this computer. Some apps are
   downloaded from public GitHub pages, which needs no account.
-- **Claude is included, safely.** "Claude" in the app grid (or `ccc` in a terminal) opens
+- **Claude is included, but turned off for now.** A known security issue (fedora-desktop
+  issue #452) lets a session make this computer run code, so "Claude" in the app grid (and
+  `ccc` in a terminal) only says so and stops; it comes back when that is fixed. Then it opens
   Claude Code in a sealed container that works only in the `~/CCC` folder; you sign in
-  once the first time. It needs no GitHub account. The speech-to-text app's Claude
-  rewrite items (Ctrl+Insert, Alt+Insert and the panel's post-processing items) are not
-  part of this install and are hidden; plain dictation (Insert) works.
+  once the first time. It needs no GitHub account. It is turned off for now, until a known
+  security issue is fixed (issue #452): `ccc` says so and starts nothing. The
+  speech-to-text app's Claude rewrite items (Ctrl+Insert, Alt+Insert and the panel's
+  post-processing items) are not part of this install and are hidden; plain dictation
+  (Insert) works.
 - **Left out:** programming languages and tools, the developer container tools (ccy,
   podman-compose and the Docker-compatible socket), Slack and the other developer plays.
   Each ends itself straight away on this kind of install. One exception: Go is installed,
@@ -123,13 +127,16 @@ server it stops before changing anything.
   press Enter for none. Restart the computer when it says it has finished.
 - **To update, or add apps later:** run `~/Projects/fedora-desktop/run.bash` again (add
   `--optional-only` to go straight to the apps). The computer remembers it is this kind of
-  install, so the flag is not needed again.
+  install, so the flag is not needed again. The app grid also has an "Update fedora-desktop"
+  entry that opens a terminal and runs the same thing (the window may close when it ends).
 - **Settings live only on this computer** (`environment/localhost/host_vars/localhost.yml`
   and the vault password beside it in `~/Projects/fedora-desktop`). Nothing is backed up
   anywhere else.
 
-On a computer already set up as a developer install, `--consumer` refuses before it changes
-anything; the design is in [Plan 00228](../CLAUDE/Plan/Completed/00228-consumer-install-without-github/PLAN.md).
+A consumer install stays a consumer install: running `run.bash` again never turns it into
+a developer one, and there is no flag for that. To get a developer machine, start from a
+fresh Fedora install and use the developer instructions above. On a computer already set up
+as a developer install, `--consumer` refuses before it changes anything; the design is in [Plan 00228](../CLAUDE/Plan/Completed/00228-consumer-install-without-github/PLAN.md).
 
 ## Manual Installation
 
@@ -231,7 +238,8 @@ The main playbook installs and configures:
 - Preflight sanity checks (Fedora version validation)
 - Basic packages (vim, wget, htop, btop, bash-completion, ripgrep, etc.)
 - DNF optimization (10 parallel downloads, fastest mirror)
-- Passwordless sudo for your user
+- Passwordless sudo for your user, only where `localhost.yml` sets
+  `passwordless_sudo_for_unattended_deploys: true`
 - RPM Fusion repositories
 
 **Development Tools**

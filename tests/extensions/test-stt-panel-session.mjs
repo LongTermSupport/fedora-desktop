@@ -406,7 +406,7 @@ test('a recorder that fails before its first report is reported with how it ende
 });
 
 test('a launcher that hands off and exits cleanly leaves the wait to the report', () => {
-    // wsi-article-window hands a second launch to the window already open and exits 0
+    // _wsi-article-window hands a second launch to the window already open and exits 0
     const h = harness();
     h.panel.article({kind: 'article'});
     h.recorder().exit('exit status 0', false);

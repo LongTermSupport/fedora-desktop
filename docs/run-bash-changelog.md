@@ -15,6 +15,68 @@ the index, not the record.
 
 ---
 
+## 1.42.0 — `NEVER` is now `UNSEEN`: no file found is no evidence either way (issue #711)
+
+A play with no ledger record and none of its deployed files found here was marked `NEVER`
+and described as not run here, though the check looks at no package, service or in-place
+edit, so a play whose packages are installed got it too. The helper's marker is now
+`UNSEEN <play>`, `--all` prints the state `unseen`, and `--changed` and `--rerun` say that
+finding no file is no evidence either way. Such a play is still not run.
+
+## 1.41.1 — a comment names the play that sets ptrace_scope
+
+Comment only: `kernel.yama.ptrace_scope=1` is now set on every install by
+`play-basic-configs.yml`, not only by the self-update server, so the note on the single-play
+route's stdin password says so. No behaviour change.
+
+## 1.41.0 — the v1 agent bus's sudoers input is gone (Plan 00282 Task 1.1)
+
+`RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS` is no longer read: the main playbook runs the v2 team
+bus (`play-teamchat.yml`) in place of the v1 `play-agent-bus.yml`, which was the only reader of
+the `agent_bus_read_only_sudoers` key it declared. Setting it now declares nothing.
+
+## 1.40.0 — every play run meets the checkout gate (Plan 00265 R78)
+
+A single play (`./run.bash <play>.yml`, or the play file through its shebang),
+`--optional-only` and an install's main playbook (after its pull, before the SSH agent goes)
+now run `checkout-gate` too, as `--changed` and `--rerun` do. `--force` is accepted with any of
+them; put it before a playbook path, because words after the path go to Ansible. The refusal
+repeats the command line run.bash was given, with `--force` first. Not gated: the self-update
+cycle's plays (`RUN_BASH_ANSIBLE_PLAYBOOK`; its clone is a signed release that
+`helpers/self_update/update.py` judges, behind the branch tip by design) and `--consumer`,
+whose `git pull --ff-only` refuses a dirty or diverged checkout. A single play shares
+`--changed`'s preflight (`play_preflight`).
+
+## 1.39.0 — `--changed` and `--rerun` refuse a checkout the remote does not hold (Plan 00265 R78)
+
+Before running plays, `--changed` and `--rerun` run the Go `checkout-gate`: after a fetch,
+a checkout with uncommitted changes, or a branch with no upstream, behind, ahead of or
+diverged from it, or a failed fetch, is refused, naming each cause and its fix. `--force`
+runs anyway and says what it overrode; given without `--changed` or `--rerun` it is refused.
+This replaces the warning about uncommitted changes. `--rerun` is gated before its menu, so a
+pick is never thrown away; `--changed` only when it has plays to run.
+
+## 1.38.1 — the plays with no ledger record are told apart, and listed compactly (issue #323)
+
+A file a package owns no longer counts as a sign that a play ran unless `rpm -V` reports its
+content changed from the package's own, and a file two plays deploy counts for neither. A
+play with no record that none of its files shows ran is `NEVER`; one that deploys no file
+that can be looked for (it only installs packages, say) is the new marker `UNJUDGED`,
+because whether it ran cannot be told. `--changed` lists each kind as a count and the play
+names on one line, on stdout with the other lists, and runs neither. `--rerun` gives each
+its own word, and `--all` prints the state `unjudged`.
+
+## 1.38.0 — `--changed` judges plays with no ledger record too (issue #323)
+
+`--changed` used to judge only the plays the play ledger had a record of, so a play that
+deployed its files here before the ledger existed, or not through `run.bash`, was never run
+again and never named. Now a host play with no record here runs when a file its copy or
+template tasks deploy is on this machine (the reason line names the files), and one with
+nothing of it found is listed as never run here, not judged, and not run: running every
+unrecorded play would install what the owner never chose. `--rerun` shows both, the first
+marked `*`, the second unmarked as "never run here, not judged". The helper's new marker is
+`NEVER <play>`, and `--all` prints the states `unrecorded` and `never`.
+
 ## 1.37.0 — the two sudoers switches can be declared headless
 
 A host whose policy forbids permanent `NOPASSWD` sudoers rules had no way to say so before

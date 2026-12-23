@@ -1,0 +1,329 @@
+---
+# The next boot's initramfs without nouveau (Plan 00297, L2), for play-nvidia.yml and
+# play-nvidia-boot-image.yml. The initramfs carried nouveau and the NVIDIA GSP firmware it loads
+# (about 100M of a 163M image), while the proprietary driver is the one that runs: on a 1G
+# /boot, for example, three kernels no longer fit. The drop-in leaves nouveau and nova_core out
+# of the initramfs (about 60M); both stay under /lib/modules.
+#
+# Input: boot_kernel_version, from tasks/boot-kernel-version.yml (grubby --default-kernel).
+# Host variable: nvidia_initramfs_omit_nouveau (default true). Sets nvidia_kver.
+#
+# The kernel is the newest installed set (update-only --newest-kernel, the rule the /boot floor
+# sizes by); it must be the one grubby boots by default, or nothing is done: a pinned older
+# default needs a person. Never on a host nouveau drives: the assert refuses unless the
+# proprietary module is built for that kernel and its command line blacklists both nouveau and
+# nova_core (RPM Fusion's xorg-x11-drv-nvidia puts modprobe.blacklist=nouveau,nova_core on
+# every kernel), so neither could have driven the display from the initramfs anyway.
+#
+# Only that kernel's image is rebuilt: the older kernels' images stay as they were, the
+# known-good fallback in the boot menu. dracut builds it into a temporary file under /var/tmp;
+# /boot's room is then judged by that image's real size, the image is copied into /boot under a
+# temporary name, checked, and renamed over the old one within /boot. A failure before the
+# rename leaves /boot as it was. Never under --check. Way back: boot an older kernel entry (or
+# the rescue entry), set nvidia_initramfs_omit_nouveau: false in host_vars/localhost.yml and
+# re-run play-nvidia-boot-image.yml; it deletes the drop-in and rebuilds the image with nouveau.
+
+- name: Assert the next boot's kernel was read before the boot image is judged
+  ansible.builtin.assert:
+    that: boot_kernel_version is defined and boot_kernel_version | length > 0
+    fail_msg: >-
+      tasks/nvidia-boot-image.yml needs boot_kernel_version: include
+      tasks/boot-kernel-version.yml before it.
+
+- name: Check update-only is installed
+  ansible.builtin.stat:
+    path: /usr/local/bin/update-only
+  register: nvidia_update_only
+
+- name: Assert update-only is installed
+  ansible.builtin.assert:
+    that: nvidia_update_only.stat.exists and nvidia_update_only.stat.executable
+    fail_msg: >-
+      /usr/local/bin/update-only is missing; it names the newest installed kernel. Run
+      playbooks/imports/play-basic-configs.yml (it installs update-only), then this play again.
+      Nothing was written.
+
+- name: Read the newest installed kernel
+  ansible.builtin.command:
+    argv: [/usr/local/bin/update-only, --newest-kernel]
+  register: nvidia_newest_kernel
+  changed_when: false
+  check_mode: false
+
+- name: Assert the newest installed kernel is the one the next boot runs
+  ansible.builtin.assert:
+    that: (nvidia_newest_kernel.stdout | trim) == boot_kernel_version
+    fail_msg: >-
+      Not rebuilding any initramfs, and nothing was written: the newest installed kernel is
+      {{ nvidia_newest_kernel.stdout | trim }}, but the boot menu's default
+      (grubby --default-kernel) is {{ boot_kernel_version }}. A default pinned to another kernel
+      is a person's decision: set the default back to the newest kernel
+      (sudo grubby --set-default /boot/vmlinuz-{{ nvidia_newest_kernel.stdout | trim }}) or
+      remove the newer kernel, then run this play again.
+
+- name: Record the kernel whose initramfs is judged
+  ansible.builtin.set_fact:
+    nvidia_kver: "{{ nvidia_newest_kernel.stdout | trim }}"
+
+# One line, "<kernel> <module version>", NONE when the module is not built for that kernel, so
+# the probe's answer names the kernel it checked.
+- name: Read the proprietary NVIDIA module built for that kernel
+  ansible.builtin.shell: |
+    set -euo pipefail
+    KMOD="/lib/modules/$KVER/extra/nvidia/nvidia.ko.xz"
+    [ -f "$KMOD" ] || KMOD="/lib/modules/$KVER/extra/nvidia/nvidia.ko"
+    version="$(modinfo -F version "$KMOD" 2>/dev/null || echo NONE)"  # FAIL-FAST-OK: probe — NONE sentinel, refused by the assert below
+    printf '%s %s\n' "$KVER" "$version"
+  args:
+    executable: /bin/bash
+  environment:
+    KVER: "{{ nvidia_kver }}"
+  register: nvidia_boot_module
+  changed_when: false
+  check_mode: false
+
+- name: Read the next boot kernel's command line
+  ansible.builtin.command:
+    argv: [grubby, --info, "/boot/vmlinuz-{{ nvidia_kver }}"]
+  register: nvidia_boot_args
+  changed_when: false
+  check_mode: false
+  when: nvidia_initramfs_omit_nouveau | default(true) | bool
+
+# Every modprobe.blacklist= list on the line, as one list; modprobe reads - and _ alike.
+- name: Record the drivers the next boot kernel blacklists
+  ansible.builtin.set_fact:
+    nvidia_boot_blacklist: >-
+      {{ nvidia_boot_args.stdout | regex_findall('modprobe[.]blacklist=([^ "]+)') | join(',') | replace('-', '_') | split(',') }}
+  when: nvidia_initramfs_omit_nouveau | default(true) | bool
+
+- name: Assert neither nouveau nor nova_core can drive the display before omitting them
+  ansible.builtin.assert:
+    that:
+      - (nvidia_boot_module.stdout | split | first) == nvidia_kver
+      - (nvidia_boot_module.stdout | split | last) != 'NONE'
+      - "'nouveau' in nvidia_boot_blacklist"
+      - "'nova_core' in nvidia_boot_blacklist"
+    fail_msg: >-
+      Not leaving nouveau and nova_core out of the initramfs, and nothing was written: the
+      module probe read "{{ nvidia_boot_module.stdout | trim }}" (kernel, then the proprietary
+      module's version; NONE means not built) for the next boot's kernel {{ nvidia_kver }}, and
+      its modprobe.blacklist must name both nouveau and nova_core (RPM Fusion's
+      xorg-x11-drv-nvidia adds them on install); it names {{ nvidia_boot_blacklist | join(',') }}.
+      nouveau may be what drives this display. Set nvidia_initramfs_omit_nouveau: false in
+      host_vars/localhost.yml.
+  when: nvidia_initramfs_omit_nouveau | default(true) | bool
+
+# The rebuild follows the image's own state, not only a change of the drop-in: with the
+# drop-in in place, the image is rebuilt while it still carries nouveau or nova_core, so a
+# rebuild that failed after the drop-in was written is retried on the next run, and a converged
+# host (drop-in in place, image without them) changes nothing. An image lsinitrd cannot read
+# fails the play here.
+- name: List the next boot kernel's initramfs
+  ansible.builtin.command:
+    argv: [lsinitrd, "/boot/initramfs-{{ nvidia_kver }}.img"]
+  register: nvidia_image_listing
+  changed_when: false
+  check_mode: false
+  when: nvidia_initramfs_omit_nouveau | default(true) | bool
+
+# The reverse is decided by the removal alone: whether an image without nouveau is wrong once
+# the drop-in is gone depends on what dracut's host-only mode picks, so a test of the image
+# there could rebuild on every run. The removal is asked in check mode first, and a failed
+# rebuild puts the drop-in back (the rescue below), so the next run retries.
+- name: Ask whether the nouveau drop-in would be removed
+  ansible.builtin.file:
+    path: /etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf
+    state: absent
+  check_mode: true
+  register: nvidia_dropin_would_remove
+  when: not (nvidia_initramfs_omit_nouveau | default(true) | bool)
+
+- name: Decide whether the next boot's initramfs is rebuilt
+  ansible.builtin.set_fact:
+    nvidia_rebuild_image: >-
+      {{ ((nvidia_initramfs_omit_nouveau | default(true) | bool)
+          and ('nouveau.ko' in nvidia_image_listing.stdout or 'nova_core.ko' in nvidia_image_listing.stdout))
+         or (not (nvidia_initramfs_omit_nouveau | default(true) | bool) and nvidia_dropin_would_remove is changed) }}
+
+# dracut builds under /var/tmp. Its size is not known until it is built, so the largest
+# current image (the rescue image left out: dracut -f --kver never rebuilds it) is the estimate.
+- name: Find the current initramfs images
+  ansible.builtin.find:
+    paths: /boot
+    patterns: "initramfs-*.img"
+    excludes: "initramfs-0-rescue-*"
+  register: nvidia_initramfs_images
+  when: nvidia_rebuild_image | bool
+
+- name: Read the free space where the image is built
+  ansible.builtin.command:
+    argv: [df, --output=avail, -B1, /var/tmp]
+  register: nvidia_build_free
+  changed_when: false
+  check_mode: false
+  when: nvidia_rebuild_image | bool
+
+- name: Assert there is room to build the image outside /boot
+  ansible.builtin.assert:
+    that:
+      - (nvidia_build_free.stdout_lines | last | trim | int) >= (nvidia_initramfs_images.files | map(attribute='size') | list | default([0], true) | max)
+    fail_msg: >-
+      /var/tmp has {{ nvidia_build_free.stdout_lines | last | trim }} bytes free; the new
+      initramfs is built there first and needs about as much as the largest current one
+      ({{ nvidia_initramfs_images.files | map(attribute='size') | list | default([0], true) | max }}
+      bytes). Nothing was written. Free space on the filesystem holding /var/tmp and run this
+      play again.
+  when: nvidia_rebuild_image | bool
+
+- name: Leave nouveau out of the initramfs
+  ansible.builtin.copy:
+    src: "{{ root_dir }}/files/etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf"
+    dest: /etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf
+    owner: root
+    group: root
+    mode: "0644"
+  register: nvidia_omit_nouveau
+  when: nvidia_initramfs_omit_nouveau | default(true) | bool
+
+- name: Put nouveau back in the initramfs (nvidia_initramfs_omit_nouveau is false)
+  ansible.builtin.file:
+    path: /etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf
+    state: absent
+  register: nvidia_keep_nouveau
+  when: not (nvidia_initramfs_omit_nouveau | default(true) | bool)
+
+# Never under --check: it replaces an image in /boot.
+- name: Build the next boot's initramfs outside /boot and move it in
+  when:
+    - nvidia_rebuild_image | bool
+    - not ansible_check_mode
+  block:
+    - name: Make a temporary file for the new image outside /boot
+      ansible.builtin.tempfile:
+        path: /var/tmp
+        prefix: fedora-desktop-initramfs-
+        suffix: .img
+      register: nvidia_image_build
+      changed_when: false
+
+    - name: Build the next boot kernel's initramfs into the temporary file
+      ansible.builtin.command:
+        argv: [dracut, -f, --kver, "{{ nvidia_kver }}", "{{ nvidia_image_build.path }}"]
+      register: nvidia_dracut
+      changed_when: nvidia_rebuild_image | bool
+      failed_when: false  # FAIL-FAST-OK: probe — the assert below fails on a non-zero rc, with dracut's stderr
+
+    - name: Read the built image
+      ansible.builtin.stat:
+        path: "{{ nvidia_image_build.path }}"
+      register: nvidia_built_image
+
+    - name: Assert dracut built the image
+      ansible.builtin.assert:
+        that:
+          - nvidia_dracut.rc == 0
+          - nvidia_built_image.stat.exists
+          - nvidia_built_image.stat.size > 0
+        fail_msg: >-
+          dracut could not build the initramfs for {{ nvidia_kver }} (rc {{ nvidia_dracut.rc }}:
+          {{ nvidia_dracut.stderr | default('') }}). It wrote only to a temporary file under
+          /var/tmp, which is removed: /boot was not touched, and every image in it is as it
+          was. Fix what dracut reports and run this play again.
+
+    - name: Read the free space in /boot
+      ansible.builtin.command:
+        argv: [df, --output=avail, -B1, /boot]
+      register: nvidia_boot_free
+      changed_when: false
+      check_mode: false
+
+    # The new image sits beside the old one until the rename, so /boot must hold it whole,
+    # with 8 MiB to spare.
+    - name: Assert /boot has room for the new image beside the old one
+      ansible.builtin.assert:
+        that:
+          - (nvidia_boot_free.stdout_lines | last | trim | int) >= (nvidia_built_image.stat.size + 8388608)
+        fail_msg: >-
+          /boot has {{ nvidia_boot_free.stdout_lines | last | trim }} bytes free; the new
+          initramfs for {{ nvidia_kver }} is {{ nvidia_built_image.stat.size }} bytes, and it
+          sits beside the old one until it replaces it, with 8 MiB to spare. /boot was not
+          touched. Free /boot (dnf remove an old kernel-core version, never the running one)
+          and run this play again.
+
+    - name: Copy the new image into /boot under a temporary name
+      ansible.builtin.copy:
+        src: "{{ nvidia_image_build.path }}"
+        dest: "/boot/initramfs-{{ nvidia_kver }}.img.fedora-desktop-new"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Read the copy in /boot
+      ansible.builtin.stat:
+        path: "/boot/initramfs-{{ nvidia_kver }}.img.fedora-desktop-new"
+      register: nvidia_staged_image
+
+    - name: List the copy in /boot
+      ansible.builtin.command:
+        argv: [lsinitrd, "/boot/initramfs-{{ nvidia_kver }}.img.fedora-desktop-new"]
+      register: nvidia_staged_lsinitrd
+      changed_when: false
+      check_mode: false
+      failed_when: false  # FAIL-FAST-OK: probe — the assert below fails with lsinitrd's stderr
+
+    - name: Assert the copy in /boot is whole and readable
+      ansible.builtin.assert:
+        that:
+          - nvidia_staged_image.stat.exists
+          - nvidia_staged_image.stat.size == nvidia_built_image.stat.size
+          - nvidia_staged_lsinitrd.rc == 0
+          - nvidia_staged_lsinitrd.stdout | length > 0
+          - >-
+            not (nvidia_initramfs_omit_nouveau | default(true) | bool)
+            or not ('nouveau.ko' in nvidia_staged_lsinitrd.stdout or 'nova_core.ko' in nvidia_staged_lsinitrd.stdout)
+        fail_msg: >-
+          The copy of the new initramfs in /boot is missing, short, unreadable or still carries
+          nouveau or nova_core with the drop-in in place (lsinitrd:
+          {{ nvidia_staged_lsinitrd.stderr | default('not run') }}). The copy is removed and
+          /boot/initramfs-{{ nvidia_kver }}.img is the old image, as it was.
+
+    # rename(2) within /boot: the image is replaced whole or not at all.
+    - name: Move the new image over the next boot's initramfs
+      ansible.builtin.command:
+        argv: [mv, -f, -T, "/boot/initramfs-{{ nvidia_kver }}.img.fedora-desktop-new", "/boot/initramfs-{{ nvidia_kver }}.img"]
+      changed_when: nvidia_rebuild_image | bool
+
+  rescue:
+    # The reverse path decides its rebuild by the drop-in's removal, so the drop-in is put
+    # back for the next run to retry; the forward path retries by the image's state.
+    - name: Put the nouveau drop-in back so the next run retries
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf"
+        dest: /etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf
+        owner: root
+        group: root
+        mode: "0644"
+      when: nvidia_keep_nouveau is changed
+
+    - name: Stop with the reason the initramfs was not replaced
+      ansible.builtin.fail:
+        msg: >-
+          {{ ansible_failed_result.msg | default('A step of the initramfs rebuild failed.') }}
+          The next boot's initramfs /boot/initramfs-{{ nvidia_kver }}.img was not replaced. If in doubt, boot
+          an older kernel entry from the boot menu (its image was not touched) or the rescue
+          entry.
+
+  always:
+    - name: Remove the temporary image outside /boot
+      ansible.builtin.file:
+        path: "{{ nvidia_image_build.path }}"
+        state: absent
+      changed_when: false
+      when: nvidia_image_build.path is defined
+
+    - name: Remove the temporary copy in /boot
+      ansible.builtin.file:
+        path: "/boot/initramfs-{{ nvidia_kver }}.img.fedora-desktop-new"
+        state: absent

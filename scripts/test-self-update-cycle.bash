@@ -285,7 +285,16 @@ cycle() {
 calls() { cat "$LOG"; }
 PLAYED="play --headless $PLAY become=correct horse vault=vault words lock-fd-open=yes lock-held=yes"
 has() { if [ -e "$1" ]; then echo yes; else echo no; fi; }
-says() { if grep -q -- "$1" "$2"; then echo yes; else echo no; fi; }
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
+says() { yes_no grep -q -- "$1" "$2"; }
 result_key() { awk -F= -v key="$1" '$1 == key { print substr($0, length(key) + 2) }' "$STATE/last-result"; }
 published_key() { awk -F= -v key="$1" '$1 == key { print substr($0, length(key) + 2) }' "$PUBLISHED/result"; }
 state_key() { awk -F= -v key="$2" '$1 == key { print substr($0, length(key) + 2) }' "$STATE/$1"; }
@@ -497,6 +506,12 @@ check "the restore check runs as the user, waiting at most the ceiling, and a fa
 check "a failed restore check is recorded" "verify-failed" "$(result_key outcome)"
 check "a failed restore check is alerted" "yes" "$(says 'ALERT verify-failed' "$ERR")"
 check "the check stays owed after a failure, so a later run checks again (#88)" "yes" "$(has "$STATE/owed-verify")"
+
+FAKE_VERIFY_RC=75 cycle verify
+check "a restored session still starting (75) exits 23, not 0" "23" "$RC"
+check "and is recorded as a failed check" "verify-failed" "$(result_key outcome)"
+check "and says a session was still starting" "yes" "$(says 'still starting' "$STATE/last-result")"
+check "and the check stays owed" "yes" "$(has "$STATE/owed-verify")"
 
 cycle verify
 check "a passed restore check exits 0" "0" "$RC"

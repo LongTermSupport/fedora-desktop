@@ -1,0 +1,1 @@
+EXTRACTED-TREES-OK: no tree is listed in src-go/extracted-trees.tsv, so nothing is frozen

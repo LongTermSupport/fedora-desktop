@@ -78,15 +78,16 @@ var releaseWorkflows = []workflowSpec{
 		path:        releaseWorkflow,
 		permissions: map[string]string{"contents": "read"},
 		jobs: map[string]map[string]string{
-			"plan":    {"contents": "read", "pull-requests": "read"},
-			"prepare": {"contents": "read", "pull-requests": "write"},
-			"tag":     {"contents": "write", "actions": "read"},
+			"plan":       {"contents": "read", "pull-requests": "read"},
+			"plan-arm64": {"contents": "read", "pull-requests": "read"},
+			"prepare":    {"contents": "read", "pull-requests": "write"},
+			"tag":        {"contents": "write", "actions": "read"},
 		},
 	},
 	{
 		path:        prTitleWorkflow,
 		permissions: map[string]string{},
-		jobs:        map[string]map[string]string{"title": {}},
+		jobs:        map[string]map[string]string{"title": {}, "title-leg": {}},
 	},
 }
 
@@ -447,9 +448,10 @@ var releaseBranchPattern = regexp.MustCompile(`git switch -c "([A-Za-z0-9._-]+)\
 // is the push of the branch release.yml creates. qa.yml's base job decides the run's scope with
 // scripts/qa-ci-scope.bash, which fails a work branch that lacks a protected line's tip, as a
 // release branch does whenever the default branch moved during the approval; it gives a branch
-// starting ciscope.ReleasePrefix the full suite instead. So the base job must run the scope
-// tool on every push and the release branch must start with that prefix, or the tag job can never
-// see CI pass.
+// starting ciscope.ReleasePrefix no diff base instead, and the scope gate runs it in full (the
+// record's release-branch trigger, TestTheRecordRunsTheReleaseFlowInFull). So the base job must
+// run the scope tool on every push and the release branch must start with that prefix, or the tag
+// job can never see CI pass.
 func releaseBranchFindings(root fs.FS) ([]string, error) {
 	data, err := fs.ReadFile(root, releaseWorkflow)
 	if err != nil {
@@ -479,7 +481,7 @@ func releaseBranchFindings(root fs.FS) ([]string, error) {
 		return nil, err
 	}
 	if prefixes[0] != ciscope.ReleasePrefix {
-		return []string{releaseWorkflow + ": the release branch starts " + prefixes[0] + ", but qa-ci-scope gives the full suite to " +
+		return []string{releaseWorkflow + ": the release branch starts " + prefixes[0] + ", but qa-ci-scope exempts only " +
 			ciscope.ReleasePrefix + "<version>, so CI judges the release commit as a work branch and the tag job may never see it pass"}, nil
 	}
 	for _, step := range qa.Jobs["base"].Steps {
@@ -488,7 +490,7 @@ func releaseBranchFindings(root fs.FS) ([]string, error) {
 		}
 	}
 	return []string{qaWorkflow + ": the base job has no unconditional step running " + ciScopeScript +
-		", so the release branches (" + prefixes[0] + "<version>) are not given the full suite and the tag job may never see CI pass"}, nil
+		", so the release branches (" + prefixes[0] + "<version>) are refused for the line they lack and the tag job may never see CI pass"}, nil
 }
 
 // ciScopeScript is the command qa.yml's base job decides a run's scope with.

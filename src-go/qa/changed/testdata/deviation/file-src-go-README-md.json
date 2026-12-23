@@ -1,0 +1,6 @@
+{
+ "stdout": "plan: 1 changed file(s) vs HEAD\ncheck docs\ncheck gh-poll\ncheck gitleaks\ncheck nested-scratch\ncheck ccy-version-bump\n",
+ "stderr": "",
+ "status": 0,
+ "log": []
+}

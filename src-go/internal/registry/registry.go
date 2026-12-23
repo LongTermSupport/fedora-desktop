@@ -13,8 +13,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const (
@@ -66,27 +66,29 @@ type Record struct {
 	Dir                   string
 	Launcher              string
 	Prefix                string
-	Restore               bool
 	Compose               string
-	FreshIfNoConversation bool
 	Args                  []string
+	Restore               bool
+	FreshIfNoConversation bool
 }
 
-// Listing is every record in the registry: the readable ones in name order, and the names of
+// Listing is every record in the registry: the readable ones in name order, and the files of
 // the ones that could not be read, so a caller can say what it is missing.
 type Listing struct {
-	Records    []Record
-	Unreadable []string
+	Records         []Record
+	UnreadableFiles []string
 }
 
 // Store is a registry directory.
 type Store struct {
-	dir string
+	// stat is os.Stat; SetRestore's second look at a record is a seam so a test can make it fail.
+	stat func(string) (os.FileInfo, error)
+	dir  string
 }
 
 // New returns the registry stored in dir.
 func New(dir string) *Store {
-	return &Store{dir: dir}
+	return &Store{dir: dir, stat: os.Stat}
 }
 
 // Locate resolves the registry directory from the environment and returns its Store.
@@ -191,10 +193,15 @@ func render(r Record) string {
 }
 
 // Write stores or replaces the record, private to the user and written whole then renamed
-// into place, so a reader never sees half a record.
+// into place, so a reader never sees half a record. Arguments its own restore would refuse
+// (ReplayRefusal) are refused here, naming the word, so a running session is never lost at the
+// next boot to a record nobody was told about (issue lts-agentic-ccy#117).
 func (s *Store) Write(r Record) error {
 	if err := validate(r); err != nil {
 		return err
+	}
+	if err := ReplayRefusal(r); err != nil {
+		return fmt.Errorf("session record for '%s' was not written, since a restore would refuse it: %w", r.Name, err)
 	}
 	if err := os.MkdirAll(s.dir, 0o700); err != nil {
 		return fmt.Errorf("could not create the session registry at %s: %w", s.dir, err)
@@ -223,7 +230,10 @@ func (s *Store) SetRestore(name string, restore bool) error {
 	if err != nil {
 		return err
 	}
-	if _, statErr := os.Stat(filepath.Join(s.dir, name)); statErr != nil {
+	if _, statErr := s.stat(filepath.Join(s.dir, name)); statErr != nil {
+		if !errors.Is(statErr, os.ErrNotExist) {
+			return fmt.Errorf("could not look at session %s's record while changing it; nothing was written: %w", name, statErr)
+		}
 		return fmt.Errorf("session %s ended while its record was being changed; nothing was written: %w", name, ErrNoRecord)
 	}
 	rec.Restore = restore
@@ -232,7 +242,9 @@ func (s *Store) SetRestore(name string, restore bool) error {
 
 // SetTeams makes seats (the canonical --teams list) the only --teams in session name's record,
 // keeping everything else, so a restore or restart of the session replays the seats it was
-// launched into; empty seats leave no --teams at all. A session with no record is an error.
+// launched into; empty seats leave no --teams at all. A bare --teams (the chooser picked the
+// seats) is replaced too: both launchers read an option where the list belongs as the list left
+// out, so that word is kept as the option it is. A session with no record is an error.
 func (s *Store) SetTeams(name, seats string) error {
 	rec, err := s.Get(name)
 	if err != nil {
@@ -243,7 +255,9 @@ func (s *Store) SetTeams(name, seats string) error {
 	for i := 0; i < len(own); i++ {
 		switch {
 		case own[i] == "--teams":
-			i++
+			if i+1 < len(own) && !strings.HasPrefix(own[i+1], "-") {
+				i++
+			}
 		case strings.HasPrefix(own[i], "--teams="):
 		default:
 			kept = append(kept, own[i])
@@ -306,15 +320,6 @@ func (s *Store) SetCCTeams(name, seats string) error {
 	return s.Write(rec)
 }
 
-// Remove deletes a session's record. An absent record is not an error: the session may have
-// been started before the registry existed.
-func (s *Store) Remove(name string) error {
-	if err := validName(name); err != nil {
-		return err
-	}
-	return fsx.RemoveIfPresent(filepath.Join(s.dir, name))
-}
-
 // List reads every record. Files matching *.tmp.* are writes in flight and are ignored. An
 // absent registry directory is an empty registry.
 func (s *Store) List() (Listing, error) {
@@ -330,9 +335,10 @@ func (s *Store) List() (Listing, error) {
 		if strings.Contains(e.Name(), ".tmp.") {
 			continue
 		}
-		rec, readErr := ReadFile(filepath.Join(s.dir, e.Name()))
+		file := filepath.Join(s.dir, e.Name())
+		rec, readErr := ReadFile(file)
 		if readErr != nil {
-			list.Unreadable = append(list.Unreadable, e.Name())
+			list.UnreadableFiles = append(list.UnreadableFiles, file)
 			continue
 		}
 		list.Records = append(list.Records, rec)

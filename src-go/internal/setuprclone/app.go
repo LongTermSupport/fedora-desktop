@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,11 +23,12 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccyenv"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/incontainer"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/hostvars"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 const (
@@ -70,7 +72,7 @@ type Env struct {
 func NewEnv() Env {
 	return Env{
 		Runner: execx.OS{}, Foreground: execx.OS{}, Getenv: os.Getenv, LookPath: exec.LookPath,
-		InContainer: ccyenv.InContainer, ReleaseFile: "/etc/redhat-release",
+		InContainer: incontainer.Here, ReleaseFile: "/etc/redhat-release",
 		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
 		StderrIsTerminal: term.FileIsTerminal(os.Stderr),
 	}
@@ -100,13 +102,13 @@ const (
 type run struct {
 	env        Env
 	p          term.Printer
-	colour     bool
 	lines      *ui.Lines
 	root, home string
 	conf, vars string
 	remotes    []string
-	wizardRan  bool
 	vault      string
+	colour     bool
+	wizardRan  bool
 }
 
 // Run is the whole command; it returns the exit code.
@@ -215,10 +217,19 @@ func here(crumbs ...string) ui.Heading { return ui.Here(append([]string{tool}, c
 
 // --- where things are (E2) and the preflight (E4-E7) ---
 
+// lookFailure is ": <reason>" for a stat that failed for a reason other than the path being
+// absent, else nothing, so a refusal says when a path could not be looked at.
+func lookFailure(err error) string {
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	return ": " + err.Error()
+}
+
 func (r *run) locate() error {
 	root := r.env.Getenv("SETUP_RCLONE_ROOT")
 	if fi, err := os.Stat(root); root == "" || !filepath.IsAbs(root) || err != nil || !fi.IsDir() {
-		r.bad(fmt.Sprintf("SETUP_RCLONE_ROOT is not this checkout's directory ('%s')", root))
+		r.bad(fmt.Sprintf("SETUP_RCLONE_ROOT is not this checkout's directory ('%s')%s", root, lookFailure(err)))
 		r.plain("   Run scripts/setup-rclone.bash, which builds this command and sets it")
 		return errReported
 	}
@@ -235,11 +246,17 @@ func (r *run) locate() error {
 func (r *run) preflight(ctx context.Context) (hostVars, []byte, error) {
 	for _, name := range []string{"ansible-playbook", "ansible-vault"} {
 		if _, err := r.env.LookPath(name); err != nil {
-			return hostVars{}, nil, r.failf("%s is not installed (not on PATH)", name)
+			if errors.Is(err, exec.ErrNotFound) {
+				return hostVars{}, nil, r.failf("%s is not installed (not on PATH)", name)
+			}
+			return hostVars{}, nil, r.failf("could not look for %s: %v", name, err)
 		}
 	}
 	for _, rel := range []string{hostVarsPath, playPath, "ansible.cfg"} {
 		if _, err := os.Stat(filepath.Join(r.root, rel)); err != nil {
+			if !fsx.Absent(err) {
+				return hostVars{}, nil, r.failf("cannot look at %s: %v", rel, err)
+			}
 			return hostVars{}, nil, r.failf("%s is missing: %v", rel, err)
 		}
 	}
@@ -277,7 +294,7 @@ func (r *run) encrypt(ctx context.Context, key string, stdin io.Reader) (string,
 	if err != nil {
 		return "", fmt.Errorf("ansible-vault encrypt_string failed: %w", err)
 	}
-	if _, err := parseVault(res.Stdout, key); err != nil {
+	if _, err := hostvars.ParseVault(res.Stdout, key); err != nil {
 		return "", err
 	}
 	return string(res.Stdout), nil
@@ -285,15 +302,22 @@ func (r *run) encrypt(ctx context.Context, key string, stdin io.Reader) (string,
 
 // ensureRclone installs rclone through the play when it is not on PATH (E6).
 func (r *run) ensureRclone(ctx context.Context) error {
-	if _, err := r.env.LookPath("rclone"); err == nil {
+	_, err := r.env.LookPath("rclone")
+	if err == nil {
 		return nil
+	}
+	if !errors.Is(err, exec.ErrNotFound) {
+		return r.failf("could not look for rclone: %v", err)
 	}
 	r.warn("rclone not found — running the rclone play to install it")
 	if err := r.play(ctx); err != nil {
 		return err
 	}
 	if _, err := r.env.LookPath("rclone"); err != nil {
-		return r.failf("rclone is still not installed after the rclone play")
+		if errors.Is(err, exec.ErrNotFound) {
+			return r.failf("rclone is still not installed after the rclone play")
+		}
+		return r.failf("could not look for rclone after the rclone play: %v", err)
 	}
 	return nil
 }
@@ -711,30 +735,10 @@ func (r *run) stepWrite(text []byte, read, mounts []mount) error {
 	if err != nil {
 		return r.failf("%s: %v", r.vars, err)
 	}
-	if err := writeKeepingMode(r.vars, out); err != nil {
+	if err := hostvars.WriteKeepingMode(r.vars, out); err != nil {
 		return r.failf("%v", err)
 	}
 	r.ok("host_vars updated")
-	return nil
-}
-
-// writeKeepingMode replaces the file (through a symlink, its target) whole, its mode kept.
-func writeKeepingMode(path string, data []byte) error {
-	target, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return fmt.Errorf("cannot resolve %s: %w", path, err)
-	}
-	info, err := os.Stat(target)
-	if err != nil {
-		return fmt.Errorf("cannot read %s: %w", path, err)
-	}
-	if err := fsx.WriteAtomic(target, "host_vars", data, info.Mode().Perm()); err != nil {
-		return fmt.Errorf("cannot write %s: %w", path, err)
-	}
-	// The umask narrowed the new file's mode; the old file's is kept.
-	if err := os.Chmod(target, info.Mode().Perm()); err != nil {
-		return fmt.Errorf("cannot keep the mode of %s: %w", path, err)
-	}
 	return nil
 }
 

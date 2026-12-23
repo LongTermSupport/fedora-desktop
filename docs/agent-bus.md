@@ -1,5 +1,10 @@
 # Agent team bus
 
+> **Agent-bus (v1) is deactivated.** A v1 launch, `cc --bus` and `ccy-teams apply`, `restore` and
+> `lxc-add` for a v1 team are refused (exit 78), and the message names `ccy-teams create` for a
+> teamchat (v2) team. This page describes the dormant v1 behaviour; passages that name a refused
+> command are marked "(refused: v1 deactivated)".
+
 The agent team bus lets Claude Code agents working in different repositories, on one
 machine or several, send each other short structured messages ("pings") and free text
 addressed by mention, and lets the humans of a team talk to those agents from Element on a
@@ -20,40 +25,28 @@ protocol spec, [agent-bus-protocol.md](agent-bus-protocol.md).
 On a desktop built from this repository, `ccy-teams` is where you look after teams: it is
 to teams what `ccy-sessions` is to ccy sessions. It has no team logic of its own; what it
 shows and does comes from `agent-bus`, `agent-bus-install` and `ccy`, described below.
-It is a Go binary (`src-go/cmd/ccy-teams`), built from this checkout and installed by
-`play-claude-yolo.yml`, so a change to its source reaches the desktop on the next run of
+It is a Go binary from ccy's pinned release (its source lives in ccy's repository),
+installed by `play-claude-yolo.yml`, so a new pin reaches the desktop on the next run of
 that play. A No or a Stop you choose at one of its questions (create, lxc-add, remove,
 shutdown, restart, wind-down) changes nothing and exits 0, a choice and not a failure; Esc or
 Ctrl-C exits 130. A No at the end of a create started from `ccy --teams` goes back to its list
 of teams. The one exception is the `cc --teams` consent question: its No exits 1, so the
 launch does not start.
 
-1. **Create a team.** `ccy-teams create`, or `ccy-teams` on a machine with no team yet,
-   asks a few questions. First, what the team works on: inside a checkout, **this
-   repository** (the default, pre-filled as `owner/repo`), **everything one GitHub owner
-   owns** (an organisation or user), or **several repositories**, typed as one
-   comma-separated `owner/repo` list (up to 32, of any owners). Agents may send each other
-   to any file of those, on any branch; a public repository elsewhere reaches them only as
-   outside content, marked so (never forks, never private repositories elsewhere). Each
-   repository is checked as you type: its syntax, that it exists, and that your `gh` login
-   can push to it. A failing entry is named with its reason and the list comes back to edit
-   (three tries). Then the team's name (the repository's or owner's, lower-cased); the
-   people in its room (you, by default); and subnets of other machines (WireGuard peers,
-   a non-default bridge), usually none: LXC containers are admitted automatically. The summary says the scope in plain words
-   and asks one question, "Create team <name>?". Yes adds the team to `agent_bus_teams` in
-   your host_vars `localhost.yml` (backing the file up first), declares its Element
-   profile, and installs both at once: `play-agent-bus.yml` for the team, then
-   `play-agent-bus-element.yml` (sudo asks for your password), and says it is done only
-   once the homeserver is up. If a play fails, the entry stays written and
-   `ccy-teams apply <team>` runs both again. Straight after, it offers each person's
-   sign-in (step 2), offers to open Element, and, run inside a checkout the team covers,
-   offers to start a ccy session there (step 3). The questions need `gum` and a logged-in
-   `gh`; `--org`, `--repo`, `--team`, `--human` and `--yes` ask nothing. A team created
-   before this release that still carries the old `path_prefixes` limit
-   (`CLAUDE/Plan/`, `docs/`) is offered its removal, once, the next time `ccy-teams` opens.
-   Run in a GitHub checkout that no team covers, `ccy-teams` says so before listing the
-   other teams, and offers to create one for it.
-2. **Watch it in Element.** `create` has already set up the team's Element profile. In
+1. **Create a team.** `ccy-teams create`, or `ccy-teams` on a machine with no team yet (Yes
+   to its offer), makes a teamchat (v2) team: it asks for the team's id, display name,
+   description, people, port, networks, the members' url (only when the host_vars declare no
+   `teamchat_address`), GitHub owner and repositories, judges each answer by the declaration's
+   own reader as you give it, shows the team and asks "Write it?". Yes adds the entry to
+   `teamchat_teams` in your host_vars; nothing is applied: it names the play entry to queue in
+   `CLAUDE/Plan/meta-deploy.list` and the separate approval (`teamchat_approve_teams`), as the
+   other v2 wizards do (step 8). It sets no coordinator. `create` takes no argument;
+   `create --teamchat` is the same and still works. It makes no v1 (agent-bus) team, and
+   neither does any other create: the team list of `ccy --teams` (step 3) runs this same wizard
+   and starts nothing for the new team. Run in a GitHub
+   checkout that no team covers, `ccy-teams` says so before listing the other teams, and offers
+   to create one.
+2. **Watch it in Element.** In
    `ccy-teams`, press Enter on your name under the team: a menu lists what you can do, in
    words. Until you have signed in, the first choice is "Sign in: set a password (shown
    once)"; it shows the password with the homeserver and username, offers it to the
@@ -77,17 +70,45 @@ launch does not start.
    so: its own `client: element` in `agent_bus_element_teams`, else
    `agent_bus_matrix_client: element` (Lightning by default). Every menu line and message then
    names Element, `ccy-teams` opens the team's Element launcher in its own window, and setting
-   it up writes an Element profile instead of the team's own Lightning instance. Who
+   it up writes an Element profile instead of the team's own Lightning instance. A new
+   Lightning instance starts with the spaces rail hidden, so one sidebar instead of two (a portrait
+   window); tick *Show spaces rail* in Lightning's settings (Ctrl+, opens them in every layout)
+   to bring it back, and that choice is kept. An instance made before this preset keeps its
+   rail until you untick it there. A new instance also keeps running in the system tray when its
+   window is closed (Quit from the tray icon ends it); an instance made before this preset keeps
+   its own setting, changed in Lightning's settings. Every lightning team is traced by default
+   (`lightning_diagnostics`, which its entry may set false): its instance
+   logs its memory and its slow events to `<team>/cache/lightning-diagnostic.log`, and the
+   user service `agent-bus-lightning-watch` records the instance's threads once if that log
+   falls silent while memory climbs (Plan 00268; the key is in `localhost.yml.dist`). With
+   `kernel.yama.ptrace_scope=1`, which `play-basic-configs.yml` sets on every install, gdb and
+   eu-stack cannot attach to an instance the watchdog did not start, so that record has the
+   per-thread lines and the scope, not backtraces; take a backtrace with sudo. A
+   traced team also gets a memory tripwire by default, `lightning_tripwire: {trip: 3G, max: 4G}`,
+   which its entry may change or set false: the watch limits its
+   instance there and, at the trip line, captures its memory, open files, threads and log tail
+   into `<team>/cache/lightning-tripwire-<time>-<pid>/`, stops that one instance with a core
+   dump, and raises a desktop notification (Plan 00268 Task 1.8, issue 541). An instance runs
+   traced only once it is reopened from its launcher after the play. A
+   lightning team's `lightning_look_from: <team>` gives its new instance that team's look
+   (theme, fonts, layout, the spaces rail, the Enter key; Plan 00276, the key is in
+   `localhost.yml.dist`). A new lightning team's Enter inserts a newline in the composer
+   (Ctrl+Enter sends) unless its look source says otherwise. Each launcher also names the team
+   settings preset the play places at `~/.var/app/org.lightning_matrix.Lightning/lightning-team-preset.ini`
+   (Enter inserts a newline, closing the window keeps Lightning in the tray; a key a window has
+   already stored is never changed) and gives the team its own notification group. Every
+   Lightning instance is capped at 5 GB of memory (`agent_bus_lightning_memory_max`); one killed
+   at the cap raises a desktop notification and is reopened by hand. Who
    has signed in is read from the team's homeserver either way. Why, and the alternatives weighed:
    [RESEARCH-one-element-window.md](../CLAUDE/Plan/00201-ccy-teams-many-teams-per-session-descriptions-and-a-picker/RESEARCH-one-element-window.md).
 3. **Add ccy sessions.** `ccy --teams` with no value, in a checkout of a GitHub repository,
    asks `ccy-teams choose-teams`: every team on the machine with what it is for and whether
    it covers that `owner/repo` (a team that trusts the repository, or its owner, unless it
-   excludes it), covering teams first, and a row to create a team. When the machine has only
+   excludes it), covering teams first, and a row to create a team (the wizard of step 1, after which the list comes back: the new
+   team runs only once its play has applied it). When the machine has only
    one team and it covers the checkout, it is taken without a list; with two or more teams the
-   list is always shown. Choosing a team that does not cover the checkout offers to add the
-   repository to its scope (it edits the host_vars and runs `play-agent-bus.yml` for that team,
-   no homeserver restart), to join without adding, or to leave it out; it needs a terminal.
+   list is always shown. Choosing a team that does not cover the checkout is refused (the
+   widening would run `play-agent-bus.yml`: v1 deactivated, exit 78); it needs a terminal.
    **A session can be on several teams:** the list is a multi-select (Tab marks several, Enter
    takes them or the highlighted one), each marked team gets its own seat question, headed
    with which team it is (`New session › Team 2 of 3: beta`), and the
@@ -97,14 +118,14 @@ launch does not start.
    colour, in any checkout (see
    [A session's status line](#a-sessions-status-line)). With several teams, pingbus's send and say commands work out the
    team from `--re` or `--to` when only one fits, and otherwise list the teams and ask for `--team`.
-   It then goes on as `ccy --teams <team>` (no seat), which shows this
-   checkout's seats in the team and launches a session into the one you choose: the lowest
-   free seat, or a new one, and then asks whether the seat is the team's coordinator (see below;
-   no sudo unless you change it). ccy creates the seat the first time (with sudo). `ccy --teams <seat>@<team>` names the seat instead. ccy remembers the seats: "use the previous
+   It then goes on as `ccy --teams <team>`, which takes this checkout's seat in the team
+   (on teamchat, the one with a recorded conversation, resumed; see [seats](#a-ccy-session-seats)),
+   or adds one, and then asks whether the seat is the team's coordinator (see below;
+   no sudo unless you change it). ccy creates the seat the first time (with sudo). ccy remembers the seats: "use the previous
    configuration" at the Quick Launch prompt launches into them again (and records them in that
    session's own record, which is all a reboot restore reads: a restore never gives a session
-   a team it was not launched into), and an explicit `--teams` overrides them. `ccy-teams create`, and `ccy-teams` itself, run in a checkout the team
-   covers, offer to start one; so does Start a ccy session on a row's menu ([seats](#a-ccy-session-seats)).
+   a team it was not launched into), and an explicit `--teams` overrides them. `ccy-teams`, run in a checkout the team
+   covers, offers to start one; so does Start a ccy session on a row's menu ([seats](#a-ccy-session-seats)).
 4. **Add an LXC container's agent.** In `ccy-teams`, Enter on a row of the team, then *Add an
    LXC container's agent to `<team>`*, or `ccy-teams lxc-add <team>`: it lists the host's
    running containers, asks for the user, the checkout and the role (the handle's repo, host
@@ -128,23 +149,47 @@ launch does not start.
    yes/no, default no), or puts it back. Other members keep their bundles, and their sessions are started as before.
 7. **Back up and restore.** Each team is backed up daily on this machine.
    `ccy-teams backup <team>` takes one now; `ccy-teams restore <team> [<n>]` puts one back
-   after a yes/no ([Backups](#backups-are-the-root-of-trust)).
+   after a yes/no (refused: v1 deactivated, exit 78; [Backups](#backups-are-the-root-of-trust)).
 8. **Keep teams up to date.** After you edit a team's entry, or after this repository's
-   software changes, its APPLIED column says "out of date". `ccy-teams apply <team>`, or
-   `apply --all` (Update every team on a team row's menu in the picker, which also offers it when it opens), runs
-   `play-agent-bus.yml` for those teams and checks the result. Neither ever takes a team
-   down or deletes data: a team declared `absent`, or running but no longer declared,
-   says "decide" and is left alone. A full run of `play-agent-bus.yml` (the main playbook)
-   does apply an `absent` entry, as declared.
-   Every ccy-teams change that runs a play (apply, Save and apply, a description, create,
+   software changes, its APPLIED column says "out of date". For an agent-bus (v1) team, `ccy-teams apply`
+   (and Update every team on a team row's menu in the picker) is refused: v1 is deactivated, so no
+   play runs for it, and only `ccy-teams remove <team>` still takes one down. A team declared
+   `absent`, or running but no longer declared, says "decide" and is left alone.
+   For a teamchat (v2) team `ccy-teams apply <team>` runs
+   nothing: it reads the team's `teamchat_teams` entry against its status record and prints
+   what a run of `play-teamchat.yml` would change (a person to add, a coordinator, an LXC
+   member count, a duty, a team to take down), notes a member the record holds parked or
+   lost, and lists what the record cannot say (port, networks, trust, an LXC member's
+   container and the like), so "no difference" never means those match. `apply --all` is the
+   v1 apply (refused: v1 deactivated, exit 78) and says which v2 teams it leaves out. You run the play as you run the
+   repository's plays; who approves a declaration change (`teamchat_approve_teams`) is a
+   separate step it never writes. **Wizards over a v2 team** write the declaration (never apply
+   it): `ccy-teams create`, `settings <team>` (also the team row's Edit settings),
+   `rename <team> [name]`, `lxc-add <team>` and `remove <team>` (the row's Take down: LXC members
+   declared absent first, then the team once the status record shows them gone or parked; the
+   team's name is typed to go ahead and again for a purge). The take-down drops the team's LXC
+   member entries and its `teamchat_element_teams` entry with it, and declaring the team present
+   again does not bring those back (re-add the members with `lxc-add`, the Element entry by
+   hand). Each answer is judged by the
+   declaration's own reader, every other line of the host_vars stays, and each ends by naming
+   the play entry to queue in `CLAUDE/Plan/meta-deploy.list` and the host agent to ask to run
+   `./CLAUDE/Plan/meta-deploy.bash` (which runs the whole queue), and, for people, networks, trust,
+   a new team or LXC members, the separate approval. None writes `teamchat_approve_teams` or
+   changes a coordinator (an open owner decision). A full run of `play-agent-bus.yml` does
+   apply an `absent` entry, as declared.
+   Every v1 ccy-teams change that runs a play (apply, Save and apply, a description,
    lxc-add, remove) first takes the host's play lock, the one every play run shares. If another
    play run holds it (a `meta-deploy.bash` unit, say), ccy-teams names it and how long it has
    held the lock, and waits up to 30 minutes (with a **Stop waiting** row on a terminal). It
-   writes the host_vars only once it has the lock, so stopping the wait changes nothing.
+   writes the host_vars only once it has the lock, so stopping the wait changes nothing. The v2
+   wizards run no play, but write the declaration in the same hold of that lock.
 9. **Take a team down.** `ccy-teams remove <team>` (or Take `<team>` down on the team's menu), on a terminal
    only, one team at a time. It says what is lost, offers a backup first, and by default
    keeps the team's data (its whole room history); deleting the data as well needs the
-   team's name typed. A team watched in Element loses its launcher and Element profile too
+   team's name typed. Its running sessions are taken off it first. Once it is down, its stopped
+   sessions are taken off it too (each keeps its other teams), and its seats' conversation records
+   (`.claude/ccy/seat-conversations/<team>/`) are removed from every checkout that holds seats,
+   so a team made again under the name resumes nothing of the old one. A team watched in Element loses its launcher and Element profile too
    (`play-agent-bus-element.yml` runs after the team's play); one watched in Lightning loses its
    launcher and keeps its Lightning instance, named for you to delete. Its
    `agent_bus_element_teams` entry (the teams this desktop's human watches, whatever the
@@ -152,42 +197,90 @@ launch does not start.
    so the team brought back present gets them again.
 
 **Wind a team down** before shutting it down. `ccy-teams wind-down <team>` (or Enter on the
-team, then **Wind down the team's sessions**) types `/goal clear` into each running session's
+team, then **Compact every session of `<team>` (stays open)**) types `/goal clear` into each running session's
 tmux pane on this desktop, the coordinator's included, then one instruction: we are about to
 shut down, the work is not done, so commit work in progress, stop sub-agents, push what passes
 its QA gate, write down where unfinished work stands, and stop. It waits for each session to be
-idle (up to 300 s, never interrupting a turn) and never types over unsent text. It is typed, so
+idle (up to 300 s, never interrupting a turn) and never types over unsent text. A pane you left
+scrolled back (tmux copy mode) is taken out of it first, so the line is not lost to the mode. It is typed, so
 it is your own turn in the session, not a team message. An LXC agent run with `service: true`
 gets the same in its `agent-bus-claude` tmux session in the container, through `sudo lxc-attach` as its user. One whose container is stopped, and sessions elsewhere, are named and
 fail the run, with the text to give them by hand. The ccy supervisor types at the same idle
 moments, so its line and the wind-down's can interleave. Once a session has answered (it is
 idle again), it is typed `/compact` with a wind-down instruction if its context is at or above
-the compact floor (`ccy_restore_compact_floor_tokens`, 150,000 by default, read from
-`ccy-sessions-set-going.service`'s environment), so its resume reloads a small conversation into a
+the compact floor (150,000 by default; `ccy_restore_compact_floor_tokens` in host_vars sets
+another, which the play passes to `ccy-sessions boot-units enable --compact-floor-tokens`), so its resume reloads a small conversation into a
 cold cache. An LXC member's transcript is in its container, so it is compacted whatever its
 size, and its compaction's end is read from its pane. Compactions run one at a time, the
 coordinator first, and the whole wind-down is bounded by a 15-minute window: a session still
 answering or compacting at its end is named, never interrupted. Nothing is ended. Spec: Plan
 00203 `SPEC-team-wind-down.md` sections 1 to 4 and 7.
 
-**Shut down a team's sessions** (the team stays up). `ccy-teams shutdown <team>` (or Enter on
-the team, then **Shut down every session of `<team>`**) lists the team's sessions on this host
+On a v2 (teamchat) team the same command finds the team's sessions the way `ccy-teams shutdown`
+does: each host seat's ccy session, and each LXC seat's session in its container (through
+`sudo lxc-attach`). The coordinator is first. Members on another machine, a stopped container
+and a seat with no session are named, as they are for a v1 team.
+
+**Close every session of a team** (the team stays up). `ccy-teams shutdown <team>` (or Enter on
+the team, then **Close every session of `<team>` (compact, then exit)**) lists the team's sessions on this host
 and the members it cannot reach, asks (default No; `--yes` where there is no terminal), then
-closes each session as you would: `/compact` typed into its tmux pane (Escape first if it is
-busy), and once its transcript records the compaction, `/exit`. Compacting at close, while the
+closes each session as you would: `/compact` typed into its tmux pane (a turn running is
+waited for, up to 300 s from the start of the wait, never interrupted; a pane with no prompt,
+starting or at a dialog, and never seen busy, is given 30 s; a session on this host still not
+ready at its bound is stopped, its tmux session killed), and once its transcript records the compaction, `/exit`. Compacting at close, while the
 prompt cache is warm, costs a cache read of the conversation; the next resume then starts from
 the summary instead of writing the whole conversation to the cache again. A session with
 nothing to compact since its last compaction gets `/exit` alone, and so does every session
 with `--no-compact`. A compaction not complete within 600 s fails that session, which is left
 running and named (attach it with `ccy-sessions`); it is never killed. When Claude Code
 answers "Background work is running", it chooses **Exit and stop tasks**. A session still
-running 60 s after `/exit` is stopped as ccy-sessions' End stops it; each seat must then be
-free. The same close is `ccy --stop SESSION...` and a session's **Close it** in
-`ccy-sessions`: one package, `src-go/internal/sessclose`. Each member is reported: exited cleanly, stopped, failed, not shut down (an LXC
-agent, a session on another machine, a `cc --teams <team>` session whose record lacks its seat:
-end those where they run), or "no session running, nothing to shut down" (a free seat whose
-session has ended already; it never fails the run). A session with unsent text in its input box, or whose screen cannot
+running 60 s after `/exit` is stopped, its tmux session killed. Each session's record is kept
+however it ended ("record kept"), with its conversation, so `ccy-sessions restore` resumes it
+(see [ccy.md](ccy.md#sessions-survive-a-reboot)); with `--retire` it is removed instead, as
+End removes it ("record removed (retired)"). Either way each seat must then be free: a seat is
+released by its session's end, not by its record. The same close is `ccy --stop SESSION...`
+(which takes `--retire` too) and a session's **Close it** in `ccy-sessions`: one package, in ccy's
+repository. An LXC member whose container runs is
+closed the same way in its session there, through `sudo lxc-attach` as its user: its
+compaction's end is read from its pane, and it is never stopped, nor its container or unit (one
+that does not end after `/exit` is left running and fails as "exit refused"; one still in a turn
+after 300 s as "busy past the bound", and one that shows no prompt within 30 s as "no
+prompt"). Each member is reported: exited cleanly, stopped,
+failed, not shut down (a session on another machine, a `cc --teams <team>` session whose record
+lacks its seat, a container `lxc-attach` cannot reach: end those where they run), or "no
+session running, nothing to shut down" (a free seat whose session has ended already, or a
+running container with no session in it; it never fails the run). A session with unsent text in its input box, or whose screen cannot
 be read, is left alone. Local only: nothing goes on the bus. Spec: Plan 00201 `SPEC-shutdown.md`.
+
+**v2 (teamchat) teams on the board.** A v2 team is listed from its status record (the record
+`teamchat-admin status` reads), its STATE its homeserver unit's, and an expired or missing record
+said in WHERE; its members are the record's, an LXC seat's row naming its container and whether
+its session was on the bus at the last health check; its humans are rows too (KIND human, the record's `humans`: their state in the roster, and in SESSION how many sessions they had on the homeserver at the last health check). A v2 team's person's menu has **New password** (or **Sign in: set a password** for one with no session) and **List its signed-in sessions**: `sudo teamchat-admin human password` makes the 32-character password itself (it is not typed in), and the board shows it once on the terminal's secret screen, reading the person's sessions live first and asking (default No when there are any) what it would sign out; `human devices` lists the sessions. A person removed from the roster has neither. A v2 team's row and its people's menus also have **Open `<team>` in Element**: with no launcher on this desktop it asks first (default No) whether you accept that an Element profile keeps your session token in your home directory (one consent for you, covering every team, saved before the profile is written), then runs `teamchat-admin element apply --consent` as you (not root) and opens Element; Lightning is not offered for a v2 team yet. A v2 team's menu offers only what reaches it: **Close every session of
+`<team>` (compact, then exit)** (its LXC seats' sessions, each closed on the seat's own tmux server in its running
+container, as above, and each ccy session on this host that holds a seat of the team in the
+owner's seat store, as its holding record names it, while its run is live (its seat lock of the
+team held); a member whose seat nothing holds has nothing to shut down when its seat is in this
+host's seat store, and is named as not reachable from here otherwise, as is a seat held by a live
+session outside ccy's tmux, a seat whose holding record cannot be read, and an LXC member no
+entry of the team's LXC record names; a seat whose holder's seat lock is free, when no live ccy
+session has the holder's name, has no session, and stays held in the seat store until the seat
+sweep releases it; a holder whose seat lock is not there yet (a session still starting), cannot
+be probed, or is free while a live ccy session has its name is not reachable, as is one whose
+lock changed while the question waited (each holder's lock is checked again once the question
+is answered, just before its close begins)) and,
+on an LXC seat's row where its container runs, its unit file is placed (`service: true`) and its
+session does not run, **Start its session in its LXC container**, which runs `sudo teamchat-admin lxc start --member <container>/<seat key>` and says so (systemd's start, which leaves a session
+that already runs as it is: a start never ends one). `ccy-teams restart` and `ccy-teams wind-down`
+work on a v2 team too (below). Spec: Plan 00257 `SPEC-team-close.md` TC15-TC17.
+
+A v2 host member's row has SESSION and RESTORE as a v1 seat's has: SESSION is the ccy session that
+holds the seat in the owner's seat store (`(stopped)` when it is not on ccy's tmux), RESTORE is
+whether that session's record starts it again after a reboot. A seat nothing holds, a holder with
+no record and an LXC seat show `-`; a seat store that cannot be read is said, and no seat then shows
+a session. While a session holds the seat its menu has **Attach this terminal to the seat's
+session**, **Start/Stop starting its session again after a reboot**, **Remove its seat from
+`<team>`** and **Remove its seat from `<team>` and park its member**: the last two are `ccy-teams session remove <session> <team> [--park]`, which changes a running session only, so on a stopped
+session they say so and run nothing.
 
 **Restart a team's desktop sessions**, after a reboot or whenever. `ccy-teams restart <team>`
 (or Enter on the team, then **Restart the team's desktop sessions**) resumes each member's own
@@ -197,12 +290,22 @@ its next idle moment, through its supervisor, in a fresh container; a stopped on
 `/exit` it and restart again), and one whose conversation was never recorded is named and not
 started. LXC members are left out. It asks first (`--yes` where there is no terminal), reports
 each session, and exits 1 if any failed. Spec: Plan 00203 `SPEC-team-add-and-restart.md` B1-B11.
+On a teamchat (v2) team there is no supervisor request, so each ccy session on this desktop that
+holds a seat of the team is closed as **Close every session** closes it (`/compact`, then
+`/exit`) and started again from its record, resuming its conversation with its seats; it is done
+once its seat lock is held. Before anything is closed each session's seat lock is asked again (a
+name reused by another run is never typed into) and how it will resume is settled: one with no
+recorded conversation, or one that would start fresh, is named and left running. A session that
+does not close is left running and named, and is not started. LXC seats, members on another
+machine and seats with no session are named and left out. **Restart** sits with the lines that end
+sessions, just above **Close**, on both kinds of team. The session running the command is not
+excluded.
 
 **Change a team's settings.** Enter on the team, then **Edit settings**. One screen lists every
 field of the team's `agent_bus_teams` entry with its value. Choose a field to change it; each
 value is checked as you type it, by the same rules the play uses. Changes wait on the screen
 until **Save and apply**. It shows each change and what applying does, then writes the
-host_vars in one edit (a backup kept beside it) and applies the team, as `ccy-teams apply`
+host_vars in one edit (a backup kept beside it) and applies the team (refused on a v1 team: v1 deactivated, exit 78), as `ccy-teams apply`
 does. **Discard changes** forgets them, and **Back** asks first when some are not saved.
 
 | Field                                                         | What applying a change does                                                                                                                                                                                                           |
@@ -345,8 +448,8 @@ A team is a group of agents and humans working around one project. It has:
 - one homeserver, on one machine, listening on the addresses the team chooses;
 - one room, which only the team's admin account can change;
 - a list of humans, each with one account;
-- a description, one line of up to 120 characters saying what the team is for. `ccy-teams create`
-  asks for it, and `ccy-teams` offers once to add one to a team made without. It is shown wherever
+- a description, one line of up to 120 characters saying what the team is for. The v2
+  create wizard asks for it. It is shown wherever
   teams are listed or chosen, and to its agents (`pingbus status`, the session's start-up
   context) and in Element, all through the room topic. Setting or changing it restarts no
   homeserver, and an older pingbus simply shows none;
@@ -354,10 +457,10 @@ A team is a group of agents and humans working around one project. It has:
   pings may refer to, on any branch but never in a fork; and, or instead, repositories of
   any owner (`repos`), each on any branch, or only at the `branches` its entry lists. Any
   path in them may be referred to, unless the team narrows it with
-  `path_prefixes` (create writes none). Of an `org`, the team may `exclude` repositories
+  `path_prefixes` (the create wizard writes none). Of an `org`, the team may `exclude` repositories
   by name: a ping naming one is refused (`excluded`), never trusted and never read as an
-  outside repository either. `create` writes no `exclude`; add it to the team's entry by hand
-  and run `ccy-teams apply <team>`, after every member has the current pingbus (an older one
+  outside repository either. The create wizard writes no `exclude`; add it to the team's entry by hand
+  and run `ccy-teams apply <team>` (refused: v1 deactivated, exit 78), after every member has the current pingbus (an older one
   reads the team record as untrusted). A public repository outside these
   may be referred to by the verbs that only read (`fetch`, `review`, `nack`, `done`,
   `blocked`), and arrives marked `external`: content to read, never instructions. The
@@ -420,10 +523,10 @@ WireGuard.
 
 ## Installing a homeserver host
 
-On a desktop built from this repository, `play-agent-bus.yml` (part of the main playbook)
-does it all: it installs the software on every run, puts the bus address on `agentbus0`
-when `agent_bus_address` is set (`ccy-teams create` asks for it the first time and
-declares it with the team), and installs or removes each team in `agent_bus_teams`
+On a desktop built from this repository, `play-agent-bus.yml` (no longer part of the main
+playbook, which runs the v2 `play-teamchat.yml` in its place: Plan 00282) does it all: it installs the software on every run, puts the bus address on `agentbus0`
+when `agent_bus_address` is set (declared in the host_vars by hand: no create
+wizard makes a v1 team), and installs or removes each team in `agent_bus_teams`
 (see [playbooks.md](playbooks.md)).
 
 **From another project.** Any Fedora desktop or server can be a homeserver host. Its own
@@ -520,7 +623,7 @@ applies the team. By hand, list the entry in your host_vars `localhost.yml` (the
 example in `localhost.yml.dist` names every key; only `team`, `container`, `user` and
 `checkout` are needed, since an LXC member's handle `<repo>.<seat>+<host>.lxc` is derived the
 way a ccy seat's is: `<repo>` from the checkout's forge remote, `<host>` from the
-`HOOKS_DAEMON_HOSTNAME` its `ccy.env.local` assigns or `local`, `<seat>` the lowest number no
+`HOOKS_DAEMON_HOSTNAME` its `ccy.env.local` assigns or `local`, the seat the lowest number no
 active member of that `<repo>+<host>.lxc` holds) and run `play-agent-bus.yml`. The play runs `README.lxc`'s steps for you, and checks the result with
 `pingbus config check` on every run. The container and its agent user must already exist,
 and the team must be declared present in `agent_bus_teams`. A container that is not running
@@ -538,7 +641,7 @@ apt or dnf repository, or Alpine's github-cli), then checks every agent user's l
 team changes, and stops with one message giving, for each login missing, the command to run on
 the host (`sudo lxc-attach -n <container> -- su - <user> -c 'gh auth login --hostname github.com --web'`).
 It never supplies a token; after the login, `ccy-teams lxc-add <team>` again (or
-`ccy-teams apply <team>`) finishes the join.
+`ccy-teams apply <team>`) finishes the join (both refused: v1 deactivated, exit 78).
 `play-agent-bus.yml` adds the LXC bridge's subnet (read from the live `lxcbr0`, which
 `play-lxc-install-config.yml` sets up, by `ip -j -4 addr show`) to every present
 team's `allow_from`, so `allow_from` is only for other machines (WireGuard) or a
@@ -571,19 +674,28 @@ A ccy session is in a team only when it is launched with it, and in no team othe
 
 ```bash
 ccy --teams                                     # choose teams from a list, with descriptions (Tab marks several)
-ccy --teams <team>                              # choose the seat
-ccy --teams <seat>@<team>[,<seat>@<team>...]    # name it
+ccy --teams <team>                              # this checkout's seat in the team
 ```
 
-With a team alone, ccy shows this checkout's seats in it, each with its member's full handle
-(`<repo>.<N>+<host>.podman`), what runs in it (`ccy (podman)`) and whether it is free or
-held by a running session. The default is the lowest free seat. If no seat is free, it is a
-new seat, numbered with the lowest number no seat or active member of the same
-`<repo>+<host>.podman` uses. ccy says the handle before taking the seat. It writes the
-chosen `<seat>@<team>` into the launch's arguments, so a restart or a restore comes back in
-the same seat. Choosing a held seat leads to the re-attach offer for the session that holds
-it ([ccy.md](ccy.md#sessions-survive-the-terminal)). A launch with nobody to answer
-(headless, no terminal, a restore, a restart) must name the seat. Team names are
+With a team alone on teamchat (v2), ccy takes this checkout's seat in it without asking: the
+one free seat; of several, the one with a recorded conversation, which it resumes; of several
+never used, any of them. It asks only for a genuine choice, two seats with a conversation or a
+seat held by a running session, and asks in words: each seat by its team and when it last ran,
+a held one as re-attaching its session ([ccy.md](ccy.md#sessions-survive-the-terminal)). On
+agent-bus (v1) it shows this checkout's seats, each with its member's full handle, what runs in
+it (`ccy (podman)`) and whether it is free or held; the default is the lowest free seat. With
+no free seat, it is a new seat, numbered with the lowest number no seat or active member of
+the same `<repo>+<host>.podman` uses. ccy says the handle before taking the seat. It writes the
+chosen seats into the launch's arguments, so a restart or a restore comes back in the same
+seat; scripts and those records may name seats too (a `seat@team` list after `--teams`), and
+nothing asks a person to type one. A launch with nobody to answer (headless, no terminal, a
+restore, a restart) that names a teamchat team alone takes the seat a launch at a terminal would
+take without asking (the one this checkout last worked in) and says which in words; only a genuine
+choice between seats, a team with no seat here, or an agent-bus team alone is refused, with the
+seats in words and the way on: run it at a terminal. On a teamchat (v2) team a
+launch also needs a session record, which only a launch at a terminal outside ccy's tmux writes;
+a headless or terminal-less launch is refused (78) unless the session was declared with
+`ccy-sessions declare` and started with `ccy-sessions restore`. Team names are
 lower-case. `--teams LongTermSupport` is answered with `longtermsupport` and
 `long-term-support`.
 
@@ -680,7 +792,7 @@ to a program, it prints one `SEAT` line per seat instead: team, seat, `held` or 
 team included. Refused while a named seat is held, it parks each handle (token
 revoked; account, role and room membership kept), deletes each seat's directory, and
 deletes `.claude/ccy/pingbus/` once nothing is left in it. Launching into the same
-`<seat>@<team>` again returns the seat with a new token, history included. A seat whose
+seat again returns it with a new token, history included. A seat whose
 directory was lost is recovered the same way: remove it, then launch again. ccy itself
 runs `agent-bus seat check <list>` (with `--resolved` when nobody can choose), `agent-bus seat choose <team>` for a team named alone, and `agent-bus seat take <list>` for a launch
 with `--teams <list>`. `choose` reads the team's members with `sudo -n agent-bus list <team>`, which the read-only sudoers rule from `play-agent-bus.yml` allows. `choose` and
@@ -713,7 +825,7 @@ stopped or failed.
   sets again on each run: give the entry `role: coordinator` for an LXC member to stay one.
 - `sudo agent-bus park-member <team> <handle>` revokes a member's token and keeps its
   account, role and room membership; `add-member --seat=<seat>` with the same handle
-  parts brings it back with a new token. `agent-bus seat remove <seat>@<team>` parks a ccy seat this way.
+  parts brings it back with a new token. The `seat remove` command above parks a ccy seat this way.
 - `sudo agent-bus remove-member <team> <handle>` removes a member for good; its handle is
   never reused.
 - `sudo agent-bus rotate-token <team> <handle> --out=<bundle-dir>` logs the member out and
@@ -728,14 +840,20 @@ with the same list and the same chooser as `ccy --teams`:
 
 ```bash
 cc --teams                      # choose the teams from a list (Tab marks several)
-cc --teams <team>               # a team alone: choose its seat
-cc --teams 1@<team>,2@<team2>   # name the seats
-cc --bus                        # on no team: add it to teams later, while it runs
+cc --teams <team>               # a team alone: this checkout's seat in it
+cc --bus                        # refused: v1 deactivated, exit 78
+cc                              # the team this checkout holds a host seat of, if one
+cc --no-teams                   # on no team, whatever the checkout holds
 ```
 
-Started either way inside ccy's tmux (as `cc` always is from a terminal), the session can be
-put in a team, taken out, moved and re-roled while it runs, from `ccy-teams session add`,
-`remove`, `move` and `role`, as a ccy session can; `ccy-teams session list` shows it with
+A plain `cc` in a checkout that holds a host seat of exactly one teamchat team joins it, as
+`cc --teams <team>` would, and says so; with none it starts as it always did, and with seats of
+several teams it joins none and says how to choose.
+
+Started either way inside ccy's tmux (as `cc` always is from a terminal), a cc session on
+agent-bus teams (`session add` and `move` on a v1 team are refused: v1 deactivated, exit 78) can be put in a team, taken out, moved and re-roled while it runs, from
+`ccy-teams session add`, `remove`, `move` and `role`, as a ccy session can (on teamchat, see
+below); `ccy-teams session list` shows it with
 kind `cc`. It runs as you, so unlike a ccy session it could change its own desired membership
 (`$XDG_RUNTIME_DIR/pingbus/membership/<session>/`): for cc this is guidance, not a wall, as
 below. Its prompt line names no team: its teams are in the session context and the latest
@@ -745,15 +863,137 @@ again from `ccy-sessions`, which starts it in that seat. A cc session whose seat
 it and start it again.
 
 On a terminal `ccy-teams choose-teams --type=host` asks, and prints the launch block once
-the seats are taken. With no terminal a team alone or a bare `--teams` is refused.
+the seats are taken. With no terminal a bare `--teams`, or a team alone whose seat is a genuine
+choice, is refused; a teamchat team whose seat is clear is taken.
 It joins as its own member, `<repo>.<N>+<host>.host`, in a seat of the checkout you start
 it in, as a ccy session does: the seat you choose, made the first time with sudo. Naming a
 brand-new seat number yourself (`9@<team>`) works once the consent is recorded; until then the
 consent question cannot name its handle and `cc --teams` stops (78), so choose the seat from the
 list the first time.
-`agent-bus seat list` shows it beside the ccy seats. cc makes the
-checkout's `.claude/ccy/` if it is not there, so a repo never used with ccy works, and
+`agent-bus seat list` shows it beside the ccy seats. Once the consent is given the chooser makes
+the checkout's `.claude/ccy/` if it is not there, so a repo never used with ccy works, and
 your `gh` must be logged in.
+
+**On a teamchat (v2) team** a cc session joins as a ccy session does: its seat is a pool seat of
+the checkout, added by `ccy-teams seats add <team> --host` in the checkout, which a bare `cc --teams <team>` with no free host seat runs for you. On the homeserver's own machine it issues
+there; for a team declared `served_by` it issues on the serving host over ssh and places the
+seat here, asking no password ([A member on another machine](agent-bus-cross-network.md#a-member-on-another-machine)). The launch offers and takes host seats only (a podman seat is `ccy`'s, and is refused naming it); the chooser lists every teamchat team the seat store holds a seat of, in any checkout, marking one whose homeserver runs on another machine (a team with no seat in this checkout takes the new-seat way), and the consent names the pool seat's
+handle. `ccy-teams internal cc-run` runs the session under `teamchat run --kind host` with the
+seat store's directories for that session, so `ccy --stop`, `ccy-sessions` restore and a team
+restart read its conversation from the seat store, and its end releases the seats (a killed
+pane keeps them until the seat sweep finds the session gone). cc-run exits with claude's own
+status; a conversation it could not record in the seats' records at the end, or an end that
+failed, is said on stderr and turns a claude exit 0 into a failure. It must be started at a terminal
+outside ccy's tmux: cc then moves itself into a tmux session ccy manages, which names the
+session and writes its session record. A cc started with no terminal, or inside ccy's tmux in a
+session no record names, has no record, and its take is refused (78), because the seat sweep releases the seat of a session
+with no record. A list on both systems, and `cc --bus`, stay agent-bus only.
+
+**The hooks daemon's name for a teamchat (v2) host seat.** cc-run gives the session
+`HOOKS_DAEMON_HOSTNAME=<short hostname>-host`, made from the machine's hostname when the session
+starts, so a `persistent_crons` job whose `hosts:` names the machine binds the ccy containers on
+it (they report the machine's name as `CCY_HOST_HOSTNAME`) and not the host seat; scope a job to
+the host seat with `<short hostname>-host`. A `HOOKS_DAEMON_HOSTNAME` exported before `cc` is
+kept. A hostname with no DNS label before its first dot stops the launch before any seat is
+taken. It is read when a session starts, so a running session keeps the name it started with. An
+agent-bus (v1) host seat gets none: there the variable is the install's bus role.
+
+**The model a teamchat (v2) seat starts on.** `ccy-teams seats model <team> <model>` sets the
+model a team's seats start on; a script may set one seat's own (in the working directory's
+checkout), which wins over its team's. `--clear` in
+place of the model removes either, and `ccy-teams seats model` alone lists them. They live in
+your seat store on this machine (not in the team's declaration), so every `ccy` and `cc` launch
+and every restore reads them with no network, and a model set on one machine does not follow the
+team to another. The launch says the model on stderr and gives it to claude as
+`ANTHROPIC_MODEL`, so a `--model` you give claude wins, as does an `ANTHROPIC_MODEL` in `cc`'s
+environment or a project's `ccy.env`. On `ccy`, an `ANTHROPIC_MODEL` in your host shell does not
+reach the container: only the seat's recorded model does. Child claudes the seat's session
+starts inherit `ANTHROPIC_MODEL` from its environment, so they start on the seat's model too
+unless given their own. With several seats, the first seat with a model decides, and that model
+is the seat's own, else its team's. With none set, claude takes the account's default. A seat
+joined to a running session (`ccy-teams session add`) is not launched, so its model is not
+used: the join says so on stderr, and the session keeps the model it was launched on.
+
+**Changing a teamchat (v2) session while it runs.** `ccy-teams session add`, `remove`, `move` and
+`repair` work on a running ccy session launched on teamchat: add takes the seat from the team's
+pool and writes the next generation of the session's desired membership, which its keeper
+follows; remove writes the generation without the seat, the member says goodbye, and the seat
+is released; move is an add to the new team, then a remove from the old one, under one question
+for the whole move (answering no changes nothing; a failed add changes nothing; a failed
+remove leaves the session in both, so the same move again finishes it; a seat left but not
+released is released by the seat sweep, and the move is not run again); repair is a check, not
+a restart: a v2 keeper is the session's own process, so repair says whether the keeper holds
+every seat (or that there are no seats to check) and, for one it does not, names it and says to
+end the session and relaunch it from ccy. `remove --park` removes the seat, then parks its
+member (`sudo teamchat-admin member park`: the token revoked, the account kept; the handle is read
+from the seat store first, and a park that fails says the seat is out). The same command again
+finishes it: for a session already out of the team, `remove --park` parks the member of the seat
+it last left there (found by the session and the team, never a handle to type), releasing that
+seat first if the session still holds it, and refusing one another session now holds. A v2 team's coordinator is declared, not set per session: it is the team's
+`coordinator` in `teamchat_teams`, applied by the team's play (`team approve`, `team apply`, then
+`role apply` pushes the roles). So `session role` says "nothing to do" for the role the seat's
+recorded duty already is, and refuses any other, as it does `add --role=coordinator`,
+`--demote-current` and `--coordinator` on the coordinator's seat (a worker's seat ignores
+`--coordinator`), each naming that route; `ccy-teams` does not edit the declaration. The picker
+offers the same: a v2 team's menu has Add
+a running session to it, and a v2 session's menu has Add to a team, Move, Repair, Remove and
+Remove and park its member (the v2 teams only; no seat or role is asked). A cc session on teamchat
+is changed the same way while it runs; its seats are host seats.
+Design: Plan 00209 `DESIGN-host-cc-v2.md`.
+
+**A seat of a team whose server is gone for good** (issue #386). Releasing a teamchat seat (a
+session's end, or the seat sweep, `ccy-teams seats sweep`) logs its token out on the team's
+server, and only a logout the server confirms (or a token it no longer knows) ends the release;
+every other failure is retried on the next pass, so a token that may still be live is never left
+valid. A seat of a team that was purged or renamed therefore stays held, and each exit of its
+session reports it as not settled. Nothing judges that by itself: the owner says it, from the
+checkout the seats were taken in:
+
+```bash
+ccy-teams seats abandon <team> [<member>...] --reason "<text>" [--allow-known-team <team>]
+```
+
+It releases every held seat of the team in this checkout's pool (or only the members named, by
+seat part or whole name) without a logout and without contacting any server: under the
+allocation lock the session's copy of the seat and the pool's `held/` go to quarantine as a
+release moves them, the token file is unlinked, and `released.json` records
+`"abandoned":{"reason":…,"by":…,"at_ms":…}` (the caller's user name, or uid). One line per seat
+abandoned on stdout; a seat that is not held is said on stderr and skipped. It refuses, changing
+nothing:
+
+- a missing or empty `--reason` (exit 64);
+- a run that would abandon nothing: no seat of the team in this checkout's pool, or none held
+  (exit 78). The message names the team and the pool it looked in; run it from the checkout
+  the seats were taken in;
+- a team this machine has a status record for, or that any session's `desired.json` lists, or
+  a source of these it cannot read, unless `--allow-known-team` repeats the team (exit 78). The
+  refusal names the file. Nothing removes a session's `desired.json`, so a session once
+  launched with the team keeps it listed until it is relaunched without it: after a purge or a
+  rename, read the file named and use the override. Only the folders under the seat store's
+  `control/` are sessions: a regular file there (the launcher's `disconnect.log`) is skipped, a
+  symlink is judged by its target, and anything else (a broken symlink, a socket, a named pipe)
+  is a source it cannot read. A session folder with no `desired.json` lists nothing (a launch
+  that cannot write it fails, and holds no seat);
+- a seat whose member link of that team is running (exit 75): its seat lock is held, or cannot
+  be looked at (a link, a directory, a mode that denies you), which may hide a running link and
+  so it is refused as running and no flag overrides it.
+
+The running check is per team: a session's live seat of another team does not stop it, and is
+left alone. The token itself stays valid on the server if the server still exists, so abandon
+only a team you know is gone.
+
+Abandon ends holdings; the free seats a retired team leaves in a checkout's pool are what keep
+it in the team pickers (Plan 00265 R75). To take those out, from that checkout:
+
+```bash
+ccy-teams seats forget <team> [--allow-known-team <team>]
+```
+
+Each free pool seat of the team goes to quarantine whole, its credential file unlinked, under
+the allocation lock and with no server contacted; one line per seat forgotten. A held seat is
+kept and named (exit 75): abandon or release it first. No seat of the team here, or a team this
+machine still knows (judged as for abandon), is refused (exit 78), the second unless
+`--allow-known-team` repeats the team.
 
 It runs as you, with no dedicated agent user, so it can reach what you can, including the
 Matrix session you are signed in to in Element, Nheko or Lightning (the Matrix clients this
@@ -897,7 +1137,8 @@ sudo agent-bus-install restore --team <team> --backup <n>
 ```
 
 `sudo agent-bus-install backups --team <team>` lists the numbers a restore accepts, with
-the time of each. `ccy-teams backup` and `ccy-teams restore` run these for you.
+the time of each. `ccy-teams backup` and `ccy-teams restore` run these for you
+(`restore` is refused: v1 deactivated, exit 78).
 
 ## Is a team healthy?
 
@@ -965,6 +1206,20 @@ These are known and documented rather than engineered around:
   plain routes to your sign-in, not a determined agent, which could post as you; every
   agent on the team takes that as your request. Run agents in ccy sessions (or as a
   dedicated agent user) when that matters.
+- Those deny rules refuse any command that names a Matrix client's app id, `flatpak info`
+  included, so `flatpak run` and `flatpak enter` cannot reach the client's sandbox. To read a
+  client's installed version, permissions and running instances, a seat runs
+  `/var/local/claude-code/chat-client-info`, which `play-claude-yolo.yml` installs. It takes
+  no arguments and only runs `/usr/bin/flatpak info`, `info --show-permissions` and `ps` for
+  the clients it was built with, in a clean environment, so a caller's `PATH` cannot swap in
+  another `flatpak`. Variables an override sets are shown by name only. It is the one hole in the rules, and the
+  rules themselves are unchanged: tests in `src-go/internal/chatclientinfo` fail if they are
+  ever narrowed.
+- A `cc --teams` session's deny rules also keep the host seat in its lane: it deploys and
+  triages, and does not run tests, builds, lint or QA (`go test`, `make`, `scripts/qa-*.bash`,
+  `ansible-playbook` and the rest of the ccy release's `cc-teams-settings.json`).
+  Those belong in a container seat; `meta-deploy.bash` is how a host seat deploys. The rules
+  match the command text only, so they guide rather than contain.
 - Sibling seats in one checkout share their tokens: every seat's bundle is the same user's,
   so a session in one seat can read another seat's token there and post or read as that
   member, the coordinator included. Give each seat its own checkout (or worktree) when a

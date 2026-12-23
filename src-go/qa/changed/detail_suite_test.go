@@ -31,8 +31,8 @@ func TestADetailGateWhoseReaderFindsNothingCouldNotRun(t *testing.T) {
 	if code := w.main(); code != ExitCannotRun {
 		t.Fatalf("a detail reader that finds nothing must not pass: exit %d", code)
 	}
-	if !strings.Contains(w.errOut.String(), "summary line was not found") {
-		t.Fatalf("stderr must say why: %q", w.errOut.String())
+	if !strings.Contains(w.out.String(), "summary line was not found") {
+		t.Fatalf("stdout must say why:\n%s", w.out.String())
 	}
 }
 
@@ -51,8 +51,8 @@ func TestAGateWithSeveralReadersNeedsEveryOneWhenPickedAsASuite(t *testing.T) {
 			if code := w.main(); code != ExitCannotRun {
 				t.Fatalf("exit %d: a suite missing one reader line passed qa-changed and fails qa-all\n%s", code, w.out.String())
 			}
-			if !strings.Contains(w.errOut.String(), "summary line was not found") {
-				t.Fatalf("stderr must say why: %q", w.errOut.String())
+			if !strings.Contains(w.out.String(), "summary line was not found") {
+				t.Fatalf("stdout must say why:\n%s", w.out.String())
 			}
 		})
 	}
@@ -97,8 +97,8 @@ func TestADriftRowIsJudgedByItsOwnStageLine(t *testing.T) {
 		t.Fatalf("stdout lacks %q:\n%s", want, w.out.String())
 	}
 	w.runner.replies["bash "+filepath.Join(w.scripts, "test-two.bash")] = proc.Result{Stdout: "nothing\n"}
-	if code := w.main(); code != ExitCannotRun || !strings.Contains(w.errOut.String(), "printed no deployed stage line") {
-		t.Fatalf("a drift gate without its stage line proved nothing: exit %d %q", code, w.errOut.String())
+	if code := w.main(); code != ExitCannotRun || !strings.Contains(w.out.String(), "printed no deployed stage line") {
+		t.Fatalf("a drift gate without its stage line proved nothing: exit %d\n%s", code, w.out.String())
 	}
 }
 

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 func TestPanes(t *testing.T) {
@@ -98,19 +98,6 @@ func TestSendKeysAndEnterTargetsKeepTheColon(t *testing.T) {
 	}
 }
 
-func TestSendEscapePressesTheKeyInThePane(t *testing.T) {
-	f := &execx.Fake{}
-	f.On([]string{"tmux", "-L", "ccy", "send-keys", "-t", "=alpha:", "Escape"}, ok(""))
-	tm := newTmux(f)
-	if err := tm.SendEscape(context.Background(), "alpha"); err != nil {
-		t.Fatal(err)
-	}
-	f.On([]string{"tmux"}, fail("no such pane"))
-	if err := tm.SendEscape(context.Background(), "alpha"); err == nil || !strings.HasPrefix(err.Error(), "pressing Escape in alpha failed: no such pane") {
-		t.Fatalf("got %v", err)
-	}
-}
-
 func TestKillSession(t *testing.T) {
 	f := &execx.Fake{}
 	f.On([]string{"tmux", "-L", "ccy", "kill-session", "-t", "=alpha"}, ok(""))
@@ -146,6 +133,29 @@ func TestSocketIsConfigurable(t *testing.T) {
 	}
 	if !strings.Contains(tmuxccy.SingleAttachHook(), "tmux -L ccy list-clients") {
 		t.Fatal("the default hook is ccy's")
+	}
+}
+
+// A server named by its socket's path (a v2 LXC seat's own, SPEC-team-close TC2) is reached
+// with -S, and the path wins over a socket name.
+func TestSocketPathIsReachedWithS(t *testing.T) {
+	const sock = "/run/teamchat-session-0123456789abcdef/tmux.sock"
+	f := &execx.Fake{}
+	f.On([]string{"tmux", "-S", sock, "list-sessions"}, ok("seat-a 0 /srv/proj\n"))
+	f.On([]string{"tmux", "-S", sock, "capture-pane", "-p", "-t", "=seat-a:"}, ok("plain"))
+	tm := newTmux(f)
+	tm.Socket, tm.SocketPath = "ignored", sock
+	list, err := tm.List(context.Background())
+	if err != nil || len(list) != 1 || list[0].Name != "seat-a" {
+		t.Fatalf("list %+v, %v", list, err)
+	}
+	if got, err := tm.CapturePane(context.Background(), "seat-a", false); err != nil || got != "plain" {
+		t.Fatalf("pane %q, %v", got, err)
+	}
+	for _, c := range f.Calls() {
+		if c.Args[0] != "-S" || c.Args[1] != sock {
+			t.Fatalf("a command not on the socket path: %v", c.Args)
+		}
 	}
 }
 

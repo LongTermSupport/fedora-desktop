@@ -5,7 +5,7 @@ default. report_claude_failure sent its message through desktop_notification, wh
 --no-notify silences, so a failed Ctrl+Insert or Alt+Insert dictation ended with nothing
 pasted and nothing said: the icon flashed ERROR for two seconds, and the reason was only in
 the debug log and the first 30 characters of the menu's status line. Eight other failure
-notifications that stay (wsi-stream and wsi-article: nothing pasted, not sent, the final
+notifications that stay (wsi-stream and _wsi-article: nothing pasted, not sent, the final
 transcription or the dictation lost) were silenced the same way, so the rule is in
 desktop_notification itself: with --no-notify, a notification that stays is still shown.
 
@@ -59,7 +59,7 @@ class ClaudeFailureReportTest(unittest.TestCase):
         self.assertEqual(wsi_stream.TRANSCRIPTION_FILE.read_text(), "the raw words")
 
     def test_with_notifications_off_only_a_notification_that_stays_is_shown(self):
-        # The one gate every caller goes through (wsi-article's too): a passing status
+        # The one gate every caller goes through (_wsi-article's too): a passing status
         # stays quiet, a failure that stays is never dropped
         wsi_stream.desktop_notification("Transcribed", wsi_stream.NOTIFY_MS)
         wsi_stream.desktop_notification("The dictation was lost", 0)
@@ -68,7 +68,7 @@ class ClaudeFailureReportTest(unittest.TestCase):
 
 class ClaudeProcessingStateTest(unittest.TestCase):
     """Plan 00187 (#100): the panel is told, with this client's token, that the transcript
-    is done and Claude is working on it, before wsi-claude-process runs."""
+    is done and Claude is working on it, before _wsi-claude-process runs."""
 
     def setUp(self):
         self.events = []
@@ -95,7 +95,7 @@ class ClaudeProcessingStateTest(unittest.TestCase):
         self.assertEqual(wsi_stream.run_claude_processing("the raw words", self.args), "Polished.")
         self.assertEqual(self.events, [
             ("StateChanged", "CLAUDE_PROCESSING", "tok-5"),
-            ("run", "wsi-claude-process"),
+            ("run", "_wsi-claude-process"),
         ])
 
     def test_claude_processing_does_not_end_the_session(self):

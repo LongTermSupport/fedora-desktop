@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
@@ -38,10 +39,12 @@ class _Runner:
         self.answers = list(answers)
         self.calls: list[list[str]] = []
         self.timeouts: list[object] = []
+        self.envs: list[object] = []
 
     def __call__(self, argv: list[str], **kwargs: object) -> subprocess.CompletedProcess:
         self.calls.append(argv)
         self.timeouts.append(kwargs.get("timeout"))
+        self.envs.append(kwargs.get("env"))
         assert kwargs.get("check") is False
         assert kwargs.get("timeout")
         answer = self.answers.pop(0)
@@ -120,6 +123,57 @@ class TestRequest(unittest.TestCase):
     def test_the_report_is_one_line(self) -> None:
         line = health_refresh.request(_Runner(_done(returncode=1, stderr="a\nb\n")))
         self.assertNotIn("\n", line or "")
+
+
+class TestUserBusEnvironment(unittest.TestCase):
+    """Ansible runs the callback from a shell with no login session, so the two variables
+    `systemctl --user` finds the user bus by can be unset. They are derived from the uid
+    only where unset; a caller's own values are never overridden."""
+
+    def _envs(self, environ: dict[str, str]) -> list[dict[str, str]]:
+        runner = _Runner(_done(stdout="loaded\n"), _done())
+        health_refresh.request(runner, environ=environ, getuid=lambda: 1234)
+        return [env for env in runner.envs if isinstance(env, dict)]
+
+    def test_both_unset_are_derived_from_the_uid_for_every_call(self) -> None:
+        envs = self._envs({"PATH": "/usr/bin"})
+        self.assertEqual(len(envs), 2)
+        for env in envs:
+            self.assertEqual(env["XDG_RUNTIME_DIR"], "/run/user/1234")
+            self.assertEqual(env["DBUS_SESSION_BUS_ADDRESS"], "unix:path=/run/user/1234/bus")
+            self.assertEqual(env["PATH"], "/usr/bin")
+
+    def test_the_callers_values_are_kept(self) -> None:
+        given = {"XDG_RUNTIME_DIR": "/tmp/mine", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/x"}
+        for env in self._envs(given):
+            self.assertEqual(env["XDG_RUNTIME_DIR"], "/tmp/mine")
+            self.assertEqual(env["DBUS_SESSION_BUS_ADDRESS"], "unix:path=/x")
+
+    def test_one_set_one_unset_fills_only_the_unset(self) -> None:
+        for env in self._envs({"XDG_RUNTIME_DIR": "/tmp/mine"}):
+            self.assertEqual(env["XDG_RUNTIME_DIR"], "/tmp/mine")
+            self.assertEqual(env["DBUS_SESSION_BUS_ADDRESS"], "unix:path=/tmp/mine/bus")
+
+    def test_an_empty_variable_counts_as_unset(self) -> None:
+        # `XDG_RUNTIME_DIR=` exported empty would otherwise make the bus address "/bus".
+        given = {"XDG_RUNTIME_DIR": "", "DBUS_SESSION_BUS_ADDRESS": ""}
+        for env in self._envs(given):
+            self.assertEqual(env["XDG_RUNTIME_DIR"], "/run/user/1234")
+            self.assertEqual(env["DBUS_SESSION_BUS_ADDRESS"], "unix:path=/run/user/1234/bus")
+
+    def test_neither_the_given_mapping_nor_the_process_environment_is_modified(self) -> None:
+        given = {"PATH": "/usr/bin"}
+        before = dict(os.environ)
+        self._envs(given)
+        self.assertEqual(given, {"PATH": "/usr/bin"})
+        self.assertEqual(dict(os.environ), before)
+
+    def test_the_process_environment_is_the_default_source(self) -> None:
+        runner = _Runner(_done(stdout="loaded\n"), _done())
+        with mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": "/tmp/from-process"}):
+            health_refresh.request(runner, getuid=lambda: 1234)
+        for env in runner.envs:
+            self.assertEqual(env["XDG_RUNTIME_DIR"], "/tmp/from-process")
 
 
 def _unit_start_timeout() -> int:

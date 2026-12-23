@@ -7,13 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // ghAccount is one account the fake gh holds.
@@ -44,20 +45,20 @@ type world struct {
 	accounts     map[string]*ghAccount
 	order        []string
 	active       string
-	loginAs      string // the account a browser login authorises
+	loginAs      string              // the account a browser login authorises
+	keys         map[string][]string // login -> registered public key lines
+	sshAs        map[string]string   // key path -> the login GitHub greets it as
+	vaultOut     string
+	ghVersion    string
+	statusCalls  int // gh auth status runs so far
+	statusFailAt int // the one gh auth status run (1-based) that fails; 0 for none
 	loginFails   bool
 	refreshFail  bool
 	switchFails  bool
 	keysFail     bool
 	addFails     bool
-	keys         map[string][]string // login -> registered public key lines
-	sshAs        map[string]string   // key path -> the login GitHub greets it as
-	vaultOut     string
 	vaultFails   bool
-	ghVersion    string
 	statusFails  bool
-	statusCalls  int // gh auth status runs so far
-	statusFailAt int // the one gh auth status run (1-based) that fails; 0 for none
 }
 
 func newWorld(t *testing.T) *world {
@@ -75,13 +76,13 @@ func newWorld(t *testing.T) *world {
 		ghVersion: "gh version 2.103.0 (2026-10-21)\n",
 	}
 	for _, d := range []string{w.root, w.home} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
+		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	w.yml = filepath.Join(w.root, "environment/localhost/host_vars/localhost.yml")
 	w.helper = filepath.Join(base, "system-gh-print-auth-url")
-	w.write(filepath.Join(w.root, "files/usr/local/bin/gh-print-auth-url"), "#!/bin/bash\n")
+	w.write(filepath.Join(w.root, "files/usr/local/bin/_gh-print-auth-url"), "#!/bin/bash\n")
 	w.env = map[string]string{"GH_ACCOUNT_SETUP_ROOT": w.root, "HOME": w.home}
 	w.script()
 	return w
@@ -89,7 +90,7 @@ func newWorld(t *testing.T) *world {
 
 func (w *world) write(path, text string) {
 	w.t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		w.t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
@@ -232,10 +233,11 @@ func (w *world) scriptTools() {
 	})
 	f.OnFunc([]string{"ssh-keygen"}, func(c execx.Cmd) (execx.Result, error) {
 		path, comment := argAfter(c, "-f"), argAfter(c, "-C")
-		if err := os.WriteFile(path, []byte("PRIVATE\n"), 0o644); err != nil {
+		// Not 0600, so the key-mode assertion proves the command's own chmod.
+		if err := os.WriteFile(path, []byte("PRIVATE\n"), 0o400); err != nil {
 			return execx.Result{}, err
 		}
-		if err := os.WriteFile(path+".pub", []byte("ssh-ed25519 KEYNEW"+filepath.Base(path)+" "+comment+"\n"), 0o644); err != nil {
+		if err := os.WriteFile(path+".pub", []byte("ssh-ed25519 KEYNEW"+filepath.Base(path)+" "+comment+"\n"), 0o600); err != nil {
 			return execx.Result{}, err
 		}
 		w.sshAs[path] = strings.TrimSuffix(comment, "@github")
@@ -343,7 +345,10 @@ func (w *world) newEnv() Env {
 			if name == "gh" && w.env["TEST_NO_GH"] == "" {
 				return "/usr/bin/gh", nil
 			}
-			return "", errors.New("not found")
+			if w.env["TEST_NO_GH"] == "denied" {
+				return "", errors.New("permission denied")
+			}
+			return "", exec.ErrNotFound
 		},
 		Hostname:            func() (string, error) { return "desk", nil },
 		Executable:          func() (string, error) { return "/cache/gh-account-setup", nil },

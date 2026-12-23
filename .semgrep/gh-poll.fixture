@@ -1,0 +1,143 @@
+# Fixture for .semgrep/gh-poll.yml (the gate's self-test). Each "ruleid" line marks the line
+# below it as a finding; each "ok" line marks the line below it as clean. The shapes are the ones
+# found in this repository's scripts, Go strings and recipes.
+
+# --- gh's 3-second default: reported ---
+
+# ruleid: github-poll-too-often
+timeout 3300 gh run watch "$id" --exit-status > /dev/null 2>&1
+# ruleid: github-poll-too-often
+2. `gh run watch` (or `gh run list --workflow qa.yml`)
+# ruleid: github-poll-too-often
+	errOut.Line("    gh run watch    (or: gh run list --workflow qa.yml, for " + ref.LocalID + ")")
+# ruleid: github-poll-too-often
+gh pr checks 123 --watch
+# ruleid: github-poll-too-often
+gh run watch "$id" --interval 10
+# ruleid: github-poll-too-often
+gh run watch "$id" -i 5
+# ruleid: github-poll-too-often
+gh run watch "$id" --interval=30
+# ruleid: github-poll-too-often
+gh pr checks --watch --interval 3
+# ruleid: github-poll-too-often
+gh run watch "$id" --exit-status   # --interval 60 later
+
+# --- once a minute or less often: clean ---
+
+# ok: github-poll-too-often
+gh run watch "$id" --exit-status --interval 60
+# ok: github-poll-too-often
+gh run watch "$id" -i 120
+# ok: github-poll-too-often
+gh run watch --interval=300 "$id"
+# ok: github-poll-too-often
+gh pr checks 123 --watch --interval 60
+# ok: github-poll-too-often
+2. `gh run watch --interval 60` (or `gh run list --workflow qa.yml`)
+
+# --- not a poll: clean ---
+
+# ok: github-poll-too-often
+gh run list --workflow qa.yml --json headSha,status,conclusion
+# ok: github-poll-too-often
+gh pr checks 123
+# ok: github-poll-too-often
+gh run view 4321 --log-failed
+
+# === github-runs-filtered-lookup ===
+
+# --- a filtered runs listing: reported ---
+
+# ruleid: github-runs-filtered-lookup
+	endpoint := "repos/" + repo + "/actions/runs?head_sha=" + sha + "&event=push&per_page=100"
+# ruleid: github-runs-filtered-lookup
+gh api "repos/$repo/actions/runs?event=push"
+# ruleid: github-runs-filtered-lookup
+gh api "repos/$repo/actions/workflows/qa.yml/runs?per_page=100&branch=F44"
+# ruleid: github-runs-filtered-lookup
+runs="$(gh run list --commit "$1" --workflow qa.yml --json status,conclusion)"
+# ruleid: github-runs-filtered-lookup
+          state=$(gh run list --commit "$COMMIT" --workflow qa.yml --json status,conclusion --jq '
+# ruleid: github-runs-filtered-lookup
+2. `gh run watch --interval 60` (or `gh run list --commit <sha>`)
+# ruleid: github-runs-filtered-lookup
+gh run list -b ci/topic --workflow qa.yml
+# ruleid: github-runs-filtered-lookup
+gh run list --workflow qa.yml --event=push
+
+# --- the unfiltered listing of one workflow: clean ---
+
+# ok: github-runs-filtered-lookup
+	endpoint := "repos/" + repo + "/actions/workflows/qa.yml/runs?per_page=" + strconv.Itoa(runsPage) + "&page=" + strconv.Itoa(page)
+# ok: github-runs-filtered-lookup
+gh api "repos/$repo/actions/workflows/qa.yml/runs?per_page=100&page=2"
+# ok: github-runs-filtered-lookup
+gh run list --workflow qa.yml --limit 300 --json headSha,event,status,conclusion
+# ok: github-runs-filtered-lookup
+gh api "repos/$repo/commits/$sha/check-runs"
+# ok: github-runs-filtered-lookup
+gh run view 4321 --json status,conclusion
+
+# --- a CI download with no retry or no whole-transfer bound: reported (issue #687) ---
+
+# ruleid: ci-fetch-unbounded
+curl -fsSL -o out/shellcheck.tar.xz "https://example.com/shellcheck.tar.xz"
+# ruleid: ci-fetch-unbounded
+curl -fsSL -o out/gl.tar.gz \
+  "https://example.com/golangci-lint.tar.gz"
+# ruleid: ci-fetch-unbounded
+curl -fsSL --connect-timeout 20 -o out/fzf.tar.gz "https://example.com/fzf.tar.gz"
+# ruleid: ci-fetch-unbounded
+curl -fsSL --retry 5 -o out/fzf.tar.gz "https://example.com/fzf.tar.gz"
+# ruleid: ci-fetch-unbounded
+curl -fsSL --max-time 300 -o out/fzf.tar.gz \
+  "https://example.com/fzf.tar.gz"
+# ruleid: ci-fetch-unbounded
+curl -fsSL --retry 0 --max-time 300 -o out/fzf.tar.gz "https://example.com/fzf.tar.gz"
+# ruleid: ci-fetch-unbounded
+curl -fsSL --retry=0 --max-time 300 -o out/fzf.tar.gz "https://example.com/fzf.tar.gz"
+# ruleid: ci-fetch-unbounded
+curl -fsSL --retry 5 --max-time 0 -o out/fzf.tar.gz "https://example.com/fzf.tar.gz"
+# ruleid: ci-fetch-unbounded
+wget -q -O out/a.tar.gz "https://example.com/a.tar.gz"
+# ruleid: ci-fetch-unbounded
+wget -q --tries=5 -O out/a.tar.gz "https://example.com/a.tar.gz"
+# ruleid: ci-fetch-unbounded
+wget -q --timeout=60 -O out/a.tar.gz "https://example.com/a.tar.gz"
+# ruleid: ci-fetch-unbounded
+wget -q --tries=1 --timeout=60 -O out/a.tar.gz "https://example.com/a.tar.gz"
+# ruleid: ci-fetch-unbounded
+wget -q --tries=0 --timeout=60 -O out/a.tar.gz "https://example.com/a.tar.gz"
+# ruleid: ci-fetch-unbounded
+wget -q --tries=5 --timeout=0 -O out/a.tar.gz "https://example.com/a.tar.gz"
+# ruleid: ci-fetch-unbounded
+curl -fsSL --retry-all-errors --max-time 300 -o out/a "$url"
+# ruleid: ci-fetch-unbounded
+wget -q -t5 -T 60 -O out/a.tar.gz "https://example.com/a.tar.gz"
+
+# --- both flags in the same command: clean ---
+
+# ok: ci-fetch-unbounded
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 --max-time 300 -o out/a "$url"
+# ok: ci-fetch-unbounded
+curl -fsSL -o out/gl.tar.gz \
+  --retry 5 --retry-all-errors \
+  --max-time 300 \
+  "https://example.com/golangci-lint.tar.gz"
+# ok: ci-fetch-unbounded
+curl --retry=5 --max-time=300 -fsSL "$url" -o out/b
+# ok: ci-fetch-unbounded
+wget -q --tries=5 --timeout=60 -O out/a.tar.gz "https://example.com/a.tar.gz"
+# ok: ci-fetch-unbounded
+wget -q -t 5 -T 60 -O out/a.tar.gz \
+  "https://example.com/a.tar.gz"
+# ok: ci-fetch-unbounded
+wget -q --tries=10 --timeout=60 -O out/a.tar.gz "https://example.com/a.tar.gz"
+# The limit, stated and not pinned: a command is its line plus its backslash continuations, so
+# two commands chained on one line (cmd1 && cmd2) are read as one, and flags of the second
+# satisfy the first. The CI files chain none; split the span at ; & | if one ever does.
+# ok: ci-fetch-unbounded
+# a comment that mentions curl -fsSL does not run it
+# ok: ci-fetch-unbounded
+# nor does a comment that mentions wget -q

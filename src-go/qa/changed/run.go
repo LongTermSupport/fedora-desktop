@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -91,12 +93,16 @@ func newSession(env Env, opts options) (*session, error) {
 		return nil, errors.New("no umask control is wired into this command")
 	}
 	root, scripts := resolvePaths(opts, env.Getenv, env.Cwd)
-	if info, err := os.Stat(root); err != nil || !info.IsDir() {
+	info, err := os.Stat(root)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("root %s cannot be looked at: %w", root, err)
+	}
+	if err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("root %s is not a directory", root)
 	}
 	// Absolute, because commands run in other directories (the semgrep mirror, extensions/) and
 	// are handed paths built from these.
-	root, err := filepath.Abs(root)
+	root, err = filepath.Abs(root)
 	if err != nil {
 		return nil, fmt.Errorf("cannot resolve root %s: %w", root, err)
 	}
@@ -108,21 +114,30 @@ func newSession(env Env, opts options) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &session{env: env, opts: opts, root: root, scripts: scripts, timeout: timeout}
+	s := &session{env: env, opts: opts, root: root, scripts: scripts, timeout: timeout, ci: ciEnabled(env.Getenv), narrowed: map[string]int{}}
 	if err := s.load(); err != nil {
 		return nil, err
 	}
+	s.openPasses()
 	return s, nil
 }
 
 // run is everything after the command line: collect, classify, plan, preflight, execute.
 func (s *session) run(ctx context.Context) ExitCode {
+	if err := s.forkBase(ctx); err != nil {
+		s.errf("ERROR: %v\n", err)
+		return ExitCannotRun
+	}
 	files, err := s.collect(ctx)
 	if err != nil {
 		s.errf("ERROR: %v\n", err)
 		return ExitCannotRun
 	}
 	if len(files.existing)+len(files.deleted) == 0 {
+		if err := s.emptyDiffError(ctx); err != nil {
+			s.errf("ERROR: %v\n", err)
+			return ExitCannotRun
+		}
 		s.outf("qa-changed: no changed files (%s) — nothing to check.\n", s.describeSource())
 		return ExitOK
 	}
@@ -134,6 +149,7 @@ func (s *session) run(ctx context.Context) ExitCode {
 		s.errf("ERROR: %v\n", err)
 		return ExitCannotRun
 	}
+	s.applySubset()
 	s.printPlan()
 	if s.opts.planOnly {
 		return ExitOK
@@ -142,6 +158,29 @@ func (s *session) run(ctx context.Context) ExitCode {
 		return ExitCannotRun
 	}
 	return s.locked(ctx)
+}
+
+// applySubset narrows the plan to --only or --except: --only keeps the named checks and no
+// suite, --except drops the named checks and keeps the suites, so one list given to both plans
+// each check and suite once. A note says what this run left to the other half.
+func (s *session) applySubset() {
+	if !s.opts.subset() {
+		return
+	}
+	var left []string
+	for _, d := range checkDefs {
+		if s.plan.checks[d.id] != nil && slices.Contains(s.opts.picked, d.id) == s.opts.except {
+			delete(s.plan.checks, d.id)
+			left = append(left, d.id)
+		}
+	}
+	suites := 0
+	if !s.opts.except {
+		suites = len(s.plan.suites)
+		s.plan.suites = nil
+	}
+	s.plan.notes = append(s.plan.notes, fmt.Sprintf("%s %s: %d planned check(s) and %d suite(s) left to the other parts of the run: %s",
+		s.opts.subsetFlag(), strings.Join(s.opts.picked, ","), len(left), suites, strings.Join(left, " ")))
 }
 
 // locked runs the checks under the QA lock, so no other QA run overlaps them.
@@ -176,7 +215,7 @@ func (s *session) collect(ctx context.Context) (collected, error) {
 // describeSource says where the changed files came from; an explicit list never reaches the
 // nothing-to-check line, because a list naming no existing file is an error.
 func (s *session) describeSource() string {
-	return "vs " + s.opts.base + ", plus untracked"
+	return "vs " + s.baseLabel() + ", plus untracked"
 }
 
 func (s *session) printPlan() {
@@ -185,7 +224,7 @@ func (s *session) printPlan() {
 	if s.opts.explicit {
 		s.outf("plan: %d changed file(s) (explicit)\n", total)
 	} else {
-		s.outf("plan: %d changed file(s) vs %s\n", total, s.opts.base)
+		s.outf("plan: %d changed file(s) vs %s\n", total, s.baseLabel())
 	}
 	for _, d := range checkDefs {
 		cp := p.checks[d.id]
@@ -207,7 +246,7 @@ func (s *session) printPlan() {
 		s.outf("note: %s\n", note)
 	}
 	for _, f := range p.uncovered {
-		s.outf("⚠ not covered by qa-changed: %s\n", f)
+		s.outf("⚠ no check validates the content of: %s\n", f)
 	}
 }
 
@@ -220,10 +259,12 @@ var toolFix = map[string]string{
 	toolSemgrep:    pythonPlay,
 	toolRuff:       pythonPlay,
 	toolPython:     pythonPlay,
+	toolGitleaks:   pythonPlay,
 	toolGo:         "Deploy it: ansible-playbook playbooks/imports/play-golang.yml",
 	toolAnsible:    "Install ansible (sudo dnf install ansible) via the repo's IaC.",
 	toolNode:       "Deploy it: ansible-playbook playbooks/imports/play-nvm-install.yml",
 	toolBash:       "bash is part of the base system; this host is broken.",
+	toolCurl:       "curl is part of the base system; this host is broken.",
 }
 
 // preflight checks, once and before any check runs, every tool the planned checks need; the
@@ -242,6 +283,10 @@ func (s *session) preflight() error {
 				continue
 			}
 			if err := s.env.LookPath(tool); err != nil {
+				if !errors.Is(err, exec.ErrNotFound) {
+					s.errf("ERROR: could not look for %s: %v\n", tool, err)
+					return fmt.Errorf("could not look for %s: %w", tool, err)
+				}
 				s.errf("ERROR: %s not found — a planned check needs it.\n  %s\n  Do NOT install it by hand.\n", tool, toolFix[tool])
 				return fmt.Errorf("%s not found: %w", tool, err)
 			}
@@ -255,7 +300,12 @@ const executableBits = 0o111
 
 func (s *session) preflightEslint(cp *checkPlan) error {
 	bin := filepath.Join(s.root, cp.rel, "node_modules", ".bin", "eslint")
-	if info, err := os.Stat(bin); err != nil || info.Mode()&executableBits == 0 {
+	info, err := os.Stat(bin)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		s.errf("ERROR: eslint for %s/ cannot be looked at: %v\n", cp.rel, err)
+		return fmt.Errorf("eslint for %s/ cannot be looked at: %w", cp.rel, err)
+	}
+	if err != nil || info.Mode()&executableBits == 0 {
 		s.errf("ERROR: eslint for %s/ is not set up (cd %s && npm ci).\n", cp.rel, cp.rel)
 		return errors.New("eslint is not set up")
 	}
@@ -298,10 +348,14 @@ func (s *session) timed(ctx context.Context, gate bool, fn func(context.Context)
 	return res, passed
 }
 
-// report prints one check's line, and a failure's captured output on stderr.
+// report prints one check's line and, under a failure's line, its captured output. Both go to
+// stdout: a CI log merges the two streams in arrival order, so detail on stderr could land
+// above its own line, under another check's (issue #660).
 func (s *session) report(name, summary string, res checkResult, o outcome) {
 	if o == passed {
 		s.outf("✓ %s: %s\n", name, summary)
+		// The Go gate's step times, so a passing run (CI's above all) shows where its time went.
+		s.outf("%s", stageTimes(res.output))
 		return
 	}
 	suffix := ""
@@ -309,22 +363,25 @@ func (s *session) report(name, summary string, res checkResult, o outcome) {
 	case cannotRun:
 		suffix = fmt.Sprintf(" — could not run (exit %d)", ExitCannotRun)
 	case timedOut:
-		suffix = " — timed out after " + s.timeout.String()
+		// Cut off, the check never reached a verdict: say so, and how to get one (#625).
+		suffix = " — timed out after " + s.timeout.String() +
+			", so it could not judge (not a failure); run again with QA_CHANGED_TIMEOUT=0 for no limit"
 	case passed, failed, interrupted:
 	}
 	s.outf("✗ %s: %s%s\n", name, summary, suffix)
-	s.errf("%s\n", strings.TrimRight(res.output, "\n"))
+	s.outf("%s\n", strings.TrimRight(res.output, "\n"))
 }
 
 // execute runs every planned check in order, never stopping at a failure, then the suites,
-// and prints the verdict. A failed check outranks one that could not run.
+// and prints the verdict. A failed check outranks one that could not run or timed out: a check
+// cut off at its limit gave no verdict, so it counts with those that could not run (#625).
 func (s *session) execute(ctx context.Context) ExitCode {
 	var failures, cannot []string
 	record := func(name string, o outcome) {
 		switch o {
-		case failed, timedOut:
+		case failed:
 			failures = append(failures, name)
-		case cannotRun:
+		case cannotRun, timedOut:
 			cannot = append(cannot, name)
 		case passed, interrupted:
 		}
@@ -338,26 +395,71 @@ func (s *session) execute(ctx context.Context) ExitCode {
 		if o == interrupted {
 			return s.interrupted()
 		}
-		s.report(d.id, d.summaryFor(cp), res, o)
+		s.report(d.id, s.summaryOf(d, cp), res, o)
 		record(d.id, o)
 	}
 	for _, suite := range s.plan.suites {
-		for _, argv := range s.suiteRuns(suite) {
-			res, o := s.timed(ctx, true, func(c context.Context) (checkResult, error) {
-				return s.exec(c, nil, argv.argv...)
-			})
-			if o == interrupted {
-				return s.interrupted()
-			}
-			name, reasons := "suite "+strings.TrimPrefix(suite.name, "scripts/"), "("+strings.Join(suite.why, "; ")+")"
-			if o == passed {
-				o, reasons, res.output = judgeSuite(res.output, reasons, argv.rows)
-			}
-			s.report(name, reasons, res, o)
-			record(name, o)
+		if s.runSuite(ctx, suite, record) {
+			return s.interrupted()
 		}
 	}
 	return s.verdict(failures, cannot)
+}
+
+// runSuite runs one picked suite, each of its command lines, unless a local run finds its inputs
+// passed before; a suite every line of which passed is remembered. It answers whether the run
+// was interrupted.
+func (s *session) runSuite(ctx context.Context, suite pickedSuite, record func(string, outcome)) bool {
+	key, skip := s.skipSuite(suite)
+	if skip {
+		return false
+	}
+	allPassed := true
+	for _, argv := range s.suiteRuns(suite) {
+		res, o := s.timed(ctx, true, func(c context.Context) (checkResult, error) {
+			return s.exec(c, nil, argv.argv...)
+		})
+		if o == interrupted {
+			return true
+		}
+		name, reasons := "suite "+strings.TrimPrefix(suite.name, "scripts/"), "("+strings.Join(suite.why, "; ")+")"
+		if o == passed {
+			o, reasons, res.output = judgeSuite(res.output, reasons, argv.rows)
+		}
+		s.report(name, reasons, res, o)
+		record(name, o)
+		allPassed = allPassed && o == passed
+	}
+	if allPassed {
+		s.recordPass(suite, key)
+	}
+	return false
+}
+
+// summaryOf is a check's report summary; a semgrep gate narrowed to the changed files says so
+// in place of "whole gate".
+func (s *session) summaryOf(d checkDef, cp *checkPlan) string {
+	for wrapper, n := range s.narrowed {
+		if gateCheck[wrapper] == d.id {
+			return fmt.Sprintf("%s, %d changed file(s) (CI runs it whole)", strings.TrimSuffix(d.fixed, ", whole gate"), n)
+		}
+	}
+	return d.summaryFor(cp)
+}
+
+// gateCheck is the check id of each semgrep gate's wrapper.
+var gateCheck = map[string]string{
+	"qa-gh-scopes.bash":          "gh-scopes",
+	"qa-find-race.bash":          "find-race",
+	"qa-arch-pin.bash":           "arch-pin",
+	"qa-argv-leak.bash":          "argv-leak",
+	"qa-place-issued-token.bash": "place-issued-token",
+	"qa-boot-hold.bash":          "boot-hold",
+	"qa-gh-poll.bash":            "gh-poll",
+	"qa-secret-screen.bash":      "secret-screen",
+	"qa-temp-exclusive.bash":     "temp-exclusive",
+	"qa-prompt-git.bash":         "prompt-git",
+	"qa-notice-stack.bash":       "notice-stack",
 }
 
 // suiteRun is one command of a picked suite and the row that gives it, which judges its output.
@@ -409,7 +511,7 @@ func (s *session) interrupted() ExitCode {
 
 func (s *session) verdict(failures, cannot []string) ExitCode {
 	if n := len(s.plan.uncovered); n > 0 {
-		s.outf("⚠ %d changed file(s) not covered by qa-changed — qa-all.bash is the only check\n", n)
+		s.outf("⚠ no check validates the content of %d changed file(s) — qa-all.bash is the only check of it\n", n)
 	}
 	if len(failures)+len(cannot) == 0 {
 		s.outf("✓ qa-changed passed: %d changed file(s). %s\n", len(s.plan.existing)+len(s.plan.deleted), landingHint)

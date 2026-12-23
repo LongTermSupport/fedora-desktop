@@ -155,6 +155,16 @@ Inside a repo whose remote uses a `github.com-<alias>` host, a plain `git` auto-
 detects the account — no prefix needed. An `https://github.com/` remote is not
 detected; use `git-<alias>` there.
 
+If the account check itself fails (`_git-account-helper detect` cannot run, or git cannot read
+the repository's configuration), plain `git` is refused with an error instead of running as
+whichever key ssh offers first. `command git …` runs git with no account routing.
+
+`git-branch-default` prints `origin/HEAD` when it is cached, else asks origin. If origin exists
+but cannot be asked (offline, no access), or the command runs outside a repository, it is an
+error. Only when there is no origin, or origin names no default branch (an empty repository),
+does it print `init.defaultBranch` (`main` if unset): the name a new branch would get here,
+not an answer from the remote.
+
 ### Per-account gh / clone / remote
 
 ```bash
@@ -217,6 +227,30 @@ network:
 ```bash
 github-ssh-443 auto && eval "$(github-ssh-443 env)"
 ```
+
+## Which Remotes the Tooling's Fetches May Log In To
+
+The shell prompt's background fetch and the other tooling fetches use your ssh keys and
+credential helpers only for a remote in `/etc/git-trusted-remotes`, which
+`play-git-configure-and-tools.yml` writes root-owned. Any other https remote is fetched with
+no login; any other ssh remote is not fetched.
+
+By default the list is derived from `github_accounts`: every repository of each account's
+user and of each organisation it administers, over https, ssh to `github.com` and ssh to its
+`github.com-<alias>` host. The organisations are asked of GitHub when the play runs, so after
+taking on a new one run the play again. Add anything else with `git_trusted_remotes` in
+`localhost.yml`: a forge (`https://host/`, `ssh://git@host:port/` or `git@host:`) followed by
+`org/*` (every repository of the organisation), `org/name*` (those whose name starts with
+`name`; ssh remotes only: over https list each repository, or use `org/*`) or `org/name` (that
+one, with or without `.git`). The play refuses any other entry,
+naming it; the commented example in `localhost.yml.dist` shows the forms. A list that cannot
+be read trusts only this repository's own remote, and every fetch that fails says so.
+
+The shell prompt's background fetch uses only your ssh keys: an https remote is fetched with no
+login, in every checkout. Any checkout may be one a container mounts, and the container could
+change the checkout's https settings (switch certificate checking off, say) between the check
+and git reading them. A private repository the prompt should keep fresh needs an ssh remote;
+when an https fetch fails, the prompt's fetch says so.
 
 ## Troubleshooting
 

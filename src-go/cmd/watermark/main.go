@@ -5,8 +5,8 @@ import (
 	"context"
 	"os"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/watermark"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 func main() {

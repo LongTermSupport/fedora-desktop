@@ -90,6 +90,10 @@ type uxTask struct {
 	noLog     bool
 	// rescued is whether the task is in a block whose rescue explains a failure readably.
 	rescued bool
+	// enclosing is the play and blocks the task is in, outermost first: the keywords it inherits.
+	enclosing []*yaml.Node
+	// inRescue is whether the task is in a rescue list, which runs only when its block fails.
+	inRescue bool
 }
 
 // taskKeywords are the keys of a task that are not its module.
@@ -157,12 +161,36 @@ func isFalse(v *yaml.Node) bool {
 
 // flatten lists the tasks of a task list in run order, blocks opened (block, rescue, always).
 func flatten(list *yaml.Node, noLog bool, out *[]uxTask) {
-	flattenIn(list, noLog, false, out)
+	flattenUnder(list, nil, noLog, out)
 }
 
-// flattenIn is flatten inside blocks: rescued is whether an enclosing block's rescue explains
-// a failure of its tasks.
-func flattenIn(list *yaml.Node, noLog, rescued bool, out *[]uxTask) {
+// flattenUnder is flatten for a task list under a play, which its tasks inherit from.
+func flattenUnder(list, play *yaml.Node, noLog bool, out *[]uxTask) {
+	var enclosing []*yaml.Node
+	if play != nil {
+		enclosing = []*yaml.Node{play}
+	}
+	flattenIn(list, flatScope{noLog: noLog, enclosing: enclosing}, out)
+}
+
+// flatScope is what a task list's tasks inherit from the blocks and play around them.
+type flatScope struct {
+	noLog bool
+	// rescued is whether an enclosing block's rescue explains a failure of its tasks.
+	rescued   bool
+	inRescue  bool
+	enclosing []*yaml.Node
+}
+
+// within is the scope of a block's lists: the block's own no_log and keywords added.
+func (s flatScope) within(block *yaml.Node, noLog bool) flatScope {
+	s.noLog = noLog
+	s.enclosing = append(append([]*yaml.Node{}, s.enclosing...), block)
+	return s
+}
+
+// flattenIn is flatten inside blocks.
+func flattenIn(list *yaml.Node, scope flatScope, out *[]uxTask) {
 	if list == nil || list.Kind != yaml.SequenceNode {
 		return
 	}
@@ -170,17 +198,22 @@ func flattenIn(list *yaml.Node, noLog, rescued bool, out *[]uxTask) {
 		if task.Kind != yaml.MappingNode {
 			continue
 		}
-		nl := noLogOf(task, noLog)
+		nl := noLogOf(task, scope.noLog)
 		if block := mappingValue(task, keyBlock); block != nil {
 			if endsPlay(block) {
 				*out = append(*out, uxTask{node: task, module: modEndPlayBlock, moduleKey: blockKey(task)})
 			}
-			flattenIn(block, nl, rescued || readableRescue(mappingValue(task, keyRescue), nl), out)
-			flattenIn(mappingValue(task, keyRescue), nl, rescued, out)
-			flattenIn(mappingValue(task, keyAlways), nl, rescued, out)
+			inner := scope.within(task, nl)
+			body := inner
+			body.rescued = inner.rescued || readableRescue(mappingValue(task, keyRescue), nl)
+			flattenIn(block, body, out)
+			rescue := inner
+			rescue.inRescue = true
+			flattenIn(mappingValue(task, keyRescue), rescue, out)
+			flattenIn(mappingValue(task, keyAlways), inner, out)
 			continue
 		}
-		t := uxTask{node: task, noLog: nl, rescued: rescued}
+		t := uxTask{node: task, noLog: nl, rescued: scope.rescued, enclosing: scope.enclosing, inRescue: scope.inRescue}
 		if key := moduleOf(task); key != nil {
 			t.module, t.moduleKey = shortName(key.Value), key
 		} else {
@@ -608,7 +641,7 @@ func readByLaterCheck(t uxTask, later []uxTask) bool {
 	return false
 }
 
-// playUX returns the six rules' findings of one YAML file, "<rel>:<line>: <rule>: <why>", in
+// playUX returns the findings of this file's own rules (ruleSettingLate to ruleRunningKern) in one YAML file, "<rel>:<line>: <rule>: <why>", in
 // document order by rule. A file the YAML library cannot parse is a finding.
 func playUX(rel string, data []byte, repoVars map[string]bool) []string {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -696,7 +729,7 @@ func markBlockVars(list *yaml.Node, known map[string]bool) {
 	}
 }
 
-// judgeTasks runs the six rules over a play's or task list's tasks.
+// judgeTasks runs this file's own rules over a play's or task list's tasks.
 func judgeTasks(rel string, ordered, handlers []uxTask, isPlay bool, known, repoVars map[string]bool) []string {
 	all := append(append([]uxTask{}, ordered...), handlers...)
 	findings := judgeSettingChecks(rel, ordered, isPlay, known, repoVars)
@@ -776,7 +809,11 @@ func repositoryVars(fsys fs.FS) (map[string]bool, error) {
 	names := map[string]bool{}
 	var files []string
 	for _, dir := range []string{keyVars, keyEnvironment} {
-		if !dirExists(fsys, dir) {
+		isDir, err := dirExists(fsys, dir)
+		if err != nil {
+			return nil, err
+		}
+		if !isDir {
 			continue
 		}
 		found, err := yamlFiles(fsys, dir, false)
@@ -805,13 +842,18 @@ func repositoryVars(fsys fs.FS) (map[string]bool, error) {
 	return names, nil
 }
 
-// scanPlayUX runs the six rules, command-always-changed, changed-when-on-success,
-// install-guard-trusts-record and
-// filter-list-unchecked over each YAML file under dirs
-// (roles/vendor skipped), then duplicate-managed-block, scratch-always-changed and
-// image-build-arg-volatile over all of them together.
+// scanPlayUX runs the play-UX rules of checkCatalogue: the per-file ones over each YAML file
+// under dirs (roles/vendor skipped), then the ones that compare files over all of them together.
 func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 	repoVars, err := repositoryVars(fsys)
+	if err != nil {
+		return err
+	}
+	always, err := alwaysRunPlays(fsys)
+	if err != nil {
+		return err
+	}
+	probes, err := probeRegistersByFile(fsys, dirs)
 	if err != nil {
 		return err
 	}
@@ -827,12 +869,24 @@ func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 				return fmt.Errorf("a file could not be read: %w", err)
 			}
 			sources = append(sources, yamlSource{rel: rel, data: data})
-			found := playUX(rel, data, repoVars)
+			found := append(playUX(rel, data, repoVars), checkoutByHomePath(rel, data)...)
+			found = append(found, hardeningInOptionalPlay(rel, data, always)...)
+			found = append(found, ccyTreeFromCheckout(rel, data)...)
 			if !slices.ContainsFunc(found, func(v string) bool { return strings.Contains(v, ": cannot be parsed as YAML") }) {
 				found = append(found, commandAlwaysChanged(rel, data)...)
+				found = append(found, readSkippedInCheckMode(rel, data)...)
+				found = append(found, writeIntoUncreatedDir(rel, data)...)
+				found = append(found, readOfSkippedWrite(rel, data)...)
+				found = append(found, dracutIntoBoot(rel, data)...)
 				found = append(found, changedWhenOnSuccess(rel, data)...)
 				found = append(found, installGuardTrustsRecord(rel, data)...)
 				found = append(found, filterListUnchecked(rel, data, repoVars)...)
+				found = append(found, pipxNameNotCanonical(rel, data)...)
+				found = append(found, systemWriteWithoutBecome(rel, data)...)
+				found = append(found, remoteDirCopy(rel, data)...)
+				found = append(found, probeFailurePermits(rel, data, probesElsewhere(probes, rel))...)
+				found = append(found, probeExitReadAsAnswer(rel, data)...)
+				found = append(found, policyUnitBySideEffect(rel, data, fsys)...)
 			}
 			reportPlayUX(found, f)
 		}
@@ -840,13 +894,14 @@ func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 	reportPlayUX(duplicateManagedBlocks(sources), f)
 	reportPlayUX(scratchAlwaysChanged(sources), f)
 	reportPlayUX(imageBuildArgVolatile(sources), f)
+	reportPlayUX(snapshotDroppedNames(fsys, sources), f)
 	return nil
 }
 
 // reportPlayUX adds play-UX findings to the report, each with its pointer to its rule's section.
 func reportPlayUX(found []string, f *Findings) {
 	for _, v := range found {
-		f.Out = append(f.Out, "  ERROR (play-ux): "+v, playUXAdvice(v))
+		f.Out = append(f.Out, errorLine(groupPlayUX, v), playUXAdvice(v))
 		f.PlayUX = append(f.PlayUX, v)
 	}
 }

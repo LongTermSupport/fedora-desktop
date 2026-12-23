@@ -12,7 +12,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/extractedtrees"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/gates"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/suitepass"
 )
 
 // checkPlan is what one check will be given.
@@ -34,6 +36,34 @@ type plan struct {
 	suites  []pickedSuite
 	// existing and deleted are the changed files, in collection order.
 	existing, deleted []string
+	// goPackages are the src-go packages the go check runs because a file their tests read changed
+	// that go-qa's diff mode reaches none of them through (one outside src-go/, or a src-go file
+	// that is no Go source, embedded file or testdata of theirs; issue #674), goFull the changed
+	// files that ask for the whole Go gate, and goNamed the files a row gave either answer for.
+	goPackages []string
+	goFull     []string
+	goNamed    map[string]bool
+	// commentsOnly are the changed files whose change is to their comments and blank lines alone
+	// (their rows are those at the base), routed by their comments rows only (issue #413).
+	commentsOnly []string
+}
+
+// addGo records what a routing row says the go check needs for a file its Go readers read.
+func (p *plan) addGo(r rule, rel string) {
+	if r.goFull {
+		p.goFull = append(p.goFull, rel)
+	}
+	for _, pkg := range r.goPackages {
+		if !slices.Contains(p.goPackages, pkg) {
+			p.goPackages = append(p.goPackages, pkg)
+		}
+	}
+	if r.goFull || len(r.goPackages) > 0 {
+		if p.goNamed == nil {
+			p.goNamed = map[string]bool{}
+		}
+		p.goNamed[rel] = true
+	}
 }
 
 // add plans a check for an item. rel is the directory a check runs in, set only by routing
@@ -61,7 +91,9 @@ type session struct {
 	routing *routing
 	trees   trees
 	listed  map[string]bool
-	probe   fileProbe
+	// extracted is the trees moved out of the repository, whose change the freeze gate refuses.
+	extracted []extractedtrees.Row
+	probe     fileProbe
 
 	plan *plan
 	// kinds counts the files each content predicate classified, for the post rules.
@@ -70,9 +102,28 @@ type session struct {
 	playbooks       []string
 	playbooksLoaded bool
 
+	// readers are the Python tests and what each reads, kept when a caller that routes many files
+	// through one tree has loaded them once (issue 625); a run loads them once, as it always did.
+	readers       []testReader
+	readersLoaded bool
+	// suiteScans are the suites' texts and reaches by population name, kept the same way: nil
+	// means selectSuites reads and scans them itself.
+	suiteScans map[string]suiteScan
+
 	temps    []string
 	writeErr error
 	iso      *gates.Isolation
+
+	// ci is a run in CI (ciEnabled), which runs every gate as it always has; a local run narrows
+	// the semgrep gates to the changed files and skips a suite whose inputs passed before.
+	ci bool
+	// narrowed holds, by wrapper script, how many changed files a semgrep gate was narrowed to.
+	narrowed map[string]int
+	// suiteDirs holds, by suite, the build closure directories of the commands it drives.
+	suiteDirs map[string][]string
+	// passes is the store of suite passes a local run reads and writes; nil in CI or with no
+	// cache directory, when every picked suite runs.
+	passes *suitepass.Store
 }
 
 // load reads the routing tables.
@@ -82,6 +133,13 @@ func (s *session) load() error {
 		return err
 	}
 	if s.trees, err = loadTrees(filepath.Join(s.scripts, "qa-trees.tsv")); err != nil {
+		return err
+	}
+	table, err := os.ReadFile(filepath.Join(s.root, extractedtrees.TablePath))
+	if err != nil {
+		return fmt.Errorf("cannot read %s: %w", extractedtrees.TablePath, err)
+	}
+	if s.extracted, err = extractedtrees.Parse(string(table)); err != nil {
 		return err
 	}
 	s.listed = map[string]bool{}
@@ -96,6 +154,7 @@ func (s *session) load() error {
 	s.probe = fileProbe{root: s.root}
 	s.plan = &plan{checks: map[string]*checkPlan{}, covered: map[string]bool{}}
 	s.kinds = map[string]int{}
+	s.suiteDirs = map[string][]string{}
 	return nil
 }
 
@@ -141,6 +200,17 @@ func (s *session) classify(ctx context.Context, files collected) error {
 	if len(files.deleted) > 0 {
 		s.plan.add("docs", "", "")
 	}
+	// A commit made where the git hooks do not run passes every local gate by skipping it (Plan
+	// 00265 R84), so a local run checks they run, whatever changed. CI makes no commit.
+	if !s.ci {
+		s.plan.add("hooks-path", "", "")
+	}
+	// A file added or changed under a tree moved to its own repository is refused by the freeze
+	// gate (Plan 00270 Task 2.1); a deletion there is how an extraction ends, and is not judged.
+	for _, f := range extractedtrees.Touched(s.extracted, files.existing) {
+		s.plan.add("extracted-trees", f.File, "")
+	}
+	s.kinds[kindFile] = len(files.existing)
 	for _, pr := range s.routing.post {
 		if slices.ContainsFunc(pr.anyOf, func(kind string) bool { return s.kinds[kind] > 0 }) {
 			for _, id := range pr.checks {
@@ -148,7 +218,7 @@ func (s *session) classify(ctx context.Context, files collected) error {
 			}
 		}
 	}
-	return nil
+	return s.dropUnreadRuleGates()
 }
 
 // applies is whether a rule is evaluated for the file: a deleted file has no content to test.
@@ -159,7 +229,23 @@ func (s *session) applies(r rule, rel string, deleted bool) (bool, error) {
 	return r.m.matches(rel, s.probe, s.listed)
 }
 
+// classifyFile routes one file. A change to a file's comments and blank lines alone is routed by
+// its comments rows instead of its also and first rows (issue #413).
 func (s *session) classifyFile(ctx context.Context, rel string, deleted bool) error {
+	if !deleted {
+		rows, err := s.commentRows(ctx, rel)
+		if err != nil {
+			return err
+		}
+		if rows != nil {
+			for _, r := range rows {
+				if err := s.apply(ctx, r, rel, false); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}
 	if err := s.applyAlso(ctx, rel, deleted); err != nil {
 		return err
 	}
@@ -198,6 +284,9 @@ func (s *session) applyAlso(ctx context.Context, rel string, deleted bool) error
 			return err
 		}
 		if match && (r.tree == "" || !s.trees.byName(r.tree).excludes(rel)) {
+			if !deleted && r.m.contentBased() {
+				s.kinds[r.m.kind]++
+			}
 			if err := s.apply(ctx, r, rel, deleted); err != nil {
 				return err
 			}
@@ -215,10 +304,20 @@ func (s *session) apply(ctx context.Context, r rule, rel string, deleted bool) e
 			continue
 		}
 		added = true
-		if id == "unit-tests" {
+		switch id {
+		case "unit-tests":
 			s.addUnitTests(rel)
-		} else {
+		case "go":
 			s.plan.add(id, rel, r.rel)
+			s.plan.addGo(r, rel)
+		default:
+			s.plan.add(id, rel, r.rel)
+		}
+	}
+	if !deleted {
+		for _, m := range r.modules {
+			added = true
+			s.plan.add(unitTestsID, m, "")
 		}
 	}
 	if r.yaml {

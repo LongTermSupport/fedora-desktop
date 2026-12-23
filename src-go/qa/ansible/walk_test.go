@@ -186,9 +186,35 @@ func TestDirExistsFollowsSymlinksAndRefusesFiles(t *testing.T) {
 	root := writeTree(t, map[string]string{"real/x": "", "file": ""})
 	symlink(t, root, "link", "real")
 	fsys := os.DirFS(root)
-	for dir, want := range map[string]bool{"real": true, "link": true, "file": false, "nope": false} {
-		if got := dirExists(fsys, dir); got != want {
-			t.Errorf("dirExists(%q) = %v", dir, got)
+	for dir, want := range map[string]bool{"real": true, "link": true, "file": false, "nope": false, "file/x": false} {
+		if got, err := dirExists(fsys, dir); err != nil || got != want {
+			t.Errorf("dirExists(%q) = %v, %v", dir, got, err)
 		}
+	}
+}
+
+// A directory that could not be looked at (a symlink loop above it) is an error, never a
+// directory that is not there: Scan, the variable files and the task collector each say so.
+func TestADirectoryThatCannotBeLookedAtIsAnError(t *testing.T) {
+	root := writeTree(t, map[string]string{"playbooks/p.yml": "- hosts: all\n"})
+	symlink(t, root, "loop", "loop")
+	fsys := os.DirFS(root)
+	if got, err := dirExists(fsys, "loop/x"); err == nil || got || !strings.Contains(err.Error(), "cannot look at loop/x") {
+		t.Fatalf("dirExists = %v, %v", got, err)
+	}
+	if _, err := collectTasks(fsys, []string{"loop/x"}); err == nil || !strings.Contains(err.Error(), "cannot look at loop/x") {
+		t.Errorf("collectTasks: %v", err)
+	}
+
+	bad := writeTree(t, nil)
+	symlink(t, bad, "playbooks", "playbooks")
+	if _, err := Scan(os.DirFS(bad), bad); err == nil || !strings.Contains(err.Error(), "cannot look at playbooks") {
+		t.Errorf("Scan: %v", err)
+	}
+
+	bad = writeTree(t, map[string]string{"playbooks/p.yml": ""})
+	symlink(t, bad, "vars", "vars")
+	if _, err := repositoryVars(os.DirFS(bad)); err == nil || !strings.Contains(err.Error(), "cannot look at vars") {
+		t.Errorf("repositoryVars: %v", err)
 	}
 }

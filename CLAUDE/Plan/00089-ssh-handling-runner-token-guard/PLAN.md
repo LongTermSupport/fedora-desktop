@@ -1,6 +1,6 @@
 # Plan 00089: ssh handling runner token guard
 
-**Status**: Dormant (2026-10-13: change made; waits on a HOST image rebuild and a live `--no-ssh` launch with `GH_TOKEN` exported)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/136; a fresh plan is made there
 **Created**: 2026-08-25
 **Owner**: joseph
 **Priority**: Medium
@@ -77,7 +77,7 @@ entrypoint already accepts a bare token with no matching changes needed there
 
 ### Phase 1: Guard the token fallback
 
-- [x] ✅ **Task 1.1**: Add a guard in `build_ssh_mounts_and_validate()`'s
+- [ ] ⬜ **Task 1.1**: Add a guard in `build_ssh_mounts_and_validate()`'s
   no-username fallback so it only calls `gh auth token` when `GH_TOKEN` is
   not already set by the caller.
   - [x] ✅ Edit `files/var/local/claude-yolo/lib/ssh-handling.bash`

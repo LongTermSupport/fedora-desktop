@@ -1,0 +1,3 @@
+## 16:56 · action · —
+
+Task 1.2, checkout-reading tests, `internal/teamchat/transcript`: `TestAgreesWithTheBashLibrary` sourced ccy's `lib/session-registry.bash` from inside a teamchat package. It moves to a new ccy-group test-only package, `internal/ccyguards` (no code of its own, like `internal/checkoutguards`), as `TestTranscriptAgreesWithTheBashLibrary`, and uses `transcript.ContextTokens`, `TookInputSince`, `CompactedSince` and `Dir` through their exported API with its own fixture. The package has a row in the group table (ccy) and joins the library row of `scripts/qa-routing.tsv`; no code of `transcript` changes.

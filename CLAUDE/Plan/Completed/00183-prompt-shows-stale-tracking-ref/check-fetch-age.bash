@@ -55,9 +55,17 @@ if [[ "${marks}" -ne 1 || -z "${FAILED_MARK}" ]]; then
 fi
 readonly FAILED_MARK
 
-scratch="$(mktemp -d)"
-cleanup() { rm -rf "${scratch}"; }
-trap cleanup EXIT
+# The scratch repositories go under the plan library's PLAN_GIT_TMP: under the system temp,
+# removed on exit (rule plan-git-repo-in-checkout).
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../../_planlib.inc.bash
+source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
+plan_init "${BASH_SOURCE[0]}"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../../_git-tmp.inc.bash
+source "${repoRoot}/CLAUDE/Plan/_git-tmp.inc.bash"
+plan_git_tmp
+scratch="${PLAN_GIT_TMP}"
 
 fail() {
     printf '[FAIL] %s\n' "$1" >&2
@@ -67,7 +75,7 @@ fail() {
 # repo <name> — a checkout with a remote that is never reached, so nothing here fetches.
 repo() {
     local dir="${scratch}/$1"
-    git init -q "${dir}"
+    git init -q "${PLAN_GIT_TMP}/$1"
     git -C "${dir}" remote add origin "ssh://unreachable.invalid/never.git"
     printf '%s\n' "${dir}"
 }

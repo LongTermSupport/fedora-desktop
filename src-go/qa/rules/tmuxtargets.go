@@ -32,6 +32,9 @@ Real tmux refuses the bare "=name" for a pane command, which fakes had hidden
 tables; a -t beside a command in neither is flagged so the table is extended, and a function
 that mixes the two kinds is flagged so each target can be judged.
 
+A target passed through tmuxccy's commandWord (the escape project_tmux_command_word requires)
+is judged as the word it is given.
+
 Judged per function: the command words found in the function against the -t target in the
 same argument list. Not caught: a target built in another function and passed in, and a tmux
 argv assembled from a variable. scripts/test-ccy-tmux-targets.bash runs the real forms against
@@ -94,7 +97,7 @@ func checkTargets(pass *analysis.Pass, list []ast.Expr, panes, sessions bool) {
 		if s, ok := constString(pass, list[i]); !ok || s != "-t" {
 			continue
 		}
-		target := list[i+1]
+		target := unescapedTarget(pass, list[i+1])
 		switch {
 		case panes && sessions:
 			pass.Reportf(target.Pos(), "this function builds both pane and session tmux commands: split it so each -t target can be judged")
@@ -110,6 +113,20 @@ func checkTargets(pass *analysis.Pass, list []ast.Expr, panes, sessions bool) {
 			pass.Reportf(target.Pos(), "-t beside a tmux command that is in neither the paneCommands nor the sessionCommands table: classify the command")
 		}
 	}
+}
+
+// unescapedTarget is the target as written inside internal/tmuxccy's commandWord, which hands
+// tmux the same word back, so the form judged is the one the escape is given.
+func unescapedTarget(pass *analysis.Pass, e ast.Expr) ast.Expr {
+	call, ok := ast.Unparen(e).(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return e
+	}
+	fn := calledFunc(pass, call)
+	if fn == nil || fn.Name() != tmuxWordFunc || fn.Pkg() == nil || !ownedBy(fn.Pkg().Path(), tmuxOwner) || !isPlainFunc(fn) {
+		return e
+	}
+	return call.Args[0]
 }
 
 func isPaneTarget(pass *analysis.Pass, e ast.Expr) bool {

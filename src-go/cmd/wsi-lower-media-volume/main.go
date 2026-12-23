@@ -1,4 +1,4 @@
-// Command wsi-lower-media-volume lowers the media that is playing to a third of its volume
+// Command _wsi-lower-media-volume lowers the media that is playing to a third of its volume
 // while a speech-to-text recording runs, and restores it when the panel says it is over.
 package main
 
@@ -8,8 +8,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/wsimedia"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 func main() {

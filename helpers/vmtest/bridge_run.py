@@ -38,6 +38,8 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.vmtest import spool, verdict
 
 DEFAULT_VMTEST = pathlib.Path.home() / ".local" / "bin" / "vmtest"
@@ -55,6 +57,8 @@ STAGE_MARKERS = (
     (re.compile(r"^RUN-BASH-EXIT "), "assert"),
     (re.compile(r"^==> verdict:"), "collect"),
 )
+# A failure the CLI itself names a harness fault, wherever the progress lines had reached.
+HARNESS_STAGE_RE = re.compile(r"\(stage: harness\)")
 DIE_STAGES = (
     (re.compile(r"not in the deployed allowlist|is not runnable"), "allowlist"),
     (re.compile(r"\(stage: base\)|freshness:|unknown provenance"), "base"),
@@ -193,6 +197,8 @@ def infer_failure(log_text: str) -> tuple[str, str]:
                 stage = name
     errors = [line for line in lines if line.startswith("ERROR:")]
     reason = errors[-1] if errors else (lines[-1] if lines else "vmtest printed nothing")
+    if HARNESS_STAGE_RE.search(reason):
+        return "harness", reason
     if not any(pattern.search(line) for line in lines for pattern, _ in STAGE_MARKERS):
         for pattern, name in DIE_STAGES:
             if pattern.search(reason):

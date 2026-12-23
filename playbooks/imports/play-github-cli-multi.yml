@@ -101,7 +101,7 @@
     # the deployed helper available. Both files are deployed unconditionally
     # because they are inert until invoked.
     #
-    # /usr/local/bin/gh-print-auth-url
+    # /usr/local/bin/_gh-print-auth-url
     #   GH_BROWSER target: prints the device-code URL instead of opening a
     #   browser. Used by scripts/gh-account-setup.bash and the shell wrapper
     #   below.
@@ -111,10 +111,23 @@
     #   `gh auth login` / `gh auth refresh`. Sourced by interactive bash
     #   shells via /etc/bashrc → /etc/profile.d/*.sh.
     # =========================================================================
-    - name: Deploy gh-print-auth-url Helper (GH_BROWSER URL Printer)
+    - name: Deploy _gh-print-auth-url Helper (GH_BROWSER URL Printer)
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/usr/local/bin/gh-print-auth-url"
+        src: "{{ root_dir }}/files/usr/local/bin/_gh-print-auth-url"
+        dest: /usr/local/bin/_gh-print-auth-url
+        owner: root
+        group: root
+        mode: "0755"
+      become: true
+
+    # The name before Plan 00286. The gh() function already defined in open shells still names
+    # it, so it forwards to the new name until the next release removes it (the plan's Q4).
+    - name: Forward the Old gh-print-auth-url Name to _gh-print-auth-url
+      ansible.builtin.copy:
         dest: /usr/local/bin/gh-print-auth-url
+        content: |
+          #!/bin/bash
+          exec /usr/local/bin/_gh-print-auth-url "$@"
         owner: root
         group: root
         mode: "0755"
@@ -143,6 +156,7 @@
         group: root
         mode: "0755"
       become: true
+      register: github_cli_multi_dir_l152
 
     - name: Deploy github443 helper modules
       ansible.builtin.copy:
@@ -155,6 +169,7 @@
         - core.py
         - cli.py
       become: true
+      when: not (ansible_check_mode and github_cli_multi_dir_l152 is changed)
 
     - name: Deploy github-ssh-443 toggle CLI
       ansible.builtin.copy:
@@ -187,14 +202,20 @@
       register: gh_auth_check
       changed_when: false
       check_mode: false
-      failed_when: false  # FAIL-FAST-OK: probe — gh returns non-zero when not authenticated
+      # gh exits 1 when no host is logged in, and also for a network failure or a token it
+      # cannot check: "not logged into any GitHub hosts" is the not-authenticated answer, a
+      # listed login is an answer, and a failure that says neither stops the play.
+      failed_when: >-
+        gh_auth_check.rc != 0
+        and 'not logged into any GitHub hosts' not in gh_auth_check.stdout
+        and 'Logged in to github.com account ' not in gh_auth_check.stdout
 
     - name: Display current authentication status
       ansible.builtin.debug:
         msg: "{{ gh_auth_check.stdout }}"
 
     - name: Skip if gh is not authenticated (e.g. firstboot)
-      when: gh_auth_check.rc != 0
+      when: "'not logged into any GitHub hosts' in gh_auth_check.stdout"
       block:
         - ansible.builtin.debug:
             msg: "Skipping GitHub CLI multi-account setup — gh is not authenticated. Run 'gh auth login' first."
@@ -217,20 +238,13 @@
         - ansible.builtin.meta: end_play
 
     # AUTHENTICATION SETUP
-    - name: Check which accounts need authentication
-      ansible.builtin.shell: |
-        gh auth status 2>&1 | grep -q "{{ item.value }}" && echo "authenticated" || echo "needs_auth"
-      register: account_auth_status
-      changed_when: false
-      check_mode: false
-      loop: "{{ github_accounts | default({}) | dict2items }}"
-      when: github_accounts_configured and github_accounts is defined
-
+    # Read from the one gh auth status above, which either answered or stopped the play: a gh
+    # that could not run is not read as every account needing authentication.
     - name: Display accounts needing authentication
       ansible.builtin.debug:
         msg: |
-          Account '{{ item.item.key }}' ({{ item.item.value }}): {{ 'Already authenticated ✓' if item.stdout == 'authenticated' else 'Needs authentication' }}
-      loop: "{{ account_auth_status.results | default([]) }}"
+          Account '{{ item.key }}' ({{ item.value }}): {{ 'Already authenticated ✓' if ('Logged in to github.com account ' ~ item.value ~ ' ') in gh_auth_check.stdout else 'Needs authentication' }}
+      loop: "{{ github_accounts | default({}) | dict2items }}"
       when: github_accounts_configured
 
     # PER-ACCOUNT OAUTH SCOPE AUDIT
@@ -247,6 +261,7 @@
         executable: /bin/bash
       register: original_active_account
       changed_when: false
+      check_mode: false
       when: github_accounts_configured
 
     - name: Audit OAuth scopes for every configured GitHub account
@@ -255,6 +270,7 @@
         chdir: "{{ root_dir }}"   # repo root on sys.path so the helpers package imports
       register: scope_audit
       changed_when: false
+      check_mode: false
       when: github_accounts_configured
 
     - name: Display scope audit results per account
@@ -344,6 +360,7 @@
             label: "{{ item.item.key }}"
           register: passphrase_verify
           changed_when: false
+          check_mode: false
           failed_when: false  # FAIL-FAST-OK: test-then-fail — next task gives actionable error message
 
         - name: Fail fast if existing keys have wrong passphrase
@@ -512,15 +529,17 @@
         # fingerprint. Replaces the older SSH-test-based detection that gave
         # false negatives whenever the local SSH test failed for unrelated
         # reasons (passphrase strip, ssh-agent shadowing, etc).
+        # pipefail: without it the pipeline's status is the loop's, so a gh api that failed
+        # gave an empty key list, read as MISSING, and the key was uploaded on that reading.
         - name: Audit local SSH pubkey vs keys installed on GitHub
           ansible.builtin.shell: |
-            set -e
+            set -euo pipefail
             gh auth switch --hostname github.com --user "{{ item.value }}" 2>/dev/null
             local_fp=$(ssh-keygen -lf "/home/{{ user_login }}/.ssh/github_{{ item.key }}.pub" | awk '{print $2}')
             installed_fps=$(gh api user/keys --jq '.[].key' | while IFS= read -r pubkey; do
               printf '%s\n' "$pubkey" | ssh-keygen -lf - 2>/dev/null | awk '{print $2}'
             done)
-            if printf '%s\n' "$installed_fps" | grep -qFx "$local_fp"; then
+            if grep -qFx "$local_fp" <<<"$installed_fps"; then
               echo "PRESENT:$local_fp"
             else
               echo "MISSING:$local_fp"
@@ -537,6 +556,7 @@
           ansible.builtin.debug:
             msg: >
               github_{{ item.item.key }} ({{ item.item.value }}): {{ item.stdout }}
+          when: not ansible_check_mode
           loop: "{{ github_key_audit.results | default([]) }}"
           loop_control:
             label: "{{ item.item.key }}"
@@ -549,7 +569,9 @@
               --title "{{ ansible_facts['hostname'] }}-{{ item.item.key }}"
           args:
             executable: /bin/bash
-          when: item.stdout is defined and item.stdout.startswith('MISSING:')
+          when:
+            - not ansible_check_mode
+            - item.stdout is defined and item.stdout.startswith('MISSING:')
           changed_when: item.stdout is defined and item.stdout.startswith('MISSING:')
           loop: "{{ github_key_audit.results | default([]) }}"
           loop_control:
@@ -614,6 +636,7 @@
               The SSH access check for github_{{ item.item.key }} could not run (exit
               {{ item.rc | default('none') }}): {{ item.stderr | default('') }}
           when:
+            - not ansible_check_mode
             - ssh_test is not skipped
             - item.rc | default(1) not in [0, 1, 124, 255]
           loop: "{{ ssh_test.results }}"
@@ -625,6 +648,7 @@
             msg: >
               github_{{ item.item.key }} (expects {{ item.item.value }}):
               {{ item.stdout | regex_search('Hi [^!]+!') | default('NOT AUTHENTICATED', true) }}
+          when: not ansible_check_mode
           loop: "{{ ssh_test.results }}"
           loop_control:
             label: "{{ item.item.key }}"
@@ -651,6 +675,7 @@
                 rm ~/.ssh/github_{{ item.item.key }} ~/.ssh/github_{{ item.item.key }}.pub
                 # then re-run this playbook
             success_msg: "{{ item.item.key }} -> {{ item.item.value }} OK"
+          when: not ansible_check_mode
           loop: "{{ ssh_test.results }}"
           loop_control:
             label: "{{ item.item.key }}"
@@ -665,6 +690,7 @@
             argv: [ssh, -G, "github.com-{{ item.key }}"]
           register: ssh_alias_config
           changed_when: false
+          check_mode: false
           loop: "{{ github_accounts | default({}) | dict2items }}"
           loop_control:
             label: "{{ item.key }}"
@@ -765,6 +791,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0755"
+          register: github_cli_multi_dir_l785
 
         - name: Name Each Account's Signing Key in a File of Its Own
           ansible.builtin.copy:
@@ -779,6 +806,7 @@
           loop: "{{ github_accounts | dict2items }}"
           loop_control:
             label: "{{ item.key }}"
+          when: not (ansible_check_mode and github_cli_multi_dir_l785 is changed)
 
         # scp-style remotes need `:*/**`: a `**` not beside a slash matches no `/`.
         - name: Select Each Account's Key by the Repository's Remote
@@ -795,6 +823,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0644"
+          when: not (ansible_check_mode and github_cli_multi_dir_l785 is changed)
 
         # At the end of ~/.gitconfig, after the machine key in [user], so an account's key
         # wins in that account's repositories. The check below fails if anything overrides it.
@@ -893,14 +922,29 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0755"
+          register: github_cli_multi_dir_l913
 
-        - name: Deploy git-account-helper from template
+        - name: Deploy _git-account-helper from template
           ansible.builtin.template:
-            src: "{{ root_dir }}/files/home/.local/bin/git-account-helper.j2"
-            dest: "/home/{{ user_login }}/.local/bin/git-account-helper"
+            src: "{{ root_dir }}/files/home/.local/bin/_git-account-helper.j2"
+            dest: "/home/{{ user_login }}/.local/bin/_git-account-helper"
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0755"
+          when: not (ansible_check_mode and github_cli_multi_dir_l913 is changed)
+
+        # The name before Plan 00286. The shell functions already defined in open shells still
+        # call it, so it forwards to the new name until the next release removes it (Q4).
+        - name: Forward the Old git-account-helper Name to _git-account-helper
+          ansible.builtin.copy:
+            dest: "/home/{{ user_login }}/.local/bin/git-account-helper"
+            content: |
+              #!/bin/bash
+              exec "$HOME/.local/bin/_git-account-helper" "$@"
+            owner: "{{ user_login }}"
+            group: "{{ user_login }}"
+            mode: "0755"
+          when: not (ansible_check_mode and github_cli_multi_dir_l913 is changed)
 
         - name: Create ~/.config/git-account-helper directory
           ansible.builtin.file:
@@ -909,6 +953,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0755"
+          register: github_cli_multi_dir_l941
 
         - name: Generate accounts.json configuration
           ansible.builtin.copy:
@@ -917,6 +962,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0644"
+          when: not (ansible_check_mode and github_cli_multi_dir_l941 is changed)
 
         - name: Create cache directory ~/.cache/git-account-helper
           ansible.builtin.file:
@@ -948,7 +994,7 @@
               # signal and swaps the endpoint to ssh.github.com:443 when set
               # (host export, /etc/profile.d, or `eval "$(github-ssh-443 env)"`),
               # else github.com:22. Unset → identical to the previous behaviour.
-              _gh443_sshcmd() {
+              __gh443_sshcmd() {
                   local key="$1"
                   local host="github.com" port="22"
                   if [ "${GITHUB_SSH_443:-0}" = "1" ]; then
@@ -1053,7 +1099,7 @@
               # without a github.com-<alias> host). With a second argument of
               # "bare", a plain owner/repo is accepted too; a remote's own URL is
               # never read that way, since a bare path there is a local directory.
-              function _gh_repo_path() {
+              function __gh_repo_path() {
                   local url="$1" allow_bare="${2:-}" path
                   if [[ "$url" =~ ^(https://([^@/]+@)?github\.com/|ssh://git@github\.com(-[A-Za-z0-9_.-]+)?/|git@github\.com(-[A-Za-z0-9_.-]+)?:)(.+)$ ]]; then
                       path="${BASH_REMATCH[5]}"
@@ -1070,7 +1116,7 @@
               }
 
               # A URL fit to print: credentials in an https remote are masked.
-              function _gh_redact_url() {
+              function __gh_redact_url() {
                   if [[ "$1" =~ ^(https?://)[^@/]+@(.*)$ ]]; then
                       printf '%s***@%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
                   else
@@ -1081,7 +1127,7 @@
               # Point a remote at the github.com-<alias> SSH host, so ssh and the
               # auto-detecting git() wrapper both use that account from then on.
               # With no repo given it reads the remote's current URL and asks first.
-              function _gh_remote_to_alias() {
+              function __gh_remote_to_alias() {
                   local alias="$1"
                   shift
                   local assume_yes=0 remote="" source="" count=0
@@ -1136,12 +1182,12 @@
                   fi
                   local repo_path
                   if [[ -n "$source" ]]; then
-                      if ! repo_path="$(_gh_repo_path "$source" bare)"; then
-                          echo "remote-$alias: '$(_gh_redact_url "$source")' is not an owner/repo or a github.com URL." >&2
+                      if ! repo_path="$(__gh_repo_path "$source" bare)"; then
+                          echo "remote-$alias: '$(__gh_redact_url "$source")' is not an owner/repo or a github.com URL." >&2
                           return 1
                       fi
-                  elif ! repo_path="$(_gh_repo_path "$current")"; then
-                      echo "remote-$alias: $remote ($(_gh_redact_url "$current")) is not a github.com repository." >&2
+                  elif ! repo_path="$(__gh_repo_path "$current")"; then
+                      echo "remote-$alias: $remote ($(__gh_redact_url "$current")) is not a github.com repository." >&2
                       echo "  Name the repository: remote-$alias $remote owner/repo" >&2
                       return 1
                   fi
@@ -1151,7 +1197,7 @@
                       return 0
                   fi
 
-                  echo "  $remote: $(_gh_redact_url "$current")" >&2
+                  echo "  $remote: $(__gh_redact_url "$current")" >&2
                   echo "  ->  $target" >&2
                   if (( ! assume_yes )); then
                       local reply=""
@@ -1171,21 +1217,21 @@
               }
 
               # The login gh has active now.
-              function _gh_active_account() {
+              function __gh_active_account() {
                   gh auth status --hostname github.com --json hosts --jq '.hosts["github.com"][] | select(.active) | .login'
               }
 
-              # _gh_as_account <login> <command...> runs the command with <login> as gh's
+              # __gh_as_account <login> <command...> runs the command with <login> as gh's
               # active account, then puts back the account that was active before. That is
               # not always the saved default: run.bash makes its primary account active and
               # calls gh-<alias> in between. Messages go to stderr, so $(gh-<alias> ... --json)
               # captures only the command's own output.
-              function _gh_as_account() {
+              function __gh_as_account() {
                   local login="$1" previous exit_code=0
                   shift
                   # Empty with no exit code when nobody is logged in, or when GH_TOKEN is set:
                   # then there is nothing to put back, so refuse rather than switch for good.
-                  if ! previous=$(_gh_active_account) || [[ -z "$previous" ]]; then
+                  if ! previous=$(__gh_active_account) || [[ -z "$previous" ]]; then
                       echo "Error: could not read gh's active account (is GH_TOKEN set, or nobody logged in?)" >&2
                       return 1
                   fi
@@ -1210,7 +1256,7 @@
               # Account-specific aliases
               {% for alias, username in github_accounts.items() %}
               function gh-{{ alias }}() {
-                  _gh_as_account "{{ username }}" gh "$@"
+                  __gh_as_account "{{ username }}" gh "$@"
               }
 
               function gh-{{ alias }}-make-default() {
@@ -1235,7 +1281,7 @@
 
                   # Clone as the right account; gh is put back where it was afterwards
                   local exit_code=0
-                  _gh_as_account "{{ username }}" gh repo clone "$repo_path" -- --config core.sshCommand="$(_gh443_sshcmd ~/.ssh/github_{{ alias }})" || exit_code=$?
+                  __gh_as_account "{{ username }}" gh repo clone "$repo_path" -- --config core.sshCommand="$(__gh443_sshcmd ~/.ssh/github_{{ alias }})" || exit_code=$?
 
                   # Set the remote to use the specific SSH key
                   if [[ -n "$repo_path" ]]; then
@@ -1251,7 +1297,7 @@
               }
 
               function remote-{{ alias }}() {
-                  _gh_remote_to_alias {{ alias }} "$@"
+                  __gh_remote_to_alias {{ alias }} "$@"
               }
               {% endfor %}
 
@@ -1302,13 +1348,13 @@
                   fi
 
                   # The rest runs as that account; gh is put back afterwards.
-                  _gh_as_account "{{ username }}" _gh_phpstorm_token_report "{{ username }}"
+                  __gh_as_account "{{ username }}" __gh_phpstorm_token_report "{{ username }}"
               }
               {% endfor %}
 
               # The scope check, refresh and token for gh-<alias>-token-phpstorm, run while
               # <login> is gh's active account (gh auth refresh acts on the active one).
-              function _gh_phpstorm_token_report() {
+              function __gh_phpstorm_token_report() {
                   local login="$1"
 
                   # Get current token scopes using JSON output for reliable parsing
@@ -1393,11 +1439,10 @@
               # ==================== GIT ACCOUNT AUTO-DETECTION ====================
               # Smart git wrapper that auto-detects account from repository remote
 
-              declare -gA _GH_ACCOUNT_USERS=(
-              {% for alias, username in github_accounts.items() %}
-                  [{{ alias }}]="{{ username }}"
-              {% endfor %}
-              )
+              # Helpers here start with a double underscore and hold no global
+              # data: Claude Code's Bash tool replays a snapshot of this shell that
+              # leaves out single-underscore functions and unexported variables
+              # (CLAUDE/QA.md, shell-snapshot-dropped-name).
 
               # Run git as one account over BOTH transports. core.sshCommand only
               # covers SSH remotes; an HTTPS remote authenticates through the
@@ -1407,52 +1452,56 @@
               # account's token by name, so the active account is never switched.
               # Only `get` is answered: gh owns the token, git must not store it.
               #
-              # The sshCommand from _gh443_sshcmd uses -F /dev/null so ssh cannot
+              # The sshCommand from __gh443_sshcmd uses -F /dev/null so ssh cannot
               # read ~/.ssh/config: this key is then the only one it offers,
               # whatever other blocks there match, and GitHub attributes to
               # whichever key matches first. -o HostName=github.com is required with
               # it, because the github.com-<alias> host alias used by
               # clone-<alias>/remote-<alias> remotes lives only in that config.
-              function _gh_account_git() {
-                  local alias="$1"
+              function __gh_account_git() {
+                  local alias="$1" user
                   shift
-                  local user="${_GH_ACCOUNT_USERS[$alias]-}"
-                  if [[ -z "$user" ]]; then
-                      echo "ERROR: unknown GitHub account alias: $alias" >&2
-                      return 1
-                  fi
+                  case "$alias" in
+                      {% for alias, username in github_accounts.items() %}
+                      {{ alias }}) user="{{ username }}" ;;
+                      {% endfor %}
+                      *)
+                          echo "ERROR: unknown GitHub account alias: $alias" >&2
+                          return 1
+                          ;;
+                  esac
                   command git \
-                      -c "core.sshCommand=$(_gh443_sshcmd ~/.ssh/github_${alias})" \
+                      -c "core.sshCommand=$(__gh443_sshcmd ~/.ssh/github_${alias})" \
                       -c credential.https://github.com.helper= \
                       -c "credential.https://github.com.helper=!f() { test \"\$1\" = get || exit 0; tok=\$(gh auth token --hostname github.com --user ${user}) || exit 1; echo username=${user}; echo \"password=\$tok\"; }; f" \
                       "$@"
               }
 
               function git() {
-                  # Detect account from repository.
-                  # git-account-helper exits non-zero when no alias matches the current
-                  # repo — that's the normal "no routing needed" case, not an error.
-                  # Handle it explicitly so this wrapper is safe to call from scripts
-                  # running under `set -e`.
-                  local detected_alias=""
-                  if ! detected_alias=$(git-account-helper detect 2>/dev/null); then
-                      detected_alias=""
-                  fi
+                  # Detect account from repository. _git-account-helper exits 3 when no
+                  # alias matches the current repo, the normal "no routing needed" case;
+                  # any other failure (a crash, git unable to read the config) decided
+                  # nothing, and plain git could then act as whichever account ssh offers
+                  # first, so git is not run on that guess.
+                  local detected_alias="" detect_status=0
+                  detected_alias=$(_git-account-helper detect 2>/dev/null) || detect_status=$?
 
                   # Detection reads a github.com-<alias> remote host, so a plain
                   # https://github.com remote is not detected: use git-<alias>.
-                  if [[ -n "$detected_alias" ]]; then
-                      _gh_account_git "$detected_alias" "$@"
-                  else
-                      # No account detected, use standard git
-                      command git "$@"
-                  fi
+                  case "$detect_status" in
+                      0) __gh_account_git "$detected_alias" "$@" ;;
+                      3) command git "$@" ;;
+                      *)
+                          echo "ERROR: _git-account-helper detect failed (exit $detect_status), so this repository's GitHub account is unknown; git was not run. Run _git-account-helper detect to see why, or use git-<alias> or command git." >&2
+                          return 1
+                          ;;
+                  esac
               }
 
               # Account-specific git commands (force specific account, SSH or HTTPS).
               {% for alias in github_accounts.keys() %}
               function git-{{ alias }}() {
-                  _gh_account_git {{ alias }} "$@"
+                  __gh_account_git {{ alias }} "$@"
               }
               {% endfor %}
 
@@ -1462,14 +1511,15 @@
               # Per-account variants (git-<alias>-branch-default / -checkout-default)
               # route through the per-account git wrapper so the alias's account
               # is used for any remote operation (e.g. the ls-remote probe).
-              # The shared implementation lives in _git_branch_default_impl so the
+              # The shared implementation lives in __git_branch_default_impl so the
               # detection logic isn't duplicated across N aliases × 2 commands.
 
               # Resolves the default branch using a cheapest-first cascade:
               #   1. refs/remotes/origin/HEAD if previously cached locally  — no network
               #   2. ls-remote --symref origin HEAD                          — one round-trip
-              #   3. init.defaultBranch (or "main")                          — offline fallback
-              function _git_branch_default_impl() {
+              #   3. init.defaultBranch (or "main")                          — no origin, or an
+              #      origin naming no HEAD; an origin that cannot be asked is an error
+              function __git_branch_default_impl() {
                   local -a gcmd=("$@")
                   local ref
 
@@ -1479,21 +1529,31 @@
                       return 0
                   fi
 
-                  # stderr suppression here is the probe-then-check pattern: "no
-                  # remote" is a valid path handled by the fallback below, not an
-                  # error we want to print to the user.
-                  ref=$("${gcmd[@]}" ls-remote --symref origin HEAD 2>/dev/null \
-                        | awk '/^ref:/ {sub("refs/heads/", "", $2); print $2; exit}')
-                  if [[ -n "$ref" ]]; then
-                      echo "$ref"
-                      return 0
+                  # A repository with an origin asks it, and a failed ask is an error: an
+                  # origin that could not be reached says nothing about its default
+                  # branch. Only no origin at all (get-url's exit 2) falls through.
+                  local origin_status=0 listing
+                  "${gcmd[@]}" remote get-url origin >/dev/null 2>&1 || origin_status=$?
+                  if [[ "$origin_status" -eq 0 ]]; then
+                      listing=$("${gcmd[@]}" ls-remote --symref origin HEAD) || {
+                          echo "ERROR: could not ask origin for its default branch" >&2
+                          return 1
+                      }
+                      ref=$(awk '/^ref:/ {sub("refs/heads/", "", $2); print $2; exit}' <<<"$listing")
+                      if [[ -n "$ref" ]]; then
+                          echo "$ref"
+                          return 0
+                      fi
+                  elif [[ "$origin_status" -ne 2 ]]; then
+                      echo "ERROR: git remote get-url origin failed (exit $origin_status)" >&2
+                      return 1
                   fi
 
                   "${gcmd[@]}" config --get --default main init.defaultBranch
               }
 
               function git-branch-default() {
-                  _git_branch_default_impl git
+                  __git_branch_default_impl git
               }
 
               function git-checkout-default() {
@@ -1504,7 +1564,7 @@
 
               {% for alias in github_accounts.keys() %}
               function git-{{ alias }}-branch-default() {
-                  _git_branch_default_impl git-{{ alias }}
+                  __git_branch_default_impl git-{{ alias }}
               }
 
               function git-{{ alias }}-checkout-default() {
@@ -1521,12 +1581,12 @@
                   echo ""
 
                   local detected_alias
-                  detected_alias=$(git-account-helper detect "$repo_path" 2>&1)
+                  detected_alias=$(_git-account-helper detect "$repo_path" 2>&1)
                   local exit_code=$?
 
                   if [[ $exit_code -eq 0 ]]; then
                       local account_info username email ssh_key
-                      account_info=$(git-account-helper info "$repo_path") || return 1
+                      account_info=$(_git-account-helper info "$repo_path") || return 1
                       username=$(jq -r '.username' <<< "$account_info") || return 1
                       email=$(jq -r '.email' <<< "$account_info") || return 1
                       ssh_key=$(jq -r '.ssh_key' <<< "$account_info") || return 1

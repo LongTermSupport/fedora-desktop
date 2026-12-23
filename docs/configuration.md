@@ -92,8 +92,8 @@ Custom configurations in `/etc/profile.d/zz_lts-fedora-desktop.bash`:
   not refilled it: it is running (so it shows briefly during each five-minute background
   fetch), it failed (with the SSH key not in the agent, for one; the last background fetch's
   error is in `~/.cache/git-prompt-fetch.log`), or the remote has no branches to fetch yet.
-  The background fetch runs `git-prompt-fetch`, which puts ssh in BatchMode, so it never asks
-  for a passphrase. `/usr/local/bin/git-fetch-age` draws the mark from `FETCH_HEAD`'s age and
+  The background fetch runs `_git-prompt-fetch`, which puts ssh in BatchMode, so it never asks
+  for a passphrase. `/usr/local/bin/_git-fetch-age` draws the mark from `FETCH_HEAD`'s age and
   size and never fetches, so the prompt never waits on the network.
 
 User-specific includes in `~/.bashrc-includes/`:
@@ -446,13 +446,37 @@ These require running their playbook explicitly.
 
 ### LastPass Accounts
 
-Configure in `host_vars/localhost.yml`:
+`play-lastpass.yml` reads `lastpass_accounts` from `host_vars/localhost.yml`: a mapping of
+account name to email. One account uses the single name `default` (plain `lpass`):
 
 ```yaml
 lastpass_accounts:
-  personal: "you@example.com"
-  work: "work@example.com"
+  default: "user@example.com"
 ```
+
+Several accounts take one name each, which becomes its `lpass-<name>` alias:
+
+```yaml
+lastpass_accounts:
+  personal: "user@example.com"
+  work: "user2@example.com"
+```
+
+A name is letters, digits, `-` and `_` only; the play stops on any other.
+
+**No login.** The play never logs in or out. It installs `lastpass-cli`, writes the shell
+configuration and prints how to log in by hand when you need it: `lpass login <email>`, or
+`lpass-login <name>` with several accounts.
+
+**Unattended runs.** A run is unattended when `run.bash --yes` (as `run.bash --changed --yes`
+and meta-deploy's `changed-plays` use) exported `ASSUME_YES=true`, when `RUN_BASH_HEADLESS` is
+set to on, or when there is no terminal. Such a run never asks; with `lastpass_accounts`
+undeclared or empty it stops before installing anything, naming the variable and this shape,
+so declare it first. At a terminal with the variable undeclared, the play asks for the
+accounts and writes this block itself.
+
+The shell configuration exports `LPASS_AGENT_DISABLE=1`, so lpass keeps no decryption-key
+agent and every command asks for the master password.
 
 ### Audio Configuration
 

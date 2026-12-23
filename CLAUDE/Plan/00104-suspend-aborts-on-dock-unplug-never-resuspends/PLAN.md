@@ -95,7 +95,7 @@ Four decisions, with the reasoning and the options rejected, live in
   - [x] ✅ Run it, lid **open**, while working. Result: `systemd-logind` logged **nothing**
     across a full unplug/replug, verified against a positive control (F16).
   - [x] ✅ H1's **mechanism** confirmed and recorded as F16; H1 itself updated.
-  - [ ] ⬜ **Deferred** (needs an idle moment, not a working session): the lid-closed half
+  - [ ] ⬜ **Needs an idle moment** (not a working session): the lid-closed half
     — close the lid on AC, unplug, and observe whether it ever suspends
 - [ ] ⬜ **Task 2.2**: Settle **P1** — does logind count evdi/DisplayLink outputs as displays?
   - [x] ✅ Establish how to measure it: logind's `Docked` property and the connected-output

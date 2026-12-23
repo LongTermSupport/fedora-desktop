@@ -32,6 +32,8 @@ FREEZE_PLAYS = (
     "playbooks/imports/optional/common/play-podfreeze.yml",
     "playbooks/imports/optional/common/play-lxcfreeze.yml",
 )
+KIT_UI = "src-go/vendor/github.com/LongTermSupport/lts-agentic-go-kit/ui"
+CCY_RELEASE_PIN = "files/usr/local/share/ccy/ccy-release.pin"
 
 
 def _go_list_deps(module: str, command: str) -> list[str]:
@@ -306,6 +308,47 @@ class TestInputs(FixtureCase):
         self.assertTrue(ap.affects(ap.play_inputs(self.fx.root, play), play))
 
 
+class TestDestinations(FixtureCase):
+    """Where a play puts files on the host (issue #323): the `dest:` of every copy and
+    template task in the play and the task files it walks, as written, for
+    `changed_plays` to look for on a host where the play has no ledger record."""
+
+    def test_copy_and_template_dests_are_kept_as_written_in_walk_order(self) -> None:
+        self.fx.file("files/bin/tool")
+        self.fx.file("tasks/more.yml", """
+            - name: Config
+              ansible.builtin.template:
+                src: tool.conf.j2
+                dest: "/home/{{ user_login }}/.config/tool.conf"
+        """)
+        play = self.fx.play("playbooks/imports/play-a.yml", f"""
+            - hosts: desktop
+              tasks:
+                - ansible.builtin.copy:
+                    src: "{ROOT}/files/bin/tool"
+                    dest: /usr/local/bin/tool
+                - ansible.builtin.include_tasks: "{ROOT}/tasks/more.yml"
+        """)
+        self.assertEqual(ap.play_inputs(self.fx.root, play).dests,
+                         ["/usr/local/bin/tool", "/home/{{ user_login }}/.config/tool.conf"])
+
+    def test_a_dest_of_any_other_module_is_not_kept(self) -> None:
+        play = self.fx.play("playbooks/imports/play-a.yml", """
+            - hosts: desktop
+              tasks:
+                - ansible.builtin.lineinfile:
+                    dest: /etc/hosts
+                    line: "x"
+                - ansible.builtin.get_url:
+                    url: https://example.com/tool
+                    dest: /usr/local/bin
+                - ansible.builtin.git:
+                    repo: https://example.com/repo.git
+                    dest: /opt/repo
+        """)
+        self.assertEqual(ap.play_inputs(self.fx.root, play).dests, [])
+
+
 class TestLoopedReferences(FixtureCase):
     """A templated tail the play text fills in with literals names those paths, not the
     directory above them (Plan 00229, Task 1.5): a loop of names over files/home/.local/bin/
@@ -505,6 +548,56 @@ class TestUnresolved(FixtureCase):
                     src: "{{ download_dir.path }}/x.tar.gz"
         """), [])
 
+    def test_a_src_the_managed_host_reads_is_not_reported(self) -> None:
+        """slurp and fetch read `src` on the managed host, and so does a copy or unarchive with
+        `remote_src`: it never names a checkout file, whatever variable builds it (#315)."""
+        self.assertEqual(self._unresolved("""
+            - hosts: desktop
+              tasks:
+                - name: Read a CA
+                  become: true
+                  ansible.builtin.slurp:
+                    src: "{{ ca_files[item.key] }}"
+                  loop: "{{ teams }}"
+                - ansible.builtin.fetch:
+                    src: "{{ remote_log }}"
+                    dest: /tmp/x
+                - slurp:
+                    src: "{{ other_file }}"
+                - name: Copy on the host
+                  ansible.builtin.copy:
+                    src: "{{ staged_file }}"
+                    dest: /etc/x
+                    remote_src: true
+                - ansible.builtin.unarchive:
+                    remote_src: yes
+                    src: "{{ downloaded }}"
+                    dest: /opt/x
+        """), [])
+
+    def test_a_src_beside_a_remote_src_false_is_still_reported(self) -> None:
+        found = self._unresolved("""
+            - hosts: desktop
+              tasks:
+                - ansible.builtin.copy:
+                    src: "{{ mystery }}"
+                    dest: /etc/x
+                    remote_src: false
+        """)
+        self.assertEqual(len(found), 1)
+
+    def test_a_rooted_slurp_src_is_still_an_input(self) -> None:
+        self.fx.file("files/ca.pem")
+        play = self.fx.play("playbooks/imports/play-a.yml", f"""
+            - hosts: desktop
+              tasks:
+                - ansible.builtin.slurp:
+                    src: "{ROOT}/files/ca.pem"
+        """)
+        inputs = ap.play_inputs(self.fx.root, play)
+        self.assertIn("files/ca.pem", inputs.exact)
+        self.assertEqual(inputs.unresolved, [])
+
     def test_a_relative_src_that_does_not_exist_is_reported(self) -> None:
         self.assertEqual(len(self._unresolved("""
             - hosts: desktop
@@ -563,8 +656,9 @@ class TestHostOnlyPaths(FixtureCase):
         return self.fx.play("playbooks/imports/play-a.yml", f"""
             - hosts: desktop
               tasks:
-                - ansible.builtin.slurp:
+                - ansible.builtin.copy:
                     src: "{{{{ key_path }}}}.pub"
+                    dest: /tmp/key.pub
             - hosts: desktop
               vars_files:
                 - "{ROOT}/vars/signing.yml"
@@ -1235,12 +1329,20 @@ class TestCli(FixtureCase):
 class TestRealRepo(unittest.TestCase):
     """The mapper against this checkout: the mandatory cases from Plan 00137 Task 1.3."""
 
-    def test_a_ccy_lib_change_runs_the_claude_play(self) -> None:
-        report = ap.decide(REPO_ROOT, ["files/var/local/claude-yolo/lib/tmux-session.bash"])
+    def test_a_ccy_release_pin_change_runs_the_claude_and_freeze_plays(self) -> None:
+        """Plan 00270 Task 4.3: ccy, cc and the freeze tools are the pinned release's."""
+        report = ap.decide(REPO_ROOT, [CCY_RELEASE_PIN])
         self.assertIn(CLAUDE_PLAY, report.run)
+        changed = report.run + report.skipped
+        for play in FREEZE_PLAYS:
+            self.assertIn(play, changed)
 
-    def test_a_cc_wrapper_change_runs_the_claude_play(self) -> None:
-        self.assertIn(CLAUDE_PLAY, ap.decide(REPO_ROOT, ["files/var/local/claude-code/cc"]).run)
+    def test_a_change_to_the_checkouts_ccy_tree_runs_no_ccy_play(self) -> None:
+        """Plan 00270 Task 4.3: the checkout's ccy tree is not deployed."""
+        for path in ("files/var/local/claude-yolo/lib/tmux-session.bash", "files/var/local/claude-code/cc"):
+            report = ap.decide(REPO_ROOT, [path])
+            with self.subTest(path=path):
+                self.assertNotIn(CLAUDE_PLAY, report.run + report.skipped)
 
     def test_a_docs_only_change_runs_and_skips_nothing(self) -> None:
         report = ap.decide(REPO_ROOT, ["docs/ccy.md", "CLAUDE/Plan/README.md"])
@@ -1270,18 +1372,12 @@ class TestRealRepo(unittest.TestCase):
     def test_the_claude_play_has_no_unresolved_reference(self) -> None:
         self.assertEqual(ap.play_inputs(REPO_ROOT, CLAUDE_PLAY).unresolved, [])
 
-    def test_a_shared_go_package_change_runs_both_freeze_plays(self) -> None:
-        """Plan 00192 Task 3.6: src-go/internal/ui changed and neither freeze play ran."""
-        report = ap.decide(REPO_ROOT, ["src-go/internal/ui/ui.go"])
-        changed = report.run + report.skipped
+    def test_the_freeze_plays_build_no_go_from_the_checkout(self) -> None:
+        """Plan 00270 Task 4.3: podfreeze and lxcfreeze are the pinned ccy release's binaries,
+        so a change to a Go package they were once built from runs neither play."""
         for play in FREEZE_PLAYS:
-            self.assertIn(play, changed)
-
-    def test_a_shared_go_package_change_names_each_freeze_command(self) -> None:
-        """Plan 00192 Task 3.8: the reason names the package and the command it is built into."""
-        for play, command in zip(FREEZE_PLAYS, ("podfreeze", "lxcfreeze"), strict=True):
-            changes = ap.go_changes(ap.play_inputs(REPO_ROOT, play), ["src-go/internal/ui/ui.go"])
-            self.assertEqual(changes, {"src-go/internal/ui": {command}}, play)
+            changes = ap.go_changes(ap.play_inputs(REPO_ROOT, play), [f"{KIT_UI}/ui.go"])
+            self.assertEqual(changes, {}, play)
 
     def test_every_go_command_counts_the_packages_go_list_names(self) -> None:
         """The oracle is the toolchain: `go list -deps` of each command a play builds."""

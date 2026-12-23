@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fifotest"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/screen"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/fifotest"
 )
 
 func joinArgs(args []string) string { return strings.Join(args, "|") }
@@ -47,15 +47,17 @@ func TestResumeArgsGoldenCases(t *testing.T) {
 		{"after dash dash every selector is claude's", "", "ccy", []string{"--token", "t", "--", "--model", "opus", "--continue"}, "--token|t|--supervise|--|--model|opus|" + r},
 		{"supervise after dash dash is claude's", "", "ccy", []string{"--", "--supervise"}, "--supervise|--|--supervise|" + r},
 		{"cc gets the resume only", "", "cc", []string{"--model", "opus", "-c"}, "--model|opus|" + r},
-		{"cc has no ccy flags", "", "cc", []string{"--token", "-c"}, "--token|" + r},
+		{"cc keeps its bus", "", "cc", []string{"--bus", "-c"}, "--bus|" + r},
+		{"cc's one-shot fresh goes (issue 444)", "", "cc", []string{"--teams", "1@a", "--fresh"}, "--teams|1@a|" + r},
 		{"empty in", "", "ccy", nil, "--supervise|" + r},
 		{"compose started", "started", "ccy", []string{"--token", "t"}, "--token|t|--compose|start|--supervise|" + r},
 		{"compose running", "running", "ccy", nil, "--compose|start|--supervise|" + r},
 		{"compose declined", "declined", "ccy", []string{"--"}, "--compose|skip|--supervise|--|" + r},
-		{"compose is ccy's flag only", "started", "cc", []string{"-x"}, "-x|" + r},
+		{"compose is ccy's flag only", "started", "cc", []string{"--verbose"}, "--verbose|" + r},
 	}
+	shipped := shippedCheckout(t)
 	for _, c := range cases {
-		got, err := ResumeArgs(c.compose, c.prefix, c.args, conversation)
+		got, err := ResumeArgs(c.compose, c.prefix, shipped, c.args, conversation)
 		if err != nil || joinArgs(got) != c.want {
 			t.Errorf("%s: got %q, %v; want %q", c.name, joinArgs(got), err, c.want)
 		}
@@ -81,32 +83,188 @@ func TestFreshArgsAreTheResumeArgsWithoutTheResume(t *testing.T) {
 		{"compose replayed", "declined", "ccy", []string{"--", "--model", "opus", "-c"}, "--compose|skip|--supervise|--|--model|opus"},
 		{"cc gets its own words only", "started", "cc", []string{"--bus", "--resume"}, "--bus"},
 	}
+	shipped := shippedCheckout(t)
 	for _, c := range cases {
-		got, err := FreshArgs(c.compose, c.prefix, c.args)
+		got, err := FreshArgs(c.compose, c.prefix, shipped, c.args)
 		if err != nil || joinArgs(got) != c.want {
 			t.Errorf("%s: got %q, %v; want %q", c.name, joinArgs(got), err, c.want)
 		}
 	}
-	if _, err := FreshArgs("maybe", "ccy", nil); err == nil {
+	if _, err := FreshArgs("maybe", "ccy", shipped, nil); err == nil {
 		t.Fatal("a bad compose outcome is an error")
 	}
-	if _, err := FreshArgs("", "", nil); err == nil {
+}
+
+// Issue 417: a plain `ccy --teams` resumes the seats' recorded conversation, so a fresh start of a
+// seated ccy record says --fresh, before any `--`; a resume never does, and cc has no --fresh.
+func TestFreshArgsOfASeatedCcyRecordSayFresh(t *testing.T) {
+	cases := []struct {
+		name, prefix string
+		args         []string
+		want         string
+	}{
+		{"seated ccy", "ccy", []string{"--teams", "1@alpha"}, "--teams|1@alpha|--supervise|--fresh"},
+		{"seated with equals", "ccy", []string{"--teams=1@alpha", "--", "--model", "opus"}, "--teams=1@alpha|--supervise|--fresh|--|--model|opus"},
+		{"teams after dash dash is claude's", "ccy", []string{"--", "--teams", "x"}, "--supervise|--|--teams|x"},
+		{"a token value is not teams", "ccy", []string{"--token", "--teams"}, "--token|--teams|--supervise"},
+		{"cc is never told", "cc", []string{"--teams", "1@alpha"}, "--teams|1@alpha"},
+	}
+	shipped := shippedCheckout(t)
+	for _, c := range cases {
+		got, err := FreshArgs("", c.prefix, shipped, c.args)
+		if err != nil || joinArgs(got) != c.want {
+			t.Errorf("%s: got %q, %v; want %q", c.name, joinArgs(got), err, c.want)
+		}
+	}
+	got, err := ResumeArgs("", "ccy", shipped, []string{"--teams", "1@alpha", "--fresh", "--rebind"}, conversation)
+	if err != nil || joinArgs(got) != "--teams|1@alpha|--supervise|--resume|"+conversation {
+		t.Errorf("a resume drops a recorded --fresh and --rebind and adds none: got %q, %v", joinArgs(got), err)
+	}
+}
+
+// --fresh and --rebind decide one launch's conversation: a restore never replays them.
+func TestFreshAndRebindAreNotReplayed(t *testing.T) {
+	for _, w := range []string{"--fresh", "--rebind"} {
+		if FlagClass(w) != ClassDrop {
+			t.Errorf("%s is %s, want drop", w, FlagClass(w))
+		}
+		if out := strings.TrimSpace(bashWithArgs(t, `ccy_registry_flag_class "$1"`, w)); out != string(ClassDrop) {
+			t.Errorf("%s: bash says %q", w, out)
+		}
+	}
+}
+
+// Selectors is the one reading of claude's conversation selectors a seat launch decides on.
+func TestSelectorsOfClaudesArguments(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+		want Selection
+	}{
+		{"none", []string{"--model", "opus"}, Selection{}},
+		{"continue", []string{"--continue"}, Selection{Continue: true}},
+		{"short continue", []string{"-c"}, Selection{Continue: true}},
+		{"picker", []string{"--resume"}, Selection{Picker: true}},
+		{"picker before a flag", []string{"-r", "--model", "opus"}, Selection{Picker: true}},
+		{"resume id", []string{"--resume", conversation}, Selection{Resume: conversation}},
+		{"short resume id", []string{"-r", conversation}, Selection{Resume: conversation}},
+		{"resume equals", []string{"--resume=" + conversation}, Selection{Resume: conversation}},
+		{"session id", []string{"--session-id", conversation}, Selection{SessionID: conversation}},
+		{"session id equals", []string{"--session-id=" + conversation}, Selection{SessionID: conversation}},
+	}
+	for _, c := range cases {
+		if got := Selectors(c.args); got != c.want {
+			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
+		}
+	}
+	if got := Selectors([]string{"--continue", "--resume", conversation}); got.Count() != 2 {
+		t.Errorf("two selectors counted %d", got.Count())
+	}
+	if got := Selectors(nil); got.Count() != 0 {
+		t.Errorf("no selector counted %d", got.Count())
+	}
+	if _, err := FreshArgs("", "", t.TempDir(), nil); err == nil {
 		t.Fatal("an empty prefix is an error")
 	}
 }
 
 func TestResumeArgsErrors(t *testing.T) {
-	if _, err := ResumeArgs("maybe", "ccy", nil, conversation); err == nil || err.Error() != "compose outcome 'maybe' is not one of started declined running" {
+	shipped := shippedCheckout(t)
+	if _, err := ResumeArgs("maybe", "ccy", shipped, nil, conversation); err == nil || err.Error() != "compose outcome 'maybe' is not one of started declined running" {
 		t.Fatalf("got %v", err)
 	}
-	if _, err := ResumeArgs("", "", nil, conversation); err == nil {
+	if _, err := ResumeArgs("", "", shipped, nil, conversation); err == nil {
 		t.Fatal("an empty prefix is an error")
 	}
 	for _, id := range []string{"", "abc", "--continue", conversation + "x", "0f1e2d3c-4b5a-4968-8776-65544332211g"} {
-		if _, err := ResumeArgs("", "ccy", nil, id); err == nil || !strings.Contains(err.Error(), "not a Claude session id") {
+		if _, err := ResumeArgs("", "ccy", shipped, nil, id); err == nil || !strings.Contains(err.Error(), "not a Claude session id") {
 			t.Errorf("%q: got %v", id, err)
 		}
 	}
+}
+
+// shippedCheckout is a checkout that ships the hooks daemon's supervisor.
+func shippedCheckout(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	supervisor := filepath.Join(dir, SupervisorPath)
+	if err := os.MkdirAll(filepath.Dir(supervisor), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(supervisor, []byte("# the supervisor\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// Issue lts-agentic-ccy#63: a restore defaults a ccy session to --supervise only where its
+// checkout ships the supervisor (the hooks daemon deploys it); without one ccy runs the session
+// unsupervised, as a launch with neither flag does. A recorded choice is replayed either way.
+func TestASuperviseDefaultOnlyWhereTheCheckoutShipsTheSupervisor(t *testing.T) {
+	bare := t.TempDir()
+	cases := []struct {
+		name string
+		dir  string
+		args []string
+		want string
+	}{
+		{"shipped gets the default", shippedCheckout(t), []string{"--token", "work"}, "--token|work|--supervise"},
+		{"none shipped gets no default", bare, []string{"--token", "work"}, "--token|work"},
+		{"a recorded supervise is kept", bare, []string{"--supervise"}, "--supervise"},
+		{"a recorded no-supervise is kept", bare, []string{"--no-supervise"}, "--no-supervise"},
+		{"a supervisor that is a directory is none", dirAsSupervisor(t), nil, ""},
+	}
+	for _, c := range cases {
+		got, err := FreshArgs("", "ccy", c.dir, c.args)
+		if err != nil || joinArgs(got) != c.want {
+			t.Errorf("fresh, %s: got %q, %v; want %q", c.name, joinArgs(got), err, c.want)
+		}
+		got, err = ResumeArgs("", "ccy", c.dir, c.args, conversation)
+		want := strings.TrimPrefix(c.want+"|--resume|"+conversation, "|")
+		if err != nil || joinArgs(got) != want {
+			t.Errorf("resume, %s: got %q, %v; want %q", c.name, joinArgs(got), err, want)
+		}
+	}
+	if _, err := FreshArgs("", "ccy", "", nil); err == nil || !strings.Contains(err.Error(), "no checkout") {
+		t.Errorf("a ccy record with no checkout: got %v", err)
+	}
+	got, err := FreshArgs("", "cc", "", []string{"--model", "opus"})
+	if err != nil || joinArgs(got) != "--model|opus" {
+		t.Errorf("cc is never asked about a supervisor: got %q, %v", joinArgs(got), err)
+	}
+}
+
+// A checkout whose supervisor cannot be looked at is an error, never taken as one without it.
+func TestAnUnreadableCheckoutIsAnError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a directory whatever its mode")
+	}
+	dir := t.TempDir()
+	ccy := filepath.Join(dir, ".claude")
+	if err := os.Mkdir(ccy, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(ccy, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(ccy, 0o700); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := FreshArgs("", "ccy", dir, nil); err == nil || !strings.Contains(err.Error(), dir) {
+		t.Errorf("got %v", err)
+	}
+}
+
+// dirAsSupervisor is a checkout whose supervisor's path is a directory.
+func dirAsSupervisor(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, SupervisorPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 func TestSessionIDIsAUUID(t *testing.T) {
@@ -146,6 +304,15 @@ func TestResumeIDAndSupervisedGolden(t *testing.T) {
 		{[]string{"--resume", "a", "--resume=b"}, "b"},
 		{[]string{"--", "--token", "-r", "x"}, "x"},
 		{[]string{"--model", "-r", "x"}, "x"},
+		// A bare --resume opens the picker: the flag after it is not its id (fedora-desktop#411).
+		{[]string{"--resume", "--teams", "x"}, ""},
+		{[]string{"-r", "--no-ssh"}, ""},
+		{[]string{"--", "--resume", "--model", "opus"}, ""},
+		{[]string{"--resume", "--token", "-r", "x"}, ""},
+		{[]string{"--resume", "--teams", "x", "-r", "0a1b"}, "0a1b"},
+		{[]string{"--resume", "a", "--resume="}, ""},
+		{[]string{"--session-id", "-r", "--continue"}, ""},
+		{[]string{"-r", "a", "--continue"}, "a"},
 	}
 	for _, c := range idCases {
 		if got := ResumeID(c.args); got != c.want {
@@ -172,36 +339,92 @@ func TestResumeIDAndSupervisedGolden(t *testing.T) {
 			t.Errorf("Opencode %s %v: got %v", c.prefix, c.args, got)
 		}
 	}
+}
+
+// Supervised is what a restore of a record runs: the record's own choice, else whether its
+// checkout ships the supervisor (issue lts-agentic-ccy#64). The rule is Go only.
+func TestSupervisedGolden(t *testing.T) {
+	shipping, bare := t.TempDir(), t.TempDir()
+	shipSupervisor(t, shipping)
 	supCases := []struct {
+		name   string
 		prefix string
+		dir    string
 		args   []string
 		want   bool
 	}{
-		{"ccy", []string{"--token", "work", "--supervise", "--continue"}, true},
-		{"ccy", []string{"--no-supervise", "--continue"}, false},
-		{"ccy", []string{"--supervise", "--", "--no-supervise"}, true},
-		{"ccy", []string{"--no-supervise", "--supervise"}, true},
-		{"cc", []string{"--model", "opus", "--continue"}, false},
+		{"recorded --supervise", "ccy", bare, []string{"--token", "work", "--supervise", "--continue"}, true},
+		{"recorded --no-supervise", "ccy", shipping, []string{"--no-supervise", "--continue"}, false},
+		{"after -- is claude's word", "ccy", bare, []string{"--supervise", "--", "--no-supervise"}, true},
+		{"the last choice wins", "ccy", bare, []string{"--no-supervise", "--supervise"}, true},
+		{"cc never is", "cc", shipping, []string{"--model", "opus", "--continue"}, false},
+		{"no choice, supervisor shipped", "ccy", shipping, []string{"--token", "work"}, true},
+		{"no choice, no supervisor", "ccy", bare, []string{"--token", "work"}, false},
+		{"only claude's word after --", "ccy", bare, []string{"--", "--supervise"}, false},
 	}
 	for _, c := range supCases {
-		if got := Supervised(c.prefix, c.args); got != c.want {
-			t.Errorf("%s %v: got %v", c.prefix, c.args, got)
-		}
-		want := "no"
-		if c.want {
-			want = "yes"
-		}
-		out := strings.TrimSpace(bashWithArgs(t, `ccy_registry_supervised "$@"`, append([]string{c.prefix}, c.args...)...))
-		if out != want {
-			t.Errorf("%s %v: bash %q", c.prefix, c.args, out)
+		got, err := Supervised(c.prefix, c.dir, c.args)
+		if err != nil || got != c.want {
+			t.Errorf("%s: got %v, %v", c.name, got, err)
 		}
 	}
 }
 
+// Where the checkout cannot be looked in, or has no supervisor in an odd shape (issue
+// lts-agentic-ccy#64).
+func TestSupervisedOddCheckouts(t *testing.T) {
+	// With no choice recorded, a record that names no checkout cannot be told: an error, never
+	// a guess.
+	if _, err := Supervised("ccy", "", []string{"--token", "work"}); err == nil {
+		t.Error("a record with no checkout and no choice: want an error")
+	}
+	// A checkout that is a file cannot be looked in. A directory where the supervisor should be
+	// is not the supervisor: it says no.
+	notDir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notDir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Supervised("ccy", notDir, []string{"--token", "work"}); err == nil {
+		t.Error("a checkout that is a file: want an error")
+	}
+	// A path component of the supervisor's that is a file means the checkout ships none: no,
+	// never an error.
+	dotFile := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dotFile, ".claude"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Supervised("ccy", dotFile, nil); err != nil || got {
+		t.Errorf(".claude is a file: got %v, %v", got, err)
+	}
+	asDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(asDir, SupervisorPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Supervised("ccy", asDir, nil); err != nil || got {
+		t.Errorf("a directory at the supervisor's path: got %v, %v", got, err)
+	}
+}
+
+// shipSupervisor puts the ccy supervisor where a checkout that uses the hooks daemon has it.
+func shipSupervisor(t *testing.T, dir string) {
+	t.Helper()
+	path := filepath.Join(dir, SupervisorPath)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("#!/usr/bin/env python3\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTrampolineIsByteIdenticalToBashForPlainPaths(t *testing.T) {
-	for _, path := range []string{"/home/u/.local/state/ccy/sessions/ccy-proj", "/x/y_z-1.2/ccy@a+b:c=e%f"} {
-		got := Trampoline(path, "ccy")
-		want := bashWithArgs(t, `ccy_registry_trampoline "$1" "$2"`, path, "ccy")
+	for _, c := range []struct{ path, name string }{
+		{"/home/u/.local/state/ccy/sessions/ccy-proj", "ccy-proj"},
+		{"/x/y_z-1.2/ccy@a+b:c=e%f", "ccy@a+b:c=e%f"},
+		{"/home/u/.local/state/ccy/sessions/renamed-proj", "ccy-proj"},
+	} {
+		got := Trampoline(c.path, c.name, "ccy")
+		want := bashWithArgs(t, `ccy_registry_trampoline "$1" "$2" "$3"`, c.path, c.name, "ccy")
 		if got != want {
 			t.Errorf("go %q, bash %q", got, want)
 		}
@@ -216,7 +439,7 @@ func TestTrampolineBehaviour(t *testing.T) {
 			t.Fatal(err)
 		}
 		res, err := execx.OS{}.Run(context.Background(), execx.Cmd{
-			Name: "bash", Args: append([]string{"-c", Trampoline(rec, "ccy"), "ccy-tmux"}, cmd...),
+			Name: "bash", Args: append([]string{"-c", Trampoline(rec, filepath.Base(rec), "ccy"), "ccy-tmux"}, cmd...),
 			Stdin: strings.NewReader("\n"),
 		})
 		code := 0
@@ -240,7 +463,7 @@ func TestTrampolineBehaviour(t *testing.T) {
 	if _, code := run(filepath.Join(dir, "ccy odd's \"name\" $x"), "true"); code != 0 {
 		t.Fatalf("odd name: %d", code)
 	}
-	if got := Trampoline("", "ccy"); !strings.Contains(got, "rm -f -- ''") {
+	if got := Trampoline("", "ccy-x", "ccy"); !strings.Contains(got, "rm -f -- ''") {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -273,7 +496,7 @@ func TestTrampolineKeepsTheRecordOnAnUnattendedStop(t *testing.T) {
 			t.Fatal(err)
 		}
 		res, err := execx.OS{}.Run(context.Background(), execx.Cmd{
-			Name: "bash", Args: []string{"-c", Trampoline(rec, "ccy"), "ccy-tmux", "sh", "-c", writeStop(c.status)},
+			Name: "bash", Args: []string{"-c", Trampoline(rec, name, "ccy"), "ccy-tmux", "sh", "-c", writeStop(c.status)},
 			Stdin: strings.NewReader("\n"),
 		})
 		if exitErr, ok := errors.AsType[*execx.ExitError](err); !ok || exitErr.Code != c.status {
@@ -296,12 +519,46 @@ func TestTrampolineKeepsTheRecordOnAnUnattendedStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := (execx.OS{}).Run(context.Background(), execx.Cmd{
-		Name: "bash", Args: []string{"-c", Trampoline(rec, "ccy"), "ccy-tmux", "true"}, Stdin: strings.NewReader("\n"),
+		Name: "bash", Args: []string{"-c", Trampoline(rec, "ccy-again", "ccy"), "ccy-tmux", "true"}, Stdin: strings.NewReader("\n"),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, found, err := ReadStop(regdir, "ccy-again"); found || err != nil {
 		t.Fatalf("an earlier stop survived the next start: %v %v", found, err)
+	}
+}
+
+// fedora-desktop#401: a record in a file named otherwise than its name= keeps its stop file under
+// the session's name, where ReadStop looks: the earlier stop is cleared and the new one written
+// there, and nothing is written under the file's name.
+func TestTrampolineKeysTheStopFileByTheSessionsNameNotTheRecordsFile(t *testing.T) {
+	regdir := filepath.Join(t.TempDir(), "sessions")
+	for _, dir := range []string{regdir, filepath.Join(filepath.Dir(regdir), stoppedDir)} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := filepath.Join(regdir, "renamed-proj")
+	if err := os.WriteFile(rec, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(StopFile(regdir, "ccy-proj"), []byte("token-select old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	launcher := `printf 'token-used-up the token has no usage left\n' >"$` + StopEnv + `"; exit ` + strconv.Itoa(ExitUnattendedStop)
+	_, err := execx.OS{}.Run(context.Background(), execx.Cmd{
+		Name: "bash", Args: []string{"-c", Trampoline(rec, "ccy-proj", "ccy"), "ccy-tmux", "sh", "-c", launcher},
+		Stdin: strings.NewReader("\n"),
+	})
+	if exitErr, ok := errors.AsType[*execx.ExitError](err); !ok || exitErr.Code != ExitUnattendedStop {
+		t.Fatalf("the trampoline ended with %v", err)
+	}
+	stop, found, err := ReadStop(regdir, "ccy-proj")
+	if err != nil || !found || stop.Reason != "token-used-up" {
+		t.Fatalf("stop %+v %v %v", stop, found, err)
+	}
+	if _, err := os.Stat(StopFile(regdir, "renamed-proj")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a stop file was written under the record file's name: %v", err)
 	}
 }
 
@@ -358,7 +615,7 @@ func TestTrampolineShowsAHostilePrefixLiterally(t *testing.T) {
 			t.Fatal(err)
 		}
 		res, err := execx.OS{}.Run(context.Background(), execx.Cmd{
-			Name: "bash", Args: []string{"-c", Trampoline(rec, prefix), "ccy-tmux", "sh", "-c", "exit 3"},
+			Name: "bash", Args: []string{"-c", Trampoline(rec, "rec", prefix), "ccy-tmux", "sh", "-c", "exit 3"},
 			Stdin: strings.NewReader("\n"),
 		})
 		if exitErr, ok := errors.AsType[*execx.ExitError](err); !ok || exitErr.Code != 3 {
@@ -432,11 +689,60 @@ func TestARecordThatIsNotARegularFileIsAProblemNeverOpened(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(list.Unreadable, []string{"ccy-pipe"}) {
-		t.Fatalf("unreadable %v", list.Unreadable)
+	if !slices.Equal(list.UnreadableFiles, []string{pipe}) {
+		t.Fatalf("unreadable %v", list.UnreadableFiles)
 	}
 	if opened() {
 		t.Fatal("the pipe was opened")
+	}
+}
+
+// fedora-desktop#396: a record's name= is not checked against its file's name, so ReadAll says
+// which file each record came from, and a caller that removes one removes that file.
+func TestReadAllNamesTheFileOfEachRecord(t *testing.T) {
+	s := newStore(t)
+	if err := s.Write(sample()); err != nil {
+		t.Fatal(err)
+	}
+	body := "ccy-session-record 1\nname=ccy-claimed\ndir=/d\nlauncher=/l\nprefix=ccy\nrestore=yes\n"
+	if err := os.WriteFile(filepath.Join(s.Dir(), "ccy-file"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{filepath.Join(s.Dir(), "ccy-file"), filepath.Join(s.Dir(), sample().Name)}
+	if len(got.Records) != 2 || got.Records[0].Name != "ccy-claimed" || !slices.Equal(got.Files, want) {
+		t.Fatalf("records %+v files %v", got.Records, got.Files)
+	}
+}
+
+// RemoveFile deletes one file of the registry by its path, and refuses a path that is not a
+// file directly in the registry directory.
+func TestRemoveFileRemovesOnlyAFileInTheRegistry(t *testing.T) {
+	s := newStore(t)
+	if err := s.Write(sample()); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(s.Dir(), sample().Name)
+	outside := filepath.Join(t.TempDir(), "other")
+	if err := os.WriteFile(outside, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{outside, s.Dir(), filepath.Join(s.Dir(), "sub", "x"), filepath.Join(s.Dir(), "..", "x")} {
+		if err := s.RemoveFile(bad); err == nil {
+			t.Fatalf("%s: want a refusal", bad)
+		}
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatalf("the file outside is kept: %v", err)
+	}
+	if err := s.RemoveFile(file); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("removed: %v", err)
 	}
 }
 

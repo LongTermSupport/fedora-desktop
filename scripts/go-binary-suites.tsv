@@ -7,19 +7,15 @@
 #            is a Go test, which the Go gate (scripts/qa-go-qa.bash) runs on any src-go/ change
 #            that reaches the command, so there is no bash suite to add.
 # A command no play deploys and no one runs by hand (a QA tool) lives under src-go/qa/cmd and has
-# no row. watchlist is run from the checkout with go run and is not deployed. The ccy image's
-# builder stage builds ccy-start-claude, pingbus-status-line and teamchat: a change to their
-# closure runs the build-lock suite, which holds image-source-paths to it (issue 285) and builds
-# them from that list alone; their Go oracles run in the Go gate as for any src-go/ change.
+# no row. watchlist and go-import-rewrite are run from the checkout with go run and are not
+# deployed. The ccy image's
+# builder stage builds ccy-start-claude and pingbus-status-line (and takes teamchat from its pinned release): the
+# pre-commit hook holds image-source-paths to their closure (issue 285, [CCY-IMAGE-SOURCES]);
+# their Go oracles run in the Go gate as for any src-go/ change.
 ccc	qa-go
-ccy-teams	scripts/test-ccy-teams-command.bash scripts/test-ccy-container-name.bash
-ccy-token-usable	qa-go
-claude-yolo	scripts/test-ccy-info-flags.bash scripts/test-ccy-image-build-lock.bash scripts/test-ccy-token-usage-command.bash scripts/test-ccy-teams.bash scripts/test-ccy-token-mode.bash scripts/test-ccy-network-version-probes.bash scripts/test-ccy-container-menus.bash
-ccy-sessions	scripts/test-ccy-sessions-reboot.bash scripts/test-ccy-sessions-take-over.bash scripts/test-ccy-tmux-targets.bash scripts/test-ccy-restore-askpass.bash
-podfreeze	qa-go
-lxcfreeze	qa-go
 vmtest	qa-go
 watchlist	qa-go
+go-import-rewrite	qa-go
 ftp-camera	qa-go
 watermark	qa-go
 wsi	scripts/test-wsi-stop-grace.bash
@@ -27,30 +23,35 @@ wsi-postprocess	qa-go
 wsi-claude-token	qa-go
 stt	qa-go
 open	qa-go
-cc-project-dir	qa-go
-cc-claude	qa-go
-ccy-start-claude	scripts/test-ccy-image-build-lock.bash
+chat-client-info	qa-go
+ccy-start-claude	qa-go
 git-fetch-age	qa-go
+bash-history-pick	scripts/test-bash-history-search.bash
 histclean	qa-go
 git-prompt-fetch	qa-go
+git-prompt-git	scripts/test-git-prompt-hardened.bash
 convert	qa-go
 rclone-cache-status	qa-go
 rclone-tail	qa-go
 gh-account-setup	scripts/test-run-bash-gh-scopes.bash
 wsi-lower-media-volume	qa-go
-pingbus-status-line	scripts/test-ccy-image-build-lock.bash
+pingbus-status-line	qa-go
 setup-rclone	qa-go
+vault-list	qa-go
 reclaim	qa-go
+disk-triage	qa-go
 nord	qa-go
 nvidia-status	qa-go
 consumer-install	scripts/test-run-bash-consumer.bash
-ccy-network-policy	qa-go
 ssh-with-key	qa-go
 scp-with-key	qa-go
 ssh-copy-id-with-key	qa-go
-container-images	scripts/test-ccy-image-build-lock.bash
-teamchat-admin	qa-go
-teamchat	scripts/test-ccy-image-build-lock.bash
+container-images	qa-go
 release-plan	qa-go
 tls-trust-check	qa-go
+update-only	qa-go
+fd-disk-alert	qa-go
 agent-bus-lightning	qa-go
+teamchat-lightning	qa-go
+meta-deploy	scripts/test-meta-deploy.bash
+checkout-gate	qa-go

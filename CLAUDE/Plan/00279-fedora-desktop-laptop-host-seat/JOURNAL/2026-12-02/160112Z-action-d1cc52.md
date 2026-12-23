@@ -1,0 +1,3 @@
+## 16:01 · action · —
+
+Tasks 1.2 and 1.4: the administering estate's coordinator reports the seat issued and its place script changed at its pinned commit, so that `--team fedora-desktop` alone resolves the host handle from its seat list (exactly one host row required). Read at that commit, the script takes `--team`, `-y` and `--check` as this plan's scripts call it, and its pull path uses only `sudo -n`, so it asks no password under meta-deploy. Its reissue path, which would read a password from stdin, is not used. It needs gh with read access to that estate's seat repository, jq and PyYAML on the laptop, and the team-admin checkout at a commit carrying the change. The plan is now queued in `meta-deploy.list`, with a description saying all of this.

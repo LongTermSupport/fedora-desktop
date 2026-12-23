@@ -1,0 +1,41 @@
+Usage: update-only
+       update-only --tidy   (root only; shutdown-with-update runs it)
+       update-only --boot-floor   (the dnf hook runs it before every kernel transaction)
+       update-only --newest-kernel   (prints the newest installed kernel set's version)
+
+Updates firmware, dnf packages, Flatpaks, pipx tools and the Rust toolchain, in the order
+shutdown-with-update does, then stops. It never shuts the machine down or reboots it (firmware
+updates are applied without fwupdmgr's own restart offer), and it asks nothing: it hands itself to
+sudo with "sudo -n", so it needs the sudoers rule the desktop play installs for the desktop user
+and fails with sudo's own message where that rule is switched off.
+
+Progress and the tools' output go to stderr. Stdout carries one line: "REBOOT-NEEDED: no", or
+"REBOOT-NEEDED: yes (reason)" when a newer kernel is installed than the one running or dnf
+needs-restarting names something that needs one, or "REBOOT-NEEDED: unknown (see the error above)"
+when that could not be found out. A failed step is listed on stderr and the exit code is 1.
+
+--tidy updates nothing and prints no verdict: it vacuums the journal to the cap the desktop play
+sets, and prints each local filesystem's free space, with a loud warning for any under 10% free.
+A part that fails is listed and journalled, the other part still runs, and the exit code is 1.
+It runs as root only and is never handed to sudo; shutdown-with-update runs it after its updates.
+It also reports each btrfs filesystem's unallocated space (btrfs filesystem usage -b) against a
+floor of 50 GiB, with a loud warning below it, and /boot against its floor, with a loud warning
+below it.
+
+The /boot floor: no kernel goes in unless /boot has 1.5 x the newest installed kernel set free
+(by rpm version order; one version's vmlinuz, initramfs, System.map and config in /boot; the rescue image is not one).
+Below the floor, or when /boot cannot be judged, a run upgrades with --exclude=kernel* (every
+package named kernel*), warns loudly on stderr and in the journal, lists the held-back kernel
+with the failed steps and exits 1; everything else still updates. A /boot with no kernel set (a
+UKI, ostree, a container) has no floor: a note, and the whole upgrade. No kernel is ever removed
+automatically.
+
+--boot-floor updates nothing and asks no sudo. With the floor free, or no kernel set in /boot,
+it prints one line on stderr and exits 0. Below it, or when /boot cannot be judged, it prints one
+"stop=<reason>" line on stdout (the dnf actions plugin's way to abort a transaction), the reason
+on stderr, and exits 1.
+
+--newest-kernel updates nothing and asks no sudo. It prints the version of the newest installed
+kernel set in /boot, by the same rpm version order the floor uses (the rescue image is not one),
+alone on stdout, and exits 0. A /boot with no kernel set, or one that cannot be listed, is an
+error on stderr and exit 1. play-nvidia-boot-image.yml reads it to name the image it rebuilds.

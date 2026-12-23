@@ -1,10 +1,13 @@
 package vmtest
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // The host-only gate (E30; SPEC-vmtest.md section 6): the acceptance case first, so every
@@ -90,6 +93,14 @@ func TestE30HostOnlyRefusals(t *testing.T) {
 		{"no token file", func(_ *testing.T, g *gateCase) { g.cr.tokenFile = "" }, "needs --github-token-file"},
 		{"no passphrase file", func(_ *testing.T, g *gateCase) { g.cr.ppFile = "" }, "needs --github-ssh-passphrase-file"},
 		{"an unreadable token file", func(_ *testing.T, g *gateCase) { g.cr.tokenFile += "-absent" }, "is not readable"},
+		{"a token path that cannot be looked at", func(t *testing.T, g *gateCase) {
+			t.Helper()
+			loop := g.cr.tokenFile + "-loop"
+			if err := os.Symlink(loop, loop); err != nil {
+				t.Fatal(err)
+			}
+			g.cr.tokenFile = loop
+		}, "cannot be looked at"},
 		{"an empty token file", func(t *testing.T, g *gateCase) {
 			t.Helper()
 			if err := os.WriteFile(g.cr.tokenFile, nil, 0o600); err != nil {
@@ -133,5 +144,36 @@ func TestE30HostOnlyRefusals(t *testing.T) {
 				t.Fatalf("the refusal echoes a secret: %q", err)
 			}
 		})
+	}
+}
+
+// E45: a transcript or console that cannot be looked at is told from one that is not there.
+func TestE45ScrubNamesAnArtefactItCannotLookAt(t *testing.T) {
+	k := newKit(t)
+	k.write(scrubLibrary, "lib\n")
+	k.write(scrubFront, "front\n")
+	dir := t.TempDir()
+	loop := filepath.Join(dir, "transcript.log")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	k.fake.On([]string{"bash"}, execx.Result{})
+	c := newCLI(k.environment())
+	l := &lab{paths: newPaths(k.environment())}
+	err := c.scrub(context.Background(), l, credentials{}, dir, loop, filepath.Join(dir, "console.log"))
+	if err == nil || !strings.Contains(err.Error(), "cannot be looked at") || strings.Contains(err.Error(), "is missing") {
+		t.Fatalf("transcript: %v", err)
+	}
+	transcript := filepath.Join(dir, "t2.log")
+	console := filepath.Join(dir, "console2.log")
+	if err := os.WriteFile(transcript, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(console, console); err != nil {
+		t.Fatal(err)
+	}
+	err = c.scrub(context.Background(), l, credentials{}, dir, transcript, console)
+	if err == nil || !strings.Contains(err.Error(), "cannot be looked at") {
+		t.Fatalf("console: %v", err)
 	}
 }

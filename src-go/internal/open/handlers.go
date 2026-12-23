@@ -1,6 +1,8 @@
 package open
 
 import (
+	"errors"
+	"os/exec"
 	"slices"
 	"strings"
 )
@@ -137,23 +139,42 @@ var editors = []string{"nvim", "vim", "nano", "vi"}
 
 // terminalCandidates is E11-E13: the installed handlers for mime, with target as their
 // argument, and whether the type is known with something installed for it.
-func (r *run) terminalCandidates(mime, target string) ([]candidate, bool) {
+func (r *run) terminalCandidates(mime, target string) ([]candidate, bool, error) {
 	var offered []handler
+	var err error
 	for _, rule := range terminalTable {
 		if !rule.matches(mime) {
 			continue
 		}
-		offered = r.installed(rule.handlers)
+		if offered, err = r.installed(rule.handlers); err != nil {
+			return nil, false, err
+		}
 		if rule.text {
-			offered = append(offered, r.textViewers()...)
+			viewers, err := r.textViewers()
+			if err != nil {
+				return nil, false, err
+			}
+			offered = append(offered, viewers...)
 		}
 		break
 	}
 	known := len(offered) > 0
 	if !known {
-		offered = append(r.installed(genericHandlers), r.textViewers()...)
+		generic, err := r.installed(genericHandlers)
+		if err != nil {
+			return nil, false, err
+		}
+		viewers, err := r.textViewers()
+		if err != nil {
+			return nil, false, err
+		}
+		offered = slices.Concat(generic, viewers)
 	}
-	offered = append(offered, r.installed([]handler{identify})...)
+	ident, err := r.installed([]handler{identify})
+	if err != nil {
+		return nil, false, err
+	}
+	offered = append(offered, ident...)
 	mux := r.inMultiplexer()
 	cands := make([]candidate, len(offered))
 	for i, x := range offered {
@@ -163,7 +184,7 @@ func (r *run) terminalCandidates(mime, target string) ([]candidate, bool) {
 		}
 		cands[i] = candidate{label: x.label, argv: withTarget(argv, target), pager: x.pager}
 	}
-	return cands, known
+	return cands, known, nil
 }
 
 // inMultiplexer is whether open runs inside tmux or screen: TMUX set, or a TERM they name.
@@ -173,43 +194,74 @@ func (r *run) inMultiplexer() bool {
 }
 
 // textViewers is E12, the installed ones.
-func (r *run) textViewers() []handler {
+func (r *run) textViewers() ([]handler, error) {
 	var out []handler
-	if words := r.editor(); words != nil {
+	words, err := r.editor()
+	if err != nil {
+		return nil, err
+	}
+	if words != nil {
 		out = append(out, h(strings.Join(words, " ")+" (edit)", append(words, T)...))
 	}
-	return append(out, r.installed([]handler{
+	viewers, err := r.installed([]handler{
 		h("bat (view, highlighted)", "bat", "--paging=always", "--", T),
 		h("less (page)", "less", "--", T),
-	})...)
+	})
+	return append(out, viewers...), err
 }
 
 // editor is the first of $VISUAL, $EDITOR and the fall-backs whose first word is on PATH, as its
 // words; nil when there is none.
-func (r *run) editor() []string {
+func (r *run) editor() ([]string, error) {
 	for _, e := range append([]string{r.env.Getenv("VISUAL"), r.env.Getenv("EDITOR")}, editors...) {
 		words := strings.Fields(e)
-		if len(words) > 0 && r.onPath(words[0]) {
-			return words
+		if len(words) == 0 {
+			continue
+		}
+		there, err := r.onPath(words[0])
+		if err != nil {
+			return nil, err
+		}
+		if there {
+			return words, nil
 		}
 	}
-	return nil
+	return nil, nil
 }
 
-// installed is the handlers whose program, and pager when they have one, are on PATH (B9).
-func (r *run) installed(hs []handler) []handler {
+// installed is the handlers whose program, and pager when they have one, are on PATH (B9). A
+// lookup that fails for a reason other than "not found" is an error, never "not installed".
+func (r *run) installed(hs []handler) ([]handler, error) {
 	var out []handler
 	for _, x := range hs {
-		if r.onPath(x.argv[0]) && (x.pager == nil || r.onPath(x.pager[0])) {
+		there, err := r.onPath(x.argv[0])
+		if err != nil {
+			return nil, err
+		}
+		if there && x.pager != nil {
+			there, err = r.onPath(x.pager[0])
+			if err != nil {
+				return nil, err
+			}
+		}
+		if there {
 			out = append(out, x)
 		}
 	}
-	return out
+	return out, nil
 }
 
-func (r *run) onPath(prog string) bool {
+// onPath is whether prog is on PATH. Only exec.ErrNotFound says it is not; any other failure
+// (a PATH entry that cannot be looked at) is returned, so no fall-back runs in its place.
+func (r *run) onPath(prog string) (bool, error) {
 	_, err := r.env.LookPath(prog)
-	return err == nil
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, exec.ErrNotFound) {
+		return false, nil
+	}
+	return false, fail("could not look for %s: %v", prog, err)
 }
 
 func withTarget(argv []string, target string) []string {

@@ -3,109 +3,225 @@ name: QA
 # Server-side quality gate. The local git hooks (scripts/git-hooks) are
 # bypassable with --no-verify and run only on the contributor's clone; this
 # workflow is the non-bypassable layer, and its pass on a push is what lets a
-# protected branch move (rule push-without-qa-verdict, src-go/qa/pushgate).
+# protected branch move (rule push-without-qa-verdict, src-go/qa/pushgate). Every
+# push to a verdict branch runs, a docs-only one too (issue #362): the scope job
+# decides "docs" and the QA parts are skipped, so such a commit still gets a verdict.
 #
-# Diff gate, full after (issue #245): work reaches a protected branch through
-# ci/<topic>. A push of a ci/<topic> branch runs ./scripts/qa-changed.bash in
-# diff mode against the tip of the protected line it is built on, and that pass
-# lets the same commit be pushed to the line. Any other work branch push runs
-# nothing. A push to a protected branch, a
-# release-<version> branch or a release tag runs the full ./scripts/qa-all.bash,
-# after the move; a red run there is fixed forward. A pull request runs diff
-# mode against its base. The base job decides which (scripts/qa-ci-scope.bash).
-# A gitleaks scan of the tree runs on every event.
+# Diff gate, diff after (issues #245, #552): work reaches a protected branch
+# through ci/<topic>. A push of a ci/<topic> branch runs ./scripts/qa-changed.bash
+# in diff mode against the tip of the protected line it is built on, and that
+# pass lets the same commit be pushed to the line. Any other work branch push
+# runs nothing. A push to a protected branch runs diff mode again, against the
+# head before the push. A red run there is fixed forward. A pull request runs
+# diff mode against its base. The base job decides the scope with actions-qa-ci's
+# scope gate (actions-qa scope, rule actionsqaci.scopedRun): docs (documentation
+# only: the QA parts are skipped), changed (qa-changed in diff mode) or full (the
+# full ./scripts/qa-all.bash), full only on a trigger .github/actions-qa-ci.yml
+# declares: a change to what judges everything (judge-change: .github/**, the QA
+# tools and their data, the toolchain and dependency pins), the release flow (a
+# release-<version> branch, its pull request), a manual run (workflow_dispatch),
+# or no diff base to compare with (a tag, a new branch, a force-push). The one
+# required check is the job named QA, in every scope. The tree's gitleaks scan runs
+# on every event in its own workflow, gitleaks.yml.
 #
 # See CLAUDE/QA.md for what each stage checks.
 
 on:
   push:
-    # Only where the verdict is used (issue #306): the protected lines (F44, F43, F44-arm, ...),
+    # Only where the verdict is used (issue #306): the protected lines (F44, F43, ...),
     # the ci/<topic> gate and the release workflow's release-<version> branches. A work branch
     # push is a backup and costs no runner (src-go/qa/toolchain/qatrigger_test.go holds this).
     branches: ["F[0-9]*", "ci/**", "release-*"]
     tags: ["[0-9]*.[0-9]*.[0-9]*"]
+    # No path filter (issue #362): a push that changes only documentation still gets a run, whose
+    # scope job decides "docs", so the commit has a verdict the push gate accepts and the
+    # ci/<topic> landing advice holds. src-go/qa/toolchain/qatrigger_test.go holds this.
   pull_request:
+  # The full suite on demand, on any branch (src-go/qa/ciscope C13).
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push cancels the older run of a branch, but never a run on the default branch: the
-# bash-limits ratchet compares a default-branch push with the commit before it, and a cancelled
-# run would leave a raised record (or a new allowlist entry) in history that no run ever judged,
-# for the next push to inherit as its base.
+# A newer push cancels the older run of a branch, but never a run on a protected line (F44, F43:
+# every branch the F[0-9]* filter above starts): such a push is judged against the
+# commit before it, in diff mode and by the bash-limits ratchet, and a cancelled run would leave
+# a range in history that no run ever judged, for the next push to inherit as its base.
 concurrency:
   group: qa-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/heads/F') }}
 
 jobs:
-  # Decides the QA this run does (src-go/qa/ciscope, C1-C12): mode full or diff, the protected
-  # line, and that line's tip on origin as the diff base. A work branch must contain the tip of
-  # one protected line (the default branch first, else the one other line it is built on, such as
-  # F43 or F44-arm): one that contains none is failed here in seconds, because a diff against a
-  # stale base would judge changes the line already has. A release-<version> branch of the release
-  # workflow runs the full suite and is not judged for its base: it is cut from the commit that
-  # started the run, and the release's tag job needs this run to pass
-  # (TestQAExemptsTheBranchesTheReleaseWorkflowPushes).
+  # The scope gate. First the diff base (src-go/qa/ciscope, C1-C13): a protected line's push is
+  # judged against the head before the push (github.event.before), a work branch against the tip
+  # of the protected line it contains (the default branch first, else the one other line it is
+  # built on, such as F43; that tip is its merge base with that line), a pull request against its
+  # base's tip. A work branch that contains no line's tip is failed here in seconds, because a
+  # diff against a stale base would judge changes the line already has. A release-<version>
+  # branch of the release workflow, a tag, a manual run and a protected push whose head before
+  # cannot be had have no base (TestQAExemptsTheBranchesTheReleaseWorkflowPushes). Then
+  # actions-qa scope reads the files changed since the base (none with no base: a full run) and
+  # decides docs, changed or full by the record's triggers. A failed gate leaves the scope empty:
+  # the parts are skipped and the QA verdict fails.
   base:
-    name: picks the protected line
+    name: picks the scope
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
-      mode: ${{ steps.scope.outputs.mode }}
-      line: ${{ steps.scope.outputs.line }}
-      base: ${{ steps.scope.outputs.base }}
+      scope: ${{ steps.gate.outputs.scope }}
+      line: ${{ steps.base.outputs.line }}
+      base: ${{ steps.base.outputs.base }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
+      # No Go cache here: this job builds one small command, and setup-go's cache is saved once per
+      # key by whichever job ends first, which would be this one, with almost nothing in it.
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
           go-version-file: src-go/go.mod
+          cache: false
 
-      - name: Decide the scope
-        id: scope
+      - name: Install actions-qa
+        uses: LongTermSupport/actions-qa-ci@1ad60094b77f0543260fc5ae1360a25b7c7b3e15 # v0.5.0
+        with:
+          args: version
+
+      - name: Decide the diff base
+        id: base
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           DEFAULT: ${{ github.event.repository.default_branch }}
           PR_BASE: ${{ github.base_ref }}
+          PR_HEAD: ${{ github.head_ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           args=(--event "$EVENT" --ref "$REF" --default "$DEFAULT")
           if [ "$EVENT" = pull_request ]; then
-            args+=(--pr-base "$PR_BASE")
+            args+=(--pr-base "$PR_BASE" --pr-head "$PR_HEAD")
+          fi
+          if [ "$EVENT" = push ] && [ -n "$PUSH_BEFORE" ]; then
+            args+=(--before "$PUSH_BEFORE")
           fi
           ./scripts/qa-ci-scope.bash "${args[@]}" | tee -a "$GITHUB_OUTPUT"
 
-  qa:
+      # F44's repository rule refuses a commit with no signature, but only at the push to F44,
+      # after this run (rule unsigned-commit-at-push, issue 601). The pre-push hook refuses it
+      # first; this is the check for a push made where the hook is missing. The failed job fails
+      # the QA verdict.
+      - name: Refuse an unsigned commit on a ci branch
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ci/') }}
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: |
+          set -euo pipefail
+          ./scripts/qa-unsigned-commits.bash --head "$GITHUB_SHA" --base "$BASE"
+
+      # The changed files are listed with --no-renames, so a file moved into docs/ is also a file
+      # gone from the code. The refs reach the script through env, never written into it.
+      - name: Decide the scope
+        id: gate
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ steps.base.outputs.base }}
+        run: |
+          set -euo pipefail
+          changed=""
+          if [ -n "$BASE" ]; then
+            changed="$(git diff --name-only --no-renames "$BASE" "$GITHUB_SHA")"
+          fi
+          printf 'changed since the base:\n%s\n' "$changed" >&2
+          printf '%s\n' "$changed" |
+            actions-qa scope --event "$EVENT" --ref "$REF" --head-ref "$HEAD_REF" --title "$TITLE" | tee -a "$GITHUB_OUTPUT"
+
+  # The QA runs in three parallel parts, so the run takes as long as its slowest part (the Go gate)
+  # instead of the sum. Each part runs qa-all (full) or qa-changed (diff) with --only or --except
+  # over one list: the go part takes the Go gate, the helpers part the helper unit tests, and the
+  # rest part --except both, so the parts run every gate exactly once whatever the table holds.
+  # qa-all and qa-changed refuse a name they do not know, and
+  # src-go/qa/toolchain's TestTheQAPartsRunEveryGateOnce holds the lists to that partition.
+  # The `qa` job below is the one verdict: it passes only when every part ran and passed, or the
+  # scope was docs and the parts were skipped. The parts skip a documentation-only change.
+  #
+  # arm64 (issue #426): an aarch64 home server is a primary host, and a QA that only ever runs on
+  # amd64 ships an arm64-only break unseen (the Go gate's pinned tools once had amd64 archives
+  # only). The parts that run compiled code or install per-architecture binaries, go and helpers,
+  # run again on an arm64 runner with the same lists; the "Install QA tooling" step and its
+  # qa-toolchain check run there too, so every per-architecture QA tool pin is proven on arm64.
+  # The rest part is not repeated: its gates judge text (lint, docs, patterns, scans) or run bash
+  # suites over bash, which the architecture does not change. The arm64 legs add no gate to the
+  # partition: each repeats an amd64 part. An entry marked `arm64: true` is an arm64 leg; an
+  # unmarked entry is an amd64 part. TestTheQAHasAnArm64Leg (src-go/qa/toolchain) fails when an
+  # arm64 leg is dropped.
+  qa-part:
     # No gate count in this name. It said "(8 gates)" while qa-all.bash ran
     # thirteen, because a number here is a second place to state a fact that
     # lives in one place already — and nothing checks it. qa-all.bash and
     # qa-changed.bash print their own gates and checks, one pass line each.
-    name: QA (${{ needs.base.outputs.mode }})
+    # An amd64 part keeps its name; an arm64 leg says so.
+    name: QA (${{ needs.base.outputs.scope }}, ${{ matrix.part }}${{ matrix.arm64 && ', arm64' || '' }})
     needs: base
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      # Every part runs to its end, so one run names every failure.
+      fail-fast: false
+      matrix:
+        include:
+          - part: go
+            runner: ubuntu-latest
+            select: --only
+            full: go
+            diff: go
+          - part: go
+            arm64: true
+            runner: ubuntu-24.04-arm
+            select: --only
+            full: go
+            diff: go
+          - part: helpers
+            runner: ubuntu-latest
+            select: --only
+            full: helper-tests
+            diff: unit-tests
+          - part: helpers
+            arm64: true
+            runner: ubuntu-24.04-arm
+            select: --only
+            full: helper-tests
+            diff: unit-tests
+          - part: rest
+            runner: ubuntu-latest
+            select: --except
+            full: go,helper-tests
+            diff: go,unit-tests
     steps:
       # A scope that is neither would run neither QA step below and pass with nothing run.
       - name: Require a known scope
         env:
-          MODE: ${{ needs.base.outputs.mode }}
+          SCOPE: ${{ needs.base.outputs.scope }}
           BASE: ${{ needs.base.outputs.base }}
         run: |
           set -euo pipefail
-          case "$MODE" in
-            full) ;;
-            diff)
+          case "$SCOPE" in
+            full | docs) ;;
+            changed)
               if [ -z "$BASE" ]; then
-                echo "::error::diff mode with no base commit"
+                echo "::error::scope changed with no base commit"
                 exit 1
               fi ;;
-            *) echo "::error::the base job decided no QA scope (mode '$MODE')"; exit 1 ;;
+            *) echo "::error::the base job decided no QA scope (scope '$SCOPE')"; exit 1 ;;
           esac
 
       - name: Checkout
+        if: needs.base.outputs.scope != 'docs'
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -114,27 +230,56 @@ jobs:
       # proven against: its tests run python3.13 by name (this action puts it on PATH) and
       # refuse one that reports any other version.
       - name: Set up Python
+        if: needs.base.outputs.scope != 'docs'
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
 
       - name: Set up Node
+        if: needs.base.outputs.scope != 'docs'
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
       # setup-go@v6 installs the toolchain line of this file (v5 read the go directive; v6 does
-      # too under GOTOOLCHAIN=local, which no workflow sets): the release the CCY image's builder
-      # stage and GO_VERSION carry, which may run ahead of the Go Fedora ships for a security
-      # release. CI's Go is never raised through a go directive, which every host build enforces
+      # too under GOTOOLCHAIN=local, which no workflow sets): fedora-desktop's own Go, which the
+      # CCY image's builder stage carries too and the image's GO_VERSION may run ahead of
+      # (ccy-image-go-behind), and which may run ahead of the Go Fedora ships. CI's Go is never
+      # raised through a go directive, which every host build enforces
       # (go-minimum-above-provisioned-go, CLAUDE/QA.md). TestEveryWorkflowSetsUpTheGoFloor
       # (src-go/qa/toolchain) fails when a workflow does otherwise.
       # src-go builds from its committed vendor/; the qa module and govulncheck (its tool
       # directive) come from the module proxy. golangci-lint is installed at the pin below.
+      # The Go cache (GOCACHE and the module cache) is restored and saved by the go part only:
+      # setup-go keys it on the two go.sum files alone and saves it once per key, from the first
+      # job to end, so a part with a thin cache would otherwise win the key. A CI run of go-qa is
+      # forced (-shuffle=on -count=1), and the busfailpoints test stage runs with -shuffle=on
+      # -count=2 in the full run only (when = "full"); go caches no test result with either flag,
+      # so the cache saves compiling and vetting, never a test run (Plan 00262
+      # subagent-reports/interim-ci-report.md, qa-changed-lean-report.md).
       - name: Set up Go
+        if: needs.base.outputs.scope != 'docs'
         uses: actions/setup-go@v6
         with:
           go-version-file: src-go/go.mod
+          cache: ${{ matrix.part == 'go' }}
+          cache-dependency-path: |
+            src-go/go.sum
+            src-go/qa/go.sum
+
+      # golangci-lint keeps its analysis cache in its own directory (the user cache directory,
+      # ~/.cache/golangci-lint on the runner), which setup-go's cache does not hold. The go part
+      # restores and saves it, keyed on the two go.sum files and the two golangci configurations;
+      # a changed key restores the newest earlier cache by the prefix, and golangci-lint keys its
+      # own entries on file content, so a restored cache never answers for changed code.
+      - name: Cache golangci-lint analysis
+        if: matrix.part == 'go' && needs.base.outputs.scope != 'docs'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src-go/go.sum', 'src-go/qa/go.sum', 'src-go/.golangci.yml', 'src-go/qa/.golangci.yml') }}
+          restore-keys: |
+            golangci-lint-${{ runner.os }}-${{ runner.arch }}-
 
       # Every QA tool is pinned from the single source of truth (.qa-versions),
       # the same file the host playbook and the CCY image read. A gate's verdict
@@ -145,6 +290,7 @@ jobs:
       # shellcheck is preinstalled on ubuntu-latest, at whatever version the
       # runner image happens to carry, so it is replaced rather than trusted.
       - name: Install QA tooling
+        if: needs.base.outputs.scope != 'docs'
         run: |
           set -euo pipefail
           . ./.qa-versions
@@ -156,37 +302,42 @@ jobs:
             "ruff==${RUFF}" \
             "semgrep==${SEMGREP}" \
             ansible
-          # The runner's architecture picks each asset, in each upstream's own spelling. The
-          # shellcheck digests belong to the SHELLCHECK pin in .qa-versions: bump them with it.
+          # The runner's architecture picks each asset, in each upstream's own spelling, and its
+          # sha256 (the release API's digest for that asset). The digests belong to the
+          # SHELLCHECK and GOLANGCI_LINT pins in .qa-versions: bump them with it.
           case "$(uname -m)" in
-            x86_64) sc_arch=x86_64; sc_sha=8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198; go_arch=amd64 ;;
-            aarch64) sc_arch=aarch64; sc_sha=12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588; go_arch=arm64 ;;
+            x86_64) sc_arch=x86_64; sc_sha=8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198; go_arch=amd64; gl_sha=ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab ;;
+            aarch64) sc_arch=aarch64; sc_sha=12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588; go_arch=arm64; gl_sha=ee7ec5f3453d15ddf106fae5a4d6c71737712348a979d1fe9cd52ec7ea299bae ;;
             *) echo "Install QA tooling: no shellcheck, golangci-lint or fzf build pinned for $(uname -m)" >&2; exit 1 ;;
           esac
-          curl -fsSL -o /tmp/shellcheck.tar.xz \
-            "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK}/shellcheck-v${SHELLCHECK}.linux.${sc_arch}.tar.xz"
+          # Every download goes through scripts/ci-fetch.bash, which retries and bounds it (#687).
+          scripts/ci-fetch.bash \
+            "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK}/shellcheck-v${SHELLCHECK}.linux.${sc_arch}.tar.xz" \
+            /tmp/shellcheck.tar.xz
           echo "${sc_sha}  /tmp/shellcheck.tar.xz" | sha256sum -c -
           tar -xJf /tmp/shellcheck.tar.xz -C /tmp
           sudo install -m 0755 "/tmp/shellcheck-v${SHELLCHECK}/shellcheck" /usr/local/bin/shellcheck
-          # golangci-lint: the archive is verified against the release's own checksums
-          # file before it is unpacked.
+          # golangci-lint: the archive is verified against its pinned digest before it is unpacked.
           GL_NAME="golangci-lint-${GOLANGCI_LINT}-linux-${go_arch}"
-          GL="${GL_NAME}.tar.gz"
-          GL_URL="https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT}"
           mkdir -p /tmp/golangci-lint
-          curl -fsSL -o "/tmp/golangci-lint/${GL}" "${GL_URL}/${GL}"
-          curl -fsSL -o /tmp/golangci-lint/checksums.txt "${GL_URL}/golangci-lint-${GOLANGCI_LINT}-checksums.txt"
-          (cd /tmp/golangci-lint && grep " ${GL}\$" checksums.txt | sha256sum -c -)
-          tar -xzf "/tmp/golangci-lint/${GL}" -C /tmp/golangci-lint
+          scripts/ci-fetch.bash \
+            "https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT}/${GL_NAME}.tar.gz" \
+            /tmp/golangci-lint/gl.tar.gz
+          echo "${gl_sha}  /tmp/golangci-lint/gl.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/golangci-lint/gl.tar.gz -C /tmp/golangci-lint
           sudo install -m 0755 "/tmp/golangci-lint/${GL_NAME}/golangci-lint" /usr/local/bin/golangci-lint
+          # gitleaks: the secret scan qa-all and qa-changed run (scripts/qa-gitleaks.bash),
+          # verified against its pinned digest before it is unpacked.
+          scripts/ci-install-gitleaks.bash "${GITLEAKS}"
           # fzf: scripts/test-bash-history-search.bash drives the real picker. The release and
           # its sha256 are the ones every host and the ccy image install (vars/fzf-pin.yml),
           # which names its builds as Go does (amd64, arm64).
           FZF_VERSION="$(awk -F'"' '/^fzf_version:/ {print $2}' vars/fzf-pin.yml)"
           FZF_SHA="$(awk -F'"' -v key="fzf_sha256_${go_arch}:" '$1 == key " " {print $2}' vars/fzf-pin.yml)"
           test -n "${FZF_VERSION}" && test -n "${FZF_SHA}"
-          curl -fsSL -o /tmp/fzf.tar.gz \
-            "https://github.com/junegunn/fzf/releases/download/v${FZF_VERSION}/fzf-${FZF_VERSION}-linux_${go_arch}.tar.gz"
+          scripts/ci-fetch.bash \
+            "https://github.com/junegunn/fzf/releases/download/v${FZF_VERSION}/fzf-${FZF_VERSION}-linux_${go_arch}.tar.gz" \
+            /tmp/fzf.tar.gz
           echo "${FZF_SHA}  /tmp/fzf.tar.gz" | sha256sum -c -
           tar -xzf /tmp/fzf.tar.gz -C /tmp fzf
           sudo install -m 0755 /tmp/fzf /usr/local/bin/fzf
@@ -198,9 +349,11 @@ jobs:
       # `ansible-playbook --syntax-check` can resolve every module/role the
       # playbooks reference.
       - name: Install Ansible requirements
+        if: needs.base.outputs.scope != 'docs'
         run: ansible-galaxy install -r requirements.yml
 
       - name: Install extension JS deps (for ESLint stage)
+        if: needs.base.outputs.scope != 'docs'
         working-directory: extensions
         run: npm ci
 
@@ -210,26 +363,30 @@ jobs:
       # file to EXIST at startup — provide a throwaway placeholder. It is gitignored
       # so it can never be committed, and is never used to decrypt anything.
       - name: Provide placeholder vault password (parse-only, never decrypts)
+        if: needs.base.outputs.scope != 'docs'
         run: echo "ci-syntax-check-placeholder" > vault-pass.secret
 
       # The bash-limits gate and the shellcheck-suppression ratchet (qa-bash) fail on an allowlist
       # entry added or a record raised relative to a base commit (QA_BASH_LIMITS_BASE, read by
       # scripts/qa-bash-limits.bash and the qa-bash tool). The base is a point the
-      # change has not reached, whatever the push granularity: in diff mode the base job's line
-      # tip, the same commit qa-changed diffs against; otherwise the merge-base of HEAD and the
-      # default branch, for a push to any other branch alike. A push to
-      # the default branch has nothing to branch from, so its base is the head before the push
-      # (the whole push, however many commits it carries); that is sound because a run on the
-      # default branch is never cancelled (see concurrency above), so the head before it was
-      # judged. A default-branch push whose previous head cannot be had (a force-push, a new
-      # branch) fails the step: nothing can be compared, and a gate that cannot compare must
-      # not pass.
+      # change has not reached, whatever the push granularity: in scope changed the base job's
+      # base, the same commit qa-changed diffs against (for a protected line's push, the head
+      # before the push); in a full run the merge-base of HEAD and the default branch, for a push
+      # to any other branch or a manual run alike. A full run's push to the default branch has nothing to
+      # branch from, so its base is the head before the push (the whole push, however many
+      # commits it carries); that is sound because a run on a protected line is never cancelled
+      # (see concurrency above), so the head before it was judged. A default-branch push whose
+      # previous head cannot be had (a force-push, a new branch) fails the step: nothing can be
+      # compared, and a gate that cannot compare must not pass. The extracted-trees freeze gate
+      # (scripts/qa-extracted-trees.bash) takes its change from the same variable.
       - name: Fetch the allowlist base for the bash-limits gate
+        if: needs.base.outputs.scope != 'docs'
         env:
           REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
           PUSH_BEFORE: ${{ github.event.before }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          MODE: ${{ needs.base.outputs.mode }}
+          SCOPE: ${{ needs.base.outputs.scope }}
           SCOPE_BASE: ${{ needs.base.outputs.base }}
         run: |
           set -euo pipefail
@@ -237,16 +394,53 @@ jobs:
             git fetch --no-tags --unshallow origin
           fi
           git fetch --no-tags origin "+refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"
-          if [ "$MODE" = diff ]; then
+          if [ "$SCOPE" = changed ]; then
             git cat-file -e "${SCOPE_BASE}^{commit}"
             base="$SCOPE_BASE"
-          elif [ "$REF" = "refs/heads/${DEFAULT_BRANCH}" ]; then
+          elif [ "$EVENT" = push ] && [ "$REF" = "refs/heads/${DEFAULT_BRANCH}" ]; then
             git cat-file -e "${PUSH_BEFORE}^{commit}"
             base="$PUSH_BEFORE"
           else
             base="$(git merge-base HEAD "origin/${DEFAULT_BRANCH}")"
           fi
           echo "QA_BASH_LIMITS_BASE=${base}" >> "$GITHUB_ENV"
+
+      # A merge commit is judged by the pre-commit hook's ccy version gates however it was made
+      # (issue #311): a local hook can be skipped, this step cannot. HEAD, when it is a merge, is
+      # rebuilt and judged with the line's tip as the protected line's
+      # (scripts/qa-ccy-merge-commits.bash); merges buried under it are not (owner, issue #472).
+      # The tip is: in scope changed the scope's base (a protected line's head before the push; a
+      # pull request's own merge commit being HEAD); on a full run's push of a protected line (F43
+      # as well as F44), the tip before the push; else, a new ref with no tip before
+      # it or a manual run, the base found above. The rest part judges it; the
+      # run's verdict needs that part. A full run (no qa-changed, whose
+      # ccy-version-bump check judges a diff-mode range) also judges the whole range from that tip
+      # as one change by the same gates (scripts/qa-ccy-version-bump.bash, issue #428), so a push
+      # that bypassed the ci/ branch still shows an image source landed without its bump.
+      - name: Judge merge commits by the ccy version rule
+        if: matrix.part == 'rest' && needs.base.outputs.scope != 'docs'
+        env:
+          SCOPE: ${{ needs.base.outputs.scope }}
+          EVENT: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          tip="$QA_BASH_LIMITS_BASE"
+          if [ "$SCOPE" = full ] && [ "$EVENT" = push ] && git rev-parse -q --verify "${PUSH_BEFORE}^{commit}" >/dev/null; then
+            tip="$PUSH_BEFORE"
+          fi
+          ./scripts/qa-ccy-merge-commits.bash "$tip" "$tip..HEAD"
+          if [ "$SCOPE" = full ]; then
+            ./scripts/qa-ccy-version-bump.bash "$tip" HEAD
+          fi
+
+      # No commit of the change may add tool scratch under an untracked/ segment or a file over
+      # 5 MiB (scripts/qa-nested-scratch.bash). It reads each commit's own additions from the
+      # base found above, in both modes, so a file added and deleted again inside the push is
+      # still found; the tree gate in qa-all judges only what is left.
+      - name: Refuse nested untracked/ scratch and oversize files in the new commits
+        if: matrix.part == 'rest' && needs.base.outputs.scope != 'docs'
+        run: ./scripts/qa-nested-scratch.bash range "${QA_BASH_LIMITS_BASE}..HEAD"
 
       # The ONE exemption, and it is made here, in the open, not by the gate. The hook-handlers
       # gate (scripts/qa-hook-handlers.bash) runs the project's hooks-daemon handler tests under
@@ -265,36 +459,78 @@ jobs:
       # under the busfailpoints tag with -count=2. With teamchat it needs more than qa-all's default
       # limit of 30 minutes per gate (its first run on this tree was killed at exactly that limit,
       # the other gates having passed), so the limit is 120 minutes here, and the same per check
-      # for qa-changed, whose Go gate on a teamchat change runs those stages whole. A hung test is
+      # for qa-changed (whose Go gate no longer runs the busfailpoints stages: they are
+      # when = "full" in src-go/qa/go-qa.toml, so only this full run does). A hung test is
       # still stopped at 30 minutes by `go test -timeout`, which names it (scripts/qa-go-qa.bash).
-      - name: Run full QA suite
-        if: needs.base.outputs.mode == 'full'
+      - name: Run full QA suite (this part)
+        if: needs.base.outputs.scope == 'full'
         env:
           QA_HOOK_HANDLERS_EXEMPT: "CI has no hooks daemon (gitignored); the handler tests run in every local qa-all and qa-changed"
           QA_ALL_TIMEOUT: "120m"
-        run: ./scripts/qa-all.bash
+          SELECT: ${{ matrix.select }}
+          NAMES: ${{ matrix.full }}
+        run: ./scripts/qa-all.bash "$SELECT" "$NAMES"
 
-      - name: Run diff-mode QA against the protected line's tip
-        if: needs.base.outputs.mode == 'diff'
+      - name: Run diff-mode QA against the scope's base (this part)
+        if: needs.base.outputs.scope == 'changed'
         env:
           QA_HOOK_HANDLERS_EXEMPT: "CI has no hooks daemon (gitignored); the handler tests run in every local qa-all and qa-changed"
           QA_CHANGED_TIMEOUT: "120m"
           BASE: ${{ needs.base.outputs.base }}
-        run: ./scripts/qa-changed.bash --base "$BASE"
+          SELECT: ${{ matrix.select }}
+          NAMES: ${{ matrix.diff }}
+        run: ./scripts/qa-changed.bash --base "$BASE" "$SELECT" "$NAMES"
 
       - name: Upload QA results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: qa-results
+          name: qa-results-${{ matrix.part }}${{ matrix.arm64 && '-arm64' || '' }}
           path: /tmp/qa-results.json
           if-no-files-found: ignore
 
-  # NO second job for the unit suites.
+  # The one QA verdict of the run, and the one required status check of a protected line: its name
+  # is QA in every scope, so the check reports whatever the scope (actionsqaci.scopedRun: a check
+  # named for one mode never reports when the scope is another). It runs whatever happened before
+  # it (short of a cancelled run, which concludes cancelled, never success), and passes only when
+  # the scope was decided and every part ran and passed (full, changed, or docs, where the parts
+  # run and skip their steps, since a skipped matrix job reports no check of its own): anything
+  # else skipped, cancelled or failed fails it. The
+  # workflow run's conclusion, which the pre-push gate (src-go/qa/pushgate) and the release read,
+  # is failure whenever any job fails; this job makes the same verdict one named check.
+  # TestTheQAVerdictPassesOnlyAJudgedScope (src-go/qa/toolchain) runs this step's script.
+  qa:
+    name: QA
+    needs: [base, qa-part]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every QA part to have passed
+        env:
+          BASE_RESULT: ${{ needs.base.result }}
+          SCOPE: ${{ needs.base.outputs.scope }}
+          PARTS_RESULT: ${{ needs.qa-part.result }}
+        run: |
+          set -euo pipefail
+          if [ "$BASE_RESULT" != success ]; then
+            echo "::error::QA did not pass: the scope job ${BASE_RESULT}"
+            exit 1
+          fi
+          case "${SCOPE}/${PARTS_RESULT}" in
+            full/success | changed/success) echo "every QA part passed (scope ${SCOPE})" ;;
+            docs/success) echo "documentation only: the QA parts ran and skipped their steps by the scope" ;;
+            *)
+              echo "::error::QA did not pass: scope '${SCOPE}', QA parts ${PARTS_RESULT}"
+              exit 1 ;;
+          esac
+
+  # NO job of its own for any suite.
   #
   # There used to be a `helpers` job running qa-helper-tests.bash, the ccy
   # rootless-guard suite and the extension-compat check as separate steps. Every
-  # one of those is now a hard gate inside qa-all.bash, which the job above runs.
+  # one of those is now a hard gate inside qa-all.bash, which the parts above run
+  # (the helpers part runs the helper-tests row of the table, not a step of its own).
   #
   # Removing it is not tidying. While the rootless-guard suite ran HERE and not in
   # qa-all.bash, a local `./scripts/qa-all.bash` could pass on a change that CI
@@ -302,33 +538,23 @@ jobs:
   # A gate listed in two places drifts; a gate listed once cannot. If you add a
   # suite, add a row to scripts/qa-gates.tsv (what qa-all.bash runs) and it reaches CI for free.
 
-  gitleaks:
-    name: gitleaks secret scan
+  # actions-qa-ci judges the workflows and actions themselves (pinning, permissions, triggers such
+  # as actionsqaci.docsOnlyPush). It runs on every run whose scope is not docs, pushes included:
+  # a condition on the event would be a scope decision outside actions-qa scope, and a skipped
+  # job reports success, so a failed gate must not skip it (!cancelled(): an empty scope is not
+  # 'docs', so the job runs).
+  actions-qa-ci:
+    name: actions-qa-ci
+    needs: base
+    if: ${{ !cancelled() && needs.base.outputs.scope != 'docs' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      # The gitleaks GitHub Action requires a paid GITLEAKS_LICENSE for
-      # organisation-owned repos. The gitleaks BINARY is free/OSS, so we run it
-      # directly. We scan the working tree (`gitleaks dir`), not full history:
-      # the historical PII is a known, accepted state (see Decision Gate 1), so a
-      # history scan would red-fail every run; a tree scan still blocks any NEW
-      # secret from being merged.
-      - name: Install gitleaks
-        run: |
-          set -euo pipefail
-          VER=8.30.1
-          case "$(uname -m)" in
-            x86_64) gl_arch=x64; gl_sha=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb ;;
-            aarch64) gl_arch=arm64; gl_sha=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 ;;
-            *) echo "Install gitleaks: no build pinned for $(uname -m)" >&2; exit 1 ;;
-          esac
-          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_${gl_arch}.tar.gz" -o /tmp/gitleaks.tgz
-          echo "${gl_sha}  /tmp/gitleaks.tgz" | sha256sum -c -
-          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
-          sudo install /tmp/gitleaks /usr/local/bin/gitleaks
-          gitleaks version
-
-      - name: Scan working tree
-        run: gitleaks dir . --redact --no-banner --verbose
+      - name: Judge the workflows
+        uses: LongTermSupport/actions-qa-ci@1ad60094b77f0543260fc5ae1360a25b7c7b3e15 # v0.5.0

@@ -13,6 +13,7 @@ import contextlib
 import hashlib
 import io
 import os
+import pwd
 import subprocess
 import sys
 import tempfile
@@ -22,7 +23,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
-from helpers.play_ledger import changed_plays, check_freshness, fetch_clock, ledger, repo, store
+from helpers.play_ledger import changed_plays, check_freshness, fetch_clock, freshness, ledger, repo, store
 
 FORTY_HEX = "e" * 40
 SIXTY_FOUR_HEX = "1" * 64
@@ -52,12 +53,16 @@ def _judgement(states: dict[str, str] | None = None, *, gone: tuple[str, ...] = 
                took_over: dict[str, list[str]] | None = None,
                not_judged: tuple[str, ...] = (),
                changed_go: dict[str, dict[str, frozenset[str]]] | None = None,
-               dirty_inputs: dict[str, list[str]] | None = None) -> changed_plays.Judgement:
+               dirty_inputs: dict[str, list[str]] | None = None,
+               deployed: dict[str, list[str]] | None = None,
+               unseen: tuple[str, ...] = (),
+               unjudged: tuple[str, ...] = ()) -> changed_plays.Judgement:
     states = states or {}
     return changed_plays.Judgement(
         order=tuple(states) + gone, states=states, gone=gone, unresolved=unresolved or {},
         changed_inputs=changed or {}, dirty=dirty, took_over=took_over or {},
         not_judged=not_judged, changed_go=changed_go or {}, dirty_inputs=dirty_inputs or {},
+        deployed=deployed or {}, unseen=unseen, unjudged=unjudged,
     )
 
 
@@ -96,12 +101,16 @@ class TestCleanRun(unittest.TestCase):
                                                  unresolved={A: ["somewhere"]}))
             self.assertEqual((code, out), (check_freshness.EXIT_OK, ""))
 
-    def test_an_empty_ledger_is_clean_and_judges_nothing(self) -> None:
+    def test_an_empty_ledger_is_still_judged_but_not_fetched_for(self) -> None:
+        """Issue #323: run.bash --changed judges the plays with no record on an empty
+        ledger, so the report does too; with nothing ever run here there is no fetch age
+        to report, so it does not fetch."""
         with tempfile.TemporaryDirectory() as base:
             store.ensure_ledger(base, commit=FORTY_HEX, at=STAMP)
-            code, _, _ = _run(base)
-            self.assertEqual(code, check_freshness.EXIT_OK)
-            self.assertEqual(ASKED, [])
+            fetched: list[str] = []
+            code, out, _ = _run(base, fetch=fetched.append)
+            self.assertEqual((code, out), (check_freshness.EXIT_OK, ""))
+            self.assertEqual((ASKED, fetched), ([{}], []))
 
     def test_an_absent_ledger_is_clean_not_an_error(self) -> None:
         """Nothing has been run here since it would have been created. That is a state
@@ -109,6 +118,13 @@ class TestCleanRun(unittest.TestCase):
         with tempfile.TemporaryDirectory() as outer:
             code, _, _ = _run(os.path.join(outer, "never-made"))
             self.assertEqual(code, check_freshness.EXIT_OK)
+
+    def test_an_empty_ledger_reports_a_play_whose_files_show_it_ran(self) -> None:
+        with tempfile.TemporaryDirectory() as outer:
+            code, out, _ = _run(os.path.join(outer, "never-made"),
+                                _judgement({B: changed_plays.STATE_UNRECORDED}, deployed={B: ["/etc/b.conf"]}))
+            self.assertEqual(code, check_freshness.EXIT_FINDINGS)
+            self.assertTrue(out.startswith(f"{B} — "), out)
 
 
 class TestFindings(unittest.TestCase):
@@ -419,6 +435,56 @@ class TestCoverage(unittest.TestCase):
     def test_no_answer_states_no_coverage(self) -> None:
         self.assertEqual(self._sentence(changed_plays.NoAnswer("x")), [])
 
+    def test_it_names_the_plays_with_no_record_and_nothing_deployed(self) -> None:
+        """Issue #323: not run, and not left out without a word."""
+        coverage = self._sentence(_judgement({A: changed_plays.STATE_CURRENT}, unseen=(B,)))
+        self.assertTrue(coverage[0].startswith("1 play under playbooks/imports/ judged"), coverage[0])
+        self.assertIn(f"1 other host play has no ledger record here and no file it deploys was "
+                      f"found here, which is no evidence either way (packages and services are "
+                      f"not looked at); it is not run: {B}", coverage[0])
+        coverage = self._sentence(_judgement({}, unseen=(A, B)))
+        self.assertIn("2 other host plays have no ledger record here and no file they deploy "
+                      "was found here, which is no evidence either way", coverage[0])
+
+    def test_it_names_the_plays_it_cannot_tell_about(self) -> None:
+        coverage = self._sentence(_judgement({}, unseen=(A,), unjudged=(B,)))
+        self.assertIn(f"; 1 other host play has no ledger record here and deploys no file that "
+                      f"can be looked for, so whether it ran here cannot be told and it is not run: {B}",
+                      coverage[0])
+        coverage = self._sentence(_judgement({}, unjudged=(A, B)))
+        self.assertIn("2 other host plays have no ledger record here and deploy no file", coverage[0])
+
+
+class TestNoLedgerRecord(unittest.TestCase):
+    """Issue #323: the report names what `run.bash --changed` runs for a play with no record."""
+
+    def test_a_play_with_no_record_whose_files_are_deployed_is_a_finding_with_its_reason(self) -> None:
+        with tempfile.TemporaryDirectory() as base:
+            _seed(base, [A])
+            code, out, _ = _run(base, _judgement({A: changed_plays.STATE_CURRENT, B: changed_plays.STATE_UNRECORDED},
+                                                 deployed={B: ["/etc/b.conf"]}))
+            self.assertEqual(code, check_freshness.EXIT_FINDINGS)
+            self.assertEqual(out, f"{B} — no run of it is recorded here, but files it deploys are on "
+                                  "this host\n"
+                                  "    no run of it is recorded here; files it deploys show it ran: /etc/b.conf\n")
+
+    def test_the_panel_gets_the_play_in_a_state_of_its_own(self) -> None:
+        with tempfile.TemporaryDirectory() as base:
+            _seed(base, [A])
+            judged: list = []
+            _run(base, _judgement({B: changed_plays.STATE_UNRECORDED}, deployed={B: ["/etc/b.conf"]}),
+                 judged=judged)
+            self.assertEqual([verdict.state for verdict in judged], [freshness.UNRECORDED])
+            self.assertIn(freshness.UNRECORDED, freshness.REPORTABLE)
+
+    def test_a_play_with_no_record_and_nothing_deployed_is_silent(self) -> None:
+        with tempfile.TemporaryDirectory() as base:
+            _seed(base, [A])
+            judged: list = []
+            code, out, _ = _run(base, _judgement({A: changed_plays.STATE_CURRENT}, unseen=(B,)), judged=judged)
+            self.assertEqual((code, out), (check_freshness.EXIT_OK, ""))
+            self.assertEqual([verdict.play for verdict in judged], [A])
+
 
 class TestDefaultWiring(unittest.TestCase):
     def test_run_defaults_to_the_real_fetch_and_the_shared_judgement(self) -> None:
@@ -431,7 +497,120 @@ class TestDefaultWiring(unittest.TestCase):
                                        stdout=io.StringIO(), stderr=io.StringIO())
             self.assertEqual(code, 0)
             fetch.assert_called_once_with("/repo")
-            self.assertEqual(judge.call_args.kwargs, {"repo_root": "/repo"})
+            self.assertEqual(judge.call_args.kwargs, {"repo_root": "/repo", "recorded": frozenset({A})})
+
+
+def _append(base: str, play: str, *, outcome: str, finished: str,
+            narrowed: dict | None = None) -> None:
+    store.append_record(base, ledger.build_record(
+        play=play, name=play, commit=FORTY_HEX, dirty=False, play_sha256=SIXTY_FOUR_HEX,
+        outcome=outcome, changed=0, started=finished, finished=finished, narrowed=narrowed,
+    ))
+
+
+class TestJudgesFullRunsOnly(unittest.TestCase):
+    """Issue #278: the report and `run.bash --changed` judge a play from its full runs."""
+
+    def test_a_failed_narrowed_run_is_not_what_the_judge_is_handed(self) -> None:
+        with tempfile.TemporaryDirectory() as base:
+            store.ensure_ledger(base, commit=FORTY_HEX, at=STAMP)
+            _append(base, A, outcome="ok", finished="2026-09-14T09:00:00Z")
+            _append(base, A, outcome="failed", finished="2026-09-15T09:00:00Z",
+                    narrowed={"tags": ["member"]})
+            _run(base, _judgement({A: changed_plays.STATE_CURRENT}))
+            self.assertEqual(ASKED[0][A]["outcome"], "ok")
+
+
+class TestForgetPlay(unittest.TestCase):
+    """Issue #278: a play whose last run failed on a host where it cannot apply stayed
+    due for ever. The operator's route out drops its runs from every fold, and only for
+    a play that is failed, so a good record is never thrown away by mistake."""
+
+    def _forget(self, base: str, play: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        code = check_freshness.forget_play(base=base, play=play, stdout=out, stderr=err)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_failed_play_is_forgotten(self) -> None:
+        with tempfile.TemporaryDirectory() as base:
+            store.ensure_ledger(base, commit=FORTY_HEX, at=STAMP)
+            _append(base, A, outcome="failed", finished=STAMP)
+            _append(base, B, outcome="ok", finished=STAMP)
+            code, out, _ = self._forget(base, A)
+            self.assertEqual(code, check_freshness.EXIT_OK)
+            self.assertIn(f"play-ledger: forgot the runs of {A}", out)
+            self.assertEqual(list(ledger.fold_latest(store.read_lines(base))), [B])
+
+    def test_a_forgotten_play_reads_as_not_run_here_to_the_login_report(self) -> None:
+        """Its pins and its panel row go too: "cannot apply here" means not run here."""
+        from helpers.host_health import login_report
+
+        with tempfile.TemporaryDirectory() as base:
+            store.ensure_ledger(base, commit=FORTY_HEX, at=STAMP)
+            _append(base, A, outcome="failed", finished=STAMP)
+            _append(base, B, outcome="ok", finished=STAMP)
+            self.assertEqual(login_report.plays_run_here(base), {A, B})
+            self._forget(base, A)
+            self.assertEqual(login_report.plays_run_here(base), {B})
+
+    def test_a_play_whose_last_run_succeeded_is_left_alone(self) -> None:
+        with tempfile.TemporaryDirectory() as base:
+            store.ensure_ledger(base, commit=FORTY_HEX, at=STAMP)
+            _append(base, A, outcome="ok", finished=STAMP)
+            code, _, err = self._forget(base, A)
+            self.assertEqual(code, check_freshness.EXIT_UNTRUSTWORTHY)
+            self.assertIn("[FATAL]", err)
+            self.assertEqual(list(ledger.fold_latest(store.read_lines(base))), [A])
+
+    def test_a_failed_full_run_is_forgotten_though_a_later_narrowed_run_passed(self) -> None:
+        """`--changed` judges the full run and prints this remedy; refusing it would leave
+        the host stuck exactly as before."""
+        with tempfile.TemporaryDirectory() as base:
+            store.ensure_ledger(base, commit=FORTY_HEX, at=STAMP)
+            _append(base, A, outcome="failed", finished="2026-09-14T09:00:00Z")
+            _append(base, A, outcome="ok", finished="2026-09-15T09:00:00Z",
+                    narrowed={"tags": ["member"]})
+            code, _, _ = self._forget(base, A)
+            self.assertEqual(code, check_freshness.EXIT_OK)
+            self.assertEqual(ledger.fold_latest_full(store.read_lines(base)), {})
+
+    def test_a_good_full_run_is_kept_though_a_later_narrowed_run_failed(self) -> None:
+        with tempfile.TemporaryDirectory() as base:
+            store.ensure_ledger(base, commit=FORTY_HEX, at=STAMP)
+            _append(base, A, outcome="ok", finished="2026-09-14T09:00:00Z")
+            _append(base, A, outcome="failed", finished="2026-09-15T09:00:00Z",
+                    narrowed={"tags": ["member"]})
+            code, _, err = self._forget(base, A)
+            self.assertEqual(code, check_freshness.EXIT_UNTRUSTWORTHY)
+            self.assertIn(f"the last full run of {A} here succeeded", err)
+            self.assertEqual(list(ledger.fold_latest_full(store.read_lines(base))), [A])
+
+    def test_a_play_only_ever_run_narrowed_is_refused(self) -> None:
+        """Nothing judges it, so nothing is stuck and there is nothing to forget."""
+        with tempfile.TemporaryDirectory() as base:
+            store.ensure_ledger(base, commit=FORTY_HEX, at=STAMP)
+            _append(base, A, outcome="failed", finished=STAMP, narrowed={"limit": "h"})
+            code, _, err = self._forget(base, A)
+            self.assertEqual(code, check_freshness.EXIT_UNTRUSTWORTHY)
+            self.assertIn(f"no full run of {A} is recorded here", err)
+
+    def test_a_play_with_no_record_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as base:
+            store.ensure_ledger(base, commit=FORTY_HEX, at=STAMP)
+            code, _, err = self._forget(base, A)
+            self.assertEqual(code, check_freshness.EXIT_UNTRUSTWORTHY)
+            self.assertIn(f"no full run of {A} is recorded here", err)
+
+    def test_the_cli_takes_the_play(self) -> None:
+        with tempfile.TemporaryDirectory() as state:
+            base = ledger.ledger_dir({"XDG_STATE_HOME": state}, "/unused")
+            store.ensure_ledger(base, commit=FORTY_HEX, at=STAMP)
+            _append(base, A, outcome="failed", finished=STAMP)
+            with mock.patch.dict(os.environ, {"XDG_STATE_HOME": state}), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                code = check_freshness.main(["--forget-play", A])
+            self.assertEqual(code, check_freshness.EXIT_OK)
+            self.assertEqual(ledger.fold_latest(store.read_lines(base)), {})
 
 
 class TestClearBroken(unittest.TestCase):
@@ -704,7 +883,9 @@ class TestAgreesWithRunBashChanged(unittest.TestCase):
     The report and the runner must name the same plays, on a real repository and the real
     ledger, for each way a play has to run again: a file it deploys changed (its own file
     untouched), its last run failed, it ran from a dirty checkout, its own file changed in the
-    working tree and not yet committed. One play is current and must be in neither.
+    working tree and not yet committed. One play is current and must be in neither. Of two
+    plays with no ledger record (issue #323), the one whose file is deployed is in both and
+    the one with nothing deployed in neither.
     """
 
     COPY_TASK = (
@@ -734,6 +915,7 @@ class TestAgreesWithRunBashChanged(unittest.TestCase):
             for name in self.NAMES:
                 self._write(root, f"playbooks/imports/play-{name}.yml", self.COPY_TASK.format(name=name))
                 self._write(root, f"files/home/{name}.conf", "v1\n")
+            self._unrecorded_plays(root, state)
             self._git(root, "add", ".")
             self._git(root, "commit", "-q", "-m", "first")
             first = self._git(root, "rev-parse", "HEAD").strip()
@@ -757,22 +939,62 @@ class TestAgreesWithRunBashChanged(unittest.TestCase):
                       encoding="utf-8") as handle:
                 handle.write("# an edit not yet committed\n")
 
-            with mock.patch.dict(os.environ, _isolated_git_env(), clear=True):
-                runner_out = io.StringIO()
-                self.assertEqual(changed_plays.run(base=base, repo_root=root, stdout=runner_out,
-                                                   stderr=io.StringIO()), changed_plays.EXIT_OK)
-                report_out = io.StringIO()
-                self.assertEqual(
-                    check_freshness.run(base=base, repo_root=root, stdout=report_out,
-                                        stderr=io.StringIO(), fetch=lambda r: None),
-                    check_freshness.EXIT_FINDINGS)
-
-            runner = [line.removeprefix("RUN ") for line in runner_out.getvalue().splitlines()]
-            report = [line.split(" — ")[0] for line in report_out.getvalue().splitlines()
-                      if not line.startswith(" ")]
+            runner, others, report = self._both(base, root)
             want = [f"playbooks/imports/play-{name}.yml" for name in self.NAMES if name != "current"]
-            self.assertEqual(runner, want)
+            self.assertEqual(runner, [*want, *self.UNRECORDED_RUN])
             self.assertEqual(report, runner)
+            self.assertEqual(others, self.UNRECORDED_NOT_RUN)
+
+    def test_on_an_empty_ledger_they_name_the_same_plays_too(self) -> None:
+        """Review of #323: the report used to return silently on an empty ledger, while
+        run.bash --changed ran the plays whose files show they ran."""
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as state:
+            self._git(root, "init", "-q")
+            self._write(root, changed_plays.MAIN_PLAYBOOK, "")
+            self._unrecorded_plays(root, state)
+            runner, others, report = self._both(os.path.join(state, "never-made"), root)
+            self.assertEqual(runner, self.UNRECORDED_RUN)
+            self.assertEqual(report, runner)
+            self.assertEqual(others, self.UNRECORDED_NOT_RUN)
+
+    #: Of the plays with no ledger record (issue #323), the ones whose file here shows a run.
+    UNRECORDED_RUN = ["playbooks/imports/play-login.yml", "playbooks/imports/play-unrecorded.yml"]
+    UNRECORDED_NOT_RUN = ["UNSEEN playbooks/imports/play-absent.yml"]
+
+    def _unrecorded_plays(self, root: str, state: str) -> None:
+        """Plays with no ledger record. Only unrecorded's file and login's, whose dest names
+        `{{ user_login }}` (rule 3, through the real mapper), are on this host."""
+        for name in ("unrecorded", "absent"):
+            self._write(root, f"playbooks/imports/play-{name}.yml", self.COPY_TASK.format(name=name).replace(
+                f"/tmp/{name}.conf", os.path.join(state, f"{name}.conf")))
+            self._write(root, f"files/home/{name}.conf", "v1\n")
+        self._write(state, "unrecorded.conf", "v1\n")
+        self._write(root, "playbooks/imports/play-login.yml", self.COPY_TASK.format(name="login").replace(
+            "/tmp/login.conf", os.path.join(state, "{{ user_login }}.conf")))
+        self._write(root, "files/home/login.conf", "v1\n")
+        self._write(state, f"{pwd.getpwuid(os.getuid()).pw_name}.conf", "v1\n")
+
+    def _both(self, base: str, root: str) -> tuple[list[str], list[str], list[str]]:
+        """The plays run.bash --changed runs, its other lines, and the plays the report names.
+        rpm is a stand-in that owns no file, so the run needs no rpm and reads no host."""
+        def rpm(args: list[str]) -> subprocess.CompletedProcess:
+            return subprocess.CompletedProcess(args, 1, f"file {args[-1]} is not owned by any package\n", "")
+
+        with mock.patch.dict(os.environ, _isolated_git_env(), clear=True), \
+                mock.patch.object(changed_plays, "_run_rpm", rpm):
+            runner_out = io.StringIO()
+            self.assertEqual(changed_plays.run(base=base, repo_root=root, stdout=runner_out,
+                                               stderr=io.StringIO()), changed_plays.EXIT_OK)
+            report_out = io.StringIO()
+            self.assertEqual(
+                check_freshness.run(base=base, repo_root=root, stdout=report_out,
+                                    stderr=io.StringIO(), fetch=lambda r: None),
+                check_freshness.EXIT_FINDINGS)
+        lines = runner_out.getvalue().splitlines()
+        report = [line.split(" — ")[0] for line in report_out.getvalue().splitlines()
+                  if not line.startswith(" ")]
+        return ([line.removeprefix("RUN ") for line in lines if line.startswith("RUN ")],
+                [line for line in lines if not line.startswith("RUN ")], report)
 
 
 # Must stay LAST in the file. `unittest.main()` here collects only what is defined

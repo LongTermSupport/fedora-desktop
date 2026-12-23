@@ -37,6 +37,8 @@ import sys
 import time
 import urllib.parse
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
+
 from helpers.agent_bus import admin
 from helpers.pingbus import protocol, syncer
 

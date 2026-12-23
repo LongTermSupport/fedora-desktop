@@ -65,16 +65,19 @@ func (g *gate) proveAgainst(ctx context.Context, rel string) (ExitCode, error) {
 // handOver lists what git would publish and keeps the regular files: a symlink is left out
 // (semgrep refuses it, and its target is scanned in its own right or is vendored), and so are a
 // file git lists that is gone from the disk and a file the trees table keeps out of every gate.
+//
+// A narrowed run hands over the named files instead, by the same rules, and may hand over none.
 func (g *gate) handOver(ctx context.Context, within scope) ([]string, error) {
-	res, err := g.runTool(ctx, gitTimeout, "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-	if err == nil && res.Code != 0 {
-		err = fmt.Errorf("git exited %d: %s", res.Code, strings.TrimSpace(res.Stderr))
-	}
-	if err != nil {
-		return nil, fmt.Errorf("cannot list the files git would publish under .: %w", err)
+	listed := g.named
+	if !g.narrowed {
+		published, err := g.listPublished(ctx)
+		if err != nil {
+			return nil, err
+		}
+		listed = published
 	}
 	var files []string
-	for rel := range strings.SplitSeq(res.Stdout, "\x00") {
+	for _, rel := range listed {
 		if rel == "" {
 			continue
 		}
@@ -84,35 +87,68 @@ func (g *gate) handOver(ctx context.Context, within scope) ([]string, error) {
 		case err != nil:
 			return nil, fmt.Errorf("cannot look at %s: %w", rel, err)
 		case info.Mode().IsRegular():
-			notOurs, treesErr := within.notOurs(rel)
-			if treesErr != nil {
-				return nil, treesErr
+			ours, scopeErr := g.wanted(within, rel)
+			if scopeErr != nil {
+				return nil, scopeErr
 			}
-			if !notOurs {
+			if ours {
 				files = append(files, rel)
 			}
 		}
 	}
-	if len(files) == 0 {
-		return nil, errors.New("git named no files to scan; nothing was checked")
+	if !g.narrowed {
+		if len(files) == 0 {
+			return nil, errors.New("git named no files to scan; nothing was checked")
+		}
+		if err := g.requireStillScanned(files); err != nil {
+			return nil, err
+		}
 	}
 	slices.Sort(files)
 	return slices.Compact(files), nil
 }
 
+// listPublished is what git would publish.
+func (g *gate) listPublished(ctx context.Context) ([]string, error) {
+	res, err := g.runTool(ctx, gitTimeout, "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	if err == nil && res.Code != 0 {
+		err = fmt.Errorf("git exited %d: %s", res.Code, strings.TrimSpace(res.Stderr))
+	}
+	if err != nil {
+		return nil, fmt.Errorf("cannot list the files git would publish under .: %w", err)
+	}
+	return strings.Split(res.Stdout, "\x00"), nil
+}
+
+// requireStillScanned is that the whole-tree run hands over every file the spec still scans
+// inside an excluded tree: an exception for a file git does not publish, or that is gone or not a
+// regular file, reads nothing and would pass unseen.
+func (g *gate) requireStillScanned(files []string) error {
+	for _, rel := range g.spec.stillScansFiles {
+		if !slices.Contains(files, rel) {
+			return fmt.Errorf("%s still scans %s, which is not a regular file git would publish", g.spec.short, rel)
+		}
+	}
+	return nil
+}
+
+// wanted is whether a listed file is handed to semgrep. The whole-tree run hands every file the
+// trees table leaves in, and semgrep drops what the rule excludes itself; a narrowed run also
+// leaves out a named file no rule of the file reads, so a run named only such files scans
+// nothing and passes saying so, instead of handing semgrep nothing it reads (issue #403).
+func (g *gate) wanted(within scope, rel string) (bool, error) {
+	if g.narrowed {
+		return within.readsFile(rel)
+	}
+	notOurs, err := within.notOurs(rel)
+	return !notOurs, err
+}
+
 // report is the part of semgrep's JSON that matters.
 type semgrepReport struct {
-	Results []struct {
-		Path  string `json:"path"`
-		Start struct {
-			Line int `json:"line"`
-		} `json:"start"`
-	} `json:"results"`
-	Errors []struct {
-		Type json.RawMessage `json:"type"`
-		Path string          `json:"path"`
-	} `json:"errors"`
-	Paths *struct {
+	Results []semgrepreport.Result `json:"results"`
+	Errors  []semgrepreport.Error  `json:"errors"`
+	Paths   *struct {
 		Scanned []string `json:"scanned"`
 		Skipped []struct {
 			Path string `json:"path"`
@@ -145,7 +181,7 @@ func (g *gate) judge(files []string, excl excludes, rep semgrepReport) (ExitCode
 	if len(rep.Errors) > 0 {
 		lines := make([]string, 0, len(rep.Errors))
 		for _, e := range rep.Errors {
-			lines = append(lines, fmt.Sprintf("%s (%s)", e.Path, strings.Trim(string(e.Type), `"`)))
+			lines = append(lines, e.Describe())
 		}
 		return ExitCannotRun, fmt.Errorf("semgrep reported %d error(s), so those files were not fully analysed:\n%s", len(lines), indent(lines))
 	}
@@ -160,14 +196,16 @@ func (g *gate) judge(files []string, excl excludes, rep semgrepReport) (ExitCode
 	}
 	var lost []string
 	for _, f := range files {
-		if !seen[f] && !excl.matches(f) {
+		if !seen[f] && !excl.Matches(f) {
 			lost = append(lost, f)
 		}
 	}
 	if len(lost) > 0 {
 		return ExitCannotRun, fmt.Errorf("semgrep did not scan %d file(s) it was handed and did not say why it skipped them:\n%s\n  A pass reported over files the analyser never opened is not a pass", len(lost), indent(lost))
 	}
-	if len(rep.Paths.Scanned) == 0 {
+	// A narrowed run whose every named file semgrep skipped with a reason has nothing to judge;
+	// the whole tree always holds a file the rule reads.
+	if len(rep.Paths.Scanned) == 0 && (!g.narrowed || len(skipped) == 0) {
 		return ExitCannotRun, errors.New("semgrep scanned no file, so a clean result proves nothing")
 	}
 	if len(skipped) > 0 {
@@ -181,6 +219,7 @@ func (g *gate) judge(files []string, excl excludes, rep semgrepReport) (ExitCode
 type finding struct {
 	path string
 	line int
+	rule string
 }
 
 // verdict prints the findings and the passed line.
@@ -188,7 +227,7 @@ func (g *gate) verdict(rep semgrepReport) ExitCode {
 	var found []finding
 	byFile := map[string]bool{}
 	for _, r := range rep.Results {
-		f := finding{path: strings.TrimPrefix(r.Path, "./"), line: r.Start.Line}
+		f := finding{path: strings.TrimPrefix(r.Path, "./"), line: r.Start.Line, rule: g.ruleOf(r.Rule())}
 		if !slices.Contains(found, f) {
 			found = append(found, f)
 		}
@@ -200,14 +239,36 @@ func (g *gate) verdict(rep semgrepReport) ExitCode {
 		return ExitOK
 	}
 	slices.SortFunc(found, func(a, b finding) int {
-		return cmp.Or(strings.Compare(a.path, b.path), cmp.Compare(a.line, b.line))
+		return cmp.Or(strings.Compare(a.rule, b.rule), strings.Compare(a.path, b.path), cmp.Compare(a.line, b.line))
 	})
 	for _, f := range found {
-		fmt.Fprintf(&g.stdout, "%s:%d  %s\n", f.path, f.line, g.spec.ruleName)
+		fmt.Fprintf(&g.stdout, "%s:%d  %s\n", f.path, f.line, f.rule)
 	}
-	fmt.Fprintf(&g.stdout, "%s: %d line(s) in %d file(s) %s. See CLAUDE/QA.md \"%s\".\n", g.spec.ruleName, len(found), len(byFile), g.spec.finding, g.spec.ruleName)
+	for _, r := range append([]ownRule{{name: g.spec.ruleName, finding: g.spec.finding}}, g.spec.ownRules...) {
+		lines, files := 0, map[string]bool{}
+		for _, f := range found {
+			if f.rule == r.name {
+				lines++
+				files[f.path] = true
+			}
+		}
+		if lines > 0 {
+			fmt.Fprintf(&g.stdout, "%s: %d line(s) in %d file(s) %s. See CLAUDE/QA.md \"%s\".\n", r.name, lines, len(files), r.finding, r.name)
+		}
+	}
 	fmt.Fprintf(&g.stdout, "passed: %d failed: %d\n", scanned-len(byFile), len(byFile))
 	return ExitFailed
+}
+
+// ruleOf is the rule a finding of rule id is reported under: one of the spec's own rules by
+// that id, else the spec's family rule.
+func (g *gate) ruleOf(id string) string {
+	for _, r := range g.spec.ownRules {
+		if r.name == id {
+			return id
+		}
+	}
+	return g.spec.ruleName
 }
 
 func indent(items []string) string {

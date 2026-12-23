@@ -137,7 +137,9 @@ The tests cite these numbers.
   `VMTEST-FRESHNESS-ARTEFACT <base-name> <file> <sha> label=<l> variant=<v> url=<u>` of the base,
   in probe order:
 
-  - download it to `images/<file>` with `curl -fL --progress-bar -o <file>.partial`, adding
+  - download it to `images/<file>` with `curl -fL --progress-bar -o <dir>/<file>.partial`, `<dir>`
+    a directory the run makes beside the file (`.<file>.fetch-<random>`, removed after; rule
+    `project_temp_not_exclusive`, issue 417), adding
     `-z <file>` when a local copy exists. A non-empty `.partial` replaces the file
     (`downloaded <file> (<n> bytes)`). An empty one is removed and keeps the current copy
     (`<file> is current (not modified upstream)`). If there is no copy at all, that is a failure.
@@ -195,7 +197,8 @@ The tests cite these numbers.
   The command hashes the disk and reads its size and mtime. `refresh_state` is `complete` when
   the guest's revision is at least the probe's, otherwise `incomplete`. The recipe digest is
   E30's. A full base adds `--treeinfo-probe <probe> --tree <tree>`. `write_base_record` writes
-  `base.json.new`, which is renamed over `base.json`. The disk is made 0444, the build directory
+  `base.json.<random>.new` (created exclusively, `os.CreateTemp`; issue 417), which is renamed
+  over `base.json`. The disk is made 0444, the build directory
   is removed, and stdout gets `VMTEST-BASE-BUILT <name> <disk> refresh_state=<state>`.
 
 ### The guest
@@ -517,6 +520,31 @@ libvirt `udp` sub-options) are not verified in this container and are proven by 
   and a value that is not a canonical IPv4 CIDR is a failure naming it.
 - E57, extended: a member-up that does not finish also removes `members/<name>/links`, so a
   failed member never holds a link end.
+
+#### Scripts the host sends into the guest are proven to be the commit's (Plan 00117, E75 to E82)
+
+The lab's deployed copy of a guest checker or fixture is authoritative on purpose, so a
+difference from the commit under test is made loud, never resolved by picking a side. The
+commit's copy is read from its raw-file URL (`rawURL` of the commit and
+`files/home/.local/share/vmtest/<name>`), never from the guest's checkout, which run.bash clones
+late and a failed run.bash never clones. Every one of these is a `(stage: harness)` failure that
+names the remedy, re-running the lab play on the host, and reports no product verdict.
+
+- E75. Before `bash` runs a checker the host sends, the guest is asked for the sha256 of the
+  commit's copy (`set -o pipefail; curl -fsSL '<raw url>' | sha256sum`). A hash that differs from
+  the host's copy fails the run naming the file and both hashes; the checker never runs.
+- E76. A guest answer that is not 64 lowercase hex digits, or a guest command that exits non-zero,
+  is no proof and fails the run the same way.
+- E77. A matching checker runs, and its hash is a `VMTEST-EVIDENCE acceptance_script_sha256=<hash>`
+  line in the transcript, which `judge_run` carries into the response's evidence.
+- E78. The command the guest is asked is exactly E75's, for the commit the run resolved.
+- E79. A scenario's `guest-prepare-*` fixture is held to the same proof before it runs.
+- E80. Before anything boots (after the commit is resolved), the host reads the commit's copy of
+  the deployed checker with `curl` and refuses the run when it differs: no overlay, no virt-install.
+- E81. A commit that holds no such checker is refused the same way: it cannot vouch for the
+  deployed one.
+- E82. A scenario that reboots is also sent a fixture, and the host gives that fixture the E80
+  proof before anything boots, so a stale fixture is refused without the provisioning behind it.
 
 ### verify
 

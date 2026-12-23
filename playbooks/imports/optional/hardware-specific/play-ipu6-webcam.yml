@@ -66,6 +66,7 @@
       ansible.builtin.shell: lsmod
       register: lsmod_output
       changed_when: false
+      check_mode: false
 
     - name: Assert IPU6 hardware is present
       ansible.builtin.assert:

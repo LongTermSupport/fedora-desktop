@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const gioWithDefault = "Default application for “image/png”: org.gnome.Loupe.desktop\n" +
@@ -55,6 +55,18 @@ func TestGioMimeRunsInTheCLocale(t *testing.T) {
 }
 
 // E8, B7: a graphical session needs gio.
+func TestFailedGioLookupIsNotSaidAsNotInstalled(t *testing.T) {
+	w := newWorld(t)
+	p := w.file("a.png", "x")
+	w.types("image/png")
+	w.env["DISPLAY"] = ":0"
+	w.lookFails = map[string]bool{"gio": true}
+	if code := w.run(p); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	w.wantStderr("open: could not look for gio: permission denied\n")
+}
+
 func TestGraphicalSessionWithoutGioFails(t *testing.T) {
 	w := newWorld(t)
 	p := w.file("a.png", "x")

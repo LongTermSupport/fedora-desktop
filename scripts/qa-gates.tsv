@@ -20,7 +20,9 @@
 #              detail:<ERE>   the text the POSIX ERE matches on the last line that matches
 #            A gate whose reader finds nothing FAILS: it proved nothing.
 #
-# Adding a gate is adding a row here (and a row in CLAUDE/QA.md). Nothing else lists the gates.
+# Adding a gate is adding a row here, a row in CLAUDE/QA.md, and its name with the reason in
+# addedAfterPort (src-go/qa/all/addedgates_test.go): the golden replay was recorded before it
+# existed, so without that entry the replay fails on its missing summary line.
 # Toolchain first: every verdict below is a property of the binary that produced it. It does
 # not abort, because a drifted toolchain makes the verdicts unreliable, not unrunnable.
 gate	toolchain	scripts/qa-toolchain.bash	QA tool versions do not match .qa-versions — verdicts below are not comparable	detail:TOOLCHAIN-OK .+
@@ -34,6 +36,13 @@ gate	go-vuln	scripts/qa-go-vuln.bash	govulncheck found a vulnerability src-go re
 # Tooling is Go: every bash file within the limits or on the ratchet allowlist.
 gate	bash-limits	scripts/qa-bash-limits.bash	a bash file breaks the limits in src-go/CLAUDE.md, or the allowlist grew	detail:BASH-LIMITS-OK [0-9]+ bash files: .+
 gate	private-names	scripts/qa-private-names.bash tree HEAD	a tracked file names an install (team, seat, container, host or client project), or the guard could not judge in a ccy container	detail:private-names: ([0-9]+ file[(]s[)] scanned against [0-9]+ terms, 0 finding[(]s[)]|SKIPPED.*)
+# CI's gitleaks secret scan, over what a commit of the work tree would carry (issue #329); the
+# pre-push hook runs the same script over each pushed commit.
+gate	gitleaks	scripts/qa-gitleaks.bash	gitleaks found a secret in what a commit would carry, or could not scan (gitleaks missing: see the line above)	detail:GITLEAKS-OK .+
+# The freeze gate for trees moved to a repository of their own (Plan 00270 Task 2.1): no file
+# added or changed under a tree src-go/extracted-trees.tsv lists, from QA_BASH_LIMITS_BASE (or
+# the merge-base with origin's default branch) to the work tree.
+gate	extracted-trees	scripts/qa-extracted-trees.bash	a change adds or modifies a file under a tree moved to its own repository (src-go/extracted-trees.tsv names it), or the gate could not judge	detail:EXTRACTED-TREES-OK: .+
 # The seven report stages. Their reports are merged into the machine report.
 stage	bash	scripts/qa-bash.bash	ERROR: bash gate could not produce a result (a required tool is missing or the tool failed: see the ERROR line above).
 stage	python	scripts/qa-python.bash	ERROR: python gate could not produce a result (a required tool is missing or the tool failed: see the ERROR line above).
@@ -44,6 +53,8 @@ stage	js	scripts/qa-js.bash	ERROR: js gate could not produce a result (a require
 stage	docs	scripts/qa-docs.bash	ERROR: docs gate could not produce a result (an empty scope, an unread or unparsed file, a broken discovery, or the tool failed: see the ERROR line above).
 # Hard gates that are not report stages.
 gate	teamchat-keeps-off-v1	scripts/qa-teamchat-separate.bash	a file v2 of the agent-team bus (teamchat) owns holds a v1 name, or an allowlist row is stale	detail:[0-9]+ v2 file[(]s[)] hold no v1 name
+gate	seat-number-text	scripts/qa-seat-text.bash	a doc, embedded help or launcher message tells a person to type or pick a seat number, or an allowlist row is stale	detail:[0-9]+ file[(]s[)] ask a person for no seat number
+gate	command-class	scripts/qa-command-class.bash	a command installed onto PATH has no class row in src-go/command-classes.tsv, a row names no install, or a MACHINE command lacks its _<family>- name	detail:COMMAND-CLASS-OK: .+
 gate	nokill-containerwatch	scripts/qa-nokill-containerwatch.bash	rejected a process-termination call site in the container-watch watchdog	detail:[0-9]+ container-watch file[(]s[)] clean
 drift	deployed-drift	scripts/qa-deployed-drift.bash	repo-owned scripts differ from their deployed copies
 helpers	helper-tests	scripts/qa-helper-tests.bash	the helper unit suite failed
@@ -55,16 +66,18 @@ gate	hook-handlers	scripts/qa-hook-handlers.bash	a hook handler test failed, or 
 gate	plan-tests	scripts/qa-plan-tests.bash	an active plan folder's own Python tests failed, or could not be run to a verdict	detail:PLAN-TESTS-OK .+
 # The unit suites and rule gates. The count reader wants a 'passed: N' line.
 gate	secret-scan-tests	scripts/test-secret-scan.bash	secret scanner unit tests failed	count
+gate	raw-prune-tests	scripts/test-raw-prune.bash	raw-prune deleted or listed a RAW that has a JPG	count
+gate	check-pinned-versions	scripts/test-check-pinned-versions.bash	check-pinned-versions gave a verdict from GitHub's tag list without saying so	count
+gate	gitleaks-tests	scripts/test-qa-gitleaks.bash	the local gitleaks gate missed a planted secret, scanned an ignored file, or passed with no verdict	count
 gate	planlib-tests	scripts/test-planlib.bash	plan-script library regression tests failed	detail:PASSED [(]library version [0-9.]+[)]
 gate	meta-deploy-queue	scripts/test-meta-deploy.bash	meta-deploy.list queue tests failed	count
-gate	ccy-rootless-guard	scripts/test-ccy-rootless-guard.bash	ccy rootless-engine guard unit tests failed	count
-gate	ccy-token-mode	scripts/test-ccy-token-mode.bash	ccy token-mode unit tests failed	count
 gate	ccy-token-usage-output	scripts/test-ccy-token-usage-output.bash	ccy token usage view printed lines that are not part of its display	count
-gate	ccy-token-usage-command	scripts/test-ccy-token-usage-command.bash	ccy --token-usage tests failed	count
 gate	ccy-token-import-cleanup	scripts/test-ccy-token-import-cleanup.bash	ccy token import cleanup tests failed	count
 gate	ccy-ssh-handling	scripts/test-ccy-ssh-handling.bash	ccy ssh-handling unit tests failed	count
-gate	ccy-git-signing	scripts/test-ccy-git-signing.bash	ccy commit-signing unit tests failed	count
 gate	git-signing-declared	scripts/test-git-signing-declared.bash	git signing gate tests failed	count
+gate	git-prompt-hardened	scripts/test-git-prompt-hardened.bash	the shell prompt's git ran a program a checkout names	count
+gate	teamchat-play-jinja	scripts/test-teamchat-play-jinja.bash	play-teamchat.yml's LXC templates rendered wrongly by ansible	count
+gate	kickstart-sudo	scripts/test-kickstart-sudo.bash	the kickstart's first-boot sudo outlives first boot, or the passwordless sudo grant is set other than last or other than declared	count
 gate	colour-emoji-fallback	scripts/test-colour-emoji-fallback.bash	colour emoji fallback tests failed	count
 gate	qa-tool-pin-converges	scripts/test-qa-tool-pin-converges.bash	QA tool pin convergence tests failed	count
 gate	ccy-browser-session-guard	scripts/test-agent-browser-session-guard.bash	ccy browser session guard unit tests failed	count
@@ -74,51 +87,42 @@ gate	arch-pinned-artefact	scripts/qa-arch-pin.bash	a download, package or image 
 gate	secret-in-argv	scripts/qa-argv-leak.bash	a passphrase, password or other secret on a command line, or rendered by Ansible into one	count
 gate	token-bundle-into-place-issued	scripts/qa-place-issued-token.bash	a token-credential bundle piped into seat place-issued, which places only a pool seat's password	count
 gate	unit-holds-boot-target	scripts/qa-boot-hold.bash	a systemd unit whose long start holds the boot target that wants it	count
+gate	github-poll-too-often	scripts/qa-gh-poll.bash	a script or recipe that polls GitHub more often than once a minute	count
 gate	secret-on-normal-screen	scripts/qa-secret-screen.bash	a password, token or key written to the terminal's normal screen, where its scrollback keeps it	count
+gate	temp-not-exclusive	scripts/qa-temp-exclusive.bash	a temporary created without an exclusive create under a guessable name and renamed into place	count
+gate	host-prompt-git-unhardened	scripts/qa-prompt-git.bash	a shell prompt given a git that is not hardened	count
+gate	repeated-notice-stacks	scripts/qa-notice-stack.bash	a unit started again and again that sends a new desktop notice each run	count
+gate	exit-count-read-as-code	scripts/qa-exit-count.bash	Python that hands rpm a list of arguments and reads its exit status, a count of the failures, as a fixed code	count
+gate	statvfs-block-size	scripts/qa-statvfs-size.bash	Python that sizes a statvfs block count by anything but the fragment size f_frsize	count
+gate	path-run-import-unbootstrapped	scripts/qa-path-run-import.bash	a runnable Python file that imports this repository's helpers or tests package before putting the checkout root on sys.path	count
 gate	speech-to-text-rules	scripts/qa-speech-to-text-rules.bash	speech-to-text rules: a model judged present without its weights, or a dropdown label that explains itself	count
-gate	hook-handler-rules	scripts/qa-hook-handler-rules.bash	hook handler rules: code the hooks daemon loads resolves a path against the daemon's working directory	count
+gate	hook-handler-rules	scripts/qa-hook-handler-rules.bash	hook handler rules: code the hooks daemon loads resolves a path against the daemon's working directory, matches text against the raw Bash command line outside the one sanctioned judge (judge_raw_command_line of the module _raw_command_judge, trusted by its name, which the impostor rule guards), or reuses a name that judge's exemption trusts	count
 gate	walk-opens-non-regular-file	scripts/qa-walk-open.bash	walk-open rule: Python opens an entry a directory walk found without checking it is a regular file	count
+gate	stdin-read-unbounded	scripts/qa-stdin-wait.bash	stdin-wait rule: Python reads stdin directly, so an open pipe nothing writes to holds it silently for ever	count
 gate	ready-wait-rules	scripts/qa-ready-wait-rules.bash	a ready-wait that ignores its child's exit (Python and bash)	count
 gate	hidden-bindings	scripts/qa-hidden-bindings.bash	an action reachable only by a key, with no visible choice (shell fzf, Python Textual)	detail:HIDDEN-BINDINGS-OK .+
+gate	nested-scratch	scripts/qa-nested-scratch.bash tree HEAD	a tracked file has an untracked/ segment (tool scratch; only untracked/.gitignore is tracked) or is over 5 MiB	detail:NESTED-SCRATCH-OK .+
 gate	lxc-attach-file-stream	scripts/qa-lxc-attach-streams.bash	a command reaching lxc-attach with stdin, stdout or stderr on a file, which lxc-attach hands to root	detail:LXC-ATTACH-STREAMS-OK: [0-9]+ shell script[(]s[)] examined, no lxc-attach stream on a file
 gate	pause-without-register	scripts/qa-ansible-pause.bash	an ansible pause with no register and no PAUSE-OK reason	count
-gate	ccy-selinux-verdict	scripts/test-ccy-selinux-verdict.bash	ccy selinux-verdict unit tests failed	count
 gate	ccy-relabel-preflight	scripts/test-ccy-relabel-preflight.bash	ccy relabel-preflight tests failed	count
 gate	agent-mailbox-watch	scripts/test-agent-mailbox-watch.bash	agent mailbox watcher tests failed	count
-gate	ccy-gpu-device	scripts/test-ccy-gpu-device.bash	ccy gpu-device unit tests failed	count
-gate	ccy-container-menus	scripts/test-ccy-container-menus.bash	ccy container menu tests failed	count
-gate	ccy-flag-check	scripts/test-ccy-flag-check.bash	ccy flag check tests failed	count
-gate	ccy-restart-request	scripts/test-ccy-restart-request.bash	ccy restart-request unit tests failed	count
-gate	ccy-container-name	scripts/test-ccy-container-name.bash	ccy container-name claim tests failed	count
-gate	ccy-image-build-lock	scripts/test-ccy-image-build-lock.bash	ccy image build lock tests failed	count
-gate	ccy-network-version-probes	scripts/test-ccy-network-version-probes.bash	ccy network check and version probe tests failed	count
 gate	ccy-container-version-hook	scripts/test-ccy-container-version-hook.bash	ccy container version hook tests failed	count
-gate	ccy-project-env	scripts/test-ccy-project-env.bash	ccy project env tests failed	count
+gate	ccy-merge-commits	scripts/test-qa-ccy-merge-commits.bash	ccy merge-commit judgement tests failed	count
+gate	ccy-version-bump	scripts/test-qa-ccy-version-bump.bash	ccy version-bump range judgement tests failed	count
 gate	ccy-git-preflight	scripts/test-ccy-git-preflight.bash	ccy entrypoint git preflight tests failed	count
 gate	ccy-agent-bus	scripts/test-ccy-agent-bus.bash	ccy agent team bus entrypoint tests failed	count
-gate	ccy-teams	scripts/test-ccy-teams.bash	ccy --teams launcher tests failed	count
-gate	cc-teams	scripts/test-cc-teams.bash	cc --teams library tests failed	count
-gate	ccy-gitignore-safety	scripts/test-ccy-gitignore-safety.bash	ccy .gitignore guard tests failed	count
-gate	ccy-allowed-hostnames	scripts/test-ccy-allowed-hostnames.bash	ccy allowed-hostnames rule tests failed	count
-gate	ccy-env-local-dist	scripts/test-ccy-env-local-dist.bash	ccy ccy.env.local.dist tests failed	count
-gate	ccy-lifecycle	scripts/test-ccy-lifecycle.bash	ccy session-lifecycle unit tests failed	count
 gate	wsi-stop-grace	scripts/test-wsi-stop-grace.bash	speech-to-text stop grace tests failed	count
 gate	stt-limits	scripts/qa-stt-limits.bash	a speech-to-text recording limit is held in more than one place	count
-gate	ccy-host-hostname	scripts/test-ccy-host-hostname.bash	ccy host-hostname unit tests failed	count
-gate	ccy-host-time-zone	scripts/test-ccy-host-time-zone.bash	ccy host time zone unit tests failed	count
-gate	ccy-network-disconnect	scripts/test-ccy-network-disconnect.bash	ccy --disconnect unit tests failed	count
 gate	ccy-info-flags	scripts/test-ccy-info-flags.bash	ccy informational-option tests failed	count
 gate	ssh-suspend-guard	scripts/test-ssh-suspend-guard.bash	ssh-suspend-guard session-detection unit tests failed	detail:VERDICT: PASS
 gate	ccy-session-registry	scripts/test-ccy-session-registry.bash	ccy session-registry unit tests failed	count
-gate	ccy-compose-restore	scripts/test-ccy-compose-restore.bash	ccy compose-question / unanswerable-prompt unit tests failed	count
-gate	ccy-sessions-reboot	scripts/test-ccy-sessions-reboot.bash	ccy-sessions reboot/notify/restore unit tests failed	count
-gate	ccy-sessions-take-over	scripts/test-ccy-sessions-take-over.bash	ccy-sessions take-over unit tests failed	count
-gate	ccy-tmux-targets	scripts/test-ccy-tmux-targets.bash	ccy tmux exact-target tests failed	count
-gate	ccy-teams-command	scripts/test-ccy-teams-command.bash	ccy-teams command unit tests failed	count
-gate	ccy-restore-askpass	scripts/test-ccy-restore-askpass.bash	ccy restore-askpass unit tests failed	count
+gate	ccy-launch-args-capture	scripts/test-ccy-launch-args-capture.bash	ccy launch-argument capture tests failed	count
 gate	ccy-token-handoff	scripts/test-ccy-token-handoff.bash	ccy GitHub token hand-off unit tests failed	count
-gate	ccy-agent-choice	scripts/test-ccy-agent-choice.bash	ccy --opencode unit tests failed	count
 gate	ccy-container-limits	scripts/test-ccy-container-limits.bash	ccy container limits (CCY_PIDS_LIMIT) unit tests failed	count
+gate	ccy-token-failover-play	scripts/test-ccy-token-failover-play.bash	ccy session-token failover play tests failed	count
+gate	ccy-build-failure-prompt	scripts/test-ccy-build-failure-prompt.bash	ccy build-failure prompt unit tests failed	count
+gate	shutdown-with-update	scripts/test-shutdown-with-update.bash	shutdown-with-update unit tests failed	count
+gate	ccy-restore-unlock-wiring	scripts/test-ccy-restore-unlock-wiring.bash	ccy restore unlock-file wiring tests failed	count
 gate	vmtest-kernel-selection	scripts/test-vmtest-kernel-selection.bash	vmtest kernel selection unit tests failed	count
 gate	vmtest-prepare-record	scripts/test-vmtest-prepare-record.bash	vmtest prepare-record contract tests failed	count
 gate	panel-sections	scripts/test-panel-sections.bash	panel section unit tests failed	count
@@ -156,4 +160,5 @@ gate	extension-compat	python3 -m helpers.gnome.check_extension_compat	an extensi
 gate	panel-contract	python3 -m helpers.gnome.check_panel_contract .	the panel and the status document producer disagree	detail:[0-9]+ constant[(]s[)] agree between .+
 gate	vmtest-manifest	scripts/qa-vmtest-manifest.bash	the VM-test scenario manifest is not valid	detail:vars/[a-z-]+[.]yml: scenarios=[0-9]+ runnable=[0-9]+ bridge=[0-9]+ host_only=[0-9]+ bases=[0-9]+	detail:[0-9]+ scenario[(]s[)] agree with their guest checker	detail:[0-9]+ scenario fixture[(]s[)] run before a declared reboot
 gate	plan-script-logging	scripts/qa-plan-script-logging.bash	a plan script uses the un-waitable run-log pattern, or keeps a plan-local logs/ dir	detail:[0-9]+ plan script[(]s[)] examined, no offences
+gate	plan-coherence	scripts/qa-plan-coherence.bash	a PLAN.md task list holds a ticked task with an open child, or an open task whose body says DEFERRED	detail:PLAN-COHERENCE-OK: [0-9]+ PLAN[.]md file[(]s[)] examined, no incoherent task list
 gate	version-pins	scripts/qa-version-pins.bash	the upstream version-pin manifest is not valid	detail:vars/[a-z-]+[.]yml: VERSION-PINS-OK .+

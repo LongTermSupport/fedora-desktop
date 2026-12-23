@@ -66,7 +66,16 @@ run_step() {
     rc=$?
     calls="$(tr '\n' ';' <"$work/sudo.log")"
 }
-reached_end() { if grep -qx END <<<"$out"; then echo yes; else echo no; fi; }
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
+reached_end() { yes_no grep -qx END <<<"$out"; }
 
 echo "=== the upgrade runs first, then the install ==="
 run_step

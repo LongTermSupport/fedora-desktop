@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 const (
@@ -173,7 +173,12 @@ func parseWhole(what, raw string) (int64, error) {
 // buildFloor refuses a rebuild the disk or the RAM cannot carry (E16, §10).
 func (c *cli) buildFloor(l *lab, b baseFacts, first artefact) error {
 	sizeOf := l.at(imagesDir, first.File)
-	if existing := l.at(basesDir, b.Name, "base.qcow2"); readable(existing) {
+	existing := l.at(basesDir, b.Name, "base.qcow2")
+	have, err := haveFile(existing)
+	if err != nil {
+		return failf("%v", err)
+	}
+	if have {
 		sizeOf = existing
 	}
 	info, err := os.Stat(sizeOf)
@@ -530,7 +535,12 @@ func (c *cli) flatten(ctx context.Context, l *lab, b baseFacts, st *building, r 
 	if err := os.Rename(filepath.Join(st.dir, "disk.qcow2"), disk); err != nil {
 		return failf("cannot move the disk into %s: %v", baseDir, err)
 	}
-	if pp := filepath.Join(st.dir, luksFile); readable(pp) {
+	pp := filepath.Join(st.dir, luksFile)
+	havePass, err := haveFile(pp)
+	if err != nil {
+		return failf("%v", err)
+	}
+	if havePass {
 		if err := os.Rename(pp, filepath.Join(baseDir, luksFile)); err != nil {
 			return failf("cannot move the LUKS passphrase beside the base: %v", err)
 		}
@@ -582,14 +592,18 @@ func (c *cli) flatten(ctx context.Context, l *lab, b baseFacts, st *building, r 
 	return nil
 }
 
-// writeRecord has write_base_record write base.json.new, then renames it over base.json.
+// writeRecord has write_base_record write a temporary beside base.json, created exclusively
+// under a name of its own (rule project_temp_not_exclusive), then renames it over base.json.
 func (c *cli) writeRecord(ctx context.Context, baseDir string, args []string) error {
-	next := filepath.Join(baseDir, "base.json.new")
-	out, err := os.OpenFile(next, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	out, err := os.CreateTemp(baseDir, "base.json.*.new")
 	if err != nil {
-		return failf("cannot create %s: %v", next, err)
+		return failf("cannot create a temporary base record in %s: %v", baseDir, err)
 	}
-	_, runErr := c.helper(ctx, helperCall{module: "write_base_record", args: args, stdout: out})
+	next := out.Name()
+	runErr := out.Chmod(0o644)
+	if runErr == nil {
+		_, runErr = c.helper(ctx, helperCall{module: "write_base_record", args: args, stdout: out})
+	}
 	if err := errors.Join(runErr, out.Close()); err != nil {
 		return errors.Join(ctxErr(ctx, failf("could not write the base record: %v", err)), removeIfPresent(next))
 	}

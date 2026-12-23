@@ -33,6 +33,10 @@ install are listed last, under "Owner questions".
   sorted. A network whose route is the default route is refused with the CIDR named, unless it
   is the host's own bus address or the bridge; the owner adds a route (a VPN, a static route)
   instead. (Direction 6: "not the intention that the home server would be on the internet".)
+  A network is routed by a route that covers it whole, never judged by its first address, and
+  one part of which a longer route sends by another interface is refused naming that interface
+  (Plan 00257 HOST-7): its members there would arrive where no rule of the team admits them.
+  The host's own IPv6 addresses, listed as host routes on loopback, split nothing.
 - **X4** The homeserver, the TLS terminator (section 3), the unit's IP filter and the firewall
   rules are functions of the effective networks alone: the filter allows loopback, each listen
   address as a host prefix and each effective network; the firewall has one rich rule per
@@ -118,12 +122,32 @@ install are listed last, under "Owner questions".
   terminator unit has the IP filter and the socket bind of X4; the leaf and its key reach it as
   credentials; it holds no CA key. (Chosen because the repo does not say what Tuwunel's TLS
   keys accept; see the owner questions.)
-  The terminator holds at most `tlsterm.DefaultMaxConns` (256) connections at once, and a
+  The terminator holds at most `tlsterm.DefaultMaxConns` (1024) connections at once, and a
   relayed connection that moves no byte either way for `tlsterm.IdleLimit` (2 minutes) is
   closed, both ends, which frees its slot, so an idle host cannot hold every slot (review S6).
   Every byte read or written puts the deadline 2 minutes ahead again. The limit is above the
   member's matrix client's own waits, a sync long-poll of at most 30 s and a pooled connection
   dropped by the client after a minute idle, so a healthy member is never cut by it.
+  One source address holds at most the team's `connections_per_source` of those connections
+  (1 to 256, default `tlsterm.DefaultMaxPerSource`, 256, a quarter of the slots;
+  `teamchat tls --per-source`), so one source address, which needs no credential to finish a
+  handshake, never holds every slot, by default or at any declared value (a client with
+  several source addresses is not bounded by it), and each refusal is logged, the first of
+  each minute at once and the count of the rest at its end (Plan 00257 SEC-4). The source's share is checked
+  before a slot is taken, and a connection over either bound is closed at once, unserved: no
+  connection waits. A connection a suspended or vanished member host left behind is dead but
+  held until `tlsterm.IdleLimit` (2 minutes) closes it, which frees its share; a seat that
+  reconnects meanwhile is admitted beside it while its source is under its cap, and otherwise
+  is refused and its link backs off and retries (Plan 00257 B.5, the suspend ride-out). The
+  terminator relays the Matrix API only (Plan 00257 SEC-5): it reads
+  each HTTP/1.1 request's line and headers before a byte of it goes on, relays a target under
+  `/_matrix/` or `/.well-known/matrix/` with no dot segment, finds each body by its own framing
+  (one length or chunked; anything two readers could read two ways is refused), and answers any
+  other first request 403 (`M_FORBIDDEN`) or 400 and closes; a refused later request is never
+  sent and ends the connection once the answers before it are through. The upstream is dialled
+  only once a first request has passed, within `tlsterm.RequestLimit` (10 s) of the handshake.
+  So the homeserver's admin routes (`/_synapse/admin/`, `/_tuwunel/`) are reached on loopback
+  only, by root's `teamchat-ctl` child.
   Every remote member reaches Tuwunel from `127.0.0.1`, the terminator's side of the relay
   (review S5 of pull request 128, read from the source at the pinned v1.9.4,
   `files/usr/local/share/agent-bus/tuwunel.pin`). The login limits do not merge members: they
@@ -150,7 +174,8 @@ install are listed last, under "Owner questions".
   twice `tlsterm.DefaultMaxConns`.
 - **X18b** The drop-in holds everything that is a function of the effective networks (X4): the
   device units of the interfaces carrying a listen address (`After=`, `Wants=`), `ExecStart=`
-  naming `teamchat tls` with the team, the port and each listen address, a `LoadCredential=` for
+  naming `teamchat tls` with the team, the port, the team's per-source cap (`--per-source`) and
+  each listen address, a `LoadCredential=` for
   `leaf.crt` and for `leaf.key` (never the CA's key), `IPAddressDeny=any` with `IPAddressAllow=`
   (loopback, each listen address as a host prefix and each effective network) and
   `SocketBindDeny=any` with `SocketBindAllow=tcp:<port>`. systemd grants what no rule denies, so
@@ -161,8 +186,14 @@ install are listed last, under "Owner questions".
   `127.0.0.1` alone, its filter allows loopback alone and it waits for no device; units.json's
   digest sets lose the device-unit digest with them.
 - **X18c** `team apply` starts the terminator after the homeserver is ready and its bound
-  addresses are loopback exactly, restarts it when its drop-in changed or its leaf was made again
-  (a unit reads its credentials only at its start), enables it (its base unit's `[Install]`
+  addresses are loopback exactly, reloads systemd and restarts it when what it was last started
+  on is not this render's, or its leaf was made again (a unit reads its credentials only at its
+  start). What it was started on is units.json's `terminator` digest set (the digest of the
+  terminator's base unit, of its drop-in, and of the member program `teamchat` its `ExecStart=`
+  runs), written after the start, so a drop-in written whose reload or restart failed, a changed
+  base unit and a new member program each reach a running terminator at the next apply (Plan
+  00257 HOST-2, HOST-3); a units.json written before it kept that set restarts it once. It
+  enables it (its base unit's `[Install]`
   `WantedBy=multi-user.target` makes that start it at boot), and holds its bound addresses on
   the port to the listen set exactly. `serve` starts it after the homeserver and makes the same
   check from units.json's listen set; `team remove` stops and disables it before the homeserver
@@ -195,9 +226,11 @@ install are listed last, under "Owner questions".
   and so never in an argument list, and is unset afterwards. Two forms:
 
   - **Pull from the member:**
-    `read -rs pw; printf '%s\n' "$pw" | ssh <bus> sudo -S -p '' teamchat-admin member add ... | teamchat seat place-issued ...; unset pw`
+    `read -rs pw; printf '%s\n' "$pw" | ssh <bus> "sudo -S -p '' teamchat-admin member add ..." | teamchat seat place-issued ...; unset pw`
   - **Relay from the owner's machine:**
-    `read -rs pw; printf '%s\n' "$pw" | ssh <bus> sudo -S -p '' teamchat-admin member add ... | ssh <member> teamchat seat place-issued ...; unset pw`
+    `read -rs pw; printf '%s\n' "$pw" | ssh <bus> "sudo -S -p '' teamchat-admin member add ..." | ssh <member> teamchat seat place-issued ...; unset pw`
+  - The bus's command is quoted whole: ssh joins its words with spaces for the remote shell,
+    which would drop sudo's empty prompt word (Plan 00269 decision 4.1-a part (d)).
 
   No `ssh -t`: a pty would carry the document through a terminal's line discipline. Each ssh
   runs as the person issuing, with their own keys and agent; nothing is installed on the member
@@ -267,7 +300,11 @@ the builder takes where this text is silent goes in its report.
   each team's `tls/` directory), or under `ProtectSystem=strict` every renewal fails with "the
   leaf cannot be written" and shows as a problem while the leaf is valid; and its
   `IPAddressAllow=localhost` must also allow the listen addresses (or the effective networks),
-  as the terminator's drop-in has them, or X32's probe of a non-loopback address is refused. The
+  as the terminator's drop-in has them, or X32's probe of a non-loopback address is refused
+  (**as built**, Plan 00257 HOST-1: `team apply` and `team remove` render
+  `teamchat-health.service.d/teams.conf`, `IPAddressDeny=any` with `IPAddressAllow=` every
+  applied team's listen addresses as host prefixes, the union of their units.json listen sets,
+  under a host-wide lock, reloading systemd until the text on disk is recorded as loaded). The
   code that writes that unit must add its text to `madeUnits` in
   `internal/teamchat/v1names/units_test.go`, which judges every unit text the Go code makes.
 - **X32** (S13) **A probe through the terminator.** X18c's "not built" is built: the health tick

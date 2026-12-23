@@ -149,7 +149,10 @@ will do), holds, at every commit, exactly what needs running now: a plan folder 
 owns, or `changed-plays` for every play changed since it ran here. When work needs a host run, the same commit adds it to that file, and the team's host agent
 is asked to run `./CLAUDE/Plan/meta-deploy.bash` (the owner only where there is no host
 agent), with what it will do. Never hand over individual plays or scripts, and never say `git pull` first (the
-container works in the host's own checkout). Remove an entry once it has run and passed.
+container works in the host's own checkout). Remove an entry once it has run and passed, in
+the commit that records the pass (ask for the run's summary lines back: they live only on the
+machine that ran it), and at the latest when the plan is marked Complete. No entry asks the
+owner anything: a step that must is run by hand, never queued.
 A run that needs a logout before its acceptance can judge it goes in two rounds: the deploy
 now, the plan (deploy again, then acceptance) after the logout. The full standing rule:
 [AgentNotes.md](AgentNotes.md#meta-deploybash-is-how-host-runs-reach-the-owner--keep-its-list-exact).
@@ -261,6 +264,16 @@ documents. Plans describe *what* and *why*, not *when*.
 an elapsed duration there is a historical fact, not a forward estimate — write it freely.
 The exemption is by location as well as name: anything under a `JOURNAL/` directory is
 journal territory, whatever its filename.
+
+### PLAN.md is edited in place; append-only is a JOURNAL rule
+
+`PLAN.md` is a living, git-tracked document: **edit it in place**, and git is the history.
+Do not append corrections to it. Append-only belongs to `JOURNAL/` alone
+([PlanJournalling.md](PlanJournalling.md#append-only-discipline)) and does not extend to
+`PLAN.md`. A correction worth explaining is a journal entry; the task text just gets fixed.
+A reviewer's finding names a commit, not a position in the file, so editing never orphans
+it. One plan appended instead: 27 correction blocks grew its `PLAN.md` from 42 KB to 137 KB
+(1,894 lines), half of it commentary and 2% checkboxes.
 
 ### PLAN.md has enforced size limits
 

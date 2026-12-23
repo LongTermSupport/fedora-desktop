@@ -29,7 +29,7 @@ if [[ -n "${QA_CHANGED_BIN:-}" ]]; then
     fi
 else
     BIN="$SCRATCH/qa-changed"
-    go build -C "$SCRIPT_DIR/../src-go/qa" -o "$BIN" ./cmd/qa-changed
+    go build -C "$SCRIPT_DIR/../src-go/qa" -buildvcs=false -o "$BIN" ./cmd/qa-changed
 fi
 TARGET=("$BIN" --scripts "$SCRIPT_DIR")
 if [[ ! -f "$SCRIPT_DIR/qa-changed.bash" ]]; then
@@ -102,7 +102,10 @@ expect_has "python: mirrored test" "$plan" "check unit-tests: tests.helpers.gnom
 expect_lacks "python: no shellcheck" "$plan" "check shellcheck"
 
 plan="$(plan_for tests/helpers/gnome/test_check_panel_contract.py)"
-expect_has "changed test runs itself" "$plan" "check unit-tests: tests.helpers.gnome.test_check_panel_contract"
+# One unit-tests line names every module the plan runs (a changed test also runs the checker
+# sweeps, issue 406), so the module is matched on that line, in any position.
+expect_has "changed test runs itself" "$plan" " tests.helpers.gnome.test_check_panel_contract"
+expect_has "changed test runs the cited-constant sweep" "$plan" "tests.helpers.plan_acceptance.test_cited_constant_copy_rule"
 
 plan="$(plan_for playbooks/imports/play-python.yml)"
 expect_has "playbook: ansible-syntax" "$plan" "check ansible-syntax: playbooks/imports/play-python.yml"
@@ -136,7 +139,7 @@ expect_has "a changed suite runs itself" "$plan" "suite scripts/test-planlib.bas
 # a changed file covers it — which would turn the "uncovered" fixture into a covered one.
 unmapped="LIC""ENSE"
 plan="$(plan_for "$unmapped")"
-expect_has "unmapped file is reported" "$plan" "not covered by qa-changed: $unmapped"
+expect_has "unmapped file is reported" "$plan" "no check validates the content of: $unmapped"
 
 wf_dir=".github/workflows"
 wf_name="qa"
@@ -159,6 +162,19 @@ mkdir -p "$REPO/files/home/.local/bin"
 git_s() { git -C "$REPO" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false "$@"; }
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 git_s init -q
+# A local plan asks the repository which files each semgrep gate reads (issue 403): its rule files
+# and the trees table, as the Go tests' scratch repository holds them (seedRuleGates). Planning
+# also reads the freeze gate's table of extracted trees (Plan 00270 Task 2.1), and suite
+# isolation reads the command class table for the installed names it hides (Plan 00286).
+mkdir -p "$REPO/.semgrep" "$REPO/scripts" "$REPO/src-go"
+cp "$SCRIPT_DIR"/../.semgrep/*.yml "$REPO/.semgrep/"
+cp "$SCRIPT_DIR/qa-trees.tsv" "$REPO/scripts/"
+cp "$SCRIPT_DIR/../src-go/extracted-trees.tsv" "$REPO/src-go/"
+# The isolation reads the commands installed under `_` names from the class table (Plan 00286).
+cp "$SCRIPT_DIR/../src-go/command-classes.tsv" "$REPO/src-go/"
+# It also hides the ccy release's commands, which it reads from the release pin (Plan 00270).
+mkdir -p "$REPO/files/usr/local/share/ccy"
+cp "$SCRIPT_DIR/../files/usr/local/share/ccy/ccy-release.pin" "$REPO/files/usr/local/share/ccy/"
 printf 'ignored.bash\n' > "$REPO/.gitignore"
 printf '#!/usr/bin/bash\n:\n' > "$REPO/kept.bash"
 printf '#!/usr/bin/bash\n:\n' > "$REPO/gone.bash"
@@ -203,17 +219,34 @@ plan="$(scratch_plan --base "$BASE_SHA")"
 expect_has "--base covers committed changes" "$plan" "check bash-syntax: kept.bash"
 expect_has "--base covers committed additions" "$plan" "check ruff: new.py"
 
+# The trees table (issue 413): a change to its comments alone runs only its drift tests; a change
+# to a row runs every gate the table decides, as before. HEAD is the base, so the scratch table's
+# edit is the only change.
+cp "$REPO/scripts/qa-trees.tsv" "$SCRATCH/qa-trees.committed"
+printf '# a comment only\n' >> "$REPO/scripts/qa-trees.tsv"
+plan="$(scratch_plan)"
+expect_has "trees table, comments only: says so" "$plan" "scripts/qa-trees.tsv: only its comments or blank lines changed"
+expect_has "trees table, comments only: the drift tests' go check" "$plan" "check go"
+expect_lacks "trees table, comments only: no whole python gate" "$plan" "check python"
+expect_lacks "trees table, comments only: no whole docs gate" "$plan" "check docs"
+printf 'shell\tsome/new/tree\n' >> "$REPO/scripts/qa-trees.tsv"
+plan="$(scratch_plan)"
+expect_has "trees table, a new row: the whole python gate" "$plan" "check python"
+expect_has "trees table, a new row: the whole docs gate" "$plan" "check docs"
+expect_lacks "trees table, a new row: not called comments only" "$plan" "only its comments or blank lines changed"
+cp "$SCRATCH/qa-trees.committed" "$REPO/scripts/qa-trees.tsv"
+
 echo
 echo "== src-go -> the Go gate =="
-plan="$(plan_for src-go/internal/ui/ui.go src-go/go.mod)"
+plan="$(plan_for src-go/internal/reclaim/buildtrees.go src-go/go.mod)"
 expect_has "go: gate planned" "$plan" "check go"
-expect_lacks "go: a Go file is covered" "$plan" "not covered by qa-changed: src-go/internal/ui/ui.go"
-expect_lacks "go: go.mod is covered" "$plan" "not covered by qa-changed: src-go/go.mod"
+expect_lacks "go: a Go file is covered" "$plan" "no check validates the content of: src-go/internal/reclaim/buildtrees.go"
+expect_lacks "go: go.mod is covered" "$plan" "no check validates the content of: src-go/go.mod"
 expect_lacks "go: the Go gate is not also picked as a suite" "$plan" "suite scripts/qa-go-qa.bash"
 
 plan="$(plan_for src-go/qa/rules/seamexec.go src-go/qa/go.mod src-go/qa/rules/testdata/src/fix/internal/badexec/bad.go)"
 expect_has "go: a project-rules file plans the gate" "$plan" "check go"
-expect_lacks "go: the nested rules module is covered" "$plan" "not covered by qa-changed: src-go/qa/"
+expect_lacks "go: the nested rules module is covered" "$plan" "no check validates the content of: src-go/qa/"
 expect_lacks "go: the rules module builds no binary, so picks no ccy suite" "$plan" "suite scripts/test-ccy"
 
 plan="$(plan_for scripts/qa-bash.bash)"
@@ -226,7 +259,7 @@ done
 
 plan="$(plan_for CLAUDE/Watchlist.tsv)"
 expect_has "the watch list: its strict-load test runs the Go gate" "$plan" "check go"
-expect_lacks "the watch list: it is covered" "$plan" "not covered by qa-changed: CLAUDE/Watchlist.tsv"
+expect_lacks "the watch list: it is covered" "$plan" "no check validates the content of: CLAUDE/Watchlist.tsv"
 
 echo
 echo "== bash files, the allowlist and its Go source -> the bash-limits gate =="
@@ -235,7 +268,7 @@ for changed in scripts/qa-bash.bash scripts/bash-limits.allowlist src-go/qa/bash
     expect_has "bash-limits: $changed runs the gate" "$plan" "check bash-limits"
 done
 plan="$(plan_for scripts/bash-limits.allowlist)"
-expect_lacks "bash-limits: the allowlist is covered" "$plan" "not covered by qa-changed: scripts/bash-limits.allowlist"
+expect_lacks "bash-limits: the allowlist is covered" "$plan" "no check validates the content of: scripts/bash-limits.allowlist"
 expect_lacks "bash-limits: the gate script is not also picked as a suite" "$plan" "suite scripts/qa-bash-limits.bash"
 # By content, not name: an extensionless tool that is not on the allowlist (yet) is bash because of
 # its shebang; a file of the same kind with a Python shebang is not.
@@ -243,7 +276,7 @@ plan="$(plan_for files/home/.local/bin/tmate-share)"
 expect_has "bash-limits: an extensionless bash tool off the allowlist runs the gate" "$plan" "check bash-limits"
 plan="$(plan_for files/home/.local/bin/clip-scan)"
 expect_lacks "bash-limits: a python-shebang tool does not" "$plan" "check bash-limits"
-plan="$(plan_for src-go/internal/ui/ui.go)"
+plan="$(plan_for src-go/internal/reclaim/buildtrees.go)"
 expect_lacks "bash-limits: untouched by an unrelated Go file" "$plan" "check bash-limits"
 plan="$(plan_for CLAUDE/QA.md)"
 expect_lacks "bash-limits: untouched by markdown" "$plan" "check bash-limits"
@@ -260,32 +293,18 @@ plan="$(plan_for CLAUDE/QA.md)"
 expect_lacks "arch-pin: untouched by markdown" "$plan" "check arch-pin"
 
 echo
-echo "== src-go -> the ccy-teams command suite =="
-plan="$(plan_for src-go/internal/teams/app.go)"
-expect_has "teams: the package picks the suite" "$plan" "suite scripts/test-ccy-teams-command.bash: builds from src-go/internal/teams/app.go"
-plan="$(plan_for src-go/cmd/ccy-teams/main.go)"
-expect_has "teams: the command picks the suite" "$plan" "suite scripts/test-ccy-teams-command.bash"
-plan="$(plan_for src-go/internal/ui/ui.go)"
-expect_has "teams: a shared package it imports picks the suite" "$plan" "suite scripts/test-ccy-teams-command.bash"
+echo "== src-go -> the wsi command suite =="
+plan="$(plan_for src-go/internal/wsi/app.go)"
+expect_has "wsi: the package picks the suite" "$plan" "suite scripts/test-wsi-stop-grace.bash: builds from src-go/internal/wsi/app.go"
+plan="$(plan_for src-go/cmd/wsi/main.go)"
+expect_has "wsi: the command picks the suite" "$plan" "suite scripts/test-wsi-stop-grace.bash"
+# execx is the kit's (Plan 00270): wsi builds it from vendor/.
+plan="$(plan_for src-go/vendor/github.com/LongTermSupport/lts-agentic-go-kit/execx/execx.go)"
+expect_has "wsi: a shared package it imports picks the suite" "$plan" "suite scripts/test-wsi-stop-grace.bash"
 plan="$(plan_for src-go/go.mod)"
-expect_has "teams: go.mod picks the suite" "$plan" "suite scripts/test-ccy-teams-command.bash"
+expect_has "wsi: go.mod picks the suite" "$plan" "suite scripts/test-wsi-stop-grace.bash"
 plan="$(plan_for src-go/internal/ftpcamera/app.go)"
-expect_lacks "teams: a package it does not import leaves the suite out" "$plan" "test-ccy-teams-command.bash"
-
-echo
-echo "== src-go -> the ccy-sessions suites =="
-plan="$(plan_for src-go/internal/sessions/notify.go)"
-expect_has "sessions: the package picks the reboot suite" "$plan" "suite scripts/test-ccy-sessions-reboot.bash: builds from src-go/internal/sessions/notify.go"
-expect_has "sessions: the package picks the take-over suite" "$plan" "suite scripts/test-ccy-sessions-take-over.bash: builds from src-go/internal/sessions/notify.go"
-expect_has "sessions: the package picks the restore-askpass suite" "$plan" "suite scripts/test-ccy-restore-askpass.bash: builds from src-go/internal/sessions/notify.go"
-plan="$(plan_for src-go/cmd/ccy-sessions/main.go)"
-expect_has "sessions: the command picks the suites" "$plan" "suite scripts/test-ccy-sessions-reboot.bash"
-plan="$(plan_for src-go/internal/tmuxccy/panes.go)"
-expect_has "sessions: a package it imports picks the suites" "$plan" "suite scripts/test-ccy-sessions-take-over.bash"
-plan="$(plan_for src-go/go.mod)"
-expect_has "sessions: go.mod picks the suites" "$plan" "suite scripts/test-ccy-sessions-reboot.bash"
-plan="$(plan_for src-go/internal/watermark/app.go)"
-expect_lacks "sessions:a package it does not import leaves the suites out" "$plan" "test-ccy-sessions-reboot.bash"
+expect_lacks "wsi: a package it does not import leaves the suite out" "$plan" "test-wsi-stop-grace.bash"
 
 echo
 echo "== src-go -> every binary has a suite entry =="
@@ -359,7 +378,7 @@ expect_lacks "a deleted file is not checked per file" "$OUT" "check shellcheck: 
 
 capture "${TARGET[@]}" --plan --files src-go/.golangci.yml
 expect_has "the Go lint config runs the Go gate" "$OUT" "check go"
-expect_lacks "the Go lint config is covered" "$OUT" "not covered by qa-changed: src-go/.golangci.yml"
+expect_lacks "the Go lint config is covered" "$OUT" "no check validates the content of: src-go/.golangci.yml"
 capture "${TARGET[@]}" --plan --files tasks/build-go-command.yml
 expect_has "a task file runs the patterns gate" "$OUT" "check ansible-patterns"
 expect_has "a task file maps to the playbooks that name it" "$OUT" "check ansible-syntax: "

@@ -550,7 +550,7 @@ libpod_start_rate() {
 
     # grep -c exits 1 on zero matches, which here is a real and welcome answer
     # rather than an error, so the count is taken from the matched line total.
-    n="$(printf '%s\n' "$journal" | grep -c 'Started libpod' || :)"
+    n="$(printf '%s\n' "$journal" | awk '/Started libpod/{n++} END{print n+0}')"
     if [ -z "$n" ]; then
         n=0
     fi

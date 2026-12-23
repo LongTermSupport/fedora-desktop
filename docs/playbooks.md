@@ -56,7 +56,7 @@ failure. If sudo needs a password, each play asks for it, as it does when run on
 play needs to run again when its own file, or any file it deploys, has changed since the
 commit it last ran from. For a play that builds a Go command from `src-go/`, that includes
 every Go package the command imports, so a change to a shared package such as
-`src-go/internal/ui` makes every play building a command that uses it run again. Every play
+the vendored kit's `src-go/vendor/github.com/LongTermSupport/lts-agentic-go-kit/ui` makes every play building a command that uses it run again. Every play
 loads `environment/localhost/group_vars/desktop.yml`, so a change there is judged a variable
 at a time: a variable changed, added or removed (or one whose value uses such a variable)
 makes a play run again only when the variable's name appears, as a whole word, in the play's
@@ -64,29 +64,58 @@ own file or a file it includes, templates, copies or runs (`helpers/play_ledger/
 has the full rule). Before the
 list, it says why each play runs, one line each: the changed paths, the changed Go
 packages by package with the commands built from them, such as
-`src-go/internal/ui (built into podfreeze)`, and the changed variables it reads. It also runs again when its last run failed, or when one of
+`src-go/internal/freeze (built into podfreeze)`, and the changed variables it reads. It also runs again when its last run failed, or when one of
 its inputs (or the group_vars file) was uncommitted during that run: each run records which
 paths were uncommitted, so a stray file no play reads makes no play run again. A record
 that cannot name them all (one from before they were recorded, or more than 50) counts as
-any input. It warns about this before it asks. A removed play
+any input. Only a full run decides a play: a run
+narrowed by `--tags`, `--skip-tags`, `--limit`, `--start-at-task` or `--step` covered part of it, so
+a failed one is named but does not make the play run again. A play whose run failed on a
+machine where it cannot apply is cleared with
+`python3 -m helpers.play_ledger.check_freshness --forget-play <play>` from the checkout,
+which the failure line prints; it is judged again once it runs. A removed play
 that has a successor in `helpers/play_ledger/retired-plays.json` runs that successor
 instead. It also names any play it cannot judge (one holding a reference it cannot
-follow), and any other play that is no longer in the checkout. It runs neither.
+follow), and any other play that is no longer in the checkout. It runs neither. A play with
+no record in the ledger here (it ran before the ledger existed, or not through `run.bash`)
+runs when a file its copy or template tasks deploy is on this machine and shows it ran, and
+its reason line names those files. A file a package owns counts only when `rpm -V` reports
+its content changed, and a file two plays deploy counts for neither. The other plays with
+no record are counted and named, and not run: those none of whose files shows a run, and
+those that deploy no file that can be looked for (a play that only installs packages), of
+which it cannot tell whether they ran.
 `./run.bash --changed --yes` runs the list without asking, for a caller nobody answers,
 such as meta-deploy's `changed-plays` entry; it still needs a terminal, because a headless
 run refuses `--changed`. The
 health report judges plays the same way, so the plays it lists as changed or failed are
 the plays `--changed` runs, and it prints this command with the checkout's full path.
 
-**To pick the plays yourself, run `./run.bash --rerun`.** It lists every play that has run
-on this machine as a numbered menu, in the same order, and marks with `*` the ones that
-have to run again: changed since they last ran, or their last run failed. Type a number
+**To pick the plays yourself, run `./run.bash --rerun`.** It lists the checkout's plays as
+`--changed` judges them, as a numbered menu in the same order, and marks with `*` the ones
+that have to run again; the other plays with no record here are listed unmarked. Type a number
 (`3`), several (`1 4` or `1,4`), `a` for every play marked `*`, or `q` to quit. A mistyped
 answer says what was wrong and asks again, up to three times, and end of input cancels
 without running anything. The pick runs at once, in menu order, under the same play lock
 as `--changed`, and stops at the first failure. It uses the ledger and the judgement
 `--changed` uses, and the same refusals (no playbook path, no `--optional-only`, no
 `--headless`). The panel's "Re-run a play…" row opens it.
+
+**Every play run refuses a checkout the remote does not hold.** Before a single play
+(`./run.bash <play>.yml`, or the play file itself), before `--changed` asks (when it has plays
+to run), before `--rerun` shows its menu, before `--optional-only`'s plays and before an
+install's main playbook (after its pull), `run.bash` fetches and refuses when the
+checkout has uncommitted changes (tracked, or untracked and not ignored), when its branch has
+no upstream, is behind it, ahead of it or diverged from it, or when the fetch fails. The
+refusal names each cause and its fix (commit or stash, `git pull --ff-only`, `git push`,
+`git push -u`) and ends with the same command with `--force` first (before a playbook path,
+as words after it go to Ansible), which runs anyway and says on stderr what it overrode. A
+detached checkout (a `RUN_BASH_GIT_REF` pin) is checked for uncommitted changes only. The
+check is `src-go/cmd/checkout-gate`; its package doc, `src-go/internal/checkoutgate`, lists
+every case. Two runs are not gated: the self-update cycle's plays (it pins
+`RUN_BASH_ANSIBLE_PLAYBOOK`; its clone sits on a signed release behind the branch tip by
+design, and `helpers/self_update/update.py` judges it), and `--consumer`, whose
+`git pull --ff-only` already refuses a dirty or diverged checkout and brings it level, and
+whose user commits nothing.
 
 ```bash
 # Zero-flag default — auto-detects desktop vs. server:
@@ -155,19 +184,29 @@ These playbooks are executed automatically by `playbook-main.yml` during initial
 
 - Installs basic packages (vim, wget, bash-completion, htop, btop, etc.), and removes packages
   the repo does not want (Thunar, whose D-Bus file-manager name clashes with Nautilus)
-- Configures passwordless sudo for the user on the **desktop** profile; on the **server**
-  profile it removes that grant, because a permanent `NOPASSWD:ALL` on a box reached by
-  automation is a ladder to root (headless runs get their credential from the preflight
-  contract instead — see [headless-provisioning.md](headless-provisioning.md))
 - Sets up Vim with Deus colorscheme
 - Configures bash environment and custom PS1 prompt, with its stale-fetch mark
-  (`git-fetch-age`, a Go binary built from `src-go/`, so this play imports `play-golang.yml`)
+  (`_git-fetch-age`, a Go binary built from `src-go/`, so this play imports `play-golang.yml`)
 - Moves bash history (user and root) to a private `~/.local/state/bash/history`, written at
   every prompt and never truncated, and gives the desktop user a Ctrl+R that ranks the
   current directory's commands first, with up-arrow kept to the current terminal — see
   [configuration.md](configuration.md#bash-environment)
 - Copies SSH keys to root user
+- Sets `kernel.yama.ptrace_scope=1` (`/etc/sysctl.d/60-fedora-desktop-ptrace.conf`, which
+  overrides Fedora's default of 0), applies it and reads it back: a process can attach to
+  another only if it started it, so nothing running as you can read a password out of a
+  running sudo, Ansible or ssh. As your user you can no longer `gdb -p` or `strace -p` a
+  process you did not start; run the tool as the parent (`strace <cmd>`), or use sudo
 - Installs YQ binary
+- Caps the journal's size (`/etc/systemd/journald.conf.d/50-fedora-desktop-size.conf`,
+  `journald_system_max_use` in `host_vars`, 500M by default) and restarts journald when the
+  cap changes; `update-only --tidy` vacuums to the same cap at each `shutdown-with-update`.
+  The journal is kept on disk (`Storage=persistent`) and is the one system log: rsyslog is
+  disabled and stopped on every run (never masked) unless `host_vars` sets
+  `rsyslog_disabled: false`, for a host that forwards or reads syslog. The rotated
+  `/var/log/messages-*` files already on disk are not removed by the play: the rsyslog
+  package's logrotate stanza has no `notifempty`, so logrotate keeps rotating the empty file
+  and the old ones drop off after its rotate count (Fedora's default is weekly, rotate 4)
 - Optimizes DNF with parallel downloads
 - Configures hardware settings
 - On the **desktop** profile, installs ABRT, sets the crash-reporting policy
@@ -273,8 +312,16 @@ skips the read-back.
 **Purpose**: Systemd user service tweaks\
 **Actions**:
 
-- Enables lingering for user systemd services (survive logout)
+- On a developer install, enables lingering for user systemd services (survive logout, start
+  at boot)
 - Applies user-level systemd configuration adjustments
+- Installs the disk alert (tag `disk-alert`): `fd-disk-alert.timer` runs `_fd-disk-alert`
+  hourly in your user manager. A local filesystem at or over `disk_alert_threshold_percent`
+  used (`host_vars`, 85 by default) gets a line in
+  `journalctl --user -u fd-disk-alert.service --no-pager` and, while you are logged in to the
+  desktop, a critical notice naming `reclaim`: once when it crosses the line, then every 6
+  hours while it stays over. It runs from boot on a developer install, and while you are logged
+  in on a consumer one
 
 ### play-nvm-install.yml
 
@@ -291,7 +338,7 @@ skips the read-back.
 **Actions**:
 
 - Configures git user name and email
-- Installs bash-git-prompt with Solarized theme; its background fetch runs `git-prompt-fetch`
+- Installs bash-git-prompt with Solarized theme; its background fetch runs `_git-prompt-fetch`
   (a Go binary from `src-go/`, so this play imports `play-golang.yml`), which can never ask
   for a passphrase. It is checked out at the commit in `bash_git_prompt_version`, fetched on
   every run; an edit to a tracked file in `~/.bash-git-prompt` stops the play
@@ -453,10 +500,11 @@ open across a font upgrade can draw the wrong emoji (Plan 00185, issue #60).
 **Actions**:
 
 - Installs LXC from the `ganto/lxc4` Copr, plus `lxc-templates` and the play's declared
-  dependencies (`firewalld`, `python3-firewall`, `dnsmasq`, `iptables-nft`, `NetworkManager`)
+  dependencies (`dnsmasq`, `iptables-nft`, `NetworkManager`)
 - Configures container networking
 - Sets up SSH configuration for containers
-- Configures firewall rules
+- Binds `lxcbr0` to firewalld's trusted zone where firewalld is installed; it never installs or
+  starts a firewall
 - Detects rootful Docker: on Docker hosts it reconciles the DOCKER-USER iptables chain for LXC outbound connectivity (run the optional `play-docker.yml` first), and stops if Docker is not on its iptables firewall backend, the only one that creates that chain; on podman-only hosts the Docker-coexistence block is skipped
 
 ### play-podman.yml
@@ -475,7 +523,7 @@ open across a font upgrade can draw the wrong emoji (Plan 00185, issue #60).
 **Purpose**: Go toolchain, imported by `play-python.yml`, `play-claude-yolo.yml` and `play-podman.yml` (not optional)
 
 - Golang compiler and standard tools from DNF repositories
-- Fails below `golang_min_version`, which `vars/golang.yml` holds (`play-teamchat.yml` checks its controller against the same value)
+- Fails below `golang_min_version`, which `vars/golang.yml` holds
 - The toolchain only: no QA tooling, because `play-claude-yolo.yml` imports this play and runs unattended on self-update
 - `golangci-lint` and `gcc` (for `go test -race`) are installed by `play-python.yml`, the QA toolchain play, which also imports this one so its toolchain check finds `go`
 
@@ -530,8 +578,16 @@ pipx install ruff
   deploys the `cc` wrapper, which shares CCY's token pool and lib
 - Tightens the host `~/.claude` session store and the `~/.claude.json` state file beside it to
   owner-only permissions
-- Installs Go through the `play-golang.yml` it imports, then builds and installs the
-  `ccy-teams` and `ccy-sessions` Go binaries from the checkout
+- Installs ccy from the pinned release of `lts-agentic-ccy`
+  (`files/usr/local/share/ccy/ccy-release.pin`): each command (`claude-yolo`, `ccy-teams`,
+  `ccy-sessions`, `cc-claude` and the rest) is downloaded and refused unless its sha256 is the
+  pinned one, and the launcher, its libs and the image's build context come from the release's
+  tarball, checked the same way. The image is built from the release's commit. The checkout's
+  own ccy tree (`files/var/local/claude-yolo/` and its siblings) is not deployed
+- Installs Go through the `play-golang.yml` it imports, for the commands still built from the
+  checkout (`chat-client-info`, `container-images`)
+- Removes the per-container Go caches older launchers kept (`~/.cache/ccy/<container>/go` and
+  its lock); a link there is refused rather than followed
 - **CCY (YOLO Mode)**: General-purpose development container with browser automation built in
 - Unified token management
 - Custom Dockerfile support per project
@@ -549,6 +605,8 @@ pipx install ruff
 
 - Builds CCY's image (`tasks/claude-yolo-image.yml`, shared with `play-claude-yolo.yml`) and
   the `ccc` command, and adds a "Claude" entry to the app grid
+- `ccc` is turned off for now: every run says so and exits 1 until fedora-desktop issue #452
+  (a session can make the host run code) is fixed
 - `ccc` always works in `~/CCC`, a local git repository with no remote; it mounts only that
   folder and its own Claude state, signs in once into CCY's token pool, and needs no GitHub
 - Core on every install; imports `play-podman.yml`, which is now for every audience
@@ -789,7 +847,8 @@ footclient  # or 'foot' for standalone
 **Actions**:
 
 - **WireGuard** tools and NetworkManager integration
-- **OpenVPN** firewall rules
+- **OpenVPN** firewall rule, only where firewalld is already installed (the play never installs or
+  starts a firewall)
 - Network profile importing
 
 **Usage**:
@@ -805,23 +864,19 @@ nmcli connection up vpn-name
 nmcli connection down vpn-name
 ```
 
-### play-agent-bus.yml
+### play-teamchat.yml
 
-**Purpose**: Agent team bus homeserver host (Plan 00161)\
+**Purpose**: Agent team bus v2 host (teamchat), imported by `playbook-main.yml` only for a host
+that declares `teamchat_teams` or `teamchat_owner_group`\
 **Actions**:
 
-- Runs `files/usr/local/sbin/agent-bus-install software` on every run: the pinned Tuwunel
-  homeserver, its system user and units, the `agent-bus` and `pingbus` commands, and the
-  `agentbus0` bus address when `agent_bus_address` is set
-- Installs each team declared in `agent_bus_teams` (host_vars), and removes each one
-  declared `state: absent` (`purge: true` also deletes its data)
-- Installs a sudoers rule, `/etc/sudoers.d/agent-bus-read-only`, so that `ccy-teams` can
-  read a team's members and its people's Element sessions without a password. It covers
-  two read-only commands, `agent-bus list <team>` and `agent-bus human devices <team> <name>`,
-  each pinned to that argument shape by an anchored pattern, and nothing broader (Plan
-  00177\)
-- A thin caller: the installer does the work and decides what changed, so the same host
-  can be built from another project's IaC. Placeholders are in `localhost.yml.dist`.
+- Installs the signed teamchat release that `files/usr/local/share/teamchat/teamchat-release.pin`
+  names: each binary for the target's architecture is downloaded and refused unless its sha256
+  is the pinned one; nothing is built
+- Installs the pinned Tuwunel homeserver, the units teamchat-admin prints, and applies each team
+  declared in `teamchat_teams`
+- Runs against any inventory host (`teamchat_hosts`); each part runs alone with `--tags`. The
+  play's header comment is the full reference
 
 ### play-gsettings.yml
 
@@ -837,7 +892,27 @@ nmcli connection down vpn-name
 **Actions**:
 
 - Removes stale or orphaned DNF repository files added by earlier playbooks
-- Runs last (ZZ prefix) to clean up after all other plays
+- Runs after all the other plays that add repositories (ZZ prefix)
+
+### play-ZZZ-passwordless-sudo.yml
+
+**Purpose**: Passwordless sudo, set by the host's declared choice, last in a main run\
+**Actions**:
+
+- On a developer desktop, keeps `NOPASSWD: ALL` for the user when host_vars says
+  `passwordless_sudo_for_unattended_deploys: true` (a host whose deploys an agent runs
+  unattended), and removes it when it says false or says nothing; any other value stops the
+  play before it changes anything
+- On the **server** profile and a consumer install it removes that grant, because a permanent
+  `NOPASSWD:ALL` on a box reached by automation is a ladder to root (headless runs get their
+  credential from the preflight contract instead — see
+  [headless-provisioning.md](headless-provisioning.md))
+- Removes the kickstart's first-boot rule (`/etc/sudoers.d/99-fedora-desktop-setup`); the
+  kickstart's first-boot wrapper removes it too, for a run that fails before this play
+- Runs last: run.bash decides once, before a run, whether Ansible needs the sudo password, so a
+  grant revoked earlier would fail every later play; no other play touches the grant, so a play
+  run on its own leaves it as it was. Within the play, each removal runs only where what it
+  removes exists, so the last grant to go is removed by the play's last privileged task
 
 ## Optional Playbooks
 
@@ -874,7 +949,9 @@ Element Desktop for watching an agent team bus (Plan 00161):
   else Lightning. A Lightning team gets its own instance under
   `~/.var/app/org.lightning_matrix.Lightning/teams/<team>/`, its homeserver pre-filled, and an
   "<team> team (Lightning)" launcher, written by the Go command `agent-bus-lightning` (tag
-  `agent-bus-lightning`). A team moved to the other client loses its launcher there and keeps
+  `agent-bus-lightning`). The launcher groups the team's notifications on their own and names
+  the team settings preset the play places in Lightning's data root
+  (`lightning-team-preset.ini`, vendored from lightning-lts). A team moved to the other client loses its launcher there and keeps
   its signed-in data; a Lightning instance is never removed, only shown by the play as kept,
   for you to delete
 - Refuses a `user_login` holding pingbus bundles (`~/.config/pingbus/`): the profile
@@ -884,10 +961,8 @@ Element Desktop for watching an agent team bus (Plan 00161):
 
 #### play-claude-devtools.yml
 
-Claude DevTools (ccdt) — on-demand session viewer:
-
-- Installs `ccdt` for inspecting Claude Code session logs
-- See [docs/features/claude-devtools.md](features/claude-devtools.md) for full details
+Claude DevTools (ccdt) — retired. The play now only removes what its old install made: the
+`ccdt` command, its shell alias, the `claude-devtools` image and `/opt/claude-devtools`.
 
 #### play-clean-paste.yml
 
@@ -931,7 +1006,9 @@ CLI Tools — the one home for small command-line utilities (rule:
 - **`reclaim`** is a menu (a Go binary built from `src-go/cmd/reclaim`) that reports what is
   using disk (`reclaim report` prints it non-interactively) and runs targeted cleanups
   (dnf autoremove/clean, old kernels, journal vacuum, container prune,
-  flatpak/cache/trash), **each behind an explicit confirmation**. Installs `ncdu`, `duf`
+  flatpak/cache/trash, and Rust `target/` build trees not built for 14 days),
+  **each behind an explicit confirmation**; `reclaim build-trees` lists the Rust build trees
+  with their size and age without removing anything. Installs `ncdu`, `duf`
   and `trash-cli`, plus the `baobab` GUI analyser on desktops only
 - **`mpv FILE`** plays an audio or video file from a terminal (`mpv clip.ogg`). Installed
   on desktops only, from Fedora's own repositories (no RPM Fusion needed)
@@ -1029,12 +1106,15 @@ below):
   because both use one judgement (`helpers/play_ledger/changed_plays.py`): a play whose
   own file or any file it deploys changed since the commit it last ran from (each finding
   names up to three changed paths, and on a line of its own up to three changed Go
-  packages with the commands built from them), whose last run failed, or which last ran from a
-  checkout with uncommitted changes. Below them the report prints the command that runs
+  packages with the commands built from them), whose last full run failed, or which last ran
+  from a checkout with uncommitted changes, or which has no ledger record here but whose
+  deployed files show it ran (headed "no run of it is recorded here"); this holds on an
+  empty ledger too. Below them the report prints the command that runs
   them all, ready to paste: this checkout's full path, found where the code runs, plus
   `run.bash --changed`. Only plays under `playbooks/imports/` are judged, as by
   `--changed`; the status document's coverage for the section names the plays it cannot
-  judge (a reference it cannot follow) and the ledgered plays outside that directory
+  judge (a reference it cannot follow), the plays with no record that it does not run, and the ledgered plays
+  outside that directory
 - A play that was run here and has since been deleted is reported as "no longer in the
   checkout". When a play is merged into another, add it to
   `helpers/play_ledger/retired-plays.json` (`{"<removed play>": "<successor>"}`): the
@@ -1214,6 +1294,24 @@ Configure fast file manager and optimize file picker performance:
 - Tunes GTK file-picker portal for snappier response
 - See [docs/fast-file-manager.md](fast-file-manager.md) for details
 
+#### play-btrfs-maintenance.yml
+
+Keep a btrfs root from running out of unallocated space (skipped, and said so, where the root
+is not btrfs):
+
+- Installs `btrfsmaintenance` and sets eight keys of `/etc/sysconfig/btrfsmaintenance` in place
+  (the package's other keys stay as shipped): a monthly balance of `/` with a rising usage list
+  (`0 5 10 20`, so the emptiest chunks move first) and a monthly scrub; trim stays with
+  `fstrim.timer` and defrag stays off
+- Prints `btrfs filesystem usage -b /` before the balance, and fails on a root mounted read-only
+- Starts the package's refresh unit when the file changed, so the new periods take effect, and
+  starts a balance in the background instead of waiting a month. A later edit of the settings
+  starts one again, and it starts at deploy whatever the power state
+- A balance that stops on `ENOSPC` (no unallocated space for a later pass) is not a failure of
+  the play and loses nothing; `btrfs balance cancel /` stops one, and
+  `journalctl -u btrfs-balance.service` says how it ended
+- Deletes nothing
+
 #### play-ftp-camera.yml
 
 Install camera FTP server (Sony A7V):
@@ -1278,10 +1376,16 @@ LastPass CLI password manager:
 - **Single or multi-account** support
 - Account-specific aliases (lpass-work, lpass-personal)
 
-**Setup** (prompted during playbook):
+**Setup**: accounts come from `lastpass_accounts` in host_vars, a mapping of name to email
+(`default: user@example.com` for one account); its shape is in
+[Configuration → LastPass Accounts](configuration.md#lastpass-accounts). Undeclared, a run at
+a terminal prompts for it and saves it; an unattended run (`run.bash --yes`, which exports
+`ASSUME_YES`; `RUN_BASH_HEADLESS` on; or no terminal) stops before installing anything,
+naming the variable.
 
-- Single account: Simple setup
-- Multiple accounts: Define aliases (e.g., `work,personal`)
+- The play never logs in or out: it installs and configures, and says how to log in by hand
+- The shell exports `LPASS_AGENT_DISABLE=1`: no key agent, every command asks for the
+  master password
 
 **Usage**:
 
@@ -1292,8 +1396,8 @@ lpass show github
 lpass logout
 
 # Multi-account
-lpass-work login work@example.com
-lpass-personal login you@example.com
+lpass-login work
+lpass-work show github
 lpass-status  # Check all accounts
 ```
 
@@ -1318,6 +1422,8 @@ Markdown viewer — installs `md-viewer` (Go on Gio, from
 Network discovery tools:
 
 - Installs nmap, arp-scan, and other network diagnostic utilities
+- Does not install avahi (it would turn on an mDNS daemon that answers on the LAN); `lan-scan`
+  uses avahi's name lookup only where avahi is already installed
 - Installs Ookla's Speedtest CLI (`speedtest`, pinned and checksum-verified) and
   `speedtest-isp`, which tests against your ISP's own Ookla server when
   `speedtest_isp` is set in host_vars, else the nearest server
@@ -1337,9 +1443,9 @@ NordVPN OpenVPN manager:
 `lxcfreeze` — freeze and thaw LXC containers. The LXC counterpart to `podfreeze`
 below:
 
-- Builds `~/.local/bin/lxcfreeze` from this checkout (a Go binary, `src-go/cmd/lxcfreeze`;
-  the play imports `play-golang.yml` first for the toolchain) and installs it with
-  the shared `tasks/deploy-freeze.yml`. It also removes the old bash tool's
+- Installs `~/.local/bin/lxcfreeze` from the pinned `lts-agentic-ccy` release (a Go
+  binary, downloaded and refused unless its sha256 is the one
+  `files/usr/local/share/ccy/ccy-release.pin` gives) with the shared `tasks/deploy-freeze.yml`. It also removes the old bash tool's
   `~/.local/lib/freeze` library, which nothing reads now. No LXC packages: every
   `lxc-*` binary it calls comes from `play-lxc-install-config.yml`, a core play.
   `fzf` comes with the tool, so either play alone gives both the same picker (it is
@@ -1386,9 +1492,10 @@ below:
 `podfreeze` — freeze (pause) and thaw (unpause) Podman containers. The LXC
 counterpart is `play-lxcfreeze.yml` above:
 
-- Builds `~/.local/bin/podfreeze` from this checkout (a Go binary,
-  `src-go/cmd/podfreeze`; the play imports `play-golang.yml` first for the toolchain)
-  and installs it with the shared `tasks/deploy-freeze.yml`, which also removes the old
+- Installs `~/.local/bin/podfreeze` from the pinned `lts-agentic-ccy` release (a Go
+  binary, downloaded and refused unless its sha256 is the one
+  `files/usr/local/share/ccy/ccy-release.pin` gives) with the shared
+  `tasks/deploy-freeze.yml`, which also removes the old
   bash tool's `~/.local/lib/freeze` library. `fzf` comes with the tool, so either
   play alone gives both tools the same picker (it is optional — a plain numbered
   menu is used without it)
@@ -1580,10 +1687,8 @@ everything it installed.
   the settings the plays will get and refuses to run if any search path is still in
   your home. The plays still run as you, so the
   files they write as you (such as `~/.ansible/tmp`) are not protected from you.
-- It sets `kernel.yama.ptrace_scope=1`. As your user you can no longer attach
-  `gdb -p` or `strace -p` to a process you did not start. Run the tool as the parent
-  (`strace <cmd>`), or use sudo. Turning the play off removes the drop-in but leaves
-  the live value alone until the next boot.
+- It refuses to install the cycle unless `kernel.yama.ptrace_scope` is 1, which
+  [play-basic-configs.yml](#play-basic-configsyml) sets on every install.
 - Inputs, and the desktop-side signing keys: [configuration.md](configuration.md#unattended-server-self-update).
 
 #### play-speech-to-text.yml
@@ -1676,8 +1781,45 @@ NVIDIA GPU drivers:
 - Installs the CUDA toolkit and cuDNN on x86_64 (`nvidia_install_cuda: false` to skip). NVIDIA
   publishes no CUDA toolkit for Fedora aarch64, so there the driver is installed alone, and
   `nvidia_install_cuda: true` fails the play
+- Leaves nouveau (and nova_core, with the NVIDIA GSP firmware they load) out of the
+  initramfs, through `/etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf`. That cuts an
+  initramfs from about 163M to about 60M, so three kernels fit a 1G `/boot`. nouveau stays
+  under `/lib/modules`. The play refuses to do this unless the proprietary module is built
+  for the next boot's kernel and that kernel's command line blacklists both nouveau and
+  nova_core (RPM Fusion's driver package adds `modprobe.blacklist=nouveau,nova_core`), so a
+  display nouveau drives is never touched
+- Only the next boot kernel's image is rebuilt, and only while it still carries nouveau or
+  nova_core (`lsinitrd` lists it on every run), so a rebuild that failed is retried on the
+  next run and a host already without them changes nothing. Turning the setting off rebuilds
+  it once, when the drop-in is removed. The next boot's kernel is the newest installed one
+  (`update-only --newest-kernel`); if the boot menu's default is another kernel the play
+  stops and writes nothing, as a pinned default is yours to decide
+- dracut builds the new image under `/var/tmp`, so `/boot` is never half written: the play
+  checks `/boot` has room for that image (its real size, plus 8 MiB) beside the old one,
+  copies it in under a temporary name, checks the copy (`lsinitrd` reads it and nouveau and
+  nova_core are gone), and only then renames it over the old image. A failure before that
+  leaves `/boot` as it was. The older kernels' images are left as they were, a known-good
+  fallback in the boot menu, and each new kernel's image is built without nouveau when it is
+  installed
+- The system upgrade holds the kernel back while `/boot` is under its floor
+  (`update-only --boot-floor`, described under `update-only` in [ccy.md](ccy.md))
+- The way back: boot an older kernel entry (its image was not touched) or the rescue entry,
+  set `nvidia_initramfs_omit_nouveau: false` in `host_vars/localhost.yml`, and run
+  `play-nvidia-boot-image.yml`. It deletes the drop-in and rebuilds the next boot's image
+  with nouveau
 - Check the result with `./scripts/nvidia-status.bash` (a read-only report; `--check` gives only
   the exit status)
+
+#### play-nvidia-boot-image.yml
+
+The next boot's initramfs without nouveau, and nothing else: the same tasks `play-nvidia.yml`
+ends with (above), with no package installed or upgraded, no CUDA and no akmods. For a host
+whose driver is in place and whose `/boot` is too full for `play-nvidia.yml`'s upgrade to run
+first. It refuses, writing nothing, unless the newest installed kernel is the boot menu's
+default, the proprietary module is built for it and its command line blacklists nouveau and
+nova_core. It needs `update-only` from `play-basic-configs.yml`. Recovery is as for
+`play-nvidia.yml`: boot an older kernel entry or the rescue entry, set
+`nvidia_initramfs_omit_nouveau: false` and run this play again.
 
 ### Experimental
 
@@ -1756,6 +1898,9 @@ Laptop power management (deprecated):
 
 # Install NVIDIA drivers
 ./playbooks/imports/optional/hardware-specific/play-nvidia.yml
+
+# Rebuild the next boot's initramfs without nouveau, nothing else
+./playbooks/imports/optional/hardware-specific/play-nvidia-boot-image.yml
 
 # Set up DDEV (requires Docker, which is core)
 ./playbooks/imports/optional/common/play-ddev.yml

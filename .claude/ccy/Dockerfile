@@ -48,8 +48,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 # xz-utils is not decoration: GNU tar shells out to the `xz` binary for -J, and
 # upstream shellcheck ships ONLY a .tar.xz. Without it the pinned-toolchain layer
-# dies on "tar (child): xz: Cannot exec". gitleaks below survives because its
-# asset is .tar.gz and gzip is built in.
+# dies on "tar (child): xz: Cannot exec". gitleaks, in the same layer, needs
+# no xz: its asset is .tar.gz and gzip is built in.
 
 # python3-pytest, python3-numpy and python3-pil exist for tests/clip_scan/,
 # the one test tree in this repo that is not stdlib-only (helpers/ tests are,
@@ -104,19 +104,22 @@ COPY .qa-versions /tmp/.qa-versions
 # Every download in this file is chosen by the image's architecture (dpkg --print-architecture),
 # mapped to each upstream's own spelling, and checked against one pinned sha256 per
 # architecture (the release API's digest for that asset); any other architecture fails the
-# build naming the tool. The shellcheck checksums belong to the SHELLCHECK pin in
-# /.qa-versions: bump them with it.
+# build naming the tool. The shellcheck and gitleaks checksums belong to the SHELLCHECK and
+# GITLEAKS pins in /.qa-versions: bump them with them. gitleaks is the secret scan
+# scripts/qa-gitleaks.bash runs, the one CI's gitleaks job runs.
 ARG SHELLCHECK_SHA256_AMD64=8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
 ARG SHELLCHECK_SHA256_ARM64=12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588
+ARG GITLEAKS_SHA256_AMD64=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+ARG GITLEAKS_SHA256_ARM64=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
 RUN set -eux; \
     . /tmp/.qa-versions; \
     pipx install "ruff==${RUFF}"; \
     pipx install "semgrep==${SEMGREP}"; \
     arch="$(dpkg --print-architecture)"; \
     case "${arch}" in \
-        amd64) sc_arch=x86_64; sc_sha="${SHELLCHECK_SHA256_AMD64}" ;; \
-        arm64) sc_arch=aarch64; sc_sha="${SHELLCHECK_SHA256_ARM64}" ;; \
-        *) echo "shellcheck: no build pinned for ${arch}" >&2; exit 1 ;; \
+        amd64) sc_arch=x86_64; sc_sha="${SHELLCHECK_SHA256_AMD64}"; gl_arch=x64; gl_sha="${GITLEAKS_SHA256_AMD64}" ;; \
+        arm64) sc_arch=aarch64; sc_sha="${SHELLCHECK_SHA256_ARM64}"; gl_arch=arm64; gl_sha="${GITLEAKS_SHA256_ARM64}" ;; \
+        *) echo "shellcheck, gitleaks: no build pinned for ${arch}" >&2; exit 1 ;; \
     esac; \
     curl -fsSL -o /tmp/shellcheck.tar.xz \
         "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK}/shellcheck-v${SHELLCHECK}.linux.${sc_arch}.tar.xz"; \
@@ -124,6 +127,12 @@ RUN set -eux; \
     tar -xJf /tmp/shellcheck.tar.xz -C /tmp; \
     install -m 0755 "/tmp/shellcheck-v${SHELLCHECK}/shellcheck" /usr/local/bin/shellcheck; \
     rm -rf /tmp/shellcheck.tar.xz "/tmp/shellcheck-v${SHELLCHECK}"; \
+    curl -fsSL -o /tmp/gitleaks.tgz \
+        "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS}/gitleaks_${GITLEAKS}_linux_${gl_arch}.tar.gz"; \
+    echo "${gl_sha}  /tmp/gitleaks.tgz" | sha256sum -c -; \
+    tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks; \
+    install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks; \
+    rm -f /tmp/gitleaks.tgz /tmp/gitleaks; \
     rm -f /tmp/.qa-versions
 
 # Install GitHub CLI (gh) - used by git configuration playbook
@@ -137,11 +146,12 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && rm -rf /var/lib/apt/lists/*
 
 # Install yq (YAML processor) - used extensively in playbooks
-# Pinned to a specific release; bump the version and both checksums together. yq names its
-# builds as dpkg does (amd64, arm64).
-ARG YQ_VERSION=4.53.3
-ARG YQ_SHA256_AMD64=fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4
-ARG YQ_SHA256_ARM64=578648e463a11c1b6db6010cbf41eafed6bee79466fcffa1bb446672cf7945ea
+# Pinned to a specific release; bump the version and both checksums together, here, in
+# files/var/local/claude-yolo/Dockerfile and in play-basic-configs.yml. yq names its builds as
+# dpkg does (amd64, arm64).
+ARG YQ_VERSION=4.54.3
+ARG YQ_SHA256_AMD64=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
+ARG YQ_SHA256_ARM64=89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67
 RUN arch="$(dpkg --print-architecture)" \
     && case "${arch}" in \
         amd64) yq_sha="${YQ_SHA256_AMD64}" ;; \
@@ -152,25 +162,6 @@ RUN arch="$(dpkg --print-architecture)" \
     && echo "${yq_sha}  /tmp/yq" | sha256sum -c - \
     && install -m 0755 /tmp/yq /usr/local/bin/yq \
     && rm -f /tmp/yq
-
-# Install gitleaks (secret scanner) - lets us reproduce the CI "gitleaks secret
-# scan" job locally with `gitleaks dir .` before pushing. Pinned to the SAME
-# version the QA workflow (.github/workflows/qa.yml) installs so local and CI
-# results match exactly; bump both together.
-ARG GITLEAKS_VERSION=8.30.1
-ARG GITLEAKS_SHA256_AMD64=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-ARG GITLEAKS_SHA256_ARM64=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
-RUN arch="$(dpkg --print-architecture)" \
-    && case "${arch}" in \
-        amd64) gl_arch=x64; gl_sha="${GITLEAKS_SHA256_AMD64}" ;; \
-        arm64) gl_arch=arm64; gl_sha="${GITLEAKS_SHA256_ARM64}" ;; \
-        *) echo "gitleaks: no build pinned for ${arch}" >&2; exit 1 ;; \
-    esac \
-    && wget -qO /tmp/gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_${gl_arch}.tar.gz" \
-    && echo "${gl_sha}  /tmp/gitleaks.tgz" | sha256sum -c - \
-    && tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks \
-    && rm /tmp/gitleaks.tgz \
-    && chmod +x /usr/local/bin/gitleaks
 
 # gum serves ccy-teams (src-go/cmd/ccy-teams), whose create flow asks with
 # it, and lets its prompts be tried here against the real tool. Debian 12 has no package,
@@ -192,29 +183,9 @@ RUN arch="$(dpkg --print-architecture)" \
     && rm /tmp/gum.tgz \
     && chmod 755 /usr/local/bin/gum
 
-# Go builds this repository's CLI tools (src-go/: ccy-teams first). Debian 12's golang is
-# 1.19, so the upstream toolchain is pinned: the version src-go/go.mod's toolchain line names,
-# which the ccy image's builder stage also uses. It may run ahead of the Go Fedora 44 ships
-# (vars/golang.yml, what play-claude-yolo.yml builds the host tools with) when a Go security
-# release must reach QA before Fedora packages it, as go1.26.11 did (GO-2026-6859).
-# golangci-lint is a QA tool, so its version lives in /.qa-versions like the others.
-ARG GO_VERSION=1.26.11
-ARG GO_SHA256_AMD64=9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec
-ARG GO_SHA256_ARM64=6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757e
-RUN arch="$(dpkg --print-architecture)" \
-    && case "${arch}" in \
-        amd64) go_sha="${GO_SHA256_AMD64}" ;; \
-        arm64) go_sha="${GO_SHA256_ARM64}" ;; \
-        *) echo "go: no build pinned for ${arch}" >&2; exit 1 ;; \
-    esac \
-    && wget -qO /tmp/go.tgz "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz" \
-    && echo "${go_sha}  /tmp/go.tgz" | sha256sum -c - \
-    && tar -C /usr/local -xzf /tmp/go.tgz \
-    && rm /tmp/go.tgz \
-    && ln -s /usr/local/go/bin/go /usr/local/bin/go \
-    && ln -s /usr/local/go/bin/gofmt /usr/local/bin/gofmt
-# GOTOOLCHAIN=local: go.mod's toolchain line must never make go download another one.
-ENV GOTOOLCHAIN=local
+# Go itself (with GOTOOLCHAIN=local) comes from the base image, files/var/local/claude-yolo/
+# Dockerfile, at or ahead of the toolchain src-go/go.mod names. golangci-lint is a QA tool, so its version
+# lives in /.qa-versions like the others.
 # The golangci-lint checksums belong to the GOLANGCI_LINT pin in /.qa-versions: bump them with it.
 ARG GOLANGCI_LINT_SHA256_AMD64=ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab
 ARG GOLANGCI_LINT_SHA256_ARM64=ee7ec5f3453d15ddf106fae5a4d6c71737712348a979d1fe9cd52ec7ea299bae

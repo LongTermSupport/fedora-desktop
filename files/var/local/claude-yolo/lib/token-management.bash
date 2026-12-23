@@ -67,12 +67,15 @@
 #                  BSH-09 (tokens passed by env NAME, never in container argv),
 #                  CCY-06 (byte-range message matches the 90-120 accepted range)
 
+# ccy_read, the launcher's one prompt read: it ends the launch at the end of input.
+# shellcheck source-path=SCRIPTDIR source=prompt-read.bash
+source "$(dirname "${BASH_SOURCE[0]}")/prompt-read.bash"
+
 # Returns expiry_date string wrapped in ANSI color based on days remaining
 # Args: $1 = expiry_date (YYYY-MM-DD)
 # Outputs: colored string (or plain if terminal doesn't support colors)
 colorize_expiry() {
-    local expiry_date="$1"
-    local today
+    local expiry_date="$1" today
     today=$(date +%Y-%m-%d)
 
     # Calculate days remaining
@@ -523,19 +526,18 @@ usage_prime_cache() {
             # Plan 00100 an unreachable endpoint aborted the render and printed
             # no token list at all.
             #
-            # Part-files are named by $BASHPID, this worker's own PID ($$ is the
-            # launcher's, shared by every worker), and the entry is published by ONE
+            # Part-files live in this worker's own directory, made by mktemp -d (an
+            # exclusive create under a random name), and the entry is published by ONE
             # rename, so an entry's file name, status and figures always come from the
             # same fetch: two workers for one name, or two ccy processes, cannot mix them.
             token="$(cat "$token_file")"
-            if [ -n "$token" ]; then
-                part="$cache_dir/$token_name.$BASHPID"
-                _usage_fetch_one "$token" "$part"
-                printf '%s\n%s\n%s\n%s\n' "$filename" "$(cat "$part.status")" \
-                    "$(cat "$part.summary")" "$(tr -c ' -~' ' ' < "$part.cause")" > "$part.result"
-                chmod 600 "$part.result"
-                mv -f "$part.result" "$cache_dir/$token_name.result"
-                rm -f "$part.status" "$part.summary" "$part.cause"
+            if [ -n "$token" ] && part=$(mktemp -d -- "$cache_dir/.$token_name.XXXXXXXXXX"); then
+                _usage_fetch_one "$token" "$part/f"
+                printf '%s\n%s\n%s\n%s\n' "$filename" "$(cat "$part/f.status")" \
+                    "$(cat "$part/f.summary")" "$(tr -c ' -~' ' ' < "$part/f.cause")" > "$part/f.result"
+                chmod 600 "$part/f.result"
+                mv -f "$part/f.result" "$cache_dir/$token_name.result"
+                rm -rf -- "$part"
             fi
             exit 0
         ) &
@@ -758,16 +760,11 @@ create_token() {
         echo "Renewing token: $token_name"
     else
         while true; do
-            read -r -p "Enter a name for this token (e.g., 'personal', 'work', 'default'): " token_name
+            ccy_read token_name "Enter a name for this token (e.g., 'personal', 'work', 'default'): "
 
-            if [ -z "$token_name" ]; then
-                print_error "Token name cannot be empty"
-                continue
-            fi
-
-            # Validate token name (alphanumeric, dash, underscore only)
+            # Validate token name (alphanumeric, dash, underscore only; never empty)
             if ! [[ "$token_name" =~ ^[a-zA-Z0-9_-]+$ ]]; then
-                print_error "Token name must contain only letters, numbers, dashes, and underscores"
+                print_error "Token name must not be empty, and must contain only letters, numbers, dashes, and underscores"
                 continue
             fi
 
@@ -817,7 +814,7 @@ create_token() {
     # Run setup-token via claude CLI entrypoint
     # GH_TOKEN provided for container's gh CLI (not for Claude auth)
     # Claude auth happens via OAuth flow in browser
-    echo "Running: $CONTAINER_ENGINE run --rm --pids-limit $CCY_PIDS_LIMIT --entrypoint claude \"$image_name\" setup-token"
+    echo "Running: $CONTAINER_ENGINE run --rm ${CCY_LIMIT_ARGS[*]} --entrypoint claude \"$image_name\" setup-token"
     echo ""
 
     # BSH-09: GH_TOKEN by name (not -e VAR=value) keeps it out of the run argv, and
@@ -826,7 +823,7 @@ create_token() {
     # 0), so the failure diagnostics below were unreachable and a failed
     # setup-token fell through to the success branch. Capture the container's own
     # status via PIPESTATUS[0] and branch on that instead.
-    GH_TOKEN="$gh_token" container_cmd run -it --rm --pids-limit "$CCY_PIDS_LIMIT" \
+    GH_TOKEN="$gh_token" container_cmd run -it --rm "${CCY_LIMIT_ARGS[@]}" \
         --entrypoint claude \
         -e GH_TOKEN \
         "$image_name" \
@@ -1027,7 +1024,8 @@ create_token() {
 # Args: $1 = token_dir
 #       $2 = mode: "container" (default, ccy) or "host" (cc)
 # Sets: SELECTED_TOKEN global variable
-#       - container mode: path to chosen token file (or "" if create/renew picked)
+#       - container mode: path to the token chosen or made by a create/renew ("" if that was
+#         cancelled, or only recorded in CCY_TOKEN_REQUEST because CCY_GITHUB_STEP_DONE is unset)
 #       - host mode: path to chosen token file, OR "" if Desktop fallback picked
 # Returns: 0 on selection (or container-mode create/renew), and in host mode
 #            when a genuinely empty pool short-circuits to Desktop
@@ -1143,8 +1141,7 @@ select_token() {
 
     # Bounded retries (InteractiveScripts rule 02). Counts only invalid input,
     # persists across redraws, and is checked once at the top of the prompt loop.
-    local invalid_attempts=0
-    local max_tries=3
+    local invalid_attempts=0 max_tries=3
 
     # Redraw loop: every path out of the inner prompt either returns or asks for
     # a redraw, so the menu is reprinted only when its content actually changed.
@@ -1285,46 +1282,40 @@ select_token() {
             return 0
         fi
 
-        # Container mode: renew selections (r1, r2, etc.)
+        # Container mode: renew an expired token (r1, r2, etc.) or create one (0)
+        local renew_name=""
         if [ "$mode" = "container" ] && [[ "$selection" =~ ^r([0-9]+)$ ]]; then
             local renew_idx="${BASH_REMATCH[1]}"
-            if [ "$renew_idx" -ge 1 ] && [ "$renew_idx" -le ${#expired_names[@]} ] 2>/dev/null; then
-                local renew_name="${expired_names[$((renew_idx-1))]}"
-                echo "Renewing expired token: $renew_name"
-                echo ""
-                # shellcheck disable=SC2153
-                create_token "$token_dir" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$renew_name"
-                # BSH-05: hand the freshly created token back to the caller so the
-                # launch continues seamlessly. Empty when the user cancelled the
-                # renew — the caller detects that and exits with guidance.
-                SELECTED_TOKEN="$CREATED_TOKEN_FILE"
-                # Usage is per account: a renewed token of a used-up account stops here.
-                [ -z "$SELECTED_TOKEN" ] || ccy_token_usable -- "$SELECTED_TOKEN" || exit 1
-                # shellcheck disable=SC2317
-                return 0
-            else
-                echo "Invalid renew selection: $selection"
-                echo ""
+            if ! [ "$renew_idx" -ge 1 ] || ! [ "$renew_idx" -le ${#expired_names[@]} ]; then
+                printf 'Invalid renew selection: %s\n\n' "$selection"
                 invalid_attempts=$((invalid_attempts + 1))
                 continue
             fi
+            renew_name="${expired_names[$((renew_idx-1))]}"
+            printf 'Renewing expired token: %s\n\n' "$renew_name"
         fi
-
-        # Container mode: create new token
-        if [ "$mode" = "container" ] && [ "$selection" = "0" ]; then
-            # shellcheck disable=SC2153
-            create_token "$token_dir" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
-            # BSH-05: see the renew branch above — propagate the new token path
-            # (or empty on cancel) so the caller can launch or exit cleanly.
+        if [ "$mode" = "container" ] && { [ -n "$renew_name" ] || [ "$selection" = "0" ]; }; then
+            # Making a token runs a container that needs the GitHub token, set at the launch's
+            # SSH/GitHub step. A menu shown before that step (Quick Launch's summary) records
+            # the request in CCY_TOKEN_REQUEST (the name to renew, or +new) and returns with no
+            # token; the launcher makes it after that step and launches with it.
+            if [ "${CCY_GITHUB_STEP_DONE:-}" != true ]; then
+                SELECTED_TOKEN="" CCY_TOKEN_REQUEST="${renew_name:-+new}"
+                echo "Token ${CCY_TOKEN_REQUEST/#+new/new}: made after the SSH and GitHub step, and the launch goes on with it."
+                return 0
+            fi
+            # BSH-05: the new token goes back to the caller, so the launch goes on with it;
+            # empty when the person cancelled, and the caller exits with guidance.
+            create_token "$token_dir" "${GH_TOKEN:-}" "${IMAGE_NAME:-}" "ccy" "$renew_name"
             SELECTED_TOKEN="$CREATED_TOKEN_FILE"
+            # Usage is per account: a new token of a used-up account stops here.
             [ -z "$SELECTED_TOKEN" ] || ccy_token_usable -- "$SELECTED_TOKEN" || exit 1
-            # shellcheck disable=SC2317
             return 0
         fi
 
         # Numeric selection: pick a valid token
         if [ "$selection" -ge 1 ] && [ "$selection" -le ${#valid_tokens[@]} ] 2>/dev/null; then
-            SELECTED_TOKEN="${valid_tokens[$((selection-1))]}"
+            SELECTED_TOKEN="${valid_tokens[$((selection-1))]}" CCY_TOKEN_REQUEST=""
             # ccy only (cc's host mode is not gated): a token with no usage left is refused,
             # said why, and the menu redrawn with its mark (lib/token-usable.bash).
             if [ "$mode" = container ] && ! ccy_token_usable -- "$SELECTED_TOKEN"; then
@@ -1557,7 +1548,7 @@ export_tokens_interactive() {
 
     local selections
     while true; do
-        read -r -p "Select tokens to export [1-${#valid_tokens[@]}, space-separated, or a]: " selections
+        ccy_read selections "Select tokens to export [1-${#valid_tokens[@]}, space-separated, or a]: "
         echo "" >&2
 
         if [ -z "$selections" ]; then

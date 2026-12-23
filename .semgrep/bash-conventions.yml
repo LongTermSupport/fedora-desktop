@@ -32,7 +32,8 @@ rules:
     message: >
       Error hiding: '|| echo' swallows the command's failure and substitutes a
       value the code then trusts. Use 'if ! cmd; then echo "ERROR: ..." >&2;
-      exit 1; fi', or 'var=$(cmd) || var=""' for an explicit fallback.
+      exit 1; fi', or, where the command's own exit 1 means "nothing found",
+      'var=$(cmd) || [[ $? -eq 1 ]]' (any other status still stops the script).
     # Repo-owned trees only — `.claude/init.sh` and `.claude/skills/` are
     # upstream hooks-daemon files, replaced wholesale on every upgrade, so a fix
     # there would be overwritten. Their findings are reported upstream instead.
@@ -207,7 +208,8 @@ rules:
       discarded, so a failure becomes DATA the code then trusts. If the command
       fails and writes an error to stdout, that error becomes the value.
       Use 'if ! var=$(cmd 2>&1); then ...; fi' to handle the failure, or
-      'var=$(cmd 2>/dev/null) || var=""' for an explicit fallback.
+      'var=$(cmd) || [[ $? -eq 1 ]]' where the command's exit 1 means "nothing
+      found" (any other status stops the script, with its own message).
     languages: [bash]
     severity: ERROR
     metadata:
@@ -225,18 +227,24 @@ rules:
   # error_hiding_blocker hook, which blocks all `|| true` unconditionally.
   # Best-effort teardown belongs in an explicit, reporting if/else block.
   #
-  # Line-anchored: catches the dominant trailing form. The write-time hook
-  # additionally catches mid-line forms (e.g. inside $(...) or before `)`).
+  # Not line-anchored at the end: it catches the trailing form and the enclosed ones
+  # (before `)`, `;`, `&`, `|`, a closing quote, a backtick or a brace).
   #
   # Applies repo-wide, including the CCY wrapper and libs (their occurrences were
   # eliminated in Plan 00049 Phase 6, so the rule now gates them too).
   - id: bash-error-hiding-or-true
     patterns:
-      - pattern-regex: '(?m)^.*\|\|[ \t]*(true|:)[ \t]*(#.*)?$'
+      # The status is discarded wherever it sits: at the end of the line, or enclosed
+      # (`$(cmd || true)`, `cmd || true; next`), so a `)`, `;`, `&` or `|` may follow, and
+      # so may a quote, a backtick or a brace that closes the string, backtick substitution
+      # or group it sits in (`ssh host "cmd || true"`).
+      # A whole-line comment that merely names the text is not code.
+      - pattern-regex: '(?m)^(?![ \t]*#).*\|\|[ \t]*(true|:)[ \t]*($|[);&|#"''`}])'
     message: >
       Error hiding: trailing '|| true' / '|| :' swallows the command's failure.
       Handle it explicitly: 'if ! cmd; then echo "note: ..." >&2; fi' for
-      best-effort steps, or 'var=$(cmd) || var=""' for capture-with-fallback.
+      best-effort steps, or, where the command's exit 1 means "nothing found",
+      'var=$(cmd) || [[ $? -eq 1 ]]' (any other status still stops the script).
       For arithmetic, use 'n=$(( n + 1 ))' instead of '(( n++ )) || true'.
     languages: [bash]
     severity: ERROR
@@ -279,25 +287,67 @@ rules:
       category: correctness
       confidence: HIGH
 
-  # Rule: a ccy container started with the engine's default pids limit
+  # Rule: a probe's error read as a "no"
   #
-  # WRONG: container_cmd run --rm --entrypoint claude "$IMAGE_NAME" --version
-  # RIGHT: container_cmd run --rm --pids-limit "$CCY_PIDS_LIMIT" --entrypoint claude ...
+  # WRONG: yes_no() { if "$@"; then echo yes; else echo no; fi; }
+  # WRONG: if grep -q -- "$pat" "$file"; then echo yes; else echo no; fi
+  # RIGHT: yes_no() { local rc=0; "$@" || rc=$?; case $rc in 0) echo yes ;; 1) echo no ;; *) echo "error: exit $rc" ;; esac; }
+  #
+  # grep answers in three ways: 0 found, 1 not found, 2 could not look (a
+  # missing or unreadable file, a bad pattern). An `if` folds the third into
+  # the second, so a check expecting "no" passes when the file it reads is gone
+  # and proves nothing (issue #677: a suite grepped a file in a tree due to be
+  # deleted). Matched: an `if` whose condition is grep or a command passed in
+  # as "$@", answering with two echoes.
+  # NOT YET MATCHED, same class: `$(grep ... && echo yes || echo no)` (109
+  # `&& echo yes || echo no` lines in 18 files of scripts/ when measured), a
+  # multi-line `if grep`, and `if ! grep`. The rule is extended to them, each
+  # form with its own fixture, and their hits fixed, as the unit that follows
+  # #677 on its own branch. What, why and how to fix: CLAUDE/QA.md,
+  # "probe-error-reads-as-no".
+  - id: probe-error-reads-as-no
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n]*\bif[ \t]+(?:grep\b|"\$@"|"\$\{@\}")[^\n]*?;[ \t]*then[ \t]+echo[ \t]+[^\n;]+;[ \t]*else[ \t]+echo\b'
+    message: >
+      An 'if' turns the probe's error exit (grep's 2: no file, unreadable, bad
+      pattern) into the "no" answer, so a check expecting "no" passes on a file
+      that is not there. Map the exit three ways: 0 yes, 1 no, anything else an
+      error ('local rc=0; "$@" || rc=$?; case $rc in 0) echo yes ;; 1) echo no
+      ;; *) echo "error: exit $rc" ;; esac').
+    paths:
+      include:
+        - 'scripts/**'
+        - 'CLAUDE/Plan/**'
+      exclude:
+        - 'CLAUDE/Plan/Completed/**'
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+
+  # Rule: a ccy container started without ccy's whole limit set
+  #
+  # WRONG: container_cmd run --rm --pids-limit "$CCY_PIDS_LIMIT" --entrypoint claude ...
+  # RIGHT: container_cmd run --rm "${CCY_LIMIT_ARGS[@]}" --entrypoint claude ...
   #
   # What, why, what it does not see and how to fix: CLAUDE/QA.md,
   # "ccy-container-default-pids-limit". The regex reads an engine run or create
   # at command position (line start, or after ; & | ( ! or a shell keyword, past
   # any VAR=value prefixes) and that command's backslash continuation lines,
-  # stopping at ; && || and #. A limit of -1, 0 (00 too) or max does not count.
+  # stopping at ; && || and #. Only the quoted "${CCY_LIMIT_ARGS[@]}" counts:
+  # a limit written out by hand (a --pids-limit alone, a --memory alone) does not.
   - id: ccy-container-default-pids-limit
     patterns:
-      - pattern-regex: '(?m)^(?![ \t]*#)(?:[^\n#]*?(?:[;|&(!]|\b(?:then|do|else|elif|exec|if|while|until|time|env|command)\b))?[ \t]*(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"\n]*"|''[^''\n]*''|[^ \t\n;|&]*)[ \t]+)*(?:exec[ \t]+)?(?:podman|docker|container_cmd|ccy_agent_container|"?\$\{?[A-Za-z_]*ENGINE[A-Za-z_]*\}?"?)[ \t]+(?:container[ \t]+)?(?:run|create)\b(?!(?:(?:[^\n#;&|]|&(?!&)|\|(?!\|))*\\\n)*?(?:[^\n#;&|]|&(?!&)|\|(?!\|))*--pids-limit[ \t=]+(?!["'']?(?:-1|0+|max)["'']?(?:[ \t\\);]|$)))[^\n]*'
+      - pattern-regex: '(?m)^(?![ \t]*#)(?:[^\n#]*?(?:[;|&(!]|\b(?:then|do|else|elif|exec|if|while|until|time|env|command)\b))?[ \t]*(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"\n]*"|''[^''\n]*''|[^ \t\n;|&]*)[ \t]+)*(?:exec[ \t]+)?(?:podman|docker|container_cmd|ccy_agent_container|"?\$\{?[A-Za-z_]*ENGINE[A-Za-z_]*\}?"?)[ \t]+(?:container[ \t]+)?(?:run|create)\b(?!(?:(?:[^\n#;&|]|&(?!&)|\|(?!\|))*\\\n)*?(?:[^\n#;&|]|&(?!&)|\|(?!\|))*"\$\{CCY_LIMIT_ARGS\[@\]\}")[^\n]*'
     message: >
-      A ccy container started with no --pids-limit gets the engine's default
-      (podman 2048 threads, docker none), and a busy session's forks are refused
-      until claude aborts. Pass --pids-limit "$CCY_PIDS_LIMIT", settled by
-      ccy_container_limits (lib/container-limits.bash; docs/ccy.md, "Container
-      limits"), on every run and create ccy makes.
+      A ccy container started without the whole limit set gets the engine's
+      defaults for what is missing: no memory cap (one runaway session can take
+      the host), the engine's pids limit (podman 2048 threads, docker none), and
+      no place in agents.slice, which caps every ccy container together. Pass
+      "${CCY_LIMIT_ARGS[@]}", settled by ccy_container_limits
+      (lib/container-limits.bash; docs/ccy.md, "Container limits"), on every run
+      and create ccy makes.
     paths:
       include:
         - 'files/var/local/claude-yolo/**'
@@ -492,3 +542,691 @@ rules:
     metadata:
       category: correctness
       confidence: HIGH
+
+  # bash-loop-procsub-unchecked (fedora-desktop#295): a reader fed by a process substitution,
+  # `done < <(cmd)`, `mapfile -t a < <(cmd)` or `read -r x < <(cmd)`. bash does not wait for
+  # `cmd`, and neither errexit nor pipefail sees its status, so a `cmd` that fails gives no
+  # lines and the reader takes that for "nothing there". The secret scan in the git hooks read
+  # a scan that could not open its denylist as a clean one.
+  #
+  # Also matched (fedora-desktop#321, #322): a line-based reader whose status is collected with
+  # `wait "$!"` on the next command. bash can reap the substitution before that `wait`, which
+  # then fails falsely under load ("pid N is not a child of this shell", or status -1): a
+  # plain loop of it failed 3-8 times in 24,000-36,000 runs, capture-first 0 in 24,000.
+  #
+  # Not matched: a NUL-separated reader (`-d ''` on the reader, or `-print0`, ` -z` or `--null`
+  # in the producer) whose next command (after continuation lines and whole-line comments) is
+  # `wait "$!"`, since a variable cannot hold a NUL; an output process substitution
+  # (`> >(tee log)`); a here-string; a file.
+  - id: bash-loop-procsub-unchecked
+    patterns:
+      # One regex, not a pattern-either: semgrep then never needs the bash parse, which fails
+      # outright on some scripts this rule must still read.
+      - pattern-regex: '(?m)^[^\n#]*(?:\bdone[ \t]*|\b(?:mapfile|readarray|read)\b[^\n#]*)<[ \t]*<\([^\n]*$'
+      - pattern-not-regex: '(?m)^[^\n]*#[ \t]*FAIL-FAST-OK:[^\n]*$'
+      # The NUL marker before the substitution (`mapfile -d ''`), or anywhere in the producer
+      # including its continuation lines (`find ... -print0`, `git ls-files -z`).
+      - pattern-not-regex: >-
+          (?m)^(?:[^\n#]*-d[ \t]*(?:''|"")[^\n#]*<[ \t]*<\([^\n]*(?:\\\n[^\n]*)*|[^\n#]*<[ \t]*<\((?:[^\n]*\\\n)*[^\n]*(?:-print0|[ \t]-z\b|--null\b)[^\n]*(?:\\\n[^\n]*)*)(?:\n[ \t]*#[^\n]*)*\n[ \t]*(?:if[ \t]+![ \t]*)?wait[ \t]+"?\$!"?(?:[ \t;]|$)
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+        - 'helpers/**'
+        - 'fedora-install/**'
+        - 'run.bash'
+      exclude:
+        - 'scripts/test-*'
+    message: >
+      bash-loop-procsub-unchecked: this reader is fed by a process substitution, `< <(cmd)`,
+      and bash never checks `cmd`'s status, so a `cmd` that fails reads as no output. A
+      'wait "$!"' after it is no cure for line-based output: bash can reap the substitution
+      first, and the wait then fails falsely under load (fedora-desktop#321). Capture first,
+      since bash always waits for a command substitution: `out=$(cmd) || { echo "cmd failed"
+      >&2; return 1; }`, then for an array `! IFS=$'\n' read -r -d '' -a arr <<<"$out"` (the
+      `!` because read meets no NUL and returns 1; it gives an empty array for an empty
+      "$out", and drops empty lines), or `done <<<"$out"` for a loop. Not `mapfile -t arr
+      <<<"$out"` as it stands: the here-string adds a newline, so an empty "$out" gives one
+      element, "" (guard it with `[ -z "$out" ] ||`). A loop fed `<<<"$out"` also runs once on
+      an empty line when "$out" is empty, so its body must skip an empty line or be guarded.
+      Only NUL-separated output, which a variable cannot hold (`-d ''`, `-print0`, `-z`),
+      keeps `< <(cmd)` with `wait "$!" || ...` on the next command.
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+
+  # Rule: plan_ansible_adhoc's stdout is never parsed. It runs `ansible -v`, whose stdout
+  # begins with "Using <file> as config file" before what the callback prints, so a jq or a
+  # capture of it reads that line first ("jq: parse error: Invalid numeric literal at line 1,
+  # column 6", then ansible's BrokenPipe when jq stops reading). It hit a plan acceptance run.
+  #
+  # WRONG: plan_ansible_adhoc localhost -m debug -a "$args" | jq -r ...
+  # RIGHT: run ansible without -v for output that is read (the callback then owns stdout), or
+  #        have the module write a file and read that (the copy module, as the other plans do).
+  - id: plan-ansible-adhoc-stdout-parsed
+    pattern-either:
+      - pattern-regex: '(?m)^[^\n#]*\bplan_ansible_adhoc\b[^\n#]*(?:\\\n[^\n#]*)*\|(?!\|)[ \t]*(?:\\?\n[ \t]*)?(?:jq|python3?|yq|awk|grep|read|mapfile)\b'
+      - pattern-regex: '\$\([ \t]*(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t\n]*[ \t]+)*plan_ansible_adhoc\b'
+    paths:
+      include:
+        - 'CLAUDE/Plan/**'
+    message: >
+      plan-ansible-adhoc-stdout-parsed: plan_ansible_adhoc runs `ansible -v`, and -v prints
+      "Using <file> as config file" on stdout before anything the callback prints, so what reads
+      this output reads that line first. Run ansible without -v for output you read, or let the
+      module write a file and read the file.
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+
+  # Rule: the host launcher applies no checkout file a container session can write, unless a
+  # person approved its content (Defence Before Fix; Plan 00266 Task A.1; CLAUDE/QA.md
+  # "ccy-host-applies-checkout-config"; the Go half is project_checkout_config_pin).
+  #
+  # A ccy session writes its checkout, .claude/ccy/ included. The launcher read
+  # .claude/ccy/mounts on the host and bound what it named into the next container, and ran
+  # `up -d` on the checkout's compose file as the host user, both with nobody asked, so a
+  # container could widen its own next launch, unattended at a restore after a reboot.
+  #
+  # WRONG: mapfile -t lines <.claude/ccy/mounts     (the host parses the container's words)
+  # WRONG: cat > .claude/ccy/.last-launch.conf     (its keys and network go unpinned to a
+  #        launch nobody attends; so does reading it from bash)
+  # WRONG: ccy_compose_up() { ... if "$@" up -d; then ... }   (no pin asked first)
+  # RIGHT: PROJECT_MOUNTS from `ccy-teams internal project-mounts`, which refuses a file
+  #        whose hash is not the one a person approved (ccy-teams approve mounts)
+  # RIGHT: the function asks `ccy-teams internal checkout-pin compose ...` before its `up`
+  # RIGHT: `claude-yolo --read-launch-config|--write-launch-config|--launch-network "$PWD"`,
+  #        the Go front, which pins the saved launch choices (ccy-teams approve last-launch)
+  #
+  # The mounts path is caught on any line that is not a comment. A compose `up`, `run` or
+  # `create` (the command "$@", podman-compose, docker-compose, docker compose, podman compose,
+  # or a variable whose name holds "compose", at a command position, with any options such as
+  # -f FILE or -p NAME before the verb) is caught in a function with no checkout-pin line
+  # above it. The saved launch choices (.last-launch.conf) are caught on any
+  # line that is not a comment or a message (echo, printf, print_*), except cc's own file in
+  # the host's ~/.claude, which no checkout holds. Not caught: such a command outside a
+  # function, a compose run through a variable named otherwise, and a path built from pieces.
+  - id: ccy-host-applies-checkout-config
+    pattern-either:
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n#]*\.claude/ccy/mounts\b'
+      - pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))[^\n#]*(?<!HOME/\.claude/)(?<!~/\.claude/)\.last-launch\.conf\b'
+      - pattern-regex: '(?sm)^[A-Za-z_][A-Za-z0-9_]*\(\)[ \t]*\{[ \t]*\n(?:(?!^\}[ \t]*$)(?!^[^\n#]*\bcheckout-pin\b).)*?^(?![ \t]*#)[^\n#]*?(?:^[ \t]*|[;&|(!][ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+)(?:"\$@"|podman-compose|docker-compose|(?:docker|podman)[ \t]+compose|"?\$\{?\w*[Cc][Oo][Mm][Pp][Oo][Ss][Ee]\w*(?:\[@\])?\}?"?)(?:[ \t]+--?[\w-]+(?:[ \t=]+(?!(?:up|run|create)\b)[^\s;&|-][^\s;&|]*)?)*[ \t]+(?:up|run|create)\b'
+    paths:
+      include:
+        - 'files/var/local/claude-yolo/**'
+        - 'files/var/local/claude-code/**'
+    message: >
+      ccy-host-applies-checkout-config: a container session can write this checkout file, and
+      the host launcher applies it (binds what .claude/ccy/mounts names, or runs a compose file
+      on the host). Read the mounts through `ccy-teams internal project-mounts` and ask
+      `ccy-teams internal checkout-pin compose` before a compose up: both refuse content no
+      person approved (ccy-teams approve). See CLAUDE/QA.md "ccy-host-applies-checkout-config".
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: HIGH
+      dbf-class: host launcher applies container-writable checkout config
+
+  # Rule: a compose up, run or create in the host launcher is given exactly the files a person
+  # approved, checked again at that try (Defence Before Fix; Plan 00266 security review 2, S1
+  # and S2; CLAUDE/QA.md "ccy-compose-files-unpinned").
+  #
+  # Checking the compose files once and then letting the engine find its files left two gaps:
+  # the engine read them again by path, up to three tries ten seconds apart with no check
+  # between, and a .env setting COMPOSE_FILE in a spelling the check missed made it read files
+  # no approval covered. `ccy-teams internal checkout-pin compose-files` checks again before each
+  # try and writes the words the engine is given: -f for each approved file and --env-file for a
+  # private copy of the .env.
+  #
+  # WRONG: if "$@" up -d; then
+  # RIGHT: ccy-teams internal checkout-pin compose-files "$1" "$private" &&
+  #        mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" up -d
+  #
+  # The files compose-files names are a private copy (review 3, item 3), so the engine reads no
+  # compose file of the checkout: a -f, --file, --project-directory or --env-file given beside
+  # "${pinned[@]}" would hand it one again.
+  #
+  # Caught: the compose command (as ccy-host-applies-checkout-config names it) at a command
+  # position with up, run or create, on a line that is not a comment or a message and does not
+  # run compose-files, read its args into pinned and give "${pinned[@]}", in that order; and such
+  # a command given -f, --file, --project-directory or --env-file on any line. Not caught: the
+  # words given through another name, or on another line.
+  - id: ccy-compose-files-unpinned
+    pattern-either:
+      - pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))(?![^\n]*ccy-teams[ \t]+internal[ \t]+checkout-pin[ \t]+compose-files[ \t][^\n]*&&[ \t]*mapfile[ \t]+-d[ \t]+''''[ \t]+-t[ \t]+pinned[ \t]+<"\$private/args"[ \t]*&&[^\n]*"\$\{pinned\[@\]\}")[^\n#]*?(?:^[ \t]*|[;&|!][ \t]*|\$\([ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+)(?:"\$@"|podman-compose|docker-compose|(?:docker|podman)[ \t]+compose|"?\$\{?\w*[Cc][Oo][Mm][Pp][Oo][Ss][Ee]\w*(?:\[@\])?\}?"?)(?:[ \t]+(?:--?[\w-]+|"\$\{pinned\[@\]\}")(?:[ \t=]+(?!(?:up|run|create)\b)[^\s;&|-][^\s;&|]*)?)*[ \t]+(?:up|run|create)\b'
+      - pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))[^\n#]*?(?:^[ \t]*|[;&|!][ \t]*|\$\([ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+)(?:"\$@"|podman-compose|docker-compose|(?:docker|podman)[ \t]+compose|"?\$\{?\w*[Cc][Oo][Mm][Pp][Oo][Ss][Ee]\w*(?:\[@\])?\}?"?)(?:[ \t]+(?!(?:up|run|create)\b)[^\s;&|]+)*?[ \t]+(?:-f|--file|--project-directory|--env-file)(?:[ \t=]|$)[^\n]*?[ \t](?:up|run|create)\b'
+    paths:
+      include:
+        - 'files/var/local/claude-yolo/**'
+        - 'files/var/local/claude-code/**'
+    message: >
+      ccy-compose-files-unpinned: the compose engine would find its files itself, and read them
+      again by path after the check: a container session can rewrite them in between, or name
+      other files in .env. Run `ccy-teams internal checkout-pin compose-files <command> <private-dir>`
+      before each try and give the engine its words: "$@" "${pinned[@]}" up -d. See CLAUDE/QA.md
+      "ccy-compose-files-unpinned".
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: HIGH
+      dbf-class: host launcher runs compose on files it did not check at that try
+
+  # Rule: the host launcher runs git in the checkout a container mounts only with the
+  # checkout's fsmonitor and hooks turned off (Defence Before Fix; Plan 00266 Phase A, "Git in
+  # a mounted checkout"; CLAUDE/QA.md "ccy-host-git-unhardened"; the Go half is
+  # project_git_unhardened).
+  #
+  # A ccy session writes its checkout, .git/config and .git/hooks included. git ls-files and
+  # git check-ignore run core.fsmonitor, so the launcher's tracked-files and Dockerfile checks
+  # ran a program the container named, on the host, at every launch.
+  #
+  # The checkout also chooses where git works: its core.worktree (relative to .git, so
+  # ../../.ssh reaches the home folder), core.bare, or a .git gitfile or link send status,
+  # ls-files and check-ignore to another directory (Plan 00266 review 3, B1). --git-dir and
+  # --work-tree (or GIT_DIR= and GIT_WORK_TREE=) outrank all of them, and GIT_COMMON_DIR= outranks
+  # a commondir file in .git, which sends refs, objects and info/exclude to another repository
+  # (review 4, B1').
+  #
+  # WRONG: tracked=$(git ls-files "$dir")
+  # WRONG: tracked=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$dir")
+  # WRONG: tracked=$(git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$dir")
+  # RIGHT: tracked=$(GIT_COMMON_DIR="$PWD/.git/." git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$dir")
+  # RIGHT: git -C "$repo" rev-parse --git-dir   (rev-parse, config and remote start no program)
+  #
+  # Caught: git at a command position (a line's start, after ; & | !, $(, or a keyword, each
+  # followed by any NAME=value prefixes), other than rev-parse, config, remote or --version, on
+  # a line without both settings and all three repository pins that is not a comment or a
+  # message (echo, printf, print_*). Not caught: git run through a variable or a wrapper
+  # function, the settings or pins given on another line (an export), a pinned .git that is
+  # itself a link, and links, alternates or a FIFO inside .git (gitx's walk refuses those; the
+  # launcher's git only reads).
+  # entrypoint.sh is not judged: it runs inside the container, on the container's own side.
+  - id: ccy-host-git-unhardened
+    pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))(?!(?=[^\n]*core\.fsmonitor=false)(?=[^\n]*core\.hooksPath=/dev/null)(?=[^\n]*(?:--git-dir[= ]|\bGIT_DIR=))(?=[^\n]*\bGIT_COMMON_DIR=)(?=[^\n]*(?:--work-tree[= ]|\bGIT_WORK_TREE=)))[^\n#]*?(?:^[ \t]*|[;&|!][ \t]*|\$\([ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+)(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"\n]*"|[^\s"'']+)[ \t]+)*git[ \t]+(?!(?:-C[ \t]+(?:"[^"\n]*"|\S+)[ \t]+)?(?:rev-parse|config|remote|--version)\b)'
+    paths:
+      include:
+        - 'files/var/local/claude-yolo/**'
+        - 'files/var/local/claude-code/**'
+      exclude:
+        - 'files/var/local/claude-yolo/entrypoint.sh'
+    message: >
+      ccy-host-git-unhardened: a container session can write this checkout's .git/config and
+      .git/hooks, and this git runs on the host in it, so its core.fsmonitor (and a hook) is a
+      program the container chose, and its core.worktree or .git file chooses the directory git
+      works in. Give it -c core.fsmonitor=false -c core.hooksPath=/dev/null and pin the
+      repository with --git-dir, --work-tree (or GIT_DIR= and GIT_WORK_TREE=) and GIT_COMMON_DIR=.
+      See CLAUDE/QA.md "ccy-host-git-unhardened".
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: HIGH
+      dbf-class: host git runs a mounted checkout's own config
+
+  # Rule: every word a shell hands tmux that the source does not spell ends in an escaped ';'
+  # (Defence Before Fix; Plan 00266 security review finding 2; CLAUDE/QA.md
+  # "tmux-command-word-unescaped"; the Go half is project_tmux_command_word).
+  #
+  # tmux reads its arguments after its own options as commands: a word ending in ';' ends the
+  # command it is in, and the words after it run as the next tmux command. A replayed record
+  # word 'x;' ended new-session, and run-shell after it ran a host command.
+  #
+  # WRONG: tmux -L "$CCY_TMUX_SOCKET" attach-session -t "=$name"
+  # RIGHT: tmux -L "$CCY_TMUX_SOCKET" attach-session -t "=${name/%;/\\;}"
+  # RIGHT: ccy_tmux attach-session -t "=$name"   (the library's wrapper escapes every word)
+  #
+  # Caught: tmux at a command position (a line's start, after ; & | ! (, or a keyword, or env
+  # and its -u options) whose words, on that line or the lines it continues onto, include a
+  # double-quoted word that ends in an expansion other than ${name/%;/\\;}; the value of -L
+  # or -S is tmux's own option and not judged. Not caught: tmux run through a variable, an
+  # unquoted expansion, or a word built before the call.
+  - id: tmux-command-word-unescaped
+    pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))(?:[^\n#]|(?<=\S)#)*?(?:^[ \t]*|[;&|!(][ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+|\benv(?:[ \t]+-u[ \t]+\S+)*[ \t]+)tmux[ \t](?:[^\n"''#\\]|(?<=\S)#|\\\n|\\[^\n]|"[^"\n]*"|''[^''\n]*'')*?(?<!-[LS][ \t])"[^"\n]*(?:\$[A-Za-z_][A-Za-z0-9_]*|\$[@*#?$!0-9]|\$\{[^}\n]*\}|\$\([^()\n]*\))(?<!/%;/\\\\;\})"'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+    message: >
+      tmux-command-word-unescaped: this word reaches tmux's command parser as it is, so a value
+      ending in ';' ends the tmux command and the words after it run as tmux commands (run-shell
+      is a host command). Escape it as "${name/%;/\\;}" (a list as "${@/%;/\\;}"), or run tmux
+      through ccy_tmux. See CLAUDE/QA.md "tmux-command-word-unescaped".
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: HIGH
+      dbf-class: words handed to tmux's command parser unescaped
+
+  # Rule: the host never reaches a checkout file by its path, only through the Go front's
+  # os.Root (Defence Before Fix; Plan 00266 security review finding 10; CLAUDE/QA.md
+  # "ccy-host-checkout-path-by-name"; the Go half is project_checkout_path_seam).
+  #
+  # A ccy session writes its checkout, so any name under it can be a link the container put
+  # there, swapped in at any time, a live session of the same checkout included. The launcher
+  # removed .claude/ccy/sessions with rm -rf, appended to allowed-hostnames, copied and edited
+  # the custom Dockerfile, chmod-swept $PWD/.claude and read and removed the restart request,
+  # all by path, so each could act on a host file the container chose.
+  #
+  # WRONG: rm -rf .claude/ccy/sessions
+  # WRONG: local request_file="$PWD/$CCY_RESTART_REQUEST_REL"
+  # RIGHT: "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove-tree .claude/ccy/sessions
+  #        (F26: read, copy-out, put, append-line, remove, remove-dir, remove-tree, count-dirs,
+  #        private-modes; --checkout-files, --env-local-copy and checkout-pin are the others)
+  #
+  # Caught: .claude/ccy or $PWD/ at the start of a word, quoted or not, on a line that is not a
+  # comment, outside a message (echo, printf, print_* up to a redirection, a pipe or the end
+  # of the logical line; a string appended with +=), a heredoc, an existence test ([ -f X ]),
+  # a comparison (== X), a git ls-files or check-ignore pathspec, a front question that opens
+  # it through an os.Root, and the container's own path /workspace/.claude/ccy. Not caught: a
+  # path inside a quoted string after a space (prose, such as a prompt handed to claude), a
+  # path built from pieces or held in a variable named elsewhere, and a message redirected
+  # into the checkout. Test suites build their own checkouts and are not judged, nor is
+  # entrypoint.sh, which runs inside the container.
+  - id: ccy-host-checkout-path-by-name
+    pattern-either:
+      - patterns:
+          - pattern-regex: '(?m)^(?![ \t]*#)(?![^\n]*(?:--checkout-files?[ \t]|--env-local-copy[ \t]|\bcheckout-pin[ \t]))(?![^\n]*\bgit[ \t][^\n]*[ \t](?:ls-files|check-ignore)\b)(?:[^\n#"'']|\$\{?#|"[^\n"]*"|''[^\n'']*'')*?(?:"(?:[^\n"]*[^\s"])?|''(?:[^\n'']*[^\s''])?)?(?<!\[ -[a-zA-Z] )(?<!\[ -[a-zA-Z] ")(?<!\[ ! -[a-zA-Z] )(?<!\[ ! -[a-zA-Z] ")\K(?<![\w.$}-])(?<!/workspace/)(?:\.claude/ccy\b|\$(?:PWD|\{PWD\})"?/)'
+          - pattern-not-regex: '(?s)<<-?[ \t]*[''"]?(\w+)[''"]?[^\n]*\n.*?\n[ \t]*\1[ \t]*\n'
+          - pattern-not-regex: '\b(?:echo|printf|print_\w+)\b(?:[^\n>|;&\\"'']|"[^"\n]*"|''[^''\n]*''|\\[^\n]|\\\n)*'
+          - pattern-not-regex: '\+="[^"]*"'
+          - pattern-not-regex: '\[\[?[ \t]+(?:![ \t]+)?-[a-zA-Z][ \t]+(?:"[^"\n]*"|[^\s\]]+)'
+          - pattern-not-regex: '(?:==|!=)[ \t]+[^\s\]]+'
+      # A function's stdout that is a checkout path and nothing else hands the path to its
+      # caller, which then acts on it by name through a variable (a bind, a test, a read).
+      - pattern-regex: '(?m)^[ \t]*(?:echo|printf[ \t]+''%s\\n'')[ \t]+"[^\s"]*/\.claude/ccy(?:/[^\s"]*)?"[ \t]*;?[ \t]*$'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+      exclude:
+        - 'scripts/test-*.bash'
+        - 'files/var/local/claude-yolo/entrypoint.sh'
+    message: >
+      ccy-host-checkout-path-by-name: a container session can put a link at any name in its
+      checkout, so the host acting on this path by name can read, write, remove or bind a host
+      file the container chose. Reach it through the front, which opens it in an os.Root:
+      "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" VERB REL. See CLAUDE/QA.md
+      "ccy-host-checkout-path-by-name".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: HIGH
+      dbf-class: host code names a checkout file by path, so a planted link redirects it
+
+  # Rule: ccy makes a token only after its SSH/GitHub step (Defence Before Fix).
+  #
+  # WRONG: a menu shown before that step (Quick Launch's summary) calling create_token, which
+  #        needs the GitHub token that step sets: it stopped on "create_token() called without
+  #        GH_TOKEN ... internal script error".
+  # RIGHT: in the launcher, after the lines `build_ssh_mounts_and_validate ...` and
+  #        `: "${CCY_GITHUB_STEP_DONE:=true}"`; in a function, after an
+  #        `if [ "${CCY_GITHUB_STEP_DONE:-}" != true ]; then ... fi` that records the request
+  #        (CCY_TOKEN_REQUEST) for the launcher to make after that step, and returns.
+  #
+  # Caught: a create_token call with quoted arguments, on a line that is not a comment, unless
+  # the launcher's marked GitHub step comes before it in the file, or the guard comes before it
+  # in the same function. Not caught: a guard whose body does not return, and a call through a
+  # variable or another function name; those are left to review.
+  - id: ccy-token-made-before-github-step
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n#]*\bcreate_token[ \t]+"[^\n]*'
+      - pattern-not-regex: '(?s)\nbuild_ssh_mounts_and_validate\b[^\n]*\n(?:#[^\n]*\n)*: "\$\{CCY_GITHUB_STEP_DONE:=true\}"\n.*'
+      - pattern-not-regex: '(?s)if \[ "\$\{CCY_GITHUB_STEP_DONE:-\}" != true \]; then\n(?:(?!\n\}).)*?\n[ \t]*fi\n(?:(?!\n\}).)*?\bcreate_token[ \t]+"[^\n]*'
+    message: >
+      ccy-token-made-before-github-step: create_token runs a container that needs the GitHub
+      token, which the launch sets at its SSH/GitHub step. Reached before that step, it stops
+      the launch on an internal error. In the launcher, call it after the line
+      : "${CCY_GITHUB_STEP_DONE:=true}"; in a function, record the request in CCY_TOKEN_REQUEST when
+      CCY_GITHUB_STEP_DONE is not true and return, as select_token does.
+    paths:
+      include:
+        - 'files/var/local/claude-yolo/**'
+        - 'files/var/local/claude-code/**'
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a path that needs the GitHub token is reachable before the launch sets it
+
+  # bash-either-or-expansion (Defence Before Fix, lts-agentic-ccy#110): `${x:+A}${x:-B}` read
+  # as "A when x is set, else B". `:-` yields B only when x is empty; when x is set it yields x
+  # itself, so the pair prints A then x ("Renewing token workwork"). Caught: the two forms on one
+  # code line for the same parameter. RIGHT: an explicit if, or `${x:+A}` with B chosen apart.
+  - id: bash-either-or-expansion
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n]*\$\{(\w+):\+[^}\n]*\}[^\n]*\$\{\1:-'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+        - 'helpers/**'
+        - 'fedora-install/**'
+        - 'tests/**'
+        - 'CLAUDE/Plan/**'
+        - 'run.bash'
+    message: >
+      bash-either-or-expansion: `${x:-B}` is x itself when x is set, so `${x:+A}${x:-B}` prints A
+      followed by x, not A alone. Choose with an explicit if (`what=B; [ -z "$x" ] || what="A"`).
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: an either-or written as `${x:+A}${x:-B}` repeats x when it is set
+
+  # prompt-loop-read-unchecked (Defence Before Fix, lts-agentic-ccy#110): a re-prompt loop
+  # (`while true` / `while :`) whose `read` result is not checked. At the end of input `read`
+  # fails with the variable empty; the loop takes that as a bad answer and asks again, for ever.
+  # `set -e` does not end it wherever errexit is suspended: inside a function called on the left
+  # of `&&` or `||`, in an `if` condition, or behind `!`. `ccy --create-token` with no terminal
+  # spun printing "Token name cannot be empty" until killed.
+  #
+  # WRONG: while true; do read -rp "Name: " name; ...; done
+  # RIGHT: `read ... || { echo "input closed" >&2; exit 1; }`, `if ! read ...; then`, or the
+  #        launcher's `ccy_read` (lib/prompt-read.bash), which ends the launch at end of input.
+  #
+  # Caught: an unguarded `read` (no `||`, `&&` or here-string on its line) at the start of a line
+  # inside a `while true`/`while :` loop, before the loop's first `done`. Not caught: a read
+  # after a nested loop's `done`, a read in a pipeline, and a loop whose condition is not true.
+  - id: prompt-loop-read-unchecked
+    patterns:
+      - pattern-regex: '(?m)^[ \t]*while[ \t]+(?:true|:)[ \t]*;?[ \t]*(?:do)?[ \t]*\n(?:(?![ \t]*done\b)[^\n]*\n)*?[ \t]*read\b(?![^\n]*(?:<<<|\|\||&&))[^\n]*$'
+      - pattern-not-regex: '(?m)^[^\n]*#[ \t]*FAIL-FAST-OK:[^\n]*$'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+        - 'helpers/**'
+        - 'fedora-install/**'
+        - 'tests/**'
+        - 'CLAUDE/Plan/**'
+        - 'run.bash'
+    message: >
+      prompt-loop-read-unchecked: this re-prompt loop does not check its `read`. At the end of
+      input read fails with the answer empty, the loop asks again, and wherever errexit is
+      suspended (a caller's `&&`, `||`, `if` or `!`) it spins for ever. End it on a failed read:
+      `read ... || { echo "input closed" >&2; exit 1; }`, or in the ccy launcher `ccy_read`.
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a prompt loop that never checks read's status spins at end of input
+
+  # loop-stdin-swallowed-by-ssh (Plan 00268): a loop that reads its stdin (`while read`, fed
+  # by `done <<<`, `done <`, a pipe or the caller) whose body runs ssh, which reads that same
+  # stdin. ssh takes every line still unread and sends it to the remote command, so the loop
+  # runs once. Plan 00268's fetch lost all but the first evidence file to it: the body called
+  # `guest`, a function around `vmtest member-ssh`, and seven files went with the guest.
+  #
+  # WRONG: while IFS= read -r name; do guest "cat $name" >"out/$name"; done <<<"$names"
+  # RIGHT: ... guest "cat $name" </dev/null >"out/$name" ...   (or `ssh -n`)
+  # RIGHT: while IFS= read -r -u 3 name; do ...; done 3<"$file"   (the loop reads fd 3)
+  #
+  # Caught: ssh or `member-ssh` (vmtest) named on a body line, a one-line loop, and a call in
+  # the body (in command position: line start, after `;|&(!{`, a keyword such as if, then or
+  # do, or VAR=x words) to a function defined earlier in the same file whose own body names
+  # ssh. Cleared by `</dev/null` on the call's line, by `-n` among ssh's own options (before
+  # its host; a remote `sudo -n` or a `grep -n` does not clear it), by `read -u N` or
+  # `read ... <&N`, and by ssh named only in a string assigned to a variable
+  # (GIT_SSH_COMMAND="ssh ...": git runs it on its own pipes). The fixture's todoruleid and
+  # todook lines pin what it gets wrong; CLAUDE/QA.md "loop-stdin-swallowed-by-ssh" lists
+  # them. shellcheck's SC2095 sees direct ssh only, never a wrapper, which is the form that bit.
+  - id: loop-stdin-swallowed-by-ssh
+    patterns:
+      - pattern-either:
+          - pattern-regex: '(?m)^[^\n#]*\b(?:while|until)\b[^\n#]*\bread\b(?![^\n]*(?:[ \t]-[A-Za-z]*u|<&))[^\n]*\n(?:(?![ \t]*done\b)[^\n]*\n)*?(?![ \t]*done\b)[^\n#]*(?<![\w.$=-])(?<!=["''])(?:member-)?ssh(?![\w.-])(?!(?:[ \t]+(?:-[A-Za-z]*[BbcDEeFIiJLlmOopQRSWw][ \t]+[^\s-]\S*|-[A-Za-z]+))*?[ \t]+-[AaCfGgKkMNqsTtVvXxYy46]*n[A-Za-z]*(?=[ \t]|$))(?![^\n]*<[ \t]*/dev/null)[^\n]*$'
+          - pattern-regex: '(?m)^[^\n#]*\b(?:while|until)\b[^\n#]*\bread\b(?![^\n]*(?:[ \t]-[A-Za-z]*u|<&))[^\n#]*\bdo\b[^\n#]*(?<![\w.$=-])(?<!=["''])(?:member-)?ssh(?![\w.-])(?!(?:[ \t]+(?:-[A-Za-z]*[BbcDEeFIiJLlmOopQRSWw][ \t]+[^\s-]\S*|-[A-Za-z]+))*?[ \t]+-[AaCfGgKkMNqsTtVvXxYy46]*n[A-Za-z]*(?=[ \t]|$))(?![^\n]*<[ \t]*/dev/null)[^\n]*$'
+          # The wrapper: `\1` is the function's name; \K starts the finding at the loop.
+          - pattern-regex: '(?m)^(?:function[ \t]+)?([A-Za-z_][\w-]*)[ \t]*\(\)[ \t]*\{?[ \t]*\n(?:(?!\}[ \t]*$)[^\n]*\n)*?[^\n#]*(?<![\w.$=-])(?<!=["''])(?:member-)?ssh(?![\w.-])(?!(?:[ \t]+(?:-[A-Za-z]*[BbcDEeFIiJLlmOopQRSWw][ \t]+[^\s-]\S*|-[A-Za-z]+))*?[ \t]+-[AaCfGgKkMNqsTtVvXxYy46]*n[A-Za-z]*(?=[ \t]|$))(?![^\n]*<[ \t]*/dev/null)[^\n]*\n[\s\S]*?\K^[^\n#]*\b(?:while|until)\b[^\n#]*\bread\b(?![^\n]*(?:[ \t]-[A-Za-z]*u|<&))[^\n]*\n(?:(?![ \t]*done\b)[^\n]*\n)*?(?![ \t]*done\b)(?:[^\n#]*(?:[;|&(!]|(?<!\$)\{|\b(?:then|do|else|if|elif|while|until))[ \t]*|[ \t]*)(?:[A-Za-z_]\w*=[^\s]*[ \t]+)*\1(?![\w.-])(?![^\n]*<[ \t]*/dev/null)[^\n]*$'
+      - pattern-not-regex: '(?m)^[^\n]*#[ \t]*FAIL-FAST-OK:[^\n]*$'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+        - 'helpers/**'
+        - 'fedora-install/**'
+        - 'tests/**'
+        - 'CLAUDE/Plan/**'
+        - 'run.bash'
+    message: >
+      loop-stdin-swallowed-by-ssh: this loop reads its stdin, and ssh in its body reads the
+      same stdin, so ssh takes every line not yet read and the loop runs once. Give the call
+      `</dev/null` (or ssh `-n`), or read the loop on its own descriptor: `while read -r -u 3
+      x; do ...; done 3<"$file"`. A function that runs ssh (`vmtest member-ssh`) counts.
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a loop reading stdin runs ssh, which swallows the rest of the loop's input
+
+  # Rule: a launcher never sets the auto-compact window from a fixed value, because the
+  # variable beats the project's own autoCompactWindow setting (lts-agentic-ccy issue 119).
+  #
+  # WRONG: -e "CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-600000}"
+  # WRONG: export CLAUDE_CODE_AUTO_COMPACT_WINDOW=600000
+  # RIGHT: ccy_window=$("$SCRIPT_DIR/claude-yolo" --compact-window "$PWD") || exit 1
+  #        ... ${ccy_window:+-e "$ccy_window"} ...
+  #
+  # What, why, what it does not see and how to fix: CLAUDE/QA.md, "ccy-compact-window-fixed".
+  - id: ccy-compact-window-fixed
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n#]*\bCLAUDE_CODE_AUTO_COMPACT_WINDOW=(?:\$\{CLAUDE_CODE_AUTO_COMPACT_WINDOW:?[-=][^}]*\}|[0-9"''])'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+      exclude:
+        - 'scripts/test-*.bash'
+    message: >
+      ccy-compact-window-fixed: CLAUDE_CODE_AUTO_COMPACT_WINDOW beats the project's own
+      autoCompactWindow setting, so setting it from a fixed value overrides every project's
+      window. Ask the front, which decides (export, then the project's setting, then the
+      default): ccy_window=$("$SCRIPT_DIR/claude-yolo" --compact-window "$PWD") || exit 1,
+      and pass ${ccy_window:+-e "$ccy_window"}. See CLAUDE/QA.md "ccy-compact-window-fixed".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a launcher sets the auto-compact window over the project's own setting
+
+  # Rule: a sandboxed launch is never bounded with timeout (issue #593).
+  #
+  # `timeout N flatpak run ...` signals the flatpak client, and the client does not pass the signal
+  # into the sandbox: the program inside keeps running, and `--kill-after` kills only the client.
+  # Waiting for it to quit by itself cannot work either (it never receives anything to quit on),
+  # which a 20 s start check on a desktop proved: its Lightning was ended by the reaper every time.
+  #
+  # WRONG: timeout 20 flatpak run "$app" --run ... || rc=$?
+  # RIGHT: flatpak run "$app" --run ... & client=$!
+  #        ...stop the program in the sandbox directly (its pid on the host), then wait "$client"
+  #
+  # Any `timeout` whose command, backslash continuations included, runs flatpak. What it does not
+  # see, and how to fix a finding: CLAUDE/QA.md, "bounded-launch-not-awaited".
+  - id: bounded-launch-not-awaited
+    patterns:
+      - pattern-regex: '(?m)^[ \t]*timeout\b(?=(?:[^\n]*\\\n)*[^\n]*\bflatpak\b)'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+        - 'helpers/**'
+        - 'CLAUDE/Plan/**'
+      exclude:
+        - 'scripts/test-*.bash'
+    message: >
+      bounded-launch-not-awaited: timeout signals the flatpak client, which does not pass the
+      signal into the sandbox, so the program inside is never stopped by it. Run the client in the
+      background and stop the sandboxed program directly. See CLAUDE/QA.md
+      "bounded-launch-not-awaited".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a stop signal sent to a wrapper (timeout around flatpak run) that does not forward it into the sandbox
+
+  # Rule: a deploy does not announce that its work is put off to the next run (issue #543).
+  #
+  # Plan 00276's deploy built the fork, found a Lightning window open, printed "installs on the
+  # next run with Lightning closed" and PASSED, so meta-deploy counted the install as done and the
+  # owner ran upstream for a day believing it was the fork. A step the run could not do is a
+  # failure that names the step, never a message on a passing run.
+  #
+  # WRONG: printf '==> built %s; installs on the next run with Lightning closed\n' "$sha"
+  # RIGHT: printf '[FAIL] not installed: quit every window and run again\n' >&2; exit 1
+  #
+  # A line that carries [FAIL], [WARN], [FATAL] or [ABORT] is a failure message and is not read.
+  # What it does not see: CLAUDE/QA.md, "deploy-defers-and-passes".
+  - id: deploy-defers-and-passes
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)(?![^\n]*\[(?:FAIL|WARN|FATAL|ABORT)\])[^\n]*(?:\b(?:installs?|applies|applied|runs?|happens?|finish(?:es)?|completes?)[ \t]+(?:on|at|in|with|until)[ \t]+the[ \t]+next[ \t]+(?:run|deploy|meta-deploy)\b|\bnext[ \t]+run[ \t]+with\b[^\n]*\b(?:closed|quit|stopped)\b)'
+    paths:
+      include:
+        - 'CLAUDE/Plan/**'
+      exclude:
+        - 'CLAUDE/Plan/**/test_*'
+        - 'CLAUDE/Plan/**/JOURNAL/**'
+        - 'CLAUDE/Plan/**/subagent-reports/**'
+        - 'CLAUDE/Plan/Completed/**'
+    message: >
+      deploy-defers-and-passes: this line says work is left for the next run. A step the run could
+      not do is a failure that names the step ([FAIL] and a non-zero exit), not a message on a
+      passing run. See CLAUDE/QA.md "deploy-defers-and-passes".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a deploy puts a step off to the next run and passes, so the run is counted as done
+
+  # Rule: a go build run by a script stamps nothing from git (issue #643).
+  #
+  # go build stamps the binary with the VCS state of the module's checkout by running git there,
+  # and that git reads the caller's environment. A git hook runs with GIT_DIR and GIT_INDEX_FILE
+  # set for the repository being committed, so a QA tool the hook builds from this checkout asked
+  # git about the wrong repository; in a linked worktree that git exited 128, the build failed,
+  # and the pre-merge-commit hook refused every merge git completed on its own.
+  #
+  # WRONG: go build -o "$out" ./cmd/tool
+  # RIGHT: go build -buildvcs=false -o "$out" ./cmd/tool
+  #
+  # No tool of this repository reads the stamp; the release builds already pass the flag.
+  # A regex, not a parsed rule: a parsed rule makes semgrep parse every file in its scope, and
+  # the gate refuses the files its bash grammar cannot read (issue #389). The flag counts only on
+  # the go build line itself; a go build inside a quoted string or a comment is not a call.
+  # What it does not see: CLAUDE/QA.md, "go-build-reads-caller-git".
+  - id: go-build-reads-caller-git
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n]*?(?:^|[;&|(!{]|\$\(|\b(?:if|then|do|else|elif|while|until|time|exec)[ \t])[ \t]*(?:env[ \t]+(?:-[^ \t\n]+[ \t]+)*)?(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t\n]*[ \t]+)*go[ \t]+build\b(?![^\n]*-buildvcs=false)'
+      - pattern-not-regex: '(?m)^[^''\n]*(?:''[^''\n]*''[^''\n]*)*''[^''\n]*\bgo[ \t]+build\b[^\n]*$'
+      - pattern-not-regex: '(?m)^[^"\n]*(?:"[^"\n]*"[^"\n]*)*"[^"\n]*\bgo[ \t]+build\b[^\n]*$'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+        - 'helpers/**'
+        - 'fedora-install/**'
+        - 'extensions/**'
+        - 'tests/**'
+        - 'src-go/**'
+        - 'CLAUDE/Plan/**'
+        - 'run.bash'
+        - 'vault.bash'
+    message: >
+      go-build-reads-caller-git: this go build stamps the binary from git, which reads the
+      caller's GIT_DIR (set inside a git hook) and fails or stamps the wrong repository. Pass
+      -buildvcs=false on the go build line. See CLAUDE/QA.md "go-build-reads-caller-git".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a build that asks git about its checkout through the caller's git environment
+
+  # Rule: a plan script makes its throwaway git repositories under PLAN_GIT_TMP (issue #697).
+  #
+  # plan_start_log puts the run directory, PLAN_RUN_DIR, inside the checkout the script runs in
+  # (untracked/plan-runs/...). Plan 00194's fake acceptance, run by qa-changed in a linked
+  # worktree, git-initialised fixture projects there, and the nested .git left behind kept the
+  # worktree from being removed and its merged branch from being deleted.
+  #
+  # WRONG: git init -q "${PLAN_RUN_DIR}/scratch-repo"
+  # RIGHT: plan_git_tmp; git init -q "${PLAN_GIT_TMP}/scratch-repo"
+  #
+  # Positive form: a path reaches git init through variables, functions that print it and
+  # arguments to another script, which no pattern can follow, so the git init, git clone,
+  # git worktree add or git submodule add line itself names PLAN_GIT_TMP (a directory under the
+  # system temp that _planlib.inc.bash removes on exit). A git run through another command that
+  # is not a leg runner (a container entry: lxc-attach, runuser, podman exec) is not read; it
+  # makes its repository inside the container. A repository made only when it is absent, and
+  # reused otherwise, is kept between runs on purpose and is not a throwaway one.
+  # What it does not see: CLAUDE/QA.md, "plan-git-repo-in-checkout".
+  - id: plan-git-repo-in-checkout
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)(?![^\n#]*\b(?:PLAN_GIT_TMP|plan_git_cache)\b)[^\n]*?(?:^|[;&|(!{]|\$\(|\b(?:if|then|do|else|elif|while|until|time|exec)[ \t])[ \t]*(?:env[ \t]+(?:-[^ \t\n]+[ \t]+)*)?(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t\n]*[ \t]+)*(?:(?:command|sudo|nice|timeout[ \t]+[^ \t\n]+)[ \t]+)*(?:[A-Za-z_][A-Za-z0-9_]*[ \t]+"[^"\n]*"[ \t]+)?git(?:[ \t]+(?:-[cC][ \t]+[^ \t\n]+|--?[A-Za-z][A-Za-z-]*(?:=[^ \t\n]+)?))*[ \t]+(?:init|clone|worktree[ \t]+add|submodule[ \t]+add)\b[^\n]*'
+      - pattern-not-regex: '(?m)^[^''\n]*(?:''[^''\n]*''[^''\n]*)*''[^''\n]*\bgit\b[^''\n]*\b(?:init|clone|add)\b[^\n]*$'
+    paths:
+      include:
+        - 'CLAUDE/Plan/**'
+      exclude:
+        - 'CLAUDE/Plan/**/*.md'
+        - 'CLAUDE/Plan/**/JOURNAL/**'
+        - 'CLAUDE/Plan/**/subagent-reports/**'
+    message: >
+      plan-git-repo-in-checkout: this plan script makes a git repository at a path that names
+      neither PLAN_GIT_TMP nor plan_git_cache, so a run in a worktree can leave a nested .git
+      inside the checkout (PLAN_RUN_DIR and untracked/ are under it), which keeps the worktree
+      and its branch from being removed. A throwaway repository: call plan_git_tmp and make it
+      under "${PLAN_GIT_TMP}" on this line. One kept between runs: make it at
+      "$(plan_git_cache <name>)" on this line. See CLAUDE/QA.md "plan-git-repo-in-checkout".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a plan script makes a throwaway git repository where a run can leave it inside the checkout
+
+  # Rule: a shell command never writes to its console by reopening it through a /dev path
+  # (issue #704).
+  #
+  # /dev/stdout, /dev/stderr and /dev/fd/N are links to the descriptor's file: opening one is a
+  # NEW open, and when the console is a regular file that open truncates it and gets an offset
+  # of its own. The plan library split its run log with tee onto /dev/fd/3, so a plan script's
+  # output captured to a file lost the line printed before the log opened, and writes through
+  # the original descriptor could overwrite the run's own output (Plan 00276's rollback.bash
+  # list, cut at its first line). A pipe or a terminal has no offset, so only a file shows it.
+  #
+  # WRONG: tee /dev/fd/3 <"${fifo}" | awk ... >"${log}"
+  # RIGHT: tee "${logFifo}" <"${fifo}"   (tee's own stdout is the inherited descriptor)
+  # WRONG: printf 'oops\n' >/dev/stderr
+  # RIGHT: printf 'oops\n' >&2
+  #
+  # A regex, not a parsed rule (issue #389). awk's quoted `> "/dev/stderr"` is not read: gawk
+  # writes those names to its descriptors without opening them.
+  # What it does not see: CLAUDE/QA.md, "console-reopened-by-path".
+  - id: console-reopened-by-path
+    pattern-regex: '(?m)^(?![ \t]*#)[^\n]*?(?:(?:^|[;&|({!]|\$\(|\b(?:then|do|else|exec)[ \t])[ \t]*tee(?:[ \t]+[^ \t\n|;&<>]+)*?[ \t]+["'']?/dev/(?:stdout|stderr|fd/[0-9]+)\b|(?<![<>&0-9"''])[0-9]?>>?[ \t]*/dev/(?:stdout|stderr|fd/[0-9]+)\b)'
+    message: >
+      console-reopened-by-path: this line writes to /dev/stdout, /dev/stderr or /dev/fd/N by
+      path. That is a new open of the descriptor's file: when the console is a regular file it
+      truncates it and keeps an offset of its own, so earlier output is lost and later writes
+      overwrite each other. Write through the descriptor (>&2, or tee's own stdout) instead.
+      See CLAUDE/QA.md "console-reopened-by-path".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a shell command reopens its console by path, so output captured to a file is cut and overwritten

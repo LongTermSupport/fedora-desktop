@@ -102,7 +102,7 @@ Additional advantages claimed:
 - [x] ✅ PHPantom responds correctly to core LSP methods used by Claude Code
 - [x] ✅ No show-stopping bugs or missing features for typical PHP development
 - [x] ✅ User confirms go/no-go — user requested dual-install approach (both LSPs available)
-- [ ] ⬜ Live accuracy comparison deferred to post-implementation (requires container rebuild)
+- [ ] ⬜ Live accuracy comparison left until after implementation (requires container rebuild)
 
 ### Phase 2: Implementation — Dual LSP with Plugin Switching
 
@@ -227,7 +227,7 @@ Additional advantages claimed:
   - `node:20-trixie-slim` rejected as alternative (unnecessary base image change risk)
   - All required LSP methods supported; Claude Code LSP config unaffected
   - 16 open issues reviewed: no show-stoppers, mostly enhancement requests + template edge cases
-  - Cannot live-test in this container (GLIBC mismatch) — Task 1.2/1.3 deferred to post-implementation
+  - Cannot live-test in this container (GLIBC mismatch) — Task 1.2/1.3 left until after implementation
   - **Recommendation: proceed to Phase 2** — technical viability confirmed, live testing after container rebuild
 - **Phase 2 implementation completed:**
   - Dockerfile: added Rust musl multi-stage build (`phpantom-builder` stage), pins PHPantom v0.7.0

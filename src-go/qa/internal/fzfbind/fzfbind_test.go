@@ -94,6 +94,103 @@ func TestHiddenAction(t *testing.T) {
 	}
 }
 
+// TestReadArgs: each action's argument is kept beside its name ("" for none), so a rule can
+// judge what a transform or reload runs (Plan 00288).
+func TestReadArgs(t *testing.T) {
+	cases := []struct {
+		spec string
+		args [][]string
+	}{
+		{"down:transform(" + helper + " down)", [][]string{{helper + " down"}}},
+		{"tab:toggle+down", [][]string{{"", ""}}},
+		{"ctrl-x:execute(rm {})+accept,q:abort", [][]string{{"rm {}", ""}, {""}}},
+		{"ctrl-o:execute:vim {}", [][]string{{"vim {}"}}},
+		{"up:transform[" + helper + " up]", [][]string{{helper + " up"}}},
+	}
+	for _, c := range cases {
+		got, _, err := Read(c.spec)
+		if err != nil || len(got) != len(c.args) {
+			t.Errorf("Read(%q) = %+v err=%v, want %d bindings", c.spec, got, err, len(c.args))
+			continue
+		}
+		for i := range got {
+			if !slices.Equal(got[i].Args, c.args[i]) {
+				t.Errorf("Read(%q)[%d].Args = %q, want %q", c.spec, i, got[i].Args, c.args[i])
+			}
+		}
+	}
+}
+
+// helper is the one command a key may transform with: the play's root-owned install, named by
+// its full path so PATH cannot put another program in its place.
+const helper = "/usr/local/bin/_bash-history-pick"
+
+// TestHiddenActionAllowedHelper: on a key, a transform is visible only when its argument is
+// exactly one call of the allowed helper with plain words (Plan 00288, the owner's option A).
+func TestHiddenActionAllowedHelper(t *testing.T) {
+	key := func(actions []string, args []string) Binding {
+		return Binding{Trigger: "down", Actions: actions, Args: args}
+	}
+	tr := []string{"transform"}
+	cases := []struct {
+		name string
+		b    Binding
+		want string
+	}{
+		{"(a) helper transform", key(tr, []string{helper + " down"}), ""},
+		{"(b) inline shell", key(tr, []string{"echo down"}), "transform"},
+		{"(c) unlisted helper", key(tr, []string{"/usr/local/bin/_other-helper down"}), "transform"},
+		{"(c) the helper by bare name, found through PATH", key(tr, []string{"_bash-history-pick down"}), "transform"},
+		{"(d) semicolon", key(tr, []string{helper + " down; rm x"}), "transform"},
+		{"(d) pipe", key(tr, []string{helper + " down | sh"}), "transform"},
+		{"(d) and-list", key(tr, []string{helper + " down && rm x"}), "transform"},
+		{"(d) command substitution", key(tr, []string{helper + " $(id)"}), "transform"},
+		{"(d) backquote", key(tr, []string{helper + " `id`"}), "transform"},
+		{"(d) a variable", key(tr, []string{helper + " $FZF_QUERY"}), "transform"},
+		{"(d) a quoted variable", key(tr, []string{helper + ` "$FZF_QUERY"`}), "transform"},
+		{"(d) redirect", key(tr, []string{helper + " down >x"}), "transform"},
+		{"(e) reload stays hidden, even of the helper", key([]string{"reload"}, []string{helper + " up"}), "reload"},
+		{"execute stays hidden", key([]string{"execute"}, []string{helper + " down"}), "execute"},
+		{"become stays hidden", key([]string{"become"}, []string{helper + " down"}), "become"},
+		{"transform-query stays hidden", key([]string{"transform-query"}, []string{helper + " down"}), "transform-query"},
+		{"chained after a hidden action", key([]string{"execute", "transform"}, []string{"rm x", helper + " down"}), "execute"},
+		{"no argument recorded", key(tr, nil), "transform"},
+		{"(f) event unchanged", Binding{Trigger: "focus", Actions: tr, Args: []string{"echo x"}}, ""},
+	}
+	for _, c := range cases {
+		if got := HiddenAction(c.b); got != c.want {
+			t.Errorf("%s: HiddenAction(%+v) = %q, want %q", c.name, c.b, got, c.want)
+		}
+	}
+}
+
+// TestHiddenActionReadsAllowedHelper: the allowance holds through Read, the path both the
+// shell gate and the Go analyzer take (g).
+func TestHiddenActionReadsAllowedHelper(t *testing.T) {
+	cases := []struct {
+		spec string
+		want []string
+	}{
+		{"down:transform(" + helper + " down),up:transform(echo up)", []string{"", "transform"}},
+		// The "action:argument" form takes the rest of the specification as its argument, so a
+		// binding after it is part of the helper's argument and the key is hidden (fd.7, F2).
+		{"down:transform:" + helper + " down,ctrl-x:execute(rm x)", []string{"transform"}},
+		{"down:transform:" + helper + " down", []string{""}},
+	}
+	for _, c := range cases {
+		got, open, err := Read(c.spec)
+		if err != nil || open != "" || len(got) != len(c.want) {
+			t.Errorf("Read(%q) = %+v open=%q err=%v, want %d bindings", c.spec, got, open, err, len(c.want))
+			continue
+		}
+		for i, b := range got {
+			if h := HiddenAction(b); h != c.want[i] {
+				t.Errorf("Read(%q)[%d]: HiddenAction = %q, want %q", c.spec, i, h, c.want[i])
+			}
+		}
+	}
+}
+
 func TestClosesThenBinds(t *testing.T) {
 	if !ClosesThenBinds("^", "x^,ctrl-a:accept") {
 		t.Error("a closing caret followed by a comma is a second binding")

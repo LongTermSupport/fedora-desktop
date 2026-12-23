@@ -347,8 +347,7 @@ akmods_building() {
     [[ "$status" == *"Building"* ]]
 }
 if akmods_building; then
-    echo "Waiting for akmods to complete kernel module builds..."
-    echo "(Press Ctrl+C to cancel)"
+    echo "Waiting for akmods to complete kernel module builds... (Press Ctrl+C to cancel)"
 
     count=0
     while akmods_building && [ "$count" -lt 60 ]; do
@@ -361,6 +360,12 @@ if akmods_building; then
         echo "Warning: akmods took longer than 5 minutes, proceeding anyway"
     fi
 fi
+
+# Clear what the updates leave behind and report the disks (Plan 00289): the journal to its
+# cap, each filesystem's free space. Never stops the shutdown; a part that failed
+# is listed with the update steps. Called by name, not path: sudo's root-owned secure_path
+# holds /usr/local/bin, and the suite stubs the command on PATH.
+update-only --tidy || step_failed "regenerable-data clean-up"
 
 # Warn, count down, warn at one minute — as the user, through ccy-sessions, so the signals
 # reach each project's own daemon. The power action itself is root's: `systemctl reboot`
@@ -406,9 +411,7 @@ fi
 
 echo "Attempting shutdown..."
 if ! shutdown -h now 2>&1; then
-    echo ""
-    echo "Shutdown blocked by inhibitors or logged-in users."
-    echo "Current inhibitors:"
+    printf '\n%s\n%s\n' "Shutdown blocked by inhibitors or logged-in users." "Current inhibitors:"
     # Listing them is for the reader; a failed listing must not stop the forced shutdown.
     if ! systemd-inhibit --list --no-pager | awk '!/^WHO/'; then
         echo "(the inhibitors could not be listed)" >&2

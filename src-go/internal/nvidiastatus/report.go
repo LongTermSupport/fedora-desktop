@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // verdict is the summary's finding (E25); only complete exits 0.
@@ -16,7 +16,7 @@ const (
 	complete verdict = iota
 	mokRequired
 	driverMissing
-	building
+	moduleNotFound
 	driverMismatch
 	rebootRequired
 	incomplete
@@ -32,7 +32,7 @@ func judge(f *facts) verdict {
 	case f.pkg("akmod-nvidia").state == no:
 		return driverMissing
 	case f.built == no:
-		return building
+		return moduleNotFound
 	case f.driverMismatch():
 		return driverMismatch
 	case f.built == yes && !f.nvidiaLoaded && f.modulesErr == nil:
@@ -138,6 +138,9 @@ func (r *report) keyNotEnrolled(sb sbState) {
 // mokKey is E8 and E9: what section 1 found, before E13 may prove the key.
 func (r *report) mokKey(f *facts) {
 	switch {
+	case f.keyErr != nil:
+		r.warn("akmods MOK Key: Could not look at the key file (" + f.keyErr.Error() + ")")
+		r.info("This is NOT the same as 'key file not found' — the file was not looked at")
 	case f.keyFile && f.found == mokEnrolled:
 		r.good("akmods MOK Key: Successfully enrolled (" + akmodsKey + ")")
 	case f.keyFile && f.found == mokNotEnrolled:
@@ -185,7 +188,7 @@ func (r *report) modules(f *facts) {
 	case yes:
 		r.good("nvidia module built: Version " + f.builtVersion)
 	case no:
-		r.bad("nvidia module: Not found (module not built yet)")
+		r.bad("nvidia module: not found by modinfo for the running kernel")
 	case unknown:
 		r.warn("nvidia module: could not check (" + f.modinfo.why() + ")")
 	}
@@ -230,10 +233,18 @@ func (r *report) loadedDriver(f *facts) {
 	}
 }
 
+// lookFailed is what a tool says when its PATH lookup failed other than "not found": the tool
+// was not looked for properly, which is not the same as it being absent.
+func lookFailed(prog string, err error) string {
+	return prog + ": Could not look for it (" + err.Error() + ")"
+}
+
 // driver is E14.
 func (r *report) driver(f *facts) {
 	r.section("4. DRIVER FUNCTIONALITY")
 	switch {
+	case f.lookErr["nvidia-smi"] != nil:
+		r.bad(lookFailed("nvidia-smi", f.lookErr["nvidia-smi"]))
 	case !f.smiPresent:
 		r.bad("nvidia-smi: Command not found")
 	case f.smi.ok():
@@ -256,6 +267,8 @@ func (r *report) driver(f *facts) {
 func (r *report) openGL(f *facts) {
 	r.section("5. OPENGL STATUS")
 	switch {
+	case f.lookErr["glxinfo"] != nil:
+		r.warn(lookFailed("glxinfo", f.lookErr["glxinfo"]))
 	case !f.glxPresent:
 		r.warn("glxinfo: Not available (mesa-demos, installed by play-nvidia.yml)")
 	case !f.glx.ok():
@@ -282,6 +295,8 @@ func (r *report) openGL(f *facts) {
 func (r *report) vulkan(f *facts) {
 	r.section("6. VULKAN STATUS")
 	switch {
+	case f.lookErr["vulkaninfo"] != nil:
+		r.warn(lookFailed("vulkaninfo", f.lookErr["vulkaninfo"]))
 	case !f.vkPresent && f.pkg("vulkan-loader").state == yes:
 		r.bad("vulkaninfo: Not available (install vulkan-tools, by play-nvidia.yml)")
 	case !f.vkPresent && f.pkg("vulkan-loader").state == unknown:
@@ -328,6 +343,10 @@ func (r *report) video(f *facts) {
 		r.detail("Run: ansible-playbook " + play)
 	case unknown:
 		r.warn("libva-nvidia-driver: could not query rpm (section 2)")
+	}
+	if err := f.lookErr["vainfo"]; err != nil {
+		r.warn(lookFailed("vainfo", err))
+		return
 	}
 	if !f.vaPresent {
 		r.warn("vainfo: Not available (libva-utils, installed by play-nvidia.yml)")
@@ -472,15 +491,15 @@ func (r *report) summary(f *facts, v verdict) {
 		say("Installed: " + installed)
 		say("Reboot to load the new driver.")
 	case driverMissing:
-		r.line(r.paint(yellow+term.Bold, "⚠  NVIDIA DRIVER NOT INSTALLED"))
+		r.line(r.paint(yellow+term.Bold, "⚠  AKMOD-NVIDIA NOT INSTALLED"))
 		say("akmod-nvidia is not installed. Install it with:")
 		say("./" + play)
-	case building:
-		r.line(r.paint(yellow+term.Bold, "⚠  KERNEL MODULE STILL BUILDING"))
-		say("The akmod-nvidia module is still being compiled.")
-		say("This can take 5-10 minutes after installation.")
-		say("Check status with: modinfo -F version nvidia")
-		say("When complete, reboot to load the driver.")
+	case moduleNotFound:
+		r.line(r.paint(yellow+term.Bold, "⚠  NO NVIDIA MODULE FOUND FOR THE RUNNING KERNEL"))
+		say("modinfo finds no nvidia module in the running kernel's module tree.")
+		say("akmods still compiling it is one cause; a failed build looks the same to modinfo.")
+		say("Look again with: modinfo -F version nvidia")
+		say("akmods' own record of the build: journalctl -b -u akmods")
 	case rebootRequired:
 		r.line(r.paint(yellow+term.Bold, "⚠  REBOOT REQUIRED"))
 		say("NVIDIA kernel modules are built but not loaded.")

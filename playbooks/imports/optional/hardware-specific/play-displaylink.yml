@@ -167,11 +167,18 @@
         path: /var/lib/dkms/mok.pub
       register: mok_key
 
+    # The answer is the line mokutil prints, never its exit: a mokutil that could not run
+    # prints none, which would read as enrolled and skip the import. Any other output fails.
     - name: Check if MOK is already enrolled
-      ansible.builtin.shell: mokutil --test-key /var/lib/dkms/mok.pub
+      ansible.builtin.command:
+        argv: [mokutil, --test-key, /var/lib/dkms/mok.pub]
       register: mok_enrolled
       changed_when: false
-      failed_when: false  # FAIL-FAST-OK: probe — MOK key may not be enrolled yet
+      check_mode: false
+      failed_when: >-
+        'is not enrolled' not in mok_enrolled.stdout
+        and 'is already enrolled' not in mok_enrolled.stdout
+        and 'is already in the enrollment request' not in mok_enrolled.stdout
       when:
         - "'SecureBoot enabled' in secure_boot_state.stdout"
         - mok_key.stat.exists
@@ -319,6 +326,7 @@
         owner: root
         group: root
         mode: "0755"
+      register: displaylink_dir_l317
 
     - name: Deploy DisplayLink recovery decision logic
       ansible.builtin.copy:
@@ -327,6 +335,7 @@
         owner: root
         group: root
         mode: "0644"
+      when: not (ansible_check_mode and displaylink_dir_l317 is changed)
 
     - name: Deploy DisplayLink recovery executor
       ansible.builtin.copy:
@@ -335,6 +344,7 @@
         owner: root
         group: root
         mode: "0644"
+      when: not (ansible_check_mode and displaylink_dir_l317 is changed)
 
     - name: Deploy DisplayLink dock hotplug recovery udev rule
       ansible.builtin.copy:
@@ -404,6 +414,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      register: displaylink_dir_l402
 
     - name: Deploy The Dock Recovery On Unlock Extension
       ansible.builtin.copy:
@@ -414,6 +425,7 @@
         mode: "0644"
         directory_mode: "0755"
       register: unlock_extension_deploy
+      when: not (ansible_check_mode and displaylink_dir_l402 is changed)
 
     # Declared in the gsettings key rather than asked of the running shell, which loses
     # the request for an extension it has not scanned yet. The helper merges without

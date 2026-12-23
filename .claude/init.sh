@@ -36,6 +36,17 @@ _HOOKS_DAEMON_NOT_INSTALLED=false
 # not one of the two. STATUS_DOWN_TEXT is what the status-line forwarder prints
 # in place of its generic marker.
 _HOOKS_DAEMON_NEEDS_PROVISION=false
+# Set by _detect_needs_provision to the main checkout when NOT_INSTALLED holds in
+# a linked git worktree (GitHub issue #597): no daemon is ever provisioned there,
+# so the advice names the main checkout whose install serves the repository.
+_HOOKS_DAEMON_LINKED_WORKTREE_MAIN=""
+# Set by _hooks_daemon_in_worktree when the checkout is not itself a worktree but
+# a clone placed inside one (GitHub #1020); it changes one line of the advice.
+_HOOKS_DAEMON_LINKED_WORKTREE_NESTED=false
+# True when this checkout is a raw clone of the daemon's own repository, which
+# roots its daemon at itself (Plan 00488); only such a clone is checked for
+# sitting inside a linked worktree, so no other hook pays for that git call.
+_HOOKS_DAEMON_RAW_SELF_INSTALL=false
 _HOOKS_DAEMON_UNPROVISIONED_MODE="warn"
 _HOOKS_DAEMON_UNPROVISIONED_MODE_NOTE=""
 _HOOKS_DAEMON_STATUS_DOWN_TEXT=""
@@ -1071,16 +1082,24 @@ _hooks_daemon_event_takes_context() {
 #
 # _hooks_daemon_last_build_note() - Name the last venv build and its log.
 #
-# Reads untracked/.venv-bootstrap.result (venv.sh venv_write_build_result) with
+# Reads the newest untracked/.venv-bootstrap-<fingerprint>.result (venv.sh venv_write_build_result) with
 # plain bash: no subprocess, so the stop hook's hot path stays cheap. Prints
 # nothing when no build has recorded a result.
 #
 # Args:
 #   $1 - the daemon directory
 _hooks_daemon_last_build_note() {
-    local record="$1/untracked/.venv-bootstrap.result" key value
+    # One record per view (keyed by the venv fingerprint, like the build log);
+    # the stop hook cannot tell which view it is cheaply: the newest wins.
+    local record="" candidate key value
     local result="" finished="" log=""
-    [[ -f "$record" ]] || return 0
+    for candidate in "$1/untracked"/.venv-bootstrap-*.result; do
+        [[ -f "$candidate" ]] || continue
+        if [[ -z "$record" || "$candidate" -nt "$record" ]]; then
+            record="$candidate"
+        fi
+    done
+    [[ -n "$record" ]] || return 0
     while IFS='=' read -r key value; do
         case "$key" in
             result) result="$value" ;;
@@ -1530,6 +1549,27 @@ state does not need, and an install skill older than this clone deletes any
 other environment's venv inside it too.
 
 $_hd_venv_missing_remedy")
+    elif [[ "$_HOOKS_DAEMON_NOT_INSTALLED" == "true" && -n "$_HOOKS_DAEMON_LINKED_WORKTREE_MAIN" ]]; then
+        # NOT INSTALLED in a linked git worktree (GitHub issue #597): provision,
+        # install and upgrade all refuse here, so neither is suggested. The
+        # worktree's hooks come from the main checkout's install. A clone placed
+        # inside a worktree is refused the same way (GitHub #1020).
+        local _hd_where="is a linked git worktree"
+        if [[ "$_HOOKS_DAEMON_LINKED_WORKTREE_NESTED" == "true" ]]; then
+            _hd_where="is a clone inside a linked git worktree"
+        fi
+        context_msg=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' \
+            "HOOKS DAEMON: Not active in this linked git worktree" \
+            "" \
+            "This checkout $_hd_where of the main checkout $_HOOKS_DAEMON_LINKED_WORKTREE_MAIN." \
+            "Checkout: $_hooks_daemon_checkout" \
+            "A worktree's hooks come from the main checkout's install; no daemon is provisioned or installed inside a worktree, and the provision, install and upgrade scripts refuse to run here." \
+            "" \
+            "ALL safety handlers, code quality checks, and workflow enforcement are INACTIVE in this session." \
+            "" \
+            "TO GET PROTECTION - run the Claude session from the main checkout ($_HOOKS_DAEMON_LINKED_WORKTREE_MAIN), whose install serves this repository." \
+            "Otherwise carry on here without the daemon. Do NOT provision or install a daemon in this worktree." \
+            "")
     elif [[ "$_HOOKS_DAEMON_NOT_INSTALLED" == "true" ]]; then
         # NOT INSTALLED: Guide to install guide — project was cloned but daemon never set up
         #
@@ -1697,7 +1737,8 @@ Nothing has been changed: hooks never move the daemon to another version themsel
     # succeed on it. Say what is wrong instead: the version found, the version
     # required, and to upgrade. Only the MESSAGE changes; every flag, and so every
     # event's allow/block decision below, is untouched, so this stays fail-open.
-    if [[ "$_HOOKS_DAEMON_NOT_INSTALLED" == "true" || "$_HOOKS_DAEMON_VENV_MISSING" == "true" ]]; then
+    if [[ ( "$_HOOKS_DAEMON_NOT_INSTALLED" == "true" && -z "$_HOOKS_DAEMON_LINKED_WORKTREE_MAIN" ) \
+        || "$_HOOKS_DAEMON_VENV_MISSING" == "true" ]]; then
         _detect_unsupported_python
         if [[ -n "$_HOOKS_DAEMON_UNSUPPORTED_PYTHON" ]]; then
             context_msg=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' \
@@ -1945,6 +1986,7 @@ _is_raw_self_install_clone() {
 # file would have, so it reaches the venv self-heal with no manual step.
 if [[ -z "${HOOKS_DAEMON_ROOT_DIR:-}" ]] && _is_raw_self_install_clone; then
     HOOKS_DAEMON_ROOT_DIR="$PROJECT_PATH"
+    _HOOKS_DAEMON_RAW_SELF_INSTALL=true
 fi
 HOOKS_DAEMON_ROOT_DIR="${HOOKS_DAEMON_ROOT_DIR:-$PROJECT_PATH/.claude/hooks-daemon}"
 
@@ -2251,32 +2293,133 @@ _exec_bit_selfheal
 # Generate hostname-based suffix for path isolation
 _hostname_suffix=$(_get_hostname_suffix)
 
-# Allow environment variable overrides (for testing)
-SOCKET_PATH="${CLAUDE_HOOKS_SOCKET_PATH:-$_untracked_dir/daemon${_hostname_suffix}.sock}"
-PID_PATH="${CLAUDE_HOOKS_PID_PATH:-$_untracked_dir/daemon${_hostname_suffix}.pid}"
-
-# Socket discovery file: when the default socket path exceeds the AF_UNIX
-# length limit (108 bytes), the Python daemon falls back to a shorter path
-# (XDG_RUNTIME_DIR, /run/user/, or /tmp) and writes the actual socket path
-# to a discovery file. Read it if the default socket doesn't exist.
-if [[ -z "${CLAUDE_HOOKS_SOCKET_PATH:-}" ]] && [[ ! -S "$SOCKET_PATH" ]]; then
-    _discovery_file="$_untracked_dir/daemon${_hostname_suffix}.socket-path"
-    if [[ -f "$_discovery_file" ]]; then
-        _discovered_path=$(cat "$_discovery_file" 2>/dev/null)
-        if [[ -n "$_discovered_path" ]] && [[ -S "$_discovered_path" ]]; then
-            SOCKET_PATH="$_discovered_path"
-            # The daemon that fell back put its PID file beside that socket
-            # under the same stem (paths.get_pid_path mirrors get_socket_path),
-            # so the PID path must follow too. Left at the long default,
-            # is_daemon_running finds no PID, `cli start` then sees a live
-            # socket that is "not ours" and refuses it, and every forwarder
-            # reports daemon_startup_failed while status shows RUNNING.
-            if [[ -z "${CLAUDE_HOOKS_PID_PATH:-}" ]]; then
-                PID_PATH="${_discovered_path%.sock}.pid"
+# Plan 00647: an override that cannot belong to this user (under another uid's
+# /run/user/<N>, or in an existing directory another uid owns) is a stale copy
+# from another seat: ignore it, warn, and use the computed default. Mirrors
+# paths.foreign_override_reason so this forwarder and the CLI agree.
+_hooks_daemon_drop_foreign_override() {
+    local var="$1" value="${!1:-}" reason=""
+    [[ -n "$value" ]] || return 0
+    # Root can bind anywhere: nothing to reject.
+    [[ "$EUID" -ne 0 ]] || return 0
+    # No subprocess: EUID is a builtin and -w tests writability by the effective
+    # uid. Writability, not ownership: a bind-mounted directory another uid owns
+    # but this one can write is usable.
+    if [[ "$value" =~ ^/run/user/([0-9]+)(/|$) ]] && [[ "${BASH_REMATCH[1]}" != "$EUID" ]]; then
+        reason="it is under /run/user/${BASH_REMATCH[1]}, another user's runtime directory"
+    else
+        # The parent as paths.foreign_override_reason computes it (Path.parent):
+        # "/" for "/x.sock", "." for a bare "x.sock".
+        local parent="${value%/*}" probe
+        [[ "$value" == */* ]] || parent="."
+        [[ -n "$parent" ]] || parent="/"
+        if [[ -d "$parent" ]]; then
+            [[ -w "$parent" ]] || reason="its directory $parent is not writable by uid $EUID"
+        else
+            # A parent that is missing is fine (the daemon creates it), but one
+            # whose nearest existing ancestor cannot be searched cannot be
+            # inspected: stat fails with EACCES, which paths treats as foreign.
+            probe="$parent"
+            while [[ ! -d "$probe" && "$probe" == */* ]]; do
+                probe="${probe%/*}"
+                [[ -n "$probe" ]] || probe="/"
+            done
+            if [[ -d "$probe" && ! -x "$probe" ]]; then
+                reason="its directory $parent cannot be inspected"
             fi
         fi
     fi
-fi
+    [[ -n "$reason" ]] || return 0
+    echo "WARNING: ignoring ${var}=${value}: ${reason}. Using the computed default path instead. A stale override in .claude/hooks-daemon.env is the likely cause; remove it." >&2
+    unset "$var"
+}
+_hooks_daemon_drop_foreign_override CLAUDE_HOOKS_SOCKET_PATH
+_hooks_daemon_drop_foreign_override CLAUDE_HOOKS_PID_PATH
+
+# Allow environment variable overrides (for testing)
+SOCKET_PATH="${CLAUDE_HOOKS_SOCKET_PATH:-$_untracked_dir/daemon${_hostname_suffix}.sock}"
+PID_PATH="${CLAUDE_HOOKS_PID_PATH:-$_untracked_dir/daemon${_hostname_suffix}.pid}"
+# What the caller asked for. Discovery steers only this forwarder's connect and
+# readiness poll; `cli start` is handed these, so a deliberately changed
+# override takes effect even when a crashed daemon left a socket file at the
+# discovered path (Plan 00647 round 2).
+_HOOKS_DAEMON_REQUESTED_SOCKET_PATH="$SOCKET_PATH"
+_HOOKS_DAEMON_REQUESTED_PID_PATH="$PID_PATH"
+
+# Socket discovery file: when the socket path exceeds the AF_UNIX length
+# limit (104 = paths._UNIX_SOCKET_PATH_LIMIT), the daemon binds a short
+# fallback instead (paths.fit_socket_path, the one place that decides it) and,
+# once bound, publishes the path it bound in a discovery file. Followed when
+# no socket exists at SOCKET_PATH and the caller did not pin one that fits:
+# here, and again by start_daemon's readiness poll, so the hook that starts
+# the daemon also reaches it (Plan 00628).
+_hooks_daemon_follow_discovery() {
+    # ${#var} counts BYTES only in the C locale; the AF_UNIX limit is in bytes,
+    # as paths._over_socket_limit measures it.
+    local LC_ALL=C
+    # Decided afresh from what was requested on every call: the poll calls this
+    # again, and a path adopted earlier must not stick once the requested one
+    # has a socket of its own.
+    SOCKET_PATH="$_HOOKS_DAEMON_REQUESTED_SOCKET_PATH"
+    PID_PATH="$_HOOKS_DAEMON_REQUESTED_PID_PATH"
+    # A live socket is kept. Its PID path still follows the discovery file when only
+    # the socket was pinned and the default PID path overflows (#1022): the daemon
+    # put its PID file in the runtime dir (paths.pid_path_for decides on the PID
+    # path's own length, whatever socket it was handed), so the in-tree default names
+    # nothing and is_daemon_running would call a live daemon dead.
+    local socket_live=false
+    if [[ -S "$SOCKET_PATH" ]]; then
+        if [[ -n "${CLAUDE_HOOKS_PID_PATH:-}" ]] || ((${#PID_PATH} <= 104)); then
+            return 0
+        fi
+        socket_live=true
+    fi
+    # A pinned override that fits but has no socket is followed to the
+    # discovery file's live socket (Plan 00647): the daemon of this project is
+    # healthy elsewhere, and waiting on the stale pinned path would report
+    # daemon_startup_failed for a working daemon. Cheap file tests only.
+    local override_abandoned=false
+    [[ -n "${CLAUDE_HOOKS_SOCKET_PATH:-}" ]] && override_abandoned=true
+    local discovery_file="$_untracked_dir/daemon${_hostname_suffix}.socket-path"
+    [[ -f "$discovery_file" ]] || return 0
+    # `read` is a builtin (no fork on every hook call). It returns non-zero at
+    # EOF without a trailing newline yet still fills the variable, so only a
+    # failure that left nothing (an unreadable file) ends the follow.
+    local discovered=""
+    if ! read -r discovered 2>/dev/null < "$discovery_file" && [[ -z "$discovered" ]]; then
+        return 0
+    fi
+    if [[ -z "$discovered" ]] || [[ ! -S "$discovered" ]]; then
+        return 0
+    fi
+    if [[ "$socket_live" == true ]]; then
+        # Only when the discovery file names the pinned socket itself (-ef: same
+        # device and inode, so another spelling or a link of it counts). Another
+        # live socket is another daemon, and its PID file would judge the pinned
+        # daemon's liveness by a different process (#1022 review F1).
+        if [[ "$discovered" -ef "$SOCKET_PATH" ]]; then
+            PID_PATH="${discovered%.sock}.pid"
+        fi
+        return 0
+    fi
+    SOCKET_PATH="$discovered"
+    # The daemon that fell back put its PID file beside that socket under the
+    # same stem (paths.fit_pid_path mirrors fit_socket_path), so the PID path
+    # must follow too. Left at the long default, is_daemon_running finds no
+    # PID, `cli start` then sees a live socket that is "not ours" and refuses
+    # it, and every forwarder reports daemon_startup_failed while status shows
+    # RUNNING. Only when the PID path ITSELF overflows (fit_pid_path decides on
+    # the PID path's own length): its socket is one character longer, so at
+    # exactly the limit the socket falls back while the PID file stays in the
+    # untracked dir, and following the socket would look where nothing was
+    # written. A pinned PID path that fits is the caller's and stays.
+    # An abandoned socket override takes its PID path with it unless the pinned
+    # PID file really exists.
+    if ((${#PID_PATH} > 104)) || { [[ "$override_abandoned" == true ]] && [[ ! -f "$PID_PATH" ]]; }; then
+        PID_PATH="${discovered%.sock}.pid"
+    fi
+}
+_hooks_daemon_follow_discovery
 
 # Daemon startup timeout (deciseconds - 1/10th second units).
 #
@@ -2765,10 +2908,15 @@ start_daemon() {
     # launcher still writing once the hook has answered gets EPIPE, which
     # only its parent meets, after the fork: the daemon keeps starting. Its
     # stdin is not the hook's, which carries the call to judge.
+    #
+    # A path over the AF_UNIX limit is fitted by the daemon
+    # (paths.fit_socket_path) to the same short fallback every other caller
+    # computes; the readiness poll below follows the discovery file it
+    # publishes once bound (Plan 00628).
     local launch_fd launch_output="" launch_done=false
     exec {launch_fd}< <(export -fn _hooks_daemon_recovery_py
-        CLAUDE_HOOKS_SOCKET_PATH="$SOCKET_PATH" \
-            CLAUDE_HOOKS_PID_PATH="$PID_PATH" \
+        CLAUDE_HOOKS_SOCKET_PATH="$_HOOKS_DAEMON_REQUESTED_SOCKET_PATH" \
+            CLAUDE_HOOKS_PID_PATH="$_HOOKS_DAEMON_REQUESTED_PID_PATH" \
             CLAUDE_HOOKS_DAEMON_CALLER_ROOT="$PROJECT_PATH" \
             $PYTHON_CMD -m claude_code_hooks_daemon.daemon.cli \
             --project-root "$physical_root" start < /dev/null 2>&1)
@@ -2791,6 +2939,7 @@ start_daemon() {
         deadline=$_HOOKS_DAEMON_NONBLOCKING_DEADLINE
     fi
     while ((SECONDS < deadline)); do
+        _hooks_daemon_follow_discovery
         if is_daemon_running && [[ -S "$SOCKET_PATH" ]]; then
             _hooks_daemon_end_launch
             return 0
@@ -2806,6 +2955,7 @@ start_daemon() {
     # Final retry: the daemon may have bound the socket on the very tick
     # the loop's `elapsed < TIMEOUT` check went false. One more probe
     # before declaring failure closes the boundary race.
+    _hooks_daemon_follow_discovery
     if is_daemon_running && [[ -S "$SOCKET_PATH" ]]; then
         _hooks_daemon_end_launch
         return 0
@@ -3241,6 +3391,79 @@ _config_unprovisioned_mode() {
     esac
 }
 
+# BEGIN linked-worktree-guard
+# No daemon is provisioned or installed inside a LINKED git worktree (one made
+# by `git worktree add`): its hooks come from the main checkout's install
+# (GitHub issue #597). This block is carried byte-identical in provision.sh,
+# install.sh, scripts/upgrade.sh, the skill's install.sh, init.sh and bin/hooks-daemon, because
+# each is fetched or deployed standalone and cannot source another;
+# tests/integration/test_linked_worktree_refusal.py pins that.
+
+# _hooks_daemon_linked_worktree_main <dir> - succeeds, printing the main
+# checkout, when <dir> is inside a linked worktree: its git directory differs
+# from the common directory every worktree shares. A plain checkout, the main
+# worktree, a directory outside a repository and a host without git return 1.
+# git's own GIT_* variables are dropped for that one call: a git hook exports
+# them (GIT_DIR overrides -C), so a hook in a worktree would otherwise make
+# every directory, the main checkout included, read as that worktree (#1040).
+_hooks_daemon_linked_worktree_main() {
+    local _dirs _git_dir _common_dir
+    command -v git > /dev/null || return 1
+    _dirs="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE git -C "$1" rev-parse --path-format=absolute --git-dir --git-common-dir 2>&1)" || return 1
+    { IFS= read -r _git_dir && IFS= read -r _common_dir; } <<< "$_dirs" || return 1
+    [ "${_git_dir:0:1}" = "/" ] || return 1
+    [ "${_common_dir:0:1}" = "/" ] || return 1
+    [ "$_git_dir" != "$_common_dir" ] || return 1
+    dirname "$_common_dir"
+}
+
+# _hooks_daemon_refuse_linked_worktree <what> <dir> - exits 1, naming the main
+# checkout, when <dir> is inside a linked worktree; returns 0 otherwise.
+_hooks_daemon_refuse_linked_worktree() {
+    local _main
+    _main="$(_hooks_daemon_linked_worktree_main "$2")" || return 0
+    printf '%s\n' \
+        "REFUSED: $1 does not run in a linked git worktree." \
+        "  $2 is a worktree of the main checkout $_main." \
+        "  A daemon is never provisioned or installed inside a worktree. This session" \
+        "  should use the main checkout's install (run Claude Code from $_main)," \
+        "  or work here without the daemon. Nothing was changed." >&2
+    exit 1
+}
+# END linked-worktree-guard
+
+#
+# _hooks_daemon_in_worktree() - Must this checkout run without a daemon? (GitHub #1020)
+#
+# True for a linked git worktree (its .git is a file; the git check then rules
+# out a submodule), and for a raw clone of the daemon's own repository placed
+# inside one (the owner's rule: cloning the daemon into a worktree is blocked
+# too). A clone inside the MAIN checkout, such as the release gate's scratch
+# clone, is not inside a worktree and keeps its daemon. Sets
+# _HOOKS_DAEMON_LINKED_WORKTREE_MAIN, and _HOOKS_DAEMON_LINKED_WORKTREE_NESTED
+# for a nested clone.
+#
+_hooks_daemon_in_worktree() {
+    local _hd_main
+    if [[ -f "$PROJECT_PATH/.git" ]] &&
+        _hd_main="$(_hooks_daemon_linked_worktree_main "$PROJECT_PATH")"; then
+        _HOOKS_DAEMON_LINKED_WORKTREE_MAIN="$_hd_main"
+        return 0
+    fi
+    [[ "$_HOOKS_DAEMON_RAW_SELF_INSTALL" == "true" ]] || return 1
+    # Walk up to the first .git with builtins only: a .git directory is a plain or
+    # main checkout and needs no git call, so the dogfood main checkout pays none.
+    local _hd_dir="${PROJECT_PATH%/*}"
+    while [[ -n "$_hd_dir" && ! -e "$_hd_dir/.git" ]]; do
+        _hd_dir="${_hd_dir%/*}"
+    done
+    [[ -n "$_hd_dir" && -f "$_hd_dir/.git" ]] || return 1
+    _hd_main="$(_hooks_daemon_linked_worktree_main "$_hd_dir")" || return 1
+    _HOOKS_DAEMON_LINKED_WORKTREE_MAIN="$_hd_main"
+    _HOOKS_DAEMON_LINKED_WORKTREE_NESTED=true
+    return 0
+}
+
 #
 # _detect_needs_provision() - Is this a fresh clone that provision can build?
 #
@@ -3255,7 +3478,18 @@ _config_unprovisioned_mode() {
 # Sets _HOOKS_DAEMON_NEEDS_PROVISION and, when true, the expected version
 # (_resolve_expected_version), the mode and the status-line text.
 #
+# A linked git worktree never needs provisioning (GitHub issue #597): every
+# entry point refuses to build a daemon there, so it sets
+# _HOOKS_DAEMON_LINKED_WORKTREE_MAIN and a status-line text naming the main
+# checkout instead, and the unprovisioned mode is never applied.
+#
 _detect_needs_provision() {
+    local _hd_main
+    if _hd_main="$(_hooks_daemon_linked_worktree_main "$PROJECT_PATH")"; then
+        _HOOKS_DAEMON_LINKED_WORKTREE_MAIN="$_hd_main"
+        _HOOKS_DAEMON_STATUS_DOWN_TEXT="⚠️ HOOKS DAEMON INACTIVE IN THIS WORKTREE - hooks come from the main checkout: $_hd_main"
+        return 0
+    fi
     [[ -f "$PROJECT_PATH/.claude/hooks-daemon.yaml" ]] || return 0
     [[ -f "$PROJECT_PATH/.claude/provision.sh" ]] || return 0
     [[ -f "$PROJECT_PATH/src/claude_code_hooks_daemon/version.py" ]] && return 0
@@ -3496,6 +3730,15 @@ ensure_daemon() {
         return 0
     fi
 
+    # GitHub #1020: a worktree never talks to, starts or builds a daemon, not
+    # even one an older version left running there. Before every other step,
+    # so neither start_daemon nor _venv_self_heal can run.
+    if _hooks_daemon_in_worktree; then
+        _HOOKS_DAEMON_NOT_INSTALLED=true
+        _HOOKS_DAEMON_STATUS_DOWN_TEXT="⚠️ HOOKS DAEMON INACTIVE IN THIS WORKTREE - hooks come from the main checkout: $_HOOKS_DAEMON_LINKED_WORKTREE_MAIN"
+        return 1
+    fi
+
     local running=0
     is_daemon_running || running=$?
     if ((running == 0)); then
@@ -3646,6 +3889,49 @@ ensure_daemon() {
 }
 
 #
+# _hooks_daemon_resend_after_vanished_daemon() - Start a daemon and send a call
+# once more, when its first send found no daemon where this hook had just seen one.
+#
+# The window (Plan 00648 Task 3.1 review): a daemon that recycles itself, or is
+# stopped, removes its socket and PID file in one step. A hook that passed
+# ensure_daemon an instant before then connects to a path that is gone, and
+# before this resend that PreToolUse was denied for safety although nothing was
+# wrong. The daemon closes the window for every LATER caller (its paths go
+# before its drain, so ensure_daemon starts a successor); this closes it for the
+# one caller already past ensure_daemon. Nothing was sent, so no verdict can be
+# doubled.
+#
+# start_daemon, not ensure_daemon: ensure_daemon also enters CI passthrough
+# mode, which answers every call with an allow, so a failed start there would
+# fail OPEN. Here a failed start leaves the resend to meet the same failure and
+# deny. One resend only: the second send carries _HOOKS_DAEMON_CONNECT_RETRIED.
+#
+# Args:
+#   $1 - file holding the saved payload (removed here)
+#   $@ - the arguments send_request_stdin was called with
+_hooks_daemon_resend_after_vanished_daemon() {
+    local payload="$1"
+    shift
+    # The leaving daemon removes its socket and PID file in one step, so this
+    # wait is short: until the PID file no longer proves a daemon, or a
+    # successor has bound the socket.
+    local wait_until=$((SECONDS + 3))
+    while ((SECONDS < wait_until)); do
+        if [[ -S "$SOCKET_PATH" ]] || ! is_daemon_running; then
+            break
+        fi
+        sleep 0.1
+    done
+    if ! start_daemon; then
+        echo "HOOKS DAEMON: no daemon could be started after the connection failed; the call is judged on that failure" >&2
+    fi
+    local rv=0
+    _HOOKS_DAEMON_CONNECT_RETRIED=1 send_request_stdin "$@" < "$payload" || rv=$?
+    rm -f "$payload"
+    return "$rv"
+}
+
+#
 # send_request_stdin() - Send JSON from stdin to daemon via Unix socket
 #
 # CRITICAL: Reads JSON from stdin and sends directly to daemon.
@@ -3705,8 +3991,8 @@ send_request_stdin() {
     # constants/timeout.py (pinned equal by tests/unit/constants/test_event_budgets.py).
     local _event_socket_wait
     case "$event_name" in
-        WorktreeCreate) _event_socket_wait=90;;
-        WorktreeRemove) _event_socket_wait=70;;
+        WorktreeCreate) _event_socket_wait=570;;
+        WorktreeRemove) _event_socket_wait=180;;
         *) _event_socket_wait=30;;
     esac
 
@@ -3729,6 +4015,19 @@ send_request_stdin() {
         && [[ "${HOOKS_DAEMON_NC_UNIX_CAPABLE:-0}" == "1" ]] \
         && command -v nc > /dev/null; then
         local _nc_events_dir="${HOOKS_DAEMON_EVENTS_DIR:-${events_dir_override:-$_untracked_dir/events${_hostname_suffix}}}"
+        # Plan 00609: when the natural events dir does not exist the daemon
+        # bound in its AF_UNIX-overflow fallback root and published where, in
+        # a location file recording the untracked dir it was written for (a
+        # copied checkout must not trust another's).
+        if [[ -z "${HOOKS_DAEMON_EVENTS_DIR:-}" && -z "$events_dir_override" && ! -d "$_nc_events_dir" ]]; then
+            local _nc_loc="$_untracked_dir/events${_hostname_suffix}.location"
+            local _nc_loc_dir="" _nc_loc_events=""
+            if [[ -r "$_nc_loc" ]] \
+                && { IFS= read -r _nc_loc_dir && IFS= read -r _nc_loc_events; } < "$_nc_loc" \
+                && [[ "$_nc_loc_dir" == "$_untracked_dir" && -n "$_nc_loc_events" ]]; then
+                _nc_events_dir="$_nc_loc_events"
+            fi
+        fi
         local _nc_sock="$_nc_events_dir/${event_sock_name}.sock"
         if [[ -S "$_nc_sock" ]]; then
             local _nc_payload _nc_response _nc_stderr _nc_rc
@@ -3885,12 +4184,17 @@ daemon_root = sys.argv[5] if len(sys.argv) > 5 else ''
 def _last_build_note(root):
     '''Name the last venv build and its log: one small file read, no subprocess.'''
     fields = {}
+    # One record per view (keyed by the venv fingerprint, like the build log);
+    # the newest of any view is named.
+    untracked = os.path.join(root, 'untracked')
     try:
-        with open(os.path.join(root, 'untracked', '.venv-bootstrap.result')) as handle:
+        records = [os.path.join(untracked, name) for name in os.listdir(untracked)
+                   if name.startswith('.venv-bootstrap-') and name.endswith('.result')]
+        with open(max(records, key=os.path.getmtime)) as handle:
             for line in handle:
                 key, _, value = line.rstrip('\n').partition('=')
                 fields[key] = value
-    except OSError:
+    except (OSError, ValueError):
         return ''
     if not fields.get('result'):
         return ''
@@ -4226,6 +4530,32 @@ def fail(error_type, error_details):
         emit_error_json(event_name, error_type, error_details)
     sys.exit(0)
 
+def request_resend_after_vanished_daemon():
+    '''Ask the shell to start a daemon and send this call once more.
+
+    Only for a connect() that found no daemon behind a path this hook saw live:
+    a daemon that is recycling (daemon.memory.rss_ceiling_mib) or stopping
+    removes its socket and PID file while a client is between its liveness
+    check and its connect. Nothing was sent, so no verdict can be doubled. The
+    payload is saved to a file (stdin is spent) and its path printed with
+    exit 75 for the shell to handle. The retry happens once (the shell marks
+    the resend), and a status or worktree call, or one a relay already failed,
+    never asks: every other failure still fails closed through fail().'''
+    if response_mode or relay_failure or os.environ.get('_HOOKS_DAEMON_CONNECT_RETRIED'):
+        return
+    saved = os.path.join(
+        os.environ.get('TMPDIR') or '/tmp',
+        'hooks-daemon-resend-%d-%s' % (os.getpid(), os.urandom(8).hex()),
+    )
+    try:
+        fd = os.open(saved, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8', errors='surrogateescape') as handle:
+            handle.write(raw)
+    except (OSError, UnicodeError):
+        return
+    print(saved)
+    sys.exit(75)
+
 def render_status(output):
     '''Replicate the old status-line jq -r fallback (.error / .text / no-data).'''
     try:
@@ -4259,6 +4589,11 @@ def print_worktree(output):
         data = {}
     path = data.get('worktreePath')
     if path:
+        # A warning about how the worktree was made (e.g. seeded from local HEAD)
+        # rides on systemMessage; stdout stays the bare path, so it goes to stderr.
+        notice = data.get('systemMessage')
+        if notice:
+            print(str(notice), file=sys.stderr)
         print(path)
         sys.exit(0)
     # systemMessage carries a crashed handler's exception; reason carries a
@@ -4310,6 +4645,20 @@ if isinstance(hook_input, dict):
         if _v:
             hook_input['hooks_daemon_hostname'] = _v
             break
+
+# Forward the session's teamchat signals (Plan 00631 Task 2.2) for the role
+# probe, which runs the kit's whoami with the session's runtime: the daemon
+# never inherits either. This environment is the one source for the pair
+# (review F7): a non-empty value replaces the payload's, an empty one removes
+# it, so a kit and a runtime are never taken from two different places.
+if isinstance(hook_input, dict):
+    for _name, _field in (('TEAMCHAT_RUNTIME', 'teamchat_runtime'),
+                          ('TEAMCHAT_KIT', 'teamchat_kit')):
+        _v = os.environ.get(_name, '').strip()
+        if _v:
+            hook_input[_field] = _v
+        else:
+            hook_input.pop(_field, None)
 
 # Wrap into the daemon request envelope; newline-terminated as the daemon
 # expects. The envelope is one level deeper than the input, so input that
@@ -4390,11 +4739,13 @@ except socket.timeout:
         'The daemon was reached but a handler ran past the budget (it is alive).')
 
 except FileNotFoundError:
+    request_resend_after_vanished_daemon()
     fail('socket_not_found',
         f'Daemon socket not found at {socket_path}. '
         'Daemon may not be running or socket was deleted.')
 
 except ConnectionRefusedError:
+    request_resend_after_vanished_daemon()
     fail('connection_refused',
         f'Daemon refusing connections at {socket_path}. '
         'Daemon may be shutting down or in error state.')
@@ -4430,6 +4781,16 @@ except Exception as e:
         "${HOOKS_DAEMON_ROOT_DIR:-}" "$_HOOKS_DAEMON_RELAY_UNUSED" <&3; printf 'x%s' "$?")"
     _rv="${_hd_answer##*x}"
     _hd_answer="${_hd_answer%x*}"
+    # The transport found no daemon behind a path this hook saw live and saved
+    # the payload for one resend (see _hooks_daemon_resend_after_vanished_daemon).
+    if [[ "$_rv" -eq 75 ]]; then
+        exec 3<&-
+        if [[ -n "$_nc_replay_payload" ]]; then
+            rm -f "$_nc_replay_payload"
+        fi
+        _hooks_daemon_resend_after_vanished_daemon "${_hd_answer%$'\n'}" "$@"
+        return $?
+    fi
     # Every PreToolUse path above answers and exits 0, so a failure here is
     # python3 missing or crashing: no guard's verdict can be trusted, and
     # Claude Code runs a call whose hook wrote nothing (Plan 00466 round 3,
@@ -4539,6 +4900,7 @@ export -f _hooks_daemon_event_takes_context
 export _HOOKS_DAEMON_CONTEXT_EVENTS
 export -f _hooks_daemon_emit_needs_provision
 export -f _detect_needs_provision
+export -f _hooks_daemon_linked_worktree_main
 export -f _config_daemon_key_raw
 export -f _config_unprovisioned_mode
 export -f validate_venv
@@ -4563,5 +4925,6 @@ export -f _hooks_daemon_end_launch
 export -f _hooks_daemon_is_down
 export -f ensure_daemon
 export -f _hooks_daemon_passthrough_response
+export -f _hooks_daemon_resend_after_vanished_daemon
 export -f send_request_stdin
 export -f forward_stop_event

@@ -5,6 +5,10 @@
 #
 # Vulkan support is installed by default (required for modern gaming, AI apps, GPU compute)
 # To disable, add to host_vars/localhost.yml: nvidia_install_vulkan: false
+# nouveau is left out of the initramfs to save /boot space; to keep it, add
+# nvidia_initramfs_omit_nouveau: false (tasks/nvidia-boot-image.yml, included near the end).
+# play-nvidia-boot-image.yml runs those tasks alone, with no upgrade and no CUDA. The system
+# upgrade holds the kernel back while /boot is under its floor (update-only --boot-floor).
 - hosts: desktop
   become: true
   vars:
@@ -61,11 +65,33 @@
           - "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-{{ fedora_version }}.noarch.rpm"
         state: present
         disable_gpg_check: true
+      register: nvidia_rpmfusion
+
+    # The upgrade holds the kernel back while /boot is under its floor, by update-only's own
+    # check (exit 0: the floor is free or there is no kernel set; 1: under it, or /boot cannot be
+    # judged), so a pending kernel never fills a /boot the initramfs tasks below would free.
+    - name: Ask whether /boot is under its floor
+      ansible.builtin.command:
+        argv: [/usr/local/bin/update-only, --boot-floor]
+      register: nvidia_boot_floor
+      changed_when: false
+      check_mode: false
+      failed_when: false  # FAIL-FAST-OK: probe — the exit status is the answer, read by the assert and the exclude below
+
+    - name: Assert the /boot floor was read
+      ansible.builtin.assert:
+        that: nvidia_boot_floor.rc in [0, 1]
+        fail_msg: >-
+          /usr/local/bin/update-only --boot-floor exited {{ nvidia_boot_floor.rc }}
+          ({{ nvidia_boot_floor.msg | default(nvidia_boot_floor.stderr) }}): it is missing or
+          broken. Run playbooks/imports/play-basic-configs.yml (it installs update-only), then
+          this play again. Nothing was installed.
 
     - name: Update system packages
       ansible.builtin.dnf:
         name: "*"
         state: latest
+        exclude: "{{ ['kernel*'] if nvidia_boot_floor.rc == 1 else [] }}"
 
     - name: Install NVIDIA driver packages
       ansible.builtin.dnf:
@@ -78,6 +104,9 @@
           - libva-utils # For vainfo testing tool
           - mesa-demos # For glxinfo testing tool
         state: present
+      # --check only simulates the release packages, so a dry run cannot find RPM Fusion's
+      # packages where they would add its repositories (CLAUDE/QA.md#read-of-skipped-write-in-check-mode).
+      when: not (ansible_check_mode and nvidia_rpmfusion is changed)
 
     - name: Install Vulkan Support for NVIDIA
       ansible.builtin.dnf:
@@ -89,7 +118,9 @@
           - xorg-x11-drv-nvidia-libs
           - nvidia-gpu-firmware
         state: present
-      when: nvidia_install_vulkan | default(true) | bool
+      when:
+        - nvidia_install_vulkan | default(true) | bool
+        - not (ansible_check_mode and nvidia_rpmfusion is changed)
 
     # =========================================================================
     # CUDA Toolkit + cuDNN — NVIDIA compute/AI capability (system-wide)
@@ -154,11 +185,15 @@
               nvidia-modprobe nvidia-persistenced nvidia-settings nvidia-xconfig
               nvidia-fabricmanager* nvidia-fabric-manager-devel* nvidia-imex* nvidia-libXNVCtrl*
               libnvidia-fbc* libnvidia-nscq* libnvsdm* nvidia-fs*
+          register: nvidia_cuda_repo
 
+        # --check only simulates the repository above, so on a host without it the dry run
+        # cannot find cuda-toolkit: skipped there, and only there.
         - name: Install CUDA Toolkit (driverless meta-package)
           ansible.builtin.dnf:
             name: cuda-toolkit
             state: present
+          when: not (ansible_check_mode and (nvidia_cuda_repo is changed or nvidia_rpmfusion is changed))
 
         - name: Assert the RPM Fusion NVIDIA driver survived the CUDA install
           ansible.builtin.command: rpm -q akmod-nvidia
@@ -181,6 +216,7 @@
             owner: root
             group: root
             mode: "0755"
+          register: nvidia_dir_l178
 
         - name: Extract the cuDNN wheel into /opt/cudnn
           ansible.builtin.unarchive:
@@ -190,6 +226,7 @@
             creates: "/opt/cudnn/nvidia/cudnn/lib"
             # Every user's programs load these libraries (CLAUDE/QA.md#root-umask).
             mode: u=rwX,go=rX
+          when: not (ansible_check_mode and nvidia_dir_l178 is changed)
 
         - name: Remove the downloaded cuDNN wheel archive
           ansible.builtin.file:
@@ -225,6 +262,7 @@
           - kernel-devel
           - kernel-headers
         state: present
+      when: not (ansible_check_mode and (nvidia_rpmfusion is changed or nvidia_cuda_repo is changed))
 
     - name: Generate akmods MOK signing key
       ansible.builtin.command: kmodgenca -a
@@ -257,11 +295,18 @@
             sudo rm -f /etc/pki/akmods/certs/public_key.der
       when: "'SecureBoot enabled' in secure_boot_state.stdout"
 
+    # The answer is the line mokutil prints, never its exit: a mokutil that could not run
+    # prints none, which would read as enrolled and skip the import. Any other output fails.
     - name: Check if MOK is already enrolled
-      ansible.builtin.shell: mokutil --test-key /etc/pki/akmods/certs/public_key.der
+      ansible.builtin.command:
+        argv: [mokutil, --test-key, /etc/pki/akmods/certs/public_key.der]
       register: mok_enrolled
       changed_when: false
-      failed_when: false  # FAIL-FAST-OK: probe — MOK key may not be enrolled yet
+      check_mode: false
+      failed_when: >-
+        'is not enrolled' not in mok_enrolled.stdout
+        and 'is already enrolled' not in mok_enrolled.stdout
+        and 'is already in the enrollment request' not in mok_enrolled.stdout
       when:
         - "'SecureBoot enabled' in secure_boot_state.stdout"
         - akmods_mok_key.stat.exists
@@ -338,6 +383,7 @@
       ansible.builtin.shell: rpm -q --qf '%{VERSION}\n' akmod-nvidia
       register: nvidia_pkg
       changed_when: false
+      check_mode: false
 
     - name: Wait for akmods to build nvidia kernel module on disk (up to 5 min)
       ansible.builtin.shell: |
@@ -351,12 +397,15 @@
           fi
           sleep 5
         done
-        exit 1
+        exit 3
       environment:
         KVER: "{{ nvidia_kver }}"
       register: nvidia_kmod_poll
       changed_when: false
-      failed_when: false  # FAIL-FAST-OK: probe — retried below with akmods --force; that retry has no failed_when override and will halt the playbook if the build still fails
+      check_mode: false
+      # Exit 3 is the poll's own "timed out, no module on disk", which the forced rebuild below
+      # answers; any other failure (modinfo unable to read the module it found) stops the play.
+      failed_when: nvidia_kmod_poll.rc not in [0, 3]
 
     - name: Force akmods rebuild if initial poll timed out
       # No failed_when override: if force-rebuild also fails, playbook halts.
@@ -364,31 +413,38 @@
       #   systemctl status akmods --no-pager -l
       #   journalctl -u akmods --no-pager --since "20 minutes ago"
       #   ls -la /lib/modules/BOOT-KERNEL-VERSION/extra/nvidia/
+      # No dracut here: the boot-image tasks included below rebuild the initramfs outside /boot
+      # and move it in (CLAUDE/QA.md#dracut-into-boot).
       ansible.builtin.shell: |
         set -e
         akmods --force --kernels "$KVER"
-        dracut --force --kver "$KVER"
         KMOD="/lib/modules/$KVER/extra/nvidia/nvidia.ko.xz"
         [ -f "$KMOD" ] || KMOD="/lib/modules/$KVER/extra/nvidia/nvidia.ko"
         modinfo -F version "$KMOD"
       environment:
         KVER: "{{ nvidia_kver }}"
       register: nvidia_kmod_force
-      when: nvidia_kmod_poll.rc != 0
-      changed_when: nvidia_kmod_poll.rc != 0
+      when: nvidia_kmod_poll.rc == 3
+      changed_when: nvidia_kmod_poll.rc == 3
 
     - name: Read built NVIDIA module version (on disk)
       ansible.builtin.shell: |
         set -euo pipefail
         KMOD="/lib/modules/$KVER/extra/nvidia/nvidia.ko.xz"
         [ -f "$KMOD" ] || KMOD="/lib/modules/$KVER/extra/nvidia/nvidia.ko"
-        modinfo -F version "$KMOD" 2>/dev/null || echo NONE  # FAIL-FAST-OK: probe — NONE sentinel used by Display task to report missing module
+        # NONE is "no module on disk" only: a module modinfo cannot read stops the play.
+        if [ -f "$KMOD" ]; then
+          modinfo -F version "$KMOD"
+        else
+          echo NONE
+        fi
       args:
         executable: /bin/bash
       environment:
         KVER: "{{ nvidia_kver }}"
       register: nvidia_built
       changed_when: false
+      check_mode: false
 
     - name: Read loaded NVIDIA module version (running kernel)
       ansible.builtin.shell: |
@@ -402,6 +458,12 @@
         executable: /bin/bash
       register: nvidia_loaded
       changed_when: false
+      check_mode: false
+
+    # /boot room: the next boot's initramfs without nouveau (Plan 00297, L2). The same tasks
+    # run alone in play-nvidia-boot-image.yml; the reasoning and the way back are in the file.
+    - name: Leave nouveau out of the next boot's initramfs
+      ansible.builtin.include_tasks: "{{ root_dir }}/tasks/nvidia-boot-image.yml"
 
     - name: Display NVIDIA driver status
       ansible.builtin.debug:
@@ -412,9 +474,12 @@
           Package (akmod-nvidia): {{ nvidia_pkg.stdout }}
           Next boot's kernel:     {{ nvidia_kver }}{% if nvidia_kver != ansible_facts.kernel %} (running {{ ansible_facts.kernel }}: a reboot starts the newer one){% endif %}
 
-          Built on disk:          {{ nvidia_built.stdout }}
+          Built on disk:          {{ ('none found by modinfo in /lib/modules/' ~ nvidia_kver ~ '/extra/nvidia/') if nvidia_built.stdout == 'NONE' else nvidia_built.stdout }}
           Loaded in kernel:       {{ nvidia_loaded.stdout }}
-          {% if nvidia_loaded.stdout == nvidia_built.stdout %}
+          {% if nvidia_built.stdout == 'NONE' %}
+
+          Status: UNKNOWN — no built module was found where this looks (issue #711), so whether a reboot is needed cannot be told.
+          {% elif nvidia_loaded.stdout == nvidia_built.stdout %}
 
           Status: OK — built version is already loaded. No reboot required.
           {% elif nvidia_loaded.stdout == 'NOT_LOADED' %}
@@ -449,4 +514,4 @@
           {% endif %}
             ./scripts/nvidia-status.bash                # full diagnostics
           ========================================================================
-      when: nvidia_loaded.stdout != nvidia_built.stdout
+      when: nvidia_built.stdout != 'NONE' and nvidia_loaded.stdout != nvidia_built.stdout

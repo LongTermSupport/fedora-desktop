@@ -262,12 +262,12 @@ export default class SpeechToTextPreferences extends ExtensionPreferences {
 
     /**
      * Put the model Auto picks on this machine at the front of the row's subtitle, as
-     * wsi-resolve-model --suggest answers it for the current language and recording
+     * _wsi-resolve-model --suggest answers it for the current language and recording
      * mode: the model to download when none is. Asked asynchronously (the resolver
      * asks CTranslate2 about the GPU), so the window opens at once.
      */
     _showAutoSuggestion(row, settings, subtitle) {
-        const resolver = `${GLib.get_home_dir()}/.local/bin/wsi-resolve-model`;
+        const resolver = `${GLib.get_home_dir()}/.local/bin/_wsi-resolve-model`;
         const setting = settings.get_string('language');
         const language = setting === 'system'
             ? (GLib.getenv('LANG') ?? 'en_GB.UTF-8').split('_')[0]

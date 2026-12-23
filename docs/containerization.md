@@ -235,7 +235,6 @@ Podman is the **default container engine** for this project. It is a daemonless,
 ### What Uses Podman in This Repo
 
 - **CCY (`ccy`)** — the main daily-driver Claude Code container (`--engine podman` is the default)
-- **Claude devtools** (`play-claude-devtools.yml`)
 - All new container work should default to Podman; use the `container_engine` variable, not a hardcoded engine name
 
 ### Installation
@@ -298,7 +297,7 @@ repairs it.
   - buildah working containers over a day old, left by a build that did not finish; another "storage" container (one whose podman record was lost) is listed, never removed. While a ccy image build runs, nothing is removed.
 - **What is never removed**: an image any container uses, `claude-yolo:base` and `:latest`,
   an image built on this host that nothing here builds again (a `localhost/` name other than
-  a ccy project image, such as `claude-devtools`, which its play builds), any container, and
+  a ccy project image), any container, and
   volumes. Dangling volumes are listed in each run's output; deciding about them is yours,
   since a volume holds data.
 - **Stale ccy images**: every image ccy builds is labelled `ccy-version=<CCY_VERSION>`. After

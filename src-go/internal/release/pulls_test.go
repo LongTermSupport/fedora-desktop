@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/release"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 const pullsEndpoint = "repos/acme/widgets/commits/" + sha1 + "/pulls"

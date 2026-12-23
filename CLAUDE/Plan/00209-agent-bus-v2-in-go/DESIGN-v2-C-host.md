@@ -53,7 +53,7 @@ fixes in section 6.
 | C3  | A team's id and its `server_name` never change once the team exists; a change is refused by name before anything is touched. A changed id is a removal and a new team.                                                                                                            | R4, H 7.08             |
 | C44 | A team can be renamed: its display name and description change, and nothing else does.                                                                                                                                                                                            | 00201 Task 2.16; new   |
 | C45 | Every ccy-teams flow the owner uses for a v1 team (create, add and remove members and humans, roles, hot add and remove, sign-in, backup, restore, LXC add) exists for a v2 team, with the same steps from the owner's side; its wording changes only where a v2 rule changes it. | R36                    |
-| C46 | A change to a team's security fields (`humans`, `coordinator`, `networks`, `url`, `trust`, the team's LXC members) or a new team is applied only after the owner approved it with the password; a declaration edit alone changes nothing (DC18).                                  | new (security 2)       |
+| C46 | A change to a team's security fields (`humans`, `coordinator`, `duties`, `networks`, `url`, `trust`, the team's LXC members) or a new team is applied only after the owner approved it with the password; a declaration edit alone changes nothing (DC18).                        | new (security 2)       |
 | C47 | A restore keeps every member's sync correct (no member skips an event because its sync position is ahead of the restored database) and reports every event it loses, exported and counted.                                                                                        | new (operations 3)     |
 | C4  | Each homeserver runs under its own kernel identity: no homeserver can read another team's files, its own team's admin credential, or any host secret it does not need.                                                                                                            | R5 (strengthened), new |
 | C5  | Hardened units: no resolver, no D-Bus, no home, private devices and PIDs, strict system protection, `Type=notify` with a watchdog, `Restart=always` with no start limit, dependency on each listen interface.                                                                     | R5, H 7.22, H 7.23     |
@@ -718,6 +718,22 @@ and maybe no login user).
     the team is its approval (DC18), listed by name.
 13. `teamchat-admin lxc apply --phase present` with the LXC member declaration on stdin.
 
+**As built (Plan 00209 Task 3.3):** step 12's `team approve` runs before step 10, since `lxc apply` holds every team it acts on against its approval in both phases; `team approve` and `team apply` get each team's own `teamchat_lxc_members` entries, not `[]`. Both LXC phases get the
+whole declaration (`teamchat_teams`, `teamchat_lxc_members`, `teamchat_site`) and an explicit
+`--only-teams` of the teams they act on: the present ones, and for the absent phase also the
+absent ones in scope, every seat of whose LXC record leaves before `team remove` (which refuses
+a team whose record holds a seat not `left`). The absent phase passes by a present team with no
+stamp (a team's first play, or one redeclared after its removal), its leaving seats `DEFERRED`.
+A team with a present LXC member is served on the bridge (X3), and its LXC seats reach it there
+(X5): a seat of kind `lxc` is given `https://<bridge listen address>:<port>` in its bundle and in
+`guest check`'s reach facts (`declare.LXCSeatURL`; a `url` already on the bridge is kept as it
+is), and every other seat kind the team's `url`. The leaf names every listen address, so both
+verify against the one pinned CA. The `url` is therefore free: a name, or any address, for the
+team's seats on other machines. `team apply` and `lxc apply --phase present` refuse a team with
+a present LXC member whose listen set (for `lxc apply`, the one `units.json` records) has no
+address inside the bridge's subnet, or whose `url` is plain http; the play fails the present
+phase on a `reach` line.
+
 Every `teamchat-admin` step reports changed only on a `^CHANGED\t` line. `teamchat_only_teams`
 scopes steps 10-13 to the teams ccy-teams is changing, as v1's `agent_bus_only_teams`
 does. A team outside the scope keeps its drop-in, and so its Tuwunel version, until a play
@@ -731,7 +747,7 @@ still up (operations 22).
 
 **Security policy approval (decision DC18, security 2).** `host_vars` is a file every ccy session on
 the repository can write, so a declaration edit alone must not change who can reach a team or
-act in it. The security fields are each team's `humans`, `coordinator`, `networks`,
+act in it. The security fields are each team's `humans`, `coordinator`, `duties`, `networks`,
 `url` and `trust`, the team's existence itself, and the team's LXC members (each
 `teamchat_lxc_members` entry's team, container, checkout, seat, user and `human_text`: an entry
 creates an account and places a token, and its checkout and seat name the member, 3.9.1). `teamchat-admin team approve --team T` (root, password sudo, the
@@ -785,6 +801,9 @@ declaration check uses. Steps, each failing the verb with the step named:
     touch a running unit, so a change there needs only `daemon-reload` and drops nobody's sync (C6).
     The answer is one of: nothing to do; write without restart (`team.json` only, for example a
     rename or a description change, below); write and reload; write and restart; first start.
+    `units.json` also keeps the TLS terminator's restart set (Plan 00246 X18c): its base unit, its
+    drop-in and the member program it runs, judged after step 09 against what it was last started
+    on, never against the drop-in's bytes on disk.
 04. First apply only, before the homeserver ever starts: create the `root/<team>/` and
     `ctl/<team>/` directories, the registration secret (3.2.2), and `root/<team>/server-name`
     (link-not-replace). From this point the `server_name` is fixed, whether or not the rest of
@@ -1044,8 +1063,8 @@ any time (C23).
   refusal as a problem with its fix (change the declaration or the member's `human_text`).
 - `retire` refuses the declared coordinator: the declaration has to change first (C30).
 - **Park keeps the account joined to its rooms** (its history stays attributed), except where A's
-  specs remove a parked member: a parked coordinator is kicked from the questions room and the
-  questions room takes its closed form (A §4.3), by the rooms step the verb ends with, so members
+  specs remove a parked member: a parked member is kicked from the questions room, and a parked
+  coordinator's questions room takes its closed form (A §4.3), by the rooms step the verb ends with, so members
   see the change at once. Park keeps the member's role in the roster; parking the coordinator is
   allowed and the board says the coordinator is parked.
 
@@ -1069,13 +1088,14 @@ writes host_vars under the play lock, approves that one change (`team approve --
 3.5.1), then runs `team apply` for the team, which writes `team.json` and runs it:
 
 1. If the old coordinator is not the new one: demote the old (A's team record and its room specs
-   say what changes, for example removal from the questions room) and apply it fully.
+   say what changes, for example the questions room's power levels, which drop it as a poster;
+   it stays joined as a reader) and apply it fully.
 2. Only then promote the new one and apply it.
 
 The demotion completes before the promotion starts, across every member kind (C17). "Apply it
 fully" is the rooms step of 3.6.2 run for the team from the changed roster: the roster event,
-the questions room's membership and its open or closed form (open while an `enrolled` coordinator is
-joined, closed otherwise, A §4.3), and the re-invite of a coordinator that left the questions
+the questions room's membership (every non-parked member) and its open or closed form (open,
+with the coordinator's power, while an `enrolled` coordinator is joined, closed otherwise, A §4.3), and the re-invite of a coordinator that left the questions
 room. Each demotion and each promotion then posts the admin's `role` notice (A §7.4). A
 coordinator whose roster entry says `human_text: false` is refused where A's rules say so, at the
 place the role is assigned (S11 4.5).
@@ -1659,8 +1679,11 @@ teamchat_teams:
     description: "<what the team is for>"   # 1-120 characters
     networks: ["<cidr>"]                # 0-32 canonical CIDRs; the listen addresses are derived from them (3.2.5)
     url: http://<bus_ip>:<port>         # optional; the members' base URL; default from teamchat_address
+    connections_per_source: <n>         # optional, 1-256, default 256: the most connections the terminator lets one source address hold (Plan 00246 X18)
     humans: ["<name>"]                  # 1-16
-    coordinator: <handle>               # optional; at most one per team
+    coordinator: <handle>               # optional; at most one per team; never a host member (+<site>.host)
+    duties:                             # optional, gated: member handle -> worker | host (PROPOSAL-seat-kinds.md)
+      <handle>: host
     trust:                              # area A owns the meaning AND the shape; this shape is an example
       org: <owner>
       exclude: ["<repo>"]
@@ -1699,6 +1722,17 @@ What changed from v1's keys, and why:
 - `coordinator` is a team-level key, the one place the role is declared (C30, DC6). LXC entries
   lose `role`. A ccy member's role used to live only in the registry, set by `set-role`, and an LXC
   member's role in its entry: two truths that a live change and the next apply could fight over.
+- `duties` is each seat's duty (PROPOSAL-seat-kinds.md, owner decisions OD1-OD5), a sparse map
+  of member handle to `worker` or `host`. The default: the coordinator's handle is
+  `coordinator`, a host member (`+<site>.host`) is `host`, every other member is `worker`; an
+  entry overrides it. The coordinator's duty follows from `coordinator` alone, so `duties` never
+  names the coordinator nor gives the coordinator duty, and a host member is never the
+  coordinator (OD1). The declaration reader refuses an unknown duty, a key that is not an agent
+  handle, and those cases; `team apply` refuses a handle its roster does not hold. The field is
+  gated (DC18) and carried in `approved.json` (written only when not empty, so an older file
+  reads as approving none) and `team.json`. It never reaches the Matrix wire: the host writes
+  each seat's duty into the session's `desired.json` (OD2 (a)) and the status record's member
+  rows; the session shows it in its `status.json` and `teamchat whoami --json`.
 - LXC entries lose `repo`, which existed only to park a destroyed container's handle. The LXC
   apply record keeps the (team, container, checkout, seat) to handle map on the host (3.9), so the handle is
   known without it.
@@ -1797,7 +1831,7 @@ parsed back:
 | guest seat root         | `~/.config/teamchat/lxc/<key>/seats/` (B's `<v2-state>`, which `run --kind lxc --key <key>` derives), the seat directory `<team>/` below it                                                                         | per seat, as a ccy session's `sessions/<session>/` (3.7.1): B's state root holds one directory per team, so two seats of one user in one team cannot share one                                                                                                                                                                             |
 | guest desired directory | `~/.config/teamchat/lxc/<key>/membership/` (B's `<v2-desired>`)                                                                                                                                                     | per seat, as ccy's `control/<session>/` (3.7.5), for the reason below                                                                                                                                                                                                                                                                      |
 | host copy               | `/var/lib/teamchat-admin/_lxc/<container>/<key>.json`                                                                                                                                                               | 3.9.3                                                                                                                                                                                                                                                                                                                                      |
-| member target           | `<container>/<key>` (`lxc apply --member`, `lxc restart --member`)                                                                                                                                                  | ccy-teams computes the key with the same function                                                                                                                                                                                                                                                                                          |
+| member target           | `<container>/<key>` (`lxc apply --member`, `lxc restart --member`, `lxc start --member`)                                                                                                                            | ccy-teams computes the key with the same function                                                                                                                                                                                                                                                                                          |
 | output field            | `<user>@<container>/<repo>-<seat>-<key>`                                                                                                                                                                            | 3.9.3's lines                                                                                                                                                                                                                                                                                                                              |
 
 **Why the desired membership is per seat, not per checkout.** B's desired file holds at most one
@@ -1890,10 +1924,10 @@ any group but the agent user's own, and refuses to run as uid 0.
     missing, its line saying `container missing` (3.9.3). Neither fails the phase, under any
     `--only-teams` scope: the other entries are applied as if alone.
 03. For each running container, read from the host side and change nothing yet:
-    - the container config (a host file, root-owned): network link, `lxc.start.auto`; an
-      unprivileged (`lxc.idmap`) container is refused by name, as v1 does;
-    - for an entry with `service: true`, v1's pre-checks, all host-side: the config has
-      `lxc.start.auto = 1` (so the supervised session comes back with the host), the guest's init
+    - the container config (a host file, root-owned): network link; an unprivileged
+      (`lxc.idmap`) container is refused by name, as v1 does. `lxc.start.auto` is not read:
+      whether the container starts with the host is its owner's choice (Plan 00257);
+    - for an entry with `service: true`, v1's pre-checks, all host-side: the guest's init
       is systemd (the host's `/proc/<init pid>/exe`, opened `O_PATH`, has the device and inode of
       the guest's `/usr/lib/systemd/systemd` opened as below, so no magic link inside the guest is
       resolved), and `tmux` is in the guest's
@@ -2158,23 +2192,26 @@ rendered declaration would heal it on its own; it is held as decision DC10 and n
 
 #### 3.9.4 The supervised session in a guest
 
-`service: true` gives the seat a supervised session: B's `teamchat run --claude --kind lxc` in a tmux
-pane, restarted on exit (area B owns what runs and its arguments, B 2.2). One unit and one tmux
+`service: true` gives the seat a session unit: B's `teamchat run --claude --kind lxc` in a tmux
+pane (area B owns what runs and its arguments, B 2.2). One unit and one tmux
 server and session per seat, so a user with several seats has several units, each started,
-restarted, failed and removed alone (names: 3.9.1). v1 wrote a system unit
+failed and removed alone (names: 3.9.1). **The session starts only on demand** (owner, Plan
+00257: a member's session never starts with its container): `lxc start --member` starts it.
+The unit has no `[Install]` section and `Restart=no`; no apply makes a wants link, starts or
+restarts it; an apply that finds the wants link an earlier apply made removes it and stops the
+session. v1 wrote a system unit
 with a guest script as root and ran the guest's `systemctl` as root. v2 writes the unit file,
-`/etc/systemd/system/teamchat-session-<team>-<repo>-<seat>-<key>.service`, and its wants link, an absolute link in
-`/etc/systemd/system/multi-user.target.wants/` made by `symlinkat` to a temporary name and
-`renameat2`, into the guest from the host side (3.9.1's rules), so the unit also starts at the
-next boot with no `systemctl enable` (DC13 (b) relies on that). It asks the guest's own systemd to
-reload and start the unit over the guest's private manager socket, `run/systemd/private` below
+`/etc/systemd/system/teamchat-session-<team>-<repo>-<seat>-<key>.service`, into the guest from the
+host side (3.9.1's rules). It asks the guest's own systemd to
+reload the unit (and `lxc start` to start it, `lxc restart` to restart it) over the guest's private manager socket, `run/systemd/private` below
 the guest root: opened `O_PATH` through the root fd (3.9.2 step 03's flags), `fstat`ed as a socket
 owned by root, and connected through `/proc/self/fd/<n>`, never by a `connect` to a
 `/proc/<init pid>/root/...` path. That is a host process speaking peer-to-peer
 D-Bus (DC17) to a process that already runs as the guest's root, with no guest program run. Host
 check H-C9 proves this on a real privileged container. If it cannot be made to work, the fallback
-is decision DC13 (start at the next container start only); running the guest's `systemctl` as root
-is not an option. A unit whose text is unchanged is not restarted; a seat that leaves, or whose
+is decision DC13 (start at the next container start only, which Plan 00257's ruling withdrew);
+running the guest's `systemctl` as root is not an option. A unit whose text changed is reloaded,
+not restarted (a session started on demand takes it at its next start); a seat that leaves, or whose
 entry turns `service: false`, has its unit stopped, disabled and removed. The unit text is C's
 alone (area B places no unit):
 
@@ -2197,11 +2234,7 @@ Environment=XDG_RUNTIME_DIR=/run/teamchat-session-<key> HOME=<home>
 Environment=PATH=<home>/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/usr/bin/tmux -S /run/teamchat-session-<key>/tmux.sock new-session -d -s teamchat-session-<team>-<repo>-<seat>-<key> /usr/local/bin/teamchat run --claude --kind lxc --key <key> --resume-recorded -- claude
 TimeoutStopSec=30
-Restart=always
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
+Restart=no
 ```
 
 - The pane runs `teamchat run` directly, with no launcher script or environment file between them
@@ -2500,6 +2533,28 @@ between its halves. Copying backups off the machine is not built, as the owner d
 Area D's migration files (the v1 export, the carry plan, the migration log, D 5.6) are not in
 this backup: they stay where D writes them, on the same disk as the backups, so DC14's limit
 applies to them too (operations 17).
+
+##### What a backup holds
+
+A backup `N` is two halves, taken under one team lock (above), and neither is useful alone:
+
+- **The admin half**, `/var/lib/teamchat-admin/<team>/backups/<N>.tar`, root 0600. Its members,
+  in order (`backup/tar.go`): `backup.json` (the manifest: version, time, server name),
+  `team.json`, `config.toml`, `roster.json`, `rooms.json`, `admin.token`, and, from manifest
+  version 2, the team CA's `ca.crt` and `ca.key`. The TLS leaf is not carried.
+- **The homeserver's half**, Tuwunel's own database backup `N`, under
+  `/var/lib/private/teamchat/<team>/backups/` (`meta/N` and its data). The admin tar holds no
+  database; the database backup holds no admin state.
+
+BV3's `usable` flag means both halves are present. Seat files (a member's bundle, a pool seat's
+`seat.json`) are in neither half: they live with the member (n2g-D13) and are exported and
+imported on the member's side. A copy taken off the machine needs both halves, and a backup is
+never put back on a machine that never held the team (DC14): that move is the sealed carry
+(`team seal`, `team export`, `team import`; SPEC-carry.md), whose only input is the sealed
+export, never a nightly `N.tar` (SI5). The restore drill's proof record,
+`/var/lib/teamchat-admin/restore-proof.json`, is in neither half either: it is evidence about
+the machine that ran the drill (its systemd, kernel and SELinux policy), and is never copied to
+another machine. The human page is [docs/agent-bus-backups.md](../../../docs/agent-bus-backups.md).
 
 #### 3.12.2 Restore
 
@@ -3023,9 +3078,8 @@ Each assumption below is settled in [DESIGN-v2.md](DESIGN-v2.md) section 3, the 
 6. D's migration declares coordinators like any other, before or after their members exist
    (3.6.4).
 7. D names the play that owns an LXC container's config (the repository's LXC container play,
-   or none). The `service: true` pre-check (3.9.2 step 3) names `lxc.start.auto = 1` and that
-   play's variable for it; if no play owns the container's config, D says so and the message
-   names the setting only, as v1 did. v2 never edits a container config itself.
+   or none). v2 never edits a container config itself, and no `service: true` pre-check reads
+   `lxc.start.auto` (Plan 00257: the container's boot setting is its owner's choice).
 
 ## 8. Host checks
 

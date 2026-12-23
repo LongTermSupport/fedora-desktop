@@ -35,6 +35,7 @@
         mode: "0755"
         owner: root
         group: root
+      register: firefox_dir_l32
 
     # Set Policies
     # @see https://mozilla.github.io/policy-templates/
@@ -45,3 +46,4 @@
         mode: "0644"
         owner: root
         group: root
+      when: not (ansible_check_mode and firefox_dir_l32 is changed)

@@ -14,13 +14,15 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.123.0"  # Container 2.84.21: a team opens in Lightning unless set to element (Plan 00254 Task 7.1). See docs/ccy-changelog.md.
+CCY_VERSION="3.125.23"  # Container 2.84.738, the container the pinned ccy v0.1.69 requires (ccy-release-drift holds the two equal): its image's teamchat is v0.1.69, src-go's module is teamchat v0.1.69, src-go builds on go-kit v0.5.0; see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
 # caller exported stays readable here as a plain variable, and is handed by name only to the
 # command that needs it, in that command's own environment (VAR="$VAR" cmd ... -e VAR).
 export -n GH_TOKEN CLAUDE_CODE_OAUTH_TOKEN CLAUDE_OAUTH_TOKEN
+# Set by this launch alone (the SSH/GitHub step, select_token), never taken from the caller.
+unset CCY_GITHUB_STEP_DONE CCY_TOKEN_REQUEST
 
 # Load shared helpers
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -96,6 +98,8 @@ source "$SCRIPT_DIR/lib/network-policy.bash"
 source "$SCRIPT_DIR/lib/agent-choice.bash"
 # shellcheck source=lib/launch-summary.bash
 source "$SCRIPT_DIR/lib/launch-summary.bash"
+# shellcheck source=lib/build-failure-prompt.bash
+source "$SCRIPT_DIR/lib/build-failure-prompt.bash"
 # shellcheck source=lib/container-limits.bash
 source "$SCRIPT_DIR/lib/container-limits.bash"
 ccy_container_limits || exit 1
@@ -105,7 +109,7 @@ ccy_container_limits || exit 1
 # ⚠️  THIS VALUE MUST MATCH the "claude-yolo-version" LABEL in Dockerfile!
 #     If they don't match, users get infinite rebuild loops.
 #     Update BOTH files together: Dockerfile label AND this variable.
-REQUIRED_CONTAINER_VERSION="2.84.21"
+REQUIRED_CONTAINER_VERSION="2.84.738"
 
 set -e
 
@@ -180,10 +184,15 @@ if [ "$1" = "--version" ] || [ "$1" = "-v" ]; then
     printf 'ccy version %s\nHash: %s\n' "$CCY_VERSION" "$CCY_HASH"
     exit 0
 fi
-if [[ "$1" = "--build-lock" || "$1" = "--read-launch-config" || "$1" = "--check-token" ||
-    "$1" = "--check-network" || "$1" = "--claude-versions" || "$1" = "--list-containers" ||
-    "$1" = "--stop-containers" || "$1" = "--remove-network" || "$1" = "--stop" || "$1" = "--secret-screen" ]]; then
-    print_error "ccy $1 is answered by the Go front, $SCRIPT_DIR/claude-yolo; run it without CCY_LEGACY."
+# Run by its source path, $SCRIPT_DIR/claude-yolo is this file, not the Go front (issue #478).
+CCY_SELF_FRONT_HELP="Run ccy through the Go front, or lay it out as play-claude-yolo.yml installs it: the front as claude-yolo, this launcher beside it as claude-yolo.bash."
+if [[ "$1" = "--build-lock" || "$1" = "--read-launch-config" || "$1" = "--write-launch-config" || "$1" = "--launch-network" || "$1" = "--check-token" ||
+    "$1" = "--check-network" || "$1" = "--claude-versions" || "$1" = "--list-containers" || "$1" = "--stop-containers" ||
+    "$1" = "--remove-network" || "$1" = "--stop" || "$1" = "--secret-screen" || "$1" = "--checkout-file" || "$1" = "--checkout-files" ||
+    "$1" = "--env-local-copy" || "$1" = "--token-usage" || "$1" = "--compact-window" || "$1" = "--network-policy-file" ]]; then
+    ccy_front_lead="but " ccy_front_advice=" is this bash launcher itself. $CCY_SELF_FRONT_HELP"
+    [ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ] || ccy_front_lead="" ccy_front_advice="; run it without CCY_LEGACY."
+    print_error "ccy $1 is answered by the Go front, ${ccy_front_lead}$SCRIPT_DIR/claude-yolo$ccy_front_advice"
     exit 1
 fi
 
@@ -231,6 +240,7 @@ Options:
   --disconnect [NETWORK] Disconnect running container from network (picker if no name),
                          and forget that network wherever a later launch reads it: the
                          saved default, Quick Launch, and this project's restore records
+  --network-policy-file  Print this checkout's network policy file (CCY_NETWORK_ALLOW lines)
   --custom               Create/edit custom project Dockerfile interactively
   --custom-docker        AI-guided Dockerfile creation and customization
   --disable-custom-docker  Skip custom Dockerfile build, use base image (for fixing broken Dockerfiles)
@@ -240,17 +250,17 @@ Options:
                          takes this checkout's saved Quick Launch choices without asking,
                          and is refused when there are none; a key that needs a
                          passphrase is refused unless your ssh-agent holds it (ssh-add it)
-  --teams [TEAM | SEAT@TEAM[,SEAT@TEAM...]]
-                         Join agent team bus teams, one seat each. Bare --teams lists the
-                         teams and what each is for (Tab marks several); one not covering
-                         this repository is widened only on a yes. A team alone: ccy asks
-                         the seat (lowest free is the default), and offers to create a team
-                         this machine lacks. Name seats (--teams 1@dev-team,qa2@other-team;
-                         quote a list with spaces) when nobody can be asked. A seat is made
-                         on first use (sudo agent-bus add-member), held by one session; the
-                         launch prints each seat, role and description (status line 👥 A,B).
-                         Exit 64 list unusable, 75 seat held elsewhere, 78 team or seat not
-                         set up here. Needs play-agent-bus.yml; Quick Launch keeps both.
+  --teams [TEAM[,TEAM...]]
+                         Join agent team bus teams, one seat each. Bare --teams takes the one
+                         team this checkout has seats in, else lists the teams (Tab marks
+                         several). A team alone on teamchat takes this checkout's seat in it,
+                         adds one if none, and asks, in words, only when two seats have a
+                         conversation or a seat is held. A seat is held by one session. The
+                         seat's recorded conversation is resumed; with none, exit 64 names the
+                         repair (ccy-teams seats conversation TEAM --set ID) and --fresh.
+                         --resume ID other than the record needs --rebind; --continue is refused.
+                         Exit 64 list or record unusable, 75 seat held elsewhere, 78 team or
+                         seat not set up here. Needs play-agent-bus.yml; Quick Launch keeps both.
   --no-bus               Leave the agent team bus kit out. Without --teams a session started
                          in ccy's tmux is on no team but carries the kit idle (no hooks run,
                          its own status line, no inbox socket; joining a team relaunches it).
@@ -276,10 +286,10 @@ Options:
   --run-for DURATION     Tell the session its time is up after this long (same DURATION
                          form, 1m to 30d). Only announces; it never ends the session.
   --until HH:MM          Same, at the next HH:MM local time. Use one of --run-for/--until.
-  --no-restore           Do not bring this session back after a reboot on a machine
-                         that restores sessions (ccy-sessions restore; docs/ccy.md)
+  --no-restore           Do not bring this session back after a reboot (ccy-sessions restore; docs/ccy.md)
   --top                  Container manager: list/stop all CCY containers
-  --stop SESSION...      Close sessions as a person would: /compact, then /exit (--no-compact: /exit only)
+  --stop SESSION...      Close as a person would: /compact, /exit (--no-compact: /exit only); a turn 300 s, a prompt 30 s, then stopped;
+                         its record is kept for ccy-sessions restore (--retire: removed, as End does)
   --build-lock           Show the image build in progress (a launch waits for another's build
                          of the same image), and stop one that has hung, after asking
   --prevent              Disable CCY for this project folder (writes 'never' to .claude/ccy/allowed-hostnames)
@@ -422,7 +432,7 @@ EOF
         # The engine's own message is kept and shown: "help unavailable" on its
         # own tells the user nothing about WHY, and the reason (image broken,
         # engine not running, entrypoint missing) is what they need.
-        if claude_help=$(container_cmd run --rm --pids-limit "$CCY_PIDS_LIMIT" --entrypoint claude "$IMAGE_NAME" --help 2>&1); then
+        if claude_help=$(container_cmd run --rm "${CCY_LIMIT_ARGS[@]}" --entrypoint claude "$IMAGE_NAME" --help 2>&1); then
             printf '%s\n' "$claude_help"
         else
             echo "Note: the image exists, but 'claude --help' would not run inside it."
@@ -447,15 +457,15 @@ if [ "$#" -eq 1 ] && [ "$1" = "--list-tokens" ]; then
     exit 0
 fi
 
-# `ccy --token-usage [--json]` is the Go front's (src-go/internal/ccylaunch): it reaches this
-# bash launcher only under CCY_LEGACY, or run by its own path.
-if [ "$1" = "--token-usage" ]; then
-    print_error "--token-usage is answered by the Go front, /var/local/claude-yolo/claude-yolo; run that without CCY_LEGACY"
-    exit 1
-fi
-
 # Fail fast: Must be run from a git repository root
 check_git_repo || exit 1
+
+# Run by its source path, the sibling claude-yolo is this file, not the Go front: every question
+# below would start this launch again, a fork chain with no bound (issue #478).
+if [ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ]; then
+    print_error "ccy: $SCRIPT_DIR/claude-yolo is this bash launcher itself, not the Go front it asks, so each question would start this launch again. $CCY_SELF_FRONT_HELP"
+    exit 1
+fi
 
 # Security check: Ensure no dangerous files are tracked in .claude/ccy/
 check_ccy_gitignore_safety || exit 1
@@ -481,17 +491,14 @@ fi
 # keeps them without asking: keeping is the answer that changes nothing, and if they are still
 # here the person gave that answer when the session was launched.
 if [ -d ".claude/ccy/sessions" ] && [ -z "$CCY_RESTART_RELAUNCH_SESSION" ]; then
-    session_count=$(find .claude/ccy/sessions -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)  # FAIL-FAST-OK: wc always yields a number, and 0 means "no migration needed" — the safe default
+    # A container can put a link at any of these names, so each is counted and removed only
+    # through the front's os.Root (F26, Plan 00266 review finding 10).
+    session_count=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" count-dirs .claude/ccy/sessions) || exit 1
     if [ "$session_count" -gt 0 ]; then
-        printf '\n%s\n' "════════════════════════════════════════════════════════════════════════════════"
-        echo "Migration: Old session directories detected"
-        echo "════════════════════════════════════════════════════════════════════════════════"
-        echo ""
-        echo "CCY v3.0 no longer uses sessions. Found $session_count old session(s) in:"
-        echo "  .claude/ccy/sessions/"
-        echo ""
-        echo "Claude Code now uses .claude/ directly (project-level state)."
-        echo ""
+        printf '\n%s\n%s\n%s\n\n%s\n%s\n\n%s\n\n' "════════════════════════════════════════════════════════════════════════════════" \
+            "Migration: Old session directories detected" "════════════════════════════════════════════════════════════════════════════════" \
+            "CCY v3.0 no longer uses sessions. Found $session_count old session(s) in:" "  .claude/ccy/sessions/" \
+            "Claude Code now uses .claude/ directly (project-level state)."
         # Keeping them is the same safe answer with nobody to ask: no terminal, --headless, or a
         # restore. This runs before the arguments are parsed, so HEADLESS_MODE is not set yet
         # and the arguments are scanned, and the restore marker is read properly further down.
@@ -503,17 +510,16 @@ if [ -d ".claude/ccy/sessions" ] && [ -z "$CCY_RESTART_RELAUNCH_SESSION" ]; then
         fi
         case "$remove_sessions" in
             y|Y|yes|Yes)
-                rm -rf .claude/ccy/sessions
+                "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove-tree .claude/ccy/sessions || exit 1
                 echo "✓ Removed .claude/ccy/sessions/"
                 # Also remove config.json if it exists (session config)
-                [ -f ".claude/ccy/config.json" ] && rm -f .claude/ccy/config.json && echo "✓ Removed .claude/ccy/config.json"
-                # Remove .claude/ccy if empty. `rmdir` refuses a non-empty
-                # directory by design, so it IS the emptiness test — asking `ls`
-                # first only added a path on which "could not list the directory"
-                # was indistinguishable from "the directory is empty", and then
-                # rmdir ran anyway on that guess.
+                if [ -f ".claude/ccy/config.json" ]; then "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove .claude/ccy/config.json || exit 1; echo "✓ Removed .claude/ccy/config.json"; fi
+                # Remove .claude/ccy if empty. remove-dir refuses a non-empty
+                # directory by design, so it IS the emptiness test — asking for a
+                # listing first only added a path on which "could not list the
+                # directory" was indistinguishable from "the directory is empty".
                 if [ -d ".claude/ccy" ]; then
-                    if rmdir_result=$(rmdir .claude/ccy 2>&1); then
+                    if rmdir_result=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove-dir .claude/ccy 2>&1); then
                         echo "✓ Removed empty .claude/ccy/"
                     else
                         echo "  Kept .claude/ccy/ — $rmdir_result"
@@ -539,17 +545,19 @@ PROJECT_NAME=$(get_project_name)
 # Function to load last launch configuration for current project
 # Returns 0 if valid config loaded, 1 if no config or invalid
 load_launch_config() {
-    local config_file="$1/.last-launch.conf" saved key value
-    [[ -f "$config_file" ]] || return 1  # No config, use interactive
+    local saved key value mode=attended
+    ccy_launch_unattended && mode=unattended
 
     # The Go front reads the file strictly (F16) and hands back KEY<TAB>value lines, never
-    # code to run. A file it cannot read is said, with its cause, and kept: this launch asks
+    # code to run; with nobody to ask, only choices ccy wrote or a person approved (a container
+    # can write the file). A file it refuses is said, with its cause, and kept: this launch asks
     # again, and a headless one is refused for want of saved choices. What the file does not
-    # set must not come from the environment, so the keys are cleared first. An empty file
-    # gives one empty line, which ends the loop.
+    # set must not come from the environment, so the keys are cleared first. No file, or an
+    # empty one, is nothing saved.
     unset SAVED_CONFIG_VERSION SAVED_CCY_VERSION SAVED_CCY_HASH LAST_TOKEN LAST_SSH_KEYS LAST_NETWORK LAST_TEAMS LAST_TEAM_ROLES LAST_LAUNCH_DATE
-    saved=$("$SCRIPT_DIR/claude-yolo" --read-launch-config "$config_file") ||
+    saved=$("$SCRIPT_DIR/claude-yolo" --read-launch-config "$PWD" "$mode") ||
         { echo "The saved launch configuration was not read (above); it is kept. Reconfiguring..." >&2; return 1; }
+    [[ -n "$saved" ]] || return 1
     while IFS=$'\t' read -r key value && [[ -n "$key" ]]; do printf -v "$key" '%s' "$value"; done <<<"$saved"
 
     # The format decides whether the saved choices can be read, not the ccy version that
@@ -559,16 +567,13 @@ load_launch_config() {
         printf '%s\n' "$rule" "⚠️  Saved launch configuration is in another format" "$rule" \
             "Saved format:  ${SAVED_CONFIG_VERSION:-none}" "This ccy reads format ${CONFIG_VERSION}" "" \
             "Reconfiguring with interactive prompts..." "$rule" "" >&2
-        rm -f "$config_file"
         return 1
     fi
 
     # Every key of the format is present, even if empty: an empty one is a choice.
-    local key
     for key in LAST_TOKEN LAST_SSH_KEYS LAST_NETWORK LAST_TEAMS; do
         if [[ ! -v "$key" ]]; then
-            echo "Saved launch configuration $config_file has no $key line; reconfiguring with interactive prompts..." >&2
-            rm -f "$config_file"
+            echo "The saved launch configuration has no $key line; reconfiguring with interactive prompts..." >&2
             return 1
         fi
     done
@@ -576,17 +581,10 @@ load_launch_config() {
     # Same version, different hash: the launcher changed without a version bump. Said for
     # the developer; the choices are still in this ccy's format, so they are kept.
     if [[ "${CCY_VERSION}" == "${SAVED_CCY_VERSION:-}" && "${CCY_HASH}" != "${SAVED_CCY_HASH:-}" ]]; then
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-        echo "⚠️  DEVELOPER ERROR: CCY script modified without version bump" >&2
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-        echo "Version:       ${CCY_VERSION} (unchanged)" >&2
-        echo "Saved hash:    ${SAVED_CCY_HASH:-unknown}" >&2
-        echo "Current hash:  ${CCY_HASH}" >&2
-        echo "" >&2
-        printf '%s\n' "The CCY script has been modified but CCY_VERSION was not updated." \
-            "This is a developer error - version numbers must be incremented" "when the script changes." >&2
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-        echo "" >&2
+        local rule="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        printf '%s\n' "$rule" "⚠️  DEVELOPER ERROR: CCY script modified without version bump" "$rule" "Version:       ${CCY_VERSION} (unchanged)" \
+            "Saved hash:    ${SAVED_CCY_HASH:-unknown}" "Current hash:  ${CCY_HASH}" "" "The CCY script has been modified but CCY_VERSION was not updated." \
+            "This is a developer error - version numbers must be incremented" "when the script changes." "$rule" "" >&2
     fi
     return 0
 }
@@ -749,7 +747,7 @@ for arg in "$@"; do
         NEXT_IS_UNTIL=true
     elif [ "$arg" = "--teams" ] || [[ "$arg" == "--teams="* ]]; then
         if [ "$TEAMS_GIVEN" = true ]; then
-            print_error "--teams is given once, with every seat in it: --teams <seat>@<team>,<seat>@<team>"
+            print_error "--teams is given once, with every team in it: --teams <team>,<team>"
             exit 64
         fi
         TEAMS_GIVEN=true
@@ -853,6 +851,10 @@ done
 # --opencode (-oc): its refusals and provider key, before anything else is checked or asked.
 ccy_agent_options || exit $?
 
+# A token mode makes a token and starts no session, so it never reaches Quick Launch, a team, a
+# bus or a seat; it asks at most for the SSH key the GitHub step needs, then makes the token.
+ccy_token_mode_check "$CREATE_TOKEN_MODE" "$UPDATE_TOKEN_MODE" "$UPDATE_TOKEN_NAME" "$TEAMS_GIVEN"
+
 # --teams <team>|<seat>@<team>[,...] (lib/agent-bus-seats.bash). Checked here, before any
 # prompt, SSH or token work, by `agent-bus seat check`, which holds the seat and team grammar
 # and prints the canonical list; its exit code is the launch's. A team named alone gets its
@@ -873,8 +875,10 @@ ccy_launch_teams() {
     # shape marks a question's own guard, and this decides between ccy_seats_check's two modes.
     ccy_nobody_to_ask || [ ! -t 2 ] || [ -n "${CCY_SESSION_RESTORE:-}" ] \
         || [ -n "$CCY_RESTART_RELAUNCH_SESSION" ] || attended=true
-    if [ "$attended" = true ] && { [ -z "$TEAMS_LIST" ] || [[ ",$TEAMS_LIST" =~ ,[^@,]+(,|$) ]]; }; then
-        TEAMS_LIST=$(ccy-teams choose-teams --type=podman "$TEAMS_LIST") || exit $?
+    # A team named alone goes to the chooser even with nobody to ask: it takes the seat this
+    # checkout worked in, and refuses only a genuine choice (Plan 00265 R90).
+    if { [ "$attended" = true ] && [ -z "$TEAMS_LIST" ]; } || [[ ",$TEAMS_LIST" =~ ,[^@,]+(,|$) ]]; then
+        TEAMS_GIVEN_LIST=$TEAMS_LIST TEAMS_LIST=$(ccy-teams choose-teams --type=podman "--attended=$attended" "$TEAMS_LIST") || exit $?
         # Empty: the owner left the chooser, and said so is already on stderr.
         [ -n "$TEAMS_LIST" ] || exit 0
     fi
@@ -884,18 +888,22 @@ ccy_launch_teams() {
         next="${*:$((TEAMS_VALUE_POS + 1)):1}"
         [[ "$TEAMS_LIST" =~ ,[[:space:]]*$ && -n "$next" ]] \
             && printf '%s\n' "  The shell split the list at a space. Write it without the space, or quote it:" "    --teams '${TEAMS_LIST} ${next}'" >&2
-        if [ -z "$TEAMS_LIST" ]; then echo "  Choosing a team needs a terminal: name the seat instead, --teams <seat>@<team>." >&2; fi
+        if [ -z "$TEAMS_LIST" ]; then echo "  Choosing a team needs a terminal: run it at a terminal, or name the team, --teams <team>." >&2; fi
         exit "$rc"
     fi
+    # The seats' conversation (issue 417): a plain launch resumes the one they recorded; a seat
+    # picked in the chooser that was never used starts fresh (issue 423, the list as given).
+    # set -e ends the launch with its code on a refusal.
+    ccy_seats_resume "$CCY_SEATS" "${CCY_SESSION_RESTORE:-}${CCY_RESTART_RELAUNCH_SESSION}" "${TEAMS_GIVEN_LIST-$TEAMS_LIST}"
 }
 if [ "$TEAMS_GIVEN" = true ]; then
     ccy_launch_teams "$@"
-    _ccy_teams_args=()
+    # NUL-separated, which a variable cannot hold, so it stays < <(...) with its wait (#322).
+    # mapfile empties the array first.
     mapfile -d '' -t _ccy_teams_args < <(ccy_teams_canonical_args "$TEAMS_FLAG_POS" "$TEAMS_VALUE_POS" "$CCY_SEATS" "$@")
     wait "$!" || exit 1
     set -- "${_ccy_teams_args[@]}"
     CCY_ORIG_ARGS=("$@")
-    unset _ccy_teams_args
 fi
 
 # Export the GitHub-443 toggle as the env var consumed BOTH by the host-side SSH
@@ -922,8 +930,9 @@ GITHUB_443_PRELAUNCH="$GITHUB_SSH_443"
 
 # Session limits (lib/session-lifecycle.bash). Validated here, before any prompt, so a typo
 # costs nothing; the deadline itself is worked out at launch. A value-taking option that ends
-# the command line is a mistake, not a request for the default.
-for _ccy_dangling in max-age:"$NEXT_IS_MAX_AGE" run-for:"$NEXT_IS_RUN_FOR" until:"$NEXT_IS_UNTIL" compose:"$NEXT_IS_COMPOSE"; do
+# the command line is a mistake, not a request for the default; the session's record would also
+# hold it bare, which no restore replays (lts-agentic-ccy#117).
+for _ccy_dangling in max-age:"$NEXT_IS_MAX_AGE" run-for:"$NEXT_IS_RUN_FOR" until:"$NEXT_IS_UNTIL" compose:"$NEXT_IS_COMPOSE" token:"$NEXT_IS_TOKEN" ssh-key:"$NEXT_IS_SSH_KEY" network:"$NEXT_IS_NETWORK" engine:"$NEXT_IS_ENGINE"; do
     if [ "${_ccy_dangling#*:}" = true ]; then
         print_error "--${_ccy_dangling%%:*} needs a value (see ccy --help)"
         exit 1
@@ -959,7 +968,7 @@ if [ ${#suspect_flags[@]} -gt 0 ]; then
         grep -q '^Usage:' <<< "$claude_help" || claude_help=""
     fi
     if [ -z "$claude_help" ] && container_cmd image inspect "$IMAGE_NAME" &>/dev/null; then
-        if ! claude_help=$(container_cmd run --rm --pids-limit "$CCY_PIDS_LIMIT" --entrypoint claude "$IMAGE_NAME" --help 2>&1); then
+        if ! claude_help=$(container_cmd run --rm "${CCY_LIMIT_ARGS[@]}" --entrypoint claude "$IMAGE_NAME" --help 2>&1); then
             print_error "Could not run 'claude --help' in $IMAGE_NAME to validate flags"
             echo "$claude_help" >&2
             exit 1
@@ -985,7 +994,7 @@ if [ ${#suspect_flags[@]} -gt 0 ]; then
                 --headless --supervise --no-supervise --no-bus --no-restore --ssh-agent --prompt --debug --engine --ssh-key --token --create-token
                 --max-age --run-for --until
                 --teams
-                --update-token --list-tokens --token-usage --export-token --network --compose --connect --disconnect
+                --update-token --list-tokens --token-usage --export-token --network --compose --connect --disconnect --network-policy-file
                 --custom --custom-docker --top --prevent --opencode --help
             )
             claude_known=$(grep -oE -- '--[a-zA-Z][a-zA-Z0-9-]*' <<< "$claude_help" | sort -u)
@@ -1103,12 +1112,8 @@ chmod 700 "$PROJECT_DIR"
 if [ "$HEADLESS_MODE" = true ]; then
     if [ -z "$PROMPT_TEXT" ]; then
         print_error "--headless flag requires --prompt with content"
-        echo "" >&2
-        echo "Usage:" >&2
-        echo "  ccy --headless --prompt \"your prompt here\"" >&2
-        echo "" >&2
-        echo "The --headless flag runs Claude Code in non-interactive mode," >&2
-        echo "which requires a prompt to execute." >&2
+        printf '%s\n' "" "Usage:" "  ccy --headless --prompt \"your prompt here\"" "" \
+            "The --headless flag runs Claude Code in non-interactive mode," "which requires a prompt to execute." >&2
         exit 1
     fi
 fi
@@ -1121,17 +1126,16 @@ fi
 
 # Handle prevent mode: disable CCY for this project folder
 if [ "$PREVENT_MODE" = true ]; then
-    allowed_file=".claude/ccy/allowed-hostnames"
-    mkdir -p ".claude/ccy"
-    if grep -qx "never" "$allowed_file" 2>/dev/null; then
-        echo "CCY is already disabled for this project ($allowed_file already contains 'never')."
+    # Read and appended only through the front's os.Root (F26): a container can put a link here.
+    prevent_state=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" ensure-line .claude/ccy/allowed-hostnames never) || exit 1
+    if [ "$prevent_state" = present ]; then
+        echo "CCY is already disabled for this project (.claude/ccy/allowed-hostnames already contains 'never')."
     else
-        echo "never" >> "$allowed_file"
         echo "✓ CCY disabled for this project."
-        echo "  Written 'never' to $allowed_file"
+        echo "  Written 'never' to .claude/ccy/allowed-hostnames"
         echo ""
         echo "To re-enable CCY, remove or edit that file:"
-        echo "  rm $allowed_file"
+        echo "  rm .claude/ccy/allowed-hostnames"
     fi
     exit 0
 fi
@@ -1162,13 +1166,13 @@ fi
 
 # Handle custom mode (doesn't need SSH/GH setup)
 if [ "$CUSTOM_MODE" = true ]; then
-    custom_dockerfile "$CCY_LAUNCHER_PATH" ".claude/ccy" "ccy"
+    custom_dockerfile "$CCY_LAUNCHER_PATH" "ccy"
     exit 0
 fi
 
 # Handle custom-docker mode (AI-guided Dockerfile creation)
 if [ "$CUSTOM_DOCKER_MODE" = true ]; then
-    create_dockerfile_guided "$CCY_LAUNCHER_PATH" ".claude/ccy" "ccy"
+    create_dockerfile_guided "$CCY_LAUNCHER_PATH" "ccy"
     exit 0
 fi
 
@@ -1224,14 +1228,14 @@ ccy_restore_passphrase_take "$CCY_UNATTENDED_LAUNCH" || exit 1
 # SSH_KEYS / SPECIFIED_NETWORK below, and declining takes effect by leaving them
 # empty so the interactive prompts run. The flag tracked that state a second
 # time without anything consulting it. A restart never gets here: its arguments
-# always carry --token, and --no-ssh or the keys.
+# always carry --token, and --no-ssh or the keys. Nor does a token mode: it starts no session.
 if [[ "$NO_SSH_MODE" = false ]] && [[ ${#SSH_KEYS[@]} -eq 0 ]] && \
    [[ -z "$SPECIFIED_TOKEN" ]] && [[ -z "$SPECIFIED_NETWORK" ]] && \
-   [[ "$NO_NETWORK_MODE" = false ]]; then
+   [[ "$NO_NETWORK_MODE" = false ]] && [[ "$CREATE_TOKEN_MODE$UPDATE_TOKEN_MODE" != *true* ]]; then
     # No flags provided - try to load config. All of it is status and prompt, so stderr: a
     # headless session's stdout is its output (CLAUDE/StderrHygiene.md).
     {
-    if load_launch_config ".claude/ccy"; then
+    if load_launch_config; then
         echo ""
         echo "════════════════════════════════════════════════════════════════════════════════"
         echo "Quick Launch Available"
@@ -1375,6 +1379,8 @@ fi
 # Build SSH mounts and validate GitHub access
 # This sets: SSH_MOUNTS, SSH_KEY_PATHS, GITHUB_USERNAME, GH_TOKEN
 build_ssh_mounts_and_validate "ccy" || exit 1
+# GH_TOKEN is set from here on: select_token makes a token at once instead of recording it.
+: "${CCY_GITHUB_STEP_DONE:=true}"
 
 # A forwarded agent runs the container with SELinux labelling disabled, so it is
 # unconfined: nothing it reads needs a relabel, and none is asked for.
@@ -1440,19 +1446,10 @@ if [ "${SSH_AGENT_FORWARDED:-0}" = "1" ]; then
     echo ""
 fi
 
-# Handle create token mode (requires SSH/GH setup for container functionality)
-if [ "$CREATE_TOKEN_MODE" = true ]; then
-    create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
-    exit $?
-fi
-
-# Handle update token mode (renew an existing named token before/after invalidation)
-if [ "$UPDATE_TOKEN_MODE" = true ]; then
-    if [ -z "$UPDATE_TOKEN_NAME" ]; then
-        print_error "--update-token requires a token name (e.g. --update-token=personal)"
-        exit 1
-    fi
-    create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$UPDATE_TOKEN_NAME"
+# A token mode (checked after the parsing: one of them, with a name to renew) ends here, after
+# the GitHub step its container needs. An empty name is --create-token's new token.
+if [ "$CREATE_TOKEN_MODE" = true ] || [ "$UPDATE_TOKEN_MODE" = true ]; then
+    create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$UPDATE_TOKEN_NAME" && ccy_token_mode_done "$UPDATE_TOKEN_MODE"
     exit $?
 fi
 
@@ -1470,8 +1467,15 @@ post_create_token_exit() {
 }
 
 # Token selection logic
-SELECTED_TOKEN=""
-CLAUDE_OAUTH_TOKEN=""
+SELECTED_TOKEN="" CLAUDE_OAUTH_TOKEN=""
+
+# A token renew or create chosen before the GitHub step (Quick Launch's token menu) was only
+# recorded (select_token): it is made now, and the launch goes on with it.
+if [ -n "${CCY_TOKEN_REQUEST:-}" ]; then
+    create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "${CCY_TOKEN_REQUEST#+new}"
+    SPECIFIED_TOKEN="$CREATED_TOKEN_FILE"
+    [ -n "$SPECIFIED_TOKEN" ] || post_create_token_exit
+fi
 
 if [ -n "$SPECIFIED_TOKEN" ]; then
     # Token specified via --token flag
@@ -1510,15 +1514,9 @@ if [ -n "$SPECIFIED_TOKEN" ]; then
             ccy_unattended_stop token-expired \
                 "token $filename has expired or expires today. Renew it with: ccy --update-token=$token_name"
         fi
-        echo ""
-        echo "════════════════════════════════════════════════════════════════════════════════"
-        echo "⚠  TOKEN EXPIRED OR EXPIRING TODAY"
-        echo "════════════════════════════════════════════════════════════════════════════════"
-        echo ""
-        echo "Token: $filename"
-        echo ""
-        echo "This token cannot be used. You must create a new token."
-        echo ""
+        printf '\n%s\n⚠  TOKEN EXPIRED OR EXPIRING TODAY\n%s\n\nToken: %s\n\nThis token cannot be used. You must create a new token.\n\n' \
+            "════════════════════════════════════════════════════════════════════════════════" \
+            "════════════════════════════════════════════════════════════════════════════════" "$filename"
         if ccy_nobody_to_ask; then
             ccy_prompt_refuse token-expired "Renew it where a person can use a browser: ccy --update-token=$token_name"
             ccy_unattended_stop token-expired "token $filename has expired. Renew it with: ccy --update-token=$token_name"
@@ -1641,7 +1639,7 @@ fi
 # Handle token validation failure with unified recovery UI
 if [ "$TOKEN_VALIDATION_FAILED" = true ]; then
     filename=$(basename "$SELECTED_TOKEN")
-    token_name="${filename%.*.token}"
+    token_name="${filename%.*.token}" recovery_choice=""
 
     # Every recovery below is a person's choice, and switching a restarted session to another
     # account unasked would be worse than stopping.
@@ -1650,13 +1648,9 @@ if [ "$TOKEN_VALIDATION_FAILED" = true ]; then
             "token $filename failed validation ($VALIDATION_FAILURE_REASON). Check it with: ccy --list-tokens"
     fi
 
-    echo ""
-    echo "════════════════════════════════════════════════════════════════════════════════"
-    echo "❌ TOKEN VALIDATION FAILED"
-    echo "════════════════════════════════════════════════════════════════════════════════"
-    echo ""
-    echo "Token: $filename"
-    echo "File: $SELECTED_TOKEN"
+    printf '\n%s\n❌ TOKEN VALIDATION FAILED\n%s\n\nToken: %s\nFile: %s\n' \
+        "════════════════════════════════════════════════════════════════════════════════" \
+        "════════════════════════════════════════════════════════════════════════════════" "$filename" "$SELECTED_TOKEN"
 
     if [ "$VALIDATION_FAILURE_REASON" = "length" ]; then
         echo "Length: $TOKEN_BYTES bytes (expected: 90-120 bytes)"
@@ -1679,7 +1673,7 @@ if [ "$TOKEN_VALIDATION_FAILED" = true ]; then
         ccy_unattended_stop token-recovery "token $filename failed validation. Check it with: ccy --list-tokens"
     fi
     while true; do
-        read -rp "$CCY_PROMPT_TOKEN_RECOVERY " recovery_choice
+        ccy_read recovery_choice "$CCY_PROMPT_TOKEN_RECOVERY "
         echo ""
 
         case "$recovery_choice" in
@@ -1695,7 +1689,7 @@ if [ "$TOKEN_VALIDATION_FAILED" = true ]; then
                     # As above: only 3 means no unexpired token; any other, no choice made.
                     [ "$?" -eq 3 ] || exit 1
                     printf '\nNo other valid tokens available.\n\n'
-                    read -rp "$CCY_PROMPT_TOKEN_REPLACE " create_now
+                    ccy_read create_now "$CCY_PROMPT_TOKEN_REPLACE "
                     if [ "$create_now" != "n" ] && [ "$create_now" != "N" ]; then
                         create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
                         post_create_token_exit
@@ -1943,7 +1937,7 @@ update_claude_inplace() {
     # Claude Code, so an updated binary is protected the moment it starts and
     # this path no longer has a version-churn failure mode to compensate for.
     if ! container_cmd run \
-        --name "$temp_name" --pids-limit "$CCY_PIDS_LIMIT" \
+        --name "$temp_name" "${CCY_LIMIT_ARGS[@]}" \
         --entrypoint sh \
         "$image_name" \
         -c 'set -e; npm install -g @anthropic-ai/claude-code@latest 2>&1'; then
@@ -2015,23 +2009,22 @@ ccy_image_build_locked "$IMAGE_NAME" ccy_base_image_current "$REQUIRED_CONTAINER
 
 # Check for project-specific Dockerfile extension
 # (PROJECT_NAME already set earlier after git repo check)
-PROJECT_DOCKERFILE=".claude/ccy/Dockerfile"
+# The front reads it through an os.Root of the checkout (a link at its name is refused), into a
+# private copy that is hashed and built; nothing is asked or approved.
+PROJECT_DOCKERFILE=""
+if [ "$DISABLE_CUSTOM_DOCKER" = false ] && { [ -e .claude/ccy/Dockerfile ] || [ -L .claude/ccy/Dockerfile ]; }; then
+    PROJECT_DOCKERFILE="$(mktemp -d "${TMPDIR:-/tmp}/ccy-dockerfile-XXXXXX")/Dockerfile"
+    "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" read .claude/ccy/Dockerfile >"$PROJECT_DOCKERFILE" || exit 1
+fi
 PROJECT_IMAGE_NAME="claude-yolo:${PROJECT_NAME}"
 PROJECT_DOCKERFILE_HASH_FILE="$HOME/.cache/claude-yolo-${PROJECT_NAME}-dockerfile-hash"
 PROJECT_BASE_IMAGE_FILE="$HOME/.cache/claude-yolo-${PROJECT_NAME}-base-image"
 
-if [ -f "$PROJECT_DOCKERFILE" ] && [ "$DISABLE_CUSTOM_DOCKER" = false ]; then
-    echo ""
-    echo "════════════════════════════════════════════════════════════════════════════════"
-    echo "✅ Custom Dockerfile detected: .claude/ccy/Dockerfile"
-    echo "════════════════════════════════════════════════════════════════════════════════"
-    echo ""
-    echo "This project uses a custom container image with project-specific tools."
-    echo "The container will automatically rebuild if the Dockerfile changes."
-    echo ""
-    echo "Project image: $PROJECT_IMAGE_NAME"
-    echo "To modify: 'ccy --custom-docker' (AI-guided) or 'ccy --custom' (quick edit)"
-    echo ""
+if [ -n "$PROJECT_DOCKERFILE" ]; then
+    printf '%s\n' "" "════════════════════════════════════════════════════════════════════════════════" "✅ Custom Dockerfile detected: .claude/ccy/Dockerfile" \
+        "════════════════════════════════════════════════════════════════════════════════" "" "This project uses a custom container image with project-specific tools." \
+        "The container will automatically rebuild if the Dockerfile changes." "" "Project image: $PROJECT_IMAGE_NAME" \
+        "To modify: 'ccy --custom-docker' (AI-guided) or 'ccy --custom' (quick edit)" ""
 
     # Calculate hash of project Dockerfile (md5sum, 16 char - consistent with base)
     current_project_hash=$(md5sum "$PROJECT_DOCKERFILE" | cut -d' ' -f1 | cut -c1-16)
@@ -2070,14 +2063,9 @@ if [ -f "$PROJECT_DOCKERFILE" ] && [ "$DISABLE_CUSTOM_DOCKER" = false ]; then
         should_build=true
         rebuild_reason="Dockerfile changed"
     elif [ "$current_base_image" != "$previous_base_image" ]; then
-        echo ""
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-        echo "ℹ️  Base image updated - rebuilding project image"
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-        echo "Previous base: ${previous_base_image:0:12}"
-        echo "Current base:  ${current_base_image:0:12}"
-        echo ""
-        echo "Project images inherit from claude-yolo:latest."
+        printf '%s\n' "" "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" "ℹ️  Base image updated - rebuilding project image" "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" \
+            "Previous base: ${previous_base_image:0:12}" "Current base:  ${current_base_image:0:12}" "" \
+            "Project images inherit from claude-yolo:latest."
         # Extract changelog from the CCY_VERSION comment in this script (e.g. "# fix: ...")
         ccy_version_line=$(grep '^CCY_VERSION=' "$0")
         ccy_changelog="${ccy_version_line#*# }"
@@ -2108,14 +2096,11 @@ if [ -f "$PROJECT_DOCKERFILE" ] && [ "$DISABLE_CUSTOM_DOCKER" = false ]; then
         echo "Tip: apt/npm packages are cached between builds for speed"
         echo ""
 
-        # Calculate project Dockerfile hash for build arg
-        project_dockerfile_hash=$(md5sum "$PROJECT_DOCKERFILE" | cut -d' ' -f1 | cut -c1-16)
-
         # Use buildkit for cache mounts and pass Dockerfile hash
         # Capture output to temp file for error reporting while still displaying live
         build_log=$(mktemp "${TMPDIR:-/tmp}/ccy-build-XXXXXX.log")
 
-        # Defined inline so $project_dockerfile_hash, $PROJECT_IMAGE_NAME, etc. stay in scope.
+        # Defined inline so $current_project_hash, $PROJECT_IMAGE_NAME, etc. stay in scope.
         # Re-invoked once after a rootless-buildah-cache recovery; see below. It runs under the
         # project image's build lock and writes the hash files itself, before the lock is let
         # go, so a launch that waited for it finds the image current (ccy_project_image_current).
@@ -2123,7 +2108,7 @@ if [ -f "$PROJECT_DOCKERFILE" ] && [ "$DISABLE_CUSTOM_DOCKER" = false ]; then
             set -o pipefail
             DOCKER_BUILDKIT=1 container_cmd build \
                 --build-arg BUILDKIT_INLINE_CACHE=1 \
-                --build-arg DOCKERFILE_HASH="$project_dockerfile_hash" --label "ccy-version=${CCY_VERSION:?}" \
+                --build-arg DOCKERFILE_HASH="$current_project_hash" --label "ccy-version=${CCY_VERSION:?}" \
                 -t "$PROJECT_IMAGE_NAME" \
                 -f "$PROJECT_DOCKERFILE" \
                 . 2>&1 | tee "$build_log" || return
@@ -2168,28 +2153,11 @@ if [ -f "$PROJECT_DOCKERFILE" ] && [ "$DISABLE_CUSTOM_DOCKER" = false ]; then
             cp "$build_log" "$build_failure_log"
             rm -f "$build_log"
 
-            # Build diagnostic prompt (full log path + last 50 lines inline for context)
-            fix_prompt_file=$(mktemp "${TMPDIR:-/tmp}/ccy-fix-dockerfile-XXXXXX.txt")
-            {
-                echo "The custom Dockerfile at .claude/ccy/Dockerfile failed to build."
-                echo ""
-                echo "Full build log, on the host (this container cannot read it): $build_failure_log"
-                echo ""
-                echo "Build error (last 50 lines):"
-                echo ""
-                tail -50 "$build_failure_log"
-                echo ""
-                echo "Please read the Dockerfile and the error above, diagnose the root cause,"
-                echo "and fix it so it builds successfully. Work interactively with the user."
-                echo "After fixing, tell them to re-run: ccy"
-            } > "$fix_prompt_file"
-
-            # Inject prompt — picked up at Claude launch (line ~2184)
-            # Only set if user hasn't already provided --prompt
+            # The diagnostic first prompt, unless the user gave --prompt; a team seat is also
+            # told to say it runs without the project's tools (lib/build-failure-prompt.bash).
             if [ -z "$PROMPT_TEXT" ]; then
-                PROMPT_TEXT="$(cat "$fix_prompt_file")"
+                PROMPT_TEXT=$(ccy_build_failure_prompt "$build_failure_log" "$TEAMS_LIST") || exit 1
             fi
-            rm -f "$fix_prompt_file"
 
             DOCKER_BUILD_FAILED=true
 
@@ -2210,6 +2178,9 @@ if [ -f "$PROJECT_DOCKERFILE" ] && [ "$DISABLE_CUSTOM_DOCKER" = false ]; then
 
     echo "════════════════════════════════════════════════════════════════════════════════"
     echo ""
+    rm -rf -- "${PROJECT_DOCKERFILE%/*}"
+elif [ "$DISABLE_CUSTOM_DOCKER" = true ] && [ -z "$PROMPT_TEXT" ] && { [ -e .claude/ccy/Dockerfile ] || [ -L .claude/ccy/Dockerfile ]; }; then
+    PROMPT_TEXT=$(ccy_base_image_team_note "$TEAMS_LIST" "the launch said --disable-custom-docker")
 fi
 
 # Daily, per-image Claude Code auto-update. Runs HERE — after the project image
@@ -2251,28 +2222,22 @@ repair_project_state_permissions() {
     # repair, so this must run on every launch. Do not "optimise" it away once
     # the umask has shipped.
     #
-    # Widening to $PWD/.claude is safe for git: git records only the execute bit
+    # Widening to the whole .claude is safe for git: git records only the execute bit
     # (100644 vs 100755), so clearing group/other read bits produces no diff on
     # tracked files.
-    local state_dir="$PWD/.claude"
-    [ -d "$state_dir" ] || return 0
-
-    local offenders
-    # -perm /077 = any group or other bit set, so a repaired store matches
-    # nothing and this is a no-op on every subsequent launch.
-    # -type f/-type d excludes symlinks deliberately: chmod on a symlink applies
-    # to its target, which may lie outside this tree.
-    offenders="$(find "$state_dir" \( -type f -o -type d \) -perm /077 -print | wc -l)"
-    [ "$offenders" -gt 0 ] || return 0
-
-    # `chmod go=` clears group/other and leaves OWNER bits alone. A blanket
-    # `chmod 600` here would strip the execute bit from every plugin and skill
-    # script in the tree.
-    if find "$state_dir" \( -type f -o -type d \) -perm /077 -exec chmod go= {} +; then
-        echo "✓ State permissions: repaired $offenders owner-only (was group/other-readable)"
-    else
-        echo "⚠ State permissions: repair of $offenders entr(ies) under $state_dir failed." >&2
-        echo "  Session state there is readable by other local users. Continuing." >&2
+    #
+    # The front walks and changes the tree through an os.Root of the checkout (F26,
+    # private-modes): group and other bits cleared, owner bits kept (so plugin and skill
+    # scripts stay executable), links neither followed nor changed. A container can swap
+    # any directory here for a link between a find and its chmod, so the shell never walks it.
+    local repaired
+    if ! repaired=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" private-modes .claude); then
+        echo "⚠ State permissions: the repair under .claude failed (above)." >&2
+        echo "  Session state there may be readable by other local users. Continuing." >&2
+        return 0
+    fi
+    if [ "$repaired" -gt 0 ]; then
+        echo "✓ State permissions: repaired $repaired owner-only (was group/other-readable)"
     fi
 }
 repair_project_state_permissions
@@ -2414,8 +2379,8 @@ if [ "$DEBUG_CCY" = true ]; then
     echo "SSH agent forwarded: ${SSH_AGENT_FORWARDED:-0}"
     echo "SSH alias stanza: ${SSH_CONFIG_EXTRA_B64:+yes} pins: ${SSH_KNOWN_HOSTS_PINS:-none}"
     echo ""
-    printf 'Docker command (simplified):\n  %s run -it --rm --pids-limit %s \\\n    -e CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-... \\\n    -v %s:/workspace \\\n    ... (other mounts) ...\n    %s \\\n    claude --dangerously-skip-permissions %s\n' \
-        "$CONTAINER_ENGINE" "$CCY_PIDS_LIMIT" "$PWD" "$IMAGE_NAME" "${CLAUDE_ARGS[*]}"
+    printf 'Docker command (simplified):\n  %s run -it --rm %s \\\n    -e CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-... \\\n    -v %s:/workspace \\\n    ... (other mounts) ...\n    %s \\\n    claude --dangerously-skip-permissions %s\n' \
+        "$CONTAINER_ENGINE" "${CCY_LIMIT_ARGS[*]}" "$PWD" "$IMAGE_NAME" "${CLAUDE_ARGS[*]}"
     echo "════════════════════════════════════════════════════════════════════════════════"
     cat <<EOF
 
@@ -2471,11 +2436,11 @@ DOCKER_MOUNTS=(
 # read, so the promised mounts silently never appeared. Split on whitespace into
 # the mount array (mount paths therefore must not contain spaces). Unset, it adds nothing.
 read -ra _extra_mounts <<< "${CCY_EXTRA_MOUNTS:-}"
+DOCKER_MOUNTS+=("${_extra_mounts[@]}")
 
-# Tracked per-project binds from .claude/ccy/mounts. Validated line by line;
+# Tracked per-project binds from .claude/ccy/mounts, appended to DOCKER_MOUNTS once approved;
 # any problem aborts here, before a container exists (see load_project_mounts).
 load_project_mounts || exit 1
-DOCKER_MOUNTS+=("${_extra_mounts[@]}" "${PROJECT_MOUNTS[@]}")
 
 # This checkout's ccy.env.local is the install's own (placed by its IaC): read-only inside.
 ccy_env_local_mount_args || exit 1
@@ -2565,7 +2530,7 @@ if [[ -n "$SPECIFIED_NETWORK" ]]; then
                         echo "Nobody to ask (a restore, a restart or no terminal): taking the default."
                         continue_choice=Y
                     else
-                        read -rp "$CCY_PROMPT_NETWORK_CONTINUE " continue_choice
+                        ccy_read continue_choice "$CCY_PROMPT_NETWORK_CONTINUE "
                         continue_choice=${continue_choice:-Y}
                     fi
                     echo ""
@@ -2660,19 +2625,22 @@ else
         PODMAN_NETWORKS=()
         CROSS_ENGINE_MISMATCH=false
 
-        # Query current engine (podman or docker)
+        # Query current engine (podman or docker). Captured first, so its status is checked: an
+        # engine that cannot list is not one with no networks (#295), and a wait "$!" after
+        # a process substitution can fail falsely under load (#321).
+        NETWORK_LIST=$(container_cmd network ls --format "{{.Name}}") || { print_error "$CONTAINER_ENGINE could not list its networks (see above)."; exit 1; }
         while IFS= read -r net; do
-            # Skip default networks
-            if [[ "$net" != "bridge" ]] && [[ "$net" != "host" ]] && [[ "$net" != "none" ]] && [[ "$net" != "podman" ]]; then
+            # Skip default networks, and the one empty line an empty listing gives
+            if [[ -n "$net" && "$net" != "bridge" ]] && [[ "$net" != "host" ]] && [[ "$net" != "none" ]] && [[ "$net" != "podman" ]]; then
                 # Check if network name contains project name
                 if [[ "$net" == *"$PROJECT_NAME"* ]]; then
                     MATCHING_NETWORKS+=("$net")
                 fi
             fi
-        done < <(container_cmd network ls --format "{{.Name}}" 2>/dev/null)
+        done <<<"$NETWORK_LIST"
 
     # Query the OTHER engine to detect mismatches
-    OTHER_ENGINE=""
+    OTHER_ENGINE="" cleanup_choice="" prune_choice="" net_choice=""  # the last three: ccy_read's answers
     if [[ "$CONTAINER_ENGINE" = "podman" ]]; then
         OTHER_ENGINE="docker"
     else
@@ -2683,8 +2651,11 @@ else
     if command -v "$OTHER_ENGINE" &>/dev/null; then
         # Get networks from other engine
         OTHER_ENGINE_NETWORKS=()
+        # Installed but not answering (docker's daemon stopped, or no access to its socket) is an
+        # engine with no networks this launch can reach, as an absent one is; said, not silent (#295).
+        OTHER_NETWORK_LIST=$("$OTHER_ENGINE" network ls --format "{{.Name}}" 2>/dev/null) || echo "Note: $OTHER_ENGINE did not list its networks; none was checked for this project." >&2 # FAIL-FAST-OK: the other engine is optional, its silence is reported
         while IFS= read -r net; do
-            if [[ "$net" != "bridge" ]] && [[ "$net" != "host" ]] && [[ "$net" != "none" ]] && [[ "$net" != "podman" ]]; then
+            if [[ -n "$net" && "$net" != "bridge" ]] && [[ "$net" != "host" ]] && [[ "$net" != "none" ]] && [[ "$net" != "podman" ]]; then
                 OTHER_ENGINE_NETWORKS+=("$net")
                 # Check if this network matches project name
                 if [[ "$net" == *"$PROJECT_NAME"* ]]; then
@@ -2699,16 +2670,13 @@ else
                     fi
                 fi
             fi
-        done < <("$OTHER_ENGINE" network ls --format "{{.Name}}" 2>/dev/null)
+        done <<<"$OTHER_NETWORK_LIST"
     fi
 
 # Show cross-engine mismatch warning BEFORE normal network detection
 if [[ "$CROSS_ENGINE_MISMATCH" = true ]]; then
-    echo ""
-    echo "════════════════════════════════════════════════════════════════════════════════"
-    echo "⚠️  CROSS-ENGINE NETWORK MISMATCH DETECTED"
-    echo "════════════════════════════════════════════════════════════════════════════════"
-    echo ""
+    printf '%s\n' "" "════════════════════════════════════════════════════════════════════════════════" \
+        "⚠️  CROSS-ENGINE NETWORK MISMATCH DETECTED" "════════════════════════════════════════════════════════════════════════════════" ""
 
     if [[ "$CONTAINER_ENGINE" = "podman" ]]; then
         # CCY using Podman, but networks found in Docker
@@ -2739,7 +2707,7 @@ if [[ "$CROSS_ENGINE_MISMATCH" = true ]]; then
             ccy_unattended_stop network-engine-conflict "the project's networks belong to another container engine (see above)"
         fi
         while true; do
-            read -rp "$CCY_PROMPT_NETWORK_ENGINE_CONFLICT " cleanup_choice
+            ccy_read cleanup_choice "$CCY_PROMPT_NETWORK_ENGINE_CONFLICT "
             echo ""
 
             case "$cleanup_choice" in
@@ -2758,7 +2726,7 @@ if [[ "$CROSS_ENGINE_MISMATCH" = true ]]; then
                     echo ""
 
                     while true; do
-                        read -rp "$CCY_PROMPT_NETWORK_PRUNE " prune_choice
+                        ccy_read prune_choice "$CCY_PROMPT_NETWORK_PRUNE "
                         echo ""
 
                         case "$prune_choice" in
@@ -2824,13 +2792,14 @@ if [[ "$CROSS_ENGINE_MISMATCH" = true ]]; then
 
                                             # Re-scan for Podman networks
                                             MATCHING_NETWORKS=()
+                                            NETWORK_LIST=$(podman network ls --format "{{.Name}}") || { print_error "podman could not list its networks (see above)."; exit 1; }
                                             while IFS= read -r net; do
-                                                if [[ "$net" != "bridge" ]] && [[ "$net" != "host" ]] && [[ "$net" != "none" ]] && [[ "$net" != "podman" ]]; then
+                                                if [[ -n "$net" && "$net" != "bridge" ]] && [[ "$net" != "host" ]] && [[ "$net" != "none" ]] && [[ "$net" != "podman" ]]; then
                                                     if [[ "$net" == *"$PROJECT_NAME"* ]]; then
                                                         MATCHING_NETWORKS+=("$net")
                                                     fi
                                                 fi
-                                            done < <(podman network ls --format "{{.Name}}" 2>/dev/null)
+                                            done <<<"$NETWORK_LIST"
 
                                             if [ ${#MATCHING_NETWORKS[@]} -gt 0 ]; then
                                                 AUTO_CONNECT_NETWORK="${MATCHING_NETWORKS[0]}"
@@ -2947,7 +2916,7 @@ if [[ "$CROSS_ENGINE_MISMATCH" = true ]]; then
                 echo "Nobody to ask (a restore, a restart or no terminal): taking the default."
                 mismatch_choice=Y
             else
-                read -rp "$CCY_PROMPT_NETWORK_CONTINUE " mismatch_choice
+                ccy_read mismatch_choice "$CCY_PROMPT_NETWORK_CONTINUE "
                 mismatch_choice=${mismatch_choice:-Y}
             fi
             echo ""
@@ -2991,7 +2960,7 @@ if [ ${#MATCHING_NETWORKS[@]} -gt 0 ] && [ -z "$SPECIFIED_NETWORK" ]; then
             ccy_unattended_stop network-connect "nobody could answer whether to join $AUTO_CONNECT_NETWORK. Declare it with --network or --no-network"
         fi
         while true; do
-            read -rp "$CCY_PROMPT_NETWORK_CONNECT (Y/n): " connect_choice
+            ccy_read connect_choice "$CCY_PROMPT_NETWORK_CONNECT (Y/n): "
             connect_choice=${connect_choice:-Y}  # Default to Yes
             echo ""
 
@@ -3030,7 +2999,7 @@ if [ ${#MATCHING_NETWORKS[@]} -gt 0 ] && [ -z "$SPECIFIED_NETWORK" ]; then
             ccy_unattended_stop network-connect "nobody could choose a network. Declare it with --network or --no-network"
         fi
         while true; do
-            read -rp "$CCY_PROMPT_NETWORK_CONNECT (Y/n/list): " connect_choice
+            ccy_read connect_choice "$CCY_PROMPT_NETWORK_CONNECT (Y/n/list): "
             connect_choice=${connect_choice:-Y}
             echo ""
 
@@ -3063,7 +3032,7 @@ if [ ${#MATCHING_NETWORKS[@]} -gt 0 ] && [ -z "$SPECIFIED_NETWORK" ]; then
                     echo ""
 
                     while true; do
-                        read -rp "${CCY_PROMPT_NETWORK_PICK}${#MATCHING_NETWORKS[@]}]: " net_choice
+                        ccy_read net_choice "${CCY_PROMPT_NETWORK_PICK}${#MATCHING_NETWORKS[@]}]: "
                         echo ""
 
                         if [ "$net_choice" = "0" ]; then
@@ -3103,12 +3072,13 @@ else
     ALL_NETWORKS=()
     # No PODMAN_DEFAULT_DETECTED flag: it was assigned here and in the loop, and
     # never read anywhere, so the inner `if` existed only to set it.
+    NETWORK_LIST=$(container_cmd network ls --format "{{.Name}}") || { print_error "$CONTAINER_ENGINE could not list its networks (see above)."; exit 1; }
     while IFS= read -r net; do
-        # Skip default networks
-        if [[ "$net" != "bridge" ]] && [[ "$net" != "host" ]] && [[ "$net" != "none" ]]; then
+        # Skip default networks, and the one empty line an empty listing gives
+        if [[ -n "$net" && "$net" != "bridge" ]] && [[ "$net" != "host" ]] && [[ "$net" != "none" ]]; then
             ALL_NETWORKS+=("$net")
         fi
-    done < <(container_cmd network ls --format "{{.Name}}" 2>/dev/null)
+    done <<<"$NETWORK_LIST"
 
     # Check for compose files if no matching network found (and not already handled). A compose
     # question answered above (started, or a no) is this launch's answer: it is not asked twice.
@@ -3172,13 +3142,14 @@ else
 
                                 # Re-scan for networks
                                 MATCHING_NETWORKS=()
+                                NETWORK_LIST=$(container_cmd network ls --format "{{.Name}}") || { print_error "$CONTAINER_ENGINE could not list its networks (see above)."; exit 1; }
                                 while IFS= read -r net; do
-                                    if [[ "$net" != "bridge" ]] && [[ "$net" != "host" ]] && [[ "$net" != "none" ]] && [[ "$net" != "podman" ]]; then
+                                    if [[ -n "$net" && "$net" != "bridge" ]] && [[ "$net" != "host" ]] && [[ "$net" != "none" ]] && [[ "$net" != "podman" ]]; then
                                         if [[ "$net" == *"$PROJECT_NAME"* ]]; then
                                             MATCHING_NETWORKS+=("$net")
                                         fi
                                     fi
-                                done < <(container_cmd network ls --format "{{.Name}}" 2>/dev/null)
+                                done <<<"$NETWORK_LIST"
 
                                 if [ ${#MATCHING_NETWORKS[@]} -gt 0 ]; then
                                     AUTO_CONNECT_NETWORK="${MATCHING_NETWORKS[0]}"
@@ -3329,32 +3300,16 @@ elif [[ -n "$SELECTED_NETWORK" ]] && [[ "$NO_NETWORK_MODE" != true ]]; then
             echo ""
         fi
 
-        echo "────────────────────────────────────────────────────────────────────────────────"
-        echo "Debugging steps:"
-        echo "────────────────────────────────────────────────────────────────────────────────"
-        echo ""
-        echo "  1. Test the network manually:"
-        echo "     podman run --rm --network $SELECTED_NETWORK alpine wget -q -O- --timeout=5 http://google.com"
-        echo ""
-        echo "  2. Check if rootless podman is using pasta (expected):"
-        echo "     podman info | grep rootlessNetworkCmd"
-        echo ""
-        echo "  3. Recreate the network:"
-        echo "     podman-compose down"
-        echo "     podman network rm $SELECTED_NETWORK"
-        echo "     podman-compose up -d"
-        echo ""
-        echo "  4. Use default podman network instead:"
-        echo "     ccy --network podman"
-        echo ""
-        echo "  5. Check network config:"
-        echo "     podman network inspect $SELECTED_NETWORK | grep -E 'internal|driver'"
-        echo ""
-        echo "  6. Skip this check entirely if you already know the network works — e.g. a"
-        echo "     fenced CI runner that proves its own egress before ever calling ccy:"
-        echo "     CCY_SKIP_NETWORK_PREFLIGHT=1 ccy"
-        echo ""
-        echo "════════════════════════════════════════════════════════════════════════════════"
+        printf '%s\n' "────────────────────────────────────────────────────────────────────────────────" \
+            "Debugging steps:" "────────────────────────────────────────────────────────────────────────────────" "" \
+            "  1. Test the network manually:" "     podman run --rm --network $SELECTED_NETWORK alpine wget -q -O- --timeout=5 http://google.com" "" \
+            "  2. Check if rootless podman is using pasta (expected):" "     podman info | grep rootlessNetworkCmd" "" \
+            "  3. Recreate the network:" "     podman-compose down" "     podman network rm $SELECTED_NETWORK" "     podman-compose up -d" "" \
+            "  4. Use default podman network instead:" "     ccy --network podman" "" \
+            "  5. Check network config:" "     podman network inspect $SELECTED_NETWORK | grep -E 'internal|driver'" "" \
+            "  6. Skip this check entirely if you already know the network works — e.g. a" \
+            "     fenced CI runner that proves its own egress before ever calling ccy:" "     CCY_SKIP_NETWORK_PREFLIGHT=1 ccy" "" \
+            "════════════════════════════════════════════════════════════════════════════════"
         exit 1
     fi
 fi
@@ -3371,7 +3326,7 @@ fi
 # The remembered roles are those of the teams the summary showed; any other team list forgets them.
 quick_saved_list="${CCY_SEATS:-${quick_kept_team:-}}"
 [ -n "$quick_saved_list" ] && [ "$quick_saved_list" = "${quick_team:-${quick_kept_team:-}}" ] || quick_roles=""
-cat > .claude/ccy/.last-launch.conf <<EOF
+"$SCRIPT_DIR/claude-yolo" --write-launch-config "$PWD" <<EOF
 # CCY Launch Configuration
 # Config Version: ${CONFIG_VERSION}
 # CCY Version: ${CCY_VERSION}
@@ -3387,7 +3342,6 @@ LAST_TEAMS="${CCY_SEATS:-${quick_kept_team:-}}"
 LAST_TEAM_ROLES="${quick_roles}"
 LAST_LAUNCH_DATE="$(date '+%Y-%m-%d')"
 EOF
-chmod 600 .claude/ccy/.last-launch.conf
 echo "✓ Configuration saved for quick launch next time"
 echo "✓ CCY version: $CCY_VERSION"
 echo ""
@@ -3507,7 +3461,10 @@ fi
 # A headless server has no /dev/dri, and podman aborts the run on a --device that does not
 # exist (gpu_device_flags in lib/common-pure.bash says why and is where this is tested).
 # GPU_DEVICE_DIR is /dev/dri unless CCY_GPU_DEVICE_DIR overrides it (lib/host-paths.bash).
-mapfile -t GPU_DEVICE_FLAGS < <(gpu_device_flags "$GPU_DEVICE_DIR")
+# Captured, not read from < <(...): a wait "$!" here lost the child under load (#321). The
+# read gives an empty array for an empty capture, where mapfile <<< would give one "".
+GPU_DEVICE_TEXT=$(gpu_device_flags "$GPU_DEVICE_DIR") || { print_error "Could not work out the GPU device flags for $GPU_DEVICE_DIR."; exit 1; }
+! IFS=$'\n' read -r -d '' -a GPU_DEVICE_FLAGS <<<"$GPU_DEVICE_TEXT"
 if [ "${#GPU_DEVICE_FLAGS[@]}" -eq 0 ]; then
     debug "No /dev/dri on this host — no GPU passed to the container; browser rendering is software-only"
 fi
@@ -3656,24 +3613,29 @@ fi
 # fresh launcher. Anything that stops the restart from happening exits non-zero with the
 # reason on stderr; it never falls back to relaunching on an old image or a guessed session.
 ccy_handle_restart_exit() {
-    local request_file="$PWD/$CCY_RESTART_REQUEST_REL"
-    local session_id="" read_rc=0
-    session_id=$(ccy_restart_request_read "$request_file") || read_rc=$?
+    local request_copy session_id="" read_rc=0
+    # The container writes the request, so it can put a link at it or above it: the front copies
+    # it out through an os.Root (F26, a link refused), and the private copy is what is judged.
+    if request_copy=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" copy-out .claude/ccy/state/restart-request.json "${CONFIG_TEMP:?}"); then
+        session_id=$(ccy_restart_request_read "$request_copy") || read_rc=$?
+    else
+        read_rc=1
+    fi
     case "$read_rc" in
     0) ;;
     2)
-        echo "The container exited with status $CCY_RESTART_EXIT_STATUS but left no restart request at $CCY_RESTART_REQUEST_REL, so this is not a restart. Exiting with that status." >&2
+        echo "The container exited with status $CCY_RESTART_EXIT_STATUS but left no restart request at .claude/ccy/state/restart-request.json, so this is not a restart. Exiting with that status." >&2
         return 0
         ;;
     *)
-        ccy_restart_request_discard "$request_file" || exit 1
+        "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove .claude/ccy/state/restart-request.json || exit 1
         echo "The container exited with status $CCY_RESTART_EXIT_STATUS with an unusable restart request (discarded), so this is not a restart. Exiting with that status." >&2
         return 0
         ;;
     esac
 
     # Consume the request before acting on it: whatever happens next, it cannot loop.
-    ccy_restart_request_discard "$request_file" || exit 1
+    "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove .claude/ccy/state/restart-request.json || exit 1
 
     # The relaunch runs with nobody at the keyboard. A key passphrase is the one choice its
     # arguments cannot carry, so a key that needs one stops the restart here, before the
@@ -3686,6 +3648,8 @@ ccy_handle_restart_exit() {
     # its arguments with those choices taken out. Built before anything is spent on the
     # restart. A process substitution's status is not seen by mapfile, so each builder's is
     # read with `wait`: one that stopped part way could otherwise leave an argv that looks whole.
+    # Both are NUL-separated, which a variable cannot hold, so they cannot be captured first
+    # as the line-based readers are (#322).
     local choice_args=() relaunch_args=() builder_rc=0 history_file
     mapfile -d '' -t choice_args < <(ccy_restart_choice_args "$SELECTED_TOKEN" \
         "${GITHUB_SSH_443:-0}" "$NO_NETWORK_MODE" "$AUTO_CONNECT_NETWORK" "${SSH_KEYS[@]}")
@@ -3762,7 +3726,7 @@ ccy_handle_restart_exit() {
 }
 
 # A request file left by an earlier run must never be mistaken for this run's.
-ccy_restart_request_discard "$PWD/$CCY_RESTART_REQUEST_REL" || exit 1
+"$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove .claude/ccy/state/restart-request.json || exit 1
 
 # Resolve a relative deadline against NOW, after every prompt, and give this container its
 # launch id (lib/session-lifecycle.bash).
@@ -3783,11 +3747,12 @@ ccy_lifecycle_finalize || exit 1
 # here. Do not "tidy" this back to a suffix.
 #
 # The effective threshold is min(this value, the model's context window), and the variable
-# beats the autoCompactWindow setting, so the window can no longer be changed from
-# /autocompact, which reports the override instead of applying it.
-# The ${VAR:-default} form below preserves both overrides: a host export before launch, and
-# an `export` line in a project's .claude/ccy/ccy.env, which the entrypoint sources after
-# this environment is in place. See docs/ccy.md.
+# beats the autoCompactWindow setting, so it is passed only when the project does not name
+# its own: the front decides (--compact-window, internal/compactwindow: a host export, else
+# the project's .claude/settings.local.json or settings.json, else 600000), says which on
+# stderr, and prints the entry to pass or nothing (lts-agentic-ccy issue 119). An `export`
+# line in a project's .claude/ccy/ccy.env still wins: the entrypoint sources it after this
+# environment is in place. See docs/ccy.md.
 #
 # CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 removes the critical-path `rm` prompt
 # that bypassPermissions mode still shows. Always set, and for ccy only: the container is the
@@ -3805,12 +3770,13 @@ ccy_lifecycle_finalize || exit 1
 # way the container is told about the bus (lib/agent-bus-membership.bash): in ccy's tmux, the
 # ccy-session label and, unless --no-bus, the read-only membership mount and PINGBUS_MEMBERSHIP.
 # Unattended: a headless launch (HEADLESS_MODE true), else whatever CCY_UNATTENDED_LAUNCH says.
+ccy_window=$("$SCRIPT_DIR/claude-yolo" --compact-window "$PWD") || exit 1
 ccy_seats_take "$CCY_SEATS" "${HEADLESS_MODE/false/$CCY_UNATTENDED_LAUNCH}" "$NO_BUS_MODE" "$CONTAINER_NAME" || exit $?
 container_rc=0
 # BSH-09: the secrets go by env NAME (-e VAR, no '=value'), never in the `podman run` argv
 # (world-readable in /proc/<pid>/cmdline), set in this one command's environment only, as are
 # an opencode launch's provider keys (ccy_agent_container, lib/agent-choice.bash).
-CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_OAUTH_TOKEN" GH_TOKEN="$GH_TOKEN" ccy_agent_container run $DOCKER_FLAGS --rm --pids-limit "$CCY_PIDS_LIMIT" \
+CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_OAUTH_TOKEN" GH_TOKEN="$GH_TOKEN" ccy_agent_container run $DOCKER_FLAGS --rm "${CCY_LIMIT_ARGS[@]}" \
     --name "$CONTAINER_NAME" \
     --label ccy=true \
     --label "ccy-project=$PROJECT_NAME" \
@@ -3842,8 +3808,7 @@ CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_OAUTH_TOKEN" GH_TOKEN="$GH_TOKEN" ccy_agent_con
     -e "CCY_LIFECYCLE_MAX_AGE_SECONDS=${CCY_LIFECYCLE_MAX_AGE_SECONDS:-}" \
     -e "CCY_LIFECYCLE_DEADLINE_EPOCH=${CCY_LIFECYCLE_DEADLINE_EPOCH:-}" \
     -e "CCY_LIFECYCLE_WARN_MINUTES=${CCY_LIFECYCLE_WARN_MINUTES:-}" \
-    -e "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=${CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS:-1}" -e "CLAUDE_CODE_DISABLE_MOUSE_CLICKS=${CLAUDE_CODE_DISABLE_MOUSE_CLICKS:-1}" \
-    -e "CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-600000}" -e "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1" \
+    -e "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=${CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS:-1}" -e "CLAUDE_CODE_DISABLE_MOUSE_CLICKS=${CLAUDE_CODE_DISABLE_MOUSE_CLICKS:-1}" ${ccy_window:+-e "$ccy_window"} -e "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1" \
     -e "MAX_THINKING_TOKENS=${MAX_THINKING_TOKENS:-}" \
     -e "TERM=${TERM:-xterm}" \
     -e "COLORTERM=${COLORTERM:-truecolor}" \
@@ -3861,15 +3826,12 @@ fi
 
 # Offer to stop compose services if CCY started them this session
 if [[ "${CCY_COMPOSE_WAS_STARTED:-}" = "true" ]]; then
-    echo ""
-    echo "════════════════════════════════════════════════════════════════════════════════"
-    echo "CCY Session Ended — Compose Services Running"
-    echo "════════════════════════════════════════════════════════════════════════════════"
-    printf '\nCompose services were started for this CCY session.\n\n'
+    printf '\n%s\nCCY Session Ended — Compose Services Running\n%s\n\nCompose services were started for this CCY session.\n\n' \
+        "════════════════════════════════════════════════════════════════════════════════" \
+        "════════════════════════════════════════════════════════════════════════════════"
 
     # List containers with resource stats so user can tell if anything is active
-    echo "Running containers (resource usage):"
-    echo ""
+    printf 'Running containers (resource usage):\n\n'
     if ! container_cmd stats --no-stream 2>/dev/null; then
         # Fallback if stats unavailable
         if ! container_cmd ps --format "  • {{.Names}} ({{.Image}})" 2>/dev/null; then
@@ -3887,7 +3849,7 @@ if [[ "${CCY_COMPOSE_WAS_STARTED:-}" = "true" ]]; then
             echo "Nobody to ask (a --headless launch, or no terminal): leaving them running."
             _stop_choice=n
         else
-            read -rp "$CCY_PROMPT_COMPOSE_STOP [Y/n]: " _stop_choice
+            ccy_read _stop_choice "$CCY_PROMPT_COMPOSE_STOP [Y/n]: "
             _stop_choice=${_stop_choice:-Y}
         fi
         echo ""

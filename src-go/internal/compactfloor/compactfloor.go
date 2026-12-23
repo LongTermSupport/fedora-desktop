@@ -1,7 +1,8 @@
 // Package compactfloor is the context size, in tokens, at or above which `ccy-teams wind-down`
-// types /compact into a session before a shutdown (Plan 00203 Task 3.20). Its one value is
-// play-claude-yolo.yml's ccy_restore_compact_floor, written into the set-going unit's
-// environment, which wind-down asks systemd for. set-going never compacts after a reboot
+// types /compact into a session before a shutdown (Plan 00203 Task 3.20). ccy owns the default
+// (DefaultTokens); an install that wants another sets ccy_restore_compact_floor_tokens, which
+// the play writes into the set-going unit's environment, and wind-down asks systemd for it. A
+// unit that sets none means the default. set-going never compacts after a reboot
 // (fedora-desktop#290) and does not read it.
 package compactfloor
 
@@ -18,8 +19,11 @@ const (
 	Env = "CCY_RESTORE_COMPACT_FLOOR_TOKENS"
 	// Unit is the user unit the play writes the floor into.
 	Unit = "ccy-sessions-set-going.service"
+	// DefaultTokens is the floor when the unit sets none: the supervisor's red line on a
+	// 200k-window model.
+	DefaultTokens = 150000
 	// where is what an error says the floor comes from.
-	where = "ccy_restore_compact_floor_tokens in host_vars, or play-claude-yolo.yml's default, written by that play"
+	where = "ccy_restore_compact_floor_tokens in host_vars, written by play-claude-yolo.yml"
 )
 
 var wholeTokens = regexp.MustCompile(`^[1-9][0-9]*$`)
@@ -49,8 +53,9 @@ func (f Floor) Tokens() (int64, bool) { return f.tokens, f.valid }
 func (f Floor) String() string { return f.raw }
 
 // FromUnit is the floor in Unit's environment, which environment asks systemd for
-// (systemd.Systemd.UserUnitEnvironment). A floor that is not there, or not a whole number of
-// tokens, is an error naming where it comes from.
+// (systemd.Systemd.UserUnitEnvironment). A unit that sets no floor gives the default; a floor
+// that is not a whole number of tokens, or an environment that cannot be read, is an error
+// naming where it comes from.
 func FromUnit(ctx context.Context, environment func(context.Context, string) (string, error)) (Floor, error) {
 	env, err := environment(ctx, Unit)
 	if err != nil {
@@ -66,5 +71,5 @@ func FromUnit(ctx context.Context, environment func(context.Context, string) (st
 		}
 		return Floor{}, fmt.Errorf("%s is '%s' in %s, not a whole number of tokens (%s)", Env, raw, Unit, where)
 	}
-	return Floor{}, fmt.Errorf("%s sets no %s (%s)", Unit, Env, where)
+	return Parse(strconv.Itoa(DefaultTokens)), nil
 }

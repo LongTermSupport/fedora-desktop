@@ -10,6 +10,8 @@
     # RapidRAW - hardcoded version for security and reproducibility
     # @see https://github.com/CyberTimon/RapidRAW/releases
     rapidraw_version: "1.6.3"
+    # The RPM's own Name, which is not the project's name (`rpm -qp --queryformat '%{NAME}'`).
+    rapidraw_package: rapid-raw
     # One rpm per architecture, keyed as Fedora names it. The whole file name is mapped: the
     # arm build is named ubuntu-22.04-arm, not by the arch alone. Bump the digests (each the
     # release asset's published digest) with the version.
@@ -58,9 +60,16 @@
     # must be removed outright before the stock RPM is installed below.
     - name: Probe for a locally built darktable release tag
       ansible.builtin.command: rpm -q --queryformat '%{RELEASE}' darktable
+      environment:
+        LC_ALL: C
       register: darktable_release_probe
       changed_when: false
-      failed_when: false  # FAIL-FAST-OK: probe; rc != 0 means "not installed", branched on below
+      check_mode: false
+      # rpm exits 1 for "not installed" and for its own errors alike: only the 1 that says
+      # "is not installed" is the answer, any other failure stops the play.
+      failed_when: >-
+        darktable_release_probe.rc != 0
+        and not (darktable_release_probe.rc == 1 and 'is not installed' in darktable_release_probe.stdout)
       tags: photography
 
     - name: Remove the locally built darktable RPMs (release tag contains ".ai")
@@ -121,6 +130,7 @@
       ansible.builtin.command: rpm -q --queryformat '%{VERSION}' darktable
       register: darktable_installed
       changed_when: false
+      check_mode: false
       tags: photography
 
     - name: Upgrade darktable from updates-testing when the stable repo is behind the A7V floor
@@ -140,6 +150,7 @@
       ansible.builtin.command: rpm -q --queryformat '%{VERSION}' darktable
       register: darktable_final
       changed_when: false
+      check_mode: false
       failed_when: darktable_final.stdout is version(darktable_min_version, '<')
       tags: photography
 
@@ -168,11 +179,19 @@
         fail_msg: "RapidRAW: no build pinned for {{ ansible_facts['architecture'] }} (pinned: {{ rapidraw_builds | list | join(', ') }})"
       tags: rapidraw
 
+    # rpm -q exits 1 and says "is not installed" only for a package that is absent; any other
+    # answer (a broken rpm database, a wrong name in a query) fails the play rather than read
+    # as "absent", which would re-download the RPM on every run. Read-only, so it also runs
+    # under --check, where the tasks below need its answer.
     - name: Check if RapidRAW is already installed at target version
-      ansible.builtin.shell: |
-        rpm -q rapidraw --queryformat '%{VERSION}' 2>/dev/null || echo "not-installed"
-      register: rapidraw_installed_version
+      ansible.builtin.command:
+        argv: [rpm, -q, --queryformat, "%{VERSION}", "{{ rapidraw_package }}"]
+      register: rapidraw_installed
       changed_when: false
+      check_mode: false
+      failed_when: >-
+        rapidraw_installed.rc not in [0, 1]
+        or (rapidraw_installed.rc == 1 and 'is not installed' not in rapidraw_installed.stdout)
       tags: rapidraw
 
     - name: Download RapidRAW RPM
@@ -181,7 +200,7 @@
         dest: "{{ rapidraw_tmp }}"
         checksum: "sha256:{{ rapidraw_sha256 }}"
         mode: "0644"
-      when: rapidraw_installed_version.stdout != rapidraw_version
+      when: rapidraw_installed.stdout != rapidraw_version
       tags: rapidraw
 
     - name: Install RapidRAW RPM
@@ -189,14 +208,14 @@
         name: "{{ rapidraw_tmp }}"
         state: present
         disable_gpg_check: true  # Community release, no GPG key
-      when: rapidraw_installed_version.stdout != rapidraw_version
+      when: rapidraw_installed.stdout != rapidraw_version
       tags: rapidraw
 
     - name: Clean up RapidRAW RPM
       ansible.builtin.file:
         path: "{{ rapidraw_tmp }}"
         state: absent
-      when: rapidraw_installed_version.stdout != rapidraw_version
+      when: rapidraw_installed.stdout != rapidraw_version
       tags: rapidraw
 
     # /usr/local/bin precedes /usr/bin in PATH, so this shim is transparently
@@ -337,9 +356,17 @@
     - name: Probe python3-rawpy Availability in Fedora Repos
       ansible.builtin.command:
         cmd: dnf info python3-rawpy
+      environment:
+        LC_ALL: C
       register: rawpy_dnf_probe
       changed_when: false
-      failed_when: false  # FAIL-FAST-OK: probe; rc != 0 == "package not in repos", a valid state we branch on
+      check_mode: false
+      # dnf exits 1 for a package the repositories lack and for a metadata or network failure
+      # alike: only the 1 that says no package matched is "not in the repos".
+      failed_when: >-
+        rawpy_dnf_probe.rc != 0
+        and not (rawpy_dnf_probe.rc == 1
+                 and 'no matching packages to list' in (rawpy_dnf_probe.stdout ~ rawpy_dnf_probe.stderr) | lower)
       tags: clip-scan
 
     - name: Install rawpy via System Package

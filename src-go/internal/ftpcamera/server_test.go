@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const tailPrefix = "sudo -n tail -F -n 0 --pid=4242 /var/log/vsftpd.log"
@@ -224,6 +224,22 @@ func TestTeardownLeavesAbsentRulesAlone(t *testing.T) {
 	k.wantNotRan("sudo -n firewall-cmd --remove-service")
 	k.wantNotRan("sudo -n systemctl stop")
 	k.wantNotRan("sudo -n firewall-cmd --zone=nm-shared")
+}
+
+// Issue #719: the query runs through sudo, and sudo's own failures (a refused rule, a program
+// not found) exit 1 too, with text on stderr; a plain "no" from the query prints nothing. A
+// query that could not be asked is not an absent rule, so teardown stops and says so.
+func TestTeardownQueryWhoseCarrierFailsIsNotAbsent(t *testing.T) {
+	k := serverKit(t)
+	k.feedOn(true, tailArgv)
+	k.feedOn(false, []string{"inotifywait"})
+	k.fake.On([]string{"sudo", "-n", "firewall-cmd", "--query-service=ftp", "--quiet"}, execx.Result{ExitCode: 1, Stderr: []byte("sudo: firewall-cmd: command not found\n")})
+	ctx := interruptAt(k)
+	k.wantCode(k.runCtx(ctx), term.ExitFailure)
+	k.wantErr("firewall-cmd: command not found")
+	if strings.Contains(k.out.String(), "FTP server stopped.") {
+		t.Error("teardown read a failed query as an absent rule and went on")
+	}
 }
 
 // E48: --debug-ftp appends the protocol log and names the triage script at its real path (B18).

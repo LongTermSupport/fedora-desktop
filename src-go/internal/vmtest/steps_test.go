@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // The reboot, fixture and session steps (E23, E24, E37, E40, E41; the cases numbered below are
@@ -195,9 +195,13 @@ func TestE40GuestPrepare(t *testing.T) {
 // prepareFixture is a server run whose scenario ships a fixture that prints out and exits code.
 func prepareFixture(t *testing.T, out string, code int) (*kit, *running) {
 	t.Helper()
-	k := stepKit(t, func(remote string) execx.Result {
+	var k *kit
+	k = stepKit(t, func(remote string) execx.Result {
 		if remote == "env TERM=dumb bash /tmp/guest-prepare.bash" {
 			return execx.Result{Stdout: []byte(out), ExitCode: code}
+		}
+		if res, ok := k.sameCopy(remote); ok {
+			return res
 		}
 		return execx.Result{}
 	})
@@ -376,5 +380,5 @@ func TestE43DesktopEvidence(t *testing.T) {
 		t.Fatalf("transcript %q", transcriptOf(t, r))
 	}
 	k.wantErr("==> no session.env in the guest: in the guest, cat /var/lib/vmtest/session.env: ssh exited 255")
-	k.wantErr("==> screenshot failed (recorded as absent): virsh exited 1")
+	k.wantErr("==> screenshot failed, so none is recorded: virsh exited 1")
 }

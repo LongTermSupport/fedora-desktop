@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
 )
 
 // LxcConf is root's LXC configuration, world-readable; its lxc.lxcpath is where root's LXC keeps

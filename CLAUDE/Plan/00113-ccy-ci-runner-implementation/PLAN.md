@@ -1,6 +1,6 @@
 # Plan 00113: ccy CI runner — implementation
 
-**Status**: Not Started
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/138; a fresh plan is made there
 **Created**: 2026-09-14
 **Owner**: joseph
 **Priority**: High

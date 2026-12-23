@@ -59,7 +59,8 @@ source "$CCY_LIB_DIR/session-registry.bash"
 
 # Terminal-death insulation, the same as ccy's and on the same server: the session is
 # re-executed inside tmux BEFORE the token chooser, so the prompt and the claude pty both
-# live where a dying terminal cannot reach them. Sessions are cc-<project>; a detached one
+# live where a dying terminal cannot reach them. Sessions are cc-<project> (cc-<team>-<project>-<seat> for
+# a --teams <seat>@<team> launch); a detached one
 # is offered on the next cc from this directory, and ccy-sessions lists them with ccy's.
 # Inside a tmux of its own already, ccy_tmux_insulate decides (see the library); on the
 # way back in it is a no-op and the banner says how to detach and return.
@@ -70,13 +71,24 @@ ccy_tmux_banner
 # way INTO tmux. On the way back in, and on the paths where insulation does not apply, it
 # is still in this argv — and everything left in it goes to claude, which would refuse an
 # option it does not know.
-mapfile -t CC_ARGS < <(ccy_registry_launch_args "$@")
+# The builder's own status (#295): one that stopped part way leaves an argv that looks whole.
+# Captured, not read from < <(...), whose wait "$!" can fail falsely under load (#321). One
+# line per argument, and a last "." argument the builder always prints, so $() keeps trailing
+# empty arguments; the "\n." is cut, and the "." alone (no arguments) is skipped (-s 1).
+CC_ARGS_TEXT=$(ccy_registry_launch_args "$@" .) || { echo "cc: could not build claude's arguments." >&2; exit 1; }
+mapfile -s $((${#CC_ARGS_TEXT} == 1)) -t CC_ARGS <<<"${CC_ARGS_TEXT%$'\n.'}"
 set -- "${CC_ARGS[@]}"
-# ccy-sessions restore marks the launches it makes with CCY_SESSION_RESTORE=1. cc has no
-# prompt with one safe answer to give (its token chooser is a person's choice, and
-# verify-restore reports a session waiting at it), so it only removes the marker: claude
-# must not inherit it, or a ccy started from inside this session would take itself for a
-# restore.
+# `--token NAME` is cc's own (lts-agentic-ccy#118): that pool token, with no chooser. cc-token
+# prints the name (an empty line for none), the other words and a last "." line.
+CC_SPLIT_TEXT=$(/var/local/claude-code/cc-token args "$@") || exit $?
+mapfile -t CC_SPLIT <<<"${CC_SPLIT_TEXT%$'\n.'}"
+CC_TOKEN_NAME=${CC_SPLIT[0]}
+set -- "${CC_SPLIT[@]:1}"
+# ccy-sessions restore marks the launches it makes with CCY_SESSION_RESTORE=1. The record
+# keeps --token NAME, so a restore of such a session asks nothing; without it the chooser is a
+# person's choice (verify-restore reports a session waiting at it). Either way the marker is
+# removed: claude must not inherit it, or a ccy started from inside this session would take
+# itself for a restore.
 unset CCY_SESSION_RESTORE
 
 # `--teams [<team>|<seat>@<team>[,...]]` and `--bus` are cc's own and never reach claude: the
@@ -160,18 +172,12 @@ fi
 # dir. Say so rather than leaving the credential stranded and unmentioned.
 if [ "$CRED_BAK" != "$CRED_BAK_DEFAULT" ] && [ -f "$CRED_BAK_DEFAULT" ]; then
     print_error "A parked Desktop credential is stranded at the default location"
-    {
-        echo "  stranded: $CRED_BAK_DEFAULT"
-        echo "  in use:   $CLAUDE_CONFIG_HOME"
-        echo
-        echo "CLAUDE_CONFIG_DIR moved the config dir after an earlier cc run parked"
-        echo "a credential under \$HOME/.claude. No cc run will ever restore it from"
-        echo "there. Move it where it belongs, or delete it if it is stale:"
-        echo
-        echo "  mv -i '$CRED_BAK_DEFAULT' '$HOME/.claude/.credentials.json'"
-        echo "  # or, if you no longer want that login:"
-        echo "  rm -i '$CRED_BAK_DEFAULT'"
-    } >&2
+    printf '%s\n' "  stranded: $CRED_BAK_DEFAULT" "  in use:   $CLAUDE_CONFIG_HOME" "" \
+        "CLAUDE_CONFIG_DIR moved the config dir after an earlier cc run parked" \
+        "a credential under \$HOME/.claude. No cc run will ever restore it from" \
+        "there. Move it where it belongs, or delete it if it is stale:" "" \
+        "  mv -i '$CRED_BAK_DEFAULT' '$HOME/.claude/.credentials.json'" \
+        "  # or, if you no longer want that login:" "  rm -i '$CRED_BAK_DEFAULT'" >&2
     exit 1
 fi
 
@@ -191,9 +197,10 @@ trap cc_cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# The teams' seats are taken before the token chooser, so a launch that cannot be seated
-# stops before anything else is asked. The private directory holds the session's settings
-# file and its pingbus home, and goes when cc exits.
+# Agent-bus seats are taken before the token chooser, so a launch that cannot be seated
+# stops before anything else is asked; teamchat seats are taken by cc-run as the session
+# starts. The private directory holds the session's settings (or teamchat's extra settings)
+# and its pingbus home, and goes when cc exits.
 if [ "$CC_TEAMS_GIVEN" = true ]; then
     CC_TEAMS_TMP=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/cc-teams.XXXXXX")
     cc_teams_prepare "$CC_TEAMS_TMP" "$@" || exit $?
@@ -236,8 +243,14 @@ SELECTED_TOKEN=""
 # Desktop is deliberately NOT offered as a consolation on any of these paths —
 # falling through to a different Claude account without being asked is the bug
 # this branch exists to prevent. It stays available as the `d` key in the menu.
+#
+# With --token NAME there is no chooser: cc-token names NAME's pool file, or refuses with the fix.
 select_token_rc=0
-select_token "$TOKEN_DIR" "host" || select_token_rc=$?
+if [ -n "$CC_TOKEN_NAME" ]; then
+    SELECTED_TOKEN=$(/var/local/claude-code/cc-token file "$CC_TOKEN_NAME") || exit 1
+else
+    select_token "$TOKEN_DIR" "host" || select_token_rc=$?
+fi
 case "$select_token_rc" in
     0) ;;
     2)
@@ -246,27 +259,20 @@ case "$select_token_rc" in
         ;;
     3)
         print_error "No usable token in $TOKEN_DIR"
-        {
-            echo "  Every token in the pool is past the expiry date recorded in its"
-            echo "  filename. That date is a conservative +90d GUESS made at creation,"
-            echo "  not the token's real expiry, so one of them may well still work —"
-            echo "  but cc will not pick for you, and it will not quietly switch you"
-            echo "  to the Desktop account instead."
-            echo
-            echo "  Mint a fresh token:   ccy --create-token"
-            echo "  Use the host account: claude"
-        } >&2
+        printf '%s\n' "  Every token in the pool is past the expiry date recorded in its" \
+            "  filename. That date is a conservative +90d GUESS made at creation," \
+            "  not the token's real expiry, so one of them may well still work —" \
+            "  but cc will not pick for you, and it will not quietly switch you" \
+            "  to the Desktop account instead." "" \
+            "  Mint a fresh token:   ccy --create-token" "  Use the host account: claude" >&2
         exit 1
         ;;
     *)
         print_error "Token chooser failed (status $select_token_rc)"
-        {
-            echo "  This is an internal error in select_token, not a verdict about"
-            echo "  your tokens. Check $TOKEN_DIR for files that do not match"
-            echo "  NAME.YYYY-MM-DD.token — an old-format token reports as unusable."
-            echo
-            echo "  Use the host account meanwhile: claude"
-        } >&2
+        printf '%s\n' "  This is an internal error in select_token, not a verdict about" \
+            "  your tokens. Check $TOKEN_DIR for files that do not match" \
+            "  NAME.YYYY-MM-DD.token — an old-format token reports as unusable." "" \
+            "  Use the host account meanwhile: claude" >&2
         exit 1
         ;;
 esac
@@ -276,21 +282,9 @@ esac
 claude update
 
 if [ -n "$SELECTED_TOKEN" ]; then
+    # The file must hold a token (format and length); cc-token never prints its value.
+    /var/local/claude-code/cc-token check "$SELECTED_TOKEN" || exit 1
     TOKEN_CONTENT=$(cat "$SELECTED_TOKEN")
-
-    if ! [[ "$TOKEN_CONTENT" =~ ^sk-ant-oat01- ]]; then
-        print_error "Invalid token format in file: $SELECTED_TOKEN"
-        echo "Token must start with 'sk-ant-oat01-'" >&2
-        exit 1
-    fi
-
-    TOKEN_BYTES=${#TOKEN_CONTENT}
-    if [ "$TOKEN_BYTES" -lt 90 ] || [ "$TOKEN_BYTES" -gt 120 ]; then
-        print_error "Invalid token length in file: $SELECTED_TOKEN"
-        echo "Length: $TOKEN_BYTES bytes (expected: 90-120 bytes)" >&2
-        echo "Token appears truncated or corrupted. Recreate with: ccy --create-token" >&2
-        exit 1
-    fi
 
     TOKEN_FILENAME=$(basename "$SELECTED_TOKEN")
     TOKEN_NAME="${TOKEN_FILENAME%.*.token}"
@@ -382,8 +376,9 @@ fi
 # exit status (the trap's mv does not overwrite it). cc-claude (Go) becomes claude with
 # ccy's auto-compact window on both paths.
 if [ "$CC_TEAMS_GIVEN" = true ]; then
-    # pingbus claims the seat and becomes cc-claude; the hooks run the kit's pingbus.
-    PATH="$CC_TEAMS_KIT:$PATH" "${CC_TEAMS_CMD[@]}"
+    # ccy-teams internal cc-run: on agent-bus pingbus claims the seat and becomes cc-claude
+    # (the hooks run the kit's pingbus); on teamchat teamchat run is its child.
+    PATH="/usr/local/share/agent-bus/kit:$PATH" "${CC_TEAMS_CMD[@]}"
 else
     /var/local/claude-code/cc-claude "$@"
 fi

@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	goodGoMod     = "module ex.com/me\n\ngo 1.26.0\n\nrequire ex.com/a v1.0.0\n"
+	goodGoMod     = "module ex.com/me\n\ngo 1.26.0\n\ntoolchain go1.26.12\n\nrequire ex.com/a v1.0.0\n"
 	goodAllowlist = "module\tex.com/a\tthe one dependency\n"
 	vendoredFile  = "ex.com/a/a.go"
 )
@@ -314,17 +314,75 @@ func TestVulnRunsThePinnedGovulncheckOverSrcGo(t *testing.T) {
 	if c.Dir != filepath.Join(srcGo, "qa") {
 		t.Fatalf("dir = %s", c.Dir)
 	}
-	for _, want := range pinnedEnv {
+	for _, want := range vulnEnv("go1.26.12") {
 		if !slices.Contains(c.Env, want) {
 			t.Errorf("no %s in %v", want, c.Env)
 		}
 	}
-	if r.out.String() != "GO-VULN-OK src-go: govulncheck found no vulnerability the code reaches\n" {
+	if r.out.String() != "GO-VULN-OK src-go: govulncheck under go1.26.12 found no vulnerability the code reaches\n" {
 		t.Fatalf("stdout = %q", r.out.String())
 	}
 }
 
-// V2: a vulnerability found is a failure; anything else govulncheck says is "cannot judge".
+// vulnEnv is G10's environment with the toolchain go.mod pins in place of the installed one (V3).
+func vulnEnv(toolchain string) []string {
+	env := slices.Clone(pinnedEnv)
+	env[slices.Index(env, "GOTOOLCHAIN=local")] = "GOTOOLCHAIN=" + toolchain
+	return env
+}
+
+// V3 (issue #626): govulncheck judges the standard library of the Go it runs on, so it runs on
+// the toolchain src-go/go.mod pins, the one CI and go-qa build with, never the machine's own.
+func TestVulnRunsOnTheToolchainGoModPins(t *testing.T) {
+	r := inStep(t)
+	writeTree(t, filepath.Join(r.root, "src-go"), map[string]string{"go.mod": strings.Replace(goodGoMod, "go1.26.12", "go1.30.7", 1)})
+	if code := r.vuln(t); code != ExitOK {
+		t.Fatalf("code %d: %s", code, r.err.String())
+	}
+	env := r.goFake.calls[0].Env
+	if !slices.Contains(env, "GOTOOLCHAIN=go1.30.7") || slices.Contains(env, "GOTOOLCHAIN=local") {
+		t.Fatalf("env = %v", env)
+	}
+	if !strings.Contains(r.out.String(), "under go1.30.7 ") {
+		t.Fatalf("stdout = %q", r.out.String())
+	}
+	if !r.goFake.calls[0].Merge {
+		t.Error("govulncheck's stderr is not merged into its output, so its report would lose its order")
+	}
+	// The pinned toolchain is this run's alone: G10's environment, which qa-go-deps and every
+	// later go command read, still names the installed toolchain.
+	if !slices.Contains(goEnv, "GOTOOLCHAIN=local") {
+		t.Fatalf("goEnv changed by the vuln run: %v", goEnv)
+	}
+}
+
+// V3: with no toolchain line there is no pinned Go to judge, and with no readable go.mod nothing
+// says which: the gate could not judge, and govulncheck is not run on some other Go instead.
+func TestVulnWithNoPinnedToolchainIsExitTwo(t *testing.T) {
+	for name, goMod := range map[string]string{
+		"no toolchain line": strings.Replace(goodGoMod, "toolchain go1.26.12\n", "", 1),
+		"unparsable":        "module\n",
+	} {
+		r := inStep(t)
+		writeTree(t, filepath.Join(r.root, "src-go"), map[string]string{"go.mod": goMod})
+		if code := r.vuln(t); code != ExitCannotRun {
+			t.Errorf("%s: code %d", name, code)
+		}
+		if len(r.goFake.calls) != 0 || r.out.Len() != 0 || !strings.Contains(r.err.String(), "go.mod") {
+			t.Errorf("%s: calls %v, stdout %q, stderr %q", name, r.goFake.calls, r.out.String(), r.err.String())
+		}
+	}
+	r := inStep(t)
+	if err := os.Remove(filepath.Join(r.root, "src-go", "go.mod")); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.vuln(t); code != ExitCannotRun || len(r.goFake.calls) != 0 {
+		t.Fatalf("no go.mod: code %d, calls %v", code, r.goFake.calls)
+	}
+}
+
+// V2: a vulnerability found is a failure; anything else govulncheck says is "cannot judge". Each
+// verdict names the Go it judged.
 func TestVulnStatuses(t *testing.T) {
 	for code, want := range map[int]ExitCode{3: ExitFailed, 1: ExitCannotRun, 2: ExitCannotRun} {
 		r := inStep(t)
@@ -335,6 +393,9 @@ func TestVulnStatuses(t *testing.T) {
 		}
 		if !strings.Contains(r.err.String(), "GO-2026-0001") || r.out.Len() != 0 {
 			t.Errorf("status %d: stdout %q, stderr %q", code, r.out.String(), r.err.String())
+		}
+		if !strings.Contains(r.err.String(), "under go1.26.12") {
+			t.Errorf("status %d: stderr names no toolchain: %q", code, r.err.String())
 		}
 	}
 }

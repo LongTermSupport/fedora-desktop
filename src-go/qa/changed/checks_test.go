@@ -3,6 +3,7 @@ package changed
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -40,7 +41,7 @@ func (r *scriptedRunner) Run(ctx context.Context, c proc.Cmd) (proc.Result, erro
 	r.calls = append(r.calls, c)
 	r.masks = append(r.masks, r.mask)
 	if r.semgrepReport && c.Argv[0] == "semgrep" {
-		if err := os.WriteFile(c.Argv[slices.Index(c.Argv, "--json-output")+1], []byte(`{"results":[]}`), 0o600); err != nil {
+		if err := os.WriteFile(c.Argv[slices.Index(c.Argv, "--json-output")+1], []byte(mirrorReport(c.Dir, "", "")), 0o600); err != nil {
 			panic(err)
 		}
 	}
@@ -85,8 +86,8 @@ func (r *scriptedRunner) argv() []string {
 
 func TestEveryRegisteredCheckIsKnownAndOrdered(t *testing.T) {
 	want := []string{
-		"toolchain", "bash-syntax", "shellcheck", "shell-directives", "semgrep", "ready-wait-files", "stt-rules-files", "hook-handler-rules-files", "walk-open-files", "ruff", "unit-tests", "ansible-syntax",
-		"ansible-patterns", "ansible-syntax-gate", "patterns", "bash", "python", "js", "docs", "go", "bash-limits", "nokill-containerwatch", "teamchat-keeps-off-v1", "ansible-pause", "gh-scopes", "find-race", "arch-pin", "argv-leak", "place-issued-token", "boot-hold", "secret-screen", "ready-wait", "hidden-bindings", "lxc-attach-streams", "plan-script-logging", "stt-rules", "walk-open", "hook-handler-rules", "version-pins", "go-deps", "go-vuln", "hook-handlers", "plan-tests", "vmtest-manifest", "deployed-drift", "node-check", "eslint",
+		"toolchain", "bash-syntax", "shellcheck", "shell-directives", "semgrep", "ready-wait-files", "stt-rules-files", "hook-handler-rules-files", "walk-open-files", "stdin-wait-files", "ruff", "unit-tests", "ansible-syntax",
+		"ansible-patterns", "ansible-syntax-gate", "patterns", "bash", "python", "js", "docs", "go", "bash-limits", "nokill-containerwatch", "teamchat-keeps-off-v1", "seat-number-text", "command-class", "ansible-pause", "gh-scopes", "find-race", "arch-pin", "argv-leak", "place-issued-token", "boot-hold", "gh-poll", "secret-screen", "temp-exclusive", "prompt-git", "notice-stack", "ready-wait", "hidden-bindings", "lxc-attach-streams", "plan-script-logging", "plan-coherence", "stt-rules", "walk-open", "exit-count", "statvfs-size", "path-run-import", "stdin-wait", "hook-handler-rules", "version-pins", "go-deps", "go-vuln", "hook-handlers", "plan-tests", "vmtest-manifest", "gitleaks", "nested-scratch", "ccy-version-bump", "extracted-trees", "deployed-drift", "hooks-path", "node-check", "eslint",
 	}
 	got := make([]string, 0, len(checkDefs))
 	for _, d := range checkDefs {
@@ -113,6 +114,7 @@ func TestSummaries(t *testing.T) {
 		"stt-rules-files":          "2 file(s)",
 		"hook-handler-rules-files": "2 file(s)",
 		"walk-open-files":          "2 file(s)",
+		"stdin-wait-files":         "2 file(s)",
 		"unit-tests":               "2 module(s)",
 		"ansible-syntax":           "2 playbook(s)",
 		"ansible-patterns":         "fail-fast patterns, whole gate",
@@ -129,19 +131,33 @@ func TestSummaries(t *testing.T) {
 
 		"nokill-containerwatch": "whole gate (the container-watch watchdog never signals a process)",
 		"teamchat-keeps-off-v1": "whole gate (no file v2 of the agent-team bus owns holds a v1 name)",
+		"seat-number-text":      "whole gate (no doc, help or launcher message asks a person for a seat number)",
+		"command-class":         "whole gate (every command installed onto PATH declares its class; a MACHINE one is _<family>- named)",
 		"ansible-pause":         "whole gate (every pause registers its answer or says why it waits)",
 		"gh-scopes":             "gh-scope-outside-ssot rule, whole gate",
 		"walk-open":             "walk-opens-non-regular-file rule, whole gate",
+		"stdin-wait":            "stdin-read-unbounded rule, whole gate",
+		"gitleaks":              "whole gate (no secret gitleaks finds in what a commit would carry)",
+		"nested-scratch":        "whole gate (no tracked path with an untracked/ segment, no tracked file over 5 MiB)",
+		"ccy-version-bump":      "the change from the base by the pre-commit ccy version gates",
+		"extracted-trees":       "the change from the base by the freeze gate of src-go/extracted-trees.tsv",
 		"find-race":             "find-race-negated-stat-test rule, whole gate",
 		"arch-pin":              "arch-pinned-artefact rule, whole gate",
 		"argv-leak":             "secret-in-argv rules, whole gate",
 		"place-issued-token":    "token-bundle-into-place-issued rule, whole gate",
 		"boot-hold":             "unit-holds-boot-target rule, whole gate",
+		"gh-poll":               "github-poll-too-often rule, whole gate",
 		"secret-screen":         "secret-on-normal-screen rules, whole gate",
+		"temp-exclusive":        "temp-not-exclusive rules, whole gate",
+		"prompt-git":            "host-prompt-git-unhardened rule, whole gate",
+		"notice-stack":          "repeated-notice-stacks rule, whole gate",
+		"exit-count":            "exit-count-read-as-code rule, whole gate",
+		"statvfs-size":          "statvfs-block-size rule, whole gate",
+		"path-run-import":       "path-run-import-unbootstrapped rule, whole gate",
 		"ready-wait":            "whole gate (no wait ignores the exit of the process it waits for)",
 		"plan-script-logging":   "whole gate (no active plan script uses the un-waitable run-log pattern; no plan-local logs/ dir)",
 		"stt-rules":             "whole gate (no model judged present without its weights, no dropdown label that explains itself, no job end published before its cleanup)",
-		"hook-handler-rules":    "whole gate (no code the hooks daemon loads resolves a path against the daemon's working directory)",
+		"hook-handler-rules":    "whole gate (no code the hooks daemon loads resolves a path against the daemon's working directory, matches text against the raw Bash command line outside the sanctioned judge _raw_command_judge, or reuses a name that judge's exemption trusts)",
 		"version-pins":          "whole gate (the version-pin manifest is well formed and every pin still resolves to a declared var)",
 		"vmtest-manifest":       "whole gate (the VM-test scenario manifest is valid and agrees with its guest scripts)",
 		"go-deps":               "whole gate (src-go's dependencies allowlisted, pinned and vendored in step)",
@@ -163,7 +179,10 @@ func newTestSession(t *testing.T, runner proc.Runner) *session {
 	if err := os.MkdirAll(scripts, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return &session{env: Env{Getenv: noEnv, Umask: keepUmask, Runner: runner}, root: root, scripts: scripts}
+	return &session{
+		env: Env{Getenv: noEnv, Umask: keepUmask, Runner: runner}, root: root, scripts: scripts,
+		plan: &plan{checks: map[string]*checkPlan{}, covered: map[string]bool{}}, narrowed: map[string]int{},
+	}
 }
 
 func TestPerFileChecksRunEachFileAndFailIfAnyDoes(t *testing.T) {
@@ -274,16 +293,19 @@ func TestHookHandlerRulesFilesRunsTheGateOnTheNamedFiles(t *testing.T) {
 	}
 }
 
-// The per-file walk-open check runs its gate over the changed Python files by name.
-func TestWalkOpenFilesRunsTheGateOnTheNamedFiles(t *testing.T) {
-	runner := &scriptedRunner{}
-	s := newTestSession(t, runner)
-	if _, err := lookupCheck("walk-open-files").run(context.Background(), s, &checkPlan{items: []string{"a.py", "b.py"}}); err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"bash " + filepath.Join(s.scripts, "qa-walk-open.bash") + " a.py b.py"}
-	if got := runner.argv(); !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
+// The per-file walk-open and stdin-wait checks run their gates over the changed Python files by
+// name.
+func TestPerFilePythonRuleChecksRunTheGateOnTheNamedFiles(t *testing.T) {
+	for id, script := range map[string]string{"walk-open-files": "qa-walk-open.bash", "stdin-wait-files": "qa-stdin-wait.bash"} {
+		runner := &scriptedRunner{}
+		s := newTestSession(t, runner)
+		if _, err := lookupCheck(id).run(context.Background(), s, &checkPlan{items: []string{"a.py", "b.py"}}); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{"bash " + filepath.Join(s.scripts, script) + " a.py b.py"}
+		if got := runner.argv(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: got %v, want %v", id, got, want)
+		}
 	}
 }
 
@@ -408,12 +430,12 @@ func TestGatesRunTheirScriptFromTheScriptsDirectory(t *testing.T) {
 	runner := &scriptedRunner{}
 	s := newTestSession(t, runner)
 	ctx := context.Background()
-	for _, id := range []string{"toolchain", "go", "bash-limits", "ansible-patterns", "docs", "nokill-containerwatch", "ansible-syntax-gate", "deployed-drift", "ansible-pause", "gh-scopes", "find-race", "arch-pin", "argv-leak", "place-issued-token", "boot-hold", "secret-screen", "ready-wait", "plan-script-logging", "stt-rules", "walk-open", "hook-handler-rules", "version-pins", "vmtest-manifest", "go-deps", "go-vuln", "teamchat-keeps-off-v1", "hook-handlers", "plan-tests", "lxc-attach-streams"} {
+	for _, id := range []string{"toolchain", "go", "bash-limits", "ansible-patterns", "docs", "nokill-containerwatch", "ansible-syntax-gate", "deployed-drift", "ansible-pause", "gh-scopes", "find-race", "arch-pin", "argv-leak", "place-issued-token", "boot-hold", "gh-poll", "secret-screen", "temp-exclusive", "prompt-git", "notice-stack", "exit-count", "statvfs-size", "path-run-import", "ready-wait", "plan-script-logging", "stt-rules", "walk-open", "stdin-wait", "hook-handler-rules", "version-pins", "vmtest-manifest", "go-deps", "go-vuln", "teamchat-keeps-off-v1", "seat-number-text", "command-class", "hook-handlers", "plan-tests", "lxc-attach-streams", "gitleaks", "nested-scratch", "hooks-path"} {
 		if _, err := lookupCheck(id).run(ctx, s, &checkPlan{}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for i, name := range []string{"qa-toolchain.bash", "qa-go-qa.bash", "qa-bash-limits.bash", "qa-ansible.bash", "qa-docs.bash", "qa-nokill-containerwatch.bash", "qa-ansible-syntax.bash", "qa-deployed-drift.bash", "qa-ansible-pause.bash", "qa-gh-scopes.bash", "qa-find-race.bash", "qa-arch-pin.bash", "qa-argv-leak.bash", "qa-place-issued-token.bash", "qa-boot-hold.bash", "qa-secret-screen.bash", "qa-ready-wait-rules.bash", "qa-plan-script-logging.bash", "qa-speech-to-text-rules.bash", "qa-walk-open.bash", "qa-hook-handler-rules.bash", "qa-version-pins.bash", "qa-vmtest-manifest.bash", "qa-go-deps.bash", "qa-go-vuln.bash", "qa-teamchat-separate.bash", "qa-hook-handlers.bash", "qa-plan-tests.bash", "qa-lxc-attach-streams.bash"} {
+	for i, name := range []string{"qa-toolchain.bash", "qa-go-qa.bash", "qa-bash-limits.bash", "qa-ansible.bash", "qa-docs.bash", "qa-nokill-containerwatch.bash", "qa-ansible-syntax.bash", "qa-deployed-drift.bash", "qa-ansible-pause.bash", "qa-gh-scopes.bash", "qa-find-race.bash", "qa-arch-pin.bash", "qa-argv-leak.bash", "qa-place-issued-token.bash", "qa-boot-hold.bash", "qa-gh-poll.bash", "qa-secret-screen.bash", "qa-temp-exclusive.bash", "qa-prompt-git.bash", "qa-notice-stack.bash", "qa-exit-count.bash", "qa-statvfs-size.bash", "qa-path-run-import.bash", "qa-ready-wait-rules.bash", "qa-plan-script-logging.bash", "qa-speech-to-text-rules.bash", "qa-walk-open.bash", "qa-stdin-wait.bash", "qa-hook-handler-rules.bash", "qa-version-pins.bash", "qa-vmtest-manifest.bash", "qa-go-deps.bash", "qa-go-vuln.bash", "qa-teamchat-separate.bash", "qa-seat-text.bash", "qa-command-class.bash", "qa-hook-handlers.bash", "qa-plan-tests.bash", "qa-lxc-attach-streams.bash", "qa-gitleaks.bash", "qa-nested-scratch.bash", "qa-hooks-path.bash"} {
 		argv := runner.calls[i].Argv
 		if argv[0] != "bash" || argv[1] != filepath.Join(s.scripts, name) {
 			t.Fatalf("call %d: %v", i, argv)
@@ -434,30 +456,116 @@ func TestGatesRunTheirScriptFromTheScriptsDirectory(t *testing.T) {
 	}
 }
 
+// B68 (issue #428): the ccy version check judges the change from the same base qa-changed diffed
+// against (CI's diff mode: the protected line's tip), so the pre-commit version gates hold in CI
+// where no hook ran; its verdict is the gate's.
+func TestCcyVersionBumpJudgesTheChangeFromTheBase(t *testing.T) {
+	runner := &scriptedRunner{replies: map[string]proc.Result{}}
+	s := newTestSession(t, runner)
+	s.opts.base = "origin/F44"
+	gate := "bash " + filepath.Join(s.scripts, "qa-ccy-version-bump.bash") + " origin/F44"
+	runner.replies[gate] = proc.Result{Stdout: "COMMIT REJECTED [CCY-IMAGE-INPUT]\n", Code: 1}
+	res, err := lookupCheck("ccy-version-bump").run(context.Background(), s, &checkPlan{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.code != 1 || !strings.Contains(res.output, "CCY-IMAGE-INPUT") {
+		t.Fatalf("got %+v", res)
+	}
+	if !reflect.DeepEqual(runner.argv(), []string{gate}) || !runner.calls[0].Merge {
+		t.Fatalf("one gate run against the base, output merged: %+v", runner.calls)
+	}
+}
+
+// Plan 00270 Task 2.1: the freeze gate judges the change from the same base qa-changed diffed
+// against, or exactly the listed files when qa-changed was given a file list; its verdict is the
+// gate's.
+func TestExtractedTreesJudgesTheChangeFromTheBaseOrTheList(t *testing.T) {
+	runner := &scriptedRunner{replies: map[string]proc.Result{}}
+	s := newTestSession(t, runner)
+	s.opts.base = "origin/F44"
+	gate := "bash " + filepath.Join(s.scripts, "qa-extracted-trees.bash") + " --base origin/F44"
+	runner.replies[gate] = proc.Result{Stdout: "✗ src-go/internal/clock/clock.go: ... github.com/example/kit\n", Code: 1}
+	res, err := lookupCheck("extracted-trees").run(context.Background(), s, &checkPlan{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.code != 1 || !strings.Contains(res.output, "github.com/example/kit") {
+		t.Fatalf("got %+v", res)
+	}
+	s.opts.explicit = true
+	s.plan.existing = []string{"src-go/internal/clock/clock.go", "docs/x.md"}
+	listed := "bash " + filepath.Join(s.scripts, "qa-extracted-trees.bash") + " --files src-go/internal/clock/clock.go docs/x.md"
+	if _, err := lookupCheck("extracted-trees").run(context.Background(), s, &checkPlan{}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(runner.argv(), []string{gate, listed}) {
+		t.Fatalf("runs %v", runner.argv())
+	}
+}
+
 // The Go gate is scoped to the same change qa-changed collected: go-qa's diff mode against the
 // same base, which sees only src-go/. A file outside it that routes to the go check (a parity
-// reference or a table the Go tests read) selects no package there, so it gets the full run; so
-// does an explicit file list, which is no diff.
+// reference or a table the Go tests read) adds the packages its row of the real routing table
+// names (--also-packages); a file whose row says @full (the routing tables, the gate's wrapper,
+// .qa-versions) runs the whole gate, as does an explicit file list, which is no diff. Each row is
+// classified by the real table, so a row that lost its packages or its @full fails here.
 func TestTheGoGateRunsGoQaOverTheSameChange(t *testing.T) {
+	diff := []string{"--changed", "--base", "origin/F44"}
+	also := func(pkgs string) []string { return append(slices.Clone(diff), "--also-packages", pkgs) }
+	launcher := "internal/ccylimits,internal/registry,internal/restore,internal/screen,qa/commandclass,qa/extractedtrees,qa/toolchain"
 	for _, c := range []struct {
-		opts  options
-		items []string
-		want  []string
+		name     string
+		explicit bool
+		files    []string
+		want     []string
 	}{
-		{options{base: "origin/F44"}, []string{"src-go/internal/ui/ui.go", "src-go/qa/go.mod"}, []string{"--changed", "--base", "origin/F44"}},
-		{options{base: "HEAD"}, []string{"src-go/internal/ui/ui.go", "scripts/qa-gates.tsv"}, nil},
-		{options{base: "HEAD", explicit: true, files: []string{"src-go/x.go"}}, []string{"src-go/x.go"}, nil},
+		{"src-go only: diff mode, nothing added", false, []string{"src-go/internal/ui/ui.go", "src-go/qa/go.mod"}, diff},
+		{"a mapped outside file: diff mode with its packages", false, []string{"files/var/local/claude-yolo/lib/common-pure.bash"}, also(launcher)},
+		{"a mapped outside file beside src-go", false, []string{"src-go/internal/ui/ui.go", "helpers/version_pins/manifest.py"}, also("qa/cmd/qa-version-pins")},
+		{"three mapped rows: their packages once each, sorted", false, []string{"tests/fixtures/ansible-sudoers/x.yml", "vars/golang.yml", ".github/workflows/qa.yml"}, also("qa/all,qa/ansible,qa/ansiblepause,qa/changed,qa/commandclass,qa/gates,qa/hiddenbindings,qa/pushgate,qa/toolchain")},
+		{"a routing table: the whole gate", false, []string{"src-go/internal/ui/ui.go", "scripts/qa-gates.tsv"}, nil},
+		{"the gate's own pins: the whole gate", false, []string{"vars/golang.yml", ".qa-versions"}, nil},
+		{"the gate's wrapper: the whole gate", false, []string{"scripts/qa-go-qa.bash"}, nil},
+		{"an explicit list is no diff: the whole gate", true, []string{"files/var/local/claude-yolo/lib/common-pure.bash"}, nil},
 	} {
-		runner := &scriptedRunner{}
-		s := newTestSession(t, runner)
-		s.opts = c.opts
-		if _, err := lookupCheck("go").run(context.Background(), s, &checkPlan{items: c.items}); err != nil {
-			t.Fatal(err)
-		}
-		want := append([]string{"bash", filepath.Join(s.scripts, "qa-go-qa.bash")}, c.want...)
-		if got := runner.calls[0].Argv; !reflect.DeepEqual(got, want) {
-			t.Fatalf("%+v %v: argv %v, want %v", c.opts, c.items, got, want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			w := newWorld(t)
+			for _, f := range c.files {
+				w.touch(f, "# x")
+			}
+			s := w.session()
+			s.opts = options{base: "origin/F44", explicit: c.explicit, files: c.files}
+			if err := s.classify(context.Background(), collected{existing: c.files}); err != nil {
+				t.Fatal(err)
+			}
+			cp := s.plan.checks["go"]
+			if cp == nil {
+				t.Fatalf("%v: no go check planned", c.files)
+			}
+			if _, err := lookupCheck("go").run(context.Background(), s, cp); err != nil {
+				t.Fatal(err)
+			}
+			calls := w.runner.calls
+			want := append([]string{"bash", filepath.Join(s.scripts, "qa-go-qa.bash")}, c.want...)
+			if got := calls[len(calls)-1].Argv; !reflect.DeepEqual(got, want) {
+				t.Fatalf("argv %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// An outside file no routing row named packages for (a plan built some other way) is still run:
+// the whole gate, never a diff that cannot see it.
+func TestTheGoGateRunsWholeForAnOutsideFileNoRowNamed(t *testing.T) {
+	runner := &scriptedRunner{}
+	s := newTestSession(t, runner)
+	s.opts = options{base: "HEAD"}
+	if _, err := lookupCheck("go").run(context.Background(), s, &checkPlan{items: []string{"src-go/x.go", "helpers/unnamed.py"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := runner.calls[0].Argv, []string{"bash", filepath.Join(s.scripts, "qa-go-qa.bash")}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("argv %v, want %v", got, want)
 	}
 }
 
@@ -476,7 +584,7 @@ func TestSemgrepMirrorsFilesWithABashExtensionAndReadsItsJSON(t *testing.T) {
 			}
 		}
 		out := c.Argv[slices.Index(c.Argv, "--json-output")+1]
-		body := `{"results":[{"path":"tool.bash","start":{"line":3},"check_id":"rule.x","extra":{"message":"do not"}}]}`
+		body := mirrorReport(c.Dir, `{"path":"tool.bash","start":{"line":3},"check_id":"home.runner.work..semgrep.rule-x","extra":{"message":"do not"}}`, "")
 		if err := os.WriteFile(out, []byte(body), 0o600); err != nil {
 			t.Error(err)
 		}
@@ -485,7 +593,7 @@ func TestSemgrepMirrorsFilesWithABashExtensionAndReadsItsJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.code != 1 || !strings.Contains(res.output, "tool.bash:3 rule.x do not") {
+	if res.code != 1 || !strings.Contains(res.output, "tool:3 rule-x do not") {
 		t.Fatalf("a finding must fail the check: %+v", res)
 	}
 	argv := runner.calls[0].Argv
@@ -498,6 +606,90 @@ func TestSemgrepMirrorsFilesWithABashExtensionAndReadsItsJSON(t *testing.T) {
 	s.cleanup()
 	if _, err := os.Stat(mirror); !os.IsNotExist(err) {
 		t.Fatalf("the mirror must be removed on cleanup: %v", err)
+	}
+}
+
+// mirrorReport is semgrep's report on the mirror at dir: every file in it scanned (but the ignore
+// file), with the results and errors given as JSON list bodies.
+func mirrorReport(dir, results, errs string) string {
+	var scanned []string
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil || d.IsDir() || d.Name() == ".semgrepignore" {
+			return walkErr
+		}
+		rel, relErr := filepath.Rel(dir, path)
+		scanned = append(scanned, rel)
+		return relErr
+	})
+	if err != nil {
+		panic(err)
+	}
+	paths, err := json.Marshal(scanned)
+	if err != nil {
+		panic(err)
+	}
+	return `{"results":[` + results + `],"errors":[` + errs + `],"paths":{"scanned":` + string(paths) + `}}`
+}
+
+// semgrepOn runs the semgrep check over a.bash and b.bash with semgrep's report made by report
+// from the mirror's directory.
+func semgrepOn(t *testing.T, report func(mirror string) string) checkResult {
+	t.Helper()
+	runner := &scriptedRunner{}
+	s := newTestSession(t, runner)
+	defer s.cleanup()
+	writeFile(t, s.root, "a.bash", ":\n")
+	writeFile(t, s.root, "tests/b.bash", ":\n")
+	runner.onRun = func(_ context.Context, cmd proc.Cmd) {
+		if _, err := os.Stat(filepath.Join(cmd.Dir, ".semgrepignore")); err != nil {
+			t.Errorf("the mirror has no .semgrepignore, so semgrep's default ignores (tests/ among them) apply: %v", err)
+		}
+		if err := os.WriteFile(cmd.Argv[slices.Index(cmd.Argv, "--json-output")+1], []byte(report(cmd.Dir)), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	res, err := lookupCheck("semgrep").run(context.Background(), s, &checkPlan{items: []string{"a.bash", "tests/b.bash"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+// semgrep exits 0 on a file it could not parse; its errors say no rule ran there, so the check
+// fails, naming the file.
+func TestSemgrepErrorsFailTheCheck(t *testing.T) {
+	for name, errs := range map[string]string{
+		"syntax error": `{"type":"Syntax error","path":"a.bash","message":"cannot parse","spans":[{"start":{"line":4}}]}`,
+		"timeout":      `{"type":"Timeout","path":"a.bash","message":"rule x timed out"}`,
+	} {
+		res := semgrepOn(t, func(dir string) string { return mirrorReport(dir, "", errs) })
+		if res.code == 0 || !strings.Contains(res.output, "a.bash") {
+			t.Errorf("%s: a file semgrep did not read passed: %+v", name, res)
+		}
+	}
+}
+
+func TestAFileSemgrepDidNotScanFailsTheCheck(t *testing.T) {
+	res := semgrepOn(t, func(string) string { return `{"results":[],"errors":[],"paths":{"scanned":["a.bash"]}}` })
+	if res.code == 0 || !strings.Contains(res.output, "tests/b.bash") || !strings.Contains(res.output, "did not scan") {
+		t.Fatalf("an unscanned file passed: %+v", res)
+	}
+}
+
+func TestAReportWithoutPathsFailsTheCheck(t *testing.T) {
+	res := semgrepOn(t, func(string) string { return `{"results":[]}` })
+	if res.code == 0 || !strings.Contains(res.output, "cannot read semgrep's report") {
+		t.Fatalf("a report that cannot say what was read passed: %+v", res)
+	}
+}
+
+// A partial parse is judged by the full patterns gate against its allowlist, so here it is shown,
+// not failed: failing it would refuse a file the full gate accepts.
+func TestAPartialParseIsShownAndLeftToThePatternsGate(t *testing.T) {
+	partial := `{"type":["PartialParsing",[{"path":"a.bash","start":{"line":2},"end":{"line":3}}]],"path":"a.bash","message":"Syntax error at line a.bash:2","spans":[{"start":{"line":2}}]}`
+	res := semgrepOn(t, func(dir string) string { return mirrorReport(dir, "", partial) })
+	if res.code != 0 || !strings.Contains(res.output, "a.bash:2") || !strings.Contains(res.output, "patterns-partial.allowlist") {
+		t.Fatalf("a partial parse must pass with a note: %+v", res)
 	}
 }
 
@@ -532,7 +724,7 @@ func TestSemgrepFailuresAreFailuresNotPasses(t *testing.T) {
 	s := newTestSession(t, clean)
 	writeFile(t, s.root, "a.bash", ":\n")
 	clean.onRun = func(_ context.Context, cmd proc.Cmd) {
-		if err := os.WriteFile(cmd.Argv[slices.Index(cmd.Argv, "--json-output")+1], []byte(`{"results":[]}`), 0o600); err != nil {
+		if err := os.WriteFile(cmd.Argv[slices.Index(cmd.Argv, "--json-output")+1], []byte(mirrorReport(cmd.Dir, "", "")), 0o600); err != nil {
 			t.Error(err)
 		}
 	}
@@ -619,4 +811,19 @@ type failingRunner struct{}
 
 func (failingRunner) Run(context.Context, proc.Cmd) (proc.Result, error) {
 	return proc.Result{}, os.ErrNotExist
+}
+
+// A missing tool is reported with how to get it, so every tool a check needs has a fix line
+// (eslint is a path in the checkout, which its preflight names itself).
+func TestEveryToolACheckNeedsSaysHowToGetIt(t *testing.T) {
+	for _, d := range checkDefs {
+		for _, tool := range d.tools {
+			if tool == eslintTool {
+				continue
+			}
+			if toolFix[tool] == "" {
+				t.Errorf("check %s needs %s, which toolFix gives no fix for", d.id, tool)
+			}
+		}
+	}
 }

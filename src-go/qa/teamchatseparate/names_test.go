@@ -78,8 +78,7 @@ func TestExactNameIsFoundUnlessNextFollows(t *testing.T) {
 	}
 }
 
-// The matcher here and the unit test of internal/teamchat/paths are two codes of one rule: both
-// judge the shared corpus, so they cannot drift apart.
+// The matcher here judges the shared corpus.
 func TestFindAgreesWithTheSharedCorpus(t *testing.T) {
 	data, err := os.ReadFile("v1-names-corpus.tsv")
 	if err != nil {

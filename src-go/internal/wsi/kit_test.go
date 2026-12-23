@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,16 +15,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // fakeRecording is a recorder the test stops or that stops by itself.
 type fakeRecording struct {
-	once    sync.Once
 	done    chan struct{}
-	stopped bool
+	once    sync.Once
 	mu      sync.Mutex
+	stopped bool
 }
 
 func (f *fakeRecording) Stop() {
@@ -46,7 +47,11 @@ type fakeRecorder struct {
 
 func (f *fakeRecorder) Start(_ context.Context, path string, _ io.Writer) Recording {
 	f.started++
-	if !f.k.silent {
+	if f.k.linkLoop {
+		if err := os.Symlink(path, path); err != nil {
+			f.k.t.Error(err)
+		}
+	} else if !f.k.silent {
 		if err := os.WriteFile(path, []byte("RIFF-stub-audio"), 0o600); err != nil {
 			f.k.t.Error(err)
 		}
@@ -71,9 +76,11 @@ type kit struct {
 	home, tmp, bin, socket string
 
 	missing            []string
+	lookFails          []string // programs whose PATH lookup fails for another reason
 	alive              map[int]bool
 	free               uint64
 	silent             bool
+	linkLoop           bool // the recorder leaves a symlink to itself where the audio belongs
 	recorderEndsAtOnce bool
 
 	signals chan os.Signal
@@ -147,9 +154,9 @@ func (k *kit) script() {
 		i := min(k.asked, len(k.pasteKeys)) - 1
 		return execx.Result{Stdout: []byte(k.pasteKeys[i] + "\n")}, nil
 	})
-	f.On([]string{filepath.Join(k.bin, "wsi-stop-grace")}, execx.Result{Stdout: []byte("0\n")})
-	f.On([]string{filepath.Join(k.bin, "wsi-setting"), "language"}, execx.Result{Stdout: []byte("system\n")})
-	f.OnFunc([]string{filepath.Join(k.bin, "wsi-resolve-model")}, func(execx.Cmd) (execx.Result, error) {
+	f.On([]string{filepath.Join(k.bin, "_wsi-stop-grace")}, execx.Result{Stdout: []byte("0\n")})
+	f.On([]string{filepath.Join(k.bin, "_wsi-setting"), "language"}, execx.Result{Stdout: []byte("system\n")})
+	f.OnFunc([]string{filepath.Join(k.bin, "_wsi-resolve-model")}, func(execx.Cmd) (execx.Result, error) {
 		return execx.Result{Stdout: []byte("small\n")}, nil
 	})
 	f.OnFunc([]string{"sox"}, func(c execx.Cmd) (execx.Result, error) {
@@ -220,8 +227,11 @@ func (k *kit) app() App {
 			return v, ok
 		},
 		LookPath: func(name string) (string, error) {
+			if slices.Contains(k.lookFails, name) {
+				return "", errors.New("permission denied")
+			}
 			if slices.Contains(k.missing, name) {
-				return "", errors.New("not found")
+				return "", exec.ErrNotFound
 			}
 			return "/usr/bin/" + name, nil
 		},
@@ -247,7 +257,12 @@ func (k *kit) app() App {
 		Alive:    func(pid int) bool { return k.alive[pid] },
 		FreeKB:   func(string) (uint64, error) { return k.free, nil },
 		Writable: func(path string) bool { return !slices.Contains(k.missing, "writable:"+path) },
-		IsSocket: func(path string) bool { return path == k.socket && !slices.Contains(k.missing, "socket") },
+		IsSocket: func(path string) (bool, error) {
+			if slices.Contains(k.missing, "socket-unlookable") {
+				return false, errors.New("too many levels of symbolic links")
+			}
+			return path == k.socket && !slices.Contains(k.missing, "socket"), nil
+		},
 		Account:  func() (string, error) { return "account", nil },
 		BinDir:   k.bin,
 		TempDir:  k.tmp,

@@ -8,8 +8,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const runID = "20261015T120000Z-server-fast-provision"
@@ -23,9 +23,11 @@ func runKit(t *testing.T, verdict string) *kit {
 	k.scenario("server-fast-provision", nil)
 	k.write(allowlistFile, "server-fast-provision\n")
 	k.write("guest-acceptance-server.bash", "checker\n")
+	k.serveCommit()
 	k.builtBase("server-fast-44")
 	k.gate(0, "current")
-	k.fake.On([]string{"git", "ls-remote", testRepoURL, "refs/heads/" + testBranch}, execx.Result{Stdout: []byte(testCommit + "\trefs/heads/" + testBranch + "\n")})
+	k.fake.On([]string{"git", "config", "--list", "--show-scope", "-z", "--includes"}, execx.Result{})
+	k.fake.On([]string{"git", "ls-remote", "--upload-pack=git-upload-pack", testRepoURL, "refs/heads/" + testBranch}, execx.Result{Stdout: []byte(testCommit + "\trefs/heads/" + testBranch + "\n")})
 	k.fake.On(helperArgv("judge_run"), execx.Result{Stdout: []byte("{\n  \"schema\": 1,\n  \"verdict\": \"" + verdict + "\"\n}\n")})
 	k.fake.On(append(helperArgv("refresh"), "certify"), execx.Result{Stdout: []byte("VMTEST-BASE-CERTIFIED server-fast-44 revision=1 mirror=m\n")})
 	return k
@@ -48,7 +50,7 @@ func TestE28ServerRunPasses(t *testing.T) {
 		t.Fatalf("transcript %q", transcript)
 	}
 	assertInOrder(t, k, []string{
-		"git ls-remote " + testRepoURL + " refs/heads/" + testBranch,
+		"git ls-remote --upload-pack=git-upload-pack " + testRepoURL + " refs/heads/" + testBranch,
 		"helpers.vmtest.probe_upstream",
 		"qemu-img create -q -f qcow2 -F qcow2 -b " + k.path("bases/server-fast-44/base.qcow2") + " " + dir + "/overlay.qcow2",
 		"--name vmtest-run-" + runID,

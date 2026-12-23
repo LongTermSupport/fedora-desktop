@@ -22,8 +22,9 @@ Design: CLAUDE/Plan/00109-desktop-drift-detection-and-fedora-desktop-panel/DESIG
 
 from __future__ import annotations
 
+import os
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 #: The systemd --user unit that regenerates the status document. Deployed by
 #: `play-host-health-login-report.yml` (its `collect_service` var), on both profiles; a
@@ -52,13 +53,31 @@ def _failure(detail: str) -> str:
     )
 
 
+def _bus_environment(environ: Mapping[str, str], uid: int) -> dict[str, str]:
+    """A copy of `environ` that names the user bus, filling only what is unset.
+
+    Ansible runs the callback from a shell with no login session, where
+    XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS can be missing and `systemctl --user`
+    then cannot find the bus. A variable that is missing or empty counts as unset; a
+    value the caller set is never overridden.
+    """
+    env = dict(environ)
+    if not env.get("XDG_RUNTIME_DIR"):
+        env["XDG_RUNTIME_DIR"] = f"/run/user/{uid}"
+    if not env.get("DBUS_SESSION_BUS_ADDRESS"):
+        env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={env['XDG_RUNTIME_DIR']}/bus"
+    return env
+
+
 def _systemctl(
-    run: Runner, *args: str, timeout: int = _TIMEOUT_SECONDS
+    run: Runner, env: dict[str, str], *args: str, timeout: int = _TIMEOUT_SECONDS
 ) -> subprocess.CompletedProcess | str:
     """One `systemctl --user` call; the completed process, or the failure line."""
     argv = ["systemctl", "--user", *args]
     try:
-        completed = run(argv, capture_output=True, text=True, check=False, timeout=timeout)
+        completed = run(
+            argv, capture_output=True, text=True, check=False, timeout=timeout, env=env
+        )
     except FileNotFoundError:
         return _failure("systemctl: command not found")
     except subprocess.TimeoutExpired:
@@ -71,7 +90,11 @@ def _systemctl(
     return completed
 
 
-def request(run: Runner = subprocess.run) -> str | None:
+def request(
+    run: Runner = subprocess.run,
+    environ: Mapping[str, str] | None = None,
+    getuid: Callable[[], int] = os.getuid,
+) -> str | None:
     """Restart the collector and wait for it to finish; the failure line, or None.
 
     `restart`, not `start`: a collection begun before the ledger write (by the timer, or
@@ -90,10 +113,13 @@ def request(run: Runner = subprocess.run) -> str | None:
     A host that never deployed the unit is skipped silently. The report is an optional
     play, and with no unit there is no document this run could have left stale.
     """
-    probed = _systemctl(run, "show", "--property=LoadState", "--value", COLLECT_UNIT)
+    env = _bus_environment(os.environ if environ is None else environ, getuid())
+    probed = _systemctl(run, env, "show", "--property=LoadState", "--value", COLLECT_UNIT)
     if isinstance(probed, str):
         return probed
     if probed.stdout.strip() == "not-found":
         return None
-    restarted = _systemctl(run, "restart", COLLECT_UNIT, timeout=_COLLECT_TIMEOUT_SECONDS)
+    restarted = _systemctl(
+        run, env, "restart", COLLECT_UNIT, timeout=_COLLECT_TIMEOUT_SECONDS
+    )
     return restarted if isinstance(restarted, str) else None

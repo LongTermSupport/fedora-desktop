@@ -158,6 +158,25 @@ func TestPresentFindsEveryClientsProfile(t *testing.T) {
 	}
 }
 
+// A home or a profile parent that cannot be looked at (a symbolic-link loop) is an error naming the
+// cause, not a home with no profiles.
+func TestPresentRefusesAPathItCannotLookAt(t *testing.T) {
+	list := twoClientList(t)
+	loopHome := t.TempDir()
+	mustDo(t, os.Symlink("loop", filepath.Join(loopHome, "loop")))
+	parentLoop := t.TempDir()
+	mustDo(t, os.Symlink(".config", filepath.Join(parentLoop, ".config")))
+	for name, home := range map[string]string{
+		"flatpak data folder": filepath.Join(loopHome, "loop"),
+		"native parent":       parentLoop,
+	} {
+		found, err := list.Present(home)
+		if err == nil || !strings.Contains(err.Error(), "too many levels of symbolic links") {
+			t.Errorf("%s: Present = %+v, %v; want the failure to look", name, found, err)
+		}
+	}
+}
+
 // Plan 00254 Task 5.4: the list's Lightning entry names the folder each team's own instance lives
 // in (teams/<team>/{data,config,cache} under its Flatpak data), so a session there is found as
 // one under the app's default root is.
@@ -186,6 +205,34 @@ func TestLightningsTeamInstancesAreListed(t *testing.T) {
 	}
 }
 
+// acceptedOf is list.Accepted's ids, failing the test on an error.
+func acceptedOf(t *testing.T, list List, home string, uid int) []string {
+	t.Helper()
+	ids, err := list.Accepted(home, uid)
+	if err != nil {
+		t.Fatalf("Accepted(%s): %v", home, err)
+	}
+	return ids
+}
+
+// A record directory that could not be looked at (a symbolic-link loop) is an error, not "no
+// record": a failure to look is not absence. An absent directory is no record and no error.
+func TestAcceptedSaysAFailureToLookAtTheRecordDirectory(t *testing.T) {
+	list := twoClientList(t)
+	uid := os.Getuid()
+	absent := t.TempDir()
+	if ids, err := list.Accepted(absent, uid); ids != nil || err != nil {
+		t.Fatalf("no record directory: %v, %v", ids, err)
+	}
+	looped := t.TempDir()
+	loop := filepath.Join(looped, ".config")
+	mustDo(t, os.Symlink(loop, loop))
+	ids, err := list.Accepted(looped, uid)
+	if ids != nil || err == nil || !strings.Contains(err.Error(), loop) {
+		t.Fatalf("a directory that cannot be looked at must be an error naming it: %v, %v", ids, err)
+	}
+}
+
 // writeRecord is a consent record of this user's at home/.config/pingbus, mode 0600.
 func writeRecord(t *testing.T, home, text string) string {
 	t.Helper()
@@ -207,20 +254,20 @@ func TestAcceptedIsReadAsPingbusReadsIt(t *testing.T) {
 	list := twoClientList(t)
 	uid := os.Getuid()
 	home := t.TempDir()
-	if got := list.Accepted(home, uid); got != nil {
+	if got := acceptedOf(t, list, home, uid); got != nil {
 		t.Fatalf("no record: %v", got)
 	}
 	record := writeRecord(t, home, "accepted x\n")
-	if got := list.Accepted(home, uid); !slices.Equal(got, []string{"im.riot.Riot"}) {
+	if got := acceptedOf(t, list, home, uid); !slices.Equal(got, []string{"im.riot.Riot"}) {
 		t.Fatalf("a legacy record: %v", got)
 	}
-	if got := list.Accepted(home, uid+1); got != nil {
+	if got := acceptedOf(t, list, home, uid+1); got != nil {
 		t.Fatalf("another user's record: %v", got)
 	}
 	if err := os.WriteFile(record, []byte("accepted x\nclients\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := list.Accepted(home, uid); got == nil || len(got) != 0 {
+	if got := acceptedOf(t, list, home, uid); got == nil || len(got) != 0 {
 		t.Fatalf("a record accepting nothing is a record: %#v", got)
 	}
 	for name, spoil := range map[string]func(){
@@ -233,7 +280,7 @@ func TestAcceptedIsReadAsPingbusReadsIt(t *testing.T) {
 			home := t.TempDir()
 			record = writeRecord(t, home, "accepted x\n")
 			spoil()
-			if got := list.Accepted(home, uid); got != nil {
+			if got := acceptedOf(t, list, home, uid); got != nil {
 				t.Fatalf("counted: %v", got)
 			}
 		})
@@ -242,7 +289,7 @@ func TestAcceptedIsReadAsPingbusReadsIt(t *testing.T) {
 	writeRecord(t, filepath.Join(linked, "elsewhere"), "accepted x\n")
 	mustDo(t, os.MkdirAll(filepath.Join(linked, ".config"), 0o700))
 	mustDo(t, os.Symlink(filepath.Join(linked, "elsewhere", AcceptedDir), filepath.Join(linked, AcceptedDir)))
-	if got := list.Accepted(linked, uid); got != nil {
+	if got := acceptedOf(t, list, linked, uid); got != nil {
 		t.Fatalf("a linked directory: %v", got)
 	}
 }

@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/mod/modfile"
+
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootargs"
@@ -48,7 +50,7 @@ const govulncheckFound = 3
 // goEnv is the environment of every go command (G10): no -mod or other flag from the caller,
 // no workspace, the installed toolchain only, and the public module proxy and checksum database
 // with no module exempted from either, so nothing in the caller's environment changes a verdict
-// or its wording.
+// or its wording. govulncheck alone runs on the pinned toolchain instead (onToolchain, V3).
 var goEnv = []string{
 	"GOFLAGS=", "GOWORK=off", "GOTOOLCHAIN=local",
 	"GOPROXY=https://proxy.golang.org,direct", "GOSUMDB=sum.golang.org",
@@ -298,25 +300,63 @@ func vendorFindings(root string, env Env, written string, v *verdict) (int, erro
 	return files, nil
 }
 
-// vuln is qa-go-vuln (V1-V3).
+// pinnedToolchain is the toolchain line of src-go/go.mod: the Go CI and go-qa build with, whose
+// standard library is the one the binaries carry (V3).
+func pinnedToolchain(root string) (string, error) {
+	goMod, err := fs.ReadFile(os.DirFS(root), goModFile)
+	if err != nil {
+		return "", fmt.Errorf("cannot read %s for its toolchain line: %w", goModFile, err)
+	}
+	file, err := modfile.Parse(goModFile, goMod, nil)
+	if err != nil {
+		return "", fmt.Errorf("cannot parse %s for its toolchain line: %w", goModFile, err)
+	}
+	if file.Toolchain == nil {
+		return "", fmt.Errorf("%s has no toolchain line, so no Go is pinned for govulncheck to judge", goModFile)
+	}
+	return file.Toolchain.Name, nil
+}
+
+// vuln is qa-go-vuln (V1-V3). govulncheck judges the standard library of the Go it runs on, so it
+// runs on the pinned toolchain (GOTOOLCHAIN set to it, which go fetches and checks through the
+// pinned proxy and checksum database), never the machine's own Go (issue #626).
 func vuln(root string, env Env, out, errOut *emit.Emitter) ExitCode {
+	toolchain, err := pinnedToolchain(root)
+	if err != nil {
+		errOut.Line("ERROR: " + err.Error())
+		return ExitCannotRun
+	}
 	srcGo := filepath.Join(root, srcGoDir)
-	res, err := goRun(env, filepath.Join(root, qaModuleDir), "go", "tool", "govulncheck", "-C", srcGo, "./...")
+	res, err := env.Runner.Run(context.Background(), proc.Cmd{
+		Argv: []string{"go", "tool", "govulncheck", "-C", srcGo, "./..."},
+		Dir:  filepath.Join(root, qaModuleDir), Env: onToolchain(toolchain), Merge: true,
+	})
 	if err != nil {
 		errOut.Line("ERROR: " + err.Error())
 		return ExitCannotRun
 	}
 	switch res.Code {
 	case 0:
-		out.Line("GO-VULN-OK src-go: govulncheck found no vulnerability the code reaches")
+		out.Line("GO-VULN-OK src-go: govulncheck under " + toolchain + " found no vulnerability the code reaches")
 		return ExitOK
 	case govulncheckFound:
 		errOut.Text(res.Stdout)
-		errOut.Line("ERROR: govulncheck found a vulnerability src-go's code reaches: bump the module (go get <module>@<fixed version>, go mod vendor) or the Go toolchain")
+		errOut.Line("ERROR: govulncheck under " + toolchain + " found a vulnerability src-go's code reaches: bump the module (go get <module>@<fixed version>, go mod vendor) or the toolchain line of " + goModFile)
 		return ExitFailed
 	default:
 		errOut.Text(res.Stdout)
-		errOut.Line(fmt.Sprintf("ERROR: govulncheck could not judge (status %d); a scan that did not run is not a pass", res.Code))
+		errOut.Line(fmt.Sprintf("ERROR: govulncheck under %s could not judge (status %d); a scan that did not run is not a pass", toolchain, res.Code))
 		return ExitCannotRun
 	}
+}
+
+// onToolchain is goEnv with GOTOOLCHAIN naming the toolchain in place of the installed one.
+func onToolchain(toolchain string) []string {
+	env := slices.Clone(goEnv)
+	for i, kv := range env {
+		if strings.HasPrefix(kv, "GOTOOLCHAIN=") {
+			env[i] = "GOTOOLCHAIN=" + toolchain
+		}
+	}
+	return env
 }

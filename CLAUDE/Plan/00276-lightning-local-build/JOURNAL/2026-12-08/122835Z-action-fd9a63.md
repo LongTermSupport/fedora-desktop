@@ -1,0 +1,7 @@
+## 12:28 · action · #587 — Reopen in the desktop session's environment (issue 587)
+
+Issue #587 (Defence Before Fix). Class: a desktop application started by a deploy or an agent with the caller's environment. A user scope (systemd-run --user --scope) is forked by systemd-run, so it inherits the caller's environment too.
+
+- Detector: Go rule project_desktop_launch_caller_env (src-go/qa/rules/desktoplaunchenv.go): an execx.Cmd literal starting gio launch/open, xdg-open, gtk-launch or flatpak run without CleanEnv true. Red on its fixture (6 findings) and on the tree (3: internal/lightning/restart.go, internal/teams/teamsystemd/teamsystemd.go, internal/open/launch.go); none in the qa module. Bash and Python callers were swept by hand: none starts a desktop app for the person from a deploy or agent path (the plan scripts' flatpak run calls are the builder and sandbox probes).
+- Fix: internal/desktopenv.Read reads the user manager's environment through systemd-run --user --pipe -- env -0 (busctl and systemctl are owned programs), drops the probe unit's own variables, refuses no graphical session or an agent's variable. The three launches use it with CleanEnv. reopen also fails a team that comes back with a CLAUDE_CODE\_\* or BASH_FUNC\_\* variable (L28).
+- Not verified here: the user manager on the host holding QT_IM_MODULE, XMODIFIERS and XDG_SESSION\_\*. The deploy's next reopen shows it; compare /proc/<pid>/environ of a reopened team with a desktop-started one.

@@ -27,15 +27,17 @@ import zipfile
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT))
 
-from helpers.pingbus import bundle, cli, config, protocol
+from helpers.pingbus import bundle, cli, protocol
 
 AGENT_BUS_CLI = REPO_ROOT / "helpers" / "agent_bus" / "cli.py"
+#: The packages both archives carry: the two apps and the stdin reader they read text with.
+BUS_PACKAGES = ("pingbus", "agent_bus", "stdin_text")
 
 
 def bus_modules(source: pathlib.Path) -> set[str]:
     """Every module file of the bus packages, found independently of the bundler."""
     found = set()
-    for package in ("pingbus", "agent_bus"):
+    for package in BUS_PACKAGES:
         for path in (source / "helpers" / package).rglob("*.py"):
             if "__pycache__" not in path.parts:
                 found.add(path.relative_to(source).as_posix())
@@ -44,7 +46,7 @@ def bus_modules(source: pathlib.Path) -> set[str]:
 
 def copy_source(dest: pathlib.Path) -> pathlib.Path:
     """The bus packages of this checkout, copied so a test can add files to them."""
-    for package in ("pingbus", "agent_bus"):
+    for package in BUS_PACKAGES:
         shutil.copytree(REPO_ROOT / "helpers" / package, dest / "helpers" / package,
                         ignore=shutil.ignore_patterns("__pycache__"))
     return dest
@@ -84,7 +86,7 @@ class BuildTests(unittest.TestCase):
         self.assertTrue(expected)
         self.assertLessEqual(expected, names)
         generated = {"__main__.py", "helpers/__init__.py", "helpers/pingbus/__init__.py",
-                     "helpers/agent_bus/__init__.py"}
+                     "helpers/agent_bus/__init__.py", "helpers/stdin_text/__init__.py"}
         self.assertEqual(names - expected, generated)
 
     def test_the_bundler_is_not_shipped(self) -> None:
@@ -158,15 +160,6 @@ class BuildTests(unittest.TestCase):
         """Plan 00213 Task 1.4: never `env python3`, which resolves through PATH (on the host a
         pyenv shim, about 0.16 CPU-s on every start)."""
         self.assertEqual(bundle.SHEBANG, b"#!/usr/bin/python3\n")
-
-    def test_the_ccy_image_build_holds_its_usr_bin_python3_to_the_minimum(self) -> None:
-        """The image keeps the shebang as built, so its /usr/bin/python3 must meet MIN_PYTHON;
-        the build fails otherwise (an LXC member's copy names its own, members.py)."""
-        dockerfile = (REPO_ROOT / "files" / "var" / "local" / "claude-yolo" / "Dockerfile").read_text()
-        gate = [line for line in dockerfile.splitlines() if f"sys.version_info >= {config.MIN_PYTHON}" in line]
-        self.assertEqual(len(gate), 1, gate)
-        self.assertIn("/usr/bin/python3 -I -c", gate[0])
-        self.assertIn(bundle.SHEBANG.decode().strip().removeprefix("#!"), gate[0])
 
     def test_the_archive_runs_with_no_python3_on_path(self) -> None:
         """Executed by its own shebang with a PATH whose only python3 fails: it still runs, so

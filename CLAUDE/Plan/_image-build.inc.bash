@@ -6,7 +6,7 @@
 # 24-step build), or an in-place Claude Code update. It holds that image's build lock while it
 # builds, and the build takes as long as it takes, so a start wait counts its time from the end
 # of any build, never across one. Sourced, never executed: no shell options, no `exit`. Tests:
-# scripts/test-planlib.bash, which drives the launcher's own lib/image-build-lock.bash.
+# scripts/test-planlib.bash, which holds a lock in the record format the launcher's lib writes.
 
 # plan_image_build — a ccy image build in progress on this host: prints `<pid> <image>` (`?`
 # for the pid of a build that has not written its record yet) and returns 0; 3 with none; 1

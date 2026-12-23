@@ -4,18 +4,19 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/extractedtrees"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
 )
@@ -164,6 +165,9 @@ func replay(t *testing.T, world map[string]string, sc goldenScenario) goldenReco
 	writeFile(t, root, "scripts/qa-gates.tsv", goldenGates)
 	writeFile(t, root, "scripts/qa-routing.tsv", readReal(t, "qa-routing.tsv"))
 	writeFile(t, root, "scripts/qa-trees.tsv", readReal(t, "qa-trees.tsv"))
+	// The freeze gate's table postdates the recording, so the world's lists no tree, whatever
+	// trees the shipped table freezes.
+	writeFile(t, root, extractedtrees.TablePath, "# no tree is frozen in the recorded world\n")
 	initFixture(t, root)
 	gitIn(t, root, "add", "-A")
 	gitIn(t, root, "commit", "-q", "-m", "base")
@@ -175,13 +179,15 @@ func replay(t *testing.T, world map[string]string, sc goldenScenario) goldenReco
 	runner := &goldenRunner{t: t, exits: sc.Exits, findings: sc.SemgrepFindings, world: current}
 	var out, errOut bytes.Buffer
 	env := Env{
-		Getenv: func(string) string { return "" },
+		// The replay runs as CI does: every gate whole, every suite run, as the bash did. What a
+		// local run narrows or skips is lean_test.go's.
+		Getenv: func(k string) string { return map[string]string{"CI": "true"}[k] },
 		Stdout: &out,
 		Stderr: &errOut,
 		Runner: runner,
 		LookPath: func(tool string) error {
 			if slices.Contains(sc.Missing, tool) {
-				return errors.New("missing")
+				return &exec.Error{Name: tool, Err: exec.ErrNotFound}
 			}
 			return nil
 		},
@@ -395,6 +401,26 @@ func (r *goldenRunner) script(c proc.Cmd) proc.Result {
 	return res
 }
 
+// inMirror is the recorded findings as semgrep would report them on the Go's mirror. The bash
+// appended .bash to every mirrored file and the Go only to an extensionless one, so a recorded
+// path that is a mirrored file with .bash appended names that file.
+func (r *goldenRunner) inMirror(mirror []string) []map[string]any {
+	out := make([]map[string]any, 0, len(r.findings))
+	for _, raw := range r.findings {
+		var f map[string]any
+		if err := json.Unmarshal(raw, &f); err != nil {
+			r.t.Fatal(err)
+		}
+		if p, ok := f["path"].(string); ok {
+			if trimmed := strings.TrimSuffix(p, ".bash"); trimmed != p && slices.Contains(mirror, "./"+trimmed) {
+				f["path"] = trimmed
+			}
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
 func (r *goldenRunner) semgrep(c proc.Cmd) proc.Result {
 	var mirror []string
 	err := filepath.WalkDir(c.Dir, func(path string, d fs.DirEntry, walkErr error) error {
@@ -402,7 +428,9 @@ func (r *goldenRunner) semgrep(c proc.Cmd) proc.Result {
 			return walkErr
 		}
 		rel, relErr := filepath.Rel(c.Dir, path)
-		mirror = append(mirror, "./"+rel)
+		if rel != ".semgrepignore" { // the mirror's own ignore file, not a handed file
+			mirror = append(mirror, "./"+rel)
+		}
 		return relErr
 	})
 	if err != nil {
@@ -410,9 +438,14 @@ func (r *goldenRunner) semgrep(c proc.Cmd) proc.Result {
 	}
 	slices.Sort(mirror)
 	r.log = append(r.log, "semgrep "+strings.Join(semgrepArgvAsRecorded(c.Argv[1:]), " ")+" | mirror: "+strings.Join(mirror, " ")+" ")
-	report := `{"results":[]}`
+	scanned := mirror
+	body, marshalErr := json.Marshal(map[string]any{"results": []any{}, "paths": map[string]any{"scanned": scanned}})
+	if marshalErr != nil {
+		r.t.Fatal(marshalErr)
+	}
+	report := string(body)
 	if len(r.findings) > 0 {
-		body, marshalErr := json.Marshal(map[string]any{"results": r.findings})
+		body, marshalErr := json.Marshal(map[string]any{"results": r.inMirror(mirror), "paths": map[string]any{"scanned": scanned}})
 		if marshalErr != nil {
 			r.t.Fatal(marshalErr)
 		}

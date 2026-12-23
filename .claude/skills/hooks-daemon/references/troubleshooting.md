@@ -157,6 +157,8 @@ curl -sSL https://raw.githubusercontent.com/Edmonds-Commerce-Limited/claude-code
 bash untracked/scratch/hooks-daemon-upgrade.sh
 ```
 
+The download is consumed by the run; scratch is swept after 24 hours by default.
+
 ### Upgrade Hangs
 
 **Symptom:** Upgrade command never completes
@@ -430,7 +432,8 @@ When reporting issues, include:
 
 ### Log Locations
 
-- **Daemon log:** `.claude/hooks-daemon/untracked/daemon-*.log`
+- **Daemon log:** in memory only, read with `hooks-daemon logs` (no log file is written)
+- **Deny causes:** `verdicts.jsonl`, readable with a plain file read
 - **Hook events:** Captured by `./scripts/debug_hooks.sh`
 - **Install log:** `.claude/hooks-daemon/untracked/install.log`
 

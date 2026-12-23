@@ -1,0 +1,3 @@
+## 16:40 · action · —
+
+T2.1 — fedora-desktop's coordinator layer written at CLAUDE/Coordinator.md, under the skill's section 14 headings, pointing at the topic files that own each rule rather than copying them. Sources: the distillation's P1-P10, CLAUDE.md, AgentNotes, QA.md, Worktree.md, Release.md. The owner's register is the tracked docs (CLAUDE.md hard rules and AgentNotes' "Standing rule from the owner" entries), not a separate file. P9 found nothing to record: no reboot window or untouchable machine is written down in this repository. CLAUDE.md gains one index row and one line. Task 1.4 closed: review passed, CI green, F44 at dfa402d2d.

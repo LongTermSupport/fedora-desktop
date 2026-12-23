@@ -5,16 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // StartSpec is a session to start detached: its name, working directory, the command its pane
 // runs (the launcher and its arguments, including any `env VAR=value` in front), and the
-// registry record its trampoline removes when the launcher returns, with the launcher prefix
+// registry record its trampoline removes when the launcher returns (the file it was read from;
+// the stop file stays keyed by Name), with the launcher prefix
 // (ccy or cc) its hold line names. Pid is the process the scope's unit name carries; 0 means
 // this process.
 type StartSpec struct {
@@ -56,10 +58,16 @@ func (t *Tmux) StartDetached(ctx context.Context, spec StartSpec) error {
 		return err
 	}
 	if err := t.requireTool(tmuxBinary); err != nil {
+		if !errors.Is(err, exec.ErrNotFound) {
+			return fmt.Errorf("could not look for tmux, so session '%s' cannot be started: %w", spec.Name, err)
+		}
 		return fmt.Errorf("tmux is not installed, so session '%s' cannot be started. Deploy it with playbooks/imports/play-tmux-sessions.yml (part of playbook-main.yml). (%w)", spec.Name, err)
 	}
 	for _, tool := range []string{"systemd-run", "systemd-escape"} {
 		if err := t.requireTool(tool); err != nil {
+			if !errors.Is(err, exec.ErrNotFound) {
+				return fmt.Errorf("could not look for %s, so session '%s' cannot be started: %w", tool, spec.Name, err)
+			}
 			return fmt.Errorf("%s is not available, so session '%s' cannot be started. It ships with systemd, which this host is expected to run; a user manager is what keeps the session out of the terminal's cgroup: %w", tool, spec.Name, err)
 		}
 	}
@@ -78,9 +86,9 @@ func (t *Tmux) StartDetached(ctx context.Context, spec StartSpec) error {
 		"--unit", fmt.Sprintf("ccy-tmux-%d-%s", pid, strings.TrimRight(escaped, "\n")),
 		"--description", "CCY tmux session " + spec.Name,
 		"--", tmuxBinary, "-L", t.socket(),
-		"new-session", "-d", "-s", spec.Name, "-c", spec.Dir, "--",
-		"bash", "-c", registry.Trampoline(spec.RecordPath, spec.Prefix), "ccy-tmux",
-	}, spec.Command, []string{";", "set-hook", "-g", "client-attached", SingleAttachHookFor(t.socket())})})
+		"new-session", "-d", "-s", commandWord(spec.Name), "-c", commandWord(spec.Dir), "--",
+		"bash", "-c", commandWord(registry.Trampoline(spec.RecordPath, spec.Name, spec.Prefix)), "ccy-tmux",
+	}, commandWords(spec.Command), []string{";", "set-hook", "-g", "client-attached", commandWord(SingleAttachHookFor(t.socket()))})})
 	if err != nil {
 		return fmt.Errorf("could not start session '%s': %s: %w", spec.Name, strings.TrimSpace(out), err)
 	}

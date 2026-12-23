@@ -12,14 +12,15 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sudo"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // Version is the command's version (E1).
-const Version = "2.0.5"
+const Version = "2.1.0"
 
 // The programs and arguments named in more than one place.
 const (
@@ -71,6 +72,8 @@ type Env struct {
 	// SubUIDs is /etc/subuid, and Account this account's name and uid (E7a).
 	SubUIDs func() ([]byte, error)
 	Account func() (string, int, error)
+	// Now is the clock a build tree's age is read against (E31).
+	Now func() time.Time
 }
 
 // NewEnv is the production environment.
@@ -96,6 +99,7 @@ func NewEnv() Env {
 		Owner:     ownerUID,
 		SubUIDs:   func() ([]byte, error) { return os.ReadFile("/etc/subuid") },
 		Account:   account,
+		Now:       time.Now,
 	}
 }
 
@@ -142,7 +146,21 @@ func finished(ctx context.Context) context.Context {
 	return context.WithoutCancel(ctx)
 }
 
+// The subcommands.
+const (
+	reportVerb     = "report"
+	buildTreesVerb = "build-trees"
+)
+
+// HelpVerbs is each subcommand, as the words that name it, so the help detector
+// (internal/helpcheck) asks each one for --help.
+func HelpVerbs() [][]string { return [][]string{{reportVerb}, {buildTreesVerb}} }
+
 func (r *run) dispatch(ctx context.Context, args []string) term.ExitCode {
+	if term.AsksHelp(args) {
+		r.out.Print(r.env.Stdout, usageText)
+		return term.ExitOK
+	}
 	if len(args) > 1 {
 		return r.usageError(args[1])
 	}
@@ -153,11 +171,10 @@ func (r *run) dispatch(ctx context.Context, args []string) term.ExitCode {
 	switch arg {
 	case "":
 		return r.menu(ctx)
-	case "report":
+	case reportVerb:
 		return r.report(ctx)
-	case "-h", "--help":
-		r.out.Print(r.env.Stdout, usageText)
-		return term.ExitOK
+	case buildTreesVerb:
+		return r.buildTreesReport()
 	case "--version":
 		r.out.Print(r.env.Stdout, "reclaim "+Version+"\n")
 		return term.ExitOK
@@ -191,8 +208,17 @@ func (r *run) failf(format string, args ...any) {
 	r.errOut.Print(r.env.Stderr, "reclaim: "+fmt.Sprintf(format, args...)+"\n")
 }
 
-// have is whether a program is on PATH.
-func (r *run) have(name string) bool {
+// have is whether a program is on PATH. A look that failed for any reason but "not found"
+// (an unreadable PATH entry) is said on stderr and is ok=false: the caller refuses what depends
+// on the program and never takes its absent branch.
+func (r *run) have(name string) (found, ok bool) {
 	_, err := r.env.LookPath(name)
-	return err == nil
+	switch {
+	case err == nil:
+		return true, true
+	case errors.Is(err, exec.ErrNotFound):
+		return false, true
+	}
+	r.failf("could not look for %s: %v", name, err)
+	return false, false
 }

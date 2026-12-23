@@ -1,6 +1,6 @@
 # Plan 00249: agent bus retention
 
-**Status**: Not Started (plan only; owner decisions D1-D15 open, the 14-day maximum is decided)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/94; a fresh plan is made there
 **Created**: 2026-11-06
 **Owner**: joseph
 **Priority**: High

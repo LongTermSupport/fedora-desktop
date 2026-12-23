@@ -1,6 +1,11 @@
 package rules
 
 import (
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/tools/go/analysis"
@@ -61,7 +66,7 @@ func TestEveryShellStringHasAReason(t *testing.T) {
 }
 
 func TestSubmitUnchecked(t *testing.T) {
-	analysistest.Run(t, analysistest.TestData(), SubmitUnchecked, "fix/sub/internal/tmuxccy", "fix/sub/badsubmit")
+	analysistest.Run(t, analysistest.TestData(), SubmitUnchecked, "fix/sub/internal/tmuxccy", "fix/sub/badsubmit", "fix/sub/loneenter")
 }
 
 func TestTmuxTargets(t *testing.T) {
@@ -97,6 +102,30 @@ func TestLeakcheckOnce(t *testing.T) {
 
 func TestSelfChildStderr(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), SelfChildStderr, "fix/internal/selfchild", "fix/internal/argschild", "fix/internal/fileschild", "fix/internal/otherchild")
+}
+
+func TestTestConnRead(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), TestConnRead, "fix/internal/connread", "fix/internal/fakepeer")
+}
+
+// An allowance row excuses its one function and nothing else: fakeallowed's Box.accept is not
+// judged, while a second unbounded read in the same package (another method) and a function of
+// the same name on no receiver are; fakepeer, with no row, is judged whole.
+func TestTestConnReadAllowance(t *testing.T) {
+	allow := []allowance{{pkg: "internal/fakeallowed", fn: "Box.accept", reason: "the fixture's excused accept loop"}}
+	analysistest.Run(t, analysistest.TestData(), newTestConnRead(allow), "fix/internal/fakeallowed", "fix/internal/fakepeer")
+}
+
+// The real table excuses exactly one site, the fake inbox's accept loop (fedora-desktop#307,
+// the owner's decision Q26), and gives its reason.
+func TestTestConnReadAllowancesAreOneRow(t *testing.T) {
+	if len(connReadAllowances) != 1 {
+		t.Fatalf("want one allowance row, got %d", len(connReadAllowances))
+	}
+	a := connReadAllowances[0]
+	if a.pkg != "internal/teamchat/member/fakeinbox" || a.fn != "Inbox.accept" || a.reason == "" {
+		t.Fatalf("row %+v", a)
+	}
 }
 
 func TestTestSpin(t *testing.T) {
@@ -174,7 +203,7 @@ func TestRowKind(t *testing.T) {
 }
 
 func TestChildExit(t *testing.T) {
-	analysistest.Run(t, analysistest.TestData(), ChildExit, "fix/internal/term", "fix/internal/badexit")
+	analysistest.Run(t, analysistest.TestData(), ChildExit, "fix/internal/term", "fix/internal/badexit", "fix/internal/promptgit")
 }
 
 // A seat session asked as Kind == KindCcy misses a cc seat: the fixture compares both ways
@@ -194,17 +223,29 @@ func TestSeatMemberType(t *testing.T) {
 // A recorded session's start decided outside conversation.StartPlan (fedora-desktop#270): the
 // restore's planner as it was, a team restart's resume-only start, a builder held as a value and
 // a lookup error held in a variable; the planner itself, the registry's own use, a plain lookup
-// and test files are not judged, and a second function in the conversation package is.
+// and test files are not judged, and a second function in the conversation package is. A
+// StartPlan that starts fresh without asking recordedElsewhere, or dropping its answer, is
+// flagged (fedora-desktop#431).
 func TestStartDecision(t *testing.T) {
-	analysistest.Run(t, analysistest.TestData(), StartDecision, "fix/internal/registry", "fix/internal/conversation", "fix/internal/badstart")
+	analysistest.Run(t, analysistest.TestData(), StartDecision, "fix/internal/registry", "fix/internal/conversation", "fix/internal/badstart",
+		"fix/unguarded/internal/conversation", "fix/ignored/internal/conversation", "fix/discarded/internal/conversation")
+}
+
+// A recorded launch's conversation selectors read outside registry's selectorOf
+// (fedora-desktop#411): ResumeID as it was, beside ==, !=, a tagged switch, a named constant
+// and the strings and slices helpers in a package that reads records; selectorOf itself, a
+// selector spelled to build arguments, test files and a package that reads no record (its own
+// --continue) are not judged.
+func TestSelectorParse(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), SelectorParse, "selector/internal/registry", "selector/badreader", "selector/ownflags")
 }
 
 func TestAllIsValid(t *testing.T) {
 	if err := analysis.Validate(All()); err != nil {
 		t.Fatal(err)
 	}
-	if got := len(All()); got != 49 {
-		t.Fatalf("want 49 rules, got %d", got)
+	if got := len(All()); got != 96 {
+		t.Fatalf("want 96 rules, got %d", got)
 	}
 }
 
@@ -246,11 +287,79 @@ func TestOwnedBy(t *testing.T) {
 		{"github.com/x/src-go/internal/execx [github.com/x/src-go/internal/execx.test]", "internal/execx", true},
 		{"github.com/x/src-go/internal/notexecx", "internal/execx", false},
 		{"github.com/x/src-go/internal/execx/sub", "internal/execx", false},
+		// A kit owner is also its package in the kit module (Plan 00270 Phase 2).
+		{kitModule + "/execx", "internal/execx", true},
+		{kitModule + "/execx_test", "internal/execx", true},
+		{kitModule + "/testkit/leakcheck", "internal/leakcheck", true},
+		{kitModule + "/ui/pathinput", "internal/ui/pathinput", true},
+		{kitModule + "/leakcheck", "internal/leakcheck", false},
+		{kitModule + "/execx/sub", "internal/execx", false},
+		{kitModule + "/term", "internal/execx", false},
+		{"github.com/other/kit/execx", "internal/execx", false},
+		{kitModule + "/teamchat", "internal/teamchat", false},
+		// teamchatAPI is empty (the tree is deleted here), so no owner has a home in the teamchat module.
+		{teamchatModule + "/matrix", "internal/teamchat/matrix", false},
+		{teamchatModule + "/member/cli_test", "internal/teamchat/member/cli", false},
+		{teamchatModule + "/declare/hostvars", "internal/teamchat/declare/hostvars", false},
+		{teamchatModule + "/internal/admin", "internal/teamchat/admin", false},
+		{teamchatModule + "/admin", "internal/teamchat/admin", false},
+		{teamchatModule + "/matrix/sub", "internal/teamchat/matrix", false},
+		{teamchatModule + "/paths", "internal/teamchat/matrix", false},
 	}
 	for _, c := range cases {
 		if got := ownedBy(c.pkg, c.owner); got != c.want {
 			t.Errorf("ownedBy(%q, %q) = %v, want %v", c.pkg, c.owner, got, c.want)
 		}
+	}
+}
+
+func TestOwnedByTree(t *testing.T) {
+	cases := []struct {
+		pkg, owner string
+		want       bool
+	}{
+		{"github.com/x/src-go/internal/ui", "internal/ui", true},
+		{"github.com/x/src-go/internal/ui/frame", "internal/ui", true},
+		{"internal/ui/frame", "internal/ui", true},
+		{"github.com/x/src-go/internal/ui/frame_test", "internal/ui", true},
+		{"github.com/x/src-go/internal/uix", "internal/ui", false},
+		{kitModule + "/ui", "internal/ui", true},
+		{kitModule + "/ui/pathinput [" + kitModule + "/ui/pathinput.test]", "internal/ui", true},
+		{kitModule + "/uix", "internal/ui", false},
+		{kitModule + "/testkit/procend/sub", "internal/procend", true},
+		{teamchatModule + "/declare/hostvars", "internal/teamchat/declare", false},
+		{teamchatModule + "/declarex", "internal/teamchat/declare", false},
+		{teamchatModule + "/internal/host/lxc", "internal/teamchat/host/lxc", false},
+	}
+	for _, c := range cases {
+		if got := ownedByTree(c.pkg, c.owner); got != c.want {
+			t.Errorf("ownedByTree(%q, %q) = %v, want %v", c.pkg, c.owner, got, c.want)
+		}
+	}
+}
+
+// TestKitHomesAreTheExtractedKitTrees holds kitHomes to the rows of src-go/extracted-trees.tsv
+// naming the kit module: one home per extracted kit tree, so no tree loses its rules there. The
+// table, not repoGroups, is the anchor: it keeps its rows once the trees are deleted here.
+func TestKitHomesAreTheExtractedKitTrees(t *testing.T) {
+	text, err := os.ReadFile(filepath.Join(srcGoRoot(t), "extracted-trees.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var units []string
+	for line := range strings.Lines(string(text)) {
+		tree, repo, ok := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
+		if ok && !strings.HasPrefix(tree, "#") && repo == kitModule {
+			units = append(units, strings.TrimPrefix(tree, "src-go/"))
+		}
+	}
+	if len(units) == 0 {
+		t.Fatal("extracted-trees.tsv names no tree moved to " + kitModule)
+	}
+	slices.Sort(units)
+	homes := slices.Sorted(maps.Keys(kitHomes))
+	if !slices.Equal(units, homes) {
+		t.Errorf("kitHomes names %v; extracted-trees.tsv moves %v to %s", homes, units, kitModule)
 	}
 }
 

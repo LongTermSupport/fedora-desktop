@@ -1,0 +1,105 @@
+# Fixture for the write-into-uncreated-dir-in-check-mode rule of src-go/qa/ansible: every line
+# marked EXPECT-FINDING must be reported, and nothing else. The first block is
+# tasks/ccy-release-command.yml as GitHub issue 694 found it: a download into a cache directory
+# an earlier task creates, which ansible-playbook --check only simulates, so on a host that lacks
+# the directory the download fails for its missing destination.
+# The plays are valid for ansible-playbook --syntax-check.
+
+- hosts: localhost
+  tasks:
+    - name: Ensure the cache directory exists
+      ansible.builtin.file:
+        path: "{{ cache_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Download the release
+      ansible.builtin.get_url:  # EXPECT-FINDING
+        url: "{{ asset_url }}"
+        dest: "{{ cache_dir }}/{{ asset }}"
+        checksum: "sha256:{{ asset_sha }}"
+
+    - name: Copy a file into the same directory
+      ansible.builtin.copy:  # EXPECT-FINDING
+        src: files/thing
+        dest: "{{cache_dir}}/thing"
+
+    - name: Render a file into it
+      ansible.builtin.template:  # EXPECT-FINDING
+        src: thing.j2
+        dest: "{{ cache_dir }}/thing.conf"
+
+    - name: Unpack into the directory itself
+      ansible.builtin.unarchive:  # EXPECT-FINDING
+        src: "{{ cache_dir }}/{{ asset }}"
+        dest: "{{ cache_dir }}"
+        remote_src: true
+
+- hosts: localhost
+  tasks:
+    # The other spellings: the short module names, dest as the directory's key, state quoted,
+    # a trailing slash, and the directory made inside a block the writer is not in.
+    - name: Make a state directory
+      file:
+        dest: /var/lib/example/
+        state: "directory"
+
+    - name: Write into it
+      assemble:  # EXPECT-FINDING
+        src: /etc/example.d
+        dest: /var/lib/example/combined
+
+    - block:
+        - name: Make a config directory
+          ansible.builtin.file:
+            name: "{{ config_dir }}/sub"
+            state: directory
+
+    - name: Write below it
+      ansible.builtin.copy:  # EXPECT-FINDING
+        content: ""
+        dest: "{{ config_dir }}/sub/deeper/file"
+
+- hosts: localhost
+  tasks:
+    # A when that names ansible_check_mode but is neither the plain guard nor the one naming the
+    # directory task's register, and a register guard naming another task's register.
+    - name: Make a data directory
+      ansible.builtin.file:
+        path: /var/lib/data
+        state: directory
+      register: data_dir
+
+    - name: Write with some other condition
+      ansible.builtin.copy:  # EXPECT-FINDING
+        content: ""
+        dest: /var/lib/data/a
+      when: not ansible_check_mode and data_wanted | bool
+
+    - name: Write guarded by another task's register
+      ansible.builtin.copy:  # EXPECT-FINDING
+        content: ""
+        dest: /var/lib/data/b
+      when: not (ansible_check_mode and other_dir is changed)
+
+- hosts: localhost
+  tasks:
+    # Nested directories: the write is below the inner one, so the outer register alone does not
+    # skip it where only the inner directory is new.
+    - name: Make the outer directory
+      ansible.builtin.file:
+        path: /var/lib/outer
+        state: directory
+      register: outer_dir
+
+    - name: Make the inner directory
+      ansible.builtin.file:
+        path: /var/lib/outer/inner
+        state: directory
+      register: inner_dir
+
+    - name: Write guarded by the outer register only
+      ansible.builtin.copy:  # EXPECT-FINDING
+        content: ""
+        dest: /var/lib/outer/inner/file
+      when: not (ansible_check_mode and outer_dir is changed)

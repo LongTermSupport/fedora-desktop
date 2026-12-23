@@ -6,11 +6,14 @@ a person has to do for Element. The behaviour is specified in
 [SPEC-cross-network.md](../CLAUDE/Plan/00246-agent-bus-v2-landing-and-cross-network/SPEC-cross-network.md)
 (expectations X1 to X30); this page says what to do and what to expect.
 
-**Status.** The code is built and tested under fakes, and over loopback sockets for the TLS
-terminator. Nothing here runs on a live machine yet: the host play that installs the base
-units (`teamchat-tls@.service` among them) and the v2 launcher are Plan 00209 work that is not
-built, so a command below is what the finished system does, not something to type today. The
-v1 guide, [agent-bus.md](agent-bus.md), is still the guide for teams that exist.
+**Status.** This is built and deployed: `play-teamchat.yml` installs the team units (the TLS
+terminator `teamchat-tls@.service` among them), and v2 teams run on live machines with ccy,
+host `cc` and LXC members. The second-machine checks in
+[What is proven, and what is not](#what-is-proven-and-what-is-not) are still to be run. An LXC
+container on another host than the homeserver's joins as in
+[agent-bus-lxc-members.md](agent-bus-lxc-members.md#a-container-on-another-host-than-the-homeservers)
+(`seat place-lxc`), not with `seat place-issued`. The v1 guide, [agent-bus.md](agent-bus.md),
+stays the guide for v1 teams.
 
 ## A team declares the networks that may connect
 
@@ -24,6 +27,11 @@ the list:
   network, the address of the interface that routes it. A network whose route is the default
   route is refused, naming the CIDR, unless it is the host's own bus address or the bridge: a
   homeserver is not meant to be on the internet, so add a route (a VPN, a static one) instead.
+- A network is judged whole: one with a longer route inside it through another interface (a
+  broad VPN prefix that holds a podman or LXC bridge subnet, for example) is refused, naming the
+  network and both interfaces, even if it applied before this check existed. Declare each part
+  that one interface routes as its own network, or remove the overlapping route, then run the
+  play again.
 - The unit's IP filter and the firewall rules are functions of the effective networks alone: the
   filter denies every address but loopback, each listen address and each effective network (the
   drop-in carries `IPAddressDeny=any` as well as the allow, since systemd grants whatever no rule
@@ -66,7 +74,18 @@ anything but loopback.
   another address fails, with an error naming the pinned CA's fingerprint and the host.
 - The homeserver binds loopback only and stays plain there. A small per-team unit,
   `teamchat-tls@<team>` (the command `teamchat tls`), accepts TLS on each listen address and
-  relays the bytes to the homeserver on loopback. The leaf and its key reach it as systemd
+  relays the Matrix API to the homeserver on loopback, and nothing else: it reads each request's
+  line and headers first and relays only HTTP/1.1 requests under `/_matrix/` and
+  `/.well-known/matrix/`, so the homeserver's admin API is reached on loopback only. A refused
+  request is answered (403 or 400) and the connection closed. A client that sends no request
+  within 10 seconds of its handshake is closed. It holds at most 1024 connections, and one
+  source address at most the team's `connections_per_source` (1 to 256, default 256), so by
+  default no one address holds every slot: set it lower to leave more for other addresses, but
+  above what the members behind one address (a NAT, a VPN that masquerades) need. A connection
+  over either bound is refused at once, and each refusal is logged. Connections a suspended or
+  vanished member host left behind stay held until they have moved no byte for 2 minutes, and
+  are then closed; a seat that reconnects meanwhile is let in while its address is under its
+  cap, and otherwise its link backs off and retries until those dead connections are freed. The leaf and its key reach it as systemd
   credentials, it has its own dynamic uid, and it never holds the CA key. `team apply` starts it
   once the homeserver is ready and checks that it listens on exactly the listen addresses.
 - A stopped terminator cuts every member off while the homeserver still answers on loopback, so
@@ -85,38 +104,70 @@ anything but loopback.
   io_uring (`io_uring_t`), logs `CreateIOUring failed: Permission denied`, and uses ordinary IO
   instead. Allowing it would allow it for every `init_t` process.
 
+## A seat on the homeserver's own machine
+
+Where the team's homeserver runs on the machine you launch on, one command in the checkout adds a
+seat: `ccy-teams seats add <team>` (`--host` for a host `cc` seat). It derives the handle (repo
+from the checkout's origin, site from `teamchat_site`, the lowest free number), runs
+`teamchat-admin member add` through one password sudo, and places its answer in the checkout's
+pool without showing it. The seat takes no human text unless you add `--human-text` (a worker's
+default; a coordinator needs it). It prints the seat it added; launch it with `ccy --teams <team>`, which takes this checkout's seat.
+A bare `ccy --teams <team>` (or `cc --teams <team>`) with no free seat of its kind runs the same
+add and launches the new seat. A team
+whose homeserver is elsewhere is added by the same command once it is declared `served_by`
+(below). `ccy-teams --help` has the detail. The model a seat starts on is set per team or per seat with `ccy-teams seats model`
+([agent-bus.md](agent-bus.md)) on the machine that launches the seat, wherever the homeserver is.
+It is kept in that machine's seat store, not in the team's declaration, so a model set on one
+machine does not follow the team to another: set it again on each machine that launches seats.
+
 ## A member on another machine
 
-The credential is issued on the homeserver host and sent to the machine that will use it. Nothing
-ssh-es out of the homeserver host (its egress is DNS, NTP and web only): the ssh runs into it,
-from the member machine or from the issuing person's own machine, with their own keys and agent,
-and nothing runs as root over ssh. The sudo is a password sudo, its password given on the ssh's
-stdin with `sudo -S`: there is no tty (never `ssh -t`, which would put the document through a
-pty) and no NOPASSWD rule. `member add` reads no stdin, so the password line is all that goes in.
-
-Pull from the member machine:
-
-```
-read -rs pw; printf '%s\n' "$pw" | ssh <bus> sudo -S -p '' teamchat-admin member add ... --credential password | teamchat seat place-issued --checkout <dir>; unset pw
-```
-
-Relay from the issuing person's machine:
+The credential is issued on the homeserver host and placed on the machine that will use it. In
+the team's checkout on that machine, with the team declared `served_by` (below), the same
+`ccy-teams seats add <team> [--host]` does both (Plan 00269), as does a bare `ccy --teams <team>`
+or `cc --teams <team>` with no seat, after asking "Fetch a seat". Nothing ssh-es out of the
+homeserver host (its egress is DNS, NTP and web only): the verb ssh-es into it with the owner's
+own login, keys and agent, never `ssh -t` (which would put the document through a pty), checks
+the route (`teamchat-admin version`, no sudo) and the rule (`sudo -n -l`), and issues with one
+fixed command under `sudo -n`, which never asks a password:
 
 ```
-read -rs pw; printf '%s\n' "$pw" | ssh <bus> sudo -S -p '' teamchat-admin member add ... --credential password | ssh <member> teamchat seat place-issued --checkout <dir>; unset pw
+ssh -T <route> sudo -n /usr/local/sbin/teamchat-admin member serve
 ```
 
-`<bus>` and `<member>` are entries in the issuing person's own ssh configuration; no hostname
-belongs in a declaration, a file of this repository or a handle. A sudoers rule for the verb is
-the homeserver host's own configuration to make or not; the play installs none. `seat place-issued` reads one issued
+`member serve` takes no argument. It reads one JSON request on stdin (an `add` with the next
+free number, a `reissue` of one handle, or a read-only `list`; podman or host seats, password
+credentials only, every other key refused) and answers on stdout. The verb places the answer in
+the checkout's pool from memory. For that one command line, the serving host's own IaC declares
+a NOPASSWD sudoers rule for the owner's existing login (`visudo -c` checked); this repository's
+plays install none:
+
+```
+<owner-login> ALL=(root) NOPASSWD: /usr/local/sbin/teamchat-admin member serve
+```
+
+With no wildcard, sudo matches the arguments whole, so the rule allows that line and nothing
+else (do not add `""`: it means "no arguments" only as the whole argument list, and after
+`member serve` would match nothing). Without the rule the verb refuses (78), quoting it. A serving host older than `member serve`'s `list` refuses every
+add over the route, since the verb lists the checkout's seats first.
+
+A seat of this checkout that is enrolled on the team but whose credential no checkout on this
+machine holds is offered for recovery in words, never by number: a new credential, its history
+kept, anything still signed in with the old one signed out. Only on the owner's word; headless,
+the run refuses (78) and names the command that asks. A seat another checkout here holds is
+never offered.
+
+`<route>` is an entry in the owner's own ssh configuration; no hostname
+belongs in a declaration, a file of this repository or a handle. The verb places through
+`teamchat seat place-issued`'s checks, which a pipe can also reach: it reads one issued
 document on stdin, checks it, and places the seat in that machine's pool for the checkout: the
 password only in the pool, mode 0600. Nothing secret is in its arguments or its output. Run
 bare on a terminal, `teamchat-admin` shows an issued document on the terminal's alternate screen
 and clears it on Enter, so the password stays in no scrollback; piped it writes the plain line. A
 pool seat keeps a password, so it is issued with `--credential password`: `seat place-issued`
 refuses a bundle issued with `--credential token`, which is for an LXC guest seat that the lxc
-apply places itself. If the ssh step fails, the seat was issued but not placed on that machine:
-run the same pipe with `teamchat-admin member reissue --team <team> --handle <handle> --credential password` in place of `member add`, for the handle `member add` claimed.
+apply places itself. A seat issued but not placed is enrolled and held nowhere, so the next
+`ccy-teams seats add` in that checkout offers it for recovery.
 
 A seat is keyed on the homeserver's URL. The first bundle a checkout takes for a team records the
 team's server name and its canonical URL (`https`, lower-case host, explicit port); a later bundle
@@ -145,6 +196,66 @@ A handle never carries a real hostname. The `site` part of a handle comes from t
 declared `teamchat_site` (default `local`) and from nothing else. A declared site that spells the
 machine's hostname, a dot-label of it, or a DNS label of a team's URL host is refused; that check
 is best effort, and the guarantee is that no code path reads a hostname into a handle.
+
+## A team served on another machine: `served_by`
+
+A machine whose seats join a team served elsewhere declares that team with its route: an entry of
+the owner's ssh configuration, never a hostname. The teamchat play installs and removes nothing
+for such an entry, and the reader refuses any install field beside it. `ccy-teams` reads the route
+to reach the serving host (Plan 00269). The alias is private: the private-name guard pins it.
+
+The entry may also carry `coordinator` and `duties`, as a local team's entry does: a seat of a
+served team takes its duty from them, so the declaration here, not a local team definition, says
+whether it is the coordinator or a host seat.
+
+```yaml
+teamchat_teams:
+  - team: <team>
+    state: present
+    served_by: <ssh-host-alias>   # 1-64 of [A-Za-z0-9._-], not starting with -
+    coordinator: <handle>         # optional, as for a local team
+    duties:                       # optional, as for a local team
+      <handle>: worker
+```
+
+An LXC member of such a team goes in `teamchat_lxc_members` like any other. It is adopted from the
+seat's own record, so it needs the seat's bundle placed first, and it cannot be declared
+`state: absent`: it has no removal route, and the play refuses the declaration.
+
+## A seat's duty, and `teamchat whoami --json`
+
+Each seat has a duty in each team: `coordinator` (the team's `coordinator` handle), `host` (a
+host member, `+<site>.host`) or `worker` (every other member). A team overrides the default
+for a member in `duties`, a gated field approved like `coordinator`:
+
+```yaml
+teamchat_teams:
+  - team: <team>
+    coordinator: <handle>   # never a host member
+    duties:
+      <handle>: host        # worker or host; never the coordinator's handle
+```
+
+A duty does not change what a host `cc --teams` session may run: its deny rules (no tests,
+builds or heavy QA on the host) apply whatever the seat's duty, `worker` included
+([CLAUDE/QA.md](../CLAUDE/QA.md#primary-rule)).
+
+The host writes each seat's duty into the session's desired membership; a held seat takes it
+when the seat is taken, so a changed duty reaches a running session at its next launch. A
+session reports its seats with `teamchat whoami --json`, which reads only the run's
+`status.json` (no token, no link, no network). Its output is a contract, the one the
+hooks-daemon's role probe reads:
+
+```
+{"v":1,"teams":[{"team":"<team>","handle":"<repo>.<seat>+<site>.<type>","role":"coordinator"|"worker"|"probe"|null,"duty":"coordinator"|"worker"|"host"|null}]}
+```
+
+One entry per held team whose handle is known. `role` is null until the roster names one;
+`duty` is null where the host gave none, which means "not known", never `worker`. No seat
+prints `{"v":1,"teams":[]}` and exits 0. Exit 69 (`no-session`) outside a teamchat session,
+69 (`no-link`) before the link has written `status.json`, 78 (`runtime`) for a file of another
+run or one that fails its strict decode; stdout is then empty and the error object is on
+stderr. A new key is a new `v`.
 
 ## Humans
 

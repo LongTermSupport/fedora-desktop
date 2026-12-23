@@ -63,8 +63,9 @@ case "$1" in
     list) cat "$STUB_STATE/domains" ;;
     domstate) cat "$STUB_STATE/domstate" ;;
     undefine)
-        grep -vFx -- "${@: -1}" "$STUB_STATE/domains" >"$STUB_STATE/domains.new"
-        mv "$STUB_STATE/domains.new" "$STUB_STATE/domains"
+        next=$(mktemp -- "$STUB_STATE/domains.new.XXXXXXXXXX") || exit 1
+        grep -vFx -- "${@: -1}" "$STUB_STATE/domains" >"$next"
+        mv "$next" "$STUB_STATE/domains"
         ;;
 esac
 exit 0
@@ -180,6 +181,15 @@ vmtest_do() {
 }
 calls() { awk -v p="$1" '$0 ~ p { n++ } END { print n + 0 }' "$state/calls"; }
 exists() { if [ -e "$1" ]; then echo yes; else echo no; fi; }
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
 
 echo "== test-vmtest-member.bash, against the Go binary =="
 echo "member names"
@@ -224,7 +234,7 @@ check "boots: exits 0" "0" "$rc"
 check "boots: reports the member up" "VMTEST-MEMBER-UP m1 domain=vmtest-member-m1" "$(cat "$work/out")"
 check "boots: the guest is left running" "vmtest-member-m1" "$(cat "$state/domains")"
 check "boots: its overlay is in its directory" "yes" "$(exists "$lab/members/m1/overlay.qcow2")"
-check "boots: its SSH port is recorded" "yes" "$(if grep -qE '^[0-9]+$' "$lab/members/m1/ssh-port"; then echo yes; else echo no; fi)"
+check "boots: its SSH port is recorded" "yes" "$(yes_no grep -qE '^[0-9]+$' "$lab/members/m1/ssh-port")"
 check "boots: on a passt port forward" "1" "$(calls 'backend[.]type=passt')"
 
 vmtest_do 0 member-up m1 server-fast

@@ -4,21 +4,39 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
-func have(names ...string) func(string) bool {
-	return func(n string) bool { return slices.Contains(names, n) }
+// have is a lookup that finds the named programs and says "not installed" for the rest.
+func have(names ...string) func(string) (bool, error) {
+	return func(n string) (bool, error) { return slices.Contains(names, n), nil }
+}
+
+// unlookable is a lookup that fails for every program as an unreadable PATH entry does.
+func unlookable(n string) (bool, error) {
+	return false, fmt.Errorf("could not look for %s: %w", n, &fs.PathError{Op: "stat", Path: "/opt/bin/" + n, Err: fs.ErrPermission})
+}
+
+// A lookup that failed leaves a RAW file unverifiable, with the cause; it is not "no exiftool".
+func TestCompletenessFailedLookupIsNotAbsent(t *testing.T) {
+	v, why := checkWhy(t, &execx.Fake{}, unlookable, "DSC0001.arw", []byte("raw"))
+	if v != unverifiable {
+		t.Errorf("verdict %v, want unverifiable", v)
+	}
+	if why == nil || !strings.Contains(why.Error(), "could not look for exiftool: stat /opt/bin/exiftool: permission denied") {
+		t.Errorf("reason %v, want the failed lookup", why)
+	}
 }
 
 // check is the verdict on a file of name holding data; a check that failed is a test error.
-func check(t *testing.T, f *execx.Fake, onPath func(string) bool, name string, data []byte) verdict {
+func check(t *testing.T, f *execx.Fake, onPath func(string) (bool, error), name string, data []byte) verdict {
 	t.Helper()
 	v, why := checkWhy(t, f, onPath, name, data)
 	if why != nil {
@@ -27,7 +45,7 @@ func check(t *testing.T, f *execx.Fake, onPath func(string) bool, name string, d
 	return v
 }
 
-func checkWhy(t *testing.T, f *execx.Fake, onPath func(string) bool, name string, data []byte) (verdict, error) {
+func checkWhy(t *testing.T, f *execx.Fake, onPath func(string) (bool, error), name string, data []byte) (verdict, error) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
 	writeFile(t, path, string(data))

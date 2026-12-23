@@ -34,8 +34,9 @@ func git(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(res.Stdout)
 }
 
-// The real git over a clone whose work branch is built on origin/F43: the scope is diff mode
-// against F43's tip, and a branch built on no line is refused.
+// The real git over a clone whose work branch is built on origin/F43: the base is F43's tip; a
+// protected push that changes a workflow is judged against the head before it (what judges
+// everything is the scope gate's judge-change); a branch built on no line is refused.
 func TestRealGitPicksTheLineTheBranchIsBuiltOn(t *testing.T) {
 	repo := t.TempDir()
 	git(t, repo, "init", "-q", "-b", "F44")
@@ -52,14 +53,29 @@ func TestRealGitPicksTheLineTheBranchIsBuiltOn(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(repo, "scripts"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	policy := "cap = 10\nwarn_days = 3\nfail_days = 7\nexempt = [\"F44\", \"F43\", \"F44-arm\"]\n"
+	policy := "cap = 10\nwarn_days = 3\nfail_days = 7\nexempt = [\"F44\", \"F43\", \"F45\"]\n"
 	if err := os.WriteFile(filepath.Join(repo, "scripts", "branch-policy.toml"), []byte(policy), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out, errOut bytes.Buffer
 	code := runIn([]string{"--event", "push", "--ref", "refs/heads/ci/topic", "--default", "F44"}, &out, &errOut, repo)
-	if code != int(ciscope.ExitOK) || out.String() != "mode=diff\nline=F43\nbase="+f43+"\n" {
+	if code != int(ciscope.ExitOK) || out.String() != "line=F43\nbase="+f43+"\n" {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+	}
+	git(t, repo, "switch", "-q", "F44")
+	before := git(t, repo, "rev-parse", "HEAD")
+	if err := os.MkdirAll(filepath.Join(repo, ".github"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".github", "qa.yml"), []byte("on: push\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "add", ".github")
+	git(t, repo, "commit", "-q", "-m", "a workflow")
+	out.Reset()
+	code = runIn([]string{"--event", "push", "--ref", "refs/heads/F44", "--default", "F44", "--before", before}, &out, &errOut, repo)
+	if code != int(ciscope.ExitOK) || out.String() != "line=F44\nbase="+before+"\n" {
+		t.Fatalf("protected push: exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 	}
 	git(t, repo, "switch", "-q", "--orphan", "lost")
 	git(t, repo, "commit", "-q", "--allow-empty", "-m", "unrelated")

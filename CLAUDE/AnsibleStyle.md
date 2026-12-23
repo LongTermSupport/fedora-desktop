@@ -79,6 +79,7 @@ each one separately. One play per tiny tool multiplies that for no benefit.
       GIT_PROMPT_THEME=Solarized
       GIT_PROMPT_START=$PS1
       source ~/.bash-git-prompt/gitprompt.sh
+      source /var/local/git-prompt-hardened.bash
 ```
 
 ### Marker Patterns
@@ -175,7 +176,7 @@ Use the dictionary form everywhere:
 ```
 
 This applies to bare expressions in `when:` and `assert: that:` exactly as it
-does inside `{{ }}`. Enforced by `scripts/qa-ansible.bash` (Check 5), which keys
+does inside `{{ }}`. Enforced by `scripts/qa-ansible.bash` (check `deprecated fact var`), which keys
 on a known fact-name list rather than the `ansible_` prefix, so `ansible_facts`
 itself and `ansible_version` are unaffected.
 
@@ -343,7 +344,7 @@ scoping the whole play `gnome`.
 
 All of the above — the `scope` value, the exact guard text on `gnome`/`server`
 plays, and the *absence* of a guard on `general` plays — is enforced by
-`scripts/qa-ansible.bash` (Check 4), which runs inside `./scripts/qa-all.bash`.
+`scripts/qa-ansible.bash` (check `scope`), which runs inside `./scripts/qa-all.bash`.
 
 ### Install Audience (Plan 00228)
 
@@ -371,7 +372,7 @@ Who uses the machine is a second axis, separate from `scope`. `install_audience`
 The consumer optional-play menu lists only the `audience: all` plays under
 `optional/common/` and `optional/hardware-specific/`. A play no one classified fails the
 gate, so it can never reach a consumer by default. `play-AA-preflight-sanity.yml` asserts the
-value is one of the two. Enforced by `scripts/qa-ansible.bash` (Check 4b).
+value is one of the two. Enforced by `scripts/qa-ansible.bash` (check `audience`).
 
 ---
 

@@ -24,15 +24,14 @@ RUN target="$(uname -m)-unknown-linux-musl" \
 # ============================================================================
 # Build stage: the files of this image built from fedora-desktop's own source
 # ============================================================================
-# ccy-start-claude, pingbus-status-line and teamchat (Go, src-go/cmd/) and the pingbus zipapp
-# (helpers.pingbus.bundle) are built here, from the public repository cloned at the commit
-# CCY_SOURCE_COMMIT names, so the build context stays the repository's own files and a pipeline
+# ccy-start-claude (Go, src-go/cmd/) is built here, from the public repository
+# cloned at the commit CCY_SOURCE_COMMIT names, so the build context stays the repository's own files and a pipeline
 # that stages them, pinned by checksum, can build this image (issue 235). Only the paths
 # image-source-paths lists are taken from that commit, so a build that reads any other path
 # fails rather than building from a source the key below does not cover. The list is git
-# pathspecs, generated from this stage's own go build lines and bundle.py by
+# pathspecs, generated from this stage's own go build lines by
 # scripts/git-hooks/lib/ccy-image-source-paths.bash (CLAUDE/QA.md#ccy-image-sources): the
-# packages these commands build from, the module files and the zipapp's packages, so `set -f`
+# packages the command builds from and the module files, so `set -f`
 # keeps the shell from globbing them. The play passes the last commit that changed one of those
 # paths (git log -1 HEAD -- <paths>), not its checkout's HEAD, and writes it to source-commit for
 # the launcher's rebuilds; a files-only pipeline passes the commit it pins. The commit must be on
@@ -45,11 +44,49 @@ RUN target="$(uname -m)-unknown-linux-musl" \
 # when they differ (GOTOOLCHAIN=local never downloads another). Go builds for the build's own
 # architecture (x86_64 or aarch64; golang images are published for both), static
 # (CGO_ENABLED=0), because the runtime image is Debian and must link no host glibc, and offline
-# from the committed src-go/vendor (-mod=vendor). teamchat's source digest is the git tree id of
-# the commit's src-go, as `teamchat version` prints it.
-FROM golang:1.26.11 AS ccy-builder
-RUN apt-get update && apt-get install -y --no-install-recommends python3 git ca-certificates \
+# from the committed src-go/vendor (-mod=vendor).
+#
+# teamchat's member kit (bin/teamchat, its plugin and settings.json) is not built here: it is the
+# pinned lts-agentic-teamchat release (Plan 00270 Task 3.1), the one play-teamchat.yml installs
+# on the host. teamchat-release.pin (tasks/claude-yolo-image.yml copies it into this context)
+# names the release, the tree of its tagged commit and each binary's sha256. The member binary
+# for this build's architecture is refused unless its sha256 is the pinned one; the plugin and
+# settings (the release repository's plugin/ tree, which that repository's tests hold equal to
+# what its kit assembles for /opt/claude-yolo/optional/teamchat) are taken from the tagged commit, refused
+# unless that commit's tree is the pinned digest; and the binary must print the pinned version
+# and digest. This step comes before the source commit's ARG, so a new source commit reuses it.
+FROM golang:1.26.12 AS ccy-builder
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
+COPY teamchat-release.pin /teamchat-release.pin
+RUN set -eu; \
+    pin() { awk -v k="$1:" '$1 == k { print $2 }' /teamchat-release.pin; }; \
+    arch="$(dpkg --print-architecture)"; \
+    version="$(pin teamchat_version)"; \
+    digest="$(pin teamchat_source_digest)"; \
+    sha="$(pin "teamchat-linux-${arch}")"; \
+    if [ -z "${version}" ] || [ -z "${digest}" ] || [ -z "${sha}" ]; then \
+        echo "teamchat-release.pin gives no version, digest or teamchat-linux-${arch} sha256" >&2; exit 1; \
+    fi; \
+    repo=https://github.com/LongTermSupport/lts-agentic-teamchat; \
+    curl -fsSL --retry 5 -o /tmp/teamchat "${repo}/releases/download/${version}/teamchat-linux-${arch}"; \
+    echo "${sha}  /tmp/teamchat" | sha256sum -c -; \
+    git init -q /teamchat; \
+    git -C /teamchat fetch -q --depth 1 "${repo}.git" "refs/tags/${version}"; \
+    tree="$(git -C /teamchat rev-parse 'FETCH_HEAD^{tree}')"; \
+    if [ "${tree}" != "${digest}" ]; then \
+        echo "lts-agentic-teamchat ${version}'s tree is ${tree}, not the pinned ${digest}" >&2; exit 1; \
+    fi; \
+    git -C /teamchat archive -o /tmp/kit.tar FETCH_HEAD plugin; \
+    mkdir -p /out/optional/teamchat/bin; \
+    tar -xf /tmp/kit.tar -C /out/optional/teamchat --strip-components=1; \
+    chmod -R u=rwX,go=rX /out/optional/teamchat; \
+    install -m 0755 /tmp/teamchat /out/optional/teamchat/bin/teamchat; \
+    got="$(/out/optional/teamchat/bin/teamchat --version)"; \
+    if [ "${got}" != "${version} ${digest}" ]; then \
+        echo "the teamchat release binary prints '${got}', not the pinned '${version} ${digest}'" >&2; exit 1; \
+    fi; \
+    rm -rf /teamchat /tmp/teamchat /tmp/kit.tar /teamchat-release.pin
 COPY image-source-paths /image-source-paths
 ARG CCY_SOURCE_COMMIT=""
 RUN set -eu; \
@@ -80,13 +117,7 @@ RUN set -eu; \
     if [ "${pinned}" != "${have}" ]; then \
         echo "src-go/go.mod pins toolchain '${pinned}', this stage has ${have}: move FROM golang: to it" >&2; exit 1; \
     fi; \
-    digest="$(git -C /repo rev-parse FETCH_HEAD:src-go)"; \
-    mkdir -p /out/optional/agent-bus /out/optional/teamchat/bin; \
-    go build -trimpath -buildvcs=false -o /out/ccy-start-claude ./cmd/ccy-start-claude; \
-    go build -trimpath -buildvcs=false -o /out/optional/agent-bus/pingbus-status-line ./cmd/pingbus-status-line; \
-    go build -trimpath -buildvcs=false -ldflags "-X main.SourceDigest=${digest}" \
-        -o /out/optional/teamchat/bin/teamchat ./cmd/teamchat; \
-    cd /src && python3 -B -s -m helpers.pingbus.bundle --source /src --out /out/optional/agent-bus/pingbus pingbus
+    go build -trimpath -buildvcs=false -o /out/ccy-start-claude ./cmd/ccy-start-claude
 
 # Track the latest Node LTS rather than pinning a major. Claude Code raises its
 # minimum Node engine over time (e.g. 2.1.x requires >=22); a floating LTS tag
@@ -105,7 +136,7 @@ ARG DOCKERFILE_HASH="unknown"
 # ⚠️  THIS VALUE MUST MATCH REQUIRED_CONTAINER_VERSION in claude-yolo script!
 #     If they don't match, users get infinite rebuild loops.
 #     Update BOTH files together: this label AND the script variable.
-LABEL claude-yolo-version="2.84.21"
+LABEL claude-yolo-version="2.84.738"
 LABEL description="Claude Code YOLO Mode - Isolated container for dangerously-skip-permissions"
 # NOTE: the claude-yolo-dockerfile-hash LABEL is set at the END of the final `full` stage
 # (PERF-02) so a Dockerfile edit — which changes DOCKERFILE_HASH — only invalidates that
@@ -227,15 +258,52 @@ RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | d
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Install yq (YAML processor). The asset is chosen by the image's architecture: yq names its
-# builds as dpkg does (amd64, arm64), and any other architecture fails the build.
+# Install yq (YAML processor). The asset is chosen by the image's architecture (yq names its
+# builds as dpkg does: amd64, arm64) and checked against the sha256 GitHub publishes for it, one
+# pin per architecture; an architecture with no pin fails the build. The version and both
+# checksums are the ones .claude/ccy/Dockerfile and play-basic-configs.yml pin: bump all three.
+ARG YQ_VERSION="4.54.3"
+ARG YQ_SHA256_AMD64="129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973"
+ARG YQ_SHA256_ARM64="89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67"
 RUN arch="$(dpkg --print-architecture)" \
     && case "${arch}" in \
-        amd64|arm64) ;; \
-        *) echo "yq: no build for ${arch}" >&2; exit 1 ;; \
+        amd64) yq_sha="${YQ_SHA256_AMD64}" ;; \
+        arm64) yq_sha="${YQ_SHA256_ARM64}" ;; \
+        *) echo "yq: no build pinned for ${arch}" >&2; exit 1 ;; \
     esac \
-    && wget -qO /usr/bin/yq "https://github.com/mikefarah/yq/releases/latest/download/yq_linux_${arch}" \
-    && chmod +x /usr/bin/yq
+    && curl -fsSL --retry 5 -o /tmp/yq "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_${arch}" \
+    && echo "${yq_sha}  /tmp/yq" | sha256sum -c - \
+    && install -m 0755 /tmp/yq /usr/bin/yq \
+    && rm -f /tmp/yq \
+    && yq --version
+
+# Go, from the upstream release (Debian's golang is far behind). It is in the base image because
+# every repository the team runs ccy in is a Go module: fedora-desktop's src-go and the repositories
+# Plan 00270 split out of it. It may run ahead of src-go/go.mod's toolchain line, which the
+# ccy-builder stage above and CI's setup-go use for fedora-desktop's own build, never behind it:
+# a newer local Go builds a module whose go directive it meets. GOTOOLCHAIN=local:
+# a go.mod's toolchain line must never make go download an unverified toolchain, so this Go must
+# be at least the newest go directive of those repositories, ccy_image_go_floor in
+# vars/golang.yml (rule ccy-image-go-behind, CLAUDE/QA.md, issue #579). The asset is chosen by the
+# image's architecture (Go names its builds as dpkg does) and checked against the sha256 go.dev
+# publishes for it; an architecture with no pin fails the build.
+ARG GO_VERSION="1.27.4"
+ARG GO_SHA256_AMD64="7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840"
+ARG GO_SHA256_ARM64="3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92"
+RUN arch="$(dpkg --print-architecture)" \
+    && case "${arch}" in \
+        amd64) go_sha="${GO_SHA256_AMD64}" ;; \
+        arm64) go_sha="${GO_SHA256_ARM64}" ;; \
+        *) echo "go: no build pinned for ${arch}" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL --retry 5 -o /tmp/go.tgz "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz" \
+    && echo "${go_sha}  /tmp/go.tgz" | sha256sum -c - \
+    && tar -C /usr/local -xzf /tmp/go.tgz \
+    && rm -f /tmp/go.tgz \
+    && ln -s /usr/local/go/bin/go /usr/local/bin/go \
+    && ln -s /usr/local/go/bin/gofmt /usr/local/bin/gofmt \
+    && test "$(go env GOVERSION)" = "go${GO_VERSION}"
+ENV GOTOOLCHAIN=local
 
 # pipx (installed via apt above, python3-venv is its venv backend) is the sanctioned
 # route for a project to add Python CLI tools in its own .claude/ccy/Dockerfile.
@@ -527,9 +595,10 @@ RUN arch="$(dpkg --print-architecture)" \
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 # The end of the start (src-go/cmd/ccy-start-claude, built static by the ccy-builder stage):
-# entrypoint.sh execs it, and it builds and execs the session's command.
-COPY --from=ccy-builder /out/ccy-start-claude /usr/local/bin/ccy-start-claude
-RUN chmod 755 /usr/local/bin/ccy-start-claude
+# entrypoint.sh execs it, and it builds and execs the session's command. Only entrypoint.sh
+# runs it, so it lands as _ccy-start-claude (Plan 00286, src-go/command-classes.tsv).
+COPY --from=ccy-builder /out/ccy-start-claude /usr/local/bin/_ccy-start-claude
+RUN chmod 755 /usr/local/bin/_ccy-start-claude
 
 # Copy startup info and documentation
 COPY ccy-startup-info.txt /opt/claude-yolo/ccy-startup-info.txt
@@ -561,30 +630,24 @@ COPY skills/browsing/ /opt/claude-yolo/skills/browsing/
 # session skills directory is host-persisted, so without the removal the mode could
 # be switched on but never off.
 #
-# optional/agent-bus/ is the agent team bus member kit (Plan 00161): the pingbus zipapp,
-# which the ccy-builder stage builds from helpers/ with the same reproducible builder as
-# agent-bus-install, pingbus-status-line (the Go status line, Plan 00213, built static by the
-# same stage), the Claude Code plugin and its settings. pingbus-status-line is linked onto PATH
-# here: a seated session's status line guard runs it by name, and nothing else does. The
-# entrypoint links pingbus, loads the plugin and claims the desired seats (none for a session on no team) when the
-# launch passed PINGBUS_MEMBERSHIP=/run/ccy/membership, and does nothing with off (Plan 00203).
-# ccy passes claude the session's own settings, written by the claim into its session home;
-# the kit's settings.json here is agent-bus-claude's (LXC, VM and other members), not ccy's.
-# The image's pingbus starts /usr/bin/python3 (its first line), so the build fails when that is
-# older than pingbus's minimum (helpers/pingbus/config.py MIN_PYTHON).
+# The image carries no agent team bus v1 kit (Plan 00282 Task 1.4): the build fails if the
+# context's optional/ still holds one, and ccy-start-claude refuses a launch on a v1 team.
 #
 # optional/teamchat/ is the agent team bus v2 member kit (Plan 00209 Task 4.1): bin/teamchat
 # (static, built by the ccy-builder stage), its plugin and settings.json. It is not
 # linked onto PATH here: the launcher links /usr/local/bin/teamchat for a session that is a v2
 # member. The build fails unless the kit's binary runs and prints its source digest.
 # The context's optional/ holds the repository's files; the builder's are copied in beside them.
+# teamchat refuses a group- or other-writable settings.json at seat start (exit 78), and `git
+# archive` leaves its entries 0664/0775, so the builder sets the kit's modes and this RUN fails
+# the build on any group- or other-writable file in a tree a check reads by mode.
 COPY optional/ /opt/claude-yolo/optional/
 COPY --from=ccy-builder /out/optional/ /opt/claude-yolo/optional/
 RUN chmod 755 /opt/claude-yolo/optional/child-claude/bin/ccy-claude \
-    && chmod 755 /opt/claude-yolo/optional/agent-bus/pingbus /opt/claude-yolo/optional/agent-bus/pingbus-status-line \
-    && ln -s /opt/claude-yolo/optional/agent-bus/pingbus-status-line /usr/local/bin/pingbus-status-line \
-    && /usr/bin/python3 -I -c 'import sys; sys.exit(None if sys.version_info >= (3, 11) else "pingbus needs Python 3.11 or later at /usr/bin/python3; this image has " + sys.version.split()[0])' \
+    && if [ -e /opt/claude-yolo/optional/agent-bus ]; then echo "the build context's optional/ holds the removed v1 kit (agent-bus/): run play-claude-yolo.yml, which removes it" >&2; exit 1; fi \
     && chmod 755 /opt/claude-yolo/optional/teamchat/bin/teamchat \
+    && writable="$(find /opt/claude-yolo/optional -perm /022)" \
+    && if [ -n "${writable}" ]; then printf 'group- or other-writable in the image, which teamchat refuses:\n%s\n' "${writable}" >&2; exit 1; fi \
     && /opt/claude-yolo/optional/teamchat/bin/teamchat version >/dev/null
 
 # Supervisor plugins (hooks-daemon plugin API). Staged here, outside the project bind mount, as
@@ -595,6 +658,8 @@ COPY supervisor-plugins/ /opt/claude-yolo/supervisor-plugins/
 RUN chown -R root:root /opt/claude-yolo/supervisor-plugins \
     && chmod 755 /opt/claude-yolo/supervisor-plugins \
     && chmod 644 /opt/claude-yolo/supervisor-plugins/ccy_lifecycle.py \
+    && writable="$(find /opt/claude-yolo/supervisor-plugins -perm /022)" \
+    && if [ -n "${writable}" ]; then printf 'group- or other-writable in the image, which the supervisor refuses:\n%s\n' "${writable}" >&2; exit 1; fi \
     && python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' \
         /opt/claude-yolo/supervisor-plugins/ccy_lifecycle.py
 
@@ -662,7 +727,11 @@ COPY plugins/phpantom-lsp/ /opt/claude-yolo/plugins/phpantom-lsp/
 # apt/npm/Chromium layers above it. Re-declared because ARGs do not cross stage boundaries.
 ARG DOCKERFILE_HASH="unknown"
 LABEL claude-yolo-dockerfile-hash="${DOCKERFILE_HASH}"
-# The commit the ccy-builder stage built this image's own commands from (issue 235), readable with
-# `podman image inspect`. It changes only when that source does (issue 277).
+# The image-source commit: the commit the ccy-builder stage built this image's own commands from
+# (issue 235), the last one that changed a path image-source-paths lists, NOT the checkout's HEAD
+# the image was built in. Readable with `podman image inspect`. It changes only when that source
+# does (issue 277), so an image built today names an older commit when nothing it is built from
+# changed since (Plan 00265 R57). No label carries the checkout's HEAD: it would change the image
+# on every commit (the build-arg-volatile rule).
 ARG CCY_SOURCE_COMMIT=""
-LABEL ccy-source-commit="${CCY_SOURCE_COMMIT}"
+LABEL ccy-image-source-commit="${CCY_SOURCE_COMMIT}"

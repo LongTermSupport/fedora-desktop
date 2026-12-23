@@ -58,9 +58,24 @@ project Dockerfile, not the base image.
 
 ## CCY Version Bump Requirement
 
+**This checkout's ccy tree is not deployed.** Hosts install ccy from the pinned
+[lts-agentic-ccy](https://github.com/LongTermSupport/lts-agentic-ccy) release
+(`files/usr/local/share/ccy/ccy-release.pin`, Plan 00270 Task 4.3), so an edit under
+`files/var/local/claude-yolo/`, `files/var/local/claude-code/`, `files/opt/claude-yolo/` or
+`helpers/ssh_agent_filter/` (the release ships its own copy) reaches no host. Make a ccy change in lts-agentic-ccy and move the pin to its release.
+**One exception:** `files/opt/claude-yolo/optional/agent-bus/` is what
+`files/usr/local/sbin/agent-bus-install` installs from a checkout it is run in (no play runs it
+any more: the v1 play left with Plan 00270's deletion work), so it is not deleted with the rest until [Plan 00282](Plan/00282-v1-agent-bus-removal/PLAN.md) removes
+the old agent bus. The
+gates below still judge the tree here until it is deleted; a play that reads it fails
+`qa-ansible` ([ccy-tree-from-checkout](QA.md#ccy-tree-from-checkout)).
+
 **ALWAYS bump CCY_VERSION when modifying `files/var/local/claude-yolo/claude-yolo`**
 
-The CCY script has hash validation to detect modifications without version bumps. A pre-commit hook enforces this requirement.
+The CCY script has hash validation to detect modifications without version bumps. The pre-commit
+hook enforces this requirement, and because a checkout may run no hooks, `qa-changed.bash` (and
+so CI on every `ci/` branch) runs the same gates over the change from its base
+(`scripts/qa-ccy-version-bump.bash`, issue #428), as does CI's full run over a pushed range.
 
 **Rules:**
 
@@ -84,9 +99,27 @@ CCY_VERSION="3.0.0"  # Removed sessions, simplified state management
 CCY_VERSION="3.0.1"  # Fix: persist sessions in .claude/ccy/
 ```
 
+**A commit on a branch** is judged against the tip of the protected line the branch contains (the
+commit it shares with that line: the tip itself on a branch built on it, the fork point once the
+line has moved on), not against its own parent (issue #570). One bump above F44 therefore serves
+every later commit of the branch until it lands; a change with no bump above that tip is still
+refused. A branch that shares no commit with a protected line is judged against HEAD.
+
+**A merge** is judged against its parent on the protected line, not against HEAD: a ccy version
+names a release on F44, not a commit (issue #298). Both versions (`CCY_VERSION` and the container
+version) must be at least every parent's, and above the F44 parent's when the merge's ccy files
+differ from that parent's. A merge of two work branches owes no bump: it is made when the work
+lands on F44. `scripts/qa-ccy-version-base.bash` (Go, `src-go/qa/ccyversionbase`) names the base
+for the `pre-commit` hook and refuses a version below a parent's. A merge git completes without a
+conflict runs `pre-merge-commit`, which runs the same gates (issue #311), and CI judges the merge at
+a run's tip the same way (`scripts/qa-ccy-merge-commits.bash`), since a local hook can be skipped.
+Only the tip, the merge that lands, is judged (owner, issue #472): a merge buried in a work branch
+is history no push can fix, and the range's own bump check judges the end state.
+
 **What happens if you forget:**
 
-- Pre-commit hook will **REJECT** the commit
+- Pre-commit hook will **REJECT** the commit; where no hook ran, `qa-changed.bash` and CI's
+  `ccy-version-bump` check refuse the same change
 - Users will see "DEVELOPER ERROR: CCY script modified without version bump"
 
 **This applies to:**
@@ -98,16 +131,9 @@ CCY_VERSION="3.0.1"  # Fix: persist sessions in .claude/ccy/
   change must stage the launcher too in order to bump it. Both the `pre-commit`
   gate and `CCY_HASH` derive this set from the directory; do not restate a count
   here, because a count is what went wrong (see 3.49.2).
-- **The launcher's Go front**, `src-go/cmd/claude-yolo/` and `src-go/internal/ccylaunch/`
-  (tests and the `difftest` harness aside): installed as `claude-yolo` with the bash
-  launcher beside it, it is built with `CCY_VERSION` (`-X main.Version`), so the same gate
-  demands the bump. `CCY_HASH` stays the bash launcher's hash; the front refuses
-  `--version` when its version is not the bash's (Plan 00191 Task 4.5). The gate also
-  demands the bump for any non-test file in a package the front builds from (`go list -deps`
-  of `src-go/cmd/claude-yolo`: `execx`, `engine`, `tokens`, `term`, vendored code, ...) and for
-  `src-go/go.mod`/`go.sum`; it asks Go only when such a file is staged, and a Go that cannot
-  answer rejects the commit. A version pin still cannot tell apart two branches that share a
-  `CCY_VERSION`, and `CCY_HASH` does not show the front.
+- **ccy's one-key agent**, `helpers/ssh_agent_filter/*.py`, deployed into `lib/` beside the
+  libraries. The launcher's Go front is not built from this repository (ccy ships it from its
+  own release, Plan 00270), so no `src-go/` file demands a `CCY_VERSION` bump.
 - **`files/var/local/claude-yolo/Dockerfile`** — image content carries its own
   version: bump `LABEL claude-yolo-version` in the Dockerfile **and**
   `REQUIRED_CONTAINER_VERSION` in the launcher, which must match.
@@ -116,22 +142,20 @@ CCY_VERSION="3.0.1"  # Fix: persist sessions in .claude/ccy/
   reaches a running container.
 - **Every other file the image bakes in**, by the same container version bump: whatever a
   Dockerfile `COPY` takes from the build context, which the play fills from both
-  `files/var/local/claude-yolo/` and `files/opt/claude-yolo/` (docs, skills, the pingbus
-  plugin and kit settings), plus `helpers/pingbus/` and `helpers/agent_bus/`, which the
-  pingbus zipapp in the image is built from, and every non-test file the Go commands the
+  `files/var/local/claude-yolo/` and `files/opt/claude-yolo/` (docs, skills, the teamchat
+  kit), and every non-test file the Go commands the
   `ccy-builder` stage builds are built from (issue 237): the stage's own `go build` packages
   are read from the staged Dockerfile and resolved with `go list -deps` (their packages,
   vendored code, embedded files) with `src-go/go.mod`, `go.sum` and `vendor/modules.txt`;
   `src-go/qa/` and test files are not in the image. Deleting such a file needs the bump too, and
   a `#` line counts as a change in prose files (a SKILL.md heading), so only code comments
   and blank lines in copied files are exempt; in a file `image-source-paths` matches, any change
-  counts, since it moves the image's build key (issue 285). The host-kit files under `optional/agent-bus/` that the play
-  never stages (`README.*`, `agent-bus-claude`) are excluded. `test-ccy-container-version-hook.bash`
+  counts, since it moves the image's build key (issue 285). The v1 kit under `optional/agent-bus/`, which the play
+  never stages (the image carries no v1 kit, Plan 00282), is excluded. `test-ccy-container-version-hook.bash`
   checks the gate covers exactly the files `play-claude-yolo.yml` puts into the image.
 - **The build context is repository files only** (issue 235). Where a `COPY` takes from it, the
   play only copies tracked files, as they are; it builds nothing there. What the image needs
-  built from this repository (`ccy-start-claude`, `pingbus-status-line`, `teamchat`, the pingbus
-  zipapp) is built by the Dockerfile's `ccy-builder` stage, which clones the public repository at
+  built from this repository (`ccy-start-claude`, `teamchat`) is built by the Dockerfile's `ccy-builder` stage, which clones the public repository at
   the commit given as `CCY_SOURCE_COMMIT` (a full 40-hex id, or the build fails) and takes from
   it only the paths `image-source-paths` lists: the source the stage builds from, as git
   pathspecs generated by `scripts/git-hooks/lib/ccy-image-source-paths.bash`, which the
@@ -140,7 +164,13 @@ CCY_VERSION="3.0.1"  # Fix: persist sessions in .claude/ccy/
   The play passes the last commit up to its
   checkout's HEAD that changed one of those paths, so **HEAD must be pushed** before the play
   builds the image, and records it in `/opt/claude-yolo/source-commit` for the launcher's own
-  rebuilds. That stage, and the image's id, change only when that source does (issue 277); the
+  rebuilds; the image carries it as the label `ccy-image-source-commit` (the image-source commit,
+  never the checkout's HEAD). The image's teamchat member kit is not built from this repository:
+  the shipped image takes it from the teamchat release the pinned ccy release names (its
+  Dockerfile's `ARG TEAMCHAT_VERSION`, the ccy pin's `ccy_teamchat_version`). `teamchat-release.pin`
+  is what `play-teamchat.yml` installs on the hosts (Plan 00270 Task 3.1), held equal to it by
+  [ccy-release-drift](QA.md#ccy-release-drift); this tree's frozen Dockerfile still reads that
+  pin, but it builds no shipped image. That stage, and the image's id, change only when that source does (issue 277); the
   Dockerfile hash does not include it. A build argument new on every commit is the rule
   [image-build-arg-volatile](QA.md#image-build-arg-volatile). `test-ccy-container-version-hook.bash` fails on a play task that writes anything
   else where a `COPY` takes from the context.

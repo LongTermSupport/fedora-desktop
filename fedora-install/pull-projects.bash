@@ -83,16 +83,11 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-mapfile -t auth_accounts < <(
-    gh auth status 2>&1 \
-        | grep "Logged in to github.com account" \
-        | grep -oE "account [^ ]+" \
-        | awk '{print $2}'
-)
-
-if [[ ${#auth_accounts[@]} -eq 0 ]]; then
-    die "No GitHub accounts found. Run: gh auth login"
-fi
+# gh auth status exits 1 when any one logged-in account needs a new login, so its status is no
+# verdict on the list; an empty list is, and is checked below (#295).
+mapfile -t auth_accounts < <( # FAIL-FAST-OK: the empty list is the failure, checked below
+    gh auth status 2>&1 | grep -oE "Logged in to github.com account [^ ]+" | awk '{print $NF}')
+[[ ${#auth_accounts[@]} -gt 0 ]] || die "gh lists nobody logged in to github.com: log in with gh auth login"
 
 if [[ -n "$selected_account" ]]; then
     found=false
@@ -121,8 +116,8 @@ else
     done
     echo
     while true; do
-        read -rp "Select account number (1-${#auth_accounts[@]}): " choice
-        if [[ "$choice" =~ ^[0-9]+$ ]] && [[ "$choice" -ge 1 ]] && [[ "$choice" -le ${#auth_accounts[@]} ]]; then
+        read -rp "Select account number (1-${#auth_accounts[@]}): " choice || { echo -e "${RED}No answer: the input closed, so this stops.${NC}" >&2; exit 1; }
+        if [[ "$choice" =~ ^[0-9]+$ && "$choice" -ge 1 && "$choice" -le ${#auth_accounts[@]} ]]; then
             selected_account="${auth_accounts[$((choice-1))]}"
             break
         fi

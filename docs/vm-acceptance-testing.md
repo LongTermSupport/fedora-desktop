@@ -49,12 +49,12 @@ re-login is needed; the assertion is there for a host where that is not so.
 
 What lands:
 
-- packages: `libvirt-daemon-kvm`, `libvirt-daemon-config-network`,
-  `libvirt-client`, `virt-install`, `qemu-kvm`, `qemu-img`, the UEFI firmware
+- packages: `libvirt-daemon-kvm`, `libvirt-client`, `virt-install`, `qemu-kvm`, `qemu-img`, the UEFI firmware
   (`edk2-ovmf` on x86_64, `edk2-aarch64` on aarch64; any other host architecture fails),
   `guestfs-tools`, `virtiofsd`, `cloud-utils`, `xorriso`, `osinfo-db`, `lorax`,
   `swtpm`, `swtpm-tools`, `passt` (the guest's SSH port forward) and
-  `distribution-gpg-keys` (names only, no pinned versions);
+  `distribution-gpg-keys` (names only, no pinned versions), but never
+  `libvirt-daemon-config-network`, the system libvirt's NAT network the rootless lab does not use;
 - `loginctl enable-linger` for the user, so the user's systemd manager survives
   a logout;
 - `~/.local/share/vmtest/{images,bases,runs}`;
@@ -258,6 +258,24 @@ The response adds the divergences `run-bash-attended-over-ssh-terminal`,
 `checkout-pinned-by-harness` and `lab-sudoers-nopasswd` (the lab user's own passwordless
 sudo, so no password is ever asked).
 
+### The installed-ccy scenario
+
+`desktop-ccy-consistency` (Plan 00287) proves what the install left of ccy, with no Claude
+login and no session. It provisions the desktop base like `desktop-fresh-install` (the main
+playbook includes `play-claude-yolo.yml`, so the guest installs the pinned ccy release and the
+play builds the image), with no reboot. `guest-acceptance-desktop-ccy-consistency.bash` then
+asserts that `/var/local/claude-yolo/claude-yolo` is an executable ELF, `claude-yolo.bash`
+parses, every lib the pin names (`ccy_libs`) and the checkout record are in place,
+`claude-yolo --version` prints the tag in `files/usr/local/share/ccy/ccy-release.pin` and
+`--help` runs, that the Dockerfile's `claude-yolo-version` label equals the launcher's
+`REQUIRED_CONTAINER_VERSION`, and that `claude-yolo:latest` exists, carries that version, the
+pinned release tag (`ccy-version`), the installed Dockerfile's hash and the release's source
+commit as labels, and runs `/bin/true` with no network. The checkout's own
+ccy tree is not judged: hosts install ccy from the pinned release. The scenario is
+bridge-reachable. It does not cover Lightning's start check (Plan 00276's `start-check.bash`
+runs on the host): the installed Lightning is a Qt and Rust flatpak build that takes a long time (hundreds of build steps),
+and a throwaway guest would repeat it every run.
+
 ### The negative scenarios
 
 Three scenarios exist to go red on purpose, so the harness is known to be able
@@ -440,7 +458,14 @@ state check gets a falsy value. `accepted` is written **before** the run is
 dispatched and `rejected` for every refusal, so silence is never an outcome;
 `heartbeat_at` is refreshed every minute while running, so a run whose host
 process died is detectable. `failure.stage` names where a non-pass happened:
-`freshness | allowlist | base | clone | boot | ssh | provision | assert | collect | aborted`.
+`freshness | allowlist | base | clone | boot | ssh | provision | assert | collect | harness | aborted`.
+
+`harness` means the lab itself is wrong, not the product: a guest checker or fixture sent into
+the guest is not the copy the commit under test carries (the lab was not redeployed since the
+commit changed it). The run is refused before anything boots when the host can see it, and
+fails before the script runs otherwise; the reason names both hashes. Re-run
+`play-vm-test-lab.yml` on the host. A passing run's `evidence.acceptance_script_sha256` is the
+hash of the checker that judged it.
 
 The signature is an HMAC over the body **and the request nonce**, keyed by
 `~/.config/vmtest-bridge/<slug>/response.key`, which never leaves the host.

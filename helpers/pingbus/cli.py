@@ -42,11 +42,14 @@ import time
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from typing import BinaryIO, TextIO
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.agent_bus import registry
 from helpers.pingbus import (config, envelope, forge, hooks, inbox, inject, limits, matrix, membership, notify,
                              protocol, relay, sentlog, syncer, watcherstate)
 from helpers.pingbus import seat as seating
 from helpers.pingbus import statusline
+from helpers.stdin_text import stdin_text
 
 PROG = "pingbus"
 TOOL_VERSION = "0.2.0"
@@ -130,6 +133,7 @@ LINES = {
     "HISTORY": (STDOUT, ("direction", "origin_server_ts", "line", "its fields after 1")),
     "QUESTION": (STDOUT, ("team", "question", "state", "event ID", "asked by", "unanswered")),
     "REPLY_TO": (STDOUT, ("team", "question", "event ID")),
+    "RETITLED": (STDOUT, ("team", "question", "event ID of the edit")),
 }
 #: A `HISTORY` line's directions: received by this member, or sent by it.
 HISTORY_DIRECTIONS = (syncer.HISTORY_IN, syncer.HISTORY_OUT)
@@ -757,6 +761,10 @@ class Runtime:
     #: How long `seat disconnected` waits for a seat the session held to be let go: a closed
     #: terminal runs the launcher's exit while the container is still stopping.
     disconnect_wait_s: float = 15.0
+    #: How a text verb waits for its stdin (helpers/stdin_text), and how long before it gives up:
+    #: an agent's shell gives a command run with no input an open pipe that never ends (#260).
+    stdin_wait: stdin_text.Wait = stdin_text.readable
+    stdin_give_up_s: float = 60.0
     #: The keeper's ties to its process: dying with its parent, and its output once running.
     die_with_parent: Callable[[], object] = lambda: die_with_parent()
     detach: Callable[[pathlib.Path, bool], object] = lambda log, ready: detach_keeper(log, ready)
@@ -1166,9 +1174,20 @@ def _record_sent(environ: Mapping[str, str], err: TextIO, entry: dict) -> None:
                   f"so it will not be echoed: {getattr(exc, 'strerror', None) or exc}\n")
 
 
-def _read_text(stdin: BinaryIO) -> str:
+def _read_stdin(args: argparse.Namespace, err: TextIO, limit: int) -> bytes:
+    """A text verb's stdin, at most `limit` bytes. A terminal is refused at once, and stdin that
+    gives nothing says so on stderr and is given up on after `stdin_give_up_s` (#260)."""
+    rt: Runtime = args.runtime
+    try:
+        return stdin_text.read(args.stdin, prog=PROG, err=err, limit=limit, give_up_s=rt.stdin_give_up_s,
+                               refuse_terminal=True, wait=rt.stdin_wait)
+    except stdin_text.NoInput as exc:
+        form = f"printf '%s\\n' '...' | {PROG} --team T {args.command}{STDIN_FORMS[args.command]}"
+        raise config.UsageError(f"{args.command}: {exc}; it reads its text from stdin: {form}") from None
+
+
+def _read_text(raw: bytes) -> str:
     """`say`'s text: stdin as UTF-8, less one trailing newline (what `echo` adds)."""
-    raw = stdin.read(SAY_READ_MAX)
     if raw.endswith(b"\n"):
         raw = raw[:-1]
     if len(raw) > protocol.MAX_AGENT_TEXT_BYTES:
@@ -1187,7 +1206,7 @@ def cmd_say(args: argparse.Namespace, environ: Mapping[str, str], out: TextIO, e
     if args.re is not None and not protocol.is_event_id(args.re):
         raise protocol.Refusal("re")
     member = _sending_member(args, environ)
-    text = _read_text(args.stdin)
+    text = _read_text(_read_stdin(args, err, SAY_READ_MAX))
     seat = _seat(member, environ, rt, err)
     record = seat.syncer.verify_room()
     ctx = record.context(member.server_name)
@@ -1208,10 +1227,10 @@ QUESTION_RE = re.compile(r"Q([1-9][0-9]{0,8})")
 NO_ROOM = "team {team} has no {purpose} room yet; it is created by the agent-bus play"
 
 
-def _read_side_text(stdin: BinaryIO, cap: int) -> str:
+def _read_side_text(args: argparse.Namespace, err: TextIO, cap: int) -> str:
     """A report's, question's or thread post's text: stdin as UTF-8, less one trailing
     newline. Over `cap` bytes is refused as `body`, never cut (Plan 00211 SPEC §7)."""
-    raw = stdin.read(cap + 2)
+    raw = _read_stdin(args, err, cap + 2)
     if raw.endswith(b"\n"):
         raw = raw[:-1]
     if len(raw) > cap:
@@ -1256,7 +1275,7 @@ def cmd_report(args: argparse.Namespace, environ: Mapping[str, str], out: TextIO
     """SPEC §7: stdin as a quiet notice in the reports room, for the humans to read."""
     rt: Runtime = args.runtime
     member = _one_member(environ, args.team)
-    text = _read_side_text(args.stdin, protocol.MAX_REPORT_BYTES)
+    text = _read_side_text(args, err, protocol.MAX_REPORT_BYTES)
     seat = _seat(member, environ, rt, err)
     record = seat.syncer.verify_room()
     protocol.check_report_text(text)
@@ -1304,7 +1323,7 @@ def cmd_ask_human(args: argparse.Namespace, environ: Mapping[str, str], out: Tex
     """SPEC §8.2: a coordinator's question, numbered `Q<n>` after the highest in the room."""
     rt: Runtime = args.runtime
     member = _one_member(environ, args.team)
-    text = _read_side_text(args.stdin, protocol.MAX_QUESTION_BYTES)
+    text = _read_side_text(args, err, protocol.MAX_QUESTION_BYTES)
     seat = _seat(member, environ, rt, err)
     record = seat.syncer.verify_room()
     _coordinator(member, record, "ask-human")
@@ -1319,7 +1338,7 @@ def cmd_ask_human(args: argparse.Namespace, environ: Mapping[str, str], out: Tex
         err.write(f"{PROG}: {QUESTION_DUPLICATE.format(team=member.team, question=f'Q{same.n}')}\n")
         raise limits.RateLimited("duplicate")
     n = index.next_number()
-    content = protocol.build_question(n, text, record.humans, asked_by, re_)
+    content = protocol.build_question(n, text, record.humans, asked_by, re_, args.type)
     seat.state.admit_send(member.limits, "question", _digest(asked), None, (), rt.clock_ms())
     event_id = seat.client.send_message(room_id, content)
     emit(sent_line(member.team, event_id), out, err)
@@ -1351,7 +1370,14 @@ def cmd_thread(args: argparse.Namespace, environ: Mapping[str, str], out: TextIO
     if args.re is not None and not protocol.is_event_id(args.re):
         raise protocol.Refusal("re")
     member = _one_member(environ, args.team)
-    text = _read_side_text(args.stdin, protocol.MAX_THREAD_BYTES)
+    if args.note is not None and args.note != "-":
+        raise config.UsageError("thread --note: give - to read the closing note from stdin")
+    if args.note is not None and not args.close:
+        raise config.UsageError("thread --note - is for --close; a post without --close reads its text "
+                                "from stdin anyway")
+    # A close with no note never touches stdin, which in an agent's shell may never end (#260).
+    reads = not args.close or args.note is not None
+    text = _read_side_text(args, err, protocol.MAX_THREAD_BYTES) if reads else ""
     protocol.check_thread_text(text, closing=args.close)
     seat = _seat(member, environ, rt, err)
     record = seat.syncer.verify_room()
@@ -1371,7 +1397,24 @@ def cmd_thread(args: argparse.Namespace, environ: Mapping[str, str], out: TextIO
                                          close=n if args.close else None, re=args.re)
     seat.state.admit_send(member.limits, "thread", _digest(f"{root}\n{text}"), None, (), rt.clock_ms())
     emit(sent_line(member.team, seat.client.send_message(room_id, content)), out, err)
+    if n is not None and args.close:
+        _retitle_closed(seat, member, index, index.by_n[n], room_id, out, err)
     return EXIT_OK
+
+
+def _retitle_closed(seat: _Seat, member: config.Member, index: protocol.QuestionIndex,
+                    question: protocol.Question, room_id: str, out: TextIO, err: TextIO) -> None:
+    """SPEC §8.4: edit a closed question's root to `Q<n> ✅ CLOSED — ...`, once. Matrix lets only
+    a message's sender edit it, so a root another seat posted keeps its title, and says so."""
+    if question.event_id in index.retitled:
+        return
+    if question.sender != member.user_id:
+        err.write(f"{PROG}: Q{question.n}'s root was posted by another seat; only its sender can edit it, "
+                  "so it keeps its title (the closing post in its thread stands)\n")
+        return
+    event_id = seat.client.send_message(room_id, protocol.build_closed_title(question))
+    index.retitled.add(question.event_id)
+    emit(format_line("RETITLED", _team(member.team), f"Q{question.n}", _event_id(event_id)), out, err)
 
 
 def cmd_questions(args: argparse.Namespace, environ: Mapping[str, str], out: TextIO, err: TextIO) -> int:
@@ -1381,8 +1424,19 @@ def cmd_questions(args: argparse.Namespace, environ: Mapping[str, str], out: Tex
     seat = _seat(member, environ, rt, err)
     record = seat.syncer.verify_room()
     _coordinator(member, record, "questions")
-    _side_room(seat, protocol.PURPOSE_QUESTIONS)
-    for view in seat.syncer.question_index().views():
+    room_id = _side_room(seat, protocol.PURPOSE_QUESTIONS)
+    index = seat.syncer.question_index()
+    if args.retitle_closed:
+        for view in index.views():
+            question = view.question
+            if view.state != protocol.STATE_CLOSED or question.event_id in index.retitled:
+                continue
+            if question.sender == member.user_id:
+                seat.state.admit_send(member.limits, "thread", _digest(f"retitle {question.event_id}"), None,
+                                      (), rt.clock_ms())
+            _retitle_closed(seat, member, index, question, room_id, out, err)
+        return EXIT_OK
+    for view in index.views():
         if view.state == protocol.STATE_CLOSED and not args.all:
             continue
         emit(question_line(member.team, member.server_name, view), out, err)
@@ -2669,7 +2723,7 @@ HOOK_INPUT_MAX = hooks.INPUT_MAX_BYTES
 def cmd_hook(args: argparse.Namespace, environ: Mapping[str, str], out: TextIO, err: TextIO) -> int:
     """A Claude Code hook: stdin hook JSON, stdout hook JSON, always exit 0 (§13)."""
     rt: Runtime = args.runtime
-    raw = args.stdin.read(HOOK_INPUT_MAX + 1)
+    raw = stdin_text.read(args.stdin, prog=PROG, err=err, limit=HOOK_INPUT_MAX + 1, wait=rt.stdin_wait)
     post = rt.post or functools.partial(post_goodbye, rt, environ, err)
     result = hooks.run(args.event, raw, environ, now_ms=rt.clock_ms(), spawn=rt.spawn, err=err,
                        post=post)
@@ -2679,7 +2733,9 @@ def cmd_hook(args: argparse.Namespace, environ: Mapping[str, str], out: TextIO, 
 
 def cmd_status_line(args: argparse.Namespace, environ: Mapping[str, str], out: TextIO, err: TextIO) -> int:
     """The session's status line, with its agent-bus teams (statusline.py): the kit's statusLine."""
-    text, status = statusline.render(args.stdin.read(HOOK_INPUT_MAX + 1), environ, err=err)
+    raw = stdin_text.read(args.stdin, prog=PROG, err=err, limit=HOOK_INPUT_MAX + 1,
+                          wait=args.runtime.stdin_wait)
+    text, status = statusline.render(raw, environ, err=err)
     out.write(text + "\n")
     return status
 
@@ -3304,16 +3360,25 @@ def build_parser(stdout: TextIO) -> argparse.ArgumentParser:
                      help="the agents who asked, resolved as say --to resolves them")
     ask.add_argument("--re", metavar="EVENT_ID[,EVENT_ID...]",
                      help="the main-room messages the question came from")
+    ask.add_argument("--type", choices=tuple(protocol.QUESTION_TYPES), default=protocol.QUESTION_TYPE_DEFAULT,
+                     help="what the humans are asked for, shown as the root's icon: "
+                          + ", ".join(f"{kind} {icon}" for kind, icon in protocol.QUESTION_TYPES.items())
+                          + f" (default {protocol.QUESTION_TYPE_DEFAULT})")
     thread = command("thread", cmd_thread,
                      "a coordinator's post from stdin in a question's thread of the questions room")
     thread.add_argument("question", nargs="?", metavar="Q<n>")
     thread.add_argument("--ask", action="store_true", help="mention the humans, so Element notifies")
-    thread.add_argument("--close", action="store_true", help="close the question; the text may be empty")
+    thread.add_argument("--close", action="store_true",
+                        help="close the question; stdin is not read unless --note - is given")
+    thread.add_argument("--note", metavar="-", help="with --close, read a closing note from stdin")
     thread.add_argument("--re", metavar="EVENT_ID",
                         help="the questions-room message this answers (the REPLY command gives it)")
     questions = command("questions", cmd_questions,
                         "the questions room's questions, their state and the replies not yet answered")
     questions.add_argument("--all", action="store_true", help="closed questions too")
+    questions.add_argument("--retitle-closed", action="store_true",
+                           help="edit each closed question's root this seat posted to Q<n> ✅ CLOSED (once; "
+                                "for questions closed before thread --close did it)")
     command("inbox", cmd_inbox, "list pending items without consuming them (offline)")
     command("status", cmd_status, "per team: trust, wake path, counts and members (offline)")
     hook = command("hook", cmd_hook, "a Claude Code hook: stdin hook JSON, stdout hook JSON")

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/shellword"
+	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
 )
 
 // SharedFileLabel is the label podman's shared relabel (":z") gives every entry under a bind.

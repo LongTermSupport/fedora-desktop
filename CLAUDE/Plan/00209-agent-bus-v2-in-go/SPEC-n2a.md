@@ -82,13 +82,17 @@ interface its caller implements; the team lock; bootstrap steps 1-3 and 5; every
 - **CC5.** The answer is one JSON document on stdout:
   `{"v": 1, "ok": true, "changed": ["..."]}` or
   `{"v": 1, "ok": false, "error": {"class": "<class>", "message": "<text>"}}`, `class` one of
-  `failed`, `refused`, `retired`, `unreachable`, `config`. Decision n2a-D4. `retired` is a
+  `failed`, `refused`, `retired`, `state`, `unreachable`, `config`. Decision n2a-D4. `retired` is a
   refusal that recorded the handle `retired` (SPEC-n2d MO4, since SPEC-n3 n3b-D2), so a caller
-  can tell it from every other refusal; root maps it to 70, as `refused`.
+  can tell it from every other refusal; root maps it to 70, as `refused`. `state` is an MO3
+  refusal by the handle's roster state, its error object also carrying `handle` and `state`
+  (`""` for no member), so a caller recovers by them, never by the words (Plan 00269
+  SPEC-seat-add S23, S24); root maps it to 70.
 - **CC6.** Root decodes the answer strictly, because it is the one thing root parses that a
   less-privileged process wrote: at most 1 MiB, no repeated or unknown key, `v` exactly 1, `ok`
   a boolean, `changed` (only with `ok` true) an array of at most 4096 one-line strings, `error`
-  (only with `ok` false) exactly `class` and `message`, the message one line. One line is
+  (only with `ok` false) exactly `class` and `message` (and for class `state` exactly `handle`, a
+  member handle, and `state`, a roster state or `""`, beside them), the message one line. One line is
   non-empty, at most 4096 bytes, and holds no control (C0, DEL, C1), no format character (Cf)
   and no U+2028 or U+2029, so nothing a reader of root's `CHANGED` lines could split on or take
   as an escape gets through. A `bundle` key is

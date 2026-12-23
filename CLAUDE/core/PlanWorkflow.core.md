@@ -225,6 +225,9 @@ real UTC clock and writes the `## HH:MM · category · REF` heading itself:
 CLAUDE/Plan/mkplan.bash --journal <plan-number> <category> untracked/scratch/journal-<plan-number>-<yymmdd-hhmmss>.md --title "short title"
 ```
 
+The body file is scratch, removed by the scratch sweep after 24 hours by
+default; the journal entry is what git keeps.
+
 `<category>` is one of `action`, `finding`, `decision`, `thought`, `blocker`,
 `handoff`, `correction`; add `--ref T1.2` for a task reference (a `correction`
 requires `--ref` naming the entry it corrects). The script writes one new entry
@@ -449,7 +452,7 @@ recount.
 ### CLI
 
 ```bash
-.claude/hooks-daemon/bin/hooks-daemon plan-qa --sweep          # whole tree; exit 1 on findings (CI-able)
+.claude/hooks-daemon/bin/hooks-daemon plan-qa --sweep          # whole tree; exit 1 only on block-level findings (CI-able)
 .claude/hooks-daemon/bin/hooks-daemon plan-qa --check-staged   # staged-tree commit-gate checks
 .claude/hooks-daemon/bin/hooks-daemon plan-qa --lint <PLAN.md> # single-file edit-stage checks
 .claude/hooks-daemon/bin/hooks-daemon plan-qa --list-checks    # every check and its stages
@@ -981,7 +984,8 @@ Use this template when improving existing code without changing behaviour.
 4. **Regularly**: Review the plan and edit it IN PLACE so it states current
    truth. Record the narrative of what happened as an entry in the plan's
    `JOURNAL/` with `mkplan.bash --journal` (see "Journal entries" above) —
-   never to `PLAN.md`. See [CLAUDE/PlanJournalling.md](../PlanJournalling.md).
+   never to `PLAN.md`. See `PlanJournalling.md`, installed beside the plan
+   directory (`CLAUDE/PlanJournalling.md` with the default plan directory).
 
 ### Handling Changes
 

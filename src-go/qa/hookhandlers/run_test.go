@@ -3,9 +3,11 @@ package hookhandlers
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
@@ -24,9 +26,11 @@ const (
 // answers. A program left out of answers answers as a provisioned machine would.
 type world struct {
 	dirs    map[string]bool
+	unseen  map[string]error // paths that cannot be looked at, with why
 	vars    map[string]string
 	answers map[string]proc.Result
 	fails   map[string]error
+	tree    fstest.MapFS
 	ran     []proc.Cmd
 	bounded bool
 	out     strings.Builder
@@ -36,9 +40,11 @@ type world struct {
 func goodWorld() *world {
 	return &world{
 		dirs:    map[string]bool{repo: true, daemonDir: true},
+		unseen:  map[string]error{},
 		vars:    map[string]string{},
 		answers: map[string]proc.Result{},
 		fails:   map[string]error{},
+		tree:    registeredTree(),
 	}
 }
 
@@ -87,7 +93,8 @@ func (w *world) env() Env {
 		Cwd:     repo,
 		Resolve: func(p string) (string, error) { return p, nil },
 		Getenv:  func(k string) string { return w.vars[k] },
-		IsDir:   func(p string) bool { return w.dirs[p] },
+		IsDir:   func(p string) (bool, error) { return w.dirs[p], w.unseen[p] },
+		Open:    func(string) fs.FS { return w.tree },
 		Runner:  w,
 	}
 }
@@ -212,6 +219,28 @@ func TestTheDaemonDirectoryFromTheEnvironment(t *testing.T) {
 	w.vars["HOOKS_DAEMON_ROOT_DIR"] = "/missing"
 	w.run(t, ExitCannotRun)
 	mustContain(t, w.err.String(), "HOOKS_DAEMON_ROOT_DIR=/missing is not a directory")
+}
+
+// K3: a path that cannot be looked at is not one that is not there: the run says it could not look,
+// for the environment's directory, the checkout's own daemon and the main checkout's.
+func TestADaemonPathThatCannotBeLookedAtIsRefused(t *testing.T) {
+	loop := errors.New("stat: too many levels of symbolic links")
+	w := goodWorld()
+	w.vars["HOOKS_DAEMON_ROOT_DIR"] = "/set"
+	w.unseen["/set"] = loop
+	w.run(t, ExitCannotRun)
+	mustContain(t, w.err.String(), "cannot look at /set", "too many levels")
+
+	w = goodWorld()
+	w.unseen[daemonDir] = loop
+	w.run(t, ExitCannotRun)
+	mustContain(t, w.err.String(), "cannot look at "+daemonDir, "too many levels")
+
+	w = goodWorld()
+	delete(w.dirs, daemonDir)
+	w.unseen["/main/.claude/hooks-daemon"] = loop
+	w.run(t, ExitCannotRun)
+	mustContain(t, w.err.String(), "cannot look at /main/.claude/hooks-daemon", "too many levels")
 }
 
 // K3: a linked worktree has no daemon of its own and reads the main checkout's.
@@ -355,6 +384,27 @@ func TestTheCIExemption(t *testing.T) {
 	w.vars["GITHUB_ACTIONS"] = "true"
 	w.run(t, ExitOK)
 	mustContain(t, w.out.String(), "HOOK-HANDLERS-OK")
+}
+
+// K9: an unregistered handler module fails the gate before anything runs, CI's exempt run too.
+func TestAnUnregisteredHandlerFailsEvenWhereExempt(t *testing.T) {
+	for _, exempt := range []bool{false, true} {
+		w := goodWorld()
+		if exempt {
+			w.vars["QA_HOOK_HANDLERS_EXEMPT"] = "no daemon in CI"
+			w.vars["GITHUB_ACTIONS"] = "true"
+		}
+		w.tree[".claude/hooks/handlers/session_start/plan_drift.py"] = &fstest.MapFile{Data: []byte("x")}
+		w.run(t, ExitFailed)
+		mustContain(t, w.err.String(), "1 handler module(s)", "session_start/plan_drift.py has no entry")
+		if len(w.ran) != 0 || w.out.String() != "" {
+			t.Fatalf("exempt=%v: ran %v, stdout %q", exempt, w.ran, w.out.String())
+		}
+	}
+	w := goodWorld()
+	delete(w.tree, configFile)
+	w.run(t, ExitCannotRun)
+	mustContain(t, w.err.String(), "cannot read "+configFile)
 }
 
 // K1: the shared root flags, help, and an unknown argument.

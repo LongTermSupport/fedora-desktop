@@ -60,7 +60,7 @@ Finding IDs (SEC-, FF-, ANS-, BSH-, CCY-, QA-, EXT-, PERF-, DOC-, OPP-, GAP-, FU
 - [x] ✅ **Scope QA to first-party code** (QA-05/PERF-01): vendored and daemon trees excluded; binaries skipped before shebang sniff
 - [x] ✅ **Widen qa-ansible** (QA-06) plus playbook shebang/exec-bit hygiene check (QA-14)
 - [x] ✅ **Semgrep `|| true`/`|| :` rule** (QA-07, FF-10): strict `bash-error-hiding-or-true` rule with `semgrep --test` self-check; every repo-owned occurrence refactored away — see [DECISIONS.md → Decision 3](DECISIONS.md#decision-3-eliminate--true-entirely-rather-than-annotate-it-qa-07)
-- [ ] ⬜ **Add pytest stage** (QA-09): deferred — `pytest` is missing from the CCY image; needs an IaC install before `qa-pytest.bash` can run green
+- [ ] ⬜ **Add pytest stage** (QA-09): blocked — `pytest` is missing from the CCY image; needs an IaC install before `qa-pytest.bash` can run green
 - [x] ✅ **Add ESLint/JS stage** (EXT-01/QA-10): `qa-js.bash` (`node --check` + `eslint .` in extensions/), wired into qa-all.bash
 - [x] ✅ **Realign CLAUDE/QA.md** (QA-11/DOC-08): documents the 6-stage suite, shellcheck error-gating and crash hard-fail
 - [x] ✅ **Decision Gate 2 — CI → DONE**: `.github/workflows/qa.yml` (QA-03) — see [DECISIONS.md → Gate 2](DECISIONS.md#gate-2--ci--done)
@@ -132,7 +132,7 @@ Finding IDs (SEC-, FF-, ANS-, BSH-, CCY-, QA-, EXT-, PERF-, DOC-, OPP-, GAP-, FU
 - [x] ✅ **Batch link/index fixes** (DOC-11..DOC-16, DOC-18 partial)
 - [x] ✅ **Plan-index triage** (OPP-04, OPP-05): plans 020 and 024 moved to `Completed/`; revive-or-cancel calls reported for user decision — see [DECISIONS.md → Plan-index items](DECISIONS.md#plan-index-items-needing-a-user-decision-opp-04opp-05)
 - [x] ✅ **DOC-17**: `docs/ansible-lint-improvement-plan.md` moved to Plan 00051 in standard plan form
-- [ ] ⬜ **DOC-18 Dockerfile cross-ref**: deferred — one comment line would force a container version bump; fold into the next real Dockerfile change
+- [ ] ⬜ **DOC-18 Dockerfile cross-ref**: waits for the next Dockerfile change — one comment line would force a container version bump; fold into the next real Dockerfile change
 
 ### Phase 10 (Action H): Follow-Up Research (from coverage gaps)
 
@@ -155,7 +155,7 @@ Finding IDs (SEC-, FF-, ANS-, BSH-, CCY-, QA-, EXT-, PERF-, DOC-, OPP-, GAP-, FU
 
 - [ ] All Phase 3 hygiene items done; Decision Gate 1 explicitly decided
 - [ ] qa-all.bash fails on: missing tools, analyser crashes, shellcheck errors, Ansible syntax errors, fail-fast pattern violations — verified by intentionally-broken fixtures
-- [ ] All 7 effective-high findings closed; all medium findings either closed or explicitly deferred with rationale
+- [ ] All 7 effective-high findings closed; all medium findings either closed or explicitly parked with rationale
 - [ ] CCY batch shipped with version bump and `./scripts/qa-ctrl-z-patch.bash` passing
 - [ ] No doc in docs/ or CLAUDE/ contradicts the deployed behaviour for the items listed in Phase 9
 - [ ] Plan index reflects reality (OPP-04)

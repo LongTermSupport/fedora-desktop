@@ -28,6 +28,8 @@ import json
 import pathlib
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.vmtest import basejson, refresh, scenarios, transcript
 
 SCHEMA = 1
@@ -129,6 +131,8 @@ def main(argv: list[str] | None = None) -> int:
                 "reason": after.reason,
             },
             "repo": {"commit": args.commit, "branch": args.branch},
+            # Plan 00117: the checker the host sent, proven equal to the commit's copy before it ran.
+            "acceptance_script_sha256": parsed.evidence.get("acceptance_script_sha256") or None,
             "playbook_recap": parsed.recaps[-1] if parsed.recaps else None,
             "run_bash_exit": parsed.run_bash_exit,
             "divergences": divergences,

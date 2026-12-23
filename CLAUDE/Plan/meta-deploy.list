@@ -4,7 +4,11 @@
 # run when it is pending, remove it once it has run and is done, leave out what cannot
 # usefully run yet, then ask the owner to run meta-deploy.bash. Every step a run needs lives
 # in the plan's own scripts, so this is the only command the owner is handed. The order is by
-# dependency. A plan with none of triage.bash, deploy.bash and acceptance.bash has nothing
+# dependency. A FAILED ENTRY DOES NOT STOP THE RUN: every entry runs, each one's verdict is in
+# the summary, and the batch exits 1 if any failed (a plan's acceptance is skipped only when
+# its own deploy failed). Only changed-plays stops inside itself, at its first failing play.
+# After a run, the entries that passed are taken out and the failed ones stay for the next.
+# A plan with none of triage.bash, deploy.bash and acceptance.bash has nothing
 # for the script to do. A triage-only plan is run once, read-only. Words after the folder
 # name are passed to that plan's triage.bash, both runs.
 #
@@ -16,14 +20,23 @@
 #                                  shebang, which goes through run.bash, exactly as
 #                                  ./playbooks/imports/<play>.yml does by hand. Words after
 #                                  it are ansible-playbook arguments: name the play's tags
-#                                  (--tags lightning) so only the changed part runs
+#                                  (--tags lightning) so only the changed part runs. A
+#                                  tagged run never decides the play's state, so a later
+#                                  changed-plays still runs the play in full if it is due
 #   <plan folder>/<script>.bash    one plan script, for a step none of the three fixed names
 #                                  fits; run as one unit, like a playbook entry, except
 #                                  that a script named *acceptance*.bash may exit 2 for
-#                                  COULD NOT ESTABLISH, as an acceptance.bash may
-#   changed-plays                  every play that has run here and has to run again, as
-#                                  one unit: the checkout's ./run.bash --changed --yes, in
-#                                  playbook-main.yml order, stopping at the first failure
+#                                  COULD NOT ESTABLISH, as an acceptance.bash may. It takes
+#                                  no words: a verb the script needs goes in a wrapper script
+#   changed-plays                  every play that has to run again here (one that has run
+#                                  here, or one with no ledger record whose files here
+#                                  show it ran), as one unit: the checkout's
+#                                  ./run.bash --changed --yes, in playbook-main.yml order,
+#                                  stopping at the first failure; the other plays with no
+#                                  record (NEVER, UNJUDGED) are named and never run
+#   changed-plays-<why>            the same, again, further down: every entry's name must be
+#                                  unique (--only takes the name), so a second changed-plays
+#                                  is named for why it runs there. A repeated line is refused
 #
 # changed-plays runs WHERE IT STANDS in the list, like every other entry, and decides which
 # plays it runs when it starts, so the entries above it have already run (a play an entry
@@ -33,57 +46,360 @@
 # playbooks/ entry only for a play that must run at a fixed point between two plan steps.
 # Its description says which changed plays the agent expects it to pick up and why.
 #
+# NO ENTRY PROMPTS THE OWNER ("meta should not be interactive"): a script that asks for names,
+# a password, a choice or a yes/no is run by hand, never queued. What a prompt does under
+# meta-deploy is in CLAUDE/AgentNotes.md (meta-deploy section). A done entry leaves the list.
+#
 # A line starting with # is a comment and is the description of the entry below it: it is how
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
-# ccy 3.122.10 to 3.123.0, container 2.84.21: one run installs them. Installs the launcher,
-# which passes CLAUDE_CODE_DISABLE_MOUSE_CLICKS=1 into each new ccy session, and rebuilds
-# cc-claude, which sets the same default for a host cc session: a mouse click no longer answers
-# a prompt, the wheel still scrolls. Rebuilds ccy-teams (Plan 00254 Phase 6 and Task 7.1): each
-# team opens in the client its entry names, Lightning unless the host or the team is set to
-# element, and every menu line and message names that client. For a team opening in Lightning
-# whose instance nobody has signed in to yet, Open also tells each person with sessions on the
-# homeserver so and asks (default no) whether to set a new password (Plan 00254 Task 7.1a).
-# Issue #302: the image carries pingbus, which now names an unknown option instead of blaming
-# stdin, and (issue #299) the Element helper, which now marks the profiles it writes; the image
-# is rebuilt once at the next ccy start. Afterwards: in a new session, a click on a prompt
-# option picks nothing; ccy-teams shows the same teams as before, each saying Lightning unless
-# set to element.
+# ccy v0.1.69 (sudo, no prompt beyond its priming; no reboot), the play alone and first: the pinned
+# ccy release moves to v0.1.69 (files/usr/local/share/ccy/ccy-release.pin; launcher 3.125.23,
+# container 2.84.738). Every ccy command is downloaded against its pinned sha256, the launcher
+# and its libs come from the release tarball, and the image is rebuilt at its first launch. v0.1.69 carries
+# the seat-ledger fix (a seat keeps its work ledger across a restart), and a team seat starts in
+# teamchat's seat output style (its image carries teamchat v0.1.69). It runs ahead of
+# the named plays below that build on it. Report the PLAY RECAP line
+# and what `ccy --version` prints (ccy version 0.1.69).
 playbooks/imports/play-claude-yolo.yml
 
-# Issue #302: the agent-bus member kit carries the same pingbus. Expected: changed only for the
-# kit's pingbus.
-playbooks/imports/play-agent-bus.yml
+# ccy v0.1.69, ccc (no prompt beyond the run's sudo priming), after the entry above: ccc is rebuilt
+# held to the release launcher's required container version, 2.84.738. Report the PLAY RECAP line and whether
+# `ccc --version` runs.
+playbooks/imports/play-claude-code-consumer.yml
 
-# Issue #301: the VM lab's copy of secret-scan.bash (the run-log scrubber's engine) escapes a
-# GNOME extension UUID for grep's ERE, not Python's re, so grep no longer warns on a hyphen.
-# Expected: changed only for that one file; skip this entry on a host without the lab.
+# Plan 00270 Task 4.3, the plays it needs by name (no run.bash --changed, so a host with updates
+# on hold never runs every changed play). The two entries above ran play-claude-yolo.yml, which moves ccy to the pinned
+# ccy release v0.1.69 (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
+# ccy-sessions, ccy-teams, _ccy-token-usable and _ccy-network-policy are downloaded against their
+# pinned sha256 instead of built (the old ccy-token-usable and ccy-network-policy copies are removed), and the bash launcher, its libs (the one-key agent
+# ssh_agent_filter.py among them), the cc files and the image's build context come from the
+# release tarball, the bash launcher laid down before the image build and any lib/ file the release
+# does not carry removed; the image is rebuilt from the release's commit (container 2.84.738), its
+# teamchat member kit the release's teamchat v0.1.69 binary, plugin and settings.json (modes
+# 755/644, none group- or other-writable).
+# play-claude-code-consumer.yml rebuilds ccc held to the release launcher's required container
+# version, 2.84.738. This entry, play-podman.yml, rebuilds container-images, and the image
+# build's prune then counts project images a 3.x ccy built as older than release 0.1.69: those no
+# container uses are removed, each named on stderr. The two entries after it install podfreeze
+# and lxcfreeze from the same release.
+# From this release (Plan 00282 Task 0.4, the v1 deactivation; sudo with no prompt beyond its priming,
+# no reboot) a launch on an agent-bus (v1) team, cc --bus, and ccy-teams' v1 apply, restore and
+# lxc-add are refused with exit 78, naming ccy-teams create, which runs the teamchat wizard; the
+# chooser never offers or takes a v1 team; a launch on no team carries no v1 kit; ccy-teams remove
+# still takes a running v1 team down; the v1 plays are not touched.
+# Report each PLAY RECAP, whether the image build passed, the `removed tag` lines of the prune,
+# what `ccy --version` and `ccy -v` print afterwards (v0.1.69; ccy version 0.1.69 and a Hash), the Dockerfile's version and hash labels (2.84.738), and
+# whether `ccc --version` runs.
+playbooks/imports/play-podman.yml
+
+# Plan 00270 Task 4.3 (no prompt beyond the run's sudo priming): installs podfreeze from the
+# pinned ccy release. RUN ONLY on a host where this optional play has run before: take the entry
+# out on one that never ran it. Report the PLAY RECAP line.
+playbooks/imports/optional/common/play-podfreeze.yml
+
+# Plan 00270 Task 4.3 (no prompt beyond the run's sudo priming): installs lxcfreeze from the
+# pinned ccy release. RUN ONLY on a host where this optional play has run before: take the entry
+# out on one that never ran it. Report the PLAY RECAP line.
+playbooks/imports/optional/common/play-lxcfreeze.yml
+
+# Plan 00270 Task 4.3's acceptance (read-only, no prompt, no sudo): after the entries above have
+# installed the pinned ccy release, it checks, against the pin in this checkout, that
+# every installed ccy command has the release's sha256 for this architecture, that the launcher,
+# its libs and the cc files are byte for byte the release tarball's and none is a symlink into or
+# a copy inside a checkout, and that the verbs answer: ccy --version and -v, ccy-sessions --list
+# and restore --check, ccy-teams --list, the network policy command and its file, and the image's
+# version label. It changes nothing. Run it on one x86_64 host and one aarch64 host; its PASS on
+# both is what lets the ccy trees be deleted from this repository. Report the last line
+# (acceptance-43 PASS <arch> ccy <version>, or FAIL with a count) and every FAIL and NOT-CHECKED
+# line. Restore across a reboot is not in it: that stays a separate owner step.
+00270-go-repo-split/acceptance-43.bash
+
+# Plan 00282 Tasks 0.1, 0.2 (read-only, no sudo prompt beyond one priming): asks THIS host whether
+# anything of v1 (the agent bus) is still here or was used: its units and unit files, their
+# journal entries since 2026-11-20 counted per day and unit, the teams ccy-teams lists, the
+# applied-team stamps, the state roots, installed files and the agentbus0 network connection, and, where the v1 history
+# export exists, its events by type, pings by verb and question keys, sudo's log of agent-bus
+# verbs and the shell history's v1 commands. Nothing is changed. The report is a file in
+# untracked/plan-runs/00282-v1-agent-bus-removal/triage/ named at the end of the run; read it
+# and record the host's verdict, anonymised, in the plan's JOURNAL. Run it on every host that
+# ran v1; the entry leaves the list once each host has reported. The laptop's first run failed
+# on three triage defects (a root-only listing without sudo, a warning with no cause, a 20 MB
+# report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
+00282-v1-agent-bus-removal
+
+# Plan 00131 Phase 2 (no prompt beyond the run's one sudo priming): the clean-paste helper
+# changed in the repo and the deployed copy on this host is months old, which qa-deployed-drift
+# reports. The optional clean-paste play installs its dependencies, redeploys the helper and the
+# shortcut registrar to ~/.local, and reconciles the Ctrl+Alt+V GNOME shortcut. It ends itself on
+# a consumer install. changed-plays did not rerun it (a play with no ledger record is named,
+# never run), so it is queued by name. Report the PLAY RECAP line, then re-run
+# qa-deployed-drift on the host: it should exit 0.
+playbooks/imports/optional/common/play-clean-paste.yml
+
+# Plan 00254 Task 5.6 (no prompt beyond the run's one sudo priming). Guarded: it runs only on a
+# desktop whose host_vars lists teamchat_element_teams (the play fails without one), and is
+# reported as not on this host elsewhere. Only the Lightning part of
+# the teamchat (v2) client play runs. It places the team settings preset (Enter inserts a
+# newline, closing keeps it in the tray; only keys a window has never stored) in Lightning's
+# data root and rewrites each Lightning team's launcher so its notifications group per team and
+# it reads that preset. Each launcher sets LIGHTNING_SETTINGS_PRESET (the preset file),
+# LIGHTNING_NOTIFICATION_DESKTOP_ENTRY and LIGHTNING_NOTIFICATION_APP_NAME (the per-team
+# notification grouping). It prompts nothing. No running window is closed: each picks the change
+# up when next opened. Report the PLAY RECAP line.
+playbooks/imports/optional/common/play-teamchat-element.yml --tags teamchat-lightning when-hostvar=teamchat_element_teams
+
+# Plan 00282 Task 1.2 acceptance (no prompt beyond the run's one sudo priming), its own entry: the
+# whole teamchat (v2) Element and Lightning play, where the entry above runs only the Lightning
+# part. Guarded: it runs only on a desktop whose host_vars lists teamchat_element_teams (the
+# play fails without one), and is reported as not on this host elsewhere. It trusts each v2 team's CA in Element and in Lightning, installs Element, builds
+# and places the teamchat-lightning command, and installs the watchdog, memory-cap and
+# notification units under their teamchat-* names. Nothing of v1 is touched: the v1 play and its
+# agent-bus-* units stay as they are (the owner's deactivate-not-remove rule). No running window
+# is closed. Report the PLAY RECAP line, then whether a v2 team opens in Element and in Lightning
+# without a certificate warning and whether `systemctl --user status teamchat-lightning-watch`
+# shows the unit loaded.
+playbooks/imports/optional/common/play-teamchat-element.yml when-hostvar=teamchat_element_teams
+
+# Plan 00254 Task 5.5 (read-only, no sudo), after the entry above: the acceptance now also checks
+# that the settings preset file every Lightning launcher names is on disk (run 22 passed without
+# that check, so the preset's placement is the one thing it never proved). Checks each lightning
+# team's folders, settings file, launcher, preset, CA and a sandbox handshake; exits 2 if no team
+# opens in Lightning. Report its verdict line; the window and the one-time sign-in are for the
+# owner to see.
+00254-lightning-default-team-client/acceptance.bash
+
+# Plan 00270 Task 3.3 (sudo, no prompt beyond the run's one sudo priming): the teamchat release
+# pin moves to v0.1.69 (files/usr/local/share/teamchat/teamchat-release.pin). The admin and member parts only: it downloads teamchat and teamchat-admin for
+# this machine's architecture, refuses each unless its sha256 is the pinned one, places them at
+# the homes named by the release's source digest, then swaps /usr/local/sbin/teamchat-admin (the
+# admin tag: the member tag alone leaves that link at the old release), the kit's current link
+# and /usr/local/bin/teamchat. It declares no team and applies none (the teams part is not
+# run). RUN ONLY on a host that has teamchat_owner_group in its host_vars (the play fails
+# without it). Report the PLAY RECAP line, then what `teamchat version` and
+# `teamchat-admin version` print: the digest should be 6fd4d37fa13b82b1fd030c6f9f353fa0bcc9b03c.
+playbooks/imports/play-teamchat.yml --tags admin,member
+
+# The LXC set's status (sudo, no prompt beyond the run's one sudo priming), the teams part of the
+# same play: where no LXC member is declared present, the play now removes
+# /var/lib/teamchat-status/lxc-set.json, the last status the boot unit's verbs left, after the
+# record and boot units are disabled, so a host that retired its LXC seats keeps no stale set
+# status for ccy-sessions verify-restore's next rule to read. Where an LXC member is present,
+# nothing changes. The teams part
+# applies the declared teams as every run of the play does. Guarded: it runs only on a host whose
+# host_vars has teamchat_owner_group (the play fails without it). Report the PLAY RECAP line, the
+# status of the task "Remove the LXC Set Status Once No LXC Member Is Present" (ok, changed or
+# skipped), and whether /var/lib/teamchat-status/lxc-set.json exists afterwards.
+playbooks/imports/play-teamchat.yml --tags teams when-hostvar=teamchat_owner_group
+
+# The private-name guard's pinned list is absent in this checkout (`scripts/qa-private-names.bash
+# pinned-state` prints absent), so a ccy container scans commits against the names its own
+# session's bus teaches and nothing else: names of other machines' installs reach the public
+# repository. This play's pin step writes the list (the inventory's names and the owner's vault
+# private_name_terms, only a count printed) into the checkout's git directory, which every
+# worktree and the container read; it also reinstalls the git hooks. Report the PLAY RECAP line
+# and the count its pin step prints.
+playbooks/imports/play-git-hooks-security.yml
+
+# Plan 00286, the plays it needs by name (no run.bash --changed, so a host with updates on hold
+# never runs every changed play), before its Task 3.2 check below. The first entry,
+# play-claude-yolo.yml, already installed the launcher's token check and network policy as
+# ~/.local/bin/_ccy-token-usable and _ccy-network-policy, removed the old ccy-token-usable and
+# ccy-network-policy (the policy file is now shown by `ccy --network-policy-file`), and made the
+# image's start command /usr/local/bin/_ccy-start-claude; it also removed the per-container Go
+# caches older launchers kept (Plan 00289: ~/.cache/ccy/<container>/go and go.lock; a link
+# there stops the play instead): report how many paths its removal task named. The
+# play-clean-paste.yml entry above moved the clean-paste helper (a shim until the next login)
+# and rewrote the Ctrl+Alt+V keybinding's own slot.
+# This entry, play-basic-configs.yml (no prompt beyond the run's one sudo priming), installs
+# /usr/local/bin/_git-fetch-age and ~/.local/bin/_bash-history-rank; each old name becomes a
+# two-line shim that execs the new one. For issue #600 it also installs
+# dnf5-plugins (which provides dnf needs-restarting), builds and installs
+# /usr/local/bin/update-only, and extends the shutdown-with-update sudoers rule to cover it.
+# Nothing is updated and nothing restarts. Report the PLAY RECAP line, then, from a terminal on
+# the host, three read-only facts that the container cannot establish: (1) `dnf
+# needs-restarting -r; echo $?` exists under dnf5 and exits 0 or 1; (2) `fwupdmgr update --help`
+# lists --no-reboot-check; (3) `sudo -n -l` shows /usr/local/bin/update-only allowed. If any
+# fails, say which: update-only then prints REBOOT-NEEDED: unknown, or the firmware step errors.
+# The full play also writes Plan 00289's journal cap (Task 4.1:
+# /etc/systemd/journald.conf.d/50-fedora-desktop-size.conf, 500M unless host_vars sets
+# journald_system_max_use; journald restarts once when the cap changes, nothing is vacuumed, and
+# shutdown-with-update then runs `update-only --tidy` after the updates at each shutdown; report
+# `journalctl --disk-usage` after the run), and the /boot
+# floor: it installs libdnf5-plugin-actions and the actions file that runs `update-only
+# --boot-floor` before every dnf5 transaction bringing in a kernel (docs/ccy.md, "The /boot
+# floor"). Also report `/usr/local/bin/update-only --boot-floor; echo $?` (as yourself: one
+# /boot line on stderr, exit 0 above the floor; a stop= line and exit 1 below it) and `rpm -q
+# libdnf5-plugin-actions`. The hook is unproven until a real kernel update: at the next one,
+# report whether dnf printed the /boot floor line before the transaction.
+playbooks/imports/play-basic-configs.yml
+
+# Plan 00286 (no prompt beyond the run's sudo priming): installs /usr/local/bin/_git-prompt-fetch;
+# the old name becomes a two-line shim that execs the new one. Report the PLAY RECAP line; a new
+# terminal's prompt and Ctrl+R must work as before.
+playbooks/imports/play-git-configure-and-tools.yml
+
+# Plan 00286 (no prompt beyond the run's sudo priming): installs /usr/local/bin/_gh-print-auth-url
+# and ~/.local/bin/_git-account-helper; each old name becomes a two-line shim that execs the new
+# one. Report the PLAY RECAP line.
+playbooks/imports/play-github-cli-multi.yml
+
+# Plan 00286 (no prompt beyond the run's sudo priming): moves the play's helpers to _fd- names,
+# removes the old ones and rewrites its units to the new paths. RUN ONLY on a host where this
+# play has run before: take the entry out on one that never ran it. Report the PLAY RECAP line.
+playbooks/imports/play-lxc-install-config.yml
+
+# Plan 00286 (no prompt beyond the run's sudo priming): moves the play's helpers to _fd- names,
+# removes the old ones and rewrites its units to the new paths. RUN ONLY on a host where this
+# play has run before: take the entry out on one that never ran it. Report the PLAY RECAP line.
+playbooks/imports/play-prevent-ssh-suspend.yml
+
+# Plan 00286 (no prompt beyond the run's sudo priming): moves the play's helpers to _fd- names,
+# removes the old ones and rewrites its units to the new paths. RUN ONLY on a host where this
+# optional play has run before: take the entry out on one that never ran it. Report the PLAY
+# RECAP line.
+playbooks/imports/optional/common/play-advanced-kernel-management.yml
+
+# Plan 00117 and Plan 00286 (no prompt beyond the run's one sudo priming). Rebuilds and
+# reinstalls vmtest and the lab's helpers (judge_run among them) so an acceptance run proves,
+# before it runs, that the checker and any fixture it sends into the guest are the commit's own
+# copy, and records the checker's hash as evidence. Redeploys the lab's guest scripts too, which
+# the proof compares, and moves the bridge watcher to _vmtest-bridge-watcher, rewriting its unit.
+# Report the PLAY RECAP line. Expected after the entries above: `ccy-<Tab>` no longer offers
+# ccy-token-usable, a new ccy session starts (the image rebuilds at its first launch), a new
+# terminal's prompt and Ctrl+R work as before, and Ctrl+Alt+V still cleans and pastes.
 playbooks/imports/optional/common/play-vm-test-lab.yml
 
-# Plan 00254 Tasks 5.2 to 5.4: the agent-bus Element play learns which client each team opens
-# in (its client:, else agent_bus_matrix_client, else lightning, Task 7.1). With nothing set,
-# every team moves to Lightning: its Element launcher goes, its Element profile and sign-in are
-# kept. It builds and runs the new agent-bus-lightning command, which
-# for a lightning team writes its own instance under
-# ~/.var/app/org.lightning_matrix.Lightning/teams/<team>/, a homeserver settings file and an
-# "<team> team (Lightning)" launcher; with no lightning team it writes no instance. Lightning's
-# CA step now takes only lightning teams, so with none it removes the team CAs an earlier run put
-# in ~/.var/app/org.lightning_matrix.Lightning/teamchat-ca/ and reports changed; Element's CA
-# trust is unchanged. Issue #299: each Element team's profile gains a marker file,
-# agent-bus-team, so this run reports changed once for it; a marked profile of a team no longer
-# declared is shown as kept. Afterwards report what changed, and any instance or Element
-# profile the play shows as kept. The plan's acceptance (the next entry) judges what this run
-# wrote.
+# Plan 00286 Task 3.2 (read-only, no sudo, no prompt), after the Plan 00286 plays above: lists the host's
+# PATH directories (rpm ownership) and diffs them against src-go/command-classes.tsv (the host
+# leg), then does the same inside a --rm --network=none container of the local claude-yolo:latest
+# (the image leg). The host leg's verdict is the one to report: pass, or each FINDING (an old
+# unprefixed name of a renamed command still on PATH with no forwarding-shim row) and the
+# "owned by no package" section, path names only (they are commands, not install-specific names).
+# Both image legs are expected to pass once the host runs the pinned ccy release (v0.1.18 or later), whose image build
+# writes /opt/claude-yolo/base-path.manifest (lts-agentic-ccy issue 162), and the image has been
+# rebuilt on that release (the redeploy that carries the pin does one rebuild). A run that ends
+# non-zero with the image listing leg exiting 2 naming that missing manifest means the image has
+# not been rebuilt since the pin: report it with the ccy version and rebuild state, not as a
+# fault of the gate. Any other failed leg is a fault to report.
+00286-machine-only-command-prefix
+
+# Plan 00254 Task 7.1 (no prompt beyond the run's one sudo priming, no reboot): the agent-bus
+# Element play's default client becomes Lightning (a team's client:, else
+# agent_bus_matrix_client, else lightning; it was element). A host that sets neither moves every
+# team it watches to Lightning: the play writes the team's Lightning instance and launcher and
+# removes its Element launcher, keeping its Element profile and sign-in, which it shows as kept.
+# A host or a team set to element is unchanged. Report the PLAY RECAP line and every instance or
+# Element profile the play shows as kept; the plan's acceptance judges what it wrote on its next run.
 playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-element,agent-bus-lightning
 
-# Plan 00254 Task 5.5: the verdict on the play above, read-only, as the desktop user, no sudo.
-# For each team that opens in Lightning: its instance folders (mode 0700), its settings file
-# (0600, naming the team's homeserver) and its launcher (the exact Exec line), no Element
-# launcher beside it, and for an https team its CA in Lightning's CA folder and a handshake from
-# Lightning's sandbox; for each Element team, no Lightning launcher. It starts no window. On a
-# host where no team opens in Lightning it exits 2, COULD NOT ESTABLISH (nothing to check),
-# which is expected until a team is set to lightning. Afterwards report its PASS and FAIL lines
-# and the run directory it names, and check the owner's list it prints at the end (each window
-# opens on its own login page with the homeserver filled in; signing in works).
-00254-lightning-default-team-client/acceptance.bash
+# Laptop /boot, Plan 00297 L2 (no prompt beyond the run's one sudo priming, no reboot): only
+# the initramfs, no package installed or upgraded, no CUDA, no akmods. Run only where
+# play-nvidia.yml has run (the proprietary driver in place); it needs update-only from the
+# play-basic-configs.yml entry above. It refuses, writing nothing, unless the newest installed
+# kernel (update-only --newest-kernel) is grubby's default, the proprietary module is built for
+# it and its command line blacklists nouveau and nova_core. It writes
+# /etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf and, while lsinitrd shows nouveau or
+# nova_core in that kernel's image, builds a new one under /var/tmp (about 60M instead of
+# 163M), checks /boot has room for it plus 8 MiB beside the old one, copies it into /boot under
+# a temporary name, checks the copy, and renames it over the old image. Older kernels' images are
+# left as the fallback. A failed assert stops the play: report its message (any failure before
+# the rename leaves /boot as it was). Report the PLAY RECAP line, `ls -l /boot/initramfs-*.img`,
+# `ls -Z /boot/initramfs-K.img` and `df -h /boot` after the run, and for the next boot's kernel K
+# (`grubby --default-kernel`, minus the /boot/vmlinuz- prefix)
+# `sudo lsinitrd /boot/initramfs-K.img | grep -c -e nouveau.ko -e nova_core.ko`: printing 0 is
+# the pass (grep then exits 1, which is expected). A second run must show changed=0 for these
+# tasks. Hold system updates until this has passed.
+playbooks/imports/optional/hardware-specific/play-nvidia-boot-image.yml
+
+# Issue #654 (no prompt beyond the run's one sudo priming): only the disk alert, with the user
+# manager bring-up the play always runs first. It builds and installs
+# ~/.local/bin/_fd-disk-alert, writes fd-disk-alert.service (threshold 85 unless host_vars sets
+# disk_alert_threshold_percent) and fd-disk-alert.timer, enables the timer in the user manager
+# and reads back that it is active. Report the PLAY RECAP line and, from a terminal on the host,
+# `systemctl --user list-timers fd-disk-alert.timer --no-pager` and, after
+# `systemctl --user start fd-disk-alert.service`,
+# `journalctl --user -u fd-disk-alert.service -n 20 --no-pager`: the run must exit 0 and end
+# with an "N filesystems judged, M at or over 85%" line.
+playbooks/imports/play-systemd-user-tweaks.yml --tags disk-alert
+
+# Plan 00276 Task 3.14 (issue #593): the start check now waits for its Lightning to quit before it
+# reports. The laptop run (a full Lightning build; the laptop's host agent runs it with the
+# coordinator's go) must print no "a Lightning of the start check outlived it" line. Report
+# whether it did.
+00276-lightning-local-build
+# Plan 00276 Task 3.14, issue #593, after the entry above: the start check of the INSTALLED build on
+# its own. It starts the installed lts-local's cached build offscreen for 20 s on a throwaway
+# profile and waits for it to be gone; it installs nothing and never closes, signals or opens a
+# team's Lightning, so it runs with Lightning open (the deploy's start check runs only on the
+# install path, which closes the owner's windows). It needs the build cache the entry above leaves.
+# Report whether it printed "a Lightning of the start check outlived it": the fix is that it does not.
+00276-lightning-local-build/start-check.bash
+
+# Plan 00131 Task 2.3: deploys the fixed rclone-cache-warm (a pgrep fault now stops it instead of
+# reading as "no mounts"). Report the PLAY RECAP line; `rclone-cache-warm --help` should still run.
+playbooks/imports/optional/common/play-rclone.yml
+
+# Plan 00117 Task 1.4, after the play-vm-test-lab.yml entry above. No prompt. Alters the deployed
+# server checker, runs `vmtest run server-fast-provision` (refused before anything boots, so it
+# takes seconds), demands the refusal is a harness failure, then restores the checker on any exit.
+# Report the PASS line and the "stage: harness" refusal line, or the [FATAL] line.
+00117-vmtest-acceptance-script-version-gate/live-break.bash
+
+# Plan 00117 Task 3.0, after the entry above. No prompt. A long run: `vmtest build-base desktop`
+# (an Anaconda install of the desktop base, its upgrade and flatten), because the freshness
+# verdict refuses the current one (decision=reinstall). Report the PASS line naming the rebuilt
+# base and its refresh_state, or the [FATAL] line. The two desktop re-run entries after it
+# (rerun-desktop.bash and rerun-consumer-install.bash) need it and fail without it.
+00117-vmtest-acceptance-script-version-gate/rebuild-base.bash
+
+# Plan 00117 Task 3.1, after the rebuild-base entry. No prompt. A long run: `vmtest run
+# desktop-fresh-install`, whose two earlier runs used a stale checker. Report the verdict line,
+# the run directory, and whether deployed-extensions-active passed.
+00117-vmtest-acceptance-script-version-gate/rerun-desktop.bash
+
+# Plan 00242 Task 1.1, after the play-vm-test-lab.yml entry and the rebuild-base entry. No prompt. A long run: `vmtest run
+# desktop-consumer-install` (an attended consumer install and its re-run, 21 checks). Report the
+# verdict line, the run directory and whether update-launcher-present passed. Whether GNOME accepts
+# the launcher and whether its terminal stays open is for a look at a screen, not this run.
+00242-consumer-install-follow-ups/rerun-consumer-install.bash
+
+# Plan 00270 Task 5.1 (issue #441): the host proof for double containment. Makes a throwaway LXC,
+# runs rootless podman in it, checks the storage driver, memory and pids limits and that a user
+# namespace loads an nftables table, then destroys the container. No prompt beyond the sudo
+# priming. Report every PASS line, the storage driver line, and any [FATAL] line.
+00270-go-repo-split/lxc-podman-proof.bash
+
+# Plan 00297 L1 (no prompt beyond the run's one sudo priming; no reboot). RUN ONLY on a host whose
+# root is btrfs (elsewhere the play says "skipped: root is not btrfs" and changes nothing). It
+# installs btrfsmaintenance, sets eight keys of /etc/sysconfig/btrfsmaintenance in place (monthly
+# balance and scrub of /, the balance's usage list 0 5 10 20; trim and defrag none), enables the
+# balance and scrub timers and the package's refresh path, prints `btrfs filesystem usage -b /`,
+# and starts a balance in the background; it runs for a while after the play ends and loads the
+# disk. Report the PLAY RECAP line; `systemctl list-timers 'btrfs-*' --no-pager`;
+# `systemctl status btrfs-balance.service --no-pager`; `systemctl cat btrfsmaintenance-refresh.service
+# --no-pager` (the refresh unit is read from the package's upstream, not yet seen on a host);
+# `sudo btrfs filesystem usage -b /` before the run and again when the balance has ended; and that a
+# second run shows changed=0. A balance that stops on ENOSPC is not a failure; `sudo btrfs balance
+# cancel /` stops one.
+playbooks/imports/optional/common/play-btrfs-maintenance.yml
+
+# Speech-to-text paste rules (issue #726; no prompt beyond the run's one sudo priming; no
+# reboot, no logout: the panel extension is unchanged, so the play leaves it as it is). It
+# builds and installs the new `wsi` (the rules in ~/.config/speech-to-text/paste-rules.json and
+# `wsi --paste-rule CLASS`) and the new `wsi-stream`, which asks wsi for the same rules. It
+# installs the tracked rules file, whose one rule sends Ctrl+Enter after a dictation into
+# Lightning (every other app keeps Enter), replacing any hand-made file, and fails unless
+# `wsi --paste-rule org.lightning_matrix.Lightning` answers rule 1. Report the PLAY RECAP
+# line and that command's output ({"rule":1,...}).
+playbooks/imports/optional/common/play-speech-to-text.yml
+
+# Issue #744 (no prompt beyond the run's one sudo priming; no reboot, no logout): expected to
+# pick up play-container-watch.yml, whose helper changed: a scan whose restart-policy read did
+# not answer now records it in report.json (policy_coverage) and its status line reads "0
+# findings, but NOT CHECKED: restart policies on <engine>" instead of "OK - 0 findings".
+# Nothing else in the scan, the timer or the panel changes, and the exit status stays 0. RUN
+# ONLY where that optional play has run before. Report the PLAY RECAP line(s) and what
+# `container-watch scan` prints.
+changed-plays-containerwatch-coverage

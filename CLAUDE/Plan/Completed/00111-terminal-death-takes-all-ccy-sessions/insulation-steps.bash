@@ -34,6 +34,10 @@ readonly CCY_LIB_DEPLOYED
 step="${1:?usage: insulation-steps.bash <step> <state-dir>}"
 state="${2:?usage: insulation-steps.bash <step> <state-dir>}"
 repo_lib="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)/files/var/local/claude-yolo/lib"
+# The throwaway ccy project is a git repository, so it lives under PLAN_GIT_TMP, outside the
+# checkout, which acceptance.bash makes and removes (rule plan-git-repo-in-checkout). Its two
+# last path parts name the project ccyaccept-real.
+real="${PLAN_GIT_TMP:-}/ccyaccept/real"
 
 mkdir -p "${state}"
 # One project name per run, so a parallel or aborted run can never collide with this one.
@@ -257,9 +261,9 @@ offer-new)
 real-help)
     # The DEPLOYED launcher itself, in a no-session mode: --help must print and exit without
     # a tmux session ever being created (its output would vanish with one).
-    mkdir -p "${state}/ccyaccept/real"
-    git -C "${state}/ccyaccept/real" init -q
-    open_fake_terminal "${state}/real-help.log" "" "cd '${state}/ccyaccept/real' && /var/local/claude-yolo/claude-yolo --help" \
+    mkdir -p "${PLAN_GIT_TMP:?acceptance.bash makes PLAN_GIT_TMP}/ccyaccept/real"
+    git -C "${PLAN_GIT_TMP}/ccyaccept/real" init -q
+    open_fake_terminal "${state}/real-help.log" "" "cd '${real}' && /var/local/claude-yolo/claude-yolo --help" \
         >"${state}/real-help.pid"
     tpid="$(<"${state}/real-help.pid")"
     wait_for 30 "ccy --help to exit" pid_gone "${tpid}"
@@ -281,7 +285,7 @@ real-launch)
     # ccyaccept-real). The launcher must land in tmux BEFORE it prompts for anything: the
     # fake terminal's pre-tmux output must hold no prompt, and the pane must be running the
     # launcher. It is left waiting at its first prompt inside the session, then killed.
-    open_fake_terminal "${state}/real-launch.log" "" "cd '${state}/ccyaccept/real' && /var/local/claude-yolo/claude-yolo" \
+    open_fake_terminal "${state}/real-launch.log" "" "cd '${real}' && /var/local/claude-yolo/claude-yolo" \
         >"${state}/real-launch.pid"
     watch_pid="$(<"${state}/real-launch.pid")"
     WATCH_PID="${watch_pid}" wait_for 30 "session ccy-ccyaccept-real attached" named_session_attached_is "ccy-ccyaccept-real" 1
@@ -321,7 +325,7 @@ PY
 real-cc-launch)
     # The DEPLOYED host cc wrapper, same throwaway repo: it must enter tmux before its
     # token chooser, as a cc-<project> session, and show that chooser exactly once.
-    open_fake_terminal "${state}/real-cc.log" "" "cd '${state}/ccyaccept/real' && /var/local/claude-code/cc" \
+    open_fake_terminal "${state}/real-cc.log" "" "cd '${real}' && /var/local/claude-code/cc" \
         >"${state}/real-cc.pid"
     watch_pid="$(<"${state}/real-cc.pid")"
     WATCH_PID="${watch_pid}" wait_for 30 "session cc-ccyaccept-real attached" named_session_attached_is "cc-ccyaccept-real" 1
@@ -361,9 +365,9 @@ pickers)
         tr -d '\r' <"${state}/confirm.log" >&2
         exit 1
     fi
-    mkdir -p "${state}/ccyaccept/real"
-    git -C "${state}/ccyaccept/real" init -q
-    open_fake_terminal "${state}/list.log" $'\x1b' "cd '${state}/ccyaccept/real' && ${HOME}/.local/bin/ccy-sessions; echo LIST-RC=\$?" \
+    mkdir -p "${PLAN_GIT_TMP:?acceptance.bash makes PLAN_GIT_TMP}/ccyaccept/real"
+    git -C "${PLAN_GIT_TMP}/ccyaccept/real" init -q
+    open_fake_terminal "${state}/list.log" $'\x1b' "cd '${real}' && ${HOME}/.local/bin/ccy-sessions; echo LIST-RC=\$?" \
         >"${state}/list.pid"
     wait_for 15 "ccy-sessions to exit" pid_gone "$(<"${state}/list.pid")"
     if ! grep -q 'LIST-RC=0' "${state}/list.log" || grep -q -i 'key names required' "${state}/list.log"; then

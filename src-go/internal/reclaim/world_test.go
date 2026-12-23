@@ -8,15 +8,17 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sudo"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // openDir is the mode a test gives back a directory it locked, for its cleanup.
@@ -33,23 +35,22 @@ type progRule struct {
 // world is one machine for a test: a temporary home, the programs installed, what each
 // answers, the lines typed at the terminal and the streams a run writes.
 type world struct {
-	t         *testing.T
-	home      string
+	t    *testing.T
+	home string
+	// now is the run's clock (E31's ages).
+	now       time.Time
 	installed map[string]bool
+	// lookFails are the programs whose PATH look fails with an error that is not "not found".
+	lookFails map[string]error
 	rules     []progRule
 	fake      *execx.Fake
 	env       map[string]string
 	stdout    bytes.Buffer
 	stderr    bytes.Buffer
 	tty       string
-	noTTY     bool
-	stdinTTY  bool
-	colour    bool // stderr is a terminal
 	host      string
 	sudoAsked int // how many times sudo -v asked for a password
-	// sudoRefuses makes "sudo -n -v" and "sudo -n true" fail and "sudo -v" refuse.
-	sudoRefuses bool
-	devNull     string
+	devNull   string
 	// varDirs are the system directories the report sizes (/var/log and /var/cache on a host).
 	varDirs []string
 	// unscripted are the commands run that nothing scripted; any fails the test at its end.
@@ -74,6 +75,11 @@ type world struct {
 	subuidErr error
 	// accountErr makes this account's name and uid unreadable.
 	accountErr error
+	// sudoRefuses makes "sudo -n -v" and "sudo -n true" fail and "sudo -v" refuse.
+	sudoRefuses bool
+	noTTY       bool
+	stdinTTY    bool
+	colour      bool // stderr is a terminal
 }
 
 // The account a test runs as.
@@ -109,6 +115,7 @@ func newWorld(t *testing.T) *world {
 		env:       map[string]string{}, stdinTTY: true, host: "box",
 		devNull: filepath.Join(t.TempDir(), "null"),
 		during:  map[string]func(){},
+		now:     time.Date(2026, time.December, 16, 12, 0, 0, 0, time.UTC),
 	}
 	ctx, cancel := context.WithCancelCause(context.Background())
 	w.runCtx, w.cancel = func() context.Context { return ctx }, cancel
@@ -246,10 +253,13 @@ func (w *world) envFor() Env {
 		Stdout: &w.stdout, Stderr: &w.stderr, Stdin: "stdin",
 		Getenv: w.getenv,
 		LookPath: func(p string) (string, error) {
+			if err := w.lookFails[p]; err != nil {
+				return "", err
+			}
 			if w.installed[p] {
 				return "/usr/bin/" + p, nil
 			}
-			return "", errors.New("not found")
+			return "", exec.ErrNotFound
 		},
 		Hostname: func() (string, error) { return w.host, nil },
 		IsTerminal: func(v any) bool {
@@ -286,6 +296,7 @@ func (w *world) envFor() Env {
 		},
 		SubUIDs: func() ([]byte, error) { return []byte(w.subuid), w.subuidErr },
 		Account: func() (string, int, error) { return testUser, testUID, w.accountErr },
+		Now:     func() time.Time { return w.now },
 	}
 }
 
@@ -333,7 +344,7 @@ func (w *world) changes() []string {
 	return out
 }
 
-// isSudoCredential is one of internal/sudo's own calls, which get or probe the credential and
+// isSudoCredential is one of the kit sudo's own calls, which get or probe the credential and
 // run nothing: -v, -n -v, -n true and -k.
 func isSudoCredential(args []string) bool {
 	for _, a := range [][]string{{"-v"}, {"-n", "-v"}, {"-n", "true"}, {"-k"}} {

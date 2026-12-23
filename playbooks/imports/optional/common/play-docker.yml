@@ -32,6 +32,7 @@
       become_user: "{{ user_login }}"
       register: dbus_probe
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe — explicit fail task below if cleanup needed
       when: legacy_rootless.stat.exists
 
@@ -98,7 +99,9 @@
       args:
         creates: /etc/yum.repos.d/docker-ce.repo
         executable: /bin/bash
+      register: docker_repo
 
+    # --check does not run the command above, so a dry run cannot find Docker where it adds the repository.
     - name: Install Docker
       become: true
       ansible.builtin.dnf:
@@ -108,6 +111,7 @@
           - containerd.io
           - docker-buildx-plugin
           - docker-compose-plugin
+      when: not (ansible_check_mode and docker_repo is changed)
 
     # ────────────────────────────────────────────────────────────────
     # Clean up subuid/subgid entries written by earlier versions of this
@@ -160,6 +164,7 @@
       ansible.builtin.command: id -nG {{ user_login }}
       register: user_group_list
       changed_when: false
+      check_mode: false
 
     - name: Assert {{ user_login }} is in docker group
       ansible.builtin.assert:

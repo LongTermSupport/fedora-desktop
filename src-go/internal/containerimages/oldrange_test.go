@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // userWorld is the user's half of old-range: a store with c/storage's records, root's scan of
@@ -135,7 +135,7 @@ func TestTriageReportsEachItemAndWritesTheProposal(t *testing.T) {
 	report := w.out.String()
 	for _, want := range []string{
 		"# Old-range triage", w.store, "old range assumed: 100000-165535", "current subuid range: 524288-589823",
-		"4 items: 2 REMOVE, 2 RE-OWN, 0 ASK, 0 HELD",
+		"4 items: 2 REMOVE, 2 RE-OWN, 0 ASK, 0 HELD, 0 LEAVE",
 		"## image I1 (docker.io/library/x:1)", "REMOVE: no container uses it",
 		"## image I2", "RE-OWN: used by stopped container db",
 		"## volume v", "container db (exited)", "## volume e", "holds no data",
@@ -179,7 +179,7 @@ func TestTriageTakesTheOldRange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(text), "old-range\t100000\t50\n") || !strings.Contains(string(text), "ask\timage\tI1") {
+	if !strings.Contains(string(text), "old-range\t100000\t50\n") || !strings.Contains(string(text), "leave\timage\tI1") {
 		t.Fatalf("proposal:\n%s", text)
 	}
 	if code := w.run("triage", "--scan", w.scanPath); code != term.ExitOK || !strings.Contains(w.out.String(), "## image I1") {
@@ -202,6 +202,13 @@ func TestTriageAndPlanRefuseWhatTheyCannotJudge(t *testing.T) {
 		},
 		"volumes":       func(w *userWorld) { w.fake.OnError([]string{"podman", "volume", "ls"}, errors.New("podman broke")) },
 		"no store path": func(w *userWorld) { w.writeScan(Scan{Store: "", User: "user", Owners: owners()}) },
+		// A scan written before issue 563 lists the mapped gids of its paths too, which the
+		// triage would take for unshiftable owners.
+		"old-format scan": func(w *userWorld) {
+			w.writeScan(Scan{Store: w.store, User: "user", Owners: owners(), Dirs: []StoreDir{
+				{Key: "overlay/L1", Paths: 1, UIDs: []int64{100099}, GIDs: []int64{1000}, Samples: []string{"overlay/L1/x"}},
+			}})
+		},
 	}
 	for name, spoil := range cases {
 		for _, sub := range []string{"triage", "plan"} {

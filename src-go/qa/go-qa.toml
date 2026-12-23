@@ -10,16 +10,17 @@ modules = ["qa"]
 [tools]
 # The project record (qa/record.toml) is the owner's to sign: its [ratchet] table is the owner's
 # signature, which accepts each entry and the trust tier given to the model that wrote it. Until
-# it is signed the record fails, and without it every exclusion in .golangci.yml would fail the
-# suppression detector. Both are on, together, since the owner's signature (Plan 00191 Task 3.8).
+# it is signed the record fails. The suppression detector fails any in-code directive the record
+# does not cover, and every path or text exclusion rule in .golangci.yml outright: a check runs on
+# all code or is off for all code (the owner's ruling of 2026-11-18). Both are on, together, since
+# the owner's signature (Plan 00191 Task 3.8).
 record = true
 suppression = true
 
 # The record's policy (go-qa-ci docs/record.md). A role, not a person: whoever owns this repository
 # signs as repository-owner, the name the ratchet and any human entry must carry. qa/record.toml
-# holds one entry per configuration exception of .golangci.yml and one for the generated header of
-# widthtable.go, so max_total is that count, and an entry a Claude Opus model wrote is medium trust
-# (30-day review); the one a Sonnet model wrote is low trust (below).
+# holds no entry; max_total is a ceiling, and the ratchet's high_water is the count. An entry a Claude Opus model writes is medium trust (30-day
+# review); one a Sonnet model writes is low trust (below).
 # history_base is the default branch, which this repository names after the Fedora release.
 [record]
 deciders = ["repository-owner"]
@@ -47,78 +48,17 @@ driver = "./driver"
 [coverage]
 fail_under_statements = 90
 
-# teamchat's armed failpoints, and the crash scenarios they drive, exist only in the busfailpoints
-# build (Plan 00209 SPEC-n3 PT1, gap 9); the built-in tools never set the tag, so these stages
-# lint, vet, build and test that build.
+# The help detector (internal/helpcheck, Plan 00269 part (e)) builds and runs every command under
+# cmd/, so it judges a change to any of them; the built-in test runner's --changed run reaches it
+# only when a package it imports changed. This stage has no `when`, so it runs on every src-go
+# change, in full and --changed runs alike. The test lists cmd/ and walks package trees itself,
+# which Go's test cache does not see, so a cached pass can hide a new command a clean runner fails
+# (go-qa-ci issue 109): cache = false makes go-qa run it with -count=1 in every mode.
 [[stage]]
-name = "teamchat-failpoints-lint"
-phase = "detectors"
-says = "golangci-lint over internal/teamchat built with -tags busfailpoints"
-fix = "Fix what golangci-lint reports in the busfailpoints build"
-command = ["golangci-lint", "run", "--allow-parallel-runners", "--build-tags", "busfailpoints", "./internal/teamchat/..."]
-
-[[stage]]
-name = "teamchat-failpoints-vet"
-phase = "detectors"
-says = "go vet over internal/teamchat built with -tags busfailpoints"
-fix = "Fix what go vet reports in the busfailpoints build"
-command = ["go", "vet", "-tags", "busfailpoints", "./internal/teamchat/..."]
-
-[[stage]]
-name = "teamchat-failpoints-test"
+name = "help-detector"
 phase = "runners"
-says = "go test -race over internal/teamchat built with -tags busfailpoints, the failpoint crash scenarios among them"
-fix = "Make the failing busfailpoints test pass"
-# No -count=1, unlike the built-in runner: no stage takes {files}, so qa-changed runs this whole
-# for any src-go change, and go's test cache keeps an unchanged teamchat a cache hit. -count=2 runs
-# every test twice in one process, so a test that adds to package state it does not restore (a
-# registry, a flag, a sync.Once) fails here, the build being a superset of the untagged one.
-command = ["go", "test", "-race", "-shuffle=on", "-count=2", "-tags", "busfailpoints", "./internal/teamchat/..."]
+says = "every command and verb under cmd/ answers --help with its usage on stdout, exit 0, nothing changed"
+fix = "Make the command or verb named in the failure answer term.AsksHelp first, or list a new cmd/ directory in internal/helpcheck"
+command = ["go", "test", "./internal/helpcheck"]
+cache = false
 
-# The project rules (src-go/qa/rules) run through the analyzers stage over the untagged build only,
-# so a finding in a file that builds only under one of these tags would pass the gate. This stage
-# builds the driver once and runs it as go vet's tool over each (tag, packages) pair; a failing pair
-# does not stop the rest, so every pair's findings are shown, and the stage fails if any pair did.
-[[stage]]
-name = "project-rules-tagged"
-phase = "detectors"
-says = "the project rules (qa/rules) over the busfailpoints, tuwunel, ccyteamstest and difftest builds"
-fix = "Fix what the project rules report in the tagged build named above the finding"
-command = ["bash", "-c", '''
-set -uo pipefail
-pairs=(
-  "busfailpoints ./internal/teamchat/..."
-  "tuwunel ./internal/teamchat/..."
-  "ccyteamstest ./internal/teams/..."
-  "difftest ./cmd/claude-yolo/..."
-)
-d=$(mktemp -d) || exit 1
-trap 'rm -rf "$d"' EXIT
-go -C qa build -o "$d/driver" ./driver || exit 1
-status=0
-for pair in "${pairs[@]}"; do
-  read -r tag pkgs <<<"$pair"
-  echo "project rules: -tags $tag $pkgs" >&2
-  go vet -vettool="$d/driver" -tags "$tag" "$pkgs" || status=1
-done
-exit "$status"
-''']
-
-# playbooks/imports/play-teamchat.yml builds teamchat and teamchat-admin on its controller for each
-# architecture of vars/teamchat-arch.yml (Plan 00246 INSTALL-PATH.md, "No architecture lock"),
-# while the built-in build judges the host's own architecture alone. The loop's architectures are
-# held equal to that table by internal/teamchat/installplay.
-[[stage]]
-name = "teamchat-cross-build"
-phase = "detectors"
-says = "teamchat and teamchat-admin built static for every architecture of vars/teamchat-arch.yml"
-fix = "Make the command build for the architecture named above the failure, or take the architecture out of vars/teamchat-arch.yml and this loop together"
-command = ["bash", "-c", '''
-set -euo pipefail
-for arch in amd64 arm64; do
-  for cmd in teamchat teamchat-admin; do
-    echo "cross build: linux/$arch $cmd" >&2
-    CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -buildvcs=false -o /dev/null "./cmd/$cmd"
-  done
-done
-''']

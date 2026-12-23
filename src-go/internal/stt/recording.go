@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 const (
@@ -41,14 +43,14 @@ type recording struct {
 	path    string
 	sidecar string
 	// parts are the audio files in order; for a folder, filled by state.
-	parts    []string
-	manifest bool
+	parts []string
 	// audio is the fingerprint the sidecar records (S19), filled by state for a pending one.
 	audio []audioPart
-	// stale is set by state when the sidecar's fingerprint does not match the audio (S19).
-	stale bool
 	// recordingState is the manifest's final state, filled by state; empty for a loose file.
 	recordingState string
+	manifest       bool
+	// stale is set by state when the sidecar's fingerprint does not match the audio (S19).
+	stale bool
 }
 
 // audioPart is one part of a recording as its sidecar records it (S19): from the manifest for
@@ -91,8 +93,19 @@ func (a App) find(paths []string) ([]recording, error) {
 		}
 		info, err := os.Stat(abs)
 		if err != nil {
+			if !fsx.Absent(err) {
+				a.say("cannot look at " + p + ": " + err.Error())
+				return nil, errFailed
+			}
 			a.say(p + " is not there: " + err.Error())
 			return nil, errFailed
+		}
+		manifest := false
+		if info.IsDir() {
+			if manifest, err = hasManifest(abs); err != nil {
+				a.say(err.Error())
+				return nil, errFailed
+			}
 		}
 		switch {
 		case !info.IsDir() && isAudio(abs):
@@ -100,7 +113,7 @@ func (a App) find(paths []string) ([]recording, error) {
 		case !info.IsDir():
 			a.say(p + " is not an audio file (" + strings.Join(audioExtensions, " ") + ")")
 			return nil, errFailed
-		case hasManifest(abs):
+		case manifest:
 			recs = append(recs, folder(abs))
 		default:
 			found, err := a.scan(abs)
@@ -123,10 +136,18 @@ func (a App) scan(dir string) ([]recording, error) {
 	var recs []recording
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
-		switch {
-		case e.IsDir() && hasManifest(path):
-			recs = append(recs, folder(path))
-		case !e.IsDir() && isAudio(path):
+		if e.IsDir() {
+			manifest, err := hasManifest(path)
+			if err != nil {
+				a.say(err.Error())
+				return nil, errFailed
+			}
+			if manifest {
+				recs = append(recs, folder(path))
+			}
+			continue
+		}
+		if isAudio(path) {
 			recs = append(recs, audioFile(path))
 		}
 	}
@@ -138,9 +159,18 @@ func isAudio(path string) bool {
 	return slices.Contains(audioExtensions, strings.ToLower(filepath.Ext(path)))
 }
 
-func hasManifest(dir string) bool {
-	info, err := os.Stat(filepath.Join(dir, manifestName))
-	return err == nil && !info.IsDir()
+// hasManifest is whether dir holds a manifest: none there is no, and a manifest that cannot be
+// looked at is the error.
+func hasManifest(dir string) (bool, error) {
+	path := filepath.Join(dir, manifestName)
+	info, err := os.Stat(path)
+	if fsx.Absent(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("%s cannot be looked at: %w", path, err)
+	}
+	return !info.IsDir(), nil
 }
 
 func folder(path string) recording {

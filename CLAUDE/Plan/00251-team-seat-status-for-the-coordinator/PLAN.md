@@ -1,6 +1,6 @@
 # Plan 00251: team seat status for the coordinator
 
-**Status**: In Progress (research done; awaiting the owner's design choice)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/48; a fresh plan is made there
 **Created**: 2026-11-11
 **Owner**: joseph
 **Priority**: High

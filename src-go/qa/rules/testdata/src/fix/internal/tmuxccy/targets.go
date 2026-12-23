@@ -27,6 +27,29 @@ func goodSessionLiteral(n string) []string {
 	return []string{"attach-session", "-t", "=" + n}
 }
 
+// commandWord stands for the owner's escape of one tmux command word.
+func commandWord(w string) string { return w }
+
+func goodSessionEscaped(n string) []string {
+	return []string{"attach-session", "-t", commandWord("=" + n)}
+}
+
+func goodPaneEscaped(t *Tmux, n string) {
+	t.Run("send-keys", "-t", commandWord(paneTarget(n)), "Enter")
+}
+
+func badSessionEscapedPlain(n string) []string {
+	return []string{"attach-session", "-t", commandWord(n)} // want `a session command needs the target`
+}
+
+func badSessionEscapedColon(t *Tmux, n string) {
+	t.Run("kill-session", "-t", commandWord("="+n+":")) // want `a session command needs the target`
+}
+
+func badPaneEscapedBare(t *Tmux, n string) {
+	t.Run("send-keys", "-t", commandWord("="+n)) // want `a pane command needs the target paneTarget`
+}
+
 func badPaneBare(t *Tmux, n string) {
 	t.Run("send-keys", "-t", "="+n) // want `a pane command needs the target paneTarget`
 }

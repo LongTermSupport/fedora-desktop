@@ -1,6 +1,6 @@
 # Plan 00223: ccy one confirm relaunch
 
-**Status**: Not Started (plan only; decisions C1-C22 open, coordinator defaults stated)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/78; a fresh plan is made there
 **Created**: 2026-10-23
 **Owner**: joseph
 **Priority**: Medium

@@ -4,8 +4,10 @@
 package cmdmain
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"syscall"
 )
 
@@ -44,19 +46,41 @@ func RefuseClosedStdout() bool {
 const privateReportMode = 0o600
 
 // WriteReportPrivate writes the machine report readable by its owner only, as the gates whose
-// report is read back by the same account do. The umask can only narrow it further.
+// report is read back by the same account do; replaced whole (ReplaceFile).
 func WriteReportPrivate(path string, data []byte) error {
-	return os.WriteFile(path, data, privateReportMode)
+	return ReplaceFile(path, data, privateReportMode)
 }
 
 // reportMode is the report's permission: it holds repository paths and finding text, no secrets.
 const reportMode = 0o644
 
-// WriteReport writes the machine report where the caller said.
+// WriteReport writes the machine report where the caller said, readable by other users (a CI
+// step, qa-all); replaced whole (ReplaceFile).
 func WriteReport(path string, data []byte) error {
-	if err := os.WriteFile(path, data, reportMode); err != nil {
-		return err
+	return ReplaceFile(path, data, reportMode)
+}
+
+// ReplaceFile replaces the file at path whole with data at exactly mode (the umask does not
+// narrow it): a sibling made by os.CreateTemp (a random name, created exclusively) is written,
+// then renamed over path, so a reader sees the old file or the new one, never a part of either,
+// and two writers at once leave one whole file (fedora-desktop#554).
+func ReplaceFile(path string, data []byte, mode os.FileMode) error {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
+	if err != nil {
+		return fmt.Errorf("create a sibling of %s: %w", path, err)
 	}
-	// The umask must not narrow it: other users (a CI step, qa-all) read the report.
-	return os.Chmod(path, reportMode)
+	tmp := f.Name()
+	if _, err := f.Write(data); err != nil {
+		return errors.Join(fmt.Errorf("write %s: %w", tmp, err), f.Close(), os.Remove(tmp))
+	}
+	if err := f.Chmod(mode); err != nil {
+		return errors.Join(fmt.Errorf("chmod %s: %w", tmp, err), f.Close(), os.Remove(tmp))
+	}
+	if err := f.Close(); err != nil {
+		return errors.Join(fmt.Errorf("close %s: %w", tmp, err), os.Remove(tmp))
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return errors.Join(fmt.Errorf("replace %s: %w", path, err), os.Remove(tmp))
+	}
+	return nil
 }

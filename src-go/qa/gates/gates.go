@@ -8,6 +8,7 @@ package gates
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -195,6 +196,9 @@ func CheckScripts(root string, gs []Gate) error {
 			continue
 		}
 		info, err := os.Stat(filepath.Join(root, g.Argv[0]))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("gate %q (line %d) runs %s, which cannot be looked at under %s: %w", g.Name, g.Line, g.Argv[0], root, err)
+		}
 		if err != nil || !info.Mode().IsRegular() {
 			return fmt.Errorf("gate %q (line %d) runs %s, which is not a file under %s", g.Name, g.Line, g.Argv[0], root)
 		}

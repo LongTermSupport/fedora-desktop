@@ -44,3 +44,43 @@ rules:
       category: correctness
       confidence: HIGH
       dbf-class: a unit a boot target wants whose start waits on something slow, holding the target
+
+  # Rule: a unit that runs a command from the user's ~/.local/bin puts that directory on its
+  # PATH (Defence Before Fix; CLAUDE/QA.md "unit-local-bin-off-path"; fedora-desktop#635).
+  #
+  # A user manager started at boot through linger has systemd's default PATH, with no
+  # ~/.local/bin. The unit's own command is named by its full path and starts, but whatever it
+  # runs by bare name, and every process it leaves behind, inherits that PATH and cannot find
+  # the user's commands. ccy-sessions-restore.service restored sessions whose launcher ran
+  # ccy-teams by bare name: exit 127, and the session never came back.
+  #
+  # WRONG: [Service] ExecStart=%h/.local/bin/tool run
+  # RIGHT: [Service] Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+  #        ExecStart=%h/.local/bin/tool run
+  #
+  # Read as unit-holds-boot-target reads a unit: from one [Unit] to the next, keys at a line
+  # start, after an opening quote or after a \n escape. The finding is the unit's [Unit] line.
+  # Any Exec*= key whose value names .local/bin under %h, $HOME, ~, /home/<user> or a Jinja
+  # home is judged; an Environment= line that sets PATH with that directory as one of its
+  # entries clears it.
+  - id: unit-local-bin-off-path
+    pattern-regex: '(?ms)\[Unit\](?=(?:(?!\[Unit\]).)*?(?:^[ \t]*[\x22\x27`]?|\\n)Exec[A-Za-z]*=[^\n]*?(?:%h|\$\{?HOME\}?|~|/home/[^/\s]+|\{\{[^}\n]*\}\})/\.local/bin/)(?!(?:(?!\[Unit\]).)*?(?:^[ \t]*[\x22\x27`]?|\\n)Environment=[^\n]*?\bPATH=(?:[^\s:\x22\x27`\\]*:)*?(?:%h|/home/(?:\{\{[^}\n]*\}\}|[^/\s:]+)|\{\{[^}\n]*\}\})/\.local/bin/?(?=[:\s\x22\x27`]|\\n|$))'
+    message: >
+      unit-local-bin-off-path: this unit runs a command from the user's ~/.local/bin but does
+      not put that directory on its PATH, so what the command runs by bare name, and every
+      process it starts, cannot find the user's commands when the user manager started at
+      boot. Add Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin to [Service].
+      See CLAUDE/QA.md "unit-local-bin-off-path".
+    paths:
+      exclude:
+        # This rule and its fixture.
+        - '.semgrep/boot-hold.*'
+        # Records, not code, as for unit-holds-boot-target.
+        - 'CLAUDE/Plan/**/*.md'
+        - 'docs/*changelog*.md'
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a unit running a command from ~/.local/bin without that directory on its PATH

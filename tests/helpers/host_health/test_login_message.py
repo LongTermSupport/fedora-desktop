@@ -652,7 +652,7 @@ class TestOnDemand(unittest.TestCase):
         with tempfile.TemporaryDirectory() as base:
             text = self._run(base, {"health": []}, now="2026-09-14T17:00:00Z")
             self.assertIn("collected today", text)
-            self.assertNotIn("-1", text)
+            self.assertNotIn("-1 day", text)
 
     def test_a_clean_host_collected_yesterday_says_so(self) -> None:
         with tempfile.TemporaryDirectory() as base:
@@ -710,7 +710,7 @@ class TestTheCommandThatClearsChangedPlays(unittest.TestCase):
     `run.bash --changed`, its path resolved where the code runs, never written in."""
 
     def test_a_stale_or_failed_play_yields_the_command(self) -> None:
-        for state in ("stale", "failed"):
+        for state in ("stale", "failed", "unrecorded"):
             command = login_message.run_changed_command(
                 with_plays([{"play": "playbooks/imports/play-a.yml", "state": state}]),
                 checkout="/home/me/fedora-desktop",

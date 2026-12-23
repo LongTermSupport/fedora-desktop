@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Unit-test the Ctrl+R history search (Plan 00138): the ranker
-# (files/home/.local/bin/bash-history-rank) and the recorder and key binding
+# (files/home/.local/bin/_bash-history-rank) and the recorder and key binding
 # (files/home/bashrc-includes/history-search.bash).
 #
 # WHAT IS AT STAKE. The recorder runs at every prompt of every terminal, so a defect is
@@ -16,7 +16,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-RANKER="$REPO_ROOT/files/home/.local/bin/bash-history-rank"
+RANKER="$REPO_ROOT/files/home/.local/bin/_bash-history-rank"
 INCLUDE="$REPO_ROOT/files/home/bashrc-includes/history-search.bash"
 
 for f in "$RANKER" "$INCLUDE"; do
@@ -141,7 +141,7 @@ state="$home/.local/state/bash"
 mkdir -p "$state" "$WORK_DIR/start" "$WORK_DIR/A" "$WORK_DIR/B" "$WORK_DIR/bin"
 chmod 0700 "$state"
 # The include calls the ranker by name, as ~/.local/bin puts it on PATH on a host.
-ln -s "$RANKER" "$WORK_DIR/bin/bash-history-rank"
+ln -s "$RANKER" "$WORK_DIR/bin/_bash-history-rank"
 
 # The include does nothing for root, which keeps stock Ctrl+R, and a ccy container runs
 # this gate as root. There the shell runs in a user namespace as uid 1000, which is root
@@ -250,6 +250,24 @@ check "nor in the Ctrl+R context file; the recorded lines are" "0:4" \
 # The stub records its arguments and answers with the first candidate it was handed, or
 # exits 130 as fzf does on Esc.
 echo "== Ctrl+R"
+# Down and Up run _bash-history-pick by the full path the play installs it at. The picker is
+# driven here with the helper built from this checkout, in a copy of the include that names it
+# instead (history-record.bash linked beside the copy).
+picker="$(<"$INCLUDE")"
+pick_path=/usr/local/bin/_bash-history-pick
+if [[ "$picker" != *"$pick_path"* ]]; then
+    echo "FAIL: $INCLUDE names no $pick_path, so this test would not drive the helper." >&2
+    exit 1
+fi
+mkdir -p "$WORK_DIR/pickbin" "$WORK_DIR/include"
+if ! build_out=$(cd "$REPO_ROOT/src-go" && go build -trimpath -buildvcs=false -o "$WORK_DIR/pickbin/_bash-history-pick" ./cmd/bash-history-pick 2>&1); then
+    printf 'FAIL: building _bash-history-pick:\n%s\n' "$build_out" >&2
+    exit 1
+fi
+PICKER="$WORK_DIR/include/history-search.bash"
+printf '%s\n' "${picker//"$pick_path"/"$WORK_DIR/pickbin/_bash-history-pick"}" >"$PICKER"
+ln -s "${INCLUDE%/*}/history-record.bash" "$WORK_DIR/include/history-record.bash"
+
 cat >"$WORK_DIR/bin/fzf" <<'STUB'
 #!/usr/bin/env bash
 printf 'ARG:%s\n' "$@" >"${STUB_ARGS_FILE}"
@@ -269,7 +287,7 @@ printf '1\t0\t%s\t%s\0' "$WORK_DIR/B" "cmd-for-B" >"$search_state/context"
 chmod 0600 "$search_state/context"
 
 search_script="$(cat <<EOF
-HISTFILE=$search_state/history; export STUB_ARGS_FILE=$WORK_DIR/stub-args; source $INCLUDE
+HISTFILE=$search_state/history; export STUB_ARGS_FILE=$WORK_DIR/stub-args; source $PICKER
 cd $WORK_DIR/B
 READLINE_LINE=secretline; READLINE_POINT=5; __history_search; printf 'PROBE-LINE:%s|%s\n' "${dollar}READLINE_LINE" "${dollar}READLINE_POINT"
 READLINE_LINE=secretline; READLINE_POINT=5; STUB_MODE=esc __history_search; printf 'PROBE-ESC:%s|%s\n' "${dollar}READLINE_LINE" "${dollar}READLINE_POINT"
@@ -285,7 +303,7 @@ check "Esc leaves the typed line and cursor alone" \
 # local user through /proc; its environment is not, so the query must travel there.
 check "what was typed reaches fzf through its environment" "1" "$(grep -cx 'ENV:secretline' "$WORK_DIR/stub-args")"
 check "the picker's footer names both helpers" "1" \
-    "$(grep -c -E '^ARG:--footer=nohist=1 .+histclean' "$WORK_DIR/stub-args")"
+    "$(grep -c -E '^ARG:--footer=.*nohist=1 .+histclean' "$WORK_DIR/stub-args")"
 check "what was typed appears in none of fzf's arguments" "0" "$(awk '/^ARG:/ && /line/ && /secret/' "$WORK_DIR/stub-args" | wc -l)"
 # Without this bind the environment variable is set and never read: the query would
 # silently stop working while both checks above stayed green.
@@ -306,7 +324,7 @@ if ! command -v fzf >/dev/null; then
     exit 1
 fi
 mkdir -p "$WORK_DIR/realbin"
-ln -s "$RANKER" "$WORK_DIR/realbin/bash-history-rank"
+ln -s "$RANKER" "$WORK_DIR/realbin/_bash-history-rank"
 # fzf before 0.63 has no --footer and refuses it; a shim drops that one cosmetic flag so the
 # fzf of an older machine can still be driven. The pinned fzf (vars/fzf-pin.yml) has it.
 if [[ "$(fzf --help)" != *--footer* ]]; then
@@ -316,7 +334,7 @@ if [[ "$(fzf --help)" != *--footer* ]]; then
     chmod 0755 "$WORK_DIR/realbin/fzf"
 fi
 printf '#!/bin/bash\nHISTFILE=%s; source %s; cd %s; PS1="READY> "\n' \
-    "$search_state/pick-history" "$INCLUDE" "$WORK_DIR/B" >"$WORK_DIR/pick-rc"
+    "$search_state/pick-history" "$PICKER" "$WORK_DIR/B" >"$WORK_DIR/pick-rc"
 pick_sock="$WORK_DIR/pick-sock"
 
 # wait_screen <regex> — until a line of the pane matches; 0 when it did, 1 after about ten seconds.
@@ -333,18 +351,19 @@ wait_screen() {
 # key name), reads the screen, presses Enter, and leaves the line in pick_line, the screen
 # before Enter in pick_screen.
 pick() {
-    local key
+    local key typed
     rm -f "$WORK_DIR/pick-out"
     printf '%s\n' "cmd-two" "cmd-three" >"$search_state/pick-history"
     printf '1\t0\t%s\t%s\0' "$WORK_DIR/B" "cmd-for-B" >"$search_state/context"
     tmux -S "$pick_sock" kill-server 2>/dev/null
     tmux -S "$pick_sock" new-session -d -s p -x 100 -y 24 \
-        "${as_desktop_user[@]}" env "HOME=$search_home" "PATH=$WORK_DIR/realbin:$PATH" bash --rcfile "$WORK_DIR/pick-rc" -i
+        "${as_desktop_user[@]/%;/\\;}" env "HOME=${search_home/%;/\\;}" "PATH=$WORK_DIR/realbin:${PATH/%;/\\;}" bash --rcfile "$WORK_DIR/pick-rc" -i
     wait_screen "READY>"
     tmux -S "$pick_sock" send-keys -t p "READLINE_LINE=; __history_search; printf '%s' \"${dollar}READLINE_LINE\" >$WORK_DIR/pick-out" Enter
     wait_screen "^history"
     for key in "$@"; do
-        if [ "${key#t:}" != "$key" ]; then tmux -S "$pick_sock" send-keys -t p -l -- "${key#t:}"; else tmux -S "$pick_sock" send-keys -t p "$key"; fi
+        typed="${key#t:}"
+        if [ "$typed" != "$key" ]; then tmux -S "$pick_sock" send-keys -t p -l -- "${typed/%;/\\;}"; else tmux -S "$pick_sock" send-keys -t p "${key/%;/\\;}"; fi
         sleep 0.5
     done
     pick_screen="$(tmux -S "$pick_sock" capture-pane -t p -p)"
@@ -362,8 +381,9 @@ pick() {
 pick t:cmd
 check "Enter on a query that matches takes the query as typed, not the top match" "cmd" "$pick_line"
 check "the prompt says Enter takes what was typed" "1" "$(printf '%s\n' "$pick_screen" | grep -c 'Enter: as typed')"
+# "cmd" matches cmd-for-B (run in this directory, so ranked first), cmd-three and cmd-two.
 pick t:cmd Down
-check "after arrowing down, Enter takes the highlighted match" "cmd-three" "$pick_line"
+check "after one Down, Enter takes the first match" "cmd-for-B" "$pick_line"
 check "the prompt says Enter takes this match" "1" "$(printf '%s\n' "$pick_screen" | grep -c 'Enter: this match')"
 pick t:cmd Down t:-t
 check "typing after a move returns Enter to the query" "cmd-t" "$pick_line"
@@ -373,6 +393,23 @@ check "Enter with no match takes the query" "zzz-no-match" "$pick_line"
 pick
 check "Enter with nothing typed takes the highlighted match" "cmd-for-B" "$pick_line"
 check "and the prompt says so" "1" "$(printf '%s\n' "$pick_screen" | grep -c 'Enter: this match')"
+
+# The typed query is the starting row (Plan 00288): the first Down takes match 1, not match 2.
+pick t:cmd-t Down
+check "one Down on a query with one match takes that match" "cmd-three" "$pick_line"
+check "and the prompt says Enter takes it" "1" "$(printf '%s\n' "$pick_screen" | grep -c 'Enter: this match')"
+pick t:cmd C-n
+check "Ctrl+N is Down" "cmd-for-B" "$pick_line"
+pick t:cmd Down Down
+check "a second Down moves to the next match" "cmd-three" "$pick_line"
+pick t:cmd Down Up
+check "Up from the first match returns to what was typed" "cmd" "$pick_line"
+check "and the prompt says so" "1" "$(printf '%s\n' "$pick_screen" | grep -c 'Enter: as typed')"
+pick t:cmd Down Down Up
+check "Up below the first match moves up a match" "cmd-for-B" "$pick_line"
+pick t:cmd Up
+check "Up on the query row stays on what was typed" "cmd" "$pick_line"
+check "the footer names Down and Up" "1" "$(printf '%s\n' "$pick_screen" | grep -c 'Down: to the matches')"
 
 printf '\npassed: %s failed: %s\n' "$passed" "$failed"
 [ "$failed" -eq 0 ]

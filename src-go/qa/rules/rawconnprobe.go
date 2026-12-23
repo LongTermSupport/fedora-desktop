@@ -31,8 +31,9 @@ Not caught: a callback that reads its descriptor and still answers without testi
 (logging it, comparing it with a bound only).
 
 How to fix: test the descriptor on every call, as the keeper's pidfd wait does:
-unix.Poll([]unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}, 0), answering true when it
-reports the descriptor ready or fails; or read from it and answer false only on EAGAIN.`,
+unix.Poll([]unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}, 0), asked again on EINTR
+(project_interrupted_wait) and answering true when it reports the descriptor ready or fails;
+or read from it and answer false only on EAGAIN.`,
 	Run:        perPass(runRawConnProbe),
 	ResultType: noResultType,
 }
@@ -63,7 +64,7 @@ func runRawConnProbe(pass *analysis.Pass) {
 // func(func(uintptr) bool) error.
 func isRawConnWait(pass *analysis.Pass, call *ast.CallExpr) bool {
 	sel, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok || (sel.Sel.Name != "Read" && sel.Sel.Name != "Write") || len(call.Args) != 1 {
+	if !ok || (sel.Sel.Name != methodRead && sel.Sel.Name != "Write") || len(call.Args) != 1 {
 		return false
 	}
 	m, isFunc := pass.TypesInfo.Uses[sel.Sel].(*types.Func)

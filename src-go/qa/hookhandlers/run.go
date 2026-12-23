@@ -32,6 +32,12 @@
 //     HOOK-HANDLERS-OK N test(s) under .claude/hooks/handlers (and ", M skipped" when any were);
 //     1 is exit 1; anything else (no tests collected, a usage error, a timeout, a process left
 //     behind, a pass with no count) is exit 2.
+//   - K9 Before anything runs, CI's exempt run included: every handler module (a .py file
+//     directly in an event directory of .claude/hooks/handlers, its name not starting with "_")
+//     has an entry in .claude/hooks-daemon.yaml's plugins.plugins with its path and that directory
+//     as its event_type, and every entry names such a module. The daemon loads a project handler
+//     only through that list, and the handler's own tests call it directly, so they pass while it
+//     never runs (Plan 00284). A mismatch is exit 1 naming each; an unreadable config is exit 2.
 //
 // stdout is the one verdict line; pytest's output and every diagnostic go to stderr.
 package hookhandlers
@@ -41,6 +47,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -104,8 +111,11 @@ type Env struct {
 	Resolve rootpath.Eval
 	// Getenv reads the environment.
 	Getenv func(string) string
-	// IsDir says whether a path is a directory.
-	IsDir func(string) bool
+	// IsDir says whether a path is a directory: false and no error for a path that is not there,
+	// an error for one that could not be looked at.
+	IsDir func(string) (bool, error)
+	// Open returns the file system rooted at a directory (os.DirFS; a test gives its own tree).
+	Open func(root string) fs.FS
 	// Runner starts every program.
 	Runner proc.Runner
 	// Timeout bounds the test run; zero is defaultTimeout.
@@ -163,6 +173,23 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 		out.Block(usageText)
 		return ExitOK
 	}
+	root, err := rootpath.RootVia(env.Resolve, env.Cwd, opts.Root, opts.Scripts)
+	if err != nil {
+		errOut.Line("ERROR: " + err.Error())
+		return ExitCannotRun
+	}
+	found, err := unregistered(env.Open(root))
+	if err != nil {
+		errOut.Line("ERROR: " + err.Error())
+		return ExitCannotRun
+	}
+	if len(found) > 0 {
+		errOut.Line(fmt.Sprintf("ERROR: %d handler module(s) the daemon does not load as written:", len(found)))
+		for _, f := range found {
+			errOut.Line("  " + f)
+		}
+		return ExitFailed
+	}
 	if reason := strings.TrimSpace(env.Getenv(exemptVar)); reason != "" {
 		if env.Getenv("GITHUB_ACTIONS") != "true" {
 			errOut.Line("ERROR: " + exemptVar + " is set, but the exemption is honoured only on GitHub Actions, where .github/workflows/qa.yml sets it; unset it and run the gate")
@@ -170,11 +197,6 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 		}
 		out.Line("HOOK-HANDLERS-EXEMPT " + reason)
 		return ExitOK
-	}
-	root, err := rootpath.RootVia(env.Resolve, env.Cwd, opts.Root, opts.Scripts)
-	if err != nil {
-		errOut.Line("ERROR: " + err.Error())
-		return ExitCannotRun
 	}
 	g := &gate{env: env, root: root, errOut: errOut}
 	code, verdict, err := g.check()
@@ -212,13 +234,21 @@ func (g *gate) check() (ExitCode, string, error) {
 // daemonDir is the daemon's directory (K3).
 func (g *gate) daemonDir() (string, error) {
 	if set := g.env.Getenv(daemonRootVar); set != "" {
-		if !g.env.IsDir(set) {
+		isDir, err := g.env.IsDir(set)
+		if err != nil {
+			return "", cannot("cannot look at %s: %v", set, err)
+		}
+		if !isDir {
 			return "", cannot("%s=%s is not a directory: point it at the daemon, or unset it", daemonRootVar, set)
 		}
 		return set, nil
 	}
 	own := filepath.Join(g.root, ".claude", "hooks-daemon")
-	if g.env.IsDir(own) {
+	ownIsDir, err := g.env.IsDir(own)
+	if err != nil {
+		return "", cannot("cannot look at %s: %v", own, err)
+	}
+	if ownIsDir {
 		return own, nil
 	}
 	common, err := g.ask([]string{"git", "-C", g.root, "rev-parse", "--path-format=absolute", "--git-common-dir"}, "git cannot say where the main checkout is")
@@ -226,7 +256,11 @@ func (g *gate) daemonDir() (string, error) {
 		return "", err
 	}
 	main := filepath.Join(filepath.Dir(common), ".claude", "hooks-daemon")
-	if !g.env.IsDir(main) {
+	mainIsDir, err := g.env.IsDir(main)
+	if err != nil {
+		return "", cannot("cannot look at %s: %v", main, err)
+	}
+	if !mainIsDir {
 		return "", cannot("no hooks daemon at %s or %s: %s", own, main, provisionFix)
 	}
 	return main, nil

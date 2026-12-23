@@ -18,7 +18,7 @@ daemon:
   log_level: INFO
   enable_hello_world_handlers: false
   enforce_single_daemon_process: true  # Auto-enabled (container detected)
-  expected_version: "3.74.0"  # daemon version this project expects; `provision.sh` installs exactly this
+  expected_version: "3.80.17"  # daemon version this project expects; `provision.sh` installs exactly this
 
 # Where the work-DRIVING machinery may run (daemon Plan 00498): declared persistent
 # crons, the failsafe-recovery cron and its advice, goal injection, the goal-ledger
@@ -38,14 +38,16 @@ ccy:
   deploy_supervisor: true
 
 # Branch policy (daemon v3.72.0). The repository's own policy is scripts/branch-policy.toml
-# (cap 10, the release and architecture lines exempt), judged daily by qa-branch-hygiene.
-# F<nn> release lines and F44-arm are never counted, judged or deleted by an agent.
+# (cap 10, the release lines exempt), judged daily by qa-branch-hygiene.
+# F<nn> release lines are never counted, judged or deleted by an agent; F44 is the aarch64 line too.
 # wip.mode is block, at the owner's request: while open work is over the cap, no new branch or
 # isolated agent is created, so existing branches are finished, parked or deleted first.
 branches:
-  exempt: ["F[0-9][0-9]", "F[0-9][0-9]-arm"]
+  exempt: ["F[0-9][0-9]"]
   wip:
-    cap: 10
+    # TEMPORARY: the owner approved a lifted cap until the proven-landed branches are cleared with
+    # hooks-daemon v3.80.2; the cap then returns to 10.
+    cap: 25
     mode: block
   sweep:
     behind_threshold: 50
@@ -53,6 +55,18 @@ branches:
   # branches; advise only printed the delete, and nothing ran it (Plan 00250 TRIAGE cause 2).
   cleanup_after_merge:
     mode: act
+  # For now, the owner's answer of 22 Dec (Q173): the removal-rate limit must never hold back
+  # branch hygiene, so agreed no-value removals are not deferred while the limit itself is
+  # discussed with hooks-daemon. window_days keeps its default.
+  reject:
+    refuse_after: 1000
+
+# Scratch policy (daemon Plan 00627). A loose file made directly in a scratch root, outside a
+# session directory made by `hooks-daemon scratch new`, is refused, so a seat's scratch is owned,
+# expires and is swept; an advisory left loose files piling up across seats and worktrees.
+scratch:
+  sweep:
+    unowned_entry: block
 
 # Plan workflow + QA policy.
 # Made explicit in Plan 00059 (the daemon otherwise synthesises this block from
@@ -88,7 +102,7 @@ plan_workflow:
       - meta-deploy.bash
       - meta-deploy.list
       - _planlib.inc.bash
-    journal:                   # Plan journalling (daemon v3.40.0). All checks advise-only unless mode: block.
+    journal:                   # Plan journalling (daemon v3.40.0). Checks advise unless mode: block, but journal-dayfile-is-today has its own today_only_mode and blocks by default.
       enabled: true
       grandfather_before: 60   # plans 00001-00059 predate journalling — never nag them to add a JOURNAL/
 
@@ -113,7 +127,7 @@ handlers:
     secret_file_guard: {enabled: true}                      # Never read *.secret*/vault-pass/SSH keys into context
     daemon_location_guard: {enabled: true, priority: 11}    # Prevent cd into .claude/hooks-daemon
     absolute_path: {enabled: true, priority: 12}            # Require absolute paths in file operations
-    error_hiding_blocker: {enabled: true, priority: 13}     # Block || true, except: pass, empty catch
+    error_hiding_blocker: {enabled: true, priority: 13, options: {exclude_paths: [".semgrep/*.bash"]}}  # Block || true, except: pass, empty catch; the semgrep fixtures hold deliberately bad lines (owner approved, Q84)
     security_antipattern: {enabled: true, priority: 15}     # Block hardcoded secrets and injection
     pipe_blocker: {enabled: true, priority: 15}             # Block dangerous pipe patterns
     worktree_file_copy: {enabled: true, priority: 15}       # Prevent worktree file copies
@@ -204,6 +218,10 @@ handlers:
     british_english: {enabled: true, priority: 60}          # Warn about American English spellings
     review_round_advisor: {enabled: true, priority: 60}     # Advise from the 4th review round on one plan or branch
     subagent_full_qa_blocker: {enabled: true}               # Full-suite QA belongs to the coordinator, not a sub-agent
+    # Enabled at the v3.76.0 config review (owner: apply all).
+    write_protected_paths: {enabled: true}                  # Inert until options.paths lists files kept read-only for agents
+    github_issue_assignment_guard: {enabled: true}          # Issue-tied work needs an issue assigned to this account
+    long_running_command_guard: {enabled: true}             # A likely-long foreground Bash call goes to run_in_background
 
   # PostToolUse handlers (run after tool execution)
   post_tool_use:
@@ -268,6 +286,16 @@ handlers:
           # and plans, nothing else. The daemon has no built-in text for this id yet and
           # ignores it, so this entry is the durable record, not an injected authorisation.
           - id: watchlist-issue-filing
+            enabled: true
+          # The owner's answer to Q95 ("May agents clean up expired scratch files in
+          # fedora-desktop on their own?"), 9 Dec: "agents MUST be able to do their own
+          # housekeeping. Uncontrolled scratch is not acceptable at all and must be fixed.
+          # Normal housekeeping and clean up MUST NOT be a human task". Lets an agent run
+          # `hooks-daemon housekeeping --run scratch-sweep-apply`: it archives expired
+          # entries restorably and deletes archives past retention, never a kept, in-TTL
+          # or in-use entry. It does not pack idle in-TTL entries, so scratch over its
+          # block cap but not yet expired stays until those entries expire.
+          - id: scratch-expired-cleanup
             enabled: true
     idle_housekeeping_advisory: {enabled: true}  # Report-first housekeeping after repeated no-op recovery ticks
 
@@ -405,4 +433,16 @@ plugins:
     - path: ".claude/hooks/handlers/pre_tool_use/hidden_git_mutation.py"
       event_type: "pre_tool_use"
       handlers: ["HiddenGitMutationHandler"]
+      enabled: true
+
+    # A session starts told when the repository's git hooks do not run here (Plan 00265 R84)
+    - path: ".claude/hooks/handlers/session_start/hooks_path.py"
+      event_type: "session_start"
+      handlers: ["HooksPathHandler"]
+      enabled: true
+
+    # A session starts told which plans another long-lived line holds a newer copy of (Plan 00284)
+    - path: ".claude/hooks/handlers/session_start/plan_drift.py"
+      event_type: "session_start"
+      handlers: ["PlanDriftHandler"]
       enabled: true

@@ -4,8 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccclaude"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/engine"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccylimits"
 )
 
 const (
@@ -32,6 +31,11 @@ type session struct {
 	TimeZone string
 	Term     string
 	Continue bool
+	// Window is the auto-compact window's environment entries (compactwindow.Window.Env): none
+	// when the folder's own settings name autoCompactWindow.
+	Window []string
+	// Limits is ccy's limit set, which every ccc container runs with (project_container_pids_limit).
+	Limits ccylimits.Limits
 }
 
 // networkArgs is the container's network: the network ccy uses by default, never the host's,
@@ -49,11 +53,11 @@ func sessionArgs(s session) []string {
 	if termName == "" {
 		termName = "xterm"
 	}
-	args := []string{
-		"run", "--rm", "--interactive", "--tty", "--pids-limit", pidsLimit,
+	args := s.Limits.Run(
+		"--interactive", "--tty",
 		"--name", s.Name,
-		"--label", "ccc=true", "--label", "ccc-agent=" + s.Agent.Name,
-	}
+		"--label", "ccc=true", "--label", "ccc-agent="+s.Agent.Name,
+	)
 	args = append(args, networkArgs()...)
 	args = append(args,
 		"--entrypoint", "/usr/bin/tini",
@@ -70,19 +74,18 @@ func sessionArgs(s session) []string {
 		"--env", "COLORTERM=truecolor",
 		"--env", s.Agent.ConfigEnv+"="+containerState,
 		"--env", "IS_SANDBOX=1",
-		"--env", ccclaude.WindowVar+"="+ccclaude.DefaultWindow,
-		image, "--",
 	)
+	for _, entry := range s.Window {
+		args = append(args, "--env", entry)
+	}
+	args = append(args, image, "--")
 	return append(args, s.Agent.Command(s.Continue)...)
 }
 
-// pidsLimit is every ccc container's --pids-limit: ccy's default, so a fork bomb inside a
-// session stops at a bound ccy chose and not at the engine's (project_container_pids_limit).
-var pidsLimit = strconv.Itoa(engine.PidsLimitDefault)
-
-// signInArgs is the podman argv of a sign-in: a throwaway container with nothing mounted.
-func signInArgs(a Agent) []string {
-	args := []string{"run", "--rm", "--interactive", "--tty", "--pids-limit", pidsLimit}
+// signInArgs is the podman argv of a sign-in: a throwaway container with nothing mounted, under
+// the same limit set as a session.
+func signInArgs(a Agent, l ccylimits.Limits) []string {
+	args := l.Run("--interactive", "--tty")
 	args = append(args, networkArgs()...)
 	args = append(args, "--entrypoint", a.Entrypoint, image)
 	return append(args, a.SignIn...)

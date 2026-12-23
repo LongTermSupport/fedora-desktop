@@ -19,7 +19,12 @@
 #     that already has one. A session is on ONE terminal or none; two terminals mirroring
 #     the same claude cannot happen, whoever races whom.
 #
-# Session names mirror container names: ccy-<project>, then ccy-<project>-2, and so on.
+# Session names are <launcher>-<project>, then <launcher>-<project>-2, and so on; a launch in
+# team seats is named for them instead, <launcher>-<team>-<project>-<role>, or -<seat> where two
+# seats share a role (ccy-teams internal session-name), so the tab, which tmux titles with the
+# session name, shows the seat. A
+# container is not named after its session: it is <project>_yolo, tied to the session by its
+# ccy-session label.
 # Running ccy in a project that has a detached session — the one a dead terminal left
 # behind — offers to re-attach it; a session open in another terminal is never offered
 # there. Taking one over from another terminal is the Go ccy-sessions' (Ctrl-T in its picker).
@@ -36,8 +41,10 @@ CCY_TMUX_SOCKET="ccy"
 : "${CCY_TMUX_SESSION_PREFIX:=ccy}"
 
 # The same tmux invocation everywhere, so no call can land on the default server by mistake.
+# Each word's final ';' is escaped (\;), so a word ending in one cannot end the command and
+# start another (tmuxccy's commandWord is the same escape; rule tmux-command-word-unescaped).
 ccy_tmux() {
-    tmux -L "$CCY_TMUX_SOCKET" "$@"
+    tmux -L "$CCY_TMUX_SOCKET" "${@/%;/\\;}"
 }
 
 # ccy_tmux_list — every session on CCY's server as "<name> <attached-count> <directory>",
@@ -49,7 +56,7 @@ ccy_tmux_list() {
         printf '%s\n' "$listing"
         return 0
     fi
-    if [[ "$listing" == *"no server running"* ]] || [[ "$listing" == *"No such file or directory"* ]]; then
+    if [[ "$listing" == *"no server running"* || "$listing" == *"No such file or directory"* ]]; then
         return 0
     fi
     print_error "tmux list-sessions failed: $listing"
@@ -64,23 +71,20 @@ ccy_tmux_project_sessions() {
     local listing name attached dir
     listing=$(ccy_tmux_list) || return 1
     while read -r name attached dir; do
-        [[ -n "$name" ]] || continue
+        # An empty line has no name, which the prefix match below already refuses.
         if [[ "$dir" == "$PWD" && "$name" == "${CCY_TMUX_SESSION_PREFIX}-"* ]]; then
             printf '%s %s %s\n' "$name" "$attached" "$dir"
         fi
     done <<<"$listing"
 }
 
-# ccy_tmux_next_name <project> — the first free session name for a project.
+# ccy_tmux_next_name <project> [seats] — "<name>[ yes]": the first free session name for a
+# project, or for the seats of a --teams launch (named for them, so the tab shows them), or the
+# name of the one stopped record of this directory, launcher and seats (a declared session), which
+# the launch then takes over; " yes" when that record is marked fresh-if-no-conversation, a mark
+# the new record keeps. ccy-teams internal session-name is the one home of all of it.
 ccy_tmux_next_name() {
-    local base="${CCY_TMUX_SESSION_PREFIX}-$1" listing n=1 candidate
-    listing=$(ccy_tmux_list) || return 1
-    candidate="$base"
-    while awk -v want="$candidate" '$1 == want { found = 1 } END { exit found ? 0 : 1 }' <<<"$listing"; do
-        n=$((n + 1))
-        candidate="${base}-${n}"
-    done
-    printf '%s\n' "$candidate"
+    ccy-teams internal session-name "$CCY_TMUX_SESSION_PREFIX" "$1" "${2:-}" "$PWD"
 }
 
 # ccy_tmux_is_detached <name> — true only if the session exists and no client is on it, as
@@ -91,12 +95,11 @@ ccy_tmux_next_name() {
 ccy_tmux_is_detached() {
     local clients rc=0
     clients=$(_ccy_tmux_clients "$1") || rc=$?
-    if [[ "$rc" -eq 2 ]]; then
-        return 1
-    elif [[ "$rc" -ne 0 ]]; then
-        return 2
-    fi
-    [[ -z "$clients" ]]
+    case "$rc" in
+    0) [[ -z "$clients" ]] ;;
+    2) return 1 ;;
+    *) return 2 ;;
+    esac
 }
 
 # The hook that enforces one terminal per session. It runs on the server for every attach;
@@ -126,12 +129,14 @@ ccy_tmux_attach() {
         return 1
     fi
     clients=$(_ccy_tmux_clients "$name") || rc=$?
-    if [[ "$rc" -eq 2 ]]; then
+    case "$rc" in
+    0) ;;
+    2)
         echo "'$name' has ended." >&2
         return 0
-    elif [[ "$rc" -ne 0 ]]; then
-        return 1
-    fi
+        ;;
+    *) return 1 ;;
+    esac
     if [[ -n "$clients" ]]; then
         print_error "'$name' is open in another terminal, so this terminal was not attached to it."
         return 3
@@ -179,8 +184,7 @@ ccy_tmux_teams_arg() {
 # ccy_tmux_seats_shared <wanted> <held> — true when the two canonical lists
 # (`<seat>@<team>,...`) name a seat in common. PURE.
 ccy_tmux_seats_shared() {
-    local item
-    local -a wanted=()
+    local item wanted=()
     IFS=, read -r -a wanted <<<"$1"
     for item in "${wanted[@]}"; do
         [[ ",$2," == *",$item,"* ]] && return 0
@@ -264,15 +268,12 @@ ccy_tmux_offer() {
 # directory (the seats a session holds); a column not given is left out altogether rather
 # than padded.
 ccy_tmux_row() {
-    local state="detached"
+    local state="detached" extra=""
     if [[ "$2" != "0" ]]; then
         state="open elsewhere"
     fi
-    if [[ -n "${4:-}" ]]; then
-        printf '%-28s  %-15s  %-22s  %s' "$1" "$state" "$4" "${3/#${HOME}/\~}"
-        return 0
-    fi
-    printf '%-28s  %-15s  %s' "$1" "$state" "${3/#${HOME}/\~}"
+    [[ -z "${4:-}" ]] || printf -v extra '%-22s  ' "$4"
+    printf '%-28s  %-15s  %s%s' "$1" "$state" "$extra" "${3/#${HOME}/\~}"
 }
 
 # ccy_tmux_header <keys line> [more lines...] — the picker header: the key legend first,
@@ -293,7 +294,7 @@ ccy_tmux_header() {
 # (project_hidden_bindings, CLAUDE/GoProjectRules.md). Prints the row chosen; non-zero on
 # Esc, q or Exit.
 ccy_tmux_pick() {
-    if [[ -z "$(command -v fzf)" ]]; then
+    if ! command -v fzf >/dev/null; then
         print_error "fzf is not installed; playbooks/imports/play-claude-yolo.yml installs it."
         return 1
     fi
@@ -330,10 +331,10 @@ CCY_TMUX_NEW_ROW="Start a new session here"
 ccy_tmux_insulate() {
     local project="${1:?ccy_tmux_insulate requires a project name}"
     shift
-    [[ $# -gt 0 ]] || {
+    if [[ $# -eq 0 ]]; then
         print_error "ccy_tmux_insulate requires a command to run"
         return 1
-    }
+    fi
 
     if [[ -n "${TMUX:-}" ]]; then
         # Inside tmux already. On the ccy server that is the re-exec landing: nothing to
@@ -366,18 +367,17 @@ ccy_tmux_insulate() {
         echo "stdout is not a terminal (for example under --debug), so this session is NOT insulated from its terminal." >&2
         return 0
     fi
-    local tool
-    for tool in tmux systemd-run; do
-        if [[ -z "$(command -v "$tool")" ]]; then
+    local tool decision action name teams fresh
+    for tool in tmux systemd-run ccy-teams; do
+        if ! command -v "$tool" >/dev/null; then
             print_error "$tool is not installed, so this session could not be insulated from its terminal."
-            echo "Deploy it with playbooks/imports/play-tmux-sessions.yml (part of playbook-main.yml)." >&2
+            echo "Deploy it with playbooks/imports/play-tmux-sessions.yml and play-claude-yolo.yml (both part of playbook-main.yml)." >&2
             return 1
         fi
     done
 
     # A launch with --teams is offered only the sessions in its seats (ccy_tmux_offer). By here
     # the launcher has replaced the list with its canonical form, every seat named.
-    local decision action name teams
     teams=$(ccy_tmux_teams_arg "${@:2}")
     decision=$(ccy_tmux_offer "$project" "$teams") || return 1
     read -r action name <<<"$decision"
@@ -400,7 +400,8 @@ ccy_tmux_insulate() {
         ;;
     esac
 
-    name=$(ccy_tmux_next_name "$project") || return 1
+    decision=$(ccy_tmux_next_name "$project" "$teams") || return 1
+    read -r name fresh <<<"$decision"
     echo "Starting session '$name' under tmux. If this terminal dies, run ${CCY_TMUX_SESSION_PREFIX} here again to re-attach." >&2
 
     # THE registry write that creates a record: this is the single place a session is
@@ -408,13 +409,21 @@ ccy_tmux_insulate() {
     # later adds a chosen --ssh-key to the same record through lib/session-registry.bash.) `--no-restore` is the
     # registry's opt-out and never reaches the launcher; what is recorded for replay is the
     # launch argv with the one-shot arguments removed (see lib/session-registry.bash).
-    local launcher="$1" restore=yes
+    local launcher="$1" restore=yes args_text
     shift
     local -a launch=() replay=()
     ccy_registry_wants_restore "$@" || restore=no
-    mapfile -t launch < <(ccy_registry_launch_args "$@")
-    mapfile -t replay < <(ccy_registry_replay_args "$CCY_TMUX_SESSION_PREFIX" "${launch[@]}")
-    ccy_registry_write "$name" "$PWD" "$launcher" "$CCY_TMUX_SESSION_PREFIX" "$restore" "${replay[@]}" || return 1
+    # Each builder's own status (#295): one that stopped part way leaves an argv that looks whole.
+    # Captured, not read from < <(...), whose wait "$!" can fail falsely under load (#321). One
+    # line per argument, and last arguments each builder always prints whole, so $() keeps
+    # trailing empty arguments: "." for the launch builder, "-- ." for the replay one (it
+    # prints "--" whatever came before, and every argument after it). The tail is cut; alone
+    # (no arguments) it is skipped (-s).
+    args_text=$(ccy_registry_launch_args "$@" .) || { echo "Could not build the launch arguments for session '$name'." >&2; return 1; }
+    mapfile -s $((${#args_text} == 1)) -t launch <<<"${args_text%$'\n.'}"
+    args_text=$(ccy_registry_replay_args "$CCY_TMUX_SESSION_PREFIX" "${launch[@]}" -- .) || { echo "Could not build the replay arguments for session '$name'." >&2; return 1; }
+    mapfile -s $((${#args_text} == 4 ? 2 : 0)) -t replay <<<"${args_text%$'\n--\n.'}"
+    ccy_registry_write --fresh "$fresh" "$name" "$PWD" "$launcher" "$CCY_TMUX_SESSION_PREFIX" "$restore" "${replay[@]}" || return 1
 
     # A record with no session behind it would be restored at the next boot as a session
     # that was never running, so a failed start takes its record with it. A GitHub token
@@ -422,15 +431,15 @@ ccy_tmux_insulate() {
     # so it reaches this session's launcher and not tmux's environment, which every later
     # session would inherit. So does a harness's CCY_TEAMS_HOST_VARS, which the ccy-teams calls
     # of the launch inside the session (the launch block) read: a server already running would
-    # not give it to the pane. The settled pids limit (lib/container-limits.bash) goes the same
-    # way, and ccy_tmux_start_detached starts tmux without it, so a host export reaches this
-    # session and no later one.
-    if ! ccy_tmux_start_detached "$name" "$PWD" ${CCY_GH_TOKEN_HANDOFF:+env "CCY_GH_TOKEN_HANDOFF=$CCY_GH_TOKEN_HANDOFF"} ${CCY_TEAMS_HOST_VARS:+env "CCY_TEAMS_HOST_VARS=$CCY_TEAMS_HOST_VARS"} ${CCY_PIDS_LIMIT:+env "CCY_PIDS_LIMIT=$CCY_PIDS_LIMIT"} "$launcher" "${launch[@]}"; then
+    # not give it to the pane. The settled pids and memory limits (lib/container-limits.bash) go
+    # the same way, and ccy_tmux_start_detached starts tmux without them, so a host export
+    # reaches this session and no later one.
+    if ! ccy_tmux_start_detached "$name" "$PWD" ${CCY_GH_TOKEN_HANDOFF:+env "CCY_GH_TOKEN_HANDOFF=$CCY_GH_TOKEN_HANDOFF"} ${CCY_TEAMS_HOST_VARS:+env "CCY_TEAMS_HOST_VARS=$CCY_TEAMS_HOST_VARS"} ${CCY_PIDS_LIMIT:+env "CCY_PIDS_LIMIT=$CCY_PIDS_LIMIT"} ${CCY_MEMORY_MAX:+env "CCY_MEMORY_MAX=$CCY_MEMORY_MAX"} "$launcher" "${launch[@]}"; then
         ccy_registry_remove "$name"
         return 1
     fi
     # Attaching IS the session from here: this client is the terminal's, and disposable.
-    exec tmux -L "$CCY_TMUX_SOCKET" attach-session -t "=$name"
+    exec tmux -L "$CCY_TMUX_SOCKET" attach-session -t "=${name/%;/\\;}"
 }
 
 # ccy_tmux_start_detached <name> <dir> <launcher> [args...] — create a session on CCY's
@@ -449,26 +458,28 @@ ccy_tmux_start_detached() {
     local dir="${2:?ccy_tmux_start_detached requires a directory}"
     local launcher="${3:?ccy_tmux_start_detached requires a launcher}"
     shift 3
-    local tool regdir trampoline
-    if [[ -z "$(command -v tmux)" ]]; then
+    local tool regdir trampoline hook
+    if ! command -v tmux >/dev/null; then
         print_error "tmux is not installed, so session '$name' cannot be started. Deploy it with playbooks/imports/play-tmux-sessions.yml (part of playbook-main.yml)."
         return 1
     fi
     for tool in systemd-run systemd-escape; do
-        if [[ -z "$(command -v "$tool")" ]]; then
+        if ! command -v "$tool" >/dev/null; then
             print_error "$tool is not available, so session '$name' cannot be started. It ships with systemd, which this host is expected to run; a user manager is what keeps the session out of the terminal's cgroup."
             return 1
         fi
     done
     regdir=$(ccy_registry_dir) || return 1
-    trampoline=$(ccy_registry_trampoline "$regdir/$name" "$CCY_TMUX_SESSION_PREFIX")
+    trampoline=$(ccy_registry_trampoline "$regdir/$name" "$name" "$CCY_TMUX_SESSION_PREFIX") && hook=$(ccy_tmux_single_attach_hook) || return 1
     # The unit name carries the session name (escaped) as well as this pid: a restore starts
-    # several sessions from one process, and two scopes may not share a name.
+    # several sessions from one process, and two scopes may not share a name. Every word
+    # after tmux's options that this function does not spell has its final ';' escaped, as in
+    # ccy_tmux: a replayed word 'x;' would otherwise end new-session (Plan 00266 finding 2).
     systemd-run --user --scope --quiet --collect \
         --unit "ccy-tmux-$$-$(systemd-escape -- "$name")" --description "CCY tmux session $name" \
-        -- env -u CCY_PIDS_LIMIT tmux -L "$CCY_TMUX_SOCKET" \
-        new-session -d -s "$name" -c "$dir" -- bash -c "$trampoline" ccy-tmux "$launcher" "$@" \; \
-        set-hook -g client-attached "$(ccy_tmux_single_attach_hook)"
+        -- env -u CCY_PIDS_LIMIT -u CCY_MEMORY_MAX tmux -L "$CCY_TMUX_SOCKET" \
+        new-session -d -s "${name/%;/\\;}" -c "${dir/%;/\\;}" -- bash -c "${trampoline/%;/\\;}" ccy-tmux "${launcher/%;/\\;}" "${@/%;/\\;}" \; \
+        set-hook -g client-attached "${hook/%;/\\;}"
 }
 
 # ccy_tmux_current_session — the name of the CCY session this launcher IS, printed: the pane
@@ -481,7 +492,7 @@ ccy_tmux_current_session() {
     local socket="${TMUX:-}"
     socket="${socket%%,*}"
     if [[ -n "${TMUX_PANE:-}" && "${socket##*/}" == "$CCY_TMUX_SOCKET" ]]; then
-        tmux display-message -p -t "$TMUX_PANE" "#{?#{==:#{pane_pid},$$},#S,#{?#{==:#{pane_pid},$PPID},#S,}}"
+        tmux display-message -p -t "${TMUX_PANE/%;/\\;}" "#{?#{==:#{pane_pid},$$},#S,#{?#{==:#{pane_pid},$PPID},#S,}}"
     fi
 }
 

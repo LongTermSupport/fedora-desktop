@@ -1,4 +1,4 @@
-// Package fetchage is the git-fetch-age command (Plan 00183, #52): the mark the shell prompt
+// Package fetchage is the _git-fetch-age command (Plan 00183, #52): the mark the shell prompt
 // (files/var/local/ps1-prompt) shows beside the directory when the tracking refs the git
 // status compares against may be stale. The ahead/behind counts are only as fresh as the last
 // fetch, so a clean, up-to-date marker over an old fetch is a lie; the mark makes it visible.
@@ -21,8 +21,9 @@
 //   - A9 a malformed .git file, a gitdir that is not there or a git dir with no config is an
 //     error, never a quiet "fresh".
 //   - A10 the mark and its newline are the whole of stdout.
-//   - A11 an error is one "git-fetch-age: " line on stderr, exit 1, nothing on stdout.
-//   - A12 any argument is a usage error (exit 64).
+//   - A11 an error is one "_git-fetch-age: " line on stderr, exit 1, nothing on stdout.
+//   - A12 --help or -h prints the usage on stdout (exit 0); any other argument is a usage error
+//     (exit 64).
 //   - A13 a mark that could not be written is exit 1.
 //   - A14 git empties FETCH_HEAD before it contacts the remote, so a fetch that failed (the
 //     prompt's own background fetch with no key in the agent) leaves an empty, newly dated
@@ -33,6 +34,10 @@
 //   - A15 across worktrees the last fetch is the newest FETCH_HEAD with a record in it; within
 //     Threshold it is no mark whatever failed since, and an empty one newer than a stale fetch
 //     is FailedMark.
+//   - A16 the checkout may be a container's to write, and the prompt runs in it: the config
+//     (configMax), the .git file and the commondir (gitfileMax) are read bounded, opened
+//     without following a link or waiting on a FIFO; anything else is an error (Plan 00266
+//     review 4).
 package fetchage
 
 import (
@@ -46,7 +51,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+)
+
+// configMax is the most of a git config read, and gitfileMax of a .git file or commondir (A16).
+const (
+	configMax  = 1 << 20
+	gitfileMax = 4096
 )
 
 // Threshold is the age from which the last fetch is marked. bash-git-prompt fetches every
@@ -67,7 +79,7 @@ func Mark(dir string, now time.Time) (string, error) {
 	if err != nil || !found {
 		return "", err
 	}
-	config, err := os.ReadFile(filepath.Clean(filepath.Join(common, "config")))
+	config, err := readIn(common, "config", configMax)
 	if err != nil {
 		return "", fmt.Errorf("read git config: %w", err)
 	}
@@ -118,7 +130,7 @@ func commonDir(dir string) (string, bool, error) {
 
 // fromGitFile reads a .git file's gitdir line and the commondir file under it.
 func fromGitFile(checkout, dotGit string) (string, error) {
-	content, err := os.ReadFile(filepath.Clean(dotGit))
+	content, err := readIn(checkout, filepath.Base(dotGit), gitfileMax)
 	if err != nil {
 		return "", fmt.Errorf("read %s: %w", dotGit, err)
 	}
@@ -133,7 +145,7 @@ func fromGitFile(checkout, dotGit string) (string, error) {
 	if _, statErr := os.Stat(gitDir); statErr != nil {
 		return "", fmt.Errorf("gitdir of %s: %w", dotGit, statErr)
 	}
-	rel, err := os.ReadFile(filepath.Clean(filepath.Join(gitDir, "commondir")))
+	rel, err := readIn(gitDir, "commondir", gitfileMax)
 	if errors.Is(err, fs.ErrNotExist) {
 		return gitDir, nil
 	}
@@ -145,6 +157,17 @@ func fromGitFile(checkout, dotGit string) (string, error) {
 		common = filepath.Join(gitDir, common)
 	}
 	return common, nil
+}
+
+// readIn is name in dir, a regular file of at most limit bytes, opened without following a
+// link and without waiting on a FIFO (A16).
+func readIn(dir, name string, limit int64) (data []byte, err error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, root.Close()) }()
+	return fsx.ReadRegularIn(root, name, limit)
 }
 
 // newest is the latest of the FETCH_HEAD dates offered to it.
@@ -198,10 +221,22 @@ type App struct {
 	Stderr io.Writer
 }
 
+// usage is the answer to --help, the one argument the command takes.
+const usage = "usage: _git-fetch-age\n\n" +
+	"Prints the prompt's mark for the checkout in the working directory when its last fetch is\n" +
+	"old enough that the ahead/behind counts may be stale, and nothing otherwise. It reads a few\n" +
+	"files under the git directory and never fetches.\n"
+
 // Run prints the mark for a.Dir.
 func (a App) Run(args []string) term.ExitCode {
+	if term.AsksHelp(args) {
+		if _, err := io.WriteString(a.Stdout, usage); err != nil {
+			return a.fail(term.ExitFailure, "write the usage: "+err.Error())
+		}
+		return term.ExitOK
+	}
 	if len(args) > 0 {
-		return a.fail(term.ExitUsage, "takes no arguments; usage: git-fetch-age")
+		return a.fail(term.ExitUsage, "takes no arguments; usage: _git-fetch-age")
 	}
 	mark, err := Mark(a.Dir, a.Now)
 	if err != nil {
@@ -217,7 +252,7 @@ func (a App) Run(args []string) term.ExitCode {
 }
 
 func (a App) fail(code term.ExitCode, msg string) term.ExitCode {
-	if _, err := fmt.Fprintf(a.Stderr, "git-fetch-age: %s\n", msg); err != nil {
+	if _, err := fmt.Fprintf(a.Stderr, "_git-fetch-age: %s\n", msg); err != nil {
 		return term.ExitFailure
 	}
 	return code

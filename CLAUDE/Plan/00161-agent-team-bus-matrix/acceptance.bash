@@ -40,7 +40,8 @@
 #        /createRoom`): refused with 403 M_FORBIDDEN, status and errcode recorded; a room
 #        created is a FAIL, and the probe leaves and forgets it.
 #
-# M2 CHECKS, U20's row (_acceptance-u20.inc.bash): real ccy sessions in THIS checkout, run
+# M2 CHECKS, RETIRED (no longer run; Plan 00282 names the coverage dropped). They were
+# U20's row (_acceptance-u20.inc.bash): real ccy sessions in THIS checkout, run
 # headless with stream-json input so each sits idle between turns, each launched with
 # `ccy --teams <seat>@acceptance` onto a seat its first launch creates: acca (made
 # coordinator), accb and accc (workers). No checkout or owner setup step. Judged on room
@@ -142,12 +143,8 @@ PLAN_USAGE="usage: acceptance.bash [--bus-address=<ip>] [-h|--help]
 Plan 00161's acceptance, slice M1 (unit U17): creates the acceptance team with
 agent-bus-install, two host members as transient systemd DynamicUser services, and a human
 login; checks a review ping received by wait and acked, a human message delivered only to
-the member it mentions, and a TIMEOUT for an unanswered ping. Slice M2 (unit U20): headless
-ccy sessions in this checkout, each launched with --teams <seat>@acceptance; an idle one woken
-by its socket (twice at the same count), one whose watcher is gone woken by pingbus wait, a
-human message acked by the one it mentions, refused launches, a seat that outlives its
-session and returns after removal, a plain ccy on no team, the checkout left as it was.
-Then slice U23: an LXC, a docker and a VM member join the same team and exchange a review
+the member it mentions, and a TIMEOUT for an unanswered ping. Slice M2 (unit U20, the ccy
+members) is retired with the v1 agent bus (Plan 00282). Then slice U23: an LXC, a docker and a VM member join the same team and exchange a review
 and an ack with the desktop's member. Then removes all of it.
   --bus-address=<ip>   the team's listen address; without it, ${BUS_ADDRESS_VAR} from the
                        host_vars localhost.yml (as deploy.bash)
@@ -182,11 +179,17 @@ resolve_bus_address || exit $?
 
 plan_prime_sudo
 plan_start_log auto
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../_git-tmp.inc.bash
+source "${PLAN_REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
+plan_git_tmp
 
 readonly INSTALLER="${PLAN_REPO_ROOT}/files/usr/local/sbin/agent-bus-install"
 readonly AGENT_BUS="/usr/local/bin/agent-bus"
 readonly PINGBUS="/usr/local/bin/pingbus"
 readonly CHECK=(python3 -I "${PLAN_SCRIPT_DIR}/acceptance_check.py")
+#: Plan 00201's reader of the product's named texts (product-value), which U23 asks for pingbus's home.
+readonly NAMES_CHECK=(python3 -I "${PLAN_REPO_ROOT}/CLAUDE/Plan/00201-ccy-teams-many-teams-per-session-descriptions-and-a-picker/m7_check.py")
 readonly TEAM_FILE="${PLAN_RUN_DIR}/${TEAM}.team.json"
 readonly MEMBER_DIR="${PLAN_RUN_DIR}/members"
 readonly REPORT="${PLAN_RUN_DIR}/acceptance-report.md"
@@ -200,10 +203,6 @@ source "${PLAN_SCRIPT_DIR}/_deploy-steps.inc.bash"
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=_acceptance-steps.inc.bash
 source "${PLAN_SCRIPT_DIR}/_acceptance-steps.inc.bash"
-# shellcheck source-path=SCRIPTDIR
-# shellcheck source=_acceptance-u20.inc.bash
-source "${PLAN_SCRIPT_DIR}/_acceptance-u20.inc.bash"
-plan_on_cleanup u20_teardown_after_stop
 plan_on_cleanup teardown_after_stop
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=_acceptance-u23.inc.bash
@@ -260,8 +259,6 @@ check_leg() {
 
 plan_deploy_leg "remove acceptance members and a ${TEAM} team left by an interrupted run" teardown leftover
 plan_deploy_leg "remove U23 members left by an interrupted run" u23_teardown leftover
-plan_deploy_leg "U20: the names its checks judge by, from this checkout's seat.py, membership.py and ccy-teams" u20_read_names
-plan_deploy_leg "U20: ccy, its image and this checkout's saved launch choices for the M2 sessions; no acceptance seat, its container or a named session's report left by an earlier run" u20_prerequisites
 plan_deploy_leg "the references the pings carry" resolve_reference
 plan_deploy_leg "the desktop user's gh login for github.com, lent to the members for the run" read_gh_login
 plan_deploy_leg "write the ${TEAM} team file" write_acceptance_team_file
@@ -276,24 +273,8 @@ check_leg "M1.7 a member's createRoom is refused (403 M_FORBIDDEN): the team roo
 # M1.4 runs before M1.3: M1.3 leaves an unanswered review pending in b's inbox.
 check_leg "M1.4 an agent text reaches the member it names as PEER, not one it does not" check_peer_text
 check_leg "M1.3 TIMEOUT for an unanswered review, none for the acked one" check_timeout
-plan_deploy_leg "U20: record this checkout and the ${TEAM} members before M2.0" u20_record
-plan_deploy_leg "U20: ccy --teams acca@${TEAM}, accb@${TEAM}, accc@${TEAM} launched in turn; acca made coordinator" u20_launch_seats
-check_leg "M2.0 each launch created its seat: the owner's, git-ignored, a new member with the checkout's host, held" u20_check_seats_created
-check_leg "M2.0b a seat's agent forwards exactly one key: lists it, refuses changes, signs with it" u20_check_one_key
-plan_deploy_leg "U20: each session given its orders, idle with a watcher" u20_give_orders
-check_leg "M2.1 an idle ccy session woken by its socket acks a review from a sibling seat" u20_check_review_ack
-check_leg "M2.2 a second notice with the same count wakes it again" u20_check_same_count
-check_leg "M2.3 a ccy session whose watcher is gone is woken by pingbus wait" u20_check_wait_fallback
-check_leg "M2.4 a human message reaches only the ccy session it mentions" u20_check_human_addressed
-check_leg "M2.5 a held seat, two seats of one team and a trailing comma are refused, nothing changed" u20_check_refused
-plan_deploy_leg "U20: end the three sessions, keep their watcher logs and transcripts" u20_end_seats
-check_leg "M2.6 the seats are free once their sessions end" u20_check_seats_free
-check_leg "M2.7 a later session in a seat is the same member and reads its history" u20_check_seat_returns
-check_leg "M2.8 a seat removed and launched into again returns as the same member, with its history" u20_check_seat_removed_and_returned
-check_leg "M2.9 a plain ccy is on no team" u20_check_plain
-check_leg "M2.11 a named seated ccy --teams (its own pane in ccy's tmux) is labelled and mounted as that session" u20_check_named_seated
-plan_deploy_leg "U20: agent-bus seat remove ${U20_SEAT_LIST}; the evidence scrubbed" u20_cleanup
-check_leg "M2.10 the checkout is as it was before M2.0" u20_check_checkout_unchanged
+# Slice M2 (U20, the ccy members) is retired: its legs read ccy-teams' trees, which Plan 00270
+# deleted, and ran the v1 agent bus, which Plan 00282 removes (its PLAN.md names the coverage).
 plan_deploy_leg "U23: an LXC member's throwaway container" u23_prepare lxc
 plan_deploy_leg "U23: a docker member's throwaway container" u23_prepare docker
 plan_deploy_leg "U23: a VM member's throwaway guest (vmtest ensure-base, member-up)" u23_prepare vm
@@ -304,5 +285,5 @@ check_leg "U23.vm a VM member joins by README.vm and exchanges a review and an a
 plan_deploy_leg "U23: remove the LXC, docker and VM members" u23_teardown final
 plan_deploy_leg "remove the members and the ${TEAM} team (--purge)" teardown final
 finish_needs_owner
-printf '\nACCEPTED: M1 (host-to-host), M2 (ccy members) and U23 (LXC, docker and VM members) passed; nothing of the acceptance team remains\n' | tee -a "${REPORT}"
+printf '\nACCEPTED: M1 (host-to-host) and U23 (LXC, docker and VM members) passed (M2 is retired); nothing of the acceptance team remains\n' | tee -a "${REPORT}"
 plan_finish

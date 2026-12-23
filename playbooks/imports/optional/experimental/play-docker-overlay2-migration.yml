@@ -80,6 +80,7 @@
       ansible.builtin.command: uname -r
       register: kernel_version_raw
       changed_when: false
+      check_mode: false
 
     - name: Parse Kernel Version
       ansible.builtin.set_fact:
@@ -100,14 +101,16 @@
       ansible.builtin.command: grep -q "^overlay " /proc/modules
       register: overlay_module_check
       changed_when: false
-      failed_when: false  # FAIL-FAST-OK: probe — next task loads module if missing
+      check_mode: false
+      # grep exits 1 for no match and 2 for a file it cannot read: only 1 is "not loaded".
+      failed_when: overlay_module_check.rc not in [0, 1]
 
     - name: Load overlay Module if Not Loaded
       become: true
       community.general.modprobe:
         name: overlay
         state: present
-      when: overlay_module_check.rc != 0
+      when: overlay_module_check.rc == 1
 
     - name: Verify overlay Module is Now Loaded
       ansible.builtin.command: grep -q "^overlay " /proc/modules
@@ -118,36 +121,32 @@
     - name: Check if Rootless Docker is Running  # noqa: command-instead-of-module
       ansible.builtin.command: systemctl --user is-active docker.socket
       register: docker_socket_status
-      failed_when: false  # FAIL-FAST-OK: probe — docker socket may not be active
+      # is-active prints the unit's state and exits non-zero for every state but active, and
+      # for a user manager it cannot reach too: the printed state is the answer, and no state
+      # at all (systemctl failing) stops the play.
+      failed_when: docker_socket_status.stdout not in ['active', 'inactive', 'failed', 'activating', 'deactivating', 'reloading']
       changed_when: false
+      check_mode: false
 
-    - name: Try to Start Rootless Docker  # noqa: command-instead-of-module
+    # Rootless Docker is a prerequisite of this play (header), so a socket that will not start
+    # stops it, rather than the driver below being read as "not running".
+    - name: Start Rootless Docker  # noqa: command-instead-of-module
       ansible.builtin.command: systemctl --user start docker.socket
       register: docker_start_result
-      changed_when: docker_start_result.rc == 0
-      failed_when: false  # FAIL-FAST-OK: docker may not be installed yet (fresh install)
-      when: docker_socket_status.rc != 0
+      changed_when: docker_socket_status.stdout != 'active'
+      when: docker_socket_status.stdout != 'active'
 
     # PAUSE-OK: a fixed 2 s wait for the Docker socket to start; asks nothing
     - name: Brief Pause for Docker Startup  # noqa: no-handler
       ansible.builtin.pause:
         seconds: 2
-      when:
-        - docker_start_result is defined
-        - docker_start_result.rc is defined
-        - docker_start_result.rc == 0
+      when: docker_start_result is changed
 
     - name: Check Current Docker Storage Driver
       ansible.builtin.command: docker info --format '{{ '{{' }}.Driver{{ '}}' }}'
       register: current_driver
       changed_when: false
-      failed_when: false  # FAIL-FAST-OK: probe — docker may not be running
-
-    - name: Handle Docker Not Running (Fresh Install or Reset)
-      ansible.builtin.set_fact:
-        current_driver:
-          stdout: "not_running"
-      when: current_driver.rc is defined and current_driver.rc != 0
+      check_mode: false
 
     - name: Display Current Driver
       ansible.builtin.debug:
@@ -158,30 +157,29 @@
       when: current_driver.stdout == "overlay2"
 
     # ═══════════════════════════════════════════════════════════════════════
-    # DATA ASSESSMENT (only if Docker is running)
+    # DATA ASSESSMENT (Docker is running: the driver check above stops the play otherwise)
     # ═══════════════════════════════════════════════════════════════════════
 
+    # A listing that failed is not "no data": these counts are shown before the data is deleted.
     - name: Check for Existing Docker Images
       ansible.builtin.command: docker images -q
       register: existing_images
       changed_when: false
-      failed_when: false  # FAIL-FAST-OK: probe — listing images for data assessment
-      when: current_driver.stdout != "not_running"
+      check_mode: false
 
     - name: Count Docker Images
       ansible.builtin.set_fact:
-        image_count: "{{ existing_images.stdout_lines | default([]) | length }}"
+        image_count: "{{ existing_images.stdout_lines | length }}"
 
     - name: Check for Existing Docker Containers
       ansible.builtin.command: docker ps -aq
       register: existing_containers
       changed_when: false
-      failed_when: false  # FAIL-FAST-OK: probe — listing containers for data assessment
-      when: current_driver.stdout != "not_running"
+      check_mode: false
 
     - name: Count Docker Containers
       ansible.builtin.set_fact:
-        container_count: "{{ existing_containers.stdout_lines | default([]) | length }}"
+        container_count: "{{ existing_containers.stdout_lines | length }}"
 
     - name: Check if Docker Data Directory Exists
       ansible.builtin.stat:
@@ -193,6 +191,7 @@
       ansible.builtin.command: du -sh {{ docker_root }}
       register: docker_data_size
       changed_when: false
+      check_mode: false
       when: docker_root_stat.stat.exists
 
     - name: Set Data Size to Zero if Directory Missing
@@ -200,15 +199,6 @@
         docker_data_size:
           stdout: "0 (no data directory)"
       when: not docker_root_stat.stat.exists
-
-    - name: Skip Migration if No Data and Not Running
-      ansible.builtin.debug:
-        msg: |
-          No Docker data directory found and Docker is not running.
-          Nothing to migrate - just configure overlay2 for fresh start.
-      when:
-        - not docker_root_stat.stat.exists
-        - current_driver.stdout == "not_running"
 
     - name: Display Migration Warning
       ansible.builtin.pause:
@@ -254,12 +244,14 @@
     # ═══════════════════════════════════════════════════════════════════════
 
     # docker stop prints the name or ID of each container it stops, so empty stdout means it
-    # stopped none.
+    # stopped none. A container that will not stop stops the play before its data is deleted.
     - name: Stop Running Containers
       ansible.builtin.shell: |
         set -euo pipefail
-        if ! docker stop $(docker ps -q) 2>/dev/null; then
-          echo "Note: some containers were already stopped" >&2
+        running="$(docker ps -q)"
+        if [[ -n "$running" ]]; then
+          mapfile -t ids <<<"$running"
+          docker stop "${ids[@]}"
         fi
       args:
         executable: /bin/bash
@@ -267,7 +259,9 @@
       register: docker_containers_stopped
       changed_when: docker_containers_stopped.stdout | trim | length > 0
 
-    # systemctl(1): is-active exits 0 when the unit is active, non-zero otherwise.
+    # systemctl(1): is-active prints the unit's state and exits non-zero for every state but
+    # active, and for a user manager it cannot reach too: the printed state is the answer, and
+    # no state at all stops the play.
     - name: Read Whether the Rootless Docker Service and Socket Are Active
       ansible.builtin.command:
         argv: [systemctl, --user, is-active, "{{ item }}"]
@@ -276,17 +270,17 @@
         - docker.socket
       register: docker_units_active
       changed_when: false
-      failed_when: false  # FAIL-FAST-OK: probe, a non-zero exit is the not-active answer read below
+      check_mode: false
+      failed_when: docker_units_active.stdout not in ['active', 'inactive', 'failed', 'activating', 'deactivating', 'reloading']
 
+    # Stopping a unit that is not running succeeds, so a stop that fails is a failure.
     - name: Stop Rootless Docker Service  # noqa: command-instead-of-module
       ansible.builtin.command: systemctl --user stop docker.service
-      failed_when: false  # FAIL-FAST-OK: service may not be running
-      changed_when: docker_units_active.results[0].rc == 0
+      changed_when: docker_units_active.results[0].stdout != 'inactive'
 
     - name: Stop Rootless Docker Socket  # noqa: command-instead-of-module
       ansible.builtin.command: systemctl --user stop docker.socket
-      failed_when: false  # FAIL-FAST-OK: socket may not be active
-      changed_when: docker_units_active.results[1].rc == 0
+      changed_when: docker_units_active.results[1].stdout != 'inactive'
 
     # PAUSE-OK: a fixed 3 s wait for Docker to stop; asks nothing
     - name: Wait for Docker to Stop
@@ -304,6 +298,7 @@
         path: "{{ docker_config_dir }}"
         state: directory
         mode: '0700'
+      register: docker_overlay2_migration_dir_l311
 
     - name: Configure overlay2 Storage Driver
       ansible.builtin.copy:
@@ -313,6 +308,7 @@
             "storage-driver": "overlay2"
           }
         mode: '0600'
+      when: not (ansible_check_mode and docker_overlay2_migration_dir_l311 is changed)
 
     - name: Start Rootless Docker Socket  # noqa: command-instead-of-module
       ansible.builtin.command: systemctl --user start docker.socket
@@ -349,6 +345,7 @@
       ansible.builtin.command: docker info --format '{{ '{{' }}.Driver{{ '}}' }}'
       register: new_driver
       changed_when: false
+      check_mode: false
 
     - name: Display Migration Result
       ansible.builtin.debug:

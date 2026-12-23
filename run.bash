@@ -6,7 +6,7 @@
 # Version history lives in docs/run-bash-changelog.md — NOT here. This comment reached 4,791
 # characters on one line before Plan 00074 moved it out: a changelog wearing a comment's
 # clothes, unreadable in an editor and unreviewable in a diff. Add new entries to that file.
-RUN_BASH_VERSION="1.37.0"
+RUN_BASH_VERSION="1.42.0"
 
 # ── Sourced-shell pollution guard (H4) ───────────────────────────────────────
 # The documented install is `(source <(curl ... run.bash))` — sourced INSIDE a
@@ -268,7 +268,7 @@ hl_sudo_probe_password() {
 # hl_sudo_probe_password_stdin — the same proof with the password on sudo's stdin, for the
 # single-play route, which never writes the password to a file: a 0600 file is readable by
 # any process running as this user, while a variable and a pipe are not once ptrace is
-# restricted (the self-update server sets kernel.yama.ptrace_scope=1).
+# restricted (play-basic-configs.yml sets kernel.yama.ptrace_scope=1 on every install).
 hl_sudo_probe_password_stdin() {
   local _out
   if ! _out="$(printf '%s\n' "$HL_SUDO_PASSWORD" | sudo -k -S -p '' true 2>&1)"; then
@@ -519,14 +519,15 @@ hl_ssh_agent_start() {
   # It answers ONLY the first question for the key (and ssh-keygen's confirmation of a new
   # one). ssh-add asks a wrong answer "Bad passphrase, try again" for ever, so answering
   # that too turns a wrong passphrase into a run that never ends; refusing it fails at once.
-  cat > "$HL_ASKPASS" <<'HL_ASKPASS_BODY'
+  # The delimiter has no underscore: one blinds semgrep's bash parser to the rest of the file (#317).
+  cat > "$HL_ASKPASS" <<'ASKPASS'
 #!/usr/bin/env bash
 case "$1" in
 "Enter passphrase for "*|"Enter same passphrase again:"*) exec cat -- "$HL_SSH_PP_FILE" ;;
 esac
 echo "run.bash askpass: not answering: $1" >&2
 exit 1
-HL_ASKPASS_BODY
+ASKPASS
   HL_SECRET_FILES+=("$HL_SSH_PP_FILE" "$HL_ASKPASS")
   export HL_SSH_PP_FILE
   local _agent_out _kg_out
@@ -676,7 +677,7 @@ _hl_github_block_filter() {
 # exactly one line per set input, rewritten only when it differs (byte-identical repeat).
 hl_reconcile_bools() {
   local yml="${1:-}" input key want tmp bool=(false true)
-  for input in RUN_BASH_CCY_RESTORE_SESSIONS RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS; do
+  for input in RUN_BASH_CCY_RESTORE_SESSIONS RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS; do
     key="${input#RUN_BASH_}"
     key="${key,,}"
     [[ "${!input:-0}" == [01] ]] || headless_fail "${input}='${!input}' is not 0 or 1." \
@@ -865,8 +866,11 @@ hl_run_optional_playbooks() {
       "run the full headless install (it clones the repo) before requesting optional playbooks"
   fi
   cd ~/Projects/fedora-desktop || hl_abort "optional playbooks" "cannot cd into ~/Projects/fedora-desktop" "check the clone succeeded"
-  local -a _all_optional
-  mapfile -t _all_optional < <(find playbooks/imports/optional -name "*.yml" -type f | sort)
+  local _optional_text _all_optional=()
+  # find's status (#295): a failed scan would read as "no such play" for every request. Captured
+  # first, since a wait "$!" after < <(...) can fail falsely under load (#321).
+  _optional_text=$(find playbooks/imports/optional -name "*.yml" -type f | sort)
+  ! IFS=$'\n' read -r -d '' -a _all_optional <<<"$_optional_text"
   local -a _reqs
   IFS=' ,' read -ra _reqs <<< "$spec"
 
@@ -985,8 +989,11 @@ PLAY_ARGS=()
 CHANGED_PLAYS=false
 # --yes: --changed runs its list without asking, for a caller nobody answers (meta-deploy).
 ASSUME_YES=false
-# --rerun (Plan 00141): list the plays that have run here and run the ones the operator picks.
+# --rerun (Plan 00141): list the checkout's plays as judged here and run the ones the operator picks.
 RERUN_PLAYS=false
+# --force (R78): a play runs from a dirty checkout, or one not level with its upstream.
+FORCE_ARGS=()
+RUN_ARGV=("$@")  # the words run.bash was run with, which the gate's refusal repeats
 while (( $# > 0 )); do
   _arg="$1"
   shift
@@ -1001,19 +1008,22 @@ Options:
   --optional-only      Skip core setup, jump straight to optional playbook menu
   --consumer           Install for someone who does not write code: no GitHub, no
                        dev tools. Later, plain ./run.bash or --optional-only does too.
-  --changed            Run every play that has run here and has to run again: its
-                       inputs (its own file, or anything it deploys) changed since,
-                       its last run failed, or that run was from a checkout with
-                       uncommitted changes. Asks once, then runs them in
-                       playbook-main.yml order, optional plays last, and stops at
-                       the first failure. Names any play it cannot judge, and any
-                       that is gone, rather than skip it.
+  --changed            Run every play that has to run again: its inputs (its own
+                       file, or anything it deploys) changed since it ran here, its
+                       last run failed or was from a checkout with uncommitted
+                       changes, or no run is recorded but files it deploys show one.
+                       Asks once, then runs them in playbook-main.yml order, optional
+                       plays last, and stops at the first failure. Names any play it
+                       cannot judge, any that is gone and any with no record here.
   --yes                With --changed: run the list without asking, and do not
                        offer an issue if a play fails, skip a missing optional
                        secret and fail a required one. For meta-deploy and such.
-  --rerun              List every play that has run here as a numbered menu, the
-                       ones that have to run again marked * (changed since, or
-                       last run failed). Pick one or more ("3", "1 4"), "a" for
+  --force              Run plays from a checkout that is dirty or, after a fetch, not
+                       level with its upstream (else every play run is refused). Put it
+                       before a playbook path: words after the path go to Ansible.
+  --rerun              List the checkout's plays as a numbered menu, the ones that
+                       have to run again marked * (as --changed judges them), and
+                       those with no record here unmarked. Pick one or more ("3", "1 4"), "a" for
                        every play marked *, "q" to quit. The pick runs at once, in
                        playbook-main.yml order, and stops at the first failure.
   <playbook>.yml [ansible-playbook args…]
@@ -1110,11 +1120,11 @@ NON-SECRET CONFIG (plain RUN_BASH_* env)
                                    localhost.yml (always-on ssh.github.com:443; for a
                                    box whose egress blocks port 22). Requires a real
                                    RUN_BASH_GITHUB_ACCOUNTS. (default: 0)
-  RUN_BASH_CCY_RESTORE_SESSIONS, RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS,
-  RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS=0|1  Each declares its own name, lower-case
+  RUN_BASH_CCY_RESTORE_SESSIONS,
+  RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS=0|1  Each declares its own name, lower-case
                                    without RUN_BASH_, in localhost.yml (1 = true, 0 = false;
                                    default unset: the file is left as it is). 1 restarts
-                                   ccy/cc sessions after a reboot; 0 on a sudoers input
+                                   ccy/cc sessions after a reboot; 0 on the sudoers input
                                    drops that permanent NOPASSWD rule.
   RUN_BASH_GIT_REF=...             Branch name (tracks its tip) or 40-hex commit (pinned,
                                    detached) to provision from. (default: default branch)
@@ -1253,6 +1263,7 @@ USAGE
     --rerun)
       RERUN_PLAYS=true
       ;;
+    --force) FORCE_ARGS=(--force) ;;
     --yes)
       # Exported: tasks/ask-and-save-secret.yml reads it, as nobody answers a prompt here.
       export ASSUME_YES=true
@@ -1287,12 +1298,13 @@ if [[ -z "$HEADLESS" ]]; then
     *)
       # Any RUN_BASH_* config var set, excluding the script's own VERSION constant?
       _rb_has_cfg=false
-      while IFS= read -r _rb_v; do
+      # "${!RUN_BASH_@}" names every set variable with the prefix: no subprocess to fail (#295).
+      for _rb_v in "${!RUN_BASH_@}"; do
         if [[ "$_rb_v" != "RUN_BASH_VERSION" ]]; then
           _rb_has_cfg=true
           break
         fi
-      done < <(compgen -v | grep -E '^RUN_BASH_')
+      done
       if [[ ! -t 0 && "$_rb_has_cfg" == "true" ]]; then
         HEADLESS=true
       else
@@ -1489,15 +1501,10 @@ confirm(){
   echo
   echo -e "${YELLOW}${ARROW}${NC} $msg ${BOLD}${hint}${NC}"
   while true; do
-    read -rp "   Your choice: " yn
+    # End of input takes the default, as Enter does; with no default it aborts.
+    read -rp "   Your choice: " yn || [[ -n "$default" ]] || { echo -e "   ${RED}${CROSS} No input (stdin closed) — aborting.${NC}" 1>&2; exit 1; }
     # Enter with a configured default takes that default.
-    if [[ -z "$yn" ]]; then
-      case "$default" in
-        y) echo -e "${GREEN}${CHECK} Confirmed${NC}\n"; return 0 ;;
-        n) echo -e "${YELLOW}${INFO} Skipped${NC}\n"; return 1 ;;
-        *) echo -e "   ${RED}${CROSS} Please press 'y' for yes or 'n' for no${NC}"; continue ;;
-      esac
-    fi
+    yn="${yn:-$default}"
     case "${yn,,}" in
       y|yes) echo -e "${GREEN}${CHECK} Confirmed${NC}\n"; return 0 ;;
       n|no)  echo -e "${YELLOW}${INFO} Skipped${NC}\n"; return 1 ;;
@@ -1635,8 +1642,7 @@ prompt_github_accounts_yaml(){
   [[ "${HEADLESS:-}" == "true" ]] && hl_abort "unattended GitHub-accounts prompt reached" \
     "headless reached the interactive GitHub username prompt" \
     "the headless path must build github_accounts from RUN_BASH_GITHUB_ACCOUNTS — a missing wiring here is a run.bash bug"
-  echo -e "\n${CYAN}${ARROW}${NC} Enter your GitHub username(s)" 1>&2
-  echo -e "   These are the usernames you log into github.com with." 1>&2
+  printf '%b\n' "\n${CYAN}${ARROW}${NC} Enter your GitHub username(s)" "   These are the usernames you log into github.com with." 1>&2
   echo -e "   For multiple accounts, prefix each with a short alias and colon." 1>&2
   echo -e "" 1>&2
   echo -e "   ${BOLD}One account:${NC}      johndoe" 1>&2
@@ -1670,7 +1676,8 @@ prompt_github_accounts_yaml(){
       if [[ "$pair" != *":"* ]]; then
         _has_unaliased=true
       fi
-    done < <(printf '%s\n' "$github_accounts_raw" | tr ',' '\n')
+    # One entry per line by expansion, so no process feeds the loop to fail unseen (#295).
+    done <<<"${github_accounts_raw//,/$'\n'}"
 
     if [[ "$_has_unaliased" == "true" ]] && [[ "$_account_count" -gt 1 ]]; then
       error "Multiple accounts require aliases. Use format: alias:username,alias:username" 1>&2
@@ -1712,7 +1719,7 @@ prompt_github_accounts_yaml(){
         break
       fi
       _seen_aliases[$_alias]=1
-    done < <(printf '%s\n' "$github_accounts_raw" | tr ',' '\n')
+    done <<<"${github_accounts_raw//,/$'\n'}"
     [[ "$_valid" == "true" ]] && break
   done
 
@@ -1726,7 +1733,7 @@ prompt_github_accounts_yaml(){
     elif [[ -n "$pair" ]]; then
       printf '  personal: "%s"\n' "$pair"
     fi
-  done < <(printf '%s\n' "$github_accounts_raw" | tr ',' '\n')
+  done <<<"${github_accounts_raw//,/$'\n'}"
 }
 
 # Function to sanitize sensitive data from error logs
@@ -1765,8 +1772,7 @@ create_github_issue(){
   local exit_code="$2"
   local error_log=""
   
-  echo -e "\n${YELLOW}${BOLD}${BUG} Playbook Failure Detected${NC}"
-  echo -e "${YELLOW}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+  printf '%b\n' "\n${YELLOW}${BOLD}${BUG} Playbook Failure Detected${NC}" "${YELLOW}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
   
   # Check if we're in the git repo and have gh CLI
   if ! git rev-parse --git-dir > /dev/null 2>&1; then
@@ -1789,8 +1795,7 @@ create_github_issue(){
   kernel=$(uname -r)
   
   # Ask user to paste error output
-  echo -e "\n${CYAN}${ARROW} Please copy and paste the relevant error output from above${NC}"
-  echo -e "${YELLOW}${INFO} Paste the error, then press Ctrl+D when done:${NC}\n"
+  printf '%b\n' "\n${CYAN}${ARROW} Please copy and paste the relevant error output from above${NC}" "${YELLOW}${INFO} Paste the error, then press Ctrl+D when done:${NC}\n"
   error_log=$(cat)
   
   # Sanitize the error log
@@ -1806,7 +1811,8 @@ create_github_issue(){
   # sanitisation produces no output (empty result or non-zero exit), we ABORT the
   # issue-creation flow rather than silently downgrading to regex-only output.
   # The regex-only path is taken ONLY when `claude` is genuinely not installed,
-  # and even then the explicit confirmation below still gates the post.
+  # and even then the explicit confirmation below still gates the post. claude
+  # runs through cc-claude; a missing cc-claude fails closed.
   if command -v claude >/dev/null; then
     info "Using Claude Code for enhanced sensitive data removal..."
     local temp_file
@@ -1819,7 +1825,7 @@ create_github_issue(){
     # capture it, so the fail-closed check below never runs. Seed 0 and capture
     # the real status with `|| claude_status=$?` so the assignment always runs.
     local claude_sanitized claude_status=0
-    claude_sanitized=$(claude "Please remove any potentially sensitive information from this error log including passwords, API keys, tokens, personal data, private URLs, or system-specific paths that shouldn't be shared publicly. Return ONLY the sanitized version of the log, preserving the error messages and structure but with sensitive data replaced with placeholders like ***REDACTED***:\n\n$(cat "$temp_file")") || claude_status=$?
+    claude_sanitized=$(/var/local/claude-code/cc-claude "Please remove any potentially sensitive information from this error log including passwords, API keys, tokens, personal data, private URLs, or system-specific paths that shouldn't be shared publicly. Return ONLY the sanitized version of the log, preserving the error messages and structure but with sensitive data replaced with placeholders like ***REDACTED***:\n\n$(cat "$temp_file")") || claude_status=$?
     rm -f "$temp_file"
 
     if [[ "$claude_status" -ne 0 || -z "$claude_sanitized" ]]; then
@@ -1895,8 +1901,7 @@ _Generated by fedora-desktop automated error reporting_"
   echo -e "${BOLD}Title:${NC} $issue_title\n"
   echo -e "${BOLD}Body (full — review carefully before confirming):${NC}"
   echo "$issue_body"
-  echo -e "\n${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-  echo -e "${INFO} Full body also saved for review at: $preview_file\n"
+  printf '%b\n' "\n${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}" "${INFO} Full body also saved for review at: $preview_file\n"
 
   # Ask for confirmation
   if confirm "Do you want to create this GitHub issue? (posts to the PUBLIC tracker)" n; then
@@ -2049,40 +2054,38 @@ optional_summary() {
 # are the whole answer, and one it cannot give (exit 2) runs nothing. Each play then runs
 # through the same runner as a single play, under one play lock, in the judge's order.
 #
-# --rerun (Plan 00141) shares the preflight, the judge call, the dirty-checkout warning and
+# --rerun (Plan 00141) shares the preflight, the judge call, the checkout gate and
 # the run loop below; it differs only in who picks the plays (the operator, from a menu).
 
-# play_batch_preflight <flag> — the refusals --changed and --rerun share.
-play_batch_preflight(){
-  local _flag="$1"
-  if [[ -n "$PLAY_PATH" || "$OPTIONAL_ONLY" == "true" ]]; then
-    fatal "${_flag#--} plays" "${_flag} takes no playbook path and no --optional-only" \
+# play_preflight <flag or playbook path> — the refusals --changed, --rerun and a single play
+# share. Each runs from run.bash's own checkout (_play_repo), which a streamed run.bash (the
+# README curl install) does not have.
+play_preflight(){
+  local _flag="$1" _what="${1#--} plays"
+  [[ "$_flag" == --* ]] || _what="single play"
+  if [[ "$_flag" == --* && (-n "$PLAY_PATH" || "$OPTIONAL_ONLY" == "true") ]]; then
+    fatal "$_what" "${_flag} takes no playbook path and no --optional-only" \
       "run ./run.bash ${_flag} on its own"
   fi
   if [[ -z "${BASH_SOURCE[0]:-}" || ! -f "${BASH_SOURCE[0]}" ]]; then
-    fatal "${_flag#--} plays" "run.bash is being streamed, not run from a checkout" \
+    fatal "$_what" "run.bash is being streamed, not run from a checkout" \
       "cd into the fedora-desktop checkout and run ./run.bash ${_flag}"
   fi
   _play_repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-  cd "$_play_repo" || fatal "${_flag#--} plays" "cannot cd into ${_play_repo}" "check the checkout"
+  cd "$_play_repo" || fatal "$_what" "cannot cd into ${_play_repo}" "check the checkout"
   if ! command -v ansible-playbook >/dev/null; then
-    fatal "${_flag#--} plays" "ansible-playbook not found on PATH" \
+    fatal "$_what" "ansible-playbook not found on PATH" \
       "run ./run.bash once (it installs ansible via pipx), and do not run it under sudo"
   fi
 }
 
-# play_batch_warn_dirty <flag> — a run records the checkout's uncommitted paths, and the
-# helper offers a play again when one of them was its input, because no diff can show what
-# it deployed. Say so now, not on the next run.
-play_batch_warn_dirty(){
-  local _flag="$1" _dirty
-  if ! _dirty="$(git -C "$_play_repo" status --porcelain)"; then
-    fatal "${_flag#--} plays" "git status failed in ${_play_repo}, so it cannot tell whether this run is from a clean checkout" \
-      "fix the checkout, then run ./run.bash ${_flag} again"
-  fi
-  if [[ -n "$_dirty" ]]; then
-    warning "The checkout has uncommitted changes. A play that reads one of them will be recorded as run with it uncommitted, and --changed will offer them again until they run with it committed."
-  fi
+# checkout_gate <checkout> — every path that runs a play calls it first: a play deployed from a
+# checkout that is dirty, or not level with its upstream after a fetch, deploys code the remote
+# does not hold (R78), so it is refused unless --force. The judgement, and the message naming
+# the cause and its fix, is src-go/cmd/checkout-gate; its refusal ends run.bash with its status
+# under set -e (go-tool execs it in this subshell).
+checkout_gate(){
+  (source "$1/scripts/lib/go-tool.bash" && run_go_command checkout-gate "${FORCE_ARGS[@]}" "$1" "${RUN_ARGV[@]}")
 }
 
 # play_batch_run <what> <adjective> <play>… — under one play lock, each play through the
@@ -2125,42 +2128,37 @@ if [[ "$CHANGED_PLAYS" == "true" ]]; then
     fatal "changed plays" "--changed and --rerun are mutually exclusive" \
       "--rerun lists every play and lets you pick; --changed runs the changed ones"
   fi
-  play_batch_preflight --changed
+  play_preflight --changed
   if ! _changed_out="$(python3 -m helpers.play_ledger.changed_plays --repo-root "$_play_repo")"; then
     fatal "changed plays" "could not work out which plays changed, so none is run (see above)" \
       "fix what the message above names, then run ./run.bash --changed again"
   fi
-  _changed_run=()
-  _changed_blind=()
-  _changed_gone=()
+  _changed_run=() _changed_blind=() _changed_gone=() _changed_unseen=() _changed_unjudged=()
   while IFS= read -r _changed_line; do
     [[ -n "$_changed_line" ]] || continue
     case "$_changed_line" in
       "RUN "*) _changed_run+=("${_changed_line#RUN }") ;;
       "UNRESOLVED "*) _changed_blind+=("${_changed_line#UNRESOLVED }") ;;
       "GONE "*) _changed_gone+=("${_changed_line#GONE }") ;;
+      "UNSEEN "*) _changed_unseen+=("${_changed_line#UNSEEN }") ;;
+      "UNJUDGED "*) _changed_unjudged+=("${_changed_line#UNJUDGED }") ;;
       *)
         fatal "changed plays" "the changed-plays helper printed a line run.bash does not know: ${_changed_line}" \
           "run.bash and helpers/play_ledger/changed_plays.py disagree; update the checkout"
         ;;
     esac
   done <<<"$_changed_out"
-  if [[ ${#_changed_blind[@]} -gt 0 ]]; then
-    warning "Cannot tell whether these changed: each holds a reference that cannot be followed."
-    printf '     %s\n' "${_changed_blind[@]}"
-    echo -e "   Run one by name if you have changed what it references: ./run.bash <playbook>.yml"
-  fi
-  if [[ ${#_changed_gone[@]} -gt 0 ]]; then
-    warning "These plays ran here and are no longer in the checkout, so they are not run:"
-    printf '     %s\n' "${_changed_gone[@]}"
-  fi
+  [[ ${#_changed_blind[@]} -eq 0 ]] || printf '%s\n' "${YELLOW@E}${WARN} Cannot tell whether these changed: each holds a reference that cannot be followed.${NC@E}" "${_changed_blind[@]/#/     }" "   Run one by name if you have changed what it references: ./run.bash <playbook>.yml"
+  [[ ${#_changed_gone[@]} -eq 0 ]] || printf '%b\n' "${YELLOW}${WARN} These plays ran here and are no longer in the checkout, so they are not run:${NC}" "${_changed_gone[@]/#/     }"
+  # Issues #323, #711: plays with no ledger record that nothing here shows ran (no evidence either way); a count, then the names on one line.
+  [[ ${#_changed_unseen[@]} -eq 0 ]] || printf '%b\n    %s\n' "${YELLOW}${WARN} ${#_changed_unseen[@]} play(s) have no ledger record here and no file they deploy was found here, which is no evidence either way (packages and services are not looked at); they are not run:${NC}" "$(printf ' %s' "${_changed_unseen[@]##*/}")"
+  [[ ${#_changed_unjudged[@]} -eq 0 ]] || printf '%b\n    %s\n' "${YELLOW}${WARN} ${#_changed_unjudged[@]} play(s) have no ledger record here and deploy no file that can be looked for, so whether they ran here cannot be told and they are not run:${NC}" "$(printf ' %s' "${_changed_unjudged[@]##*/}")"
   if [[ ${#_changed_run[@]} -eq 0 ]]; then
     success "No play has changed since it last ran here"
     exit 0
   fi
-  echo -e "\n${CYAN}${ARROW}${NC} ${#_changed_run[@]} play(s) changed since they last ran here:"
-  printf '     %s\n' "${_changed_run[@]}"
-  play_batch_warn_dirty --changed
+  printf '%b\n' "\n${CYAN}${ARROW}${NC} ${#_changed_run[@]} play(s) changed since they last ran here:" "${_changed_run[@]/#/     }"
+  checkout_gate "$_play_repo"
   if [[ "$ASSUME_YES" != "true" ]] && ! confirm "Run them now, in this order?" n; then
     exit 0
   fi
@@ -2173,14 +2171,13 @@ fi
 # is the confirmation: nothing runs until the operator names it, and the plays run in menu
 # order (playbook-main.yml order, optional plays last), stopping at the first failure.
 if [[ "$RERUN_PLAYS" == "true" ]]; then
-  play_batch_preflight --rerun
+  play_preflight --rerun
+  checkout_gate "$_play_repo"
   if ! _rerun_out="$(python3 -m helpers.play_ledger.changed_plays --repo-root "$_play_repo" --all)"; then
     fatal "rerun plays" "could not read which plays have run here, so none is offered (see above)" \
       "fix what the message above names, then run ./run.bash --rerun again"
   fi
-  _rerun_plays=()
-  _rerun_states=()
-  _rerun_gone=()
+  _rerun_plays=() _rerun_states=() _rerun_gone=()
   while IFS= read -r _rerun_line; do
     [[ -n "$_rerun_line" ]] || continue
     case "$_rerun_line" in
@@ -2197,21 +2194,23 @@ if [[ "$RERUN_PLAYS" == "true" ]]; then
     esac
   done <<<"$_rerun_out"
   if [[ ${#_rerun_gone[@]} -gt 0 ]]; then
-    warning "These plays ran here and are no longer in the checkout, so they are not offered:"
-    printf '     %s\n' "${_rerun_gone[@]}"
+    printf '%b\n' "${YELLOW}${WARN} These plays ran here and are no longer in the checkout, so they are not offered:${NC}" "${_rerun_gone[@]/#/     }"
   fi
   if [[ ${#_rerun_plays[@]} -eq 0 ]]; then
     success "No play has run on this machine yet, so there is nothing to re-run"
     exit 0
   fi
   _rerun_stale=()
-  echo -e "\n${CYAN}${ARROW}${NC} Plays that have run on this machine (${YELLOW}*${NC} = has to run again):"
+  echo -e "\n${CYAN}${ARROW}${NC} Plays of this checkout on this machine (${YELLOW}*${NC} = has to run again):"
   for _i in "${!_rerun_plays[@]}"; do
     case "${_rerun_states[$_i]}" in
-      stale)      _rerun_mark="*"; _rerun_word="changed since it last ran here" ;;
-      failed)     _rerun_mark="*"; _rerun_word="its last run failed" ;;
-      unresolved) _rerun_mark=" "; _rerun_word="cannot tell whether it changed" ;;
-      current)    _rerun_mark=" "; _rerun_word="unchanged since it last ran here" ;;
+      stale)      _rerun_mark="*" _rerun_word="changed since it last ran here" ;;
+      failed)     _rerun_mark="*" _rerun_word="its last run failed" ;;
+      unrecorded) _rerun_mark="*" _rerun_word="no run of it is recorded here; files it deploys show it ran" ;;
+      unseen)     _rerun_mark=" " _rerun_word="no record here; no file of it found, no evidence either way" ;;
+      unjudged)   _rerun_mark=" " _rerun_word="no record here; whether it ran here cannot be told" ;;
+      unresolved) _rerun_mark=" " _rerun_word="cannot tell whether it changed" ;;
+      current)    _rerun_mark=" " _rerun_word="unchanged since it last ran here" ;;
       *)
         fatal "rerun plays" "the changed-plays helper printed a state run.bash does not know: ${_rerun_states[$_i]}" \
           "run.bash and helpers/play_ledger/changed_plays.py disagree; update the checkout"
@@ -2221,8 +2220,7 @@ if [[ "$RERUN_PLAYS" == "true" ]]; then
     printf '  %s %2d) %s — %s\n' "$_rerun_mark" "$((_i + 1))" "${_rerun_plays[$_i]}" "$_rerun_word"
   done
   echo -e "\n   Pick plays by number, e.g. ${BOLD}3${NC} or ${BOLD}1 4${NC}; ${BOLD}a${NC} = every play marked *; ${BOLD}q${NC} = quit."
-  _rerun_tries=0
-  _rerun_max_tries=3
+  _rerun_tries=0 _rerun_max_tries=3
   while true; do
     if ! read -rp "   Your choice: " _rerun_answer; then
       echo >&2
@@ -2253,18 +2251,18 @@ if [[ "$RERUN_PLAYS" == "true" ]]; then
     else
       declare -A _rerun_seen=()
       for _rerun_word in "${_rerun_words[@]}"; do
-        if [[ ! "$_rerun_word" =~ ^[0-9]+$ ]] || (( 10#$_rerun_word < 1 || 10#$_rerun_word > ${#_rerun_plays[@]} )); then
+        # No leading zero, so the number reads as decimal with no 10# (which blinds semgrep, #317).
+        if [[ ! "$_rerun_word" =~ ^[1-9][0-9]*$ ]] || (( _rerun_word > ${#_rerun_plays[@]} )); then
           _rerun_bad="'${_rerun_word}' is not a choice: use numbers from 1 to ${#_rerun_plays[@]}, a or q."
           break
         fi
-        _rerun_seen[$((10#$_rerun_word - 1))]=1
+        _rerun_seen[$((_rerun_word - 1))]=1
       done
       if [[ -z "$_rerun_bad" ]]; then
         for _i in "${!_rerun_plays[@]}"; do
           [[ -n "${_rerun_seen[$_i]:-}" ]] && _rerun_picked+=("$_i")
         done
       fi
-      unset _rerun_seen
     fi
     if [[ -z "$_rerun_bad" ]]; then
       break
@@ -2282,7 +2280,6 @@ if [[ "$RERUN_PLAYS" == "true" ]]; then
   done
   echo -e "\n${CYAN}${ARROW}${NC} Running ${#_rerun_run[@]} play(s), in this order:"
   printf '     %s\n' "${_rerun_run[@]}"
-  play_batch_warn_dirty --rerun
   play_batch_run "run.bash --rerun" selected "${_rerun_run[@]}"
 fi
 
@@ -2295,20 +2292,6 @@ fi
 if [[ -n "$PLAY_PATH" ]]; then
   if [[ "$OPTIONAL_ONLY" == "true" ]]; then
     fatal "single play" "a playbook path and --optional-only are mutually exclusive" "pass one or the other"
-  fi
-  # The play must resolve against THIS checkout's ansible.cfg and inventory, so the repo
-  # root is the script's own directory. A streamed run.bash (README curl install) has no
-  # file to resolve from and no checkout yet.
-  if [[ -z "${BASH_SOURCE[0]:-}" || ! -f "${BASH_SOURCE[0]}" ]]; then
-    fatal "single play" "run.bash is being streamed, not run from a checkout" \
-      "cd into the fedora-desktop checkout and run ./run.bash <playbook>.yml"
-  fi
-  _play_repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-  cd "$_play_repo" || fatal "single play" "cannot cd into ${_play_repo}" "check the checkout"
-  _play_abs="$(realpath -m -- "$PLAY_PATH")"
-  if [[ "$_play_abs" != "$_play_repo/playbooks/"*.yml || ! -f "$_play_abs" ]]; then
-    fatal "single play" "'${PLAY_PATH}' is not a playbook under ${_play_repo}/playbooks/" \
-      "name one like playbooks/imports/play-podman.yml (see docs/playbooks.md)"
   fi
   # Unattended, PATH is whatever a timer or a root caller's runuser left, which need not
   # include the pipx shim directory ansible lives in. Put it first rather than hope —
@@ -2327,10 +2310,16 @@ if [[ -n "$PLAY_PATH" ]]; then
   elif [[ "$HEADLESS" == "true" ]]; then
     export PATH="${HOME}/.local/bin:${PATH}"
   fi
-  if ! command -v ansible-playbook >/dev/null; then
-    fatal "single play" "ansible-playbook not found on PATH" \
-      "run ./run.bash once (it installs ansible via pipx), and do not run a play under sudo"
+  # The play must resolve against THIS checkout's ansible.cfg and inventory: the script's own.
+  play_preflight "$PLAY_PATH"
+  _play_abs="$(realpath -m -- "$PLAY_PATH")"
+  if [[ "$_play_abs" != "$_play_repo/playbooks/"*.yml || ! -f "$_play_abs" ]]; then
+    fatal "single play" "'${PLAY_PATH}' is not a playbook under ${_play_repo}/playbooks/" \
+      "name one like playbooks/imports/play-podman.yml (see docs/playbooks.md)"
   fi
+  # Not for the self-update cycle, the one caller that pins its ansible: its clone is on a signed
+  # release, behind the branch tip by design, and helpers/self_update/update.py judged it first.
+  [[ -n "${RUN_BASH_ANSIBLE_PLAYBOOK:-}" ]] || checkout_gate "$_play_repo"
   play_lock_take "run.bash ${PLAY_PATH#"${_play_repo}/"}"
   _play_rc=0
   if [[ "$HEADLESS" == "true" ]]; then
@@ -2415,7 +2404,8 @@ promptForValue(){
     # read -p prints its prompt VERBATIM (no escape interpretation), so render the
     # coloured prompt via echo -en to stderr first, then do a bare read.
     echo -en "   Is this correct? ${BOLD}(Y/n)${NC} (Enter to accept): " 1>&2
-    read -r yn
+    # End of input accepts, as Enter does.
+    read -r yn || yn=""
     case "${yn,,}" in
       ""|y|yes)
         echo -e "   ${GREEN}${CHECK} Recorded ${BOLD}${item}${NC}" 1>&2
@@ -3509,6 +3499,7 @@ title "Running Ansible Playbooks"
 # repository step set it: HTTPS with no GitHub identity, SSH otherwise.
 fd_checkout ~/Projects/fedora-desktop "$(command git -C ~/Projects/fedora-desktop remote get-url origin)" pull
 success "Repository ready for the plays"
+checkout_gate "$HOME/Projects/fedora-desktop"  # before the agent goes: an SSH fetch may need it
 
 # V3.12: this pull is the LAST git op needing the login SSH key. Kill the ssh-agent
 # NOW (not at EXIT) so the unlocked key is not reachable via $SSH_AUTH_SOCK across
@@ -3651,17 +3642,20 @@ fi # end: OPTIONAL_ONLY skip block
 
 ## Optional Playbooks Menu System
 
-# Parse a space/comma-separated list of numbers; print valid ones (one per line)
+# Parse a space/comma-separated list of numbers into the array named by $1: the valid ones,
+# in order. Filled in place, not printed, so no process substitution is read unchecked (#295).
 _parse_number_list() {
-  local input="$1"
-  local max="$2"
+  local -n _numbers="$1"
+  local input="$2"
+  local max="$3"
   local -a tokens
+  _numbers=()
   # Global IFS=$'\n\t' excludes spaces, so use explicit IFS for splitting
   IFS=' ,' read -ra tokens <<< "$input"
   for n in "${tokens[@]}"; do
     [[ -z "$n" ]] && continue
     if [[ "$n" =~ ^[0-9]+$ ]] && [[ "$n" -ge 1 ]] && [[ "$n" -le "$max" ]]; then
-      echo "$n"
+      _numbers+=("$n")
     else
       warning "Ignoring invalid number: $n (valid range: 1-$max)" >&2
     fi
@@ -3673,11 +3667,10 @@ show_menu() {
   local category="$1"
   shift
   local playbooks=("$@")
-  local choice
+  local choice _wl_nums=() _bl_nums=()
 
   while true; do
-    echo -e "\n${CYAN}${BOLD}$category Playbooks${NC}"
-    echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    printf '%b\n' "\n${CYAN}${BOLD}$category Playbooks${NC}" "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 
     local i=1
     for pb in "${playbooks[@]}"; do
@@ -3686,11 +3679,9 @@ show_menu() {
       echo -e "  ${BOLD}$i)${NC} $name"
       ((i++))
     done
-    echo -e "  ${BOLD}A)${NC} Run all"
-    echo -e "  ${BOLD}W)${NC} Whitelist — enter numbers to run (e.g. 1 3 5 or 1,3,5)"
-    echo -e "  ${BOLD}B)${NC} Blacklist — enter numbers to skip, run all others"
-    echo -e "  ${BOLD}S)${NC} Skip to next section"
-    echo -e "  ${BOLD}Q)${NC} Quit optional installations"
+    printf '%b\n' "  ${BOLD}A)${NC} Run all" "  ${BOLD}W)${NC} Whitelist — enter numbers to run (e.g. 1 3 5 or 1,3,5)" \
+      "  ${BOLD}B)${NC} Blacklist — enter numbers to skip, run all others" "  ${BOLD}S)${NC} Skip to next section" \
+      "  ${BOLD}Q)${NC} Quit optional installations"
 
     echo
     # Defect 3: EOF (closed stdin, e.g. `--optional-only < /dev/null`) must not
@@ -3723,7 +3714,7 @@ show_menu() {
           info "No input (stdin closed) — skipping menu"
           return 1
         fi
-        mapfile -t _wl_nums < <(_parse_number_list "$_wl_input" "${#playbooks[@]}")
+        _parse_number_list _wl_nums "$_wl_input" "${#playbooks[@]}"
         if [[ ${#_wl_nums[@]} -eq 0 ]]; then
           warning "No valid numbers entered — try again"
         else
@@ -3739,7 +3730,7 @@ show_menu() {
           info "No input (stdin closed) — skipping menu"
           return 1
         fi
-        mapfile -t _bl_nums < <(_parse_number_list "$_bl_input" "${#playbooks[@]}")
+        _parse_number_list _bl_nums "$_bl_input" "${#playbooks[@]}"
         local _idx=1
         for pb in "${playbooks[@]}"; do
           local _skip=false
@@ -3811,6 +3802,9 @@ check_hardware() {
 echo -e "\n${MAGENTA}${BOLD}Optional Configurations${NC}"
 echo -e "${MAGENTA}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 
+# --optional-only runs plays with no install before them, so it meets the gate here; a missing
+# checkout is left to the "run the full install first" refusals below.
+[[ "$OPTIONAL_ONLY" != "true" || ! -d ~/Projects/fedora-desktop ]] || checkout_gate "$HOME/Projects/fedora-desktop"
 if [[ "$HEADLESS" == "true" ]]; then
   hl_run_optional_playbooks
 elif [[ "$OPTIONAL_ONLY" == "true" ]] || confirm "Would you like to install optional components?" y; then
@@ -3818,15 +3812,18 @@ elif [[ "$OPTIONAL_ONLY" == "true" ]] || confirm "Would you like to install opti
   # clear "run the full install first" message rather than a terse cd error.
   if [[ ! -d ~/Projects/fedora-desktop ]]; then
     error "$HOME/Projects/fedora-desktop not found — the repo has not been cloned yet."
-    echo -e "${YELLOW}${ARROW} Run the full install first (./run.bash, no --optional-only),${NC}"
-    echo -e "${YELLOW}${ARROW} which clones the repo and performs core setup.${NC}"
+    printf '%b\n' "${YELLOW}${ARROW} Run the full install first (./run.bash, no --optional-only),${NC}" \
+      "${YELLOW}${ARROW} which clones the repo and performs core setup.${NC}"
     exit 1
   fi
   cd ~/Projects/fedora-desktop || { error "Cannot cd into ~/Projects/fedora-desktop"; exit 1; }
 
   # Common optional playbooks
   if [[ -d playbooks/imports/optional/common ]]; then
-    mapfile -t common_playbooks < <(find playbooks/imports/optional/common -name "*.yml" -type f | sort)
+    # find's status (#295): a failed scan would read as an empty category, offered nothing.
+    # Captured first, since a wait "$!" after < <(...) can fail falsely under load (#321).
+    playbooks_text=$(find playbooks/imports/optional/common -name "*.yml" -type f | sort)
+    ! IFS=$'\n' read -r -d '' -a common_playbooks <<<"$playbooks_text"
     if [[ ${#common_playbooks[@]} -gt 0 ]]; then
       info "Found ${#common_playbooks[@]} common optional playbooks"
       if ! show_menu "Common Optional" "${common_playbooks[@]}"; then
@@ -3837,10 +3834,10 @@ elif [[ "$OPTIONAL_ONLY" == "true" ]] || confirm "Would you like to install opti
 
   # Hardware-specific playbooks — auto-run detected, skip undetected, prompt for uncertain
   if [[ -d playbooks/imports/optional/hardware-specific ]]; then
-    mapfile -t hw_playbooks < <(find playbooks/imports/optional/hardware-specific -name "*.yml" -type f | sort)
+    playbooks_text=$(find playbooks/imports/optional/hardware-specific -name "*.yml" -type f | sort)
+    ! IFS=$'\n' read -r -d '' -a hw_playbooks <<<"$playbooks_text"
     if [[ ${#hw_playbooks[@]} -gt 0 ]]; then
-      echo -e "\n${CYAN}${BOLD}Hardware-Specific Playbooks${NC}"
-      echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+      printf '%b\n' "\n${CYAN}${BOLD}Hardware-Specific Playbooks${NC}" "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
       info "Analyzing your hardware..."
 
       hw_auto=()
@@ -3880,10 +3877,10 @@ elif [[ "$OPTIONAL_ONLY" == "true" ]] || confirm "Would you like to install opti
   
   # Untested playbooks warning
   if [[ -d playbooks/imports/optional/untested ]]; then
-    mapfile -t untested_playbooks < <(find playbooks/imports/optional/untested -name "*.yml" -type f | sort)
+    playbooks_text=$(find playbooks/imports/optional/untested -name "*.yml" -type f | sort)
+    ! IFS=$'\n' read -r -d '' -a untested_playbooks <<<"$playbooks_text"
     if [[ ${#untested_playbooks[@]} -gt 0 ]]; then
-      echo -e "\n${RED}${BOLD}⚠ UNTESTED Playbooks (Fedora $fedora_version)${NC}"
-      echo -e "${RED}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+      printf '%b\n' "\n${RED}${BOLD}⚠ UNTESTED Playbooks (Fedora $fedora_version)${NC}" "${RED}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
       error "Found ${#untested_playbooks[@]} untested playbooks for Fedora $fedora_version"
       echo -e "${RED}${BOLD}These have NOT been tested on Fedora $fedora_version and may fail:${NC}"
       for pb in "${untested_playbooks[@]}"; do
@@ -3904,10 +3901,10 @@ elif [[ "$OPTIONAL_ONLY" == "true" ]] || confirm "Would you like to install opti
   
   # Experimental playbooks warning
   if [[ -d playbooks/imports/optional/experimental ]]; then
-    mapfile -t exp_playbooks < <(find playbooks/imports/optional/experimental -name "*.yml" -type f | sort)
+    playbooks_text=$(find playbooks/imports/optional/experimental -name "*.yml" -type f | sort)
+    ! IFS=$'\n' read -r -d '' -a exp_playbooks <<<"$playbooks_text"
     if [[ ${#exp_playbooks[@]} -gt 0 ]]; then
-      echo -e "\n${YELLOW}${BOLD}⚠ Experimental Playbooks${NC}"
-      echo -e "${YELLOW}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+      printf '%b\n' "\n${YELLOW}${BOLD}⚠ Experimental Playbooks${NC}" "${YELLOW}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
       warning "Found ${#exp_playbooks[@]} experimental playbooks"
       echo -e "${YELLOW}These are experimental and should only be run if you know what you're doing:${NC}"
       for pb in "${exp_playbooks[@]}"; do

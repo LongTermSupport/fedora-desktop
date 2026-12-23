@@ -17,8 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/testconn"
 )
 
 const binDir = "/opt/stt-bin"
@@ -74,6 +75,7 @@ func (s *fakeServer) progress(t *testing.T, params map[string]any) map[string]an
 
 func (s *fakeServer) serve(t *testing.T, l net.Listener) {
 	t.Helper()
+	testconn.Bound(t, l)
 	for {
 		conn, err := l.Accept()
 		if err != nil {
@@ -90,6 +92,7 @@ func (s *fakeServer) answer(t *testing.T, conn net.Conn) {
 			t.Error(err)
 		}
 	}()
+	testconn.Bound(t, conn)
 	line, err := bufio.NewReader(conn).ReadBytes('\n')
 	if err != nil {
 		t.Error(err)
@@ -183,7 +186,7 @@ func newWorld(t *testing.T) *world {
 			return done(seg{0, 2.5, "Hello there."}, seg{3, 5, "Same paragraph."}, seg{9, 11, "After a pause."})
 		}},
 	}
-	w.runner.On([]string{binDir + "/wsi-setting", "language"}, execx.Result{Stdout: []byte("en\n")})
+	w.runner.On([]string{binDir + "/_wsi-setting", "language"}, execx.Result{Stdout: []byte("en\n")})
 	w.runner.On([]string{binDir + "/wsi-stream", "--ensure-server"}, execx.Result{})
 	l, err := net.Listen("unix", w.socket)
 	if err != nil {
@@ -746,7 +749,7 @@ func TestTheLanguage(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t)
 			w.lang = tc.lang
-			w.runner.On([]string{binDir + "/wsi-setting", "language"}, execx.Result{Stdout: []byte(tc.setting + "\n")})
+			w.runner.On([]string{binDir + "/_wsi-setting", "language"}, execx.Result{Stdout: []byte(tc.setting + "\n")})
 			w.recording("dictation-1", "COMPLETE", "aaa")
 			wantCode(t, w.run(append(tc.args, w.root)...), term.ExitOK, w)
 			if got := w.starts()[0]["language"]; got != tc.want {
@@ -805,6 +808,24 @@ func TestUsage(t *testing.T) {
 		if len(w.runner.Calls()) != 0 {
 			t.Fatalf("%s: ran commands", rel)
 		}
+	}
+}
+
+// A path that cannot be looked at (a link loop above it) is not "not there": it is said as a
+// failure to look, with the cause.
+func TestAPathThatCannotBeLookedAtIsNotSaidToBeAbsent(t *testing.T) {
+	w := newWorld(t)
+	loop := filepath.Join(w.root, "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, w.run(filepath.Join(loop, "x.ogg")), term.ExitFailure, w)
+	if !strings.Contains(w.stderr.String(), "cannot look at") || strings.Contains(w.stderr.String(), "is not there") ||
+		!strings.Contains(w.stderr.String(), "symbolic links") {
+		t.Fatalf("stderr %q", w.stderr.String())
+	}
+	if len(w.runner.Calls()) != 0 {
+		t.Fatal("ran commands")
 	}
 }
 

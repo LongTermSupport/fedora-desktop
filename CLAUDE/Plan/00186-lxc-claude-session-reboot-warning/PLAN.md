@@ -1,6 +1,6 @@
 # Plan 00186: Claude sessions inside LXC containers get the reboot warning and restore
 
-**Status**: Not Started
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/67; a fresh plan is made there
 **Created**: 2026-10-13
 **Owner**: joseph
 **Priority**: Low

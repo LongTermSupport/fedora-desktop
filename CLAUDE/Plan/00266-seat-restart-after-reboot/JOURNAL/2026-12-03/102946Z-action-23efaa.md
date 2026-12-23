@@ -1,0 +1,9 @@
+## 10:29 · action · — — stat-error sweep: 49 findings fixed, rule registered
+
+Stat-error sweep (the coordinator's decision (b)), on `ci/266-stat-sweep` from Phase B's tip. The rule `project_stat_error_dropped` found 49 places: 42 in `src-go`, 7 in `src-go/qa`. Five groups fixed them in parallel, each test first (a symbolic link that points at itself gives the stat a loop, not absence, so the tests also run as root); reports `subagent-reports/261203-stat-sweep-A.md` to `-E.md`. The rule is registered in `rules.All()` (85 rules), catalogued in `GoProjectRules.md`, and reads 0 findings over both modules.
+
+`transcript.For` (the original defect) now fails on a transcript it cannot read, so `RepairLauncher` no longer takes it for an absent one. A restore of a session whose directory could not be looked at is refused as `directory-unreadable`, a reason of its own beside `directory-gone` (`docs/ccy.md` lists it).
+
+Two findings the groups left for me, fixed without narrowing the rule: `vmtest/lab.go` `readable` (a yes-or-no predicate; it now wraps `readableErr`, which returns the reason, so the stat's error is read where it is made; group D judged it a false alarm because every caller refuses on false either way) and `matrixclients.List.Accepted` (it now returns `([]string, error)`, an error only for a record directory that could not be looked at; its caller `lightning.checkUser` refuses with the cause).
+
+Left for the owner, not a finding of the rule: `isRegular` and `isDir` in `ftpcamera/sort.go` return false on any stat failure (the rule does not see them: their stat is not in an `if`); two stats only a race reaches have no test (`registry.SetRestore`, the second stat in `ccylaunch/exporttoken.go`). `qa-js`'s four real-tool tests need the checkout's `extensions/node_modules`; they fail in this container for that reason alone, as before.

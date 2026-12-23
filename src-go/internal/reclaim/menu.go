@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // action is one numbered menu line (E11).
@@ -29,6 +29,7 @@ var actions = []action{
 	{"8", "Clear ~/.cache", (*run).cache},
 	{"9", nameTrash, (*run).trash},
 	{"10", "Safe sweep", (*run).sweep},
+	{"11", "Rust build trees", (*run).buildTrees},
 }
 
 // The names of the actions the safe sweep runs too.
@@ -76,7 +77,7 @@ func (r *run) loop(ctx context.Context) (term.ExitCode, bool) {
 	invalid := 0
 	for {
 		r.printMenu()
-		r.prompt("Choose", "[1-10, r, q]:")
+		r.prompt("Choose", "[1-11, r, q]:")
 		choice, err := r.readLine(ctx)
 		if errors.Is(err, errCancelled) {
 			return term.ExitCancelled, true
@@ -110,7 +111,7 @@ func (r *run) loop(ctx context.Context) (term.ExitCode, bool) {
 			continue
 		}
 		invalid++
-		r.errLine(fmt.Sprintf("  Not a valid choice: '%s'. Pick 1-10, r, or q.", choice))
+		r.errLine(fmt.Sprintf("  Not a valid choice: '%s'. Pick 1-11, r, or q.", choice))
 		if invalid >= maxTries {
 			r.errLine("Too many invalid choices — exiting.")
 			return term.ExitFailure, true
@@ -162,7 +163,10 @@ func (r *run) printMenu() {
 		r.say(text + " " + r.paint(styleDim, note))
 	}
 	deep := "du summary"
-	if r.have("ncdu") {
+	switch found, ok := r.have("ncdu"); {
+	case !ok:
+		deep = "(could not look for ncdu)"
+	case found:
 		deep = "ncdu"
 	}
 	section("Analyse")
@@ -174,21 +178,30 @@ func (r *run) printMenu() {
 	item("   5) Vacuum systemd journal    ", "(sudo)")
 	item("   6) Prune containers          ", r.enginesNote())
 	flatpak := "(flatpak absent)"
-	if r.have(progFlatpak) {
+	switch found, ok := r.have(progFlatpak); {
+	case !ok:
+		flatpak = "(could not look for flatpak)"
+	case found:
 		flatpak = progFlatpak
 	}
 	item("   7) Flatpak unused runtimes   ", flatpak)
 	item("   8) Clear ~/.cache", "")
 	item("   9) Empty trash", "")
 	item("  10) Safe sweep (run 3,5,6,7,9)", "")
+	item("  11) Rust build trees", "")
 	section("Other")
 	r.say("   r) Refresh report     q) Quit")
 	r.say("")
 }
 
 func (r *run) enginesNote() string {
-	podman, docker := r.have(progPodman), r.have(progDocker)
+	podman, podmanOK := r.have(progPodman)
+	docker, dockerOK := r.have(progDocker)
 	switch {
+	case !podmanOK:
+		return "(could not look for podman)"
+	case !dockerOK:
+		return "(could not look for docker)"
 	case podman && docker:
 		return "podman + docker"
 	case podman:

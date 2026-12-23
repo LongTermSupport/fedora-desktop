@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sudo"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
 )
 
 // summaryListLimit is how many received files the upload summary lists one by one (E57).
@@ -92,8 +92,17 @@ func (s *session) closeFirewall(ctx context.Context, zone string) error {
 	return nil
 }
 
-// firewallHas reads a firewall-cmd query in zone: 0 present, 1 absent, anything else an
-// error (B14).
+// quietNo is a probe's plain "no": exit 1 with nothing on stderr. firewall-cmd's --quiet query
+// and findmnt print nothing for it, while sudo and findmnt exit 1 for their own failures with
+// their reason on stderr (issue #719).
+func quietNo(res execx.Result, err error) bool {
+	exitErr, ok := errors.AsType[*execx.ExitError](err)
+	return ok && exitErr != nil && exitErr.Signal == 0 && exitErr.Code == 1 &&
+		strings.TrimSpace(exitErr.Stderr) == "" && strings.TrimSpace(string(res.Stderr)) == ""
+}
+
+// firewallHas reads a firewall-cmd query in zone: 0 present, a quiet 1 absent, anything else
+// an error (B14).
 func (s *session) firewallHas(ctx context.Context, zone, query string) (bool, error) {
 	var res execx.Result
 	var err error
@@ -105,7 +114,7 @@ func (s *session) firewallHas(ctx context.Context, zone, query string) (bool, er
 	if err == nil {
 		return true, nil
 	}
-	if exitErr, ok := errors.AsType[*execx.ExitError](err); ok && exitErr != nil && exitErr.Code == 1 && !errors.Is(err, sudo.ErrNeedsPassword) {
+	if quietNo(res, err) && !errors.Is(err, sudo.ErrNeedsPassword) {
 		return false, nil
 	}
 	return false, fmt.Errorf("%s: %s", strings.Join(slices.DeleteFunc([]string{firewallCmd, zone, query, "--quiet"}, func(a string) bool { return a == "" }), " "), failureText(res, err))
@@ -131,13 +140,18 @@ func (s *session) hotspotDown(ctx context.Context) error {
 // uploadSummary lists what arrived during the session (E57).
 func (s *session) uploadSummary() {
 	c, o := s.c, s.c.out
-	if !isDir(c.upload) {
+	there, err := isDir(c.upload)
+	if err != nil {
+		c.err.f("note: no upload summary — %v\n", err)
+		return
+	}
+	if !there {
 		return
 	}
 	var paths []string
 	var sizes []int64
 	var total int64
-	err := regularFiles(c.upload, func(path string, info fs.FileInfo) {
+	err = regularFiles(c.upload, func(path string, info fs.FileInfo) {
 		if info.ModTime().After(s.start) {
 			paths = append(paths, path)
 			sizes = append(sizes, info.Size())
@@ -193,13 +207,17 @@ func (s *session) asyncSummary(ctx context.Context) {
 	}
 	name := remoteName(s.remote)
 	o.f("\n%sBackground uploads (rclone mount continues after exit):%s\n", o.b, o.n)
-	if c.onPath("rclone-tail") {
+	haveTail, lookErr := c.onPath("rclone-tail")
+	switch {
+	case lookErr != nil:
+		o.f("  %s%v%s\n", o.y, lookErr, o.n)
+	case haveTail:
 		_, err := c.env.Runner.Run(ctx, execx.Cmd{Name: "rclone-tail", Args: []string{"--once", name}, Stdout: c.out.w, Stderr: c.err.w})
 		if err != nil {
 			o.f("  %scould not read upload status: %v%s\n", o.y, err, o.n)
 		}
 		o.f("  Watch live:            %srclone-tail %s%s\n", o.c, name, o.n)
-	} else {
+	default:
 		o.f("  %srclone-tail not installed — re-run play-rclone.yml to get it%s\n", o.y, o.n)
 	}
 	o.f("  Verify/retry on remote:%s ftp-camera --push%s %s(--update skips files already uploaded)%s\n", o.c, o.n, o.y, o.n)

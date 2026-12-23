@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 var commitRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -92,7 +92,11 @@ func (c *cli) admit(ctx context.Context, l *lab, ra runArgs) (scenarioFacts, err
 // order, never a fallback on error (E31).
 func checker(l *lab, s scenarioFacts, profile string) (string, error) {
 	for _, name := range []string{"guest-acceptance-" + s.ID + ".bash", "guest-acceptance-" + profile + ".bash"} {
-		if readable(l.at(name)) {
+		have, err := haveFile(l.at(name))
+		if err != nil {
+			return "", failf("%v", err)
+		}
+		if have {
 			return l.at(name), nil
 		}
 	}
@@ -147,7 +151,11 @@ func (c *cli) runScenario(ctx context.Context, l *lab, ra runArgs) (err error) {
 		return err
 	}
 	baseDir := l.at(basesDir, b.Name)
-	if !readable(filepath.Join(baseDir, "base.qcow2")) || !readable(filepath.Join(baseDir, "base.json")) {
+	built, err := haveFiles(filepath.Join(baseDir, "base.qcow2"), filepath.Join(baseDir, "base.json"))
+	if err != nil {
+		return failf("%v", err)
+	}
+	if !built {
 		return failf("base %s is absent (stage: base); build it with: vmtest build-base %s", b.Name, s.BaseKey)
 	}
 	check, err := checker(l, s, b.Profile)
@@ -157,6 +165,14 @@ func (c *cli) runScenario(ctx context.Context, l *lab, ra runArgs) (err error) {
 	commit, err := c.resolveCommit(ctx, l, ra.commit)
 	if err != nil {
 		return err
+	}
+	if err = c.deployedMatchesCommit(ctx, l, check, commit); err != nil {
+		return err
+	}
+	if s.Reboot {
+		if err = c.fixtureMatchesCommit(ctx, l, s, commit); err != nil {
+			return err
+		}
 	}
 	p, err := c.probeUpstream(ctx, l)
 	if err != nil {
@@ -234,8 +250,8 @@ func (r *running) boot(ctx context.Context) error {
 	}
 	if r.b.Profile == profileDesktop {
 		pp := filepath.Join(r.baseDir, luksFile)
-		if !readable(pp) {
-			return failf("no %s beside %s; rebuild it (stage: boot)", luksFile, r.b.Name)
+		if err := requireFile(pp, "no "+luksFile+" beside "+r.b.Name+"; rebuild it (stage: boot)"); err != nil {
+			return err
 		}
 		f, err := r.g.unlock(ctx, r.dir, pp)
 		if err != nil {
@@ -329,6 +345,11 @@ func (r *running) scrubArtefacts(ctx context.Context) error {
 
 // accept runs the checker in the guest, its output into the transcript (E42).
 func (r *running) accept(ctx context.Context, check string) error {
+	hash, err := r.provenCopy(ctx, check)
+	if err != nil {
+		return err
+	}
+	r.noteCopyEvidence("acceptance_script_sha256", hash)
 	if err := r.g.scp(ctx, check, "/tmp/guest-acceptance.bash"); err != nil {
 		return err
 	}

@@ -1,6 +1,6 @@
 # Plan 00226: cc runs under the hooks daemon supervisor
 
-**Status**: Not Started
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/75; a fresh plan is made there
 **Created**: 2026-10-26
 **Owner**: joseph
 **Priority**: Medium

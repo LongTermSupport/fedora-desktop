@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 var rule = strings.Repeat("─", 60)
@@ -99,6 +99,105 @@ func TestInputLineEmptyEdgeCases(t *testing.T) {
 		if got := inputLineEmpty(c.raw); got != c.want {
 			t.Errorf("%q: got %v, want %v", c.raw, got, c.want)
 		}
+	}
+}
+
+// The fixtures are tmux captures of Claude Code 2.1.325 holding a line back
+// (fedora-desktop#288): a line typed with a zero-width space and entered is held, cleaned, in
+// the box under "Removed 1 invisible character · review and press Enter to send", which is
+// still text to enter; the next Enter sends it, and the notice stays above the empty box a
+// while after.
+func TestALineHeldForReviewIsStillTyped(t *testing.T) {
+	cases := map[string]State{"held-for-review.txt": Typed, "held-for-review-then-sent.txt": Ready}
+	for name, want := range cases {
+		raw, err := os.ReadFile(filepath.Clean(filepath.Join("testdata", name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ClaudeState(string(raw)); got != want {
+			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
+		if got := AboveTheBox(string(raw)); got != "Removed 1 invisible character · review and press Enter to send" {
+			t.Errorf("%s: above the box %q", name, got)
+		}
+	}
+}
+
+// Newer Claude Code puts "esc to interrupt" in the mode line below the box, and its spinner line
+// above the box carries no hint (fedora-desktop#391). A pane mid-turn is Busy by either, and
+// Busy overrides Typed; an idle pane whose conversation quotes both is not. The *-cc-<version>
+// files are real tmux captures (capture-pane -p -e) of that Claude Code version, redacted to
+// placeholders with layout and escapes kept: the idle one's placeholder was replaced by text,
+// so it reads Typed. The others are built from single lines to pin one form each.
+func TestClaudeStateSeesANewLayoutTurn(t *testing.T) {
+	cases := map[string]State{
+		"mid-turn-cc-2.1.331.txt":   Busy,
+		"idle-cc-2.1.331.txt":       Typed,
+		"mid-turn-hint-below.txt":   Busy,
+		"mid-turn-spinner-only.txt": Busy,
+		"mid-turn-typed-ahead.txt":  Busy,
+		"idle-new-layout.txt":       Ready,
+		"idle-spinner-quoted.txt":   Ready,
+	}
+	for name, want := range cases {
+		raw, err := os.ReadFile(filepath.Clean(filepath.Join("testdata", name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ClaudeState(string(raw)); got != want {
+			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
+	}
+}
+
+// A spinner line counts only within the 12 lines above the box; further up it is conversation.
+func TestASpinnerFarAboveTheBoxIsNotBusy(t *testing.T) {
+	rule := strings.Repeat("─", 40)
+	lines := []string{"✽ Hyperspacing… (19s · ↓ 735 tokens)"}
+	for range 12 {
+		lines = append(lines, "● an answer line")
+	}
+	lines = append(lines, rule, "❯ ", rule, "  ⏵⏵ bypass permissions on")
+	if got := ClaudeState(strings.Join(lines, "\n")); got != Ready {
+		t.Errorf("a spinner 13 lines up: got %q", got)
+	}
+	near := append([]string{}, lines[1:]...)
+	near = append([]string{"✽ Hyperspacing… (1m 4s · ↓ 735 tokens)"}, near[1:]...)
+	if got := ClaudeState(strings.Join(near, "\n")); got != Busy {
+		t.Errorf("a spinner 12 lines up: got %q", got)
+	}
+}
+
+// AboveTheBox is the nearest line above the box with something on it, as shown: Claude Code's
+// notice when it holds a line, which a caller names when it gives up.
+func TestAboveTheBoxIsTheNearestShownLine(t *testing.T) {
+	cases := map[string]string{
+		"a notice":         lines("● done", "\x1b[38;5;246m   Removed 2 invisible characters · nothing left to send\x1b[39m", rule, "❯ ", rule),
+		"blank lines skip": lines("● done", "", "  ", rule, "❯ x", rule),
+		"no box":           lines("Building image...", "> "),
+		"nothing above":    lines(rule, "❯ ", rule),
+	}
+	want := map[string]string{
+		"a notice":         "Removed 2 invisible characters · nothing left to send",
+		"blank lines skip": "● done",
+		"no box":           "",
+		"nothing above":    "",
+	}
+	for name, pane := range cases {
+		if got := AboveTheBox(pane); got != want[name] {
+			t.Errorf("%s: got %q, want %q", name, got, want[name])
+		}
+	}
+}
+
+// LastLine is the screen's last line with something on it, as shown: what a pane with no box
+// was showing.
+func TestLastLineIsTheLowestShownLine(t *testing.T) {
+	if got := LastLine(lines("Resume this session with:", "\x1b[1mclaude --resume 1234\x1b[0m", "", "")); got != "claude --resume 1234" {
+		t.Fatalf("got %q", got)
+	}
+	if got := LastLine(""); got != "" {
+		t.Fatalf("empty screen: got %q", got)
 	}
 }
 

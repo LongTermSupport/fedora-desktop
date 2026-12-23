@@ -35,9 +35,9 @@ its own deploy route runs stage A's play.
 - **Gate B binds only the host run of the ccy hot reissue (Task 4.4).** Plan 00209 Task 3.1
   says so in its own words: "N3's LXC seats are token seats, so gate B binds only the ccy hot
   reissue's host run (Task 4.4)". Gate B is about the first deploy that gives a process a pool
-  seat's password. X30's remote seat is a pool seat, so it is issued with `--credential
-  password` (X23): `seat place-issued` refuses a token bundle (issue #248). Gate B therefore
-  binds X30's host run too, and was met on 2026-10-30 (the owner confirmed INT6).
+  seat's password. X30's remote seat is a pool seat, so it is issued with
+  `--credential password` (X23): `seat place-issued` refuses a token bundle (issue #248). Gate
+  B therefore binds X30's host run too, and was met on 2026-10-30 (the owner confirmed INT6).
 
 ### Who does what
 
@@ -99,7 +99,7 @@ So stage A's play makes these changes to the design, and says so:
 3. **`declare check` is not built, so this play does not run it.** The verb is a row of the
    admin table with no code (`teamchat-admin declare check` answers "not built yet"; only the
    library `declare.Check` exists), and nothing yet turns a host's declaration into the input
-   `team apply` reads. The play hands each team's entry to `team apply` as `{"team": <entry>, "lxc_members": []}`, which the Go reader judges strictly and fills the defaults of, and
+   `team apply` reads. The play hands each team's entry to `team apply` as `{"team": <entry>, "lxc_members": <that team's `teamchat_lxc_members` entries>}` (Plan 00209 Task 3.3), which the Go reader judges strictly and fills the defaults of, and
    `team apply` itself refuses a security field that has no matching approval (AG4, exit 70), so
    the gate still holds. What is missing is the cross-team checks `declare check` makes (a port
    another team declares, the v1-name rule) and the `SECURITY` listing before a run. It is built
@@ -131,8 +131,10 @@ So stage A's play makes these changes to the design, and says so:
    a firewall can cut off the ssh that runs the play (the LXC play guards the same hazard), and
    a host's firewall is its owner's configuration.
 6. **Not in this play yet, and refused by name when set:** the `teamchat0` bus address
-   (`teamchat_address`), the LXC members (`teamchat_lxc_members`), and `installed.json` (no
-   program reads it yet; the board that does is later). The Element team list has its own play.
+   (`teamchat_address`); and `installed.json` is not written (no program reads it yet; the
+   board that does is later). The Element team list has its own play. The LXC members
+   (`teamchat_lxc_members`) are in the play since Plan 00209 Task 3.3: both `lxc apply` phases,
+   with the approval moved before the absent phase (Plan 00209 PLAN.md Task 3.3).
 
 This conflicts with design step 01 ("built as the login user") and with `build-go-command.yml`.
 The conflict is the design's, and it is resolved here: the existing task keeps serving the
@@ -230,7 +232,7 @@ do not care:
    loopback alone, so a guest's member reaches it only through the terminator, which must
    therefore outlive the guests at shutdown as the homeserver does); the bus server's hardening lines; `RestrictAddressFamilies=AF_INET AF_INET6`;
    `IPAddressDeny=any`; `SocketBindDeny=any`; a descriptor limit above twice
-   `tlsterm.DefaultMaxConns` (256, so above 512); and, as the homeserver's unit, `[Install]`
+   `tlsterm.DefaultMaxConns` (1024, so above 2048); and, as the homeserver's unit, `[Install]`
    `WantedBy=multi-user.target`, so an enabled instance starts at boot (fedora-desktop#247). The drop-ins keep their own denies as well: the
    B3 fix put `IPAddressDeny=any` and `SocketBindDeny=any` in both drop-ins, because systemd
    never applies one template's base text to another template's drop-in, and a drop-in is judged
@@ -481,7 +483,7 @@ Asserted:
 
 - the member joins by X21's relay form, with the bus guest's outbound ssh blocked (its egress
   to port 22 dropped, as the first real host's is) and a password sudo on the guest, no
-  NOPASSWD: `read -rs pw; printf '%s\n' "$pw" | ssh <bus> sudo -S -p '' teamchat-admin member add ... --credential password | ssh <member> teamchat seat place-issued ...` places the seat (X22), and the
+  NOPASSWD: `read -rs pw; printf '%s\n' "$pw" | ssh <bus> "sudo -S -p '' teamchat-admin member add ... --credential password" | ssh <member> teamchat seat place-issued ...` places the seat (X22), and the
   member sends and receives a message over TLS with the CA pinned (X16). The guest-prepare
   fixture gives the issuing user a throwaway sudo password. The pull form runs the same way from
   the member guest;

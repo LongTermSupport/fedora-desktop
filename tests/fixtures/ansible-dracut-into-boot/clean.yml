@@ -1,0 +1,31 @@
+# Fixture for the dracut-into-boot rule of src-go/qa/ansible: nothing in this file may be
+# reported. The plays are valid for ansible-playbook --syntax-check.
+
+- hosts: localhost
+  tasks:
+    # Built into a temporary file outside /boot, then moved in.
+    - name: Build into a temporary file
+      ansible.builtin.command:
+        argv: [dracut, -f, --kver, "{{ kver }}", "{{ image_build.path }}"]
+      changed_when: true
+
+    - name: Build in a shell script into /var/tmp
+      ansible.builtin.shell: |
+        set -e
+        # dracut --force would write into /boot; this one does not
+        dracut --force --omit-drivers "nouveau" --kver "$KVER" /var/tmp/new.img
+      environment:
+        KVER: "{{ kver }}"
+      changed_when: true
+
+    # dracut named, but not run.
+    - name: Say what runs next
+      ansible.builtin.command:
+        argv: [echo, dracut, -f]
+      changed_when: false
+
+    - name: Write a dracut drop-in
+      ansible.builtin.copy:
+        content: "omit_drivers+=\" nouveau \"\n"
+        dest: /etc/dracut.conf.d/50-example.conf
+        mode: "0644"

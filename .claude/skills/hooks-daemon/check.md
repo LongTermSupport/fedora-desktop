@@ -22,6 +22,11 @@ full picture on demand:
   and for anything sub-optimal: why it matters, how to fix it, where to set it,
   and a docs link. Covers:
   - Agent Teams (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`)
+  - Code Mode (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`) — `[INFO]` only: reports
+    requested or not requested (only the session itself can confirm a REPL
+    tool is offered), is left out of the N/M optimal count, and shows a "to try
+    it" hint when not requested. An experimental opt-in, never a
+    misconfiguration.
   - Effort Source — `[WARN]` when `CLAUDE_CODE_EFFORT_LEVEL`, or a top-level
     `effortLevel` in the project or local settings file, pins one level on
     every model and overrides the per-model `modelSettings` levels. It never
@@ -34,6 +39,11 @@ full picture on demand:
     `autoCompactEnabled: false`, or `DISABLE_AUTO_COMPACT`, `DISABLE_COMPACT`,
     `FORCE_PROMPT_CACHING_5M`; interactive sessions on the one-hour cache,
     Claude Code 2.1.290 or later)
+  - Idle Compaction Threshold (`CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS`) —
+    `[WARN]` when idle compaction is on and the variable is unset (default
+    200000\) or above 100000, the lowest value Claude Code accepts. The fix
+    text adds `"env": {"CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS": "100000"}` to
+    `~/.claude/settings.json`; an explicit value is never overwritten.
 - **Container runtime** — docker / podman / lxc / generic, or desktop/host.
   (Also shown continuously by the status-line environment icon.)
 - **Git `core.fileMode`** — warns when `false` (hooks can lose their exec bit).
@@ -47,6 +57,8 @@ Hooks Daemon — Environment Check
 
 Claude Code configuration: 4/6 optimal
   [OK  ] Agent Teams: CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS='1'
+  [INFO] Code Mode: not requested (experimental opt-in)
+         Fix:   To try it: export CLAUDE_CODE_EXPERIMENTAL_CODE_MODE="1"
   [OK  ] Effort Source: no model has an explicit effort level, so each runs at its own default
   [OK  ] Extended Thinking: alwaysThinkingEnabled=True
   [MISS] Max Output Tokens: Not set (default: 32000)

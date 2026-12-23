@@ -59,6 +59,18 @@ func InScope(p string) bool {
 var SharedFiles = map[string]string{
 	"tasks/build-go-command.yml": "the one build of every Go command in this repository (src-go/CLAUDE.md)",
 	"vars/golang.yml":            "the oldest Go every Go build in this repository accepts; v2's controller build checks it like play-golang.yml",
+	"tasks/element-desktop.yml":  "Element's one install, which every play that opens a team in Element imports",
+	"tasks/element-team-ca.yml": "the team CA placed where Element reads it: client-neutral, reads v2's roots, and " +
+		"the v1 Element play imports it too until v1 goes (Plan 00282 Task 1.2)",
+	"tasks/https-team-ca.yml": "the https teams and their CAs, read the same for every client from v2's roots",
+	"tasks/lightning-team-ca.yml": "the team CA placed where Lightning reads it: client-neutral, reads v2's roots, " +
+		"and the v1 Element play imports it too until v1 goes (Plan 00282 Task 1.2)",
+	"tasks/lightning-team-preset.yml": "the lightning-lts team settings preset every Lightning launcher names: client-neutral, " +
+		"and the v1 Element play imports it too until v1 goes (Plan 00254 Task 5.6)",
+	"vars/lightning-team-defaults.json": "the Lightning team defaults' one home: client-neutral data the v2 and v1 " +
+		"Element plays and the Go tests read alike, kept out of any tree that moves to its own repository (issue #677)",
+	"vars/matrix-clients.json": "the Matrix client list's neutral copy, outside both v1's helpers and the Go tree bound " +
+		"for ccy; matrixclientguards holds every copy the same until Plan 00270 Task 4.6 leaves one",
 }
 
 // reference is a tasks/, files/ or vars/ path from the repository root, at the start of a value,

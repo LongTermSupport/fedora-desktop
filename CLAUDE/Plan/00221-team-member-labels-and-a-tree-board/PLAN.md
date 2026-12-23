@@ -1,6 +1,6 @@
 # Plan 00221: team member labels and a tree board
 
-**Status**: Not Started (plan only; owner decisions OA1-OA4 open, defaults stated)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/65; a fresh plan is made there
 **Created**: 2026-10-23
 **Owner**: joseph
 **Priority**: Medium

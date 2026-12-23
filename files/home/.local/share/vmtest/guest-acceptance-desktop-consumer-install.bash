@@ -20,7 +20,7 @@
 #   VMTEST_COMMIT       the 40-hex commit the guest was told to provision from
 set -uo pipefail
 
-PLANNED=20
+PLANNED=21
 readonly PLANNED
 REPO="${HOME}/Projects/fedora-desktop"
 readonly REPO
@@ -151,6 +151,16 @@ else
     check fail setup-complete-marker "${HOME}/.local/state/fedora-desktop-setup-complete is missing"
 fi
 
+# A consumer updates from the app grid: the entry opens a terminal that runs the checkout's
+# run.bash (Plan 00242 Task 1.1).
+launcher="${HOME}/.local/share/applications/update-fedora-desktop.desktop"
+if [[ -f "${launcher}" ]] && grep -qx "Exec=${REPO}/run.bash" "${launcher}" \
+    && grep -qx 'Terminal=true' "${launcher}"; then
+    check pass update-launcher-present "${launcher}"
+else
+    check fail update-launcher-present "${launcher} is missing, or does not run ${REPO}/run.bash in a terminal"
+fi
+
 # ── speech-to-text, the optional app the scenario picks (optional_plays) ──────────────
 # Plain dictation is set up as play-speech-to-text.yml sets it up: the panel extension
 # loaded by the session the reboot started, Whisper importable by the wrapper that runs it,
@@ -173,11 +183,11 @@ fi
 
 whisper=""
 missing_cmds=""
-for cmd in faster-whisper-transcribe wsi stt wsi-setting; do
+for cmd in faster-whisper-transcribe wsi stt _wsi-setting; do
     [[ -x "${HOME}/.local/bin/${cmd}" ]] || missing_cmds="${missing_cmds} ${cmd}"
 done
 # The wrapper runs this with python3, so it is installed readable, not executable.
-[[ -r "${HOME}/.local/bin/faster-whisper-transcribe.py" ]] || missing_cmds="${missing_cmds} faster-whisper-transcribe.py"
+[[ -r "${HOME}/.local/bin/_wsi-faster-whisper-transcribe.py" ]] || missing_cmds="${missing_cmds} _wsi-faster-whisper-transcribe.py"
 if ! whisper="$(python3 -c 'import faster_whisper; print(faster_whisper.__version__)' 2>&1)"; then
     check fail stt-whisper-set-up "faster_whisper does not import: ${whisper}"
 elif [[ -n "${missing_cmds}" ]]; then
@@ -228,7 +238,8 @@ if [[ -z "${recaps}" ]]; then
 elif [[ -n "${not_clean}" ]]; then
     check fail rerun-changed-nothing "a recap with changes or failures: ${not_clean}"
 else
-    check pass rerun-changed-nothing "$(printf '%s\n' "${recaps}" | grep -c .) recap line(s), all changed=0 failed=0"
+    # The re-run answers Enter at the optional-app menu, so the picked app's play is not run again.
+    check pass rerun-changed-nothing "$(printf '%s\n' "${recaps}" | grep -c .) recap line(s), all changed=0 failed=0 (main install only: the optional app's play is not re-run)"
 fi
 
 # ── evidence (never a check) ────────────────────────────────────────────────────────

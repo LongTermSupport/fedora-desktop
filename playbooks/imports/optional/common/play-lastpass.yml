@@ -1,6 +1,15 @@
 #!/usr/bin/env -S bash -c 'p=$(realpath "$0") && exec "${p%/playbooks/*}/run.bash" "$p" "$@"'
 ---
 # LastPass Setup - Supports both single and multi-account configurations
+#
+# Accounts come from lastpass_accounts in host_vars, a mapping of name to email; one
+# account is {default: user@example.com}. See docs/configuration.md#lastpass-accounts.
+#
+# The play never logs in or out: it installs lastpass-cli, writes the shell blocks and prints
+# how to log in by hand. It asks only for undeclared accounts, and only at a terminal. A run is
+# unattended when run.bash --yes exported ASSUME_YES=true, RUN_BASH_HEADLESS is set to on, or
+# there is no terminal (Ansible then answers every pause with an empty answer at once); such a
+# run stops before installing anything when lastpass_accounts is not declared.
 - hosts: desktop
   name: LastPass Configuration
   vars:
@@ -8,16 +17,28 @@
     scope: general   # general | gnome | server — see CLAUDE/AnsibleStyle.md
     audience: all   # all | developer — see CLAUDE/AnsibleStyle.md
     vault_file: "{{ root_dir }}/environment/localhost/host_vars/localhost.yml"
+    # Read on the controller, as tasks/ask-and-save-secret.yml reads ASSUME_YES.
+    lastpass_unattended: >-
+      {{ lookup('ansible.builtin.env', 'ASSUME_YES') == 'true'
+         or (lookup('ansible.builtin.env', 'RUN_BASH_HEADLESS') | lower) in ['1', 'true', 'yes', 'on'] }}
+    lastpass_accounts_missing_msg: >-
+      lastpass_accounts is not declared (or is empty) and nobody could be asked for it.
+      Nothing was installed. Declare it in {{ vault_file }} as a mapping of account name to
+      email, then run this play again. One account uses the single name default
+      (lastpass_accounts, then default: user@example.com indented under it); several
+      accounts take one name per account (work: user@example.com, personal:
+      user2@example.com). See docs/configuration.md#lastpass-accounts.
   tasks:
-    - name: Install LastPass CLI
-      become: true
-      ansible.builtin.package:
-        name: lastpass-cli
-        state: present
-
     - name: Check if LastPass is configured
       ansible.builtin.set_fact:
         lastpass_configured: "{{ lastpass_accounts is defined and lastpass_accounts | length > 0 }}"
+
+    - name: Stop an unattended run when lastpass_accounts is not declared
+      ansible.builtin.fail:
+        msg: "{{ lastpass_accounts_missing_msg }}"
+      when:
+        - lastpass_unattended | bool
+        - not lastpass_configured
 
     # CONFIGURATION SETUP
     - block:
@@ -36,6 +57,12 @@
 
               Enter choice (1 or 2)
           register: config_choice
+
+        # An empty answer is ENTER, or a run with no terminal, where Ansible does not wait.
+        - name: Stop when lastpass_accounts is not declared and no choice was given
+          ansible.builtin.fail:
+            msg: "{{ lastpass_accounts_missing_msg }}"
+          when: (config_choice.user_input | default('') | trim | length) == 0
 
         - name: Stop if the choice was not 1 or 2
           ansible.builtin.fail:
@@ -107,10 +134,32 @@
 
         - name: Reload variables
           ansible.builtin.include_vars: "{{ vault_file }}"
+
         - name: Update lastpass_configured
           ansible.builtin.set_fact:
             lastpass_configured: true
       when: not lastpass_configured
+
+    # Names become alias, function and directory names, and emails are passed to the shell.
+    - name: Assert lastpass_accounts is a mapping of account name to email
+      ansible.builtin.assert:
+        that:
+          - lastpass_accounts is mapping
+          - lastpass_accounts | length > 0
+          - lastpass_accounts.keys() | map('string') | select('match', '^[A-Za-z0-9_-]+$') | list | length == lastpass_accounts | length
+          - lastpass_accounts.values() | select('string') | select('match', '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$') | list | length == lastpass_accounts | length
+        fail_msg: >-
+          lastpass_accounts must be a mapping of account name to email: the single name
+          default for one account (default: user@example.com), or one name per account
+          for several (work: user@example.com, personal: user2@example.com). A name is
+          letters, digits, - and _ only. Fix it in {{ vault_file }} and run this play
+          again; see docs/configuration.md#lastpass-accounts.
+
+    - name: Install LastPass CLI
+      become: true
+      ansible.builtin.package:
+        name: lastpass-cli
+        state: present
 
     # ACCOUNT SETUP - works for both single and multi account
     - name: Create LastPass home directories
@@ -122,40 +171,6 @@
         mode: "0700"
       loop: "{{ lastpass_accounts | dict2items }}"
 
-    - name: Check authentication status
-      ansible.builtin.shell: |
-        set -euo pipefail
-        # grep -q exits non-zero when not logged in; || echo "needs_auth" is the intended probe result  # FAIL-FAST-OK: probe output drives login decision
-        LPASS_HOME=/home/{{ user_login }}/.lpass-{{ item.key }} lpass status 2>&1 | grep -q "Logged in as {{ item.value }}" && echo "authenticated" || echo "needs_auth"
-      args:
-        executable: /bin/bash
-      register: auth_status
-      changed_when: false
-      failed_when: false  # FAIL-FAST-OK: probe — checking if accounts are authenticated
-      loop: "{{ lastpass_accounts | dict2items }}"
-
-    - name: Display authentication status
-      ansible.builtin.debug:
-        msg: |
-          {% if lastpass_accounts | length == 1 and 'default' in lastpass_accounts %}
-          LastPass account: {{ 'Already authenticated ✓' if item.stdout == 'authenticated' else 'Needs authentication' }}
-          {% else %}
-          Account '{{ item.item.key }}': {{ 'Already authenticated ✓' if item.stdout == 'authenticated' else 'Needs authentication' }}
-          {% endif %}
-      loop: "{{ auth_status.results }}"
-
-    - name: Login to LastPass accounts
-      ansible.builtin.shell: |
-        set -euo pipefail
-        export LPASS_HOME=/home/{{ user_login }}/.lpass-{{ item.item.key }}
-        lpass login {{ item.item.value }}
-        lpass sync
-      args:
-        executable: /bin/bash
-      when: item.stdout != "authenticated"
-      changed_when: item.stdout != "authenticated"
-      loop: "{{ auth_status.results }}"
-
     # SINGLE ACCOUNT - just set default LPASS_HOME
     - block:
         - name: Set default LPASS_HOME for single account
@@ -165,6 +180,8 @@
             block: |
               # LastPass default configuration
               export LPASS_HOME=$HOME/.lpass-default
+              # No decryption-key agent: every lpass command asks for the master password
+              export LPASS_AGENT_DISABLE=1
 
         - name: Display single account completion
           ansible.builtin.debug:
@@ -175,7 +192,9 @@
 
               Account: {{ lastpass_accounts.default }}
 
-              You can now use 'lpass' commands directly.
+              You can now use 'lpass' commands directly: lpass login {{ lastpass_accounts.default }}
+              LPASS_AGENT_DISABLE=1 keeps no key agent, so every lpass command asks for
+              the master password.
               Restart your shell or run: source ~/.bashrc
               ========================================================================
       when: lastpass_accounts | length == 1 and 'default' in lastpass_accounts
@@ -202,7 +221,15 @@
                   echo "========================"
                   {% for name in lastpass_accounts.keys() %}
                   printf "%-15s: " "{{ name }}"
-                  LPASS_HOME=$HOME/.lpass-{{ name }} lpass status 2>&1 | grep -oP "Logged in as \K.*" || echo "Not logged in"
+                  # lpass exits 1 for "Not logged in." and for its own errors alike, so
+                  # only those words are read as not logged in.
+                  if _lp_out=$(LPASS_HOME=$HOME/.lpass-{{ name }} lpass status 2>&1); then
+                      printf '%s\n' "${_lp_out#Logged in as }"
+                  elif [[ "$_lp_out" == "Not logged in"* ]]; then
+                      echo "Not logged in"
+                  else
+                      echo "status unknown: $_lp_out"
+                  fi
                   {% endfor %}
               }
 
@@ -211,7 +238,7 @@
                   case "$1" in
                       {% for name, email in lastpass_accounts.items() %}
                       {{ name }})
-                          LPASS_HOME=$HOME/.lpass-{{ name }} lpass login {{ email }}
+                          LPASS_HOME=$HOME/.lpass-{{ name }} lpass login {{ email | quote }}
                           ;;
                       {% endfor %}
                       *)
@@ -225,6 +252,9 @@
               # Set default to first account
               {% set first_account = lastpass_accounts.keys() | first %}
               export LPASS_HOME=$HOME/.lpass-{{ first_account }}
+
+              # No decryption-key agent: every lpass command asks for the master password
+              export LPASS_AGENT_DISABLE=1
 
 
         - name: Display multi-account completion
@@ -244,6 +274,16 @@
                 lpass-login <name> - Login to specific account
                 lpass-<name>       - Use specific account
 
+              LPASS_AGENT_DISABLE=1 keeps no key agent, so every lpass command asks for
+              the master password.
               Restart shell or run: source ~/.bashrc
               ========================================================================
       when: lastpass_accounts | length > 1 or 'default' not in lastpass_accounts
+
+    # The play never logs in: a person logs in by hand, when they need it.
+    - name: Say how to log in to LastPass
+      ansible.builtin.debug:
+        msg: >-
+          lastpass-cli is installed and the shell configuration is written. This play does not
+          log in. Run, in a new shell, when you need it:
+          {% if lastpass_accounts | length == 1 and 'default' in lastpass_accounts %}lpass login {{ lastpass_accounts.default }}{% else %}lpass-login NAME (one of {{ lastpass_accounts.keys() | join(', ') }}){% endif %}.

@@ -29,11 +29,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import pathlib
 import re
 import subprocess
 import sys
 from collections.abc import Callable
 from typing import NamedTuple, TextIO
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.host_health import probe_results
 from helpers.version_pins import compare, manifest
@@ -75,8 +78,7 @@ class NotInstalled(ResolutionError):
     its output happened to contain *command not found*" are different facts, and a
     resolver matching on the message string cannot tell them apart. That matters more
     than it looks: an unresolvable install becomes `ABSENT`, which renders as *"pinned
-    1.15.0, nothing installed"* — a confident claim about the host, made from a probe
-    that broke.
+    1.15.0, none found"*, and a probe that broke must not reach it.
 
     **The name is wider than the evidence, and the gap is real.** `FileNotFoundError`
     from `exec` says the name did not resolve on the PATH this process happens to have;
@@ -388,7 +390,7 @@ def check_with_coverage(
 
         verdict = compare.classify(pinned=pinned, installed=installed)
         compared += 1
-        # ABSENT — "pinned X, nothing installed" — is the ONE verdict the ledger
+        # ABSENT — "pinned X, none found (<what looked>)" — is the ONE verdict the ledger
         # disambiguates, and only it. On a host that ran the play, software that has
         # since vanished is a fault. On a host that never ran it, absence is exactly
         # what is expected, and reporting it is a permanent line nobody can act on.
@@ -404,7 +406,10 @@ def check_with_coverage(
         if verdict.state == compare.ABSENT and not ran_here(pin):
             continue
         if not verdict.is_clean:
-            findings.append(probe_results.broken(f"{pin.var} ({verdict.state}): {verdict.detail}"))
+            detail = verdict.detail
+            if verdict.state == compare.ABSENT:
+                detail += f" ({absence_basis(pin.installed)})"
+            findings.append(probe_results.broken(f"{pin.var} ({verdict.state}): {detail}"))
 
     # COVERAGE, COUNTED AFTER THE LOOP — because the manifest's number and this host's
     # number are different facts. A pin that does not apply leaves the population, so
@@ -473,22 +478,23 @@ def _rpm_version(package: str) -> str | None:
     Narrowed to the stream rpm actually uses and to the package this call asked about.
     Matching a phrase anywhere in a merged stdout+stderr blob would let any tool that
     failed for another reason and echoed those words resolve to `ABSENT`, which renders
-    as the confident claim *"pinned X, nothing installed"*.
+    as *"pinned X, none found"*.
 
     A fully structural answer exists — `rpm -q --quiet` exits 0/1 and prints nothing —
     at the cost of a second subprocess on the login path for a distinction no host in
     this repo currently exercises. Recorded rather than taken.
     """
     try:
-        return _run(["rpm", "-q", "--queryformat", "%{VERSION}", package]).strip() or None
+        version = _run(["rpm", "-q", "--queryformat", "%{VERSION}", package]).strip()
     except ResolutionError as error:
         if error.returncode and f"package {package} is not installed" in error.stdout:
             return None
         raise
+    return _printed_version(version, f"rpm -q {package}")
 
 
 def _command_version(command: str) -> str | None:
-    """The command's reported version, or None when the command is not installed.
+    """The command's reported version, or None when it did not resolve on this PATH.
 
     The `None` branch is the counterpart of `_rpm_version`'s, and it matters for the
     same reason: without it a missing command raises, `check` catches it broadly, and
@@ -499,12 +505,31 @@ def _command_version(command: str) -> str | None:
     Caught **by type**. Matching "command not found" in the message would also swallow a
     wrapper script that exists, ran, exited non-zero and printed that phrase about
     something inside itself — reporting a broken tool as an absent one, and rendering it
-    as "pinned X, nothing installed".
+    as "pinned X, none found".
     """
     try:
-        return _run([command, "--version"]).strip() or None
+        version = _run([command, "--version"]).strip()
     except NotInstalled:
         return None
+    return _printed_version(version, f"{command} --version")
+
+
+def _printed_version(version: str, probe: str) -> str:
+    """`version`, or a ResolutionError when the probe answered with nothing: a tool that
+    ran and printed no version is not a missing one, so it is never ABSENT (issue #711)."""
+    if not version:
+        raise ResolutionError(f"{probe} succeeded and printed no version")
+    return version
+
+
+def absence_basis(installed: manifest.Installed) -> str:
+    """What established an ABSENT verdict, for its finding: each resolver sees only its
+    own route, so the finding names it rather than claim nothing is installed (#711)."""
+    if installed.kind == manifest.DKMS:
+        return f"dkms status lists no {installed.name}"
+    if installed.kind == manifest.RPM:
+        return f"rpm reports {installed.name} not installed"
+    return f"{installed.name} is not on this process's PATH"
 
 
 def _repo_root_default() -> str:

@@ -19,15 +19,21 @@ const (
 // requireTools proves shellcheck and bash run.
 func (g *gate) requireTools(ctx context.Context) error {
 	res, err := g.runTool(ctx, probeTimeout, proc.Cmd{Argv: []string{toolShellcheck, "--version"}})
-	if err != nil {
+	if err != nil && !proc.IsNotInstalled(err) {
+		return fmt.Errorf("could not run shellcheck: %w", err)
+	}
+	if proc.IsNotInstalled(err) {
 		return fmt.Errorf("shellcheck not installed (%w): it is installed by playbooks/imports/play-devtools.yml\n  Deploy it: ansible-playbook playbooks/imports/play-devtools.yml\n  Do NOT install it by hand", err)
 	}
 	if res.Code != 0 || !strings.Contains("\n"+res.Stdout, "\nversion: ") {
 		return fmt.Errorf("shellcheck --version did not answer as shellcheck does (exit %d): %q %s", res.Code, strings.TrimSpace(res.Stdout), strings.TrimSpace(res.Stderr))
 	}
 	res, err = g.runTool(ctx, probeTimeout, proc.Cmd{Argv: []string{toolBash, "--version"}})
-	if err != nil {
+	if proc.IsNotInstalled(err) {
 		return fmt.Errorf("bash not installed: %w", err)
+	}
+	if err != nil {
+		return fmt.Errorf("could not run bash: %w", err)
 	}
 	if res.Code != 0 {
 		return fmt.Errorf("bash --version exited %d: %s", res.Code, strings.TrimSpace(res.Stderr))

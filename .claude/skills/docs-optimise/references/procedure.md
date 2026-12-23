@@ -22,7 +22,8 @@ Run `.claude/skills/docs-optimise/scripts/footprint.sh` (it wraps
 `docs-qa --footprint --json`). Work only from entries with
 `proposable: true`. Entries with `proposable: false` (the daemon-injected
 `<hooksdaemon>` block, daemon-deployed artefacts, `CLAUDE.local.md`, and
-user-scope files under `~/.claude/`) are counted in the totals and named in the
+user-scope files in Claude Code's config directory, `$CLAUDE_CONFIG_DIR` when it
+is set, else `~/.claude/`) are counted in the totals and named in the
 report with their `not_proposable_reason`; they are never moved. Note the
 `unmodelled` list and the audited-versus-installed version pair in the report.
 
@@ -45,7 +46,9 @@ replaces the duplicate with a pointer, it does not copy.
 
 Create `untracked/scratch/docs-optimise/<run-id>/` (`<run-id>` is a UTC
 timestamp). Never write to a tracked file. Never add a `resident_at_imports`
-or `grandfather_allowlist` entry, in either mode. Write:
+or `grandfather_allowlist` entry, in either mode. The scratch sweep removes the
+directory after 24 hours by default, so tell the user to apply or discard the
+proposal before then. Write:
 
 - the proposed new and replacement files, mirroring their intended repository
   paths under `proposed/`

@@ -49,16 +49,20 @@ import contextlib
 import io
 import json
 import os
+import pathlib
 import pwd
 import re
 import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Protocol, TextIO
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.play_lock import lock as play_lock
 from helpers.self_update import affected_plays, alerts, gate, published, update
@@ -87,6 +91,9 @@ EXIT_CANCELLED = 130
 #: self_update/test_cycle.py reads both). fedora-desktop#88: five minutes was not enough
 #: for six sessions.
 VERIFY_WAIT_SECONDS = 1500
+#: What `ccy-sessions verify-restore` exits (ccy v0.1.32) when no restored session failed but one
+#: was still starting when the wait ran out. Still a failed check, worded for what it is.
+VERIFY_STILL_STARTING_RC = 75
 #: The unit that runs `verify`, whose failed state a passing verify clears: it is the one the
 #: login banner lists from `systemctl --failed` after a failed attempt.
 VERIFY_UNIT = "fedora-desktop-self-update-verify.service"
@@ -238,10 +245,17 @@ class State:
         for key, value in record.items():
             if "\n" in value or "=" in key:
                 raise StateError(f"{name}: {key} cannot be written as one key=value line")
-        temporary = self._path(f".{name}.tmp")
-        with open(temporary, "w", encoding="utf-8") as handle:
-            handle.write("".join(f"{key}={value}\n" for key, value in record.items()))
-        os.replace(temporary, self._path(name))
+        target = self._path(name)
+        # An exclusive create under a random name beside the target (rule temp-not-exclusive).
+        fd, temporary = tempfile.mkstemp(dir=os.path.dirname(target), prefix=f".{name}.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write("".join(f"{key}={value}\n" for key, value in record.items()))
+            os.replace(temporary, target)
+        except BaseException:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(temporary)
+            raise
 
     def read_deployed(self) -> str | None:
         record = self._read("deployed")
@@ -530,10 +544,13 @@ def verify(config: Config, host: Host, state: State, *, stdout: TextIO, stderr: 
         # The check stays owed (fedora-desktop#88): the unit runs it again at the next boot,
         # and `sudo fedora-desktop-self-update verify` re-checks by hand once the sessions are
         # put right, whose pass is what clears the failed state this attempt leaves.
+        if rc == VERIFY_STILL_STARTING_RC:
+            reason = "a restored session was still starting when the wait ran out"
+        else:
+            reason = "a restored session is not running, or was not set going"
         return _finish(state, host, stdout, stderr, code=EXIT_VERIFY_FAILED, phase="verify", outcome="verify-failed",
                        new=owed.new, tag=owed.tag, plays=owed.plays,
-                       detail="a restored session is not running, or was not set going; the check stays owed",
-                       announce=True)
+                       detail=f"{reason}; the check stays owed", announce=True)
     state.clear_owed()
     # A pass clears a failed state an earlier attempt left on the unit, so the login banner
     # stops naming a failure that has been answered. Failing to is a failure of its own: the

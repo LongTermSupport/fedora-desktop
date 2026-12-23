@@ -29,7 +29,15 @@ check() {
         printf '  FAIL  %s\n        want: %q\n        got:  %q\n' "$label" "$want" "$got" >&2
     fi
 }
-yes_if() { if "$@"; then echo yes; else echo no; fi; }
+yes_if() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
 
 for tool in flock python3; do
     if ! command -v "$tool" >/dev/null; then
@@ -49,6 +57,16 @@ CHECKOUT="$SCRATCH/checkout"
 mkdir -p "$CHECKOUT/helpers/play_lock" "$CHECKOUT/helpers/play_ledger" "$CHECKOUT/playbooks/imports"
 cp "$REPO_ROOT/run.bash" "$CHECKOUT/run.bash"
 cp "$REPO_ROOT/helpers/play_lock/lock.py" "$CHECKOUT/helpers/play_lock/lock.py"
+# The checkout gate (R78) is src-go/cmd/checkout-gate, proven by its Go tests; here a stand-in
+# for go-tool.bash records how run.bash calls it and refuses when TEST_GATE_RC says so.
+mkdir -p "$CHECKOUT/scripts/lib"
+cat >"$CHECKOUT/scripts/lib/go-tool.bash" <<'EOF'
+run_go_command() {
+    { printf 'gate:'; printf ' %s' "$@"; echo; } >>"$TEST_LOG"  # run.bash narrows IFS, so not "$*"
+    [ -z "${TEST_GATE_RC:-}" ] || { echo "✗ run.bash refused: stand-in gate" >&2; exit "$TEST_GATE_RC"; }
+    exit 0
+}
+EOF
 : >"$CHECKOUT/helpers/__init__.py"
 : >"$CHECKOUT/helpers/play_ledger/__init__.py"
 cat >"$CHECKOUT/helpers/play_ledger/changed_plays.py" <<'EOF'
@@ -61,12 +79,13 @@ if os.environ.get("TEST_JUDGE_ERR"):
     sys.stderr.write(os.environ["TEST_JUDGE_ERR"] + "\n")
 sys.exit(int(os.environ.get("TEST_JUDGE_RC", "0")))
 EOF
-for name in play-a play-b play-c; do
+for name in play-a play-b play-c play-d; do
     printf -- '- hosts: localhost\n  tasks: []\n' >"$CHECKOUT/playbooks/imports/$name.yml"
 done
 A="playbooks/imports/play-a.yml"
 B="playbooks/imports/play-b.yml"
 C="playbooks/imports/play-c.yml"
+D="playbooks/imports/play-d.yml"
 
 RUNTIME="$SCRATCH/runtime"
 mkdir -m 700 "$RUNTIME"
@@ -104,14 +123,10 @@ echo "fake sudo: unexpected call: $*" >&2
 exit 97
 EOF
 printf '#!/usr/bin/env bash\necho tester\n' >"$BIN/whoami"
-# git answers `status --porcelain` for the checkout from TEST_DIRTY (empty = clean), and
-# refuses anything else, so a new git call in the --changed path shows up here.
+# git refuses every call: the --changed path asks git nothing itself (the gate does), so a
+# new git call in it shows up here.
 cat >"$BIN/git" <<'EOF'
 #!/usr/bin/env bash
-if [ "$*" = "-C $TEST_CHECKOUT status --porcelain" ]; then
-    printf '%s' "${TEST_DIRTY:-}"
-    exit "${TEST_GIT_RC:-0}"
-fi
 echo "fake git: unexpected call: $*" >&2
 exit 97
 EOF
@@ -131,7 +146,7 @@ run_changed() {
     out="$(printf '%b' "$input" | env -u RUN_BASH_HEADLESS -u FEDORA_DESKTOP_PLAY_LOCK_FD \
         HOME="$FAKE_HOME" PATH="$BIN:/usr/bin:/bin" XDG_RUNTIME_DIR="$RUNTIME" \
         TEST_LOG="$LOG" TEST_LOCK="$LOCK" TEST_MARKERS="$MARKERS" TEST_CHECKOUT="$CHECKOUT" "${assigns[@]}" \
-        bash "$CHECKOUT/run.bash" "$@" 2>&1)"
+        bash "$CHECKOUT/run.bash" "$@" 2>"${STDERR_TO:-/dev/stdout}")"
     rc=$?
 }
 calls() { if [ -f "$LOG" ]; then cat "$LOG"; fi; }
@@ -146,17 +161,18 @@ check "runs both, in the judge's order" "play-a.yml play-b.yml " "$(plays_run)"
 check "each under the play lock" "2" "$(calls | grep -c 'lock=held')"
 check "lists them before asking" "yes" "$(yes_if grep -q "$A" <<<"$out")"
 check "and says it finished" "yes" "$(yes_if grep -q 'All 2 changed play(s) ran' <<<"$out")"
-check "a clean checkout draws no dirty-checkout warning" "no" "$(yes_if grep -q 'uncommitted changes' <<<"$out")"
+check "asks the checkout gate once, about this checkout, before the question" "gate: checkout-gate $CHECKOUT --changed" \
+    "$(calls | grep '^gate: ')"
 
-echo "=== a dirty checkout ==="
-run_changed 'y\n' TEST_DIRTY=" M docs/x.md" -- --changed
-check "exits 0" "0" "$rc"
-check "still runs them" "play-a.yml play-b.yml " "$(plays_run)"
-check "says the checkout has uncommitted changes" "yes" "$(yes_if grep -q 'uncommitted changes' <<<"$out")"
-check "and that these plays will be offered again" "yes" "$(yes_if grep -q 'offer them again' <<<"$out")"
-run_changed 'y\n' TEST_GIT_RC=128 -- --changed
-check "git status failing: refused" "1" "$rc"
+echo "=== the checkout gate (R78) ==="
+run_changed 'y\n' TEST_GATE_RC=1 -- --changed
+check "a refusal is the run's status" "1" "$rc"
 check "and runs nothing" "" "$(plays_run)"
+check "nor asks to" "no" "$(yes_if grep -q 'Run them now' <<<"$out")"
+check "and passes on the gate's words" "yes" "$(yes_if grep -q 'stand-in gate' <<<"$out")"
+run_changed 'y\n' -- --changed --force
+check "--force reaches the gate, with the words run.bash was given" "gate: checkout-gate --force $CHECKOUT --changed --force" "$(calls | grep '^gate: ')"
+check "and the plays run" "play-a.yml play-b.yml " "$(plays_run)"
 
 echo "=== declined ==="
 run_changed 'n\n' -- --changed
@@ -193,6 +209,7 @@ run_changed '' -- --changed
 check "exits 0" "0" "$rc"
 check "runs nothing" "" "$(plays_run)"
 check "says nothing changed" "yes" "$(yes_if grep -q 'No play has changed since it last ran here' <<<"$out")"
+check "with nothing to run, no gate (and no fetch)" "" "$(calls | grep '^gate: ')"
 
 echo "=== plays the judge cannot follow, and plays that are gone ==="
 printf 'UNRESOLVED %s %s:12: {{ root_dir }}/vars/x.yml\nGONE %s\nRUN %s\n' "$B" "$B" "$C" "$A" >"$MARKERS"
@@ -206,6 +223,25 @@ printf 'UNRESOLVED %s %s:12: ref\n' "$B" "$B" >"$MARKERS"
 run_changed '' -- --changed
 check "with only those, nothing runs and it still names them" "yes" \
     "$([ -z "$(plays_run)" ] && grep -q "$B" <<<"$out" && echo yes || echo no)"
+
+echo "=== plays with no ledger record that show no run here (issue #323) ==="
+printf 'UNSEEN %s\nUNSEEN %s\nUNJUDGED %s\nRUN %s\n' "$B" "$C" "$D" "$A" >"$MARKERS"
+run_changed 'y\n' -- --changed
+check "exits 0" "0" "$rc"
+check "runs only the RUN play, neither UNSEEN nor UNJUDGED" "play-a.yml " "$(plays_run)"
+check "counts the UNSEEN plays and says no evidence either way (issue #711)" "yes" \
+    "$(yes_if grep -q "2 play(s) have no ledger record here and no file they deploy was found here, which is no evidence either way (packages and services are not looked at); they are not run:" <<<"$out")"
+check "and names them on one line" "yes" "$(yes_if grep -q "^     play-b.yml play-c.yml$" <<<"$out")"
+check "counts the UNJUDGED play and says it cannot be told" "yes" \
+    "$(yes_if grep -q "1 play(s) have no ledger record here and deploy no file that can be looked for, so whether they ran here cannot be told and they are not run:" <<<"$out")"
+check "and names it" "yes" "$(yes_if grep -q "^     play-d.yml$" <<<"$out")"
+run_changed 'y\n' STDERR_TO=/dev/null -- --changed
+check "both lists are on stdout, beside the gone and cannot-tell lines" "2" \
+    "$(grep -c "have no ledger record here" <<<"$out")"
+printf 'UNSEEN %s\nUNJUDGED %s\n' "$B" "$D" >"$MARKERS"
+run_changed '' -- --changed
+check "with only those, nothing runs and it still names them" "yes" \
+    "$([ -z "$(plays_run)" ] && grep -q "play-b.yml" <<<"$out" && grep -q "play-d.yml" <<<"$out" && echo yes || echo no)"
 
 echo "=== the judge cannot answer ==="
 printf 'RUN %s\n' "$A" >"$MARKERS"

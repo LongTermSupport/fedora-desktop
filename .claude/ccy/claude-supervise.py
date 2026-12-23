@@ -196,6 +196,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import enum
 import errno
 import fcntl
@@ -204,6 +205,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import math
 import os
 import platform
 import pty
@@ -214,16 +216,18 @@ import stat
 import struct
 import subprocess  # nosec B404 - spawns ONLY `python3 <self> --worker` and `<child> --version`, fixed argv, never a shell
 import sys
+import tempfile
 import termios
 import threading
 import time
 import traceback
 import tty
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Protocol, cast
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 if TYPE_CHECKING:
     from types import FrameType
@@ -233,7 +237,7 @@ if TYPE_CHECKING:
 # (see CLAUDE/development/RELEASING.md). Display-only for the banner and the
 # runtime status file; staleness detection (Plan 00164 Phase 3) uses a content
 # hash of THIS file so it is correct even between version bumps.
-__version__ = "3.74.0"
+__version__ = "3.80.17"
 
 # Absolute path to THIS running script — hashed for staleness detection so the
 # daemon can tell when the on-disk supervisor differs from the running one.
@@ -380,7 +384,28 @@ _SPINNER_INTERVAL_SECONDS = 0.08
 _BANNER_RULE = "━" * 46
 
 
-def render_startup_banner(*, version: str, armed: bool) -> str:
+def rate_limit_armed_status(*, dry_run: bool, screen_found: bool) -> str:
+    """One status line: is the rate-limit dialog answerer armed in this session?
+
+    Plan 00523 Task 2.4, for Plan 00632's readiness check. ``CCY_RATE_LIMIT_DIALOG``
+    turns it off (``off``, ``0``, ``false``, ``no``); dry-run logs without typing.
+    The answerer reads the dialog from a hooks-screen render, so with no binary
+    (``screen_found`` False) it is INERT whatever else is set.
+    """
+    prefix = "rate-limit dialog answerer: "
+    if not _rate_limit_dialog_enabled():
+        return f"{prefix}OFF ({_RATE_LIMIT_ENV_VAR} is off)"
+    if not screen_found:
+        return (
+            f"{prefix}INERT (no hooks-screen binary found: set {_SCREEN_BINARY_ENV_VAR} "
+            "or build it; the dialog is not read, nothing is typed)"
+        )
+    if dry_run:
+        return f"{prefix}dry-run (logs what it would press, types nothing)"
+    return f"{prefix}ARMED (answers the dialog, resumes after the reset)"
+
+
+def render_startup_banner(*, version: str, armed: bool, extra_lines: tuple[str, ...] = ()) -> str:
     """Return the multi-line ECHD ccy supervisor startup banner.
 
     Pure and deterministic: it takes the version + mode and returns text. The
@@ -407,6 +432,7 @@ def render_startup_banner(*, version: str, armed: bool) -> str:
             f"┏━ ECHD ⟐ ccy Supervisor {_BANNER_RULE[24:]}",
             f"┃  v{version}  ·  wrapping claude on a PTY",
             f"┃  {mode}",
+            *(f"┃  {line}" for line in extra_lines),
             "┗━ starting up ⏳",
         )
     )
@@ -1250,6 +1276,13 @@ def resolve_screen_binary(
     return None
 
 
+def rate_limit_session_status(*, dry_run: bool) -> str:
+    """``rate_limit_armed_status`` for this process: looks the screen binary up, never runs it."""
+    project_dir = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
+    found = resolve_screen_binary(project_dir, os.environ) is not None
+    return rate_limit_armed_status(dry_run=dry_run, screen_found=found)
+
+
 class ScreenBuffer:
     """A bounded copy of the child's raw output, for replay through hooks-screen.
 
@@ -1284,6 +1317,219 @@ class ScreenBuffer:
         return bytes(self._data)
 
 
+# Plan 00603: how many non-blank rows at the bottom of the rendered screen count
+# as the footer, and the words that mark work in flight there. NO sidecar or
+# hook signal says a background task or sub-agent is running (see the plan's
+# FINDINGS.md), so the screen is the only source; any match fails closed.
+_SCREEN_FOOTER_ROWS = 5
+_SCREEN_BUSY_FOOTER = re.compile(
+    r"\b(background|local agents?|sub-?agents?|shells?|tasks?|monitors?|interrupt)\b",
+    re.IGNORECASE,
+)
+
+
+def screen_shows_busy_footer(dump: str) -> bool:
+    """True when the bottom rows of a hooks-screen ``--dump`` name work in flight."""
+    rows = [row for row in dump.splitlines() if row.strip()]
+    return any(_SCREEN_BUSY_FOOTER.search(row) for row in rows[-_SCREEN_FOOTER_ROWS:])
+
+
+# Plan 00523: Claude Code's rate-limit options dialog, read from the rendered
+# screen. Strings are from the Claude Code 2.1.330 bundle. The title alone is
+# shared with the trial-expired dialog, so the exact target label is required.
+_RATE_LIMIT_DIALOG_TITLE = "What do you want to do?"
+_RATE_LIMIT_TARGET_LABEL = "Stop and wait for limit to reset"
+_RATE_LIMIT_NEAR_MISS_PREFIX = "Stop and wait for limit to re"
+_RATE_LIMIT_POINTER = chr(0x276F)  # Claude Code's Select pointer glyph
+_RATE_LIMIT_BORDER_CHARS = "│╭╮╰╯─"
+_RATE_LIMIT_WINDOW_ROWS = 14
+_RATE_LIMIT_MAX_TRAILING_ROWS = 4
+_RATE_LIMIT_OPTION_ROW = re.compile(
+    rf"^(?P<pointer>{_RATE_LIMIT_POINTER}\s+)?(?P<number>\d+)\.\s+(?P<label>.+?)(?:\s+✔)?$"
+)
+# Review I4: the limit message must sit above the title, which a model's own
+# AskUserQuestion of the same shape lacks (a model can still write the row,
+# so this narrows the risk rather than closing it).
+_RATE_LIMIT_CONTEXT_ROW = re.compile(rf"You[{chr(0x2019)}']ve hit your\b.*\blimit\b")
+_RATE_LIMIT_COMPOSER_ROW = re.compile(rf"^[>{_RATE_LIMIT_POINTER}](?:\s(?P<text>.*))?$")
+_RATE_LIMIT_RESET_TIME = re.compile(
+    r"resets\s+"
+    r"(?:(?P<month>[A-Z][a-z]{2})\s+(?P<day>\d{1,2}),\s+(?:(?P<year>\d{4}),\s+)?)?"
+    r"(?P<hour>\d{1,2})(?::(?P<minute>\d{2}))?(?P<ampm>am|pm)"
+    r"(?:\s+\((?P<zone>[^)]+)\))?(?:\s|$)"
+)
+_RATE_LIMIT_MONTHS = {
+    name: index
+    for index, name in enumerate(
+        ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+        start=1,
+    )
+}
+# A yearless date this far in the past is next year's (the dialog never shows
+# a reset that has already happened).
+_RATE_LIMIT_YEAR_ROLL_SECONDS = 30 * 86400.0
+_RATE_LIMIT_RESET_PAST_GRACE_SECONDS = 300.0
+_RATE_LIMIT_RESET_MAX_AHEAD_SECONDS = 8 * 86400.0
+# The host sends the worker the bottom rows of the rendered screen, and only
+# once the child has stopped drawing, so a half-painted frame is never read.
+_SCREEN_DUMP_ROWS = 40
+_RATE_LIMIT_DUMP_QUIET_SECONDS = 2.0
+_SCREEN_RESOLVE_INTERVAL_SECONDS = 60.0
+
+
+@dataclass(frozen=True)
+class RateLimitDialog:
+    """The rate-limit dialog as the screen shows it: rows, pointer row, target row."""
+
+    options: tuple[str, ...]
+    selected: int
+    target: int
+
+    @property
+    def signature(self) -> str:
+        """Identifies the rendering, so a key is only confirmed on a stable screen."""
+        return f"{self.selected}|" + "\x1f".join(self.options)
+
+
+def _strip_screen_borders(row: str) -> str:
+    """A row with box-drawing borders and padding removed from both edges."""
+    return row.strip().strip(_RATE_LIMIT_BORDER_CHARS).strip()
+
+
+def recognise_rate_limit_dialog(dump: str) -> RateLimitDialog | None:
+    """The rate-limit dialog if it is the foreground of ``dump``, else None.
+
+    Strict, because a match types keys: a ``You've hit your ... limit`` row
+    above the title within the inspected rows, the exact title row, options numbered
+    1..n straight after it, exactly one pointer row, exactly one row labelled
+    ``Stop and wait for limit to reset``, and at most a few footer rows after
+    the options, none of them a prompt row or another option. Only the bottom
+    rows are inspected, so a dialog quoted in the transcript is not matched.
+    """
+    rows = [cleaned for cleaned in map(_strip_screen_borders, dump.splitlines()) if cleaned]
+    window = rows[-_RATE_LIMIT_WINDOW_ROWS:]
+    titles = [index for index, row in enumerate(window) if row == _RATE_LIMIT_DIALOG_TITLE]
+    if len(titles) != 1:
+        return None
+    if not any(_RATE_LIMIT_CONTEXT_ROW.search(row) for row in window[: titles[0]]):
+        return None
+    options: list[str] = []
+    pointers: list[int] = []
+    position = titles[0] + 1
+    while position < len(window):
+        match = _RATE_LIMIT_OPTION_ROW.match(window[position])
+        if match is None:
+            break
+        if int(match.group("number")) != len(options) + 1:
+            return None
+        if match.group("pointer"):
+            pointers.append(len(options))
+        options.append(match.group("label").strip())
+        position += 1
+    trailing = window[position:]
+    if len(trailing) > _RATE_LIMIT_MAX_TRAILING_ROWS:
+        return None
+    for row in trailing:
+        if _RATE_LIMIT_OPTION_ROW.match(row) or _RATE_LIMIT_COMPOSER_ROW.match(row):
+            return None
+    targets = [index for index, label in enumerate(options) if label == _RATE_LIMIT_TARGET_LABEL]
+    if len(pointers) != 1 or len(targets) != 1:
+        return None
+    return RateLimitDialog(options=tuple(options), selected=pointers[0], target=targets[0])
+
+
+def rate_limit_dialog_near_miss(dump: str) -> bool:
+    """True when the target label (or a truncation of it) shows but no dialog is recognised."""
+    return _RATE_LIMIT_NEAR_MISS_PREFIX in dump and recognise_rate_limit_dialog(dump) is None
+
+
+def parse_rate_limit_reset(dump: str, now: float) -> float | None:
+    """When the limit resets, from the last ``You've hit your ... · resets <time>`` row.
+
+    Formats: ``3pm``, ``3:30pm``, ``Nov 29, 3pm``, ``Jan 2, 2027, 3:30pm``, each
+    with an optional ``(Area/City)`` zone (no zone means local time). A time
+    alone already past means tomorrow; a yearless date more than 30 days past
+    means next year. Anything else, an unknown zone included, gives None. So
+    does a reset more than ``_RATE_LIMIT_RESET_PAST_GRACE_SECONDS`` past (the
+    resume would fire while the limit holds) or more than
+    ``_RATE_LIMIT_RESET_MAX_AHEAD_SECONDS`` ahead (8 days: a weekly limit plus
+    a day, so a misread date cannot hold every injection for longer).
+    """
+    reset = _parse_rate_limit_reset_unchecked(dump, now)
+    if reset is None:
+        return None
+    if (
+        not now - _RATE_LIMIT_RESET_PAST_GRACE_SECONDS
+        <= reset
+        <= (now + _RATE_LIMIT_RESET_MAX_AHEAD_SECONDS)
+    ):
+        return None
+    return reset
+
+
+def _parse_rate_limit_reset_unchecked(dump: str, now: float) -> float | None:
+    """`parse_rate_limit_reset` before the range check."""
+    rows = [row for row in dump.splitlines() if "hit your" in row and "resets " in row]
+    if not rows:
+        return None
+    match = _RATE_LIMIT_RESET_TIME.search(rows[-1])
+    if match is None:
+        return None
+    zone: tzinfo | None = None
+    if match.group("zone"):
+        try:
+            zone = ZoneInfo(match.group("zone"))
+        except (ZoneInfoNotFoundError, ValueError):
+            return None
+    hour = int(match.group("hour"))
+    minute = int(match.group("minute") or 0)
+    if not 1 <= hour <= 12 or minute > 59:
+        return None
+    hour = hour % 12 + (12 if match.group("ampm") == "pm" else 0)
+    today = datetime.fromtimestamp(now, zone)
+    try:
+        if match.group("month") is None:
+            day = today.date()
+            candidate = datetime(day.year, day.month, day.day, hour, minute, tzinfo=zone)
+            if candidate.timestamp() < now:
+                day += timedelta(days=1)
+                candidate = datetime(day.year, day.month, day.day, hour, minute, tzinfo=zone)
+            return candidate.timestamp()
+        month = _RATE_LIMIT_MONTHS.get(match.group("month"))
+        if month is None:
+            return None
+        day_of_month = int(match.group("day"))
+        if match.group("year") is not None:
+            year = int(match.group("year"))
+            return datetime(year, month, day_of_month, hour, minute, tzinfo=zone).timestamp()
+        candidate = datetime(today.year, month, day_of_month, hour, minute, tzinfo=zone)
+        if candidate.timestamp() < now - _RATE_LIMIT_YEAR_ROLL_SECONDS:
+            candidate = datetime(today.year + 1, month, day_of_month, hour, minute, tzinfo=zone)
+        return candidate.timestamp()
+    except (ValueError, OverflowError):
+        return None
+
+
+def rate_limit_composer_text(dump: str) -> str | None:
+    """The text in Claude Code's input box: ``""`` when empty, None when none is visible.
+
+    The box is the last prompt row (``>`` or the pointer glyph) whose previous
+    non-blank row is a horizontal rule.
+    """
+    previous = ""
+    found: str | None = None
+    for raw in dump.splitlines():
+        row = raw.strip()
+        if not row:
+            continue
+        stripped = row.strip("│").strip()
+        match = _RATE_LIMIT_COMPOSER_ROW.match(stripped)
+        if match is not None and previous and set(previous) <= set("─╭╮╰╯"):
+            found = (match.group("text") or "").strip()
+        previous = row
+    return found
+
+
 class ScreenFocusCheck:
     """Plan 00538: asks hooks-screen what the child's screen shows.
 
@@ -1309,9 +1555,16 @@ class ScreenFocusCheck:
         clock: Callable[[], float] = time.monotonic,
         log: Callable[[str], object] | None = None,
         missing_note: str = _SCREEN_MISSING_NOTE,
+        resolve_binary: Callable[[], Path | None] | None = None,
     ) -> None:
         self._buffer = buffer
         self._binary = binary
+        # Plan 00523: a binary built after launch is found again, at most once
+        # per `_SCREEN_RESOLVE_INTERVAL_SECONDS`.
+        self._resolve_binary = resolve_binary
+        self._last_resolve_at = clock()
+        self._dump: str | None = None
+        self._dump_total = -1
         self._missing_note = missing_note
         self._size_fn = size_fn
         self._timeout = timeout
@@ -1325,6 +1578,9 @@ class ScreenFocusCheck:
         self._last_at = 0.0
         self._last_failure = ""
         self._seq = 0
+        self._last_quiet: bool | None = None
+        self._last_quiet_total = -1
+        self._last_quiet_at = 0.0
 
     def effective_hold(self, latch: FocusHold | None) -> FocusHold | None:
         """``latch`` if the screen confirms it, else None (fail open)."""
@@ -1350,8 +1606,54 @@ class ScreenFocusCheck:
         """Spawn hooks-screen on the buffer now; the word, or `unknown` on any failure."""
         return self._render(self._buffer.snapshot(), "")
 
+    def quiet_prompt(self) -> bool:
+        """Plan 00603: True only when the screen is the main prompt with a quiet footer.
+
+        Fails CLOSED (the opposite of `effective_hold`): a missing binary, a
+        timeout, any word but `main`, an empty rendering, or a footer naming a
+        background task, sub-agent, shell, monitor or running turn all read as
+        not quiet, because the answer gates a `/compact`. Cached on the same
+        terms as `_current_word` -- no new output, or inside the minimum
+        interval, reuses the last answer.
+        """
+        now = self._clock()
+        total = self._buffer.total_appended
+        cached = self._last_quiet
+        if cached is not None and (
+            self._last_quiet_total == total or now - self._last_quiet_at < self._min_interval
+        ):
+            return cached
+        snapshot = self._buffer.snapshot()
+        quiet = self._render(snapshot, "") == "main"
+        if quiet:
+            dump = self._spawn(snapshot, "--dump")
+            quiet = dump is not None and bool(dump.strip()) and not screen_shows_busy_footer(dump)
+        self._last_quiet, self._last_quiet_total, self._last_quiet_at = quiet, total, now
+        return quiet
+
+    def recent_dump(self) -> str:
+        """Plan 00523: the bottom rows of the ``--dump`` rendering, ``""`` on any failure.
+
+        Rendered again only after new output; a failure is not cached, so the
+        next call retries.
+        """
+        total = self._buffer.total_appended
+        if self._dump is not None and self._dump_total == total:
+            return self._dump
+        text = self._spawn(self._buffer.snapshot(), "--dump")
+        if text is None:
+            return ""
+        rows = text.splitlines()[-_SCREEN_DUMP_ROWS:]
+        self._dump, self._dump_total = "\n".join(rows), total
+        return self._dump
+
     def _spawn(self, snapshot: bytes, extra: str) -> str | None:
         """Raw stdout text of one hooks-screen run, or None (reason noted)."""
+        if self._binary is None and self._resolve_binary is not None:
+            now = self._clock()
+            if now - self._last_resolve_at >= _SCREEN_RESOLVE_INTERVAL_SECONDS:
+                self._last_resolve_at = now
+                self._binary = self._resolve_binary()
         if self._binary is None:
             self._failed(self._missing_note)
             return None
@@ -1426,7 +1728,23 @@ def _build_screen_check(
         capture_dir=capture_dir,
         log=log.write if log is not None else None,
         missing_note=screen_binary_missing_note(),
+        resolve_binary=lambda: resolve_screen_binary(project_dir, os.environ),
     )
+
+
+def _rate_limit_screen_dump(screen: ScreenFocusCheck | None, *, output_quiet_seconds: float) -> str:
+    """Plan 00523: the screen rows the worker reads the rate-limit dialog from.
+
+    ``""`` (nothing rendered) while the child is still drawing, without a
+    screen check, or with ``CCY_RATE_LIMIT_DIALOG`` off.
+    """
+    if (
+        screen is None
+        or output_quiet_seconds < _RATE_LIMIT_DUMP_QUIET_SECONDS
+        or not _rate_limit_dialog_enabled()
+    ):
+        return ""
+    return screen.recent_dump()
 
 
 @dataclass
@@ -2247,6 +2565,118 @@ def _flag_compact_enabled_from_env() -> bool:
     return _parse_flag_compact_enabled(raw)
 
 
+# ── Idle compaction at a context tier (Plan 00603) ───────────────────────────
+# Supplements Claude Code's own `idleCompaction` (about an hour idle, past a
+# token threshold): when the session is in a TRUE idle and the context is at or
+# above the configured tier (default orange, the daemon's own classification,
+# so it follows the window size), ONE armed `/compact` is injected, before RED.
+# An explicit percentage, when set, replaces the tier gate.
+# The mode is a three-way toggle because the supervisor's own dry-run is global
+# (`--arm`), and a project that arms real compaction may still want this one
+# observed first. The shipped default is `dry-run`: a decision.log line and
+# nothing typed, so a client gets the data before it gets the behaviour.
+_IDLE_COMPACT_MODE_ENV_VAR = "CCY_IDLE_COMPACT"
+_IDLE_COMPACT_TIER_ENV_VAR = "CCY_IDLE_COMPACT_TIER"
+_IDLE_COMPACT_PCT_ENV_VAR = "CCY_IDLE_COMPACT_PCT"
+_IDLE_COMPACT_SETTLE_ENV_VAR = "CCY_IDLE_COMPACT_SETTLE_SECONDS"
+_IDLE_COMPACT_COOLDOWN_ENV_VAR = "CCY_IDLE_COMPACT_COOLDOWN_SECONDS"
+_IDLE_COMPACT_MIN_TOKENS_ENV_VAR = "CCY_IDLE_COMPACT_MIN_TOKENS"
+_IDLE_COMPACT_OFF = "off"
+_IDLE_COMPACT_DRY_RUN = "dry-run"
+_IDLE_COMPACT_ON = "on"
+_IDLE_COMPACT_MODES = (_IDLE_COMPACT_OFF, _IDLE_COMPACT_DRY_RUN, _IDLE_COMPACT_ON)
+_DEFAULT_IDLE_COMPACT_MODE = _IDLE_COMPACT_DRY_RUN
+# The sidecar's `tier` values, lowest first (the daemon's ContextTier). A tier
+# the sidecar writes that is not listed here ranks nowhere, so it never fires.
+_CONTEXT_TIER_ORDER = ("green", "yellow", "orange", "red", "critical")
+# What CCY_IDLE_COMPACT_TIER may name. Green would compact an empty session;
+# critical is RED's own business.
+_IDLE_COMPACT_TIERS = ("yellow", "orange", "red")
+_DEFAULT_IDLE_COMPACT_TIER = "orange"
+# Owner decision on Plan 00603: ten minutes of unbroken true idle.
+_DEFAULT_IDLE_COMPACT_SETTLE_SECONDS = 600.0
+_DEFAULT_IDLE_COMPACT_COOLDOWN_SECONDS = 1800.0
+# Absolute floor: 30% of a small window is not worth a compaction.
+_DEFAULT_IDLE_COMPACT_MIN_TOKENS = 100_000
+
+
+def _idle_compact_mode_from_env() -> str:
+    """Resolve CCY_IDLE_COMPACT; an unrecognised value is `off` (the safe side)."""
+    raw = os.environ.get(_IDLE_COMPACT_MODE_ENV_VAR)
+    if raw is None:
+        return _DEFAULT_IDLE_COMPACT_MODE
+    value = raw.strip().lower()
+    return value if value in _IDLE_COMPACT_MODES else _IDLE_COMPACT_OFF
+
+
+def _idle_compact_number_from_env(
+    name: str, default: float, *, minimum: float, maximum: float
+) -> float:
+    """A float env value within ``(minimum, maximum)`` exclusive-low, else ``default``."""
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        return default
+    return value if minimum < value < maximum else default
+
+
+def _idle_compact_tier_from_env() -> str:
+    """Resolve CCY_IDLE_COMPACT_TIER; anything not in the allowed set is the default."""
+    value = os.environ.get(_IDLE_COMPACT_TIER_ENV_VAR, "").strip().lower()
+    return value if value in _IDLE_COMPACT_TIERS else _DEFAULT_IDLE_COMPACT_TIER
+
+
+def _idle_compact_pct_from_env() -> float | None:
+    """CCY_IDLE_COMPACT_PCT when set and valid; None (the tier gate) otherwise."""
+    raw = os.environ.get(_IDLE_COMPACT_PCT_ENV_VAR)
+    if raw is None:
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        return None
+    return value if 0.0 < value < 100.0 else None
+
+
+def _idle_compact_settle_from_env() -> float:
+    return _idle_compact_number_from_env(
+        _IDLE_COMPACT_SETTLE_ENV_VAR,
+        _DEFAULT_IDLE_COMPACT_SETTLE_SECONDS,
+        minimum=-1.0,
+        maximum=float("inf"),
+    )
+
+
+def _idle_compact_cooldown_from_env() -> float:
+    return _idle_compact_number_from_env(
+        _IDLE_COMPACT_COOLDOWN_ENV_VAR,
+        _DEFAULT_IDLE_COMPACT_COOLDOWN_SECONDS,
+        minimum=-1.0,
+        maximum=float("inf"),
+    )
+
+
+def _idle_compact_min_tokens_from_env() -> int:
+    return int(
+        _idle_compact_number_from_env(
+            _IDLE_COMPACT_MIN_TOKENS_ENV_VAR,
+            float(_DEFAULT_IDLE_COMPACT_MIN_TOKENS),
+            minimum=-1.0,
+            maximum=float("inf"),
+        )
+    )
+
+
+def _tier_at_or_above(tier: str, floor: str) -> bool:
+    """True when sidecar ``tier`` ranks at or above ``floor``; an unknown tier never does."""
+    if tier not in _CONTEXT_TIER_ORDER or floor not in _CONTEXT_TIER_ORDER:
+        return False
+    return _CONTEXT_TIER_ORDER.index(tier) >= _CONTEXT_TIER_ORDER.index(floor)
+
+
 def _model_family(model_id: str) -> str | None:
     """Return the canonical model family for ``model_id``, or None if unknown."""
     lowered = model_id.lower()
@@ -2279,6 +2709,11 @@ class Decision(enum.Enum):
     WOULD_CRON_RECONCILE = "would-cron-reconcile"
     WOULD_PLUGIN_NOTICE = "would-plugin-notice"
     WOULD_SESSION_NOTICE = "would-session-notice"
+    # Plan 00523: a key typed into the rate-limit dialog (or the backspaces that
+    # clear its prefilled input box), and the `continue` sent once it has reset.
+    # Separate from WOULD_CONTINUE, which the host books as a post-compact resume.
+    WOULD_RATE_LIMIT_KEY = "would-rate-limit-key"
+    WOULD_RATE_LIMIT_CONTINUE = "would-rate-limit-continue"
 
 
 class SupervisorState(enum.Enum):
@@ -2286,6 +2721,20 @@ class SupervisorState(enum.Enum):
 
     MONITOR = "monitor"
     AWAIT_COMPACTING = "await-compacting"
+
+
+@dataclass(frozen=True)
+class CompactBeforeLimit:
+    """The daemon's "compact before the usage limit" record (Plan 00479 Task 9.3).
+
+    Carried in the context sidecar as ``compact_before_limit``: the usage
+    ``window`` that is near its limit, how full it is, and the epoch second it
+    resets (which, with the window, identifies the episode).
+    """
+
+    window: str
+    used_percent: float
+    resets_at: float
 
 
 @dataclass(frozen=True)
@@ -2318,6 +2767,16 @@ class SidecarReading:
     # Plan 00399: who started the compaction, from the daemon's record ("" when
     # no record or an unattributed one). Meaningful only while ``compacting``.
     compaction_origin: str = ""
+    # Plan 00603: the context window in tokens, for the idle-compaction token
+    # floor. 0 when the sidecar predates the field, which fails that gate closed.
+    window_size: int = 0
+    # Tokens the context holds (the payload's ``total_input_tokens``). 0 when the
+    # sidecar predates the field or the daemon could not know it. ``pct`` is these
+    # tokens' share of ``window_size`` (the full window, whatever the auto-compact
+    # setting).
+    total_input_tokens: int = 0
+    # Plan 00479 Task 9.3: None when absent (an older daemon) or malformed.
+    compact_before_limit: CompactBeforeLimit | None = None
 
 
 @dataclass(frozen=True)
@@ -2352,6 +2811,15 @@ class CompactPolicy:
     focus_hold_escalate_seconds: tuple[float, float] = field(
         default_factory=_focus_hold_escalate_from_env
     )
+    # Plan 00603: idle compaction at a context tier (or an explicit percentage,
+    # which replaces the tier gate). Env-resolved for host/worker agreement,
+    # like the toggles above.
+    idle_compact_mode: str = field(default_factory=_idle_compact_mode_from_env)
+    idle_compact_tier: str = field(default_factory=_idle_compact_tier_from_env)
+    idle_compact_pct: float | None = field(default_factory=_idle_compact_pct_from_env)
+    idle_compact_settle_seconds: float = field(default_factory=_idle_compact_settle_from_env)
+    idle_compact_cooldown_seconds: float = field(default_factory=_idle_compact_cooldown_from_env)
+    idle_compact_min_tokens: int = field(default_factory=_idle_compact_min_tokens_from_env)
 
 
 @dataclass(frozen=True)
@@ -2441,6 +2909,17 @@ class TickFacts:
     # worker's own-session-id scan to that child's process tree. None from a
     # host that predates it (see `WorkerChildPid` for that case).
     child_pid: int | None = None
+    # Plan 00603: the host vouches that the screen shows the main prompt with no
+    # background-task or sub-agent indicator in its footer (see
+    # `ScreenFocusCheck.quiet_prompt`). Host-side because only the host holds
+    # the screen buffer. False -- not idle -- from a host that predates it, so
+    # idle compaction fails closed there.
+    true_idle: bool = False
+    # Plan 00523: the bottom rows of the hooks-screen ``--dump`` rendering, sent
+    # only once output has settled, so the worker can recognise the rate-limit
+    # dialog. Empty from a legacy host or with no binary, which fails closed
+    # (nothing is answered).
+    screen_dump: str = ""
 
 
 @dataclass(frozen=True)
@@ -2614,6 +3093,24 @@ def open_worker_error_log() -> TextIO | None:
         return None
 
 
+# When set, `append_worker_error` writes here instead of the live worker log. Only
+# `PluginTestHarness` sets it (through `_worker_error_log_redirected`), so a plugin
+# author's test run never appends to the running session's own log.
+_worker_error_log_override: Path | None = None
+
+
+@contextlib.contextmanager
+def _worker_error_log_redirected(path: Path) -> Iterator[None]:
+    """Send `append_worker_error` to ``path`` for the duration of the block."""
+    global _worker_error_log_override
+    previous = _worker_error_log_override
+    _worker_error_log_override = path
+    try:
+        yield
+    finally:
+        _worker_error_log_override = previous
+
+
 def append_worker_error(message: str) -> None:
     """Append a timestamped diagnostic to the worker error log (last resort).
 
@@ -2627,8 +3124,9 @@ def append_worker_error(message: str) -> None:
     matters has already landed on disk.
     """
     stamp = datetime.now(tz=UTC).strftime("%Y-%m-%d %H:%M:%S")
-    path = worker_error_log_path()
+    path = _worker_error_log_override or worker_error_log_path()
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as handle:
             handle.write(f"[{stamp}] {message}\n")
     except OSError:
@@ -3141,6 +3639,115 @@ def _scan_sidecars(
     return results
 
 
+_PRE_LIMIT_WINDOWS = frozenset({"five_hour", "seven_day"})
+
+
+def _finite_number(value: object) -> float | None:
+    """``value`` as a finite float, or None for a non-number, bool, NaN or infinity."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def _parse_compact_before_limit(value: object, *, now: float) -> CompactBeforeLimit | None:
+    """Parse the sidecar's ``compact_before_limit``; malformed or past-reset is None.
+
+    A ``resets_at`` at or before ``now`` is a stale record: the window it names
+    has already reset, so compacting for it would be pointless.
+    """
+    if not isinstance(value, dict):
+        return None
+    window = value.get("window")
+    used = _finite_number(value.get("used_percent"))
+    resets_at = _finite_number(value.get("resets_at"))
+    if window not in _PRE_LIMIT_WINDOWS or used is None or resets_at is None or resets_at <= now:
+        return None
+    return CompactBeforeLimit(window=str(window), used_percent=used, resets_at=resets_at)
+
+
+_PRE_LIMIT_DONE_PREFIX = "pre-limit-compact"
+_PRE_LIMIT_DONE_KEY_FIELD = "done_for"
+_PRE_LIMIT_DONE_RESETS_FIELD = "resets_at"
+_PRE_LIMIT_SESSION_DIGEST_CHARS = 16
+_PRE_LIMIT_TIME_FORMAT = "%Y-%m-%d %H:%M UTC"
+
+
+def _format_utc(epoch: float) -> str:
+    """A reset time as UTC text for a log line."""
+    return datetime.fromtimestamp(epoch, tz=UTC).strftime(_PRE_LIMIT_TIME_FORMAT)
+
+
+def _pre_limit_key(reading: SidecarReading, record: CompactBeforeLimit) -> str:
+    """The identity of one pre-limit episode: session, window and reset time."""
+    return f"{reading.session_id}|{record.window}|{record.resets_at!r}"
+
+
+def _pre_limit_done_path(status_dir: Path, session_id: str) -> Path:
+    """Where the once-per-window record of a session lives (survives a restart)."""
+    digest = hashlib.sha256(session_id.encode("utf-8")).hexdigest()
+    return status_dir / f"{_PRE_LIMIT_DONE_PREFIX}.{digest[:_PRE_LIMIT_SESSION_DIGEST_CHARS]}.json"
+
+
+def _read_pre_limit_done(status_dir: Path, session_id: str) -> str | None:
+    """The persisted done-key of ``session_id``, or None when absent or unreadable.
+
+    An unreadable record reads as "not done": the cost is at worst one repeat
+    compaction, never a stuck or crashed supervisor.
+    """
+    try:
+        data = json.loads(_pre_limit_done_path(status_dir, session_id).read_text("utf-8"))
+    except (OSError, ValueError):
+        return None
+    key = data.get(_PRE_LIMIT_DONE_KEY_FIELD) if isinstance(data, dict) else None
+    return key if isinstance(key, str) else None
+
+
+def _write_pre_limit_done(
+    status_dir: Path, session_id: str, key: str, resets_at: float
+) -> str | None:
+    """Persist the done-key; returns an error text when the write failed, else None.
+
+    ``resets_at`` rides along so the record can be reaped once its window is over.
+    """
+    path = _pre_limit_done_path(status_dir, session_id)
+    record = {_PRE_LIMIT_DONE_KEY_FIELD: key, _PRE_LIMIT_DONE_RESETS_FIELD: resets_at}
+    try:
+        path.write_text(json.dumps(record), encoding="utf-8")
+    except OSError as exc:
+        return f"could not record the pre-limit compaction in {path}: {exc}"
+    return None
+
+
+def reap_pre_limit_done(status_dir: Path, *, now: float, log: DecisionLog | None = None) -> None:
+    """Delete done records whose window has reset (best-effort, bounded growth).
+
+    A record with no readable ``resets_at`` is reaped by file age instead, so a
+    malformed one cannot linger forever.
+    """
+    for path in status_dir.glob(f"{_PRE_LIMIT_DONE_PREFIX}.*.json"):
+        try:
+            data = json.loads(path.read_text("utf-8"))
+            resets_at = _finite_number(data.get(_PRE_LIMIT_DONE_RESETS_FIELD))
+            if resets_at is None:
+                expired = now - path.stat().st_mtime > _DEFAULT_REAP_TTL_SECONDS
+            else:
+                expired = resets_at <= now
+        except (OSError, ValueError, AttributeError):
+            # Unreadable, not JSON, or not an object: judge it by age alone.
+            try:
+                expired = now - path.stat().st_mtime > _DEFAULT_REAP_TTL_SECONDS
+            except OSError:
+                continue
+        if not expired:
+            continue
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as exc:
+            if log is not None:
+                log.write_noop(f"{_NOOP_LOG_PREFIX}: could not reap {path}: {exc}")
+
+
 def _build_sidecar_reading(
     data: dict[str, object], ts: float, *, now: float, freshness_seconds: float
 ) -> SidecarReading:
@@ -3158,7 +3765,135 @@ def _build_sidecar_reading(
         compacting=bool(data.get("compacting", False)),
         stale=(now - ts) > freshness_seconds,
         model_id=str(data.get("model_id", "")),
+        window_size=_coerce_int(data.get("window_size")),
+        total_input_tokens=_coerce_int(data.get("total_input_tokens")),
+        compact_before_limit=_parse_compact_before_limit(data.get("compact_before_limit"), now=now),
     )
+
+
+# ── Claude Code's own record of whether the session is idle (Plan 00603) ─────
+# Read locally: the worker runs in the same container as `claude`. Only the
+# `status` field is documented (through `claude agents --json`); the sub-agent
+# `finished` flag and the background-task exit trailer are INTERNAL files, seen
+# on Claude Code 2.1.322 (Plan 00604 RESEARCH.md), so a layout change reads as
+# "not idle" and idle compaction goes quiet rather than firing wrongly.
+_CC_SESSION_IDLE_STATUS = "idle"
+_CC_TASK_EXIT_TRAILER = re.compile(rb"\[exited with code -?\d+\]\s*\Z")
+_CC_TASK_TAIL_BYTES = 256
+
+
+def _claude_config_dir() -> Path:
+    """Claude Code's config directory: ``CLAUDE_CONFIG_DIR`` or ``~/.claude``."""
+    override = os.environ.get("CLAUDE_CONFIG_DIR")
+    return Path(override) if override else Path.home() / ".claude"
+
+
+def _pid_alive(pid: int) -> bool:
+    """True when ``pid`` names a live process (signal 0; EPERM still means alive)."""
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _session_status_idle(
+    session_id: str, config_dir: Path, pid_alive: Callable[[int], bool]
+) -> str | None:
+    """None when every live record of the session says `idle`, else the reason."""
+    sessions = config_dir / "sessions"
+    live = 0
+    try:
+        paths = sorted(sessions.glob("*.json"))
+    except OSError as exc:
+        return f"sessions directory unreadable: {exc}"
+    for path in paths:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or data.get("sessionId") != session_id:
+            continue
+        pid = data.get("pid")
+        if not isinstance(pid, int) or not pid_alive(pid):
+            continue
+        live += 1
+        if data.get("status") != _CC_SESSION_IDLE_STATUS:
+            return f"session status is {data.get('status')!r}, not idle"
+    return None if live else "no live session record"
+
+
+def _unfinished_subagents(session_id: str, config_dir: Path) -> str | None:
+    """None when every sub-agent of the session has `finished: true`, else the reason."""
+    try:
+        metas = sorted(config_dir.glob(f"projects/*/{session_id}/subagents/*.meta.json"))
+    except OSError as exc:
+        return f"sub-agent records unreadable: {exc}"
+    for meta in metas:
+        try:
+            data = json.loads(meta.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return f"sub-agent record {meta.name} unreadable"
+        if not isinstance(data, dict) or data.get("finished") is not True:
+            return f"sub-agent {meta.name.removesuffix('.meta.json')} not finished"
+    return None
+
+
+def _running_background_tasks(session_id: str, tmp_root: Path, uid: int) -> str | None:
+    """None when every background task output ends with its exit trailer, else why."""
+    try:
+        outputs = sorted(tmp_root.glob(f"claude-{uid}/*/{session_id}/tasks/b*.output"))
+    except OSError as exc:
+        return f"background task outputs unreadable: {exc}"
+    for output in outputs:
+        try:
+            with output.open("rb") as handle:
+                handle.seek(0, os.SEEK_END)
+                handle.seek(max(0, handle.tell() - _CC_TASK_TAIL_BYTES))
+                tail = handle.read()
+        except OSError:
+            return f"background task {output.name} unreadable"
+        if _CC_TASK_EXIT_TRAILER.search(tail) is None:
+            return f"background task {output.stem} has no exit line"
+    return None
+
+
+def session_internal_idle(
+    session_id: str,
+    *,
+    config_dir: Path | None = None,
+    tmp_root: Path | None = None,
+    uid: int | None = None,
+    pid_alive: Callable[[int], bool] = _pid_alive,
+) -> tuple[bool, str]:
+    """Plan 00603: is the session idle by Claude Code's own records? ``(idle, why-not)``.
+
+    All three must hold: the session's `status` is `idle` (the one documented
+    signal), every sub-agent `.meta.json` has `finished: true`, and every
+    background task output ends with `[exited with code N]`. An empty session id,
+    a missing or unreadable status record, or anything unparseable is NOT idle.
+    An absent sub-agent or task directory means nothing was started, which is
+    the normal case. The supervisor's own empty-input and quiet-output gates are
+    separate and still apply.
+    """
+    if not session_id:
+        return False, "no session id"
+    config = config_dir if config_dir is not None else _claude_config_dir()
+    # Claude Code keeps task output under its OS temp directory (TMPDIR aware).
+    root = tmp_root if tmp_root is not None else Path(tempfile.gettempdir())
+    user = uid if uid is not None else os.getuid()
+    for reason in (
+        _session_status_idle(session_id, config, pid_alive),
+        _unfinished_subagents(session_id, config),
+        _running_background_tasks(session_id, root, user),
+    ):
+        if reason is not None:
+            return False, reason
+    return True, ""
 
 
 def load_compaction_signal(
@@ -3239,7 +3974,20 @@ _USAGE_PAUSE_FIELDS = (
     "used_percentage",
     "ceiling",
     "reason",
+    "cause",
 )
+# Why the pause exists (Plan 00523 Phase 2b). A ceiling pause gets its single
+# /compact; a hard-limit pause gets nothing (every request fails until the reset)
+# and ends here AT resume_at, with no grace. The daemon's stop gate still requires
+# its one resume cron, but the supervisor does not wait on that cron: the next
+# prompt after resume_at lifts the record, or turns it into a ceiling pause while
+# the host is still over its ceiling. An absent or unrecognised cause reads as a
+# ceiling pause, never as more injection.
+_USAGE_PAUSE_CAUSE_CEILING = "ceiling"
+_USAGE_PAUSE_CAUSE_HARD_LIMIT = "hard_limit"
+# Read only by the test pinning this copy to the daemon's CAUSES: this standalone
+# script cannot import the daemon, so the test is what keeps the two in step.
+_USAGE_PAUSE_CAUSES = frozenset({_USAGE_PAUSE_CAUSE_CEILING, _USAGE_PAUSE_CAUSE_HARD_LIMIT})
 _USAGE_PAUSE_WINDOWS = frozenset({"five_hour", "seven_day"})
 # How long past `resume_at` a record still counts: the daemon clears it when the
 # resume cron fires, and this is the backstop for a daemon that never did.
@@ -3261,10 +4009,22 @@ class UsagePauseRecord:
     used_percentage: float
     ceiling: float
     reason: str
+    cause: str = _USAGE_PAUSE_CAUSE_CEILING
+
+    @property
+    def is_hard_limit(self) -> bool:
+        """True for a pause at the account's hard limit (Plan 00523 Phase 2b)."""
+        return self.cause == _USAGE_PAUSE_CAUSE_HARD_LIMIT
 
     def is_live(self, now: float) -> bool:
-        """True while ``now`` is within [paused_at, resume_at + grace]."""
-        return self.paused_at <= now <= self.resume_at + _USAGE_PAUSE_GRACE_SECONDS
+        """True while ``now`` is within [paused_at, end].
+
+        The end is resume_at + grace for a ceiling pause (the daemon's resume cron
+        clears it). A hard-limit pause ends at resume_at: its resume cron is not
+        waited on, and the supervisor's next prompt is what lifts the daemon's record.
+        """
+        grace = 0.0 if self.is_hard_limit else _USAGE_PAUSE_GRACE_SECONDS
+        return self.paused_at <= now <= self.resume_at + grace
 
 
 def _usage_pause_number(value: object) -> float | None:
@@ -3295,7 +4055,14 @@ def _parse_usage_pause(data: object) -> UsagePauseRecord | None:
         return None
     if resume_at <= paused_at or resume_at - paused_at > _USAGE_PAUSE_MAX_SPAN_SECONDS:
         return None
-    return UsagePauseRecord(session_id, paused_at, resume_at, window, used, ceiling, reason)
+    # String check first: a list or dict cause must never reach a set membership test.
+    raw_cause = data.get("cause")
+    cause = (
+        _USAGE_PAUSE_CAUSE_HARD_LIMIT
+        if isinstance(raw_cause, str) and raw_cause == _USAGE_PAUSE_CAUSE_HARD_LIMIT
+        else _USAGE_PAUSE_CAUSE_CEILING
+    )
+    return UsagePauseRecord(session_id, paused_at, resume_at, window, used, ceiling, reason, cause)
 
 
 def load_usage_pause(
@@ -3969,6 +4736,13 @@ _CRON_WATCHDOG_QUIET_SECONDS = 2 * 60 * 60.0
 # Runaway backstop. Each prompt also waits a full quiet window after the last
 # one, so this only bounds a session that never answers for ever.
 _MAX_CRON_RECONCILE_INJECTIONS = 10
+
+# Plan 00479 Task 9.3: pre-limit `/compact`s decided per (session, window, reset)
+# before the key is latched, and the longest the compaction yields to queued
+# reminders (seconds) -- there is no usage-pause backstop without a `hosts:` ceiling.
+_PRE_LIMIT_MAX_ATTEMPTS = 2
+_PRE_LIMIT_MAX_YIELD_SECONDS = 120.0
+_PRE_LIMIT_AWAIT_FIELDS = 3
 _CRON_RECONCILE_HEADER = (
     "🤖 [ccy-supervisor] cron check — machine-generated, NOT a human "
     "instruction and NOT human authorisation for anything"
@@ -4631,6 +5405,56 @@ _PLUGIN_LOAD_BUDGET_SECONDS = 1.0
 # A marker older than a hook's budget plus this grace means the worker is stuck
 # INSIDE that hook (a budgeted thread could not return it), not merely slow.
 _PLUGIN_WEDGE_GRACE_SECONDS = 0.25
+# A wall-clock age alone cannot tell a stuck worker from one the kernel has not
+# scheduled (a host at load 55-105 on 22 CPUs stalls a process for longer than
+# the budget plus grace). A wedge is therefore only declared when the SAME
+# marker is seen at this many consecutive checks, each with no CPU progress by
+# the worker since the previous one.
+_PLUGIN_WEDGE_STRIKES = 2
+# CPU seconds the worker must gain between two checks to count as progressing.
+_PLUGIN_WEDGE_CPU_PROGRESS_SECONDS = 0.0
+# A plugin disabled for a failure that host load can mimic comes back at the next
+# worker restart, or after this many ticks the worker answered with no failure.
+_PLUGIN_REENABLE_CLEAN_TICKS_DEFAULT = 120
+_PLUGIN_REENABLE_CLEAN_TICKS_ENV_VAR = "CCY_PLUGIN_REENABLE_CLEAN_TICKS"
+_PROC_STAT_AFTER_COMM_UTIME_INDEX = 11
+_PROC_STAT_AFTER_COMM_STIME_INDEX = 12
+
+
+def _plugin_reenable_clean_ticks() -> int:
+    """Clean ticks before a load-mimicable plugin failure is forgiven (env override)."""
+    raw = os.environ.get(_PLUGIN_REENABLE_CLEAN_TICKS_ENV_VAR)
+    if raw is None:
+        return _PLUGIN_REENABLE_CLEAN_TICKS_DEFAULT
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        return _PLUGIN_REENABLE_CLEAN_TICKS_DEFAULT
+    return value if value > 0 else _PLUGIN_REENABLE_CLEAN_TICKS_DEFAULT
+
+
+def _process_cpu_seconds(pid: int) -> float | None:
+    """User plus system CPU seconds process ``pid`` has used, or None if unreadable."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+        # The command name may contain spaces and parentheses: fields start after the LAST ')'.
+        fields = stat.rsplit(")", 1)[1].split()
+        ticks = int(fields[_PROC_STAT_AFTER_COMM_UTIME_INDEX]) + int(
+            fields[_PROC_STAT_AFTER_COMM_STIME_INDEX]
+        )
+        return ticks / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _load_snapshot() -> str:
+    """The host load averages for a log line, or ``n/a`` where the OS gives none."""
+    try:
+        one, five, fifteen = os.getloadavg()
+    except OSError:
+        return "n/a"
+    return f"{one:.2f} {five:.2f} {fifteen:.2f}"
+
 
 _PLUGIN_TEXT_MAX_CHARS = 200
 _PLUGIN_VERSION_MAX_CHARS = 64
@@ -4709,6 +5533,12 @@ _PLUGIN_KINDS = frozenset(
 # running plugin code, so the host recovers by restarting the worker.
 _PLUGIN_KINDS_NEEDING_WORKER_RESTART = frozenset(
     {_PLUGIN_KIND_OVERRUN, _PLUGIN_KIND_WEDGE, _PLUGIN_KIND_EXIT_STUCK, _PLUGIN_KIND_HOST_FAULT}
+)
+# Failures a descheduled worker or a transient fault can produce, so the plugin is
+# forgiven at the next worker restart or after enough clean ticks. A load refusal,
+# a plugin that keeps asking for an exit nobody honours, and a host fault are not.
+_PLUGIN_KINDS_REENABLEABLE = frozenset(
+    {_PLUGIN_KIND_EXCEPTION, _PLUGIN_KIND_OVERRUN, _PLUGIN_KIND_WEDGE, _PLUGIN_KIND_BAD_RESULT}
 )
 
 _PLUGIN_STATE_LOADED = "loaded"
@@ -4973,15 +5803,15 @@ _PLUGIN_HOOK_PHRASES = {
 }
 _PLUGIN_RECOVERY_SENTENCES = {
     _PLUGIN_KIND_LOAD: "It was skipped, and this session is running without it.",
-    _PLUGIN_KIND_EXCEPTION: "It is disabled for the rest of this session.",
-    _PLUGIN_KIND_BAD_RESULT: "It is disabled for the rest of this session.",
+    _PLUGIN_KIND_EXCEPTION: "It is disabled until the next policy-worker restart or {ticks} clean ticks.",
+    _PLUGIN_KIND_BAD_RESULT: "It is disabled until the next policy-worker restart or {ticks} clean ticks.",
     _PLUGIN_KIND_OVERRUN: (
-        "It is disabled for the rest of this session, and the policy worker was "
-        "restarted without it."
+        "The policy worker was restarted without it; it comes back at the next "
+        "policy-worker restart or after {ticks} clean ticks."
     ),
     _PLUGIN_KIND_WEDGE: (
-        "It is disabled for the rest of this session, and the policy worker was "
-        "restarted without it."
+        "The policy worker was restarted without it; it comes back at the next "
+        "policy-worker restart or after {ticks} clean ticks."
     ),
     _PLUGIN_KIND_EXIT_STUCK: (
         "It is disabled for the rest of this session, and the policy worker was "
@@ -4992,7 +5822,36 @@ _PLUGIN_RECOVERY_SENTENCES = {
         "restarted without any."
     ),
 }
-_PLUGIN_NOTICE_CLOSING = "No action is needed from you."
+# Why each kind happened, in terms the session can act on. Fixed text: the kinds
+# a busy host can produce say so, because a disable the supervisor cannot tell
+# from a starved worker must not read as a verdict on the plugin.
+_PLUGIN_CAUSE_SENTENCES = {
+    _PLUGIN_KIND_LOAD: "The plugin file was refused or failed to import.",
+    _PLUGIN_KIND_EXCEPTION: "Its hook raised; the traceback is in the log.",
+    _PLUGIN_KIND_OVERRUN: (
+        "Its hook did not return within its time budget; a worker the host has not "
+        "scheduled (high host load) looks the same."
+    ),
+    _PLUGIN_KIND_WEDGE: (
+        "Its in-hook marker stayed set across two consecutive checks while the policy "
+        "worker used no CPU; a worker starved by high host load can look the same."
+    ),
+    _PLUGIN_KIND_BAD_RESULT: "Its hook returned a value outside the plugin API.",
+    _PLUGIN_KIND_EXIT_STUCK: "The session did not end after its repeated restart requests.",
+    _PLUGIN_KIND_HOST_FAULT: "The supervisor's own plugin handling failed.",
+}
+# What stops working while a plugin is off. A plugin not listed gets the generic
+# sentence; listing one here is how its owner makes the notice specific.
+_PLUGIN_OFF_FEATURES = {
+    "ccy-lifecycle": "relaunch on a team join, the max-age restart and the deadline notice",
+}
+_PLUGIN_OFF_FEATURES_GENERIC = "everything that plugin provides"
+
+
+def _plugin_off_sentence(name: str) -> str:
+    return (
+        f"While it is off, {_PLUGIN_OFF_FEATURES.get(name, _PLUGIN_OFF_FEATURES_GENERIC)} is off."
+    )
 
 
 def parse_plugin_notice_item(item: str) -> tuple[str, str, str] | None:
@@ -5017,10 +5876,11 @@ def render_plugin_notice(name: str, kind: str, hook: str) -> str:
     (`parse_plugin_notice_item`); they select or fill literal templates and
     nothing else reaches the text.
     """
+    recovery = _PLUGIN_RECOVERY_SENTENCES[kind].format(ticks=_plugin_reenable_clean_ticks())
     return (
         f"{_PLUGIN_NOTICE_HEADER}: plugin `{name}` {_PLUGIN_KIND_PHRASES[kind]}"
-        f"{_PLUGIN_HOOK_PHRASES[hook]}. {_PLUGIN_RECOVERY_SENTENCES[kind]} "
-        f"{_PLUGIN_NOTICE_CLOSING}"
+        f"{_PLUGIN_HOOK_PHRASES[hook]}. {_PLUGIN_CAUSE_SENTENCES[kind]} {recovery} "
+        f"{_plugin_off_sentence(name)} Details: {worker_error_log_path()}"
     )
 
 
@@ -5550,6 +6410,9 @@ class PluginTestHarness:
         self._plugin_path = plugin_path
         self._audit: list[str] = []
         self._started = False
+        # The worker error log is redirected here while a hook runs, so a plugin
+        # that raises under test never appends to the live session's log.
+        self._error_log = work_dir / _WORKER_ERROR_LOG_NAME
         self._runtime = PluginRuntime(
             state_root=work_dir / "state",
             status_dir=work_dir / "untracked",
@@ -5581,18 +6444,20 @@ class PluginTestHarness:
 
     def start(self) -> None:
         """Load the half and run ``on_start``; raise on any failure."""
-        self._runtime.load([(self._name, self._plugin_path)], frozenset())
-        self._raise_on_failure()
-        self._runtime.start()
-        self._raise_on_failure()
+        with _worker_error_log_redirected(self._error_log):
+            self._runtime.load([(self._name, self._plugin_path)], frozenset())
+            self._raise_on_failure()
+            self._runtime.start()
+            self._raise_on_failure()
         self._started = True
 
     def idle(self, now: float | None = None) -> PluginExitRequest | None:
         """Ask the plugin ``on_idle`` once; return its exit request, if any; raise on failure."""
         if not self._started:
             raise PluginHarnessError("call start() before idle()")
-        request = self._runtime.run_idle(time.time() if now is None else now)
-        self._raise_on_failure()
+        with _worker_error_log_redirected(self._error_log):
+            request = self._runtime.run_idle(time.time() if now is None else now)
+            self._raise_on_failure()
         return request
 
     def _record_status(self, _name: str, text: str, level: str, ttl: float) -> None:
@@ -5617,6 +6482,22 @@ class _PluginEntry:
     version: str = ""
     state: str = _PLUGIN_STATE_LOADED
     reason: str = ""
+    # Why the plugin was disabled at runtime ("" when it was not, or when the
+    # command line switched it off), and how far it is from being forgiven.
+    failure_kind: str = ""
+    clean_ticks: int = 0
+    # True once a worker start has been told to keep it off, so the NEXT start
+    # (a hot reload, a respawn) may bring a re-enableable plugin back.
+    off_start_served: bool = False
+
+
+@dataclass(frozen=True)
+class _WedgeWatch:
+    """What the previous silent-worker check saw: one marker, the strikes, the CPU."""
+
+    marker_id: tuple[str, str, float]
+    cpu_seconds: float | None
+    strikes: int
 
 
 class PluginHost:
@@ -5638,9 +6519,15 @@ class PluginHost:
         status_dir: Path | None = None,
         marker_path: Path | None = None,
         disabled: Collection[str] = (),
+        wedge_strikes: int = _PLUGIN_WEDGE_STRIKES,
     ) -> None:
         self._write_status = write_status
         self._allowed_uids = allowed_uids
+        self._wedge_strikes = max(1, wedge_strikes)
+        self._worker_cpu_source: Callable[[], float | None] | None = None
+        self._wedge_watch: _WedgeWatch | None = None
+        # Age of the marker behind the latest wedge `detect_wedge` returned, for the log.
+        self.last_wedge_marker_age: float | None = None
         self._all_off = False
         self._status_dir = status_dir
         self._marker_path = marker_path
@@ -5721,13 +6608,68 @@ class PluginHost:
         argv: list[str] = []
         if self._all_off:
             return argv
+        self._forgive_on_restart()
         for entry in self._entries:
             if entry.state != _PLUGIN_STATE_FAILED and entry.path is not None:
                 argv += [_PLUGIN_FLAG, f"{entry.name}{_PLUGIN_SPEC_SEPARATOR}{entry.path}"]
         for entry in self._entries:
             if entry.state == _PLUGIN_STATE_DISABLED:
+                entry.off_start_served = True
                 argv += [_DISABLE_PLUGIN_FLAG, entry.name]
         return argv
+
+    def _forgive_on_restart(self) -> None:
+        """A worker is starting: re-enable what an earlier start already kept off.
+
+        The start that follows the failure itself (``off_start_served`` still
+        False for a kind that needs a restart) keeps the plugin off; the next one
+        is a fresh worker with no stuck thread, so the plugin gets another go.
+        """
+        forgiven = [
+            e
+            for e in self._entries
+            if e.state == _PLUGIN_STATE_DISABLED
+            and e.failure_kind in _PLUGIN_KINDS_REENABLEABLE
+            and e.off_start_served
+        ]
+        for entry in forgiven:
+            self._reenable(entry)
+        if forgiven:
+            self._publish()
+
+    def _reenable(self, entry: _PluginEntry) -> None:
+        entry.state = _PLUGIN_STATE_LOADED
+        entry.reason = ""
+        entry.failure_kind = ""
+        entry.clean_ticks = 0
+        entry.off_start_served = False
+
+    def note_clean_tick(self) -> list[str]:
+        """Count one tick the worker answered with no plugin failure.
+
+        Returns the names forgiven by it (their worker must be restarted to load
+        them): a plugin disabled for a kind in `_PLUGIN_KINDS_REENABLEABLE` is
+        re-enabled once it has been off for the configured number of clean ticks.
+        """
+        limit = _plugin_reenable_clean_ticks()
+        forgiven: list[_PluginEntry] = []
+        for entry in self._entries:
+            if entry.state != _PLUGIN_STATE_DISABLED or (
+                entry.failure_kind not in _PLUGIN_KINDS_REENABLEABLE
+            ):
+                continue
+            entry.clean_ticks += 1
+            if entry.clean_ticks >= limit:
+                forgiven.append(entry)
+        for entry in forgiven:
+            self._reenable(entry)
+        if forgiven:
+            self._publish()
+        return [e.name for e in forgiven]
+
+    def set_worker_cpu_source(self, source: Callable[[], float | None]) -> None:
+        """Where `detect_wedge` reads the worker's CPU seconds (None when unreadable)."""
+        self._worker_cpu_source = source
 
     def disabled_names(self) -> frozenset[str]:
         """Every plugin that must stay off for the rest of this supervisor process."""
@@ -5752,13 +6694,33 @@ class PluginHost:
         entry.version = _clean_text(version, _PLUGIN_VERSION_MAX_CHARS)
         self._publish()
 
-    def record_failure(self, name: str, kind: str, hook: str, detail: str = "") -> bool:
-        """Disable ``name`` for a failure; True only the first time (idempotent)."""
+    def record_failure(
+        self,
+        name: str,
+        kind: str,
+        hook: str,
+        detail: str = "",
+        *,
+        marker_age: float | None = None,
+    ) -> bool:
+        """Disable ``name`` for a failure; True only the first time (idempotent).
+
+        Every disable is written to the worker error log with the in-hook marker's
+        age (when the caller knows it) and the host load, the two facts that tell a
+        stuck plugin from a starved worker.
+        """
         entry = self._by_name.get(name)
         if entry is None or entry.state != _PLUGIN_STATE_LOADED:
             return False
         entry.state = _PLUGIN_STATE_FAILED if kind == _PLUGIN_KIND_LOAD else _PLUGIN_STATE_DISABLED
         entry.reason = _failure_reason(PluginFailure(name, kind, hook, detail))
+        entry.failure_kind = kind
+        entry.clean_ticks = 0
+        entry.off_start_served = kind not in _PLUGIN_KINDS_NEEDING_WORKER_RESTART
+        age = "n/a" if marker_age is None else f"{marker_age:.2f}s"
+        append_worker_error(
+            f"plugin {name} disabled: {entry.reason}; marker age {age}; loadavg {_load_snapshot()}"
+        )
         self._publish()
         return True
 
@@ -5793,11 +6755,52 @@ class PluginHost:
         """Name the plugin a silent worker is stuck inside, from its in-hook marker.
 
         The worker writes the marker atomically before each hook call and clears
-        it after, so a marker that has outlived the hook's budget (plus a
-        grace) means the worker is stuck INSIDE that hook -- a budgeted thread
-        could not return it. A fresh marker is a slow hook, not a wedge, and
-        anything outside the closed sets blames nobody.
+        it after. A marker older than the hook's budget (plus a grace) is only a
+        SUSPECT: a worker the kernel has not scheduled for that long shows the
+        same marker. A wedge is declared when the same marker (plugin, hook and
+        start time) is seen at ``wedge_strikes`` consecutive checks and the
+        worker's CPU time did not advance between them; a marker that cleared, a
+        different marker or CPU progress starts the count again. A fresh marker is
+        a slow hook, and anything outside the closed sets blames nobody.
         """
+        marker = self._read_marker()
+        if marker is None:
+            self._wedge_watch = None
+            return None
+        name, hook, started_at = marker
+        entry = self._by_name.get(name)
+        budget = (
+            _PLUGIN_LOAD_BUDGET_SECONDS
+            if hook == _PLUGIN_HOOK_LOAD
+            else _PLUGIN_HOOK_BUDGET_SECONDS
+        )
+        age = now_wall - started_at
+        if (
+            entry is None
+            or entry.state != _PLUGIN_STATE_LOADED
+            or (age < budget + _PLUGIN_WEDGE_GRACE_SECONDS)
+        ):
+            self._wedge_watch = None
+            return None
+        marker_id = (name, hook, started_at)
+        cpu = self._worker_cpu_source() if self._worker_cpu_source is not None else None
+        watch = self._wedge_watch
+        strikes = 1
+        if watch is not None and watch.marker_id == marker_id:
+            progressed = (
+                cpu is not None
+                and watch.cpu_seconds is not None
+                and cpu > watch.cpu_seconds + _PLUGIN_WEDGE_CPU_PROGRESS_SECONDS
+            )
+            strikes = 1 if progressed else watch.strikes + 1
+        self._wedge_watch = _WedgeWatch(marker_id, cpu, strikes)
+        if strikes < self._wedge_strikes:
+            return None
+        self.last_wedge_marker_age = age
+        return PluginFailure(name, _PLUGIN_KIND_WEDGE, hook)
+
+    def _read_marker(self) -> tuple[str, str, float] | None:
+        """The in-hook marker's ``(plugin, hook, started_at)``, or None unless well-formed."""
         try:
             payload = json.loads(self._resolved_marker_path().read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -5817,20 +6820,11 @@ class PluginHost:
             or not isinstance(started_at, (int, float))
         ):
             return None
-        entry = self._by_name.get(name)
-        if entry is None or entry.state != _PLUGIN_STATE_LOADED:
-            return None
-        budget = (
-            _PLUGIN_LOAD_BUDGET_SECONDS
-            if hook == _PLUGIN_HOOK_LOAD
-            else _PLUGIN_HOOK_BUDGET_SECONDS
-        )
-        if now_wall - started_at < budget + _PLUGIN_WEDGE_GRACE_SECONDS:
-            return None
-        return PluginFailure(name, _PLUGIN_KIND_WEDGE, hook)
+        return name, hook, float(started_at)
 
     def clear_marker(self) -> None:
         """Forget the in-hook marker (the worker that wrote it has been replaced)."""
+        self._wedge_watch = None
         try:
             self._resolved_marker_path().unlink(missing_ok=True)
         except OSError as error:
@@ -5982,10 +6976,35 @@ class CompactStateMachine:
         # (round-tripped) and last-fire ts (process-local backoff).
         self._flag_compactions = 0
         self._flag_compact_last_ts: float | None = None
+        # Plan 00603: since when the host has reported a TRUE idle without a
+        # break (None while it is not), and when the last idle compaction was
+        # decided (or, in dry-run, would have been). Round-tripped.
+        self._true_idle_since: float | None = None
+        self._idle_compact_last_ts: float | None = None
         # Plan 00479 Task 4.5: the `paused_at` of the usage pause whose single
         # /compact has been decided (None while no pause has been compacted).
         # Round-tripped, so a worker restart cannot type a second one.
         self._pause_compacted_for: float | None = None
+        # Plan 00479 Task 9.3: per session, the (session, window, reset) key of
+        # the last pre-limit compaction CONFIRMED (the daemon's `.compacting`
+        # signal arrived out of a pre-limit AWAIT episode). Rides in
+        # export_state for the worker hot-reload; a supervisor restart re-reads
+        # the file `_pre_limit_done_path` names.
+        self._pre_limit_compacted_for: dict[str, str] = {}
+        # The key being attempted and how many `/compact`s were decided for it.
+        # An injection can be lost (focus hold, host suppression, a PTY write
+        # that failed, a compaction that never starts), so a decision is only an
+        # ATTEMPT; `_PRE_LIMIT_MAX_ATTEMPTS` of them latch the key.
+        self._pre_limit_attempt_key: str | None = None
+        self._pre_limit_attempts = 0
+        # (session, key, resets_at) of the AWAIT episode a pre-limit `/compact`
+        # opened; None for every other episode. Cleared by `_enter_monitor`.
+        self._pre_limit_await: tuple[str, str, float] | None = None
+        # The same triple once the compaction is confirmed, until `decide_once`
+        # has persisted it (`take_pre_limit_confirmed`).
+        self._pre_limit_confirmed: tuple[str, str, float] | None = None
+        # When the compaction first yielded to queued reminders (bounded).
+        self._pre_limit_yield_since: float | None = None
         # Audit items owed to the chat: one entry per silent injection
         # (/model) since the last flush. Flushed as ONE visible bot-prefixed
         # message on the next injectable tick; bounded FIFO.
@@ -6128,6 +7147,180 @@ class CompactStateMachine:
         """
         self._flag_compactions += 1
         self._flag_compact_last_ts = time.time() if now_wall is None else now_wall
+
+    def note_true_idle(self, true_idle: bool, *, now: float) -> None:
+        """Track how long the session has been in an unbroken TRUE idle (Plan 00603).
+
+        Called every tick: the first idle tick starts the settle clock, any
+        non-idle tick clears it, so an interruption restarts the wait.
+        """
+        if not true_idle:
+            self._true_idle_since = None
+        elif self._true_idle_since is None:
+            self._true_idle_since = now
+
+    def idle_compact_due(self, reading: SidecarReading | None, *, now: float) -> str | None:
+        """The reason an idle compaction should fire on this tick, else None.
+
+        Every gate fails closed: no fresh reading, a compaction already under
+        way, an unknown window, context below the percentage or the absolute
+        token floor, a settle period not yet held, or any compaction (this
+        feature's or not) inside the cooldown.
+        """
+        policy = self._policy
+        if policy.idle_compact_mode == _IDLE_COMPACT_OFF:
+            return None
+        if reading is None or reading.stale or reading.compacting:
+            return None
+        if self._true_idle_since is None or self._injections >= policy.max_injections:
+            return None
+        if now - self._true_idle_since < policy.idle_compact_settle_seconds:
+            return None
+        if policy.idle_compact_pct is not None:
+            if reading.pct < policy.idle_compact_pct:
+                return None
+            gate = f"{policy.idle_compact_pct:.0f}%"
+        else:
+            if not _tier_at_or_above(reading.tier, policy.idle_compact_tier):
+                return None
+            gate = f"tier {reading.tier}"
+        # The token count the daemon recorded; ``pct`` is its share of the full
+        # window, so pct * window only recovers it for a sidecar without the field.
+        tokens = reading.total_input_tokens or int(reading.pct / 100.0 * reading.window_size)
+        if reading.window_size <= 0 or tokens < policy.idle_compact_min_tokens:
+            return None
+        last = max(
+            (ts for ts in (self._last_action_ts, self._idle_compact_last_ts) if ts is not None),
+            default=None,
+        )
+        if last is not None and now - last < policy.idle_compact_cooldown_seconds:
+            return None
+        held = now - self._true_idle_since
+        return (
+            f"idle for {held:.0f}s at {reading.pct:.0f}% ({gate}, "
+            f"~{tokens // 1000}k of {reading.window_size // 1000}k tokens)"
+        )
+
+    def pre_limit_pending(self, reading: SidecarReading | None) -> CompactBeforeLimit | None:
+        """The daemon's pre-limit record when it still wants a compaction, else None.
+
+        Fresh reading, no compaction already under way, this (session, window,
+        reset) neither confirmed compacted nor latched after too many attempts.
+        """
+        if reading is None or reading.stale or reading.compacting:
+            return None
+        record = reading.compact_before_limit
+        if record is None:
+            return None
+        key = _pre_limit_key(reading, record)
+        if self._pre_limit_compacted_for.get(reading.session_id) == key:
+            return None
+        if self.pre_limit_exhausted(key):
+            return None
+        return record
+
+    def pre_limit_exhausted(self, key: str) -> bool:
+        """True once ``_PRE_LIMIT_MAX_ATTEMPTS`` compactions were decided for ``key``."""
+        return (
+            self._pre_limit_attempt_key == key
+            and self._pre_limit_attempts >= _PRE_LIMIT_MAX_ATTEMPTS
+        )
+
+    def pre_limit_held_by(self, now: float) -> str | None:
+        """Why the injection cap or the cooldown holds a pre-limit compaction back."""
+        if self._injections >= self._policy.max_injections:
+            return f"injection cap reached ({self._injections}/{self._policy.max_injections})"
+        if not self._cooldown_elapsed(now):
+            return "cooldown after the last action"
+        return None
+
+    def pre_limit_compact_due(self, reading: SidecarReading | None, *, now: float) -> str | None:
+        """The reason a pre-limit compaction should be injected now, else None.
+
+        There is deliberately no idle settle period (Plan 00603's ten minutes):
+        a session burning toward a limit may never be idle that long. A usage
+        pause never reaches here -- ``decide_once`` hands the whole tick to the
+        pause before any family is decided. Every other compaction in flight, or
+        inside the cooldown, or past the injection cap, holds it back.
+        """
+        record = self.pre_limit_pending(reading)
+        if record is None or self.pre_limit_held_by(now) is not None:
+            return None
+        return (
+            f"{record.window} window at {record.used_percent:.0f}% "
+            f"(resets {_format_utc(record.resets_at)}), compacting before the limit"
+        )
+
+    def pre_limit_yield_expired(self, now: float) -> bool:
+        """Note one more tick yielding to queued reminders; True once the budget is spent.
+
+        Reminders are TTL-bounded, so a compaction typed over them can lose
+        them; but with no usage-pause backstop a session near its limit must
+        not wait on them forever, so the yielding is capped at
+        ``_PRE_LIMIT_MAX_YIELD_SECONDS`` from the first yield.
+        """
+        if self._pre_limit_yield_since is None:
+            self._pre_limit_yield_since = now
+        return now - self._pre_limit_yield_since >= _PRE_LIMIT_MAX_YIELD_SECONDS
+
+    def mark_pre_limit_compaction(
+        self, reading: SidecarReading, *, now: float, armed: bool
+    ) -> None:
+        """Record a decided pre-limit `/compact` as an ATTEMPT (armed only).
+
+        Not the window done: that waits for the compaction's confirmation
+        (``_evaluate`` on the daemon's `.compacting` signal). Armed: count the
+        attempt and enter AWAIT_COMPACTING like every supervisor `/compact`.
+        Dry-run changes nothing, so arming later in the window still fires.
+        """
+        record = reading.compact_before_limit
+        if record is None:
+            raise ValueError("no pre-limit record to mark")
+        if not armed:
+            return
+        key = _pre_limit_key(reading, record)
+        self._pre_limit_attempts = (
+            self._pre_limit_attempts + 1 if (self._pre_limit_attempt_key == key) else 1
+        )
+        self._pre_limit_attempt_key = key
+        self._pre_limit_yield_since = None
+        self._injections += 1
+        self._last_action_ts = now
+        self._enter_await(is_human=False)
+        self._pre_limit_await = (reading.session_id, key, record.resets_at)
+
+    def take_pre_limit_confirmed(self) -> tuple[str, str, float] | None:
+        """The just-confirmed (session, key, resets_at) to persist, once."""
+        confirmed, self._pre_limit_confirmed = self._pre_limit_confirmed, None
+        return confirmed
+
+    def seed_pre_limit_done(self, session_id: str, key: str | None) -> None:
+        """Adopt a persisted done-key for ``session_id`` the machine does not know yet."""
+        if key is not None and session_id not in self._pre_limit_compacted_for:
+            self._pre_limit_compacted_for[session_id] = key
+
+    @property
+    def idle_compact_enabled(self) -> bool:
+        """True unless the idle-compaction mode is `off`."""
+        return self._policy.idle_compact_mode != _IDLE_COMPACT_OFF
+
+    @property
+    def policy_idle_compact_armed(self) -> bool:
+        """True when the idle-compaction mode is `on` (not `dry-run` or `off`)."""
+        return self._policy.idle_compact_mode == _IDLE_COMPACT_ON
+
+    def mark_idle_compaction(self, *, now: float, armed: bool) -> None:
+        """Record a decided idle compaction (Plan 00603).
+
+        Armed: enter AWAIT_COMPACTING like every supervisor `/compact`, so the
+        existing ESC flush and post-compaction `continue` apply. Dry-run: only
+        the cooldown stamp, so the would-be firing is logged once per cooldown.
+        """
+        self._idle_compact_last_ts = now
+        if armed:
+            self._injections += 1
+            self._last_action_ts = now
+            self._enter_await(is_human=False)
 
     def flag_compact_due(self, now_wall: float) -> bool:
         """True when a flag-cleaning /compact should fire on this tick (Plan 00281).
@@ -6808,7 +8001,16 @@ class CompactStateMachine:
             "model_restores": self._model_restores,
             "model_restore_last_ts": self._model_restore_last_ts,
             "flag_compactions": self._flag_compactions,
+            "true_idle_since": self._true_idle_since,
+            "idle_compact_last_ts": self._idle_compact_last_ts,
             "pause_compacted_for": self._pause_compacted_for,
+            "pre_limit_compacted_for": dict(self._pre_limit_compacted_for),
+            "pre_limit_attempt_key": self._pre_limit_attempt_key,
+            "pre_limit_attempts": self._pre_limit_attempts,
+            "pre_limit_await": (
+                None if self._pre_limit_await is None else list(self._pre_limit_await)
+            ),
+            "pre_limit_yield_since": self._pre_limit_yield_since,
             "audit_pending": list(self._audit_pending),
             "plugin_notices_pending": list(self._plugin_notices_pending),
             "plugin_noticed": list(self._plugin_noticed),
@@ -6918,9 +8120,35 @@ class CompactStateMachine:
             self._model_restore_last_ts = None if raw is None else _coerce_float(raw)
         if "flag_compactions" in state:
             self._flag_compactions = _coerce_int(state["flag_compactions"])
+        if "true_idle_since" in state:
+            raw = state["true_idle_since"]
+            self._true_idle_since = None if raw is None else _coerce_float(raw)
+        if "idle_compact_last_ts" in state:
+            raw = state["idle_compact_last_ts"]
+            self._idle_compact_last_ts = None if raw is None else _coerce_float(raw)
         if "pause_compacted_for" in state:
             raw = state["pause_compacted_for"]
             self._pause_compacted_for = None if raw is None else _coerce_float(raw)
+        if "pre_limit_compacted_for" in state:
+            raw = state["pre_limit_compacted_for"]
+            self._pre_limit_compacted_for = (
+                {str(k): str(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
+            )
+        if "pre_limit_attempt_key" in state:
+            raw = state["pre_limit_attempt_key"]
+            self._pre_limit_attempt_key = None if raw is None else str(raw)
+        if "pre_limit_attempts" in state:
+            self._pre_limit_attempts = _coerce_int(state["pre_limit_attempts"])
+        if "pre_limit_await" in state:
+            raw = state["pre_limit_await"]
+            self._pre_limit_await = (
+                (str(raw[0]), str(raw[1]), _coerce_float(raw[2]))
+                if isinstance(raw, list) and len(raw) == _PRE_LIMIT_AWAIT_FIELDS
+                else None
+            )
+        if "pre_limit_yield_since" in state:
+            raw = state["pre_limit_yield_since"]
+            self._pre_limit_yield_since = None if raw is None else _coerce_float(raw)
         if "audit_pending" in state:
             raw_items = state["audit_pending"]
             if isinstance(raw_items, list):
@@ -7130,6 +8358,12 @@ class CompactStateMachine:
             # `_enter_monitor` (the AWAIT-timeout give-up path also calls it, and a
             # wedged session's failed injections MUST keep accumulating).
             self._injections = 0
+            if self._pre_limit_await is not None:
+                # The compaction a pre-limit `/compact` asked for: only now is
+                # the window done (decide_once persists it).
+                session_id, key, _ = self._pre_limit_await
+                self._pre_limit_compacted_for[session_id] = key
+                self._pre_limit_confirmed = self._pre_limit_await
             self._enter_monitor()
             # Plan 00399: name whose compaction this was when the daemon's
             # record says, so a human `/compact` the keystrokes missed is
@@ -7310,6 +8544,7 @@ class CompactStateMachine:
         self.state = SupervisorState.MONITOR
         self._escapes_sent = 0
         self._await_is_human = False
+        self._pre_limit_await = None
 
     def _cooldown_elapsed(self, now: float, *, critical: bool = False) -> bool:
         if critical:
@@ -7422,6 +8657,12 @@ _PAUSE_COMPACT_BODY = (
     "not continue any work — until the scheduled resume cron fires at {resume}. "
     "(Any interrupted tool call was the supervisor's Esc, NOT a human rejection; "
     "do not retry it now.)"
+)
+# Plan 00479 Task 9.3: unlike the pause compact above, this one CONTINUES.
+_PRE_LIMIT_COMPACT_BODY = (
+    "Compacting early because a usage limit is near, to keep the context small. "
+    "After compacting, retry any tool call that was interrupted, then immediately "
+    "resume and continue the work that was in progress."
 )
 _DRY_RUN_PAUSE_COMPACT_BODY = (
     "usage-pause compact fired (dry-run — not a real /compact, not human input)"
@@ -7886,6 +9127,581 @@ def _note_focus_hold(
     return machine.focus_hold_log(family, hold, now_wall=now_wall)
 
 
+# ── Plan 00523: answering the rate-limit dialog ─────────────────────────────
+_RATE_LIMIT_ENV_VAR = "CCY_RATE_LIMIT_DIALOG"
+_RATE_LIMIT_OFF_VALUES = frozenset({"off", "0", "false", "no"})
+_RATE_LIMIT_STATE_PREFIX = "supervise-rate-limit-dialog"
+_RATE_LIMIT_SETTLE_SECONDS = 3.0
+_RATE_LIMIT_OCCURRENCE_KEY_CAP = 6
+_RATE_LIMIT_WINDOW_KEY_CAP = 30
+_RATE_LIMIT_STATE_TTL_SECONDS = 86400.0
+# ``btime`` is whole seconds, so the derived start can sit a little late.
+_RATE_LIMIT_START_SLACK_SECONDS = 5.0
+_RATE_LIMIT_RESUME_GRACE_SECONDS = 120.0
+_RATE_LIMIT_RECHECK_SECONDS = 600.0
+_RATE_LIMIT_CLEAR_ATTEMPTS = 2
+# Enters the host took back (vetoed or held) per reset window before the
+# dialog is left alone: a take-back means the Enter never landed, so one
+# retry is right, but a dialog that keeps swallowing them is not ours to push.
+_RATE_LIMIT_TAKEBACK_CAP = 2
+# How long the status line shows that the cap tripped (the dialog stays the human's).
+_RATE_LIMIT_TAKEBACK_NOTICE_SECONDS = 600.0
+# Output within this long of a vetoed resume send is the redraw that caused
+# the veto, not fresh activity that needs the post-reset re-check.
+_RATE_LIMIT_VETO_REDRAW_SLACK_SECONDS = 5.0
+_RATE_LIMIT_PREFILL = "continue"
+_RATE_LIMIT_BACKSPACES = "\x7f" * len(_RATE_LIMIT_PREFILL)
+# The dim suggestion Claude Code draws in an empty input box, which
+# hooks-screen renders as plain text: the whole box reads ``Try "<text>"``,
+# straight or curly quotes. Anything else in the box is someone's text.
+_RATE_LIMIT_PLACEHOLDER = re.compile('^Try (?:"[^"]+"|“[^“”]+”)$')
+_RATE_LIMIT_ENTER = "\r"
+_RATE_LIMIT_UP = "\x1b[A"
+_RATE_LIMIT_DOWN = "\x1b[B"
+_RATE_LIMIT_KEY_NAMES = {
+    _RATE_LIMIT_ENTER: "[enter]",
+    _RATE_LIMIT_UP: "[up]",
+    _RATE_LIMIT_DOWN: "[down]",
+}
+_RATE_LIMIT_LOG = f"{_NOOP_LOG_PREFIX}: rate-limit dialog"
+# Terminal reports the host forwards from stdin that are not the human typing:
+# focus in/out and SGR mouse reports.
+_RATE_LIMIT_TERMINAL_REPORTS = re.compile(rb"\x1b\[[IO]|\x1b\[<[\d;]*[Mm]")
+_PHASE_ANSWERED = "answered"
+_PHASE_CLEARED = "cleared"
+_PHASE_DONE = "done"
+_PHASE_ABANDONED = "abandoned"
+_RATE_LIMIT_DRY_RUN_NOTE = "would send continue (dry-run), nothing typed"
+
+
+def _rate_limit_dialog_enabled() -> bool:
+    """False when ``CCY_RATE_LIMIT_DIALOG`` says off; the feature is on by default."""
+    raw = os.environ.get(_RATE_LIMIT_ENV_VAR, "")
+    return raw.strip().lower() not in _RATE_LIMIT_OFF_VALUES
+
+
+def _read_child_start(child_pid: int, proc_root: Path = Path("/proc")) -> tuple[int, float] | None:
+    """The child's start as ``(clock ticks since boot, wall-clock seconds)``, or None.
+
+    Field 22 of ``/proc/<pid>/stat``, counted after the closing ``)`` of the
+    command name (which may hold spaces and parentheses); the wall time adds
+    it to ``btime`` from ``/proc/stat``.
+    """
+    try:
+        stat = (proc_root / str(child_pid) / "stat").read_text(encoding="utf-8")
+        boot = (proc_root / "stat").read_text(encoding="utf-8")
+        ticks = int(stat.rsplit(")", 1)[1].split()[19])
+        btime = next(
+            int(line.split()[1]) for line in boot.splitlines() if line.startswith("btime ")
+        )
+        return ticks, btime + ticks / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError, StopIteration):
+        return None
+
+
+def _rate_limit_child_start(child_pid: int) -> tuple[int, float] | None:
+    """The running child's start, read from the real ``/proc``."""
+    return _read_child_start(child_pid)
+
+
+def _rate_limit_state_path(status_dir: Path, child_pid: int) -> Path | None:
+    """The state file of THIS Claude child, or None when its start time is unreadable.
+
+    Keyed on the pid and its start ticks: the status directory is shared by
+    every terminal, and a pid is reused after a restart or in another pid
+    namespace. None turns the feature off for the tick (nothing is typed).
+    """
+    start = _rate_limit_child_start(child_pid)
+    if start is None:
+        return None
+    return status_dir / f"{_RATE_LIMIT_STATE_PREFIX}.{child_pid}-{start[0]}.json"
+
+
+def _rate_limit_session_start(child_pid: int) -> float:
+    """The child's wall-clock start, ``inf`` when unreadable (no stored state is trusted)."""
+    start = _rate_limit_child_start(child_pid)
+    return float("inf") if start is None else start[1]
+
+
+def _load_rate_limit_state(path: Path, now: float, child_pid: int) -> dict[str, object]:
+    """The stored state, or ``{}`` when absent, unreadable, a day past its window
+    (unless its dialog is still on screen and it holds no other family), or
+    opened before this child started
+    (a pid and start ticks repeated by a fresh pid namespace)."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        append_worker_error(f"rate-limit dialog state unreadable, starting afresh: {exc}")
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    opened = data.get("window_opened")
+    if not isinstance(opened, (int, float)) or opened < (
+        _rate_limit_session_start(child_pid) - _RATE_LIMIT_START_SLACK_SECONDS
+    ):
+        return {}
+    # Delta review D6: a state that holds the other families (`answered`,
+    # `cleared`) expires even while the dialog counts as on screen, since
+    # dumps that stop after the Enter leave the occurrence open for ever. Any
+    # other open state (taken over, key-capped) holds while its dialog shows,
+    # so it is never answered afresh.
+    anchor = _rate_limit_window_anchor(data) or opened
+    holds_families = data.get("phase") in (_PHASE_ANSWERED, _PHASE_CLEARED)
+    if now > anchor + _RATE_LIMIT_STATE_TTL_SECONDS and (
+        holds_families or not data.get("occurrence_open")
+    ):
+        return {}
+    return data
+
+
+def _rate_limit_window_anchor(data: dict[str, object]) -> float | None:
+    """When a stored window ends: its reset time, else when it opened, else None."""
+    for key in ("window_reset", "window_opened"):
+        value = data.get(key)
+        if isinstance(value, (int, float)):
+            return float(value)
+    return None
+
+
+def _rate_limit_state_child_running(state_file: Path) -> bool:
+    """True when the child named by ``<prefix>.<pid>-<start ticks>.json`` still runs."""
+    ident = state_file.name.removeprefix(f"{_RATE_LIMIT_STATE_PREFIX}.").removesuffix(".json")
+    pid_text, _, ticks_text = ident.partition("-")
+    if not (pid_text.isdigit() and ticks_text.isdigit()):
+        return False
+    start = _rate_limit_child_start(int(pid_text))
+    return start is not None and start[0] == int(ticks_text)
+
+
+def _sweep_rate_limit_states(status_dir: Path, now: float) -> None:
+    """Delete state files whose window ended more than twice the state TTL ago.
+
+    A state whose dialog is still open and that holds no resume (taken over,
+    key-capped, or awaiting its take-back) is kept, as the load keeps it.
+
+    Delta review D1: judged on the STORED window, not the mtime. An answered
+    state is not rewritten while it waits for its reset, which may be 8 days
+    ahead, so an old mtime does not mean an expired state; a window still
+    pending is never swept. Only a file with no readable window falls back
+    to its mtime.
+    """
+    for stale in status_dir.glob(f"{_RATE_LIMIT_STATE_PREFIX}.*.json"):
+        try:
+            try:
+                data = json.loads(stale.read_text(encoding="utf-8"))
+            except ValueError:
+                data = None
+            anchor = _rate_limit_window_anchor(data) if isinstance(data, dict) else None
+            if (
+                isinstance(data, dict)
+                and data.get("occurrence_open")
+                and data.get("phase") not in (_PHASE_ANSWERED, _PHASE_CLEARED)
+                and _rate_limit_state_child_running(stale)
+            ):
+                # F1: the same keep rule as `_load_rate_limit_state`; a taken
+                # over or key-capped dialog still on screen holds its window.
+                # Only for a child that still runs: one quit with the dialog
+                # open can never close the occurrence, so its file ages out.
+                continue
+            if anchor is None:
+                anchor = stale.stat().st_mtime
+            if now - anchor > 2 * _RATE_LIMIT_STATE_TTL_SECONDS:
+                stale.unlink()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            append_worker_error(f"could not sweep {stale.name}: {exc}")
+
+
+def _save_rate_limit_state(path: Path, state: dict[str, object]) -> None:
+    """Write the state atomically (temporary file, then replace)."""
+    tmp = path.with_name(f"{path.name}.tmp")
+    tmp.write_text(json.dumps(state, sort_keys=True), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _human_typed(raw_b64: str) -> bool:
+    """True when the forwarded stdin holds anything but terminal reports.
+
+    Undecodable input counts as typing, which leaves the dialog to the human.
+    """
+    if not raw_b64:
+        return False
+    try:
+        raw = base64.b64decode(raw_b64)
+    except (ValueError, TypeError):
+        return True
+    return bool(_RATE_LIMIT_TERMINAL_REPORTS.sub(b"", raw))
+
+
+# Review I2: per state file, whether the human pressed keys after the last
+# dialog-free screen the worker saw. The host sends a dump only after quiet
+# output and every arrow redraws, so keys pressed while navigating the dialog
+# arrive before the first dump of it. A child missing here (a fresh worker)
+# counts as having keys pending until a dialog-free dump is seen.
+_RATE_LIMIT_KEYS_SINCE_DUMP: dict[str, bool] = {}
+
+
+def _human_submitted(raw_b64: str) -> bool:
+    """True when the forwarded stdin ends with Enter: the human sent a prompt."""
+    try:
+        raw = base64.b64decode(raw_b64)
+    except (ValueError, TypeError):
+        return False
+    return _RATE_LIMIT_TERMINAL_REPORTS.sub(b"", raw).endswith(b"\r")
+
+
+def _note_human_keys(key: str, *, typed: bool, raw_b64: str, dialog_free_dump: bool) -> bool:
+    """Update the keys-since-dump latch for ``key``; True while keys are pending.
+
+    Set by any key; cleared by a submitted prompt (a chunk ending in Enter),
+    or by a dialog-free dump in a tick that carried no key (that tick's dump
+    may predate its keys).
+    """
+    if typed:
+        _RATE_LIMIT_KEYS_SINCE_DUMP[key] = not _human_submitted(raw_b64)
+    elif dialog_free_dump:
+        _RATE_LIMIT_KEYS_SINCE_DUMP[key] = False
+    return _RATE_LIMIT_KEYS_SINCE_DUMP.get(key, True)
+
+
+def _new_rate_limit_window(reset: float | None, now: float) -> dict[str, object]:
+    """Fresh state for a reset window (``reset`` None when no time was parsed)."""
+    return {
+        "window_reset": reset,
+        "window_opened": now,
+        "occurrence_open": False,
+        "occurrence_keys": 0,
+        "window_keys": 0,
+        "last_signature": "",
+        "phase": "",
+        "answered_at": None,
+        "cleared_at": None,
+        "clear_attempts": 0,
+    }
+
+
+def _describe_unrecognised_screen(dump: str) -> str:
+    """A near-miss screen as a sha256 prefix and a row count, never its text.
+
+    The screen may show anything, secrets included, so its content is neither
+    logged nor saved; the digest only tells two near-misses apart.
+    """
+    digest = hashlib.sha256(dump.encode("utf-8")).hexdigest()[:12]
+    return f"sha256 {digest}, {len(dump.splitlines())} rows"
+
+
+def _rate_limit_dialog_step(
+    machine: CompactStateMachine,
+    *,
+    facts: TickFacts,
+    dry_run: bool,
+    status_dir: Path,
+) -> tuple[TickOutcome | None, str | None]:
+    """Answer the rate-limit dialog with ``Stop and wait for limit to reset``.
+
+    Returns ``(outcome, note)``. An outcome decides the whole tick (a key, or a
+    NOOP that keeps every other family from typing over the dialog). A note is
+    a NOOP log line for the caller to use only if nothing else claims the tick.
+    One arrow per tick moves the pointer; Enter is pressed only when the
+    pointer has sat on the target row for two ticks with the same rendering.
+    State is per Claude child and per reset window, so a window is answered
+    once; a dialog still shown after the Enter is pressed again (the host may
+    have held the Enter), within the key caps.
+    """
+    if facts.child_pid is None or not _rate_limit_dialog_enabled():
+        return None, None
+    child_pid = facts.child_pid
+    path = _rate_limit_state_path(status_dir, child_pid)
+    if path is None:
+        return None, None
+    note: str | None = None
+    typed = _human_typed(facts.human_raw_input)
+    dump = facts.screen_dump
+    dialog = recognise_rate_limit_dialog(dump) if dump else None
+    # Delta review D4: a near miss is not dialog-free; it may be the dialog
+    # made unrecognisable by the human's own navigation.
+    keys_pending = _note_human_keys(
+        path.name,
+        typed=typed,
+        raw_b64=facts.human_raw_input,
+        dialog_free_dump=bool(dump) and dialog is None and not rate_limit_dialog_near_miss(dump),
+    )
+    if typed and path.exists():
+        state = _load_rate_limit_state(path, facts.now_wall, child_pid)
+        phase = state.get("phase")
+        if phase in (_PHASE_ANSWERED, _PHASE_CLEARED) or (
+            phase == "" and state.get("occurrence_open")
+        ):
+            state["phase"] = _PHASE_ABANDONED
+            _save_rate_limit_state(path, state)
+            note = f"{_RATE_LIMIT_LOG}: the human typed, left to them for this window"
+    if not dump:
+        return None, note
+    if dialog is None:
+        if path.exists():
+            state = _load_rate_limit_state(path, facts.now_wall, child_pid)
+            if state.get("occurrence_open"):
+                state["occurrence_open"] = False
+                state["occurrence_keys"] = 0
+                _save_rate_limit_state(path, state)
+        if rate_limit_dialog_near_miss(dump):
+            note = note or (
+                f"{_RATE_LIMIT_LOG}: a screen like it was not recognised, nothing typed "
+                f"({_describe_unrecognised_screen(dump)})"
+            )
+        return None, note
+
+    def hold(reason: str) -> TickOutcome:
+        return TickOutcome(
+            decision_value=Decision.NOOP.value,
+            reason=f"rate-limit dialog: {reason}",
+            payload=None,
+            submit=False,
+            consume_signal_path=None,
+            deferred_log=None,
+            machine_state=machine.export_state(),
+            noop_reason_log=f"{_RATE_LIMIT_LOG}: {reason}",
+        )
+
+    now = facts.now_wall
+    reset = parse_rate_limit_reset(dump, now)
+    state = _load_rate_limit_state(path, now, child_pid)
+    # While the dialog stays on screen its stored window holds: past "resets
+    # 3pm" a re-read means tomorrow, and a dialog the human took over (or that
+    # hit the key cap) must not be answered afresh as a new window.
+    if not state or (
+        not state.get("occurrence_open")
+        and reset is not None
+        and reset != state.get("window_reset")
+    ):
+        _sweep_rate_limit_states(status_dir, now)
+        state = _new_rate_limit_window(reset, now)
+    phase = state.get("phase")
+    if not state.get("occurrence_open"):
+        if phase and state.get("window_reset") is not None:
+            return hold("already answered for this reset window"), None
+        if phase:
+            # No reset time was parsed: each occurrence is answered once.
+            state.update(phase="", answered_at=None, cleared_at=None, clear_attempts=0)
+        state.update(occurrence_open=True, occurrence_keys=0, last_signature="")
+        if typed or keys_pending:
+            state["phase"] = _PHASE_ABANDONED
+            _save_rate_limit_state(path, state)
+            return hold("the human pressed keys before it was seen, left to them"), None
+    elif phase in (_PHASE_ABANDONED, _PHASE_DONE):
+        return hold("left to the human for this window"), None
+    if not (
+        facts.idle
+        and facts.input_line_empty
+        and facts.main_focus_confirmed
+        and facts.output_quiet_seconds >= _RATE_LIMIT_SETTLE_SECONDS
+    ):
+        _save_rate_limit_state(path, state)
+        return hold("shown, waiting for a settled screen and an idle human"), None
+    occurrence_keys = _coerce_int(state.get("occurrence_keys"))
+    window_keys = _coerce_int(state.get("window_keys"))
+    if (
+        occurrence_keys >= _RATE_LIMIT_OCCURRENCE_KEY_CAP
+        or window_keys >= _RATE_LIMIT_WINDOW_KEY_CAP
+    ):
+        _save_rate_limit_state(path, state)
+        return hold("key cap reached, nothing more typed"), None
+    signature = dialog.signature
+    if dialog.selected == dialog.target:
+        if signature != state.get("last_signature"):
+            state["last_signature"] = signature
+            _save_rate_limit_state(path, state)
+            return hold("pointer on the target row, confirming"), None
+        if _coerce_int(state.get("enter_takebacks")) >= _RATE_LIMIT_TAKEBACK_CAP:
+            if not state.get("takeback_cap_noted"):
+                state["takeback_cap_noted"] = True
+                write_status_message(
+                    status_dir,
+                    text=(
+                        "rate-limit dialog: Enter did not land twice, "
+                        "the supervisor leaves it to you"
+                    ),
+                    expires_at=now + _RATE_LIMIT_TAKEBACK_NOTICE_SECONDS,
+                    level=_STATUS_LEVEL_WARNING,
+                    now=now,
+                )
+            _save_rate_limit_state(path, state)
+            return hold("Enter taken back too often this window, nothing more typed"), None
+        key = _RATE_LIMIT_ENTER
+    else:
+        key = _RATE_LIMIT_UP if dialog.selected > dialog.target else _RATE_LIMIT_DOWN
+        state["last_signature"] = signature
+    name = _RATE_LIMIT_KEY_NAMES[key]
+    if dry_run:
+        _save_rate_limit_state(path, state)
+        return hold(f"would press {name} (dry-run, nothing typed)"), None
+    state.update(occurrence_keys=occurrence_keys + 1, window_keys=window_keys + 1)
+    if key == _RATE_LIMIT_ENTER:
+        state.update(phase=_PHASE_ANSWERED, answered_at=now)
+    _save_rate_limit_state(path, state)
+    return (
+        TickOutcome(
+            decision_value=Decision.WOULD_RATE_LIMIT_KEY.value,
+            reason=f"rate-limit dialog -> pressing {name} toward {_RATE_LIMIT_TARGET_LABEL!r}",
+            payload=key,
+            submit=False,
+            consume_signal_path=None,
+            deferred_log=None,
+            machine_state=machine.export_state(),
+        ),
+        None,
+    )
+
+
+def _rate_limit_prefill_blocks(facts: TickFacts, status_dir: Path) -> bool:
+    """True while Claude Code's pre-filled ``continue`` may sit in the input box.
+
+    The host's ``input_line_empty`` tracks typed keys only, so it cannot see
+    the pre-fill; anything typed now would be appended to it. Blocks while a
+    resume is pending (phase ``answered`` or ``cleared``, whatever the screen
+    shows) and, in any later phase, while the screen still shows the pre-fill.
+    """
+    if facts.child_pid is None or not _rate_limit_dialog_enabled():
+        return False
+    path = _rate_limit_state_path(status_dir, facts.child_pid)
+    if path is None or not path.exists():
+        return False
+    state = _load_rate_limit_state(path, facts.now_wall, facts.child_pid)
+    phase = state.get("phase")
+    if phase in (_PHASE_ANSWERED, _PHASE_CLEARED):
+        # Also while the occurrence is still open: the Enter sets `answered`
+        # and the pre-fill appears as the dialog closes, before a dump says so.
+        return True
+    if not phase:
+        return False
+    return bool(facts.screen_dump) and (
+        rate_limit_composer_text(facts.screen_dump) == _RATE_LIMIT_PREFILL
+    )
+
+
+@dataclass(frozen=True)
+class _RateLimitResume:
+    """What the late resume types: the box-clearing backspaces or the ``continue``."""
+
+    decision_value: str
+    reason: str
+    payload: str
+    submit: bool
+
+
+def _rate_limit_resume_step(
+    *, facts: TickFacts, dry_run: bool, status_dir: Path
+) -> tuple[_RateLimitResume | None, str | None]:
+    """After the reset, clear Claude Code's pre-filled box and send one ``continue``.
+
+    Returns ``(send, note)``. The caller applies its own gates first (an
+    otherwise-NOOP MONITOR tick, no usage pause, no BLOCKED, no unconfirmed own
+    line). Acts only once the dialog answered this window has closed, the
+    STORED reset time plus a grace has passed, and the session is settled with
+    the input box visible. Output after the reset in phase ``answered`` opens a
+    re-check of ``_RATE_LIMIT_RECHECK_SECONDS``: the resume goes on only if the
+    settled screen still shows the pre-fill, and the window is abandoned at the
+    deadline otherwise (fail closed). Phase ``done`` keeps it once per window.
+    """
+    if facts.child_pid is None or not facts.screen_dump or not _rate_limit_dialog_enabled():
+        return None, None
+    path = _rate_limit_state_path(status_dir, facts.child_pid)
+    if path is None or not path.exists():
+        return None, None
+    now = facts.now_wall
+    state = _load_rate_limit_state(path, now, facts.child_pid)
+    phase = state.get("phase")
+    if phase not in (_PHASE_ANSWERED, _PHASE_CLEARED) or state.get("occurrence_open"):
+        return None, None
+
+    def finish(new_phase: str, note: str) -> tuple[None, str]:
+        state["phase"] = new_phase
+        _save_rate_limit_state(path, state)
+        return None, f"{_RATE_LIMIT_LOG}: {note}"
+
+    reset = state.get("window_reset")
+    if not isinstance(reset, (int, float)):
+        return finish(_PHASE_DONE, "no reset time was read, no continue will be sent")
+    if now < reset + _RATE_LIMIT_RESUME_GRACE_SECONDS:
+        return None, f"{_RATE_LIMIT_LOG}: waiting for the limit to reset"
+    dump = facts.screen_dump
+    if not (
+        facts.idle
+        and facts.work_idle
+        and facts.input_line_empty
+        and facts.main_focus_confirmed
+        and not screen_shows_busy_footer(dump)
+    ):
+        return None, f"{_RATE_LIMIT_LOG}: continue pending but session busy"
+    # Output after the reset (an idle redraw, or the session moving on) opens
+    # a bounded re-check: only a settled screen still showing the pre-fill
+    # proves nothing was submitted; an empty box stays ambiguous until the
+    # deadline abandons the window.
+    # F3: output within a few seconds of a send the host vetoed on a redraw is
+    # that redraw, not fresh activity; the send is retried, not re-checked.
+    vetoed_at = state.get("resume_vetoed_at")
+    own_redraw = isinstance(vetoed_at, (int, float)) and (
+        now - facts.output_quiet_seconds <= vetoed_at + _RATE_LIMIT_VETO_REDRAW_SLACK_SECONDS
+    )
+    recheck = (
+        phase == _PHASE_ANSWERED and facts.output_quiet_seconds < now - reset and not own_redraw
+    )
+    if recheck:
+        until = state.get("resume_recheck_until")
+        if not isinstance(until, (int, float)):
+            until = now + _RATE_LIMIT_RECHECK_SECONDS
+            state["resume_recheck_until"] = until
+            _save_rate_limit_state(path, state)
+        if now >= until:
+            return finish(
+                _PHASE_ABANDONED, "output after the reset, re-check window over, no continue sent"
+            )
+        if facts.output_quiet_seconds < _RATE_LIMIT_SETTLE_SECONDS:
+            return None, f"{_RATE_LIMIT_LOG}: output after the reset, waiting for it to settle"
+    text = rate_limit_composer_text(dump)
+    if text is None:
+        return None, f"{_RATE_LIMIT_LOG}: continue pending, no input box visible"
+    if _RATE_LIMIT_PLACEHOLDER.match(text):
+        text = ""
+    if recheck and not text:
+        return None, f"{_RATE_LIMIT_LOG}: output after the reset and an empty box, re-checking"
+    attempts = _coerce_int(state.get("clear_attempts"))
+    if text == _RATE_LIMIT_PREFILL:
+        if phase == _PHASE_CLEARED and attempts >= _RATE_LIMIT_CLEAR_ATTEMPTS:
+            return finish(_PHASE_ABANDONED, "the input box would not clear, no continue sent")
+        if dry_run:
+            return finish(_PHASE_DONE, _RATE_LIMIT_DRY_RUN_NOTE)
+        state.update(phase=_PHASE_CLEARED, cleared_at=now, clear_attempts=attempts + 1)
+        _save_rate_limit_state(path, state)
+        return (
+            _RateLimitResume(
+                decision_value=Decision.WOULD_RATE_LIMIT_KEY.value,
+                reason="limit reset -> clearing the pre-filled input box",
+                payload=_RATE_LIMIT_BACKSPACES,
+                submit=False,
+            ),
+            None,
+        )
+    if text:
+        return finish(_PHASE_ABANDONED, "other text in the input box, no continue sent")
+    if dry_run:
+        return finish(_PHASE_DONE, _RATE_LIMIT_DRY_RUN_NOTE)
+    state["phase"] = _PHASE_DONE
+    _save_rate_limit_state(path, state)
+    return (
+        _RateLimitResume(
+            decision_value=Decision.WOULD_RATE_LIMIT_CONTINUE.value,
+            reason="limit reset -> would send continue",
+            payload=f"{_format_bot_prefix(now)} {_CONTINUE_BODY}",
+            submit=True,
+        ),
+        None,
+    )
+
+
 def _usage_pause_outcome(
     machine: CompactStateMachine,
     pause: UsagePauseRecord,
@@ -7903,7 +9719,8 @@ def _usage_pause_outcome(
     any of them would wake a session that exists to stay quiet. The compact
     waits for the session to STOP (the same ``idle`` + ``work_idle`` gates the
     band compaction uses, plus an empty input box) and is latched per pause
-    (``pause_compacted_for``) so a pause compacts exactly once.
+    (``pause_compacted_for``) so a pause compacts exactly once. A pause at the
+    account's hard limit gets no compact at all (Plan 00523 Task 2b.2).
     """
     resume = datetime.fromtimestamp(pause.resume_at, tz=UTC).strftime(_USAGE_PAUSE_TIME_FORMAT)
     held = f"usage pause until {resume} ({pause.window})"
@@ -7935,6 +9752,14 @@ def _usage_pause_outcome(
             held,
             noop_reason_log=f"{_NOOP_LOG_PREFIX}: {held}: compaction wait dropped, no continue",
         )
+    if pause.is_hard_limit:
+        # Plan 00523 Task 2b.2: every request fails until the reset, so even the
+        # single /compact would only be typed to fail. The latch is left unset.
+        return outcome(
+            Decision.NOOP,
+            held,
+            noop_reason_log=f"{_NOOP_LOG_PREFIX}: {held}: hard limit, nothing injected",
+        )
     if machine.pause_compacted_for == pause.paused_at:
         return outcome(
             Decision.NOOP,
@@ -7965,7 +9790,7 @@ def _usage_pause_outcome(
                 status_dir=status_dir,
             ),
         )
-    if not facts.input_line_empty:
+    if not facts.input_line_empty or _rate_limit_prefill_blocks(facts, status_dir):
         return outcome(
             Decision.NOOP,
             held,
@@ -7983,6 +9808,60 @@ def _usage_pause_outcome(
         Decision.WOULD_COMPACT,
         f"{held} -> would inject /compact (do nothing until the resume cron fires)",
         payload=payload,
+    )
+
+
+def _cron_reconcile_wanted(
+    machine: CompactStateMachine,
+    facts: TickFacts,
+    sidecar_dir: Path,
+    *,
+    own_sessions: frozenset[str] | None,
+) -> bool:
+    """True when the cron-expiry watchdog (Plan 00470) wants to prompt on this tick.
+
+    Quiet for a full watchdog window, a full window since its last prompt, and
+    every in-scope cron record past expiry. The injection cap is the caller's.
+    """
+    return (
+        facts.output_quiet_seconds >= _CRON_WATCHDOG_QUIET_SECONDS
+        and (
+            machine.cron_reconcile_last_ts is None
+            or facts.now_wall - machine.cron_reconcile_last_ts >= _CRON_WATCHDOG_QUIET_SECONDS
+        )
+        and _cron_records_all_expired(sidecar_dir, now=facts.now_wall, own_sessions=own_sessions)
+    )
+
+
+def _idle_compact_yields_to(
+    machine: CompactStateMachine,
+    facts: TickFacts,
+    *,
+    sidecar_dir: Path,
+    ttl_seconds: float,
+    own_sessions: frozenset[str] | None,
+) -> bool:
+    """True when a family placed below idle compaction has work queued (Plan 00603).
+
+    A standing-auth reminder or session-actions directive signal in scope, or a
+    cron-reconcile prompt the watchdog wants (and may still send). Those
+    families sit lower in `decide_once` because they are reminders, but a
+    compaction is not urgent at a true idle, so it waits for them rather than
+    pre-empting them.
+    """
+    sa_path, _, _ = load_standing_auth_signal(
+        sidecar_dir, now=facts.now_wall, ttl_seconds=ttl_seconds, own_sessions=own_sessions
+    )
+    if sa_path is not None:
+        return True
+    actions_path, _, _ = load_session_actions_signal(
+        sidecar_dir, now=facts.now_wall, ttl_seconds=ttl_seconds, own_sessions=own_sessions
+    )
+    if actions_path is not None:
+        return True
+    return (
+        machine.cron_reconcile_injections < _MAX_CRON_RECONCILE_INJECTIONS
+        and _cron_reconcile_wanted(machine, facts, sidecar_dir, own_sessions=own_sessions)
     )
 
 
@@ -8023,6 +9902,7 @@ def decide_once(
     (empty-input-box guard, human-compact edge, work-idle band gating, reaping).
     """
     reap_stale_sidecars(sidecar_dir, now=facts.now_wall, ttl_seconds=reap_ttl_seconds, log=log)
+    reap_pre_limit_done(sidecar_dir.parent, now=facts.now_wall, log=log)
     # Plan 00160: resolve the FOREGROUND sidecar and whether it is ambiguous (a
     # recent Agent-View thread switch left two still-fresh sidecars). Ambiguity
     # gates only the compact path in the machine below. Plan 00166: scoped to
@@ -8075,9 +9955,14 @@ def decide_once(
     # Plan 00537: and nothing is typed while the human's own keys say focus may
     # be off the main prompt; the sends that bypass `can_inject` are gated on
     # `focus_hold` explicitly below.
-    can_inject = facts.idle and facts.input_line_empty and facts.main_focus_confirmed
-    focus_hold = _focus_hold_of(facts)
     status_dir = sidecar_dir.parent
+    # Plan 00523: Claude Code's pre-filled `continue` after a rate-limit answer
+    # is invisible to `input_line_empty`; every family waits for the resume.
+    prefill_blocks = _rate_limit_prefill_blocks(facts, status_dir)
+    can_inject = (
+        facts.idle and facts.input_line_empty and facts.main_focus_confirmed and not prefill_blocks
+    )
+    focus_hold = _focus_hold_of(facts)
 
     def _held(family: str) -> str | None:
         if focus_hold is None:
@@ -8091,6 +9976,13 @@ def decide_once(
     # path (the passed machine is already the live authoritative one).
     if facts.machine_state is not None:
         machine.import_state(facts.machine_state)
+    # Plan 00523: the rate-limit dialog, when on screen, decides the whole tick.
+    # Ahead of the usage pause: answering it types no prompt and wakes nothing.
+    rate_limit_outcome, rate_limit_note = _rate_limit_dialog_step(
+        machine, facts=facts, dry_run=dry_run, status_dir=status_dir
+    )
+    if rate_limit_outcome is not None:
+        return rate_limit_outcome
     # Plan 00479 Task 4.5: a live usage pause for this session decides the whole
     # tick (one /compact, then silence) and bypasses every injection family below.
     usage_pause = load_usage_pause(sidecar_dir, now=facts.now_wall, own_sessions=own_sessions)
@@ -8140,6 +10032,21 @@ def decide_once(
     # published, attributed now that it is -- after this tick's reading, so a
     # human who has since left the fallback is never restored.
     machine.settle_pending_drop(now_wall=facts.now_wall)
+    # Plan 00603: the settle clock for idle compaction. A true idle needs the
+    # host's screen verdict AND every gate that lets anything be typed.
+    # Claude Code's own records (status, sub-agents, background tasks) are read
+    # only once every cheaper gate holds, so a busy session never pays for them.
+    held_true_idle = facts.true_idle and can_inject and facts.work_idle
+    if (
+        held_true_idle
+        and machine.idle_compact_enabled
+        and reading is not None
+        and not reading.stale
+    ):
+        held_true_idle, _ = session_internal_idle(reading.session_id)
+    else:
+        held_true_idle = False
+    machine.note_true_idle(held_true_idle, now=facts.now_wall)
     evaluation = machine.evaluate(
         reading,
         idle=can_inject,
@@ -8156,6 +10063,14 @@ def decide_once(
         now_wall=facts.now_wall,
         abandoned_box_flush=evaluation.abandoned_box_flush,
     )
+    # Plan 00479 Task 9.3: a pre-limit `/compact` was just confirmed (the
+    # daemon's compaction signal) -- only now is its window recorded as done.
+    confirmed_pre_limit = machine.take_pre_limit_confirmed()
+    if confirmed_pre_limit is not None:
+        done_session, done_key, done_resets_at = confirmed_pre_limit
+        done_error = _write_pre_limit_done(status_dir, done_session, done_key, done_resets_at)
+        if done_error is not None and log is not None:
+            log.write_noop(f"{_NOOP_LOG_PREFIX}: {done_error}")
     # Plan 00501 Ruling 07: under BLOCKED the post-compact `continue` is not
     # typed. The machine has already latched this compaction as handled, so the
     # skip is not retried; the compaction signal is left to expire, as the usage
@@ -8706,6 +10621,10 @@ def decide_once(
                     deferred_log, noop_reason_log = _held("model restore"), None
                 elif facts.idle and not facts.input_line_empty:
                     deferred_log = f"{_DEFERRED_LOG_PREFIX} (model restore pending)"
+                elif prefill_blocks:
+                    noop_reason_log = (
+                        f"{_NOOP_LOG_PREFIX}: model restore held behind the rate-limit continue"
+                    )
                 else:
                     noop_reason_log = f"{_NOOP_LOG_PREFIX}: model restore pending but session busy"
             else:
@@ -8729,6 +10648,168 @@ def decide_once(
                 confirm_enters = model_confirm_enters
                 deferred_log = None
                 noop_reason_log = None
+    # ── The `continue` after a rate-limit reset (Plan 00523) ────────────────
+    # Late, on an otherwise-NOOP MONITOR tick: a usage pause has already
+    # returned above, BLOCKED and an unconfirmed own line keep it back, and
+    # the step's own gates need a settled, idle session with the box visible.
+    if (
+        payload is None
+        and evaluation.decision is Decision.NOOP
+        and signal_path is None
+        and machine.state is SupervisorState.MONITOR
+        and not modes_gate_closed
+        and not own_line_blocks_text
+    ):
+        resume, resume_note = _rate_limit_resume_step(
+            facts=facts, dry_run=dry_run, status_dir=status_dir
+        )
+        if resume is not None:
+            decision_value = resume.decision_value
+            reason = resume.reason
+            payload = resume.payload
+            submit = resume.submit
+            deferred_log = None
+            noop_reason_log = None
+        elif resume_note is not None and noop_reason_log is None:
+            noop_reason_log = resume_note
+    # ── Compaction before a usage limit (Plan 00479 Task 9.3) ────────────────
+    # Above idle compaction, on an otherwise-NOOP MONITOR tick: a band
+    # compaction already decided, one in flight (AWAIT, the signal) or the
+    # cooldown wins, so two compactions are never stacked. A usage pause never
+    # gets here (it returned above). Safe point = the red band's settled gate
+    # plus Claude Code's own record of no tool call, sub-agent or background
+    # task; no ten-minute settle. The compact CONTINUES the work.
+    if (
+        payload is None
+        and evaluation.decision is Decision.NOOP
+        and signal_path is None
+        and machine.state is SupervisorState.MONITOR
+        and not foreground_ambiguous
+        and not modes_gate_closed
+        and reading is not None
+        and reading.compact_before_limit is not None
+    ):
+        machine.seed_pre_limit_done(
+            reading.session_id, _read_pre_limit_done(status_dir, reading.session_id)
+        )
+        pending = machine.pre_limit_pending(reading)
+        exhausted_key = (
+            _pre_limit_key(reading, reading.compact_before_limit)
+            if pending is None and reading.compact_before_limit is not None
+            else None
+        )
+        if exhausted_key is not None and machine.pre_limit_exhausted(exhausted_key):
+            noop_reason_log = (
+                f"{_NOOP_LOG_PREFIX}: compaction before the limit given up after "
+                f"{_PRE_LIMIT_MAX_ATTEMPTS} attempts that never compacted "
+                f"({reading.compact_before_limit.window} window)"
+            )
+        if pending is not None:
+            what = (
+                f"{pending.window} window at {pending.used_percent:.0f}% "
+                f"(resets {_format_utc(pending.resets_at)})"
+            )
+            wait_reason: str | None = None
+            if not can_inject:
+                wait_reason = "input box or focus not ready"
+            elif not facts.work_idle:
+                wait_reason = _REASON_RED_WORK_IN_PROGRESS
+            elif not facts.true_idle:
+                wait_reason = "a tool call, sub-agent or background task may be running"
+            else:
+                internal_idle, internal_why = session_internal_idle(reading.session_id)
+                if not internal_idle:
+                    wait_reason = internal_why or "Claude Code reports the session busy"
+            if wait_reason is None:
+                wait_reason = machine.pre_limit_held_by(facts.now_wall)
+            # A queued reminder (standing-auth, session-actions, cron-reconcile) is
+            # TTL-bounded and a compaction would swallow it, so it goes first --
+            # but only for `_PRE_LIMIT_MAX_YIELD_SECONDS`: unlike idle
+            # compaction this one races a usage limit, and without a `hosts:`
+            # ceiling no pause backstops it.
+            if (
+                wait_reason is None
+                and _idle_compact_yields_to(
+                    machine,
+                    facts,
+                    sidecar_dir=sidecar_dir,
+                    ttl_seconds=goal_signal_ttl_seconds,
+                    own_sessions=own_sessions,
+                )
+                and not machine.pre_limit_yield_expired(facts.now_wall)
+            ):
+                wait_reason = "a queued reminder goes first"
+            pre_limit_reason = (
+                machine.pre_limit_compact_due(reading, now=facts.now_wall)
+                if wait_reason is None
+                else None
+            )
+            if wait_reason is not None:
+                noop_reason_log = (
+                    f"{_NOOP_LOG_PREFIX}: compaction before the limit deferred ({what}): "
+                    f"{wait_reason}"
+                )
+            elif pre_limit_reason is not None:
+                armed = not dry_run
+                machine.mark_pre_limit_compaction(reading, now=facts.now_wall, armed=armed)
+                if armed:
+                    decision_value = Decision.WOULD_COMPACT.value
+                    reason = f"{pre_limit_reason} -> would inject /compact"
+                    payload = (
+                        f"/compact {_format_bot_prefix(facts.now_wall)} {_PRE_LIMIT_COMPACT_BODY}"
+                    )
+                    machine.arm_audit("/compact (before the usage limit)")
+                    submit = True
+                    deferred_log = None
+                    noop_reason_log = None
+                else:
+                    noop_reason_log = (
+                        f"{_NOOP_LOG_PREFIX}: would compact before the limit (dry-run, "
+                        f"nothing typed): {pre_limit_reason}"
+                    )
+    # ── Idle compaction at a percentage (Plan 00603) ─────────────────────────
+    # Below every other family, on an otherwise-NOOP MONITOR tick, so a pending
+    # goal, restore or flush always goes first and a compaction in flight is
+    # never stacked on. `note_true_idle` already folded `can_inject` and
+    # `work_idle` into the settle clock; the gates here are the rest. Dry-run
+    # (the supervisor's own or this feature's mode) logs and types nothing.
+    if (
+        payload is None
+        and evaluation.decision is Decision.NOOP
+        and signal_path is None
+        and machine.state is SupervisorState.MONITOR
+        and not foreground_ambiguous
+        and not modes_gate_closed
+        and can_inject
+    ):
+        idle_reason = machine.idle_compact_due(reading, now=facts.now_wall)
+        if idle_reason is not None and _idle_compact_yields_to(
+            machine,
+            facts,
+            sidecar_dir=sidecar_dir,
+            ttl_seconds=goal_signal_ttl_seconds,
+            own_sessions=own_sessions,
+        ):
+            # A lower-placed family has work queued: it goes on this tick and
+            # the compaction waits, so a reminder or cron prompt is never
+            # typed into a compacting session or lost to its TTL.
+            idle_reason = None
+        if idle_reason is not None:
+            armed = not dry_run and machine.policy_idle_compact_armed
+            machine.mark_idle_compaction(now=facts.now_wall, armed=armed)
+            if armed:
+                decision_value = Decision.WOULD_COMPACT.value
+                reason = f"idle compaction: {idle_reason} -> would inject /compact"
+                payload = f"/compact {_format_bot_prefix(facts.now_wall)} {_ARMED_COMPACT_BODY}"
+                machine.arm_audit("/compact (idle compaction)")
+                submit = True
+                deferred_log = None
+                noop_reason_log = None
+            else:
+                noop_reason_log = (
+                    f"{_NOOP_LOG_PREFIX}: would idle-compact (dry-run, nothing typed): "
+                    f"{idle_reason}"
+                )
     # ── Audit-trail flush: transient status-line banner (Plan 00318) ────────
     # LOWEST priority of all families: a pending /model, goal or restore
     # always lands first, so a switch sequence flushes as ONE banner once the
@@ -8956,12 +11037,7 @@ def decide_once(
         and evaluation.decision is Decision.NOOP
         and signal_path is None
         and machine.state is SupervisorState.MONITOR
-        and facts.output_quiet_seconds >= _CRON_WATCHDOG_QUIET_SECONDS
-        and (
-            machine.cron_reconcile_last_ts is None
-            or facts.now_wall - machine.cron_reconcile_last_ts >= _CRON_WATCHDOG_QUIET_SECONDS
-        )
-        and _cron_records_all_expired(sidecar_dir, now=facts.now_wall, own_sessions=own_sessions)
+        and _cron_reconcile_wanted(machine, facts, sidecar_dir, own_sessions=own_sessions)
     ):
         if own_line_blocks_text:
             noop_reason_log = (
@@ -9047,7 +11123,11 @@ def decide_once(
         deferred_log=deferred_log,
         machine_state=machine.export_state(),
         noop_reason_log=(
-            pause_lifted_log or modes_error_log or continue_skipped_log or noop_reason_log
+            pause_lifted_log
+            or modes_error_log
+            or continue_skipped_log
+            or noop_reason_log
+            or rate_limit_note
         ),
         confirm_enters=confirm_enters,
         model_switch_family=model_switch_family,
@@ -9163,6 +11243,145 @@ def _apply_decision(
     return False
 
 
+def _rate_limit_apply_veto(
+    outcome: TickOutcome,
+    *,
+    stdin_pending: bool,
+    child_output_pending: bool,
+    shipped_dump: str,
+) -> str | None:
+    """Plan 00523 review I3/L4: why the host must not type a rate-limit send now, or None.
+
+    Read at APPLY time, after the worker round trip. Any rate-limit send is
+    vetoed while a human byte waits on stdin or child output waits unread
+    (the dialog may have closed: an arrow would recall history into the
+    box). An Enter (which confirms the highlighted row, possibly a billing
+    option) is also vetoed unless the dump shipped this tick shows the
+    pointer on ``Stop and wait for limit to reset``. ``_rate_limit_host_veto``
+    takes back the phase a vetoed Enter, clear or ``continue`` recorded, so
+    the next tick decides afresh; a vetoed arrow only spends its key-cap slot.
+    A send held by the focus model in ``_apply_worker_outcome`` never reaches
+    this veto; ``on_held`` (``_rate_limit_host_held``) takes its phase back the
+    same way.
+    """
+    if outcome.payload is None or outcome.decision_value not in (
+        Decision.WOULD_RATE_LIMIT_KEY.value,
+        Decision.WOULD_RATE_LIMIT_CONTINUE.value,
+    ):
+        return None
+    if stdin_pending:
+        return "a human key is waiting"
+    if child_output_pending:
+        return "the screen may have changed"
+    if outcome.payload != _RATE_LIMIT_ENTER:
+        return None
+    dialog = recognise_rate_limit_dialog(shipped_dump) if shipped_dump else None
+    if dialog is None or dialog.selected != dialog.target:
+        return "the highlighted row is not verified as the target"
+    return None
+
+
+def _rate_limit_undo_vetoed_enter(status_dir: Path, child_pid: int, now_wall: float) -> None:
+    """Take back the ``answered`` the worker recorded for an Enter the host did not type.
+
+    The occurrence stays open, so a dialog still shown is answered again
+    (within the key caps), a human key abandons it as before, and a dialog
+    closed by some other route leaves no pending resume.
+    """
+    path = _rate_limit_state_path(status_dir, child_pid)
+    if path is None or not path.exists():
+        return
+    state = _load_rate_limit_state(path, now_wall, child_pid)
+    if state.get("phase") != _PHASE_ANSWERED or not state.get("occurrence_open"):
+        return
+    state.update(
+        phase="",
+        answered_at=None,
+        enter_takebacks=_coerce_int(state.get("enter_takebacks")) + 1,
+    )
+    _save_vetoed_rate_limit_state(path, state)
+
+
+def _rate_limit_host_held(
+    outcome: TickOutcome, *, status_dir: Path, child_pid: int, now_wall: float
+) -> None:
+    """Take back what the worker recorded for a rate-limit send the focus model held.
+
+    F2: a held Enter was never typed, so it must not keep ``answered`` (which
+    would hold every family and earn a late ``continue`` for a dialog nobody
+    answered). Same take-back as a vetoed send.
+    """
+    if outcome.payload is None or outcome.decision_value not in (
+        Decision.WOULD_RATE_LIMIT_KEY.value,
+        Decision.WOULD_RATE_LIMIT_CONTINUE.value,
+    ):
+        return
+    if outcome.payload == _RATE_LIMIT_ENTER:
+        _rate_limit_undo_vetoed_enter(status_dir, child_pid, now_wall)
+    else:
+        _rate_limit_undo_vetoed_resume(outcome, status_dir, child_pid, now_wall)
+
+
+def _rate_limit_undo_vetoed_resume(
+    outcome: TickOutcome, status_dir: Path, child_pid: int, now_wall: float
+) -> None:
+    """Take back the phase the resume recorded for a clear or ``continue`` not typed.
+
+    The resume step saves ``cleared`` or ``done`` before the host applies the
+    send; a send vetoed on a redraw would otherwise never be retried, which
+    leaves an unattended session stalled after the reset.
+    """
+    path = _rate_limit_state_path(status_dir, child_pid)
+    if path is None or not path.exists():
+        return
+    state = _load_rate_limit_state(path, now_wall, child_pid)
+    attempts = _coerce_int(state.get("clear_attempts"))
+    if outcome.payload == _RATE_LIMIT_BACKSPACES and state.get("phase") == _PHASE_CLEARED:
+        state.update(
+            phase=_PHASE_CLEARED if attempts > 1 else _PHASE_ANSWERED,
+            clear_attempts=max(attempts - 1, 0),
+        )
+    elif outcome.decision_value == Decision.WOULD_RATE_LIMIT_CONTINUE.value and (
+        state.get("phase") == _PHASE_DONE
+    ):
+        state["phase"] = _PHASE_CLEARED if attempts else _PHASE_ANSWERED
+    else:
+        return
+    state["resume_vetoed_at"] = now_wall
+    _save_vetoed_rate_limit_state(path, state)
+
+
+def _save_vetoed_rate_limit_state(path: Path, state: dict[str, object]) -> None:
+    """Save a state the host's veto took back; a failure is logged, never raised."""
+    try:
+        _save_rate_limit_state(path, state)
+    except OSError as exc:
+        append_worker_error(f"could not take back a vetoed rate-limit send: {exc}")
+
+
+def _rate_limit_host_veto(
+    outcome: TickOutcome,
+    *,
+    stdin_pending: bool,
+    child_output_pending: bool,
+    shipped_dump: str,
+    status_dir: Path,
+    child_pid: int,
+    now_wall: float,
+) -> str | None:
+    """The host's apply-time veto: ``_rate_limit_apply_veto``, undoing a vetoed Enter."""
+    veto = _rate_limit_apply_veto(
+        outcome,
+        stdin_pending=stdin_pending,
+        child_output_pending=child_output_pending,
+        shipped_dump=shipped_dump,
+    )
+    if veto is None:
+        return None
+    _rate_limit_host_held(outcome, status_dir=status_dir, child_pid=child_pid, now_wall=now_wall)
+    return veto
+
+
 def _apply_worker_outcome(
     outcome: TickOutcome,
     *,
@@ -9172,6 +11391,8 @@ def _apply_worker_outcome(
     log: DecisionLog | None,
     main_focus_confirmed: bool,
     now_wall: float,
+    apply_veto: Callable[[TickOutcome], str | None] | None = None,
+    on_held: Callable[[TickOutcome], None] | None = None,
 ) -> bool:
     """Perform a worker-decided outcome on the host and adopt what it decided.
 
@@ -9180,10 +11401,20 @@ def _apply_worker_outcome(
     worker's post-tick state is NOT adopted, nothing is booked and the box
     model is not cleared, so the held send is retried rather than recorded as
     sent -- a held `/compact` would otherwise leave the machine awaiting a
-    compaction that never started.
+    compaction that never started. ``apply_veto`` (Plan 00523) works the same
+    way: a reason from it types nothing and adopts nothing. ``on_held`` (Plan
+    00523 F2) is told of a payload the focus model held, so the worker's
+    record of a rate-limit send that was never typed can be taken back.
     """
     if outcome.payload is not None and not main_focus_confirmed:
         _apply_decision(outcome, master_writer=master_writer, log=log, main_focus_confirmed=False)
+        if on_held is not None:
+            on_held(outcome)
+        return False
+    veto = apply_veto(outcome) if apply_veto is not None else None
+    if veto is not None:
+        if log is not None:
+            log.write_noop(f"{_RATE_LIMIT_LOG}: {outcome.decision_value} not typed, {veto}")
         return False
     # Plan 00182: pass the host's authoritative PRE-tick state so a stale
     # WOULD_COMPACT reply (worker still MONITOR, host already awaiting)
@@ -9389,6 +11620,8 @@ def _facts_to_json(facts: TickFacts) -> str:
             "focus_held_since": facts.focus_held_since,
             "focus_latch_bytes": facts.focus_latch_bytes,
             "child_pid": facts.child_pid,
+            "true_idle": facts.true_idle,
+            "screen_dump": facts.screen_dump,
         }
     )
 
@@ -9412,6 +11645,8 @@ def _facts_from_json(line: str) -> TickFacts:
         focus_held_since=float(data.get("focus_held_since", 0.0)),
         focus_latch_bytes=str(data.get("focus_latch_bytes", "")),
         child_pid=int(data["child_pid"]) if data.get("child_pid") is not None else None,
+        true_idle=bool(data.get("true_idle", False)),
+        screen_dump=str(data.get("screen_dump", "")),
     )
 
 
@@ -9756,6 +11991,11 @@ class PolicyWorker:
 
     def alive(self) -> bool:
         return self._proc is not None and self._proc.poll() is None
+
+    def cpu_seconds(self) -> float | None:
+        """CPU seconds the worker process has used, or None if it is not running."""
+        proc = self._proc
+        return None if proc is None else _process_cpu_seconds(proc.pid)
 
     def decide(self, facts: TickFacts) -> TickOutcome | None:
         """Ask the worker for a decision; None on any failure (host falls back).
@@ -10418,6 +12658,28 @@ def arm_restarted_notice(
         return False
 
 
+def _forgive_plugins_after_clean_ticks(
+    plugin_host: PluginHost,
+    *,
+    log: DecisionLog | None,
+    restart_worker: Callable[[], bool] | None,
+) -> None:
+    """Count a clean tick; re-enable what has been off long enough and reload the worker.
+
+    The worker holds a disabled plugin off for its whole life, so a plugin the
+    host forgives only comes back when the worker is restarted.
+    """
+    forgiven = plugin_host.note_clean_tick()
+    if not forgiven:
+        return
+    for name in forgiven:
+        _log_line(
+            log, f"plugin {name}: re-enabled after {_plugin_reenable_clean_ticks()} clean ticks"
+        )
+    if restart_worker is not None:
+        restart_worker()
+
+
 def handle_plugin_outcome(
     outcome: TickOutcome,
     *,
@@ -10451,6 +12713,8 @@ def handle_plugin_outcome(
                 _log_line(log, failure_log_line(PluginFailure(plugin, kind, hook, detail)))
                 if kind in _PLUGIN_KINDS_NEEDING_WORKER_RESTART and restart_worker is not None:
                     restart_worker()
+        if not outcome.plugin_failures:
+            _forgive_plugins_after_clean_ticks(plugin_host, log=log, restart_worker=restart_worker)
     if outcome.exit_for_restart is not None:
         plugin, reason = outcome.exit_for_restart
         restart.request(
@@ -10487,7 +12751,12 @@ def handle_worker_silence(
     failure = plugin_host.detect_wedge(now_wall)
     if failure is None:
         return
-    if not plugin_host.record_failure(failure.plugin, failure.kind, failure.hook):
+    if not plugin_host.record_failure(
+        failure.plugin,
+        failure.kind,
+        failure.hook,
+        marker_age=plugin_host.last_wedge_marker_age,
+    ):
         return
     _log_line(log, failure_log_line(failure))
     report_plugin_failure(machine, failure, status_dir=status_dir, now=now_wall)
@@ -10791,10 +13060,18 @@ def supervise(
     # enclosing scope, not just inside the closure. A variable whose ONLY
     # assignment is this one, of type `int`, carries no such ambiguity.
     resolved_stdin_fd: int = stdin_fd if stdin_fd is not None else sys.stdin.fileno()
-    if activity.screen is None and activity.focus.enabled:
+    policy = policy if policy is not None else CompactPolicy()
+    # Plan 00603: idle compaction also needs the screen (its only source for a
+    # background task or sub-agent), so it builds the check when the focus hold
+    # has not.
+    idle_compact_on = policy.idle_compact_mode != _IDLE_COMPACT_OFF
+    # Plan 00523: so does the rate-limit dialog answer (the worker reads it from
+    # the rendered screen the host sends).
+    if activity.screen is None and (
+        activity.focus.enabled or idle_compact_on or _rate_limit_dialog_enabled()
+    ):
         activity.screen = _build_screen_check(output_activity, stdin_fd=resolved_stdin_fd, log=log)
     sidecar_dir = sidecar_dir if sidecar_dir is not None else _default_sidecar_dir()
-    policy = policy if policy is not None else CompactPolicy()
     machine = CompactStateMachine(policy)
     restart = (
         restart_coordinator
@@ -10813,6 +13090,8 @@ def supervise(
             f"supervisor active ({mode}); polling {sidecar_dir} every "
             f"{poll_seconds}s; wrapping: {argv}"
         )
+        # Plan 00523 Task 2.4: readable without a TTY, unlike the banner.
+        log.write(rate_limit_session_status(dry_run=dry_run))
     arm_restarted_notice(machine, argv, marker_path=_restarted_marker_path(), now=time.time())
     # Plan 00487: host-side plugin handling is contained as a whole. The first
     # unexpected exception in it switches the handling off for the rest of the
@@ -10847,7 +13126,11 @@ def supervise(
     if _should_show_banner(sys.stderr):
         # Blank lines above and below set the banner apart from whatever the
         # terminal was showing, so the startup notice reads as a distinct block.
-        banner = render_startup_banner(version=__version__, armed=not dry_run)
+        banner = render_startup_banner(
+            version=__version__,
+            armed=not dry_run,
+            extra_lines=(rate_limit_session_status(dry_run=dry_run),),
+        )
         sys.stderr.write("\n\n" + banner + "\n\n")
         sys.stderr.flush()
         spinner = _StartupSpinner(sys.stderr)
@@ -10962,8 +13245,23 @@ def supervise(
         if not _fd_readable(resolved_stdin_fd):
             activity.focus.settle(now=now_wall)
         focus_hold = activity.effective_focus_hold()
+        # Plan 00603: the screen is rendered only once the cheap gates already
+        # hold, so a busy session never pays for a hooks-screen run.
+        true_idle = (
+            idle_compact_on
+            and idle
+            and work_idle
+            and activity.line.is_empty
+            and focus_hold is None
+            and activity.screen is not None
+            and activity.screen.quiet_prompt()
+        )
         outcome = None
+        shipped_dump = ""
         if decider is not None:
+            shipped_dump = _rate_limit_screen_dump(
+                activity.screen, output_quiet_seconds=output_quiet_seconds
+            )
             outcome = decider(
                 _with_focus_hold(
                     TickFacts(
@@ -10980,6 +13278,8 @@ def supervise(
                         output_quiet_seconds=output_quiet_seconds,
                         # Plan 00551: scopes the worker's identity scan.
                         child_pid=pid,
+                        true_idle=true_idle,
+                        screen_dump=shipped_dump,
                     ),
                     focus_hold,
                 )
@@ -11014,6 +13314,24 @@ def supervise(
                 # Read now, not at tick start: the worker was waited on.
                 main_focus_confirmed=activity.focus_confirmed(),
                 now_wall=now_wall,
+                # Plan 00523 review I3: the select loop reads nothing during
+                # the worker round trip, so waiting bytes are new since the
+                # tick's facts were taken.
+                apply_veto=lambda decided: _rate_limit_host_veto(
+                    decided,
+                    stdin_pending=_fd_readable(resolved_stdin_fd),
+                    child_output_pending=_fd_readable(master_fd),
+                    shipped_dump=shipped_dump,
+                    status_dir=sidecar_dir.parent,
+                    child_pid=pid,
+                    now_wall=time.time(),
+                ),
+                on_held=lambda held: _rate_limit_host_held(
+                    held,
+                    status_dir=sidecar_dir.parent,
+                    child_pid=pid,
+                    now_wall=time.time(),
+                ),
             )
             _handle_plugin_outcome(outcome)
         else:
@@ -11339,6 +13657,8 @@ def main(argv: list[str] | None = None) -> int:
     # to an identical in-process decision — so the session is never at risk.
     worker = _make_policy_worker(flags.dry_run, plugin_host=plugin_host)
     decider = _make_worker_decider(worker, log=log) if worker is not None else None
+    if plugin_host is not None and worker is not None:
+        plugin_host.set_worker_cpu_source(worker.cpu_seconds)
     try:
         return supervise(
             child_argv,

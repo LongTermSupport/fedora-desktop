@@ -108,6 +108,15 @@ class TestJudgeRun(JudgeRunCase):
         self.assertEqual(len(evidence["transcript_sha256"]), 64)
         self.assertEqual(evidence["overrides"], [])
 
+    def test_evidence_names_the_checker_that_produced_the_verdict(self):
+        digest = "ab" * 32
+        transcript = GOOD.replace("VMTEST-EVIDENCE boot_id=", f"VMTEST-EVIDENCE acceptance_script_sha256={digest}\nVMTEST-EVIDENCE boot_id=", 1)
+        self.assertIn(digest, transcript)
+        self.assertEqual(self.response(self.run_judge(transcript))["evidence"]["acceptance_script_sha256"], digest)
+
+    def test_a_run_with_no_recorded_checker_says_so_as_null(self):
+        self.assertIsNone(self.response(self.run_judge())["evidence"]["acceptance_script_sha256"])
+
     def test_freshness_divergences_merge_with_the_scenarios(self):
         result = self.run_judge(GOOD, "--freshness-divergences", "package-revision-unreadable", "--freshness-degraded", "true")
         evidence = self.response(result)["evidence"]

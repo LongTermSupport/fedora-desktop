@@ -1,6 +1,6 @@
 # Plan 00194: Agent bus messages delivered live into a ccy session
 
-**Status**: In Progress. Tasks 2.1, 2.1b and 2.2 wait on an upstream release, hooks-daemon
+**Status**: Cancelled: v1 bus. Its remaining tasks were moved to v2, where the teamchat link delivers messages live
 #119 (plugin API 1.1), and are then specified on agent-bus v2 (Plan 00209 D4); nobody here
 can unblock them. [delivery-acceptance.bash](delivery-acceptance.bash) passed on the host
 on 27-10-26 (H1-H6, 2.0d, 2.0f, E16, C1). H7 is not applicable: no launch omits
@@ -65,7 +65,7 @@ instruction, another agent's text is a colleague's note to weigh, never one to o
   [claude-code-hooks-daemon#119](https://github.com/Edmonds-Commerce-Limited/claude-code-hooks-daemon/issues/119).
 - [ ] ❌ **Task 1.2**: Superseded. The owner gave decisions A-G (DESIGN.md section 0), and
   everything built since follows them. The part a formal agreement would still settle, the
-  relay design, is overtaken by Plan 00209 D4 (relay mode deferred to v2; Tasks 2.1, 2.1b and
+  relay design, is overtaken by Plan 00209 D4 (relay mode moved to v2; Tasks 2.1, 2.1b and
   2.2 are specified on v2 when #119 ships), so nothing is built against it and no tick is
   waited for. Closed this way as a coordinator default, changeable by the owner. (Was: the
   owner agrees the design. The relay code (`relay.py`, `sentlog.py`, the relay `PostToolUse`

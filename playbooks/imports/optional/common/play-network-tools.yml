@@ -40,12 +40,13 @@
         name:
           - nmap                # Port scanning and host discovery
           - arp-scan            # Fast L2 ARP-based discovery (shows MAC vendors)
-          - avahi-tools         # mDNS/Bonjour browsing (avahi-browse)
-          - nss-mdns            # mDNS hostname resolution (.local domains)
           - net-tools           # ifconfig, netstat, arp (legacy but useful)
           - bind-utils          # dig, nslookup, host
           - jq                  # speedtest-isp reads Ookla's server list
         state: present
+    # Not avahi-tools or nss-mdns: both require avahi, whose daemon Fedora's preset enables, so
+    # the host would answer mDNS on its LAN from then on. lan-scan uses avahi-resolve-address
+    # only where it is already installed (rule policy-unit-by-side-effect, CLAUDE/QA.md).
 
     # ── Ookla Speedtest CLI ────────────────────────────────────────────────────
     # Public test-file servers cap one client far below a multi-gigabit line; Ookla
@@ -58,6 +59,7 @@
         owner: root
         group: root
         mode: "0755"
+      register: network_tools_dir_l56
 
     - name: Download the Ookla Speedtest CLI (checksum-verified)
       ansible.builtin.get_url:
@@ -67,6 +69,7 @@
         owner: root
         group: root
         mode: "0644"
+      when: not (ansible_check_mode and network_tools_dir_l56 is changed)
 
     - name: Unpack the Ookla Speedtest CLI
       ansible.builtin.unarchive:
@@ -78,6 +81,7 @@
         group: root
         # Every user runs speedtest (CLAUDE/QA.md#root-umask).
         mode: u=rwX,go=rX
+      when: not (ansible_check_mode and network_tools_dir_l56 is changed)
 
     - name: Link speedtest into /usr/local/bin
       ansible.builtin.file:
@@ -90,6 +94,7 @@
       ansible.builtin.command: /usr/local/bin/speedtest --version
       register: ookla_speedtest_version
       changed_when: false
+      check_mode: false
 
     - name: Assert the Ookla Speedtest version matches the pin
       ansible.builtin.assert:
@@ -104,6 +109,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      register: network_tools_dir_l103
 
     # Empty when speedtest_isp is unset: speedtest-isp then lets Ookla pick the server.
     - name: Record the ISP whose speed-test server speedtest-isp prefers
@@ -113,6 +119,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0644"
+      when: not (ansible_check_mode and network_tools_dir_l103 is changed)
 
     # ── Custom Scripts ─────────────────────────────────────────────────────────
 
@@ -155,5 +162,5 @@
           - "    speedtest-isp"
           - ""
           - "  Other tools installed:"
-          - "    nmap, arp-scan, avahi-browse, dig, nslookup"
+          - "    nmap, arp-scan, dig, nslookup"
           - ""

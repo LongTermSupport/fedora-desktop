@@ -123,6 +123,13 @@ while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done
 shift
 exec "$@"
 EOF
+# ccy-teams: only the session name is asked here (internal session-name <prefix> <project> <seats>
+# <checkout>); T_TAKEOVER is its answer for a launch that takes over a stopped record (R61).
+cat >"$BIN/ccy-teams" <<'EOF'
+#!/usr/bin/env bash
+printf 'NAMEDIR %s\n' "$6" >>"$T_LOG"
+if [ -n "${T_TAKEOVER:-}" ]; then printf '%s\n' "$T_TAKEOVER"; else printf '%s-%s\n' "$3" "$4"; fi
+EOF
 cat >"$BIN/systemd-escape" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "${!#}"
@@ -146,6 +153,7 @@ printf 'INNER GH_TOKEN=%s HANDOFF=%s CHILD=%s\n' "${GH_TOKEN-unset}" "${CCY_GH_T
     "$(bash -c 'printf %s "${GH_TOKEN-unset}/${CCY_GH_TOKEN_HANDOFF-unset}"')"
 printf 'PANEPIDS %s\n' "${CCY_PIDS_LIMIT-unset}"
 printf 'HOSTVARS %s\n' "${CCY_TEAMS_HOST_VARS-unset}"
+printf 'RECORD %s\n' "$(grep -h -E '^(name|fresh-if-no-conversation)=' "$CCY_STATE_DIR"/sessions/* | tr '\n' ' ')"
 EOF
 # The outer launcher: the libraries, the caller's token as the launcher holds it after its
 # first line (a plain variable), then the entry point.
@@ -264,6 +272,23 @@ check "the inner launcher has the caller's CCY_TEAMS_HOST_VARS" "HOSTVARS $SCRAT
 check "  and the token as before" "INNER GH_TOKEN=$TOKEN HANDOFF=unset CHILD=unset/unset" "$(line 'INNER ')"
 drive terminal ""
 check "without it, the inner launcher has none" "HOSTVARS unset" "$(line HOSTVARS)"
+
+echo ""
+echo "=== a launch beside a stopped record of its seats takes it over, keeping its fresh mark (R61) ==="
+# ccy-teams internal session-name answers "<name> yes" for a declared record marked
+# fresh-if-no-conversation: the launch's record is written under that name, with the mark.
+rm -f "$T_STATE"
+drive terminal ""
+check "the name is asked for this checkout" "NAMEDIR $PROJ" "$(line NAMEDIR)"
+check "a new name: the record has no mark" "RECORD name=ccy-proj " "$(line RECORD)"
+rm -f "$T_STATE"
+T_TAKEOVER="ccy-fixed yes" drive terminal ""
+check "a record taken over: its name, and the mark kept" \
+    "RECORD name=ccy-fixed fresh-if-no-conversation=yes " "$(line RECORD)"
+check "  and the session is started under that name" "1" "$(grep -c '^ARGV.* new-session -d -s ccy-fixed ' "$T_LOG")"
+rm -f "$T_STATE"
+T_TAKEOVER="ccy-fixed" drive terminal ""
+check "a record with no mark taken over: no mark" "RECORD name=ccy-fixed " "$(line RECORD)"
 
 echo ""
 echo "=== the session record names the program that started the launch ==="
@@ -574,7 +599,7 @@ check "and every one is given the caller's GH_TOKEN" "4" "$(grep -cF -- "$EXEC_G
 # What they re-run, and what a restart relaunches, is the program that started this launch
 # (CCY_LAUNCHER_PATH: the Go front, or claude-yolo.bash run directly), never a fixed name.
 read -r FRONT_ARG <<'EOF'
-"$CCY_LAUNCHER_PATH" ".claude/ccy" "ccy"
+"$CCY_LAUNCHER_PATH" "ccy"
 EOF
 read -r RELAUNCH <<'EOF'
 exec "$CCY_LAUNCHER_PATH" "${choice_args[@]}" "${relaunch_args[@]}"
@@ -583,13 +608,22 @@ read -r FIXED_NAME <<'EOF'
 "$SCRIPT_DIR/claude-yolo"
 EOF
 # The uses of the front's own name re-run nothing: each asks the front beside the bash one
-# question only it answers: the saved launch configuration (ccylaunch F16), the network
-# check (F18) and the Claude Code versions (F19). The cross-engine cleanup's listings, stops
-# and removals (F20-F22) are asked from lib/docker-network-cleanup.bash.
+# question only it answers, by a flag (the saved launch configuration, ccylaunch F16; the
+# network check, F18; the Claude Code versions, F19; a checkout file, F25-F26), or is the
+# launcher's refusal to be its own front (issue #478). Which flags those are, and that the bash
+# refuses each, is src-go/internal/ccylaunch/selfcall_test.go's.
+read -r FRONT_QUESTION <<'EOF'
+"\$SCRIPT_DIR/claude-yolo" --[a-z0-9-]+( |$)
+EOF
+read -r SELF_GUARD <<'EOF'
+[ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ]
+EOF
 FRONT_QUESTIONS=(-e "$FIXED_NAME --read-launch-config " -e "$FIXED_NAME --check-network " -e "$FIXED_NAME --claude-versions ")
 check "the launcher gives both modes, and the restart, the launch's own program; no fixed name" "2 1 0" \
     "$(grep -cF -- "$FRONT_ARG" "$LAUNCHER") $(grep -cF -- "$RELAUNCH" "$LAUNCHER") \
-$(grep -F -- "$FIXED_NAME" "$LAUNCHER" | grep -cvF "${FRONT_QUESTIONS[@]}")"
+$(grep -F -- "$FIXED_NAME" "$LAUNCHER" | grep -vE -- "$FRONT_QUESTION" | grep -cvF -- "$SELF_GUARD")"
+check "  the launcher refuses to be its own front, at a refused flag and before the first question" "2" \
+    "$(grep -cF -- "$SELF_GUARD" "$LAUNCHER")"
 check "  the front is named only for its three questions, once each" "3" \
     "$(grep -cF "${FRONT_QUESTIONS[@]}" "$LAUNCHER")"
 cat >"$SCRATCH/show-token" <<'EOF'

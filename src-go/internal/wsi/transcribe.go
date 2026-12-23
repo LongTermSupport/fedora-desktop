@@ -3,19 +3,27 @@ package wsi
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // checkRecording is W19.
 func (r *run) checkRecording(ctx context.Context) error {
 	r.log.debug("Recording complete: " + r.wav)
 	info, err := os.Stat(r.wav)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		r.logError(ctx, fmt.Sprintf("Recording file cannot be looked at: %s: %v", r.wav, err))
+		r.panel.notifyState(ctx, stateError, "Recording failed", "")
+		return errFailed
+	}
 	if err != nil || info.Size() == 0 {
 		r.logError(ctx, "Recording file empty or missing: "+r.wav)
 		r.panel.notifyState(ctx, stateError, "Recording failed", "")
@@ -25,8 +33,24 @@ func (r *run) checkRecording(ctx context.Context) error {
 }
 
 // audioTool runs sox, its stderr shown only with -d, and puts its output in place of the
-// recording (W20).
-func (r *run) audioTool(ctx context.Context, what, output string, args ...string) error {
+// recording (W20). sox writes the recording's name plus suffix inside a directory of this run's
+// own beside it, never at a name in the shared temporary directory where a link could be planted
+// first (rule project_temp_not_exclusive, issue 417).
+func (r *run) audioTool(ctx context.Context, what, suffix string, args ...string) (err error) {
+	dir, err := os.MkdirTemp(filepath.Dir(r.wav), filepath.Base(r.wav)+".sox-")
+	if err != nil {
+		return r.fail(ctx, what+" failed: "+err.Error())
+	}
+	defer func() {
+		if rerr := os.RemoveAll(dir); rerr != nil {
+			if err != nil {
+				r.log.say("[WSI] cannot remove " + dir + ": " + rerr.Error())
+				return
+			}
+			err = r.fail(ctx, what+" failed: "+rerr.Error())
+		}
+	}()
+	output := filepath.Join(dir, filepath.Base(r.wav)+suffix)
 	stderr := io.Writer(nil)
 	if r.o.debug {
 		stderr = r.env.Stderr
@@ -70,7 +94,7 @@ func (r *run) duration(ctx context.Context) (int, bool) {
 // prepareAudio is W20: 16 kHz, and at least a second long.
 func (r *run) prepareAudio(ctx context.Context) error {
 	r.log.debug("Resampling audio from 44100Hz to 16000Hz...")
-	if err := r.audioTool(ctx, "Resampling the recording", r.wav+".resampled.wav", "rate", "16k"); err != nil {
+	if err := r.audioTool(ctx, "Resampling the recording", ".resampled.wav", "rate", "16k"); err != nil {
 		return err
 	}
 	seconds, ok := r.duration(ctx)
@@ -82,7 +106,7 @@ func (r *run) prepareAudio(ctx context.Context) error {
 		return nil
 	}
 	r.log.debug("Audio too short, padding to 1 second...")
-	return r.audioTool(ctx, "Padding the recording", r.wav+".padded", "pad", "0", "1")
+	return r.audioTool(ctx, "Padding the recording", ".padded", "pad", "0", "1")
 }
 
 // transcribe is W20-W24: the text the dictation delivers.
@@ -154,8 +178,12 @@ func (r *run) speechToText(ctx context.Context) (string, error) {
 
 // claude is W23: Claude's text, or the raw text left on the clipboard and an error.
 func (r *run) claude(ctx context.Context, text string) (string, error) {
-	if !r.has("wsi-claude-process") {
-		return "", r.fail(ctx, "wsi-claude-process not found (re-run play-speech-to-text.yml)")
+	absent, err := r.missing(ctx, "_wsi-claude-process")
+	if err != nil {
+		return "", err
+	}
+	if absent {
+		return "", r.fail(ctx, "_wsi-claude-process not found (re-run play-speech-to-text.yml)")
 	}
 	r.log.debug("Post-processing through Claude Code (model: " + r.o.claudeModel + ")")
 	r.panel.notifyState(ctx, stateClaude, "Claude is post-processing...", "")
@@ -164,15 +192,15 @@ func (r *run) claude(ctx context.Context, text string) (string, error) {
 		args = append(args, "--debug")
 	}
 	var stdout, stderr bytes.Buffer
-	_, err := r.env.Runner.Run(ctx, execx.Cmd{
-		Name: "wsi-claude-process", Args: append(args, text), Stdout: &stdout, Stderr: &stderr,
+	_, err = r.env.Runner.Run(ctx, execx.Cmd{
+		Name: "_wsi-claude-process", Args: append(args, text), Stdout: &stdout, Stderr: &stderr,
 	})
 	processed := strings.TrimRight(stdout.String(), "\n")
 	if err == nil && processed != "" {
 		r.log.debug("Claude processing successful: '" + processed + "'")
 		return processed, nil
 	}
-	reason := strings.TrimPrefix(strings.ReplaceAll(stderr.String(), "\n", " "), "wsi-claude-process: ")
+	reason := strings.TrimPrefix(strings.ReplaceAll(stderr.String(), "\n", " "), "_wsi-claude-process: ")
 	if reason == "" {
 		reason = fmt.Sprintf("exit %d, no output", exitCodeOf(err))
 	}

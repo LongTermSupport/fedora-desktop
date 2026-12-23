@@ -30,7 +30,15 @@ check() {
         printf '  FAIL  %s\n        want: %q\n        got:  %q\n' "$label" "$want" "$got" >&2
     fi
 }
-yes_if() { if "$@"; then echo yes; else echo no; fi; }
+yes_if() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
 
 for tool in flock python3; do
     if ! command -v "$tool" >/dev/null; then
@@ -50,6 +58,16 @@ CHECKOUT="$SCRATCH/checkout"
 mkdir -p "$CHECKOUT/helpers/play_lock" "$CHECKOUT/helpers/play_ledger" "$CHECKOUT/playbooks/imports"
 cp "$REPO_ROOT/run.bash" "$CHECKOUT/run.bash"
 cp "$REPO_ROOT/helpers/play_lock/lock.py" "$CHECKOUT/helpers/play_lock/lock.py"
+# The checkout gate (R78) is src-go/cmd/checkout-gate, proven by its Go tests; here a stand-in
+# for go-tool.bash records how run.bash calls it and refuses when TEST_GATE_RC says so.
+mkdir -p "$CHECKOUT/scripts/lib"
+cat >"$CHECKOUT/scripts/lib/go-tool.bash" <<'EOF'
+run_go_command() {
+    { printf 'gate:'; printf ' %s' "$@"; echo; } >>"$TEST_LOG"  # run.bash narrows IFS, so not "$*"
+    [ -z "${TEST_GATE_RC:-}" ] || { echo "✗ run.bash refused: stand-in gate" >&2; exit "$TEST_GATE_RC"; }
+    exit 0
+}
+EOF
 : >"$CHECKOUT/helpers/__init__.py"
 : >"$CHECKOUT/helpers/play_ledger/__init__.py"
 cat >"$CHECKOUT/helpers/play_ledger/changed_plays.py" <<'EOF'
@@ -101,12 +119,9 @@ echo "fake sudo: unexpected call: $*" >&2
 exit 97
 EOF
 printf '#!/usr/bin/env bash\necho tester\n' >"$BIN/whoami"
+# git refuses every call: the --rerun path asks git nothing itself (the gate does).
 cat >"$BIN/git" <<'EOF'
 #!/usr/bin/env bash
-if [ "$*" = "-C $TEST_CHECKOUT status --porcelain" ]; then
-    printf '%s' "${TEST_DIRTY:-}"
-    exit "${TEST_GIT_RC:-0}"
-fi
 echo "fake git: unexpected call: $*" >&2
 exit 97
 EOF
@@ -230,14 +245,32 @@ check "the gone play is named" "yes" "$(yes_if grep -q "no longer in the checkou
 check "and is not numbered in the menu" "0" "$(menu_row 2 | grep -c .)"
 check "the rest runs" "play-a.yml " "$(plays_run)"
 
-echo "=== a dirty checkout ==="
+echo "=== plays with no ledger record (issue #323) ==="
+printf 'PLAY current %s\nPLAY unrecorded %s\nPLAY unseen %s\nPLAY unjudged %s\n' "$A" "$B" "$C" "$D" >"$MARKERS"
+run_rerun 'a\n' -- --rerun
+check "a play whose files are deployed is marked" "1" "$(menu_row 2 | grep -c '^  \*')"
+check "and says why" "1" "$(menu_row 2 | grep -c 'files it deploys show it ran')"
+check "a play none of whose files shows a run is not marked" "0" "$(menu_row 3 | grep -c '^  \*')"
+check "and says that is no evidence either way (issue #711)" "1" "$(menu_row 3 | grep -c 'no record here; no file of it found, no evidence either way')"
+check "a play with no file to look for is not marked" "0" "$(menu_row 4 | grep -c '^  \*')"
+check "and says it cannot be told" "1" "$(menu_row 4 | grep -c 'no record here; whether it ran here cannot be told')"
+check "a runs the marked one only" "play-b.yml " "$(plays_run)"
+run_rerun '3 4\n' -- --rerun
+check "the unmarked ones can still be picked by number" "play-c.yml play-d.yml " "$(plays_run)"
+
+echo "=== the checkout gate (R78) ==="
 printf 'PLAY stale %s\n' "$A" >"$MARKERS"
-run_rerun '1\n' TEST_DIRTY=" M docs/x.md" -- --rerun
-check "warns, still runs" "play-a.yml " "$(plays_run)"
-check "says the checkout has uncommitted changes" "yes" "$(yes_if grep -q 'uncommitted changes' <<<"$out")"
-run_rerun '1\n' TEST_GIT_RC=128 -- --rerun
-check "git status failing: refused" "1" "$rc"
+run_rerun '1\n' -- --rerun
+check "asks the gate once, about this checkout" "gate: checkout-gate $CHECKOUT --rerun" "$(calls | grep '^gate: ')"
+check "and the pick runs" "play-a.yml " "$(plays_run)"
+run_rerun '1\n' TEST_GATE_RC=1 -- --rerun
+check "a refusal is the run's status" "1" "$rc"
 check "and runs nothing" "" "$(plays_run)"
+check "before the menu, so no pick is thrown away" "no" "$(yes_if grep -q 'Your choice' <<<"$out")"
+check "nor the judge asked" "no" "$(yes_if grep -q '^judge: ' <<<"$(calls)")"
+run_rerun '1\n' -- --rerun --force
+check "--force reaches the gate, with the words run.bash was given" "gate: checkout-gate --force $CHECKOUT --rerun --force" "$(calls | grep '^gate: ')"
+check "and the pick runs" "play-a.yml " "$(plays_run)"
 
 echo "=== nothing has run here ==="
 : >"$MARKERS"

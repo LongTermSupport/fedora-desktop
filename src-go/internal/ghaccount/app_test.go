@@ -9,8 +9,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 func hasEnv(c execx.Cmd, kv string) bool { return slices.Contains(c.Env, kv) }
@@ -64,6 +64,19 @@ func TestTheCheckoutMustBeGiven(t *testing.T) {
 	w.env["HOME"] = ""
 	if code := w.run("--check"); code != term.ExitFailure {
 		t.Fatalf("no HOME: exit %d", code)
+	}
+}
+
+// A lookup that failed for another reason is not a missing gh.
+func TestGhLookupFailureIsNotSaidAsNotInstalled(t *testing.T) {
+	w := newWorld(t)
+	w.env["TEST_NO_GH"] = "denied"
+	if code := w.run("--check"); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	w.mustContain("stderr", "could not look for gh: permission denied")
+	if strings.Contains(w.stderr.String(), "is not installed") {
+		t.Errorf("a failed lookup was said as not installed:\n%s", w.stderr.String())
 	}
 }
 
@@ -148,7 +161,7 @@ func TestSetupAllSetsUpEveryAccount(t *testing.T) {
 	if want := "gh auth login --hostname github.com --git-protocol ssh --web --skip-ssh-key --scopes " + fakeRequiredScopes; login.Line() != want {
 		t.Errorf("login %q", login.Line())
 	}
-	if !hasEnv(login, `GH_BROWSER=bash "`+filepath.Join(w.root, "files/usr/local/bin/gh-print-auth-url")+`"`) {
+	if !hasEnv(login, `GH_BROWSER=bash "`+filepath.Join(w.root, "files/usr/local/bin/_gh-print-auth-url")+`"`) {
 		t.Errorf("login env %v", login.Env)
 	}
 
@@ -644,13 +657,13 @@ func TestTheBrowserHelper(t *testing.T) {
 
 	w = newWorld(t)
 	w.config("oss:bob")
-	if err := os.Remove(filepath.Join(w.root, "files/usr/local/bin/gh-print-auth-url")); err != nil {
+	if err := os.Remove(filepath.Join(w.root, "files/usr/local/bin/_gh-print-auth-url")); err != nil {
 		t.Fatal(err)
 	}
 	if code := w.run("--setup-all"); code != term.ExitFailure {
 		t.Fatalf("no helper: exit %d", code)
 	}
-	w.mustContain("stderr", "gh-print-auth-url")
+	w.mustContain("stderr", "_gh-print-auth-url")
 
 	w = newWorld(t)
 	w.config("oss:bob")

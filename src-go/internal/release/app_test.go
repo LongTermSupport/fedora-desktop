@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/release"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // appGit adds the one file question the app asks beyond Decide's.
@@ -32,11 +32,11 @@ func (g *appGit) FileAtRef(_ context.Context, _, ref, path string) (string, bool
 // memFiles is the working tree's changelog in memory.
 type memFiles struct {
 	text     string
-	present  bool
 	written  string
-	wrote    bool
 	readErr  error
 	writeErr error
+	present  bool
+	wrote    bool
 }
 
 func (m *memFiles) Read(string) (string, bool, error) { return m.text, m.present, m.readErr }

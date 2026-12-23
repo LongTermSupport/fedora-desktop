@@ -1,6 +1,6 @@
 # Plan 00061: Headless / Server Provisioning Support
 
-**Status**: Dormant (blocked on Task 3.8: the plan-local `acceptance.bash` must run on the laptop HOST; it refuses to run in the CCY container)
+**Status**: Dormant (Task 3.8 is queued in CLAUDE/Plan/meta-deploy.list; waits on the host run of the plan-local `acceptance.bash`, which refuses to run in the CCY container)
 **Created**: 2026-07-20
 **Owner**: joseph
 **Priority**: Medium

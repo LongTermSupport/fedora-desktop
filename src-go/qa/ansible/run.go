@@ -45,32 +45,18 @@ type Env struct {
 	WriteFile func(path string, data []byte) error
 }
 
-const usageText = `usage: qa-ansible [--root DIR] [--scripts DIR]
+// usageText is --help: the options, then every check from the catalogue, so the help cannot
+// leave one out.
+var usageText = usageHead + checkHelp() + usageTail
 
-Static Ansible QA over playbooks/ tasks/ vars/ environment/ roles/: error-hiding directives
-without FAIL-FAST-OK, playbook shebang and execute bit, self-default variables, vars.scope and
-the canonical scope guard, deprecated top-level ansible_<fact> variables, a guessed uid in
-a /run/user path, and a regex backreference with the wrong backslash count for its YAML style
-and Jinja context (CLAUDE/QA.md, regex-backref-escape), and a regex letter escape (\d, \s,
-\w ...) that reaches the regex as a literal backslash or a backspace (CLAUDE/QA.md,
-regex-class-escape), and a file users read created as root
-under the inherited umask (CLAUDE/QA.md, root-umask), and the play-UX rules: a setting
-checked after the play has changed the system, a secret demanded by hand, an Ansible CLI run
-outside the checkout, a failure no_log hides, a probe of a program installed only later, and
-a kernel module built for the running kernel (CLAUDE/QA.md, setting-checked-late,
-vault-secret-by-hand, ansible-cli-without-chdir, no-log-hides-failure, probe-before-install,
-module-built-for-running-kernel), a command task that reports changed on every run
-(CLAUDE/QA.md, command-always-changed), a task whose changed_when is true on every run it
-succeeds (CLAUDE/QA.md, changed-when-on-success), a task that only makes, fills or removes a scratch
-directory and reports changed (CLAUDE/QA.md, scratch-always-changed), an image build given a
-build argument or label new on every commit or run (CLAUDE/QA.md, image-build-arg-volatile),
-an install skipped on its own record without a
-stat of what it installed (CLAUDE/QA.md, install-guard-trusts-record), an input list that
-picks by membership with no check that its names exist (CLAUDE/QA.md, filter-list-unchecked),
-two tasks that write the same block or line of a file
-with different content (CLAUDE/QA.md, duplicate-managed-block), and a sudoers rule whose target its user can modify or
-steer, or a NOPASSWD rule no host variable can turn off (CLAUDE/QA.md, sudoers-rule).
+const usageHead = `usage: qa-ansible [--root DIR] [--scripts DIR]
 
+Static Ansible QA over playbooks/ tasks/ vars/ environment/ roles/. The checks, by the ID each
+reports its findings under, and what each reports:
+
+`
+
+const usageTail = `
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
   -h, --help      this text
@@ -162,19 +148,27 @@ func finish(findings Findings, path string, write func(string, []byte) error, ou
 	return ExitOK
 }
 
-// Scan runs the eight checks over the tree and returns what they found. An error is a run that
+// Scan runs the checks of checkCatalogue over the tree and returns what they found. An error is a run that
 // could not complete: no search directory, no playbooks directory, a file that cannot be read.
 func Scan(fsys fs.FS, root string) (Findings, error) {
 	var dirs []string
 	for _, dir := range SearchDirs {
-		if dirExists(fsys, dir) {
+		found, err := dirExists(fsys, dir)
+		if err != nil {
+			return Findings{}, err
+		}
+		if found {
 			dirs = append(dirs, dir)
 		}
 	}
 	if len(dirs) == 0 {
 		return Findings{}, fmt.Errorf("none of the expected Ansible dirs (playbooks/ tasks/ vars/ environment/ roles/) exist under %s", root)
 	}
-	if !dirExists(fsys, "playbooks") {
+	hasPlaybooks, err := dirExists(fsys, "playbooks")
+	if err != nil {
+		return Findings{}, err
+	}
+	if !hasPlaybooks {
 		return Findings{}, fmt.Errorf("%s/playbooks does not exist; the hygiene and scope checks have nothing to read", root)
 	}
 	var f Findings
@@ -191,7 +185,7 @@ func scanPatterns(fsys fs.FS, root string, dirs []string, f *Findings) error {
 		return err
 	}
 	for _, v := range failFastViolations(hits) {
-		f.Out = append(f.Out, "  ERROR (fail-fast): "+v)
+		f.Out = append(f.Out, errorLine(ruleFailFast, v))
 		f.FailFast = append(f.FailFast, v)
 	}
 	playbooks, err := loadPlaybooks(fsys)
@@ -210,13 +204,13 @@ func scanPatterns(fsys fs.FS, root string, dirs []string, f *Findings) error {
 	}
 	for _, h := range selfHits {
 		v := h.String()
-		f.Out = append(f.Out, "  ERROR (self-ref var): "+v)
+		f.Out = append(f.Out, errorLine(ruleSelfRef, v))
 		f.SelfRef = append(f.SelfRef, v)
 	}
 	sc := scope(playbooks, root)
 	f.Out, f.Scope = append(f.Out, sc.out...), sc.entries
 	au := audience(playbooks, root)
-	f.Out, f.Scope = append(f.Out, au.out...), append(f.Scope, au.entries...)
+	f.Out, f.Audience = append(f.Out, au.out...), au.entries
 	if err := scanFacts(fsys, dirs, f); err != nil {
 		return err
 	}
@@ -235,29 +229,38 @@ func scanPatterns(fsys fs.FS, root string, dirs []string, f *Findings) error {
 	return scanSudoers(fsys, dirs, f)
 }
 
-// scanFacts runs checks 5 and 6: deprecated fact variables, then guessed uids in runtime paths.
+// scanFacts runs the deprecated fact variable check, then the guessed uid check.
 func scanFacts(fsys fs.FS, dirs []string, f *Findings) error {
-	checks := []struct {
-		match  func(string) bool
-		label  string
-		advice string
-	}{
-		{factVarMatch, "deprecated fact var", "    Use ansible_facts['<name>'] — top-level injection is removed in ansible-core 2.24."},
-		{runtimeDirMatch, "guessed uid in a runtime path", "    Resolve it: ansible.builtin.getent + ansible_facts['getent_passwd'][user_login][1]."},
+	facts, err := uncommentedHits(fsys, dirs, factVarMatch)
+	if err != nil {
+		return err
 	}
-	for _, check := range checks {
-		hits, err := grepLines(fsys, dirs, check.match)
-		if err != nil {
-			return err
-		}
-		for _, h := range hits {
-			if commentOnly(h.text) {
-				continue
-			}
-			v := h.String()
-			f.Out = append(f.Out, "  ERROR ("+check.label+"): "+v, check.advice)
-			f.FactVars = append(f.FactVars, v)
-		}
+	for _, v := range facts {
+		f.Out = append(f.Out, errorLine(ruleFactVar, v), "    Use ansible_facts['<name>'] — top-level injection is removed in ansible-core 2.24.")
+		f.FactVars = append(f.FactVars, v)
+	}
+	uids, err := uncommentedHits(fsys, dirs, runtimeDirMatch)
+	if err != nil {
+		return err
+	}
+	for _, v := range uids {
+		f.Out = append(f.Out, errorLine(ruleGuessedUID, v), "    Resolve it: ansible.builtin.getent + ansible_facts['getent_passwd'][user_login][1].")
+		f.GuessedUID = append(f.GuessedUID, v)
 	}
 	return nil
+}
+
+// uncommentedHits is each line under dirs that match accepts and that is not a comment line.
+func uncommentedHits(fsys fs.FS, dirs []string, match func(string) bool) ([]string, error) {
+	hits, err := grepLines(fsys, dirs, match)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, h := range hits {
+		if !commentOnly(h.text) {
+			out = append(out, h.String())
+		}
+	}
+	return out, nil
 }

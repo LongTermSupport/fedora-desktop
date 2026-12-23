@@ -6,4 +6,6 @@ Documentation=https://github.com/LongTermSupport/fedora-desktop
 Type=oneshot
 # Reports the bridge units' state and the remedy for a failed one; never resets
 # a failed unit itself (Plan 00110 DESIGN.md §6.5).
-ExecStart=%h/.local/bin/vmtest-bridge-watcher heartbeat %f
+# ~/.local/bin holds the user's commands; a user manager started at boot has none of it.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+ExecStart=%h/.local/bin/_vmtest-bridge-watcher heartbeat %f

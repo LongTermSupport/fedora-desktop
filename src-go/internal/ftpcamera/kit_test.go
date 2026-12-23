@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,9 +16,10 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ttyecho"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ttyecho"
 )
 
 // kit is one ftp-camera run on a fake machine: a recording runner that answers every program
@@ -31,13 +33,16 @@ type kit struct {
 	out, err bytes.Buffer
 	env      map[string]string
 	onPath   map[string]bool
+	// lookFail are the programs whose PATH lookup fails for a reason other than "not installed".
+	lookFail map[string]error
 	base     string
 	upload   string
 	config   string
 	stdin    string
-	stdinTTY bool
-	colour   bool
-	proc     fstest.MapFS
+	// pipe, when set, is the run's stdin in place of stdin's text; clock times a wait on it.
+	pipe       io.Reader
+	stdinClock stdinread.Clock
+	proc       fstest.MapFS
 	// random is the source of the hotspot password's words.
 	random io.Reader
 
@@ -53,6 +58,9 @@ type kit struct {
 	// has had every line it printed read by its consumer.
 	held int
 	live chan struct{}
+
+	stdinTTY bool
+	colour   bool
 }
 
 // feed is a long-running program's script.
@@ -162,10 +170,23 @@ func (k *kit) path(names ...string) {
 	}
 }
 
+// lookFails makes the PATH lookup of each name fail as an unreadable PATH entry does.
+func (k *kit) lookFails(names ...string) {
+	if k.lookFail == nil {
+		k.lookFail = map[string]error{}
+	}
+	for _, n := range names {
+		k.lookFail[n] = &fs.PathError{Op: "stat", Path: "/opt/bin/" + n, Err: fs.ErrPermission}
+	}
+}
+
 func (k *kit) writeConfig(text string) { writeFile(k.t, k.config, text) }
 
 func (k *kit) app() *App {
-	stdin := strings.NewReader(k.stdin)
+	var stdin io.Reader = strings.NewReader(k.stdin)
+	if k.pipe != nil {
+		stdin = k.pipe
+	}
 	return &App{Env: Env{
 		Runner: kitRunner{k: k},
 		Execer: k.fake,
@@ -174,6 +195,9 @@ func (k *kit) app() *App {
 		Stderr: &k.err,
 		Getenv: func(key string) string { return k.env[key] },
 		LookPath: func(name string) (string, error) {
+			if err, bad := k.lookFail[name]; bad {
+				return "", err
+			}
 			if k.onPath[name] {
 				return "/usr/bin/" + name, nil
 			}
@@ -189,6 +213,7 @@ func (k *kit) app() *App {
 		ConfigPath: k.config,
 		Echo:       k.echo,
 		Random:     k.random,
+		Clock:      k.stdinClock,
 	}}
 }
 

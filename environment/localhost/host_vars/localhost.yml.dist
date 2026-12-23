@@ -2,6 +2,13 @@ user_login: "yourname"
 user_name: "Firstname Lastname"
 user_email: "yourname@example.com"
 
+# Passwordless sudo on a developer desktop (a server or consumer install never has it and
+# ignores this). true keeps `NOPASSWD: ALL` for user_login: a host whose deploys an agent runs
+# unattended needs it, since meta-deploy.bash cannot answer a password prompt. false, or leaving
+# it out, removes it, and sudo asks for your password. It is applied by
+# play-ZZZ-passwordless-sudo.yml, the last play of a main run, so a run never loses it part way.
+passwordless_sudo_for_unattended_deploys: false
+
 # Required for LXC/GitHub SSH flow (play-lxc-install-config, play-github-cli-multi).
 # Set this even if not using LXC — play-github-cli-multi asserts it is defined.
 # Encrypt with: ansible-vault encrypt_string 'yourpassphrase' --name 'github_ssh_passphrase'
@@ -22,6 +29,23 @@ user_email: "yourname@example.com"
 # github_443_extra_aliases:
 #   - myorg_deploy_*
 
+# Optional: remotes your git logins may reach when the shell prompt's background fetch (and the
+# other tooling fetches) run in a checkout, added to the default list; play-git-configure-and-tools.yml
+# writes both to /etc/git-trusted-remotes. The default needs no entry here: every repository of
+# each github_accounts user and of each organisation it administers, over https, ssh to
+# github.com and ssh to its github.com-<alias> host. List here what that misses: a forge
+# (https://host/, ssh://[user@]host[:port]/ or [user@]host:) then org/* (every repository of
+# the organisation), org/name* (those whose name starts with name; ssh remotes only) or
+# org/name (that one, with or without .git); the play refuses any other entry, and org/name*
+# over https (list each https repository, or use org/*). Any other https remote is fetched with no
+# login, any other ssh remote is not fetched. The prompt's own fetch uses ssh keys only. This
+# repository's own ssh remote is trusted without being listed.
+# git_trusted_remotes:
+#   - https://github.com/some-org-you-belong-to/*
+#   - git@github.com:some-org-you-belong-to/*
+#   - git@github.com:another-org/project-*
+#   - ssh://git@git.example.com:2222/team/app
+
 # Optional Last.fm scrobbling (rescrobbled) credentials
 # lastfm_api_key: !vault |
 #   $ANSIBLE_VAULT;1.2;AES256;localhost
@@ -35,6 +59,21 @@ user_email: "yourname@example.com"
 # shutdown_with_update_sudoers: false
 # The same for the agent-bus read-only rule ccy-teams reads team members through (default true).
 # agent_bus_read_only_sudoers: false
+
+# Optional: the journal's size cap (journald SystemMaxUse; Plan 00289), 500M by default.
+# shutdown-with-update vacuums the journal to it after its updates. A whole number and K, M, G
+# or T.
+# journald_system_max_use: 1G
+
+# Optional: keep rsyslog (Plan 00297). The play disables and stops it by default, because the
+# journal is the one system log; set false on a host that forwards or reads /var/log/messages.
+# The play does not start it again, it only leaves it alone.
+# rsyslog_disabled: false
+
+# Optional: the disk alert's threshold (issue #654), 85 by default. A local filesystem at or
+# over this percent used gets a journal line and a critical desktop notice. A whole number from
+# 1 to 99.
+# disk_alert_threshold_percent: 90
 
 # Optional: the SSH key that signs every commit and tag (Plan 00139). Unset, it is
 # ~/.ssh/id, the login key run.bash generates. git signs through the ssh-agent that holds
@@ -98,6 +137,18 @@ user_email: "yourname@example.com"
 #   n2: 198.51.100.0/24
 #   n3: 203.0.113.0/24
 
+# Optional: names the private-name guard must always block (CLAUDE/SecurityRules.md), such as
+# a client or project name that is not a team name. play-git-hooks-security.yml joins them to
+# the team, member and container names this file declares (and the teams a bus host serves)
+# in <git dir>/private-terms-pinned. Every item must be vault-encrypted, or the play refuses
+# it: add names with `scripts/vault-list.bash add private_name_terms`, which asks for each with
+# the echo off and writes it here as one `!vault |` item. This file is gitignored; the vault
+# guards a forced add or a copy.
+# private_name_terms:
+#   - !vault |
+#       $ANSIBLE_VAULT;1.2;AES256;localhost
+#       <encrypted-value-goes-here>
+
 # Optional MOK Password for Secure Boot (DisplayLink, NVIDIA, etc.)
 # Required when installing kernel modules with Secure Boot enabled
 # mok_password: !vault |
@@ -111,8 +162,8 @@ user_email: "yourname@example.com"
 # deploy.bash refuses one that is not).
 # agent_bus_address: <ip>
 
-# Optional (Plan 00161): the agent teams whose homeservers run on this host, applied by
-# play-agent-bus.yml through agent-bus-install. A present entry (state defaults to present)
+# Optional (Plan 00161, v1: deactivated; the play that applied it is removed, Plan 00282): the
+# agent teams whose homeservers run on this host, applied through agent-bus-install. A present entry (state defaults to present)
 # is the team file of CLAUDE/Plan/00161-agent-team-bus-matrix/DESIGN.md section 3.4; to
 # take a team off this host, set state: absent (purge: true also deletes its data). With
 # no teams declared the play still installs the homeserver software.
@@ -145,7 +196,7 @@ user_email: "yourname@example.com"
 #     purge: false
 
 # Optional (Plan 00161): existing LXC containers whose agent users join a team hosted here,
-# applied by play-agent-bus.yml with README.lxc's steps (docs/agent-bus.md, "Joining a
+# applied by the v1 play (removed, Plan 00282) with README.lxc's steps (docs/agent-bus.md, "Joining a
 # team"). The play never creates the container or the user: both must exist, the container
 # running. The play admits the LXC bridge's subnet (lxcbr0) to
 # every present team itself; allow_from need not list it. A joined member is left alone on later runs; state: absent
@@ -170,11 +221,14 @@ user_email: "yourname@example.com"
 #   human_text optional; false makes a member that takes pings only
 #   repo       optional; needed only to park the handle of a container already destroyed
 #   state      optional; present (the default) or absent
-#   service    optional; true runs the member's session as a unit inside the container,
-#              restarted after a crash, a container restart and a host reboot (agent-bus-claude
-#              under tmux, in checkout). Needs lxc.start.auto = 1, systemd as the container's
-#              init and tmux in it. Alike on every entry of one user; false (the default) for a
-#              member started by hand.
+#   service    optional; true gives the member's session a unit inside the container
+#              (agent-bus-claude under tmux, in checkout), run only on demand from the
+#              member's row in ccy-teams (a v2 seat's also by
+#              teamchat-admin lxc start --member <container>/<seat key>, which leaves a
+#              running session as it is): never at boot, never restarted by itself. Needs
+#              systemd as the container's init and tmux in it (whether the container starts
+#              with the host is its owner's choice, never required). Alike on every entry of
+#              one user; false (the default) for a member run by hand.
 # agent_bus_lxc_members:
 #   - team: <team>
 #     container: <container>
@@ -185,6 +239,15 @@ user_email: "yourname@example.com"
 #     user: <agent-user>
 #     checkout: /home/<agent-user>/<repo>
 #     state: absent
+
+# Optional (Plan 00269): a teamchat team served on another machine, whose seats this machine
+# adds and runs. served_by is an entry of the owner's ssh configuration (an alias, never a
+# hostname); the entry takes team, state and served_by only, and the teamchat play installs
+# nothing for it. docs/agent-bus-cross-network.md, "A team served on another machine".
+# teamchat_teams:
+#   - team: <team>
+#     state: present
+#     served_by: <ssh-host-alias>
 
 # Optional (Plan 00161): the teams user_login watches in Element Desktop, applied by the
 # optional play playbooks/imports/optional/common/play-agent-bus-element.yml (a profile and
@@ -222,3 +285,100 @@ user_email: "yourname@example.com"
 #   - team: <team>
 #     base_url: https://<homeserver name>:<port>
 #     ca_file: /etc/teamchat/<team>-ca.pem
+#
+# Diagnostics for a lightning team's instance (Plan 00268): true launches it with a memory line
+# every 5 s and a line for each event slower than 100 ms, mirrored to
+# <team>/cache/lightning-diagnostic.log in its instance (from Lightning 0.10.7, rolled once at
+# 32 MiB to a .1 file, so 64 MiB at most; 0.10.6 has no cap),
+# and runs the user service agent-bus-lightning-watch, which records the instance's threads once
+# if that log falls silent while its memory climbs. On by default for a lightning team (the
+# play's default, issue 541); false turns it, and the tripwire below, off for that team.
+#   - team: <team>
+#     base_url: http://<bus_ip>:<port>
+#     client: lightning
+#     lightning_diagnostics: false
+#
+# A memory tripwire on a traced team's instance (Plan 00268 Task 1.8): the watch above sets
+# the instance scope's MemoryHigh to trip and MemoryMax to max; when the instance reaches trip
+# it captures its memory map counts, open files, threads, cgroup and log tail into
+# <team>/cache/lightning-tripwire-<time>-<pid>/, then stops that one instance (SIGABRT, so
+# systemd-coredump keeps a core; SIGKILL if that does not end it) and raises a desktop
+# notification. Whole numbers of M or G; max at least 1G above trip and at most
+# agent_bus_lightning_memory_max. 3G and 4G suit the evidence (normal instances 0.4-0.65 GB,
+# busy days up to 2.2 GB), and are the play's default for every traced team; an entry's own
+# values win, and lightning_tripwire: false leaves that team unarmed but traced.
+#     lightning_tripwire:
+#       trip: 2G
+#       max: 4G
+#
+# A lightning team's look from another lightning team (Plan 00276): a new team's Lightning
+# settings are seeded with the appearance of the named team's (theme, fonts, scale, layout, pane
+# widths, timeline style, the spaces rail, the composer's Enter key; never its account,
+# homeserver, window place or paths). Every new lightning team's Enter inserts a newline unless
+# the named team's settings say otherwise. An existing
+# team's settings are never touched by the play; Plan 00276's look.bash copies the look into
+# them, only while that team's Lightning is closed. Another team listed for lightning, not itself.
+#   - team: <new team>
+#     base_url: http://<bus_ip>:<port>
+#     client: lightning
+#     lightning_look_from: fedora-desktop
+#
+# The memory cap on every Lightning instance on this desktop, whichever team (or none) opened it
+# (Plan 00268): systemd's MemoryMax on the app's Flatpak scopes, with no swap beyond it. An
+# instance that reaches it is killed by the kernel and a desktop notification says so; nothing
+# reopens it. A whole number and K, M or G; false removes the cap.
+# agent_bus_lightning_memory_max: 5G
+#
+# Plan 00276's local build of Lightning runs its build commands under the same Flatpak scope
+# name, so the cap above would cap the compiler too. For the build only, the plan's deploy.bash
+# raises the limit on those scopes to this value (swap allowed), and takes it away when the build
+# ends. A whole number and K, M or G, or infinity for no limit; 32G by default. Before the build
+# it checks that MemAvailable covers this value plus a 4G margin, and stops if it does not:
+# free memory, or lower this value.
+# agent_bus_lightning_build_memory_max: 32G
+#
+# The free disk that build needs. flatpak's export and install refuse to leave a filesystem
+# under ostree's 3% floor (min-free-space-percent), which would fail the run after the whole
+# build, so deploy.bash stops first unless the build's filesystem has this much free above that
+# floor, plus 4G for the installed app when the user Flatpak installation is on the same
+# filesystem (the usual case, btrfs subvolumes included: floor + 44G by default), or the floor
+# plus 4G on the installation's own filesystem otherwise. A first install of the KDE SDK into the
+# user installation needs more than that; it fails at its install step, before the build. A
+# whole number and K, M or G; 40G by default.
+# agent_bus_lightning_build_disk_free: 40G
+#
+# Plan 00277 runs shellscripts/owner-lightning.bash from the team-admin checkout (another
+# repository on this machine) to give the owner a Lightning account for the fedora-desktop team.
+# It finds that checkout as the one directory one or two levels under this checkout's parent
+# holding the script; when there is none, or more than one, set its absolute path here.
+# team_admin_checkout: /path/to/the/team-admin/checkout
+#
+# agents.slice, which caps every ccy and ccc container together (docs/ccy.md, "Container
+# limits"): by default the RAM less 16 GiB on a desktop or 2 GiB on a server
+# (provisioning_profile). The MiB this host keeps outside it, in place of that reserve:
+# ccy_agents_slice_reserve_mb: 8192
+# Extra MiB to keep outside it, for other work on this machine (a database, LXC containers);
+# default 0.
+# ccy_agents_slice_extra_reserve_mb: 4096
+# Or the slice's MemoryMax in MiB as given, over the default and the extra reserve:
+# ccy_agents_slice_memory_max_mb: 12288
+#
+# ccy's session-token failover inputs (Plan 00280): play-claude-yolo.yml writes
+# ~/.local/state/ccy/session-token-lists and session-declarations.json from these two, and is
+# their one writer on this host. Token and session names are private: they go here (or the
+# vault), never in a tracked file. This host's seat fills them in from the order the estate
+# gives. Declare both or neither. A seat outside the group gets the shared tokens, then the
+# group's; a group seat gets only the group's, in the order listed; the reserve is listed
+# nowhere. Every shared and group token must have a file in ~/.claude-tokens/ccy/tokens/.
+# Writing the files does not start the failover; ccy_token_failover does that.
+# ccy_failover_tokens:
+#   shared: [<token>]
+#   group: [<token>, <token>]
+#   reserve: [<token>]
+# ccy_failover_sessions:
+#   - name: ccy-<session>
+#     in_group: false
+#     dir: /path/to/the/project
+#     running: true
+#     fresh_if_no_conversation: false
+#     args: []

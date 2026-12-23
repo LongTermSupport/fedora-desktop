@@ -76,7 +76,7 @@ func (OS) Run(ctx context.Context, c Cmd) (Result, error) {
 		cmd.Env = append(inherited(c.Drop), c.Env...)
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.Cancel = func() error { return reapTree(cmd.Process.Pid) }
 	cmd.WaitDelay = killGrace
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = streamOr(c.StdoutTo, &stdout)
@@ -99,6 +99,12 @@ func (OS) Run(ctx context.Context, c Cmd) (Result, error) {
 		runErr = nil
 	}
 	return res.finish(ctx, runErr, c.Argv[0])
+}
+
+// IsNotInstalled is whether err from Run says the program is not on PATH; a program that is
+// there but cannot start, or a run that ran out of time, is another failure.
+func IsNotInstalled(err error) bool {
+	return errors.Is(err, exec.ErrNotFound)
 }
 
 // inherited is the caller's environment less the entries drop names.

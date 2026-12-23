@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/absent"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootargs"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootpath"
 )
 
@@ -57,8 +59,8 @@ type Env struct {
 
 const usageText = `usage: qa-deployed-drift [--root DIR] [--scripts DIR]
 
-Compares repo-owned files that a play deploys (files/home/.local/bin and the vm test lab and
-agent bus trees) with their deployed copies, byte for byte. A file with no deployed copy is
+Compares repo-owned files that a play deploys (files/home/.local/bin and the vm test lab's
+trees) with their deployed copies, byte for byte. A file with no deployed copy is
 counted, not compared. Skipped, with the reason printed, in the ccy container, in a linked git
 worktree, and where $HOME/.local/bin does not exist.
 
@@ -80,7 +82,12 @@ func fatalf(format string, args ...any) error { return &fatal{text: fmt.Sprintf(
 func Main(args []string, env Env) ExitCode {
 	opts, err := parseArgs(args, env.Cwd)
 	if err != nil {
-		return emit(env, outcome{errOut: "ERROR: " + err.Error() + "\n" + usageText, code: ExitCannotRun})
+		text := "ERROR: " + err.Error() + "\n"
+		var unknown *rootargs.UnknownArgError
+		if errors.As(err, &unknown) {
+			text += usageText
+		}
+		return emit(env, outcome{errOut: text, code: ExitCannotRun})
 	}
 	if opts.help {
 		return emit(env, outcome{out: usageText})
@@ -130,7 +137,7 @@ func parseArgs(args []string, cwd string) (options, error) {
 			opts.root = args[i]
 			opts.scripts = arg == "--scripts"
 		default:
-			return options{}, fmt.Errorf("unknown argument '%s'", arg)
+			return options{}, &rootargs.UnknownArgError{Arg: arg}
 		}
 	}
 	return opts, nil
@@ -165,10 +172,6 @@ type pair struct {
 
 const (
 	vmLab    = "playbooks/imports/optional/common/play-vm-test-lab.yml"
-	agentBus = "playbooks/imports/play-agent-bus.yml"
-	kit      = "files/opt/claude-yolo/optional/agent-bus"
-	plugin   = kit + "/plugin/pingbus"
-	kitDir   = "/usr/local/share/agent-bus/kit"
 	allFiles = "*"
 
 	homeMarker = "{home}"
@@ -179,14 +182,6 @@ var pairs = []pair{
 	{"fedora-install", "ks-vm-*.cfg", homeMarker + "/.local/share/vmtest", vmLab, ""},
 	{"files/home/.config/systemd/user", "vmtest-*", homeMarker + "/.config/systemd/user", vmLab, ""},
 	{"helpers/vmtest", "*.py", "/usr/local/lib/ccy-helpers/helpers/vmtest", vmLab, "request.py"},
-	{"files/usr/local/sbin", "agent-bus-install", "/usr/local/sbin", agentBus, ""},
-	{"files/usr/local/bin", "agent-bus", "/usr/local/bin", agentBus, ""},
-	{"files/usr/local/share/agent-bus", allFiles, "/usr/local/share/agent-bus", agentBus, ""},
-	{"files/etc/systemd/system", "agent-bus-*", "/etc/systemd/system", agentBus, ""},
-	{kit, allFiles, kitDir, agentBus, ""},
-	{plugin + "/.claude-plugin", allFiles, kitDir + "/plugin/pingbus/.claude-plugin", agentBus, ""},
-	{plugin + "/hooks", allFiles, kitDir + "/plugin/pingbus/hooks", agentBus, ""},
-	{plugin + "/skills/pingbus", allFiles, kitDir + "/plugin/pingbus/skills/pingbus", agentBus, ""},
 }
 
 // item is one repo file to compare with its deployed copy.
@@ -292,14 +287,31 @@ func containerMarker(host fs.FS) (string, error) {
 // hostPath is an absolute path as a name in the host file system.
 func hostPath(abs string) string { return strings.TrimPrefix(abs, "/") }
 
+// dirPresent is whether p is a directory in fsys: false with no error for a path that is not
+// there, a fatal error naming the path for one that could not be looked at.
+func dirPresent(fsys fs.FS, p string) (bool, error) {
+	info, err := fs.Stat(fsys, p)
+	if err != nil {
+		if absent.Is(err) {
+			return false, nil
+		}
+		return false, fatalf("cannot look at %s: %v", p, err)
+	}
+	return info.IsDir(), nil
+}
+
 // scanRepo is the source-tree half: it runs before any host check.
 func scanRepo(root string, env Env) (*repoTree, error) {
 	fsys := env.Open(root)
 	repo := &repoTree{fsys: fsys, plays: map[string]string{}}
-	if info, err := fs.Stat(fsys, binDir); err != nil || !info.IsDir() {
+	if found, err := dirPresent(fsys, binDir); err != nil {
+		return nil, err
+	} else if !found {
 		return nil, fatalf("source directory not found: %s/%s", root, binDir)
 	}
-	if info, err := fs.Stat(fsys, "playbooks"); err != nil || !info.IsDir() {
+	if found, err := dirPresent(fsys, "playbooks"); err != nil {
+		return nil, err
+	} else if !found {
 		return nil, fatalf("playbooks directory not found: %s/playbooks", root)
 	}
 	if err := fs.WalkDir(fsys, "playbooks", func(p string, d fs.DirEntry, err error) error {
@@ -403,6 +415,9 @@ func (r *repoTree) scanPairs() error {
 	for _, p := range pairs {
 		glob := p.repoDir + "/" + p.pattern
 		if _, err := fs.Stat(r.fsys, p.play); err != nil {
+			if !absent.Is(err) {
+				return fatalf("cannot look at %s: %v", p.play, err)
+			}
 			return fatalf("pair %s: the play that deploys it is missing: %s", glob, p.play)
 		}
 		matches, err := fs.Glob(r.fsys, glob)
@@ -505,8 +520,8 @@ func compare(root string, env Env, repo *repoTree, deployedBin string) (outcome,
 
 // hostState is what the host has at a deployed path.
 type hostState struct {
-	absent  bool   // nothing there (E11)
 	problem string // there, but not a regular file (E17)
+	absent  bool   // nothing there (E11)
 	exec    bool   // a regular file with the owner execute bit
 }
 
@@ -613,18 +628,20 @@ func driftReport(root string, drifted []finding, checked int, counts string) str
 		if it.problem != "" {
 			fmt.Fprintf(&b, "    problem:  %s\n", it.problem)
 		}
-		b.WriteString("    deploy it with:\n")
 		plays := it.plays()
 		if len(plays) == 0 {
-			b.WriteString("    (no playbook references this file — it may be orphaned)\n")
+			b.WriteString("    deploy it: (no playbook references this file — it may be orphaned)\n")
+		} else {
+			b.WriteString("    queue it in CLAUDE/Plan/meta-deploy.list:\n")
 		}
 		for _, p := range plays {
-			fmt.Fprintf(&b, "    ansible-playbook %s\n", p)
+			fmt.Fprintf(&b, "    %s\n", p)
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("  The repo and the host disagree. Deploy, test, THEN commit —\n")
-	b.WriteString("  see CLAUDE/InfrastructureAsCode.md (edit -> playbook -> deploy -> test).\n\n")
+	b.WriteString("  The repo and the host disagree. A host run goes through the queue, never a hand-run\n")
+	b.WriteString("  play: edit, queue the play, ask the host agent to run ./CLAUDE/Plan/meta-deploy.bash,\n")
+	b.WriteString("  then test on the host. See CLAUDE/InfrastructureAsCode.md (edit -> playbook -> deploy -> test).\n\n")
 	fmt.Fprintf(&b, "✗ %s: %d of %d deployed script(s) differ from the repo; %s\n", stageName, len(drifted), checked, counts)
 	return b.String()
 }

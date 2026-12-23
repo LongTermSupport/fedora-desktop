@@ -15,7 +15,8 @@
 #                      must be declared first, or the sessions do not come back.
 #                   2. play-self-update.yml: the deploy clone, the root sbin entry point,
 #                      its sudoers drop-in, the system units, root-owned ansible-core and
-#                      collections, and ptrace_scope=1. It refuses to run with
+#                      collections; it reads back the ptrace_scope=1 that
+#                      play-basic-configs.yml sets on every install. It refuses to run with
 #                      `self_update_enabled: true` and incomplete inputs.
 #
 # Usage: ./deploy.bash --role desktop|server [-h|--help] [-y|--yes]

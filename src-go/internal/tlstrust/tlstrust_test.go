@@ -23,8 +23,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fifotest"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/fifotest"
 )
 
 // testNow is the instant every certificate here is valid at and the check verifies at.
@@ -287,6 +287,17 @@ func TestT9ArgumentsOtherThanOneURLAreAUsageError(t *testing.T) {
 		r := check(t, s.env, args...)
 		if r.code != term.ExitUsage || !strings.Contains(r.stderr, "usage: tls-trust-check --url") {
 			t.Fatalf("args %q: exit %d stderr %q", args, r.code, r.stderr)
+		}
+	}
+}
+
+// T9: --help or -h prints the usage on stdout and exits 0 before anything is read or dialled.
+func TestT9HelpIsAnsweredFirst(t *testing.T) {
+	getenv := func(string) string { t.Fatal("asking for help read the environment"); return "" }
+	for _, args := range [][]string{{"--help"}, {"-h"}, {"--url", "https://a", "--help"}} {
+		r := check(t, getenv, args...)
+		if r.code != term.ExitOK || !strings.HasPrefix(r.stdout, "usage: tls-trust-check --url") || r.stderr != "" {
+			t.Errorf("args %q: exit %d stdout %q stderr %q", args, r.code, r.stdout, r.stderr)
 		}
 	}
 }

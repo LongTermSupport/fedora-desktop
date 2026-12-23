@@ -2,7 +2,9 @@ package reclaim
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,9 +12,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/rclonecache"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 const (
@@ -25,11 +28,29 @@ const (
 
 var journalSize = regexp.MustCompile(`^[0-9]+[KMGT]?$`)
 
-func isDir(p string) string {
-	if info, err := os.Stat(p); err == nil && info.IsDir() {
-		return ""
+// dirState is whether p is a directory. A path that is not there is false; one that cannot be
+// looked at is an error, never "not there".
+func dirState(p string) (bool, error) {
+	info, err := os.Stat(p)
+	if fsx.Absent(err) {
+		return false, nil
 	}
-	return "Not a directory: " + p
+	if err != nil {
+		return false, err
+	}
+	return info.IsDir(), nil
+}
+
+// isDir is askValue's check: why p is not a directory, or "".
+func isDir(p string) string {
+	ok, err := dirState(p)
+	switch {
+	case err != nil:
+		return "Cannot look at " + p + ": " + err.Error()
+	case !ok:
+		return "Not a directory: " + p
+	}
+	return ""
 }
 
 func positive(s string) string {
@@ -53,7 +74,11 @@ func (r *run) bigDirs(ctx context.Context) bool {
 		return true
 	}
 	done := true
-	if r.have("ncdu") {
+	ncdu, looked := r.have("ncdu")
+	if !looked {
+		return false
+	}
+	if ncdu {
 		r.info("  Launching ncdu on " + dir + " (press 'q' to return)…")
 		exit, err := r.env.Fg.Foreground(execx.Cmd{Name: "ncdu", Args: []string{"-x", dir}})
 		switch {
@@ -69,8 +94,14 @@ func (r *run) bigDirs(ctx context.Context) bool {
 		done = r.duSummary(ctx, []string{"-x", duBytes, "--max-depth=1", dir}, dir, dirsListed)
 	}
 	desktop := r.env.Getenv("DISPLAY") != "" || r.env.Getenv("WAYLAND_DISPLAY") != ""
-	if r.have("baobab") && desktop && r.confirm(ctx, "  Also open baobab (graphical analyser) on "+dir+"?") {
-		done = r.baobab(ctx, dir) && done
+	if desktop {
+		baobab, looked := r.have("baobab")
+		switch {
+		case !looked:
+			done = false
+		case baobab && r.confirm(ctx, "  Also open baobab (graphical analyser) on "+dir+"?"):
+			done = r.baobab(ctx, dir) && done
+		}
 	}
 	return done
 }
@@ -230,7 +261,11 @@ func (r *run) oldKernels(ctx context.Context) bool {
 // journal is E21. A usage line that could not be read is said and its reason printed; the
 // vacuum is still offered, since a full journal is when the figure is most likely missing.
 func (r *run) journal(ctx context.Context) bool {
-	if !r.have("journalctl") {
+	found, looked := r.have("journalctl")
+	if !looked {
+		return false
+	}
+	if !found {
 		r.errLine("  journalctl is not available.")
 		return true
 	}
@@ -266,7 +301,11 @@ func (r *run) journalUsage(ctx context.Context) string {
 
 // rootReady is E25: sudo's credential, with the reason said first.
 func (r *run) rootReady(ctx context.Context, why string) bool {
-	if !r.have("sudo") {
+	found, looked := r.have("sudo")
+	if !looked {
+		return false
+	}
+	if !found {
 		r.errLine("  This action needs root through sudo, and sudo is not installed.")
 		return false
 	}
@@ -294,7 +333,11 @@ func lines(out string) []string {
 
 // flatpak is E23.
 func (r *run) flatpak(ctx context.Context) bool {
-	if !r.have(progFlatpak) {
+	found, looked := r.have(progFlatpak)
+	if !looked {
+		return false
+	}
+	if !found {
 		r.warn("  flatpak is not installed.")
 		return true
 	}
@@ -328,7 +371,12 @@ func (r *run) cache(ctx context.Context) bool {
 	if r.isLink(cache, "~/.cache") {
 		return false
 	}
-	if isDir(cache) != "" {
+	there, err := dirState(cache)
+	if err != nil {
+		r.errLine("  ~/.cache could not be looked at: " + err.Error())
+		return false
+	}
+	if !there {
 		r.okLine("  No ~/.cache directory.")
 		return true
 	}
@@ -352,7 +400,11 @@ func (r *run) cache(ctx context.Context) bool {
 // trash is E26. A size that cannot be read ends the action before asking (B3), and the trash,
 // its files or its info directory as a symbolic link is refused (B13).
 func (r *run) trash(ctx context.Context) bool {
-	if r.have("trash-empty") {
+	cli, looked := r.have("trash-empty")
+	if !looked {
+		return false
+	}
+	if cli {
 		return r.trashCLI(ctx)
 	}
 	trash := filepath.Join(r.home, ".local", "share", "Trash")
@@ -361,7 +413,12 @@ func (r *run) trash(ctx context.Context) bool {
 		r.isLink(info, "~/.local/share/Trash/info") {
 		return false
 	}
-	if isDir(trash) != "" {
+	there, err := dirState(trash)
+	if err != nil {
+		r.errLine("  The trash could not be looked at: " + err.Error())
+		return false
+	}
+	if !there {
 		r.okLine("  No trash directory.")
 		return true
 	}
@@ -386,9 +443,13 @@ func (r *run) trash(ctx context.Context) bool {
 	return true
 }
 
-// isLink says, and is true, when p is a symbolic link: a clear does not follow one (B13).
+// isLink says, and is true, when p is a symbolic link (a clear does not follow one, B13) or cannot be looked at.
 func (r *run) isLink(p, name string) bool {
 	info, err := os.Lstat(p)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		r.errLine("  " + name + " could not be looked at: " + err.Error())
+		return true
+	}
 	if err != nil || info.Mode()&os.ModeSymlink == 0 {
 		return false
 	}
@@ -433,14 +494,18 @@ func (r *run) sweep(ctx context.Context) bool {
 		return true
 	}
 	steps := []action{{name: namePackages, do: (*run).packages}, {name: nameJournal, do: (*run).journal}}
-	if r.have(progPodman) {
+	done := true
+	podman, looked := r.have(progPodman)
+	done = done && looked
+	if podman {
 		steps = append(steps, action{name: nameContainers, do: (*run).sweepContainers})
 	}
-	if r.have(progFlatpak) {
+	flatpak, looked := r.have(progFlatpak)
+	done = done && looked
+	if flatpak {
 		steps = append(steps, action{name: nameFlatpak, do: (*run).flatpak})
 	}
 	steps = append(steps, action{name: nameTrash, do: (*run).trash})
-	done := true
 	for _, s := range steps {
 		if ctx.Err() != nil {
 			return false

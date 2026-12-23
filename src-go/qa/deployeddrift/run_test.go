@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/fstest"
 )
@@ -25,6 +26,22 @@ type world struct {
 	unreadOn string            // a host path that fails to open
 	links    map[string]string // a symlinked root and its target (the Resolve seam)
 	resolve  error
+	// unlooked maps a repo path to the error a stat of it fails with.
+	unlooked map[string]error
+}
+
+// repoFS is the repo with some paths that cannot be looked at.
+type repoFS struct {
+	fs.FS
+
+	unlooked map[string]error
+}
+
+func (r repoFS) Stat(name string) (fs.FileInfo, error) {
+	if err := r.unlooked[name]; err != nil {
+		return nil, &fs.PathError{Op: "stat", Path: name, Err: err}
+	}
+	return fs.Stat(r.FS, name)
 }
 
 type result struct {
@@ -41,7 +58,6 @@ func file(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(tex
 // withPlaybooks adds the plays every scenario needs (E6) plus any extra lines in one more play.
 func (w *world) withPlaybooks(extra map[string]string) *world {
 	w.repo["playbooks/imports/optional/common/play-vm-test-lab.yml"] = file("- hosts: all\n")
-	w.repo["playbooks/imports/play-agent-bus.yml"] = file("- hosts: all\n")
 	for p, text := range extra {
 		w.repo[p] = file(text)
 	}
@@ -53,12 +69,6 @@ func (w *world) withPairFiles() *world {
 	for _, f := range []string{
 		"files/home/.local/share/vmtest/a", "fedora-install/ks-vm-a.cfg",
 		"files/home/.config/systemd/user/vmtest-a", "helpers/vmtest/a.py",
-		"files/usr/local/sbin/agent-bus-install", "files/usr/local/bin/agent-bus",
-		"files/usr/local/share/agent-bus/a", "files/etc/systemd/system/agent-bus-a",
-		"files/opt/claude-yolo/optional/agent-bus/a",
-		"files/opt/claude-yolo/optional/agent-bus/plugin/pingbus/.claude-plugin/a",
-		"files/opt/claude-yolo/optional/agent-bus/plugin/pingbus/hooks/a",
-		"files/opt/claude-yolo/optional/agent-bus/plugin/pingbus/skills/pingbus/a",
 	} {
 		w.repo[f] = file("x")
 	}
@@ -94,7 +104,7 @@ func (w *world) run(args ...string) result {
 	}
 	env := Env{
 		Stdout: &out, Stderr: &errOut, Cwd: w.root, Home: w.home,
-		Open: func(string) fs.FS { return w.repo },
+		Open: func(string) fs.FS { return repoFS{FS: w.repo, unlooked: w.unlooked} },
 		Host: host,
 		Resolve: func(p string) (string, error) {
 			if w.resolve != nil {
@@ -149,12 +159,41 @@ func TestE1UnknownArgumentAndMissingValueAreExitTwo(t *testing.T) {
 	base().run("--root", "--scripts", "x").expect(t, ExitCannotRun)
 }
 
+func TestE1AValueErrorDoesNotPrintTheUsagePage(t *testing.T) {
+	r := base().run("--root")
+	r.expect(t, ExitCannotRun)
+	contains(t, "stderr", r.errOut, "ERROR: --root needs a directory")
+	if strings.Contains(r.errOut, "usage:") {
+		t.Fatalf("a value error printed the usage page: %q", r.errOut)
+	}
+}
+
 // E4
 func TestE4MissingSourceDirectoryIsExitTwo(t *testing.T) {
 	w := newWorld().withPlaybooks(nil)
 	r := w.run()
 	r.expect(t, ExitCannotRun)
 	contains(t, "stderr", r.errOut, "ERROR: source directory not found: /repo/files/home/.local/bin")
+}
+
+// E4: a source path that could not be looked at is exit 2 saying so, never a path that is not
+// there: the bin directory, the playbooks directory and the play a pair names.
+func TestE4APathThatCannotBeLookedAtIsExitTwo(t *testing.T) {
+	loop := syscall.ELOOP
+	for name, path := range map[string]string{
+		"the bin directory":       "files/home/.local/bin",
+		"the playbooks directory": "playbooks",
+		"a pair's play":           "playbooks/imports/optional/common/play-vm-test-lab.yml",
+	} {
+		w := base()
+		w.unlooked = map[string]error{path: loop}
+		r := w.run()
+		r.expect(t, ExitCannotRun)
+		contains(t, name+" stderr", r.errOut, "cannot look at "+path)
+		if strings.Contains(r.errOut, "not found") || strings.Contains(r.errOut, "is missing") {
+			t.Errorf("%s: taken for absent: %s", name, r.errOut)
+		}
+	}
 }
 
 func TestE4MissingPlaybooksIsExitTwo(t *testing.T) {
@@ -200,19 +239,19 @@ func TestE5DestMatchIsAnchoredAndDotIsLiteral(t *testing.T) {
 // E6
 func TestE6MissingDeployingPlayIsExitTwo(t *testing.T) {
 	w := base()
-	delete(w.repo, "playbooks/imports/play-agent-bus.yml")
+	delete(w.repo, "playbooks/imports/optional/common/play-vm-test-lab.yml")
 	w.repo["playbooks/other.yml"] = file("x")
 	r := w.run()
 	r.expect(t, ExitCannotRun)
-	contains(t, "stderr", r.errOut, "playbooks/imports/play-agent-bus.yml")
+	contains(t, "stderr", r.errOut, "playbooks/imports/optional/common/play-vm-test-lab.yml")
 }
 
 func TestE6PairMatchingNothingIsExitTwo(t *testing.T) {
 	w := base()
-	delete(w.repo, "files/usr/local/bin/agent-bus")
+	delete(w.repo, "fedora-install/ks-vm-a.cfg")
 	r := w.run()
 	r.expect(t, ExitCannotRun)
-	contains(t, "stderr", r.errOut, "files/usr/local/bin/agent-bus matches no repo file")
+	contains(t, "stderr", r.errOut, "fedora-install/ks-vm-*.cfg matches no repo file")
 }
 
 // E7
@@ -270,20 +309,21 @@ func TestE11NotInstalledIsCountedAndNeverAFailure(t *testing.T) {
 	w.host["home/user/.local/bin/one"] = file("a")
 	r := w.run()
 	r.expect(t, ExitOK)
-	// 1 bin match; 1 bin not installed + 12 extra-table files not installed.
-	contains(t, "stdout", r.out, "✓ deployed-drift: 1 deployed script(s) match the repo; 13 not installed on this host; 0 template(s) not byte-comparable")
+	// 1 bin match; 1 bin not installed + 4 extra-table files not installed.
+	contains(t, "stdout", r.out, "✓ deployed-drift: 1 deployed script(s) match the repo; 5 not installed on this host; 0 template(s) not byte-comparable")
 }
 
 func TestE10ExtraPairIsComparedAgainstItsDirectory(t *testing.T) {
 	w := base()
-	w.repo["files/usr/local/bin/agent-bus"] = file("new")
-	w.host["usr/local/bin/agent-bus"] = file("old")
+	w.repo["helpers/vmtest/a.py"] = file("new")
+	w.host["usr/local/lib/ccy-helpers/helpers/vmtest/a.py"] = file("old")
 	r := w.run()
 	r.expect(t, ExitFailed)
-	contains(t, "stderr", r.errOut, "  files/usr/local/bin/agent-bus\n")
-	contains(t, "stderr", r.errOut, "    deployed: /usr/local/bin/agent-bus\n")
-	contains(t, "stderr", r.errOut, "    ansible-playbook playbooks/imports/play-agent-bus.yml\n")
-	contains(t, "stderr", r.errOut, "✗ deployed-drift: 1 of 1 deployed script(s) differ from the repo; 11 not installed on this host; 0 template(s) not byte-comparable")
+	contains(t, "stderr", r.errOut, "  helpers/vmtest/a.py\n")
+	contains(t, "stderr", r.errOut, "    deployed: /usr/local/lib/ccy-helpers/helpers/vmtest/a.py\n")
+	contains(t, "stderr", r.errOut, "    queue it in CLAUDE/Plan/meta-deploy.list:\n    playbooks/imports/optional/common/play-vm-test-lab.yml\n")
+	lacks(t, "stderr", r.errOut, "ansible-playbook")
+	contains(t, "stderr", r.errOut, "✗ deployed-drift: 1 of 1 deployed script(s) differ from the repo; 3 not installed on this host; 0 template(s) not byte-comparable")
 }
 
 func TestE10HomeRelativeDirectoriesFollowHome(t *testing.T) {
@@ -302,8 +342,8 @@ func TestE10RequestPyIsExcludedFromHelpersOnly(t *testing.T) {
 	w.host["usr/local/lib/ccy-helpers/helpers/vmtest/request.py"] = file("other")
 	w.run().expect(t, ExitOK)
 	// the exclusion belongs to the helpers entry: the same name elsewhere is compared.
-	w.repo["files/usr/local/share/agent-bus/request.py"] = file("repo")
-	w.host["usr/local/share/agent-bus/request.py"] = file("other")
+	w.repo["files/home/.local/share/vmtest/request.py"] = file("repo")
+	w.host["home/user/.local/share/vmtest/request.py"] = file("other")
 	w.run().expect(t, ExitFailed)
 }
 
@@ -343,10 +383,13 @@ func TestE13TierOneNamesTheDeclaringPlayAndNotACommentOrANeighbour(t *testing.T)
 	r.expect(t, ExitFailed)
 	contains(t, "stderr", r.errOut, "    repo:     /repo/files/home/.local/bin/ftp-camera\n")
 	contains(t, "stderr", r.errOut, "    deployed: /home/user/.local/bin/ftp-camera\n")
-	contains(t, "stderr", r.errOut, "    ansible-playbook playbooks/play-a.yml\n    ansible-playbook playbooks/play-b.yml\n")
+	contains(t, "stderr", r.errOut, "    queue it in CLAUDE/Plan/meta-deploy.list:\n    playbooks/play-a.yml\n    playbooks/play-b.yml\n")
 	lacks(t, "stderr", r.errOut, "play-c.yml")
 	lacks(t, "stderr", r.errOut, "play-d.yml")
+	lacks(t, "stderr", r.errOut, "ansible-playbook")
 	contains(t, "stderr", r.errOut, "The repo and the host disagree")
+	contains(t, "stderr", r.errOut, "ask the host agent to run ./CLAUDE/Plan/meta-deploy.bash")
+	lacks(t, "stderr", r.errOut, "Deploy, test, THEN commit")
 	contains(t, "stderr", r.errOut, "CLAUDE/InfrastructureAsCode.md")
 }
 
@@ -360,7 +403,8 @@ func TestE13TierTwoUsesTheTemplatedSrcPlayAndTheWholeWordName(t *testing.T) {
 	contains(t, "stderr", r.errOut, "(no playbook references this file — it may be orphaned)")
 	w.repo["playbooks/loop.yml"] = file("src: \"{{ root }}/files/home/.local/bin/{{ item }}\"\nloop: [lan, qnap]\n")
 	r = w.run()
-	contains(t, "stderr", r.errOut, "ansible-playbook playbooks/loop.yml")
+	contains(t, "stderr", r.errOut, "    playbooks/loop.yml\n")
+	lacks(t, "stderr", r.errOut, "ansible-playbook")
 }
 
 // E15 E16
@@ -371,7 +415,7 @@ func TestE15PassLineAlwaysStatesAllThreeCountsAndListsTemplates(t *testing.T) {
 	w.repo["playbooks/p.yml"] = file("dest: /.local/bin/a\ndest: /.local/bin/b\n")
 	r := w.run()
 	r.expect(t, ExitOK)
-	contains(t, "stdout", r.out, "✓ deployed-drift: 0 deployed script(s) match the repo; 12 not installed on this host; 2 template(s) not byte-comparable\n")
+	contains(t, "stdout", r.out, "✓ deployed-drift: 0 deployed script(s) match the repo; 4 not installed on this host; 2 template(s) not byte-comparable\n")
 	contains(t, "stdout", r.out, "    template (rendered, so not compared): a.j2 -> a\n    template (rendered, so not compared): b.j2 -> b\n")
 	if r.errOut != "" {
 		t.Errorf("a pass wrote to stderr: %q", r.errOut)

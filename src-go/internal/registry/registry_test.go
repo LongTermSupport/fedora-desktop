@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 func env(m map[string]string) func(string) string {
@@ -61,7 +61,7 @@ func TestDirRefusesRelativeBases(t *testing.T) {
 func sample() Record {
 	return Record{
 		Name: "ccy-proj", Dir: "/srv/proj", Launcher: "/usr/local/bin/ccy", Prefix: "ccy",
-		Restore: true, Compose: "started", Args: []string{"--teams", "1@alpha", "", "a=b"},
+		Restore: true, Compose: "started", Args: []string{"--teams", "1@alpha", "--model", "", "--name", "a=b"},
 	}
 }
 
@@ -80,7 +80,7 @@ func TestWriteReadRoundTripAndFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "ccy-session-record 1\nname=ccy-proj\ndir=/srv/proj\nlauncher=/usr/local/bin/ccy\nprefix=ccy\nrestore=yes\ncompose=started\narg=--teams\narg=1@alpha\narg=\narg=a=b\n"
+	want := "ccy-session-record 1\nname=ccy-proj\ndir=/srv/proj\nlauncher=/usr/local/bin/ccy\nprefix=ccy\nrestore=yes\ncompose=started\narg=--teams\narg=1@alpha\narg=--model\narg=\narg=--name\narg=a=b\n"
 	if string(raw) != want {
 		t.Fatalf("file:\n%q\nwant:\n%q", raw, want)
 	}
@@ -387,8 +387,8 @@ func TestSetTeamsWritesTheSeatsBeforeTheFirstDoubleDash(t *testing.T) {
 		{"ccy", "1@a", []string{"--no-ssh", "--", "do", "it"}, []string{"--no-ssh", "--teams", "1@a", "--", "do", "it"}, false},
 		{"ccy", "1@a", []string{"--teams", "2@b", "--", "--teams", "words"}, []string{"--teams", "1@a", "--", "--teams", "words"}, false},
 		{"ccy", "", []string{"--teams", "2@b", "--", "--teams", "words"}, []string{"--", "--teams", "words"}, false},
-		{"cc", "1@a", []string{"--model", "x", "--", "--teams", "2@b"}, []string{"--model", "x", "--teams", "1@a", "--"}, true},
-		{"cc", "", []string{"--", "hi", "--teams", "2@b"}, []string{"--bus", "--", "hi"}, true},
+		{"cc", "1@a", []string{"--model", "x", "--bus"}, []string{"--model", "x", "--teams", "1@a"}, true},
+		{"cc", "", []string{"--model", "x", "--teams", "2@b"}, []string{"--model", "x", "--bus"}, true},
 	} {
 		rec := sample()
 		rec.Prefix, rec.Args = c.prefix, c.args
@@ -412,22 +412,44 @@ func TestSetTeamsWritesTheSeatsBeforeTheFirstDoubleDash(t *testing.T) {
 	}
 }
 
+// A cc record holding "--" is one its restore refuses, so setting its seats never writes it back
+// (issue lts-agentic-ccy#117): the refusal names the word and the record is left as it was.
+func TestSetCCTeamsRefusesARecordItsRestoreRefuses(t *testing.T) {
+	s := newStore(t)
+	for _, args := range [][]string{{"--model", "x", "--", "--teams", "2@b"}, {"--", "hi", "--teams", "2@b"}} {
+		name := writeRaw(t, s, "cc", args...)
+		for _, seats := range []string{"1@a", ""} {
+			err := s.SetCCTeams(name, seats)
+			var refused *ReplayWordError
+			if !errors.As(err, &refused) || refused.Word != "--" {
+				t.Fatalf("cc %q with %q: err = %v; want '--' refused", args, seats, err)
+			}
+		}
+		got, err := s.Get(name)
+		if err != nil || !slices.Equal(got.Args, args) {
+			t.Fatalf("cc %q: the refused record changed: %q, %v", args, got.Args, err)
+		}
+	}
+}
+
 func TestSetTeamsWithNoRecordIsAnError(t *testing.T) {
 	if err := newStore(t).SetTeams("ghost", "a@b"); !errors.Is(err, ErrNoRecord) {
 		t.Fatalf("missing: %v", err)
 	}
 }
 
-func TestRemoveIsIdempotent(t *testing.T) {
+func TestRemoveSessionIsIdempotent(t *testing.T) {
 	s := newStore(t)
-	if err := s.Remove("ghost"); err != nil {
+	if err := s.RemoveSession("ghost"); err != nil {
 		t.Fatalf("absent: %v", err)
 	}
 	if err := s.Write(sample()); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Remove("ccy-proj"); err != nil {
-		t.Fatal(err)
+	for range 2 {
+		if err := s.RemoveSession("ccy-proj"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := s.Get("ccy-proj"); !errors.Is(err, ErrNoRecord) {
 		t.Fatalf("still there: %v", err)
@@ -456,14 +478,14 @@ func TestListSeparatesReadableFromUnreadable(t *testing.T) {
 	for _, r := range list.Records {
 		names = append(names, r.Name)
 	}
-	if !slices.Equal(names, []string{"a", "b"}) || !slices.Equal(list.Unreadable, []string{"broken"}) {
-		t.Fatalf("%v / %v", names, list.Unreadable)
+	if !slices.Equal(names, []string{"a", "b"}) || !slices.Equal(list.UnreadableFiles, []string{filepath.Join(s.Dir(), "broken")}) {
+		t.Fatalf("%v / %v", names, list.UnreadableFiles)
 	}
 }
 
 func TestListOfAbsentDirectoryIsEmpty(t *testing.T) {
 	list, err := newStore(t).List()
-	if err != nil || len(list.Records) != 0 || len(list.Unreadable) != 0 {
+	if err != nil || len(list.Records) != 0 || len(list.UnreadableFiles) != 0 {
 		t.Fatalf("%+v, %v", list, err)
 	}
 }
@@ -528,7 +550,7 @@ func TestBashWritesGoReads(t *testing.T) {
 	}
 	bash(t, state, `ccy_registry_write cc-other /d /l cc yes`)
 	list, err := s.List()
-	if err != nil || len(list.Records) != 2 || len(list.Unreadable) != 0 {
+	if err != nil || len(list.Records) != 2 || len(list.UnreadableFiles) != 0 {
 		t.Fatalf("%+v, %v", list, err)
 	}
 }
@@ -545,7 +567,7 @@ func TestGoWritesBashReads(t *testing.T) {
 	}
 	out := bash(t, state, `ccy_registry_read "$(ccy_registry_dir)/ccy-proj"
 printf '%s|%s|%s|%s|%s|%s|%s\n' "$REC_NAME" "$REC_DIR" "$REC_LAUNCHER" "$REC_PREFIX" "$REC_RESTORE" "$REC_COMPOSE" "${REC_ARGS[*]}"`)
-	if out != "ccy-proj|/srv/proj|/usr/local/bin/ccy|ccy|yes|started|--teams 1@alpha  a=b\n" {
+	if out != "ccy-proj|/srv/proj|/usr/local/bin/ccy|ccy|yes|started|--teams 1@alpha --model  --name a=b\n" {
 		t.Fatalf("bash saw %q", out)
 	}
 }

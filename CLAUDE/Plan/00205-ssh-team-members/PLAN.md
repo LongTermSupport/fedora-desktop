@@ -1,6 +1,6 @@
 # Plan 00205: ssh team members
 
-**Status**: In Progress (research done; owner decisions open, nothing built)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/141; a fresh plan is made there
 **Created**: 2026-10-16
 **Owner**: joseph
 **Priority**: Medium

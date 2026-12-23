@@ -16,37 +16,25 @@
 # Adding a module is a decision: say why it is needed and who needs it. A module pulled in by
 # another one names the module that requires it.
 
-# The Charm TUI stack (D1): one vendor, MIT licensed, the libraries gum itself is built on.
-module	charm.land/bubbletea/v2	The TUI engine: one long-running program per tool run, model, update and view (D1).
-module	charm.land/bubbles/v2	The standard components on Bubble Tea: key bindings and the help footer now; list, text input and viewport for the frame's body.
-module	charm.land/lipgloss/v2	Styling and layout of the frame: colours by terminal index, borders, joins.
-module	github.com/charmbracelet/x/ansi	ANSI-aware string width, truncation and stripping; required by all three Charm libraries, and the frame's tests strip styling with it.
+# The kit (Plan 00270 Phase 2): this repository's own shared leaves, extracted to a module of their own.
+module	github.com/LongTermSupport/lts-agentic-go-kit	The shared leaves every command here builds on (the process seam, terminal, prompts, files, git, the clock and the test helpers), moved out of src-go/internal to their own repository and required at a tag (Plan 00270 Task 2.5).
+module	github.com/LongTermSupport/lts-agentic-teamchat	The agent team bus v2 (teamchat): its published API (declarations, paths, proto, seat, status and the rest of teamchatAPI) that lightning, installplay and checkoutguards build on, moved out of src-go/internal/teamchat to its own repository and required at a tag (Plan 00270 Task 3.1).
+
+# Charm (D1), MIT licensed: the one Charm module still built here.
+module	github.com/charmbracelet/x/ansi	ANSI-aware string width, truncation and stripping, which the kit's ui package (imported by ccc and the other prompting commands) wraps text with.
 
 # YAML (Plan 00192 SPEC-gh-account-setup.md D3): the version the qa module already uses.
 module	go.yaml.in/yaml/v3	Reads localhost.yml's github_accounts as YAML, node by node, so a vaulted value is data and the file's order is kept (gh-account-setup), with no Python program embedded to do it.
 
-# Required by the Charm libraries.
-module	github.com/charmbracelet/colorprofile	Detects the terminal's colour support and downsamples styled output to it, so NO_COLOR and dumb terminals get plain text (Bubble Tea, Lip Gloss).
-module	github.com/charmbracelet/ultraviolet	Bubble Tea v2's cell-based renderer and input decoder (Bubble Tea, Lip Gloss).
-pseudo	github.com/charmbracelet/ultraviolet	Charm has never tagged it; Bubble Tea v2.1.0 and Lip Gloss v2.0.6 require commits of it, and this is the newer of the two (Lip Gloss's). Re-check at every Charm bump.
-module	github.com/charmbracelet/x/term	Raw mode and window size of the terminal (Bubble Tea).
-module	github.com/charmbracelet/x/termios	The termios calls behind raw mode on Linux (Ultraviolet).
-module	github.com/charmbracelet/x/windows	The Windows console calls of Ultraviolet; listed in go.mod by the module graph, never compiled for Linux.
-module	github.com/clipperhouse/displaywidth	The display width of a string in terminal cells (Lip Gloss).
+# Required by x/ansi.
+module	github.com/clipperhouse/displaywidth	The display width of a string in terminal cells (x/ansi).
 module	github.com/clipperhouse/uax29/v2	Unicode grapheme segmentation, so a combined character counts as one cell (x/ansi).
-module	github.com/lucasb-eyer/go-colorful	Colour conversion for downsampling and blending (Bubble Tea, Lip Gloss).
+module	github.com/lucasb-eyer/go-colorful	Colour conversion (x/ansi).
 module	github.com/mattn/go-runewidth	The cell width of East Asian and other wide runes (x/ansi).
-module	github.com/muesli/cancelreader	A cancellable terminal read, so Bubble Tea can hand the terminal to a child process and take it back (Bubble Tea).
-module	github.com/rivo/uniseg	Unicode grapheme clusters and widths (Lip Gloss).
-module	github.com/xo/terminfo	Reads the terminfo database to learn the terminal's colour support (colorprofile).
-module	golang.org/x/sync	errgroup, from the Go project (Ultraviolet).
-module	golang.org/x/sys	The ioctl and system calls of terminal handling, from the Go project (Bubble Tea, x/term, Ultraviolet), and directly the window-size ioctl of term.FileColumns, which ccy-teams lays its table out to.
+module	golang.org/x/sys	Unix system calls, from the Go project, imported directly (internal/bus/seat and the terminal-width ioctl of term.FileColumns).
 
 # The teamchat protocol (Plan 00209).
 module	github.com/yuin/goldmark	The CommonMark parser with GitHub's tables, MIT licensed, no dependencies, the one the qa module's docs gate already reads markdown with: teamchat/richtext parses an agent's markdown with it and draws the HTML Element shows itself, node by node (Plan 00241 Phase 3); goldmark's own HTML renderer is not used.
 module	golang.org/x/text	Unicode NFKC normalisation (unicode/norm), from the Go project: the delivery envelope's escaper shows a character only when its NFKC form holds no quote, backslash, angle bracket or control (teamchat/proto, A 13.4); its tables are pinned equal to unicode.Version by a test.
-# The same module (listed above for gh-account-setup) is also the host_vars reader of the teamchat declarations (teamchat/declare/hostvars, DC17), which ccy-teams alone is to import; the keepout rows below keep it out of the teamchat binaries.
+# The same module (listed above for gh-account-setup) is also the host_vars reader of the teamchat declarations (teamchat/declare/hostvars, DC17).
 module	github.com/godbus/dbus/v5	The D-Bus client, pure Go with no cgo, the one coreos/go-systemd builds on (requires only golang.org/x/sys, listed above): unit jobs and state of the homeservers for teamchat-admin's apply, remove and the health tick (teamchat/units, SD1-SD9, DC17), so a job waits for its JobRemoved instead of parsing systemctl's output; and an LXC guest's own systemd over its private socket, peer to peer (teamchat/host/lxc/guestbus, SU2).
-keepout	go.yaml.in/yaml/v3	./cmd/teamchat-admin	teamchat-admin runs as root and reads its declarations as JSON only (DC17, security 13): no YAML parser in the root binary.
-keepout	go.yaml.in/yaml/v3	./cmd/teamchat	the member binary reads JSON only (B 2.2, SPEC-n3 CL1): no YAML parser in the binary every member session runs.
-keepout	github.com/godbus/dbus/v5	./cmd/teamchat	the member binary speaks no D-Bus (SPEC-n3 CL1, gap 13).

@@ -1,0 +1,113 @@
+# ccy, the container launcher and its host commands (Plan 00270 Task 4.3): the release of
+# LongTermSupport/lts-agentic-ccy that play-claude-yolo.yml, play-podfreeze.yml and
+# play-lxcfreeze.yml install. Nothing of ccy is built here any more.
+# @see https://github.com/LongTermSupport/lts-agentic-ccy/releases/tag/v0.1.69
+#
+#   ccy_version        the release tag. The tarball's VERSION file and its launcher's CCY_VERSION
+#                      carry it without the v; the play refuses a tarball that says otherwise.
+#   ccy_source_commit  the tagged commit, which the tarball's source-commit file names: the image's
+#                      builder stage builds ccy-start-claude from it.
+#   ccy_image_go       the Go the release's image is built with (GOTOOLCHAIN=local), the ARG
+#                      GO_VERSION of the tarball's Dockerfile; no release asset states it, so
+#                      tasks/ccy-release-tree.yml refuses a tarball whose ARG GO_VERSION is not
+#                      this value. A bump sets it from the new tarball, and the
+#                      ccy-image-go-behind gate holds it to
+#                      vars/golang.yml's ccy_image_go_floor and every go directive here.
+#   ccy_container_version  the image's LABEL claude-yolo-version in the tarball's Dockerfile, the
+#                      container its launcher requires; ccy_teamchat_version, its ARG
+#                      TEAMCHAT_VERSION, the teamchat the image carries. tasks/ccy-release-tree.yml
+#                      refuses a tarball that says otherwise, and the ccy-release-drift test holds
+#                      this tree's recorded container version and teamchat-release.pin to them.
+#   ccy_sha256        one line per release asset installed: <command>-linux-<goarch> for each
+#                      architecture, and ccy-<version without v>.tar.gz (the launcher, its libs,
+#                      the cc files and the image's build context).
+#   ccy_libs           every file of the tarball's files/var/local/claude-yolo/lib/ the launcher
+#                      runs or sources, which tasks/claude-yolo-image.yml installs beside it and
+#                      scripts/test-ccy-info-flags.bash lays out (it fails on a tarball lib not
+#                      listed). A bump checks this list against the new tarball's lib/.
+#   ccy_lib_commands   the release commands the libs run by name, each mapped to that name: the
+#                      release's asset is <command>-linux-<goarch>, but from v0.1.6 the libs call
+#                      _ccy-network-policy and _ccy-token-usable (Plan 00286's machine-only
+#                      prefix; Go skips a cmd/ directory starting with _, so the assets keep the
+#                      plain names). play-claude-yolo.yml installs each under the mapped name and
+#                      removes the copy under the release name when the two differ, and
+#                      scripts/test-ccy-info-flags.bash fails on a _ccy- name the libs call that
+#                      no entry maps to. A bump sets these to what the new tarball's libs call.
+#
+# tasks/ccy-release-command.yml and tasks/ccy-release-tree.yml download each asset on the target
+# and refuse it unless its sha256 is the one below; these reviewed pins are the integrity proof,
+# so nothing about trust is read from the network at install time. A bump takes the sums from the
+# release's sha256sums.txt after verifying that file's signature against the release-signers file
+# of the tagged commit (ssh-keygen -Y verify -I release -n file), and checks the tag is a signed
+# tag on that commit. A version bump changes every line below up to ccy_lib_commands.
+# Tracked by scripts/check-pinned-versions.bash through vars/version-pins.yml.
+ccy_version: v0.1.69
+ccy_source_commit: 87839822185f74b0e38a2dfcf9ac356a2c190619
+ccy_image_go: "1.27.5"
+ccy_container_version: 2.84.738
+ccy_teamchat_version: v0.1.69
+ccy_sha256:
+  cc-claude-linux-amd64: f9a79716ad9fbdf61b49a127cdbb20be657f6a3bc5a34e2525dd8efbbb604925
+  cc-claude-linux-arm64: 98044669e287f9053a3b3f85dc200a3b703c2e201896bb25a48f828ed44f6701
+  cc-project-dir-linux-amd64: 4e6378df3a2d8c4b8c4d4566f889e3b2b682ee2e6d155677874c278ae8557649
+  cc-project-dir-linux-arm64: 7bdb4c5b35dcb2886e3fc659041ffa32975b7b515eeaf5e0a1a9fbdcc717fc42
+  cc-token-linux-amd64: 8a1b87a2a719e345ea0140de1116397f984877b11bfe94eab93dffe9c95fc78e
+  cc-token-linux-arm64: 115e4941cb15d214dc2c82ebc318ba09204484c4e5b4269471cac3d300bb58a1
+  ccy-0.1.69.tar.gz: 8b4985af19af932579d2128c502849340ba27f17bbb6b2f3218af11b89f715d0
+  ccy-network-policy-linux-amd64: 4100ffba8612b13150f2d386692c0416294ff21bd4323e1e8f4beb51dd171d1e
+  ccy-network-policy-linux-arm64: ea7ccd43a8b9c136d80bb02c6b58165812b790a5a6a19952ccdf55be2fa92dd1
+  ccy-session-screen-watch-linux-amd64: 8174e8259a49eb92b85f087ff51732b522befe709be73b46e0ba6b729dcb9edd
+  ccy-session-screen-watch-linux-arm64: bef26fe9f2c5bbe36ac3fd70854fe65ee4f3260914bb79c9333cba400bf07c31
+  ccy-session-token-failover-linux-amd64: 43d5d29566e0be03ea301e80589b2e7f956b5c67183f69347a2c6389d40bc4d3
+  ccy-session-token-failover-linux-arm64: 04780c503366797e231c65ad93364c75a12ffcc707efde92ae42b4f91922f239
+  ccy-sessions-linux-amd64: c4a9f9fdda89496214276b1002d235997cc5d8095a7f19f793bab8873182745e
+  ccy-sessions-linux-arm64: a98e5ac58fe6e53c6759acef1a04e5519ec9fac88542f5850c601c80e37fd72c
+  ccy-ssh-alias-linux-amd64: 6c6f37173da1bb5d935694e9b4fc31eb2a67e6369a05a94719e508fd1d579d8e
+  ccy-ssh-alias-linux-arm64: a8ac3e8527fd48a278d384f936e5fe402d97f6c0c53e2a1cd7898d1b8a97e4c3
+  ccy-teams-linux-amd64: 44c984712eff1ca540c847b10184bc7de54bafb7e87347bfa6a6beaecf6eb679
+  ccy-teams-linux-arm64: aa59d92e9247cd768bc41155d8aa738e2b28b03eb49dae464b8c521472b22452
+  ccy-token-usable-linux-amd64: 953d6a604ae6939d8e4890bcf0b53006e90e166345f2ac57811a020f6b1a8060
+  ccy-token-usable-linux-arm64: bb18d1fa67773c9382c525c8bb6a02a495b302446b4e65464803a15f906cfe59
+  claude-yolo-linux-amd64: e95ec412d90631881df1d42fab0055b914b34e14ebb171cb389142eb092494d0
+  claude-yolo-linux-arm64: b3b13ede4708f49ae4387d421ed2835033a69413ec8c01753ba70b8c19cc1f07
+  lxcfreeze-linux-amd64: 967357f8d8b8b877fbb9e38e85e0f908f1773d8efad3b38b58a7587460d380bf
+  lxcfreeze-linux-arm64: e3c4b5aa29f73841896ef7e1b546677f5028d91264f47924f49a602971321d31
+  podfreeze-linux-amd64: c508721021092d5f4f1c99d0de6878ab7f0edf07b8ff8169d7153eba04e810ef
+  podfreeze-linux-arm64: 2eb8d383176a24f0d82a764c6914f0193a76a263d02dcca00eeaf7f7718bef7e
+  qa-lxc-attach-streams-linux-amd64: c813d0b1bf3ac72b8d209c96d8f17a4de6f08dbff222d2ed1c134bcb0a4e7bc0
+  qa-lxc-attach-streams-linux-arm64: 76df875932a783d7743e19a4a1aac71d6ace4410006f48c37435e0d3b26bb4d3
+ccy_lib_commands:
+  ccy-network-policy: _ccy-network-policy
+  ccy-ssh-alias: _ccy-ssh-alias
+  ccy-token-usable: _ccy-token-usable
+ccy_libs:
+  - common-pure.bash
+  - common.bash
+  - host-paths.bash
+  - token-handoff.bash
+  - launcher-path.bash
+  - ssh-handling.bash
+  - ssh-alias.bash
+  - token-management.bash
+  - prompt-read.bash
+  - token-usable.bash
+  - unattended-stop.bash
+  - network-management.bash
+  - dockerfile-custom.bash
+  - docker-health.bash
+  - docker-network-cleanup.bash
+  - tmux-session.bash
+  - session-registry.bash
+  - restart-request.bash
+  - session-lifecycle.bash
+  - agent-bus-membership.bash
+  - agent-bus-seats.bash
+  - image-build-lock.bash
+  - image-build-prune.bash
+  - image-build.bash
+  - network-policy.bash
+  - agent-choice.bash
+  - launch-summary.bash
+  - build-failure-prompt.bash
+  - container-limits.bash
+  - ssh_agent_filter.py

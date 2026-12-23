@@ -118,47 +118,16 @@ clear_network_preference() {
     rm -f -- "$network_file"
 }
 
-# The Quick Launch config, relative to the project directory: the launcher's save_launch_config
-# writes it after every launch and load_launch_config offers it on the next plain one (and a
-# session restore takes it unasked), joining its LAST_NETWORK.
-CCY_QUICK_LAUNCH_CONFIG=".claude/ccy/.last-launch.conf"
-
 # The network the Quick Launch config names, printed; nothing when there is no config or it
-# names none. Read with awk rather than sourced: only the one key is wanted here.
+# names none. The Go front reads the file (F16): the launcher never parses it here.
 _quick_launch_network() {
-    [ -f "$CCY_QUICK_LAUNCH_CONFIG" ] || return 0
-    awk -F'"' '/^LAST_NETWORK="/ { print $2; exit }' "$CCY_QUICK_LAUNCH_CONFIG"
+    "$SCRIPT_DIR/claude-yolo" --launch-network "$PWD"
 }
 
-# Blank LAST_NETWORK in the Quick Launch config when it names $1. Every other line is kept as
-# it is, and the rewrite is made beside the file (private, as the launcher makes it) and then
-# moved into place, so the launcher never reads half of one.
+# Blank LAST_NETWORK in the Quick Launch config when it names $1 (the Go front, F16: a file
+# no approval covers is removed instead, so a forget never approves a container's choices).
 _forget_quick_launch_network() {
-    local network="$1" file="$CCY_QUICK_LAUNCH_CONFIG" named tmp
-    if ! named=$(_quick_launch_network); then
-        print_error "Could not read the Quick Launch config $file, so whether it names $network is unknown."
-        return 1
-    fi
-    [ "$named" = "$network" ] || return 0
-    tmp="$file.tmp.$$"
-    if ! (umask 077 && WANT="LAST_NETWORK=\"$network\"" awk '$0 == ENVIRON["WANT"] { print "LAST_NETWORK=\"\""; next } { print }' "$file" >"$tmp") ||
-        ! mv -f -- "$tmp" "$file"; then
-        [ ! -f "$tmp" ] || rm -f -- "$tmp"
-        print_error "Could not rewrite the Quick Launch config $file, so it still names $network and accepting Quick Launch would join it again."
-        return 1
-    fi
-    # The rewrite replaces only the exact line the launcher writes. A hand-edited one (a
-    # trailing space or comment, a CR) still reads as naming the network, so it is read again.
-    if ! named=$(_quick_launch_network); then
-        print_error "Could not read the Quick Launch config $file back after rewriting it, so whether it still names $network is unknown."
-        return 1
-    fi
-    if [ "$named" = "$network" ]; then
-        print_error "$file still names $network on the line: $(awk '/^LAST_NETWORK="/ { print; exit }' "$file" | cat -A)"
-        print_error "That line is not the one ccy writes, so it was left as it is. Edit or delete it, then run the disconnect again."
-        return 1
-    fi
-    echo "Cleared $network from the Quick Launch configuration ($file)."
+    "$SCRIPT_DIR/claude-yolo" --launch-network "$PWD" --forget "$1"
 }
 
 # Say what --connect saved and what it means: the default is invisible otherwise, and it
@@ -267,7 +236,7 @@ connect_to_network() {
             echo ""
 
             while true; do
-                read -rp "${CCY_PROMPT_NETWORK_CONTAINER}0-${#matching_containers[@]}] (0): " selection
+                ccy_read selection "${CCY_PROMPT_NETWORK_CONTAINER}0-${#matching_containers[@]}] (0): "
                 selection=${selection:-0}  # Default to 0 if empty
                 echo ""
 
@@ -392,10 +361,10 @@ connect_to_network() {
 
         while true; do
             if [ -n "$best_match" ]; then
-                read -rp "${CCY_PROMPT_NETWORK_SELECT}0-${#networks[@]}] (0): " selection
+                ccy_read selection "${CCY_PROMPT_NETWORK_SELECT}0-${#networks[@]}] (0): "
                 selection=${selection:-0}  # Default to 0 if empty
             else
-                read -rp "${CCY_PROMPT_NETWORK_SELECT}1-${#networks[@]}]: " selection
+                ccy_read selection "${CCY_PROMPT_NETWORK_SELECT}1-${#networks[@]}]: "
             fi
             echo ""
 
@@ -854,15 +823,9 @@ network_has_running_containers() {
 has_compose_files() {
     COMPOSE_FILES=()
     for pattern in "docker-compose.yml" "docker-compose.yaml" "podman-compose.yml" "podman-compose.yaml" "compose.yml" "compose.yaml"; do
-        if [ -f "$pattern" ]; then
-            COMPOSE_FILES+=("$pattern")
-        fi
+        if [ -f "$pattern" ]; then COMPOSE_FILES+=("$pattern"); fi
     done
-
-    if [ ${#COMPOSE_FILES[@]} -gt 0 ]; then
-        return 0
-    fi
-    return 1
+    [ ${#COMPOSE_FILES[@]} -gt 0 ]
 }
 
 # Check if compose services are running and offer to start if not
@@ -888,17 +851,10 @@ check_and_start_compose_services() {
         return 1
     fi
 
-    echo ""
-    echo "────────────────────────────────────────────────────────────────────────────────"
-    echo "⚠  Network exists but no containers are running"
-    echo "────────────────────────────────────────────────────────────────────────────────"
-    echo ""
-    echo "Network: $network_name"
-    echo ""
-    echo "The network exists but appears to have no running containers."
-    echo "This usually means compose services were stopped but not removed."
-    echo ""
-    echo "Found compose files:"
+    local rule="────────────────────────────────────────────────────────────────────────────────"
+    printf '%s\n' "" "$rule" "⚠  Network exists but no containers are running" "$rule" "" "Network: $network_name" "" \
+        "The network exists but appears to have no running containers." \
+        "This usually means compose services were stopped but not removed." "" "Found compose files:"
     for cf in "${COMPOSE_FILES[@]}"; do
         echo "  • $cf"
     done
@@ -942,13 +898,23 @@ CCY_COMPOSE_UP_RETRY_SECONDS=10
 ccy_compose_up() {
     local name="${1:?ccy_compose_up requires a display name}"
     shift
-    local try=1 tries=1 restore_start=false
-    if [[ "${COMPOSE_MODE:-ask}" == start && "${SESSION_RESTORE:-false}" == true ]]; then
-        restore_start=true
-        tries="$CCY_COMPOSE_UP_TRIES"
-    fi
+    local try=1 tries=1 restore_start=false unattended=false
+    [[ "${COMPOSE_MODE:-ask}" == start && "${SESSION_RESTORE:-false}" == true ]] && restore_start=true && tries="$CCY_COMPOSE_UP_TRIES"
+    # The compose files run as this user: a launch nobody attends starts only the content a
+    # person started or approved, since the container can write them (Plan 00266 Task A.3).
+    if [[ "${COMPOSE_MODE:-ask}" == start ]] && ccy_launch_unattended; then unattended=true; fi
+    ccy-teams internal checkout-pin compose "$unattended" || { [[ "$unattended" == false ]] || ccy_unattended_stop compose-unapproved "the compose files were refused (see above): approve them with ccy-teams approve compose $PWD"; return 1; }
+    # Each try checks the files again and gives compose a private copy of exactly them (-f, with
+    # their checkout paths made absolute) and of the .env (--env-file), written into a private
+    # directory, so compose reads no compose file of the checkout (review 2, S1 and S2; review 3,
+    # item 3; V4 in src-go/internal/checkoutpin/composeargs.go and composecopy.go). It is made in
+    # the launcher's CONFIG_TEMP, which cleanup (the EXIT trap) removes, so an interrupt leaves
+    # no copy of the .env behind (review 4).
+    local private pinned=()
+    private=$(mktemp -d -p "${CONFIG_TEMP:?}") || return 1
     while true; do
-        if "$@" up -d; then
+        if ccy-teams internal checkout-pin compose-files "$1" "$private" && mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" up -d; then
+            rm -rf "$private"
             CCY_COMPOSE_ASK_AGAIN=false
             return 0
         fi
@@ -957,6 +923,7 @@ ccy_compose_up() {
         sleep "$CCY_COMPOSE_UP_RETRY_SECONDS"
         try=$((try + 1))
     done
+    rm -rf "$private"
     if [[ "$restore_start" == true || "${CCY_COMPOSE_ASK_AGAIN:-false}" == true ]]; then
         CCY_COMPOSE_UP_FAILED_TRIES="$tries"
         COMPOSE_MODE=ask
@@ -1048,14 +1015,9 @@ _do_compose_start() {
         if command -v podman-compose &>/dev/null; then
             compose_cmd="podman-compose"
         else
-            echo "⚠ podman-compose not installed"
-            echo ""
-            echo "Install with:"
-            echo "  pip install podman-compose"
-            echo "  # Or: ansible-playbook playbooks/imports/play-podman.yml"
-            echo ""
-            echo "Then run: podman-compose up -d"
-            echo "────────────────────────────────────────────────────────────────────────────────"
+            printf '%s\n' "⚠ podman-compose not installed" "" "Install with:" "  pip install podman-compose" \
+                "  # Or: ansible-playbook playbooks/imports/play-podman.yml" "" "Then run: podman-compose up -d" \
+                "────────────────────────────────────────────────────────────────────────────────"
             return 1
         fi
     else
@@ -1064,10 +1026,8 @@ _do_compose_start() {
         elif command -v docker &>/dev/null && docker compose version &>/dev/null 2>&1; then
             compose_cmd="docker compose"
         else
-            echo "⚠ docker-compose not installed"
-            echo ""
-            echo "Install Docker Compose or use Podman instead."
-            echo "────────────────────────────────────────────────────────────────────────────────"
+            printf '%s\n' "⚠ docker-compose not installed" "" "Install Docker Compose or use Podman instead." \
+                "────────────────────────────────────────────────────────────────────────────────"
             return 1
         fi
     fi
@@ -1105,14 +1065,17 @@ _do_compose_start() {
                         return 0
                     else
                         # Check if any project networks now have containers
-                        local found_networks=()
+                        local found_networks=() network_list
+                        # Captured first: the listing's own status, since one that failed is not
+                        # "no networks" (#295), and a wait "$!" can fail falsely (#321).
+                        network_list=$(container_cmd network ls --format "{{.Name}}") || { echo "$CONTAINER_ENGINE could not list its networks (see above)." >&2; return 1; }
                         while IFS= read -r net; do
-                            if [[ "$net" != "bridge" ]] && [[ "$net" != "host" ]] && [[ "$net" != "none" ]] && [[ "$net" != "podman" ]]; then
+                            if [[ -n "$net" && "$net" != "bridge" ]] && [[ "$net" != "host" ]] && [[ "$net" != "none" ]] && [[ "$net" != "podman" ]]; then
                                 if [[ "$net" == *"$project_name"* ]] && network_has_running_containers "$net"; then
                                     found_networks+=("$net")
                                 fi
                             fi
-                        done < <(container_cmd network ls --format "{{.Name}}" 2>/dev/null)
+                        done <<<"$network_list"
 
                         if [ ${#found_networks[@]} -gt 0 ]; then
                             COMPOSE_NETWORK="${found_networks[0]}"
@@ -1153,20 +1116,11 @@ _compose_already_running() {
     # Determine available compose command (mirrors _do_compose_start logic)
     local compose_cmd=""
     if [[ "$CONTAINER_ENGINE" = "podman" ]]; then
-        local podman_compose_path
-        if podman_compose_path=$(command -v podman-compose 2>/dev/null) && [[ -n "$podman_compose_path" ]]; then
-            compose_cmd="podman-compose"
-        fi
-    else
-        local docker_compose_path
-        if docker_compose_path=$(command -v docker-compose 2>/dev/null) && [[ -n "$docker_compose_path" ]]; then
-            compose_cmd="docker-compose"
-        else
-            local dc_version
-            if dc_version=$(docker compose version 2>/dev/null) && [[ -n "$dc_version" ]]; then
-                compose_cmd="docker compose"
-            fi
-        fi
+        if command -v podman-compose &>/dev/null; then compose_cmd="podman-compose"; fi
+    elif command -v docker-compose &>/dev/null; then
+        compose_cmd="docker-compose"
+    elif docker compose version &>/dev/null; then
+        compose_cmd="docker compose"
     fi
     [[ -z "$compose_cmd" ]] && return 1
 
@@ -1174,7 +1128,9 @@ _compose_already_running() {
     local compose_output
     local container_ids=()
     if compose_output=$($compose_cmd ps -q 2>/dev/null) && [[ -n "$compose_output" ]]; then
-        mapfile -t container_ids < <(echo "$compose_output" | grep -v '^$')
+        # Split on newlines only, which also drops empty lines; `read -d ''` ends at end of
+        # input with status 1, which the `!` keeps from counting as a failure.
+        ! IFS=$'\n' read -r -d '' -a container_ids <<<"$compose_output"
     fi
     [[ ${#container_ids[@]} -eq 0 ]] && return 1
 

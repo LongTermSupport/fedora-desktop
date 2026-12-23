@@ -136,7 +136,7 @@ class TestTheGateThisTaskDemands(unittest.TestCase):
         findings = check_pins.check(
             pins=[pin()], playbook_text=lambda _: PLAYBOOK, dkms_status=lambda: "")
         self.assertEqual(len(findings), 1)
-        self.assertIn("nothing installed", findings[0].text)
+        self.assertIn("none found (dkms status lists no evdi)", findings[0].text)
 
 
 class TestFailuresAreFindings(unittest.TestCase):
@@ -372,7 +372,7 @@ class TestWhatThisHostKnowsAboutItself(unittest.TestCase):
             dkms_status=lambda: f"vboxhost/7.0.14, {RUNNING_KERNEL}, x86_64: installed",
             ran_plays={self.DISPLAYLINK})
         self.assertEqual(len(findings), 1)
-        self.assertIn("nothing installed", findings[0].text)
+        self.assertIn("none found (dkms status lists no evdi)", findings[0].text)
 
     def test_an_unreadable_ledger_reports_absent_rather_than_assuming(self) -> None:
         """None is not the empty set. An open question must not buy silence."""
@@ -474,7 +474,7 @@ class TestWhatThisHostKnowsAboutItself(unittest.TestCase):
             dkms_status=not_installed, command_version=lambda _: None,
             registry=self.NO_SUBSYSTEM, ran_plays={playbook})
         self.assertEqual(len(findings), 1)
-        self.assertIn("nothing installed", findings[0].text)
+        self.assertIn("none found (speedtest is not on this process's PATH)", findings[0].text)
 
     def test_a_pin_that_does_apply_is_still_held_on_a_host_without_dkms(self) -> None:
         """Only the DKMS-resolved pin leaves the population. The rpm pin beside it is
@@ -538,7 +538,7 @@ class TestWhatThisHostKnowsAboutItself(unittest.TestCase):
             dkms_status=lambda: "", registry=self.NO_SUBSYSTEM,
             ran_plays={self.DISPLAYLINK})
         self.assertEqual(len(findings), 1)
-        self.assertIn("nothing installed", findings[0].text)
+        self.assertIn("none found (dkms status lists no evdi)", findings[0].text)
 
     def test_a_dkms_command_that_fails_otherwise_still_reports(self) -> None:
         """Only the OS saying the command is not there makes a pin not applicable. A
@@ -585,7 +585,7 @@ class TestWhatThisHostKnowsAboutItself(unittest.TestCase):
             dkms_status=lambda: "", registry=self.EMPTY_REGISTRY,
             ran_plays={self.DISPLAYLINK})
         self.assertEqual(len(findings), 1)
-        self.assertIn("nothing installed", findings[0].text)
+        self.assertIn("none found (dkms status lists no evdi)", findings[0].text)
 
     def test_an_unreadable_dkms_state_directory_still_resolves_the_pin(self) -> None:
         """`present is None` is "could not tell", and must not be folded in with "there
@@ -712,7 +712,7 @@ class TestTheRealResolvers(unittest.TestCase):
 
     def test_a_genuine_rpm_failure_still_raises(self) -> None:
         """ABSENT must not become the catch-all for every non-zero exit — that would
-        report a broken rpm database as "nothing installed"."""
+        report a broken rpm database as "none found"."""
         with self._with_probe(self._completed(1, stderr="rpmdb: BDB0113 corrupt")):
             with self.assertRaises(check_pins.ResolutionError):
                 check_pins._rpm_version("evdi")
@@ -720,7 +720,7 @@ class TestTheRealResolvers(unittest.TestCase):
     def test_the_absent_phrase_about_ANOTHER_package_does_not_count(self) -> None:
         """Matched against the package this call asked about, on the stream rpm uses.
         A phrase found anywhere in a merged blob would resolve someone else's absence
-        as this pin's — and ABSENT renders as "pinned X, nothing installed"."""
+        as this pin's — and ABSENT renders as "pinned X, none found"."""
         with self._with_probe(
                 self._completed(1, stdout="package other-thing is not installed\n")):
             with self.assertRaises(check_pins.ResolutionError):
@@ -742,7 +742,7 @@ class TestTheRealResolvers(unittest.TestCase):
     def test_a_tool_that_RAN_and_printed_command_not_found_is_not_absent(self) -> None:
         """THE conflation. A wrapper script that exists, exits non-zero and reports that
         phrase about something INSIDE itself is a broken tool, not an absent one — and
-        reading it as absent renders "pinned X, nothing installed", a confident claim
+        reading it as absent renders "pinned X, none found", a confident claim
         about the host from a probe that failed. Discriminated by exception TYPE, which
         is what `probe.run_probe` already does with `ProbeOutcome.missing`."""
         broken_wrapper = self._completed(127, stderr="inner-thing: command not found")
@@ -753,7 +753,7 @@ class TestTheRealResolvers(unittest.TestCase):
     def test_an_installed_binary_off_this_PATH_reaches_the_same_verdict(self) -> None:
         """The limit of what `exec` establishes, pinned so the claim cannot quietly
         widen again. `/usr/bin/env` is on disk; under a narrow PATH the resolver still
-        answers "absent", which renders as "pinned X, nothing installed".
+        answers "absent", which renders as "pinned X, none found".
 
         Not closable with `shutil.which` — measured: it consults the same PATH and
         returns None for the same input. The consumer is a systemd --user unit, whose
@@ -768,6 +768,36 @@ class TestTheRealResolvers(unittest.TestCase):
         """The type exists to let a caller be MORE specific, never to let one escape the
         broad handler in `check` that keeps a login shell from seeing a traceback."""
         self.assertTrue(issubclass(check_pins.NotInstalled, check_pins.ResolutionError))
+
+    def test_an_absent_verdict_says_what_established_it_never_nothing_installed(self) -> None:
+        """Issue #711: "nothing installed" was printed for a command not on this login's
+        PATH, which a binary installed elsewhere also gives. The verdict names the check."""
+        def absent_from(kind: str, name: str) -> str:
+            findings = check_pins.check(
+                pins=[pin(installed={"kind": kind, "name": name})], playbook_text=lambda _: PLAYBOOK,
+                rpm_version=lambda _: None, command_version=lambda _: None,
+                dkms_status=lambda: "", ran_plays=None)
+            self.assertEqual(len(findings), 1)
+            self.assertNotIn("nothing installed", findings[0].text)
+            return findings[0].text
+        self.assertIn("pinned 1.15.0, none found (evdi-tool is not on this process's PATH)",
+                      absent_from(manifest.COMMAND, "evdi-tool"))
+        self.assertIn("pinned 1.15.0, none found (rpm reports evdi not installed)",
+                      absent_from(manifest.RPM, "evdi"))
+        self.assertIn("pinned 1.15.0, none found (dkms status lists no evdi)",
+                      absent_from(manifest.DKMS, "evdi"))
+
+    def test_a_command_that_prints_no_version_is_unchecked_not_absent(self) -> None:
+        """Issue #711: empty output is a tool that ran, not one that is missing."""
+        with self._with_probe(self._completed(0, stdout="\n")):
+            with self.assertRaises(check_pins.ResolutionError) as raised:
+                check_pins._command_version("evdi-tool")
+        self.assertNotIsInstance(raised.exception, check_pins.NotInstalled)
+
+    def test_an_rpm_query_that_prints_no_version_is_unchecked_not_absent(self) -> None:
+        with self._with_probe(self._completed(0, stdout="")):
+            with self.assertRaises(check_pins.ResolutionError):
+                check_pins._rpm_version("evdi")
 
     def test_the_failure_carries_the_structure_a_caller_needs(self) -> None:
         """Discriminating on a substring of a merged blob is what produced the two cases
@@ -789,10 +819,6 @@ class TestTheRealResolvers(unittest.TestCase):
     def test_command_version_returns_the_output(self) -> None:
         with self._with_probe(self._completed(0, stdout="evdi 1.15.0\n")):
             self.assertEqual(check_pins._command_version("evdi"), "evdi 1.15.0")
-
-    def test_command_version_with_no_output_is_None(self) -> None:
-        with self._with_probe(self._completed(0, stdout="   \n")):
-            self.assertIsNone(check_pins._command_version("evdi"))
 
 
 class TestCoverageIsStatedNotInferred(unittest.TestCase):

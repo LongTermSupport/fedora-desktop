@@ -1,6 +1,6 @@
 [Unit]
 Description=Monitor Kernel Changes in /boot
-Documentation=file:///usr/local/bin/manage-kernel-versions.sh
+Documentation=file:///usr/local/bin/_fd-manage-kernel-versions.py
 
 [Path]
 PathModified=/boot

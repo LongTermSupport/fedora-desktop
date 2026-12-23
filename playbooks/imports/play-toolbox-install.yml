@@ -95,24 +95,25 @@
             remote_src: true
           changed_when: false
 
+        - name: Find the unpacked JetBrains Toolbox directory
+          ansible.builtin.find:
+            paths: "{{ jetbrains_toolbox_download_dir.path }}"
+            patterns: "jetbrains-toolbox-*"
+            file_type: directory
+          register: jetbrains_toolbox_unpacked
+
+        - name: Fail unless the archive unpacked to exactly one Toolbox directory
+          ansible.builtin.assert:
+            that: jetbrains_toolbox_unpacked.matched == 1
+            fail_msg: >-
+              JetBrains Toolbox archive: expected one jetbrains-toolbox-* directory, found
+              {{ jetbrains_toolbox_unpacked.files | map(attribute='path') | list }}
+
         - name: Run JetBrains Toolbox installer
-          ansible.builtin.shell: |
-            set -euo pipefail
-            # The binary is always at jetbrains-toolbox-VERSION/bin/jetbrains-toolbox
-            cd {{ jetbrains_toolbox_download_dir.path }}
-            TOOLBOX_DIR=$(ls -d jetbrains-toolbox-* | head -1)
-            TOOLBOX_BIN="${TOOLBOX_DIR}/bin/jetbrains-toolbox"
-
-            if [ ! -f "$TOOLBOX_BIN" ]; then
-              echo "ERROR: Could not find jetbrains-toolbox binary at $TOOLBOX_BIN"
-              exit 1
-            fi
-
-            echo "Running installer: $TOOLBOX_BIN"
-            chmod +x "$TOOLBOX_BIN"
-            "$TOOLBOX_BIN" --install
-          args:
-            executable: /bin/bash
+          ansible.builtin.command:
+            argv:
+              - "{{ jetbrains_toolbox_unpacked.files[0].path }}/bin/jetbrains-toolbox"
+              - --install
           changed_when: not st_jetbrains_toolbox.stat.exists
       when: not st_jetbrains_toolbox.stat.exists and has_display
       always:
@@ -122,40 +123,49 @@
             state: absent
           changed_when: false
 
-    - name: Check for JetBrains Toolbox system integration
-      ansible.builtin.stat:
-        path: ~/.local/bin/jetbrains-toolbox
-      register: st_jetbrains_symlink
-
+    # Toolbox's first launch writes its desktop entry; JetBrains documents this path, and
+    # its uninstall steps name the file (jetbrains.com/help/toolbox-app/installation.html).
+    # JetBrains documents no ~/.local/bin link, and Toolbox 3 makes none, so it is no marker.
     - name: Check for JetBrains Toolbox desktop entry
       ansible.builtin.stat:
         path: ~/.local/share/applications/jetbrains-toolbox.desktop
       register: st_jetbrains_desktop
 
-    - name: Launch JetBrains Toolbox to complete setup if integration missing
-      ansible.builtin.shell: |
-        set -euo pipefail
-        # Find the installed toolbox binary
-        TOOLBOX_BIN=$(find ~/.local/share/JetBrains/Toolbox -name "jetbrains-toolbox" -type f 2>/dev/null | head -1)  # FAIL-FAST-OK: find exits 0 even when dir absent; result checked below
+    # Stat again: the installer above may have created the directory in this run.
+    - name: Check whether JetBrains Toolbox is installed now
+      ansible.builtin.stat:
+        path: ~/.local/share/JetBrains/Toolbox
+      register: st_jetbrains_toolbox_now
 
-        if [ -n "$TOOLBOX_BIN" ] && [ -x "$TOOLBOX_BIN" ]; then
-          echo "Launching JetBrains Toolbox to complete system integration at: $TOOLBOX_BIN"
-          # Launch in background and detach from terminal
-          nohup "$TOOLBOX_BIN" > /dev/null 2>&1 &
-          # Give it a moment to start and create integration files
-          sleep 5
-          echo "JetBrains Toolbox launched successfully"
-        else
-          echo "ERROR: Could not find JetBrains Toolbox binary after installation" >&2
-          exit 1
-        fi
-      args:
-        executable: /bin/bash
+    - name: Complete JetBrains Toolbox setup with a first launch
       when:
-        - st_jetbrains_toolbox.stat.exists
+        - st_jetbrains_toolbox_now.stat.exists
         - has_display
-        - not st_jetbrains_symlink.stat.exists or not st_jetbrains_desktop.stat.exists
-      changed_when: not st_jetbrains_symlink.stat.exists or not st_jetbrains_desktop.stat.exists
+        - not st_jetbrains_desktop.stat.exists
+      block:
+        - name: Find the installed JetBrains Toolbox binary
+          ansible.builtin.find:
+            paths: ~/.local/share/JetBrains/Toolbox
+            patterns: jetbrains-toolbox
+            file_type: file
+            recurse: true
+          register: jetbrains_toolbox_installed
+
+        - name: Fail unless exactly one JetBrains Toolbox binary is installed
+          ansible.builtin.assert:
+            that: jetbrains_toolbox_installed.matched == 1
+            fail_msg: >-
+              JetBrains Toolbox: expected one installed jetbrains-toolbox binary, found
+              {{ jetbrains_toolbox_installed.files | map(attribute='path') | list }}
+
+        - name: Launch JetBrains Toolbox to write its desktop entry
+          ansible.builtin.shell: |
+            set -euo pipefail
+            nohup {{ jetbrains_toolbox_installed.files[0].path | quote }} > /dev/null 2>&1 &
+            sleep 5
+          args:
+            executable: /bin/bash
+          changed_when: not st_jetbrains_desktop.stat.exists
 
     # Toolbox writes its own autostart entry with the executable bit set, and rewrites it
     # whenever it likes. systemd-xdg-autostart-generator then logs "is marked executable"

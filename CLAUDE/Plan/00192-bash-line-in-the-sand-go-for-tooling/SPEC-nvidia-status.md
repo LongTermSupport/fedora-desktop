@@ -157,8 +157,12 @@ to apply to. It had no test suite.
      E9) — the four steps (reboot, enroll at the blue screen, the vault's `mok_password`),
      preceded, when the akmods key file does not exist, by `Run play-nvidia.yml`, which creates
      the key and queues it for enrollment.
-  3. **Driver not installed**: `akmod-nvidia` not installed — run `play-nvidia.yml`.
-  4. **Kernel module still building**: built is no (E11) — check with `modinfo -F version nvidia`, reboot when done.
+  3. **akmod-nvidia not installed**: `akmod-nvidia` not installed — run `play-nvidia.yml`. Only
+     that package was asked about, so the verdict names it, not the driver (issue #711).
+  4. **No nvidia module found for the running kernel**: built is no (E11) — what modinfo saw,
+     with akmods still compiling as one cause (a failed build reads the same), how to look again
+     (`modinfo -F version nvidia`) and akmods' own record (`journalctl -b -u akmods`); no wait
+     and no reboot is promised, since modinfo cannot tell a build in progress (issue #711).
   5. **Reboot required: new driver installed**: `nvidia` loaded and mismatched (E26) — the
      loaded and installed versions (`unknown` where unread), reboot.
   6. **Reboot required**: built, not loaded.

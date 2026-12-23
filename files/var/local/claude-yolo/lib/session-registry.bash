@@ -107,7 +107,8 @@ ccy_registry_launch_args() {
 # The parser this mirrors is the launcher's own flat loop: a value-taking flag consumes the
 # NEXT word whatever it is, `--` ends ccy's options. Three groups:
 #   dropped, no value   modes that exit without a session, one-run switches, --ssh-agent
-#                       (the agent socket is a different path after a reboot) and the opt-out
+#                       (the agent socket is a different path after a reboot), the opt-out,
+#                       and --fresh and --rebind (one seated launch's choice of conversation)
 #   dropped, with value --update-token, --export-token, --connect, --disconnect, --prompt,
 #                       --run-for, --until (a deadline is absolute: a replay would restart or
 #                       miss it; a supervisor-requested relaunch carries it in the environment),
@@ -123,12 +124,13 @@ ccy_registry_launch_args() {
 # launcher's flags from its parser and fails on any flag in none of them. --help, --version,
 # -h, -v and the Go front's own flags (--build-lock, --read-launch-config, --check-token,
 # --check-network, --claude-versions, --list-containers, --stop-containers, --remove-network, --stop,
-# --secret-screen)
+# --secret-screen, --checkout-file, --checkout-files, --env-local-copy, --compact-window,
+# --network-policy-file)
 # exit before a session exists, so they never reach a record; they are listed so the
 # population is complete.
 CCY_REGISTRY_DROP_FLAGS=(--rebuild --create-token --list-tokens --token-usage --custom --custom-docker --top
     --prevent --debug --headless --disable-custom-docker --ssh-agent --no-restore --list-containers --stop-containers
-    --help --version -h -v --build-lock --read-launch-config --check-token --check-network --claude-versions --remove-network --stop --secret-screen)
+    --help --version -h -v --build-lock --read-launch-config --write-launch-config --launch-network --check-token --check-network --claude-versions --remove-network --stop --secret-screen --checkout-file --checkout-files --env-local-copy --compact-window --network-policy-file --fresh --rebind)
 CCY_REGISTRY_DROP_VALUE_FLAGS=(--update-token --export-token --connect --disconnect --prompt --run-for --until --compose)
 CCY_REGISTRY_KEEP_VALUE_FLAGS=(--token --ssh-key --network --engine --max-age --teams)
 CCY_REGISTRY_KEEP_FLAGS=(--no-ssh --github-443 --no-network --supervise --no-supervise --no-bus --opencode -oc)
@@ -282,8 +284,8 @@ ccy_registry_write() {
         return 1
     }
     path="$regdir/$name"
-    tmp="$path.tmp.$$"
-    if ! (
+    # mktemp: an exclusive create under a random name; the .tmp. infix keeps it out of listings.
+    if ! tmp=$(mktemp -- "$path.tmp.XXXXXXXXXX") || ! (
         umask 077
         {
             printf '%s\n' "$CCY_REGISTRY_HEADER"
@@ -298,14 +300,9 @@ ccy_registry_write() {
                 printf 'arg=%s\n' "$arg"
             done
         } >"$tmp"
-    ); then
+    ) || ! mv -f -- "$tmp" "$path"; then
         rm -f -- "$tmp"
-        print_error "could not write the session record $path"
-        return 1
-    fi
-    if ! mv -f -- "$tmp" "$path"; then
-        rm -f -- "$tmp"
-        print_error "could not move the session record into place at $path"
+        print_error "could not write the session record and move it into place at $path"
         return 1
     fi
 }
@@ -592,8 +589,8 @@ ccy_registry_read() {
 # single-quoted printf format in the trampoline, so it must hold no quote and no percent.
 CCY_SESSION_ENDED_TEXT="Press Enter to close this session."
 
-# ccy_registry_trampoline <record-path> <prefix> — the `bash -c` string a session's tmux
-# pane runs, printed. It runs the launcher (the pane's remaining arguments), removes the
+# ccy_registry_trampoline <record-path> <session-name> <prefix> — the `bash -c` string a
+# session's tmux pane runs, printed. It runs the launcher (the pane's remaining arguments), removes the
 # record the moment the launcher RETURNS — a returned launcher is an ended session, whatever
 # its status — and on a non-zero status holds the window so the error can be read.
 #
@@ -605,14 +602,15 @@ CCY_SESSION_ENDED_TEXT="Press Enter to close this session."
 # The one returned launcher that is not an ended session is status 88,
 # CCY_EXIT_UNATTENDED_STOP (lib/unattended-stop.bash): a launch nobody attended stopped where
 # only a person could go on, so its record is kept for the next restore and the held line says
-# so. The launcher writes why to CCY_UNATTENDED_STOP_FILE, <registry>/../stopped/<session>, which
-# this clears first, so it only ever says why the latest start stopped; verify-restore reports
-# NOT-STARTED <reason> from it (fedora-desktop#283). The Go twin, registry.Trampoline, is held
-# byte for byte to this string by its tests.
+# so. The launcher writes why to CCY_UNATTENDED_STOP_FILE, <registry>/../stopped/<session name>
+# (the session's name, never the record file's, which a record edited by hand need not share:
+# fedora-desktop#401), which this clears first, so it only ever says why the latest start
+# stopped; verify-restore reports NOT-STARTED <reason> from it (fedora-desktop#283). The Go twin,
+# registry.Trampoline, is held byte for byte to this string by its tests.
 ccy_registry_trampoline() {
-    local record="${1:?ccy_registry_trampoline requires a record path}"
-    local prefix="${2:?ccy_registry_trampoline requires a prefix}" quoted
-    printf -v quoted '%q\n%q' "$record" "${record%/*}/../stopped/${record##*/}"
+    local record="${1:?ccy_registry_trampoline requires a record path}" name="${2:?ccy_registry_trampoline requires a session name}"
+    local prefix="${3:?ccy_registry_trampoline requires a prefix}" quoted
+    printf -v quoted '%q\n%q' "$record" "${record%/*}/../stopped/${name}"
     printf '%s' "rm -f -- ${quoted#*$'\n'}; CCY_UNATTENDED_STOP_FILE=${quoted#*$'\n'} \"\$@\"; rc=\$?; if [ \"\$rc\" -eq 88 ]; then printf '\\n${prefix} did not start: nobody was there to answer, so its record is kept for the next restore. ${CCY_SESSION_ENDED_TEXT}\\n'; read -r; exit \"\$rc\"; fi; rm -f -- ${quoted%%$'\n'*}; if [ \"\$rc\" -ne 0 ]; then printf '\\n${prefix} exited with status %s. ${CCY_SESSION_ENDED_TEXT}\\n' \"\$rc\"; read -r; fi; exit \"\$rc\""
 }
 
@@ -738,8 +736,8 @@ ccy_restore_manifest_write() {
         print_error "could not create the directory for the restore manifest $path"
         return 1
     }
-    tmp="$path.tmp.$$"
-    if ! (
+    # mktemp: an exclusive create under a random name; the .tmp. infix keeps it out of listings.
+    if ! tmp=$(mktemp -- "$path.tmp.XXXXXXXXXX") || ! (
         umask 077
         {
             printf '%s\n' "$CCY_RESTORE_MANIFEST_HEADER"
@@ -752,14 +750,9 @@ ccy_restore_manifest_write() {
                 done
             done
         } >"$tmp"
-    ); then
+    ) || ! mv -f -- "$tmp" "$path"; then
         rm -f -- "$tmp"
-        print_error "could not write the restore manifest $path"
-        return 1
-    fi
-    if ! mv -f -- "$tmp" "$path"; then
-        rm -f -- "$tmp"
-        print_error "could not move the restore manifest into place at $path"
+        print_error "could not write the restore manifest and move it into place at $path"
         return 1
     fi
 }
@@ -875,9 +868,11 @@ ccy_restore_manifest_rewrite() {
 }
 
 # ccy_registry_resume_id [restore-args...] — the conversation id the launch resumes, printed:
-# the value of --resume <id>, --resume=<id> or -r <id>; nothing for --continue or no flag.
-# PURE. A ccy flag that takes a value consumes the next word, as the launcher's parser does,
-# so `--token -r` names a token, not a resume.
+# the value of --resume <id>, --resume=<id> or -r <id>; nothing for --continue, no flag, or a
+# bare --resume or -r (the picker), whose next word is its id only when it is not a flag, as in
+# ccy_restart_relaunch_args (fedora-desktop#411). PURE. A ccy flag that takes a value consumes
+# the next word, as the launcher's parser does, so `--token -r` names a token, not a resume,
+# and --session-id's value is its own. The Go twin is registry.ResumeID.
 ccy_registry_resume_id() {
     local word id="" skip=false after_dd=false
     while [[ $# -gt 0 ]]; do
@@ -887,18 +882,17 @@ ccy_registry_resume_id() {
             skip=false
             continue
         fi
-        if [[ "$word" == "--" ]]; then
-            after_dd=true
-            continue
-        fi
         case "$word" in
+        --) after_dd=true ;;
         --resume=*) id="${word#--resume=}" ;;
         --resume | -r)
-            id="${1:-}"
-            if [[ $# -gt 0 ]]; then
+            id=""
+            if [[ $# -gt 0 && "$1" != -* ]]; then
+                id="$1"
                 shift
             fi
             ;;
+        --session-id) skip=true ;;
         *)
             if [[ "$after_dd" == false ]]; then
                 case "$(ccy_registry_flag_class "$word")" in
@@ -909,27 +903,6 @@ ccy_registry_resume_id() {
         esac
     done
     [[ -z "$id" ]] || printf '%s\n' "$id"
-}
-
-# ccy_registry_supervised <prefix> [restore-args...] — "yes" when a ccy supervisor carries
-# the session on after a compaction, else "no". PURE. Only ccy has one; it is on unless the
-# launch says --no-supervise (the last of --supervise/--no-supervise before `--` wins, as
-# in the launcher's flat loop).
-ccy_registry_supervised() {
-    local prefix="$1" word answer=yes
-    shift
-    if [[ "$prefix" != ccy ]]; then
-        printf 'no\n'
-        return 0
-    fi
-    for word in "$@"; do
-        [[ "$word" != "--" ]] || break
-        case "$word" in
-        --supervise) answer=yes ;;
-        --no-supervise) answer=no ;;
-        esac
-    done
-    printf '%s\n' "$answer"
 }
 
 # ── setting a restored session going (Plan 00135 Task 8.2, fedora-desktop#88) ──────────

@@ -193,7 +193,7 @@ class ReadStopGraceTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def reader(self, body):
-        path = pathlib.Path(self.tmp.name) / "wsi-stop-grace"
+        path = pathlib.Path(self.tmp.name) / "_wsi-stop-grace"
         path.write_text(f"#!/usr/bin/bash\n{body}\n")
         path.chmod(0o755)
         wsi_stream.STOP_GRACE_READER = path
@@ -218,7 +218,7 @@ class ReadStopGraceTest(unittest.TestCase):
             wsi_stream.read_stop_grace()
 
     def test_deployed_reader_sits_beside_the_script(self):
-        self.assertEqual(self.saved.name, "wsi-stop-grace")
+        self.assertEqual(self.saved.name, "_wsi-stop-grace")
         self.assertEqual(self.saved.parent, _SCRIPT.resolve().parent)
         self.assertTrue(self.saved.exists())
 

@@ -2,7 +2,7 @@
  * The panel's hold on the media while it records (Plan 00212).
  *
  * With the "Lower media volume while recording" switch on, each recording starts
- * ~/.local/bin/wsi-lower-media-volume, which lowers the media that is playing to a third of
+ * ~/.local/bin/_wsi-lower-media-volume, which lowers the media that is playing to a third of
  * its volume (or pauses a player whose sound it cannot find) and waits; TERM tells it the
  * microphone has closed, and it restores what it changed that nobody has changed since. It
  * exits at once when nothing was playing. The release is sent once, and never
@@ -32,7 +32,7 @@ export function migratePauseMediaKey(settings) {
     return true;
 }
 
-const JOURNAL_HINT = 'its reason is in the session journal (journalctl --user -b --no-pager -g wsi-lower-media-volume)';
+const JOURNAL_HINT = 'its reason is in the session journal (journalctl --user -b --no-pager -g _wsi-lower-media-volume)';
 
 /** Start the hold for one recording: null when `enabled` is false or the command could not
  * start, else `{release()}`. spawn(argv, onExit) returns the PID and calls onExit(how,
@@ -44,21 +44,21 @@ export function startMediaHold({enabled, argv, spawn, kill, reportError, log}) {
     try {
         hold.pid = spawn(argv, (how, failed) => {
             hold.exited = true;
-            log(`wsi-lower-media-volume ${hold.pid} ended (${how})`);
+            log(`_wsi-lower-media-volume ${hold.pid} ended (${how})`);
             if (failed)
                 reportError(`Lowering the media volume failed (${how}); ${JOURNAL_HINT}`);
         });
     } catch (e) {
-        reportError(`wsi-lower-media-volume could not be started: ${e.message}`);
+        reportError(`_wsi-lower-media-volume could not be started: ${e.message}`);
         return null;
     }
-    log(`wsi-lower-media-volume ${hold.pid} holds the media for this recording`);
+    log(`_wsi-lower-media-volume ${hold.pid} holds the media for this recording`);
     return {
         release() {
             if (hold.released || hold.exited)
                 return;
             hold.released = true;
-            log(`The microphone has closed: TERM to wsi-lower-media-volume ${hold.pid}`);
+            log(`The microphone has closed: TERM to _wsi-lower-media-volume ${hold.pid}`);
             kill(hold.pid);
         },
     };

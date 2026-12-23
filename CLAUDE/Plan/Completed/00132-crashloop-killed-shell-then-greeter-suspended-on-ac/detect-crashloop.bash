@@ -174,7 +174,7 @@ if ! SAMPLE1="$(sample_counts)"; then
     echo "  NOT a clean result." >&2
     exit 1
 fi
-N1="$(printf '%s\n' "$SAMPLE1" | grep -c . || :)"
+N1="$(printf '%s\n' "$SAMPLE1" | awk 'length>0{n++} END{print n+0}')"
 echo "    ${N1} container(s)"
 
 echo "==> waiting ${INTERVAL}s …"
@@ -185,7 +185,7 @@ if ! SAMPLE2="$(sample_counts)"; then
     echo "FATAL: the second sample failed. No conclusion is available." >&2
     exit 1
 fi
-N2="$(printf '%s\n' "$SAMPLE2" | grep -c . || :)"
+N2="$(printf '%s\n' "$SAMPLE2" | awk 'length>0{n++} END{print n+0}')"
 echo "    ${N2} container(s)"
 echo
 

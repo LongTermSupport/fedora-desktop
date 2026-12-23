@@ -7,16 +7,17 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ttyecho"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ttyecho"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // world is one machine for a test: a temporary home with XDG directories, the programs on
@@ -27,17 +28,20 @@ type world struct {
 	dataDirs   string // the system applications parent: <dataDirs>/applications
 	env        map[string]string
 	installed  map[string]bool
+	lookFails  map[string]bool // programs whose PATH lookup fails for another reason
 	unreadable map[string]bool
 	runner     *fakeRunner
 	picker     *fakePicker
 	stdout     bytes.Buffer
 	stderr     bytes.Buffer
-	terminal   bool   // stderr is a terminal
-	tty        string // what the controlling terminal answers; "" with noTTY means none
-	noTTY      bool
-	signals    chan os.Signal
+	// launchOut and launchErr are the files a desktop app's launcher is given.
+	launchOut, launchErr *os.File
+	tty                  string // what the controlling terminal answers; "" with noTTY means none
+	signals              chan os.Signal
 	// echo is the hold on the terminal's echo, nil for none.
-	echo *ttyecho.Hold
+	echo     *ttyecho.Hold
+	terminal bool // stderr is a terminal
+	noTTY    bool
 }
 
 func newWorld(t *testing.T) *world {
@@ -55,6 +59,18 @@ func newWorld(t *testing.T) *world {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
+	}
+	for _, f := range []**os.File{&w.launchOut, &w.launchErr} {
+		file, err := os.CreateTemp(root, "launch")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := file.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+		*f = file
 	}
 	w.runner.On([]string{"tput", "cols"}, execx.Result{Stdout: []byte("100\n")})
 	return w
@@ -99,6 +115,17 @@ func (w *world) gui(mime, out string) {
 	w.env["WAYLAND_DISPLAY"] = "wayland-0"
 	w.install("gio")
 	w.runner.On([]string{"gio", "mime", mime}, execx.Result{Stdout: []byte(out)})
+	w.runner.On(strings.Fields(sessionProbe), execx.Result{Stdout: []byte(strings.Join(userSession, "\x00") + "\x00")})
+}
+
+// sessionProbe is how a launch reads the desktop session's environment (desktopenv.Read); ran
+// leaves it out, as it does tput.
+const sessionProbe = "systemd-run --user --pipe --wait --quiet --collect -- printenv -0"
+
+// userSession is the environment the world's user manager hands a unit.
+var userSession = []string{
+	"XDG_RUNTIME_DIR=/run/user/1000", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus",
+	"WAYLAND_DISPLAY=wayland-0", "QT_IM_MODULE=ibus", "XMODIFIERS=@im=ibus", "XDG_SESSION_TYPE=wayland",
 }
 
 // types makes `file` the installed detector, answering mime for every path.
@@ -111,12 +138,16 @@ func (w *world) app() App {
 	return App{Env: Env{
 		Runner: w.runner, Picker: w.picker,
 		Stdin: strings.NewReader(""), Stdout: &w.stdout, Stderr: &w.stderr,
+		LaunchOut: w.launchOut, LaunchErr: w.launchErr,
 		Getenv: func(k string) string { return w.env[k] },
 		LookPath: func(p string) (string, error) {
 			if w.installed[p] {
 				return "/usr/bin/" + p, nil
 			}
-			return "", errors.New("not found")
+			if w.lookFails[p] {
+				return "", errors.New("permission denied")
+			}
+			return "", exec.ErrNotFound
 		},
 		Readable: func(p string) error {
 			if w.unreadable[p] {
@@ -145,7 +176,7 @@ func (w *world) run(args ...string) term.ExitCode {
 func (w *world) ran() []string {
 	var lines []string
 	for _, c := range w.runner.Calls() {
-		if c.Name == "tput" {
+		if c.Name == "tput" || c.Line() == sessionProbe {
 			continue
 		}
 		lines = append(lines, c.Line())

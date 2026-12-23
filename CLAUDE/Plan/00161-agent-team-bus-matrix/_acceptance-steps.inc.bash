@@ -533,12 +533,12 @@ d64_refused() {
 # d64_branches — on GitHub now, the reference repository's default branch and its tip
 # (D64_DEFAULT, D64_DEFAULT_SHA), and, of the branches whose tip the default branch does not
 # contain, the one committed to most recently (D64_SIDE, D64_SIDE_SHA). Read from a bare,
-# commits-only clone (no trees, no blobs) in the run directory, so neither this checkout's
+# commits-only clone (no trees, no blobs) under PLAN_GIT_TMP, so neither this checkout's
 # branch nor its last fetch matters. 2 when GitHub did not answer.
 d64_branches() {
-    local scratch="${PLAN_RUN_DIR}/d64-branches.git" refs="${PLAN_RUN_DIR}/d64-branches.txt" url sha name status
+    local scratch="${PLAN_GIT_TMP:?}/d64-branches.git" refs="${PLAN_RUN_DIR}/d64-branches.txt" url sha name status
     url="$(git -C "${PLAN_REPO_ROOT}" remote get-url origin)" || return 1
-    if ! git clone --quiet --bare --filter=tree:0 --no-tags "${url}" "${scratch}"; then
+    if ! git clone --quiet --bare --filter=tree:0 --no-tags "${url}" "${PLAN_GIT_TMP}/d64-branches.git"; then
         printf '[UNKNOWN] git clone of %s did not complete: its branches are not known\n' "${REF_REPO}" >&2
         return 2
     fi

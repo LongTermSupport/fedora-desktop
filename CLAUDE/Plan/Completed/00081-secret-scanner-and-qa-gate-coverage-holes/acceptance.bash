@@ -123,9 +123,17 @@ bad() {
     FAIL=$((FAIL + 1))
 }
 
-SANDBOX="$(mktemp -d)"
-cleanup() { rm -rf "$SANDBOX"; }
-trap cleanup EXIT
+# The sandbox repositories go under PLAN_GIT_TMP, which the plan library makes under the system
+# temp and removes on exit (rule plan-git-repo-in-checkout).
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../../_planlib.inc.bash
+source "$REPO_ROOT/CLAUDE/Plan/_planlib.inc.bash"
+plan_init "${BASH_SOURCE[0]}"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../../_git-tmp.inc.bash
+source "$REPO_ROOT/CLAUDE/Plan/_git-tmp.inc.bash"
+plan_git_tmp
+SANDBOX="$PLAN_GIT_TMP"
 
 # Built at runtime so this tracked file never contains a plausible address.
 # `.invalid` is RFC 2606 reserved, so it can never name a real host — but the
@@ -144,7 +152,7 @@ echo
 new_sandbox_repo() {
     local d="$SANDBOX/$1"
     mkdir -p "$d"
-    git -C "$d" init -q .
+    git -C "$PLAN_GIT_TMP/$1" init -q .
     git -C "$d" config user.email "test@example.com"
     git -C "$d" config user.name "test"
     # A file big enough for rename detection to fire. Below the similarity
@@ -334,7 +342,7 @@ CCY_LIB_PATH="files/var/local/claude-yolo/lib/token-management.bash"
 new_ccy_repo() {
     local d="$SANDBOX/$1"
     mkdir -p "$d/files/var/local/claude-yolo/lib"
-    git -C "$d" init -q .
+    git -C "$PLAN_GIT_TMP/$1" init -q .
     git -C "$d" config user.email "test@example.com"
     git -C "$d" config user.name "test"
     {

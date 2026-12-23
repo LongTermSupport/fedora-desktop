@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,6 +28,8 @@ type session struct {
 	// results is where the machine report goes.
 	results string
 	gates   []gates.Gate
+	// tableSize is how many gates the table holds; fewer run under --only or --except.
+	tableSize int
 	// failedGates and failedStages are the names that failed, in run order. A hard gate's
 	// verdict lives in its stage line and here; a stage's in its report and here.
 	failedGates  []string
@@ -149,11 +152,15 @@ func newSession(env Env, opts options) (*session, error) {
 		return nil, errors.New("no verdict target or clock is wired into this command")
 	}
 	root, scripts := resolvePaths(opts, env.Cwd)
-	if info, err := os.Stat(root); err != nil || !info.IsDir() {
+	info, err := os.Stat(root)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("root %s cannot be looked at: %w", root, err)
+	}
+	if err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("root %s is not a directory", root)
 	}
 	// Absolute, because the gates run in the root and are handed paths built from it.
-	root, err := filepath.Abs(root)
+	root, err = filepath.Abs(root)
 	if err != nil {
 		return nil, fmt.Errorf("cannot resolve root %s: %w", root, err)
 	}
@@ -168,7 +175,11 @@ func newSession(env Env, opts options) (*session, error) {
 	if err := gates.CheckScripts(root, table); err != nil {
 		return nil, err
 	}
-	return &session{env: env, opts: opts, root: root, scripts: scripts, timeout: timeout, results: reportPath(env.Getenv), gates: table}, nil
+	picked, err := pickGates(table, opts)
+	if err != nil {
+		return nil, err
+	}
+	return &session{env: env, opts: opts, root: root, scripts: scripts, timeout: timeout, results: reportPath(env.Getenv), gates: picked, tableSize: len(table)}, nil
 }
 
 // run is everything after the command line: clear the last report, run every gate in table
@@ -186,16 +197,48 @@ func (s *session) run(ctx context.Context) ExitCode {
 		s.errf(abortPrefix+"cannot clear the previous report %s: %v\n", s.results, err)
 		return ExitCannotRun
 	}
-	if err := qaverdict.Remove(target.Path); err != nil {
+	// A subset is not the full run, so it neither clears nor writes the full run's verdict.
+	if s.opts.subset() {
+		s.errf("qa-all: %d of %d gates (%s %s); the rest run elsewhere, and this run records no verdict\n",
+			len(s.gates), s.tableSize, s.opts.subsetFlag(), strings.Join(s.opts.picked, ","))
+	} else if err := qaverdict.Remove(target.Path); err != nil {
 		s.errf(abortPrefix+"%v\n", err)
 		return ExitCannotRun
 	}
-	for _, g := range s.gates {
-		if code, stop := s.runGate(ctx, g); stop {
+	runStart := s.tick()
+	for _, gate := range s.gates {
+		gateStart := s.tick()
+		code, stop := s.runGate(ctx, gate)
+		s.timed(gate.Name, gateStart)
+		if stop {
 			return code
 		}
 	}
+	if s.env.Tick != nil {
+		s.errf("⏱ qa-all: %s over %d gates\n", gateTime(s.env.Tick().Sub(runStart)), len(s.gates))
+	}
 	return s.finish()
+}
+
+// tick reads the timing clock, or gives the zero time when the run has none.
+func (s *session) tick() time.Time {
+	if s.env.Tick == nil {
+		return time.Time{}
+	}
+	return s.env.Tick()
+}
+
+// timed prints how long one gate took, from start, when the run has a timing clock.
+func (s *session) timed(name string, start time.Time) {
+	if s.env.Tick != nil {
+		s.errf("⏱ %s: %s\n", name, gateTime(s.env.Tick().Sub(start)))
+	}
+}
+
+// gateTime is a gate's time to the second, rounded up from under one: sub-second noise names no
+// hot spot, and a gate that ran is never shown as taking nothing.
+func gateTime(d time.Duration) string {
+	return max(d.Round(time.Second), time.Second).String()
 }
 
 // runGate runs one gate by its kind. It reports whether the run must stop here: a stage that
@@ -235,10 +278,12 @@ func (s *session) finish() ExitCode {
 		s.errf(abortPrefix+"cannot write the report: %v\n", err)
 		return ExitCannotRun
 	}
-	rec := qaverdict.Record{Status: status, Commit: s.target.Commit, Started: s.started, Finished: s.env.Now()}
-	if err := qaverdict.Write(s.target.Path, rec); err != nil {
-		s.errf(abortPrefix+"%v\n", err)
-		return ExitCannotRun
+	if !s.opts.subset() {
+		rec := qaverdict.Record{Status: status, Commit: s.target.Commit, Started: s.started, Finished: s.env.Now()}
+		if err := qaverdict.Write(s.target.Path, rec); err != nil {
+			s.errf(abortPrefix+"%v\n", err)
+			return ExitCannotRun
+		}
 	}
 	if !failed {
 		s.outf("✓ QA passed: %d files checked\n", totals.Total)

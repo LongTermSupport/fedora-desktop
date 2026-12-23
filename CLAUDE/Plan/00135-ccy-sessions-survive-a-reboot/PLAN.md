@@ -388,29 +388,22 @@ The questions as first asked, before they were settled, are in
 not be bolted onto it: different subsystem, different risk, and the brief's premise does
 not survive reading the code.
 
-`playbooks/imports/play-lxc-install-config.yml:127-132` enables firewalld's stock `ssh`
-service, and the very next block (`:144-177`) already discovers sshd's real ports via the
-tested `helpers/sshd_ports` helper and permits every one of them. The comment at `:134-138`
-states the concern the brief raises, in its own words, as the reason that second block
-exists.
+When this plan was written, `playbooks/imports/play-lxc-install-config.yml` enabled
+firewalld's stock `ssh` service and then discovered sshd's real ports through a
+`helpers/sshd_ports` helper, as an anti-lockout guard for the play's own first start of
+firewalld. Issue 641 removed both, with that start: the play no longer installs, starts or
+enables firewalld, and only binds `lxcbr0` to the trusted zone where firewalld is already
+there, so there is no first start for the guard to protect. The open port 22 the brief
+objected to is now the host firewall's owner's choice, not this play's.
 
-So the stock enable is not an oversight — it is a deliberate anti-lockout guard for a
-*first-ever* firewalld start on a remote headless VM, where the alternative to opening 22
-is potentially losing the only access path. Removing it to honour a port variable would
-delete that guard. What it actually costs today is an open port 22 that nothing listens
-on: attack surface and noise, not a lockout.
-
-That is worth fixing, but it is a different change with a different argument, and it needs
-its own issue so the anti-lockout reasoning is weighed rather than silently dropped.
-
-**A second site strengthens the case for that issue**: `files/usr/local/bin/ssh-suspend-guard:36`
-still hardcodes port 22. So "SSH is on 22" is assumed in two independent places, and a
-machine that moved sshd has one of them silently not doing its job. Also worth recording
-in that issue: **no sshd port variable exists** in `vars/` or `environment/`, and that is
-deliberate — `play-lxc-install-config.yml` *discovers* the ports from `sshd -T` through
-`helpers/sshd_ports/cli.py` rather than declaring them. Adding a declared variable would
-introduce a second source of truth that can disagree with the daemon's own answer. The
-brief asked for exactly that variable, which is the part most worth re-examining before
+When this plan was written, a second site assumed port 22 too: the SSH suspend guard
+(then `ssh-suspend-guard`, now `_fd-ssh-suspend-guard`) filtered on `sport = :22`. It has
+since been changed to find sessions by the sshd process that owns them, not by port, so no
+site assumes "SSH is on 22" now. **No sshd port variable exists** in `vars/` or
+`environment/`, and none is needed: with the firewall guard gone and the suspend guard
+reading the owning process, nothing in the repository depends on the port. The brief asked
+for exactly that variable; a declared one would be a second source of truth that can
+disagree with sshd's own configuration, so it is the part most worth re-examining before
 anyone builds it.
 
 ## Delivery & Milestones

@@ -335,11 +335,14 @@
         scope: user
       notify: reconnect-bluetooth-audio
 
+    # try-restart reloads main.conf into a running bluetoothd and leaves a stopped one stopped:
+    # this play configures Bluetooth audio, it does not turn the radio service on (rule
+    # policy-unit-by-side-effect, CLAUDE/QA.md).
     - name: restart-bt
       become: true
-      ansible.builtin.systemd:
-        name: bluetooth
-        state: restarted
+      ansible.builtin.command:
+        argv: [systemctl, try-restart, bluetooth.service]
+      changed_when: true
 
     # Restarting PipeWire or WirePlumber under a connected Bluetooth headset leaves its
     # mic starved (a fraction of the expected samples, no error). Disconnecting the

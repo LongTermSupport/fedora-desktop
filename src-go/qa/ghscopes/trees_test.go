@@ -100,7 +100,7 @@ func tableExcluded(t *testing.T) (string, []string) {
 // it has not.
 func TestEveryGateLeavesOutWhatTheTreesTableExcludes(t *testing.T) {
 	root, excluded := tableExcluded(t)
-	for _, spec := range []Spec{GHScopes, FindRace, ArchPin, ArgvLeak, PlaceIssuedToken, BootHold, SecretScreen} {
+	for _, spec := range []Spec{GHScopes, FindRace, ArchPin, ArgvLeak, PlaceIssuedToken, BootHold, GHPoll, SecretScreen, TempExclusive, PromptGit, NoticeStack} {
 		t.Run(spec.short, func(t *testing.T) {
 			// The gate's own run: the scope it loads and the files it would hand to semgrep, over
 			// the real git; a handed file the rule's excludes drop is one semgrep never opens.
@@ -113,10 +113,8 @@ func TestEveryGateLeavesOutWhatTheTreesTableExcludes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			opened, stillScanned := openedOf(excluded, handed, within.rule, spec.stillScans)
-			if len(spec.stillScans) > 0 && len(stillScanned) == 0 {
-				t.Errorf("%s declares it still scans %v but opens nothing there", spec.short, spec.stillScans)
-			}
+			opened, stillScanned := openedOf(excluded, handed, within.rule, spec.stillScans, spec.stillScansFiles)
+			wantStillScanned(t, spec, stillScanned)
 			if len(opened) > 0 {
 				t.Errorf("qa-trees-drift: %s opens %d file(s) scripts/qa-trees.tsv keeps out of every gate (see CLAUDE/QA.md \"qa-trees-drift\"):\n%s", spec.short, len(opened), indent(opened))
 			}
@@ -124,14 +122,28 @@ func TestEveryGateLeavesOutWhatTheTreesTableExcludes(t *testing.T) {
 	}
 }
 
+// wantStillScanned is that the gate really opens something in each row it still scans and every
+// file it still scans: an exception that reads nothing is a stale one.
+func wantStillScanned(t *testing.T, spec Spec, stillScanned []string) {
+	t.Helper()
+	if len(spec.stillScans) > 0 && !slices.ContainsFunc(stillScanned, func(rel string) bool { return inRow(rel, spec.stillScans) }) {
+		t.Errorf("%s declares it still scans %v but opens nothing there", spec.short, spec.stillScans)
+	}
+	for _, rel := range spec.stillScansFiles {
+		if !slices.Contains(stillScanned, rel) {
+			t.Errorf("%s declares it still scans %s but does not open it", spec.short, rel)
+		}
+	}
+}
+
 // openedOf splits the table-excluded files the gate hands to semgrep and its rule does not drop:
-// those in a row the spec still scans, and the rest, which are drift.
-func openedOf(excluded, handed []string, rule excludes, stillScans []string) ([]string, []string) {
+// those in a row or among the files the spec still scans, and the rest, which are drift.
+func openedOf(excluded, handed []string, rule excludes, stillScans, stillScansFiles []string) ([]string, []string) {
 	var opened, stillScanned []string
 	for _, rel := range excluded {
 		switch {
-		case !slices.Contains(handed, rel) || rule.matches(rel):
-		case inRow(rel, stillScans):
+		case !slices.Contains(handed, rel) || rule.Matches(rel):
+		case inRow(rel, stillScans) || slices.Contains(stillScansFiles, rel):
 			stillScanned = append(stillScanned, rel)
 		default:
 			opened = append(opened, rel)
@@ -150,7 +162,7 @@ func inRow(rel string, dirs []string) bool {
 // #217 pending): a daemon-deployed or vendored row added here would reopen what the ruling
 // keeps out, so it fails this test rather than pass the drift test above.
 func TestOnlySemgrepIsStillScanned(t *testing.T) {
-	for _, spec := range []Spec{GHScopes, FindRace, ArchPin, ArgvLeak, PlaceIssuedToken, BootHold, SecretScreen} {
+	for _, spec := range []Spec{GHScopes, FindRace, ArchPin, ArgvLeak, PlaceIssuedToken, BootHold, GHPoll, SecretScreen, TempExclusive, PromptGit, NoticeStack} {
 		for _, dir := range spec.stillScans {
 			if dir != ".semgrep" {
 				t.Errorf("%s still scans %q; only .semgrep may be an exception to scripts/qa-trees.tsv", spec.short, dir)
@@ -161,6 +173,138 @@ func TestOnlySemgrepIsStillScanned(t *testing.T) {
 		if !slices.Equal(spec.stillScans, []string{".semgrep"}) {
 			t.Errorf("%s still scans %v, want [.semgrep]: the coverage it had before the table governed it", spec.short, spec.stillScans)
 		}
+	}
+}
+
+// wantCCYProjectFiles is this project's own config inside .claude/ccy, which every gate of this
+// engine still reads (issue #412).
+var wantCCYProjectFiles = []string{".claude/ccy/.gitignore", ".claude/ccy/ccy.env", ".claude/ccy/ccy.env.local.dist", ".claude/ccy/mounts"}
+
+// The files a gate still reads inside a tree the table keeps out are this project's own files in
+// .claude/ccy: its config, for every gate (issue #412), and its image Dockerfile, for arch-pin
+// alone (issue #408: Plan 00243 fixed arch-pinned-artefact findings in it). The rest of
+// .claude/ccy is the CCY runtime tree and the daemon-deployed claude-supervise, which the owner
+// ruled out of every gate, so another file named here fails this test rather than pass the drift
+// test above.
+func TestTheStillScannedFilesAreTheCCYProjectFiles(t *testing.T) {
+	for _, spec := range []Spec{GHScopes, FindRace, ArgvLeak, PlaceIssuedToken, BootHold, GHPoll, SecretScreen, TempExclusive, PromptGit, NoticeStack} {
+		if !slices.Equal(spec.stillScansFiles, wantCCYProjectFiles) {
+			t.Errorf("%s still scans the files %v, want %v", spec.short, spec.stillScansFiles, wantCCYProjectFiles)
+		}
+	}
+	if want := slices.Concat([]string{".claude/ccy/Dockerfile"}, wantCCYProjectFiles); !slices.Equal(ArchPin.stillScansFiles, want) {
+		t.Errorf("arch-pin still scans the files %v, want %v", ArchPin.stillScansFiles, want)
+	}
+}
+
+// The gh-scopes gate hands semgrep the project's own files of .claude/ccy and not the supervisor
+// (the other specs are proven in spec_test.go), and StillScannedFiles is a copy of the list.
+func TestTheGHScopesGateReadsTheCCYProjectFiles(t *testing.T) {
+	w := newWorld(t, withCCYProjectFiles(nil))
+	wantExit(t, runSpec(w, GHScopes), ExitOK)
+	wantCCYProjectFilesHanded(t, w.run.scanArgv)
+	got := GHScopes.StillScannedFiles()
+	if !slices.Equal(got, wantCCYProjectFiles) {
+		t.Fatalf("StillScannedFiles() = %v, want %v", got, wantCCYProjectFiles)
+	}
+	got[0] = "changed"
+	if GHScopes.stillScansFiles[0] == "changed" {
+		t.Fatal("StillScannedFiles hands out the spec's own list")
+	}
+}
+
+// What git publishes in .claude/ccy is the still-scanned files and the daemon-deployed supervisor,
+// nothing else: a new project file there is read by no gate until it is named here or ruled out.
+func TestEveryPublishedCCYFileIsStillScannedOrTheSupervisor(t *testing.T) {
+	_, excluded := tableExcluded(t)
+	known := slices.Concat(ArchPin.stillScansFiles, []string{".claude/ccy/claude-supervise", ".claude/ccy/claude-supervise.py"})
+	for _, rel := range excluded {
+		if strings.HasPrefix(rel, ".claude/ccy/") && !slices.Contains(known, rel) {
+			t.Errorf("%s is published in .claude/ccy but neither still scanned nor the daemon-deployed supervisor", rel)
+		}
+	}
+}
+
+// stillScansWorld is a world with a file the table keeps out that a spec names all the same,
+// beside one in the same tree that it does not name.
+func stillScansWorld(t *testing.T) *world {
+	t.Helper()
+	return newWorld(t, map[string]string{
+		".claude/ccy/Dockerfile":          "FROM x\n",
+		".claude/ccy/claude-supervise.py": "x = 1\n",
+	})
+}
+
+// runSpec runs spec over the world with args.
+func runSpec(w *world, spec Spec, args ...string) result {
+	var stdout, stderr bytes.Buffer
+	code := spec.Main(args, Env{Stdout: &stdout, Stderr: &stderr, Cwd: w.root, Runner: w.run})
+	return result{code, stdout.String(), stderr.String()}
+}
+
+// A still-scanned file is handed to semgrep on the whole-tree run and on a run that names it,
+// and the gate's Reader says it reads it (qa-changed plans the gate for it); the rest of its tree
+// stays out.
+func TestAStillScannedFileIsReadAndTheRestOfItsTreeIsNot(t *testing.T) {
+	spec := GHScopes
+	spec.stillScansFiles = []string{".claude/ccy/Dockerfile"}
+
+	w := stillScansWorld(t)
+	wantExit(t, runSpec(w, spec), ExitOK)
+	files := handed(w.run.scanArgv)
+	if !slices.Contains(files, ".claude/ccy/Dockerfile") {
+		t.Errorf("the still-scanned file was not handed over: %v", files)
+	}
+	if slices.Contains(files, ".claude/ccy/claude-supervise.py") {
+		t.Errorf("the rest of its tree was handed over: %v", files)
+	}
+
+	w = stillScansWorld(t)
+	wantExit(t, runSpec(w, spec, "--", ".claude/ccy/Dockerfile", ".claude/ccy/claude-supervise.py"), ExitOK)
+	if files := handed(w.run.scanArgv); !slices.Equal(files, []string{".claude/ccy/Dockerfile"}) {
+		t.Errorf("a named run handed %v, want only the still-scanned file", files)
+	}
+
+	reader, err := spec.Reader(w.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]bool{".claude/ccy/Dockerfile": true, ".claude/ccy/claude-supervise.py": false} {
+		got, readErr := reader.Reads(rel)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if got != want {
+			t.Errorf("Reader.Reads(%s) = %v, want %v", rel, got, want)
+		}
+	}
+}
+
+// A still-scanned file that is not inside a tree the table keeps out (a stale exception), that
+// is not on disk, or that git would not publish is exit 2, and nothing is scanned.
+func TestABadStillScannedFileIsExitTwo(t *testing.T) {
+	for name, tc := range map[string]struct {
+		file     string
+		unlisted bool
+	}{
+		"not excluded": {file: "a.txt"},
+		"missing":      {file: ".claude/ccy/gone"},
+		"unpublished":  {file: ".claude/ccy/Dockerfile", unlisted: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := stillScansWorld(t)
+			if tc.unlisted {
+				w.run.listed = slices.DeleteFunc(w.run.listed, func(rel string) bool { return rel == tc.file })
+			}
+			spec := GHScopes
+			spec.stillScansFiles = []string{tc.file}
+			got := runSpec(w, spec)
+			wantExit(t, got, ExitCannotRun)
+			wantIn(t, "stderr", got.stderr, "ERROR:", tc.file)
+			if w.run.scanArgv != nil {
+				t.Fatalf("semgrep scanned %v", w.run.scanArgv)
+			}
+		})
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -14,7 +15,7 @@ import (
 )
 
 const (
-	goodPins = "# pins\nRUFF=0.16.8\nSEMGREP=1.177.0\nSHELLCHECK=0.11.0\nGOLANGCI_LINT=2.14.0\n"
+	goodPins = "# pins\nRUFF=0.16.8\nSEMGREP=1.177.0\nSHELLCHECK=0.11.0\nGOLANGCI_LINT=2.14.0\nGITLEAKS=8.30.1\n"
 	goodMod  = "module example.test/m\n\ngo 1.26\n"
 )
 
@@ -30,6 +31,7 @@ type reply struct {
 type world struct {
 	files    map[string]string
 	tools    map[string]string // name -> located path
+	lookFail map[string]error  // name -> a lookup that failed for a reason other than absence
 	replies  map[string]reply  // "<name> <args...>" -> answer
 	ran      []proc.Cmd
 	out, err strings.Builder
@@ -41,13 +43,14 @@ func goodWorld() *world {
 		files: map[string]string{".qa-versions": goodPins, "src-go/go.mod": goodMod, "src-go/qa/go.mod": goodMod},
 		tools: map[string]string{
 			"ruff": "/bin/ruff", "semgrep": "/bin/semgrep", "shellcheck": "/bin/shellcheck",
-			"golangci-lint": "/bin/golangci-lint", "go": "/bin/go",
+			"golangci-lint": "/bin/golangci-lint", "gitleaks": "/bin/gitleaks", "go": "/bin/go",
 		},
 		replies: map[string]reply{
 			"ruff --version":          {stdout: "ruff 0.16.8\n"},
 			"semgrep --version":       {stdout: "1.177.0\n"},
 			"shellcheck --version":    {stdout: "ShellCheck - shell script analysis tool\nversion: 0.11.0\nlicense: GNU General Public License, version 3\n"},
 			"golangci-lint --version": {stdout: "golangci-lint has version 2.14.0 built with go1.26.2 from abc on 2026-01-01\n"},
+			"gitleaks --version":      {stdout: "gitleaks version 8.30.1\n"},
 			"go env GOVERSION":        {stdout: "go1.26.2\n"},
 		},
 	}
@@ -86,7 +89,10 @@ func (w *world) env() Env {
 			if p, ok := w.tools[name]; ok {
 				return p, nil
 			}
-			return "", errors.New("not found")
+			if err, ok := w.lookFail[name]; ok {
+				return "", err
+			}
+			return "", &exec.Error{Name: name, Err: exec.ErrNotFound}
 		},
 		Runner:  w,
 		Timeout: time.Second,

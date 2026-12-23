@@ -136,6 +136,7 @@
         mode: "0755"
       tags:
         - md-viewer
+      register: md_viewer_dir_l133
 
     # NoDisplay: md-viewer shows one file and has nothing to show without one, so it is offered
     # in "Open With" and as the Markdown default, not in the app grid. StartupWMClass matches
@@ -161,6 +162,7 @@
       register: md_viewer_desktop_file
       tags:
         - md-viewer
+      when: not (ansible_check_mode and md_viewer_dir_l133 is changed)
 
     - name: Refresh the Per-User Desktop Database
       become: false

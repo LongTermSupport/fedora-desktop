@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 )
 
 // Findings is what a scan found: the stdout lines of the violations in the order they were found,
@@ -12,6 +14,8 @@ type Findings struct {
 	// Out is the violation lines as printed, in check order.
 	Out                         []string
 	FailFast, SelfRef, FactVars []string
+	// GuessedUID is the guessed-uid-in-a-runtime-path findings, "<file>:<line>:<text>".
+	GuessedUID []string
 	// RegexBackref is the regex-backref-escape findings, "<file>:<line>: <why>".
 	RegexBackref []string
 	// RegexEscape is the regex-class-escape findings, "<file>:<line>: <why>".
@@ -21,27 +25,48 @@ type Findings struct {
 	// PlayUX is the play-UX findings, "<file>:<line>: <rule>: <why>" (playux.go).
 	PlayUX []string
 	// Sudoers is the sudoers-rule findings, "<file>:<line>: <why>".
-	Sudoers        []string
-	Hygiene, Scope []Entry
-	Playbooks      int
+	Sudoers                  []string
+	Hygiene, Scope, Audience []Entry
+	Playbooks                int
 }
 
 // Errors is how many violations there are.
 func (f Findings) Errors() int {
-	return len(f.FailFast) + len(f.Hygiene) + len(f.SelfRef) + len(f.Scope) + len(f.FactVars) + len(f.RegexBackref) + len(f.RegexEscape) + len(f.RootUmask) + len(f.PlayUX) + len(f.Sudoers)
+	return len(f.FailFast) + len(f.Hygiene) + len(f.SelfRef) + len(f.Scope) + len(f.Audience) + len(f.FactVars) + len(f.GuessedUID) +
+		len(f.RegexBackref) + len(f.RegexEscape) + len(f.RootUmask) + len(f.PlayUX) + len(f.Sudoers)
 }
 
-// Summary is the closing stdout lines: one tick, or the cross with the counts and the pointers.
+// Summary is the closing stdout lines: the tick naming every check that ran (from the
+// catalogue, so none is left out), or the cross with the counts and the pointers.
 func (f Findings) Summary(reportPath string) []string {
 	if f.Errors() == 0 {
-		return []string{fmt.Sprintf("✓ ansible: fail-fast patterns OK; no self-referential vars; no deprecated ansible_<fact> vars; "+
-			"regex backreferences and letter escapes escaped right; system files written as root set umask 022; settings checked first, asked for, Ansible CLIs run from the checkout, no_log failures readable; sudoers rules pinned to root-owned targets, each NOPASSWD one switchable; scope+guard declarations OK; %d playbook(s) have correct shebang+exec "+
-			"(scoped to playbooks/ tasks/ vars/ environment/ roles/ — qa-ansible-syntax counts repo-wide and will be higher)", f.Playbooks)}
+		return []string{fmt.Sprintf("✓ ansible: no violation of the %d checks (%s); %d playbook(s) have correct shebang+exec "+
+			"(scoped to playbooks/ tasks/ vars/ environment/ roles/ — qa-ansible-syntax counts repo-wide and will be higher)",
+			len(checkCatalogue), checkIDs(), f.Playbooks)}
+	}
+	counts := []struct {
+		id string
+		n  int
+	}{
+		{ruleFailFast, len(f.FailFast)},
+		{ruleHygiene, len(f.Hygiene)},
+		{ruleSelfRef, len(f.SelfRef)},
+		{ruleScope, len(f.Scope)},
+		{ruleAudience, len(f.Audience)},
+		{ruleFactVar, len(f.FactVars)},
+		{ruleGuessedUID, len(f.GuessedUID)},
+		{ruleRegexBackref, len(f.RegexBackref)},
+		{ruleRegexEscape, len(f.RegexEscape)},
+		{ruleRootUmask, len(f.RootUmask)},
+		{groupPlayUX, len(f.PlayUX)},
+		{ruleSudoers, len(f.Sudoers)},
+	}
+	parts := make([]string, 0, len(counts))
+	for _, c := range counts {
+		parts = append(parts, strconv.Itoa(c.n)+" "+c.id)
 	}
 	return []string{
-		fmt.Sprintf("✗ ansible: %d violation(s) — %d fail-fast, %d hygiene, %d self-ref var, %d scope/guard, %d deprecated fact var, %d regex backref, %d regex escape, %d root umask, %d play ux, %d sudoers rule",
-			f.Errors(), len(f.FailFast), len(f.Hygiene), len(f.SelfRef), len(f.Scope), len(f.FactVars), len(f.RegexBackref), len(f.RegexEscape),
-			len(f.RootUmask), len(f.PlayUX), len(f.Sudoers)),
+		fmt.Sprintf("✗ ansible: %d violation(s) — %s", f.Errors(), strings.Join(parts, ", ")),
 		"  Hygiene fixer: ./scripts/make-playbooks-executable.bash",
 		"  Details: jq '.failures[]' " + reportPath,
 	}
@@ -77,16 +102,18 @@ type jsonFailure struct {
 }
 
 type jsonChecks struct {
-	FailFast     []string `json:"fail_fast"`
+	FailFast     []string `json:"failFast"`
 	Hygiene      []string `json:"hygiene"`
-	SelfRef      []string `json:"self_ref"`
+	SelfRef      []string `json:"selfRef"`
 	Scope        []string `json:"scope"`
-	FactVars     []string `json:"fact_vars"`
-	RegexBackref []string `json:"regex_backref"`
-	RegexEscape  []string `json:"regex_escape"`
-	RootUmask    []string `json:"root_umask"`
-	PlayUX       []string `json:"play_ux"`
-	Sudoers      []string `json:"sudoers_rule"`
+	Audience     []string `json:"audience"`
+	FactVars     []string `json:"factVars"`
+	GuessedUID   []string `json:"guessedUid"`
+	RegexBackref []string `json:"regexBackref"`
+	RegexEscape  []string `json:"regexEscape"`
+	RootUmask    []string `json:"rootUmask"`
+	PlayUX       []string `json:"playUx"`
+	Sudoers      []string `json:"sudoersRule"`
 }
 
 type jsonReport struct {
@@ -96,6 +123,45 @@ type jsonReport struct {
 	Failures []jsonFailure `json:"failures"`
 	Results  []string      `json:"results"`
 	Checks   jsonChecks    `json:"checks"`
+}
+
+// failures is each violation as the report lists it, in stdout's order, its error naming its
+// check by the ID its stdout line names and saying what the check reports (the catalogue's
+// words, or the entry's own why for a whole-file check).
+func (f Findings) failures() []jsonFailure {
+	failures := []jsonFailure{}
+	add := func(file, rule, why string) {
+		failures = append(failures, jsonFailure{File: file, Type: "ansible", Status: "fail", Error: rule + ": " + why})
+	}
+	lines := func(rule string, list []string) {
+		for _, entry := range list {
+			add(entry, rule, checkWhat(rule))
+		}
+	}
+	entries := func(rule string, list []Entry) {
+		for _, entry := range list {
+			add(entry.File, rule, entry.Why)
+		}
+	}
+	lines(ruleFailFast, f.FailFast)
+	entries(ruleHygiene, f.Hygiene)
+	lines(ruleSelfRef, f.SelfRef)
+	entries(ruleScope, f.Scope)
+	entries(ruleAudience, f.Audience)
+	lines(ruleFactVar, f.FactVars)
+	lines(ruleGuessedUID, f.GuessedUID)
+	lines(ruleRegexBackref, f.RegexBackref)
+	lines(ruleRegexEscape, f.RegexEscape)
+	lines(ruleRootUmask, f.RootUmask)
+	for _, entry := range f.PlayUX {
+		if m := findingRule.FindStringSubmatch(entry); m != nil {
+			add(entry, m[1], checkWhat(m[1]))
+		} else {
+			add(entry, groupPlayUX, "a file that is not YAML cannot be judged")
+		}
+	}
+	lines(ruleSudoers, f.Sudoers)
+	return failures
 }
 
 func nonNil(list []string) []string {
@@ -112,50 +178,17 @@ func (f Findings) JSON() ([]byte, error) {
 	if f.Errors() > 0 {
 		status = "fail"
 	}
-	failures := []jsonFailure{}
-	add := func(file, message string) {
-		failures = append(failures, jsonFailure{File: file, Type: "ansible", Status: "fail", Error: message})
-	}
-	for _, entry := range f.FailFast {
-		add(entry, "fail-fast pattern without FAIL-FAST-OK annotation")
-	}
-	for _, entry := range f.Hygiene {
-		add(entry.File, "hygiene: "+entry.Why)
-	}
-	for _, entry := range f.SelfRef {
-		add(entry, "self-referential var (Ansible 2.19 recursive-loop error at runtime)")
-	}
-	for _, entry := range f.Scope {
-		add(entry.File, "scope: "+entry.Why)
-	}
-	for _, entry := range f.FactVars {
-		add(entry, "top-level ansible_<fact> var (removed in ansible-core 2.24)")
-	}
-	for _, entry := range f.RegexBackref {
-		add(entry, "regex-backref-escape: a backreference with the wrong backslash count for its YAML style and context")
-	}
-	for _, entry := range f.RegexEscape {
-		add(entry, "regex-class-escape: a regex letter escape that reaches the regex as a literal backslash or a backspace")
-	}
-	for _, entry := range f.RootUmask {
-		add(entry, "root-umask: a file users read created as root under the inherited umask")
-	}
-	for _, entry := range f.PlayUX {
-		add(entry, "play-ux: a setting checked late or demanded by hand, an Ansible CLI outside the checkout, a failure no_log hides, or a command that reports changed on every run")
-	}
-	for _, entry := range f.Sudoers {
-		add(entry, "sudoers-rule: a sudoers rule whose target its user can modify or steer, or a NOPASSWD rule no host variable can turn off")
-	}
 	report := jsonReport{
 		Type:     "ansible",
 		Status:   status,
 		Summary:  jsonSummary{Total: total, Passed: max(0, total-f.Errors()), Failed: f.Errors()},
-		Failures: failures,
+		Failures: f.failures(),
 		Results:  []string{},
 		Checks: jsonChecks{
 			FailFast: nonNil(f.FailFast), Hygiene: entryStrings(f.Hygiene), SelfRef: nonNil(f.SelfRef),
-			Scope: entryStrings(f.Scope), FactVars: nonNil(f.FactVars), RegexBackref: nonNil(f.RegexBackref),
-			RegexEscape: nonNil(f.RegexEscape), RootUmask: nonNil(f.RootUmask), PlayUX: nonNil(f.PlayUX), Sudoers: nonNil(f.Sudoers),
+			Scope: entryStrings(f.Scope), Audience: entryStrings(f.Audience), FactVars: nonNil(f.FactVars),
+			GuessedUID: nonNil(f.GuessedUID), RegexBackref: nonNil(f.RegexBackref), RegexEscape: nonNil(f.RegexEscape),
+			RootUmask: nonNil(f.RootUmask), PlayUX: nonNil(f.PlayUX), Sudoers: nonNil(f.Sudoers),
 		},
 	}
 	var body bytes.Buffer

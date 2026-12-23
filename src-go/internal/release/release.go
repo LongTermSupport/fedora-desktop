@@ -36,8 +36,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/releasever"
+	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
 )
 
 // The actions a push can call for.

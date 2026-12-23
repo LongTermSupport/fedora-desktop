@@ -10,8 +10,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // E20: the list format, on stdout.
@@ -91,8 +91,37 @@ func TestSetDefaultRegistersThenLaunches(t *testing.T) {
 	}
 	w.wantStderr("→ " + p + " — GIMP [GUI]\n")
 	w.wantStderr("  Registered org.gimp.GIMP.desktop as the default for image/png.\n")
-	if c := w.cmd("gio launch " + entry + " " + p); c.Stdin != nil {
+	c := w.cmd("gio launch " + entry + " " + p)
+	if c.Stdin != nil {
 		t.Fatalf("gio launch stdin %v", c.Stdin)
+	}
+	// gio returns while the app runs on with its streams, so they are this process's own files
+	// (the terminal), never a writer the runner would copy through a pipe the app holds open
+	// (project_launcher_output_captured).
+	if c.Stdout != w.launchOut || c.Stderr != w.launchErr {
+		t.Fatalf("gio launch streams %v, %v; want the Env's launch files", c.Stdout, c.Stderr)
+	}
+}
+
+// E23a: the app gets the desktop session's environment alone (the user manager's), never this
+// process's, which may be an agent's (issue #587); with no session to read nothing is launched.
+func TestLaunchHasTheSessionsEnvironmentOnly(t *testing.T) {
+	w, p := pngWorld(t, gioWithDefault)
+	if code := w.run(p); code != term.ExitOK {
+		t.Fatalf("exit %d: %s", code, w.stderr.String())
+	}
+	c := w.cmd("gio launch " + w.dataDirs + "/applications/org.gnome.Loupe.desktop " + p)
+	if !c.CleanEnv || strings.Join(c.Env, "\n") != strings.Join(userSession, "\n") {
+		t.Fatalf("CleanEnv %v, Env %q; want the session's environment alone", c.CleanEnv, c.Env)
+	}
+
+	w, p = pngWorld(t, gioWithDefault)
+	w.runner.On(strings.Fields(sessionProbe), execx.Result{Stdout: []byte("XDG_RUNTIME_DIR=/r\x00")})
+	if code := w.run(p); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	if w.runner.Called("gio launch") || !strings.Contains(w.stderr.String(), "no graphical session") {
+		t.Fatalf("ran %q, stderr %q", w.ran(), w.stderr.String())
 	}
 }
 

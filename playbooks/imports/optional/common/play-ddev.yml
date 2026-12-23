@@ -20,6 +20,7 @@
       register: docker_info
       failed_when: false  # FAIL-FAST-OK: probe — explicit fail-fast task below
       changed_when: false
+      check_mode: false
 
     - name: Fail if Docker Daemon Not Reachable
       ansible.builtin.fail:
@@ -39,6 +40,7 @@
       ansible.builtin.command: docker info --format '{% raw %}{{.SecurityOptions}}{% endraw %}'
       register: docker_security
       changed_when: false
+      check_mode: false
 
     - name: Fail if Docker daemon is rootless (DDEV requires rootful on Linux)
       ansible.builtin.fail:
@@ -64,6 +66,7 @@
       ansible.builtin.command: id -nG {{ user_login }}
       register: ddev_user_groups
       changed_when: false
+      check_mode: false
 
     - name: Assert {{ user_login }} is in docker group
       ansible.builtin.assert:
@@ -96,13 +99,16 @@
           gpgcheck=0
           enabled=1
         mode: "0644"
+      register: ddev_repo
 
+    # --check only simulates the repository file, so a dry run cannot find ddev where it adds it.
     - name: Install DDEV (brings its own mkcert binary)
       become: true
       ansible.builtin.dnf:
         name: ddev
         state: present
         update_cache: true
+      when: not (ansible_check_mode and ddev_repo is changed)
 
     - name: Install Local CA via mkcert
       ansible.builtin.command: mkcert -install
@@ -140,6 +146,7 @@
       ansible.builtin.shell: sg docker -c 'ddev version'
       register: ddev_version
       changed_when: false
+      check_mode: false
 
     - name: Show DDEV Version
       ansible.builtin.debug:

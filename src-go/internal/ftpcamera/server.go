@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -16,8 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const (
@@ -44,17 +44,17 @@ type session struct {
 	hotspot hotspotInfo
 	// wifiPass is the active hotspot's Wi-Fi password, shown for the camera to join (E68) on
 	// the secret screen before the server starts (showWifi); wifiShown says it was.
-	wifiPass  string
-	wifiShown bool
+	wifiPass string
 
-	profile  string
-	ownsAP   bool
-	ip       string
-	countsOn bool
-	tally    asyncTally
-	stopBg   context.CancelFunc
-	bg       sync.WaitGroup
-	ended    chan stopped
+	profile   string
+	ip        string
+	tally     asyncTally
+	stopBg    context.CancelFunc
+	bg        sync.WaitGroup
+	ended     chan stopped
+	ownsAP    bool
+	countsOn  bool
+	wifiShown bool
 }
 
 // stopped is a background part of the session that ended by itself.
@@ -169,7 +169,11 @@ func (s *session) prepareCopy(ctx context.Context) error {
 	if s.mount, err = c.mountPath(ctx, remote); err != nil {
 		return c.failErr("%v", err)
 	}
-	if !isDir(s.mount) {
+	mounted, err := isDir(s.mount)
+	if err != nil {
+		return c.failErr("%v", err)
+	}
+	if !mounted {
 		c.err.f("ERROR: rclone mount path not found: %s\n  Is rclone-%s.service running?\n", s.mount, remoteName(remote))
 		return errFailed
 	}
@@ -182,7 +186,11 @@ func (s *session) checkViewer() error {
 	if c.opts.viewer == "" {
 		return nil
 	}
-	if !c.onPath("geeqie") {
+	found, err := c.onPath("geeqie")
+	if err != nil {
+		return c.failErr("%v", err)
+	}
+	if !found {
 		c.err.f("ERROR: --view / --view-jpg requires geeqie, not found in PATH\n")
 		c.err.f("  Install via play-photography.yml, or drop the viewer flag.\n")
 		return errFailed
@@ -200,7 +208,11 @@ func (s *session) checkViewer() error {
 func (s *session) hotspotUp(ctx context.Context) error {
 	c := s.c
 	s.profile = defaultProfile
-	if _, err := os.Stat(c.env.ConfigPath); err == nil {
+	_, configThere, err := lookAt(c.env.ConfigPath)
+	if err != nil {
+		return c.failErr("%v", err)
+	}
+	if configThere {
 		cfg, err := c.loadConfig()
 		if err != nil {
 			return err
@@ -209,8 +221,8 @@ func (s *session) hotspotUp(ctx context.Context) error {
 			s.profile = name
 		}
 	}
-	if !c.onPath(nmcliBin) {
-		return c.failErr("--hotspot needs nmcli (NetworkManager CLI)")
+	if err := c.needOnPath(nmcliBin, "--hotspot needs nmcli (NetworkManager CLI)"); err != nil {
+		return err
 	}
 	if err := c.assertHotspotSupported(ctx); err != nil {
 		return err
@@ -396,7 +408,8 @@ func (s *session) wifiJoin(ctx context.Context) error {
 // showWifi shows the hotspot's Wi-Fi password for the camera to join, on the secret screen
 // (the terminal's alternate screen), before the FTP server starts, and leaves that screen on
 // Enter: the password stays in no scrollback once the session's log runs (issue 255). Nothing
-// is shown when stdout is not a terminal, where it would stay. Ctrl-C ends the wait.
+// is shown when stdout is not a terminal, where it would stay. Ctrl-C ends the wait; a piped
+// Enter that does not come within stdinread.PipedGiveUp fails the session.
 func (s *session) showWifi(ctx context.Context) error {
 	c := s.c
 	if s.wifiPass == "" || !c.env.IsTerminal(c.env.Stdout) {
@@ -405,24 +418,16 @@ func (s *session) showWifi(ctx context.Context) error {
 	screen := &term.SecretScreen{W: c.out.w, Terminal: true}
 	screen.Show(fmt.Sprintf("\nJoin the camera to the Wi-Fi network %s with the password\n\n    %s\n\n"+
 		"Press Enter once the camera has joined: the password is then cleared from the screen.\n", s.hotspot.ssid, s.wifiPass))
-	read := make(chan struct{})
-	go func() {
-		_, err := bufio.NewReader(c.env.Stdin).ReadString('\n')
-		if err != nil && !errors.Is(err, io.EOF) {
-			c.err.f("ftp-camera: reading the Enter: %v\n", err)
-		}
-		close(read)
-	}()
-	select {
-	case <-read:
-	case <-ctx.Done():
-	}
+	waitErr := c.awaitEnter(ctx, "Wi-Fi password")
 	screen.Close()
+	if waitErr != nil && ctx.Err() == nil {
+		waitErr = c.failErr("%v", waitErr)
+	}
 	s.wifiShown = true
 	if err := screen.Err(); err != nil {
 		return c.failErr("could not show the Wi-Fi password: %v", err)
 	}
-	return ctx.Err()
+	return waitErr
 }
 
 func (s *session) hotspotRows() {
@@ -475,7 +480,8 @@ const gib = 1 << 30
 
 // regularFiles calls fn for each regular file under dir. An entry below dir that cannot be
 // read is not visited, so an advisory or a summary undercounts rather than stops the session
-// (E50, E57); dir itself unreadable is the error.
+// (E50, E57); dir itself unreadable is the error, and so is a file whose info cannot be read
+// for any reason but its having gone since the directory was listed.
 func regularFiles(dir string, fn func(path string, info fs.FileInfo)) error {
 	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -490,9 +496,14 @@ func regularFiles(dir string, fn func(path string, info fs.FileInfo)) error {
 		if !d.Type().IsRegular() {
 			return nil
 		}
-		if info, err := d.Info(); err == nil {
-			fn(path, info)
+		info, err := d.Info()
+		if fsx.Absent(err) {
+			return nil
 		}
+		if err != nil {
+			return fmt.Errorf("%s cannot be looked at: %w", path, err)
+		}
+		fn(path, info)
 		return nil
 	})
 }
@@ -511,7 +522,12 @@ func staleBytes(dir string, now time.Time, days int64) (int64, error) {
 // landingAdvisory suggests clearing old uploads out of the landing zone (E50).
 func (s *session) landingAdvisory() {
 	c, o := s.c, s.c.out
-	if !isDir(c.upload) {
+	there, err := isDir(c.upload)
+	if err != nil {
+		c.err.f("note: no landing-zone check — %v\n", err)
+		return
+	}
+	if !there {
 		return
 	}
 	stale, err := staleBytes(c.upload, c.env.Now(), c.tun.warnAgeDays)

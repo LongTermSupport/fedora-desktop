@@ -26,9 +26,13 @@ parsing JSON in bash.
 from __future__ import annotations
 
 import argparse
+import pathlib
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.vmtest import scenarios
+from helpers.stdin_text import stdin_text
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -62,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        manifest = scenarios.load_manifest(sys.stdin.read(), args.fedora_version)
+        manifest = scenarios.load_manifest(stdin_text.read(sys.stdin, prog=parser.prog), args.fedora_version)
         if args.scenario is not None:
             scenario = manifest.scenarios.get(args.scenario)
             if scenario is None:

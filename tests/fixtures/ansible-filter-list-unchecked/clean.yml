@@ -26,7 +26,7 @@
       register: tc_approved
       changed_when: tc_approved.stdout_lines | length > 0
 
-# play-agent-bus.yml's shape: the scope is checked against the declared teams, which the
+# The removed v1 agent-bus play's shape: the scope is checked against the declared teams, which the
 # present and absent lists are cut from by state, not by another list; the LXC members are
 # picked by the same scope, and a team with none is by design.
 - hosts: localhost

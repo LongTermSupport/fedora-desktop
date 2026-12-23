@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 var (
@@ -131,7 +131,7 @@ func TestClientsMalformed(t *testing.T) {
 }
 
 func TestClientsGone(t *testing.T) {
-	for _, msg := range []string{"can't find session: alpha", "no server running on x", "x (No such file or directory)"} {
+	for _, msg := range []string{"can't find session: alpha", "no server running on x", "error connecting to x (No such file or directory)"} {
 		f := &execx.Fake{}
 		f.On(clientsArgs, fail(msg))
 		clients, err := newTmux(f).Clients(context.Background(), "alpha")
@@ -400,4 +400,15 @@ type errRunner struct{}
 
 func (errRunner) Run(context.Context, execx.Cmd) (execx.Result, error) {
 	return execx.Result{}, errors.New("tmux: not installed")
+}
+
+// AttachLine is the attach a person types (Plan 00266 Task B.6): the ccy server, the session as
+// an exact-match target, shell-quoted when it needs to be.
+func TestAttachLineIsTheCommandAPersonTypes(t *testing.T) {
+	if got := tmuxccy.AttachLine("alpha"); got != strings.Join(attachArgs, " ") {
+		t.Errorf("AttachLine(alpha) = %q", got)
+	}
+	if got := tmuxccy.AttachLine("a b"); got != "tmux -L ccy attach-session -t '=a b'" {
+		t.Errorf("AttachLine(a b) = %q", got)
+	}
 }

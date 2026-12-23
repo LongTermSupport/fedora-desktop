@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="branding/logo.jpg" alt="fedora-desktop logo: a desktop monitor showing a gear and a ticked checklist" width="200">
+</p>
+
 # Fedora Desktop Configuration Manager
 
 Transform your fresh Fedora installation into a fully-configured development powerhouse in minutes, not hours.
@@ -173,7 +177,8 @@ The main playbook configures these essentials without any interaction:
   commands first ([details](docs/configuration.md#bash-environment))
 - [Kitty terminal](docs/kitty.md) with managed configuration and keybindings
 - Docker helper functions
-- Passwordless sudo for your user
+- Passwordless sudo for your user, where `localhost.yml` sets
+  `passwordless_sudo_for_unattended_deploys: true`
 
 ### Agentic Development with CCY
 
@@ -230,7 +235,6 @@ as DDEV) are both installed by the main playbook — see
 **Productivity Tools**
 
 - [Speech-to-Text](docs/features/speech-to-text.md) — voice typing across the whole desktop (GPU-accelerated, falls back to CPU)
-- [Claude DevTools (`ccdt`)](docs/features/claude-devtools.md) — web UI for Claude Code session logs
 - [Fast File Manager](docs/fast-file-manager.md) — `lf`-based terminal file manager
 - LastPass CLI
 - Extra VPN clients: Cloudflare WARP, [NordVPN](docs/nordvpn-installation.md)
@@ -254,7 +258,6 @@ Comprehensive guides are available in the [docs/](docs/) directory — start at 
 - **[CCY — Claude Code YOLO](docs/ccy.md)** - Containerised Claude Code: security model, tokens, per-project images, supervisor
 - **[CCY Debug Mounts](docs/ccy-debug-mounts.md)** - Read-only host access from inside a CCY container
 - **[Speech-to-Text](docs/features/speech-to-text.md)** - Press-and-hold voice typing with auto-paste
-- **[Claude DevTools (`ccdt`)](docs/features/claude-devtools.md)** - Visualise Claude Code session logs in a web UI
 - **[Fast File Manager](docs/fast-file-manager.md)** - `lf`-based terminal file manager
 - **[Kitty Terminal](docs/kitty.md)** - Managed configuration, keybindings, URL copy workflow
 

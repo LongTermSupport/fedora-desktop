@@ -38,13 +38,23 @@ ccy="$repo/files/var/local/claude-yolo"
 # does qa-go-deps.bash, which judges a staged src-go/vendor before the secret scan exempts it.
 stand_ins() {
     local gate
-    for gate in qa-private-names qa-go-deps; do
+    for gate in qa-private-names qa-nested-scratch qa-go-deps; do
         printf '#!/bin/sh\nexit 0\n' >"$1/$gate.bash" && chmod 755 "$1/$gate.bash"
     done
+}
+# base_tool <repo> — the REAL scripts/qa-ccy-version-base.bash (built from this checkout's src-go/qa)
+# where the hook looks for it, over the repository's own scripts/branch-policy.toml and origin/F44:
+# every commit's version gate asks it for its base (issue 570).
+base_tool() {
+    mkdir -p "$1/scripts"
+    printf '#!/bin/sh\nexec "%s/qa-ccy-version-base.bash" "$@"\n' "$SCRIPT_DIR" >"$1/${2:-.}/qa-ccy-version-base.bash"
+    chmod 755 "$1/${2:-.}/qa-ccy-version-base.bash"
+    printf 'cap = 10\nwarn_days = 3\nfail_days = 7\nexempt = ["F44"]\n' >"$1/scripts/branch-policy.toml"
 }
 mkdir -p "$ccy/supervisor-plugins" "$repo/hooks"
 cp -R "$HOOK_DIR/." "$repo/hooks/"
 stand_ins "$repo"
+base_tool "$repo"
 git -C "$repo" init -q
 git -C "$repo" config user.name test
 git -C "$repo" config user.email test@example.com
@@ -55,8 +65,8 @@ write_launcher() {
 }
 # write_dockerfile <container-version> — the image copies the entrypoint, the plugin directory
 # and one more file with a flag; a --from copy names a build-stage path, not a repo file. A
-# builder stage comes first and bundles the pingbus zipapp; with builder_stage set it builds Go
-# commands too (issue 237), its second build continued. The image's source list beside it is
+# builder stage comes first; with builder_stage set it builds Go commands (issue 237), its
+# second build continued. The image's source list beside it is
 # written by the real generator (issue 285), as a developer regenerates it.
 builder_stage=""
 write_dockerfile() {
@@ -67,8 +77,7 @@ write_dockerfile() {
             "    go build -ldflags \"-X main.D=x\" \\" \
             '        -o /out/chat ./cmd/chat' >>"$ccy/Dockerfile"
     fi
-    printf '%s\n' 'RUN cd /src && python3 -B -s -m helpers.pingbus.bundle --source /src --out /out/pingbus pingbus' \
-        'FROM scratch' "LABEL claude-yolo-version=\"$1\"" \
+    printf '%s\n' 'FROM scratch' "LABEL claude-yolo-version=\"$1\"" \
         'COPY entrypoint.sh /usr/local/bin/entrypoint.sh' \
         'COPY supervisor-plugins/ /opt/claude-yolo/supervisor-plugins/' \
         'COPY --chown=root:root guard-tool /opt/claude-yolo/guard-tool' \
@@ -76,16 +85,12 @@ write_dockerfile() {
         'COPY optional/ /opt/claude-yolo/optional/' \
         'COPY --from=builder /build/not-in-repo /usr/local/bin/not-in-repo' >>"$ccy/Dockerfile"
 }
-# The build context is filled from a second repo root, files/opt/claude-yolo, and the pingbus
-# zipapp in optional/ is built from helpers/pingbus and helpers/agent_bus.
+# The build context is filled from a second repo root, files/opt/claude-yolo.
 opt="$repo/files/opt/claude-yolo"
 write_second_root() {
-    mkdir -p "$opt/docs" "$repo/helpers/pingbus" "$repo/helpers/agent_bus"
+    mkdir -p "$opt/docs"
     printf 'the guide\n' >"$opt/docs/GUIDE.txt"
     printf 'host only\n' >"$opt/not-copied.txt"
-    printf 'SEATS = 1\n' >"$repo/helpers/pingbus/cli.py"
-    printf 'SEATS = 1\n' >"$repo/helpers/agent_bus/cli.py"
-    printf 'PACKAGES = ("helpers/pingbus", "helpers/agent_bus")\n' >"$repo/helpers/pingbus/bundle.py"
 }
 # write_sources — the image's source list, by the real generator, as a developer regenerates it.
 write_sources() {
@@ -126,7 +131,16 @@ baseline() {
     write_sources
     git -C "$repo" add -A
 }
-has() { if grep -q -F -- "$1" "$work/hook.out"; then echo yes; else echo no; fi; }
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
+has() { yes_no grep -q -F -- "$1" "$work/hook.out"; }
 
 echo "=== the container version gate ==="
 
@@ -165,7 +179,7 @@ check "a file in the ccy directory the image does not copy needs no container bu
 check "…and prints no container check" "no" "$(has 'container version bump requirement')"
 baseline
 
-echo "=== the second context root and the pingbus zipapp sources (Plan 00202) ==="
+echo "=== the second context root (Plan 00202) ==="
 
 printf 'the new guide\n' >"$opt/docs/GUIDE.txt"
 check "a change under files/opt/claude-yolo the image copies, without a bump, is rejected" "1" "$(hook_status)"
@@ -182,39 +196,18 @@ printf 'host only, changed\n' >"$opt/not-copied.txt"
 check "a file under files/opt/claude-yolo the image does not copy needs no container bump" "0" "$(hook_status)"
 baseline
 
-for pkg in pingbus agent_bus; do
-    printf 'SEATS = 2\n' >"$repo/helpers/$pkg/cli.py"
-    check "a helpers/$pkg change without a container bump is rejected" "1" "$(hook_status)"
-    baseline
-    printf 'SEATS = 2\n' >"$repo/helpers/$pkg/cli.py"
-    write_dockerfile 2.1
-    write_launcher 1.0.1 2.1
-    check "…and passes with both versions bumped together" "0" "$(hook_status)"
-    baseline
-    # The image's build key moves on any change to its source, so every change to a file the source
-    # list matches needs the bump, a comment or a blank line included (issue 285).
-    printf '# why the seats\nSEATS = 1\n' >"$repo/helpers/$pkg/cli.py"
-    check "a comment-only helpers/$pkg change without a container bump is rejected" \
-        "1 yes" "$(hook_status) $(has 'container version bump required')"
-    baseline
-    printf 'SEATS = 1\n\n' >"$repo/helpers/$pkg/cli.py"
-    check "a blank-line-only helpers/$pkg change without a container bump is rejected" \
-        "1 yes" "$(hook_status) $(has 'container version bump required')"
-    baseline
-done
-
 echo "=== deletions, headings and shebangs are changes too ==="
 
-rm "$repo/helpers/pingbus/cli.py"
-check "deleting a helpers/pingbus file without a container bump is rejected" "1" "$(hook_status)"
-check "…and names the deleted file" "yes" "$(has 'helpers/pingbus/cli.py')"
+rm "$opt/docs/GUIDE.txt"
+check "deleting a file the image copies without a container bump is rejected" "1" "$(hook_status)"
+check "…and names the deleted file" "yes" "$(has 'files/opt/claude-yolo/docs/GUIDE.txt')"
 baseline
 
 rm "$ccy/supervisor-plugins/ccy_lifecycle.py"
 check "deleting a supervisor plugin without a container bump is rejected" "1" "$(hook_status)"
 baseline
 
-rm "$repo/helpers/pingbus/cli.py"
+rm "$opt/docs/GUIDE.txt"
 write_dockerfile 2.1
 write_launcher 1.0.1 2.1
 check "…and the deletion passes with both versions bumped together" "0" "$(hook_status)"
@@ -245,103 +238,16 @@ write_launcher 1.0.1 2.0
 check "a one-key agent change with CCY_VERSION bumped passes" "0" "$(hook_status)"
 baseline
 
-echo "=== the CCY version gate: the launcher's Go front (Plan 00191 Task 4.5) ==="
+echo "=== the CCY version gate: Go is not ccy's program here ==="
 
-# The front is installed as the launcher and carries CCY_VERSION, so its own sources need the
-# bump; its tests and the differential harness under it do not change the program.
-front_files=(src-go/cmd/claude-yolo/main.go src-go/internal/ccylaunch/front.go src-go/internal/ccylaunch/help.txt
-    src-go/internal/ccylaunch/front_test.go src-go/internal/ccylaunch/difftest/parity_test.go)
-for f in "${front_files[@]}"; do
-    mkdir -p "$(dirname "$repo/$f")"
-    printf 'package x\n' >"$repo/$f"
-done
-git -C "$repo" add -A
-git -C "$repo" commit -q --no-verify -m 'add the front'
-# front_restore — put the front's files back to the committed state.
-front_restore() {
-    for f in "${front_files[@]}"; do git -C "$repo" show "HEAD:$f" >"$repo/$f"; done
-    git -C "$repo" add -A
-}
-for f in "${front_files[@]:0:3}"; do
-    printf 'package x\nvar changed = 1\n' >"$repo/$f"
-    check "a change to $f without a CCY_VERSION bump is rejected" "1" "$(hook_status)"
-    check "…and says to bump CCY_VERSION" "yes" "$(has 'CCY version bump required')"
-    front_restore
-done
-printf 'package x\nvar changed = 1\n' >"$repo/src-go/internal/ccylaunch/front.go"
-write_launcher 1.0.1 2.0
-check "a front change with CCY_VERSION bumped passes" "0" "$(hook_status)"
-front_restore
-baseline
-for f in "${front_files[@]:3}"; do
-    printf 'package x\nvar changed = 1\n' >"$repo/$f"
-    check "a change to the test file $f needs no bump" "0" "$(hook_status)"
-    check "…and prints no CCY check" "no" "$(has 'Checking CCY version bump requirement')"
-    front_restore
-done
-
-echo "=== the CCY version gate: the packages the front builds from ==="
-
-# A real module: the command imports internal/tokens, which imports internal/leaf; internal/unrelated
-# is in the module but not in the command's build.
+# ccy's Go front ships from its own release, so no src-go file demands a CCY_VERSION bump. The
+# package written here stays staged; the builder stage's commit below takes it.
 sg="$repo/src-go"
 # The module file's name is assembled: qa-changed picks a suite whose text names a changed file's basename.
 modfile="go.m""od"
-printf 'module example.test/m\n\ngo 1.21\n' >"$sg/$modfile"
-mkdir -p "$sg/internal/tokens" "$sg/internal/leaf" "$sg/internal/unrelated"
-printf 'package main\n\nimport _ "example.test/m/internal/tokens"\n\nfunc main() {}\n' >"$sg/cmd/claude-yolo/main.go"
-printf 'package tokens\n\nimport _ "example.test/m/internal/leaf"\n' >"$sg/internal/tokens/tokens.go"
-printf 'package tokens\n' >"$sg/internal/tokens/tokens_test.go"
-printf 'package leaf\n' >"$sg/internal/leaf/leaf.go"
+mkdir -p "$sg/internal/unrelated"
 printf 'package unrelated\n' >"$sg/internal/unrelated/unrelated.go"
-git -C "$repo" add -A
-git -C "$repo" commit -q --no-verify -m 'a real module for the front'
-closure_files=(internal/tokens/tokens.go internal/tokens/tokens_test.go internal/leaf/leaf.go internal/unrelated/unrelated.go "$modfile")
-closure_restore() {
-    local f
-    for f in "${closure_files[@]}"; do git -C "$repo" show "HEAD:src-go/$f" >"$sg/$f"; done
-    git -C "$repo" add -A
-}
-for f in internal/tokens/tokens.go internal/leaf/leaf.go "$modfile"; do
-    if [ "$f" = "$modfile" ]; then printf 'module example.test/m\n\ngo 1.22\n' >"$sg/$f"; else printf '\nvar _ = 1\n' >>"$sg/$f"; fi
-    check "a change to src-go/$f, which the front builds from, without a bump is rejected" "1" "$(hook_status)"
-    check "…and says to bump CCY_VERSION" "yes" "$(has 'CCY version bump required')"
-    closure_restore
-done
-printf '\nvar _ = 1\n' >>"$sg/internal/tokens/tokens.go"
-write_launcher 1.0.1 2.0
-check "a change to a package the front builds from, with CCY_VERSION bumped, passes" "0" "$(hook_status)"
-closure_restore
-baseline
-
-# A checkout reached through a symlink: the Go tool takes its directory from $PWD, so a judgement
-# by filesystem path would find nothing in the closure and pass silently.
-ln -s "$repo" "$work/linked-checkout"
-printf '\nvar _ = 1\n' >>"$sg/internal/tokens/tokens.go"
-git -C "$repo" add -A
-link_rc=0
-(cd "$work/linked-checkout" && bash hooks/pre-commit) >"$work/hook.out" 2>&1 || link_rc=$?
-check "a closure change without a bump, committed through a symlinked checkout, is rejected" "1" "$link_rc"
-check "…and says to bump CCY_VERSION" "yes" "$(has 'CCY version bump required')"
-closure_restore
-baseline
-
-# An embedded file in a subdirectory of a package the front builds from is part of the program.
-mkdir -p "$sg/internal/leaf/assets"
-printf 'package leaf\n\nimport _ "embed"\n\n//go:embed assets/note.txt\nvar note string\n' >"$sg/internal/leaf/leaf.go"
-printf 'note\n' >"$sg/internal/leaf/assets/note.txt"
-git -C "$repo" add -A
-git -C "$repo" commit -q --no-verify -m 'an embedded asset in a subdirectory'
-printf 'changed\n' >"$sg/internal/leaf/assets/note.txt"
-check "a change to an embedded file in a subdirectory of a closure package without a bump is rejected" "1" "$(hook_status)"
-git -C "$repo" show HEAD:src-go/internal/leaf/assets/note.txt >"$sg/internal/leaf/assets/note.txt"
-baseline
-printf '\nvar _ = 1\n' >>"$sg/internal/unrelated/unrelated.go"
-check "a change to a package the front does not build from needs no bump" "0" "$(hook_status)"
-closure_restore
-printf '\nvar _ = 1\n' >>"$sg/internal/tokens/tokens_test.go"
-check "a change to a test file of a package the front builds from needs no bump" "0" "$(hook_status)"
-closure_restore
+check "a src-go change needs no CCY_VERSION bump" "0 no" "$(hook_status) $(has 'Checking CCY version bump requirement')"
 
 echo "=== the container version gate: the Go the builder stage builds (issue 237) ==="
 
@@ -465,15 +371,15 @@ echo "=== a diff larger than a pipe buffer is still judged ==="
 # git dies of SIGPIPE; under `set -o pipefail` the check then read false and the change passed.
 # big_py <file> <value> — 20000 code lines, so rewriting every one is a diff of about a megabyte.
 big_py() { awk -v v="$2" 'BEGIN { for (i = 0; i < 20000; i++) printf "VALUE_%05d = \"%s\"\n", i, v }' >"$1"; }
-for big in helpers/pingbus/big.py helpers/ssh_agent_filter/big.py; do
+for big in files/opt/claude-yolo/docs/big.py helpers/ssh_agent_filter/big.py; do
     big_py "$repo/$big" old
 done
 git -C "$repo" add -A
 git -C "$repo" commit -q --no-verify -m 'add large image files'
-big_py "$repo/helpers/pingbus/big.py" new
-check "a large helpers/pingbus change without a container bump is rejected" "1" "$(hook_status)"
+big_py "$repo/files/opt/claude-yolo/docs/big.py" new
+check "a large change to a file the image copies without a container bump is rejected" "1" "$(hook_status)"
 check "…and says to bump the container version" "yes" "$(has 'container version bump required')"
-git -C "$repo" show HEAD:helpers/pingbus/big.py >"$repo/helpers/pingbus/big.py"
+git -C "$repo" show HEAD:files/opt/claude-yolo/docs/big.py >"$repo/files/opt/claude-yolo/docs/big.py"
 big_py "$repo/helpers/ssh_agent_filter/big.py" new
 check "a large one-key agent change without a CCY_VERSION bump is rejected" "1" "$(hook_status)"
 check "…and says to bump CCY_VERSION" "yes" "$(has 'CCY version bump required')"
@@ -490,8 +396,7 @@ echo "=== the gate covers exactly the repo files the real play puts into the ima
 # tasks (and the task files it imports, with the import's vars filled in) that write into the
 # build context. Keep the repo files landing under a real Dockerfile COPY source, and run the real
 # hook against a change to each one; every other tracked file under files/opt/claude-yolo/ must
-# not be judged. The pingbus zipapp the Dockerfile's builder stage makes is judged by its sources,
-# helpers/pingbus and helpers/agent_bus. Any other task naming the build context must be one of
+# not be judged. Any other task naming the build context must be one of
 # the known readers below, or the test fails: a new way of writing into the image is then taught
 # here deliberately, never missed.
 #
@@ -499,7 +404,9 @@ echo "=== the gate covers exactly the repo files the real play puts into the ima
 # from the repository's files, pinned by checksum, must be able to build the image. So a task
 # that writes into the context anything but a copy of a tracked file (a program the play builds,
 # a copy from a scratch path) is listed in generated-files, and the check below fails on it: the
-# Dockerfile's builder stage builds such a file from the commit it is given.
+# Dockerfile's builder stage builds such a file from the commit it is given. A copy from the pinned
+# ccy release's tree (Plan 00270 Task 4.3) is read as the repository file at the same path: the
+# tree is laid out as files/ is here, and the gate judges this checkout's copy until it is deleted.
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 if ! python3 -B -s - "$REPO_ROOT" "$work/generated-files" >"$work/image-files" 2>"$work/image-files.err" <<'PY'; then
 import json
@@ -510,11 +417,14 @@ import sys
 import yaml
 
 root = pathlib.Path(sys.argv[1])
-sys.path.insert(0, str(root))
-from helpers.pingbus import bundle
 
 CONTEXT = "/opt/claude-yolo/"
-READERS = {"Calculate Dockerfile Hash for Build", "Build Claude YOLO Container Image with Hash"}
+READERS = {
+    "Calculate Dockerfile Hash for Build",
+    "Build Claude YOLO Container Image with Hash",
+    "Read the Release Launcher and the Deployed Dockerfile",
+    "Find the Docker Build Context's Files and Directories",
+}
 INCLUDES = ("ansible.builtin.include_tasks", "ansible.builtin.import_tasks")
 generated = []
 sources = []
@@ -544,7 +454,7 @@ def render(text, item):
     elif item is not None:
         text = text.replace("{{ item | basename }}", item.rsplit("/", 1)[-1])
         text = text.replace("{{ item }}", item)
-    return text.replace("{{ root_dir }}/", "")
+    return text.replace("{{ root_dir }}/", "").replace("{{ ccy_release_tree }}/", "")
 
 
 def walk(tasks):
@@ -585,8 +495,12 @@ for task in walk([t for p in play for t in (p.get("pre_tasks") or []) + (p.get("
                     generated.append(f"{dest} (task '{task.get('name')}')")
                 continue
             src, rel = render(copy["src"], item), dest[len(CONTEXT):]
-            if copy.get("remote_src") or not tracked_under(src):
-                generated.append(f"{dest} (task '{task.get('name')}')")
+            # The tree may be named by the src or by the loop item the src takes.
+            release = "{{ ccy_release_tree }}/" in json.dumps([copy["src"], item])
+            if (copy.get("remote_src") and not release) or not tracked_under(src):
+                # A file no COPY takes (the release's source-commit) is not image content.
+                if copied(rel):
+                    generated.append(f"{dest} (task '{task.get('name')}')")
                 continue
             if dest.endswith("/") and not src.endswith("/"):
                 rel += src.rsplit("/", 1)[-1]
@@ -597,9 +511,6 @@ for task in walk([t for p in play for t in (p.get("pre_tasks") or []) + (p.get("
             teach(task, "makes something other than a directory or a removal in the build context")
     elif task.get("name") not in READERS and "ansible.builtin.debug" not in task:
         generated.append(f"task '{task.get('name')}' writes into the build context")
-# The builder stage builds the pingbus zipapp from the commit's helpers, so their changes are judged.
-if "helpers.pingbus.bundle" in dockerfile:
-    found += [f for package in bundle.PACKAGES for f in tracked_under(package + "/")]
 pathlib.Path(sys.argv[2]).write_text("".join(f"{g}\n" for g in generated))
 print("\n".join(dict.fromkeys(found)))
 PY
@@ -609,21 +520,22 @@ fi
 check "the build context holds only copies of tracked repository files (issue 235)" "" \
     "$(cat "$work/generated-files")"
 check "the play copies files from files/opt/claude-yolo into the image" "yes" \
-    "$(if grep -q '^files/opt/claude-yolo/' "$work/image-files"; then echo yes; else echo no; fi)"
-check "the pingbus zipapp's sources are found (helpers/pingbus and helpers/agent_bus)" "2" \
-    "$(grep -o -E '^helpers/(pingbus|agent_bus)/' "$work/image-files" | sort -u | wc -l)"
+    "$(yes_no grep -q '^files/opt/claude-yolo/' "$work/image-files")"
+check "no helpers/ file is an image file: the image builds no zipapp (Plan 00282)" "0" \
+    "$(grep -c '^helpers/' "$work/image-files")"
 
 # Every tracked file under files/opt/claude-yolo/ the play does NOT put into the image.
 (cd "$REPO_ROOT" && git ls-files files/opt/claude-yolo) | grep -v -x -F -f "$work/image-files" >"$work/host-files"
 check "the host-only kit files under files/opt/claude-yolo are found" "yes" \
-    "$(if grep -q '^files/opt/claude-yolo/optional/agent-bus/README.host$' "$work/host-files"; then echo yes; else echo no; fi)"
+    "$(yes_no grep -q '^files/opt/claude-yolo/optional/agent-bus/README.host$' "$work/host-files")"
 
 repo="$work/real"
 mkdir -p "$repo/hooks"
 cp -R "$HOOK_DIR/." "$repo/hooks/"
 stand_ins "$repo"
+base_tool "$repo"
 for path in files/var/local/claude-yolo/Dockerfile files/var/local/claude-yolo/claude-yolo \
-    $(cat "$work/image-files" "$work/host-files"); do
+    files/var/local/claude-yolo/image-source-paths $(cat "$work/image-files" "$work/host-files"); do
     mkdir -p "$(dirname "$repo/$path")"
     cp "$REPO_ROOT/$path" "$repo/$path"
 done
@@ -652,21 +564,14 @@ while IFS= read -r path; do
     fi
     probe "$path" "1 yes" "a change to $path without a container bump is rejected"
 done <"$work/image-files"
-# The real source list: a comment-only change to each Python file of the zipapp's packages moves
-# the image's build key, so it needs the bump too (issue 285).
-while IFS= read -r path; do
-    case "$path" in
-    helpers/*.py)
-        printf '# drift probe\n' >>"$repo/$path"
-        check "a comment-only change to $path without a container bump is rejected" \
-            "1 yes" "$(hook_status) $(has 'container version bump required')"
-        git -C "$repo" show "HEAD:$path" >"$repo/$path"
-        git -C "$repo" add -A
-        ;;
-    esac
-done <"$work/image-files"
-check "the real image source list is among the image files" yes \
+# The play stages the release's context, which has no image-source-paths; the checkout's list is
+# still the generator's output, and a change to it by hand is still refused.
+check "the play stages no image source list" no \
     "$(grep -q -x -F files/var/local/claude-yolo/image-source-paths "$work/image-files" && echo yes || echo no)"
+printf 'drift probe\n' >>"$repo/files/var/local/claude-yolo/image-source-paths"
+check "a change by hand to the checkout's image-source-paths is rejected" "1 yes" "$(hook_status) $(has '[CCY-IMAGE-SOURCES]')"
+git -C "$repo" show "HEAD:files/var/local/claude-yolo/image-source-paths" >"$repo/files/var/local/claude-yolo/image-source-paths"
+git -C "$repo" add -A
 while IFS= read -r path; do
     probe "$path" "0 no" "a change to host-only $path needs no container bump"
 done <"$work/host-files"
@@ -677,8 +582,8 @@ echo "=== the gate covers every file the real builder stage builds Go from (issu
 # every `go build` in the ccy-builder stage, continued lines joined. Go names every file they
 # build from; the real hook is run against a change to one source file of each package (vendored
 # ones included), each assembly and embedded file, and the module files. A test file of one of
-# those packages is not in the image. CCY_VERSION is bumped in each case, so the CCY gate (which
-# judges the launcher's own Go front) passes and only the container gate decides.
+# those packages is not in the image. CCY_VERSION is bumped in each case, so the CCY gate passes
+# and only the container gate decides.
 mapfile -t builder_pkgs < <(python3 -B -s - "$REPO_ROOT/files/var/local/claude-yolo/Dockerfile" <<'PY'
 import re
 import sys
@@ -695,7 +600,7 @@ for line in open(sys.argv[1]).read().replace("\\\n", " ").splitlines():
                 print("\n".join(a for a in args[2:] if a.startswith("./")))
 PY
 )
-check "the builder stage's Go commands are found (ccy-start-claude, pingbus-status-line, teamchat)" "3" \
+check "the builder stage's Go command is found (ccy-start-claude)" "1" \
     "${#builder_pkgs[@]}"
 go_listed=0
 go_files=$(cd "$REPO_ROOT/src-go" && GOFLAGS=-mod=vendor GOTOOLCHAIN=local go list -deps -f \
@@ -715,8 +620,10 @@ for f in "${go_probes[@]}"; do
     src-go/vendor/*) vendored=yes ;;
     esac
 done
-check "Go names the files the builder stage builds from, embedded and vendored ones among them" "yes yes" \
-    "$embedded $vendored"
+# ccy-start-claude's packages embed no file since the image took teamchat (whose kit text was
+# embedded) from its release (Plan 00270), so only vendored files are required among the probes.
+check "Go names the files the builder stage builds from, vendored ones among them (embedded: $embedded)" "yes" \
+    "$vendored"
 launcher=files/var/local/claude-yolo/claude-yolo
 # probe_go <file> <wanted> <label> — a Go-safe change to the file with CCY_VERSION bumped.
 probe_go() {
@@ -751,6 +658,7 @@ scan="$work/scan"
 mkdir -p "$scan/scripts" "$scan/src-go/vendor/example.org/mod" "$scan/src-go/internal"
 cp -R "$HOOK_DIR" "$scan/scripts/git-hooks"
 printf '#!/bin/sh\nexit 0\n' >"$scan/scripts/qa-private-names.bash" && chmod 755 "$scan/scripts/qa-private-names.bash"
+printf '#!/bin/sh\nexit 0\n' >"$scan/scripts/qa-nested-scratch.bash" && chmod 755 "$scan/scripts/qa-nested-scratch.bash"
 cat >"$scan/scripts/qa-go-deps.bash" <<'GATE'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -763,6 +671,7 @@ cat "$root/src-go/vendor/example.org/mod/SECURITY.md" >>"$GATE_LOG"
 exit "$(cat "$GATE_RC")"
 GATE
 chmod 755 "$scan/scripts/qa-go-deps.bash"
+base_tool "$scan" scripts
 export GATE_LOG="$work/gate.log" GATE_RC="$work/gate.rc"
 git -C "$scan" init -q
 git -C "$scan" config user.name test
@@ -799,6 +708,128 @@ printf 'package internal\n\nvar B = 1\n' >"$scan/src-go/internal/a.go"
 check "a commit staging nothing under src-go/vendor does not run the gate" "0 0" "$(scan_status) $(wc -c <"$GATE_LOG")"
 printf 'Report to %s\n' "$email" >"$scan/src-go/internal/NOTES.md"
 check "the same address outside src-go/vendor is rejected" "1 yes" "$(scan_status) $(has 'Email address')"
+
+echo "=== a merge is judged against its parent on the protected line (issue #298) ==="
+# A ccy version names a release on F44, not a commit. Each case is a fresh repository whose
+# origin/F44 and work branches change the ccy libraries; the hook runs mid-merge with the REAL
+# scripts/qa-ccy-version-base.bash (built from this checkout's src-go/qa), which reads the
+# repository's own scripts/branch-policy.toml and origin/F44.
+# merge_repo — a fresh repository at ccy 1.0.0 with two libraries, F44 its line; prints its path.
+merge_repo() {
+    local m
+    m=$(mktemp -d -p "$work" merge.XXXXXX)
+    mkdir -p "$m/files/var/local/claude-yolo/lib" "$m/scripts" "$m/hooks"
+    cp -R "$HOOK_DIR/." "$m/hooks/"
+    stand_ins "$m"
+    base_tool "$m"
+    git -C "$m" init -q -b F44
+    git -C "$m" config user.name test
+    git -C "$m" config user.email test@example.com
+    merge_commit "$m" 1.0.0 a 0 b 0 base
+    git -C "$m" update-ref refs/remotes/origin/F44 F44
+    echo "$m"
+}
+# merge_commit <repo> <ccy-version> <lib> <value> [<lib> <value>...] <message> — set and commit.
+merge_commit() {
+    local m="$1" lib="$1/files/var/local/claude-yolo/lib"
+    printf '#!/usr/bin/env bash\nCCY_VERSION="%s"\n' "$2" >"$m/files/var/local/claude-yolo/claude-yolo"
+    shift 2
+    while [ "$#" -gt 1 ]; do
+        printf 'VALUE=%s\n' "$2" >"$lib/$1.bash"
+        shift 2
+    done
+    git -C "$m" add -A
+    git -C "$m" commit -q --no-verify -m "$1"
+}
+# merge_hook <repo> <merge args...> — start a merge without committing, run the real hook. A
+# merge that git itself refuses prints "merge-failed" and its output, so no case can pass on it.
+merge_hook() {
+    local m="$1" rc=0
+    shift
+    if ! git -C "$m" merge -q --no-commit --no-ff "$@" >"$work/merge.out" 2>&1; then
+        cat "$work/merge.out" >&2
+        echo merge-failed
+        return
+    fi
+    (cd "$m" && bash hooks/pre-commit) >"$work/hook.out" 2>&1 || rc=$?
+    echo "$rc"
+}
+# merge_f44 <repo> <ccy> — F44 moves on: library a changes, released as <ccy>.
+merge_f44() {
+    merge_commit "$1" "$2" a 1 f44
+    git -C "$1" update-ref refs/remotes/origin/F44 F44
+}
+
+m=$(merge_repo)
+git -C "$m" switch -q -c work
+merge_commit "$m" 1.0.2 b 1 work
+git -C "$m" switch -q F44
+merge_f44 "$m" 1.0.1
+git -C "$m" switch -q work
+# The two version lines conflict; the merge keeps the branch's higher one, as a person would.
+check "F44 merged into a branch already above it passes" "0" "$(merge_hook "$m" -X ours origin/F44)"
+
+m=$(merge_repo)
+git -C "$m" switch -q -c work
+merge_commit "$m" 1.0.1 b 1 work
+git -C "$m" switch -q F44
+merge_f44 "$m" 1.0.1
+git -C "$m" switch -q work
+check "the same merge at F44's version, ccy changed on both sides, is refused" "1 yes" \
+    "$(merge_hook "$m" origin/F44) $(has 'CCY version bump required')"
+git -C "$m" merge --abort
+git -C "$m" switch -q --detach F44
+check "…and so is that merge made from F44's side" "1 yes" \
+    "$(merge_hook "$m" work) $(has 'CCY version bump required')"
+git -C "$m" merge --abort
+# A merge git completes on its own runs pre-merge-commit, not pre-commit (issue #311). The two
+# version lines are the same change, so this merge is clean, and the hook must still refuse it.
+git -C "$m" config core.hooksPath hooks
+rc=0
+git -C "$m" merge -q --no-ff -m clean work >"$work/hook.out" 2>&1 || rc=$?
+check "…and so is that merge when git completes it cleanly (pre-merge-commit)" "1 yes no" \
+    "$rc $(has 'CCY version bump required') $(has 'No sensitive patterns detected')"
+git -C "$m" config --unset core.hooksPath
+
+m=$(merge_repo)
+git -C "$m" switch -q -c work
+printf 'notes\n' >"$m/NOTES.txt"
+git -C "$m" add -A
+git -C "$m" commit -q --no-verify -m notes
+git -C "$m" switch -q F44
+merge_f44 "$m" 1.0.1
+git -C "$m" switch -q work
+check "a branch with no ccy change of its own merging F44 passes" "0" "$(merge_hook "$m" origin/F44)"
+git -C "$m" merge --abort
+git -C "$m" config core.hooksPath hooks
+rc=0
+git -C "$m" merge -q --no-ff -m clean origin/F44 >"$work/hook.out" 2>&1 || rc=$?
+check "…and so does that merge when git completes it cleanly, without the per-file secret scan" "0 no" \
+    "$rc $(has 'No sensitive patterns detected')"
+git -C "$m" config --unset core.hooksPath
+
+m=$(merge_repo)
+git -C "$m" switch -q -c one
+merge_commit "$m" 1.0.1 a 1 one
+git -C "$m" switch -q -c two F44
+merge_commit "$m" 1.0.1 b 1 two
+check "two work branches at one version merge without a bump" "0" "$(merge_hook "$m" one)"
+git -C "$m" merge --abort
+merge_commit "$m" 1.0.2 b 2 c 1 two-again
+git -C "$m" switch -q one
+# The merge keeps one's side of each conflict, its version 1.0.1 included, and takes two's new c.
+check "…but never below a parent's version" "1 yes" \
+    "$(merge_hook "$m" -X ours two) $(has 'CCY_VERSION 1.0.1 in the merge is below 1.0.2')"
+git -C "$m" merge --abort
+
+# The version-only mode is an argument (pre-merge-commit, CI), never the environment: a shell that
+# exports these names still gets the full scan, and a normal commit's base stays HEAD. The address
+# is assembled from two halves so this file's own commit is not rejected.
+printf 'contact %s@%s\n' someone real-company.com >"$m/NOTES.txt"
+git -C "$m" add -A
+rc=0
+(cd "$m" && CCY_VERSION_ONLY=1 CCY_PROTECTED_TIP=F44 CCY_BASE=F44 bash hooks/pre-commit) >"$work/hook.out" 2>&1 || rc=$?
+check "an exported version-only name does not skip the secret scan" "1 yes" "$rc $(has 'Email address')"
 
 echo
 printf 'passed: %s  failed: %s\n' "$passed" "$failed"

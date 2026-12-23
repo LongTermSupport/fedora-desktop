@@ -39,6 +39,7 @@ Description=Wait for something slow
 [Service]
 Type=oneshot
 TimeoutStartSec=infinity
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
 ExecStart=%h/.local/bin/wait-for-it
 [Install]
 WantedBy=default.target
@@ -183,3 +184,91 @@ const oneLine = "[Unit]\nDescription=slow\n[Service]\nType=oneshot\nTimeoutStart
 
 # ok: unit-holds-boot-target
 const oneLineFixed = "[Unit]\nDescription=slow\nAfter=multi-user.target\n[Service]\nType=oneshot\nTimeoutStartSec=infinity\n[Install]\nWantedBy=multi-user.target\n"
+
+# ---- unit-local-bin-off-path ----
+
+# The fedora-desktop#635 unit as it was: its restored sessions inherit a PATH with no ~/.local/bin.
+# ruleid: unit-local-bin-off-path
+[Unit]
+Description=Restore the sessions
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/ccy-sessions restore
+[Install]
+WantedBy=default.target
+
+# The same unit after the fix.
+# ok: unit-local-bin-off-path
+[Unit]
+Description=Restore the sessions
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+ExecStart=%h/.local/bin/ccy-sessions restore
+[Install]
+WantedBy=default.target
+
+# The directory later in PATH, and in a quoted Environment= with another assignment.
+# ok: unit-local-bin-off-path
+[Unit]
+Description=Later entry
+[Service]
+Environment="LANG=C" "PATH=/usr/local/bin:%h/.local/bin/:/usr/bin"
+ExecStartPre=%h/.local/bin/prepare
+ExecStart=/usr/bin/true
+
+# A PATH that names some other directory under .local does not count.
+# ruleid: unit-local-bin-off-path
+[Unit]
+Description=Wrong directory
+[Service]
+Environment=PATH=%h/.local/bin-old:/usr/bin
+ExecStart=%h/.local/bin/tool
+
+# A PATH set for another variable's sake does not count either.
+# ruleid: unit-local-bin-off-path
+[Unit]
+Description=Not PATH
+[Service]
+Environment=MYPATH=%h/.local/bin
+ExecStart=%h/.local/bin/tool
+
+# A home spelt by Jinja, and an ExecStartPost.
+# ruleid: unit-local-bin-off-path
+[Unit]
+Description=Templated home
+[Service]
+ExecStartPost=/home/{{ user_login }}/.local/bin/tool
+
+# ok: unit-local-bin-off-path
+[Unit]
+Description=Templated home, fixed
+[Service]
+Environment=PATH=/home/{{ user_login }}/.local/bin:/usr/bin
+ExecStartPost=/home/{{ user_login }}/.local/bin/tool
+
+# A unit that runs only system commands is not judged.
+# ok: unit-local-bin-off-path
+[Unit]
+Description=System command
+[Service]
+ExecStart=/usr/bin/podman system prune
+
+# An Ansible task writing the unit inline.
+- name: Write the unit
+  ansible.builtin.copy:
+    content: |
+      # ruleid: unit-local-bin-off-path
+      [Unit]
+      Description=A scrobbler
+      [Service]
+      ExecStart=%h/.local/bin/scrobbler
+      [Install]
+      WantedBy=default.target
+
+# A Go unit in one quoted string, then fixed.
+// ruleid: unit-local-bin-off-path
+const sweep = "[Unit]\nDescription=sweep\n[Service]\nExecStart=%h/.local/bin/ccy-teams seats sweep\n"
+
+// ok: unit-local-bin-off-path
+const sweepFixed = "[Unit]\nDescription=sweep\n[Service]\nEnvironment=PATH=%h/.local/bin:/usr/bin\nExecStart=%h/.local/bin/ccy-teams seats sweep\n"

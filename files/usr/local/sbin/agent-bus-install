@@ -32,8 +32,11 @@ readonly EXIT_NOT_ROOT=77
 readonly EXIT_CONFIG=78
 
 readonly SVC_NAME=agent-bus
+# Not firewalld: Fedora's preset enables it at install, which would put the whole host behind
+# its default zone. team requires it running (require_running) and refuses a host without it;
+# the host's firewall is its owner's choice (CLAUDE/QA.md#policy-unit-by-side-effect).
 readonly PACKAGES=(
-    python3 firewalld NetworkManager zstd curl jq
+    python3 NetworkManager zstd curl jq
     tcpdump # acceptance.bash P1/P2 capture the homeserver's traffic with it; not dead weight.
     util-linux # setpriv: the agent-bus wrapper writes an --out bundle as the sudo user.
 )
@@ -259,15 +262,14 @@ require_system_dir() {
 # put_file LABEL SRC DEST MODE OWNER GROUP — install SRC as DEST atomically when its bytes,
 # mode or ownership differ; sets PUT_CHANGED to 1 when it did.
 put_file() {
-    local label=$1 src=$2 dest=$3 mode=$4 owner=$5 group=$6
+    local label=$1 src=$2 dest=$3 mode=$4 owner=$5 group=$6 tmp
     PUT_CHANGED=0
     [[ ! -L $dest ]] || die "$EXIT_FAIL" "$dest is a symlink; refusing to write through it"
     if [[ -f $dest ]] && cmp -s -- "$src" "$dest" \
         && [[ $(stat -c '%a %U %G' -- "$dest") == "${mode#0} $owner $group" ]]; then
         return 0
     fi
-    local tmp
-    tmp="$(dirname -- "$dest")/.${dest##*/}.$PROG.$$"
+    tmp=$(mktemp -- "${dest%/*}/.${dest##*/}.$PROG.XXXXXXXXXX") # DEST is an absolute path
     install -m "$mode" -o "$owner" -g "$group" -T -- "$src" "$tmp"
     mv -fT -- "$tmp" "$dest"
     PUT_CHANGED=1
@@ -276,15 +278,15 @@ put_file() {
 
 # put_symlink LABEL TARGET LINK — point LINK at TARGET atomically.
 put_symlink() {
-    local label=$1 target=$2 link=$3
+    local label=$1 target=$2 link=$3 tmp
     PUT_CHANGED=0
     if [[ -L $link && $(readlink -- "$link") == "$target" ]]; then
         return 0
     fi
     [[ ! -e $link || -L $link ]] || die "$EXIT_FAIL" "$link exists and is not a symlink"
-    local tmp
-    tmp="$(dirname -- "$link")/.${link##*/}.$PROG.$$"
-    ln -sfnT -- "$target" "$tmp"
+    # A random name, and ln without -f: symlink(2) creates exclusively, refusing what is there.
+    tmp=$(mktemp -u -- "${link%/*}/.${link##*/}.$PROG.XXXXXXXXXX") # LINK is an absolute path
+    ln -sT -- "$target" "$tmp"
     mv -fT -- "$tmp" "$link"
     PUT_CHANGED=1
     changed "$label"
@@ -778,17 +780,19 @@ cmd_team() {
     local dir=$STATE_ROOT/$team
     local -a check_args=(render check)
     [[ ! -f $dir/team.json ]] || check_args+=("--previous=$dir/team.json")
-    local status=0
-    admin_tool "${check_args[@]}" <"$file" >"$WORK_DIR/team.json" || status=$?
-    ((status == 0)) || die "$status" "team file $file refused (above)"
+    admin_tool "${check_args[@]}" <"$file" >"$WORK_DIR/team.json" || die "$?" "team file $file refused (above)"
 
     local state port
     state=$(jq -r .state "$WORK_DIR/team.json")
     port=$(jq -r .port "$WORK_DIR/team.json")
     [[ $state == present ]] || die "$EXIT_CONFIG" "team $team is state $state: run $PROG remove --team $team"
-    local -a listen allow
-    mapfile -t listen < <(jq -r '.listen[]' "$WORK_DIR/team.json")
-    mapfile -t allow < <(jq -r '.allow_from[]' "$WORK_DIR/team.json")
+    # Each list captured first, its status checked, then split on newlines (an empty list is
+    # no element): a wait "$!" after < <(...) can fail falsely under load (#321).
+    local addrs listen=() allow=()
+    addrs=$(jq -r '.listen[]' "$WORK_DIR/team.json") || die "$EXIT_FAIL" "cannot read the listen addresses of the checked team file"
+    ! IFS=$'\n' read -r -d '' -a listen <<<"$addrs"
+    addrs=$(jq -r '.allow_from[]' "$WORK_DIR/team.json") || die "$EXIT_FAIL" "cannot read the allow_from addresses of the checked team file"
+    ! IFS=$'\n' read -r -d '' -a allow <<<"$addrs"
     assert_port_free "$team" "$port"
 
     local ip_json address
@@ -861,8 +865,7 @@ cmd_remove() {
     parse_options "team:value purge:flag" "$@"
     team_option remove
     require_root
-    local team=${OPT[team]}
-    local hs timer
+    local team=${OPT[team]} hs timer
     hs=$(hs_unit "$team")
     timer=$(timer_unit "$team")
     if systemctl is-enabled --quiet "$hs" || systemctl is-enabled --quiet "$timer" \
@@ -1023,15 +1026,15 @@ cmd_backups() {
     require_team_dir "$team"
     local meta=$STATE_ROOT/$team/backups/meta tars path id when
     tars=$(state_tar_dir "$team")
+    # Indexed by the id itself: an indexed array expands in index order, which is oldest
+    # first, with no sort to run. The pattern keeps every subscript a plain decimal.
     local -a ids=()
     for path in "$meta"/*; do
         id=${path##*/}
         if [[ $id =~ ^[1-9][0-9]*$ && -f $tars/agent-bus-state-$id.tar ]]; then
-            ids+=("$id")
+            ids[id]=$id
         fi
     done
-    ((${#ids[@]})) || return 0
-    mapfile -t ids < <(printf '%s\n' "${ids[@]}" | sort -n)
     for id in "${ids[@]}"; do
         when=$(date -u -r "$tars/agent-bus-state-$id.tar" '+%Y-%m-%d %H:%M UTC')
         printf 'BACKUP\t%s\t%s\n' "$id" "$when"
@@ -1048,8 +1051,7 @@ cmd_restore() {
     local team=${OPT[team]}
     require_team_dir "$team"
     require_software
-    local dir=$STATE_ROOT/$team
-    local state_tar
+    local dir=$STATE_ROOT/$team state_tar
     state_tar=$(state_tar_dir "$team")/agent-bus-state-$id.tar
     [[ -e $dir/backups/meta/$id ]] || die "$EXIT_CONFIG" "team $team has no database backup $id"
     [[ -f $state_tar ]] || die "$EXIT_CONFIG" "team $team has no state tar for backup $id"
@@ -1095,8 +1097,9 @@ cmd_restore() {
     systemctl start "$hs"
     changed "restored team $team from backup $id"
     wait_ready "$hs" "$port"
-    local -a listen
-    mapfile -t listen < <(jq -r '.listen[]' "$dir/team.json")
+    local addrs listen=()
+    addrs=$(jq -r '.listen[]' "$dir/team.json") || die "$EXIT_FAIL" "cannot read the listen addresses of $dir/team.json"
+    ! IFS=$'\n' read -r -d '' -a listen <<<"$addrs"
     assert_listening "$port" "${listen[@]}"
     admin_tool bootstrap "$team"
 }
@@ -1141,8 +1144,9 @@ cmd_check() {
     fact drop-in "$(verdict "$dropin_state" present)" "${dropin#"$PREFIX"}"
     fact server_name "$(verdict "${server_name##*.}" internal)" "$server_name"
 
-    local -a listen
-    mapfile -t listen < <(jq -r '.listen[]' "$dir/team.json")
+    local addrs listen=()
+    addrs=$(jq -r '.listen[]' "$dir/team.json") || die "$EXIT_FAIL" "cannot read the listen addresses of $dir/team.json"
+    ! IFS=$'\n' read -r -d '' -a listen <<<"$addrs"
     local want got
     got=$(bound_addresses "$port")
     want=$(expected_addresses "${listen[@]}")

@@ -42,6 +42,18 @@ source "${REPO_ROOT}/CLAUDE/Plan/_members.inc.bash"
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../CLAUDE/Plan/_image-build.inc.bash
 source "${REPO_ROOT}/CLAUDE/Plan/_image-build.inc.bash"
+# And the throwaway git repository library (plan_git_tmp), tested after plan_on_cleanup.
+GIT_TMP_INC="${REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
+readonly GIT_TMP_INC
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../CLAUDE/Plan/_git-tmp.inc.bash
+source "${REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
+# And the kept repository library (plan_git_cache), tested after it.
+GIT_CACHE_INC="${REPO_ROOT}/CLAUDE/Plan/_git-cache.inc.bash"
+readonly GIT_CACHE_INC
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../CLAUDE/Plan/_git-cache.inc.bash
+source "${REPO_ROOT}/CLAUDE/Plan/_git-cache.inc.bash"
 
 LIB_SRC="$(cat "${LIB}")"
 readonly LIB_SRC
@@ -442,6 +454,7 @@ run_capture plan_gather_leg "wrong-mode" true
 assert_eq "gather_leg is refused in deploy mode" "1" "${RC}"
 
 OUT="$(bash -c "
+    set -euo pipefail
     source '${LIB}'
     PLAN_MODE=deploy
     plan_deploy_leg 'canary' false
@@ -451,6 +464,83 @@ RC=$?
 assert_eq "a failed deploy leg exits non-zero" "1" "${RC}"
 assert_not_contains "a failed deploy leg never reaches the next leg" "REACHED-NEXT-LEG" "${OUT}"
 assert_contains "a failed deploy leg says it is aborting" "ABORT" "${OUT}"
+
+# A leg whose MIDDLE command fails. Run as a condition (`if ! "$@"`), bash ignores `set -e`
+# inside the whole leg, so the leg went on and its last command decided the result: the run
+# reported success after a failed step. Both runners must stop the leg at the first failure.
+MID_LEG_FN='mid_leg() { printf "FIRST-STEP\n"; false; printf "AFTER-FAILED-STEP\n"; }'
+OUT="$(bash -c "
+    set -euo pipefail
+    source '${LIB}'
+    PLAN_MODE=deploy
+    ${MID_LEG_FN}
+    plan_deploy_leg 'mid-leg' mid_leg
+    printf 'REACHED-NEXT-LEG'
+" 2>&1)"
+RC=$?
+assert_contains "a deploy leg runs up to its failing step" "FIRST-STEP" "${OUT}"
+assert_not_contains "a deploy leg stops at a failing MIDDLE command" "AFTER-FAILED-STEP" "${OUT}"
+assert_not_contains "a deploy leg failing mid-leg never reaches the next leg" "REACHED-NEXT-LEG" "${OUT}"
+assert_contains "a deploy leg failing mid-leg names the leg it aborts in" 'leg "mid-leg" failed' "${OUT}"
+if [[ "${RC}" -ne 0 ]]; then
+    pass "a deploy leg failing mid-leg exits non-zero"
+else
+    fail "a deploy leg failing mid-leg exits non-zero" "non-zero" "${RC}"
+fi
+
+# A deploy leg keeps running in the caller's shell, so a leg can hand a value to the next.
+OUT="$(bash -c "
+    set -euo pipefail
+    source '${LIB}'
+    PLAN_MODE=deploy
+    set_value() { HANDED_ON=from-leg-one; }
+    plan_deploy_leg 'sets' set_value
+    printf 'VALUE=%s\n' \"\${HANDED_ON}\"
+" 2>&1)"
+assert_contains "a deploy leg's variables reach the legs after it" "VALUE=from-leg-one" "${OUT}"
+
+# Without the caller's errexit the runner cannot stop a leg mid-way, so it refuses.
+OUT="$(bash -c "
+    source '${LIB}'
+    PLAN_MODE=deploy
+    plan_deploy_leg 'no-errexit' true
+    printf 'LEG-STATUS=%s\n' \"\$?\"
+" 2>&1)"
+assert_contains "a deploy leg without the caller's set -e is refused" "LEG-STATUS=1" "${OUT}"
+assert_contains "the refusal names set -e" "set -e" "${OUT}"
+
+OUT="$(bash -c "
+    set -euo pipefail
+    source '${LIB}'
+    PLAN_MODE=gather
+    PLAN_FAILED_LEGS=''
+    ${MID_LEG_FN}
+    set_flag() { GATHER_FLAG=set-by-leg; }
+    checked_leg() { printf 'FIRST-STEP\n'; false || return 1; printf 'AFTER-FAILED-STEP\n'; }
+    plan_gather_leg 'sets' set_flag
+    plan_gather_leg 'checked' checked_leg
+    printf 'REACHED-NEXT-LEG FLAG=%s FAILED=%s\n' \"\${GATHER_FLAG}\" \"\${PLAN_FAILED_LEGS}\"
+" 2>&1)"
+RC=$?
+# The gather contract (the leg runs as a condition, in this shell, so later legs see what it
+# set): `set -e` is ignored in it, so a step fails the leg only through its own `|| return 1`.
+assert_contains "a gather leg's variables reach the legs after it, and a checked step fails its leg" \
+    "REACHED-NEXT-LEG FLAG=set-by-leg FAILED=checked" "${OUT}"
+assert_not_contains "a gather leg stops at a step checked with || return 1" "AFTER-FAILED-STEP" "${OUT}"
+assert_eq "a failed gather leg does not end the run" "0" "${RC}"
+
+OUT="$(bash -c "
+    set -euo pipefail
+    source '${LIB}'
+    ${MID_LEG_FN}
+    later_cleanup() { printf 'LATER-CLEANUP\n'; }
+    plan_on_cleanup mid_leg
+    plan_on_cleanup later_cleanup
+    _plan_run_cleanups
+" 2>&1)"
+assert_not_contains "a cleanup stops at a failing MIDDLE command" "AFTER-FAILED-STEP" "${OUT}"
+assert_contains "a cleanup failing mid-way is named" "cleanup mid_leg exited non-zero" "${OUT}"
+assert_contains "a cleanup after one failing mid-way still runs" "LATER-CLEANUP" "${OUT}"
 
 # The subshell guard: inside $(...) the abort would kill only the subshell and control would
 # flow on to the NEXT leg. Misuse must take the whole run down.
@@ -574,7 +664,7 @@ else
     assert_contains "the log keeps the coloured line's text" "COLOURED-LINE" "${LOGBODY}"
     assert_not_contains "the log strips ANSI escapes (logs stay monochrome)" \
         $'\033[' "${LOGBODY}"
-    if [[ -n "$(find "${TMPROOT}/f/repo/CLAUDE/Plan/00007-init/logtest-runs" -name '*.fifo')" ]]; then
+    if [[ -n "$(find "$(dirname "${LOGFILE}")" -name '*.fifo*')" ]]; then
         fail "start_log leaves no stray fifo in the run dir" "no .fifo" "a .fifo remains"
     else
         pass "start_log leaves no stray fifo in the run dir"
@@ -615,6 +705,121 @@ else
     assert_not_contains "an interrupted run stops where it was interrupted" \
         "AFTER-SIGNAL-SHOULD-NOT-APPEAR" "${INTBODY}"
 fi
+
+# Console output captured to a FILE must match the run log (issue #704). The console branch
+# once reopened the operator's stdout through its /dev/fd path: for a regular file that is a
+# second open with its own offset and O_TRUNC, so the line printed before the log opened was
+# wiped and the closing banner, written through the original descriptor, overwrote the start
+# of the run's output. A pipe or a terminal has no offset, which is why only a file showed it.
+FILETEST="${TMPROOT}/f/repo/CLAUDE/Plan/00007-init/filetest.bash"
+cat >"${FILETEST}" <<FILETEST_EOF
+#!/usr/bin/env bash
+set -euo pipefail
+source '${LIB}'
+plan_init "\${BASH_SOURCE[0]}"
+plan_mode deploy
+PLAN_CONTAINER_MARKERS=("${TMPROOT}/no-such-container-marker")
+plan_require_host "the fixture reads nothing"
+plan_start_log auto
+for build in one two three; do
+    printf '    kept build %s\n' "\${build}"
+done
+printf 'a diagnostic on stderr\n' >&2
+plan_finish
+FILETEST_EOF
+chmod +x "${FILETEST}"
+
+FILECAP="${TMPROOT}/filetest-console.txt"
+bash "${FILETEST}" >"${FILECAP}" 2>&1
+FILERC=$?
+assert_eq "a logged script whose console is a file exits 0" "0" "${FILERC}"
+FILECONSOLE="$(cat "${FILECAP}")"
+FILELOG="$(find "${TMPROOT}/f/repo/untracked/plan-runs/00007-init/filetest" -name 'filetest.log' -type f)"
+if [[ -z "${FILELOG}" ]]; then
+    fail "the file-console run leaves a log" "filetest.log" "none found"
+else
+    FILELOGBODY="$(cat "${FILELOG}")"
+    assert_contains "the console file holds the line printed before the log opened" \
+        "==> host check: no container marker found" "${FILECONSOLE}"
+    assert_contains "the console file holds the whole run log, in order and uncut" \
+        "${FILELOGBODY}" "${FILECONSOLE}"
+    assert_contains "the console file ends with the closing banner" \
+        "is dormant), so this log is unscrubbed" "${FILECONSOLE}"
+fi
+
+# The log writer waits on its stripper, a process substitution, which needs bash 5.1 or later.
+# The library holds no guard (it is at its bash-limits record), so the suite holds the
+# assumption: a runner with an older bash fails here, by name, rather than cutting logs short.
+BASHNEW=1
+if ((BASH_VERSINFO[0] < 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] < 1))); then BASHNEW=0; fi
+assert_eq "this bash (${BASH_VERSION}) is 5.1 or later, as the log writer needs" "1" "${BASHNEW}"
+
+# The log writer's opens must not race the unlink of the fifos (issue #704). The fifos were
+# once removed by the parent as soon as its own write-open returned, while tee (and awk) still
+# had to open the second fifo BY NAME: when that open lost the race it failed with ENOENT, tee
+# exited, and the run lost both its log and its console. STRESSTEST runs one logged script;
+# a run is complete only when its log holds every line through the last.
+STRESSTEST="${TMPROOT}/f/repo/CLAUDE/Plan/00007-init/stresstest.bash"
+cat >"${STRESSTEST}" <<STRESSTEST_EOF
+#!/usr/bin/env bash
+set -euo pipefail
+source '${LIB}'
+plan_init "\${BASH_SOURCE[0]}"
+plan_mode gather
+plan_start_log "\$1"
+i=0
+while [ "\${i}" -lt 50 ]; do
+    printf 'stress line %s\n' "\${i}"
+    i=\$((i + 1))
+done
+printf 'STRESS-LAST-LINE\n'
+STRESSTEST_EOF
+chmod +x "${STRESSTEST}"
+
+# stress_run <dir> [PATH] — one logged run into <dir>; prints why it was incomplete, if it was.
+stress_run() {
+    local dir="$1" path="${2:-${PATH}}" rc=0 body=""
+    mkdir -p "${dir}"
+    PATH="${path}" timeout 20 bash "${STRESSTEST}" "${dir}/stress.log" >"${dir}/console.txt" 2>&1
+    rc=$?
+    if [[ "${rc}" -ne 0 ]]; then
+        printf '%s: exit %s\n' "${dir}" "${rc}"
+        return 0
+    fi
+    if [[ -f "${dir}/stress.log" ]]; then
+        body="$(cat "${dir}/stress.log")"
+    fi
+    if [[ "${body}" != *$'stress line 49\nSTRESS-LAST-LINE'* ]]; then
+        printf '%s: log incomplete\n' "${dir}"
+    fi
+}
+
+# Deterministic: tee and awk that start late, so their own opens come long after the parent's
+# write-open has returned. Any open of a fifo by name in the writer then meets a removed path.
+SLOWBIN="${TMPROOT}/slowbin"
+mkdir -p "${SLOWBIN}"
+for slow in tee awk; do
+    printf '#!/usr/bin/env bash\nsleep 0.3\nexec %q "$@"\n' "$(command -v "${slow}")" >"${SLOWBIN}/${slow}"
+    chmod +x "${SLOWBIN}/${slow}"
+done
+SLOWBAD="$(stress_run "${TMPROOT}/stress/slow" "${SLOWBIN}:${PATH}")"
+assert_eq "a log writer that opens late still writes the whole log (fifos not unlinked under it)" \
+    "" "${SLOWBAD}"
+
+# Under load: 200 starts, four at a time, every one complete.
+STRESSBAD=""
+for batch in $(seq 0 49); do
+    STRESSPIDS=()
+    for slot in 0 1 2 3; do
+        stress_run "${TMPROOT}/stress/run-$((batch * 4 + slot))" >"${TMPROOT}/stress/result-$((batch * 4 + slot))" &
+        STRESSPIDS+=("$!")
+    done
+    for pid in "${STRESSPIDS[@]}"; do
+        wait "${pid}"
+    done
+done
+STRESSBAD="$(cat "${TMPROOT}"/stress/result-*)"
+assert_eq "200 log starts, four at a time, each write the whole log" "" "${STRESSBAD}"
 
 # ── plan_on_cleanup ──────────────────────────────────────────────────────────────────────
 #
@@ -691,6 +896,224 @@ assert_contains "the refusal names the missing function" "no_such_teardown_funct
 assert_not_contains "the script does not continue past the refusal" \
     "SHOULD-NOT-REACH-HERE" "${OUT}"
 
+# ── plan_git_tmp (_git-tmp.inc.bash) ─────────────────────────────────────────────────────
+#
+# PLAN_RUN_DIR is inside the checkout, so a git fixture made there left a nested .git in every
+# worktree that ran the script, which blocked the worktree's removal and its merged branch's
+# deletion (issue #697). plan_git_tmp hands the script a directory under the system temp and
+# removes it on the way out, with or without a run log.
+
+GITTMP_SYS="${TMPROOT}/systmp"
+mkdir -p "${GITTMP_SYS}"
+GITTMP_REPO="${TMPROOT}/f/repo"
+GITTMP_PLAN="${GITTMP_REPO}/CLAUDE/Plan/00007-init"
+
+# gittmp_script <name> <log|nolog> < body — a plan script that sources both libraries, then
+# runs the body read from stdin.
+gittmp_script() {
+    local path="${GITTMP_PLAN}/$1.bash" log=""
+    if [[ "$2" == log ]]; then log="plan_start_log auto"; fi
+    cat >"${path}" <<GITTMP_EOF
+#!/usr/bin/env bash
+set -euo pipefail
+source '${LIB}'
+source '${GIT_TMP_INC}'
+source '${GIT_CACHE_INC}'
+plan_init "\${BASH_SOURCE[0]}"
+plan_mode gather
+${log}
+GITTMP_EOF
+    cat >>"${path}"
+    chmod +x "${path}"
+    printf '%s' "${path}"
+}
+
+GITTMP_LOGGED="$(gittmp_script gittmp-log log <<'GITTMP_EOF'
+plan_git_tmp
+git init -q "${PLAN_GIT_TMP}/fixture"
+printf "GITTMP=%s\n" "${PLAN_GIT_TMP}" >&9
+test -d "${PLAN_GIT_TMP}/fixture/.git"
+GITTMP_EOF
+)"
+run_capture env TMPDIR="${GITTMP_SYS}" bash "${GITTMP_LOGGED}"
+assert_eq "a logged script that makes a repository under PLAN_GIT_TMP exits 0" "0" "${RC}"
+GITTMP_DIR="$(printf '%s\n' "${OUT}" | awk -F= '/^GITTMP=/ { print $2 }')"
+case "${GITTMP_DIR}" in
+    "${GITTMP_SYS}"/plan-git.*) pass "PLAN_GIT_TMP is a fresh directory under the system temp" ;;
+    *) fail "PLAN_GIT_TMP is a fresh directory under the system temp" "${GITTMP_SYS}/plan-git.*" "${GITTMP_DIR:-none printed}" ;;
+esac
+if [[ -n "${GITTMP_DIR}" && ! -e "${GITTMP_DIR}" ]]; then
+    pass "the directory and the repository in it are removed when the run ends"
+else
+    fail "the directory and the repository in it are removed when the run ends" "gone" "${GITTMP_DIR:-none printed}"
+fi
+GITTMP_NESTED="$(find "${GITTMP_REPO}/untracked" -name .git -print)"
+assert_eq "no .git is left anywhere under the checkout's untracked/" "" "${GITTMP_NESTED}"
+
+GITTMP_BARE="$(gittmp_script gittmp-nolog nolog <<'GITTMP_EOF'
+plan_git_tmp
+plan_git_tmp
+git init -q "${PLAN_GIT_TMP}/fixture"
+printf "GITTMP=%s\n" "${PLAN_GIT_TMP}"
+GITTMP_EOF
+)"
+run_capture env TMPDIR="${GITTMP_SYS}" bash "${GITTMP_BARE}"
+assert_eq "a script with no run log can call plan_git_tmp, twice" "0" "${RC}"
+GITTMP_DIR="$(printf '%s\n' "${OUT}" | awk -F= '/^GITTMP=/ { print $2 }')"
+if [[ -n "${GITTMP_DIR}" && ! -e "${GITTMP_DIR}" ]]; then
+    pass "with no run log the directory is still removed on exit"
+else
+    fail "with no run log the directory is still removed on exit" "gone" "${GITTMP_DIR:-none printed}"
+fi
+
+GITTMP_FAILING="$(gittmp_script gittmp-fail nolog <<'GITTMP_EOF'
+plan_git_tmp
+printf "GITTMP=%s\n" "${PLAN_GIT_TMP}"
+false
+GITTMP_EOF
+)"
+run_capture env TMPDIR="${GITTMP_SYS}" bash "${GITTMP_FAILING}"
+assert_eq "a failing script still fails" "1" "${RC}"
+GITTMP_DIR="$(printf '%s\n' "${OUT}" | awk -F= '/^GITTMP=/ { print $2 }')"
+if [[ -n "${GITTMP_DIR}" && ! -e "${GITTMP_DIR}" ]]; then
+    pass "a run that fails still removes the directory"
+else
+    fail "a run that fails still removes the directory" "gone" "${GITTMP_DIR:-none printed}"
+fi
+
+# A script run by a plan script makes its repositories in the directory its parent owns, and
+# does not remove it: the parent does.
+GITTMP_CHILD="$(gittmp_script gittmp-child nolog <<'GITTMP_EOF'
+plan_git_tmp
+git init -q "${PLAN_GIT_TMP}/from-child"
+GITTMP_EOF
+)"
+GITTMP_PARENT="$(gittmp_script gittmp-parent nolog <<GITTMP_EOF
+plan_git_tmp
+bash '${GITTMP_CHILD}'
+test -d "\${PLAN_GIT_TMP}/from-child/.git"
+printf 'GITTMP=%s\n' "\${PLAN_GIT_TMP}"
+GITTMP_EOF
+)"
+run_capture env TMPDIR="${GITTMP_SYS}" bash "${GITTMP_PARENT}"
+assert_eq "a child script uses its parent's directory and leaves it in place" "0" "${RC}"
+GITTMP_DIR="$(printf '%s\n' "${OUT}" | awk -F= '/^GITTMP=/ { print $2 }')"
+if [[ -n "${GITTMP_DIR}" && ! -e "${GITTMP_DIR}" ]]; then
+    pass "the parent removes the directory its child used"
+else
+    fail "the parent removes the directory its child used" "gone" "${GITTMP_DIR:-none printed}"
+fi
+
+# A temp directory inside the checkout is the place this exists to keep repositories out of.
+mkdir -p "${GITTMP_REPO}/untracked/tmp"
+GITTMP_INSIDE="$(gittmp_script gittmp-inside nolog <<'GITTMP_EOF'
+plan_git_tmp
+printf "SHOULD-NOT-REACH-HERE\n"
+GITTMP_EOF
+)"
+run_capture env TMPDIR="${GITTMP_REPO}/untracked/tmp" bash "${GITTMP_INSIDE}"
+assert_eq "a TMPDIR inside the checkout is refused" "1" "${RC}"
+assert_contains "the refusal says the directory is inside the checkout" "inside the checkout" "${OUT}"
+assert_not_contains "the script does not continue past it" "SHOULD-NOT-REACH-HERE" "${OUT}"
+GITTMP_LEFT="$(find "${GITTMP_REPO}/untracked/tmp" -mindepth 1 -print)"
+assert_eq "the refused directory is not left behind" "" "${GITTMP_LEFT}"
+
+GITTMP_SUB="$(gittmp_script gittmp-sub nolog <<'GITTMP_EOF'
+dir="$(plan_git_tmp)"
+printf "SHOULD-NOT-REACH-HERE %s\n" "${dir}"
+GITTMP_EOF
+)"
+run_capture env TMPDIR="${GITTMP_SYS}" bash "${GITTMP_SUB}"
+assert_eq "plan_git_tmp in a command substitution is refused" "1" "${RC}"
+assert_contains "the refusal says why" "plain statement" "${OUT}"
+
+run_capture bash -c "source '${LIB}'; source '${GIT_TMP_INC}'; plan_git_tmp"
+assert_eq "plan_git_tmp before plan_init is refused" "1" "${RC}"
+assert_contains "the refusal names plan_init" "plan_init" "${OUT}"
+GITTMP_STRAY="$(find "${GITTMP_SYS}" -mindepth 1 -maxdepth 1 -print)"
+assert_eq "no run left a directory in the system temp" "" "${GITTMP_STRAY}"
+
+# ── plan_git_cache (_git-cache.inc.bash) ──────────────────────────────────────────────────
+#
+# A repository a plan script keeps between runs (a mirror, an extraction clone) went under the
+# checkout's untracked/, with the same nested .git as a throwaway one (issue #697). plan_git_cache
+# names a fixed per-user place outside the checkout, makes the directory it sits in and never
+# the repository itself, so the script can still ask whether the repository exists.
+GITCACHE_ROOT="${TMPROOT}/xdgcache"
+GITCACHE_OK="$(gittmp_script gitcache-ok nolog <<'GITTMP_EOF'
+mirror="$(plan_git_cache mirror.git)"
+printf "CACHE=%s\n" "${mirror}"
+test -d "$(dirname "${mirror}")"
+test ! -e "${mirror}"
+git init -q --bare "$(plan_git_cache mirror.git)"
+GITTMP_EOF
+)"
+run_capture env XDG_CACHE_HOME="${GITCACHE_ROOT}" bash "${GITCACHE_OK}"
+assert_eq "plan_git_cache prints a path a script can make its repository at" "0" "${RC}"
+assert_contains "the path is the plan's own, under XDG_CACHE_HOME" \
+    "CACHE=${GITCACHE_ROOT}/fedora-desktop/plan-00007/mirror.git" "${OUT}"
+if [[ -d "${GITCACHE_ROOT}/fedora-desktop/plan-00007/mirror.git/refs" ]]; then
+    pass "the repository is kept after the run ends"
+else
+    fail "the repository is kept after the run ends" "a bare repository" "missing"
+fi
+
+GITCACHE_HOME="${TMPROOT}/cachehome"
+mkdir -p "${GITCACHE_HOME}"
+GITCACHE_DEFAULT="$(gittmp_script gitcache-default nolog <<'GITTMP_EOF'
+printf "CACHE=%s\n" "$(plan_git_cache split-clone)"
+GITTMP_EOF
+)"
+run_capture env -u XDG_CACHE_HOME HOME="${GITCACHE_HOME}" bash "${GITCACHE_DEFAULT}"
+assert_eq "with no XDG_CACHE_HOME, plan_git_cache uses HOME/.cache" "0" "${RC}"
+assert_contains "the default path is under HOME/.cache" \
+    "CACHE=${GITCACHE_HOME}/.cache/fedora-desktop/plan-00007/split-clone" "${OUT}"
+
+GITCACHE_REFUSED="$(gittmp_script gitcache-refused nolog <<'GITTMP_EOF'
+plan_git_cache "${CACHE_NAME}"
+printf "SHOULD-NOT-REACH-HERE\n"
+GITTMP_EOF
+)"
+run_capture env XDG_CACHE_HOME="${GITTMP_REPO}/untracked/cache" CACHE_NAME=mirror.git bash "${GITCACHE_REFUSED}"
+assert_eq "a cache inside the checkout is refused" "1" "${RC}"
+assert_contains "the refusal says it is inside the checkout" "inside the checkout" "${OUT}"
+assert_not_contains "the script stops there" "SHOULD-NOT-REACH-HERE" "${OUT}"
+run_capture env XDG_CACHE_HOME="relative/cache" CACHE_NAME=mirror.git bash "${GITCACHE_REFUSED}"
+assert_eq "a relative XDG_CACHE_HOME is refused" "1" "${RC}"
+assert_contains "the refusal names XDG_CACHE_HOME" "XDG_CACHE_HOME" "${OUT}"
+for GITCACHE_BAD in "" "a/b" ".." "."; do
+    run_capture env XDG_CACHE_HOME="${GITCACHE_ROOT}" CACHE_NAME="${GITCACHE_BAD}" bash "${GITCACHE_REFUSED}"
+    assert_eq "the name '${GITCACHE_BAD}' is refused" "1" "${RC}"
+done
+# The documented form assigns the path before git runs, on the git line: a plan_git_cache that
+# fails inside git's own arguments would hand git an empty path, and set -e does not stop a
+# failing substitution there.
+GITCACHE_WORK="${TMPROOT}/gitcache-cwd"
+mkdir -p "${GITCACHE_WORK}"
+GITCACHE_STOPS="$(gittmp_script gitcache-stops nolog <<'GITTMP_EOF'
+cd "${CACHE_CWD}"
+if ! repo="$(plan_git_cache "bad/name")" || ! git init -q --bare "${repo}"; then
+    printf "STOPPED-BEFORE-GIT\n"
+    exit 3
+fi
+printf "SHOULD-NOT-REACH-HERE\n"
+GITTMP_EOF
+)"
+run_capture env XDG_CACHE_HOME="${GITCACHE_ROOT}" CACHE_CWD="${GITCACHE_WORK}" bash "${GITCACHE_STOPS}"
+assert_eq "a refused name stops the git line" "3" "${RC}"
+assert_contains "the script stops before git runs" "STOPPED-BEFORE-GIT" "${OUT}"
+assert_not_contains "git is never reached" "SHOULD-NOT-REACH-HERE" "${OUT}"
+GITCACHE_MADE="$(find "${GITCACHE_WORK}" -mindepth 1 -print)"
+assert_eq "nothing is made in the current directory" "" "${GITCACHE_MADE}"
+GITCACHE_BAD_DIR="$(find "${GITCACHE_ROOT}" -name 'bad*' -print)"
+assert_eq "nothing is made in the cache for the refused name" "" "${GITCACHE_BAD_DIR}"
+
+run_capture bash -c "source '${LIB}'; source '${GIT_CACHE_INC}'; plan_git_cache mirror.git"
+assert_eq "plan_git_cache before plan_init is refused" "1" "${RC}"
+assert_contains "the refusal names plan_init" "plan_init" "${OUT}"
+GITCACHE_NESTED="$(find "${GITTMP_REPO}" -mindepth 2 -name .git -print)"
+assert_eq "no repository was made inside the fake checkout" "" "${GITCACHE_NESTED}"
+
 # ── structural invariants over the library's own source ──────────────────────────────────
 #
 # Checked against the source with whole-line comments removed: the header DOCUMENTS the banned
@@ -716,14 +1139,6 @@ assert_not_contains "the library never swallows a non-zero exit via a no-op" \
     "${NEEDLE_OR_NOOP}" "${LIB_CODE}"
 assert_not_contains "the library never disables errexit" "${NEEDLE_SET_PLUS_E}" "${LIB_CODE}"
 assert_not_contains "the library carries no linter suppression" "shellcheck dis""able" "${LIB_CODE}"
-
-# A library never sets shell options — the caller owns the shell.
-if grep -Eq '^[[:space:]]*set -[euo]' <<<"$(printf '%s\n' "${LIB_CODE}")"; then
-    fail "the library sets no shell options" "no set -euo" "a set -… is present"
-else
-    pass "the library sets no shell options"
-fi
-
 # funcs_containing <pattern> — the sorted set of function names containing a matching line.
 funcs_containing() {
     local pattern="$1"
@@ -732,6 +1147,19 @@ funcs_containing() {
         $0 ~ pat { if (fn != "") print fn }
     ' | sort -u | tr '\n' ' '
 }
+
+# A library never sets the caller's shell options — the caller owns the shell. The one `set`
+# allowed is the `set -e` inside the subshell _plan_run_cleanups runs each cleanup in, which
+# ends with that subshell.
+SETTING_FUNCS="$(funcs_containing '^[[:space:]]*set -[euo]')"
+assert_eq "the library sets no shell options outside _plan_run_cleanups's own subshell" \
+    "_plan_run_cleanups " "${SETTING_FUNCS}"
+if [[ "$(grep -cE '^[[:space:]]*set -[euo]' <<<"$(printf '%s\n' "${LIB_CODE}")")" -eq 1 ]]; then
+    pass "the library has exactly one set statement (_plan_run_cleanups's subshell)"
+else
+    fail "the library has exactly one set statement (_plan_run_cleanups's subshell)" "1" \
+        "$(grep -cE '^[[:space:]]*set -[euo]' <<<"$(printf '%s\n' "${LIB_CODE}")")"
+fi
 
 # Three functions deviate from "a library never exits", deliberately. Pin it to exactly those
 # three so no fourth can grow one unnoticed. The pattern is anchored to the start of a line so
@@ -788,6 +1216,17 @@ assert_contains "plan_confirm re-prompts rather than aborting on the first wrong
 
 DEPLOY_BODY="$(extract_func plan_deploy_leg)"
 assert_contains "deploy_leg carries the BASH_SUBSHELL guard" "BASH_SUBSHELL" "${DEPLOY_BODY}"
+
+# No runner in the library runs the command it is handed as a condition: `if ! "$@"` and
+# `if ! "${fn}"` are how the leg runners came to ignore a failing middle step, because bash
+# ignores `set -e` in everything a condition runs. The one exception is plan_gather_leg, whose
+# documented contract is exactly that (its legs hand values on, so it cannot use a subshell).
+# Braces as bracket expressions: awk -v processes escapes, so `\{` drew a warning per run.
+RUNNER_RE="(if|elif|while|until|!)[[:space:]]+\"[\$](@|[{][A-Za-z_]+[}])\""
+assert_eq "only plan_gather_leg runs a handed command as a condition (set -e is ignored in it)" \
+    "plan_gather_leg " "$(funcs_containing "${RUNNER_RE}")"
+assert_contains "plan_gather_leg documents that set -e is ignored in its legs" \
+    "set -e\` is IGNORED inside it" "${LIB_SRC}"
 
 # The ansible wrappers MUST cd to the repo root: ansible.cfg's inventory, roles_path, fact
 # cache and vault_password_file are all RELATIVE, so running from elsewhere silently picks up
@@ -899,24 +1338,29 @@ SAVED_XDG="${XDG_RUNTIME_DIR:-}"
 export XDG_RUNTIME_DIR="${TMPROOT}/rt"
 BUILDS="${XDG_RUNTIME_DIR}/ccy/image-builds"
 LOCK="${BUILDS}/claude-yolo_latest.lock"
-CCY_BUILD_LOCK_LIB="${REPO_ROOT}/files/var/local/claude-yolo/lib/image-build-lock.bash"
 FOUND="$(plan_image_build 2>"${CAPTURE_FILE}")"
 RC=$?
 assert_eq "no build lock directory is no build" "3" "${RC}"
-# A real build, as the launcher runs one: its own ccy_image_build_locked takes the lock and
-# writes the record (a check of `false` always builds); the build is a sleep. Its self-prune
-# (lib/image-build-prune.bash) is `true`, which records nothing and removes nothing.
-CCY_CONTAINER_IMAGES=true bash -c 'source "$1" && ccy_image_build_locked claude-yolo:latest false -- sleep 8' _ "${CCY_BUILD_LOCK_LIB}" &
+mkdir -p "${BUILDS}"
+chmod 0700 "${BUILDS}"
+# A build as the launcher's lock records one: the process holds an exclusive flock on the lock
+# file and writes `<pid> <start epoch> <image>` into it; the build is a sleep. That the launcher's
+# lib writes this very record is pinned by ccy's image-build-lock suite (here as
+# scripts/test-ccy-image-build-lock.bash until it moves with Task 4.3), not by this one.
+(umask 077 && : >"${LOCK}")
+flock -x "${LOCK}" sleep 8 &
 BUILDER=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-    if [[ -s "${LOCK}" ]] || ! kill -0 "${BUILDER}" 2>/dev/null; then
+# Wait for the condition the readers probe: the exclusive lock is held (bounded, 10 s).
+for _ in $(seq 1 50); do
+    if ! flock -n -s "${LOCK}" true 2>/dev/null || ! kill -0 "${BUILDER}" 2>/dev/null; then
         break
     fi
     sleep 0.2
 done
+printf '%s %s claude-yolo:latest\n' "${BUILDER}" "${EPOCHSECONDS}" >"${LOCK}"
 FOUND="$(plan_image_build 2>"${CAPTURE_FILE}")"
 RC=$?
-assert_eq "the launcher's own build, holding its lock, is a build" "0" "${RC}"
+assert_eq "a build holding its lock, with its record written, is a build" "0" "${RC}"
 assert_eq "it names the builder and the image" "${BUILDER} claude-yolo:latest" "${FOUND}"
 run_capture plan_image_build_grace "a fixture wait" 600
 assert_eq "plan_image_build_grace says a build is running" "0" "${RC}"
@@ -924,7 +1368,6 @@ assert_contains "and says the wait starts again after it" "a fixture wait: waiti
 assert_contains "and how to stop a hung one" "ccy --build-lock" "${OUT}"
 run_capture plan_image_build_grace "a fixture wait" 600
 assert_eq "it says so at most once a minute" "" "${OUT}"
-REAL_RECORD="$(cat "${LOCK}")"
 # The lock still held, its record rewritten as ccy --build-lock must refuse it.
 printf '%s %s claude-yolo:latest\n' "${BUILDER}" "$((EPOCHSECONDS - 100))" >"${LOCK}"
 FOUND="$(plan_image_build 2>"${CAPTURE_FILE}")"
@@ -942,13 +1385,12 @@ FOUND="$(plan_image_build 2>"${CAPTURE_FILE}")"
 RC=$?
 assert_eq "a held lock with no record yet is a build starting" "0" "${RC}"
 assert_eq "named by its lock file's image" "? claude-yolo:latest" "${FOUND}"
-printf '%s\n' "${REAL_RECORD}" >"${LOCK}"
 wait "${BUILDER}"
 RC=$?
-assert_eq "the launcher's build ran" "0" "${RC}"
+assert_eq "the fixture build ends cleanly" "0" "${RC}"
 FOUND="$(plan_image_build 2>"${CAPTURE_FILE}")"
 RC=$?
-assert_eq "once the build has ended (record emptied, lock let go) there is no build" "3" "${RC}"
+assert_eq "once the build has ended and its lock is let go there is no build" "3" "${RC}"
 printf '%s %s claude-yolo:latest\n' "$$" "${EPOCHSECONDS}" >"${LOCK}"
 FOUND="$(plan_image_build 2>"${CAPTURE_FILE}")"
 RC=$?

@@ -51,9 +51,12 @@ import argparse
 import datetime
 import hashlib
 import os
+import pathlib
 import shlex
 import sys
 from typing import TextIO
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.host_health import probe, status_document
 from helpers.play_ledger import freshness, ledger, repo
@@ -89,7 +92,7 @@ _RUNS_CHANGED = "every play that changed or failed since it ran here"
 
 #: The play states `run.bash --changed` runs, as `play_runner.runnable` writes them into
 #: the document.
-_RUN_STATES = frozenset({freshness.STALE, freshness.FAILED})
+_RUN_STATES = frozenset({freshness.STALE, freshness.FAILED, freshness.UNRECORDED})
 
 
 def _checkout() -> str:

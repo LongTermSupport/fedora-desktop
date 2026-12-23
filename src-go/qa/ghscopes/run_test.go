@@ -49,7 +49,7 @@ func (failWriter) Write([]byte) (int, error) { return 0, errors.New("closed") }
 
 // G2
 func TestAStdoutThatCannotBeWrittenIsExitTwo(t *testing.T) {
-	w := newWorld(t, nil)
+	w := newWorld(t, withCCYProjectFiles(nil))
 	var stderr strings.Builder
 	code := Main(nil, Env{Stdout: failWriter{}, Stderr: &stderr, Cwd: w.root, Runner: w.run})
 	if code != ExitCannotRun || !strings.Contains(stderr.String(), "ERROR: cannot write to stdout") {
@@ -248,6 +248,18 @@ func TestAnErrorInTheReportIsExitTwo(t *testing.T) {
 	got := w.main()
 	wantExit(t, got, ExitCannotRun)
 	wantIn(t, "stderr", got.stderr, "ERROR:", "a.txt", "Timeout")
+}
+
+// G11: a file semgrep could only partly parse is named with its line and semgrep's message, and
+// the array semgrep gives as the type is read, not taken for a report that cannot be decoded.
+func TestAPartialParseInTheReportIsExitTwoAndSaysWhere(t *testing.T) {
+	w := newWorld(t, nil)
+	w.run.scan = func(files []string) string {
+		return report(scannable(files), nil, nil, `{"type":["PartialParsing",[{"path":"a.txt","start":{"line":3}}]],"path":"a.txt","message":"Syntax error at line a.txt:3","spans":[{"file":"a.txt","start":{"line":3}}]}`)
+	}
+	got := w.main()
+	wantExit(t, got, ExitCannotRun)
+	wantIn(t, "stderr", got.stderr, "a.txt:3: Syntax error at line a.txt:3 (PartialParsing)")
 }
 
 // G12

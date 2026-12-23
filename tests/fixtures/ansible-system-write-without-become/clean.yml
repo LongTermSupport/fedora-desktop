@@ -1,0 +1,56 @@
+# Fixture for system-write-without-become (src-go/qa/ansible/systemwrite.go; CLAUDE/QA.md): no
+# line here may be reported.
+- hosts: desktop
+  become: false
+  tasks:
+    - name: The task escalates itself
+      become: true
+      ansible.builtin.copy:
+        dest: /usr/local/bin/old-name
+        content: x
+        owner: root
+        group: root
+        mode: "0755"
+    - name: An enclosing block escalates
+      become: true
+      block:
+        - name: Inside the block
+          ansible.builtin.lineinfile:
+            path: /etc/example.conf
+            line: key=value
+    - name: The user's own files need no root
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.cache"
+        state: directory
+        owner: "{{ user_login }}"
+        mode: "0700"
+    - name: Reading a system file is not a write
+      ansible.builtin.slurp:
+        path: /etc/subuid
+    - name: A stat of a system path is not a write
+      ansible.builtin.stat:
+        path: /usr/local/bin/x
+    - name: Scratch space under /tmp and /var/tmp
+      ansible.builtin.copy:
+        dest: /var/tmp/x
+        content: x
+    - name: Escalated to root by name
+      become: true
+      become_user: root
+      ansible.builtin.template:
+        src: x.j2
+        dest: /etc/x
+    - name: A templated become is taken as on
+      become: "{{ needs_root }}"
+      ansible.builtin.copy:
+        dest: /usr/local/bin/y
+        content: y
+
+- hosts: desktop
+  become: true
+  tasks:
+    - name: The play escalates
+      ansible.builtin.copy:
+        dest: /etc/x
+        content: x
+        owner: root

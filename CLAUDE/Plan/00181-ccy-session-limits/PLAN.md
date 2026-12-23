@@ -1,6 +1,6 @@
 # Plan 00181: ccy session limits: memory, admission by free RAM, and age limits closed out
 
-**Status**: Not Started
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/68; a fresh plan is made there
 **Created**: 2026-10-13
 **Owner**: joseph
 **Priority**: Medium

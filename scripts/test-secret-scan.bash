@@ -354,6 +354,30 @@ assert_filter "exempt-token-shields-glued-address: a git remote is still exempt"
 assert_filter "exempt-token-shields-glued-address: a git remote with a host alias is still exempt" \
     "" "${REPO_ROOT}" "1: url = ${GIT_AT}github.com-work:org/repo.git"
 
+# ── ssh-remote-after-escape-read-as-email (fedora-desktop#613) ────────────────────────────
+#
+# An ssh remote written in a string literal right after an escape (`"...\ngit@host:repo.git"`)
+# took the escape's letter into the token (`ngit@host`), so the `git@` remote exemption did not
+# see it. A backslash and one letter before `git@<host>:` end the token there; an address after
+# an escape, or `git@` with no `:` path, is still judged as before.
+assert_filter "ssh-remote-after-escape-read-as-email: a remote after \\n is not an email" \
+    "" "${REPO_ROOT}" "1: []byte(\"local\\x00remote.origin.url\\n${GIT_AT}github.com:\" + repo + \".git\")"
+assert_filter "ssh-remote-after-escape-read-as-email: a remote after \\t is not an email" \
+    "" "${REPO_ROOT}" "1: \"origin\\t${GIT_AT}github.com:org/repo.git\""
+assert_filter "ssh-remote-after-escape-read-as-email: an address after \\n is still flagged" \
+    "1: \"to:\\n${REAL_ADDRESS}\"" "${REPO_ROOT}" "1: \"to:\\n${REAL_ADDRESS}\""
+assert_filter "ssh-remote-after-escape-read-as-email: an address after \\n ending in : is still flagged" \
+    "1: \"to:\\n${REAL_ADDRESS}: hi\"" "${REPO_ROOT}" "1: \"to:\\n${REAL_ADDRESS}: hi\""
+assert_filter "ssh-remote-after-escape-read-as-email: an escaped git@ with no : path is still flagged" \
+    "1: \"\\n${GIT_AT}corp.${RESERVED_TLD}\"" "${REPO_ROOT}" "1: \"\\n${GIT_AT}corp.${RESERVED_TLD}\""
+assert_filter "ssh-remote-after-escape-read-as-email: a letter-glued git@ remote is still flagged" \
+    "1: x${GIT_AT}corp.${RESERVED_TLD}:repo.git" "${REPO_ROOT}" "1: x${GIT_AT}corp.${RESERVED_TLD}:repo.git"
+assert_filter "ssh-remote-after-escape-read-as-email: a remote does not shield an address on its line" \
+    "1: \"\\n${GIT_AT}github.com:o/r.git\" ${REAL_ADDRESS}" "${REPO_ROOT}" \
+    "1: \"\\n${GIT_AT}github.com:o/r.git\" ${REAL_ADDRESS}"
+assert_filter "ssh-remote-after-escape-read-as-email: a reserved example address is still exempt" \
+    "" "${REPO_ROOT}" "1: \"\\nname@example.com\""
+
 # ── a denylist that is there but cannot be read fails the scan (fedora-desktop#293) ───────
 #
 # The scan used to read the denylist with `done < file`, so a file it could not open ran the
@@ -385,6 +409,202 @@ else
     printf 'FAIL: an unreadable denylist gave status %s: %s\n' "${unread_rc}" "$(cat "${TMPROOT}/unread.err")"
     FAILED=$((FAILED + 1))
 fi
+
+# ── a linked worktree is screened with its main checkout's host file (fedora-desktop#313) ──
+#
+# The host file is gitignored, so a worktree made by a bare `git worktree add` has none of its
+# own, and the denylist check was skipped there with an info line. The worktree shares its
+# repository with the main checkout, which has the file. Synthetic values only.
+WT_MAIN="${TMPROOT}/wt-main"
+WT_HOST_DIR="${WT_MAIN}/environment/localhost/host_vars"
+mkdir -p "${WT_HOST_DIR}"
+git -C "${WT_MAIN}" init -q
+git -C "${WT_MAIN}" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m root
+git -C "${WT_MAIN}" worktree add -q "${TMPROOT}/wt-linked"
+printf 'user_name: zebrafinch\n' >"${WT_HOST_DIR}/localhost.yml"
+wt_rc=0
+hook_build_private_denylist "${TMPROOT}/wt-linked" "${TMPROOT}/wt.tsv" || wt_rc=$?
+if [[ "${wt_rc}" -eq 0 ]] && grep -qx $'user_name\tzebrafinch' "${TMPROOT}/wt.tsv"; then
+    printf 'PASS: a linked worktree builds the denylist from its main checkout\n'
+    PASSED=$((PASSED + 1))
+else
+    printf 'FAIL: a linked worktree gave status %s and %s\n' "${wt_rc}" "$(cat "${TMPROOT}/wt.tsv")"
+    FAILED=$((FAILED + 1))
+fi
+rm "${WT_HOST_DIR}/localhost.yml"
+wt_rc=0
+hook_build_private_denylist "${TMPROOT}/wt-linked" "${TMPROOT}/wt.tsv" || wt_rc=$?
+if [[ "${wt_rc}" -eq 2 ]]; then
+    printf 'PASS: with no host file in either checkout the check is still the optional skip\n'
+    PASSED=$((PASSED + 1))
+else
+    printf 'FAIL: with no host file anywhere the builder gave status %s\n' "${wt_rc}"
+    FAILED=$((FAILED + 1))
+fi
+mkdir -p "${TMPROOT}/not-a-repo"
+wt_rc=0
+hook_build_private_denylist "${TMPROOT}/not-a-repo" "${TMPROOT}/wt.tsv" 2>"${TMPROOT}/wt.err" || wt_rc=$?
+if [[ "${wt_rc}" -eq 1 ]]; then
+    printf 'PASS: a git that cannot name the main checkout fails the check, never skips it\n'
+    PASSED=$((PASSED + 1))
+else
+    printf 'FAIL: outside a repository the builder gave status %s\n' "${wt_rc}"
+    FAILED=$((FAILED + 1))
+fi
+
+# ── a private-identifier scan that cannot run refuses the commit (fedora-desktop#295) ─────
+#
+# The hooks read the scanner through `done < <(scan)`, whose status bash never checks, so a
+# scan that failed found nothing and the commit passed as clean. The real hooks run in a scratch
+# repository with a synthetic host file, the private-names gate stubbed, and a scanner that
+# fails: each must refuse, and with the real scanner pre-commit must pass (the control).
+HOOK_REPO="${TMPROOT}/hook-repo"
+mkdir -p "${HOOK_REPO}/scripts" "${HOOK_REPO}/environment/localhost/host_vars"
+git -C "${HOOK_REPO}" init -q
+cp -r "${REPO_ROOT}/scripts/git-hooks" "${HOOK_REPO}/scripts/"
+printf '#!/bin/bash\nexit 0\n' >"${HOOK_REPO}/scripts/qa-private-names.bash"
+chmod 755 "${HOOK_REPO}/scripts/qa-private-names.bash"
+cp "${HOOK_REPO}/scripts/qa-private-names.bash" "${HOOK_REPO}/scripts/qa-nested-scratch.bash"
+printf '#!/bin/sh\nexec "%s/qa-ccy-version-base.bash" "$@"\n' "${HERE}" >"${HOOK_REPO}/scripts/qa-ccy-version-base.bash"
+chmod 755 "${HOOK_REPO}/scripts/qa-ccy-version-base.bash"
+printf 'cap = 10\nwarn_days = 3\nfail_days = 7\nexempt = ["F44"]\n' >"${HOOK_REPO}/scripts/branch-policy.toml"
+printf 'user_name: zebrafinch\n' >"${HOOK_REPO}/environment/localhost/host_vars/localhost.yml"
+printf 'hello\n' >"${HOOK_REPO}/note.txt"
+printf 'a message\n' >"${HOOK_REPO}/msg.txt"
+git -C "${HOOK_REPO}" add note.txt
+hook_rc=0
+(cd "${HOOK_REPO}" && bash scripts/git-hooks/pre-commit) >"${TMPROOT}/hook.out" 2>&1 || hook_rc=$?
+if [[ "${hook_rc}" -eq 0 ]]; then
+    printf 'PASS: with a scan that runs, pre-commit passes a clean change\n'
+    PASSED=$((PASSED + 1))
+else
+    printf 'FAIL: pre-commit refused a clean change (status %s): %s\n' "${hook_rc}" "$(cat "${TMPROOT}/hook.out")"
+    FAILED=$((FAILED + 1))
+fi
+
+# ── merge-scan-rescans-parent-content (fedora-desktop#613) ────────────────────────────────
+#
+# A conflicted merge is committed through pre-commit, whose list holds every path the other
+# parent changed, so content a parent already holds was judged again (a clean merge, through
+# pre-merge-commit, is not scanned at all). A merge's scan covers the lines of each staged file
+# that are in neither parent's copy of it: the resolutions. Run in the same scratch repository
+# (its synthetic host file feeds the private-identifier half); the merge is concluded and a
+# change staged again afterwards, for the cases below.
+mgit() {
+    GIT_DIR="${HOOK_REPO}/.git" GIT_WORK_TREE="${HOOK_REPO}" \
+        git -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.com "$@"
+}
+printf 'base\n' >"${HOOK_REPO}/clash.txt"
+mgit add clash.txt && mgit commit -q -m base
+mgit checkout -q -b work-b
+printf 'side\n' >"${HOOK_REPO}/clash.txt"
+printf 'contact %s\nowner zebrafinch\n' "${REAL_ADDRESS}" >"${HOOK_REPO}/landed.txt"
+mgit add clash.txt landed.txt && mgit commit -q -m side
+mgit checkout -q -
+printf 'main\n' >"${HOOK_REPO}/clash.txt"
+mgit commit -q -am main
+merge_rc=0
+mgit merge -q work-b >"${TMPROOT}/merge-start.out" 2>&1 || merge_rc=$?
+MERGE_HOOK="${HOOK_REPO}/scripts/git-hooks/pre-commit"
+MERGE_OUT="${TMPROOT}/merge.out"
+# assert_merge_verdict <label> <pass|refuse> <resolution of clash.txt>
+assert_merge_verdict() {
+    local label="$1" want="$2" rc=0 ok=""
+    printf '%s\n' "$3" >"${HOOK_REPO}/clash.txt"
+    mgit add clash.txt
+    GIT_DIR="${HOOK_REPO}/.git" GIT_WORK_TREE="${HOOK_REPO}" bash "${MERGE_HOOK}" >"${MERGE_OUT}" 2>&1 || rc=$?
+    if [[ "${want}" == pass && "${rc}" -eq 0 ]]; then
+        ok=1
+    elif [[ "${want}" == refuse && "${rc}" -eq 1 ]] && ! grep -q 'landed.txt' "${MERGE_OUT}"; then
+        ok=1
+    fi
+    if [[ -n "${ok}" ]]; then
+        printf 'PASS: merge-scan-rescans-parent-content: %s\n' "${label}"
+        PASSED=$((PASSED + 1))
+    else
+        printf 'FAIL: merge-scan-rescans-parent-content: %s (status %s): %s\n' "${label}" "${rc}" "$(cat "${MERGE_OUT}")"
+        FAILED=$((FAILED + 1))
+    fi
+}
+if [[ "${merge_rc}" -eq 1 ]] && mgit rev-parse -q --verify MERGE_HEAD >"${TMPROOT}/merge-head.out"; then
+    assert_merge_verdict "content a parent holds is not judged again" pass "resolved"
+    assert_merge_verdict "a resolution that adds an address is refused" refuse "resolved ${REAL_ADDRESS}"
+    assert_merge_verdict "a resolution that adds a private identifier is refused" refuse "resolved by zebrafinch"
+    assert_merge_verdict "a parent's line kept in the resolution is not judged again" pass "main"
+else
+    printf 'FAIL: merge-scan-rescans-parent-content: the scratch merge did not stop on its conflict (status %s): %s\n' \
+        "${merge_rc}" "$(cat "${TMPROOT}/merge-start.out")"
+    FAILED=$((FAILED + 1))
+fi
+mgit commit -q --no-edit
+printf 'hello again\n' >>"${HOOK_REPO}/note.txt"
+mgit add note.txt
+
+# assert_commit_msg_verdict <pass|refuse> <message> [the reason a refusal must give]
+assert_commit_msg_verdict() {
+    local want="$1" text="$2" reason="${3:-}" rc=0 gave=1
+    printf '%s\n' "${text}" >"${HOOK_REPO}/msg-probe.txt"
+    (cd "${HOOK_REPO}" && bash scripts/git-hooks/commit-msg msg-probe.txt) >"${TMPROOT}/hook.out" 2>&1 || rc=$?
+    if [[ -n "${reason}" ]] && ! grep -qF -- "${reason}" "${TMPROOT}/hook.out"; then
+        gave=0
+    fi
+    if { [[ "${want}" == pass && "${rc}" -eq 0 ]] || [[ "${want}" == refuse && "${rc}" -ne 0 && "${gave}" -eq 1 ]]; }; then
+        printf 'PASS: commit-msg gives the %s verdict on %s\n' "${want}" "${text}"
+        PASSED=$((PASSED + 1))
+    else
+        printf 'FAIL: commit-msg wanted %s on "%s", status %s: %s\n' "${want}" "${text}" "${rc}" "$(cat "${TMPROOT}/hook.out")"
+        FAILED=$((FAILED + 1))
+    fi
+}
+assert_commit_msg_verdict pass "a clean message about nothing private"
+assert_commit_msg_verdict refuse "a message that names zebrafinch"
+
+# ── username-in-filename-false-positive (fedora-desktop#662) ──────────────────────────────
+#
+# The username-in-filename check refuses two words joined by an underscore, then .token, .key or
+# .json. A name a tool fixes (cargo's .rustc_info.json) or the name of a file this public
+# repository tracks holds no username, so naming it leaks nothing; a name of the same shape that
+# is neither is refused, for that reason. The person-shaped name is built here, so this file
+# does not hold it. The tracked names are swept only when this suite runs (a full QA run, or a
+# change it names); a message naming a new one is still refused at its own commit.
+person_name="kestrel"
+person_name+="_moorhen"
+username_reason="Specific username in filename"
+assert_commit_msg_verdict pass "the last build time is read from .rustc_info.json"
+assert_commit_msg_verdict pass "the source commit is read from .cargo_vcs_info.json"
+assert_commit_msg_verdict refuse "the key is ${person_name}.token" "${username_reason}"
+assert_commit_msg_verdict refuse "the login is in ${person_name}.json" "${username_reason}"
+assert_commit_msg_verdict refuse "a longer name, myrustc_info.json" "${username_reason}"
+assert_commit_msg_verdict refuse "a name in front, ${person_name}_rustc_info.json" "${username_reason}"
+assert_commit_msg_verdict refuse "a name in front, ${person_name}_cargo_vcs_info.json" "${username_reason}"
+assert_commit_msg_verdict refuse "a name in front, ${person_name}_matrix_clients.json" "${username_reason}"
+git -C "${REPO_ROOT}" ls-files >"${TMPROOT}/tracked.txt"
+awk -F/ 'match($NF, /([a-z0-9]+_)*[a-z]{3,}_[a-z]{3,}\.(token|key|json)/) { print substr($NF, RSTART, RLENGTH) }' \
+    "${TMPROOT}/tracked.txt" | sort -u >"${TMPROOT}/tracked-names.txt"
+if [[ -s "${TMPROOT}/tracked-names.txt" ]]; then
+    while IFS= read -r tracked_name; do
+        assert_commit_msg_verdict pass "the tracked file ${tracked_name} is named"
+    done <"${TMPROOT}/tracked-names.txt"
+else
+    printf 'FAIL: no tracked file name of the username-in-filename shape was found: either the sweep has stopped reading, or the last such file was renamed and this guard should go\n'
+    FAILED=$((FAILED + 1))
+fi
+printf '\nhook_scan_text_for_private() { echo "secret-scan: forced failure" >&2; return 1; }\n' \
+    >>"${HOOK_REPO}/scripts/git-hooks/lib/secret-scan.bash"
+assert_hook_refuses_failed_scan() {
+    local hook="$1" rc=0
+    shift
+    (cd "${HOOK_REPO}" && bash "scripts/git-hooks/${hook}" "$@") >"${TMPROOT}/hook.out" 2>&1 || rc=$?
+    if [[ "${rc}" -ne 0 ]] && grep -q 'forced failure' "${TMPROOT}/hook.out"; then
+        printf 'PASS: %s refuses when the private-identifier scan cannot run\n' "${hook}"
+        PASSED=$((PASSED + 1))
+    else
+        printf 'FAIL: %s with a failed scan gave status %s: %s\n' "${hook}" "${rc}" "$(cat "${TMPROOT}/hook.out")"
+        FAILED=$((FAILED + 1))
+    fi
+}
+assert_hook_refuses_failed_scan pre-commit
+assert_hook_refuses_failed_scan commit-msg msg.txt
 
 # ── the real hook must actually use the word-boundary matcher ────────────────────────────
 #

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 const (
@@ -26,6 +26,7 @@ const (
 	// bound leaves room for a step that prints a label ending in ':' and then works.
 	promptIdle        = 60 * time.Second
 	prepareLimit      = 1800 * time.Second
+	hashLimit         = 60 * time.Second
 	sessionPoll       = 15 * time.Second
 	sessionReport     = 300 * time.Second
 	rebootSettle      = 10 * time.Second
@@ -198,9 +199,16 @@ func (r *running) waitRunExit(ctx context.Context) (bool, error) {
 func (r *running) prepare(ctx context.Context) error {
 	name := "guest-prepare-" + r.s.ID + ".bash"
 	script := r.l.at(name)
-	if !readable(script) {
+	have, err := haveFile(script)
+	if err != nil {
+		return failf("%v", err)
+	}
+	if !have {
 		r.note(fmt.Sprintf("# harness: no %s under %s; this scenario prepares nothing\n", name, r.l.home))
 		return nil
+	}
+	if _, err := r.provenCopy(ctx, script); err != nil {
+		return err
 	}
 	r.note(fmt.Sprintf("# harness: running the %s fixture in the guest, before the reboot\n", r.s.ID))
 	if err := r.g.scp(ctx, script, "/tmp/guest-prepare.bash"); err != nil {
@@ -385,7 +393,7 @@ func (r *running) evidence(ctx context.Context) {
 	}
 	shot := filepath.Join(r.dir, "screenshot.png")
 	if err := r.c.virshShow(ctx, "screenshot", r.g.domain, shot); err != nil {
-		r.c.logf("screenshot failed (recorded as absent): %v", err)
+		r.c.logf("screenshot failed, so none is recorded: %v", err)
 		return
 	}
 	r.c.p.Print(r.transcript, "VMTEST-EVIDENCE screenshot=runs/"+r.id+"/screenshot.png (evidence only: proves the compositor produced a frame, not that the frame is correct)\n")

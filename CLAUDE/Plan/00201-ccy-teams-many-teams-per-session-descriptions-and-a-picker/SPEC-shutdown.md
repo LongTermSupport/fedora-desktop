@@ -58,11 +58,11 @@ are ccy-teams' own: 0, 1 refusal or failure, 64 usage, 130 cancelled.
 
 ### Entry points
 
-- **SD1** `ccy-teams shutdown <team> [--yes]`. No team, a second team, or an unknown option is
-  a usage error (64). A team that is not on this machine's table (`board`) is refused (1),
+- **SD1** `ccy-teams shutdown <team> [--yes] [--no-compact] [--retire]`. No team, a second team,
+  or an unknown option is a usage error (64). A team that is not on this machine's table (`board`) is refused (1),
   naming `ccy-teams --list`. `--yes` may come before or after the team.
-- **SD2** In the picker, the menu of a **team row** has `Shut down every session of <team>`
-  (no shortcut). It runs SD3 to SD14 for that team with the picker's yes/no, then waits for
+- **SD2** In the picker, the menu of a **team row** has `Close every session of <team> (compact,
+  then exit)` (no shortcut; named by what it does, Plan 00257 Q52). It runs SD3 to SD14 for that team with the picker's yes/no, then waits for
   Enter and shows the list again.
 - **SD3** Shutdown is local only. It acts through `tmux -L ccy`, the session registry and
   `agent-bus seat list` (as the user). It sends nothing on the bus or to Matrix, and nothing
@@ -111,8 +111,8 @@ are ccy-teams' own: 0, 1 refusal or failure, 64 usage, 130 cancelled.
 
 ### The confirmation
 
-- **SD8** The question defaults to No: "Shut down N session(s) of alpha?" with the one row
-  "Yes, shut down N session(s)". No, Esc or q: "Nothing was shut down.", exit 0.
+- **SD8** The question defaults to No, under the crumbs `alpha › Close`: "Close N session(s) of
+  alpha?" with the one row "Yes, close N session(s)" (Plan 00257 Q52). No, Esc or q: "Nothing was shut down.", exit 0.
 - **SD9** `--yes` skips the question. Without `--yes`, with no terminal on stdin and stderr,
   it is a usage error (64) that names `--yes`, and nothing is touched (InteractiveScripts).
   The preview is still printed.
@@ -139,20 +139,29 @@ both.
   submitted through `tmuxccy.Tmux.Submit`: after each Enter the box is read until the line
   has left it (a pane gone counts as left), and Enter is pressed again while it has not, up to
   5 Enters; a line still in the box then **fails** the session, which is left running ("the
-  typed text stayed in the input box of <name> after 5 Enters; it is still running: attach it
-  (ccy-sessions)"). The re-Enter of SD10's later polls stays as a second line of defence.
+  typed text stayed in the input box of <name> after 5 Enters; its box shows "<box line>"\[, above
+  it: "\<Claude Code's line above the box>"\]; it is still running: attach it (ccy-sessions)").
+  The re-Enter of SD10's later polls stays as a second line of defence. Amended by
+  fedora-desktop#288: the line has left the box only when the box is seen empty or busy; a
+  screen with no box after the Enter (`/exit`'s background-work question, a held window, Claude
+  Code ending) gets no further Enter and is left to SD10's bounded polls, which read each
+  screen they know.
 - **SD10** Each session's pane is read (`capture-pane`, `screen.ClaudeState`), all sessions in
   one pass, then again every poll (1 s) until each is done:
   - **ready** (claude's prompt, input box empty): `/exit` is typed (`send-keys -l /exit`), then
     Enter after the submit delay (200 ms). Its exit wait (60 s) starts.
-  - **busy** (a turn running): Escape is pressed once, as a person interrupts a turn, and the
-    pane is read again until it is ready (prompt wait, 30 s).
+  - **busy** (a turn running): the turn is never interrupted (no Escape); the pane is read
+    again until it is ready. Seeing the turn extends the prompt wait to the turn wait, 300 s
+    from the wait's start (the team wind-down's bound for a busy session), and it is never cut
+    back. Changed by Plan 00257 Q52 (the owner): it was Escape once, then a 30 s wait, which
+    cut a working turn off mid-step (sessclose C4).
   - **text in the input box**, before `/exit` was typed: nothing is typed over it; the
     session **failed**: "its input box holds unsent text; attach it (ccy-sessions), send or
     clear it, and run shutdown again". It is not stopped.
   - **text in the input box** after `/exit` was typed (the completion menu took the Enter):
     Enter is pressed once more.
-  - **not drawn** (starting, a dialog): read again until ready (prompt wait).
+  - **not drawn** (starting, a dialog): read again until ready (prompt wait, 30 s, or the turn
+    wait once a turn has been seen).
   - **at a launcher question** (`screen.KnownPrompts`) other than compose-stop: claude is not
     running; the session is **stopped** at once (SD12), "it was at the launcher's <name>
     question, so claude was not running".
@@ -170,8 +179,13 @@ both.
   (claude has ended, the launcher reported an error: the window is closed with
   `kill-session`, as its Enter would). A session that ends by itself before `/exit` was typed
   is exited too ("ended by itself").
-- **SD12** The **hard stop**, only when the session has not ended within its wait: `tmux kill-session`, then the session's registry record removed, as ccy-sessions' End. The line
-  says why: "did not end within 60 s of /exit" or "its prompt was not ready within 30 s". A
+- **SD12** The **hard stop**, only when the session has not ended within its wait: `tmux kill-session`.
+  However the session ended, its registry record is kept, with its conversation, so
+  `ccy-sessions restore` resumes it ("record kept"); with `--retire` it is removed, as
+  ccy-sessions' End removes it ("record removed (retired)") (fedora-desktop#525). The line
+  says why: "did not end within 60 s of /exit", "a turn was still running after 300 s" (busy
+  when the turn wait ran out) or "its prompt was not ready within 30 s" (no prompt drawn; "within
+  300 s" when a turn had been seen before it). A
   session already gone at the kill is exited, not stopped.
 - **SD13** Each step that fails (a tmux or registry error) makes that session **failed**, with
   the tool's words; the other sessions carry on. A pane that cannot be read is failed with

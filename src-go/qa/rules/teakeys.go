@@ -6,7 +6,6 @@ import (
 	"go/token"
 	"go/types"
 	"slices"
-	"strings"
 
 	"golang.org/x/tools/go/analysis"
 )
@@ -166,8 +165,7 @@ func (s *teaScan) judgeBindingLiteral(lit *ast.CompositeLit) {
 
 // insideUI is whether the package is internal/ui or one of its subpackages.
 func insideUI(pkgPath string) bool {
-	path := strings.TrimSuffix(strings.Fields(pkgPath + " ")[0], "_test")
-	return ownedBy(path, uiPkg) || strings.Contains(path, "/"+uiPkg+"/") || strings.HasPrefix(path, uiPkg+"/")
+	return ownedByTree(pkgPath, uiPkg)
 }
 
 // isTeaKeyType is whether obj is one of Bubble Tea's key message types.

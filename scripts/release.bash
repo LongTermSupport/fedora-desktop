@@ -98,14 +98,16 @@ confirm() {
 }
 
 # ci_green SHA: at least one finished run for the commit passed, and none failed or is running.
+# The workflow's unfiltered listing is read and the commit matched here: GitHub answers a
+# filtered one (gh run list --commit) from an index that can lag by hours (issue #491).
 ci_green() {
     local runs
-    runs="$(gh run list --commit "$1" --workflow qa.yml --json status,conclusion)"
-    python3 - "${runs}" <<'PY'
+    runs="$(gh run list --workflow qa.yml --limit 300 --json headSha,status,conclusion)"
+    python3 - "${runs}" "$1" <<'PY'
 import json
 import sys
 
-runs = json.loads(sys.argv[1])
+runs = [r for r in json.loads(sys.argv[1]) if r["headSha"] == sys.argv[2]]
 if any(r["status"] != "completed" for r in runs):
     sys.exit(1)
 if any(r["conclusion"] not in ("success", "cancelled", "skipped") for r in runs):

@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // E24: Ctrl-C while the import runs waits for it, runs the configuration no further, removes the

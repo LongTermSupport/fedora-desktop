@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/engine"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // defaultOld is the old range triage assumes unless told: the first range Fedora hands out.
@@ -22,7 +22,8 @@ var defaultOld = Range{Start: 100000, Count: 65536}
 const oldRangeUsage = `
   old-range scan --user NAME
                  (root) walk NAME's rootless store once and print, as JSON, each store
-                 directory holding files owned outside root, NAME and NAME's subuid range
+                 directory holding files whose uid or gid is outside root, NAME and NAME's
+                 subuid or subgid range
   old-range triage --scan FILE [--old-start N --old-count N] [--proposed FILE]
                  (the user) each such directory attributed to an image, container, volume
                  or nothing, with a proposed action; a markdown report on stdout, the
@@ -164,7 +165,22 @@ func readScan(path string) (Scan, error) {
 	if !filepath.IsAbs(s.Store) {
 		return s, fmt.Errorf("the scan %s names no store", path)
 	}
-	return s, nil
+	return s, checkScanIDs(s, path)
+}
+
+// checkScanIDs refuses a scan listing an id the namespace maps: the scan records only unmapped
+// ids, and one written before issue 563 listed every gid of its paths, which would read as
+// owners root cannot shift.
+func checkScanIDs(s Scan, path string) error {
+	for _, d := range s.Dirs {
+		mapped := slices.ContainsFunc(d.UIDs, func(id int64) bool { return !s.Owners.foreignUID(id) }) ||
+			slices.ContainsFunc(d.GIDs, func(id int64) bool { return !s.Owners.foreignGID(id) })
+		if mapped {
+			return fmt.Errorf("the scan %s lists ids the user's namespace maps under %s: it was written by an older "+
+				"container-images; run old-range scan again (old-range.bash does)", path, d.Key)
+		}
+	}
+	return nil
 }
 
 // podmanView is O5's podman half: every container (the external ones too), the named volumes
@@ -307,8 +323,8 @@ func triageReport(scan Scan, old Range, items []item) string {
 	fmt.Fprintf(&b, "- user: %s (uid %d, gid %d)\n- current subuid range: %s; subgid range: %s\n- old range assumed: %s\n",
 		scan.User, scan.Owners.UID, scan.Owners.GID, scan.Owners.SubUID, scan.Owners.SubGID, old)
 	fmt.Fprintf(&b, "- old-range owners seen: %s\n\n", ownerSpan(scan.Dirs))
-	fmt.Fprintf(&b, "%d items: %d REMOVE, %d RE-OWN, %d ASK, %d HELD\n", len(items),
-		count[proposeRemove], count[proposeReown], count[proposeAsk], count[proposeHeld])
+	fmt.Fprintf(&b, "%d items: %d REMOVE, %d RE-OWN, %d ASK, %d HELD, %d LEAVE\n", len(items),
+		count[proposeRemove], count[proposeReown], count[proposeAsk], count[proposeHeld], count[proposeLeave])
 	for _, it := range items {
 		fmt.Fprintf(&b, "\n## %s %s%s\n\n- proposed %s: %s\n- may be: %s\n", it.kind, it.key, namesOf(it), it.proposal, it.why, strings.Join(it.allowed, ", "))
 		if len(it.users) > 0 {
@@ -342,12 +358,15 @@ func ownerSpan(dirs []StoreDir) string {
 		uids = append(uids, d.UIDs...)
 		gids = append(gids, d.GIDs...)
 	}
-	if len(uids) == 0 {
+	if len(uids)+len(gids) == 0 {
 		return "none"
 	}
 	return "uids " + span(uids) + ", gids " + span(gids)
 }
 
 func span(ids []int64) string {
+	if len(ids) == 0 {
+		return "none"
+	}
 	return strconv.FormatInt(slices.Min(ids), 10) + "-" + strconv.FormatInt(slices.Max(ids), 10)
 }

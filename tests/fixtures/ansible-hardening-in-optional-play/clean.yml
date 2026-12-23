@@ -1,0 +1,26 @@
+# Fixture for hardening-in-optional-play (src-go/qa/ansible/optionalhardening.go; CLAUDE/QA.md).
+# Read as an optional play: nothing here sets a hardening setting, so nothing is reported.
+- hosts: desktop
+  tasks:
+    # kernel.yama.ptrace_scope = 1 is set by play-basic-configs.yml; a comment is prose.
+    - name: Read the Live ptrace Scope
+      ansible.builtin.slurp:
+        src: /proc/sys/kernel/yama/ptrace_scope
+      register: ptrace_live
+
+    - name: Assert the Kernel Restricts ptrace
+      ansible.builtin.assert:
+        that:
+          - (ptrace_live.content | b64decode | trim) == '1'
+        fail_msg: >-
+          kernel.yama.ptrace_scope is {{ ptrace_live.content | b64decode | trim }}; run
+          play-basic-configs.yml.
+
+    - name: A tuning sysctl, not hardening
+      ansible.posix.sysctl:
+        name: fs.inotify.max_user_watches
+        value: "524288"
+
+    - name: Read a setting
+      ansible.builtin.command: sysctl -n kernel.kptr_restrict
+      changed_when: false

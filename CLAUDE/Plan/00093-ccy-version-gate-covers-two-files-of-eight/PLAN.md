@@ -1,6 +1,6 @@
 # Plan 00093: CCY version gate covers two files of eight
 
-**Status**: Not Started
+**Status**: Cancelled: Overtaken: the gate now takes its list from the Dockerfile's COPY sources. The gaps still open are lts-agentic-ccy#9 and #43
 **Created**: 2026-09-02
 **Owner**: joseph
 **Priority**: Medium

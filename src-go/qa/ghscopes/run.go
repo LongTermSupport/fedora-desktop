@@ -9,8 +9,12 @@
 // .semgrep/arch-pin.yml, and given its ArgvLeak spec the secret-in-argv gate over
 // .semgrep/argv-leak.yml, and given its PlaceIssuedToken spec the token-bundle-into-place-issued
 // gate over .semgrep/place-issued-token.yml, given its BootHold spec the
-// unit-holds-boot-target gate over .semgrep/boot-hold.yml, and given its SecretScreen spec the
-// secret-on-normal-screen gate over .semgrep/secret-screen.yml: one rule file, every published
+// unit-holds-boot-target gate over .semgrep/boot-hold.yml, given its GHPoll spec the
+// github-poll-too-often gate over .semgrep/gh-poll.yml, and given its SecretScreen spec the
+// secret-on-normal-screen gate over .semgrep/secret-screen.yml, and given its TempExclusive spec
+// the temp-not-exclusive gate over .semgrep/temp-exclusive.yml, and given its PromptGit spec the
+// host-prompt-git-unhardened gate over .semgrep/prompt-git.yml, and given its NoticeStack spec
+// the repeated-notice-stacks gate over .semgrep/notice-stack.yml: one rule file, every published
 // file, the same proofs (for a rule file written for several languages, one fixture each).
 package ghscopes
 
@@ -20,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
@@ -65,32 +70,61 @@ type Spec struct {
 	// issue #217, accept the narrowing or keep the coverage; pending). Each still drops its own
 	// rule and fixture by its paths.exclude. TestOnlySemgrepIsStillScanned holds the list.
 	stillScans []string
+	// stillScansFiles names single published files inside an excluded row of
+	// scripts/qa-trees.tsv that this gate reads all the same, leaving the rest of the row out:
+	// ccyProjectFiles for every gate, and .claude/ccy/Dockerfile for arch-pin. One the table does
+	// not keep out, or that git does not publish, is exit 2;
+	// TestTheStillScannedFilesAreTheCCYProjectFiles holds the lists.
+	stillScansFiles []string
+	// ownRules are the further rules of the rule file that have their own class and their own
+	// section in CLAUDE/QA.md: a finding of one is named by its own rule and summed apart. A
+	// finding of any other rule in the file is reported under ruleName, the family it belongs to.
+	ownRules []ownRule
+}
+
+// ownRule is a rule of a gate's rule file that is reported under its own name.
+type ownRule struct {
+	name    string
+	finding string
 }
 
 // semgrepTree is the rule and fixture tree of scripts/qa-trees.tsv, the one row a gate may still
 // scan (Spec.stillScans).
 const semgrepTree = ".semgrep"
 
+// ccyProjectFiles is this project's own config inside .claude/ccy, a row scripts/qa-trees.tsv
+// keeps out of every gate for the CCY runtime tree and the daemon-deployed supervisor: every gate
+// of this engine reads every file kind, so each still reads these (issue #412).
+var ccyProjectFiles = []string{".claude/ccy/.gitignore", ".claude/ccy/ccy.env", ".claude/ccy/ccy.env.local.dist", ".claude/ccy/mounts"}
+
+// StillScannedFiles is a copy of the files inside an excluded row of scripts/qa-trees.tsv that
+// the gate reads all the same.
+func (s Spec) StillScannedFiles() []string {
+	return slices.Clone(s.stillScansFiles)
+}
+
 // GHScopes is the gh-scope-outside-ssot gate.
 var GHScopes = Spec{
-	short:       "gh-scopes",
-	ruleFile:    ruleFile,
-	fixtureFile: fixtureFile,
-	ruleName:    ruleName,
-	finding:     "name a GitHub scope outside vars/github-required-scopes.yml",
-	usage:       usageText,
-	stillScans:  []string{semgrepTree},
+	short:           "gh-scopes",
+	ruleFile:        ruleFile,
+	fixtureFile:     fixtureFile,
+	ruleName:        ruleName,
+	finding:         "name a GitHub scope outside vars/github-required-scopes.yml",
+	usage:           usageText,
+	stillScans:      []string{semgrepTree},
+	stillScansFiles: ccyProjectFiles,
 }
 
 // FindRace is the find-race-negated-stat-test gate (issue #152).
 var FindRace = Spec{
-	short:       "find-race",
-	ruleFile:    ".semgrep/find-race.yml",
-	fixtureFile: ".semgrep/find-race.fixture",
-	ruleName:    "find-race-negated-stat-test",
-	finding:     "run find -ignore_readdir_race with a negated stat test",
-	usage:       findRaceUsageText,
-	stillScans:  []string{semgrepTree},
+	short:           "find-race",
+	ruleFile:        ".semgrep/find-race.yml",
+	fixtureFile:     ".semgrep/find-race.fixture",
+	ruleName:        "find-race-negated-stat-test",
+	finding:         "run find -ignore_readdir_race with a negated stat test",
+	usage:           findRaceUsageText,
+	stillScans:      []string{semgrepTree},
+	stillScansFiles: ccyProjectFiles,
 }
 
 // ArchPin is the arch-pinned-artefact gate (Plan 00243).
@@ -102,49 +136,111 @@ var ArchPin = Spec{
 	finding:     "fix a download, package or image to one CPU architecture",
 	usage:       archPinUsageText,
 	stillScans:  []string{semgrepTree},
+	// This project's own image Dockerfile beside its config: the rest of .claude/ccy stays out.
+	stillScansFiles: slices.Concat([]string{".claude/ccy/Dockerfile"}, ccyProjectFiles),
 }
 
 // ArgvLeak is the secret-in-argv gate (issue #220). Its fixture is YAML so that the rule
 // file's Ansible rule reads it too.
 var ArgvLeak = Spec{
-	short:       "secret-in-argv",
-	ruleFile:    ".semgrep/argv-leak.yml",
-	fixtureFile: ".semgrep/argv-leak.fixture.yml",
-	ruleName:    "secret-in-argv",
-	finding:     "put a secret on a command line",
-	usage:       argvLeakUsageText,
+	short:           "secret-in-argv",
+	ruleFile:        ".semgrep/argv-leak.yml",
+	fixtureFile:     ".semgrep/argv-leak.fixture.yml",
+	ruleName:        "secret-in-argv",
+	finding:         "put a secret on a command line",
+	usage:           argvLeakUsageText,
+	stillScansFiles: ccyProjectFiles,
 }
 
 // PlaceIssuedToken is the token-bundle-into-place-issued gate (issue #248).
 var PlaceIssuedToken = Spec{
-	short:       "place-issued-token",
-	ruleFile:    ".semgrep/place-issued-token.yml",
-	fixtureFile: ".semgrep/place-issued-token.fixture",
-	ruleName:    "token-bundle-into-place-issued",
-	finding:     "pipe a token bundle into seat place-issued",
-	usage:       placeIssuedUsageText,
+	short:           "place-issued-token",
+	ruleFile:        ".semgrep/place-issued-token.yml",
+	fixtureFile:     ".semgrep/place-issued-token.fixture",
+	ruleName:        "token-bundle-into-place-issued",
+	finding:         "pipe a token bundle into seat place-issued",
+	usage:           placeIssuedUsageText,
+	stillScansFiles: ccyProjectFiles,
 }
 
 // BootHold is the unit-holds-boot-target gate (issue #263).
 var BootHold = Spec{
-	short:       "boot-hold",
-	ruleFile:    ".semgrep/boot-hold.yml",
-	fixtureFile: ".semgrep/boot-hold.fixture",
-	ruleName:    "unit-holds-boot-target",
-	finding:     "write a unit whose long start holds the boot target that wants it",
-	usage:       bootHoldUsageText,
+	short:           "boot-hold",
+	ruleFile:        ".semgrep/boot-hold.yml",
+	fixtureFile:     ".semgrep/boot-hold.fixture",
+	ruleName:        "unit-holds-boot-target",
+	finding:         "write a unit whose long start holds the boot target that wants it",
+	usage:           bootHoldUsageText,
+	stillScansFiles: ccyProjectFiles,
+	// fedora-desktop#635.
+	ownRules: []ownRule{{name: "unit-local-bin-off-path", finding: "run a command from ~/.local/bin in a unit whose PATH does not hold that directory"}},
+}
+
+// GHPoll is the github-poll-too-often gate: no script or recipe asks GitHub for a run's state
+// more often than once a minute.
+var GHPoll = Spec{
+	short:           "gh-poll",
+	ruleFile:        ".semgrep/gh-poll.yml",
+	fixtureFile:     ".semgrep/gh-poll.fixture",
+	ruleName:        "github-poll-too-often",
+	finding:         "poll GitHub more often than once a minute",
+	usage:           ghPollUsageText,
+	stillScansFiles: ccyProjectFiles,
+	ownRules: []ownRule{
+		{name: "github-runs-filtered-lookup", finding: "look up a run with a filter GitHub's runs list does not apply"},
+		{name: "ci-fetch-unbounded", finding: "download in a CI file with no retry or no bound on the whole transfer"},
+	},
 }
 
 // SecretScreen is the secret-on-normal-screen gate (issues #255 and #261): shell, Python and
 // Ansible rules in one file, each proven against the fixture in its own language.
 var SecretScreen = Spec{
-	short:        "secret-screen",
-	ruleFile:     ".semgrep/secret-screen.yml",
-	fixtureFile:  ".semgrep/secret-screen.bash",
-	moreFixtures: []string{".semgrep/secret-screen.py", ".semgrep/secret-screen.fixture.yml"},
-	ruleName:     "secret-on-normal-screen",
-	finding:      "write a secret to the terminal's normal screen",
-	usage:        secretScreenUsageText,
+	short:           "secret-screen",
+	ruleFile:        ".semgrep/secret-screen.yml",
+	fixtureFile:     ".semgrep/secret-screen.bash",
+	moreFixtures:    []string{".semgrep/secret-screen.py", ".semgrep/secret-screen.fixture.yml"},
+	ruleName:        "secret-on-normal-screen",
+	finding:         "write a secret to the terminal's normal screen",
+	usage:           secretScreenUsageText,
+	stillScansFiles: ccyProjectFiles,
+}
+
+// TempExclusive is the temp-not-exclusive gate (Plan 00265 R36): shell and Python rules in one
+// file, each proven against the fixture in its own language; Go's half is the analyzer
+// project_temp_not_exclusive.
+var TempExclusive = Spec{
+	short:           "temp-exclusive",
+	ruleFile:        ".semgrep/temp-exclusive.yml",
+	fixtureFile:     ".semgrep/temp-exclusive.fixture",
+	moreFixtures:    []string{".semgrep/temp-exclusive.py"},
+	ruleName:        "temp-not-exclusive",
+	finding:         "create a temporary without an exclusive create and rename it into place",
+	usage:           tempExclusiveUsageText,
+	stillScansFiles: ccyProjectFiles,
+}
+
+// PromptGit is the host-prompt-git-unhardened gate (Plan 00266 review 4, issue #445): no shell
+// prompt runs git of its own on the host but through the hardened hook.
+var PromptGit = Spec{
+	short:           "prompt-git",
+	ruleFile:        ".semgrep/prompt-git.yml",
+	fixtureFile:     ".semgrep/prompt-git.fixture",
+	ruleName:        "host-prompt-git-unhardened",
+	finding:         "give a shell prompt a git that is not hardened",
+	usage:           promptGitUsageText,
+	stillScansFiles: ccyProjectFiles,
+}
+
+// NoticeStack is the repeated-notice-stacks gate (issue #565): a unit started again and again
+// replaces its desktop notice instead of stacking a new one each run.
+var NoticeStack = Spec{
+	short:           "notice-stack",
+	ruleFile:        ".semgrep/notice-stack.yml",
+	fixtureFile:     ".semgrep/notice-stack.fixture",
+	ruleName:        "repeated-notice-stacks",
+	finding:         "send a new desktop notice from a unit started again and again",
+	usage:           noticeStackUsageText,
+	stillScansFiles: ccyProjectFiles,
 }
 
 // Timeouts bound each process.
@@ -164,7 +260,7 @@ type Env struct {
 	Runner proc.Runner
 }
 
-const usageText = `usage: qa-gh-scopes [--root DIR] [--scripts DIR]
+const usageText = `usage: qa-gh-scopes [--root DIR] [--scripts DIR] [-- FILE...]
 
 Applies the semgrep rule in .semgrep/gh-scopes.yml (a GitHub OAuth scope named outside
 vars/github-required-scopes.yml) to every file git would publish, after proving the rule against
@@ -173,11 +269,13 @@ its fixture.
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
   -h, --help      this text
+  -- FILE...      scan only these repository-relative files, not the tree (qa-changed's
+                  local run names the changed files); none in scope is a pass
 
 Exit codes: 0 clean, 1 a finding, 2 bad usage or the run could not complete.
 `
 
-const findRaceUsageText = `usage: qa-find-race [--root DIR] [--scripts DIR]
+const findRaceUsageText = `usage: qa-find-race [--root DIR] [--scripts DIR] [-- FILE...]
 
 Applies the semgrep rule in .semgrep/find-race.yml (find -ignore_readdir_race with a negated
 stat test, which matches an entry that vanished during the walk) to every file git would
@@ -186,11 +284,13 @@ publish, after proving the rule against its fixture.
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
   -h, --help      this text
+  -- FILE...      scan only these repository-relative files, not the tree (qa-changed's
+                  local run names the changed files); none in scope is a pass
 
 Exit codes: 0 clean, 1 a finding, 2 bad usage or the run could not complete.
 `
 
-const archPinUsageText = `usage: qa-arch-pin [--root DIR] [--scripts DIR]
+const archPinUsageText = `usage: qa-arch-pin [--root DIR] [--scripts DIR] [-- FILE...]
 
 Applies the semgrep rule in .semgrep/arch-pin.yml (a download, package or image fixed to one
 CPU architecture, with no selection by the architecture the build or host runs on) to every
@@ -199,11 +299,13 @@ file git would publish, after proving the rule against its fixture.
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
   -h, --help      this text
+  -- FILE...      scan only these repository-relative files, not the tree (qa-changed's
+                  local run names the changed files); none in scope is a pass
 
 Exit codes: 0 clean, 1 a finding, 2 bad usage or the run could not complete.
 `
 
-const argvLeakUsageText = `usage: qa-argv-leak [--root DIR] [--scripts DIR]
+const argvLeakUsageText = `usage: qa-argv-leak [--root DIR] [--scripts DIR] [-- FILE...]
 
 Applies the semgrep rules in .semgrep/argv-leak.yml (a passphrase, password or other
 secret on a process's command line, or rendered by Ansible into one) to every file git would
@@ -212,11 +314,13 @@ publish, after proving the rules against their fixture.
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
   -h, --help      this text
+  -- FILE...      scan only these repository-relative files, not the tree (qa-changed's
+                  local run names the changed files); none in scope is a pass
 
 Exit codes: 0 clean, 1 a finding, 2 bad usage or the run could not complete.
 `
 
-const placeIssuedUsageText = `usage: qa-place-issued-token [--root DIR] [--scripts DIR]
+const placeIssuedUsageText = `usage: qa-place-issued-token [--root DIR] [--scripts DIR] [-- FILE...]
 
 Applies the semgrep rule in .semgrep/place-issued-token.yml (a bundle issued with --credential
 token piped into teamchat seat place-issued, which places only a pool seat's password) to every
@@ -225,25 +329,45 @@ file git would publish, after proving the rule against its fixture.
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
   -h, --help      this text
+  -- FILE...      scan only these repository-relative files, not the tree (qa-changed's
+                  local run names the changed files); none in scope is a pass
 
 Exit codes: 0 clean, 1 a finding, 2 bad usage or the run could not complete.
 `
 
-const bootHoldUsageText = `usage: qa-boot-hold [--root DIR] [--scripts DIR]
+const ghPollUsageText = `usage: qa-gh-poll [--root DIR] [--scripts DIR] [-- FILE...]
 
-Applies the semgrep rule in .semgrep/boot-hold.yml (a systemd unit wanted by a boot target
-whose declared start is longer than 90 s and that is not ordered after that target, so the
-target waits for it) to every file git would publish, after proving the rule against its
-fixture.
+Applies the semgrep rule in .semgrep/gh-poll.yml (gh's run or checks watcher with no interval
+of 60 seconds or more, so GitHub is asked every 3 seconds) to every file git would publish,
+after proving the rule against its fixture.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
   -h, --help      this text
+  -- FILE...      scan only these repository-relative files, not the tree (qa-changed's
+                  local run names the changed files); none in scope is a pass
 
 Exit codes: 0 clean, 1 a finding, 2 bad usage or the run could not complete.
 `
 
-const secretScreenUsageText = `usage: qa-secret-screen [--root DIR] [--scripts DIR]
+const bootHoldUsageText = `usage: qa-boot-hold [--root DIR] [--scripts DIR] [-- FILE...]
+
+Applies the semgrep rule in .semgrep/boot-hold.yml (a systemd unit wanted by a boot target
+whose declared start is longer than 90 s and that is not ordered after that target, so the
+target waits for it), and its second rule, unit-local-bin-off-path (a unit that runs a command
+from ~/.local/bin without that directory on its PATH), to every file git would publish, after
+proving the rules against their fixture.
+
+  --root DIR      the repository root (default: the parent of --scripts, else the current directory)
+  --scripts DIR   the scripts directory; the root is its parent
+  -h, --help      this text
+  -- FILE...      scan only these repository-relative files, not the tree (qa-changed's
+                  local run names the changed files); none in scope is a pass
+
+Exit codes: 0 clean, 1 a finding, 2 bad usage or the run could not complete.
+`
+
+const secretScreenUsageText = `usage: qa-secret-screen [--root DIR] [--scripts DIR] [-- FILE...]
 
 Applies the semgrep rules in .semgrep/secret-screen.yml (a password, token or other secret
 written to a terminal's normal screen, where its scrollback and tmux history keep it: shell,
@@ -253,29 +377,102 @@ fixtures, one per language.
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
   -h, --help      this text
+  -- FILE...      scan only these repository-relative files, not the tree (qa-changed's
+                  local run names the changed files); none in scope is a pass
+
+Exit codes: 0 clean, 1 a finding, 2 bad usage or the run could not complete.
+`
+
+const tempExclusiveUsageText = `usage: qa-temp-exclusive [--root DIR] [--scripts DIR] [-- FILE...]
+
+Applies the semgrep rules in .semgrep/temp-exclusive.yml (a temporary created without an
+exclusive create, under a name such as <file>.tmp.<pid>, and renamed into place, so a link
+planted at the name is followed: shell and Python) to every file git would publish, after
+proving the rules against their fixtures, one per language.
+
+  --root DIR      the repository root (default: the parent of --scripts, else the current directory)
+  --scripts DIR   the scripts directory; the root is its parent
+  -h, --help      this text
+  -- FILE...      scan only these repository-relative files, not the tree (qa-changed's
+                  local run names the changed files); none in scope is a pass
+
+Exit codes: 0 clean, 1 a finding, 2 bad usage or the run could not complete.
+`
+
+const promptGitUsageText = `usage: qa-prompt-git [--root DIR] [--scripts DIR] [-- FILE...]
+
+Applies the semgrep rule in .semgrep/prompt-git.yml (a shell prompt that runs git on the host
+unhardened: bash-git-prompt's gitprompt.sh sourced without the hardened hook on the next line,
+git's own prompt helper, or a PS1 that runs git) to every file git would publish, after proving the rule
+against its fixture.
+
+  --root DIR      the repository root (default: the parent of --scripts, else the current directory)
+  --scripts DIR   the scripts directory; the root is its parent
+  -h, --help      this text
+  -- FILE...      scan only these repository-relative files, not the tree (qa-changed's
+                  local run names the changed files); none in scope is a pass
+
+Exit codes: 0 clean, 1 a finding, 2 bad usage or the run could not complete.
+`
+
+const noticeStackUsageText = `usage: qa-notice-stack [--root DIR] [--scripts DIR] [-- FILE...]
+
+Applies the semgrep rule in .semgrep/notice-stack.yml (a systemd unit with a start limit or a
+restart that runs notify-send without --replace-id, so each run stacks a new notice) to every
+file git would publish, after proving the rule against its fixture.
+
+  --root DIR      the repository root (default: the parent of --scripts, else the current directory)
+  --scripts DIR   the scripts directory; the root is its parent
+  -h, --help      this text
+  -- FILE...      scan only these repository-relative files, not the tree (qa-changed's
+                  local run names the changed files); none in scope is a pass
 
 Exit codes: 0 clean, 1 a finding, 2 bad usage or the run could not complete.
 `
 
 // options is the parsed command line.
 type options struct {
-	help    bool
 	root    string
 	scripts string
+	// named are the files after --, when there is a --: the run scans them, not the tree.
+	named []string
+	help  bool
+	// narrowed is whether a -- was given, even with no file after it.
+	narrowed bool
 }
 
-// parseArgs reads the command line; anything unknown is a usage error.
+// namedSeparator ends the flags; what follows are the files to scan instead of the whole tree
+// (qa-changed names the changed files, so a local run reads those alone).
+const namedSeparator = "--"
+
+// parseArgs reads the command line; anything unknown is a usage error. A named file must be
+// repository-relative and stay inside the root.
 func parseArgs(args []string) (options, error) {
-	parsed, err := rootargs.Strict(args)
-	return options{help: parsed.Help, root: parsed.Root, scripts: parsed.Scripts}, err
+	head, named, narrowed := args, []string(nil), false
+	if i := slices.Index(args, namedSeparator); i >= 0 {
+		head, named, narrowed = args[:i], args[i+1:], true
+	}
+	parsed, err := rootargs.Strict(head)
+	if err != nil {
+		return options{}, err
+	}
+	for _, rel := range named {
+		if !filepath.IsLocal(rel) {
+			return options{}, fmt.Errorf("named file %q is not a repository-relative path inside the root", rel)
+		}
+	}
+	return options{help: parsed.Help, root: parsed.Root, scripts: parsed.Scripts, named: named, narrowed: narrowed}, nil
 }
 
 // gate is one run.
 type gate struct {
-	spec   Spec
 	env    Env
+	spec   Spec
 	root   string
+	named  []string
 	stdout bytes.Buffer
+	// narrowed is a run over the named files only.
+	narrowed bool
 }
 
 // Main runs the gh-scopes gate and returns the exit status.
@@ -294,7 +491,7 @@ func (s Spec) Main(args []string, env Env) ExitCode {
 	if err != nil {
 		return s.fail(env, err, false)
 	}
-	g := &gate{spec: s, env: env, root: root}
+	g := &gate{spec: s, env: env, root: root, named: opts.named, narrowed: opts.narrowed}
 	verdict, err := g.run()
 	if err != nil {
 		s.fail(env, err, false)
@@ -350,6 +547,10 @@ func (g *gate) run() (ExitCode, error) {
 	files, err := g.handOver(ctx, within)
 	if err != nil {
 		return ExitCannotRun, err
+	}
+	if g.narrowed && len(files) == 0 {
+		fmt.Fprintf(&g.stdout, "passed: 0 failed: 0 (none of the %d named file(s) is one this gate reads)\n", len(g.named))
+		return ExitOK, nil
 	}
 	rep, err := g.scan(ctx, files)
 	if err != nil {

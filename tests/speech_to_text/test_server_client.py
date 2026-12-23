@@ -1,7 +1,7 @@
 """wsi-stream's server-mode client against a stub server (Plan 00148 Tasks 2.4, 4.2).
 
 run_server_mode() is driven for real, in the main thread so its signal handlers work,
-against a stub wsi-stream-server on a temporary Unix socket that answers each command
+against a stub _wsi-stream-server on a temporary Unix socket that answers each command
 from a script. The desktop (D-Bus, notifications, clipboard, paste) is replaced by
 recorders. Covered: START carries the limits from Settings (continuous) or the fixed cap;
 there is no client-side time limit in continuous mode; KEEPALIVEs are sent and PROGRESS
@@ -911,12 +911,12 @@ REASON = ("No speech model is downloaded. Open the model manager and download at
 
 
 class ModelNotDownloadedTest(ClientCase):
-    """No model is downloaded by default (Plan 00156 Task 2.4). wsi-resolve-model exits
+    """No model is downloaded by default (Plan 00156 Task 2.4). _wsi-resolve-model exits
     3 when the model is not on disk; wsi-stream shows its reason as the whole message,
     records nothing and never lets faster-whisper download the model."""
 
     def stub_resolver(self, rc, stderr):
-        script = pathlib.Path(self.tmp.name) / "wsi-resolve-model"
+        script = pathlib.Path(self.tmp.name) / "_wsi-resolve-model"
         script.write_text("#!/bin/sh\nprintf '%s' \"$STUB_STDERR\" >&2\nexit " + str(rc) + "\n")
         script.chmod(0o755)
         for patcher in (mock.patch.object(wsi_stream, "MODEL_RESOLVER", script),
@@ -925,8 +925,8 @@ class ModelNotDownloadedTest(ClientCase):
             self.addCleanup(patcher.stop)
 
     def test_exit_3_is_model_not_downloaded_with_the_reason_alone(self):
-        self.stub_resolver(3, "wsi-resolve-model: auto -> base (no GPU)\n"
-                              f"wsi-resolve-model: {REASON}\n")
+        self.stub_resolver(3, "_wsi-resolve-model: auto -> base (no GPU)\n"
+                              f"_wsi-resolve-model: {REASON}\n")
         with self.assertRaises(wsi_stream.ModelNotDownloaded) as raised:
             wsi_stream.resolve_model("streaming", "en")
         self.assertEqual(str(raised.exception), REASON)
@@ -934,30 +934,30 @@ class ModelNotDownloadedTest(ClientCase):
     def test_the_live_preview_model_is_asked_of_the_resolver_and_checked_on_disk(self):
         # Plan 00234 Task 4.1: the real-time model is resolved like the main one, so a
         # missing one is the resolver's reason, never a download by RealtimeSTT
-        self.stub_resolver(3, f"wsi-resolve-model: {REASON}\n")
+        self.stub_resolver(3, f"_wsi-resolve-model: {REASON}\n")
         with self.assertRaises(wsi_stream.ModelNotDownloaded) as raised:
             wsi_stream.resolve_realtime_model("en")
         self.assertEqual(str(raised.exception), REASON)
-        script = pathlib.Path(self.tmp.name) / "wsi-resolve-model"
+        script = pathlib.Path(self.tmp.name) / "_wsi-resolve-model"
         script.write_text(f"#!/bin/sh\necho \"$*\" > {self.tmp.name}/args\necho tiny.en\n")
         self.assertEqual(wsi_stream.resolve_realtime_model("en"), "tiny.en")
         self.assertEqual(pathlib.Path(self.tmp.name, "args").read_text(),
                          "--realtime --language en\n")
 
     def test_another_failure_is_not_model_not_downloaded(self):
-        self.stub_resolver(1, "wsi-resolve-model: cannot ask CTranslate2 for CUDA devices\n")
+        self.stub_resolver(1, "_wsi-resolve-model: cannot ask CTranslate2 for CUDA devices\n")
         with self.assertRaises(RuntimeError) as raised:
             wsi_stream.resolve_model("streaming", "en")
         self.assertNotIsInstance(raised.exception, wsi_stream.ModelNotDownloaded)
 
     def test_server_mode_shows_the_reason_and_starts_no_server(self):
-        self.stub_resolver(3, f"wsi-resolve-model: {REASON}\n")
+        self.stub_resolver(3, f"_wsi-resolve-model: {REASON}\n")
         server_command = mock.Mock()
         with mock.patch.multiple(wsi_stream, is_server_running=lambda: False,
                                  server_pid_alive=lambda: False,
                                  read_server_idle_timeout=lambda: 0,
                                  server_command=server_command,
-                                 SERVER_SCRIPT=stt_stubs.BIN / "wsi-stream-server"):
+                                 SERVER_SCRIPT=stt_stubs.BIN / "_wsi-stream-server"):
             rc = self.run_client()
         self.assertEqual(rc, 1)
         server_command.assert_not_called()

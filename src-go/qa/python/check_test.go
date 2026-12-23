@@ -2,6 +2,7 @@ package python
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"slices"
 	"strconv"
@@ -245,7 +246,7 @@ func TestDiagnosticsKeepTheirFieldsAndLoseTheCheckoutPath(t *testing.T) {
 	)
 	got := w.main()
 	wantExit(t, got, ExitFailed)
-	wantOut := "✗ python: ruff: 3 issues in 2 file(s) (see " + w.out + " .ruff_diagnostics)\n✗ python: failed → " + w.out + "\n"
+	wantOut := "✗ python: ruff: 3 issues in 2 file(s) (see " + w.out + " .ruffDiagnostics)\n✗ python: failed → " + w.out + "\n"
 	if got.stdout != wantOut {
 		t.Fatalf("stdout %q\nwant   %q", got.stdout, wantOut)
 	}
@@ -362,5 +363,21 @@ func TestNoTemporaryFileIsLeftBehind(t *testing.T) {
 	entries, err := os.ReadDir(w.tmp)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("left in the temporary directory: %v %v", entries, err)
+	}
+}
+
+// A diagnostic whose filename cannot be read is refused with the reader's cause, whether the key
+// is absent or holds the wrong type.
+func TestReadDiagnosticNamesTheCauseOfAnUnreadableFilename(t *testing.T) {
+	for name, raw := range map[string]map[string]json.RawMessage{
+		"absent":     {},
+		"wrong type": {"filename": json.RawMessage("7")},
+	} {
+		_, err := readDiagnostic(raw, map[string]string{})
+		var typeErr *json.UnmarshalTypeError
+		var syntaxErr *json.SyntaxError
+		if err == nil || !strings.Contains(err.Error(), "filename that cannot be read") || (!errors.As(err, &typeErr) && !errors.As(err, &syntaxErr)) {
+			t.Fatalf("%s: %v", name, err)
+		}
 	}
 }

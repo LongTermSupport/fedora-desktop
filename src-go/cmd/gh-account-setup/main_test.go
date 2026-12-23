@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ghaccount"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // TestMain is the askpass program when ssh-keygen starts this test binary as one, as it starts

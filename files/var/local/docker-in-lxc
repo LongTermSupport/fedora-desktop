@@ -264,11 +264,8 @@ check_host_configured() {
     fi
 
     if [ ${#errors[@]} -gt 0 ]; then
-        echo "" >&2
-        echo "═══════════════════════════════════════════════════════════" >&2
-        echo "  Host Configuration Errors" >&2
-        echo "═══════════════════════════════════════════════════════════" >&2
-        echo "" >&2
+        printf '%s\n' "" "═══════════════════════════════════════════════════════════" \
+            "  Host Configuration Errors" "═══════════════════════════════════════════════════════════" "" >&2
         echo "The host system is not properly configured for Docker-in-LXC." >&2
         echo "" >&2
         echo "Issues found:" >&2
@@ -278,10 +275,12 @@ check_host_configured() {
         echo "" >&2
         echo "To fix, run the play(s) that own the settings above:" >&2
         echo "  cd ~/Projects/fedora-desktop" >&2
-        local play
+        local play plays
+        # Captured first, since a wait "$!" after < <(...) can fail falsely under load (#321).
+        plays=$(printf '%s\n' "${remedies[@]}" | sort -u) || error "the list of plays to run could not be built (sort failed, above)"
         while IFS= read -r play; do
             echo "  ansible-playbook ./$play" >&2
-        done < <(printf '%s\n' "${remedies[@]}" | sort -u)
+        done <<<"$plays"
         echo "" >&2
         exit 1
     fi

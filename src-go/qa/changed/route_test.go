@@ -33,6 +33,7 @@ first	@py	ruff,unit-tests	covered,tree:python
 first	@sh	bash-syntax,shellcheck,semgrep	covered,tree:shell
 post	any:@sh	bash-limits	-
 post	any:@sh,any:@py	toolchain	-
+post	any:@file	gitleaks	-
 perfile-gate	qa-bash qa-python	qa-go
 `
 
@@ -42,7 +43,7 @@ func TestLoadRoutingParsesEveryColumn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.also) != 4 || len(r.first) != 5 || len(r.post) != 2 {
+	if len(r.also) != 4 || len(r.first) != 5 || len(r.post) != 3 {
 		t.Fatalf("rule counts: %d %d %d", len(r.also), len(r.first), len(r.post))
 	}
 	if !reflect.DeepEqual(r.perFileGates, []string{"qa-bash", "qa-python", "qa-go"}) {
@@ -73,6 +74,9 @@ func checkParsedRules(t *testing.T, r *routing) {
 	if !reflect.DeepEqual(r.post[1].anyOf, []string{"@sh", "@py"}) {
 		t.Fatalf("post: %+v", r.post[1])
 	}
+	if !reflect.DeepEqual(r.post[2].anyOf, []string{"@file"}) {
+		t.Fatalf("post: %+v", r.post[2])
+	}
 }
 
 func TestLoadRoutingRefusesBadRowsWithTheLineNumber(t *testing.T) {
@@ -102,6 +106,101 @@ func TestLoadRoutingRefusesBadRowsWithTheLineNumber(t *testing.T) {
 	}
 }
 
+// A comments row says what a file's change to its comments and blank lines alone runs; only a
+// file qa-changed can compare by its rows may have one (issue #413).
+func TestLoadRoutingReadsACommentsRowForAFileItCanCompare(t *testing.T) {
+	path := writeFile(t, t.TempDir(), "r.tsv", "comments\tscripts/qa-trees.tsv\tgo\tcovered\tqa/ghscopes,qa/bashlimits\n")
+	r, err := loadRouting(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.comments) != 1 || len(r.also) != 0 || len(r.first) != 0 {
+		t.Fatalf("rule counts: comments %d also %d first %d", len(r.comments), len(r.also), len(r.first))
+	}
+	if c := r.comments[0]; !c.covered || !reflect.DeepEqual(c.goPackages, []string{"qa/ghscopes", "qa/bashlimits"}) {
+		t.Fatalf("comments row: %+v", c)
+	}
+	for name, body := range map[string]string{
+		"a file it cannot compare": "comments\tscripts/qa-gates.tsv\tgo\tcovered\t@full\n",
+		"a glob":                   "comments\tscripts/*.tsv\tgo\tcovered\t@full\n",
+		"a predicate":              "comments\t@sh\tbash-limits\t-\n",
+		"@yaml":                    "comments\tscripts/qa-trees.tsv\t@yaml\t-\n",
+	} {
+		path := writeFile(t, t.TempDir(), "r.tsv", "# ok\n"+body)
+		if _, err := loadRouting(path); err == nil || !strings.Contains(err.Error(), ":2:") {
+			t.Errorf("%s: want an error naming line 2, got %v", name, err)
+		}
+	}
+}
+
+// go-qa's diff mode sees only src-go/, so a row that routes a file outside it to the go check
+// names the Go packages that read the file, or @full for a file that can change every result.
+func TestLoadRoutingReadsTheGoPackagesColumn(t *testing.T) {
+	body := "also\tfiles/x/*.bash\tgo\t-\tinternal/a,internal/b/...\n" +
+		"also\tscripts/qa-routing.tsv\tbash-limits,go\tcovered\t@full\n" +
+		"first\tsrc-go/*\tgo\tcovered,closure\n"
+	r, err := loadRouting(writeFile(t, t.TempDir(), "r.tsv", body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(r.also[0].goPackages, []string{"internal/a", "internal/b/..."}) || r.also[0].goFull {
+		t.Fatalf("packages row: %+v", r.also[0])
+	}
+	if !r.also[1].goFull || len(r.also[1].goPackages) != 0 || !r.also[1].covered {
+		t.Fatalf("@full row: %+v", r.also[1])
+	}
+	if r.first[0].goFull || len(r.first[0].goPackages) != 0 {
+		t.Fatalf("src-go row: %+v", r.first[0])
+	}
+}
+
+// go-qa's diff mode reaches a package through a src-go file only when the file is Go source of
+// it or of a package it imports, a file it embeds, or its own testdata (issue #674). A test that
+// reads any other src-go file (a table, another package's testdata or source) is named on a row,
+// so a src-go row may carry the column too, though it need not.
+func TestLoadRoutingTakesGoPackagesOnASrcGoRow(t *testing.T) {
+	body := "also\tsrc-go/internal/a/defaults.json\tgo\t-\tinternal/b,internal/c/...\n" +
+		"first\tsrc-go/*\tgo\tcovered,closure\n"
+	r, err := loadRouting(writeFile(t, t.TempDir(), "r.tsv", body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(r.also[0].goPackages, []string{"internal/b", "internal/c/..."}) {
+		t.Fatalf("src-go packages row: %+v", r.also[0])
+	}
+}
+
+func TestLoadRoutingRefusesABadGoPackagesColumn(t *testing.T) {
+	cases := map[string]string{
+		"outside file, no column":       "also\tfiles/x\tgo\t-\n",
+		"partly outside, no column":     "also\tsrc-go/a,files/x\tgo\t-\n",
+		"predicate, no column":          "also\t@py\tgo\t-\n",
+		"column without go":             "also\tfiles/x\tbash-limits\t-\tinternal/a\n",
+		"empty column":                  "also\tfiles/x\tgo\t-\t\n",
+		"empty entry":                   "also\tfiles/x\tgo\t-\tinternal/a,\n",
+		"dash":                          "also\tfiles/x\tgo\t-\t-\n",
+		"src-go prefix":                 "also\tfiles/x\tgo\t-\tsrc-go/internal/a\n",
+		"dot slash":                     "also\tfiles/x\tgo\t-\t./internal/a\n",
+		"absolute":                      "also\tfiles/x\tgo\t-\t/internal/a\n",
+		"parent":                        "also\tfiles/x\tgo\t-\t../internal/a\n",
+		"unclean":                       "also\tfiles/x\tgo\t-\tinternal//a\n",
+		"full with packages":            "also\tfiles/x\tgo\t-\t@full,internal/a\n",
+		"six columns":                   "also\tfiles/x\tgo\t-\tinternal/a\textra\n",
+		"unknown at-word":               "also\tfiles/x\tgo\t-\t@all\n",
+		"repeated package":              "also\tfiles/x\tgo\t-\tinternal/a,internal/a\n",
+		"bare tree":                     "also\tfiles/x\tgo\t-\t...\n",
+		"dots inside":                   "also\tfiles/x\tgo\t-\tinternal/.../a\n",
+		"post row with a fifth column":  "post\tany:@sh\tgo\t-\tinternal/a\n",
+		"yaml first row with go column": "first\t*.yml\t@yaml\t-\tinternal/a\n",
+	}
+	for name, body := range cases {
+		path := writeFile(t, t.TempDir(), "r.tsv", "# ok\n"+body)
+		if _, err := loadRouting(path); err == nil || !strings.Contains(err.Error(), ":2:") {
+			t.Errorf("%s: want an error naming line 2, got %v", name, err)
+		}
+	}
+}
+
 // A check planned by two rules with different rel would keep the first rel silently
 // (plan.add), so the table may not say two things about one check.
 func TestLoadRoutingRefusesOneCheckWithTwoRels(t *testing.T) {
@@ -117,6 +216,47 @@ func TestLoadRoutingRefusesOneCheckWithTwoRels(t *testing.T) {
 	same := "also\ta/*.js\teslint\trel:a\nfirst\tb/*.js\teslint\trel:a\n"
 	if _, err := loadRouting(writeFile(t, t.TempDir(), "same.tsv", same)); err != nil {
 		t.Fatalf("one rel twice is fine: %v", err)
+	}
+}
+
+// A sweep that judges files of one kind is a test module the kind's row names: unit-tests:<module>
+// runs that module for any file the row matches, whatever the file is.
+func TestLoadRoutingReadsNamedTestModules(t *testing.T) {
+	body := "also\tCLAUDE/Plan/*.bash\tplan-tests,unit-tests:tests.helpers.a.test_b,unit-tests:tests.helpers.test_c\t-\n" +
+		"first\t@py\truff,unit-tests\tcovered\n"
+	r, err := loadRouting(writeFile(t, t.TempDir(), "r.tsv", body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(r.also[0].checks, []string{"plan-tests"}) {
+		t.Fatalf("checks: %v", r.also[0].checks)
+	}
+	if !reflect.DeepEqual(r.also[0].modules, []string{"tests.helpers.a.test_b", "tests.helpers.test_c"}) {
+		t.Fatalf("modules: %v", r.also[0].modules)
+	}
+	if len(r.first[0].modules) != 0 || !reflect.DeepEqual(r.first[0].checks, []string{"ruff", "unit-tests"}) {
+		t.Fatalf("a plain unit-tests names no module: %+v", r.first[0])
+	}
+}
+
+func TestLoadRoutingRefusesABadNamedTestModule(t *testing.T) {
+	cases := map[string]string{
+		"empty module":        "also\t*.bash\tunit-tests:\t-\n",
+		"not under tests":     "also\t*.bash\tunit-tests:helpers.a.test_b\t-\n",
+		"not a test module":   "also\t*.bash\tunit-tests:tests.helpers.a.b\t-\n",
+		"empty segment":       "also\t*.bash\tunit-tests:tests..test_b\t-\n",
+		"path not module":     "also\t*.bash\tunit-tests:tests/helpers/test_b.py\t-\n",
+		"segment not an id":   "also\t*.bash\tunit-tests:tests.1x.test_b\t-\n",
+		"module twice":        "also\t*.bash\tunit-tests:tests.test_b,unit-tests:tests.test_b\t-\n",
+		"other check, module": "also\t*.bash\tbash-limits:tests.test_b\t-\n",
+		"post row module":     "post\tany:@sh\tunit-tests:tests.test_b\t-\n",
+		"rel on module row":   "also\t*.bash\tunit-tests:tests.test_b\trel:x\n",
+	}
+	for name, body := range cases {
+		path := writeFile(t, t.TempDir(), "r.tsv", "# ok\n"+body)
+		if _, err := loadRouting(path); err == nil || !strings.Contains(err.Error(), ":2:") {
+			t.Errorf("%s: want an error naming line 2, got %v", name, err)
+		}
 	}
 }
 

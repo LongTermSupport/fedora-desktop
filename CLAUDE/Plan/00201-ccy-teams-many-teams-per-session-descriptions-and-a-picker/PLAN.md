@@ -128,7 +128,7 @@ a repository is no longer offered for a checkout of it. Report:
     pingbus and the chooser both read it under the passwd home only (JOURNAL 2026-10-28). A
     person is needed only if sudo asks for a password in the private tmux.
 
-- [ ] ❌ **Task 2.8**: superseded by Plan 00209 D4 (relay mode deferred to v2). [Full text](DONE-tasks.md).
+- [ ] ❌ **Task 2.8**: superseded by Plan 00209 D4 (relay mode moved to v2). [Full text](DONE-tasks.md).
 
 - [x] ✅ **Task 2.9**: the final qa-reviewer's findings (CCY 3.98.7). [Full text](DONE-tasks.md).
 

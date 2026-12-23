@@ -135,7 +135,7 @@ vm_test_scenarios:
   desktop-fresh-install:
     base: desktop
     description: the repo's own installer shape (netinst + Workstation liveimg, btrfs under LUKS) plus desktop provisioning run inside the autologin GNOME session
-    planned: 16   # = PLANNED in files/home/.local/share/vmtest/guest-acceptance-desktop.bash
+    planned: 17   # = PLANNED in files/home/.local/share/vmtest/guest-acceptance-desktop.bash
     max_skipped: 0
     # Wayland cannot reload the shell, so the extensions this run installs are
     # unknown to the live shell until a new session. Judged after the reboot
@@ -152,12 +152,22 @@ vm_test_scenarios:
   desktop-consumer-install:
     base: desktop
     description: an attended ./run.bash --consumer with no GitHub credential, picking speech-to-text, then its re-run; no developer tools, HTTPS origin, no NOPASSWD block, plain dictation without post-processing, nothing changed the second time
-    planned: 20   # = PLANNED in files/home/.local/share/vmtest/guest-acceptance-desktop-consumer-install.bash
+    planned: 21   # = PLANNED in files/home/.local/share/vmtest/guest-acceptance-desktop-consumer-install.bash
     max_skipped: 0
     reboot_before_checks: true
     audience: consumer
     optional_plays:
       - play-speech-to-text.yml
+  # Plan 00287: the installed ccy judged on its own, with no Claude login. Provisioning is the
+  # repo's own install (play-claude-yolo.yml is in the main playbook, so it installs the
+  # pinned ccy release and builds the image); the checker then judges that the front, the
+  # bash launcher, its libs, the Dockerfile and the image agree with each other and with the pin.
+  desktop-ccy-consistency:
+    base: desktop
+    description: provision from the commit, then judge that the installed ccy (front, launcher, libs, Dockerfile, image labels) is the pinned release and agrees with itself, and that the image starts
+    planned: 13   # = PLANNED in files/home/.local/share/vmtest/guest-acceptance-desktop-ccy-consistency.bash
+    max_skipped: 0
+    reboot_before_checks: false
   # Plan 00109's server drift-reporting route, across the boot it was built for: a
   # status document collected under one kernel, read by a login shell running
   # another. The fixture collects, breaks a unit so the boot-scoped section has a

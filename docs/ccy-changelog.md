@@ -17,14 +17,3684 @@ Two version numbers move independently — see
 
 ---
 
-## 3.123.0 — container 2.84.21
+## 3.125.21 — container 2.84.735
 
-- **Lightning is the default Matrix client** (Plan 00254 Task 7.1). A team opens in its own
-  `client:`, else `agent_bus_matrix_client`, else Lightning; it was Element. A host that keeps
-  Element sets `agent_bus_matrix_client: element`, or a team its own `client: element`. A host
-  that sets nothing moves every team to Lightning: the agent-bus Element play removes each
-  team's Element launcher and keeps its Element profile and sign-in. The image is unchanged:
-  the Go packages that changed (`declare`, `teams`) are built on the host only.
+- **The recorded container is the pinned ccy's.** This tree is not deployed; its launcher's
+  `REQUIRED_CONTAINER_VERSION` and Dockerfile label now record 2.84.735, the container ccy
+  v0.1.63 (`ccy-release.pin`) requires, and the `ccy-release-drift` test holds them to the pin's
+  new `ccy_container_version` line, so they cannot fall behind a pin bump again.
+- **teamchat v0.1.25** on the hosts and in src-go's vendored module, from v0.1.24: the teamchat
+  ccy v0.1.63's image carries, held equal to the pin's `ccy_teamchat_version` by the same test.
+
+## 3.125.20 — container 2.84.732
+
+- **go-kit v0.5.0**, from v0.4.3, the library src-go builds on. It adds `gitx.Worktrees`,
+  `gitx.BranchesMergedInto` and `gitx.RemoveWorktree` (never forced) and a stricter login-name
+  check in `systemd`. The ccy image builds `ccy-start-claude` from src-go, so the new kit is an
+  image change. The `disk-triage` command (issue 664) is the first reader of the new `gitx` calls.
+
+## 3.125.19 — container 2.84.731
+
+- **ccy v0.1.44**, from v0.1.43, the release the hosts install and the image builds
+  `ccy-start-claude` from (`ccy-release.pin`). A teamchat liaison seat's launch now mounts the
+  checkout read-only and removes every write credential; the image gains a read-only-seat mode
+  (`CCY_READONLY_SEAT=1`) in its entrypoint, so the release's container version is 2.84.731, this
+  checkout's launcher and Dockerfile label follow it, and the first launch after the update
+  rebuilds the image once. The release notes say the liaison wall is not yet proven on a real
+  host, so no liaison seat is to be launched. `qa-lxc-attach-streams` takes `--trees FILE`
+  (this repository's table of excluded trees is `scripts/qa-trees.tsv`). The tag is
+  GitHub-verified, `sha256sums.txt` has a valid signature against the `release-signers` file of
+  the tagged commit (unchanged), and the tarball and the twelve commands the plays install match
+  its sums. The tarball's `lib/` holds the same twenty-nine files and its libs call the same two
+  commands, so `ccy_libs` and `ccy_lib_commands` are unchanged, as is the image's Go (1.27.5).
+
+## 3.125.18 — container 2.84.730
+
+- **ccy v0.1.43**, from v0.1.41 (v0.1.42 is skipped: v0.1.43 holds it), the release the hosts
+  install and the image builds `ccy-start-claude` from (`ccy-release.pin`). It brings the
+  package caches' size cap: a new command, `ccy-cache-cap`, built into the image by the
+  release's own image build and run once at a session's start by its entrypoint, so no play
+  installs or pins it and `ccy-release.pin` lists no new command. The release's container
+  version is 2.84.730; this checkout's launcher and Dockerfile label follow it, so the first
+  launch after the update rebuilds the image once. The tag is GitHub-verified, `sha256sums.txt`
+  has a valid signature against the `release-signers` file of the tagged commit (unchanged
+  from v0.1.41), and the tarball and the twelve commands the plays install match its sums. The
+  tarball's `lib/` holds the same twenty-nine files and its libs call the same two commands, so
+  `ccy_libs` and `ccy_lib_commands` are unchanged, as is the image's Go (1.27.5).
+
+## 3.125.17 — container 2.84.728
+
+- **ccy v0.1.41**, from v0.1.38 (v0.1.39 and v0.1.40 are skipped: v0.1.41 holds both), the
+  release the hosts install and the image builds `ccy-start-claude` from (`ccy-release.pin`).
+  It brings `restart-vm`, the v0.1.39 notify warning and the move of the no-5h-window
+  declaration out of the token directory. The tag is GitHub-verified, `sha256sums.txt` has a valid signature against the
+  `release-signers` file of the tagged commit, and the tarball and the twelve commands the plays
+  install match its sums. The tarball's `lib/` holds the same twenty-nine files and its libs call
+  the same two commands, so `ccy_libs` and `ccy_lib_commands` are unchanged, as is the image's Go
+  (1.27.5).
+
+## 3.125.16 — container 2.84.727
+
+- **ccy v0.1.38**, from v0.1.35 (v0.1.36 and v0.1.37 are skipped: v0.1.38 holds both), the
+  release the hosts install and the image builds `ccy-start-claude` from (`ccy-release.pin`). The tag is GitHub-verified, `sha256sums.txt` has a
+  valid signature against the `release-signers` file of the tagged commit, and the tarball and
+  the eleven commands the plays install match its sums. The tarball's `lib/` holds the same
+  twenty-nine files and its libs call the same two commands, so `ccy_libs` and `ccy_lib_commands`
+  are unchanged, as is the image's Go (1.27.5).
+
+## 3.125.15 — container 2.84.726
+
+- **teamchat v0.1.24**, from v0.1.23 for the binaries, the member kit and the library src-go
+  builds on. It adds image download from the questions room. The tag is GitHub-verified,
+  `sha256sums.txt` has a valid signature against the `release-signers` file of the tagged commit
+  (the same key as v0.1.23's), and the binaries match its sums; the digest the binary prints is
+  the tagged commit's tree, which is `teamchat_source_digest`. The ccy image builds
+  `ccy-start-claude` from src-go and takes the member kit from this pin, so this is an image
+  change.
+
+## 3.125.14 — container 2.84.725
+
+- **teamchat v0.1.23**, from v0.1.22 for the binaries, the member kit and the library src-go
+  builds on. It carries the thread rule of teamchat issue 150. The tag is GitHub-verified,
+  `sha256sums.txt` has a valid signature against the `release-signers` file of the tagged commit
+  (the same key as v0.1.22's), and the binaries match its sums; the digest the binary prints is
+  the tagged commit's tree, which is `teamchat_source_digest`. The ccy image builds
+  `ccy-start-claude` from src-go and takes the member kit from this pin, so this is an image
+  change.
+
+## 3.125.13 — container 2.84.724
+
+- **teamchat v0.1.22** (Plan 00011 of the teamchat repository, issue 70), from v0.1.21 for the
+  binaries, the member kit and the library src-go builds on. It adds the adoption of an LXC
+  member seat of a team served on another machine, which the play already accepts. The tag is
+  GitHub-verified, `sha256sums.txt` has a valid signature against the `release-signers` file of the
+  tagged commit (the same key as v0.1.21's), and the binaries match its sums; the digest the
+  binary prints is the tagged commit's tree, which is `teamchat_source_digest`. The ccy image
+  builds `ccy-start-claude` from src-go and takes the member kit from this pin, so this is an
+  image change.
+
+## 3.125.12 — container 2.84.723
+
+- **ccy v0.1.35** (Plan 00270), from v0.1.32: the release the hosts install (`ccy-release.pin`),
+  checked as the earlier pins were: a GitHub-verified signed tag, a valid signature on
+  `sha256sums.txt` against the tagged commit's `release-signers`, every asset matching its sums.
+  `ccy_libs` (29 files), `ccy_lib_commands`, `ccy_image_go` (1.27.5) and the 25 pinned assets are
+  unchanged. The release adds: a failover move compacts the session first and never kills one it
+  could not compact (v0.1.33); list order is the priority between token tiers, a comma in a
+  session's list joins the tokens of one tier, and only inside a tier does the soonest weekly reset
+  win (v0.1.34, which fixes v0.1.33's ranking across groups); `ccy-sessions token-report` judges
+  a later weekly reset within the session's own tier only (v0.1.35); and a host seat may
+  `podman build`: the release's `cc-teams-settings.json` no longer denies it (the owner's answer
+  that it applies to every host seat). This checkout's frozen copy of that file is removed, and
+  the guard test that holds cc's deny rules to the Matrix client list now reads the release's file
+  (`CCY_RELEASE_TREE`), which `scripts/test-ccy-info-flags.bash` supplies from the pinned tarball.
+
+## 3.125.11 — container 2.84.722
+
+- **ccy v0.1.32** (Plan 00270), from v0.1.31: the release the hosts install
+  (`ccy-release.pin`), checked as the earlier pins were: a GitHub-verified signed tag, a valid
+  signature on `sha256sums.txt` against the tagged commit's `release-signers`, and every pinned
+  asset matching its sums. `ccy_libs` (29 files), `ccy_lib_commands`, `ccy_image_go` (1.27.5) and
+  the 25 pinned assets are unchanged. The release adds: `ccy-sessions verify-restore` exits 75
+  for a restored session still starting when its wait runs out (`helpers/self_update/cycle.py`
+  words it as such: still a failed check, 23, owed); `ccy-sessions token-report [--json]`, a
+  read-only daily check of token use; and a restore enables the failover timer only on a host
+  whose play wrote the opt-in marker file `failover-autostart` under ccy's state directory
+  (`$XDG_STATE_HOME/ccy`, else `~/.local/state/ccy`). The play writes that marker only where
+  `ccy_token_failover` is true, before `failover enable`, and removes it before `failover disable`.
+
+## 3.125.10 — container 2.84.721
+
+- **ccy v0.1.31** (Plan 00270), from v0.1.30: the release the hosts install
+  (`ccy-release.pin`). The tag is a GitHub-verified signed tag on the commit the tarball's
+  `source-commit` names, `sha256sums.txt` has a valid signature against the `release-signers`
+  file of that commit, and the tarball and every pinned binary match its sums. `ccy_image_go`
+  stays 1.27.5, and `ccy_libs` (29 files) and `ccy_lib_commands` are unchanged. The release adds
+  a command the play installs, `ccy-session-screen-watch`, as `_ccy-session-screen-watch` (a
+  machine-only command, so a row in `src-go/command-classes.tsv`), which makes the pin list 25
+  assets. `ccy-session-token-name` is built into the image, so no play installs it. The release
+  carries: a coordinator is told once when a team session sits on a dialog, a prompt or a limit
+  screen (`ccy-sessions screen-watch enable|disable|status`), a restored session starts with
+  `~/.local/bin` on its PATH (tmux 3.2 or newer on the host), the user units ccy writes put
+  `~/.local/bin` on their PATH, a session can read the name of its token, and ccy writes and
+  enables the token failover timer itself.
+
+## 3.125.9 — container 2.84.720
+
+- **The frozen ccy trees leave this checkout** (Plan 00270 Task 4.4, Unit T): `ccy-teams`,
+  `ccy-sessions`, the launcher's Go front and `ccy-token-usable`, with the packages only they
+  built from. Hosts already install all four from the pinned lts-agentic-ccy release. The
+  `go mod tidy` that follows drops the Charm TUI modules nothing imports now, and `src-go`'s
+  module files are inputs of the image's builder stage, so this is an image bump; the
+  `ccy-start-claude` it builds imports none of what was removed.
+- **The CCY version gate no longer judges Go.** Its Go-front cases matched only the trees
+  deleted here; it judges the launcher, its libraries and the one-key agent.
+
+## 3.125.8 — container 2.84.719
+
+- **teamchat v0.1.21** (Plan 00270), from v0.1.20 for the binaries and the member kit, and from
+  v0.1.14 for the library src-go builds on. The tag is GitHub-verified, `sha256sums.txt` has a
+  valid signature against the `release-signers` file of the tagged commit, and the four binaries
+  match its sums; `teamchat_source_digest` is the tagged commit's tree. The ccy image builds
+  `ccy-start-claude` from src-go and takes the member kit from this pin, so this is an image
+  change. go-kit stays at v0.4.3, which this library version already accepts.
+
+## 3.125.7 — container 2.84.718
+
+- **src-go builds on lts-agentic-go-kit v0.4.3** (Plan 00270), from v0.4.0. The release's
+  `sha256sums.txt` signature (against the `release-signers` file of the tagged commit), its
+  signed tag and its tarball's sum were checked. The ccy image builds `ccy-start-claude` from
+  src-go, so this is an image change. v0.4.2's `unitsandbox.Check` compares paths in one cleaned
+  form and may report findings it missed before; this repository's `checkoutguards` test, its
+  one caller, passes. v0.4.1 and v0.4.3 change no exported identifier.
+
+## 3.125.6 — container 2.84.717
+
+- **ccy v0.1.30** (Plan 00270), from v0.1.26: the release the hosts install
+  (`ccy-release.pin`). The tag is a GitHub-verified signed tag on the commit `ccy_source_commit`
+  names, `sha256sums.txt` has a valid signature against the `release-signers` file of that
+  commit, and the tarball matches its sum; the 22 binaries are checked against their pinned
+  sums by the play at install. `ccy_image_go` moves to 1.27.5 (the tarball's `ARG GO_VERSION`).
+  `ccy_libs` (29 files) and `ccy_lib_commands` are unchanged. The one new release asset,
+  `ccy-pin-host-keys`, is built into the image, so no play installs it. The host image is
+  staged from the release tarball, whose container version is 2.84.726; the 3.125.6 and
+  2.84.717 here are the counters of the frozen in-tree copy, which the play no longer reads.
+  The release carries: a rejected token is no longer held out of use for hours, the container
+  start pins GitHub's host keys from a Go helper, a restore counts a session started only once
+  its launch is seen alive, and a bare `--resume` on a host seat is refused.
+
+## 3.125.5 — container 2.84.716
+
+- **teamchat v0.1.20** (Plan 00270). The image's member kit (`teamchat-release.pin`) moves from
+  v0.1.14 to v0.1.20; src-go's `lts-agentic-teamchat` module stays at v0.1.14. The release's
+  `sha256sums.txt` signature, its signed tag and its binaries' sums were checked; the pin's
+  source digest is the tagged commit's tree.
+
+## 3.125.4 — container 2.84.715
+
+- **Go 1.26.12.** src-go's `toolchain` line and the image's `ccy-builder` stage (which the rule
+  `ccy-image-go-behind` holds equal) move from Go 1.26.11 to 1.26.12. 1.26.12 fixes three
+  net/http standard-library vulnerabilities (GO-2026-7049, GO-2026-7051, GO-2026-7052) that
+  govulncheck found reachable from src-go. This tree is not deployed: hosts install ccy from the
+  pinned release.
+
+## 3.125.3 — container 2.84.714
+
+- **teamchat v0.1.14** (Plan 00270). The image's member kit (`teamchat-release.pin`) and the
+  `lts-agentic-teamchat` module src-go builds on both move from the older release to v0.1.14.
+  The release's `sha256sums.txt` signature, its signed tag and its binaries' sums were checked;
+  the pin's source digest is the tagged commit's tree. src-go's `golang.org/x/sys` moves to
+  v0.50.0 with it, as the module requires.
+
+## 3.125.2 — container 2.84.713
+
+- **A Lightning team's diagnostics default on again** (#604). src-go moves to
+  `lts-agentic-teamchat` v0.1.11, whose declaration reader reads a Lightning team with no
+  `lightning_diagnostics` key as on; a test through the vendored reader holds that. The image's
+  member-kit pin (`teamchat-release.pin`) is unchanged.
+- **src-go no longer holds the teamchat tree** (Plan 00270 Task 3.1). `internal/teamchat` and
+  the `teamchat`, `teamchat-admin` and `teamchat-loadgen` commands are deleted; the ccy image
+  builds `teamchat` from the pinned teamchat release, and src-go builds on the teamchat module's
+  published packages. The install play's tests live in `internal/installplay`.
+
+## 3.125.1 — container 2.84.712
+
+- **src-go builds on lts-agentic-go-kit v0.4.0** (Plan 00270 Phase 5): the kit's `systemd.StateUp`
+  replaces `HomeserverUp`; every `gitx.New` is `hostgit.New`, which hands gitx the host's
+  trusted-remotes list and this repository as its own (the kit no longer carries either); the
+  sessions picker names the play that installs a missing fzf, which the kit's error no longer does.
+
+## 3.125.0 — container 2.84.711
+
+- **`ccy --network-policy-file` prints this checkout's network policy file** on the host
+  (Plan 00286 Task 2.5). It replaces `ccy-network-policy where`, the one thing a person ran
+  that command for. The command itself, which only the launcher runs, is installed as
+  `~/.local/bin/_ccy-network-policy` with its `launch` and `refresh` verbs, and the play
+  removes the old name in the same run. A session already running under the old name keeps
+  running, and `ccy-sessions` still finds it.
+- **Machine-only ccy commands take the `_ccy-` prefix** (Plan 00286). `ccy-token-usable`,
+  which only the launcher runs, is installed as `~/.local/bin/_ccy-token-usable`, and the play
+  removes the old name in the same run; the image's `ccy-start-claude`, which only
+  `entrypoint.sh` runs, is `/usr/local/bin/_ccy-start-claude`. Tab completion of `ccy-` now
+  offers only the commands a person types. The Go source directories keep their names.
+
+## 3.124.713 — container 2.84.710
+
+- **New and restarted teamchat seats start again.** The image's teamchat kit came out of
+  `git archive` group-writable (0664), and teamchat refuses a group-writable `settings.json` at
+  seat start (exit 78). The builder stage now sets the kit to 0644 files and 0755 directories,
+  and the build fails if anything under `/opt/claude-yolo/optional/` or
+  `/opt/claude-yolo/supervisor-plugins/` is group- or other-writable.
+
+## 3.124.712 — container 2.84.709
+
+- **src-go builds on the lts-agentic-teamchat module** (Plan 00270 Task 3.1): ccy-teams,
+  ccy-sessions, conversation, lightning and the other packages outside teamchat's own trees
+  import teamchat's published API from `github.com/LongTermSupport/lts-agentic-teamchat` at
+  `v0.1.4`, required and vendored, instead of from `src-go/internal/teamchat`.
+- **The image's teamchat member kit is the pinned teamchat release**, no longer built from this
+  repository: the builder stage downloads `teamchat` v0.1.4 for its architecture and refuses it
+  unless its sha256 is the one `teamchat-release.pin` names, takes the kit's plugin and settings
+  from the release's tagged commit only when that commit's tree is the pinned digest, and checks
+  the binary prints the pinned version and digest. The image's teamchat and coordinator skill
+  text is therefore v0.1.4's (newer wording, and `teamchat media` listed). The pin moves to
+  v0.1.4 for the host too. The
+  play copies the pin into the build context and drops the kit files and the
+  `image-source-digest` script it used to stage there.
+
+## 3.124.711 — container 2.84.708
+
+- **ccy-teams reads the desktop session's environment with `printenv -0`** run in a user
+  scope (issue #587), so the project's command-seam rule can see which program the probe runs.
+  The check that judges that environment is split into smaller steps; its behaviour is unchanged.
+
+## 3.124.710 — container 2.84.708
+
+- **ccy-teams opens a team's Element or Lightning in the desktop session's environment**
+  (issue #587). The client's user scope is forked by `systemd-run`, so it inherited the
+  environment of whatever ran ccy-teams, an agent's included (its `CLAUDE_CODE_*` token in,
+  the session's input method and `XDG_SESSION_*` variables out). It now gets the user
+  manager's environment alone, and is not started when that holds no graphical session.
+
+## 3.124.709 — container 2.84.708
+
+- **The base image carries Go 1.27.4** (issue #579, Plan 00270), with `GOTOOLCHAIN=local` and a
+  sha256 per architecture (`amd64`, `arm64`), so every project's container can build, test and
+  lint a `go 1.27` module. Before, Go came only from fedora-desktop's project image, at 1.26.11,
+  and the edit-time Go lint refused or skipped every write to a module that needs 1.27. The
+  project image no longer installs its own Go.
+- **fedora-desktop's own build stays on Go 1.26.11**: the `ccy-builder` stage (which builds
+  the image's `teamchat`, `ccy-start-claude` and `pingbus-status-line`) and `src-go/go.mod`'s
+  `toolchain` line, which CI's `setup-go` installs. Go 1.27 carries Unicode 17, and two trees
+  frozen here until their deletion fail under it: teamchat's escaper is reviewed for Unicode 15,
+  and the bus's comparison with Python's Unicode tables differs. They move to 1.27 when the frozen
+  trees are deleted. In the container, src-go still builds with Go 1.27 under
+  `GOTOOLCHAIN=local`, because its `go` directive is 1.26.0. fedora-desktop's Go gate
+  (`scripts/qa-go-qa.bash`) runs on the toolchain line instead: `qa-lock --toolchain-of` sets
+  `GOTOOLCHAIN=go1.26.11` for that run, and go fetches that release and checks it. Local QA
+  therefore runs on CI's Go.
+- **For other projects' custom Dockerfiles:** `/usr/local/bin/go` comes before `/usr/bin` on
+  PATH, so a Debian `golang` package is shadowed, and `GOTOOLCHAIN=local` means a `go.mod`
+  needing a Go newer than 1.27.4 fails instead of downloading one. Do not unpack another Go
+  over `/usr/local/go`; the Go examples in `CUSTOM-DOCKERFILES.txt` now use the shipped Go.
+- New QA rule `ccy-image-go-behind` fails when the image's Go is older than
+  `ccy_image_go_floor` (`vars/golang.yml`), a `go` directive here or `src-go/go.mod`'s
+  `toolchain` line, when the builder's tag is not that toolchain line, or when a checksum is
+  missing or unused.
+
+## 3.124.708 — container 2.84.706
+
+- fedora-desktop's old copy of the kit packages is deleted (Plan 00270 Task 2.6), and
+  `src-go/go.mod`, one of the image's inputs, is tidied: the Charm modules are now required
+  only indirectly, through the kit. The image builds the same code.
+
+## 3.124.707 — container 2.84.705
+
+- **yq is pinned to 4.54.3 with a sha256 per architecture** (Plan 00243, ported from the retired
+  F44-arm line). The base image fetched `releases/latest` with no checksum; it now downloads
+  4.54.3, the release `latest` gave, for the image's architecture (`amd64` or `arm64`), checks
+  it against the digest GitHub publishes for that asset, and fails the build on any other
+  architecture. The project image (`.claude/ccy/Dockerfile`) moves from 4.53.3 to the same pin,
+  and the host play (`play-basic-configs.yml`) installs the same build the same way.
+
+## 3.124.706 — container 2.84.704
+
+- One launcher carries 3.124.705 and 3.124.681 (a prompt ends the launch at the end of input;
+  `--update-token` names its token once), both below. The image is unchanged from 2.84.704.
+
+## 3.124.704 — container 2.84.701
+
+- One launcher carries 3.124.703 and 3.124.681 (a prompt ends the launch at the end of input;
+  `--update-token` names its token once), both below. The image is unchanged from 2.84.701.
+
+## 3.124.681 — container 2.84.674
+
+- Fix: `ccy --create-token` with no terminal never ended. It printed "Token name cannot be
+  empty" without end, because the name prompt asked again after `read` hit the end of input,
+  and `set -e` does not stop a function called on the left of `&&`. Every re-prompt loop in
+  the launcher now reads through `ccy_read` (`lib/prompt-read.bash`), which ends the launch
+  with 1 and says the input closed. An empty token name and an invalid one now get one
+  message.
+- Fix: `ccy --update-token=NAME`'s first line named the token twice ("Renewing token
+  workwork").
+- New semgrep rules (`.semgrep/bash-conventions.yml`): `bash-either-or-expansion` flags
+  `${x:+A}${x:-B}`, which prints A and then x when x is set. `prompt-loop-read-unchecked`
+  flags a `while true` loop whose `read` is unchecked. The same loop shape was fixed in
+  `run.bash` and the `fedora-install/` scripts.
+
+## 3.124.705 — container 2.84.704
+
+- The image's Go commands (`ccy-start-claude`, `teamchat`, `pingbus-status-line`) build on the
+  shared leaves from their own module, `github.com/LongTermSupport/lts-agentic-go-kit` at
+  `v0.1.0`, vendored, in place of fedora-desktop's copy (Plan 00270 Task 2.5). The code is the
+  same; the image's source list (`image-source-paths`) now names the vendored kit packages.
+
+## 3.124.703 — container 2.84.701
+
+- One launcher carries 3.124.702 (below) and 3.124.697 (host `cc --token NAME` starts on that
+  token with no chooser, below). The image is unchanged from 2.84.701.
+
+## 3.124.702 — container 2.84.701
+
+- One launcher carries 3.124.701 (below) and 3.124.696 (a project's own `autoCompactWindow`
+  kept, below). The image is unchanged from 2.84.701.
+
+## 3.124.701 — container 2.84.701
+
+- One image carries 3.124.700 (teamchat's keeper EINTR fix and work ledger, with F44 3.124.699)
+  and 3.124.695 (teamchat's hook session facts on the link's run context), both below.
+
+## 3.124.700 — container 2.84.700
+
+- One image carries 3.124.694 (teamchat's keeper EINTR fix) and 3.124.698 (teamchat's work
+  ledger), both below.
+- Merged with F44 3.124.699 (`--teams` lists the v2 teams, below), so one launcher carries all
+  three.
+
+## 3.124.699 — container 2.84.680
+
+- `cc --teams` and `ccy --teams` with no team named list every teamchat (v2) team the owner's seat store holds a seat of, in any checkout, wherever its homeserver runs; a team whose homeserver is on another machine is marked so, with the URL its seat names (lts-agentic-ccy#114). `ccy-teams` shows such a team as a row too. The image is unchanged.
+- Merged with F44 3.124.693 (container 2.84.680, below).
+
+## 3.124.694 — container 2.84.694
+
+- teamchat's link no longer takes an interrupted poll of its keeper's pidfd for the keeper's
+  end. Under load the runtime's preemption signal ended the poll with `EINTR`. The link then
+  quit with "the keeper went before the launch", and the launch failed with "the link did not
+  come up" (lts-agentic-teamchat#55). The keeper's wait on its link had the same defect. Both
+  now poll again on `EINTR`.
+- New Go QA rule `project_interrupted_wait`: a call of `poll`, `ppoll`, `select`, `pselect` or
+  `epoll_wait` whose function never tests `EINTR`.
+
+## 3.124.698 — container 2.84.689
+
+- `teamchat work add|update|done|list` keeps a seat's work ledger: one row per open item (what,
+  owner, what it waits on, next check, links, status) in the seat's own `work.json`, never in the
+  conversation (lts-agentic-teamchat issue 74, slice 1). The link puts the open rows into the
+  session's context at every SessionStart, the one after a compaction included, so the summary is
+  never the only memory of what is open. The coordinator skill keeps every open item there.
+- Merged with F44 3.124.693 (container 2.84.680, below), so one image carries both.
+
+## 3.124.695 — container 2.84.695
+
+- teamchat (lts-agentic-teamchat issue 73): a seat whose engine was busy past SessionStart's
+  300 ms no longer stays undelivered for good. The link owes the session's facts (socket, token,
+  transcript) to a retry on its own run context, which gives them to the engine as soon as it is
+  free; the hook's answer never waits for it.
+- SessionStart still gives the teamchat frame when the engine's view misses the deadline, without
+  the pending counts, which the next prompt gives.
+- A request's deadline ends its context with a cause that names it (`the hook.session-start request's deadline of 300ms passed`), not a bare `context canceled`.
+- `status.json` and the `teamchat status` team record carry `live`: whether the socket delivers
+  now, so a seat online with pending items but no session facts no longer shows healthy.
+- The Go QA rule `project_request_setter_logged` holds the class: an engine setter given a
+  request's context whose failure is only logged.
+- Merged with F44 3.124.693 (container 2.84.680, below), so one image carries both.
+
+## 3.124.696 — container 2.84.680
+
+- A project's own `autoCompactWindow` is no longer overridden
+  ([lts-agentic-ccy issue 119](https://github.com/LongTermSupport/lts-agentic-ccy/issues/119)).
+  `CLAUDE_CODE_AUTO_COMPACT_WINDOW` beats that setting, and ccy, `cc` and `ccc` all exported
+  `600000` whatever the project said. Each launcher now asks one decision
+  (`internal/compactwindow`): a host export wins; else a project whose
+  `.claude/settings.local.json` or `.claude/settings.json` names `autoCompactWindow` gets no
+  variable, so Claude Code applies the project's value; else `600000` stays. ccy asks it through
+  the front (`claude-yolo --compact-window CHECKOUT`). Each launch prints the window in force
+  and where it came from on stderr (not a `cc -p` print run). A settings file that is not JSON
+  stops the launch, naming it. A `ccy.env` export still wins inside the container, and the line
+  says so.
+- New QA rules for the class: `project_compact_window_fixed` (Go) and
+  `ccy-compact-window-fixed` (semgrep).
+- A restore never replays `--compact-window`: Go's registry drops it, as the launcher's own list
+  does.
+
+## 3.124.697 — container 2.84.680
+
+- Host `cc --token NAME` starts on that token of the pool ccy and cc share, with no chooser, as `ccy --token NAME` does; a name with no file, or whose file has expired, stops it with the fix and asks nothing. The new `cc-token` command (from `play-claude-yolo.yml`) takes the flag out of cc's words, names the file and checks it holds a token. A cc record keeps `--token NAME`, so a restore of it needs no chooser, and `restore --check` judges its token as it judges ccy's. `ccy-sessions declare --name cc-NAME` now writes cc records (lts-agentic-ccy#118). The image is unchanged.
+- Merged with F44 3.124.693 (below), so one launcher carries both.
+
+## 3.124.693 — container 2.84.680
+
+- A ccy launched from one of ccy's tmux windows with no teams starts again. It was given an empty
+  agent team bus v1 membership (`PINGBUS_MEMBERSHIP=/run/ccy/membership`), and the image, which
+  has no v1 kit, refused it at start ("this session was launched on an agent team bus v1 team").
+  A launch on no team now passes `PINGBUS_MEMBERSHIP=off`, as one from a plain terminal already
+  did. The image is unchanged.
+
+## 3.124.688 — container 2.84.680
+
+- A session record that its own restore would refuse is never written
+  ([lts-agentic-ccy issue 117](https://github.com/LongTermSupport/lts-agentic-ccy/issues/117)).
+  The Go record writer judges the arguments as `ccy-sessions restore` will and refuses them by
+  name, so a running session is never lost at the next boot without a word.
+- A host `cc` seat started with a bare `--teams` on a teamchat team now has the seats the chooser
+  picked written into its record (`--teams <seats>`), so `restore --check` calls it restorable.
+  Before, the record kept the bare `--teams` and the restore said `--teams needs a value`.
+- Setting a record's seats no longer takes the word after a bare `--teams` as its value: both
+  launchers read an option there as the list left out (`cc --teams --resume <id>` lost its
+  `--resume`).
+- `ccy --token`, `--ssh-key`, `--network` and `--engine` with no value at the end of the command
+  line are refused, as `--max-age` already was. Before, the session started and its record held the
+  bare flag, which no restore replays. The container is rebuilt once, since the image builds from
+  the record code.
+
+## 3.124.679 — container 2.84.674
+
+- `ccy-sessions restore` run by hand takes the SSH key passphrase file the restore unit's `ssh-unlock.conf` drop-in names when `CCY_RESTORE_SSH_PASSPHRASE_FILE` is not in its environment, as `restore --check` already did, so a restored ccy session on a server no longer stops at ssh-add's prompt. The check and the restore read the file through one function; a named file that cannot be used, or a drop-in that cannot be read, starts nothing (lts-agentic-ccy#116). The image is unchanged.
+
+## 3.124.677 — container 2.84.674
+
+- Fix: `ccy --update-token=NAME` and `ccy --create-token` with no launch flag went through
+  Quick Launch: they showed the saved launch choices, described the saved team's seats
+  (probing its bus) and, on yes, took them. A token mode now skips Quick Launch, says on its
+  first line that it is renewing token NAME or creating a token, asks at most for the SSH
+  key, and makes the token. It ends by naming the token and how to launch with it
+  (`ccy --token NAME`). `--teams`, or both token modes together, are refused (64) before
+  anything runs, since a token mode starts no session.
+
+## 3.124.676 — container 2.84.674
+
+- Fix: choosing a renew (`rN`) or a new token (`0`) in Quick Launch's token menu stopped the
+  launch with "create_token() called without GH_TOKEN ... internal script error". That menu
+  comes before the SSH/GitHub step that sets the GitHub token. The choice is now recorded,
+  the token is made right after that step, and the launch goes on with it. The normal token
+  menus, after that step, make it at once as before.
+- New semgrep rule `ccy-token-made-before-github-step` (`.semgrep/bash-conventions.yml`):
+  a `create_token` call is allowed only after the launcher's marked GitHub step, or in a
+  function after a `CCY_GITHUB_STEP_DONE` check that records the request instead.
+
+## 3.124.674 — container 2.84.674
+
+- The landing of F44's 3.124.666 (Plan 00266's stat sweep) on the Plan 00270 line, which was at 3.124.673; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
+## 3.124.673 — container 2.84.673
+
+- The landing of F44's 3.124.665 on the Plan 00270 line, which was at 3.124.672; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
+## 3.124.672 — container 2.84.672
+
+- The image's Go source moves, with no behaviour change: the 23 teamchat packages ccy may import say in their package doc that they are teamchat's published API, and `seatchoice.Starting` writes its not-after-now cut as `nowMS >= s.HeldSinceMS`, the same comparison (Plan 00270 Task 1.3). The image is rebuilt.
+
+## 3.124.671 — container 2.84.671
+
+- The image's Go source moves, with no behaviour change: `internal/teams/seatadd` exports its serve argv builder as `ServeArgv` (Plan 00270 Task 1.2). The image is rebuilt.
+
+## 3.124.670 — container 2.84.670
+
+- The image's Go source moves, with no behaviour change: two comments in `internal/teamchat/seatchoice` no longer name the earlier bus (Plan 00270 Task 1.2). The image is rebuilt.
+
+## 3.124.669 — container 2.84.669
+
+- The image's Go source moves: `ccy-teams` and `cc-project-dir` read the checkout from `/var/local/claude-yolo/checkout`, which `play-claude-yolo.yml` now writes (root-owned, 0644), through the new `internal/ccycheckout`, instead of a `-X main.RootDir` build flag (Plan 00270 Task 1.2). Without the record they refuse as before, naming the play. The image is rebuilt.
+
+## 3.124.668 — container 2.84.668
+
+- The image's Go source moves, with no behaviour change: `internal/systemd` keeps the generic `systemctl` and `busctl` view, and the agent-bus homeserver units and the chat client scope launch move to ccy's `internal/teams/teamsystemd` (Plan 00270 Task 1.2). The image is rebuilt.
+
+## 3.124.667 — container 2.84.667
+
+- The image's Go source moves, with no behaviour change: the re-exec test helper to `internal/reexec`, transcript reading to `internal/teamchat/transcript`, the seat choice to `internal/teamchat/seatchoice` and the v1 bus's two root paths from `internal/sudo` to `internal/agentbus` (Plan 00270 Task 1.2). The image is rebuilt.
+
+## 3.124.666 (F44) — container 2.84.666
+
+- F44 3.124.665 (container 2.84.665, below) merged with the stat sweep of Plan 00266 (3.124.659
+  below), so one image carries both. A test of an error's type no longer drops the typed value
+  it finds (teamchat's passwd lookup, two QA commands), and meta-deploy's list says a path that
+  is not there with a found flag, never a nil file and a nil error.
+
+## 3.124.659 (F44) — container 2.84.659
+
+- The F44 landing of 3.124.651 and 3.124.649 together; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
+## 3.124.651 — container 2.84.651
+
+- F44 3.124.632 (container 2.84.613, below) merged with the stat sweep of Plan 00266 (3.124.581
+  below and its second round), so one image carries both.
+- The second round of the sweep: a program a helper could not look for is said so, never "not
+  installed" (the LookPath helpers of ccy's token usage, wsi, open, reclaim, nvidia-status,
+  ccy-teams and setup-rclone); the VM lab no longer takes a file it could not look at for an
+  unreadable one; the camera tool's prune no longer takes a directory it could not look at for
+  one with no pictures; ccy-teams' play lock, the session registry and gh-account-setup's vault
+  file say a failed look as a failure.
+
+## 3.124.665 (F44) — container 2.84.665
+
+- teamchat's declaration reader accepts a Lightning team's `lightning_tripwire` in
+  `teamchat_element_teams` (Plan 00268 Task 1.8, issue 541): `false`, or an object of exactly
+  `trip` and `max` held to `agent-bus-lightning`'s rules (through `internal/lightning/watch`,
+  now an image build input). The key, `false` included, is refused on a team whose client is
+  not Lightning, as `teamchat-lightning` refuses it there. The image is rebuilt because the package is one of its build
+  inputs; nothing the container runs arms a tripwire.
+
+## 3.124.664 (F44) — container 2.84.664
+
+- The F44 landing of 3.124.663 and 3.124.657 together; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
+## 3.124.663 (F44) — container 2.84.663
+
+- The F44 landing of 3.124.662 and 3.124.656 together; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
+## 3.124.662 (F44) — container 2.84.655
+
+- The F44 landing of 3.124.661 and 3.124.660 together; no change of its own.
+
+## 3.124.661 (F44) — container 2.84.655
+
+- The F44 landing of 3.124.655 and 3.124.654 together; no change of its own.
+
+## 3.124.655 (F44) — container 2.84.655
+
+- The F44 landing of 3.124.646 and 3.124.649 together; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
+## 3.124.646 — container 2.84.646
+
+- `internal/sudo` gains `CaptureIn`, a root command run through `sudo -n` with a stdin of the
+  caller's (issue #531). The image is rebuilt because the package is one of its build inputs;
+  nothing the container runs calls the new function. Its first caller is the host test that an
+  LXC seat's hooks daemon stays up (`src-go/internal/teamchat/host/lxc/seatsoak`), which hands
+  every `lxc-attach` a pipe of its own.
+
+## 3.124.654 (F44) — container 2.84.649
+
+- The F44 landing of 3.124.650 and 3.124.649 together; no change of its own.
+
+## 3.124.650 — container 2.84.613
+
+- The MemTotal read in `lib/container-limits.bash` checks awk's status (issue #524): it was fed
+  by a process substitution, so an awk that failed read as no MemTotal. A failure now stops the
+  launch with an error naming the file.
+
+## 3.124.643 — container 2.84.613
+
+- A `/proc/meminfo` whose `MemTotal` cannot be read no longer refuses a start (issue #524): the
+  memory cap is set as usual and only its check against the RAM is skipped, with a warning on
+  stderr. The Go launcher front, `ccc` and `lib/container-limits.bash` agree.
+- [Container limits](ccy.md#container-limits) and the pin levels'
+  [approval sections](ccy.md#per-project-the-tracked-claudeccymounts-file) are rewritten for
+  issue #524: what each level does, the reach `balanced` compares, who is told, and that
+  `CCY_PIN_LEVEL` is the host's setting, which the restore must see too.
+
+## 3.124.642 — container 2.84.613
+
+- A checkout pin's note reaches the team's coordinator (issue #524): `ccy-teams` sends each
+  refusal, and each change a level applies without an approval, over teamchat to the
+  coordinator of every team holding a seat in the checkout, as that seat with its host-held
+  token, naming the `ccy-teams approve` line. The same text is posted once per seat; a note
+  that cannot be sent is one stderr line and never blocks a start. `ccy-teams --help` describes
+  the levels.
+- The saved Quick Launch choices are read at the pin level too (issue #524): at `relaxed` a
+  launch takes changed choices, warning on stderr and telling the team's coordinator once per
+  content; at `balanced` only choices reaching past the approved ones (a new SSH key, network,
+  team seat or role) are refused; `max` refuses as before. Each refusal is told to the
+  coordinator too; a refused launch at a terminal still shows the choices and asks `[y/N]`. A
+  failed tell is one stderr line and never blocks the launch.
+- A compose file changed since its approval now starts at `relaxed` and `balanced` when the
+  level admits it: the check before each `up -d` passed only the approved content, so it
+  refused what the first check had admitted.
+
+## 3.124.641 — container 2.84.613
+
+- A memory cap out of bounds never blocks a launch (issue #524): the agents slice's `MemoryMax`
+  or `CCY_MEMORY_MAX` over the machine's RAM is used as it is, and one under the 2048 MiB floor
+  is raised to it, each with a warning on stderr naming the setting and the play. A VM whose
+  RAM moves (ballooning) no longer refuses its restores. A slice with no `MemoryMax` line, and
+  an override not in the form, are still refused: those would leave a container uncapped. The
+  Go and `lib/container-limits.bash` agree.
+
+## 3.124.640 — container 2.84.613
+
+- The checkout pins (`.claude/ccy/mounts`, the compose files, the saved Quick Launch choices)
+  have a strictness level, `CCY_PIN_LEVEL`: `relaxed` (the default) never refuses a start and
+  tells the team's coordinator once per changed content; `balanced` refuses only a change that
+  reaches past the approved content, and running `ccy-teams approve <kind>` is the approval,
+  with no question and no terminal; `max` is the behaviour as Plan 00266 built it. Any other
+  value stops with a message naming the three (issue #524).
+- An approval now records the content's reach beside its digest, and the content last admitted
+  is recorded so a change is told once. `ccy-teams internal checkout-pin tell` is new.
+- The teamchat route behind the coordinator note, and the front's saved-choices read by level,
+  are in 3.124.642.
+
+## 3.124.660 — container 2.84.649
+
+- `ccy --help` shows `--no-restore` on one line, so the launcher stays within its bash-limits
+  allowlist record with the second line of `--stop` (fedora-desktop#525).
+
+## 3.124.658 (F44) — container 2.84.649
+
+- The F44 landing of 3.124.653 and 3.124.649 together; no change of its own.
+
+## 3.124.653 — container 2.84.647
+
+- `ccy --help` from the Go front shows the second line of `--stop` (its record is kept for
+  `ccy-sessions restore`; `--retire` removes it), as the bash launcher does (fedora-desktop#525).
+
+## 3.124.656 (F44) — container 2.84.656
+
+- The F44 landing of 3.124.645 and 3.124.649 together; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
+## 3.124.645 — container 2.84.645
+
+- teamchat (issue 528): a team has a fourth room, `meta`, named `<team> · agents · meta`, which
+  only the team's agents are in (joined through main, like reports; no human is invited, and a
+  human who joins is removed by the team's next apply). Every delivery receipt (delivered, held, bounced, recorded) is
+  posted there, and `teamchat status '<id>'` and the background receipt reader read them there.
+  The reports room is the humans' to read and takes reports only.
+- Room purposes are two closed sets by audience: human rooms (main, reports, questions) and
+  agent rooms (meta, named `<team> · agents · <purpose>`). The judge decodes a receipt only in
+  meta; in reports it is a fault no member acts on.
+- An existing team gets its meta room when its apply is run again; the roster then names it.
+  Until then a member keeps its receipts owed rather than posting them to reports, and
+  `teamchat status` shows the meta room `absent`. Receipts an older kit posted to reports stay
+  there and are no longer read back.
+
+## 3.124.657 (F44) — container 2.84.657
+
+- The F44 landing of 3.124.648 and 3.124.649 together; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
+## 3.124.648 — container 2.84.648
+
+- Plan 00270 (the repository split): teamchat's clock package moves to `src-go/internal/clock`,
+  a shared leaf, so the shared leaves no longer import teamchat. The image's builder stage
+  builds from the new path (`image-source-paths`). No behaviour change; the rebuild only takes
+  the moved source.
+
+## 3.124.649 — container 2.84.649
+
+- The image carries no agent team bus v1 kit (Plan 00282 Task 1.4; the owner, 4 Dec: "V1 should
+  be FULLY REMOVED"). The builder stage no longer builds the pingbus zipapp or
+  `pingbus-status-line` (nor installs Python for it); the play stages no v1 plugin or settings
+  and removes `/opt/claude-yolo/optional/agent-bus` from the build context, and the build fails
+  if that directory is still there.
+- `ccy-start-claude` refuses a launch on a v1 team (`PINGBUS_MEMBERSHIP` naming the v1
+  membership mount), saying v1 is removed and naming `ccy --teams` over the team's v2
+  (teamchat) successor. A launch on no team (`PINGBUS_MEMBERSHIP=off`, which ccy still passes)
+  and a v2 launch are unchanged.
+- The entrypoint's project-env guard covers `TEAMCHAT_*` only: a `PINGBUS_*` line in
+  `ccy.env` no longer stops the entrypoint, and `ccy-start-claude` refuses any v1 launch it
+  would make.
+- Not changed in this release: the host launcher's `--teams` plumbing
+  (`lib/agent-bus-membership.bash`, `lib/agent-bus-seats.bash`), host `cc` and `cc-teams.bash`,
+  which still serve v1 teams on the host until Plan 00282's Phase 3.
+
+## 3.124.647 — container 2.84.647
+
+- `teamchat run` resumes the seat's recorded conversation only with `--resume-recorded`, as
+  before; `teamchat help run` and the LXC members guide now say so, and that a launcher wanting
+  the session unit's behaviour must pass it (issue 533).
+- With `--resume-recorded` and nothing usable to resume, the session still starts fresh, and
+  stderr now gets one line saying so and why, besides the keeper.log line.
+
+## 3.124.644 — container 2.84.613
+
+- A close keeps the session's record on every route (fedora-desktop#525). `ccy --stop`,
+  `ccy-sessions`' Close, `ccy-teams restart` and `ccy-teams shutdown` used End's own stop when a session was not ready
+  at its bound, or still ran 60 s after `/exit`: it killed the tmux session and removed the
+  record, so `ccy-sessions restore <name>` found nothing. A clean `/exit` lost it too, to the
+  pane's trampoline. Now the record is read before anything is typed and written back once the
+  session has ended, and the close's line says "record kept". `ccy-sessions restore` resumes it
+  by its recorded conversation. A kept record is also started by the next boot restore, unless
+  it is kept out of the restore.
+- Only End (Ctrl-X) removes a record, or a close asked to: `--retire` on `ccy --stop` and on
+  `ccy-teams shutdown` removes each session's record once it has ended, as End does, and says
+  "record removed (retired)". A shutdown still waits for each seat to be free either way: a seat
+  is released by its session's end, not by its record.
+- A close that cannot read the session records types nothing and fails, since it could not keep
+  the record.
+- New Go rule `project_record_removed_off_end`: a session record is removed only by End,
+  `ccy-sessions forget`, the bus's end of a returned launcher, or a close asked to retire.
+
+## 3.124.632 — container 2.84.613
+
+- The owner's directive: no approval may block a session start. The custom Dockerfile pin and
+  the host `cc` claude-config pin are removed, not relaxed. ccy builds `.claude/ccy/Dockerfile`
+  as it did before 3.124.126: no `ccy-teams internal checkout-pin dockerfile`, no private copy,
+  and no `dockerfile-unapproved` stop. `cc-claude` starts claude with no check, and
+  `ccy-sessions restore` no longer refuses a cc record as `claude-config-unapproved`.
+- `ccy-teams approve dockerfile` and `ccy-teams approve claude-config` are gone. Approvals
+  already recorded for those two kinds are ignored. The mounts, compose and last-launch
+  approvals are unchanged in this release.
+- The QA rules `project_claude_start_unpinned` (Go) and `host-claude-unpinned` (semgrep) are
+  removed with the pin they guarded.
+
+## 3.124.631 — container 2.84.613
+
+- Merged with F44 3.124.630 (container 2.84.592, below), so one image carries both.
+- Review fixes to 3.124.612 below. `teamchat questions --digest` checks its thread openers and
+  its parts against the team's limits together before it posts anything: a refused digest posts
+  no opener, and an opener the send budget has no room for beside the digest is left for the
+  next run (its line says the thread opens shortly) instead of failing the digest. A question
+  whose opener `ask-human` queued is not given a second one; one whose opener was dropped is.
+- The coordinator skill says `teamchat thread Q<n>` marks a question waiting only once no human
+  post in its thread is unanswered, and that an answer posted outside the thread is answered with
+  `teamchat reply '<id>'`; the member skill no longer promises `ask-human` always prints two
+  `sent` records.
+
+## 3.124.630 — container 2.84.592
+
+- F44's 3.124.613 and 3.124.603 (launcher only, image 2.84.580) with Plan 00267 Task 8.1's
+  3.124.592 below: everything both carried; the image stays 2.84.592, nothing else changed.
+
+## 3.124.592 — container 2.84.592
+
+- Plan 00267 Task 8.1 (3.124.590 and 3.124.591 below) and F44's 3.124.580 (image 2.84.580) in
+  one image: everything both carried, nothing else changed.
+
+## 3.124.591 — container 2.84.591
+
+- Review fixes to 3.124.590: the receipts read keeps its place only once the receipts were
+  taken, so a failed hand-over reads them again; `sent` reads once and refuses past its cap; the
+  `gap:` line's command parses, and names no window when the gap's start is unknown.
+
+## 3.124.590 — container 2.84.590
+
+- teamchat reads every `/messages` page through one loop, whose page cap is a typed error that
+  each reader maps to its own refusal, outcome or gap (Plan 00267 Task 8.1).
+- A send left tried at a restart is looked for among this member's own events (a `senders`
+  filter), back to its charge: one older than 500 events is no longer posted twice, and a read
+  that reaches its cap fails the recovery instead.
+- `back` is posted after a disconnect however busy main has been since the member's last notice.
+- The receipts of an open send are read on from where the last read stopped, never refused for
+  the reports room's size.
+- The `gap:` line names the coordinator's window read over the gap's times; a worker is told to
+  ask the coordinator.
+
+## 3.124.613 — container 2.84.580
+
+- The host's trusted git remotes (gitx, which the launcher's front is built with) read the
+  owner's three forms, org/\*, org/name\* and org/name (#471): org/name with or without .git and
+  never org/name-other, org/name\* within one path segment and only for ssh remotes. An https
+  trusted remote is org/\* or org/name, scoped by git's own URL match; an https org/name\* line
+  is refused (list each https repository, or use org/\*). An older entry ending in / is read as
+  org/\*.
+- gitx applies the host's own credential-helper resets itself, so one entry never empties the
+  logins of another entry of its organisation.
+- Built on F44's 3.124.603 (image 2.84.580); the image is unchanged.
+
+## 3.124.612 — container 2.84.612
+
+- Merged with F44 3.124.603 (container 2.84.580, below), so one image carries both.
+- A human's answer to a question is never hidden from `teamchat questions`' unanswered posts by
+  an agent post that could not have read it. An agent post in a question's thread now answers
+  only the post it replies to and those before it: a thread opener queued while the human
+  answered, or any post sent late, leaves the answer unanswered and does not mark the question
+  waiting. The coordinator's own posts not yet echoed follow the same rule.
+- `teamchat questions --digest` never links a question's root: a waiting question whose thread
+  holds no post yet (asked before 3.124.610, or whose opener was refused) gets its quiet opener
+  first, with its own `sent` record, and its line links to that opener.
+
+## 3.124.611 — container 2.84.611
+
+- Review fixes to 3.124.610 below: a refused thread opener no longer fails `ask-human`, whose
+  question is already posted (a retry would ask it twice); it exits 0 with one `sent`. The
+  opener's text no longer assumes the question has options.
+
+## 3.124.610 — container 2.84.610
+
+- teamchat's `ask-human` posts a first, quiet post in each question's thread as soon as the
+  question is posted, so the thread exists from the start, and `teamchat questions --digest`
+  links each question to the newest post in its thread (its root only while the thread is
+  empty). Lightning opens the thread view only for a link to a post inside a thread; a link to
+  the question itself scrolls to the message (issue 506). The coordinator and member skills say
+  so: `ask-human` now prints a second `sent` record, its thread's opener.
+
+## 3.124.603 — container 2.84.580
+
+- F44 3.124.580 (container 2.84.580, below) merged with Plan 00266 Task A.7's 3.124.600-602, so
+  one image carries both; nothing else changed.
+
+## 3.124.602 — container 2.84.572
+
+- Host `cc`'s approval digest no longer changes between reads of unchanged files when the
+  settings name programs under two or more keys, which would have refused an approved checkout.
+- The image is unchanged.
+
+## 3.124.601 — container 2.84.572
+
+- `run.bash`'s issue reporter starts claude through `cc-claude` when it cleans a log.
+- A program a setting names by a bare word (`bash stop.sh`, an MCP server's `server.js`) is
+  covered too; a checkout whose path holds a space is read right; one import beside many skills
+  no longer makes a checkout unapprovable; a refusal that lists no file says why.
+- Not covered, by measurement and design: the hooks daemon the hooks run (issue #508), and a
+  file changed while claude runs (issue #507).
+- The image is unchanged.
+
+## 3.124.600 — container 2.84.572
+
+- Host `cc`'s approval of a checkout (`ccy-teams approve claude-config`, Plan 00266 Task A.7)
+  now also covers the programs its settings run from inside the checkout (hooks, the status
+  line, MCP servers), everything under `.claude/hooks/`, `rules/`, `agents/`, `commands/` and
+  `skills/`, and every CLAUDE.md in a sub-folder (the owner's decision of 3 Dec). Every checkout
+  is asked about once more after the deploy.
+- A refusal lists the changed files in words (each with what it is) and the one command;
+  the approval lists them, shows the changed lines when asked, then asks `[y/N]`.
+- Speech-to-text post-processing starts claude through `cc-claude`, in its own folder.
+- The image is unchanged.
+
+## 3.124.581 — container 2.84.581
+
+- A stat's error is read before a path is taken for absent, in 49 places of the Go tools (Plan 00266
+  decision (b); the rule `project_stat_error_dropped` is now blocking). A path that could not be
+  looked at is no longer "not there": `transcript.For` no longer lets `RepairLauncher` take an
+  unreadable transcript for an absent one, a restore of a session whose directory could not be
+  looked at is refused as `directory-unreadable` (not `directory-gone`), and a failure to look
+  at a file is said where it used to be read as a missing one or skipped.
+- Its review fixes: a transcript that could not be read is not taken for an absent one by the
+  callers of `transcript.For` either (a record marked fresh-if-no-conversation is not started
+  fresh, its seat is not freed, and `RepairLauncher` does not take the other launcher's); a kit
+  whose `bin` became a file is rebuilt as before; a usage cache entry that could not be looked at
+  is said so.
+
+## 3.124.580 — container 2.84.580
+
+- teamchat's Matrix client reads how long ago an account was last active (`last_active_ago`).
+  The status record's member rows gain an optional `last_active_ms`, so the lost-seat question
+  of `ccy-teams seats add` can say when a seat was last active (Plan 00269 decision 3.1-a).
+
+## 3.124.572 — container 2.84.572
+
+- The coordinator skill's generic rules (3.124.570 and 3.124.571 below, issue 505) and F44's
+  3.124.551 (image 2.84.551) in one image: everything both carried, nothing else changed.
+
+## 3.124.571 — container 2.84.571
+
+- Review fixes to 3.124.570 below: the guard sentence of the branch clean-up rule kept, the
+  digest's parts not repeating its last line.
+
+## 3.124.570 — container 2.84.570
+
+- The teamchat coordinator skill (and the kit's copy) carries generic coordination rules a
+  project layer used to hold: the status digest's timing and parts (decisions waiting, what was
+  done, and a last line saying what the human must do), issues and pull requests linked by full
+  URL behind a label, and an answer to named options that is one of them or says why none fits.
+  To stay within the skill's size cap, wording that restated another rule was shortened: the
+  reply rule in section 2 now points at section 3, section 12 points at section 8, and the
+  closing "close threads when they are done" in section 6 is left to its Close bullet.
+
+## 3.124.551 — container 2.84.551
+
+- Two or more LXC seats of one team and role placed for one checkout are told apart in words,
+  never by seat number (Plan 00269 Task 4.1): at a terminal `teamchat seat handle` and
+  `teamchat guest remove --checkout` offer a menu of the seats as the launch chooser shows them
+  (role, when it last ran, its conversation's first prompt, and when it was placed); in a pipe
+  `--newest` or `--oldest` takes the one placed last or first; with neither and no terminal the
+  refusal lists the seats and names both ways. `guest remove` takes `--checkout` (with `--role`,
+  `--newest`, `--oldest`) in place of `--key`, which only the host's play gives. The menu marks
+  the oldest and newest seat, so it says which word the renewal pipe needs.
+- A numbered-line question with no width set draws its heading on one line, as documented; it
+  was wrapped two cells wide (`ccy-teams`, the ccy build lock's question, `histclean`).
+
+## 3.124.541 — container 2.84.540
+
+- Plan 00266 Phase B with F44's 3.124.532 (image 2.84.532, Plan 00269 below) in one image.
+- A plain host `cc --teams` whose seats have no record starts a new conversation, as before
+  3.124.518, even when a session that held the seats recorded one with no cc transcript; only
+  the seats' own records answer it. A restore still asks the session records.
+
+## 3.124.540 — container 2.84.540
+
+- Plan 00266 Phase B (3.124.518 and 3.124.519 below) and F44's 3.124.520 (image 2.84.520) in one
+  image: everything both carried, nothing else changed.
+
+## 3.124.519 — container 2.84.518
+
+- A restore of a host `cc` session that ran in a directory below its checkout's top, its own
+  record gone, is resumed by its seats' records, which are read in the checkout.
+- A checkout reached through a link finds a host session's transcript where Claude Code keeps
+  it, under the path with its links resolved.
+
+## 3.124.518 — container 2.84.518
+
+Plan 00266 Phase B (3.124.502 and 3.124.503 below, image 2.84.503) together with F44's 3.124.517
+(image 2.84.517), which built a host seat's recorded conversation twice (issue 444 there, Task
+B.4 here). The two are one now; the image is rebuilt with both.
+
+- A host `cc` seat's record names its launcher (`"launcher":"cc"`) and the directory cc ran in,
+  so `SeatRan`, the seat rows, `seats recent`, `seats conversation`, the restore and a plain
+  `cc --teams` all read the one record, where host Claude Code keeps that directory's
+  transcript. A record the first host records wrote (`"kind":"cc"`) is still read.
+- A start of one launcher over seats whose record is the other's is refused as
+  `other-launcher`, naming the launch that resumes it; seats whose records name both launchers
+  are refused as ambiguous.
+- cc-run's end says the conversation the host seats last ran and the launch that resumes it. When
+  the record cannot be written the failure is said, and a clean claude exit becomes a failure;
+  a failing one keeps claude's own status.
+
+## 3.124.532 — container 2.84.532
+
+- Asking for help is help: `teamchat --help`, `teamchat <verb> --help`, `pingbus-status-line --help`, `ccy-token-usable --help` and every other Go command and verb print their usage on
+  stdout and exit 0 before anything is read, run or changed (before, most exited 64, and some
+  verbs took `--help` as an operand and acted). `internal/helpcheck` holds every command to it
+  (Plan 00269 part (e)).
+
+## 3.124.531 — container 2.84.531
+
+- The LXC renewal pipe quotes the bus's command whole, so ssh keeps sudo's empty prompt word
+  (it used to take `teamchat-admin` for the prompt). `seat handle --role` takes coordinator or
+  worker, reads every seat's role from the newest roster the seats cache, and treats a cache that
+  does not decode as none (Plan 00269 decision 4.1-a part (d) reviews).
+
+## 3.124.530 — container 2.84.530
+
+- The LXC renewal pipe teamchat prints fails fast: a `teamchat seat handle` that fails stops it
+  before the bus is asked, and a failed reissue fails the whole pipe (Plan 00269 decision 4.1-a,
+  part (d)).
+- `teamchat seat handle --role coordinator|worker` chooses among several LXC seats of a team
+  placed for one checkout by role, in words; its refusals say the seats' roles, never a seat.
+
+## 3.124.520 — container 2.84.520
+
+- A v2 team's `teamchat_element_teams` entry may name `client`, `lightning_diagnostics` and
+  `lightning_look_from` (Plan 00282 Task 1.2), and the two Lightning user units of the teamchat
+  Element play are Go text in `internal/teamchat/unitfiles`, judged by the unit gates, instead of
+  static files. The declaration reader and the unit package are Go source the pre-commit hook
+  counts among the image's sources, so it asks for a bump; no binary in the image imports the
+  declaration, element, lightning or unitfiles packages for these, so none changes behaviour.
+
+## 3.124.517 — container 2.84.517
+
+- The Plan 00265 line (3.124.514 to 3.124.516 below) and F44's 3.124.500 and 3.124.501 in one
+  image: everything both carried, nothing else changed.
+
+## 3.124.516 — container 2.84.516
+
+- Review fixes to 3.124.515: `ccy-sessions restore` of a `cc --teams ... --fresh` session drops
+  `--fresh` instead of refusing the record; cc says it resumes a conversation only once its seats
+  are taken; a host seat's link that finds a newer signal past its time no longer tells an older
+  one still owed.
+
+## 3.124.515 — container 2.84.515
+
+- teamchat: a host seat's keeper holds an operator signal until its link says the session has
+  taken it (the new control message `taken`), and tells it to each link that starts until then,
+  so a link that ends with the signal still owed loses nothing.
+- cc: a plain `cc --teams <team>` resumes the conversation its seats recorded as a host one run in
+  the same directory, and says so; `--fresh` starts a new one; a record it cannot resume is
+  refused before any seat is taken, naming `--resume <id>` and `--fresh` (issue 444).
+
+## 3.124.514 — container 2.84.514
+
+- teamchat: an operator signal's time (its warning's minutes, or a withdrawal's ten) is worked
+  out in one place, `state.OperatorSignal.UntilMS`, which refuses a signal whose minutes break
+  the file's bound (a week) instead of letting minutes times a minute wrap; the keeper and the
+  link both use it (rule `project_duration_overflow`).
+
+## 3.124.513 — container 2.84.513
+
+- The Plan 00265 line (3.124.510 to 3.124.512 below) and F44's 3.124.492 in one image:
+  everything both carried, nothing else changed.
+
+## 3.124.512 — container 2.84.512
+
+- The review of 3.124.511: a host seat's link tells operator signals in the order given, so a
+  withdrawal never arrives before its warning; it states the minutes left, and tells none past
+  its time; a withdrawal reaches the host seats even when a project refuses it; the countdown's
+  count includes them (Plan 00265 R87).
+
+## 3.124.511 — container 2.84.511
+
+- `ccy-sessions notify` (and the reboot countdown) tells a host `cc --teams` session that is a
+  team seat by teamchat: it writes the signal into the seat's control directory, and the seat's
+  link delivers it into the session as an OPERATOR SIGNAL, once per signal, a withdrawal too.
+  Such a session is named "told by teamchat", no longer "not shown"; a cc session that is no
+  seat still is (Plan 00265 R87). The member skill names the new kind.
+
+## 3.124.510 — container 2.84.510
+
+- The Plan 00265 line (3.124.450 to 3.124.459 below) and F44's 3.124.490 and 3.124.491 in one
+  image: everything both carried, nothing else changed.
+
+## 3.124.503 — container 2.84.503
+
+- A take whose seat is held by another session, where the session records cannot tell whether
+  that session is the taker's earlier name, is refused as held (with the cause) rather than as a
+  bare error, so the launchers give its ways on again (Plan 00266 Task B.5 review, finding 4).
+  The image's teamchat seat store carries the change.
+
+## 3.124.502 — container 2.84.502
+
+Plan 00266 Phase B (3.124.493 to 3.124.496 below, image 2.84.493) together with F44's 3.124.500
+and 3.124.501 (image 2.84.501), which follow this entry. The image is rebuilt with both.
+
+- `ccy-teams seats recent` lists the working directory's checkout's teamchat seats, ccy and cc,
+  that last ran there, newest first, in words, and resumes the one picked with its own installed
+  launcher, which goes on with its recorded conversation. A seat a session holds is not started
+  again: picking it names its re-attach, or its restore when the session is not running (75). It
+  is the way back to a host cc seat after a reboot; `ccy-sessions restore`'s refusal of one now
+  names it (Plan 00266 Task B.8).
+- The project rule `project_seam_commands` flags a program run by the bare name `ccy` or `cc`:
+  both are shell aliases, so PATH finds no `ccy` and finds the C compiler for `cc`.
+
+## 3.124.501 — container 2.84.501
+
+F44's.
+
+- The LXC renewal pipe teamchat prints passes `teamchat seat handle` its required `--user`, so
+  the pipe runs as printed (Plan 00269 decision 4.1-a review).
+
+## 3.124.500 — container 2.84.500
+
+F44's.
+
+- teamchat's fix texts that give a seat a new credential (a member's status, the health view,
+  `teamchat-admin team rotate-ca`) name no handle to type: a podman or host seat is renewed on
+  its machine with `ccy-teams seats renew <team>`, an LXC seat on another host by a pipe whose
+  handle the new `teamchat seat handle` supplies from the container (Plan 00269 decision 4.1-a).
+
+## 3.124.496 — container 2.84.493
+
+The image is rebuilt: `internal/term`, which its commands build from, gains the shell word of a
+home path.
+
+- A take releases a hold by another session of the same checkout and seat only when that
+  session's name predates the seat naming of 3.124.55 (a rename). A second launch of a seat no
+  longer takes it from a session that is restorable or still starting (Plan 00266 Task B.5,
+  review).
+- A held seat whose session is neither running nor starting (its hold from before this boot,
+  older than 10 minutes, or of no known time) reads "Not running, held by session X: restore
+  it", and its way on is the restore alone, with no tmux attach (Tasks B.6 and B.7, review).
+
+## 3.124.495 — container 2.84.492
+
+- A seat taken in the last 10 minutes whose session's keeper is not running yet is shown as
+  "Starting up in session X" in the seat chooser and every seat refusal, whose way on says to
+  wait rather than start another copy (Plan 00266 Task B.7). The image is unchanged.
+
+## 3.124.494 — container 2.84.492
+
+- A seat refusal's ways on name, for each held seat, the session holding it, the tmux session it
+  runs in with the attach a person types (`tmux -L ccy attach-session -t =<session>`), and
+  `cd <checkout>` before `ccy-sessions` and its restore (Plan 00266 Task B.6). The image is
+  unchanged.
+
+## 3.124.493 — container 2.84.492
+
+- A seat held by a session's own earlier name (a rename, as 3.124.55's session-name change made)
+  no longer refuses the renamed launch: once the earlier name's keeper is gone, the take
+  releases its holding and goes on (issue #448 defect 2, Plan 00266 Task B.5). The earlier
+  name is a record of the same launcher, in the same checkout, naming the same seat; a live
+  one keeps the seat. The image's teamchat seat store carries the change.
+- `ccy-teams seats sweep` asks the restore's own seat check (`seat-not-declared`,
+  `seat-wrong-kind`), so it frees the seat of a record a restore refuses for its seats, and keeps
+  it when the seats cannot be judged; a pool seat name that is no seat handle is now an error.
+
+## 3.124.492 — container 2.84.491
+
+- Plan 00266 Phase B's launcher changes (3.124.420 to 3.124.429 below, built on container
+  2.84.402) together with F44's 3.124.490 and 3.124.491. The image is F44's 2.84.491.
+
+## 3.124.492 — container 2.84.492
+
+F44's own 3.124.492, made beside Plan 00266 Phase B's entry of the same number above; 3.124.496
+(container 2.84.493) carries both.
+
+- teamchat in the image builds every text of `member reissue` from one home, which a verb's help
+  now names too (Plan 00269 decision 4.1-a); the words a person reads are unchanged.
+
+## 3.124.491 — container 2.84.491
+
+- `helpers/agent_bus/element.py`, baked into the image, checks a team's `lightning_tripwire`
+  after its `lightning_look_from`, as agent-bus-lightning does (Plan 00268 Task 1.8). The image
+  never runs that check: no change in what the image does.
+
+## 3.124.490 — container 2.84.490
+
+- `internal/systemd`, which the image's Go commands are built with, gains
+  `SetUserScopeMemory` (`systemctl --user set-property --runtime`) for the Lightning memory
+  tripwire on the desktop (Plan 00268 Task 1.8). Nothing in the image calls it: no change in
+  what the image does.
+
+## 3.124.459 — container 2.84.459
+
+- When main holds more since a member's previous run than the read's page cap, its take
+  re-sends an attempted goodbye by its recorded transaction and says so, rather than retrying
+  the take for ever; no `back` is posted then, said too; `sent` names the receipts read's page
+  cap with what to do, rather than an internal error (Plan 00265 R94 review).
+
+## 3.124.458 — container 2.84.458
+
+- teamchat's read of the receipts to a member's sends, and its read of a member's latest
+  lifecycle notice, refuse when they reach their page cap with every event still inside the
+  bound, naming the cap and what they read, instead of answering a part as the whole; a
+  `disconnected` notice is then not posted (Plan 00265 R94).
+
+## 3.124.457 — container 2.84.457
+
+- The questions room's backward build, which has no page bound, refuses a page whose end token
+  is the one it was read from, so a server that does not move cannot hold it in a loop (Plan
+  00265 R94 review).
+
+## 3.124.456 — container 2.84.456
+
+- teamchat's reads of a room's history end only on a page with no end token: an empty page
+  with one is read past, so the receipts a member reads, a sync gap's fill, the questions
+  build, a send's recovery and the lifecycle notice scan no longer stop short on it (Plan 00265
+  R94; rule `project_empty_page_end`).
+
+## 3.124.455 — container 2.84.455
+
+- `teamchat history --since`: a page never ends inside a millisecond, so paging by
+  `next_since_ms` repeats and skips nothing; the `window` record counts in `left_out` the events
+  in the window that do not read as their sender's; an event with no `origin_server_ts` is an
+  error, and an empty page with an end token is read past (Plan 00265 R81 review).
+
+## 3.124.454 — container 2.84.454
+
+- `teamchat history --since <time> [--until <time>]` is the coordinator's read of its team's
+  room by time window (Plan 00265 R81): RFC 3339 or Unix milliseconds, every message in the
+  window read back page by page (to 20,000 events back; a window past that is refused, naming
+  the bound), the oldest `--limit` (100, at most 1000) given, then a `window` record whose
+  `next_since_ms` starts the next page. A worker is refused by role and keeps the latest read.
+- `teamchat history --shape` gives each event of any type, state events included, as a `shape`
+  record without its body: type, time, sender and role, relation and target, and content size.
+
+## 3.124.453 — container 2.84.452
+
+- A host seat's record names the directory claude ran in with its links resolved, and only one in
+  the checkout is read or written; a ccy launch over a host seat's record refuses it, naming
+  `cc --teams`.
+
+## 3.124.452 — container 2.84.452
+
+- `ccy-teams seats forget <team> [--allow-known-team <team>]` takes the free teamchat pool
+  seats of a retired team out of the working directory's checkout (Plan 00265 R75): each goes to
+  the pool quarantine with its credential unlinked, no server is contacted, and the choosers stop
+  offering the team. A held seat is kept and named (75); a team this machine still knows is
+  refused as for `seats abandon` (78) unless the override repeats it. Which teams to forget is
+  the owner's call. `seats abandon`'s known-team refusal now ends "If the team is gone for
+  good, repeat with --allow-known-team <team>" (it said "If its server will never answer again").
+
+## 3.124.451 — container 2.84.402
+
+- A teamchat seat's end writes the status ccy-teams was given to the checkout's
+  `.claude/ccy/pingbus/disconnect.log` (`ccy-teams is told the session ended with status N`), so
+  a session whose container was stopped from outside (143 or 137, as at a shutdown) can be told
+  from one that ended (Plan 00265 R89).
+
+## 3.124.450 — container 2.84.402
+
+- A host `cc --teams` session's end records the conversation it ended in for its seats
+  (issue 444), as a host record naming the directory claude ran in, in the checkout's
+  `.claude/ccy/seat-conversations/`. The seat rows, `ccy --teams`' pick and
+  `ccy-sessions restore`'s seat pass read that transcript from the host's Claude home, so a host
+  seat shows when it last ran and its first prompt instead of never having run. A ccy seat's
+  record is unchanged. Going back below 3.124.450 makes a checkout holding a host record refuse
+  that seat's record until it is rewritten.
+  `cc` does not yet resume the recorded conversation by itself.
+
+## 3.124.429 — container 2.84.402
+
+- `ccy-teams seats conversation <team>` with no seat record (a session killed before its end
+  wrote one) asks the session records under both launchers instead of assuming ccy: it takes the
+  one that names a conversation, refuses when both do, and gives the ways on for each launcher it
+  could not tell apart (Plan 00266 Phase B review).
+- `docs/ccy.md` says `seat-not-declared` also covers seats that could not be judged, and
+  `docs/agent-bus.md` gives cc-run's exit status.
+
+## 3.124.428 — container 2.84.402
+
+- `ccy-sessions restore`, `--check` and `declare` start a teamchat record only on seats its
+  checkout's pool declares, of the record's kind (podman for ccy, host for cc): `seat-not-declared`
+  and `seat-wrong-kind`, each naming the seat and the add of a seat of the right kind (Plan 00266
+  Task B.2).
+
+## 3.124.427 — container 2.84.402
+
+- Plan 00266 Phase B review findings:
+  - `ccy-teams seats sweep` frees a stranded seat whose record a restore refuses as
+    `checkout-refused` or `token-not-a-name`, judged by the same code as `ccy-sessions restore`
+    (`registry.CheckoutRefusal`, `registry.TokenNameRefusal`); a checkout that cannot be judged
+    now keeps the seat.
+  - A record marked fresh-if-no-conversation whose seats ran the other launcher (ccy or cc) is
+    refused, never started fresh over their conversation.
+  - `ccy-teams seats conversation <team>` answers for a host cc seat by its cc record and names
+    `cc --teams` in its ways on; `--set` on seats with no record yet takes the launcher whose
+    transcript holds the conversation (refused when both do). Rule
+    `project_transcript_launcher` now also flags a constant launcher inside
+    `internal/conversation`.
+  - `cc-run` exits with claude's own status; a seat-record sync or end that fails is said on
+    stderr, and fails a run whose claude exited 0.
+  - A restore's `--token` lookup no longer treats a value with a slash as a file.
+
+## 3.124.426 — container 2.84.402
+
+- `ccy-sessions restore` judges a record's checkout where its path resolves (Plan 00266 Task
+  B.2, review fix): a link higher up the path no longer carries a record to the home directory,
+  a directory under a HOME that is itself a git repository is not a checkout, and a restore with
+  HOME unset refuses rather than passing the record unjudged.
+
+## 3.124.425 — container 2.84.402
+
+- The seat sweep frees a seat only on a refusal that stays until a person acts (Plan 00266
+  Task B.4, review fixes): the record's directory is not there, its prefix names no launcher, it
+  holds words a restore never replays, or the start decision refuses it for good. A record or
+  directory that could not be read now keeps the seat and is said, instead of freeing it.
+- `docs/ccy.md` lists the restore's `checkout-refused`, `token-not-a-name` and
+  `claude-config-unapproved` reasons.
+
+## 3.124.424 — container 2.84.402
+
+- `ccy-sessions restore`, `restore --check` and `declare` start a record only in a checkout
+  (Plan 00266 Task B.2): its directory must be in a git work tree, not a symbolic link, and not
+  the home directory or above it (`checkout-refused`), and its `--token` must be a token's name
+  in the pool, never a path (`token-not-a-name`). Each refusal says how to put it right.
+
+## 3.124.423 — container 2.84.402
+
+- The per-minute seat sweep (`ccy-teams seats sweep`) frees a seat whose session can never come
+  back to it (issue #448, Plan 00266 Task B.4): its hold predates this boot, its keeper is not
+  running, and a restore's start decision refuses its record. The sweep's line says why. A
+  session still starting this boot, one running now, and one a restore would start keep their
+  seats.
+- The boot time (`btime` of `/proc/stat`) has one reader (`internal/boottime`), which
+  `ccy-sessions set-going`, `ccy --build-lock` and the sweep share.
+
+## 3.124.422 — container 2.84.402
+
+- A host `cc --teams` seat's record restores (issue #448, Plan 00266 Tasks B.1 and B.4): a seat
+  record now names the launcher that ran the seat (`"launcher":"cc"`; a ccy record is written as
+  before), host cc's end writes its seats' records as cc's (a reboot's end included), and a cc
+  restore with no record of its own resumes by them, its transcript looked for under Claude's
+  home. A start of one launcher never resumes the other's conversation and says which to run.
+  `ccy-teams seats conversation --set` keeps the seats' launcher.
+- A host cc record whose checkout's CLAUDE.md files, hook settings or MCP list are not approved
+  is refused by `ccy-sessions restore` and `--check` as `claude-config-unapproved`, naming
+  `ccy-teams approve claude-config <checkout>`, instead of starting a pane that stops there.
+- Rule `project_transcript_launcher`. The image is unchanged.
+
+## 3.124.421 — container 2.84.402
+
+- The review of 3.124.420: `ccy-teams approve claude-config` shows every changed line (only a
+  refusal's diff is cut short), the CLAUDE.md and CLAUDE.local.md files above the checkout are
+  covered too, an import after a Unicode space or with an escaped space is followed, and prose
+  `@words` naming no file no longer make a checkout unapprovable. The image is unchanged.
+
+## 3.124.420 — container 2.84.402
+
+- Host `cc` starts claude only when the checkout's hook settings (`.claude/settings.json`,
+  `.claude/settings.local.json`), `.mcp.json` and CLAUDE.md files (with their `@` imports) are
+  the content a person approved (Plan 00266 Task A.7, issue #445). Otherwise it refuses before
+  claude starts, prints what changed since the approval, and names
+  `ccy-teams approve claude-config <checkout>`. A checkout with none of these files starts as
+  before. The image is unchanged.
+- Upgrading: the first `cc` in each checkout that has these files refuses until it is approved,
+  a `cc --teams` seat's restore after a reboot included.
+
+## 3.124.402 — container 2.84.402
+
+- teamchat in the image fixes the review of 3.124.401: the part of a refused batch that was
+  written keeps the slots of only the items it left pending, not of the drops it wrote (those
+  are judged again, and would take their slot twice), and a limit window kept for the member's
+  life no longer grows a list of its slots.
+- Upgrading: an `ack` recorded before 3.124.401 and read again after a restart is told
+  `recorded` once more (a duplicate receipt, never a lost one). Going back below 3.124.401 can
+  leave a seat's store unreadable once it holds a recorded answer, as an older teamchat refuses
+  the new `recorded` list (the open question of issue #24).
+
+## 3.124.401 — container 2.84.401
+
+- F44 (3.124.400 below) merged with the Plan 00267 residual fixes, whose own branch number
+  (3.124.400) was taken by F44 meanwhile.
+- teamchat in the image fixes three residuals of the Plan 00267 duplicate-line fixes: `recv`
+  hands no item before the slot it is held to, as no delivery does; the part of a refused batch
+  that was written keeps the receive-rate and delivery-budget slots it took, so the rest is not
+  booked into the same slots; and a `recorded` receipt is deduped by the answer's own event (a
+  new `recorded` list in the seat store, omitted when empty), so a second answer from the same
+  addressee gets its receipt and a late answer read again is not told twice.
+
+## 3.124.400 — container 2.84.400
+
+- The Matrix client list `src-go/internal/matrixclients/clients.json` is its own source of
+  truth (Plan 00282 Task 1.2): no test holds it byte-equal to the v1 pingbus copy. A comment
+  change in the image's Go source; the image is rebuilt.
+
+## 3.124.391 — container 2.84.391
+
+- F44 (3.124.390 below) merged with the Plan 00267 duplicate-line fixes, whose own branch
+  numbers (3.124.370 to 3.124.377) never reached F44; the entry below is theirs.
+- teamchat in the image fixes the findings of the Plan 00267 duplicate-line check: a delivery
+  never carries an item held to a later slot, and a redaction leaves an item the session was
+  handed or that was declared missing. A `recorded` receipt already posted is not owed again
+  after a restart, and an unproven ping whose bounce is refused waits for its next forge check
+  instead of spending one per look. A full agent share of pending no longer stalls the sync on
+  an item that is not held (it is dropped `rate`, and bounced when its sender is owed one), and
+  an answer so dropped no longer settles its ping. An answer found stale when it is checked
+  again (held for its forge check, or restored) is recorded against its ping, and its sender
+  told `recorded`, instead of vanishing. The receive flood limit and the delivery budget hold
+  an agent's event at most an hour, and a ping awaiting an answer no later than its deadline;
+  past that it is dropped and bounced (`rate`, or `expired`). A batch owing more receipts
+  than the receipt queue holds (a flood read back after a gap) is no longer refused whole on
+  every fetch: the part that fits is written, and the rest follows as the queue drains. An
+  event already dropped and bounced is never delivered when read again, and an item kept for
+  a retry is not fetched again on every `recv`.
+
+## 3.124.390 — container 2.84.390
+
+- `teamchat status` (Plan 00282 Task 2.10): a team record carries a `problems` list, each with
+  what is wrong and the fix, for a team stopped on a bad bundle and for a missing `gh` login
+  on a forge check. Before, the first reached only `status.json` and the keeper report, and the
+  second only the link log.
+- The teamchat member skill (Plan 00282 Task 2.9) carries three things the v1 skill had and v2
+  lacked: pings first with the plain-text line protocol between agents, a report at every
+  checkpoint in a short house style, and a pointer to `teamchat history` (a record of past work,
+  never a new request) for a session taking over a seat. Other wording is tightened to stay under the 8192-byte cap. The image is rebuilt.
+
+## 3.124.350 — container 2.84.350
+
+- F44 merged into the v2-smoke landing, with Plan 00269's seat add (3.124.275 to 3.124.310 below). The copy of Plan 00267 Phases 2-4 that F44 carried
+  (3.124.290 to 3.124.296 below) is superseded by the v2-smoke implementation of Plan 00267,
+  which is the teamchat in this launcher and image; the entries below are kept as history.
+
+## 3.124.321 — container 2.84.321
+
+- The teamchat member and coordinator skills fit their size limits again: the coordinator's
+  "Status digests to the human" section, which the merge held twice, is one section, with the
+  `teamchat permalink` line. Finding the repository a directory is in stops at
+  `GIT_CEILING_DIRECTORIES`, as git does, and the check of a checkout's git directory no longer
+  fails when a git running beside it removes a temporary entry.
+
+## 3.124.320 — container 2.84.320
+
+- The v2-smoke line (Plans 00265 and 00266) merged onto F44: every change listed below under
+  either line's versions is in one launcher and one image. Run by its source path, the launcher
+  refuses each flag the Go front answers, the checkout-file flags as well as the launch-config,
+  network, Claude Code version and token-usage ones. A new team's Lightning settings start with
+  Enter inserting a newline and the spaces rail hidden; a team that takes another team's look
+  takes that team's values for both.
+
+## 3.124.310 — container 2.84.310
+
+- The landing of 3.124.280 (Plan 00269) with 3.124.266 and 3.124.296 (F44); no change of its own. The
+  image carries both sides' changes, so it is rebuilt.
+
+## 3.124.280 — container 2.84.280
+
+- The landing of 3.124.275 (Plan 00269) and 3.124.263 (F44) together; no change of its own. The
+  image carries both sides' changes, so it is rebuilt.
+
+## 3.124.275 — container 2.84.275
+
+- The landing of 3.124.201 (Plan 00269) and 3.124.260 (F44) together; no change of its own. The
+  image carries both sides' changes, so it is rebuilt.
+
+## 3.124.296 — container 2.84.296
+
+- teamchat in the image leaves an item the session may already have read (handed to `recv`, or
+  in a delivery watched as missed) to its ack or late find when the admin redacts it, instead
+  of bouncing it `redacted`; a restored item its second judgement ignores as already seen or
+  not addressed bounces nothing, instead of `stale` (Plan 00267 Phase 4 review).
+
+## 3.124.295 — container 2.84.295
+
+- teamchat in the image tells an agent sender, with a `held` receipt in the reports room, why
+  its item waits once it has gone five minutes unproven: its limit, its forge recheck, missing
+  from the transcript, or a session not taking deliveries (`absent`); once per reason, sent
+  again only when the reason changes (Plan 00267 Task 4.1b).
+- teamchat in the image owes the sender of an ack, or of a stale answer, that it records and
+  does not show a `recorded` receipt (Plan 00267 Task 4.1d).
+
+## 3.124.294 — container 2.84.294
+
+- teamchat in the image owes an agent sender a `delivered` receipt when its item is proven in
+  the session's transcript (also at a late find) or acknowledged after `recv`, queued in the
+  same store write and posted in the reports room. A delivery or `recv` hand-out waits while
+  the receipt queue lacks room for the receipts its items will owe, and a bounce never takes
+  that room, so no receipt is lost (Plan 00267 Task 4.1).
+- teamchat in the image keeps an item lost after it was judged deliverable (the admin redacted
+  it, it would not render, or it failed its second judgement when read again) in the drop
+  ledger, its sender bounced `redacted`, `render`, `gone` or the verdict's reason, instead of
+  removing it with only a log line (Plan 00267 Task 4.1).
+
+## 3.124.293 — container 2.84.293
+
+- teamchat in the image drops a ping held for a forge recheck that went stale while held (an
+  answer the recheck would only record) into the drop ledger, `stale`, and bounces its sender,
+  instead of removing it with no trace (Plan 00267 Task 3.2 review).
+
+## 3.124.292 — container 2.84.292
+
+- teamchat in the image holds a referenced ping whose forge check answers transiently
+  (`unresolved`, `forge-rate`, a forge that is down or has no login) instead of dropping it,
+  and asks the forge again after the ping's age (at least 30 s, at most 10 min), until an hour
+  from its send or, for a verb that waits for an answer, its answer deadline. Proven, it is
+  delivered (marked late when held past its age); disproved, or still unsure at the deadline,
+  it is dropped into the ledger and its sender bounced with the reason (Plan 00267 Task 3.2).
+  A held item is never shown, by a delivery or `recv`, before the forge proves it.
+- teamchat in the image no longer delivers an item that the flood limit or the delivery budget
+  holds to a later time early, beside another item of its team that falls due first.
+- A restored item fetched again after a restart is judged as replayed history: one held past
+  its age is delivered marked late instead of dropped `stale`.
+
+## 3.124.291 — container 2.84.291
+
+- teamchat in the image no longer stalls for ever on one batch that owes more bounces than its
+  receipt queue can hold (a gap fill reads up to 2000 events at once): once the queue is empty
+  the batch is written, the bounces that fit are queued first for the judged drops (an expired
+  ping before a rate overflow), and each bounce past the queue's room is withheld and named in
+  the link log; its drop owes none, and the ledger keeps the newest 256 of those (Plan 00267
+  Phase 3 review). A batch meeting a queue that still holds receipts waits for it to drain, as
+  before.
+
+## 3.124.290 — container 2.84.290
+
+- The landing of F44's 3.124.263 into Plan 00267's Phase 3 work; no change of its own. The
+  image carries both sides' changes, so it is rebuilt.
+
+## 3.124.270 — container 2.84.270
+
+- teamchat in the image bounds the Phase 3 holds (Plan 00267 Phase 3 review): a limit holds an
+  item at most one hour, and a ping whose verb waits for an answer no later than its deadline;
+  past that the item is dropped (`rate`, or `expired` for the ping) and its sender bounced. A
+  full pending share drops an item that owes no bounce (an admin's notice, one carrying a
+  receipt) with bounce `none` instead of stalling the sync; an answer so dropped leaves its ping
+  to time out, and the `held back:` count leaves it out.
+
+## 3.124.265 — container 2.84.265
+
+- teamchat in the image carries Plan 00267 Phase 3, first part: the flood limit and the
+  delivery budget hold an agent's item and deliver it later instead of dropping it, and a full
+  pending list bounces a held item `rate` instead of losing it. An item read again from history
+  after its age limit is delivered marked `late:`. A ping whose answer is no longer awaited
+  bounces `expired`.
+
+## 3.124.250 — container 2.84.250
+
+- teamchat in the image carries Plan 00267 Phase 2: a drop addressed to this member is kept in
+  the store's drop ledger with its bounce, which is posted as a `teamchat.receipt` in the
+  reports room and never dropped; a delivery waits while the read receipt queue lacks room, so
+  no read receipt is lost.
+
+## 3.124.266 — container 2.84.263
+
+- `ccy-sessions wind-down --team TEAM` leaves out the session it runs in (found from its tmux
+  pane), since that session's turn is waiting for the command; and the `wind-down` and
+  `shut-down` verbs' authority sentence tells a machine's host seat to run it once the team's
+  other seats there have answered. Its `--help` lists `--team`. `shut-down` still only winds down:
+  ending the sessions waits on the owner's decision about the restore record (Plan 00283). The
+  image is rebuilt with the skills and sentence; `ccy-sessions` is rebuilt too.
+
+## 3.124.265 — container 2.84.262
+
+- The teamchat member skill tells a seat what a `wind-down` or `shut-down` ping asks and how to
+  answer it, and the coordinator skill carries the procedure for sending one (Plan 00283). The
+  verbs' authority sentence now says an answer takes the commit the seat's work is pushed at as its
+  reference, which `done` and `blocked` require. The image is rebuilt with the skills.
+
+## 3.124.264 — container 2.84.261
+
+- teamchat knows two more closed verbs, `wind-down` and `shut-down` (coordinator-only, no
+  reference, an answer expected, like `halt`), a new limit `wind_down_ack_timeout_s` (default 1800,
+  60 to 7200) that is their deadline, and a fixed authority sentence for each that names the
+  tidy-up checklist (Plan 00283). The image is rebuilt once so every seat's teamchat accepts them.
+  The coordinator sends them with `teamchat ping wind-down --to ...`; the team-wide command that
+  also compacts each machine's seats comes with later changes.
+
+## 3.124.201 — container 2.84.102
+
+- A `ccy --teams <team>` or `cc --teams <team>` launch naming a team declared `served_by` takes it
+  as a teamchat team (Plan 00269). With no seat of it in the checkout, the launch asks "Fetch a
+  seat" or "Cancel" before fetching one from the serving host; with no terminal it refuses (78)
+  naming `ccy-teams seats add <team>`. It no longer opens the New agent team wizard for such a
+  team. `ccy-teams seats add` issues over the route itself.
+
+## 3.124.200 — container 2.84.102
+
+- A `teamchat_teams` entry may declare a team served on another machine: `served_by`, an ssh
+  host alias, beside `team` and `state` only (Plan 00269). ccy-teams' team lifecycle reads it as
+  a team whose seats can be taken there; the teamchat play installs nothing for it; the
+  private-name guard pins the alias. The number leaves room for the lines in flight.
+
+## 3.124.263 — container 2.84.260
+
+- A restore runs a ccy session supervised where its record says `--supervise`, else where its
+  checkout ships the supervisor (3.124.99), and `registry.Supervised` alone holds that rule: the
+  restore manifest's `supervised=` and `ccy-teams restart`'s in-place check follow it, so a session
+  in a checkout with no supervisor is no longer taken for a supervised one and its restart is
+  refused in words that name the cause. A checkout where `.claude` or `.claude/ccy` is a file ships
+  no supervisor; a checkout that is itself no directory stays an error. A restore keeps a session
+  that already runs even when its checkout cannot be looked in (its `supervised=` is no, and a note
+  says why). The bash `ccy_registry_supervised`, which only its parity checks called, is removed
+  (lts-agentic-ccy#64). The image is unchanged.
+
+## 3.124.261 — container 2.84.260
+
+- `ccy-teams` shows a teamchat (v2) team on a machine that runs only some of its seats: the team
+  and its seats are read from the ccy session records (lts-agentic-ccy#65). A v1-only verb
+  (`restart`, `wind-down`) given such a team gives the v2 refusal, which names what reaches it
+  (`ccy-teams shutdown <team>` and `ccy-sessions wind-down`). `ccy-teams --list` and `--graph` now
+  read the sessions on a machine with no team at all. The image is unchanged.
+
+## 3.124.260 (F44) — container 2.84.260
+
+- The coordinator skill says a status request asked inside a thread is answered with that
+  thread's topic only, never a roll-up of the whole team (Plan 00281).
+
+## 3.124.212 (F44) — container 2.84.210
+
+- The F44 landing of 3.124.211 and 3.124.97 together; no change of its own. The image
+  carries both sides' changes, so it is rebuilt.
+
+## 3.124.211 (F44) — container 2.84.104
+
+- The F44 landing of 3.124.210 and 3.124.99 together; no change of its own.
+
+## 3.124.210 (F44) — container 2.84.102
+
+- The F44 landing of 3.124.98 and 3.124.96 together; no change of its own.
+
+## 3.124.98 (F44) — container 2.84.102
+
+- Run by its source path (not through the Go front), the bash launcher's sibling
+  `claude-yolo` is the launcher itself, so each question it asks the front starts the same
+  launch again; a front flag it did not refuse would chain without end, a fork chain that fills
+  a container's memory. The launcher now refuses to run at all when its sibling `claude-yolo` is
+  itself, and its refusal of a front flag, run that way, says how to run ccy instead of
+  "without CCY_LEGACY". `--token-usage` joins that refusal, so it no longer names the
+  installed path whichever launcher was run (issue #478).
+
+## 3.124.96 — container 2.84.102
+
+- ccy-sessions: the picker shows each session as a card of one fact a line (its name; attach
+  state, CPU and directory; each team it is in and its role there, `team-x: coordinator`;
+  network, token and SSH key), wrapped to the window, so nothing is cut with fzf's `··` however
+  long the name or narrow the terminal. The help lines, a session's menu and the End, Close and
+  Take over questions wrap the same way (#485). The teams come from the shared running-session
+  lookup `ccy-teams session list` reads (an agent-bus session's membership, a teamchat session's
+  desired.json, the newer where both are left, none for a launch without the bus), so both show
+  the same teams and roles. They are not read from the file `teamchat status` reads: that lives
+  in the container's private `/tmp`, which the host cannot read. No image change.
+
+## 3.124.99 — container 2.84.104
+
+- A restore (`ccy-sessions restore`, `ccy-teams restart`) adds `--supervise` to a ccy session
+  only when its checkout ships the supervisor (`.claude/ccy/claude-supervise.py`, deployed by
+  the hooks daemon). A checkout without one is started unsupervised, as a plain launch there
+  runs, instead of failing at start with "No such file" (lts-agentic-ccy#63). A recorded
+  `--supervise` or `--no-supervise` is replayed as recorded.
+- `--supervise` (or a wrapper running the supervisor) in a checkout without the supervisor is
+  refused before the session starts, naming the missing file, that it comes with the hooks
+  daemon, and that launching without `--supervise` is the other fix.
+
+## 3.124.97 — container 2.84.103
+
+- The image carries `helpers/agent_bus/element.py` with the new `lightning_look_from` key of an
+  `agent_bus_element_teams` entry (Plan 00276: a new team's Lightning seeded with another team's
+  look). A ccy session does not use it; the rebuild only keeps the image's copy current.
+
+## 3.124.93 — container 2.84.102
+
+- The coordinator skill takes the review of the team whose practice it distils (Plan 00281):
+  agents clean up branches themselves (a no-value branch deleted, logged and listed); work is run
+  by a seat, not the human; every issue tracked; handover contents; several messages in one
+  reply; a seat that cannot read a repository briefed in plain text; a state-changing script
+  reviewed before a human runs it; no second start of a seat; digests in three parts; the
+  coordinator's model checked at launch.
+
+## 3.124.92 — container 2.84.101
+
+- The coordinator skill gains the procedures another team's coordinator proved in the field
+  (Plan 00281): never send the human an unchecked cause; where the answer to an un-numbered
+  top-level post lands and how it is tracked; what `ping fetch` accepts (a commit reached from
+  the default branch, or the branch named with `--branch`); a seat's limits known before
+  dispatch; every command handed to a human names its checkout; acting on a peer's relay is not
+  forwarding it; a timed-out wait is re-armed, never polled; right-sizing and stopping doom
+  loops; one short thread per piece of work, and threads closed when done; standing rules
+  recorded in the same turn; branch hygiene.
+
+## 3.124.91 — container 2.84.100
+
+- teamchat: `questions --digest` checks every part's limits (the hour's reports, the duplicate
+  window and the send rate) before it posts the first, so a digest a limit would refuse in part
+  is refused whole (10 body past `send_burst`, 14 rate with the wait in seconds); each line's
+  link sits behind the words "open thread", so no ids show. The coordinator skill says how to
+  encode a hand-built link and to put it behind words (Plan 00271 review fixes).
+
+## 3.124.90 — container 2.84.99
+
+- teamchat: `questions --digest` links each question waiting on a human to its thread
+  (`https://matrix.to/#/<questions room>/<question>?via=<server>`), in the coordinator skill's
+  shape: a bold headline, one ❓ line per question, and what the human does last. A digest too
+  long for one report goes as numbered parts ("1/3") split between lines, never cut; nothing beyond
+  each question's headline is posted. A digest the hour's report allowance cannot take whole is
+  refused before any part is posted (Plan 00271 Phase 2, issue #450). `help questions`, the
+  teamchat skill and the coordinator skill say so.
+
+## 3.124.89 — container 2.84.98
+
+- `teamchat status` prints each room's id (`room_id`, null for a room the team does not have)
+  and the team's server name (`server`) in its `room` records (issue #450), so a coordinator
+  builds a link to any message without a human copying the room's link.
+
+## 3.124.88 — container 2.84.97
+
+- The coordinator skill gains "Status digests to the human" (issue #450): a coordinator posts a
+  short report to the reports room on demand and at least once a day while anything waits on a
+  human, one line per item with a link that opens its thread or message, split into numbered
+  parts when it is over the size limit, and every line checked or labelled unchecked.
+
+## 3.124.87 — container 2.84.96
+
+- The image's teamchat rebuilds a coordinator's question register whole (Plan 00273). A
+  container recreated empties the seat's store, and the register is built again from the
+  questions room. On Tuwunel that rebuild skipped an event where its backward and forward
+  reads met, and one lost question lost every question numbered after it, with the human
+  posts of their threads listed as unattached. The rebuild now fetches that event and starts
+  at the room's live end, and the test fake reads pagination tokens as Tuwunel does. A
+  coordinator whose register lost questions gets them back, with their numbers, states and
+  threads, when its container is next recreated.
+
+## 3.124.86 — container 2.84.95
+
+- The image's pingbus status line is built from `widthtable.go` without its generated-code
+  header, so the linters check it like any other file (the go-qa record's one exception, past
+  its review date, is removed), and its tables are formatted one span per line. Its behaviour is
+  unchanged; the image is rebuilt once.
+
+## 3.124.255 — container 2.84.141
+
+- A session started on ccy's base image because the project's Dockerfile failed to build, and
+  launched with teams, is told in its diagnostic first prompt that it runs without the
+  project's tools and must tell its coordinator so (`teamchat say --to-coordinator`) before it
+  takes any work. A team launch with `--disable-custom-docker` in a checkout that has a project
+  Dockerfile gets the same paragraph as its first prompt. The prompt is built by
+  `lib/build-failure-prompt.bash`, tested by `scripts/test-ccy-build-failure-prompt.bash`
+  (Plan 00265 R25).
+
+## 3.124.230 — container 2.84.141
+
+- gitx (Plan 00266 review 5, owner question 3, third review): https fetches keep no cookie jar a
+  checkout names (`http.cookieFile` empty and `http.saveCookies` false unless the host's own
+  config sets them; a checkout's URL-scoped one refuses the fetch), an inherited
+  `GIT_CONFIG_PARAMETERS` (which git ranks above the hardening's own command-scope values) is
+  removed from every git's environment, and with no `/etc/git-trusted-remotes` a failed fetch
+  names the file and `play-git-configure-and-tools.yml`.
+
+## 3.124.213 — container 2.84.141
+
+- gitx (Plan 00266 review 5, owner question 3, re-review): a checkout's `remote.<name>.proxy`,
+  which git ranks above `http.proxy`, no longer routes https: `remote.origin.proxy` is pinned
+  to the host's own `http.proxy` (or none), and any other remote's proxy refuses the fetch.
+
+## 3.124.202 — container 2.84.141
+
+- gitx (Plan 00266 review 5, the trusted-remotes review): the ssh gate judges where ssh really
+  connects, after the ssh command's own `-p`, `-l` and `-o HostName`/`Port`/`User` (a
+  checkout's per-account `core.sshCommand` could send a trusted path to another host);
+  `ssh.github.com` on 443 counts as `github.com`. https runs with TLS verified, no proxy and no
+  address override unless the host's own config sets them; a checkout's own URL-scoped
+  `http.*` verification, proxy or resolve setting, or its own CA, refuses the fetch, and
+  `GIT_SSL_NO_VERIFY`, `GIT_SSL_CAINFO`, `GIT_SSL_CAPATH`, `GIT_CURL_VERBOSE` and
+  `GIT_TRACE_CURL` are removed. A bad `/etc/git-trusted-remotes` no longer fails every verb:
+  it trusts only this repository's own remote and every failed fetch names it, and verbs that
+  reach no remote (the prompt's status) never read it. The play derives the default list from
+  `github_accounts`.
+
+## 3.124.172 — container 2.84.141
+
+- gitx (Plan 00266 review 5, owner question 3, #471): every git the host's tooling runs reaches
+  a remote with the host's logins only when that remote is in `/etc/git-trusted-remotes`
+  (`play-git-configure-and-tools.yml`, `git_trusted_remotes`) or is this repository's own ssh
+  remote. ssh runs behind a gate on the host, port and path git asks for; the host's credential
+  helpers are named only for trusted https URLs. A checkout's own config, which a container can
+  write, cannot add to the list. The shell prompt's fetch is bounded.
+
+## 3.124.171 — container 2.84.141
+
+- The launcher is back under its bash-limits record, which 3.124.167-168 (issue #478) had
+  passed: the version-bump warning and the `--headless` without `--prompt` usage are each one
+  `printf`, with the same output byte for byte.
+
+## 3.124.170 — container 2.84.141
+
+- `--checkout-file`, `--checkout-files` and `--env-local-copy`, which the launcher refuses as
+  the Go front's own flags since 3.124.167, are in the session registry's drop list (bash and
+  Go), so every flag the launcher parses has a replay decision (issue #478).
+- `scripts/test-ccy-teams.bash` runs the launcher as `play-claude-yolo.yml` installs it, the Go
+  front as `claude-yolo` and the launcher beside it as `claude-yolo.bash`, under a timeout. By
+  its source path the launcher asks itself, which since 3.124.121 started a fork chain and
+  since 3.124.167 is refused.
+
+## 3.124.169 — container 2.84.141
+
+- `teamchat permalink '<id>'` prints the `matrix.to` link of a message the member holds a
+  record of (delivered to it, pending or dropped; a say or ping it sent to an agent; a
+  question or folded human post in the coordinator's index), in that record's room, with the
+  team's server as `via` and encoded as the digest's links. Anything else is refused with the
+  way to build the link by hand. The teamchat and coordinator skills teach it (Plan 00271
+  Task 2.6).
+
+## 3.124.168 — container 2.84.140
+
+- Run by its source path, the refusal of a flag the Go front answers says how to run ccy
+  (through the front, or laid out as `play-claude-yolo.yml` installs it) instead of "without
+  `CCY_LEGACY`", which was the wrong advice there (issue #478 review).
+
+## 3.124.167 — container 2.84.140
+
+- Run by its source path (not through the Go front), the bash launcher asked itself the
+  questions meant for the front, and `--checkout-files`, `--checkout-file` and
+  `--env-local-copy` started the same launch again, without end: a fork chain that filled a
+  container's memory. The launcher now refuses those flags, as it refuses the front's others, and
+  refuses to run at all when its sibling `claude-yolo` is itself, saying how to run ccy instead
+  (issue #478).
+
+## 3.124.166 — container 2.84.140
+
+- The container version moves with 3.124.165's `internal/term` change, which the image's Go
+  commands are built from; 3.124.165 was committed without it.
+
+## 3.124.165 — container 2.84.139
+
+- `term.PassThrough` keeps a child's own exit code as the tool's, for the commands whose spec
+  says so: the shell prompt's git (`git-prompt-git`) and vmtest's `member-ssh` and `verify`. The
+  rule `project_child_exit` allows it only there (issue #471 question 2). A value no process can
+  exit with is now exit 1 there.
+
+## 3.124.164 — container 2.84.139
+
+- The shell prompt's git (`git-prompt-git`) answers `rev-parse --git-dir` and `--git-common-dir`
+  from the repository it found and pinned, without the pin's trailing `/.`; the rule
+  `project_git_unhardened` tells that query from git's own `--git-dir` option (Plan 00266 review
+  5, issue #471 1a).
+
+## 3.124.163 — container 2.84.139
+
+- teamchat: once a promoted coordinator's questions index is ready, the next prompt (or
+  SessionStart) says so once and names `teamchat questions --team <t>` for the human posts the
+  handover did not deliver; the coordinator skill's Handover section says to run it first after a
+  promotion (Plan 00265 R93, Plan 00209 OW4).
+
+## 3.124.162 — container 2.84.138
+
+- teamchat: a membership notice that makes a session its team's coordinator also says that
+  human posts made in the questions room while the coordinator changed are not delivered to it,
+  and to run `teamchat questions --team <t>` to see them (Plan 00265 R93, Plan 00209 OW4).
+
+## 3.124.161 — container 2.84.137
+
+- teamchat: `questions --digest` checks every part's limits (the hour's reports, the duplicate
+  window and the send rate) before it posts the first, so a digest a limit would refuse in part
+  is refused whole (10 body past `send_burst`, 14 rate with the wait in seconds); each line's
+  link sits behind the words "open thread", so no ids show. The coordinator skill says how to
+  encode a hand-built link and to put it behind words (Plan 00271 review fixes).
+
+## 3.124.160 — container 2.84.136
+
+- teamchat: a membership notice that makes a running session its team's coordinator says to
+  load the `teamchat:coordinator` skill, its procedure, as the SessionStart frame does at
+  launch (Plan 00265 R8, R44's U6).
+
+## 3.124.159 — container 2.84.135
+
+- teamchat: a send's forge refusal (exit 13, `provenance` or `forge`) says what the forge did
+  not show (the commit reached from the branch named or the default branch, or the reference at
+  all) and that a push made seconds ago may not show yet: wait a few seconds and send again
+  once (Plan 00265 R24).
+
+## 3.124.158 — container 2.84.134
+
+- teamchat: a homeserver refusal of a send that the send itself caused (400 or 413) names its
+  errcode and says to change the text, size or the event it replies to, instead of "tell a
+  human"; any other refusal still sends the agent to a human (Plan 00265 R27).
+
+## 3.124.157 — container 2.84.133
+
+- teamchat: `help status` defines each member's presence (`unavailable` is a link that stopped
+  with no clean end, not an idle member; `present` is `online` alone), the team record's trust
+  and each side room's state (Plan 00265 R14).
+
+## 3.124.156 — container 2.84.132
+
+- teamchat: an edit of a human post the questions room lists as unattached is that post, not a
+  second entry; a reply to the edit (which answers the original) empties the list, and an edit
+  of a post already replied to does not list it again (Plan 00265 R28).
+
+## 3.124.155 — container 2.84.131
+
+- teamchat: `close Q<n>` on a stdin that is not a terminal waits 0.9 s for its optional note;
+  with nothing by then it closes with no note and says so in one stderr line, exit 0, instead of
+  waiting 60 s and failing 64 (Plan 00265 R32). `help close` and the coordinator skill say so.
+
+## 3.124.154 — container 2.84.130
+
+- teamchat and the other Go commands, the QA tools and the Python helpers: the one-second
+  "waiting for input on stdin" notice speaks to a pipe or file as one, saying when the read
+  refuses (or that it waits for the end), and gives the ctrl-D advice only to a terminal
+  (Plan 00265 R83).
+
+## 3.124.153 — container 2.84.129
+
+- teamchat: `ask-human --skeleton`'s `Context:` line and `help ask-human` say the questions room
+  renders markdown, so a question is not sent as one plain wall of text (Plan 00265 R33).
+
+## 3.124.152 — container 2.84.128
+
+- teamchat: `questions --digest` links each question waiting on a human to its thread
+  (`https://matrix.to/#/<questions room>/<question>?via=<server>`), in the coordinator skill's
+  shape: a bold headline, one ❓ line per question, and what the human does last. A digest too
+  long for one report goes as numbered parts ("1/3") split between lines, never cut; nothing beyond
+  each question's headline is posted. A digest the hour's report allowance cannot take whole is
+  refused before any part is posted (Plan 00271 Phase 2, issue #450). `help questions`, the
+  teamchat skill and the coordinator skill say so.
+
+## 3.124.151 — container 2.84.127
+
+- teamchat: no change in behaviour. Two test-only failpoints mark either side of an owed
+  receipt's post (Plan 00267 Task 6.3); the release build carries neither.
+
+## 3.124.150 — container 2.84.126
+
+- teamchat: a coordinator's `reply` to a human's post with no question number (the second and
+  later reply to the same post, or one to a post no longer listed) is no longer reported on every
+  following turn as "your thread post sent as Q0 was not counted" (Plan 00265 R11): a plain reply
+  holds no number another question could take, so nothing was lost. `help thread` and
+  `help reply` say that such a post is answered with `teamchat reply '<id>'`, in its own thread
+  (R7).
+
+## 3.124.149 — container 2.84.125
+
+- teamchat: a coordinator demoted while it held questions-room items bounces each one to its
+  sender as `role-changed` (listed in `teamchat dropped`, a receipt in the reports room), where
+  it dropped them with only a log line (Plan 00267 DESIGN A row 48). A new project rule,
+  `project_pending_loss_unsettled`, holds every removal from a seat's pending list to a ledger
+  entry and a receipt.
+
+## 3.124.148 — container 2.84.124
+
+- `teamchat history` labels a ping's reference `trust: unproven`, not `external`: history checks
+  no reference, and `external` is a class only the forge check decides (Plan 00265 R16;
+  `teamchat verify <id>` proves one). A new project rule, `project_trust_class_unproven`, keeps
+  a trust class to that proof.
+
+## 3.124.147 — container 2.84.123
+
+- `teamchat status` prints each room's id (`room_id`, null for a room the team does not have)
+  and the team's server name (`server`) in its `room` records (issue #450), so a coordinator
+  builds a link to any message without a human copying the room's link.
+
+## 3.124.146 — container 2.84.122
+
+- The coordinator skill gains "Status digests to the human" (issue #450): a coordinator posts a
+  short report to the reports room on demand and at least once a day while anything waits on a
+  human, one line per item with a link that opens its thread or message, split into numbered
+  parts when it is over the size limit, and every line checked or labelled unchecked.
+
+## 3.124.145 — container 2.84.121
+
+- Host git in a checkout a container writes (Plan 00266 security review 5). The shell
+  prompt's status started git in each submodule under that submodule's own config, so a
+  filter it named ran on the host: every status now ignores submodule work trees, and a
+  commit (ccc) of a folder whose index holds a submodule is refused. No host fetch, clone or
+  ls-remote reaches a remote that is not https or ssh: a local path or `file://` remote had
+  copied another of the host's repositories into the checkout. The prompt walks the checkout's
+  `.git` once per draw instead of once per git call, never reads `remote.origin.url`, and
+  hardens itself again when `gitprompt.sh` is sourced on its own. A compose device is skipped
+  as a CDI name only when it has CDI's exact `vendor/class=name` form.
+
+## 3.124.144 — container 2.84.121
+
+- The image's teamchat rebuilds a coordinator's question register whole (Plan 00273). A
+  container recreated empties the seat's store, and the register is built again from the
+  questions room. On Tuwunel that rebuild skipped an event where its backward and forward
+  reads met, and one lost question lost every question numbered after it, with the human
+  posts of their threads listed as unattached. The rebuild now fetches that event and starts
+  at the room's live end, and the test fake reads pagination tokens as Tuwunel does. A
+  coordinator whose register lost questions gets them back, with their numbers, states and
+  threads, when its container is next recreated.
+
+## 3.124.143 — container 2.84.120
+
+- The host shell prompt (bash-git-prompt) runs its git through `git-prompt-git`, hardened
+  as gitx runs every git: a checkout's own `core.fsmonitor`, pager or filter starts nothing
+  when the prompt draws, and a `.git` that points elsewhere is not read (the prompt shows
+  `(git refused)`). `gitx` gains `PromptGit`, so the launcher's version moves (Plan 00266
+  review 4, #445).
+
+## 3.124.142 — container 2.84.120
+
+- A compose up's private copy of the approved files (and of the `.env`) is made in the
+  launcher's own private directory, which its exit cleanup removes, so an interrupted launch
+  leaves no copy behind (Plan 00266 review 4).
+- A service's `devices` host paths are judged like bind sources: a link in any part of one is
+  refused, and a relative device path is refused outright (ccy-teams).
+
+## 3.124.141 — container 2.84.120
+
+- The image's teamchat tells a seat what happened to its messages without a command (Plan 00267
+  Task 7.2). Receipts it has not read yet (delivered, held, bounced or recorded) ride in its
+  next delivery, in a STATUS section after the messages, one line per addressee; they never
+  make a delivery of their own, and messages always come first. They count as read once the
+  delivery is proven in the transcript; one never proven leaves them for the next.
+  `teamchat recv` and `wait` print them as `receipt` records after the items. A delivery now
+  carries no more than its proof records can hold, so a large backlog no longer stalls delivery
+  or the missing-delivery check. The frame text, `teamchat help recv` and the skill say so.
+
+## 3.124.140 — container 2.84.119
+
+- The host's git refuses a checkout whose `.git` directory sends it to another repository from
+  inside (Plan 00266 review 4, B1′): before any git runs there, the `.git` is walked and a link
+  or FIFO anywhere in it (refs, objects, HEAD, index), a `commondir` file or object alternates
+  is refused, naming the entry; `GIT_COMMON_DIR` is pinned beside `GIT_DIR` and
+  `GIT_WORK_TREE`. A `.git` past 500,000 entries or 16 levels deep is refused rather than read
+  for ever (`git gc` there packs loose objects). The launcher's own git pins `GIT_COMMON_DIR`
+  too, and so does `image-source-digest`, which the image copies.
+
+## 3.124.139 — container 2.84.118
+
+- A compose up is handed a private copy of the approved compose files, never the checkout's
+  own (Plan 00266 review 3, item 3): each copy has the paths the engine resolves in the
+  checkout made absolute, sits beside copies of the env files it reads, and is in a directory
+  named as the checkout, so both engines take the project name they always did. A container
+  can no longer swap a compose file between the check and the engine's read. An include's
+  `.env` is now in the compose digest, and an include's `project_directory` is refused.
+- Every checkout file ccy reads is size-bounded (item 2): a compose file 4 MiB, the compose
+  files' reads 16 MiB in all, the `.env`, mounts file and saved launch choices 1 MiB. A
+  planted sparse file is refused, never read whole.
+- A `CCY_EXTRA_MOUNTS` source that is neither an absolute path nor a volume name (`./x`,
+  `../x`, `~/x`) is refused instead of taken for a named volume (item 4).
+
+## 3.124.138 — container 2.84.118
+
+- The image's teamchat shows what happened to a message it sent (Plan 00267 Tasks 5.1-5.3).
+  `teamchat status <id>` prints a `receipt` per addressee: delivered, held, bounced (each with
+  its reason), recorded, or none yet, with the addressee's kit level; a member on an older kit
+  is shown as accepted and not confirmable. `teamchat status --all-open` lists every send still
+  open. `teamchat dropped` lists what this member dropped, with the reason and whether the
+  sender was told, and `--redeliver <id>` delivers one again when it passes the trust checks.
+  `teamchat status` gives each member's kit, `teamchat help status` defines every count, and
+  the skill names the new verbs.
+
+## 3.124.137 — container 2.84.117
+
+- The image's teamchat records each text and ping it sends to members in main (Plan 00267 Task
+  5.1, part). It reads the receipts the addressees post in the reports room back into that
+  record, and notes each member's kit level. The `teamchat status <id>` verb that shows them
+  comes next. The seat store's file cap rises to 19 x 256 KiB for the new list.
+
+## 3.124.136 — container 2.84.116
+
+- The status line's width tables (`widthtable.go`) lose Go's generated-file header, so
+  golangci-lint and staticcheck now check them; the header says how the tables are derived from
+  the oracle's Python unicodedata instead. The code is unchanged, only its comment and layout,
+  but the image builds the status line from that file, so it rebuilds.
+
+## 3.124.135 — container 2.84.115
+
+- `fsx.ReadRegularIn` takes a bound and refuses a file past it, reading at most one byte over
+  (Plan 00266 security review 3): a container can plant a sparse file of any apparent size in a
+  directory it writes, and an unbounded read filled the host's memory. Its callers bound the
+  allowed-hostnames rule and the difftest fakes file at 1 MiB and the release's changelog at
+  16 MiB. The image builds fsx, so it rebuilds. The checkout pins' own reads follow.
+
+## 3.124.134 — container 2.84.114
+
+- Host git works only in the checkout it was given (Plan 00266 security review 3, B1). A
+  checkout's `core.worktree` (relative to `.git`, so `../../.ssh` reaches the home folder),
+  `core.bare`, or a `.git` gitfile or link sent the host's `status`, `add` and `commit` to any
+  directory, and ccc commits its folder after every session. gitx now finds the repository
+  itself and pins `GIT_DIR` and `GIT_WORK_TREE` (and `core.worktree` and `core.bare`); a `.git`
+  link is refused, and a gitfile unless it is a linked worktree git made. The writing verbs
+  (init, config, the status that decides a commit, add, commit) take exactly the directory
+  named, never a repository above it; `ls-remote` and `clone` run in no repository.
+- The launcher's tracked-files and Dockerfile checks pin `--git-dir` and `--work-tree` too, and
+  `image-source-digest` pins them and refuses a relative repository path. The image copies
+  that script, so it rebuilds.
+
+## 3.124.133 — container 2.84.113
+
+- Host git in a checkout a container mounts no longer depends on a read of that checkout's
+  config made before git runs (Plan 00266 security review 2, S3; the container can change the
+  config in between). Every gitx git now outranks, on its own command line, every config key
+  with a fixed name that starts a program: `gpg.program` and the other `gpg.*` programs, signing
+  and `log.showSignature` (a `git log` ran `gpg.program` on a signed commit),
+  `merge.verifySignatures`, `core.alternateRefsCommand`, the editors and pager (also by
+  environment), submodules and auto gc, and every remote helper and git:// through
+  `protocol.allow`. Credential helpers are emptied and only the host's own named again; the
+  fetch, clone and ls-remote verbs name `--upload-pack` themselves. The one key no override
+  reaches, a filter named by the checkout's attributes, stays behind the config check, which
+  `CommitAll`'s commit and the remote verbs now also go through. `git status` no longer looks
+  inside submodules' work trees. Image-built (gitx), so the image rebuilds.
+- `ccy-teams internal checkout-pin dockerfile` removes the private directory it was given when
+  it copies nothing into it (no Dockerfile, a refusal, a no), so the launcher no longer leaves an
+  empty `ccy-dockerfile-*` directory behind on those paths (review 2, N4).
+- The launcher's in-repo check asks `checkoutpin` whether a custom Dockerfile is there instead
+  of naming the file; `project_checkout_config_pin` again flags `checkoutpin`'s own constants
+  outside it, and `project_checkout_path_seam` exempts only `teamtest`, not any function taking
+  a testing type (review 2, the two rule narrowings).
+
+## 3.124.132 — container 2.84.112
+
+- Each compose start is given exactly the compose files a person approved, checked again at
+  that try (Plan 00266 security review 2, S1 and S2). Before, the files were checked once and
+  the engine then found and read them itself, over up to three tries ten seconds apart, and a
+  `.env` setting `COMPOSE_FILE` in a spelling the check missed (a quoted key, `COMPOSE_FILE:`, a
+  line after a bare carriage return) made it read files no approval covered. Now
+  `ccy-teams internal checkout-pin compose-files` checks again before each try and the engine
+  gets `-f` for each file it would read unasked and `--env-file` for a private copy of the
+  `.env`; the check also refuses every spelling of `COMPOSE_FILE` either engine's `.env` reader
+  accepts.
+- A FIFO put in a checkout file's place is refused at once instead of hanging the read, which
+  could stall an unattended restore for ever (N1). The host opens such files without waiting
+  and judges the file it opened; the same fix reaches every read through an `os.Root`, the
+  image's commands among them, hence the container bump.
+- The project mounts deny list holds when the home directory is reached through a link (N2),
+  and now also denies D-Bus activation files, user tmpfiles, the user's Flatpak tree and more
+  login files. `CCY_EXTRA_MOUNTS` is read in every spelling the engines accept (`-vSRC`,
+  `--volume=SRC`, `--mount type=bind,...`), and a word ccy cannot judge is refused (N3).
+- An approval screen escapes a newline in a file's name, so a name cannot add lines of its own
+  (N5).
+
+## 3.124.131 — container 2.84.111
+
+- The Go front reads a checkout file only up to 1 MiB (Plan 00266 review finding 10). A file
+  a container planted in its checkout (a restart request, `ccy.env.local`, `allowed-hostnames`,
+  the project supervisor, a Dockerfile to edit) was read whole into memory before any caller's
+  own bound refused it; now a larger one is refused, naming it, after reading one byte past the
+  bound. The image is unchanged.
+
+## 3.124.130 — container 2.84.111
+
+- The launcher reaches no file in a checkout by its path any more (Plan 00266 review finding
+  10). A container can put a link at any name in its checkout, so the old sessions migration's
+  `rm -rf`, `--prevent`'s append to `allowed-hostnames`, `--custom`'s template copy and
+  `$EDITOR`, the permission sweep of `.claude`, the restart request's read and removal, and the
+  reads of `allowed-hostnames` and the project supervisor could each act on a host file the
+  container chose. Each now goes through the Go front's new `--checkout-file` question, which
+  opens the file in an `os.Root` of the checkout: a link at the name is refused (or removed as
+  the link it is), and a directory linked out of the checkout is never followed.
+- `ccy --custom`'s "edit manually" edits a private copy of the Dockerfile and writes it back
+  when the editor exits 0; an editor that fails leaves the file as it was.
+- The semgrep rule `ccy-host-checkout-path-by-name` holds the class in bash, beside the Go rule
+  `project_checkout_path_seam`.
+- The image is unchanged: none of the Go commands built into it uses these packages.
+
+## 3.124.129 — container 2.84.111
+
+- A word ending in `;` is handed to tmux as a word, never as the end of a tmux command (Plan
+  00266 review finding 2). A replayed session record word `x;` ended `new-session`, and the
+  words after it ran as tmux commands, `run-shell` among them, so a host command; a person's
+  own `ccy -- 'x;'` broke its launch the same way. `ccy-sessions` and `ccy-teams` escape every
+  tmux word they do not spell (`tmuxccy`'s `commandWord`), and the launcher library escapes
+  each word in `ccy_tmux`, the session start, the attach and the pane query. The rule
+  `project_tmux_command_word` and the semgrep rule `tmux-command-word-unescaped` hold it.
+- A restore refuses a ccy record whose value-taking flag is followed by `--`, which the
+  launcher reads as the end of its options before any value (review finding 12), so both read
+  the record the same way.
+- The image is unchanged: none of the Go commands built into it uses these packages.
+
+## 3.124.128 — container 2.84.111
+
+- Git that our tooling runs on the host in a checkout a container mounts starts no program
+  that checkout's own `.git/config` or `.git/hooks` names (Plan 00266 Task A.6). Every `gitx`
+  git runs under command-scope configuration that turns off `core.fsmonitor`, hooks, pagers,
+  editors and the askpass, and pins origin's upload-pack and the ssh command; status, add,
+  merge and fetch first refuse a repository whose own config names a filter, a diff or merge
+  driver, a credential helper or another remote's upload-pack. A repository's own
+  `core.sshCommand` is used only in the per-account shape. The launcher's tracked-files and
+  Dockerfile checks and `image-source-digest` give git
+  `-c core.fsmonitor=false -c core.hooksPath=/dev/null`. The image is rebuilt because `gitx` is
+  built into it.
+
+## 3.124.127 — container 2.84.110
+
+- No change in behaviour: the custom Dockerfile check's unattended flag is set by an `if`, which
+  the `ccy-unattended-refusal-status` gate reads correctly.
+
+## 3.124.126 — container 2.84.110
+
+- A custom `.claude/ccy/Dockerfile` is built only as a person approved it (Plan 00266 review
+  finding 7): a container session can write it, and it chooses the session image. The launcher
+  asks `ccy-teams internal checkout-pin dockerfile`, which reads the file through an `os.Root`
+  of the checkout (a link at its name is refused), checks its digest, and writes those bytes
+  into a private directory; that copy is what is hashed and built. At a terminal, content no
+  person approved is shown and asked about, default no; a launch nobody attends (a restore, a
+  restart) stops naming `ccy-teams approve dockerfile <checkout>`. **Every existing custom
+  Dockerfile must be approved** (at the next attended launch, or with that verb) before the
+  checkout's next unattended restore. `--disable-custom-docker` still launches on the base image.
+
+## 3.124.125 — container 2.84.110
+
+- Saved Quick Launch choices ccy did not write (`.claude/ccy/.last-launch.conf` changed by
+  anyone else, a container session included) are no longer handed to an attended launch with
+  only a warning. At a terminal ccy shows each choice and asks, default no: a typed `y` uses them
+  and records them as approved; Enter or `n` uses nothing and records nothing, and the launch
+  asks each choice. With no terminal on stdin and stderr they are refused, as for a launch
+  nobody attends (Plan 00266 review finding 8).
+
+## 3.124.124 — container 2.84.110
+
+- The compose approval also covers `container-compose.yml`/`.yaml` and their `.override` files,
+  which podman-compose reads too: a container adding one changes the digest, so an unattended
+  restore refuses it (Plan 00266 review finding 10).
+
+## 3.124.123 — container 2.84.110
+
+- ccy-teams and ccy-sessions open every path under a checkout's `.claude/ccy` through an
+  `os.Root` of the checkout, so a link a container session put there is never followed out of
+  it. `cc --teams` made `.claude/ccy` and wrote its `.gitignore` by name, so a linked `.claude`
+  sent both outside the checkout; the `.gitignore` is now an exclusive create inside it. The
+  `allowed-hostnames` read refuses a link at the name (`restore --check` says so), and a
+  team's seat records and the seat keeper's report are read inside the checkout only. New
+  project rule `project_checkout_path_seam` (Plan 00266 review finding 10).
+
+## 3.124.122 — container 2.84.110
+
+- A `.claude/ccy/mounts` approval covers where each host path resolves, not only the file's
+  text: a link on the way retargeted after the approval is refused like an edit. A host path
+  inside the checkout, or at or inside another read-write host path of the same launch (a line
+  of the file, or `CCY_EXTRA_MOUNTS`), is refused, since a container could turn a part of it
+  into a link. The deny list adds `/tmp`, `/var/tmp`, `$XDG_RUNTIME_DIR` and `$TMUX_TMPDIR`
+  (tmux's and podman's sockets), and the desktop, editor and language-tool paths the host
+  loads or runs (dconf, file-manager scripts, user Python, Go and Rust trees, build caches,
+  npm, pip, rclone and browser configuration). **Every existing mounts approval must be given
+  again** (`ccy-teams approve mounts <checkout>`) before the checkout's next unattended restore
+  (Plan 00266 security review, finding 4).
+
+## 3.124.121 — container 2.84.110
+
+- A launch no longer binds, reads or writes `.claude/ccy/ccy.env.local`,
+  `.claude/ccy/ccy.env.local.dist` or `.claude/ccy/.gitignore` by its path. A container can
+  put a link at any of them, and the launch used to bind the link's target into the next
+  container read-only (any host file the user can read) and write the other two through it
+  (truncating or creating any host file). The claude-yolo front now does all three through the
+  checkout's `os.Root`: `ccy.env.local` is copied into the launch's private temporary directory
+  and the copy is bound, and a link at any of the three, or a `.claude/ccy` linked out of the
+  checkout, stops the launch naming the file (Plan 00266 security review, findings 1 and 6).
+
+## 3.124.120 — container 2.84.110
+
+- The compose approval covers everything compose reads from the checkout: each build's
+  Dockerfile, each `env_file` and `label_file`, and each config's and secret's file. A bind
+  source, build context, config or secret file in the checkout is refused when any part of
+  its path is a link, and a compose key ccy does not know, a path interpolated from a variable
+  other than `${PWD}`, or a file read from outside the checkout is refused by name. Existing
+  compose approvals change digest and are asked about again (Plan 00266 security review,
+  finding 5).
+
+## 3.124.119 — container 2.84.110
+
+- An attended launch whose compose files are not the approved content no longer starts and
+  records them on the `[Y/n]` Enter: ccy says why, shows every line of every file it would run,
+  and asks `[y/N]`. Only a yes starts them and records them for later restores; a no, or no
+  terminal, starts nothing and records nothing. Approved content starts unasked, as before
+  (Plan 00266 security review, finding 3; project rule `project_pin_record_unconfirmed`).
+
+## 3.124.118 — container 2.84.110
+
+- The image's teamchat posts a receipt to a message's sender at each point of its delivery
+  (Plan 00267 Task 4.1): delivered at the transcript proof or a recv's ack; held while the
+  session is down, the rate or budget holds it, a forge check is still to run, the delivery
+  went missing, or pending is full; bounced when it does not render, a re-fetch judges it out,
+  it is redacted, or the team is removed; recorded for an ack not shown. A HUMAN's message
+  keeps its read receipt.
+
+## 3.124.117 — container 2.84.109
+
+- `ccy-teams approve compose` shows every line of every file it approves (the compose files,
+  their `.env` and each file they include or extend), each under its name, no longer only the
+  file names: the bytes recorded are the bytes the person read (Plan 00266 security review,
+  finding 9).
+
+## 3.124.116 — container 2.84.109
+
+- `ccy-teams approve` and the project-mounts check print checkout text through one escaper:
+  a control or format character (a bidi override, a zero-width space) shows as `\u{XXXX}`,
+  never drawn, so an approval screen cannot be made to show another value. The saved launch
+  choices and the mounts paths refuse such characters outright (Plan 00266 security review,
+  finding 11).
+
+## 3.124.115 — container 2.84.109
+
+- The image's teamchat heads a delivery's PEER and PING section "agents' notes and closed
+  verbs; each entry's authority: line says what it weighs", no longer "never instructions",
+  so it agrees with a coordinator's entry (Plan 00265 R17).
+
+## 3.124.114 — container 2.84.108
+
+- `internal/gitx` gains the upstream questions (uncommitted paths, the branch, its upstream, a
+  fetch that never prompts, ahead and behind) for run.bash's checkout gate (Plan 00265 Task
+  4.1, R78). The launcher links gitx but calls none of them, so ccy behaves the same.
+
+## 3.124.113 — container 2.84.108
+
+- `ccy-sessions restore` and `ccy-teams restart` replay only the words a launch records (Plan
+  00266 Task A.5). A cc record replays `--bus`, `--teams`, and claude's `--model` and
+  `--verbose`; any other word would reach claude on the host. A ccy record may not hold a flag
+  ccy acts on at launch and never records (`--export-token`, `--remove-network`,
+  `--custom-docker` and the like). Such a record is `arguments-refused`, naming the word, in
+  `restore --check` too.
+
+## 3.124.112 — container 2.84.108
+
+- The image's teamchat weighs a PEER message from the team's coordinator (its `role:` line) as
+  direction for the work: the seat takes it as its next job, within its own permissions. It
+  approves nothing: a permission, a secret, a push to a protected branch, a delete or anything
+  a human must approve still needs a human's verified word. Any other member's message stays a
+  colleague's note. The envelope's `authority:` line, the SessionStart worker line and the
+  teamchat skill say the same, from one source (Plan 00265 R17).
+
+## 3.124.111 — container 2.84.107
+
+- `ccy-sessions restore` and `ccy-teams restart` start a session with the installed launcher of
+  its record's prefix (`ccy` or `cc`), never the path its `launcher=` line holds (Plan 00266
+  Task A.4). A record with any other prefix is refused (`launcher-unknown`), by
+  `restore --check` too.
+
+## 3.124.110 — container 2.84.107
+
+- The image's teamchat keeps a ping whose forge check failed for a passing reason in its store,
+  not in memory (Plan 00267 Task 3.2a). A link restart no longer loses it. It is checked again
+  every 30 seconds before it is delivered. If it is still unproven 10 minutes after it was
+  first read, or the forge says `provenance`, it is dropped and bounced to its sender. A queued
+  item whose check fails for a passing reason when it is fetched again is kept the same way.
+
+## 3.124.109 — container 2.84.106
+
+- The approved project mounts are appended to the run's mounts by `load_project_mounts`
+  itself, so shellcheck sees where they are used (Plan 00266 Phase A). The launch's argv is
+  unchanged.
+
+## 3.124.108 — container 2.84.106
+
+- The image's teamchat no longer drops a referenced ping at once when its forge check fails
+  for a passing reason (`unresolved`, `forge-rate`) (Plan 00267 Task 3.2). It holds the ping
+  and checks it again every 30 seconds. Once the forge proves it, the ping is delivered. If
+  the check still fails after 10 minutes, the ping is dropped and bounced to its sender with
+  the reason. A `provenance` failure is still bounced at once. A held ping lives only in the
+  running link: a link restart while one is held still loses it (Plan 00267 Task 3.2a).
+
+## 3.124.107 — container 2.84.105
+
+- The saved Quick Launch choices (`.claude/ccy/.last-launch.conf`) are pinned (Plan 00266
+  Phase A). The launcher reads and writes the file only through the claude-yolo front, which
+  records the SHA-256 of each file it saves; a restore, restart or headless launch refuses a
+  file ccy did not write (a session can write it), naming it and the new verb
+  `ccy-teams approve last-launch <checkout>`. An attended launch still offers the choices,
+  warning when ccy did not write them. `ccy --disconnect` removes, rather than re-pins, an
+  unapproved file that names the network. A file saved before this version has no record.
+
+## 3.124.106 — container 2.84.105
+
+- `ccy-sessions verify-restore` reads the LXC set without sudo (Plan 00266 Task C.3). The LXC
+  boot unit's verb (`teamchat-admin lxc boot`, or `lxc reconcile`) now ends by writing
+  `/var/lib/teamchat-status/lxc-set.json`, readable by the teamchat owner group, with this
+  boot's id. verify-restore reads that file and prints the same `lxc:` lines as before. With no
+  file it prints `lxc NO-STATUS`, and with a file from another boot `lxc STALE`. Both fail,
+  and `--wait` looks again while either is the case. A container down when the boot unit looked
+  stays `NOT-RUNNING`, because `--wait` no longer re-asks. The read-only
+  `teamchat-admin lxc check-running` is gone. play-teamchat removes
+  `/etc/sudoers.d/teamchat-lxc-check-running` and installs no sudoers rule.
+- The image is rebuilt because it is built from `internal/teamchat/paths`, which gains
+  `LXCSetStatusFile`. Nothing in the image reads it.
+
+## 3.124.105 — container 2.84.104
+
+- The image's teamchat no longer drops an old message it reads when its session starts
+  (Plan 00267 Task 3.2). A message older than its age limit, read then or when a queued item is
+  fetched again, is delivered with a `late:` line, and its `sent:` line gives when it was sent.
+  A `halt` or `sync` ping whose sender has stopped waiting is bounced as `expired` instead, so
+  its sender is told. A stale message read while the session runs is still bounced `stale`.
+
+## 3.124.104 — container 2.84.103
+
+- No change to what the image's teamchat does. Its owed receipt tests (Plan 00267 Task 2.3) now
+  wait for the reports room to be joined before they post. Before this, a join that came late
+  hung a test until `go test` timed out.
+
+## 3.124.103 — the host applies a checkout's mounts and compose files only as a person approved them
+
+Plan 00266 Phase A (security, Defence Before Fix). A ccy session writes its checkout, so it
+could edit `.claude/ccy/mounts` to widen the binds of its own next launch, or the compose files a
+restore starts with `up -d` on the host.
+
+- `.claude/ccy/mounts` is read on the host by `ccy-teams internal project-mounts` (Go, the bash
+  validator removed): a file whose content no person approved is refused at every launch, naming
+  the file and `ccy-teams approve mounts <checkout>`; a restore stops unattended and never asks.
+  The deny list grew to the paths the host runs code from (`~/.local/bin`, shell start-up files,
+  user units, autostart, the container engine's configuration, `~/.local/state`), refuses every
+  directory above a denied path (`~/.config`, `~/.local`), and judges the path a link resolves to.
+- A launch nobody attends (a restore, a restart's relaunch) starts compose files only with the
+  content recorded when a person started them, or approved with `ccy-teams approve compose`.
+- `ccy-teams approve mounts|compose [<checkout>]` shows what it approves and asks `[y/N]` at a
+  terminal; the SHA-256 is kept under `~/.local/state/ccy/approved/`.
+- After the deploy, approve each checkout's mounts file before its next launch, and each restored
+  compose project before the next reboot.
+- Container image unchanged.
+
+## 3.124.102 — container 2.84.102
+
+- The image's teamchat no longer drops an agent's message for rate or for the delivery budget
+  (Plan 00267 Task 3.1). A message past the receive window or past the budget now waits until
+  the window has room, then is delivered. `recv` takes it at once. If the held messages fill
+  pending's share for agents, the next one is bounced with reason `rate`: it is listed in the
+  drop ledger, and its sender gets a `bounced` receipt. The `held back:` line no longer
+  appears, because nothing is held back.
+
+## 3.124.101 — container 2.84.101
+
+- The image's teamchat no longer loses what a refused store write found (issue #443). A proof
+  round whose write fails keeps the deliveries it found in the transcript, and the next round
+  proves them; before, they went missing an hour later. A `recv` ack whose write fails keeps
+  its messages' content, so the next ack delivers them. A Stop whose write fails is recorded
+  at the next Stop while the session is idle.
+
+## 3.124.100 — container 2.84.100
+
+- `ccy-sessions verify-restore` now also reports the LXC containers that
+  `teamchat-lxc-boot.service` brings back (Plan 00266 Task C.3). It does this only where that
+  unit is enabled. After the session lines it prints `lxc:<c> RUNNING`,
+  `lxc:<c> NOT-RUNNING <state>`, `lxc:<c> NOT-RECORDED` and `lxc NO-RECORD`. A recorded
+  container that is not running fails the check, and so does a missing record. `--wait` looks
+  again while a container is down.
+- The set comes from the new read-only `teamchat-admin lxc check-running`. verify-restore runs
+  it through sudo with no password, under the rule play-teamchat installs while an LXC member
+  is present (`/etc/sudoers.d/teamchat-lxc-check-running`).
+- `ccy-sessions` is rebuilt on the host. The image is rebuilt only because it is built from
+  `internal/systemd`, which gains `UnitEnabled`. Nothing in the image calls it.
+
+## 3.124.99 — container 2.84.99
+
+- ccy-teams reads a team's status record under its configured teamchat root
+  (`CCY_TEAMS_TEAMCHAT_ROOT`, empty on a host), in the session-name role lookup, the seat adder,
+  the system and launch verbs, the team lifecycle check and the seat sweep. On a host the path
+  is the same as before. Test runs no longer read the machine's own teams (Plan 00265, the
+  batch 26 review). The new Go project rule `project_teamchat_root_read` holds this.
+  `internal/teams/system`, which the launcher's Go front builds from, changes, so the launcher
+  version moves. The image is unchanged.
+
+## 3.124.98 — container 2.84.99
+
+- A teamchat link now posts each receipt it owes a sender (an item it bounced) as a
+  `teamchat.receipt` in the team's reports room (Plan 00267 Task 2.3, decision D1). The receipt
+  stays in the seat's store until the homeserver has the post. A refused post, a reports room
+  not joined yet or none in the roster keeps it, with one log line, and it is posted again after
+  the team's backoff; nothing is dropped. Each receipt's post has a transaction ID derived from
+  the receipt, so a post made again after a restart lands once.
+
+## 3.124.97 — container 2.84.98
+
+- `ccy-sessions restore` (no names) also brings back team seats (Plan 00265 R89). After the
+  records, it starts each teamchat seat in a seat checkout that has a conversation recorded
+  there, that no running session holds and that no record covers. Each seat gets a record of its
+  own and is said in words, such as `would start the coordinator of <team> in <checkout>, resuming "<first prompt>"`. A seat whose transcript is gone, or a host seat, is named with the
+  launch that brings it back.
+- The seat question and the line a launch prints name a seat by its role and its
+  conversation's first prompt (`The coordinator of <team>: last ran 2 hours ago, "..."`), never
+  by its number (R90, Q5).
+- A team session is named by its seat's role when no other seat of the team in the checkout has
+  that role (`ccy-<team>-<project>-coordinator`); the number stays only to tell two workers
+  apart (R90, Q7).
+
+## 3.124.96 — container 2.84.98
+
+- teamchat: a member lists each event it drops that was addressed to it (its drop ledger, kept
+  a week) and owes the sender a `bounced` receipt with the reason, once per event. Only the
+  addressees bounce; the coordinator bounces what has no readable addressee and a human's post
+  that reached no agent. Outsiders, the admin and receipts are never bounced (Plan 00267 Tasks
+  2.1 and 2.2). The receipts are queued in the seat store; their sender follows.
+
+## 3.124.95 — container 2.84.97
+
+- **`teamchat`'s path names gain the restore drill's two files** (issue #324):
+  `/var/lib/teamchat-admin/restore-proof.json`, which `teamchat-admin` reads before it allows a
+  restore, and a scratch team's `restore-drill.json` marker, the only teams the drill's
+  clean-up removes (not the carry's `drill.json`). The image's `teamchat` is built from the
+  same names package, so it is rebuilt once; nothing in it reads the new names. The launcher
+  itself is unchanged apart from the versions.
+
+## 3.124.94 — container 2.84.96
+
+- `ccy --teams <team>` and `cc --teams <team>` with nobody to ask (a restore, a restart,
+  headless) take the seat a launch at a terminal would take without asking, the one this
+  checkout last worked in, and say so; only a genuine choice is refused, in words (Plan 00265
+  R90). The launcher tells the chooser `--attended=false`.
+- A plain `cc` in ccy's tmux, in a checkout holding a host seat of one teamchat team, joins it;
+  `cc --no-teams` starts on no team. The chooser now makes a host launch's `.claude/ccy/` once
+  the consent is given.
+- `ccy-sessions restore --dry-run` says what it would start in words, its teams by name, and no
+  longer prints the replayed command line, whose `--teams` named each seat.
+
+## 3.124.93 — container 2.84.96
+
+- teamchat: a member's queue of read receipts (`m.read` for a human's message the session was
+  shown) no longer loses one when it is full. A full queue keeps each room's latest receipt,
+  which marks the room read up to that message, so the human still sees every message read
+  (Plan 00267 Task 2.3). A new Go project rule, `project_store_refusal_lost`, holds every other
+  seat-store add to returning its refusal. The seat store's file cap is now 17 x 256 KiB.
+
+## 3.124.92 — container 2.84.95
+
+- The `CCY_VERSION` comment, which the rebuild banner prints, is one short line for the current
+  release again; it had grown back to about 12,000 characters of history that this file already
+  holds. Nothing else changes.
+
+## 3.124.91 — container 2.84.95
+
+- `ccy --help`, the launcher's `--teams` errors and the `ccy.env.local.dist` comment name
+  teams, never a seat number to type: `--teams [TEAM[,TEAM...]]`, and a bare `--teams` with no
+  terminal says to run it at a terminal or name the team (Plan 00265 R90). A seat list after
+  `--teams` is still accepted, for scripts and records.
+- The new QA gate `seat-number-text` holds the docs, the embedded help and the launchers'
+  messages to that, by the same shapes as the Go rule `project_seat_number_text`.
+
+## 3.124.90 — container 2.84.95
+
+- teamchat in the image delivers by volume only: a delivery holds as many entries as fit its
+  12 KiB, no longer at most 8, and what does not fit is counted on its `more pending` line and
+  follows in the next delivery (Plan 00267 Task 7.6, the owner's Q19).
+- One delivery is in sections, one per kind pending (HUMAN, PEER and PING, TIMEOUT, NOTICE),
+  each headed by an `==` line with the delivery's nonce, then teamchat's facts in a section of
+  their own (Plan 00267 Task 7.7). The SessionStart frame text and the teamchat skill say so.
+
+## 3.124.89 — container 2.84.94
+
+- `ccy --teams <team>` and `cc --teams <team>` take the seat this checkout last worked in: the
+  one free seat whose recorded conversation is still here is taken and resumed without a
+  question, and a free seat is taken when none has run here. Only two seats with a conversation,
+  or a seat a running session holds, are asked, in words ("A seat of <team>: last ran 2 hours
+  ago", "Running now in session <name>: re-attach it"), the newest the default (Plan 00265 R90).
+- No message, row or help line tells a person to type a seat number: the ways on, the repair
+  lines and `ccy-teams seats conversation` name teams (`seats conversation <team> --set <id>`
+  finds the team's one recorded seat), and the new-session picker's rows are words. A new rule,
+  `project_seat_number_text`, holds this in the Go code.
+- The team list names a team with no pool seat in the checkout as having none, no longer as a
+  team whose bus does not answer (#430 review).
+
+## 3.124.88 — container 2.84.94
+
+- A restore that refuses a session because its checkout records a conversation under another
+  session name (#431) now names `ccy-sessions retire-conversation CHECKOUT NAME`, which retires
+  that record (renamed `conversation.retired.json`), and then the restore (an unmarked record is
+  declared again with `--fresh-if-no-conversation` first): a session is started fresh on purpose
+  with no terminal. The refused record is no longer called stale.
+- `ccy-sessions forget` retires the forgotten session's own conversation record too, so it holds
+  back no later fresh start in its checkout.
+
+## 3.124.87 — container 2.84.94
+
+- A bare `ccy --teams` (or `cc --teams`, and with `--resume`) no longer offers a teamchat team
+  whose bus does not answer: each team with a pool seat in the checkout has its homeserver asked
+  for its versions, as that seat would reach it, all at once and at most 5 s each. A team that
+  does not answer (retired with its server gone, or its bus stopped) is no row of the list, so it
+  cannot be chosen, and is named above the list with why (issue #430). A team whose seat record
+  cannot be read stops the list with the reason instead. The image is unchanged.
+
+## 3.124.86 — container 2.84.94
+
+- A restore (`ccy-sessions restore`, its `--check`, `declare` and a team restart) no longer
+  starts a record fresh while its checkout records a conversation under another session name
+  that no session record owns, as a rename, or a move of its teams to teamchat, leaves it. A
+  record marked fresh-if-no-conversation is refused like any other then, naming each such
+  record, how to resume it as this session's (`ccy-teams seats conversation <seats> --set <id>`
+  for a seated record, `--resume <id>` by hand otherwise) and how to start fresh on purpose
+  (issue #431). The image is unchanged.
+
+## 3.124.85 — container 2.84.94
+
+- teamchat in the image is built from sources that name the LXC boot unit's files (the record
+  of the containers running at shutdown, the record and boot units, a drop-in of `lxc@.service`)
+  and its host variable `teamchat_lxc_seat_restore_starts_containers` (Plan 00266 Task C.2). A
+  ccy session does not use them.
+
+## 3.124.84 — container 2.84.93
+
+- teamchat in the image no longer names a record of the containers running at shutdown, which
+  3.124.83 added with no caller (Plan 00266 Task C.2).
+
+## 3.124.83 — container 2.84.92
+
+- teamchat in the image is built from sources that name two new host files, the record of
+  started LXC seats and of the containers running at shutdown (Plan 00266 Task C.2). A ccy
+  session does not use them.
+
+## 3.124.82 — container 2.84.91
+
+- teamchat in the image adds `guest find-claude`, the op an LXC seat start runs to ask the
+  seat user's interactive login shell where claude and node are (R77). A ccy session does
+  not use it; the image carries it because the teamchat binary is built from one source.
+
+## 3.124.81 — container 2.84.90
+
+- teamchat in the image carries Plan 00267 Phase 7, the first turn-efficiency steps:
+  - a read receipt never becomes a session item;
+  - notices about one member fold into one entry;
+  - a burst of agent messages waits a short coalesce window, and a person's messages a short
+    settle, so one delivery carries them together (a halt ping still goes at once);
+  - the teamchat skill says to answer several entries in one turn.
+- A teamchat link that is running and holds its lock but does not answer in time is reported
+  busy, not down (R76).
+- `--help` corrects what 3.124.80 said a teamchat team named alone does. The launch takes the
+  checkout's only seat without asking when that one seat is free, and adds a seat when there
+  is none. Otherwise it asks: Enter takes the lowest free seat, or a new seat when every seat
+  is held. 3.124.80 said any one free seat was taken, which is wrong when there are several
+  seats. The behaviour is unchanged.
+
+## 3.124.80 — container 2.84.89
+
+- `--help` now says that a teamchat team named alone (`ccy --teams <team>`,
+  `cc --teams <team>`) asks the seat only when there is a real choice. The checkout's one free
+  seat is taken, a seat is added when there is none, and with several Enter takes the lowest
+  free one, so no seat number need be typed. The behaviour is unchanged; only the help said
+  less than it does.
+
+## 3.124.79 — container 2.84.89
+
+- A launch or `ccy-teams remove` that meets a dangling link at the checkout's seat-record lock
+  refuses it without creating the file the link names. Before, the lock's create followed the
+  link and made that file inside the checkout before refusing.
+
+## 3.124.78 — container 2.84.89
+
+- A launch or `ccy-teams remove` that cannot take the checkout's seat-record lock within 30
+  seconds fails, naming the lock, instead of waiting for ever. Both refuse a lock that is a link,
+  even one that stays inside the checkout.
+- A stopped session restored while its team was being taken down is now left as it is, and
+  `remove` names it with the command that takes it off.
+
+## 3.124.77 — container 2.84.89
+
+- When `ccy-teams remove` has taken a team's sessions off it and cannot read them again, it
+  says why, instead of an error with no session named.
+
+## 3.124.76 — container 2.84.89
+
+- A launch writes its seats' conversation records, and takes their lock, inside its checkout
+  only: a seat-records directory a container replaced with a link is refused, never followed to
+  write outside the checkout.
+
+## 3.124.75 — container 2.84.89
+
+- `ccy-teams remove` deletes a stopped session's keeper report inside its checkout only: a
+  directory a container replaced with a link is refused, never followed to a file outside it.
+- When a stopped session cannot be taken off the team, `remove` still tries every other one and
+  still forgets the team's seat records, then fails naming each session left on the team.
+- `remove` refuses, naming the session, when a running session's membership cannot be read,
+  instead of taking it for a stopped session and rewriting its record while it runs.
+
+## 3.124.74 — container 2.84.89
+
+- **`ccy-teams remove` takes the team's stopped sessions off it.** It already took the running
+  ones off. A stopped session's record still listed the team, so restoring it rejoined a team
+  made again under the same name, and its keeper report let a plain `ccy --teams <seat>@<team>`
+  resume the old team's conversation. Now each stopped agent-bus session keeps its other teams,
+  loses this one, and its keeper report is dropped. A teamchat team of the same name is another
+  team and is left alone (Plan 00265 R36, review finding 3).
+
+## 3.124.73 — container 2.84.89
+
+- **Seat records are written under a lock.** A launch writes all of its seats' conversation
+  records while it holds `flock` on `.claude/ccy/seat-conversations/.lock`, and
+  `ccy-teams remove` takes the same lock before it removes a team's records. Two launches of
+  the same seats can no longer leave one seat on each conversation (Plan 00265 R36, the lock
+  of the earlier #417 implementation, kept).
+
+## 3.124.72 — container 2.84.89
+
+- **Temporaries are created exclusively.** The session registry, the restore manifest, the
+  restart budget, the Quick Launch config, the unattended-stop note, the token usage cache and
+  the lifecycle plugin's state wrote a temporary under a guessable name (`<file>.tmp.<pid>`)
+  without an exclusive create, so a link planted at that name was followed. Each now uses
+  `mktemp` (`tempfile.mkstemp` in the plugin) beside its target; rule `temp-not-exclusive`
+  (Plan 00265 R36).
+
+## 3.124.71 — container 2.84.88
+
+- **Forgetting a team's seats never leaves the checkout.** `ccy-teams remove` removed a team's
+  seat records through any link above them, so a link at `.claude`, `.claude/ccy` or
+  `seat-conversations` (which a container may write) could make it delete outside the checkout.
+  The removal now goes through a root on the checkout, and any link on the way is refused,
+  naming it (Plan 00265 R36, review).
+
+## 3.124.70 — container 2.84.88
+
+- **Start a ccy session starts a new seat.** ccy-teams' Start a ccy session (a team's New
+  session) adds `--fresh` when the seat it starts was never used in that checkout (no seat record
+  and no session that held it), so a new seat starts instead of being refused 64; a used seat is
+  started plainly and resumes its conversation, and a seat record that cannot be read starts
+  nothing, naming it. Plan 00203's M3 and M4 acceptance launches, which name a new seat, pass
+  `--fresh`, and the docs say a named seat's first launch does. `ccy-teams` is rebuilt; the image
+  is unchanged (Plan 00265 R36, issue #417).
+
+## 3.124.69 — container 2.84.88
+
+- **A team taken down forgets its seats' conversations.** `ccy-teams remove` now removes the
+  team's seat conversation records (`.claude/ccy/seat-conversations/<team>/`) in every checkout
+  that holds seats or runs a session, so a team made again under the same name resumes nothing
+  of the old one; a record that cannot be removed fails the command, naming it. `ccy-teams` is
+  rebuilt; the image is unchanged (Plan 00265 R36, issue #417).
+
+## 3.124.68 — container 2.84.88
+
+- **Files written whole never follow a planted link.** The shared atomic writer (`fsx`, used by
+  the seat conversation records, the session registry and other writers on the host and in the
+  image) wrote `<file>.tmp.<pid>`, a name another party could predict, with a create that follows
+  a link there. It now creates `<file>.tmp.<random>` exclusively. A Go rule,
+  `project_temp_not_exclusive`, holds every such temporary to an exclusive create or a private
+  directory; ftp-camera, vmtest, wsi and convert were fixed with it (Plan 00265 R36, carried
+  over from the earlier #417 work).
+
+## 3.124.67 — container 2.84.87
+
+- **The image-source digest refuses a listed path that names no file.** A typo or a trailing
+  space in `image-source-paths` dropped that path from the digest without a word, so the digest
+  covered less than its list said; the image build and the teamchat play now fail naming the
+  path (Plan 00265 R57, review).
+
+## 3.124.66 — container 2.84.86
+
+- **`teamchat version` names teamchat's source, the same on the host and in the image.** Its
+  digest was the git tree id of all of `src-go` at the build commit, so a container whose image
+  was built before an unrelated `src-go` change printed another digest than the host for the
+  same teamchat code. Both builders now run one script, `image-source-digest`, over the paths
+  `image-source-paths` lists (the image's own Go commands and the pingbus packages): equal
+  digests are equal sources. `teamchat-admin` keeps the `src-go` tree id, which covers what it
+  is built from. The host's kit directory is named by the new digest, so the first teamchat
+  play run after this moves the kit's `current` link once (and, as for any new member program,
+  re-applies the present teams).
+- **The image's source-commit label is renamed `ccy-image-source-commit`.** It names the last
+  commit that changed the image's own source, not the checkout's commit the image was built in,
+  which is why an image built today can carry an older commit. Read it with
+  `podman image inspect --format '{{index .Labels "ccy-image-source-commit"}}' claude-yolo:latest`
+  (Plan 00265 R57).
+
+## 3.124.65 — container 2.84.85
+
+- **A coordinator can reply to a person's older questions-room post again.** `teamchat reply '<id>'` took a questions-room post's room only from the seat's store; for an id the store no
+  longer held (a post delivered before a relaunch) it looked in main alone and refused with
+  "team <t> has no item <id> in main". The coordinator now looks in the questions room when
+  main has no such id, as the spec (QR1) says, and answers in the post's thread; an id in
+  neither room is refused naming both. A worker still never reads the questions room for a
+  reply (Plan 00265 R68).
+
+## 3.124.64 — container 2.84.84
+
+- **A removed teamchat team's seats are no longer offered as free.** A team with no status
+  record on this machine that `teamchat_teams` in the host_vars declares `state: absent` was
+  removed. `ccy-teams session add`, the `--teams` chooser and a launch never offer its pool
+  seats, and one named is refused (exit 78) naming the removal and, for a seat a session still
+  holds, `ccy-teams seats abandon <team>`. A team declared present with no status record is
+  refused naming the teamchat play, and `ccy-teams seats add` names the removal instead of the
+  cross-machine pipe. A team this machine does not declare and has no record of is served
+  elsewhere and is offered as before (Plan 00265 R59).
+
+## 3.124.63 — container 2.84.84
+
+- **A person's teamchat posts are never dropped for rate.** A team human is exempt from the
+  receive flood limit (`recv_per_sender_minute`) in main and in the questions room. A post past
+  the limit is still delivered; `teamchat status` counts it in `counts.human_over_limit`, and
+  the link log has a line naming it, so a runaway client shows. Agents are limited as before
+  (Plan 00265 R64 follow-up).
+
+## 3.124.62 — container 2.84.83
+
+- **`ccy-sessions declare` no longer fails a converge on a running session.** If a session runs
+  under a record that is not the declared one, or under none, `declare` used to exit 1. That
+  happens when its launch wrote the record, or the inventory changed its arguments. Now it
+  writes nothing, even with `--replace`, prints `<name> DEFERRED` and exits 0. A line on stderr
+  says to run `declare` again after the session stops. A different record while the session is
+  stopped is still refused without `--replace` (Plan 00265 R63).
+
+## 3.124.61 — container 2.84.83
+
+- **A link restart no longer drops a person's posts as `rate`.** When a teamchat link starts it
+  reads the questions room again (and, after a seat's release, part of main). That history used
+  to count toward the per-sender receive limit (60 a minute), so a person's old posts were
+  dropped `rate`, and a new post in the same burst was dropped for good. History the link reads
+  again now counts nothing toward that limit (Plan 00265 R64).
+
+## 3.124.60 — container 2.84.82
+
+- The image is rebuilt for the reader below: its `report.json` reader is the same code the
+  host runs.
+
+## 3.124.59 — container 2.84.81
+
+- **The host reads a running session's older report.** `ccy-teams` reads a seat's `report.json`
+  with no `down` key, as a session started on an image before 2.84.81 writes it, as a team that
+  is not down. The play updates `ccy-teams` at once, while a running session keeps its image
+  until it is relaunched, so without this every such session's `session add`, `remove` and
+  `list` failed until it restarted (Plan 00265 R60).
+
+## 3.124.58 — container 2.84.81
+
+`ccy-teams` and teamchat changes (Plan 00265 R60); the image is rebuilt, because the teamchat
+member's `report.json` gains a key.
+
+- **A hot join is reported done only once the team answered.** `ccy-teams session add` on a
+  running teamchat session used to say "seat N held, applied" and "The session is told it
+  joined" as soon as the session's keeper held the seat, before the session had asked the
+  team's homeserver anything. It now waits, within the add's usual wait (10 s), for the
+  seat's report to show an answer from that homeserver. With none by then it says
+  "seat N not joined after 10 s:" and what is missing, and puts the seat back as before.
+- **A team the session cannot reach is named.** Each seat's `report.json` gains `down`: null
+  while the team is up, else why the session's link has the team down (the cause its log
+  names, or a stop's code). `session add` and `session list` show it as "the session cannot
+  reach team X's homeserver" with that cause. The host and the image read the file strictly,
+  so both must come from this release: rebuild the image.
+
+## 3.124.57 — container 2.84.80
+
+Launcher and `ccy-teams` changes (Plan 00265 R61); the image is unchanged.
+
+- **A terminal launch takes over its checkout's stopped record.** A `ccy` or `cc` launch from a
+  terminal that would start a new session first looks in the session registry. When exactly
+  one record there is of the same checkout and launcher, names the same seats (in any order,
+  or none for a launch in none), sits in the file its name names and has no running session,
+  the launch takes that record's name. So a launch beside a session declared with
+  `ccy-sessions declare --name` writes its record over the declared one instead of a second
+  record that a restore would start as well. The declared record's
+  `fresh-if-no-conversation` mark is kept; its arguments become the launch's. Two such
+  records are neither taken, and the launcher says so. `ccy-teams internal session-name` takes
+  the checkout as a fourth argument.
+
+## 3.124.56 — container 2.84.80
+
+`ccy-teams` changes (Plan 00265 R51); the image is unchanged.
+
+- **A running teamchat session is seen by every host verb.** `ccy-teams session list`, the
+  picker's Running sessions view and `ccy-teams restart` find a running session through the
+  same lookup as `session add`: v1's membership if it has one, else its teamchat
+  `desired.json`. A teamchat session is listed with its teams, seats and duties and a state
+  read from its keeper's report of each seat, instead of "old or --no-bus". A cc session on
+  teamchat is listed as one not changed while it runs. The picker offers a teamchat session's
+  removal from a team and names the command that adds it; restart refuses one by name.
+
+## 3.124.55 — container 2.84.80
+
+The launcher library and `ccy-teams` change (Plan 00265 R15); the image is unchanged.
+
+- **A seat's session names the project too, and cc and ccy agree.** The name is now
+  `<launcher>-<team>-<project>-<seat>`: `ccy --teams 4@team-a` in the fedora-desktop checkout
+  starts `ccy-team-a-fedora-desktop-4`. The `--teams` list is read as the seat check reads it,
+  so `cc`, which names its session from the list as typed (`1@alpha, 3@beta`), and `ccy`, which
+  names it from the checked list, give the same seats the same name. A list the check would
+  refuse keeps `<launcher>-<project>`.
+
+## 3.124.54 — container 2.84.80
+
+The launcher library and `ccy-teams` change (Plan 00265 R15); the image is unchanged.
+
+- **The free session name is found in Go.** `ccy-teams internal session-name` now also does the
+  `-2`, `-3` ... search on ccy's tmux server that the library did in bash, so the library
+  shrinks under its bash-limits record instead of growing past it. Every interactive `ccy` or
+  `cc` start runs `ccy-teams`; one that cannot find it says to run `play-claude-yolo.yml`.
+
+## 3.124.53 — container 2.84.80
+
+The launcher library and `ccy-teams` change (Plan 00265 R15); the image is unchanged.
+
+- **A seat's tmux session, and so its tab, names the seat.** A `ccy` or `cc` launch with
+  `--teams` starts its tmux session as `<launcher>-<team>-<seat>` instead of
+  `<launcher>-<project>` (3.124.55 adds the project). The terminal's title is the session name
+  (`files/etc/tmux.conf`), so the tab shows the team, the seat and the launcher. tmux keeps no
+  `.` or `:` in a session name; several seats are joined with `_`. A launch with no seat, a `cc --teams <team>` whose seat is chosen inside the session, and a name over 120 characters keep
+  `<launcher>-<project>`. A session already running keeps its name. The form lives in one place, `ccy-teams internal session-name`.
+
+## 3.124.52 — container 2.84.80
+
+`ccy-teams` is rebuilt (Plan 00265 R39); the image is unchanged.
+
+- **A seat starts on its team's model.** `ccy-teams seats model <team> <model>` sets the model a
+  team's teamchat seats start on, and `ccy-teams seats model [--host] <seat>@<team> <model>`
+  one seat's own, which wins over its team's (`--clear` removes either; no argument lists
+  them). They are kept in your seat store on this machine, not in the team's declaration, so
+  every launch reads them without the network, a `ccy-sessions restore` too, and a model set on
+  one machine does not follow the team to another. A `ccy` or `cc` launch gives claude the model
+  as `ANTHROPIC_MODEL` and says so on stderr; a `--model` given to claude wins, as does an
+  `ANTHROPIC_MODEL` in `cc`'s environment or a project's `ccy.env`. On `ccy`, an
+  `ANTHROPIC_MODEL` in the host shell does not reach the container; only the seat's recorded
+  model does. Child claudes the session starts inherit `ANTHROPIC_MODEL`, so they start on the
+  seat's model too unless given their own. With several seats, the first seat with a model
+  decides: its own, else its team's. A seat joined to a running session with `ccy-teams session add` is not launched, so its model is not used, and the join says so on stderr. With no model
+  set, a seat starts on the account's default as before.
+
+## 3.124.51 — container 2.84.80
+
+`ccy-teams` is rebuilt (Plan 00265 R5, R55 review fixes); the image is unchanged.
+
+- **A seat neither launcher takes is named as such.** A seat named for `ccy` or `cc` whose
+  handle is of another kind, such as an LXC member's, is refused naming its kind and that
+  neither launcher starts it, instead of "not one of the seats".
+- **An automatic seat add no longer tells you to launch.** When a bare `--teams <team>` adds a
+  seat, it says the launch takes it; only `ccy-teams seats add` prints "Launch it here".
+
+## 3.124.50 — container 2.84.80
+
+`ccy-teams` is rebuilt (Plan 00265 R5, R55); the image is unchanged.
+
+- **A bare `--teams <team>` with no free seat adds one.** `ccy --teams <team>` or
+  `cc --teams <team>` on a teamchat team whose checkout has no free seat of the launcher's kind
+  (and the chooser's "new seat" row) now adds a seat as `ccy-teams seats add <team> [--host]`
+  does, through sudo on the machine that serves the team, and launches it, instead of ending
+  with exit 78. A team served by another machine is still refused (78), naming the route there.
+- **Each launcher sees only its own seats.** A pool seat's kind is its handle's type: `ccy`
+  is offered, counted and given podman seats only, `cc` host seats only, in the chooser, the
+  ways on, the list and the launch itself. A seat of the other kind named for a launch, such as
+  `cc --teams 2@<team>` for a podman seat, is refused naming its kind and its launcher.
+
+## 3.124.49 — container 2.84.80
+
+The image is rebuilt for its `teamchat` kit (Plan 00265 R44, review fixes).
+
+- **The coordinator answers a human with `teamchat reply`.** The skill said reply was an agent
+  verb only; on a human's post in the questions room it answers in that post's thread and tells
+  only that human. `teamchat thread Q<n>` is now kept for what waits on the humans, since it tells
+  every human and marks the question as waiting on them.
+
+## 3.124.48 — container 2.84.79
+
+The image is rebuilt for its `teamchat` kit (Plan 00265 R44).
+
+- **A coordinator finds its procedure at launch.** The kit's plugin carries a second skill,
+  `teamchat:coordinator`: the standard procedure every team's coordinator follows (dispatching
+  and tracking seats, the questions room's threads, writing for a human, when to ask, authority
+  and secrets), each `teamchat` command in it checked against the binary's verbs by a test. The
+  SessionStart frame's line for a coordinator seat names the skill; a worker's does not. A
+  project's own coordinator layer stays in that project's repository; the skill says what it
+  holds.
+
+## 3.124.47 — container 2.84.78
+
+The image is rebuilt for its `teamchat` (Plan 00265 R49), and `ccy-teams` changes a running
+teamchat session (R41).
+
+- **A worker's failed questions join is named.** When a worker reading a question cannot join
+  the team's questions room, the refusal is `forbidden`, naming the event and pointing at the
+  session's `link.log`, instead of a not-found that read as "workers cannot verify".
+- **`ccy-teams session add` and `remove` work on a running teamchat (v2) session.** Add takes
+  the seat and writes the next generation of the session's desired membership, read under the
+  session's change lock so two adds never overwrite each other; a generation that cannot be
+  written releases the seat taken. Remove writes the generation without the seat and releases
+  it, and says so when the seat store held no seat to release instead of calling it free.
+  `move`, `role`, `repair` and the role and park options are refused naming teamchat, and so is
+  a cc session on teamchat, instead of v1's "launched without the kit" or "not running".
+
+## 3.124.46 — container 2.84.77
+
+A seat picked in the `ccy --teams` chooser that no session ever used starts a new conversation,
+said, instead of the 64 refusal 3.124.45 gave it; a picked seat with a recorded conversation
+resumes it, and a seat named in `--teams` keeps the refusal naming `--fresh` (issue #423 with
+#417). The image is unchanged.
+
+## 3.124.45 — container 2.84.77
+
+**Default changed: a plain `ccy --teams <seats>` now resumes the seats' conversation.** Before,
+it started a fresh one. A script or habit that relied on a fresh start must add **`--fresh`**
+(issue #417, register R4 of Plan 00265).
+
+- The conversation is recorded **per seat**, in the checkout's
+  `.claude/ccy/seat-conversations/<team>/<seat>.json`. The launch writes it, and the session's
+  end carries the conversation it ended in into it, so a clean `/exit` (which removes a teamchat
+  session's own state) no longer loses it. A launch naming a subset or a superset of a session's
+  seats resumes when every named seat with a record agrees; a named seat with none is then
+  recorded too.
+- With no conversation to name, the launch exits **64** naming the case (no session held the
+  seats, none recorded a conversation, the records disagree, or the transcript is missing, with
+  its expected path) and the two ways on: the repair,
+  `ccy-teams seats conversation <seats> --set <id>`, and `ccy --teams <seats> --fresh`.
+- `--resume <id>` other than the recorded one is refused unless **`--rebind`** is given. A
+  restore, `ccy-teams restart` and the supervisor's relaunch resume the session's own
+  conversation and move the record to it without `--rebind`.
+- `ccy-sessions restore` resumes a seated session by its seats' record when its own is gone,
+  instead of starting it fresh; a fresh restore of a seated record passes `--fresh`.
+- The `--continue` refusal names the plain `ccy --teams <seats>` (and `--fresh`), not an id. The
+  bare `ccy --resume --teams <seats>` picker is unchanged.
+- `ccy-teams create`'s first session of a new team starts with `--fresh`.
+
+## 3.124.44 — container 2.84.77
+
+`ccy --teams <team>` and `cc --teams <team>` (or a bare `--teams`) on a teamchat team no longer
+take a seat a running session holds, which made the launch exit 75 (issue #423). The checkout's
+seats of the team are listed with whether a session holds each, the lowest free seat is the
+default (a new seat when none is free), and choosing a held seat re-attaches the session holding
+it (or switches the terminal to it inside ccy's tmux) instead of starting one. A new seat is not
+yet added by the launch: it names `ccy-teams seats add <team>`. When a re-attach cannot be made,
+when nobody is at a terminal to choose (a headless launch), and when a named seat is held, the
+refusal lists the seats, which are held, and the command for each way on: a free seat's launch,
+the held session's re-attach (`ccy-sessions`, or `ccy-sessions restore` for one not running),
+and a new seat. The launcher's Go front builds from
+`ccy-teams`' seat-state package, hence the bump; the image is unchanged.
+
+## 3.124.43 — container 2.84.77
+
+3.124.42 and 3.124.43 are one change (issue #411): 3.124.43 brings the launcher library back
+under its bash size record.
+
+## 3.124.42 — container 2.84.77
+
+A session launched with a bare `ccy --resume` (Claude Code's picker), such as
+`ccy --resume --teams <seats>`, is no longer recorded by a restore as resuming the flag after
+it (issue #411). The image is unchanged.
+
+- **A bare `--resume` names no conversation.** `ccy-sessions restore` (and the launcher
+  library's `ccy_registry_resume_id`) took the word after `--resume` or `-r` as its id whatever
+  it was, so the restore manifest named `--teams` as the conversation such a session resumes.
+  The word is now its id only when it is not a flag, as the restart's relaunch already read it;
+  `--session-id`'s value is no longer read as anything else. The session itself is still
+  started from its recorded conversation (`conversation.json`), or refused with the reason when
+  none is recorded; this only changed what the manifest and `verify-restore` name.
+- **One reader of the selectors.** The Go side reads claude's conversation selectors only
+  through the registry's one parser, held by the new project rule `project_selector_parse`.
+
+## 3.124.41 — container 2.84.77
+
+A teamchat v2 member's SessionStart is usable again, and `/exit` no longer ends with exit 78
+(issue #394). The image is rebuilt for its `teamchat`.
+
+- **The hook reads only what it uses.** `teamchat hook` parsed Claude Code's whole payload with
+  the Matrix wire's strict parser, so one member it never reads (a float, an integer past 2^53,
+  a repeated key) made the payload unusable (`json`). Every SessionStart was refused: the link
+  never said `started`, the keeper exited 78 at every `/exit` and the seat was marked
+  launch-failed, and `session.json`'s `source` read `startup` where it should have read
+  `resume`, `clear` or `compact`. Now only `session_id`, `transcript_path` and the event's own
+  field (`source`, `stop_hook_active`, `reason`) are judged; any other member is ignored. A
+  field the hook reads, given twice, is still refused as `json`.
+- **A new Go rule, `project_foreign_strict_parse`**, refuses any other input from outside
+  teamchat's protocol (stdin, an environment variable) parsed by that strict parser.
+
+## 3.124.40 — container 2.84.76
+
+`ccy --teams <seats> --continue` (or `-c`) is still refused (exit 64, owner's ruling Q67), but
+the refusal now names the right conversation (issue #409). `ccy-teams` is rebuilt on the host;
+the image is unchanged.
+
+- **The id the seat's session recorded.** The refusal prints the exact
+  `ccy --resume <id> --teams <seats>`, with the id recorded by the session of this checkout
+  that held every seat named: on agent-bus, the session whose keeper's `applied.json` shows
+  the seats held, and its `conversation.json`; on teamchat, the session whose `desired.json`
+  in the seat store names them, and its link's record. Both are read as `ccy-sessions restore`
+  reads them, transcript included. The old hint ("the seat's last transcript") is gone: the
+  newest transcript may be another seat's, the hazard Q67 refuses.
+- **New verb `ccy-teams seats conversation <seat>@<team>[,...]`**, run from the checkout,
+  prints that id alone on stdout. It refuses (exit 1) when no session held the seats, none
+  recorded a conversation, more than one did, or the id is recorded by another session too (a
+  stale record): each refusal names the sessions, their seats and when each record was
+  written, the newest marked but not chosen.
+- **No id: the picker.** When none can be named the refusal gives the reason and points at a
+  bare `ccy --resume --teams <seats>` (owner's ruling Q70), which reaches Claude Code as
+  `--resume` with nothing after it, so its own picker runs; the seat's SessionStart hook
+  records the conversation picked. The arguments are still never rewritten and nothing is
+  resumed on its own.
+
+## 3.124.39 — container 2.84.76
+
+`ccy-teams seats abandon` no longer refuses every run because of a regular file under the seat
+store's `control/` (issue #404). `ccy-teams` is rebuilt on the host; the image is unchanged.
+
+- **Its known-team check reads only session folders.** The launcher's `disconnect.log` sits in
+  `control/` beside the session folders; the check read it as a session, could not, and refused
+  with 78, so every run needed `--allow-known-team`. A regular file is now skipped, a symlink is
+  judged by its target (a session folder linked into place is still read), and anything else (a
+  broken symlink, a socket, a named pipe) is refused as a source that cannot be read, naming it.
+
+## 3.124.38 — container 2.84.76
+
+A teamchat seat of a team whose server is gone for good can now be released, on the owner's word,
+and a run with nothing to release there says so (issue #386). A session record whose file is not named after its `name=` (one edited or renamed
+by hand) is acted on through the file it was read from (issue #398, after #396), and the daily
+Claude Code update check says when the image's Claude Code is newer than the newest screen
+capture (issue #397). `ccy-sessions`, `ccy-teams` and the `claude-yolo` front are rebuilt on the
+host, and the image is rebuilt for its copy of the seat store. (3.124.32 to 3.124.37 and
+containers 2.84.73 to 2.84.75 were steps on the branches, including an automatic abandonment
+that was withdrawn, and were never deployed.)
+
+- **`ccy-teams seats abandon <team> [<member>...] --reason "<text>" [--allow-known-team <team>]`.**
+  Run in the checkout the seats were taken in. It releases the team's held seats (or the members
+  named) without a logout and without contacting any server: the session's copy of the seat and
+  the pool's `held/` go to quarantine as a release moves them, and `released.json` records
+  `abandoned` with the reason, the caller and the time. One line per seat on stdout.
+
+- **Its refusals**: no or empty `--reason` (64); nothing of the team held in this checkout's
+  pool, as when run from another directory or for a mistyped team (78, naming the team and the
+  pool); a team with a status record on this machine, one a session's `desired.json` lists, or a
+  source that cannot be read, unless `--allow-known-team` repeats the team (78, naming the file);
+  a seat whose member link of that team is running, or whose seat lock cannot be looked at (75).
+  A pool that cannot be read is exit 1. A session once launched with the team keeps it listed
+  until relaunched, so after a purge or rename the override is the expected route; a session
+  directory with no `desired.json` lists nothing. The check is per team: a session's live seat
+  of another team neither blocks it nor is touched.
+
+- A release (a session's end, the seat sweep) is unchanged: only a logout the server confirms,
+  or a token it no longer knows, ends it; every other failure is retried.
+
+- **Ending a session** (the `ccy-sessions` picker's End, `ccy --stop`'s hard stop, a
+  `ccy --teams` launch that forgets its record) removes every record answering to the session,
+  each by its own file, and never another session's record that happens to sit in the file
+  named after it. Before, the record survived as a stale record the next restore failed on.
+
+- **A restored or restarted session's trampoline** removes the file its record was read from
+  when the session ends. Its stop file stays named after the session (issue #401), where
+  `verify-restore` and `ccy-teams restart` read why an unattended launch stopped.
+
+- **The refusals** of `restore`, `restore --check` and `declare` name the file the record was
+  read from. A `declare` refused before any record exists names no file, since none is kept.
+
+- **ccy-teams** names an unreadable record by its file.
+
+- **The daily Claude Code update check** now reports when the image's Claude Code is newer than
+  the newest screen capture the idle checks were tested on (issue #397). A newer Claude Code may
+  draw a layout no capture shows, as #391's did, so the check says on stderr to take a mid-turn
+  and an idle capture (`tmux capture-pane -p -e`), redact them keeping the layout and every
+  escape, and add them as goldens named for the version. It is a report: the update check
+  carries on as before. The captures are built into the front, so the comparison needs no
+  checkout and no network; versions compare numerically per component.
+
+## 3.124.31 — container 2.84.72
+
+A teamchat hook input that could not be used now names the hook it came from (issue #394), and
+`ccy-sessions verify-restore` says why a restored session is still `SETTING-GOING` (issue
+#395). The image is rebuilt for its `teamchat`; `ccy-sessions` is rebuilt on the host.
+(3.124.26 to 3.124.30 and containers 2.84.69 to 2.84.71 were steps on the two branches and
+were never deployed.)
+
+- **link.log** says `link: a hook's input was unusable at <event> (<reason>, <n> bytes); <count> so far`, where `<event>` is Claude Code's hook event (`SessionStart`, `UserPromptSubmit`,
+  `Stop`, `SessionEnd`) and `<n>` the bytes the hook read: a size, never the content.
+- **session.json** keeps the latest as `unusable.hook_last` (event, reason, bytes), and
+  **status.json** carries it as `unusable_hook_last`.
+- **The status line** reads `teamchat hook input unusable: <n> (last: <event>, <reason>, <bytes> bytes)`.
+- **A session still waiting to be set going is explained.** For each session that
+  `set-going` has not yet typed into, verify-restore says on stderr whether a
+  `ccy-sessions set-going` is running to do it, or that none is and `ccy-sessions set-going`
+  is the command to run once the boot's own set-going unit has ended. Skipping set-going is no longer the advice: since 3.124.23 (#391) it
+  sees a running turn in the newer Claude Code layout and does not type into it.
+
+## 3.124.25 — container 2.84.68
+
+One stale session record no longer fails every restore on the host (issue #396). Host only:
+`ccy-sessions` is rebuilt by `play-claude-yolo.yml`; the image is unchanged from 3.124.21.
+
+- **`ccy-sessions restore [--dry-run] [NAME...]`.** With names, only those records are
+  restored and judged, so a caller restoring one session gets that session's verdict; a name
+  with no record is a usage mistake (exit 64) and nothing starts; after `--` a name may start
+  with `-`. This boot's restore manifest keeps its entries for every session not named, so
+  `set-going` and `verify-restore` still see them. With no names, every record, as before.
+  `restore --check` still judges every record.
+- **A stale record is named as one.** A record with no conversation to resume that is not
+  marked `fresh-if-no-conversation` can never be restored; its message says so and how to
+  remove it.
+- **`ccy-sessions forget [--] NAME`** removes that one record (`<name> FORGOTTEN`): the file it
+  was read from, whatever that file is called. Refused while a live session has the name, or
+  when two records answer to it.
+- **`restore --dry-run` is a gate.** It prints `would fail <name>: <why>` on stdout for each
+  record that would fail, and exits 1 when there is one.
+
+## 3.124.23 — container 2.84.68
+
+The host tools that wait for a session to be idle see a running turn in the newer Claude Code
+screen layout (issue #391). The image is unchanged from 3.124.21.
+
+- **A turn is seen wherever Claude Code shows it.** Newer Claude Code puts "esc to interrupt"
+  in the mode line under the input box, and its spinner line above the box carries no hint, so
+  `ccy-sessions set-going` and `wind-down`, `ccy --stop` and the team restarts read a running
+  turn as idle and could type into it. A pane is now busy when the hint is below the box, in
+  the status lines above it, or when a spinner line (its glyph at the start of the line) is
+  within 12 lines above it. Real captures of Claude Code 2.1.331, idle and mid-turn, are its
+  test goldens.
+
+## 3.124.21 — container 2.84.68
+
+A session's own take that stopped part way is taken again at its next launch (issue #393). The
+image is rebuilt for the `teamchat` it carries.
+
+- **An unfinished take is not kept.** A launch kept any seat whose held/ named its session, so a
+  session whose take had stopped after held/ was made (a homeserver that did not answer) started
+  with no seat directory. A launch now keeps a seat only when the session's keeper holds it or
+  its seat directory is there; otherwise the take runs again, releasing the leftover first.
+
+## 3.124.20 — container 2.84.67
+
+A teamchat seat is no longer taken for a session that has no ccy session record (issue #393).
+The image is rebuilt for the `teamchat` it carries.
+
+- **A take needs the session's record.** The seat sweep releases any holding whose session has
+  no record in ccy's session registry, every minute, even while the session's keeper holds the
+  seat. A launch with `--teams` from a pane already on ccy's tmux, or with no terminal, writes
+  no record, so its seat was moved out from under it about a minute after it started, and the
+  session went on unable to send. The seat store now refuses such a take before anything is
+  made (`seat.ErrNoRecord`), and `ccy --teams` stops with exit 78 naming the starts that write
+  the record: ccy (or cc) at a terminal outside ccy's tmux, or `ccy-sessions declare` then
+  `ccy-sessions restore`. A restart and a restore keep their record and take as before.
+
+## 3.124.19 — container 2.84.66
+
+A seat no longer wedges its store after a ping is delivered over the socket (issue #392). The
+image is rebuilt for the `teamchat` it carries.
+
+- **A ping delivered over the socket is ledgered with its verb.** The written-yes write after
+  the user line and the proof's write built the ledger entry without the ping's verb, which the
+  store requires (n3d-D30), so every write that settled the delivery was refused. The link
+  retried it every proof round: high CPU, a fast-growing `link.log`, and the item left pending
+  and `written: unknown`. Every entry is now built by one constructor, `state.LedgerOf`, and
+  the project rule `project_ledger_built_by_hand` holds that.
+- **A wedged seat recovers with no hand edit.** The refused write never reached disk, and the
+  item kept its verb in `pending`. When the session is relaunched on the rebuilt image, the item
+  is returned to pending as a repeat, so the session sees that ping once more, and the fixed
+  link then ledgers it.
+
+## 3.124.18 — container 2.84.65
+
+No launch fails falsely on a lost process-substitution child (issues #321, #322). The image is
+unchanged.
+
+- **Line-based listings are captured first**: the GPU device flags, every network listing (the
+  project's engine, the other engine, the re-scans after a compose start, the any-network
+  offer and the compose wait in `lib/network-management.bash`), the IdentityFile lines of an
+  ssh alias, and the launch and replay arguments of a tmux session (and `cc`'s arguments).
+  Each was read through `< <(cmd)` with `wait "$!"` collecting `cmd`'s status, and bash can
+  reap the substitution before that wait, which then fails ("pid N is not a child of this
+  shell") and stops the launch. It failed a CI run at the GPU device flags. bash always waits
+  for a command substitution, so the capture's status is checked as before, and a failing
+  listing still stops the launch.
+- An empty listing is no entries, as before. Each argument builder is given last arguments it
+  always prints whole, cut off again after the capture, so an empty last argument to a
+  tmux-insulated session or to `cc` is kept, and no arguments stay none.
+- The NUL-separated readers (the teams canonical arguments and the restart arguments) keep
+  `< <(...)` with their wait, since a variable cannot hold a NUL.
+
+## 3.124.17 — container 2.84.65
+
+The image carries a fixed `teamchat` (issue #385).
+
+- **An admin redaction in the questions room is built for once.** When the questions index build
+  reaches the head, the sync's first questions batch can start behind it. An unlimited timeline
+  was folded whole, so a redaction the build had already met was folded again and owed a second
+  full rebuild. The sync now skips through the index's last folded event on an unlimited timeline
+  too, as it already did on a limited one (SPEC-n3f, the first questions batch).
+
+## 3.124.15 — container 2.84.64
+
+The memory caps on a host under 20 GiB of RAM (issue #383). The image is unchanged. 3.124.14
+was this change's first step on its branch and was never released.
+
+- **A container's default memory cap is the agents slice's `MemoryMax`**, read from the unit
+  the play installs, instead of being worked out again from the RAM. The one host_vars setting
+  `ccy_agents_slice_memory_max_mb` therefore sets both the slice and each container's cap, for
+  every launch path, `ccy-sessions-restore.service` included. `CCY_MEMORY_MAX` still overrides
+  it. A slice unit with no `MemoryMax=<n>M` line, or one under the floor or over the RAM, is
+  refused, naming the play or the setting.
+- **Small hosts get a slice.** The play's default is the RAM less 16 GiB as before; where that
+  leaves under 4 GiB, 4 GiB, or three quarters of the RAM where that is less. Every machine from
+  a 4 GiB server up gets a cap, and the cap never shrinks as the RAM grows. Hosts with 20 GiB or
+  more are unchanged. The slice throttles 1 GiB below its max, or a quarter below on a slice
+  under 4 GiB.
+- **The floor is 2 GiB** (was 4 GiB), and `--memory-reservation` is 2 GiB below the cap, or
+  half the cap where that is less.
+- **The play refuses before it changes anything.** Its slice-size assert is now its first task,
+  so a refused machine keeps the launcher it had; before, it failed with the new launcher
+  installed and no slice, and every launch was refused.
+
+## 3.124.13 — container 2.84.64
+
+The agent team bus v2 batch (Plan 00209) and the container memory and pids caps (Plan 00263).
+It was built in steps on parallel branches, the questions verbs, host `cc` on teamchat and the
+caps, and merged on the v2 integration branch. Their intermediate numbers, 3.122.51 to 3.124.12
+and containers 2.84.44 to 2.84.63, were never
+released, and some were used by more than one branch; this entry is the one release of all of
+it. The image carries the new `teamchat`.
+
+- **Every team member reads the questions room, and a human's answer reaches the seat that
+  asked** (backlog R0 step 7, issue #364). Each non-parked member is invited to the questions
+  room; its power levels let only the humans and the coordinator post, and a worker joins only
+  to read a post by its ID, so `teamchat verify --room questions` works for it. When a human
+  answers a question asked for a worker (`ask-human --for`), the coordinator's link relays it to
+  that worker at once, once across restarts; the worker's link fetches the human's own post and
+  delivers it as HUMAN with `room: questions`, the question and a `relayed by:` line. A relay
+  that does not name a team human's post is dropped. A relayed answer survives a restart of the
+  link or its sync, keeping its question and `relayed by:` line, is never lost to the receiver's
+  rate limit, and its `reply:` line is `teamchat say --to-coordinator`.
+
+- **No answer is lost to a shared millisecond.** Two posts can carry the same server time; a
+  room's floor was that time alone, so a post sent in the same millisecond as the one before it
+  (an owner's answer, say) was taken as already seen and never delivered or relayed. A floor now
+  names the events at its millisecond already taken, in the seat store (`floor_ids`) and in the
+  room's marker, and a restore's export of what it loses keeps the events of the backup's own
+  millisecond. Rule `project_floor_by_time` holds the class. More than 128 events in one
+  millisecond no longer jam a seat's sync: its floor then falls to just below that millisecond,
+  and the events fetched again are dropped as already held.
+
+- **A host kit built by another Go toolchain is assembled again.** `teamchat kit assemble`
+  kept a kit whose parts were all present, so the same source built by an updated Go left the
+  old binary in place and the play's hash check failed on every run. A kit is now whole only
+  when every file holds the bytes this build writes; otherwise it is replaced atomically.
+
+- **A room the code was not written for is refused, never taken for main.** `teamchat reply`
+  to a post in the reports room, and a fetch, read or restored item of a room other than main
+  and questions, is refused naming the room. Rule `project_room_default` holds the class.
+
+- **A seat's duty, and `teamchat whoami`** (PROPOSAL-seat-kinds.md). A v2 seat is a
+  coordinator, a worker or a host in each team it holds; a team can set a member's duty in
+  `duties`. The duty comes from the host in the session's desired membership and is shown in
+  `status.json` beside the seat's full handle. `teamchat whoami --json` prints each held seat's
+  team, handle, role and duty, for the hooks daemon's role probe.
+
+- **Host `cc --teams` on teamchat** (Task 5.1, DESIGN-host-cc-v2.md).
+
+  - `ccy-teams internal cc-run` is host `cc`'s session as one command word on both systems. On
+    agent-bus it runs what `cc-teams.bash` ran (the same program, arguments and settings bytes).
+    On teamchat it takes the seats as a ccy launch does, runs
+    `teamchat run --claude --kind host` with the seat store's session roots, and ends the
+    session as ccy does (any status: record removed, seats released; SIGHUP or SIGTERM: seats
+    kept). A host launch with no tmux session name, or a list on both systems, is refused.
+  - The host chooser offers teamchat teams, and the Matrix consent names a teamchat seat by its
+    pool handle.
+  - `teamchat kit assemble`: the install play has the member program place its host kit whole
+    (program, plugin, hooks, skill and settings). The kit is assembled beside its directory and
+    renamed into place. A whole kit is left alone and anything else is replaced, so a failed run
+    is repaired by the next one. The play fails unless every part is there before the kit's
+    `current` link moves.
+  - `teamchat run --extra-settings FILE`: a `--claude` launch may name one settings file of its
+    own user, merged under the kit's settings (the kit's keys win). A file that sets
+    `crossSessionInbound`, `hooks` or `statusLine`, is a link or another user's, or is no JSON
+    object is refused (78). Host `cc` passes its deny rules this way.
+  - `cc-claude -- claude <args>` is the wrapper form `teamchat run` uses. Any other first `--`
+    goes to claude unchanged, so `cc -- <prompt>` works as before.
+  - `teamchat reach` inside a `run --state` session: the keeper records the run's state root,
+    and `reach` reads the team's bundle below it.
+  - A teamchat session's conversation is found: `ccy --stop`, the boot restore and its check, a
+    team restart and a wind-down read it from the seat store, not as a v1 session's.
+
+- **The host seat's lane: deny rules on every `cc --teams` session** (Plan 00263 owner decision
+  D3). This applies to agent-bus (v1) sessions as well as teamchat ones, and to every seat
+  whatever its duty. cc's deny file stops a host seat running `go test`, `go build`, `go vet`,
+  `golangci-lint`, `make`, `pytest`, `npm test`, `semgrep`, `podman build`, `ansible-playbook`
+  and the QA scripts that run tests or builds (`qa-all`, `qa-changed`, `qa-go-qa`, `qa-go-deps`,
+  `qa-go-vuln`, `qa-helper-tests`, `qa-plan-tests`, `qa-hook-handlers`). That work belongs in a
+  container. The light `qa-deployed-drift.bash` stays allowed. Plain `cc` without `--teams` is
+  unchanged.
+
+- **The questions verbs** (backlog R0, DESIGN-questions-v2.md).
+
+  - The link and the command line serve `ask-human` (a `Why a human:` section, `--for`,
+    `--check` sends nothing, `--skeleton`), `thread` (notifying by default, quiet with
+    `--note`), `close`, `retitle`, `bump` (answered and recently notified questions are
+    skipped) and `questions --waiting/--for/--digest`.
+  - The coordinator's questions posts are numbered in order and counted, and the coordinator
+    is told once of a post that was not counted. The question index is rebuilt after an admin
+    redaction.
+  - A human's reply attaches to its question, top level included. A size refusal names the
+    size and the limit.
+  - `teamchat verify <id> --room questions` checks an answer in the questions room.
+  - The teamchat skill teaches these verbs. A question's reminder says `teamchat bump Q<n>`.
+
+- **Every ccy and ccc container is capped, so a runaway session cannot take the host down**
+  (Plan 00263, stage 1a pulled forward). Every container ccy runs (the session, the help,
+  version and update probes, the token check and sign-in) and both of ccc's are started with
+  one limit set: `--cgroup-parent agents.slice`, a pids limit of 16384 (was 4096), a memory cap
+  of the machine's RAM less 16 GiB (`--memory`), and `--memory-reservation` 2 GiB below it
+  (on cgroup v2 that is `memory.low`, a reclaim protection, not a throttle). `CCY_MEMORY_MAX`
+  overrides the cap per machine; it cannot turn it off. A machine where RAM less 16 GiB is
+  under 4 GiB is refused, naming `CCY_MEMORY_MAX`. `agents.slice` (installed by
+  `play-claude-yolo.yml`: `MemoryMax` RAM less 16 GiB, `MemoryHigh` 1 GiB below) caps all of
+  them together; a host without its unit is refused. A running session keeps its old limits
+  until it is restarted. See [Container limits](ccy.md#container-limits).
+
+- **systemd-oomd no longer kills desktop apps on memory pressure.** Fedora's default
+  `ManagedOOMMemoryPressure=kill` on `user@.service` is set back to `auto` by a system drop-in
+  (`play-systemd-user-tweaks.yml`); the old user-manager drop-in never applied.
+
+- **`--continue` with team seats is refused** (owner's ruling Q67), exit 64, naming
+  `ccy --resume <conversation id> --teams <seats>` and where to find the id; ccy never rewrites
+  the arguments.
+
+## 3.122.50 — container 2.84.43
+
+- **A lone Enter is no longer lost to tmux copy mode either** (Plan 00257). 3.122.49 took a pane
+  out of copy mode before a line was typed, but four Enters pressed on their own still went
+  straight to the pane: the answer "Exit and stop tasks" to Claude's "Background work is
+  running" question when ccy-teams shutdown, `ccy --stop` or ccy-sessions' Close types `/exit`,
+  and the second Enter given to a `/exit`, `/compact` or wind-down line still in the box. In
+  copy mode the mode took it, the question was counted as answered, and the timeout that
+  followed blamed the question's cursor or "a second Enter". Each now takes the pane out of copy
+  or view mode first. Under any other tmux mode no Enter is pressed, and the session fails
+  saying what was not answered or entered again, and that it is still running. Typing a line
+  into a pane that enters a mode mid-line is now described accurately: a key of the line can end
+  the mode, so the box may hold the line's tail. The image is unchanged.
+
+## 3.122.49 — container 2.84.43
+
+- **A line typed into a session is no longer lost to tmux copy mode** (Plan 00257, wind-down
+  triage). When someone attached to a session had scrolled back, its pane was in copy mode:
+  every key typed went to the mode, while the screen beneath still showed an empty input box,
+  so ccy-teams wind-down and shutdown, `ccy --stop`, ccy-sessions' Close and wind-down and the
+  restore's set-going could report a line as typed, or a session as compacted, that Claude never
+  received. Before typing, the pane is now taken out of copy or view mode. A pane in another
+  tmux mode (a tree or buffer chooser), or one that stays in its mode, fails with nothing typed.
+  A pane that enters a mode while the line is being typed fails with no Enter pressed, and the
+  report says the line may be lost.
+- **ccy-teams no longer prints a container-checkout warning when it opens** in an LXC
+  container's checkout. Opening the list starts no session. The refusal is still shown where a
+  session would start from that folder: the list's header ("A new ccy session is unavailable:
+  …") and a row's Start line. The image is unchanged.
+
+## 3.122.48 — container 2.84.43
+
+- **A close now says what happens at its bounds** (Plan 00257 Q52 review). The Close question
+  and progress line in ccy-sessions, `ccy --stop`, its `--help` line and the `ccy-teams shutdown`
+  preview said a turn "is never interrupted", but a host session still not ready at the bound is
+  stopped. They now say: a turn is given up to 300 s from the start of the wait and is never
+  interrupted while it runs; a prompt never seen busy gets 30 s; a session still not ready then
+  is stopped (its tmux session killed) on the host, or left running in its LXC container and
+  reported failed. `docs/ccy.md` describes the same waits. No behaviour change; the image is
+  unchanged.
+
+## 3.122.47 — container 2.84.43
+
+- **No behaviour change.** The wording of a close's timeout note (3.122.46) is now chosen by a
+  switch over every screen state, not by comparing with "busy", as the project rule
+  `project_screen_state_compared` requires. The image is unchanged.
+
+## 3.122.46 — container 2.84.43
+
+- **Closing a session waits up to 300 s only for a turn it has seen running; a pane with no
+  prompt still gets 30 s** (Plan 00257 SPEC-team-close D2, TC8, TC12; sessclose C4, C8, G2; Plan
+  00201 SPEC-shutdown SD10, SD12). This applies to `ccy-teams shutdown` (the team row's Close every
+  session), `ccy --stop` and ccy-sessions' Close, with or without `--no-compact` (Close it
+  without compacting): each waits for a running turn to end, up to 300 s, never interrupting it,
+  before it types `/compact` or `/exit`, and `--no-compact` no longer cuts a turn off. A pane that
+  shows no prompt and has not been seen in a turn (claude starting, a dialog, a hung screen) is
+  given 30 s, as before 3.122.45, which had made it wait 300 s too. Once a turn has been seen,
+  the wait stays 300 s even if the pane then shows no prompt (a dialog of that turn). The note
+  says which case it was: on the host "a turn was still running after 300 s" or "its prompt was
+  not ready within 30 s" (then the session is stopped); in an LXC container "busy past the bound"
+  or "no prompt", left running. `ccy --stop`, the Close question and progress line, and the
+  shutdown's preview now say that a turn is given up to 300 s. The image is unchanged.
+
+## 3.122.45 — container 2.84.43
+
+- **Closing a session never interrupts a turn** (Plan 00257 SPEC-team-close D2, TC8, TC12, the
+  owner's answer to Q52; sessclose C4, Plan 00201 SPEC-shutdown SD10). `ccy-teams shutdown`
+  (the team row's Close every session), `ccy --stop` and ccy-sessions' Close no longer press
+  Escape at a busy box: they wait for the turn to end and the box to be ready and empty, up to
+  300 s (was 30 s after the Escape), the same bound the team's Compact every session gives a busy
+  session. A box still busy then is stopped as before on the host ("its prompt was not ready
+  within 300 s"), and in an LXC container fails as "busy past the bound", left running. Unsent
+  text is still never typed over. The image is unchanged.
+
+## 3.122.44 — container 2.84.43
+
+- **ccy-teams' team row names its two lines that act on every session by what they do**
+  (Plan 00257 SPEC-team-close D1, the owner's answer to Q52). "Shut down every session of
+  `<team>`" is now **Close every session of `<team>` (compact, then exit)**, and "Wind down the
+  team's sessions" is now **Compact every session of `<team>` (stays open)**. Their questions
+  follow: crumbs `<team> › Close`, "Close N sessions of `<team>`?", and `<team> › Compact`,
+  "Compact N sessions of `<team>`?". The commands keep their verbs: `ccy-teams shutdown` and
+  `ccy-teams wind-down`. The image is unchanged.
+
+## 3.122.43 — container 2.84.43
+
+- **Shutting down a v2 (teamchat) team says a host seat's run ended only when it can tell**
+  (Plan 00257 SPEC-team-close TC2, TC12). A seat whose holding names a session is "no session
+  running" (exit 0) only when that session's seat lock is free and no live ccy session has its
+  name. A seat lock not there yet (a launch writes the holding before its keeper makes the
+  lock, so the session may still be starting), a lock the probe refuses, or a free lock with a
+  live session of the same name is now not reachable (exit 1), with that reason, and nothing is
+  typed. Each holder's seat lock is checked again once the question is answered, just before
+  its close begins; one that
+  changed while confirming is not reachable and not typed into. A seat store pool entry that is
+  not a checkout's pool is named once and the other checkouts are still read, so a live holder
+  there is closed (the run still exits 1). The message no longer says when the seat sweep
+  releases a crashed holder's seat. The image is rebuilt: the seat store package it builds from
+  answers what a seat lock says of its keeper.
+
+## 3.122.42 — container 2.84.42
+
+- **Shutting down a v2 (teamchat) team closes a host seat's holder only while its run is live**
+  (Plan 00257 SPEC-team-close TC2, TC12). A holding outlives a crashed or rebooted session, and
+  tmux reuses names, so a later ccy session under the holder's name was sent `/compact` and
+  `/exit`. A session is now closed only when its seat lock of the team is held, the seat store's
+  own live-keeper test. A seat whose holder's run ended is named "no session running" (exit 0),
+  with what the seat sweep does with the holding, instead of a session outside tmux (exit 1). A
+  seat store pool entry that is not a checkout's pool is now an error, not skipped. The image is
+  rebuilt: the seat store package it builds from gained the shared live-keeper reader.
+
+## 3.122.41 — container 2.84.41
+
+- **Shutting down a v2 (teamchat) team finds its host seats by the seat store's holdings**
+  (Plan 00257 SPEC-team-close TC2, TC12). A ccy session is closed only when a holding of the
+  team's seat names it, the same answer the launcher's exit acts on; a desired membership is
+  no longer asked, since it outlives its session and a later session under the same tmux name
+  was sent `/compact` and `/exit`. A seat held by a session outside ccy's tmux, or with a holding
+  record that cannot be read, is now not reachable (exit 1) instead of "no session"; each member
+  is named once. LXC seats' unit states are matched to their units by systemd's `Id`, not by
+  position. The image is rebuilt: the seat store package it builds from gained the shared
+  holdings reader.
+
+## 3.122.40 — container 2.84.40
+
+- **The ccy-teams board asks its v2 LXC seats' start lines once a refresh** (Plan 00257
+  SPEC-team-close TC16). Whether each v2 LXC seat's row offers Start its session is asked in one
+  round for the whole board: one container listing, one LXC path and one `systemctl show` per
+  container for all its seats' units, instead of the three root calls per row. What is offered
+  is unchanged. The image is unchanged.
+
+## 3.122.39 — container 2.84.40
+
+- **Shutting down a v2 (teamchat) team closes its host seats too** (Plan 00257 SPEC-team-close
+  TC2, TC12). Each ccy session on this host whose desired membership, in the owner's seat store,
+  names a seat of the team is closed as any host seat is (`/compact`, then `/exit`). A member
+  with no session here has nothing to shut down when its seat is in this host's seat store, and
+  is not reachable from here otherwise. A v2 LXC member that no entry of the team's LXC record
+  names (a missing record included) is now not reachable, with the reason, instead of "no
+  running session" and exit 0. The image is unchanged.
+
+## 3.122.38 — container 2.84.40
+
+- **A tmux server or session is read as gone only in tmux's own words** (Plan 00257
+  SPEC-team-close TC12). ccy-teams, ccy-sessions and the session close read "no server" or "no
+  session" only from tmux's exact answer with its exit 1. Before, any "No such file or directory"
+  counted, which lxc-attach, runuser or env print too when an LXC seat's tmux is never reached, so
+  shutdown named such a seat "no session running" and exited 0; it is now not reachable, with the
+  reason, and exits 1. A new project rule, `project_tmux_gone_text`, keeps the reading in one
+  place. The image is unchanged.
+
+## 3.122.37 — container 2.84.40
+
+- **Starting a v2 LXC seat's session never restarts one that runs** (Plan 00257 SPEC-team-close
+  TC16, SPEC-n3 SU4). The seat row's Start its session in its LXC container now runs
+  `teamchat-admin lxc start --member <container>/<seat key>`, a new verb: the unit's failed
+  state reset, then systemd's start, which leaves a unit that already runs as it is. Before, it
+  ran `lxc restart` after checking the unit was not running, so a session that started between
+  the check and the restart was ended. `lxc apply`'s offline line for a unit that is down names
+  `lxc start` too. The image is unchanged.
+
+## 3.122.36 — container 2.84.40
+
+- **ccy-teams lists v2 (teamchat) teams and shuts their LXC seats down** (Plan 00257
+  SPEC-team-close.md TC15-TC17). A v2 team is on the board from its status record, its
+  homeserver unit's state and its members, an LXC seat with its container and whether its
+  session was on the bus at the last health check. Its Shut down closes each LXC seat's session on the seat's own tmux server
+  in its running container (`/compact`, then `/exit`; never stopped); its LXC seat's row offers
+  Start its session where it can work, through `teamchat-admin lxc restart --member`. No v1 flow
+  acts on a v2 team. A shutdown with only session-less or offline seats now says "has no running
+  session" and lists them. The image is unchanged.
+
+## 3.122.35 — container 2.84.40
+
+- **ccy-teams' Shut down closes the team's LXC members' sessions too** (Plan 00257
+  SPEC-team-close.md). An LXC member whose container runs is sent `/compact`, waited for, then
+  `/exit`, in its session in the container through `sudo lxc-attach`, as a host session is. It
+  is never stopped, nor its container or its unit: one that does not end is left running and
+  named as failed ("exit refused", "busy past the bound"). A running container with no session
+  in it has nothing to shut down; one `lxc-attach` cannot reach is named as unreachable.
+  `sessclose` gained the container target and `tmuxccy` a server named by its socket's path
+  (`tmux -S`), for a v2 LXC seat's own server.
+
+## 3.122.34 — container 2.84.40
+
+- **ccy-teams offers Start its session in its LXC container only where it can work**
+  (Plan 00257). The line shows only on this host's LXC member whose `agent_bus_lxc_members`
+  entry has `service: true`. Other hosts' members and members without a unit no longer show
+  it. Nothing in the image changed: the declaration reader that gained the `service` flag
+  (`src-go/internal/bus/declare`) is not built into the image, so the container version bump to
+  2.84.40 was not needed, and it costs one image rebuild that changes nothing inside.
+
+## 3.122.33 — container 2.84.39
+
+- **The terminator's flood test is deterministic** (Plan 00257). `teamchat tls` has an
+  unexported admission hook that tests wait on, so `TestT9AFloodAtTheCapHoldsNoSlot` dials the
+  other source only once every flood connection is held or refused. Nothing a member or an
+  owner sees changes.
+
+## 3.122.32 — container 2.84.38
+
+- **No LXC member's session starts with its container** (Plan 00257, the owner's order). Its
+  unit has no `[Install]` section and `Restart=no`; neither the agent-bus play nor `lxc apply`
+  enables, links or starts it, and each removes the boot start an earlier run set up, stopping
+  that session. ccy-teams has a new line on an LXC member's menu, Start its session in its LXC
+  container, which is the one start of a v1 member's session; a v2 seat's is
+  `teamchat-admin lxc restart --member`.
+
+## 3.122.31 — container 2.84.37
+
+- **The TLS terminator relays a chunk whose size has spaces or tabs before its extension's `;`**
+  (`5 ;name=value`), which RFC 9112 section 7.1.1 allows; a space after a size with no extension
+  is still refused.
+
+## 3.122.30 — container 2.84.36
+
+- **The TLS terminator refuses a connection over its bounds at once**: the liveness check that
+  made a source at its cap wait for its dead connections is gone. Dead connections are freed by
+  the 2-minute idle limit while a member's link backs off and reconnects.
+
+## 3.122.29 — container 2.84.35
+
+- **The TLS terminator holds up to 1024 connections**, and one source address at most 256 of
+  them by default (`connections_per_source`, 1 to 256), so by default no one address holds every
+  slot. The terminator's descriptor limit grows with it.
+
+## 3.122.28 — container 2.84.34
+
+- **The TLS terminator's per-source cap is the team's own** (`connections_per_source`, 1 to 256,
+  default 256; `teamchat tls --per-source`), and a source at its cap has its connections checked
+  for life (a short TCP keepalive) before a new one is refused, so seats behind one address that
+  reconnect after their host was suspended are let in.
+- **The terminator's request gate is stricter**: a chunk size must be hexadecimal digits alone,
+  and an HTTP/1.0 request with a transfer encoding is refused.
+
+## 3.122.27 — container 2.84.33
+
+- **teamchat's tests name each fake-clock timer by the function that arms it** where two limits
+  share a value (`clock.(*Fake).AwaitDueFrom`, rule `project_shared_due`). A terminator test
+  could be answered by the handshake's 10 s bound while it meant the first request's, and failed
+  now and then on a loaded host.
+
+## 3.122.26 — container 2.84.32
+
+- **A line typed into a session counts as entered only when its box is seen empty or busy**
+  (issue #288). `ccy-sessions` set-going, shutdown, `ccy --stop` and the team wind-down type
+  through one submitter, which took any screen not showing typed text as "entered". A screen
+  with no input box (a dialog, Claude Code's editor, a redraw) is no longer taken: the
+  submitter keeps looking, and a screen that still has no box gets no further Enter; set-going
+  reports it as a fault, and shutdown and the wind-down leave it to their bounded waits. When a
+  line stays in the box after every Enter, the failure now quotes the box and the line Claude
+  Code shows above it, such as "Removed 1 invisible character · review and press Enter to
+  send". A line Claude Code holds for review is read as text still to enter, so the next Enter
+  sends it. A new Go rule, `project_screen_state_compared`, makes every reader of the box name
+  each state it can be in. No image rebuild.
+
+## 3.122.25 — container 2.84.32
+
+- **teamchat host fixes** (Plan 00257 Task B.5). The image's `teamchat` is built from packages
+  this work changes: the TLS terminator (`teamchat tls`, which runs on the bus host, not in the
+  container) relays only the Matrix API and refuses the homeserver's admin routes, bounds the
+  connections each source address may hold and logs each refusal, and the shared host path
+  names gain the health unit's drop-in. Nothing a ccy session does changes; the image is
+  rebuilt once so its `teamchat` is this source's.
+
+## 3.122.24 — container 2.84.30
+
+- **gitx's watch-list calls change** (Plan 00258). The git calls only the old watch-list
+  mirrors used are removed from `internal/gitx`, and the full-clone, fetch, fast-forward and
+  shallow-clone calls of the new `watchlist` command are added. The ccy Go commands that link
+  gitx are rebuilt; none of them calls what changed, and the image does not change.
+
+## 3.122.23 — container 2.84.30
+
+- **Go structs reordered so padding wastes no memory** (Plan 00245). govet's fieldalignment
+  found 103 structs that padding made bigger than they needed to be. Their fields are reordered,
+  and the analyzer now fails the Go gate on a new one. Some of the reordered packages are built
+  into the image's `teamchat` and `pingbus-status-line`, so the image is rebuilt once. Nothing a
+  session does changes. The JSON keys of status.json, the questions index and lxc-online.json
+  come out in a new order; every reader decodes them by key.
+
+## 3.122.22 — container 2.84.29
+
+- **A teamchat launch runs on a host without agent-bus** (Plan 00209 Task 4.5(a), the v2
+  cutover). The launcher refused every `--teams` launch when `agent-bus` (v1) was not
+  installed, a teamchat-only list included. `ccy-teams internal seat-check` and `seat-take`
+  already decide each list's system, so the launcher's own check is removed: an agent-bus list
+  with agent-bus missing is refused there (78), naming `play-agent-bus.yml`, and a teamchat list
+  never calls agent-bus. The launcher and `ccy-teams` change; the image does not.
+- **`ccy --teams` chooses teamchat seats** (Plan 00209 Task 4.3). The team list shows this
+  checkout's teamchat teams first, and a teamchat team, chosen or named alone, gets its one
+  pool seat here, or the seat chosen of several; with no seat here it is refused (78).
+
+## 3.122.21 — container 2.84.29
+
+- **A question's type and a closed question's title** (Plan 00211 SPEC §8.2, §8.4; owner,
+  2026-11-17). `pingbus ask-human --type T` shows the question's type as an icon after `Q<n>`:
+  `decision` ❓ (the default), `action` 📨, `approval` 🔐, `suggestion` 💡, `confirm` ℹ️.
+  `thread Q<n> --close` posts `✅ CLOSED — Q<n>` and edits the root it posted to
+  `Q<n> ✅ CLOSED — ...`; `questions --retitle-closed` does the same once for questions closed
+  earlier. The pingbus zipapp and its skill change, so the image is rebuilt once.
+
+## 3.122.20 — container 2.84.28
+
+- **stdin can be read as one request line followed by a stream** (issue #324, Plan 00209
+  SPEC-carry SC-C2, sc-D11). `internal/stdinread` gains `ReadLine`: the first line, with the same
+  notice, bound and terminal refusal as `Read`, and the rest of the input left unread.
+  teamchat-admin's `ctl-child` reads its request through it, so `carry.place` can take a team's
+  lost exports after its request. The package is built into the image's `teamchat` and
+  `pingbus-status-line`, so the image is rebuilt once. Nothing a session does changes.
+
+## 3.122.19 — container 2.84.27
+
+- **teamchat's paths and state name the sealed carry of a team** (issue #324, Plan 00209
+  SPEC-carry CN1-CN5). `internal/teamchat/paths` gains the seal, drill and import records, the
+  root-only carry inbox and staging names, the archive cap's setting, and `TeamStateRoots`, the
+  closed list of every path that holds a team's state; `internal/teamchat/state` gains
+  `OpenOwnedFile`, the streamed twin of `ReadOwnedFile`. Both packages are built into the
+  image's `teamchat`, so it is rebuilt once; nothing a session does changes.
+
+## 3.122.18 — container 2.84.26
+
+- **pingbus never waits in silence on stdin** (issue #260). A command run with no input in
+  an agent's shell gets an open pipe that never ends, and `pingbus thread Q<n> --close` waited
+  on it with no word. `pingbus` and `agent-bus` now read stdin through `helpers/stdin_text`,
+  which says on stderr that it is waiting once nothing has arrived for a second. pingbus's
+  text verbs refuse a terminal at once and give up after a minute. `thread --close` reads no
+  stdin unless a note is asked for with `--note -`. The image carries `helpers/stdin_text/`,
+  so it is rebuilt once. The Go commands read stdin the same way (`internal/stdinread`):
+  `teamchat say`, `reply` and `report` give up after a minute of silence on stdin (exit 64,
+  naming the bound), the hooks and status lines say they are waiting but are never cut off,
+  and the launcher's questions (`ccy --build-lock`, the Enter that clears `--export-token`)
+  keep taking piped answers but fail one that has not come in a minute; a typed answer is
+  never bounded. `ccy --secret-screen` still shows its text as it arrives and says when
+  nothing has come, with no bound, as what feeds it may first wait on a password.
+
+## 3.122.15 — container 2.84.21
+
+- **The `~/.ssh` key listings no longer fail a launch at random** (issue #321). Read through
+  `< <(find ...)` and checked with `wait "$!"`, the listing's process was once reported as
+  "not a child of this shell" under load, which failed the launch. Both listings now capture
+  their output first, which bash always waits for, and check its status. The image is unchanged.
+
+## 3.122.14 — container 2.84.21
+
+- **The GitHub account keys are looked for at the top of `~/.ssh` only**, where
+  `play-github-cli-multi.yml` writes them. With 3.122.13 a subfolder of `~/.ssh` that could not
+  be read (a ControlMaster socket folder) refused every launch; an unreadable `~/.ssh` still
+  does. When the listing fails, the gh account that was active before the probe is put back
+  first. The image is unchanged.
+
+## 3.122.13 — container 2.84.21
+
+- **A command read through `< <(cmd)` that fails stops the launch** (issue #295). bash never
+  checks the status of a process substitution, so a `podman network ls` that could not run
+  read as "no networks", an unreadable `~/.ssh` as "no keys", and a failed argument builder
+  as an empty argv. ccy and `cc` now collect each one's status with `wait "$!"` and stop
+  with a message saying what failed. No `~/.ssh` is still no keys, and the other engine
+  (docker under podman) not answering still skips its cross-engine check, now with a note
+  on stderr. The image is unchanged.
 
 ## 3.122.12 — container 2.84.21
 

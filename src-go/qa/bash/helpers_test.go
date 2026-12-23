@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -117,7 +118,7 @@ type testReport struct {
 	Summary     summary          `json:"summary"`
 	Results     []entry          `json:"results"`
 	Failures    []entry          `json:"failures"`
-	Diagnostics []map[string]any `json:"shellcheck_diagnostics"`
+	Diagnostics []map[string]any `json:"shellcheckDiagnostics"`
 }
 
 // report is the machine report the run wrote.
@@ -148,20 +149,28 @@ type fakeRun struct {
 	files, tracked []string
 	gitFails       int
 
-	shellcheckMissing bool
 	shellcheckVersion string
-	bashMissing       bool
 	// lint is shellcheck's answer to a lint run, given the files it was given.
 	lint func(files []string) proc.Result
 
 	// baseList is the suppression allowlist as committed at the merge-base (nil: the base has
 	// none); noOriginHead makes origin's default branch unknown.
-	baseList     *string
-	noOriginHead bool
-	// syntaxTimesOut makes every bash -n run out of time.
-	syntaxTimesOut bool
+	baseList *string
+
+	// modes is the file mode `git ls-files -s` answers for a path (default 100755); "untracked"
+	// leaves the path out of the answer.
+	modes map[string]string
 
 	calls []proc.Cmd
+
+	shellcheckMissing bool
+	bashMissing       bool
+	// shellcheckBroken and bashBroken are programs found on PATH that cannot start.
+	shellcheckBroken bool
+	bashBroken       bool
+	noOriginHead     bool
+	// syntaxTimesOut makes every bash -n run out of time.
+	syntaxTimesOut bool
 }
 
 func (f *fakeRun) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
@@ -199,6 +208,18 @@ func (f *fakeRun) git(c proc.Cmd) (proc.Result, error) {
 			return proc.Result{Code: 128, Stderr: "fatal: path does not exist\n"}, nil
 		}
 		return proc.Result{Stdout: *f.baseList}, nil
+	case slices.Contains(c.Argv, "-s"):
+		var out strings.Builder
+		for _, p := range f.files {
+			mode := "100755"
+			if m, ok := f.modes[p]; ok {
+				mode = m
+			}
+			if mode != "untracked" {
+				out.WriteString(mode + " 0000000000000000000000000000000000000000 0\t" + p + "\x00")
+			}
+		}
+		return proc.Result{Stdout: out.String()}, nil
 	case slices.Contains(c.Argv, "--deleted"):
 		return proc.Result{}, nil
 	case !slices.Contains(c.Argv, "--others") && f.tracked != nil:
@@ -210,8 +231,11 @@ func (f *fakeRun) git(c proc.Cmd) (proc.Result, error) {
 // bash answers as `bash -n` does: a file whose text holds SYNTAX_ERROR fails with status 2 and a
 // message that names it as it was given, and one holding UNREADABLE with 127.
 func (f *fakeRun) bash(c proc.Cmd) (proc.Result, error) {
+	if f.bashBroken {
+		return proc.Result{}, errors.New("fork/exec bash: permission denied")
+	}
 	if f.bashMissing {
-		return proc.Result{}, errors.New("executable file not found")
+		return proc.Result{}, &exec.Error{Name: "bash", Err: exec.ErrNotFound}
 	}
 	if len(c.Argv) == 2 && c.Argv[1] == "--version" {
 		return proc.Result{Stdout: "GNU bash, version 5.3.0\n"}, nil
@@ -238,7 +262,10 @@ func (f *fakeRun) bash(c proc.Cmd) (proc.Result, error) {
 
 func (f *fakeRun) shellcheck(c proc.Cmd) (proc.Result, error) {
 	if f.shellcheckMissing {
-		return proc.Result{}, errors.New("executable file not found")
+		return proc.Result{}, &exec.Error{Name: "shellcheck", Err: exec.ErrNotFound}
+	}
+	if f.shellcheckBroken {
+		return proc.Result{}, errors.New("fork/exec shellcheck: permission denied")
 	}
 	if len(c.Argv) == 2 && c.Argv[1] == "--version" {
 		out := f.shellcheckVersion

@@ -119,14 +119,21 @@ func rulesWithoutPaths(data []byte) ([]byte, error) {
 	return out, nil
 }
 
-// writeIn writes data as name inside dir, and nowhere else.
+// writeIn writes data as name inside dir, and nowhere else. dir is one this process just made,
+// so the create is exclusive: an os.Root follows a link at the last name, and there is nothing
+// there to open.
 func writeIn(dir, name string, data []byte) (err error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, root.Close()) }()
-	return root.WriteFile(name, data, 0o600)
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(data)
+	return errors.Join(werr, f.Close())
 }
 
 // argv is the scan of the copy with the rules at rules.
@@ -148,7 +155,11 @@ func (s SelfTest) judge(res proc.Result, copyPath string, marks annotations) err
 	if len(rep.Errors) > 0 {
 		problems := make([]string, 0, len(rep.Errors))
 		for _, e := range rep.Errors {
-			problems = append(problems, name(fmt.Sprintf("semgrep error (%s): %s", e.Type, e.Message)))
+			where := ""
+			if line := e.Line(); line > 0 {
+				where = fmt.Sprintf(" at %s:%d", copyPath, line)
+			}
+			problems = append(problems, name(fmt.Sprintf("semgrep error (%s)%s: %s", e.Type.Kind(), where, e.Text())))
 		}
 		return &FixtureError{Fixture: s.Name, Problems: problems}
 	}
@@ -161,7 +172,7 @@ func (s SelfTest) judge(res proc.Result, copyPath string, marks annotations) err
 	reported := lineSets{}
 	for _, r := range rep.Results {
 		if Tidy(r.Path) == Tidy(copyPath) {
-			reported.add(r.CheckID, r.Start.Line)
+			reported.add(r.Rule(), r.Start.Line)
 		}
 	}
 	if problems := marks.compare(reported); len(problems) > 0 {

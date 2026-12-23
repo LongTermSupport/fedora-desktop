@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fetchage"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 func main() {
@@ -19,7 +19,7 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) term.ExitCode {
 	dir, err := os.Getwd()
 	if err != nil {
-		if _, werr := fmt.Fprintf(stderr, "git-fetch-age: %v\n", err); werr != nil {
+		if _, werr := fmt.Fprintf(stderr, "_git-fetch-age: %v\n", err); werr != nil {
 			return term.ExitFailure
 		}
 		return term.ExitFailure

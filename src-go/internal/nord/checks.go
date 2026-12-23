@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/systemd"
 )
 
 // need is what a command uses, so what it checks before it acts (E8).
@@ -46,7 +47,11 @@ func (r *run) check(ctx context.Context, n need) (credentials, bool) {
 		return credentials{}, ok
 	}
 	if _, err := r.env.LookPath("openvpn"); err != nil {
-		r.failf("openvpn is not installed; run %s, which installs it.", play)
+		if errors.Is(err, exec.ErrNotFound) {
+			r.failf("openvpn is not installed; run %s, which installs it.", play)
+		} else {
+			r.failf("could not look for openvpn: %v", err)
+		}
 		ok = false
 	}
 	if _, err := r.configs(); err != nil {
@@ -64,7 +69,11 @@ func (r *run) check(ctx context.Context, n need) (credentials, bool) {
 func (r *run) checkNetworkManager(ctx context.Context) bool {
 	ok := true
 	if _, err := r.env.LookPath(progNmcli); err != nil {
-		r.failf("nmcli is not installed; nord manages its connections through NetworkManager.")
+		if errors.Is(err, exec.ErrNotFound) {
+			r.failf("nmcli is not installed; nord manages its connections through NetworkManager.")
+		} else {
+			r.failf("could not look for nmcli: %v", err)
+		}
 		ok = false
 	}
 	active, err := (&systemd.Systemd{Runner: r.runner}).UnitActive(ctx, "NetworkManager")

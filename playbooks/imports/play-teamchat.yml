@@ -5,17 +5,22 @@
 # the host declares. It uses no v1 name and no v1 file.
 #
 # It runs against ANY inventory host, not only the desktop it is edited on: hosts is
-# teamchat_hosts (default: desktop), the programs are built on the CONTROLLER for the target's
-# architecture and copied over, and nothing here reads the login user, the checkout or a home
-# directory on the target. A deploy route that manages a remote bus server host runs this file
-# with its own inventory group in teamchat_hosts.
+# teamchat_hosts (default: desktop), the programs are the pinned release for the target's
+# architecture, downloaded and verified on the target, and nothing here reads the login user,
+# the checkout or a home directory on the target. A deploy route that manages a remote bus server host runs this file
+# with its own inventory group in teamchat_hosts. playbook-main.yml imports it only for a host
+# that declares teamchat_teams or teamchat_owner_group; run by path, it always runs.
 #
-#   1. Controller: the commands are built from the committed src-go, static, for each distinct
-#      architecture among the hosts (tasks/teamchat-build-go-commands.yml). The source digest baked
-#      into them is the git tree id of src-go, and the play refuses a src-go that differs from
-#      the commit, so a digest always names the bytes built.
-#   2. Target: the owner group, the teamchat-ctl account and the state roots; the programs copied
-#      to their digest-named homes and checked against the controller's sha256; then
+#   1. The programs are the release of LongTermSupport/lts-agentic-teamchat that
+#      files/usr/local/share/teamchat/teamchat-release.pin names (Plan 00270 Task 3.3): its
+#      version, its source digest and the sha256 of each binary, reviewed in a commit here;
+#      nothing is built. On the target, unless both programs are already in place with their
+#      pinned sha256, each binary for the target's architecture is downloaded and refused unless
+#      its sha256 is the pinned one. Those pins are the integrity proof, so no signature is
+#      checked at install time (the release's signature was checked when the pins were chosen).
+#   2. Target: the owner group, the teamchat-ctl account and the state roots; the programs placed
+#      at their homes named by the release's source digest (the tagged commit's tree, which both
+#      print: `version` and `--version` are checked against the pin); then
 #      /usr/local/sbin/teamchat-admin, the kit's current link and /usr/local/bin/teamchat swapped.
 #   3. The pinned Tuwunel for the target's architecture (files/usr/local/share/teamchat/tuwunel.pin,
 #      tracked by the update-versions skill), and the server pin file teamchat-admin reads.
@@ -23,35 +28,77 @@
 #      prints them (`units list`, `units print`): the text is Go's, the play holds none. The
 #      tmpfiles entry's directories are made, then one daemon-reload.
 #   5. Per team, from teamchat_teams: `team approve` for the teams teamchat_approve_teams names,
-#      `team remove` for each absent entry, then `team apply` for each present one.
-#   6. The health and backup timers are enabled exactly while a team is declared present, so a
+#      then `lxc apply --phase absent` (the LXC members that leave are parked while every team
+#      still runs), `team remove` for each absent entry, `team apply` for each present one, and
+#      `lxc apply --phase present` (the declared LXC members placed and joined). approve and
+#      apply get each team's own teamchat_lxc_members entries; both LXC phases get the whole
+#      declaration (DESIGN-v2-C-host.md 3.5.1 steps 10 to 13, 3.9.2).
+#   6. The health and backup timers are enabled exactly while a team is declared present, and the
+#      two units that start the LXC seats again after a boot exactly while an LXC member is, so a
 #      host with no team starts nothing.
 #
 # Tags: each part runs alone with --tags. The input and host checks, the owner group, the
 # control account and the directories are tagged always, so a tagged run is still checked.
-#   admin    build and install teamchat-admin and its link (steps 1 and 2)
-#   member   build and install the member program, its kit and its link (steps 1 and 2)
+#   admin    install the release (both programs) and link teamchat-admin (steps 1 and 2)
+#   member   install the release (both programs), the member kit and its link (steps 1 and 2)
 #   tuwunel  the pinned Tuwunel and the server pin (step 3)
 #   units    the units, the resolver files and the tmpfiles entry (step 4)
-#   teams    approve, remove and apply the teams, and the timers (steps 5 and 6); with
-#            teamchat_only_teams it applies one team. A run without units does not re-apply
-#            every team for a base unit change; run units with it after a units change.
+#   teams    approve, remove and apply the teams, both LXC phases, and the timers (steps 5 and
+#            6); with teamchat_only_teams it applies one team. A run without units (or member) does
+#            not re-apply every team for a base unit change (or a new member program, which the TLS
+#            terminators run); run units and member with it after such a change.
 #
 # Inputs (inventory variables of the target; the names are paths.HostVar*):
 #   teamchat_owner_group     required: the group that may read the status records. Made if absent.
 #   teamchat_teams           optional list, DESIGN-v2-C-host.md 3.8; teamchat_only_teams scopes
-#                            step 5 to the teams it names, each of which must be declared.
+#                            step 5 to the teams it names, each of which must be declared. An
+#                            entry with served_by (team, state and the ssh host alias, and
+#                            optionally coordinator and duties, which its seats' copies carry
+#                            as a local entry's do; no install field, Plan 00269 D2) is a team
+#                            served on another machine: this play installs and removes nothing
+#                            for it; ccy-teams reads it to reach that machine.
 #   teamchat_approve_teams   optional list of team ids whose declared security fields the OPERATOR
 #                            approves in this run. This is the owner's gate (DC18) done by IaC: a
 #                            listed team is approved exactly as declared, so the review of the
-#                            inventory change is the approval. Unlisted new or changed teams are
-#                            refused by `team apply`. Each listed team must be present and, in a
-#                            scoped run, in teamchat_only_teams; the play refuses any other.
+#                            inventory change is the approval, its LXC members included. Unlisted
+#                            new or changed teams are refused by `team apply` and `lxc apply`.
+#                            Each listed team must be present and, in a scoped run, in
+#                            teamchat_only_teams; the play refuses any other.
+#   teamchat_lxc_members     optional list, DESIGN-v2-C-host.md 3.8 and 3.9: one seat each, of a
+#                            team declared present, or of a team served on another machine (a
+#                            teamchat_teams entry with served_by): that seat is adopted from its
+#                            own record and needs no team run here, and declaring it absent is
+#                            refused; the play checks the shape, teamchat-admin the
+#                            rest. A team with a present member is served on the LXC bridge, and
+#                            its LXC seats are given its bridge address (https), so its url is
+#                            free: a name or any address, for its seats on other machines.
+#   teamchat_site            optional: the machine's handle site, handed to `lxc apply` with the
+#                            members; an entry's own site wins.
+#   teamchat_carry_max_archive_bytes
+#                            optional: the carry archive's cap in bytes, which team export and
+#                            team import read (SPEC-carry CN5). Default 1073741824 (1 GiB).
+#   teamchat_lxc_seat_restore_starts_containers
+#                            optional boolean, default true (Plan 00266 C.2). The boot unit
+#                            (teamchat-lxc-boot.service) starts the LXC containers that ran at the
+#                            last shutdown, then `lxc reconcile` starts their recorded seats again.
+#                            false leaves the container start out of the unit, which then runs
+#                            only reconcile: for a host whose own IaC starts its containers, and
+#                            calls reconcile itself once they run.
 #   teamchat_memory_high, teamchat_cache_capacity_modifier
 #                            the server pin's values (defaults 512M and 0.5, NOT yet measured on
 #                            a real host: DESIGN-v2-C-host.md H-C1).
-# Not built, refused by name when set: teamchat_address (the teamchat0 bus address),
-# teamchat_lxc_members, and the Element team list (its own play).
+#   teamchat_restore_drill   optional boolean, default false: whether teamchat_restore_drill_port,
+#                            then required, is labelled for the team units under SELinux, so
+#                            `teamchat-admin restore-drill --port <it>` (issue #324) can serve its
+#                            scratch team there. teamchat-admin reads neither setting: the drill is
+#                            neither allowed nor refused by them, and runs on the port its --port
+#                            names. false removes the label from teamchat_restore_drill_port when
+#                            that is still set and no declared team uses it. The port is never
+#                            opened in the firewall: the drill's scratch team listens on loopback
+#                            only. Leave it false on a host that serves a real team, since the
+#                            drill refuses beside one.
+# Not built, refused by name when set: teamchat_address (the teamchat0 bus address; the LXC
+# path does not need it). The Element team list is its own play's.
 #
 # Firewalld must already be running on the target: this play does not start a firewall on a
 # remote host, because the first start of one can cut off the ssh that runs the play.
@@ -76,22 +123,61 @@
     tc_member_link: /usr/local/bin/teamchat
     tc_tmpfiles_file: /etc/tmpfiles.d/teamchat.conf
     tc_ctl_user: teamchat-ctl
+    tc_carry_max_archive_bytes: "{{ teamchat_carry_max_archive_bytes | default(1073741824) }}"
     # The pinned Tuwunel: a pin file in `var: value` lines, which is YAML (a mapping with comments).
     tc_pin: "{{ lookup('ansible.builtin.file', root_dir ~ '/files/usr/local/share/teamchat/tuwunel.pin') | from_yaml }}"
     # The SELinux module for an enforcing host, read on the controller like the pin.
     tc_selinux_cil: "{{ lookup('ansible.builtin.file', root_dir ~ '/files/usr/local/share/teamchat/teamchat.cil') }}"
+    # The pinned teamchat release, read on the controller like the Tuwunel pin.
+    tc_release: "{{ lookup('ansible.builtin.file', root_dir ~ '/files/usr/local/share/teamchat/teamchat-release.pin') | from_yaml }}"
+    tc_release_url: "https://github.com/LongTermSupport/lts-agentic-teamchat/releases/download/{{ tc_release.teamchat_version }}"
+    # The release's source digest names both programs' homes and the member kit's directory.
+    tc_digest: "{{ tc_release.teamchat_source_digest }}"
+    # The two programs for the target's architecture: each release asset and its home here.
+    tc_programs:
+      - {asset: "teamchat-admin-linux-{{ teamchat_arch[tc_arch].goarch }}", home: "teamchat-admin-{{ tc_digest }}"}
+      - {asset: "teamchat-linux-{{ teamchat_arch[tc_arch].goarch }}", home: "teamchat-member-{{ tc_digest }}"}
     tc_arch: "{{ ansible_facts['architecture'] }}"
     tc_version: "{{ tc_pin.tuwunel_version | regex_replace('^v', '') }}"
-    tc_teams: "{{ teamchat_teams | default([]) }}"
+    tc_declared_teams: "{{ teamchat_teams | default([]) }}"
+    # The teams this machine installs or removes: an entry with served_by is served elsewhere.
+    tc_teams: "{{ tc_declared_teams | rejectattr('served_by', 'defined') | list }}"
     tc_present: "{{ tc_teams | rejectattr('state', 'defined') | list + tc_teams | selectattr('state', 'defined') | selectattr('state', 'eq', 'present') | list }}"
     tc_absent: "{{ tc_teams | selectattr('state', 'defined') | selectattr('state', 'eq', 'absent') | list }}"
     tc_scoped_present: "{{ tc_present if teamchat_only_teams is not defined else tc_present | selectattr('team', 'in', teamchat_only_teams) | list }}"
     tc_scoped_absent: "{{ tc_absent if teamchat_only_teams is not defined else tc_absent | selectattr('team', 'in', teamchat_only_teams) | list }}"
+    tc_lxc: "{{ teamchat_lxc_members | default([]) }}"
+    tc_lxc_present_members: "{{ tc_lxc | rejectattr('state', 'defined') | list + tc_lxc | selectattr('state', 'defined') | selectattr('state', 'eq', 'present') | list }}"
+    # Whether the boot unit starts the containers that ran at the last shutdown (Plan 00266 C.2).
+    tc_lxc_starts_containers: "{{ teamchat_lxc_seat_restore_starts_containers | default(true) }}"
+    # The teams each LXC phase acts on, passed as --only-teams. The absent phase takes the present
+    # teams and the absent ones in the run's scope: every seat an absent team's LXC record holds
+    # is parked and removed before `team remove` stops its homeserver.
+    # It is spelled from tc_present, never from tc_scoped_present: the units step's
+    # set_fact replaces that name with every present team after a base unit change, a fact
+    # outranks this play variable when it is templated, and the absent phase would then park and
+    # remove the leaving seats of teams this run was not scoped to. A base unit change re-applies
+    # a team for its unit text; it changes no declaration, so it widens no removal.
+    # The present phase follows tc_scoped_present, widened like `team apply`.
+    tc_lxc_absent_teams: "{{ ((tc_present if teamchat_only_teams is not defined else tc_present | selectattr('team', 'in', teamchat_only_teams) | list) + tc_scoped_absent) | map(attribute='team') | list }}"
+    # The teams served on another machine (served_by) that are present, and of those the ones that hold a
+    # present LXC member here: this machine installs nothing for them, but its LXC seats of them are placed
+    # and recorded like any other (teamchat issue 70). A scoped run (teamchat_only_teams) names only teams
+    # this machine serves, so it leaves them out.
+    tc_served_present: "{{ tc_declared_teams | selectattr('served_by', 'defined') | rejectattr('state', 'defined') | list + tc_declared_teams | selectattr('served_by', 'defined') | selectattr('state', 'defined') | selectattr('state', 'eq', 'present') | list }}"
+    tc_lxc_remote_teams: "{{ [] if teamchat_only_teams is defined else tc_served_present | map(attribute='team') | list | intersect(tc_lxc_present_members | map(attribute='team') | list) }}"
+    tc_lxc_present_teams: "{{ tc_scoped_present | map(attribute='team') | list + tc_lxc_remote_teams }}"
+    # A present-phase line whose guest check could not reach its team (lxc.WhyReach). A guest is
+    # given the team's LXC bridge address, so a running guest that cannot reach it is a fault, never offline.
+    tc_reach_re: "\toffline: guest check reach$"
+    # A held-back line (SKIPPED or DEFERRED), shown in a task of its own (C 3.9.3).
+    tc_held_re: "^(SKIPPED|DEFERRED)\t"
+    # `lxc apply`'s stdin: the declaration in host_vars' own keys (declare.Decode).
+    tc_lxc_declaration: "{{ ({'teamchat_teams': tc_declared_teams, 'teamchat_lxc_members': tc_lxc} | combine({'teamchat_site': teamchat_site} if teamchat_site is defined else {})) | to_json }}"
     # Matches the CHANGED<TAB><what> marker lines teamchat-admin prints.
     tc_changed_re: "^CHANGED\t"
   vars_files:
     - "{{ root_dir }}/vars/teamchat-arch.yml"
-    - "{{ root_dir }}/vars/golang.yml"
   tasks:
     # Every input is judged before anything changes.
     - name: Check the Play's Inputs
@@ -100,23 +186,60 @@
           - tc_arch in teamchat_arch
           - teamchat_owner_group is defined
           - teamchat_owner_group is match('^[a-z_][a-z0-9_-]{0,31}$')
+          - tc_carry_max_archive_bytes | string is match('^[1-9][0-9]{0,18}$')
+          - tc_carry_max_archive_bytes | int <= 9223372036854775807
           - tc_pin.tuwunel_version is match('^v[0-9]+[.][0-9]+[.][0-9]+$')
           - tc_pin['tuwunel_sha256_' ~ tc_arch] is match('^[0-9a-f]{64}$')
-          - tc_teams is sequence and tc_teams is not string
-          - tc_teams | reject('mapping') | list | length == 0
-          - tc_teams | rejectattr('team', 'defined') | list | length == 0
-          - tc_teams | map(attribute='team') | unique | list | length == tc_teams | length
+          - tc_release.teamchat_version is match('^v[0-9]+[.][0-9]+[.][0-9]+$')
+          - tc_release.teamchat_source_digest is match('^[0-9a-f]{40}$')
+          - tc_release.teamchat_sha256 is mapping
+          - tc_programs | map(attribute='asset') | difference(tc_release.teamchat_sha256 | dict2items | selectattr('value', 'match', '^[0-9a-f]{64}$') | map(attribute='key') | list) | length == 0
+          - tc_declared_teams is sequence and tc_declared_teams is not string
+          - tc_declared_teams | reject('mapping') | list | length == 0
+          - tc_declared_teams | rejectattr('team', 'defined') | list | length == 0
+          - tc_declared_teams | map(attribute='team') | unique | list | length == tc_declared_teams | length
           - teamchat_only_teams is not defined or (teamchat_only_teams is sequence and teamchat_only_teams is not string)
           - teamchat_approve_teams is not defined or (teamchat_approve_teams is sequence and teamchat_approve_teams is not string)
           - teamchat_address | default('') == ''
-          - teamchat_lxc_members | default([]) | length == 0
+          - teamchat_lxc_seat_restore_starts_containers | default(true) is boolean
+          # The LXC members: their shape and their team here, every other rule by the Go reader.
+          # The conditions run in order, so the later ones see only mappings with every key.
+          - tc_lxc is sequence and tc_lxc is not string
+          - tc_lxc | reject('mapping') | list | length == 0
+          - tc_lxc | rejectattr('team', 'defined') | list | length == 0
+          - tc_lxc | rejectattr('container', 'defined') | list | length == 0
+          - tc_lxc | rejectattr('user', 'defined') | list | length == 0
+          - tc_lxc | rejectattr('checkout', 'defined') | list | length == 0
+          - tc_lxc | rejectattr('seat', 'defined') | list | length == 0
+          - tc_lxc | map(attribute='seat') | reject('integer') | list | length == 0
+          - tc_lxc | selectattr('state', 'defined') | map(attribute='state') | difference(['present', 'absent']) | length == 0
+          - tc_lxc | map(attribute='team') | difference(tc_present | map(attribute='team') | list + tc_served_present | map(attribute='team') | list) | length == 0
+          - tc_lxc | selectattr('state', 'defined') | selectattr('state', 'eq', 'absent') | map(attribute='team') | list | intersect(tc_declared_teams | selectattr('served_by', 'defined') | map(attribute='team') | list) | length == 0
+          - tc_lxc | map(attribute='team') | zip(tc_lxc | map(attribute='container'), tc_lxc | map(attribute='checkout'), tc_lxc | map(attribute='seat')) | map('join', '|') | unique | list | length == tc_lxc | length
+          - teamchat_restore_drill | default(false) is boolean
+          - >-
+            not (teamchat_restore_drill | default(false)) or (teamchat_restore_drill_port is defined
+            and teamchat_restore_drill_port is integer and teamchat_restore_drill_port >= 1024
+            and teamchat_restore_drill_port <= 65535
+            and teamchat_restore_drill_port not in (tc_teams | selectattr('port', 'defined') | map(attribute='port') | list))
         fail_msg: >-
           play-teamchat.yml refused its inputs. The target's architecture ({{ tc_arch }}) needs a row
-          in vars/teamchat-arch.yml and a tuwunel_sha256_{{ tc_arch }} line in the Tuwunel pin;
-          teamchat_owner_group must be a group name; teamchat_teams must be a list of mappings with
+          in vars/teamchat-arch.yml, a tuwunel_sha256_{{ tc_arch }} line in the Tuwunel pin, and a
+          sha256 for each of its two binaries in the teamchat release pin, whose version and source
+          digest must be well formed;
+          teamchat_owner_group must be a group name; teamchat_carry_max_archive_bytes must be a
+          positive whole number of bytes that fits a signed 64-bit integer; teamchat_teams must be a list of mappings with
           a unique team each; teamchat_only_teams and teamchat_approve_teams must be lists;
-          teamchat_address and teamchat_lxc_members are not built in this play yet and must be
-          unset or empty.
+          teamchat_lxc_members must be a list of mappings, each with a team declared present (or served on
+          another machine, served_by, and present), a
+          container, a user, a checkout and a whole-number seat, a state of present or absent if it
+          has one (never absent for a seat of a team served on another machine: no removal route
+          exists for it), and no two with the same team, container, checkout and seat;
+          teamchat_address (the teamchat0 bus address) is not built in this play yet and must be
+          unset or empty: the LXC path does not need it, its seats being given the bridge address;
+          teamchat_lxc_seat_restore_starts_containers must be true or false, unquoted.
+          teamchat_restore_drill must be true or false, and when true teamchat_restore_drill_port
+          must be an integer port from 1024 to 65535 that no declared team uses.
         quiet: true
       tags: [always]
 
@@ -131,7 +254,8 @@
         fail_msg: >-
           play-teamchat.yml refused its team lists.
           {% if tc_unknown_scoped %}teamchat_only_teams names {{ tc_unknown_scoped | join(', ') }},
-          which teamchat_teams does not declare. {% endif %}
+          which teamchat_teams does not declare as a team this machine serves (an entry with
+          served_by is served elsewhere). {% endif %}
           {% if tc_unapplied_approvals %}teamchat_approve_teams names
           {{ tc_unapplied_approvals | join(', ') }}, which this run does not apply: each approved
           team must be declared present{{ ' and named in teamchat_only_teams' if teamchat_only_teams is defined else '' }}. {% endif %}
@@ -142,45 +266,13 @@
         tc_unapplied_approvals: "{{ teamchat_approve_teams | default([]) | difference(tc_scoped_present | map(attribute='team') | list) }}"
       tags: [always]
 
-    # The programs are built on the controller (step 1), which this play does not manage: it may
-    # be a desktop whose play-golang.yml installed Go, or a machine of another deploy route. So it
-    # does not install Go there; a controller without Go, or with an older one, stops the play
-    # here, before any change.
-    - name: Read the Controller's Go Version
-      ansible.builtin.command:
-        argv: [go, env, GOVERSION]
-      environment:
-        GOTOOLCHAIN: local
-      delegate_to: localhost
-      become: false
-      run_once: true
-      changed_when: false
-      check_mode: false
-      register: tc_controller_go
-      failed_when: false # FAIL-FAST-OK: the registered result is checked by the next task, which fails with the reason
-      tags: [admin, member]
-
-    - name: Refuse a Controller Without the Go the Build Needs
-      ansible.builtin.assert:
-        that:
-          - tc_controller_go.rc | default(1) == 0
-          - (tc_controller_go.stdout | default('') | trim | regex_replace('^go', '')) is version(golang_min_version, '>=')
-        fail_msg: >-
-          The controller (the machine running this play) builds teamchat and teamchat-admin from
-          src-go, and needs Go {{ golang_min_version }} or newer on its PATH (vars/golang.yml). It
-          has: {{ (tc_controller_go.stdout | default('') | trim) or ('no usable go: ' ~ (tc_controller_go.msg | default(tc_controller_go.stderr | default('')) | trim)) }}.
-          On a Fedora desktop, run playbooks/imports/play-golang.yml; elsewhere install Go by
-          that machine's own configuration, then run this play again.
-        quiet: true
-      run_once: true
-      tags: [admin, member]
-
     # The play neither starts firewalld (the host's own configuration owns it) nor assumes it runs:
     # a missing firewall-cmd or a state other than "running" stops the play here, before any change.
     - name: Check That Firewalld Is Already Running
       ansible.builtin.command:
         argv: [firewall-cmd, --state]
       changed_when: false
+      check_mode: false
       register: tc_firewalld
       failed_when: false # FAIL-FAST-OK: the registered result is checked by the next task, which fails with the reason
       tags: [always]
@@ -250,156 +342,227 @@
         mode: "0644"
       tags: [always]
 
-    # Build on the controller and copy over; the controller's directory is removed however the
-    # block ends. The block has no tag of its own, because a block's tag reaches every task in it:
-    # each task says whether the admin program, the member program or both need it.
-    - name: Build the Programs and Install Them
+    # team export and team import refuse to run (78) without this file; there is no built-in cap.
+    - name: Write the Carry Archive Cap
+      ansible.builtin.copy:
+        content: "{{ tc_carry_max_archive_bytes }}\n"
+        dest: "{{ tc_etc_dir }}/carry-max-archive-bytes"
+        owner: root
+        group: root
+        mode: "0644"
+      tags: [always]
+
+    # The pinned release (step 1). The programs' homes are named by the release's source digest,
+    # so two programs in place with their pinned sha256 are this release, and nothing is fetched.
+    - name: Read the Programs Already in Place
+      ansible.builtin.stat:
+        path: "{{ tc_lib_dir }}/{{ item.home }}"
+        checksum_algorithm: sha256
+      loop: "{{ tc_programs }}"
+      loop_control:
+        label: "{{ item.home }}"
+      register: tc_in_place
+      tags: [admin, member]
+
+    # Each binary is downloaded into a root-only scratch directory (removed however the block ends)
+    # and refused unless its sha256 is the pinned one; only then is it placed. The reviewed
+    # per-asset sha256 pins are the whole integrity proof, so no signature is checked here.
+    - name: Download and Verify the Pinned Release
+      tags: [admin, member]
+      when: >-
+        tc_in_place.results | map(attribute='stat.checksum', default='') | list
+        != tc_programs | map(attribute='asset') | map('extract', tc_release.teamchat_sha256) | list
       block:
-        - name: Make the Controller's Build Directory
+        - name: Make a Root-Only Directory for the Release
           ansible.builtin.tempfile:
             state: directory
-            prefix: teamchat-build-
-          delegate_to: localhost
-          become: false
-          run_once: true
-          register: tc_build_dir
-          changed_when: false # scratch on the controller; the copies below report the host change
-          tags: [admin, member]
+            prefix: teamchat-release-
+          register: tc_release_dir
+          changed_when: false # scratch; placing the programs below reports the host change
 
-        - name: Read the Source Tree Id of src-go
-          ansible.builtin.command:
-            argv: [git, -C, "{{ root_dir }}", rev-parse, "HEAD:src-go"]
-          delegate_to: localhost
-          become: false
-          run_once: true
+        - name: Download Each Program Against Its Pinned Checksum
+          ansible.builtin.get_url:
+            url: "{{ tc_release_url }}/{{ item.asset }}"
+            dest: "{{ tc_release_dir.path }}/{{ item.asset }}"
+            checksum: "sha256:{{ tc_release.teamchat_sha256[item.asset] }}"
+            mode: "0600"
+            timeout: 600
+          loop: "{{ tc_programs }}"
+          loop_control:
+            label: "{{ item.asset }}"
           changed_when: false
-          register: tc_tree
-          tags: [admin, member]
 
-        - name: Read What Differs From the Commit in src-go
-          ansible.builtin.command:
-            argv: [git, -C, "{{ root_dir }}", status, --porcelain, --, src-go]
-          delegate_to: localhost
-          become: false
-          run_once: true
-          changed_when: false
-          register: tc_dirty
-          tags: [admin, member]
-
-        - name: Refuse a src-go That Differs From Its Commit
-          ansible.builtin.assert:
-            that:
-              - tc_dirty.stdout == ''
-              - tc_tree.stdout is match('^[0-9a-f]{40,64}$')
-            fail_msg: >-
-              src-go has changes that are not committed (or its tree id cannot be read), so a
-              source digest would not name the bytes built. Commit them, or build from a clean checkout.
-            quiet: true
-          run_once: true
-          tags: [admin, member]
-
-        # Imported, not included: an import's tag reaches the tasks it reads, an include's does not.
-        - name: Build the Commands for the Targets' Architectures
-          ansible.builtin.import_tasks: "{{ root_dir }}/tasks/teamchat-build-go-commands.yml"
-          vars:
-            go_cross_commands: [teamchat-admin, teamchat]
-            go_cross_goarches: "{{ ansible_play_hosts | map('extract', hostvars, ['ansible_facts', 'architecture']) | map('extract', teamchat_arch, 'goarch') | unique | list }}"
-            go_cross_dir: "{{ tc_build_dir.path }}"
-            go_cross_ldflags: "-X main.SourceDigest={{ tc_tree.stdout }}"
-          tags: [admin, member]
-
-        - name: Hash This Host's Builds on the Controller
-          ansible.builtin.stat:
-            path: "{{ tc_build_dir.path }}/{{ teamchat_arch[tc_arch].goarch }}/{{ item }}"
-            checksum_algorithm: sha256
-          loop: [teamchat-admin, teamchat]
-          delegate_to: localhost
-          become: false
-          register: tc_built
-          tags: [admin, member]
-
-        - name: Copy the Admin Program to Its Digest-Named Home
+        - name: Place Each Program at Its Digest-Named Home
           ansible.builtin.copy:
-            src: "{{ tc_build_dir.path }}/{{ teamchat_arch[tc_arch].goarch }}/teamchat-admin"
-            dest: "{{ tc_lib_dir }}/teamchat-admin-{{ tc_tree.stdout }}"
+            src: "{{ tc_release_dir.path }}/{{ item.asset }}"
+            remote_src: true
+            dest: "{{ tc_lib_dir }}/{{ item.home }}"
             owner: root
             group: root
             mode: "0755"
-          tags: [admin]
-
-        - name: Read the Copied Admin Program
-          ansible.builtin.stat:
-            path: "{{ tc_lib_dir }}/teamchat-admin-{{ tc_tree.stdout }}"
-            checksum_algorithm: sha256
-          register: tc_copied_admin
-          tags: [admin]
-
-        - name: Check the Admin Program Against the Controller's Hash
-          ansible.builtin.assert:
-            that:
-              - tc_copied_admin.stat.checksum == tc_built.results[0].stat.checksum
-            fail_msg: The admin program on the target is not the one the controller built; nothing is linked to it.
-            quiet: true
-          tags: [admin]
-
-        - name: Make the Kit Directory
-          ansible.builtin.file:
-            path: "{{ tc_kit_root }}/{{ tc_tree.stdout }}/bin"
-            state: directory
-            owner: root
-            group: root
-            mode: "0755"
-          tags: [member]
-
-        - name: Copy the Member Program Into Its Kit
-          ansible.builtin.copy:
-            src: "{{ tc_build_dir.path }}/{{ teamchat_arch[tc_arch].goarch }}/teamchat"
-            dest: "{{ tc_kit_root }}/{{ tc_tree.stdout }}/bin/teamchat"
-            owner: root
-            group: root
-            mode: "0755"
-          tags: [member]
-
-        - name: Read the Copied Member Program
-          ansible.builtin.stat:
-            path: "{{ tc_kit_root }}/{{ tc_tree.stdout }}/bin/teamchat"
-            checksum_algorithm: sha256
-          register: tc_copied_member
-          tags: [member]
-
-        - name: Check the Member Program Against the Controller's Hash
-          ansible.builtin.assert:
-            that:
-              - tc_copied_member.stat.checksum == tc_built.results[1].stat.checksum
-            fail_msg: The member program on the target is not the one the controller built; nothing is linked to it.
-            quiet: true
-          tags: [member]
+          loop: "{{ tc_programs }}"
+          loop_control:
+            label: "{{ item.home }}"
       always:
-        - name: Remove the Controller's Build Directory
+        - name: Remove the Release Download Directory
           ansible.builtin.file:
-            path: "{{ tc_build_dir.path }}"
+            path: "{{ tc_release_dir.path }}"
             state: absent
-          delegate_to: localhost
-          become: false
-          run_once: true
+          when: tc_release_dir is defined and tc_release_dir.path is defined
           changed_when: false
-          when: tc_build_dir is defined and tc_build_dir.path is defined
-          tags: [admin, member]
+
+    # Each program is read back and run before anything is linked to it: its sha256 is the pin's,
+    # and it names the pinned release, so the digest its home and the kit are named by is its own.
+    - name: Read the Programs in Place
+      ansible.builtin.stat:
+        path: "{{ tc_lib_dir }}/{{ item.home }}"
+        checksum_algorithm: sha256
+      loop: "{{ tc_programs }}"
+      loop_control:
+        label: "{{ item.home }}"
+      register: tc_placed
+      tags: [admin, member]
+
+    - name: Check the Programs Against the Pinned Checksums
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.checksum == tc_release.teamchat_sha256[item.item.asset]
+        fail_msg: "{{ tc_lib_dir }}/{{ item.item.home }} is not the pinned {{ item.item.asset }}; nothing is linked to it."
+        quiet: true
+      loop: "{{ tc_placed.results }}"
+      loop_control:
+        label: "{{ item.item.home }}"
+      tags: [admin, member]
+
+    - name: Read the Admin Program's Source Digest
+      ansible.builtin.command:
+        argv: ["{{ tc_lib_dir }}/teamchat-admin-{{ tc_digest }}", version]
+      changed_when: false
+      check_mode: false
+      register: tc_admin_version
+      tags: [admin, member]
+
+    - name: Read the Member Program's Version
+      ansible.builtin.command:
+        argv: ["{{ tc_lib_dir }}/teamchat-member-{{ tc_digest }}", --version]
+      changed_when: false
+      check_mode: false
+      register: tc_member_version
+      tags: [admin, member]
+
+    - name: Check Both Programs Name the Pinned Release
+      ansible.builtin.assert:
+        that:
+          - tc_admin_version.stdout == tc_digest
+          - tc_member_version.stdout == tc_release.teamchat_version ~ ' ' ~ tc_digest
+        fail_msg: >-
+          The installed programs do not name the pinned release: teamchat-admin version printed
+          '{{ tc_admin_version.stdout }}' and teamchat --version '{{ tc_member_version.stdout }}', where
+          the pin says '{{ tc_release.teamchat_version }} {{ tc_digest }}'. Correct teamchat_source_digest
+          in the pin; nothing is linked.
+        quiet: true
+      tags: [admin, member]
+
+    # The kit is placed whole by its own program (binary, plugin, hooks, skill and
+    # settings) at the directory named for the build, so a host `run --claude` finds the
+    # plugin and the settings. The program assembles it in a sibling directory and renames
+    # it into place, leaves a whole kit alone and replaces anything else, and clears a
+    # leftover sibling first; so it runs every time and its stdout says whether it assembled.
+    - name: Assemble the Member Kit
+      ansible.builtin.command:
+        argv:
+          - "{{ tc_lib_dir }}/teamchat-member-{{ tc_digest }}"
+          - kit
+          - assemble
+          - --into
+          - "{{ tc_kit_root }}/{{ tc_digest }}"
+      register: tc_kit_assembled
+      changed_when: tc_kit_assembled.stdout.startswith('assembled ')
+      tags: [member]
+
+    - name: Read Every Part of the Kit
+      ansible.builtin.stat:
+        path: "{{ tc_kit_root }}/{{ tc_digest }}/{{ item.part }}"
+      loop:
+        - {part: bin, kind: dir}
+        - {part: bin/teamchat, kind: file}
+        - {part: settings.json, kind: file}
+        - {part: skills-version, kind: file}
+        - {part: plugin, kind: dir}
+        - {part: plugin/teamchat, kind: dir}
+        - {part: plugin/teamchat/.claude-plugin, kind: dir}
+        - {part: plugin/teamchat/.claude-plugin/plugin.json, kind: file}
+        - {part: plugin/teamchat/hooks, kind: dir}
+        - {part: plugin/teamchat/hooks/hooks.json, kind: file}
+        - {part: plugin/teamchat/output-styles, kind: dir}
+        - {part: plugin/teamchat/output-styles/seat.md, kind: file}
+        - {part: plugin/teamchat/skills, kind: dir}
+        - {part: plugin/teamchat/skills/teamchat, kind: dir}
+        - {part: plugin/teamchat/skills/teamchat/SKILL.md, kind: file}
+        - {part: plugin/teamchat/skills/coordinator, kind: dir}
+        - {part: plugin/teamchat/skills/coordinator/SKILL.md, kind: file}
+        - {part: plugin/teamchat/skills/liaison, kind: dir}
+        - {part: plugin/teamchat/skills/liaison/SKILL.md, kind: file}
+      loop_control:
+        label: "{{ item.part }}"
+      register: tc_kit_parts
+      tags: [member]
+
+    - name: Check the Kit Is Whole
+      ansible.builtin.assert:
+        that:
+          - tc_kit_parts.results | rejectattr('stat.exists') | list | length == 0
+          - tc_kit_parts.results | selectattr('item.kind', 'eq', 'dir') | rejectattr('stat.isdir') | list | length == 0
+          - tc_kit_parts.results | selectattr('item.kind', 'eq', 'file') | rejectattr('stat.isreg') | list | length == 0
+        fail_msg: >-
+          The kit at {{ tc_kit_root }}/{{ tc_digest }} is not whole: a part is missing or of the wrong kind
+          (missing: {{ tc_kit_parts.results | rejectattr('stat.exists') | map(attribute='item.part') | list }}),
+          so the current link is not moved to it. Run the play again: the assembly replaces a kit that is not whole.
+        quiet: true
+      tags: [member]
+
+    - name: Read the Kit's Member Program
+      ansible.builtin.stat:
+        path: "{{ tc_kit_root }}/{{ tc_digest }}/bin/teamchat"
+        checksum_algorithm: sha256
+      register: tc_kit_member
+      tags: [member]
+
+    - name: Check the Kit's Member Program Against the Pinned Checksum
+      ansible.builtin.assert:
+        that:
+          - tc_kit_member.stat.checksum == tc_release.teamchat_sha256['teamchat-linux-' ~ teamchat_arch[tc_arch].goarch]
+        fail_msg: The kit's member program is not the pinned release's; nothing is linked to it.
+        quiet: true
+      tags: [member]
+
+    # A login user's PATH puts /usr/local/bin before /usr/local/sbin, so a copy of the admin
+    # command there shadows the managed link below (issue #632). The play owns this name, so a
+    # stray is declared absent; nothing else in the directory is touched.
+    - name: Remove a Stray Admin Command Shadowing the Link
+      ansible.builtin.file:
+        path: /usr/local/bin/teamchat-admin
+        state: absent
+      tags: [admin]
 
     - name: Link the Admin Program
       ansible.builtin.file:
-        src: "{{ tc_lib_dir }}/teamchat-admin-{{ tc_tree.stdout }}"
+        src: "{{ tc_lib_dir }}/teamchat-admin-{{ tc_digest }}"
         dest: "{{ tc_admin_link }}"
         state: link
         force: true
       tags: [admin]
 
+    # A changed link is a new member program, which every team's TLS terminator runs; the teams
+    # step below widens to every present team for it, as for a changed base unit.
     - name: Point the Kit's Current Link at This Build
       ansible.builtin.file:
-        src: "{{ tc_tree.stdout }}"
+        src: "{{ tc_digest }}"
         dest: "{{ tc_kit_root }}/current"
         state: link
         force: true
+      register: tc_kit_current
       tags: [member]
 
     - name: Link the Member Program
@@ -487,20 +650,57 @@
         mode: "0644"
       tags: [tuwunel]
 
-    # The units are Go's text. The admin program just linked prints the list and each file.
+    # The units are Go's text. The admin program just linked prints the list and each file; with
+    # teamchat_lxc_seat_restore_starts_containers false, the boot unit is printed without its
+    # container start.
     - name: List the Units the Admin Program Installs
       ansible.builtin.command:
         argv: ["{{ tc_admin_link }}", units, list]
       changed_when: false
+      check_mode: false
       register: tc_unit_list
       tags: [units]
 
     - name: Print Each Unit's Text
       ansible.builtin.command:
-        argv: ["{{ tc_admin_link }}", units, print, "{{ item.split('\t')[0] }}"]
+        argv: "{{ [tc_admin_link, 'units', 'print'] + ([] if tc_lxc_starts_containers else ['--no-container-start']) + [item.split('\t')[0]] }}"
       loop: "{{ tc_unit_list.stdout_lines }}"
       changed_when: false
+      check_mode: false
       register: tc_unit_text
+      tags: [units]
+
+    # The boot unit starts each recorded container as an instance of LXC's own lxc@.service
+    # (Plan 00266 C.2). A host without that template unit would have every boot start refused, so
+    # a run that enables the boot unit's container start fails here instead.
+    - name: Look For LXC's Own Template Unit
+      ansible.builtin.stat:
+        path: /usr/lib/systemd/system/lxc@.service
+      register: tc_lxc_template_unit
+      when: tc_lxc_present_members | length > 0 and tc_lxc_starts_containers
+      tags: [units]
+
+    - name: Fail When LXC's Own Template Unit Is Missing
+      ansible.builtin.assert:
+        that:
+          - tc_lxc_template_unit.stat.exists
+        fail_msg: >-
+          /usr/lib/systemd/system/lxc@.service is missing: the LXC seat restore starts each container
+          through it. Install LXC with play-lxc-install-config.yml, or set
+          teamchat_lxc_seat_restore_starts_containers: false where the host's own IaC starts the
+          containers.
+      when: tc_lxc_present_members | length > 0 and tc_lxc_starts_containers
+      tags: [units]
+
+    # One of the units is a drop-in of LXC's own lxc@.service (Plan 00266 C.2), whose directory a
+    # fresh host does not have; the copy below makes no directory.
+    - name: Make the Directory of LXC's Unit Drop-in
+      ansible.builtin.file:
+        path: /etc/systemd/system/lxc@.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
       tags: [units]
 
     # A command's stdout loses its trailing newline in Ansible, so the file's end is made explicit
@@ -541,16 +741,22 @@
       when: tc_units_written.changed
       tags: [units]
 
-    # A base unit's text is shared by every team, so one that changed reaches an unscoped team at
-    # its next restart unplanned: every present team is applied, whatever the scope says
-    # (DESIGN-v2-C-host.md 3.2.3). Tagged units: only a run that writes the units can change one.
-    - name: Apply Every Present Team Because a Base Unit Changed
+    # A base unit's text is shared by every team, and so is the member program every team's TLS
+    # terminator runs, so one that changed reaches an unscoped team at its next restart unplanned:
+    # every present team is applied, whatever the scope says (DESIGN-v2-C-host.md 3.2.3), and team
+    # apply restarts each unit whose base unit or program is not the one units.json says it was
+    # started on. Tagged units and member: only a run that writes the units or links a new
+    # program can change one.
+    - name: Apply Every Present Team Because a Base Unit or the Member Program Changed
       ansible.builtin.set_fact:
         tc_scoped_present: "{{ tc_present }}"
       when:
         - teamchat_only_teams is defined
-        - tc_units_written.results | selectattr('changed') | map(attribute='item.item') | select('match', '^teamchat-(server|tls)@') | list | length > 0
-      tags: [units]
+        - >-
+          (tc_units_written is defined and tc_units_written.results is defined
+          and tc_units_written.results | selectattr('changed') | map(attribute='item.item') | select('match', '^teamchat-(server|tls)@') | list | length > 0)
+          or (tc_kit_current is defined and tc_kit_current is changed)
+      tags: [units, member]
 
     # Teams. teamchat-admin judges the declaration; the play only hands each team's entry over.
     # SELinux: the team units run as init_t, which may not connect to an unreserved port, so on
@@ -602,15 +808,47 @@
           loop_control:
             label: "{{ item.team }}:{{ item.port }}"
 
+        # Labelled only where the drill is enabled: on any other host it would be unused surface,
+        # so turning the drill off removes the label again (never from a port a team uses).
+        # No firewall task: the drill's scratch team serves on loopback only.
+        - name: Label the Restore Drill's Port for the Team Units, or Remove the Label When Off
+          community.general.seport:
+            ports: "{{ teamchat_restore_drill_port | string }}"
+            proto: tcp
+            setype: teamchat_port_t
+            state: "{{ 'present' if teamchat_restore_drill | default(false) else 'absent' }}"
+          when: >-
+            teamchat_restore_drill | default(false)
+            or (teamchat_restore_drill_port is defined
+                and teamchat_restore_drill_port not in (tc_teams | selectattr('port', 'defined') | map(attribute='port') | list))
+
+    # A team's LXC members are among its security fields (DC18), so each team is handed its own
+    # entries. The approval comes before both LXC phases, which hold every team they act on
+    # against it.
     - name: Approve the Teams the Operator Names
       ansible.builtin.command:
         argv: ["{{ tc_admin_link }}", team, approve, --team, "{{ item.team }}"]
-        stdin: "{{ {'team': item, 'lxc_members': []} | to_json }}"
+        stdin: "{{ {'team': item, 'lxc_members': tc_lxc | selectattr('team', 'eq', item.team) | list} | to_json }}"
       loop: "{{ tc_scoped_present | selectattr('team', 'in', teamchat_approve_teams | default([])) | list }}"
       loop_control:
         label: "{{ item.team }}"
       register: tc_approved
       changed_when: tc_approved.stdout_lines | select('match', tc_changed_re) | list | length > 0
+      tags: [teams]
+
+    # The LXC absent phase (DESIGN-v2-C-host.md 3.9.2): a member whose entry says absent, that
+    # the team's LXC record holds and no entry declares, or that a team declared absent holds, is
+    # parked and its guest files removed, while every team's homeserver still runs; `team remove`
+    # refuses a team whose record still holds a seat that has not left. A present team not yet
+    # installed is passed by, its leaving seats DEFERRED. A stopped or missing container is not a
+    # failure: its member is parked from the host.
+    - name: Park and Remove the LXC Members That Leave
+      ansible.builtin.command:
+        argv: "{{ [tc_admin_link, 'lxc', 'apply', '--phase', 'absent', '--only-teams', tc_lxc_absent_teams | join(',')] }}"
+        stdin: "{{ tc_lxc_declaration }}"
+      when: tc_lxc_absent_teams | length > 0
+      register: tc_lxc_absent
+      changed_when: tc_lxc_absent.stdout_lines | select('match', tc_changed_re) | list | length > 0
       tags: [teams]
 
     - name: Remove the Absent Teams
@@ -626,12 +864,50 @@
     - name: Apply the Present Teams
       ansible.builtin.command:
         argv: ["{{ tc_admin_link }}", team, apply]
-        stdin: "{{ {'team': item, 'lxc_members': []} | to_json }}"
+        stdin: "{{ {'team': item, 'lxc_members': tc_lxc | selectattr('team', 'eq', item.team) | list} | to_json }}"
       loop: "{{ tc_scoped_present }}"
       loop_control:
         label: "{{ item.team }}"
       register: tc_applied
       changed_when: tc_applied.stdout_lines | select('match', tc_changed_re) | list | length > 0
+      tags: [teams]
+
+    # The LXC present phase (DESIGN-v2-C-host.md 3.9.2): for each running container, the kit,
+    # the guest check, the joins, the bundles, the desired memberships and each service seat's
+    # session unit, written from the host side. A stopped or missing container, or a member whose
+    # guest check finds gh signed out, is offline: a SKIPPED or DEFERRED line, never a failure
+    # (n3b-D1). A running guest that cannot reach its team fails the play: an LXC seat is given the
+    # team's listen address on the LXC bridge (team apply refuses a team with a present LXC member
+    # and no bridge address), so that is a fault, not a stopped container.
+    # A running container's wrong facts fail the play, naming the entry.
+    - name: Place and Join the Declared LXC Members
+      ansible.builtin.command:
+        argv: "{{ [tc_admin_link, 'lxc', 'apply', '--phase', 'present', '--only-teams', tc_lxc_present_teams | join(',')] }}"
+        stdin: "{{ tc_lxc_declaration }}"
+      when: tc_lxc_present_teams | length > 0
+      register: tc_lxc_present
+      changed_when: tc_lxc_present.stdout_lines | select('match', tc_changed_re) | list | length > 0
+      failed_when: tc_lxc_present.rc != 0 or tc_lxc_present.stdout_lines | select('search', tc_reach_re) | list | length > 0
+      tags: [teams]
+
+    # Only `lxc start` records a seat for the boot unit to start again (Plan 00266 C.2), so every
+    # seat whose session runs now is added to that record: a seat started before the record
+    # existed, or by hand, comes back after the next boot too. A seat already recorded is KEPT;
+    # nothing is started or taken out.
+    - name: Record the LXC Seats Whose Session Runs
+      ansible.builtin.command:
+        argv: ["{{ tc_admin_link }}", lxc, record-started]
+      when: tc_lxc_present_members | length > 0
+      register: tc_lxc_recorded
+      changed_when: tc_lxc_recorded.stdout_lines | select('match', '^ADDED\t') | list | length > 0
+      tags: [teams]
+
+    # The held-back lines of both phases, shown without -v (C 3.9.3): each names the seat and why
+    # it waits for a later run (a stopped container, a seat still held, a team not yet installed).
+    - name: Show the LXC Members Held Back
+      ansible.builtin.debug:
+        msg: "{{ (tc_lxc_absent.stdout_lines | default([]) + tc_lxc_present.stdout_lines | default([])) | select('match', tc_held_re) | list }}"
+      when: (tc_lxc_absent.stdout_lines | default([]) + tc_lxc_present.stdout_lines | default([])) | select('match', tc_held_re) | list | length > 0
       tags: [teams]
 
     # The timers run exactly while a team is declared present (C40).
@@ -643,4 +919,42 @@
       loop:
         - teamchat-health.timer
         - teamchat-backup.timer
+      tags: [teams]
+
+    # The LXC seats' restart after a boot (Plan 00266 C.2) runs exactly while an LXC member is
+    # declared present. The record unit is started now, so its stop at the next shutdown records
+    # the running containers (an inactive unit runs no ExecStop); the boot unit is only enabled,
+    # to run at the next boot, never by this play.
+    - name: Run the LXC Record Unit While an LXC Member Is Present
+      ansible.builtin.systemd_service:
+        name: teamchat-lxc-record.service
+        enabled: "{{ tc_lxc_present_members | length > 0 }}"
+        state: "{{ 'started' if tc_lxc_present_members | length > 0 else 'stopped' }}"
+      tags: [teams]
+
+    - name: Enable the LXC Boot Unit While an LXC Member Is Present
+      ansible.builtin.systemd_service:
+        name: teamchat-lxc-boot.service
+        enabled: "{{ tc_lxc_present_members | length > 0 }}"
+      tags: [teams]
+
+    # The boot unit's verbs (lxc boot, lxc reconcile) leave the LXC set's status for ccy-sessions
+    # verify-restore. A host with no LXC member present runs neither again, so the last status
+    # stays, stale. verify-restore today asks the boot unit's state first and skips a disabled
+    # one; its next rule judges by this file (teamchat issue 189), so the file goes, after both
+    # units are settled above.
+    - name: Remove the LXC Set Status Once No LXC Member Is Present
+      ansible.builtin.file:
+        path: "{{ tc_status_root }}/lxc-set.json"
+        state: absent
+      when: tc_lxc_present_members | length == 0
+      tags: [teams]
+
+    # Plan 00266 C.3 once let the owner group run `teamchat-admin lxc check-running` through a
+    # sudoers rule. ccy-sessions verify-restore now reads the LXC set from the status the boot
+    # unit's verb leaves in tc_status_root, with no privilege, so a host that got the rule loses it.
+    - name: Remove the Retired LXC Check sudoers Rule
+      ansible.builtin.file:
+        path: /etc/sudoers.d/teamchat-lxc-check-running
+        state: absent
       tags: [teams]

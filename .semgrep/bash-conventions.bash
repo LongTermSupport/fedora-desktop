@@ -55,7 +55,7 @@ result=$(load_preference 2>/dev/null || echo "")
 # ruleid: bash-error-hiding-pipe-echo
 some_cmd with args || echo "command WITH arguments"
 
-# ruleid: bash-error-hiding-pipe-echo
+# ruleid: bash-error-hiding-pipe-echo, ccy-host-git-unhardened
 tracked_files=$(git ls-files "$ccy_dir" 2>/dev/null || echo "")
 
 # ruleid: bash-error-hiding-pipe-echo
@@ -78,6 +78,37 @@ some_cmd || :
 
 # ruleid: bash-error-hiding-or-true
 flush_buffers || true  # a trailing comment does not exempt the line
+
+# The enclosed forms hide the failure just the same: the or-true is not at
+# the end of the line, a closing bracket or a semicolon follows it.
+# ruleid: bash-error-hiding-or-true
+pasted=$(wl-paste --no-newline 2>/dev/null || true)
+
+# ruleid: bash-error-hiding-or-true
+for pid in $(pgrep -f worker || true); do kill "$pid"; done
+
+# ruleid: bash-error-hiding-or-true
+make_it || true; echo continuing
+
+# ruleid: bash-error-hiding-or-true
+count=$(grep -c needle haystack || :)
+
+# A quote, a backtick or a brace can end it too: inside a string handed to another
+# shell, a command substitution in backticks, or a `{ ...; }` group.
+# ruleid: bash-error-hiding-or-true
+ssh_run "systemctl stop unit || true"
+
+# ruleid: bash-error-hiding-or-true
+ssh_run 'systemctl stop unit || true'
+
+# ruleid: bash-error-hiding-or-true
+listing=`ls /nowhere || true`
+
+# ruleid: bash-error-hiding-or-true
+{ flush_buffers || true; }
+
+# ok: bash-error-hiding-or-true
+# Explicit branch rather than `|| true`, which hides the failure.
 
 # ok: bash-error-hiding-or-true
 if ! umount /mnt 2>/dev/null; then echo "note: already unmounted" >&2; fi
@@ -237,6 +268,45 @@ some_cmd || grep -q 'needle' file
 # ok: pipe-into-grep-q-under-pipefail
 some_cmd | grep -q 'needle'  # FAIL-FAST-OK: a one-line producer cannot be killed
 
+# --- probe-error-reads-as-no ---
+
+# ruleid: probe-error-reads-as-no
+yes_no() { if "$@"; then echo yes; else echo no; fi; }
+
+# ruleid: probe-error-reads-as-no
+has() { if grep -q -F -- "$1" "$work/out"; then echo yes; else echo no; fi; }
+
+# ruleid: probe-error-reads-as-no
+check "absent" "no" "$(if grep -qE 'needle' "$file"; then echo yes; else echo no; fi)"
+
+case "$mode" in
+    # ruleid: probe-error-reads-as-no
+    query) if grep -qFx -- "$rule" "$file"; then echo yes; else echo no; exit 1; fi ;;
+esac
+
+# ruleid: probe-error-reads-as-no
+says() { if grep -qF -- "$1" <<<"$2"; then echo yes; else echo no; fi; }
+
+# ok: probe-error-reads-as-no
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
+
+# ok: probe-error-reads-as-no
+exists() { if [ -e "$1" ]; then echo yes; else echo no; fi; }
+
+# ok: probe-error-reads-as-no
+has() { if [[ "$2" == *"$1"* ]]; then echo yes; else echo no; fi; }
+
+# ok: probe-error-reads-as-no
+# if grep -q x f; then echo yes; else echo no; fi
+
 # --- ccy-container-default-pids-limit ---
 
 # ruleid: ccy-container-default-pids-limit
@@ -278,51 +348,71 @@ probe="$(container_cmd run --rm --entrypoint claude "$1" --version 2>&1)"
 echo hi && podman run -i "$IMAGE"
 
 # ruleid: ccy-container-default-pids-limit
-podman run -it "$IMAGE"; podman run --pids-limit 10 x
+podman run -it "$IMAGE"; podman run "${CCY_LIMIT_ARGS[@]}" x
 
 # ruleid: ccy-container-default-pids-limit
-podman run -it "$IMAGE" && podman run --pids-limit 10 x
+podman run -it "$IMAGE" && podman run "${CCY_LIMIT_ARGS[@]}" x
 
 # ruleid: ccy-container-default-pids-limit
-podman run -it "$IMAGE"  # TODO add --pids-limit
+podman run -it "$IMAGE"  # TODO add "${CCY_LIMIT_ARGS[@]}"
 
 # ruleid: ccy-container-default-pids-limit
 podman run -it --pids-limit -1 "$IMAGE"
 
 # ruleid: ccy-container-default-pids-limit
-podman run -it --pids-limit "-1" "$IMAGE"
-
-# ruleid: ccy-container-default-pids-limit
-podman run -it --pids-limit=0 \
-    "$IMAGE"
-
-# ruleid: ccy-container-default-pids-limit
-podman run -it --pids-limit 00 "$IMAGE"
-
-# ruleid: ccy-container-default-pids-limit
 podman run -it --pids-limit max "$IMAGE"
 
-# ok: ccy-container-default-pids-limit
+# A pids limit alone, as every run passed before the memory caps and the slice.
+# ruleid: ccy-container-default-pids-limit
 CLAUDE_CODE_OAUTH_TOKEN="$T" ccy_agent_container run $DOCKER_FLAGS --rm --pids-limit "$CCY_PIDS_LIMIT" \
+    --name "$CONTAINER_NAME" \
+    "$IMAGE_NAME" || container_rc=$?
+
+# ruleid: ccy-container-default-pids-limit
+podman run -it --rm \
+    --pids-limit=16384 "$IMAGE"
+
+# ruleid: ccy-container-default-pids-limit
+if claude_help=$(container_cmd run --rm --pids-limit "$CCY_PIDS_LIMIT" --entrypoint claude "$IMAGE" --help 2>&1); then :; fi
+
+# ruleid: ccy-container-default-pids-limit
+podman run -d --pids-limit 4096 "$IMAGE"
+
+# A memory cap without the slice and the pids limit.
+# ruleid: ccy-container-default-pids-limit
+podman run -d --pids-limit 4096 --memory 8g --memory-reservation 6g "$IMAGE"
+
+# The set unquoted, or only its first word, is not the set.
+# ruleid: ccy-container-default-pids-limit
+podman run -d ${CCY_LIMIT_ARGS[@]} "$IMAGE"
+
+# ruleid: ccy-container-default-pids-limit
+podman run -d "$CCY_LIMIT_ARGS" "$IMAGE"
+
+# ok: ccy-container-default-pids-limit
+CLAUDE_CODE_OAUTH_TOKEN="$T" ccy_agent_container run $DOCKER_FLAGS --rm "${CCY_LIMIT_ARGS[@]}" \
     --name "$CONTAINER_NAME" \
     "$IMAGE_NAME" || container_rc=$?
 
 # ok: ccy-container-default-pids-limit
 podman run -it --rm \
-    --pids-limit=16384 "$IMAGE"
+    "${CCY_LIMIT_ARGS[@]}" "$IMAGE"
 
 # ok: ccy-container-default-pids-limit
-if claude_help=$(container_cmd run --rm --pids-limit "$CCY_PIDS_LIMIT" --entrypoint claude "$IMAGE" --help 2>&1); then :; fi
+if claude_help=$(container_cmd run --rm "${CCY_LIMIT_ARGS[@]}" --entrypoint claude "$IMAGE" --help 2>&1); then :; fi
 
 # ok: ccy-container-default-pids-limit
-GH_TOKEN="$gh_token" container_cmd run -it --rm --pids-limit "$CCY_PIDS_LIMIT" \
+GH_TOKEN="$gh_token" container_cmd run -it --rm "${CCY_LIMIT_ARGS[@]}" \
     --entrypoint claude "$IMAGE" setup-token 2>&1 | tee "$out"
+
+# ok: ccy-container-default-pids-limit
+probe="$(container_cmd run --rm "${CCY_LIMIT_ARGS[@]}" --entrypoint claude "$1" --version 2>&1)"
 
 # ok: ccy-container-default-pids-limit
 podman ps --filter label=ccy=true --format '{{.Names}}'
 
 # ok: ccy-container-default-pids-limit
-podman-compose up -d
+podman-compose ps
 
 # ok: ccy-container-default-pids-limit
 echo "podman run --rm --network $NET alpine wget -q -O- http://example.com"
@@ -335,12 +425,6 @@ if ! pgrep -f "${CONTAINER_ENGINE} run.*--name[= ]${name}$" >/dev/null; then :; 
 
 # ok: ccy-container-default-pids-limit
 # a comment that says (podman run x) is not a run
-
-# ok: ccy-container-default-pids-limit
-podman run -d --pids-limit 4096 "$IMAGE"
-
-# ok: ccy-container-default-pids-limit
-podman run -d --pids-limit 100 "$IMAGE"
 
 # --- ccy-unattended-refusal-status ---
 
@@ -595,12 +679,907 @@ while IFS= read -r line; do
 # ok: bash-loop-redirect-unchecked
 done <<<"$text"
 
-# A process substitution is another defect's.
-while IFS= read -r line; do
+# A process substitution is another defect's (bash-loop-procsub-unchecked, whose fix is here).
+while IFS= read -r -d '' line; do
     echo "$line"
 # ok: bash-loop-redirect-unchecked
-done < <(list_things)
+done < <(find "$dir" -print0)
+wait "$!"
 
 # A comment that quotes the form is not the form.
 # ok: bash-loop-redirect-unchecked
 # the loop used to end: done < "$file"
+
+# ── bash-loop-procsub-unchecked (fedora-desktop#295) ───────────────────────────────────
+
+# The defect: a scan that could not run read as a clean scan.
+while IFS= read -r field; do
+    found+=("$field")
+# ruleid: bash-loop-procsub-unchecked
+done < <(printf '%s' "$text" | scan_for_private "$list")
+
+# No space, and a status check that checks the loop instead of the producer.
+while read -r name; do
+    echo "$name"
+# ruleid: bash-loop-procsub-unchecked
+done< <(list_networks) || return 1
+
+# mapfile, readarray and a lone read lose the producer's status the same way.
+# ruleid: bash-loop-procsub-unchecked
+mapfile -t keys < <(discover_keys)
+# ruleid: bash-loop-procsub-unchecked
+readarray -d '' -t args < <(canonical_args "$@")
+# ruleid: bash-loop-procsub-unchecked
+read -r width height < <(identify_size "$file")
+
+# fedora-desktop#321/#322: a line-based reader's status collected with `wait "$!"`. bash can
+# reap the substitution before the wait, which then fails falsely under load ("pid N is not a
+# child of this shell"). The ccy launcher's GPU device flags failed a CI run this way.
+# ruleid: bash-loop-procsub-unchecked
+mapfile -t GPU_DEVICE_FLAGS < <(gpu_device_flags "$GPU_DEVICE_DIR")
+wait "$!" || { print_error "Could not work out the GPU device flags."; exit 1; }
+# ruleid: bash-loop-procsub-unchecked
+mapfile -t keys < <(discover_keys)
+# A comment between the reader and its wait changes nothing.
+wait $!
+while IFS= read -r net; do
+    nets+=("$net")
+# ruleid: bash-loop-procsub-unchecked
+done < <(container_cmd network ls --format "{{.Name}}")
+wait "$!" || { echo "could not list the networks" >&2; return 1; }
+# ruleid: bash-loop-procsub-unchecked
+mapfile -t keys < <(discover_keys)
+if ! wait "$!"; then
+    echo "discover_keys failed" >&2
+fi
+# A `-z` that is part of a word is not a NUL marker.
+# ruleid: bash-loop-procsub-unchecked
+mapfile -t names < <(list -zone)
+wait "$!"
+
+# A wait that is not the next command collects nothing for this reader.
+# ruleid: bash-loop-procsub-unchecked
+mapfile -t keys < <(discover_keys)
+echo "found ${#keys[@]}"
+wait "$!"
+
+# The fix: the producer's output captured first (bash always waits for a command
+# substitution), its status checked, then read.
+fields=$(printf '%s' "$text" | scan_for_private "$list") || return 1
+while IFS= read -r field; do
+    [ -n "$field" ] || continue
+    found+=("$field")
+# ok: bash-loop-procsub-unchecked
+done <<<"$fields"
+GPU_DEVICE_TEXT=$(gpu_device_flags "$GPU_DEVICE_DIR") || { print_error "no GPU flags"; exit 1; }
+# An empty capture gives an empty array here, where mapfile <<< would give one "" element.
+# ok: bash-loop-procsub-unchecked
+! IFS=$'\n' read -r -d '' -a GPU_DEVICE_FLAGS <<<"$GPU_DEVICE_TEXT"
+keys_text=$(discover_keys) || return 1
+keys=()
+# ok: bash-loop-procsub-unchecked
+[ -z "$keys_text" ] || mapfile -t keys <<<"$keys_text"
+
+# NUL-separated output cannot be captured (a variable cannot hold a NUL), so it keeps the
+# process substitution with its status collected on the next command.
+while IFS= read -r -d '' path; do
+    paths+=("$path")
+# ok: bash-loop-procsub-unchecked
+done < <(find "$dir" -type f -print0)
+wait "$!" || { echo "find failed in $dir" >&2; return 1; }
+# ok: bash-loop-procsub-unchecked
+done < <(find "$dir" -type f \
+    -name '*.yml' -print0)
+wait "$!"
+# ok: bash-loop-procsub-unchecked
+done < <(git ls-files --others -z)
+# A comment between the reader and its wait changes nothing.
+wait "$!" || exit 1
+# ok: bash-loop-procsub-unchecked
+mapfile -d '' -t args < <(canonical_args "$@")
+if ! wait "$!"; then
+    echo "canonical_args failed" >&2
+fi
+# ok: bash-loop-procsub-unchecked
+mapfile -d '' -t args < <(build_args "$a" \
+    "$b")
+wait "$!" || builder_rc=$?
+# Even NUL output needs its wait: without one the producer's failure is lost.
+# ruleid: bash-loop-procsub-unchecked
+mapfile -d '' -t args < <(canonical_args "$@")
+echo "${#args[@]}"
+
+# An output process substitution has no producer whose status is lost to a reader.
+# ok: bash-loop-procsub-unchecked
+exec > >(tee "$log") 2>&1
+
+# A comment that quotes the form is not the form.
+# ok: bash-loop-procsub-unchecked
+# the loop used to end: done < <(list_things)
+
+# --- plan-ansible-adhoc-stdout-parsed ---
+# plan_ansible_adhoc runs ansible -v, whose stdout starts with its config file line.
+# ruleid: plan-ansible-adhoc-stdout-parsed
+plan_ansible_adhoc localhost -m ansible.builtin.debug -a "$args" | jq -r '.plays[0]'
+# ruleid: plan-ansible-adhoc-stdout-parsed
+ANSIBLE_STDOUT_CALLBACK=json plan_ansible_adhoc localhost -m ansible.builtin.debug -a "$args" |
+    jq -r '.plays[0]'
+# ruleid: plan-ansible-adhoc-stdout-parsed
+msg="$(plan_ansible_adhoc localhost -m ansible.builtin.debug -a "$args")"
+# Run for its effect, its status checked, it is not read.
+# ok: plan-ansible-adhoc-stdout-parsed
+plan_ansible_adhoc localhost -m ansible.builtin.copy -a "$args" || return 1
+# ok: plan-ansible-adhoc-stdout-parsed
+plan_ansible_adhoc localhost -m ansible.builtin.copy -a "$args" 2>&1 | tee "$log"
+
+# --- ccy-host-applies-checkout-config ---
+fixture_mounts() {
+    local mounts_file
+    # ruleid: ccy-host-applies-checkout-config, ccy-host-checkout-path-by-name
+    mounts_file=".claude/ccy/mounts"
+    mapfile -t lines <"$mounts_file"
+    # ok: ccy-host-applies-checkout-config
+    # a comment naming .claude/ccy/mounts is not code
+    # ok: ccy-host-applies-checkout-config
+    PROJECT_MOUNTS=$(ccy-teams internal project-mounts)
+}
+
+fixture_last_launch() {
+    # ruleid: ccy-host-applies-checkout-config, ccy-host-checkout-path-by-name
+    cat >.claude/ccy/.last-launch.conf <<<"LAST_NETWORK=\"x\""
+    # ruleid: ccy-host-applies-checkout-config
+    local config_file="$1/.last-launch.conf"
+    # ok: ccy-host-applies-checkout-config
+    echo "  ✗ .claude/ccy/.last-launch.conf  (contains token names)" >&2
+    # ok: ccy-host-applies-checkout-config
+    printf '%s\n' "$_name" >"$HOME/.claude/.last-launch.conf"
+    # ok: ccy-host-applies-checkout-config
+    saved=$("$SCRIPT_DIR/claude-yolo" --read-launch-config "$PWD" "$mode")
+}
+
+# ruleid: ccy-host-applies-checkout-config
+fixture_compose_unpinned() {
+    while true; do
+        # ruleid: ccy-compose-files-unpinned
+        if "$@" up -d; then
+            return 0
+        fi
+    done
+}
+
+# ruleid: ccy-host-applies-checkout-config
+fixture_compose_variable() {
+    echo "Run '$compose_cmd up -d' when ready"
+    # ruleid: ccy-compose-files-unpinned
+    $compose_cmd up -d
+}
+
+# ruleid: ccy-host-applies-checkout-config
+fixture_compose_podman_subcommand() {
+    # ruleid: ccy-compose-files-unpinned
+    podman compose up -d
+}
+
+# ruleid: ccy-host-applies-checkout-config
+fixture_compose_options_before_verb() {
+    # ruleid: ccy-compose-files-unpinned
+    docker compose -f compose.yaml --project-name proj up -d
+}
+
+# ok: ccy-host-applies-checkout-config
+fixture_compose_pinned() {
+    local restore_start=false
+    ccy-teams internal checkout-pin compose "$restore_start" || return 1
+    # ruleid: ccy-compose-files-unpinned
+    if "$@" up -d; then
+        return 0
+    fi
+}
+
+# ok: ccy-host-applies-checkout-config
+fixture_compose_words() {
+    echo "Run '$compose_cmd up -d' manually when ready"
+    printf '%s\n' "Then run: podman-compose up -d"
+    ccy_compose_up podman-compose podman-compose
+    podman-compose ps -q
+    podman compose -f compose.yaml ps
+}
+
+# --- ccy-host-git-unhardened ---
+fixture_git_unhardened() {
+    local tracked
+    # ruleid: ccy-host-git-unhardened
+    if ! tracked=$(git ls-files "$ccy_dir" 2>&1); then
+        return 1
+    fi
+    # ruleid: ccy-host-git-unhardened
+    if git check-ignore -q "$file"; then
+        return 0
+    fi
+    # ruleid: ccy-host-git-unhardened
+    git -c core.fsmonitor=false status --porcelain
+    # ruleid: ccy-host-git-unhardened
+    tracked=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$ccy_dir" 2>&1)
+    # ruleid: ccy-host-git-unhardened
+    tracked=$(git --git-dir="$PWD/.git/." -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$ccy_dir" 2>&1)
+    # ruleid: ccy-host-git-unhardened
+    tracked=$(git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$ccy_dir" 2>&1)
+    # ok: ccy-host-git-unhardened
+    tracked=$(GIT_COMMON_DIR="$PWD/.git/." git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$ccy_dir" 2>&1)
+    # ruleid: ccy-host-git-unhardened
+    GIT_DIR="$repo/.git" GIT_WORK_TREE="$repo" git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$repo" ls-files -z
+    # ok: ccy-host-git-unhardened
+    GIT_DIR="$repo/.git" GIT_COMMON_DIR="$repo/.git/." GIT_WORK_TREE="$repo" git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$repo" ls-files -z
+    # ruleid: ccy-host-git-unhardened
+    LANG=C git status --porcelain
+    # ok: ccy-host-git-unhardened
+    url=$(git -C "$repo_path" config --get remote.origin.url 2>&1)
+    # ok: ccy-host-git-unhardened
+    if probe=$(LC_ALL=C git -C "$project" rev-parse --git-dir 2>&1); then
+        first=$(git -C "$repo_path" remote 2>&1)
+    fi
+    # ok: ccy-host-git-unhardened
+    print_error "Not in a git repository root directory (git status will not work)"
+    # ok: ccy-host-git-unhardened
+    local filter_cmd="git filter-repo --invert-paths"
+    # ok: ccy-host-git-unhardened
+    echo "  The agent is mounted; git inside signs with every key it holds."
+}
+
+# --- tmux-command-word-unescaped ---
+fixture_tmux_command_word() {
+    # ruleid: tmux-command-word-unescaped
+    tmux -L "$CCY_TMUX_SOCKET" "$@"
+    # ruleid: tmux-command-word-unescaped
+    exec tmux -L "$CCY_TMUX_SOCKET" attach-session -t "=$name"
+    # ruleid: tmux-command-word-unescaped
+    systemd-run --user --scope --unit "ccy-tmux-$$" -- env -u CCY_PIDS_LIMIT tmux -L "$CCY_TMUX_SOCKET" \
+        new-session -d -s "$name" -c "$dir" -- bash -c "$trampoline" ccy-tmux "$launcher" "$@" \; \
+        set-hook -g client-attached "$(ccy_tmux_single_attach_hook)"
+    # ruleid: tmux-command-word-unescaped
+    tmux display-message -p -t "$TMUX_PANE" '#S'
+    # ruleid: tmux-command-word-unescaped
+    if out=$(tmux -S "$sock" send-keys -t "=${name}:" -l "${text}"); then
+        :
+    fi
+    # ok: tmux-command-word-unescaped
+    systemd-run --user --scope --unit "ccy-tmux-$$" -- env -u CCY_PIDS_LIMIT tmux -L "$CCY_TMUX_SOCKET" \
+        new-session -d -s "${name/%;/\\;}" -c "${dir/%;/\\;}" -- bash -c "${trampoline/%;/\\;}" ccy-tmux "${launcher/%;/\\;}" "${@/%;/\\;}" \; \
+        set-hook -g client-attached "${hook/%;/\\;}"
+    # ok: tmux-command-word-unescaped
+    tmux -L "$CCY_TMUX_SOCKET" "${@/%;/\\;}"
+    # ok: tmux-command-word-unescaped
+    exec tmux -L "$CCY_TMUX_SOCKET" attach-session -t "=${name/%;/\\;}"
+    # ok: tmux-command-word-unescaped
+    tmux display-message -p -t "${TMUX_PANE/%;/\\;}" "#{?#{==:#{pane_pid},$$},#S,}"
+    for key in "$@"; do
+        # ruleid: tmux-command-word-unescaped
+        if [ "${key#t:}" != "$key" ]; then tmux -S "$sock" send-keys -t p -l -- "${key#t:}"; fi
+    done
+    # ok: tmux-command-word-unescaped
+    tmux -L "$CCY_TMUX_SOCKET" kill-server # tmux -t "$x"
+    # ok: tmux-command-word-unescaped
+    printf "if-shell 'test \$(tmux -L %s list-clients -t =#{q:session_name} | wc -l) -gt 1'" "$socket"
+    # ok: tmux-command-word-unescaped
+    echo "tmux session '$name': F12 then Detach leaves it running." >&2
+    # ok: tmux-command-word-unescaped
+    ccy_tmux attach-session -t "=$name"
+}
+
+# --- ccy-host-checkout-path-by-name ---
+fixture_checkout_path_by_name() {
+    # ruleid: ccy-host-checkout-path-by-name
+    rm -rf .claude/ccy/sessions
+    # ruleid: ccy-host-checkout-path-by-name
+    session_count=$(find .claude/ccy/sessions -mindepth 1 -maxdepth 1 -type d | wc -l)
+    # ruleid: ccy-host-checkout-path-by-name
+    [ -f ".claude/ccy/config.json" ] && rm -f .claude/ccy/config.json
+    # ruleid: ccy-host-checkout-path-by-name
+    local allowed_file=".claude/ccy/allowed-hostnames"
+    # ruleid: ccy-host-checkout-path-by-name
+    local state_dir="$PWD/.claude"
+    # ruleid: ccy-host-checkout-path-by-name
+    ccy_lifecycle_check_supervisor "${PWD}/.claude/ccy/claude-supervise.py"
+    # ruleid: ccy-host-checkout-path-by-name
+    custom_dockerfile "$CCY_LAUNCHER_PATH" ".claude/ccy" "ccy"
+    # ruleid: ccy-host-checkout-path-by-name
+    n=${#list[@]}; cp "$template" "$dir/.claude/ccy/Dockerfile"
+    # ruleid: ccy-host-checkout-path-by-name
+    printf '%s\n' "$line" >".claude/ccy/allowed-hostnames"
+    # ruleid: ccy-host-checkout-path-by-name
+    done | awk -v root="$PWD/" '{ print }'
+    # ok: ccy-host-checkout-path-by-name
+    "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove-tree .claude/ccy/sessions
+    # ok: ccy-host-checkout-path-by-name
+    "$SCRIPT_DIR/claude-yolo" --checkout-files "$PWD" gitignore
+    # ok: ccy-host-checkout-path-by-name
+    if [ -d ".claude/ccy/sessions" ] && [ -z "$x" ]; then :; fi
+    # ok: ccy-host-checkout-path-by-name
+    if [[ ! -f .claude/ccy/Dockerfile ]] || [ -L "$PWD/.claude" ]; then :; fi
+    # ok: ccy-host-checkout-path-by-name
+    [[ "$path" == *"/.claude/ccy" ]] && :
+    # ok: ccy-host-checkout-path-by-name
+    GIT_COMMON_DIR="$PWD/.git/." git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files .claude/ccy
+    # ok: ccy-host-checkout-path-by-name
+    echo "  Kept .claude/ccy/ — $rmdir_result" >&2
+    # ok: ccy-host-checkout-path-by-name
+    rmdir_result=x && echo "✓ Removed .claude/ccy/config.json"
+    # ok: ccy-host-checkout-path-by-name
+    printf '%s\n' "" "This project has CCY disabled via:" \
+        "  .claude/ccy/allowed-hostnames  (contains 'never')" >&2
+    # ok: ccy-host-checkout-path-by-name
+    printf '%s/.claude/ccy/projects/-workspace\n' "$dir"
+    # ok: ccy-host-checkout-path-by-name
+    printf 'no supervisor (%s; see above).\n' "$PWD/.claude/ccy/claude-supervise.py" >&2
+    # ruleid: ccy-host-checkout-path-by-name
+    printf '%s\n' never | tee -a "$PWD/.claude/ccy/allowed-hostnames"
+    # ok: ccy-host-checkout-path-by-name
+    exec "$script_path" "Read .claude/ccy/Dockerfile - it has instructions for you."
+    # ok: ccy-host-checkout-path-by-name
+    wrapper="python3 /workspace/.claude/ccy/claude-supervise.py --arm --"
+    # ok: ccy-host-checkout-path-by-name
+    mounts+=(-v "$copy:/workspace/.claude/ccy/ccy.env.local:ro")
+    # ok: ccy-host-checkout-path-by-name
+    approve="ccy-teams approve mounts $PWD"
+    # ruleid: ccy-host-checkout-path-by-name
+    echo "${dir}/.claude/ccy"
+    # ruleid: ccy-host-checkout-path-by-name
+    printf '%s\n' "${arg_path}/.claude/ccy/projects"
+    # ok: ccy-host-checkout-path-by-name
+    echo "Session path: ${dir}/.claude/ccy"
+    # a comment naming .claude/ccy/sessions and "$PWD/.claude" is not code
+    cat <<PROMPT
+mkdir -p .claude/ccy
+PROMPT
+}
+
+# --- ccy-compose-files-unpinned ---
+fixture_compose_files_pinned() {
+    local private pinned=()
+    private=$(mktemp -d) || return 1
+    # ok: ccy-compose-files-unpinned
+    if ccy-teams internal checkout-pin compose-files "$1" "$private" && mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" up -d; then
+        return 0
+    fi
+    # ok: ccy-compose-files-unpinned
+    ccy_compose_answer "Start the services ($COMPOSE_CMD up -d) [y/N] " N
+    # ok: ccy-compose-files-unpinned
+    echo "Run 'podman-compose up -d' manually when ready"
+    # ok: ccy-compose-files-unpinned
+    $CCY_COMPOSE_CMD down
+    # ruleid: ccy-compose-files-unpinned
+    out=$(podman-compose --env-file .env up -d)
+}
+
+# Review 3, item 3: "${pinned[@]}" counts only when compose-files wrote it on that line, and a
+# compose file, project directory or .env named from the checkout beside it is red.
+fixture_compose_files_pinned_elsewhere() {
+    local private pinned=()
+    pinned=(--profile web)
+    # ruleid: ccy-compose-files-unpinned
+    "$@" "${pinned[@]}" up -d
+    # ruleid: ccy-compose-files-unpinned
+    mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" up -d
+    # ruleid: ccy-compose-files-unpinned
+    if ccy-teams internal checkout-pin compose-files "$1" "$private" && mapfile -d '' -t pinned <"$private/args" && "$@" -f "$PWD/compose.yml" "${pinned[@]}" up -d; then
+        return 0
+    fi
+    # ruleid: ccy-compose-files-unpinned
+    if ccy-teams internal checkout-pin compose-files "$1" "$private" && mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" --project-directory . up -d; then
+        return 0
+    fi
+}
+
+# --- ccy-compact-window-fixed ---
+
+fixture_compact_window() {
+    local ccy_window
+    # ruleid: ccy-compact-window-fixed
+    podman run --rm "${CCY_LIMIT_ARGS[@]}" -e "CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-600000}" -e "X=1" "$IMAGE"
+    # ruleid: ccy-compact-window-fixed
+    export CLAUDE_CODE_AUTO_COMPACT_WINDOW=600000
+    # ruleid: ccy-compact-window-fixed
+    CLAUDE_CODE_AUTO_COMPACT_WINDOW="480000" claude
+    # ruleid: ccy-compact-window-fixed
+    podman run "${CCY_LIMIT_ARGS[@]}" -e CLAUDE_CODE_AUTO_COMPACT_WINDOW='600000' "$IMAGE"
+    # ruleid: ccy-compact-window-fixed
+    : "${CLAUDE_CODE_AUTO_COMPACT_WINDOW:=600000}" && podman run "${CCY_LIMIT_ARGS[@]}" -e "CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CLAUDE_CODE_AUTO_COMPACT_WINDOW:=600000}" "$IMAGE"
+    # ok: ccy-compact-window-fixed
+    ccy_window=$("$SCRIPT_DIR/claude-yolo" --compact-window "$PWD") || exit 1
+    # ok: ccy-compact-window-fixed
+    podman run --rm "${CCY_LIMIT_ARGS[@]}" ${ccy_window:+-e "$ccy_window"} "$IMAGE"
+    # ok: ccy-compact-window-fixed
+    # -e "CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-600000}" in a comment
+    # ok: ccy-compact-window-fixed
+    printf '%s\n' "$CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+# --- loop-stdin-swallowed-by-ssh (Plan 00268) ---
+# The wrapper form matches from the function's definition, and semgrep's matches do not
+# overlap, so each wrapper below is defined just before the one loop that proves it.
+guest() {
+    "${VMTEST}" member-ssh "${MEMBER}" "$@"
+}
+
+# The defect (Plan 00268's fetch): the wrapper swallows every name after the first.
+fixture_loop_stdin_wrapper() {
+    local name names
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        [[ -n "${name}" ]] || continue
+        guest "cat repro/evidence/${name}" > "out/${name}"
+    done <<< "${names}"
+}
+
+# The wrapper behind an environment word.
+guest_env() {
+    ssh -o BatchMode=yes h "$@"
+}
+fixture_loop_stdin_wrapper_env() {
+    local name names
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        TIMEOUT=5 guest_env "cat ${name}"
+    done <<< "${names}"
+}
+
+# The wrapper after `&&`.
+guest_cond() {
+    ssh h "$@"
+}
+fixture_loop_stdin_wrapper_cond() {
+    local name names
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        [[ -n "${name}" ]] && guest_cond "test -e ${name}"
+    done <<< "${names}"
+}
+
+# The wrapper's name in a message is not a call; the fixed call after it is cleared.
+guest_msg() {
+    ssh h "$@"
+}
+fixture_loop_stdin_wrapper_msg() {
+    local name names
+    # ok: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        printf 'guest_msg named %q\n' "${name}" >&2
+        guest_msg "cat ${name}" < /dev/null
+    done <<< "${names}"
+}
+
+# Fixed: the names read on their own descriptor.
+guest_fd() {
+    ssh h "$@"
+}
+fixture_loop_stdin_wrapper_fd() {
+    local name list
+    # ok: loop-stdin-swallowed-by-ssh
+    while IFS= read -r -u 3 name; do
+        guest_fd "cat ${name}"
+    done 3< "${list}"
+}
+
+# The wrapper as an `if` condition.
+guest_if() {
+    ssh h "$@"
+}
+fixture_loop_stdin_wrapper_if() {
+    local name names
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        if guest_if "test -e ${name}"; then
+            printf '%s\n' "${name}"
+        fi
+    done <<< "${names}"
+}
+
+# A wrapper that is never called in a loop.
+guest_unused() {
+    ssh h "$@"
+}
+
+# Known false negative: a wrapper of a wrapper.
+guest_inner() {
+    ssh h "$@"
+}
+guest_outer() {
+    guest_inner "$@"
+}
+fixture_loop_stdin_wrapper_of_wrapper() {
+    local name names
+    # todoruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        guest_outer "cat ${name}"
+    done <<< "${names}"
+}
+
+# Known false negatives: a wrapper from a sourced file (none is defined here), ssh through a
+# variable, and lxc-attach, which reads stdin the same way.
+fixture_loop_stdin_unseen() {
+    local name names
+    # todoruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        sourced_guest "cat ${name}"
+    done <<< "${names}"
+    # todoruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        "${SSH}" h "cat ${name}"
+    done <<< "${names}"
+    # todoruleid: loop-stdin-swallowed-by-ssh
+    printf '%s\n' a b | while IFS= read -r name; do
+        sudo -n lxc-attach -n "${name}" -- true
+    done
+}
+
+fixture_loop_stdin_swallowed() {
+    local name names list hosts host m h k keys line x url dest
+    # ssh named directly, fed by a pipe.
+    # ruleid: loop-stdin-swallowed-by-ssh
+    printf '%s\n' a b | while read -r host; do
+        ssh "${host}" uptime
+    done
+    # vmtest member-ssh named directly.
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r m; do
+        "${VMTEST}" member-ssh "${m}" true
+    done <<< "${list}"
+    # One line.
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while read -r h; do ssh "$h" true; done <<< "${hosts}"
+    # Fixed: stdin from /dev/null.
+    # ok: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        ssh h "cat repro/evidence/${name}" < /dev/null > "out/${name}"
+    done <<< "${names}"
+    # Fixed: ssh -n, alone, after an option with its value, or in a cluster.
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh -n "${host}" uptime
+    done <<< "${hosts}"
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh -o BatchMode=yes -n "${host}" uptime
+    done <<< "${hosts}"
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh -nT "${host}" uptime
+    done <<< "${hosts}"
+    # Not fixed: the -n is the remote sudo's, or grep's, never ssh's.
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh "${host}" sudo -n systemctl restart x
+    done <<< "${hosts}"
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh -o BatchMode=yes "${host}" cat log | grep -n x
+    done <<< "${hosts}"
+    # Known false positive: ssh named in a message.
+    # todook: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        printf 'cannot ssh to %s\n' "${host}" >&2
+    done <<< "${hosts}"
+    # Fixed: read from fd 3.
+    # ok: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name <&3; do
+        ssh h "cat ${name}"
+    done 3< "${list}"
+    # Not ssh: ssh-keygen, and a path that names ssh.
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r k; do
+        ssh-keygen -lf "$k"
+        cat "$HOME/.ssh/$k"
+    done <<< "${keys}"
+    # ssh in the producer is outside the body.
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r line; do
+        printf '%s\n' "$line"
+    done <<< "$(ssh h ls)"
+    # ssh after the loop is not in its body.
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r line; do
+        printf '%s\n' "$line"
+    done <<< "${x}"
+    ssh h true
+    # ssh only in a command string assigned to a variable: git runs it on its own pipes.
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r url dest; do
+        GIT_SSH_COMMAND="ssh -i key" run_clone "$url" "$dest"
+    done <<< "${x}"
+    # A for loop does not read stdin.
+    # ok: loop-stdin-swallowed-by-ssh
+    for h in a b; do
+        ssh "$h" true
+    done
+}
+
+# --- bash-either-or-expansion ---
+
+either_or_expansion() {
+    # ruleid: bash-either-or-expansion
+    echo "${3:+Renewing token $3}${3:-Creating a token}: no session starts" >&2
+    # ruleid: bash-either-or-expansion
+    printf '%s\n' "${name:+named $name} ${name:-unnamed}"
+    # ok: bash-either-or-expansion
+    echo "${3:+Renewing token $3}${3:+}: two :+ forms" >&2
+    # ok: bash-either-or-expansion
+    echo "${a:+x}${b:-y}: different parameters" >&2
+    # ok: bash-either-or-expansion
+    # echo "${3:+A}${3:-B} in a comment"
+    local what="Creating a token"
+    [ -z "$3" ] || what="Renewing token $3"
+    echo "$what" >&2
+}
+
+# --- prompt-loop-read-unchecked ---
+
+prompt_loop_unchecked() {
+    # ruleid: prompt-loop-read-unchecked
+    while true; do
+        read -r -p "Name: " name
+        [ -n "$name" ] && break
+    done
+    # ruleid: prompt-loop-read-unchecked
+    while :; do
+        echo "Pick one" >&2
+        read -rp "> " pick
+        [ "$pick" = 1 ] && break
+    done
+}
+prompt_loop_checked() {
+    # ok: prompt-loop-read-unchecked
+    while true; do
+        read -r -p "Name: " name || { echo "input closed" >&2; exit 1; }
+        [ -n "$name" ] && break
+    done
+    # ok: prompt-loop-read-unchecked
+    while true; do
+        if ! read -r -p "Name: " name; then
+            return 1
+        fi
+        [ -n "$name" ] && break
+    done
+    # ok: prompt-loop-read-unchecked
+    while true; do
+        ccy_read name "Name: "
+        [ -n "$name" ] && break
+    done
+    # ok: prompt-loop-read-unchecked
+    while read -r line; do
+        echo "$line"
+    done <<<"$1"
+    # ok: prompt-loop-read-unchecked
+    while true; do
+        read -r a b <<<"$1"
+        [ -n "$a$b" ] && break
+    done
+}
+
+# --- ccy-token-made-before-github-step ---
+# Last in this file: the launcher's marked GitHub step clears every call after it.
+
+token_menu_unguarded() {
+    # ruleid: ccy-token-made-before-github-step
+    create_token "$token_dir" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$renew_name"
+}
+token_menu_guarded() {
+    if [ "${CCY_GITHUB_STEP_DONE:-}" != true ]; then
+        CCY_TOKEN_REQUEST="${renew_name:-+new}"
+        return 0
+    fi
+    # ok: ccy-token-made-before-github-step
+    CCY_TOKEN_REQUEST="" && create_token "$token_dir" "${GH_TOKEN:-}" "${IMAGE_NAME:-}" "ccy" "$renew_name"
+}
+token_menu_guard_in_another_function() {
+    # ruleid: ccy-token-made-before-github-step
+    create_token "$token_dir" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
+}
+# ok: ccy-token-made-before-github-step
+create_token() {
+    : "a definition, not a call"
+}
+# ok: ccy-token-made-before-github-step
+# create_token "$TOKEN_DIR" "$GH_TOKEN" (a comment)
+# ruleid: ccy-token-made-before-github-step
+create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
+build_ssh_mounts_and_validate "ccy" || exit 1
+# GH_TOKEN is set from here on.
+: "${CCY_GITHUB_STEP_DONE:=true}"
+# ok: ccy-token-made-before-github-step
+create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$UPDATE_TOKEN_NAME"
+
+# --- bounded-launch-not-awaited ---
+
+launch_checked_and_carried_on() {
+    # ruleid: bounded-launch-not-awaited
+    timeout --signal=TERM --kill-after=10 20 \
+        flatpak run --user "$builder" --run "$dir" \
+        >"$log" 2>&1 || rc=$?
+    ended="$(clock)"
+    reap_leftovers "$profile"
+}
+launch_one_line_and_carried_on() {
+    # ruleid: bounded-launch-not-awaited
+    timeout 20 flatpak run "$app" || rc=$?
+    rm -rf -- "$profile"
+}
+launch_bounded_then_waited_for() {
+    # A wait after it is no cure: the sandboxed program never got the signal.
+    # ruleid: bounded-launch-not-awaited
+    timeout 20 flatpak run "$app" || rc=$?
+    smoke_wait_gone "$profile"
+}
+launch_in_background_and_stopped_directly() {
+    # ok: bounded-launch-not-awaited
+    flatpak run --user "$builder" --run "$dir" >"$log" 2>&1 &
+    client=$!
+    stop_sandboxed_program "$profile"
+    wait "$client" || rc=$?
+}
+# ok: bounded-launch-not-awaited
+timeout 20 curl --fail "$url" >"$out"
+
+# --- deploy-defers-and-passes ---
+
+deferred_and_passed() {
+    # ruleid: deploy-defers-and-passes
+    printf '==> built %s; installs on the next run with Lightning closed\n' "$sha"
+    # ruleid: deploy-defers-and-passes
+    say "    the data copy happens at the next deploy"
+    # ruleid: deploy-defers-and-passes
+    say "    Lightning is open: try again on the next run with every window quit"
+}
+deferred_and_failed() {
+    # ok: deploy-defers-and-passes
+    printf '[FAIL] not installed; quit every window and run again, the next run with Lightning closed installs\n' >&2
+    # ok: deploy-defers-and-passes
+    say "[WARN] the tag is pushed on the next run"
+    # ok: deploy-defers-and-passes
+    # a comment may say it installs on the next run
+    # ok: deploy-defers-and-passes
+    say "    tagged; nothing left for the next run"
+}
+
+# --- go-build-reads-caller-git ---
+
+stamped_from_the_caller() {
+    # ruleid: go-build-reads-caller-git
+    go build "${flags[@]}" -o "$out" "./cmd/$tool"
+    # ruleid: go-build-reads-caller-git
+    GOFLAGS=-mod=vendor go build -trimpath -o "$bin" ./cmd/widget
+    # ruleid: go-build-reads-caller-git
+    if ! go build -o "$bin" ./cmd/widget; then return 2; fi
+    # ruleid: go-build-reads-caller-git
+    out=$(go build -o "$bin" ./cmd/widget 2>&1)
+    # ruleid: go-build-reads-caller-git
+    env GOFLAGS=-mod=vendor GOTOOLCHAIN=local go build -trimpath -o "$bin" ./cmd/widget
+    # ruleid: go-build-reads-caller-git
+    cd src-go && go build -o "$bin" ./cmd/widget
+    # ruleid: go-build-reads-caller-git
+    { go build -o "$bin" ./cmd/widget; }
+    # ruleid: go-build-reads-caller-git
+    go build -o "$bin" \
+        -buildvcs=false ./cmd/widget
+}
+stamped_from_nothing() {
+    # ok: go-build-reads-caller-git
+    go build -buildvcs=false "${flags[@]}" -o "$out" "./cmd/$tool"
+    # ok: go-build-reads-caller-git
+    env GOFLAGS=-mod=vendor go build -trimpath -buildvcs=false -o "$bin" ./cmd/widget
+    # ok: go-build-reads-caller-git
+    go vet ./...
+    # ok: go-build-reads-caller-git
+    printf '%s\n' "RUN go build -o /out/start ./cmd/start"
+    # ok: go-build-reads-caller-git
+    for form in 'go vet ./cmd/start' 'true || go build ./cmd/start'; do echo "$form"; done
+    # ok: go-build-reads-caller-git
+    # go build here would read the hook's GIT_DIR
+    # ok: go-build-reads-caller-git
+    cd src-go && go build -trimpath -buildvcs=false -o "$bin" ./cmd/widget
+}
+
+# --- plan-git-repo-in-checkout ---
+
+# ccy-host-git-unhardened reads every git at a command position once paths are set aside, so
+# it is named beside this rule where it fires. A line marked for it alone below is clean for
+# plan-git-repo-in-checkout: a finding of this rule on an unmarked line fails the self-test.
+
+scratch="${PLAN_RUN_DIR}/scratch-repo"
+# ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+git init -q "${scratch}"
+repo_in_the_run_directory() {
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    git -c init.defaultBranch=main init -q -- "${dir}/project" || return 1
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    git -C "${CONNECT_DIR}" init -q || return 1
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    if ! git clone --quiet --bare --filter=tree:0 --no-tags "${url}" "${scratch}"; then
+        return 2
+    fi
+    # ruleid: plan-git-repo-in-checkout
+    plan_gather_leg "worktree at ${ref}" git -C "${PLAN_REPO_ROOT}" worktree add --detach "${wtRoot}/a" "${ref}"
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    out="$(git init --quiet "${PLAN_RUN_DIR}/x" 2>&1)"
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    mkdir -p "${d}" && git -C "${d}" submodule add "${url}" vendor/x
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    git clone --quiet "${REPO_URL}" "${CLONE}"
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    git init -q "${scratch}" # a comment naming PLAN_GIT_TMP is not the path
+}
+repo_under_the_temp_directory() {
+    # ruleid: ccy-host-git-unhardened
+    git init -q "${PLAN_GIT_TMP}/scratch-repo"
+    # ruleid: ccy-host-git-unhardened
+    git -c init.defaultBranch=main init -q -- "${PLAN_GIT_TMP}/fake-signing/$1" || return 1
+    # ruleid: ccy-host-git-unhardened
+    git -C "${PLAN_GIT_TMP}/connect" init -q || return 1
+    # ok: plan-git-repo-in-checkout
+    plan_gather_leg "worktree at ${ref}" git -C "${PLAN_REPO_ROOT}" worktree add --detach "${PLAN_GIT_TMP}/a" "${ref}"
+    # ok: plan-git-repo-in-checkout
+    lt_attach "${name}" root runuser -u "${LT_AGENT}" -- git init -q "${LT_CHECKOUT}" </dev/null || return 1
+    # ok: plan-git-repo-in-checkout
+    printf 'run git init -q in %s\n' "${dir}"
+    # ok: plan-git-repo-in-checkout
+    # git init here would make a nested repository
+    # ruleid: ccy-host-git-unhardened
+    git -C "${scratch}" commit -qm init
+    # ok: plan-git-repo-in-checkout
+    git config --file "${gitconfig}" init.defaultBranch main
+}
+repo_kept_between_runs_in_the_checkout() {
+    if [[ ! -d "${mirror}" ]]; then
+        # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+        git init --quiet --bare "${mirror}" || return 1
+    fi
+    if [[ -e "${CLONE}" ]]; then
+        return 0
+    else
+        mkdir -p "${SPLIT_DIR}"
+        # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+        git clone --quiet "${REPO_URL}" "${CLONE}"
+    fi
+}
+repo_kept_between_runs_in_the_cache() {
+    if [[ ! -d "${mirror}" ]]; then
+        # ruleid: ccy-host-git-unhardened
+        git init --quiet --bare "$(plan_git_cache lightning-lts.git)" || return 1
+    fi
+    # ruleid: ccy-host-git-unhardened
+    git clone --quiet "${REPO_URL}" "$(plan_git_cache "${REPO_NAME}")"
+    # ruleid: ccy-host-git-unhardened
+    if ! dest="$(plan_git_cache "${REPO_NAME}")" || ! git clone --quiet "${REPO_URL}" "${dest}"; then
+        return 1
+    fi
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    git clone --quiet "${REPO_URL}" "${dest}"
+}
+quoted_git_is_not_read() {
+    # ok: plan-git-repo-in-checkout
+    bash -c 'git init -q x'
+}
+
+# --- console-reopened-by-path ---
+
+split_the_run_log() {
+    # ruleid: console-reopened-by-path
+    { tee /dev/fd/3 <"${fifo}" | awk '{ print }' >"${log}"; } 3>&1 &
+    # ruleid: console-reopened-by-path
+    printf 'x\n' | tee -a "${log}" /dev/stderr >/dev/null
+    # ruleid: console-reopened-by-path
+    printf 'oops\n' >/dev/stderr
+    # ruleid: console-reopened-by-path
+    echo done 1>> /dev/stdout
+    # ruleid: console-reopened-by-path
+    exec 2>/dev/fd/1
+    # ok: console-reopened-by-path
+    tee "${logFifo}" <"${fifo}"
+    # ok: console-reopened-by-path
+    printf 'oops\n' >&2
+    # ok: console-reopened-by-path
+    awk 'END { print n + 0 > "/dev/stderr" }' "${file}"
+    # ok: console-reopened-by-path
+    exec 3>/dev/tty
+    # ok: console-reopened-by-path
+    # tee /dev/fd/3 once split the log here
+    # ok: console-reopened-by-path
+    diff <(sort a) /dev/fd/0 <b
+}

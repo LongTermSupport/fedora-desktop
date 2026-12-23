@@ -41,14 +41,16 @@ ccy_quick_mode() {
 }
 
 # ccy_summary_ask TOKEN|SSH — the one question of that line, asked here so the summary comes
-# back; a token not chosen leaves the saved one.
+# back; a token not chosen leaves the saved one. A token renewed or created here is only
+# recorded (CCY_TOKEN_REQUEST, shown by its name or "new token"): this is before the GitHub
+# step its making needs.
 ccy_summary_ask() {
     if [ "$1" = ssh ]; then
         discover_and_select_ssh_keys "ccy" || exit 1
         LAST_SSH_KEYS="${SSH_KEYS[*]}"
     elif select_token "$TOKEN_DIR" "container"; then
         LAST_TOKEN="${SELECTED_TOKEN##*/}"
-        LAST_TOKEN="${LAST_TOKEN%.token}" LAST_TOKEN="${LAST_TOKEN%.*}"
+        LAST_TOKEN="${LAST_TOKEN%.token}" LAST_TOKEN="${LAST_TOKEN%.*}" LAST_TOKEN="${LAST_TOKEN:-${CCY_TOKEN_REQUEST/#+new/new token}}"
     else
         echo "No token chosen: the saved choice stays." >&2
     fi

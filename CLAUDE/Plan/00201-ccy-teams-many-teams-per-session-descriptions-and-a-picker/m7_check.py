@@ -6,10 +6,10 @@ ccy sessions, podman exec into them, the human's curl); this module writes what 
 and judges what comes back. Every judgement rests on what a tool printed or recorded, never on
 the model's prose. Standard library only; the host-side commands read the values the product owns
 from this checkout, lazily, never a copy: `bus-ports` (declare.py), `team-file` (protocol.py), `rendered-team` (bridge.py),
-`session-paths` and `expect-session-settings` (seat.py, membership.py, and the kit's settings.json), `expect-list-row` (the board's
-table.go), `hot-marks` (hot.go), `session-names` (seat.py), `membership-dirs` (ccy-teams'
-membership package), and `status-line-names` and `expect-segment` (statusline.go and
-statusline.py). Commands
+`session-paths` and `expect-session-settings` (seat.py, membership.py, and the kit's settings.json),
+`session-names` (seat.py), and `status-line-names` and `expect-segment` (statusline.go and
+statusline.py). The commands that read ccy-teams' Go source (expect-list-row, expect-block,
+hot-marks, membership-dirs) retired with that tree under Plan 00270 Unit T. Commands
 (stdout is the payload, reasons on stderr):
 
   team-file TEAM PORT ADDRESS HUMAN ORG DESCRIPTION   a throwaway team file (JSON)
@@ -32,17 +32,12 @@ statusline.py). Commands
   session-id STREAM                  the session ID of its `init` line; exit 3 while none
   expect-held SEAT_LIST SEAT@TEAM[,...]   every one is held in `agent-bus seat list`; 3 if not
   seat-containers TEAM[,TEAM...]     stdin "ID<TAB>seats" (the session's desired seats): those holding a seat of one
-  expect-list-row LIST TEAM DESCRIPTION   `ccy-teams --list` (piped) shows it whole on the team row
-  expect-block STDERR (SEAT TEAM DESCRIPTION)...   the launch block names exactly those seats
   status-ready STATUS TEAM...        `pingbus status`: each team trusted with an ABOUT line; 3 if not
   expect-about STATUS TEAM DESCRIPTION   that team's ABOUT line carries DESCRIPTION
   expect-sent OUT TEAM               one SENT line, for TEAM; prints its event ID
   expect-choices STDERR (TEAM DESCRIPTION)...   the "several teams are active" refusal, listing each
   session-paths                      seat.py's session home and its settings file, membership.py's mount and desired file, one per line
-  hot-marks                          the done and failed step marks of ccy-teams session add/remove (hot.go), one per line
   session-names                      seat.py's active flag, inner status line and watcher log names in a session home
-  membership-dirs                    ccy-teams' ccy and cc membership directories under $XDG_RUNTIME_DIR, then its
-                                     relaunch request's file name (membership.go, desired.go)
   status-line-names                  the Go status line's teams row head, then its inner-only variable (statusline.go)
   product-value FILE NAME [FILL...]  any named text of this checkout's helpers/ module or src-go/ file (NAME[key] for a
                                      table's entry), placeholders filled: key=value for {key}, in order for Go %s/%d;
@@ -90,15 +85,13 @@ _GITHUB_RE = re.compile(
     r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
     r"(?P<owner>[A-Za-z0-9-]+)/[A-Za-z0-9._-]+?(?:\.git)?/?"
 )
-#: The Go `pingbus-status-line` that draws the segment, in this checkout; its `label` constant
-#: is read from the source, not copied (expect-segment runs on the host).
-STATUS_LINE_GO = pathlib.PurePosixPath("src-go/internal/pingbus/statusline/statusline.go")
+#: The Go `pingbus-status-line` that draws the segment ships in the pinned ccy release
+#: (files/usr/local/share/ccy/ccy-release.pin), so its teams row head and the variable that has it
+#: draw only the bus segment are that release's contract, declared here. Moving the pin to a
+#: release that changes either means changing these lines.
+STATUS_LINE_LABEL = "👥"
+STATUS_LINE_INNER_VAR = "PINGBUS_STATUS_LINE_INNER"
 _GO_LABEL_RE = re.compile(r'^\s*label\s*=\s*"([^"\\]+)"\s*$', re.MULTILINE)
-#: The Go table `ccy-teams --list` prints; its `headings` and the team row's `KindTeam` are read
-#: from the source, not copied (expect-list-row runs on the host).
-BOARD_TABLE_GO = pathlib.PurePosixPath("src-go/internal/teams/board/table.go")
-_GO_HEADINGS_RE = re.compile(r"^var headings = \[columns\]string\{([^}]*)\}\s*$", re.MULTILINE)
-_GO_KIND_TEAM_RE = re.compile(r'^\s*KindTeam\s+Kind\s*=\s*"([^"\\]+)"\s*$', re.MULTILINE)
 #: Stand-ins for the team and the member when segment_piece_re has statusline.py draw a piece:
 #: control characters, which no team name, handle or fixed text of the piece holds.
 _PIECE_TEAM, _PIECE_MEMBER, _PIECE_LETTER = "\x00\x01\x00", "\x00\x02\x00", "\x00\x03\x00"
@@ -221,6 +214,11 @@ def _checkout_module(name: str) -> object:
     if root not in sys.path:
         sys.path.insert(0, root)
     return importlib.import_module(name)
+
+
+def _stdin() -> str:
+    """Stdin whole, through the checkout's reader, which says when it is waiting."""
+    return _checkout_module("helpers.stdin_text.stdin_text").read(sys.stdin, prog="m7_check")
 
 
 def _declare() -> object:
@@ -395,82 +393,6 @@ def seat_containers(listing: str, teams: Sequence[str]) -> list[str]:
     return found
 
 
-def board_table(source: str | None = None) -> tuple[tuple[str, str, str, str], str]:
-    """The board's first four column headings (TEAM, MEMBER, KIND, STATE: colTeam to colState)
-    and the KIND a team row shows, read from `source`, default this checkout's table.go. Each
-    must be declared exactly once, or this fails rather than guess."""
-    if source is None:
-        source = (_checkout_root() / BOARD_TABLE_GO).read_text(encoding="utf-8")
-    found = _GO_HEADINGS_RE.findall(source)
-    if len(found) != 1:
-        raise Failed(f"want exactly one `var headings = [columns]string{{...}}` in {BOARD_TABLE_GO}, found {found!r}")
-    names = re.findall(r'"([^"\\]+)"', found[0])
-    kinds = _GO_KIND_TEAM_RE.findall(source)
-    if len(names) < 4 or len(kinds) != 1:
-        raise Failed(f"want four or more headings and one `KindTeam Kind = \"...\"` in {BOARD_TABLE_GO}, "
-                     f"found {names!r} and {kinds!r}")
-    return (names[0], names[1], names[2], names[3]), kinds[0]
-
-
-def expect_list_row(
-    listing: str, team: str, description: str,
-    table: tuple[tuple[str, str, str, str], str] | None = None,
-) -> None:
-    """The team row of `ccy-teams --list`, piped: the TEAM cell, the MEMBER cell, which is the
-    description printed whole, then the KIND of a team row, each cell starting exactly where its
-    heading does. The board sizes each column to its longest value (board.measure), so the
-    widths are read from the heading line, never assumed. `table` is (headings, team kind),
-    default board_table()."""
-    (first, *rest), team_kind = board_table() if table is None else table
-    lines = listing.splitlines()
-    heading = lines[0] if lines else ""
-    starts = [heading.find(f"  {name}  ") + 2 for name in rest]
-    if not heading.startswith(f"{first} ") or min(starts) < 2 or starts != sorted(starts):
-        raise Failed(f"ccy-teams --list did not start with its {first} {' '.join(rest)} heading: {heading!r}")
-    member, kind, state = starts
-    row = (team.ljust(member - 2) + "  " + description.ljust(kind - member - 2) + "  "
-           + team_kind.ljust(state - kind - 2) + "  ")
-    rows = [line for line in lines[1:] if line.startswith(f"{team} ") or line == team]
-    if not any(line[:state] == row for line in rows):
-        raise Failed(
-            f"ccy-teams --list shows no team row for {team} with its description whole; "
-            f"its rows: {rows!r}"
-        )
-
-
-#: ccy-teams' launch block, whose head and seat line are read from its named texts.
-CHOOSE_GO = "src-go/internal/teams/choose/choose.go"
-
-
-def expect_block(stderr: str, seats: Sequence[tuple[str, str, str]], source: str | None = None) -> None:
-    """S-C4: the head ("This session is on N teams:") then one line per seat: team, seat, role,
-    description, each as choose.go's named texts (`source`, default the file) print them."""
-    lines = stderr.splitlines()
-    noun = product_value(CHOOSE_GO, "blockNounOne" if len(seats) == 1 else "blockNounMany", source=source)
-    head = product_value(CHOOSE_GO, "blockHead", [str(len(seats)), noun], source)
-    if head not in lines:
-        raise Failed(f"no launch block line {head!r}")
-    start = lines.index(head) + 1
-    width = max(len(team) for _, team, _ in seats)
-    fixed, _ = _product_parts(CHOOSE_GO, "blockLine", ["", "", "", ""], source)
-    if len(fixed) != 5:
-        raise Failed(f"{CHOOSE_GO} blockLine has not the four fields team, seat, role, description: {fixed!r}")
-    problems = []
-    for offset, (seat, team, description) in enumerate(seats):
-        got = lines[start + offset] if start + offset < len(lines) else ""
-        lead, after_team, after_seat, after_role, tail = (re.escape(part) for part in fixed)
-        want = re.compile(
-            lead + re.escape(f"{team:<{width}}") + after_team + re.escape(seat) + after_seat
-            + r"[^()\[\]]+" + after_role + re.escape(description) + tail
-        )
-        if not want.fullmatch(got):
-            problems.append(
-                f"block line {offset + 1} is {got!r}, want {team} seat {seat} (role)  {description}"
-            )
-    if problems:
-        raise Failed("; ".join(problems))
-
-
 def _status(text: str) -> tuple[dict[str, str], dict[str, str]]:
     trust, about = {}, {}
     for line in text.splitlines():
@@ -628,27 +550,6 @@ def session_status_line(proc: pathlib.Path, payload: bytes) -> str:
     return text.rstrip("\n")
 
 
-#: ccy-teams' hot add/remove, whose step marks are read from its const block.
-HOT_GO = pathlib.PurePosixPath("src-go/internal/teams/hot/hot.go")
-
-
-def go_string_const(source: str, name: str, where: object) -> str:
-    """The value of the one plain `name = "..."` line (a Go const block's string entry) in
-    `source`; zero or several such lines fail rather than guess."""
-    found = re.findall(rf'^\s*{re.escape(name)}\s*=\s*"([^"\\]+)"\s*$', source, re.MULTILINE)
-    if len(found) != 1:
-        raise Failed(f"want exactly one `{name} = \"...\"` constant in {where}, found {found!r}")
-    return found[0]
-
-
-def hot_marks(source: str | None = None) -> list[str]:
-    """The marks `ccy-teams session add/remove` starts a done and a failed step with (hot.go's
-    markDone and markFailed)."""
-    if source is None:
-        source = (_checkout_root() / HOT_GO).read_text(encoding="utf-8")
-    return [go_string_const(source, "markDone", HOT_GO), go_string_const(source, "markFailed", HOT_GO)]
-
-
 def session_names() -> list[str]:
     """The names seat.py keeps in a session home: the `active` flag, the session's own status
     line command, and the watcher's log."""
@@ -657,27 +558,6 @@ def session_names() -> list[str]:
     if not all(isinstance(name, str) and name and "/" not in name and "\n" not in name for name in names):
         raise Failed(f"seat.py names no usable session home entries: {names!r}")
     return names
-
-
-#: ccy-teams' membership package, whose directories and relaunch file are read from its source.
-MEMBERSHIP_GO = pathlib.PurePosixPath("src-go/internal/teams/membership/membership.go")
-DESIRED_GO = pathlib.PurePosixPath("src-go/internal/teams/membership/desired.go")
-
-
-def membership_dirs(membership_go: str | None = None, desired_go: str | None = None) -> list[str]:
-    """Where ccy-teams keeps a session's membership, from this checkout's Go sources: a ccy
-    session's directory and a cc session's under $XDG_RUNTIME_DIR (membership.go's ccyRoot
-    and ccRoot), and the relaunch request's file name in it (desired.go's RelaunchFile)."""
-    root = _checkout_root()
-    if membership_go is None:
-        membership_go = (root / MEMBERSHIP_GO).read_text(encoding="utf-8")
-    if desired_go is None:
-        desired_go = (root / DESIRED_GO).read_text(encoding="utf-8")
-    relaunch = re.findall(r'^const RelaunchFile = "([^"\\]+)"$', desired_go, re.MULTILINE)
-    if len(relaunch) != 1:
-        raise Failed(f"want exactly one `const RelaunchFile = \"...\"` in {DESIRED_GO}, found {relaunch!r}")
-    return [go_string_const(membership_go, "ccyRoot", MEMBERSHIP_GO),
-            go_string_const(membership_go, "ccRoot", MEMBERSHIP_GO), relaunch[0]]
 
 
 _PRODUCT_NAME_RE = re.compile(r"(?P<name>[A-Za-z_]\w*)(?:\[(?P<key>[\w-]+)\])?")
@@ -771,24 +651,20 @@ def product_pattern(rel: str, name: str, patterns: Sequence[str] = (), source: s
     return "".join(q + r for q, r in zip(quoted, [*regexes, ""], strict=True))
 
 
-def status_line_names(source: str | None = None) -> list[str]:
+def status_line_names() -> list[str]:
     """The Go status line's teams row head (segment_label) and the variable that has it draw
-    only the bus segment (statusline.go's innerVar)."""
-    if source is None:
-        source = (_checkout_root() / STATUS_LINE_GO).read_text(encoding="utf-8")
-    return [segment_label(source)[0], go_string_const(source, "innerVar", STATUS_LINE_GO)]
+    only the bus segment (the release's innerVar)."""
+    return [segment_label()[0], STATUS_LINE_INNER_VAR]
 
 
 def segment_label(source: str | None = None) -> tuple[str, str]:
     """How the status line starts its teams row and indents a wrapped one under it: the Go
-    drawer's `label` constant (read from `source`, default this checkout's statusline.go) and a
-    space, and as many spaces as that takes columns, by helpers/pingbus/statusline.py's
+    drawer's `label` constant (read from `source`, default the pinned release's STATUS_LINE_LABEL)
+    and a space, and as many spaces as that takes columns, by helpers/pingbus/statusline.py's
     display_width, the reference Go's displayWidth is the port of."""
-    if source is None:
-        source = (_checkout_root() / STATUS_LINE_GO).read_text(encoding="utf-8")
-    found = _GO_LABEL_RE.findall(source)
+    found = [STATUS_LINE_LABEL] if source is None else _GO_LABEL_RE.findall(source)
     if len(found) != 1:
-        raise Failed(f"want exactly one `label = \"...\"` constant in {STATUS_LINE_GO}, found {found!r}")
+        raise Failed(f"want exactly one `label = \"...\"` constant in the source, found {found!r}")
     head = f"{found[0]} "
     return head, " " * _checkout_module("helpers.pingbus.statusline").display_width(head)
 
@@ -976,10 +852,10 @@ COMMANDS: dict[str, tuple[int, Callable[[Sequence[str]], int | None]]] = {
     "login-body": (
         1,
         lambda a: _print(
-            json.dumps(login_body(a[0], sys.stdin.read().removesuffix("\n")))
+            json.dumps(login_body(a[0], _stdin().removesuffix("\n")))
         ),
     ),
-    "access-token": (0, lambda a: _print(access_token(json.loads(sys.stdin.read())))),
+    "access-token": (0, lambda a: _print(access_token(json.loads(_stdin())))),
     "expect-topic": (2, lambda a: expect_topic(_json_file(a[0]), a[1])),
     "user-line": (1, lambda a: print(user_line(a[0]), end="")),
     "turns": (1, lambda a: _print(turns(_read(a[0])))),
@@ -990,10 +866,8 @@ COMMANDS: dict[str, tuple[int, Callable[[Sequence[str]], int | None]]] = {
     ),
     "seat-containers": (
         1,
-        lambda a: _lines(seat_containers(sys.stdin.read(), a[0].split(","))),
+        lambda a: _lines(seat_containers(_stdin(), a[0].split(","))),
     ),
-    "expect-list-row": (3, lambda a: expect_list_row(_read(a[0]), a[1], a[2])),
-    "expect-block": (-1, lambda a: expect_block(_read(a[0]), _groups(a[1:], 3))),
     "status-ready": (
         -1,
         lambda a: EXIT_OK if status_ready(_read(a[0]), a[1:]) else EXIT_NOT_YET,
@@ -1002,16 +876,14 @@ COMMANDS: dict[str, tuple[int, Callable[[Sequence[str]], int | None]]] = {
     "expect-sent": (2, lambda a: _print(expect_sent(_read(a[0]), a[1]))),
     "expect-choices": (-1, lambda a: expect_choices(_read(a[0]), _groups(a[1:], 2))),
     "session-paths": (0, lambda a: _lines(session_paths())),
-    "hot-marks": (0, lambda a: _lines(hot_marks())),
     "session-names": (0, lambda a: _lines(session_names())),
-    "membership-dirs": (0, lambda a: _lines(membership_dirs())),
     "status-line-names": (0, lambda a: _lines(status_line_names())),
     "product-value": (-1, lambda a: _print(product_value(a[0], a[1], a[2:])) if len(a) >= 2 else _usage(2)),
     "product-pattern": (-1, lambda a: _print(product_pattern(a[0], a[1], a[2:])) if len(a) >= 2 else _usage(2)),
     "expect-session-settings": (1, lambda a: expect_session_settings(_json_file(a[0]))),
     "session-status-line": (
         1,
-        lambda a: _print(session_status_line(pathlib.Path(a[0]), sys.stdin.read().encode("utf-8"))),
+        lambda a: _print(session_status_line(pathlib.Path(a[0]), _stdin().encode("utf-8"))),
     ),
     "expect-segment": (2, lambda a: expect_segment(_read(a[0]), a[1])),
     "expect-segment-rows": (2, lambda a: expect_segment(_read(a[0]), a[1], inner=False)),

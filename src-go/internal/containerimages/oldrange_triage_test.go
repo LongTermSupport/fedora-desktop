@@ -200,7 +200,7 @@ func TestAVolume(t *testing.T) {
 }
 
 // O9: anything not attributed to an image, container or volume is ASK; an owner outside both
-// ranges makes any item ASK.
+// ranges makes an item LEAVE, or ASK for a stray directory root may still remove whole.
 func TestWhatCannotBeAttributedIsAsk(t *testing.T) {
 	w := newStore().layers("ORPHAN").old("overlay/ORPHAN", 100099, false).old("overlay/UNKNOWN", 100099, false).
 		old("volumes/gone", 100099, true).old("overlay-containers/x", 100099, false)
@@ -217,7 +217,7 @@ func TestWhatCannotBeAttributedIsAsk(t *testing.T) {
 			t.Errorf("%s may be removed: %v", key, removable)
 		}
 	}
-	if it := newStore().layers("L1").image("I", "L1").old("overlay/L1", 65534, true).items()[0]; it.proposal != proposeAsk || !it.unshiftable {
+	if it := newStore().layers("L1").image("I", "L1").old("overlay/L1", 65534, true).items()[0]; it.proposal != proposeLeave || !it.unshiftable {
 		t.Errorf("an image owned by 65534 = %+v", it)
 	}
 }

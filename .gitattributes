@@ -2,3 +2,5 @@
 .claude/hooks/** -merge
 .claude/init.sh -merge
 # END claude-code-hooks-daemon managed block
+# The daemon's append-only branch-removal ledger: appends made on two branches both survive a merge.
+.claude/branch-removals.jsonl merge=union

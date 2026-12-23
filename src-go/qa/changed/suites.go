@@ -144,6 +144,9 @@ func (s *session) buildOwners(ctx context.Context, rows []goRow) (map[string][]s
 		if err != nil {
 			return nil, err
 		}
+		for _, suite := range row.suites {
+			s.suiteDirs[suite] = append(s.suiteDirs[suite], dirs...)
+		}
 		for _, f := range s.plan.goFiles {
 			if s.ownedBy(f, dirs) {
 				for _, suite := range row.suites {
@@ -177,25 +180,34 @@ func (s *session) selectSuites(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	scans := s.suiteScans
+	if scans == nil {
+		if scans, err = scanSuites(s.scripts, population); err != nil {
+			return err
+		}
+	}
 	changed := slices.Concat(s.plan.existing, s.plan.deleted)
 	for _, name := range population {
 		suite := "scripts/" + name
-		text, err := os.ReadFile(filepath.Join(s.scripts, name))
-		if err != nil {
-			return fmt.Errorf("cannot read suite %s: %w", suite, err)
+		scan, ok := scans[name]
+		if !ok {
+			return fmt.Errorf("the suite scans given lack %s, which qa-gates.tsv runs: a partial set would leave its changes unpicked", suite)
 		}
 		var why []string
 		for _, f := range owners[suite] {
-			why = append(why, "builds from "+f)
+			why = append(why, buildReason+f)
 		}
 		if slices.Contains(changed, suite) {
 			why = append(why, "the suite itself changed")
 			s.plan.covered[suite] = true
 		}
-		why = append(why, s.namedOrReached(string(text), suite, changed)...)
+		why = append(why, s.namedOrReached(scan, suite, changed)...)
 		if len(why) > 0 {
 			s.plan.suites = append(s.plan.suites, pickedSuite{name: suite, why: why, rows: gateRows[name]})
 		}
+	}
+	if err := s.selectReaders(); err != nil {
+		return err
 	}
 	s.settleUncovered()
 	return nil
@@ -203,22 +215,51 @@ func (s *session) selectSuites(ctx context.Context) error {
 
 // namedOrReached is why the suite's text selects it for the changed files it names or reaches,
 // each of which it covers. A markdown file is neither: it is read, not run.
-func (s *session) namedOrReached(text, suite string, changed []string) []string {
-	reaches := suiteReaches(text, suite)
+func (s *session) namedOrReached(scan suiteScan, suite string, changed []string) []string {
 	var why []string
 	for _, f := range changed {
 		if f == suite || strings.HasSuffix(f, ".md") {
 			continue
 		}
-		if namesFile(text, f) {
+		if namesFile(scan.text, f) {
 			why = append(why, "names "+f)
 			s.plan.covered[f] = true
-		} else if i := slices.IndexFunc(reaches, func(p string) bool { return reached(p, f) }); i >= 0 {
-			why = append(why, "reaches "+f+" through "+reaches[i])
+		} else if i := slices.IndexFunc(scan.reaches, func(p string) bool { return reached(p, f) }); i >= 0 {
+			why = append(why, "reaches "+f+" through "+scan.reaches[i])
 			s.plan.covered[f] = true
 		}
 	}
 	return why
+}
+
+// suiteScan is a suite's text and the repository paths it reaches (suiteReaches), which hold
+// whatever changed: a caller routing many files through one tree scans each suite once (issue 625).
+type suiteScan struct {
+	text    string
+	reaches []string
+}
+
+// loadSuiteScans is the scans of every suite the session's gate table runs.
+func (s *session) loadSuiteScans() (map[string]suiteScan, error) {
+	population, err := loadPopulation(s.scripts, s.routing.perFileGates)
+	if err != nil {
+		return nil, err
+	}
+	return scanSuites(s.scripts, population)
+}
+
+// scanSuites reads and scans each suite of the population, keyed by its name in scripts.
+func scanSuites(scripts string, population []string) (map[string]suiteScan, error) {
+	scans := make(map[string]suiteScan, len(population))
+	for _, name := range population {
+		suite := "scripts/" + name
+		text, err := os.ReadFile(filepath.Join(scripts, name))
+		if err != nil {
+			return nil, fmt.Errorf("cannot read suite %s: %w", suite, err)
+		}
+		scans[name] = suiteScan{text: string(text), reaches: suiteReaches(string(text), suite)}
+	}
+	return scans, nil
 }
 
 // settleUncovered names the changed files no rule, suite or exclusion accounts for.
@@ -236,14 +277,45 @@ func namesFile(text, rel string) bool {
 	if strings.Contains(text, rel) {
 		return true
 	}
-	base := filepath.Base(rel)
+	if module := pythonModule(rel); module != "" && namesToken(text, module, isModuleByte) {
+		return true
+	}
+	return namesToken(text, filepath.Base(rel), isNameByte)
+}
+
+// isModuleByte is a byte that continues a dotted module path: a longer path ("helpers.x.y" in
+// "helpers.x.y.z", or inside "other.helpers.x.y") is a different module.
+func isModuleByte(b byte) bool {
+	return b == '.' || isNameByte(b)
+}
+
+// pythonModule is the dotted module path python3 -m runs for a .py file ("helpers/x/y.py" is
+// "helpers.x.y"; a package's __init__.py and __main__.py are the package, "helpers.x"), or ""
+// for any other file: a helper run only as a module holds neither its file path nor its
+// basename in the text that runs it (issue #557).
+func pythonModule(rel string) string {
+	trimmed, ok := strings.CutSuffix(rel, ".py")
+	if !ok {
+		return ""
+	}
+	if pkg, isPackage := strings.CutSuffix(trimmed, "/__init__"); isPackage {
+		trimmed = pkg
+	} else if pkg, isMain := strings.CutSuffix(trimmed, "/__main__"); isMain {
+		trimmed = pkg
+	}
+	return strings.ReplaceAll(trimmed, "/", ".")
+}
+
+// namesToken is whether the text holds tok as a whole token: no byte that continues a name
+// (continues) either side of it.
+func namesToken(text, tok string, continues func(byte) bool) bool {
 	for from := 0; ; {
-		i := strings.Index(text[from:], base)
+		i := strings.Index(text[from:], tok)
 		if i < 0 {
 			return false
 		}
-		start, end := from+i, from+i+len(base)
-		if (start == 0 || !isNameByte(text[start-1])) && (end == len(text) || !isNameByte(text[end])) {
+		start, end := from+i, from+i+len(tok)
+		if (start == 0 || !continues(text[start-1])) && (end == len(text) || !continues(text[end])) {
 			return true
 		}
 		from = start + 1

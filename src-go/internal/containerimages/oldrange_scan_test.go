@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 func TestDirKeyIsTheStoreDirectoryAPathBelongsTo(t *testing.T) {
@@ -153,8 +153,7 @@ func TestScanPrintsTheStoreTheOwnersAndTheDirectories(t *testing.T) {
 	if s.Store != store || s.User != "joe" || s.Owners != owners() {
 		t.Fatalf("scan header = %+v", s)
 	}
-	uid := int64(os.Getuid())
-	if !owners().foreignUID(uid) {
+	if !owners().foreign(int64(os.Getuid()), int64(os.Getgid())) {
 		return
 	}
 	var got []string
@@ -163,6 +162,28 @@ func TestScanPrintsTheStoreTheOwnersAndTheDirectories(t *testing.T) {
 	}
 	if want := []string{"overlay 1", "overlay/L1 3"}; !slices.Equal(got, want) {
 		t.Fatalf("dirs = %+v, want the keys and path counts %q", s.Dirs, want)
+	}
+}
+
+// subgid(5) names a range's owner by login or uid, never by gid: with the user's gid not their
+// uid, the user's line keyed by uid is theirs, and another user's line whose uid equals the
+// user's gid is not (the probe in tasks/podman-store-ownership-probe.yml keys on the uid too).
+func TestScanReadsTheSubgidRangeByLoginOrUid(t *testing.T) {
+	a, out, errOut, store := scanApp(t)
+	home := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(store))))
+	a.Env.LookupUser = func(string) (*user.User, error) {
+		return &user.User{Username: "joe", Uid: "1000", Gid: "2000", HomeDir: home}, nil
+	}
+	writeFile(t, filepath.Join(a.Env.Etc, "subgid"), "2000:700000:65536\n1000:600000:65536\n")
+	if code := a.Run(t.Context(), []string{"old-range", "scan", "--user", "joe"}); code != term.ExitOK {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	var s Scan
+	if err := json.Unmarshal(out.Bytes(), &s); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out)
+	}
+	if want := (Range{Start: 600000, Count: 65536}); s.Owners.SubGID != want || s.Owners.GID != 2000 {
+		t.Fatalf("owners = %+v, want gid 2000 and the subgid range %+v of uid 1000's line", s.Owners, want)
 	}
 }
 

@@ -81,10 +81,8 @@ done
 
 ## ── Preflight ─────────────────────────────────────────────────────────────────
 
-echo -e "${BOLD}Fedora Desktop — Push Backup${NC}"
-echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-echo -e "${CYAN}Mode: ${BOLD}${subcommand}${NC}"
-echo
+printf '%b\n' "${BOLD}Fedora Desktop — Push Backup${NC}" \
+    "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}" "${CYAN}Mode: ${BOLD}${subcommand}${NC}" ""
 
 if ! command -v gh > /dev/null; then
     die "GitHub CLI (gh) is not installed. Run: sudo dnf install gh"
@@ -111,16 +109,11 @@ fi
 
 ## ── Account selection ─────────────────────────────────────────────────────────
 
-mapfile -t auth_accounts < <(
-    gh auth status 2>&1 \
-        | grep "Logged in to github.com account" \
-        | grep -oE "account [^ ]+" \
-        | awk '{print $2}'
-)
-
-if [[ ${#auth_accounts[@]} -eq 0 ]]; then
-    die "No GitHub accounts found. Run: gh auth login"
-fi
+# gh auth status exits 1 when any one logged-in account needs a new login, so its status is no
+# verdict on the list; an empty list is, and is checked below (#295).
+mapfile -t auth_accounts < <( # FAIL-FAST-OK: the empty list is the failure, checked below
+    gh auth status 2>&1 | grep -oE "Logged in to github.com account [^ ]+" | awk '{print $NF}')
+[[ ${#auth_accounts[@]} -gt 0 ]] || die "gh lists nobody logged in to github.com: log in with gh auth login"
 
 if [[ -n "$selected_account" ]]; then
     found=false
@@ -149,8 +142,8 @@ else
     done
     echo
     while true; do
-        read -rp "Select account number (1-${#auth_accounts[@]}): " choice
-        if [[ "$choice" =~ ^[0-9]+$ ]] && [[ "$choice" -ge 1 ]] && [[ "$choice" -le ${#auth_accounts[@]} ]]; then
+        read -rp "Select account number (1-${#auth_accounts[@]}): " choice || { echo -e "${RED}No answer: the input closed, so this stops.${NC}" >&2; exit 1; }
+        if [[ "$choice" =~ ^[0-9]+$ && "$choice" -ge 1 && "$choice" -le ${#auth_accounts[@]} ]]; then
             selected_account="${auth_accounts[$((choice-1))]}"
             break
         fi
@@ -461,6 +454,12 @@ push_projects() {
     for _gh_user in "${!_user_key_map[@]}"; do
         local _kalias="${_user_key_map[$_gh_user]}"
         gh auth switch --hostname github.com --user "$_gh_user" 2>/dev/null || continue
+        # A failed lookup would leave this account's orgs unmapped, so their repositories would
+        # be pushed under the wrong key: stop, with the selected account active again (#295).
+        # Captured first, since a wait "$!" after < <(...) can fail falsely under load (#321).
+        _org_logins=$(gh api /user/memberships/orgs --paginate \
+            --jq '.[] | select(.role == "admin") | .organization.login') || { gh auth switch --hostname github.com --user "$selected_account"
+            die "Listing the orgs of @${_gh_user} failed. If its login needs renewing: gh auth refresh -h github.com -u ${_gh_user}"; }
         while IFS= read -r _org_login; do
             [[ -z "$_org_login" ]] && continue
             if [[ -z "${_org_candidates[$_org_login]:-}" ]]; then
@@ -468,9 +467,7 @@ push_projects() {
             else
                 _org_candidates["$_org_login"]+=" $_kalias"
             fi
-        done < <(gh api /user/memberships/orgs \
-            --paginate \
-            --jq '.[] | select(.role == "admin") | .organization.login' 2>/dev/null)
+        done <<<"$_org_logins"
     done
 
     gh auth switch --hostname github.com --user "$selected_account"
@@ -495,8 +492,8 @@ push_projects() {
             done
             local _chosen=""
             while true; do
-                read -rp "Select key for ${_org_login} (1-${#_cands[@]}): " _choice
-                if [[ "$_choice" =~ ^[0-9]+$ ]] && [[ "$_choice" -ge 1 ]] && [[ "$_choice" -le ${#_cands[@]} ]]; then
+                read -rp "Select key for ${_org_login} (1-${#_cands[@]}): " _choice || { echo -e "${RED}No answer: the input closed, so this stops.${NC}" >&2; exit 1; }
+                if [[ "$_choice" =~ ^[0-9]+$ && "$_choice" -ge 1 && "$_choice" -le ${#_cands[@]} ]]; then
                     _chosen="${_cands[$((_choice-1))]}"
                     break
                 fi
@@ -521,7 +518,12 @@ push_projects() {
 
     local repo_count=0 skip_count=0
 
-    while IFS= read -r git_dir; do
+    # find's status: one that failed would push a short manifest as complete (#295). Captured
+    # first, since a wait "$!" after < <(...) can fail falsely under load (#321); read into an
+    # array, which is empty for no repositories.
+    git_dirs_text=$(find "$PROJECTS_DIR" -maxdepth 6 -name ".git" -type d | sort) || die "Scanning ${PROJECTS_DIR} for repositories failed"
+    ! IFS=$'\n' read -r -d '' -a git_dirs <<<"$git_dirs_text"
+    for git_dir in "${git_dirs[@]}"; do
         local repo_dir="${git_dir%/.git}"
         local rel_path="${repo_dir#"${PROJECTS_DIR}/"}"
         local origin_url=""
@@ -541,7 +543,7 @@ push_projects() {
         printf '%s\t%s\t%s\n' "$rel_path" "$origin_url" "$key_alias" >> "$tmp_manifest"
         info "  ${BOLD}${rel_path}${NC} ${ARROW} ${origin_url}${key_alias:+ [key: ${key_alias}]}"
         repo_count=$((repo_count + 1))
-    done < <(find "$PROJECTS_DIR" -maxdepth 6 -name ".git" -type d | sort)
+    done
 
     echo
     success "Found ${repo_count} repositories"
@@ -574,13 +576,10 @@ case "$subcommand" in
     all)
         push_config
         push_projects
-        echo
-        echo -e "${GREEN}${BOLD}╔══════════════════════════════════════════════════════════════╗${NC}"
-        echo -e "${GREEN}${BOLD}║              All backups pushed successfully!                ║${NC}"
-        echo -e "${GREEN}${BOLD}╚══════════════════════════════════════════════════════════════╝${NC}"
-        echo
-        echo -e "${CYAN}On a fresh install, run.bash pulls localhost.yml automatically.${NC}"
-        echo -e "${CYAN}Projects can be restored with: ./fedora-install/pull-projects.bash${NC}"
-        echo
+        printf '%b\n' "" "${GREEN}${BOLD}╔══════════════════════════════════════════════════════════════╗${NC}" \
+            "${GREEN}${BOLD}║              All backups pushed successfully!                ║${NC}" \
+            "${GREEN}${BOLD}╚══════════════════════════════════════════════════════════════╝${NC}" "" \
+            "${CYAN}On a fresh install, run.bash pulls localhost.yml automatically.${NC}" \
+            "${CYAN}Projects can be restored with: ./fedora-install/pull-projects.bash${NC}" ""
         ;;
 esac

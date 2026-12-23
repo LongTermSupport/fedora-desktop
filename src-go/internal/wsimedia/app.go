@@ -1,4 +1,4 @@
-// Package wsimedia is wsi-lower-media-volume: the media that is playing when a speech-to-text
+// Package wsimedia is _wsi-lower-media-volume: the media that is playing when a speech-to-text
 // recording starts is lowered to a third of its volume for it, and its volume restored when it
 // is over (Plan 00212). The panel starts it beside each recorder and sends it TERM once the
 // microphone has closed. The players are found over MPRIS on the session bus through busctl,
@@ -49,8 +49,9 @@
 //     change that fails, pactl that cannot be read, or a state that cannot be read at the end,
 //     is reported the same way without "skipped", the others still go on, and the exit is 1.
 //     A bus that cannot be listed (busctl missing, no session bus) is exit 1, nothing changed.
-//   - V10. Any argument but a lone -h/--help is a usage error, exit 64, nothing run. stdout is
-//     never written; every message goes to stderr.
+//   - V10. A lone -h/--help prints the usage on stdout, exit 0; any other argument is a usage
+//     error, exit 64. Either way nothing is run. stdout is written only for help; every other
+//     message goes to stderr.
 package wsimedia
 
 import (
@@ -68,13 +69,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const (
-	tool        = "wsi-lower-media-volume"
-	usage       = "usage: wsi-lower-media-volume   (lowers the media that is playing to a third of its volume until TERM, then restores it)\n"
+	tool        = "_wsi-lower-media-volume"
+	usage       = "usage: _wsi-lower-media-volume   (lowers the media that is playing to a third of its volume until TERM, then restores it)\n"
 	busctl      = "busctl"
 	pactl       = "pactl"
 	dbusName    = "org.freedesktop.DBus"
@@ -106,6 +107,7 @@ var busArgs = []string{"--user", "--json=short", "--timeout=5"}
 // Env is everything a run touches outside its own memory.
 type Env struct {
 	Runner execx.Runner
+	Stdout io.Writer // the usage, when asked for, and nothing else
 	Stderr io.Writer
 	// Signals carries TERM, INT and HUP; the main subscribes before anything runs (V6).
 	Signals <-chan os.Signal
@@ -118,7 +120,7 @@ type Env struct {
 // NewEnv is the production environment, reading signals from signals.
 func NewEnv(signals <-chan os.Signal) Env {
 	return Env{
-		Runner: execx.OS{}, Stderr: os.Stderr, Signals: signals, Getppid: os.Getppid,
+		Runner: execx.OS{}, Stdout: os.Stdout, Stderr: os.Stderr, Signals: signals, Getppid: os.Getppid,
 		Proc: os.DirFS("/proc"), After: time.After,
 	}
 }
@@ -172,9 +174,11 @@ type run struct {
 func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	r := &run{env: a.Env, atStart: map[int]bool{}}
 	switch {
-	case len(args) == 1 && (args[0] == "-h" || args[0] == "--help"):
-		r.write(usage)
-		return r.exit(term.ExitOK)
+	case len(args) == 1 && term.AsksHelp(args):
+		if _, err := io.WriteString(a.Env.Stdout, usage); err != nil {
+			return term.ExitFailure
+		}
+		return term.ExitOK
 	case len(args) > 0:
 		r.write(usage)
 		return r.exit(term.ExitUsage)

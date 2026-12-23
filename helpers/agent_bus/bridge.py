@@ -80,7 +80,8 @@ def effective(declared: Sequence[str] | None, bridge_cidr: str | None) -> list[s
 def apply(cidr: str | None, teams: Sequence[Mapping]) -> dict:
     """Every team with its effective allow_from, and the one-line note for the play."""
     if cidr is None:
-        note = f"no LXC bridge {BRIDGE} on this host (LXC not installed): teams admit only their declared allow_from"
+        note = (f"no LXC bridge {BRIDGE} on this host (LXC absent, or lxc-net not up): "
+                "teams admit only their declared allow_from")
     else:
         note = f"LXC bridge {BRIDGE} subnet {cidr} is admitted by every present team"
     return {"note": note, "teams": [{**t, "allow_from": effective(t.get("allow_from"), cidr)} for t in teams]}

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/testchild"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/testchild"
 )
 
 func TestOSRunsACommandAndSplitsTheStreams(t *testing.T) {
@@ -124,6 +124,27 @@ func TestOSReportsAProgramThatCannotStart(t *testing.T) {
 	}
 }
 
+// A program that is not on PATH is not installed; one that is there but cannot start (not
+// executable, a missing interpreter) and a command that ran out of time are not.
+func TestIsNotInstalledTellsAMissingProgramFromOneThatCannotStart(t *testing.T) {
+	_, absentErr := (OS{}).Run(context.Background(), Cmd{Argv: []string{"qa-no-such-program-on-path"}})
+	if !IsNotInstalled(absentErr) {
+		t.Fatalf("a program not on PATH: %v", absentErr)
+	}
+	dir := t.TempDir()
+	plain := dir + "/plain"
+	if err := os.WriteFile(plain, []byte("#!/bin/sh\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, brokenErr := (OS{}).Run(context.Background(), Cmd{Argv: []string{plain}})
+	if brokenErr == nil || IsNotInstalled(brokenErr) {
+		t.Fatalf("a file that cannot be executed: %v", brokenErr)
+	}
+	if IsNotInstalled(nil) || IsNotInstalled(errors.New("timed out")) {
+		t.Fatal("an unrelated error counted as not installed")
+	}
+}
+
 // gone is whether the process has ended as a whole: it has no /proc entry, or it is a zombie
 // that only waits to be reaped and whose every other thread is gone. The leader's Z in stat
 // alone is not that: a killed program's other threads can still be exiting, holding its files
@@ -215,6 +236,40 @@ func TestOSKillsTheWholeProcessGroupOnTimeout(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("the child %d outlived the timeout", pid)
+}
+
+// Issue 610: a command that itself starts a command in a group of its own (qa-lock starts go-qa
+// through this runner, so go-qa gets a new group) is not reached by a kill of the first group,
+// and SIGKILL gives the command no chance to pass the kill on. The timeout ends the whole tree,
+// nested groups and sessions included, and Run returns only once they are gone.
+func TestOSTimeoutEndsACommandStartedInAGroupOrSessionOfItsOwn(t *testing.T) {
+	for name, script := range map[string]string{
+		// bash's set -m gives a background job a process group of its own, as proc.OS does a nested
+		// command (dash would keep it in the shell's group without a terminal). Each nested command prints its own pid, so the deadline, which passes at the
+		// first line, cannot pass before it is in its group.
+		"own group":   `set -m; sh -c 'echo $$; exec sleep 30' & sleep 30`,
+		"own session": `setsid sh -c 'echo $$; exec sleep 30' & sleep 30`,
+		// The nested command's own nested command, one level further down, in a third group.
+		"grandchild in a third group": `set -m; sh -c 'set -m; sh -c "echo \$\$; exec sleep 30" & sleep 30' & sleep 30`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := newDeadlineAtLine()
+			res, err := OS{}.Run(ctx, Cmd{Argv: []string{"bash", "-c", script}, StdoutTo: ctx})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !res.TimedOut {
+				t.Fatalf("not marked timed out: %+v", res)
+			}
+			pid, err := strconv.Atoi(strings.TrimSpace(ctx.written()))
+			if err != nil {
+				t.Fatalf("the nested command's pid was not printed: %q", ctx.written())
+			}
+			if !gone(pid) {
+				t.Fatalf("the nested command %d outlived the timeout, or Run returned before it ended", pid)
+			}
+		})
+	}
 }
 
 // A command that exits but leaves a child holding its output pipe is not a clean run: the

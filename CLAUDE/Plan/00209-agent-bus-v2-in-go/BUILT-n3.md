@@ -250,7 +250,8 @@ unchanged. The tick of each task, and what is still missing, stay in `PLAN.md`.
   decides); another failure fails the recovery, as main's does; a tried report with no roster to
   name the room, or a tried send to a room no recovery reads, fails it too. Residual: a report
   with more than 500 events newer than it in the reports room is not found and is put again under
-  a new token. Coverage: `engine` 92.9%, `teamsync` 95.1%. The wiring end-to-end rows, the real
+  a new token (superseded by Plan 00267 Task 8.1: the recovery reads this member's own events,
+  through a `senders` filter, back to the oldest tried charge, and fails at its cap instead). Coverage: `engine` 92.9%, `teamsync` 95.1%. The wiring end-to-end rows, the real
   binary on fakehs (`wiring/e2e_reports_test.go`): OF1-n3f's `report` row (a worker stopped, the
   other's report exits 0 with the record it gives when all run, each report in the room once);
   n3f-D1's three stdin cases at the cap 1500; RP5 (a report, then a say: the other member's
@@ -302,7 +303,7 @@ unchanged. The tick of each task, and what is still missing, stay in `PLAN.md`.
   - **c2a**: `teamsync.Builder` (the build from the room's start, a resumed build record, the
     catch-up, a refused token as a rebuild), pages judged and folded by `qtake` under one judging
     hold shared with answers, `Batch.Page` and `Batch.Handover`, and fakehs's `Gate`.
-  - **Open, from the reports**: the ready line itself is not in the engine (n3f-e); `Health.Questions` lags `IndexAtHead`, so `status` says `building` for up to one long-poll; `FloorRaised`
+  - **Open, from the reports**: the ready line, the promotion NOTICE's sentence and the skill step (n3f-e, section 6.1) are built by Plan 00265 R93; `Health.Questions` lags `IndexAtHead`, so `status` says `building` for up to one long-poll; `FloorRaised`
     stays main's (the questions marker lags low, which costs a redelivery, never a lost item); a
     post in the same millisecond as the floor is never delivered (true of main too); the
     kill-mid-build test, QS7's end-to-end tests and a test that makes a page and an answer judge

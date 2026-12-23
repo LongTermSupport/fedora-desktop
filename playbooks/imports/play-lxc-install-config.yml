@@ -45,7 +45,9 @@
     - name: Enable LXC Copr Repository
       community.general.copr:
         name: "ganto/lxc4"
+      register: lxc_copr
 
+    # --check only simulates the Copr, so a dry run cannot find lxc where it adds it.
     - name: Install Packages
       ansible.builtin.package:
         name:
@@ -56,9 +58,7 @@
           # here rather than assume/probe (CLAUDE.md "Missing Dependencies — Fix in
           # IaC"). Previously they were only present transitively (Server edition /
           # weak-deps), which made this play abort the whole run on Cloud Base.
-          - firewalld        # ansible.posix.firewalld zone bind below needs the daemon
-          - python3-firewall  # firewalld's Python bindings for the Ansible module
-          - dnsmasq          # lxc-net launches it; the DHCP sanity gate hard-asserts it came up
+          - dnsmasq         # lxc-net launches it; the DHCP sanity gate hard-asserts it came up
           - iptables-nft     # the DOCKER-USER / MASQUERADE reconciliation shells out to `iptables`
           # NOTE: a since-reverted Fedora 42 update once shipped iptables-nft without wiring
           #       the /usr/bin/iptables alternatives link — if the later "Assert DOCKER-USER
@@ -72,6 +72,7 @@
           # Podman it arrives transitively via `containers-common`, so a Podman-less machine
           # would otherwise be missing it and nothing would say so.
           - container-selinux
+      when: not (ansible_check_mode and lxc_copr is changed)
 
     # ANS-09: `state: started` (not `restarted`) so a main-playbook run does not bounce
     # lxc.service — and the long-lived containers it autostarts — on every pass.
@@ -100,111 +101,48 @@
     # lxc-net: RTNETLINK "File exists" → no dnsmasq → containers get no lease.
     # lxcbr0 is kept NM-unmanaged (see the NM-unmanaged block later in this play).
 
-    # firewalld must be running for the `immediate: true` half of the bind below to
-    # apply to the live ruleset (Cloud Base does not start it by default).
-    - name: Ensure firewalld is running
-      ansible.builtin.systemd:
-        name: firewalld
-        state: started
-        enabled: true
-
-    # `systemd` returns as soon as the unit is ACTIVE, which is earlier than firewalld being able
-    # to answer. Every task below talks to it over D-Bus, and on a first-ever start that interface
-    # is not up yet — so without this wait the next task fails with "firewall is not currently
-    # running, unable to perform immediate actions", on exactly the freshly-provisioned machine
-    # this play is written for. `--state` is the daemon's own readiness answer. Each try
-    # first asks systemd for the unit state: a firewalld that is failed or inactive (it
-    # died after its start, or is gone) stops the wait at once (rc 3) with the unit status,
-    # not after 60 s of retries. A unit still activating is retried like one not yet ready.
-    - name: Wait for firewalld to be ready to answer (not merely active)
-      ansible.builtin.shell: |
-        set -euo pipefail
-        state="$(systemctl show --property=ActiveState --value firewalld)"
-        if [ "$state" = failed ] || [ "$state" = inactive ]; then
-          status_rc=0
-          systemctl status firewalld --no-pager --lines=20 || status_rc=$?
-          echo "firewalld is $state (systemctl status exited $status_rc)" >&2
-          exit 3
-        fi
-        firewall-cmd --state
-      args:
-        executable: /bin/bash
-      register: lxc_firewalld_state
-      until: lxc_firewalld_state.rc in [0, 3]
-      retries: 30
-      delay: 2
-      changed_when: false
-      failed_when: lxc_firewalld_state.rc != 0
-
-    # This is Cloud Base's FIRST-EVER firewalld start (it was simply absent until the
-    # package task above installed it). On a remote, headless VM the only access path is
-    # SSH, so before we leave the daemon enabled we must guarantee the box's default zone
-    # still permits it — turning on a previously-absent firewall must never self-lockout
-    # the operator. Idempotent and a no-op on stock Fedora (the public zone already allows
-    # ssh); load-bearing on any non-stock cloud image or cloud-init firewalld drop-in. No
-    # zone key, so it operates on whatever the resolved default zone is (the zone the admin
-    # NIC actually lands in). firewalld is running by now, so immediate applies live too.
-    - name: Ensure SSH stays permitted in the default zone (no remote self-lockout)
-      ansible.posix.firewalld:
-        service: ssh
-        state: enabled
-        permanent: true
-        immediate: true
-
-    # THE `ssh` SERVICE IS PORT 22 AND ONLY PORT 22. A machine whose sshd listens anywhere else
-    # is locked out the moment a previously-absent firewalld starts, because the default zone
-    # permits the service and knows nothing about the actual port — the task above protects the
-    # stock case and silently fails to protect the hardened one. Moving sshd off 22 is common
-    # enough that assuming otherwise is the bug.
-    #
-    # `openssh-server` is in no package list here and a workstation may not want one, so the
-    # binary's presence is established as a fact first. That is a genuine "does this machine run
-    # an SSH server" branch, not a tolerated failure: where sshd exists, the discovery below must
-    # succeed, and an error from it still stops the play.
-    - name: Establish whether this machine runs an SSH server at all
+    # A firewall is the host's policy, not this play's: it neither installs nor starts firewalld
+    # (issue 641: it once did, and a host that had no firewall came up behind firewalld's default
+    # zone; rule policy-unit-by-side-effect, CLAUDE/QA.md). Without firewalld nothing filters
+    # lxcbr0, so there is nothing to bind. Where firewalld is installed, lxcbr0 is bound to the
+    # trusted zone so a firewall started later does not cut the containers off, and where it
+    # runs the bind applies live as well.
+    - name: Establish whether firewalld is installed
       ansible.builtin.stat:
-        path: /usr/sbin/sshd
-      register: lxc_sshd_binary
+        path: /usr/sbin/firewalld
+      register: lxc_firewalld_binary
 
-    # Ports come from `sshd -T`: the sshd binary's own offline parse of its effective
-    # configuration, so `Include` directives, drop-ins and repeated directives resolve exactly as
-    # the daemon resolves them. (It parses config files and needs root — it does not query a
-    # running daemon.) Parsing lives in a tested helper because a port set only via
-    # `ListenAddress host:port` never appears on a `port` line — sshd reports the DEFAULT 22
-    # alongside it, so a naive `^port ` filter opens the one port nothing is listening on.
-    # helpers/sshd_ports/core.py covers that, and the bare-IPv6 address that merely looks like it
-    # ends in a port.
-    - name: Ask sshd which ports it is configured to listen on
+    # systemctl is-active answers 0 for active and 3 for every state that is not; any other exit
+    # is a question systemd could not answer, and stops the play.
+    - name: Establish whether firewalld is running
       ansible.builtin.command:
-        argv:
-          - python3
-          - -m
-          - helpers.sshd_ports.cli
-          - --sshd-path
-          - /usr/sbin/sshd
-        chdir: "{{ root_dir }}"   # repo root on sys.path so the helpers package imports
-      register: lxc_sshd_ports
+        argv: [systemctl, is-active, firewalld.service]
+      register: lxc_firewalld_active
       changed_when: false
-      when: lxc_sshd_binary.stat.exists
-
-    - name: Permit every port sshd listens on (a non-standard port must not self-lockout)
-      ansible.posix.firewalld:
-        port: "{{ item }}/tcp"
-        state: enabled
-        permanent: true
-        immediate: true
-      loop: "{{ lxc_sshd_ports.stdout_lines | default([]) }}"
-      when: lxc_sshd_binary.stat.exists
+      check_mode: false
+      failed_when: lxc_firewalld_active.rc not in [0, 3]
+      when: lxc_firewalld_binary.stat.exists
 
     # PERF-07: the firewalld module applies permanent + runtime idempotently without the
     # blanket `firewall-cmd --reload` that reprocessed every zone on every run.
-    - name: Bind lxcbr0 to the trusted firewall zone
+    - name: Bind lxcbr0 to the trusted firewall zone (permanent configuration)
       ansible.posix.firewalld:
         zone: trusted
         interface: lxcbr0
         permanent: true
+        offline: true
+        state: enabled
+      when: lxc_firewalld_binary.stat.exists
+
+    - name: Bind lxcbr0 to the trusted firewall zone (the running firewall)
+      ansible.posix.firewalld:
+        zone: trusted
+        interface: lxcbr0
         immediate: true
         state: enabled
+      when:
+        - lxc_firewalld_binary.stat.exists
+        - lxc_firewalld_active.rc == 0
     - name: Create Insecure SSH Key for Connecting to Container
       become: true
       become_user: "{{ user_login }}"
@@ -292,6 +230,7 @@
       ansible.builtin.command: nmcli -t -f DEVICE,STATE device
       register: _nm_devs
       changed_when: false
+      check_mode: false
 
     # Setting the device unmanaged makes NM hand it off immediately while leaving
     # its current L3 config in place (no teardown) — safe while container veths
@@ -334,6 +273,7 @@
       ansible.builtin.command: nmcli -t -f DEVICE,STATE device
       register: _nm_devs_after
       changed_when: false
+      check_mode: false
       when:
         - _nm_set is not skipped
         - _nm_set.rc != 0
@@ -463,7 +403,7 @@
           docker info printed no Firewall Backend line). The LXC outbound-connectivity
           reconcile edits the iptables DOCKER-USER chain, which only the iptables
           backend creates. Put Docker back on the iptables backend, or rework
-          lxc-docker-user-iptables-reconcile.bash for nftables before re-running.
+          _fd-lxc-docker-user-iptables-reconcile.bash for nftables before re-running.
         quiet: true
       when: docker_daemon_check.stat.exists
       tags: [lxc_iptables]
@@ -483,24 +423,33 @@
     # stops the live-apply path and the persistence path from silently drifting apart.
     - name: Deploy DOCKER-USER iptables reconciliation script
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/usr/local/bin/lxc-docker-user-iptables-reconcile.bash"
-        dest: /usr/local/bin/lxc-docker-user-iptables-reconcile.bash
+        src: "{{ root_dir }}/files/usr/local/bin/_fd-lxc-docker-user-iptables-reconcile.bash"
+        dest: /usr/local/bin/_fd-lxc-docker-user-iptables-reconcile.bash
         owner: root
         group: root
         mode: "0755"
       when: docker_daemon_check.stat.exists
       tags: [lxc_iptables]
 
+    # The name before Plan 00286. Its callers, this play and the unit it deploys, are rewritten
+    # by this same run, so no forwarding shim is kept (the plan's Q4).
+    - name: Remove the lxc-docker-user-iptables-reconcile.bash Command Renamed with the _fd- Prefix
+      ansible.builtin.file:
+        path: /usr/local/bin/lxc-docker-user-iptables-reconcile.bash
+        state: absent
+      tags: [lxc_iptables]
+
     - name: Apply DOCKER-USER iptables rules now (this session)
-      ansible.builtin.command: /usr/local/bin/lxc-docker-user-iptables-reconcile.bash
+      ansible.builtin.command: /usr/local/bin/_fd-lxc-docker-user-iptables-reconcile.bash
       register: _lxc_iptables_reconcile
       changed_when: "'LXC-IPTABLES-RECONCILE-CHANGED' in _lxc_iptables_reconcile.stdout"
       when: docker_daemon_check.stat.exists
       tags: [lxc_iptables]
 
     # PartOf=docker.service makes systemd re-run this unit whenever docker restarts
-    # (which flushes DOCKER-USER); WantedBy=multi-user.target + Requires/After pull it
-    # in — and order it after — docker at boot. This is the persist-across-reboot and
+    # (which flushes DOCKER-USER); WantedBy=docker.service + After= start it after
+    # docker whenever docker starts, at boot too. It never starts docker itself: docker's
+    # boot state is play-docker's (issue 641). This is the persist-across-reboot and
     # persist-across-docker-restart path; the task above is the immediate-apply path.
     - name: Deploy DOCKER-USER iptables reconciliation systemd unit (reboot/docker-restart persistence)
       ansible.builtin.copy:
@@ -509,6 +458,16 @@
         owner: root
         group: root
         mode: "0644"
+      when: docker_daemon_check.stat.exists
+      tags: [lxc_iptables]
+
+    # The unit was once WantedBy=multi-user.target. Its old link would keep starting it at
+    # boot, and keeps systemd reporting it enabled, so the enable below would not make the
+    # docker.service.wants link; it goes first.
+    - name: Remove the reconciliation unit's old multi-user.target link
+      ansible.builtin.file:
+        path: /etc/systemd/system/multi-user.target.wants/lxc-docker-user-iptables-reconcile.service
+        state: absent
       when: docker_daemon_check.stat.exists
       tags: [lxc_iptables]
 
@@ -568,6 +527,7 @@
       ansible.builtin.command: lxc-checkconfig
       register: lxc_checkconfig_result
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: best-effort informational — lxc-checkconfig returns non-zero when optional kernel features are disabled
 
     - name: Show lxc-checkconfig results (review for any disabled features)

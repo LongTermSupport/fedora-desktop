@@ -56,6 +56,15 @@ check() {
         printf '  FAIL  %s\n        want: %q\n        got:  %q\n' "$label" "$want" "$got" >&2
     fi
 }
+yes_no() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
 
 # Every filesystem case runs against a private state directory, never the real one.
 mkdir -p "$REPO_ROOT/untracked/scratch"
@@ -172,7 +181,12 @@ mapfile -t positional_flags < <(grep -oE '1" ==? "-[a-z0-9-]+' "$LAUNCHER" | gre
 # --opencode and -oc (Plan 00215): its patterns are the third parse site.
 mapfile -t choice_flags < <(grep -oE '^    -[^)]+\)' "$REPO_ROOT/files/var/local/claude-yolo/lib/agent-choice.bash" | grep -oE -- '-{1,2}[a-z][a-z0-9-]*' | LC_ALL=C sort -u)
 check "the agent choice's flags were found" "--opencode -oc" "${choice_flags[*]}"
-mapfile -t parsed_flags < <(printf '%s\n' "${loop_flags[@]}" "${positional_flags[@]}" "${choice_flags[@]}" | LC_ALL=C sort -u)
+# ccy's --fresh and --rebind reach claude's words through the parse's last branch and are read by
+# `ccy-teams internal seat-resume` (issue 417). That command ships in the pinned ccy release
+# (files/usr/local/share/ccy/ccy-release.pin), so these two spellings are that release's contract,
+# declared here. Moving the pin to a release that renames them means changing this line.
+seat_flags=(--fresh --rebind)
+mapfile -t parsed_flags < <(printf '%s\n' "${loop_flags[@]}" "${positional_flags[@]}" "${choice_flags[@]}" "${seat_flags[@]}" | LC_ALL=C sort -u)
 # A parse site that stopped matching would shrink the population and still pass, so each
 # bucket is floored and printed.
 printf '  COVERAGE: %s flags from the argument loop, %s from the positional checks\n' \
@@ -325,7 +339,7 @@ echo "=== the trampoline: gone on exit, kept on a kill ==="
 # pane's bash reach the removal, and that is precisely the record restore must find.
 tramp_rec="$(ccy_registry_dir)/ccy-tramp"
 ccy_registry_write "ccy-tramp" "$SPACED" /l ccy yes
-tramp="$(ccy_registry_trampoline "$tramp_rec" ccy)"
+tramp="$(ccy_registry_trampoline "$tramp_rec" ccy-tramp ccy)"
 out="$(bash -c "$tramp" ccy-tmux true </dev/null 2>&1)"
 rc=$?
 check "a clean exit returns the command's status" "0" "$rc"
@@ -376,7 +390,7 @@ ccy_registry_remove "ccy-tramp"
 # A record path with a space or a quote must survive the trip through bash -c.
 odd_rec="$(ccy_registry_dir)/ccy-odd name"
 ccy_registry_write "ccy-odd name" "$SPACED" /l ccy yes
-out="$(bash -c "$(ccy_registry_trampoline "$odd_rec" ccy)" ccy-tmux true </dev/null 2>&1)"
+out="$(bash -c "$(ccy_registry_trampoline "$odd_rec" "ccy-odd name" ccy)" ccy-tmux true </dev/null 2>&1)"
 if [ -f "$odd_rec" ]; then
     check "a record path with a space is removed correctly" "absent" "present"
 else
@@ -441,7 +455,7 @@ check "a record that vanished mid-edit is not written back" "absent" \
     "$([ -e "$CCY_STATE_DIR/sessions/fnet_vanishing" ] && echo present || echo absent)"
 check "and that is not a failure" "0" "$fnet_rc"
 check "and it does not claim to have removed anything" "no" \
-    "$(if grep -qF 'Removed --network' <<<"$fnet_out"; then echo yes; else echo no; fi)"
+    "$(yes_no grep -qF 'Removed --network' <<<"$fnet_out")"
 rm -rf "$CCY_STATE_DIR"
 
 echo ""
@@ -699,16 +713,14 @@ check "compacting, the /compact never taken: failed" "failed:compact-not-started
     "$(ccy_restore_going_state compacting 100 300000 220 120 no)"
 
 echo ""
-echo "=== which conversation, and whether a supervisor carries it on ==="
+echo "=== which conversation ==="
 check "--continue names no conversation" "" "$(ccy_registry_resume_id --token work --supervise --continue)"
 check "--resume <id>" "0a1b-2c" "$(ccy_registry_resume_id --token work -- --resume 0a1b-2c)"
 check "--resume=<id>" "0a1b" "$(ccy_registry_resume_id --resume=0a1b)"
 check "-r <id>" "0a1b" "$(ccy_registry_resume_id --supervise -r 0a1b)"
 check "a ccy flag's value is not a resume" "" "$(ccy_registry_resume_id --token -r --continue)"
-check "ccy is supervised by default" "yes" "$(ccy_registry_supervised ccy --token work --supervise --continue)"
-check "--no-supervise is not" "no" "$(ccy_registry_supervised ccy --no-supervise --continue)"
-check "a --no-supervise after -- is claude's word" "yes" "$(ccy_registry_supervised ccy --supervise -- --no-supervise)"
-check "cc never is" "no" "$(ccy_registry_supervised cc --model opus --continue)"
+check "a bare --resume names no conversation (#411)" "" "$(ccy_registry_resume_id --resume --teams dev1@team-a)"
+check "--session-id's value is not a resume" "" "$(ccy_registry_resume_id --session-id -r --continue)"
 
 echo ""
 echo "=== the transcript: where it is, how big the context is, whether input was taken ==="
@@ -804,7 +816,13 @@ for src in "${CCY_SOURCES[@]}"; do
         sites=$((sites + 1))
         text="${site#*-p \"}"
         [[ "$site" == *'-rp "'* ]] && text="${site#*-rp \"}"
+        [[ "$site" =~ ccy_read\ [A-Za-z_][A-Za-z0-9_]*\ +\"(.*)$ ]] && text="${BASH_REMATCH[1]}"
         text="${text%%\"*}"
+        # ccy_read's own read prompts with its caller's text, counted at each caller.
+        if [ "$base" = prompt-read.bash ] && [ "$text" = "\$2" ]; then
+            sites=$((sites - 1))
+            continue
+        fi
         if [[ "$text" =~ ^\$\{?(CCY_PROMPT_[A-Z0-9_]+) ]]; then
             grep -qxF "${BASH_REMATCH[1]}" <<<"$registered_consts" || unregistered+="$base:${BASH_REMATCH[1]} "
             continue
@@ -818,7 +836,7 @@ for src in "${CCY_SOURCES[@]}"; do
             fi
         done
         [ "$allowed" = yes ] || unregistered+="$base:'$text' "
-    done < <(grep -E '(^|[;&|![:space:]])read [^<]*-r?p "' "$src" | grep -vE '^\s*#')
+    done < <(grep -E '(^|[;&|![:space:]])(read [^<]*-r?p +|ccy_read [A-Za-z_][A-Za-z0-9_]* +)"' "$src" | grep -vE '^\s*#')
     while IFS= read -r site; do
         unlabelled+="$base:'$site' "
     done < <(grep -nE '(^\s*|[;&!] *|then +)read( -r)?\s*($|[a-z_]+\s*$)' "$src" | grep -vE '^[0-9]+:\s*#')

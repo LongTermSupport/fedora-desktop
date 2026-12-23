@@ -233,14 +233,6 @@ def checker_files() -> dict[str, str]:
 #: (after a `^`); or as a whole path, not the head of a longer name (`/var/lib/agent-bus`, and
 #: under it, but not `/var/lib/agent-bus-applied`).
 ANYWHERE, FILE_NAME, DIRECTORY, LINE_START, PATH = "anywhere", "file name", "directory", "line start", "path"
-#: ccy-teams' hot step lines and messages (src-go/internal/teams/hot/texts.go) Plan 00203's M3,
-#: M4 and M6 judge; each is matched anywhere, by its fixed parts.
-HOT_TEXTS = (
-    "recordNoTeamsCC", "membershipRemoved", "hotControlled", "sessionBusy", "notOnBusText", "startedCC",
-    "againCC", "againCcy", "teamDown", "seatFree", "endedDuringAdd", "namedByOther", "namedByRecord",
-    "relaunchesOnce", "relaunchedOnce", "alreadyIn", "doneJoinedNothingRestarted", "routeReaches",
-    "ccNoInboundText", "ccRepairText", "movedText", "keeperRunningAgain", "stateUnguarded", "rebaselined",
-)
 #: pingbus cli.py's refusal head and the words its watcher's log lines end with, which Plan
 #: 00201's m7_check and Plan 00203's homeserver triage read; each is matched anywhere.
 PINGBUS_CLI_TEXTS = (
@@ -255,12 +247,6 @@ OWNED: tuple[tuple[str, str, str], ...] = (
     ("helpers/pingbus/seat.py", "SESSION_HOME", ANYWHERE),
     ("helpers/pingbus/membership.py", "CCY_MOUNT", ANYWHERE),
     ("helpers/pingbus/membership.py", "DESIRED_FILE", FILE_NAME),
-    ("src-go/internal/teams/membership/desired.go", "RelaunchFile", FILE_NAME),
-    ("src-go/internal/teams/membership/membership.go", "ccyRoot", DIRECTORY),
-    ("src-go/internal/teams/membership/membership.go", "ccRoot", DIRECTORY),
-    ("src-go/internal/pingbus/statusline/statusline.go", "innerVar", ANYWHERE),
-    ("src-go/internal/teams/hot/hot.go", "markDone", LINE_START),
-    ("src-go/internal/teams/hot/hot.go", "markFailed", LINE_START),
     ("helpers/pingbus/membership.py", "APPLIED_FILE", FILE_NAME),
     ("helpers/pingbus/membership.py", "MEMBERSHIP_VAR", ANYWHERE),
     ("helpers/pingbus/config.py", "ELEMENT_ACCEPTED_FILE", FILE_NAME),
@@ -284,14 +270,9 @@ OWNED: tuple[tuple[str, str, str], ...] = (
     ("helpers/agent_bus/health.py", "BACKUP_TAR_PREFIX", ANYWHERE),
     ("helpers/agent_bus/checkout.py", "STARTING_TEXT", ANYWHERE),
     ("helpers/agent_bus/checkout.py", "UP_AFTER_TEXT", ANYWHERE),
-    ("src-go/internal/teams/hot/cc.go", "ccUnguarded", ANYWHERE),
-    ("src-go/internal/teams/hot/remove.go", "removedHomeserverDown", ANYWHERE),
-    *(("src-go/internal/teams/hot/texts.go", name, ANYWHERE) for name in HOT_TEXTS),
-    ("src-go/internal/teams/choose/choose.go", "blockHead", ANYWHERE),
     ("helpers/pingbus/cli.py", "QUESTION_DUPLICATE", ANYWHERE),
     *(("helpers/agent_bus/health.py", name, ANYWHERE) for name in AGENT_BUS_UNITS),
     ("helpers/agent_bus/checkout.py", "hs_unit", ANYWHERE),
-    ("src-go/internal/teams/hot/hot.go", "sessionTag", ANYWHERE),
 )
 #: A text constant with placeholders (`{name}` or a `%` verb) is matched by each fixed part
 #: between them, its ends stripped; a part shorter than this is not distinctive enough.
@@ -535,7 +516,6 @@ class RuleProof(unittest.TestCase):
     def test_owned_values_are_read_from_the_product(self) -> None:
         values = dict(owned_values())
         self.assertIn("/tmp/pingbus-home", values)
-        self.assertEqual(values["✓"], LINE_START)
         self.assertEqual(python_constant_value('import pathlib\nH = pathlib.Path("/x/y")\n', "H"), "/x/y")
         unit = 'def u(team: str) -> str:\n    """Its unit."""\n    return f"hs@{team}.service"\n'
         self.assertEqual(python_constant_value(unit, "u"), "hs@{team}.service")

@@ -1,10 +1,48 @@
 package nvidiastatus
 
 import (
+	"io/fs"
+	"slices"
+	"syscall"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
+
+// E14-E22: a tool whose PATH lookup failed for a reason other than "not found" is said so,
+// never reported as not installed.
+func TestToolThatCannotBeLookedForIsNotAbsent(t *testing.T) {
+	denied := &fs.PathError{Op: "stat", Path: "/opt/bin/tool", Err: fs.ErrPermission}
+	for _, tc := range []struct{ prog, line string }{
+		{"nvidia-smi", "  ❌ nvidia-smi: Could not look for it (stat /opt/bin/tool: permission denied)\n"},
+		{"glxinfo", "  ⚠  glxinfo: Could not look for it (stat /opt/bin/tool: permission denied)\n"},
+		{"vulkaninfo", "  ⚠  vulkaninfo: Could not look for it (stat /opt/bin/tool: permission denied)\n"},
+		{"vainfo", "  ⚠  vainfo: Could not look for it (stat /opt/bin/tool: permission denied)\n"},
+	} {
+		w := healthy()
+		w.lookErr = map[string]error{tc.prog: denied}
+		_, out := w.report(t)
+		wantLines(t, out, tc.line)
+		wantNot(t, out, "Command not found", "Not available", "Not installed (Vulkan")
+	}
+}
+
+// E8: a key file that could not be looked at is said so, never read as "key file not found".
+func TestKeyFileThatCannotBeLookedAtIsNotAbsent(t *testing.T) {
+	w := healthy()
+	w.keyErr = &fs.PathError{Op: "stat", Path: akmodsKey, Err: syscall.ELOOP}
+	_, out := w.report(t)
+	wantLines(t, out,
+		"  ⚠  akmods MOK Key: Could not look at the key file ("+syscall.ELOOP.Error()+")\n",
+		"  ℹ  This is NOT the same as 'key file not found' — the file was not looked at\n",
+	)
+	wantNot(t, out, "Not found and no MOK keys enrolled", "Successfully enrolled", "Run play-nvidia.yml")
+	for _, call := range w.fake.Calls() {
+		if slices.Contains(call.Args, "--test-key") {
+			t.Fatalf("the key was tested though its file could not be looked at: %v", call)
+		}
+	}
+}
 
 // E7, B7: Secure Boot disabled and unknown, never one read as the other.
 func TestSecureBootStates(t *testing.T) {
@@ -139,7 +177,17 @@ func TestModules(t *testing.T) {
 	w.modules = ""
 	w.modinfo = reply{code: 1, err: "modinfo: ERROR: Module nvidia not found.\n"}
 	_, out = w.report(t)
-	wantLines(t, out, "  ❌ nvidia module: Not found (module not built yet)\n", "⚠  KERNEL MODULE STILL BUILDING")
+	// Issue #711: modinfo searched the running kernel's module tree only, so "not built" is not known.
+	// The verdict says what modinfo saw; a build in progress is one cause it cannot tell apart
+	// from a failed build or a module outside that tree, so no wait and no reboot is promised.
+	wantLines(t, out, "  ❌ nvidia module: not found by modinfo for the running kernel\n",
+		"⚠  NO NVIDIA MODULE FOUND FOR THE RUNNING KERNEL",
+		"modinfo finds no nvidia module in the running kernel's module tree.",
+		"akmods still compiling it is one cause; a failed build looks the same to modinfo.")
+	wantNot(t, out, "not built yet")
+	wantNot(t, out, "STILL BUILDING")
+	wantNot(t, out, "5-10 minutes")
+	wantNot(t, out, "When complete, reboot")
 
 	w = healthy()
 	w.modules = ""
@@ -153,7 +201,9 @@ func TestModules(t *testing.T) {
 	delete(w.rpm, "akmod-nvidia")
 	w.modinfo = reply{code: 1, err: "modinfo: ERROR: Module nvidia not found.\n"}
 	_, out = w.report(t)
-	wantLines(t, out, "⚠  NVIDIA DRIVER NOT INSTALLED", "play-nvidia.yml")
+	// Issue #711: only the akmod-nvidia package was asked about, not every route a driver comes by.
+	wantLines(t, out, "⚠  AKMOD-NVIDIA NOT INSTALLED", "play-nvidia.yml")
+	wantNot(t, out, "NVIDIA DRIVER NOT INSTALLED")
 	wantNot(t, out, "STILL BUILDING")
 
 	w = healthy()

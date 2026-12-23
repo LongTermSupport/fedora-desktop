@@ -1,0 +1,136 @@
+rules:
+  # Rule: an exit status that is a count is never read as a fixed code (Defence Before Fix;
+  # CLAUDE/QA.md "exit-count-read-as-code"; Plan 00286 Task 3.2).
+  #
+  # rpm's query, verify, install and erase modes exit with the NUMBER of arguments that failed,
+  # capped at 254 (tools/rpm.cc returns RETVAL(ec); lib/query.cc adds one per argument that
+  # matched nothing). With one subject that is 0 or 1, so `rc == 1` reads as "absent". With an
+  # argument list of unknown length it is any number: `rpm -qf a b c` with two files no package
+  # owns exits 2, and a check that accepts only 0 and 1 fails a correct answer as an error (the
+  # Plan 00286 triage did, with "rpm -qf exited 147"), while one that tests `== 1` misses it.
+  # Past 254 the count is clamped, so no value above 1 says which arguments failed either.
+  #
+  # WRONG: done = subprocess.run(["rpm", "-qf", *paths], ...)
+  #        if done.returncode not in (0, 1): raise ...
+  # RIGHT: read the answer for each argument from rpm's output ("file X is not owned by any
+  #        package" on stdout), fail on anything on stderr, and check only that the exit status
+  #        equals the count of misses the output shows (capped at 254); or query one subject at
+  #        a time, where 0 and 1 are the only answers.
+  #
+  # Matched: a call whose argv list starts with rpm (rpmkeys, rpmquery, rpmverify, or a path to
+  # one) and splices in a list (*args), so the subjects are of unknown number, assigned to a
+  # name whose .returncode is then compared with a code other than 0 (== 1, in (0, 1), < 2 ...).
+  # The argv may be a variable bound earlier to a list that starts with rpm (`argv = ["rpm",
+  # "-qf"] if ... else [...]; run([*argv, *chunk])`), and the status may be read in another
+  # function of the same file the result is handed to (`check(chunk, done)`, `def check(chunk,
+  # done)`). `returncode != 0`, `== 0` and `< 0` (a signal) are the readings every count allows
+  # and are not matched.
+  #
+  # Blocking, with no allowlist (scripts/qa-exit-count.bash). Never add an exclude to clear a
+  # finding.
+  - id: exit-count-read-as-code
+    languages: [python]
+    patterns:
+      # Where the CompletedProcess $R comes from, and where its status is read: in the scope of
+      # the call, or in a function the call's result is handed to (a parameter $R of $F, defined
+      # before or after the caller). The argv either starts with the rpm literal or splices in a
+      # variable bound to a list that does ($ARGV, a conditional expression included).
+      - pattern-either:
+          - pattern-inside: |
+              $R = $CALL([$TOOL, ..., *$ARGS, ...], ...)
+              ...
+          - pattern-inside: |
+              $ARGV = <... [$TOOL, ...] ...>
+              ...
+              $R = $CALL([*$ARGV, ..., *$ARGS, ...], ...)
+              ...
+          - pattern-inside: |
+              def $F(..., $R, ...):
+                ...
+              ...
+              def $G(...):
+                ...
+                $DONE = $CALL([$TOOL, ..., *$ARGS, ...], ...)
+                ...
+                <... $F(..., $DONE, ...) ...>
+          - pattern-inside: |
+              def $F(..., $R, ...):
+                ...
+              ...
+              def $G(...):
+                ...
+                $ARGV = <... [$TOOL, ...] ...>
+                ...
+                $DONE = $CALL([*$ARGV, ..., *$ARGS, ...], ...)
+                ...
+                <... $F(..., $DONE, ...) ...>
+          - pattern-inside: |
+              def $G(...):
+                ...
+                $DONE = $CALL([$TOOL, ..., *$ARGS, ...], ...)
+                ...
+                <... $F(..., $DONE, ...) ...>
+              ...
+              def $F(..., $R, ...):
+                ...
+          - pattern-inside: |
+              def $G(...):
+                ...
+                $ARGV = <... [$TOOL, ...] ...>
+                ...
+                $DONE = $CALL([*$ARGV, ..., *$ARGS, ...], ...)
+                ...
+                <... $F(..., $DONE, ...) ...>
+              ...
+              def $F(..., $R, ...):
+                ...
+      - metavariable-regex:
+          metavariable: $TOOL
+          regex: '^[rbuf]*["''](?:[^"'']*/)?rpm(?:keys|query|verify)?["'']$'
+      # A literal code: the status checked against a count the output shows (!= min(n, 254))
+      # is the right reading and is not matched.
+      - pattern-either:
+          - pattern: $R.returncode in $CODES
+          - pattern: $R.returncode not in $CODES
+          # 0 is not a code: `< 0` is the signal check, and `< 1` / `<= 0` read only success.
+          - patterns:
+              - pattern: $R.returncode < $N
+              - metavariable-regex:
+                  metavariable: $N
+                  regex: '^(?:[2-9]|[1-9]\d+)$'
+          - patterns:
+              - pattern: $R.returncode <= $N
+              - metavariable-regex:
+                  metavariable: $N
+                  regex: '^[1-9]\d*$'
+          - patterns:
+              - pattern: $R.returncode > $N
+              - metavariable-regex:
+                  metavariable: $N
+                  regex: '^[1-9]\d*$'
+          - patterns:
+              - pattern: $R.returncode >= $N
+              - metavariable-regex:
+                  metavariable: $N
+                  regex: '^(?:[2-9]|[1-9]\d+)$'
+          - patterns:
+              - pattern-either:
+                  - pattern: $R.returncode == $K
+                  - pattern: $R.returncode != $K
+              - metavariable-regex:
+                  metavariable: $K
+                  regex: '^[1-9]\d*$'
+    paths:
+      exclude:
+        # This rule file and its fixture.
+        - '.semgrep/exit-count.*'
+    message: >
+      exit-count-read-as-code: rpm exits with the number of arguments that failed (capped at
+      254), and this call hands it a list of unknown length, so its exit status is a count, not a
+      code. Read each argument's answer from rpm's output, fail on stderr, and accept the status
+      only as the count of misses that output shows. See CLAUDE/QA.md "exit-count-read-as-code".
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: an exit status that is a count read as a fixed code

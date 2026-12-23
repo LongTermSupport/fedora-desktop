@@ -1,13 +1,27 @@
 [Unit]
 Description=Speech-to-text: say that transcribing the watched folders failed
 Documentation=https://github.com/LongTermSupport/fedora-desktop
-# stt-watch.service's OnFailure. stt stops at the first failure, so a corrupt recording
-# holds back the ones after it until it is moved aside; this keeps that from being silent.
-# Once an hour at most: a recording that stays corrupt fails every 5-minute run, and each
-# notice stays on screen. The journal has every failure.
+# stt-watch.service's OnFailure. A run fails for one bad recording (stt stops at the first
+# failure, holding back the ones after it until it is moved aside) or for a lasting cause, such
+# as a GPU CUDA no longer reaches after an NVIDIA driver upgrade, which fails every 5-minute run
+# until it is fixed. So there is ONE notice, kept current: notify-send --print-id gives its id,
+# kept in the runtime directory and passed back as --replace-id, so a new failure replaces the
+# notice instead of adding one (CLAUDE/QA.md "repeated-notice-stacks", issue #565). It is
+# critical, so it stays on screen until dismissed. The id is kept with the graphical session's
+# invocation id and used only in that session: notice ids start again with each GNOME Shell,
+# and an id from an earlier login could name another app's notice. The file is rewritten in
+# place: a oneshot held to one start an hour has no second writer.
+# Once an hour at most. The journal has every failure.
 StartLimitIntervalSec=1h
 StartLimitBurst=1
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/notify-send --urgency=critical --app-name=Speech-to-text "Recordings not transcribed" "stt-watch failed. Why: journalctl --user -u stt-watch.service -n 30 --no-pager"
+ExecStart=/usr/bin/bash -c 'set -euo pipefail; \
+  session=$$(systemctl --user show --property=InvocationID --value graphical-session.target); \
+  id=0; \
+  if [[ -s $$1 ]]; then read -r kept_session kept_id <"$$1"; if [[ $$kept_session == "$$session" ]]; then id=$$kept_id; fi; fi; \
+  cause="stt-watch failed."; \
+  if [[ $$(journalctl --user --unit=stt-watch.service -I --output=cat) == *"counts 0 CUDA devices"* ]]; then cause="The GPU could not be used: CUDA counts no device. After an NVIDIA driver upgrade, a reboot loads the new driver."; fi; \
+  new_id=$$(notify-send --print-id --replace-id="$$id" --urgency=critical --app-name=Speech-to-text "Recordings not transcribed" "$$cause Why: journalctl --user -u stt-watch.service -n 30 --no-pager"); \
+  echo "$$session $$new_id" | tee -- "$$1" >/dev/null' stt-watch-failed %t/stt-watch-failed.notice

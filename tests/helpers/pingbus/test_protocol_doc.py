@@ -113,7 +113,8 @@ class TestProtocolDoc(unittest.TestCase):
             with self.subTest(identifier=name):
                 self.assertEqual(re.findall(r"`([^`]*)`", rows[name])[0], pattern)
         self.assertEqual(tuple(re.findall(r"`([^`]*)`", rows["reserved localpart"])), p.RESERVED_LOCALPARTS)
-        self.assertIn(f"`{p.HANDLE_SEP}` between `<seat>` and `<host>` is one constant (`HANDLE_SEP`)", body)
+        self.assertIn(f"`{p.HANDLE_SEP}` between the seat and the host is one constant (`HANDLE_SEP`)",
+                      " ".join(body.split()))
         self.assertNotIn("<n>", body)
 
     def test_handle_examples_parse(self) -> None:

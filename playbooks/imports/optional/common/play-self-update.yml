@@ -42,7 +42,6 @@
     self_update_share_dir: /usr/local/share/fedora-desktop
     self_update_collections_dir: /usr/local/share/fedora-desktop/ansible-collections
     self_update_collections_stamp: /usr/local/share/fedora-desktop/ansible-collections.requirements-sha256
-    self_update_ptrace_dropin: /etc/sysctl.d/60-fedora-desktop-ptrace.conf
     self_update_slack_webhook_file: /etc/fedora-desktop/self-update.slack-webhook
     # The shape helpers/self_update/alerts.py accepts, so a bad URL fails here, at deploy,
     # rather than at 03:30 when the cycle refuses its own config.
@@ -106,6 +105,26 @@
         quiet: true
       when: self_update_on
 
+    # ptrace_scope=1: a process may read another's memory only if it launched it, so a
+    # process running as the user cannot read the become password out of the running
+    # controller. play-basic-configs.yml sets it on every install; the cycle depends on it,
+    # so it is read back from the kernel before anything of the cycle is written.
+    - name: Read the Live ptrace Scope
+      ansible.builtin.slurp:
+        src: /proc/sys/kernel/yama/ptrace_scope
+      register: self_update_ptrace_live
+      when: self_update_on
+
+    - name: Assert the Kernel Restricts ptrace
+      ansible.builtin.assert:
+        that:
+          - (self_update_ptrace_live.content | b64decode | trim) == '1'
+        fail_msg: >-
+          kernel.yama.ptrace_scope is {{ self_update_ptrace_live.content | b64decode | trim }};
+          it must be 1, or a process running as the user can read the become password from
+          the cycle's memory. Run play-basic-configs.yml, which sets it on every install.
+      when: self_update_on
+
     # The owner's commits are signed by more than one key: the desktop's ~/.ssh/id on the
     # host, and a GitHub account key in each ccy session (Plan 00139 D5). The server trusts
     # every key in self_update_signing_public_keys, plus the older single
@@ -125,6 +144,7 @@
               'key': self_update_signing_public_key | default(none)} | to_json }}
       register: self_update_allowed_signers
       changed_when: false
+      check_mode: false
       when: self_update_on
 
     # Task 6.2 (route G): the root-only file the cycle reads is the password's one home.
@@ -143,6 +163,7 @@
         chdir: "{{ root_dir }}"
       register: self_update_become_probe
       changed_when: false
+      check_mode: false
       when: self_update_on
 
     - name: Read the Become Password File State
@@ -313,6 +334,7 @@
           self-update was not set up. Check that {{ root_dir }}/ansible.cfg names a vault
           password file that exists, then run the play again.
       when:
+        - not ansible_check_mode
         - self_update_webhook_encrypted is not skipped
         - self_update_webhook_encrypted.rc | default(1) != 0
 
@@ -325,6 +347,7 @@
         create: false
       become: false
       when:
+        - not ansible_check_mode
         - self_update_on
         - self_update_webhook_asked | default(false)
         - self_update_slack_webhook_url | length > 0
@@ -372,6 +395,7 @@
         group: root
         mode: "0755"
       when: self_update_on
+      register: self_update_dir_l391
 
     - name: Create the Self-Update Library Directory
       ansible.builtin.file:
@@ -418,7 +442,9 @@
         owner: root
         group: root
         mode: "0600"
-      when: self_update_on
+      when:
+        - self_update_on
+        - not (ansible_check_mode and self_update_dir_l391 is changed)
 
     # D5: the plays run as the user and Ansible needs this user's sudo password for their
     # become tasks. It lives root-only; the entry point opens it and hands the plays an
@@ -439,6 +465,7 @@
             group: root
             mode: "0600"
           no_log: true
+          when: not (ansible_check_mode and self_update_dir_l391 is changed)
       rescue:
         - name: Stop Because the Become Password Could Not Be Written
           ansible.builtin.fail:
@@ -473,6 +500,7 @@
             group: root
             mode: "0600"
           no_log: true
+          when: not (ansible_check_mode and self_update_dir_l391 is changed)
       rescue:
         - name: Stop Because the Vault Password Could Not Be Copied
           ansible.builtin.fail:
@@ -523,7 +551,9 @@
         owner: root
         group: root
         mode: "0644"
-      when: self_update_on
+      when:
+        - self_update_on
+        - not (ansible_check_mode and self_update_dir_l391 is changed)
 
     - name: Install the Scoped Sudoers Rule
       ansible.builtin.template:
@@ -617,6 +647,7 @@
           - -quit
       register: self_update_clone_writable
       changed_when: false
+      check_mode: false
       when: self_update_on
 
     - name: Assert the Deploy Clone Is Root-Owned and User-Unwritable
@@ -662,6 +693,7 @@
           - safe.directory
       register: self_update_safe_dirs
       changed_when: false
+      check_mode: false
       failed_when: self_update_safe_dirs.rc not in [0, 1]  # FAIL-FAST-OK: rc 1 means none set; the next task acts on the list
       when: self_update_on
 
@@ -709,6 +741,7 @@
           - --version
       register: self_update_ansible_version
       changed_when: false
+      check_mode: false
       when: self_update_on
 
     # Resolved through any symlink: the file that actually runs must be root's, and
@@ -854,6 +887,7 @@
           - -quit
       register: self_update_collections_writable
       changed_when: false
+      check_mode: false
       when: self_update_on
 
     - name: Assert the Collections Path Is Root-Owned Throughout
@@ -865,35 +899,6 @@
           group- or world-writable (first offender:
           {{ self_update_collections_writable.stdout }}). The cycle loads these modules as
           it runs with the become password in hand.
-      when: self_update_on
-
-    # ptrace_scope=1: a process may read another's memory only if it launched it, so a
-    # process running as the user cannot read the become password out of the running
-    # controller. Applied live and read back from the kernel, not trusted from the file.
-    - name: Restrict ptrace to Descendants
-      ansible.posix.sysctl:
-        name: kernel.yama.ptrace_scope
-        value: "1"
-        state: present
-        sysctl_file: "{{ self_update_ptrace_dropin }}"
-        sysctl_set: true
-        reload: true
-      when: self_update_on
-
-    - name: Read the Live ptrace Scope
-      ansible.builtin.slurp:
-        src: /proc/sys/kernel/yama/ptrace_scope
-      register: self_update_ptrace_live
-      when: self_update_on
-
-    - name: Assert the Kernel Restricts ptrace
-      ansible.builtin.assert:
-        that:
-          - (self_update_ptrace_live.content | b64decode | trim) == '1'
-        fail_msg: >-
-          kernel.yama.ptrace_scope is {{ self_update_ptrace_live.content | b64decode | trim }}
-          after writing {{ self_update_ptrace_dropin }}; it must be 1, or a process
-          running as the user can read the become password from the cycle's memory.
       when: self_update_on
 
     # =========================================================================
@@ -955,6 +960,7 @@
           - --no-pager
       register: self_update_timer_readback
       changed_when: false
+      check_mode: false
       when: self_update_on
 
     - name: Read Back Whether the Verify Service Is Enabled
@@ -965,6 +971,7 @@
           - fedora-desktop-self-update-verify.service
       register: self_update_verify_readback
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe-then-fail — the verdict is the next task
       when: self_update_on
 
@@ -1023,10 +1030,6 @@
         - "{{ self_update_published_dir }}"
         - "{{ self_update_collections_dir }}"
         - "{{ self_update_collections_stamp }}"
-        # The drop-in goes, but the live value is deliberately left alone: lowering a
-        # hardening setting on a running machine is the owner's call, and it reverts to
-        # the distribution default at the next boot anyway.
-        - "{{ self_update_ptrace_dropin }}"
       when: not self_update_on
 
     # The ansible-core package stays installed: this play cannot know whether it predates

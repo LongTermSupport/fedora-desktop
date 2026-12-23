@@ -138,8 +138,9 @@ D-Bus is reached through `busctl --user --json=short --timeout=5`, the streams t
   `Pause`, `Play` or volume change that fails, pactl that cannot be read, or a state unreadable
   at the end, is reported without "skipped", the others still go on, and the exit is 1. A bus
   that cannot be listed (busctl missing, no session bus) is exit 1 with nothing changed.
-- **V10.** Any argument but `-h`/`--help` is a usage error, exit 64, nothing run. stdout is
-  never written; every message goes to stderr (the GNOME Shell journal, as the recorders').
+- **V10.** Any argument but `-h`/`--help` is a usage error, exit 64, nothing run. A lone
+  `-h`/`--help` prints the usage on stdout (Plan 00269, the help detector), the one time stdout
+  is written; every other message goes to stderr (the GNOME Shell journal, as the recorders').
 
 ## The panel's side
 

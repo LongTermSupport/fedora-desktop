@@ -1,0 +1,24 @@
+# teamchat, the agent team bus v2's programs (Plan 00270 Tasks 3.3 and 3.1): the release
+# play-teamchat.yml installs on the hosts, teamchat and teamchat-admin for each architecture. The
+# ccy image takes its teamchat from the ccy release, not from this file, so this must be the
+# teamchat the pinned ccy release's image carries (ccy-release.pin's ccy_teamchat_version; the
+# ccy-release-drift test in src-go/qa/toolchain holds the two equal), or host seats and container
+# seats run two releases side by side.
+# @see https://github.com/LongTermSupport/lts-agentic-teamchat/releases/tag/v0.1.69
+#
+# The play and the image download each binary for the target's architecture and refuse it unless
+# its sha256 is the one below; these reviewed pins are the integrity proof, so nothing about trust
+# is read from the network at install time. A bump takes the sums from the release's sha256sums.txt
+# after verifying that file's signature with the teamchat release key (ssh-keygen -Y verify -I
+# release -n file), and teamchat_source_digest from what the binaries print (the tagged
+# commit's tree, which names their files and the member kit's directory on the host; the image
+# takes the kit's plugin from the tagged commit only when its tree is this one). A version
+# bump changes every line below. The play reads this file as YAML on the controller.
+# Tracked by scripts/check-pinned-versions.bash through vars/version-pins.yml.
+teamchat_version: v0.1.69
+teamchat_source_digest: 6fd4d37fa13b82b1fd030c6f9f353fa0bcc9b03c
+teamchat_sha256:
+  teamchat-admin-linux-amd64: ad4853ae1c53a528dc20b46a401c734b0760cccbe99885632b2c032cb1a692b1
+  teamchat-admin-linux-arm64: 6c60b1d35befc206ef63f4e11b2dd74b4b9d03b175ee1c004086fa9629d17a0a
+  teamchat-linux-amd64: 8594174e93af7c1599191f4d3605bfabe21e6c9e5784af15fd737a4fc96605ed
+  teamchat-linux-arm64: dd767d0969a7075d1dadf63472bb83f3a73e2208c4b895e5bf381983af256523

@@ -45,9 +45,10 @@ Force it **off** with `--interactive` (useful for piped-stdin smoke tests).
   `sudo -k -n true` probe and then fails on `dnf`. The probe cannot detect that — a known
   limitation, stated rather than implied.
 
-  **The playbooks never grant `NOPASSWD` on the server profile.** `play-basic-configs.yml`
-  writes its passwordless-sudo block only for the desktop profile and **removes** it under
-  `server`, so the credential above has to be one you own: your own sudoers drop-in
+  **The playbooks never grant `NOPASSWD` on the server profile.**
+  `play-ZZZ-passwordless-sudo.yml` writes its passwordless-sudo block only for a developer
+  desktop that declares `passwordless_sudo_for_unattended_deploys: true` and **removes** it
+  under `server`, so the credential above has to be one you own: your own sudoers drop-in
   (`docs/headless-server-install.md` Step 0a, which the play never touches) or the password
   file. A server box that relied on the play-written block from an earlier run must supply
   one of those, or its `become` tasks fail with `Missing sudo password` once the block goes.
@@ -80,7 +81,6 @@ the exact fix — a headless run never blocks waiting on a prompt that can't be 
 | `RUN_BASH_GITHUB_SSH_443`               | `1` declares `github_ssh_over_443: true` in the fresh `localhost.yml`, so the GitHub SSH key is routed over `ssh.github.com:443` always-on (see [github-ssh-over-443.md](github-ssh-over-443.md)) — for a box whose egress blocks port 22. Refused with `RUN_BASH_GITHUB_ACCOUNTS=none`. | No (`0`)              |
 | `RUN_BASH_CCY_RESTORE_SESSIONS`         | `1` or `0` declares `ccy_restore_sessions: true` or `false` in `localhost.yml` on every run, so ccy and cc sessions restart after a reboot ([ccy.md](ccy.md)). It is written to the file, not passed for one run, so later single-play runs keep it.                                     | No (unset: file kept) |
 | `RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS` | `1` or `0` declares `shutdown_with_update_sudoers: true` or `false` in `localhost.yml` on every run, the same way. `0` is for a host whose policy forbids permanent `NOPASSWD` rules ([headless-server-install.md](headless-server-install.md)).                                         | No (unset: file kept) |
-| `RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS`  | `1` or `0` declares `agent_bus_read_only_sudoers: true` or `false` in `localhost.yml` on every run, the same way. `0` is for a host whose policy forbids permanent `NOPASSWD` rules.                                                                                                     | No (unset: file kept) |
 | `RUN_BASH_CONFIG_SOURCE`                | `hosts/<name>.yml` to import from the private config repo, or `none`.                                                                                                                                                                                                                    | No (`none` = fresh)   |
 | `RUN_BASH_GIT_REF`                      | Branch name (the checkout tracks its origin tip every run) or 40-hex commit (pinned, detached) to provision from. Unset = the default branch's tip. Honoured with and without a GitHub account, before any checkout code runs.                                                           |                       |
 | `RUN_BASH_PROVISIONING_PROFILE`         | Force `desktop`/`server`.                                                                                                                                                                                                                                                                | No (auto-detect)      |

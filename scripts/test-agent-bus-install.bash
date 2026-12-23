@@ -43,14 +43,20 @@ check() {
         printf '  FAIL  %s\n        want: %q\n        got:  %q\n' "$label" "$want" "$got" >&2
     fi
 }
+yes_if() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc from $1" ;;
+    esac
+}
 says() {
-    if grep -qE -- "$1" "$2"; then echo yes; else echo no; fi
+    yes_if grep -qE -- "$1" "$2"
 }
 count() {
     grep -cE -- "$1" "$2"
-}
-yes_if() {
-    if "$@"; then echo yes; else echo no; fi
 }
 
 if ! SCRATCH="$(mktemp -d)"; then
@@ -70,7 +76,7 @@ RC=0
 SOURCE="$SCRATCH/source"
 mkdir -p "$SOURCE/helpers" "$SOURCE/files/usr/local/share/agent-bus/resolve" \
     "$SOURCE/files/etc/systemd/system" "$SOURCE/files/usr/local/bin" "$SOURCE/files/usr/local/sbin"
-cp -r "$REPO_ROOT/helpers/pingbus" "$REPO_ROOT/helpers/agent_bus" "$SOURCE/helpers/"
+cp -r "$REPO_ROOT/helpers/pingbus" "$REPO_ROOT/helpers/agent_bus" "$REPO_ROOT/helpers/stdin_text" "$SOURCE/helpers/"
 cp "$REPO_ROOT"/files/etc/systemd/system/agent-bus-* "$SOURCE/files/etc/systemd/system/"
 cp "$REPO_ROOT"/files/usr/local/share/agent-bus/resolve/*.conf "$SOURCE/files/usr/local/share/agent-bus/resolve/"
 cp "$REPO_ROOT/files/usr/local/bin/agent-bus" "$SOURCE/files/usr/local/bin/"
@@ -193,9 +199,17 @@ done
 file=$fw/$store.$zone
 touch "$file"
 case $op in
-    query) if grep -qFx -- "$rule" "$file"; then echo yes; else echo no; exit 1; fi ;;
+    query)
+        rc=0
+        grep -qFx -- "$rule" "$file" || rc=$?
+        case $rc in
+            0) echo yes ;;
+            1) echo no; exit 1 ;;
+            *) exit "$rc" ;;
+        esac
+        ;;
     add) grep -qFx -- "$rule" "$file" || printf '%s\n' "$rule" >>"$file"; echo success ;;
-    remove) awk -v r="$rule" '$0 != r' "$file" >"$file.new"; mv "$file.new" "$file"; echo success ;;
+    remove) next=$(mktemp -- "$file.new.XXXXXXXXXX") || exit 1; awk -v r="$rule" '$0 != r' "$file" >"$next"; mv "$next" "$file"; echo success ;;
 esac
 EOF
 
@@ -458,7 +472,8 @@ done
 check "the pin is installed" "yes" "$(same "$ROOT/usr/local/share/agent-bus/tuwunel.pin" "$SOURCE/files/usr/local/share/agent-bus/tuwunel.pin")"
 check "/var/lib/agent-bus is 0700" "700" "$(mode "$ROOT/var/lib/agent-bus")"
 check "the asset was downloaded once" "1" "$(count '^curl .*releases/download/v1.9.3/v1.9.3-release-all-x86_64-v1-linux-gnu-tuwunel.zst' "$(LOG)")"
-check "missing packages are installed with dnf" "yes" "$(says '^dnf install -y .*python3.*firewalld.*NetworkManager.*zstd.*curl.*jq.*tcpdump' "$(LOG)")"
+check "missing packages are installed with dnf" "yes" "$(says '^dnf install -y python3 NetworkManager zstd curl jq tcpdump' "$(LOG)")"
+check "  but never firewalld, a host policy" "no" "$(says '^dnf install -y [^#]*firewalld' "$(LOG)")"
 check "the system user is created" "yes" "$(says '^useradd --system .*agent-bus$' "$(LOG)")"
 check "systemd is reloaded for the new units" "yes" "$(says '^systemctl daemon-reload' "$(LOG)")"
 check "the dummy interface is added with the bus address" "yes" \
@@ -649,7 +664,11 @@ check "and the run says CHANGED" "yes" "$(says $'^CHANGED\t' "$OUT")"
 echo "== team: a description changed (Plan 00201 S-A4)"
 cp "$T/tuwunel.toml" "$SCRATCH/toml.before"
 cp "$DROPIN" "$SCRATCH/dropin.before"
-jq '. + {description: "Builds the example site"}' "$TF" >"$TF.new" && mv "$TF.new" "$TF"
+TF_NEXT=$(mktemp -- "$TF.new.XXXXXXXXXX") || {
+    echo "FATAL: cannot create a temporary beside $TF" >&2
+    exit 1
+}
+jq '. + {description: "Builds the example site"}' "$TF" >"$TF_NEXT" && mv "$TF_NEXT" "$TF"
 run team --team-file "$TF"
 check "a team file differing only in description is applied" "0" "$RC"
 check "  and the homeserver is not restarted" "0" "$(count '^systemctl (start|restart|stop)' "$(LOG)")"
@@ -971,6 +990,24 @@ check "a second remove succeeds" "0" "$RC"
 check "  and changes nothing" "" "$(cat "$OUT")"
 run remove --team alpha --purge
 check "--purge removes the data" "no" "$(exists "$ROOT/var/lib/agent-bus/alpha")"
+
+echo "== the read-only sudoers rule play-agent-bus.yml installs"
+# The rule lets a desktop user's team tools read the bus without a password: two read-only
+# agent-bus verbs, each anchored, and nothing else. Read as "<command path><TAB><regex>" lines.
+SUDOERS_TEMPLATE="$REPO_ROOT/files/etc/sudoers.d/agent-bus-read-only.j2"
+python3 -I - "$SUDOERS_TEMPLATE" "$SCRATCH/sudo-rules" <<'PYEOF'
+import re
+import sys
+
+source, dest = sys.argv[1:3]
+text = open(source, encoding="utf-8").read().replace("\\\n", " ")
+rules = re.findall(r"(/\S+) (\^[^$]*\$)", text.split("NOPASSWD:", 1)[1])
+with open(dest, "w", encoding="utf-8") as handle:
+    handle.writelines(f"{path}\t{regex}\n" for path, regex in rules)
+PYEOF
+check "the sudoers template grants exactly two read-only commands" \
+    $'/usr/local/bin/agent-bus\t^list [a-z][a-z0-9-]*$\n/usr/local/bin/agent-bus\t^human devices [a-z][a-z0-9-]* [a-z][a-z0-9_-]*$' \
+    "$(cat "$SCRATCH/sudo-rules")"
 
 echo
 printf 'passed: %d failed: %d\n' "$passed" "$failed"

@@ -1,6 +1,6 @@
 # Plan 00248: teams quick launch
 
-**Status**: Not Started (plan only; owner decisions D1-D11 open, recommendations stated)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/78; a fresh plan is made there
 **Created**: 2026-11-06
 **Owner**: joseph
 **Priority**: Medium

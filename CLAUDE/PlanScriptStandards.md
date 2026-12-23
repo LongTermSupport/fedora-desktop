@@ -144,6 +144,23 @@ continuing is right, because the alternative is leaking everything after the fir
 failure. Each failure is named. Registering a name that is not a function fails at
 registration, where the script can still be fixed.
 
+**Throwaway git repositories go under `PLAN_GIT_TMP`, never the run directory.** `PLAN_RUN_DIR`
+is inside the checkout, so a fixture repository made there leaves a nested `.git` in every
+worktree that runs the script, which blocks the worktree's removal and its merged branch's
+deletion (issue #697). A script sources `CLAUDE/Plan/_git-tmp.inc.bash` after the library
+(it is its own file because the library is on the bash-limits ratchet), calls `plan_git_tmp` as
+a plain statement after `plan_init`, and names `"${PLAN_GIT_TMP}"` on each `git init`, `git clone`,
+`git worktree add` or `git submodule add` line: a fresh directory under the system temp, removed
+on the way out with or without a run log, and inherited by a script it runs. A repository kept
+between runs (a mirror, a clone the script works in) is no exception to staying out of the
+checkout, `untracked/` included: source `CLAUDE/Plan/_git-cache.inc.bash` and call
+`plan_git_cache <name>` on the git line, assigning the path before git runs
+(`if ! repo="$(plan_git_cache <name>)" || ! git init --quiet --bare "${repo}"; then return 1; fi`:
+a failing call inside git's own arguments would hand git an empty path). The path is
+`${XDG_CACHE_HOME:-~/.cache}/fedora-desktop/plan-<NNNNN>/<name>`; only the directory it sits in
+is made, so the script can still test whether the repository exists. Rule
+[plan-git-repo-in-checkout](QA.md#plan-git-repo-in-checkout) holds every plan script to both.
+
 **Run logs are UNSCRUBBED and live under `untracked/plan-runs/<plan>/<script>/<timestamp>/`**,
 and the library says so on every run. A play can stream vault-decrypted values, so the
 *location* carries the rule: `untracked/` is excluded wholesale and is self-excluding, so a
@@ -205,6 +222,18 @@ possible, but records every failure by name and exits non-zero.
 its abort would terminate only the subshell and control would flow on to the next leg — the
 run would look aborted while actually continuing. The library detects that misuse via
 `BASH_SUBSHELL` and takes the whole run down rather than half-obeying.
+
+**A leg fails at its first failing command, not only its last.** Bash ignores `set -e` in
+everything run as a condition (`if ! "$@"`, `"$@" ||`), functions included, so a runner that
+tests its leg that way lets a failed middle step through. `plan_deploy_leg` therefore runs the
+leg as a plain statement in the caller's shell, needs the caller's `set -e` (R1) and refuses
+without it; a leg can still set variables for the legs after it. Cleanups run each in a
+`set -e` subshell (`_plan_run_cleanups`). **`plan_gather_leg` is the exception:** its legs
+hand values on to later legs (a "not judged" flag, a revision found for the next leg to
+build), so it runs them in this shell as a condition, `set -e` is ignored inside them, and
+**every step in a gather leg carries `|| return 1`** (or an `if`). `scripts/test-planlib.bash`
+proves the deploy leg and the cleanups stop at a failing middle command, and forbids any
+other runner in the library running a handed command as a condition.
 
 ### R8 — No blanket confirmation prompt; running the script IS the consent
 

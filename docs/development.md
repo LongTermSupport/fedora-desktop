@@ -351,8 +351,9 @@ ansible desktop -m setup --tree /tmp/facts
 It checks only what the diff touches (`--base origin/F44` covers a burst of local commits).
 A protected branch (F44) moves only to a commit GitHub CI passed: push to a `ci/<topic>`
 branch first, where CI runs `qa-changed.bash` in diff mode against F44's tip, then push that
-same commit to F44 once CI is green. `./scripts/qa-all.bash` runs every gate; CI runs it on F44
-after the move, and a red run there is fixed forward.
+same commit to F44 once CI is green; F44's own push is judged again in diff mode, and a red run
+there is fixed forward. `./scripts/qa-all.bash` runs every gate; CI runs it on a release, a tag,
+a manual run, or a push that changes the QA tooling or its pins.
 
 See `CLAUDE/QA.md` for full details on what each check covers.
 

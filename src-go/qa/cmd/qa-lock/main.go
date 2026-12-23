@@ -17,6 +17,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/qalock"
+	"golang.org/x/mod/modfile"
 )
 
 const (
@@ -24,17 +25,20 @@ const (
 	exitInterrupted = 130
 )
 
-const usageText = `usage: qa-lock [--no-wait] --name NAME --root DIR -- COMMAND [ARG...]
+const usageText = `usage: qa-lock [--no-wait] [--toolchain-of GO.MOD] --name NAME --root DIR -- COMMAND [ARG...]
 
 Runs COMMAND under the QA lock of the repository at DIR (QA never runs in parallel), named NAME
 in the lock's record, at nice 19 and ionice idle. While another QA run holds the lock this
 waits, naming that run on stderr once and then every minute; inside a QA run that holds it,
 it waits for nothing. COMMAND's exit code is qa-lock's.
 
-  --no-wait       exit 2 at once, naming the holder, if another QA run holds the lock
-  --name NAME     what the lock's record calls this run (e.g. qa-go-qa)
-  --root DIR      the checkout whose repository's lock is taken
-  -h, --help      this text
+  --no-wait              exit 2 at once, naming the holder, if another QA run holds the lock
+  --toolchain-of GO.MOD  run COMMAND with GOTOOLCHAIN set to that go.mod's toolchain line, so
+                         go runs on the Go CI runs on, fetched and checked by go itself;
+                         a go.mod with no toolchain line is exit 2
+  --name NAME            what the lock's record calls this run (e.g. qa-go-qa)
+  --root DIR             the checkout whose repository's lock is taken
+  -h, --help             this text
 
 QA_LOCK_TIMEOUT   the longest wait as a Go duration (default: as long as the lock is held).
 QA_FULL_PRIORITY  1 runs at the priority started with.
@@ -75,9 +79,9 @@ func osDeps() deps {
 
 // options is the parsed command line.
 type options struct {
-	help, noWait bool
-	name, root   string
-	command      []string
+	help, noWait            bool
+	name, root, toolchainOf string
+	command                 []string
 }
 
 func run(ctx context.Context, args []string, d deps) int {
@@ -100,6 +104,15 @@ func held(ctx context.Context, args []string, d deps, out, errOut *emit.Emitter)
 		out.Block(usageText)
 		return 0
 	}
+	var env []string
+	if opts.toolchainOf != "" {
+		toolchain, err := toolchainLine(opts.toolchainOf)
+		if err != nil {
+			errOut.Line(fmt.Sprintf("ERROR: %s: %v", opts.name, err))
+			return exitCannotRun
+		}
+		env = []string{"GOTOOLCHAIN=" + toolchain}
+	}
 	release, err := d.taker(opts.name)(ctx, opts.root, opts.noWait)
 	if err != nil {
 		if ctx.Err() != nil || errors.Is(err, context.Canceled) {
@@ -108,7 +121,7 @@ func held(ctx context.Context, args []string, d deps, out, errOut *emit.Emitter)
 		errOut.Line(fmt.Sprintf("ERROR: %s: %v", opts.name, err))
 		return exitCannotRun
 	}
-	code := runCommand(ctx, d, opts, errOut)
+	code := runCommand(ctx, d, opts, env, errOut)
 	if err := release(); err != nil {
 		errOut.Line(fmt.Sprintf("ERROR: %s: cannot release the QA lock: %v", opts.name, err))
 		return exitCannotRun
@@ -116,9 +129,26 @@ func held(ctx context.Context, args []string, d deps, out, errOut *emit.Emitter)
 	return code
 }
 
-// runCommand runs the command with this process's streams and returns its exit code.
-func runCommand(ctx context.Context, d deps, opts options, errOut *emit.Emitter) int {
-	res, err := d.runner.Run(ctx, proc.Cmd{Argv: opts.command, Stdin: d.stdin, StdoutTo: d.stdout, StderrTo: d.stderr})
+// toolchainLine is the toolchain a go.mod names ("go1.26.11"); a go.mod with none is an error.
+func toolchainLine(goMod string) (string, error) {
+	data, err := os.ReadFile(goMod)
+	if err != nil {
+		return "", fmt.Errorf("cannot read %s for its toolchain line: %w", goMod, err)
+	}
+	mod, err := modfile.Parse(goMod, data, nil) // ParseLax drops the toolchain line
+	if err != nil {
+		return "", fmt.Errorf("cannot parse %s: %w", goMod, err)
+	}
+	if mod.Toolchain == nil {
+		return "", fmt.Errorf("%s has no toolchain line, so there is no Go to run the gate on", goMod)
+	}
+	return mod.Toolchain.Name, nil
+}
+
+// runCommand runs the command with this process's streams and env added, and returns its exit
+// code.
+func runCommand(ctx context.Context, d deps, opts options, env []string, errOut *emit.Emitter) int {
+	res, err := d.runner.Run(ctx, proc.Cmd{Argv: opts.command, Env: env, Stdin: d.stdin, StdoutTo: d.stdout, StderrTo: d.stderr})
 	switch {
 	case err != nil:
 		errOut.Line(fmt.Sprintf("ERROR: %s: cannot run %s: %v", opts.name, opts.command[0], err))
@@ -142,15 +172,18 @@ func parseArgs(args []string) (options, error) {
 			return opts, nil
 		case "--no-wait":
 			opts.noWait = true
-		case "--name", "--root":
+		case "--name", "--root", "--toolchain-of":
 			if i+1 >= len(args) || args[i+1] == "" || args[i+1][0] == '-' {
 				return options{}, fmt.Errorf("%s needs a value", arg)
 			}
 			i++
-			if arg == "--name" {
+			switch arg {
+			case "--name":
 				opts.name = args[i]
-			} else {
+			case "--root":
 				opts.root = args[i]
+			default:
+				opts.toolchainOf = args[i]
 			}
 		case "--":
 			opts.command = args[i+1:]

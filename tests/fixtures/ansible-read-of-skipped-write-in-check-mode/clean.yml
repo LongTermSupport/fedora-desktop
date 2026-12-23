@@ -1,0 +1,148 @@
+# Fixture for the read-of-skipped-write-in-check-mode rule of src-go/qa/ansible: nothing in
+# this file may be reported. The plays are valid for ansible-playbook --syntax-check.
+
+- hosts: localhost
+  tasks:
+    - name: Download the archive
+      ansible.builtin.get_url:
+        url: "{{ asset_url }}"
+        dest: "{{ cache_dir }}/{{ asset }}"
+      when: not ansible_check_mode
+
+    # Skipped with the download.
+    - name: Unpack the archive
+      ansible.builtin.unarchive:
+        src: "{{ cache_dir }}/{{ asset }}"
+        dest: /opt/tool
+        remote_src: true
+      when: not ansible_check_mode
+
+    # Copied from the controller, not read on the host.
+    - name: Copy a file from the controller
+      ansible.builtin.copy:
+        src: "{{ cache_dir }}/{{ asset }}"
+        dest: /usr/local/bin/other
+
+    # A source nothing earlier writes.
+    - name: Copy a file already on the host
+      ansible.builtin.copy:
+        src: /etc/example/base.conf
+        dest: /etc/example/copy.conf
+        remote_src: true
+
+    - block:
+        - name: Unpack in a guarded block
+          ansible.builtin.unarchive:
+            src: "{{ cache_dir }}/{{ asset }}"
+            dest: /opt/tool2
+            remote_src: true
+      when: not ansible_check_mode
+
+- hosts: localhost
+  tasks:
+    # A write that is not skipped under --check leaves its file for the reader to find.
+    - name: Write a file
+      ansible.builtin.copy:
+        content: ""
+        dest: /var/tmp/made/file
+
+    - name: Copy it on the host
+      ansible.builtin.copy:
+        src: /var/tmp/made/file
+        dest: /var/tmp/made/file2
+        remote_src: true
+
+    # A reader before the writer is not this rule's.
+    - name: Read first
+      ansible.builtin.copy:
+        src: /var/tmp/later/file
+        dest: /var/tmp/earlier/file
+        remote_src: true
+
+    - name: Write later
+      ansible.builtin.copy:
+        content: ""
+        dest: /var/tmp/later/file
+      when: not ansible_check_mode
+
+# The plays of one file run as one list, so a repository added in one play is still added
+# in the next: this play, which adds none, comes before the one that does.
+- hosts: localhost
+  tasks:
+    # A repository removed writes nothing a later install reads.
+    - name: Remove a repository
+      ansible.builtin.yum_repository:
+        name: retired
+        state: absent
+
+    - name: Install from Fedora
+      ansible.builtin.dnf:
+        name: base-tool
+        state: present
+
+    # A shell that only reads the repository files is no writer.
+    - name: List the repository files
+      ansible.builtin.command:
+        argv: [ls, /etc/yum.repos.d]
+      register: repo_files
+      changed_when: false
+      check_mode: false
+
+    - name: Install another from Fedora
+      ansible.builtin.dnf:
+        name: other-tool
+        state: present
+
+- hosts: localhost
+  tasks:
+    # An install before the repository task is not this rule's.
+    - name: Install from Fedora first
+      ansible.builtin.dnf:
+        name: base-tool
+        state: present
+
+    - name: Add a vendor repository
+      ansible.builtin.yum_repository:
+        name: vendor
+        description: vendor
+        baseurl: https://repo.example.com/vendor
+      register: vendor_repo
+
+    # Skipped only where --check leaves the repository unwritten.
+    - name: Install from the vendor repository
+      ansible.builtin.dnf:
+        name: vendor-tool
+        state: present
+      when: not (ansible_check_mode and vendor_repo is changed)
+
+    - name: Packages in a block skipped under --check
+      when: not ansible_check_mode
+      block:
+        - name: Install another package from it
+          ansible.builtin.package:
+            name: vendor-extra
+            state: present
+
+    # A removal needs no repository; an upgrade of everything finds what is there.
+    - name: Remove an old package
+      ansible.builtin.dnf:
+        name: old-tool
+        state: absent
+
+    - name: Update every package
+      ansible.builtin.dnf:
+        name: "*"
+        state: latest
+
+    # A release package installed from its URL reads no repository.
+    - name: Install a release package
+      ansible.builtin.dnf:
+        name: https://download.example.com/vendor-release-44.noarch.rpm
+        state: present
+      register: vendor_release
+
+    - name: Install from both
+      ansible.builtin.dnf:
+        name: vendor-driver
+        state: present
+      when: not (ansible_check_mode and (vendor_repo is changed or vendor_release is changed))

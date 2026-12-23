@@ -12,13 +12,17 @@
     root_dir: "{{ lookup('ansible.builtin.config', 'CONFIG_FILE') | dirname }}"
     scope: general   # general | gnome | server — see CLAUDE/AnsibleStyle.md
     audience: all   # all | developer — see CLAUDE/AnsibleStyle.md
-    # hifi-rs configuration
-    # Set to "latest" for automatic version detection or specify version like "0.3.8"
-    hifiRsVersion: "latest"
+    # hifi-rs, pinned by version and checksum; vars/version-pins.yml names this var. One
+    # build per architecture, keyed as Fedora names it. The release publishes no digests, so
+    # each sha256 is computed from the download; bump them with the version.
+    # @see https://github.com/iamdb/hifi.rs/releases
+    hifiRsVersion: "0.3.8"
+    hifiRsBuilds:
+      x86_64: {asset: hifi-rs-x86_64-unknown-linux-gnu.tar.gz, sha256: f75915ce262c5fff6fa0b136e9026922eba40c61f3e670bea384b807f8c4881a}
+      aarch64: {asset: hifi-rs-aarch64-unknown-linux-gnu.tar.gz, sha256: 6c4ae3b2ad1a66b4d56884ceaa1790e98db24fce9c29c6119110c3a8f7751aed}
+    hifiRsBuild: "{{ hifiRsBuilds[ansible_facts['architecture']] }}"
+    hifiRsUrl: "https://github.com/iamdb/hifi.rs/releases/download/v{{ hifiRsVersion }}/{{ hifiRsBuild.asset }}"
     hifiRsPath: "/home/{{ user_login }}/.local/bin/hifi-rs"
-    # hifi-rs publishes one gnu build per architecture, named by Fedora's arch names.
-    hifiRsArchs: [x86_64, aarch64]
-    hifiRsAsset: "hifi-rs-{{ ansible_facts['architecture'] }}-unknown-linux-gnu.tar.gz"
 
     # Anchored MPRIS-identity regexes for players that scrobble themselves, so
     # Rescrobbled configuration for Last.fm scrobbling
@@ -29,32 +33,12 @@
     rescrobbledUrl: "https://github.com/InputUsername/rescrobbled/releases/download/v{{ rescrobbledVersion }}/rescrobbled"
     rescrobbledPath: "/home/{{ user_login }}/.local/bin/rescrobbled"
   tasks:
-    - name: Fail on an architecture hifi-rs publishes no build for
+    - name: Fail on an architecture with no pinned hifi-rs build
       ansible.builtin.assert:
-        that: ansible_facts['architecture'] in hifiRsArchs
-        fail_msg: "hifi-rs: no build for {{ ansible_facts['architecture'] }} (published: {{ hifiRsArchs | join(', ') }})"
+        that: ansible_facts['architecture'] in hifiRsBuilds
+        fail_msg: "hifi-rs: no build pinned for {{ ansible_facts['architecture'] }} (pinned: {{ hifiRsBuilds | list | join(', ') }})"
       tags:
         - hifi-rs
-
-    # Version detection for hifi-rs
-    - name: Get latest hifi-rs version
-      ansible.builtin.shell: |
-        set -euo pipefail
-        curl -s https://api.github.com/repos/iamdb/hifi.rs/releases/latest |
-        jq -r '.tag_name' | sed 's/^v//'
-      args:
-        executable: /bin/bash
-      register: hifiRsLatestVersion
-      when: hifiRsVersion == "latest"
-      changed_when: false
-
-    - name: Set hifi-rs version
-      ansible.builtin.set_fact:
-        hifiRsVersionFinal: "{{ hifiRsLatestVersion.stdout if hifiRsVersion == 'latest' else hifiRsVersion }}"
-
-    - name: Set hifi-rs URL
-      ansible.builtin.set_fact:
-        hifiRsUrl: "https://github.com/iamdb/hifi.rs/releases/download/v{{ hifiRsVersionFinal }}/{{ hifiRsAsset }}"
 
     # Prints one marker line on stdout as its payload (UNCHANGED / INSTALLED) so
     # changed_when reflects what the script actually did; the human-readable
@@ -64,7 +48,7 @@
         set -exuo pipefail
         if [[ -f {{ hifiRsPath }} ]]; then
           installedVersion="$(hifi-rs --version | grep -Po '[0-9.]+')"
-          desiredVersion="{{ hifiRsVersionFinal }}"
+          desiredVersion="{{ hifiRsVersion }}"
           if  [[ "$installedVersion" == "$desiredVersion" ]]; then
             echo "installed version $installedVersion is the same as the desired version $desiredVersion" >&2
             echo "HIFIRS_UNCHANGED"
@@ -74,7 +58,8 @@
         cd /home/{{ user_login }}/Downloads
         rm -rf hifi-rs*
         wget "{{ hifiRsUrl }}"
-        tar -xf "{{ hifiRsAsset }}"
+        echo "{{ hifiRsBuild.sha256 }}  {{ hifiRsBuild.asset }}" | sha256sum -c - >&2
+        tar -xf "{{ hifiRsBuild.asset }}"
         mv -f hifi-rs "{{ hifiRsPath }}"
         echo "HIFIRS_INSTALLED"
       args:
@@ -166,6 +151,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0700"
+          register: qobuz_dir_l148
 
         # Contains the Last.fm API key + secret in plaintext, so lock it to 0600 and
         # suppress logging/diff so `--diff` runs never print the credentials.
@@ -206,6 +192,7 @@
               no_log: true
               diff: false
               notify: Restart rescrobbled
+              when: not (ansible_check_mode and qobuz_dir_l148 is changed)
           rescue:
             # Only the module msg: the content and diff hold the Last.fm key and secret.
             - name: Stop because the rescrobbled config could not be written
@@ -223,6 +210,7 @@
             owner: "{{ user_login }}"
             group: "{{ user_login }}"
             mode: "0755"
+          register: qobuz_dir_l205
 
         - name: Rescrobbled Systemd Config
           ansible.builtin.copy:
@@ -234,6 +222,8 @@
               After=network-online.target
 
               [Service]
+              # ~/.local/bin holds the user's commands; a user manager started at boot has none of it.
+              Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
               ExecStart=%h/.local/bin/rescrobbled
 
               [Install]
@@ -243,6 +233,7 @@
             group: "{{ user_login }}"
             mode: "0644"
           notify: Restart rescrobbled
+          when: not (ansible_check_mode and qobuz_dir_l205 is changed)
 
         - name: Check for Session File For Rescrobbled
           ansible.builtin.stat:
@@ -370,57 +361,43 @@
       args:
         executable: /bin/bash
       register: hifirs_api_check
-      failed_when: false  # FAIL-FAST-OK: probe — checking if Qobuz credentials are set
+      failed_when: false  # FAIL-FAST-OK: probe-then-fail — the next task fails on any failure, with hifi-rs's output
       changed_when: false
+      check_mode: false
 
-    - name: Manual hifi-rs Setup Required
-      block:
-        # PAUSE-OK: waits while the owner configures hifi-rs with Qobuz credentials; the next task checks the API
-        - name: Display hifi-rs Setup Instructions
-          ansible.builtin.pause:
-            prompt: |2
+    # The search fails alike for credentials never set, a network failure and a hifi-rs that
+    # cannot run, so a failure is not read as "not configured": the play stops with what
+    # hifi-rs said and the setup steps, and the owner re-runs it once the cause is fixed.
+    - name: Fail Unless hifi-rs Can Search Qobuz
+      ansible.builtin.fail:
+        msg: |2
 
-              ============================================
-              HIFI-RS SETUP REQUIRED
-              ============================================
+          ============================================
+          HIFI-RS COULD NOT SEARCH QOBUZ (exit {{ hifirs_api_check.rc }})
+          ============================================
 
-              Please configure hifi-rs with your Qobuz credentials.
-              Run the following commands in a NEW terminal:
+          hifi-rs said:
+          {{ hifirs_api_check.stdout }}
 
-              1. Set your Qobuz username:
-                 hifi-rs config username
+          If that is about credentials, configure hifi-rs in a terminal, then re-run this play:
 
-              2. Set your Qobuz password:
-                 hifi-rs config password
+          1. Set your Qobuz username:
+             hifi-rs config username
 
-              3. Set audio quality (recommended: hifi192):
-                 hifi-rs config default-quality
-                 Options: mp3, cd, hifi96, hifi192
+          2. Set your Qobuz password:
+             hifi-rs config password
 
-              4. Test that the API works:
-                 hifi-rs api search mozart -o json
+          3. Set audio quality (recommended: hifi192):
+             hifi-rs config default-quality
+             Options: mp3, cd, hifi96, hifi192
 
-              5. Test playback with a Qobuz URL:
-                 play https://play.qobuz.com/album/v7hnd6neb7w0b
+          4. Test that the API works:
+             hifi-rs api search mozart -o json
 
-              Press ENTER here once configuration is complete...
+          5. Test playback with a Qobuz URL:
+             play https://play.qobuz.com/album/v7hnd6neb7w0b
 
-        - name: Verify hifi-rs API Access
-          ansible.builtin.shell: |
-            set -euo pipefail
-            hifi-rs api search test -o json
-          args:
-            executable: /bin/bash
-          register: hifirs_api_verify
-          changed_when: false
-
-        - name: Display Success Message
-          ansible.builtin.debug:
-            msg: |
-              ✓ hifi-rs successfully configured and ready!
-              ✓ You can now use: play <qobuz_url>
-
-              Example: play https://play.qobuz.com/album/v7hnd6neb7w0b
+          Anything else (no network, hifi-rs not starting) is fixed first.
       when: hifirs_api_check.rc != 0 or 'error' in hifirs_api_check.stdout.lower() or 'unauthorized' in hifirs_api_check.stdout.lower()
 
     # Final summary
@@ -431,7 +408,7 @@
           - Qobuz Apps Installation Complete!
           - ============================================
           - ""
-          - ✓ hifi-rs {{ hifiRsVersionFinal }} installed (CLI player)
+          - ✓ hifi-rs {{ hifiRsVersion }} installed (CLI player)
           - "{{ ('✓ rescrobbled ' ~ rescrobbledVersion ~ ' installed and running') if (qobuz_scrobble | bool) else ('- Last.fm scrobbling skipped this run (no API details given; the next run asks again)' if (rescrobbled_has_build | bool) else '- Last.fm scrobbling skipped: rescrobbled has no ' ~ ansible_facts['architecture'] ~ ' build') }}"
           - ""
           - "Usage:"

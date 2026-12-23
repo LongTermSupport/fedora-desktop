@@ -86,7 +86,7 @@ func (g *gate) scanLanguage(ctx context.Context, lang language, rules string, fi
 	}
 	found := make([]finding, 0, len(rep.Results))
 	for _, r := range rep.Results {
-		found = append(found, finding{path: semgrepreport.Tidy(r.Path), line: r.Start.Line, rule: r.CheckID})
+		found = append(found, finding{path: semgrepreport.Tidy(r.Path), line: r.Start.Line, rule: r.Rule()})
 	}
 	return outcome{found: found, scanned: rep.ScannedCount()}, nil
 }
@@ -99,6 +99,9 @@ func (g *gate) finish(got outcome) ExitCode {
 		return cmp.Or(strings.Compare(a.path, b.path), cmp.Compare(a.line, b.line), strings.Compare(a.rule, b.rule))
 	})
 	found = slices.Compact(found)
+	if len(g.proved) > 0 {
+		fmt.Fprintf(&g.stdout, "proved: %s\n", strings.Join(g.proved, ", "))
+	}
 	if len(found) == 0 {
 		fmt.Fprintf(&g.stdout, "passed: %d failed: 0\n", scanned)
 		return ExitOK

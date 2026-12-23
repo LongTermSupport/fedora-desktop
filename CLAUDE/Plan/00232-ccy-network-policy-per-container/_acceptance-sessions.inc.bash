@@ -2,7 +2,7 @@
 #
 # _acceptance-sessions.inc.bash — the throwaway sessions acceptance.bash launches, judges and
 # removes: the two seated ones in the checkout, and an unseated one in a throwaway project
-# directory (CONNECT_KEY in CONNECT_DIR, a new git repository under the run directory) for the
+# directory (CONNECT_KEY in CONNECT_DIR, a new git repository under PLAN_GIT_TMP) for the
 # `ccy --connect` check, so that check reaches no live session of the checkout. Their launch,
 # the waits for their container and seat, their end, the parking of their seats and the
 # teardown. Sourced by acceptance.bash after its constants (SEAT_A, SEAT_B, CONNECT_KEY, TEAM,
@@ -98,7 +98,9 @@ launch() {
 # start <seat> — a seated session in the checkout, and its seat claimed.
 start() {
     local seat="$1"
-    launch "${seat}" "${PLAN_REPO_ROOT}" --teams "${seat}@${TEAM}" || return 1
+    # --fresh: a named seat with no recorded conversation is refused (issue 417), and this
+    # throwaway session never wants an earlier one.
+    launch "${seat}" "${PLAN_REPO_ROOT}" --teams "${seat}@${TEAM}" --fresh || return 1
     poll "${seat}" "${READY_S}" "session ${seat}'s seat claimed" seat_ready "${seat}" || return 1
     printf '==> session %s: seat %s@%s claimed\n' "${seat}" "${seat}" "${TEAM}"
 }
@@ -115,15 +117,15 @@ connect_home() {
     printf '%s/.claude-tokens/ccy/projects/%s\n' "${HOME}" "$(printf '%s' "$1" | sha256sum | cut -c1-16)"
 }
 
-# start_connect — an unseated session in a new git repository under the run directory, its own
-# ccy project, with the checkout's Quick Launch choices (token, keys), no team, and the podman
-# network: what a plain ccy launch with no network chosen joins. It is named, so the shape does
-# not hang on how the installed launcher replays an empty saved network: a session on pasta
-# (--no-network) can join no network at all.
+# start_connect — an unseated session in a new git repository under PLAN_GIT_TMP (outside the
+# checkout), its own ccy project, with the checkout's Quick Launch choices (token, keys), no
+# team, and the podman network: what a plain ccy launch with no network chosen joins. It is
+# named, so the shape does not hang on how the installed launcher replays an empty saved
+# network: a session on pasta (--no-network) can join no network at all.
 start_connect() {
-    CONNECT_DIR="${PLAN_RUN_DIR}/np232-connect"
+    CONNECT_DIR="${PLAN_GIT_TMP:?}/np232-connect"
     mkdir -p -- "${CONNECT_DIR}/.claude/ccy" || return 1
-    git -C "${CONNECT_DIR}" init -q || return 1
+    git -C "${PLAN_GIT_TMP}/np232-connect" init -q || return 1
     awk '/^LAST_TEAMS=/ { print "LAST_TEAMS=\"\""; next } /^LAST_NETWORK=/ { print "LAST_NETWORK=\"podman\""; next } { print }' \
         "${LAST_LAUNCH}" >"${CONNECT_DIR}/.claude/ccy/.last-launch.conf" || return 1
     chmod 600 -- "${CONNECT_DIR}/.claude/ccy/.last-launch.conf" || return 1

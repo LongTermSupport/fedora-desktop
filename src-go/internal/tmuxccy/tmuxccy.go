@@ -8,12 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // Socket is the tmux server name every call uses.
@@ -81,6 +83,9 @@ type Tmux struct {
 	// Socket is the tmux server name; empty means the CCY server (Socket). A test points it at a
 	// private server.
 	Socket string
+	// SocketPath is a server named by its socket's path (`tmux -S`), such as a v2 LXC seat's own
+	// server; it wins over Socket.
+	SocketPath string
 	// Now, Sleep and LookPath are seams for take-over's waits and start-up's tool checks; nil
 	// means the real clock, time.Sleep and exec.LookPath.
 	Now      func() time.Time
@@ -88,13 +93,43 @@ type Tmux struct {
 	LookPath func(string) (string, error)
 }
 
-// Run is tmux -L <socket> <args>, the socket being ccy unless the Tmux was given another.
+// Run is tmux -L <socket> <args>, the socket being ccy unless the Tmux was given another, or
+// tmux -S <path> <args> on a server named by its socket's path.
+//
+// Every word is a word, never a command separator: each passes through commandWords.
 func (t *Tmux) Run(ctx context.Context, args ...string) (execx.Result, error) {
-	res, err := t.Runner.Run(ctx, execx.Cmd{Name: tmuxBinary, Args: append([]string{"-L", t.socket()}, args...)})
+	cmd := execx.Cmd{Name: tmuxBinary, Args: slices.Concat([]string{"-L", t.socket()}, commandWords(args))}
+	if t.SocketPath != "" {
+		cmd = execx.Cmd{Name: tmuxBinary, Args: slices.Concat([]string{"-S", t.SocketPath}, commandWords(args))}
+	}
+	res, err := t.Runner.Run(ctx, cmd)
 	if err != nil {
 		return res, fmt.Errorf("tmux %s: %w", strings.Join(args, " "), err)
 	}
 	return res, nil
+}
+
+// commandWord is w as tmux's command parser must be given it to hand w back: a word ending in
+// ';' would end the command it is in, and the words after it would run as tmux commands (Plan
+// 00266 finding 2). tmux drops a word's final ';' and ends the command there, unless the
+// character before it is a backslash, which it turns into the ';' instead. So the final ';'
+// gains one backslash, whatever precedes it; a word not ending in ';' is never changed.
+// TestRunWithRealTmuxKeepsAWordEndingInASemicolon holds this against the tmux installed, and
+// lib/tmux-session.bash's ccy_tmux_start_detached spells the same escape for the shell.
+func commandWord(w string) string {
+	if strings.HasSuffix(w, ";") {
+		return w[:len(w)-1] + `\;`
+	}
+	return w
+}
+
+// commandWords is each of ws through commandWord.
+func commandWords(ws []string) []string {
+	out := make([]string, len(ws))
+	for i, w := range ws {
+		out[i] = commandWord(w)
+	}
+	return out
 }
 
 // stderrOf is what a refused command wrote to stderr, which is how tmux says why.
@@ -105,21 +140,12 @@ func stderrOf(err error) string {
 	return ""
 }
 
-func mentions(msg string, needles ...string) bool {
-	for _, n := range needles {
-		if strings.Contains(msg, n) {
-			return true
-		}
-	}
-	return false
-}
-
 // List is every session on the server. No server yet is the normal first-run state and an
 // empty list; any other failure is real.
 func (t *Tmux) List(ctx context.Context) ([]Session, error) {
 	res, err := t.Run(ctx, "list-sessions", "-F", "#{session_name} #{session_attached} #{session_path}")
 	if err != nil {
-		if mentions(stderrOf(err), "no server running", "No such file or directory") {
+		if goneAnswer(err, serverGone) {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("tmux list-sessions failed: %w", err)
@@ -147,11 +173,11 @@ func (t *Tmux) List(ctx context.Context) ([]Session, error) {
 // hook's own view. ErrSessionGone when the session or server is not there.
 func (t *Tmux) Clients(ctx context.Context, name string) ([]Client, error) {
 	res, err := t.Run(ctx, "list-clients", "-t", "="+name, "-F", "#{client_tty} #{client_activity}")
-	if err != nil {
-		msg := stderrOf(err)
-		if mentions(msg, "can't find session", "no server running", "No such file or directory") {
-			return nil, ErrSessionGone
-		}
+	switch {
+	case err == nil:
+	case goneAnswer(err, sessionGone):
+		return nil, ErrSessionGone
+	default:
 		return nil, fmt.Errorf("could not list the terminals on '%s': %w", name, err)
 	}
 	var clients []Client
@@ -200,6 +226,12 @@ func SingleAttachHookFor(socket string) string {
 	return "if-shell 'test $(tmux -L " + socket + ` list-clients -t =#{q:session_name} | wc -l) -gt 1' 'detach-client'`
 }
 
+// AttachLine is the command a person types to attach session name on the CCY server: its name as
+// an exact-match target, quoted for a shell when it needs to be.
+func AttachLine(name string) string {
+	return shellword.Join([]string{tmuxBinary, "-L", Socket, "attach-session", "-t", "=" + name})
+}
+
 // InstallHook sets the single-attach hook on the server.
 func (t *Tmux) InstallHook(ctx context.Context) error {
 	_, err := t.Run(ctx, "set-hook", "-g", "client-attached", SingleAttachHookFor(t.socket()))
@@ -229,7 +261,7 @@ func (t *Tmux) Attach(ctx context.Context, name string) (Outcome, error) {
 	}
 	t.Term.Printf("Attaching to '%s'.\n", name)
 	_, err = t.Runner.Run(ctx, execx.Cmd{
-		Name: tmuxBinary, Args: []string{"-L", t.socket(), "attach-session", "-t", "=" + name},
+		Name: tmuxBinary, Args: []string{"-L", t.socket(), "attach-session", "-t", commandWord("=" + name)},
 		Stdin: t.Stdin, Stdout: t.Stdout, Stderr: t.Stderr,
 	})
 	if err != nil {

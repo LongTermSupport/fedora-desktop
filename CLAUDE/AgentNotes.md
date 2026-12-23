@@ -128,11 +128,26 @@ entry below), is, at every commit, exactly what needs running **now**:
 - **Something needs running: add it,** in dependency order. If a triage needs a flag, put
   it on the plan's line.
 - **It has run and is done: remove it,** in the commit that records the result.
+- **A small urgent entry need not wait behind the queue:** `meta-deploy.bash --only <entry>`
+  (repeatable; the entry's path, or its whole line as listed, quoted) runs just the named
+  entries, in list order, with the same summary, capture and owner steps, and leaves the rest
+  queued. An unknown name is refused with the queued entries listed. The path alone is refused
+  when two entries share it, unless one entry's whole line is that bare path, which then runs.
+  `--list` prints the quoted `--only` line beside each entry that needs one. When asking a host
+  agent for such a run, hand over the exact `--only` line; the full run stays the default (#488).
 - **Prune after every run, as the first thing done with its results.** The run's verdict
   is `untracked/plan-runs/_meta-deploy/<newest>/summary.txt`. As soon as the owner says a
   run has finished, read it, take every unit that PASSed out of the list, and commit that
   with the results, before starting other work. Only a unit that failed, or a run that is
-  still owed, stays in.
+  still owed, stays in. That summary lives only on the machine that ran it (it is untracked),
+  so a run on the owner's or host agent's machine is invisible here until it is read back:
+  every request to run meta asks for the summary's PASS and FAIL lines in the reply, and the
+  prune is made from that reply. Owner, 2 Dec: "i am also wondering why this step si still in
+  meta - surely its done now?"
+- **A done entry leaves the list.** The commit that records a plan's run as passed, or
+  marks the plan Complete, removes that plan's entries in the same commit; an entry never
+  outlives the plan or play change it was queued for. Each entry left is one whose run is
+  still owed, and its description says what it waits for.
 - **It cannot usefully run yet: leave it out.** A triage that reads the next boot's journal
   goes in once the reboot has happened, not before. A run that would only repeat one
   already passed is not pending.
@@ -159,18 +174,43 @@ entry below), is, at every commit, exactly what needs running **now**:
   (`wsi-model-manager`, `vmtest`, `reclaim`) whenever they choose. A plan may deploy,
   test or triage such a tool through meta-deploy, but never runs the job itself there,
   and a repeatable job is not a plan task.
-- **Never hand over a second command.** A step a plan's run needs, even an interactive one
-  such as a GitHub scope refresh, belongs in that plan's `deploy.bash`, not in a message
-  telling the owner to type it before or after meta.
-- **No yes/no questions inside a unit.** Being in the list is the consent: a unit that
-  calls a command which asks "run these now?" passes that command's own yes flag (see
+- **Never hand over a second command.** A step a plan's run needs belongs in that plan's
+  `deploy.bash`, not in a message telling the owner to type it before or after meta. The one
+  exception is the next rule: a step that must ask the owner something is never queued.
+- **A meta-deploy entry never prompts the owner.** Owner, 2 Dec: "meta should not be
+  interactive", and "the meta should be totally deterministic, you shuold know exactly what its
+  going to do, not have some random human questions" (#466). Before queuing an entry, read
+  what it runs, including what it sources, for anything that asks: `read`, `[[ -t 0 ]]`,
+  `/dev/tty`, a `[y/N]`, `select`, `gum`/`fzf`, `vault-list add`, a vault password prompt, a
+  play's `pause:` or `vars_prompt`. Being in the list is the consent, so a unit that calls a
+  command which asks "run these now?" passes that command's own yes flag (see
   [R8](PlanScriptStandards.md#r8--no-blanket-confirmation-prompt-running-the-script-is-the-consent)).
+  A step that needs the owner's input (secret names) or choice (a disruptive container reboot,
+  never a per-item y/N) is an owner-run tool, run by hand in one line at a terminal, whose
+  header says it is never queued; hand that line over with what it asks. `meta-deploy.bash`
+  runs every unit with stdin from `/dev/null`, so nothing waits on stdin, but a prompt does
+  not fail either: a bash `read` gets end of input (its script decides what that means), and
+  an Ansible `pause:` gets an empty answer and the play carries on with it
+  (`play-basic-configs.yml` takes its default that way). One that opens `/dev/tty` itself
+  still waits. Hence the reading: the closed stdin stops a hang, not a wrong answer. sudo's
+  password prompt is accepted (prime it once, at the start). The owner asked for guidance, not
+  a gate: "dont build loads of CI gates etc on this" (#466).
 - **Order by dependency:** deploys that others build on come first, and read-only triage
   that judges what the deploys left behind comes last.
 - **Stale plays are one `changed-plays` entry, not a hand-copied list.** It runs
   `run.bash --changed --yes` at its place in the list, so put it above the plan entries that
   expect those plays to have run. A `playbooks/` entry is for a play that must run at one
   fixed point between two plan steps. The ordering rule is in `meta-deploy.list`'s header.
+- **An entry only some hosts run carries a guard word: `when-hostvar=<key>`.** The list is one
+  queue every host runs, so a play that needs a host_vars key only some desktops declare
+  (`play-teamchat-element.yml` and `teamchat_element_teams`) would fail the whole batch
+  elsewhere. With the guard it runs only where the checkout's host_vars has that top-level key,
+  whatever its value (the play's own assert judges the value), and elsewhere its row is
+  `SKIP ... (not on this host: ...)`, counted apart from failures, so the batch can still exit 0.
+  The word is never passed to the unit, `--list` shows each guard and whether this host runs it,
+  and a host_vars file that cannot be read is refused before anything runs, never taken as "not
+  on this host" (M10 in `src-go/internal/metadeploy`, #735). A comment saying "run only on ..."
+  is not a guard: only the word is.
 
 Only what meta cannot do goes to the owner as a separate request: a reboot, a login, a
 look at the screen, a decision, or a different machine.
@@ -343,12 +383,13 @@ retroactively redact the original — prevention beats cure.
   public handle and the public org/owner that owns the repo. Other aliases
   default to private.
 
-### Never squash-merge PRs
+### Land only as a merge commit: never squash, rebase, cherry-pick or fast-forward
 
-Never use squash-merge when landing PRs in this repo. Use a **merge commit**
-(preserves branch shape) or **rebase merge** (linear, still per-commit). When
-merging a branch directly without a PR, use `git merge --no-ff` or a
-fast-forward — never hand-recreate a "squashed equivalent" commit.
+Work lands in this repository only as a signed **merge commit** (`git merge --no-ff -S`),
+which keeps the branch's shape. Never a squash merge, a rebase merge, a cherry-picked copy, a
+fast-forward of the line to a topic commit, or a force push, and never a hand-recreated
+"squashed equivalent" commit. Linear history is banned, not wanted (Owner, 10 Dec: "No
+squashing rebasing or force pushign. merge commits"; "we need to BAN linear history").
 
 **Why:** Squash-merge rewrites the whole feature branch into one new commit with
 a different SHA. Git then cannot recognise the feature branch as "merged":
@@ -359,22 +400,31 @@ SHA-blind cherry-picks) on a prior plan branch.
 
 **How to apply:**
 
-- In the `gh pr` merge UI, choose **Create a merge commit** or **Rebase and
-  merge**, never **Squash and merge**.
+- A PR into a protected branch is never merged in GitHub at all (next section).
 
-- Merging locally: `git merge --no-ff <branch>` so the branch structure stays
-  visible (fast-forward is fine for a branch only a few commits ahead).
+- Merging locally: `git merge --no-ff -S <branch>` so the branch structure stays
+  visible, even for a branch only one commit ahead.
 
-- Repo-level enforcement removes the footgun entirely:
+- Repo-level enforcement removes the footgun entirely: merge commits only, in the repository
+  settings and in the protected line's ruleset (its pull-request rule's merge methods):
 
   ```bash
   gh api -X PATCH repos/<owner>/<repo> \
-    -F allow_squash_merge=false \
+    -F allow_merge_commit=true -F allow_squash_merge=false -F allow_rebase_merge=false \
     -F delete_branch_on_merge=true
   ```
 
 - If you catch yourself about to "manually squash" by re-committing everything as
   one commit, stop — that recreates the exact failure mode.
+
+### A protected branch moves only to a commit signed by a trusted key
+
+F44 and F43 move only to a commit signed by a trusted SSH key: a local signed
+`git merge --no-ff` made on the branch's tip, tested on a `ci/` branch, then pushed. Never
+GitHub's merge button, `gh pr merge` or a merge queue. **Why:** a merge made on GitHub is
+signed by GitHub's own key, and the signature gate of the machines that pin this repository
+accepts SSH signatures only, so such a commit can never be pinned; the pin has to fall back
+to a commit below it. GitHub marks the PR merged when its head reaches the base.
 
 ### Worker PRs are merged from the owner's desktop session, never by the worker
 
@@ -488,15 +538,19 @@ entirely. Both incidents below were found by accident, weeks apart.
 **The gate** (`.semgrep/bash-conventions.yml`, run by `./scripts/qa-all.bash`)
 catches faces 1–3 mechanically: `bash-capture-discards-status`,
 `bash-status-after-block`, `bash-error-hiding-pipe-echo`,
-`bash-error-hiding-or-true`. Genuine exceptions carry a same-line
+`bash-error-hiding-or-true`, and for loops `bash-loop-redirect-unchecked` (a file that cannot
+be opened) and `bash-loop-procsub-unchecked` (a process substitution whose command failed;
+`CLAUDE/QA.md#bash-loop-procsub-unchecked`). Genuine exceptions carry a same-line
 `# FAIL-FAST-OK: <reason>`. Face 4 is a review question, not a rule.
 
 **How to apply:**
 
 - Put the call in a **condition** — `if ! out=$(cmd 2>&1); then …; fi`. That both
   preserves the status and suspends `errexit`, fixing faces 1 and 4 at once.
-- For an intentional fallback, be explicit and separate: `var=$(cmd) || var=""`.
-  Never bury the default inside the substitution.
+- For an intentional fallback, be explicit and separate: `var=$(cmd) || var=""`, but only
+  where every failure of the command truly means "empty". Where the command's own exit 1 means
+  "nothing found" (`pgrep`, `findmnt`), tolerate that status alone, `var=$(cmd) || [[ $? -eq 1 ]]`,
+  so a real fault (status 2) still stops the script. Never bury the default inside the substitution.
 - Capture `$?` where it is **produced** (`else rc=$?`), never after a terminator.
 - A function returning a meaningful non-zero status must **say so at its
   definition**, and every call site must be in a condition or read the status.
@@ -845,7 +899,7 @@ and `CLAUDE/ExampleValues.md` for the full placeholder schema.
 
 ### CI clean-checkout requirements (.github/workflows/qa.yml)
 
-CI runs `./scripts/qa-all.bash` (six stages) plus a gitleaks job. A clean CI
+CI runs `./scripts/qa-all.bash` (six stages); the gitleaks job is its own workflow, gitleaks.yml. A clean CI
 checkout lacks three things a local CCY container has, so the workflow must
 provide them:
 

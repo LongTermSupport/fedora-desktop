@@ -66,7 +66,9 @@ Built on `fix/teams-server-robustness`; design and evidence in
   `agent-bus health status`; the sign-in limits said where a password is issued.
 - [ ] 🔄 **Task 2.4** (gap 9): `service: true` LXC members run as a unit in their container.
   R9 judges the running containers only; each stopped one is named offline, never a failure
-  (the owner's rule, Plan 00211 Task 2.8).
+  (the owner's rule, Plan 00211 Task 2.8). Plan 00257 Task B.12 superseded the unit's boot
+  start: R9 now proves it is loaded, static or disabled (a missing or masked unit fails), has
+  no wants link and has `Restart=no`.
 - [ ] ⬜ **Task 2.5**: host acceptance passed (meta-deploy), and B1-B2 after a reboot.
 - [ ] 🔄 **Task 2.6** (owner, urgent): play-agent-bus.yml never fails because an LXC member's
   container is not running: a joined one is skipped, any other deferred to the first run with it
@@ -256,7 +258,7 @@ Built on `fix/teams-server-robustness`; design and evidence in
   ([report](subagent-reports/261019-teams-open-speed-opus.md)).
 
 - [ ] 🔄 **Task 3.14** (owner request): wind a team down.
-  `ccy-teams wind-down <team> [--yes]` and the team menu's Wind down the team's sessions: every
+  `ccy-teams wind-down <team> [--yes]` and the team menu's Compact every session of `<team>` (stays open): every
   running desktop session of the team, the coordinator included, gets `/goal clear` typed into
   its pane at an idle moment, then the wind-down instruction (save and push work in progress,
   stop sub-agents, record where unfinished work stands, then stop), typed too, so it is the
@@ -397,7 +399,7 @@ may reverse any of them.** Full detail: SPEC-hot-control.md section 8.
      change is hot (SPEC H22, H34);
    - exactly one resident process, the keeper.
 2. Hot control is control, not isolation, within a checkout. **A remove does not revoke the
-   token.** `--revoke` is deferred behind audit F7.
+   token.** `--revoke` waits for audit F7.
 3. cc's weaker authority is accepted (the session can write its own membership file), and so
    is the new `cc --bus`.
 4. `PINGBUS_SEATS` and the `ccy-seats` label are retired in M2, together with the explicit

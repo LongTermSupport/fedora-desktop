@@ -150,6 +150,107 @@ class TestParseProfiles(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex(element.ElementError, "client"):
                 profile(client=value)
 
+    def test_lightning_diagnostics_is_a_boolean_for_a_lightning_team(self) -> None:
+        # Plan 00268 Task 1.4: agent-bus-lightning reads it; the list is checked here too.
+        self.assertIn("lightning_diagnostics", element.PROFILE_KEYS)
+        profile(client="lightning", lightning_diagnostics=True)
+        profile(client="lightning", lightning_diagnostics=False)
+        profile(lightning_diagnostics=False)
+
+    def test_lightning_diagnostics_refusals(self) -> None:
+        cases = {
+            "a string": {"client": "lightning", "lightning_diagnostics": "yes"},
+            "a number": {"client": "lightning", "lightning_diagnostics": 1},
+            "null": {"client": "lightning", "lightning_diagnostics": None},
+            "on an element team": {"lightning_diagnostics": True},
+            "on a team with no client": {"client": "element", "lightning_diagnostics": True},
+        }
+        for name, overrides in cases.items():
+            with self.subTest(name), self.assertRaisesRegex(element.ElementError,
+                                                            "team team-a: lightning_diagnostics"):
+                profile(**overrides)
+
+    def test_lightning_tripwire_is_trip_and_max_on_a_traced_team(self) -> None:
+        # Plan 00268 Task 1.8: agent-bus-lightning writes it for its watch; checked here as Go does.
+        self.assertIn("lightning_tripwire", element.PROFILE_KEYS)
+        profile(client="lightning", lightning_diagnostics=True,
+                lightning_tripwire={"trip": "3G", "max": "4G"})
+        profile(client="lightning", lightning_diagnostics=True,
+                lightning_tripwire={"trip": "2560M", "max": "5G"})
+
+    def test_a_bare_lightning_team_reads_the_shared_diagnostics_default(self) -> None:
+        # Issue 604: absent lightning_diagnostics is lightning-team-defaults.json's value (true) for a
+        # Lightning team, as the Go validator and the plays read it, so a tripwire is accepted.
+        self.assertIs(element.default_diagnostics(), True)
+        profile(client="lightning", lightning_tripwire={"trip": "3G", "max": "4G"})
+
+    def test_lightning_tripwire_refusals(self) -> None:
+        traced = {"client": "lightning", "lightning_diagnostics": True}
+        cases = {
+            "untraced": ({"client": "lightning", "lightning_diagnostics": False,
+                          "lightning_tripwire": {"trip": "3G", "max": "4G"}},
+                         "is only for a team whose lightning_diagnostics is true"),
+            "on element": ({"lightning_tripwire": {"trip": "3G", "max": "4G"}},
+                           "is only for a team whose lightning_diagnostics is true"),
+            "a string": ({**traced, "lightning_tripwire": "3G"}, "must be an object of exactly trip and max"),
+            "no max": ({**traced, "lightning_tripwire": {"trip": "3G"}}, "must be an object of exactly trip and max"),
+            "another key": ({**traced, "lightning_tripwire": {"trip": "3G", "max": "4G", "kill": 1}},
+                            "must be an object of exactly trip and max"),
+            "a number": ({**traced, "lightning_tripwire": {"trip": 3, "max": "4G"}},
+                         "trip must be a whole number of M or G"),
+            "in K": ({**traced, "lightning_tripwire": {"trip": "3G", "max": "4000000K"}},
+                     "max must be a whole number of M or G"),
+            "a leading zero": ({**traced, "lightning_tripwire": {"trip": "03G", "max": "4G"}},
+                               "trip must be a whole number of M or G"),
+            "a thin margin": ({**traced, "lightning_tripwire": {"trip": "3G", "max": "3584M"}},
+                              "max must be at least 1G above trip"),
+        }
+        for name, (overrides, why) in cases.items():
+            with self.subTest(name), self.assertRaisesRegex(
+                    element.ElementError, "team team-a: lightning_tripwire " + why):
+                profile(**overrides)
+
+    def test_the_unknown_key_refusal_lists_every_key_as_go_does(self) -> None:
+        with self.assertRaises(element.ElementError) as caught:
+            element.parse_profiles([{"team": "team-a", "base_url": BASE_URL, "port": 8448}])
+        self.assertIn("base_url, ca_file, client, lightning_diagnostics, lightning_look_from, "
+                      "lightning_tripwire, server_name, team", str(caught.exception))
+
+    def test_lightning_look_from_names_another_lightning_team(self) -> None:
+        # Plan 00276: agent-bus-lightning seeds a new team's settings with that team's look.
+        self.assertIn("lightning_look_from", element.PROFILE_KEYS)
+        element.parse_profiles([
+            {"team": "team-b", "base_url": BASE_URL, "client": "lightning",
+             "lightning_look_from": "team-a"},
+            {"team": "team-a", "base_url": BASE_URL, "client": "lightning"},
+        ])
+
+    def test_lightning_look_from_refusals(self) -> None:
+        team_a = {"team": "team-a", "base_url": BASE_URL, "client": "lightning"}
+
+        def team_b(**overrides: object) -> dict:
+            data = {"team": "team-b", "base_url": BASE_URL, "client": "lightning"}
+            data.update(overrides)
+            return data
+
+        cases = {
+            "not a string": ([team_a, team_b(lightning_look_from=1)], "must name a team"),
+            "null": ([team_a, team_b(lightning_look_from=None)], "must name a team"),
+            "a bad name": ([team_b(lightning_look_from="Secret_Name")], "must name a team"),
+            "on element": ([team_a, team_b(client="element", lightning_look_from="team-a")],
+                           "is only for a team whose client is lightning"),
+            "itself": ([team_b(lightning_look_from="team-b")], "must name another team"),
+            "not listed": ([team_b(lightning_look_from="secret-team")],
+                           "must name a team listed for lightning"),
+            "an element team": ([{**team_a, "client": "element"}, team_b(lightning_look_from="team-a")],
+                                "must name a team listed for lightning"),
+        }
+        for name, (data, want) in cases.items():
+            with self.subTest(name), self.assertRaisesRegex(
+                    element.ElementError, "team team-b: lightning_look_from " + want) as caught:
+                element.parse_profiles(data)
+            self.assertNotIn("ecret", str(caught.exception))
+
     def test_no_ca_file_is_none(self) -> None:
         self.assertIsNone(profile().ca_file)
 

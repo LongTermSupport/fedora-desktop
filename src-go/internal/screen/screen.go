@@ -2,10 +2,18 @@
 // removed, whether Claude's input box is drawn, busy or holding typed text, which launcher
 // prompt (if any) the pane is waiting at, and whether it is at Claude Code's conversation picker. The screen reading lives only here; the launchers'
 // prompt table in lib/common-pure.bash stays the owner of the prompt texts while they are bash.
+//
+// Each Claude Code layout it reads has a real `tmux capture-pane -p -e` capture in testdata,
+// named for the version it was taken from (<what>-cc-<version>.txt) and built into the package.
+// LayoutDrift says when an installed Claude Code is newer than the newest of them; ccy's daily
+// update check (--claude-versions) reports it, since a newer Claude Code may draw a layout no
+// capture shows (fedora-desktop#391, #397). To cover a new version, add a mid-turn and an idle
+// capture redacted to placeholders, keeping the layout and every escape, with tests that read them.
 package screen
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -91,8 +99,10 @@ var pickerSigns = []string{"Resume session", "Enter to resume · Esc to cancel"}
 // starting with one of pickerSigns, and no framed input box (a conversation that quotes the
 // header still has its box drawn below).
 func AtConversationPicker(pane string) bool {
-	if ClaudeState(pane) != NotDrawn {
+	switch ClaudeState(pane) {
+	case Ready, Busy, Typed:
 		return false
+	case NotDrawn:
 	}
 	for line := range strings.SplitSeq(Plain(pane), "\n") {
 		line = strings.TrimSpace(line)
@@ -166,18 +176,30 @@ var rulePrefix = strings.Repeat("─", 10)
 // interrupt is what Claude's spinner shows while a turn or a compaction runs.
 const interrupt = "esc to interrupt"
 
+// spinner is Claude's working line: a spinner glyph at column 0, words ending in "…", then the
+// elapsed time in parentheses ("✢ Finagling… (19s · ↓ 1.0k tokens)", "✻ Pondering… (2m 4s)").
+// Conversation lines are indented or start with "●", so a quoted one does not match; the
+// finished line ("✻ Cooked for 25s") has no "…".
+var spinner = regexp.MustCompile(`^[·✢✳✶✻✽*]\s+\p{L}[\p{L} ]*…\s+\((\d+h\s*)?(\d+m\s*)?\d+s\b`)
+
+// spinnerWindow is how many lines above the box's top rule a spinner line still counts.
+const spinnerWindow = 12
+
 // ClaudeState says what Claude's input box shows on a pane. The screen is capture-pane -p -e
 // output (plain text works too, without the placeholder test). The box is a line beginning
 // with the prompt arrow framed by rule lines above and below; the same arrow marks the cursor
 // in selection dialogs, which are not framed, so only a framed one counts. Busy is "esc to
-// interrupt" in the four nearest non-blank lines above the box; the conversation can quote the
-// phrase, so only the status area counts.
+// interrupt" in the four nearest non-blank lines above the box or anywhere below its closing
+// rule (the mode line), or a spinner line within the 12 lines above the box; the conversation
+// can quote the phrase, so only the status areas count. Busy overrides Ready and Typed. The
+// newer layout has real captures in testdata named for their Claude Code version
+// (fedora-desktop#391).
 func ClaudeState(screen string) State {
 	rawLines, plain, i := inputBox(screen)
 	switch {
 	case i < 0:
 		return NotDrawn
-	case busyAbove(plain, i):
+	case busyAbove(plain, i), busyBelow(plain, i), spinnerAbove(plain, i):
 		return Busy
 	case inputLineEmpty(rawLines[i]):
 		return Ready
@@ -193,6 +215,29 @@ func InputLine(screen string) string {
 		return ""
 	}
 	return rawLines[i]
+}
+
+// AboveTheBox is the nearest line above the box's top rule with something on it, as shown and
+// trimmed ("" when no framed box is drawn): where Claude Code puts a notice such as "Removed 1
+// invisible character · review and press Enter to send" when it holds a line back.
+func AboveTheBox(screen string) string {
+	_, plain, i := inputBox(screen)
+	for k := i - 2; k >= 0; k-- {
+		if line := strings.TrimSpace(plain[k]); line != "" {
+			return line
+		}
+	}
+	return ""
+}
+
+// LastLine is the screen's lowest line with something on it, as shown and trimmed.
+func LastLine(screen string) string {
+	for _, line := range slices.Backward(strings.Split(Plain(screen), "\n")) {
+		if line = strings.TrimSpace(line); line != "" {
+			return line
+		}
+	}
+	return ""
 }
 
 // inputBox splits the screen into its raw and plain lines and finds the framed box line in
@@ -223,6 +268,31 @@ func busyAbove(plain []string, i int) bool {
 		}
 		seen++
 		if strings.Contains(plain[k], interrupt) {
+			return true
+		}
+	}
+	return false
+}
+
+// busyBelow is the hint in a line below the rule that closes the box on line i: the mode line.
+func busyBelow(plain []string, i int) bool {
+	closed := false
+	for _, line := range plain[i+1:] {
+		if !closed {
+			closed = strings.HasPrefix(line, rulePrefix)
+			continue
+		}
+		if strings.Contains(line, interrupt) {
+			return true
+		}
+	}
+	return false
+}
+
+// spinnerAbove is a spinner line within spinnerWindow lines above the rule over line i.
+func spinnerAbove(plain []string, i int) bool {
+	for k := i - 2; k >= 0 && k >= i-1-spinnerWindow; k-- {
+		if spinner.MatchString(plain[k]) {
 			return true
 		}
 	}

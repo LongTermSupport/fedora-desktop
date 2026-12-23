@@ -190,8 +190,8 @@ func TestE18NoDeclaredModeMeansNoModeCheck(t *testing.T) {
 
 func TestE18ModeIsNotCheckedForTheExtraTable(t *testing.T) {
 	w := base()
-	w.repo["files/usr/local/bin/agent-bus"] = file("x")
-	w.host["usr/local/bin/agent-bus"] = withMode("x", 0o600)
+	w.repo["helpers/vmtest/a.py"] = file("x")
+	w.host["usr/local/lib/ccy-helpers/helpers/vmtest/a.py"] = withMode("x", 0o600)
 	w.run().expect(t, ExitOK)
 }
 
@@ -201,7 +201,7 @@ func TestE18ReadsTheModesTheRealPlaysSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, wantExec := range map[string]bool{"clean-paste": true, "rclone-rc-auth.bash": false} {
+	for name, wantExec := range map[string]bool{"_fd-clean-paste": true, "rclone-rc-auth.bash": false} {
 		got, ok := repo.declaredMode(name)
 		if !ok || got.exec != wantExec {
 			t.Errorf("declaredMode(%s) = %+v, %v; want exec %v", name, got, ok, wantExec)

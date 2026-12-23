@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // The account's credentials in a test.
@@ -47,26 +48,23 @@ type world struct {
 	t         *testing.T
 	home      string
 	installed map[string]bool
-	nmRunning bool
-	// systemctlFails makes systemctl unable to run.
-	systemctlFails bool
-	profiles       []*profile
-	nextUUID       int
+	// lookFails names programs whose PATH lookup fails for another reason.
+	lookFails map[string]bool
+	profiles  []*profile
+	nextUUID  int
 	// fail answers an nmcli verb (import, modify, up, down, delete, show) with a failure.
 	fail map[string]failure
 	// importOut replaces what a successful import prints.
 	importOut *string
 	// editOut replaces what a successful edit session prints.
-	editOut  *string
-	curl     failure
-	curlOut  string
-	fake     *execx.Fake
-	stdout   bytes.Buffer
-	stderr   bytes.Buffer
-	tty      string
-	ttyIn    io.Reader
-	noTTY    bool
-	stdinTTY bool
+	editOut *string
+	curl    failure
+	curlOut string
+	fake    *execx.Fake
+	stdout  bytes.Buffer
+	stderr  bytes.Buffer
+	tty     string
+	ttyIn   io.Reader
 	// fed is the standard input each `nmcli connection edit` was given, as text.
 	fed []string
 	// during runs while the command whose line it is keyed by runs: a Ctrl-C mid-command.
@@ -77,6 +75,11 @@ type world struct {
 	runCtx         func() context.Context
 	cancel         context.CancelCauseFunc
 	now            time.Time
+	nmRunning      bool
+	// systemctlFails makes systemctl unable to run.
+	systemctlFails bool
+	noTTY          bool
+	stdinTTY       bool
 }
 
 func newWorld(t *testing.T) *world {
@@ -377,7 +380,10 @@ func (w *world) envFor() Env {
 			if w.installed[p] {
 				return "/usr/bin/" + p, nil
 			}
-			return "", errors.New("not found")
+			if w.lookFails[p] {
+				return "", errors.New("permission denied")
+			}
+			return "", exec.ErrNotFound
 		},
 		IsTerminal: func(v any) bool { return v == "stdin" && w.stdinTTY },
 		OpenTTY: func() (io.ReadCloser, error) {

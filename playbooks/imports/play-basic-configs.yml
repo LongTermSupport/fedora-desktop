@@ -1,6 +1,6 @@
 #!/usr/bin/env -S bash -c 'p=$(realpath "$0") && exec "${p%/playbooks/*}/run.bash" "$p" "$@"'
 ---
-# The prompt runs git-fetch-age, a Go binary built here from src-go, so the Go toolchain is
+# The prompt runs _git-fetch-age, a Go binary built here from src-go, so the Go toolchain is
 # installed first. play-golang.yml stays its one source of truth.
 - import_playbook: play-golang.yml
 
@@ -17,10 +17,13 @@
         owner: root
       - home: "/home/{{ user_login }}"
         owner: "{{ user_login }}"
-    # yq names its builds amd64/arm64; the map is keyed by the arch as Fedora names it.
-    yq_arch_names:
-      x86_64: amd64
-      aarch64: arm64
+    # yq names its builds amd64/arm64; the map is keyed by the arch as Fedora names it. The
+    # version and both digests are the ones the ccy images pin (.claude/ccy/Dockerfile,
+    # files/var/local/claude-yolo/Dockerfile): bump all three places together.
+    yq_version_pin: "4.54.3"
+    yq_builds:
+      x86_64: {asset: yq_linux_amd64, sha256: 129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973}
+      aarch64: {asset: yq_linux_arm64, sha256: 89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67}
   tasks:
     # Priority 0: PS1_Colour given as an extra-var. run.bash passes RUN_BASH_PS1_COLOUR this way
     # on a headless run, where nobody can answer the prompt below; an extra-var outranks every
@@ -102,10 +105,12 @@
           - htop
           - btop
           - python3-libdnf5
+          - dnf5-plugins   # dnf needs-restarting, which update-only's reboot verdict asks
+          - libdnf5-plugin-actions   # runs update-only --boot-floor before a kernel transaction
           - multitail
           - figlet
           - p7zip
-          - gawk   # bash-history-rank
+          - gawk   # _bash-history-rank
       tags: packages
 
     # fzf draws the Ctrl+R history search list (history-search.bash).
@@ -124,25 +129,7 @@
         state: absent
       tags: packages
 
-    # Passwordless sudo is a workstation convenience: one human at the keyboard, and a
-    # password prompt on every dnf is friction with no security payoff. A server has no such
-    # human and is reached by automation, where a permanent NOPASSWD:ALL is the whole ladder
-    # from any process running as this user to root. So the server profile REMOVES this
-    # play's block rather than merely not writing it: a box provisioned as a desktop and later
-    # rebuilt as a server ends up in the state its current profile declares, and nothing
-    # downstream has to undo what this play did. Only this play's own marker-wrapped block is
-    # touched — a rule the operator wrote themselves (docs/headless-server-install.md Step 0a)
-    # is theirs and stays. Headless runs supply their credential through the preflight
-    # contract (NOPASSWD the operator owns, or RUN_BASH_SUDO_PASSWORD_FILE), never through
-    # this block. A consumer install (Plan 00228 Decision 8) removes it too: a non-technical
-    # user's account should not be a silent path to root.
-    - name: Passwordless Sudo (developer desktop grants it, server and consumer remove it)
-      ansible.builtin.blockinfile:
-        dest: /etc/sudoers
-        marker: "## {mark} passwordless sudo for {{ user_login}}"
-        block: "{{ user_login }}    ALL=(ALL)    NOPASSWD: ALL"
-        state: "{{ 'absent' if provisioning_profile == 'server' or install_audience == 'consumer' else 'present' }}"
-        validate: visudo -cf %s
+    # Passwordless sudo is set by play-ZZZ-passwordless-sudo.yml, the last play of a main run.
 
     - name: Vim Colours
       block:
@@ -180,11 +167,33 @@
 
     # The prompt calls it at every draw, for root and the user alike, so it is installed
     # root-owned on the system PATH before the prompt that names it.
-    - name: Build and Install the git-fetch-age Prompt Command
+    - name: Build and Install the _git-fetch-age Prompt Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
       vars:
         go_command_name: git-fetch-age
-        go_command_dest: /usr/local/bin/git-fetch-age
+        go_command_dest: /usr/local/bin/_git-fetch-age
+        go_command_mode: "0755"
+        go_command_owner: root
+
+    # The name before Plan 00286. The PS1 of every terminal opened before this run still calls
+    # it, so it forwards to the new name until the next release removes it (the plan's Q4).
+    - name: Forward the Old git-fetch-age Name to _git-fetch-age
+      ansible.builtin.copy:
+        dest: /usr/local/bin/git-fetch-age
+        content: |
+          #!/bin/bash
+          exec /usr/local/bin/_git-fetch-age "$@"
+        owner: root
+        group: root
+        mode: "0755"
+
+    # Ctrl+R's Down and Up run it by full path through fzf's transform (Plan 00288), so it is
+    # installed root-owned where the hidden-bindings rule names it.
+    - name: Build and Install the _bash-history-pick Ctrl+R Helper
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: bash-history-pick
+        go_command_dest: /usr/local/bin/_bash-history-pick
         go_command_mode: "0755"
         go_command_owner: root
 
@@ -214,6 +223,7 @@
       loop:
         - /root/.bashrc-includes
         - /home/{{ user_login }}/.bashrc-includes
+      register: basic_configs_dir_l216
 
     - name: Ensure Bash Tweaks are Loaded
       ansible.builtin.blockinfile:
@@ -354,6 +364,7 @@
         owner: root
         group: root
         mode: "0755"
+      register: basic_configs_dir_l359
 
     - name: Assert the Provisioning Profile Is desktop or server
       ansible.builtin.assert:
@@ -371,6 +382,7 @@
         owner: root
         group: root
         mode: "0644"
+      when: not (ansible_check_mode and basic_configs_dir_l359 is changed)
 
     # A consumer install has no ccy (play-claude-yolo.yml ends itself there), so
     # shutdown-with-update has no sessions to warn. Root-owned, so the user cannot switch the
@@ -389,6 +401,46 @@
         owner: root
         group: root
         mode: "0644"
+      when: not (ansible_check_mode and basic_configs_dir_l359 is changed)
+
+    # A consumer updates without a terminal of their own: the app-grid entry opens one that runs
+    # run.bash, which pulls the checkout over HTTPS and offers the apps again (Plan 00242
+    # Task 1.1, Plan 00228 Decision 5). A developer updates from the checkout.
+    - name: Ensure the Applications Directory Exists for the Update Launcher
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/share/applications"
+        state: directory
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0755"
+      when: install_audience == 'consumer'
+      register: basic_configs_dir_l405
+
+    - name: Deploy the Update fedora-desktop App Grid Entry
+      ansible.builtin.copy:
+        dest: "/home/{{ user_login }}/.local/share/applications/update-fedora-desktop.desktop"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0644"
+        content: |
+          [Desktop Entry]
+          Type=Application
+          Name=Update fedora-desktop
+          Comment=Fetch the latest fedora-desktop and apply it; you can add apps while it runs
+          Exec={{ root_dir }}/run.bash
+          Icon=system-software-update
+          Terminal=true
+          Categories=System;Settings;
+          Keywords=update;upgrade;fedora-desktop;
+      when:
+        - install_audience == 'consumer'
+        - not (ansible_check_mode and basic_configs_dir_l405 is changed)
+
+    - name: Remove the Update fedora-desktop App Grid Entry Unless This Is a Consumer Box
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/share/applications/update-fedora-desktop.desktop"
+        state: absent
+      when: install_audience != 'consumer'
 
     - name: Deploy shutdown-with-update script
       ansible.builtin.copy:
@@ -409,12 +461,123 @@
         owner: root
         group: root
 
+    # The same update steps with no shutdown or reboot at the end, for a desktop that must stay
+    # up overnight (issue #600): a Go binary (src-go/cmd/update-only) that prints one
+    # REBOOT-NEEDED line. Root-owned, as the script above is, because the sudoers rule below
+    # lets the user run exactly this path as root.
+    - name: Build and Install the update-only Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: update-only
+        go_command_dest: /usr/local/bin/update-only
+        go_command_mode: "0755"
+        go_command_owner: root
+
+    # The /boot floor under every dnf5 transaction that brings in a kernel: the actions plugin
+    # (libdnf5-plugin-actions, Basic packages) runs update-only --boot-floor first, and its
+    # stop= line aborts the transaction while /boot has less than 1.5 x the largest kernel set
+    # free. After the build above, so the command it names is there. The directory is the
+    # plugin package's; under --check, on a host without it yet, the copy is skipped.
+    # boot_floor_hook: false (host_vars) removes the hook instead. No package task above is a
+    # kernel transaction (none installs, upgrades or pulls in kernel-core, which the hook is
+    # filtered on), so the hook cannot block the run that removes it.
+    - name: Create the dnf actions directory
+      ansible.builtin.file:
+        path: /etc/dnf/libdnf5-plugins/actions.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      register: dnf_actions_dir
+      when: boot_floor_hook | default(true) | bool
+
+    - name: Refuse a kernel transaction while /boot is under its floor (dnf actions hook)
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/etc/dnf/libdnf5-plugins/actions.d/fedora-desktop-boot-floor.actions"
+        dest: /etc/dnf/libdnf5-plugins/actions.d/fedora-desktop-boot-floor.actions
+        owner: root
+        group: root
+        mode: "0644"
+      when:
+        - boot_floor_hook | default(true) | bool
+        - not (ansible_check_mode and dnf_actions_dir is changed)
+
+    - name: Remove the dnf actions hook (boot_floor_hook is false)
+      ansible.builtin.file:
+        path: /etc/dnf/libdnf5-plugins/actions.d/fedora-desktop-boot-floor.actions
+        state: absent
+      when: not (boot_floor_hook | default(true) | bool)
+
+    # Plan 00289: the journal's size cap. With none set journald takes up to 10% of the
+    # filesystem; update-only --tidy (run by shutdown-with-update) reads this drop-in and vacuums
+    # to the same cap, so its path is sysupdate.JournaldDropIn and the two move together.
+    - name: Assert the journal size cap is a plain size
+      ansible.builtin.assert:
+        that: (journald_system_max_use | default('500M')) is match('^[0-9]+[KMGT]?$')
+        fail_msg: >-
+          journald_system_max_use must be a whole number with an optional K, M, G or T
+          (got {{ journald_system_max_use | default('500M') }}); see localhost.yml.dist.
+      tags: journald
+
+    - name: Create the journald drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/journald.conf.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      tags: journald
+      register: basic_configs_dir_l480
+
+    - name: Cap the journal's size
+      ansible.builtin.copy:
+        dest: /etc/systemd/journald.conf.d/50-fedora-desktop-size.conf
+        content: |
+          # fedora-desktop (play-basic-configs.yml): the journal's size cap, from host_vars
+          # journald_system_max_use. update-only --tidy vacuums to it at each shutdown-with-update.
+          # Storage=persistent (Plan 00297) keeps the journal on disk across reboots and makes
+          # /var/log/journal, which Fedora's Storage=auto only uses where it already exists: the
+          # journal is the one system log now that rsyslog is off.
+          [Journal]
+          SystemMaxUse={{ journald_system_max_use | default('500M') }}
+          Storage=persistent
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart journald so the cap applies now
+      tags: journald
+      when: not (ansible_check_mode and basic_configs_dir_l480 is changed)
+
+    # Plan 00297: rsyslog writes /var/log/messages beside the journal, the same lines twice. It
+    # is disabled and stopped on every run, never masked, unless host_vars sets
+    # `rsyslog_disabled: false` (a host that forwards or reads syslog keeps it; the play does
+    # not start it again, it only stops touching it). Anything that reads /var/log/messages
+    # stops being fed; the journal has the lines. The rotated messages-* files already on disk
+    # are not removed here: the rsyslog package's logrotate stanza has no notifempty, so
+    # logrotate keeps rotating the empty file and the old ones age out over its rotate count
+    # (Fedora's default is weekly, rotate 4).
+    - name: Read the services this host has
+      ansible.builtin.service_facts:
+      tags: journald
+
+    - name: Keep the system log in the journal alone
+      ansible.builtin.systemd:
+        name: rsyslog
+        enabled: false
+        state: stopped
+      when:
+        - rsyslog_disabled | default(true) | bool
+        - "'rsyslog.service' in ansible_facts.services"
+      tags: journald
+
     # Plan 00231: run bare, the script hands itself to sudo by its installed path. This lets
     # the desktop user, and only that user, through without a password, for the argument
     # lists its parser accepts and nothing else. Every profile and audience by default: on a
     # consumer install it is the one way that account reaches the update and the power action.
     # shutdown_with_update_sudoers: false is for managed VMs whose policy forbids any permanent
     # NOPASSWD rule; the rule is then removed and the script asks for the sudo password.
+    # update-only (issue #600) shares the rule but never prompts: it hands itself to sudo -n,
+    # so with the rule removed it stops with sudo's own message.
     - name: Let the desktop user run shutdown-with-update without a password (a scoped sudoers rule)
       ansible.builtin.template:
         src: "{{ root_dir }}/files/etc/sudoers.d/fedora-desktop-shutdown-with-update.j2"
@@ -452,7 +615,42 @@
         - /root
         - /home/{{ user_login }}
       # Desktop-audio-hardware concern with no headless-server consumer (Plan 00061 §6.1).
-      when: provisioning_profile != 'server'
+      when:
+        - provisioning_profile != 'server'
+        - not (ansible_check_mode and basic_configs_dir_l216 is changed)
+
+    # ptrace_scope=1 on every install: a process may attach to another (read its memory, as a
+    # debugger does) only if it launched it, so nothing running as the user can read a password
+    # out of a running sudo, Ansible or ssh. Fedora ships 0 in /usr/lib/sysctl.d/10-default-yama-scope.conf;
+    # this 60- drop-in in /etc sorts after it and wins. Applied live and read back from the
+    # kernel, not trusted from the file. Cost: `gdb -p` and `strace -p` on a process you did
+    # not start need sudo; a tool that starts its target (`strace <cmd>`) still works.
+    - name: Restrict ptrace to Descendants
+      ansible.posix.sysctl:
+        name: kernel.yama.ptrace_scope
+        value: "1"
+        state: present
+        sysctl_file: /etc/sysctl.d/60-fedora-desktop-ptrace.conf
+        sysctl_set: true
+        reload: true
+      tags: ptrace
+
+    - name: Read the Live ptrace Scope
+      ansible.builtin.slurp:
+        src: /proc/sys/kernel/yama/ptrace_scope
+      register: ptrace_scope_live
+      tags: ptrace
+
+    - name: Assert the Kernel Restricts ptrace
+      ansible.builtin.assert:
+        that:
+          - (ptrace_scope_live.content | b64decode | trim) == '1'
+        fail_msg: >-
+          kernel.yama.ptrace_scope is {{ ptrace_scope_live.content | b64decode | trim }} after
+          writing /etc/sysctl.d/60-fedora-desktop-ptrace.conf; it must be 1. A drop-in that
+          sorts later (`systemd-analyze cat-config sysctl.d --no-pager | cat`) or
+          /etc/sysctl.conf may be setting it back.
+      tags: ptrace
 
     - name: Check if SSH key exists
       ansible.builtin.stat:
@@ -494,14 +692,29 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      register: basic_configs_dir_l616
 
     - name: Install the history ranker behind Ctrl+R
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.local/bin/bash-history-rank"
-        dest: "/home/{{ user_login }}/.local/bin/bash-history-rank"
+        src: "{{ root_dir }}/files/home/.local/bin/_bash-history-rank"
+        dest: "/home/{{ user_login }}/.local/bin/_bash-history-rank"
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      when: not (ansible_check_mode and basic_configs_dir_l616 is changed)
+
+    # The name before Plan 00286. The Ctrl+R function already defined in open shells still
+    # calls it, so it forwards to the new name until the next release removes it (Q4).
+    - name: Forward the Old bash-history-rank Name to _bash-history-rank
+      ansible.builtin.copy:
+        dest: "/home/{{ user_login }}/.local/bin/bash-history-rank"
+        content: |
+          #!/bin/bash
+          exec "$HOME/.local/bin/_bash-history-rank" "$@"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0755"
+      when: not (ansible_check_mode and basic_configs_dir_l616 is changed)
 
     - name: Install ssh-agent-start helper script
       ansible.builtin.copy:
@@ -510,6 +723,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      when: not (ansible_check_mode and basic_configs_dir_l616 is changed)
 
     - name: Install ssh-with-agent shared library (sourced, not executed)
       ansible.builtin.copy:
@@ -518,6 +732,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0644"
+      when: not (ansible_check_mode and basic_configs_dir_l616 is changed)
 
     - name: Install ssh-with-password helper script
       ansible.builtin.copy:
@@ -526,6 +741,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      when: not (ansible_check_mode and basic_configs_dir_l616 is changed)
 
     - name: Install scp-with-password helper script
       ansible.builtin.copy:
@@ -534,6 +750,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      when: not (ansible_check_mode and basic_configs_dir_l616 is changed)
 
     # histclean removes matching entries from the history and Ctrl+R context files of the
     # desktop user (Plan 00247). A line starting with nohist=1 is kept out of history by HISTIGNORE
@@ -568,6 +785,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      when: not (ansible_check_mode and basic_configs_dir_l616 is changed)
 
     - name: Build and Install the ssh-copy-id-with-key Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
@@ -583,25 +801,29 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0755"
+      when: not (ansible_check_mode and basic_configs_dir_l616 is changed)
 
-    - name: Fail on an architecture yq publishes no build for
+    - name: Fail on an architecture with no pinned yq build
       ansible.builtin.assert:
-        that: ansible_facts['architecture'] in yq_arch_names
-        fail_msg: "yq: no build for {{ ansible_facts['architecture'] }} (published: {{ yq_arch_names | list | join(', ') }})"
+        that: ansible_facts['architecture'] in yq_builds
+        fail_msg: "yq: no build pinned for {{ ansible_facts['architecture'] }} (pinned: {{ yq_builds | list | join(', ') }})"
       tags: yq
 
+    # get_url compares the digest with the file already at the path, so a host carrying another
+    # yq, or a truncated download, is replaced by the pinned build on the next run.
     - name: Install YQ
       become: true
-      ansible.builtin.shell: |
-        set -euo pipefail
-        wget -qO /usr/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_{{ yq_arch_names[ansible_facts['architecture']] }} && chmod 0755 /usr/bin/yq
-      args:
-        executable: /bin/bash
-        creates: /usr/bin/yq
+      ansible.builtin.get_url:
+        url: "https://github.com/mikefarah/yq/releases/download/v{{ yq_version_pin }}/{{ yq_builds[ansible_facts['architecture']].asset }}"
+        dest: /usr/bin/yq
+        checksum: "sha256:{{ yq_builds[ansible_facts['architecture']].sha256 }}"
+        owner: root
+        group: root
+        mode: "0755"
       tags: yq
 
-    # Every user runs yq. An install made under a restrictive umask left it root-only, and the
-    # creates: guard above never runs the install again (CLAUDE/QA.md#root-umask).
+    # Every user runs yq. An install made under a restrictive umask left it root-only, and a
+    # matching digest never runs the install again (CLAUDE/QA.md#root-umask).
     - name: Make yq runnable by every user
       become: true
       ansible.builtin.file:
@@ -627,17 +849,10 @@
 
     # The pinned `lts.vault-scripts` role needs yq **v4** — `dumpSecretsInFiles` and
     # `rekeyVaultFile` use v4 syntax, and its `assertYqInstalled` refuses anything
-    # else. The task above cannot guarantee that on its own, in two ways that both
-    # end with the host looking provisioned:
-    #
-    # `creates:` skips the download whenever /usr/bin/yq exists, so a host carrying
-    # v3 from an older run keeps v3 for ever. And a `wget` that dies partway leaves
-    # a truncated file at that path, which `creates:` then skips on every future
-    # run — a failed install that never retries.
-    #
-    # Asserted here so both surface at provision time, naming the fix, instead of
-    # inside a vault script at the moment someone needs a secret. `yq --version` is
-    # also the probe for the truncated case: a broken binary cannot answer it.
+    # else. The pinned digest above already replaces any other yq at that path, so this
+    # holds the outcome rather than the action: a yq that is on PATH but cannot answer,
+    # or answers as something else, surfaces at provision time, naming the fix, instead
+    # of inside a vault script at the moment someone needs a secret.
     #
     # `check_mode: false` because this reads and changes nothing. Without it the
     # command module is skipped under `--check` and still registers `stdout=''`, which
@@ -656,9 +871,8 @@
 
     # v4 OR NEWER, matching the role's own `assertYqInstalled`, which extracts the
     # major and rejects `< 4`. Pinning to exactly v4 would be stricter than the thing
-    # this assert exists to protect, and the install above fetches `latest` — so the
-    # day yq v5 ships, a stricter check here would fail provisioning on a host whose
-    # vault scripts would have run perfectly.
+    # this assert exists to protect: the day the pin moves to yq v5, a stricter check
+    # here would fail provisioning on a host whose vault scripts would run perfectly.
     #
     # The regex is the role's: mikefarah v3 prints `yq version 3.4.1`, v4 prints
     # `... version v4.53.3`, and the unrelated python (kislyuk) yq prints `yq 3.2.3`,
@@ -676,13 +890,12 @@
           yq reports: {{ yq_version.stdout | default('nothing', true) }}
 
           The vault scripts require mikefarah yq v4 or newer — every yq call in them
-          is v4 syntax. This host has something else: most likely v3 left by an
-          earlier run, or a truncated download sitting at /usr/bin/yq.
-
-          The install task above will not replace it: `creates:` treats "the file
-          exists" as "nothing to do", so every future run skips it too. The fix
-          belongs in that task — gating the install on this probe rather than on the
-          file's existence — so every host self-heals rather than just this one.
+          is v4 syntax. On a real run the install task above has just put the pinned
+          build (v{{ yq_version_pin }}) at /usr/bin/yq, so another yq is answering: one
+          earlier on PATH than /usr/bin, or a pin moved to a release the vault scripts
+          cannot use; fix the pin or the PATH in this play. Under --check the install
+          only reports what it would do, so this is the yq still in place, which a
+          real run replaces with the pinned build.
         success_msg: "yq is v{{ yq_major }}, which the vault scripts support (v4+)"
       vars:
         yq_major: "{{ yq_version.stdout | default('nothing', true) | regex_replace('^.*version v?([0-9]+)[.].*$', '\\1') }}"
@@ -748,7 +961,7 @@
           ansible.builtin.dnf:
             name:
               - abrt      # abrt-auto-reporting
-              - abrt-tui  # abrt-cli, used by abrt-prune-stale.bash
+              - abrt-tui  # abrt-cli, used by _fd-abrt-prune-stale.bash
             state: present
 
         - name: Resolve the effective ABRT policy
@@ -760,6 +973,7 @@
           ansible.builtin.command: abrt-auto-reporting
           register: abrt_auto_reporting_probe
           changed_when: false
+          check_mode: false
 
         - name: Set ABRT auto-reporting per abrt_auto_reporting
           ansible.builtin.command:
@@ -786,11 +1000,18 @@
 
         - name: Deploy ABRT stale-record prune script
           ansible.builtin.copy:
-            src: "{{ root_dir }}/files/usr/local/bin/abrt-prune-stale.bash"
-            dest: /usr/local/bin/abrt-prune-stale.bash
+            src: "{{ root_dir }}/files/usr/local/bin/_fd-abrt-prune-stale.bash"
+            dest: /usr/local/bin/_fd-abrt-prune-stale.bash
             owner: root
             group: root
             mode: "0755"
+
+        # The name before Plan 00286. Its one caller, the service unit below, is rewritten by this
+        # same run, so no forwarding shim is kept (the plan's Q4).
+        - name: Remove the abrt-prune-stale.bash Command Renamed to _fd-abrt-prune-stale.bash
+          ansible.builtin.file:
+            path: /usr/local/bin/abrt-prune-stale.bash
+            state: absent
 
         - name: Deploy ABRT prune service unit
           ansible.builtin.template:
@@ -821,7 +1042,7 @@
         - name: Prune stale ABRT records now
           ansible.builtin.command:
             argv:
-              - /usr/local/bin/abrt-prune-stale.bash
+              - /usr/local/bin/_fd-abrt-prune-stale.bash
               - "{{ abrt_policy_days }}"
           register: abrt_prune_result
           changed_when: "'ABRT-PRUNE-CHANGED' in abrt_prune_result.stdout"
@@ -870,3 +1091,10 @@
       # as the USB-audio task above). Bare-metal servers wanting firmware updates can
       # revisit this behind an explicit opt-in probe.
       when: provisioning_profile != 'server'
+
+  handlers:
+    - name: Restart journald so the cap applies now
+      ansible.builtin.systemd_service:
+        name: systemd-journald
+        state: restarted
+      tags: journald

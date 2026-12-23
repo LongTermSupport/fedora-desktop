@@ -55,8 +55,9 @@ case "$mode:$runs" in
     late:*) sleep @LATE_SECONDS@ ;;
 esac
 if [ "$mode" = newline ]; then data="$data"$'\n'; fi
-printf '%s' "$data" > "$FAKE_CLIP/selection.tmp"
-mv "$FAKE_CLIP/selection.tmp" "$FAKE_CLIP/selection"
+tmp=$(mktemp -- "$FAKE_CLIP/selection.tmp.XXXXXXXXXX") || exit 1
+printf '%s' "$data" > "$tmp"
+mv "$tmp" "$FAKE_CLIP/selection"
 """.replace("@LATE_SECONDS@", f"{LATE_SECONDS:g}")
 
 FAKE_WL_PASTE = r"""#!/usr/bin/bash
@@ -204,7 +205,7 @@ class AutoPasteGateTest(FakeClipboardCase):
         self.timeline = []
         for name, value in {
             "press": lambda env, *keys: self.timeline.append(("press", keys, self.selection())),
-            "paste_target_now": lambda fallback, for_enter=False: (True, False, False),
+            "paste_target_now": lambda fallback, for_enter=False: (True, False, False, None),
         }.items():
             patcher = mock.patch.object(wsi_stream, name, value)
             patcher.start()

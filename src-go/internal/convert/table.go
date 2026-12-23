@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // cliToolsPlay installs convert and the engines it calls (SPEC-convert.md E10).

@@ -22,18 +22,19 @@ run_go_tool() {
 
 run_go_command() {
     GOFLAGS=-mod=vendor GOTOOLCHAIN=local _go_build_and_run "src-go" \
-        "the Go gate (qa-go-qa.bash) checks it, and the go installed must be at least go.mod's go line" \
+        "the Go gate (qa-go-qa.bash) checks it, and the go installed must be at least go.mod's go line (update it with ./run.bash playbooks/imports/play-golang.yml)" \
         --release "$@"
 }
 
 # _go_build_and_run <module dir, from the checkout> <hint on failure> [--release] <command> [args...]
-# --release builds as tasks/build-go-command.yml does (-trimpath -buildvcs=false) and execs.
+# --release builds as tasks/build-go-command.yml does (-trimpath -buildvcs=false) and execs. Every
+# build stamps nothing from git: inside a git hook, git would read the hook's GIT_DIR (#643).
 _go_build_and_run() {
     local module="$1" hint="$2" tool cache status=0 dir out release=""
     local -a flags=()
     shift 2
     if [[ "${1:-}" == --release ]]; then
-        flags+=(-trimpath -buildvcs=false)
+        flags+=(-trimpath)
         release=1
         shift
     fi
@@ -60,7 +61,7 @@ _go_build_and_run() {
         trap 'rm -rf "$GO_TOOL_BIN_DIR"' EXIT
         out="$GO_TOOL_BIN_DIR/$tool"
     fi
-    if ! go build -C "$dir" "${flags[@]}" -o "$out" "./cmd/$tool"; then
+    if ! go build -C "$dir" -buildvcs=false "${flags[@]}" -o "$out" "./cmd/$tool"; then
         rm -f "$out"
         echo "✗ $tool: it did not build ($module/cmd/$tool); $hint" >&2
         return 2

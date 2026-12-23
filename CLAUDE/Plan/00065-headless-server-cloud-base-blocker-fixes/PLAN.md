@@ -54,7 +54,7 @@ provisioning effort; all citations below are re-verified against this repo at th
 ## Context & Background — the audited findings (all re-verify before editing)
 
 Scope guard mechanism (`CLAUDE/AnsibleStyle.md` "Provisioning Profile Self-Guard"): a
-`general` play runs on server; per-task GUI bits are gated `when: provisioning_profile != 'server'`; `qa-ansible.bash` Check 4 forbids the 2-task scope guard on a `general` play, so
+`general` play runs on server; per-task GUI bits are gated `when: provisioning_profile != 'server'`; `qa-ansible.bash`'s `scope` check forbids the 2-task scope guard on a `general` play, so
 none of these fixes may add that guard.
 
 **BLOCKERS (abort the whole run under `any_errors_fatal`):**
@@ -167,7 +167,7 @@ non-interactive stdin — cosmetic).
   ordering assumption must be exercised live (reboot + `systemctl restart docker` + container
   egress checks) — folded into Phase 4's HOST criteria below.
 - [ ] ⬜ **Task 3.3**: (optional) enhancement gating — desktop multimedia + GUI/audio dev
-  headers behind `when: provisioning_profile != 'server'`. Deferred (enhancement, not a
+  headers behind `when: provisioning_profile != 'server'`. Optional (enhancement, not a
   blocker; needs its own `play-rpm-fusion.yml`/`play-python.yml` task audit).
 - [ ] 🔄 **Task 3.4**: Run QA. `ansible-playbook --syntax-check` rc=0 on both edited plays;
   `bash -n` + shellcheck (present in this container) both PASS on the new reconcile script.

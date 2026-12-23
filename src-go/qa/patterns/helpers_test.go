@@ -293,10 +293,12 @@ type hit struct {
 }
 
 // semgrepJSON is the report semgrep writes: what it scanned, what matched, and raw error objects.
+// Each check_id carries the dotted config directory semgrep puts before a rule's id when the
+// config is not beside the scan root, which the gate must never show (issue #646).
 func semgrepJSON(scanned []string, results []hit, errs ...string) string {
 	res := make([]string, 0, len(results))
 	for _, r := range results {
-		res = append(res, fmt.Sprintf(`{"check_id":%q,"path":%q,"start":{"line":%d},"extra":{"message":%q}}`, r.rule, r.path, r.line, r.msg))
+		res = append(res, fmt.Sprintf(`{"check_id":%q,"path":%q,"start":{"line":%d},"extra":{"message":%q}}`, "tmp.work."+r.rule, r.path, r.line, r.msg))
 	}
 	sc, err := json.Marshal(scanned)
 	if err != nil {

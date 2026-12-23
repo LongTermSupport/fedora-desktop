@@ -19,7 +19,18 @@
 # installs the Lightning Flatpak, places each https lightning team's CA where Lightning reads it
 # and fails unless a handshake from Lightning's sandbox trusts it (tasks/lightning-team-ca.yml),
 # then writes each lightning team's own instance, settings file and launcher through the Go
-# command agent-bus-lightning (src-go/internal/lightning). Both Lightning steps are Go binaries
+# command agent-bus-lightning (src-go/internal/lightning), and runs that command's diagnostics
+# watchdog as the user service agent-bus-lightning-watch only while a lightning team has
+# lightning_diagnostics true (Plan 00268); a traced team whose entry has lightning_tripwire
+# {trip, max} gets that watch's memory tripwire (capture, then stop, at the trip line; Task
+# 1.8). Both are on by default for a lightning team (diagnostics, and a 3G trip with a 4G max),
+# so every lightning team is traced and armed unless its entry says otherwise (issue 541).
+# A new lightning team whose entry names
+# lightning_look_from: <team> has its settings seeded with that team's look (theme, fonts,
+# layout); the tag agent-bus-lightning-look alone (never run otherwise) copies that look into
+# the team's existing instance while it is closed (Plan 00276 look.bash). It caps every Lightning instance's memory
+# (agent_bus_lightning_memory_max, 5G by default, no swap) with a drop-in on the app's Flatpak
+# scopes, and a kill at the cap raises a desktop notification. Both Lightning steps are Go binaries
 # built here, so the Go toolchain is installed first; play-golang.yml stays its one source of
 # truth.
 #
@@ -55,13 +66,55 @@
          | selectattr('state', 'equalto', 'absent') | map(attribute='team') | list }}
     agent_bus_element_present: >-
       {{ agent_bus_element_declared | rejectattr('team', 'in', agent_bus_element_absent) | list }}
+    # A Lightning team's defaults (Plan 00268, issue 541): diagnostics on, and, while they are
+    # on, the memory tripwire; the team's own keys win. lightning_diagnostics: false turns both
+    # off for that team, and lightning_tripwire: false the tripwire alone (the key is then left
+    # out, as the command takes no false). The plays' values have one home,
+    # vars/lightning-team-defaults.json, which Plan 00254's acceptance and the Go tests read too,
+    # so none of them re-derives its own.
+    # teamchat's reader decides a missing lightning_diagnostics itself; installplay's
+    # teamchat_defaults_test.go holds it to this file's (issue 673).
+    # 3G and 4G suit the evidence: normal instances 0.4-0.65 GB, busy days up to 2.2 GB.
+    agent_bus_lightning_team_defaults: >-
+      {{ lookup('ansible.builtin.file', root_dir ~ '/vars/lightning-team-defaults.json') | from_json }}
     agent_bus_element_profiles: >-
-      {{ ([{'client': agent_bus_matrix_client_default}] * (agent_bus_element_present | length))
-         | zip(agent_bus_element_present) | map('list') | map('combine') | list }}
+      {%- set ns = namespace(profiles=[]) -%}
+      {%- for declared in agent_bus_element_present -%}
+      {%- set e = {'client': agent_bus_matrix_client_default} | combine(declared) -%}
+      {%- if e.client == 'lightning' -%}
+      {%- set e = {'lightning_diagnostics': agent_bus_lightning_team_defaults.lightning_diagnostics} | combine(e) -%}
+      {%- if e.lightning_diagnostics is sameas true -%}
+      {%- set e = {'lightning_tripwire': agent_bus_lightning_team_defaults.lightning_tripwire} | combine(e) -%}
+      {%- endif -%}
+      {%- if e.lightning_tripwire is defined and e.lightning_tripwire is sameas false -%}
+      {%- set e = e | dict2items | rejectattr('key', 'equalto', 'lightning_tripwire') | items2dict -%}
+      {%- endif -%}
+      {%- endif -%}
+      {%- set ns.profiles = ns.profiles + [e] -%}
+      {%- endfor -%}
+      {{ ns.profiles }}
     agent_bus_element_element_teams: >-
       {{ agent_bus_element_profiles | selectattr('client', 'equalto', 'element') | list }}
     agent_bus_element_lightning_teams: >-
       {{ agent_bus_element_profiles | selectattr('client', 'equalto', 'lightning') | list }}
+    # Whether a lightning team is traced (Plan 00268): the watchdog runs only then.
+    agent_bus_lightning_diagnostics_on: >-
+      {{ agent_bus_element_lightning_teams | selectattr('lightning_diagnostics', 'defined')
+         | selectattr('lightning_diagnostics', 'equalto', true) | list | length > 0 }}
+    # The memory cap on every Lightning instance (Plan 00268 Task 1.9): systemd's MemoryMax
+    # size (5G by default), or false for no cap. Set in host_vars as agent_bus_lightning_memory_max.
+    # 5G (the owner's choice): older builds reached 2.2 GB on busy days with no runaway, and a
+    # runaway grows about 2.7 GB a minute, so the margin costs only a minute or so.
+    agent_bus_lightning_memory_cap: "{{ agent_bus_lightning_memory_max | default('5G') }}"
+    agent_bus_lightning_memory_cap_on: "{{ agent_bus_lightning_memory_cap is not sameas false }}"
+    # Lightning's Flatpak app id, read from the one Matrix client list, never spelt here.
+    agent_bus_lightning_app_id: >-
+      {{ (lookup('ansible.builtin.file', root_dir ~ '/helpers/pingbus/matrix_clients.json') | from_json).clients
+         | selectattr('name', 'equalto', 'Lightning') | map(attribute='app_id') | first }}
+    # The prefix drop-in holding the cap, in the desktop user's systemd folder (read once the
+    # user's home is resolved).
+    agent_bus_lightning_cap_file: >-
+      {{ ansible_facts['getent_passwd'][user_login][4] }}/.config/systemd/user/app-flatpak-{{ agent_bus_lightning_app_id }}-.scope.d/agent-bus-memory-cap.conf
     # Matches the helper's CHANGED<TAB><path> marker lines.
     agent_bus_element_changed_re: "^CHANGED\t"
     # Where an https team's CA is put for Element (tasks/element-team-ca.yml): nssdb or system,
@@ -118,6 +171,19 @@
         label: "{{ item.team | default('(no team)') }}"
       tags: [agent-bus-element, agent-bus-lightning]
 
+    - name: Check the Lightning memory cap is a size or false
+      ansible.builtin.assert:
+        that:
+          - >-
+            agent_bus_lightning_memory_cap is sameas false
+            or (agent_bus_lightning_memory_cap is string
+                and agent_bus_lightning_memory_cap is match('^[1-9][0-9]*[KMG]$'))
+        fail_msg: >-
+          agent_bus_lightning_memory_max must be a size systemd's MemoryMax takes, a whole number
+          and K, M or G (5G is the default), or false for no cap on Lightning's memory.
+        quiet: true
+      tags: [agent-bus-lightning]
+
     # Read-only, so it runs in --check too, and before anything is installed.
     - name: Validate the profiles and refuse a user_login holding pingbus bundles
       become: true
@@ -128,7 +194,27 @@
         chdir: "{{ root_dir }}"   # repo root on sys.path so the helpers package imports
       changed_when: false
       check_mode: false
-      tags: [agent-bus-element, agent-bus-lightning]
+      tags: [agent-bus-element, agent-bus-lightning, agent-bus-lightning-look]
+
+    # A team's memory tripwire (Plan 00268 Task 1.8; its shape is checked just above): the watch
+    # sets its max as the instance scope's MemoryMax, so a max above the cap every Lightning
+    # scope gets would let the cap's kernel kill, which leaves no core, come first.
+    - name: Check each Lightning tripwire's limit is at or under the Lightning memory cap
+      ansible.builtin.assert:
+        that:
+          - >-
+            not agent_bus_lightning_memory_cap_on
+            or (item.lightning_tripwire.max | ansible.builtin.human_to_bytes)
+               <= (agent_bus_lightning_memory_cap | ansible.builtin.human_to_bytes)
+        fail_msg: >-
+          Team {{ item.team }}: lightning_tripwire max {{ item.lightning_tripwire.max }} is above
+          agent_bus_lightning_memory_max {{ agent_bus_lightning_memory_cap }}; lower the max (and its
+          trip, at least 1G below it) or raise the cap.
+        quiet: true
+      loop: "{{ agent_bus_element_lightning_teams | selectattr('lightning_tripwire', 'defined') | list }}"
+      loop_control:
+        label: "{{ item.team }}"
+      tags: [agent-bus-lightning]
 
     - name: Enable Flathub remote
       become: true
@@ -200,17 +286,22 @@
         lightning_team_ca_given: "{{ agent_bus_element_ca_given | selectattr('client', 'equalto', 'lightning') | list }}"
       tags: [agent-bus-lightning]
 
+    # Before the per-team command, so every launcher's LIGHTNING_SETTINGS_PRESET names a file.
+    - name: Place the Lightning team settings preset
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/lightning-team-preset.yml"
+      tags: [agent-bus-lightning]
+
     # After the CA proof, so a team's launcher is written only once its CA is trusted.
     - name: Resolve the desktop user's home for the per-team Lightning command
       ansible.builtin.getent:
         database: passwd
         key: "{{ user_login }}"
-      tags: [agent-bus-lightning]
+      tags: [agent-bus-lightning, agent-bus-lightning-look]
 
     - name: Name the per-team Lightning command's path
       ansible.builtin.set_fact:
         agent_bus_lightning_command: "{{ ansible_facts['getent_passwd'][user_login][4] }}/.local/libexec/agent-bus-lightning"
-      tags: [agent-bus-lightning]
+      tags: [agent-bus-lightning, agent-bus-lightning-look]
 
     - name: Ensure the directory the per-team Lightning command is installed in exists
       become: true
@@ -219,6 +310,14 @@
         path: "{{ agent_bus_lightning_command | dirname }}"
         state: directory
         mode: "0755"
+      tags: [agent-bus-lightning]
+
+    # Read before and after the build, so the watchdog is restarted onto a new binary.
+    - name: Read the installed per-team Lightning command's checksum before the build
+      ansible.builtin.stat:
+        path: "{{ agent_bus_lightning_command }}"
+        get_checksum: true
+      register: agent_bus_lightning_command_before
       tags: [agent-bus-lightning]
 
     - name: Build and install the per-team Lightning command
@@ -258,4 +357,191 @@
       when:
         - not ansible_check_mode
         - agent_bus_lightning_kept | length > 0
+      tags: [agent-bus-lightning]
+
+    # A new team named another team for its look before that team had a settings file, so it was
+    # seeded without one; the look can be copied later with the agent-bus-lightning-look tag.
+    - name: Show each new Lightning team seeded without a look, the named team having no settings yet
+      ansible.builtin.debug:
+        msg: >-
+          Seeded without a look, no settings file yet at: {{ agent_bus_lightning_nolook | join(', ') }}.
+          Open that team once, then run Plan 00276's look.bash.
+      vars:
+        agent_bus_lightning_nolook: >-
+          {{ agent_bus_lightning_apply.stdout_lines | select('match', '^NOLOOK\t')
+             | map('regex_replace', '^NOLOOK\t', '') | list }}
+      when:
+        - not ansible_check_mode
+        - agent_bus_lightning_nolook | length > 0
+      tags: [agent-bus-lightning]
+
+    # Only on request (tag agent-bus-lightning-look, Plan 00276 look.bash): each lightning team
+    # with lightning_look_from gets that team's look in its existing settings file, only while
+    # its instance is closed (the command prints "skipped: <team> is open" otherwise). Never on
+    # an ordinary run, which would undo a look the owner changed in that team since.
+    - name: Copy the named team's look into each Lightning team's existing settings
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.command:
+        argv:
+          - "{{ agent_bus_lightning_command }}"
+          - copy-look
+          - --from
+          - "{{ item.lightning_look_from }}"
+          - --to
+          - "{{ item.team }}"
+      loop: "{{ agent_bus_element_lightning_teams | selectattr('lightning_look_from', 'defined') | list }}"
+      loop_control:
+        label: "{{ item.team }}"
+      register: agent_bus_lightning_look
+      changed_when: agent_bus_lightning_look.stdout_lines | select('match', agent_bus_element_changed_re) | list | length > 0
+      when: not ansible_check_mode
+      tags: [never, agent-bus-lightning-look]
+
+    - name: Show each Lightning team whose look was not copied, and why
+      ansible.builtin.debug:
+        msg: "{{ agent_bus_lightning_look_skipped }}"
+      vars:
+        agent_bus_lightning_look_skipped: >-
+          {{ agent_bus_lightning_look.results | default([]) | map(attribute='stdout_lines')
+             | flatten | select('match', '^skipped: ') | list }}
+      when:
+        - not ansible_check_mode
+        - agent_bus_lightning_look_skipped | length > 0
+      tags: [never, agent-bus-lightning-look]
+
+    # The diagnostics watchdog (Plan 00268 Task 1.7): agent-bus-lightning watch, a user service
+    # that records a stalled instance's threads once, beside its diagnostic log. It runs only
+    # while a lightning team has lightning_diagnostics true, and is stopped and disabled
+    # otherwise. The unit is always placed, so the disable below has a unit to act on.
+    # The watchdog's backtrace tools: gdb, else eu-stack (elfutils). It never installs anything
+    # itself. With kernel.yama.ptrace_scope above 0 (play-basic-configs.yml sets 1) they may not
+    # attach to Lightning; the record then says so (watch W12), and the per-thread lines remain.
+    - name: Install the Lightning watchdog's backtrace tools while a team is traced
+      become: true
+      ansible.builtin.dnf:
+        name:
+          - gdb
+          - elfutils
+        state: present
+      when: agent_bus_lightning_diagnostics_on
+      tags: [agent-bus-lightning]
+
+    - name: Read the per-team Lightning command's checksum after the build
+      ansible.builtin.stat:
+        path: "{{ agent_bus_lightning_command }}"
+        get_checksum: true
+      register: agent_bus_lightning_command_after
+      tags: [agent-bus-lightning]
+
+    - name: Ensure the desktop user's systemd unit directory exists
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['getent_passwd'][user_login][4] }}/.config/systemd/user"
+        state: directory
+        mode: "0755"
+      tags: [agent-bus-lightning]
+      register: agent_bus_element_dir_l440
+
+    - name: Place the Lightning diagnostics watchdog's user unit
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/home/.config/systemd/user/agent-bus-lightning-watch.service"
+        dest: "{{ ansible_facts['getent_passwd'][user_login][4] }}/.config/systemd/user/agent-bus-lightning-watch.service"
+        mode: "0644"
+      register: agent_bus_lightning_watch_unit
+      tags: [agent-bus-lightning]
+      when: not (ansible_check_mode and agent_bus_element_dir_l440 is changed)
+
+    # The memory cap (Plan 00268 Task 1.9): a prefix drop-in that systemd applies to every
+    # app-flatpak-<app id>-<n>.scope flatpak run starts, whichever team's launcher (or none)
+    # started it. No swap, so the cap is the whole of the instance's memory, not RAM with zram
+    # behind it. A kill at the cap fails the scope, and its OnFailure= raises a desktop
+    # notification through the template unit below. Nothing restarts Lightning.
+    - name: Place the user unit that says a Lightning instance was stopped
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/home/.config/systemd/user/agent-bus-lightning-capped@.service"
+        dest: "{{ ansible_facts['getent_passwd'][user_login][4] }}/.config/systemd/user/agent-bus-lightning-capped@.service"
+        mode: "0644"
+      register: agent_bus_lightning_capped_unit
+      tags: [agent-bus-lightning]
+      when: not (ansible_check_mode and agent_bus_element_dir_l440 is changed)
+
+    - name: Ensure the drop-in directory of Lightning's Flatpak scopes exists while the cap is on
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.file:
+        path: "{{ agent_bus_lightning_cap_file | dirname }}"
+        state: directory
+        mode: "0755"
+      when: agent_bus_lightning_memory_cap_on
+      tags: [agent-bus-lightning]
+
+    - name: Cap every Lightning instance's memory while the cap is on
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.copy:
+        content: |
+          # Plan 00268 Task 1.9, placed by play-agent-bus-element.yml (agent_bus_lightning_memory_max).
+          [Scope]
+          MemoryMax={{ agent_bus_lightning_memory_cap }}
+          MemorySwapMax=0
+
+          [Unit]
+          OnFailure=agent-bus-lightning-capped@%n.service
+        dest: "{{ agent_bus_lightning_cap_file }}"
+        mode: "0644"
+      when: agent_bus_lightning_memory_cap_on
+      register: agent_bus_lightning_cap_placed
+      tags: [agent-bus-lightning]
+
+    - name: Remove the Lightning memory cap while it is off
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.file:
+        path: "{{ agent_bus_lightning_cap_file }}"
+        state: absent
+      when: not agent_bus_lightning_memory_cap_on
+      register: agent_bus_lightning_cap_removed
+      tags: [agent-bus-lightning]
+
+    - name: Reload the desktop user's systemd manager so it reads the watchdog's unit and the cap
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.systemd:
+        scope: user
+        daemon_reload: true
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      when:
+        - not ansible_check_mode
+        - agent_bus_lightning_watch_unit is changed
+          or agent_bus_lightning_capped_unit is changed
+          or agent_bus_lightning_cap_placed is changed
+          or agent_bus_lightning_cap_removed is changed
+      tags: [agent-bus-lightning]
+
+    - name: Run the Lightning diagnostics watchdog while a team has diagnostics on, else stop it
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.systemd:
+        name: agent-bus-lightning-watch.service
+        scope: user
+        enabled: "{{ agent_bus_lightning_diagnostics_on }}"
+        state: >-
+          {{ 'stopped' if not agent_bus_lightning_diagnostics_on
+             else 'restarted' if agent_bus_lightning_watch_renewed else 'started' }}
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      vars:
+        agent_bus_lightning_watch_renewed: >-
+          {{ agent_bus_lightning_watch_unit is changed
+             or agent_bus_lightning_command_before.stat.checksum | default('')
+                != agent_bus_lightning_command_after.stat.checksum | default('') }}
+      # In --check nothing was built or reloaded, so there is nothing to run.
+      when: not ansible_check_mode
       tags: [agent-bus-lightning]

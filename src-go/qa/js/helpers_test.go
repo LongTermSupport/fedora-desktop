@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -160,8 +161,10 @@ type fakeRun struct {
 	// gitFails is git's exit status when non-zero.
 	gitFails int
 
-	nodeVersion   string
-	nodeMissing   bool
+	nodeVersion string
+	nodeMissing bool
+	// nodeBroken is node found on PATH but unable to start.
+	nodeBroken    bool
 	eslintVersion string
 	// nodeCheck answers a parse check of one file; nil fails a file holding SYNTAX_ERROR.
 	nodeCheck func(file string) (proc.Result, error)
@@ -198,7 +201,10 @@ func (f *fakeRun) git(argv []string) (proc.Result, error) {
 
 func (f *fakeRun) node(args []string) (proc.Result, error) {
 	if f.nodeMissing {
-		return proc.Result{}, errors.New("executable file not found")
+		return proc.Result{}, &exec.Error{Name: "node", Err: exec.ErrNotFound}
+	}
+	if f.nodeBroken {
+		return proc.Result{}, errors.New("fork/exec node: permission denied")
 	}
 	if slices.Equal(args, []string{"--version"}) {
 		return proc.Result{Stdout: f.nodeVersion}, nil

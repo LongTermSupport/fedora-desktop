@@ -1,5 +1,11 @@
 # Agent team bus: LXC containers made by another repository
 
+> **Agent-bus (v1) is deactivated.** `ccy-teams lxc-add` and `ccy-teams apply` are refused (exit
+> 78\) for a v1 team, and nothing here starts or joins one. The v1 play that applied the steps
+> below has been removed from this repository (Plan 00270's deletion work, [Plan
+> 00282](../CLAUDE/Plan/00282-v1-agent-bus-removal/PLAN.md)). This page describes the dormant v1
+> behaviour; a teamchat (v2) team is made with `ccy-teams create`.
+
 This page is for a repository that creates and fills LXC containers (its own Ansible, its
 own launcher) and wants the Claude Code agent inside a container to be a member of an
 [agent team](agent-bus.md) hosted on a fedora-desktop host. It says what the provisioner
@@ -20,7 +26,7 @@ desktop's tooling:
 | Keeps the member's handle fixed, and parks it when the member leaves.                                                                                        | Starts the agent's sessions with the bus switched on ([Starting sessions](#starting-sessions)).                               |
 
 The desktop's side is `agent_bus_lxc_members` in the desktop's `localhost.yml`, applied by
-`play-agent-bus.yml` (`helpers/agent_bus_lxc/members.py`). It never creates a container or a
+the v1 play, now removed (`helpers/agent_bus_lxc/members.py`). It never creates a container or a
 user and never supplies a token for gh; it installs gh where it is missing, and the login is the
 owner's (below). A running container that is missing
 something stops the play with a message naming it; nothing is changed in any container until
@@ -53,7 +59,7 @@ failure ([Containers that are not running](#containers-that-are-not-running)).
 | `git`, and a checkout of a GitHub repository (an `origin` remote on github.com) at the declared `checkout` path                                   | `pingbus suggest-handle`, run as the agent user in the checkout         | `suggest-handle` refuses with its own message; a checkout that is not the declared `repo` is refused naming both          |
 | `systemd-detect-virt`, reporting an `lxc` container                                                                                               | `pingbus suggest-handle`                                                | `suggest-handle says --type=<type>, not lxc: the agent does not run in an LXC container` (or "needs systemd-detect-virt") |
 | Claude Code (`claude`) on the agent user's `PATH`                                                                                                 | `agent-bus-claude`, at session start; the play does not check           | `agent-bus-claude: claude is not on PATH`                                                                                 |
-| No Matrix client profile (Element, Nheko or Lightning) in the agent user's home | `agent-bus-claude` and `pingbus config check` | `this user has a Matrix client profile (...); an agent must never run as a user that holds a human's Matrix session` |
+| No Matrix client profile (Element, Nheko or Lightning) in the agent user's home                                                                   | `agent-bus-claude` and `pingbus config check`                           | `this user has a Matrix client profile (...); an agent must never run as a user that holds a human's Matrix session`      |
 | The kit directory `/usr/local/share/agent-bus` is root-owned and not group- or world-writable, if it already exists                               | The kit sync                                                            | `<path> is not owned by uid 0 or is writable by others` (a kit copied by hand must go before the play installs it)        |
 | `/usr/local/bin/pingbus` and `/usr/local/bin/agent-bus-claude` are absent, or already links to the kit                                            | The kit sync                                                            | `<link> exists and is not a link to <kit>/<name>; README.lxc step 1 links it`                                             |
 
@@ -153,27 +159,25 @@ Notes on the table:
    The optional keys are `host` and `seat` (overrides), `role`, `human_text`, `repo`,
    `state` and `service`; the comments in `localhost.yml.dist` describe each.
 
-   **`service: true` keeps the session running by itself.** The play installs
+   **`service: true` gives the session a unit, started only on demand.** The play installs
    `agent-bus-claude-<agent-user>.service` inside the container: it runs `agent-bus-claude`
-   as the agent user in `checkout`, under tmux, and systemd restarts it after a crash, a
-   container restart or a host reboot. The play refuses the entry, before changing anything,
-   unless the container starts at host boot (`lxc.start.auto = 1` in its config), runs
-   systemd as its init and has tmux. To watch or type into the session:
+   as the agent user in `checkout`, under tmux. It never starts with the container and the
+   play never starts it: the unit has no `[Install]` section (nothing enables it) and
+   `Restart=no`. Start it from ccy-teams: Enter on the member's row, then **Start its session
+   in its LXC container** (offered only for this host's `service: true` members). It then runs until it ends or is stopped. A unit an earlier play
+   enabled is disabled and stopped by the next run. The play refuses the entry, before
+   changing anything, unless the container runs systemd as its init and has tmux. Whether the
+   container starts with the host is up to its owner: membership neither needs nor changes
+   `lxc.start.auto`. To watch or type into the session:
    `sudo lxc-attach -n <container> -- runuser -u <agent-user> -- tmux -L agent-bus-claude attach`.
    Leave it out for a member someone starts by hand; turning it off, or the user leaving its
    last team, stops and removes the unit.
 
-3. **Run the play**, or let `ccy-teams apply <team>` run it for that team:
-
-   ```bash
-   ./playbooks/imports/play-agent-bus.yml
-   ```
-
-   (From the desktop's own checkout; a container that works in that checkout hands it to the
-   host through `CLAUDE/Plan/meta-deploy.bash`.) The play installs the kit in the container,
-   joins the member, writes `~/.config/pingbus/env` with `PINGBUS_TEAMS=<team>` and
-   `HOOKS_DAEMON_HOSTNAME=<role>`, and runs `pingbus config check` as the agent user. A run
-   with nothing new reports no change.
+3. **Run the play** (the v1 play, now removed from this repository; `ccy-teams apply <team>`
+   is refused for a v1 team). The play installed the kit in the container,
+   joined the member, wrote `~/.config/pingbus/env` with `PINGBUS_TEAMS=<team>` and
+   `HOOKS_DAEMON_HOSTNAME=<role>`, and ran `pingbus config check` as the agent user. A run
+   with nothing new reported no change.
 
 **The handle** is `<repo>.<seat>+<host>.lxc`, derived from the repository as ccy derives a
 podman seat's ([agent-bus.md](agent-bus.md)), reading the checkout in the container:
@@ -183,7 +187,7 @@ podman seat's ([agent-bus.md](agent-bus.md)), reading the checkout in the contai
 - `<host>` is the `HOOKS_DAEMON_HOSTNAME` that the checkout's `.claude/ccy/ccy.env.local`
   assigns, else the literal `local`; never the machine's hostname, because handles appear in
   public forge text;
-- `<seat>` is the lowest number that no active member of the same `<repo>+<host>.lxc` holds in
+- the seat, between `.` and `+`, is the lowest number that no active member of the same `<repo>+<host>.lxc` holds in
   the team; a parked member's number is offered again, so it returns. An active numbered
   member that no entry holds is not skipped: see **A lost bundle**, below.
 
@@ -372,3 +376,269 @@ pingbus status
 
 If the play, not the member, is the problem, run it again: it is safe to repeat, and it
 reports what it changed with `CHANGED` lines.
+
+## A v2 team's LXC members
+
+Everything above is v1's. A v2 team (`teamchat_teams`, applied by
+`playbooks/imports/play-teamchat.yml`) takes its LXC members from `teamchat_lxc_members` in
+the same host vars, and the same play places them. Nothing in the container runs as root and
+none of the homeserver host's own containers needs Python: the desktop writes the kit (`/usr/local/lib/teamchat/kit/<digest>/`,
+the `teamchat` link) and each service seat's session unit into the guest from the host side,
+and runs `teamchat guest <op>` as the agent user for the bundle and the desired membership.
+
+```yaml
+teamchat_lxc_members:
+  - team: <team>                      # a team declared present in teamchat_teams
+    container: <container>
+    user: <agent-user>                # who runs the seat; uid not 0 and not a desktop user's
+    checkout: /home/<agent-user>/<repo>
+    seat: 1                           # required, 1-9999; (team, container, checkout, seat) is the member
+    human_text: true                  # optional, default true
+    service: false                    # optional: a session unit in the guest, run only on demand
+    state: present                    # optional: present (default) or absent
+```
+
+- **A `service: true` seat's session runs only on demand.** Its unit has no `[Install]` section
+  and `Restart=no`, and `lxc apply` only places and reloads it: nothing starts it at boot or at
+  an apply. Start it with `teamchat-admin lxc start --member <container>/<seat key>` (a
+  session that already runs is left as it is), or from the seat's row in ccy-teams (**Start its
+  session in its LXC container**, which runs the same); the seat key is the last part of the
+  seat's name in the play's `lxc apply` lines. `teamchat-admin lxc restart --member` restarts
+  it, ending the session that runs.
+- **A started seat comes back after a reboot.** `lxc start` records the seat in a root-only
+  file on the host; `teamchat-admin lxc stop --member` stops its session and forgets it, and so
+  does a seat leaving its team (`lxc apply --phase absent`). Each play run adds every seat whose
+  session is live to that record (`teamchat-admin lxc record-started`), so seats that ran before
+  the record existed come back too. A live seat with no session unit (`service: false`) is not
+  added, since no boot could start it; the verb names it on stderr as `SKIPPED`.
+  `teamchat-admin lxc reconcile [--container <name>]` starts each recorded seat whose container
+  runs and whose session is not live, prints one line a seat (`STARTED`, `LIVE`, `STOPPED`,
+  `REFUSED` with its cause), never starts a container, and exits non-zero only when a start was
+  refused (Plan 00266 Task C.2).
+- **The play runs it at every boot** while an LXC member is declared present.
+  `teamchat-lxc-record.service` runs `teamchat-admin lxc record-running` at shutdown, before LXC
+  stops the containers, and records the running ones. `teamchat-lxc-boot.service` runs after
+  `multi-user.target` (so it never holds boot) and runs `teamchat-admin lxc boot`: it starts
+  exactly the recorded containers, each as LXC's own `lxc@<container>.service` (the play checks
+  the host's `lxc` package ships that template unit), waits up to a minute for each to run
+  (`STARTED`, `RUNNING`, `MISSING`, `REFUSED` a line), then reconciles the seats even when a
+  container was refused, and fails the unit if anything was. A drop-in, `lxc@.service.d/teamchat.conf`, makes the
+  record unit stop before any `lxc@` container does. On a
+  host whose own IaC starts its containers, set `teamchat_lxc_seat_restore_starts_containers: false` in
+  its host_vars: the boot unit then runs only `lxc reconcile`, and that IaC calls
+  `teamchat-admin lxc reconcile` itself once its containers run.
+- **`ccy-sessions verify-restore` reports the containers.** The boot unit's verb, `lxc boot`
+  or `lxc reconcile`, ends by writing `/var/lib/teamchat-status/lxc-set.json` (root, mode 0640,
+  group the teamchat owner group) with this boot's id: `UP` or `DOWN <state>` for each container
+  recorded at the last shutdown, `UNRECORDED` for one running that was not recorded, and
+  `NO-RECORD` when there is no record. A verb that cannot look, or has no boot id, fails and
+  leaves the last file. verify-restore reads the file with no sudo, and a file from another
+  boot, or none, is a finding ([ccy.md](ccy.md), Plan 00266 Task C.3). No sudoers rule is
+  involved; the play removes the `/etc/sudoers.d/teamchat-lxc-check-running` an earlier version
+  installed.
+- **One entry is one seat.** A container may hold any number of entries, for any users and
+  checkouts; a coordinator and a worker on one checkout are two entries with two seats. There is
+  no `role`: the team's `coordinator` names the coordinator's handle.
+- **The entries are approved with their team.** They are security fields: a new or changed entry
+  is refused (exit 70) until the team is approved: name the team in `teamchat_approve_teams`
+  for the run that adds or changes the entry.
+- **LXC seats reach the team on the bridge.** A team with a present LXC member is served on the
+  bridge as well as its declared networks, and the homeserver's certificate names the bridge's
+  address. Each LXC seat the play places is given `https://<bridge address>:<port>`; every other
+  seat (an LXC container on another host included) is given the team's `url`, which may therefore be a name or any address the other machines reach. The
+  `url` must be https. `team apply` and `lxc apply` refuse a team whose listen set has no address
+  inside the bridge's subnet, or whose `url` is plain http, since no guest could reach it.
+  `teamchat_address` (the `teamchat0` bus address) is not built in the play, which refuses it.
+- **The container**: privileged (an `lxc.idmap` is refused), on the host bridge, its address
+  inside the bridge's subnet. The checkout's `.git/config` gives the handle (an `insteadOf`
+  rewrite is refused); `.claude/ccy/ccy.env.local`, if present, must be the agent user's. A
+  `service: true` seat also needs systemd as the guest's init and `tmux` on the guest's `PATH`;
+  `lxc.start.auto` is the container owner's choice, never read or changed. The container's own configuration stays with the play that makes it.
+- **A stopped or missing container fails nothing.** Its seats print `SKIPPED` or `DEFERRED` lines
+  and are placed by the next run that finds the container running; so is a seat whose guest check
+  finds `gh` not logged in. The play shows these held-back lines in a task of their own. A running
+  guest that cannot reach its team fails the play, as does a running container's wrong fact,
+  naming the entry.
+- **Removing a seat**: delete its entry or set `state: absent`, and run the play. The seat is
+  parked (its token revoked) before its files are removed, while the team still runs.
+- **Removing a team that has LXC members** is one run: set the team `state: absent` and delete
+  its entries (the play refuses an entry of a team not declared present). The LXC absent phase
+  parks and removes every seat the team's LXC record holds before `team remove` stops the team.
+  A seat in a stopped container is parked and kept `left`; its guest files are removed by a later
+  run while the team stays declared absent. `team remove` itself refuses a team whose record
+  still holds a seat that has not left, naming it.
+- `teamchat_only_teams` scopes both LXC phases to the teams it names, as it scopes the teams.
+- **The agent user's uid must not be a desktop account's.** A guest user whose uid is also a
+  user's on the host is refused (a privileged container shares the host's uids, so that user's
+  files would be the agent's); the play says `the user's uid is a host account's (K15)`. A
+  container that gives its agent user the host user's uid cannot
+  join: give it a dedicated agent user with a uid no host account has.
+
+### Starting a v2 LXC session by hand or from the container's own launcher
+
+The session unit's line is the one to run by hand as the agent user in the checkout (a
+`service: false` seat), with the seat key from the play's `lxc apply` lines:
+
+```bash
+teamchat run --claude --kind lxc --key <seat key> --resume-recorded -- claude
+```
+
+**Resume happens only with `--resume-recorded`.** `teamchat run` never resumes on its own:
+without the flag every start is a fresh conversation. With it, `run` appends
+`--resume <id>` for the conversation the seat recorded last, when that record names a
+transcript Claude Code still holds. The session unit passes it, so a restarted seat carries on
+where it stopped; a launcher of your own that should behave the same must pass it too. When the
+flag finds nothing to resume (no record yet, or its transcript gone), the session still
+starts, fresh, and one line on stderr says so and why
+(`teamchat run: --resume-recorded found no conversation to resume, so this session starts fresh: <reason>`);
+keeper.log has the same reason.
+
+`--key` gives the seat's files (`~/.config/teamchat/lxc/<seat key>/`), placed by the play or by
+`seat place-lxc` (below). `HOME` and `XDG_RUNTIME_DIR` must be set, or `run` refuses: a shell
+opened with `lxc-attach` or `su` often has no `XDG_RUNTIME_DIR`, so give it one the agent user
+owns (the session unit uses `/run/teamchat-session-<seat key>`). A container repository's own launcher may put its wrapper between
+`teamchat run` and `claude`, so its own sign-in choice and supervisor keep working:
+
+```bash
+teamchat run --claude --kind lxc --key <seat key> --resume-recorded -- <its wrapper> [its flags] claude [claude's flags]
+```
+
+Leave `--resume-recorded` out only when every start should be a fresh conversation; with it,
+the arguments after `claude` may not hold Claude Code's own `--resume` or `--continue`.
+
+The command after `--` must hold an argument named `claude` (the wrapper may take one bare `--`,
+directly before it), and must not hold `--settings` or `--plugin-dir`: `teamchat run` appends
+those, and its resume, after the last argument, so the wrapper passes every argument after
+`claude` to Claude Code unchanged and runs it as its child or by `exec`.
+
+**Signing in to Claude Code.** teamchat sets no credential. The session's `claude` (or the
+wrapper) is given the environment `teamchat run` was started with, so it signs in as Claude Code
+always does as that user: the agent user's own stored login (`claude` run once as that user, its
+`/login`), or a token in the environment the launcher sets (for example
+`CLAUDE_CODE_OAUTH_TOKEN`, exported by the wrapper; never put a token on a command line). The
+play's session unit sets only `HOME`, `XDG_RUNTIME_DIR` and `PATH`, so a unit-started session
+uses the stored login; a container that chooses a token per session starts its sessions with
+its own launcher, as above, and leaves `service` off.
+
+### Running a hooks-daemon command for a seat by hand
+
+A unit-started session's hooks daemon finds its socket and event sockets under the session's
+`XDG_RUNTIME_DIR` (`/run/teamchat-session-<seat key>`, which the unit makes and removes), and
+its file names end in the container's hostname. A shell opened with `lxc-attach` or `su` has
+another `XDG_RUNTIME_DIR` or none, so a daemon command run there looks for another daemon: its
+`status` says NOT RUNNING, and its `start` or `restart` starts a second daemon that stops the
+session's (issue #531). Run every daemon command for a seat (`status`, `restart`, `logs`) with
+the session unit's environment and nothing else, from the host, while the session runs:
+
+```bash
+k=<seat key>
+sudo lxc-attach -n <container> --clear-env -- runuser -u <agent user> -- \
+  env -i -C <checkout> HOME=<agent home> XDG_RUNTIME_DIR="/run/teamchat-session-$k" \
+  sh -c 'set -a && . "$0" && exec .claude/hooks-daemon/bin/hooks-daemon "$@"' \
+  "/run/teamchat-session-$k.env" status 2>&1 | cat
+```
+
+`--clear-env` and `env -i` drop the host's variables (its `HOSTNAME` among them); the unit's
+`HOME` and `XDG_RUNTIME_DIR` are set; the seat's environment file gives the session's `PATH`.
+`TestMaintenanceCommandHasTheSessionsEnvironment` (in
+`src-go/internal/teamchat/host/lxc/unit`) holds this command to the unit's environment, and
+the host test in `src-go/internal/teamchat/host/lxc/seatsoak` (build tag `lxchost`, run by hand
+on the host as its `host_lxchost_test.go` says) runs it against a throwaway seat whose daemon must
+keep one PID for three minutes. The daemon's own `.claude/hooks-daemon.env` in the checkout
+(read by every hook, and tracked by some projects) can carry the same fault: `teamchat-admin lxc start` and
+`lxc restart` refuse a seat whose file sets `CLAUDE_HOOKS_SOCKET_PATH`, `CLAUDE_HOOKS_PID_PATH`,
+`CLAUDE_HOOKS_LOG_PATH` or `XDG_RUNTIME_DIR` outside the session's runtime directory and the
+checkout (an install under another uid leaves one), naming the file and line; remove that line in the project's repository
+or the file. A
+`service: false` seat's daemon uses the login's own runtime directory, so its commands run in
+the same login shell as its session.
+
+**The relay stays off on LXC seats** until the hooks daemon survives a relay that fails to
+start. teamchat writes no daemon configuration, so a seat's checkout keeps
+`relay_enabled: false` under `daemon:` → `transport:` in its project's `.claude/hooks-daemon.yaml`, and nobody
+runs `hooks-daemon transport on` in it: a failed switch-on leaves the config and the hook
+scripts rewritten and the daemon down.
+
+### A container on another host than the homeserver's
+
+An LXC container on a machine other than the team's homeserver host joins as an ordinary
+off-host client: nothing on the homeserver host reaches into it. It is not declared in
+`teamchat_lxc_members` (those are the homeserver host's own containers). It needs:
+
+- the member kit in the container: the kit directory (`/usr/local/lib/teamchat/kit/<digest>/`
+  and its `current` link), with `/usr/local/bin/teamchat` linked to the kit's program. No kit
+  archive is released yet, so the container's own setup brings it from a fedora-desktop host of
+  the same architecture (the program is static, so any Linux distribution of that architecture
+  runs it): copy that host's `/usr/local/lib/teamchat/kit/current/bin/teamchat` in, then as root
+  let it assemble its own kit and make the two links, as the play does:
+
+  ```bash
+  d="$(./teamchat --version)"
+  install -d -m 0755 /usr/local/lib/teamchat/kit
+  ./teamchat kit assemble --into "/usr/local/lib/teamchat/kit/$d"
+  ln -sfn "$d" /usr/local/lib/teamchat/kit/current
+  ln -sfn /usr/local/lib/teamchat/kit/current/bin/teamchat /usr/local/bin/teamchat
+  ```
+
+  A bare program with no kit is not enough: `run` follows `current` and checks the kit's
+  digest. Copying the whole kit directory to the same path works too;
+
+- a route to the team's `url` (a name or address that machine reaches), inside one of the
+  team's `networks`; the bundle carries the team CA, so nothing else is trusted;
+
+- an agent user that is not root, whose home only it can write: the container's existing login
+  will do, whatever its uid and other groups (its primary group must be its passwd entry's, as
+  any normal login's is). The uid rule above (K15) is the homeserver host's own
+  containers' alone, where the play compares the guest with that host's accounts; nothing here
+  reads any host's accounts.
+
+The seat is issued on the homeserver host and piped into the container as the agent user, the
+token credential for an LXC seat; the homeserver host chooses the seat (`--seat next`), so no
+number is typed:
+
+```bash
+ssh <bus> "sudo -S -p '' teamchat-admin member add --team <team> --prefix <repo>+<site>.lxc --seat next --kind lxc --human-text true --credential token" | ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>
+```
+
+(the sudo password goes on the first ssh's stdin, as in
+[agent-bus-cross-network.md](agent-bus-cross-network.md#a-member-on-another-machine); the bus's
+command is quoted whole because ssh joins its words with spaces, which would lose sudo's empty
+prompt). Every seat a
+person issues carries the team's `url`, never the bridge address the homeserver host's own LXC
+seats are given. `seat place-lxc` places the seat as the play would place it and prints its
+seat key on stdout; start the session with the line above and that key. A lost or exposed
+token, or a team CA rotation, is fixed with the same pipe with `member reissue` in place of
+`member add`, its handle supplied by the container itself (`teamchat seat handle` prints the
+handle of the seat placed there for the checkout), so none is typed; the key stays the same.
+The pipe fails fast: if `seat handle` fails, nothing is reissued, and a failed reissue fails the
+whole pipe (`pipefail`, in a subshell so your shell keeps its options):
+
+```bash
+(set -o pipefail && handle=$(ssh <agent-user>@<container> teamchat seat handle --user <agent-user> --team <team> --checkout <checkout>) && ssh <bus> "sudo -S -p '' teamchat-admin member reissue --team <team> --handle $handle --credential token" | ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>)
+```
+
+With several seats of the team placed for one checkout, `seat handle` needs telling which, in
+words, never by seat number:
+
+- `--role coordinator` or `--role worker` narrows them to one role (a seat's role is known once
+  its session has run);
+- `--newest` or `--oldest` takes the seat placed last or first: this is how the renewal pipe
+  above chooses, since it has no terminal (a renewal counts as a placing, so the seat just
+  renewed is then the newest);
+- run on its own at a terminal (`ssh -t <agent-user>@<container> teamchat seat handle ...`) with
+  neither, it shows a menu of the seats as the launch chooser shows them: role, when it last
+  ran, its conversation's first prompt (read from the agent user's `~/.claude`, or
+  `CLAUDE_CONFIG_DIR`) and when it was placed, the first and last marked the oldest and the
+  newest. That tells you which of `--oldest` or `--newest` to give the pipe; the menu itself
+  cannot feed the pipe, because over `ssh -t` the menu and the handle share one terminal;
+- with neither and no terminal it refuses, listing the seats in those words and naming both
+  ways.
+
+To take a seat out of the container, `teamchat guest remove --user <agent-user> --team <team> --checkout <checkout>` chooses the seat the same way (at a terminal, its menu is the whole
+choice) and removes its files; the seat must not be running. It removes only the container's
+files: the member stays on the team, holding its credential, until it is retired on the
+homeserver host (`teamchat-admin member retire`, its handle from `seat handle`, chosen the same
+way, before the files go).
+
+`team rotate-ca` lists such a seat's handle among those placed again by hand, and names this
+pipe for it.

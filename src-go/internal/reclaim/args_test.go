@@ -1,35 +1,48 @@
 package reclaim
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
-// E1: the help and the version are the payload, on stdout.
+// E1: the help and the version are the payload, on stdout. Help is asked by -h or --help
+// anywhere on the line (term.AsksHelp), after a subcommand too, and runs nothing.
 func TestHelpAndVersion(t *testing.T) {
-	for _, arg := range []string{"-h", "--help"} {
+	asks := [][]string{{"-h"}, {"--help"}, {"--help", "x"}}
+	for _, verb := range HelpVerbs() {
+		asks = append(asks, append(slices.Clone(verb), "--help"))
+	}
+	for _, args := range asks {
 		w := newWorld(t)
-		wantCode(t, w.run(arg), term.ExitOK)
+		wantCode(t, w.run(args...), term.ExitOK)
 		w.wantOut("Usage: reclaim [SUBCOMMAND]", "report")
-		if w.stderr.Len() != 0 {
-			t.Errorf("%s wrote to stderr: %q", arg, w.stderr.String())
+		if w.stderr.Len() != 0 || len(w.fake.Calls()) != 0 {
+			t.Errorf("%q wrote to stderr %q, ran %d commands", args, w.stderr.String(), len(w.fake.Calls()))
 		}
+	}
+	var verbs []string
+	for _, v := range HelpVerbs() {
+		verbs = append(verbs, strings.Join(v, " "))
+	}
+	if !slices.Equal(verbs, []string{"report", "build-trees"}) {
+		t.Errorf("HelpVerbs %q, want report and build-trees", verbs)
 	}
 	w := newWorld(t)
 	wantCode(t, w.run("--version"), term.ExitOK)
 	if got := w.stdout.String(); got != "reclaim "+Version+"\n" {
 		t.Errorf("--version printed %q", got)
 	}
-	if Version != "2.0.5" {
+	if Version != "2.1.0" {
 		t.Errorf("Version is %q", Version)
 	}
 }
 
 // E2: anything else is a usage error, before anything runs.
 func TestUnknownArgument(t *testing.T) {
-	for _, args := range [][]string{{"--frob"}, {"report", "extra"}, {"menu"}, {"--help", "x"}} {
+	for _, args := range [][]string{{"--frob"}, {"report", "extra"}, {"menu"}, {"x", "--", "--help"}} {
 		w := newWorld(t)
 		wantCode(t, w.run(args...), term.ExitUsage)
 		bad := args[0]

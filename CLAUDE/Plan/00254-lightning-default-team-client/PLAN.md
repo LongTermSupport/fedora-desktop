@@ -1,6 +1,6 @@
 # Plan 00254: Lightning as the default team client
 
-**Status**: In Progress (every reported fix merged upstream, awaiting a release; D4 open)
+**Status**: In Progress (v0.10.6 on Flathub carries the thread-root fix: Task 2.5's live check is next; D4 open)
 **Created**: 2026-11-13
 **Owner**: joseph
 **Priority**: High
@@ -92,12 +92,27 @@ The source research behind every mechanism is [RESEARCH-integration.md](RESEARCH
   All three closed or merged upstream the same day; two more raised since and fixed:
   [#78](https://github.com/Mizerd/lightning/issues/78) (text selection across messages) and
   [#79](https://github.com/Mizerd/lightning/issues/79) (thread list uses half its height).
-- [ ] 🔄 **Task 2.5** (waiting: every fix is on upstream `main`, but the latest release is still
-  v0.10.5, which carries none): When a release carries the fixes and reaches Flathub (the play
+- [ ] 🔄 **Task 2.5** (unblocked: v0.10.6, merged on Flathub 2026-11-16, carries #77 `76f334f8`
+  and #76 `020a214c`; #88 and #89 are on `main` after it, for the next tag): When a release carries the fixes and reaches Flathub (the play
   updates Lightning each run), confirm them live, a long root message first, and delete the
   patch file (keep the upstream link).
 - [ ] 🔄 **Task 2.7** (standing): Keep reporting what we find in Lightning upstream, one issue
-  per defect with a reproduction, and list each here.
+  per defect with a reproduction, and list each here. Upstream is now
+  `lightning-matrix/lightning`. Open:
+  - [#88](https://github.com/lightning-matrix/lightning/issues/88): the thread root's text
+    cannot be selected (fedora-desktop #335). The patch,
+    [lightning-thread-root-selectable.patch](lightning-thread-root-selectable.patch) on
+    `a4e70aba`, makes the root a read-only `TextEdit`. Its test drags across the first line of
+    a short root and of a long root that scrolls. `build-test.bash` proved it (2026-11-17): red
+    on the unpatched QML (both rows, `readOnly` false), green with the patch, and every CTest
+    named `thread` 10/10. No pull request: the maintainer fixed #88 on upstream `main` first
+    (selectable root, a drag in a long root selects, the wheel and scroll bar still scroll), so
+    ours would duplicate it. It waits for a release like the others (Task 2.5).
+  - [#89](https://github.com/lightning-matrix/lightning/issues/89): scrolling up through the
+    replies jumps back to the newest reply (#336). The cause is a hypothesis: moving with the
+    scroll bar never clears `followLatest`. It waits on which input the owner used.
+  - [#90](https://github.com/lightning-matrix/lightning/issues/90): a feature request (#336)
+    for a draggable separator that sizes the root area.
 - [ ] ⬜ **Task 2.6** (fallback, only if upstream refuses the fix or two releases pass without it,
   and the owner asks): a play that builds Lightning at a pinned upstream commit plus the patch with
   `flatpak-builder` (`org.kde.Sdk//6.11`, rust-stable extension) under a separate app id, installs
@@ -105,7 +120,7 @@ The source research behind every mechanism is [RESEARCH-integration.md](RESEARCH
 
 ### Phase 3: Prove one instance per team (hard requirement; before any launcher work)
 
-- [x] ✅ **Task 3.1** (run 2026-11-13: `--env` does NOT reach the sandbox, `--command=env` does;
+- [ ] ⬜ **Task 3.1** (run 2026-11-13: `--env` does NOT reach the sandbox, `--command=env` does;
   the runtime has the CA bundle and python3; the two probe copies launched with `--env` only
   raised the running Lightning, so the two-instance fact moved to Task 3.2): Write `triage.bash` (plan-local, `_planlib.inc.bash`, read-only apart from
   two probe directories under `~/.var/app/org.lightning_matrix.Lightning/teams-probe/` that it
@@ -191,11 +206,23 @@ The source research behind every mechanism is [RESEARCH-integration.md](RESEARCH
   that holds every team's instance, `teams`, as the list's schema has no wildcard; held by
   `TestL14TheListCoversTheTeamRoots`): Add Lightning's per-team directories to its `native` entry in
   `src-go/internal/matrixclients/clients.json`, so every #251 guard sees a Lightning session.
-- [ ] 🔄 **Task 5.5** (written, not yet run on a host: `acceptance.bash` over
-  `acceptance_lightning.py`, its tests `test_acceptance_lightning.py`; queued in
-  `meta-deploy.list` after the play's entry; exits 2 while no team opens in Lightning): Deploy through `meta-deploy.bash`; `acceptance.bash` checks each declared
+- [x] ✅ **Task 5.5** (the laptop passed it on F44 4b6ae6c54: meta-deploy run 22, 83 PASS and 0 FAIL;
+  the earlier failure was the launcher Exec check of teams
+  with `lightning_diagnostics: true`, fixed: `exec_line` adds L16's traces and log file,
+  held to the Go by the shared table `src-go/internal/lightning/testdata/exec-lines.json`;
+  `acceptance.bash` over
+  `acceptance_lightning.py`, its tests `test_acceptance_lightning.py`; its entry has left
+  `meta-deploy.list`; exits 2 while no team opens in Lightning): Deploy through `meta-deploy.bash`; `acceptance.bash` checks each declared
   team's launcher, directories and config, and the CA handshake; the windows and the login are
   NOT ESTABLISHABLE and listed for the owner.
+- [ ] 🔄 **Task 5.6** (done in code, queued in `meta-deploy.list`, not established on a host):
+  the lightning-lts team preset and notification groups (its `docs/team-preset.md`). Each
+  launcher's Exec line sets `LIGHTNING_NOTIFICATION_DESKTOP_ENTRY` (the launcher's own id),
+  `LIGHTNING_NOTIFICATION_APP_NAME` (the team) and `LIGHTNING_SETTINGS_PRESET` (L8 in
+  `src-go/internal/lightning`); `tasks/lightning-team-preset.yml`, imported by both client plays
+  before the per-team command, places the vendored
+  `files/home/.var/app/org.lightning_matrix.Lightning/lightning-team-preset.ini` in Lightning's
+  data root. A window picks it up when next opened; a build without the variables ignores them.
 
 ### Phase 6: ccy-teams opens a team in Lightning
 
@@ -223,10 +250,11 @@ The source research behind every mechanism is [RESEARCH-integration.md](RESEARCH
   lands only when BOTH gates are met, (a) a Lightning release carrying the thread-root fix is
   on Flathub (Task 2.5), and (b) this plan's `acceptance.bash` has passed on the host for at
   least one team set to `lightning`; ordered by the team coordinator on 2026-11-15. The default
-  is `ClientLightning` in `declare.HostVars.MatrixClients`, `default('lightning')` in the play,
-  `DEFAULT_CLIENT` in `acceptance_lightning.py`, all held by the shared `client-cases.json`; the
-  ccy-teams fake machine and its bash suite now say `agent_bus_matrix_client: element`, so the
-  Element flows they test are still what opens): Default client becomes Lightning in the host
+  is `default('lightning')` in the play and `DEFAULT_CLIENT` in `acceptance_lightning.py`, held
+  by the plan's `testdata/client-cases.json`. The Go half (`ClientLightning` in
+  `bus/declare`'s `MatrixClients`, the ccy-teams fake machine set to `element`) moved with
+  ccy-teams to ccy's repository and is made there; the pinned ccy release must carry it
+  before this lands): Default client becomes Lightning in the host
   vars defaults, `localhost.yml.dist`, ccy-teams and the docs (`docs/playbooks.md` and the
   agent-bus docs); Element remains selectable and its plays unchanged.
 - [ ] 🔄 **Task 7.1a** (done in code, not established on a host: `lightning.HoldsAccount`, L15,

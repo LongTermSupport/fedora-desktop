@@ -15,11 +15,18 @@ on:
 
 permissions: {}
 
+# The check runs on amd64 and on arm64 (actionsqaci.arm64Runner): an aarch64 host is a primary
+# part of the estate, so no step runs only on amd64. The required check is the literal-named `title`
+# job below, which passes only when every leg passed: a required check cannot be a matrix job.
 jobs:
-  title:
-    name: the title is a conventional commit header
-    runs-on: ubuntu-latest
+  title-leg:
+    name: the title is a conventional commit header (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
     permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
     steps:
       - name: Check the title
         env:
@@ -31,3 +38,21 @@ jobs:
             echo "::error::the pull request title is not a conventional commit header, such as 'feat: a new play' or 'fix(ccy): a crash'; the release workflow reads it to decide whether this change makes a release"
             exit 1
           fi
+
+  title:
+    name: the title is a conventional commit header
+    needs: title-leg
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require every leg to have passed
+        env:
+          LEGS_RESULT: ${{ needs.title-leg.result }}
+        run: |
+          set -euo pipefail
+          if [ "$LEGS_RESULT" != success ]; then
+            echo "::error::the title check did not pass on every runner: ${LEGS_RESULT}"
+            exit 1
+          fi
+          echo "the title check passed on every runner"

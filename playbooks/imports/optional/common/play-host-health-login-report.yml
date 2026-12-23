@@ -115,6 +115,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0755'
+      register: host_health_login_report_dir_l112
 
     # Resolved, not assumed. A sibling play writes `/run/user/{{ uid | default(1000) }}`,
     # and a wrong default there does not fail — it silently points the probe at
@@ -157,7 +158,9 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0644'
-      when: not is_server | bool
+      when:
+        - not is_server | bool
+        - not (ansible_check_mode and host_health_login_report_dir_l112 is changed)
 
     # Unconditional within the desktop branch, and the enable is its own probe. Two
     # reasons it is not guarded further:
@@ -231,6 +234,7 @@
         XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
       register: hh_wants_readback
       changed_when: false
+      check_mode: false
       failed_when: false  # FAIL-FAST-OK: probe-then-fail — the verdict is the next task
       when: not is_server | bool
 
@@ -244,10 +248,13 @@
           `ls -l ~/.config/systemd/user/graphical-session.target.wants/ | cat`,
           `systemctl --user show {{ unit_name }} -p LoadState -p UnitFileState -p WantedBy --no-pager | cat`
           and `loginctl show-user "$USER" -p Linger --no-pager | cat`.
+          {{ ('The read-back itself failed (exit ' ~ hh_wants_readback.rc ~ '): ' ~ hh_wants_readback.stderr)
+             if hh_wants_readback.rc != 0 else '' }}
+      # A read-back that failed did not show the unit there, so it fails this check too, with
+      # what systemctl said, rather than passing it unchecked.
       when:
         - not is_server | bool
-        - hh_wants_readback.rc == 0
-        - unit_name not in hh_wants_readback.stdout
+        - hh_wants_readback.rc != 0 or unit_name not in hh_wants_readback.stdout
 
     # ── The collector and its timer, both profiles ───────────────────────────────────
     #
@@ -265,6 +272,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0644'
+      when: not (ansible_check_mode and host_health_login_report_dir_l112 is changed)
 
     - name: Deploy The Host Health Collection Timer
       ansible.builtin.template:
@@ -273,6 +281,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0644'
+      when: not (ansible_check_mode and host_health_login_report_dir_l112 is changed)
 
     # ── The terminal delivery, both profiles (Plan 00136) ─────────────────────────────
     #
@@ -301,6 +310,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0755'
+      register: host_health_login_report_dir_l299
 
     # Templated for the same reason as the units: it names this checkout's path.
     - name: Deploy The Login-Shell Health Report Snippet
@@ -310,6 +320,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0644'
+      when: not (ansible_check_mode and host_health_login_report_dir_l299 is changed)
 
     - name: Ensure The User Bin Directory Exists
       ansible.builtin.file:

@@ -9,8 +9,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const (
@@ -110,6 +110,9 @@ func buildKit(t *testing.T) *kit {
 			if res, ok := w.remote(remote); ok {
 				return res, nil
 			}
+		}
+		if res, ok := k.sameCopy(remote); ok {
+			return res, nil
 		}
 		switch {
 		case remote == "sudo dnf --quiet repoinfo updates":

@@ -56,6 +56,7 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0700'
+      register: nordvpn_openvpn_dir_l53
 
     - name: Create OpenVPN Configs Directory
       ansible.builtin.file:
@@ -127,6 +128,7 @@
               {{ nordvpn_username }}
               {{ nordvpn_password }}
           no_log: true
+          when: not (ansible_check_mode and nordvpn_openvpn_dir_l53 is changed)
       rescue:
         - name: Stop Because the Credentials File Could Not Be Written
           ansible.builtin.fail:
@@ -165,8 +167,12 @@
       become: true
       ansible.builtin.command: systemctl is-active firewalld
       register: firewalld_status
-      failed_when: false  # FAIL-FAST-OK: probe — firewalld may not be running
+      # is-active prints the unit's state and exits non-zero for every state but active, and
+      # for a manager it cannot ask too: the printed state is the answer, and no state at all
+      # (systemctl failing) stops the play.
+      failed_when: firewalld_status.stdout not in ['active', 'inactive', 'failed', 'activating', 'deactivating', 'reloading']
       changed_when: false
+      check_mode: false
 
     # Asked first, so a run that finds the rule in place does not reload firewalld: a reload
     # drops every runtime-only rule, and the VPNs and containers running here may hold some.
@@ -175,8 +181,13 @@
       ansible.builtin.command: firewall-cmd --permanent --query-service openvpn
       register: firewall_openvpn_query
       changed_when: false
-      failed_when: firewall_openvpn_query.rc not in [0, 1]
-      when: firewalld_status.rc == 0
+      check_mode: false
+      # firewall-cmd prints its answer, yes (0) or no (1); an exit 1 without "no" is firewall-cmd
+      # itself failing (an uncaught Python error exits 1 too), never a service that is missing.
+      failed_when: >-
+        not ((firewall_openvpn_query.rc == 0 and firewall_openvpn_query.stdout == 'yes')
+        or (firewall_openvpn_query.rc == 1 and firewall_openvpn_query.stdout == 'no'))
+      when: firewalld_status.stdout == 'active'
 
     - name: Add OpenVPN to Firewalld
       become: true
@@ -186,7 +197,7 @@
         firewall-cmd --reload
       args:
         executable: /bin/bash
-      when: firewalld_status.rc == 0 and firewall_openvpn_query.rc == 1
+      when: firewalld_status.stdout == 'active' and firewall_openvpn_query.rc == 1
       changed_when: firewall_openvpn_query.rc == 1
 
     # =========================================================================

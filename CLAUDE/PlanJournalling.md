@@ -101,7 +101,8 @@ Bodies may embed fenced logs, diffs, or code snippets — put a one-line takeawa
 ### Append-only discipline
 
 A journal is **append-only**. New entries go at the **bottom**; earlier entries
-are never edited. **Corrections are new entries**, not rewrites — if you got
+are never edited. This is a rule about the journal only: `PLAN.md` is edited in place
+([PlanWorkflow.md](PlanWorkflow.md#planmd-is-edited-in-place-append-only-is-a-journal-rule)). **Corrections are new entries**, not rewrites — if you got
 something wrong at 09:00, add an 11:00 `correction` entry that names it:
 `mkplan.bash --journal <plan-number> correction <body-file> --ref 09:00` (or
 `--ref <YY-MM-DD/HH:MM>` for an entry in an earlier day-file; the `--ref` is required

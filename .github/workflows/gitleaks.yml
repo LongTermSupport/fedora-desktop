@@ -1,0 +1,52 @@
+name: Leak scan
+
+# The secret scan runs for every change, documentation included: pasted secrets and logs turn up
+# in prose first, so this workflow has no scope gate and no path filter, and
+# .github/actions-qa-ci.yml lists it under docsOnly.exempt (actionsqaci.scopedRun). This check is
+# required on the protected line, and it is CI's only gitleaks job.
+# TestTheLeakScanWorkflowRunsOnEveryChange (src-go/qa/toolchain) holds this shape.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# As qa.yml: a newer push cancels the older scan of a branch, but never one on a protected line
+# (F44, F43), where a cancelled scan would leave a pushed tree that no scan ever judged.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/heads/F') }}
+
+jobs:
+  gitleaks:
+    # The x64 leg keeps the bare name: it is the check F44's ruleset requires. The arm64 leg runs
+    # the same scan with the arm64 build ci-install-gitleaks.bash pins.
+    name: gitleaks secret scan (every change)${{ matrix.suffix }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            suffix: ""
+          - runner: ubuntu-24.04-arm
+            suffix: " (arm64)"
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The gitleaks BINARY is free/OSS (the GitHub Action needs a licence for an organisation),
+      # so it is run directly, over the working tree: the historical PII is a known, accepted
+      # state, so a history scan would fail every run, while a tree scan blocks any new secret.
+      - name: Install gitleaks
+        run: |
+          set -euo pipefail
+          . ./.qa-versions
+          scripts/ci-install-gitleaks.bash "${GITLEAKS}"
+
+      - name: Scan working tree
+        run: scripts/qa-gitleaks.bash

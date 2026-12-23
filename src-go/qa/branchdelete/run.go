@@ -14,6 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootargs"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootpath"
+	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
 )
 
 // ExitCode is the status branch-delete-list exits with.
@@ -39,6 +40,8 @@ type Env struct {
 	// Git runs git in the repository root.
 	Git      proc.Runner
 	ReadFile func(path string) ([]byte, error)
+	// Clock times the wait for the candidate list on Stdin; nil is the real clock.
+	Clock stdinread.Clock
 }
 
 const usageText = `usage: branch-delete-list [--root DIR] [--scripts DIR] [FILE]
@@ -76,7 +79,11 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 	}
 	if err != nil {
 		errOut.Line("ERROR: " + err.Error())
-		errOut.Block(usageText)
+		var usage *usageError
+		var unknown *rootargs.UnknownArgError
+		if errors.As(err, &usage) || errors.As(err, &unknown) {
+			errOut.Block(usageText)
+		}
 		return ExitCannotRun
 	}
 	if opts.Help {
@@ -107,6 +114,11 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 }
 
 // splitArgs takes the one optional FILE out of the arguments; the rest are rootargs' flags.
+// usageError is a command line the grammar does not allow; the usage text answers it.
+type usageError struct{ msg string }
+
+func (e *usageError) Error() string { return e.msg }
+
 func splitArgs(args []string) ([]string, string, error) {
 	var flags []string
 	file := ""
@@ -122,7 +134,7 @@ func splitArgs(args []string) ([]string, string, error) {
 		case arg != "-" && strings.HasPrefix(arg, "-"):
 			flags = append(flags, arg)
 		case file != "":
-			return nil, "", errors.New("give at most one FILE")
+			return nil, "", &usageError{msg: "give at most one FILE"}
 		default:
 			file = arg
 		}
@@ -152,7 +164,7 @@ func readCandidates(env Env, file string) ([]string, error) {
 	var data []byte
 	var err error
 	if file == "" || file == "-" {
-		data, err = io.ReadAll(env.Stdin)
+		data, err = stdinread.Read(env.Stdin, stdinread.Options{Prog: "branch-delete-list", Err: env.Stderr, GiveUpAfter: stdinread.PipedGiveUp, Clock: env.Clock})
 	} else {
 		if !filepath.IsAbs(file) {
 			file = filepath.Join(env.Cwd, file)

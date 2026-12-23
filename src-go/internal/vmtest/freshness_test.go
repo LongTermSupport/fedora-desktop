@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 func sum(parts ...string) string {
@@ -40,6 +40,25 @@ func TestE49RecipeDigest(t *testing.T) {
 	}
 	if _, err := recipeDigest(l, "full", "appliance"); err == nil || !strings.Contains(err.Error(), "no VM kickstart for profile appliance") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// E49: a recipe file that cannot be looked at is told from one that is not deployed.
+func TestE49RecipeDigestNamesAFileItCannotLookAt(t *testing.T) {
+	k := newKit(t)
+	l := &lab{paths: newPaths(k.environment())}
+	cleanup := k.path(guestCleanup)
+	if err := os.Remove(cleanup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := recipeDigest(l, "fast", "server"); err == nil || !strings.Contains(err.Error(), "deploy the lab first") {
+		t.Fatalf("absent: %v", err)
+	}
+	if err := os.Symlink(cleanup, cleanup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := recipeDigest(l, "fast", "server"); err == nil || !strings.Contains(err.Error(), "cannot be looked at") || strings.Contains(err.Error(), "deploy the lab first") {
+		t.Fatalf("loop: %v", err)
 	}
 }
 

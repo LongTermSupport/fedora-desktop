@@ -8,17 +8,17 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // blockingTTY is a terminal on which nothing is ever typed: its first read calls onRead (the
 // Ctrl-C), then every read waits until it is closed, as a terminal's does, or the test ends.
 type blockingTTY struct {
-	onRead  func()
-	done    chan struct{}
-	closing sync.Once
+	onRead func()
+	done   chan struct{}
 	// returned is closed when a read has returned.
 	returned  chan struct{}
+	closing   sync.Once
 	returning sync.Once
 }
 
@@ -89,7 +89,7 @@ func TestCtrlCAtAPrompt(t *testing.T) {
 	w := newWorld(t)
 	w.ttyIn = newBlockingTTY(t, w.interrupt)
 	wantCode(t, w.run(), term.ExitCancelled)
-	w.wantErr("Choose [1-10, r, q]: ", "\nCancelled.\n")
+	w.wantErr("Choose [1-11, r, q]: ", "\nCancelled.\n")
 	w.wantNoErr("No more input", "Bye.")
 
 	w = newWorld(t)

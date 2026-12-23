@@ -24,6 +24,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 // Name is the lock file in the runtime directory.
@@ -162,26 +164,6 @@ type Waiter struct {
 	Sleep func(ctx context.Context, d time.Duration) error
 }
 
-// New is the Waiter of this process, for its own user.
-func New(getenv func(string) string) *Waiter {
-	uid := os.Getuid()
-	return &Waiter{
-		RuntimeDir: RuntimeDir(getenv, uid), UID: uid, GID: os.Getgid(), PID: os.Getpid(),
-		Now: time.Now, Sleep: sleep,
-	}
-}
-
-func sleep(ctx context.Context, d time.Duration) error {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
-	}
-}
-
 // Lock is the held lock.
 type Lock struct{ f *os.File }
 
@@ -273,8 +255,13 @@ func (w *Waiter) open() (*os.File, error) {
 		}
 	}
 	if err != nil {
-		if fi, lerr := os.Lstat(path); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+		fi, lerr := os.Lstat(path)
+		switch {
+		case lerr == nil && fi.Mode()&os.ModeSymlink != 0:
 			return nil, fmt.Errorf("%s is a symlink, and the play lock never follows one", path)
+		case lerr != nil && !fsx.Absent(lerr):
+			return nil, errors.Join(fmt.Errorf("%s cannot be opened: %w", path, err),
+				fmt.Errorf("%s cannot be looked at either: %w", path, lerr))
 		}
 		return nil, fmt.Errorf("%s cannot be opened: %w", path, err)
 	}

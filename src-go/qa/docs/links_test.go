@@ -1,10 +1,13 @@
 package docs
 
 import (
+	"bytes"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -163,6 +166,26 @@ func TestD12ANestedRepositoryIsNamedInTheHint(t *testing.T) {
 	if strings.Contains(got.stdout, "nested") {
 		t.Fatalf("hint without a nested repository:\n%s", got.stdout)
 	}
+}
+
+// A .git that could not be looked at is not a .git that is not there: the gate says so and
+// cannot run, instead of leaving the nested-repository hint out.
+func TestD12ANestedRepositoryThatCannotBeLookedAtIsRefused(t *testing.T) {
+	w := newWorld(t, nil)
+	w.put("scratch/clone/README.md", "# c\n")
+	w.doc("t.md", "[a](../scratch/clone/README.md)")
+	var stdout, stderr bytes.Buffer
+	env := w.environment(&stdout, &stderr)
+	env.Lstat = func(path string) (fs.FileInfo, error) {
+		if filepath.Base(path) == ".git" {
+			return nil, &fs.PathError{Op: "lstat", Path: path, Err: syscall.ELOOP}
+		}
+		return os.Lstat(path)
+	}
+	got := result{Main(nil, env), stdout.String(), stderr.String()}
+	wantExit(t, got, ExitCannotRun)
+	wantStderr(t, got, "cannot look for a nested repository")
+	wantStderr(t, got, syscall.ELOOP.Error())
 }
 
 // D13
