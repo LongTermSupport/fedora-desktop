@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -66,15 +67,20 @@ type Target struct {
 }
 
 // Locate asks git for the checkout's HEAD commit and its git common directory.
+// A dir inside another checkout is refused: its HEAD would be that checkout's (issue #752).
 func Locate(ctx context.Context, runner proc.Runner, dir string) (Target, error) {
-	head, err := ask(ctx, runner, dir, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+	tree, err := gittree.Open(ctx, runner, filepath.EvalSymlinks, dir)
+	if err != nil {
+		return Target{}, fmt.Errorf("cannot name the commit qa-all judges: %w", err)
+	}
+	head, err := ask(ctx, runner, tree, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
 	if err != nil {
 		return Target{}, fmt.Errorf("cannot name the commit qa-all judges: %w", err)
 	}
 	if !objectID.MatchString(head) {
 		return Target{}, fmt.Errorf("git named HEAD %q, not an object id", head)
 	}
-	common, err := ask(ctx, runner, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	common, err := ask(ctx, runner, tree, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return Target{}, fmt.Errorf("cannot find where the qa-all verdict goes: %w", err)
 	}
@@ -84,13 +90,13 @@ func Locate(ctx context.Context, runner proc.Runner, dir string) (Target, error)
 	return Target{Commit: head, Path: filepath.Join(common, FileName)}, nil
 }
 
-func ask(ctx context.Context, runner proc.Runner, dir string, args ...string) (string, error) {
-	res, err := runner.Run(ctx, proc.Cmd{Argv: append([]string{"git", "-C", dir}, args...)})
+func ask(ctx context.Context, runner proc.Runner, tree gittree.Tree, args ...string) (string, error) {
+	res, err := runner.Run(ctx, tree.Cmd(args...))
 	if err != nil {
 		return "", fmt.Errorf("git: %w", err)
 	}
 	if res.Code != 0 {
-		return "", fmt.Errorf("git %s in %s: exit %d: %s", args[0], dir, res.Code, strings.TrimSpace(res.Stderr))
+		return "", fmt.Errorf("git %s in %s: exit %d: %s", args[0], tree.Top(), res.Code, strings.TrimSpace(res.Stderr))
 	}
 	return strings.TrimSpace(res.Stdout), nil
 }

@@ -56,6 +56,8 @@ func key(c proc.Cmd) string {
 		return "run"
 	case c.Argv[0] == daemonPy:
 		return "probe"
+	case c.Argv[0] == "git" && slices.Contains(c.Argv, "--show-toplevel"):
+		return "toplevel"
 	default:
 		return c.Argv[0]
 	}
@@ -82,6 +84,8 @@ func (w *world) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
 		return proc.Result{Stdout: passOutput}, nil
 	case "git":
 		return proc.Result{Stdout: "/main/.git\n"}, nil
+	case "toplevel":
+		return proc.Result{Stdout: c.Dir + "\n"}, nil
 	}
 	return proc.Result{Code: 127, Stderr: "no such program"}, nil
 }
@@ -251,8 +255,8 @@ func TestALinkedWorktreeReadsTheMainCheckoutsDaemon(t *testing.T) {
 	w.answers["/main/.claude/hooks-daemon/scripts/lib/resolve_venv.sh"] = proc.Result{Stdout: daemonPy + "\n"}
 	w.run(t, ExitOK)
 	git := w.cmd(t, "git")
-	if !slices.Equal(git.Argv, []string{"git", "-C", repo, "rev-parse", "--path-format=absolute", "--git-common-dir"}) {
-		t.Fatalf("git argv %q", git.Argv)
+	if !slices.Equal(git.Argv, []string{"git", "rev-parse", "--path-format=absolute", "--git-common-dir"}) || git.Dir != repo {
+		t.Fatalf("git argv %q in %q", git.Argv, git.Dir)
 	}
 }
 
