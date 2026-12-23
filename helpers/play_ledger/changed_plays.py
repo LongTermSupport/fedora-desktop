@@ -75,6 +75,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import pathlib
 import posixpath
 import pwd
 import re
@@ -85,6 +86,8 @@ from collections import Counter
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from typing import TextIO
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.play_ledger import git_history, group_vars, ledger, retired, store
 from helpers.self_update import affected_plays
