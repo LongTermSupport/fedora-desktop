@@ -150,7 +150,8 @@ installs from it.
     from one source: `schema` (1), `version`, `commit`, `teamchat`, `container`, `go`, `libs` (paths
     from the tarball's root) and `commands` (asset, installed name, and whether it goes on the PATH
     or in a library directory). Not released yet.
-  - Both release workflows check the tag's signature against the tag key before they sign.
+  - Both release workflows check, before they sign, that the tagged commit is on `main` (they do
+    today) and that the tag key signed the tag (open).
   - teamchat's gates that read the pin-floor record move to the range's lower bound and each host's
     `status`, once this plan names the command.
   - The owner's steps, open: a rule in both repositories on who may create version tags, and in ccy
@@ -167,9 +168,13 @@ installs from it.
   unless the locked version is on `except`.
 - [ ] ⬜ **Task 2.2**: The lock with its key id, the probe, `status` (red when the lock's key is no
   longer listed), hold and `rollback`.
-- [ ] ⬜ **Task 2.3**: The plays and `tasks/` files read the lock. A host with no lock gets its
-  first one from today's pin, so the change-over moves no version.
-- [ ] ⬜ **Task 2.4**: The self-update and the table's checks. Dropping a check under `qa/` loosens a
+- [ ] ⬜ **Task 2.3**: The plays and `tasks/` files read the lock, behind one switch,
+  `tool_ranges_enabled`, which is `false` in this repository. Off, every play reads today's pins
+  and makes no lock; tests cover both states. It is turned on only when Task 1.2 is done and the
+  owner has said yes. Then a host with no lock gets its first one from today's pin, so the
+  change-over moves no version.
+- [ ] ⬜ **Task 2.4**: The self-update and the table's checks. A check on today's pins stays while the
+  switch can be off. Dropping a check under `qa/` loosens a
   rule, so each one goes to the owner by name before it is removed. The pin-floor test reads the two
   `.pin` files, so it is pointed at the range's lower bound here, before Task 3.2 deletes them.
 
@@ -179,7 +184,7 @@ installs from it.
   a failed play and a failed probe that each put the old version back, a run on the old lock that
   fails too and is reported, the command killed after the lock write and then resolved, and a
   rollback.
-- [ ] ⬜ **Task 3.2**: Delete the `.pin` files of ccy and teamchat. From then on a host with no lock
+- [ ] ⬜ **Task 3.2**: Delete the switch and the `.pin` files of ccy and teamchat. From then on a host with no lock
   gets a full, verified install of the newest allowed version. Update `CLAUDE.md`,
   `src-go/CLAUDE.md` and the user docs; the `qa-reviewer` agent as the last step.
 
