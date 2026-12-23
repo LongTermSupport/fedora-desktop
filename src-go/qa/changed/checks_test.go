@@ -49,6 +49,9 @@ func (r *scriptedRunner) Run(ctx context.Context, c proc.Cmd) (proc.Result, erro
 		r.onRun(ctx, c)
 	}
 	key := strings.Join(c.Argv, " ")
+	if key == "git rev-parse --show-toplevel" && !r.vcs {
+		return proc.Result{Stdout: c.Dir + "\n"}, nil
+	}
 	for prefix, res := range r.replies {
 		if strings.HasPrefix(key, prefix) {
 			return res, nil

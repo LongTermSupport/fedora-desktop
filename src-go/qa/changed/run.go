@@ -124,6 +124,10 @@ func newSession(env Env, opts options) (*session, error) {
 
 // run is everything after the command line: collect, classify, plan, preflight, execute.
 func (s *session) run(ctx context.Context) ExitCode {
+	if err := s.openTree(ctx); err != nil {
+		s.errf("ERROR: %v\n", err)
+		return ExitCannotRun
+	}
 	if err := s.forkBase(ctx); err != nil {
 		s.errf("ERROR: %v\n", err)
 		return ExitCannotRun

@@ -14,6 +14,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/extractedtrees"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/gates"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/suitepass"
 )
 
@@ -85,6 +86,7 @@ type session struct {
 	env     Env
 	opts    options
 	root    string
+	tree    *gittree.Tree // nil until openTree; never the zero Tree, which would run in the cwd
 	scripts string
 	timeout time.Duration
 
