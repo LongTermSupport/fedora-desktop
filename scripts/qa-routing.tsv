@@ -240,9 +240,10 @@ also	.semgrep/notice-stack.yml,.semgrep/notice-stack.fixture	go	-	qa/cmd/qa-noti
 also	.semgrep/place-issued-token.yml,.semgrep/place-issued-token.fixture	go	-	qa/cmd/qa-place-issued-token
 also	.semgrep/prompt-git.yml,.semgrep/prompt-git.fixture	go	-	qa/cmd/qa-prompt-git
 # The probe-exit gate (scripts/qa-probe-exit-rules.bash) has no qa-changed check and no
-# scripts/qa-gates.tsv row yet: its rule and fixture are proven only by these packages' tests,
-# which run the real semgrep over them, so this row is what covers them.
-also	.semgrep/probe-exit.yml,.semgrep/probe-exit.py	go	covered	qa/cmd/qa-probe-exit-rules,qa/probeexitrules
+# scripts/qa-gates.tsv row yet, so no gate applies the rule to the tree: these packages' tests
+# prove it against its fixture only. NOT covered until that check lands (issue #719, unit U5);
+# the real-tree routing test stays red until then, by design.
+also	.semgrep/probe-exit.yml,.semgrep/probe-exit.py	go	-	qa/cmd/qa-probe-exit-rules,qa/probeexitrules
 also	.semgrep/secret-screen.*	go	-	qa/cmd/qa-secret-screen
 also	.semgrep/temp-exclusive.*	go	-	qa/cmd/qa-temp-exclusive
 also	.semgrep/ready-wait.yml,.semgrep/ready-wait.py,.semgrep/ready-wait.bash	go	-	qa/cmd/qa-ready-wait-rules,qa/readywait

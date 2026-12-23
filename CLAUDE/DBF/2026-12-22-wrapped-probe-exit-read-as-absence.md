@@ -1424,9 +1424,18 @@ stood near 60, so it gave no verdict. GitHub CI judges the merge commit that lan
   here, reported to the coordinator for logging.
 - **Ansible checks this worktree could not run:** `qa-ansible-syntax` needs the vault password
   file a fresh worktree lacks (exit 2, its own clear message), and the edit hook's Ansible lint
-  reported "could not analyse this file" for every play edit, taking a `CryptographyDeprecationWarning`
-  from ansible's import for a failure. The second is a tooling fault, reported to the coordinator
-  for logging.
+  reported "could not analyse this file" for every play edit. The warning it quoted, a
+  `CryptographyDeprecationWarning` from ansible's import, was only the run's first output line;
+  the run failed because the same password file is missing (the hooks daemon's own issue 1068).
+  Corrected here: an earlier version of this record blamed the warning.
+- **The rule's gate does not run yet.** `scripts/qa-probe-exit-rules.bash` has no `qa-changed`
+  check and no `scripts/qa-gates.tsv` row, so no gate applies the rule to the tree. The routing
+  row for `.semgrep/probe-exit.*` says "not covered", and the real-tree routing test
+  `TestEverySemgrepFileRoutesToTheGateThatReadsIt` stays red, naming the gap, until unit U5
+  adds the check (the step that makes the rule blocking). The branch carrying the rule does not
+  land before then. Correction to `71b46ba55`'s message: only `qa/cmd/qa-probe-exit-rules` runs
+  the real semgrep over the rule and its fixture; `qa/probeexitrules` uses a fake semgrep and
+  stand-in files.
 - **No manifest declaration** of the method or toolchain versions, and no known-gap record; not
   added (the declaration is the owner's).
 
