@@ -7,14 +7,21 @@ releases side by side. The rule finds every such pin from what the plays read (t
 `play_inputs`), with no hand-written list of pins, and reports each coupled pin whose skipped
 reader the mapper's `SKIP-NOT-ALLOWED` line does not name with that pin: the cycle announces
 only what the mapper names, so an unnamed skip is a silent one.
+
+Two pins are coupled by value too, with no shared reader: a pin whose key records another
+pin's (ccy-release.pin's ccy_teamchat_version is teamchat-release.pin's teamchat_version, which
+the Go test ccy-release-drift holds equal) moves with it, so the readers of either are readers
+of the pair.
 """
 
 from __future__ import annotations
 
 import io
 import os
+import re
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
@@ -32,6 +39,13 @@ FREEZE_PLAYS = (
 
 TOOL_PIN = "files/usr/local/share/tool/tool-release.pin"
 SOLO_PIN = "files/usr/local/share/solo/solo.pin"
+OTHER_PIN = "files/usr/local/share/other/other-release.pin"
+TEAMCHAT_PLAY = "playbooks/imports/play-teamchat.yml"
+TEAMCHAT_RELEASE_PIN = "files/usr/local/share/teamchat/teamchat-release.pin"
+#: The Go test that holds the teamchat pin equal to the ccy pin's record of it
+#: (ccy-release-drift, CLAUDE/QA.md), and the package file that names the ccy pin.
+DRIFT_TEST = "src-go/qa/toolchain/ccyreleasedrift_test.go"
+DRIFT_PACKAGE_PIN = "src-go/qa/toolchain/ccyimagego_test.go"
 
 
 def _copy_play(src: str) -> str:
@@ -85,13 +99,57 @@ class TestReaders(PinFixture):
 
 class TestCoupled(PinFixture):
     def test_a_pin_with_a_reader_on_and_a_reader_off_the_list_is_coupled(self) -> None:
-        self.assertEqual(cp.coupled(cp.readers(self.fx.root)), [cp.Coupled(TOOL_PIN, self.other, (self.allowed,))])
+        self.assertEqual(cp.coupled(cp.readers(self.fx.root), []), [cp.Coupled(TOOL_PIN, self.other, (self.allowed,))])
 
     def test_a_pin_read_only_on_or_only_off_the_list_is_not_coupled(self) -> None:
         """With solo's play allowlisted instead, solo's pin has no reader off the list and
         tool's pin no reader on it."""
         self.fx.allow([self.solo])
-        self.assertEqual(cp.coupled(cp.readers(self.fx.root)), [])
+        self.assertEqual(cp.coupled(cp.readers(self.fx.root), []), [])
+
+
+class ValueFixture(FixtureCase):
+    """Two pins coupled by value alone: tool's pin records other's `other_version` as
+    `tool_other_version`, the allowlisted play reads only tool's pin, and the play off the
+    list only other's, so no play reads both."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.fx.file(TOOL_PIN, "tool_version: v1\ntool_other_version: v2\n")
+        self.fx.file(OTHER_PIN, "other_version: v2\n")
+        self.allowed = self.fx.play("playbooks/imports/play-allowed.yml", _copy_play(TOOL_PIN))
+        self.other = self.fx.play("playbooks/imports/play-other.yml", _copy_play(OTHER_PIN))
+        self.fx.allow([self.allowed])
+
+    def _main(self, *argv: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        code = cp.main(["--repo-root", self.fx.root, *argv], stdout=out, stderr=err)
+        return code, out.getvalue(), err.getvalue()
+
+
+class TestValueCoupled(ValueFixture):
+    def test_a_value_coupled_pin_is_coupled_with_no_shared_reader(self) -> None:
+        found = cp.readers(self.fx.root)
+        self.assertEqual(cp.coupled(found, ap.value_coupled_pins(self.fx.root)), [
+            cp.Coupled(OTHER_PIN, self.other, (self.allowed,)),
+        ])
+
+    def test_a_value_coupled_skip_the_mapper_does_not_name_is_a_finding(self) -> None:
+        """The mapper as it was before value coupling: a plain skip line, so the cycle says nothing."""
+        lines = [f"RUN {self.allowed}", f"SKIP-NOT-ALLOWED {self.other}"]
+        with mock.patch.object(cp, "mapper_lines", return_value=lines) as asked:
+            code, out, _ = self._main()
+        self.assertEqual(code, cp.EXIT_FINDING)
+        self.assertEqual([line.split(":")[0] for line in out.splitlines()], [f"{cp.RULE_ID} {OTHER_PIN} {self.other}"])
+        self.assertIn(f"value coupled to {TOOL_PIN}", out)
+        self.assertEqual(asked.call_args.args[1], [OTHER_PIN, TOOL_PIN], "the mapper is asked about both pins of the pair")
+
+    def test_the_mapper_names_a_value_coupled_skip(self) -> None:
+        self.assertEqual(self._main()[:2], (cp.EXIT_OK, ""))
+
+    def test_a_sweep_prints_each_value_coupling(self) -> None:
+        _, out, _ = self._main("--sweep")
+        self.assertIn(f"VALUE {TOOL_PIN} tool_other_version {OTHER_PIN} other_version", out.splitlines())
 
 
 class TestSilent(unittest.TestCase):
@@ -146,10 +204,47 @@ class TestRealRepo(unittest.TestCase):
     """The rule over this checkout, and the instance it was proven red on."""
 
     def test_the_freeze_plays_share_the_ccy_pin_with_the_claude_play(self) -> None:
-        coupled = cp.coupled(cp.readers(REPO_ROOT))
+        coupled = cp.coupled(cp.readers(REPO_ROOT), ap.value_coupled_pins(REPO_ROOT))
         for play in FREEZE_PLAYS:
             with self.subTest(play=play):
                 self.assertIn(cp.Coupled(CCY_RELEASE_PIN, play, (CLAUDE_PLAY,)), coupled)
+
+    def test_the_teamchat_pin_is_value_coupled_to_the_ccy_pin(self) -> None:
+        self.assertIn(
+            ap.ValueCoupling(CCY_RELEASE_PIN, "ccy_teamchat_version", TEAMCHAT_RELEASE_PIN, "teamchat_version"),
+            ap.value_coupled_pins(REPO_ROOT),
+        )
+
+    def test_the_equality_the_drift_test_holds_between_two_pins_is_a_value_coupling(self) -> None:
+        """The Go test ccy-release-drift is where the repository holds the teamchat pin equal to
+        the ccy pin's record of it. Its constants and the YAML tag it reads the teamchat pin
+        with name the pair; the coupling derived from the pin files' own key names must be it,
+        so the two can never name different pairs."""
+
+        def const(path: str, name: str) -> str:
+            with open(os.path.join(REPO_ROOT, path), encoding="utf-8") as source:
+                found = re.findall(rf'^\s*{name}\s*=\s*"([^"]+)"', source.read(), re.MULTILINE)
+            self.assertEqual(len(found), 1, f"{path} declares {name} once")
+            return found[0]
+
+        with open(os.path.join(REPO_ROOT, DRIFT_TEST), encoding="utf-8") as source:
+            tags = re.findall(r'yaml:"([^"]+)"', source.read())
+        self.assertEqual(len(tags), 1, f"{DRIFT_TEST} reads one key of the teamchat pin")
+        held = ap.ValueCoupling(
+            const(DRIFT_PACKAGE_PIN, "ccyReleasePin"), const(DRIFT_TEST, "ccyTeamchatKey"),
+            const(DRIFT_TEST, "teamchatReleasePin"), tags[0],
+        )
+        self.assertIn(held, ap.value_coupled_pins(REPO_ROOT))
+
+    def test_the_teamchat_skip_stays_coupled_if_the_claude_play_stopped_reading_its_pin(self) -> None:
+        """The claude play reads the teamchat pin today (vars/teamchat-release.yml). Without that
+        read, the teamchat play's skip is still coupled, through the ccy pin's value."""
+        found = cp.readers(REPO_ROOT)
+        found[TEAMCHAT_RELEASE_PIN] = [r for r in found[TEAMCHAT_RELEASE_PIN] if r.play != CLAUDE_PLAY]
+        self.assertIn(
+            cp.Coupled(TEAMCHAT_RELEASE_PIN, TEAMCHAT_PLAY, (CLAUDE_PLAY,)),
+            cp.coupled(found, ap.value_coupled_pins(REPO_ROOT)),
+        )
 
     def test_no_coupled_pin_is_skipped_silently(self) -> None:
         out, err = io.StringIO(), io.StringIO()

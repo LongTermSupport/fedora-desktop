@@ -1320,6 +1320,67 @@ class TestCoupledPins(FixtureCase):
         ])
 
 
+class TestValueCoupledPins(FixtureCase):
+    """Two pins coupled by value, not by a shared reader: tool's pin records other's
+    `other_version` as `tool_other_version` (its own tool's prefix, then the other pin's key,
+    which is named for the other pin's tool),
+    as ccy-release.pin records teamchat-release.pin's teamchat_version as ccy_teamchat_version.
+    The allowlisted play reads only tool's pin and the play off the list only other's, so a
+    bump of both runs the one and skips the other: the skip is named with other's pin."""
+
+    PIN = "files/usr/local/share/tool/tool-release.pin"
+    OTHER_PIN = "files/usr/local/share/other/other-release.pin"
+
+    def _reader(self, rel: str, src: str) -> str:
+        return self.fx.play(rel, f"""
+            - hosts: desktop
+              tasks:
+                - ansible.builtin.copy:
+                    src: "{ROOT}/{src}"
+        """)
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.fx.file(self.PIN, "# tool_other_version: in a comment, not a key\ntool_version: v1\ntool_other_version: v2\n")
+        self.fx.file(self.OTHER_PIN, "other_version: v2\nother_sha256:\n  other_version: nested, not a key\n")
+        self.allowed = self._reader("playbooks/imports/play-allowed.yml", self.PIN)
+        self.other = self._reader("playbooks/imports/play-other.yml", self.OTHER_PIN)
+        self.fx.allow([self.allowed])
+
+    def test_a_key_named_for_its_tool_and_another_pins_key_couples_the_two_pins(self) -> None:
+        self.assertEqual(ap.value_coupled_pins(self.fx.root), [
+            ap.ValueCoupling(self.PIN, "tool_other_version", self.OTHER_PIN, "other_version"),
+        ])
+
+    def test_the_same_key_in_two_pins_or_a_nested_key_couples_nothing(self) -> None:
+        """Two tuwunel.pin files both hold tuwunel_version; neither records the other's. third's
+        pin holds other_version too, but a key not named for its own pin's tool is no pin's own
+        record, so tool_other_version records other's pin alone."""
+        self.fx.file("files/usr/local/share/third/third.pin", "other_version: v2\n  third_other_version: nested\n")
+        self.assertEqual(len(ap.value_coupled_pins(self.fx.root)), 1)
+
+    def test_the_skipped_reader_of_a_value_coupled_pin_is_named_with_it(self) -> None:
+        report = ap.decide(self.fx.root, [self.PIN, self.OTHER_PIN])
+        self.assertEqual((report.run, report.skipped), ([self.allowed], [self.other]))
+        self.assertEqual(report.coupled, [(self.other, self.OTHER_PIN)])
+
+    def test_the_coupling_holds_both_ways(self) -> None:
+        self.fx.allow([self.other])
+        self.assertEqual(ap.decide(self.fx.root, [self.PIN, self.OTHER_PIN]).coupled, [(self.allowed, self.PIN)])
+
+    def test_with_no_running_reader_of_either_pin_nothing_is_coupled(self) -> None:
+        self.assertEqual(ap.decide(self.fx.root, [self.OTHER_PIN]).coupled, [])
+
+    def test_the_skip_line_names_the_value_coupled_pin(self) -> None:
+        out, err = io.StringIO(), io.StringIO()
+        code = ap.main(["--repo-root", self.fx.root, "--changed", self.PIN, self.OTHER_PIN], stdout=out, stderr=err)
+        self.assertEqual(code, ap.EXIT_OK, err.getvalue())
+        self.assertEqual(out.getvalue().splitlines(), [
+            f"RUN {self.allowed}",
+            f"SKIP-NOT-ALLOWED {self.other} coupled-pin {self.OTHER_PIN}",
+        ])
+
+
 class TestCli(FixtureCase):
     def _main(self, *argv: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
