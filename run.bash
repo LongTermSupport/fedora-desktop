@@ -3600,7 +3600,7 @@ else
 
   # Offer to create GitHub issue (posts to the PUBLIC tracker — default No)
   if confirm "Would you like to create a GitHub issue for this failure? (posts to the PUBLIC tracker)" n; then
-    create_github_issue "./playbooks/playbook-main.yml" "$main_exit_code"
+    create_github_issue "./playbooks/playbook-main.yml" "$main_exit_code" || warning "The GitHub issue was not created (status $?)" >&2
   fi
 
   # Ask if user wants to continue despite failure (benign continue — default Yes)
