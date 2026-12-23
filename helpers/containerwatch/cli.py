@@ -485,6 +485,7 @@ def build_report(
     restart_history: dict | None = None,
     containment: list | None = None,
     advisories: list | None = None,
+    policy_coverage: dict | None = None,
 ) -> dict:
     """Assemble the report.
 
@@ -523,6 +524,10 @@ def build_report(
     # `findings` therefore keeps one meaning: something is wrong NOW.
     if advisories is not None:
         report["advisories"] = advisories
+    # The advisories' own coverage: an engine whose policy read failed has no
+    # advisories for a reason, and without this an empty list reads as clean.
+    if policy_coverage is not None:
+        report["policy_coverage"] = policy_coverage
     return report
 
 
@@ -614,7 +619,10 @@ def render_status(report: dict) -> str:
         # this tick actually reached. An engine that is installed but did not
         # answer leaves a blind spot, and reporting OK over a blind spot is the
         # failure this watchdog exists to avoid.
-        unchecked = (report.get("crashloop_coverage") or {}).get("not_checked") or []
+        unchecked = list((report.get("crashloop_coverage") or {}).get("not_checked") or [])
+        policy_unchecked = (report.get("policy_coverage") or {}).get("not_checked") or []
+        if policy_unchecked:
+            unchecked.append(f"restart policies on {', '.join(policy_unchecked)}")
         if unchecked:
             return (
                 f"container-watch: 0 findings, but NOT CHECKED: {', '.join(unchecked)} "
@@ -757,6 +765,16 @@ def render_list(report: dict) -> str:
         lines.append("")
         lines.append(coverage_line)
 
+    # Named only when a policy read failed: the advisory table above is then
+    # incomplete, and an absent table would otherwise read as "none configured".
+    policy_coverage = report.get("policy_coverage") or {}
+    if policy_coverage.get("not_checked"):
+        lines.append(
+            "restart-policy coverage: checked "
+            f"{', '.join(policy_coverage.get('checked') or ['(none)'])}"
+            f" | not checked {', '.join(policy_coverage['not_checked'])}"
+        )
+
     return "\n".join(lines)
 
 
@@ -893,7 +911,7 @@ def _scan_once(interval_s: float, inject: str | None) -> dict:
         # The PREVENTIVE half: which containers are configured so that a storm is
         # possible at all. Independent of whether anything is storming now, and
         # the only part of this defence that helps before something goes wrong.
-        policy_findings, policy_class, _policy_coverage = audit_all_restart_policies()
+        policy_findings, policy_class, policy_coverage = audit_all_restart_policies()
 
         # Rolling per-container history, carried in the report that already
         # exists. Containment needs a window, and a single previous sample only
@@ -922,10 +940,12 @@ def _scan_once(interval_s: float, inject: str | None) -> dict:
         write_counts: dict | None = counts
         write_coverage = coverage
         write_history: dict | None = history
+        write_policy_coverage: dict | None = policy_coverage
     else:
         write_counts, write_coverage = carry_forward_baseline(previous_report_for_rate())
         write_history = previous_history(previous_report_for_rate()) or None
         policy_findings = []
+        write_policy_coverage = None
         outcomes = []
 
     findings = list(findings) + loop_findings
@@ -940,6 +960,7 @@ def _scan_once(interval_s: float, inject: str | None) -> dict:
         restart_history=write_history,
         containment=outcomes,
         advisories=policy_findings,
+        policy_coverage=write_policy_coverage,
     )
     write_report_atomic(report_path(), report)
     emit_signal(len(findings), report_path())
