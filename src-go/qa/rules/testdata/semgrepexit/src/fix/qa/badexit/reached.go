@@ -20,9 +20,7 @@ func embedded() error {
 		return err
 	}
 	w := wrapped{Result: r, note: "scan"}
-	// NOT CAUGHT (referred to the owner): the field is judged by the selection's receiver type,
-	// which here is wrapped, not proc.Result, although the field read is proc.Result's own Code.
-	if w.Code >= 2 {
+	if w.Code >= 2 { // want `semgrep's exit status judged outside semgrepreport`
 		return errors.New(w.Stderr + w.note)
 	}
 	return nil
@@ -34,9 +32,7 @@ func byPath() error {
 	if err != nil {
 		return err
 	}
-	// NOT CAUGHT (referred to the owner): the scope asks for a constant exactly "semgrep", and a
-	// constant path is not compared by its base name.
-	if r.Code >= 2 {
+	if r.Code >= 2 { // want `semgrep's exit status judged outside semgrepreport`
 		return errors.New(r.Stderr)
 	}
 	return nil
@@ -48,9 +44,7 @@ func fromOtherPackage() error {
 	if err != nil {
 		return err
 	}
-	// NOT CAUGHT (referred to the owner): only the current package's variable initialisers are
-	// read, and reaching another package's needs an object fact exported for its variable.
-	if r.Code >= 2 {
+	if r.Code >= 2 { // want `semgrep's exit status judged outside semgrepreport`
 		return errors.New(r.Stderr)
 	}
 	return nil

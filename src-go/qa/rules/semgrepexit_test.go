@@ -17,10 +17,10 @@ import (
 // literal, an argv in a package-level variable, a literal's field, a return, a write, a test
 // file, a comparison inside semgrepreport), and the clean forms (the status handed to
 // semgrepreport.ExitError or NonzeroExitError, or formatted by fmt.Errorf, semgrep in text mode,
-// another program, another type's Code field, a literal carrying the status where the judge
-// returned that result's failure or under its TimedOut; badexit/branches.go holds the neighbours
-// of that last shape, which stay flagged). badexit/notcaught.go holds the forms referred to the
-// owner (an embedding struct, a constant path, another package's argv), silent by record.
+// another program, another type's Code field, a check's own code beside the judge's error).
+// badexit/branches.go and badexit/settled.go hold a literal that carries the status after the
+// judge has seen it, or under the run's deadline, and badexit/reached.go a status read through an
+// embedding struct, semgrep named by a constant path, and another package's argv.
 func TestSemgrepExitJudged(t *testing.T) {
 	root := filepath.Join(analysistest.TestData(), "semgrepexit")
 	analysistest.Run(t, root, SemgrepExitJudged, "fix/qa/internal/semgrepreport", "fix/qa/badexit", "fix/qa/goodexit")
