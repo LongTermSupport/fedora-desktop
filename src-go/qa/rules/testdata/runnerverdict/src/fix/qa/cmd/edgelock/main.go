@@ -1,6 +1,6 @@
-// Command edgelock is qa-lock at the red commit (427f02550): held is the command's exit edge,
-// whose constants are qa-lock's own documented exits, and runCommand is a status source, whose
-// constants were the runner's verdicts written where the child's status went.
+// Command edgelock is qa-lock at the red commit (427f02550): held is the command's exit edge and
+// holds the child's status, so its own exits stand beside the child's, and runCommand is a status
+// source, whose constants were the runner's verdicts written where the child's status went.
 package main
 
 import (
@@ -38,32 +38,36 @@ func run(ctx context.Context, args []string, r proc.Runner) int {
 }
 
 // held is qa-lock's held: a usage error, a missing toolchain line, an interrupted lock wait, a
-// lock error and a release error are qa-lock's own exits, documented as 2 and 130. NARROWING:
-// its result reaches os.Exit straight (finish's code, run's return, main's local), so it is the
-// command's exit edge, and its constants are the command's documented contract.
+// lock error and a release error are its own exits, 2 and 130. Its result reaches os.Exit
+// straight (finish's code, run's return, main's local), but it returns the child's status too, so
+// a child's own 2 or 130 reads the same.
 func held(ctx context.Context, args []string, r proc.Runner) int {
 	if args[0] == "-" {
-		return exitCannotRun
+		return exitCannotRun // want `2, a value the runner decided`
 	}
 	if args[0] == "-h" {
 		return 0
 	}
 	if args[0] == "--toolchain-of" {
-		return exitCannotRun
+		return refused()
 	}
 	release, err := take(ctx)
 	if err != nil {
 		if ctx.Err() != nil || errors.Is(err, context.Canceled) {
-			return exitInterrupted
+			return exitInterrupted // want `130, a value the runner decided`
 		}
-		return exitCannotRun
+		return exitCannotRun // want `2, a value the runner decided`
 	}
 	code := runCommand(ctx, r, args)
 	if err := release(); err != nil {
-		return exitCannotRun
+		return exitCannotRun // want `2, a value the runner decided`
 	}
 	return code
 }
+
+// refused is a refusal decided before any child is run. NARROWING: it holds no outcome of a run,
+// and its result reaches os.Exit straight, so its constant is the command's documented contract.
+func refused() int { return exitCannotRun }
 
 // take is the lock.
 func take(ctx context.Context) (func() error, error) {

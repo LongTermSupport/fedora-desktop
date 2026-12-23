@@ -30,11 +30,76 @@ func main() {
 			code = 0
 		}
 		os.Exit(code)
+	case "beside":
+		os.Exit(beside())
+	case "numbered":
+		os.Exit(numbered())
+	case "spoken":
+		os.Exit(spoken())
 	}
-	if noMergeBase() || each(handed) {
+	if noMergeBase() || each(handed) || asks(verb{}) {
 		os.Exit(3)
 	}
 }
+
+// beside gets the child's status from gitStatus, so its own 1 stands beside git's.
+func beside() int {
+	if len(os.Args) < 3 {
+		return 1 // want `1, a value the runner decided`
+	}
+	code := gitStatus()
+	return code
+}
+
+// numbered returns usage's code straight, and once through atMostOne, which reads it as a number.
+func numbered() int {
+	switch len(os.Args) {
+	case 2:
+		return usage()
+	case 3:
+		return atMostOne(usage())
+	}
+	return runChild()
+}
+
+func usage() int {
+	return 2 // want `2, a value the runner decided`
+}
+
+// atMostOne knows its value is a number, so it can read the status it is given.
+func atMostOne[T ~int](code T) T {
+	if code == 2 {
+		return code - 1
+	}
+	return code
+}
+
+// verb's methods are given to os.Exit by spoken; asks reads code's result through an interface,
+// and any package can read Code's that way.
+type verb struct{}
+
+func (verb) code() int {
+	return 2 // want `2, a value the runner decided`
+}
+
+// Code is code, for another package.
+func (verb) Code() int { // want Code:`returns a child's exit status in result 0`
+	return 3 // want `3, a value the runner decided`
+}
+
+func spoken() int {
+	switch len(os.Args) {
+	case 2:
+		return verb{}.code()
+	case 3:
+		return verb{}.Code()
+	}
+	return runChild()
+}
+
+type coded interface{ code() int }
+
+func asks(c coded) bool { return c.code() == 2 }
 
 // wrapSemgrep passes semgrep's status on, so its caller reads 1 as semgrep's findings: issue
 // #713's own defect, at an exit edge.
@@ -51,11 +116,11 @@ func wrapSemgrep() int {
 	return res.Code
 }
 
-// straight returns the function that runs the child straight, not through a local: its own 2 is
-// the command's, the constants of runChild are not.
+// straight returns the function that runs the child straight, not through a local: its own 2
+// stands beside the child's own 2.
 func straight() int {
 	if len(os.Args) < 3 {
-		return 2
+		return 2 // want `2, a value the runner decided`
 	}
 	return runChild()
 }

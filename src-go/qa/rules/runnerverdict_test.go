@@ -16,10 +16,11 @@ import (
 // package, a status passed straight on, another package's status function), the clean forms
 // (the verdict carried beside the status, a 0 where the runner reported no error, a
 // signal-derived status, an exact read), qa-lock's exit edge at the red commit (its own exits
-// spared, a pre-run 127 in the function that runs the child still flagged), the shapes that reach
-// os.Exit and are flagged all the same (edgerun and edgereach: an edge that reads the runner's
-// result itself, a function another caller reads or is handed, one whose result the edge's last
-// call can read), and the forms left out, each with its reason.
+// beside the child's status flagged, a refusal of its own in a function that holds none spared),
+// the shapes that reach os.Exit and are flagged all the same (edgerun and edgereach: an edge that
+// holds the child's status itself or through another function, a function another caller reads or
+// is handed, a method an interface can reach, one whose result the edge's last call can read),
+// and the forms left out, each with its reason.
 func TestRunnerVerdictInStatus(t *testing.T) {
 	root := filepath.Join(analysistest.TestData(), "runnerverdict")
 	analysistest.Run(t, root, RunnerVerdictInStatus,
