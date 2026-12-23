@@ -1495,6 +1495,42 @@ Slips and refusals during the review fixes:
   `sed` group is greedy), against the help's example. That last one is outside the class and
   filed as #753.
 
+### Unit U1: `rdt`
+
+- The file had no tests. `b55d71a8f` adds `scripts/test-rdt.bash`, 21 checks of its current
+  behaviour under recording fakes (sudo runs only the fake `firewall-cmd`). rdt reads its
+  configuration from a fixed path, so the suite runs a copy whose one configuration line names
+  the suite's own file, and checks that the copy differs from the script in that line alone.
+
+- `1e0b0feb2` cuts code lines and statements and changes no behaviour: the two
+  query-then-change loops become one `sync_rule add|remove`, and `require_cidrs`, with one
+  caller, is inlined. The measure goes from 90/6/70 to 81/5/58. 26 captured runs (help, `-h`,
+  `--help`, a bad argument, no argument, every path the suite reaches, and the next commit's
+  red cases) give the same stdout, stderr, exit status, call log and rules left, byte for
+  byte, before and after. That commit on its own fails `qa-bash-limits`; the row is lowered in
+  the green.
+
+- `7d60ca586` red (8 cases), then `146359d72` green. turn_off first, filed as #754: a failed
+  `sudo firewall-cmd --query-rich-rule` was read as "no such rule". When sudo refused (1, with
+  no "no") or firewalld was down (252), the rule stayed open, and rdt printed "Remote Desktop:
+  OFF" and exited 0. The query's "no" is now exit 1 with "no" on stdout. Any other result stops
+  rdt with exit 3, naming the query, the range and the exit. turn_on shares the function. Its
+  misread was already a loud stop when the add failed for the same cause, and a passing case
+  holds that. When only the query failed, rdt added the rule and said ON.
+
+- `systemctl --user is-active --quiet` (the gate's 4 findings): 3 is "not active". Any other
+  exit (1 when the user bus cannot be reached, 4 for no such unit) stops rdt with exit 3,
+  naming the probe and its exit. Before, status said OFF with 1, off said OFF with 0 and left
+  the service running, and on and toggle started it. The measure is 88/5/68, and the row is
+  lowered to that. Suite: 30 passed. The gate on rdt finds none.
+
+- systemctl's and firewall-cmd's man pages are not installed in the container, so neither was
+  read. Exit 252 for "FirewallD is not running" and systemctl's 1 and 4 are as recalled. The
+  fix needs only the documented answers: firewall-cmd's 0 yes and 1 no, and is-active's 0 and 3.
+
+- Seen, not worked around: the gate does not flag the two `if sudo firewall-cmd --query-rich-rule=... >/dev/null` queries, the defect of #754, nor `if is_on` in `status`.
+  A rule gap, reported.
+
 ## Decisions referred to the owner
 
 1. **Finding 6, `src-go/internal/lightning/watch/tripwire.go:549`, in a frozen tree.** The tree
