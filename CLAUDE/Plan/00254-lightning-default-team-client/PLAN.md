@@ -247,10 +247,12 @@ The source research behind every mechanism is [RESEARCH-integration.md](RESEARCH
 
 ### Phase 7: Switch the default
 
-- [ ] 🔄 **Task 7.1** (done in code on the work branch `lightning-default-client`, held: it
-  lands only when BOTH gates are met, (a) a Lightning release carrying the thread-root fix is
-  on Flathub (Task 2.5), and (b) this plan's `acceptance.bash` has passed on the host for at
-  least one team set to `lightning`; ordered by the team coordinator on 2026-11-15. The default
+- [ ] 🔄 **Task 7.1** (done in code, not established on a host: no host has run the play with the
+  new default. It lands only when BOTH gates are met, ordered by the team coordinator on
+  2026-11-15: (a) a Lightning release carrying the thread-root fix is on Flathub: met, v0.10.6 and
+  the current v0.11.0; Task 2.5's live check stays open; (b) this plan's `acceptance.bash` has
+  passed on the host for at least one team set to `lightning`: met by Task 5.5's run, which exits 2
+  when no team opens in Lightning; the preset check added after it has not run on a host. The default
   is `default('lightning')` in the play and `DEFAULT_CLIENT` in `acceptance_lightning.py`, held
   by the plan's `testdata/client-cases.json`. The Go half (`ClientLightning` in
   `bus/declare`'s `MatrixClients`, the ccy-teams fake machine set to `element`) moved with
