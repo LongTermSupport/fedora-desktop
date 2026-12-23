@@ -52,6 +52,9 @@ var (
 
 const changedPlays = "changed-plays"
 
+// hostVarsFile is the checkout's host_vars, from its root: what a when-hostvar= guard reads.
+const hostVarsFile = "environment/localhost/host_vars/localhost.yml"
+
 // isChangedPlays is whether name is the changed-plays entry or one of its suffixed copies
 // (changed-plays-after-pin): the list may run the checkout's changed plays more than once, each
 // at its place in the queue, and a name is how --only picks one, so no two may be alike.
@@ -69,6 +72,8 @@ type Entry struct {
 	// Line is the entry's whole line as listed, its words joined by one space; --only takes it
 	// as well as Name.
 	Line string
+	// Guard is the host_vars key a when-hostvar= word names, or "" for an entry every host runs.
+	Guard string
 	// dir is true when Path is a plan folder.
 	dir bool
 }

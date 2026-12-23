@@ -292,6 +292,126 @@ func TestPlaybookWordsAndUnitEnvironment(t *testing.T) {
 	}
 }
 
+// hostVars writes the checkout's host_vars file, the one a when-hostvar= guard reads.
+func (tr tree) hostVars(body string) {
+	tr.t.Helper()
+	tr.file(hostVarsFile, body, 0o600)
+}
+
+// M10: a guarded entry whose key this host's host_vars does not hold is not run, is reported as not
+// on this host, and is counted apart from failures, so the batch can still pass.
+func TestGuardedEntryNotOnThisHostIsSkippedNotFailed(t *testing.T) {
+	tr := newTree(t)
+	play := tr.script("playbooks/demo.yml")
+	tr.hostVars("other_key: 1\n")
+	tr.list("playbooks/demo.yml --tags a when-hostvar=teamchat_element_teams\nplaybooks/demo.yml --tags b\n")
+	fake := &execx.Fake{}
+	fake.On([]string{play}, execx.Result{})
+	r := tr.exec(fake)
+	mustContain(t, "stdout", r.out,
+		"===> demo.yml --tags a SKIPPED — not on this host",
+		"SKIP  demo.yml --tags a (not on this host: its host_vars has no teamchat_element_teams)",
+		"PASS  demo.yml --tags b",
+		"\n1 of 2 units passed; 1 not on this host.\n")
+	if r.code != term.ExitOK {
+		t.Errorf("exit %d, want 0: an entry not on this host is not a failure\n%s", r.code, r.errOut)
+	}
+	calls := fake.Calls()
+	if len(calls) != 1 || strings.Join(calls[0].Args, " ") != "--tags b" {
+		t.Fatalf("calls = %v, want only the unguarded entry", calls)
+	}
+}
+
+// A guarded entry whose key is present runs, and the guard word is not passed to it.
+func TestGuardedEntryRunsWhenTheKeyIsPresent(t *testing.T) {
+	tr := newTree(t)
+	play := tr.script("playbooks/demo.yml")
+	tr.hostVars("teamchat_element_teams:\n  - team: a\n")
+	tr.list("playbooks/demo.yml --tags a when-hostvar=teamchat_element_teams\n")
+	fake := &execx.Fake{}
+	fake.On([]string{play}, execx.Result{})
+	r := tr.exec(fake)
+	mustContain(t, "stdout", r.out, "PASS  demo.yml --tags a\n", "\nall 1 unit passed.\n")
+	calls := fake.Calls()
+	if len(calls) != 1 || strings.Join(calls[0].Args, " ") != "--tags a" {
+		t.Fatalf("calls = %v, want the guard word kept off the unit's argv", calls)
+	}
+}
+
+// A present key with an empty or null value still runs: the play's own assert judges the value.
+func TestGuardedEntryRunsForAPresentEmptyKey(t *testing.T) {
+	tr := newTree(t)
+	play := tr.script("playbooks/demo.yml")
+	tr.hostVars("teamchat_element_teams:\n")
+	tr.list("playbooks/demo.yml when-hostvar=teamchat_element_teams\n")
+	fake := &execx.Fake{}
+	fake.On([]string{play}, execx.Result{})
+	r := tr.exec(fake)
+	if len(fake.Calls()) != 1 || r.code != term.ExitOK {
+		t.Fatalf("calls = %v, exit %d", fake.Calls(), r.code)
+	}
+}
+
+// A host_vars file that cannot be read or parsed is refused before anything runs, never read as
+// "not on this host".
+func TestUnreadableHostVarsIsRefusedBeforeAnythingRuns(t *testing.T) {
+	for _, c := range []struct {
+		name, body string
+		write      bool
+		wantErr    string
+	}{
+		{name: "missing", wantErr: "cannot read the host_vars"},
+		{name: "not YAML", body: "a: [\n", write: true, wantErr: "cannot read the host_vars"},
+		{name: "a key given twice", body: "k: 1\nk: 2\n", write: true, wantErr: "cannot read the host_vars"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tr := newTree(t)
+			play := tr.script("playbooks/demo.yml")
+			if c.write {
+				tr.hostVars(c.body)
+			}
+			tr.list("playbooks/demo.yml --tags b\nplaybooks/demo.yml when-hostvar=k\n")
+			fake := &execx.Fake{}
+			fake.On([]string{play}, execx.Result{})
+			r := tr.exec(fake)
+			mustContain(t, "stderr", r.errOut, "[FATAL] ", c.wantErr, "when-hostvar=k")
+			if r.code != term.ExitFailure || len(fake.Calls()) != 0 {
+				t.Fatalf("exit %d, calls %v: want 1 and nothing run", r.code, fake.Calls())
+			}
+		})
+	}
+}
+
+// With no guarded entry selected the host_vars file is never read, so a checkout without one runs.
+func TestNoGuardSelectedNeedsNoHostVars(t *testing.T) {
+	tr := newTree(t)
+	play := tr.script("playbooks/demo.yml")
+	tr.list("playbooks/demo.yml --tags b\nplaybooks/demo.yml when-hostvar=k\n")
+	fake := &execx.Fake{}
+	fake.On([]string{play}, execx.Result{})
+	r := tr.exec(fake, "--only", "playbooks/demo.yml --tags b")
+	if r.code != term.ExitOK || len(fake.Calls()) != 1 {
+		t.Fatalf("exit %d, calls %v\n%s", r.code, fake.Calls(), r.errOut)
+	}
+}
+
+// --list shows each entry's guard and whether this host runs it, and still runs nothing.
+func TestListShowsTheGuard(t *testing.T) {
+	tr := newTree(t)
+	tr.script("playbooks/demo.yml")
+	tr.hostVars("present_key: 1\n")
+	tr.list("playbooks/demo.yml when-hostvar=present_key\nplaybooks/demo.yml --tags a when-hostvar=absent_key\n")
+	fake := &execx.Fake{}
+	r := tr.exec(fake, "--list")
+	mustContain(t, "stdout", r.out,
+		"demo.yml   (when-hostvar=present_key: runs here)",
+		"demo.yml --tags a  (when-hostvar=absent_key: not on this host)",
+		"(--only 'playbooks/demo.yml when-hostvar=present_key')")
+	if len(fake.Calls()) != 0 || r.code != term.ExitOK {
+		t.Fatalf("exit %d, calls %v", r.code, fake.Calls())
+	}
+}
+
 func TestChangedPlaysRunsRunBashAtItsPlaceInTheList(t *testing.T) {
 	tr := newTree(t)
 	first := tr.script("CLAUDE/Plan/00004-order/first.bash")
