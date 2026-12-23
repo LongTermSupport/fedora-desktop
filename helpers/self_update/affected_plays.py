@@ -1188,8 +1188,18 @@ def value_coupled_pins(repo_root: str) -> list[ValueCoupling]:
 
 
 def partners(couplings: list[ValueCoupling], pin: str) -> set[str]:
-    """The pins coupled by value with `pin`, either way round."""
-    return {c.other for c in couplings if c.pin == pin} | {c.pin for c in couplings if c.other == pin}
+    """The pins coupled by value with `pin`, either way round and through any chain: a bump
+    of one moves the next, so A-B and B-C make A and C partners."""
+    found: set[str] = set()
+    pending = [pin]
+    while pending:
+        current = pending.pop()
+        for c in couplings:
+            for near, far in ((c.pin, c.other), (c.other, c.pin)):
+                if near == current and far != pin and far not in found:
+                    found.add(far)
+                    pending.append(far)
+    return found
 
 
 def decide(repo_root: str, changed: list[str]) -> Report:
@@ -1209,7 +1219,7 @@ def decide(repo_root: str, changed: list[str]) -> Report:
     if pins:
         couplings = value_coupled_pins(repo_root)
         moved |= {partner for pin in moved for partner in partners(couplings, pin)}
-    coupled =[(play, pin) for play in skipped for pin in pins_read[play] if pin in moved]
+    coupled = [(play, pin) for play in skipped for pin in pins_read[play] if pin in moved]
     return Report(run=run, skipped=skipped, unresolved=unresolved, coupled=coupled)
 
 
