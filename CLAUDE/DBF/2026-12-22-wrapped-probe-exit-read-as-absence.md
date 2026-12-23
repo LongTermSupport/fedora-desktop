@@ -1448,29 +1448,52 @@ Slips and refusals during the review fixes:
 - The file had no tests. `6619f7064` adds `scripts/test-docker-in-lxc.bash`, 41 checks of its
   current behaviour under recording fakes (sudo runs only the fake `lxc-*` and `tee`), each run
   in a session of its own so no case reads the terminal. Not registered in `qa-gates.tsv` yet.
+
 - `c91cbb889` cuts code lines and statements and changes no behaviour. The measure goes from
   665/20/524 to 574/20/438. 37 captured cases (help, `-h`, no argument, a bad option, and every
   path the suite reaches) give the same stdout, stderr, exit status and call log before and
   after, but for one line: bash's own diagnostic for the failed `/dev/tty` read names the
   script's line, which moved from 819 to 750. That commit on its own fails `qa-bash-limits`;
   the row is lowered in the green.
+
+- So the offset is not byte-identical on stderr. Its reader found every difference, and the
+  suite sees only the first. Each is a message bash writes itself, never the script's text:
+
+  - The `/dev/tty` line on `--destroy` with no terminal moved from line 819 to 750. The reader
+    reproduced it as bash's own: `read < /dev/tty` with no terminal gives "No such device or
+    address".
+  - Every other bash diagnostic now names its statement's new line, for example the
+    `/dev/tty` read in `select_ccy_token` (several tokens and no terminal).
+  - With stdout closed, the write error names `printf` where it named `echo`, at a new line.
+    The exit status stays 1.
+
+  Nothing reads these lines. The suite's `--destroy` case checks only the exit status,
+  "Cancelled." on stdout and the sudo calls. The playbook only installs the script. No caller,
+  wrapper or log parser reads its stderr, and a repository-wide search finds the "No such
+  device or address" text nowhere else in connection with this script.
+
 - `fd4d742c9` red (14 cases), then `d683e7495` green, for 14 of the 15 findings: git's 2, systemctl's
   3, sysctl's 1 with "cannot stat", ip's 1 with 'Device "lxcbr0" does not exist.', lxc-info's
   1 with "<name> doesn't exist", gh's 1 with "no oauth token found", and the `lxc-info -sH` and
   `-iH` queries, whose failure is never an answer. Any other failure stops, naming the probe
   and its exit. The measure is 591/20/500, and the row is lowered to that. Suite: 55 passed.
+
 - Line 829 (`container_exists` in `--destroy`) is fixed with the function but has no red case:
   no case reaches past the destroy prompt, because the pseudo-terminal helper that answers it
-  was refused (R-SECRET-SCRIPT-AUTHOR read a `printf %q` word as a protected path, the hooks
-  daemon's issue #737). A gh "not logged in" current-behaviour case was refused the same way,
-  on a regular-expression fragment. Neither was respelled.
+  was refused (R-SECRET-SCRIPT-AUTHOR read a `printf %q` word as a protected path; the hooks
+  daemon tracks this as a new shape of its pattern-match defect, for v3.80.17). A gh "not
+  logged in" current-behaviour case was refused on a regular-expression fragment, the
+  daemon's issue #737. Neither was respelled.
+
 - The gate leaves 3 findings, each `x=$(sudo lxc-info ...) || error "... exited $?"`: the
   script's `error` exits 1, but the rule's die-like names (`die`, `fail`, `failed`, `abort`,
   `fatal`, `bail`, `panic`) do not include it. A rule gap, reported, not worked around.
+
 - Also seen: the gate points at a `CLAUDE/QA.md` section, "probe-exit-read-as-answer-shell",
   that does not exist; `qa-bash-limits --allowlist` outside the root says "is a path inside the
   repository" where it means "must be"; the container name keeps a remote's `.git` suffix (the
-  `sed` group is greedy), against the help's example.
+  `sed` group is greedy), against the help's example. That last one is outside the class and
+  filed as #753.
 
 ## Decisions referred to the owner
 
