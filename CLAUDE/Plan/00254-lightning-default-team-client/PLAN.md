@@ -1,6 +1,6 @@
 # Plan 00254: Lightning as the default team client
 
-**Status**: In Progress (v0.10.6 on Flathub carries the thread-root fix: Task 2.5's live check is next; D4 open)
+**Status**: In Progress (Flathub's current Lightning is v0.11.0, released there 2026-12-21; the thread-root fix first shipped in v0.10.6: Task 2.5's live check is next; D4 open)
 **Created**: 2026-11-13
 **Owner**: joseph
 **Priority**: High
@@ -92,8 +92,9 @@ The source research behind every mechanism is [RESEARCH-integration.md](RESEARCH
   All three closed or merged upstream the same day; two more raised since and fixed:
   [#78](https://github.com/Mizerd/lightning/issues/78) (text selection across messages) and
   [#79](https://github.com/Mizerd/lightning/issues/79) (thread list uses half its height).
-- [ ] 🔄 **Task 2.5** (unblocked: v0.10.6, merged on Flathub 2026-11-16, carries #77 `76f334f8`
-  and #76 `020a214c`; #88 and #89 are on `main` after it, for the next tag): When a release carries the fixes and reaches Flathub (the play
+- [ ] 🔄 **Task 2.5** (unblocked: Flathub's current release is v0.11.0, 2026-12-21; #77 `76f334f8`
+  and #76 `020a214c` first shipped in v0.10.6, merged on Flathub 2026-11-16; #88 and #89 were on
+  `main` after v0.10.6, so check whether v0.11.0 carries them): When a release carries the fixes and reaches Flathub (the play
   updates Lightning each run), confirm them live, a long root message first, and delete the
   patch file (keep the upstream link).
 - [ ] 🔄 **Task 2.7** (standing): Keep reporting what we find in Lightning upstream, one issue
@@ -183,7 +184,7 @@ The source research behind every mechanism is [RESEARCH-integration.md](RESEARCH
 ### Phase 5: Per-team instance, launcher and pre-filled config
 
 - [x] ✅ **Task 5.1** ([DESIGN-client-choice.md](DESIGN-client-choice.md); the code default
-  stays `element` until Task 7.1 changes it, so a host that sets nothing is unchanged): Design note (owner decision **D3**, decided 2026-11-15): one home-level
+  is `lightning` from Task 7.1, `element` before it): Design note (owner decision **D3**, decided 2026-11-15): one home-level
   setting picks the Matrix client for every team, `agent_bus_matrix_client` (default
   `lightning`, or `element`), and a team's host vars may override it with its own `client:`.
   There is no second `agent_bus_lightning_teams` list. Write it as a short DESIGN section in
@@ -232,7 +233,7 @@ The source research behind every mechanism is [RESEARCH-integration.md](RESEARCH
   check reads no client data root: the count is of sessions on the team's homeserver, from any
   client, and every text that shows it says so. No data root can say whether Lightning is
   signed in: both clients keep the token in the keyring, and the play writes the instance's
-  folders before Lightning first opens. The default stays Element until Task 7.1): In
+  folders before Lightning first opens. The default is Lightning from Task 7.1): In
   `src-go/internal/teams/ops` and `.../picker`, "Open the team" and "Open every team, a window
   each" launch the launcher of the client the team resolves to. Tests through the existing
   fakes.
@@ -246,10 +247,15 @@ The source research behind every mechanism is [RESEARCH-integration.md](RESEARCH
 
 ### Phase 7: Switch the default
 
-- [ ] ⬜ **Task 7.1** (held: built on a work branch and landed only when BOTH gates are met,
-  (a) a Lightning release carrying the thread-root fix is on Flathub (Task 2.5), and (b) this
-  plan's `acceptance.bash` has passed on the host for at least one team set to `lightning`;
-  ordered by the team coordinator on 2026-11-15): Default client becomes Lightning in the host
+- [ ] 🔄 **Task 7.1** (done in code on the work branch `lightning-default-client`, held: it
+  lands only when BOTH gates are met, (a) a Lightning release carrying the thread-root fix is
+  on Flathub (Task 2.5), and (b) this plan's `acceptance.bash` has passed on the host for at
+  least one team set to `lightning`; ordered by the team coordinator on 2026-11-15. The default
+  is `default('lightning')` in the play and `DEFAULT_CLIENT` in `acceptance_lightning.py`, held
+  by the plan's `testdata/client-cases.json`. The Go half (`ClientLightning` in
+  `bus/declare`'s `MatrixClients`, the ccy-teams fake machine set to `element`) moved with
+  ccy-teams to ccy's repository and is made there; ccy v0.1.73, pinned with this
+  change, carries it): Default client becomes Lightning in the host
   vars defaults, `localhost.yml.dist`, ccy-teams and the docs (`docs/playbooks.md` and the
   agent-bus docs); Element remains selectable and its plays unchanged.
 - [ ] 🔄 **Task 7.1a** (done in code, not established on a host: `lightning.HoldsAccount`, L15,

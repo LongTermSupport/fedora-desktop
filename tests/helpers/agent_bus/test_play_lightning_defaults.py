@@ -151,7 +151,7 @@ class LightningDefaultsCases(unittest.TestCase):
         self.assertNotRegex(play, r"(?m)^\s+\w+_(diagnostics|tripwire)_default:", "a default of the play's own")
 
     def test_an_element_team_gets_neither_key(self) -> None:
-        probed = self.resolved(self.entries("otter"))
+        probed = self.resolved(self.entries("otter|client: element"))
         entry = self.by_team(probed)["otter"]
         self.assertNotIn("lightning_diagnostics", entry)
         self.assertNotIn("lightning_tripwire", entry)
@@ -197,6 +197,19 @@ class TestV1Defaults(LightningDefaultsCases):
         entry = self.by_team(probed)["kestrel"]
         self.assertEqual(entry["client"], "lightning")
         self.assertEqual(entry["lightning_tripwire"], DEFAULT_TRIPWIRE)
+
+    def test_a_team_on_a_host_that_sets_no_client_opens_in_lightning(self) -> None:
+        probed = self.resolved(self.entries("kestrel"))
+        entry = self.by_team(probed)["kestrel"]
+        self.assertEqual(entry["client"], "lightning")
+        self.assertIs(entry["lightning_diagnostics"], True)
+        self.assertEqual([e["team"] for e in probed["lightning"]], ["kestrel"])
+
+    def test_the_home_level_client_element_keeps_a_team_in_element(self) -> None:
+        probed = self.resolved("agent_bus_matrix_client: element\n" + self.entries("kestrel"))
+        entry = self.by_team(probed)["kestrel"]
+        self.assertEqual(entry["client"], "element")
+        self.assertNotIn("lightning_diagnostics", entry)
 
 
 class TestV2Defaults(LightningDefaultsCases):

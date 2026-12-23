@@ -288,6 +288,15 @@ playbooks/imports/optional/common/play-vm-test-lab.yml
 # fault of the gate. Any other failed leg is a fault to report.
 00286-machine-only-command-prefix
 
+# Plan 00254 Task 7.1 (no prompt beyond the run's one sudo priming, no reboot): the agent-bus
+# Element play's default client becomes Lightning (a team's client:, else
+# agent_bus_matrix_client, else lightning; it was element). A host that sets neither moves every
+# team it watches to Lightning: the play writes the team's Lightning instance and launcher and
+# removes its Element launcher, keeping its Element profile and sign-in, which it shows as kept.
+# A host or a team set to element is unchanged. Report the PLAY RECAP line and every instance or
+# Element profile the play shows as kept; the plan's acceptance judges what it wrote on its next run.
+playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-element,agent-bus-lightning
+
 # Laptop /boot, Plan 00297 L2 (no prompt beyond the run's one sudo priming, no reboot): only
 # the initramfs, no package installed or upgraded, no CUDA, no akmods. Run only where
 # play-nvidia.yml has run (the proprietary driver in place); it needs update-only from the
