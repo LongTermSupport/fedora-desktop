@@ -322,6 +322,41 @@ func TestGuardedEntryNotOnThisHostIsSkippedNotFailed(t *testing.T) {
 	}
 }
 
+// Every kind of entry obeys its guard: a plan folder, a plan script and changed-plays not on this
+// host are not run, each is reported, and none fails the batch.
+func TestGuardedEntriesOfEveryKindAreNotRunHere(t *testing.T) {
+	tr := newTree(t)
+	tr.script("CLAUDE/Plan/00002-other/deploy-stage.bash")
+	tr.script("run.bash")
+	tr.hostVars("other_key: 1\n")
+	tr.list("00001-demo when-hostvar=k\n00002-other/deploy-stage.bash when-hostvar=k\nchanged-plays when-hostvar=k\n")
+	fake := &execx.Fake{}
+	r := tr.exec(fake)
+	mustContain(t, "stdout", r.out,
+		"SKIP  00001-demo (not on this host: its host_vars has no k)",
+		"SKIP  00002-other-deploy-stage.bash (not on this host: its host_vars has no k)",
+		"SKIP  run.bash --changed --yes (not on this host: its host_vars has no k)",
+		"\n0 of 3 units passed; 3 not on this host.\n")
+	if len(fake.Calls()) != 0 || r.code != term.ExitOK {
+		t.Fatalf("exit %d, calls %v: no guarded entry may run here", r.code, fake.Calls())
+	}
+}
+
+// An entry not on this host never hides a failure: the batch with both still exits 1.
+func TestASkipDoesNotHideAFailure(t *testing.T) {
+	tr := newTree(t)
+	play := tr.script("playbooks/demo.yml")
+	tr.hostVars("other_key: 1\n")
+	tr.list("playbooks/demo.yml --tags a when-hostvar=k\nplaybooks/demo.yml --tags b\n")
+	fake := &execx.Fake{}
+	fake.On([]string{play}, execx.Result{ExitCode: 3})
+	r := tr.exec(fake)
+	mustContain(t, "stdout", r.out, "FAIL  demo.yml --tags b (exit 3)", "\n0 of 2 units passed; 1 failed, 1 not on this host.\n")
+	if r.code != term.ExitFailure {
+		t.Fatalf("exit %d, want 1: a skipped entry must not turn a failed batch green", r.code)
+	}
+}
+
 // A guarded entry whose key is present runs, and the guard word is not passed to it.
 func TestGuardedEntryRunsWhenTheKeyIsPresent(t *testing.T) {
 	tr := newTree(t)
@@ -357,10 +392,13 @@ func TestGuardedEntryRunsForAPresentEmptyKey(t *testing.T) {
 func TestUnreadableHostVarsIsRefusedBeforeAnythingRuns(t *testing.T) {
 	for _, c := range []struct {
 		name, body string
-		write      bool
+		write, dir bool
 		wantErr    string
 	}{
 		{name: "missing", wantErr: "cannot read the host_vars"},
+		// A named pipe would block the read for ever; anything not a regular file is refused
+		// before it is opened.
+		{name: "a directory, not a regular file", dir: true, wantErr: "it is not a regular file"},
 		{name: "not YAML", body: "a: [\n", write: true, wantErr: "cannot read the host_vars"},
 		{name: "a key given twice", body: "k: 1\nk: 2\n", write: true, wantErr: "cannot read the host_vars"},
 	} {
@@ -369,6 +407,11 @@ func TestUnreadableHostVarsIsRefusedBeforeAnythingRuns(t *testing.T) {
 			play := tr.script("playbooks/demo.yml")
 			if c.write {
 				tr.hostVars(c.body)
+			}
+			if c.dir {
+				if err := os.MkdirAll(filepath.Join(tr.root, hostVarsFile), 0o755); err != nil {
+					t.Fatal(err)
+				}
 			}
 			tr.list("playbooks/demo.yml --tags b\nplaybooks/demo.yml when-hostvar=k\n")
 			fake := &execx.Fake{}
