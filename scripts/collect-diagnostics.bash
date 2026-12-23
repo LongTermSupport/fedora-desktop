@@ -37,9 +37,9 @@ printf "subdir\tname\texit_code\n" > "$MANIFEST"
 # Captures argv's stdout+stderr into $OUT_DIR/<subdir>/<name>.txt with a
 # header (command, time, host) and footer (exit code). Always succeeds;
 # the per-probe exit code lives in the file and the manifest. The
-# `if "$@"; then rc=0; else rc=$?; fi` form lets a failing probe record
-# its exit code without errexit killing the whole collection — failures
-# are surfaced, not hidden.
+# `"$@" || rc=$?` form lets a failing probe record its exit code without
+# errexit killing the whole collection — failures are surfaced, not
+# hidden.
 capture() {
     local subdir="$1" name="$2"
     shift 2
@@ -55,11 +55,7 @@ capture() {
         echo "# ---- BEGIN OUTPUT ----"
     } > "$outfile"
 
-    if "$@" >> "$outfile" 2>&1; then
-        rc=0
-    else
-        rc=$?
-    fi
+    "$@" >> "$outfile" 2>&1 || rc=$?
 
     {
         echo "# ---- END OUTPUT ----"
