@@ -960,6 +960,24 @@ class TestCoupledPinSkip(CycleCase):
         self.run_cycle()
         self.assertEqual(self.host.alerts_sent, [])
 
+    def test_the_deployed_record_still_names_the_skipped_play_and_pin(self) -> None:
+        """The deployed result replaces the in-progress one, so it says again what the host
+        still holds two releases of, until the main run runs the skipped play."""
+        self.run_cycle()
+        self.host.boot = "boot-2"
+        self.verify()
+        self.assertEqual(self.result()["outcome"], "deployed")
+        self.assertIn(f"SKIP-NOT-ALLOWED {FREEZE} coupled-pin {CCY_PIN}", self.result()["detail"])
+        self.assertIn(f"SKIP-NOT-ALLOWED {FREEZE} coupled-pin {CCY_PIN}", self.host.alerts_sent[-1]["detail"])
+        self.assertIn("main run", self.result()["detail"])
+
+    def test_a_deploy_with_no_coupled_skip_says_only_that_the_sessions_run(self) -> None:
+        self.host.report = Report(run=[PLAY], skipped=[FREEZE], unresolved=[])
+        self.run_cycle()
+        self.host.boot = "boot-2"
+        self.verify()
+        self.assertEqual(self.result()["detail"], "every restored session is running")
+
 
 class TestDryRun(CycleCase):
     def test_a_dry_run_names_the_plays_and_changes_nothing(self) -> None:
