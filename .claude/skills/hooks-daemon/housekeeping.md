@@ -65,8 +65,13 @@ REFERENCED one (a tracked file names it) is kept and reported with its verdict
 and reason. Run from the main checkout it also sweeps each linked worktree's own
 `untracked/scratch` by the same rules (the branch-hygiene run does not). A
 finished worktree is disposed at once with `scratch retire --worktree <path>`
-(`--dry-run` reports): TTL and minimum age are ignored, only DISPOSABLE entries
-go, a credentials-looking path (one the secret guards' shipped patterns
+(`--dry-run` reports): TTL and minimum age are ignored, the DISPOSABLE entries
+go, and so does each entry named after the path that is uncertain and holds
+only plain content (`scratch retire --worktree <path> <entry>...`; naming never
+overrides a referenced, live, protected, stuck, non-plain, pinned, masked or
+keep-marked entry, and
+`--worktree-manifest <file>` applies this to many worktrees in one run), a
+credentials-looking path (one the secret guards' shipped patterns
 protect, or a `.aws`, `.ssh` or `.gnupg` folder) is deleted unread while the
 rest of its entry must still be proved (a `credentials` folder is ordinary
 source and is judged like any other), a path only the project's own

@@ -18,7 +18,7 @@ daemon:
   log_level: INFO
   enable_hello_world_handlers: false
   enforce_single_daemon_process: true  # Auto-enabled (container detected)
-  expected_version: "3.80.16"  # daemon version this project expects; `provision.sh` installs exactly this
+  expected_version: "3.80.17"  # daemon version this project expects; `provision.sh` installs exactly this
 
 # Where the work-DRIVING machinery may run (daemon Plan 00498): declared persistent
 # crons, the failsafe-recovery cron and its advice, goal injection, the goal-ledger
@@ -102,7 +102,7 @@ plan_workflow:
       - meta-deploy.bash
       - meta-deploy.list
       - _planlib.inc.bash
-    journal:                   # Plan journalling (daemon v3.40.0). All checks advise-only unless mode: block.
+    journal:                   # Plan journalling (daemon v3.40.0). Checks advise unless mode: block, but journal-dayfile-is-today has its own today_only_mode and blocks by default.
       enabled: true
       grandfather_before: 60   # plans 00001-00059 predate journalling — never nag them to add a JOURNAL/
 
