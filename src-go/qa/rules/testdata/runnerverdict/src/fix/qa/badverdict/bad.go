@@ -51,6 +51,20 @@ func loopTurn(ctx context.Context, r proc.Runner, n int) int {
 	return total
 }
 
+// The post clause's run reaches the body's read on the next turn, and nothing judges it.
+func forPostUnjudged(ctx context.Context, r proc.Runner) (int, error) {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil || res.TimedOut || res.Leftover {
+		return 0, err
+	}
+	total := 0
+	for i := 0; err == nil && i < 3; res, err = r.Run(ctx, proc.Cmd{}) {
+		total += res.Code // want `project_runner_verdict_dropped`
+		i++
+	}
+	return total, err
+}
+
 // One variable for two runs: the first run's verdicts say nothing of the second.
 func reused(ctx context.Context, r proc.Runner) bool {
 	res, err := r.Run(ctx, proc.Cmd{})

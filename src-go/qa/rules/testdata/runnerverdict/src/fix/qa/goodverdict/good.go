@@ -99,6 +99,17 @@ func loopTurnJudged(ctx context.Context, r proc.Runner, n int) int {
 	return total
 }
 
+// A for statement's post clause runs after the body: its run is judged by the condition before
+// the next turn's read.
+func forPostJudged(ctx context.Context, r proc.Runner) (int, error) {
+	total := 0
+	res, err := r.Run(ctx, proc.Cmd{})
+	for ; err == nil && !res.TimedOut && !res.Leftover; res, err = r.Run(ctx, proc.Cmd{}) {
+		total += res.Code
+	}
+	return total, err
+}
+
 // A caller of a judging function reads the code alone.
 func syntax(ctx context.Context, r proc.Runner) (bool, error) {
 	res, err := runTool(ctx, r)
