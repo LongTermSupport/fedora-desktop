@@ -99,8 +99,8 @@ installs from it.
 - [ ] ⬜ **Task 2.2**: The lock, `status`, hold and `rollback`.
 - [ ] ⬜ **Task 2.3**: The plays and `tasks/` files read the lock. A host with no lock gets its
   first one from today's pin, so the change-over moves no version.
-- [ ] ⬜ **Task 2.4**: The self-update and the table's checks. This needs changes under `qa/`, which
-  wait on the owner's open question about that tree.
+- [ ] ⬜ **Task 2.4**: The self-update and the table's checks. Dropping a check under `qa/` loosens a
+  rule, so each one goes to the owner by name before it is removed.
 
 ### Phase 3: prove and switch
 
