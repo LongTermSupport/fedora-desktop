@@ -74,7 +74,9 @@ if [ "$(grep -cxF -- "$conf_line" "$RDT")" != 1 ]; then
     exit 1
 fi
 printf '%s\n' "${script/"$conf_line"/"readonly CONF=$CONF"}" >"$COPY"
-if [ "$(diff "$RDT" "$COPY" | grep -c '^[<>]')" != 2 ]; then
+# The substitution replaces the first match anywhere, so a comment holding the same text would
+# be changed instead: the one changed line must be the configuration line itself.
+if [ "$(diff "$RDT" "$COPY" | grep '^[<>]')" != "< $conf_line"$'\n'"> readonly CONF=$CONF" ]; then
     echo "FAIL: the copy of $RDT differs from it in more than its configuration line" >&2
     exit 1
 fi
