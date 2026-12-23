@@ -4481,6 +4481,28 @@ Found and defended under Defence Before Fix.
 **How to fix a finding.** Teach the mapper the form: follow what the module runs, never its
 package whole, and count a way of running a module the rule reaches that the mapper missed.
 
+### coupled-pin-skipped-silently
+
+**What it is.** A release pin (`files/usr/local/share/<tool>/<name>.pin`, the mapper's
+`PIN_FILE`) that a play on the unattended allowlist (`helpers/self_update/unattended-plays.json`)
+reads, and a play off it reads too, whose skipped reader the mapper's marker line does not name
+with that pin (`SKIP-NOT-ALLOWED <play> coupled-pin <pin> ...`). What reads a pin is the mapper's
+own `play_inputs`: the play text, a task file it includes, a vars file it loads. No pin is listed
+by hand. The detector is `helpers/self_update/coupled_pins.py` (`python3 -m helpers.self_update.coupled_pins`, exit 1 on a finding; `--sweep` prints every pin and its
+readers). Run by `tests/helpers/self_update/test_coupled_pins.py` (in `qa-helper-tests.bash`),
+which proves the rule against its fixtures first.
+
+**Why it exists.** The unattended cycle runs only allowlisted plays, so a change to a pin two
+plays read runs one and skips the other: `ccy-release.pin` moved ccy through
+`play-claude-yolo.yml` and left the freeze tools of `play-podfreeze.yml` and
+`play-lxcfreeze.yml` at the old release, and nothing reported the skip (issue #763). Found and
+defended under Defence Before Fix.
+
+**How to fix a finding.** The mapper names the pin on the skipped play's line and the cycle
+announces it (an alert naming the play and the pin, outcome `coupled-pin-skipped`), leaving that
+play to the main run. Never answer a finding by adding the play to the allowlist: what runs
+unattended is the owner's decision.
+
 ### suite-env-isolated
 
 **What it is.** Every command `qa-all` and `qa-changed` start (each row of

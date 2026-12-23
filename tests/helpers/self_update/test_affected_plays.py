@@ -34,10 +34,6 @@ FREEZE_PLAYS = (
 )
 KIT_UI = "src-go/vendor/github.com/LongTermSupport/lts-agentic-go-kit/ui"
 CCY_RELEASE_PIN = "files/usr/local/share/ccy/ccy-release.pin"
-TEAMCHAT_RELEASE_PIN = "files/usr/local/share/teamchat/teamchat-release.pin"
-#: Pins that must move together on a host: the ccy-release-drift test holds teamchat-release.pin's
-#: teamchat_version equal to ccy-release.pin's ccy_teamchat_version.
-COUPLED_PINS = (CCY_RELEASE_PIN, TEAMCHAT_RELEASE_PIN)
 
 
 def _go_list_deps(module: str, command: str) -> list[str]:
@@ -1386,14 +1382,6 @@ class TestRealRepo(unittest.TestCase):
             with self.subTest(play=play):
                 self.assertTrue(ap.affects(inputs, "helpers/gnome/apply_enabled_extensions.py"))
                 self.assertEqual([path for path in ledger_code if ap.affects(inputs, path)], [])
-
-    def test_every_coupled_pin_moves_with_the_unattended_play(self) -> None:
-        """A coupled pin the unattended cycle cannot deploy leaves the host at the old version of
-        one tool and the new version of its partner: each must re-run the allowlisted play."""
-        for pin in COUPLED_PINS:
-            report = ap.decide(REPO_ROOT, [pin])
-            with self.subTest(pin=pin):
-                self.assertIn(CLAUDE_PLAY, report.run)
 
     def test_the_main_run_provisions_teamchat_before_the_claude_play_installs_it(self) -> None:
         """The claude play installs the pinned teamchat into the group and directories that only

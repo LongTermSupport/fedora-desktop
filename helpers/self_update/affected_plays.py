@@ -93,6 +93,9 @@ from typing import TextIO
 #: retired-plays.json: vars/ is Ansible's YAML, which this stdlib-only helper cannot parse.
 ALLOWLIST_PATH = "helpers/self_update/unattended-plays.json"
 CANDIDATE_DIR = "playbooks/imports"
+#: A release pin: one file per tool directory under files/usr/local/share/ (rule
+#: coupled-pin-skipped-silently, `helpers/self_update/coupled_pins.py`).
+PIN_FILE = re.compile(r"files/usr/local/share/[^/]+/[^/]+\.pin")
 #: The inventory's one checkout vars file; host_vars beside it is not in the checkout.
 INVENTORY_GROUP_VARS = "environment/localhost/group_vars/desktop.yml"
 #: Per helper module, the checkout-looking literals it names that no play running it depends

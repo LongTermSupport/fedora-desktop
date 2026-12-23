@@ -1,0 +1,161 @@
+"""The rule coupled-pin-skipped-silently (Defence Before Fix; CLAUDE/QA.md, issue #763).
+
+The unattended self-update runs only the plays on its allowlist. A pin file under
+`files/usr/local/share/<tool>/` that an allowlisted play reads AND a play off the allowlist
+reads is coupled: a change to it runs the one and skips the other, so the host is left with two
+releases side by side. The rule finds every such pin from what the plays read (the mapper's
+`play_inputs`), with no hand-written list of pins, and reports each coupled pin whose skipped
+reader the mapper's `SKIP-NOT-ALLOWED` line does not name with that pin: the cycle announces
+only what the mapper names, so an unnamed skip is a silent one.
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+
+from helpers.self_update import affected_plays as ap
+from helpers.self_update import coupled_pins as cp
+from tests.helpers.self_update.test_affected_plays import ROOT, FixtureCase
+
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+CLAUDE_PLAY = "playbooks/imports/play-claude-yolo.yml"
+CCY_RELEASE_PIN = "files/usr/local/share/ccy/ccy-release.pin"
+FREEZE_PLAYS = (
+    "playbooks/imports/optional/common/play-podfreeze.yml",
+    "playbooks/imports/optional/common/play-lxcfreeze.yml",
+)
+
+TOOL_PIN = "files/usr/local/share/tool/tool-release.pin"
+SOLO_PIN = "files/usr/local/share/solo/solo.pin"
+
+
+def _copy_play(src: str) -> str:
+    return f"""
+        - hosts: desktop
+          tasks:
+            - ansible.builtin.copy:
+                src: "{ROOT}/{src}"
+                dest: /tmp/x
+    """
+
+
+class PinFixture(FixtureCase):
+    """tool's pin is read by the allowlisted play and by a play off the list; solo's only by a
+    play off the list; deep and odd files beside them are not pins."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.fx.file(TOOL_PIN)
+        self.fx.file(SOLO_PIN)
+        self.fx.file("files/usr/local/share/tool/deeper/x.pin")
+        self.fx.file("files/usr/local/share/tool/notes.txt")
+        self.allowed = self.fx.play("playbooks/imports/play-allowed.yml", _copy_play(TOOL_PIN))
+        self.other = self.fx.play("playbooks/imports/optional/play-other.yml", _copy_play(TOOL_PIN))
+        self.solo = self.fx.play("playbooks/imports/play-solo.yml", _copy_play(SOLO_PIN))
+        self.fx.allow([self.allowed])
+
+
+class TestPinFiles(PinFixture):
+    def test_a_pin_is_a_pin_file_one_directory_below_the_share_root(self) -> None:
+        self.assertEqual(cp.pin_files(self.fx.root), [SOLO_PIN, TOOL_PIN])
+
+
+class TestReaders(PinFixture):
+    def test_each_pin_maps_to_every_play_that_reads_it(self) -> None:
+        self.assertEqual(cp.readers(self.fx.root), {
+            SOLO_PIN: [cp.Reader(self.solo, allowed=False)],
+            TOOL_PIN: [cp.Reader(self.other, allowed=False), cp.Reader(self.allowed, allowed=True)],
+        })
+
+    def test_a_pin_read_through_a_vars_file_is_read(self) -> None:
+        self.fx.file("vars/tool.yml", f'tool_pin: "{ROOT}/{SOLO_PIN}"\n')
+        self.fx.play("playbooks/imports/play-allowed.yml", f"""
+            - hosts: desktop
+              vars_files:
+                - "{ROOT}/vars/tool.yml"
+              tasks: []
+        """)
+        self.assertIn(cp.Reader(self.allowed, allowed=True), cp.readers(self.fx.root)[SOLO_PIN])
+
+
+class TestCoupled(PinFixture):
+    def test_a_pin_with_a_reader_on_and_a_reader_off_the_list_is_coupled(self) -> None:
+        self.assertEqual(cp.coupled(cp.readers(self.fx.root)), [cp.Coupled(TOOL_PIN, self.other, (self.allowed,))])
+
+    def test_a_pin_read_only_on_or_only_off_the_list_is_not_coupled(self) -> None:
+        """With solo's play allowlisted instead, solo's pin has no reader off the list and
+        tool's pin no reader on it."""
+        self.fx.allow([self.solo])
+        self.assertEqual(cp.coupled(cp.readers(self.fx.root)), [])
+
+
+class TestSilent(unittest.TestCase):
+    """Loud or silent is read from the mapper's own marker lines, the ones the cycle consumes."""
+
+    PAIR = cp.Coupled(TOOL_PIN, "playbooks/imports/play-other.yml", ("playbooks/imports/play-allowed.yml",))
+
+    def test_a_skip_line_without_the_pin_is_silent(self) -> None:
+        lines = ["RUN playbooks/imports/play-allowed.yml", "SKIP-NOT-ALLOWED playbooks/imports/play-other.yml"]
+        self.assertEqual(cp.silent([self.PAIR], lines), [self.PAIR])
+
+    def test_a_skip_line_naming_the_pin_is_loud(self) -> None:
+        lines = [f"SKIP-NOT-ALLOWED playbooks/imports/play-other.yml coupled-pin {SOLO_PIN} {TOOL_PIN}"]
+        self.assertEqual(cp.silent([self.PAIR], lines), [])
+
+    def test_the_pin_named_for_another_play_is_still_silent(self) -> None:
+        lines = [f"SKIP-NOT-ALLOWED playbooks/imports/play-third.yml coupled-pin {TOOL_PIN}"]
+        self.assertEqual(cp.silent([self.PAIR], lines), [self.PAIR])
+
+    def test_no_skip_line_at_all_is_silent(self) -> None:
+        self.assertEqual(cp.silent([self.PAIR], []), [self.PAIR])
+
+
+class TestCli(PinFixture):
+    def _main(self, *argv: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        code = cp.main(["--repo-root", self.fx.root, *argv], stdout=out, stderr=err)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_sweep_prints_every_pin_and_its_readers(self) -> None:
+        code, out, _ = self._main("--sweep")
+        self.assertEqual(code, cp.EXIT_OK)
+        self.assertEqual(out.splitlines(), [
+            f"READS {SOLO_PIN} not-allowlisted {self.solo}",
+            f"READS {TOOL_PIN} not-allowlisted {self.other}",
+            f"READS {TOOL_PIN} allowlisted {self.allowed}",
+        ])
+
+    def test_a_pin_no_play_reads_is_swept_too(self) -> None:
+        self.fx.file("files/usr/local/share/idle/idle.pin")
+        _, out, _ = self._main("--sweep")
+        self.assertIn("READS files/usr/local/share/idle/idle.pin - -", out.splitlines())
+
+    def test_a_bad_allowlist_is_an_error_not_a_pass(self) -> None:
+        self.fx.file(ap.ALLOWLIST_PATH, "nope")
+        code, out, err = self._main()
+        self.assertEqual((code, out), (cp.EXIT_ERROR, ""))
+        self.assertIn("allowlist", err)
+
+
+class TestRealRepo(unittest.TestCase):
+    """The rule over this checkout, and the instance it was proven red on."""
+
+    def test_the_freeze_plays_share_the_ccy_pin_with_the_claude_play(self) -> None:
+        coupled = cp.coupled(cp.readers(REPO_ROOT))
+        for play in FREEZE_PLAYS:
+            with self.subTest(play=play):
+                self.assertIn(cp.Coupled(CCY_RELEASE_PIN, play, (CLAUDE_PLAY,)), coupled)
+
+    def test_no_coupled_pin_is_skipped_silently(self) -> None:
+        out, err = io.StringIO(), io.StringIO()
+        code = cp.main(["--repo-root", REPO_ROOT], stdout=out, stderr=err)
+        self.assertEqual((code, out.getvalue()), (cp.EXIT_OK, ""), err.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
