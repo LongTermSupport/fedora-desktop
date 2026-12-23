@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -105,12 +106,17 @@ func TestAsyncInterruptWithBacklog(t *testing.T) {
 	}
 	// The first arrivals are told once both followers run, so the interrupt cannot land before
 	// the log follower has started.
-	go func() {
+	var told sync.WaitGroup
+	told.Go(func() {
 		k.awaitFeeds()
 		for _, l := range k.uploadLines(ups("A.JPG", "B.JPG", "GONE.JPG")) {
 			lf.send(l)
 		}
-	}()
+	})
+	t.Cleanup(func() {
+		lf.end()
+		told.Wait()
+	})
 	k.wantCode(k.runCtx(ctx, "--async"), term.ExitOK)
 	for _, n := range []string{"A.JPG", "B.JPG", "C.JPG"} {
 		if !exists(t, filepath.Join(k.upload, n)) {

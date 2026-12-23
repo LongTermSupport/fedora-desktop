@@ -77,14 +77,21 @@ type liveFeed struct {
 	in   chan string
 	ack  chan struct{}
 	done chan struct{}
+	once sync.Once
 }
 
 // end makes the held program finish, as a watch does when its tree goes.
-func (f *liveFeed) end() { close(f.done) }
+func (f *liveFeed) end() { f.once.Do(func() { close(f.done) }) }
 
 func (f *liveFeed) send(line string) {
-	f.in <- line
-	<-f.ack
+	select {
+	case f.in <- line:
+		select {
+		case <-f.ack:
+		case <-f.done:
+		}
+	case <-f.done:
+	}
 }
 
 // feedLive is feedOn with hold, and returns the handle to print more lines later.

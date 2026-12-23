@@ -3,14 +3,19 @@ package ftpcamera
 import (
 	"bufio"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/lts-agentic-go-kit/duration"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 // watchFlags are the upload tree's watch: every create, write, close and rename in the tree,
@@ -104,13 +109,20 @@ func (w watchSource) run(bg context.Context, emit func(upload)) error {
 			}
 		}
 	}()
-	w.loop(ctx, events, emit)
+	window, err := duration.Times(int(c.tun.stableSecs), time.Second)
+	if err != nil {
+		stop()
+		closeErr := pr.Close()
+		<-ran
+		return errors.Join(fmt.Errorf("UPLOAD_STABLE_SECS %d: %w", c.tun.stableSecs, err), closeErr)
+	}
+	w.loop(ctx, events, window, emit)
 	stop()
 	// With no reader left, the watch would stay blocked writing its next line and never end.
 	if err := pr.Close(); err != nil {
 		return err
 	}
-	err := <-ran
+	err = <-ran
 	if bg.Err() != nil {
 		return nil
 	}
@@ -119,9 +131,9 @@ func (w watchSource) run(bg context.Context, emit func(upload)) error {
 
 // loop takes the watch's events and reports each upload when it settles. When the watch ends,
 // the uploads it had seen closed are still settled and reported.
-func (w watchSource) loop(ctx context.Context, events <-chan fsEvent, emit func(upload)) {
+func (w watchSource) loop(ctx context.Context, events <-chan fsEvent, window time.Duration, emit func(upload)) {
 	c := w.s.c
-	st := newSettler(time.Duration(c.tun.stableSecs) * time.Second)
+	st := newSettler(window)
 	for open := true; ; {
 		// Lines the watch printed while this loop slept are applied, by their own stamps, before
 		// any file is judged ready: a resend that came inside the window must restart it.
@@ -233,10 +245,15 @@ func (w watchSource) apply(st *settler, ev fsEvent, emit func(upload)) {
 func (w watchSource) report(done []settled, emit func(upload)) {
 	for _, a := range done {
 		u := upload{path: a.name}
-		// A file that cannot be read here is left to the handler, which says why.
-		if info, err := os.Stat(a.name); err == nil {
+		info, err := os.Stat(a.name)
+		switch {
+		case err == nil:
 			kbs, ok := a.rate(info.Size())
 			u.xfer = &transfer{bytes: info.Size(), kbs: kbs, measured: ok}
+		case !fsx.Absent(err):
+			// Gone is the handler's to skip; a file that could not be looked at is said here, and
+			// handed on with no speed.
+			w.s.c.err.f("  note: %s: its size could not be read, so its speed was not checked (%v)\n", filepath.Base(a.name), err)
 		}
 		emit(u)
 	}
