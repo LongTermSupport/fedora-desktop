@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/prepush"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
@@ -117,7 +118,7 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
-	a := app{env: env, ctx: ctx}
+	a := app{env: env, ctx: ctx, work: &gittree.Tree{}}
 	adds, scanned, err := a.collect(args)
 	if err != nil {
 		errOut.Line("ERROR: " + err.Error())
@@ -129,10 +130,23 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 type app struct {
 	env Env
 	ctx context.Context
+	// work is the work tree git finds from Cwd, found at the first git question (issue #752).
+	work *gittree.Tree
 }
 
+// git runs git in the work tree it runs in: the hooks and CI that run this judge the repository
+// they run in, so the tree is the one git finds from Cwd.
 func (a app) git(stdin io.Reader, argv ...string) (string, error) {
-	res, err := a.env.Run.Run(a.ctx, proc.Cmd{Argv: append([]string{"git"}, argv...), Dir: a.env.Cwd, Stdin: stdin})
+	if a.work.Top() == "" {
+		found, err := gittree.Find(a.ctx, a.env.Run, a.env.Cwd)
+		if err != nil {
+			return "", err
+		}
+		*a.work = found
+	}
+	cmd := a.work.Cmd(argv...)
+	cmd.Stdin = stdin
+	res, err := a.env.Run.Run(a.ctx, cmd)
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", argv[0], err)
 	}

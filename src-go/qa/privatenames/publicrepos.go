@@ -109,7 +109,11 @@ func (a app) publicRepoNames(common string, refresh bool, errOut *emit.Emitter) 
 	default:
 		return nil, errors.New("the kept public repository names are unreadable: " + err.Error())
 	}
-	remote, err := a.run(proc.Cmd{Argv: []string{"git", "remote", "get-url", "origin"}, Dir: a.env.Cwd})
+	var remote proc.Result
+	cmd, err := a.gitCmd("remote", "get-url", "origin")
+	if err == nil {
+		remote, err = a.run(cmd)
+	}
 	if err != nil && !errors.Is(err, exec.ErrNotFound) {
 		return nil, errors.New("git cannot name the origin remote: " + err.Error())
 	}
