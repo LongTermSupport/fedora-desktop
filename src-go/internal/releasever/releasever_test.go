@@ -1,6 +1,7 @@
 package releasever
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -48,6 +49,20 @@ func TestParseVersionTakesOnlyMajorMinorPatch(t *testing.T) {
 		if _, err := ParseVersion(in); !errors.Is(err, ErrVersion) {
 			t.Errorf("ParseVersion(%q) error = %v, want ErrVersion", in, err)
 		}
+	}
+}
+
+func TestAVersionInJSONIsItsText(t *testing.T) {
+	data, err := json.Marshal(Version{44, 1, 2})
+	if err != nil || string(data) != `"44.1.2"` {
+		t.Fatalf("%s %v", data, err)
+	}
+	var back Version
+	if err := json.Unmarshal(data, &back); err != nil || back != (Version{44, 1, 2}) {
+		t.Fatalf("%v %v", back, err)
+	}
+	if err := json.Unmarshal([]byte(`"44.1"`), &back); !errors.Is(err, ErrVersion) {
+		t.Fatalf("%v", err)
 	}
 }
 

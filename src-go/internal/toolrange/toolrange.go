@@ -102,6 +102,13 @@ type Verifier interface {
 type Locked struct {
 	Version releasever.Version
 	Sums    map[string]string
+	// Held are versions this host does not take. Unlike the row's except list, a held version
+	// is never a reason to step down from the locked one.
+	Held []releasever.Version
+}
+
+func (l *Locked) bars(v releasever.Version) bool {
+	return l != nil && (v.Compare(l.Version) < 0 || (v != l.Version && slices.Contains(l.Held, v)))
 }
 
 // Candidate is a release that verified.
@@ -210,7 +217,7 @@ func candidates(row Row, list []Release, lock *Locked) []releasever.Version {
 		if err != nil {
 			continue // another kind of tag, not a release of this tool's numbering
 		}
-		if !row.Range.Holds(v) || row.excepts(v) || (lock != nil && v.Compare(lock.Version) < 0) {
+		if !row.Range.Holds(v) || row.excepts(v) || lock.bars(v) {
 			continue
 		}
 		out = append(out, v)
