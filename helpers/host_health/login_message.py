@@ -51,9 +51,12 @@ import argparse
 import datetime
 import hashlib
 import os
+import pathlib
 import shlex
 import sys
 from typing import TextIO
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.host_health import probe, status_document
 from helpers.play_ledger import freshness, ledger, repo

@@ -35,6 +35,8 @@ import urllib.request
 from collections.abc import Callable
 from urllib.parse import urlsplit
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.vmtest import scenarios, upstream
 
 # The architectures the lab has guests for: a guest is the host's architecture, which vmtest names.

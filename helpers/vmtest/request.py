@@ -38,6 +38,8 @@ import sys
 import time
 from dataclasses import dataclass
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.vmtest import spool, verdict
 
 EXIT_PASS = 0

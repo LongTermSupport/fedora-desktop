@@ -28,6 +28,8 @@ import sys
 from collections.abc import Callable, Sequence
 from typing import BinaryIO, TextIO
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.agent_bus import admin, checkout, health, registry, render, screen, teamfile
 from helpers.pingbus import config, inbox, protocol
 from helpers.stdin_text import stdin_text

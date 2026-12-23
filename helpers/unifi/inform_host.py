@@ -14,7 +14,10 @@ Usage: python3 -m helpers.unifi.inform_host (--check | --apply) --host ADDRESS
 """
 
 import argparse
+import pathlib
 import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.unifi.client import UnifiClient
 from helpers.stdin_text import stdin_text
