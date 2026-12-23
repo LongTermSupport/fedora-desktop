@@ -323,16 +323,31 @@ passwordless_sudo_for_unattended_deploys: false
 #     client: lightning
 #     lightning_look_from: fedora-desktop
 
-# Lightning teams this desktop watches that are served on ANOTHER machine (this desktop is only
-# their client, so it holds no approved record for them). One entry per such team, which must
-# also be in teamchat_element_teams with client: lightning. Kept out of teamchat_element_teams
-# because teamchat's reader refuses any other key there.
-#   team:     the team id
+# Teams this desktop's human watches in a desktop client (the v2 Element play,
+# playbooks/imports/optional/common/play-teamchat-element.yml). One entry per team:
+#   team:                  the team id
+#   client: lightning      open it in Lightning; leave client out for Element
+#   lightning_diagnostics: Lightning only, default true (false also turns off the tripwire)
+#   lightning_tripwire:    Lightning only, default true while diagnostics are on
+#   lightning_look_from:   Lightning only, optional: a team whose look a new instance copies
+# teamchat's reader refuses any other key on an entry. A team taken down (state: absent in
+# teamchat_teams) gets nothing here.
+# teamchat_element_teams:
+#   - team: example-team
+#     client: lightning
+#   - team: example-element-team
+
+# Teams in teamchat_element_teams that are served on ANOTHER machine, so this desktop is only
+# their client and holds no approved record for them. One entry per team served on another
+# machine, Lightning or Element, which must also be in teamchat_element_teams. An entry of a team
+# taken down (state absent) is ignored; an entry wins over an approved record here.
+#   team:     the team id (at most one entry per team)
 #   base_url: the team's https url
 #   ca_file:  absolute path of the team CA on this machine (delivered by the estate)
-# A Lightning team with neither an approved record on this machine nor an entry here stops the
-# Element play before any CA is removed; an entry for a team that is not a Lightning team is
-# refused too.
+# A Lightning team with neither an approved record here nor an entry stops the Element play
+# before any CA is removed. On a client-only desktop a given Lightning team gets CA trust in
+# Lightning, but no launcher or instance yet: the per-team command still reads the url from an
+# approved record only.
 # teamchat_element_given_ca:
 #   - team: example-team
 #     base_url: https://matrix.example.com
