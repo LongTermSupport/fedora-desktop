@@ -321,8 +321,11 @@ func semgrepScanned(t *testing.T, root, ruleFile string, files []string) map[str
 	t.Helper()
 	argv := append([]string{"semgrep", "--config", filepath.Join(root, ruleFile), "--json", "--quiet", "--metrics=off", semgrepreport.TimeoutFlag, "--max-target-bytes=0"}, files...)
 	res, err := proc.OS{}.Run(context.Background(), proc.Cmd{Argv: argv, Dir: root})
-	if err != nil || res.Code >= 2 || res.TimedOut || res.Leftover {
-		t.Fatalf("semgrep over %s: %v exit %d\n%s", ruleFile, err, res.Code, res.Stderr)
+	if err != nil || res.TimedOut || res.Leftover {
+		t.Fatalf("semgrep over %s did not finish (timed out %t, left a process %t): %v\n%s", ruleFile, res.TimedOut, res.Leftover, err, res.Stderr)
+	}
+	if exitErr := semgrepreport.ExitError(res.Code, res.Stdout, res.Stderr); exitErr != nil {
+		t.Fatalf("semgrep over %s: %v", ruleFile, exitErr)
 	}
 	var rep struct {
 		Paths *struct {

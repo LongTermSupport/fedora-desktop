@@ -118,10 +118,13 @@ func (g *gate) scanIn(ctx context.Context, work string, scripts []script) (scanR
 	if err != nil {
 		return scanResult{}, err
 	}
-	if run.Code != 0 {
-		return scanResult{}, fmt.Errorf("semgrep failed (exit %d)\n%s", run.Code, run.Stderr)
-	}
 	data, err := os.ReadFile(out)
+	if exitErr := semgrepreport.NonzeroExitError(run.Code, string(data), run.Stderr); exitErr != nil {
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return scanResult{}, fmt.Errorf("%w\n  semgrep's report could not be read: %w", exitErr, err)
+		}
+		return scanResult{}, exitErr
+	}
 	if errors.Is(err, fs.ErrNotExist) || (err == nil && len(data) == 0) {
 		return scanResult{}, fmt.Errorf("semgrep produced no JSON output\n%s", run.Stderr)
 	}

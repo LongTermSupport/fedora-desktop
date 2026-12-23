@@ -74,8 +74,11 @@ func (g *gate) scanLanguage(ctx context.Context, lang language, rules string, fi
 	if err != nil {
 		return outcome{}, err
 	}
-	if res.Code >= 2 || strings.TrimSpace(res.Stdout) == "" {
-		return outcome{}, fmt.Errorf("semgrep failed on the %s files (exit %d):\n%s", nounOf[lang], res.Code, g.scrub(strings.TrimSpace(res.Stderr)))
+	if exitErr := semgrepreport.ExitError(res.Code, res.Stdout, res.Stderr); exitErr != nil {
+		return outcome{}, fmt.Errorf("semgrep failed on the %s files:\n%s", nounOf[lang], g.scrub(exitErr.Error()))
+	}
+	if strings.TrimSpace(res.Stdout) == "" {
+		return outcome{}, fmt.Errorf("semgrep wrote no report on the %s files (exit %d):\n%s", nounOf[lang], res.Code, g.scrub(strings.TrimSpace(res.Stderr)))
 	}
 	rep, err := semgrepreport.Decode(res.Stdout)
 	if err != nil {

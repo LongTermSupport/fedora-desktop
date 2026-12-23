@@ -532,6 +532,20 @@ func TestP11AnyNonZeroSemgrepStatusIsExit2WithItsStderr(t *testing.T) {
 	}
 }
 
+// P11, issue #706: semgrep writes the cause of a failure into the report's errors (here the
+// --json-output file) and, with --quiet, nothing to stderr.
+func TestP11ASemgrepFailureNamesTheErrorsOfItsReport(t *testing.T) {
+	w := oneScript(t)
+	w.run.scanCode = 2
+	w.run.scan = func(string) string {
+		return `{"results":[],"errors":[{"level":"error","type":"SemgrepError","message":"Error while loading rules","path":"../rules.yml"}],"paths":{"scanned":[]}}`
+	}
+	got := w.main()
+	wantExit(t, got, ExitCannotRun)
+	wantStderr(t, got, "ERROR: semgrep failed (exit 2)", "error: ../rules.yml: Error while loading rules (SemgrepError)", "stderr: (empty)")
+	noReport(t, w)
+}
+
 func TestP11MissingEmptyOrMalformedJSONIsExit2(t *testing.T) {
 	for name, body := range map[string]string{"none": "", "garbage": "not json", "no paths": `{"results":[],"errors":[]}`, "bad error type": `{"results":[],"errors":[{"type":5}],"paths":{"scanned":["scripts/a.bash"]}}`} {
 		w := oneScript(t)

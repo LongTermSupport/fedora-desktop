@@ -659,6 +659,20 @@ func TestAScanThatDidNotGiveAReportIsExitTwo(t *testing.T) {
 	w.wantStderr("rules broke")
 }
 
+// S13, issue #706: in JSON mode semgrep writes the cause of an abnormal exit into the report's
+// errors and, with --quiet, nothing to stderr. The checkout path in it is scrubbed (S3).
+func TestASemgrepFailureNamesTheErrorsOfItsReport(t *testing.T) {
+	w := newWorld(t, nil)
+	w.fake.scan = func(string, []string) proc.Result {
+		return proc.Result{Code: 2, Stdout: `{"results":[],"errors":[{"level":"error","type":"SemgrepError","message":"Error while loading rules","path":"` + w.root + `/helpers/mod.py"}],"paths":{"scanned":[]}}`}
+	}
+	w.wantExit(ExitCannotRun, w.run())
+	w.wantStderr("semgrep failed (exit 2)", "error: helpers/mod.py: Error while loading rules (SemgrepError)", "stderr: (empty)")
+	if strings.Contains(w.stderr.String(), w.root) {
+		t.Fatalf("the checkout path leaked:\n%s", w.stderr.String())
+	}
+}
+
 // S13: exit 1 is a report, not a failure to run.
 func TestSemgrepExitOneWithAReportIsAReport(t *testing.T) {
 	w := newWorld(t, nil)
