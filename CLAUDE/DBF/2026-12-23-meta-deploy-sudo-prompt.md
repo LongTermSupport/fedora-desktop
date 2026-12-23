@@ -211,6 +211,21 @@ Results:
 - golangci-lint: 0 issues.
 - `scripts/test-meta-deploy.bash`: 57 of 57 passed.
 
+Residuals named by the Go QA seat's review of the password path (approved), and what was done:
+
+- **The real pipe was tested only through a fake runner.** Closed:
+  `TestARealUnitReadsTheValueFromItsStdinPipe` runs a real child through `execx.OS`. The child
+  checks it was handed `/dev/fd/0` and reads the value from that path, as `run.bash` reads an
+  inherited descriptor. It prints only a digest of what it read, and the test matches the
+  digest against the throwaway value.
+- **A child that echoes what it reads would put the value in its unit log.** execx does not
+  scrub a child's output, and "written nowhere" sees only meta-deploy's own writes. By reading,
+  not by a test: `run.bash` never turns on xtrace, and it hands the value to Ansible only as
+  `--become-password-file -`. A unit that ran under `set -x`, or a script that printed what it
+  read, would still log it. Stated here, not scrubbed.
+- **The value is a Go string, so it cannot be wiped from memory after use.** "Only in memory"
+  claims no more than that: the value is dropped when the process exits.
+
 ## Conformance review
 
 Pending: the conformance reviewer, and the review by the Go QA seat that the coordinator asked

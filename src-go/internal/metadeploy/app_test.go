@@ -3,6 +3,7 @@ package metadeploy
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"os/exec"
@@ -407,6 +408,33 @@ func TestPasswordIsWrittenNowhere(t *testing.T) {
 	})
 	if walkErr != nil {
 		t.Fatal(walkErr)
+	}
+}
+
+// A real playbook unit reads the value exactly, once, from the path it is handed
+// (RUN_BASH_SUDO_PASSWORD_FILE, the anonymous pipe on its stdin), as run.bash reads an inherited
+// descriptor; the child prints only a digest of what it read, and nothing else holds the value.
+func TestARealUnitReadsTheValueFromItsStdinPipe(t *testing.T) {
+	tr := newTree(t)
+	tr.file("playbooks/demo.yml", "#!/usr/bin/env bash\nset -euo pipefail\n"+
+		"[[ \"${RUN_BASH_SUDO_PASSWORD_FILE}\" == /dev/fd/0 ]]\n"+
+		"read_once=\"$(cat \"${RUN_BASH_SUDO_PASSWORD_FILE}\")\"\n"+
+		"printf 'digest %s\\n' \"$(printf '%s' \"${read_once}\" | sha256sum | cut -d' ' -f1)\"\n", 0o755)
+	tr.list("playbooks/demo.yml\n")
+	var out, errOut bytes.Buffer
+	env := Env{
+		Runner: execx.OS{}, Stdout: &out, Stderr: &errOut, PlanRoot: tr.planRoot,
+		Sudo: &fakeAsker{needs: true, value: throwaway},
+		Now:  func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) },
+	}
+	code := App{Env: env}.Run(context.Background(), nil)
+	if code != term.ExitOK {
+		t.Fatalf("exit %d\n%s%s", code, out.String(), errOut.String())
+	}
+	want := fmt.Sprintf("digest %x\n", sha256.Sum256([]byte(throwaway)))
+	mustContain(t, "the unit's output", out.String(), want)
+	if strings.Contains(out.String()+errOut.String(), throwaway) {
+		t.Error("the value reached the terminal")
 	}
 }
 
