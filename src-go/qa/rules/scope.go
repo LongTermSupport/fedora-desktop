@@ -128,6 +128,7 @@ var ruleScopes = map[string]ruleScope{
 	"project_launcher_output_captured":  scopeGeneric,
 	"project_desktop_launch_caller_env": scopeGeneric,
 	"project_group_kill_seam":           scopeGeneric,
+	"project_qa_git_tree":               scopeGeneric,
 	"project_statfs_block_size":         scopeGeneric,
 	"project_semgrep_check_id":          scopeGeneric,
 }

@@ -139,6 +139,7 @@ to narrow or retire them is the owner's call (Plan 00270 Task 4.4).
 | `project_interrupted_wait`          | a kernel wait (`poll`, `ppoll`, `select`, `pselect`, `epoll_wait`) whose function never tests `EINTR`, so a signal (the runtime's preemption among them) is read as the wait's answer                                                                                                                                     | `link`: an interrupted poll of a live keeper's pidfd read as its end, the link gone before the launch (lts-agentic-teamchat#55)                                                                                                                                              |
 | `project_launcher_output_captured`  | an `execx.Cmd` of a launcher (`gio launch`, `xdg-open`, `gtk-launch`, `setsid -f`) whose stdout or stderr is not an `*os.File`, so the started program holds a pipe the run waits on and fails                                                                                                                            | teamchat-lightning's reopen: `WaitDelay expired` although every window opened (Plan 00276)                                                                                                                                                                                   |
 | `project_group_kill_seam`           | process-group or session control outside the runner: a `syscall.Kill` of a negated pid, `SysProcAttr`'s `Setpgid`, `Setsid`, `Pgid`, `Setctty` or `Foreground`, `syscall.Setpgid`/`Setsid`, so a command started in a group of its own outlives a timeout that kills one group                                            | none in `src-go`; the runner (`qa/internal/proc`) was the instance: qa-changed's 30-minute timeout left go-qa running because `qa-lock` had started it in a group of its own (issue #610)                                                                                    |
+| `project_qa_git_tree`               | a git command built in the qa module outside `qa/internal/gittree` (an argv headed by a constant git, git handed as a runner's program), so a gate asks git about a root that is not its work tree's top level and is answered for another tree                                                                           | 32 in 29 files of the qa module at the defence commit; the instance: a copy of a commit inside another checkout, where qa-bash-limits named the enclosing HEAD and qa-ansible found no playbook (issue #752)                                                                 |
 | `project_desktop_launch_caller_env` | an `execx.Cmd` that starts a desktop application (`gio launch`/`open`, `xdg-open`, `gtk-launch`, `flatpak run`) without `CleanEnv: true`, so the application gets its caller's environment, an agent's when a deploy or an agent starts it                                                                                | teamchat-lightning's reopen: the instance carried the agent's `CLAUDE_CODE_MESSAGING_TOKEN` and lacked the session's `QT_IM_MODULE` and `XDG_SESSION_*` (issue #587)                                                                                                         |
 | `project_statfs_block_size`         | a statfs block count (`Blocks`, `Bfree`, `Bavail` of a `Statfs_t`) multiplied, divided or shifted by something other than the fragment size `Frsize` (`Bsize`, a block-size constant, a size passed in), so a byte count is wrong wherever `f_bsize` and `f_frsize` differ                                                | the speech-to-text recorder's `freeKB` multiplied `Bavail` by `Bsize` for its 10 MiB free-space check (issue #657)                                                                                                                                                           |
 | `project_semgrep_check_id`          | semgrep's raw `check_id` read anywhere but `semgrepreport.Result.Rule`, so a finding's rule is named by the dotted directory of the `--config` path as well (a checkout path, different on every machine and invocation)                                                                                                  | `qa-changed`'s semgrep check printed `home.runner.work.fedora-desktop.fedora-desktop..semgrep.<rule>` in CI (issue #646), and six more readers in `src-go/qa`                                                                                                                |
@@ -5716,6 +5717,47 @@ reach it, and QA does not run in one.
   (`qa-changed`'s per-check, `qa-all`'s gate) runs through that one runner, so the one fix
   covers them.
 - Green: the same test passes with the reaper; 0 findings.
+
+### project_qa_git_tree
+
+**What it is about.** A QA gate asks git about the root it was given: what git would publish,
+HEAD, a base, the common directory, the hooks path. git answers for the work tree it finds from
+that directory, which is the root's own only when the root is that work tree's top level. A root
+inside another checkout is judged by that checkout's answers, and a root below a work tree's top
+by the whole tree's listing, so the gate can pass over files it never read, or fail naming the
+wrong cause. In the qa module a git command is therefore built only by `qa/internal/gittree`,
+whose `Open` asks git for the top level of the root and refuses a root that is not it (exit 2,
+cannot judge, naming the root and the top level git found); only the `Tree` it returns builds a
+command.
+
+**Why it exists.** Issue #752: a review ran QA gates in a copy of a commit placed in a directory
+inside another checkout. `qa-bash-limits` said the enclosing checkout's HEAD "has no allowlist"
+and `qa-ansible` found no playbook under `playbooks/`, though the copy held them all: git had
+answered for the enclosing checkout. `qa/internal/rootpath` resolves a root without asking git,
+and bashlimits' one top-level question ran only when no `--root` was given, which its wrapper
+never does.
+
+**What it flags**, in a package of the qa module outside `qa/internal/gittree`, test files aside:
+a constant `"git"` (a literal or a named constant) as the first element of a string slice
+literal (an argv, or the head of one built by `append`), as the program handed to a function
+that takes its arguments after it (a string parameter followed by `...string`, as `exec.Command`
+does), or as the first word of a `...string` argv given word by word (ghscopes' `runTool`). Not
+flagged: `"git"` compared with a program or passed as any other argument (an Ansible module
+name, a URL scheme). **Not caught**: an argv built element by element, or whose program comes
+from a variable that is not a constant; git run under another name (a path, a shell). The main
+module is not judged: there `internal/gitx` and `project_git_unhardened` own git.
+
+**How to fix a violation.** Open the root with `gittree.Open` and build each command with the
+`Tree`'s `Cmd`; the gate's cannot-judge exit carries `Open`'s refusal.
+
+- Independent search before the rule (`CLAUDE/DBF/2026-12-23-gate-root-not-toplevel-search.md`):
+  22 root-given instances and a cwd-based group; its `ghscopes/scan.go:113` (git as the head of a
+  variadic argv) was missed by the rule's first draw, which was widened to catch it.
+- Red, fixture: `testdata/qagittree` (an argv literal, one built by append, a named constant,
+  git handed as a runner's program, as a variadic head, and with `-C`: 6 findings; the seam, a
+  comparison, an ordinary string argument, a list not headed by git, a test file and a package
+  outside the qa module: clean).
+- Red, real tree: 32 findings in 29 files of the qa module.
 
 ### project_statfs_block_size
 
