@@ -34,6 +34,7 @@ FREEZE_PLAYS = (
 )
 KIT_UI = "src-go/vendor/github.com/LongTermSupport/lts-agentic-go-kit/ui"
 CCY_RELEASE_PIN = "files/usr/local/share/ccy/ccy-release.pin"
+TEAMCHAT_RELEASE_PIN = "files/usr/local/share/teamchat/teamchat-release.pin"
 
 
 def _go_list_deps(module: str, command: str) -> list[str]:
@@ -1463,6 +1464,14 @@ class TestRealRepo(unittest.TestCase):
         changed = report.run + report.skipped
         for play in FREEZE_PLAYS:
             self.assertIn(play, changed)
+
+    def test_a_teamchat_release_pin_change_runs_the_claude_play(self) -> None:
+        """Issue #763: a ccy release that moved the teamchat pin left the host's teamchat behind,
+        because only the teamchat play, off the allowlist, installed it. The claude play now
+        installs it through the shared task file, so the unattended cycle runs that play."""
+        report = ap.decide(REPO_ROOT, [TEAMCHAT_RELEASE_PIN])
+        self.assertIn(CLAUDE_PLAY, report.run)
+        self.assertIn("tasks/teamchat-release-install.yml", ap.play_inputs(REPO_ROOT, CLAUDE_PLAY).exact)
 
     def test_a_change_to_the_checkouts_ccy_tree_runs_no_ccy_play(self) -> None:
         """Plan 00270 Task 4.3: the checkout's ccy tree is not deployed."""
