@@ -252,8 +252,9 @@ check "and, answered by its default, the run goes on: exit 0" "0 yes" "$rc $(sai
 
 run_case 'y\n' main-failure FAKE_NOT_A_REPO=1
 check "the main play, the issue step failing: it says why" "yes" "$(said "Not in a git repository")"
-check "and the run stops: exit 1" "1" "$rc"
-check "before the continue question" "no" "$(said "continue with optional playbooks despite")"
+check "and warns the issue was not created" "yes" "$(said "The GitHub issue was not created (status 1)")"
+check "and the continue question is still asked (issue #746)" "yes" "$(said "continue with optional playbooks despite")"
+check "and its answer decides: by its default, the run goes on: exit 0" "0 yes" "$rc $(said REACHED-THE-END)"
 
 echo ""
 echo "RESULT: passed: $passed failed: $failed"
