@@ -5861,12 +5861,12 @@ path such as `s.last`, or a call's result) in a function that does not read both
 `Leftover` of the same Result, does not hand the Result on whole (returned, passed or stored),
 and did not get it from a function that judges its run. A function judges its run when it
 returns a Result whose two verdicts it read; that is exported as a fact, so a caller in another
-package of a judging wrapper such as `runTool` is not flagged. A `Code` read off a call
-(`run(ctx, r).Code`) is always flagged: its verdicts cannot be read. **Not caught**: a Result
-held in a map, slice, channel or interface; a verdict and the `Code` read in different
-functions with only an int or bool passed between them; one variable reused for two runs (the
-verdicts of the first count for the second); and `execx`'s `ErrWaitDelay` in the main module,
-a sibling class recorded in the DBF report.
+package of a judging wrapper such as `runTool` is not flagged. Each assignment gives a Result a
+new value, so one variable reused for two runs is judged run by run. A `Code` read off any other
+expression (a call such as `run(ctx, r).Code`, an index, a type assertion, a receive) is always
+flagged: its verdicts cannot be followed there. **Not caught**: an assignment that reaches a
+read only by a loop going round again (the read comes before it in the source), and `execx`'s
+`ErrWaitDelay` in the main module, a sibling class (issue #762).
 
 **How to fix a violation.** Treat `res.TimedOut` and `res.Leftover` as a failure of the command
 before reading `res.Code`, or run the command through the package's own judging wrapper and read
@@ -5874,10 +5874,11 @@ the code it hands back.
 
 - Red, fixture: `testdata/runnerverdict` (the code read with neither verdict, with only
   `TimedOut`, with only `Leftover`, in a `switch`, off a call, through a field path, in a
-  closure, and after a cross-package wrapper that reads one verdict only: 8 findings; both
-  verdicts read, the Result returned or passed whole, a built Result, output read without the
-  code, a judging wrapper in the same and in another package, and a test reading a fake's code:
-  clean).
+  closure, after a cross-package wrapper that reads one verdict only, and a variable reused for a
+  second run after only the first was judged: 9 findings; both verdicts read, the Result returned
+  or passed whole, a built Result, output read without the code, a judging wrapper in the same
+  and in another package, a reused variable judged run by run, and a test reading a fake's code:
+  clean). The reuse case was added red on its own (`bcb32219f`), before the rule followed it.
 - Red, real tree: 40 findings in `src-go/qa`, 0 in `src-go`.
 
 ### project_exit_folded_to_absence

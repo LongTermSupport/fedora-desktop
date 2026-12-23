@@ -1,7 +1,9 @@
 package rules
 
 import (
+	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
 
 	"golang.org/x/tools/go/analysis"
@@ -29,13 +31,14 @@ killed reads as "not an ancestor" (issue #718: qa-go-vuln printed GO-VULN-OK for
 with code 0).
 
 A Result is followed through a local variable, a parameter, or a field or other selector
-expression (s.last), within one function declaration and the function literals inside it. A
-Code read off a call (run().Code) is always reported: its verdicts cannot be read.
+expression (s.last), within one function declaration and the function literals inside it; each
+assignment gives it a new value, so one variable reused for two runs is judged run by run. A
+Code read off any other expression (a call, an index, a type assertion, a receive) is always
+reported: its verdicts cannot be followed there.
 
-Not caught: a Result held in a map, a slice element, a channel or an interface, a verdict read in
-one function and the Code in another that is handed only the Code (an int or a bool built from
-it), a variable reused for two runs whose first run's verdicts are read and the second's not,
-and the kit's execx, which reports a leftover as exec.ErrWaitDelay beside its result.
+Not caught: an assignment that reaches a read only by a loop going round again (the read comes
+before it in the source, so it is judged with the value before it), and the kit's execx, which
+reports a leftover as exec.ErrWaitDelay beside its result (a sibling class, issue #762).
 
 How to fix: before reading res.Code, treat res.TimedOut and res.Leftover as a failure of the
 command, an error naming which, never a status; or hand the Result whole to the function that
@@ -110,6 +113,54 @@ type resultUses struct {
 	// unkeyedCodes are Code reads off an expression with no key (a call): its verdicts cannot
 	// be read, so each is reported.
 	unkeyedCodes []ast.Node
+	// assigned is, for each Result's base key, the start of every assignment that gives it a
+	// new value, in source order: one variable reused for two runs is two Results.
+	assigned map[string][]token.Pos
+}
+
+// key names the Result expr denotes at its place in the function: its base key and the latest
+// assignment to it that starts before expr. A call or any other expression has no key.
+func (r *resultUses) key(pass *analysis.Pass, expr ast.Expr) (string, bool) {
+	base, keyed := resultKey(pass, expr)
+	if !keyed {
+		return "", false
+	}
+	var since token.Pos
+	for _, at := range r.assigned[base] {
+		if at > expr.Pos() {
+			break
+		}
+		since = at
+	}
+	return fmt.Sprintf("%s#%d", base, since), true
+}
+
+// recordAssignments fills uses.assigned from every assignment and var declaration in body that
+// gives a Result a value.
+func recordAssignments(pass *analysis.Pass, uses *resultUses, body *ast.BlockStmt) {
+	record := func(at token.Pos, targets []ast.Expr) {
+		for _, t := range targets {
+			if !isProcResult(pass.TypesInfo.TypeOf(t)) {
+				continue
+			}
+			if base, keyed := resultKey(pass, t); keyed {
+				uses.assigned[base] = append(uses.assigned[base], at)
+			}
+		}
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			record(n.Pos(), n.Lhs)
+		case *ast.ValueSpec:
+			targets := make([]ast.Expr, len(n.Names))
+			for i, name := range n.Names {
+				targets[i] = name
+			}
+			record(n.Pos(), targets)
+		}
+		return true
+	})
 }
 
 func (r *resultUses) of(key string) *resultUse {
@@ -139,7 +190,8 @@ func judgeRunnerVerdicts(pass *analysis.Pass, body *ast.BlockStmt) {
 // collectResultUses is every use body makes of a Result. It reports nothing.
 func collectResultUses(pass *analysis.Pass, body *ast.BlockStmt) *resultUses {
 	selected, written := selectorRoles(body)
-	uses := &resultUses{byKey: map[string]*resultUse{}}
+	uses := &resultUses{byKey: map[string]*resultUse{}, assigned: map[string][]token.Pos{}}
+	recordAssignments(pass, uses, body)
 	ast.Inspect(body, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.ReturnStmt:
@@ -167,7 +219,7 @@ func markHandedOn(pass *analysis.Pass, uses *resultUses, expr ast.Expr) {
 	if !isProcResult(pass.TypesInfo.TypeOf(expr)) || isDefinition(pass, expr) {
 		return
 	}
-	if key, keyed := resultKey(pass, expr); keyed && !uses.of(key).returned {
+	if key, keyed := uses.key(pass, expr); keyed && !uses.of(key).returned {
 		uses.of(key).handedOn = true
 	}
 }
@@ -179,7 +231,7 @@ func markReturned(pass *analysis.Pass, uses *resultUses, ret *ast.ReturnStmt) {
 		if !isProcResult(pass.TypesInfo.TypeOf(r)) {
 			continue
 		}
-		if key, keyed := resultKey(pass, r); keyed {
+		if key, keyed := uses.key(pass, r); keyed {
 			u := uses.of(key)
 			u.returned, u.handedOn = true, true
 		}
@@ -203,7 +255,7 @@ func markJudged(pass *analysis.Pass, uses *resultUses, as *ast.AssignStmt) {
 		if !isProcResult(pass.TypesInfo.TypeOf(lhs)) {
 			continue
 		}
-		if key, keyed := resultKey(pass, lhs); keyed {
+		if key, keyed := uses.key(pass, lhs); keyed {
 			uses.of(key).judged = true
 		}
 	}
@@ -215,7 +267,7 @@ func markField(pass *analysis.Pass, uses *resultUses, sel *ast.SelectorExpr) {
 	if !isProcResult(pass.TypesInfo.TypeOf(sel.X)) {
 		return
 	}
-	key, keyed := resultKey(pass, sel.X)
+	key, keyed := uses.key(pass, sel.X)
 	if !keyed {
 		if sel.Sel.Name == "Code" {
 			uses.unkeyedCodes = append(uses.unkeyedCodes, sel)
