@@ -49,9 +49,16 @@ Modifiers (apply to FTP-server modes only; combinable):
                 not for routine runs.
 
 Launcher:
-  Invoked with no arguments, ftp-camera opens a two-step TUI (gum or fzf) to
-  pick the primary mode and the viewer option. Pass --no-tui to suppress the
-  launcher and run in default FTP-server mode.
+  Invoked with no arguments, ftp-camera asks once (gum or fzf) whether to start
+  the configured launch: by default --async-copy, no hotspot, no viewer. Any
+  other launch is set in the config file (/etc/ftp-camera/config) with three keys:
+    LAUNCH_MODE=default|async|async-copy   (default async-copy)
+    LAUNCH_VIEWER=none|RAW|JPG             (default none)
+    LAUNCH_HOTSPOT=no|yes                  (default no)
+  A value outside these words is an error. Other modes (--sort, --push, ...)
+  are run by their flag. Pass --no-tui to skip the question and run in default
+  FTP-server mode. With neither gum nor fzf installed there is no question, so
+  the plain default mode (no copy) starts, never the configured launch.
 
   -h, --help    Show this help
 
