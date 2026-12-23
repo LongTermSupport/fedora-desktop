@@ -199,6 +199,29 @@ func TestABusyTeamchatStatusIsAskedAgainOnceAndNeverMore(t *testing.T) {
 	}
 }
 
+// Issue #718: a status run the runner cut short is not teamchat's busy answer, whatever code it
+// carries: it is not asked again, and it fails closed as cut short.
+func TestACutShortTeamchatStatusIsNotTakenForBusy(t *testing.T) {
+	for name, c := range map[string]struct {
+		res  proc.Result
+		want string
+	}{
+		"timed out": {proc.Result{Code: teamchatBusyExit, TimedOut: true}, "did not finish within its bound"},
+		"leftover":  {proc.Result{Code: teamchatBusyExit, Leftover: true}, "left a process holding its output open"},
+	} {
+		r := newRig(true, map[string]proc.Result{tcKey: {Stdout: tcStatus}, stagedKey: {Stdout: addedLine("x")}}, files{}, "")
+		r.fake.first = map[string][]proc.Result{tcKey: {c.res}}
+		var waits []time.Duration
+		r.env.Wait = func(d time.Duration) { waits = append(waits, d) }
+		if code := r.run("staged"); code != ExitCannotRun || !strings.Contains(r.text(), c.want) {
+			t.Errorf("%s: exit %d: %s", name, code, r.text())
+		}
+		if got := r.fake.calls[tcKey]; got != 1 || len(waits) != 0 {
+			t.Errorf("%s: asked again: %d status calls, waits %v", name, got, waits)
+		}
+	}
+}
+
 // A bus that answered for a session yet taught no team or member name is refused in a container:
 // the session is on a team whose name the gate does not know, so it has not judged. A name the
 // owner pins fills the gap.
