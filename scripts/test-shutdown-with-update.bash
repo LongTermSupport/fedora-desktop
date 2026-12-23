@@ -103,9 +103,14 @@ if [ "${1:-}" = "bash" ]; then
 fi
 HOME="$TEST_USER_HOME" exec "$@"
 EOF
+# getent: TEST_GETENT_RC fails it with that status (1: bad arguments or an unknown database;
+# its "no such user" is 2).
 cat >"$BIN/getent" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+if [ -n "${TEST_GETENT_RC:-}" ]; then
+    exit "$TEST_GETENT_RC"
+fi
 printf '%s:x:1000:1000::%s:/bin/bash\n' "$2" "$TEST_USER_HOME"
 EOF
 for stub in fwupdmgr dnf flatpak; do
@@ -371,6 +376,9 @@ check "  and says to run it through sudo as the desktop user" "yes" \
     "$([[ "$out" == *"not from a root shell"* ]] && echo yes || echo no)"
 check "  and nothing was updated" "0" "$(matching '^dnf')"
 check "  and the refusal is journalled" "1" "$(matching '^logger .* -- [^;]*not from a root shell')"
+TEST_GETENT_RC=1 with_update shutdown-with-update "$DEV" --in 1
+check "getent passwd failing (1, not its 2 for no such user): refused naming its exit, nothing updated" "1 0 1" \
+    "$rc $(matching '^dnf') $(matching '^logger .* -- getent passwd tester exited 1,')"
 with_update shutdown-with-update "$DEV" --bogus
 check "a usage error: exits 64 and journals nothing (nothing ran)" "64 0" "$rc $(matching '^logger')"
 with_update shutdown-with-update "$DEV" --in 10000
