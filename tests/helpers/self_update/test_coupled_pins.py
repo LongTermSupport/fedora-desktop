@@ -152,6 +152,26 @@ class TestValueCoupled(ValueFixture):
         self.assertIn(f"VALUE {TOOL_PIN} tool_other_version {OTHER_PIN} other_version", out.splitlines())
 
 
+class TestPartners(unittest.TestCase):
+    """A bump moves every pin a chain of value couplings joins, however long the chain."""
+
+    def test_partners_are_followed_through_a_chain(self) -> None:
+        chain = [
+            ap.ValueCoupling(TOOL_PIN, "tool_other_version", OTHER_PIN, "other_version"),
+            ap.ValueCoupling(OTHER_PIN, "other_solo_version", SOLO_PIN, "solo_version"),
+        ]
+        self.assertEqual(ap.partners(chain, TOOL_PIN), {OTHER_PIN, SOLO_PIN})
+        self.assertEqual(ap.partners(chain, SOLO_PIN), {OTHER_PIN, TOOL_PIN})
+        self.assertEqual(ap.partners(chain, OTHER_PIN), {TOOL_PIN, SOLO_PIN})
+
+    def test_a_pin_is_never_its_own_partner(self) -> None:
+        loop = [
+            ap.ValueCoupling(TOOL_PIN, "tool_other_version", OTHER_PIN, "other_version"),
+            ap.ValueCoupling(OTHER_PIN, "other_tool_version", TOOL_PIN, "tool_version"),
+        ]
+        self.assertEqual(ap.partners(loop, TOOL_PIN), {OTHER_PIN})
+
+
 class TestSilent(unittest.TestCase):
     """Loud or silent is read from the mapper's own marker lines, the ones the cycle consumes."""
 
