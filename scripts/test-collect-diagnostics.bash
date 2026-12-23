@@ -9,7 +9,7 @@
 # probe, unchanged, so line numbers are the script's) and calls them against a fake probe on
 # PATH. Everything the definitions run that reads the machine (id, getent, hostname, date) is
 # a fake too. What the cases hold the script to: each file's text, the manifest row and the
-# progress line.
+# progress line, and that only the probe's own output can make a failure "clean" (issue #719).
 #
 # Seams: CD_TEST_SCRIPT runs another copy of the script, CD_TEST_SCRATCH_ROOT is where the
 # scratch directory is made (default untracked/scratch in the checkout).
@@ -168,6 +168,27 @@ check "ausearch's 1 with \"<no matches>\" on stderr: clean, row 0" "0 "$'05-logs
 check "  the file records the original exit and the rewrite" \
     "$(clean_header 05-logs/selinux-denials "${AUDIT[*]}" '<no matches>' && lines "# ---- BEGIN OUTPUT ----" "<no matches>" "# ---- END OUTPUT ----" "# Original exit code: 1 (rewritten to 0: matched clean pattern)" "# Exit code: 0")" \
     "$(file 05-logs/selinux-denials)"
+
+echo ""
+echo "=== only the probe's own output is \"clean\" (issue #719) ==="
+# The header written before the probe runs quotes the pattern. A failure is clean only when
+# the probe's own output matches it; any other failure keeps its exit, in the row, the file
+# and the progress line.
+TEST_ERR="Error opening config file (Permission denied)" TEST_RC=1 \
+    run capture_treat_empty_as_clean 05-logs selinux-denials '<no matches>' "${AUDIT[@]}"
+check "ausearch's 1 with its own error: not rewritten, row 1" $'05-logs\tselinux-denials\t1' "$rows"
+check "  the progress line names the exit" "  rc=1   05-logs/selinux-denials" "$err"
+check "  the file keeps the exit, with no rewrite line" \
+    "$(clean_header 05-logs/selinux-denials "${AUDIT[*]}" '<no matches>' && lines "# ---- BEGIN OUTPUT ----" "Error opening config file (Permission denied)" "# ---- END OUTPUT ----" "# Exit code: 1")" \
+    "$(file 05-logs/selinux-denials)"
+TEST_ERR="Failed to connect to bus: No such file or directory" TEST_RC=1 \
+    run capture_treat_empty_as_clean 04-systemd masked-unit-files '0 unit files listed' "${UNITS[@]}"
+check "systemctl's 1 failing to reach the bus: not rewritten, row 1" $'04-systemd\tmasked-unit-files\t1' "$rows"
+TEST_RC=4 run capture_treat_empty_as_clean 05-logs audit-anomaly '<no matches>' ausearch -m ANOM_ABEND -ts boot
+check "a silent exit 4: not rewritten, row 4, the file's exit 4" $'05-logs\taudit-anomaly\t4 # Exit code: 4' \
+    "$rows $(grep '^# Exit code:' "$OUT/05-logs/audit-anomaly.txt")"
+check "  the output directory holds only the probe's file and the manifest" \
+    $'05-logs\n05-logs/audit-anomaly.txt\n_manifest.tsv' "$(cd "$OUT" && find . -mindepth 1 -printf '%P\n' | sort)"
 
 echo ""
 echo "RESULT: passed: $passed failed: $failed"
