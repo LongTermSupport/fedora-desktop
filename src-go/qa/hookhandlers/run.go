@@ -323,6 +323,8 @@ func (g *gate) ask(argv []string, why string) (string, error) {
 		return "", cannot("%s (%s could not start: %v)", why, argv[0], err)
 	case res.TimedOut:
 		return "", cannot("%s (%s timed out after %s)", why, argv[0], probeTimeout)
+	case res.Leftover:
+		return "", cannot("%s (%s left a process holding its output open)", why, argv[0])
 	case res.Code != 0:
 		return "", cannot("%s (%s exited %d: %s)", why, argv[0], res.Code, strings.TrimSpace(res.Stderr))
 	}

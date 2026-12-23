@@ -371,6 +371,8 @@ func (g *gate) python(ctx context.Context, files []string) ([]Finding, error) {
 		return nil, fmt.Errorf("%s could not run (python3 is required): %w", helperModule, err)
 	case res.TimedOut:
 		return nil, fmt.Errorf("%s did not finish within %s", helperModule, helperTimeout)
+	case res.Leftover:
+		return nil, fmt.Errorf("%s left a process holding its output open", helperModule)
 	case res.Code != 0:
 		return nil, fmt.Errorf("%s exited %d: %s", helperModule, res.Code, strings.TrimSpace(res.Stderr))
 	}

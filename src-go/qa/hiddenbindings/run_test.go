@@ -253,6 +253,14 @@ func TestCannotRun(t *testing.T) {
 			w.fake.pyAnswer = func([]string) (proc.Result, error) { return proc.Result{TimedOut: true}, nil }
 			return []string{"a.bash"}
 		},
+		"helper leaves a process holding its output": func(w *world) []string {
+			w.fake.pyAnswer = func(files []string) (proc.Result, error) {
+				res, err := helperAnswer(t)(files)
+				res.Leftover = true
+				return res, err
+			}
+			return []string{"a.bash"}
+		},
 		"unknown option": func(*world) []string { return []string{"--nope"} },
 		"no git tree":    func(*world) []string { return nil },
 	}
