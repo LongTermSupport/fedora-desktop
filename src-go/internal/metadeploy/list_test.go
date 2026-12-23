@@ -180,6 +180,50 @@ func TestReadListKinds(t *testing.T) {
 	}
 }
 
+// M11: a script whose header says it is never queued is an owner-run tool (it asks the owner
+// something), so an entry that would run it is refused, naming the line and the script.
+func TestReadListRefusesAScriptThatSaysItIsNeverQueued(t *testing.T) {
+	const byHand = "#!/usr/bin/env bash\n# consent.bash: RUN ON THE HOST, BY HAND.\n" +
+		"# NEVER QUEUED in meta-deploy.list (issue #707): it asks in a tmux pane.\nset -euo pipefail\n"
+	for _, c := range []struct{ name, script, line, at string }{
+		{"a script entry", "00001-demo/consent.bash", "00001-demo/consent.bash\n", "line 1"},
+		{"a plan folder whose deploy says so", "00001-demo/deploy.bash", "00001-demo\n", "line 1"},
+		{"a plan folder whose acceptance says so", "00001-demo/acceptance.bash", "# why\n00001-demo\n", "line 2"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tr := newTree(t)
+			tr.file("CLAUDE/Plan/"+c.script, byHand, 0o755)
+			tr.list(c.line)
+			got, err := tr.read()
+			checkRead(t, got, err, nil, "says it is never queued")
+			for _, want := range []string{c.script, c.at} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not name %q", err, want)
+				}
+			}
+		})
+	}
+}
+
+func TestReadListReadsTheNeverQueuedMarkOnlyInTheHeader(t *testing.T) {
+	for _, c := range []struct{ name, body string }{
+		{"the mark below the header, in code", "#!/usr/bin/env bash\n# deploy\nset -e\n# never queued in meta-deploy: not a header\n"},
+		{"a sibling script says it, not one the folder runs", ""},
+		{"never queued said of something else", "#!/usr/bin/env bash\n# the old list was never queued twice\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tr := newTree(t)
+			if c.body != "" {
+				tr.file("CLAUDE/Plan/00001-demo/deploy.bash", c.body, 0o755)
+			}
+			tr.file("CLAUDE/Plan/00001-demo/by-hand.bash", "#!/usr/bin/env bash\n# never queued in meta-deploy.list\n", 0o755)
+			tr.list("00001-demo\n")
+			got, err := tr.read()
+			checkRead(t, got, err, []string{"00001-demo"}, "")
+		})
+	}
+}
+
 // loopTree is a checkout whose "loop" entry is a symlink to itself, so looking at anything below
 // it fails with ELOOP: a path that cannot be looked at, which is not one that is not there.
 func loopTree(t *testing.T) tree {
