@@ -220,6 +220,54 @@ class TestCli(PinFixture):
         self.assertIn("allowlist", err)
 
 
+BLIND_PLAY = "playbooks/imports/optional/play-blind.yml"
+BLIND_BODY = """
+    - hosts: desktop
+      tasks:
+        - ansible.builtin.copy:
+            src: "{{ mystery }}"
+            dest: /tmp/x
+"""
+
+
+class TestUnfollowed(TestCli):
+    """A play off the list with a reference the mapper cannot follow may read a coupled pin
+    through it, unseen by the rule and by the mapper, which collects such a reference only for
+    a play it runs or would run. The rule cannot say it reads one, so it is no finding; it is
+    named on a line of its own, and the real-tree test below holds the list."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.blind = self.fx.play(BLIND_PLAY, BLIND_BODY)
+
+    def test_a_play_off_the_list_with_an_unfollowed_reference_is_named(self) -> None:
+        code, out, _ = self._main()
+        self.assertEqual(code, cp.EXIT_OK, "it is not known to read a coupled pin")
+        lines = [line for line in out.splitlines() if line.startswith("UNFOLLOWED ")]
+        self.assertEqual(len(lines), 1, out)
+        self.assertTrue(lines[0].startswith(f"UNFOLLOWED {self.blind} {self.blind}:"), lines[0])
+        self.assertIn("{{ mystery }}", lines[0])
+
+    def test_the_sweep_names_it_too(self) -> None:
+        _, out, _ = self._main("--sweep")
+        self.assertTrue(any(line.startswith(f"UNFOLLOWED {self.blind} ") for line in out.splitlines()), out)
+
+    def test_with_no_allowlisted_reader_of_any_pin_nothing_can_be_coupled(self) -> None:
+        none = self.fx.play("playbooks/imports/play-none.yml", _copy_play("files/usr/local/share/tool/notes.txt"))
+        self.fx.allow([none])
+        self.assertEqual(self._main()[:2], (cp.EXIT_OK, ""))
+
+
+class TestRealRepoUnfollowed(unittest.TestCase):
+    def test_the_plays_off_the_list_the_rule_cannot_see_into_are_exactly_these(self) -> None:
+        """Each is a play off the allowlist holding a reference the mapper cannot follow, read
+        by a person as not naming a release pin. A new one fails here so a person reads it.
+        play-self-update.yml: its one is the vault password file path from ansible.cfg."""
+        self.assertEqual(sorted(cp.survey(REPO_ROOT).unfollowed), [
+            "playbooks/imports/optional/common/play-self-update.yml",
+        ])
+
+
 class TestRealRepo(unittest.TestCase):
     """The rule over this checkout, and the instance it was proven red on."""
 
@@ -277,7 +325,8 @@ class TestRealRepo(unittest.TestCase):
     def test_no_coupled_pin_is_skipped_silently(self) -> None:
         out, err = io.StringIO(), io.StringIO()
         code = cp.main(["--repo-root", REPO_ROOT], stdout=out, stderr=err)
-        self.assertEqual((code, out.getvalue()), (cp.EXIT_OK, ""), err.getvalue())
+        findings = [line for line in out.getvalue().splitlines() if line.startswith(cp.RULE_ID)]
+        self.assertEqual((code, findings), (cp.EXIT_OK, []), err.getvalue())
 
 
 if __name__ == "__main__":
