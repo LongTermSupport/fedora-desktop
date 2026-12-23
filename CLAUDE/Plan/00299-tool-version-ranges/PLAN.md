@@ -49,40 +49,63 @@ installs from it.
    tag alone is not enough: a release's files can be replaced without touching its tag. This is
    no ceremony for a person: the sums come from the signed file, never from a hand copy.
 
+   - The key is a release key of the tool's own repository, used for nothing else: never the key
+     a person, an agent or CI signs commits with.
+   - The check runs on the host against the key held here. GitHub's "verified" badge is never the
+     evidence.
+   - The key's format, rotation and revocation are settled in Task 1.2, before Phase 2 starts.
+   - The lock records the id of the key each release was verified with.
+
 4. **Update.** One Go command: `check`, `update`, `status`, `rollback`. `update` takes the newest
-   version in range that verifies, never one older than the lock, writes the new lock and runs the
-   plays that own the tool. If a play fails, the old lock comes back and the plays run again on it.
-   A bad release can be held back on a host. With no network the host stays as it is.
+   allowed version that verifies, writes the new lock and runs the plays that own the tool.
+
+   - **Bad releases.** A range row has an `except` list of versions. `update` never goes below the
+     lock, except when the locked version itself is on that list: then it takes the newest allowed
+     one, older or not. A host can also hold a version back for itself.
+   - **Probe.** After the plays, each tool is asked for its version and its self-check. The lock is
+     committed only when every probe passes.
+   - **Rollback.** A failed play or probe brings the old lock back and runs the plays again on it.
+     If that run fails too, the command says so and exits non-zero, naming both versions.
+   - **One at a time.** `update` and the unattended self-update take the existing play lock. The
+     self-update only installs what the lock names; it never refreshes the lock.
+   - `status` shows the installed version beside the locked one. With no network the host stays as
+     it is.
 
 5. **ccy and teamchat move together.** A ccy release names the teamchat its image carries. The
    host installs that same teamchat, read from the verified ccy release, so the two cannot split
-   (the class of issue #763). A teamchat fix then needs a ccy release, but none here.
+   (the class of issue #763). The teamchat files are still checked against teamchat's own signed
+   sums. A teamchat fix then needs a ccy release, but none here.
 
 6. **What replaces today's checks.**
 
-   | Today                                                    | With ranges                                                                |
-   | -------------------------------------------------------- | -------------------------------------------------------------------------- |
-   | sums typed into two `.pin` files                         | dropped: the lock takes them from the signed file                          |
-   | pin-floor test (specified, not landed)                   | dropped: the range's lower bound                                           |
-   | `ccy-release-drift`, teamchat half                       | dropped: point 5 derives the value                                         |
-   | `ccy-release-drift`, container half                      | goes when the in-tree launcher copy is deleted (Plan 00270)                |
-   | ccy's libs, renamed commands and image Go listed here    | read from a manifest in the ccy release (a ccy change)                     |
-   | `src-go`'s teamchat module held equal to the pin         | held inside the range                                                      |
-   | the unattended self-update finds plays from a git change | a lock change counts as a change too, and coupled skips are still reported |
+   | Today                                                    | With ranges                                                                           |
+   | -------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+   | sums typed into two `.pin` files                         | dropped: the lock takes them from the signed file                                     |
+   | pin-floor test (specified, not landed)                   | kept, aimed at the range: its lower bound is never below the floor the code needs     |
+   | `ccy-release-drift`, teamchat half                       | replaced by a test that the lock's teamchat is the one the verified ccy release names |
+   | `ccy-release-drift`, container half                      | goes when the in-tree launcher copy is deleted (Plan 00270)                           |
+   | ccy's libs, renamed commands and image Go listed here    | read from a manifest in the ccy release (a ccy change)                                |
+   | `src-go`'s teamchat module held equal to the pin         | held inside the range: this narrows a check, so it needs the owner's yes by name      |
+   | the unattended self-update finds plays from a git change | a lock change counts as a change too, and coupled skips are still reported            |
+
+   A lock can fall below the range when the lower bound is raised. `status` is then red on that
+   host, and `update` fixes it. Before teamchat's next message format is switched on, the team's
+   coordinator reads `status` for every host and confirms that each is at or above the floor.
 
 7. **Not on hosts.** go-qa-ci, the kit and actions-qa-ci are build dependencies. `go.mod` with
    `go.sum`, and the workflows' commit pins, are already a range-free lock that Go and GitHub
    require. They stay exact; a scheduled job proposes the bump.
 
-## Questions for the review
+## Settled in the review
 
-- **R1**: point 5 ties teamchat's speed to ccy's releases. The other way is for the image to take
-  the host's locked teamchat at start. Recommended: point 5 first, since it needs no image change.
-- **R2**: CI runs some commands of the ccy release. Recommended: CI resolves the newest in range
-  once per run and prints it, so a bad release shows there; the cost is that a run can turn red
-  with no change here.
-- **R3**: when does a host update? Recommended: only when the command is run (a person, the host
-  agent or `meta-deploy`) until rollback is proven on a host; a timer after that.
+- **R1**: teamchat follows ccy's releases (point 5). The other way, the image taking the host's
+  locked teamchat at start, needs an image change and is left out.
+- **R2**: CI runs some commands of the ccy release. A scheduled canary run takes the newest in
+  range and names that release when it fails. The gate on a change uses the last version the
+  canary passed, so a new release never turns an unrelated change red.
+- **R3**: a host updates only when the command is run (a person, the host agent or `meta-deploy`).
+  A timer comes only after Task 3.1 has passed on two hosts. ccy's Plan 00035 plans a second
+  managed command, for images; this one runs first.
 
 ## Tasks
 
@@ -90,13 +113,15 @@ installs from it.
 
 - [ ] ⬜ **Task 1.1**: Independent review of this plan by the QA seat, with R1 to R3 settled.
 - [ ] ⬜ **Task 1.2**: The ccy and teamchat repositories confirm that every release has a signed
-  tag and signed sums, name the key and how it is rotated, and ccy agrees the manifest.
+  tag and signed sums, and that the key is a release key used for nothing else. Its format,
+  rotation and revocation are written into point 3. ccy agrees the manifest. Phase 2 waits for this.
 
 ### Phase 2: build, test first
 
 - [ ] ⬜ **Task 2.1**: The range file and the resolver: range rules, draft and pre-release refused,
-  bad or missing signature refused, replaced asset refused, older than the lock refused.
-- [ ] ⬜ **Task 2.2**: The lock, `status`, hold and `rollback`.
+  bad or missing signature refused, wrong key refused, replaced asset refused, older than the lock
+  refused unless the locked version is on `except`.
+- [ ] ⬜ **Task 2.2**: The lock with its key id, the probe, `status`, hold and `rollback`.
 - [ ] ⬜ **Task 2.3**: The plays and `tasks/` files read the lock. A host with no lock gets its
   first one from today's pin, so the change-over moves no version.
 - [ ] ⬜ **Task 2.4**: The self-update and the table's checks. Dropping a check under `qa/` loosens a
@@ -104,9 +129,11 @@ installs from it.
 
 ### Phase 3: prove and switch
 
-- [ ] ⬜ **Task 3.1**: Acceptance on one host: an update inside the range, a refused bad signature,
-  a failed play that puts the old version back, and a rollback.
-- [ ] ⬜ **Task 3.2**: Delete the `.pin` files of ccy and teamchat; update `CLAUDE.md`,
+- [ ] ⬜ **Task 3.1**: Acceptance on two hosts: an update inside the range, a refused bad signature,
+  a failed play and a failed probe that each put the old version back, a run on the old lock that
+  fails too and is reported, and a rollback.
+- [ ] ⬜ **Task 3.2**: Delete the `.pin` files of ccy and teamchat. From then on a host with no lock
+  gets a full, verified install of the newest allowed version. Update `CLAUDE.md`,
   `src-go/CLAUDE.md` and the user docs; the `qa-reviewer` agent as the last step.
 
 ## Success Criteria
