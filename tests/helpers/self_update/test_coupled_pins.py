@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import io
 import os
+import pwd
 import re
 import sys
 import unittest
@@ -26,10 +27,26 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
 from helpers.self_update import affected_plays as ap
+from helpers.self_update import alerts, cycle
 from helpers.self_update import coupled_pins as cp
 from tests.helpers.self_update.test_affected_plays import BUILD_TASK, CONFIG_ROOT, ROOT, FixtureCase
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+
+
+def _real_host(clone: str) -> cycle.RealHost:
+    """The cycle's own host on a clone, not a fake: only what it reads from the clone is used."""
+    config = cycle.Config(
+        user=pwd.getpwuid(os.getuid()).pw_name, branch="main", channel="tags",
+        remote_url="https://github.com/example/fedora-desktop.git", principal="owner@example.com",
+        warn_minutes=1, alert_sinks=(), ansible_collections_dir="/unused",
+    )
+    return cycle.RealHost(
+        config=config, clone=clone, become="/unused", vault="/unused", allowed_signers="/unused",
+        ansible_playbook="/unused", lock_fd=-1, sinks=alerts.Sinks(slack_webhook=None),
+    )
+
+
 CLAUDE_PLAY = "playbooks/imports/play-claude-yolo.yml"
 CCY_RELEASE_PIN = "files/usr/local/share/ccy/ccy-release.pin"
 FREEZE_PLAYS = (
@@ -120,6 +137,15 @@ class TestCoupled(PinFixture):
         tool's pin no reader on it."""
         self.fx.allow([self.solo])
         self.assertEqual(cp.coupled(cp.readers(self.fx.root), []), [])
+
+
+class TestTheRealHostsEveryPinPlays(PinFixture):
+    """What a first cycle asks of the real host, whose other tests answer from a fake."""
+
+    def test_it_is_the_mappers_answer_for_a_change_to_every_pin(self) -> None:
+        report = _real_host(self.fx.root).every_pin_plays()
+        self.assertEqual((report.run, report.skipped, report.coupled),
+                         ([self.allowed], [self.other, self.solo], [(self.other, TOOL_PIN)]))
 
 
 class ValueFixture(FixtureCase):
