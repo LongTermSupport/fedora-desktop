@@ -421,20 +421,16 @@ Task detail, status notes and the repository-boundary decision are in
     `ownedElsewhere` list, since the instance there is referred to lts-agentic-ccy#250.
     `optional/agent-bus/` stays until Plan 00282.
   - [ ] ⏳ Unit Q, this repository's QA plumbing (`qa/internal/{proc,emit,rootargs,rootpath,cmdmain,cmdmaintest}`
-    and `qa/discovery`): its single home is `lts-agentic-go-kit`. It stays frozen until go-kit
-    publishes the packages; then `qa/go.mod` requires them, the imports switch and the copies are
+    and `qa/discovery`): its single home is `lts-agentic-go-kit`. It is this repository's own code,
+    open to change (Task 4.5), until go-kit publishes the packages; then `qa/go.mod` requires them, the imports switch and the copies are
     deleted. `qa/lxcattach` is deleted: the gate runs ccy's pinned release command
     `qa-lxc-attach-streams` with `--trees` (v0.1.44); `qa/nokill` goes the same way in its own
     unit. `bashlimits` is exported from go-qa-ci.
-- [ ] ⬜ **Task 4.5**: Remove the five wrong rows. `qa/internal/{emit,rootargs,cmdmain,proc}`
-  and `qa/discovery` are listed as moved to ccy, but no release anywhere holds this repository's
-  code in a form it can import. The evidence is in
-  [FROZEN-TREES-AUDIT.md](FROZEN-TREES-AUDIT.md), which the commit cites: ccy keeps copies
-  under `internal/`, `proc` and `discovery` have forked both ways (the issue 610 tree reaping
-  exists only here), and neither the kit nor go-qa-ci holds them. One commit removes the five
-  rows from `src-go/extracted-trees.tsv` and updates `src-go/CLAUDE.md`'s frozen-tree list.
-  Unit Q then starts with the kit release. Size: one data file, one doc, and the gate's own
-  tests if they name a row.
+- [ ] 🔄 **Task 4.5**: Remove the seven wrong rows: `qa/internal/{emit,rootargs,rootpath,cmdmain,cmdmaintest,proc}`
+  and `qa/discovery` were listed as moved to ccy, but no release holds this repository's code in
+  a form it can import ([FROZEN-TREES-AUDIT.md](FROZEN-TREES-AUDIT.md)). The rows and the gate's
+  excused mentions of them are out; review and landing remain. `qa/nokill`'s two rows and
+  `internal/desktopenv`'s were checked too and stay. Unit Q then starts with the kit release.
 - [ ] ⬜ **Task 4.6**: Move `matrixclients`' live readers onto ccy. ccy v0.1.62's public
   `matrixclients` package holds this repository's code plus `AppIDs`
   ([FROZEN-TREES-AUDIT.md](FROZEN-TREES-AUDIT.md)), so the row is right. `src-go/go.mod`
