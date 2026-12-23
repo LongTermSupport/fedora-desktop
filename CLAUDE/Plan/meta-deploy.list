@@ -394,3 +394,10 @@ playbooks/imports/optional/common/play-speech-to-text.yml
 # ONLY where that optional play has run before. Report the PLAY RECAP line(s) and what
 # `container-watch scan` prints.
 changed-plays-containerwatch-coverage
+
+# Plan 00298 Task 3.1 (issue 723), on the host that ran the camera: a read-only SELinux triage
+# of the vsftpd domain. It sets nothing and takes no password (sudo only if it is already
+# passwordless; the audit-log section says so when it is not). Report the whole log it writes
+# under untracked/plan-runs/ (mode, the ftpd booleans, the upload directory labels, the AVC
+# lines with audit2why). Run it once; it is taken out of this list after.
+00298-ftp-camera-polish
