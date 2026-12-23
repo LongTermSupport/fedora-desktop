@@ -551,8 +551,8 @@
       register: tc_command_dirs
       tags: [admin, member]
 
-    # A login user's PATH puts /usr/local/bin first and sudo's puts /usr/local/sbin first, so a copy
-    # of either command in the directory that is not its own shadows the managed link (issue #632).
+    # A PATH may name either directory first (a login user's has /usr/local/bin first), so a copy of
+    # a command in the directory that is not its own can shadow the managed link (issue #632).
     # The play owns both names, so a stray is declared absent; nothing else there is touched.
     - name: Remove a Stray Admin Command Shadowing the Link
       ansible.builtin.file:
