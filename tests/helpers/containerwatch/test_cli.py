@@ -192,5 +192,51 @@ class TestRender(unittest.TestCase):
         self.assertIn("999999", out)
 
 
+class TestScanPolicyCoverage(unittest.TestCase):
+    """The restart-policy read's coverage reaches the scan's report (issue 744).
+
+    The scan asks the engines two things: the restart sample and the policy read.
+    When the sample answers and the policy read does not, the unlimited-restart
+    advisories are missing for a reason, and the report has to say so rather
+    than read as a clean host.
+    """
+
+    _ANSWERED = {"checked": ["podman"], "not_checked": [], "unsupported": ["lxc"]}
+    _UNANSWERED = {"checked": [], "not_checked": ["podman"], "unsupported": ["lxc"]}
+
+    def _scan(self, policy_coverage: dict) -> dict:
+        sample = ({}, {}, {}, {}, dict(self._ANSWERED))
+        policy = ([], {}, policy_coverage)
+        with mock.patch.object(cli, "load_config", return_value={}), \
+                mock.patch.object(cli, "read_btime", return_value=0), \
+                mock.patch.object(cli.core, "scan_proc_root", return_value=[]), \
+                mock.patch.object(cli, "sample_all_engines", return_value=sample), \
+                mock.patch.object(cli, "audit_all_restart_policies", return_value=policy), \
+                mock.patch.object(cli, "previous_report_for_rate", return_value={}), \
+                mock.patch.object(cli, "apply_containment", return_value=[]), \
+                mock.patch.object(cli, "write_report_atomic"), \
+                mock.patch.object(cli, "emit_signal"):
+            return cli._scan_once(0.0, None)
+
+    def test_a_failed_policy_read_is_reported_as_not_checked(self):
+        report = self._scan(dict(self._UNANSWERED))
+        self.assertEqual(report.get("policy_coverage"), self._UNANSWERED)
+        status = cli.render_status(report)
+        self.assertNotEqual(status, "container-watch: OK — 0 findings")
+        self.assertNotIn("OK", status)
+        self.assertIn("NOT CHECKED", status)
+        self.assertIn("podman", status)
+        self.assertIn("restart-policy coverage: checked (none) | not checked podman", cli.render_list(report))
+
+    def test_both_reads_answering_render_as_before(self):
+        report = self._scan(dict(self._ANSWERED))
+        self.assertEqual(cli.render_status(report), "container-watch: OK — 0 findings")
+        self.assertEqual(
+            cli.render_list(report),
+            "No findings.\n\n"
+            "crash-loop coverage: checked podman | not checked (none) | no restart counter lxc",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
