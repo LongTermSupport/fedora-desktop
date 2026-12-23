@@ -37,9 +37,9 @@ assignment gives it a new value, so one variable reused for two runs is judged r
 Code read off any other expression (a call, an index, a type assertion, a receive) is always
 reported: its verdicts cannot be followed there.
 
-Not caught: an assignment that reaches a read only by a loop going round again (the read comes
-before it in the source, so it is judged with the value before it), and the kit's execx, which
-reports a leftover as exec.ErrWaitDelay beside its result (a sibling class, issue #762).
+A read inside a loop body is also a read of each later assignment in that body, whose value it
+sees on the loop's next turn. Not caught: the kit's execx, which reports a leftover as
+exec.ErrWaitDelay beside its result (a sibling class, issue #762).
 
 How to fix: before reading res.Code, treat res.TimedOut and res.Leftover as a failure of the
 command, an error naming which, never a status; or hand the Result whole to the function that
@@ -117,6 +117,8 @@ type resultUses struct {
 	// assigned is, for each Result's base key, the start of every assignment that gives it a
 	// new value, in source order: one variable reused for two runs is two Results.
 	assigned map[string][]token.Pos
+	// loops are the bodies of the function's for and range statements, as [start, end) spans.
+	loops [][2]token.Pos
 }
 
 // key names the Result expr denotes at its place in the function: its base key and the latest
@@ -126,14 +128,46 @@ func (r *resultUses) key(pass *analysis.Pass, expr ast.Expr) (string, bool) {
 	if !keyed {
 		return "", false
 	}
+	return r.keyAt(base, expr.Pos()), true
+}
+
+// keyAt is the key of base's value at pos: the latest assignment to it that starts before pos.
+func (r *resultUses) keyAt(base string, pos token.Pos) string {
 	var since token.Pos
 	for _, at := range r.assigned[base] {
-		if at > expr.Pos() {
+		if at > pos {
 			break
 		}
 		since = at
 	}
-	return fmt.Sprintf("%s#%d", base, since), true
+	return fmt.Sprintf("%s#%d", base, since)
+}
+
+// keys names every Result a read of expr can see: the one keyAt gives in source order, and, for
+// each loop body holding expr, every later assignment in that body, whose value the read sees on
+// the loop's next turn. A Code or verdict read is a read of each.
+func (r *resultUses) keys(pass *analysis.Pass, expr ast.Expr) ([]string, bool) {
+	base, keyed := resultKey(pass, expr)
+	if !keyed {
+		return nil, false
+	}
+	all := []string{r.keyAt(base, expr.Pos())}
+	for _, at := range r.assigned[base] {
+		if at > expr.Pos() && r.sameLoop(expr.Pos(), at) {
+			all = append(all, fmt.Sprintf("%s#%d", base, at))
+		}
+	}
+	return all, true
+}
+
+// sameLoop is whether one loop body holds both positions.
+func (r *resultUses) sameLoop(a, b token.Pos) bool {
+	for _, span := range r.loops {
+		if span[0] <= a && a < span[1] && span[0] <= b && b < span[1] {
+			return true
+		}
+	}
+	return false
 }
 
 // recordAssignments fills uses.assigned from every assignment and var declaration in body that
@@ -159,6 +193,10 @@ func recordAssignments(pass *analysis.Pass, uses *resultUses, body *ast.BlockStm
 				targets[i] = name
 			}
 			record(n.Pos(), targets)
+		case *ast.ForStmt:
+			uses.loops = append(uses.loops, [2]token.Pos{n.Body.Pos(), n.Body.End()})
+		case *ast.RangeStmt:
+			uses.loops = append(uses.loops, [2]token.Pos{n.Body.Pos(), n.Body.End()})
 		}
 		return true
 	})
@@ -255,14 +293,20 @@ func markField(pass *analysis.Pass, uses *resultUses, sel *ast.SelectorExpr) {
 	if !isProcResult(pass.TypesInfo.TypeOf(sel.X)) {
 		return
 	}
-	key, keyed := uses.key(pass, sel.X)
+	keys, keyed := uses.keys(pass, sel.X)
 	if !keyed {
 		if sel.Sel.Name == "Code" {
 			uses.unkeyedCodes = append(uses.unkeyedCodes, sel)
 		}
 		return
 	}
-	u := uses.of(key)
+	for _, key := range keys {
+		markRead(uses.of(key), sel)
+	}
+}
+
+// markRead records sel, a read of Code or of a verdict, on the Result u.
+func markRead(u *resultUse, sel *ast.SelectorExpr) {
 	switch sel.Sel.Name {
 	case "Code":
 		if u.code == nil {

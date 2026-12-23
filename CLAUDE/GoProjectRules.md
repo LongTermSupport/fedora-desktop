@@ -5865,9 +5865,9 @@ returns a Result whose two verdicts it read; that is exported as a fact, so a ca
 package of a judging wrapper such as `runTool` is not flagged. Each assignment gives a Result a
 new value, so one variable reused for two runs is judged run by run. A `Code` read off any other
 expression (a call such as `run(ctx, r).Code`, an index, a type assertion, a receive) is always
-flagged: its verdicts cannot be followed there. **Not caught**: an assignment that reaches a
-read only by a loop going round again (the read comes before it in the source), and `execx`'s
-`ErrWaitDelay` in the main module, a sibling class (issue #762).
+flagged: its verdicts cannot be followed there. A read inside a loop body is also a read of
+each later assignment in that body, whose value it sees on the loop's next turn. **Not
+caught**: `execx`'s `ErrWaitDelay` in the main module, a sibling class (issue #762).
 
 **How to fix a violation.** Treat `res.TimedOut` and `res.Leftover` as a failure of the command
 before reading `res.Code`, or run the command through the package's own judging wrapper and read
@@ -5876,12 +5876,13 @@ the code it hands back.
 - Red, fixture: `testdata/runnerverdict` (the code read with neither verdict, with only
   `TimedOut`, with only `Leftover`, in a `switch`, off a call, through a field path, in a
   closure, after a cross-package wrapper that reads one verdict only, and a variable reused for a
-  second run after only the first was judged, and a Result printed then read by its code: 10
-  findings; both verdicts read, the Result returned whole or passed to a judge that does not read
+  second run after only the first was judged, a Result printed then read by its code, and a
+  read in a loop that the loop's later run reaches unjudged: 11 findings; both verdicts read, the Result returned whole or passed to a judge that does not read
   its code, a built Result, output read without the code, a judging wrapper in the same
   and in another package, a reused variable judged run by run, and a test reading a fake's code:
   clean). The reuse case was added red on its own (`bcb32219f`), before the rule followed it,
-  and the printed case likewise (`4b80b1134`), before a passed Result stopped counting as judged.
+  and the printed case likewise (`4b80b1134`), before a passed Result stopped counting as judged,
+  and the loop case (`8a35647f6`), before a read in a loop was keyed to the loop's later runs.
 - Red, real tree: 40 findings in `src-go/qa`, 0 in `src-go`.
 
 ### project_exit_folded_to_absence
