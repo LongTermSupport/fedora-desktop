@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
 from helpers.self_update import affected_plays as ap
 from helpers.self_update import coupled_pins as cp
-from tests.helpers.self_update.test_affected_plays import ROOT, FixtureCase
+from tests.helpers.self_update.test_affected_plays import BUILD_TASK, CONFIG_ROOT, ROOT, FixtureCase
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 CLAUDE_PLAY = "playbooks/imports/play-claude-yolo.yml"
@@ -46,6 +46,20 @@ TEAMCHAT_RELEASE_PIN = "files/usr/local/share/teamchat/teamchat-release.pin"
 #: (ccy-release-drift, CLAUDE/QA.md), and the package file that names the ccy pin.
 DRIFT_TEST = "src-go/qa/toolchain/ccyreleasedrift_test.go"
 DRIFT_PACKAGE_PIN = "src-go/qa/toolchain/ccyimagego_test.go"
+TEAMCHAT_GO_MODULE = "github.com/LongTermSupport/lts-agentic-teamchat"
+CONSUMER_PLAY = "playbooks/imports/play-claude-code-consumer.yml"
+ELEMENT_PLAYS = (
+    "playbooks/imports/optional/common/play-agent-bus-element.yml",
+    "playbooks/imports/optional/common/play-teamchat-element.yml",
+)
+
+
+def _pin_value(pin: str, key: str) -> str:
+    with open(os.path.join(REPO_ROOT, pin), encoding="utf-8") as source:
+        found = re.findall(rf"^{key}:\s*(\S+)\s*$", source.read(), re.MULTILINE)
+    if len(found) != 1:
+        raise AssertionError(f"{pin} names {key} {len(found)} times")
+    return found[0]
 
 
 def _copy_play(src: str) -> str:
@@ -172,6 +186,156 @@ class TestPartners(unittest.TestCase):
         self.assertEqual(ap.partners(loop, TOOL_PIN), {OTHER_PIN})
 
 
+TEAM_MODULE = "example.com/x/lts-agentic-teamchat"
+SOLO_MODULE = "example.com/x/solo"
+FIX_TEAM_PIN = "files/usr/local/share/teamchat/teamchat-release.pin"
+GO_MOD_TEXT = f"""module example.com/m
+
+go 1.26.0
+
+require (
+\t{TEAM_MODULE} v0.3.0
+\texample.com/x/kit v1.0.0 // indirect
+)
+
+require {SOLO_MODULE} v2.0.0
+"""
+
+
+def _go_play(command: str) -> str:
+    return f"""
+        - hosts: desktop
+          vars:
+            root_dir: "{CONFIG_ROOT}"
+          tasks:
+            - ansible.builtin.import_tasks: "{ROOT}/tasks/build-go-command.yml"
+              vars:
+                go_command_name: {command}
+    """
+
+
+class GoModFixture(FixtureCase):
+    """A Go module that requires the teamchat module at v0.3.0, the version the teamchat pin
+    names, and vendors it. The allowlisted play reads the pin; the play off the list builds
+    `lightning`, which imports the vendored module, so it compiles the release the pin names
+    into a command, as play-teamchat-element.yml builds teamchat-lightning. A third play builds
+    `plain`, which imports nothing of it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        fx = self.fx
+        fx.file(FIX_TEAM_PIN, "teamchat_version: v0.3.0\nteamchat_sha256:\n  teamchat-linux-amd64: x\n")
+        fx.file("src-go/go.mod", GO_MOD_TEXT)
+        fx.file("src-go/go.sum", "")
+        fx.file("src-go/vendor/modules.txt", f"# {TEAM_MODULE} v0.3.0\n## explicit\n{TEAM_MODULE}\n")
+        fx.file(f"src-go/vendor/{TEAM_MODULE}/team.go", "package teamchat\n\nconst T = 1\n")
+        fx.file("src-go/cmd/lightning/main.go", f'package main\n\nimport "{TEAM_MODULE}"\n\nfunc main() {{ _ = teamchat.T }}\n')
+        fx.file("src-go/cmd/plain/main.go", "package main\n\nfunc main() {}\n")
+        fx.file("tasks/build-go-command.yml", BUILD_TASK)
+        self.allowed = fx.play("playbooks/imports/play-allowed.yml", _copy_play(FIX_TEAM_PIN))
+        self.builder = fx.play("playbooks/imports/optional/play-lightning.yml", _go_play("lightning"))
+        self.plain = fx.play("playbooks/imports/play-plain.yml", _go_play("plain"))
+        fx.allow([self.allowed])
+
+    def _main(self, *argv: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        code = cp.main(["--repo-root", self.fx.root, *argv], stdout=out, stderr=err)
+        return code, out.getvalue(), err.getvalue()
+
+    def _mapper(self, *changed: str) -> list[str]:
+        out, err = io.StringIO(), io.StringIO()
+        code = ap.main(["--repo-root", self.fx.root, "--changed", *changed], stdout=out, stderr=err)
+        self.assertEqual(code, ap.EXIT_OK, err.getvalue())
+        return out.getvalue().splitlines()
+
+
+class TestGoModuleCoupled(GoModFixture):
+    def test_a_required_module_at_the_version_a_pin_names_is_coupled_to_the_pin(self) -> None:
+        self.assertEqual(ap.go_module_couplings(self.fx.root), [
+            ap.GoModuleCoupling(FIX_TEAM_PIN, "teamchat_version", "src-go/go.mod", TEAM_MODULE, "v0.3.0"),
+        ])
+
+    def test_the_play_that_compiles_the_module_reads_the_pin(self) -> None:
+        self.assertEqual(cp.readers(self.fx.root)[FIX_TEAM_PIN], [
+            cp.Reader(self.builder, allowed=False), cp.Reader(self.allowed, allowed=True),
+        ])
+
+    def test_its_skip_is_coupled(self) -> None:
+        self.assertEqual(cp.coupled(cp.readers(self.fx.root), []), [cp.Coupled(FIX_TEAM_PIN, self.builder, (self.allowed,))])
+
+    def test_the_mapper_names_the_skip_with_the_pin(self) -> None:
+        report = ap.decide(self.fx.root, [FIX_TEAM_PIN])
+        self.assertEqual((report.run, report.skipped, report.coupled),
+                         ([self.allowed], [self.builder], [(self.builder, FIX_TEAM_PIN)]))
+        self.assertEqual(self._mapper(FIX_TEAM_PIN), [
+            f"RUN {self.allowed}", f"SKIP-NOT-ALLOWED {self.builder} coupled-pin {FIX_TEAM_PIN}",
+        ])
+
+    def test_a_skip_the_mapper_does_not_name_is_a_finding(self) -> None:
+        lines = [f"RUN {self.allowed}", f"SKIP-NOT-ALLOWED {self.builder}"]
+        with mock.patch.object(cp, "mapper_lines", return_value=lines):
+            code, out, _ = self._main()
+        self.assertEqual(code, cp.EXIT_FINDING)
+        self.assertEqual([line.split(":")[0] for line in out.splitlines()], [f"{cp.RULE_ID} {FIX_TEAM_PIN} {self.builder}"])
+
+    def test_the_detector_is_green_when_the_mapper_names_it(self) -> None:
+        self.assertEqual(self._main()[:2], (cp.EXIT_OK, ""))
+
+    def test_a_sweep_prints_the_go_module_coupling(self) -> None:
+        _, out, _ = self._main("--sweep")
+        self.assertIn(f"GOMOD {FIX_TEAM_PIN} teamchat_version src-go/go.mod {TEAM_MODULE} v0.3.0", out.splitlines())
+
+    def test_the_single_line_require_form_is_read(self) -> None:
+        solo = self.fx.file("files/usr/local/share/solo/solo.pin", "solo_version: v2.0.0\n")
+        self.assertIn(ap.GoModuleCoupling(solo, "solo_version", "src-go/go.mod", SOLO_MODULE, "v2.0.0"),
+                      ap.go_module_couplings(self.fx.root))
+
+
+class TestGoModuleNotCoupled(GoModFixture):
+    def test_a_version_no_pin_names_couples_nothing(self) -> None:
+        self.fx.file(FIX_TEAM_PIN, "teamchat_version: v0.4.0\n")
+        self.assertEqual(ap.go_module_couplings(self.fx.root), [])
+        self.assertEqual(cp.coupled(cp.readers(self.fx.root), []), [])
+        self.assertEqual(ap.decide(self.fx.root, [FIX_TEAM_PIN]).coupled, [])
+        self.assertEqual(self._mapper(FIX_TEAM_PIN), [f"RUN {self.allowed}"])
+
+    def test_the_same_version_under_a_key_that_does_not_name_the_module_couples_nothing(self) -> None:
+        """ccy-release.pin's ccy_version can equal the teamchat module's version by chance."""
+        self.fx.file(TOOL_PIN, "tool_version: v0.3.0\n")
+        self.assertNotIn(TOOL_PIN, [c.pin for c in ap.go_module_couplings(self.fx.root)])
+
+    def test_a_command_that_does_not_import_the_module_is_no_reader(self) -> None:
+        self.assertNotIn(self.plain, [r.play for r in cp.readers(self.fx.root)[FIX_TEAM_PIN]])
+
+    def test_a_go_mod_under_testdata_or_vendor_is_not_read(self) -> None:
+        self.fx.file("src-go/x/testdata/m/go.mod", "module t\n\nrequire example.com/x/solo v9.0.0\n")
+        self.fx.file("src-go/vendor/example.com/y/go.mod", "module y\n\nrequire example.com/x/solo v9.0.0\n")
+        self.fx.file("files/usr/local/share/solo/solo.pin", "solo_version: v9.0.0\n")
+        self.assertEqual([c.pin for c in ap.go_module_couplings(self.fx.root)], [FIX_TEAM_PIN])
+
+
+class TestGoModuleReplaced(GoModFixture):
+    """A replace directive decides what is compiled: a replacement at another version is that
+    version, and a replacement by a directory compiles that directory, no release a pin names
+    (the Go test that holds the vendored teamchat to the pin refuses a replace outright)."""
+
+    def test_a_replacement_by_a_directory_couples_nothing(self) -> None:
+        self.fx.file("src-go/go.mod", GO_MOD_TEXT + f"\nreplace {TEAM_MODULE} => ../teamchat\n")
+        self.assertEqual(ap.go_module_couplings(self.fx.root), [])
+
+    def test_a_replacement_at_another_version_is_coupled_at_that_version(self) -> None:
+        self.fx.file("src-go/go.mod", GO_MOD_TEXT + f"\nreplace (\n\t{TEAM_MODULE} v0.3.0 => example.com/fork/teamchat v0.3.1\n)\n")
+        self.assertEqual(ap.go_module_couplings(self.fx.root), [])
+        self.fx.file(FIX_TEAM_PIN, "teamchat_version: v0.3.1\n")
+        self.assertEqual(ap.go_module_couplings(self.fx.root), [
+            ap.GoModuleCoupling(FIX_TEAM_PIN, "teamchat_version", "src-go/go.mod", TEAM_MODULE, "v0.3.1"),
+        ])
+
+    def test_a_replacement_of_another_version_does_not_apply(self) -> None:
+        self.fx.file("src-go/go.mod", GO_MOD_TEXT + f"\nreplace {TEAM_MODULE} v0.2.0 => ../teamchat\n")
+        self.assertEqual(len(ap.go_module_couplings(self.fx.root)), 1)
+
+
 class TestSilent(unittest.TestCase):
     """Loud or silent is read from the mapper's own marker lines, the ones the cycle consumes."""
 
@@ -289,12 +453,36 @@ class TestRealRepo(unittest.TestCase):
         )
 
     def test_the_value_couplings_of_this_checkout_are_exactly_the_teamchat_pair(self) -> None:
-        """The detector and the mapper both read `value_coupled_pins`, so nothing else holds
-        the derivation to the tree. A new coupling or a renamed key fails here, and a person
-        looks at whether it is one before this list changes."""
+        """The detector and the mapper both read `value_coupled_pins` and `go_module_couplings`,
+        so nothing else holds the derivation to the tree. A new coupling or a renamed key fails
+        here, and a person looks at whether it is one before this list changes. The teamchat
+        module src-go/go.mod requires is at the version both pins name (the Go test
+        TestTheVendoredTeamchatIsThePinnedRelease holds it to the teamchat pin)."""
         self.assertEqual(ap.value_coupled_pins(REPO_ROOT), [
             ap.ValueCoupling(CCY_RELEASE_PIN, "ccy_teamchat_version", TEAMCHAT_RELEASE_PIN, "teamchat_version"),
         ])
+        version = _pin_value(TEAMCHAT_RELEASE_PIN, "teamchat_version")
+        self.assertEqual(ap.go_module_couplings(REPO_ROOT), [
+            ap.GoModuleCoupling(CCY_RELEASE_PIN, "ccy_teamchat_version", "src-go/go.mod", TEAMCHAT_GO_MODULE, version),
+            ap.GoModuleCoupling(TEAMCHAT_RELEASE_PIN, "teamchat_version", "src-go/go.mod", TEAMCHAT_GO_MODULE, version),
+        ])
+
+    def test_the_coupled_skips_of_this_checkout_are_exactly_these(self) -> None:
+        """Every skipped reader of a pin an allowlisted play moves. The two element plays build
+        agent-bus-lightning and teamchat-lightning, which compile the vendored teamchat module
+        the pins name."""
+        self.assertEqual(cp.coupled(cp.readers(REPO_ROOT), ap.value_coupled_pins(REPO_ROOT)), [
+            cp.Coupled(CCY_RELEASE_PIN, play, (CLAUDE_PLAY,)) for play in (
+                ELEMENT_PLAYS[0], FREEZE_PLAYS[1], FREEZE_PLAYS[0], ELEMENT_PLAYS[1], CONSUMER_PLAY)
+        ] + [
+            cp.Coupled(TEAMCHAT_RELEASE_PIN, play, (CLAUDE_PLAY,)) for play in (*ELEMENT_PLAYS, TEAMCHAT_PLAY)
+        ])
+
+    def test_a_teamchat_pin_change_names_the_element_plays_skip_with_the_pin(self) -> None:
+        report = ap.decide(REPO_ROOT, [TEAMCHAT_RELEASE_PIN])
+        for play in ELEMENT_PLAYS:
+            with self.subTest(play=play):
+                self.assertIn((play, TEAMCHAT_RELEASE_PIN), report.coupled)
 
     def test_the_equality_the_drift_test_holds_between_two_pins_is_a_value_coupling(self) -> None:
         """The Go test ccy-release-drift is where the repository holds the teamchat pin equal to
