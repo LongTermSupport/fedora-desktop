@@ -5860,17 +5860,18 @@ comparison is flagged even where the kill's -1 lands on the failing side (git-pr
 `Code > 0` at the red commit): the side is chosen by the runner's sentinel, not by the reader.
 A constant returned by a command's exit edge is not a calibration form: it is narrowed (below).
 
-**Narrowings**, each with why the hazard cannot arise in what it excludes: a constant returned
-by a command's exit edge (qa-lock's `held` at the red commit), a function whose call `os.Exit`
-is given (straight or through the local it is given), or whose call an edge returns straight
-or passes straight to the call it returns as a value of that call's type (`emit.Finish`'s
-code): at a command's own exit edge the code is the command's documented contract for that
-verdict, and its readers read that contract. A function whose result an edge holds in a local
-first is not an edge, so a start failure written as 127 in a child run in a function the edge
-calls through a local is still flagged, and an edge is known only in the package that calls
-`os.Exit`. Limit: a start failure's code returned by the edge function itself
-(`os.Exit(run())`, `run` starting the child; fixture `edgerun`) is spared, as the command's
-own contract. A status computed
+**Narrowings**, each with why the hazard cannot arise in what it excludes. First, a constant
+returned by a command's exit edge that does not hold the runner's outcome itself (qa-lock's
+`held` at the red commit). An edge is a function every use of which is a call whose result goes
+to `os.Exit` and nowhere else: `os.Exit`'s argument, assigned to a local only `os.Exit` is
+given, returned straight by an edge, or passed by one straight through a generic call it returns
+(`emit.Finish`'s code). Such a constant is about the command's own work (its usage, its lock),
+its only reader is whoever reads the command's exit, and that reader reads the command's
+documented contract. Every other constant is judged (fixtures `edgerun` and `edgereach`): one in
+a function that holds the run's outcome, `os.Exit(run())` included, because its code stands
+beside the child's own whoever reads it; and one in a function whose result is also compared,
+handed on as a value, called by a function that is no edge, or exported to another package. An
+edge is known only in the package that calls `os.Exit`. Then, a status computed
 from the child's signal (`128+n`, `-n`) can be the runner's own kill, but every reader in this
 repository treats a status above 128 or below 0 as stopped, never as a pass or an answer of the
 tool; a 0 on an `exec.ErrWaitDelay` branch is the child's own, because os/exec returns
@@ -5889,7 +5890,9 @@ conversion is not followed; and the same construct in bash, Python or JavaScript
 type, or an error returned beside the result, as `qa-changed`'s `leftoverError`), judge it
 before the child's status in every caller, and leave the status as the child gave it. A command
 that must report the verdict as an exit code of its own translates it at its edge, from the
-verdict, never from the status (`qa-lock`'s `exitCode`, the VM lab's `shellStatus`).
+verdict, never from the status (`qa-lock`'s `exitCode`, the VM lab's `shellStatus`), to a code
+the child cannot give with another meaning: a command that passes semgrep's status on cannot use
+1 or 2 for a timeout, because its readers read those as semgrep's.
 
 - Independent search before the rule
   (`CLAUDE/DBF/2026-12-20-runner-verdict-in-status-search.md`: a text search for every status

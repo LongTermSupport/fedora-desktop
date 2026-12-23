@@ -62,15 +62,17 @@ the reader.
 Narrowings, each with why the hazard cannot arise in what it excludes:
 
   - a constant returned by a command's exit edge is not flagged (qa-lock's held at the red
-    commit): an edge is a function whose call os.Exit is given (straight, or through the local
-    it is given), or whose call an edge returns straight or passes straight to the call it
-    returns as a value of that call's type (emit.Finish's code). At a command's own exit edge
-    the code is the command's documented contract for that verdict, and its readers read that
-    contract. A function whose result an edge holds in a local first is not an edge, so a start
-    failure written as 127 in a child run in a function the edge calls through a local is still
-    flagged; an assignment to a local inside an edge is still judged. Limit: a start failure's
-    code returned by the edge function itself (os.Exit(run()), run starting the child) is
-    spared, as the command's own contract;
+    commit) when the edge does not hold the runner's outcome itself. An edge is a function every
+    use of which is a call whose result goes to os.Exit and nowhere else: os.Exit's argument,
+    assigned to a local only os.Exit is given, returned straight by an edge, or passed by one
+    straight through a generic call it returns (emit.Finish's code). Such a constant is about
+    the command's own work (its usage, its lock), its only reader is whoever reads the
+    command's exit, and that reader reads the command's documented contract. Every other
+    constant is judged: one in a function that holds the run's outcome (a runner's result, a
+    status field), whose code stands beside the child's own whoever reads it, os.Exit(run())
+    included; one in a function whose result is also compared, handed on as a value, called by
+    a function that is no edge, or exported to another package; and an assignment to a local
+    inside an edge;
   - a status computed from the child's signal (128+n, -n) is not flagged: it can be the
     runner's own kill (execx's Cancel sends SIGTERM, qa/internal/proc kills a timed-out group),
     but every reader in this repository treats a status above 128 or below 0 as stopped, never
@@ -92,7 +94,9 @@ Python or JavaScript. An exit edge is known only in the package that calls os.Ex
 How to fix: give the runner's verdict a field of its own (Leftover, TimedOut, Ended, a
 StartError), have every caller judge that field before the child's status, and leave the status
 as the child gave it. A command that must report the verdict as an exit code of its own
-translates it at its edge, from the field, not from the status.`,
+translates it at its edge, from the field, not from the status, to a code the child cannot give
+with another meaning: a command that passes semgrep's status on cannot use 1 or 2 for a timeout,
+because its readers read those as semgrep's.`,
 	Run:        perPass(runRunnerVerdict),
 	ResultType: noResultType,
 	FactTypes:  []analysis.Fact{new(statusResultFact)},
@@ -117,16 +121,22 @@ type verdictPass struct {
 	pass    *analysis.Pass
 	results map[*types.Func]map[int]bool
 	locals  map[*ast.FuncDecl]map[types.Object]bool
-	edges   map[*types.Func]bool
+	// edges is the functions whose result is only the command's exit code, exitCalls the names
+	// that call one in an exit position, and dropped the functions with a reader elsewhere.
+	edges     map[*types.Func]bool
+	exitCalls map[*ast.Ident]bool
+	dropped   map[*types.Func]bool
 }
 
 func runRunnerVerdict(pass *analysis.Pass) {
-	v := &verdictPass{pass: pass, results: map[*types.Func]map[int]bool{}, locals: map[*ast.FuncDecl]map[types.Object]bool{}, edges: map[*types.Func]bool{}}
+	v := &verdictPass{pass: pass, results: map[*types.Func]map[int]bool{}, locals: map[*ast.FuncDecl]map[types.Object]bool{}, dropped: map[*types.Func]bool{}}
+	var files []*ast.File
 	var decls []*ast.FuncDecl
 	for _, f := range pass.Files {
 		if isTestFile(pass, f) {
 			continue
 		}
+		files = append(files, f)
 		for _, d := range f.Decls {
 			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
 				decls = append(decls, fd)
@@ -134,7 +144,7 @@ func runRunnerVerdict(pass *analysis.Pass) {
 		}
 	}
 	v.settle(decls)
-	v.exitEdges(decls)
+	v.exitEdges(files, decls)
 	for fn, rs := range v.results {
 		// Only an exported function can be called from another package, where the fact is read.
 		if fn.Exported() {
@@ -178,12 +188,53 @@ func (v *verdictPass) settle(decls []*ast.FuncDecl) {
 	}
 }
 
-// exitEdges finds the functions whose result is the command's exit code: one whose call is
-// os.Exit's argument, or is assigned to the local os.Exit is given, and, to a fixed point, one
-// whose call an edge returns straight, or passes straight as an argument of the type the call it
-// returns gives (emit.Finish's code). Conversions are seen through; a result an edge holds in a
-// local before returning it is not an edge's, because the edge's own code decides the exit.
-func (v *verdictPass) exitEdges(decls []*ast.FuncDecl) {
+// exitEdges finds the functions whose result is only ever the command's exit code: each use of
+// one is a call in an exit position (spreadEdges). A function used anywhere else (compared,
+// called by a function that is no edge, handed on as a value), or exported to another package,
+// has a reader that can take its result for the child's answer, so it is dropped, and so is
+// what only it made an edge: the edges are found again without it until none is dropped.
+func (v *verdictPass) exitEdges(files []*ast.File, decls []*ast.FuncDecl) {
+	for _, fd := range decls {
+		if fn := v.funcOf(fd); fn != nil && fn.Exported() && v.pass.Pkg.Name() != "main" {
+			v.dropped[fn] = true
+		}
+	}
+	uses := v.funcUses(files)
+	for again := true; again; {
+		again = false
+		v.edges, v.exitCalls = map[*types.Func]bool{}, map[*ast.Ident]bool{}
+		v.spreadEdges(decls)
+		for fn := range v.edges {
+			if slices.ContainsFunc(uses[fn], func(id *ast.Ident) bool { return !v.exitCalls[id] }) {
+				v.dropped[fn] = true
+				again = true
+			}
+		}
+	}
+}
+
+// funcUses is every name in files that refers to a function of this package, by function.
+func (v *verdictPass) funcUses(files []*ast.File) map[*types.Func][]*ast.Ident {
+	uses := map[*types.Func][]*ast.Ident{}
+	for _, f := range files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				if fn, isFunc := v.pass.TypesInfo.Uses[id].(*types.Func); isFunc && fn.Pkg() == v.pass.Pkg {
+					uses[fn] = append(uses[fn], id)
+				}
+			}
+			return true
+		})
+	}
+	return uses
+}
+
+// spreadEdges marks each function whose call is os.Exit's argument, or is assigned to a local
+// that is only given to os.Exit, and, to a fixed point, each one whose call an edge returns
+// straight, or passes straight through a generic call it returns (emit.Finish's code).
+// Conversions are seen through; a result an edge holds in a local before returning it is not an
+// edge's, because the edge's own code decides the exit.
+func (v *verdictPass) spreadEdges(decls []*ast.FuncDecl) {
 	for _, fd := range decls {
 		v.seedEdges(fd)
 	}
@@ -219,9 +270,39 @@ func (v *verdictPass) seedEdges(fd *ast.FuncDecl) {
 	})
 }
 
-// markEdgesAssignedTo marks each function whose call fd assigns straight to obj.
+// readBesideExit is whether fd reads its local obj anywhere but as os.Exit's argument.
+func (v *verdictPass) readBesideExit(fd *ast.FuncDecl, obj types.Object) bool {
+	notRead := map[*ast.Ident]bool{}
+	allow := func(e ast.Expr) {
+		if id, ok := v.unconvert(e).(*ast.Ident); ok {
+			notRead[id] = true
+		}
+	}
+	read := false
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			if n.Tok == token.ASSIGN || n.Tok == token.DEFINE {
+				for _, lhs := range n.Lhs {
+					allow(lhs)
+				}
+			}
+		case *ast.CallExpr:
+			if len(n.Args) == 1 && isPkgFunc(calledFunc(v.pass, n), "os", "Exit") {
+				allow(n.Args[0])
+			}
+		case *ast.Ident:
+			read = read || v.pass.TypesInfo.Uses[n] == obj && !notRead[n]
+		}
+		return !read
+	})
+	return read
+}
+
+// markEdgesAssignedTo marks each function whose call fd assigns straight to obj, a local fd
+// only gives to os.Exit.
 func (v *verdictPass) markEdgesAssignedTo(fd *ast.FuncDecl, obj types.Object) {
-	if obj == nil {
+	if obj == nil || v.readBesideExit(fd, obj) {
 		return
 	}
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
@@ -239,7 +320,7 @@ func (v *verdictPass) markEdgesAssignedTo(fd *ast.FuncDecl, obj types.Object) {
 }
 
 // markReturnedEdges marks the function an edge's return calls, and each one called as an
-// argument of that call with the call's own type; it reports a change.
+// argument that call passes through; it reports a change.
 func (v *verdictPass) markReturnedEdges(e ast.Expr) bool {
 	e = v.unconvert(e)
 	changed := v.markEdgeCall(e)
@@ -247,29 +328,78 @@ func (v *verdictPass) markReturnedEdges(e ast.Expr) bool {
 	if !ok {
 		return changed
 	}
-	t := v.pass.TypesInfo.TypeOf(call)
-	for _, arg := range call.Args {
-		a := v.unconvert(arg)
-		if at := v.pass.TypesInfo.TypeOf(a); t != nil && at != nil && types.Identical(at, t) {
-			changed = v.markEdgeCall(a) || changed
+	for i, arg := range call.Args {
+		if passesThrough(calledFunc(v.pass, call), i) {
+			changed = v.markEdgeCall(v.unconvert(arg)) || changed
 		}
 	}
 	return changed
 }
 
-// markEdgeCall marks the function of this package e calls as an exit edge; it reports whether
-// that was new.
+// passesThrough is whether fn is generic and gives back a value of the type parameter its
+// parameter i has: such a function cannot read that value as a status, because it does not know
+// it is a number.
+func passesThrough(fn *types.Func, i int) bool {
+	if fn == nil {
+		return false
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok || sig.Results().Len() != 1 || i >= sig.Params().Len() {
+		return false
+	}
+	result, ok := sig.Results().At(0).Type().(*types.TypeParam)
+	return ok && types.Identical(sig.Params().At(i).Type(), result)
+}
+
+// markEdgeCall marks the function of this package e calls as an exit edge, and its name there
+// as a use in an exit position; it reports whether the edge was new.
 func (v *verdictPass) markEdgeCall(e ast.Expr) bool {
 	call, ok := e.(*ast.CallExpr)
 	if !ok {
 		return false
 	}
 	fn := calledFunc(v.pass, call)
-	if fn == nil || fn.Pkg() != v.pass.Pkg || v.edges[fn] {
+	if fn == nil || fn.Pkg() != v.pass.Pkg || v.dropped[fn] {
+		return false
+	}
+	switch f := call.Fun.(type) {
+	case *ast.Ident:
+		v.exitCalls[f] = true
+	case *ast.SelectorExpr:
+		v.exitCalls[f.Sel] = true
+	}
+	if v.edges[fn] {
 		return false
 	}
 	v.edges[fn] = true
 	return true
+}
+
+// holdsOutcome is whether fd holds a runner's outcome of a run itself (a variable of a runner's
+// result type, a status field, ProcessState.ExitCode): a constant it returns then stands beside
+// the child's own codes, whoever reads fd's result.
+func (v *verdictPass) holdsOutcome(fd *ast.FuncDecl) bool {
+	found := false
+	ast.Inspect(fd, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.Ident:
+			obj, isVar := identObject(v.pass, n).(*types.Var)
+			found = found || isVar && isOutcome(obj.Type())
+		case *ast.SelectorExpr:
+			found = found || v.isStatusField(n)
+		case *ast.CallExpr:
+			fn := calledFunc(v.pass, n)
+			found = found || fn != nil && isExitCodeMethod(fn)
+		}
+		return !found
+	})
+	return found
+}
+
+// isOutcome is whether t is a type a runner gives a run's outcome in.
+func isOutcome(t types.Type) bool {
+	return isOwnedNamed(t, procPkg, resultType) || isOwnedNamed(t, execxPkg, resultType) ||
+		isOwnedNamed(t, execxPkg, "Exit") || isOwnedNamed(t, execxPkg, "ExitStatus")
 }
 
 // unconvert is e with parentheses and type conversions taken off.
@@ -563,6 +693,9 @@ func isOwnedNamedStd(t types.Type, pkg, typeName string) bool {
 func (v *verdictPass) checkFunc(fd *ast.FuncDecl) {
 	fn := v.funcOf(fd)
 	tainted := v.locals[fd]
+	// An exit edge's constants are the command's documented contract, which the readers of its
+	// exit read, unless the edge holds the runner's outcome itself.
+	spared := v.edges[fn] && !v.holdsOutcome(fd)
 	var stack []ast.Node
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
 		if n == nil {
@@ -579,7 +712,9 @@ func (v *verdictPass) checkFunc(fd *ast.FuncDecl) {
 		case *ast.ValueSpec:
 			v.checkVarSpec(n, tainted, stack)
 		case *ast.ReturnStmt:
-			v.checkReturn(fn, n, stack)
+			if !spared {
+				v.checkReturn(fn, n, stack)
+			}
 		}
 		return true
 	})
@@ -610,10 +745,9 @@ func (v *verdictPass) checkVarSpec(n *ast.ValueSpec, tainted map[types.Object]bo
 	}
 }
 
-// checkReturn judges each value a return gives a status result of fn. An exit edge's returns
-// are not judged: there the code is the command's documented contract, which its readers read.
+// checkReturn judges each value a return gives a status result of fn.
 func (v *verdictPass) checkReturn(fn *types.Func, n *ast.ReturnStmt, stack []ast.Node) {
-	if fn == nil || len(v.results[fn]) == 0 || v.edges[fn] {
+	if fn == nil || len(v.results[fn]) == 0 {
 		return
 	}
 	besideErr := returnsError(v.pass, n)

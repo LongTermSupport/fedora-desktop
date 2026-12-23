@@ -83,16 +83,22 @@ narrowing below (the second review's N1).
 Narrowings, each a fixture form in `testdata/runnerverdict/src/fix/internal/leftverdict`,
 `goodstatus` or `qa/cmd/edgelock`, with its clause 3.3 Part B sentence:
 
-- A constant returned by a command's exit edge: "at a command's own exit edge the code is the
-  command's documented contract for that verdict, and its readers read that contract" (the
-  sentence findings 16 and 18 use). An edge is a function whose call `os.Exit` is given
-  (straight, or through the local it is given), or whose call an edge returns straight or passes
-  straight to the call it returns as a value of that call's type (`emit.Finish`'s code). A
-  function whose result an edge holds in a local first is not an edge, and an assignment to a
-  local inside an edge is still judged, so a start failure decided before the run and written as
-  127 in the function that runs the child stays flagged. An edge is known only in the package
-  that calls `os.Exit` (a fact travels from callee to caller, and the edge relation runs the
-  other way). Proof both ways: the red fixture `edgelock` (qa-lock's `held` at `427f02550`, no
+- A constant returned by a command's exit edge that does not hold the runner's outcome itself:
+  "such a constant is about the command's own work (its usage, its lock), its only reader is
+  whoever reads the command's exit, and that reader reads the command's documented contract". An
+  edge is a function every use of which is a call whose result goes to `os.Exit` and nowhere
+  else: `os.Exit`'s argument, assigned to a local only `os.Exit` is given, returned straight by
+  an edge, or passed by one straight through a generic call it returns (`emit.Finish`'s code).
+  The third review's X1 disproved the wider form this replaces, which spared every constant of
+  every function the edge relation reached. Now judged, each red at `46a499dfd` or `f80f5f78b`
+  in `edgerun` and `edgereach`: a constant in a function that holds the run's outcome
+  (`os.Exit(run())` with `run` starting the child, or an edge returning such a function's call
+  straight), and one in a function whose result is also compared, handed on as a value, called
+  by a function that is no edge, given to a function that can read it, or held in an exit local
+  that is read first. An exported function of a package other than `main` is no edge, because its
+  callers there are not seen. An assignment to a local inside an edge is still judged. An edge
+  is known only in the package that calls `os.Exit` (a fact travels from callee to caller, and
+  the edge relation runs the other way). First proof, of the wider form, both ways: the red fixture `edgelock` (qa-lock's `held` at `427f02550`, no
   `want`) failed with five reports at `fe8af843b` and passes at `566abded6`, where the retained
   fixture, `runCommand`'s pre-run 127 in a function that is not an edge, is still flagged. Over
   the real red commit, `427f02550` with the new rule file, the driver reports 24 where the old
@@ -224,6 +230,10 @@ excludes, to clause 3.1's standard). Two parts:
   `runIn` of qa-ccy-version-base, qa-ci-scope and qa-unsigned-commits, qa-unsigned-commits'
   `judge`, and qa-lock's `held` and `exitCode`), and none of them holds a child's status in the
   rule's terms. Today the narrowing excludes nothing in the tree.
+
+That count and view are of the wider form. With the narrowing as the third review round leaves
+it, the driver again reports 0 findings over both modules, so none of the constants it now
+judges is an instance in the tree.
 
 What the search shows the rule does not reach: every src-go edge above lives in an `internal/`
 package, whose function returns `term.ExitCode`, and converts the status with
@@ -556,10 +566,19 @@ review 2's N1 found the deferral had no section 4 basis, and the third calibrati
 code with no hazard (clause 3.1). go-qa-ci answered YES on round 2 at `9b0af31b3`, with one
 residue: a function handed straight to `os.Exit` (`os.Exit(run())`) that starts the child
 itself, returns 127 for a start failure and otherwise the child's code is an edge, so its 127
-is spared, while the Doc read as if only a child run through a local were in question. Clause
-3.3 Part B's sentence (at a command's own exit edge the code is the command's documented
-contract, and its readers read that contract) places it outside the class. Resolved by the
-commit after `9b0af31b3`: the fixture `edgerun` holds the current behaviour (no diagnostic on
-the 127), and the Doc and catalogue state the limit.
+was spared, while the Doc read as if only a child run through a local were in question. Round 2
+placed it outside the class by the narrowing's sentence and recorded it as a limit. The third
+review showed the sentence does not cover it, and the 127 is now flagged (`edgerun`).
 
-No conformance is claimed: the third conformance review decides.
+## Third conformance review
+
+Does not conform, on one work finding (X1) and one on the record of it (X2). Both ask for a
+tighter rule, never a looser one:
+
+| Finding | What it asked                                                                            | Resolved by                                                                                                                                                                                                     |
+| ------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| X1      | the exit-edge narrowing spares code that carries the hazard: hold it to its own sentence | `46a499dfd` and `f80f5f78b` (red: ten constants not reported), then the commit that holds this text (an edge's every use is an exit position; an edge that holds the outcome is judged); `held` is still spared |
+| X2      | state the narrowing's full reach, and the collision caution in "How to fix"              | the `Doc`, the catalogue and this report, in the same commit                                                                                                                                                    |
+
+The tenth shape (an exit local that is read before the exit) is this round's own find, not the
+review's. No conformance is claimed: the next review decides.
