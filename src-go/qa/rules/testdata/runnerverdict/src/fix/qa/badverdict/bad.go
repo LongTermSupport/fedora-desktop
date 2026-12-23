@@ -65,6 +65,31 @@ func forPostUnjudged(ctx context.Context, r proc.Runner) (int, error) {
 	return total, err
 }
 
+// Its own Code read decides here, before the Result goes back to the caller.
+func readThenReturned(ctx context.Context, r proc.Runner) (proc.Result, error) {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return res, err
+	}
+	if res.Code != 0 { // want `project_runner_verdict_dropped`
+		return res, errors.New("failed")
+	}
+	return res, nil
+}
+
+// An embedded Result's Code, promoted to the outer value.
+type step struct{ proc.Result }
+
+func promoted(ctx context.Context, r proc.Runner) int {
+	var s step
+	var err error
+	s.Result, err = r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return -1
+	}
+	return s.Code // want `project_runner_verdict_dropped`
+}
+
 // One variable for two runs: the first run's verdicts say nothing of the second.
 func reused(ctx context.Context, r proc.Runner) bool {
 	res, err := r.Run(ctx, proc.Cmd{})
