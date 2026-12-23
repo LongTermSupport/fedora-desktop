@@ -24,21 +24,6 @@ if [[ -r $CONF ]]; then
     source "$CONF"
 fi
 
-require_cidrs() {
-    if [[ -z "${ALLOWED_CIDRS// /}" ]]; then
-        cat >&2 <<EOM
-rdt: ALLOWED_CIDRS is not configured.
-
-Edit $CONF and set ALLOWED_CIDRS to your LAN range, e.g.:
-    ALLOWED_CIDRS="<lan-network>/24"
-
-This is required so the firewall is only opened to a range you have
-explicitly approved.
-EOM
-        exit 2
-    fi
-}
-
 usage() {
     cat >&2 <<USAGE
 Usage: rdt {on|off|toggle|status}
@@ -55,8 +40,15 @@ USAGE
     exit 1
 }
 
-rule_for() {
-    printf 'rule family=ipv4 source address=%s service name=rdp accept' "$1"
+# sync_rule add|remove CIDR: add the range's rule if it is not in force, or remove it if it is.
+sync_rule() {
+    local rule="rule family=ipv4 source address=$2 service name=rdp accept" present=no
+    if sudo firewall-cmd --query-rich-rule="$rule" >/dev/null; then
+        present=yes
+    fi
+    case "$1 $present" in
+    "add no" | "remove yes") sudo firewall-cmd --"$1"-rich-rule="$rule" >/dev/null ;;
+    esac
 }
 
 is_on() {
@@ -64,29 +56,31 @@ is_on() {
 }
 
 turn_on() {
-    require_cidrs
+    if [[ -z "${ALLOWED_CIDRS// /}" ]]; then
+        cat >&2 <<EOM
+rdt: ALLOWED_CIDRS is not configured.
+
+Edit $CONF and set ALLOWED_CIDRS to your LAN range, e.g.:
+    ALLOWED_CIDRS="<lan-network>/24"
+
+This is required so the firewall is only opened to a range you have
+explicitly approved.
+EOM
+        exit 2
+    fi
     if ! is_on; then
         systemctl --user start "$SERVICE"
     fi
     for cidr in $ALLOWED_CIDRS; do
-        local rule
-        rule=$(rule_for "$cidr")
-        if ! sudo firewall-cmd --query-rich-rule="$rule" >/dev/null; then
-            sudo firewall-cmd --add-rich-rule="$rule" >/dev/null
-        fi
+        sync_rule add "$cidr"
     done
-    echo "Remote Desktop: ON"
-    echo "  Allowed CIDRs: $ALLOWED_CIDRS"
+    printf 'Remote Desktop: ON\n  Allowed CIDRs: %s\n' "$ALLOWED_CIDRS"
     ip -4 -o addr show scope global | awk '{print "  Listen address: " $4}'
 }
 
 turn_off() {
     for cidr in $ALLOWED_CIDRS; do
-        local rule
-        rule=$(rule_for "$cidr")
-        if sudo firewall-cmd --query-rich-rule="$rule" >/dev/null; then
-            sudo firewall-cmd --remove-rich-rule="$rule" >/dev/null
-        fi
+        sync_rule remove "$cidr"
     done
     if is_on; then
         systemctl --user stop "$SERVICE"
@@ -94,8 +88,7 @@ turn_off() {
     echo "Remote Desktop: OFF"
 }
 
-cmd=${1:-status}
-case "$cmd" in
+case "${1:-status}" in
     on)     turn_on ;;
     off)    turn_off ;;
     toggle)
@@ -108,12 +101,10 @@ case "$cmd" in
     status)
         if is_on; then
             echo "ON"
-            exit 0
         else
             echo "OFF"
             exit 1
         fi
         ;;
-    -h|--help|help) usage ;;
     *) usage ;;
 esac

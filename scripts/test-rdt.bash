@@ -13,13 +13,18 @@
 # the copy is checked to differ from the script in that line alone, so every other line,
 # and its line number, is the script's own.
 #
+# Seams for proving a change makes no difference: RDT_TEST_SCRIPT runs another copy of the
+# script, RDT_TEST_SCRATCH fixes the scratch directory (so paths in the output are the same
+# from run to run), and RDT_TEST_CAPTURE names a directory where each case's stdout, stderr,
+# exit status and call log are saved apart.
+#
 # `set -e` is deliberately NOT used: every case must run so the summary reports the full
 # picture, and each result is checked explicitly.
 
 set -uo pipefail
 
 REPO_ROOT="$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")"
-RDT="$REPO_ROOT/files/home/.local/bin/rdt"
+RDT="${RDT_TEST_SCRIPT:-$REPO_ROOT/files/home/.local/bin/rdt}"
 if [ ! -f "$RDT" ]; then
     echo "FAIL: $RDT not found" >&2
     exit 1
@@ -40,9 +45,15 @@ check() {
 # has <text> <needle>: yes when the text holds the needle.
 has() { if [[ "$1" == *"$2"* ]]; then echo yes; else echo no; fi; }
 
-mkdir -p "$REPO_ROOT/untracked/scratch"
-SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/rdt-test.XXXXXX")"
-trap 'rm -rf "$SCRATCH"' EXIT
+if [ -n "${RDT_TEST_SCRATCH:-}" ]; then
+    SCRATCH="$RDT_TEST_SCRATCH"
+    rm -rf "$SCRATCH"
+    mkdir -p "$SCRATCH"
+else
+    mkdir -p "$REPO_ROOT/untracked/scratch"
+    SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/rdt-test.XXXXXX")"
+    trap 'rm -rf "$SCRATCH"' EXIT
+fi
 
 BIN="$SCRATCH/bin"
 LOG="$SCRATCH/calls.log"
@@ -162,6 +173,25 @@ printf '2: eth0    inet 192.0.2.10/24 brd 192.0.2.255 scope global eth0\\       
 EOF
 chmod 755 "$BIN/sudo" "$BIN/firewall-cmd" "$BIN/systemctl" "$BIN/ip"
 
+cap_n=0
+# capture: with RDT_TEST_CAPTURE set, save this case's argv, TEST_ settings, status, stdout,
+# stderr, call log and the rules left in force apart.
+capture() {
+    [ -n "${RDT_TEST_CAPTURE:-}" ] || return 0
+    local d
+    cap_n=$((cap_n + 1))
+    d="$RDT_TEST_CAPTURE/case-$(printf '%03d' "$cap_n")"
+    mkdir -p "$d"
+    printf '%s\n' "$case_argv" >"$d/argv"
+    env | grep '^TEST_' | grep -v -e '^TEST_LOG=' -e '^TEST_BIN=' -e '^TEST_SVC=' \
+        -e '^TEST_RULES=' | sort >"$d/env"
+    printf '%s\n' "$rc" >"$d/status"
+    cp "$SCRATCH/stdout" "$d/stdout"
+    cp "$SCRATCH/stderr" "$d/stderr"
+    cp "$LOG" "$d/calls"
+    cp "$TEST_RULES" "$d/rules"
+}
+
 # rdt <args...>: run the copy with the service in TEST_SVC_STATE (default inactive), the rules
 # in TEST_RULES_IN (default none; "A", "B" or "A B"), and the configuration file holding
 # TEST_CIDRS (default both example ranges; TEST_NO_CONF=1 leaves it absent). Status in $rc,
@@ -179,10 +209,12 @@ rdt() {
     if [ -z "${TEST_NO_CONF:-}" ]; then
         printf 'ALLOWED_CIDRS="%s"\n' "${TEST_CIDRS:-192.0.2.0/24 198.51.100.0/24}" >"$CONF"
     fi
+    case_argv="rdt $*"
     env PATH="$BIN:$PATH" bash "$COPY" "$@" >"$SCRATCH/stdout" 2>"$SCRATCH/stderr" </dev/null
     rc=$?
     out="$(cat "$SCRATCH/stdout")"
     err="$(cat "$SCRATCH/stderr")"
+    capture
 }
 # lines <exact line>: how many call-log lines are exactly it; matching <ERE>: how many match.
 lines() { calls | grep -cxF -- "$1"; }
