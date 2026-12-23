@@ -24,6 +24,12 @@ func main() {
 		os.Exit(handed())
 	case "judged":
 		os.Exit(judged())
+	case "kept":
+		code := kept()
+		if code == 1 {
+			code = 0
+		}
+		os.Exit(code)
 	}
 	if noMergeBase() || each(handed) {
 		os.Exit(3)
@@ -101,6 +107,15 @@ func handed() int {
 }
 
 func each(status func() int) bool { return status() == 1 }
+
+// kept is held in the local main gives os.Exit, and main reads that local first.
+func kept() int {
+	if len(os.Args) < 3 {
+		return 1 // want `1, a value the runner decided`
+	}
+	code := gitStatus()
+	return code
+}
 
 // judged gives probe's result to judge, which reads it: the 1 becomes a pass.
 func judged() int { return judge(probe()) }
