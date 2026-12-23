@@ -230,7 +230,7 @@ BLIND_BODY = """
 """
 
 
-class TestUnfollowed(TestCli):
+class TestUnfollowed(PinFixture):
     """A play off the list with a reference the mapper cannot follow may read a coupled pin
     through it, unseen by the rule and by the mapper, which collects such a reference only for
     a play it runs or would run. The rule cannot say it reads one, so it is no finding; it is
@@ -239,6 +239,11 @@ class TestUnfollowed(TestCli):
     def setUp(self) -> None:
         super().setUp()
         self.blind = self.fx.play(BLIND_PLAY, BLIND_BODY)
+
+    def _main(self, *argv: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        code = cp.main(["--repo-root", self.fx.root, *argv], stdout=out, stderr=err)
+        return code, out.getvalue(), err.getvalue()
 
     def test_a_play_off_the_list_with_an_unfollowed_reference_is_named(self) -> None:
         code, out, _ = self._main()

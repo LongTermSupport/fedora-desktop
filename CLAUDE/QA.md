@@ -4497,7 +4497,19 @@ top-level keys; a test holds that the drift test's constants name a pair it find
 allowlisted reader of either pin makes a reader off the list of the other a coupled skip. The
 detector is `helpers/self_update/coupled_pins.py` (`python3 -m helpers.self_update.coupled_pins`, exit 1 on a finding; `--sweep` prints each value coupling, every pin and its
 readers). Run by `tests/helpers/self_update/test_coupled_pins.py` (in `qa-helper-tests.bash`),
-which proves the rule against its fixtures first.
+which proves the rule against its fixtures first. Value couplings chain: A coupled with B and B
+with C make A and C partners. A test holds this checkout's couplings to exactly the teamchat
+pair, so a new one or a renamed key fails and a person looks.
+
+**Limits.** A play off the allowlist that reads a pin through a reference the mapper cannot
+follow is invisible to the reads, and the mapper collects such a reference only for a play it
+runs or would run. The rule cannot say such a play reads a pin, so it is no finding: while any
+pin has an allowlisted reader, the detector names each one on an `UNFOLLOWED <play> <where>`
+line, and a real-tree test holds the list (today `play-self-update.yml`, whose one is the
+password file path read from `ansible.cfg`), so a new one fails and a person reads it. The
+cycle's first run (no `deployed` record) runs every allowlisted play from no base commit, so
+it computes no skipped set and announces no split: the plays off the list are owed to the main
+run as on any fresh host.
 
 **Why it exists.** The unattended cycle runs only allowlisted plays, so a change to a pin two
 plays read runs one and skips the other: `ccy-release.pin` moved ccy through

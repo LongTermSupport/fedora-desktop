@@ -27,7 +27,11 @@ Run it:
 stdout carries only marker lines: `VALUE <pin> <key> <other-pin> <other-key>` for each value
 coupling and `READS <pin> allowlisted|not-allowlisted <play>` (a pin no play reads is
 `READS <pin> - -`) with `--sweep`, and `coupled-pin-skipped-silently <pin> <play>:
-<why>` for each finding. Exit: 0 no finding, 1 a finding, 2 no answer (bad allowlist, git failed).
+<why>` for each finding. Either way, while any pin has an allowlisted reader, a play off the
+list holding a reference the mapper cannot follow is `UNFOLLOWED <play> <where>`: it may read a
+coupled pin through it, unseen, but the rule cannot say it does, so it is no finding (the
+real-tree test holds the list). Exit: 0 no finding, 1 a finding, 2 no answer (bad allowlist,
+git failed).
 """
 
 from __future__ import annotations
@@ -68,17 +72,35 @@ def pin_files(repo_root: str) -> list[str]:
     return [path for path in ap.checkout_files(repo_root) if ap.PIN_FILE.fullmatch(path)]
 
 
-def readers(repo_root: str) -> dict[str, list[Reader]]:
-    """Every pin, and every candidate play that reads it, in play order."""
+@dataclass(frozen=True)
+class Survey:
+    """Every pin with the candidate plays that read it, in play order, and each play off the
+    allowlist with the references the mapper cannot follow (`ap.Inputs.unresolved`): through
+    one it may read a pin neither this rule nor the mapper sees, since the mapper collects such
+    a reference only for a play it runs or would run."""
+
+    found: dict[str, list[Reader]]
+    unfollowed: dict[str, list[str]]
+
+
+def survey(repo_root: str) -> Survey:
     allowed = set(ap.load_allowlist(repo_root))
     pins = pin_files(repo_root)
     found: dict[str, list[Reader]] = {pin: [] for pin in pins}
+    unfollowed: dict[str, list[str]] = {}
     for play in ap.candidate_plays(repo_root):
         inputs = ap.play_inputs(repo_root, play)
         for pin in pins:
             if ap.affects(inputs, pin):
                 found[pin].append(Reader(play, allowed=play in allowed))
-    return found
+        if inputs.unresolved and play not in allowed:
+            unfollowed[play] = list(inputs.unresolved)
+    return Survey(found, unfollowed)
+
+
+def readers(repo_root: str) -> dict[str, list[Reader]]:
+    """Every pin, and every candidate play that reads it, in play order."""
+    return survey(repo_root).found
 
 
 def coupled(found: dict[str, list[Reader]], couplings: list[ap.ValueCoupling]) -> list[Coupled]:
@@ -123,7 +145,8 @@ def main(argv: list[str] | None = None, *, stdout: TextIO | None = None, stderr:
     parser.add_argument("--sweep", action="store_true", help="print every pin and the plays that read it")
     args = parser.parse_args(argv)
     try:
-        found = readers(args.repo_root)
+        surveyed = survey(args.repo_root)
+        found = surveyed.found
         couplings = ap.value_coupled_pins(args.repo_root)
         pairs = coupled(found, couplings)
         # A bump of a value-coupled pin changes its partner too, so the mapper is asked about both.
@@ -132,6 +155,11 @@ def main(argv: list[str] | None = None, *, stdout: TextIO | None = None, stderr:
     except ValueError as error:
         err.write(f"coupled-pins: {error}\n")
         return EXIT_ERROR
+    # With no allowlisted reader of any pin, nothing a skipped play reads can be coupled.
+    if any(reader.allowed for pin_readers in found.values() for reader in pin_readers):
+        for play, wheres in surveyed.unfollowed.items():
+            for where in wheres:
+                out.write(f"UNFOLLOWED {play} {where}\n")
     if args.sweep:
         for c in couplings:
             out.write(f"VALUE {c.pin} {c.key} {c.other} {c.other_key}\n")
