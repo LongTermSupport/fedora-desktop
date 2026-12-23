@@ -1230,3 +1230,56 @@ rules:
       category: correctness
       confidence: HIGH
       dbf-class: a shell command reopens its console by path, so output captured to a file is cut and overwritten
+
+  # Rule: a root command in a plan script never asks for the sudo password (issue #707).
+  #
+  # meta-deploy runs plan scripts unattended. It asks the sudo password once and makes sudo's
+  # credential fresh before each script, so a script's plan_prime_sudo asks nothing; but a sudo
+  # that may ask (no -n) asks again whenever that credential is not valid for it: it lapsed
+  # during a long unit, the script dropped it (sudo -k), or the command runs as another user.
+  # The owner is then asked once per unit, against "meta should not be interactive".
+  #
+  # WRONG: plan_prime_sudo; ...; sudo lxc-ls -1
+  # WRONG: best_effort_rm "stop $name" sudo lxc-stop -n "$name"
+  # RIGHT: plan_prime_sudo; ...; sudo -n lxc-ls -1   (a lapsed credential fails, never asks)
+  #
+  # -n comes first: a -n later on the line may be the root command's own (lxc-stop -n NAME).
+  # Not judged, because none of them asks: sudo -S (the password is fed on stdin), sudo -V (the
+  # version), a bare sudo -k (it drops the credential), and the body of plan_prime_sudo, whose
+  # sudo -v is the one question a person running a script by hand answers and is never reached
+  # under meta-deploy (its sudo -n true passes first). A sudo is a call in command position: line
+  # start, after ; & | ( ! { $( <(, after a shell keyword, timeout N, env or command, or after a
+  # quoted argument (best_effort_rm "label" sudo ...). Not a call: a comment, a quoted string on
+  # its line (a "$(sudo ...)" inside one is a call), a heredoc body (text sent to a guest or a
+  # stub) and a double-quoted string over several lines (usage text).
+  # A regex, not a parsed rule: a parsed rule makes semgrep parse every file in its scope, and
+  # the gate refuses the plan scripts its bash grammar cannot read (issue #389).
+  # What it does not see: CLAUDE/QA.md, "sudo-may-ask-in-unit".
+  - id: sudo-may-ask-in-unit
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n]*?(?:^[ \t]*|[;&|(!{][ \t]*|<\([ \t]*|\b(?:if|then|do|else|elif|while|until|time|exec|command|nice|env)[ \t]+|\btimeout[ \t]+[0-9.]+[smhd]?[ \t]+|["''][ \t]+)(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t\n]*[ \t]+)*sudo(?=[ \t]|$)(?![ \t]+-[nSV]\b)(?![ \t]+-k[ \t]*(?:$|[;&|)]))'
+      - pattern-not-regex: '(?m)^[^''\n]*(?:''[^''\n]*''[^''\n]*)*''[^''\n]*\bsudo\b[^\n]*$'
+      - pattern-not-regex: '(?m)^[^"\n]*(?:"[^"\n]*"[^"\n]*)*"[^"\n]*(?<!\$\()(?<!\$\( )\bsudo\b[^\n]*$'
+      - pattern-not-regex: '(?ms)^plan_prime_sudo\(\) \{\n.*?^\}$'
+      - pattern-not-regex: '(?ms)<<-?[ \t]*([''"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n.*?^[ \t]*\2$'
+      - pattern-not-regex: '(?ms)[A-Za-z_][A-Za-z0-9_]*="(?:[^"\\\n]|\\.)*\n(?:[^"\\]|\\.)*"'
+    paths:
+      include:
+        - 'CLAUDE/Plan/**'
+      exclude:
+        - 'CLAUDE/Plan/Completed/**'
+        - 'CLAUDE/Plan/Cancelled/**'
+        - 'CLAUDE/Plan/Archive/**'
+        - 'CLAUDE/Plan/**/JOURNAL/**'
+        - 'CLAUDE/Plan/**/subagent-reports/**'
+    message: >
+      sudo-may-ask-in-unit: this sudo may ask for a password, and meta-deploy runs plan scripts
+      unattended, so the owner is asked again whenever the credential is not valid for it. Prime
+      once (plan_prime_sudo) and run root commands as sudo -n, first on the line, so a lapsed
+      credential fails instead of asking. See CLAUDE/QA.md "sudo-may-ask-in-unit".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a unit meta-deploy runs unattended reaches a sudo password prompt of its own

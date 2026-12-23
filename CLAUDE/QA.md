@@ -2616,6 +2616,35 @@ without opening them, so it is safe and set aside); a path built at run time
 (`tee "${out}"` with `out=/dev/stdout`); a quoted redirect target (`>"/dev/stderr"`); Python
 or Go opening the same paths; and `/dev/tty`, which is a terminal and has no offset.
 
+### sudo-may-ask-in-unit
+
+**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against
+`.semgrep/bash-conventions.bash`), under `CLAUDE/Plan/` outside `Completed/`, `Cancelled/`,
+`Archive/`, journals and subagent reports: a `sudo` in command position whose first word after it
+is not `-n`, `-S` or `-V`, and that is not a bare `sudo -k`. Command position is the line start,
+after `;`, `&`, `|`, `(`, `!`, `{`, `$(` or `<(`, after a shell keyword, `timeout N`, `env` or
+`command`, or after a quoted argument (`best_effort_rm "label" sudo ...`). Not read: a comment, a
+quoted string on its line (a `"$(sudo ...)"` inside one is read), a heredoc body, a double-quoted
+string over several lines (usage text), and the body of `plan_prime_sudo`.
+
+**Why.** Class "a unit meta-deploy runs unattended reaches a sudo password prompt of its own"
+(issue #707). meta-deploy asks the sudo password once and makes the credential fresh before each
+script, so `plan_prime_sudo` asks nothing; a `sudo` without `-n` still asks whenever the
+credential is not valid for it (it lapsed during a long unit, the script dropped it, or the
+command runs as another user), and the owner is asked again, against "meta should not be
+interactive". Red on Plan 00055's `acceptance.bash` as it stood on F44 (12 calls); the sweep found
+5 more (Plan 00063 and 00073's `drop_run`, Plan 00246's `x30-guest.bash`, Plan 00268's
+`repro-guest.bash`).
+
+**How to fix.** Prime once with `plan_prime_sudo`, before the run log opens, and run each root
+command as `sudo -n ...`, `-n` the first word after `sudo` (a later `-n` may be the root command's
+own, as in `lxc-stop -n NAME`). A lapsed credential then fails the step and names it, instead of
+asking. A script that must ask is a by-hand tool: its header says so and it is never queued.
+
+**Not caught.** A sudo reached through a variable (`"${SUDO}" cmd`) or a wrapper function that
+calls it on the caller's behalf, a sudo in a file the rule's scope leaves out (`files/`, `run.bash`,
+playbooks), and `pkexec` or `su`, which ask in the same way.
+
 ### loop-stdin-swallowed-by-ssh
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against

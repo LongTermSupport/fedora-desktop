@@ -1583,3 +1583,66 @@ split_the_run_log() {
     # ok: console-reopened-by-path
     diff <(sort a) /dev/fd/0 <b
 }
+
+# --- sudo-may-ask-in-unit ---
+
+root_steps_that_may_ask() {
+    # ruleid: sudo-may-ask-in-unit
+    sudo lxc-ls -1
+    # ruleid: sudo-may-ask-in-unit
+    out="$(sudo cat /etc/x)"
+    # ruleid: sudo-may-ask-in-unit
+    sudo -u nobody id
+    # ruleid: sudo-may-ask-in-unit
+    if sudo test -e /etc/x; then echo "${out}"; fi
+    # ruleid: sudo-may-ask-in-unit
+    best_effort_rm "stop ${name}" sudo lxc-stop -n "${name}"
+    # ruleid: sudo-may-ask-in-unit
+    sudo -u nobody -n id
+    # ruleid: sudo-may-ask-in-unit
+    sudo -v
+    # ruleid: sudo-may-ask-in-unit
+    if ! out="$(sudo lxc-ls -1 2>&1)"; then return 1; fi
+    # ruleid: sudo-may-ask-in-unit
+    drop_run() { sudo -u "${DROP_USER}" -- "$@"; }
+    # ruleid: sudo-may-ask-in-unit
+    timeout 20 sudo lxc-info -n "${name}"
+}
+usage_text_never_asks() {
+    # ok: sudo-may-ask-in-unit
+    PLAN_USAGE="usage: x.bash
+sudo is not installed here, so the legs refuse
+  (sudo asks) when the role changes"
+    # ok: sudo-may-ask-in-unit
+    gssh x30-bus 'bash -s' <<'EOF'
+cmp <(sudo cat "${path}") <(printf x)
+EOF
+}
+root_steps_that_never_ask() {
+    # ok: sudo-may-ask-in-unit
+    sudo -n lxc-ls -1
+    # ok: sudo-may-ask-in-unit
+    sudo -n -u nobody id
+    # ok: sudo-may-ask-in-unit
+    best_effort_rm "stop ${name}" sudo -n lxc-stop -n "${name}"
+    # ok: sudo-may-ask-in-unit
+    printf '%s\n' "${pw}" | sudo -S -p '' true
+    # ok: sudo-may-ask-in-unit
+    sudo -k
+    # ok: sudo-may-ask-in-unit
+    sudo -V
+    # ok: sudo-may-ask-in-unit
+    echo "run sudo -v first, then sudo lxc-ls"
+    # ok: sudo-may-ask-in-unit
+    gssh host "sudo cat /etc/x"
+    # ok: sudo-may-ask-in-unit
+    cat <<'EOF'
+sudo cat /etc/x
+EOF
+}
+plan_prime_sudo() {
+    # ok: sudo-may-ask-in-unit
+    if ! sudo -v; then
+        return 1
+    fi
+}
