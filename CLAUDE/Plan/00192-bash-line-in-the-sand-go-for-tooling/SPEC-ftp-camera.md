@@ -205,8 +205,8 @@ The tests cite these numbers.
 - E31. The preflight (E30) with its stdout discarded, then the header (source, destination and
   the count of regular files under the upload directory), then `core/stats-reset` (a refusal is
   the two-line NOTE on stderr, with rclone's stderr, and the copy goes on), then
-  `cp -r <upload>/. <dest>/` (failure: `ERROR: Failed to copy files to mount: <reason>`, exit 1) and
-  `<n> files copied to mount.`.
+  every file the mount lacks, or holds at another size, copied into it (a file the mount already holds at the same size is skipped; failure: `ERROR: Failed to copy files to mount: <reason>`, exit 1) and
+  `<n> files copied to mount[, <m> already there].`.
 - E32. After three seconds, it polls `vfs/stats` and `core/stats` every five seconds with no
   time limit. A call that fails ends the run: `ERROR: rclone RC at <addr> stopped answering:`
   and rclone's stderr, exit 1. A reply that is not JSON: `ERROR: Failed to parse rclone stats`,
@@ -334,7 +334,7 @@ The tests cite these numbers.
 - E55. The session ends on INT or TERM (exit 0 after the teardown), or when a background part
   stops by itself: `ERROR: <part> stopped: <reason>` and exit 1 after the teardown, where the
   part is `the upload monitor` (the inotifywait watch of E53),
-  `the vsftpd log follower` (default mode) or `the viewer` (default mode, E54). An interrupt
+  `the vsftpd log follower` (every mode: it is for display) or `the viewer` (default mode, E54). An interrupt
   that arrives within a second of the part stopping is an interrupt (Ctrl+C reaches its
   process too). The async handler and the default-mode viewer take the settled uploads from the
   watch, one at a time, so a slow sort never holds up the printed log. A log line the follower cannot read (over 1 MiB) stops its `tail` at once,
@@ -353,7 +353,7 @@ The tests cite these numbers.
   or `(no files received)`; the upload directory unreadable: `  could not list what arrived — <reason>` on stderr); in async modes the async summary (sorted, skipped, sort errors;
   the uploads left unsorted by the interrupt (E66); truncated with its three lines; with
   `--async-copy`, copied and copy errors, the sorted files that did not reach the mount,
-  the `--push` line, and `rclone-tail --once <remote name>` when it is on PATH, whose failure
+  the `--copy` line, and `rclone-tail --once <remote name>` when it is on PATH, whose failure
   prints `  could not read upload status: <reason>`); in default mode the sort pass (E17-E22),
   whose failure prints `note: the sort pass did not complete — continuing with teardown.` (with
   `: <reason>` after `complete` when the pass had not already printed it) on stderr

@@ -111,6 +111,23 @@
           block from that file and run this play again: it makes and saves a new one.
       when: ftp_camera_hotspot_password is defined
 
+    # The launch words are read by the tool as plain words. An unquoted yes or no in
+    # host_vars is a YAML boolean and would be written as True or False, which the tool
+    # refuses on every bare launch: so they are held to the quoted words here, before
+    # anything is changed.
+    - name: Assert the ftp-camera launch settings are words the tool accepts
+      ansible.builtin.assert:
+        that:
+          - ftp_camera_launch_mode in ['default', 'async', 'async-copy']
+          - ftp_camera_launch_viewer in ['none', 'RAW', 'JPG']
+          - ftp_camera_launch_hotspot in ['no', 'yes']
+        fail_msg: >-
+          ftp_camera_launch_mode must be default, async or async-copy; ftp_camera_launch_viewer
+          none, RAW or JPG; ftp_camera_launch_hotspot "no" or "yes" (quoted: an unquoted yes
+          or no is a YAML boolean). Got {{ ftp_camera_launch_mode | to_json }},
+          {{ ftp_camera_launch_viewer | to_json }}, {{ ftp_camera_launch_hotspot | to_json }}.
+          Nothing was installed or changed. Fix them in host_vars/localhost.yml.
+
     # Migration: align upload dir name with the rest of the toolchain
     # (ftp-camera command, /etc/ftp-camera/, play-ftp-camera.yml).
     # Runs only when the legacy default path (/srv/camera-ftp) exists and the
@@ -152,7 +169,7 @@
         name:
           - vsftpd         # FTP server
           - inotify-tools  # File system event monitoring (used by the ftp-camera command)
-          - gum            # Two-step launcher TUI for argument-free `ftp-camera` invocation
+          - gum            # The one launch question of an argument-free `ftp-camera`
           - tcpdump        # FTP control-channel capture for triage (see CLAUDE/PlanTriage.md)
         state: present
       tags: packages
