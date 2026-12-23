@@ -31,6 +31,8 @@ type fakeGit struct {
 	code   int
 	err    error
 	calls  []proc.Cmd
+	// timedOut and leftover are the runner's verdicts laid on the answer.
+	timedOut, leftover bool
 }
 
 func (f *fakeGit) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
@@ -38,7 +40,10 @@ func (f *fakeGit) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
 	if f.err != nil {
 		return proc.Result{}, f.err
 	}
-	return proc.Result{Stdout: f.stdout, Code: f.code, Stderr: "fatal: unable to access origin"}, ctx.Err()
+	return proc.Result{
+		Stdout: f.stdout, Code: f.code, Stderr: "fatal: unable to access origin",
+		TimedOut: f.timedOut, Leftover: f.leftover,
+	}, ctx.Err()
 }
 
 type outcome struct {
@@ -154,6 +159,8 @@ func TestCouldNotJudgeIsExitTwo(t *testing.T) {
 		"policy invalid":  func(w *world) []string { w.policy = "cap = 0\n"; return nil },
 		"list unreadable": func(_ *world) []string { return []string{"missing.txt"} },
 		"git fails":       func(w *world) []string { w.git.code = 128; return nil },
+		"git timed out":   func(w *world) []string { w.git.timedOut = true; return nil },
+		"git leftover":    func(w *world) []string { w.git.leftover = true; return nil },
 		"git cannot start": func(w *world) []string {
 			w.git.err = errors.New("exec: git not found")
 			return nil

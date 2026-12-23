@@ -30,7 +30,13 @@ func (g gitAsker) ask(ctx context.Context, dir string, args ...string) (string, 
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", args[0], err)
 	}
-	if res.Code != 0 || res.TimedOut {
+	if res.TimedOut {
+		return "", fmt.Errorf("git %s did not finish within its bound", strings.Join(args, " "))
+	}
+	if res.Leftover {
+		return "", fmt.Errorf("git %s left a process holding its output open", strings.Join(args, " "))
+	}
+	if res.Code != 0 {
 		return "", fmt.Errorf("git %s failed (exit %d): %s", strings.Join(args, " "), res.Code, strings.TrimSpace(res.Stderr))
 	}
 	return res.Stdout, nil

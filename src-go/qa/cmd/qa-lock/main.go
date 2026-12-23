@@ -155,6 +155,12 @@ func runCommand(ctx context.Context, d deps, opts options, env []string, errOut 
 		return exitCannotRun
 	case ctx.Err() != nil:
 		return exitInterrupted
+	case res.TimedOut:
+		errOut.Line(fmt.Sprintf("ERROR: %s: %s did not finish within its bound", opts.name, opts.command[0]))
+		return exitCannotRun
+	case res.Leftover:
+		errOut.Line(fmt.Sprintf("ERROR: %s: %s left a process holding its output open", opts.name, opts.command[0]))
+		return exitCannotRun
 	case res.Code < 0:
 		errOut.Line(fmt.Sprintf("ERROR: %s: %s was killed by a signal", opts.name, opts.command[0]))
 		return exitCannotRun

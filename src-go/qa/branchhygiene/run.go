@@ -124,7 +124,8 @@ func ReadPolicy(readFile func(path string) ([]byte, error), root string) (Policy
 	return pol, nil
 }
 
-// git runs one git command; a start failure is an error, the exit code is the caller's to read.
+// git runs one git command; a start failure or a run the runner cut short is an error, the exit
+// code is the caller's to read.
 func git(env Env, root string, args ...string) (proc.Result, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
@@ -133,7 +134,10 @@ func git(env Env, root string, args ...string) (proc.Result, error) {
 		return res, fmt.Errorf("git %s: %w", args[0], err)
 	}
 	if res.TimedOut {
-		return res, fmt.Errorf("git %s timed out", args[0])
+		return res, fmt.Errorf("git %s did not finish within %s", args[0], gitTimeout)
+	}
+	if res.Leftover {
+		return res, fmt.Errorf("git %s left a process holding its output open", args[0])
 	}
 	return res, nil
 }

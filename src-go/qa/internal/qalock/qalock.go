@@ -37,6 +37,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/judgedrun"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -200,7 +201,7 @@ func OSTaker(command string, stderr io.Writer) Taker {
 // Path is the shared lock of the checkout at root: FileName in the repository's git common
 // directory, absolute.
 func Path(ctx context.Context, runner proc.Runner, root string) (string, error) {
-	res, err := runner.Run(ctx, proc.Cmd{Argv: []string{"git", "-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir"}})
+	res, err := judgedrun.Run(ctx, runner, proc.Cmd{Argv: []string{"git", "-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir"}})
 	if err != nil {
 		return "", fmt.Errorf("cannot find the QA lock: git: %w", err)
 	}

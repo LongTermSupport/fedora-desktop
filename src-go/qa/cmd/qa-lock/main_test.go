@@ -107,6 +107,35 @@ func TestACommandThatCannotStartOrIsKilledIsExitTwo(t *testing.T) {
 	}
 }
 
+// cutRunner is a runner whose command exits 0 and is then cut short as given.
+type cutRunner struct{ res proc.Result }
+
+func (c cutRunner) Run(context.Context, proc.Cmd) (proc.Result, error) { return c.res, nil }
+
+// Issue #718: a command the runner cut short gave no verdict, whatever its exit status.
+func TestACommandTheRunnerCutShortIsExitTwo(t *testing.T) {
+	for name, c := range map[string]struct {
+		res  proc.Result
+		want string
+	}{
+		"timed out": {proc.Result{TimedOut: true}, "true did not finish within its bound"},
+		"leftover":  {proc.Result{Leftover: true}, "true left a process holding its output open"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := &recordingTaker{}
+			var out, errOut strings.Builder
+			d := testDeps(r, &out, &errOut)
+			d.runner = cutRunner{c.res}
+			if code := run(context.Background(), []string{"--name", "n", "--root", "/r", "--", "true"}, d); code != exitCannotRun {
+				t.Fatalf("exit %d", code)
+			}
+			if !strings.Contains(errOut.String(), "ERROR: n: "+c.want) || r.released != 1 {
+				t.Fatalf("stderr %q, released %d", errOut.String(), r.released)
+			}
+		})
+	}
+}
+
 func TestTheCommandLineIsStrict(t *testing.T) {
 	cases := map[string][]string{
 		"no command":                  {"--name", "n", "--root", "/r", "--"},

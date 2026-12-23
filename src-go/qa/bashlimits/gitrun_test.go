@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
 // fakeGit answers by the first two arguments of the call; a reply starting "!" is a refusal.
@@ -94,5 +96,32 @@ func TestOSGitSeparatesRefusalFromFailure(t *testing.T) {
 	out, err := OSGit{}.Run(ctx, t.TempDir(), "--version")
 	if err != nil || !strings.HasPrefix(out, "git version") {
 		t.Fatalf("got %q, %v", out, err)
+	}
+}
+
+// cutRunner is a runner whose every run exits 0 with output, then is cut short as given.
+type cutRunner struct{ timedOut, leftover bool }
+
+func (c cutRunner) Run(context.Context, proc.Cmd) (proc.Result, error) {
+	return proc.Result{Stdout: "/repo\n", TimedOut: c.timedOut, Leftover: c.leftover}, nil
+}
+
+func TestOSGitFailsARunTheRunnerCutShort(t *testing.T) {
+	for name, c := range map[string]struct {
+		runner cutRunner
+		want   string
+	}{
+		"timed out": {cutRunner{timedOut: true}, "did not finish"},
+		"leftover":  {cutRunner{leftover: true}, "left a process holding its output open"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, err := OSGit{Runner: c.runner}.Run(context.Background(), "/repo", "rev-parse", "--show-toplevel")
+			if refusal, isRefusal := errors.AsType[*RefusedError](err); err == nil || isRefusal || out != "" {
+				t.Fatalf("got %q, %v (refusal %v)", out, err, refusal)
+			}
+			if !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "git rev-parse") {
+				t.Fatalf("the error does not name the command and its verdict: %v", err)
+			}
+		})
 	}
 }

@@ -130,4 +130,5 @@ var ruleScopes = map[string]ruleScope{
 	"project_group_kill_seam":           scopeGeneric,
 	"project_statfs_block_size":         scopeGeneric,
 	"project_semgrep_check_id":          scopeGeneric,
+	"project_runner_verdict_dropped":    scopeGeneric,
 }

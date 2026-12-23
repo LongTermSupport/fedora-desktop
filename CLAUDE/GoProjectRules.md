@@ -142,6 +142,7 @@ to narrow or retire them is the owner's call (Plan 00270 Task 4.4).
 | `project_desktop_launch_caller_env` | an `execx.Cmd` that starts a desktop application (`gio launch`/`open`, `xdg-open`, `gtk-launch`, `flatpak run`) without `CleanEnv: true`, so the application gets its caller's environment, an agent's when a deploy or an agent starts it                                                                                | teamchat-lightning's reopen: the instance carried the agent's `CLAUDE_CODE_MESSAGING_TOKEN` and lacked the session's `QT_IM_MODULE` and `XDG_SESSION_*` (issue #587)                                                                                                         |
 | `project_statfs_block_size`         | a statfs block count (`Blocks`, `Bfree`, `Bavail` of a `Statfs_t`) multiplied, divided or shifted by something other than the fragment size `Frsize` (`Bsize`, a block-size constant, a size passed in), so a byte count is wrong wherever `f_bsize` and `f_frsize` differ                                                | the speech-to-text recorder's `freeKB` multiplied `Bavail` by `Bsize` for its 10 MiB free-space check (issue #657)                                                                                                                                                           |
 | `project_semgrep_check_id`          | semgrep's raw `check_id` read anywhere but `semgrepreport.Result.Rule`, so a finding's rule is named by the dotted directory of the `--config` path as well (a checkout path, different on every machine and invocation)                                                                                                  | `qa-changed`'s semgrep check printed `home.runner.work.fedora-desktop.fedora-desktop..semgrep.<rule>` in CI (issue #646), and six more readers in `src-go/qa`                                                                                                                |
+| `project_runner_verdict_dropped`    | a qa runner `proc.Result`'s `Code` read without its `TimedOut` and `Leftover` verdicts, so a run the runner cut short is taken for the command's own exit status                                                                                                                                                          | govulncheck's run judged on `Code` alone (issue #718), and 39 more reads across `src-go/qa`                                                                                                                                                                                  |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
 `go vet -vettool=<driver> help ...` does not reach it) says what it does and
@@ -5840,6 +5841,62 @@ dot-separated part of `check_id`; a rule id with a dot in it would be cut there.
   `TestSemgrepMirrorsFilesWithABashExtensionAndReadsItsJSON` now asserts the rule's own id and the
   repository path of an extensionless script; 0 findings over both modules.
 
+### project_runner_verdict_dropped
+
+**What it is about.** `qa/internal/proc`'s `Runner.Run` returns a `Result` with two verdicts of
+its own beside the command's exit status: `TimedOut` (the runner's bound ended the command) and
+`Leftover` (the command exited but a process it left held its output open, and the runner cut
+it). Either one makes `Code` the runner's number, not the command's answer; the package's
+contract is that a caller treats each as a failure of the command. A caller that reads `Code`
+without both takes a cut-short run for a clean exit (`Code` 0 with `Leftover`) or for the
+command's own refusal.
+
+**Why it exists.** Issue #718: the govulncheck run in `qa/godeps` read `res.Code != 0` alone, so a
+run cut short was judged as govulncheck's own answer. An independent search
+(`CLAUDE/DBF/2026-12-23-runner-verdict-dropped-search.md`) found 22 unsafe sites across
+`src-go/qa`; four of them read `TimedOut` but not `Leftover`.
+
+**What it flags**, outside test files: a read of `Code` of a `proc.Result` (a variable, a field
+path such as `s.last`, or a call's result) in a function that does not read both `TimedOut` and
+`Leftover` of the same Result and did not get it from a function that judges its run. Returning
+the Result whole moves only the caller's reads to the caller; a `Code` read before the return
+is still this function's. A Result passed to a call or stored still counts as this function's
+to judge: nothing says the callee judged it. A field promoted from an embedded Result (`s.Code`
+of `struct{ proc.Result }`) is a read of the embedded field. A function judges its run when it
+returns a Result whose two verdicts it read; that is exported as a fact, so a caller in another
+package of a judging wrapper such as `runTool` is not flagged. Each assignment gives a Result a
+new value, so one variable reused for two runs is judged run by run. A `Code` read off any other
+expression (a call such as `run(ctx, r).Code`, an index, a type assertion, a receive) is always
+flagged: its verdicts cannot be followed there. A read inside a loop body is also a read of
+each later assignment in that body, whose value it sees on the loop's next turn; a `for`
+statement's post clause counts as coming at the end of the body, where it runs. **Not
+caught**: `execx`'s `ErrWaitDelay` in the main module, a sibling class (issue #762); runs
+assigned on two branches of an `if` or `switch`, judged by source order only; and a verdict
+read that decides nothing (`_ = res.TimedOut`). **Flagged though hazard-free**: a copy of a
+judged Result into another variable.
+
+**How to fix a violation.** Treat `res.TimedOut` and `res.Leftover` as a failure of the command
+before reading `res.Code`, or run the command through the package's own judging wrapper and read
+the code it hands back.
+
+- Red, fixture: `testdata/runnerverdict` (the code read with neither verdict, with only
+  `TimedOut`, with only `Leftover`, in a `switch`, off a call, through a field path, in a
+  closure, after a cross-package wrapper that reads one verdict only, and a variable reused for a
+  second run after only the first was judged, a Result printed then read by its code, and a
+  read in a loop that the loop's later run reaches unjudged, in the body or from a `for` post
+  clause, a `Code` read before the Result is returned, and a `Code` promoted from an embedded
+  Result: 14 findings; both verdicts read, the Result returned whole or passed to a judge that does not read
+  its code, a built Result, output read without the code, a judging wrapper in the same
+  and in another package, a reused variable judged run by run, and a test reading a fake's code:
+  clean). The reuse case was added red on its own (`bcb32219f`), before the rule followed it,
+  and the printed case likewise (`4b80b1134`), before a passed Result stopped counting as judged,
+  and the loop case (`8a35647f6`), before a read in a loop was keyed to the loop's later runs.
+  A `for` loop whose condition judges each run, its post clause included, is clean
+  (`forPostJudged`, red at `2c9374fcd` as a false positive). The read-before-return and
+  promoted cases were added red on their own (`40cd0f381`); the first found one real site,
+  `privatenames.askStatus`, fixed test first (`b7c79ba78`).
+- Red, real tree: 40 findings in `src-go/qa`, 0 in `src-go`.
+
 ### project_exit_folded_to_absence
 
 **Defined and tested, not yet in the catalogue table or `All()`**: one finding is left,
@@ -5847,7 +5904,7 @@ dot-separated part of `check_id`; a rule id with a dot in it would be cut there.
 (`src-go/extracted-trees.tsv`), which this repository may not change; whether to fix it here,
 there, or remove the tree is the owner's decision (issue #719,
 `CLAUDE/DBF/2026-12-22-wrapped-probe-exit-read-as-absence.md`). Registering it is one entry in
-`All()`, a `ruleScopes` row (generic), a catalogue row and a count of 97.
+`All()`, a `ruleScopes` row (generic), a catalogue row and a count of 98.
 
 **What it is about.** A probe whose answer is read from its exit status alone, where a non-zero
 status (any non-zero, or one code the probe's carrier can also produce) is taken as the negative

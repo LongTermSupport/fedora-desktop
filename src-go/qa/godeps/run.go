@@ -166,9 +166,25 @@ func start(args []string, env Env, usage string, body func(string, Env, *emit.Em
 	}(), ExitCannotRun)
 }
 
-// goRun runs one go command with the fixed environment.
+// goRun runs one go command with the fixed environment. A command that could not start, or a
+// run the runner cut short, is an error: the gate could not judge.
 func goRun(env Env, dir string, argv ...string) (proc.Result, error) {
-	return env.Runner.Run(context.Background(), proc.Cmd{Argv: argv, Dir: dir, Env: goEnv, Merge: true})
+	res, err := env.Runner.Run(context.Background(), proc.Cmd{Argv: argv, Dir: dir, Env: goEnv, Merge: true})
+	if err == nil {
+		err = cutShort(res.TimedOut, res.Leftover, argv)
+	}
+	return res, err
+}
+
+// cutShort is the error for a run the runner cut short, or nil.
+func cutShort(timedOut, leftover bool, argv []string) error {
+	switch {
+	case timedOut:
+		return fmt.Errorf("%s did not finish within its bound", strings.Join(argv, " "))
+	case leftover:
+		return fmt.Errorf("%s left a process holding its output open", strings.Join(argv, " "))
+	}
+	return nil
 }
 
 // deps is qa-go-deps (G1-G11).
@@ -331,6 +347,9 @@ func vuln(root string, env Env, out, errOut *emit.Emitter) ExitCode {
 		Argv: []string{"go", "tool", "govulncheck", "-C", srcGo, "./..."},
 		Dir:  filepath.Join(root, qaModuleDir), Env: onToolchain(toolchain), Merge: true,
 	})
+	if err == nil {
+		err = cutShort(res.TimedOut, res.Leftover, []string{"go", "tool", "govulncheck"})
+	}
 	if err != nil {
 		errOut.Line("ERROR: " + err.Error())
 		return ExitCannotRun

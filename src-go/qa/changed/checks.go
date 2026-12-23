@@ -673,9 +673,6 @@ func runSemgrep(ctx context.Context, s *session, cp *checkPlan) (checkResult, er
 	if err != nil {
 		return checkResult{}, err
 	}
-	if res.TimedOut {
-		return checkResult{output: res.Stdout, code: res.Code}, nil
-	}
 	if res.Code >= semgrepAbnormal {
 		return checkResult{output: fmt.Sprintf("%ssemgrep failed (rc=%d)\n", res.Stdout, res.Code), code: res.Code}, nil
 	}
