@@ -1401,7 +1401,8 @@ environment variable (`PYTHONPATH`), is not credited: the insert has to be in th
 the import, in the same block or an enclosing one. A call after the import, in the same function
 or anywhere else, does not count.
 
-- **Which directory the call adds.** The rule credits any `sys.path` call that comes first, and it
+- **Which directory the call adds.** The rule credits a `sys.path.insert` or `sys.path.append`
+  that comes first (another method, such as `remove`, adds nothing and is not credited), and it
   does not check that the call names the checkout root. `tests/helpers/test_path_run_bootstrap.py`
   checks the `Path(__file__).resolve().parents[N]` form: every such insert under `helpers/`,
   `tests/` and `CLAUDE/Plan/` must name the root. An insert of another form (a `REPO_ROOT`

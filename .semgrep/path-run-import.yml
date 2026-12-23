@@ -40,7 +40,10 @@ rules:
           if __name__ == "__main__":
             ...
       - pattern-not-inside: |
-          sys.path.$CALL(...)
+          sys.path.insert(...)
+          ...
+      - pattern-not-inside: |
+          sys.path.append(...)
           ...
     message: >
       path-run-import-unbootstrapped: this file has a __main__ block but imports this
