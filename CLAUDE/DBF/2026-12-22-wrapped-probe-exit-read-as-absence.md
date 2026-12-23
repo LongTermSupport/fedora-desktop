@@ -1406,6 +1406,21 @@ Slips and refusals during the review fixes:
 - Not refused: statements joined with `;` instead of `&&`, more than once.
 - Not refused: an earlier wait with the same `pgrep` self-match hazard.
 
+### Unit U1d: deployed scripts (first part)
+
+- `tasks/probe-lib.yml` installs `probe-status.bash` and `probe.bash` to the root-owned
+  `/usr/local/lib/fedora-desktop/` (directory 0755, files 0644). No deployed script sources them
+  yet. No script that runs as root or under sudo may take the library's path from its
+  environment.
+- `gshell-nested`, `lan-scan` and `qnap-finder` were fixed in place, each with a red and a green
+  commit, and every pipeline in each was audited for `pipefail`. One behaviour change that the
+  lan-scan green's message did not name: `lan-scan watch` now exits non-zero, with no message
+  of its own, when `arp-scan` fails. The message cannot be changed, so it is recorded here and
+  in the meta-deploy entry.
+- `check-displaylink-status.sh`: the fix does not fit its bash-limits row (+5 lines, +28
+  statements). It is held off this line, blocked on the owner's decision in #749.
+- Outside the class, filed on its own: #750 (`lan-scan`'s sudo re-run drops the subcommand).
+
 ## Decisions referred to the owner
 
 1. **Finding 6, `src-go/internal/lightning/watch/tripwire.go:549`, in a frozen tree.** The tree
