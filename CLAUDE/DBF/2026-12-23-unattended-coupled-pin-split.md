@@ -1,9 +1,11 @@
 # Defence Before Fix report: a coupled pin the unattended self-update skips silently (issue #763)
 
 Addresses #763. Plan 00137 (unattended server self-update). Branch `fix-selfupdate-teamchat-pin`,
-code tip `7dce4d47d` (the conformance review's F1 and F2 work, four commits after `26efcdacb`).
+code tip `cade36b48` (the conformance review's F1 and F2 work, four commits after `26efcdacb` and
+ending at `7dce4d47d`, then the test the second review asked for).
 
-**Status: draft for the conformance reviewer. The first conformance review ran; the second is pending.**
+**Status: draft. The first conformance review reproduced its commits. The second was done by reading
+only, so the red and green runs of the F1 and F2 work are not yet independently reproduced.**
 
 ## Specification followed
 
@@ -295,7 +297,8 @@ spelt as a commit hash, and a first cycle) are now detected and announced, in th
    lives in the release tarball, not in the checkout, so no static reader can see it: a detector gap
    under clause 3.2, recorded under Toolchain and detector gaps. The one such command, ccc, is
    caught through its pin read.
-3. **A reference the mapper cannot follow** (code review F1). As a finding it would turn the gate
+3. **A reference the mapper cannot follow** (item F1 of the earlier code review, not the
+   conformance review's F1, which is the first cycle). As a finding it would turn the gate
    red on `play-self-update.yml`, which reads the password file path, not a pin: a false positive.
    It is named on an `UNFOLLOWED` line instead, with the list held by a test.
 4. **The cycle's announcement** is outside what the detector reads; a Runner check holds it.
@@ -475,9 +478,16 @@ self-update play deploys the cycle code at its next run.
 
 ## Conformance review
 
-pending: second review
+**First review.** Its findings (F1 to F7) are in `2026-12-23-unattended-coupled-pin-split-review.md`.
 
-The first review's findings (F1 to F7) are in `2026-12-23-unattended-coupled-pin-split-review.md`.
+**Second review**, of the F1 and F2 work up to `7dce4d47d`, by an independent reviewer. It was done by
+reading: the reviewer ran nothing and did not reproduce the commits. Verdict: F1 and F2 conform on the
+read, with no blocking finding. It named one test gap, that no test ran the check against the real
+host's every-pin plays; `cade36b48` adds that test, which fails when the pin files are emptied.
+
+**Still owed:** an independent run of the red and green commits `38d03fc19` / `b4805edc2` (F1) and
+`3c97d7041` / `7dce4d47d` (F2), and of `cade36b48`. Section 7 rests the verdict on reproduction, and a
+reading does not replace it.
 
 **An earlier code review**, recorded because its findings shaped seven commits. An independent,
 read-only code reviewer reviewed `6a3f24e20`. Verdict: "YES, with 4 findings, none blocking", plus a
