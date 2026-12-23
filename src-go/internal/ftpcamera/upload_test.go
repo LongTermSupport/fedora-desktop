@@ -88,19 +88,29 @@ func TestAsyncInterruptWithBacklog(t *testing.T) {
 	k := serverKit(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
+	// GONE.JPG is no longer there and B.JPG arrives twice: neither adds to the count.
+	k.feedOn(true, tailArgv)
+	lf := k.feedLive(watchArgv[:4])
 	k.fake.OnFunc([]string{"exiftool", "-s3", "-d"}, func(execx.Cmd) (execx.Result, error) {
-		// The interrupt lands once the watch has told every upload: the rest are the backlog.
-		k.awaitFeeds()
+		// The interrupt lands while the first file's date is read, once the watch has told the
+		// later arrivals too: they are the backlog.
+		for _, l := range k.uploadLines([]upl{{name: "B.JPG", bytes: 6, kbs: 900, at: 60}, {name: "C.JPG", bytes: 6, kbs: 900, at: 60}}) {
+			lf.send(l)
+		}
 		cancel()
 		return execx.Result{Stdout: []byte("2026/10/15\n")}, nil
 	})
 	for _, n := range []string{"A.JPG", "B.JPG", "C.JPG"} {
 		k.put(n, jpegBytes(), testStart)
 	}
-	// GONE.JPG is no longer there and B.JPG arrives twice: neither adds to the count.
-	k.feedOn(true, tailArgv)
-	k.feedOn(true, watchArgv[:4], k.uploadLines(append(ups("A.JPG", "B.JPG", "GONE.JPG"),
-		upl{name: "B.JPG", bytes: 6, kbs: 900, at: 60}, upl{name: "C.JPG", bytes: 6, kbs: 900, at: 60}))...)
+	// The first arrivals are told once both followers run, so the interrupt cannot land before
+	// the log follower has started.
+	go func() {
+		k.awaitFeeds()
+		for _, l := range k.uploadLines(ups("A.JPG", "B.JPG", "GONE.JPG")) {
+			lf.send(l)
+		}
+	}()
 	k.wantCode(k.runCtx(ctx, "--async"), term.ExitOK)
 	for _, n := range []string{"A.JPG", "B.JPG", "C.JPG"} {
 		if !exists(t, filepath.Join(k.upload, n)) {

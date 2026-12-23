@@ -79,7 +79,9 @@ Arrivals: an upload is taken from the upload directory itself (inotify), not
 from the vsftpd log, so a rotated log cannot hide one. A file is handled only
 once it is closed and untouched for UPLOAD_STABLE_SECS (default 10 seconds, a
 guess at the camera's reconnect time; raise it if a resend is sorted while it
-is still arriving). Any new write to the same name restarts the wait.
+is still arriving). Any new write to the same name restarts the wait. A cut-off
+arrival counts once it has settled, so the repeat warning can count one more
+than vsftpd's own log would.
 Transfer speed for the weak-link advisory is measured from the first write
 to the close, so it includes the camera's own pauses and is not the figure
 vsftpd logs; a file whose start the watch did not see is said so and not

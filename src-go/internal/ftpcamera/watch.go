@@ -145,11 +145,11 @@ func (w watchSource) loop(ctx context.Context, events <-chan fsEvent, emit func(
 		case gotEnd:
 			open = false
 		case gotCancelled:
-			w.report(st.drain(), emit)
+			w.finish(st, events, emit)
 			return
 		case gotNothing:
 			if err := c.env.Sleep(ctx, d); err != nil {
-				w.report(st.drain(), emit)
+				w.finish(st, events, emit)
 				return
 			}
 		}
@@ -166,8 +166,13 @@ const (
 	gotCancelled              // the session is stopping
 )
 
-// takeEvent reads the next event. While an upload is waiting to settle it never blocks, so
-// the caller can sleep until that upload is due; with none waiting it blocks for an event.
+// finish is the end of a stopped session: the lines already read are applied, and what has
+// closed but not yet settled is handed on, so the summary counts it as not sorted.
+func (w watchSource) finish(st *settler, events <-chan fsEvent, emit func(upload)) {
+	w.pending(st, events, emit)
+	w.report(st.drain(), emit)
+}
+
 // pending applies every event already read, without waiting; open is false once the watch has
 // ended and nothing is left in the queue.
 func (w watchSource) pending(st *settler, events <-chan fsEvent, emit func(upload)) (open bool) {
@@ -184,6 +189,8 @@ func (w watchSource) pending(st *settler, events <-chan fsEvent, emit func(uploa
 	}
 }
 
+// takeEvent reads the next event. While an upload is waiting to settle it never blocks, so
+// the caller can sleep until that upload is due; with none waiting it blocks for an event.
 func takeEvent(ctx context.Context, events <-chan fsEvent, waiting bool) (fsEvent, taken) {
 	if waiting {
 		select {

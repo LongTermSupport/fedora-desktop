@@ -665,7 +665,7 @@ func (s *session) tailLog(bg context.Context, handle func(string)) error {
 	tailCtx, stopTail := context.WithCancel(bg)
 	defer stopTail()
 	pr, pw := io.Pipe()
-	quiet := *c.root
+	quiet := c.rootCopy()
 	quiet.Term = &term.Term{Err: io.Discard, IsTerminal: c.env.IsTerminal, Getenv: c.env.Getenv}
 	quiet.Stdin = nil
 	quiet.Stdout = pw
