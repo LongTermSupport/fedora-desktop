@@ -490,6 +490,8 @@ var semgrepReaders = map[string]string{
 	".semgrep/walk-open.py":               "check:walk-open",
 	".semgrep/stdin-wait.yml":             "check:stdin-wait",
 	".semgrep/stdin-wait.py":              "check:stdin-wait",
+	".semgrep/probe-exit.yml":             "check:go",
+	".semgrep/probe-exit.py":              "check:go",
 }
 
 func TestEverySemgrepFileRoutesToTheGateThatReadsIt(t *testing.T) {
