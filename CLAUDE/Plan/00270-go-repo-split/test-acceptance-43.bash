@@ -85,7 +85,7 @@ check "the tarball's sum" cccccccccccccccccccccccccccccccccccccccccccccccccccccc
 refuses "an asset the pin does not name is refused" a43_pin_sum "${pin}" bar-linux-arm64
 
 # The name mapping: where play-claude-yolo.yml and tasks/deploy-freeze.yml install each command.
-libmap="$(printf '%s\n' 'ccy-network-policy _ccy-network-policy' 'ccy-token-usable _ccy-token-usable')"
+libmap="$(printf '%s\n' 'ccy-network-policy _ccy-network-policy' 'ccy-token-usable _ccy-token-usable' 'ccy-ssh-alias _ccy-ssh-alias')"
 home='/home/<user>'
 check "the Go front" /var/local/claude-yolo/claude-yolo "$(a43_install_path claude-yolo "${home}" "${libmap}")"
 check "a cc command" /var/local/claude-code/cc-token "$(a43_install_path cc-token "${home}" "${libmap}")"
@@ -94,8 +94,15 @@ check "a lib command takes its mapped name" ${home}/.local/bin/_ccy-network-poli
   "$(a43_install_path ccy-network-policy "${home}" "${libmap}")"
 check "the token failover takes the machine-only name" ${home}/.local/bin/_ccy-session-token-failover \
   "$(a43_install_path ccy-session-token-failover "${home}" "${libmap}")"
+check "the ssh alias takes its mapped name" ${home}/.local/bin/_ccy-ssh-alias \
+  "$(a43_install_path ccy-ssh-alias "${home}" "${libmap}")"
+check "the screen watch takes the machine-only name" ${home}/.local/bin/_ccy-session-screen-watch \
+  "$(a43_install_path ccy-session-screen-watch "${home}" "${libmap}")"
 check "a freeze tool" ${home}/.local/bin/podfreeze "$(a43_install_path podfreeze "${home}" "${libmap}")"
 refuses "a command with no known install path is refused" a43_install_path brand-new "${home}" "${libmap}"
+refuses "a QA tool has no install path" a43_install_path qa-lxc-attach-streams "${home}" "${libmap}"
+if a43_qa_tool qa-lxc-attach-streams; then check "the attach-streams gate is a QA tool" yes yes; else check "the attach-streams gate is a QA tool" yes no; fi
+refuses "ccy-teams is not a QA tool" a43_qa_tool ccy-teams
 if a43_optional lxcfreeze; then check "a freeze tool is optional" yes yes; else check "a freeze tool is optional" yes no; fi
 refuses "ccy-teams is not optional" a43_optional ccy-teams
 
@@ -114,7 +121,9 @@ for arch in amd64 arm64; do
   [[ -n "${assets}" ]] || { printf 'FAIL the real pin has no %s asset\n' "${arch}"; failures=$((failures + 1)); }
   while read -r command sum; do
     [[ "${sum}" =~ ^[0-9a-f]{64}$ ]] || { printf 'FAIL %s-linux-%s: sha256 %q\n' "${command}" "${arch}" "${sum}"; failures=$((failures + 1)); }
-    if path="$(a43_install_path "${command}" "${home}" "${realMap}" 2>&1)"; then
+    if a43_qa_tool "${command}"; then
+      printf 'ok   the real pin: %s-linux-%s is a QA tool, fetched per run, never installed\n' "${command}" "${arch}"
+    elif path="$(a43_install_path "${command}" "${home}" "${realMap}" 2>&1)"; then
       printf 'ok   the real pin: %s-linux-%s installs as %s\n' "${command}" "${arch}" "${path}"
     else
       printf 'FAIL the real pin: %s-linux-%s has no install path: %s\n' "${command}" "${arch}" "${path}"

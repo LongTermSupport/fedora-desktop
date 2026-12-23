@@ -12,6 +12,10 @@ tc_lib_dir: /usr/local/lib/teamchat
 tc_kit_root: /usr/local/lib/teamchat/kit
 tc_admin_link: /usr/local/sbin/teamchat-admin
 tc_member_link: /usr/local/bin/teamchat
+# Whether the links' two directories are separate, from the task that reads them.
+tc_command_dirs_differ: >-
+  {{ [tc_command_dirs.results[0].stat.dev, tc_command_dirs.results[0].stat.inode]
+     != [tc_command_dirs.results[1].stat.dev, tc_command_dirs.results[1].stat.inode] }}
 # The pinned teamchat release, read on the controller.
 tc_release: "{{ lookup('ansible.builtin.file', root_dir ~ '/files/usr/local/share/teamchat/teamchat-release.pin') | from_yaml }}"
 tc_release_url: "https://github.com/LongTermSupport/lts-agentic-teamchat/releases/download/{{ tc_release.teamchat_version }}"

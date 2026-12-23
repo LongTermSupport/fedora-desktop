@@ -224,7 +224,6 @@ func TestCopy(t *testing.T) {
 	k.put("photos/2026/10/14/JPG/A.JPG", jpegBytes(), testStart)
 	k.put("photos/2026/10/14/RAW/A.ARW", []byte("raw"), testStart)
 	k.fake.On([]string{"rclone", "rc", "--url=http://" + testRCAddr, "core/stats-reset"}, execx.Result{Stderr: []byte("HTTP 500\n"), ExitCode: 1})
-	k.fake.On([]string{"cp", "-r"}, execx.Result{})
 	k.fake.On([]string{"rclone", "check"}, execx.Result{})
 	// The first core/stats reply is the preflight's probe.
 	scriptRC(k,
@@ -236,7 +235,12 @@ func TestCopy(t *testing.T) {
 			`{"bytes":20480,"totalBytes":20480,"transfers":2,"totalTransfers":2}`,
 		})
 	k.wantCode(k.run("--copy"), term.ExitOK)
-	k.wantRan("cp -r "+k.upload+"/. "+remoteDest(k)+"/", "rclone check "+k.upload+" "+testRemote+" --one-way")
+	k.wantRan("rclone check " + k.upload + " " + testRemote + " --one-way")
+	for _, rel := range []string{"photos/2026/10/14/JPG/A.JPG", "photos/2026/10/14/RAW/A.ARW"} {
+		if _, err := os.Stat(filepath.Join(remoteDest(k), rel)); err != nil {
+			t.Errorf("not written into the mount: %v", err)
+		}
+	}
 	k.wantErr("  NOTE: could not reset rclone counters (HTTP 500).\n        Progress figures below include earlier mount activity.\n",
 		"  2 file(s) errored during upload — see rclone log\n")
 	k.wantOut(
@@ -252,16 +256,57 @@ func TestCopy(t *testing.T) {
 	}
 }
 
+// Issue 724: recovery writes through the mount path and never copies to the remote itself.
+func TestCopyWritesThroughTheMountNotToTheRemote(t *testing.T) {
+	k := remoteKit(t)
+	k.put("photos/A.JPG", []byte("one"), testStart)
+	k.fake.On([]string{"rclone", "check"}, execx.Result{})
+	scriptRC(k, []string{vfs(0, 0, 0)}, []string{"{}"})
+	k.wantCode(k.run("--copy"), term.ExitOK)
+	got, err := os.ReadFile(filepath.Join(remoteDest(k), "photos", "A.JPG"))
+	if err != nil || string(got) != "one" {
+		t.Fatalf("mount copy %q %v", got, err)
+	}
+	k.wantNotRan("rclone copy")
+	k.wantNotRan("cp ")
+}
+
+// Issue 724: a file the mount already holds with the same size is not copied again; a missing one
+// and one of another size (a truncated earlier copy) are.
+func TestCopySkipsFilesTheMountAlreadyHolds(t *testing.T) {
+	k := remoteKit(t)
+	k.put("photos/held.JPG", []byte("aaaa"), testStart)
+	k.put("photos/missing.JPG", []byte("bbbb"), testStart)
+	k.put("photos/short.JPG", []byte("cccc"), testStart)
+	dir := filepath.Join(remoteDest(k), "photos")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "held.JPG"), "ZZZZ")
+	writeFile(t, filepath.Join(dir, "short.JPG"), "cc")
+	k.fake.On([]string{"rclone", "check"}, execx.Result{})
+	scriptRC(k, []string{vfs(0, 0, 0)}, []string{"{}"})
+	k.wantCode(k.run("--copy"), term.ExitOK)
+	want := map[string]string{"held.JPG": "ZZZZ", "missing.JPG": "bbbb", "short.JPG": "cccc"}
+	for name, content := range want {
+		got, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || string(got) != content {
+			t.Errorf("%s: %q %v, want %q", name, got, err, content)
+		}
+	}
+	k.wantOut("  Files:  3\n", "  2 files copied to mount, 1 already there.\n")
+}
+
 func TestCopyCannotCopy(t *testing.T) {
 	k := remoteKit(t)
-	k.fake.On([]string{"cp", "-r"}, execx.Result{ExitCode: 1})
+	k.put("photos/A.JPG", []byte("one"), testStart)
+	writeFile(t, filepath.Join(remoteDest(k), "photos"), "a file where the folder should be")
 	k.wantCode(k.run("--copy"), term.ExitFailure)
-	k.wantErr("ERROR: Failed to copy files to mount: cp exited 1\n")
+	k.wantErr("ERROR: Failed to copy files to mount: ")
 }
 
 func TestCopyStatsNotJSON(t *testing.T) {
 	k := remoteKit(t)
-	k.fake.On([]string{"cp", "-r"}, execx.Result{})
 	scriptRC(k, []string{"not json"}, []string{"{}"})
 	k.wantCode(k.run("--copy"), term.ExitFailure)
 	k.wantErr("ERROR: Failed to parse rclone stats\n")
@@ -269,7 +314,6 @@ func TestCopyStatsNotJSON(t *testing.T) {
 
 func TestCopyRCStopsAnswering(t *testing.T) {
 	k := remoteKit(t)
-	k.fake.On([]string{"cp", "-r"}, execx.Result{})
 	k.fake.On([]string{"rclone", "rc", "--url=http://" + testRCAddr, "vfs/stats"}, execx.Result{Stderr: []byte("connection refused\n"), ExitCode: 1})
 	k.wantCode(k.run("--copy"), term.ExitFailure)
 	k.wantErr("ERROR: rclone RC at " + testRCAddr + " stopped answering:\nconnection refused\n")
@@ -277,18 +321,16 @@ func TestCopyRCStopsAnswering(t *testing.T) {
 
 func TestCopyVerificationFails(t *testing.T) {
 	k := remoteKit(t)
-	k.fake.On([]string{"cp", "-r"}, execx.Result{})
 	scriptRC(k, []string{vfs(0, 0, 0)}, []string{"{}"})
 	k.fake.On([]string{"rclone", "check"}, execx.Result{Stderr: []byte("1 differences found\n"), ExitCode: 1})
 	k.wantCode(k.run("--copy"), term.ExitFailure)
-	k.wantErr("Verification failed: rclone exited 1\n1 differences found\n", "Run ftp-camera --push to push remaining files directly.\n")
+	k.wantErr("Verification failed: rclone exited 1\n1 differences found\n", "Run ftp-camera --copy again to copy only the files still missing.\n")
 	k.wantOut("] all uploads complete\n")
 }
 
 // E35: an interrupt while waiting ends the run with 130.
 func TestCopyInterrupted(t *testing.T) {
 	k := remoteKit(t)
-	k.fake.On([]string{"cp", "-r"}, execx.Result{})
 	scriptRC(k, []string{vfs(1, 0, 0)}, []string{"{}"})
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

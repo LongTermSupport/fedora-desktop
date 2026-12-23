@@ -252,7 +252,7 @@ func TestNoHotspotNoWifiRows(t *testing.T) {
 	k.feedOn(true, tailArgv)
 	k.feedOn(false, []string{"inotifywait"})
 	ctx := interruptAt(k)
-	k.wantCode(k.runCtx(ctx), term.ExitOK)
+	k.wantCode(k.runCtx(ctx, "--no-tui"), term.ExitOK)
 	if strings.Contains(k.out.String(), "Wi-Fi") {
 		t.Error("printed Wi-Fi rows with no hotspot")
 	}

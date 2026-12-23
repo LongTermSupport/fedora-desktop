@@ -4,8 +4,8 @@ Addresses #763. Plan 00137 (unattended server self-update). Branch `fix-selfupda
 code tip `cade36b48` (the conformance review's F1 and F2 work, four commits after `26efcdacb` and
 ending at `7dce4d47d`, then the test the second review asked for).
 
-**Status: draft. The first conformance review reproduced its commits. The second was done by reading
-only, so the red and green runs of the F1 and F2 work are not yet independently reproduced.**
+**Status: complete, landing on CI's verdict. Both conformance reviews are done, and the red and green
+runs of their commits are independently reproduced (see Conformance review).**
 
 ## Specification followed
 
@@ -415,7 +415,8 @@ The rule is the test `test_no_coupled_pin_is_skipped_silently`, run by `qa-helpe
 `qa-changed.bash` and `qa-all.bash` run and which fails on any finding. CI runs both
 (`.github/workflows/qa.yml`). This branch does not change that configuration.
 
-Runs on the final tree (`7dce4d47d`) by the agent that did the review F1 and F2 work:
+Runs at `7dce4d47d`, the last commit of the review F1 and F2 work, by the agent that did it (one test,
+`cade36b48`, and the merge with F44 came after):
 
 - The 15 `tests.helpers.self_update.test_*` modules by name (the `qa-helper-tests` form):
   `Ran 581 tests`, `OK` (573 before, and the 8 new tests).
@@ -431,9 +432,10 @@ Runs on the final tree (`7dce4d47d`) by the agent that did the review F1 and F2 
 - `scripts/qa-extracted-trees.bash --base origin/F44`: `EXTRACTED-TREES-OK`, 33 changed files,
   none under an extracted tree.
 
-**Not run:** the green run through the entry point (`qa-changed.bash` on the final tree; the last
-recorded pass is on `bfb5bcfda`'s tree, before the detector): **owed**. `ansible-syntax` cannot run
-in a worktree (#676). `qa-all`. No CI run on a `ci/` branch yet.
+**The green run through the entry point is CI's**, `qa-changed.bash` on the merge commit that lands
+this branch: F44 cannot move to that commit without it. This file is part of that commit, so it cannot
+name the run. The last local pass is on `bfb5bcfda`'s tree, before the detector. **Not run here:**
+`qa-all`, and `ansible-syntax`, which cannot run in a worktree (#676).
 
 ## Toolchain and detector gaps
 
@@ -485,9 +487,26 @@ reading: the reviewer ran nothing and did not reproduce the commits. Verdict: F1
 read, with no blocking finding. It named one test gap, that no test ran the check against the real
 host's every-pin plays; `cade36b48` adds that test, which fails when the pin files are emptied.
 
-**Still owed:** an independent run of the red and green commits `38d03fc19` / `b4805edc2` (F1) and
-`3c97d7041` / `7dce4d47d` (F2), and of `cade36b48`. Section 7 rests the verdict on reproduction, and a
-reading does not replace it.
+**Reproduction of the second review's commits.** Section 7 rests the verdict on reproduction, which a
+reading does not replace, so the same reviewer then ran the three modules `test_cycle`,
+`test_affected_plays` and `test_coupled_pins` in a fresh clone at each commit:
+
+| Commit      | What it is         | Result                                                                                   |
+| ----------- | ------------------ | ---------------------------------------------------------------------------------------- |
+| `38d03fc19` | F1, red            | `Ran 298`, `FAILED (failures=3)`: the three tests of `TestFirstCycleCoupledPinSkip` only |
+| `b4805edc2` | F1, green          | `Ran 298`, `OK`                                                                          |
+| `3c97d7041` | F2, red            | `Ran 302`, `FAILED (failures=3)`: the three pseudo-version forms of one test only        |
+| `7dce4d47d` | F2, green          | `Ran 302`, `OK`                                                                          |
+| `cade36b48` | the real-host test | `Ran 303`, `OK`                                                                          |
+
+The verdict stands, now reproduced for F1, F2 and the added test. The reviewer did not judge this
+report or a `qa-changed.bash` run.
+
+**The merge with F44 after the reviews.** F44 had meanwhile changed the stray-command tasks (#769)
+that this branch had moved from `play-teamchat.yml` to `tasks/teamchat-release-install.yml`. The merge
+carries that change into the shared file and its variable into `vars/teamchat-release.yml`, and points
+`test_play_teamchat_command_links.py` at both. Unchanged, that test failed on the merged tree (4 of 4),
+so the loss could not have passed unseen. The reviews above did not cover this merge.
 
 **An earlier code review**, recorded because its findings shaped seven commits. An independent,
 read-only code reviewer reviewed `6a3f24e20`. Verdict: "YES, with 4 findings, none blocking", plus a
