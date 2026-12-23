@@ -130,6 +130,8 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
   The ccy trees here are frozen (Plan 00270), so the code half was ported into
   `lts-agentic-ccy` and released as ccy 0.1.22 (`*_deactivated_test.go` files and the help
   goldens are its tests); this repository carries only the plan, the docs and the pin.
+  The docs that still called v1 live (`docs/ccy.md`'s `--teams` section, the protocol page, the
+  docs index, and the comments of host `cc` and `cc-teams.bash`) now say it is refused.
 
   - Acceptance: once the F44 release pin names ccy 0.1.22 (its own commit, with its host run in
     `meta-deploy.list`), the laptop's triage (Task 0.2) runs clean of new v1 use, and the
