@@ -1527,7 +1527,6 @@ backup_config(){
 
 # Selective config import: decode saved config, show top-level YAML keys,
 # let user exclude some, write filtered result to output file.
-# Sets _excluded_keys (comma-separated) for the caller to check.
 selective_config_import(){
   local raw_b64="$1"
   local output_file="$2"
@@ -1538,10 +1537,6 @@ selective_config_import(){
   printf '%s' "$raw_b64" | base64 -d > "$temp_config"
 
   python3 scripts/config_merge.py selective "$temp_config" "$output_file" "$temp_excluded"
-  _excluded_keys=""
-  if [[ -s "$temp_excluded" ]]; then
-    _excluded_keys=$(cat "$temp_excluded")
-  fi
   rm -f "$temp_config" "$temp_excluded"
 }
 
