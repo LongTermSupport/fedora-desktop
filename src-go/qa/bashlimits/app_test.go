@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
 const allowlistRel = "scripts/bash-limits.allowlist"
@@ -20,9 +22,10 @@ func script(n int) string {
 // gitIn runs git in dir and fails the test on any error.
 func gitIn(t *testing.T, dir string, args ...string) {
 	t.Helper()
-	full := append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)
-	if _, err := (OSGit{}).Run(context.Background(), dir, full...); err != nil {
-		t.Fatalf("git %v: %v", args, err)
+	full := append([]string{"git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)
+	res, err := proc.OS{}.Run(context.Background(), proc.Cmd{Argv: full, Dir: dir})
+	if err != nil || res.Code != 0 {
+		t.Fatalf("git %v: %v %+v", args, err, res)
 	}
 }
 
@@ -306,6 +309,26 @@ func TestExplicitRootAndAllowlist(t *testing.T) {
 	r := run(t, t.TempDir(), "--root", root, "--allowlist", "other.allowlist")
 	if r.code != ExitOK {
 		t.Fatalf("exit %d: %s", r.code, r.err)
+	}
+}
+
+// Issue #752: a copy of a commit placed inside another checkout. git answered for the enclosing
+// checkout, and the gate said its HEAD "has no allowlist". The root is refused, naming both.
+func TestARootInsideAnotherCheckoutCannotRun(t *testing.T) {
+	outer := repo(t)
+	copyRoot := filepath.Join(outer, "copy")
+	if err := os.Mkdir(copyRoot, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	put(t, copyRoot, "run.bash", script(3))
+	r := run(t, copyRoot, "--root", copyRoot)
+	if r.code != ExitCannotRun {
+		t.Fatalf("exit %d, want cannot run: %s", r.code, r.err)
+	}
+	for _, want := range []string{copyRoot, "not the top level", "(" + outer + ")"} {
+		if !strings.Contains(r.err, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, r.err)
+		}
 	}
 }
 

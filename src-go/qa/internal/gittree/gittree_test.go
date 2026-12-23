@@ -129,6 +129,22 @@ func TestOpenPassesOnAGitThatCouldNotStart(t *testing.T) {
 	}
 }
 
+// Find is for a gate given no root: the tree is the top level git names for the directory, so
+// it is the work tree's own by construction, from anywhere inside it.
+func TestFindTakesTheTopLevelGitNames(t *testing.T) {
+	git := &fakeGit{res: proc.Result{Stdout: "/r\n"}}
+	tree, err := Find(context.Background(), git, "/r/src-go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tree.Top() != "/r" || git.asked[0].Dir != "/r/src-go" {
+		t.Fatalf("Top = %q, asked in %q", tree.Top(), git.asked[0].Dir)
+	}
+	if _, err := Find(context.Background(), &fakeGit{res: proc.Result{Code: 128, Stderr: "fatal: not a git repository"}}, "/x"); err == nil {
+		t.Fatal("a directory in no work tree gave a tree")
+	}
+}
+
 // The real git: a directory inside a work tree is refused, its top level accepted.
 func TestOpenWithTheRealGit(t *testing.T) {
 	outer, err := filepath.EvalSymlinks(t.TempDir())

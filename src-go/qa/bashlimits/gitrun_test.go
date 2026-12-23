@@ -21,6 +21,12 @@ func (f fakeGit) Run(_ context.Context, _ string, args ...string) (string, error
 	return reply, nil
 }
 
+// TopLevel answers as the call "rev-parse --show-toplevel" would.
+func (f fakeGit) TopLevel(ctx context.Context, dir string) (string, error) {
+	out, err := f.Run(ctx, dir, "rev-parse", "--show-toplevel")
+	return strings.TrimSpace(out), err
+}
+
 func TestListFilesDropsDuplicates(t *testing.T) {
 	r := gitRepo{fakeGit{"ls-files -z": "a\x00b\x00a\x00"}, "."}
 	got, err := r.listFiles(context.Background())
@@ -82,16 +88,23 @@ func TestMergeBaseWithDefault(t *testing.T) {
 
 func TestOSGitSeparatesRefusalFromFailure(t *testing.T) {
 	ctx := context.Background()
-	_, err := OSGit{}.Run(ctx, t.TempDir(), "rev-parse", "--is-inside-work-tree")
+	root := t.TempDir()
+	gitIn(t, root, "init", "-q")
+	_, err := OSGit{}.Run(ctx, root, "rev-parse", "--verify", "--quiet", "no-such-ref^{commit}")
 	var refused *RefusedError
 	if !errors.As(err, &refused) || !strings.Contains(refused.Error(), "rev-parse") {
-		t.Fatalf("outside a repository: %v", err)
+		t.Fatalf("a refusal in a work tree: %v", err)
+	}
+	// Outside a work tree the directory is refused before git runs the command (issue #752).
+	_, err = OSGit{}.Run(ctx, t.TempDir(), "--version")
+	if refusal, isRefusal := errors.AsType[*RefusedError](err); err == nil || isRefusal || !strings.Contains(err.Error(), "no work tree") {
+		t.Fatalf("outside a work tree: %v, %v", err, refusal)
 	}
 	_, err = OSGit{}.Run(ctx, "/no/such/directory", "status")
 	if refusal, isRefusal := errors.AsType[*RefusedError](err); err == nil || isRefusal {
 		t.Fatalf("a missing directory is not a refusal: %v, %v", err, refusal)
 	}
-	out, err := OSGit{}.Run(ctx, t.TempDir(), "--version")
+	out, err := OSGit{}.Run(ctx, root, "--version")
 	if err != nil || !strings.HasPrefix(out, "git version") {
 		t.Fatalf("got %q, %v", out, err)
 	}
