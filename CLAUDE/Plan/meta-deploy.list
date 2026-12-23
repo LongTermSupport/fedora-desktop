@@ -404,7 +404,8 @@ changed-plays-containerwatch-coverage
 
 # Plan 00298 (issues 720 to 724): the play installs the new ftp-camera build, the inotify-tools
 # package and the launch settings (ftp_camera_launch_*). Run it where the camera host is. Then,
-# for whoever first runs ftp-camera there: start it against the real upload tree and read the
-# "Watches established" count inotifywait prints before the first event, to confirm the library
-# under photos/ and videos/ is not watched.
+# for whoever first runs ftp-camera there: start it against the real upload tree and count the
+# "inotify wd:" lines in /proc/<inotifywait pid>/fdinfo/* (the watch runs with -q, which hides
+# inotifywait's own count), against the directories outside photos/ and videos/, to confirm the
+# library under photos/ and videos/ is not watched.
 playbooks/imports/optional/common/play-ftp-camera.yml
