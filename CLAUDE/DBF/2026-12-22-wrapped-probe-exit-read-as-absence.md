@@ -1443,6 +1443,35 @@ Slips and refusals during the review fixes:
   - Line 315: `pgrep -f "[a]kmods"` reads pgrep's 2 (a bad pattern) and 3 (a fatal error) as
     "akmods is not running", and the systemctl text then decides alone.
 
+### Unit U1: `docker-in-lxc`
+
+- The file had no tests. `6619f7064` adds `scripts/test-docker-in-lxc.bash`, 41 checks of its
+  current behaviour under recording fakes (sudo runs only the fake `lxc-*` and `tee`), each run
+  in a session of its own so no case reads the terminal. Not registered in `qa-gates.tsv` yet.
+- `c91cbb889` cuts code lines and statements and changes no behaviour. The measure goes from
+  665/20/524 to 574/20/438. 37 captured cases (help, `-h`, no argument, a bad option, and every
+  path the suite reaches) give the same stdout, stderr, exit status and call log before and
+  after, but for one line: bash's own diagnostic for the failed `/dev/tty` read names the
+  script's line, which moved from 819 to 750. That commit on its own fails `qa-bash-limits`;
+  the row is lowered in the green.
+- `fd4d742c9` red (14 cases), then `d683e7495` green, for 14 of the 15 findings: git's 2, systemctl's
+  3, sysctl's 1 with "cannot stat", ip's 1 with 'Device "lxcbr0" does not exist.', lxc-info's
+  1 with "<name> doesn't exist", gh's 1 with "no oauth token found", and the `lxc-info -sH` and
+  `-iH` queries, whose failure is never an answer. Any other failure stops, naming the probe
+  and its exit. The measure is 591/20/500, and the row is lowered to that. Suite: 55 passed.
+- Line 829 (`container_exists` in `--destroy`) is fixed with the function but has no red case:
+  no case reaches past the destroy prompt, because the pseudo-terminal helper that answers it
+  was refused (R-SECRET-SCRIPT-AUTHOR read a `printf %q` word as a protected path, the hooks
+  daemon's issue #737). A gh "not logged in" current-behaviour case was refused the same way,
+  on a regular-expression fragment. Neither was respelled.
+- The gate leaves 3 findings, each `x=$(sudo lxc-info ...) || error "... exited $?"`: the
+  script's `error` exits 1, but the rule's die-like names (`die`, `fail`, `failed`, `abort`,
+  `fatal`, `bail`, `panic`) do not include it. A rule gap, reported, not worked around.
+- Also seen: the gate points at a `CLAUDE/QA.md` section, "probe-exit-read-as-answer-shell",
+  that does not exist; `qa-bash-limits --allowlist` outside the root says "is a path inside the
+  repository" where it means "must be"; the container name keeps a remote's `.git` suffix (the
+  `sed` group is greedy), against the help's example.
+
 ## Decisions referred to the owner
 
 1. **Finding 6, `src-go/internal/lightning/watch/tripwire.go:549`, in a frozen tree.** The tree
