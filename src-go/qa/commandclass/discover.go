@@ -148,6 +148,9 @@ func discoverYAML(file string, docs []*yaml.Node, loaded map[string]string, add 
 // varsFilesOf adds to fileVars the values of each vars file a play in file loads, for file and
 // for every task file that play imports or includes. A vars file it names that is not in the
 // tree, or whose place it cannot read, is an error: the gate would judge without its values.
+// Two limits: the values reach only a task file the play imports directly, not one that task
+// file imports in turn; and a task file two plays import with different vars files takes the
+// values of the first play walked.
 func varsFilesOf(fsys fs.FS, file string, docs []*yaml.Node, fileVars map[string]map[string]string) error {
 	var plays []*yaml.Node
 	for _, doc := range docs {
