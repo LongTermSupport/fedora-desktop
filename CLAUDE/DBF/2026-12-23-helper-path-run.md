@@ -150,13 +150,13 @@ aliased, at module level or in a function) before putting the checkout root on `
 
 **The parts of the sentence:**
 
-| Part                                         | Detected by the rule? | How it was shown                                                                                                                                                                                                             |
-| -------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a top-level `__main__` block                 | yes                   | `pattern-inside`; `path-run-import-nomain.py` (a library) is held silent by the command's Go tests                                                                                                                           |
-| `helpers` or `tests` package                 | yes                   | `metavariable-regex ^(helpers\|tests)(\.\|$)`; fixture `ruleid:` lines for both                                                                                                                                              |
-| bare, dotted, from-import, aliased           | yes                   | one `ruleid:` fixture line per form                                                                                                                                                                                          |
-| at module level or in a function             | yes                   | fixture; on the real tree, `test_acceptance_check.py` (function-level) is flagged                                                                                                                                            |
-| before putting the checkout root on the path | in part               | the rule credits any earlier `sys.path` call. Whether that call names the root is checked by `tests/helpers/test_path_run_bootstrap.py` for the `parents[N]` form, and by Technique 3 today for every other form in `tests/` |
+| Part                                         | Detected by the rule? | How it was shown                                                                                                                                                                                                                                   |
+| -------------------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a top-level `__main__` block                 | yes                   | `pattern-inside`; `path-run-import-nomain.py` (a library) is held silent by the command's Go tests                                                                                                                                                 |
+| `helpers` or `tests` package                 | yes                   | `metavariable-regex ^(helpers\|tests)(\.\|$)`; fixture `ruleid:` lines for both                                                                                                                                                                    |
+| bare, dotted, from-import, aliased           | yes                   | one `ruleid:` fixture line per form                                                                                                                                                                                                                |
+| at module level or in a function             | yes                   | fixture; on the real tree, `test_acceptance_check.py` (function-level) is flagged                                                                                                                                                                  |
+| before putting the checkout root on the path | in part               | the rule credits an earlier `sys.path.insert` or `sys.path.append`. Whether that call names the root is checked by `tests/helpers/test_path_run_bootstrap.py` for the `parents[N]` form, and by Technique 3 today for every other form in `tests/` |
 
 **Every finding in the search file:**
 
@@ -183,8 +183,8 @@ aliased, at module level or in a function) before putting the checkout root on `
   under Rule found no executable own-package importer without a `__main__` block, so no such
   file runs by its shebang.
 
-**In-class miss: a `sys.path` call that does not name the root.** The rule credits any earlier
-`sys.path` call, so an insert of the wrong directory satisfies the rule and still fails. Semgrep
+**In-class miss: a `sys.path` call that does not name the root.** The rule credits an earlier
+`sys.path.insert` or `sys.path.append`, so an insert of the wrong directory satisfies the rule and still fails. Semgrep
 cannot work out which directory a call adds: that takes the file's depth and the value of a
 variable. This is closed by a second check and by measurement, not by widening the rule:
 
@@ -277,8 +277,8 @@ instance left unfixed: the count fixed is 59 files, and the count remaining is 0
    - Falls under "Leaving a [Rule] narrower than an independent search under clause 3.1 showed it
      should be, where the reason is that the wider check is harder to build without \[False
      positives\] rather than that the [Hazard] is absent from what it would add."
-   - **What:** a known part of the class left unpinned. The rule credits any earlier `sys.path`
-     call. The depth test proves the `parents[N]` form names the root, but no standing check
+   - **What:** a known part of the class left unpinned. The rule credits an earlier
+     `sys.path.insert` or `sys.path.append`. The depth test proves the `parents[N]` form names the root, but no standing check
      holds an insert of any other form. The 83 existing test files of other forms are proven
      only by Technique 3's one run. Fixed 0, remaining 0 (167 of 167 run by path); a future file
      of another form with a wrong root would pass every check.
@@ -367,4 +367,19 @@ It is in `2026-12-23-helper-path-run-review.md`.
    - The fix form is spelt as it is in the files (Fixes).
    - Technique 3 is recorded as chosen after the rule, covering `tests/` only.
 
-A second review, on the new work commits `ff7bcfb7e` to `3c826d5dc`, is pending.
+**Review 2**, on the new work commits `ff7bcfb7e` to `3c826d5dc` and the report `64f6be9db`. It
+is in `2026-12-23-helper-path-run-review-2.md`.
+
+- **Reproduced:**
+  - red `ff7bcfb7e`, "missed lines [49]";
+  - green `0cb7ff2ad`, 448 passed, 0 failed;
+  - red `ec90b28e3`, "missed lines [59]";
+  - final `3c826d5dc`, 448 passed, 0 failed, and `go test ./cmd/qa-path-run-import/` ok.
+  - The tree stays at 0 findings.
+- **Verdict:** conforming. The work has no open finding.
+- **Finding 2:** accepted as recorded.
+- **Findings 1, 3, 4 and 5:** resolved.
+- **New finding (report, minor):** three places still said the rule credits "any earlier
+  `sys.path` call": the Scope decision's table and in-class miss, and referral 2. All three now
+  name `insert` and `append`. This report revision does not change the work, so no further review
+  is owed.
