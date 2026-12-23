@@ -28,7 +28,7 @@ Facts to re-verify when a slice starts: the modes and flags are in `args.go` (`-
 
 ### Phase 1: slices that do not touch the server loop
 
-- [ ] ⬜ **Task 1.1 (#720)**: default launch is async copy, hotspot off, viewer off, one confirm with a bounded re-prompt; other combinations come from the config file. Red first: tests pin the default config values, the single prompt, and that the hotspot and viewer do not start.
+- [ ] ⬜ **Task 1.1 (#720)**: default launch is async copy, hotspot off, viewer off, one confirm; other combinations come from the config file's `LAUNCH_*` keys. The bounded re-prompt is dropped: the confirm is a two-row choice (start or cancel), so no answer can be invalid. With no gum or fzf there is no confirm, so the plain default mode (no copy) starts and the configured launch never does. Red first: tests pin the default config values, the single prompt, that the hotspot and viewer do not start, and the no-picker case.
 - [ ] ⬜ **Task 1.2 (#724)**: recovery goes through the mount and copies only the files missing on the remote, as `--async-copy` does; the `--push` help text and the recovery advice change; this task decides whether `--push` is removed or kept only where the mount is down, and records the decision in the journal before the code. Red first: recovery writes under the mount path and skips files already present.
 
 ### Phase 2: the server loop (in this order)

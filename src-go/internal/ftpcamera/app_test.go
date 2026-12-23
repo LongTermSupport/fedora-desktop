@@ -241,13 +241,14 @@ func TestLauncherBrokenChooserIsAFailure(t *testing.T) {
 	k.wantErr("ERROR: the launcher could not ask: ")
 }
 
-// E8, E9, B9, issue 720: no chooser, the note, the configured launch started without the confirm.
-func TestNoChooserNoteAndConfiguredLaunch(t *testing.T) {
+// E8, E9, B9, issue 720: no chooser, the note, and the plain default mode (no copy): the configured
+// launch is only ever started after a confirm, so a run that cannot show one never uploads unasked.
+func TestNoChooserNoteAndPlainDefaultMode(t *testing.T) {
 	k := newKit(t)
 	k.path("systemd-inhibit")
 	k.wantCode(k.run(), term.ExitOK)
-	k.wantErr("Note: neither 'gum' nor 'fzf' is installed — TUI unavailable.\n  Starting the configured launch (async-copy, no hotspot, no viewer) without asking.\n  Run 'ftp-camera --help' for the full flag list, or install gum/fzf to get the confirm.\n")
-	if e := k.fake.Execs(); len(e) != 1 || e[0].Line() != inhibitPrefix+" --async-copy" {
+	k.wantErr("Note: neither 'gum' nor 'fzf' is installed — TUI unavailable.\n  Starting default FTP-server mode (no copy): the configured launch (async-copy, no hotspot, no viewer)\n  starts only after a confirm. Run 'ftp-camera --help' for the full flag list, or install gum/fzf.\n")
+	if e := k.fake.Execs(); len(e) != 1 || e[0].Line() != inhibitPrefix+" --no-tui" {
 		t.Fatalf("execs %v", e)
 	}
 }

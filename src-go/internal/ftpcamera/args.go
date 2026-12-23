@@ -257,9 +257,9 @@ func (c *cli) launch(ctx context.Context) ([]string, term.ExitCode, bool) {
 	}
 	if q == nil {
 		c.err.f("Note: neither 'gum' nor 'fzf' is installed — TUI unavailable.\n")
-		c.err.f("  Starting the configured launch (%s) without asking.\n", l.summary())
-		c.err.f("  Run 'ftp-camera --help' for the full flag list, or install gum/fzf to get the confirm.\n")
-		return l.flags(), term.ExitOK, true
+		c.err.f("  Starting default FTP-server mode (no copy): the configured launch (%s)\n", l.summary())
+		c.err.f("  starts only after a confirm. Run 'ftp-camera --help' for the full flag list, or install gum/fzf.\n")
+		return nil, term.ExitOK, true
 	}
 	start := launchStartRow(l.mode, l.hotspotWord(), l.viewerWord())
 	got, err := q(ctx, ui.Here(launchCrumb), launchHeader, start, []string{start, launchCancelRow}, "20%")
