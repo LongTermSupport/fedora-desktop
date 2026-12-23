@@ -27,6 +27,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/releasever"
 )
@@ -72,6 +73,21 @@ type Source interface {
 	Releases(ctx context.Context, repo string) ([]Release, error)
 	Asset(ctx context.Context, repo, tag, name string) ([]byte, error)
 	Tag(ctx context.Context, repo, tag string) (Tag, error)
+}
+
+// readOnce answers a second read of a file, or of its absence, with the first one's result: the
+// sums compared with the lock are then the sums that are returned.
+type readOnce struct {
+	Source
+	files map[string]func() ([]byte, error)
+}
+
+func (s readOnce) Asset(ctx context.Context, repo, tag, name string) ([]byte, error) {
+	at := tag + "/" + name
+	if s.files[at] == nil {
+		s.files[at] = sync.OnceValues(func() ([]byte, error) { return s.Source.Asset(ctx, repo, tag, name) })
+	}
+	return s.files[at]()
 }
 
 // Verifier checks a signature against one public key. A signature that does not verify is false
@@ -133,6 +149,7 @@ type Resolver struct {
 // Resolve picks the release row allows on a host that has lock (nil: nothing yet). The locked
 // version itself is the answer when nothing newer verifies.
 func (r Resolver) Resolve(ctx context.Context, row Row, lock *Locked) (Result, error) {
+	r.Source = readOnce{Source: r.Source, files: map[string]func() ([]byte, error){}}
 	list, err := r.Source.Releases(ctx, row.Repo)
 	if err != nil {
 		return Result{}, fmt.Errorf("%s: its releases could not be listed: %w", row.Tool, err)
@@ -257,12 +274,10 @@ func (r Resolver) checkTag(ctx context.Context, row Row, c Candidate) error {
 	if _, err = r.signer(ctx, row.TagKeys, tagNamespace, t.Payload, t.Signature); err != nil {
 		return fmt.Errorf("the tag %s: %w", c.Tag, err)
 	}
-	headers, _, _ := strings.Cut(string(t.Payload), "\n\n")
-	lines := strings.Split(headers, "\n")
-	for _, want := range []string{"object " + c.Commit, "type commit", "tag " + c.Tag} {
-		if !slices.Contains(lines, want) {
-			return fmt.Errorf("%w: the signed tag does not say %q", ErrIdentity, want)
-		}
+	// git writes these three first and in this order.
+	want := "object " + c.Commit + "\ntype commit\ntag " + c.Tag + "\n"
+	if !strings.HasPrefix(string(t.Payload), want) {
+		return fmt.Errorf("%w: the signed tag does not start with %q", ErrIdentity, want)
 	}
 	return nil
 }
@@ -299,6 +314,9 @@ func parseSums(text string) (map[string]string, error) {
 	return out, nil
 }
 
+// fullCommit is a whole commit id, SHA-1 or SHA-256.
+var fullCommit = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+
 // identity reads the commit from the file that names the release, once that file names tag: a
 // JSON manifest (version without its v, and commit), or two lines, the tag and the commit.
 func identity(name, tag string, data []byte) (string, error) {
@@ -316,5 +334,8 @@ func identity(name, tag string, data []byte) (string, error) {
 	if version != tag {
 		return "", fmt.Errorf("%w: %s says %q, the tag is %s", ErrIdentity, name, version, tag)
 	}
-	return commit, nil // held to the signed tag's own commit by checkTag
+	if !fullCommit.MatchString(commit) {
+		return "", fmt.Errorf("%w: %s says %q, which is no full commit id", ErrIdentity, name, commit)
+	}
+	return commit, nil
 }

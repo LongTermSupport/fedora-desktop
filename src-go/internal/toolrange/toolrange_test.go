@@ -81,6 +81,7 @@ type spec struct {
 	tagKey, tagSpace     string
 	saysVersion, saysTag string
 	saysCommit           string
+	tagHead              string // put before the tag object's own headers
 	noIdentity           bool
 	draft, pre           bool
 	content              string
@@ -116,7 +117,7 @@ func (w *world) publish(s spec) {
 	for name, b := range files {
 		w.files[tag+"/"+name] = b
 	}
-	payload := []byte("object " + commit + "\ntype commit\ntag " + or(s.saysTag, tag) + "\ntagger t <t@example.com> 1 +0000\n\nx\n")
+	payload := []byte(s.tagHead + "object " + commit + "\ntype commit\ntag " + or(s.saysTag, tag) + "\ntagger t <t@example.com> 1 +0000\n\nx\n")
 	w.tags[tag] = toolrange.Tag{Payload: payload, Signature: signed(or(s.tagKey, tagKey), or(s.tagSpace, "git"), payload)}
 	w.list = append(w.list, toolrange.Release{Tag: tag, Draft: s.draft, Prerelease: s.pre})
 }
@@ -187,7 +188,8 @@ func TestAReleaseThatDoesNotVerifyIsRefusedByName(t *testing.T) {
 		"signed files name no version":       {spec{noIdentity: true}, toolrange.ErrIdentity},
 		"signed files name another commit":   {spec{saysCommit: commitB}, toolrange.ErrIdentity},
 		"the tag object names another tag":   {spec{saysTag: "v0.1.79"}, toolrange.ErrIdentity},
-		"the commit is not a full commit id": {spec{saysCommit: "aaaa"}, toolrange.ErrIdentity},
+		"the commit is not a full commit id": {spec{commit: "aaaa"}, toolrange.ErrIdentity},
+		"the tag object names two commits":   {spec{tagHead: "object " + commitB + "\n"}, toolrange.ErrIdentity},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld()
@@ -335,17 +337,37 @@ func TestTheIdentityFileIsCheckedAgainstTheSums(t *testing.T) {
 	}
 }
 
+// Two reads could differ: the first match the lock, the second be what is installed. A file that
+// was missing is not asked for again either.
 func TestNoFileIsFetchedTwice(t *testing.T) {
-	w := newWorld()
-	w.publish(spec{version: "0.1.80"})
-	if _, err := resolve(w, row(t, "^0.1.72"), nil); err != nil {
-		t.Fatal(err)
-	}
-	seen := map[string]bool{}
-	for _, at := range w.got {
-		if seen[at] {
-			t.Fatalf("%s fetched twice", at)
-		}
-		seen[at] = true
+	for name, tc := range map[string]struct{ lock, unsigned bool }{
+		"no lock":                     {},
+		"the locked version":          {lock: true},
+		"the locked version unsigned": {lock: true, unsigned: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld()
+			w.publish(spec{version: "0.1.80"})
+			var lock *toolrange.Locked
+			if tc.lock {
+				lock = locked(t, w)
+			}
+			want := error(nil)
+			if tc.unsigned {
+				delete(w.files, "v0.1.80/"+toolrange.SumsName+".sig")
+				want = toolrange.ErrNone
+			}
+			w.got = nil
+			if _, err := resolve(w, row(t, "^0.1.72"), lock); !errors.Is(err, want) {
+				t.Fatal(err)
+			}
+			seen := map[string]bool{}
+			for _, at := range w.got {
+				if seen[at] {
+					t.Fatalf("%s fetched twice", at)
+				}
+				seen[at] = true
+			}
+		})
 	}
 }

@@ -180,4 +180,8 @@ func TestACheckThatCouldNotRunIsAnErrorNotARefusal(t *testing.T) {
 	if _, err := v.ID("not a key"); !errors.Is(err, toolrange.ErrRow) {
 		t.Fatalf("%v", err)
 	}
+	twoLines := releaseKey + "\n* " + otherKey
+	if _, err := v.Verify(context.Background(), twoLines, "file", nil, nil); !errors.Is(err, toolrange.ErrRow) {
+		t.Fatalf("%v", err)
+	}
 }

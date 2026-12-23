@@ -23,6 +23,9 @@ const principal = "signer"
 // Verify implements Verifier. A refusal and a signature file ssh-keygen cannot read are both
 // "does not verify"; only an ssh-keygen that could not run is an error.
 func (s SSHVerifier) Verify(ctx context.Context, key, namespace string, message, signature []byte) (ok bool, err error) {
+	if !publicKey.MatchString(key) {
+		return false, fmt.Errorf("%w: %q is not a public key", ErrRow, key) // it becomes a line of a file
+	}
 	dir, err := os.MkdirTemp("", "toolrange-")
 	if err != nil {
 		return false, err
