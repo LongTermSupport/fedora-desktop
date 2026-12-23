@@ -5854,8 +5854,9 @@ status handed to any other function (a local helper that compares it, `slices.Co
 passing statuses, `t.Fatalf`), an index or map lookup keyed by it, a composite literal's field
 and a return are all flagged, after the judge has failed the run and under its `TimedOut` too (see
 below). Not flagged: an argument to `fmt.Errorf`, semgrep in text mode (`--version`), another
-program, and a `Code` field of another type. **Not caught**: a run whose
-argv is built in one function and whose result is judged in another (the cross-function rule
+program, and a `Code` field of another type. A constant path ending in `/semgrep` is read as the
+program even where it names a directory, so beside a JSON flag it would be a false report (none in
+the tree). **Not caught**: a run whose argv is built in one function and whose result is judged in another (the cross-function rule
 over `go/analysis` facts is the next wider rule, not built; referred to the owner in
 `CLAUDE/DBF/2026-12-19-semgrep-exit-judged.md`), a program name or flag computed at run time, a
 status read through another type than `proc.Result`, a status rewritten by a runner wrapper that
