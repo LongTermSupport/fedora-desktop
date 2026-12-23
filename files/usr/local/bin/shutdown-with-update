@@ -220,11 +220,15 @@ fi
 # sessions are the desktop user's. Refused rather than run unwarned — an agent killed
 # mid-step by an unannounced power-off is what the warning exists to prevent.
 [ "$SUDO_USER" != root ] || refuse "run ${0##*/} through sudo from the desktop user whose ccy sessions are to be warned, not from a root shell"
-# Status captured explicitly: under strict mode a failed getent would otherwise abort
-# with no message at all, two lines before the one that names the problem.
-if ! user_home="$(getent passwd "$SUDO_USER" | cut -d: -f6)" || [ -z "$user_home" ]; then
-    refuse "could not resolve a home directory for $SUDO_USER (getent passwd), so ccy-sessions cannot be found"
-fi
+# getent's status, read: 2 is its "no such user"; any other non-zero is getent failing (bad
+# arguments, an unknown database), which is said with its exit, never as no such user.
+getent_status=0 && passwd_entry="$(getent passwd "$SUDO_USER")" || getent_status=$?
+case "$getent_status" in
+0) user_home="$(cut -d: -f6 <<<"$passwd_entry")" ;;
+2) refuse "$SUDO_USER has no passwd entry (getent passwd exited 2), so ccy-sessions cannot be found" ;;
+*) refuse "getent passwd $SUDO_USER exited $getent_status, so the home directory, and with it ccy-sessions, cannot be found" ;;
+esac
+[ -n "$user_home" ] || refuse "the passwd entry of $SUDO_USER names no home directory, so ccy-sessions cannot be found"
 [ -r "$AUDIENCE_FILE" ] || refuse "$AUDIENCE_FILE is missing, so it is not known whether ccy is installed; playbooks/imports/play-basic-configs.yml deploys it"
 # A consumer install has no ccy or cc (play-claude-yolo.yml ends itself there), so no session
 # can be running and every call to them is /usr/bin/true. Decided by the root-owned record the

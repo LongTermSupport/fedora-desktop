@@ -37,7 +37,7 @@ files/home/bashrc-includes/history-search.bash	30	1	47	ui
 files/usr/lib/systemd/system-sleep/resuspend-aborted-suspend	91	2	95	-
 files/usr/local/bin/agent-bus	119	9	124	-
 files/usr/local/bin/compress	96	2	63	-
-files/usr/local/bin/shutdown-with-update	284	10	295	-
+files/usr/local/bin/shutdown-with-update	258	10	278	-
 files/usr/local/bin/uncompress	106	2	80	-
 files/usr/local/sbin/agent-bus-install	983	62	1152	assoc,data
 files/usr/local/sbin/fedora-desktop-self-update	92	2	99	-
