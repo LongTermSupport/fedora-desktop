@@ -1237,6 +1237,13 @@ is reported as a failed query); `release.bash` 151 152 (`git config || refuse`) 
 leaves the command's own non-zero exit, so it is reported as failing, never rewritten to
 clean).
 
+Correction: the conformance reader found the `collect-diagnostics.bash:198` sentence above
+false. It read: "`collect-diagnostics.bash:198` (a failing grep leaves the command's own
+non-zero exit, so it is reported as failing, never rewritten to clean)". The grep at 198 read
+the probe's whole file, whose header quotes the pattern, so it always matched, and every
+failure of the three probes was rewritten to clean. The table's "out of the class" for the
+file is wrong for the same reason. Fixed in the unit "`collect-diagnostics`" below.
+
 **`vault.bash`: blocked by the guard (R-SECRET-SCRIPT-AUTHOR on the function name).** An Edit
 of `cmd_set` was refused because its text kept an existing line naming the vault password
 check function, which the guard read as a vault password file. Three edits that had landed
@@ -1537,6 +1544,46 @@ Slips and refusals during the review fixes:
 
 - Seen, not worked around: the gate does not flag the two `if sudo firewall-cmd --query-rich-rule=... >/dev/null` queries, the defect of #754, nor `if is_on` in `status`.
   A rule gap, reported.
+
+### Unit U1: `collect-diagnostics`
+
+- The defect: `capture_treat_empty_as_clean` writes a header into the probe's file that quotes
+  its pattern ("exit-non-zero with output matching /<pattern>/"), runs the probe into the same
+  file, and on a non-zero exit greps that file for the pattern. The grep always matched its own
+  header, so every failure of `systemctl list-unit-files --state=masked` and of both `ausearch`
+  probes was rewritten to 0 as "clean / no findings", in the file, the manifest and the README's
+  count of non-zero exits. Only the probe's own words were meant to make a failure clean.
+
+- The file had no tests. `fc7028deb` adds `scripts/test-collect-diagnostics.bash`, 15 checks of
+  its current behaviour. The script reads the whole machine as root, so the suite never runs
+  it: it loads the script's own text up to the line that starts the collection (the argument
+  check, the user lookups, the manifest header and the capture functions, unchanged), and
+  calls the functions against a fake probe on PATH, with `id`, `getent`, `hostname` and `date`
+  faked too. It checks each file's text whole, the manifest row and the progress line.
+
+- `06b032d8c` cuts code lines and statements and changes no behaviour: `capture` takes the
+  probe's exit as `"$@" >> "$outfile" 2>&1 || rc=$?` instead of an if/else. The measure goes
+  from 360/9/365 to 356/9/364. The suite's output is byte-identical before and after (compared
+  with `cmp`). That commit on its own fails `qa-bash-limits`; the row is lowered in the green.
+
+- `4447eea2b` red (5 failing checks, 16 passed): ausearch's 1 with its own error (row, progress
+  line and file), systemctl's 1 failing to reach the bus, and a silent exit 4, each rewritten
+  to 0. `b95051ea9` green: the probe runs into a file of its own, which is appended to the
+  probe's file after the header, grepped alone and removed. 21 passed. Each probe file the
+  suite held before is unchanged byte for byte. The measure is 352/9/365, and the row is
+  lowered to that.
+
+- `scripts/qa-probe-exit-rules.bash` on the file reports one finding, the grep (line 191),
+  as it reported the old one at 198. It is out of the class now: a failing grep (2) leaves the
+  probe's own non-zero exit, so the capture is reported as failing, never rewritten to clean.
+
+- The suite is the gate `collect-diagnostics` (`scripts/qa-gates.tsv`, `CLAUDE/QA.md`,
+  `addedAfterPort`).
+
+- Seen, not worked around: the edit lint hook (R-LINT-FAILURE) blocks every edit of the script
+  on seven SC2016 infos on lines not touched (the `capture_sh` snippets are single-quoted on
+  purpose), where `qa-bash` holds info findings advisory. The edits had landed; nothing was
+  changed for them. Reported to the coordinator for filing.
 
 ## Decisions referred to the owner
 
