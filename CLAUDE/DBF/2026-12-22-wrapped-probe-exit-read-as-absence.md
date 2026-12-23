@@ -1408,10 +1408,17 @@ Slips and refusals during the review fixes:
 
 ### Unit U1d: deployed scripts (first part)
 
-- `tasks/probe-lib.yml` installs `probe-status.bash` and `probe.bash` to the root-owned
-  `/usr/local/lib/fedora-desktop/` (directory 0755, files 0644). No deployed script sources them
-  yet. No script that runs as root or under sudo may take the library's path from its
-  environment.
+- `tasks/probe-lib.yml` was added here to install `probe-status.bash` and `probe.bash` to the
+  root-owned `/usr/local/lib/fedora-desktop/`. Three plays imported it, each with a comment
+  saying its script sources the helpers (`play-basic-configs` for `shutdown-with-update` and
+  `ssh-keys-rekey`, `play-docker-in-lxc-support`, `play-remote-desktop-toggle`). The later
+  units fixed `shutdown-with-update`, `docker-in-lxc` and `rdt` inline instead, and
+  `ssh-keys-rekey` is held on the owner's list, so no deployed script sourced the helpers and
+  the comments were false (found by the rdt unit's reader). The task file, its three imports
+  and its probe-census row were removed together. It had never reached a protected branch, so
+  no host has the directory to clean up. Porting the three scripts to the shared helpers is a
+  later choice, listed in the hand-off, not done here. A script that runs as root or under sudo
+  and does source the helpers must never take their path from its environment.
 - `gshell-nested`, `lan-scan` and `qnap-finder` were fixed in place, each with a red and a green
   commit, and every pipeline in each was audited for `pipefail`. One behaviour change that the
   lan-scan green's message did not name: `lan-scan watch` now exits non-zero, with no message

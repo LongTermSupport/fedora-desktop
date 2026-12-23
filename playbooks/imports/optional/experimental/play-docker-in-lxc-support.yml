@@ -101,10 +101,6 @@
           Raise it (for example via /etc/sysctl.d/) and re-run this play.
         success_msg: "Unprivileged user namespaces are available"
 
-    # docker-in-lxc sources the probe helpers (issue #719).
-    - name: Install the Probe Helper Libraries
-      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/probe-lib.yml"
-
     - name: Install Docker-in-LXC Script
       ansible.builtin.copy:
         src: "{{ root_dir }}/files/var/local/docker-in-lxc"

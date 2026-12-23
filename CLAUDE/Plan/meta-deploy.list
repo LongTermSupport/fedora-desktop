@@ -383,3 +383,14 @@ playbooks/imports/optional/common/play-btrfs-maintenance.yml
 # `wsi --paste-rule org.lightning_matrix.Lightning` (with no rules file:
 # {"rule":0,...}).
 playbooks/imports/optional/common/play-speech-to-text.yml
+
+# Probe fixes, issues #719 and #754 (no prompt beyond the run's one sudo priming; no reboot).
+# The run picks only the changed plays that have already run on this host. It is expected to
+# pick up play-remote-desktop-toggle.yml (rdt: a firewall query or service check that fails
+# now stops rdt with exit 3 and a message naming the check, where `rdt off` used to print OFF
+# and leave the rule open) and play-docker-in-lxc-support.yml (docker-in-lxc: each probe's
+# failure stops it, naming the probe). An optional play that never ran here is not installed.
+# play-basic-configs.yml, which installs shutdown-with-update's getent fix, is the named entry
+# above. Report the PLAY RECAP lines, the plays the run named, and what `rdt status; echo $?`
+# prints (ON and 0, or OFF and 1).
+changed-plays-probe-fixes
