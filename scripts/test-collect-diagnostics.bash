@@ -189,6 +189,25 @@ check "a silent exit 4: not rewritten, row 4, the file's exit 4" $'05-logs\taudi
     "$rows $(grep '^# Exit code:' "$OUT/05-logs/audit-anomaly.txt")"
 check "  the output directory holds only the probe's file and the manifest" \
     $'05-logs\n05-logs/audit-anomaly.txt\n_manifest.tsv' "$(cd "$OUT" && find . -mindepth 1 -printf '%P\n' | sort)"
+# The clean-pattern grep failing to read (its 2) must leave the probe's exit: the probe's output
+# matches the pattern here, so only the grep's failure can keep it from being rewritten. The
+# fake grep answers 2 to the script's -qE read and is gone after this one run.
+real_grep="$(command -v grep)"
+cat >"$BIN/grep" <<EOF
+#!/usr/bin/env bash
+if [ "\$1" = "-qE" ]; then
+    echo "grep: \$3: Input/output error" >&2
+    exit 2
+fi
+exec "$real_grep" "\$@"
+EOF
+chmod 755 "$BIN/grep"
+TEST_OUT="0 unit files listed." TEST_RC=1 \
+    run capture_treat_empty_as_clean 04-systemd masked-unit-files '0 unit files listed' "${UNITS[@]}"
+rm "$BIN/grep"
+check "the clean-pattern grep cannot read (2): not rewritten, row 1, the file's exit 1" \
+    $'04-systemd\tmasked-unit-files\t1 # Exit code: 1' \
+    "$rows $("$real_grep" '^# Exit code:' "$OUT/04-systemd/masked-unit-files.txt")"
 
 echo ""
 echo "RESULT: passed: $passed failed: $failed"

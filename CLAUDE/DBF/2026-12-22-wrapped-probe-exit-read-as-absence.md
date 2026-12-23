@@ -1587,6 +1587,10 @@ Slips and refusals during the review fixes:
 - `scripts/qa-probe-exit-rules.bash` on the file reports one finding, the grep (line 191),
   as it reported the old one at 198. It is out of the class now: a failing grep (2) leaves the
   probe's own non-zero exit, so the capture is reported as failing, never rewritten to clean.
+  The suite's case "the clean-pattern grep cannot read (2)" shows it: a fake grep answers 2
+  while the probe's output matches the pattern, and the row and the file keep the probe's
+  exit 1. Against a copy whose grep reads its 2 as a match, that case alone fails (21 passed,
+  1 failed); at the tip all 22 pass.
 
 - The suite is the gate `collect-diagnostics` (`scripts/qa-gates.tsv`, `CLAUDE/QA.md`,
   `addedAfterPort`).
