@@ -138,7 +138,8 @@ installs from it.
 - [ ] ⬜ **Task 2.3**: The plays and `tasks/` files read the lock. A host with no lock gets its
   first one from today's pin, so the change-over moves no version.
 - [ ] ⬜ **Task 2.4**: The self-update and the table's checks. Dropping a check under `qa/` loosens a
-  rule, so each one goes to the owner by name before it is removed.
+  rule, so each one goes to the owner by name before it is removed. The pin-floor test reads the two
+  `.pin` files, so it is pointed at the range's lower bound here, before Task 3.2 deletes them.
 
 ### Phase 3: prove and switch
 
