@@ -252,6 +252,20 @@ boot_enabled = task("Enable the LXC Boot Unit While an LXC Member Is Present", "
 if len(starts_conditions) != 1 or not isinstance(print_argv, str):
     sys.exit("the play has no one input condition on teamchat_lxc_seat_restore_starts_containers, or its print argv is not one template")
 
+# The boot unit's last status of the LXC set goes once no LXC member is present, after the record
+# unit's stop, so verify-restore finds no set to restore on a host that retired its LXC seats.
+status_name = "Remove the LXC Set Status Once No LXC Member Is Present"
+status_task = task(status_name, "ansible.builtin.file")
+status_file = status_task["ansible.builtin.file"]
+names = [t.get("name") for t in play["tasks"]]
+status_path = status_file.get("path", "").replace("{{ tc_status_root }}", play["vars"]["tc_status_root"])
+if status_file.get("state") != "absent" or status_path != "/var/lib/teamchat-status/lxc-set.json":
+    sys.exit(f"{status_name!r} does not remove /var/lib/teamchat-status/lxc-set.json: {status_file!r}")
+if names.index(status_name) < names.index("Run the LXC Record Unit While an LXC Member Is Present"):
+    sys.exit(f"{status_name!r} runs before the record unit is stopped")
+if not isinstance(status_task.get("when"), str):
+    sys.exit(f"{status_name!r} has no one when condition")
+
 
 def expression(template):
     if not (template.startswith("{{ ") and template.endswith(" }}")):
@@ -279,7 +293,8 @@ for name, (extra, members) in starts_cases.items():
     }]
     renders = {"failed": f"{reg}_check.failed",
                "record": f"[{expression(record_enabled['enabled'])}, {expression(record_enabled['state'])}]",
-               "boot": expression(boot_enabled["enabled"])}
+               "boot": expression(boot_enabled["enabled"]),
+               "status_removed": status_task["when"]}
     if name != "starts-quoted":
         renders["argv"] = expression(print_argv)
     body.append({
@@ -392,9 +407,11 @@ check "false: the boot unit is printed without it, so it runs only reconcile" \
     "$admin_print, \"--no-container-start\", \"teamchat-lxc-boot.service\"]" "$(field starts-false 'r["argv"]')"
 check "a present member: the record unit is enabled and started" '[true, "started"]' "$(field starts-unset 'r["record"]')"
 check "a present member: the boot unit is enabled" "true" "$(field starts-false 'r["boot"]')"
+check "a present member: the LXC set's status is kept" "false" "$(field starts-unset 'r["status_removed"]')"
 for name in starts-no-member starts-absent-member; do
     check "$name: the record unit is disabled and stopped" '[false, "stopped"]' "$(field "$name" 'r["record"]')"
     check "$name: the boot unit is disabled" "false" "$(field "$name" 'r["boot"]')"
+    check "$name: the LXC set's status is removed" "true" "$(field "$name" 'r["status_removed"]')"
 done
 
 echo "=== playbook-main.yml's import of the play (Plan 00282 Task 1.1) ==="
