@@ -684,7 +684,11 @@ its `ExitCount` spec it is `qa/cmd/qa-exit-count` and `scripts/qa-exit-count.bas
 `.semgrep/exit-count.yml` (`exit-count-read-as-code`, Plan 00286; Python only, proven against
 `.semgrep/exit-count.py`). Given its `StatvfsSize` spec it is `qa/cmd/qa-statvfs-size` and
 `scripts/qa-statvfs-size.bash`, the gate for `.semgrep/statvfs-size.yml` (`statvfs-block-size`,
-Plan 00290; Python only, proven against `.semgrep/statvfs-size.py`). A
+Plan 00290; Python only, proven against `.semgrep/statvfs-size.py`). Given its `PathRunImport`
+spec it is `qa/cmd/qa-path-run-import` and `scripts/qa-path-run-import.bash`, the gate for
+`.semgrep/path-run-import.yml` (`path-run-import-unbootstrapped`, issue #708; Python only, proven
+against `.semgrep/path-run-import.py`, its two all-silent fixtures held silent by the command's
+real-semgrep tests). A
 file every rule of its language excludes by `paths.exclude` is never handed to semgrep (S10a);
 the glob matcher is `semgrepreport.CompileExcludes`, shared with the ghscopes engine.
 

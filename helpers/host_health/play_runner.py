@@ -26,11 +26,14 @@ from __future__ import annotations
 
 import argparse
 import os
+import pathlib
 import posixpath
 import re
 import sys
 from collections.abc import Callable, Iterable, Mapping
 from typing import TextIO
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.play_ledger import changed_plays, check_freshness, freshness, ledger, store
 

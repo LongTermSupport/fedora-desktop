@@ -49,6 +49,7 @@ import contextlib
 import io
 import json
 import os
+import pathlib
 import pwd
 import re
 import signal
@@ -60,6 +61,8 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Protocol, TextIO
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.play_lock import lock as play_lock
 from helpers.self_update import affected_plays, alerts, gate, published, update

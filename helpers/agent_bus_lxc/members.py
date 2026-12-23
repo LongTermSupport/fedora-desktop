@@ -78,6 +78,8 @@ import weakref
 from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import TextIO, TypeVar
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.agent_bus import checkout, registry, teamfile
 from helpers.agent_bus_lxc import applied_record, derive
 from helpers.pingbus import config, protocol
