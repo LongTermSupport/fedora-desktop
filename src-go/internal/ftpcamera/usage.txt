@@ -75,11 +75,23 @@ files in the root we don't want to surface).
 Async modes do the same EXIF-based sort the closing pass does, but as soon
 as each upload completes — no end-of-session bulk move.
 
+Arrivals: an upload is taken from the upload directory itself (inotify), not
+from the vsftpd log, so a rotated log cannot hide one. A file is handled only
+once it is closed and untouched for UPLOAD_STABLE_SECS (default 10 seconds, a
+guess at the camera's reconnect time; raise it if a resend is sorted while it
+is still arriving). Any new write to the same name restarts the wait. A cut-off
+arrival counts once it has settled, so the repeat warning can count one more
+than vsftpd's own log would.
+Transfer speed for the weak-link advisory is measured from the first write
+to the close, so it includes the camera's own pauses and is not the figure
+vsftpd logs; a file whose start the watch did not see is said so and not
+checked. Files still arriving when you stop are left in the upload root.
+
 Completeness: every file is structurally verified before it is sorted or
-copied, in ALL modes. vsftpd's "OK UPLOAD" is NOT proof the file arrived
+copied, in ALL modes. A close of the file is NOT proof it arrived
 whole — in FTP the client signals end-of-file on STOR by closing the data
 connection, so a link that drops that connection mid-transfer looks exactly
-like a clean finish and gets logged OK with whatever bytes arrived. JPEGs
+like a clean finish with whatever bytes arrived. JPEGs
 are checked for their SOI/EOI markers; ARW and video are validated with
 exiftool. A fragment is left in the upload root and never enters the
 library. If the camera re-sends the same frame endlessly, truncation is
@@ -90,7 +102,8 @@ or throughput drops below LINK_SLOW_KBS (default 500 KB/s), ftp-camera says
 so once and tells you to move the camera next to the router. Camera
 transmitters are much weaker than a laptop's, so a link that looks fine on
 the laptop can still be too weak for the camera. Tune with the environment
-variables LINK_SLOW_KBS, LINK_REPEAT_THRESHOLD and LINK_RATE_MIN_BYTES.
+variables LINK_SLOW_KBS, LINK_REPEAT_THRESHOLD, LINK_RATE_MIN_BYTES and
+UPLOAD_STABLE_SECS.
 --async-copy then copies each sorted file into the local rclone mount
 (same write-through path --copy uses) via a tmp-then-rename so a crash
 mid-copy can't leave a truncated file masquerading as complete; the VFS
