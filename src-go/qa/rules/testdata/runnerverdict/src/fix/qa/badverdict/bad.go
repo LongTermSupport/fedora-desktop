@@ -4,6 +4,7 @@ package badverdict
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"fix/qa/internal/proc"
 	"fix/qa/runwrap"
@@ -21,6 +22,16 @@ func vuln(ctx context.Context, r proc.Runner) error {
 		return errFailed
 	}
 	return nil
+}
+
+// Passed to a call that does not judge it, then read by its code here.
+func printedThenRead(ctx context.Context, r proc.Runner) int {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return -1
+	}
+	fmt.Println(res)
+	return res.Code // want `project_runner_verdict_dropped`
 }
 
 // One variable for two runs: the first run's verdicts say nothing of the second.
