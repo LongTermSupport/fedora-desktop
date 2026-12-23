@@ -51,6 +51,7 @@ import (
 	"unicode"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootpath"
 )
@@ -747,7 +748,14 @@ func gitWith(dir, stdin string, env []string, args ...string) (string, error) {
 	defer cancel()
 	// A fetch at session start has no one to answer a password or passphrase prompt.
 	env = append(slices.Clone(env), "GIT_TERMINAL_PROMPT=0", "SSH_ASKPASS_REQUIRE=never")
-	cmd := proc.Cmd{Argv: append([]string{"git"}, args...), Dir: dir, Env: env}
+	// dir is the root plan-drift was given: a root inside another checkout is refused, never
+	// compared as that checkout's plans (issue #752).
+	tree, err := gittree.Open(ctx, proc.OS{}, filepath.EvalSymlinks, dir)
+	if err != nil {
+		return "", err
+	}
+	cmd := tree.Cmd(args...)
+	cmd.Env = env
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
