@@ -277,8 +277,14 @@
     # ── compress / uncompress ────────────────────────────────────────────────────
     - name: Preflight - assert ncompress is not installed (conflicts with our compress/uncompress)
       ansible.builtin.command: rpm -q ncompress
+      environment:
+        LC_ALL: C
       register: ncompress_check
-      failed_when: false  # FAIL-FAST-OK: probe — we want the non-zero exit path here
+      # rpm exits 1 for "not installed" and for its own errors alike: only the 1 that says
+      # "is not installed" is the answer, any other failure stops the play.
+      failed_when: >-
+        ncompress_check.rc != 0
+        and not (ncompress_check.rc == 1 and 'is not installed' in ncompress_check.stdout)
       changed_when: false
       check_mode: false
       tags: compression-helpers

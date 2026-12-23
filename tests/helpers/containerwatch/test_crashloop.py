@@ -16,9 +16,13 @@ container that has already been stopped. The `running` gate exists for that, and
 import contextlib
 import io
 import os
+import pathlib
 import shutil
+import sys
 import tempfile
 import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
 
 from helpers.containerwatch import cli, crashloop
 

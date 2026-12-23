@@ -106,6 +106,12 @@ class Apply(unittest.TestCase):
         self.assertIn("lxcbr0", out["note"])
         self.assertIn("no LXC", out["note"])
 
+    def test_absent_bridge_does_not_claim_lxc_is_not_installed(self):
+        """Issue #711: a missing lxcbr0 is also lxc-net stopped or not up yet."""
+        note = bridge.apply(None, self.teams())["note"]
+        self.assertNotIn("not installed", note)
+        self.assertIn("lxc-net", note)
+
     def test_input_not_mutated(self):
         teams = self.teams()
         bridge.apply("192.0.2.0/24", teams)

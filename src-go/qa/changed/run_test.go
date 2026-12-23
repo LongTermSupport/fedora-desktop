@@ -668,6 +668,39 @@ func TestNothingChangedWithHeadAheadOfItsLineIsNotAPass(t *testing.T) {
 	}
 }
 
+// Issue #719: git rev-parse --verify --quiet exits 1 for a ref that is not there and 128 when
+// git itself failed. A git that could not answer is not "no protected line exists on origin".
+func TestARevParseThatFailsIsNotALineAbsentOnOrigin(t *testing.T) {
+	w := newRunWorld(t)
+	w.protectF44()
+	w.commitWork()
+	w.runner.replies["git rev-parse --verify --quiet refs/remotes/origin/"] = proc.Result{Code: 128, Stderr: "fatal: not a git repository\n"}
+	if code := w.main(); code != ExitCannotRun {
+		t.Fatalf("exit %d, want %d; stdout %q", code, ExitCannotRun, w.out.String())
+	}
+	if strings.Contains(w.errOut.String(), "exists on origin") {
+		t.Fatalf("a failed git was read as an absent line:\n%s", w.errOut.String())
+	}
+	if !strings.Contains(w.errOut.String(), "fatal: not a git repository") {
+		t.Fatalf("stderr lacks git's own error:\n%s", w.errOut.String())
+	}
+}
+
+// git merge-base --is-ancestor exits 1 for "not an ancestor" and 128 when it failed: a failure
+// is not "HEAD holds commits the line does not".
+func TestAMergeBaseThatFailsIsNotHeadAhead(t *testing.T) {
+	w := newRunWorld(t)
+	w.protectF44()
+	w.commitWork()
+	w.runner.replies["git merge-base --is-ancestor HEAD refs/remotes/origin/"] = proc.Result{Code: 128, Stderr: "fatal: bad object HEAD\n"}
+	if code := w.main(); code != ExitCannotRun {
+		t.Fatalf("exit %d, want %d; stdout %q", code, ExitCannotRun, w.out.String())
+	}
+	if strings.Contains(w.errOut.String(), "HEAD holds commits") || !strings.Contains(w.errOut.String(), "fatal: bad object HEAD") {
+		t.Fatalf("a failed git was read as HEAD ahead:\n%s", w.errOut.String())
+	}
+}
+
 func TestNothingChangedWithHeadBehindItsLineIsStillTheNoOp(t *testing.T) {
 	w := newRunWorld(t)
 	w.protectF44()

@@ -19,9 +19,12 @@ else. A refusal exits EXIT_INVALID with the reason on stderr and nothing on stdo
 from __future__ import annotations
 
 import json
+import pathlib
 import re
 import sys
 from typing import TextIO
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.stdin_text import stdin_text
 

@@ -67,6 +67,7 @@ gate	plan-tests	scripts/qa-plan-tests.bash	an active plan folder's own Python te
 # The unit suites and rule gates. The count reader wants a 'passed: N' line.
 gate	secret-scan-tests	scripts/test-secret-scan.bash	secret scanner unit tests failed	count
 gate	raw-prune-tests	scripts/test-raw-prune.bash	raw-prune deleted or listed a RAW that has a JPG	count
+gate	check-pinned-versions	scripts/test-check-pinned-versions.bash	check-pinned-versions gave a verdict from GitHub's tag list without saying so	count
 gate	gitleaks-tests	scripts/test-qa-gitleaks.bash	the local gitleaks gate missed a planted secret, scanned an ignored file, or passed with no verdict	count
 gate	planlib-tests	scripts/test-planlib.bash	plan-script library regression tests failed	detail:PASSED [(]library version [0-9.]+[)]
 gate	meta-deploy-queue	scripts/test-meta-deploy.bash	meta-deploy.list queue tests failed	count
@@ -93,6 +94,7 @@ gate	host-prompt-git-unhardened	scripts/qa-prompt-git.bash	a shell prompt given 
 gate	repeated-notice-stacks	scripts/qa-notice-stack.bash	a unit started again and again that sends a new desktop notice each run	count
 gate	exit-count-read-as-code	scripts/qa-exit-count.bash	Python that hands rpm a list of arguments and reads its exit status, a count of the failures, as a fixed code	count
 gate	statvfs-block-size	scripts/qa-statvfs-size.bash	Python that sizes a statvfs block count by anything but the fragment size f_frsize	count
+gate	path-run-import-unbootstrapped	scripts/qa-path-run-import.bash	a runnable Python file that imports this repository's helpers or tests package before putting the checkout root on sys.path	count
 gate	speech-to-text-rules	scripts/qa-speech-to-text-rules.bash	speech-to-text rules: a model judged present without its weights, or a dropdown label that explains itself	count
 gate	hook-handler-rules	scripts/qa-hook-handler-rules.bash	hook handler rules: code the hooks daemon loads resolves a path against the daemon's working directory, matches text against the raw Bash command line outside the one sanctioned judge (judge_raw_command_line of the module _raw_command_judge, trusted by its name, which the impostor rule guards), or reuses a name that judge's exemption trusts	count
 gate	walk-opens-non-regular-file	scripts/qa-walk-open.bash	walk-open rule: Python opens an entry a directory walk found without checking it is a regular file	count

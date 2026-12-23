@@ -337,6 +337,35 @@ each paste, for example `org.gnome.TextEditor`. It is never sent to a terminal, 
 Ctrl+S freezes the screen until Ctrl+Q. With **Debug logging** on, each paste's line in
 `debug.log` names the window class to put in either list.
 
+**Paste rules** set other keys for an app, in batch and streaming mode alike. For example,
+a chat app that sends a message on Ctrl+Enter, where a plain Enter only adds a line. They live
+in `~/.config/speech-to-text/paste-rules.json`, an ordered list, and the first rule whose
+`app` (a regular expression on the window class) matches decides:
+
+```json
+[
+  {"app": "^org\\.lightning_matrix\\.Lightning$", "send_keys": "Ctrl+Enter"},
+  {"app": "^org\\.gnome\\.TextEditor$", "paste_keys": "Ctrl+V", "send_keys": "Enter Ctrl+S"}
+]
+```
+
+- `paste_keys` replaces the paste key; `send_keys` replaces the Enter and the save after
+  it, and `none` sends nothing. Leave either out to keep its default.
+- A key combination is names joined by `+`, modifiers first (`Ctrl`, `Shift`, `Alt`,
+  `Super`, then one of `A`-`Z`, `0`-`9`, `Enter`, `Tab`, `Space`, `Insert`, `Escape`,
+  `Backspace`, `Delete`); several are separated by spaces and pressed in turn.
+- **Auto Enter After Paste** off still sends nothing after the paste.
+- An app no rule matches is pasted as above. No file means no rules.
+- The play installs the file from `files/home/.config/speech-to-text/paste-rules.json` and
+  replaces it on every run. That file holds the Lightning rule above, because the teamchat
+  Lightning look sets Enter to add a line. To add a rule, edit the tracked file and run the
+  play again; a hand edit is overwritten. The play then asks `wsi --paste-rule` whether
+  Lightning gets its rule, and fails if it does not.
+- The file is checked when a recording starts. A mistake stops it before it records, with
+  an error naming the rule and what is wrong. Streaming mode reads the file again at each
+  paste, so an edit during a dictation counts from its next paste. `wsi --paste-rule <window class>` shows what
+  a window would get, and `wsi --paste-rule ''` checks the file.
+
 The recording also stops by itself, transcribes and pastes, and a notification that
 stays until dismissed says why:
 

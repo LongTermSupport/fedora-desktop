@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -82,9 +83,6 @@ func (c *cli) mountPath(ctx context.Context, remote string) (string, error) {
 	return target + "/" + rel, nil
 }
 
-// findmntNone is findmnt's exit status when no file system matches.
-const findmntNone = 1
-
 // howEnded is how a failed command ended (its exit code or signal, or why it did not run),
 // without its output.
 func howEnded(err error) string {
@@ -109,7 +107,7 @@ func (c *cli) findMount(ctx context.Context, name string) (foundMount, error) {
 	var found foundMount
 	res, err := c.env.Runner.Run(ctx, execx.Cmd{Name: findmntBin, Args: []string{"-n", "-o", "TARGET", "-t", "fuse.rclone"}})
 	if err != nil {
-		if exitErr, ok := errors.AsType[*execx.ExitError](err); ok && exitErr.Code == findmntNone {
+		if quietNo(res, err) {
 			return found, nil
 		}
 		return found, err
@@ -242,7 +240,45 @@ func countFiles(dir string) (int, error) {
 	return n, err
 }
 
-// copyToMount copies the tree into the mount, waits for the upload, verifies (E31-E34).
+// copyMissing writes each file under src into the mount at dest unless the mount already holds
+// that path with the same size, the way a truncated earlier copy is told from a whole one. A file
+// goes in through writeThrough, so an interrupted copy never sits in the cache under its real name.
+// It returns how many files it copied and how many the mount already held (issue 724).
+func copyMissing(src, dest string) (copied, held int, err error) {
+	err = filepath.WalkDir(src, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return fmt.Errorf("path of %s under %s: %w", path, src, err)
+		}
+		info, err := d.Info()
+		if err != nil {
+			return fmt.Errorf("stat %s: %w", path, err)
+		}
+		target := filepath.Join(dest, rel)
+		there, err := os.Stat(target)
+		switch {
+		case err == nil && there.Mode().IsRegular() && there.Size() == info.Size():
+			held++
+			return nil
+		case err != nil && !errors.Is(err, fs.ErrNotExist):
+			return fmt.Errorf("stat %s: %w", target, err)
+		}
+		if err := writeThrough(path, filepath.Dir(target)); err != nil {
+			return err
+		}
+		copied++
+		return nil
+	})
+	return copied, held, err
+}
+
+// copyToMount copies the files the mount lacks into it, waits for the upload, verifies (E31-E34).
 func (c *cli) copyToMount(ctx context.Context) error {
 	t, err := c.preflight(ctx)
 	if err != nil {
@@ -261,11 +297,15 @@ func (c *cli) copyToMount(ctx context.Context) error {
 		c.err.f("  NOTE: could not reset rclone counters (%s).\n", failureText(res, err))
 		c.err.f("        Progress figures below include earlier mount activity.\n")
 	}
-	cp := execx.Cmd{Name: "cp", Args: []string{"-r", c.upload + "/.", t.dest + "/"}, Stdout: c.out.w, Stderr: c.err.w}
-	if _, err := c.env.Runner.Run(ctx, cp); err != nil {
+	copied, held, err := copyMissing(c.upload, t.dest)
+	if err != nil {
 		return c.failErr("Failed to copy files to mount: %v", err)
 	}
-	o.f("  %s%d files copied to mount.%s\n\n", o.g, count, o.n)
+	already := ""
+	if held > 0 {
+		already = fmt.Sprintf(", %d already there", held)
+	}
+	o.f("  %s%d files copied to mount%s.%s\n\n", o.g, copied, already, o.n)
 	o.f("%sWaiting for uploads to complete (Ctrl+C to abort)...%s\n", o.b, o.n)
 	if err := c.env.Sleep(ctx, 3*time.Second); err != nil {
 		return err
@@ -285,7 +325,7 @@ func (c *cli) verifyOnRemote(ctx context.Context, remote string, count int) erro
 		e := c.err
 		e.f("%sVerification failed: %s%s\n%s\n\n", e.r, howEnded(err), e.n, strings.TrimRight(out, "\n"))
 		e.f("%sSome files may not have reached Drive.%s\n", e.y, e.n)
-		e.f("Run %sftp-camera --push%s to push remaining files directly.\n", e.c, e.n)
+		e.f("Run %sftp-camera --copy%s again to copy only the files still missing.\n", e.c, e.n)
 		return errFailed
 	}
 	o.f("%sAll %d files verified on Drive.%s\n", o.g, count, o.n)

@@ -149,11 +149,13 @@ type run struct {
 
 	pasteWithShift string
 	saveAfter      bool
+	rules          []pasteRule
+	rule           *pasteRule // the rule the answer before the paste matched, if any (W36)
 	refocused      bool
 	target         string
 }
 
-// Run is one invocation (W1-W35); its exit code is 0, 1, or 2 for a command line error.
+// Run is one invocation (W1-W36); its exit code is 0, 1, or 2 for a command line error.
 func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	o, argErr := parseArgs(args)
 	if argErr == nil && o.help {
@@ -172,6 +174,9 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	if argErr != nil {
 		r.logError(ctx, argErr.Error())
 		return exitUsage
+	}
+	if o.pasteRuleSet {
+		return r.answerPasteRule()
 	}
 	if pid, ok := r.otherRecorder(); ok {
 		r.log.say(fmt.Sprintf("wsi: already recording (PID %d); not starting a second recorder", pid))

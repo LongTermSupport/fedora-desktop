@@ -53,6 +53,8 @@ import urllib.parse
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.agent_bus import teamfile
 from helpers.pingbus import config, protocol
 from helpers.stdin_text import stdin_text

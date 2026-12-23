@@ -21,8 +21,8 @@ name: QA
 # tools and their data, the toolchain and dependency pins), the release flow (a
 # release-<version> branch, its pull request), a manual run (workflow_dispatch),
 # or no diff base to compare with (a tag, a new branch, a force-push). The one
-# required check is the job named QA, in every scope. A gitleaks scan of the tree
-# runs on every event.
+# required check is the job named QA, in every scope. The tree's gitleaks scan runs
+# on every event in its own workflow, gitleaks.yml.
 #
 # See CLAUDE/QA.md for what each stage checks.
 
@@ -539,12 +539,14 @@ jobs:
   # suite, add a row to scripts/qa-gates.tsv (what qa-all.bash runs) and it reaches CI for free.
 
   # actions-qa-ci judges the workflows and actions themselves (pinning, permissions, triggers such
-  # as actionsqaci.docsOnlyPush). It runs on a pull request only: the change it judges is the
-  # pull request's, and a push to a protected line has already been judged on its way there.
+  # as actionsqaci.docsOnlyPush). It runs on every run whose scope is not docs, pushes included:
+  # a condition on the event would be a scope decision outside actions-qa scope, and a skipped
+  # job reports success, so a failed gate must not skip it (!cancelled(): an empty scope is not
+  # 'docs', so the job runs).
   actions-qa-ci:
     name: actions-qa-ci
     needs: base
-    if: github.event_name == 'pull_request' && needs.base.outputs.scope != 'docs'
+    if: ${{ !cancelled() && needs.base.outputs.scope != 'docs' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -556,25 +558,3 @@ jobs:
 
       - name: Judge the workflows
         uses: LongTermSupport/actions-qa-ci@1ad60094b77f0543260fc5ae1360a25b7c7b3e15 # v0.5.0
-
-  gitleaks:
-    name: gitleaks secret scan
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      # The gitleaks GitHub Action requires a paid GITLEAKS_LICENSE for
-      # organisation-owned repos. The gitleaks BINARY is free/OSS, so we run it
-      # directly. We scan the working tree (`gitleaks dir`), not full history:
-      # the historical PII is a known, accepted state (see Decision Gate 1), so a
-      # history scan would red-fail every run; a tree scan still blocks any NEW
-      # secret from being merged.
-      - name: Install gitleaks
-        run: |
-          set -euo pipefail
-          . ./.qa-versions
-          scripts/ci-install-gitleaks.bash "${GITLEAKS}"
-
-      - name: Scan working tree
-        run: scripts/qa-gitleaks.bash

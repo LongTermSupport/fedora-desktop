@@ -21,6 +21,8 @@ import pathlib
 import sys
 from typing import TextIO
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.ccy_failover_inputs import core
 
 

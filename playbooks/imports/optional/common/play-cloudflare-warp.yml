@@ -104,8 +104,14 @@
 
         - name: Check whether cloudflare-warp is installed
           ansible.builtin.command: rpm -q cloudflare-warp
+          environment:
+            LC_ALL: C
           register: _warp_rpm
-          failed_when: false  # FAIL-FAST-OK: probe-then-act - rc tells us if the package is present
+          # rpm exits 1 for "not installed" and for its own errors alike: only the 1 that
+          # says "is not installed" is the answer, any other failure stops the play.
+          failed_when: >-
+            _warp_rpm.rc != 0
+            and not (_warp_rpm.rc == 1 and 'is not installed' in _warp_rpm.stdout)
           changed_when: false
           check_mode: false
 

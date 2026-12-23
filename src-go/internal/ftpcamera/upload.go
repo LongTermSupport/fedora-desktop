@@ -255,7 +255,7 @@ func (s *session) copyOut(ctx context.Context, sorted string) {
 		return
 	}
 	e := c.err
-	e.f("  [%s%s%s] %scopy fail%s  %s  (rc=1; sorted locally, rerun ftp-camera --push)\n", e.c, ts, e.n, e.r, e.n, name)
+	e.f("  [%s%s%s] %scopy fail%s  %s  (rc=1; sorted locally, rerun ftp-camera --copy; with the mount down, --push)\n", e.c, ts, e.n, e.r, e.n, name)
 	for line := range strings.SplitSeq(err.Error(), "\n") {
 		e.f("    %s\n", line)
 	}
@@ -279,7 +279,13 @@ func (s *session) copyIntoMount(ctx context.Context, sorted string) error {
 	if _, err := s.c.env.Runner.Run(ctx, execx.Cmd{Name: findmntBin, Args: []string{"-T", s.mount, "-t", "fuse.rclone", "--noheadings"}}); err != nil {
 		return fmt.Errorf("%s is no longer served by an rclone mount: %w", s.mount, err)
 	}
-	destDir := strings.TrimSuffix(s.mount, "/") + "/" + filepath.Dir(s.c.rel(sorted))
+	return writeThrough(sorted, strings.TrimSuffix(s.mount, "/")+"/"+filepath.Dir(s.c.rel(sorted)))
+}
+
+// writeThrough copies src into destDir (made if absent) under a temporary name and renames it into
+// place.
+func writeThrough(src, destDir string) error {
+	sorted := src
 	name := filepath.Base(sorted)
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", destDir, err)

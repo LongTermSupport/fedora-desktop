@@ -1,41 +1,14 @@
-# CCY Container Session State Directory
-#
-# This directory stores Claude Code user-level state for CCY containers:
-# - Session history (history.jsonl)
-# - Project databases (projects/)
-# - Todo lists (todos/)
-# - Cache files (cache/)
-# - File history (file-history/)
-#
-# The container symlinks /root/.claude -> /workspace/.claude/ccy/
-# This keeps containers ephemeral while persisting sessions in the project.
-#
-# IMPORTANT: This directory should NEVER be committed to git
-# (except this .gitignore and custom Dockerfile if present)
-
-# Ignore everything in this directory
+# CCY session data - NEVER commit sensitive files
+# Only .gitignore, Dockerfile, allowed-hostnames, ccy.env, ccy.env.local.dist,
+# mounts and the claude-supervise* supervisor (any extension or none) are safe
+# to track. ccy.env.local is this checkout's own and is never tracked.
 *
-
-# Except this .gitignore (provides documentation and safety)
 !.gitignore
-
-# And custom Dockerfile (project-specific container extensions)
 !Dockerfile
-
-# And the tracked per-project ccy environment (arms the supervisor wrapper).
-# entrypoint.sh sources this in-container before `claude` runs. Safe to track:
-# it holds config only, never session data or secrets.
+!allowed-hostnames
 !ccy.env
-
-# And the tracked per-project mounts file. The launcher reads it on the host,
-# validates every line, and refuses to launch on any problem. Paths only.
+!ccy.env.local.dist
 !mounts
-
-# And the PTY supervisor itself. The hooks daemon deploys claude-supervise.py
-# into project code (ccy.deploy_supervisor) precisely so it is TRACKED — a fresh
-# clone, or a ccy launch before the daemon has run, then already has it. The
-# daemon refreshes this tracked copy on upgrade; commit the update when it does.
 !claude-supervise*
 !claude-supervise.py
-!ccy.env.local.dist
 !claude-supervise

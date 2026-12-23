@@ -15,6 +15,14 @@ the index, not the record.
 
 ---
 
+## 1.42.0 — `NEVER` is now `UNSEEN`: no file found is no evidence either way (issue #711)
+
+A play with no ledger record and none of its deployed files found here was marked `NEVER`
+and described as not run here, though the check looks at no package, service or in-place
+edit, so a play whose packages are installed got it too. The helper's marker is now
+`UNSEEN <play>`, `--all` prints the state `unseen`, and `--changed` and `--rerun` say that
+finding no file is no evidence either way. Such a play is still not run.
+
 ## 1.41.1 — a comment names the play that sets ptrace_scope
 
 Comment only: `kernel.yama.ptrace_scope=1` is now set on every install by

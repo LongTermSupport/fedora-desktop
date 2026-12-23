@@ -107,6 +107,10 @@ Before Fix it is closed by the run-time proof and its tests, written before the 
 
 ### Phase 3: Re-judge what rests on a stale run
 
+- [ ] ⬜ **Task 3.0**: The freshness verdict refuses the desktop base (`decision=reinstall`), so
+  every desktop scenario run fails before it boots. `rebuild-base.bash` (this folder) runs
+  `vmtest build-base desktop` and is queued in `meta-deploy.list` ahead of Task 3.1's re-run and
+  Plan 00242 Task 1.1's, awaiting the host run
 - [ ] ⬜ **Task 3.1**: Plan 00112 Task 2.2 rests on `deployed-extensions-active` being green.
   Both `20260914T100220Z` (`d307ed28`) and `20260914T110446Z` (`be73d3b0`) used the stale
   checker and both reported `8 of 1` — a prediction made before the second finished, which is

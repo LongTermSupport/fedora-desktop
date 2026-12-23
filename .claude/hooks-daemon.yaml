@@ -18,7 +18,7 @@ daemon:
   log_level: INFO
   enable_hello_world_handlers: false
   enforce_single_daemon_process: true  # Auto-enabled (container detected)
-  expected_version: "3.80.10"  # daemon version this project expects; `provision.sh` installs exactly this
+  expected_version: "3.80.17"  # daemon version this project expects; `provision.sh` installs exactly this
 
 # Where the work-DRIVING machinery may run (daemon Plan 00498): declared persistent
 # crons, the failsafe-recovery cron and its advice, goal injection, the goal-ledger
@@ -55,6 +55,11 @@ branches:
   # branches; advise only printed the delete, and nothing ran it (Plan 00250 TRIAGE cause 2).
   cleanup_after_merge:
     mode: act
+  # For now, the owner's answer of 22 Dec (Q173): the removal-rate limit must never hold back
+  # branch hygiene, so agreed no-value removals are not deferred while the limit itself is
+  # discussed with hooks-daemon. window_days keeps its default.
+  reject:
+    refuse_after: 1000
 
 # Scratch policy (daemon Plan 00627). A loose file made directly in a scratch root, outside a
 # session directory made by `hooks-daemon scratch new`, is refused, so a seat's scratch is owned,
@@ -97,7 +102,7 @@ plan_workflow:
       - meta-deploy.bash
       - meta-deploy.list
       - _planlib.inc.bash
-    journal:                   # Plan journalling (daemon v3.40.0). All checks advise-only unless mode: block.
+    journal:                   # Plan journalling (daemon v3.40.0). Checks advise unless mode: block, but journal-dayfile-is-today has its own today_only_mode and blocks by default.
       enabled: true
       grandfather_before: 60   # plans 00001-00059 predate journalling — never nag them to add a JOURNAL/
 
@@ -286,10 +291,12 @@ handlers:
           # fedora-desktop on their own?"), 9 Dec: "agents MUST be able to do their own
           # housekeeping. Uncontrolled scratch is not acceptable at all and must be fixed.
           # Normal housekeeping and clean up MUST NOT be a human task". Lets an agent run
-          # `hooks-daemon housekeeping --run scratch-sweep-apply`: it archives expired
-          # entries restorably and deletes archives past retention, never a kept, in-TTL
-          # or in-use entry. It does not pack idle in-TTL entries, so scratch over its
-          # block cap but not yet expired stays until those entries expire.
+          # `hooks-daemon housekeeping --run scratch-sweep-apply`. It deletes expired
+          # entries PERMANENTLY, with no archive to restore from; it never touches a kept, in-TTL or in-use entry. It does not pack idle in-TTL
+          # entries, so scratch over its block cap but not yet expired stays until those
+          # entries expire. The owner's later word on scratch is Q155: "hooks daemon
+          # shoudl be the safety net but I think we need to try to ensure seats are
+          # cleaning up their own scratch automtically".
           - id: scratch-expired-cleanup
             enabled: true
     idle_housekeeping_advisory: {enabled: true}  # Report-first housekeeping after repeated no-op recovery ticks

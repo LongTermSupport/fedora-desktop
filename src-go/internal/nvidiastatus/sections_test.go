@@ -177,7 +177,17 @@ func TestModules(t *testing.T) {
 	w.modules = ""
 	w.modinfo = reply{code: 1, err: "modinfo: ERROR: Module nvidia not found.\n"}
 	_, out = w.report(t)
-	wantLines(t, out, "  ❌ nvidia module: Not found (module not built yet)\n", "⚠  KERNEL MODULE STILL BUILDING")
+	// Issue #711: modinfo searched the running kernel's module tree only, so "not built" is not known.
+	// The verdict says what modinfo saw; a build in progress is one cause it cannot tell apart
+	// from a failed build or a module outside that tree, so no wait and no reboot is promised.
+	wantLines(t, out, "  ❌ nvidia module: not found by modinfo for the running kernel\n",
+		"⚠  NO NVIDIA MODULE FOUND FOR THE RUNNING KERNEL",
+		"modinfo finds no nvidia module in the running kernel's module tree.",
+		"akmods still compiling it is one cause; a failed build looks the same to modinfo.")
+	wantNot(t, out, "not built yet")
+	wantNot(t, out, "STILL BUILDING")
+	wantNot(t, out, "5-10 minutes")
+	wantNot(t, out, "When complete, reboot")
 
 	w = healthy()
 	w.modules = ""
@@ -191,7 +201,9 @@ func TestModules(t *testing.T) {
 	delete(w.rpm, "akmod-nvidia")
 	w.modinfo = reply{code: 1, err: "modinfo: ERROR: Module nvidia not found.\n"}
 	_, out = w.report(t)
-	wantLines(t, out, "⚠  NVIDIA DRIVER NOT INSTALLED", "play-nvidia.yml")
+	// Issue #711: only the akmod-nvidia package was asked about, not every route a driver comes by.
+	wantLines(t, out, "⚠  AKMOD-NVIDIA NOT INSTALLED", "play-nvidia.yml")
+	wantNot(t, out, "NVIDIA DRIVER NOT INSTALLED")
 	wantNot(t, out, "STILL BUILDING")
 
 	w = healthy()

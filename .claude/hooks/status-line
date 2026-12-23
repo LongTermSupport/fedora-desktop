@@ -15,7 +15,7 @@ set -euo pipefail
 
 # --- status fast path (generated; Plan 00542) ---
 _rl_src="${BASH_SOURCE[0]}"
-if [[ "$_rl_src" == /*/.claude/hooks/* ]]; then
+if [[ "$_rl_src" == /*/.claude/hooks/* && ! -f "${_rl_src%/.claude/hooks/*}/.git" ]]; then
     _rl_root="${_rl_src%/.claude/hooks/*}"
     _rl_dir="$_rl_root/.claude/hooks-daemon/untracked"
     _rl_sfx="-${HOSTNAME:-localhost}"; _rl_sfx="${_rl_sfx// /-}"

@@ -45,7 +45,19 @@
       register: unifi_running_before
       changed_when: false
       check_mode: false
-      failed_when: false # FAIL-FAST-OK: a missing container is the "not running" answer; used by the when clauses below
+      failed_when: false # FAIL-FAST-OK: a missing container is the "not running" answer; any other failure fails the next task
+
+    # Only "no such container" means not running; any other podman failure says
+    # nothing, and the always: below would then stop a controller this play did not start.
+    - name: Fail when podman could not say whether the UniFi controller runs
+      ansible.builtin.fail:
+        msg: >-
+          `podman container inspect unifi-network-controller` failed (rc {{ unifi_running_before.rc }}):
+          {{ unifi_running_before.stderr | default('') }}. The play cannot tell whether the
+          controller is running, so it changes nothing. Fix podman, then run this play again.
+      when:
+        - unifi_running_before.rc != 0
+        - "'no such container' not in (unifi_running_before.stderr | default('') | lower)"
 
     - name: Check or upgrade with the controller up
       block:

@@ -151,7 +151,20 @@
           register: unifi_mongo_running_before_reclaim
           changed_when: false
           check_mode: false
-          failed_when: false  # FAIL-FAST-OK: a missing container is the "not running" answer; checked by the assert below
+          failed_when: false  # FAIL-FAST-OK: a missing container is the "not running" answer; any other failure fails the next task
+
+        # Only "no such container" means not running; any other podman failure says
+        # nothing, and the reclaim below would change the owner of the data under a
+        # MongoDB that may be running.
+        - name: Fail When podman Could Not Say Whether UniFi MongoDB Runs Before the Reclaim
+          ansible.builtin.fail:
+            msg: >-
+              `podman container inspect unifi-mongodb` failed (rc {{ unifi_mongo_running_before_reclaim.rc }}):
+              {{ unifi_mongo_running_before_reclaim.stderr | default('') }}. The play cannot tell whether
+              MongoDB is running, so it changes nothing. Fix podman, then run this play again.
+          when:
+            - unifi_mongo_running_before_reclaim.rc != 0
+            - "'no such container' not in (unifi_mongo_running_before_reclaim.stderr | default('') | lower)"
 
         - name: Assert UniFi MongoDB Is Stopped Before the Reclaim
           ansible.builtin.assert:
@@ -296,7 +309,11 @@
       register: unifi_firewall_ports
       changed_when: false
       check_mode: false
-      failed_when: unifi_firewall_ports.rc not in [0, 1]
+      # firewall-cmd prints its answer, yes (0) or no (1); an exit 1 without "no" is firewall-cmd
+      # itself failing (an uncaught Python error exits 1 too), never a port that is missing.
+      failed_when: >-
+        not ((unifi_firewall_ports.rc == 0 and unifi_firewall_ports.stdout == 'yes')
+        or (unifi_firewall_ports.rc == 1 and unifi_firewall_ports.stdout == 'no'))
 
     - name: Open the UniFi Ports the Firewall Does Not Allow Yet
       ansible.builtin.command:

@@ -73,7 +73,7 @@ func TestDefaultSession(t *testing.T) {
 	k.put("DSC1.JPG", jpegBytes(), testStart.Add(time.Minute))
 	k.put("old.JPG", jpegBytes(), testStart.Add(-time.Hour))
 	ctx := interruptAt(k)
-	k.wantCode(k.runCtx(ctx), term.ExitOK)
+	k.wantCode(k.runCtx(ctx, "--no-tui"), term.ExitOK)
 
 	k.wantRan(
 		"sudo -n cp /etc/vsftpd/vsftpd.conf /run/vsftpd-camera.conf",
@@ -204,7 +204,7 @@ func TestTeardownFailureStops(t *testing.T) {
 	k.feedOn(false, []string{"inotifywait"})
 	k.fake.On([]string{"sudo", "-n", "firewall-cmd", "--query-service=ftp", "--quiet"}, execx.Result{ExitCode: 252})
 	ctx := interruptAt(k)
-	k.wantCode(k.runCtx(ctx), term.ExitFailure)
+	k.wantCode(k.runCtx(ctx, "--no-tui"), term.ExitFailure)
 	k.wantErr("ERROR: could not stop the FTP server: firewall-cmd --query-service=ftp --quiet")
 	if strings.Contains(k.out.String(), "FTP server stopped.") {
 		t.Error("teardown went on after a failed step")
@@ -220,10 +220,26 @@ func TestTeardownLeavesAbsentRulesAlone(t *testing.T) {
 	k.fake.On([]string{"sudo", "-n", "firewall-cmd", "--query-service=ftp"}, execx.Result{ExitCode: 1})
 	k.fake.On([]string{"sudo", "-n", "firewall-cmd", "--get-zones"}, execx.Result{Stdout: []byte("public\n")})
 	ctx := interruptAt(k)
-	k.wantCode(k.runCtx(ctx), term.ExitOK)
+	k.wantCode(k.runCtx(ctx, "--no-tui"), term.ExitOK)
 	k.wantNotRan("sudo -n firewall-cmd --remove-service")
 	k.wantNotRan("sudo -n systemctl stop")
 	k.wantNotRan("sudo -n firewall-cmd --zone=nm-shared")
+}
+
+// Issue #719: the query runs through sudo, and sudo's own failures (a refused rule, a program
+// not found) exit 1 too, with text on stderr; a plain "no" from the query prints nothing. A
+// query that could not be asked is not an absent rule, so teardown stops and says so.
+func TestTeardownQueryWhoseCarrierFailsIsNotAbsent(t *testing.T) {
+	k := serverKit(t)
+	k.feedOn(true, tailArgv)
+	k.feedOn(false, []string{"inotifywait"})
+	k.fake.On([]string{"sudo", "-n", "firewall-cmd", "--query-service=ftp", "--quiet"}, execx.Result{ExitCode: 1, Stderr: []byte("sudo: firewall-cmd: command not found\n")})
+	ctx := interruptAt(k)
+	k.wantCode(k.runCtx(ctx, "--no-tui"), term.ExitFailure)
+	k.wantErr("firewall-cmd: command not found")
+	if strings.Contains(k.out.String(), "FTP server stopped.") {
+		t.Error("teardown read a failed query as an absent rule and went on")
+	}
 }
 
 // E48: --debug-ftp appends the protocol log and names the triage script at its real path (B18).
@@ -257,7 +273,7 @@ func TestLandingZoneAdvisory(t *testing.T) {
 	k.put("photos/2026/10/01/JPG/A.JPG", make([]byte, 2048), testStart.Add(-72*time.Hour))
 	k.put("photos/2026/10/14/JPG/B.JPG", make([]byte, 4096), testStart.Add(-36*time.Hour))
 	ctx := interruptAt(k)
-	k.wantCode(k.runCtx(ctx), term.ExitOK)
+	k.wantCode(k.runCtx(ctx, "--no-tui"), term.ExitOK)
 	k.wantOut("  ⚠  Landing-zone cleanup suggested\n     0.0 GB of files older than 1 days are sitting in\n",
 		"       rclone check "+k.upload+" <your-remote>   # 0 differences = safe\n")
 
@@ -266,7 +282,7 @@ func TestLandingZoneAdvisory(t *testing.T) {
 	k2.feedOn(false, []string{"inotifywait"})
 	k2.put("A.JPG", make([]byte, 10), testStart.Add(-30*24*time.Hour))
 	ctx = interruptAt(k2)
-	k2.wantCode(k2.runCtx(ctx), term.ExitOK)
+	k2.wantCode(k2.runCtx(ctx, "--no-tui"), term.ExitOK)
 	if strings.Contains(k2.out.String(), "Landing-zone") {
 		t.Error("advised below the size limit")
 	}

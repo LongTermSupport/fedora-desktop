@@ -29,7 +29,10 @@ Usage: python3 -m helpers.unifi.apply_network (--check | --apply | --settled)
 
 import argparse
 import json
+import pathlib
 import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.unifi.client import UnifiClient
 from helpers.unifi.desired import DesiredStateError, plan_adoptions, plan_changes, unsettled

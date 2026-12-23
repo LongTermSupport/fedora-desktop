@@ -201,6 +201,16 @@ entry below), is, at every commit, exactly what needs running **now**:
   `run.bash --changed --yes` at its place in the list, so put it above the plan entries that
   expect those plays to have run. A `playbooks/` entry is for a play that must run at one
   fixed point between two plan steps. The ordering rule is in `meta-deploy.list`'s header.
+- **An entry only some hosts run carries a guard word: `when-hostvar=<key>`.** The list is one
+  queue every host runs, so a play that needs a host_vars key only some desktops declare
+  (`play-teamchat-element.yml` and `teamchat_element_teams`) would fail the whole batch
+  elsewhere. With the guard it runs only where the checkout's host_vars has that top-level key,
+  whatever its value (the play's own assert judges the value), and elsewhere its row is
+  `SKIP ... (not on this host: ...)`, counted apart from failures, so the batch can still exit 0.
+  The word is never passed to the unit, `--list` shows each guard and whether this host runs it,
+  and a host_vars file that cannot be read is refused before anything runs, never taken as "not
+  on this host" (M10 in `src-go/internal/metadeploy`, #735). A comment saying "run only on ..."
+  is not a guard: only the word is.
 
 Only what meta cannot do goes to the owner as a separate request: a reboot, a login, a
 look at the screen, a decision, or a different machine.
@@ -889,7 +899,7 @@ and `CLAUDE/ExampleValues.md` for the full placeholder schema.
 
 ### CI clean-checkout requirements (.github/workflows/qa.yml)
 
-CI runs `./scripts/qa-all.bash` (six stages) plus a gitleaks job. A clean CI
+CI runs `./scripts/qa-all.bash` (six stages); the gitleaks job is its own workflow, gitleaks.yml. A clean CI
 checkout lacks three things a local CCY container has, so the workflow must
 provide them:
 

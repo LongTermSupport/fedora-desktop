@@ -306,7 +306,7 @@ not-sorted count holds only distinct files still in the upload root.
 `watermark` and `wsi` (P8, the rest after ftp-camera) on `go-port/wsi-watermark`: merged
 into F44 (`8c2ec4cc`), its review follow-ups on `go-port/wsi-watermark-lows` too
 (`df5b3b2f`); spec
-[SPEC-wsi-watermark.md](SPEC-wsi-watermark.md) (W1-W35, M1-M14, B1-B30). `watermark` ported
+[SPEC-wsi-watermark.md](SPEC-wsi-watermark.md) (W1-W36, M1-M14, B1-B30). `watermark` ported
 and cut over: `src-go/cmd/watermark`, `internal/watermark` (config files read as data, never
 sourced), shared `internal/shellword`; the play builds it root-owned into `/usr/local/bin`
 (`build-go-command.yml` gains `go_command_owner`); the bash and its allowlist row are gone.

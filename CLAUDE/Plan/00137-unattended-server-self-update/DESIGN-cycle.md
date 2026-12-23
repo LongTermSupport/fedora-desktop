@@ -174,7 +174,20 @@ Outcomes, as `helpers/self_update/published.py` classifies them (a test reads th
 source and fails on one that is not classified):
 
 - ok: `nothing`, `deployed`;
-- in progress: `rebooting`;
+- in progress: `rebooting`; `coupled-pin-skipped` (issue #763: written and announced at
+  phase `plan`, before the first play, when a release pin the plays move, or a pin coupled
+  with it by value (rule coupled-pin-skipped-silently in CLAUDE/QA.md), is read by a play
+  off the allowlist, a play that compiles a Go module src-go/go.mod requires at the pin's
+  version included (the element plays and the teamchat module); its detail is one `SKIP-NOT-ALLOWED <play> coupled-pin <pin>` per such
+  play, which is left to the main run; the plays and the countdown follow). The announcement
+  is made once: the next result replaces it. So the skip lines are carried in `owed-verify`
+  (`skipped`) and repeated in the detail of the `deployed` result after the reboot. A later
+  cycle with nothing to run says nothing more, so the host holds the two releases until the
+  main run, with that `deployed` result as the last word: the owner's choice (ii), the
+  allowlist never widened here. A first cycle (no `deployed` record) runs every allowlisted
+  play from no base commit, at HEAD's pins, so it moves every pin they read: it announces the
+  whole coupled set, the mapper's answer for a change to every release pin (`decide` over
+  every pin file, the set `coupled_pins --sweep` reports), in the same lines and the same way;
 - failed: `refused`, `config-invalid`, `play-failed`, `unwarnable`, `cancelled`,
   `reboot-failed`, `verify-failed`, `unrestorable-sessions` (fedora-desktop#108: before
   anyone is warned, `ccy-sessions restore --check` found a recorded session the restore after

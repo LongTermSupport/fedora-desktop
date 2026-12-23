@@ -205,7 +205,7 @@ def differences(rows: list[Row]) -> list[Row]:
 
 def _render(verdicts: list[Verdict]) -> list[str]:
     if not verdicts:
-        return ["(did not run)"]
+        return ["(no verdict line recognised)"]
     return [f"{verdict.symbol} {verdict.detail}" for verdict in verdicts]
 
 
@@ -228,7 +228,7 @@ def coverage_line(label: str, parsed: Parsed) -> str:
     """How much of a capture this parser accounted for, named per side.
 
     Printed BEFORE the table so a thin capture is visible rather than inferred from a
-    wall of "did not run" rows.
+    wall of "no verdict line recognised" rows.
     """
     unrecognised = parsed.symbol_lines - parsed.matched_lines - parsed.summary_lines
     return (

@@ -155,6 +155,16 @@ Inside a repo whose remote uses a `github.com-<alias>` host, a plain `git` auto-
 detects the account — no prefix needed. An `https://github.com/` remote is not
 detected; use `git-<alias>` there.
 
+If the account check itself fails (`_git-account-helper detect` cannot run, or git cannot read
+the repository's configuration), plain `git` is refused with an error instead of running as
+whichever key ssh offers first. `command git …` runs git with no account routing.
+
+`git-branch-default` prints `origin/HEAD` when it is cached, else asks origin. If origin exists
+but cannot be asked (offline, no access), or the command runs outside a repository, it is an
+error. Only when there is no origin, or origin names no default branch (an empty repository),
+does it print `init.defaultBranch` (`main` if unset): the name a new branch would get here,
+not an answer from the remote.
+
 ### Per-account gh / clone / remote
 
 ```bash

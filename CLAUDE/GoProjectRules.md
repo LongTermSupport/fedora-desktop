@@ -3456,6 +3456,23 @@ bash they replaced and in the Go during review; each instance is in the audit re
   writes at every idle report (`TestAFailedStopWriteIsRecordedAtTheNextStop`). The rest change
   memory only after their write.
 
+- **A negative verdict from partial evidence** (issue #711: `changed_plays` called a play
+  NEVER run on a host with its driver installed, because no file the play deploys was found).
+  The probe succeeded, and the check does not observe every route by which the negative could
+  be false. No pattern exists (Defence Before Fix section 2): whether a check sees every route
+  is a fact about what the check observes, not a shape in Python, Go, Bash or YAML, and two
+  techniques were run to express it. A text rule on negative phrases (semgrep, every language)
+  matched 400 sites, among them `src-go/qa/deployeddrift/run.go:509`, whose "not installed on
+  this host" is accurate for the path it stat'ed. A structural rule for a lookup miss returned
+  as the negative answer (semgrep, Python and Go: an `except OSError`-style handler or a
+  `key not in` branch returning `None`, `False` or a negative state, and `errors.Is(err, fs.ErrNotExist)` returning false) matched 95 sites, findings 6 and 30 among them, and also
+  `open.isEntryFile`, `changed.isRegular` and `play_lock._is_symlink`, which see the only route
+  they report on; narrowed to a named negative state it matched nothing. What holds it: each
+  fixed label's test, and review. The record, the attempts and the instances found are
+  `CLAUDE/DBF/2026-12-20-negative-verdict-from-partial-evidence.md`. The neighbouring class, a
+  probe whose failure is read as the negative, is `project_error_folded_to_absence` in Go and
+  issue #719 elsewhere.
+
 Classes the bundled linters already hold, each seen firing on a minimal case in the audit: an
 error or status thrown away (the bash's `|| true`, unchecked process substitutions and
 `2>/dev/null`: nord B3, B11, reclaim B3, B6, open B5, B10, B11) is `errcheck`'s and `nilerr`'s in
@@ -5908,3 +5925,115 @@ the child cannot give with another meaning: a command that passes semgrep's stat
   over both modules. The first conformance review's findings and their resolution are in
   `CLAUDE/DBF/2026-12-20-runner-verdict-in-status.md`. The pingbus status line keeps parity with its Python twin through the
   golden scenario `inner-killed-by-sighup`.
+
+### project_exit_folded_to_absence
+
+**Defined and tested, not yet in the catalogue table or `All()`**: one finding is left,
+`internal/lightning/watch/tripwire.go:549`, in a tree moved to ccy's repository and frozen here
+(`src-go/extracted-trees.tsv`), which this repository may not change; whether to fix it here,
+there, or remove the tree is the owner's decision (issue #719,
+`CLAUDE/DBF/2026-12-22-wrapped-probe-exit-read-as-absence.md`). Registering it is one entry in
+`All()`, a `ruleScopes` row (generic), a catalogue row and a count of 97.
+
+**What it is about.** A probe whose answer is read from its exit status alone, where a non-zero
+status (any non-zero, or one code the probe's carrier can also produce) is taken as the negative
+answer (absent, not installed, not running), although the command that carries the probe can
+fail for its own reasons with the same status. "Could not say" becomes "not there", and the code
+skips, removes or changes something on that reading.
+
+**Why it exists.** Issue #719: `sysupdate`'s `userTool` ran `command -v <tool>` through
+`sudo -u <user> -H bash -lc`, and any non-zero exit printed "not installed, skipping". sudo's own
+exit 1 (a refused rule, a missing user) and a login profile that fails land there too, so a tool
+the user has was skipped as absent. The issue first proposed requiring
+`errors.Is(err, exec.ErrNotFound)` after `exec.LookPath`; that rule would flag correct code, since
+for a bare name Go's `LookPath` returns only `ErrNotFound`, `ErrDot` or a name-validation error
+(a stat failure in a `PATH` directory is passed over), so "not installed" is the whole truth there
+(`project_error_folded_to_absence` records the same).
+
+**What it flags**, in non-test files: a test of "any non-zero exit" (`execx.ExitedNonZero(err)`,
+or `X.Code != 0`, `X.Code > 0`, `X.Code >= 1`, either way round, on a type named `ExitError` or
+`Result`, `ExitCode` alike) whose non-zero path gives the negative answer and not a failure. The
+non-zero path is the body of an `if` or a tagless switch case whose condition holds the test
+(through `&&` and `||`, not under `!`); for a negated test (`!execx.ExitedNonZero(err)` or
+`X.Code == 0`, alone or in an `&&`) it is the `else`, or the statements after the `if` when its
+body ends in a `return`, `continue` or `break`, or, for `X.Code == 0` with neither, the
+fall-through when the body assigns a variable declared before it (the answer set on success
+alone). The path gives the negative answer when its first `return`, `continue` or `break` at its
+own level is a `continue`, a `break`, or a `return` whose error is nil and whose values are not a
+stated default, or when a string constant in it says a thing is absent (the words of
+`project_error_folded_to_absence`, and "not running", "not active", "skip", "skipping",
+"skipped").
+
+It also flags the bare form: an `if` or a tagless switch case on `err != nil` (through `&&` and
+`||`), where `err` is assigned in the file from a call that returns a `Result` beside an error (a
+command run), whose branch says a thing is absent, does not end in a non-nil error `return`, and
+gives `err` to no test of its kind (`ExitedNonZero`, a function named `Is...`, `As`, `AsType`,
+`Absent`; a branch that does is left to the tests inside it).
+
+**Not flagged**: a path whose `return` gives a non-nil error, or a stated default (constants, none
+of them `false`, `0` or `""`: `open`'s tput width 80, `"unknown"`, an exit status); a condition
+that also reads the probe's `Stderr` (the second test that tells the probe's own answer from the
+carrier's); a path with no claim of absence that hands an error, an `ExitError` or a `Result` to a
+call or a `return` before reassigning it (the exit is reported).
+
+**Known limits** (kept as `testdata/exitfold/.../beyondexit`):
+
+- **One exact code** (`Code == 1`) read as absence: left out because the wider check is harder
+  to build without false positives, a decision referred to the owner under Defence Before Fix
+  section 4, not a toolchain gap. A rule flagging every exact code with a negative path is
+  expressible, but it would flag the sound ones (`getent` 2, `podman exists` 1, `git rev-parse --verify` 1 under no wrapper); telling those from a code the carrier shares (sudo and findmnt
+  exit 1 for their own failures) needs each program's exit table. The search's instances
+  (`ftpcamera`'s `firewallHas` and `findMount`, `rclonerc`'s `Mounts`) were fixed by hand.
+
+Under Defence Before Fix clause 3.2, a syntactic rule cannot express the next two:
+
+- A test outside an `if` or a switch case (a returned or assigned boolean), and a tagged switch on
+  the code.
+- A bare `err != nil` read as absence where the run is behind a function that returns the error
+  alone, or the branch claims nothing in words (`project_error_folded_to_absence`'s class
+  covers the worded form of any call).
+- A path that hands the error to a call that does not report it and still answers negative: the
+  rule takes the call for a report, since whether it reports needs the callee's meaning.
+
+**How to fix a violation.** Give the probe an answer no carrier produces: a status of its own
+(`command -v x >/dev/null || exit 3`, where 3 is neither sudo's nor the shell's), or a second test
+the carrier cannot pass (the tool prints nothing on a plain "no", so an exit 1 with empty stderr
+is the answer and one with text is a failure). Return every other exit as an error with its
+stderr. Keep today's message for real absence.
+
+**Next wider rule considered, not built**: any exact exit code compared as an answer
+(`Code == k` with a negative path), for every probe. It would flag the tree's exact-code probes
+whose carrier cannot produce the code (`getent` 2, `podman exists` 1, `git rev-parse --verify`
+1 under no wrapper), and telling them apart needs each program's exit table; that is the toolchain
+gap above, not a missing instance.
+
+- Independent search before the rule (`CLAUDE/DBF/2026-12-22-wrapped-probe-exit-read-as-absence-search.md`):
+  8 findings. The rule catches 5 (`sysupdate` `userTool` and `akmodsBuilding`, `changed`'s
+  `emptyDiffError`, `privatenames`' `publicRepoNames`, and `lightning/watch`'s `flatpak info`,
+  a bare `err != nil` the first form missed, for which the bare form was added); the 3 exact-code
+  ones are the known limit above.
+- Red, fixture: `testdata/exitfold` (the originating shape, a negative constant returned, the
+  negated test with the answer after it, a skipped loop turn, a success test whose answer is set
+  only inside it, a code above zero, `0 != ExitCode`, a switch case, an `||`, a claim that falls
+  through, the cause printed beside the claim, an `else`, a func literal: red; the exit returned as
+  an error, the tput width, `"unknown"`, a warning for faults only, a second test on stderr, the
+  exit handed to the failure recorder, a success test whose other exits are an error, a failure
+  struct carrying the output, a result patched in place, a status constant, a code no carrier
+  produces: clean; the bare form: the tripwire's switch case and an `if` saying "not running": red;
+  a bare error returned as a failure and one read with its stderr: clean).
+- Red, real tree (the rule alone as a `go vet -vettool` over both modules): 4 findings for the
+  first form, 2 in `src-go` (`sysupdate/sysupdate.go:236`, `:255`) and 2 in `src-go/qa`
+  (`changed/ahead.go:40`, `privatenames/publicrepos.go:113`), then 1 more for the bare form,
+  `lightning/watch/tripwire.go:549`.
+- Fixed, each test first (red, then green): `userTool`'s probe answers absence with an exit of
+  its own (`|| exit 3`, `TestAProbeWhoseCarrierFailsIsAFailureNotASkip`); `akmodsBuilding` reads
+  only pgrep's 1 as no match (`TestAPgrepThatCannotLookIsAFailureOfTheWait`); `emptyDiffError`
+  reads only a quiet 1 of `git rev-parse --verify --quiet` as a missing line, and of
+  `git merge-base --is-ancestor` as not an ancestor (`TestARevParseThatFailsIsNotALineAbsentOnOrigin`,
+  `TestAMergeBaseThatFailsIsNotHeadAhead`); `publicRepoNames` reads only `git remote get-url`'s 2
+  as no remote (`TestARemoteGitCannotNameIsAFailureNotNoRemote`); and the exact-code instances
+  the rule cannot see: `firewallHas` and `findMount` read only a quiet exit 1 (`quietNo`,
+  `TestTeardownQueryWhoseCarrierFailsIsNotAbsent`,
+  `TestPreflightMountListingExitOneWithAnErrorIsNotNoMount`) and `rclonerc.Mounts` likewise
+  (`TestMountsNoneAndFailures`, "exit 1 with an error").
+- After: 1 finding over both modules, the frozen `tripwire.go:549` above.

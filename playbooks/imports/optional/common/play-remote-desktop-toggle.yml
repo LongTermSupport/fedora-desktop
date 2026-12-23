@@ -117,46 +117,62 @@
       loop:
         - extension.js
         - metadata.json
+      register: remote_desktop_extension_copy
       when: not (ansible_check_mode and remote_desktop_toggle_dir_l98 is changed)
 
     # =========================================================================
-    # Extension Reload (best-effort — Wayland needs a re-login for code to load)
+    # Extension Reload (Wayland needs a re-login for new code to load)
     # =========================================================================
 
-    - name: Check if Extension is Currently Enabled
-      become: true
-      become_user: "{{ user_login }}"
-      ansible.builtin.shell:
-        cmd: gnome-extensions list --enabled | grep -q "{{ extension_name }}"
-      register: extension_enabled
-      changed_when: false
-      check_mode: false
-      failed_when: false  # FAIL-FAST-OK: probe — extension may not yet be enabled
+    - name: Ask The Running Shell Whether The Extension Is Enabled
+      ansible.builtin.include_tasks: "{{ root_dir }}/tasks/gnome-shell-extension-live-enabled.yml"
+      vars:
+        live_extension_uuid: "{{ extension_name }}"
 
+    # Reloaded only when its files changed and the running shell has it enabled, so a failure
+    # of either step is a real one and fails the play.
     - name: Disable Extension to Force Reload
       become: true
       become_user: "{{ user_login }}"
       ansible.builtin.command:
         cmd: gnome-extensions disable {{ extension_name }}
-      when: extension_enabled.rc == 0
-      register: disable_result
-      changed_when: disable_result.rc == 0
-      failed_when: false  # FAIL-FAST-OK: disable may fail if no active GNOME session
+      environment:
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}/bus"
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      when: gnome_shell_extension_live_enabled | bool and remote_desktop_extension_copy is changed
+      changed_when: remote_desktop_extension_copy is changed
 
     # PAUSE-OK: a fixed 2 s wait for the extension to unload; asks nothing
     - name: Wait Briefly for Extension to Unload
       ansible.builtin.pause:
         seconds: 2
-      when: extension_enabled.rc == 0
+      when: gnome_shell_extension_live_enabled | bool and remote_desktop_extension_copy is changed
 
-    - name: Enable Extension
+    - name: Enable Extension Again in the Running Shell
       become: true
       become_user: "{{ user_login }}"
       ansible.builtin.command:
         cmd: gnome-extensions enable {{ extension_name }}
+      environment:
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}/bus"
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      when: gnome_shell_extension_live_enabled | bool and remote_desktop_extension_copy is changed
+      changed_when: remote_desktop_extension_copy is changed
+
+    # A running shell that has not scanned a newly installed extension refuses to enable it
+    # until the next login (Wayland), which is why this one step stays best-effort.
+    - name: Enable Extension in the Running Shell
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.command:
+        cmd: gnome-extensions enable {{ extension_name }}
+      environment:
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}/bus"
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
       register: enable_result
       changed_when: enable_result.rc == 0
-      failed_when: false  # FAIL-FAST-OK: enable may fail if no active GNOME session
+      failed_when: false  # FAIL-FAST-OK: a shell that has not scanned the extension refuses it until the next login
+      when: gnome_shell_running | bool and not (gnome_shell_extension_live_enabled | bool)
 
     - name: Print Post-Install Reminder
       ansible.builtin.debug:

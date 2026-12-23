@@ -6,7 +6,7 @@
 # Version history lives in docs/run-bash-changelog.md — NOT here. This comment reached 4,791
 # characters on one line before Plan 00074 moved it out: a changelog wearing a comment's
 # clothes, unreadable in an editor and unreviewable in a diff. Add new entries to that file.
-RUN_BASH_VERSION="1.41.1"
+RUN_BASH_VERSION="1.42.0"
 
 # ── Sourced-shell pollution guard (H4) ───────────────────────────────────────
 # The documented install is `(source <(curl ... run.bash))` — sourced INSIDE a
@@ -2133,14 +2133,14 @@ if [[ "$CHANGED_PLAYS" == "true" ]]; then
     fatal "changed plays" "could not work out which plays changed, so none is run (see above)" \
       "fix what the message above names, then run ./run.bash --changed again"
   fi
-  _changed_run=() _changed_blind=() _changed_gone=() _changed_never=() _changed_unjudged=()
+  _changed_run=() _changed_blind=() _changed_gone=() _changed_unseen=() _changed_unjudged=()
   while IFS= read -r _changed_line; do
     [[ -n "$_changed_line" ]] || continue
     case "$_changed_line" in
       "RUN "*) _changed_run+=("${_changed_line#RUN }") ;;
       "UNRESOLVED "*) _changed_blind+=("${_changed_line#UNRESOLVED }") ;;
       "GONE "*) _changed_gone+=("${_changed_line#GONE }") ;;
-      "NEVER "*) _changed_never+=("${_changed_line#NEVER }") ;;
+      "UNSEEN "*) _changed_unseen+=("${_changed_line#UNSEEN }") ;;
       "UNJUDGED "*) _changed_unjudged+=("${_changed_line#UNJUDGED }") ;;
       *)
         fatal "changed plays" "the changed-plays helper printed a line run.bash does not know: ${_changed_line}" \
@@ -2150,8 +2150,8 @@ if [[ "$CHANGED_PLAYS" == "true" ]]; then
   done <<<"$_changed_out"
   [[ ${#_changed_blind[@]} -eq 0 ]] || printf '%s\n' "${YELLOW@E}${WARN} Cannot tell whether these changed: each holds a reference that cannot be followed.${NC@E}" "${_changed_blind[@]/#/     }" "   Run one by name if you have changed what it references: ./run.bash <playbook>.yml"
   [[ ${#_changed_gone[@]} -eq 0 ]] || printf '%b\n' "${YELLOW}${WARN} These plays ran here and are no longer in the checkout, so they are not run:${NC}" "${_changed_gone[@]/#/     }"
-  # Issue #323: plays with no ledger record that nothing here shows ran; a count, then the names on one line.
-  [[ ${#_changed_never[@]} -eq 0 ]] || printf '%b\n    %s\n' "${YELLOW}${WARN} ${#_changed_never[@]} play(s) have no ledger record here and none of the files they deploy shows they ran here, so they are not run:${NC}" "$(printf ' %s' "${_changed_never[@]##*/}")"
+  # Issues #323, #711: plays with no ledger record that nothing here shows ran (no evidence either way); a count, then the names on one line.
+  [[ ${#_changed_unseen[@]} -eq 0 ]] || printf '%b\n    %s\n' "${YELLOW}${WARN} ${#_changed_unseen[@]} play(s) have no ledger record here and no file they deploy was found here, which is no evidence either way (packages and services are not looked at); they are not run:${NC}" "$(printf ' %s' "${_changed_unseen[@]##*/}")"
   [[ ${#_changed_unjudged[@]} -eq 0 ]] || printf '%b\n    %s\n' "${YELLOW}${WARN} ${#_changed_unjudged[@]} play(s) have no ledger record here and deploy no file that can be looked for, so whether they ran here cannot be told and they are not run:${NC}" "$(printf ' %s' "${_changed_unjudged[@]##*/}")"
   if [[ ${#_changed_run[@]} -eq 0 ]]; then
     success "No play has changed since it last ran here"
@@ -2207,7 +2207,7 @@ if [[ "$RERUN_PLAYS" == "true" ]]; then
       stale)      _rerun_mark="*" _rerun_word="changed since it last ran here" ;;
       failed)     _rerun_mark="*" _rerun_word="its last run failed" ;;
       unrecorded) _rerun_mark="*" _rerun_word="no run of it is recorded here; files it deploys show it ran" ;;
-      never)      _rerun_mark=" " _rerun_word="no record here; none of its files shows it ran here" ;;
+      unseen)     _rerun_mark=" " _rerun_word="no record here; no file of it found, no evidence either way" ;;
       unjudged)   _rerun_mark=" " _rerun_word="no record here; whether it ran here cannot be told" ;;
       unresolved) _rerun_mark=" " _rerun_word="cannot tell whether it changed" ;;
       current)    _rerun_mark=" " _rerun_word="unchanged since it last ran here" ;;

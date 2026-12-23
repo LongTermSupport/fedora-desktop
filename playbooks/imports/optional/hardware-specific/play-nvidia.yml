@@ -295,12 +295,18 @@
             sudo rm -f /etc/pki/akmods/certs/public_key.der
       when: "'SecureBoot enabled' in secure_boot_state.stdout"
 
+    # The answer is the line mokutil prints, never its exit: a mokutil that could not run
+    # prints none, which would read as enrolled and skip the import. Any other output fails.
     - name: Check if MOK is already enrolled
-      ansible.builtin.shell: mokutil --test-key /etc/pki/akmods/certs/public_key.der
+      ansible.builtin.command:
+        argv: [mokutil, --test-key, /etc/pki/akmods/certs/public_key.der]
       register: mok_enrolled
       changed_when: false
       check_mode: false
-      failed_when: false  # FAIL-FAST-OK: probe — MOK key may not be enrolled yet
+      failed_when: >-
+        'is not enrolled' not in mok_enrolled.stdout
+        and 'is already enrolled' not in mok_enrolled.stdout
+        and 'is already in the enrollment request' not in mok_enrolled.stdout
       when:
         - "'SecureBoot enabled' in secure_boot_state.stdout"
         - akmods_mok_key.stat.exists
@@ -391,13 +397,15 @@
           fi
           sleep 5
         done
-        exit 1
+        exit 3
       environment:
         KVER: "{{ nvidia_kver }}"
       register: nvidia_kmod_poll
       changed_when: false
       check_mode: false
-      failed_when: false  # FAIL-FAST-OK: probe — retried below with akmods --force; that retry has no failed_when override and will halt the playbook if the build still fails
+      # Exit 3 is the poll's own "timed out, no module on disk", which the forced rebuild below
+      # answers; any other failure (modinfo unable to read the module it found) stops the play.
+      failed_when: nvidia_kmod_poll.rc not in [0, 3]
 
     - name: Force akmods rebuild if initial poll timed out
       # No failed_when override: if force-rebuild also fails, playbook halts.
@@ -416,15 +424,20 @@
       environment:
         KVER: "{{ nvidia_kver }}"
       register: nvidia_kmod_force
-      when: nvidia_kmod_poll.rc != 0
-      changed_when: nvidia_kmod_poll.rc != 0
+      when: nvidia_kmod_poll.rc == 3
+      changed_when: nvidia_kmod_poll.rc == 3
 
     - name: Read built NVIDIA module version (on disk)
       ansible.builtin.shell: |
         set -euo pipefail
         KMOD="/lib/modules/$KVER/extra/nvidia/nvidia.ko.xz"
         [ -f "$KMOD" ] || KMOD="/lib/modules/$KVER/extra/nvidia/nvidia.ko"
-        modinfo -F version "$KMOD" 2>/dev/null || echo NONE  # FAIL-FAST-OK: probe — NONE sentinel used by Display task to report missing module
+        # NONE is "no module on disk" only: a module modinfo cannot read stops the play.
+        if [ -f "$KMOD" ]; then
+          modinfo -F version "$KMOD"
+        else
+          echo NONE
+        fi
       args:
         executable: /bin/bash
       environment:
@@ -461,9 +474,12 @@
           Package (akmod-nvidia): {{ nvidia_pkg.stdout }}
           Next boot's kernel:     {{ nvidia_kver }}{% if nvidia_kver != ansible_facts.kernel %} (running {{ ansible_facts.kernel }}: a reboot starts the newer one){% endif %}
 
-          Built on disk:          {{ nvidia_built.stdout }}
+          Built on disk:          {{ ('none found by modinfo in /lib/modules/' ~ nvidia_kver ~ '/extra/nvidia/') if nvidia_built.stdout == 'NONE' else nvidia_built.stdout }}
           Loaded in kernel:       {{ nvidia_loaded.stdout }}
-          {% if nvidia_loaded.stdout == nvidia_built.stdout %}
+          {% if nvidia_built.stdout == 'NONE' %}
+
+          Status: UNKNOWN — no built module was found where this looks (issue #711), so whether a reboot is needed cannot be told.
+          {% elif nvidia_loaded.stdout == nvidia_built.stdout %}
 
           Status: OK — built version is already loaded. No reboot required.
           {% elif nvidia_loaded.stdout == 'NOT_LOADED' %}
@@ -498,4 +514,4 @@
           {% endif %}
             ./scripts/nvidia-status.bash                # full diagnostics
           ========================================================================
-      when: nvidia_loaded.stdout != nvidia_built.stdout
+      when: nvidia_built.stdout != 'NONE' and nvidia_loaded.stdout != nvidia_built.stdout

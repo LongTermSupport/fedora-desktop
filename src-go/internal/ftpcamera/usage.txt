@@ -8,8 +8,10 @@ Primary modes (pick at most one; default = full FTP server):
                 background; requires ftp_camera_rclone_remote)
   --sort        Sort already-uploaded files by EXIF date and exit
   --pass        Print the camera FTP password to stdout and exit
-  --push        Direct push to rclone remote (reliable, synchronous)
-  --copy        Copy via rclone mount (caches locally) then verify on remote
+  --push        Direct push to rclone remote, bypassing the mount: the files
+                never enter its local cache. For recovery use --copy
+  --copy        Recovery: copy through the rclone mount (caches locally) only
+                the files it does not hold yet, then verify on remote
   --copy-preflight
                 Run --copy's checks and stop. Read-only: copies nothing, starts
                 nothing. Prints the RC address it resolved for the mount.
@@ -49,9 +51,16 @@ Modifiers (apply to FTP-server modes only; combinable):
                 not for routine runs.
 
 Launcher:
-  Invoked with no arguments, ftp-camera opens a two-step TUI (gum or fzf) to
-  pick the primary mode and the viewer option. Pass --no-tui to suppress the
-  launcher and run in default FTP-server mode.
+  Invoked with no arguments, ftp-camera asks once (gum or fzf) whether to start
+  the configured launch: by default --async-copy, no hotspot, no viewer. Any
+  other launch is set in the config file (/etc/ftp-camera/config) with three keys:
+    LAUNCH_MODE=default|async|async-copy   (default async-copy)
+    LAUNCH_VIEWER=none|RAW|JPG             (default none)
+    LAUNCH_HOTSPOT=no|yes                  (default no)
+  A value outside these words is an error. Other modes (--sort, --push, ...)
+  are run by their flag. Pass --no-tui to skip the question and run in default
+  FTP-server mode. With neither gum nor fzf installed there is no question, so
+  the plain default mode (no copy) starts, never the configured launch.
 
   -h, --help    Show this help
 
@@ -88,7 +97,10 @@ mid-copy can't leave a truncated file masquerading as complete; the VFS
 uploads to the remote in the background, so losing rclone progress mid-
 session never costs you data — the file lives in the upload tree, the
 mount cache, and (eventually) the remote. Crash recovery: rerun
-`ftp-camera --push` to ship anything still missing on the remote.
+`ftp-camera --copy` to send anything still missing through the mount, so it
+lands in the local cache too; with the mount down, `ftp-camera --push` sends it
+straight to the remote. --copy judges a file the mount holds by its size alone,
+and its verify step compares with the remote.
 
 Sort layout (mirrors the photo library):
   photos/YYYY/MM/DD/JPG/<name>.jpg
@@ -104,7 +116,7 @@ Typical workflow:
   1. ftp-camera           # receive uploads from camera (Ctrl+C to stop, auto-sorts)
   2. ftp-camera --copy    # copy via mount + verify (files cached for instant browse)
      OR
-  2. ftp-camera --push    # direct push (prints rclone-cache-warm hint after)
+  2. ftp-camera --push    # direct push, no local cache (prints rclone-cache-warm hint after)
   3. (manually delete unwanted JPGs from the upload tree)
   4. ftp-camera --prune   # delete RAW files orphaned by JPG removal (photos/ only)
 

@@ -98,6 +98,7 @@ func TestMountsNoneAndFailures(t *testing.T) {
 	cases := map[string]execx.Result{
 		"exit 2":               {ExitCode: 2, Stderr: []byte("findmnt: bad usage\n")},
 		"exit 1 with output":   {ExitCode: 1, Stdout: []byte("{}")},
+		"exit 1 with an error": {ExitCode: 1, Stderr: []byte("findmnt: failed to parse mountinfo\n")},
 		"not json":             {Stdout: []byte("not json")},
 		"two values":           {Stdout: []byte(`{"filesystems":[]} {}`)},
 		"filesystems not list": {Stdout: []byte(`{"filesystems":{}}`)},
