@@ -435,6 +435,57 @@ TEST_LXC_STATE=STOPPED dil --status
 check "stopped: the stopped commands" "0 yes" "$rc $(has "$out" "docker-in-lxc --destroy  - Delete container")"
 
 echo ""
+echo "=== a probe that fails is not its \"no\" (issue #719) ==="
+# Each probe's own "no" is its documented exit code, with its own words where the code is
+# shared (sudo fails with 1, as lxc-info, ip, sysctl and gh do). Any other failure must stop
+# the script naming the probe and its exit, never be read as that "no".
+NOT_REPO="fatal: not a git repository (or any of the parent directories): .git"
+TEST_GIT_RC=128 TEST_GIT_MSG="$NOT_REPO" dil --status
+check "git remote get-url failing (128, not its 2): not read as no origin" "1 no yes" \
+    "$rc $(has "$err" "No git remote 'origin' configured") $(has "$err" "git remote get-url origin exited 128")"
+TEST_GIT_RC=128 TEST_GIT_MSG="$NOT_REPO" TEST_GIT_FAIL_FROM=2 dil --status
+check "  the same at the naming step: not read as no origin there either" "1 no yes" \
+    "$rc $(has "$err" "no 'origin' remote here") $(has "$err" "git remote get-url origin exited 128")"
+TEST_SYSTEMCTL_RC=1 TEST_SYSTEMCTL_MSG="Failed to connect to bus: No such file or directory" dil --create
+check "systemctl is-active failing (1, not its 3): not read as lxc not running" "1 no yes" \
+    "$rc $(has "$err" "LXC service is not running") $(has "$err" "systemctl is-active lxc exited 1")"
+TEST_SYSCTL_FAIL_KEY=net.ipv4.ip_forward TEST_SYSCTL_RC=1 \
+    TEST_SYSCTL_MSG="sysctl: permission denied on key 'net.ipv4.ip_forward'" dil --create
+check "sysctl failing (1, not cannot stat): not reported as a host setting" "1 no yes" \
+    "$rc $(has "$err" "could not read net.ipv4.ip_forward") $(has "$err" "sysctl -n net.ipv4.ip_forward exited 1")"
+TEST_IP_RC=1 TEST_IP_MSG="Cannot open netlink socket: Protocol not supported" dil --create
+check "ip failing (1, not does not exist): not read as no lxcbr0" "1 no yes" \
+    "$rc $(has "$err" "lxcbr0 bridge does not exist") $(has "$err" "ip link show lxcbr0 exited 1")"
+TEST_LXC_FAIL="lxc-info -n $NAME" TEST_LXC_FAIL_RC=1 TEST_LXC_FAIL_MSG="Insufficent privileges to control $NAME" \
+    dil --status
+check "lxc-info failing on its own (1, not doesn't exist): not read as no container" "1 no yes" \
+    "$rc $(has "$out" "NOT CREATED") $(has "$err" "lxc-info -n $NAME exited 1")"
+TEST_SUDO_FAIL="lxc-info -n $NAME" dil --status
+check "sudo failing (1) for lxc-info: --status does not say NOT CREATED" "1 no yes" \
+    "$rc $(has "$out" "NOT CREATED") $(has "$err" "lxc-info -n $NAME exited 1")"
+TEST_SUDO_FAIL="lxc-info -n $NAME" dil --create
+check "  --create does not create over a container it could not look for" "1 0 yes" \
+    "$rc $(matching '^lxc-create') $(has "$err" "lxc-info -n $NAME exited 1")"
+TEST_SUDO_FAIL="lxc-info -n $NAME" dil --enter
+check "  --enter does not say the container does not exist" "1 no yes" \
+    "$rc $(has "$err" "Container does not exist") $(has "$err" "lxc-info -n $NAME exited 1")"
+TEST_SUDO_FAIL="lxc-info -n $NAME" dil --stop
+check "  --stop does not say the container does not exist" "1 no yes" \
+    "$rc $(has "$err" "Container does not exist") $(has "$err" "lxc-info -n $NAME exited 1")"
+TEST_LXC_STATE=RUNNING TEST_SUDO_FAIL="lxc-info -n $NAME -s*" dil --stop
+check "the state query failing: --stop does not call it already stopped" "1 no 0 yes" \
+    "$rc $(has "$out" "already stopped") $(matching '^lxc-stop') $(has "$err" "lxc-info -n $NAME -s")"
+TEST_LXC_STATE=STOPPED TEST_SUDO_FAIL="lxc-info -n $NAME -iH" dil --enter
+check "the address query failing while awaited: stops at once, naming it" "1 no yes" \
+    "$rc $(has "$out" "Container network not ready") $(has "$err" "lxc-info -n $NAME -iH exited 1")"
+TEST_SUDO_FAIL="lxc-info -n $NAME -iH" TEST_SUDO_FAIL_FROM=2 dil --create
+check "the address query failing after the wait: --create does not provision as if it had none" "1 0 yes" \
+    "$rc $(matching '^lxc-attach') $(has "$err" "lxc-info -n $NAME -iH exited 1")"
+TEST_LXC_STATE=RUNNING TEST_GH_RC=1 TEST_GH_MSG="could not read the gh configuration: permission denied" dil --enter
+check "gh auth token failing (1, not no oauth token): not read as not logged in" "1 no 0 yes" \
+    "$rc $(has "$out" "No GitHub token available") $(matching '^lxc-attach') $(has "$err" "gh auth token exited 1")"
+
+echo ""
 echo "RESULT: passed: $passed failed: $failed"
 if [ "$failed" -ne 0 ]; then
     exit 1
