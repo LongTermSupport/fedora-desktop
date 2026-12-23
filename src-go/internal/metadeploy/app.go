@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/hostvars"
 	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"go.yaml.in/yaml/v3"
 )
 
 // Env is everything a run touches outside its own memory. PlanRoot is the directory holding
@@ -133,11 +135,23 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 		diag.Print(env.Stderr, fmt.Sprintf("[FATAL] %s\n", err))
 		return term.ExitUsage
 	}
-	b := &batch{env: env, repoRoot: repoRoot}
+	here, err := guardsHere(repoRoot, entries)
+	if err != nil {
+		diag.Print(env.Stderr, fmt.Sprintf("[FATAL] %s\n", err))
+		return term.ExitFailure
+	}
+	b := &batch{env: env, repoRoot: repoRoot, here: here}
 	b.say(entryCount(len(entries)) + ":\n")
 	for _, e := range entries {
 		line := fmt.Sprintf("  %s %s", filepath.Base(e.Path), strings.Join(e.Words, " "))
-		if e.Name != filepath.Base(e.Path) || len(e.Words) > 0 {
+		if e.Guard != "" {
+			where := "runs here"
+			if !here[e.Guard] {
+				where = "not on this host"
+			}
+			line += fmt.Sprintf("  (%s%s: %s)", guardPrefix, e.Guard, where)
+		}
+		if e.Name != filepath.Base(e.Path) || len(e.Words) > 0 || e.Guard != "" {
 			// The whole line as written in the list names this entry alone, even where another
 			// entry shares its path; the file's own name does not.
 			line += fmt.Sprintf("  (--only %s)", shellword.Quote(e.Line))
@@ -150,6 +164,52 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 		return finish(&b.out)
 	}
 	return b.run(ctx, entries)
+}
+
+// guardsHere is, for each guard key the selected entries name, whether the checkout's host_vars
+// holds it as a top-level key (M10). The file is read only when an entry carries a guard; one that
+// cannot be read or parsed is an error, never "not on this host", so nothing runs.
+func guardsHere(repoRoot string, entries []Entry) (map[string]bool, error) {
+	var keys []string
+	for _, e := range entries {
+		if e.Guard != "" {
+			keys = append(keys, guardPrefix+e.Guard)
+		}
+	}
+	here := map[string]bool{}
+	if len(keys) == 0 {
+		return here, nil
+	}
+	path := filepath.Join(repoRoot, hostVarsFile)
+	top, err := readHostVars(path)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the host_vars %s, which %s needs: %w. Nothing ran", path, strings.Join(keys, ", "), err)
+	}
+	for _, e := range entries {
+		if e.Guard != "" {
+			here[e.Guard] = hostvars.TopValue(top, e.Guard) != nil
+		}
+	}
+	return here, nil
+}
+
+// readHostVars is the top-level mapping of the host_vars file at path, which must be a regular
+// file (a named pipe would block the read for ever) holding YAML with no key given twice.
+func readHostVars(path string) (*yaml.Node, error) {
+	info, found, err := lookAt(path)
+	switch {
+	case err != nil:
+		return nil, err
+	case !found:
+		return nil, errors.New("there is no such file")
+	case !info.Mode().IsRegular():
+		return nil, errors.New("it is not a regular file")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return hostvars.TopMapping(data)
 }
 
 // entryCount names n queue entries. An entry is a plan folder, a playbook, one plan script
