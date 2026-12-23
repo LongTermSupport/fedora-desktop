@@ -22,10 +22,14 @@ from __future__ import annotations
 
 import json
 import os
+import pathlib
 import re
 import subprocess
+import sys
 import textwrap
 import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
 
 from tests.helpers.agent_bus.test_play_lightning_defaults import PLAYS, REPO_ROOT, _ansible_python
 
