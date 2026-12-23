@@ -20,9 +20,9 @@ var RunnerVerdictDropped = &analysis.Analyzer{
 	Name: "project_runner_verdict_dropped",
 	Doc: `project_runner_verdict_dropped flags, outside test files, a read of the Code of a qa runner
 Result (qa/internal/proc) in a function that does not also read both of that Result's runner
-verdicts, TimedOut and Leftover, and does not return the Result whole to its caller, where the
-caller's reads are judged instead. A Result passed to a call or stored does not count: nothing
-says the callee judged it, and a Code read in this function is this function's own.
+verdicts, TimedOut and Leftover. Returning the Result whole moves only the caller's reads to the
+caller: a Code read in this function, before the return, is still this function's own. A Result
+passed to a call or stored does not count either: nothing says the callee judged it.
 
 The runner keeps two verdicts beside the child's exit status: TimedOut, that the deadline passed
 and the command's process group was killed, and Leftover, that the command ended but a process it
@@ -33,15 +33,22 @@ killed reads as "not an ancestor" (issue #718: qa-go-vuln printed GO-VULN-OK for
 with code 0).
 
 A Result is followed through a local variable, a parameter, or a field or other selector
-expression (s.last), within one function declaration and the function literals inside it; each
-assignment gives it a new value, so one variable reused for two runs is judged run by run. A
+expression (s.last), within one function declaration and the function literals inside it; a
+field promoted from an embedded Result (s.Code of struct{ proc.Result }) is a read of the
+embedded field (s.Result). Each assignment gives it a new value, so one variable reused for two
+runs is judged run by run. A
 Code read off any other expression (a call, an index, a type assertion, a receive) is always
 reported: its verdicts cannot be followed there.
 
 A read inside a loop body is also a read of each later assignment in that body, whose value it
 sees on the loop's next turn; a for statement's post clause counts as coming at the end of the
-body, where it runs. Not caught: the kit's execx, which reports a leftover as
-exec.ErrWaitDelay beside its result (a sibling class, issue #762).
+body, where it runs.
+
+Not caught: the kit's execx, which reports a leftover as exec.ErrWaitDelay beside its result
+(a sibling class, issue #762); runs assigned on two branches of an if or switch, judged by
+source order, so a verdict read on one branch counts for the run assigned on the last; and a
+verdict read that decides nothing (_ = res.TimedOut), since a read counts wherever it is. A copy
+of a judged Result into another variable is reported, though the copy carries its verdicts.
 
 How to fix: before reading res.Code, treat res.TimedOut and res.Leftover as a failure of the
 command, an error naming which, never a status; or hand the Result whole to the function that
@@ -158,21 +165,58 @@ func (r *resultUses) keyAt(base string, pos token.Pos) string {
 	return fmt.Sprintf("%s#%d", base, since)
 }
 
-// keys names every Result a read of expr can see: the one keyAt gives in source order, and, for
-// each loop body holding expr, every later assignment in that body, whose value the read sees on
-// the loop's next turn. A Code or verdict read is a read of each.
-func (r *resultUses) keys(pass *analysis.Pass, expr ast.Expr) ([]string, bool) {
-	base, keyed := resultKey(pass, expr)
-	if !keyed {
-		return nil, false
-	}
-	all := []string{r.keyAt(base, expr.Pos())}
+// keysAt names every Result a read of base at pos can see: the one keyAt gives in source order,
+// and, for each loop body holding pos, every later assignment in that body, whose value the read
+// sees on the loop's next turn. A Code or verdict read is a read of each.
+func (r *resultUses) keysAt(base string, pos token.Pos) []string {
+	all := []string{r.keyAt(base, pos)}
 	for _, at := range r.assigned[base] {
-		if at > expr.Pos() && r.sameLoop(expr.Pos(), at) {
+		if at > pos && r.sameLoop(pos, at) {
 			all = append(all, fmt.Sprintf("%s#%d", base, at))
 		}
 	}
-	return all, true
+	return all
+}
+
+// fieldOperand is the Result whose field sel reads: its base key, whether it has one, and
+// whether sel reads a Result's field at all. A field promoted from an embedded Result (s.Code of
+// struct{ proc.Result }) is a read of the embedded field (s.Result).
+func fieldOperand(pass *analysis.Pass, sel *ast.SelectorExpr) (base string, keyed, ok bool) {
+	if isProcResult(pass.TypesInfo.TypeOf(sel.X)) {
+		base, keyed = resultKey(pass, sel.X)
+		return base, keyed, true
+	}
+	path, promoted := promotedResultPath(pass, sel)
+	if !promoted {
+		return "", false, false
+	}
+	switch ast.Unparen(sel.X).(type) {
+	case *ast.Ident, *ast.SelectorExpr:
+		return "sel " + types.ExprString(sel.X) + path, true, true
+	}
+	return "", false, true
+}
+
+// promotedResultPath is, for a field sel reads through embedded fields, the path of those fields
+// (".Result"), when the last of them is a proc.Result.
+func promotedResultPath(pass *analysis.Pass, sel *ast.SelectorExpr) (string, bool) {
+	s := pass.TypesInfo.Selections[sel]
+	if s == nil || s.Kind() != types.FieldVal || len(s.Index()) < 2 {
+		return "", false
+	}
+	t, path := s.Recv(), ""
+	for _, i := range s.Index()[:len(s.Index())-1] {
+		if p, isPtr := t.Underlying().(*types.Pointer); isPtr {
+			t = p.Elem()
+		}
+		st, isStruct := t.Underlying().(*types.Struct)
+		if !isStruct {
+			return "", false
+		}
+		path += "." + st.Field(i).Name()
+		t = st.Field(i).Type()
+	}
+	return path, isProcResult(t)
 }
 
 // sameLoop is whether one loop body holds both positions.
@@ -253,7 +297,7 @@ func judgeRunnerVerdicts(pass *analysis.Pass, body *ast.BlockStmt) {
 	reported := map[ast.Node]bool{}
 	for _, key := range uses.order {
 		u := uses.byKey[key]
-		if u.code != nil && !reported[u.code] && !u.returned && !u.judged && (!u.leftover || !u.timedOut) {
+		if u.code != nil && !reported[u.code] && !u.judged && (!u.leftover || !u.timedOut) {
 			reported[u.code] = true
 			pass.Reportf(u.code.Pos(), runnerVerdictMessage)
 		}
@@ -329,17 +373,17 @@ func markJudged(pass *analysis.Pass, uses *resultUses, as *ast.AssignStmt) {
 // markField records a read of a Result's Code or verdict; a Code read off an expression with no
 // key (a call) is kept apart, since its verdicts cannot be read.
 func markField(pass *analysis.Pass, uses *resultUses, sel *ast.SelectorExpr) {
-	if !isProcResult(pass.TypesInfo.TypeOf(sel.X)) {
+	base, keyed, ok := fieldOperand(pass, sel)
+	if !ok {
 		return
 	}
-	keys, keyed := uses.keys(pass, sel.X)
 	if !keyed {
 		if sel.Sel.Name == "Code" {
 			uses.unkeyedCodes = append(uses.unkeyedCodes, sel)
 		}
 		return
 	}
-	for _, key := range keys {
+	for _, key := range uses.keysAt(base, sel.X.Pos()) {
 		markRead(uses.of(key), sel)
 	}
 }

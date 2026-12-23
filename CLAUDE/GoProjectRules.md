@@ -5858,9 +5858,11 @@ run cut short was judged as govulncheck's own answer. An independent search
 
 **What it flags**, outside test files: a read of `Code` of a `proc.Result` (a variable, a field
 path such as `s.last`, or a call's result) in a function that does not read both `TimedOut` and
-`Leftover` of the same Result, does not return the Result whole, and did not get it from a
-function that judges its run. A Result passed to a call or stored still counts as this
-function's to judge: nothing says the callee judged it. A function judges its run when it
+`Leftover` of the same Result and did not get it from a function that judges its run. Returning
+the Result whole moves only the caller's reads to the caller; a `Code` read before the return
+is still this function's. A Result passed to a call or stored still counts as this function's
+to judge: nothing says the callee judged it. A field promoted from an embedded Result (`s.Code`
+of `struct{ proc.Result }`) is a read of the embedded field. A function judges its run when it
 returns a Result whose two verdicts it read; that is exported as a fact, so a caller in another
 package of a judging wrapper such as `runTool` is not flagged. Each assignment gives a Result a
 new value, so one variable reused for two runs is judged run by run. A `Code` read off any other
@@ -5868,7 +5870,10 @@ expression (a call such as `run(ctx, r).Code`, an index, a type assertion, a rec
 flagged: its verdicts cannot be followed there. A read inside a loop body is also a read of
 each later assignment in that body, whose value it sees on the loop's next turn; a `for`
 statement's post clause counts as coming at the end of the body, where it runs. **Not
-caught**: `execx`'s `ErrWaitDelay` in the main module, a sibling class (issue #762).
+caught**: `execx`'s `ErrWaitDelay` in the main module, a sibling class (issue #762); runs
+assigned on two branches of an `if` or `switch`, judged by source order only; and a verdict
+read that decides nothing (`_ = res.TimedOut`). **Flagged though hazard-free**: a copy of a
+judged Result into another variable.
 
 **How to fix a violation.** Treat `res.TimedOut` and `res.Leftover` as a failure of the command
 before reading `res.Code`, or run the command through the package's own judging wrapper and read
@@ -5879,14 +5884,17 @@ the code it hands back.
   closure, after a cross-package wrapper that reads one verdict only, and a variable reused for a
   second run after only the first was judged, a Result printed then read by its code, and a
   read in a loop that the loop's later run reaches unjudged, in the body or from a `for` post
-  clause: 12 findings; both verdicts read, the Result returned whole or passed to a judge that does not read
+  clause, a `Code` read before the Result is returned, and a `Code` promoted from an embedded
+  Result: 14 findings; both verdicts read, the Result returned whole or passed to a judge that does not read
   its code, a built Result, output read without the code, a judging wrapper in the same
   and in another package, a reused variable judged run by run, and a test reading a fake's code:
   clean). The reuse case was added red on its own (`bcb32219f`), before the rule followed it,
   and the printed case likewise (`4b80b1134`), before a passed Result stopped counting as judged,
   and the loop case (`8a35647f6`), before a read in a loop was keyed to the loop's later runs.
   A `for` loop whose condition judges each run, its post clause included, is clean
-  (`forPostJudged`, red at `2c9374fcd` as a false positive).
+  (`forPostJudged`, red at `2c9374fcd` as a false positive). The read-before-return and
+  promoted cases were added red on their own (`40cd0f381`); the first found one real site,
+  `privatenames.askStatus`, fixed test first (`b7c79ba78`).
 - Red, real tree: 40 findings in `src-go/qa`, 0 in `src-go`.
 
 ### project_exit_folded_to_absence
