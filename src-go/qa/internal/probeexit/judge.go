@@ -750,25 +750,40 @@ func commandName(s *syntax.Stmt) string {
 
 // failClosed is a non-zero path that ends the run: an exit or return with a non-zero status
 // (or a bare one first, which hands the probe's own status on, unless the path starts at a zero
-// status: the then of a negated condition), false, or a die-like call.
+// status: the then of a negated condition), false, or a die-like call. A path that prints a
+// negative answer before it ends is not: the run ends on the answer "no", not on a failure.
 func failClosed(neg []*syntax.Stmt, handsStatus bool) bool {
+	return endsClosed(neg, handsStatus) == pathClosed
+}
+
+// The ends of a non-zero path, as endsClosed reads them.
+const (
+	pathOpen     = iota // the path goes on
+	pathClosed          // the path ends the run on a failure
+	pathAnswered        // the path printed a negative answer first
+)
+
+func endsClosed(neg []*syntax.Stmt, handsStatus bool) int {
 	for i, s := range neg {
+		var end int
 		switch c := s.Cmd.(type) {
 		case *syntax.CallExpr:
-			if endsRun(c, i == 0 && handsStatus) {
-				return true
+			switch {
+			case printsAnswer(s, c):
+				end = pathAnswered
+			case endsRun(c, i == 0 && handsStatus):
+				end = pathClosed
 			}
 		case *syntax.Block:
-			if failClosed(c.Stmts, i == 0 && handsStatus) {
-				return true
-			}
+			end = endsClosed(c.Stmts, i == 0 && handsStatus)
 		case *syntax.Subshell:
-			if failClosed(c.Stmts, i == 0 && handsStatus) {
-				return true
-			}
+			end = endsClosed(c.Stmts, i == 0 && handsStatus)
+		}
+		if end != pathOpen {
+			return end
 		}
 	}
-	return false
+	return pathOpen
 }
 
 // endsRun is a command that ends the run with a failure; first is whether it is the first
@@ -872,10 +887,56 @@ func answers(c *syntax.CallExpr) (negative, only bool) {
 	return says, says
 }
 
-func negativeValue(s string) bool { return negativeValues[s] || negativeWords.MatchString(s) }
+func negativeValue(s string) bool {
+	return negativeValues[strings.ToLower(s)] || negativeWords.MatchString(s)
+}
 
 func negativeText(s string) bool {
-	return negativeWords.MatchString(s) || negativeValues[strings.TrimSpace(s)] && strings.TrimSpace(s) != ""
+	t := strings.ToLower(strings.TrimSpace(s))
+	return negativeWords.MatchString(s) || negativeValues[t] && t != ""
+}
+
+// printsAnswer is an echo or printf whose one printed word is a negative value, written
+// anywhere but stderr or /dev/null: the run's payload is the answer "no". A sentence is not
+// matched: whether it is an answer or an error that names a guessed reason is not in its text
+// (the record's referred P2).
+func printsAnswer(s *syntax.Stmt, c *syntax.CallExpr) bool {
+	word, ok := printedWord(words(c.Args))
+	if !ok || word == "" || !negativeValues[strings.ToLower(word)] {
+		return false
+	}
+	return !slices.ContainsFunc(s.Redirs, func(r *syntax.Redirect) bool {
+		if r.N != nil && r.N.Value != "1" {
+			return false
+		}
+		to := lit(r.Word)
+		return r.Op == syntax.DplOut && to == "2" || to == "/dev/null" || to == "/dev/stderr"
+	})
+}
+
+// printedWord is the one word an echo or printf prints, its line end dropped: echo's operands
+// after its options, or printf's format when it holds no conversion, else its one argument.
+func printedWord(args []string) (string, bool) {
+	if len(args) == 0 {
+		return "", false
+	}
+	ops := args[1:]
+	switch path.Base(args[0]) {
+	case "echo":
+		for len(ops) > 0 && (ops[0] == "-n" || ops[0] == "-e" || ops[0] == "-ne" || ops[0] == "-en") {
+			ops = ops[1:]
+		}
+	case "printf":
+		if len(ops) > 0 && strings.Contains(ops[0], "%") {
+			ops = ops[1:]
+		}
+	default:
+		return "", false
+	}
+	if len(ops) != 1 {
+		return "", false
+	}
+	return strings.TrimSpace(strings.TrimSuffix(ops[0], `\n`)), true
 }
 
 // probeOf is the probe a simple command runs, directly or through a carrier.

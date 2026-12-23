@@ -46,6 +46,16 @@ var probes = map[string]func(args []string) bool{
 	"grep":       grepReadsFile,
 	"egrep":      grepReadsFile,
 	"fgrep":      grepReadsFile,
+
+	// A query's "no" is 1, firewalld not running is 252 and a wrong argument its own code; a
+	// bare test reads them alike, and sudo's refusal is 1 as well.
+	"firewall-cmd": firewallQuery,
+}
+
+// firewallQuery is a firewall-cmd call whose exit is its answer: a --query-* or --state.
+func firewallQuery(args []string) bool {
+	return slices.Contains(args, "--state") ||
+		slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--query-") })
 }
 
 // builtinProbes are the shell's own tests: run directly, their only non-zero is the answer;
@@ -77,8 +87,12 @@ var failWords = regexp.MustCompile(`(^|[_-])(die|fail|failed|abort|fatal|bail|pa
 // failure into the answer "not there".
 var negativeWords = regexp.MustCompile(`(?i)(\balready\b|\bnot[ _-]?(running|installed|found|present|enabled|active|logged|mounted|configured|connected|available|set|built|building)\b|\babsent\b|\bmissing\b|\bnone\b|\bno such\b|\bskipp|\bneeds?_auth\b|\bunknown\b)`)
 
-// negativeValues are the values of a negative answer, as a whole word.
-var negativeValues = map[string]bool{"": true, "0": true, "no": true, "false": true, "none": true, "NONE": true, "absent": true, "missing": true}
+// negativeValues are the values of a negative answer, as a whole word in any case: "not
+// there", and the states a probe of a service or a switch says no with.
+var negativeValues = map[string]bool{
+	"": true, "0": true, "no": true, "false": true, "none": true, "absent": true, "missing": true,
+	"off": true, "inactive": true, "disabled": true, "stopped": true,
+}
 
 func always([]string) bool { return true }
 

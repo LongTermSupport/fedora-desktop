@@ -105,14 +105,23 @@ func TestTheShapesOfIssue754AreFindings(t *testing.T) {
 	}
 }
 
-// A negative path that ends the run with its words on stderr gives no answer to misread.
-func TestANegativePathEndingWithADiagnosticOnStderrIsFailClosed(t *testing.T) {
-	sites, err := Sites("if ! pgrep -x rclone >/dev/null; then\n  echo \"rclone: off or cannot look\" >&2\n  exit 1\nfi\n")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(sites) != 1 || sites[0].Verdict != VerdictFailClosed {
-		t.Fatalf("sites %v", sites)
+// A negative path that ends the run with a diagnostic, not a one-word answer, is fail-closed:
+// its words on stderr, its answer word sent to stderr, or a sentence (whether a sentence is an
+// answer or an error naming a guessed reason is the owner's, the record's referred P2).
+func TestANegativePathEndingWithADiagnosticIsFailClosed(t *testing.T) {
+	for _, say := range []string{
+		`echo "rclone: off or cannot look" >&2`,
+		`echo OFF >&2`,
+		`printf 'off\n' 1>/dev/stderr`,
+		`echo "ERROR: rclone not running"`,
+	} {
+		sites, err := Sites("if ! pgrep -x rclone >/dev/null; then\n  " + say + "\n  exit 1\nfi\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(sites) != 1 || sites[0].Verdict != VerdictFailClosed {
+			t.Fatalf("%s: sites %v", say, sites)
+		}
 	}
 }
 
