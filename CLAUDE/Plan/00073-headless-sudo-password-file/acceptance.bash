@@ -78,7 +78,7 @@ readonly RUN_BASH DROP_USER
 if [[ -n "$(command -v runuser)" ]]; then
   drop_run() { runuser -u "${DROP_USER}" -- "$@"; }
 elif [[ -n "$(command -v sudo)" ]]; then
-  drop_run() { sudo -u "${DROP_USER}" -- "$@"; }
+  drop_run() { sudo -n -u "${DROP_USER}" -- "$@"; }
 else
   drop_run() { return 127; }
 fi

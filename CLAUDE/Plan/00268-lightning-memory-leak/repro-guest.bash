@@ -78,9 +78,9 @@ wait_for() {
 }
 
 provision() {
-    sudo dnf install -y --setopt=install_weak_deps=False \
+    sudo -n dnf install -y --setopt=install_weak_deps=False \
         flatpak xorg-x11-server-Xvfb x11vnc openbox gnome-keyring dbus-broker zstd jq curl >&2
-    sudo loginctl enable-linger "${USER}"
+    sudo -n loginctl enable-linger "${USER}"
     say "packages in place, lingering on for ${USER}"
 }
 

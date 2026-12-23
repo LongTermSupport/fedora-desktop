@@ -128,7 +128,7 @@ step_issuer() {
     install -m 0600 -o issuer -g issuer "${cloud_home}/.ssh/authorized_keys" "${issuer_home}/.ssh/authorized_keys"
     { printf 'issuer:'; head -n 1 "${pwfile}"; } | chpasswd
     rm -f "${pwfile}"
-    if sudo -l -U issuer | grep -q NOPASSWD; then
+    if sudo -n -l -U issuer | grep -q NOPASSWD; then
         fail "issuer: a NOPASSWD rule reaches issuer; X30 needs a password sudo"
     fi
 }

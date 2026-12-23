@@ -31,7 +31,7 @@ if [ -t 1 ]; then G='\033[0;32m'; R='\033[0;31m'; Y='\033[1;33m'; N='\033[0m'; e
 if [ -n "$(command -v runuser)" ]; then
   drop_run() { runuser -u "$DROP_USER" -- "$@"; }
 elif [ -n "$(command -v sudo)" ]; then
-  drop_run() { sudo -u "$DROP_USER" -- "$@"; }
+  drop_run() { sudo -n -u "$DROP_USER" -- "$@"; }
 else
   drop_run() { return 127; }
 fi
