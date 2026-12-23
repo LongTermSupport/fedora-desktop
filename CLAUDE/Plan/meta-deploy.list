@@ -50,6 +50,14 @@
 # a password, a choice or a yes/no is run by hand, never queued. What a prompt does under
 # meta-deploy is in CLAUDE/AgentNotes.md (meta-deploy section). A done entry leaves the list.
 #
+# SUDO (issue #707): where this host's sudo needs a password, meta-deploy asks for it ONCE, on
+# the terminal, before the first unit, and sudo checks it. Each playbook entry is handed it on
+# its own stdin pipe (never a file, the environment or argv), and before each plan or named
+# script sudo's credential is made fresh from it, so that script's own priming asks nothing.
+# "No prompt beyond the run's one sudo priming" in a description means exactly this. The one
+# exception, until the owner rules on #707: a changed-plays entry. On such a host run.bash asks
+# for the sudo password once per changed play it runs.
+#
 # A line starting with # is a comment and is the description of the entry below it: it is how
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
@@ -386,7 +394,8 @@ playbooks/imports/optional/common/play-btrfs-maintenance.yml
 # line and that command's output ({"rule":1,...}).
 playbooks/imports/optional/common/play-speech-to-text.yml
 
-# Issue #744 (no prompt beyond the run's one sudo priming; no reboot, no logout): expected to
+# Issue #744 (where sudo needs a password, run.bash asks for it once per changed play until
+# the owner rules on #707; no reboot, no logout): expected to
 # pick up play-container-watch.yml, whose helper changed: a scan whose restart-policy read did
 # not answer now records it in report.json (policy_coverage) and its status line reads "0
 # findings, but NOT CHECKED: restart policies on <engine>" instead of "OK - 0 findings".

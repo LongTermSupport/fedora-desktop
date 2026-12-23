@@ -193,7 +193,11 @@ entry below), is, at every commit, exactly what needs running **now**:
   an Ansible `pause:` gets an empty answer and the play carries on with it
   (`play-basic-configs.yml` takes its default that way). One that opens `/dev/tty` itself
   still waits. Hence the reading: the closed stdin stops a hang, not a wrong answer. sudo's
-  password prompt is accepted (prime it once, at the start). The owner asked for guidance, not
+  password is the one accepted question: meta-deploy itself asks for it once, on the terminal,
+  before the first unit, hands it to each playbook entry on a pipe and refreshes sudo's
+  credential from it before each plan or named script (issue #707; the list's preamble says
+  how, and that a changed-plays entry still asks once per changed play until the owner rules).
+  A unit never asks for it itself. The owner asked for guidance, not
   a gate: "dont build loads of CI gates etc on this" (#466).
 - **Order by dependency:** deploys that others build on come first, and read-only triage
   that judges what the deploys left behind comes last.

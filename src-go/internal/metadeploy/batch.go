@@ -37,6 +37,57 @@ type batch struct {
 	here map[string]bool
 	// fault is the first error that is not a unit's verdict (a log that cannot be written).
 	fault error
+	// passwordHost is this host's sudo needing a password; sudo is the run's one answer, held
+	// only here and handed on only by a feed (issue #707). It is nil on a passwordless host, and
+	// when no entry this host runs can use it.
+	passwordHost bool
+	sudo         *execx.Secret
+}
+
+// getSudo asks the run's one sudo password question before any unit runs, when an entry this
+// host runs can use the answer: a playbook entry is handed it on its stdin, and a plan or named
+// script finds sudo's credential freshly made from it. A changed-plays entry cannot be handed it
+// (run.bash's batch path would write it to a file), so on its own it asks nothing here.
+func (b *batch) getSudo(ctx context.Context, entries []Entry) error {
+	var uses, changed bool
+	for _, e := range entries {
+		switch {
+		case e.Guard != "" && !b.here[e.Guard]:
+		case isChangedPlays(e.Name):
+			changed = true
+		default:
+			uses = true
+		}
+	}
+	if !uses && !changed {
+		return nil
+	}
+	needs, err := b.env.Sudo.NeedsPassword(ctx)
+	if err != nil || !needs {
+		return err
+	}
+	b.passwordHost = true
+	if !uses {
+		return nil
+	}
+	secret, err := b.env.Sudo.Ask(ctx)
+	if err != nil {
+		return err
+	}
+	b.sudo = &secret
+	b.say("sudo needs a password here: it was asked once, for the whole run.\n")
+	return nil
+}
+
+// freshSudo makes sudo's cached credential anew from the run's answer (fed, never argv), so a
+// plan script's plan_prime_sudo, or a script's sudo -n, finds it valid however long the batch
+// has run. Without -k: -k with -v would leave the cache as it was.
+func (b *batch) freshSudo(ctx context.Context) error {
+	_, err := b.env.Runner.Run(ctx, execx.Cmd{Name: "sudo", Args: []string{"-S", "-p", "", "-v"}, Feed: &execx.Feed{Secret: *b.sudo}})
+	if err != nil {
+		return fmt.Errorf("sudo would not take the run's password to refresh its credential: %w", err)
+	}
+	return nil
 }
 
 func (b *batch) say(s string) { b.out.Print(b.env.Stdout, s) }
@@ -107,15 +158,20 @@ func (b *batch) fatal(err error) term.ExitCode {
 // itself; RUN_BASH_OFFER_ISSUE=0 so run.bash does not hold the batch asking to file an issue;
 // RUN_BASH_HEADLESS=0 so run.bash stays in desktop mode under a closed stdin, where a RUN_BASH_*
 // variable would otherwise switch it to headless provisioning; and the directory a unit writes
-// the owner's steps into.
-func (b *batch) unitEnv() []string {
-	return []string{"PLAN_ASSUME_YES=1", "RUN_BASH_OFFER_ISSUE=0", "RUN_BASH_HEADLESS=0", "META_DEPLOY_OWNER_STEPS=" + b.stepsDir}
+// the owner's steps into. A playbook entry handed the run's sudo password (fed) is run.bash's
+// unattended single play instead, which reads it once from that inherited descriptor (#707).
+func (b *batch) unitEnv(fed bool) []string {
+	mode := []string{"RUN_BASH_HEADLESS=0"}
+	if fed {
+		mode = []string{"RUN_BASH_HEADLESS=1", "RUN_BASH_SUDO_PASSWORD_FILE=/dev/fd/0"}
+	}
+	return append([]string{"PLAN_ASSUME_YES=1", "RUN_BASH_OFFER_ISSUE=0", "META_DEPLOY_OWNER_STEPS=" + b.stepsDir}, mode...)
 }
 
 // exec runs one unit with its output on the terminal and in logName under the capture
 // directory, and returns its exit status. A program killed by a signal is 128 plus the signal,
 // as a shell reports it; one that could not start is 127, with the reason in the log.
-func (b *batch) exec(ctx context.Context, path string, args []string, logName string) int {
+func (b *batch) exec(ctx context.Context, path string, args []string, logName string, playbook bool) int {
 	logFile, err := os.Create(filepath.Join(b.captureDir, logName))
 	if err != nil {
 		b.fault = errors.Join(b.fault, err)
@@ -123,10 +179,18 @@ func (b *batch) exec(ctx context.Context, path string, args []string, logName st
 	}
 	// One writer for both streams: the unit's stdout and stderr interleave as it wrote them.
 	w := io.MultiWriter(b.env.Stdout, logFile)
+	fed := playbook && b.sudo != nil
 	// GOFLAGS and GOTOOLCHAIN are the wrapper's settings for building this command (-mod=vendor,
 	// the local toolchain); a unit that builds a Go tool of the nested qa module, which has no
 	// vendor/, fails with them. META_DEPLOY_PLAN_ROOT is the wrapper's hand-over, not the unit's.
-	cmd := execx.Cmd{Name: path, Args: args, Env: b.unitEnv(), Unset: []string{"GOFLAGS", "GOTOOLCHAIN", "META_DEPLOY_PLAN_ROOT"}, Stdout: w, Stderr: w}
+	cmd := execx.Cmd{Name: path, Args: args, Env: b.unitEnv(fed), Unset: []string{"GOFLAGS", "GOTOOLCHAIN", "META_DEPLOY_PLAN_ROOT"}, Stdout: w, Stderr: w}
+	if fed {
+		cmd.Feed = &execx.Feed{Secret: *b.sudo}
+	} else if b.sudo != nil {
+		if err := b.freshSudo(ctx); err != nil {
+			return b.notRun(w, logFile, err)
+		}
+	}
 	_, runErr := b.env.Runner.Run(ctx, cmd)
 	status := 0
 	if exit, ok := errors.AsType[*execx.ExitError](runErr); ok {
@@ -146,6 +210,18 @@ func (b *batch) exec(ctx context.Context, path string, args []string, logName st
 		b.fault = errors.Join(b.fault, err)
 	}
 	return status
+}
+
+// notRun is a unit that was not started because what it needs could not be had: the reason in
+// its log and on the terminal, and exit 1, so its row is a failure.
+func (b *batch) notRun(w io.Writer, logFile *os.File, why error) int {
+	if _, err := fmt.Fprintf(w, "meta-deploy: not run: %s\n", why); err != nil {
+		b.fault = errors.Join(b.fault, err)
+	}
+	if err := logFile.Close(); err != nil {
+		b.fault = errors.Join(b.fault, err)
+	}
+	return 1
 }
 
 // verdict records a unit's row. Exit 2 is a third verdict for an acceptance script (ACCEPTED,
@@ -169,7 +245,12 @@ func (b *batch) verdict(unit string, status int) {
 func (b *batch) singleUnit(ctx context.Context, e Entry) {
 	name, unit := unitLabel(b.env.PlanRoot, e)
 	b.say(fmt.Sprintf("\n===> %s\n", unit))
-	b.verdict(unit, b.exec(ctx, e.Path, e.Words, b.uniqueLog(name)+".log"))
+	if b.passwordHost && isChangedPlays(e.Name) {
+		// Issue #707: run.bash's only unattended route for a batch of plays writes the password
+		// to a file, so this entry stays as it was until the owner rules.
+		b.say("sudo needs a password here, and run.bash asks for the sudo password once per changed play (issue #707: the owner's choice).\n")
+	}
+	b.verdict(unit, b.exec(ctx, e.Path, e.Words, b.uniqueLog(name)+".log", strings.HasPrefix(e.Name, "playbooks/")))
 }
 
 // uniqueLog is name, or name-2, name-3 for a unit whose log name an earlier unit already took
@@ -211,7 +292,7 @@ func (b *batch) planFolder(ctx context.Context, e Entry) {
 	hasDeploy := b.executable(deploy)
 	if hasDeploy {
 		b.say(fmt.Sprintf("\n===> %s / deploy.bash\n", name))
-		status := b.exec(ctx, deploy, nil, name+"-deploy.log")
+		status := b.exec(ctx, deploy, nil, name+"-deploy.log", false)
 		if status == 0 {
 			b.results = append(b.results, "PASS  "+name+"/deploy.bash")
 		} else {
@@ -234,7 +315,7 @@ func (b *batch) planFolder(ctx context.Context, e Entry) {
 		return
 	}
 	b.say(fmt.Sprintf("\n===> %s / acceptance.bash\n", name))
-	b.verdict(name+"/acceptance.bash", b.exec(ctx, acceptance, nil, name+"-acceptance.log"))
+	b.verdict(name+"/acceptance.bash", b.exec(ctx, acceptance, nil, name+"-acceptance.log", false))
 }
 
 // executable is whether path can be run; a path that cannot be looked at is recorded as the
@@ -249,7 +330,7 @@ func (b *batch) executable(path string) bool {
 
 func (b *batch) triage(ctx context.Context, name, script string, words []string, when, why string) {
 	b.say(fmt.Sprintf("\n===> %s / triage.bash (%s)\n", name, when))
-	status := b.exec(ctx, script, words, fmt.Sprintf("%s-triage-%s.log", name, when))
+	status := b.exec(ctx, script, words, fmt.Sprintf("%s-triage-%s.log", name, when), false)
 	if status == 0 {
 		b.results = append(b.results, fmt.Sprintf("PASS  %s/triage.bash (%s)", name, when))
 		return

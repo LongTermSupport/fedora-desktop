@@ -32,11 +32,39 @@ func (r run) captureDir() string {
 	return dirs[0]
 }
 
+// fakeAsker is the batch's sudo password question on a host whose sudo needs one (needs) or not:
+// it counts the questions asked and answers with a throwaway value, or fails with err.
+type fakeAsker struct {
+	needs  bool
+	value  string
+	err    error
+	probes int
+	asks   int
+}
+
+func (f *fakeAsker) NeedsPassword(context.Context) (bool, error) {
+	f.probes++
+	return f.needs, nil
+}
+
+func (f *fakeAsker) Ask(context.Context) (execx.Secret, error) {
+	f.asks++
+	if f.err != nil {
+		return execx.Secret{}, f.err
+	}
+	return execx.NewSecret("META_DEPLOY_SUDO_PASSWORD", f.value)
+}
+
 func (tr tree) exec(fake *execx.Fake, args ...string) run {
+	tr.t.Helper()
+	return tr.execAsking(fake, &fakeAsker{}, args...)
+}
+
+func (tr tree) execAsking(fake *execx.Fake, asker SudoAsker, args ...string) run {
 	tr.t.Helper()
 	var out, errOut bytes.Buffer
 	env := Env{
-		Runner: fake, Stdout: &out, Stderr: &errOut, PlanRoot: tr.planRoot,
+		Runner: fake, Stdout: &out, Stderr: &errOut, PlanRoot: tr.planRoot, Sudo: asker,
 		Now: func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) },
 	}
 	code := App{Env: env}.Run(context.Background(), args)
@@ -289,6 +317,176 @@ func TestPlaybookWordsAndUnitEnvironment(t *testing.T) {
 	mustContain(t, "unit's unset variables", unset, "GOFLAGS", "GOTOOLCHAIN", "META_DEPLOY_PLAN_ROOT")
 	if calls[0].Stdin != nil {
 		t.Error("a unit's stdin must be /dev/null (a nil Stdin), not meta-deploy's")
+	}
+}
+
+const throwaway = "throwaway-fake-sudo-value"
+
+// Issue #707: on a host whose sudo needs a password, a batch of two playbook entries asks once,
+// and each play is handed the value on its own stdin pipe as run.bash's unattended single play
+// takes it (RUN_BASH_SUDO_PASSWORD_FILE=/dev/fd/0), never in argv or the environment.
+func TestPasswordHostAsksOnceForTwoPlaybooks(t *testing.T) {
+	tr := newTree(t)
+	one := tr.script("playbooks/one.yml")
+	two := tr.script("playbooks/two.yml")
+	tr.list("playbooks/one.yml\nplaybooks/two.yml\n")
+	fake := &execx.Fake{}
+	fake.On([]string{one}, execx.Result{})
+	fake.On([]string{two}, execx.Result{})
+	asker := &fakeAsker{needs: true, value: throwaway}
+	r := tr.execAsking(fake, asker)
+	if r.code != term.ExitOK || asker.asks != 1 {
+		t.Fatalf("exit %d, asked %d times\n%s%s", r.code, asker.asks, r.out, r.errOut)
+	}
+	calls := fake.Calls()
+	if len(calls) != 2 {
+		t.Fatalf("calls = %v", calls)
+	}
+	for _, c := range calls {
+		if c.Feed == nil || !c.Feed.Secret.Is(throwaway) || c.Stdin != nil {
+			t.Errorf("%s: the value is not its stdin feed (feed %v, stdin %v)", c.Name, c.Feed, c.Stdin)
+		}
+		env := strings.Join(c.Env, "\n")
+		mustContain(t, "playbook environment", env, "RUN_BASH_HEADLESS=1", "RUN_BASH_SUDO_PASSWORD_FILE=/dev/fd/0")
+		if strings.Contains(env, "RUN_BASH_HEADLESS=0") {
+			t.Errorf("%s: both headless settings given:\n%s", c.Name, env)
+		}
+	}
+}
+
+// A host whose sudo needs no password is asked nothing, and its plays run as before.
+func TestNoPasswordHostAsksNothing(t *testing.T) {
+	tr := newTree(t)
+	play := tr.script("playbooks/demo.yml")
+	tr.list("playbooks/demo.yml\n")
+	fake := &execx.Fake{}
+	fake.On([]string{play}, execx.Result{})
+	asker := &fakeAsker{}
+	r := tr.execAsking(fake, asker)
+	calls := fake.Calls()
+	if r.code != term.ExitOK || asker.asks != 0 || len(calls) != 1 || calls[0].Feed != nil {
+		t.Fatalf("exit %d, asked %d, calls %v", r.code, asker.asks, calls)
+	}
+}
+
+// The value is nowhere a process or a later reader could find it: not in any argv or
+// environment of a command run, not on the terminal, not in any capture log or summary.
+func TestPasswordIsWrittenNowhere(t *testing.T) {
+	tr := newTree(t)
+	play := tr.script("playbooks/demo.yml")
+	dep := tr.script("CLAUDE/Plan/00007-x/deploy.bash")
+	tr.list("playbooks/demo.yml\n00007-x\n")
+	fake := &execx.Fake{}
+	fake.On([]string{play}, execx.Result{Stdout: []byte("ran\n")})
+	fake.On([]string{"sudo"}, execx.Result{})
+	fake.On([]string{dep}, execx.Result{Stdout: []byte("deployed\n")})
+	r := tr.execAsking(fake, &fakeAsker{needs: true, value: throwaway})
+	if r.code != term.ExitOK {
+		t.Fatalf("exit %d\n%s%s", r.code, r.out, r.errOut)
+	}
+	if strings.Contains(r.out+r.errOut, throwaway) {
+		t.Error("the value reached the terminal")
+	}
+	for _, c := range fake.Calls() {
+		if strings.Contains(strings.Join(append(append([]string{}, c.Args...), c.Env...), "\n"), throwaway) {
+			t.Errorf("%s: the value is in its argv or environment", c.Name)
+		}
+	}
+	walkErr := filepath.WalkDir(tr.root, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := readRegular(path)
+		if err != nil {
+			return err
+		}
+		if bytes.Contains(data, []byte(throwaway)) {
+			t.Errorf("the value is written in %s", path)
+		}
+		return nil
+	})
+	if walkErr != nil {
+		t.Fatal(walkErr)
+	}
+}
+
+// A password that could not be had stops the batch before any unit runs.
+func TestNoPasswordRunsNothing(t *testing.T) {
+	tr := newTree(t)
+	tr.script("playbooks/demo.yml")
+	tr.list("playbooks/demo.yml\n")
+	fake := &execx.Fake{}
+	r := tr.execAsking(fake, &fakeAsker{needs: true, err: fmt.Errorf("no terminal to ask the sudo password on")})
+	if r.code != term.ExitFailure || len(fake.Calls()) != 0 {
+		t.Fatalf("exit %d, calls %v", r.code, fake.Calls())
+	}
+	mustContain(t, "stderr", r.errOut, "no terminal to ask the sudo password on", "Nothing ran")
+}
+
+// A plan script keeps its own plan_prime_sudo; meta-deploy keeps sudo's cached credential fresh
+// before each one from the value it holds (fed, never argv), so that priming asks nothing even
+// late in a long batch.
+func TestPlanScriptFindsSudoFresh(t *testing.T) {
+	tr := newTree(t)
+	dep := tr.script("CLAUDE/Plan/00007-x/deploy.bash")
+	tr.list("00007-x\n")
+	fake := &execx.Fake{}
+	fake.On([]string{"sudo"}, execx.Result{})
+	fake.On([]string{dep}, execx.Result{})
+	r := tr.execAsking(fake, &fakeAsker{needs: true, value: throwaway})
+	calls := fake.Calls()
+	if r.code != term.ExitOK || len(calls) != 2 {
+		t.Fatalf("exit %d, calls %v", r.code, calls)
+	}
+	if calls[0].Line() != "sudo -S -p  -v" || calls[0].Feed == nil || !calls[0].Feed.Secret.Is(throwaway) || calls[1].Name != dep {
+		t.Errorf("calls = %q then %q (feed %v)", calls[0].Line(), calls[1].Line(), calls[0].Feed)
+	}
+	if calls[1].Feed != nil {
+		t.Error("a plan script was handed the value")
+	}
+}
+
+// A credential sudo would not refresh fails that unit, named, and runs it not.
+func TestPlanScriptNotRunWhenSudoRefuses(t *testing.T) {
+	tr := newTree(t)
+	dep := tr.script("CLAUDE/Plan/00007-x/deploy.bash")
+	tr.list("00007-x\n")
+	fake := &execx.Fake{}
+	fake.On([]string{"sudo"}, execx.Result{ExitCode: 1})
+	r := tr.execAsking(fake, &fakeAsker{needs: true, value: throwaway})
+	if r.code != term.ExitFailure || fake.Called(dep) {
+		t.Fatalf("exit %d, deploy ran %v", r.code, fake.Called(dep))
+	}
+	mustContain(t, "unit log and stdout", r.out, "FAIL  00007-x/deploy.bash")
+}
+
+// changed-plays has no unattended route that keeps the value out of a file (run.bash's batch
+// path writes one), so until the owner rules it stays as it was and says plainly that a
+// password host is asked once per changed play. It alone asks nothing at the start.
+func TestChangedPlaysOnAPasswordHostSaysItAsksPerPlay(t *testing.T) {
+	tr := newTree(t)
+	runBash := tr.script("run.bash")
+	tr.list("changed-plays\n")
+	fake := &execx.Fake{}
+	fake.On([]string{runBash}, execx.Result{})
+	asker := &fakeAsker{needs: true, value: throwaway}
+	r := tr.execAsking(fake, asker)
+	calls := fake.Calls()
+	if r.code != term.ExitOK || asker.asks != 0 || len(calls) != 1 || calls[0].Feed != nil {
+		t.Fatalf("exit %d, asked %d, calls %v", r.code, asker.asks, calls)
+	}
+	mustContain(t, "stdout", r.out, "asks for the sudo password once per changed play")
+}
+
+// --list runs nothing, so it asks nothing.
+func TestListAsksNothing(t *testing.T) {
+	tr := newTree(t)
+	tr.script("playbooks/demo.yml")
+	tr.list("playbooks/demo.yml\n")
+	asker := &fakeAsker{needs: true, value: throwaway}
+	tr.execAsking(&execx.Fake{}, asker, "--list")
+	if asker.probes != 0 || asker.asks != 0 {
+		t.Errorf("--list probed %d and asked %d times", asker.probes, asker.asks)
 	}
 }
 

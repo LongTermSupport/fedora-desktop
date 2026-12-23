@@ -23,6 +23,13 @@ cp "${REPO_ROOT}/CLAUDE/Plan/meta-deploy.bash" "${SCRATCH}/CLAUDE/Plan/"
 ln -s "${REPO_ROOT}/scripts" "${SCRATCH}/scripts"
 printf '#!/usr/bin/env bash\n' >"${SCRATCH}/CLAUDE/Plan/00001-demo/deploy.bash"
 chmod +x "${SCRATCH}/CLAUDE/Plan/00001-demo/deploy.bash"
+# A run asks sudo first whether it needs a password (issue #707). The cases here are about the
+# queue, not sudo, so they run against a passwordless sudo: a stub that answers yes to anything
+# and runs nothing. The password paths are the Go tests' (src-go/internal/metadeploy).
+mkdir -p "${SCRATCH}/bin"
+printf '#!/usr/bin/env bash\nexit 0\n' >"${SCRATCH}/bin/sudo"
+chmod +x "${SCRATCH}/bin/sudo"
+export PATH="${SCRATCH}/bin:${PATH}"
 
 # check <name> <expected exit> <expected output fragment> <actual exit> <actual output>
 check() {

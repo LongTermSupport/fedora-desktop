@@ -27,11 +27,14 @@ type Env struct {
 	Stderr   io.Writer
 	Now      func() time.Time
 	PlanRoot string
+	// Sudo is the run's one sudo password question (issue #707).
+	Sudo SudoAsker
 }
 
 // NewEnv is the production environment for a run whose queue sits in planRoot.
 func NewEnv(planRoot string) Env {
-	return Env{Runner: execx.OS{}, Stdout: os.Stdout, Stderr: os.Stderr, Now: time.Now, PlanRoot: planRoot}
+	r := execx.OS{}
+	return Env{Runner: r, Stdout: os.Stdout, Stderr: os.Stderr, Now: time.Now, PlanRoot: planRoot, Sudo: NewTTYAsker(r)}
 }
 
 // App is one meta-deploy invocation.
@@ -159,6 +162,10 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 			}
 		}
 		return finish(&b.out)
+	}
+	if err := b.getSudo(ctx, entries); err != nil {
+		diag.Print(env.Stderr, fmt.Sprintf("[FATAL] %s. Nothing ran\n", err))
+		return term.ExitFailure
 	}
 	return b.run(ctx, entries)
 }
