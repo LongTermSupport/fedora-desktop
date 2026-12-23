@@ -323,10 +323,13 @@ playbooks/imports/play-systemd-user-tweaks.yml --tags disk-alert
 playbooks/imports/optional/common/play-rclone.yml
 
 # Issue #719 (no prompt beyond the run's sudo priming): deploys the fixed lan-scan and
-# qnap-finder (a failed ip, nmap or arp-scan now stops them with its own message instead of
-# reading as "no hosts" or "no NAS"; `lan-scan watch` now exits non-zero when arp-scan fails).
-# RUN ONLY on a host where this optional play has run before: take the entry out on one that
-# never ran it. Report the PLAY RECAP line; `lan-scan --help` should still run.
+# qnap-finder. Both now stop when ip fails to read the routing table (it was "No default network
+# interface found") or the interface's address (it scanned an empty subnet and exited 0).
+# lan-scan also: `ports` stops when nmap fails and shows nmap's stderr, and exits 0 when nmap
+# succeeds with nothing to show; `watch` exits non-zero with no message of its own when arp-scan
+# fails (its errors are discarded); find-nas prints one row per host, its hostname possibly from
+# mDNS. RUN ONLY on a host where this optional play has run before: take the entry out on one
+# that never ran it. Report the PLAY RECAP line; `lan-scan --help` should still run.
 playbooks/imports/optional/common/play-network-tools.yml
 
 # Issue #719 (no prompt beyond the run's sudo priming): deploys the fixed gshell-nested (a failed

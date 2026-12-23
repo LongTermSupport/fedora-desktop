@@ -153,6 +153,7 @@ gate	gshell-nested	scripts/test-gshell-nested.bash	gshell-nested read a failed c
 gate	lan-scan	scripts/test-lan-scan.bash	lan-scan read a failed network command as no interface, an empty subnet or no output	count
 gate	qnap-finder	scripts/test-qnap-finder.bash	qnap-finder read a failed network command as no interface or an empty subnet	count
 gate	probe-status-lib	scripts/test-probe-status-lib.bash	scripts/lib/probe-status.bash read a probe's own failure as its no, or signalled the caller's shell	count
+gate	probe-lib	scripts/test-probe-lib.bash	scripts/lib/probe.bash read a probe's own failure as its no	count
 gate	secret-screen-tests	scripts/test-secret-screen.bash	scripts/secret-screen.bash tests failed	count
 gate	podman-store-probe-race	scripts/test-podman-store-probe-race.bash	the podman store ownership probe matched a file deleted during its walk	count
 gate	failfast-pattern-tests	scripts/test-qa-ansible-failfast.bash	fail-fast directive pattern unit tests failed	count
