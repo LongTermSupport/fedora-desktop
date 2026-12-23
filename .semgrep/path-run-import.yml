@@ -1,0 +1,55 @@
+# Semgrep rule for Python that is meant to be run but can only be run as a module. Run by
+# scripts/qa-path-run-import.bash over every Python file git would publish, after the rule is
+# proven against .semgrep/path-run-import.py. The reasoning, and how to fix a finding, is in
+# CLAUDE/QA.md under "path-run-import-unbootstrapped".
+rules:
+  # Rule: a file with a __main__ block puts its checkout root on sys.path before it imports this
+  # repository's own packages (Defence Before Fix; CLAUDE/QA.md "path-run-import-unbootstrapped";
+  # issue #708).
+  #
+  # Run by path (python3 helpers/pkg/mod.py), Python puts the script's own directory on sys.path,
+  # not the checkout root, so `import helpers...` fails with ModuleNotFoundError before the
+  # __main__ block is reached. Only `python3 -m helpers.pkg.mod` from the root worked, and the
+  # __main__ block says the file is a command, so a reader runs it by path.
+  #
+  # WRONG: from helpers.play_ledger import plays
+  #        ...
+  #        if __name__ == "__main__": ...
+  # RIGHT: import sys
+  #        from pathlib import Path
+  #        sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+  #        from helpers.play_ledger import plays
+  #
+  # An import of helpers or tests (bare, dotted, from-import, aliased), at module level or in a
+  # function, in a file with a top-level `if __name__ == "__main__":` block, is a finding unless a
+  # sys.path call (insert, append) comes before it in the same block or an enclosing one.
+  - id: path-run-import-unbootstrapped
+    languages: [python]
+    patterns:
+      - pattern-either:
+          - pattern: import $MOD
+          - pattern: import $MOD as $ALIAS
+          - pattern: from $MOD import $...NAMES
+          - pattern: from $MOD import $NAME
+          - pattern: from $MOD import $NAME as $ALIAS
+      - metavariable-regex:
+          metavariable: $MOD
+          regex: '^(helpers|tests)(\.|$)'
+      - pattern-inside: |
+          ...
+          if __name__ == "__main__":
+            ...
+      - pattern-not-inside: |
+          sys.path.insert(...)
+          ...
+      - pattern-not-inside: |
+          sys.path.append(...)
+          ...
+    message: >
+      path-run-import-unbootstrapped: this file has a __main__ block but imports this
+      repository's own package before putting the checkout root on sys.path, so running it by
+      path fails with ModuleNotFoundError. Insert the root, derived from __file__, before the
+      first such import. See CLAUDE/QA.md "path-run-import-unbootstrapped".
+    severity: ERROR
+    metadata:
+      dbf-class: a runnable file whose own-package import works only under python3 -m

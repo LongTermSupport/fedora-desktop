@@ -68,6 +68,8 @@ also	vars/matrix-clients.json,helpers/pingbus/matrix_clients.json,playbooks/impo
 also	docs/agent-bus-cross-network.md	go	-	internal/checkoutguards
 # rclonecache's caller test reads how this script calls rclone-cache-status.
 also	files/home/.local/bin/rclone-cache-warm	go	-	internal/rclonecache
+# wsi's W36 test reads the paste rules the speech-to-text play installs.
+also	files/home/.config/speech-to-text/paste-rules.json	go	-	internal/wsi
 # tmpfs-file-bind's sweep (internal/checkoutguards) reads every shipped unit and the files they bind;
 # internal/checkoutguards also holds that no tracked file is a static teamchat unit.
 also	files/*.service,files/*.service.d/*,files/usr/local/share/agent-bus/resolve/*	go	-	internal/checkoutguards,qa/ansible
@@ -172,6 +174,12 @@ also	scripts/qa-exit-count.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-exit-count
 # tool change; the rule and fixture are its own data and count as covered.
 also	.semgrep/statvfs-size.*	statvfs-size	covered
 also	scripts/qa-statvfs-size.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-statvfs-size/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv,src-go/qa/internal/cmdmain/*	statvfs-size	-
+# The path-run-import-unbootstrapped gate (check path-run-import) runs whole (one semgrep pass,
+# seconds) for a change to a Python file anywhere, by the post row below, and when its rule,
+# fixtures, wrapper or tool change; the rule and its three fixtures are its own data and count as
+# covered.
+also	.semgrep/path-run-import*	path-run-import	covered
+also	scripts/qa-path-run-import.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-path-run-import/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv,src-go/qa/internal/cmdmain/*	path-run-import	-
 # Every semgrep rule gate still reads this project's own config inside .claude/ccy, a tree
 # scripts/qa-trees.tsv keeps out of every gate (ghscopes' ccyProjectFiles, issue #412), so a
 # change to one of those files runs each gate whole.
@@ -237,6 +245,7 @@ also	.semgrep/gh-poll.yml,.semgrep/gh-poll.fixture	go	-	qa/cmd/qa-gh-poll
 also	.semgrep/gh-scopes.yml,.semgrep/gh-scopes.fixture	go	-	qa/cmd/qa-gh-scopes
 also	.semgrep/hook-handlers.yml,.semgrep/hook-handlers.py	go	-	qa/cmd/qa-hook-handler-rules
 also	.semgrep/notice-stack.yml,.semgrep/notice-stack.fixture	go	-	qa/cmd/qa-notice-stack
+also	.semgrep/path-run-import*	go	-	qa/cmd/qa-path-run-import
 also	.semgrep/place-issued-token.yml,.semgrep/place-issued-token.fixture	go	-	qa/cmd/qa-place-issued-token
 also	.semgrep/prompt-git.yml,.semgrep/prompt-git.fixture	go	-	qa/cmd/qa-prompt-git
 also	.semgrep/secret-screen.*	go	-	qa/cmd/qa-secret-screen
@@ -255,7 +264,8 @@ also	tasks/ccy-release-command.yml	go	-	qa/ansible,qa/commandclass
 also	tasks/nvidia-boot-image.yml,playbooks/imports/optional/hardware-specific/play-nvidia.yml,playbooks/imports/optional/hardware-specific/play-nvidia-boot-image.yml	go	-	internal/nvidiastatus,qa/ansible
 also	playbooks/imports/play-agent-bus-v1-removal.yml,playbooks/imports/optional/common/play-teamchat-element.yml	go	-	internal/checkoutguards
 also	.claude/ccy/.gitignore	go	-	internal/checkoutpin
-also	playbooks/imports/play-teamchat.yml	go	-	internal/installplay,qa/toolchain
+also	playbooks/imports/play-teamchat.yml,tasks/teamchat-release-install.yml	go	-	internal/installplay,qa/toolchain
+also	vars/teamchat-release.yml	go	-	internal/installplay
 also	playbooks/imports/play-git-hooks-security.yml,vars/teamchat-arch.yml,files/usr/local/share/teamchat/tuwunel.pin,src-go/vendor/modules.txt	go	-	internal/installplay
 also	vars/lightning-team-defaults.json	go	-	internal/installplay,qa/teamchatseparate
 also	src-go/internal/screen/testdata/picker-80.txt	go	-	internal/restore
@@ -489,7 +499,7 @@ also	files/etc/sudoers.d/*,files/usr/local/sbin/*	ansible-patterns	-
 # with no check and no cover: the patterns row above, or the suite that names the file in
 # scripts/qa-gates.tsv (selected by name), covers it.
 first	.semgrep/bash-conventions.yml,.semgrep/bash-conventions.bash	-	-
-first	.semgrep/gh-scopes.*,.semgrep/find-race.*,.semgrep/arch-pin.*,.semgrep/argv-leak.*,.semgrep/place-issued-token.*,.semgrep/boot-hold.*,.semgrep/gh-poll.*,.semgrep/secret-screen.*,.semgrep/temp-exclusive.*,.semgrep/prompt-git.*,.semgrep/notice-stack.*,.semgrep/exit-count.*,.semgrep/statvfs-size.*,.semgrep/ready-wait.*,.semgrep/speech-to-text.*,.semgrep/hook-handlers.*,.semgrep/walk-open.*,.semgrep/stdin-wait.*,.semgrep/lxc-attach-streams.bash	-	-
+first	.semgrep/gh-scopes.*,.semgrep/find-race.*,.semgrep/arch-pin.*,.semgrep/argv-leak.*,.semgrep/place-issued-token.*,.semgrep/boot-hold.*,.semgrep/gh-poll.*,.semgrep/secret-screen.*,.semgrep/temp-exclusive.*,.semgrep/prompt-git.*,.semgrep/notice-stack.*,.semgrep/exit-count.*,.semgrep/statvfs-size.*,.semgrep/path-run-import*,.semgrep/ready-wait.*,.semgrep/speech-to-text.*,.semgrep/hook-handlers.*,.semgrep/walk-open.*,.semgrep/stdin-wait.*,.semgrep/lxc-attach-streams.bash	-	-
 # Any other .semgrep/ file is read by nothing: it ends here uncovered, never called covered.
 first	.semgrep/*	-	-
 first	*.md	docs	covered
@@ -523,4 +533,5 @@ post	any:@file	nested-scratch	-
 post	any:@sh,any:@py	gh-poll	-
 post	any:@py	exit-count	-
 post	any:@py	statvfs-size	-
-perfile-gate	qa-bash qa-python qa-patterns qa-ansible qa-ansible-syntax qa-js qa-docs qa-go-qa qa-bash-limits qa-toolchain qa-deployed-drift qa-helper-tests qa-nokill-containerwatch qa-teamchat-separate qa-seat-text qa-command-class qa-ansible-pause qa-gh-scopes qa-find-race qa-arch-pin qa-argv-leak qa-place-issued-token qa-boot-hold qa-gh-poll qa-secret-screen qa-temp-exclusive qa-prompt-git qa-notice-stack qa-exit-count qa-statvfs-size qa-ready-wait-rules qa-plan-script-logging qa-plan-coherence qa-version-pins qa-speech-to-text-rules qa-hook-handler-rules qa-walk-open qa-stdin-wait qa-vmtest-manifest qa-go-deps qa-go-vuln qa-hidden-bindings qa-hook-handlers qa-plan-tests qa-lxc-attach-streams qa-gitleaks qa-extracted-trees qa-nested-scratch
+post	any:@py	path-run-import	-
+perfile-gate	qa-bash qa-python qa-patterns qa-ansible qa-ansible-syntax qa-js qa-docs qa-go-qa qa-bash-limits qa-toolchain qa-deployed-drift qa-helper-tests qa-nokill-containerwatch qa-teamchat-separate qa-seat-text qa-command-class qa-ansible-pause qa-gh-scopes qa-find-race qa-arch-pin qa-argv-leak qa-place-issued-token qa-boot-hold qa-gh-poll qa-secret-screen qa-temp-exclusive qa-prompt-git qa-notice-stack qa-exit-count qa-statvfs-size qa-path-run-import qa-ready-wait-rules qa-plan-script-logging qa-plan-coherence qa-version-pins qa-speech-to-text-rules qa-hook-handler-rules qa-walk-open qa-stdin-wait qa-vmtest-manifest qa-go-deps qa-go-vuln qa-hidden-bindings qa-hook-handlers qa-plan-tests qa-lxc-attach-streams qa-gitleaks qa-extracted-trees qa-nested-scratch

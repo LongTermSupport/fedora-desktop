@@ -1,0 +1,176 @@
+---
+# Fixture for probe-exit-read-as-answer: every probe marked EXPECT-FINDING runs with
+# failed_when: false or ignore_errors, and another task reads its exit two ways (success and
+# any failure), so a probe that could not run gives the negative answer.
+- name: Flagged shapes
+  hosts: localhost
+  tasks:
+    - name: rpm query, its success the only "installed"
+      ansible.builtin.command: rpm -q thing  # EXPECT-FINDING
+      register: thing_rpm
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Fail when it is installed
+      ansible.builtin.fail:
+        msg: thing conflicts
+      when: thing_rpm.rc == 0
+
+    - name: grep of a file, its 2 read as not configured
+      ansible.builtin.shell: grep -q KEY ~/.bashrc  # EXPECT-FINDING
+      register: key_grep
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Configure the key
+      ansible.builtin.lineinfile:
+        path: ~/.bashrc
+        line: KEY=1
+      when: key_grep.rc != 0
+
+    - name: is-active with ignore_errors
+      ansible.builtin.command: systemctl is-active web  # EXPECT-FINDING
+      register: web_active
+      changed_when: false
+      ignore_errors: true  # FAIL-FAST-OK: fixture probe
+
+    - name: A list item, rc above zero
+      ansible.builtin.debug:
+        msg: web is not running
+      when:
+        - inventory_hostname == 'localhost'
+        - web_active.rc > 0
+
+    - name: A gate read by an enclosing block
+      ansible.builtin.command: gh auth status  # EXPECT-FINDING
+      register: gh_status
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: End the play when not authenticated
+      when: gh_status is failed
+      block:
+        - ansible.builtin.meta: end_play
+
+    - name: Read in a changed_when
+      ansible.builtin.command:  # EXPECT-FINDING
+        argv: [systemctl, is-failed, web]
+      register: web_failed
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Reset it
+      ansible.builtin.command: systemctl reset-failed web
+      when: web_failed is succeeded
+      changed_when: web_failed is succeeded
+
+    - name: An error word beside the failure is still the failure read as the answer
+      ansible.builtin.shell: tool api search test  # EXPECT-FINDING
+      register: api_check
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Ask for setup
+      ansible.builtin.debug:
+        msg: configure the credentials
+      when: api_check.rc != 0 or 'error' in api_check.stdout
+
+    - name: rc defined then non-zero, templated, reversed, filtered
+      ansible.builtin.command: docker info  # EXPECT-FINDING
+      register: docker_info
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Not running
+      ansible.builtin.set_fact:
+        docker_state: not_running
+      when: "{{ docker_info.rc is defined and 0 != docker_info.rc | int }}"
+
+    - name: The failed attribute, negated
+      ansible.builtin.raw: test -e /x  # EXPECT-FINDING
+      register: raw_probe
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Present
+      ansible.builtin.debug:
+        msg: present
+      when: not raw_probe.failed
+
+    - name: A loop register, read by index
+      ansible.builtin.command:  # EXPECT-FINDING
+        argv: [systemctl, is-active, "{{ item }}"]
+      loop: [a.service, b.service]
+      register: units_active
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Stop a
+      ansible.builtin.debug:
+        msg: stop a
+      changed_when: units_active.results[0].rc == 0
+
+    - name: rc read in a set_fact
+      ansible.builtin.command: rpm -q other  # EXPECT-FINDING
+      register: other_rpm
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Record it
+      ansible.builtin.set_fact:
+        other_installed: "{{ other_rpm.rc == 0 }}"
+
+    - name: The enabled extensions through a pipe, grep's status the answer
+      ansible.builtin.shell:  # EXPECT-FINDING
+        cmd: gnome-extensions list --enabled | grep -q "x@example.com"
+      register: extension_enabled
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Reload it
+      ansible.builtin.command: gnome-extensions disable x@example.com
+      when: extension_enabled.rc == 0
+      changed_when: true
+
+    - name: A state read from the output alone, its exit read nowhere
+      ansible.builtin.command: mokutil --sb-state  # EXPECT-FINDING
+      register: sb_state
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Sign it
+      ansible.builtin.debug:
+        msg: sign
+      when: "'SecureBoot enabled' in sb_state.stdout"
+
+    - name: An output read as a subscript, the exit read only in its own task
+      ansible.builtin.command: tool --test-key k  # EXPECT-FINDING
+      register: key_test
+      changed_when: key_test.rc == 0
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Enrol it
+      ansible.builtin.debug:
+        msg: enrol
+      when: "'is not enrolled' in key_test['stdout']"
+
+    - name: A read in its own task that notifies a handler
+      ansible.builtin.command: tool reload  # EXPECT-FINDING
+      register: tool_reload
+      changed_when: tool_reload.rc == 0
+      failed_when: false  # FAIL-FAST-OK: fixture best-effort step
+      notify: restart thing
+
+- name: A probe in a handler-free task list
+  hosts: localhost
+  tasks:
+    - name: Subscript form
+      ansible.builtin.command: pgrep -x thing  # EXPECT-FINDING
+      register: thing_running
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: fixture probe
+
+    - name: Start it when no match
+      ansible.builtin.debug:
+        msg: start
+      when: thing_running['rc'] != 0

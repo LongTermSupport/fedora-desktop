@@ -86,9 +86,10 @@ a43_pin_sum() {
 # tasks/deploy-freeze.yml puts podfreeze and lxcfreeze in HOME/.local/bin, and
 # playbooks/imports/play-claude-code-consumer.yml puts ccc there. LIBMAP is the pin's
 # ccy_lib_commands as `release-name installed-name` lines: a command the libs call by another
-# name is installed under that name. ccy-session-token-failover and ccy-session-screen-watch are
-# installed under their _ccy- names by the play itself (the libs do not call them). A command
-# this does not know fails, so a release that adds one is never passed unchecked.
+# name is installed under that name. ccy-session-token-failover is installed as
+# _ccy-session-token-failover, and ccy-session-screen-watch as _ccy-session-screen-watch, by the
+# play itself (the libs do not call them). A command this does not know fails, so a release that
+# adds one is never passed unchecked; a QA tool (a43_qa_tool) has no install path.
 a43_install_path() {
   local command="$1" home="$2" libmap="$3" name release installed
   case "${command}" in
@@ -109,16 +110,17 @@ a43_install_path() {
   esac
 }
 
-# a43_qa_only COMMAND: true for a release command no play installs on a host: a QA gate fetches
-# it into its own cache (scripts/qa-lxc-attach-streams.bash), so a host has nothing to check.
-a43_qa_only() {
-  [[ "$1" == qa-lxc-attach-streams ]]
-}
-
 # a43_optional COMMAND: true for a command only an optional play installs (play-podfreeze.yml,
 # play-lxcfreeze.yml), which a host that never ran that play does not have.
 a43_optional() {
   [[ "$1" == podfreeze || "$1" == lxcfreeze ]]
+}
+
+# a43_qa_tool COMMAND: true for a release command no play installs, because a QA gate fetches it
+# from the release and checks its sha256 on each run (scripts/qa-lxc-attach-streams.bash, through
+# scripts/lib/ccy-test-release-pin.bash). A host has no installed copy of it to compare.
+a43_qa_tool() {
+  [[ "$1" == qa-lxc-attach-streams ]]
 }
 
 # a43_in_checkout PATH CHECKOUT: prints `inside` when a resolved installed path lies in CHECKOUT,

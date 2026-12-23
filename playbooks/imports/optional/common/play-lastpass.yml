@@ -221,7 +221,15 @@
                   echo "========================"
                   {% for name in lastpass_accounts.keys() %}
                   printf "%-15s: " "{{ name }}"
-                  LPASS_HOME=$HOME/.lpass-{{ name }} lpass status 2>&1 | grep -oP "Logged in as \K.*" || echo "Not logged in"
+                  # lpass exits 1 for "Not logged in." and for its own errors alike, so
+                  # only those words are read as not logged in.
+                  if _lp_out=$(LPASS_HOME=$HOME/.lpass-{{ name }} lpass status 2>&1); then
+                      printf '%s\n' "${_lp_out#Logged in as }"
+                  elif [[ "$_lp_out" == "Not logged in"* ]]; then
+                      echo "Not logged in"
+                  else
+                      echo "status unknown: $_lp_out"
+                  fi
                   {% endfor %}
               }
 

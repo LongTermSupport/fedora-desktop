@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
@@ -577,26 +576,20 @@ func (s *session) logLine(line string) {
 	}
 }
 
-// upload is one completed transfer from the log: the file and vsftpd's size and rate tail.
+// upload is one finished transfer: the file and what is known of its size and speed.
 type upload struct {
-	path, meta string
+	path string
+	xfer *transfer
 }
 
-// uploadOf reads an OK UPLOAD line (E53); ok false for any other line.
-func (s *session) uploadOf(line string) (upload, bool) {
-	if !strings.Contains(line, "OK UPLOAD: Client") {
-		return upload{}, false
-	}
-	fields := strings.Split(line, `"`)
-	if len(fields) < 4 || fields[3] == "" {
-		return upload{}, false
-	}
-	u := upload{path: s.c.upload + "/" + strings.TrimPrefix(fields[3], "/")}
-	if len(fields) > 4 {
-		u.meta = fields[4]
-	}
-	return u, true
+// uploadSource says which uploads have finished: run reports each one to emit until bg ends or
+// the source fails, and returns why it stopped. The session reads uploads only through it.
+type uploadSource interface {
+	run(bg context.Context, emit func(upload)) error
 }
+
+// uploads is the session's source of finished uploads: the upload tree's watch.
+func (s *session) uploads() uploadSource { return watchSource{s: s} }
 
 // follow starts the log follower, the async handler or the default monitor, and the
 // default-mode viewer (E52-E54).
@@ -604,25 +597,25 @@ func (s *session) follow(bg context.Context) {
 	c := s.c
 	var queue chan upload
 	var workers sync.WaitGroup
-	who := "the vsftpd log follower"
+	who := "the upload monitor"
 	switch {
 	case c.opts.async:
 		queue = make(chan upload, uploadQueue)
-		who = "the upload monitor"
 		s.worker(bg, &workers, who, queue, s.handle)
 	case c.opts.viewer != "":
 		queue = make(chan upload, uploadQueue)
 		s.worker(bg, &workers, "the viewer", queue, s.view)
 	}
+	s.bg.Go(func() { s.report(bg, "the vsftpd log follower", s.tailLog(bg, s.logLine)) })
 	s.bg.Go(func() {
-		err := s.tailLog(bg, func(line string) {
-			s.logLine(line)
-			if u, ok := s.uploadOf(line); ok && queue != nil {
-				select {
-				case queue <- u:
-				case <-bg.Done():
-					s.notSorted(u.path)
-				}
+		err := s.uploads().run(bg, func(u upload) {
+			if queue == nil {
+				return
+			}
+			select {
+			case queue <- u:
+			case <-bg.Done():
+				s.notSorted(u.path)
 			}
 		})
 		if queue != nil {
@@ -631,20 +624,6 @@ func (s *session) follow(bg context.Context) {
 		workers.Wait()
 		s.report(bg, who, err)
 	})
-	if !c.opts.async {
-		s.bg.Go(func() { s.report(bg, "the upload monitor", s.inotify(bg)) })
-	}
-}
-
-// inotify prints the upload directory's close and move events as they come (E53).
-func (s *session) inotify(bg context.Context) error {
-	c := s.c
-	_, err := c.env.Runner.Run(bg, execx.Cmd{
-		Name:   "inotifywait",
-		Args:   []string{"-m", "-r", "-q", "-e", "close_write,moved_to", "--format", "  [%T] %e  %w%f", "--timefmt", "%H:%M:%S", c.upload},
-		Stdout: c.out.w, Stderr: c.err.w,
-	})
-	return err
 }
 
 // worker handles each queued upload in arrival order; a failure ends the session, and what
@@ -686,7 +665,7 @@ func (s *session) tailLog(bg context.Context, handle func(string)) error {
 	tailCtx, stopTail := context.WithCancel(bg)
 	defer stopTail()
 	pr, pw := io.Pipe()
-	quiet := *c.root
+	quiet := c.rootCopy()
 	quiet.Term = &term.Term{Err: io.Discard, IsTerminal: c.env.IsTerminal, Getenv: c.env.Getenv}
 	quiet.Stdin = nil
 	quiet.Stdout = pw

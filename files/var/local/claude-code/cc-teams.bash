@@ -7,9 +7,9 @@
 # questions are ccy's: `ccy-teams choose-teams --type=host` shows the teams with what they are
 # for, offers a team that does not cover the checkout its scope, chooses the seats, and asks the
 # owner's once-per-user consent (below), then `ccy-teams internal seat-check` validates the list
-# it prints and, on agent-bus, `internal seat-take --type=host` makes the seats (one sudo
-# agent-bus add-member each); on teamchat (Plan 00209 Task 5.1) `internal cc-run` takes pool
-# seats of the checkout from the owner's seat store. With no terminal only a genuine choice of
+# it prints, and on teamchat (Plan 00209 Task 5.1) `internal cc-run` takes pool seats of the
+# checkout from the owner's seat store. Agent-bus (v1) is deactivated (Plan 00282 Task 0.4):
+# a v1 list, and `cc --bus`, are refused with exit 78. With no terminal only a genuine choice of
 # seat, or a bare `--teams`, is refused, and so is any list until the consent is recorded, before
 # any seat is made. A plain `cc` in ccy's tmux joins the one team the checkout holds a host seat
 # of (Plan 00265 R90); `cc --no-teams` starts without it. cc runs as the owner, with no
@@ -20,23 +20,19 @@
 # pingbus run a `host` member beside them; a client the record does not name is asked about again.
 #
 # The teams can be changed while the session runs (`ccy-teams session add|remove|move|role`,
-# Plan 00203 H31): on agent-bus cc-run writes generation 1 of its desired membership into
-# $XDG_RUNTIME_DIR/pingbus/membership/<session>/ and the seat keeper of the session follows it;
-# on teamchat into the seat store's control/<session>/, which teamchat run follows. `cc --bus` starts on no team, after the same consent, for the owner to
-# add to teams later. The session runs as the owner, so it could write that file itself: the
+# Plan 00203 H31): cc-run writes its desired membership into the seat store's
+# control/<session>/, which teamchat run follows. The session runs as the owner, so it could write that file itself: the
 # weaker authority of cc, accepted (Plan 00203 Decision 3), the same stance as towards the Matrix clients.
 # Its text names no team, since its teams may change (H32). A cc run outside the tmux of ccy has
-# no session name; its agent-bus membership is named cc.<pid> and nothing can change it while it
-# runs, and a teamchat launch is refused (78).
+# no session name, so a teamchat launch there is refused (78).
 #
 # The guard is cc's alone (project settings are shared with ccy sessions) and it is
-# instruction, not containment: the session's own text says only how to post (pingbus or
-# teamchat, as itself), and cc's settings file denies Claude's file tools every listed Matrix client's
+# instruction, not containment: the session's own text says only how to post (teamchat,
+# as itself), and cc's settings file denies Claude's file tools every listed Matrix client's
 # folders and the keyring,
 # and Bash the plain routes to them (rules match command text, so a determined agent gets past
 # them; the consent says ccy is the safe choice). Nothing the session reads mentions Element or
-# posting as anyone else. `agent-bus seat take` drops sudo's cached credential before the
-# session starts on this terminal.
+# posting as anyone else.
 #
 # Sourced by cc after common-pure.bash (print_error) and tmux-session.bash
 # (ccy_tmux_current_session). Status 64 is a usage mistake, 78 a state that stops the launch;
@@ -94,8 +90,8 @@ cc_teams_choose() {
     CC_TEAMS_SEATS=$("$CC_TEAMS_CCY_TEAMS" internal seat-check "$list") || { rc=$?; print_error "--teams $list refused by the seat check (exit $rc; the reason is above)."; return "$rc"; }
 }
 
-# cc_teams_take — on agent-bus, make CC_TEAMS_SEATS (sudo asks for a password for a new one) and
-# refuse one another session holds (on teamchat, cc-run takes them), then show the launch block.
+# cc_teams_take — `internal seat-take` refuses an agent-bus (v1) list (exit 78: v1 is
+# deactivated); on teamchat cc-run takes the seats. Then show the launch block.
 # Their output goes to stderr.
 cc_teams_take() {
     local rc=0
@@ -105,11 +101,10 @@ cc_teams_take() {
 
 # cc_teams_prepare <tmp> [claude args...] — everything above, in order, in the working
 # directory's checkout; fills CC_TEAMS_CMD, `ccy-teams internal cc-run`, which checks the kit of
-# the list's system, writes the settings and starts the session: on agent-bus it becomes pingbus's
-# seat keeper (generation 1 of the desired membership written under the session name, the
-# session home in <tmp>, cc-claude with the pingbus plugin, the settings and the prompt line); on
-# teamchat it takes the seats and runs `teamchat run --kind host` as its child, then releases
-# them (Plan 00209 Task 5.1). A teamchat launch needs ccy's tmux, for its session name.
+# the list's system, writes the settings and starts the session: on teamchat it takes the seats
+# and runs `teamchat run --kind host` as its child, then releases them (Plan 00209 Task 5.1); an
+# agent-bus (v1) list is refused with exit 78 (v1 is deactivated, Plan 00282 Task 0.4). A
+# teamchat launch needs ccy's tmux, for its session name.
 cc_teams_prepare() {
     local tmp="${1:?cc_teams_prepare requires a private directory}" checkout session
     shift

@@ -14,9 +14,12 @@ up-to-date one MUST NOT be recompiled (or every routine run rolls the dice).
 """
 
 import os
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from helpers.dconf import staleness
 

@@ -152,6 +152,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TextIO
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.agent_bus import bridge, element, registry, teamfile
 from helpers.agent_bus_lxc import derive, members
 from helpers.pingbus import bundle, protocol

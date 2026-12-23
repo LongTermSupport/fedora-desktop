@@ -248,10 +248,13 @@
           `ls -l ~/.config/systemd/user/graphical-session.target.wants/ | cat`,
           `systemctl --user show {{ unit_name }} -p LoadState -p UnitFileState -p WantedBy --no-pager | cat`
           and `loginctl show-user "$USER" -p Linger --no-pager | cat`.
+          {{ ('The read-back itself failed (exit ' ~ hh_wants_readback.rc ~ '): ' ~ hh_wants_readback.stderr)
+             if hh_wants_readback.rc != 0 else '' }}
+      # A read-back that failed did not show the unit there, so it fails this check too, with
+      # what systemctl said, rather than passing it unchecked.
       when:
         - not is_server | bool
-        - hh_wants_readback.rc == 0
-        - unit_name not in hh_wants_readback.stdout
+        - hh_wants_readback.rc != 0 or unit_name not in hh_wants_readback.stdout
 
     # ── The collector and its timer, both profiles ───────────────────────────────────
     #

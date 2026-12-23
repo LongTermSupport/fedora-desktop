@@ -417,6 +417,15 @@ Task detail, status notes and the repository-boundary decision are in
   - [ ] ⏳ After T: units D, E, F, G and V1; L and H once ccy ships `container-images`
     (P2); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
     ccy module.
+  - [ ] ⬜ Unit O, the dead `files/opt/claude-yolo/` copy outside `optional/agent-bus/`: its
+    docs, `skills/browsing` and `optional/child-claude`. `tasks/claude-yolo-image.yml` copies
+    each of them from the release tree (`ccy_release_tree`, `remote_src`), and
+    [ContainerRules.md](../../ContainerRules.md) says an edit there reaches no host. Delete
+    them, update the one reader (Plan 00092's `selftest-probes.bash`), and record the deploy and
+    image checks in the commit, with review by another seat. In the same unit, remove the
+    `files/opt/claude-yolo/` entry that issue #719's probe-exit gate puts in its
+    `ownedElsewhere` list, since the instance there is referred to lts-agentic-ccy#250.
+    `optional/agent-bus/` stays until Plan 00282.
   - [ ] ⏳ Unit Q, this repository's QA plumbing (`qa/internal/{proc,emit,rootargs,rootpath,cmdmain,cmdmaintest}`
     and `qa/discovery`): its single home is `lts-agentic-go-kit`. It stays frozen until go-kit
     publishes the packages; then `qa/go.mod` requires them, the imports switch and the copies are

@@ -13,6 +13,11 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
+// gitAnswerNo is the status of git rev-parse --verify --quiet for a ref that is not there and
+// of git merge-base --is-ancestor for a commit that is not an ancestor, both with nothing on
+// stderr; git's own failures exit 128 (issue #719).
+const gitAnswerNo = 1
+
 // emptyDiffError says why an empty default diff (the working tree against HEAD) cannot be read
 // as a pass, or returns nil when it can. A commit leaves the working tree equal to HEAD, so
 // the work just committed diffs to nothing; that reads as "nothing to check" only while HEAD
@@ -37,15 +42,21 @@ func (s *session) emptyDiffError(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if res.Code != 0 {
+		switch {
+		case res.Code == gitAnswerNo && strings.TrimSpace(res.Stderr) == "":
 			continue
+		case res.Code != 0:
+			return fmt.Errorf("nothing was checked: git cannot say whether origin/%s exists (git rev-parse exited %d): %s", line, res.Code, strings.TrimSpace(res.Stderr))
 		}
 		anc, err := s.runCmd(ctx, proc.Cmd{Argv: []string{"git", "merge-base", "--is-ancestor", "HEAD", ref}, Dir: s.root})
 		if err != nil {
 			return err
 		}
-		if anc.Code == 0 {
+		switch {
+		case anc.Code == 0:
 			return nil
+		case anc.Code != gitAnswerNo || strings.TrimSpace(anc.Stderr) != "":
+			return fmt.Errorf("nothing was checked: git cannot say whether HEAD is on origin/%s (git merge-base exited %d): %s", line, anc.Code, strings.TrimSpace(anc.Stderr))
 		}
 		ahead = append(ahead, line)
 	}

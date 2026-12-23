@@ -531,6 +531,14 @@ func deriveFailover(team declare.Team, members map[string]proto.RosterMember) pr
 	return proto.Failover{Primary: primary, Standbys: standbys}
 }
 
+// receiptSender is the account the team declares for the handle's restart receipts, "" for none.
+func receiptSender(team declare.Team, handle string) string {
+	if local := team.ReceiptSenders[handle]; local != "" {
+		return proto.UserID(local, team.ServerName)
+	}
+	return ""
+}
+
 // DeriveRoster is A's roster from the roster file and the applied team (AP4): the enrolled
 // declared humans, every enrolled or parked member, A's default limits. It is validated by A's
 // rules, with placeholder rooms, before the rooms step uses it. The roster names the failover only
@@ -554,6 +562,7 @@ func DeriveRoster(f RosterFile, team declare.Team, armed bool) (proto.Roster, er
 		role := teamroles.ForDuty(handle == f.Coordinator, team.DutyOf(handle))
 		r.Members[proto.UserID(handle, server)] = proto.RosterMember{
 			Role: role, HumanText: m.HumanText, Parked: m.State == MemberParked, Nickname: team.Nicknames[handle],
+			ReceiptSender: receiptSender(team, handle),
 		}
 	}
 	if armed {

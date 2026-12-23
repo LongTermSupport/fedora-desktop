@@ -101,8 +101,8 @@ not rebuild the image. The commit is recorded in `/opt/claude-yolo/source-commit
 own rebuilds use it too. The image carries it as the label `ccy-image-source-commit`: the
 image-source commit, not the checkout's HEAD, so an image built today can name an older commit
 when nothing it is built from changed since. Its teamchat member kit is not built: it is the
-teamchat release the pinned ccy release names, and the teamchat play installs the same release on
-the host (`files/usr/local/share/teamchat/teamchat-release.pin`, held equal to the ccy pin's
+teamchat release the pinned ccy release names, and the same release is installed on the host by
+`tasks/teamchat-release-install.yml`, which the teamchat play and the ccy play both import (`files/usr/local/share/teamchat/teamchat-release.pin`, held equal to the ccy pin's
 `ccy_teamchat_version` by the ccy-release-drift test). See
 [ContainerRules.md](../CLAUDE/ContainerRules.md).
 
@@ -246,7 +246,7 @@ fedora-desktop checkout, taking the team's coordinator seat, starts
 team, the project, the role and the launcher. The role is the one the team's status record names
 for the seat; where two seats of the team in the checkout have the same role (two workers), each
 is named by its seat's number instead, which is the only thing that tells them apart, and a seat
-with no role known (an agent-bus team's) is named by its seat too. The name is only shown: a
+with no role known is named by its seat too. The name is only shown: a
 session is never chosen by typing it. tmux keeps no `.` or `:` in a session name, so the
 parts are joined with `-`, and the launcher stays first because the `ccy-`/`cc-` prefix is how
 the re-attach offer and `ccy-sessions` tell the two kinds apart. A `cc --teams <team>` whose seat
@@ -859,22 +859,22 @@ risks are bounded and named below, not eliminated.
 
 ### What the container CAN reach
 
-| Exposed                                 | How                                                                                                                                                                                                                     |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Your project directory                  | Bind-mounted read/write at `/workspace`                                                                                                                                                                                 |
-| One or more SSH private keys            | Mounted **read-only** at `/root/.ssh/key_N` (individual keys, not all of `~/.ssh`)                                                                                                                                      |
-| A Claude OAuth token                    | Environment variable — no credential files are mounted                                                                                                                                                                  |
-| A GitHub token for `gh`                 | Environment variable, from your existing `gh` login                                                                                                                                                                     |
-| Your git identity                       | A read-only copy of `~/.gitconfig`, to set `user.name` / `user.email`                                                                                                                                                   |
-| Commit signing                          | Through an ssh-agent holding the session's SSH key; no key is copied in for it (Plan 00139)                                                                                                                             |
-| Your Wayland or X11 display socket      | Mounted read-only and auto-detected, so the agent can open browser windows on your desktop and Ctrl+V can paste images ([container clipboard](features/container-clipboard.md))                                         |
-| The host GPU render device              | `--device /dev/dri` — always attached, for accelerated browser rendering                                                                                                                                                |
-| The network                             | The public internet, under the [network policy](#network-policy): the private and LAN ranges and the host itself are refused unless you allow them; optionally a named container network                                |
-| The host machine's name                 | `CCY_HOST_HOSTNAME` — the container's own `HOSTNAME` is its container id, not the machine                                                                                                                               |
-| The host's time zone                    | `TZ`, the host's IANA zone name (timedatectl, else the `/etc/localtime` link); the launch stops rather than run on UTC if neither gives one. An `export TZ=...` in `ccy.env` or `ccy.env.local` overrides it            |
-| Anything you add via `CCY_EXTRA_MOUNTS` | Explicit opt-in — see [debug mounts](ccy-debug-mounts.md)                                                                                                                                                               |
-| An agent team bus seat                  | Only when launched with `--teams`: each named seat's `member.json`, access token and pingbus state, in `.claude/ccy/pingbus/seats/<team>/<seat>/` inside the workspace (git-ignored), created on the host by the launch |
-| The agent team bus address              | Only with `--teams`: the team's homeserver at its `base_url`, through the container's usual route (pasta), the host's dummy bus address ([protocol](agent-bus-protocol.md))                                             |
+| Exposed                                 | How                                                                                                                                                                                                                    |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Your project directory                  | Bind-mounted read/write at `/workspace`                                                                                                                                                                                |
+| One or more SSH private keys            | Mounted **read-only** at `/root/.ssh/key_N` (individual keys, not all of `~/.ssh`)                                                                                                                                     |
+| A Claude OAuth token                    | Environment variable — no credential files are mounted                                                                                                                                                                 |
+| A GitHub token for `gh`                 | Environment variable, from your existing `gh` login                                                                                                                                                                    |
+| Your git identity                       | A read-only copy of `~/.gitconfig`, to set `user.name` / `user.email`                                                                                                                                                  |
+| Commit signing                          | Through an ssh-agent holding the session's SSH key; no key is copied in for it (Plan 00139)                                                                                                                            |
+| Your Wayland or X11 display socket      | Mounted read-only and auto-detected, so the agent can open browser windows on your desktop and Ctrl+V can paste images ([container clipboard](features/container-clipboard.md))                                        |
+| The host GPU render device              | `--device /dev/dri` — always attached, for accelerated browser rendering                                                                                                                                               |
+| The network                             | The public internet, under the [network policy](#network-policy): the private and LAN ranges and the host itself are refused unless you allow them; optionally a named container network                               |
+| The host machine's name                 | `CCY_HOST_HOSTNAME` — the container's own `HOSTNAME` is its container id, not the machine                                                                                                                              |
+| The host's time zone                    | `TZ`, the host's IANA zone name (timedatectl, else the `/etc/localtime` link); the launch stops rather than run on UTC if neither gives one. An `export TZ=...` in `ccy.env` or `ccy.env.local` overrides it           |
+| Anything you add via `CCY_EXTRA_MOUNTS` | Explicit opt-in — see [debug mounts](ccy-debug-mounts.md)                                                                                                                                                              |
+| An agent team bus seat                  | Agent-bus (v1) only, and a v1 launch is refused (v1 is deactivated): each named seat's `member.json`, access token and pingbus state, in `.claude/ccy/pingbus/seats/<team>/<seat>/` inside the workspace (git-ignored) |
+| The agent team bus address              | Agent-bus (v1) only, and a v1 launch is refused (v1 is deactivated): the team's homeserver at its `base_url`, through pasta, the host's dummy bus address ([protocol](agent-bus-protocol.md))                          |
 
 ### What it CANNOT reach
 
@@ -1723,9 +1723,10 @@ launcher's forwarded environment is already in place.
 A session is in an agent team bus team only when its launch names it, with one seat in
 each team; a plain `ccy` is in none. Nothing in `ccy.env` or `ccy.env.local` chooses a team:
 the container refuses to start when either sets, changes or unsets any `TEAMCHAT_*`
-variable, naming each one. The image carries no v1 kit (Plan 00282): a launch on a v1 team is
-refused, naming `--teams` over the team's v2 (teamchat) successor. pingbus checks references at GitHub with the session's own gh
-login, which the container sets up at start; it reads no credential variable.
+variable, naming each one. Agent-bus (v1) is deactivated (Plan 00282): the host refuses a
+launch on a v1 team (exit 78, naming `ccy-teams create` for a teamchat team), and the image,
+which carries no v1 kit, refuses one too, naming `--teams` over the team's v2 (teamchat)
+successor.
 
 ```bash
 ccy --teams                                  # choose teams from a list, with descriptions (Tab marks several)
@@ -1735,22 +1736,25 @@ ccy --teams dev-team,other-team              # several teams; quote a list writt
 
 Bare `--teams` takes the one team this checkout has seats in, when there is exactly one;
 otherwise it opens the shared chooser (`ccy-teams choose-teams`), which `cc --teams` uses
-too, on agent-bus and on teamchat teams alike ([A cc session](agent-bus.md#a-cc-session)). It lists every team on the machine with a description of what it is for, covering teams
-first, and a row to create a team; Tab marks several, and each marked team gets its own seat
+too, and never offers an agent-bus (v1) team: v1 is deactivated, and with no teamchat team the
+chooser says so and exits 78 ([A cc session](agent-bus.md#a-cc-session)). It lists every
+teamchat team on the machine with a description of what it is for, covering teams first, and a
+row to create a team (the teamchat wizard of `ccy-teams create`: it declares the team and names
+the next step, then the list comes back, as a new team runs only once its play has applied it);
+Tab marks several, and each marked team gets its own seat
 question, so one session can be on several teams. Choosing a team that does not cover this
 checkout widens its scope to the repository only when you answer yes. The launch ends with a
 block naming each team with its seat, role and description, and the status line shows
-`👥 A,B` in any checkout: the member kit makes `pingbus-status-line` (Go, no Python per refresh) the session's status
-line, which prints the checkout's own status line first (see
+`👥 A,B` in any checkout, after the checkout's own status line (see
 [A session's status line](agent-bus.md#a-sessions-status-line)). The chooser's rules are step 3 of
 [Getting started in agent-bus.md](agent-bus.md#getting-started).
 
 On a terminal, a team named alone that this machine does not have is asked about first, in
-the chooser: create it now (the create wizard, with the name you typed), choose one of this
-machine's teams instead, start the rest of the list without it, or start nothing. The
-launcher then checks the resolved list on the host (`agent-bus seat check`, exit 64 for a
-malformed list, 78 for a team whose homeserver is not running on this machine) before
-anything else runs; with no terminal that check refuses the list at once. For a team named
+the chooser: create it now (the teamchat create wizard, with the name you typed as its id;
+nothing is started for it, and the question comes back), choose one of this machine's teams
+instead, start the rest of the list without it, or start nothing. The launcher then checks the
+resolved list on the host (`ccy-teams internal seat-check`: exit 64 for a malformed list, 78 for
+an agent-bus (v1) team, refused because v1 is deactivated) before anything else runs; with no terminal that check refuses the list at once. For a team named
 alone it then takes this checkout's seat in the team, and asks only for a genuine choice
 ([seats in agent-bus.md](agent-bus.md#a-ccy-session-seats)). ccy says the handle before it
 takes the seat, and the chosen seats go into the launch's arguments. With several teams, every question is headed by its team and
@@ -1774,37 +1778,25 @@ keeps its team and a session launched without one restores without one. A seat t
 restore, a restart) must name the seat, and is refused (64) otherwise. On a teamchat (v2) team
 a headless or terminal-less launch is refused (78) unless the session was declared with
 `ccy-sessions declare` and started with `ccy-sessions restore`: the seat sweep releases the seat
-of a session with no record, and only a launch at a terminal writes one. Just before the container starts, `agent-bus seat take` creates any seat that does
-not exist yet (one `sudo agent-bus add-member`; a headless launch, a restore or a restart
-uses only sudo's cached credential) and refuses a seat another session holds (75). The
-seats go into the session's desired membership (below); its entrypoint claims every seat,
-puts `pingbus` on `PATH` and starts `claude` with the bus plugin. A restart or a restore
+of a session with no record, and only a launch at a terminal writes one. Just before the
+container starts, `ccy-teams internal seat-take` refuses an agent-bus (v1) list (78: v1 is
+deactivated, so it makes no v1 seat and runs no `agent-bus add-member`). A restart or a restore
 comes back in the same seats.
 
-**The bus kit in every session, and `--no-bus`** (Plan 00203). A session started in ccy's
-tmux (one `ccy-sessions` lists) carries the agent team bus kit even with no `--teams`, so it
-can be put in a team later without a relaunch. The launch writes the session's desired
-membership (its seats, or none) through `ccy-teams internal membership-init` into
-`$XDG_RUNTIME_DIR/ccy/membership/<session>/`, a directory only your own tools write, and
-mounts it read-only at `/run/ccy/membership` (relabelled per session on SELinux), with
-`PINGBUS_MEMBERSHIP=/run/ccy/membership`. On no team the kit is idle: every hook and the status
-line stay in the shell, no Python runs, and the session shows its own status line. Claude
-Code reads `crossSessionInbound` only at start, so it is decided at launch: a session launched
-with a seat accepts it (its inbox socket, `$XDG_RUNTIME_DIR/cc-socks/<pid>.sock` on the
-container's own filesystem, lets the watcher wake it; anything running in that container could
-use it too); a session launched on no team refuses it. Claude Code binds that socket in every
-session, so refusing is what keeps anything in the container from writing a turn into it, and a
-`--settings` value outranks the user's settings, which the session could change. Putting such a session in a team relaunches it once,
-resumed in the same tmux session (Plan 00203 M3); later changes need no relaunch. A settings
-file ccy cannot read the status line from is named at launch, and the session then shows
-Claude Code's own status line with no bus segment. `ccy --no-bus` leaves the kit out entirely
-(no plugin, no settings, no mount; `PINGBUS_MEMBERSHIP=off`) and cannot be combined with a
-team. A plain session and a `--no-bus` one both accept no inbound; they differ by the mount,
-the plugin (its hooks end in the shell), the status line wrapper and, later, the seat keeper
-process. A `ccy`
-run in a plain terminal has no session name: without `--teams` it carries no kit, and with
-`--teams` its membership is named after its container and cannot be changed while it runs (on
-a teamchat team it is refused, 78, having no session record). `agent-bus` came from the v1 play, now removed (Plan 00282). Seats, their
+**No bus kit on no team, and `--no-bus`** (Plan 00282 Task 0.4). The agent-bus (v1) kit that
+a session in ccy's tmux once carried with no `--teams`, so that it could be put in a team later
+without a relaunch, is gone with v1's deactivation: a launch on no team, in ccy's tmux or not,
+carries no bus kit, passes `PINGBUS_MEMBERSHIP=off` and removes any membership an earlier
+session left under its name. Putting a running no-team session in a team was an agent-bus
+ability and is gone with it. Claude Code reads `crossSessionInbound` only at start, so it is
+decided at launch: a session launched with a seat accepts it (its inbox socket,
+`$XDG_RUNTIME_DIR/cc-socks/<pid>.sock` on the container's own filesystem, lets the watcher wake
+it; anything running in that container could use it too); a session launched on no team refuses
+it. Claude Code binds that socket in every session, so refusing is what keeps anything in the
+container from writing a turn into it, and a `--settings` value outranks the user's settings,
+which the session could change. `ccy --no-bus` cannot be combined with a team. A `ccy` run in a
+plain terminal has no session name, so a teamchat launch there is refused (78, having no session
+record). `agent-bus` came from the v1 play, now removed (Plan 00282). Seats, their
 names and their reuse are in [agent-bus.md](agent-bus.md); the protocol is in
 [agent-bus-protocol.md](agent-bus-protocol.md).
 

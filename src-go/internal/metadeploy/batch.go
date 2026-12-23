@@ -31,6 +31,10 @@ type batch struct {
 	// as a pass. Each result row is exactly one of a pass or one of these, and counting cannot
 	// alias the way a sum of exit codes wraps at 256.
 	failed, skipped, unset, nongating int
+	// notHere counts the guarded entries this host does not run (M10): neither a pass nor bad.
+	notHere int
+	// here is, for each guard key a selected entry names, whether this host's host_vars holds it.
+	here map[string]bool
 	// fault is the first error that is not a unit's verdict (a log that cannot be written).
 	fault error
 }
@@ -52,13 +56,45 @@ func (b *batch) run(ctx context.Context, entries []Entry) term.ExitCode {
 	}
 	b.say(fmt.Sprintf("capturing each unit to %s\n\n", b.captureDir))
 	for _, e := range entries {
-		if e.IsPlanFolder() {
+		switch {
+		case e.Guard != "" && !b.here[e.Guard]:
+			b.notOnThisHost(e)
+		case e.IsPlanFolder():
 			b.planFolder(ctx, e)
-		} else {
+		default:
 			b.singleUnit(ctx, e)
 		}
 	}
 	return b.summary()
+}
+
+// notOnThisHost records a guarded entry this host does not run: said where it would have run, and
+// a summary row that names the key it lacks.
+func (b *batch) notOnThisHost(e Entry) {
+	_, unit := unitLabel(b.env.PlanRoot, e)
+	b.say(fmt.Sprintf("\n===> %s SKIPPED — not on this host (its host_vars has no %s)\n", unit, e.Guard))
+	b.results = append(b.results, fmt.Sprintf("SKIP  %s (not on this host: its host_vars has no %s)", unit, e.Guard))
+	b.notHere++
+}
+
+// unitLabel is an entry's log name and the label its summary row shows.
+func unitLabel(planRoot string, e Entry) (logName, unit string) {
+	name := filepath.Base(e.Path)
+	if e.IsPlanFolder() {
+		return name, strings.TrimSpace(name + " " + strings.Join(e.Words, " "))
+	}
+	if strings.HasSuffix(e.Path, ".bash") && strings.HasPrefix(e.Path, planRoot+string(filepath.Separator)) {
+		name = filepath.Base(filepath.Dir(e.Path)) + "-" + name
+	}
+	unit = name
+	switch {
+	case isChangedPlays(e.Name) && e.Name != changedPlays:
+		// A repeated changed-plays is told apart by the name its entry was given.
+		name, unit = e.Name, e.Name
+	case len(e.Words) > 0:
+		unit += " " + strings.Join(e.Words, " ")
+	}
+	return name, unit
 }
 
 func (b *batch) fatal(err error) term.ExitCode {
@@ -131,18 +167,7 @@ func (b *batch) verdict(unit string, status int) {
 
 // singleUnit runs a playbook, a plan script or changed-plays: one unit, one log, one verdict.
 func (b *batch) singleUnit(ctx context.Context, e Entry) {
-	name := filepath.Base(e.Path)
-	if strings.HasSuffix(e.Path, ".bash") && strings.HasPrefix(e.Path, b.env.PlanRoot+string(filepath.Separator)) {
-		name = filepath.Base(filepath.Dir(e.Path)) + "-" + name
-	}
-	unit := name
-	switch {
-	case isChangedPlays(e.Name) && e.Name != changedPlays:
-		// A repeated changed-plays is told apart by the name its entry was given.
-		name, unit = e.Name, e.Name
-	case len(e.Words) > 0:
-		unit += " " + strings.Join(e.Words, " ")
-	}
+	name, unit := unitLabel(b.env.PlanRoot, e)
 	b.say(fmt.Sprintf("\n===> %s\n", unit))
 	b.verdict(unit, b.exec(ctx, e.Path, e.Words, b.uniqueLog(name)+".log"))
 }
@@ -284,7 +309,7 @@ func (b *batch) bad() int { return b.failed + b.skipped + b.unset }
 // 2 skipped." An outcome with a count of zero is not named.
 func (b *batch) closing() string {
 	total := len(b.results)
-	if b.bad()+b.nongating == 0 {
+	if b.bad()+b.nongating+b.notHere == 0 {
 		return fmt.Sprintf("all %s passed.", plural(total, "unit", "units"))
 	}
 	var outcomes []string
@@ -296,12 +321,13 @@ func (b *batch) closing() string {
 		{b.skipped, "skipped", "skipped"},
 		{b.unset, "could not establish", "could not establish"},
 		{b.nongating, "non-gating triage run failed", "non-gating triage runs failed"},
+		{b.notHere, "not on this host", "not on this host"},
 	} {
 		if o.n > 0 {
 			outcomes = append(outcomes, plural(o.n, o.one, o.many))
 		}
 	}
-	return fmt.Sprintf("%d of %s passed; %s.", total-b.bad()-b.nongating, plural(total, "unit", "units"), strings.Join(outcomes, ", "))
+	return fmt.Sprintf("%d of %s passed; %s.", total-b.bad()-b.nongating-b.notHere, plural(total, "unit", "units"), strings.Join(outcomes, ", "))
 }
 
 // plural is n with the singular or plural noun after it: "1 unit", "2 units", "0 units".

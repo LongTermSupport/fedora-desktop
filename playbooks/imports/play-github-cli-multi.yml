@@ -202,14 +202,20 @@
       register: gh_auth_check
       changed_when: false
       check_mode: false
-      failed_when: false  # FAIL-FAST-OK: probe — gh returns non-zero when not authenticated
+      # gh exits 1 when no host is logged in, and also for a network failure or a token it
+      # cannot check: "not logged into any GitHub hosts" is the not-authenticated answer, a
+      # listed login is an answer, and a failure that says neither stops the play.
+      failed_when: >-
+        gh_auth_check.rc != 0
+        and 'not logged into any GitHub hosts' not in gh_auth_check.stdout
+        and 'Logged in to github.com account ' not in gh_auth_check.stdout
 
     - name: Display current authentication status
       ansible.builtin.debug:
         msg: "{{ gh_auth_check.stdout }}"
 
     - name: Skip if gh is not authenticated (e.g. firstboot)
-      when: gh_auth_check.rc != 0
+      when: "'not logged into any GitHub hosts' in gh_auth_check.stdout"
       block:
         - ansible.builtin.debug:
             msg: "Skipping GitHub CLI multi-account setup — gh is not authenticated. Run 'gh auth login' first."
@@ -232,20 +238,13 @@
         - ansible.builtin.meta: end_play
 
     # AUTHENTICATION SETUP
-    - name: Check which accounts need authentication
-      ansible.builtin.shell: |
-        gh auth status 2>&1 | grep -q "{{ item.value }}" && echo "authenticated" || echo "needs_auth"
-      register: account_auth_status
-      changed_when: false
-      check_mode: false
-      loop: "{{ github_accounts | default({}) | dict2items }}"
-      when: github_accounts_configured and github_accounts is defined
-
+    # Read from the one gh auth status above, which either answered or stopped the play: a gh
+    # that could not run is not read as every account needing authentication.
     - name: Display accounts needing authentication
       ansible.builtin.debug:
         msg: |
-          Account '{{ item.item.key }}' ({{ item.item.value }}): {{ 'Already authenticated ✓' if item.stdout == 'authenticated' else 'Needs authentication' }}
-      loop: "{{ account_auth_status.results | default([]) }}"
+          Account '{{ item.key }}' ({{ item.value }}): {{ 'Already authenticated ✓' if ('Logged in to github.com account ' ~ item.value ~ ' ') in gh_auth_check.stdout else 'Needs authentication' }}
+      loop: "{{ github_accounts | default({}) | dict2items }}"
       when: github_accounts_configured
 
     # PER-ACCOUNT OAUTH SCOPE AUDIT
@@ -530,15 +529,17 @@
         # fingerprint. Replaces the older SSH-test-based detection that gave
         # false negatives whenever the local SSH test failed for unrelated
         # reasons (passphrase strip, ssh-agent shadowing, etc).
+        # pipefail: without it the pipeline's status is the loop's, so a gh api that failed
+        # gave an empty key list, read as MISSING, and the key was uploaded on that reading.
         - name: Audit local SSH pubkey vs keys installed on GitHub
           ansible.builtin.shell: |
-            set -e
+            set -euo pipefail
             gh auth switch --hostname github.com --user "{{ item.value }}" 2>/dev/null
             local_fp=$(ssh-keygen -lf "/home/{{ user_login }}/.ssh/github_{{ item.key }}.pub" | awk '{print $2}')
             installed_fps=$(gh api user/keys --jq '.[].key' | while IFS= read -r pubkey; do
               printf '%s\n' "$pubkey" | ssh-keygen -lf - 2>/dev/null | awk '{print $2}'
             done)
-            if printf '%s\n' "$installed_fps" | grep -qFx "$local_fp"; then
+            if grep -qFx "$local_fp" <<<"$installed_fps"; then
               echo "PRESENT:$local_fp"
             else
               echo "MISSING:$local_fp"
@@ -1477,24 +1478,24 @@
               }
 
               function git() {
-                  # Detect account from repository.
-                  # _git-account-helper exits non-zero when no alias matches the current
-                  # repo — that's the normal "no routing needed" case, not an error.
-                  # Handle it explicitly so this wrapper is safe to call from scripts
-                  # running under `set -e`.
-                  local detected_alias=""
-                  if ! detected_alias=$(_git-account-helper detect 2>/dev/null); then
-                      detected_alias=""
-                  fi
+                  # Detect account from repository. _git-account-helper exits 3 when no
+                  # alias matches the current repo, the normal "no routing needed" case;
+                  # any other failure (a crash, git unable to read the config) decided
+                  # nothing, and plain git could then act as whichever account ssh offers
+                  # first, so git is not run on that guess.
+                  local detected_alias="" detect_status=0
+                  detected_alias=$(_git-account-helper detect 2>/dev/null) || detect_status=$?
 
                   # Detection reads a github.com-<alias> remote host, so a plain
                   # https://github.com remote is not detected: use git-<alias>.
-                  if [[ -n "$detected_alias" ]]; then
-                      __gh_account_git "$detected_alias" "$@"
-                  else
-                      # No account detected, use standard git
-                      command git "$@"
-                  fi
+                  case "$detect_status" in
+                      0) __gh_account_git "$detected_alias" "$@" ;;
+                      3) command git "$@" ;;
+                      *)
+                          echo "ERROR: _git-account-helper detect failed (exit $detect_status), so this repository's GitHub account is unknown; git was not run. Run _git-account-helper detect to see why, or use git-<alias> or command git." >&2
+                          return 1
+                          ;;
+                  esac
               }
 
               # Account-specific git commands (force specific account, SSH or HTTPS).
@@ -1516,7 +1517,8 @@
               # Resolves the default branch using a cheapest-first cascade:
               #   1. refs/remotes/origin/HEAD if previously cached locally  — no network
               #   2. ls-remote --symref origin HEAD                          — one round-trip
-              #   3. init.defaultBranch (or "main")                          — offline fallback
+              #   3. init.defaultBranch (or "main")                          — no origin, or an
+              #      origin naming no HEAD; an origin that cannot be asked is an error
               function __git_branch_default_impl() {
                   local -a gcmd=("$@")
                   local ref
@@ -1527,14 +1529,24 @@
                       return 0
                   fi
 
-                  # stderr suppression here is the probe-then-check pattern: "no
-                  # remote" is a valid path handled by the fallback below, not an
-                  # error we want to print to the user.
-                  ref=$("${gcmd[@]}" ls-remote --symref origin HEAD 2>/dev/null \
-                        | awk '/^ref:/ {sub("refs/heads/", "", $2); print $2; exit}')
-                  if [[ -n "$ref" ]]; then
-                      echo "$ref"
-                      return 0
+                  # A repository with an origin asks it, and a failed ask is an error: an
+                  # origin that could not be reached says nothing about its default
+                  # branch. Only no origin at all (get-url's exit 2) falls through.
+                  local origin_status=0 listing
+                  "${gcmd[@]}" remote get-url origin >/dev/null 2>&1 || origin_status=$?
+                  if [[ "$origin_status" -eq 0 ]]; then
+                      listing=$("${gcmd[@]}" ls-remote --symref origin HEAD) || {
+                          echo "ERROR: could not ask origin for its default branch" >&2
+                          return 1
+                      }
+                      ref=$(awk '/^ref:/ {sub("refs/heads/", "", $2); print $2; exit}' <<<"$listing")
+                      if [[ -n "$ref" ]]; then
+                          echo "$ref"
+                          return 0
+                      fi
+                  elif [[ "$origin_status" -ne 2 ]]; then
+                      echo "ERROR: git remote get-url origin failed (exit $origin_status)" >&2
+                      return 1
                   fi
 
                   "${gcmd[@]}" config --get --default main init.defaultBranch

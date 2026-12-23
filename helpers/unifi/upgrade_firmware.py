@@ -23,9 +23,12 @@ Usage: python3 -m helpers.unifi.upgrade_firmware (--check | --apply)
 """
 
 import argparse
+import pathlib
 import sys
 import time
 from dataclasses import dataclass
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.unifi.client import UnifiClient
 from helpers.stdin_text import stdin_text

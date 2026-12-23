@@ -17,7 +17,11 @@ The facts are from `podman-run(1)`, verified during the incident research:
 That last point is why "it will settle down on its own" is not true here.
 """
 
+import pathlib
+import sys
 import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
 
 from helpers.containerwatch import cli, restartpolicy
 

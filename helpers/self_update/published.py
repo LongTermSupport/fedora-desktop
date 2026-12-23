@@ -36,8 +36,9 @@ _ABSENT_MEANS = {"alert": "", "tag": ""}
 
 #: A cycle that finished with nothing wrong.
 OK_OUTCOMES = frozenset({"nothing", "deployed"})
-#: Written before the countdown; the reboot, then the post-boot check, follow it.
-IN_PROGRESS_OUTCOMES = frozenset({"rebooting"})
+#: Written before the countdown; the reboot, then the post-boot check, follow it. And
+#: `coupled-pin-skipped`, announced before the plays run: they, then the countdown, follow it.
+IN_PROGRESS_OUTCOMES = frozenset({"rebooting", "coupled-pin-skipped"})
 #: A cycle that stopped short. Each is alerted by the cycle and reported by the reader.
 FAILED_OUTCOMES = frozenset({
     "refused", "config-invalid", "play-failed", "unwarnable", "cancelled",

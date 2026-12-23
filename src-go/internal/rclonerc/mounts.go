@@ -22,13 +22,15 @@ type Mount struct {
 
 // Mounts is `findmnt -J -l -o SOURCE,TARGET -t fuse.rclone`, in findmnt's order, each with its
 // serving process (the first rclone mount process, in pid order, one of whose arguments after
-// the program is exactly the target). findmnt's exit 1 with nothing on stdout is no mount.
+// the program is exactly the target). findmnt's exit 1 with nothing on stdout or stderr is no
+// mount; findmnt's own failures exit 1 too, with their reason on stderr (issue #719).
 func (c *Client) Mounts(ctx context.Context) ([]Mount, error) {
 	res, err := c.Runner.Run(ctx, execx.Cmd{
 		Name: "findmnt", Args: []string{"-J", "-l", "-o", "SOURCE,TARGET", "-t", "fuse.rclone"},
 	})
 	var exitErr *execx.ExitError
-	if errors.As(err, &exitErr) && exitErr.Code == 1 && len(bytes.TrimSpace(res.Stdout)) == 0 {
+	if errors.As(err, &exitErr) && exitErr.Signal == 0 && exitErr.Code == 1 && len(bytes.TrimSpace(res.Stdout)) == 0 &&
+		len(bytes.TrimSpace(res.Stderr)) == 0 && strings.TrimSpace(exitErr.Stderr) == "" {
 		return nil, nil
 	}
 	if err != nil {

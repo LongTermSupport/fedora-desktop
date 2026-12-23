@@ -4,7 +4,7 @@
 // whole before anything runs; --only <entry> runs just the named entries and leaves the rest
 // queued.
 //
-// Expectations (M1-M8 have a test in list_test.go or app_test.go, M9 one in
+// Expectations (M1-M8 and M10 have a test in list_test.go or app_test.go, M9 one in
 // scripts/test-meta-deploy.bash, which drives the wrapper):
 //
 //	M1  The whole list is validated before anything runs: a line that is neither blank, a
@@ -31,6 +31,16 @@
 //	    unit, counts failed, skipped and non-gating runs, prints the owner's steps last in
 //	    file-name order, is written to summary.txt, and the exit status is 1 if any unit is bad.
 //	M9  CLAUDE/Plan/meta-deploy.bash is the one way in: it builds this command and execs it.
+//	M10 An entry may carry one guard word, when-hostvar=<key>, for a unit only some hosts run: it
+//	    runs only when the checkout's host_vars has <key> as a top-level key (any value; the
+//	    play's own assert judges it), and is otherwise reported as SKIP (not on this host) and
+//	    counted apart from failures, so it does not fail the batch. The word is never passed to
+//	    the unit; --list shows it and whether this host runs the entry. An empty key, a key that
+//	    is not a variable name, another word starting when- or a second guard is refused naming
+//	    its line; a host_vars file that cannot be read or parsed is refused before anything
+//	    runs, and is read only when a selected entry carries a guard. --list, which runs
+//	    nothing, still validates the list without one (the CCY container's checkout, CI's),
+//	    marking each guard "cannot tell here" and saying on stderr why a run would refuse.
 package metadeploy
 
 import (
@@ -52,6 +62,39 @@ var (
 
 const changedPlays = "changed-plays"
 
+// hostVarsFile is the checkout's host_vars, from its root: what a when-hostvar= guard reads.
+const hostVarsFile = "environment/localhost/host_vars/localhost.yml"
+
+const guardPrefix = "when-hostvar="
+
+// hostVarName is an Ansible variable name, the only kind of key a guard can name.
+var hostVarName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// takeGuard is words without its guard word, and the host_vars key that word names (M10). Every
+// word starting with when- is a guard word, so a mistyped one is refused, never passed to the unit
+// as an argument.
+func takeGuard(words []string) (kept []string, guard string, err error) {
+	for _, w := range words {
+		if !strings.HasPrefix(w, "when-") {
+			kept = append(kept, w)
+			continue
+		}
+		key, ok := strings.CutPrefix(w, guardPrefix)
+		switch {
+		case !ok:
+			return nil, "", fmt.Errorf("unknown guard word %s: the one guard word is %s<host_vars key>", w, guardPrefix)
+		case guard != "":
+			return nil, "", fmt.Errorf("more than one guard word (%s%s and %s): an entry takes one", guardPrefix, guard, w)
+		case key == "":
+			return nil, "", fmt.Errorf("%s names no host_vars key", guardPrefix)
+		case !hostVarName.MatchString(key):
+			return nil, "", fmt.Errorf("%s is not a host_vars variable name (letters, digits and _, not starting with a digit)", key)
+		}
+		guard = key
+	}
+	return kept, guard, nil
+}
+
 // isChangedPlays is whether name is the changed-plays entry or one of its suffixed copies
 // (changed-plays-after-pin): the list may run the checkout's changed plays more than once, each
 // at its place in the queue, and a name is how --only picks one, so no two may be alike.
@@ -69,6 +112,8 @@ type Entry struct {
 	// Line is the entry's whole line as listed, its words joined by one space; --only takes it
 	// as well as Name.
 	Line string
+	// Guard is the host_vars key a when-hostvar= word names, or "" for an entry every host runs.
+	Guard string
 	// dir is true when Path is a plan folder.
 	dir bool
 }
@@ -109,7 +154,10 @@ func ReadList(listFile, planRoot, repoRoot string) ([]Entry, error) {
 func parseEntry(line, planRoot, repoRoot string) (Entry, error) {
 	words := strings.Fields(line)
 	name := words[0]
-	rest := words[1:]
+	rest, guard, err := takeGuard(words[1:])
+	if err != nil {
+		return Entry{}, err
+	}
 	bad := !entryName.MatchString(name) || strings.Contains(line, "#")
 	if !bad && (strings.Contains(name, "/") || isChangedPlays(name)) {
 		bad = !unitName.MatchString(name) || (len(rest) > 0 && !strings.HasPrefix(name, "playbooks/"))
@@ -117,7 +165,7 @@ func parseEntry(line, planRoot, repoRoot string) (Entry, error) {
 	if bad {
 		return Entry{}, fmt.Errorf("is not an entry: %s (an entry is a plan folder named as it sits in CLAUDE/Plan/, without CLAUDE/Plan/ in front, with optional triage words, a playbooks/ path with optional ansible-playbook arguments such as --tags, <plan folder>/<script>.bash or changed-plays alone (a repeat is named changed-plays-<why>); a comment is a whole line starting with #)", line)
 	}
-	e := Entry{Name: name, Words: rest, Path: filepath.Join(planRoot, name), Line: strings.Join(words, " ")}
+	e := Entry{Name: name, Words: rest, Path: filepath.Join(planRoot, name), Line: strings.Join(words, " "), Guard: guard}
 	switch {
 	case strings.HasPrefix(name, "playbooks/"):
 		e.Path = filepath.Join(repoRoot, name)

@@ -361,57 +361,43 @@
       args:
         executable: /bin/bash
       register: hifirs_api_check
-      failed_when: false  # FAIL-FAST-OK: probe — checking if Qobuz credentials are set
+      failed_when: false  # FAIL-FAST-OK: probe-then-fail — the next task fails on any failure, with hifi-rs's output
       changed_when: false
+      check_mode: false
 
-    - name: Manual hifi-rs Setup Required
-      block:
-        # PAUSE-OK: waits while the owner configures hifi-rs with Qobuz credentials; the next task checks the API
-        - name: Display hifi-rs Setup Instructions
-          ansible.builtin.pause:
-            prompt: |2
+    # The search fails alike for credentials never set, a network failure and a hifi-rs that
+    # cannot run, so a failure is not read as "not configured": the play stops with what
+    # hifi-rs said and the setup steps, and the owner re-runs it once the cause is fixed.
+    - name: Fail Unless hifi-rs Can Search Qobuz
+      ansible.builtin.fail:
+        msg: |2
 
-              ============================================
-              HIFI-RS SETUP REQUIRED
-              ============================================
+          ============================================
+          HIFI-RS COULD NOT SEARCH QOBUZ (exit {{ hifirs_api_check.rc }})
+          ============================================
 
-              Please configure hifi-rs with your Qobuz credentials.
-              Run the following commands in a NEW terminal:
+          hifi-rs said:
+          {{ hifirs_api_check.stdout }}
 
-              1. Set your Qobuz username:
-                 hifi-rs config username
+          If that is about credentials, configure hifi-rs in a terminal, then re-run this play:
 
-              2. Set your Qobuz password:
-                 hifi-rs config password
+          1. Set your Qobuz username:
+             hifi-rs config username
 
-              3. Set audio quality (recommended: hifi192):
-                 hifi-rs config default-quality
-                 Options: mp3, cd, hifi96, hifi192
+          2. Set your Qobuz password:
+             hifi-rs config password
 
-              4. Test that the API works:
-                 hifi-rs api search mozart -o json
+          3. Set audio quality (recommended: hifi192):
+             hifi-rs config default-quality
+             Options: mp3, cd, hifi96, hifi192
 
-              5. Test playback with a Qobuz URL:
-                 play https://play.qobuz.com/album/v7hnd6neb7w0b
+          4. Test that the API works:
+             hifi-rs api search mozart -o json
 
-              Press ENTER here once configuration is complete...
+          5. Test playback with a Qobuz URL:
+             play https://play.qobuz.com/album/v7hnd6neb7w0b
 
-        - name: Verify hifi-rs API Access
-          ansible.builtin.shell: |
-            set -euo pipefail
-            hifi-rs api search test -o json
-          args:
-            executable: /bin/bash
-          register: hifirs_api_verify
-          changed_when: false
-
-        - name: Display Success Message
-          ansible.builtin.debug:
-            msg: |
-              ✓ hifi-rs successfully configured and ready!
-              ✓ You can now use: play <qobuz_url>
-
-              Example: play https://play.qobuz.com/album/v7hnd6neb7w0b
+          Anything else (no network, hifi-rs not starting) is fixed first.
       when: hifirs_api_check.rc != 0 or 'error' in hifirs_api_check.stdout.lower() or 'unauthorized' in hifirs_api_check.stdout.lower()
 
     # Final summary

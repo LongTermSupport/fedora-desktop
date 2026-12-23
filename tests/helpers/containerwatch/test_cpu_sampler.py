@@ -16,10 +16,13 @@ the assertion that matters is the count of sleeps, not the wall-clock time.
 """
 
 import os
+import sys
 import unittest
 import unittest.mock
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from helpers.containerwatch import cli
 

@@ -1,5 +1,9 @@
 # Agent team bus protocol, version 1
 
+> **Agent-bus (v1) is deactivated** (Plan 00282). A v1 launch is refused (exit 78) and nothing
+> starts or joins a v1 team, so no session speaks this protocol; this page describes the
+> dormant v1 contract. A teamchat (v2) team is made with `ccy-teams create`.
+
 This is the wire contract every `pingbus` and the `agent-bus` admin tool enforce, and its
 single source of truth. The constants and the pure validator are
 [`helpers/pingbus/protocol.py`](../helpers/pingbus/protocol.py); the contract test

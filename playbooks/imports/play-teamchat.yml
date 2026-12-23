@@ -22,6 +22,10 @@
 #      at their homes named by the release's source digest (the tagged commit's tree, which both
 #      print: `version` and `--version` are checked against the pin); then
 #      /usr/local/sbin/teamchat-admin, the kit's current link and /usr/local/bin/teamchat swapped.
+#      Steps 1 and 2's program install is tasks/teamchat-release-install.yml (its values in
+#      vars/teamchat-release.yml), which play-claude-yolo.yml imports too, so the unattended
+#      self-update moves teamchat with the ccy release that pins it. This play makes the owner
+#      group, the account and the directories first; that file makes none of them.
 #   3. The pinned Tuwunel for the target's architecture (files/usr/local/share/teamchat/tuwunel.pin,
 #      tracked by the update-versions skill), and the server pin file teamchat-admin reads.
 #   4. Every unit, the two resolver files and the tmpfiles entry, as the teamchat-admin just installed
@@ -109,18 +113,16 @@
     root_dir: "{{ lookup('ansible.builtin.config', 'CONFIG_FILE') | dirname }}"
     scope: general   # general | gnome | server — see CLAUDE/AnsibleStyle.md
     audience: all   # all | developer — see CLAUDE/AnsibleStyle.md
-    # Where things live on the target; internal/teamchat/paths owns them and a Go test holds these equal.
-    tc_lib_dir: /usr/local/lib/teamchat
+    # Where things live on the target; internal/teamchat/paths owns them and a Go test holds these
+    # equal. The release's own (tc_lib_dir, tc_kit_root, the two links, the pin and the programs)
+    # are in vars/teamchat-release.yml, which play-claude-yolo.yml loads too.
     tc_server_dir: /usr/local/lib/teamchat/server
-    tc_kit_root: /usr/local/lib/teamchat/kit
     tc_share_dir: /usr/local/share/teamchat
     tc_resolver_dir: /usr/local/share/teamchat/resolve
     tc_etc_dir: /etc/teamchat
     tc_admin_state_root: /var/lib/teamchat-admin
     tc_ctl_state_root: /var/lib/teamchat-ctl
     tc_status_root: /var/lib/teamchat-status
-    tc_admin_link: /usr/local/sbin/teamchat-admin
-    tc_member_link: /usr/local/bin/teamchat
     tc_tmpfiles_file: /etc/tmpfiles.d/teamchat.conf
     tc_ctl_user: teamchat-ctl
     tc_carry_max_archive_bytes: "{{ teamchat_carry_max_archive_bytes | default(1073741824) }}"
@@ -128,16 +130,6 @@
     tc_pin: "{{ lookup('ansible.builtin.file', root_dir ~ '/files/usr/local/share/teamchat/tuwunel.pin') | from_yaml }}"
     # The SELinux module for an enforcing host, read on the controller like the pin.
     tc_selinux_cil: "{{ lookup('ansible.builtin.file', root_dir ~ '/files/usr/local/share/teamchat/teamchat.cil') }}"
-    # The pinned teamchat release, read on the controller like the Tuwunel pin.
-    tc_release: "{{ lookup('ansible.builtin.file', root_dir ~ '/files/usr/local/share/teamchat/teamchat-release.pin') | from_yaml }}"
-    tc_release_url: "https://github.com/LongTermSupport/lts-agentic-teamchat/releases/download/{{ tc_release.teamchat_version }}"
-    # The release's source digest names both programs' homes and the member kit's directory.
-    tc_digest: "{{ tc_release.teamchat_source_digest }}"
-    # The two programs for the target's architecture: each release asset and its home here.
-    tc_programs:
-      - {asset: "teamchat-admin-linux-{{ teamchat_arch[tc_arch].goarch }}", home: "teamchat-admin-{{ tc_digest }}"}
-      - {asset: "teamchat-linux-{{ teamchat_arch[tc_arch].goarch }}", home: "teamchat-member-{{ tc_digest }}"}
-    tc_arch: "{{ ansible_facts['architecture'] }}"
     tc_version: "{{ tc_pin.tuwunel_version | regex_replace('^v', '') }}"
     tc_declared_teams: "{{ teamchat_teams | default([]) }}"
     # The teams this machine installs or removes: an entry with served_by is served elsewhere.
@@ -178,6 +170,7 @@
     tc_changed_re: "^CHANGED\t"
   vars_files:
     - "{{ root_dir }}/vars/teamchat-arch.yml"
+    - "{{ root_dir }}/vars/teamchat-release.yml"
   tasks:
     # Every input is judged before anything changes.
     - name: Check the Play's Inputs
@@ -352,226 +345,10 @@
         mode: "0644"
       tags: [always]
 
-    # The pinned release (step 1). The programs' homes are named by the release's source digest,
-    # so two programs in place with their pinned sha256 are this release, and nothing is fetched.
-    - name: Read the Programs Already in Place
-      ansible.builtin.stat:
-        path: "{{ tc_lib_dir }}/{{ item.home }}"
-        checksum_algorithm: sha256
-      loop: "{{ tc_programs }}"
-      loop_control:
-        label: "{{ item.home }}"
-      register: tc_in_place
-      tags: [admin, member]
-
-    # Each binary is downloaded into a root-only scratch directory (removed however the block ends)
-    # and refused unless its sha256 is the pinned one; only then is it placed. The reviewed
-    # per-asset sha256 pins are the whole integrity proof, so no signature is checked here.
-    - name: Download and Verify the Pinned Release
-      tags: [admin, member]
-      when: >-
-        tc_in_place.results | map(attribute='stat.checksum', default='') | list
-        != tc_programs | map(attribute='asset') | map('extract', tc_release.teamchat_sha256) | list
-      block:
-        - name: Make a Root-Only Directory for the Release
-          ansible.builtin.tempfile:
-            state: directory
-            prefix: teamchat-release-
-          register: tc_release_dir
-          changed_when: false # scratch; placing the programs below reports the host change
-
-        - name: Download Each Program Against Its Pinned Checksum
-          ansible.builtin.get_url:
-            url: "{{ tc_release_url }}/{{ item.asset }}"
-            dest: "{{ tc_release_dir.path }}/{{ item.asset }}"
-            checksum: "sha256:{{ tc_release.teamchat_sha256[item.asset] }}"
-            mode: "0600"
-            timeout: 600
-          loop: "{{ tc_programs }}"
-          loop_control:
-            label: "{{ item.asset }}"
-          changed_when: false
-
-        - name: Place Each Program at Its Digest-Named Home
-          ansible.builtin.copy:
-            src: "{{ tc_release_dir.path }}/{{ item.asset }}"
-            remote_src: true
-            dest: "{{ tc_lib_dir }}/{{ item.home }}"
-            owner: root
-            group: root
-            mode: "0755"
-          loop: "{{ tc_programs }}"
-          loop_control:
-            label: "{{ item.home }}"
-      always:
-        - name: Remove the Release Download Directory
-          ansible.builtin.file:
-            path: "{{ tc_release_dir.path }}"
-            state: absent
-          when: tc_release_dir is defined and tc_release_dir.path is defined
-          changed_when: false
-
-    # Each program is read back and run before anything is linked to it: its sha256 is the pin's,
-    # and it names the pinned release, so the digest its home and the kit are named by is its own.
-    - name: Read the Programs in Place
-      ansible.builtin.stat:
-        path: "{{ tc_lib_dir }}/{{ item.home }}"
-        checksum_algorithm: sha256
-      loop: "{{ tc_programs }}"
-      loop_control:
-        label: "{{ item.home }}"
-      register: tc_placed
-      tags: [admin, member]
-
-    - name: Check the Programs Against the Pinned Checksums
-      ansible.builtin.assert:
-        that:
-          - item.stat.exists
-          - item.stat.checksum == tc_release.teamchat_sha256[item.item.asset]
-        fail_msg: "{{ tc_lib_dir }}/{{ item.item.home }} is not the pinned {{ item.item.asset }}; nothing is linked to it."
-        quiet: true
-      loop: "{{ tc_placed.results }}"
-      loop_control:
-        label: "{{ item.item.home }}"
-      tags: [admin, member]
-
-    - name: Read the Admin Program's Source Digest
-      ansible.builtin.command:
-        argv: ["{{ tc_lib_dir }}/teamchat-admin-{{ tc_digest }}", version]
-      changed_when: false
-      check_mode: false
-      register: tc_admin_version
-      tags: [admin, member]
-
-    - name: Read the Member Program's Version
-      ansible.builtin.command:
-        argv: ["{{ tc_lib_dir }}/teamchat-member-{{ tc_digest }}", --version]
-      changed_when: false
-      check_mode: false
-      register: tc_member_version
-      tags: [admin, member]
-
-    - name: Check Both Programs Name the Pinned Release
-      ansible.builtin.assert:
-        that:
-          - tc_admin_version.stdout == tc_digest
-          - tc_member_version.stdout == tc_release.teamchat_version ~ ' ' ~ tc_digest
-        fail_msg: >-
-          The installed programs do not name the pinned release: teamchat-admin version printed
-          '{{ tc_admin_version.stdout }}' and teamchat --version '{{ tc_member_version.stdout }}', where
-          the pin says '{{ tc_release.teamchat_version }} {{ tc_digest }}'. Correct teamchat_source_digest
-          in the pin; nothing is linked.
-        quiet: true
-      tags: [admin, member]
-
-    # The kit is placed whole by its own program (binary, plugin, hooks, skill and
-    # settings) at the directory named for the build, so a host `run --claude` finds the
-    # plugin and the settings. The program assembles it in a sibling directory and renames
-    # it into place, leaves a whole kit alone and replaces anything else, and clears a
-    # leftover sibling first; so it runs every time and its stdout says whether it assembled.
-    - name: Assemble the Member Kit
-      ansible.builtin.command:
-        argv:
-          - "{{ tc_lib_dir }}/teamchat-member-{{ tc_digest }}"
-          - kit
-          - assemble
-          - --into
-          - "{{ tc_kit_root }}/{{ tc_digest }}"
-      register: tc_kit_assembled
-      changed_when: tc_kit_assembled.stdout.startswith('assembled ')
-      tags: [member]
-
-    - name: Read Every Part of the Kit
-      ansible.builtin.stat:
-        path: "{{ tc_kit_root }}/{{ tc_digest }}/{{ item.part }}"
-      loop:
-        - {part: bin, kind: dir}
-        - {part: bin/teamchat, kind: file}
-        - {part: settings.json, kind: file}
-        - {part: skills-version, kind: file}
-        - {part: plugin, kind: dir}
-        - {part: plugin/teamchat, kind: dir}
-        - {part: plugin/teamchat/.claude-plugin, kind: dir}
-        - {part: plugin/teamchat/.claude-plugin/plugin.json, kind: file}
-        - {part: plugin/teamchat/hooks, kind: dir}
-        - {part: plugin/teamchat/hooks/hooks.json, kind: file}
-        - {part: plugin/teamchat/output-styles, kind: dir}
-        - {part: plugin/teamchat/output-styles/seat.md, kind: file}
-        - {part: plugin/teamchat/skills, kind: dir}
-        - {part: plugin/teamchat/skills/teamchat, kind: dir}
-        - {part: plugin/teamchat/skills/teamchat/SKILL.md, kind: file}
-        - {part: plugin/teamchat/skills/coordinator, kind: dir}
-        - {part: plugin/teamchat/skills/coordinator/SKILL.md, kind: file}
-        - {part: plugin/teamchat/skills/liaison, kind: dir}
-        - {part: plugin/teamchat/skills/liaison/SKILL.md, kind: file}
-      loop_control:
-        label: "{{ item.part }}"
-      register: tc_kit_parts
-      tags: [member]
-
-    - name: Check the Kit Is Whole
-      ansible.builtin.assert:
-        that:
-          - tc_kit_parts.results | rejectattr('stat.exists') | list | length == 0
-          - tc_kit_parts.results | selectattr('item.kind', 'eq', 'dir') | rejectattr('stat.isdir') | list | length == 0
-          - tc_kit_parts.results | selectattr('item.kind', 'eq', 'file') | rejectattr('stat.isreg') | list | length == 0
-        fail_msg: >-
-          The kit at {{ tc_kit_root }}/{{ tc_digest }} is not whole: a part is missing or of the wrong kind
-          (missing: {{ tc_kit_parts.results | rejectattr('stat.exists') | map(attribute='item.part') | list }}),
-          so the current link is not moved to it. Run the play again: the assembly replaces a kit that is not whole.
-        quiet: true
-      tags: [member]
-
-    - name: Read the Kit's Member Program
-      ansible.builtin.stat:
-        path: "{{ tc_kit_root }}/{{ tc_digest }}/bin/teamchat"
-        checksum_algorithm: sha256
-      register: tc_kit_member
-      tags: [member]
-
-    - name: Check the Kit's Member Program Against the Pinned Checksum
-      ansible.builtin.assert:
-        that:
-          - tc_kit_member.stat.checksum == tc_release.teamchat_sha256['teamchat-linux-' ~ teamchat_arch[tc_arch].goarch]
-        fail_msg: The kit's member program is not the pinned release's; nothing is linked to it.
-        quiet: true
-      tags: [member]
-
-    # A login user's PATH puts /usr/local/bin before /usr/local/sbin, so a copy of the admin
-    # command there shadows the managed link below (issue #632). The play owns this name, so a
-    # stray is declared absent; nothing else in the directory is touched.
-    - name: Remove a Stray Admin Command Shadowing the Link
-      ansible.builtin.file:
-        path: /usr/local/bin/teamchat-admin
-        state: absent
-      tags: [admin]
-
-    - name: Link the Admin Program
-      ansible.builtin.file:
-        src: "{{ tc_lib_dir }}/teamchat-admin-{{ tc_digest }}"
-        dest: "{{ tc_admin_link }}"
-        state: link
-        force: true
-      tags: [admin]
-
-    # A changed link is a new member program, which every team's TLS terminator runs; the teams
-    # step below widens to every present team for it, as for a changed base unit.
-    - name: Point the Kit's Current Link at This Build
-      ansible.builtin.file:
-        src: "{{ tc_digest }}"
-        dest: "{{ tc_kit_root }}/current"
-        state: link
-        force: true
-      register: tc_kit_current
-      tags: [member]
-
-    - name: Link the Member Program
-      ansible.builtin.file:
-        src: "{{ tc_kit_root }}/current/bin/teamchat"
-        dest: "{{ tc_member_link }}"
-        state: link
-        force: true
-      tags: [member]
+    # The pinned release's programs, the member kit and the links (steps 1 and 2), shared with
+    # play-claude-yolo.yml: each task there keeps its admin or member tag.
+    - name: Install the Pinned teamchat Release
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/teamchat-release-install.yml"
 
     # The pinned Tuwunel. The asset's hash is the pin; the record says which pin the installed
     # binary came from, so an unchanged pin downloads nothing. The record alone is not enough: a
@@ -936,6 +713,18 @@
       ansible.builtin.systemd_service:
         name: teamchat-lxc-boot.service
         enabled: "{{ tc_lxc_present_members | length > 0 }}"
+      tags: [teams]
+
+    # The boot unit's verbs (lxc boot, lxc reconcile) leave the LXC set's status for ccy-sessions
+    # verify-restore. A host with no LXC member present runs neither again, so the last status
+    # stays, stale. verify-restore today asks the boot unit's state first and skips a disabled
+    # one; its next rule judges by this file (teamchat issue 189), so the file goes, after both
+    # units are settled above.
+    - name: Remove the LXC Set Status Once No LXC Member Is Present
+      ansible.builtin.file:
+        path: "{{ tc_status_root }}/lxc-set.json"
+        state: absent
+      when: tc_lxc_present_members | length == 0
       tags: [teams]
 
     # Plan 00266 C.3 once let the owner group run `teamchat-admin lxc check-running` through a

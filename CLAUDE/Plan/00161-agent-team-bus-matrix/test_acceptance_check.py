@@ -18,6 +18,8 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
+
 _MODULE_PATH = pathlib.Path(__file__).resolve().parent / "acceptance_check.py"
 _SPEC = importlib.util.spec_from_file_location("acceptance_check", _MODULE_PATH)
 if _SPEC is None or _SPEC.loader is None:

@@ -167,7 +167,10 @@
       become: true
       ansible.builtin.command: systemctl is-active firewalld
       register: firewalld_status
-      failed_when: false  # FAIL-FAST-OK: probe — firewalld may not be running
+      # is-active prints the unit's state and exits non-zero for every state but active, and
+      # for a manager it cannot ask too: the printed state is the answer, and no state at all
+      # (systemctl failing) stops the play.
+      failed_when: firewalld_status.stdout not in ['active', 'inactive', 'failed', 'activating', 'deactivating', 'reloading']
       changed_when: false
       check_mode: false
 
@@ -179,8 +182,12 @@
       register: firewall_openvpn_query
       changed_when: false
       check_mode: false
-      failed_when: firewall_openvpn_query.rc not in [0, 1]
-      when: firewalld_status.rc == 0
+      # firewall-cmd prints its answer, yes (0) or no (1); an exit 1 without "no" is firewall-cmd
+      # itself failing (an uncaught Python error exits 1 too), never a service that is missing.
+      failed_when: >-
+        not ((firewall_openvpn_query.rc == 0 and firewall_openvpn_query.stdout == 'yes')
+        or (firewall_openvpn_query.rc == 1 and firewall_openvpn_query.stdout == 'no'))
+      when: firewalld_status.stdout == 'active'
 
     - name: Add OpenVPN to Firewalld
       become: true
@@ -190,7 +197,7 @@
         firewall-cmd --reload
       args:
         executable: /bin/bash
-      when: firewalld_status.rc == 0 and firewall_openvpn_query.rc == 1
+      when: firewalld_status.stdout == 'active' and firewall_openvpn_query.rc == 1
       changed_when: firewall_openvpn_query.rc == 1
 
     # =========================================================================

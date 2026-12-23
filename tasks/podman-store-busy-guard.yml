@@ -17,8 +17,12 @@
   register: podman_store_ps
   changed_when: false
   check_mode: false
-  # ps exits 1 when the user runs no process at all, which is a clean answer here.
-  failed_when: podman_store_ps.rc not in [0, 1]
+  # ps exits 1 when the user runs no process at all, which is a clean answer here, but also for
+  # its own errors (an unknown user or format, with the error on stderr): 1 is "no process" only
+  # with nothing printed.
+  failed_when: >-
+    podman_store_ps.rc != 0
+    and not (podman_store_ps.rc == 1 and podman_store_ps.stdout == '' and podman_store_ps.stderr == '')
 
 - name: Read the Kernel's Table of File Locks
   ansible.builtin.slurp:

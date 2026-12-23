@@ -1547,6 +1547,34 @@ func TestTheStatvfsSizeGateRunsForTheFilesItGuards(t *testing.T) {
 	}
 }
 
+// The path-run-import-unbootstrapped gate runs whole for a change to a Python file and for its own
+// rule, fixtures (which it covers), wrapper and Go source; not for a document.
+func TestThePathRunImportGateRunsForTheFilesItGuards(t *testing.T) {
+	w := newWorld(t)
+	own := []string{
+		".semgrep/path-run-import.yml", ".semgrep/path-run-import.py",
+		".semgrep/path-run-import-nomain.py", ".semgrep/path-run-import-bootstrapped.py",
+	}
+	for _, f := range append([]string{
+		"helpers/x/y.py", "CLAUDE/Plan/00001-x/probe.py",
+		"scripts/qa-path-run-import.bash", "src-go/qa/cmd/qa-path-run-import/main.go",
+	}, own...) {
+		w.touch(f, "#!/usr/bin/bash")
+		if p := w.classify([]string{f}); !p.has("path-run-import") {
+			t.Errorf("%s does not run path-run-import: %v", f, keys(p))
+		}
+	}
+	for _, f := range own {
+		if p := w.classify([]string{f}); len(p.uncovered) != 0 {
+			t.Errorf("%s is the gate's own data and covered by it: uncovered %v", f, p.uncovered)
+		}
+	}
+	w.touch("docs/x.md", "# x")
+	if p := w.classify([]string{"docs/x.md"}); p.has("path-run-import") {
+		t.Errorf("a document runs path-run-import: %v", keys(p))
+	}
+}
+
 // The secret-on-normal-screen gate runs whole for a change to a file that can write a secret to
 // a terminal (a shell script or Python file anywhere, a play, task or vars file, a files/ tool or
 // template, a helper, the vault helper) and for its own rules, fixtures (which it covers), wrapper
