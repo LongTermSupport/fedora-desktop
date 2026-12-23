@@ -429,7 +429,11 @@ Task detail, status notes and the repository-boundary decision are in
 - [ ] 🔄 **Task 4.5**: Remove the seven wrong rows: `qa/internal/{emit,rootargs,rootpath,cmdmain,cmdmaintest,proc}`
   and `qa/discovery` were listed as moved to ccy, but no release holds this repository's code in
   a form it can import ([FROZEN-TREES-AUDIT.md](FROZEN-TREES-AUDIT.md)). The rows and the gate's
-  excused mentions of them are out; review and landing remain. `qa/nokill`'s two rows and
+  excused mentions of them are out; review and landing remain. `src-go/CLAUDE.md` names none of
+  the seven as frozen, so it needs no change. Searched for readers of the table: the routing and
+  gate tables, `scripts/test-qa-changed.bash`, the QA workflow, `qa/changed`, `qa/extractedtrees`
+  and its command, `qa/rules`, `internal/checkoutguards`, and this plan's `extract.bash` and
+  `rule-scopes.tsv`; no test counts the shipped table's rows. `qa/nokill`'s two rows and
   `internal/desktopenv`'s were checked too and stay. Unit Q then starts with the kit release.
 - [ ] ⬜ **Task 4.6**: Move `matrixclients`' live readers onto ccy. ccy v0.1.62's public
   `matrixclients` package holds this repository's code plus `AppIDs`
