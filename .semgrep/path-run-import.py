@@ -43,6 +43,15 @@ def guarded_late_import():
     return matrix_clients
 
 
+def import_before_its_insert():
+    # The insert in the same function comes after the import, so it cannot help it.
+    # ruleid: path-run-import-unbootstrapped
+    from helpers.pingbus import seat
+
+    sys.path.insert(0, os.getcwd())
+    return seat
+
+
 def main():
     return [plays, helpers, admin, stdin_text, fake_gh, other, json]
 
