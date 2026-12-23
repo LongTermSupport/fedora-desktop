@@ -101,8 +101,8 @@ not rebuild the image. The commit is recorded in `/opt/claude-yolo/source-commit
 own rebuilds use it too. The image carries it as the label `ccy-image-source-commit`: the
 image-source commit, not the checkout's HEAD, so an image built today can name an older commit
 when nothing it is built from changed since. Its teamchat member kit is not built: it is the
-teamchat release the pinned ccy release names, and the teamchat play installs the same release on
-the host (`files/usr/local/share/teamchat/teamchat-release.pin`, held equal to the ccy pin's
+teamchat release the pinned ccy release names, and the same release is installed on the host by
+`tasks/teamchat-release-install.yml`, which the teamchat play and the ccy play both import (`files/usr/local/share/teamchat/teamchat-release.pin`, held equal to the ccy pin's
 `ccy_teamchat_version` by the ccy-release-drift test). See
 [ContainerRules.md](../CLAUDE/ContainerRules.md).
 

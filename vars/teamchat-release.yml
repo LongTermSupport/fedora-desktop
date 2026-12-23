@@ -1,0 +1,24 @@
+---
+# The pinned teamchat release and where its programs live on the target: the values
+# tasks/teamchat-release-install.yml reads. Both plays that import that file load this one
+# (with vars/teamchat-arch.yml): playbooks/imports/play-teamchat.yml, which owns the bus host,
+# and playbooks/imports/play-claude-yolo.yml, whose unattended self-update must keep teamchat on
+# the release the ccy pin couples it to. Loaded once by each play, never copied into either.
+#
+# The paths are the ones teamchat's own paths package names; the installplay Go tests hold them
+# equal. root_dir is the importing play's.
+
+tc_lib_dir: /usr/local/lib/teamchat
+tc_kit_root: /usr/local/lib/teamchat/kit
+tc_admin_link: /usr/local/sbin/teamchat-admin
+tc_member_link: /usr/local/bin/teamchat
+# The pinned teamchat release, read on the controller.
+tc_release: "{{ lookup('ansible.builtin.file', root_dir ~ '/files/usr/local/share/teamchat/teamchat-release.pin') | from_yaml }}"
+tc_release_url: "https://github.com/LongTermSupport/lts-agentic-teamchat/releases/download/{{ tc_release.teamchat_version }}"
+# The release's source digest names both programs' homes and the member kit's directory.
+tc_digest: "{{ tc_release.teamchat_source_digest }}"
+# The two programs for the target's architecture: each release asset and its home here.
+tc_programs:
+  - {asset: "teamchat-admin-linux-{{ teamchat_arch[tc_arch].goarch }}", home: "teamchat-admin-{{ tc_digest }}"}
+  - {asset: "teamchat-linux-{{ teamchat_arch[tc_arch].goarch }}", home: "teamchat-member-{{ tc_digest }}"}
+tc_arch: "{{ ansible_facts['architecture'] }}"

@@ -579,6 +579,23 @@ class TestUnresolved(FixtureCase):
                     dest: /opt/x
         """), [])
 
+    def test_a_link_target_is_not_reported(self) -> None:
+        """The file module's `src` is the path a link points at, on the managed host: it never
+        names a checkout file, whatever variable builds it."""
+        self.assertEqual(self._unresolved("""
+            - hosts: desktop
+              tasks:
+                - name: Link a program
+                  ansible.builtin.file:
+                    src: "{{ lib_dir }}/program-{{ digest }}"
+                    dest: /usr/local/bin/program
+                    state: link
+                - file:
+                    src: "{{ digest }}"
+                    dest: /opt/x/current
+                    state: link
+        """), [])
+
     def test_a_src_beside_a_remote_src_false_is_still_reported(self) -> None:
         found = self._unresolved("""
             - hosts: desktop

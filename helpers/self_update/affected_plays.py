@@ -54,8 +54,8 @@ with regexes over the play text. The idioms recognised are the ones this repo us
 **A reference it cannot follow is reported, never dropped.** A `src:`, `file:`,
 `include_*` or `vars_files` value that is not rooted, not a host path or URL, not a loop
 `item`, not a variable the file defines as rooted or as a host path, not a host-only
-variable, not a registered result, and not a `src` the managed host reads (slurp, fetch, or
-beside a true `remote_src`), is UNRESOLVED. A host-only variable is one every
+variable, not a registered result, and not a `src` the managed host reads (slurp, fetch, a
+file module's link target, or beside a true `remote_src`), is UNRESOLVED. A host-only variable is one every
 walked file sets to an inventory variable falling back to an absolute path
 (`{{ git_signing_key | default('/home/' + user_login + '/.ssh/id') }}`) that no walked file
 and not the inventory's group_vars sets: only host_vars, outside the checkout, can, so the
@@ -179,8 +179,9 @@ _MAPPING_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*)\s*:\s*(.*)$")
 _DASH = re.compile(r"^(\s*)-(?:\s+(.*))?$")
 #: The module a task's argument block belongs to, from the line that opens the block.
 _MODULE_KEY = re.compile(r"^\s*(?:-\s+)?(?:ansible\.builtin\.)?([A-Za-z_][A-Za-z0-9_]*)\s*:\s*$")
-#: Modules whose `src` is a file on the managed host, never on the controller.
-_HOST_READ_MODULES = frozenset({"slurp", "fetch"})
+#: Modules whose `src` is a file on the managed host, never on the controller: slurp and fetch
+#: read it there, and the file module's is the path a link points at.
+_HOST_READ_MODULES = frozenset({"slurp", "fetch", "file"})
 #: A task argument naming where a module writes on the host.
 _DEST_LINE = re.compile(r"^\s*dest\s*:\s*(.*)$")
 #: The modules whose `dest` is a file the play puts on the host from the checkout.
@@ -951,7 +952,8 @@ class _Walker:
 
     def _reads_on_host(self, rel_file: str, line_no: int) -> bool:
         """Whether the `src:` at `line_no` names a file on the managed host: an argument of a
-        module that reads there (slurp, fetch), or beside a true `remote_src`. Such a path is
+        module that reads there (slurp, fetch, a file module's link target), or beside a true
+        `remote_src`. Such a path is
         never a checkout file; a rooted one is still an input, through the rooted scan."""
         lines = self._texts[rel_file].splitlines()
         own = _indent(lines[line_no - 1])

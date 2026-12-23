@@ -35,10 +35,23 @@ func readRepo(t *testing.T, rel string) []byte {
 
 // play is the part of the install play these tests read.
 type play struct {
-	Vars  map[string]any   `yaml:"vars"`
-	Tasks []map[string]any `yaml:"tasks"`
+	Vars      map[string]any   `yaml:"vars"`
+	VarsFiles []string         `yaml:"vars_files"`
+	Tasks     []map[string]any `yaml:"tasks"`
 }
 
+const (
+	// rootPrefix is how the play roots a checkout path.
+	rootPrefix = "{{ root_dir }}/"
+	// installTasksFile is the program install the play shares with play-claude-yolo.yml, and
+	// the only task file it imports.
+	installTasksFile = "tasks/teamchat-release-install.yml"
+	importKey        = "ansible.builtin.import_tasks"
+)
+
+// loadPlay is the play as Ansible runs it: its vars files' variables beside its own (a name
+// set twice fails), and the shared install's tasks where the play imports them. The import
+// carries nothing but its name, so the tasks read are the tasks run.
 func loadPlay(t *testing.T) play {
 	t.Helper()
 	var plays []play
@@ -48,7 +61,58 @@ func loadPlay(t *testing.T) play {
 	if len(plays) != 1 {
 		t.Fatalf("%s holds %d plays, want 1", paths.PlayFile, len(plays))
 	}
-	return plays[0]
+	p := plays[0]
+	for _, file := range p.VarsFiles {
+		var vars map[string]any
+		if err := yaml.Unmarshal(readRepo(t, rooted(t, file)), &vars); err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		for name, value := range vars {
+			if _, twice := p.Vars[name]; twice {
+				t.Fatalf("%s sets %s, which the play sets too", file, name)
+			}
+			p.Vars[name] = value
+		}
+	}
+	tasks := make([]map[string]any, 0, len(p.Tasks))
+	for _, task := range p.Tasks {
+		file, imports := task[importKey].(string)
+		if !imports {
+			tasks = append(tasks, task)
+			continue
+		}
+		if rel := rooted(t, file); rel != installTasksFile || len(task) != 2 {
+			t.Fatalf("%s imports %v, want only %s with no keyword beside its name", paths.PlayFile, task, installTasksFile)
+		}
+		var imported []map[string]any
+		if err := yaml.Unmarshal(readRepo(t, installTasksFile), &imported); err != nil {
+			t.Fatalf("%s: %v", installTasksFile, err)
+		}
+		tasks = append(tasks, imported...)
+	}
+	p.Tasks = tasks
+	return p
+}
+
+// rooted is the checkout path a play value rooted on root_dir names.
+func rooted(t *testing.T, value string) string {
+	t.Helper()
+	rel, ok := strings.CutPrefix(value, rootPrefix)
+	if !ok {
+		t.Fatalf("%q is not rooted on root_dir", value)
+	}
+	return rel
+}
+
+// playText is the text of the play and of every file it loads: its vars files and the shared
+// install's tasks.
+func playText(t *testing.T) string {
+	t.Helper()
+	text := string(readRepo(t, paths.PlayFile))
+	for _, file := range loadPlay(t).VarsFiles {
+		text += string(readRepo(t, rooted(t, file)))
+	}
+	return text + string(readRepo(t, installTasksFile))
 }
 
 // The play holds the host's paths as variables, and each is the one `paths` names: the play and
@@ -113,7 +177,7 @@ func TestThePlaysDerivedPathsAreThePathsPackagesDerivedPaths(t *testing.T) {
 		"{{ tc_lib_dir }}", paths.LibDir, "{{ tc_server_dir }}", paths.ServerDir,
 		"{{ tc_kit_root }}", paths.HostKitRoot, "{{ tc_share_dir }}", paths.ShareDir,
 		"{{ tc_etc_dir }}", paths.EtcDir, releaseDigest, digest, "{{ tc_version }}", "1.9.4",
-	).Replace(string(readRepo(t, paths.PlayFile)))
+	).Replace(playText(t))
 	for what, want := range map[string]string{
 		"the admin program's home":   paths.AdminBinaryCopy(d),
 		"the kit's binary":           paths.HostKitDir(d).Binary(),

@@ -264,7 +264,8 @@ also	tasks/ccy-release-command.yml	go	-	qa/ansible,qa/commandclass
 also	tasks/nvidia-boot-image.yml,playbooks/imports/optional/hardware-specific/play-nvidia.yml,playbooks/imports/optional/hardware-specific/play-nvidia-boot-image.yml	go	-	internal/nvidiastatus,qa/ansible
 also	playbooks/imports/play-agent-bus-v1-removal.yml,playbooks/imports/optional/common/play-teamchat-element.yml	go	-	internal/checkoutguards
 also	.claude/ccy/.gitignore	go	-	internal/checkoutpin
-also	playbooks/imports/play-teamchat.yml	go	-	internal/installplay,qa/toolchain
+also	playbooks/imports/play-teamchat.yml,tasks/teamchat-release-install.yml	go	-	internal/installplay,qa/toolchain
+also	vars/teamchat-release.yml	go	-	internal/installplay
 also	playbooks/imports/play-git-hooks-security.yml,vars/teamchat-arch.yml,files/usr/local/share/teamchat/tuwunel.pin,src-go/vendor/modules.txt	go	-	internal/installplay
 also	vars/lightning-team-defaults.json	go	-	internal/installplay,qa/teamchatseparate
 also	src-go/internal/screen/testdata/picker-80.txt	go	-	internal/restore
