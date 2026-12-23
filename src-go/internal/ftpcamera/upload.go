@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 
@@ -41,11 +40,6 @@ const (
 	sortVanished
 )
 
-var (
-	xferBytes = regexp.MustCompile(`[0-9]+ bytes`)
-	xferRate  = regexp.MustCompile(`[0-9.]+Kbyte/sec`)
-)
-
 func (s *session) stamp() string { return s.c.env.Now().Format("15:04:05") }
 
 // handle is the per-upload handler of the async modes (E59-E63, E66). Only a viewer that cannot
@@ -64,7 +58,7 @@ func (s *session) handle(ctx context.Context, u upload) error {
 	if n := c.link.arrived(name); int64(n) >= c.tun.repeat {
 		c.warnWeakLink(fmt.Sprintf("%s has now arrived %d times — the camera is re-sending because no attempt has completed", name, n))
 	}
-	s.checkRate(u.meta)
+	s.checkRate(name, u.xfer)
 	there, err := isRegular(u.path)
 	if err != nil {
 		c.err.f("  [%s%s%s] %sfail%s  %s  (%v)\n", c.err.c, s.stamp(), c.err.n, c.err.r, c.err.n, name, err)
@@ -197,16 +191,20 @@ func (s *session) sorted(outcome sortOutcome, sorted, name, ts string) bool {
 	return false
 }
 
-// checkRate raises the advisory for a large transfer that ran slowly (E59).
-func (s *session) checkRate(meta string) {
+// checkRate raises the advisory for a large transfer that ran slowly (E59). The speed is the
+// watch's: bytes over the time from the first write event to the close. A transfer whose start
+// the watch did not see has no speed, and the run says so instead of guessing one.
+func (s *session) checkRate(name string, x *transfer) {
 	c := s.c
-	bytesText := strings.TrimSuffix(xferBytes.FindString(meta), " bytes")
-	rateText := strings.TrimSuffix(xferRate.FindString(meta), "Kbyte/sec")
-	if bytesText == "" || rateText == "" {
+	if x == nil || x.bytes < c.tun.rateMin {
 		return
 	}
-	if awkNumber(bytesText) >= float64(c.tun.rateMin) && awkNumber(rateText) < c.tun.slowKBS {
-		c.warnWeakLink(fmt.Sprintf("transfer ran at %s KB/s (below %s KB/s)", rateText, c.tun.slowText))
+	if !x.measured {
+		c.err.f("  note: %s: the watch did not see the transfer start, so its speed was not checked\n", name)
+		return
+	}
+	if x.kbs < c.tun.slowKBS {
+		c.warnWeakLink(fmt.Sprintf("transfer ran at %.1f KB/s (below %s KB/s)", x.kbs, c.tun.slowText))
 	}
 }
 

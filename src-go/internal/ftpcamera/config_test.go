@@ -65,11 +65,19 @@ func TestReadTunables(t *testing.T) {
 	if len(problems) != 0 {
 		t.Fatal(problems)
 	}
+	if tun.stableSecs != 10 {
+		t.Errorf("the settle window defaults to 10 s, got %d", tun.stableSecs)
+	}
 	if tun.slowKBS != 250.5 || tun.repeat != 4 || tun.rateMin != 1000000 || tun.warnGB != 50 || tun.warnAgeDays != 7 {
 		t.Errorf("got %+v", tun)
 	}
 	if tun.slowText != "250.5" {
 		t.Errorf("the limit is printed as given: %q", tun.slowText)
+	}
+	env = map[string]string{"UPLOAD_STABLE_SECS": "30"}
+	tun, problems = readTunables(func(k string) string { return env[k] })
+	if len(problems) != 0 || tun.stableSecs != 30 {
+		t.Errorf("UPLOAD_STABLE_SECS = %d, problems %v; want 30 and none", tun.stableSecs, problems)
 	}
 	env = map[string]string{"LINK_SLOW_KBS": "fast", "LANDING_WARN_AGE_DAYS": "-1", "LINK_RATE_MIN_BYTES": "1e6"}
 	_, problems = readTunables(func(k string) string { return env[k] })

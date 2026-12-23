@@ -158,7 +158,7 @@ func TestAsyncNameCollisions(t *testing.T) {
 	k.put("photos/2026/10/15/JPG/DSC00001.JPG", jpegBytes(), testStart)
 	k.put("DSC00002.JPG", jpegBytes(), testStart)
 	k.put("photos/2026/10/15/JPG/DSC00002.JPG", jpegBytes(), testStart)
-	k.feedOn(false, tailArgv, okUpload("DSC00001.JPG", 6, "900"), okUpload("DSC00002.JPG", 6, "900"))
+	k.watchUploads(ups("DSC00001.JPG", "DSC00002.JPG")...)
 	k.wantCode(k.runCtx(interruptAt(k), "--async"), term.ExitOK)
 	k.wantErr("  [09:30:00] fail  DSC00001.JPG  (sort error, left in place)\n")
 	k.wantOut(
