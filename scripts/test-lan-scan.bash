@@ -34,7 +34,8 @@ cat >"${TMPROOT}/bin/id" <<'EOF'
 echo 0
 EOF
 # ip: `route` prints the default route or fails with STUB_ROUTE_RC; `addr` the same with
-# STUB_ADDR_RC. Several lines each, so an awk that stops reading early would be exercised.
+# STUB_ADDR_RC. Several lines each, but too short to prove an awk that stops reading early
+# safe under pipefail: the stub's printf ends before awk can exit, so no SIGPIPE is raised.
 cat >"${TMPROOT}/bin/ip" <<'EOF'
 #!/usr/bin/env bash
 case "$2" in
