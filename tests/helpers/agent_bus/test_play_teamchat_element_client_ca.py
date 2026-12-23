@@ -49,7 +49,10 @@ def command_keys() -> set[str]:
     names: list[str] = []
     for name in sorted(os.listdir(LIGHTNING_GO)):
         if name.endswith(".go") and not name.endswith("_test.go"):
-            with open(os.path.join(LIGHTNING_GO, name), encoding="utf-8") as handle:
+            source = os.path.join(LIGHTNING_GO, name)
+            if not os.path.isfile(source):
+                raise AssertionError(f"{source} is not a regular file; a Go source is expected")
+            with open(source, encoding="utf-8") as handle:
                 text = handle.read()
             constants.update(re.findall(r'^\s*(key\w+)\s*=\s*"([^"]+)"', text, re.MULTILINE))
             listed = re.search(r"^var v2Keys = \[\]string\{([^}]*)\}", text, re.MULTILINE)
