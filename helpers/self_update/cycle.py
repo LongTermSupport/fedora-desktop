@@ -213,6 +213,9 @@ class Owed:
     new: str
     plays: tuple[str, ...]
     tag: str = ""
+    #: The `SKIP-NOT-ALLOWED ... coupled-pin ...` lines of the cycle, joined by "; ": the
+    #: deployed result repeats them (rule coupled-pin-skipped-silently).
+    skipped: str = ""
 
 
 class State:
@@ -276,14 +279,17 @@ class State:
         record = self._read("owed-verify")
         if record is None:
             return None
-        # `tag` is absent from a record written before the tags channel existed.
-        if set(record) - {"tag"} != {"boot", "new", "plays"} or not _SHA.match(record["new"]):
-            raise StateError("owed-verify is not a boot, a commit, a list of plays and optionally a release tag")
+        # `tag` is absent from a record written before the tags channel existed, `skipped` from
+        # one written before a coupled skip was carried across the reboot.
+        if set(record) - {"tag", "skipped"} != {"boot", "new", "plays"} or not _SHA.match(record["new"]):
+            raise StateError("owed-verify is not a boot, a commit, a list of plays and optionally a release tag "
+                             "and the coupled skips")
         return Owed(boot=record["boot"], new=record["new"], plays=tuple(record["plays"].split()),
-                    tag=record.get("tag", ""))
+                    tag=record.get("tag", ""), skipped=record.get("skipped", ""))
 
-    def write_owed(self, *, boot: str, new: str, plays: tuple[str, ...], tag: str = "") -> None:
-        self._write("owed-verify", {"boot": boot, "new": new, "plays": " ".join(plays), "tag": tag})
+    def write_owed(self, *, boot: str, new: str, plays: tuple[str, ...], tag: str = "", skipped: str = "") -> None:
+        self._write("owed-verify", {"boot": boot, "new": new, "plays": " ".join(plays), "tag": tag,
+                                    "skipped": skipped})
 
     def clear_owed(self) -> None:
         with contextlib.suppress(FileNotFoundError):
@@ -503,7 +509,7 @@ def run_cycle(config: Config, host: Host, state: State, *, dry_run: bool, stdout
                            detail=f"{play} exited {rc}; no reboot, retried next cycle", announce=True)
 
     state.write_deployed(head)
-    state.write_owed(boot=host.boot_id(), new=head, plays=plays, tag=tag)
+    state.write_owed(boot=host.boot_id(), new=head, plays=plays, tag=tag, skipped="; ".join(split))
     return _warn_and_reboot(config, host, state, stdout, stderr, old=deployed or "", new=head, tag=tag, plays=plays)
 
 
@@ -590,6 +596,10 @@ def verify(config: Config, host: Host, state: State, *, stdout: TextIO, stderr: 
     # stops naming a failure that has been answered. Failing to is a failure of its own: the
     # deploy is done and recorded so, but the banner would still say otherwise.
     detail = "every restored session is running"
+    if owed.skipped:
+        # This result replaces the in-progress one that announced the skip, so it says it again.
+        detail = (f"{detail}; the host still holds two releases of a pin until the main run (run.bash) "
+                  f"runs the play skipped here: {owed.skipped}")
     code = EXIT_OK
     reset_rc = host.reset_failed(VERIFY_UNIT)
     if reset_rc != 0:

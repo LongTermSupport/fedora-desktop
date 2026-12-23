@@ -178,7 +178,13 @@ source and fails on one that is not classified):
   phase `plan`, before the first play, when a release pin the plays move, or a pin coupled
   with it by value (rule coupled-pin-skipped-silently in CLAUDE/QA.md), is read by a play
   off the allowlist; its detail is one `SKIP-NOT-ALLOWED <play> coupled-pin <pin>` per such
-  play, which is left to the main run; the plays and the countdown follow);
+  play, which is left to the main run; the plays and the countdown follow). The announcement
+  is made once: the next result replaces it. So the skip lines are carried in `owed-verify`
+  (`skipped`) and repeated in the detail of the `deployed` result after the reboot. A later
+  cycle with nothing to run says nothing more, so the host holds the two releases until the
+  main run, with that `deployed` result as the last word: the owner's choice (ii), the
+  allowlist never widened here. A first cycle (no `deployed` record) runs every allowlisted
+  play from no base commit, computes no skipped set and announces no split;
 - failed: `refused`, `config-invalid`, `play-failed`, `unwarnable`, `cancelled`,
   `reboot-failed`, `verify-failed`, `unrestorable-sessions` (fedora-desktop#108: before
   anyone is warned, `ccy-sessions restore --check` found a recorded session the restore after
