@@ -598,6 +598,27 @@ func (s *session) uploadOf(line string) (upload, bool) {
 	return u, true
 }
 
+// uploadSource says which uploads have finished: run reports each one to emit until bg ends or
+// the source fails, and returns why it stopped. The session reads uploads only through it.
+type uploadSource interface {
+	run(bg context.Context, emit func(upload)) error
+}
+
+// logSource reads the finished uploads off the vsftpd log, and shows every line of it (E52).
+type logSource struct{ s *session }
+
+func (l logSource) run(bg context.Context, emit func(upload)) error {
+	return l.s.tailLog(bg, func(line string) {
+		l.s.logLine(line)
+		if u, ok := l.s.uploadOf(line); ok {
+			emit(u)
+		}
+	})
+}
+
+// uploads is the session's source of finished uploads.
+func (s *session) uploads() uploadSource { return logSource{s: s} }
+
 // follow starts the log follower, the async handler or the default monitor, and the
 // default-mode viewer (E52-E54).
 func (s *session) follow(bg context.Context) {
@@ -615,14 +636,14 @@ func (s *session) follow(bg context.Context) {
 		s.worker(bg, &workers, "the viewer", queue, s.view)
 	}
 	s.bg.Go(func() {
-		err := s.tailLog(bg, func(line string) {
-			s.logLine(line)
-			if u, ok := s.uploadOf(line); ok && queue != nil {
-				select {
-				case queue <- u:
-				case <-bg.Done():
-					s.notSorted(u.path)
-				}
+		err := s.uploads().run(bg, func(u upload) {
+			if queue == nil {
+				return
+			}
+			select {
+			case queue <- u:
+			case <-bg.Done():
+				s.notSorted(u.path)
 			}
 		})
 		if queue != nil {
