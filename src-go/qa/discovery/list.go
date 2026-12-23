@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -41,20 +40,7 @@ var (
 // finder lists and classifies files for one run.
 type finder struct {
 	root   string
-	tree   gittree.Tree
 	runner proc.Runner
-}
-
-// openFinder is the finder for root, refused when root is not the top level of the work tree
-// git finds there (issue #752).
-func openFinder(ctx context.Context, runner proc.Runner, root string) (finder, error) {
-	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
-	defer cancel()
-	tree, err := gittree.Open(ctx, runner, filepath.EvalSymlinks, root)
-	if err != nil {
-		return finder{}, fmt.Errorf("cannot list the files git would publish under %s: %w", root, err)
-	}
-	return finder{root: root, tree: tree, runner: runner}, nil
 }
 
 // files is the files git would publish (tracked, or untracked and not ignored) when published,
@@ -85,8 +71,8 @@ func (f finder) files(ctx context.Context, published bool) ([]string, error) {
 func (f finder) gitList(ctx context.Context, flags ...string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
-	args := append([]string{"ls-files", "-z"}, flags...)
-	res, err := f.runner.Run(ctx, f.tree.Cmd(args...))
+	argv := append([]string{"git", "ls-files", "-z"}, flags...)
+	res, err := f.runner.Run(ctx, proc.Cmd{Argv: argv, Dir: f.root})
 	switch {
 	case err == nil && res.TimedOut:
 		err = fmt.Errorf("git did not finish within %s", gitTimeout)

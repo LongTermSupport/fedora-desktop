@@ -36,9 +36,6 @@ func newWorld(t *testing.T) *world {
 
 // Run implements proc.Runner as git ls-files over the world's lists.
 func (w *world) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
-	if strings.Join(c.Argv, " ") == "git rev-parse --show-toplevel" {
-		return proc.Result{Stdout: c.Dir + "\n"}, nil
-	}
 	w.argvs = append(w.argvs, c.Argv)
 	if len(c.Argv) < 3 || c.Argv[0] != "git" || c.Argv[1] != "ls-files" || c.Argv[2] != "-z" {
 		return proc.Result{}, errors.New("unexpected command " + strings.Join(c.Argv, " "))
