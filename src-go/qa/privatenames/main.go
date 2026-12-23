@@ -476,11 +476,12 @@ func statusFailure(name string, noTeam int, res proc.Result) error {
 
 // askStatus runs one bus client's status. teamchat's busy answer (exit 4, its "wait and try once
 // more" class) is asked again once after busyRetryWait; every other answer is final, and still
-// busy then is the caller's failure, closed.
+// busy then is the caller's failure, closed. A run the runner cut short is never the busy
+// answer, whatever its code: it goes back to the caller, which fails closed on it.
 func (a app) askStatus(name string) (proc.Result, error) {
 	cmd := proc.Cmd{Argv: []string{name, "status"}, Dir: a.env.Cwd}
 	res, err := a.run(cmd)
-	if err != nil || name != "teamchat" || res.Code != teamchatBusyExit {
+	if err != nil || res.TimedOut || res.Leftover || name != "teamchat" || res.Code != teamchatBusyExit {
 		return res, err
 	}
 	if a.env.Wait != nil {
