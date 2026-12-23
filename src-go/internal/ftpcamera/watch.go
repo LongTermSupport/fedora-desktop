@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,16 @@ import (
 var watchFlags = []string{
 	"-m", "-r", "-q", "-e", "create,modify,close_write,moved_to",
 	"--format", "%T|%e|%w%f", "--timefmt", "%s",
+}
+
+// eventQueue is how many watch lines may wait for the loop.
+const eventQueue = 4096
+
+// watchArgs is the watch's argv: the flags, the library left unwatched (a watch on every
+// directory of a large library costs the user's watch limit for events nothing reads), the tree.
+func watchArgs(upload string) []string {
+	skip := "^" + regexp.QuoteMeta(upload) + "/(" + photoDir + "|" + videoDir + ")($|/)"
+	return append(append([]string{}, watchFlags...), "--exclude", skip, upload)
 }
 
 // parseEvent reads one line of the watch's output; ok is false for a line that is not a file
@@ -69,13 +80,15 @@ func (w watchSource) run(bg context.Context, emit func(upload)) error {
 	ran := make(chan error, 1)
 	go func() {
 		_, err := c.env.Runner.Run(ctx, execx.Cmd{
-			Name: "inotifywait", Args: append(append([]string{}, watchFlags...), c.upload),
+			Name: "inotifywait", Args: watchArgs(c.upload),
 			Stdout: pw, Stderr: c.err.w,
 		})
 		pw.CloseWithError(io.EOF)
 		ran <- err
 	}()
-	events := make(chan fsEvent)
+	// Buffered so the reader of the watch's pipe does not stall while the loop sleeps out a
+	// window; inotify itself queues no more than its own limit (16384 by default) in the kernel.
+	events := make(chan fsEvent, eventQueue)
 	go func() {
 		defer close(events)
 		sc := bufio.NewScanner(pr)
@@ -110,6 +123,11 @@ func (w watchSource) loop(ctx context.Context, events <-chan fsEvent, emit func(
 	c := w.s.c
 	st := newSettler(time.Duration(c.tun.stableSecs) * time.Second)
 	for open := true; ; {
+		// Lines the watch printed while this loop slept are applied, by their own stamps, before
+		// any file is judged ready: a resend that came inside the window must restart it.
+		if open {
+			open = w.pending(st, events, emit)
+		}
 		now := c.env.Now()
 		w.report(st.ready(now), emit)
 		d, waiting := st.wait(now)
@@ -150,6 +168,22 @@ const (
 
 // takeEvent reads the next event. While an upload is waiting to settle it never blocks, so
 // the caller can sleep until that upload is due; with none waiting it blocks for an event.
+// pending applies every event already read, without waiting; open is false once the watch has
+// ended and nothing is left in the queue.
+func (w watchSource) pending(st *settler, events <-chan fsEvent, emit func(upload)) (open bool) {
+	for {
+		select {
+		case ev, ok := <-events:
+			if !ok {
+				return false
+			}
+			w.apply(st, ev, emit)
+		default:
+			return true
+		}
+	}
+}
+
 func takeEvent(ctx context.Context, events <-chan fsEvent, waiting bool) (fsEvent, taken) {
 	if waiting {
 		select {

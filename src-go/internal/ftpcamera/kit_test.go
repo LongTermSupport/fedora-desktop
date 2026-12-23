@@ -68,6 +68,31 @@ type feed struct {
 	prefix []string
 	lines  []string
 	hold   bool
+	live   *liveFeed
+}
+
+// liveFeed lets a test print more lines from a held feed while the run is going, such as from
+// inside a sleep: send returns once the reader has taken the line.
+type liveFeed struct {
+	in   chan string
+	ack  chan struct{}
+	done chan struct{}
+}
+
+// end makes the held program finish, as a watch does when its tree goes.
+func (f *liveFeed) end() { close(f.done) }
+
+func (f *liveFeed) send(line string) {
+	f.in <- line
+	<-f.ack
+}
+
+// feedLive is feedOn with hold, and returns the handle to print more lines later.
+func (k *kit) feedLive(prefix []string, lines ...string) *liveFeed {
+	k.feedOn(true, prefix, lines...)
+	lf := &liveFeed{in: make(chan string), ack: make(chan struct{}), done: make(chan struct{})}
+	k.feeds[len(k.feeds)-1].live = lf
+	return lf
 }
 
 // feedOn scripts a long-running program: it prints lines, then ends, or with hold runs until
@@ -117,12 +142,36 @@ func (r kitRunner) Run(ctx context.Context, c execx.Cmd) (execx.Result, error) {
 				return res, err
 			}
 			r.k.live <- struct{}{}
+			if f.live != nil {
+				return res, serveLive(ctx, c.Stdout, f.live)
+			}
 			<-ctx.Done()
 			return res, ctx.Err()
 		}
 		return res, nil
 	}
 	return r.k.fake.Run(ctx, c)
+}
+
+// serveLive prints each line a test sends, and acknowledges it once the reader has handled it,
+// until the run's context ends.
+func serveLive(ctx context.Context, w io.Writer, lf *liveFeed) error {
+	for {
+		select {
+		case l := <-lf.in:
+			if _, err := io.WriteString(w, l+"\n"); err != nil {
+				return err
+			}
+			if _, err := io.WriteString(w, ""); err != nil {
+				return err
+			}
+			lf.ack <- struct{}{}
+		case <-lf.done:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 }
 
 func slicesEqual(a, b []string) bool {

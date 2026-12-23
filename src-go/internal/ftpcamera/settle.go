@@ -29,6 +29,8 @@ type fsEvent struct {
 // with a truncation, which shows as a modify and no create. So a file is ready only once it has
 // been closed and nothing has touched it for the window; any later create or modify of the same
 // name starts the wait again.
+// The watch stamps events in whole seconds, rounded down, so a file can be judged quiet up to
+// a second before the window has truly passed; at a window of ten seconds that is harmless.
 type settler struct {
 	window time.Duration
 	files  map[string]*fileState

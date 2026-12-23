@@ -139,3 +139,30 @@ func TestParseEvent(t *testing.T) {
 		}
 	}
 }
+
+// A resend that arrives while the session waits out the window of the first copy must restart
+// the wait. The watch's lines are read while the session sleeps, so the resend is known before
+// the window ends; the upload is handled once the resend has settled, never at the first end.
+func TestResendDuringTheWindowRestartsTheWait(t *testing.T) {
+	k := serverKit(t)
+	k.env["UPLOAD_STABLE_SECS"] = "10"
+	k.exifDates(map[string]string{"A.JPG": "2026/10/15"})
+	k.put("A.JPG", jpegBytes(), testStart)
+	k.feedOn(true, tailArgv)
+	lf := k.feedLive(watchArgv[:4], k.evLine(0, "CREATE", "A.JPG"), k.evLine(0, "CLOSE_WRITE,CLOSE", "A.JPG"))
+	ctx := interruptAt(k)
+	grace := k.onSleep
+	k.onSleep = func(d time.Duration) {
+		if d == 10*time.Second {
+			lf.send(k.evLine(3, "MODIFY", "A.JPG"))
+			lf.send(k.evLine(5, "CLOSE_WRITE,CLOSE", "A.JPG"))
+		}
+		if d == 5*time.Second {
+			lf.end()
+		}
+		grace(d)
+	}
+	k.wantCode(k.runCtx(ctx, "--async"), term.ExitOK)
+	// The window of the first close ended at 10 s, the resend's at 15 s.
+	k.wantOut("  [09:30:15] sort  A.JPG  → photos/2026/10/15/JPG/\n")
+}
