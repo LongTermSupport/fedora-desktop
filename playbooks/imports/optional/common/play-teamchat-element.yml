@@ -15,9 +15,12 @@
 # its CA on this machine (getting the file here is the estate's job). It is a host var of its own
 # because teamchat's reader of teamchat_element_teams refuses any other key on an entry. A given
 # entry goes to the CA tasks of its team's client (https_team_ca_given) and wins over a record
-# found here. Every declared team that no given entry names must have an approved record here,
-# or the play refuses, naming it, before any CA is placed or removed: Lightning's CA folder keeps
-# only the CAs of the teams counted, so an uncounted team would have it emptied (issue 766).
+# found here. Every declared Lightning team that no given entry names must have an approved
+# record here, or the play refuses, naming it, before any CA is placed or removed: Lightning's
+# CA folder keeps only the CAs of the teams counted, so an uncounted team would have it emptied
+# (issue 766). tasks/lightning-team-ca.yml refuses it again just before it removes anything, so
+# no tag or start point gets past. An Element team with neither is left untouched, as Element's
+# CA tasks remove nothing.
 # The per-team command is given only an entry's own keys and still reads a Lightning team's url
 # from its approved record alone, refusing a team with none; so a client-only host gets CA trust
 # in both clients, not a Lightning launcher, until a ccy release whose v2 path takes base_url is
@@ -108,9 +111,9 @@
     teamchat_element_element_ca_given: >-
       {{ teamchat_element_given
          | selectattr('team', 'in', teamchat_element_element_teams | map(attribute='team') | list) | list }}
-    # The declared teams no given entry names: each must have an approved record here.
+    # The Lightning teams no given entry names: each must have an approved record here.
     teamchat_element_unnamed: >-
-      {{ teamchat_element_profiles | rejectattr('team', 'in', teamchat_element_given_teams) | list }}
+      {{ teamchat_element_lightning_teams | rejectattr('team', 'in', teamchat_element_given_teams) | list }}
     # Whether a Lightning team is traced: the watchdog runs only then.
     teamchat_lightning_diagnostics_on: >-
       {{ teamchat_element_lightning_teams | selectattr('lightning_diagnostics', 'defined')
@@ -229,8 +232,9 @@
 
     # Before any CA is placed or removed (issue 766): Lightning's CA tasks remove every file in
     # its CA folder but a counted team's CA, and a team is counted only by an approved record here
-    # or a given CA.
-    - name: Probe the approved record of each declared team no given CA names
+    # or a given CA. Here for the early, clear stop; the refusal that cannot be skipped is in
+    # tasks/lightning-team-ca.yml, just before its remover.
+    - name: Probe the approved record of each Lightning team no given CA names
       become: true
       ansible.builtin.stat:
         path: "{{ teamchat_element_approved_root }}/{{ item.team }}/approved.json"
@@ -240,16 +244,18 @@
       register: teamchat_element_approved
       tags: [teamchat-element, teamchat-lightning]
 
-    - name: Refuse a team with neither an approved record here nor a given CA
+    - name: Refuse a Lightning team with neither an approved record here nor a given CA
       ansible.builtin.assert:
         that:
           - item.stat.exists
         fail_msg: >-
           Team {{ item.item.team }} has no approved record on this machine
-          ({{ teamchat_element_approved_root }}/{{ item.item.team }}/approved.json), so it is served
-          elsewhere, and no teamchat_element_given_ca entry names it. Add one with team
-          {{ item.item.team }}, base_url (the team's https url) and ca_file (the absolute path of the
-          team CA on this machine). Nothing was placed or removed.
+          ({{ teamchat_element_approved_root }}/{{ item.item.team }}/approved.json) and no
+          teamchat_element_given_ca entry names it. If this machine is the team's homeserver, the
+          team is not approved here yet: run the team apply first. If the team is served on another
+          machine, add a teamchat_element_given_ca entry with team {{ item.item.team }}, base_url
+          (the team's https url) and ca_file (the absolute path of the team CA on this machine).
+          Nothing was placed or removed.
         quiet: true
       loop: "{{ teamchat_element_approved.results }}"
       loop_control:
@@ -341,6 +347,7 @@
         lightning_team_ca_approved_root: "{{ teamchat_element_approved_root }}"
         lightning_team_ca_admin_root: "{{ teamchat_element_admin_root }}"
         lightning_team_ca_given: "{{ teamchat_element_lightning_ca_given }}"
+        lightning_team_ca_given_var: teamchat_element_given_ca
       tags: [teamchat-lightning]
 
     # Before the per-team command, so every launcher's LIGHTNING_SETTINGS_PRESET names a file.

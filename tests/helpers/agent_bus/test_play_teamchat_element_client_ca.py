@@ -366,8 +366,15 @@ class RemovalFileRefusalCases:
     given_var = ""
 
     def import_templates(self) -> dict:
+        """What the caller's import gives the file, and every set_fact of the file before its
+        remover, as templates."""
         _, task = _import_of(self.tasks, "lightning-team-ca.yml")
-        return dict(task.get("vars", {}))
+        templates = dict(task.get("vars", {}))
+        for step in self.lightning_ca:
+            if step.get("name", "").startswith("Remove every file there"):
+                break
+            templates |= step.get("ansible.builtin.set_fact", {})
+        return templates
 
     def probed(self) -> tuple[dict, dict, list]:
         stat, refusal = _removal_refusal(self.lightning_ca)

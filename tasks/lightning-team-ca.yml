@@ -10,6 +10,10 @@
 #       lightning_team_ca_approved_root: /var/lib/teamchat-status/teams
 #       lightning_team_ca_admin_root: /var/lib/teamchat-admin
 #       lightning_team_ca_given: [{team, base_url, ca_file}, ...]   # optional: a CA held off the homeserver
+#       lightning_team_ca_given_var: <host var>   # where the owner gives a CA, named in the refusal
+#
+# Every team must have an approved record here or a given CA, or the run is refused before
+# anything in Lightning's CA folder is removed.
 #
 # Lightning's Matrix TLS is rustls through rustls-native-certs, not NSS, so neither Element store
 # reaches it (Plan 00254 RESEARCH-integration.md section 3). With SSL_CERT_FILE or SSL_CERT_DIR
@@ -84,6 +88,50 @@
     file_type: any
     hidden: true
   register: lightning_team_ca_found
+
+# The remover keeps only the CAs of the teams https-team-ca.yml counted, and a team is counted
+# only by an approved record here or a given CA; so a team with neither would lose its CA (issue
+# 766). The refusal is here, just before the remover, so no tag or start point reaches it unchecked.
+- name: Name the Lightning teams the caller gives a CA for
+  ansible.builtin.set_fact:
+    lightning_team_ca_given_teams: "{{ lightning_team_ca_given | default([]) | map(attribute='team') | list }}"
+
+# Else a given team that is not a Lightning team would be dropped from the probe without a word.
+- name: Assert each given CA is of one of the Lightning teams
+  ansible.builtin.assert:
+    that:
+      - lightning_team_ca_given_teams | difference(lightning_team_ca_teams) | length == 0
+    fail_msg: >-
+      {{ lightning_team_ca_given_var }} gives a Lightning CA for
+      {{ lightning_team_ca_given_teams | difference(lightning_team_ca_teams) | join(', ') }}, not
+      among the Lightning teams {{ lightning_team_ca_teams | join(', ') }}.
+    quiet: true
+
+- name: Probe the approved record of each Lightning team no given CA names
+  become: true
+  ansible.builtin.stat:
+    path: "{{ lightning_team_ca_approved_root }}/{{ item }}/approved.json"
+  loop: "{{ lightning_team_ca_teams | reject('in', lightning_team_ca_given_teams) | list }}"
+  register: lightning_team_ca_record
+
+- name: Refuse a Lightning team with neither an approved record here nor a given CA
+  ansible.builtin.assert:
+    that:
+      - lightning_team_ca_unrecorded | length == 0
+    fail_msg: >-
+      {% for team in lightning_team_ca_unrecorded %}
+      Team {{ team }} has no approved record on this machine
+      ({{ lightning_team_ca_approved_root }}/{{ team }}/approved.json) and no CA is given for it, so
+      Lightning's CA folder would lose its CA. If this machine is the team's homeserver, the team
+      is not approved here yet: run the team apply first. If the team is served on another
+      machine, give its CA in {{ lightning_team_ca_given_var }}: team {{ team }}, base_url (the
+      team's https url) and ca_file (the absolute path of the team CA on this machine).
+      {% endfor %}
+      Nothing was removed.
+    quiet: true
+  vars:
+    lightning_team_ca_unrecorded: >-
+      {{ lightning_team_ca_record.results | rejectattr('stat.exists') | map(attribute='item') | list }}
 
 - name: Remove every file there but an https team's CA
   become: true
