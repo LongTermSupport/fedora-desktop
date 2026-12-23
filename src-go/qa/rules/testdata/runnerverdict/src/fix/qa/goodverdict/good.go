@@ -85,6 +85,20 @@ func reusedJudged(ctx context.Context, r proc.Runner) bool {
 	return first == 0 && res.Code == 0
 }
 
+// Each turn of the loop judges the run it reads, the first and every later one.
+func loopTurnJudged(ctx context.Context, r proc.Runner, n int) int {
+	res, err := r.Run(ctx, proc.Cmd{})
+	total := 0
+	for range n {
+		if err != nil || res.TimedOut || res.Leftover {
+			return -1
+		}
+		total += res.Code
+		res, err = r.Run(ctx, proc.Cmd{})
+	}
+	return total
+}
+
 // A caller of a judging function reads the code alone.
 func syntax(ctx context.Context, r proc.Runner) (bool, error) {
 	res, err := runTool(ctx, r)
