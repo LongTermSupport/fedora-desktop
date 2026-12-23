@@ -4,9 +4,14 @@ On a machine that is not a team's homeserver there is no approved record for the
 tasks/https-team-ca.yml counts only the teams the play gives it (`https_team_ca_given`), and
 tasks/lightning-team-ca.yml removes every file in Lightning's CA folder that is not a counted
 team's CA. A play that gives none empties the folder on such a host, the CAs the v1 play placed
-included. So the play must give each entry that names `base_url` and `ca_file`, and refuse, before
-any CA is placed or removed, a Lightning team that has neither an approved record here nor both
-keys. The per-team command takes only an entry's own keys, so those two are kept off its input.
+included.
+
+teamchat's declaration reader refuses any key of a teamchat_element_teams entry but team, client
+and the lightning_* keys (lts-agentic-teamchat declare.go readElement), so a team served elsewhere
+names its url and CA file in a host var of its own, `teamchat_element_given_ca`, which teamchat
+never reads. The play gives each client's CA tasks the given entries of its teams, and refuses,
+before any CA is placed or removed, a declared team with neither an approved record here nor a
+given entry. The per-team command takes only an entry's own keys.
 
 The expressions are read out of the play and the task files and templated by ansible's own
 Templar over host_vars text, with the run-time facts (a probe's result, the files found) given as
@@ -30,19 +35,24 @@ HTTPS_CA = os.path.join(REPO_ROOT, "tasks", "https-team-ca.yml")
 #: The keys the per-team command teamchat-lightning takes (src-go/internal/lightning/v2.go v2Keys).
 COMMAND_KEYS = {"team", "client", "lightning_diagnostics", "lightning_look_from", "lightning_tripwire"}
 
+#: What the play's first checks read on any desktop.
+DESKTOP = "provisioning_profile: desktop\ninstall_audience: developer\n"
+
 #: A desktop that serves none of its teams: no teamchat_teams, so no approved record for any.
-CLIENT_HOST = textwrap.dedent(
+#: heron (Lightning) and otter (Element) are served elsewhere and given; kestrel and plover are not.
+CLIENT_HOST = DESKTOP + textwrap.dedent(
     """\
     teamchat_element_teams:
       - team: kestrel
         client: lightning
       - team: heron
         client: lightning
+      - team: otter
+      - team: plover
+    teamchat_element_given_ca:
+      - team: heron
         base_url: https://heron.example.com
         ca_file: /srv/team-ca/heron.pem
-      - team: wren
-        client: lightning
-        base_url: https://wren.example.com
       - team: otter
         base_url: https://otter.example.com
         ca_file: /srv/team-ca/otter.pem
@@ -50,7 +60,8 @@ CLIENT_HOST = textwrap.dedent(
 )
 
 #: Runs inside the ansible venv: reads {play, docs, host_vars, root_dir, renders} on stdin and
-#: prints {docs, rendered}. A render is {expr, vars, tvars}: vars are data, tvars templates.
+#: prints {docs, rendered}. A render is {expr, vars, tvars}: vars are data, tvars templates; a
+#: render that raises is {"error": <message>}.
 PROBE = textwrap.dedent(
     r"""
     import json, sys
@@ -81,7 +92,10 @@ PROBE = textwrap.dedent(
         variables.update(r.get("vars", {}))
         variables.update({k: trusted(v) for k, v in r.get("tvars", {}).items()})
         templar = Templar(loader=loader, variables=variables)
-        rendered.append(templar.template(trust_as_template(r["expr"])))
+        try:
+            rendered.append({"value": templar.template(trust_as_template(r["expr"]))})
+        except Exception as exc:  # the caller reports which render failed, and why
+            rendered.append({"error": f"{type(exc).__name__}: {exc}"})
     print(json.dumps({"docs": docs, "rendered": rendered}))
     """
 )
@@ -128,38 +142,85 @@ def _task(tasks: list[dict], name_start: str) -> dict:
     raise AssertionError(f"no task named {name_start!r}")
 
 
-class ClientOnlyHost(unittest.TestCase):
-    """A desktop that is only a client: no approved record for any of its teams."""
+def _check(condition: str) -> str:
+    return "{{ (" + condition + ") | bool }}"
+
+
+class PlayTemplating(unittest.TestCase):
+    """Templating of the play's expressions over one host_vars text."""
+
+    host_vars = CLIENT_HOST
 
     @classmethod
     def setUpClass(cls) -> None:
-        docs = probe(CLIENT_HOST, [])["docs"]
+        docs = probe(cls.host_vars, [])["docs"]
         cls.tasks = next(p for p in docs[PLAY] if "hosts" in p)["tasks"]
         cls.lightning_ca = docs[LIGHTNING_CA]
         cls.https_ca = docs[HTTPS_CA]
 
+    def render_many(self, renders: list[dict], host_vars: str | None = None) -> list:
+        out = probe(host_vars or self.host_vars, renders)["rendered"]
+        for request, answer in zip(renders, out, strict=True):
+            if "error" in answer:
+                raise AssertionError(f"templating {request['expr']!r} failed: {answer['error']}")
+        return [answer["value"] for answer in out]
+
     def render(self, expr: str, data: dict | None = None, templates: dict | None = None):
-        return probe(CLIENT_HOST, [{"expr": expr, "vars": data or {}, "tvars": templates or {}}])["rendered"][0]
+        return self.render_many([{"expr": expr, "vars": data or {}, "tvars": templates or {}}])[0]
+
+    def lightning_import_index(self) -> int:
+        return _import_of(self.tasks, "lightning-team-ca.yml")[0]
+
+    def static_refusals(self, host_vars: str) -> list[str]:
+        """The message of each assert before Lightning's CA tasks that fails on host_vars, its loop
+        rendered there. An assert that loops over a registered result reads a run, so is left out."""
+        registers = {t["register"] for t in self.tasks if "register" in t}
+        asserts = [
+            t
+            for t in self.tasks[: self.lightning_import_index()]
+            if "ansible.builtin.assert" in t and not any(r in str(t.get("loop", "")) for r in registers)
+        ]
+        loops = self.render_many([{"expr": t.get("loop", "{{ [None] }}")} for t in asserts], host_vars)
+        checks, messages = [], []
+        for task, items in zip(asserts, loops, strict=True):
+            body = task["ansible.builtin.assert"]
+            for item in items:
+                checks.append([{"expr": _check(c), "vars": {"item": item}} for c in body["that"]])
+                messages.append({"expr": body["fail_msg"], "vars": {"item": item}})
+        verdicts = self.render_many([r for group in checks for r in group], host_vars) if checks else []
+        refused, at = [], 0
+        for group, message in zip(checks, messages, strict=True):
+            if False in verdicts[at : at + len(group)]:
+                refused.append(self.render_many([message], host_vars)[0])
+            at += len(group)
+        return refused
+
+
+class ClientOnlyHost(PlayTemplating):
+    """A desktop that is only a client: no approved record for any of its teams."""
 
     def given(self, task_file: str, var: str) -> list[dict]:
         """The list the play gives tasks/<task_file> as <var>, or the file's own default."""
         _, task = _import_of(self.tasks, task_file)
         return self.render(task.get("vars", {}).get(var, "{{ [] }}"))
 
-    def test_lightning_s_given_list_is_each_lightning_entry_naming_its_ca_file(self) -> None:
+    def test_the_client_only_host_passes_the_static_checks(self) -> None:
+        self.assertEqual(self.static_refusals(CLIENT_HOST), [])
+
+    def test_lightning_s_given_list_is_the_given_entry_of_each_lightning_team(self) -> None:
         given = self.given("lightning-team-ca.yml", "lightning_team_ca_given")
         self.assertEqual(
-            [{k: e[k] for k in ("team", "base_url", "ca_file")} for e in given],
-            [{"team": "heron", "base_url": "https://heron.example.com", "ca_file": "/srv/team-ca/heron.pem"}],
+            given, [{"team": "heron", "base_url": "https://heron.example.com", "ca_file": "/srv/team-ca/heron.pem"}]
         )
 
-    def test_element_s_given_list_is_each_element_entry_naming_its_ca_file(self) -> None:
+    def test_element_s_given_list_is_the_given_entry_of_each_element_team(self) -> None:
         given = self.given("element-team-ca.yml", "element_team_ca_given")
-        self.assertEqual([e["team"] for e in given], ["otter"])
-        self.assertEqual(given[0]["ca_file"], "/srv/team-ca/otter.pem")
+        self.assertEqual(
+            given, [{"team": "otter", "base_url": "https://otter.example.com", "ca_file": "/srv/team-ca/otter.pem"}]
+        )
 
     def test_lightning_s_ca_folder_keeps_a_given_team_s_ca_when_no_team_is_approved_here(self) -> None:
-        """The keep list as tasks/lightning-team-ca.yml builds it, from what the play gives."""
+        """The removal as tasks/lightning-team-ca.yml builds it, from what the play gives."""
         _, play_import = _import_of(self.tasks, "lightning-team-ca.yml")
         https_import = next(t for t in self.lightning_ca if "https-team-ca.yml" in t.get("ansible.builtin.import_tasks", ""))
         names = _task(self.https_ca, "Name the teams whose CA the caller gives")["ansible.builtin.set_fact"]
@@ -182,12 +243,12 @@ class ClientOnlyHost(unittest.TestCase):
         self.assertEqual(removed, ["/ca/stale.pem"], "Lightning's CA folder would lose a given team's CA")
 
     def guard(self) -> tuple[dict, dict]:
-        """The probe of each Lightning team's approved record, and the refusal that reads it, both
-        before the play's import of tasks/lightning-team-ca.yml, which removes files."""
-        index, _ = _import_of(self.tasks, "lightning-team-ca.yml")
-        before = self.tasks[:index]
+        """The probe of each team's approved record, and the refusal that reads it, both before
+        the play's first CA import (Element's places CAs, Lightning's removes them)."""
+        first = min(_import_of(self.tasks, "element-team-ca.yml")[0], self.lightning_import_index())
+        before = self.tasks[:first]
         stats = [t for t in before if "approved.json" in str(t.get("ansible.builtin.stat", {}).get("path", ""))]
-        self.assertTrue(stats, "no probe of a Lightning team's approved record before its CA folder is emptied")
+        self.assertTrue(stats, "no probe of a team's approved record before any CA is placed or removed")
         stat = stats[0]
         refusals = [
             t
@@ -200,42 +261,71 @@ class ClientOnlyHost(unittest.TestCase):
     def probed_teams(self, stat: dict) -> dict:
         """Each loop item of the probe, by the team its path names."""
         items = self.render(stat["loop"])
+        paths = self.render_many([{"expr": stat["ansible.builtin.stat"]["path"], "vars": {"item": i}} for i in items])
         out = {}
-        for item in items:
-            path = self.render(stat["ansible.builtin.stat"]["path"], {"item": item})
+        for item, path in zip(items, paths, strict=True):
             self.assertRegex(path, r"^/var/lib/teamchat-status/teams/[^/]+/approved\.json$")
             out[path.split("/")[-2]] = item
         return out
 
-    def test_the_probe_reads_each_lightning_team_lacking_base_url_or_ca_file(self) -> None:
+    def test_the_probe_reads_each_declared_team_with_no_given_entry(self) -> None:
         stat, _ = self.guard()
-        self.assertEqual(sorted(self.probed_teams(stat)), ["kestrel", "wren"])
+        self.assertEqual(sorted(self.probed_teams(stat)), ["kestrel", "plover"])
 
-    def test_a_lightning_team_with_no_record_and_no_ca_file_is_refused_naming_the_keys(self) -> None:
-        stat, refusal = self.guard()
-        item = self.probed_teams(stat)["kestrel"]
-        result = {"item": item, "stat": {"exists": False}}
+    def verdicts(self, refusal: dict, result: dict) -> list:
         conditions = refusal["ansible.builtin.assert"]["that"]
-        verdicts = [self.render("{{ (" + c + ") | bool }}", {"item": result}) for c in conditions]
-        self.assertIn(False, verdicts, "a team with no approved record and no ca_file is let through")
+        return self.render_many([{"expr": _check(c), "vars": {"item": result}} for c in conditions])
+
+    def test_a_team_with_no_record_and_no_given_entry_is_refused_naming_the_var_and_keys(self) -> None:
+        stat, refusal = self.guard()
+        result = {"item": self.probed_teams(stat)["kestrel"], "stat": {"exists": False}}
+        self.assertIn(False, self.verdicts(refusal, result), "a team with no record and no given CA is let through")
         message = self.render(refusal["ansible.builtin.assert"]["fail_msg"], {"item": result})
-        for word in ("kestrel", "base_url", "ca_file"):
+        for word in ("kestrel", "teamchat_element_given_ca", "base_url", "ca_file"):
             self.assertIn(word, message)
 
-    def test_a_lightning_team_with_an_approved_record_passes(self) -> None:
+    def test_a_team_with_an_approved_record_passes(self) -> None:
         stat, refusal = self.guard()
-        item = self.probed_teams(stat)["kestrel"]
-        result = {"item": item, "stat": {"exists": True}}
-        conditions = refusal["ansible.builtin.assert"]["that"]
-        verdicts = [self.render("{{ (" + c + ") | bool }}", {"item": result}) for c in conditions]
-        self.assertEqual(verdicts, [True] * len(conditions))
+        result = {"item": self.probed_teams(stat)["kestrel"], "stat": {"exists": True}}
+        self.assertNotIn(False, self.verdicts(refusal, result))
 
     def test_the_per_team_command_is_given_only_the_keys_it_takes(self) -> None:
         apply = _task(self.tasks, "Write each team's Lightning instance and launcher")
         entries = json.loads(self.render(apply["ansible.builtin.command"]["stdin"]))
-        self.assertEqual(sorted(e["team"] for e in entries), ["heron", "kestrel", "otter", "wren"])
+        self.assertEqual(sorted(e["team"] for e in entries), ["heron", "kestrel", "otter", "plover"])
         for entry in entries:
             self.assertLessEqual(set(entry), COMMAND_KEYS, entry["team"])
+
+
+class GivenCAShape(PlayTemplating):
+    """A teamchat_element_given_ca entry is checked before anything is placed."""
+
+    def refused(self, given: str, teams: str = "  - team: heron\n    client: lightning\n") -> list[str]:
+        return self.static_refusals(
+            DESKTOP + "teamchat_element_teams:\n" + teams + "teamchat_element_given_ca:\n" + given
+        )
+
+    def test_an_http_base_url_is_refused(self) -> None:
+        refused = self.refused("  - team: heron\n    base_url: http://heron.example.com\n    ca_file: /srv/h.pem\n")
+        self.assertTrue(any("heron" in m and "base_url" in m for m in refused), refused)
+
+    def test_a_relative_ca_file_is_refused(self) -> None:
+        refused = self.refused("  - team: heron\n    base_url: https://heron.example.com\n    ca_file: h.pem\n")
+        self.assertTrue(any("heron" in m and "ca_file" in m for m in refused), refused)
+
+    def test_a_given_entry_for_a_team_not_declared_is_refused(self) -> None:
+        refused = self.refused("  - team: wren\n    base_url: https://wren.example.com\n    ca_file: /srv/w.pem\n")
+        self.assertTrue(any("wren" in m and "teamchat_element_teams" in m for m in refused), refused)
+
+    def test_a_team_given_twice_is_refused(self) -> None:
+        entry = "  - team: heron\n    base_url: https://heron.example.com\n    ca_file: /srv/h.pem\n"
+        refused = self.refused(entry + entry)
+        self.assertTrue(any("heron" in m and "more than once" in m for m in refused), refused)
+
+    def test_a_well_formed_given_entry_passes(self) -> None:
+        self.assertEqual(
+            self.refused("  - team: heron\n    base_url: https://heron.example.com\n    ca_file: /srv/h.pem\n"), []
+        )
 
 
 if __name__ == "__main__":
