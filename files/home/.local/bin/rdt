@@ -31,7 +31,7 @@ Usage: rdt {on|off|toggle|status}
   on      Start gnome-remote-desktop and open RDP to the configured LAN CIDRs
   off     Stop the service and close all opened firewall rules
   toggle  Flip the current state
-  status  Print 'ON' or 'OFF' (exit 0 if ON, 1 if OFF)
+  status  Print 'ON' or 'OFF' (exit 0 if ON, 1 if OFF, 3 if it cannot tell)
 
 Config: $CONF
   ALLOWED_CIDRS  Space-separated list of IPv4 CIDRs allowed to connect.
@@ -41,18 +41,27 @@ USAGE
 }
 
 # sync_rule add|remove CIDR: add the range's rule if it is not in force, or remove it if it is.
+# The query's "no" is exit 1 with "no" on stdout: sudo's own refusal is 1 as well.
 sync_rule() {
-    local rule="rule family=ipv4 source address=$2 service name=rdp accept" present=no
-    if sudo firewall-cmd --query-rich-rule="$rule" >/dev/null; then
-        present=yes
-    fi
-    case "$1 $present" in
-    "add no" | "remove yes") sudo firewall-cmd --"$1"-rich-rule="$rule" >/dev/null ;;
+    local rule="rule family=ipv4 source address=$2 service name=rdp accept" answer rc=0
+    answer=$(sudo firewall-cmd --query-rich-rule="$rule") || rc=$?
+    case "$1 $rc $answer" in
+    "add 1 no" | "remove 0 "*) sudo firewall-cmd --"$1"-rich-rule="$rule" >/dev/null ;;
+    "add 0 "* | "remove 1 no") ;;
+    *)
+        echo "rdt: firewall-cmd --query-rich-rule for $2 exited $rc: cannot tell if its rule is open" >&2
+        exit 3
+        ;;
     esac
 }
 
+# is_on: is-active's "not active" is 3; any other failure is its own, so rdt stops.
 is_on() {
-    systemctl --user is-active --quiet "$SERVICE"
+    local rc=0
+    systemctl --user is-active --quiet "$SERVICE" || rc=$?
+    case $rc in 0 | 3) return "$rc" ;; esac
+    echo "rdt: systemctl --user is-active $SERVICE exited $rc: cannot tell if it is on" >&2
+    exit 3
 }
 
 turn_on() {

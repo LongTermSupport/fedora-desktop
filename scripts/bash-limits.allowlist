@@ -29,7 +29,7 @@ files/home/.local/bin/qnap-finder	133	4	171	-
 files/home/.local/bin/raw-prune	105	1	93	assoc
 files/home/.local/bin/rclone-cache-warm	99	1	108	-
 files/home/.local/bin/rclone-rc-auth.bash	96	4	111	-
-files/home/.local/bin/rdt	90	6	70	-
+files/home/.local/bin/rdt	88	5	68	-
 files/home/.local/bin/ssh-agent-start	104	6	107	-
 files/home/.local/bin/ssh-keys-rekey	222	5	244	-
 files/home/.local/bin/ssh-with-agent.bash	108	6	109	-
