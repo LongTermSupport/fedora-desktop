@@ -29,11 +29,11 @@ Facts to re-verify when a slice starts: the modes and flags are in `args.go` (`-
 ### Phase 1: slices that do not touch the server loop
 
 - [ ] ⬜ **Task 1.1 (#720)**: default launch is async copy, hotspot off, viewer off, one confirm with a bounded re-prompt; other combinations come from the config file. Red first: tests pin the default config values, the single prompt, and that the hotspot and viewer do not start.
-- [ ] ⬜ **Task 1.2 (#724)**: recovery goes through the mount and copies only the files missing on the remote, as `--async-copy` does; the `--push` help text and the recovery advice change; this task decides whether `--push` is removed or kept only where the mount is down, and says which. Red first: recovery writes under the mount path and skips files already present.
+- [ ] ⬜ **Task 1.2 (#724)**: recovery goes through the mount and copies only the files missing on the remote, as `--async-copy` does; the `--push` help text and the recovery advice change; this task decides whether `--push` is removed or kept only where the mount is down, and records the decision in the journal before the code. Red first: recovery writes under the mount path and skips files already present.
 
 ### Phase 2: the server loop (in this order)
 
-- [ ] ⬜ **Task 2.1 (#721)**: a session cannot go blind on log rotation. Choose between holding logrotate off during a session, following by descriptor (which follows the rotated file, the wrong one too), or watching the upload directory with inotify so the log is a hint and not the only source. Test first the directory watch with the log kept for arrival lines. Red first: rotate the log mid-session and still see every upload.
+- [ ] ⬜ **Task 2.1 (#721)**: a session cannot go blind on log rotation. Choose between holding logrotate off during a session, following by descriptor (which follows the rotated file, the wrong one too), or watching the upload directory with inotify so the log is a hint and not the only source. The choice is recorded in the journal, with its reason, before any code; the directory watch with the log kept for arrival lines is the expected pick. Red first, for whichever is chosen: rotate the log mid-session and still see every upload.
 - [ ] ⬜ **Task 2.2 (#722)**: no file is handled while still being written: require that no other transfer of the same name is open, or that size and mtime are stable for a short interval. First step: reproduce the resend with a fake and read `verify.go` to find which check should have held. Red first.
 
 ### Phase 3: SELinux
