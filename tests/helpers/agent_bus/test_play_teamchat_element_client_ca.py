@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import textwrap
 import unittest
@@ -32,8 +33,28 @@ PLAY = os.path.join(PLAYS, "play-teamchat-element.yml")
 LIGHTNING_CA = os.path.join(REPO_ROOT, "tasks", "lightning-team-ca.yml")
 HTTPS_CA = os.path.join(REPO_ROOT, "tasks", "https-team-ca.yml")
 
-#: The keys the per-team command teamchat-lightning takes (src-go/internal/lightning/v2.go v2Keys).
-COMMAND_KEYS = {"team", "client", "lightning_diagnostics", "lightning_look_from", "lightning_tripwire"}
+LIGHTNING_GO = os.path.join(REPO_ROOT, "src-go", "internal", "lightning")
+
+
+def command_keys() -> set[str]:
+    """The keys the per-team command teamchat-lightning takes, read from its source: the names in
+    its v2Keys list, each resolved to the string its package's key constant holds."""
+    constants: dict[str, str] = {}
+    names: list[str] = []
+    for name in sorted(os.listdir(LIGHTNING_GO)):
+        if name.endswith(".go") and not name.endswith("_test.go"):
+            with open(os.path.join(LIGHTNING_GO, name), encoding="utf-8") as handle:
+                text = handle.read()
+            constants.update(re.findall(r'^\s*(key\w+)\s*=\s*"([^"]+)"', text, re.MULTILINE))
+            listed = re.search(r"^var v2Keys = \[\]string\{([^}]*)\}", text, re.MULTILINE)
+            if listed:
+                names = [n.strip() for n in listed.group(1).split(",")]
+    if not constants or not names:
+        raise AssertionError(f"no v2Keys list or key constants found under {LIGHTNING_GO}")
+    missing = [n for n in names if n not in constants]
+    if missing:
+        raise AssertionError(f"v2Keys names constants not found under {LIGHTNING_GO}: {missing}")
+    return {constants[n] for n in names}
 
 #: What the play's first checks read on any desktop.
 DESKTOP = "provisioning_profile: desktop\ninstall_audience: developer\n"
@@ -293,8 +314,10 @@ class ClientOnlyHost(PlayTemplating):
         apply = _task(self.tasks, "Write each team's Lightning instance and launcher")
         entries = json.loads(self.render(apply["ansible.builtin.command"]["stdin"]))
         self.assertEqual(sorted(e["team"] for e in entries), ["heron", "kestrel", "otter", "plover"])
+        keys = command_keys()
+        self.assertIn("team", keys)
         for entry in entries:
-            self.assertLessEqual(set(entry), COMMAND_KEYS, entry["team"])
+            self.assertLessEqual(set(entry), keys, entry["team"])
 
 
 class GivenCAShape(PlayTemplating):
