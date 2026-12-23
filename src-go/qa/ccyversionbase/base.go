@@ -299,5 +299,11 @@ func git(ctx context.Context, env Env, args ...string) (proc.Result, error) {
 	if err != nil {
 		return proc.Result{}, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
+	if res.TimedOut {
+		return res, fmt.Errorf("git %s did not finish within %s", strings.Join(args, " "), gitTimeout)
+	}
+	if res.Leftover {
+		return res, fmt.Errorf("git %s left a process holding its output open", strings.Join(args, " "))
+	}
 	return res, nil
 }
