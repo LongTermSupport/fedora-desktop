@@ -372,3 +372,12 @@ playbooks/imports/optional/common/play-btrfs-maintenance.yml
 # `wsi --paste-rule org.lightning_matrix.Lightning` answers rule 1. Report the PLAY RECAP
 # line and that command's output ({"rule":1,...}).
 playbooks/imports/optional/common/play-speech-to-text.yml
+
+# Issue #744 (no prompt beyond the run's one sudo priming; no reboot, no logout): expected to
+# pick up play-container-watch.yml, whose helper changed: a scan whose restart-policy read did
+# not answer now records it in report.json (policy_coverage) and its status line reads "0
+# findings, but NOT CHECKED: restart policies on <engine>" instead of "OK - 0 findings".
+# Nothing else in the scan, the timer or the panel changes, and the exit status stays 0. RUN
+# ONLY where that optional play has run before. Report the PLAY RECAP line(s) and what
+# `container-watch scan` prints.
+changed-plays-containerwatch-coverage
