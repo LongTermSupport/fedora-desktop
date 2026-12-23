@@ -1180,6 +1180,13 @@ Left as findings, each with the reason the hazard cannot arise (not excluded):
   `src-go/extracted-trees.tsv` nor `ownedElsewhere` named it. Referred to lts-agentic-ccy#250
   (comment 7964793453); the tree is now out by name (Scope decision, decision (b)).
 
+Correction: the conformance reader found the `containerwatch/cli.py` 259 reason above false.
+It read: "every reader turns it into a "not checked" coverage line, never "no containers"".
+`_scan_once` (line 896) discards the policy read's coverage. When the policy read fails and the
+restart sample answers, the warnings about containers that restart without limit are dropped,
+and the status prints "OK — 0 findings". The site is in the class, not outside it. Its fix is
+under issue #744, red first. Line 227's reason holds.
+
 Rule defects seen: the `function` form reports a function that returns its probe's status
 unchanged, and a nested `if` on the probe's words under a non-zero test is not read as a
 split (bridge.py's old shape). Gate after U1b: 1105 findings in 201 files.
@@ -1243,6 +1250,10 @@ non-zero exit, so it is reported as failing, never rewritten to clean)". The gre
 the probe's whole file, whose header quotes the pattern, so it always matched, and every
 failure of the three probes was rewritten to clean. The table's "out of the class" for the
 file is wrong for the same reason. Fixed in the unit "`collect-diagnostics`" below.
+
+The other reasons in that paragraph hold, but their line numbers have moved: the
+`release.bash` `git config || refuse` lines are 145 and 146, its `git show` is 262, and the
+`check-pinned-versions.bash` tag query is 145.
 
 **`vault.bash`: blocked by the guard (R-SECRET-SCRIPT-AUTHOR on the function name).** An Edit
 of `cmd_set` was refused because its text kept an existing line naming the vault password
@@ -1853,3 +1864,31 @@ stderr. Its fixes are `dd5f24911` (the cases, red) and `66ba34b47` (green), and 
 `66ba34b47` approved both files. That review covers those two files only. It did not read
 `e913d6796` (the `files/opt/claude-yolo/` exclusion), this record, or the `probeexitrules` Go
 files. Those are for slice 3's conformance review at U5.
+
+**Slice 3: a reading of every out-of-class reason, before U5.** A read-only reader judged each
+reason given for a finding left as outside the class against its code. It covered two sets:
+unit U3's, in the test suites at `b6e84f8eb` (branch `fix-719-shell`), and units U1b's and
+U1c's, at this branch's tip after `b24585baf`. Its file stays in the session's scratch.
+
+| Set                     | Reasons | Hold | False | Cannot tell |
+| ----------------------- | ------- | ---- | ----- | ----------- |
+| A: U3, test suites      | 71      | 70   | 1     | 0           |
+| B: U1b (14) and U1c (8) | 22      | 20   | 2     | 0           |
+| Total                   | 93      | 90   | 3     | 0           |
+
+Set B also holds five in-class sites that carry no out-of-class reason: `ccy-claude:98`
+(referred) and the four `mountpoint -q` sites (blocked by the guard).
+
+The three false reasons, each now an in-class instance:
+
+- `collect-diagnostics.bash:198` (U1c): fixed in the unit "`collect-diagnostics`".
+- `containerwatch/cli.py:259` (U1b): corrected under U1b; the fix is under issue #744.
+- `test-bash-history-session.bash:141` (U3): if the shell run at line 139 fails to start, its
+  output is empty, `grep -c` prints 0, and the "want 0" check passes. It is fixed with U5 on
+  `fix-719-shell`, where U3's work is.
+
+The reader also confirmed `test-ccy-token-failover-play.bash:168` as in the class, as U3
+records, and found the same weakness in its `without_line` (line 98): a failed copy gives an
+empty mutant, which reads as refused. It is fixed with U5, with 141.
+
+This reading is not slice 3's conformance review. That review stays at U5.
