@@ -5842,30 +5842,23 @@ path), `readywait` and `sttrules` (status 2 or more, stderr only), and `changed`
 **What it flags**, in test files and in package `semgrepreport` too: in code that runs semgrep in
 JSON mode, every use of the `Code` field of `qa/internal/proc`'s `Result` other than as an
 argument to `semgrepreport.ExitError` or `NonzeroExitError` (by object; any other `semgrepreport`
-function, a local helper there included, is flagged) or to `fmt.Errorf`. Code that runs semgrep in JSON mode
-is a function declaration, or a function literal a package-level declaration holds, that holds
-the string constant `"semgrep"` and a constant `"--json"`, `"--json-output"` or
-`"--json-output=<file>"`, itself or in the initialiser of a package-level variable it names (an
-argv the package holds). So a comparison (either side, through a pointer or parentheses, in a
+function, a local helper there included, is flagged) or to `fmt.Errorf`. The field is judged by
+itself, so a status read through a struct that embeds a `Result` is one too. Code that runs
+semgrep in JSON mode is a function declaration, or a function literal a package-level declaration
+holds, that holds a string constant whose base name is `semgrep` (`/usr/bin/semgrep` included) and
+a constant `"--json"`, `"--json-output"` or `"--json-output=<file>"`, itself or in the initialiser
+of a package-level variable it names, of its own package or of another (by an exported object
+fact). So a comparison (either side, through a pointer or parentheses, in a
 tagless switch's case too), a switch on the status, a copy into a variable, a write to it, the
 status handed to any other function (a local helper that compares it, `slices.Contains` over the
 passing statuses, `t.Fatalf`), an index or map lookup keyed by it, a composite literal's field
-and a return are all flagged. Not flagged: an argument to `fmt.Errorf`, a composite literal's
-element or field value carrying a result's status in the body of an `if` whose condition is
-`ExitError` or `NonzeroExitError` for that result's status compared `!= nil`, or is that result's
-`TimedOut` (see below), semgrep in text mode (`--version`), another program, and a `Code` field of
-another type. **Not caught**: a run whose
+and a return are all flagged, after the judge has failed the run and under its `TimedOut` too (see
+below). Not flagged: an argument to `fmt.Errorf`, semgrep in text mode (`--version`), another
+program, and a `Code` field of another type. **Not caught**: a run whose
 argv is built in one function and whose result is judged in another (the cross-function rule
 over `go/analysis` facts is the next wider rule, not built; referred to the owner in
 `CLAUDE/DBF/2026-12-19-semgrep-exit-judged.md`), a program name or flag computed at run time, a
-status read through another type than `proc.Result`, three forms referred to the owner after the
-second review (W9 to W11; each a `badexit/notcaught.go` case marked `NOT CAUGHT`, none in the
-tree): a status read through a struct that embeds `proc.Result` (the field is judged by the
-selection's receiver type, the outer struct, not by the `Code` field's own object), semgrep named
-by a constant path such as `/usr/bin/semgrep` (the scope asks for a constant exactly
-`"semgrep"`, not its base name), and an argv held in another package's variable (only the current
-package's variable initialisers are read; another's needs an exported object fact), a status
-rewritten by a runner wrapper that
+status read through another type than `proc.Result`, a status rewritten by a runner wrapper that
 never names semgrep (issue #713), and a semgrep run by a program in another language (none
 exists: every `scripts/qa-*.bash` naming semgrep runs a Go tool). The by-name scope follows
 `project_semgrep_test_runner`'s.
@@ -5878,13 +5871,11 @@ Confirmed by reading every such call in a scope: `ghscopes/scan.go`, `sttrules/s
 returned or beside its error. A composite literal's field and a call's argument in general are
 not allowed: the value reaches code that judges it outside the judge (`changed`'s check result).
 
-**Why a settled literal is allowed** (clause 3.3 Part B, review 2 W7): where the judge has
-returned non-nil for that same result, it has already decided the run failed and built the error
-naming the report's errors and stderr, so a carried status is a judged failure's and no cause is
-lost; under that result's `TimedOut` the deadline killed semgrep and the timeout is the cause,
-and a partial report a timed-out run may have written is not read by this rule at all (it judges
-only the status's use). Only a literal is allowed there: a comparison in the same
-body (a kill compared to `-1`, taken as a pass) stays flagged.
+**Why nothing is allowed after the judge** (review 3 W12, W13): a status carried in a literal once
+the judge has failed the run, or under the run's `TimedOut`, can still be compared, stand beside
+no error at all, or belong to a second run, and `TimedOut` says that the deadline passed, not that
+it ended the command. No sentence is true of every such literal, so none is excused. A check that
+must carry a code carries one of its own, as `changed`'s semgrep check does.
 
 **How to fix a violation.** Pass the status, the report (stdout, or the `--json-output` file's
 contents) and stderr to `semgrepreport.ExitError` (nil for 0 and 1), or to
@@ -5938,3 +5929,9 @@ written (cut at 4 KiB) when it is not one, and stderr.
 - Strict directions held (round 2): `badexit/branches.go` adds the literal under a held judge
   error compared `== nil` and the literal in a function literal inside a judged body, each a
   `want` case, green against the narrowed rule (the else-branch literal was already a case).
+- The narrowing dropped and the reach widened after the third review (`-review-3.md`, W9 to W13).
+  Red at commit `bf6aad58b`: 14 `want` cases silent, in `badexit/settled.go` (the literals the
+  narrowing excused), `badexit/reached.go` (the embedding struct, the constant path, the other
+  package's argv) and `badexit/widened.go` (`TimedOut`). Green: the narrowing is gone, `Code` is
+  matched by its field object, the program by its base name, and an exported variable's argv words
+  travel as an object fact; 0 findings over both modules.

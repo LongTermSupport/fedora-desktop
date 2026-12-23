@@ -1,10 +1,10 @@
 package rules
 
 import (
+	"fmt"
 	"go/ast"
-	"go/token"
 	"go/types"
-	"slices"
+	"path"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -21,16 +21,20 @@ var SemgrepExitJudged = &analysis.Analyzer{
 	Doc: `project_semgrep_exit_judged flags, in code that runs semgrep in JSON mode, every use of the
 exit status of a run (the Code field of the runner's proc.Result) other than as an argument to
 semgrepreport.ExitError or NonzeroExitError (by object: any other function of semgrepreport,
-its local helpers included, is flagged like any other function) or to fmt.Errorf. Code that runs semgrep in JSON mode is a
-function declaration, or a function literal held by a package-level variable, that holds the
-string constant "semgrep" and a constant "--json", "--json-output" or "--json-output=<file>",
-directly or in the initialiser of a package-level variable it names (an argv the package holds).
-Test files and package semgrepreport itself are judged too.
+its local helpers included, is flagged like any other function) or to fmt.Errorf. The field is
+judged by itself, so a status read through a struct that embeds a Result is one too. Code that
+runs semgrep in JSON mode is a function declaration, or a function literal held by a package-level
+variable, that holds a string constant whose base name is "semgrep" (a path to it included) and a
+constant "--json", "--json-output" or "--json-output=<file>", directly or in the initialiser of a
+package-level variable it names, of this package or another (an argv a package holds). Test files
+and package semgrepreport itself are judged too.
 
 Flagged, so, are a comparison with the status, a switch on it, a copy into a variable, a write to
 it, the status handed to any other function (a local helper that compares it, slices.Contains
-over the passing statuses), an index or map lookup keyed by it, a composite literal's field (but
-the settled ones below) and a return: each judges the status, or carries it to code that judges it, outside the judge.
+over the passing statuses), an index or map lookup keyed by it, a composite literal's field and a
+return: each judges the status, or carries it to code that judges it, outside the judge. That
+holds after the judge has failed the run too, and under the run's deadline: a status carried on
+from there can be compared, and a kill's -1 taken as a pass.
 
 In JSON mode semgrep writes the cause of an abnormal exit (2 or more: a rule it cannot load, a
 target it cannot read, an internal fault) into the report's errors array, on stdout or in the
@@ -40,28 +44,13 @@ signal killed (the runner's -1) can be taken as a pass (issue #706: qa-changed's
 failed once with that bare line and passed on a rerun, with nothing to diagnose).
 
 Not flagged: an argument to fmt.Errorf, which formats the status into an error and decides
-nothing (its result is an error, so no comparison downstream reads the status); a composite
-literal's element or field value carrying the status of a result (a plain variable) in the body of
-an if whose condition is semgrepreport.ExitError or NonzeroExitError for that result's status
-compared != nil (called there, or held by a variable the if's init defines), or is that result's
-TimedOut: in the first the judge has already decided the run failed and built the error naming
-the report's errors and stderr, so the carried status is a judged failure's, never a pass the
-judge did not make, and no cause is lost; in the second the deadline killed semgrep and the
-timeout is the cause, and a partial report a timed-out run may have written is not read by this
-rule at all (it judges only the status's use) (a
-comparison, a call or a return in those bodies stays flagged: a kill compared to -1 there is still
-taken as a pass); semgrep in text mode (--version); another program; a Code field of another type
-than proc.Result.
+nothing (its result is an error, so no comparison downstream reads the status); semgrep in text
+mode (--version); another program; a Code field of another type than proc.Result.
 
 Not caught: a run whose argv is built in one function and whose Result is judged in another
 (neither holds both the program name and the use; the cross-function rule, over go/analysis
 facts, is the next wider rule and is not built), a program name or flag computed at run time, a
-status read through another type than proc.Result, a status read through a struct embedding
-proc.Result (the field is judged by the selection's receiver type, the outer struct, not by the
-Code field's own object), semgrep named by a constant path such as /usr/bin/semgrep (the scope
-asks for a constant exactly "semgrep", not its base name), an argv held in another package's
-variable (only the current package's variable initialisers are read; another's needs an exported
-object fact), a status rewritten by a runner wrapper that
+status read through another type than proc.Result, a status rewritten by a runner wrapper that
 never names semgrep (issue #713), and a semgrep run by a program in another language (none
 exists: every scripts/qa-*.bash naming semgrep runs a Go tool).
 
@@ -73,12 +62,34 @@ as written when it is not one) and stderr. A check result that must carry a fail
 check's own failure code, not semgrep's status.`,
 	Run:        perPass(runSemgrepExitJudged),
 	ResultType: noResultType,
+	FactTypes:  []analysis.Fact{new(semgrepArgvFact)},
+}
+
+// semgrepArgvFact marks an exported package-level variable whose value holds words of a JSON-mode
+// semgrep argv: the program's name, a JSON output flag, or both.
+type semgrepArgvFact struct{ Program, JSON bool }
+
+func (*semgrepArgvFact) AFact() {}
+
+func (f *semgrepArgvFact) String() string {
+	return fmt.Sprintf("holds semgrep argv words (program %v, JSON flag %v)", f.Program, f.JSON)
+}
+
+// add records the words of more in f.
+func (f *semgrepArgvFact) add(more semgrepArgvFact) {
+	f.Program = f.Program || more.Program
+	f.JSON = f.JSON || more.JSON
 }
 
 func runSemgrepExitJudged(pass *analysis.Pass) {
 	held := packageVarValues(pass)
+	for v, value := range held {
+		if words := semgrepWords(pass, value, held); v.Exported() && (words.Program || words.JSON) {
+			pass.ExportObjectFact(v, &words)
+		}
+	}
 	for _, scope := range semgrepScopes(pass) {
-		if runsSemgrepJSON(pass, scope, held) {
+		if words := semgrepWords(pass, scope, held); words.Program && words.JSON {
 			for _, n := range exitUses(pass, scope) {
 				pass.Reportf(n.Pos(), semgrepExitMessage)
 			}
@@ -139,35 +150,54 @@ func addValues(pass *analysis.Pass, spec ast.Spec, held map[types.Object]ast.Exp
 	}
 }
 
-// runsSemgrepJSON is whether scope names semgrep and one of its JSON output flags, itself or in
-// the initialiser of a package-level variable it names.
-func runsSemgrepJSON(pass *analysis.Pass, scope ast.Node, held map[types.Object]ast.Expr) bool {
-	names, json := false, false
-	seen := map[types.Object]bool{}
-	var visit func(ast.Node)
-	visit = func(root ast.Node) {
-		ast.Inspect(root, func(n ast.Node) bool {
-			if id, ok := n.(*ast.Ident); ok {
-				if obj := pass.TypesInfo.Uses[id]; obj != nil && held[obj] != nil && !seen[obj] {
-					seen[obj] = true
-					visit(held[obj])
-				}
+// semgrepWords is which of a JSON-mode semgrep argv's words root holds, itself or in the value of
+// a package-level variable it names: this package's by its initialiser, another's by its fact.
+func semgrepWords(pass *analysis.Pass, root ast.Node, held map[types.Object]ast.Expr) semgrepArgvFact {
+	var words semgrepArgvFact
+	seen := map[*types.Var]bool{}
+	unread := []ast.Node{root}
+	for len(unread) > 0 {
+		next := unread[0]
+		unread = unread[1:]
+		for n := range ast.Preorder(next) {
+			if e, ok := n.(ast.Expr); ok {
+				words.add(argvWord(constText(pass, e)))
 			}
-			e, ok := n.(ast.Expr)
-			if !ok {
-				return true
+			v := usedVar(pass, n)
+			if v == nil || seen[v] {
+				continue
 			}
-			switch text := constText(pass, e); {
-			case text == "semgrep":
-				names = true
-			case text == "--json", text == "--json-output", strings.HasPrefix(text, "--json-output="):
-				json = true
+			seen[v] = true
+			var far semgrepArgvFact
+			if value := held[v]; value != nil {
+				unread = append(unread, value)
+			} else if v.Pkg() != nil && v.Pkg() != pass.Pkg && pass.ImportObjectFact(v, &far) {
+				words.add(far)
 			}
-			return true
-		})
+		}
 	}
-	visit(scope)
-	return names && json
+	return words
+}
+
+// usedVar is the variable n is a use of, or nil.
+func usedVar(pass *analysis.Pass, n ast.Node) *types.Var {
+	id, ok := n.(*ast.Ident)
+	if !ok {
+		return nil
+	}
+	v, ok := pass.TypesInfo.Uses[id].(*types.Var)
+	if !ok {
+		return nil
+	}
+	return v
+}
+
+// argvWord is which word of a JSON-mode semgrep argv text is, if any.
+func argvWord(text string) semgrepArgvFact {
+	return semgrepArgvFact{
+		Program: path.Base(text) == "semgrep",
+		JSON:    text == "--json" || text == "--json-output" || strings.HasPrefix(text, "--json-output="),
+	}
 }
 
 // exitUses is every use in scope of a proc.Result's Code that is not handed to a judge.
@@ -179,8 +209,7 @@ func exitUses(pass *analysis.Pass, scope ast.Node) []ast.Node {
 			stack = stack[:len(stack)-1]
 			return false
 		}
-		if sel, ok := n.(*ast.SelectorExpr); ok && isResultField(pass, sel, "Code") &&
-			!handedToJudge(pass, sel, stack) && !settledLiteral(pass, sel, stack) {
+		if sel, ok := n.(*ast.SelectorExpr); ok && isResultCode(pass, sel) && !handedToJudge(pass, sel, stack) {
 			found = append(found, sel)
 		}
 		stack = append(stack, n)
@@ -210,94 +239,6 @@ func handedToJudge(pass *analysis.Pass, e ast.Expr, stack []ast.Node) bool {
 	return false
 }
 
-// settledLiteral is whether e, under the nodes of stack (innermost last), is a composite literal's
-// element or field value in the body of an if statement that settles the same result: a judge of
-// semgrepreport returned non-nil for its status, or its TimedOut is set. A function literal in
-// between ends the search: its body runs when it is called, not where it stands.
-func settledLiteral(pass *analysis.Pass, e *ast.SelectorExpr, stack []ast.Node) bool {
-	result := resultObj(pass, e)
-	if result == nil || !inLiteral(e, stack) {
-		return false
-	}
-	var child ast.Node = e
-	for i := len(stack) - 1; i >= 0; i-- {
-		switch p := stack[i].(type) {
-		case *ast.FuncLit:
-			return false
-		case *ast.IfStmt:
-			if child == p.Body && settles(pass, p, result) {
-				return true
-			}
-		}
-		child = stack[i]
-	}
-	return false
-}
-
-// inLiteral is whether e, under the nodes of stack (innermost last), is (through parentheses) an
-// element or a field value of a composite literal, never a key.
-func inLiteral(e ast.Expr, stack []ast.Node) bool {
-	var child ast.Node = e
-	for i := len(stack) - 1; i >= 0; i-- {
-		switch p := stack[i].(type) {
-		case *ast.ParenExpr:
-			child = p
-		case *ast.KeyValueExpr:
-			if p.Value != child || i == 0 {
-				return false
-			}
-			_, isLit := stack[i-1].(*ast.CompositeLit)
-			return isLit
-		case *ast.CompositeLit:
-			return slices.ContainsFunc(p.Elts, func(x ast.Expr) bool { return ast.Node(x) == child })
-		default:
-			return false
-		}
-	}
-	return false
-}
-
-// settles is whether the if statement's condition is result's TimedOut, or is a judge's error
-// for result's status (called in the condition, or held by a variable its init defines) compared
-// != nil.
-func settles(pass *analysis.Pass, ifs *ast.IfStmt, result types.Object) bool {
-	cond := ast.Unparen(ifs.Cond)
-	if sel, ok := cond.(*ast.SelectorExpr); ok {
-		return isResultField(pass, sel, "TimedOut") && resultObj(pass, sel) == result
-	}
-	bin, ok := cond.(*ast.BinaryExpr)
-	if !ok || bin.Op != token.NEQ || !pass.TypesInfo.Types[bin.Y].IsNil() {
-		return false
-	}
-	call := judgeCall(pass, ifs.Init, bin.X)
-	if call == nil || len(call.Args) == 0 || !isJudge(calledFunc(pass, call)) {
-		return false
-	}
-	status, ok := ast.Unparen(call.Args[0]).(*ast.SelectorExpr)
-	return ok && isResultField(pass, status, "Code") && resultObj(pass, status) == result
-}
-
-// judgeCall is the call e is, or the call the init statement defines e by (`v := f(...)`).
-func judgeCall(pass *analysis.Pass, init ast.Stmt, e ast.Expr) *ast.CallExpr {
-	e = ast.Unparen(e)
-	if call, ok := e.(*ast.CallExpr); ok {
-		return call
-	}
-	id, ok := e.(*ast.Ident)
-	as, isAssign := init.(*ast.AssignStmt)
-	if !ok || !isAssign || as.Tok != token.DEFINE || len(as.Lhs) != 1 || len(as.Rhs) != 1 {
-		return nil
-	}
-	defined, ok := as.Lhs[0].(*ast.Ident)
-	if !ok || pass.TypesInfo.Defs[defined] == nil || pass.TypesInfo.Defs[defined] != pass.TypesInfo.Uses[id] {
-		return nil
-	}
-	if call, isCall := ast.Unparen(as.Rhs[0]).(*ast.CallExpr); isCall {
-		return call
-	}
-	return nil
-}
-
 // isJudge is whether fn is semgrepreport's ExitError or NonzeroExitError.
 func isJudge(fn *types.Func) bool {
 	if fn == nil || fn.Pkg() == nil || !ownedBy(fn.Pkg().Path(), semgrepReportPkg) {
@@ -307,32 +248,29 @@ func isJudge(fn *types.Func) bool {
 	return ok && sig.Recv() == nil && (fn.Name() == "ExitError" || fn.Name() == "NonzeroExitError")
 }
 
-// resultObj is the variable sel selects from, when it selects from a plain identifier.
-func resultObj(pass *analysis.Pass, sel *ast.SelectorExpr) types.Object {
-	id, ok := ast.Unparen(sel.X).(*ast.Ident)
-	if !ok {
-		return nil
-	}
-	return pass.TypesInfo.Uses[id]
-}
-
-// isResultField is whether e selects the named field of the runner's proc.Result.
-func isResultField(pass *analysis.Pass, e ast.Expr, name string) bool {
-	sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
-	if !ok || sel.Sel.Name != name {
-		return false
-	}
+// isResultCode is whether sel selects the Code field of the runner's proc.Result, by the field
+// itself: a struct that embeds a Result promotes that same field.
+func isResultCode(pass *analysis.Pass, sel *ast.SelectorExpr) bool {
 	selection := pass.TypesInfo.Selections[sel]
-	if selection == nil || selection.Kind() != types.FieldVal {
+	if sel.Sel.Name != "Code" || selection == nil || selection.Kind() != types.FieldVal {
 		return false
 	}
-	recv := selection.Recv()
-	if p, isPtr := recv.(*types.Pointer); isPtr {
-		recv = p.Elem()
-	}
-	named, ok := recv.(*types.Named)
-	if !ok || named.Obj().Name() != "Result" || named.Obj().Pkg() == nil {
+	field := selection.Obj()
+	if field.Pkg() == nil || !ownedBy(field.Pkg().Path(), procPkg) {
 		return false
 	}
-	return ownedBy(named.Obj().Pkg().Path(), procPkg)
+	result := field.Pkg().Scope().Lookup("Result")
+	if result == nil {
+		return false
+	}
+	fields, ok := result.Type().Underlying().(*types.Struct)
+	if !ok {
+		return false
+	}
+	for f := range fields.Fields() {
+		if f == field {
+			return true
+		}
+	}
+	return false
 }
