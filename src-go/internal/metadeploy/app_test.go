@@ -412,6 +412,25 @@ func TestListShowsTheGuard(t *testing.T) {
 	}
 }
 
+// --list runs nothing, so a checkout with no readable host_vars (the CCY container's, CI's) still
+// has its list validated: each guard is marked as not judged here, and the reason a run would
+// refuse is said on stderr, never hidden.
+func TestListWithoutHostVarsStillValidatesTheList(t *testing.T) {
+	tr := newTree(t)
+	tr.script("playbooks/demo.yml")
+	tr.list("playbooks/demo.yml when-hostvar=k\nplaybooks/demo.yml --tags a when-hostvar=k\n")
+	fake := &execx.Fake{}
+	r := tr.exec(fake, "--list")
+	mustContain(t, "stdout", r.out, "(when-hostvar=k: cannot tell here)", "--list changed nothing.")
+	mustContain(t, "stderr", r.errOut, "[NOTE] ", "cannot read the host_vars", "a run would refuse")
+	if r.code != term.ExitOK || len(fake.Calls()) != 0 {
+		t.Fatalf("exit %d, calls %v", r.code, fake.Calls())
+	}
+	if strings.Count(r.errOut, "when-hostvar=k") != 1 {
+		t.Errorf("a guard key two entries share is named once:\n%s", r.errOut)
+	}
+}
+
 func TestChangedPlaysRunsRunBashAtItsPlaceInTheList(t *testing.T) {
 	tr := newTree(t)
 	first := tr.script("CLAUDE/Plan/00004-order/first.bash")
