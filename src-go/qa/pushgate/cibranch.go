@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/prepush"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
 // CIBranchRuleID is the identifier of a refused ci/ branch start; CLAUDE/QA.md documents it.
@@ -109,7 +108,11 @@ func (g *gate) nearest(ctx context.Context, sha string, lines []lineTip) ([]line
 // isAncestor is whether older is an ancestor of newer. Exit 1 of merge-base is "not an ancestor";
 // any other failure cannot judge.
 func (g *gate) isAncestor(ctx context.Context, older, newer string) (bool, error) {
-	res, err := g.env.Runner.Run(ctx, proc.Cmd{Argv: []string{"git", "merge-base", "--is-ancestor", older, newer}, Dir: g.env.Cwd})
+	cmd, err := g.gitCmd(ctx, "merge-base", "--is-ancestor", older, newer)
+	if err != nil {
+		return false, err
+	}
+	res, err := g.env.Runner.Run(ctx, cmd)
 	switch {
 	case err != nil:
 		return false, err
@@ -145,7 +148,11 @@ func (g *gate) lineTips(ctx context.Context) ([]lineTip, error) {
 
 // git runs git in the checkout; anything but a clean exit is an error.
 func (g *gate) git(ctx context.Context, args ...string) (string, error) {
-	res, err := g.env.Runner.Run(ctx, proc.Cmd{Argv: append([]string{"git"}, args...), Dir: g.env.Cwd})
+	cmd, err := g.gitCmd(ctx, args...)
+	if err != nil {
+		return "", err
+	}
+	res, err := g.env.Runner.Run(ctx, cmd)
 	switch {
 	case err != nil:
 		return "", err

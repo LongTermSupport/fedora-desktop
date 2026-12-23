@@ -38,6 +38,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/branchhygiene"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/prepush"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
@@ -152,6 +153,7 @@ type gate struct {
 	remote string
 	url    string
 	pol    *branchhygiene.Policy
+	tree   *gittree.Tree
 }
 
 // Main judges one pre-push run: args are git's (REMOTE, then URL), the ref lines on stdin.
@@ -284,6 +286,19 @@ func protected(pol branchhygiene.Policy, ref string) string {
 		return ""
 	}
 	return name
+}
+
+// gitCmd is git with args in the checkout's work tree. The pre-push hook judges the repository it
+// runs in, so the tree is the one git finds from Cwd, found at the first question (issue #752).
+func (g *gate) gitCmd(ctx context.Context, args ...string) (proc.Cmd, error) {
+	if g.tree == nil {
+		tree, err := gittree.Find(ctx, g.env.Runner, g.env.Cwd)
+		if err != nil {
+			return proc.Cmd{}, err
+		}
+		g.tree = &tree
+	}
+	return g.tree.Cmd(args...), nil
 }
 
 func (g *gate) policy() (branchhygiene.Policy, error) {

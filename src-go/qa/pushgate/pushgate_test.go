@@ -42,6 +42,9 @@ type fake struct {
 
 func (f *fake) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
 	key := strings.Join(c.Argv, " ")
+	if key == "git rev-parse --show-toplevel" {
+		return proc.Result{Stdout: c.Dir + "\n"}, nil
+	}
 	f.ran = append(f.ran, key)
 	if err, ok := f.errs[key]; ok {
 		return proc.Result{}, err

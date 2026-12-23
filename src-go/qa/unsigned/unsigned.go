@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -39,8 +40,14 @@ func Find(ctx context.Context, r proc.Runner, dir, head string, bases []string) 
 	if len(bases) == 0 {
 		return nil, errors.New("no protected line's tip is known to judge signatures against: git fetch the remote first")
 	}
-	argv := append([]string{"git", "rev-list", "--format=raw", head, "--not"}, bases...)
-	res, err := r.Run(ctx, proc.Cmd{Argv: argv, Dir: dir})
+	// The callers (the pre-push hook, CI's check of a push) judge the repository they run in, so
+	// the walk runs in the work tree git finds from dir (issue #752).
+	tree, err := gittree.Find(ctx, r, dir)
+	if err != nil {
+		return nil, err
+	}
+	args := append([]string{"rev-list", "--format=raw", head, "--not"}, bases...)
+	res, err := r.Run(ctx, tree.Cmd(args...))
 	switch {
 	case err != nil:
 		return nil, err

@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/prepush"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
 // MergeRuleID is the identifier of a refused protected-line move that is not a merge commit;
@@ -48,7 +47,11 @@ func (g *gate) mergeOnly(ctx context.Context, ref prepush.Ref) error {
 	if branch == "" {
 		return nil
 	}
-	res, err := g.env.Runner.Run(ctx, proc.Cmd{Argv: []string{"git", "rev-list", "--parents", "-n", "1", ref.LocalID}, Dir: g.env.Cwd})
+	cmd, err := g.gitCmd(ctx, "rev-list", "--parents", "-n", "1", ref.LocalID)
+	if err != nil {
+		return err
+	}
+	res, err := g.env.Runner.Run(ctx, cmd)
 	switch {
 	case err != nil:
 		return err
