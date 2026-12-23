@@ -322,6 +322,22 @@ passwordless_sudo_for_unattended_deploys: false
 #     base_url: http://<bus_ip>:<port>
 #     client: lightning
 #     lightning_look_from: fedora-desktop
+
+# Lightning teams this desktop watches that are served on ANOTHER machine (this desktop is only
+# their client, so it holds no approved record for them). One entry per such team, which must
+# also be in teamchat_element_teams with client: lightning. Kept out of teamchat_element_teams
+# because teamchat's reader refuses any other key there.
+#   team:     the team id
+#   base_url: the team's https url
+#   ca_file:  absolute path of the team CA on this machine (delivered by the estate)
+# A Lightning team with neither an approved record on this machine nor an entry here stops the
+# Element play before any CA is removed; an entry for a team that is not a Lightning team is
+# refused too.
+# teamchat_element_given_ca:
+#   - team: example-team
+#     base_url: https://matrix.example.com
+#     ca_file: /path/to/example-team-ca.pem
+
 #
 # The memory cap on every Lightning instance on this desktop, whichever team (or none) opened it
 # (Plan 00268): systemd's MemoryMax on the app's Flatpak scopes, with no swap beyond it. An
