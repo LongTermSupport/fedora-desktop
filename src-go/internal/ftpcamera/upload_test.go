@@ -200,7 +200,7 @@ func TestAsyncCopySession(t *testing.T) {
 		"Background uploads (rclone mount continues after exit):\nqueue: 1\n",
 		"  Watch live:            rclone-tail lib\n",
 	)
-	k.wantErr("  [09:30:00] copy fail  B.JPG  (rc=1; sorted locally, rerun ftp-camera --push)\n    ")
+	k.wantErr("  [09:30:00] copy fail  B.JPG  (rc=1; sorted locally, rerun ftp-camera --copy)\n    ")
 }
 
 // E63: a mount that is gone is a copy failure naming it; rclone-tail failing is said.
