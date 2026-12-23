@@ -589,6 +589,18 @@ def carry_forward_baseline(previous: dict | None) -> tuple[dict | None, dict | N
     )
 
 
+def carry_forward_policy_coverage(previous: dict | None) -> dict | None:
+    """The restart-policy coverage to re-write when this scan read no policy.
+
+    Carried for the reason the crash-loop coverage is: dropping it would let a
+    seam run write a plain OK over a policy read that did not answer.
+    """
+    if not isinstance(previous, dict):
+        return None
+    coverage = previous.get("policy_coverage")
+    return coverage if isinstance(coverage, dict) else None
+
+
 def load_injected(spec: str) -> list:
     """Load a synthetic finding (or 'empty') for --inject — the L3 test seam."""
     if spec == "empty":
@@ -945,7 +957,7 @@ def _scan_once(interval_s: float, inject: str | None) -> dict:
         write_counts, write_coverage = carry_forward_baseline(previous_report_for_rate())
         write_history = previous_history(previous_report_for_rate()) or None
         policy_findings = []
-        write_policy_coverage = None
+        write_policy_coverage = carry_forward_policy_coverage(previous_report_for_rate())
         outcomes = []
 
     findings = list(findings) + loop_findings
