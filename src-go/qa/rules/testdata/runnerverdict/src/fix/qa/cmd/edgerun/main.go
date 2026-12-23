@@ -17,14 +17,12 @@ func main() {
 }
 
 // run starts the child and returns 127 when it could not be started, the child's own code
-// otherwise. LIMIT of the edge narrowing: run's call is given to os.Exit straight, so run is the
-// command's exit edge and its 127 is spared. At a command's own exit edge the code is the
-// command's documented contract for that verdict, and its readers read that contract; only a
-// child run in a function the edge calls through a local (edgelock's runCommand) stays flagged.
+// otherwise. Its call is given to os.Exit straight, but it reads the runner's result itself, so
+// its 127 stands beside the child's own 127 for whoever reads the command's exit.
 func run() int {
 	res, err := runner.Run(context.Background(), proc.Cmd{Argv: os.Args[1:]})
 	if err != nil {
-		return 127
+		return 127 // want `127, a value the runner decided`
 	}
 	return res.Code
 }
