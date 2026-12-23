@@ -58,6 +58,64 @@ func TestAScriptThatDoesNotParseIsAnError(t *testing.T) {
 	}
 }
 
+// The shapes of rdt before issue #754's fix, each a finding.
+func TestTheShapesOfIssue754AreFindings(t *testing.T) {
+	cases := []struct {
+		name   string
+		script string
+		line   int
+		form   string
+	}{
+		{
+			"a carried firewall-cmd query, negated, guarding an add",
+			"if ! sudo firewall-cmd --query-rich-rule=\"$r\" >/dev/null; then\n  sudo firewall-cmd --add-rich-rule=\"$r\"\nfi\n",
+			1, FormProbe,
+		},
+		{
+			"a carried firewall-cmd query guarding a remove",
+			"if sudo firewall-cmd --query-rich-rule=\"$r\" >/dev/null; then\n  sudo firewall-cmd --remove-rich-rule=\"$r\"\nfi\n",
+			1, FormProbe,
+		},
+		{
+			"firewalld's state asked directly",
+			"firewall-cmd --state >/dev/null 2>&1 || echo \"not running\"\n",
+			1, FormProbe,
+		},
+		{
+			"a negative path that prints the negative answer before it exits",
+			"on() {\n  systemctl --user is-active --quiet u\n}\ncase $1 in\nstatus)\n  if on; then\n    echo ON\n    exit 0\n  else\n    echo OFF\n    exit 1\n  fi\n  ;;\nesac\n",
+			6, FormProbe,
+		},
+		{
+			"a negative path that prints the negative answer before a bare exit",
+			"if ! pgrep -x rclone >/dev/null; then\n  printf '%s\\n' stopped\n  exit 1\nfi\n",
+			1, FormProbe,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			found, err := Findings(c.script)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.ContainsFunc(found, func(f Finding) bool { return f.Line == c.line && f.Form == c.form }) {
+				t.Fatalf("no %s finding at line %d: %v", c.form, c.line, found)
+			}
+		})
+	}
+}
+
+// A negative path that ends the run with its words on stderr gives no answer to misread.
+func TestANegativePathEndingWithADiagnosticOnStderrIsFailClosed(t *testing.T) {
+	sites, err := Sites("if ! pgrep -x rclone >/dev/null; then\n  echo \"rclone: off or cannot look\" >&2\n  exit 1\nfi\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sites) != 1 || sites[0].Verdict != VerdictFailClosed {
+		t.Fatalf("sites %v", sites)
+	}
+}
+
 func TestJinjaInAPlayScriptIsReadAsWords(t *testing.T) {
 	script := "{% if x %}\nif ! pgrep {{ name }} >/dev/null; then\n  echo gone\nfi\n{% endif %}\n"
 	found, err := FindingsInTemplate(script)

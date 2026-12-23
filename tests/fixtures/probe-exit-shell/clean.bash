@@ -68,6 +68,21 @@ if ! out=$(sudo -u "$user" systemctl --user is-active "$unit" 2>&1); then
 	esac
 fi
 
+# firewall-cmd's query split by its code and its words: only "1 no" is the answer "not in force".
+rc=0
+answer=$(sudo firewall-cmd --query-rich-rule="$key") || rc=$?
+case "$rc $answer" in
+	"0 "*) echo "in force" ;;
+	"1 no") echo "not in force" ;;
+	*) exit 3 ;;
+esac
+
+# A negative path that ends the run with only a diagnostic on stderr gives no answer to misread.
+if ! systemctl --user is-active --quiet "$unit"; then
+	echo "rdt: $unit is off or cannot be asked" >&2
+	exit 1
+fi
+
 # kill -0 whose failure is reported, not read as gone.
 kill -0 "$pid" || exit 1
 

@@ -176,6 +176,33 @@ if ! command git remote | grep -qxF -- "$name"; then # finding
 	echo "not a remote"
 fi
 
+# firewall-cmd's query says 0 or 1, but sudo's own refusal is 1 and firewalld not running is
+# its own failure: either reads as "the rule is not in force", and the rule is added or left
+# open (issue #754).
+if ! sudo firewall-cmd --query-rich-rule="$key" >/dev/null; then # finding
+	sudo firewall-cmd --add-rich-rule="$key" >/dev/null
+fi
+if sudo firewall-cmd --query-rich-rule="$key" >/dev/null; then # finding
+	sudo firewall-cmd --remove-rich-rule="$key" >/dev/null
+fi
+
+# The negative path prints the negative answer and ends with the script's own "no": the run
+# ends, but a probe that could not look is reported as "off" (issue #754's status).
+service_on() {
+	systemctl --user is-active --quiet "$unit" # finding
+}
+case "$name" in
+status)
+	if service_on; then # finding
+		echo "ON"
+		exit 0
+	else
+		echo "OFF"
+		exit 1
+	fi
+	;;
+esac
+
 # An equality check that a failed grep can pass: an empty expected text, a count piped into
 # grep -c (a failed producer counts 0), and a numeric comparison (empty reads as 0).
 check() {
