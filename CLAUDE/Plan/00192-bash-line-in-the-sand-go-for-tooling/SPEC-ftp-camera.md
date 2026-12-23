@@ -68,19 +68,19 @@ The tests cite these numbers.
   exit 2. `--no-tui` is accepted and does nothing else.
 - E6. The tunables `LINK_SLOW_KBS` (a non-negative decimal number, default 500),
   `LINK_REPEAT_THRESHOLD` (default 3), `LINK_RATE_MIN_BYTES` (default 1000000), `LANDING_WARN_GB`
-  (default 50) and `LANDING_WARN_AGE_DAYS` (default 7) (non-negative whole numbers) are read
+  (default 50) and `LANDING_WARN_AGE_DAYS` (default 7) (non-negative whole numbers) and `UPLOAD_STABLE_SECS` (default 10, a whole number of seconds; the settle window of E53) are read
   from the environment; an empty value is the default; any other value prints
   `ERROR: <VAR> must be <kind>, got '<value>'` and exits 2.
 - E7. The upload directory is the home directory of the `camera` account
   (`getent passwd camera`, field 6). Not found (getent exit 2, or no home field): `ERROR: 'camera' user not found — run play-ftp-camera.yml first`, exit 1; any other getent failure: `ERROR: could not look up the 'camera' user: <reason>`, exit 1. Help and usage errors do not need it.
-- E8. With no arguments at all, the launcher runs: gum if on PATH, else fzf, else a three-line
-  note on stderr and the default FTP-server mode. Step 1 offers the eight modes (the first word
-  of the chosen line is the mode; `default` adds no flag, any other adds `--<word>`). For
-  `default`, `async` and `async-copy` only, step 2 offers `no viewer` / `view RAW` / `view JPG`
-  (gum starts on `no viewer`; adds `--view`, `--view-jpg`) and step 3 `no hotspot` /
-  `use hotspot` (gum starts on `no hotspot`; adds `--hotspot`). Leaving any step prints
-  `Cancelled.` on stderr and exits 130. The run continues with the chosen flags exactly as if
-  they had been typed (`--no-tui` when there are none).
+- E8. With no arguments at all, the launcher asks once (gum if on PATH, else fzf) whether to
+  start the configured launch, which `LAUNCH_MODE` (`default`, `async` or `async-copy`; default
+  `async-copy`), `LAUNCH_VIEWER` (`none`, `RAW` or `JPG`; default `none`) and `LAUNCH_HOTSPOT`
+  (`no` or `yes`; default `no`) of E11 name; a value outside those words is an `ERROR`, exit 1.
+  Declining or leaving prints `Cancelled.` on stderr and exits 130. With neither gum nor fzf
+  there is no question: a three-line note on stderr and the default FTP-server mode. The
+  chosen launch continues as if its flags had been typed (`--no-tui` when there are none). The
+  other modes are run by their flag.
 - E9. Suspend inhibit: in every mode but `--pass`, `--sort`, `--prune` and `--copy-preflight`,
   when `_FTP_CAMERA_INHIBITED` is unset and `systemd-inhibit` is on PATH, the process is
   replaced by `systemd-inhibit --what=idle:sleep --who=ftp-camera --why=Camera FTP transfer in progress --mode=block -- <this program> <the flags>` with `_FTP_CAMERA_INHIBITED=1` added to
@@ -95,7 +95,8 @@ The tests cite these numbers.
   blank lines and `#` lines are skipped, each other line must be `KEY=VALUE` (one pair of
   matching surrounding quotes on the value is removed); any other line is
   `ERROR: <path>:<n>: not a KEY=VALUE line`, exit 1. The keys used are `REPO_PATH`,
-  `RCLONE_REMOTE` and `HOTSPOT_CONNECTION`; the environment is not consulted for them.
+  `RCLONE_REMOTE`, `HOTSPOT_CONNECTION`, `LAUNCH_MODE`, `LAUNCH_VIEWER` and `LAUNCH_HOTSPOT` (the
+  last three written by the play from `ftp_camera_launch_*`); the environment is not consulted for them.
 
 ### --pass
 
@@ -219,7 +220,7 @@ The tests cite these numbers.
   time passed or the bytes went down), and the ETA (`—` when null or 0).
 - E34. Then `rclone check <upload> <remote> --one-way` (both streams captured): success prints
   the verified lines and exits 0; failure prints `Verification failed: <how rclone ended>` (its exit code), rclone's output, and
-  the `--push` hint on stderr, exit 1.
+  a hint on stderr to run `ftp-camera --copy` again, exit 1.
 - E35. An interrupt (INT or TERM) while waiting ends the run with exit 130.
 
 ### --prune
@@ -310,12 +311,19 @@ The tests cite these numbers.
   `CONNECT` `[conn]`, `OK UPLOAD` not printed, `FAIL UPLOAD` `[fail]`, an `FTP command:` line
   carrying `"PASS` not printed (it holds the password), `FTP command:` or `FTP response:`
   `[verb]`, anything else `[ftp ]`; each as `  <tag> <line>`.
-- E53. The monitor. Default mode: `inotifywait -m -r -q -e close_write,moved_to --format "  [%T] %e  %w%f" --timefmt %H:%M:%S <upload>`, printed as it comes; with a viewer, a second
-  follower of the log shows each `OK UPLOAD` whose file matches the viewer class (E54). Async
-  modes: a follower of the log hands each `OK UPLOAD: Client` line's file (the fourth
-  `"`-separated field, its leading `/` removed, under the upload directory) and the fifth field
-  (`, <bytes> bytes, <rate>Kbyte/sec`) to the per-upload handler (E59-E63), one at a time in
-  arrival order.
+- E53. The monitor: the upload tree is watched, the log is not the source of uploads (vsftpd
+  opens its log by name for each connection, so a follower of it can lose lines). One
+  `inotifywait -m -r -q -e create,modify,close_write,moved_to --format %T|%e|%w%f --timefmt %s
+  --exclude ^<upload>/(photos|videos)($|/) <upload>` feeds every mode; the library under
+  `photos` and `videos` is not watched and its events are ignored. A file is an upload once it
+  is closed and has been untouched for `UPLOAD_STABLE_SECS` (E6); a create or modify, a resend
+  included, restarts the wait. The transfer rate is measured from the first create or modify
+  to the close; a file whose start the watch did not see is said so and not checked for speed.
+  Default mode prints each event as `  [<HH:MM:SS>] <event>  <path>`; with a viewer, each settled
+  upload that matches the viewer class (E54) is shown. Async modes hand each settled upload to
+  the per-upload handler (E59-E63), one at a time in arrival order. On a stop, the lines
+  already read are applied, and files closed but not yet settled are reported as not sorted.
+  The vsftpd log is still followed (`tail -F`), for display only.
 - E54. Showing a file: `  [<HH:MM:SS>] view  <name>  → geeqie` (stdout), then
   `setsid -f geeqie --file=<path>` with `GQ_NEW_INSTANCE` set empty and its output discarded.
   The viewer class RAW matches `.arw`, JPG `.jpg` and `.jpeg` (case-insensitive). A geeqie that
@@ -325,12 +333,11 @@ The tests cite these numbers.
 
 - E55. The session ends on INT or TERM (exit 0 after the teardown), or when a background part
   stops by itself: `ERROR: <part> stopped: <reason>` and exit 1 after the teardown, where the
-  part is `the upload monitor` (inotifywait in default mode, the log follower in async modes),
+  part is `the upload monitor` (the inotifywait watch of E53),
   `the vsftpd log follower` (default mode) or `the viewer` (default mode, E54). An interrupt
   that arrives within a second of the part stopping is an interrupt (Ctrl+C reaches its
-  process too). The log is followed once; the async handler and the default-mode viewer take
-  the completed uploads from that one follower, one at a time, so a slow sort never holds up
-  the printed log. A log line the follower cannot read (over 1 MiB) stops its `tail` at once,
+  process too). The async handler and the default-mode viewer take the settled uploads from the
+  watch, one at a time, so a slow sort never holds up the printed log. A log line the follower cannot read (over 1 MiB) stops its `tail` at once,
   with the reason `read /var/log/vsftpd.log: <error>`.
 - E56. Teardown, in order: a blank line and `Stopping FTP server...`; every follower and monitor
   is stopped and waited for; vsftpd is stopped when `systemctl is-active --quiet vsftpd` says it
@@ -379,7 +386,7 @@ The tests cite these numbers.
   inside an rclone mount (`findmnt -T <mount path> -t fuse.rclone --noheadings`); the
   directory is created; the file is written to `.ftp-camera.tmp.<random>.<name>`, created
   exclusively (`os.CreateTemp`; rule `project_temp_not_exclusive`, issue 417), and renamed to
-  `<name>` (a failure removes the temporary file). Success: `  [<ts>] copy  <name>  → mount cache (VFS will upload)`, counted. Failure: `  [<ts>] copy fail  <name>  (rc=1; sorted locally, rerun ftp-camera --push)` and the reason indented four spaces, on stderr; counted,
+  `<name>` (a failure removes the temporary file). Success: `  [<ts>] copy  <name>  → mount cache (VFS will upload)`, counted. Failure: `  [<ts>] copy fail  <name>  (rc=1; sorted locally, rerun ftp-camera --copy; with the mount down, --push)` and the reason indented four spaces, on stderr; counted,
   and the sorted path is listed in the summary.
 - E66. Once the session is stopping (Ctrl+C, TERM, or a part that stopped), the handler starts
   nothing new: each completed upload still queued, or not yet queued, is counted, not handled.

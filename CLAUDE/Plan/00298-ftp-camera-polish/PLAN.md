@@ -42,7 +42,7 @@ Facts to re-verify when a slice starts: the modes and flags are in `args.go` (`-
 
 ### Phase 4: review
 
-- [ ] ⬜ **Task 4.1**: the `qa-reviewer` agent, then the QA reviewer's review of the whole plan.
+- [ ] ⬜ **Task 4.1**: the `qa-reviewer` agent, then the QA reviewer's review of the whole plan. First read done on the landed 1.1 to 2.2 work: its findings are fixed (the recovery hints, the launch keys in the play, the `--exclude` literal test, `usage.txt`, the play summary, `SPEC-ftp-camera.md`, the play queued). Left for the last read, after 3.1: the log-rotation test (the follower's own `tail -F` rotates it; only a real tail can be tested) and the two nit tests that prove less than they claim. Host check for the first run: start `ftp-camera` against the real upload tree and read inotifywait's "Watches established" count before the first event, to confirm `photos/` and `videos/` are not watched.
 
 ## Success Criteria
 
