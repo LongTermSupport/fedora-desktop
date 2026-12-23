@@ -181,6 +181,17 @@ playbooks/imports/optional/common/play-teamchat-element.yml when-hostvar=teamcha
 # `teamchat-admin version` print: the digest should be 6fd4d37fa13b82b1fd030c6f9f353fa0bcc9b03c.
 playbooks/imports/play-teamchat.yml --tags admin,member
 
+# The LXC set's status (sudo, no prompt beyond the run's one sudo priming), the teams part of the
+# same play: where no LXC member is declared present, the play now removes
+# /var/lib/teamchat-status/lxc-set.json, the last status the boot unit's verbs left, after the
+# record and boot units are disabled, so ccy-sessions verify-restore finds no set to restore on a
+# host that retired its LXC seats. Where an LXC member is present, nothing changes. The teams part
+# applies the declared teams as every run of the play does. Guarded: it runs only on a host whose
+# host_vars has teamchat_owner_group (the play fails without it). Report the PLAY RECAP line, the
+# status of the task "Remove the LXC Set Status Once No LXC Member Is Present" (ok, changed or
+# skipped), and whether /var/lib/teamchat-status/lxc-set.json exists afterwards.
+playbooks/imports/play-teamchat.yml --tags teams when-hostvar=teamchat_owner_group
+
 # The private-name guard's pinned list is absent in this checkout (`scripts/qa-private-names.bash
 # pinned-state` prints absent), so a ccy container scans commits against the names its own
 # session's bus teaches and nothing else: names of other machines' installs reach the public

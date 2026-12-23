@@ -938,6 +938,16 @@
         enabled: "{{ tc_lxc_present_members | length > 0 }}"
       tags: [teams]
 
+    # The boot unit's verbs (lxc boot, lxc reconcile) leave the LXC set's status for ccy-sessions
+    # verify-restore to read. A host with no LXC member present runs neither again, so the last
+    # status would be read as a set to restore; it goes, after both units are settled above.
+    - name: Remove the LXC Set Status Once No LXC Member Is Present
+      ansible.builtin.file:
+        path: "{{ tc_status_root }}/lxc-set.json"
+        state: absent
+      when: tc_lxc_present_members | length == 0
+      tags: [teams]
+
     # Plan 00266 C.3 once let the owner group run `teamchat-admin lxc check-running` through a
     # sudoers rule. ccy-sessions verify-restore now reads the LXC set from the status the boot
     # unit's verb leaves in tc_status_root, with no privilege, so a host that got the rule loses it.
