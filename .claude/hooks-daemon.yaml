@@ -102,7 +102,7 @@ plan_workflow:
       - meta-deploy.bash
       - meta-deploy.list
       - _planlib.inc.bash
-    journal:                   # Plan journalling (daemon v3.40.0). All checks advise-only unless mode: block.
+    journal:                   # Plan journalling (daemon v3.40.0). Checks advise unless mode: block, but journal-dayfile-is-today has its own today_only_mode and blocks by default.
       enabled: true
       grandfather_before: 60   # plans 00001-00059 predate journalling — never nag them to add a JOURNAL/
 
