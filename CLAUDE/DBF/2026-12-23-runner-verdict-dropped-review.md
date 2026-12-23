@@ -2,7 +2,8 @@
 
 The first review by the `defence-before-fix:conformance-reviewer` agent, of the work at
 `0bfc3260a`, as it returned it. The report's Conformance review section records what resolved
-each finding. A second review, of the work at `5877d81fb`, follows in the next file revision.
+each finding. The second review, of the work at `f2742094f`, is
+`2026-12-23-runner-verdict-dropped-review-2.md`.
 
 **Verdict: the work conforms, but the remediation does not conform yet.** The rule, its red proof and the 40 fixes reproduce. The record has three gaps to close. The execx exclusion rests on a Part B sentence that does not hold. The loop-case referral cites the wrong section 4 bullet. The report overstates how the fixes were tested and gives no examined-versus-pattern record.
 
