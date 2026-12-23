@@ -215,6 +215,14 @@ class TestRealRepo(unittest.TestCase):
             ap.value_coupled_pins(REPO_ROOT),
         )
 
+    def test_the_value_couplings_of_this_checkout_are_exactly_the_teamchat_pair(self) -> None:
+        """The detector and the mapper both read `value_coupled_pins`, so nothing else holds
+        the derivation to the tree. A new coupling or a renamed key fails here, and a person
+        looks at whether it is one before this list changes."""
+        self.assertEqual(ap.value_coupled_pins(REPO_ROOT), [
+            ap.ValueCoupling(CCY_RELEASE_PIN, "ccy_teamchat_version", TEAMCHAT_RELEASE_PIN, "teamchat_version"),
+        ])
+
     def test_the_equality_the_drift_test_holds_between_two_pins_is_a_value_coupling(self) -> None:
         """The Go test ccy-release-drift is where the repository holds the teamchat pin equal to
         the ccy pin's record of it. Its constants and the YAML tag it reads the teamchat pin
