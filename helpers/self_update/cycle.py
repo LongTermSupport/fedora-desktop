@@ -36,6 +36,8 @@ boot means the reboot has not happened yet, so it is left alone.
 **The first cycle.** With no deployed record there is no basis for a diff, so every
 allowlisted play runs, and only once the clone's HEAD is proven pinned-signed: the gate
 judges only commits above HEAD, so nothing else vouches for HEAD itself. They are idempotent, and that run is what makes the record true.
+Since they run at HEAD's pins, every coupled-pin skip is announced: the mapper's answer for a
+change to every release pin (`Host.every_pin_plays`).
 
 **Alerts** go through one `alert` seam: the journal (stderr) always, then the install's
 optional sinks (`alerts`; a Slack webhook is the one there is). A sink that does not
@@ -68,7 +70,7 @@ from typing import Protocol, TextIO
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.play_lock import lock as play_lock
-from helpers.self_update import affected_plays, alerts, gate, published, update
+from helpers.self_update import affected_plays, alerts, coupled_pins, gate, published, update
 
 EXIT_OK = 0
 EXIT_REFUSED = 20
@@ -330,6 +332,7 @@ class Host(Protocol):
     def check_toolchain(self) -> str | None: ...
     def update(self, *, dry_run: bool) -> UpdateResult: ...
     def changed_plays(self, old: str, new: str) -> affected_plays.Report: ...
+    def every_pin_plays(self) -> affected_plays.Report: ...
     def allowlist(self) -> list[str]: ...
     def run_play(self, play: str) -> int: ...
     def notify(self, args: list[str]) -> int: ...
@@ -379,11 +382,21 @@ def _withdraw(host: Host, stderr: TextIO) -> None:
         stderr.write("self-update: the sessions could not be told the reboot is off; they still expect it\n")
 
 
+def _split_lines(report: affected_plays.Report) -> list[str]:
+    """One `SKIP-NOT-ALLOWED <play> coupled-pin <pin> ...` line per skipped play of `report.coupled`."""
+    return [
+        f"SKIP-NOT-ALLOWED {play} coupled-pin {' '.join(pin for skipped, pin in report.coupled if skipped == play)}"
+        for play in dict.fromkeys(play for play, _ in report.coupled)
+    ]
+
+
 def _plays_to_run(host: Host, deployed: str | None, head: str) -> tuple[tuple[str, ...], list[str]]:
     """The allowlisted plays whose inputs changed since `deployed`, and a `SKIP-NOT-ALLOWED`
-    line for each skipped play that reads a release pin one of them moves. Raises ValueError."""
+    line for each skipped play that reads a release pin one of them moves. A first cycle runs
+    every allowlisted play at HEAD's pins, so it moves every pin they read: its lines are the
+    mapper's for a change to every pin. Raises ValueError."""
     if deployed is None:
-        return tuple(host.allowlist()), []
+        return tuple(host.allowlist()), _split_lines(host.every_pin_plays())
     report = host.changed_plays(deployed, head)
     allowed = set(report.run) | set(host.allowlist())
     blind = sorted({play for play, _ in report.unresolved if play in allowed})
@@ -392,11 +405,7 @@ def _plays_to_run(host: Host, deployed: str | None, head: str) -> tuple[tuple[st
             f"{len(blind)} allowlisted play(s) hold a reference the mapper cannot follow, so a change "
             "to them could be missed"
         )
-    split = [
-        f"SKIP-NOT-ALLOWED {play} coupled-pin {' '.join(pin for skipped, pin in report.coupled if skipped == play)}"
-        for play in dict.fromkeys(play for play, _ in report.coupled)
-    ]
-    return tuple(report.run), split
+    return tuple(report.run), _split_lines(report)
 
 
 def _announce_split(
@@ -912,6 +921,10 @@ class RealHost:
 
     def changed_plays(self, old: str, new: str) -> affected_plays.Report:
         return affected_plays.decide(self._clone, affected_plays.changed_between(self._clone, old, new))
+
+    def every_pin_plays(self) -> affected_plays.Report:
+        # The detector's question (coupled_pins --sweep): every pin changed at once.
+        return affected_plays.decide(self._clone, coupled_pins.pin_files(self._clone))
 
     def allowlist(self) -> list[str]:
         return affected_plays.load_allowlist(self._clone)

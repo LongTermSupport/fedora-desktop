@@ -185,7 +185,9 @@ source and fails on one that is not classified):
   cycle with nothing to run says nothing more, so the host holds the two releases until the
   main run, with that `deployed` result as the last word: the owner's choice (ii), the
   allowlist never widened here. A first cycle (no `deployed` record) runs every allowlisted
-  play from no base commit, computes no skipped set and announces no split;
+  play from no base commit, at HEAD's pins, so it moves every pin they read: it announces the
+  whole coupled set, the mapper's answer for a change to every release pin (`decide` over
+  every pin file, the set `coupled_pins --sweep` reports), in the same lines and the same way;
 - failed: `refused`, `config-invalid`, `play-failed`, `unwarnable`, `cancelled`,
   `reboot-failed`, `verify-failed`, `unrestorable-sessions` (fedora-desktop#108: before
   anyone is warned, `ccy-sessions restore --check` found a recorded session the restore after

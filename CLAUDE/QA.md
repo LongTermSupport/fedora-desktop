@@ -4524,9 +4524,10 @@ runs or would run. The rule cannot say such a play reads a pin, so it is no find
 pin has an allowlisted reader, the detector names each one on an `UNFOLLOWED <play> <where>`
 line, and a real-tree test holds the list (today `play-self-update.yml`, whose one is the
 password file path read from `ansible.cfg`), so a new one fails and a person reads it. The
-cycle's first run (no `deployed` record) runs every allowlisted play from no base commit, so
-it computes no skipped set and announces no split: the plays off the list are owed to the main
-run as on any fresh host. A Go module coupling is read only from a go.mod `require` and a
+cycle's first run (no `deployed` record) has no base commit, so the rule's changed-path check
+does not apply to it; it runs every allowlisted play at HEAD's pins and announces the whole
+coupled set instead, the mapper's answer for a change to every pin file (the set `--sweep`
+reports), held by `test_cycle.py::TestFirstCycleCoupledPinSkip`. A Go module coupling is read only from a go.mod `require` and a
 pin's key name: a pin that holds a module's version under a key that does not name the module,
 a version a command takes some other way (an ldflag set from a pin, a value read from a
 release's files at play time) or a pseudo-version a pin spells as a commit hash is not seen.
