@@ -252,8 +252,8 @@ boot_enabled = task("Enable the LXC Boot Unit While an LXC Member Is Present", "
 if len(starts_conditions) != 1 or not isinstance(print_argv, str):
     sys.exit("the play has no one input condition on teamchat_lxc_seat_restore_starts_containers, or its print argv is not one template")
 
-# The boot unit's last status of the LXC set goes once no LXC member is present, after the record
-# unit's stop, so verify-restore finds no set to restore on a host that retired its LXC seats.
+# The boot unit's last status of the LXC set goes once no LXC member is present, after both unit
+# tasks and in the teams part only, so a host that retired its LXC seats keeps no set status.
 status_name = "Remove the LXC Set Status Once No LXC Member Is Present"
 status_task = task(status_name, "ansible.builtin.file")
 status_file = status_task["ansible.builtin.file"]
@@ -261,8 +261,13 @@ names = [t.get("name") for t in play["tasks"]]
 status_path = status_file.get("path", "").replace("{{ tc_status_root }}", play["vars"]["tc_status_root"])
 if status_file.get("state") != "absent" or status_path != "/var/lib/teamchat-status/lxc-set.json":
     sys.exit(f"{status_name!r} does not remove /var/lib/teamchat-status/lxc-set.json: {status_file!r}")
-if names.index(status_name) < names.index("Run the LXC Record Unit While an LXC Member Is Present"):
-    sys.exit(f"{status_name!r} runs before the record unit is stopped")
+for unit_task in ("Run the LXC Record Unit While an LXC Member Is Present",
+                  "Enable the LXC Boot Unit While an LXC Member Is Present"):
+    if names.index(status_name) < names.index(unit_task):
+        sys.exit(f"{status_name!r} runs before {unit_task!r}")
+# Only the teams part removes it: an always tag would remove it on every tagged run.
+if status_task.get("tags") != ["teams"]:
+    sys.exit(f"{status_name!r} is tagged {status_task.get('tags')!r}, not [teams]")
 if not isinstance(status_task.get("when"), str):
     sys.exit(f"{status_name!r} has no one when condition")
 
