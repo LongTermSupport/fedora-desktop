@@ -219,8 +219,12 @@ func appendJSONString(out []byte, s string) []byte {
 // Parse decodes one JSON document by A 2.1's rules: valid UTF-8, no lone surrogate escape, no
 // repeated key, integers only within plus or minus 2^53-1, JSON whitespace only, nothing after
 // the value. It repairs nothing.
-func Parse(data []byte) (Value, error) {
-	p := parser{data: data}
+func Parse(data []byte) (Value, error) { return parseWith(data, true) }
+
+// parseWith is Parse with the plain-string fast path on or off; the tests hold the fast path to the
+// general one.
+func parseWith(data []byte, fast bool) (Value, error) {
+	p := parser{data: data, fast: fast}
 	p.space()
 	v, err := p.value(0)
 	if err != nil {
@@ -236,6 +240,8 @@ func Parse(data []byte) (Value, error) {
 type parser struct {
 	data []byte
 	pos  int
+	// fast takes a string with nothing to unescape straight from the input.
+	fast bool
 }
 
 func (p *parser) fail(rule string) error {
@@ -404,8 +410,33 @@ func (p *parser) member(depth int, seen map[string]bool) (Member, error) {
 	return M(key, val), nil
 }
 
+// plainString is the string at p.pos (just past the opening quote) when it is printable ASCII with
+// no escape: the input between the quotes, taken whole, and p.pos moves past the closing quote. Any
+// other string, and one that is not closed, is left untouched for the general path to read from its
+// first byte, so its error and position are the general path's.
+func (p *parser) plainString() (string, bool) {
+	if !p.fast {
+		return "", false
+	}
+	for end := p.pos; end < len(p.data); end++ {
+		c := p.data[end]
+		if c == '"' {
+			s := string(p.data[p.pos:end])
+			p.pos = end + 1
+			return s, true
+		}
+		if c == '\\' || c < 0x20 || c >= utf8.RuneSelf {
+			return "", false
+		}
+	}
+	return "", false
+}
+
 func (p *parser) str() (string, error) {
 	p.pos++
+	if s, ok := p.plainString(); ok {
+		return s, nil
+	}
 	var out []byte
 	for {
 		if p.pos >= len(p.data) {
@@ -444,8 +475,7 @@ func (p *parser) escape() (rune, error) {
 	if p.pos+1 >= len(p.data) {
 		return 0, p.fail("a string is not closed")
 	}
-	simple := map[byte]rune{'"': '"', '\\': '\\', '/': '/', 'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t'}
-	if r, ok := simple[p.data[p.pos+1]]; ok {
+	if r, ok := simpleEscape(p.data[p.pos+1]); ok {
 		p.pos += 2
 		return r, nil
 	}
@@ -470,6 +500,25 @@ func (p *parser) escape() (rune, error) {
 		return 0, p.fail("a lone high surrogate escape")
 	}
 	return utf16.DecodeRune(first, second), nil
+}
+
+// simpleEscape is the rune a one-character escape stands for.
+func simpleEscape(c byte) (rune, bool) {
+	switch c {
+	case '"', '\\', '/':
+		return rune(c), true
+	case 'b':
+		return '\b', true
+	case 'f':
+		return '\f', true
+	case 'n':
+		return '\n', true
+	case 'r':
+		return '\r', true
+	case 't':
+		return '\t', true
+	}
+	return 0, false
 }
 
 // hex4 reads `\uXXXX` at p.pos.
