@@ -1271,6 +1271,55 @@ class TestDecide(FixtureCase):
             ap.candidate_plays(self.fx.root)
 
 
+class TestCoupledPins(FixtureCase):
+    """A pin an allowlisted play and a play off the list both read: its skipped reader is
+    named with the pin (rule coupled-pin-skipped-silently), so the cycle can say so."""
+
+    PIN = "files/usr/local/share/tool/tool-release.pin"
+
+    def _reader(self, rel: str, src: str) -> str:
+        return self.fx.play(rel, f"""
+            - hosts: desktop
+              tasks:
+                - ansible.builtin.copy:
+                    src: "{ROOT}/{src}"
+        """)
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.fx.file(self.PIN)
+        self.fx.file("files/other/tool")
+        self.allowed = self._reader("playbooks/imports/play-allowed.yml", self.PIN)
+        self.other = self._reader("playbooks/imports/play-other.yml", self.PIN)
+        self.plain = self._reader("playbooks/imports/play-plain.yml", "files/other/tool")
+        self.fx.allow([self.allowed])
+
+    def test_the_skipped_reader_of_a_coupled_pin_is_named_with_it(self) -> None:
+        report = ap.decide(self.fx.root, [self.PIN, "files/other/tool"])
+        self.assertEqual(report.run, [self.allowed])
+        self.assertEqual(report.skipped, [self.other, self.plain])
+        self.assertEqual(report.coupled, [(self.other, self.PIN)])
+
+    def test_a_pin_no_running_play_reads_couples_nothing(self) -> None:
+        self.fx.allow([self.plain])
+        self.assertEqual(ap.decide(self.fx.root, [self.PIN]).coupled, [])
+
+    def test_a_shared_input_that_is_not_a_pin_couples_nothing(self) -> None:
+        self._reader("playbooks/imports/play-other.yml", "files/other/tool")
+        self._reader("playbooks/imports/play-allowed.yml", "files/other/tool")
+        self.assertEqual(ap.decide(self.fx.root, ["files/other/tool"]).coupled, [])
+
+    def test_the_skip_line_names_the_pin(self) -> None:
+        out, err = io.StringIO(), io.StringIO()
+        code = ap.main(["--repo-root", self.fx.root, "--changed", self.PIN, "files/other/tool"], stdout=out, stderr=err)
+        self.assertEqual(code, ap.EXIT_OK, err.getvalue())
+        self.assertEqual(out.getvalue().splitlines(), [
+            f"RUN {self.allowed}",
+            f"SKIP-NOT-ALLOWED {self.other} coupled-pin {self.PIN}",
+            f"SKIP-NOT-ALLOWED {self.plain}",
+        ])
+
+
 class TestCli(FixtureCase):
     def _main(self, *argv: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()

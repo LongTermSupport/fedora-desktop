@@ -174,7 +174,10 @@ Outcomes, as `helpers/self_update/published.py` classifies them (a test reads th
 source and fails on one that is not classified):
 
 - ok: `nothing`, `deployed`;
-- in progress: `rebooting`;
+- in progress: `rebooting`; `coupled-pin-skipped` (issue #763: written and announced at
+  phase `plan`, before the first play, when a release pin the plays move is read by a play
+  off the allowlist; its detail is one `SKIP-NOT-ALLOWED <play> coupled-pin <pin>` per such
+  play, which is left to the main run; the plays and the countdown follow);
 - failed: `refused`, `config-invalid`, `play-failed`, `unwarnable`, `cancelled`,
   `reboot-failed`, `verify-failed`, `unrestorable-sessions` (fedora-desktop#108: before
   anyone is warned, `ccy-sessions restore --check` found a recorded session the restore after

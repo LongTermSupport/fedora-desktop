@@ -72,7 +72,9 @@ Run it:
   python3 -m helpers.self_update.affected_plays --changed PATH [PATH ...]
 
 stdout carries only marker lines: `RUN <play>`, `SKIP-NOT-ALLOWED <play>`,
-`UNRESOLVED <play> <where>: <value>`. Exit: 0 answered; 1 answered, but an allowlisted
+`UNRESOLVED <play> <where>: <value>`. A skipped play that reads a changed release pin
+(`PIN_FILE`) a play that runs reads too is `SKIP-NOT-ALLOWED <play> coupled-pin <pin> ...`:
+the host is left with two releases of it (rule coupled-pin-skipped-silently). Exit: 0 answered; 1 answered, but an allowlisted
 play has a reference that could not be followed; 2 no answer (bad allowlist, git failed).
 """
 
@@ -316,6 +318,9 @@ class Report:
     run: list[str]
     skipped: list[str]
     unresolved: list[tuple[str, str]]
+    #: (skipped play, changed pin) for a pin a play in `run` reads too: the host is left with
+    #: two releases of it, so the cycle announces each one.
+    coupled: list[tuple[str, str]] = field(default_factory=list)
 
 
 def affects(inputs: Inputs, path: str) -> bool:
@@ -1133,14 +1138,19 @@ def load_allowlist(repo_root: str) -> list[str]:
 def decide(repo_root: str, changed: list[str]) -> Report:
     allowed = load_allowlist(repo_root)
     run, skipped, unresolved = [], [], []
+    pins = [path for path in changed if PIN_FILE.fullmatch(path)]
+    pins_read: dict[str, list[str]] = {}
     for play in candidate_plays(repo_root):
         inputs = play_inputs(repo_root, play)
         hit = any(affects(inputs, path) for path in changed)
         if hit:
             (run if play in allowed else skipped).append(play)
+            pins_read[play] = [pin for pin in pins if affects(inputs, pin)]
         if hit or play in allowed:
             unresolved.extend((play, where) for where in inputs.unresolved)
-    return Report(run=run, skipped=skipped, unresolved=unresolved)
+    moved = {pin for play in run for pin in pins_read[play]}
+    coupled = [(play, pin) for play in skipped for pin in pins_read[play] if pin in moved]
+    return Report(run=run, skipped=skipped, unresolved=unresolved, coupled=coupled)
 
 
 def changed_between(repo_root: str, old: str, new: str) -> list[str]:
@@ -1184,7 +1194,8 @@ def main(argv: list[str] | None = None, *, stdout: TextIO | None = None, stderr:
     for play in report.run:
         out.write(f"RUN {play}\n")
     for play in report.skipped:
-        out.write(f"SKIP-NOT-ALLOWED {play}\n")
+        pins = [pin for skipped, pin in report.coupled if skipped == play]
+        out.write(f"SKIP-NOT-ALLOWED {play}{' coupled-pin ' + ' '.join(pins) if pins else ''}\n")
     for play, where in report.unresolved:
         out.write(f"UNRESOLVED {play} {where}\n")
     allowed = set(load_allowlist(args.repo_root))

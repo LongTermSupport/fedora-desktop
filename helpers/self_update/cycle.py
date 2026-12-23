@@ -18,7 +18,10 @@ and the next one must still owe those plays. Before the first play, check that t
 system ansible-core and its collections are root-owned, and that the user's PATH finds
 exactly that ansible (D5). Run each play as the user, with the become and vault passwords
 on descriptors (see `password_pipe`) and no code search path in the user's home (see
-`play_environment`), stopping at the first failure, with no reboot (D8). When every play has succeeded, record the commit as
+`play_environment`), stopping at the first failure, with no reboot (D8). A release pin those
+plays move that a play off the allowlist reads too (the mapper's `coupled`) is announced
+before the first play, naming the play and the pin, and that play is left to the main run
+(rule coupled-pin-skipped-silently, issue #763). When every play has succeeded, record the commit as
 deployed and the post-boot check as owed. Then ask `ccy-sessions restore --check` (the
 just-deployed one) whether every recorded session can be restored after the reboot; when one
 cannot, hold the reboot, announce it, and leave it owed (fedora-desktop#108). Only then warn
@@ -370,10 +373,11 @@ def _withdraw(host: Host, stderr: TextIO) -> None:
         stderr.write("self-update: the sessions could not be told the reboot is off; they still expect it\n")
 
 
-def _plays_to_run(host: Host, deployed: str | None, head: str) -> tuple[str, ...]:
-    """The allowlisted plays whose inputs changed since `deployed`. Raises ValueError."""
+def _plays_to_run(host: Host, deployed: str | None, head: str) -> tuple[tuple[str, ...], list[str]]:
+    """The allowlisted plays whose inputs changed since `deployed`, and a `SKIP-NOT-ALLOWED`
+    line for each skipped play that reads a release pin one of them moves. Raises ValueError."""
     if deployed is None:
-        return tuple(host.allowlist())
+        return tuple(host.allowlist()), []
     report = host.changed_plays(deployed, head)
     allowed = set(report.run) | set(host.allowlist())
     blind = sorted({play for play, _ in report.unresolved if play in allowed})
@@ -382,7 +386,33 @@ def _plays_to_run(host: Host, deployed: str | None, head: str) -> tuple[str, ...
             f"{len(blind)} allowlisted play(s) hold a reference the mapper cannot follow, so a change "
             "to them could be missed"
         )
-    return tuple(report.run)
+    split = [
+        f"SKIP-NOT-ALLOWED {play} coupled-pin {' '.join(pin for skipped, pin in report.coupled if skipped == play)}"
+        for play in dict.fromkeys(play for play, _ in report.coupled)
+    ]
+    return tuple(report.run), split
+
+
+def _announce_split(
+    state: State, host: Host, stderr: TextIO, split: list[str], *, old: str, new: str, tag: str,
+    plays: tuple[str, ...],
+) -> None:
+    """A coupled pin's skipped play is never silent (rule coupled-pin-skipped-silently): the
+    journal and the sinks name the play and the pin, and the play is left to the main run,
+    since what runs unattended is the allowlist's, never widened here."""
+    for line in split:
+        stderr.write(f"self-update: {line}\n")
+    record = {
+        "at": host.now(), "phase": "plan", "outcome": "coupled-pin-skipped", "old": old, "new": new,
+        "tag": tag, "plays": " ".join(plays), "alert": "",
+        "detail": "a release pin these plays move is read by a play that does not run unattended, so the "
+                  "host holds two releases of it until the main run (run.bash) runs that play: "
+                  + "; ".join(split),
+    }
+    state.write_result(record)
+    undelivered = alert(record, host, stderr)
+    if undelivered:
+        state.write_result({**record, "alert": undelivered})
 
 
 def run_cycle(config: Config, host: Host, state: State, *, dry_run: bool, stdout: TextIO, stderr: TextIO) -> int:
@@ -430,7 +460,7 @@ def run_cycle(config: Config, host: Host, state: State, *, dry_run: bool, stdout
                        old=deployed or "", new=head, tag=tag)
 
     try:
-        plays = _plays_to_run(host, deployed, head)
+        plays, split = _plays_to_run(host, deployed, head)
     except ValueError as error:
         stderr.write(f"self-update: {error}\n")
         if dry_run:
@@ -453,6 +483,8 @@ def run_cycle(config: Config, host: Host, state: State, *, dry_run: bool, stdout
     if dry_run:
         for play in plays:
             stdout.write(f"RUN {play}\n")
+        for line in split:
+            stdout.write(f"{line}\n")
         stdout.write("SELF-UPDATE-CYCLE dry-run\n")
         return EXIT_OK
 
@@ -461,6 +493,8 @@ def run_cycle(config: Config, host: Host, state: State, *, dry_run: bool, stdout
         return _finish(state, host, stdout, stderr, code=EXIT_OK, phase="plan", outcome="nothing",
                        old=deployed or "", new=head, tag=tag)
 
+    if split:
+        _announce_split(state, host, stderr, split, old=deployed or "", new=head, tag=tag, plays=plays)
     for play in plays:
         rc = host.run_play(play)
         if rc != 0:

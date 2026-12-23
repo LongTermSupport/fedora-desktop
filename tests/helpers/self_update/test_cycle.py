@@ -916,6 +916,51 @@ class TestCancelOnSignal(unittest.TestCase):
         self.assertIs(signal.getsignal(signal.SIGTERM), before)
 
 
+FREEZE = "playbooks/imports/optional/common/play-podfreeze.yml"
+CCY_PIN = "files/usr/local/share/ccy/ccy-release.pin"
+
+
+class TestCoupledPinSkip(CycleCase):
+    """A pin the allowlisted play moves that a skipped play reads too leaves two releases on the
+    host; the cycle says so, naming the play and the pin, and leaves that play to the main run
+    (rule coupled-pin-skipped-silently)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.state.write_deployed(OLD)
+        self.host.report = Report(run=[PLAY], skipped=[FREEZE], unresolved=[], coupled=[(FREEZE, CCY_PIN)])
+
+    def test_it_is_announced_before_the_first_play_naming_the_play_and_the_pin(self) -> None:
+        code, _, err = self.run_cycle()
+        self.assertEqual(code, cycle.EXIT_OK, "the allowlisted play still runs and the cycle reboots")
+        self.assertLess(self.host.calls.index("alert coupled-pin-skipped"), self.host.calls.index(f"play {PLAY}"))
+        sent = self.host.alerts_sent[0]
+        self.assertEqual((sent["phase"], sent["outcome"]), ("plan", "coupled-pin-skipped"))
+        self.assertIn(f"SKIP-NOT-ALLOWED {FREEZE} coupled-pin {CCY_PIN}", sent["detail"])
+        self.assertIn("main run", sent["detail"])
+        self.assertIn(f"SKIP-NOT-ALLOWED {FREEZE} coupled-pin {CCY_PIN}", err)
+        self.assertNotIn(f"play {FREEZE}", self.host.calls, "the allowlist is not widened")
+        self.assertIn("reboot", self.host.calls)
+
+    def test_a_lost_alert_is_recorded_and_the_cycle_goes_on(self) -> None:
+        self.host.alert_failures = ["slack: HTTP 500"]
+        code, _, err = self.run_cycle()
+        self.assertEqual(code, cycle.EXIT_OK)
+        self.assertIn("slack: HTTP 500", err)
+        self.assertIn(f"play {PLAY}", self.host.calls)
+
+    def test_a_dry_run_names_it_and_announces_nothing(self) -> None:
+        code, out, _ = self.run_cycle(dry_run=True)
+        self.assertEqual(code, cycle.EXIT_OK)
+        self.assertIn(f"SKIP-NOT-ALLOWED {FREEZE} coupled-pin {CCY_PIN}", out.splitlines())
+        self.assertEqual(self.host.alerts_sent, [])
+
+    def test_a_skip_that_is_not_coupled_announces_nothing(self) -> None:
+        self.host.report = Report(run=[PLAY], skipped=[FREEZE], unresolved=[])
+        self.run_cycle()
+        self.assertEqual(self.host.alerts_sent, [])
+
+
 class TestDryRun(CycleCase):
     def test_a_dry_run_names_the_plays_and_changes_nothing(self) -> None:
         self.state.write_deployed(OLD)

@@ -1677,6 +1677,11 @@ everything it installed.
   down (`ccy-sessions wind-down`: each finishes its turn and compacts while its prompt cache
   is warm, within ten minutes), and reboots. The sessions come back through the boot-time
   restore, and a post-boot unit checks they did.
+- When the commit moves a release pin (`files/usr/local/share/<tool>/*.pin`) that a play off
+  the allowlist reads too (the freeze tools read the ccy pin), that play does not run
+  unattended. The cycle alerts before its first play (`coupled-pin-skipped`, in the journal
+  and Slack), naming the play and the pin; run that play through the main run to bring the
+  host back to one release.
 - A failed play means no reboot. The host-health report (login snippet and
   `fedora-desktop-health`) shows a cycle that failed, one that has recorded nothing for
   more than three days, and a reboot whose post-boot check never ran. It reads a copy of
