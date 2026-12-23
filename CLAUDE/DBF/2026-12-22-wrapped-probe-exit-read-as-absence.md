@@ -1421,6 +1421,28 @@ Slips and refusals during the review fixes:
   statements). It is held off this line, blocked on the owner's decision in #749.
 - Outside the class, filed on its own: #750 (`lan-scan`'s sudo re-run drops the subcommand).
 
+### Unit U1: `shutdown-with-update`
+
+- `e0979bb76` cuts code lines and statements and changes no behaviour. The measure goes from
+  284/10/295 to 254/10/272. 55 captured cases give byte-identical stdout, stderr and exit status
+  before and after: help, a bad option, no argument, and each message path. That commit on its
+  own fails `qa-bash-limits`, because the file is then under its row; the row is lowered only in
+  the green commit, and a landing is a merge, so its tip is what is judged.
+- `695f22b63` red, then `8c32e4f1d` green, for `getent passwd` (line 247). getent's 2 is "no
+  passwd entry". Any other exit refuses, naming getent and its exit code, where every failure
+  used to give the same "no entry" refusal. The measure is 258/10/278, and the row is lowered
+  to that.
+- Blocked, not fixed: two findings whose red tests could not be written. The guard that checks
+  scripts written through Write or Edit (R-SECRET-SCRIPT-AUTHOR) refused the suite edit. It
+  read a regular-expression fragment in a test check as a protected path: the hooks daemon's
+  known pattern-match defect, its issue #737, whose fix is due in v3.80.17. No test is written
+  around the refusal; both are fixed once that release lands.
+  - Line 302: the pipx and rustup probe through `sudo -u <user> -H bash -lc "command -v <tool>"`
+    reads sudo's own failure and bash's (2, 126, 127) as "not installed for this user", so the
+    update skips that tool silently.
+  - Line 315: `pgrep -f "[a]kmods"` reads pgrep's 2 (a bad pattern) and 3 (a fatal error) as
+    "akmods is not running", and the systemctl text then decides alone.
+
 ## Decisions referred to the owner
 
 1. **Finding 6, `src-go/internal/lightning/watch/tripwire.go:549`, in a frozen tree.** The tree
