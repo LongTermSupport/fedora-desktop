@@ -695,6 +695,7 @@ tasks/podman-store-repair.yml:podman_store_tempdir_entries	find	default	tasks/po
 tasks/podman-store-repair.yml:podman_store_tempdir_entries	find	default	tasks/podman-store-repair.yml	is skipped	1	out	a module result whose failure fails the play; no program exit is read as an answer
 tasks/podman-store-repair.yml:podman_store_tempdir_sizes	command	default	tasks/podman-store-repair.yml	results	1	out	its non-zero exit fails the play, so no read sees a failed run as an answer (a failure folded in its script is the script form, slice 3)
 tasks/podman-store-repair.yml:podman_store_tempdirs_stat	stat	default	tasks/podman-store-repair.yml	stat	1	out	a module result whose failure fails the play; no program exit is read as an answer
+tasks/probe-lib.yml:probe_lib_dir	file	default	tasks/probe-lib.yml	is changed	1	out	a module result whose failure fails the play; no program exit is read as an answer
 tasks/save-secret.yml:save_secret_encrypted	command	off	tasks/save-secret.yml	msg	1	out	probe-then-fail: a fail or assert stops the play on every failure of the probe, and every other read is behind it
 tasks/save-secret.yml:save_secret_encrypted	command	off	tasks/save-secret.yml	rc	2	out	probe-then-fail: a fail or assert stops the play on every failure of the probe, and every other read is behind it
 tasks/save-secret.yml:save_secret_encrypted	command	off	tasks/save-secret.yml	stderr	1	out	probe-then-fail: a fail or assert stops the play on every failure of the probe, and every other read is behind it
