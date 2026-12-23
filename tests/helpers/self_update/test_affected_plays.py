@@ -1395,6 +1395,19 @@ class TestRealRepo(unittest.TestCase):
             with self.subTest(pin=pin):
                 self.assertIn(CLAUDE_PLAY, report.run)
 
+    def test_the_main_run_provisions_teamchat_before_the_claude_play_installs_it(self) -> None:
+        """The claude play installs the pinned teamchat into the group and directories that only
+        the teamchat play creates, and refuses where they are absent; the teamchat play stays
+        after the vpn play, since a team may listen on a WireGuard address."""
+        with open(os.path.join(REPO_ROOT, "playbooks", "playbook-main.yml"), encoding="utf-8") as main:
+            order = [
+                os.path.basename(line.split(":", 1)[1].strip())
+                for line in main
+                if line.lstrip("- ").startswith("import_playbook:")
+            ]
+        self.assertLess(order.index("play-vpn.yml"), order.index("play-teamchat.yml"))
+        self.assertLess(order.index("play-teamchat.yml"), order.index(os.path.basename(CLAUDE_PLAY)))
+
     def test_the_seeded_allowlist_is_the_claude_play(self) -> None:
         self.assertEqual(ap.load_allowlist(REPO_ROOT), [CLAUDE_PLAY])
 
