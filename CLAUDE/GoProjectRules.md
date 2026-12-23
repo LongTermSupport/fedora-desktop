@@ -5858,8 +5858,9 @@ run cut short was judged as govulncheck's own answer. An independent search
 
 **What it flags**, outside test files: a read of `Code` of a `proc.Result` (a variable, a field
 path such as `s.last`, or a call's result) in a function that does not read both `TimedOut` and
-`Leftover` of the same Result, does not hand the Result on whole (returned, passed or stored),
-and did not get it from a function that judges its run. A function judges its run when it
+`Leftover` of the same Result, does not return the Result whole, and did not get it from a
+function that judges its run. A Result passed to a call or stored still counts as this
+function's to judge: nothing says the callee judged it. A function judges its run when it
 returns a Result whose two verdicts it read; that is exported as a fact, so a caller in another
 package of a judging wrapper such as `runTool` is not flagged. Each assignment gives a Result a
 new value, so one variable reused for two runs is judged run by run. A `Code` read off any other
@@ -5875,10 +5876,12 @@ the code it hands back.
 - Red, fixture: `testdata/runnerverdict` (the code read with neither verdict, with only
   `TimedOut`, with only `Leftover`, in a `switch`, off a call, through a field path, in a
   closure, after a cross-package wrapper that reads one verdict only, and a variable reused for a
-  second run after only the first was judged: 9 findings; both verdicts read, the Result returned
-  or passed whole, a built Result, output read without the code, a judging wrapper in the same
+  second run after only the first was judged, and a Result printed then read by its code: 10
+  findings; both verdicts read, the Result returned whole or passed to a judge that does not read
+  its code, a built Result, output read without the code, a judging wrapper in the same
   and in another package, a reused variable judged run by run, and a test reading a fake's code:
-  clean). The reuse case was added red on its own (`bcb32219f`), before the rule followed it.
+  clean). The reuse case was added red on its own (`bcb32219f`), before the rule followed it,
+  and the printed case likewise (`4b80b1134`), before a passed Result stopped counting as judged.
 - Red, real tree: 40 findings in `src-go/qa`, 0 in `src-go`.
 
 ### project_exit_folded_to_absence

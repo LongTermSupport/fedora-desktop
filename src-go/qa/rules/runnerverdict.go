@@ -19,8 +19,9 @@ var RunnerVerdictDropped = &analysis.Analyzer{
 	Name: "project_runner_verdict_dropped",
 	Doc: `project_runner_verdict_dropped flags, outside test files, a read of the Code of a qa runner
 Result (qa/internal/proc) in a function that does not also read both of that Result's runner
-verdicts, TimedOut and Leftover, and does not hand the Result on whole (return it, pass it to a
-call, store or assign it), where the code that reads it is judged instead.
+verdicts, TimedOut and Leftover, and does not return the Result whole to its caller, where the
+caller's reads are judged instead. A Result passed to a call or stored does not count: nothing
+says the callee judged it, and a Code read in this function is this function's own.
 
 The runner keeps two verdicts beside the child's exit status: TimedOut, that the deadline passed
 and the command's process group was killed, and Leftover, that the command ended but a process it
@@ -49,11 +50,11 @@ judges it.`,
 }
 
 // resultUse is what one function does with one Result: where it first reads Code, whether it
-// reads each verdict, hands the Result on, returns it, or got it from a function that judged it.
+// reads each verdict, returns it whole, or got it from a function that judged it.
 type resultUse struct {
 	code               ast.Node
 	leftover, timedOut bool
-	handedOn, returned bool
+	returned           bool
 	judged             bool
 }
 
@@ -181,7 +182,7 @@ func judgeRunnerVerdicts(pass *analysis.Pass, body *ast.BlockStmt) {
 	}
 	for _, key := range uses.order {
 		u := uses.byKey[key]
-		if u.code != nil && !u.handedOn && !u.judged && (!u.leftover || !u.timedOut) {
+		if u.code != nil && !u.returned && !u.judged && (!u.leftover || !u.timedOut) {
 			pass.Reportf(u.code.Pos(), runnerVerdictMessage)
 		}
 	}
@@ -189,7 +190,7 @@ func judgeRunnerVerdicts(pass *analysis.Pass, body *ast.BlockStmt) {
 
 // collectResultUses is every use body makes of a Result. It reports nothing.
 func collectResultUses(pass *analysis.Pass, body *ast.BlockStmt) *resultUses {
-	selected, written := selectorRoles(body)
+	written := writtenExprs(body)
 	uses := &resultUses{byKey: map[string]*resultUse{}, assigned: map[string][]token.Pos{}}
 	recordAssignments(pass, uses, body)
 	ast.Inspect(body, func(n ast.Node) bool {
@@ -198,9 +199,6 @@ func collectResultUses(pass *analysis.Pass, body *ast.BlockStmt) *resultUses {
 			markReturned(pass, uses, n)
 		case *ast.AssignStmt:
 			markJudged(pass, uses, n)
-		}
-		if expr, ok := n.(ast.Expr); ok && !selected[expr] && !written[expr] {
-			markHandedOn(pass, uses, expr)
 		}
 		return true
 	})
@@ -213,27 +211,17 @@ func collectResultUses(pass *analysis.Pass, body *ast.BlockStmt) *resultUses {
 	return uses
 }
 
-// markHandedOn records a Result expression used whole (passed, stored, assigned), unless it only
-// declares its variable or is returned.
-func markHandedOn(pass *analysis.Pass, uses *resultUses, expr ast.Expr) {
-	if !isProcResult(pass.TypesInfo.TypeOf(expr)) || isDefinition(pass, expr) {
-		return
-	}
-	if key, keyed := uses.key(pass, expr); keyed && !uses.of(key).returned {
-		uses.of(key).handedOn = true
-	}
-}
-
 // markReturned records each Result ret returns whole: handed on to the caller, which is judged
-// where it reads it, and the mark of a function that judges its run.
+// where it reads it, and the mark of a function that judges its run. A Result passed to a call
+// or stored is not handed on: nothing says the callee judged it, and a Code read here is this
+// function's own.
 func markReturned(pass *analysis.Pass, uses *resultUses, ret *ast.ReturnStmt) {
 	for _, r := range ret.Results {
 		if !isProcResult(pass.TypesInfo.TypeOf(r)) {
 			continue
 		}
 		if key, keyed := uses.key(pass, r); keyed {
-			u := uses.of(key)
-			u.returned, u.handedOn = true, true
+			uses.of(key).returned = true
 		}
 	}
 }
@@ -287,22 +275,19 @@ func markField(pass *analysis.Pass, uses *resultUses, sel *ast.SelectorExpr) {
 	}
 }
 
-// selectorRoles is, for body, the expressions that are the operand of a selector (res in
-// res.Code) and those an assignment writes (res.Code in res.Code = 2, res in res, err = ...).
-func selectorRoles(body *ast.BlockStmt) (selected, written map[ast.Expr]bool) {
-	selected, written = map[ast.Expr]bool{}, map[ast.Expr]bool{}
+// writtenExprs is, for body, the expressions an assignment writes (res.Code in res.Code = 2),
+// which read nothing of a run.
+func writtenExprs(body *ast.BlockStmt) map[ast.Expr]bool {
+	written := map[ast.Expr]bool{}
 	ast.Inspect(body, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.SelectorExpr:
-			selected[n.X] = true
-		case *ast.AssignStmt:
-			for _, lhs := range n.Lhs {
+		if as, ok := n.(*ast.AssignStmt); ok {
+			for _, lhs := range as.Lhs {
 				written[lhs] = true
 			}
 		}
 		return true
 	})
-	return selected, written
+	return written
 }
 
 // resultKey names the Result expr denotes within one function: a variable by its object, a
@@ -319,13 +304,6 @@ func resultKey(pass *analysis.Pass, expr ast.Expr) (string, bool) {
 		return "sel " + types.ExprString(e), true
 	}
 	return "", false
-}
-
-// isDefinition is whether expr is an identifier that declares its variable (a parameter, a var
-// or := name), which hands nothing on.
-func isDefinition(pass *analysis.Pass, expr ast.Expr) bool {
-	id, ok := ast.Unparen(expr).(*ast.Ident)
-	return ok && pass.TypesInfo.Defs[id] != nil
 }
 
 // isProcResult is whether t is the qa runner's Result, or a pointer to it.
