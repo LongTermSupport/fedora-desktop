@@ -1,9 +1,9 @@
 # Defence Before Fix report: a coupled pin the unattended self-update skips silently (issue #763)
 
 Addresses #763. Plan 00137 (unattended server self-update). Branch `fix-selfupdate-teamchat-pin`,
-24 commits over `origin/F44` before this report's commit, code tip `b727ec690`.
+code tip `7dce4d47d` (the conformance review's F1 and F2 work, four commits after `26efcdacb`).
 
-**Status: draft for the conformance reviewer. The conformance review has not run.**
+**Status: draft for the conformance reviewer. The first conformance review ran; the second is pending.**
 
 ## Specification followed
 
@@ -115,11 +115,14 @@ the journal and an alert, and that the deployed record repeats it. Added with th
 - **Limits** (from `CLAUDE/QA.md`): a play off the list that reads a pin through a reference the
   mapper cannot follow is no finding but is named on an `UNFOLLOWED <play> <where>` line, and a
   real-tree test holds that list (today `play-self-update.yml`, the password file path read from
-  `ansible.cfg`). The cycle's first run (no `deployed` record) computes no skipped set and
-  announces no split. A Go module coupling is read only from a go.mod `require` and a pin's key
-  name: a pin holding a module's version under a key that does not name the module, a version a
-  command takes some other way (an ldflag set from a pin, a value read from a release's files at
-  play time), or a pseudo-version a pin spells as a commit hash is not seen. Such an ldflag is
+  `ansible.cfg`). The cycle's first run (no `deployed` record) has no base commit, so it
+  announces the whole coupled set instead: the mapper's answer for a change to every pin file,
+  the set `--sweep` reports (`TestFirstCycleCoupledPinSkip`). A Go module coupling is read only
+  from a go.mod `require` and a pin's key name: a pin holding a module's version under a key that
+  does not name the module, or a version a command takes some other way (an ldflag set from a
+  pin, a value read from a release's files at play time), is not seen. A require at a Go
+  pseudo-version couples with a key naming the module that holds the full commit its 12 hex
+  digits start (`_same_build`). Such an ldflag is
   caught only when the play also reads the pin file, as `play-claude-code-consumer.yml` does for ccc.
 
 - **What it does not check, and what holds it instead.** The rule checks that the mapper names the
@@ -150,6 +153,8 @@ Every red is a commit of its own, followed by its green (shas from `git log --on
 | Review F1: a skipped play the rule cannot see into | `d8ea143d1`: `FAILED (failures=2, errors=1)`                                                                                                                                                                                                                | `e06dcd00d` (also fixes the red commit's test fault: `TestUnfollowed` inherited `TestCli`) |
 | Review F2: the deployed record repeats the skip    | `2146a1770`: the `SKIP-NOT-ALLOWED ... podfreeze.yml coupled-pin ...` line not found in `every restored session is running`                                                                                                                                 | `22ab84b53`: `test_cycle` 127 tests OK                                                     |
 | Search 3: a pin a Go module build reads            | `8b77c4982`: `Ran 45 tests`, `FAILED (failures=8, errors=9)`; no `go_module_couplings`; `('…play-agent-bus-element.yml', '…teamchat-release.pin') not found in [('playbooks/imports/play-teamchat.yml', '…')]` and the same for `play-teamchat-element.yml` | `b727ec690`: the 15 self-update modules `Ran 573 tests`, `OK`                              |
+| Conformance review F1: a first cycle announces     | `38d03fc19`: `test_cycle` `Ran 131 tests`, `FAILED (failures=3)`; `'every_pin_plays' not found in [...]`, the skip line `not found in 'every restored session is running'`                                                                                  | `b4805edc2`: `test_cycle` `Ran 131 tests`, `OK`                                            |
+| Conformance review F2: a pseudo-version as a hash  | `3c97d7041`: `TestPseudoVersionCoupling` `Ran 4 tests`, `FAILED (failures=3)`; `[] != [GoModuleCoupling(... key='ccy_source_commit' ...)]` for each form                                                                                                    | `7dce4d47d`: `Ran 4 tests`, `OK`; the real tree's `--sweep` couplings unchanged            |
 | The original defect's reproduction                 | `d2281ea7a` on the pre-fix tree `683094d9a^`: `'playbooks/imports/play-claude-yolo.yml' not found in []`                                                                                                                                                    | `d2281ea7a` on the tip: passes                                                             |
 
 **The detector's red, as run** at `36075c67f` (mapper unchanged), `python3 -m helpers.self_update.coupled_pins`, exit 1:
@@ -189,7 +194,10 @@ Four techniques, each in its own committed file under `CLAUDE/DBF/`, none invoki
 Techniques 1 and 2 were written in `6c8690cca`, before any rule existed, by a searcher given the
 class and hazard and not the rule. Technique 3 was run after the detector existed, by a searcher that
 did not open the rule's files or run the mapper. Technique 4 asked the seats that own the ccy and
-teamchat repositories.
+teamchat repositories. Stated plainly (conformance review F5): searches 3 and 4 were run after the
+rule existed and after its first sweep, not before it; neither invoked the detector, and search 3's
+outcome widened the rule (red `8b77c4982`). Search 4 records the seats' answers in substance, not
+verbatim.
 
 **Saturation.** Reading added instances 2 and 4, so a third was owed; change history added the Go
 module coupling, so a fourth was owed; asking the owners added no in-class instance the rule now
@@ -218,12 +226,12 @@ unattended cycle skips without saying so".
 | "coupled", through a Go module a play compiles                        | yes      | the go.mod fixtures and the real-tree tests (red `8b77c4982`, green `b727ec690`)                                     |
 | "coupled", through a value a play reads from a release at play time   | partly   | caught when the play also reads the pin file (ccc); otherwise an in-class miss, below                                |
 | "coupled", under a key that does not name the coupled value or module | no       | in-class miss: the next wider rule, excluded for a false positive (Rule)                                             |
-| "coupled", by a pseudo-version a pin spells as a commit hash          | no       | in-class miss, below                                                                                                 |
+| "coupled", by a pseudo-version a pin spells as a commit hash          | yes      | `TestPseudoVersionCoupling` (review F2: red `3c97d7041`, green `7dce4d47d`)                                          |
 | "coupled", through a reference the mapper cannot follow               | no       | in-class miss: named on an `UNFOLLOWED` line, and `TestRealRepoUnfollowed` holds the list (`d8ea143d1`, `e06dcd00d`) |
 | "the unattended cycle skips"                                          | yes      | the rule asks the mapper's own `decide`, the function the cycle calls                                                |
 | "without saying so", at the mapper's line                             | yes      | `TestSilent`; real red at `36075c67f`                                                                                |
 | "without saying so", in the cycle's journal, alert and record         | no       | not the detector's: held by `test_cycle.py::TestCoupledPinSkip`, a Runner check (`87a9c5799`, `22ab84b53`)           |
-| "without saying so", on a first cycle (no `deployed` record)          | no       | in-class miss (review F3): `_plays_to_run` computes no skipped set when `deployed is None`; stated, not fixed        |
+| "without saying so", on a first cycle (no `deployed` record)          | yes      | `test_cycle.py::TestFirstCycleCoupledPinSkip`, a Runner check (review F1: red `38d03fc19`, green `b4805edc2`)        |
 
 **Every finding of the four searches:**
 
@@ -271,8 +279,14 @@ unattended cycle skips without saying so".
 - (j) "Nothing in this repository deploys it, so nothing here can be skipped." Confirmed by a text
   search of `playbooks/`, `tasks/` and `files/home/`.
 
+**When this section was written.** It was first written in `f66568163`, after the detector
+(`36075c67f`) and its first sweep, and after the value-coupling widenings; it was not a scope
+decided before the sweep. Its "Detected: yes" rows rest on the rule's own tests, not on a decision
+made first. (Conformance review F3.)
+
 **In-class misses and their routes.** None was found by any of the four searches; each is a part of
-the sentence the rule does not check.
+the sentence the rule does not check. Two further parts the first review named (a pseudo-version
+spelt as a commit hash, and a first cycle) are now detected and announced, in the table above.
 
 1. **A key that does not name the coupled value or module.** The next wider rule. Not built because
    it fires a false positive on this tree (Rule). Held on this tree by the exact-couplings and exact
@@ -281,15 +295,10 @@ the sentence the rule does not check.
    lives in the release tarball, not in the checkout, so no static reader can see it: a detector gap
    under clause 3.2, recorded under Toolchain and detector gaps. The one such command, ccc, is
    caught through its pin read.
-3. **A pseudo-version spelt as a commit hash.** No pin spells one so today. Stated in the QA.md
-   Limits; open for the reviewer (see Decisions).
-4. **A reference the mapper cannot follow** (review F1). As a finding it would turn the gate red on
-   `play-self-update.yml`, which reads the password file path, not a pin: a false positive. It is
-   named on an `UNFOLLOWED` line instead, with the list held by a test.
-5. **The cycle's announcement** is outside what the detector reads; a Runner check holds it.
-6. **A first cycle** (review F3). With no base commit there is no changed set, so "which skipped
-   plays read a pin the run moves" is undefined. Stated in `DESIGN-cycle.md` and the QA.md Limits;
-   **not fixed**.
+3. **A reference the mapper cannot follow** (code review F1). As a finding it would turn the gate
+   red on `play-self-update.yml`, which reads the password file path, not a pin: a false positive.
+   It is named on an `UNFOLLOWED` line instead, with the list held by a test.
+4. **The cycle's announcement** is outside what the detector reads; a Runner check holds it.
 
 **Clauses relied on, quoted verbatim from the copy named above:**
 
@@ -336,7 +345,7 @@ and 2 `GOMOD` (each of those keys to `src-go/go.mod`'s `lts-agentic-teamchat v0.
 
 The detector's first run at `36075c67f` counted 4; the Go module widening added the 4 element-play
 skips. Both `tuwunel.pin` files have no allowlisted reader. The run also prints one `UNFOLLOWED`
-line, for `play-self-update.yml` (in-class miss 4).
+line, for `play-self-update.yml` (in-class miss 3).
 
 **Narrowing:** the exclusions under Rule, each excluding hazard-free code only; two of them
 (`play-python.yml`, `play-md-viewer.yml`) were found as false positives on the real tree and each
@@ -357,6 +366,11 @@ choice (ii): the skip is reported loudly and the play left to the main run. **No
   element play on a `SKIP-NOT-ALLOWED <play> coupled-pin <pin>` line, which the cycle passes on
   unchanged. Mapper on `--changed files/usr/local/share/teamchat/teamchat-release.pin`:
   `RUN play-claude-yolo.yml`, then a `coupled-pin` skip line for each of the three plays, exit 0.
+- `b4805edc2`: a first cycle (no `deployed` record) asks the mapper about a change to every pin
+  file (`Host.every_pin_plays`) and announces that whole coupled set the same way; on this tree
+  it is the 8 coupled skips of the sweep exactly.
+- `7dce4d47d`: a go.mod require at a Go pseudo-version couples with a pin key naming the module
+  that holds the full commit its hash starts; no pin is spelt so today, so the set is unchanged.
 
 Each was examined individually. The freeze tools and the Lightning commands stay at the old release
 until the main run, and the alert says so. On ccc, #763 judged the mismatch harmless; it is still
@@ -389,11 +403,6 @@ an instance.
   searches is caught.
 - Baselines, suppressions, an undefended class: none.
 
-**For the reviewer, stated plainly:** in-class misses 3 (a pseudo-version spelt as a hash) and 6 (a
-first cycle, F3) are not fixed, were found by no search, and are not the named next wider rule, so no
-bullet above names them. If the reviewer reads either as a known instance left unfixed, it goes to
-the owner. Count today: 0 known instances of either.
-
 The rule is merged at full width on this branch, and nothing is weakened. The branch is not merged
 to F44.
 
@@ -403,19 +412,21 @@ The rule is the test `test_no_coupled_pin_is_skipped_silently`, run by `qa-helpe
 `qa-changed.bash` and `qa-all.bash` run and which fails on any finding. CI runs both
 (`.github/workflows/qa.yml`). This branch does not change that configuration.
 
-Runs on the final tree by the agents that did the work (not re-run for this report):
+Runs on the final tree (`7dce4d47d`) by the agent that did the review F1 and F2 work:
 
 - The 15 `tests.helpers.self_update.test_*` modules by name (the `qa-helper-tests` form):
-  `Ran 573 tests`, `OK`.
+  `Ran 581 tests`, `OK` (573 before, and the 8 new tests).
 - `scripts/test-self-update-cycle.bash`: `passed: 227 failed: 0`.
 - `python3 -m helpers.self_update.coupled_pins`: exit 0, printing only the `UNFOLLOWED` line for
-  `play-self-update.yml:486`, which is not a finding.
+  `play-self-update.yml:486`, which is not a finding. `--sweep`: exit 0, the same one `VALUE` and
+  two `GOMOD` couplings and the same readers as at `b727ec690`.
 - `ruff check` on the changed Python files: `All checks passed!`.
 - `ruff format --check` **fails**. Three of the files (`affected_plays.py`, `cycle.py`,
   `test_cycle.py`) already fail it on `origin/F44`, as do most of `helpers/self_update/`; the files
   new on this branch follow the same long-line style. **No QA gate runs `ruff format`.** They were
   not reformatted (778 diff lines for `affected_plays.py` alone).
-- `scripts/qa-extracted-trees.bash --base origin/F44`: re-run before this report's push.
+- `scripts/qa-extracted-trees.bash --base origin/F44`: `EXTRACTED-TREES-OK`, 33 changed files,
+  none under an extracted tree.
 
 **Not run:** the green run through the entry point (`qa-changed.bash` on the final tree; the last
 recorded pass is on `bfb5bcfda`'s tree, before the detector): **owed**. `ansible-syntax` cannot run
@@ -464,7 +475,9 @@ self-update play deploys the cycle code at its next run.
 
 ## Conformance review
 
-pending: conformance review
+pending: second review
+
+The first review's findings (F1 to F7) are in `2026-12-23-unattended-coupled-pin-split-review.md`.
 
 **An earlier code review**, recorded because its findings shaped seven commits. An independent,
 read-only code reviewer reviewed `6a3f24e20`. Verdict: "YES, with 4 findings, none blocking", plus a
@@ -475,5 +488,5 @@ read-only code reviewer reviewed `6a3f24e20`. Verdict: "YES, with 4 findings, no
 | F0. the detector and mapper both call `value_coupled_pins`, so a derivation miss is unseen | fixed, `9f26e1bd8`: the exact-pair test, extended in `b727ec690` to the two `GOMOD` couplings                     |
 | F1. a skipped play read through an unfollowable reference is invisible                     | fixed as an `UNFOLLOWED` line, not a finding (`d8ea143d1`, `e06dcd00d`), with the QA.md Limits                    |
 | F2. the announcement is one-shot                                                           | fixed, `2146a1770` / `22ab84b53`: the deployed record repeats the skip; the rest is one-shot by owner choice (ii) |
-| F3. a first run computes no split                                                          | stated, not fixed (`DESIGN-cycle.md`, QA.md Limits); see Decisions                                                |
+| F3. a first run computes no split                                                          | fixed after the conformance review's F1, `38d03fc19` / `b4805edc2`: a first cycle announces the whole coupled set |
 | F4. `partners()` is one hop; a spacing nit in `decide()`                                   | fixed, `53ee97f4c` / `891b19b19`                                                                                  |
