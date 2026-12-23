@@ -34,6 +34,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
 from tests.helpers.agent_bus.test_play_lightning_defaults import PLAYS, REPO_ROOT, _ansible_python
 
 PLAY = os.path.join(PLAYS, "play-teamchat-element.yml")
+#: The v1 play, which imports tasks/lightning-team-ca.yml on the same CA folder.
+V1_PLAY = os.path.join(PLAYS, "play-agent-bus-element.yml")
 LIGHTNING_CA = os.path.join(REPO_ROOT, "tasks", "lightning-team-ca.yml")
 HTTPS_CA = os.path.join(REPO_ROOT, "tasks", "https-team-ca.yml")
 
@@ -126,14 +128,15 @@ PROBE = textwrap.dedent(
 )
 
 
-def probe(host_vars: str, renders: list[dict]) -> dict:
-    """The play and the two CA task files as YAML data, and each render templated by ansible."""
+def probe(host_vars: str, renders: list[dict], play: str = PLAY) -> dict:
+    """Both plays and the two CA task files as YAML data, and each render templated by ansible
+    over play's vars."""
     result = subprocess.run(
         [_ansible_python(), "-I", "-c", PROBE],
         input=json.dumps(
             {
-                "play": PLAY,
-                "docs": [PLAY, LIGHTNING_CA, HTTPS_CA],
+                "play": play,
+                "docs": [PLAY, V1_PLAY, LIGHTNING_CA, HTTPS_CA],
                 "host_vars": host_vars,
                 "root_dir": REPO_ROOT,
                 "renders": renders,
@@ -175,16 +178,17 @@ class PlayTemplating(unittest.TestCase):
     """Templating of the play's expressions over one host_vars text."""
 
     host_vars = CLIENT_HOST
+    play = PLAY
 
     @classmethod
     def setUpClass(cls) -> None:
-        docs = probe(cls.host_vars, [])["docs"]
-        cls.tasks = next(p for p in docs[PLAY] if "hosts" in p)["tasks"]
+        docs = probe(cls.host_vars, [], cls.play)["docs"]
+        cls.tasks = next(p for p in docs[cls.play] if "hosts" in p)["tasks"]
         cls.lightning_ca = docs[LIGHTNING_CA]
         cls.https_ca = docs[HTTPS_CA]
 
     def render_many(self, renders: list[dict], host_vars: str | None = None) -> list:
-        out = probe(host_vars or self.host_vars, renders)["rendered"]
+        out = probe(host_vars or self.host_vars, renders, self.play)["rendered"]
         for request, answer in zip(renders, out, strict=True):
             if "error" in answer:
                 raise AssertionError(f"templating {request['expr']!r} failed: {answer['error']}")
@@ -293,9 +297,11 @@ class ClientOnlyHost(PlayTemplating):
             out[path.split("/")[-2]] = item
         return out
 
-    def test_the_probe_reads_each_declared_team_with_no_given_entry(self) -> None:
+    def test_the_probe_reads_each_lightning_team_with_no_given_entry_and_no_element_team(self) -> None:
+        """Element's CA tasks remove nothing, so an Element team with neither (plover) is left
+        untouched; only a Lightning team (kestrel) is at risk of losing its CA."""
         stat, _ = self.guard()
-        self.assertEqual(sorted(self.probed_teams(stat)), ["kestrel", "plover"])
+        self.assertEqual(sorted(self.probed_teams(stat)), ["kestrel"])
 
     def verdicts(self, refusal: dict, result: dict) -> list:
         conditions = refusal["ansible.builtin.assert"]["that"]
@@ -306,7 +312,8 @@ class ClientOnlyHost(PlayTemplating):
         result = {"item": self.probed_teams(stat)["kestrel"], "stat": {"exists": False}}
         self.assertIn(False, self.verdicts(refusal, result), "a team with no record and no given CA is let through")
         message = self.render(refusal["ansible.builtin.assert"]["fail_msg"], {"item": result})
-        for word in ("kestrel", "teamchat_element_given_ca", "base_url", "ca_file"):
+        # Both causes: served elsewhere (give it), or not approved here yet (apply first).
+        for word in ("kestrel", "teamchat_element_given_ca", "base_url", "ca_file", "apply"):
             self.assertIn(word, message)
 
     def test_a_team_with_an_approved_record_passes(self) -> None:
@@ -322,6 +329,110 @@ class ClientOnlyHost(PlayTemplating):
         self.assertIn("team", keys)
         for entry in entries:
             self.assertLessEqual(set(entry), keys, entry["team"])
+
+
+def _removal_refusal(lightning_ca: list[dict]) -> tuple[dict, dict]:
+    """The probe of each team's approved record in tasks/lightning-team-ca.yml, and the assert
+    that reads it, which must be the task just before the remover. Whatever tags a run skips or
+    task it starts at, the remover then cannot run unless the refusal ran (issue 766)."""
+    names = [t.get("name", "") for t in lightning_ca]
+    remove_at = next((i for i, n in enumerate(names) if n.startswith("Remove every file there")), None)
+    if remove_at is None or remove_at == 0:
+        raise AssertionError("tasks/lightning-team-ca.yml has no remover, or nothing before it")
+    refusal = lightning_ca[remove_at - 1]
+    if "ansible.builtin.assert" not in refusal:
+        raise AssertionError(f"the task before the remover is {names[remove_at - 1]!r}, not an assert")
+    stats = [
+        t
+        for t in lightning_ca[: remove_at - 1]
+        if "approved.json" in str(t.get("ansible.builtin.stat", {}).get("path", ""))
+        and t.get("register")
+        and t["register"] in str(refusal)
+    ]
+    if not stats:
+        raise AssertionError("the assert before the remover reads no probe of a team's approved record")
+    return stats[-1], refusal
+
+
+class RemovalFileRefusalCases:
+    """A caller of tasks/lightning-team-ca.yml: a Lightning team with no approved record and no
+    given CA is refused by the assert just before the remover. Mixed into a PlayTemplating
+    subclass that names the caller, so these cases run once per caller and never on their own."""
+
+    #: The caller's Lightning team with no record and no given CA, and the one it gives.
+    unrecorded = "kestrel"
+    given_team = "heron"
+    #: The host var the caller's message must name for a given CA.
+    given_var = ""
+
+    def import_templates(self) -> dict:
+        _, task = _import_of(self.tasks, "lightning-team-ca.yml")
+        return dict(task.get("vars", {}))
+
+    def probed(self) -> tuple[dict, dict, list]:
+        stat, refusal = _removal_refusal(self.lightning_ca)
+        self.assertNotIn("failed_when", stat, "the probe may not hide its own failure")
+        templates = self.import_templates() | stat.get("vars", {})
+        items = self.render(stat["loop"], templates=templates)
+        return stat, refusal, items
+
+    def verdicts_and_message(self, exists: bool) -> tuple[list, str]:
+        stat, refusal, items = self.probed()
+        results = {"results": [{"item": i, "stat": {"exists": exists}} for i in items]}
+        templates = self.import_templates() | refusal.get("vars", {})
+        body = refusal["ansible.builtin.assert"]
+        renders = [{"expr": _check(c), "vars": {stat["register"]: results}, "tvars": templates} for c in body["that"]]
+        renders.append({"expr": body["fail_msg"], "vars": {stat["register"]: results}, "tvars": templates})
+        out = self.render_many(renders)
+        return out[:-1], out[-1]
+
+    def test_the_probe_reads_the_lightning_team_with_no_given_ca_and_not_the_given_one(self) -> None:
+        _, _, items = self.probed()
+        self.assertIn(self.unrecorded, items)
+        self.assertNotIn(self.given_team, items)
+
+    def test_a_lightning_team_with_no_record_and_no_given_ca_is_refused_before_the_remover(self) -> None:
+        verdicts, message = self.verdicts_and_message(exists=False)
+        self.assertIn(False, verdicts, "the remover would empty a recordless team's CA")
+        for word in (self.unrecorded, self.given_var, "base_url", "ca_file", "apply"):
+            self.assertIn(word, message)
+
+    def test_a_lightning_team_with_an_approved_record_passes_the_refusal(self) -> None:
+        verdicts, _ = self.verdicts_and_message(exists=True)
+        self.assertNotIn(False, verdicts)
+
+
+class TheRemovalFile(unittest.TestCase):
+    """tasks/lightning-team-ca.yml holds its own refusal, so no caller's tags reach it unchecked."""
+
+    def test_the_refusal_is_the_task_just_before_the_remover(self) -> None:
+        docs = probe(CLIENT_HOST, [])["docs"]
+        _removal_refusal(docs[LIGHTNING_CA])
+
+
+class TheV2PlayAtTheRemover(RemovalFileRefusalCases, PlayTemplating):
+    """The v2 play, over the client-only host: kestrel is unrecorded, heron given."""
+
+    given_var = "teamchat_element_given_ca"
+
+
+class TheV1PlayAtTheRemover(RemovalFileRefusalCases, PlayTemplating):
+    """The v1 play, which gives a CA by ca_file and base_url on the team's own entry."""
+
+    play = V1_PLAY
+    given_var = "agent_bus_element_teams"
+    host_vars = DESKTOP + textwrap.dedent(
+        """\
+        agent_bus_element_teams:
+          - team: kestrel
+            client: lightning
+            base_url: https://kestrel.example.com
+          - team: heron
+            client: lightning
+            base_url: https://heron.example.com
+            ca_file: /srv/team-ca/heron.pem
+        """
+    )
 
 
 class GivenCAShape(PlayTemplating):
