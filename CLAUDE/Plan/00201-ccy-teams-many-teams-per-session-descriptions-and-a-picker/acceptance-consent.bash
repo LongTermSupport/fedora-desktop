@@ -2,8 +2,10 @@
 # Plan 00201 — acceptance-consent.bash: ACCEPTANCE-owner.md step 08, the Element consent of
 # `cc --teams`, answered No and then Yes, driven whole by this script on two throwaway teams.
 #
-# RUN ON THE HOST, as the desktop user (not root), after play-agent-bus.yml and
-# play-claude-yolo.yml: through CLAUDE/Plan/meta-deploy.bash, or
+# RUN ON THE HOST, BY HAND, as the desktop user (not root), after play-agent-bus.yml and
+# play-claude-yolo.yml; NEVER QUEUED in meta-deploy.list (issue #707): its cc --teams can pause
+# for a person to type sudo's password in a tmux pane, a terminal meta-deploy's one sudo
+# question does not reach:
 #   ./CLAUDE/Plan/00201-ccy-teams-many-teams-per-session-descriptions-and-a-picker/acceptance-consent.bash [--bus-address=<ip>]
 # The one prompt is sudo's, before the log opens (R3); every root step after it uses `sudo -n`.
 #

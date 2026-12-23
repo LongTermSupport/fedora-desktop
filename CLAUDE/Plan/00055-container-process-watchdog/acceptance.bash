@@ -189,9 +189,9 @@ best_effort_rm() {
 # container is NEVER created or destroyed by this script.
 lxc_restore() {
     local name="$1" started="$2"
-    best_effort_rm "stop spinner in $name" sudo lxc-attach -n "$name" -- pkill -f 'while :; do'
+    best_effort_rm "stop spinner in $name" sudo -n lxc-attach -n "$name" -- pkill -f 'while :; do'
     if [ "$started" -eq 1 ]; then
-        best_effort_rm "lxc-stop $name (restore prior STOPPED state)" sudo lxc-stop -n "$name"
+        best_effort_rm "lxc-stop $name (restore prior STOPPED state)" sudo -n lxc-stop -n "$name"
         echo "  restored '$name' to STOPPED (we started it for the test)"
     else
         echo "  left '$name' RUNNING (its prior state — we did not start it)"
@@ -221,10 +221,10 @@ cleanup() {
         fi
     fi
     if command -v lxc-ls >/dev/null; then
-        if out="$(sudo lxc-ls -1 2>&1)"; then
+        if out="$(sudo -n lxc-ls -1 2>&1)"; then
             while IFS= read -r name; do
                 case "$name" in
-                    cw-test-*) best_effort_rm "lxc-destroy $name" sudo lxc-destroy -f -n "$name" ;;
+                    cw-test-*) best_effort_rm "lxc-destroy $name" sudo -n lxc-destroy -f -n "$name" ;;
                 esac
             done <<< "$out"
         fi
@@ -426,7 +426,7 @@ run_lxc_block() {
     # only if stopped, run a bounded spinner, then restore its prior run-state.
     burner="${CW_LXC_TEST_CONTAINER:-}"
     if [ -z "$burner" ]; then
-        if ! out="$(sudo lxc-ls -1 2>&1)"; then
+        if ! out="$(sudo -n lxc-ls -1 2>&1)"; then
             fail "$engine: lxc-ls failed: $out"
             return 0
         fi
@@ -437,13 +437,13 @@ run_lxc_block() {
         fi
         echo "  auto-picked existing LXC container '$burner' (override with CW_LXC_TEST_CONTAINER=<name>)"
     fi
-    if ! prior_state="$(sudo lxc-info -n "$burner" -sH 2>&1)"; then
+    if ! prior_state="$(sudo -n lxc-info -n "$burner" -sH 2>&1)"; then
         fail "$engine: container '$burner' not found: $prior_state"
         return 0
     fi
     echo "  using existing container '$burner' (prior state: $prior_state) — never created/destroyed"
     if [ "$prior_state" != "RUNNING" ]; then
-        if ! out="$(sudo lxc-start -n "$burner" 2>&1)"; then
+        if ! out="$(sudo -n lxc-start -n "$burner" 2>&1)"; then
             fail "$engine: could not start container '$burner': $out"
             return 0
         fi
@@ -460,7 +460,7 @@ run_lxc_block() {
     # starts it; the generous TTL plus the short scan interval (see scan_json)
     # keep it alive across the scan + safety check, and lxc_restore's pkill is the
     # cleanup backstop. The spinner is silent (busy loops) → no redirect needed.
-    sudo lxc-attach -n "$burner" -- timeout "$BURNER_TTL_S" \
+    sudo -n lxc-attach -n "$burner" -- timeout "$BURNER_TTL_S" \
         sh -c 'while :; do :; done & while :; do :; done & wait' &
     local spinner_pid=$!
     # Settle: ensure the spinner is established AND aged past CW_AGE_S before the
@@ -477,7 +477,7 @@ run_lxc_block() {
     local alive spinner_rc
     for _ in 1 2 3 4 5; do
         if ps -p "$spinner_pid" >/dev/null; then alive=1; else alive=0; fi
-        if gt_pids="$(sudo lxc-attach -n "$burner" -- pgrep -f 'while' 2>&1)" && [ -n "$gt_pids" ]; then
+        if gt_pids="$(sudo -n lxc-attach -n "$burner" -- pgrep -f 'while' 2>&1)" && [ -n "$gt_pids" ]; then
             break
         fi
         gt_pids=""
@@ -517,9 +517,9 @@ run_lxc_block() {
         echo "  all findings this scan:" >&2
         printf '%s' "$json" | jq -c '.findings[]?' >&2
         local initpid cg
-        if initpid="$(sudo lxc-info -n "$burner" -pH 2>&1)" && [ -n "$initpid" ]; then
+        if initpid="$(sudo -n lxc-info -n "$burner" -pH 2>&1)" && [ -n "$initpid" ]; then
             echo "  '$burner' init host PID: $initpid" >&2
-            if cg="$(sudo cat "/proc/$initpid/cgroup" 2>&1)"; then
+            if cg="$(sudo -n cat "/proc/$initpid/cgroup" 2>&1)"; then
                 echo "  /proc/$initpid/cgroup (what parse_cgroup reads for the lxc marker):" >&2
                 printf '%s\n' "$cg" >&2
             fi
@@ -566,7 +566,7 @@ run_lxc_block() {
     local still survived=0 p
     # Guard the assignment in an `if` so a non-zero pgrep (no match) can NEVER abort
     # the script under `set -e` (the bare-assignment form did — that aborted the run).
-    if ! still="$(sudo lxc-attach -n "$burner" -- pgrep -f 'while' 2>&1)"; then
+    if ! still="$(sudo -n lxc-attach -n "$burner" -- pgrep -f 'while' 2>&1)"; then
         still=""
     fi
     # Confirm at least one of OUR ground-truth spinner PIDs is still alive — not

@@ -3472,6 +3472,21 @@ bash they replaced and in the Go during review; each instance is in the audit re
   probe whose failure is read as the negative, is `project_error_folded_to_absence` in Go and
   issue #719 elsewhere.
 
+- **A meta-deploy unit that reaches its own sudo prompt** (issue #707: on a host whose sudo
+  needs a password, every playbook entry asked for it again). No pattern exists (Defence Before
+  Fix section 2): whether a unit asks depends on the host's sudo policy, on the variables its
+  caller sets (`RUN_BASH_HEADLESS`, the password descriptor) and on how long the batch has run,
+  across a Go-to-bash dispatch, and none of these is a shape in the code. Two techniques were
+  run to express it. A text rule on the BECOME prompt (`--ask-become-pass`, every language)
+  matched 10 sites in 2 files, every one a path a person runs by hand at a terminal, where
+  asking is right. A text rule on sudo priming in plan and named scripts (`plan_prime_sudo`,
+  `sudo -v`, `sudo -S`) matched 56 files, which ask nothing once their caller has made sudo's
+  credential fresh. What holds it: `internal/metadeploy`'s tests (two playbook entries on a fake
+  password host ask once, a throwaway value is in no argv, environment, file or terminal
+  output, a plan script finds sudo fresh). The record, the attempts and the one kind left
+  unfixed for the owner (a `changed-plays` entry) are
+  `CLAUDE/DBF/2026-12-23-meta-deploy-sudo-prompt.md`.
+
 Classes the bundled linters already hold, each seen firing on a minimal case in the audit: an
 error or status thrown away (the bash's `|| true`, unchecked process substitutions and
 `2>/dev/null`: nord B3, B11, reclaim B3, B6, open B5, B10, B11) is `errcheck`'s and `nilerr`'s in

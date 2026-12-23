@@ -12,7 +12,8 @@
 # NOT checked here: ccy itself and its restore unit, which need a ccy release to install; they
 # are the second half of Plan 00270 Task 5.1.
 #
-# WHERE TO RUN: on the HOST (it needs lxc and sudo). No prompt: meta-deploy.bash primes sudo.
+# WHERE TO RUN: on the HOST (it needs lxc and sudo). No prompt: meta-deploy.bash makes sudo's
+# credential fresh from its one sudo question before this script runs (issue #707).
 # Usage: [PROOF_KEEP_ON_FAILURE=1] ./CLAUDE/Plan/00270-go-repo-split/lxc-podman-proof.bash [-h|--help]
 set -euo pipefail
 scriptDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
