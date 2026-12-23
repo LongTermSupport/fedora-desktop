@@ -52,6 +52,15 @@ def import_before_its_insert():
     return seat
 
 
+def import_after_a_removal():
+    # Taking an entry off sys.path puts no root on it.
+    sys.path.remove(os.getcwd())
+    # ruleid: path-run-import-unbootstrapped
+    from helpers.pingbus import inbox
+
+    return inbox
+
+
 def main():
     return [plays, helpers, admin, stdin_text, fake_gh, other, json]
 
