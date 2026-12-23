@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 
 	"golang.org/x/tools/go/analysis"
 )
@@ -38,7 +39,8 @@ Code read off any other expression (a call, an index, a type assertion, a receiv
 reported: its verdicts cannot be followed there.
 
 A read inside a loop body is also a read of each later assignment in that body, whose value it
-sees on the loop's next turn. Not caught: the kit's execx, which reports a leftover as
+sees on the loop's next turn; a for statement's post clause counts as coming at the end of the
+body, where it runs. Not caught: the kit's execx, which reports a leftover as
 exec.ErrWaitDelay beside its result (a sibling class, issue #762).
 
 How to fix: before reading res.Code, treat res.TimedOut and res.Leftover as a failure of the
@@ -117,8 +119,21 @@ type resultUses struct {
 	// assigned is, for each Result's base key, the start of every assignment that gives it a
 	// new value, in source order: one variable reused for two runs is two Results.
 	assigned map[string][]token.Pos
-	// loops are the bodies of the function's for and range statements, as [start, end) spans.
+	// loops are the repeated parts of the function's for and range statements (a for
+	// statement's condition, post clause and body), as [start, end) spans.
 	loops [][2]token.Pos
+	// moved places each for statement's post clause at the end of its loop's body, where it
+	// runs, though it comes before the body in the source.
+	moved map[token.Pos]token.Pos
+}
+
+// assignedAt is where the assignment starting at pos takes effect: pos, or the end of its
+// loop's body for a post clause.
+func (r *resultUses) assignedAt(pos token.Pos) token.Pos {
+	if at, ok := r.moved[pos]; ok {
+		return at
+	}
+	return pos
 }
 
 // key names the Result expr denotes at its place in the function: its base key and the latest
@@ -186,7 +201,7 @@ func recordAssignments(pass *analysis.Pass, uses *resultUses, body *ast.BlockStm
 	ast.Inspect(body, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.AssignStmt:
-			record(n.Pos(), n.Lhs)
+			record(uses.assignedAt(n.Pos()), n.Lhs)
 		case *ast.ValueSpec:
 			targets := make([]ast.Expr, len(n.Names))
 			for i, name := range n.Names {
@@ -194,12 +209,28 @@ func recordAssignments(pass *analysis.Pass, uses *resultUses, body *ast.BlockStm
 			}
 			record(n.Pos(), targets)
 		case *ast.ForStmt:
-			uses.loops = append(uses.loops, [2]token.Pos{n.Body.Pos(), n.Body.End()})
+			recordFor(uses, n)
 		case *ast.RangeStmt:
 			uses.loops = append(uses.loops, [2]token.Pos{n.Body.Pos(), n.Body.End()})
 		}
 		return true
 	})
+	for _, at := range uses.assigned {
+		slices.Sort(at)
+	}
+}
+
+// recordFor records loop's repeated part and moves its post clause to the end of its body.
+// ast.Inspect meets a for statement before its post clause, so the move is known in time.
+func recordFor(uses *resultUses, loop *ast.ForStmt) {
+	start := loop.Body.Pos()
+	if loop.Cond != nil {
+		start = loop.Cond.Pos()
+	}
+	uses.loops = append(uses.loops, [2]token.Pos{start, loop.Body.End()})
+	if loop.Post != nil {
+		uses.moved[loop.Post.Pos()] = loop.Body.Rbrace
+	}
 }
 
 func (r *resultUses) of(key string) *resultUse {
@@ -218,9 +249,12 @@ func judgeRunnerVerdicts(pass *analysis.Pass, body *ast.BlockStmt) {
 	for _, n := range uses.unkeyedCodes {
 		pass.Reportf(n.Pos(), runnerVerdictMessage)
 	}
+	// One read in a loop can be the first Code read of several Results: it is reported once.
+	reported := map[ast.Node]bool{}
 	for _, key := range uses.order {
 		u := uses.byKey[key]
-		if u.code != nil && !u.returned && !u.judged && (!u.leftover || !u.timedOut) {
+		if u.code != nil && !reported[u.code] && !u.returned && !u.judged && (!u.leftover || !u.timedOut) {
+			reported[u.code] = true
 			pass.Reportf(u.code.Pos(), runnerVerdictMessage)
 		}
 	}
@@ -229,7 +263,11 @@ func judgeRunnerVerdicts(pass *analysis.Pass, body *ast.BlockStmt) {
 // collectResultUses is every use body makes of a Result. It reports nothing.
 func collectResultUses(pass *analysis.Pass, body *ast.BlockStmt) *resultUses {
 	written := writtenExprs(body)
-	uses := &resultUses{byKey: map[string]*resultUse{}, assigned: map[string][]token.Pos{}}
+	uses := &resultUses{
+		byKey:    map[string]*resultUse{},
+		assigned: map[string][]token.Pos{},
+		moved:    map[token.Pos]token.Pos{},
+	}
 	recordAssignments(pass, uses, body)
 	ast.Inspect(body, func(n ast.Node) bool {
 		switch n := n.(type) {
@@ -277,12 +315,13 @@ func markJudged(pass *analysis.Pass, uses *resultUses, as *ast.AssignStmt) {
 	if fn == nil || !pass.ImportObjectFact(fn, new(judgesRunFact)) {
 		return
 	}
+	at := uses.assignedAt(as.Pos())
 	for _, lhs := range as.Lhs {
 		if !isProcResult(pass.TypesInfo.TypeOf(lhs)) {
 			continue
 		}
-		if key, keyed := uses.key(pass, lhs); keyed {
-			uses.of(key).judged = true
+		if base, keyed := resultKey(pass, lhs); keyed {
+			uses.of(uses.keyAt(base, at)).judged = true
 		}
 	}
 }
