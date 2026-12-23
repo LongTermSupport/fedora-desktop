@@ -98,6 +98,45 @@ func TestARemoteGitCannotNameIsAFailureNotNoRemote(t *testing.T) {
 	}
 }
 
+// Issue #718: a run the runner cut short is a failure of the command, whatever its exit status.
+func TestARunTheRunnerCutShortIsAFailure(t *testing.T) {
+	for name, cut := range map[string]proc.Result{
+		"timed out": {TimedOut: true},
+		"leftover":  {Leftover: true},
+	} {
+		t.Run("git diff "+name, func(t *testing.T) {
+			r := publicRepoRig(files{publicReposFile: "zebra-billing\n"})
+			res := r.fake.answers[stagedKey]
+			res.TimedOut, res.Leftover = cut.TimedOut, cut.Leftover
+			r.fake.answers[stagedKey] = res
+			if code := r.run("staged"); code != ExitCannotRun || !strings.Contains(r.text(), "git diff") {
+				t.Fatalf("exit %d: %s", code, r.text())
+			}
+		})
+		t.Run("git remote "+name, func(t *testing.T) {
+			r := publicRepoRig(files{publicReposFile: "zebra-billing\n"})
+			res := r.fake.answers[remoteKey]
+			res.TimedOut, res.Leftover = cut.TimedOut, cut.Leftover
+			r.fake.answers[remoteKey] = res
+			if code := r.run("refresh"); code != ExitCannotRun || !strings.Contains(r.text(), "git remote get-url") {
+				t.Fatalf("exit %d: %s", code, r.text())
+			}
+		})
+		t.Run("gh repo list "+name, func(t *testing.T) {
+			r := publicRepoRig(files{publicReposFile: "old-name\n"})
+			res := r.fake.answers[ghKey]
+			res.TimedOut, res.Leftover = cut.TimedOut, cut.Leftover
+			r.fake.answers[ghKey] = res
+			if code := r.run("refresh"); code != ExitOK || !strings.Contains(r.text(), "could not be listed") {
+				t.Fatalf("exit %d: %s", code, r.text())
+			}
+			if r.files[publicReposFile] != "old-name\n" {
+				t.Fatalf("a cut-short listing replaced the kept names: %q", r.files[publicReposFile])
+			}
+		})
+	}
+}
+
 func TestACheckoutWithNoOriginIsNoComplaint(t *testing.T) {
 	r := publicRepoRig(files{publicReposFile: "zebra-billing\n"})
 	r.fake.answers[remoteKey] = proc.Result{Code: 2, Stderr: "error: No such remote 'origin'\n"}

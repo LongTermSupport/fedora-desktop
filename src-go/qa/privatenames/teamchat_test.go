@@ -69,6 +69,18 @@ func TestAFailedBusStatusSaysWhyWhatTheCodeMeansAndWhatToDo(t *testing.T) {
 			[]string{strings.Repeat("x", 400) + "..."},
 			[]string{strings.Repeat("x", 401)},
 		},
+		{
+			"teamchat timed out with exit 0", tcKey,
+			proc.Result{Stdout: tcNoTeam, TimedOut: true},
+			[]string{"teamchat status did not finish within its bound", "Run `teamchat status` by hand"},
+			[]string{"exited 0"},
+		},
+		{
+			"pingbus left a process with exit 0", "pingbus status",
+			proc.Result{Stdout: status, Leftover: true},
+			[]string{"pingbus status left a process holding its output open", "Run `pingbus status` by hand"},
+			[]string{"exited 0"},
+		},
 	}
 	for _, c := range cases {
 		answers := map[string]proc.Result{c.key: c.result, stagedKey: {Stdout: addedLine("nothing here")}}

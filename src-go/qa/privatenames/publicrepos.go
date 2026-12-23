@@ -115,7 +115,12 @@ func (a app) publicRepoNames(common string, refresh bool, errOut *emit.Emitter) 
 	}
 	owner := ""
 	switch {
-	case err != nil, remote.Code == noSuchRemote:
+	case err != nil:
+	case remote.TimedOut:
+		return nil, errors.New("git remote get-url origin did not finish within its bound")
+	case remote.Leftover:
+		return nil, errors.New("git remote get-url origin left a process holding its output open")
+	case remote.Code == noSuchRemote:
 	case remote.Code != 0:
 		return nil, errors.New("git cannot name the origin remote (git remote get-url exited " + strconv.Itoa(remote.Code) + "): " + strings.TrimSpace(remote.Stderr))
 	default:
@@ -162,7 +167,7 @@ func (a app) listPublic(owner string) ([]string, listOutcome) {
 	switch {
 	case errors.Is(err, exec.ErrNotFound):
 		return nil, listNoGh
-	case err != nil || res.Code != 0:
+	case err != nil || res.TimedOut || res.Leftover || res.Code != 0:
 		return nil, listFailed
 	}
 	return parseRepoNames(res.Stdout), listed

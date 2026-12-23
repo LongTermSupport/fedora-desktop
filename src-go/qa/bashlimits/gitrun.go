@@ -29,13 +29,26 @@ func (e *RefusedError) Error() string {
 }
 
 // OSGit runs the git on PATH through the shared process seam.
-type OSGit struct{}
+type OSGit struct {
+	// Runner is the seam; nil is proc.OS.
+	Runner proc.Runner
+}
 
-// Run implements Git.
-func (OSGit) Run(ctx context.Context, dir string, args ...string) (string, error) {
-	res, err := proc.OS{}.Run(ctx, proc.Cmd{Argv: append([]string{"git"}, args...), Dir: dir})
+// Run implements Git. A run the runner cut short is a failure, never a refusal.
+func (g OSGit) Run(ctx context.Context, dir string, args ...string) (string, error) {
+	runner := g.Runner
+	if runner == nil {
+		runner = proc.OS{}
+	}
+	res, err := runner.Run(ctx, proc.Cmd{Argv: append([]string{"git"}, args...), Dir: dir})
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+	}
+	if res.TimedOut {
+		return "", fmt.Errorf("git %s did not finish within its bound", strings.Join(args, " "))
+	}
+	if res.Leftover {
+		return "", fmt.Errorf("git %s left a process holding its output open", strings.Join(args, " "))
 	}
 	if res.Code != 0 {
 		return "", &RefusedError{Args: args, Code: res.Code, Stderr: res.Stderr}
