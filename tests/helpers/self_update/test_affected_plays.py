@@ -1382,6 +1382,52 @@ class TestValueCoupledPins(FixtureCase):
         ])
 
 
+class TestPseudoVersionCoupling(FixtureCase):
+    """A go.mod may require a module at a Go pseudo-version, `vX.Y.Z-<14-digit time>-<12 hex>`,
+    whose hex is the start of the commit it builds. A pin key naming the module that holds that
+    commit in full (ccy-release.pin's ccy_source_commit) holds the same build, so the two are
+    coupled exactly as an equal version is (rule coupled-pin-skipped-silently)."""
+
+    PIN = "files/usr/local/share/ccy/ccy-release.pin"
+    COMMIT = "87839822185f74b0e38a2dfcf9ac356a2c190619"
+    MODULE = "example.com/x/lts-agentic-ccy"
+
+    def _go_mod(self, *requires: str) -> None:
+        self.fx.file("src-go/go.mod", "module example.com/m\n\ngo 1.26.0\n\nrequire (\n"
+                     + "".join(f"\t{r}\n" for r in requires) + ")\n")
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.fx.file(self.PIN, f"ccy_version: v0.1.0\nccy_source_commit: {self.COMMIT}\n")
+
+    def test_a_pseudo_version_whose_hash_starts_the_pins_commit_is_coupled(self) -> None:
+        for version in (
+            f"v0.0.0-20261201120000-{self.COMMIT[:12]}",
+            f"v0.1.1-0.20261201120000-{self.COMMIT[:12]}",
+            f"v0.2.0-rc.1.0.20261201120000-{self.COMMIT[:12]}",
+        ):
+            with self.subTest(version=version):
+                self._go_mod(f"{self.MODULE} {version}")
+                self.assertEqual(ap.go_module_couplings(self.fx.root), [
+                    ap.GoModuleCoupling(self.PIN, "ccy_source_commit", "src-go/go.mod", self.MODULE, version),
+                ])
+
+    def test_a_pseudo_version_whose_hash_does_not_start_the_commit_couples_nothing(self) -> None:
+        self._go_mod(f"{self.MODULE} v0.0.0-20261201120000-{self.COMMIT[1:13]}")
+        self.assertEqual(ap.go_module_couplings(self.fx.root), [])
+
+    def test_an_unrelated_modules_pseudo_version_couples_nothing(self) -> None:
+        """src-go/qa/go.mod requires golang.org/x/telemetry at a pseudo-version; no pin key names
+        telemetry, even when its hash happens to start a pin's commit."""
+        self._go_mod(f"golang.org/x/telemetry v0.0.0-20261010193011-{self.COMMIT[:12]} // indirect")
+        self.assertEqual(ap.go_module_couplings(self.fx.root), [])
+
+    def test_a_pseudo_version_is_never_matched_against_a_value_that_is_no_commit(self) -> None:
+        self.fx.file(self.PIN, f"ccy_source_commit: {self.COMMIT[:12]}\n")
+        self._go_mod(f"{self.MODULE} v0.0.0-20261201120000-{self.COMMIT[:12]}")
+        self.assertEqual(ap.go_module_couplings(self.fx.root), [])
+
+
 class TestCli(FixtureCase):
     def _main(self, *argv: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
