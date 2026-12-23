@@ -63,7 +63,7 @@ files/var/local/ps1-prompt	76	6	78	-
 run.bash	2758	66	2707	assoc,data
 scripts/check-displaylink-status.sh	211	1	231	-
 scripts/check-pinned-versions.bash	133	3	127	data
-scripts/collect-diagnostics.bash	360	9	365	-
+scripts/collect-diagnostics.bash	352	9	365	-
 scripts/git-hooks/commit-msg	113	0	128	-
 scripts/git-hooks/lib/secret-scan.bash	214	6	122	assoc,data
 scripts/git-hooks/pre-commit	206	0	230	-
