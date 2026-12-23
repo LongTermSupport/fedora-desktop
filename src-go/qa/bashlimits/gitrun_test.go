@@ -97,7 +97,7 @@ func TestOSGitSeparatesRefusalFromFailure(t *testing.T) {
 	}
 	// Outside a work tree the directory is refused before git runs the command (issue #752).
 	_, err = OSGit{}.Run(ctx, t.TempDir(), "--version")
-	if refusal, isRefusal := errors.AsType[*RefusedError](err); err == nil || isRefusal || !strings.Contains(err.Error(), "no work tree") {
+	if refusal, isRefusal := errors.AsType[*RefusedError](err); err == nil || isRefusal || !strings.Contains(err.Error(), "not a git repository") {
 		t.Fatalf("outside a work tree: %v, %v", err, refusal)
 	}
 	_, err = OSGit{}.Run(ctx, "/no/such/directory", "status")

@@ -78,7 +78,7 @@ func topLevel(ctx context.Context, run proc.Runner, dir string) (string, error) 
 	case res.Leftover:
 		return "", fmt.Errorf("git rev-parse --show-toplevel in %s left a process holding its output", dir)
 	case res.Code != 0:
-		return "", fmt.Errorf("git finds no work tree at %s (exit %d): %s", dir, res.Code, strings.TrimSpace(res.Stderr))
+		return "", fmt.Errorf("git rev-parse --show-toplevel in %s exited %d: %s", dir, res.Code, strings.TrimSpace(res.Stderr))
 	}
 	top := strings.TrimSpace(res.Stdout)
 	if top == "" {
