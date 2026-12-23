@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/judgedrun"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -85,9 +86,9 @@ func Locate(ctx context.Context, runner proc.Runner, dir string) (Target, error)
 }
 
 func ask(ctx context.Context, runner proc.Runner, dir string, args ...string) (string, error) {
-	res, err := runner.Run(ctx, proc.Cmd{Argv: append([]string{"git", "-C", dir}, args...)})
+	res, err := judgedrun.Run(ctx, runner, proc.Cmd{Argv: append([]string{"git", "-C", dir}, args...)})
 	if err != nil {
-		return "", fmt.Errorf("git: %w", err)
+		return "", fmt.Errorf("git %s in %s: %w", args[0], dir, err)
 	}
 	if res.Code != 0 {
 		return "", fmt.Errorf("git %s in %s: exit %d: %s", args[0], dir, res.Code, strings.TrimSpace(res.Stderr))
