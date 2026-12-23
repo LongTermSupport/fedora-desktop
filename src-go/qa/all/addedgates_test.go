@@ -74,6 +74,7 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"qnap-finder", "issue #719, Defence Before Fix: qnap-finder stops when the command it reads the network from fails, and its own suite proves it"},
 	{"probe-status-lib", "issue #719, Defence Before Fix: scripts/lib/probe-status.bash tells a probe's no from its failure without signalling $$, and its own suite proves it"},
 	{"probe-lib", "issue #719, Defence Before Fix: scripts/lib/probe.bash tells a probe's no from its failure, and its own suite proves it"},
+	{"docker-in-lxc", "issue #719, Defence Before Fix: docker-in-lxc had no suite, and read a failed probe as its answer; its own suite proves each probe's no is told from its failure"},
 }
 
 func isAddedAfterPort(name string) bool {
