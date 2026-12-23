@@ -326,10 +326,10 @@ ccy --top
 
 **Agent team bus**
 
-- [Agent team bus](agent-bus.md) — Teams of agents and humans over a private Matrix homeserver: hosting, joining, trust, limits
+- [Agent team bus](agent-bus.md) — Teams of agents and humans over a private Matrix homeserver: hosting, joining, trust, limits (its agent-bus (v1) parts describe a deactivated system: v1 launches are refused)
 - [Agent team bus v2: a docker or VM member](agent-bus-docker-vm-members.md) — Joining a v2 team from a docker container or VM guest, by hand
-- [Agent team bus: LXC members from another repository](agent-bus-lxc-members.md) — What a provisioner of LXC containers must provide for their agents to join a team on this desktop
-- [Agent team bus protocol](agent-bus-protocol.md) — Wire format, verbs, validation, limits and the `pingbus` commands
+- [Agent team bus: LXC members from another repository](agent-bus-lxc-members.md) — What a provisioner of LXC containers must provide for their agents to join a v1 team on this desktop (v1 deactivated: refused)
+- [Agent team bus protocol](agent-bus-protocol.md) — Wire format, verbs, validation, limits and the `pingbus` commands of agent-bus (v1, deactivated)
 - [Agent team bus v2: members on other networks](agent-bus-cross-network.md) — Declared networks, the team's own CA and TLS terminator, issuing a credential over ssh, Element and the CA
 - [Agent team bus v2: what a backup holds](agent-bus-backups.md) — The two halves of a team backup, what is in neither, and what a copy off the machine needs
 
