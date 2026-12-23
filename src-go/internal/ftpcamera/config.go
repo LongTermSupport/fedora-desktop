@@ -60,6 +60,9 @@ type tunables struct {
 	rateMin     int64
 	warnGB      int64
 	warnAgeDays int64
+	// stableSecs is how long a closed upload must stay untouched before it is handled. Ten
+	// seconds is a guess at the camera's reconnect time, not a measurement (issue 722).
+	stableSecs int64
 }
 
 // readTunables reads the five thresholds; problems are the ERROR lines for those that are
@@ -86,6 +89,7 @@ func readTunables(getenv func(string) string) (tunables, []string) {
 		{"LINK_RATE_MIN_BYTES", &tun.rateMin, 1000000},
 		{"LANDING_WARN_GB", &tun.warnGB, 50},
 		{"LANDING_WARN_AGE_DAYS", &tun.warnAgeDays, 7},
+		{"UPLOAD_STABLE_SECS", &tun.stableSecs, 10},
 	} {
 		*w.dst = w.def
 		v := getenv(w.name)

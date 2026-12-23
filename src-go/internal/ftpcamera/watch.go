@@ -1,0 +1,202 @@
+package ftpcamera
+
+import (
+	"bufio"
+	"context"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+)
+
+// watchFlags are the upload tree's watch: every create, write, close and rename in the tree,
+// one line each as "<epoch seconds>|<events>|<path>". Writes are watched, and opens are not:
+// the tool's own reads (the completeness check, the copy, the viewer) open files and never
+// write them, so they cannot make a finished upload look unfinished.
+var watchFlags = []string{
+	"-m", "-r", "-q", "-e", "create,modify,close_write,moved_to",
+	"--format", "%T|%e|%w%f", "--timefmt", "%s",
+}
+
+// parseEvent reads one line of the watch's output; ok is false for a line that is not a file
+// event this session acts on (a directory, an event it did not ask for).
+func parseEvent(line string) (fsEvent, bool) {
+	parts := strings.SplitN(line, "|", 3)
+	if len(parts) != 3 || parts[2] == "" || strings.Contains(parts[1], "ISDIR") {
+		return fsEvent{}, false
+	}
+	secs, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil {
+		return fsEvent{}, false
+	}
+	ev := fsEvent{name: parts[2], at: time.Unix(secs, 0), label: parts[1]}
+	switch {
+	case strings.Contains(parts[1], "CLOSE_WRITE"):
+		ev.kind = evClose
+	case strings.Contains(parts[1], "MOVED_TO"):
+		ev.kind = evMoved
+	case strings.Contains(parts[1], "CREATE"):
+		ev.kind = evCreate
+	case strings.Contains(parts[1], "MODIFY"):
+		ev.kind = evModify
+	default:
+		return fsEvent{}, false
+	}
+	return ev, true
+}
+
+// transfer is what is known of a finished upload's size and speed, for the weak-link check.
+// measured is false when the watch did not see the transfer start, so there is no speed.
+type transfer struct {
+	bytes    int64
+	kbs      float64
+	measured bool
+}
+
+// watchSource reports an upload once the upload tree says it is finished: closed, and
+// untouched for the settle window (issues 721 and 722). It does not read the vsftpd log, so a
+// rotated log cannot hide an upload.
+type watchSource struct{ s *session }
+
+func (w watchSource) run(bg context.Context, emit func(upload)) error {
+	c := w.s.c
+	ctx, stop := context.WithCancel(bg)
+	defer stop()
+	pr, pw := io.Pipe()
+	ran := make(chan error, 1)
+	go func() {
+		_, err := c.env.Runner.Run(ctx, execx.Cmd{
+			Name: "inotifywait", Args: append(append([]string{}, watchFlags...), c.upload),
+			Stdout: pw, Stderr: c.err.w,
+		})
+		pw.CloseWithError(io.EOF)
+		ran <- err
+	}()
+	events := make(chan fsEvent)
+	go func() {
+		defer close(events)
+		sc := bufio.NewScanner(pr)
+		for sc.Scan() {
+			ev, ok := parseEvent(sc.Text())
+			if !ok {
+				continue
+			}
+			select {
+			case events <- ev:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	w.loop(ctx, events, emit)
+	stop()
+	// With no reader left, the watch would stay blocked writing its next line and never end.
+	if err := pr.Close(); err != nil {
+		return err
+	}
+	err := <-ran
+	if bg.Err() != nil {
+		return nil
+	}
+	return err
+}
+
+// loop takes the watch's events and reports each upload when it settles. When the watch ends,
+// the uploads it had seen closed are still settled and reported.
+func (w watchSource) loop(ctx context.Context, events <-chan fsEvent, emit func(upload)) {
+	c := w.s.c
+	st := newSettler(time.Duration(c.tun.stableSecs) * time.Second)
+	for open := true; ; {
+		now := c.env.Now()
+		w.report(st.ready(now), emit)
+		d, waiting := st.wait(now)
+		if !open && !waiting {
+			return
+		}
+		got := gotNothing
+		var ev fsEvent
+		if open {
+			ev, got = takeEvent(ctx, events, waiting)
+		}
+		switch got {
+		case gotEvent:
+			w.apply(st, ev, emit)
+		case gotEnd:
+			open = false
+		case gotCancelled:
+			w.report(st.drain(), emit)
+			return
+		case gotNothing:
+			if err := c.env.Sleep(ctx, d); err != nil {
+				w.report(st.drain(), emit)
+				return
+			}
+		}
+	}
+}
+
+// taken is what takeEvent found.
+type taken int
+
+const (
+	gotNothing   taken = iota // no event is waiting and an upload is due soon
+	gotEvent                  // an event
+	gotEnd                    // the watch ended
+	gotCancelled              // the session is stopping
+)
+
+// takeEvent reads the next event. While an upload is waiting to settle it never blocks, so
+// the caller can sleep until that upload is due; with none waiting it blocks for an event.
+func takeEvent(ctx context.Context, events <-chan fsEvent, waiting bool) (fsEvent, taken) {
+	if waiting {
+		select {
+		case ev, ok := <-events:
+			return ev, eventOrEnd(ok)
+		default:
+			return fsEvent{}, gotNothing
+		}
+	}
+	select {
+	case ev, ok := <-events:
+		return ev, eventOrEnd(ok)
+	case <-ctx.Done():
+		return fsEvent{}, gotCancelled
+	}
+}
+
+func eventOrEnd(ok bool) taken {
+	if ok {
+		return gotEvent
+	}
+	return gotEnd
+}
+
+// apply takes one event in: first the uploads that had been quiet until its time are reported,
+// then the event counts. The library is the tool's own output and is not watched for uploads.
+func (w watchSource) apply(st *settler, ev fsEvent, emit func(upload)) {
+	w.report(st.ready(ev.at), emit)
+	if w.s.inLibrary(ev.name) {
+		return
+	}
+	if !w.s.c.opts.async && (ev.kind == evClose || ev.kind == evMoved) {
+		o := w.s.c.out
+		o.f("  [%s%s%s] %s  %s\n", o.c, ev.at.In(w.s.c.env.Now().Location()).Format("15:04:05"), o.n, ev.label, ev.name)
+	}
+	st.event(ev)
+}
+
+// report hands each settled upload on, with its size and speed.
+func (w watchSource) report(done []settled, emit func(upload)) {
+	for _, a := range done {
+		u := upload{path: a.name}
+		// A file that cannot be read here is left to the handler, which says why.
+		if info, err := os.Stat(a.name); err == nil {
+			kbs, ok := a.rate(info.Size())
+			u.xfer = &transfer{bytes: info.Size(), kbs: kbs, measured: ok}
+		}
+		emit(u)
+	}
+}

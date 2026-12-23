@@ -33,8 +33,8 @@ Facts to re-verify when a slice starts: the modes and flags are in `args.go` (`-
 
 ### Phase 2: the server loop (in this order)
 
-- [ ] ⬜ **Task 2.1 (#721)**: a session cannot go blind on log rotation. Choose between holding logrotate off during a session, following by descriptor (which follows the rotated file, the wrong one too), or watching the upload directory with inotify so the log is a hint and not the only source. The choice is recorded in the journal, with its reason, before any code; the directory watch with the log kept for arrival lines is the expected pick. Red first, for whichever is chosen: rotate the log mid-session and still see every upload.
-- [ ] ⬜ **Task 2.2 (#722)**: no file is handled while still being written: require that no other transfer of the same name is open, or that size and mtime are stable for a short interval. First step: reproduce the resend with a fake and read `verify.go` to find which check should have held. Red first.
+- [x] ✅ **Task 2.1 (#721)** (done with Task 2.2 on one branch, the directory watch; the journal records the decision, the first by-descriptor try that vsftpd's per-connection log open ruled out, and what the log used to give): a session cannot go blind on log rotation. Choose between holding logrotate off during a session, following by descriptor (which follows the rotated file, the wrong one too), or watching the upload directory with inotify so the log is a hint and not the only source. The choice is recorded in the journal, with its reason, before any code; the directory watch with the log kept for arrival lines is the expected pick. Red first, for whichever is chosen: rotate the log mid-session and still see every upload.
+- [x] ✅ **Task 2.2 (#722)** (the settle window `UPLOAD_STABLE_SECS`, then the completeness check; see Task 2.1): no file is handled while still being written: require that no other transfer of the same name is open, or that size and mtime are stable for a short interval. First step: reproduce the resend with a fake and read `verify.go` to find which check should have held. Red first.
 
 ### Phase 3: SELinux
 

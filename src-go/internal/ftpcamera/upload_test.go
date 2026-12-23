@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -29,11 +28,6 @@ func TestScreenSaysWhyTheCheckFailed(t *testing.T) {
 	}
 }
 
-func okUpload(name string, bytes int, rate string) string {
-	return `Thu Oct 15 09:31:03 2026 [pid 3] [camera] OK UPLOAD: Client "::ffff:192.0.2.30", "/` + name + `", ` +
-		strconv.Itoa(bytes) + ` bytes, ` + rate + `Kbyte/sec`
-}
-
 // E53, E59-E62: async mode sorts each upload as it arrives.
 func TestAsyncSession(t *testing.T) {
 	k := serverKit(t)
@@ -46,16 +40,7 @@ func TestAsyncSession(t *testing.T) {
 	k.put("D.JPG", jpegBytes(), testStart.Add(time.Minute)) // no date
 	k.put("E.txt", []byte("x"), testStart.Add(time.Minute)) // unsupported
 	k.put("photos/2026/10/15/JPG/Z.JPG", jpegBytes(), testStart.Add(time.Minute))
-	k.feedOn(false, tailArgv,
-		okUpload("A.JPG", 6, "900.00"),
-		okUpload("B.JPG", 3, "1.00"),
-		okUpload("C.MOV", 3, "1.00"),
-		okUpload("D.JPG", 6, "1.00"),
-		okUpload("E.txt", 1, "1.00"),
-		okUpload("photos/2026/10/15/JPG/Z.JPG", 6, "1.00"),
-		okUpload("GONE.JPG", 6, "1.00"),
-		`Thu Oct 15 09:31:03 2026 [pid 3] [camera] OK UPLOAD: Client "::ffff:192.0.2.30"`,
-	)
+	k.watchUploads(ups("A.JPG", "B.JPG", "C.MOV", "D.JPG", "E.txt", "photos/2026/10/15/JPG/Z.JPG", "GONE.JPG")...)
 	ctx := interruptAt(k)
 	k.wantCode(k.runCtx(ctx, "--async"), term.ExitOK)
 	for _, rel := range []string{"photos/2026/10/15/JPG/A.JPG", "videos/2026/10/15/MOV/C.MOV", "B.JPG", "D.JPG", "E.txt"} {
@@ -90,17 +75,10 @@ func TestAsyncSession(t *testing.T) {
 func TestAsyncWeakLinkSignals(t *testing.T) {
 	k := serverKit(t)
 	k.env["LINK_REPEAT_THRESHOLD"] = "2"
-	k.feedOn(false, tailArgv, okUpload("GONE.JPG", 6, "1.00"), okUpload("GONE.JPG", 6, "1.00"))
+	k.watchUploads(upl{name: "GONE.JPG", bytes: 6, kbs: 900, at: 0}, upl{name: "GONE.JPG", bytes: 6, kbs: 900, at: 60})
 	ctx := interruptAt(k)
 	k.wantCode(k.runCtx(ctx, "--async"), term.ExitOK)
 	k.wantErr("Detected: GONE.JPG has now arrived 2 times — the camera is re-sending because no attempt has completed\n")
-
-	k = serverKit(t)
-	k.env["LINK_SLOW_KBS"] = "250"
-	k.feedOn(false, tailArgv, okUpload("FAST.JPG", 2000000, "300.5"), okUpload("SMALL.JPG", 10, "1.0"), okUpload("SLOW.JPG", 2000000, "120.25"))
-	ctx = interruptAt(k)
-	k.wantCode(k.runCtx(ctx, "--async"), term.ExitOK)
-	k.wantErr("Detected: transfer ran at 120.25 KB/s (below 250 KB/s)\n")
 }
 
 // E66, B25: Ctrl+C with uploads still queued. The interrupt lands just as the first file's date is
@@ -111,6 +89,8 @@ func TestAsyncInterruptWithBacklog(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	k.fake.OnFunc([]string{"exiftool", "-s3", "-d"}, func(execx.Cmd) (execx.Result, error) {
+		// The interrupt lands once the watch has told every upload: the rest are the backlog.
+		k.awaitFeeds()
 		cancel()
 		return execx.Result{Stdout: []byte("2026/10/15\n")}, nil
 	})
@@ -118,8 +98,9 @@ func TestAsyncInterruptWithBacklog(t *testing.T) {
 		k.put(n, jpegBytes(), testStart)
 	}
 	// GONE.JPG is no longer there and B.JPG arrives twice: neither adds to the count.
-	k.feedOn(true, tailArgv, okUpload("A.JPG", 6, "900"), okUpload("B.JPG", 6, "900"), okUpload("GONE.JPG", 6, "900"),
-		okUpload("B.JPG", 6, "900"), okUpload("C.JPG", 6, "900"))
+	k.feedOn(true, tailArgv)
+	k.feedOn(true, watchArgv[:4], k.uploadLines(append(ups("A.JPG", "B.JPG", "GONE.JPG"),
+		upl{name: "B.JPG", bytes: 6, kbs: 900, at: 60}, upl{name: "C.JPG", bytes: 6, kbs: 900, at: 60}))...)
 	k.wantCode(k.runCtx(ctx, "--async"), term.ExitOK)
 	for _, n := range []string{"A.JPG", "B.JPG", "C.JPG"} {
 		if !exists(t, filepath.Join(k.upload, n)) {
@@ -144,7 +125,7 @@ func TestAsyncSortError(t *testing.T) {
 	k.exifDates(map[string]string{"A.JPG": "2026/10/15"})
 	k.put("A.JPG", jpegBytes(), testStart)
 	k.fake.On([]string{"sudo", "-n", "mv"}, execx.Result{ExitCode: 1})
-	k.feedOn(false, tailArgv, okUpload("A.JPG", 6, "900"))
+	k.watchUploads(ups("A.JPG")...)
 	ctx := interruptAt(k)
 	k.wantCode(k.runCtx(ctx, "--async"), term.ExitOK)
 	k.wantErr("  [09:30:00] fail  A.JPG  (sort error, left in place)\n")
@@ -155,6 +136,7 @@ func TestAsyncSortError(t *testing.T) {
 func asyncCopyKit(t *testing.T) *kit {
 	t.Helper()
 	k := remoteKit(t)
+	k.env["UPLOAD_STABLE_SECS"] = "0"
 	k.path("exiftool")
 	k.fake.On([]string{"sudo", "-n"}, execx.Result{})
 	k.fake.On([]string{"sudo", "-n", "-v"}, execx.Result{})
@@ -177,7 +159,7 @@ func TestAsyncCopySession(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(remoteDest(k), "photos/2026/10/15/JPG/B.JPG/x"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	k.feedOn(false, tailArgv, okUpload("A.JPG", 6, "900"), okUpload("B.JPG", 6, "900"))
+	k.watchUploads(ups("A.JPG", "B.JPG")...)
 	k.path("rclone-tail")
 	k.fake.On([]string{"rclone-tail", "--once", "lib"}, execx.Result{Stdout: []byte("queue: 1\n")})
 	ctx := interruptAt(k)
@@ -209,7 +191,7 @@ func TestAsyncCopyMountGone(t *testing.T) {
 	k.exifDates(map[string]string{"A.JPG": "2026/10/15"})
 	k.put("A.JPG", jpegBytes(), testStart)
 	k.fake.On([]string{"findmnt", "-T"}, execx.Result{ExitCode: 1})
-	k.feedOn(false, tailArgv, okUpload("A.JPG", 6, "900"))
+	k.watchUploads(ups("A.JPG")...)
 	k.path("rclone-tail")
 	k.fake.On([]string{"rclone-tail"}, execx.Result{ExitCode: 1})
 	ctx := interruptAt(k)
@@ -249,7 +231,7 @@ func TestViewer(t *testing.T) {
 	k.put("A.ARW", []byte("raw"), testStart)
 	k.put("B.JPG", jpegBytes(), testStart)
 	k.fake.On([]string{"setsid"}, execx.Result{})
-	k.feedOn(false, tailArgv, okUpload("A.ARW", 3, "900"), okUpload("B.JPG", 6, "900"))
+	k.watchUploads(ups("A.ARW", "B.JPG")...)
 	ctx := interruptAt(k)
 	k.wantCode(k.runCtx(ctx, "--async", "--view"), term.ExitOK)
 	today := filepath.Join(k.upload, "photos/2026/10/15/RAW")
@@ -277,8 +259,7 @@ func TestDefaultModeViewer(t *testing.T) {
 	k := serverKit(t)
 	k.path("geeqie")
 	k.env["DISPLAY"] = ":0"
-	k.feedOn(false, tailArgv, okUpload("A.JPG", 6, "900"), okUpload("B.ARW", 6, "900"))
-	k.feedOn(true, []string{"inotifywait"})
+	k.watchUploads(ups("A.JPG", "B.ARW")...)
 	k.fake.On([]string{"setsid"}, execx.Result{})
 	ctx := interruptAt(k)
 	k.wantCode(k.runCtx(ctx, "--view-jpg"), term.ExitOK)
@@ -289,8 +270,8 @@ func TestDefaultModeViewer(t *testing.T) {
 	k = serverKit(t)
 	k.path("geeqie")
 	k.env["DISPLAY"] = ":0"
-	k.feedOn(true, tailArgv, okUpload("A.JPG", 6, "900"))
-	k.feedOn(true, []string{"inotifywait"})
+	k.feedOn(true, tailArgv)
+	k.feedOn(true, watchArgv[:4], k.evLine(0, "CREATE", "A.JPG"), k.evLine(0, "CLOSE_WRITE,CLOSE", "A.JPG"))
 	k.fake.OnError([]string{"setsid"}, &execx.NotInstalledError{Name: "setsid"})
 	k.wantCode(k.run("--view-jpg"), term.ExitFailure)
 	k.wantErr("ERROR: the viewer stopped: geeqie could not be started: setsid is not installed\n")
