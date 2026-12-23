@@ -25,6 +25,11 @@
     # user already made by hand is adopted rather than duplicated. Override in
     # host_vars/localhost.yml if you've renamed it.
     ftp_camera_hotspot_connection: "Hotspot"
+    # What a bare `ftp-camera` launches after its one question. Override in
+    # host_vars/localhost.yml; the tool refuses a value outside these words.
+    ftp_camera_launch_mode: "async-copy"   # default | async | async-copy
+    ftp_camera_launch_viewer: "none"       # none | RAW | JPG
+    ftp_camera_launch_hotspot: "no"        # no | yes
     # SSID the camera connects to in hotspot mode. Broadcast publicly, so keep
     # it functional rather than personally identifying.
     ftp_camera_hotspot_ssid: "ftp-camera"
@@ -435,6 +440,9 @@
           REPO_PATH={{ root_dir | realpath }}
           RCLONE_REMOTE={{ ftp_camera_rclone_remote | default('') }}
           HOTSPOT_CONNECTION={{ ftp_camera_hotspot_connection }}
+          LAUNCH_MODE={{ ftp_camera_launch_mode }}
+          LAUNCH_VIEWER={{ ftp_camera_launch_viewer }}
+          LAUNCH_HOTSPOT={{ ftp_camera_launch_hotspot }}
         owner: root
         group: root
         mode: "0644"
@@ -612,9 +620,9 @@
           FTP user:          camera  (password set in vault)
 
           Commands:
-            ftp-camera                open the two-step launcher TUI (gum) to
-                                      pick a primary mode + viewer option
-            ftp-camera --no-tui       start default FTP-server mode, skip the TUI
+            ftp-camera                ask once (gum or fzf), then start the
+                                      configured launch (ftp_camera_launch_*)
+            ftp-camera --no-tui       start default FTP-server mode, skip the question
             ftp-camera --pass         print FTP password (for camera setup)
             ftp-camera --sort         sort already-uploaded files by EXIF date
             ftp-camera --push         direct push to rclone remote (synchronous)
