@@ -56,8 +56,10 @@ was the copy generated from that `SPEC.md`.
   `from M import N`, `from M import N as A`, and `from M import a, b`, where M is `helpers`,
   `tests` or a dotted name under them. It covers module level and function bodies, in any file
   with a top-level `__main__` block.
-- **What it credits:** a `sys.path.<call>(...)` before the import, in the same block or an
-  enclosing one, or earlier in the same function.
+- **What it credits:** a `sys.path.insert(...)` or `sys.path.append(...)` before the import, in
+  the same block or an enclosing one. A call after the import does not count, in a function or anywhere else (widened
+  after the conformance review; see Proof). The rule does not check which directory the call adds
+  (Scope decision).
 - **Deliberately excluded:**
   - A file with no `__main__` block. It is a library: it is imported by name, so `sys.path` is
     the importer's.
@@ -77,6 +79,21 @@ was the copy generated from that `SPEC.md`.
 - **On the real tree:** `scripts/qa-path-run-import.bash` exits 1 with 91 findings in 59 files:
   50 under `helpers/`, 7 under `tests/` and 2 under `CLAUDE/Plan/`. Every file was scanned (exit
   1, not 2). The originating instance is among them.
+- **Widening, red then green:** the conformance review asked whether a `sys.path` call placed
+  after the import is credited. A probe showed it was, inside a function: the rule's second
+  exclusion credited any function whose body held a `sys.path` call anywhere.
+  - Red `ff7bcfb7e`: the fixture gains `import_before_its_insert`, an import followed by an insert
+    in the same function. The unchanged rule fails its proof: "missed lines [49]".
+  - Green `0cb7ff2ad`: the function-wide exclusion is removed. The remaining one, a call
+    followed by the import in the same block or an enclosing one, covers the guarded case. The
+    gate proves the rule and finds 0 in 448 files, and the command's Go tests pass. No file in
+    the tree had that shape, so nothing new was found.
+- **Widening, red then green, the credited methods:** the review also noted that the credit took
+  any `sys.path` method.
+  - Red `ec90b28e3`: the fixture gains `import_after_a_removal`, a `sys.path.remove` followed by
+    the import. The rule fails its proof: "missed lines [59]".
+  - Green `3c826d5dc`: only `sys.path.insert` and `sys.path.append` are credited. The gate proves
+    the rule and finds 0 in 448 files, and the command's Go tests pass.
 
 ## Independent search
 
@@ -96,13 +113,15 @@ was the copy generated from that `SPEC.md`.
   - `consent_check.py` and `callback_plugins/play_ledger.py` carry a guard on a nearby line.
   - The `argparse` `prog=` strings and docstrings name the working form but guard nothing.
   - A text search cannot judge what a target file imports, or whether a guard comes first.
-- **Technique 3, running each file by path** (this remediation, after the reconciliation):
+- **Technique 3, running each file by path.** It was chosen after the rule had run, so it is not
+  one of the two techniques clause 3.1 asks for, chosen beforehand. It is recorded as an added
+  check, and it covers `tests/` only:
   - A scratch script ran every tracked runnable `tests/` file that imports `helpers` or `tests`
     by path, with `python3 -I <file> -h`, from a directory outside the checkout. `unittest.main`
     prints its usage only once every module-level import has succeeded, and runs no test.
   - At the red commit, 167 files ran and 7 failed with `ModuleNotFoundError`: exactly the 7 the
     rule found under `tests/`. At the tip, 167 ran and 0 failed.
-  - This checks the about 85 test files whose insert has another form (`REPO_ROOT`, or a
+  - This checks the 83 test files whose insert has another form (`REPO_ROOT`, or a
     `dirname(__file__)/../../..` chain). The rule credits those forms without proving they name
     the root, and the depth test does not read them.
 - **Found by the search and missed by the rule at first:** nothing. The rule's first version
@@ -117,6 +136,13 @@ was the copy generated from that `SPEC.md`.
     "unsure". It imports `helpers` in functions, with no guard.
 
 ## Scope decision
+
+**When this was written.** The skill asks for this section before the sweep and the fixes. It was
+not committed then. Before the fixes, working notes recorded one part of the reconciliation:
+the two `tests/` files the search had missed, which the rule caught. The fix sub-agent was given
+the gate's full list of 59 files. The rest of this section (each part of the class, each search
+finding marked, the Part B sentences) was written with the report, after the fixes. The order
+cannot be repaired after the fact; it is recorded here as it happened.
 
 The class sentence, unchanged: "a Python file with a top-level `if __name__ == "__main__":` block
 that imports this repository's own `helpers` or `tests` package (bare, dotted, from-import or
@@ -192,9 +218,12 @@ Clause text relied on, quoted verbatim from `SPEC.md` 1.1.0:
 
 ## Sweep and count
 
-- **Scope:** every Python file git would publish (448 files), generated and vendored trees
-  excluded by the engine's tracked-file walk. The project had no recorded scope, so this is
-  recorded as its decision.
+- **Scope:** every Python file git would publish (448 files), from the project's shared
+  discovery list. The project had no recorded scope, so this is recorded as its decision. The 448
+  reconcile with the 453 tracked `.py` files:
+  - less 12 under `.semgrep/`, the rules' own fixtures, which hold the patterns on purpose;
+  - less 1 under `.claude/ccy/`, a daemon-owned tree the discovery table drops;
+  - plus 8 extensionless files with a Python shebang under `files/home/.local/bin/`.
 - **Scan:** Semgrep runs with the gate's `--timeout=120`. The default 5 s timed out on 4 large
   files, which would have dropped them silently. With the gate's flag, every file was scanned and
   none was reported unscanned.
@@ -204,8 +233,10 @@ Clause text relied on, quoted verbatim from `SPEC.md` 1.1.0:
 ## Fixes
 
 All 59 files are fixed, by one form: before the first own-package import,
-`sys.path.insert(0, str(Path(__file__).resolve().parents[N]))`, with `N` naming the checkout
-root. Ruff accepts it with no `E402` ignore.
+`sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[N]))`, with `N` naming the
+checkout root. 57 files spell it `pathlib.Path`. Two tests that already imported `Path`
+(`containerwatch/test_cpu_sampler.py`, `dconf/test_staleness.py`) spell it `Path`. Ruff accepts
+it with no `E402` ignore.
 
 | Commit      | Tree                                        | Files | Depth        |
 | ----------- | ------------------------------------------- | ----- | ------------ |
@@ -246,15 +277,16 @@ instance left unfixed: the count fixed is 59 files, and the count remaining is 0
    - Falls under "Leaving a [Rule] narrower than an independent search under clause 3.1 showed it
      should be, where the reason is that the wider check is harder to build without \[False
      positives\] rather than that the [Hazard] is absent from what it would add."
-   - **What:** the rule credits any earlier `sys.path` call. The depth test proves the
-     `parents[N]` form names the root, but the about 85 existing files of other forms are proven
-     only by Technique 3's one run. Fixed 0, remaining 0 (167 of 167 run by path).
+   - **What:** a known part of the class left unpinned. The rule credits any earlier `sys.path`
+     call. The depth test proves the `parents[N]` form names the root, but no standing check
+     holds an insert of any other form. The 83 existing test files of other forms are proven
+     only by Technique 3's one run. Fixed 0, remaining 0 (167 of 167 run by path); a future file
+     of another form with a wrong root would pass every check.
    - **What stopped it:** proving another form statically means evaluating a variable or a
-     `dirname` chain. Requiring the `parents[N]` form instead would flag those about 85 correct
-     files.
+     `dirname` chain. Requiring the `parents[N]` form instead would flag those 83 correct files.
    - **What to try next:** add Technique 3 to `qa-helper-tests` as a standing test (run each
-     runnable test by path with `-h`). Or rewrite the about 85 inserts to the `parents[N]` form,
-     after which the rule can require that form.
+     runnable test by path with `-h`). Or rewrite the 83 inserts to the `parents[N]` form, after
+     which the rule can require that form.
 
 ## Permanence
 
@@ -262,7 +294,9 @@ instance left unfixed: the count fixed is 59 files, and the count remaining is 0
   `qa-all.bash`, and the `qa-changed` check `path-run-import` for any changed Python file. CI runs
   both entry points: `.github/workflows/qa.yml` runs `qa-changed.bash` on a `ci/<topic>` push and
   `qa-all.bash` on a full run (line 472). This run read that file and did not change it.
-- **Green run:** at the tip, `scripts/qa-path-run-import.bash` printed "proved:
+- **Rule docs:** `CLAUDE/QA.md` states what the rule credits, what it leaves out and why, and
+  the case it does not cover (`0cb7ff2ad`, `3c826d5dc`).
+- **Green run:** at `3c826d5dc`, `scripts/qa-path-run-import.bash` printed "proved:
   path-run-import-unbootstrapped" and "passed: 448 failed: 0". That shows the rule was loaded and
   proved in the run.
 - **Through the entry point:** the full local `qa-changed.bash` run is held for load. The green
@@ -297,9 +331,40 @@ instance left unfixed: the count fixed is 59 files, and the count remaining is 0
   - `test_changed_plays_runs_by_path_from_outside_the_checkout` runs
     `python3 -I helpers/play_ledger/changed_plays.py --help` from a temporary directory. At
     `32e28b5b2` it fails with `ModuleNotFoundError`; at `7b26ac585` it passes.
-  - `test_every_runnable_file_inserts_the_checkout_root` fails at `32e28b5b2`, because no insert
-    exists yet ("no sys.path insert found"), and passes at the tip.
+  - `test_every_runnable_file_inserts_the_checkout_root` is not red at `32e28b5b2`. It passes
+    there, because 82 files already carried a correct `parents[N]` insert. It holds the depth of
+    every insert from then on, the 59 fixes included; it is not a reproduction of the defect.
+    (The draft said it failed at `32e28b5b2`. That came from a run on a `git archive` copy, where
+    the test's `git ls-files` finds no file; the conformance review corrected it.)
 
 ## Conformance review
 
-Pending.
+**Review 1**, on the work commits `0458f5f0a` to `7b26ac585` and the draft report `7b2f4f4cd`.
+It is in `2026-12-23-helper-path-run-review.md`.
+
+- **Reproduced:** red at `0458f5f0a` (91 findings in 59 files, exit 1), green at `7b26ac585`
+  (448 passed, 0 failed, exit 0), Technique 3 (7 failures at red, 0 at the tip), and the
+  original defect's test.
+- **Not run:** `qa-changed.bash` and `qa-all.bash`, which are held for load.
+- **Verdict:** not yet conforming, on one finding about the work and two about the report.
+
+**The findings, and what resolved each:**
+
+1. **Report:** the depth test was wrongly said to be red at `32e28b5b2`. The Original defect
+   section is corrected.
+2. **Report:** the Scope decision was not written before the sweep. This is recorded under Scope
+   decision. It cannot be repaired after the fact.
+3. **Work:** the exclusions and what the rule credits were in the report only. The review also
+   asked whether a call after the import is credited.
+   - `CLAUDE/QA.md` now states them (`0cb7ff2ad`).
+   - The probe showed a call after the import inside a function was credited. The rule is
+     widened, red `ff7bcfb7e`, green `0cb7ff2ad` (Proof).
+   - Any `sys.path` method was credited, `remove` included. Only `insert` and `append` are now
+     credited: red `ec90b28e3`, green `3c826d5dc` (Proof).
+4. **Report:** referral 2 should say plainly that a known part of the class is unpinned. Revised.
+5. **Report, minor:**
+   - The 448 files are reconciled with the 453 tracked ones (Sweep and count).
+   - The fix form is spelt as it is in the files (Fixes).
+   - Technique 3 is recorded as chosen after the rule, covering `tests/` only.
+
+A second review, on the new work commits `ff7bcfb7e` to `3c826d5dc`, is pending.
