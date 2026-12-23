@@ -238,5 +238,40 @@ class TestScanPolicyCoverage(unittest.TestCase):
         )
 
 
+class TestInjectCarriesPolicyCoverage(unittest.TestCase):
+    """A `scan --inject` run keeps the previous tick's policy coverage (issue 744).
+
+    The seam reads no engine, but it still replaces report.json. The crash-loop
+    coverage is carried forward for that reason; the policy coverage must be
+    too, or a seam run after a failed policy read writes a plain OK over it.
+    """
+
+    _UNANSWERED = {"checked": [], "not_checked": ["podman"], "unsupported": ["lxc"]}
+
+    def _inject_after(self, previous: dict) -> dict:
+        with mock.patch.object(cli, "load_config", return_value={}), \
+                mock.patch.object(cli, "sample_all_engines") as sample, \
+                mock.patch.object(cli, "audit_all_restart_policies") as audit, \
+                mock.patch.object(cli, "previous_report_for_rate", return_value=previous), \
+                mock.patch.object(cli, "write_report_atomic"), \
+                mock.patch.object(cli, "emit_signal"):
+            report = cli._scan_once(0.0, "empty")
+        sample.assert_not_called()
+        audit.assert_not_called()
+        return report
+
+    def test_a_not_checked_policy_read_survives_an_inject_run(self):
+        report = self._inject_after({"policy_coverage": dict(self._UNANSWERED)})
+        self.assertEqual(report.get("policy_coverage"), self._UNANSWERED)
+        status = cli.render_status(report)
+        self.assertNotEqual(status, "container-watch: OK — 0 findings")
+        self.assertIn("NOT CHECKED: restart policies on podman", status)
+
+    def test_a_previous_report_without_policy_coverage_gives_plain_ok(self):
+        report = self._inject_after({})
+        self.assertNotIn("policy_coverage", report)
+        self.assertEqual(cli.render_status(report), "container-watch: OK — 0 findings")
+
+
 if __name__ == "__main__":
     unittest.main()
