@@ -23,6 +23,16 @@ func vuln(ctx context.Context, r proc.Runner) error {
 	return nil
 }
 
+// One variable for two runs: the first run's verdicts say nothing of the second.
+func reused(ctx context.Context, r proc.Runner) bool {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil || res.TimedOut || res.Leftover {
+		return false
+	}
+	res, err = r.Run(ctx, proc.Cmd{})
+	return err == nil && res.Code == 0 // want `project_runner_verdict_dropped`
+}
+
 // TimedOut only: a leftover run is still read by its code.
 func timedOutOnly(ctx context.Context, r proc.Runner) (string, error) {
 	res, err := r.Run(ctx, proc.Cmd{})

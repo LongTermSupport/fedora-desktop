@@ -71,6 +71,20 @@ func runTool(ctx context.Context, r proc.Runner) (proc.Result, error) { // want 
 	return res, nil
 }
 
+// One variable for two runs, each judged before its code is read.
+func reusedJudged(ctx context.Context, r proc.Runner) bool {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil || res.TimedOut || res.Leftover {
+		return false
+	}
+	first := res.Code
+	res, err = r.Run(ctx, proc.Cmd{})
+	if err != nil || res.TimedOut || res.Leftover {
+		return false
+	}
+	return first == 0 && res.Code == 0
+}
+
 // A caller of a judging function reads the code alone.
 func syntax(ctx context.Context, r proc.Runner) (bool, error) {
 	res, err := runTool(ctx, r)
