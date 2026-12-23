@@ -106,10 +106,17 @@ run() {
         STUB_HOME="${work}/home" PATH="${stubs}:${PATH}" \
         bash "${tree}/CLAUDE/Plan/00282-v1-agent-bus-removal/remove-v1-acceptance.bash" \
         >"${work}/${name}.out" 2>"${work}/${name}.err" </dev/null || status=$?
-    passed5=no
-    if grep -q '^✓ 5\. ' "${work}/${name}.out"; then
-        passed5=yes
-    fi
+    # grep's 1 is "no such line"; any other failure is the suite's own, never a "not passed".
+    local grepStatus=0
+    grep -q '^✓ 5\. ' "${work}/${name}.out" || grepStatus=$?
+    case "${grepStatus}" in
+        0) passed5=yes ;;
+        1) passed5=no ;;
+        *)
+            printf 'FATAL grep of %s.out failed with exit %s\n' "${name}" "${grepStatus}" >&2
+            exit 1
+            ;;
+    esac
 }
 query='--zone=public --query-rich-rule=rule family="ipv4" source address="192.0.2.0/24" accept'
 
