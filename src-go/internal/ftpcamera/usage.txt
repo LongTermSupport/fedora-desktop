@@ -98,7 +98,9 @@ uploads to the remote in the background, so losing rclone progress mid-
 session never costs you data — the file lives in the upload tree, the
 mount cache, and (eventually) the remote. Crash recovery: rerun
 `ftp-camera --copy` to send anything still missing through the mount, so it
-lands in the local cache too.
+lands in the local cache too; with the mount down, `ftp-camera --push` sends it
+straight to the remote. --copy judges a file the mount holds by its size alone,
+and its verify step compares with the remote.
 
 Sort layout (mirrors the photo library):
   photos/YYYY/MM/DD/JPG/<name>.jpg

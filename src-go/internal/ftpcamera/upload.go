@@ -255,7 +255,7 @@ func (s *session) copyOut(ctx context.Context, sorted string) {
 		return
 	}
 	e := c.err
-	e.f("  [%s%s%s] %scopy fail%s  %s  (rc=1; sorted locally, rerun ftp-camera --copy)\n", e.c, ts, e.n, e.r, e.n, name)
+	e.f("  [%s%s%s] %scopy fail%s  %s  (rc=1; sorted locally, rerun ftp-camera --copy; with the mount down, --push)\n", e.c, ts, e.n, e.r, e.n, name)
 	for line := range strings.SplitSeq(err.Error(), "\n") {
 		e.f("    %s\n", line)
 	}
