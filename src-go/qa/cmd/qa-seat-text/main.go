@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/seattext"
 )
@@ -48,8 +49,12 @@ const gitTimeout = 2 * time.Minute
 func published(root string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
-	argv := append([]string{"git", "--literal-pathspecs", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}, seattext.ScanPaths()...)
-	res, err := proc.OS{}.Run(ctx, proc.Cmd{Argv: argv, Dir: root})
+	tree, err := gittree.Open(ctx, proc.OS{}, filepath.EvalSymlinks, root)
+	if err != nil {
+		return nil, err
+	}
+	args := append([]string{"--literal-pathspecs", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}, seattext.ScanPaths()...)
+	res, err := proc.OS{}.Run(ctx, tree.Cmd(args...))
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files: %w", err)
 	}
