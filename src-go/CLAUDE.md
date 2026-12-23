@@ -216,6 +216,10 @@ handover while the last reader is moved.
   (Plan 00153 Task 5.2, issue 82; V1-V6 in its package doc): `feat` is a minor, `fix` a patch, a
   breaking marker is refused on a Fedora-major branch that already has a release, no releasable
   commit is no release. Pure; `internal/release` is its caller.
+- `internal/toolrange/` — which release of one of our own tools a host takes from a version range
+  (Plan 00299 Task 2.1, T1-T5 in its package doc): the newest allowed release whose signed sums,
+  signed tag and own version file agree. It reads releases through a `Source` and has no command
+  yet; no play uses it.
 - `internal/tlstrust/` — `tls-trust-check` (Plan 00254 Task 4.2, T1-T10 in its package doc): a
   TLS handshake to one https url verified against exactly the roots `SSL_CERT_FILE` and
   `SSL_CERT_DIR` name, as Lightning's rustls reads them, with no Common Name fallback. Built

@@ -584,6 +584,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/tlstrust", group: groupStays},
 	{unit: "internal/tmuxccy", group: groupCcy},
 	{unit: "internal/tokens", group: groupCcy},
+	{unit: "internal/toolrange", group: groupStays},
 	{unit: "internal/vaultlist", group: groupStays},
 	{unit: "internal/vmtest", group: groupStays},
 	{unit: "internal/watchlist", group: groupStays},

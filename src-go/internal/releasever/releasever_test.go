@@ -51,6 +51,17 @@ func TestParseVersionTakesOnlyMajorMinorPatch(t *testing.T) {
 	}
 }
 
+func TestCompareOrdersByNumberNotByText(t *testing.T) {
+	ordered := []Version{{0, 1, 9}, {0, 1, 10}, {0, 2, 0}, {1, 0, 0}, {1, 0, 1}, {10, 0, 0}}
+	for i, v := range ordered {
+		for j, o := range ordered {
+			if got := v.Compare(o); (got < 0) != (i < j) || (got == 0) != (i == j) {
+				t.Errorf("%s against %s: %d", v, o, got)
+			}
+		}
+	}
+}
+
 func TestSplitCutsGitLogZOutput(t *testing.T) {
 	raw := "feat: a\n\x00fix: b\n\nbody line\n\x00\x00docs: c\n"
 	got := Split(raw)
