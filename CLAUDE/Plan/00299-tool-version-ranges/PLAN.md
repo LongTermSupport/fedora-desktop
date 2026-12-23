@@ -1,6 +1,7 @@
 # Plan 00299: tool version ranges
 
-**Status**: In Progress (design reviewed; Phase 2 waits for Task 1.2)
+**Status**: In Progress (design reviewed; Phase 2 is built against test files; no host uses it before
+Task 1.2 is done)
 **Created**: 2026-12-23
 **Owner**: dev
 **Priority**: High
@@ -141,7 +142,8 @@ installs from it.
 - [ ] 🔄 **Task 1.2**: What the two repositories must provide. Read from their releases and
   workflows: every release has signed sums, the newest tags are signed, and each tool has its own
   release key (point 3). Both repositories agreed to the first two parts on 2026-12-23; the source
-  commit was added after that. Phase 2 waits for what is open here:
+  commit was added after that. Phase 2 is built against test files in these forms. No host is
+  switched to ranges (Phase 3) before what is open here is done:
   - teamchat: each release has a file `teamchat-<tag>.version`, listed in the signed sums, holding
     the tag and the source commit. Not released yet.
   - ccy (its issue 282): each release has a JSON manifest, listed in the signed sums and generated
@@ -154,7 +156,7 @@ installs from it.
   - The owner's steps, open: a rule in both repositories on who may create version tags, and in ccy
     a `release` environment limited to version tags that holds the key, as teamchat's workflow has
     it. The environment and its secret come before ccy's workflow change, or a release cannot sign.
-    The owner also says who holds the tag key's private half, and where.
+    The owner also names the public key that signs tags, and who holds its private half and where.
 
 ### Phase 2: build, test first
 
