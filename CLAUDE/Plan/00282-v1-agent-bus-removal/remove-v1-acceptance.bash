@@ -22,7 +22,8 @@
 #
 # Usage: ./remove-v1-acceptance.bash [--expect-purged] [-h|--help]
 #
-# EXIT CODES: 0 ACCEPTED (every declared check ran and passed); 1 REJECTED; 64 usage error.
+# EXIT CODES: 0 ACCEPTED (every declared check ran and passed); 1 REJECTED (a check failed,
+# could not be judged, or never ran); 64 usage error.
 set -euo pipefail
 
 scriptDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
