@@ -382,4 +382,7 @@ what resolved each:
 - **W5** (work), a copy of a judged Result flagged: recorded as flagged though hazard-free (Scope
   decision). It only over-reports.
 
-A third review, of the work at the new tip, follows. Its outcome is recorded in the review file.
+Third review, of the work at `da4f45139` and this report at `12aa554e9`: **the work and the
+report conform**, with no work findings and no open report findings
+(`2026-12-23-runner-verdict-dropped-review-3.md`). It also found `p := &res; p.Code` flagged, an
+over-report of the same family as the copy case, which hides nothing.
