@@ -4,7 +4,7 @@
 // whole before anything runs; --only <entry> runs just the named entries and leaves the rest
 // queued.
 //
-// Expectations (M1-M8 and M10 have a test in list_test.go or app_test.go, M9 one in
+// Expectations (M1-M8, M10 and M11 have a test in list_test.go or app_test.go, M9 one in
 // scripts/test-meta-deploy.bash, which drives the wrapper):
 //
 //	M1  The whole list is validated before anything runs: a line that is neither blank, a
@@ -41,6 +41,10 @@
 //	    runs, and is read only when a selected entry carries a guard. --list, which runs
 //	    nothing, still validates the list without one (the CCY container's checkout, CI's),
 //	    marking each guard "cannot tell here" and saying on stderr why a run would refuse.
+//	M11 An entry that would run a plan script whose header (the comment lines it opens with) says
+//	    it is "never queued in meta-deploy", any case, is refused naming its line and the script:
+//	    such a script asks the owner something and is run by hand (issue #707). A plan folder is
+//	    judged by the scripts it runs, not by its other scripts.
 package metadeploy
 
 import (
@@ -146,6 +150,9 @@ func ReadList(listFile, planRoot, repoRoot string) ([]Entry, error) {
 		if err := e.runnable(); err != nil {
 			return nil, fmt.Errorf("%w. Fix %s", err, listFile)
 		}
+		if err := e.queueable(); err != nil {
+			return nil, fmt.Errorf("%s line %d: %w", listFile, i+1, err)
+		}
 		entries = append(entries, e)
 	}
 	return entries, nil
@@ -222,7 +229,7 @@ func (e Entry) runnable() error {
 		return errors.New(e.nothingRunnable())
 	}
 	if e.dir {
-		for _, s := range []string{"deploy.bash", "acceptance.bash", "triage.bash"} {
+		for _, s := range planScripts {
 			ok, err := executable(filepath.Join(e.Path, s))
 			if err != nil {
 				return err
@@ -234,6 +241,63 @@ func (e Entry) runnable() error {
 		return errors.New(e.nothingRunnable())
 	}
 	return nil
+}
+
+// planScripts are the scripts a plan folder entry runs, those of them that are executable.
+var planScripts = []string{"deploy.bash", "acceptance.bash", "triage.bash"}
+
+// neverQueued is how an owner-run tool's header says what it is: a script that asks the owner
+// something is never queued in meta-deploy (CLAUDE/AgentNotes.md, issue #707).
+var neverQueued = regexp.MustCompile(`(?i)\bnever queued in meta-deploy\b`)
+
+// queueable refuses an entry that would run a plan script whose header says it is never queued
+// (M11): meta-deploy runs unattended, and that script asks the owner something.
+func (e Entry) queueable() error {
+	if strings.HasPrefix(e.Name, "playbooks/") || isChangedPlays(e.Name) {
+		return nil
+	}
+	scripts := []string{e.Path}
+	if e.dir {
+		scripts = nil
+		for _, s := range planScripts {
+			p := filepath.Join(e.Path, s)
+			ok, err := executable(p)
+			if err != nil {
+				return err
+			}
+			if ok {
+				scripts = append(scripts, p)
+			}
+		}
+	}
+	for _, p := range scripts {
+		says, err := saysNeverQueued(p)
+		if err != nil {
+			return err
+		}
+		if says {
+			return fmt.Errorf("%s says it is never queued in meta-deploy (its header): it asks the owner something, so it is run by hand at a terminal. Take its entry out of the list and hand over its one line instead", p)
+		}
+	}
+	return nil
+}
+
+// saysNeverQueued is whether the script at path says so in its header, the comment lines it
+// opens with (its shebang among them); the first line that is not a comment ends the header.
+func saysNeverQueued(path string) (bool, error) {
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return false, fmt.Errorf("cannot read %s to see whether it says it is never queued: %w", path, err)
+	}
+	for line := range strings.SplitSeq(string(body), "\n") {
+		if !strings.HasPrefix(line, "#") {
+			return false, nil
+		}
+		if neverQueued.MatchString(line) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (e Entry) nothingRunnable() string {

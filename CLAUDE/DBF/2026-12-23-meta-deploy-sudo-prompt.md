@@ -13,12 +13,14 @@ was the copy generated from that `SPEC.md`.
   used were `references/toolchain/go.md` and `references/toolchain/shell.md`.
 - **Manifest declaration:** none for either language beyond `src-go/go.mod` and `.qa-versions`.
 - **Entry point:** `scripts/qa-changed.bash` while iterating, and `scripts/qa-all.bash` (CI
-  `.github/workflows/qa.yml`). Listing: `scripts/qa-gates.tsv`, the `CLAUDE/QA.md` gate table,
-  and the rule catalogue `CLAUDE/GoProjectRules.md`, whose "Defect classes that cannot be a rule"
-  is where this project records a class with no rule (clause 8.7).
-- **Rule hosts available:** Go analyzers in `src-go/qa/rules`; semgrep rules in `.semgrep/` for
-  Bash. No rule was built (see Rule).
-- **Calibration:** the project records none for this class.
+  `.github/workflows/qa.yml`). Listing: `scripts/qa-gates.tsv`, the `CLAUDE/QA.md` gate table
+  and rule sections.
+- **Rule hosts used:** a semgrep rule in `.semgrep/bash-conventions.yml` (the `qa-patterns`
+  gate, `scripts/qa-patterns.bash`) for the plan scripts, and a validation of the queue in
+  `src-go/internal/metadeploy` (meta-deploy refuses the list before anything runs) for the
+  queue's data.
+- **Calibration:** the project recorded none for this class; the rule's scope is recorded as
+  this remediation's decision (see Sweep and count).
 
 ## Defect and class
 
@@ -38,47 +40,64 @@ was the copy generated from that `SPEC.md`.
 
 ## Rule
 
-No rule. No pattern exists (Defence Before Fix section 2). Whether a unit asks depends on the
-host's sudo policy, on the variables its caller sets (`RUN_BASH_HEADLESS`, the password
-descriptor) and on how long the batch has run, across a Go-to-bash dispatch. None of these is a
-shape in the code.
+Two defences, each with its red commit, and the original fix in meta-deploy itself.
 
-Section 2: "The conclusion that no pattern exists MUST be stated in one sentence, naming at least
-two independent techniques tried at expressing the [Rule], in the vocabulary clause 3.1 uses for a
-search, and recorded where the project's other decisions are enumerable under clause 8.7". The
-sentence, recorded in `CLAUDE/GoProjectRules.md` ("Defect classes that cannot be a rule"):
+**`sudo-may-ask-in-unit`** (`.semgrep/bash-conventions.yml`, red in `0143d4aeb`): in a plan
+script outside `Completed/`, `Cancelled/`, `Archive/`, journals and subagent reports, a `sudo` in
+command position whose first word after it is not `-n`, `-S` or `-V`, and that is not a bare
+`sudo -k`. Command position is the line start, after `;`, `&`, `|`, `(`, `!`, `{`, `$(` or `<(`,
+after a shell keyword, `timeout N`, `env` or `command`, or after a quoted argument
+(`best_effort_rm "label" sudo ...`). Its message names the fix: prime once and run root commands
+as `sudo -n`, `-n` first. It is a regex, as the rest of the file is: a parsed rule over
+`CLAUDE/Plan/` makes the gate refuse the two plan scripts semgrep's bash grammar cannot read
+(`00256/probe-idle.bash` and `00276/_lightning-local-build.inc.bash`, a whole-file syntax error
+each, seen when a parsed draft ran through the gate; issue #389).
 
-> No pattern exists: a text rule on the BECOME prompt (`--ask-become-pass`, every language)
-> matched 10 sites in 2 files, each a path a person runs by hand at a terminal, where asking is
-> right; and a text rule on sudo priming in plan and named scripts (`plan_prime_sudo`, `sudo -v`,
-> `sudo -S`) matched 56 files, which ask nothing once their caller has made sudo's credential
-> fresh. Neither tells a unit that asks from one that does not.
+**The queue check, M11** (`src-go/internal/metadeploy/list.go`): an entry that would run a plan
+script whose header says it is "never queued in meta-deploy" is refused before anything runs,
+naming its line and the script. That is the project's existing mark for an owner-run tool
+(`CLAUDE/AgentNotes.md`: a step that asks "is an owner-run tool, run by hand in one line at a
+terminal, whose header says it is never queued"); three scripts carry it today.
 
-- **Technique 1, text, the BECOME prompt:**
-  `git grep -E -e '--ask-become-pass|ask_become_pass' -- '*.bash' '*.sh' '*.yml' '*.cfg'`
-  gave 10 lines in 2 files (`run.bash`, `scripts/make-playbooks-executable.bash`). The live ones
-  are `run.bash:1991` (attended single play), `run.bash:3585` (the full install) and the comments
-  about them. Each is the right behaviour for a person at a terminal. Whether meta-deploy is the
-  caller is not in the text.
-- **Technique 2, text, the priming in a unit slot:**
-  `git grep -l -E 'plan_prime_sudo|sudo -v|sudo -S'` over the active plan and `scripts/` Bash gave
-  56 files. With the fix, every one finds sudo's credential fresh when meta-deploy runs it. The
-  same text is innocent and hazardous, depending on the run.
-- **The next wider rule considered:** a data check over `meta-deploy.list` that refuses a
-  `changed-plays` entry, the one entry kind still asking per play (see Decisions referred to the
-  owner). It is expressible, but whether that entry carries the hazard depends on the host's
-  sudo policy, which the list does not show. Making it blocking would forbid an entry kind the
-  owner has not ruled on, so it is not built and goes to the owner with that choice.
+**Not caught, and why each is not a narrowing:**
 
-What holds the class instead: the tests in `src-go/internal/metadeploy` (see The original
-defect), and review.
+- A sudo reached through a variable (`"${SUDO}" cmd`) or a wrapper function that calls it on the
+  caller's behalf. The one sudo through a variable in the active plans is `plan_prime_sudo`'s own
+  `"${PLAN_SUDO_CMD[@]}" -n` probes (`_planlib.inc.bash:377,389`; `git grep -n -E 'SUDO_CMD|\$\{?SUDO\}?[ "]' -- CLAUDE/Plan/` outside the excluded folders), and the search's D
+  families, read, hold no wrapper that asks; a regex cannot follow a value or a call. In class and missed: recorded under Toolchain and detector gaps.
+- A sudo in a Go command that a unit runs: the kit's `sudo.Ready` asks on the terminal after
+  `sudo -n -v` and `sudo -n true` both fail (`vendor/.../sudo/sudo.go:86-110`), so after a lapse
+  inside a long unit it would ask. In class and missed: recorded under Toolchain and detector
+  gaps. No queued unit runs one today (E1-E4 below).
+- `pkexec` and `su`, which ask in the same way. In class; none is in an active plan script
+  (`git grep -n -E '\b(pkexec|su) ' -- 'CLAUDE/Plan/*.bash'` outside the excluded folders, read).
+- A sudo in a file outside `CLAUDE/Plan/` (`files/`, `run.bash`, playbooks). meta-deploy runs
+  those only through `run.bash`, whose BECOME question is the `changed-plays` referral below.
+
+**The next wider rule considered:** a queue check that refuses a `changed-plays` entry, the one
+entry kind still asking (once per changed play) on a password host. It is not built: refusing
+the entry is option (a) undone before the owner has chosen among (a), (b) and (c). It goes to
+the owner with that choice (Decisions referred to the owner).
 
 ## Proof
 
-No rule, so there is no rule proof. The tests were written first and seen red:
-`go test ./internal/metadeploy/` failed to build on the undefined `SudoAsker`, `TTYAsker`,
-`Terminal` and `Env.Sudo` before the fix (fix commit `7a4a6d1b7`, whose tests and code are one
-change: the red run was the build failure of the tests alone).
+- **`sudo-may-ask-in-unit`:** the fixture `.semgrep/bash-conventions.bash` passes (31 of 31 rules,
+  `semgrep --test`): 10 `ruleid` lines (bare, in `$(...)`, `-u`, in `if`, after a quoted label,
+  `-u` with a later `-n`, `-v`, a quoted `"$(sudo ...)"`, a function body, under `timeout`) and
+  12 `ok` lines (`-n`, `-n -u`, `-S`, bare `-k`, `-V`, quoted message, a string sent over ssh, a
+  heredoc to a guest, multi-line usage text, the `plan_prime_sudo` body). On Plan 00055's
+  `acceptance.bash` as it stands on F44 (the search's D1) it fires on all 12 sudo calls (lines
+  192, 194, 224, 227, 429, 440, 446, 463, 480, 520, 522, 569). The gate run at `0143d4aeb` is
+  red on 5 instances in 4 files of 625 scanned.
+- **M11:** `TestReadListRefusesAScriptThatSaysItIsNeverQueued` (a script entry, a plan folder
+  whose deploy says so, one whose acceptance says so) failed in `7e4c7fc29` with the error nil,
+  and passes in the commit after it (M11's code, with this report); `TestReadListReadsTheNeverQueuedMarkOnlyInTheHeader` (the words
+  below the header, a sibling script the folder does not run, "never queued" said of something
+  else) passed in both.
+- **The original fix:** its tests and code are one commit, `7a4a6d1b7`, so git holds no red
+  commit for them; the red run was the tests failing to build on the undefined `SudoAsker`,
+  `TTYAsker`, `Terminal` and `Env.Sudo`. The two defences above are what hold the class, and
+  each has its red commit.
 
 ## Independent search
 
@@ -88,10 +107,11 @@ It found the four `run.bash` BECOME prompt sites (A1-A4), three cache-voiding ca
 51 active `plan_prime_sudo` callers (C, one queued), six bare-`sudo` families (D1-D6), four Go
 `sudo.Ready` users (E1-E4), and 24 queue entries that promise one priming.
 
-- **Text search alone** found the `--ask-become-pass` sites, the 51 callers and the queue's
-  promise comments.
+- **Text search alone** found the `--ask-become-pass` sites, the 51 callers, the bare `sudo`
+  lines and the queue's promise comments.
 - **Reading alone** found which branch each entry takes (A2, A3), that `plan_ansible_playbook`
-  fails rather than asks (N), and that 00201's consent run waits on a tmux pane (D4).
+  fails rather than asks (N), that 00201's consent run waits on a tmux pane (D4), and that D3's
+  `sudo` runs in a guest.
 
 ## Scope decision
 
@@ -99,64 +119,109 @@ The class sentence, unchanged: a unit that the meta-deploy batch runs unattended
 or BECOME password prompt of its own on a host whose sudo needs a password, so the batch asks
 more than once.
 
-No rule exists, so no part is detected; every in-class finding is fixed or referred below. Each
-finding of the search:
+Its parts, and what detects each:
 
-| Finding                                    | Verdict                                                                                                                                                                                                                                                                                                                                |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A1, A2: playbook entries (21 promised, 2)  | In class. Fixed: each runs as run.bash's unattended single play with the password fed on its stdin pipe (`TestPasswordHostAsksOnceForTwoPlaybooks`).                                                                                                                                                                                   |
-| A3: `changed-plays` (queue line 396)       | In class. Referred to the owner (see Decisions referred to the owner).                                                                                                                                                                                                                                                                 |
-| A4: optional plays in `run_playbook`       | In class where reached: a `playbooks/` entry for an optional play takes A2 and is fixed; through `changed-plays` it is A3.                                                                                                                                                                                                             |
-| A5: the main playbook                      | Outside: only the full install reaches it; no queue entry kind runs it. Confirmed by reading `internal/metadeploy/list.go` (the four entry kinds).                                                                                                                                                                                     |
-| A6: headless paths                         | Outside: they ask nothing (the fix uses the single-play one).                                                                                                                                                                                                                                                                          |
-| B1: `sudo -k -n true` voids the priming    | Overturned. sudo's manual on `-k`: "When used in conjunction with a command or an option that may require a password, this option will cause sudo to ignore the user's cached credentials ... and will not update the user's cached credentials." The cache is left as it was.                                                         |
-| B2: 00137 `acceptance.bash:219` `sudo -k`  | In class for later units (a plain `-k` drops the cache). Fixed by the per-unit refresh: meta-deploy makes the credential fresh before each plan or named script (`TestPlanScriptFindsSudoFresh`). Inside its own script it is deliberate: what follows uses `sudo -n` to judge a grant.                                                |
-| B3: the timestamp lapses in a long batch   | In class. Fixed by the same per-unit refresh, and playbook entries are fed, so a lapse cannot reach them.                                                                                                                                                                                                                              |
-| C: 51 `plan_prime_sudo` callers (1 queued) | In class. Fixed by the per-unit refresh: `plan_prime_sudo`'s `sudo -n -v` passes on a fresh credential, so it never reaches its `/dev/tty` question. One answer for all, by pattern; `00282/triage.bash` (the queued one) and 00161 (triage, deploy and acceptance all prime) were read individually.                                  |
-| D1: 00055 `acceptance.bash` bare `sudo`    | In class on a lapse within the unit. Fixed: `sudo -n` throughout, as its `have_lxc` gate (`sudo -n id`) already requires, so a lapse fails instead of asking.                                                                                                                                                                          |
-| D2: 00235 `old-range-steps.bash`           | In class on a lapse. Fixed: `sudo -n`; every caller primes first.                                                                                                                                                                                                                                                                      |
-| D3: 00246 `x30-lab.bash:471`               | Outside: the `sudo cat` runs in the lab guest, inside a heredoc sent through `gssh` (read at lines 465-476); the hazard is the host's prompt.                                                                                                                                                                                          |
-| D4: 00201 `acceptance-consent.bash`        | In class if queued: its `cc --teams` can stop for a person to type sudo's password in a tmux pane, another terminal, which meta-deploy's credential does not reach. Fixed: its header named meta-deploy as a route; it now says run by hand, never queued, as the standing rule for a step that asks requires. It is not in the queue. |
-| D5, D6                                     | Outside: `sudo -u` drop-user sandboxes and guest-only installs (D5), a Cancelled folder (D6); confirmed by the search's reading.                                                                                                                                                                                                       |
-| E1-E4: Go `sudo.Ready` users               | Outside today: no queue entry kind runs these commands; the plays only build and install them (read each play's entry point). A queued unit that ran one would find the credential fresh.                                                                                                                                              |
-| Queue promise comments (24)                | The preamble of `meta-deploy.list` now says what the one priming is and that `changed-plays` still asks once per changed play until the owner rules; the `changed-plays` entry's description says so; `lxc-podman-proof.bash`'s header claim is made true.                                                                             |
+- **A unit's own `sudo` that may ask:** `sudo-may-ask-in-unit`, a fixture line per form (Proof).
+- **A unit that asks the owner by design (an owner-run tool) put in the queue:** M11, its tests.
+- **A playbook entry's BECOME question:** the original fix; held by
+  `TestPasswordHostAsksOnceForTwoPlaybooks` and `TestARealUnitReadsTheValueFromItsStdinPipe`.
+- **A credential that is not fresh when a unit starts** (lapsed, or dropped by an earlier unit):
+  the original fix's refresh before each plan or named script; `TestPlanScriptFindsSudoFresh`.
+- **The `changed-plays` entry's BECOME question:** not detected and not fixed; referred.
 
-Clause 3.3 Part B asks for each outside finding "why the hazard cannot arise there"; the reason
-is in each row. Section 4: "What [Class] the [Defect] belongs to, and where its bounds sit (clause
-3.1)" is the practitioner's.
+Each finding of the search:
+
+| Finding                                    | Verdict                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1, A2: playbook entries (21 promised, 2)  | In class. Fixed by the original fix: each runs as run.bash's unattended single play with the password fed on its stdin pipe.                                                                                                                                                                                                                                                                                                                                                                        |
+| A3: `changed-plays` (queue line 396)       | In class. Referred to the owner.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| A4: optional plays in `run_playbook`       | In class where reached: a `playbooks/` entry for an optional play takes A2 and is fixed; through `changed-plays` it is A3.                                                                                                                                                                                                                                                                                                                                                                          |
+| A5: the main playbook                      | In class if queued: no entry runs it today, but a line `playbooks/playbook-main.yml` is a playbook entry (`list.go`, `unitName`), and a playbook entry is fed the password on its pipe (`batch.go`, `exec` with `playbook` true), so it is held by the original fix as A1 is.                                                                                                                                                                                                                       |
+| A6: headless paths                         | Outside: the hazard is a prompt, and these paths ask nothing (read: `run.bash` headless branch feeds `--become-password-file -`).                                                                                                                                                                                                                                                                                                                                                                   |
+| B1: `sudo -k -n true` voids the priming    | Overturned, by the manual's text as quoted, not by a run: sudo(8) on `-k`: "When used in conjunction with a command or an option that may require a password, this option will cause sudo to ignore the user's cached credentials ... and will not update the user's cached credentials." Unchecked here: the manual page is not installed in this container.                                                                                                                                       |
+| B2: 00137 `acceptance.bash:219` `sudo -k`  | In class for later units (a plain `-k` drops the cache). Fixed by the per-unit refresh (`TestPlanScriptFindsSudoFresh`). Inside its own script it is deliberate: what follows uses `sudo -n` to judge a grant.                                                                                                                                                                                                                                                                                      |
+| B3: the timestamp lapses in a long batch   | In class. Between units: fixed by the per-unit refresh; playbook entries are fed, so no lapse reaches them. Inside one long plan script: `sudo-may-ask-in-unit` makes each root command `sudo -n`, so a lapse fails the step instead of asking.                                                                                                                                                                                                                                                     |
+| C: 51 `plan_prime_sudo` callers (1 queued) | In class. Fixed by the per-unit refresh: `plan_prime_sudo` probes `sudo -n -v`, then `sudo -n true`, and returns on either (`_planlib.inc.bash:377-392`), so on a fresh credential it never reaches its `sudo -v`. One answer for all, by pattern; `00282/triage.bash` (the queued one) and 00161 were read individually. Unchecked on a host: that the refreshed credential is the unit's under sudo's `tty_tickets` (meta-deploy and the unit share the terminal); no password-host run was made. |
+| D1: 00055 `acceptance.bash` bare `sudo`    | In class. Fixed individually in `a9e9a3b10`: `sudo -n` throughout, as its `have_lxc` gate already requires; the rule's red proof.                                                                                                                                                                                                                                                                                                                                                                   |
+| D2: 00235 `old-range-steps.bash`           | In class. Fixed individually in `a9e9a3b10`: `sudo -n`; every caller primes first.                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| D3: 00246 `x30-lab.bash:471`               | Outside: the `sudo cat` is text in a quoted heredoc that `gssh` sends to the lab guest (lines 465-476); the hazard is a prompt to the owner on the host, and the guest's sudo has no terminal of the host's to ask on. The rule reads no heredoc body; fixture case.                                                                                                                                                                                                                                |
+| D4: 00201 `acceptance-consent.bash`        | In class: its `cc --teams` can stop for a person to type sudo's password in a tmux pane. Its header says it is never queued, and M11 now refuses any entry that would run it.                                                                                                                                                                                                                                                                                                                       |
+| D5: `sudo -u` drop-user sandboxes          | In class: 00063 and 00073's `drop_run` fallback (`sudo -u USER`) asks as any other sudo when the caller is not root. Fixed individually: `sudo -n -u`. The search's guest-only installs: 00246 `x30-guest.bash:131` and 00268 `repro-guest.bash:81,83`, fixed individually: `sudo -n` (the first runs as root, the second over ssh with no terminal, where a prompt could only hang).                                                                                                               |
+| D6: a Cancelled folder                     | Outside: the hazard is a prompt in a unit meta-deploy runs, and it cannot run one from here. An entry is a plan folder or `<folder>/<script>.bash`, one level under `CLAUDE/Plan/`, so `Cancelled/00066-…/triage.bash` is refused as "is not an entry" (`list.go`, `unitName`). Outside the rule's scope for the same reason.                                                                                                                                                                       |
+| E1-E4: Go `sudo.Ready` users               | In class: `Ready` asks on the terminal when `sudo -n -v` and `sudo -n true` both fail. Held between units by the per-unit refresh, as C. A lapse inside a long unit that runs one is missed: recorded as a detector gap.                                                                                                                                                                                                                                                                            |
+| Queue promise comments (24)                | The preamble of `meta-deploy.list` says what the one question is and that `changed-plays` still asks once per changed play until the owner rules; the `changed-plays` entry's description says so; `lxc-podman-proof.bash`'s header claim is made true.                                                                                                                                                                                                                                             |
+
+The clause each decision relies on, verbatim. For every Outside row, clause 3.3 Part B: "Can the
+[Practitioner] write down why the [Hazard] cannot arise in the code being excluded? If they can,
+the exclusion is a [Narrowing], it is theirs to make, and they record that sentence." Each Outside
+row's sentence is the hazard's, never the absence of an instance. For the rule's misses, clause
+3.1: "If an independent search finds [Instances] the [Rule] missed, the [Class] was drawn too
+narrowly and the [Rule] MUST be widened until it catches them." The rule was widened, during its
+drafting, to catch D1's `"$(sudo ...)"` lines and D5's `sudo -u`, which a first draft missed; the
+misses that remain cannot be expressed by this detector (Toolchain and detector gaps).
 
 ## Sweep and count
 
-No rule to sweep with. The search's text and reading over all tracked Bash, YAML and Go stand
-in: 11 in-class sites or families (A1-A4, B2, B3, C, D1, D2, D4, and the queue's promise text),
-10 fixed, 1 referred (A3, `changed-plays`).
+- **Scope, the project's decision now:** the shell files of `CLAUDE/Plan/` outside the excluded
+  folders, as git would publish them: 223 files (`git ls-files CLAUDE/Plan/` less `Completed/`,
+  `Cancelled/`, `Archive/`, `JOURNAL/` and `subagent-reports/`, then files named `.bash` or `.sh`
+  or opening with a bash or sh shebang; all 223 are named). The gate itself scanned 625 files,
+  every file of every rule's scope, and reported no file it could not read.
+- **Count:** 5 instances in 4 files at the red commit (00063:34, 00073:81, 00246 x30-guest:131,
+  00268 repro-guest:81 and :83), plus D1's 12 and D2's 2 fixed earlier in `a9e9a3b10`.
+- **Fixed:** the 5 in `75a97546a`, each examined individually; none received its fix by pattern.
+  Remaining: 0. The gate is green on the tree after it.
+- **The queue check over today's list:** 0 entries refused (`scripts/test-meta-deploy.bash` and
+  `meta-deploy --list`, run after M11).
 
 ## Fixes
 
-- `src-go/internal/metadeploy`: one sudo question per run (`sudoask.go`, `app.go`, `batch.go`).
+- `src-go/internal/metadeploy`: one sudo question per run (`sudoask.go`, `app.go`, `batch.go`),
+  and M11 (`list.go`).
 - `CLAUDE/Plan/meta-deploy.list` (preamble and the `changed-plays` description),
   `CLAUDE/AgentNotes.md` (the meta-deploy rule's sudo sentence), `scripts/test-meta-deploy.bash`
   (a passwordless sudo stub: its cases judge the queue).
-- `CLAUDE/Plan/00055-container-process-watchdog/acceptance.bash` and
-  `CLAUDE/Plan/00235-podman-images-cleaned-up-automatically/old-range-steps.bash`: `sudo -n`.
-- `CLAUDE/Plan/00201-.../acceptance-consent.bash` and `CLAUDE/Plan/00270-go-repo-split/lxc-podman-proof.bash`:
-  their headers.
+- `sudo -n`: Plan 00055 `acceptance.bash`, Plan 00235 `old-range-steps.bash`, Plan 00063 and
+  00073 `acceptance.bash`, Plan 00246 `x30-guest.bash`, Plan 00268 `repro-guest.bash`.
+- Headers: Plan 00201 `acceptance-consent.bash` and Plan 00270 `lxc-podman-proof.bash`.
 
 ## Decisions referred to the owner
 
 **A `changed-plays` entry on a password host still asks once per changed play.**
 `run.bash --changed --yes` reaches `--ask-become-pass` for each play (`play_batch_run`,
-`run.bash:2094-2110`). Count: 1 entry kind, 1 queued entry (line 396). Section 4's bullet:
-"Accepting a known [Instance] as unfixed for any reason."
+`run.bash:2094-2110`). Count: 1 entry kind, 1 queued entry (line 396). Fixed: 0; remaining: 1.
+What stops the fix: `run.bash`'s only unattended route for a batch of plays writes the password
+to a file (below), and the two other routes are refused by the coordinator. The meta-deploy run
+says so before that unit, and the list's preamble and the entry's description say so.
+
+The section 4 bullets it falls under, verbatim:
+
+- "Accepting a known [Instance] as unfixed for any reason."
+- "Deciding that a [Class] will not be defended at all, where a [Rule] for it is achievable."
+- "Leaving unbuilt the next wider [Rule] that clause 3.1 required the [Practitioner] to name, where
+  it was rejected because no [Instance] of it exists today rather than because the [Hazard] cannot
+  arise there."
+
+The third applies to the queue check that would refuse a `changed-plays` entry (the next wider
+rule above). It was not rejected for want of an instance, there is one, but because building it
+would decide the owner's choice for him; it is quoted because the coordinator directed that all
+three be.
 
 Options, the first recommended:
 
-- **(a) Leave it as it is, said plainly** (recommended): the run says so before that unit, and
-  the list's preamble and the entry's description say so. Nothing else changes.
-- **(b) A 0600 file for the password:** refused by the coordinator, because the standing rule
-  says the value is never in a file.
-- **(c) meta-deploy runs the changed plays itself, one by one:** refused by the coordinator,
-  because it duplicates `run.bash`'s play lock and order.
+- **(a) Leave it as it is, said plainly** (recommended). Cost: nothing more to build; the owner
+  types the password once per changed play in that one unit. Next try: port the changed-plays
+  batch out of `run.bash` into Go, where meta-deploy can feed each play the value on a pipe as it
+  does a playbook entry; that removes the instance and the file route below together.
+- **(b) A 0600 file for the password.** Refused by the coordinator as his 19 December standing
+  rule applied: the value is never in a file. Cost if the owner relaxed that rule: a small change
+  in meta-deploy (hand `run.bash`'s existing batch route a file it removes after the unit). Next
+  try: none while the rule stands; only the owner can relax it.
+- **(c) meta-deploy runs the changed plays itself, one by one, each fed.** Refused by the
+  coordinator as duplication: it would keep a second copy of `run.bash`'s play lock and play
+  order. Cost: that copy, kept in step with `run.bash` by hand, in a file on the bash-limits
+  ratchet. Next try: the port in (a)'s next try, which moves the one copy rather than adding a
+  second.
 
 **Finding, recorded only:** `run.bash`'s only unattended route for a batch of plays,
 `hl_sudo_askpass_start` (`run.bash:243-246`), writes the sudo password to a 0600 `mktemp` file and
@@ -165,15 +230,27 @@ file. `run.bash` is unchanged (it is on the bash-limits ratchet), and the findin
 
 ## Permanence
 
-No rule, so nothing is made blocking. The tests run in the Go gate (`scripts/qa-go-qa.bash`, in
-`qa-changed` for a `src-go/` change and in `qa-all`), and the end-to-end suite
-`scripts/test-meta-deploy.bash` runs in `qa-changed` for a change to meta-deploy. CI runs both
-through `qa-changed.bash` on a `ci/` branch.
+- `sudo-may-ask-in-unit` is blocking: an `ERROR` rule of `.semgrep/bash-conventions.yml`, which
+  `scripts/qa-patterns.bash` runs in `qa-changed.bash` (for a shell change) and in `qa-all.bash`.
+  The identifier resolves to `CLAUDE/QA.md` "sudo-may-ask-in-unit", named in the message. The
+  gate's self-test proves the rule against its fixture on every run.
+- M11 and the original fix's tests run in the Go gate (`scripts/qa-go-qa.bash`, in `qa-changed`
+  for a `src-go/` change and in `qa-all`), and the end-to-end suite `scripts/test-meta-deploy.bash`
+  runs in `qa-changed` for a change to meta-deploy.
+- CI (`.github/workflows/qa.yml`) runs `qa-changed.bash` on a `ci/` branch and on F44's push.
 
 ## Toolchain and detector gaps
 
-None. This is not a toolchain gap under clause 3.2, because no pattern exists (section 2): a
-detector of any kind, bespoke included, reads code, and the hazard is decided at run time.
+Clause 3.2. Two in-class misses no detector here can express, recorded here and in the rule's
+`CLAUDE/QA.md` section ("Not caught"):
+
+- **A sudo through a variable or a wrapper function.** semgrep's bash grammar would follow
+  neither a value nor a call, and the regex host reads lines. The rule is built as far as it can
+  go: every literal `sudo` in command position.
+- **A Go command's `sudo.Ready` after a lapse inside a long unit.** The plan script runs a binary
+  whose sudo calls are in another module; no rule over the plan script sees them. A widening
+  would be in the kit (a `Ready` that never asks when its caller says it runs unattended), which
+  is another repository's change.
 
 ## The original defect
 
@@ -202,10 +279,11 @@ The tests, all on fakes with a throwaway value:
 - `TestPlanScriptNotRunWhenSudoRefuses`
 - `TestChangedPlaysOnAPasswordHostSaysItAsksPerPlay`
 - `TestListAsksNothing`
+- `TestARealUnitReadsTheValueFromItsStdinPipe` (a real child through `execx.OS`)
 - the `TTYAsker` tests: the probe, no terminal fails closed, a retry, giving up, a sudo that did
   not run, and the echo off and restored with the terminal never shown the value
 
-Results:
+Results at `ea72ce5b2`:
 
 - `go test -race -cover`: metadeploy 91.5%, cmd/meta-deploy 81.8%.
 - golangci-lint: 0 issues.
@@ -226,7 +304,29 @@ Residuals named by the Go QA seat's review of the password path (approved), and 
 - **The value is a Go string, so it cannot be wiped from memory after use.** "Only in memory"
   claims no more than that: the value is dropped when the process exits.
 
+**Pending, before landing:** metadeploy runs two sudo commands itself (the probe and the
+refresh), which the project rule `project_seam_commands` gives to the kit's `sudo` package.
+The kit's v0.7.0 adds `NeedsPassword` and a `CheckPassword` that caches the ticket; this branch
+moves both calls there at the kit bump, and lands after it.
+
 ## Conformance review
 
-Pending: the conformance reviewer, and the review by the Go QA seat that the coordinator asked
-for (the password path).
+First review: `CLAUDE/DBF/2026-12-23-meta-deploy-sudo-prompt-review.md`, DOES NOT CONFORM, seven
+findings. Each, and what resolved it:
+
+- **F1 (a rule was achievable):** the work changed. `sudo-may-ask-in-unit` (red `0143d4aeb`) and
+  M11 (red `7e4c7fc29`) built and swept; the "no pattern exists" record is withdrawn from
+  `CLAUDE/GoProjectRules.md`.
+- **F2 (the referral's bullets, cost and next try):** the referral quotes the three bullets and
+  gives each option's cost and next try, and says what each refusal rests on.
+- **F3 (the one sentence):** moot: no "no pattern exists" conclusion is claimed.
+- **F4 (Part B quoted, E1-E4 and D4):** Part B quoted verbatim; E1-E4 moved inside the class;
+  D4 held by M11; A5, A6, D3 and D6 argued on the hazard.
+- **F5 (no red commit):** each defence has its red commit; the original fix's single commit is
+  stated as such.
+- **F6 (unchecked claims):** B1 and C are labelled unchecked where they are; B3 split into the
+  lapse between units and the one inside a unit.
+- **F7 (counts):** the scope's pathspec and count, the count fixed, and individually versus by
+  pattern, are stated per row.
+
+Second review: pending, on the final commit.
