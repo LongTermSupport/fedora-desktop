@@ -1,0 +1,97 @@
+// Package badverdict reads a run's exit status without the runner's verdicts.
+package badverdict
+
+import (
+	"context"
+	"errors"
+
+	"fix/qa/internal/proc"
+	"fix/qa/runwrap"
+)
+
+var errFailed = errors.New("failed")
+
+// Neither verdict: a leftover run with code 0 passes.
+func vuln(ctx context.Context, r proc.Runner) error {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return err
+	}
+	if res.Code != 0 { // want `project_runner_verdict_dropped`
+		return errFailed
+	}
+	return nil
+}
+
+// TimedOut only: a leftover run is still read by its code.
+func timedOutOnly(ctx context.Context, r proc.Runner) (string, error) {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return "", err
+	}
+	if res.TimedOut || res.Code != 0 { // want `project_runner_verdict_dropped`
+		return "", errFailed
+	}
+	return res.Stdout, nil
+}
+
+// Leftover only: a timed-out run is read by its code.
+func leftoverOnly(ctx context.Context, r proc.Runner) bool {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return false
+	}
+	if res.Leftover {
+		return false
+	}
+	return res.Code == 0 // want `project_runner_verdict_dropped`
+}
+
+// A switch on the code: code 1 is a verdict ("not an ancestor").
+func isAncestor(ctx context.Context, r proc.Runner) (bool, error) {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return false, err
+	}
+	switch res.Code { // want `project_runner_verdict_dropped`
+	case 0:
+		return true, nil
+	case 1:
+		return false, nil
+	}
+	return false, errFailed
+}
+
+func run(ctx context.Context, r proc.Runner) proc.Result {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return proc.Result{Code: -1}
+	}
+	return res
+}
+
+// The code read off a call: its verdicts cannot be read at all.
+func codeOfCall(ctx context.Context, r proc.Runner) int {
+	return run(ctx, r).Code // want `project_runner_verdict_dropped`
+}
+
+type session struct{ last proc.Result }
+
+// The code read off a struct field that holds the run.
+func (s *session) failed() bool {
+	return s.last.Code != 0 // want `project_runner_verdict_dropped`
+}
+
+// A caller of a function that reads one verdict only must read them itself.
+func halfJudged(ctx context.Context, r proc.Runner) bool {
+	res, err := runwrap.HalfJudged(ctx, r)
+	return err == nil && res.Code == 0 // want `project_runner_verdict_dropped`
+}
+
+// A closure that reads the code is judged with its function.
+func closure(ctx context.Context, r proc.Runner) func() bool {
+	return func() bool {
+		res, err := r.Run(ctx, proc.Cmd{})
+		return err == nil && res.Code == 0 // want `project_runner_verdict_dropped`
+	}
+}

@@ -1,0 +1,99 @@
+// Package goodverdict reads both runner verdicts, or hands the run on whole.
+package goodverdict
+
+import (
+	"context"
+	"errors"
+
+	"fix/qa/internal/proc"
+	"fix/qa/runwrap"
+)
+
+var errCut = errors.New("the run was cut short")
+
+// Both verdicts are a failure of the command before the code is read.
+func vuln(ctx context.Context, r proc.Runner) error {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return err
+	}
+	if res.TimedOut || res.Leftover {
+		return errCut
+	}
+	if res.Code != 0 {
+		return errors.New("failed")
+	}
+	return nil
+}
+
+// Handed on whole: the caller that reads the code is judged where it reads it.
+func goRun(ctx context.Context, r proc.Runner) (proc.Result, error) {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return proc.Result{}, err
+	}
+	return res, nil
+}
+
+// Handed to a judge that reads both verdicts.
+func judged(ctx context.Context, r proc.Runner) error {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return err
+	}
+	if cut(res) {
+		return errCut
+	}
+	return nil
+}
+
+func cut(res proc.Result) bool { return res.TimedOut || res.Leftover }
+
+// The code written, not read, is no reading of a run.
+func built() proc.Result {
+	var res proc.Result
+	res.Code = 2
+	return res
+}
+
+// runTool judges its run: a cut-short run is its error, and the Result goes back whole.
+func runTool(ctx context.Context, r proc.Runner) (proc.Result, error) { // want runTool:"judgesRun"
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return res, err
+	}
+	if res.TimedOut {
+		return res, errCut
+	}
+	if res.Leftover {
+		return res, errCut
+	}
+	return res, nil
+}
+
+// A caller of a judging function reads the code alone.
+func syntax(ctx context.Context, r proc.Runner) (bool, error) {
+	res, err := runTool(ctx, r)
+	if err != nil {
+		return false, err
+	}
+	return res.Code == 0, nil
+}
+
+// The same across a package: the judging function's fact reaches its callers.
+func viaPackage(ctx context.Context, r proc.Runner) (bool, error) {
+	res, err := runwrap.Judged(ctx, r)
+	if err != nil {
+		return false, err
+	}
+	return res.Code == 0, nil
+}
+
+// Output read without the code is not this rule's: no status is judged.
+func output(ctx context.Context, r proc.Runner) string {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return ""
+	}
+	return res.Stdout
+}
