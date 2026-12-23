@@ -186,6 +186,64 @@ func TestDiscoverFindsEveryRouteOntoPath(t *testing.T) {
 	}
 }
 
+// varsFilePlay loads a vars file and imports a task file whose dest is a value of that vars
+// file, as a play that shares its install with another play does.
+const varsFilePlay = `- hosts: desktop
+  vars_files:
+    - "{{ root_dir }}/vars/links.yml"
+  tasks:
+    - name: Install the shared programs
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/shared-install.yml"
+    - name: Link the play's own
+      ansible.builtin.file:
+        src: /usr/local/lib/x/own
+        dest: "{{ own_link }}"
+        state: link
+`
+
+const sharedInstall = `- name: Link the shared program
+  ansible.builtin.file:
+    src: /usr/local/lib/x/shared
+    dest: "{{ shared_link }}"
+    state: link
+`
+
+const linksVars = `own_link: /usr/local/bin/from-play-vars-file
+shared_link: /usr/local/sbin/from-importer-vars-file
+`
+
+func TestDiscoverReadsTheVarsFilesAPlayAndItsImportedTasksSee(t *testing.T) {
+	fsys := fstest.MapFS{
+		"playbooks/imports/play-v.yml": {Data: []byte(varsFilePlay)},
+		"tasks/shared-install.yml":     {Data: []byte(sharedInstall)},
+		"vars/links.yml":               {Data: []byte(linksVars)},
+	}
+	installs, err := Discover(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, in := range installs {
+		got[in.Path] = in.Source
+	}
+	want := map[string]string{
+		"/usr/local/bin/from-play-vars-file":      "playbooks/imports/play-v.yml:10",
+		"/usr/local/sbin/from-importer-vars-file": "tasks/shared-install.yml:4",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("installs %v, want %v", got, want)
+	}
+	for p, src := range want {
+		if got[p] != src {
+			t.Errorf("%s: source %q, want %q (installs %v)", p, got[p], src, got)
+		}
+	}
+	delete(fsys, "vars/links.yml")
+	if _, err := Discover(fsys); err == nil || !strings.Contains(err.Error(), "vars/links.yml") {
+		t.Fatalf("a vars file a play names but the tree lacks gave %v, want an error naming it", err)
+	}
+}
+
 func TestDiscoverNpmReadsEachGlobalInstall(t *testing.T) {
 	pkgs, err := DiscoverNpm(repoFS())
 	if err != nil {

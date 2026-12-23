@@ -4481,6 +4481,77 @@ Found and defended under Defence Before Fix.
 **How to fix a finding.** Teach the mapper the form: follow what the module runs, never its
 package whole, and count a way of running a module the rule reaches that the mapper missed.
 
+### coupled-pin-skipped-silently
+
+**What it is.** A release pin (`files/usr/local/share/<tool>/<name>.pin`, the mapper's
+`PIN_FILE`) that a play on the unattended allowlist (`helpers/self_update/unattended-plays.json`)
+reads, and a play off it reads too, whose skipped reader the mapper's marker line does not name
+with that pin (`SKIP-NOT-ALLOWED <play> coupled-pin <pin> ...`). What reads a pin is the mapper's
+own `play_inputs`: the play text, a task file it includes, a vars file it loads. No pin is listed
+by hand. Two pins are also coupled by value, with no play reading both: a pin's keys are named
+for its tool, and a key named for its own tool and then for another pin's key (itself named for
+that pin's tool) is its record of that value, so a bump changes both pins. `ccy-release.pin`'s
+`ccy_teamchat_version` records `teamchat-release.pin`'s `teamchat_version`, the pair the Go test
+ccy-release-drift holds equal (`affected_plays.value_coupled_pins`, read from the pin files'
+top-level keys; a test holds that the drift test's constants name a pair it finds). An
+allowlisted reader of either pin makes a reader off the list of the other a coupled skip. A pin
+is also read through a Go module (`affected_plays.go_module_couplings`): a go.mod of the
+checkout (not under `vendor/` or `testdata/`) that requires a module at the version a pin's
+top-level key holds, where one `_` word of the key before its last is the module's name (the
+last word of its path, a `/vN` dropped), couples the two. A require at a Go pseudo-version
+(`vX.Y.Z-<time>-<12 hex>`, in its `v0.0.0-`, `-0.` and pre-release forms) couples the same way
+with such a key holding a full 40-hex commit that the 12 hex digits start (as
+`ccy_source_commit` would). `src-go/go.mod` requires
+`lts-agentic-teamchat` at the version `teamchat_version` and `ccy_teamchat_version` name (the Go
+test TestTheVendoredTeamchatIsThePinnedRelease holds the vendored one to the pin). Its readers
+are the plays whose commands compile a package of that module's vendor tree, by the mapper's own
+Go walk: today `play-agent-bus-element.yml` (agent-bus-lightning) and
+`play-teamchat-element.yml` (teamchat-lightning), not every importer of
+`tasks/build-go-command.yml`, since a command that imports nothing of the module cannot fall out
+of step with it. For a module with no vendor tree, every play that builds from that go.mod
+reads it. Both `require` forms are read; a `replace` of the module (of every version, or the
+required one) decides what is compiled: a replacement's version couples, and a replacement by a
+directory couples nothing (that Go test refuses a replace anyway). Such a read counts in the
+mapper too, so a change to the pin alone puts the play on a `SKIP-NOT-ALLOWED ... coupled-pin`
+line. The detector is `helpers/self_update/coupled_pins.py` (`python3 -m helpers.self_update.coupled_pins`, exit 1 on a finding; `--sweep` prints each value
+coupling, each Go module coupling (`GOMOD <pin> <key> <go.mod> <module> <version>`), every pin and its
+readers). Run by `tests/helpers/self_update/test_coupled_pins.py` (in `qa-helper-tests.bash`),
+which proves the rule against its fixtures first. Value couplings chain: A coupled with B and B
+with C make A and C partners. A test holds this checkout's couplings to exactly the teamchat
+pair and the two Go module couplings of the teamchat module, and another its coupled skips to
+an exact list, so a new one or a renamed key fails and a person looks.
+
+**Limits.** A play off the allowlist that reads a pin through a reference the mapper cannot
+follow is invisible to the reads, and the mapper collects such a reference only for a play it
+runs or would run. The rule cannot say such a play reads a pin, so it is no finding: while any
+pin has an allowlisted reader, the detector names each one on an `UNFOLLOWED <play> <where>`
+line, and a real-tree test holds the list (today `play-self-update.yml`, whose one is the
+password file path read from `ansible.cfg`), so a new one fails and a person reads it. The
+cycle's first run (no `deployed` record) has no base commit, so the rule's changed-path check
+does not apply to it; it runs every allowlisted play at HEAD's pins and announces the whole
+coupled set instead, the mapper's answer for a change to every pin file (the set `--sweep`
+reports), held by `test_cycle.py::TestFirstCycleCoupledPinSkip`. A Go module coupling is read only from a go.mod `require` and a
+pin's key name: a pin that holds a module's version under a key that does not name the module,
+or a version a command takes some other way (an ldflag set from a pin, a value read from a
+release's files at play time), is not seen.
+Such an ldflag is caught only when the play also reads the pin file, as
+`play-claude-code-consumer.yml` does for ccc.
+
+**Why it exists.** The unattended cycle runs only allowlisted plays, so a change to a pin two
+plays read runs one and skips the other: `ccy-release.pin` moved ccy through
+`play-claude-yolo.yml` and left the freeze tools of `play-podfreeze.yml` and
+`play-lxcfreeze.yml` at the old release, and nothing reported the skip (issue #763). The teamchat
+pin is caught even if `play-claude-yolo.yml` stopped reading it, through its value coupling
+with the ccy pin. The element plays compile the teamchat module src-go vendors at the pinned
+version, so a teamchat bump the claude play installs left their Lightning commands built on the
+old one, unannounced, until the Go module coupling was read. Found and
+defended under Defence Before Fix.
+
+**How to fix a finding.** The mapper names the pin on the skipped play's line and the cycle
+announces it (an alert naming the play and the pin, outcome `coupled-pin-skipped`), leaving that
+play to the main run. Never answer a finding by adding the play to the allowlist: what runs
+unattended is the owner's decision.
+
 ### suite-env-isolated
 
 **What it is.** Every command `qa-all` and `qa-changed` start (each row of

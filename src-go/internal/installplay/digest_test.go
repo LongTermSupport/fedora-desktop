@@ -97,8 +97,9 @@ func TestThePlayInstallsThePinnedRelease(t *testing.T) {
 	}; !slices.Equal(programs, want) {
 		t.Errorf("tc_programs = %q, want %q", programs, want)
 	}
-	play := string(readRepo(t, "playbooks/imports/play-teamchat.yml"))
-	for _, built := range []string{"go build", "GOARCH", "import_tasks", "SourceDigest", "src-go"} {
+	// loadPlay refuses any import but the shared release install, so no build task file is read.
+	play := playText(t)
+	for _, built := range []string{"go build", "GOARCH", "build-go-command", "SourceDigest", "src-go"} {
 		if strings.Contains(play, built) {
 			t.Errorf("the play still names %q: it installs the release and builds nothing", built)
 		}
@@ -187,7 +188,7 @@ func TestBothProgramsMustNameThePinnedReleaseBeforeAnythingIsLinked(t *testing.T
 // Every place the play names a program's home, the kit directory or the current link names it
 // by the release's digest.
 func TestTheProgramsAndTheKitAreNamedByTheReleaseDigest(t *testing.T) {
-	play := string(readRepo(t, "playbooks/imports/play-teamchat.yml"))
+	play := playText(t)
 	for _, right := range []string{
 		"teamchat-member-" + releaseDigest, "{{ tc_kit_root }}/" + releaseDigest, "src: \"" + releaseDigest + "\"",
 		"teamchat-admin-" + releaseDigest,

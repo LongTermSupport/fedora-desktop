@@ -5,8 +5,9 @@ of either name from the other directory. On a system whose sbin is merged into b
 directories are one, so "the other directory's" file IS the managed link: removing it makes the
 play change the host on every run and leaves a moment with no command there.
 
-The tasks are read out of the play. Their paths and conditions are templated by ansible's own
-Templar, given what a stat of the directories in a temporary tree says; the file operations are
+The tasks are read out of tasks/teamchat-release-install.yml, which the play imports, with the values
+of vars/teamchat-release.yml, which it loads. Their paths and conditions are templated by ansible's
+own Templar, given what a stat of the directories in a temporary tree says; the file operations are
 then done in that tree. No playbook runs.
 """
 
@@ -23,9 +24,11 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
 
 from tests.helpers.agent_bus.test_play_lightning_defaults import REPO_ROOT, _ansible_python
-from tests.helpers.agent_bus.test_play_teamchat_element_client_ca import PROBE
+from tests.helpers.agent_bus.test_play_teamchat_element_client_ca import PROBE, _import_of
 
 PLAY = os.path.join(REPO_ROOT, "playbooks", "imports", "play-teamchat.yml")
+INSTALL = os.path.join(REPO_ROOT, "tasks", "teamchat-release-install.yml")
+VALUES = os.path.join(REPO_ROOT, "vars", "teamchat-release.yml")
 BIN, SBIN = "/usr/local/bin", "/usr/local/sbin"
 ADMIN_LINK, MEMBER_LINK = f"{SBIN}/teamchat-admin", f"{BIN}/teamchat"
 ADMIN_STRAY, MEMBER_STRAY = f"{BIN}/teamchat-admin", f"{SBIN}/teamchat"
@@ -34,12 +37,11 @@ NAMED = (f"{BIN}/", f"{SBIN}/", "tc_admin_link", "tc_member_link")
 
 
 def ansible(renders: list[dict]) -> dict:
-    """The play as YAML data, and each render templated by ansible over the play's vars."""
+    """The three files as YAML data, and each render templated by ansible over the play's vars."""
+    docs = [PLAY, INSTALL, VALUES]
     result = subprocess.run(
         [_ansible_python(), "-I", "-c", PROBE],
-        input=json.dumps(
-            {"play": PLAY, "docs": [PLAY], "host_vars": "{}", "root_dir": REPO_ROOT, "renders": renders}
-        ),
+        input=json.dumps({"play": PLAY, "docs": docs, "host_vars": "{}", "root_dir": REPO_ROOT, "renders": renders}),
         capture_output=True,
         text=True,
         check=False,
@@ -67,9 +69,9 @@ def target(task: dict) -> str:
 
 
 class Host:
-    """A temporary tree with the two directories, and the play's command tasks bound to it."""
+    """A temporary tree with the two directories, and the install's command tasks bound to it."""
 
-    def __init__(self, root: str, tasks: list[dict], merged: bool) -> None:
+    def __init__(self, root: str, tasks: list[dict], values: dict, merged: bool) -> None:
         self.root = root
         os.makedirs(self.at(BIN))
         if merged:
@@ -79,13 +81,14 @@ class Host:
         facts = {t["register"]: {"results": [self.stat(t, d) for d in t["loop"]]} for t in directory_probes(tasks)}
         self.files = [t for t in tasks if "ansible.builtin.file" in t and any(n in target(t) for n in NAMED)]
         data = {**facts, "tc_digest": "0123abcd"}
+        given = {"vars": data, "tvars": {k: v for k, v in values.items() if k not in data}}
         renders = []
         for task in self.files:
-            renders.append({"expr": target(task), "vars": data})
-            renders.append({"expr": task["ansible.builtin.file"].get("src", ""), "vars": data})
-            renders.append({"expr": "{{ [" + ", ".join(f"({c}) | bool" for c in conditions(task)) + "] }}", "vars": data})
-        values = [r["value"] for r in ansible(renders)["rendered"]]
-        self.bound = list(zip(self.files, values[0::3], values[1::3], values[2::3], strict=True))
+            renders.append({"expr": target(task), **given})
+            renders.append({"expr": task["ansible.builtin.file"].get("src", ""), **given})
+            renders.append({"expr": "{{ [" + ", ".join(f"({c}) | bool" for c in conditions(task)) + "] }}", **given})
+        out = [r["value"] for r in ansible(renders)["rendered"]]
+        self.bound = list(zip(self.files, out[0::3], out[1::3], out[2::3], strict=True))
 
     def at(self, path: str) -> str:
         return self.root + path
@@ -135,12 +138,17 @@ def directory_probes(tasks: list[dict]) -> list[dict]:
 class CommandLinks(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.tasks = next(p for p in ansible([])["docs"][PLAY] if "hosts" in p)["tasks"]
+        docs = ansible([])["docs"]
+        play = next(p for p in docs[PLAY] if "hosts" in p)
+        _import_of(play["tasks"], os.path.basename(INSTALL))
+        if not any(path.endswith("/vars/" + os.path.basename(VALUES)) for path in play["vars_files"]):
+            raise AssertionError(f"the play does not load vars/{os.path.basename(VALUES)}")
+        cls.tasks, cls.values = docs[INSTALL], docs[VALUES]
 
     def host(self, merged: bool) -> Host:
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
-        return Host(scratch.name, self.tasks, merged)
+        return Host(scratch.name, self.tasks, self.values, merged)
 
     def assert_linked(self, host: Host) -> None:
         for link, program in ((ADMIN_LINK, "teamchat-admin-0123abcd"), (MEMBER_LINK, "current/bin/teamchat")):
