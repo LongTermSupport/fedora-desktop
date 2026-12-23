@@ -1,6 +1,6 @@
 # Plan 00299: tool version ranges
 
-**Status**: Not Started (draft; nothing is built before the independent review)
+**Status**: In Progress (design reviewed; Phase 2 waits for Task 1.2)
 **Created**: 2026-12-23
 **Owner**: dev
 **Priority**: High
@@ -37,12 +37,12 @@ installs from it.
 ## Design
 
 1. **Range.** One data file, a row per tool: repository, range, signing key. `^0.1.72` means at
-   least 0.1.72 and below 0.2.0. The lower bound is the floor, so no separate floor test is
-   needed. Leaving the range, or changing a key, is a deliberate change here.
+   least 0.1.72 and below 0.2.0. Leaving the range, or changing a key, is a deliberate change here.
 
 2. **Lock.** Root-owned, on the host: per tool the version, the tagged commit, the sha256 of each
    asset, and the entry it replaced. Only the update command writes it. The plays read it where
-   they read the pin today, so a play run never moves a version by itself.
+   they read the pin today, so a play run never moves a version by itself. A new entry is
+   **pending** until its probes pass; the one before it stays beside it as the **confirmed** entry.
 
 3. **Trust.** For each candidate, the tag's signature and the signature on the release's
    `sha256sums.txt` are checked against the key held here, then each asset against that file. The
@@ -53,28 +53,38 @@ installs from it.
      a person, an agent or CI signs commits with.
    - The check runs on the host against the key held here. GitHub's "verified" badge is never the
      evidence.
-   - The key's format, rotation and revocation are settled in Task 1.2, before Phase 2 starts.
-   - The lock records the id of the key each release was verified with.
+   - The key's format, rotation and revocation, where its private half lives and who or what can
+     sign with it are settled in Task 1.2 and written here, before Phase 2 starts.
+   - The lock records the id of the key each release was verified with. A first lock made from
+     today's pin was not verified by signature: it records `legacy-pin`, which `status` shows
+     until the first update replaces it.
 
 4. **Update.** One Go command: `check`, `update`, `status`, `rollback`. `update` takes the newest
-   allowed version that verifies, writes the new lock and runs the plays that own the tool.
+   allowed version that verifies, writes it to the lock as pending, runs the plays that own the
+   tool on it, and confirms it.
 
    - **Bad releases.** A range row has an `except` list of versions. `update` never goes below the
      lock, except when the locked version itself is on that list: then it takes the newest allowed
-     one, older or not. A host can also hold a version back for itself.
-   - **Probe.** After the plays, each tool is asked for its version and its self-check. The lock is
-     committed only when every probe passes.
-   - **Rollback.** A failed play or probe brings the old lock back and runs the plays again on it.
-     If that run fails too, the command says so and exits non-zero, naming both versions.
+     one, older or not. A bad release already installed is the one case that still needs a commit
+     here, by design; a host can hold a version back for itself meanwhile.
+   - **Probe.** After the plays, each tool is asked for its version and its self-check. The entry
+     is confirmed only when every probe passes.
+   - **Rollback.** A failed play or probe drops the pending entry and runs the plays again on the
+     confirmed one. If that run fails too, the command says so and exits non-zero, naming both
+     versions.
+   - **A run cut short** (a power cut, a killed command) leaves a pending entry. `status` shows it,
+     and `update` or `rollback` resolves it.
    - **One at a time.** `update` and the unattended self-update take the existing play lock. The
-     self-update only installs what the lock names; it never refreshes the lock.
+     self-update installs only the confirmed entry, never a pending one, and never refreshes the
+     lock.
    - `status` shows the installed version beside the locked one. With no network the host stays as
      it is.
 
 5. **ccy and teamchat move together.** A ccy release names the teamchat its image carries. The
    host installs that same teamchat, read from the verified ccy release, so the two cannot split
    (the class of issue #763). The teamchat files are still checked against teamchat's own signed
-   sums. A teamchat fix then needs a ccy release, but none here.
+   sums. A teamchat fix then needs a ccy release, but none here. teamchat's own row keeps a range
+   as a sanity bound: `update` fails by name when ccy names a teamchat outside it.
 
 6. **What replaces today's checks.**
 
@@ -111,10 +121,13 @@ installs from it.
 
 ### Phase 1: agree the design
 
-- [ ] ⬜ **Task 1.1**: Independent review of this plan by the QA seat, with R1 to R3 settled.
+- [x] ✅ **Task 1.1**: Independent review of this plan by the QA seat, with R1 to R3 settled.
 - [ ] ⬜ **Task 1.2**: The ccy and teamchat repositories confirm that every release has a signed
   tag and signed sums, and that the key is a release key used for nothing else. Its format,
-  rotation and revocation are written into point 3. ccy agrees the manifest. Phase 2 waits for this.
+  rotation and revocation, where the private half lives (a CI secret, a person's device) and who or
+  what can use it are written into point 3. ccy agrees the manifest. teamchat's gates that read the
+  pin-floor record are pointed at the range's lower bound and each host's `status`. Phase 2 waits
+  for this.
 
 ### Phase 2: build, test first
 
@@ -131,7 +144,8 @@ installs from it.
 
 - [ ] ⬜ **Task 3.1**: Acceptance on two hosts: an update inside the range, a refused bad signature,
   a failed play and a failed probe that each put the old version back, a run on the old lock that
-  fails too and is reported, and a rollback.
+  fails too and is reported, the command killed after the lock write and then resolved, and a
+  rollback.
 - [ ] ⬜ **Task 3.2**: Delete the `.pin` files of ccy and teamchat. From then on a host with no lock
   gets a full, verified install of the newest allowed version. Update `CLAUDE.md`,
   `src-go/CLAUDE.md` and the user docs; the `qa-reviewer` agent as the last step.
@@ -141,6 +155,7 @@ installs from it.
 - [ ] A ccy or teamchat release inside the range reaches a host with no commit in this repository.
 - [ ] Tests prove that an unsigned, wrongly signed or altered release is refused.
 - [ ] `status` names each tool's version, and `rollback` returns to the one before.
+- [ ] A host whose lock is below the range's lower bound is red in `status`.
 
 ## Delivery & Milestones
 
