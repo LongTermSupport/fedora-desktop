@@ -38,7 +38,9 @@
 //	    the unit; --list shows it and whether this host runs the entry. An empty key, a key that
 //	    is not a variable name, another word starting when- or a second guard is refused naming
 //	    its line; a host_vars file that cannot be read or parsed is refused before anything
-//	    runs, and is read only when a selected entry carries a guard.
+//	    runs, and is read only when a selected entry carries a guard. --list, which runs
+//	    nothing, still validates the list without one (the CCY container's checkout, CI's),
+//	    marking each guard "cannot tell here" and saying on stderr why a run would refuse.
 package metadeploy
 
 import (

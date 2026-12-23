@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -135,44 +136,63 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 		diag.Print(env.Stderr, fmt.Sprintf("[FATAL] %s\n", err))
 		return term.ExitUsage
 	}
-	here, err := guardsHere(repoRoot, entries)
-	if err != nil {
-		diag.Print(env.Stderr, fmt.Sprintf("[FATAL] %s\n", err))
+	// A run never takes an unreadable host_vars for "not on this host". --list runs nothing, so it
+	// still validates the list where there is no host_vars (the CCY container's checkout, CI's)
+	// and says why a run would refuse.
+	here, hostVarsErr := guardsHere(repoRoot, entries)
+	if hostVarsErr != nil && !opts.list {
+		diag.Print(env.Stderr, fmt.Sprintf("[FATAL] %s. Nothing ran\n", hostVarsErr))
 		return term.ExitFailure
 	}
 	b := &batch{env: env, repoRoot: repoRoot, here: here}
 	b.say(entryCount(len(entries)) + ":\n")
 	for _, e := range entries {
-		line := fmt.Sprintf("  %s %s", filepath.Base(e.Path), strings.Join(e.Words, " "))
-		if e.Guard != "" {
-			where := "runs here"
-			if !here[e.Guard] {
-				where = "not on this host"
-			}
-			line += fmt.Sprintf("  (%s%s: %s)", guardPrefix, e.Guard, where)
-		}
-		if e.Name != filepath.Base(e.Path) || len(e.Words) > 0 || e.Guard != "" {
-			// The whole line as written in the list names this entry alone, even where another
-			// entry shares its path; the file's own name does not.
-			line += fmt.Sprintf("  (--only %s)", shellword.Quote(e.Line))
-		}
-		b.say(line + "\n")
+		b.say(listLine(e, here, hostVarsErr == nil) + "\n")
 	}
 	b.say("\n")
 	if opts.list {
 		b.say("--list changed nothing.\n")
+		if hostVarsErr != nil {
+			diag.Print(env.Stderr, fmt.Sprintf("[NOTE] %s: --list cannot tell which guarded entries run here, and a run would refuse\n", hostVarsErr))
+			if diag.Err() != nil {
+				return term.ExitFailure
+			}
+		}
 		return finish(&b.out)
 	}
 	return b.run(ctx, entries)
 }
 
+// listLine is an entry as the run's listing shows it: its file and words, its guard with whether
+// this host runs it (judged is false when the host_vars could not be read), and the --only line
+// that names it alone.
+func listLine(e Entry, here map[string]bool, judged bool) string {
+	line := fmt.Sprintf("  %s %s", filepath.Base(e.Path), strings.Join(e.Words, " "))
+	if e.Guard != "" {
+		where := "runs here"
+		switch {
+		case !judged:
+			where = "cannot tell here"
+		case !here[e.Guard]:
+			where = "not on this host"
+		}
+		line += fmt.Sprintf("  (%s%s: %s)", guardPrefix, e.Guard, where)
+	}
+	if e.Name != filepath.Base(e.Path) || len(e.Words) > 0 || e.Guard != "" {
+		// The whole line as written in the list names this entry alone, even where another
+		// entry shares its path; the file's own name does not.
+		line += fmt.Sprintf("  (--only %s)", shellword.Quote(e.Line))
+	}
+	return line
+}
+
 // guardsHere is, for each guard key the selected entries name, whether the checkout's host_vars
 // holds it as a top-level key (M10). The file is read only when an entry carries a guard; one that
-// cannot be read or parsed is an error, never "not on this host", so nothing runs.
+// cannot be read or parsed is an error, never "not on this host".
 func guardsHere(repoRoot string, entries []Entry) (map[string]bool, error) {
 	var keys []string
 	for _, e := range entries {
-		if e.Guard != "" {
+		if e.Guard != "" && !slices.Contains(keys, guardPrefix+e.Guard) {
 			keys = append(keys, guardPrefix+e.Guard)
 		}
 	}
@@ -183,7 +203,7 @@ func guardsHere(repoRoot string, entries []Entry) (map[string]bool, error) {
 	path := filepath.Join(repoRoot, hostVarsFile)
 	top, err := readHostVars(path)
 	if err != nil {
-		return nil, fmt.Errorf("cannot read the host_vars %s, which %s needs: %w. Nothing ran", path, strings.Join(keys, ", "), err)
+		return nil, fmt.Errorf("cannot read the host_vars %s, which %s needs: %w", path, strings.Join(keys, ", "), err)
 	}
 	for _, e := range entries {
 		if e.Guard != "" {
