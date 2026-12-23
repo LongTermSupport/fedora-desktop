@@ -324,7 +324,8 @@ const (
 )
 
 // timed runs one check under the per-check timeout. The error from the check function is a
-// command that could not start, which is a failed check carrying the reason.
+// command that could not start or was cut short, which is a failed check carrying the reason
+// (and, for a cut-short run, the output it wrote).
 func (s *session) timed(ctx context.Context, gate bool, fn func(context.Context) (checkResult, error)) (checkResult, outcome) {
 	cctx := ctx
 	if s.timeout > 0 {
@@ -333,13 +334,16 @@ func (s *session) timed(ctx context.Context, gate bool, fn func(context.Context)
 		defer cancel()
 	}
 	res, err := fn(cctx)
+	if cut, isCut := errors.AsType[*cutShortError](err); isCut && res.output == "" {
+		res.output = cut.output
+	}
 	switch {
 	case ctx.Err() != nil:
 		return res, interrupted
 	case errors.Is(cctx.Err(), context.DeadlineExceeded):
 		return res, timedOut
 	case err != nil:
-		return checkResult{output: err.Error(), code: 1}, failed
+		return checkResult{output: res.output + err.Error(), code: 1}, failed
 	case gate && res.code == int(ExitCannotRun):
 		return res, cannotRun
 	case res.code != 0:
@@ -594,7 +598,8 @@ func (s *session) isolation() (gates.Isolation, error) {
 }
 
 // runCmd starts a command through the process seam, in gates.Isolation (suite-env-isolated),
-// naming the program when it cannot start.
+// naming the program when it cannot start. A run the runner cut short is a *cutShortError
+// whatever its exit status: a git that answered 1 before its leftover was killed said nothing.
 func (s *session) runCmd(ctx context.Context, cmd proc.Cmd) (proc.Result, error) {
 	iso, err := s.isolation()
 	if err != nil {
@@ -604,9 +609,19 @@ func (s *session) runCmd(ctx context.Context, cmd proc.Cmd) (proc.Result, error)
 	if err != nil {
 		return proc.Result{}, fmt.Errorf("cannot run %s: %w", cmd.Argv[0], err)
 	}
-	if res.Leftover && res.Code == 0 {
-		res.Code = 1
-		res.Stdout += cmd.Argv[0] + " exited, but left a process running that held its output open (killed)\n"
+	switch {
+	case res.TimedOut:
+		return res, &cutShortError{output: res.Stdout, verdict: cmd.Argv[0] + " did not finish within its bound (killed)"}
+	case res.Leftover:
+		return res, &cutShortError{output: res.Stdout, verdict: cmd.Argv[0] + " exited, but left a process running that held its output open (killed)"}
 	}
 	return res, nil
 }
+
+// cutShortError is a run the runner cut short. output is what the command wrote before, which a
+// check's report keeps above the verdict.
+type cutShortError struct {
+	output, verdict string
+}
+
+func (e *cutShortError) Error() string { return e.verdict }
