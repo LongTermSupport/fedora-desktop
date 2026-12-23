@@ -1398,7 +1398,22 @@ to clear a finding.
 
 **What it does not see.** A `sys.path` change made by another module the file imports, or by an
 environment variable (`PYTHONPATH`), is not credited: the insert has to be in the file, before
-the import, in the same block or an enclosing one.
+the import, in the same block or an enclosing one. A call after the import, in the same function
+or anywhere else, does not count.
+
+- **Which directory the call adds.** The rule credits any `sys.path` call that comes first, and it
+  does not check that the call names the checkout root. `tests/helpers/test_path_run_bootstrap.py`
+  checks the `Path(__file__).resolve().parents[N]` form: every such insert under `helpers/`,
+  `tests/` and `CLAUDE/Plan/` must name the root. An insert of another form (a `REPO_ROOT`
+  variable, or a `dirname(__file__)/..` chain) is checked by neither, so a new file should use
+  the `parents[N]` form.
+- **Files left out on purpose.** A file with no `__main__` block is a library. It is imported by
+  name, so `sys.path` belongs to whatever imported it. A file that imports neither `helpers` nor
+  `tests` needs nothing on `sys.path`.
+- **Not covered: an executable file with no `__main__` block.** Such a file, with a Python
+  shebang, runs its module body by path too. Semgrep cannot read a file's mode, so the rule does
+  not cover it. None exists today. The remediation record refers it to the owner
+  (`CLAUDE/DBF/2026-12-23-helper-path-run.md`).
 
 ### statvfs-block-size
 

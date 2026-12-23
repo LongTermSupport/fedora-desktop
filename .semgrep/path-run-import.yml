@@ -42,11 +42,6 @@ rules:
       - pattern-not-inside: |
           sys.path.$CALL(...)
           ...
-      - pattern-not-inside: |
-          def $FN(...):
-            ...
-            sys.path.$CALL(...)
-            ...
     message: >
       path-run-import-unbootstrapped: this file has a __main__ block but imports this
       repository's own package before putting the checkout root on sys.path, so running it by
