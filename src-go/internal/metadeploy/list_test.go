@@ -109,6 +109,53 @@ func checkRead(t *testing.T, got []Entry, err error, want []string, wantErr stri
 	}
 }
 
+// M10: a guard word says on which hosts an entry runs. It is read off the entry's words, so the
+// unit never sees it, and kept in the entry's whole line, so --only and --list still name it.
+func TestReadListGuardWord(t *testing.T) {
+	tr := newTree(t)
+	tr.file("playbooks/demo.yml", "#!/usr/bin/env bash\n", 0o755)
+	tr.list("playbooks/demo.yml --tags a when-hostvar=teamchat_element_teams\n" +
+		"00001-demo/deploy.bash when-hostvar=some_key\n00001-demo when-hostvar=k2 --flag\n")
+	got, err := tr.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("got %d entries", len(got))
+	}
+	for i, want := range []struct{ guard, words, line string }{
+		{"teamchat_element_teams", "--tags a", "playbooks/demo.yml --tags a when-hostvar=teamchat_element_teams"},
+		{"some_key", "", "00001-demo/deploy.bash when-hostvar=some_key"},
+		{"k2", "--flag", "00001-demo when-hostvar=k2 --flag"},
+	} {
+		e := got[i]
+		if e.Guard != want.guard || strings.Join(e.Words, " ") != want.words || e.Line != want.line {
+			t.Errorf("entry %d = guard %q words %q line %q, want %+v", i, e.Guard, e.Words, e.Line, want)
+		}
+	}
+}
+
+func TestReadListRefusesABadGuardWord(t *testing.T) {
+	for _, c := range []struct{ name, line, wantErr string }{
+		{"an empty key", "playbooks/demo.yml when-hostvar=\n", "when-hostvar= names no host_vars key"},
+		{"a key that is not a variable name", "playbooks/demo.yml when-hostvar=bad-key\n", "bad-key is not a host_vars variable name"},
+		{"an unknown guard word", "playbooks/demo.yml when-host=x\n", "unknown guard word when-host=x"},
+		{"a guard word without a value", "playbooks/demo.yml when-hostvar\n", "unknown guard word when-hostvar"},
+		{"two guard words", "playbooks/demo.yml when-hostvar=a when-hostvar=b\n", "more than one guard word"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tr := newTree(t)
+			tr.file("playbooks/demo.yml", "#!/usr/bin/env bash\n", 0o755)
+			tr.list(c.line)
+			got, err := tr.read()
+			checkRead(t, got, err, nil, c.wantErr)
+			if !strings.Contains(err.Error(), "line 1") {
+				t.Errorf("error %q does not name the line", err)
+			}
+		})
+	}
+}
+
 func TestReadListKinds(t *testing.T) {
 	tr := newTree(t)
 	tr.file("run.bash", "#!/usr/bin/env bash\n", 0o755)
