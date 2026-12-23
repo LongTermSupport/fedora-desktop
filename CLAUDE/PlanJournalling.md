@@ -15,7 +15,7 @@ what actually happened**: the findings, the dead-ends, the in-flight decisions,
 the hand-off state a future agent needs to pick the work back up.
 
 A **journal** is that stream. Each plan folder gains a `JOURNAL/` sub-directory
-holding one append-only file per entry, grouped in a folder per day. The journal grounds future agents in ways
+holding one write-once file per entry, grouped in a folder per day. The journal grounds future agents in ways
 `PLAN.md` cannot — especially **roads not taken** (why an approach was
 abandoned) and **hand-off context** (where the last session left off).
 
@@ -39,7 +39,7 @@ CLAUDE/Plan/NNNNN-name/
     YYYY-MM-DD/                    # one folder per UTC day with activity
       HHMMSSZ-<category>-<hex>.md  # one file per entry
       HHMMSSZ-<category>-<hex>.md
-    NNNNN-Journal-YY-MM-DD.md      # legacy day-file (read, never written)
+    NNNNN-Journal-YY-MM-DD.md      # legacy day-file (read; written only to resolve a merge conflict)
 ```
 
 - `JOURNAL/` is an upper-case landmark sibling of `PLAN.md`, **inside** the plan
@@ -56,7 +56,13 @@ CLAUDE/Plan/NNNNN-name/
 
 - **Legacy day-files** (`NNNNN-Journal-YY-MM-DD.md` directly in `JOURNAL/`, one
   per day with entries appended) remain in older plans. They are read alongside
-  the entry files, never migrated, and never written again.
+  the entry files and never migrated. No entry is added to one. The one write
+  is a merge conflict in a day-file, which two branches appending the same day
+  can still cause: resolve it with
+  `CLAUDE/Plan/mkplan.bash --resolve-conflict <day-file>`, which writes the
+  union of both sides' entries in time order and stages the file. A hand edit
+  cannot resolve it, and `git checkout --ours`/`--theirs` drops the other side's
+  entries.
 
 - `mkplan.bash` scaffolds `JOURNAL/` plus a seeded `plan scaffolded` entry file
   automatically when a `_JOURNAL_TEMPLATE_.md` is present in the plan directory.
@@ -208,15 +214,17 @@ do not block).
 
 ### Daemon-enforced (POLICY)
 
-| Check                        | Stage         | What it checks                                                                                                                                                                          | Knob                              |
-| ---------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| `journal-dayfile-naming`     | edit + sweep  | a day-file matches `NNNNN-Journal-YY-MM-DD.md` with the right plan number and a real date; an entry file sits in a real `YYYY-MM-DD` folder and matches `HHMMSSZ-<category>-<6 hex>.md` | `mode`                            |
-| `journal-dayfile-is-today`   | edit + commit | an EXISTING journal file is never edited (a legacy day-file or an entry file); at commit, a staged change or deletion of an entry file                                                  | `today_only_mode` (ships `block`) |
-| `journal-append-only`        | edit          | a legacy day-file edit only appends — never rewrites/removes earlier entries                                                                                                            | always advise                     |
-| `journal-entry-ordering`     | edit + sweep  | entry times increase within a day; an entry named by a same-day `correction` is left out                                                                                                | `mode`                            |
-| `journal-entry-future-dated` | edit          | no entry is stamped more than 30 minutes ahead of the clock (UTC for entry files and sentinel day-files, local for legacy ones)                                                         | `mode`                            |
-| `journal-folder-present`     | sweep         | an In-Progress plan ≥ `grandfather_before` has a `JOURNAL/`                                                                                                                             | `grandfather_before`              |
-| `journal-freshness`          | sweep         | a plan's newest journal date (entry folder or day-file) isn't older than `freshness_days`                                                                                               | `freshness_days`                  |
+| Check                         | Stage         | What it checks                                                                                                                                                                          | Knob                              |
+| ----------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `journal-dayfile-naming`      | edit + sweep  | a day-file matches `NNNNN-Journal-YY-MM-DD.md` with the right plan number and a real date; an entry file sits in a real `YYYY-MM-DD` folder and matches `HHMMSSZ-<category>-<6 hex>.md` | `mode`                            |
+| `journal-dayfile-is-today`    | edit + commit | an EXISTING journal file is never edited (a legacy day-file or an entry file); at commit, a staged change or deletion of an entry file                                                  | `today_only_mode` (ships `block`) |
+| `journal-append-only`         | edit          | a legacy day-file edit only appends — never rewrites/removes earlier entries                                                                                                            | always advise                     |
+| `journal-entry-ordering`      | edit + sweep  | entry times increase within a day; an entry named by a same-day `correction` is left out                                                                                                | `mode`                            |
+| `journal-entry-future-dated`  | edit          | no entry is stamped more than 30 minutes ahead of the clock (UTC for entry files and sentinel day-files, local for legacy ones)                                                         | `mode`                            |
+| `journal-entry-with-progress` | commit        | a commit that changes a plan's `PLAN.md` tasks stages a journal entry for that plan; plans below `grandfather_before` are skipped; always advise                                        | `grandfather_before`              |
+| `journal-completion-entry`    | commit        | a commit that flips a plan to Complete, Cancelled or Superseded stages a closing journal entry; off unless `enforce_on_completion` is true; always advise                               | `enforce_on_completion`           |
+| `journal-folder-present`      | sweep         | an In-Progress plan ≥ `grandfather_before` has a `JOURNAL/`                                                                                                                             | `grandfather_before`              |
+| `journal-freshness`           | sweep         | a plan's newest journal date (entry folder or day-file) isn't older than `freshness_days`                                                                                               | `freshness_days`                  |
 
 Configuration block (defaults shown):
 
@@ -229,7 +237,7 @@ plan_workflow:
       today_only_mode: block # advise | block | off (journal-dayfile-is-today)
       dir_name: JOURNAL       # journal sub-directory name
       freshness_days: 3       # nag a quiet JOURNAL/ sooner than plan staleness
-      enforce_on_completion: false
+      enforce_on_completion: false # journal-completion-entry
       grandfather_before: 0   # plans below this number are never nagged for a JOURNAL/
 ```
 
