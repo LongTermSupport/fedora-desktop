@@ -272,6 +272,22 @@ class TestInjectCarriesPolicyCoverage(unittest.TestCase):
         self.assertNotIn("policy_coverage", report)
         self.assertEqual(cli.render_status(report), "container-watch: OK — 0 findings")
 
+    def test_carry_forward_keeps_the_previous_policy_coverage(self):
+        self.assertEqual(
+            cli.carry_forward_policy_coverage({"policy_coverage": dict(self._UNANSWERED)}),
+            self._UNANSWERED,
+        )
+
+    def test_carry_forward_from_a_report_without_policy_coverage_yields_none(self):
+        self.assertIsNone(cli.carry_forward_policy_coverage({}))
+
+    def test_carry_forward_from_a_corrupt_report_yields_none(self):
+        self.assertIsNone(cli.carry_forward_policy_coverage(None))
+
+    def test_carry_forward_of_a_coverage_that_is_not_a_mapping_yields_none(self):
+        # A list carried into the report would crash render_status.
+        self.assertIsNone(cli.carry_forward_policy_coverage({"policy_coverage": ["podman"]}))
+
 
 if __name__ == "__main__":
     unittest.main()
