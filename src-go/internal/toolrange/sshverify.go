@@ -21,7 +21,7 @@ type SSHVerifier struct{ Runner execx.Runner }
 const principal = "signer"
 
 // Verify implements Verifier. A refusal and a signature file ssh-keygen cannot read are both
-// "does not verify"; only an ssh-keygen that could not run is an error.
+// "does not verify"; any other failure is an error.
 func (s SSHVerifier) Verify(ctx context.Context, key, namespace string, message, signature []byte) (ok bool, err error) {
 	if !publicKey.MatchString(key) {
 		return false, fmt.Errorf("%w: %q is not a public key", ErrRow, key) // it becomes a line of a file
@@ -36,12 +36,14 @@ func (s SSHVerifier) Verify(ctx context.Context, key, namespace string, message,
 	if err = errors.Join(os.WriteFile(signers, []byte(line), 0o600), os.WriteFile(sigFile, signature, 0o600)); err != nil {
 		return false, err
 	}
-	_, err = s.Runner.Run(ctx, execx.Cmd{
+	res, err := s.Runner.Run(ctx, execx.Cmd{
 		Name:  "ssh-keygen",
 		Args:  []string{"-Y", "verify", "-f", signers, "-I", principal, "-n", namespace, "-s", sigFile},
 		Stdin: bytes.NewReader(message),
 	})
-	if execx.ExitedNonZero(err) {
+	// It prints the same words when it cannot read the key, and then names that file as well.
+	refused := strings.HasPrefix(string(res.Stdout), "Could not verify signature.")
+	if execx.ExitedNonZero(err) && refused && !strings.Contains(string(res.Stderr), signers) {
 		return false, nil
 	}
 	return err == nil, err

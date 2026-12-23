@@ -164,6 +164,28 @@ func TestTheRealProgramJudgesKeyNamespaceAndBytes(t *testing.T) {
 	}
 }
 
+// A key ssh-keygen cannot read, and an ssh-keygen that does not know the request, say nothing
+// about the signature.
+func TestAnotherFailureOfTheProgramIsAnError(t *testing.T) {
+	private, public := keygen(t, "release")
+	signature := sign(t, private, "file")
+	v := toolrange.SSHVerifier{Runner: execx.OS{}}
+	if ok, err := v.Verify(context.Background(), "ssh-ed25519 AAAA", "file", []byte("the sums\n"), signature); ok || err == nil {
+		t.Errorf("an unreadable key: %v %v", ok, err)
+	}
+	v.Runner = oldProgram{}
+	if ok, err := v.Verify(context.Background(), public, "file", []byte("the sums\n"), signature); ok || err == nil {
+		t.Errorf("an old ssh-keygen: %v %v", ok, err)
+	}
+}
+
+// oldProgram is an ssh-keygen that refuses its arguments.
+type oldProgram struct{}
+
+func (oldProgram) Run(ctx context.Context, _ execx.Cmd) (execx.Result, error) {
+	return execx.OS{}.Run(ctx, execx.Cmd{Name: "ssh-keygen", Args: []string{"-Y", "nonsense"}})
+}
+
 type noProgram struct{}
 
 var errNoProgram = errors.New("no such program")
