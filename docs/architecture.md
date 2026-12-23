@@ -118,12 +118,9 @@ The bootstrap script:
       `play-lxc-install-config.yml`.
 19. **play-podman.yml**: Rootless Podman (default container engine)
 20. **play-python.yml**: Python/pyenv setup
-21. **play-claude-yolo.yml**: Claude Code on the host (`cc`) and in a container (CCY)
-    - One play for both, because `cc` sources CCY's lib at runtime: deployed
-      separately, a new lib could run under an old `cc`.
-    - Followed by **play-claude-code-consumer.yml**: `ccc`, Claude Code in rootless
-      podman in `~/CCC` with CCY's image and none of its GitHub setup, for every install
-      (a consumer install gets no CCY). Both import `tasks/claude-yolo-image.yml`.
+21. **play-claude-code-consumer.yml**: `ccc`, Claude Code in rootless podman in `~/CCC` with
+    CCY's image and none of its GitHub setup, for every install (a consumer install gets no CCY).
+    It builds the image through `tasks/claude-yolo-image.yml`, which play-claude-yolo.yml shares.
 22. **play-comms.yml**: Communication applications
 23. **play-gnome-shell.yml**: GNOME Shell configuration
 24. **play-gnome-shell-extensions.yml**: GNOME Shell extensions
@@ -135,9 +132,14 @@ The bootstrap script:
 30. **play-teamchat.yml**: Agent team bus (teamchat) host software, and the teams host_vars declare
     - Only on a host that declares `teamchat_teams` or `teamchat_owner_group`; after the VPN play
       because a team may listen on a WireGuard address.
-31. **play-gsettings.yml**: GNOME settings
-32. **play-ZZ-repo-cleanup.yml**: Post-run repository cleanup
-33. **play-ZZZ-passwordless-sudo.yml**: Passwordless sudo as host_vars declares it, last so
+31. **play-claude-yolo.yml**: Claude Code on the host (`cc`) and in a container (CCY)
+    - One play for both, because `cc` sources CCY's lib at runtime: deployed
+      separately, a new lib could run under an old `cc`.
+    - After play-teamchat.yml: on a host that declares teamchat it also installs the pinned
+      teamchat, into the owner group and directories that play makes.
+32. **play-gsettings.yml**: GNOME settings
+33. **play-ZZ-repo-cleanup.yml**: Post-run repository cleanup
+34. **play-ZZZ-passwordless-sudo.yml**: Passwordless sudo as host_vars declares it, last so
     revoking it strands no later play
 
 ### Desktop or server — the `provisioning_profile` / `scope` pair
