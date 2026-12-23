@@ -5878,17 +5878,19 @@ comparison is flagged even where the kill's -1 lands on the failing side (git-pr
 A constant returned by a command's exit edge is not a calibration form: it is narrowed (below).
 
 **Narrowings**, each with why the hazard cannot arise in what it excludes. First, a constant
-returned by a command's exit edge that does not hold the runner's outcome itself (qa-lock's
-`held` at the red commit). An edge is a function every use of which is a call whose result goes
-to `os.Exit` and nowhere else: `os.Exit`'s argument, assigned to a local only `os.Exit` is
+returned by a command's exit edge that holds no outcome of a run (fixture `edgelock`'s
+`refused`). An edge is a function, never a method, every use of which is a call whose result
+goes to `os.Exit` and nowhere else: `os.Exit`'s argument, assigned to a local only `os.Exit` is
 given, returned straight by an edge, or passed by one straight through a generic call it returns
-(`emit.Finish`'s code). Such a constant is about the command's own work (its usage, its lock),
-its only reader is whoever reads the command's exit, and that reader reads the command's
-documented contract. Every other constant is judged (fixtures `edgerun` and `edgereach`): one in
-a function that holds the run's outcome, `os.Exit(run())` included, because its code stands
-beside the child's own whoever reads it; and one in a function whose result is also compared,
-handed on as a value, called by a function that is no edge, or exported to another package. An
-edge is known only in the package that calls `os.Exit`. Then, a status computed
+whose constraint names no type (`emit.Finish`'s code). Such a constant is about the command's
+own work (its usage, its lock), its only reader is whoever reads the command's exit, and that
+reader reads the command's documented contract. Every other constant is judged (fixtures
+`edgelock`, `edgerun` and `edgereach`): one in a function that holds a run's outcome (a runner's
+result, a status field, a local holding a status, a call of a function that gives one),
+`os.Exit(run())` included, because its code stands beside the child's own whoever reads it; one
+in a function whose result is also compared, handed on as a value, called by a function that is
+no edge, or exported to another package; and one in a method, which an interface can call
+unseen. An edge is known only in the package that calls `os.Exit`. Then, a status computed
 from the child's signal (`128+n`, `-n`) can be the runner's own kill, but every reader in this
 repository treats a status above 128 or below 0 as stopped, never as a pass or an answer of the
 tool; a 0 on an `exec.ErrWaitDelay` branch is the child's own, because os/exec returns
@@ -5901,7 +5903,9 @@ before the status is read.
 caller's own, a map or a channel; a verdict written as a computed value (`code = stop.ExitCode()`); a status reached through a function value or an interface method; a 0 on a
 branch whose condition names no runner verdict but is one; a status written as text and parsed
 by another program; a status converted to another type (`term.ExitCode(exit.Code)`), whose
-conversion is not followed; and the same construct in bash, Python or JavaScript.
+conversion is not followed; and the same construct in bash, Python or JavaScript. Two more have
+no fixture: a status given to another function and returned by it (`return emit.Finish(run(), 2, failed)`), so a constant beside that call is not judged, and an edge's result read by a generic
+call that converts it to `any`.
 
 **How to fix a violation.** Give the runner's verdict a value of its own (a field, an outcome
 type, or an error returned beside the result, as `qa-changed`'s `leftoverError`), judge it

@@ -83,12 +83,16 @@ narrowing below (the second review's N1).
 Narrowings, each a fixture form in `testdata/runnerverdict/src/fix/internal/leftverdict`,
 `goodstatus` or `qa/cmd/edgelock`, with its clause 3.3 Part B sentence:
 
-- A constant returned by a command's exit edge that does not hold the runner's outcome itself:
-  "such a constant is about the command's own work (its usage, its lock), its only reader is
-  whoever reads the command's exit, and that reader reads the command's documented contract". An
-  edge is a function every use of which is a call whose result goes to `os.Exit` and nowhere
-  else: `os.Exit`'s argument, assigned to a local only `os.Exit` is given, returned straight by
-  an edge, or passed by one straight through a generic call it returns (`emit.Finish`'s code).
+- A constant returned by a command's exit edge that holds no outcome of a run: "such a constant
+  is about the command's own work (its usage, its lock), its only reader is whoever reads the
+  command's exit, and that reader reads the command's documented contract". An edge is a
+  function, never a method, every use of which is a call whose result goes to `os.Exit` and
+  nowhere else: `os.Exit`'s argument, assigned to a local only `os.Exit` is given, returned
+  straight by an edge, or passed by one straight through a generic call it returns whose
+  constraint names no type (`emit.Finish`'s code). An edge holds an outcome when it has a
+  runner's result, a status field, a local holding a status, or a call of a function that gives
+  one. The last two, the constraint and the methods came in round 4 (see Fourth round), which
+  also ended the sparing of qa-lock's `held` described at the end of this item.
   The third review's X1 disproved the wider form this replaces, which spared every constant of
   every function the edge relation reached. Now judged, each red at `46a499dfd` or `f80f5f78b`
   in `edgerun` and `edgereach`: a constant in a function that holds the run's outcome
@@ -307,12 +311,12 @@ Every finding of the search file:
     leftover beside the true status is the sibling class (#718), a separate matter.
   - `promptgit.go:73` (the first review's W4), an ordered read: the kill's -1 fell on the failing
     side, but the side was the runner's sentinel's choice. Fixed by `eed77531e`.
-- Outside the class, and no longer flagged (the second review's N1): 17's five returns in
-  qa-lock's `held` (the first review's W2). A usage error, a missing toolchain line, an
-  interrupted lock wait, a lock error and a release error are qa-lock's own exits, not a verdict
-  about the run, and 2 and 130 mean "cannot run" and "interrupted" to every reader of qa-lock.
-  `held` is qa-lock's exit edge, so the exit-edge narrowing spares them (proof under Rule); the
-  current code is green on two counts, since the status now reaches `held` in an `outcome`.
+  - 17's five returns in qa-lock's `held` (the first review's W2). A usage error, a missing
+    toolchain line, an interrupted lock wait, a lock error and a release error are qa-lock's own
+    exits, but at the red commit `held` returned the child's status too, so a child's own 2 or
+    130 read the same. The second review's N1 placed them outside the class; round 4 judges them
+    (`edgelock`). The current code is clean: the status reaches `held` in an `outcome`.
+- Outside the class:
   - 3's `ErrWaitDelay` path in meta-deploy: the unit exited 0 (the 0 is its own status, not a
     runner verdict written into it), so outside this class; its dropped leftover is #718's.
 - Outside the class, each with clause 3.3 Part B's sentence:
@@ -582,3 +586,21 @@ tighter rule, never a looser one:
 
 The tenth shape (an exit local that is read before the exit) is this round's own find, not the
 review's. No conformance is claimed: the next review decides.
+
+## Fourth round
+
+The QA seat's review of the third round found shapes the narrowing's sentence does not cover.
+Each was red first, at `e61c8fa3f` (nine constants not reported):
+
+- an edge that gets the child's status from another function, in a local or returned straight,
+  beside a constant of its own (`beside`, `straight`, and `edgelock`'s `held`): such an edge now
+  holds an outcome;
+- an edge's result read by a generic function that knows it is a number (`atMostOne`): only a
+  constraint that names no type passes a value through;
+- a method, in this package or called from another, which an interface reaches without naming it
+  (`code`, `Code`): a method is never an edge.
+
+The narrowing is left with a refusal in a function that holds no outcome (`edgelock`'s
+`refused`). Rerun over both modules, the rule finds nothing, so the tightening found no new
+instance. Two limits are added to "Not caught". The team coordinator set this round as the last:
+a shape found after it is filed as an issue. No conformance is claimed here.

@@ -61,18 +61,19 @@ the reader.
 
 Narrowings, each with why the hazard cannot arise in what it excludes:
 
-  - a constant returned by a command's exit edge is not flagged (qa-lock's held at the red
-    commit) when the edge does not hold the runner's outcome itself. An edge is a function every
-    use of which is a call whose result goes to os.Exit and nowhere else: os.Exit's argument,
-    assigned to a local only os.Exit is given, returned straight by an edge, or passed by one
-    straight through a generic call it returns (emit.Finish's code). Such a constant is about
-    the command's own work (its usage, its lock), its only reader is whoever reads the
-    command's exit, and that reader reads the command's documented contract. Every other
-    constant is judged: one in a function that holds the run's outcome (a runner's result, a
-    status field), whose code stands beside the child's own whoever reads it, os.Exit(run())
-    included; one in a function whose result is also compared, handed on as a value, called by
-    a function that is no edge, or exported to another package; and an assignment to a local
-    inside an edge;
+  - a constant returned by a command's exit edge is not flagged when the edge holds no outcome
+    of a run. An edge is a function, never a method, every use of which is a call whose result
+    goes to os.Exit and nowhere else: os.Exit's argument, assigned to a local only os.Exit is
+    given, returned straight by an edge, or passed by one straight through a generic call it
+    returns whose constraint names no type (emit.Finish's code). Such a constant is about the
+    command's own work (its usage, its lock), its only reader is whoever reads the command's
+    exit, and that reader reads the command's documented contract. Every other constant is
+    judged: one in a function that holds a run's outcome (a runner's result, a status field, a
+    local holding a status, a call of a function that gives one), whose code stands beside the
+    child's own whoever reads it, os.Exit(run()) included; one in a function whose result is
+    also compared, handed on as a value, called by a function that is no edge, or exported to
+    another package; one in a method, which an interface can call unseen; and an assignment to
+    a local inside an edge;
   - a status computed from the child's signal (128+n, -n) is not flagged: it can be the
     runner's own kill (execx's Cancel sends SIGTERM, qa/internal/proc kills a timed-out group),
     but every reader in this repository treats a status above 128 or below 0 as stopped, never
@@ -88,7 +89,9 @@ channel; a verdict written as a computed value rather than a constant (code =
 stop.ExitCode()); a status reached through a function value or an interface method, whose
 callee the rule cannot name, so no fact reaches the caller; a status written as text (a
 transcript line) and parsed elsewhere; a status converted to another type
-(term.ExitCode(exit.Code)), whose conversion is not followed; and the same construct in bash,
+(term.ExitCode(exit.Code)), whose conversion is not followed; a status given to another function
+and returned by it (return emit.Finish(run(), 2, failed)), so a constant beside that call is not
+judged; an edge's result read by a generic call that converts it to any; and the same construct in bash,
 Python or JavaScript. An exit edge is known only in the package that calls os.Exit.
 
 How to fix: give the runner's verdict a field of its own (Leftover, TimedOut, Ended, a
@@ -192,10 +195,11 @@ func (v *verdictPass) settle(decls []*ast.FuncDecl) {
 // one is a call in an exit position (spreadEdges). A function used anywhere else (compared,
 // called by a function that is no edge, handed on as a value), or exported to another package,
 // has a reader that can take its result for the child's answer, so it is dropped, and so is
-// what only it made an edge: the edges are found again without it until none is dropped.
+// what only it made an edge: the edges are found again without it until none is dropped. A
+// method is always dropped, because a call through an interface does not name it.
 func (v *verdictPass) exitEdges(files []*ast.File, decls []*ast.FuncDecl) {
 	for _, fd := range decls {
-		if fn := v.funcOf(fd); fn != nil && fn.Exported() && v.pass.Pkg.Name() != "main" {
+		if fn := v.funcOf(fd); fn != nil && (fd.Recv != nil || fn.Exported() && v.pass.Pkg.Name() != "main") {
 			v.dropped[fn] = true
 		}
 	}
@@ -336,9 +340,9 @@ func (v *verdictPass) markReturnedEdges(e ast.Expr) bool {
 	return changed
 }
 
-// passesThrough is whether fn is generic and gives back a value of the type parameter its
-// parameter i has: such a function cannot read that value as a status, because it does not know
-// it is a number.
+// passesThrough is whether fn is generic, gives back a value of the type parameter its parameter
+// i has, and that parameter's constraint names no type: no operator of fn can then read the value
+// as a number.
 func passesThrough(fn *types.Func, i int) bool {
 	if fn == nil {
 		return false
@@ -348,7 +352,22 @@ func passesThrough(fn *types.Func, i int) bool {
 		return false
 	}
 	result, ok := sig.Results().At(0).Type().(*types.TypeParam)
-	return ok && types.Identical(sig.Params().At(i).Type(), result)
+	return ok && types.Identical(sig.Params().At(i).Type(), result) && namesNoType(result.Constraint())
+}
+
+// namesNoType is whether a constraint is methods and comparable only: neither it nor a constraint
+// it embeds lists a type.
+func namesNoType(constraint types.Type) bool {
+	iface, ok := constraint.Underlying().(*types.Interface)
+	if !ok {
+		return false
+	}
+	for embedded := range iface.EmbeddedTypes() {
+		if !namesNoType(embedded) {
+			return false
+		}
+	}
+	return true
 }
 
 // markEdgeCall marks the function of this package e calls as an exit edge, and its name there
@@ -375,11 +394,12 @@ func (v *verdictPass) markEdgeCall(e ast.Expr) bool {
 	return true
 }
 
-// holdsOutcome is whether fd holds a runner's outcome of a run itself (a variable of a runner's
-// result type, a status field, ProcessState.ExitCode): a constant it returns then stands beside
-// the child's own codes, whoever reads fd's result.
+// holdsOutcome is whether fd holds a runner's outcome of a run: a variable of a runner's result
+// type, a status field, ProcessState.ExitCode, a local holding a status, or a call of a function
+// that gives one. A constant fd returns then stands beside the child's own codes, whoever reads
+// fd's result.
 func (v *verdictPass) holdsOutcome(fd *ast.FuncDecl) bool {
-	found := false
+	found := len(v.locals[fd]) > 0
 	ast.Inspect(fd, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.Ident:
@@ -389,7 +409,7 @@ func (v *verdictPass) holdsOutcome(fd *ast.FuncDecl) bool {
 			found = found || v.isStatusField(n)
 		case *ast.CallExpr:
 			fn := calledFunc(v.pass, n)
-			found = found || fn != nil && isExitCodeMethod(fn)
+			found = found || fn != nil && isExitCodeMethod(fn) || len(v.statusResults(n)) > 0
 		}
 		return !found
 	})
