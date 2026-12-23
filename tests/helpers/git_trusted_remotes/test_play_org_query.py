@@ -19,11 +19,15 @@ from __future__ import annotations
 
 import json
 import os
+import pathlib
 import shutil
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
 
 from helpers.github_scopes.scopes import ORG_MEMBERSHIPS_READ, load_required, missing
 

@@ -12,8 +12,12 @@ none of these cases needs a container to exercise.
 
 import contextlib
 import io
+import pathlib
+import sys
 import unittest
 import unittest.mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
 
 from helpers.containerwatch import cli, containment
 
