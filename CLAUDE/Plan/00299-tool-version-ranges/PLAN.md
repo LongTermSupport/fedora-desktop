@@ -1,6 +1,6 @@
 # Plan 00299: tool version ranges
 
-**Status**: In Progress (design reviewed; Phase 2 waits for Task 1.2)
+**Status**: In Progress (forms agreed with both tools; Phase 3 waits for Task 1.2's open parts)
 **Created**: 2026-12-23
 **Owner**: dev
 **Priority**: High
@@ -133,14 +133,19 @@ installs from it.
 - [x] ✅ **Task 1.1**: Independent review of this plan by the QA seat, with R1 to R3 settled.
 - [ ] 🔄 **Task 1.2**: What the two repositories must provide. Read from their releases and
   workflows: every release has signed sums, the newest tags are signed, and each tool has its own
-  release key (point 3). Still open, and Phase 2 waits for them:
-  - teamchat's signed file names the version.
-  - In both repositories only the release seat can create a version tag. ccy's release key moves
-    from a repository secret to a `release` environment limited to version tags, as teamchat's
-    workflow has it. Setting a tag rule, an environment or a secret is the owner's step.
-  - ccy agrees the manifest.
-  - teamchat's gates that read the pin-floor record are pointed at the range's lower bound and
-    each host's `status`.
+  release key (point 3). Both repositories agreed the forms below on 2026-12-23, so Phase 2 is built
+  against fixtures of them; Phase 3 waits for real releases that carry them.
+  - teamchat: each release has a file `teamchat-<tag>.version` holding the tag, listed in the
+    signed sums. Not released yet.
+  - ccy: each release has a JSON manifest, listed in the signed sums and generated from one source:
+    `schema` (1), `version`, `teamchat`, `container`, `go`, `libs` (paths from the tarball's root)
+    and `commands` (asset, installed name, and whether it goes on the PATH or in a library
+    directory). Not released yet.
+  - teamchat's gates that read the pin-floor record move to the range's lower bound and each host's
+    `status`, once this plan names the command.
+  - The owner's steps, open: a rule in both repositories on who may create version tags, and in ccy
+    a `release` environment limited to version tags that holds the key, as teamchat's workflow has
+    it. The environment and its secret come before ccy's workflow change, or a release cannot sign.
 
 ### Phase 2: build, test first
 
@@ -156,7 +161,7 @@ installs from it.
 
 ### Phase 3: prove and switch
 
-- [ ] ⬜ **Task 3.1**: Acceptance on two hosts: an update inside the range, a refused bad signature,
+- [ ] ⬜ **Task 3.1** (waits for Task 1.2's open parts): Acceptance on two hosts: an update inside the range, a refused bad signature,
   a failed play and a failed probe that each put the old version back, a run on the old lock that
   fails too and is reported, the command killed after the lock write and then resolved, and a
   rollback.
