@@ -8,8 +8,10 @@ Primary modes (pick at most one; default = full FTP server):
                 background; requires ftp_camera_rclone_remote)
   --sort        Sort already-uploaded files by EXIF date and exit
   --pass        Print the camera FTP password to stdout and exit
-  --push        Direct push to rclone remote (reliable, synchronous)
-  --copy        Copy via rclone mount (caches locally) then verify on remote
+  --push        Direct push to rclone remote, bypassing the mount: the files
+                never enter its local cache. For recovery use --copy
+  --copy        Recovery: copy through the rclone mount (caches locally) only
+                the files it does not hold yet, then verify on remote
   --copy-preflight
                 Run --copy's checks and stop. Read-only: copies nothing, starts
                 nothing. Prints the RC address it resolved for the mount.
@@ -95,7 +97,10 @@ mid-copy can't leave a truncated file masquerading as complete; the VFS
 uploads to the remote in the background, so losing rclone progress mid-
 session never costs you data — the file lives in the upload tree, the
 mount cache, and (eventually) the remote. Crash recovery: rerun
-`ftp-camera --push` to ship anything still missing on the remote.
+`ftp-camera --copy` to send anything still missing through the mount, so it
+lands in the local cache too; with the mount down, `ftp-camera --push` sends it
+straight to the remote. --copy judges a file the mount holds by its size alone,
+and its verify step compares with the remote.
 
 Sort layout (mirrors the photo library):
   photos/YYYY/MM/DD/JPG/<name>.jpg
@@ -111,7 +116,7 @@ Typical workflow:
   1. ftp-camera           # receive uploads from camera (Ctrl+C to stop, auto-sorts)
   2. ftp-camera --copy    # copy via mount + verify (files cached for instant browse)
      OR
-  2. ftp-camera --push    # direct push (prints rclone-cache-warm hint after)
+  2. ftp-camera --push    # direct push, no local cache (prints rclone-cache-warm hint after)
   3. (manually delete unwanted JPGs from the upload tree)
   4. ftp-camera --prune   # delete RAW files orphaned by JPG removal (photos/ only)
 
