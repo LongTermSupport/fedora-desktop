@@ -49,12 +49,21 @@ installs from it.
    tag alone is not enough: a release's files can be replaced without touching its tag. This is
    no ceremony for a person: the sums come from the signed file, never from a hand copy.
 
-   - The key is a release key of the tool's own repository, used for nothing else: never the key
-     a person, an agent or CI signs commits with.
-   - The check runs on the host against the key held here. GitHub's "verified" badge is never the
+   - **Two keys per tool**, each checked for its own part, and neither enough alone. The **release
+     key** signs `sha256sums.txt`: it belongs to the tool's own repository and signs nothing else.
+     The **tag key** signs the tag: today it is the key that also signs commits, so it shows who
+     asked for the release and never vouches for the files.
+   - **The signed files must name the version.** ccy's do (the tarball's name). teamchat's do not:
+     an older release's files, still validly signed, would pass under a newer tag. teamchat adds
+     its version to the signed file; a release without it is refused.
+   - The check runs on the host against the keys held here. GitHub's "verified" badge is never the
      evidence.
-   - The key's format, rotation and revocation, where its private half lives and who or what can
-     sign with it are settled in Task 1.2 and written here, before Phase 2 starts.
+   - Both keys are kept in OpenSSH's `allowed_signers` form, with the namespace each may sign
+     (`file` for the sums, `git` for the tag). To rotate one, the new key is added beside the old
+     here, then the old is removed; removing it is also how a key is revoked.
+   - The release key's private half is a CI secret, and CI signs for whoever can push a version tag
+     on a commit that CI passed on `main`. So who may create those tags is part of the trust: Task
+     1.2 settles the tag rule and where the secret is kept.
    - The lock records the id of the key each release was verified with. A first lock made from
      today's pin was not verified by signature: it records `legacy-pin`, which `status` shows
      until the first update replaces it.
@@ -122,12 +131,16 @@ installs from it.
 ### Phase 1: agree the design
 
 - [x] ✅ **Task 1.1**: Independent review of this plan by the QA seat, with R1 to R3 settled.
-- [ ] ⬜ **Task 1.2**: The ccy and teamchat repositories confirm that every release has a signed
-  tag and signed sums, and that the key is a release key used for nothing else. Its format,
-  rotation and revocation, where the private half lives (a CI secret, a person's device) and who or
-  what can use it are written into point 3. ccy agrees the manifest. teamchat's gates that read the
-  pin-floor record are pointed at the range's lower bound and each host's `status`. Phase 2 waits
-  for this.
+- [ ] 🔄 **Task 1.2**: What the two repositories must provide. Read from their releases and
+  workflows: every release has signed sums, the newest tags are signed, and each tool has its own
+  release key (point 3). Still open, and Phase 2 waits for them:
+  - teamchat's signed file names the version.
+  - In both repositories only the release seat can create a version tag. ccy's release key moves
+    from a repository secret to a `release` environment limited to version tags, as teamchat's
+    workflow has it. Setting a tag rule, an environment or a secret is the owner's step.
+  - ccy agrees the manifest.
+  - teamchat's gates that read the pin-floor record are pointed at the range's lower bound and
+    each host's `status`.
 
 ### Phase 2: build, test first
 
