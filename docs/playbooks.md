@@ -1678,7 +1678,9 @@ everything it installed.
   is warm, within ten minutes), and reboots. The sessions come back through the boot-time
   restore, and a post-boot unit checks they did.
 - When the commit moves a release pin (`files/usr/local/share/<tool>/*.pin`) that a play off
-  the allowlist reads too (the freeze tools read the ccy pin), that play does not run
+  the allowlist reads too (the freeze tools read the ccy pin), or reads a pin that must move
+  with it (`play-teamchat.yml` reads the teamchat pin, which the ccy pin's
+  `ccy_teamchat_version` is held equal to), that play does not run
   unattended. The cycle alerts before its first play (`coupled-pin-skipped`, in the journal
   and Slack), naming the play and the pin; run that play through the main run to bring the
   host back to one release.

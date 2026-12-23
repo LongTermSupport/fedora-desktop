@@ -73,7 +73,8 @@ Run it:
 
 stdout carries only marker lines: `RUN <play>`, `SKIP-NOT-ALLOWED <play>`,
 `UNRESOLVED <play> <where>: <value>`. A skipped play that reads a changed release pin
-(`PIN_FILE`) a play that runs reads too is `SKIP-NOT-ALLOWED <play> coupled-pin <pin> ...`:
+(`PIN_FILE`) a play that runs reads too, itself or through a pin coupled with it by value
+(`value_coupled_pins`), is `SKIP-NOT-ALLOWED <play> coupled-pin <pin> ...`:
 the host is left with two releases of it (rule coupled-pin-skipped-silently). Exit: 0 answered; 1 answered, but an allowlisted
 play has a reference that could not be followed; 2 no answer (bad allowlist, git failed).
 """
@@ -1135,6 +1136,62 @@ def load_allowlist(repo_root: str) -> list[str]:
     return plays
 
 
+@dataclass(frozen=True)
+class ValueCoupling:
+    """`pin`'s key `key` records `other`'s key `other_key`: the two hold one value."""
+
+    pin: str
+    key: str
+    other: str
+    other_key: str
+
+
+#: A top-level `var: value` line of a pin file, the form the plays and check_pins.py read.
+_PIN_KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):(?:\s|$)", re.MULTILINE)
+
+
+def _pin_tool(pin: str) -> str:
+    """The tool directory a pin sits in, as its keys spell it (`agent-bus` as `agent_bus`)."""
+    return pin.split("/")[-2].replace("-", "_")
+
+
+def pin_keys(repo_root: str, pin: str) -> list[str]:
+    """The top-level keys of a pin file; a pin deleted from the working tree has none."""
+    path = os.path.join(repo_root, pin)
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8") as source:
+        return _PIN_KEY.findall(source.read())
+
+
+def value_coupled_pins(repo_root: str) -> list[ValueCoupling]:
+    """Every pair of pins coupled by value, read from the pin files' own key names (rule
+    coupled-pin-skipped-silently). A pin's keys are named for its tool (`ccy_version` in
+    ccy/ccy-release.pin); a key named for its own tool and then for another pin's key, itself
+    named for that pin's tool, is this pin's record of that value: `ccy_teamchat_version` is the
+    ccy release's record of teamchat-release.pin's `teamchat_version`, which the image carries
+    and the Go test ccy-release-drift holds equal. The two move together, so a play that reads
+    either one reads the pair. The same key in two pins (both tuwunel.pin files' tuwunel_version)
+    is not a record of one by the other."""
+    pins = [path for path in checkout_files(repo_root) if PIN_FILE.fullmatch(path)]
+    keys = {pin: pin_keys(repo_root, pin) for pin in pins}
+    found = []
+    for pin in pins:
+        own = _pin_tool(pin) + "_"
+        for key in keys[pin]:
+            for other in pins:
+                other_key = key[len(own):]
+                if (other != pin and key.startswith(own) and other_key.startswith(_pin_tool(other) + "_")
+                        and other_key in keys[other]):
+                    found.append(ValueCoupling(pin, key, other, other_key))
+    return found
+
+
+def partners(couplings: list[ValueCoupling], pin: str) -> set[str]:
+    """The pins coupled by value with `pin`, either way round."""
+    return {c.other for c in couplings if c.pin == pin} | {c.pin for c in couplings if c.other == pin}
+
+
 def decide(repo_root: str, changed: list[str]) -> Report:
     allowed = load_allowlist(repo_root)
     run, skipped, unresolved = [], [], []
@@ -1149,7 +1206,10 @@ def decide(repo_root: str, changed: list[str]) -> Report:
         if hit or play in allowed:
             unresolved.extend((play, where) for where in inputs.unresolved)
     moved = {pin for play in run for pin in pins_read[play]}
-    coupled = [(play, pin) for play in skipped for pin in pins_read[play] if pin in moved]
+    if pins:
+        couplings = value_coupled_pins(repo_root)
+        moved |= {partner for pin in moved for partner in partners(couplings, pin)}
+    coupled =[(play, pin) for play in skipped for pin in pins_read[play] if pin in moved]
     return Report(run=run, skipped=skipped, unresolved=unresolved, coupled=coupled)
 
 

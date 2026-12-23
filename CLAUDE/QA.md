@@ -4488,14 +4488,23 @@ package whole, and count a way of running a module the rule reaches that the map
 reads, and a play off it reads too, whose skipped reader the mapper's marker line does not name
 with that pin (`SKIP-NOT-ALLOWED <play> coupled-pin <pin> ...`). What reads a pin is the mapper's
 own `play_inputs`: the play text, a task file it includes, a vars file it loads. No pin is listed
-by hand. The detector is `helpers/self_update/coupled_pins.py` (`python3 -m helpers.self_update.coupled_pins`, exit 1 on a finding; `--sweep` prints every pin and its
+by hand. Two pins are also coupled by value, with no play reading both: a pin's keys are named
+for its tool, and a key named for its own tool and then for another pin's key (itself named for
+that pin's tool) is its record of that value, so a bump changes both pins. `ccy-release.pin`'s
+`ccy_teamchat_version` records `teamchat-release.pin`'s `teamchat_version`, the pair the Go test
+ccy-release-drift holds equal (`affected_plays.value_coupled_pins`, read from the pin files'
+top-level keys; a test holds that the drift test's constants name a pair it finds). An
+allowlisted reader of either pin makes a reader off the list of the other a coupled skip. The
+detector is `helpers/self_update/coupled_pins.py` (`python3 -m helpers.self_update.coupled_pins`, exit 1 on a finding; `--sweep` prints each value coupling, every pin and its
 readers). Run by `tests/helpers/self_update/test_coupled_pins.py` (in `qa-helper-tests.bash`),
 which proves the rule against its fixtures first.
 
 **Why it exists.** The unattended cycle runs only allowlisted plays, so a change to a pin two
 plays read runs one and skips the other: `ccy-release.pin` moved ccy through
 `play-claude-yolo.yml` and left the freeze tools of `play-podfreeze.yml` and
-`play-lxcfreeze.yml` at the old release, and nothing reported the skip (issue #763). Found and
+`play-lxcfreeze.yml` at the old release, and nothing reported the skip (issue #763). The teamchat
+pin is caught even if `play-claude-yolo.yml` stopped reading it, through its value coupling
+with the ccy pin. Found and
 defended under Defence Before Fix.
 
 **How to fix a finding.** The mapper names the pin on the skipped play's line and the cycle

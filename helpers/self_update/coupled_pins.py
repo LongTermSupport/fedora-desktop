@@ -9,6 +9,12 @@ skips the other, so the host is left with two releases side by side.
 What reads a pin is the mapper's own answer, `affected_plays.play_inputs`: a pin named by the
 play text, a task file it includes, or a vars file it loads. No list of pins is written by hand.
 
+Two pins are coupled by value too (`affected_plays.value_coupled_pins`, read from the pin
+files' own key names): ccy-release.pin's `ccy_teamchat_version` records teamchat-release.pin's
+`teamchat_version`, which the Go test ccy-release-drift holds equal, so a bump changes both. An
+allowlisted reader of either pin then runs while a reader off the list of the other is skipped,
+with no play reading both.
+
 A coupled pin whose skipped reader is not named, with that pin, on the mapper's marker line
 (`SKIP-NOT-ALLOWED <play> coupled-pin <pin> ...`) is a finding: the cycle announces what the
 mapper names, so a skip the line does not name is a silent one. The rule does not ask that the
@@ -18,8 +24,9 @@ Run it:
   python3 -m helpers.self_update.coupled_pins            # findings; exit 1 on any
   python3 -m helpers.self_update.coupled_pins --sweep    # every pin and the plays that read it
 
-stdout carries only marker lines: `READS <pin> allowlisted|not-allowlisted <play>` (a pin no
-play reads is `READS <pin> - -`) with `--sweep`, and `coupled-pin-skipped-silently <pin> <play>:
+stdout carries only marker lines: `VALUE <pin> <key> <other-pin> <other-key>` for each value
+coupling and `READS <pin> allowlisted|not-allowlisted <play>` (a pin no play reads is
+`READS <pin> - -`) with `--sweep`, and `coupled-pin-skipped-silently <pin> <play>:
 <why>` for each finding. Exit: 0 no finding, 1 a finding, 2 no answer (bad allowlist, git failed).
 """
 
@@ -74,10 +81,13 @@ def readers(repo_root: str) -> dict[str, list[Reader]]:
     return found
 
 
-def coupled(found: dict[str, list[Reader]]) -> list[Coupled]:
+def coupled(found: dict[str, list[Reader]], couplings: list[ap.ValueCoupling]) -> list[Coupled]:
+    """Each pin's skipped readers, where an allowlisted play reads the pin or a pin coupled
+    with it by value (`ap.value_coupled_pins`): a bump of the pair runs that play."""
     pairs = []
     for pin in sorted(found):
-        run = tuple(reader.play for reader in found[pin] if reader.allowed)
+        sharers = [pin, *sorted(ap.partners(couplings, pin))]
+        run = tuple(dict.fromkeys(r.play for other in sharers for r in found.get(other, []) if r.allowed))
         if run:
             pairs.extend(Coupled(pin, reader.play, run) for reader in found[pin] if not reader.allowed)
     return pairs
@@ -114,12 +124,17 @@ def main(argv: list[str] | None = None, *, stdout: TextIO | None = None, stderr:
     args = parser.parse_args(argv)
     try:
         found = readers(args.repo_root)
-        pairs = coupled(found)
-        findings = silent(pairs, mapper_lines(args.repo_root, sorted({p.pin for p in pairs}))) if pairs else []
+        couplings = ap.value_coupled_pins(args.repo_root)
+        pairs = coupled(found, couplings)
+        # A bump of a value-coupled pin changes its partner too, so the mapper is asked about both.
+        asked = sorted({p.pin for p in pairs} | {o for p in pairs for o in ap.partners(couplings, p.pin)})
+        findings = silent(pairs, mapper_lines(args.repo_root, asked)) if pairs else []
     except ValueError as error:
         err.write(f"coupled-pins: {error}\n")
         return EXIT_ERROR
     if args.sweep:
+        for c in couplings:
+            out.write(f"VALUE {c.pin} {c.key} {c.other} {c.other_key}\n")
         for pin in sorted(found):
             for reader in found[pin]:
                 out.write(f"READS {pin} {'allowlisted' if reader.allowed else 'not-allowlisted'} {reader.play}\n")
@@ -127,9 +142,11 @@ def main(argv: list[str] | None = None, *, stdout: TextIO | None = None, stderr:
                 out.write(f"READS {pin} - -\n")
         return EXIT_OK
     for pair in findings:
+        via = sorted(ap.partners(couplings, pair.pin))
         out.write(
             f"{RULE_ID} {pair.pin} {pair.skipped}: the unattended cycle runs {' '.join(pair.run)} on a change "
-            "to this pin and skips this play, and the mapper's SKIP-NOT-ALLOWED line does not name the pin, "
+            f"to this pin{' (value coupled to ' + ' '.join(via) + ')' if via else ''} and skips this play, "
+            "and the mapper's SKIP-NOT-ALLOWED line does not name the pin, "
             "so the host is left with two releases and nothing says so\n"
         )
     return EXIT_FINDING if findings else EXIT_OK
