@@ -166,8 +166,17 @@ installs from it.
   signed by the release key refused, a version or commit that is missing or does not match refused,
   replaced asset refused, the locked version with other sums refused, older than the lock refused
   unless the locked version is on `except`.
-- [ ] ⬜ **Task 2.2**: The lock with its key id, the probe, `status` (red when the lock's key is no
-  longer listed), hold and `rollback`.
+- [ ] ⬜ **Task 2.2**: The command: the lock with its key id, the probe, `status`, hold and
+  `rollback`, and the reader of GitHub's releases. From the review of Task 2.1:
+  - `status` is red when the lock's key is no longer listed or the locked release no longer
+    verifies, and says so when the lock is above the range.
+  - A locked release that no longer verifies: `update` takes nothing older, exits non-zero naming
+    it, and leaves the installed tool alone.
+  - A newer release that was refused is printed as a warning, also when an older one is installed.
+  - `ssh-keygen` failing for another reason than a signature that does not verify is an error,
+    not a refusal.
+  - The reader follows every page of the release list, takes the signed bytes of a tag exactly as
+    git signed them (a fixture made by `git tag -s` proves it), and refuses a lightweight tag.
 - [ ] ⬜ **Task 2.3**: The plays and `tasks/` files read the lock, behind one switch,
   `tool_ranges_enabled`, which is `false` in this repository. Off, every play reads today's pins
   and makes no lock; tests cover both states. It is turned on only when Task 1.2 is done and the
