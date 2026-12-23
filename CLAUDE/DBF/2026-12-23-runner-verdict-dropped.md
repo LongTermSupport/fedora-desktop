@@ -273,7 +273,7 @@ it: red `b7c79ba78` (`TestACutShortTeamchatStatusIsNotTakenForBusy`), then the f
 
 ## Decisions referred to the owner
 
-Three decisions. The rule half of each falls under section 4's last bullet: "Leaving a [Rule]
+Four decisions. The rule half of each of the first three falls under section 4's last bullet: "Leaving a [Rule]
 narrower than an independent search under clause 3.1 showed it should be, where the reason is
 that the wider check is harder to build without [False positives] rather than that the [Hazard]
 is absent from what it would add. The [Instances] the search found are fixed regardless; what
@@ -323,6 +323,24 @@ would match nothing in `execx`'s callers. It needs one that follows error values
 - **What to try next:** following each verdict read's value into a branch condition or a
   returned error, on the same control-flow work as decision 2.
 
+### 4. Two fixed sites in frozen trees (found at landing)
+
+This decision was found at landing. It falls under "Accepting a known [Instance] as unfixed for any
+reason." and "Suppressing an [Instance], or removing or disabling an existing [Rule] (clauses 3.4
+and 3.5)." It is also under the project's own freeze of extracted trees, which allows only
+deletions under such a tree.
+
+- **What:** the landing's CI run failed the `extracted-trees` gate. Two of the 41 fixed sites,
+  `qa-nokill-containerwatch` `main.go` and `cmdmaintest.Child`, are in trees that now live in
+  `lts-agentic-ccy` and are frozen here. The sites, the exact lines and the options are in
+  `2026-12-23-runner-verdict-dropped-frozen-sites.md`.
+- **Counts:** both are fixed in the branch (`a1ef33b96`). If the fixes are taken out, 2 remain.
+- **What stopped it:** the freeze refuses the added lines, and the rule flags the two sites if
+  the fixes are taken out.
+- **What to try next:** the owner's choice among the three options in that file. Option (a) is
+  recommended: the fixes are made in the trees' own repository, which has queued them, and the
+  rule skips the frozen trees here until Plan 00270 deletes them.
+
 The draft's referral of the loop case is withdrawn, because the case is now built (Scope
 decision). This rule is merged at full width for everything else. Nothing is weakened.
 
@@ -331,8 +349,9 @@ decision). This rule is merged at full width for everything else. Nothing is wea
 The rule is in `All()` (97 rules), scoped generic in `ruleScopes`, and runs in go-qa's analyzer
 stage over both modules. go-qa blocks on a finding, and it runs in `qa-all.bash`,
 `qa-changed.bash` and CI (`.github/workflows/qa.yml`, read, not changed). The green run through
-the project's own entry point will be CI's QA on the landing merge commit; its run id is recorded
-in the landing, not here. A sub-agent may not run go-qa whole, and the full local run is held
+the project's own entry point will be CI's QA on the landing merge commit. CI run `51269453887`,
+on the merge `bf7e9c63f`, passed every gate but `extracted-trees` (Decisions 4). go-qa's
+analyzer stage, with this rule, passed in that run. A sub-agent may not run go-qa whole, and the full local run is held
 for load. So before landing, the reproduction is the rule's own harness and the driver sweep
 (above).
 
