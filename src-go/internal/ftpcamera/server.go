@@ -676,6 +676,11 @@ func (s *session) report(bg context.Context, who string, err error) {
 	}
 }
 
+// tailFollow is how tail follows the log: by descriptor, so a rotation that renames the file
+// vsftpd is writing to (it does not reopen its log) does not blind the session, and with --retry
+// a log that is not there yet is waited for, as -F did (issue 721).
+const tailFollow = "--follow=descriptor --retry"
+
 // tailLog follows the vsftpd log as root, its stderr discarded, handing each line to handle.
 // A line it cannot read stops tail, so the failure ends the session at once (E55).
 func (s *session) tailLog(bg context.Context, handle func(string)) error {
@@ -692,7 +697,9 @@ func (s *session) tailLog(bg context.Context, handle func(string)) error {
 	quiet.Stdout = pw
 	done := make(chan error, 1)
 	go func() {
-		err := quiet.Run(tailCtx, "tail", "-F", "-n", "0", "--pid="+strconv.Itoa(c.env.PID), vsftpdLog)
+		args := append([]string{"tail"}, strings.Fields(tailFollow)...)
+		args = append(args, "-n", "0", "--pid="+strconv.Itoa(c.env.PID), vsftpdLog)
+		err := quiet.Run(tailCtx, args...)
 		pw.CloseWithError(io.EOF)
 		done <- err
 	}()

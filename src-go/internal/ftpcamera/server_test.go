@@ -14,7 +14,7 @@ import (
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
-const tailPrefix = "sudo -n tail -F -n 0 --pid=4242 /var/log/vsftpd.log"
+const tailPrefix = "sudo -n tail --follow=descriptor --retry -n 0 --pid=4242 /var/log/vsftpd.log"
 
 var tailArgv = strings.Fields(tailPrefix)
 
