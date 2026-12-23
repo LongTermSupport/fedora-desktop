@@ -102,7 +102,7 @@ func decodeStrict(file string, data []byte, limit int, out any, check func(*rule
 	if dec.Decode(out) != nil {
 		return fail(CodeSchema, "a key it does not have, or a value not of its key's type or grammar")
 	}
-	if !sameJSON(out, v) {
+	if !sameJSON(out, v, data) {
 		return fail(CodeSchema, "a key missing or in another case, or null where a value is needed")
 	}
 	c := &rules{}
@@ -113,11 +113,16 @@ func decodeStrict(file string, data []byte, limit int, out any, check func(*rule
 	return nil
 }
 
-// sameJSON is whether out encodes to the JSON value v.
-func sameJSON(out any, v proto.Value) bool {
+// sameJSON is whether out encodes to the JSON value v, which was parsed from data. Bytes that
+// encode out to exactly data are v by definition, so a file the package wrote is not parsed again;
+// any other spelling is compared by value.
+func sameJSON(out any, v proto.Value, data []byte) bool {
 	again, err := marshal(out)
 	if err != nil {
 		return false
+	}
+	if bytes.Equal(again, data) {
+		return true
 	}
 	back, err := proto.Parse(again)
 	return err == nil && back.Equal(v)
