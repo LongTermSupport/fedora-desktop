@@ -287,6 +287,43 @@ rdt toggle
 check "off: toggled on" "0 yes 1 2" "$rc $(has "$out" "Remote Desktop: ON") $(lines "systemctl --user start $SERVICE") $(rules)"
 
 echo ""
+echo "=== a probe that fails is not its \"no\" (issues #719, #754) ==="
+# firewall-cmd --query-rich-rule's "no" is exit 1 with "no" on stdout; sudo's own refusal is
+# also 1, and firewalld's own errors are other codes. systemctl is-active's "not active" is 3;
+# 1 is also its own failure, 4 no such unit. Any other failure must stop rdt with a non-zero
+# exit, naming the probe and its exit on stderr, never be read as that "no".
+TEST_SVC_STATE=active TEST_RULES_IN="A B" TEST_SUDO_FAIL="firewall-cmd --query-rich-rule=*" rdt off
+check "off, sudo refusing the query (1, not its no): no OFF, a non-zero exit, the query and its exit named" \
+    "no yes yes yes" \
+    "$(has "$out" "Remote Desktop: OFF") $([ "$rc" -ne 0 ] && echo yes || echo no) $(has "$err" "firewall-cmd --query-rich-rule") $(has "$err" "exited 1")"
+TEST_SVC_STATE=active TEST_RULES_IN="A B" TEST_FW_FAIL="--query-rich-rule=*" TEST_FW_RC=252 \
+    TEST_FW_MSG="FirewallD is not running" rdt off
+check "off, firewalld not running (252): no OFF, a non-zero exit, the query and its exit named" \
+    "no yes yes yes" \
+    "$(has "$out" "Remote Desktop: OFF") $([ "$rc" -ne 0 ] && echo yes || echo no) $(has "$err" "firewall-cmd --query-rich-rule") $(has "$err" "exited 252")"
+TEST_SUDO_FAIL="firewall-cmd *" rdt on
+check "on, sudo refusing every firewall-cmd: already a loud stop, no ON and a non-zero exit" "no yes" \
+    "$(has "$out" "Remote Desktop: ON") $([ "$rc" -ne 0 ] && echo yes || echo no)"
+TEST_SUDO_FAIL="firewall-cmd --query-rich-rule=*" rdt on
+check "on, sudo refusing the query: no ON, no add, the query and its exit named" "no yes 0 yes yes" \
+    "$(has "$out" "Remote Desktop: ON") $([ "$rc" -ne 0 ] && echo yes || echo no) $(matching '^firewall-cmd --add') $(has "$err" "firewall-cmd --query-rich-rule") $(has "$err" "exited 1")"
+TEST_ACTIVE_RC=1 TEST_SYSTEMCTL_MSG="Failed to connect to bus: No such file or directory" rdt status
+check "status, is-active failing (1, not its 3): no OFF, exit neither 0 nor 1, the probe named" "no yes yes" \
+    "$(has "$out" "OFF") $([ "$rc" -gt 1 ] && echo yes || echo no) $(has "$err" "systemctl --user is-active $SERVICE exited 1")"
+TEST_ACTIVE_RC=4 rdt status
+check "status, is-active's 4 (no such unit): not read as OFF either" "no yes yes" \
+    "$(has "$out" "OFF") $([ "$rc" -gt 1 ] && echo yes || echo no) $(has "$err" "systemctl --user is-active $SERVICE exited 4")"
+TEST_ACTIVE_RC=1 TEST_SYSTEMCTL_MSG="Failed to connect to bus: No such file or directory" rdt on
+check "on, is-active failing: nothing started or opened, no ON, the probe named" "no 0 0 yes" \
+    "$(has "$out" "Remote Desktop: ON") $(matching '^systemctl --user start') $(matching '^firewall-cmd --add') $(has "$err" "systemctl --user is-active $SERVICE exited 1")"
+TEST_ACTIVE_RC=1 TEST_SYSTEMCTL_MSG="Failed to connect to bus: No such file or directory" TEST_RULES_IN="A B" rdt off
+check "off, is-active failing: no OFF, a non-zero exit, the probe named" "no yes yes" \
+    "$(has "$out" "Remote Desktop: OFF") $([ "$rc" -ne 0 ] && echo yes || echo no) $(has "$err" "systemctl --user is-active $SERVICE exited 1")"
+TEST_ACTIVE_RC=1 TEST_SYSTEMCTL_MSG="Failed to connect to bus: No such file or directory" rdt toggle
+check "toggle, is-active failing: neither on nor off, the probe named" "no 0 0 yes" \
+    "$(has "$out" "Remote Desktop:") $(matching '^systemctl --user start') $(matching 'rich-rule') $(has "$err" "systemctl --user is-active $SERVICE exited 1")"
+
+echo ""
 echo "RESULT: passed: $passed failed: $failed"
 if [ "$failed" -ne 0 ]; then
     exit 1
