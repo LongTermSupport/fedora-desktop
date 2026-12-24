@@ -831,7 +831,7 @@ cat {worktree}/.claude/hooks-daemon/untracked/daemon-*.pid
 kill <PID>
 
 # Let the daemon judge the worktree: it is removed only when nothing would be lost
-.claude/hooks-daemon/bin/hooks-daemon worktree-reap --reap --only worktree-child-plan-stuck
+.claude/hooks-daemon/bin/hooks-daemon worktree-reap --reap --whole --only worktree-child-plan-stuck
 ```
 
 Never force-remove a teammate's worktree or force-delete its branch
@@ -1131,7 +1131,7 @@ which loses whatever the worktree still holds:
 
 ```bash
 .claude/hooks-daemon/bin/hooks-daemon worktree-reap          # one verdict per worktree: keep, remove or human
-.claude/hooks-daemon/bin/hooks-daemon worktree-reap --reap   # remove the lossless ones (their scratch is deleted, permanently)
+.claude/hooks-daemon/bin/hooks-daemon worktree-reap --reap --whole   # remove the done ones (their scratch moves to the main checkout's ttl-24h)
 ```
 
 A worktree made from the other side of a shared checkout is never removed

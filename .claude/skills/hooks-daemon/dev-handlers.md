@@ -213,11 +213,12 @@ the daemon's `constants/priority.py`, the source of truth):
 .claude/hooks-daemon/bin/hooks-daemon validate-project-handlers
 
 # Generate acceptance test playbook (includes project handlers)
-.claude/hooks-daemon/bin/hooks-daemon generate-playbook > untracked/scratch/playbook.md
+dir=$(.claude/hooks-daemon/bin/hooks-daemon scratch new playbook --ttl 60m)
+.claude/hooks-daemon/bin/hooks-daemon generate-playbook > "$dir/playbook.md"
 ```
 
-The playbook is consumed by the acceptance run; scratch is swept after 24 hours
-by default, so record results in a plan folder, not beside it.
+The playbook is consumed by the acceptance run; scratch is removed once its
+limit is up, so record results in a plan folder, not beside it.
 
 ## Examples
 

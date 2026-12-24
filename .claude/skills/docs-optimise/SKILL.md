@@ -34,10 +34,10 @@ rules it applies are cited, not restated:
 
 ## Contract
 
-- **Proposal only.** Everything is written under
-  `untracked/scratch/docs-optimise/<run-id>/`. It never edits a tracked file
-  and never adds an allowlist entry. Scratch is swept after 24 hours by
-  default: apply or discard the proposal before then.
+- **Proposal only.** Everything is written under an entry made by
+  `hooks-daemon scratch new docs-optimise --ttl 24h`. It never edits a tracked
+  file and never adds an allowlist entry. Scratch is removed once its limit is
+  up: apply or discard the proposal before then.
 - It never proposes edits to the daemon-injected `<hooksdaemon>` block,
   `CLAUDE.local.md` or files under `~/.claude/`; they are counted, not moved.
 - It owns placement and footprint only. Its report ends by naming `/docs-qa`
