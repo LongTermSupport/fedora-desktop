@@ -216,7 +216,25 @@ run_ccy() {
     ERR=$(cat "$SCRATCH/stderr")
 }
 dir_untouched() {
-    if [ -z "$(find "$NOT_A_REPO" -mindepth 1 -print -quit)" ]; then echo yes; else echo no; fi
+    local entry
+    # A directory find cannot search is an error, never "untouched".
+    if ! entry="$(find "$NOT_A_REPO" -mindepth 1 -print -quit)"; then
+        echo "error: find could not search $NOT_A_REPO"
+    elif [ -z "$entry" ]; then
+        echo yes
+    else
+        echo no
+    fi
+}
+# other_engine_calls — the engine stub's calls beyond --help's image probe; grep's 1 is none,
+# any other exit an UNREADABLE line the check does not want.
+other_engine_calls() {
+    local calls rc=0
+    calls="$(grep -v -e '^image inspect claude-yolo:latest$' -- "$ENGINE_CALLS")" || rc=$?
+    case "$rc" in
+        0 | 1) printf '%s' "$calls" ;;
+        *) printf 'UNREADABLE(grep exit %s on %s)' "$rc" "$ENGINE_CALLS" ;;
+    esac
 }
 
 # version_case <name> <flag> <want text> <yes|no: a Hash: line> — one version option.
@@ -280,7 +298,7 @@ cases() {
     done
 
     check "[$name] no case reached a container engine beyond --help's image probe" \
-        "" "$(grep -v '^image inspect claude-yolo:latest$' "$ENGINE_CALLS")"
+        "" "$(other_engine_calls)"
 }
 
 RUN=(bash "$LAUNCHER")

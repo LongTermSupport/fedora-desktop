@@ -241,8 +241,11 @@ check "lines that start with nohist=1 in any case, and histclean lines, are not 
     "$(printf '%s\n' "$nohist_out" | grep -v -E 'HISTIGNORE|source |shown-' | grep -c -E "^ *[0-9]+  .*(${hidden_re})")"
 check "a misspelt prefix and a prefix not first on the line are recorded (the control)" "4" \
     "$(printf '%s\n' "$nohist_out" | grep -c -E "^ *[0-9]+  [0-9-]+ [0-9:]+  .*${visible_re}")"
+# A history file that cannot be read is UNREADABLE, never a count of 0 hidden lines.
 check "the hidden lines are not in the history file" "0" \
-    "$(grep -v -E 'HISTIGNORE|source |shown-' "$nohist_state/history" | grep -c -E "$hidden_re")"
+    "$(if history_text="$(cat -- "$nohist_state/history")"; then
+        grep -v -E 'HISTIGNORE|source |shown-' <<<"$history_text" | grep -c -E "$hidden_re"
+    else echo "UNREADABLE($nohist_state/history)"; fi)"
 check "nor in the Ctrl+R context file; the recorded lines are" "0:4" \
     "$(tr '\0' '\n' <"$nohist_state/context" | grep -v -E 'HISTIGNORE|source |shown-' | grep -c -E "$hidden_re"):$(tr '\0' '\n' <"$nohist_state/context" | grep -c -E "$visible_re")"
 
@@ -304,7 +307,10 @@ check "Esc leaves the typed line and cursor alone" \
 check "what was typed reaches fzf through its environment" "1" "$(grep -cx 'ENV:secretline' "$WORK_DIR/stub-args")"
 check "the picker's footer names both helpers" "1" \
     "$(grep -c -E '^ARG:--footer=.*nohist=1 .+histclean' "$WORK_DIR/stub-args")"
-check "what was typed appears in none of fzf's arguments" "0" "$(awk '/^ARG:/ && /line/ && /secret/' "$WORK_DIR/stub-args" | wc -l)"
+check "what was typed appears in none of fzf's arguments" "0" \
+    "$(if stub_args="$(cat -- "$WORK_DIR/stub-args")"; then
+        awk '/^ARG:/ && /line/ && /secret/' <<<"$stub_args" | wc -l
+    else echo "UNREADABLE($WORK_DIR/stub-args)"; fi)"
 # Without this bind the environment variable is set and never read: the query would
 # silently stop working while both checks above stayed green.
 check "fzf is told to load its query from that environment variable" "1" \

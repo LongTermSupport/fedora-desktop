@@ -65,7 +65,9 @@ done
 # The verb writes the drop-in at the name this repository used to deploy, so an installed old
 # copy is overwritten in place; a copy kept here would be a second owner of the same file.
 check "no ssh-unlock.conf anywhere under files/" "0" \
-    "$(find "$REPO_ROOT/files" -name 'ssh-unlock.conf' | grep -c .)"
+    "$(if found="$(find "$REPO_ROOT/files" -name 'ssh-unlock.conf' -printf x)"; then
+        echo "${#found}"
+    else echo "error: find could not search $REPO_ROOT/files"; fi)"
 check "the play deploys none of the three units" "0" \
     "$(grep -cE 'dest: "/home/\{\{ user_login \}\}/\.config/systemd/user/ccy-sessions-(restore|set-going|post-boot)\.service"' "$PLAY")"
 check "and no drop-in for the restore" "0" "$(grep -c 'ccy-sessions-restore.service.d' "$PLAY")"

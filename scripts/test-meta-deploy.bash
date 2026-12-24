@@ -246,11 +246,17 @@ check "an empty list says nothing to run" 0 "Nothing to run" "$?" "${out}"
 # empty queue must say it has nothing to run. The state is read with the script's own rule:
 # a line that is not blank and not a whole-line comment is an entry.
 REAL_LIST="${REPO_ROOT}/CLAUDE/Plan/meta-deploy.list"
-if grep -qvE '^[[:space:]]*(#.*)?$' "${REAL_LIST}"; then
-    REAL_WANT="--list changed nothing"
-else
-    REAL_WANT="Nothing to run"
-fi
+# grep's 1 is an empty queue; a queue grep cannot read stops the test rather than wanting "Nothing to run".
+real_rc=0
+grep -qvE '^[[:space:]]*(#.*)?$' "${REAL_LIST}" || real_rc=$?
+case "${real_rc}" in
+    0) REAL_WANT="--list changed nothing" ;;
+    1) REAL_WANT="Nothing to run" ;;
+    *)
+        printf 'FAIL: cannot read %s (grep exit %s)\n' "${REAL_LIST}" "${real_rc}" >&2
+        exit 1
+        ;;
+esac
 out="$("${REPO_ROOT}/CLAUDE/Plan/meta-deploy.bash" --list 2>&1)"
 check "the real list validates" 0 "${REAL_WANT}" "$?" "${out}"
 

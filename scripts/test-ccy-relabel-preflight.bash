@@ -210,7 +210,9 @@ else
     p="$(fresh_project main)"
     check "every fixture entry is this user's, so only the map makes one foreign" "$ME" \
         "$("$REAL_FIND" "$p" -printf '%U\n' | sort -u | paste -sd' ')"
-    entries="$("$REAL_FIND" "$p" | wc -l)"
+    # One x per entry; a fixture find cannot list leaves no count to compare the message with.
+    entry_marks="$("$REAL_FIND" "$p" -printf x)" || { echo "FAIL: find could not list the fixture $p" >&2; exit 1; }
+    entries="${#entry_marks}"
 
     reset_logs
     set_map "$MAP_MINE"
@@ -294,7 +296,8 @@ else
 
     reset_logs
     set_map "$MAP_FOREIGN"
-    all="$("$REAL_FIND" "$p" | paste -sd' ')"
+    all_lines="$("$REAL_FIND" "$p")" || { echo "FAIL: find could not list the fixture $p" >&2; exit 1; }
+    all="$(paste -sd' ' <<<"$all_lines")"
     out="$(run_preflight "$p" "" z "$all")"
     check "foreign entries already carrying the shared label, in a labelled project: podman skips them" \
         "rc=0" "$(last_rc "$out")"
